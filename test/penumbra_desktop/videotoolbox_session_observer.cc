@@ -20,7 +20,7 @@ struct AtomicSessionCounts {
   std::atomic<size_t> hardware{0};
 };
 
-AtomicSessionCounts& SessionCounts() {
+AtomicSessionCounts& Counts() {
   static AtomicSessionCounts counts;
   return counts;
 }
@@ -32,9 +32,8 @@ OSStatus ObserveDecompressionSessionCreate(
     VTDecompressionSessionRef* session) {
   const OSStatus status = VTDecompressionSessionCreate(
       allocator, format, specification, buffer_attributes, callback, session);
-  if (status == noErr &&
-      CMFormatDescriptionGetMediaSubType(format) == kCMVideoCodecType_HEVC) {
-    auto& counts = SessionCounts();
+  if (status == noErr) {
+    auto& counts = Counts();
     ++counts.created;
     CFTypeRef hardware = nullptr;
     if (VTSessionCopyProperty(
@@ -63,8 +62,8 @@ constinit const SessionCreateInterposition kSessionCreateInterposition{
 
 }
 
-HevcSessionCounts ObservedHevcSessions() {
-  const auto& counts = SessionCounts();
+SessionCounts ObservedSessions() {
+  const auto& counts = Counts();
   return {.created = counts.created.load(), .hardware = counts.hardware.load()};
 }
 

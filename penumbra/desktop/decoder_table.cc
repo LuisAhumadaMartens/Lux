@@ -152,12 +152,13 @@ DecoderCandidate SoftwareCandidate(const DecoderEntry& entry) {
 }
 
 bool HasVideoToolboxCandidate(CodecId codec) {
-  return codec == CodecId::kH264 || codec == CodecId::kHevc;
+  return codec == CodecId::kH264 || codec == CodecId::kHevc ||
+         codec == CodecId::kAv1;
 }
 
 DecoderCandidate VideoToolboxCandidate(const DecoderEntry& entry) {
   return DecoderCandidate{.name = std::string(kVideoToolboxDecoderPrefix) +
-                                  std::string(entry.decoder_name),
+                                  std::string(entry.settings_name),
                           .kind = DecoderKind::kHardware,
                           .output = DecoderOutput::kGpuSurface,
                           .secure = false,

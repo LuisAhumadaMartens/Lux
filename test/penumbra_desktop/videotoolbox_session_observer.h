@@ -5,12 +5,12 @@
 
 namespace penumbra::desktop::decode_test {
 
-struct HevcSessionCounts {
+struct SessionCounts {
   size_t created;
   size_t hardware;
 };
 
-[[nodiscard]] HevcSessionCounts ObservedHevcSessions();
+[[nodiscard]] SessionCounts ObservedSessions();
 
 }
 

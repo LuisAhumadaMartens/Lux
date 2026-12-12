@@ -1,18 +1,18 @@
 # dav1d AV1 decoder
 
-The desktop port decodes AV1 with [dav1d](https://code.videolan.org/videolan/dav1d) (BSD-2-Clause), through its own C API
-and not through libavcodec (#86). The code is `Dav1dDecoder` in `penumbra/desktop/` (target `penumbra::desktop_decode`).
+The desktop port decodes AV1 in software with [dav1d](https://code.videolan.org/videolan/dav1d) (BSD-2-Clause) through its
+C API (#86). The code is `Dav1dDecoder` in `penumbra/desktop/` (target `penumbra::desktop_decode`).
 It shares the worker-thread, grant, flush and error behaviour of the FFmpeg decoders, which
 [FFmpeg decoders](ffmpeg-decoders.md#decoder-behaviour) describes, and the decoder chain contract of
 [decoder chain](decoder-chain.md).
 
 ## Candidate and ordering
 
-`DesktopComponentFactory::GetDecoderCandidates(StreamType::kVideo)` returns `dav1d` first, ahead of the FFmpeg candidates,
-with `kind = kBundledSoftware`, `output = kCpuBuffer` and the codec `kAv1`. The FFmpeg build has no AV1 decoder at all
-(`ffmpeg_components_test` asserts it), so no FFmpeg path competes with dav1d. The order is still fixed in the factory, and
-`Dav1dFactoryTest.IsTheFirstAv1CandidateAndSelectedByDefault` shows that `SelectDecoderCandidates` picks `dav1d` for an
-AV1 stream, as ADR-0029 requires.
+`DesktopComponentFactory::GetDecoderCandidates(StreamType::kVideo)` lists `dav1d` first among software candidates,
+with `kind = kBundledSoftware`, `output = kCpuBuffer` and the codec `kAv1`. On supported macOS systems the factory
+offers [VideoToolbox](ffmpeg-decoders.md#videotoolbox-hardware-decoding) first when the preference and presenter allow
+it. `Dav1dFactoryTest.IsTheFirstAv1CandidateAndSelectedByDefault` checks that `SelectDecoderCandidates` picks `dav1d`
+for AV1 when only software is offered.
 
 ## Settings
 
