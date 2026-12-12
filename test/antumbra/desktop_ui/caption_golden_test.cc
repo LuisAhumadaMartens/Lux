@@ -142,14 +142,15 @@ class CaptionGoldenTest : public UiGpuTest {
 
   static void Golden(const std::string& name, std::vector<TextCue> cues,
                      double seconds,
-                     const penumbra::CaptionPreferences& preferences = {}) {
+                     const penumbra::CaptionPreferences& preferences = {},
+                     const std::string& artefact_suffix = {}) {
     ASSERT_FALSE(cues.empty()) << name;
     std::unique_ptr<Rig> rig =
         CaptionRig(std::move(cues), seconds, preferences);
     if (rig == nullptr) {
       return;
     }
-    testing::ExpectGolden(name, rig->Render());
+    testing::ExpectGolden(name, rig->Render(), artefact_suffix);
   }
 
   static void StyleGolden(const std::string& name,
@@ -215,18 +216,22 @@ class CaptionGoldenTest : public UiGpuTest {
                                          CaptionFrameSeconds(container, 5));
     for (const VideoCodec codec : {VideoCodec::kH264, VideoCodec::kHevc}) {
       SCOPED_TRACE(codec == VideoCodec::kH264 ? "H.264" : "HEVC");
+      const std::string artefact_suffix =
+          codec == VideoCodec::kHevc ? "-hevc" : "";
       auto tracks = DecodeScriptedCaptions(container, codec);
       ASSERT_TRUE(tracks.contains("CC1"));
       ASSERT_TRUE(tracks.contains("SERVICE1"));
-      CeaTrackGolden(cea608_golden, std::move(tracks.at("CC1")), seconds, "HI");
+      CeaTrackGolden(cea608_golden, std::move(tracks.at("CC1")), seconds, "HI",
+                     artefact_suffix);
       CeaTrackGolden(cea708_golden, std::move(tracks.at("SERVICE1")), seconds,
-                     "OK");
+                     "OK", artefact_suffix);
     }
   }
 
  private:
   static void CeaTrackGolden(const std::string& name, std::vector<TextCue> cues,
-                             double seconds, std::string_view expected_text) {
+                             double seconds, std::string_view expected_text,
+                             const std::string& artefact_suffix) {
     SCOPED_TRACE(name);
     auto track = NewTrack(TextTrackKind::kCaptions);
     for (auto& cue : cues) {
@@ -238,7 +243,7 @@ class CaptionGoldenTest : public UiGpuTest {
     EXPECT_EQ(active.front().runs.front().text, expected_text);
     penumbra::CaptionPreferences preferences;
     preferences.font_size_scale = 2.5;
-    Golden(name, std::move(active), seconds, preferences);
+    Golden(name, std::move(active), seconds, preferences, artefact_suffix);
   }
 };
 
