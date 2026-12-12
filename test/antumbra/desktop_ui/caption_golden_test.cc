@@ -17,9 +17,7 @@
 #include "golden_image.h"
 #include "lux/desktop_ui/desktop_ui.h"
 #include "offscreen_presenter.h"
-#include "penumbra/interface/encoded_sample.h"
 #include "penumbra/interface/port_types.h"
-#include "penumbra/interface/stream_info.h"
 #include "scenarios.h"
 #include "ui_rig.h"
 #include "umbra/player/ass_parser.h"
@@ -37,6 +35,7 @@ using umbra::player::TextTrack;
 using umbra::player::TextTrackKind;
 using umbra::player::TextTrackMode;
 using umbra::player::internal::test::Container;
+using umbra::player::internal::test::VideoCodec;
 
 constexpr std::size_t kTrackBudgetBytes = 1U << 20;
 constexpr double kPresentationOffsetSeconds = 0.5;
@@ -57,19 +56,6 @@ std::unique_ptr<TextTrack> NewTrack(TextTrackKind kind) {
 std::vector<TextCue> ActiveAt(TextTrack& track, double seconds) {
   track.Update(seconds);
   return track.active_cues();
-}
-
-penumbra::EncodedSample Sample(std::vector<std::uint8_t> bytes,
-                               std::int64_t start_ms,
-                               std::int64_t duration_ms) {
-  penumbra::EncodedSample sample;
-  sample.track_id = 1;
-  sample.data = penumbra::SharedBytes::Copy(bytes);
-  sample.pts.value = start_ms;
-  sample.pts.time_base = penumbra::Rational::Of(1, 1000);
-  sample.duration.value = duration_ms;
-  sample.duration.time_base = penumbra::Rational::Of(1, 1000);
-  return sample;
 }
 
 std::vector<std::uint8_t> Cc608(const std::vector<std::uint8_t>& bytes) {
@@ -156,14 +142,15 @@ class CaptionGoldenTest : public UiGpuTest {
 
   static void Golden(const std::string& name, std::vector<TextCue> cues,
                      double seconds,
-                     const penumbra::CaptionPreferences& preferences = {}) {
+                     const penumbra::CaptionPreferences& preferences = {},
+                     const std::string& artefact_suffix = {}) {
     ASSERT_FALSE(cues.empty()) << name;
     std::unique_ptr<Rig> rig =
         CaptionRig(std::move(cues), seconds, preferences);
     if (rig == nullptr) {
       return;
     }
-    testing::ExpectGolden(name, rig->Render());
+    testing::ExpectGolden(name, rig->Render(), artefact_suffix);
   }
 
   static void StyleGolden(const std::string& name,
@@ -225,20 +212,26 @@ class CaptionGoldenTest : public UiGpuTest {
                                   const std::string& cea708_golden) {
     using umbra::player::internal::test::CaptionFrameSeconds;
     using umbra::player::internal::test::DecodeScriptedCaptions;
-    using umbra::player::internal::test::VideoCodec;
-    auto tracks = DecodeScriptedCaptions(container, VideoCodec::kH264);
-    ASSERT_TRUE(tracks.contains("CC1"));
-    ASSERT_TRUE(tracks.contains("SERVICE1"));
     const double seconds = std::midpoint(CaptionFrameSeconds(container, 4),
                                          CaptionFrameSeconds(container, 5));
-    CeaTrackGolden(cea608_golden, std::move(tracks.at("CC1")), seconds, "HI");
-    CeaTrackGolden(cea708_golden, std::move(tracks.at("SERVICE1")), seconds,
-                   "OK");
+    for (const VideoCodec codec : {VideoCodec::kH264, VideoCodec::kHevc}) {
+      SCOPED_TRACE(codec == VideoCodec::kH264 ? "H.264" : "HEVC");
+      const std::string artefact_suffix =
+          codec == VideoCodec::kHevc ? "-hevc" : "";
+      auto tracks = DecodeScriptedCaptions(container, codec);
+      ASSERT_TRUE(tracks.contains("CC1"));
+      ASSERT_TRUE(tracks.contains("SERVICE1"));
+      CeaTrackGolden(cea608_golden, std::move(tracks.at("CC1")), seconds, "HI",
+                     artefact_suffix);
+      CeaTrackGolden(cea708_golden, std::move(tracks.at("SERVICE1")), seconds,
+                     "OK", artefact_suffix);
+    }
   }
 
  private:
   static void CeaTrackGolden(const std::string& name, std::vector<TextCue> cues,
-                             double seconds, std::string_view expected_text) {
+                             double seconds, std::string_view expected_text,
+                             const std::string& artefact_suffix) {
     SCOPED_TRACE(name);
     auto track = NewTrack(TextTrackKind::kCaptions);
     for (auto& cue : cues) {
@@ -250,7 +243,7 @@ class CaptionGoldenTest : public UiGpuTest {
     EXPECT_EQ(active.front().runs.front().text, expected_text);
     penumbra::CaptionPreferences preferences;
     preferences.font_size_scale = 2.5;
-    Golden(name, std::move(active), seconds, preferences);
+    Golden(name, std::move(active), seconds, preferences, artefact_suffix);
   }
 };
 
@@ -321,14 +314,38 @@ TEST_P(CaptionGoldenTest, ImscTextRegionsAtFixedTimes) {
   EXPECT_TRUE(ActiveAt(*track, 3.5).empty());
 }
 
-TEST_P(CaptionGoldenTest, ImscTextInMp4Sample) {
-  auto track = NewTrack(TextTrackKind::kSubtitles);
-  penumbra::StreamInfo stream;
-  stream.codec_string = "stpp";
+TEST_P(CaptionGoldenTest, ImscTextFromMp4) {
   const std::string document = Fixture("imsc_text.ttml");
-  ASSERT_TRUE(umbra::player::internal::LoadTextTrackSample(
-      *track, stream, Sample(Ascii(document), 10000, 4000)));
-  Golden("caption_imsc_text_mp4", ActiveAt(*track, 10.5), 10.5);
+  for (const auto& [container, name] :
+       {std::pair{Container::kProgressiveMp4, "progressive MP4"},
+        std::pair{Container::kFragmentedMp4, "fragmented MP4"}}) {
+    SCOPED_TRACE(name);
+    auto tracks =
+        umbra::player::internal::test::DecodeMp4Imsc(container, document);
+    ASSERT_EQ(tracks.size(), 1U);
+    ASSERT_TRUE(tracks.contains("stpp"));
+    auto& cues = tracks.at("stpp");
+    ASSERT_EQ(cues.size(), 2U);
+    auto track = NewTrack(TextTrackKind::kSubtitles);
+    for (auto& cue : cues) {
+      ASSERT_TRUE(track->AddCue(std::move(cue)));
+    }
+    auto first = ActiveAt(*track, 0.0);
+    ASSERT_EQ(first.size(), 1U);
+    ASSERT_EQ(first.front().runs.size(), 1U);
+    EXPECT_EQ(first.front().runs.front().text, "IMSC text profile");
+    Golden("caption_imsc_text_mp4", std::move(first), 0.0);
+    EXPECT_EQ(ActiveAt(*track, 1.999).size(), 1U);
+    EXPECT_TRUE(ActiveAt(*track, 2.0).empty());
+    EXPECT_TRUE(ActiveAt(*track, 2.999).empty());
+    auto second = ActiveAt(*track, 3.0);
+    ASSERT_EQ(second.size(), 1U);
+    ASSERT_EQ(second.front().runs.size(), 1U);
+    EXPECT_EQ(second.front().runs.front().text, "Second cue");
+    Golden("caption_imsc_text_mp4_second", std::move(second), 3.0);
+    EXPECT_EQ(ActiveAt(*track, 3.999).size(), 1U);
+    EXPECT_TRUE(ActiveAt(*track, 4.0).empty());
+  }
 }
 
 TEST_P(CaptionGoldenTest, AssSubset) {
@@ -346,6 +363,23 @@ TEST_P(CaptionGoldenTest, AssPlacementAndOverrides) {
             "Event margin\nSecond\xC2\xA0line");
   Golden("caption_ass_placement", std::move(active),
          kPresentationOffsetSeconds);
+}
+
+TEST_P(CaptionGoldenTest, AssViewerTextColourOverridesAuthorColour) {
+  auto track = NewTrack(TextTrackKind::kSubtitles);
+  ASSERT_TRUE(umbra::player::internal::LoadTextTrackPayload(
+      *track, Fixture("placement.ass"), "", false, 0.0));
+  auto active = ActiveAt(*track, kPresentationOffsetSeconds);
+  ASSERT_EQ(active.size(), 2U);
+  ASSERT_FALSE(active.front().runs.empty());
+  ASSERT_TRUE(active.front().runs.front().has_foreground_color);
+  EXPECT_EQ(active.front().runs.front().foreground_argb, 0xFFFFD060U);
+  penumbra::CaptionPreferences preferences;
+  preferences.text_color =
+      penumbra::CaptionColor{.red = 255, .green = 64, .blue = 255};
+  preferences.font_size_scale = 1.5;
+  Golden("caption_ass_colour_override", std::move(active),
+         kPresentationOffsetSeconds, preferences);
 }
 
 TEST_P(CaptionGoldenTest, SsaLegacyAlignmentAndFade) {
