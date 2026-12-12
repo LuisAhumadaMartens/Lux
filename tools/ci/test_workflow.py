@@ -287,6 +287,15 @@ class WorkflowTest(unittest.TestCase):
         self.assertEqual(evidence["env"]["LUX_ASSET_OFFLINE"], "1")
         self.assertIn("cmake --preset debug -DLUX_CONFORMANCE_ASSETS=ON", evidence["run"])
         self.assertIn(r"ctest --preset debug -R '^conformance\.evidence\.'", evidence["run"])
+        required_results = evidence["run"].rsplit('if [ "$RUNNER_OS" = "Linux" ]; then', 1)[1]
+        self.assertIn('check_required_ctest_results.py "$RUNNER_TEMP/reports/junit/evidence.xml"',
+                      required_results)
+        for name in (
+            "stamped-ladder-separate-hls-fmp4.manual_quality_switch",
+            "stamped-ladder-separate-hls-fmp4.manual_quality_switch_near_end",
+            "stamped-audio-languages-dash.select_audio",
+        ):
+            self.assertIn(f"conformance.evidence.{name}", required_results.split())
         summary = next(step for step in steps if step["name"] == "Summarize")
         self.assertEqual(summary["if"], "always()")
         self.assertIn(
