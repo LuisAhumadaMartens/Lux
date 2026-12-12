@@ -41,21 +41,29 @@ constexpr int kMaxLumaDifference = 1;
 constexpr double kMaxMeanDifference = 0.1;
 
 struct Fixture {
+  std::string_view name;
   std::string_view file;
   std::string_view software;
   std::string_view hardware;
   CodecId codec;
 };
 
-constexpr std::array<Fixture, 2> kFixtures = {{
-    {.file = "h264_high_bframes.mp4",
+constexpr std::array<Fixture, 3> kFixtures = {{
+    {.name = "H264",
+     .file = "h264_high_bframes.mp4",
      .software = "ffmpeg.h264",
      .hardware = "videotoolbox.h264",
      .codec = CodecId::kH264},
-    {.file = "hevc_main_bframes.mp4",
+    {.name = "Hevc",
+     .file = "hevc_main_bframes.mp4",
      .software = "ffmpeg.hevc",
      .hardware = "videotoolbox.hevc",
      .codec = CodecId::kHevc},
+    {.name = "Av1",
+     .file = "av1_main.mp4",
+     .software = "dav1d",
+     .hardware = "videotoolbox.av1",
+     .codec = CodecId::kAv1},
 }};
 
 DesktopDecoderOptions HardwareOptions() {
@@ -255,9 +263,7 @@ TEST_P(VideoToolboxDecoderTest, FramesTakeTheMappedPathOnAnUploadingPresenter) {
 INSTANTIATE_TEST_SUITE_P(Codecs, VideoToolboxDecoderTest,
                          ::testing::ValuesIn(kFixtures),
                          [](const ::testing::TestParamInfo<Fixture>& info) {
-                           return std::string(info.param.codec == CodecId::kH264
-                                                  ? "H264"
-                                                  : "Hevc");
+                           return std::string(info.param.name);
                          });
 
 TEST(VideoToolboxFailureTest, AFailedFirstFrameIsADecodeErrorWithNoOutput) {
@@ -345,7 +351,7 @@ TEST(VideoToolboxFactoryTest, RefusesAHardwareCandidateWithoutAFrameWrapper) {
 }
 
 TEST(VideoToolboxCapabilityTest,
-     QueryDecodingMatchesVtIsHardwareDecodeSupported) {
+     QueryDecodingMatchesBuildProfileAndHardwareSupport) {
   DecodeLimits limits;
   limits.hardware_decode_offered = true;
   const DesktopCapabilityProvider provider(
@@ -355,7 +361,7 @@ TEST(VideoToolboxCapabilityTest,
     const char* codec_string;
     CMVideoCodecType type;
   };
-  const std::array<Case, 3> cases = {{
+  const std::array<Case, 4> cases = {{
       {.codec = CodecId::kH264,
        .codec_string = "avc1.640033",
        .type = kCMVideoCodecType_H264},
@@ -365,6 +371,9 @@ TEST(VideoToolboxCapabilityTest,
       {.codec = CodecId::kHevc,
        .codec_string = "hvc1.2.4.L153.B0",
        .type = kCMVideoCodecType_HEVC},
+      {.codec = CodecId::kAv1,
+       .codec_string = "av01.0.08M.08",
+       .type = kCMVideoCodecType_AV1},
   }};
   for (const Case& test : cases) {
     SCOPED_TRACE(test.codec_string);
@@ -376,15 +385,18 @@ TEST(VideoToolboxCapabilityTest,
     video.coded_height = 2160;
     video.display_width = 3840;
     video.display_height = 2160;
-    video.frame_rate = Rational::Of(30, 1);
+    video.frame_rate = Rational::Of(120, 1);
     request.stream.format = video;
     request.mime_type = "video/mp4";
     const auto capability = provider.QueryDecoding(request);
     ASSERT_TRUE(capability.ok()) << capability.status();
-    EXPECT_TRUE(capability->supported);
-    const bool expected = VTIsHardwareDecodeSupported(test.type) != 0;
-    EXPECT_EQ(capability->power_efficient, expected);
-    EXPECT_EQ(capability->smooth, expected);
+    constexpr bool kHasVideoToolbox = LUX_FFMPEG_PATENT_DECODERS != 0;
+    EXPECT_EQ(capability->supported,
+              kHasVideoToolbox || test.codec == CodecId::kAv1);
+    const bool hardware =
+        kHasVideoToolbox && VTIsHardwareDecodeSupported(test.type) != 0;
+    EXPECT_EQ(capability->power_efficient, hardware);
+    EXPECT_EQ(capability->smooth, hardware);
   }
 }
 
