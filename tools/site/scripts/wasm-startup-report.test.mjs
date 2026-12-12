@@ -116,11 +116,18 @@ test("reports real streaming instantiation and HLS playback for both bundles", {
     assert.ok(checks.every(({ passed }) => passed));
   }
   if (process.env.LUX_WASM_STARTUP_EXPECT_BASE === "1") {
-    assert.ok(report.baseline);
+    assert.equal(report.baseline?.comparison, "pull-request-base");
+  }
+  if (process.env.LUX_WASM_STARTUP_EXPECT_CONTROL === "1") {
+    assert.equal(report.baseline?.comparison, "identical-build");
   }
   if (report.baseline) {
+    assert.ok(["identical-build", "pull-request-base"].includes(report.baseline.comparison));
     assert.match(report.baseline.testedRevision, /^[0-9a-f]{40}$/);
     assert.match(report.baseline.baseRevision, /^[0-9a-f]{40}$/);
+    if (report.baseline.comparison === "identical-build") {
+      assert.equal(report.baseline.testedRevision, report.baseline.baseRevision);
+    }
     for (const variant of ["wasm-release", "wasm-threaded"]) {
       const checkDeltas = (base, head, deltas, metrics) => {
         assert.equal(base.samples.length, 5);
@@ -145,6 +152,9 @@ test("reports real streaming instantiation and HLS playback for both bundles", {
   assert.match(markdown, /## HLS playback/);
   assert.match(markdown, /## HLS fixture WASM linear memory budget/);
   assert.match(markdown, /## HLS fixture JavaScript heap budget/);
-  assert.equal(markdown.includes("## Paired change against the pull request base"), Boolean(report.baseline));
+  assert.equal(markdown.includes("## Paired change against the pull request base"),
+    report.baseline?.comparison === "pull-request-base");
+  assert.equal(markdown.includes("## Paired identical-build timing control"),
+    report.baseline?.comparison === "identical-build");
   assert.equal(markdown.split("\n").filter((line) => /^\| (desktop|mobile|tv) \(/.test(line)).length, 6);
 });
