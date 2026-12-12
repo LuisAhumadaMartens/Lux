@@ -1740,9 +1740,11 @@ std::vector<MetalBoundPlane> MetalPresenter::Impl::BoundPlanes() const {
   if (!current_.has_value()) {
     return planes;
   }
-  const size_t count = current_->format == PixelFormat::kI420 ? 3 : 2;
-  for (size_t index = 0; index < count; ++index) {
-    id<MTLTexture> const texture = current_->textures.at(index)->Get();
+  for (const auto& plane : current_->textures) {
+    if (plane == nullptr) {
+      break;
+    }
+    id<MTLTexture> const texture = plane->Get();
     planes.push_back(
         MetalBoundPlane{.io_surface = static_cast<const void*>(texture.iosurface),
                         .io_surface_plane = static_cast<uint32_t>(texture.iosurfacePlane),

@@ -350,6 +350,7 @@ TEST_P(VideoToolboxDecoderTest, MetalReadbackMatchesSoftwareDecode) {
     request.frame = &reference_frame;
     const absl::Status reference_status = (*presenter)->Present(request);
     ASSERT_TRUE(reference_status.ok()) << reference_status;
+    ASSERT_EQ((*presenter)->BoundPlanes().size(), 3U);
     const auto reference = (*presenter)->ReadbackTarget();
     ASSERT_TRUE(reference.ok()) << reference.status();
     ASSERT_EQ(reference->size, size);
