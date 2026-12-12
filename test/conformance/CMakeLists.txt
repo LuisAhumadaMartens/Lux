@@ -423,15 +423,14 @@ if(LUX_CONFORMANCE_ASSETS AND TARGET lux-cli AND LUX_PORT STREQUAL "desktop"
       REQUIRE C0 C1 C5 C11 C14
       ALLOW clock_rate_ppm=${_headless_clock_rate_ppm})
   endforeach()
-  set(_viewport_settings abr.default_bandwidth_bps=5000000
-    buffer.forward_goal_ms=1000 buffer.start_threshold_ms=250)
-  lux_add_evidence_test(NAME viewport_capped CLIP stamped-display-cap-dash
+  set(_viewport_settings abr.default_bandwidth_bps=5000000 abr.bandwidth.min_sample_bytes=1048576)
+  lux_add_evidence_test(NAME viewport_capped CLIP stamped-display-cap-dash ATTEMPTS 1
     DISPLAY_SIZE 640x360 STREAM_SEQUENCE "*,0,0,0,0" FRAMES_PER_SEGMENT 60
     SET ${_viewport_settings} REQUIRE C0 C1 C2 C5 C11 C14)
-  lux_add_evidence_test(NAME viewport_unknown CLIP stamped-display-cap-dash
+  lux_add_evidence_test(NAME viewport_unknown CLIP stamped-display-cap-dash ATTEMPTS 1
     STREAM_SEQUENCE "*,*,*,*,2" FRAMES_PER_SEGMENT 60
     SET ${_viewport_settings} REQUIRE C0 C1 C2 C5 C11 C14)
-  lux_add_evidence_test(NAME viewport_cap_disabled CLIP stamped-display-cap-dash
+  lux_add_evidence_test(NAME viewport_cap_disabled CLIP stamped-display-cap-dash ATTEMPTS 1
     DISPLAY_SIZE 640x360 STREAM_SEQUENCE "*,*,*,*,2" FRAMES_PER_SEGMENT 60
     SET ${_viewport_settings} abr.cap_to_viewport=false REQUIRE C0 C1 C2 C5 C11 C14)
   lux_add_evidence_test(NAME dropped_frame CLIP stamped-h264-aac-mp4
