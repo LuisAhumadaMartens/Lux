@@ -599,6 +599,85 @@ test("Chromium enters picture-in-picture by TV remote and restores inline contro
   }
 });
 
+test("Chromium routes the automatic Media Session action through the player", { skip: skipChromium }, async () => {
+  const { page, failures, close } = await openEngine({ "ui.pip.auto_enter": true }, "/mse/hls-fmp4.m3u8", () => {
+    const session = navigator.mediaSession;
+    const setActionHandler = session.setActionHandler.bind(session);
+    session.setActionHandler = (action, handler) => {
+      setActionHandler(action, handler);
+      if (action === "enterpictureinpicture") {
+        globalThis.pipAction = handler;
+      }
+    };
+  });
+  try {
+    await ready(page);
+    await page.waitForFunction(() => typeof globalThis.pipAction === "function");
+    await page.evaluate(async () => {
+      const { LuxUiEffect, LuxUiPresentation } = await import("/web/lux_ui.mjs");
+      const button = document.createElement("button");
+      button.textContent = "Deliver Media Session action";
+      button.addEventListener("click", () => globalThis.pipAction({
+        action: "enterpictureinpicture", enterPictureInPictureReason: "contentoccluded",
+      }));
+      document.body.append(button);
+      globalThis.pipRequests = 0;
+      globalThis.fixture.element.addEventListener("uieffect", ({ detail }) => {
+        if (detail.kind === LuxUiEffect.REQUEST_PRESENTATION
+          && detail.presentation === LuxUiPresentation.PICTURE_IN_PICTURE) {
+          globalThis.pipRequests += 1;
+        }
+      });
+    });
+    const action = page.getByRole("button", { name: "Deliver Media Session action" });
+    await action.click();
+    assert.equal(await page.evaluate(() => globalThis.pipRequests), 0);
+    await startPlayback(page, 0.1);
+    await action.click();
+    await page.waitForFunction(() => {
+      const { element } = globalThis.fixture;
+      return element.shadowRoot.pictureInPictureElement === element.videoElement
+        && element.shadowRoot.querySelector(".root").hasAttribute("data-pip-suspended");
+    });
+    assert.equal(await page.evaluate(() => globalThis.pipRequests), 1);
+    await page.evaluate(() => document.exitPictureInPicture());
+    await page.waitForFunction(() => !globalThis.fixture.element.shadowRoot.querySelector(".root").hasAttribute("data-pip-suspended"));
+    await fixture(page, "element.remove()");
+    assert.equal(await page.evaluate(() => globalThis.pipAction), null);
+    assert.deepEqual(await fixture(page, "globalThis.fixture.errors"), []);
+    assert.deepEqual(failures, []);
+  } finally {
+    await close();
+  }
+});
+
+test("WebKit clears and restores its native automatic picture-in-picture opt-in", {
+  skip: skip || (browserName !== "webkit" && "WebKit automatic picture-in-picture attribute"),
+}, async (t) => {
+  const { page, failures, close } = await openEngine({ "ui.pip.auto_enter": true }, "/mse/hls-fmp4.m3u8");
+  try {
+    await ready(page);
+    const exposesAutoPip = await fixture(page, '"autoPictureInPicture" in element.videoElement');
+    const canEnterPip = await fixture(page, 'document.pictureInPictureEnabled === true && typeof element.videoElement.requestPictureInPicture === "function"');
+    if (!exposesAutoPip || !canEnterPip) {
+      t.skip("This WebKit host does not expose the automatic PiP opt-in");
+      return;
+    }
+    const nativeOptIn = () => fixture(page,
+      '[element.videoElement.autoPictureInPicture, element.videoElement.hasAttribute("autopictureinpicture")]');
+    assert.deepEqual(await nativeOptIn(), [true, true]);
+    await fixture(page, "element.remove()");
+    assert.deepEqual(await nativeOptIn(), [false, false]);
+    await fixture(page, "document.body.append(element)");
+    assert.deepEqual(await nativeOptIn(), [true, true]);
+    await fixture(page, "element.detachPlayer()");
+    assert.deepEqual(await nativeOptIn(), [false, false]);
+    assert.deepEqual(failures, []);
+  } finally {
+    await close();
+  }
+});
+
 test("the settings menu lists audio and quality, and a choice changes the track on the player", { skip: skipChromium }, async () => {
   const { context, page, failures } = await openEngine({}, "/hls/master.m3u8");
   try {
