@@ -65,6 +65,9 @@ The layout decides what the arrow keys mean inside the machine: on `desktop` and
 volume while nothing is focused; on `tv` they wake the controls and move focus. The `ui.*` settings are read by the
 machine when the UI is created, so a change to them reaches a running element only when it is attached again.
 
+On `mobile`, the control bar wraps so the buttons and sliders fit inside the player. Long settings menus scroll within
+the player, and the highlighted entry stays in view as focus moves.
+
 ## What the element draws
 
 Each frame the UI reports which sections changed. The element reads only those and updates the matching DOM.
@@ -243,6 +246,14 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
   and a long spinner delay keeps the spinner away. Two more cases run on `test/fixtures/web/hls_switch` (one-second
   segments) and judge a quality or language chosen in the menu while playing by what the element shows and plays, see
   [the web port tests](web-port.md#tests). It needs `LUX_TEST_WASM_BINDINGS=1`.
+- The Web MSE conformance matrix starts with a `<lux-player>` with `src` and `controls` before custom element
+  registration. Attaching the SDK player starts the load. The cases play progressive MP4, HLS TS, HLS fMP4, and DASH
+  in Chromium, Firefox, WebKit, and Chrome on Android. They check playback from the visible Play button and require
+  the element to forward the SDK's `playing` and `ended` events.
+- The same engine suite compares screenshots of the fullscreen button and a WebVTT cue against captures with each
+  overlay made transparent. On Android, it taps to enter element fullscreen, verifies the landscape lock, and taps
+  Play/Pause before checking that exit restores portrait. The Chromium picture-in-picture case checks that the MSE
+  video keeps playing in the browser's picture-in-picture window and that the inline controls return on exit.
 - `player-element.browser.test.mjs` also covers the caption layer in the element: cues are painted only while a track
   shows, sit above the controls while the chrome is visible, and stop with picture-in-picture suspension and detaching.
   The layer itself is tested in `caption-layer.browser.test.mjs`.
@@ -250,8 +261,7 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
 
 ## Not yet covered
 
-- Playback of the conformance streams in each browser and an axe-core scan: the dependency is not in the licence
-  policy yet.
+- An axe-core scan. The dependency is not in the licence policy yet.
 - Visual snapshots and a style linter for the stylesheet beyond the token test.
 - Caption mirroring to native text tracks during picture-in-picture (#354), Document Picture-in-Picture for the
   WebCodecs path, and real-device checks of pseudo-fullscreen and automatic picture-in-picture.
