@@ -1034,6 +1034,106 @@ test(`${browserName} reaches Statistics by TV remote with picture-in-picture dis
   }
 });
 
+function disableFullscreen() {
+  Object.defineProperty(document, "fullscreenEnabled", { value: false });
+  Object.defineProperty(document, "webkitFullscreenEnabled", { value: false });
+  Object.defineProperty(HTMLVideoElement.prototype, "webkitEnterFullscreen", { value: undefined });
+}
+
+for (const shortcuts of [true, false]) {
+  test(`${browserName} skips unavailable fullscreen in TV navigation with shortcuts ${shortcuts ? "on" : "off"}`, {
+    skip: skipDesktop,
+  }, async () => {
+    const { page, failures, close } = await openEngine({
+      "ui.keyboard_shortcuts.enabled": shortcuts,
+      "ui.spatial_navigation": "on",
+      "ui.pip.enabled": false,
+    }, "/mse/hls-fmp4.m3u8", disableFullscreen);
+    try {
+      await ready(page);
+      assert.equal(await fixture(page, "element.fullscreenMode"), null);
+      const root = page.locator("lux-player [part=root]");
+      const play = page.getByRole("button", { name: "Play", exact: true });
+      const stats = page.getByRole("button", { name: "Statistics" });
+      const settings = page.getByRole("button", { name: "Settings" });
+      const focus = page.locator(":focus");
+      const arrow = async (key, control) => {
+        await page.keyboard.press(key);
+        await control.and(focus).waitFor({ timeout: 3000 });
+      };
+      await page.locator("lux-player [data-control=fullscreen]").waitFor({ state: "hidden" });
+      await root.focus();
+      await arrow("ArrowRight", play);
+      await arrow("ArrowRight", page.getByRole("button", { name: "Mute", exact: true }));
+      await arrow("ArrowRight", page.locator("lux-player [data-control=volume]"));
+      await arrow("ArrowRight", stats);
+      await arrow("ArrowRight", settings);
+      await arrow("ArrowRight", settings);
+      await page.evaluate(() => new Promise((frame) => requestAnimationFrame(frame)));
+      assert.equal(await fixture(page, 'element.ui.section("focus").target'), "settings");
+      await arrow("ArrowLeft", stats);
+      assert.deepEqual(await fixture(page, "globalThis.fixture.errors"), []);
+      assert.deepEqual(failures, []);
+    } finally {
+      await close();
+    }
+  });
+}
+
+test(`${browserName} starts TV focus past reordered unavailable fullscreen`, { skip: skipDesktop }, async () => {
+  const { page, failures, close } = await openEngine({
+    "ui.spatial_navigation": "on",
+    "ui.keyboard_shortcuts.enabled": false,
+    "ui.pip.enabled": false,
+    "ui.controls.order": ["fullscreen", "settings"],
+    "ui.controls.hidden": ["seek_bar", "play_pause", "mute", "volume"],
+  }, "/mse/hls-fmp4.m3u8", disableFullscreen);
+  try {
+    await ready(page);
+    await page.locator("lux-player [part=root]").focus();
+    await page.keyboard.press("ArrowRight");
+    await page.getByRole("button", { name: "Settings" }).and(page.locator(":focus")).waitFor({ timeout: 3000 });
+    assert.equal(await fixture(page, 'element.ui.section("focus").target'), "settings");
+    assert.deepEqual(failures, []);
+  } finally {
+    await close();
+  }
+});
+
+test(`${browserName} moves keyboard focus past reordered unavailable fullscreen`, { skip: skipDesktop }, async () => {
+  const { page, failures, close } = await openEngine({
+    "ui.spatial_navigation": "off",
+    "ui.controls.order": ["fullscreen", "settings"],
+  }, "/mse/hls-fmp4.m3u8", disableFullscreen);
+  try {
+    await ready(page);
+    const volume = page.locator("lux-player [data-control=volume]");
+    const settings = page.getByRole("button", { name: "Settings" });
+    const focus = page.locator(":focus");
+    await volume.focus();
+    await page.waitForFunction(() => globalThis.fixture.element.ui.section("focus").target === "volume");
+    await page.keyboard.press("ArrowRight");
+    await settings.and(focus).waitFor({ timeout: 3000 });
+    await page.keyboard.press("ArrowLeft");
+    await volume.and(focus).waitFor({ timeout: 3000 });
+
+    await fixture(page, 'player.setSetting("ui.controls.hidden", ["play_pause", "mute", "volume"])');
+    const seek = page.getByRole("slider", { name: "Seek" });
+    await seek.focus();
+    await page.waitForFunction(() => {
+      const focusSection = globalThis.fixture.element.ui.section("focus");
+      return focusSection.target === "seek_bar"
+        && focusSection.edges.some(({ id, down }) => id === "seek_bar" && down === "fullscreen");
+    });
+    await page.keyboard.press("ArrowDown");
+    await settings.and(focus).waitFor({ timeout: 3000 });
+    assert.deepEqual(await fixture(page, "globalThis.fixture.errors"), []);
+    assert.deepEqual(failures, []);
+  } finally {
+    await close();
+  }
+});
+
 test(`${browserName} keeps TV remote focus visible in a compact settings menu`, { skip: skipDesktop }, async () => {
   const { page, failures, close } = await openEngine({
     "ui.keyboard_shortcuts.enabled": false,
