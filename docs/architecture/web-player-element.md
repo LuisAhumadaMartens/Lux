@@ -188,9 +188,9 @@ The element also sends `APP_BACKGROUNDED` and `APP_FOREGROUNDED` on `visibilityc
 automatic request, returning to the tab cancels it. If the browser refuses a request, the element reports its
 current presentation mode.
 
-Disconnecting the element or detaching its player clears its native video opt-in. The element clears the Media
-Session action only if it still owns the registration. Each successful registration replaces any previous
-registration for that action in the same document.
+Disconnecting the element or detaching its player clears its native video opt-in. Among Lux elements, only
+the last one to register the Media Session action clears it. Each successful registration replaces any
+previous registration for that action in the same document.
 
 | Browser | Automatic entry hook | Browser test evidence |
 |---------|----------------------|-----------------------|
