@@ -1830,6 +1830,26 @@ export class LuxPlayerElement extends HTMLElement {
     return true;
   }
 
+  #skipUnavailableFullscreen(target, key) {
+    const focus = this.#sections.focus;
+    if (this.#presentationController.fullscreenMode !== null || this.#sections.menu?.open || !focus?.edges) {
+      return false;
+    }
+    const direction = key.slice("Arrow".length).toLowerCase();
+    const current = target.matches?.(":focus-visible") ? target.getAttribute("data-control") : null;
+    const edge = focus.edges.find(({ id }) => id === (current ?? focus.target));
+    if (edge?.[direction] !== "fullscreen") {
+      return false;
+    }
+    const fullscreen = focus.edges.find(({ id }) => id === "fullscreen");
+    const next = fullscreen?.[direction === "down" ? "right" : direction];
+    const control = this.#sections.controls?.items.find(({ name, focusable }) => name === next && focusable);
+    if (control !== undefined) {
+      this.#send("FOCUS_CONTROL", { argument: control.control_id });
+    }
+    return true;
+  }
+
   #onKeyDown(event) {
     if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || this.#ui === null) {
       return;
@@ -1875,12 +1895,16 @@ export class LuxPlayerElement extends HTMLElement {
     if (key === "Tab" && this.#chromeVisible()) {
       return;
     }
-    if (direction !== undefined && this.#canNavigateCustomChrome() && this.#onTvChromeArrow(target, key)) {
+    const shortcuts = this.#shortcutsEnabled();
+    if (direction !== undefined && (
+      (this.#canNavigateCustomChrome() && this.#onTvChromeArrow(target, key))
+      || ((tv || shortcuts) && this.#skipUnavailableFullscreen(target, key))
+    )) {
       event.preventDefault();
       return;
     }
     let handled = false;
-    if (this.#shortcutsEnabled()) {
+    if (shortcuts) {
       handled = this.#sendKey(key === "C" ? "c" : event);
       if (!handled) {
         handled = this.#onSliderKey(event, target, key);
