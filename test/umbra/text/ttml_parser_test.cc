@@ -880,10 +880,38 @@ TEST(TtmlParserTest, ResolvesMixedUnitOriginsAgainstRootPixelExtent) {
   EXPECT_FALSE(mixed.snap_to_lines);
   EXPECT_DOUBLE_EQ(mixed.position, 60);
   EXPECT_DOUBLE_EQ(mixed.line, 25);
+  EXPECT_DOUBLE_EQ(mixed.size, 15);
   const auto& clamped = parsed->text_cues[1];
   EXPECT_FALSE(clamped.snap_to_lines);
   EXPECT_DOUBLE_EQ(clamped.position, 100);
   EXPECT_DOUBLE_EQ(clamped.line, 0);
+}
+
+TEST(TtmlParserTest, AppliesOnlyTheRegionsInlineExtent) {
+  const auto parsed = ParseTtml(
+      "<tt tts:extent='400px 200px'><head><styling>"
+      "<style xml:id='base' tts:extent='50% 30%'/>"
+      "<style xml:id='chained' style='base'/>"
+      "</styling><layout>"
+      "<region xml:id='mixed' style='chained' tts:writingMode='tbrl'>"
+      "<style tts:extent='100px 40%'/></region>"
+      "<region xml:id='full' style='chained' tts:extent='auto'/>"
+      "<region xml:id='invalid' style='chained' tts:extent='20% -25%'/>"
+      "<region xml:id='large' tts:extent='250% 50%'/>"
+      "</layout></head><body region='mixed'><div>"
+      "<p dur='1s'>vertical</p>"
+      "<p dur='1s' tts:writingMode='lrtb' tts:extent='75% 75%'>horizontal</p>"
+      "<p dur='1s' region='full'>auto</p>"
+      "<p dur='1s' region='invalid'>invalid override</p>"
+      "<p dur='1s' region='large'>clamped</p>"
+      "</div></body></tt>");
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_EQ(parsed->text_cues.size(), 5U);
+  EXPECT_DOUBLE_EQ(parsed->text_cues[0].size, 40);
+  EXPECT_DOUBLE_EQ(parsed->text_cues[1].size, 25);
+  EXPECT_DOUBLE_EQ(parsed->text_cues[2].size, 100);
+  EXPECT_DOUBLE_EQ(parsed->text_cues[3].size, 50);
+  EXPECT_DOUBLE_EQ(parsed->text_cues[4].size, 100);
 }
 
 TEST(TtmlParserTest, RequiresPositivePixelExtentForPixelOrigins) {
@@ -900,6 +928,15 @@ TEST(TtmlParserTest, RequiresPositivePixelExtentForPixelOrigins) {
     EXPECT_DOUBLE_EQ(parsed->text_cues[1].position, 0) << extent;
     EXPECT_DOUBLE_EQ(parsed->text_cues[1].line, 0) << extent;
   }
+}
+
+TEST(TtmlParserTest, RequiresRootPixelDimensionsForPixelRegionExtents) {
+  const auto parsed = ParseTtml(
+      "<tt><head><layout><region xml:id='r' tts:extent='100px 40%'/>"
+      "</layout></head><body region='r'><p dur='1s'>default</p></body></tt>");
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_EQ(parsed->text_cues.size(), 1U);
+  EXPECT_DOUBLE_EQ(parsed->text_cues[0].size, 100);
 }
 
 TEST(TtmlParserTest, RejectsInvalidRegionStyleReferencesAndDuplicateIds) {

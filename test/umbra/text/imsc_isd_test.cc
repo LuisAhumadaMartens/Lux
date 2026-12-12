@@ -77,6 +77,10 @@ void WriteParagraph(const player::TextCue& cue, std::ostream& output) {
     output << "origin " << std::fixed << std::setprecision(6) << x << ' ' << y
            << '\n';
   }
+  if (cue.size != 100.0) {
+    output << "inline-size " << std::fixed << std::setprecision(6) << cue.size
+           << '\n';
+  }
   WriteRuns(cue.runs, output);
 }
 
@@ -129,15 +133,15 @@ INSTANTIATE_TEST_SUITE_P(
         "BasicTiming001", "BeginDur001", "Br001", "Color001", "Color002",
         "Color003", "Color004", "Color005", "Color007", "Color008", "Color009",
         "Direction001", "Direction003", "Direction005", "Display001",
-        "Display002", "Display004", "FontStyle001", "FontStyle002",
-        "FontStyle003", "FontWeight001", "FontWeight002", "MediaParTiming001",
-        "Origin002", "TextAlign001", "TextAlign002", "TextAlign003",
-        "TextAlign004", "TextAlign005", "TextAlign006", "TextDecoration003",
-        "TextDecoration007", "idrefs-style-001", "region-run-style",
-        "region-timing", "textalign-center-001", "textalign-end-001",
-        "textalign-left-001", "textalign-right-001", "textalign-start-001",
-        "WritingMode002", "WritingMode003", "WritingMode007", "WritingMode009",
-        "writing-mode-tbrl-001"),
+        "Display002", "Display004", "Extent001", "Extent002", "FontStyle001",
+        "FontStyle002", "FontStyle003", "FontWeight001", "FontWeight002",
+        "MediaParTiming001", "Origin002", "TextAlign001", "TextAlign002",
+        "TextAlign003", "TextAlign004", "TextAlign005", "TextAlign006",
+        "TextDecoration003", "TextDecoration007", "idrefs-style-001",
+        "region-run-style", "region-timing", "textalign-center-001",
+        "textalign-end-001", "textalign-left-001", "textalign-right-001",
+        "textalign-start-001", "WritingMode002", "WritingMode003",
+        "WritingMode007", "WritingMode009", "writing-mode-tbrl-001"),
     [](const testing::TestParamInfo<std::string>& info) {
       std::string name = info.param;
       std::ranges::replace(name, '-', '_');
