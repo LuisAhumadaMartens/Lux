@@ -213,10 +213,8 @@ moment. A presenter that followed the player's clock found the second frame
 already due, dropped the opening flash and left 599 flashes against 600 beeps.
 The presenter waits for the first audio window and times the opening frame
 from that window's capture time. After presenting the opening frame, it follows
-the player's clock when available. The runner also publishes
-the player's media time after every task it runs, because startup decoding
-posts tasks back to back. The variant fails when the first captured frame is
-not the opening flash or when the analyser does not find every marker.
+the reference player's media clock. The MPEG-TS check requires the opening flash
+and every subsequent marker.
 
 The reference player holds decoding until its audio ring and frame queue have
 room, reports `kReady` when output is presentable and reports end of playback
@@ -233,11 +231,12 @@ inside the ADR-0024 bounds. At 0.5x the flashes and beeps keep the correct 2 s
 spacing, because the desktop audio converter stretches the decoded audio as one
 stream across buffers.
 
-The capture presenter takes frames at the player's media time, which the runner
-publishes from the main loop with `AvSyncCapture::SetPlayerMediaTime`. A port
-without a published time falls back to a fixed-rate monotonic clock that starts
-at the first frame. The short captures prove startup and steady-state alignment of twelve-second
-clips at 0.5x, 1.0x, 1.5x and 2.0x. The conformance evidence tests
+The capture presenter reads `VideoFrameSource::CurrentMediaTime` on each poll.
+The reference source samples the media clock on the presenter thread, so frames
+remain due on time while the application loop is busy. A source without a clock
+falls back to elapsed monotonic time at the capture rate from the first frame.
+The short captures check startup and steady-state alignment of twelve-second clips
+at 0.5x, 1.0x, 1.5x and 2.0x. The conformance evidence tests
 `half_speed` and `double_speed` play a whole clip at each rate and check the
 presented frames, audio continuity and the clock rate; the
 [conformance README](../conformance/README.md#ten-minute-playback-at-half-and-double-speed)

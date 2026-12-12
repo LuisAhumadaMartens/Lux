@@ -185,6 +185,13 @@ class FrameQueue final : public VideoFrameSource {
     return expired;
   }
 
+  [[nodiscard]] MediaTime CurrentMediaTime() const noexcept override {
+    if (recording_.clock == nullptr || !recording_.monotonic_micros) {
+      return MediaTime::Unknown();
+    }
+    return recording_.clock->EstimateAt(recording_.monotonic_micros());
+  }
+
   std::optional<DecodedVideoFrame> TakeDueFrame(
       MediaTime time) noexcept override {
     if (recording_.monotonic_micros) {
@@ -390,7 +397,7 @@ class FrameQueue final : public VideoFrameSource {
   }
 
   void RecordPresented(const DecodedVideoFrame& frame,
-                       SeekTicket ticket) noexcept {
+                       SeekTicket ticket) const noexcept {
     if (recording_.recorder == nullptr) {
       return;
     }
@@ -400,7 +407,7 @@ class FrameQueue final : public VideoFrameSource {
   }
 
   void RecordDropped(const DecodedVideoFrame& frame, SeekTicket ticket,
-                     VideoDropReason reason) noexcept {
+                     VideoDropReason reason) const noexcept {
     if (recording_.recorder == nullptr) {
       return;
     }
@@ -409,7 +416,7 @@ class FrameQueue final : public VideoFrameSource {
         frame.duration, ClockNow(), ReadFrameStamp(frame)));
   }
 
-  void RecordPassedOver(size_t count) noexcept {
+  void RecordPassedOver(size_t count) const noexcept {
     if (recording_.recorder == nullptr) {
       return;
     }

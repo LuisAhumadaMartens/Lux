@@ -432,7 +432,7 @@ void MediaClock::SlewAudioLatency(TimeDelta latency, TimeDelta audio_offset,
   WriteState(state);
 }
 
-MediaTime MediaClock::Now(int64_t monotonic_us) const {
+MediaTime MediaClock::EstimateAt(int64_t monotonic_us) const {
   const State state = ReadState();
   const uint64_t elapsed =
       state.paused ? 0 : Elapsed(monotonic_us, state.anchor_monotonic_us);
@@ -462,7 +462,11 @@ MediaTime MediaClock::Now(int64_t monotonic_us) const {
                                                   correction_limit));
     }
   }
-  result = std::max(result, state.last_media_us);
+  return MediaTime::FromMicroseconds(std::max(result, state.last_media_us));
+}
+
+MediaTime MediaClock::Now(int64_t monotonic_us) const {
+  const int64_t result = EstimateAt(monotonic_us).InMicroseconds();
   int64_t previous = last_media_us_.load(std::memory_order_relaxed);
   while (result > previous &&
          !last_media_us_.compare_exchange_weak(previous, result,

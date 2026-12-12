@@ -24,6 +24,16 @@ TEST(MediaClockTest, AdvancesWithRateAndFreezesWhenPaused) {
   EXPECT_EQ(clock.Now(10'000'000), MediaTime::FromSeconds(9));
 }
 
+TEST(MediaClockTest, PresentationEstimateLeavesThePublishedPositionAlone) {
+  MediaClock clock;
+  clock.Reset(MediaTime::Zero(), 0);
+  clock.SetRate(0.5, 0);
+  clock.SetPaused(false, 0);
+  EXPECT_EQ(clock.EstimateAt(80'000), MediaTime::FromMilliseconds(40));
+  EXPECT_EQ(clock.Now(60'000), MediaTime::FromMilliseconds(30));
+  EXPECT_EQ(clock.EstimateAt(40'000), MediaTime::FromMilliseconds(30));
+}
+
 TEST(MediaClockTest, AdvancesAtHalfAndDoublePlaybackRates) {
   for (const double rate : {0.5, 2.0}) {
     MediaClock clock;

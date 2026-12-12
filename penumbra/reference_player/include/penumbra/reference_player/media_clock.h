@@ -28,6 +28,7 @@ class MediaClock {
                    double media_rate = 0.0);
   void SlewAudioLatency(TimeDelta latency, TimeDelta audio_offset,
                         int64_t monotonic_us, TimeDelta duration);
+  [[nodiscard]] MediaTime EstimateAt(int64_t monotonic_us) const;
   [[nodiscard]] MediaTime Now(int64_t monotonic_us) const;
   [[nodiscard]] double Rate() const;
 

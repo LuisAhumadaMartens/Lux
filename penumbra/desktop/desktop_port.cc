@@ -239,12 +239,8 @@ class CapturingVideoSink final : public VideoSink {
       return capture_->AudioStartMediaTime(capture_->CaptureTimeMilliseconds())
           .value_or(MediaTime::Unknown());
     }
-    if (const std::optional<MediaTime> player_time =
-            capture_->PlayerMediaTime();
-        player_time.has_value()) {
-      return *player_time;
-    }
-    return capture_->PlaybackMediaTime(elapsed);
+    const MediaTime time = frames_->CurrentMediaTime();
+    return time.is_finite() ? time : capture_->PlaybackMediaTime(elapsed);
   }
 
   absl::Status CaptureFrame(const DecodedVideoFrame& frame) {

@@ -1914,6 +1914,27 @@ class ReferenceVideoPlayerTest : public ReferenceAudioPlayerTest {
   }
 };
 
+TEST_F(ReferenceVideoPlayerTest, SinkReadsTheLiveClockBetweenControlTasks) {
+  Create(0.5);
+  ASSERT_GE(FeedVideo(0, 8), 4);
+  ASSERT_NE(port_.frames, nullptr);
+  const MediaTime start = port_.frames->CurrentMediaTime();
+  ASSERT_EQ(start, MediaTime::Zero());
+  ASSERT_TRUE(port_.frames->TakeDueFrame(start).has_value());
+  Advance(80);
+  EXPECT_FALSE(port_.frames->TakeDueFrame(start).has_value());
+  const MediaTime current = port_.frames->CurrentMediaTime();
+  EXPECT_EQ(current, MediaTime::FromMilliseconds(40));
+  const auto next = port_.frames->TakeDueFrame(current);
+  ASSERT_TRUE(next.has_value());
+  EXPECT_EQ(next->presentation_time, MediaTime::FromMicroseconds(33'333));
+  Run([&] { ASSERT_TRUE(player_->SetPlaybackRate(0).ok()); });
+  const MediaTime paused = port_.frames->CurrentMediaTime();
+  Advance(80);
+  EXPECT_EQ(port_.frames->CurrentMediaTime(), paused);
+  Stop();
+}
+
 TEST_F(ReferenceVideoPlayerTest, DecodesOnlyAsFastAsTheSinkConsumesFrames) {
   Create();
   ASSERT_NE(port_.frames, nullptr);
