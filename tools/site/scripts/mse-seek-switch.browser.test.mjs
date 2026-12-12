@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { browserTypes, createFixtureServer, skipWebBrowser } from "./mse-browser-fixture.mjs";
+import { browserTypes, checkDashSeekEvidence, createFixtureServer, skipWebBrowser } from "./mse-browser-fixture.mjs";
 
 for (const browserType of browserTypes) {
   test(`${browserType.name()} presents intact DASH frames after a seek during a quality change`, {
@@ -110,8 +110,13 @@ for (const browserType of browserTypes) {
       assert.equal(result.seeked.length, 1);
       assert.ok(Math.abs(result.seeked[0] - target) <= 1 / 25);
       assert.equal(result.corrupt, 0);
-      const frames = result.lines.map((line) => JSON.parse(line)).filter((record) =>
-        record.kind === "video_presented" && record.pts_us >= target * 1e6);
+      await checkDashSeekEvidence(result.lines);
+      const records = result.lines.map((line) => JSON.parse(line));
+      const seeks = records.filter((record) => record.kind === "seek");
+      assert.equal(seeks.length, 1);
+      assert.ok(Math.abs(seeks[0].target_us - target * 1e6) <= 1e6 / 25);
+      const frames = records.filter((record) =>
+        record.kind === "video_presented" && record.ticket === seeks[0].ticket);
       const stamped = frames.filter((frame) => frame.frame !== undefined);
       assert.ok(stamped.length >= 3, JSON.stringify(frames));
       for (const frame of stamped) {

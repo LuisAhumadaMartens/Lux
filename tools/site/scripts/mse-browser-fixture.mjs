@@ -1,6 +1,9 @@
-import { readdir, readFile } from "node:fs/promises";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
-import { resolve } from "node:path";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const playwrightModule = process.env.LUX_PLAYWRIGHT_PATH
@@ -13,6 +16,33 @@ const bindingsDirectory = resolve(
   repositoryRoot,
   process.env.LUX_WASM_BINDINGS_DIR ?? "build/wasm-release/web",
 );
+
+export async function checkDashSeekEvidence(lines) {
+  const directory = await mkdtemp(join(tmpdir(), "lux-seek-evidence-"));
+  try {
+    const log = join(directory, "seek.jsonl");
+    const expectation = join(directory, "seek.expect.json");
+    await writeFile(log, `${lines.join("\n")}\n`);
+    await writeFile(expectation, JSON.stringify({
+      schema: 1,
+      require: ["C3"],
+      video: {
+        frame_rate: [25, 1],
+        frames: 300,
+        key_frame_interval: 50,
+        streams: { 1: { first_pts_us: 0, rendition: 0 }, 2: { first_pts_us: 0, rendition: 1 } },
+      },
+    }));
+    const checked = spawnSync("python3", [
+      join(repositoryRoot, "tools/evidence/check.py"), "--log", log, "--expect", expectation,
+    ], { encoding: "utf8" });
+    assert.ifError(checked.error);
+    assert.equal(checked.status, 0, `${checked.stdout}${checked.stderr}`);
+    assert.match(checked.stdout, /C3 passed/);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+}
 
 export const fixtures = {
   "/clip.webm": {

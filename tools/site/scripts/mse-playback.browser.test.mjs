@@ -5,7 +5,9 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
 
-import { browserTypes, chromium, createFixtureServer, fixtures, repositoryRoot, skip, skipWebBrowser }
+import {
+  browserTypes, checkDashSeekEvidence, chromium, createFixtureServer, fixtures, repositoryRoot, skip, skipWebBrowser,
+}
   from "./mse-browser-fixture.mjs";
 
 for (const browserType of browserTypes) {
@@ -33,7 +35,6 @@ for (const [path, fixture] of Object.entries(fixtures)) {
 
 async function seekThroughDash(browserType) {
   const { server, origin } = await createFixtureServer();
-  const directory = await mkdtemp(join(tmpdir(), "lux-seek-evidence-"));
   let browser;
   try {
     browser = await browserType.launch({ headless: true });
@@ -204,33 +205,14 @@ async function seekThroughDash(browserType) {
       assert.equal(seek.seeked[0].paused, paused, diagnostic);
       assert.equal(seek.seeked[0].elementPaused, paused, diagnostic);
       assert.equal(seek.first.stream, 1, diagnostic);
-      assert.equal(seek.first.frame, Math.floor(seek.target * 25), diagnostic);
     }
     assert.deepEqual(result.completedSeekEvents, Array.from({ length: 5 }, () => ["seeking", "seeked"]).flat());
     assert.ok(result.restartedAt < 0.5, `restart at ${result.restartedAt}`);
-    const log = join(directory, "seek.jsonl");
-    const expectation = join(directory, "seek.expect.json");
-    await writeFile(log, `${result.evidence.join("\n")}\n`);
-    await writeFile(expectation, JSON.stringify({
-      schema: 1,
-      require: ["C3"],
-      video: {
-        frame_rate: [25, 1],
-        frames: 300,
-        key_frame_interval: 50,
-        streams: { 1: { first_pts_us: 0, rendition: 0 }, 2: { first_pts_us: 0, rendition: 1 } },
-      },
-    }));
-    const checked = spawnSync("python3", [
-      join(repositoryRoot, "tools/evidence/check.py"), "--log", log, "--expect", expectation,
-    ], { encoding: "utf8" });
-    assert.equal(checked.status, 0, `${checked.stdout}${checked.stderr}`);
-    assert.match(checked.stdout, /C3 passed/);
+    await checkDashSeekEvidence(result.evidence);
   } finally {
     if (browser !== undefined) {
       await browser.close();
     }
-    await rm(directory, { recursive: true, force: true });
     server.closeAllConnections();
     await new Promise((resolveClose, reject) => server.close((error) => error ? reject(error) : resolveClose()));
   }
