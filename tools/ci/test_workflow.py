@@ -758,7 +758,8 @@ class WorkflowQueuePolicyTest(unittest.TestCase):
     gating = ("needs.changes.outputs.full_ci == 'true'",
               "needs.gate.outputs.run == 'true'",
               "contains(github.event.pull_request.labels.*.name, 'full-ci')")
-    exempt_macos_jobs = frozenset({("ci.yml", "tokens_swift")})
+    exempt_macos_jobs = frozenset({("ci.yml", "tokens_swift"),
+                                  ("web-conformance.yml", "browsers")})
 
     def triggered_workflows(self):
         for name in self.workflows:
@@ -788,7 +789,11 @@ class WorkflowQueuePolicyTest(unittest.TestCase):
             r"github\.event_name == 'push' && 'main' \|\| format\('run-\{0\}', github\.run_id\) \}\}")
         for name, workflow in self.triggered_workflows():
             with self.subTest(workflow=name):
-                self.assertIsNotNone(group.fullmatch(workflow["concurrency"]["group"]))
+                concurrency_group = workflow["concurrency"]["group"]
+                if name == "web-conformance.yml":
+                    concurrency_group = concurrency_group.replace(
+                        "(github.event.action != 'labeled' || github.event.label.name == 'full-ci') && ", "")
+                self.assertIsNotNone(group.fullmatch(concurrency_group))
                 self.assertEqual(workflow["concurrency"]["cancel-in-progress"],
                                  "${{ github.event_name == 'pull_request' }}")
                 self.assertEqual(workflow["on"]["push"]["branches"], ["main"])
@@ -840,6 +845,37 @@ class WorkflowQueuePolicyTest(unittest.TestCase):
 
 
 class WebConformanceWorkflowTest(unittest.TestCase):
+    def test_desktop_runs_on_relevant_pull_requests_without_a_label(self):
+        _, workflow = load("web-conformance.yml")
+        triggers = workflow["on"]
+        paths = triggers["pull_request"]["paths"]
+        self.assertCountEqual(paths, triggers["push"]["paths"])
+        self.assertTrue({"web/**", "penumbra/web/**", "tools/site/demo/**",
+                         "umbra/c_api/**", "test/fixtures/web/**",
+                         "tools/site/pnpm-workspace.yaml", "tools/web/prepare-source-map.mjs",
+                         "tools/site/scripts/player-element-engine.browser.test.mjs",
+                         ".github/workflows/web-conformance.yml"} <= set(paths))
+        self.assertTrue(all("*" not in path.split("/")[0] for path in paths))
+        self.assertTrue({"opened", "synchronize", "reopened"} <=
+                        set(triggers["pull_request"]["types"]))
+        label_filter = "github.event.action != 'labeled' || github.event.label.name == 'full-ci'"
+        self.assertEqual(workflow["jobs"]["browsers"]["if"], label_filter)
+        self.assertIn(f"({label_filter}) && format('pr-{{0}}', github.event.pull_request.number)",
+                      workflow["concurrency"]["group"])
+        self.assertIn("labeled", triggers["pull_request"]["types"])
+
+    def test_android_still_requires_full_ci_on_pull_requests(self):
+        _, workflow = load("web-conformance.yml")
+        jobs = workflow["jobs"]
+        desktop = jobs["browsers"]
+        upload = next(step for step in desktop["steps"] if step.get("id") == "engine")
+        self.assertEqual(upload.get("if"), "github.event_name != 'pull_request' || "
+                         "contains(github.event.pull_request.labels.*.name, 'full-ci')")
+        self.assertEqual(desktop["outputs"]["engine-uploaded"],
+                         "${{ steps.engine.outcome == 'success' }}")
+        self.assertEqual(jobs["android"]["needs"], "browsers")
+        self.assertIn("needs.browsers.outputs.engine-uploaded == 'true'", jobs["android"]["if"])
+
     def test_desktop_browsers_run_the_same_suite_and_upload_failure_traces(self):
         _, workflow = load("web-conformance.yml")
         job = workflow["jobs"]["browsers"]
