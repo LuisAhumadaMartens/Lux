@@ -14,6 +14,7 @@
 #include "fake_http_transport.h"
 #include "fake_stream_provider.h"
 #include "gtest/gtest.h"
+#include "mkv_builder.h"
 #include "mp4_builder.h"
 #include "penumbra/interface/encoded_sample.h"
 #include "penumbra/interface/http_transport.h"
@@ -439,6 +440,37 @@ std::map<std::string, std::vector<TextCue>> DecodeMp4Imsc(
         static_cast<uint32_t>(sample->size()), duration, 0, true));
   }
   return DecodeMp4TextTrack(container, text);
+}
+
+std::map<std::string, std::vector<TextCue>> DecodeMatroskaSubRip() {
+  constexpr uint32_t kVideoTrack = 1;
+  constexpr uint32_t kSubRipTrack = 2;
+  demux::test::MkvTrackSpec video;
+  video.number = kVideoTrack;
+  demux::test::MkvTrackSpec subrip;
+  subrip.number = kSubRipTrack;
+  subrip.codec = demux::test::MkvTestCodec::kSubRip;
+
+  demux::test::MkvBlockSpec frame;
+  frame.track = kVideoTrack;
+  frame.frames = {demux::test::FrameBytes(kVideoTrack, 0, 16)};
+  constexpr std::string_view kPayload = "SubRip from Matroska\nCaf\xC3\xA9";
+  demux::test::MkvBlockSpec subtitle;
+  subtitle.track = kSubRipTrack;
+  subtitle.relative_ticks = 250;
+  subtitle.group = true;
+  subtitle.duration = 750;
+  subtitle.frames.emplace_back(kPayload.begin(), kPayload.end());
+
+  demux::test::MkvClusterSpec cluster;
+  cluster.timestamp = 1000;
+  cluster.blocks = {std::move(frame), std::move(subtitle)};
+  demux::test::MkvFileSpec spec;
+  spec.doc_type = "matroska";
+  spec.tracks = {std::move(video), std::move(subrip)};
+  spec.clusters.push_back(std::move(cluster));
+  return DecodeCaptionTracks(demux::test::BuildMkv(spec).bytes,
+                             "fake://example.test/captions.mkv", kVideoTrack);
 }
 
 }
