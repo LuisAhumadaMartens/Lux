@@ -185,25 +185,14 @@ class FrameQueue final : public VideoFrameSource {
     return expired;
   }
 
-  [[nodiscard]] MediaTime CurrentMediaTime() const noexcept override {
-    if (recording_.clock == nullptr || !recording_.monotonic_micros) {
-      return MediaTime::Unknown();
-    }
-    return recording_.clock->EstimateAt(recording_.monotonic_micros());
-  }
-
   std::optional<DecodedVideoFrame> TakeDueFrame(
       MediaTime time) noexcept override {
-    if (recording_.monotonic_micros) {
-      polled_us_.store(recording_.monotonic_micros(),
-                       std::memory_order_relaxed);
-    }
-    bool consumed = false;
-    std::optional<DecodedVideoFrame> frame = TakeLocked(time, consumed);
-    if (consumed) {
-      NotifyConsumed();
-    }
-    return frame;
+    return Take(time, false);
+  }
+
+  std::optional<DecodedVideoFrame> TakeDueFrameAtCurrentTime(
+      MediaTime fallback) noexcept override {
+    return Take(fallback, true);
   }
 
   void OnFrameRefused(const DecodedVideoFrame& frame) noexcept override {
@@ -289,9 +278,29 @@ class FrameQueue final : public VideoFrameSource {
     present_late_.fetch_add(dropped - decode_late, std::memory_order_relaxed);
   }
 
+  std::optional<DecodedVideoFrame> Take(MediaTime time,
+                                        bool use_clock) noexcept {
+    bool consumed = false;
+    std::optional<DecodedVideoFrame> frame;
+    {
+      const std::scoped_lock lock(mutex_);
+      if (recording_.monotonic_micros) {
+        const int64_t now_us = recording_.monotonic_micros();
+        polled_us_.store(now_us, std::memory_order_relaxed);
+        if (use_clock && head_ != tail_ && recording_.clock != nullptr) {
+          time = recording_.clock->EstimateAt(now_us);
+        }
+      }
+      frame = TakeLocked(time, consumed);
+    }
+    if (consumed) {
+      NotifyConsumed();
+    }
+    return frame;
+  }
+
   std::optional<DecodedVideoFrame> TakeLocked(MediaTime time,
                                               bool& consumed) noexcept {
-    const std::scoped_lock lock(mutex_);
     const size_t count = std::min(head_ - tail_, kCapacity);
     if (count == 0) {
       return std::nullopt;
@@ -393,7 +402,7 @@ class FrameQueue final : public VideoFrameSource {
   }
 
   [[nodiscard]] MediaTime ClockNow() const noexcept {
-    return recording_.clock->Now(recording_.monotonic_micros());
+    return recording_.clock->EstimateAt(recording_.monotonic_micros());
   }
 
   void RecordPresented(const DecodedVideoFrame& frame,

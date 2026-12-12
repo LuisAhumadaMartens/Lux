@@ -233,14 +233,15 @@ class CapturingVideoSink final : public VideoSink {
   }
 
  private:
-  [[nodiscard]] MediaTime DueTime(bool anchored,
-                                  std::chrono::microseconds elapsed) const {
-    if (!anchored) {
-      return capture_->AudioStartMediaTime(capture_->CaptureTimeMilliseconds())
-          .value_or(MediaTime::Unknown());
+  std::optional<DecodedVideoFrame> TakeDueFrame(
+      bool anchored, std::chrono::microseconds elapsed) {
+    if (anchored) {
+      return frames_->TakeDueFrameAtCurrentTime(
+          capture_->PlaybackMediaTime(elapsed));
     }
-    const MediaTime time = frames_->CurrentMediaTime();
-    return time.is_finite() ? time : capture_->PlaybackMediaTime(elapsed);
+    const auto start =
+        capture_->AudioStartMediaTime(capture_->CaptureTimeMilliseconds());
+    return frames_->TakeDueFrame(start.value_or(MediaTime::Unknown()));
   }
 
   absl::Status CaptureFrame(const DecodedVideoFrame& frame) {
@@ -278,9 +279,7 @@ class CapturingVideoSink final : public VideoSink {
       const auto elapsed =
           std::chrono::duration_cast<std::chrono::microseconds>(
               now - playback_anchor);
-      const MediaTime due_time = DueTime(anchored, elapsed);
-      const std::optional<DecodedVideoFrame> due =
-          frames_->TakeDueFrame(due_time);
+      const auto due = TakeDueFrame(anchored, elapsed);
       if (due.has_value()) {
         if (!anchored) {
           playback_anchor = now;

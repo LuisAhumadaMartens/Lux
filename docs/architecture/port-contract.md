@@ -27,7 +27,7 @@ stream-provider interfaces below, whose new pure virtual methods on `Port` are s
 stable binary ABI: core and ports rebuild together with one toolchain. An out-of-tree installed port contract
 requires a separately reviewed packaging/ABI decision.
 
-Version 19 lets a video sink read the source’s current media time on the presentation thread.
+Version 19 lets a video sink pull a frame using the source’s playback clock.
 
 ## Common call contract
 
@@ -297,8 +297,8 @@ presentation. Direct players are allowed to return `kUnimplemented` from all com
 | `Decoder::Stop` | Control; common terminal callback barrier, releases retained input and recipient. Existing decoded owners remain valid. |
 | `Decoder` destruction | Control after successful Stop; releases exclusive decoder resources, never invalidates externally retained output storage. |
 | `VideoSink::Start` | Control; retains non-null shared frame source. Null gives `kInvalidArgument`, already started/stopped gives `kFailedPrecondition`; platform failures are non-OK. |
-| `VideoFrameSource::CurrentMediaTime` | Optional. On the presentation thread, read the player clock at the current monotonic instant. The default returns an unknown time. The reference source reads the clock directly, including its playback rate and paused state. |
 | `VideoFrameSource::TakeDueFrame` | Platform vsync thread; `noexcept` pull of at most one due frame for the supplied media time. Moves descriptor ownership, never pixels; empty means no frame due. No engine/port calls or task posting; the reference queue takes only its own short mutex, held to move descriptors. Generation filtering belongs to the source/reference player. |
+| `VideoFrameSource::TakeDueFrameAtCurrentTime` | Optional presentation-thread pull with the same ownership and return value as `TakeDueFrame`. A source with a playback clock samples it while selecting from the current queue generation. The reference source observes rate, pause and audio corrections without advancing the published player position. The default forwards the sink's fallback media time to `TakeDueFrame`. |
 | `VideoFrameSource::OnFrameRefused` | Optional, platform vsync thread, `noexcept`. A sink calls it for a frame that it took with `TakeDueFrame` and then could not present. The reference player's source records the frame as dropped (`refused`) for [playback evidence](playback-evidence.md) and otherwise ignores it. The default does nothing, so a source and a sink that do not record need no change, and the contract version stays the same. |
 | `VideoSink::SetBounds` | Control; value bounds/z-order applied in presentation order, nonnegative extent. Same extent errors as Player; composition policy is D-19/D-23. |
 | `VideoSink::GetDisplayBox` | Optional, defaulted to a zero box, so the contract version stays the same. Control; answered from atomics and never blocks. The box in pixels that the sink's video is fitted into (the drawable or the bounds of `SetBounds`, not the letterboxed rectangle), or zero by zero while unknown. The reference player copies it into `OutputConditions::display_width` and `display_height`. |

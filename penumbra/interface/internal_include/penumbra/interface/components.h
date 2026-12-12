@@ -38,13 +38,14 @@ class Decoder {
 class VideoFrameSource {
  public:
   virtual ~VideoFrameSource() = default;
-  [[nodiscard]] virtual MediaTime CurrentMediaTime() const noexcept {
-    return MediaTime::Unknown();
-  }
   virtual std::optional<DecodedVideoFrame> TakeDueFrame(
       MediaTime time) noexcept = 0;
   virtual void OnFrameRefused(const DecodedVideoFrame& frame) noexcept {
     static_cast<void>(frame);
+  }
+  virtual std::optional<DecodedVideoFrame> TakeDueFrameAtCurrentTime(
+      MediaTime fallback) noexcept {
+    return TakeDueFrame(fallback);
   }
 };
 

@@ -226,14 +226,16 @@ during preroll stretch at the requested rate. Before that fix the first second
 of a 0.5x capture played unstretched and the clock and audio then disagreed by
 up to 90 ms for the rest of the run.
 
-At 0.5x, 1.0x, 1.5x and 2.0x the strict check passes with steady-state offsets
-inside the ADR-0024 bounds. At 0.5x the flashes and beeps keep the correct 2 s
+A ten-minute 2.0x capture exceeded the 20 ms steady-state limit once at 20.832 ms. An independent
+repeat peaked at 15.510 ms. At 0.5x the flashes and beeps keep the correct 2 s
 spacing, because the desktop audio converter stretches the decoded audio as one
 stream across buffers.
 
-The capture presenter reads `VideoFrameSource::CurrentMediaTime` on each poll.
-The reference source samples the media clock on the presenter thread, so frames
-remain due on time while the application loop is busy. A source without a clock
+After the opening frame, the capture presenter calls
+`VideoFrameSource::TakeDueFrameAtCurrentTime`. The reference source samples the
+media clock and selects a frame under the same queue lock, so a seek cannot
+apply the old clock reading to newly queued frames. Frame selection continues
+while the application loop is busy. A source without a clock
 falls back to elapsed monotonic time at the capture rate from the first frame.
 The short captures check startup and steady-state alignment of twelve-second clips
 at 0.5x, 1.0x, 1.5x and 2.0x. The conformance evidence tests

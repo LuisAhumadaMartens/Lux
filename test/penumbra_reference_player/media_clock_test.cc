@@ -645,6 +645,7 @@ TEST(MediaClockTest, DelayedBackwardResyncHoldsAtTheObservationOrLastRead) {
                            .observed_at_us = 100'000},
                           100'000));
     EXPECT_EQ(clock.Now(last_read), MediaTime::FromMicroseconds(last_read));
+    EXPECT_EQ(clock.EstimateAt(200'000), MediaTime::FromMilliseconds(200));
     EXPECT_TRUE(
         clock.UpdateAudio({.media_time = MediaTime::FromMilliseconds(100),
                            .output_latency = TimeDelta::Zero(),
@@ -653,6 +654,7 @@ TEST(MediaClockTest, DelayedBackwardResyncHoldsAtTheObservationOrLastRead) {
                           200'000));
     const auto held =
         MediaTime::FromMicroseconds(std::max<int64_t>(185'000, last_read));
+    EXPECT_EQ(clock.EstimateAt(200'000), held);
     EXPECT_EQ(clock.Now(200'000), held);
     EXPECT_EQ(clock.Now(260'000), held);
     EXPECT_EQ(clock.Now(300'000), MediaTime::FromMilliseconds(215));
