@@ -1482,6 +1482,11 @@ text_golden_cases:
     source: sidecar
     golden: caption_subrip.png
     style_keys: []
+  - id: text-golden-subrip-matroska
+    format: subrip
+    source: mkv
+    golden: caption_matroska_subrip.png
+    style_keys: []
   - id: text-golden-imsc-text
     format: imsc-text
     source: sidecar

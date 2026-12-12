@@ -52,6 +52,7 @@ enum class MkvTestCodec : uint8_t {
   kFlac,
   kAc3,
   kMp3,
+  kSubRip,
   kAss,
   kSsa,
   kVorbis,
