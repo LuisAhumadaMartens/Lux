@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#include <limits>
 #include <memory>
 #include <span>
 #include <string>
@@ -27,6 +28,7 @@
 #include "penumbra/interface/decoder_types.h"
 #include "penumbra/interface/port_types.h"
 #include "penumbra/interface/stream_info.h"
+#include "test/penumbra_desktop/videotoolbox_session_observer.h"
 
 namespace penumbra::desktop {
 namespace {
@@ -37,7 +39,8 @@ using decode_test::Load;
 using decode_test::Session;
 using ::testing::IsEmpty;
 
-constexpr int kMaxLumaDifference = 1;
+constexpr size_t kFramesPerFixture = 24;
+constexpr int kMaxSampleDifference = 1;
 constexpr double kMaxMeanDifference = 0.1;
 
 struct Fixture {
@@ -46,24 +49,39 @@ struct Fixture {
   std::string_view software;
   std::string_view hardware;
   CodecId codec;
+  PixelFormat software_format;
+  PixelFormat hardware_format;
 };
 
-constexpr std::array<Fixture, 3> kFixtures = {{
+constexpr std::array<Fixture, 4> kFixtures = {{
     {.name = "H264",
      .file = "h264_high_bframes.mp4",
      .software = "ffmpeg.h264",
      .hardware = "videotoolbox.h264",
-     .codec = CodecId::kH264},
+     .codec = CodecId::kH264,
+     .software_format = PixelFormat::kI420,
+     .hardware_format = PixelFormat::kNv12},
     {.name = "Hevc",
      .file = "hevc_main_bframes.mp4",
      .software = "ffmpeg.hevc",
      .hardware = "videotoolbox.hevc",
-     .codec = CodecId::kHevc},
+     .codec = CodecId::kHevc,
+     .software_format = PixelFormat::kI420,
+     .hardware_format = PixelFormat::kNv12},
+    {.name = "HevcMain10",
+     .file = "hevc_main10_bframes.mp4",
+     .software = "ffmpeg.hevc",
+     .hardware = "videotoolbox.hevc",
+     .codec = CodecId::kHevc,
+     .software_format = PixelFormat::kI010,
+     .hardware_format = PixelFormat::kP010},
     {.name = "Av1",
      .file = "av1_main.mp4",
      .software = "dav1d",
      .hardware = "videotoolbox.av1",
-     .codec = CodecId::kAv1},
+     .codec = CodecId::kAv1,
+     .software_format = PixelFormat::kI420,
+     .hardware_format = PixelFormat::kNv12},
 }};
 
 DesktopDecoderOptions HardwareOptions() {
@@ -72,58 +90,74 @@ DesktopDecoderOptions HardwareOptions() {
   return options;
 }
 
-struct PlaneBytes {
-  std::vector<uint8_t> luma;
-  std::vector<uint8_t> chroma;
-  int32_t width = 0;
-  int32_t height = 0;
+struct PlaneSamples {
+  std::vector<uint16_t> luma;
+  std::vector<uint16_t> chroma;
 };
 
-std::span<const uint8_t> PlaneRows(const VideoPlane& plane, size_t rows) {
-  return {plane.data, static_cast<size_t>(plane.stride) * rows};
+std::span<const uint8_t> PlaneRow(const VideoPlane& plane, size_t row,
+                                  size_t length) {
+  const auto stride = static_cast<size_t>(plane.stride);
+  return std::span(plane.data, (row * stride) + length)
+      .subspan(row * stride, length);
 }
 
-void AppendRow(std::span<const uint8_t> plane, size_t stride, size_t row,
-               size_t length, std::vector<uint8_t>& destination) {
-  const std::span<const uint8_t> line = plane.subspan(row * stride, length);
-  destination.insert(destination.end(), line.begin(), line.end());
+uint16_t Sample(std::span<const uint8_t> line, size_t column,
+                PixelFormat format) {
+  if (format == PixelFormat::kI420 || format == PixelFormat::kNv12) {
+    return line[column];
+  }
+  constexpr uint32_t kBitsPerByte = 8;
+  constexpr uint32_t kP010Shift = 6;
+  const uint32_t word = uint32_t{line[column * 2]} |
+                        (uint32_t{line[(column * 2) + 1]} << kBitsPerByte);
+  return static_cast<uint16_t>(format == PixelFormat::kP010 ? word >> kP010Shift
+                                                            : word);
 }
 
-PlaneBytes ReadMappedPlanes(const DecodedVideoFrame& frame) {
-  PlaneBytes bytes;
-  bytes.width = frame.width;
-  bytes.height = frame.height;
+PlaneSamples ReadMappedPlanes(const DecodedVideoFrame& frame) {
+  const bool planar =
+      frame.format == PixelFormat::kI420 || frame.format == PixelFormat::kI010;
+  const size_t sample_bytes =
+      frame.format == PixelFormat::kI010 || frame.format == PixelFormat::kP010
+          ? 2
+          : 1;
   const auto width = static_cast<size_t>(frame.width);
   const auto height = static_cast<size_t>(frame.height);
-  const std::span<const uint8_t> luma = PlaneRows(frame.planes[0], height);
-  const auto luma_stride = static_cast<size_t>(frame.planes[0].stride);
+  const size_t chroma_width = (width + 1) / 2;
+  const size_t chroma_height = (height + 1) / 2;
+  PlaneSamples samples;
+  samples.luma.reserve(width * height);
+  samples.chroma.reserve(chroma_width * chroma_height * 2);
   for (size_t row = 0; row < height; ++row) {
-    AppendRow(luma, luma_stride, row, width, bytes.luma);
+    const auto line = PlaneRow(frame.planes[0], row, width * sample_bytes);
+    for (size_t column = 0; column < width; ++column) {
+      samples.luma.push_back(Sample(line, column, frame.format));
+    }
   }
-  const size_t chroma_rows = height / 2;
-  if (frame.format == PixelFormat::kI420) {
-    const auto u_stride = static_cast<size_t>(frame.planes[1].stride);
-    const auto v_stride = static_cast<size_t>(frame.planes[2].stride);
-    const std::span<const uint8_t> u = PlaneRows(frame.planes[1], chroma_rows);
-    const std::span<const uint8_t> v = PlaneRows(frame.planes[2], chroma_rows);
-    for (size_t row = 0; row < chroma_rows; ++row) {
-      for (size_t column = 0; column < width / 2; ++column) {
-        bytes.chroma.push_back(u[(row * u_stride) + column]);
-        bytes.chroma.push_back(v[(row * v_stride) + column]);
+  for (size_t row = 0; row < chroma_height; ++row) {
+    if (planar) {
+      const auto u =
+          PlaneRow(frame.planes[1], row, chroma_width * sample_bytes);
+      const auto v =
+          PlaneRow(frame.planes[2], row, chroma_width * sample_bytes);
+      for (size_t column = 0; column < chroma_width; ++column) {
+        samples.chroma.push_back(Sample(u, column, frame.format));
+        samples.chroma.push_back(Sample(v, column, frame.format));
+      }
+    } else {
+      const size_t row_samples = chroma_width * 2;
+      const auto uv =
+          PlaneRow(frame.planes[1], row, row_samples * sample_bytes);
+      for (size_t column = 0; column < row_samples; ++column) {
+        samples.chroma.push_back(Sample(uv, column, frame.format));
       }
     }
-    return bytes;
   }
-  const auto stride = static_cast<size_t>(frame.planes[1].stride);
-  const std::span<const uint8_t> chroma =
-      PlaneRows(frame.planes[1], chroma_rows);
-  for (size_t row = 0; row < chroma_rows; ++row) {
-    AppendRow(chroma, stride, row, width, bytes.chroma);
-  }
-  return bytes;
+  return samples;
 }
 
-PlaneBytes ReadPlanes(const DecodedVideoFrame& frame) {
+PlaneSamples ReadPlanes(const DecodedVideoFrame& frame) {
   if (frame.format != PixelFormat::kOpaque) {
     return ReadMappedPlanes(frame);
   }
@@ -150,12 +184,12 @@ struct Difference {
   double mean = 0.0;
 };
 
-Difference Compare(const std::vector<uint8_t>& left,
-                   const std::vector<uint8_t>& right) {
+Difference Compare(const std::vector<uint16_t>& left,
+                   const std::vector<uint16_t>& right) {
   Difference result;
   EXPECT_EQ(left.size(), right.size());
   if (left.size() != right.size() || left.empty()) {
-    result.max = 255;
+    result.max = std::numeric_limits<uint16_t>::max();
     return result;
   }
   uint64_t total = 0;
@@ -184,17 +218,25 @@ TEST_P(VideoToolboxDecoderTest,
   const Session software(fixture.software, stream);
   ASSERT_TRUE(software.Status().ok()) << software.Status();
   const DecodeOutput expected = software.Run(stream.samples);
+  ASSERT_FALSE(expected.timed_out);
+  ASSERT_TRUE(expected.end_of_stream);
   ASSERT_THAT(expected.errors, IsEmpty());
-  ASSERT_FALSE(expected.video.empty());
+  ASSERT_EQ(expected.video.size(), kFramesPerFixture);
 
   const Session hardware(fixture.hardware, stream, HardwareOptions(), 1,
                          std::make_shared<VideoToolboxProbe>());
   ASSERT_TRUE(hardware.Status().ok()) << hardware.Status();
+  const auto before = decode_test::ObservedSessions();
   const DecodeOutput actual = hardware.Run(stream.samples);
+  const auto after = decode_test::ObservedSessions();
+  ASSERT_GT(after.created, before.created);
+  EXPECT_EQ(after.hardware - before.hardware, after.created - before.created);
   EXPECT_FALSE(actual.timed_out);
   EXPECT_TRUE(actual.end_of_stream);
   EXPECT_THAT(actual.errors, IsEmpty());
   ASSERT_EQ(actual.video.size(), expected.video.size());
+  Difference worst_luma;
+  Difference worst_chroma;
   for (size_t index = 0; index < actual.video.size(); ++index) {
     SCOPED_TRACE(index);
     const DecodedVideoFrame& frame = actual.video[index];
@@ -202,21 +244,31 @@ TEST_P(VideoToolboxDecoderTest,
     const GpuSurfaceHandle* surface = SurfaceOf(frame);
     ASSERT_NE(surface, nullptr);
     EXPECT_EQ(surface->Kind(), SurfaceKind::kCoreVideoPixelBuffer);
-    EXPECT_EQ(surface->Layout().format, PixelFormat::kNv12);
+    ASSERT_EQ(surface->Layout().format, fixture.hardware_format);
+    ASSERT_EQ(expected.video[index].format, fixture.software_format);
     EXPECT_EQ(frame.presentation_time, expected.video[index].presentation_time);
     EXPECT_EQ(frame.duration, expected.video[index].duration);
     EXPECT_EQ(frame.width, expected.video[index].width);
     EXPECT_EQ(frame.height, expected.video[index].height);
-    const PlaneBytes hardware_planes = ReadPlanes(frame);
-    const PlaneBytes software_planes = ReadPlanes(expected.video[index]);
+    const PlaneSamples hardware_planes = ReadPlanes(frame);
+    const PlaneSamples software_planes = ReadPlanes(expected.video[index]);
     const Difference luma = Compare(hardware_planes.luma, software_planes.luma);
     const Difference chroma =
         Compare(hardware_planes.chroma, software_planes.chroma);
-    EXPECT_LE(luma.max, kMaxLumaDifference);
+    EXPECT_LE(luma.max, kMaxSampleDifference);
     EXPECT_LE(luma.mean, kMaxMeanDifference);
-    EXPECT_LE(chroma.max, kMaxLumaDifference);
+    EXPECT_LE(chroma.max, kMaxSampleDifference);
     EXPECT_LE(chroma.mean, kMaxMeanDifference);
+    worst_luma.max = std::max(worst_luma.max, luma.max);
+    worst_luma.mean = std::max(worst_luma.mean, luma.mean);
+    worst_chroma.max = std::max(worst_chroma.max, chroma.max);
+    worst_chroma.mean = std::max(worst_chroma.mean, chroma.mean);
   }
+  RecordProperty("luma_max_difference", worst_luma.max);
+  RecordProperty("luma_worst_mean_difference", std::to_string(worst_luma.mean));
+  RecordProperty("chroma_max_difference", worst_chroma.max);
+  RecordProperty("chroma_worst_mean_difference",
+                 std::to_string(worst_chroma.mean));
 }
 
 TEST_P(VideoToolboxDecoderTest, FramesOutliveTheDecoder) {
@@ -231,7 +283,7 @@ TEST_P(VideoToolboxDecoderTest, FramesOutliveTheDecoder) {
   }
   ASSERT_FALSE(frames.empty());
   for (const DecodedVideoFrame& frame : frames) {
-    const PlaneBytes planes = ReadPlanes(frame);
+    const PlaneSamples planes = ReadPlanes(frame);
     EXPECT_FALSE(planes.luma.empty());
   }
 }
@@ -250,7 +302,7 @@ TEST_P(VideoToolboxDecoderTest, FramesTakeTheMappedPathOnAnUploadingPresenter) {
         PrepareFrameForPresenter(frame, SdlGpuSurfaceCapabilities());
     ASSERT_TRUE(prepared.ok()) << prepared.status();
     EXPECT_EQ(prepared->path, SurfacePath::kMapped);
-    EXPECT_EQ(prepared->frame.format, PixelFormat::kNv12);
+    EXPECT_EQ(prepared->frame.format, fixture.hardware_format);
     EXPECT_EQ(prepared->frame.width, frame.width);
     EXPECT_EQ(prepared->frame.height, frame.height);
     EXPECT_NE(prepared->frame.planes[0].data, nullptr);
@@ -302,8 +354,8 @@ TEST(VideoToolboxFactoryTest, ListsHardwareCandidatesFirstForSupportedCodecs) {
   const auto candidates = factory.GetDecoderCandidates(StreamType::kVideo);
   ASSERT_TRUE(candidates.ok());
   size_t hardware = 0;
-  for (const Fixture& fixture : kFixtures) {
-    if (probe.IsHardwareDecodeSupported(fixture.codec)) {
+  for (const CodecId codec : {CodecId::kH264, CodecId::kHevc, CodecId::kAv1}) {
+    if (probe.IsHardwareDecodeSupported(codec)) {
       ++hardware;
     }
   }
