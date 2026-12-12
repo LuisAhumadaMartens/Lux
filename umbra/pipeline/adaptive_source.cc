@@ -520,7 +520,23 @@ class FixedLoadPolicy final : public fetch::LoadPolicy {
             .prefetch_until = until,
             .byte_budget = kind == fetch::StreamKind::kAudio
                                ? config_.audio_max_bytes
-                               : config_.video_max_bytes};
+                               : config_.video_max_bytes,
+            .max_queued_segments = kind == fetch::StreamKind::kVideo
+                                       ? startup_video_limit_.value_or(
+                                             std::numeric_limits<int>::max())
+                                       : std::numeric_limits<int>::max()};
+  }
+
+  void BeginVideoDiscovery() { startup_video_limit_ = 1; }
+
+  void WaitForAudioConfiguration() {
+    if (startup_video_limit_.has_value()) {
+      startup_video_limit_ = 0;
+    }
+  }
+
+  bool FinishVideoDiscovery() {
+    return std::exchange(startup_video_limit_, std::nullopt).has_value();
   }
 
   void SetPosition(penumbra::MediaTime position) {
@@ -556,6 +572,7 @@ class FixedLoadPolicy final : public fetch::LoadPolicy {
     penumbra::MediaTime start;
     penumbra::MediaTime end;
   };
+  std::optional<int> startup_video_limit_;
   BufferManager::Config config_;
   penumbra::MediaTime position_ = penumbra::MediaTime::Zero();
   std::array<std::deque<Gap>, fetch::kStreamKindCount> gaps_;
@@ -2245,6 +2262,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     if (found.tracks.size() < 2) {
       return;
     }
+    fixed_policy_->BeginVideoDiscovery();
     abr::AbrSnapshot snapshot;
     snapshot.bandwidth_estimate_bps =
         bandwidth_estimator_->GetEstimate().bandwidth_bps;
@@ -2279,9 +2297,10 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     std::int64_t now_ms = 0;
   };
 
-  AutomaticChoice ChooseAutomaticRendition() {
-    if (closed_ || !ticket_.has_value() || fetcher_ == nullptr ||
-        sink_ == nullptr || video_track_ == nullptr) {
+  AutomaticChoice ChooseAutomaticRendition(
+      const std::optional<AdaptationLimits>& opening_limits = std::nullopt) {
+    if (closed_ || (!ticket_.has_value() && !opening_limits.has_value()) ||
+        fetcher_ == nullptr || sink_ == nullptr || video_track_ == nullptr) {
       return {};
     }
     if (pending_seek_.has_value() || dash_at_end_) {
@@ -2293,7 +2312,9 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
       return {};
     }
     const AdaptationLimits limits =
-        sink_->AdaptationLimitsFor(*ticket_).value_or(AdaptationLimits{});
+        opening_limits.has_value()
+            ? *opening_limits
+            : sink_->AdaptationLimitsFor(*ticket_).value_or(AdaptationLimits{});
     if (!limits.automatic) {
       return {};
     }
@@ -2335,8 +2356,9 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
             .now_ms = snapshot.now_ms};
   }
 
-  void ApplyAutomaticRendition() {
-    const AutomaticChoice choice = ChooseAutomaticRendition();
+  void ApplyAutomaticRendition(
+      const std::optional<AdaptationLimits>& opening_limits = std::nullopt) {
+    const AutomaticChoice choice = ChooseAutomaticRendition(opening_limits);
     if (choice.kind != ChoiceKind::kChosen ||
         choice.track->id == video_track_->id) {
       return;
@@ -2962,6 +2984,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     audio_join_.reset();
     RestoreSeekGrant(video_queue_, ticket, grants[0]);
     RestoreSeekGrant(audio_queue_, ticket, grants[1]);
+    static_cast<void>(fixed_policy_->FinishVideoDiscovery());
     fixed_policy_->Reset(decode_position);
     active_position_ = decode_position;
     reported_position_.reset();
@@ -4682,6 +4705,10 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
         video_track_ != nullptr && !video_kind_audio_only_;
     const bool audio_expected =
         audio_track_ != nullptr || video_kind_audio_only_;
+    if (video_info.has_value() && !audio_info.has_value() &&
+        audio_track_ != nullptr && !audio_track_->IsMuxedAudio()) {
+      fixed_policy_->WaitForAudioConfiguration();
+    }
     if ((video_expected && !video_info.has_value()) ||
         (audio_expected && !audio_info.has_value())) {
       return;
@@ -4716,6 +4743,8 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     published_seekable_range_ = description.seekable_range;
     opened_ = true;
     const auto sink = sink_;
+    const auto hold = fetcher_->HoldScheduling();
+    const auto epoch = seek_epoch_;
     std::vector<std::string> signature = TrackListSignature(description);
     if (std::exchange(tracks_announced_, true) &&
         config_.presentation->protocol == manifest::Protocol::kDash &&
@@ -4724,6 +4753,21 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     }
     announced_tracks_ = std::move(signature);
     sink->OnOpened(std::move(description));
+    FinishVideoDiscovery(epoch);
+  }
+
+  void FinishVideoDiscovery(uint64_t epoch) {
+    const bool choosing_video = fixed_policy_->FinishVideoDiscovery();
+    if (!choosing_video || closed_ || seek_epoch_ != epoch ||
+        manual_video_selection_) {
+      return;
+    }
+    const auto limits = ticket_.has_value()
+                            ? sink_->AdaptationLimitsFor(*ticket_)
+                            : sink_->StartupAdaptationLimits();
+    if (limits.has_value() && limits->output != penumbra::OutputConditions{}) {
+      ApplyAutomaticRendition(limits);
+    }
   }
 
   void AppendAudioTracks(const manifest::SwitchingSet& set,
