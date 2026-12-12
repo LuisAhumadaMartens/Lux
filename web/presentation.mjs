@@ -279,7 +279,11 @@ export class PresentationController {
     try {
       if (wanted) {
         const handler = (details) => {
-          if (this.#autoEnter && mediaSessionHandlers.get(session) === handler) {
+          if (mediaSessionHandlers.get(session) !== handler) {
+            return;
+          }
+          this.refresh();
+          if (this.#autoEnter) {
             this.#intent(details?.enterPictureInPictureReason === "contentoccluded" ? "APP_BACKGROUNDED" : "ENTER_PIP");
           }
         };
@@ -296,6 +300,7 @@ export class PresentationController {
   }
 
   #onVisibility() {
+    this.refresh();
     if (!this.#autoEnter) {
       return;
     }

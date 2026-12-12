@@ -467,6 +467,25 @@ test("a disconnected player stays opted out until it reconnects", () => {
   assert.equal(typeof t.handlers.get("enterpictureinpicture"), "function");
 });
 
+test("automatic entry reads the live setting when the browser sends an action", () => {
+  const settings = { "ui.pip.auto_enter": false };
+  const t = setup({ settings });
+  t.controller.attach();
+  settings["ui.pip.auto_enter"] = true;
+  t.document.visibilityState = "hidden";
+  t.document.dispatchEvent(new Event("visibilitychange"));
+  assert.deepEqual(t.intents, ["APP_BACKGROUNDED"]);
+  const handler = t.handlers.get("enterpictureinpicture");
+  assert.equal(t.video.autoPictureInPicture, true);
+
+  settings["ui.pip.auto_enter"] = false;
+  handler({ enterPictureInPictureReason: "contentoccluded" });
+  t.document.dispatchEvent(new Event("visibilitychange"));
+  assert.deepEqual(t.intents, ["APP_BACKGROUNDED"]);
+  assert.equal(t.video.autoPictureInPicture, false);
+  assert.equal(t.handlers.get("enterpictureinpicture"), null);
+});
+
 test("detaching another controller preserves the current media session action", () => {
   const first = setup({ settings: { "ui.pip.auto_enter": true } });
   const second = setup({ settings: { "ui.pip.auto_enter": true } });
