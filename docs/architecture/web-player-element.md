@@ -101,9 +101,10 @@ The element translates input into intents and keys and does not decide what they
   slider sends `SET_VOLUME`.
 - A click on the surface sends `TOGGLE_PLAY`, or `TOGGLE_CONTROLS` on the `mobile` layout. While a menu is open it
   sends `BACK` instead.
-- The seek bar: a click sends `SEEK_TO_FRACTION`. A drag of more than three pixels sends `SCRUB_BEGIN` from where the
-  pointer went down, `SCRUB_MOVE` for each move and `SCRUB_END` on release; a cancelled pointer sends `SCRUB_CANCEL`.
-  The fraction is measured on the bar, which does not mirror in right-to-left locales.
+- A seek bar click sends `SEEK_TO_FRACTION`. A drag of at least three pixels sends `SCRUB_BEGIN` from where
+  the pointer went down, followed by `SCRUB_MOVE` for each move and `SCRUB_END` on release. The first pointer
+  keeps control of the gesture until release, cancellation, loss of capture, or player disconnection.
+  An interrupted drag sends `SCRUB_CANCEL`. The bar uses the same left-to-right scale in every locale.
 - Pointer movement sends `POINTER_ACTIVITY` at most every 100 ms. A mouse entering or leaving the control bar sends
   `POINTER_ENTERED` and `POINTER_LEFT`. Touch pointers send neither.
 - Clicking a menu row or pressing Space or Enter on it sends `MENU_PICK` with its index. The back button sends
@@ -182,19 +183,24 @@ request made during an ad break until the break ends. Mirroring captions to nati
 `SET_CAPTION_MIRRORING` effect, is #354: the element forwards the effect as `uieffect` and does nothing more, so
 captions are not visible in the picture-in-picture window until then.
 
-With `ui.pip.auto_enter` on, the element sets `autoPictureInPicture` on the video (Safari), registers the Media
-Session `enterpictureinpicture` action, which sends `ENTER_PIP` (Chromium), and sends `APP_BACKGROUNDED` and
-`APP_FOREGROUNDED` on `visibilitychange`, which lets the machine hold and drop an automatic request. Browsers that
-accept a request only from a gesture reject the one the machine makes on `visibilitychange`, and the element then
-reports the unchanged mode.
+With `ui.pip.auto_enter` on, the connected element uses the automatic entry hooks its browser exposes. The
+Media Session action sends `APP_BACKGROUNDED` for an automatic request and `ENTER_PIP` for a user action.
+The element also sends `APP_BACKGROUNDED` and `APP_FOREGROUNDED` on `visibilitychange`. If an ad break holds an
+automatic request, returning to the tab cancels it. If the browser refuses a request, the element reports its
+current presentation mode.
 
-| Browser | Automatic entry |
-|---------|-----------------|
-| Chromium | Media Session `enterpictureinpicture` action (a recent Chrome calls it when the tab is hidden while playing) |
-| Safari | `autoPictureInPicture` on the video element |
-| Firefox | None, because its picture-in-picture is a browser feature with no page API |
+Disconnecting the element or detaching its player clears its native video opt-in. Among Lux elements, only
+the last one to register the Media Session action clears it. Each successful registration replaces any
+previous registration for that action in the same document.
 
-The matrix records what the code relies on. A real-device check belongs to the checklist in #22.
+| Browser | Automatic entry hook | Browser test evidence |
+|---------|----------------------|-----------------------|
+| Chromium | Desktop Chrome can deliver the Media Session action on a tab switch when the media and site meet its eligibility rules. [Chrome eligibility rules](https://developer.chrome.com/blog/automatic-picture-in-picture-media-playback) | Chromium 159 accepts the registration. The test delivers the action from a trusted click while paused and while playing, then observes native PiP entry and exit. |
+| WebKit | Where supported, the video reflects `autoPictureInPicture` as an HTML attribute. [WebKit property implementation](https://github.com/WebKit/WebKit/commit/396f000caabcc215d7cce0ffc5f5663352812a38) | WebKit 27.2 on macOS sets, clears and restores the native opt-in as the player connects and disconnects. |
+| Firefox | Firefox also offers browser-managed PiP controls. [Firefox PiP settings](https://support.mozilla.org/en-US/kb/turn-picture-picture-mode) | Lux automatic entry remains unverified. |
+
+Native entry on tab or app switch still needs a browser or device run that can drive the platform trigger.
+The real-device check belongs to the checklist in #22.
 
 ## Custom chrome
 

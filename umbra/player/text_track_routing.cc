@@ -711,13 +711,7 @@ bool LoadTextTrackSample(TextTrack& track, const penumbra::StreamInfo& stream,
     return track.AddCue(std::move(cue));
   }
   if (stream.codec_string == "srt") {
-    TextCue cue;
-    cue.start_time = start;
-    cue.end_time = end;
-    StyledTextRun run;
-    run.text = std::string(bytes);
-    cue.runs.push_back(std::move(run));
-    return track.AddCue(std::move(cue));
+    return TextTrackCueIdAllocator::AddSubRipSample(track, start, end, bytes);
   }
   if (stream.codec_string == "ass" || stream.codec_string == "ssa") {
     const std::string_view codec_private(
