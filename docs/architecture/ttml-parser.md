@@ -51,8 +51,11 @@ cannot distinguish the two slanted styles. For these run styles, `style` referen
 are descendants of `styling`, including forward references and chains. Following
 [TTML1 specified style set processing](https://www.w3.org/TR/2018/REC-ttml1-20181108/#semantics-style-resolution-processing-sss),
 references are merged in listed order (later values win), then the element's inline values override them;
-unspecified run styles inherit from the content parent. Duplicate nonempty IDs, unknown processed style references
-and cycles in style definitions are rejected as corrupt input. Definitions are resolved once using an iterative graph
+unspecified run styles inherit from the content parent and fall back to the active region. An explicit
+`normal`, `noUnderline` or `none` takes precedence over that region's style.
+See [TTML1 region style inheritance](https://www.w3.org/TR/ttml1/#semantics-style-inheritance-region).
+Duplicate nonempty IDs, unknown processed style references and cycles in style definitions are rejected as
+corrupt input. Definitions are resolved once using an iterative graph
 walk, bounded by the document and node limits. IDs and element names follow the parser's existing local-name
 handling rather than full XML namespace resolution.
 The same style precedence applies to [`tts:color`](https://www.w3.org/TR/ttml1/#style-attribute-color).
@@ -111,15 +114,16 @@ Both projections merge adjacent text runs with equal styling and record each cha
 The tests cover frame and duration timing, overlapping paragraphs, style
 resets, explicit line breaks, horizontal and vertical writing modes supplied by region child styles,
 pixel and percentage origins, timed region activation, paragraph display suppression, foreground colour syntax
-and inheritance, and paragraph alignment.
+and inheritance, paragraph alignment, and resets of inherited region font styles.
 
-The inputs under `test/umbra/text/imsc` are verbatim
+The upstream inputs under `test/umbra/text/imsc` are verbatim
 [W3C IMSC1 vectors](https://github.com/w3c/imsc-tests/tree/b7f88fee6a181126931a254408440f38d8985224/imsc1/ttml)
 from the `br`, `color`, `direction`, `display`, `fontStyle`, `fontWeight`, `origin`, `region`, `styling`,
 `textAlign`, `textDecoration`, `timing` and `writingMode` directories. The adjacent W3C licence and original
 notices accompany the fixtures. `idrefs-style-001.ttml`, the `textalign-*-001.ttml` vectors and
 `writing-mode-tbrl-001.ttml` also carry Apache 2.0 notices. The
-[repository licence](../../LICENSE) includes the full Apache 2.0 text. CTest uses the checked-in snapshots offline.
+[repository licence](../../LICENSE) includes the full Apache 2.0 text. Lux's `region-run-style.ttml` covers
+region style references and explicit content resets. CTest uses the checked-in snapshots offline.
 To regenerate them from the repository root, install imscJS into a temporary directory and pass its
 package path to the generator.
 

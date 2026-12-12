@@ -110,6 +110,17 @@ both release variants built under its `build/` directory.
 node tools/site/scripts/wasm-startup-report.mjs build build/wasm-startup-report ../base
 ```
 
+To measure timing variability on a host, run the paired workload with the same release bundles
+and SDK files on both sides. The control alternates the two sides in the same order as the pull
+request comparison. Its JSON and Markdown reports retain paired timing deltas for each build
+and profile. Repeat the control and candidate measurements on the same host and compare the
+observed ranges to see how much of a timing change the host can resolve.
+
+```sh
+node tools/site/scripts/wasm-startup-report.mjs build build/wasm-startup-control --control
+LUX_WASM_STARTUP_EXPECT_CONTROL=1 LUX_WASM_STARTUP_REPORT_DIR=build/wasm-startup-control node --test tools/site/scripts/wasm-startup-report.test.mjs
+```
+
 The report also plays the checked-in VP9/Opus HLS fixture to completion through Lux and MSE. Each build has
 five samples per profile, with a fresh context for each sample. Every profile plays the same 160 × 90
 rendition and default English audio. The desktop, mobile and TV profiles vary the viewport and use
@@ -144,7 +155,10 @@ The Wasm CI job publishes the JSON and Markdown reports even when a build exceed
 the measured peaks and limits for each profile and build of the tested revision. Include fresh hosted measurements
 in any change to the workload or [budget file](../../tools/site/scripts/wasm-startup-report-budgets.json).
 
-Timing measurements remain informational. Desktop, mobile, and TV device budgets
+Timing measurements remain informational. In the nine hosted Linux runs used for heap calibration,
+first-frame medians for the threaded TV profile ranged from 418 to 716 ms. In the five runs with a
+paired base, the median paired deltas for that profile ranged from −31.1 to +15.8 ms.
+Desktop, mobile, and TV device budgets
 require reviewed workloads, measured baselines and uncertainty under [ADR-0021](../adr/0021-testing-strategy.md)
 and [#263](https://github.com/LuisAhumadaMartens/lux/issues/263). The byte limits in
 [ADR-0034](../adr/0034-buffer-model-and-memory-budgets.md) apply to media buffering.

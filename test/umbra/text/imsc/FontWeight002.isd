@@ -1,0 +1,7 @@
+at 0
+paragraph "" h ltr
+align start
+text --- "The last word must be "
+text b-- "bold"
+text --- "."
+at 10
