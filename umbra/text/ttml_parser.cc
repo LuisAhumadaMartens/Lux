@@ -1185,6 +1185,11 @@ absl::Status EmitParagraph(const Node& node, const Timing& timing,
   if (begin >= *end && (found != regions.end() || !timing.end.has_value())) {
     return absl::OkStatus();
   }
+  const double start_time = begin + options.sample_time_offset;
+  const double end_time = *end + options.sample_time_offset;
+  if (!std::isfinite(start_time) || !std::isfinite(end_time)) {
+    return Invalid("invalid TTML timing expression");
+  }
   if (!visible || layout.display_none == true) {
     return CollectText(node, nullptr, styles, regions, std::move(style),
                        preserve, false);
@@ -1194,11 +1199,8 @@ absl::Status EmitParagraph(const Node& node, const Timing& timing,
   }
   player::TextCue cue;
   cue.id = ++*next_id;
-  cue.start_time = begin + options.sample_time_offset;
-  cue.end_time = *end + options.sample_time_offset;
-  if (!std::isfinite(cue.start_time) || !std::isfinite(cue.end_time)) {
-    return Invalid("invalid TTML timing expression");
-  }
+  cue.start_time = start_time;
+  cue.end_time = end_time;
   cue.region = region;
   const bool region_writes_right_to_left =
       layout.writing_mode == "rltb" || layout.writing_mode == "rl";

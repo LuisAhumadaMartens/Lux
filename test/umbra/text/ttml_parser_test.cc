@@ -275,6 +275,13 @@ TEST(TtmlParserTest, RejectsInvalidTimingAndStylesInHiddenContent) {
   for (const auto input : invalid) {
     EXPECT_FALSE(ParseTtml(input).ok()) << input;
   }
+  const std::string input = "<tt><body><p display='none' begin='1" +
+                            std::string(308, '0') +
+                            "s' dur='1s'>x</p></body></tt>";
+  ASSERT_TRUE(ParseTtml(input).ok());
+  TtmlParserOptions options;
+  options.sample_time_offset = 1e308;
+  EXPECT_FALSE(ParseTtml(input, options).ok());
 }
 
 TEST(TtmlParserTest, ResolvesAndInheritsParagraphDirection) {
