@@ -230,10 +230,12 @@ TEST(TtmlParserTest, OmitsHiddenContentBeforeCollapsingWhitespace) {
       <body dur="4s" region="shown-region">
         <div style="chained"><p tts:display="auto">Hidden division</p></div>
         <div>
-          <p region="hidden-region">Hidden region</p>
+          <p region="hidden-region">Hidden region <span region="shown-region">Hidden child</span></p>
           <p style="shown chained">Hidden by last reference</p>
           <p style="chained" tts:display="auto">First <span style="chained">
             <span tts:display="auto">Hidden span</span><br/>
+          </span><span region="hidden-region">
+            Hidden region <span region="shown-region">Hidden child</span>
           </span> second</p>
           <p style="chained shown">Third</p>
         </div>

@@ -60,10 +60,10 @@ A region with `rltb` or `rl` writing mode defaults to right-to-left. Other nonem
 `ltr`. Individual runs cannot represent direction changes within a paragraph.
 The same style precedence applies to static [`tts:display`](https://www.w3.org/TR/ttml1/#style-attribute-display).
 `display="none"` suppresses text and line breaks in bodies, divisions, paragraphs and spans. It also suppresses
-paragraphs assigned to a hidden region. An explicit `auto` can override a style reference on the same element.
+paragraphs and spans assigned to a hidden region. An explicit `auto` can override a style reference on the same element.
 A hidden ancestor still suppresses its descendants. The parser removes hidden spans before collapsing whitespace
 and continues to validate timing and style references.
-Language and paragraph region references inherit from content ancestors. Assigning spans to separate regions,
+Language and paragraph region references inherit from content ancestors. Laying out spans in separate visible regions,
 representing the complete IMSC style tree, and decoding embedded PNG images remain open.
 A named region's media interval intersects each paragraph assigned to it. A finite region end can bound
 a paragraph with no content or sample end. Empty intersections produce no cue.

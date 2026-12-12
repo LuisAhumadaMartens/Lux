@@ -1033,8 +1033,17 @@ bool IsVertical(std::string_view mode) {
          mode == "tb-lr";
 }
 
+bool HasHiddenRegion(const Node& node, const RegionMap& regions) {
+  const auto reference = node.attributes.find("region");
+  if (reference == node.attributes.end()) {
+    return false;
+  }
+  const auto region = regions.find(reference->second);
+  return region != regions.end() && region->second.style.display_none == true;
+}
+
 absl::Status CollectText(const Node& node, std::vector<TextFragment>* fragments,
-                         const StyleResolver& styles,
+                         const StyleResolver& styles, const RegionMap& regions,
                          player::StyledTextRun style, bool preserve,
                          bool ruby_text) {
   preserve = PreserveSpace(node, preserve);
@@ -1066,11 +1075,11 @@ absl::Status CollectText(const Node& node, std::vector<TextFragment>* fragments,
         language != child.attributes.end()) {
       child_style.language = language->second;
     }
-    auto* child_fragments =
-        name == "span" && resolved.display_none == true ? nullptr : fragments;
-    status =
-        CollectText(child, child_fragments, styles, std::move(child_style),
-                    preserve, ruby_text || Attribute(child, "ruby") == "text");
+    const bool hides_span = name == "span" && (resolved.display_none == true ||
+                                               HasHiddenRegion(child, regions));
+    status = CollectText(child, hides_span ? nullptr : fragments, styles,
+                         regions, std::move(child_style), preserve,
+                         ruby_text || Attribute(child, "ruby") == "text");
     if (!status.ok()) {
       return status;
     }
@@ -1177,8 +1186,8 @@ absl::Status EmitParagraph(const Node& node, const Timing& timing,
     return absl::OkStatus();
   }
   if (!visible || layout.display_none == true) {
-    return CollectText(node, nullptr, styles, std::move(style), preserve,
-                       false);
+    return CollectText(node, nullptr, styles, regions, std::move(style),
+                       preserve, false);
   }
   if (document->text_cues.size() >= options.max_cues) {
     return Invalid("TTML cue count limit exceeded");
@@ -1207,8 +1216,8 @@ absl::Status EmitParagraph(const Node& node, const Timing& timing,
   ApplyCueOrigin(styles, layout.origin, &cue);
   style.language = language;
   std::vector<TextFragment> fragments;
-  absl::Status status =
-      CollectText(node, &fragments, styles, std::move(style), preserve, false);
+  absl::Status status = CollectText(node, &fragments, styles, regions,
+                                    std::move(style), preserve, false);
   if (!status.ok()) {
     return status;
   }
