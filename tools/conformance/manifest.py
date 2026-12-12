@@ -53,6 +53,7 @@ TEXT_STYLE_KEYS = {
     "text.window_opacity_percent", "bidi",
 }
 TEXT_GOLDEN_DIRECTORY = "test/antumbra/desktop_ui"
+TEXT_GOLDEN_TEST_FILES = ("caption_golden_test.cc", "attachment_font_test.cc")
 LICENCE_FIELDS = {"spdx", "url", "evidence", "attribution", "notes"}
 EXPECTED_FIELDS = {"outcome", "error", "duration", "tracks"}
 TRACK_FIELDS = {
@@ -395,11 +396,14 @@ def validate(document, platforms=None, errors=None, root=None):
 
 def _text_golden_files(problems, cases, root):
     directory = root / TEXT_GOLDEN_DIRECTORY
-    source = directory / "caption_golden_test.cc"
-    try:
-        test_source = source.read_text(encoding="utf-8")
-    except OSError:
-        problems.add("text_golden_cases", f"{source} is missing")
+    test_sources = []
+    for filename in TEXT_GOLDEN_TEST_FILES:
+        source = directory / filename
+        try:
+            test_sources.append(source.read_text(encoding="utf-8"))
+        except OSError:
+            problems.add("text_golden_cases", f"{source} is missing")
+    if len(test_sources) != len(TEXT_GOLDEN_TEST_FILES):
         return
     named = set()
     for case in cases:
@@ -409,7 +413,7 @@ def _text_golden_files(problems, cases, root):
         named.add(golden)
         if not (directory / "golden" / golden).is_file():
             problems.add(case.get("id", golden), f"golden {golden} does not exist")
-        if f'"{golden[:-len(".png")]}"' not in test_source:
+        if not any(f'"{golden[:-len(".png")]}"' in source for source in test_sources):
             problems.add(case.get("id", golden),
                          f"no caption golden test renders {golden}")
     for path in sorted((directory / "golden").glob("caption_*.png")):
