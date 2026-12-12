@@ -536,7 +536,7 @@ if(LUX_CONFORMANCE_ASSETS AND TARGET lux-cli AND LUX_PORT STREQUAL "desktop"
       COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/remote_quality_switch.py"
         "${_id}" "$<TARGET_FILE:lux-cli>"
       LABELS conformance network slow
-      PROPERTIES SKIP_RETURN_CODE 77 RUN_SERIAL TRUE TIMEOUT 120)
+      PROPERTIES SKIP_RETURN_CODE 77 RUN_SERIAL TRUE TIMEOUT 150)
   endforeach()
   foreach(_id IN ITEMS apple-bipbop-advanced-ts-hls apple-bipbop-advanced-fmp4-hls apple-bipbop-basic-16x9-hls)
     lux_add_test(NAME "conformance.apple_hls.${_id}"

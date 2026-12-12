@@ -10031,6 +10031,9 @@ class ForcedSwitchHarness {
     ASSERT_GT(Samples().size(), 0U);
     ASSERT_LT(Samples().size(), kSwitchFramesPerSegment);
     runner_->PostTask([&] {
+      ASSERT_GT(source_->QueuedVideoContinuation(), 0U);
+      port_->LatestPlayer()->SetMediaTime(
+          penumbra::MediaTime::FromMilliseconds(kSwitchSegmentMs - 100));
       ASSERT_TRUE(machine_->SelectVideoTrack(
           manifest::DashTrackId("v", renditions_.at(1).id).Value()));
     });

@@ -1581,7 +1581,9 @@ bool PlaybackStateMachine::FinishQueuedVideoGroup(TrackState& track) {
     }
     const std::size_t count = std::min(remaining, config_.fetch_batch_samples);
     track.requested = count;
+    finishing_video_group_ = true;
     source_->RequestSamples(source_ticket_, track.track_id, count);
+    finishing_video_group_ = false;
     if (generation != source_generation_ || ticket != ticket_ || shut_down_ ||
         error_.has_value() || source_ == nullptr) {
       return false;
@@ -1603,7 +1605,8 @@ PlaybackStateMachine::RestartOutcome PlaybackStateMachine::RestartTrack(
   if (shut_down_ || error_.has_value() || playback_ended_) {
     return RestartOutcome::kUnnecessary;
   }
-  if (!opened_ || player_ == nullptr || source_ == nullptr) {
+  if (!opened_ || player_ == nullptr || source_ == nullptr ||
+      (type == penumbra::StreamType::kVideo && finishing_video_group_)) {
     return RestartOutcome::kRefused;
   }
   const auto found = std::ranges::find(tracks_, type, &TrackState::type);
@@ -1623,29 +1626,36 @@ PlaybackStateMachine::RestartOutcome PlaybackStateMachine::RestartTrack(
                                  .buffered_end = level->buffered_end,
                                  .rate = DesiredPortRate(),
                                  .end_written = track.eos_written};
-    return PlanTrackRestart(state, CurrentSwitchPolicy());
+    auto plan = PlanTrackRestart(state, CurrentSwitchPolicy());
+    if (plan.has_value() && replaced_height > 0 &&
+        !store_.HasVideoHeightAtLeast(track.track_id, replaced_height,
+                                      plan->earliest)) {
+      return std::nullopt;
+    }
+    return plan;
   };
   auto plan = plan_restart();
   if (!plan.has_value()) {
     return RestartOutcome::kUnnecessary;
   }
-  if (replaced_height > 0 &&
-      !store_.HasVideoHeightAtLeast(track.track_id, replaced_height,
-                                    plan->earliest)) {
-    return RestartOutcome::kUnnecessary;
+  const bool has_video_tail = type == penumbra::StreamType::kVideo &&
+                              source_->QueuedVideoContinuation() != 0;
+  if (has_video_tail && !FinishQueuedVideoGroup(track)) {
+    FillTracks();
+    return RestartOutcome::kRefused;
   }
-  if (type == penumbra::StreamType::kVideo &&
-      source_->QueuedVideoContinuation() != 0) {
-    if (!FinishQueuedVideoGroup(track)) {
-      return RestartOutcome::kRefused;
-    }
+  if (has_video_tail) {
     plan = plan_restart();
-    if (playback_ended_ || !plan.has_value()) {
-      return RestartOutcome::kUnnecessary;
-    }
+  }
+  if (playback_ended_ || !plan.has_value()) {
+    FillTracks();
+    return RestartOutcome::kUnnecessary;
   }
   const uint64_t generation = source_generation_;
   if (!source_->RestartTrack(source_ticket_, track.track_id, *plan)) {
+    if (has_video_tail) {
+      FillTracks();
+    }
     return RestartOutcome::kRefused;
   }
   if (source_generation_ != generation) {
@@ -2198,7 +2208,9 @@ void PlaybackStateMachine::FillTracks() {
     EvictBehindPlayhead();
     const std::int64_t goal_limit = FillGoalLimitMs();
     for (TrackState& track : tracks_) {
-      if (track.requested != 0 || !AcceptsSamples(track)) {
+      if (track.requested != 0 || !AcceptsSamples(track) ||
+          (finishing_video_group_ &&
+           track.type == penumbra::StreamType::kVideo)) {
         continue;
       }
       const std::optional<SampleStore::TrackLevel> level =

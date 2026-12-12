@@ -367,9 +367,10 @@ bool MediaClock::UpdateAudio(const AudioClockUpdate& update,
   const bool stale_slew_update =
       has_slew &&
       Elapsed(update.observed_at_us, state.slew_start_us) < duration;
-  const auto compensation = (slewing || stale_slew_update)
-                                ? state.WallCompensationAt(monotonic_us)
-                                : absl::int128{latency} + offset;
+  const bool accept_compensation = !slewing && !stale_slew_update;
+  const auto compensation = accept_compensation
+                                ? absl::int128{latency} + offset
+                                : state.WallCompensationAt(monotonic_us);
   const absl::int128 heard_at = absl::int128{reference_us} - compensation;
   const int64_t raw = state.AudiblePosition(heard_at);
   const int64_t hold_start_us =
@@ -378,17 +379,18 @@ bool MediaClock::UpdateAudio(const AudioClockUpdate& update,
   int64_t current = previous.PositionAt(monotonic_us);
   const uint64_t elapsed = Elapsed(monotonic_us, state.anchor_monotonic_us);
   const int64_t difference = SaturatingDifference(raw, current);
-  if (!slewing && !stale_slew_update && has_slew) {
+  if (accept_compensation && has_slew) {
     state.anchor_media_us = current;
     state.anchor_monotonic_us = monotonic_us;
     state.slew_start_us = 0;
     state.slew_duration_us = 0;
   }
   bool jumped = false;
+  const bool advancing = !state.paused && state.playback_rate > 0.0;
   if (state.holding_for_audio && difference < 0) {
     state.anchor_media_us = current;
     state.anchor_monotonic_us = monotonic_us;
-  } else if (!state.paused && state.playback_rate > 0.0 && !slewing &&
+  } else if (advancing && !slewing &&
              state.OutsideResyncBounds(current, raw, heard_at)) {
     jumped = true;
     if (difference > 0) {
@@ -400,7 +402,7 @@ bool MediaClock::UpdateAudio(const AudioClockUpdate& update,
       state.holding_for_audio = true;
     }
     state.anchor_monotonic_us = monotonic_us;
-  } else if (!state.paused && state.playback_rate > 0.0) {
+  } else if (advancing) {
     state.holding_for_audio = false;
     const int64_t correction_limit =
         CorrectionLimit(elapsed, state.playback_rate);
@@ -409,7 +411,7 @@ bool MediaClock::UpdateAudio(const AudioClockUpdate& update,
     state.anchor_media_us = AddCorrection(current, correction);
     state.anchor_monotonic_us = monotonic_us;
   }
-  if (!slewing && !stale_slew_update) {
+  if (accept_compensation) {
     state.latency_us = latency;
     state.offset_us = offset;
   }

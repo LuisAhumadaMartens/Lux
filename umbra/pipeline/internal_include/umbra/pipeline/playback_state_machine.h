@@ -333,6 +333,7 @@ class PlaybackStateMachine {
   SampleStore store_;
   bool filling_ = false;
   bool fill_again_ = false;
+  bool finishing_video_group_ = false;
 
   NetworkState network_ = NetworkState::kEmpty;
   ReadyState ready_ = ReadyState::kHaveNothing;
