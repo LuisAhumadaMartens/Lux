@@ -107,6 +107,8 @@ std::string_view CodecIdOf(MkvTestCodec codec) {
       return "A_AC3";
     case MkvTestCodec::kMp3:
       return "A_MPEG/L3";
+    case MkvTestCodec::kSubRip:
+      return "S_TEXT/UTF8";
     case MkvTestCodec::kAss:
       return "S_TEXT/ASS";
     case MkvTestCodec::kSsa:
@@ -128,7 +130,8 @@ bool IsVideo(MkvTestCodec codec) {
 }
 
 uint64_t TrackType(MkvTestCodec codec) {
-  if (codec == MkvTestCodec::kAss || codec == MkvTestCodec::kSsa) {
+  if (codec == MkvTestCodec::kSubRip || codec == MkvTestCodec::kAss ||
+      codec == MkvTestCodec::kSsa) {
     return 17;
   }
   return IsVideo(codec) ? 1 : 2;
@@ -214,7 +217,7 @@ Bytes TrackEntry(const MkvTrackSpec& track) {
       video.Add(Element(kIdColour, track.colour));
     }
     writer.Add(Element(kIdVideo, video.Data()));
-  } else {
+  } else if (TrackType(track.codec) == 2) {
     Writer audio;
     audio.Add(FloatElement(kIdSamplingFrequency, 48000.0));
     audio.Add(UintElement(kIdChannels, track.channels));

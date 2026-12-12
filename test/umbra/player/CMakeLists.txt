@@ -14,6 +14,7 @@ lux_disable_exceptions(umbra_player_test_support)
 
 add_library(umbra_caption_conformance_fixture STATIC
   caption_conformance_fixture.cc
+  "${PROJECT_SOURCE_DIR}/test/umbra/demux/mkv_builder.cc"
   "${PROJECT_SOURCE_DIR}/test/umbra/demux/mp4_builder.cc"
   "${PROJECT_SOURCE_DIR}/test/umbra/demux/ts_builder.cc"
   "${PROJECT_SOURCE_DIR}/test/umbra/source/fake_http_transport.cc"
@@ -42,7 +43,6 @@ add_executable(umbra_player_unittests
   caption_conformance_test.cc
   source_router_capabilities_test.cc
   source_router_test.cc
-  "${PROJECT_SOURCE_DIR}/test/umbra/demux/mkv_builder.cc"
   text_track_test.cc
   text_track_routing_test.cc
   webvtt_test.cc
