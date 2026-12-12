@@ -1,0 +1,8 @@
+at 0
+at 1
+paragraph "" h ltr
+align center
+text --- "This caption is placed"
+break
+text --- "in the center."
+at 10

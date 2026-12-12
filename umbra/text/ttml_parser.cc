@@ -744,6 +744,7 @@ struct RunStyle {
   std::optional<bool> right_to_left;
   std::optional<std::string_view> origin;
   std::optional<std::string_view> writing_mode;
+  std::optional<std::string_view> text_align;
 };
 
 void MergeStyle(const RunStyle& source, RunStyle* target) {
@@ -770,6 +771,9 @@ void MergeStyle(const RunStyle& source, RunStyle* target) {
   }
   if (source.writing_mode.has_value()) {
     target->writing_mode = source.writing_mode;
+  }
+  if (source.text_align.has_value()) {
+    target->text_align = source.text_align;
   }
 }
 
@@ -850,6 +854,19 @@ std::optional<std::uint32_t> ParseColour(std::string_view value) {
   return std::nullopt;
 }
 
+std::optional<std::string_view> ParseTextAlign(std::string_view value) {
+  if (value == "left" || value == "start") {
+    return "start";
+  }
+  if (value == "right" || value == "end") {
+    return "end";
+  }
+  if (value == "center") {
+    return "center";
+  }
+  return std::nullopt;
+}
+
 void ApplyInlineStyle(const Node& node, RunStyle* style) {
   if (const auto origin = node.attributes.find("origin");
       origin != node.attributes.end()) {
@@ -858,6 +875,13 @@ void ApplyInlineStyle(const Node& node, RunStyle* style) {
   if (const auto writing_mode = node.attributes.find("writingMode");
       writing_mode != node.attributes.end()) {
     style->writing_mode = writing_mode->second;
+  }
+  if (const auto alignment = node.attributes.find("textAlign");
+      alignment != node.attributes.end()) {
+    if (const auto parsed = ParseTextAlign(alignment->second);
+        parsed.has_value()) {
+      style->text_align = parsed;
+    }
   }
   const std::string direction = Attribute(node, "direction");
   if (!direction.empty()) {
@@ -1256,6 +1280,7 @@ absl::Status EmitParagraph(const Node& node, const Timing& timing,
                            player::StyledTextRun style,
                            std::optional<bool> right_to_left,
                            const std::optional<std::string_view>& writing_mode,
+                           std::optional<std::string_view> text_align,
                            const std::optional<std::string_view>& origin,
                            const RegionMap& regions, bool visible) {
   if (timing.end.has_value() && *timing.end < timing.begin) {
@@ -1310,6 +1335,8 @@ absl::Status EmitParagraph(const Node& node, const Timing& timing,
   if (layout.writing_mode.has_value()) {
     cue.vertical = IsVertical(*layout.writing_mode);
   }
+  cue.alignment = text_align.value_or(layout.text_align.value_or("start"));
+  cue.position_alignment = "center";
   ApplyCueOrigin(styles, layout.origin, &cue);
   if (!style.has_foreground_color && layout.foreground.has_value()) {
     style.foreground_argb = *layout.foreground;
@@ -1336,6 +1363,7 @@ absl::Status Walk(const Node& node, const Timing& parent,
                   player::StyledTextRun style,
                   std::optional<bool> right_to_left,
                   std::optional<std::string_view> writing_mode,
+                  std::optional<std::string_view> text_align,
                   const RegionMap& regions, bool visible) {
   Timing timing;
   if (!ResolveTiming(node, parent, &timing)) {
@@ -1369,16 +1397,20 @@ absl::Status Walk(const Node& node, const Timing& parent,
   if (resolved.writing_mode.has_value()) {
     writing_mode = resolved.writing_mode;
   }
+  if (resolved.text_align.has_value()) {
+    text_align = resolved.text_align;
+  }
   if (name == "p") {
     return EmitParagraph(node, timing, document, options, styles, next_id,
                          region, language, preserve, std::move(style),
-                         right_to_left, writing_mode, resolved.origin, regions,
-                         visible);
+                         right_to_left, writing_mode, text_align,
+                         resolved.origin, regions, visible);
   }
   for (const Node& child : node.children) {
-    absl::Status status = Walk(child, timing, document, options, styles,
-                               next_id, region, language, preserve, style,
-                               right_to_left, writing_mode, regions, visible);
+    absl::Status status =
+        Walk(child, timing, document, options, styles, next_id, region,
+             language, preserve, style, right_to_left, writing_mode, text_align,
+             regions, visible);
     if (!status.ok()) {
       return status;
     }
@@ -1430,8 +1462,9 @@ absl::StatusOr<TtmlDocument> ParseTtml(std::string_view document,
     return status;
   }
   std::size_t next_id = 0;
-  status = Walk(*root, *timing, &result, options, styles, &next_id, {}, {},
-                false, {}, std::nullopt, std::nullopt, regions, true);
+  status =
+      Walk(*root, *timing, &result, options, styles, &next_id, {}, {}, false,
+           {}, std::nullopt, std::nullopt, std::nullopt, regions, true);
   if (!status.ok()) {
     return status;
   }
