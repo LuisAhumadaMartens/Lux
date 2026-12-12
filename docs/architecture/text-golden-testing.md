@@ -38,7 +38,11 @@ before the renderer draws it. The text fixtures are in
   shows the viewer's text colour overriding the author's dialogue colours. An
   SSA sidecar covers legacy alignment at three points in a fade. A fallback
   case checks that unsupported karaoke and transform tags produce a parser
-  warning and leave the caption visible in its original style.
+  warning and leave the caption visible in its original style. The Matroska ASS
+  golden captures two overlapping dialogues styled by the codec private header.
+  The test checks that block timestamps and durations set the active intervals.
+  It also checks the cue IDs derived from read order and preserves a comma in
+  the dialogue text.
 - CEA-608 pop-on, roll-up and paint-on, and CEA-708 windows, decoded from
   `cc_data` bytes by `CeaDecoder` and `CaptionCueTimeline`, including a 608
   pop-on with two indented rows. The timed sequences cover a hidden pop-on
@@ -77,7 +81,7 @@ them afterwards so CI artefacts only contain real failures.
 
 ## Not yet covered
 
-The desktop renderer does not yet draw these, so no golden claims them:
+The following cases remain outside the golden corpus.
 
 - Caption font family: the renderer paints one font.
 - CJK and vertical text: only Inter Regular is bundled and the renderer lays
@@ -85,9 +89,8 @@ The desktop renderer does not yet draw these, so no golden claims them:
 - IMSC image profile: bitmap cues are not drawn.
 - Bold and italic for the bundled font, and underline outside ASS and SSA.
 - Right-to-left text in a multi-run cue: words reorder within one run only.
-- ASS from a Matroska track, embedded fonts, and animated karaoke and transforms.
-
-Each gap needs a golden when the matching renderer feature lands.
+- ASS embedded-font goldens, animated karaoke, and transforms. The desktop
+  attachment tests check embedded glyph rendering and missing-family fallback.
 
 ## Stability
 

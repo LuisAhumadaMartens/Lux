@@ -395,6 +395,41 @@ TEST_P(CaptionGoldenTest, AssUnderlineStyleAndOverrides) {
   PayloadGolden("caption_ass_underline", "underline.ass");
 }
 
+TEST_P(CaptionGoldenTest, AssFromMatroska) {
+  auto tracks = umbra::player::internal::test::DecodeMatroskaAss();
+  ASSERT_EQ(tracks.size(), 1U);
+  ASSERT_TRUE(tracks.contains("ass"));
+  auto& cues = tracks.at("ass");
+  ASSERT_EQ(cues.size(), 2U);
+
+  auto track = NewTrack(TextTrackKind::kSubtitles);
+  for (auto& cue : cues) {
+    ASSERT_TRUE(track->AddCue(std::move(cue)));
+  }
+  EXPECT_TRUE(ActiveAt(*track, 1.249).empty());
+  const auto first = ActiveAt(*track, 1.25);
+  ASSERT_EQ(first.size(), 1U);
+  EXPECT_EQ(first.front().id, 43U);
+  ASSERT_EQ(first.front().runs.size(), 1U);
+  EXPECT_EQ(first.front().runs.front().text, "Hello, Matroska");
+  EXPECT_EQ(ActiveAt(*track, 1.749).size(), 1U);
+
+  constexpr double kOverlapSeconds = 1.75;
+  auto overlapping = ActiveAt(*track, kOverlapSeconds);
+  ASSERT_EQ(overlapping.size(), 2U);
+  EXPECT_EQ(overlapping.back().id, 44U);
+  ASSERT_EQ(overlapping.back().runs.size(), 1U);
+  EXPECT_EQ(overlapping.back().runs.front().text, "Second dialogue");
+  Golden("caption_matroska_ass", std::move(overlapping), kOverlapSeconds);
+
+  EXPECT_EQ(ActiveAt(*track, 1.999).size(), 2U);
+  const auto remaining = ActiveAt(*track, 2.0);
+  ASSERT_EQ(remaining.size(), 1U);
+  EXPECT_EQ(remaining.front().id, 44U);
+  EXPECT_EQ(ActiveAt(*track, 2.499).size(), 1U);
+  EXPECT_TRUE(ActiveAt(*track, 2.5).empty());
+}
+
 TEST_P(CaptionGoldenTest, AssPlacementAndOverrides) {
   auto track = NewTrack(TextTrackKind::kSubtitles);
   ASSERT_TRUE(umbra::player::internal::LoadTextTrackPayload(
