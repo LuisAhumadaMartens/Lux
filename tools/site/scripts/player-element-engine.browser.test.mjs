@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdir, readFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { basename, extname, resolve, sep } from "node:path";
 import { after, before, test } from "node:test";
@@ -26,6 +26,7 @@ const desktopBrowsers = new Map([
 ]);
 const android = browserName === "android-chrome";
 const traceOutput = process.env.LUX_MSE_TRACE_DIR;
+const resultOutput = selectedBrowser && process.env.LUX_MSE_RESULT_DIR;
 const skip = process.env.LUX_TEST_WASM_BINDINGS !== "1" && "needs the wasm-release module; set LUX_TEST_WASM_BINDINGS=1";
 const skipChromium = skip || (browserName !== "chromium" && "Chromium player element test");
 const skipDesktop = skip || (android && "Desktop player element test");
@@ -64,6 +65,8 @@ let androidContext;
 let reversePort;
 let server;
 let origin;
+let browserVersion = null;
+const playbackResults = new Map();
 const run = promisify(execFile);
 
 before(async () => {
@@ -123,10 +126,19 @@ before(async () => {
     await run("adb", ["-s", androidDevice.serial(), "reverse", "--no-rebind", port, port]);
     reversePort = port;
     androidContext = await androidDevice.launchBrowser({ pkg: "com.android.chrome", viewport: null, hasTouch: true });
+    if (resultOutput) {
+      const { stdout } = await run("adb", [
+        "-s", androidDevice.serial(), "shell", "dumpsys", "package", "com.android.chrome",
+      ]);
+      const match = /^\s*versionName=(\S+)\s*$/m.exec(stdout);
+      assert.ok(match, "Android Chrome package version is missing");
+      browserVersion = match[1];
+    }
   } else {
     const { engine, channel } = desktopBrowsers.get(browserName);
     browser = await playwright[engine].launch({ channel });
-    console.log(`${browserName} ${browser.version()}`);
+    browserVersion = browser.version();
+    console.log(`${browserName} ${browserVersion}`);
   }
 });
 
@@ -242,9 +254,33 @@ const mseClips = selectedBrowser ? [
 
 for (const clip of mseClips) {
   test(`${browserName} plays ${clip.format} through MSE from a trusted click`, { skip }, async (context) => {
+    playbackResults.set(clip.source, "failed");
     await playMseFromClick(clip, context);
+    playbackResults.set(clip.source, "passed");
   });
 }
+
+after(async () => {
+  if (!resultOutput || skip || (!android && !desktopBrowsers.has(browserName))) {
+    return;
+  }
+  const result = {
+    schema: 1,
+    browser: browserName,
+    version: browserVersion,
+    platform: android ? "android" : process.platform,
+    commit: process.env.GITHUB_SHA ?? null,
+    runId: process.env.GITHUB_RUN_ID ?? null,
+    runAttempt: process.env.GITHUB_RUN_ATTEMPT ?? null,
+    fixtures: mseClips.map(({ source, format }) => ({
+      source,
+      format,
+      status: playbackResults.get(source) ?? "not-run",
+    })),
+  };
+  await mkdir(resultOutput, { recursive: true });
+  await writeFile(resolve(resultOutput, `${browserName}.json`), `${JSON.stringify(result, null, 2)}\n`);
+});
 
 function observeMsePlayback() {
   const { prototype } = globalThis.MediaSource ?? globalThis.ManagedMediaSource;
