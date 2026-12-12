@@ -56,7 +56,7 @@ PresenterCapabilities SdlGpuSurfaceCapabilities() {
   PresenterCapabilities capabilities;
   capabilities.imported_surface_kinds = {SurfaceKind::kTexturePlanes};
   capabilities.cpu_formats = {PixelFormat::kI420, PixelFormat::kNv12,
-                              PixelFormat::kP010};
+                              PixelFormat::kP010, PixelFormat::kI010};
   return capabilities;
 }
 
@@ -65,7 +65,7 @@ PresenterCapabilities MetalSurfaceCapabilities() {
   capabilities.imported_surface_kinds = {SurfaceKind::kTexturePlanes,
                                          SurfaceKind::kCoreVideoPixelBuffer};
   capabilities.cpu_formats = {PixelFormat::kI420, PixelFormat::kNv12,
-                              PixelFormat::kP010};
+                              PixelFormat::kP010, PixelFormat::kI010};
   return capabilities;
 }
 

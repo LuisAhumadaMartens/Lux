@@ -17,11 +17,13 @@
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "gmock/gmock.h"
+#include "gpu_test_environment.h"
 #include "gtest/gtest.h"
 #include "penumbra/desktop/capability_provider.h"
 #include "penumbra/desktop/decode_session.h"
 #include "penumbra/desktop/decode_test_util.h"
 #include "penumbra/desktop/desktop_component_factory.h"
+#include "penumbra/desktop/video/metal_presenter.h"
 #include "penumbra/desktop/video/presenter.h"
 #include "penumbra/desktop/video/surface_path.h"
 #include "penumbra/desktop/video/videotoolbox_support.h"
@@ -214,12 +216,13 @@ struct Difference {
   double mean = 0.0;
 };
 
-Difference Compare(const std::vector<uint16_t>& left,
-                   const std::vector<uint16_t>& right) {
+template <typename Sample>
+Difference Compare(const std::vector<Sample>& left,
+                   const std::vector<Sample>& right) {
   Difference result;
   EXPECT_EQ(left.size(), right.size());
   if (left.size() != right.size() || left.empty()) {
-    result.max = std::numeric_limits<uint16_t>::max();
+    result.max = std::numeric_limits<Sample>::max();
     return result;
   }
   uint64_t total = 0;
@@ -299,6 +302,79 @@ TEST_P(VideoToolboxDecoderTest,
   RecordProperty("chroma_max_difference", worst_chroma.max);
   RecordProperty("chroma_worst_mean_difference",
                  std::to_string(worst_chroma.mean));
+}
+
+TEST_P(VideoToolboxDecoderTest, MetalReadbackMatchesSoftwareDecode) {
+  const Fixture fixture = GetParam();
+  const ClipStream stream = Load(fixture.file, StreamType::kVideo);
+  const Session software(fixture.software, stream);
+  ASSERT_TRUE(software.Status().ok()) << software.Status();
+  const DecodeOutput expected = software.Run(stream.samples);
+  ASSERT_FALSE(expected.timed_out);
+  ASSERT_TRUE(expected.end_of_stream);
+  ASSERT_THAT(expected.errors, IsEmpty());
+  ASSERT_EQ(expected.video.size(), kFramesPerFixture);
+
+  const DecodedVideoFrame& first = expected.video.front();
+  const PixelSize size{.width = first.width, .height = first.height};
+  MetalPresenterOptions options;
+  options.offscreen_logical_size = size;
+  auto presenter = MetalPresenter::Create(options);
+  if (!presenter.ok()) {
+    if (testing::GpuRequired()) {
+      FAIL() << "A Metal device is required: " << presenter.status();
+    }
+    GTEST_SKIP() << "No Metal device: " << presenter.status();
+  }
+
+  const Session hardware(fixture.hardware, stream, HardwareOptions(), 1,
+                         std::make_shared<VideoToolboxProbe>());
+  ASSERT_TRUE(hardware.Status().ok()) << hardware.Status();
+  const DecodeOutput actual = hardware.Run(stream.samples);
+  ASSERT_FALSE(actual.timed_out);
+  ASSERT_TRUE(actual.end_of_stream);
+  ASSERT_THAT(actual.errors, IsEmpty());
+  ASSERT_EQ(actual.video.size(), expected.video.size());
+
+  constexpr int kMaxRgbaDifference = 4;
+  constexpr double kMaxMeanRgbaDifference = 1.0;
+  Difference worst;
+  for (size_t index = 0; index < actual.video.size(); ++index) {
+    SCOPED_TRACE(index);
+    const DecodedVideoFrame& reference_frame = expected.video[index];
+    const DecodedVideoFrame& hardware_frame = actual.video[index];
+    ASSERT_EQ(hardware_frame.presentation_time,
+              reference_frame.presentation_time);
+
+    PresentRequest request;
+    request.frame = &reference_frame;
+    const absl::Status reference_status = (*presenter)->Present(request);
+    ASSERT_TRUE(reference_status.ok()) << reference_status;
+    const auto reference = (*presenter)->ReadbackTarget();
+    ASSERT_TRUE(reference.ok()) << reference.status();
+    ASSERT_EQ(reference->size, size);
+
+    request.frame = &hardware_frame;
+    const absl::Status hardware_status = (*presenter)->Present(request);
+    ASSERT_TRUE(hardware_status.ok()) << hardware_status;
+    const auto planes = (*presenter)->BoundPlanes();
+    ASSERT_EQ(planes.size(), 2U);
+    EXPECT_NE(planes[0].io_surface, nullptr);
+    EXPECT_EQ(planes[0].io_surface, planes[1].io_surface);
+    EXPECT_EQ(planes[0].io_surface_plane, 0U);
+    EXPECT_EQ(planes[1].io_surface_plane, 1U);
+    const auto rendered = (*presenter)->ReadbackTarget();
+    ASSERT_TRUE(rendered.ok()) << rendered.status();
+    ASSERT_EQ(rendered->size, size);
+
+    const Difference difference = Compare(rendered->pixels, reference->pixels);
+    EXPECT_LE(difference.max, kMaxRgbaDifference);
+    EXPECT_LE(difference.mean, kMaxMeanRgbaDifference);
+    worst.max = std::max(worst.max, difference.max);
+    worst.mean = std::max(worst.mean, difference.mean);
+  }
+  RecordProperty("rgba_max_difference", worst.max);
+  RecordProperty("rgba_worst_mean_difference", std::to_string(worst.mean));
 }
 
 TEST_P(VideoToolboxDecoderTest, FramesOutliveTheDecoder) {
