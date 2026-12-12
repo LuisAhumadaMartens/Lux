@@ -518,8 +518,8 @@ test("iPhone WebKit pseudo-fullscreen respects safe areas and restores the host 
   }
 });
 
-test("Chromium hands playing MSE video to picture-in-picture and restores inline controls", { skip: skipChromium }, async () => {
-  const { page, failures, close } = await openEngine({}, "/switch/master.m3u8");
+test("Chromium enters picture-in-picture by TV remote and restores inline controls", { skip: skipChromium }, async () => {
+  const { page, failures, close } = await openEngine({ "ui.spatial_navigation": "on" }, "/switch/master.m3u8");
   try {
     await ready(page);
     await startPlayback(page, 0.1);
@@ -527,7 +527,14 @@ test("Chromium hands playing MSE video to picture-in-picture and restores inline
 
     const root = page.locator("lux-player .root");
     const button = page.getByRole("button", { name: "Picture in picture", exact: true });
-    await button.click();
+    await root.focus();
+    const focusedButton = button.and(page.locator(":focus"));
+    for (let step = 0; step < 8 && await focusedButton.count() === 0; step += 1) {
+      await page.keyboard.press("ArrowRight");
+      await page.evaluate(() => new Promise((resolveFrame) => requestAnimationFrame(resolveFrame)));
+    }
+    await focusedButton.waitFor({ timeout: 3000 });
+    await page.keyboard.press("Enter");
     await page.waitForFunction(() => {
       const { element } = globalThis.fixture;
       return element.shadowRoot.pictureInPictureElement === element.videoElement
@@ -814,7 +821,7 @@ test(`${browserName} dismisses settings menus when tabbing to another control`, 
   }
 });
 
-test("on the tv layout every control is reachable with the arrow keys and Enter alone", { skip: skipChromium }, async () => {
+test("on the tv layout the shared playback controls are reachable with arrows and Enter alone", { skip: skipChromium }, async () => {
   const { context, page, failures } = await openEngine({ "ui.spatial_navigation": "on" }, "/hls/master.m3u8");
   try {
     await ready(page);
@@ -853,6 +860,54 @@ test("on the tv layout every control is reachable with the arrow keys and Enter 
     assert.deepEqual(failures, []);
   } finally {
     await context.close();
+  }
+});
+
+test(`${browserName} reaches Statistics by TV remote with picture-in-picture disabled`, { skip: skipDesktop }, async () => {
+  const { page, failures, close } = await openEngine({
+    "ui.keyboard_shortcuts.enabled": false,
+    "ui.spatial_navigation": "on",
+    "ui.pip.enabled": false,
+  }, "/mse/hls-fmp4.m3u8");
+  try {
+    await ready(page);
+    const stats = page.getByRole("button", { name: "Statistics" });
+    const focus = page.locator(":focus");
+    const volume = page.locator("lux-player [data-control=volume]");
+    const settings = page.getByRole("button", { name: "Settings" });
+    const seek = page.locator("lux-player [data-control=seek_bar]");
+    const overlay = page.locator("lux-player [part=stats]");
+    const waitForFocus = (control) => control.and(focus).waitFor({ timeout: 3000 });
+    const arrow = async (key, control) => {
+      await page.keyboard.press(key);
+      await waitForFocus(control);
+    };
+
+    await seek.and(page.locator(":enabled")).waitFor({ timeout: 10000 });
+    await page.locator("lux-player [part=root]").focus();
+    await arrow("ArrowRight", page.getByRole("button", { name: "Play", exact: true }));
+    await arrow("ArrowRight", page.getByRole("button", { name: "Mute", exact: true }));
+    await arrow("ArrowRight", volume);
+    await arrow("ArrowRight", stats);
+    await page.keyboard.press("Enter");
+    await overlay.waitFor();
+    await waitForFocus(stats);
+    assert.equal(await stats.getAttribute("aria-pressed"), "true");
+    assert.equal(await page.getByRole("button", { name: "Picture in picture" }).count(), 0);
+
+    await arrow("ArrowRight", settings);
+    await arrow("ArrowLeft", stats);
+    await arrow("ArrowLeft", volume);
+    await arrow("ArrowRight", stats);
+    await page.keyboard.press("Enter");
+    await overlay.waitFor({ state: "hidden" });
+    assert.equal(await stats.getAttribute("aria-pressed"), "false");
+    await arrow("ArrowUp", seek);
+    await arrow("ArrowDown", page.getByRole("button", { name: "Play", exact: true }));
+    assert.deepEqual(await fixture(page, "globalThis.fixture.errors"), []);
+    assert.deepEqual(failures, []);
+  } finally {
+    await close();
   }
 });
 
