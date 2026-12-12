@@ -82,8 +82,16 @@ class AvSyncTest(unittest.TestCase):
             for segment in segments:
                 with self.subTest(segment=segment):
                     self.assertEqual(segment, pathlib.Path(segment.name))
-                    verify_clip.verify(verify_clip.media_info(playlist.parent / segment),
-                                       "ts", "25", 48000)
+                    segment_path = playlist.parent / segment
+                    verify_clip.verify(verify_clip.media_info(segment_path), "ts", "25", 48000)
+                    probe = subprocess.run([
+                        "ffprobe", "-v", "error", "-select_streams", "v:0",
+                        "-read_intervals", "%+#1", "-show_entries", "packet=flags",
+                        "-of", "json", str(segment_path),
+                    ], check=True, capture_output=True, text=True)
+                    packets = json.loads(probe.stdout)["packets"]
+                    self.assertEqual(len(packets), 1)
+                    self.assertIn("K", packets[0]["flags"])
 
     def test_ts_clip_uses_zero_mux_delay(self):
         with mock.patch.object(generate_clip.subprocess, "run",
