@@ -371,8 +371,12 @@ TEST_P(CaptionGoldenTest, ImscTextFromMp4) {
     }
     auto first = ActiveAt(*track, 0.0);
     ASSERT_EQ(first.size(), 1U);
-    ASSERT_EQ(first.front().runs.size(), 1U);
-    EXPECT_EQ(first.front().runs.front().text, "IMSC text profile");
+    const auto& runs = first.front().runs;
+    ASSERT_EQ(runs.size(), 2U);
+    EXPECT_EQ(runs[0].text, "IMSC");
+    EXPECT_FALSE(runs[0].underline);
+    EXPECT_EQ(runs[1].text, " text profile");
+    EXPECT_TRUE(runs[1].underline);
     Golden("caption_imsc_text_mp4", std::move(first), 0.0);
     EXPECT_EQ(ActiveAt(*track, 1.999).size(), 1U);
     EXPECT_TRUE(ActiveAt(*track, 2.0).empty());
