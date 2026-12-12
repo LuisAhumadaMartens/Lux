@@ -482,15 +482,19 @@ TEST_P(CaptionGoldenTest, SsaLegacyAlignmentAndFade) {
 TEST_P(CaptionGoldenTest, AssUnsupportedTagsRenderStyledFallback) {
   const std::string script = Fixture("degraded.ass");
   const auto parsed = umbra::player::AssParser::Parse(script);
-  ASSERT_EQ(parsed.warnings.size(), 1U);
-  EXPECT_EQ(parsed.warnings.front().reason,
-            "out-of-subset override tags degraded to styled text");
+  ASSERT_EQ(parsed.warnings.size(), 2U);
+  for (const auto& warning : parsed.warnings) {
+    EXPECT_EQ(warning.reason,
+              "out-of-subset override tags degraded to styled text");
+  }
   auto track = NewTrack(TextTrackKind::kSubtitles);
   ASSERT_TRUE(umbra::player::internal::LoadTextTrackPayload(*track, script, "",
                                                             false, 0.0));
   auto active = ActiveAt(*track, kPresentationOffsetSeconds);
-  ASSERT_EQ(active.size(), 1U);
-  ASSERT_EQ(active.front().runs.size(), 1U);
+  ASSERT_FALSE(active.empty());
+  EXPECT_EQ(active.size(), 1U);
+  ASSERT_FALSE(active.front().runs.empty());
+  EXPECT_EQ(active.front().runs.size(), 1U);
   const auto& run = active.front().runs.front();
   EXPECT_EQ(run.text, "Styled fallback");
   EXPECT_DOUBLE_EQ(run.font_size, 12.0);
