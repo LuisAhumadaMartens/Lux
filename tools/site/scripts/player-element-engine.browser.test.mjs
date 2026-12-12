@@ -647,6 +647,7 @@ test("Chromium enters picture-in-picture by touch in a compact phone player", { 
         && element.shadowRoot.querySelector("[part=root]").dataset.presentation === "inline";
     });
     assert.equal(await root.getAttribute("data-pip-suspended"), null);
+    assert.equal(await fixture(page, "element.videoElement.paused || element.videoElement.ended"), false);
     await pause.tap();
     await page.waitForFunction(() => globalThis.fixture.element.videoElement.paused);
     await button.waitFor();
