@@ -465,6 +465,39 @@ test("Space and Enter on a focused control press it once and do not reach the sh
   });
 });
 
+test("unavailable fullscreen respects the desktop ad shortcut policy", async () => {
+  await withPlayer({}, {
+    settings: { ...defaults, "ui.spatial_navigation": "off" },
+    state: playing,
+    init: () => {
+      Object.defineProperty(document, "fullscreenEnabled", { value: false });
+      Object.defineProperty(document, "webkitFullscreenEnabled", { value: false });
+      Object.defineProperty(HTMLVideoElement.prototype, "webkitEnterFullscreen", { value: undefined });
+    },
+  }, async (page) => {
+    await page.evaluate(() => {
+      const { ui } = globalThis.fixture;
+      const controls = ui.section("controls");
+      const skip = controls.items.find(({ name }) => name === "skip_ad");
+      Object.assign(skip, { visible: true, enabled: true, focusable: true });
+      const modes = ui.section("modes");
+      ui.update({ controls, modes: { ...modes, ad: { ...modes.ad, active: true, skip: "available" } }, focus: {
+        target: "volume", restore: "volume", edges: [
+          { id: "volume", right: "fullscreen" },
+          { id: "fullscreen", left: "volume", right: "skip_ad" },
+        ],
+      } });
+    });
+    const volume = page.getByRole("slider", { name: "Volume" });
+    await volume.and(page.locator(":focus")).waitFor();
+    await page.locator("lux-player [data-control=fullscreen]").waitFor({ state: "hidden" });
+    await clearCalls(page);
+    await page.keyboard.press("ArrowRight");
+    assert.deepEqual(await keys(page), ["ArrowRight"]);
+    assert.deepEqual(await intents(page), []);
+  });
+});
+
 test("disabling keyboard shortcuts leaves native control keys working", async () => {
   await withPlayer({}, { settings: { ...defaults, "ui.keyboard_shortcuts.enabled": false }, state: playing }, async (page) => {
     await page.locator("lux-player [part=root]").focus();

@@ -1072,6 +1072,26 @@ for (const shortcuts of [true, false]) {
   });
 }
 
+test(`${browserName} starts TV focus past reordered unavailable fullscreen`, { skip: skipDesktop }, async () => {
+  const { page, failures, close } = await openEngine({
+    "ui.spatial_navigation": "on",
+    "ui.keyboard_shortcuts.enabled": false,
+    "ui.pip.enabled": false,
+    "ui.controls.order": ["fullscreen", "settings"],
+    "ui.controls.hidden": ["seek_bar", "play_pause", "mute", "volume"],
+  }, "/mse/hls-fmp4.m3u8", disableFullscreen);
+  try {
+    await ready(page);
+    await page.locator("lux-player [part=root]").focus();
+    await page.keyboard.press("ArrowRight");
+    await page.getByRole("button", { name: "Settings" }).and(page.locator(":focus")).waitFor({ timeout: 3000 });
+    assert.equal(await fixture(page, 'element.ui.section("focus").target'), "settings");
+    assert.deepEqual(failures, []);
+  } finally {
+    await close();
+  }
+});
+
 test(`${browserName} moves keyboard focus past reordered unavailable fullscreen`, { skip: skipDesktop }, async () => {
   const { page, failures, close } = await openEngine({
     "ui.spatial_navigation": "off",

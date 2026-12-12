@@ -1626,6 +1626,11 @@ export class LuxPlayerElement extends HTMLElement {
       return;
     }
     const entry = this.#controlNodes.get(target);
+    if (target === "fullscreen" && this.#presentationController.fullscreenMode === null) {
+      const edge = this.#sections.focus.edges.find(({ id }) => id === target);
+      this.#focusSharedControl(edge?.right ?? edge?.left ?? edge?.up);
+      return;
+    }
     if (entry === undefined || entry.node.hidden) {
       return;
     }
@@ -1830,9 +1835,20 @@ export class LuxPlayerElement extends HTMLElement {
     return true;
   }
 
+  #focusSharedControl(name) {
+    const control = this.#sections.controls?.items.find((item) => item.name === name && item.focusable);
+    if (control !== undefined) {
+      this.#send("FOCUS_CONTROL", { argument: control.control_id });
+    }
+  }
+
   #skipUnavailableFullscreen(target, key) {
     const focus = this.#sections.focus;
     if (this.#presentationController.fullscreenMode !== null || this.#sections.menu?.open || !focus?.edges) {
+      return false;
+    }
+    if (this.#layout !== "tv" && this.#sections.modes?.ad.active
+      && this.#setting("ads.ui.keyboard_shortcuts_during_ads") !== "all") {
       return false;
     }
     const direction = key.slice("Arrow".length).toLowerCase();
@@ -1842,11 +1858,7 @@ export class LuxPlayerElement extends HTMLElement {
       return false;
     }
     const fullscreen = focus.edges.find(({ id }) => id === "fullscreen");
-    const next = fullscreen?.[direction === "down" ? "right" : direction];
-    const control = this.#sections.controls?.items.find(({ name, focusable }) => name === next && focusable);
-    if (control !== undefined) {
-      this.#send("FOCUS_CONTROL", { argument: control.control_id });
-    }
+    this.#focusSharedControl(fullscreen?.[direction === "down" ? "right" : direction]);
     return true;
   }
 
