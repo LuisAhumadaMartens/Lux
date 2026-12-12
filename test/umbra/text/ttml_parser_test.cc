@@ -373,6 +373,31 @@ TEST(TtmlParserTest, ParagraphDirectionDefaultsAndDoesNotLeakAcrossSiblings) {
   EXPECT_FALSE(parsed->text_cues[4].right_to_left);
 }
 
+TEST(TtmlParserTest, ResolvesParagraphAlignmentIndependentlyOfPosition) {
+  const auto parsed = ParseTtml(
+      "<tt><head><styling><style xml:id='base' textAlign='left'/>"
+      "<style xml:id='chain' style='base' textAlign='center'/>"
+      "</styling><layout><region xml:id='r' style='base' origin='20% 30%'>"
+      "<style textAlign='right'/></region></layout></head>"
+      "<body><p region='r' dur='1s'>region</p>"
+      "<div style='chain'><p region='r' dur='1s'>ancestor</p>"
+      "<p region='r' style='chain' textAlign='left' dur='1s'>inline</p>"
+      "<p textAlign='invalid' dur='1s'>inherited</p></div>"
+      "<p dur='1s'>default</p></body></tt>");
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_EQ(parsed->text_cues.size(), 5U);
+  const auto& cues = parsed->text_cues;
+  EXPECT_EQ(cues[0].alignment, "end");
+  EXPECT_EQ(cues[1].alignment, "center");
+  EXPECT_EQ(cues[2].alignment, "start");
+  EXPECT_EQ(cues[3].alignment, "center");
+  EXPECT_EQ(cues[4].alignment, "start");
+  EXPECT_EQ(cues[0].position_alignment, "line-left");
+  EXPECT_DOUBLE_EQ(cues[0].position, 20.0);
+  EXPECT_DOUBLE_EQ(cues[0].line, 30.0);
+  EXPECT_EQ(cues[4].position_alignment, "center");
+}
+
 TEST(TtmlParserTest, ContentDirectionOverridesRegionDirection) {
   const auto parsed = ParseTtml(
       "<tt><head><layout>"

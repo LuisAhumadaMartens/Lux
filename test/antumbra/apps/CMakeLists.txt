@@ -101,8 +101,8 @@ add_test(NAME lux_cli_headless_display_size
 set_tests_properties(lux_cli_headless_display_size PROPERTIES
   LABELS "cli_integration")
 
-if(APPLE)
-  foreach(_codec IN ITEMS h264 hevc)
+if(APPLE AND LUX_FFMPEG_PATENT_DECODERS)
+  foreach(_codec IN ITEMS h264 hevc av1)
     add_test(NAME lux_cli_headless_videotoolbox_${_codec}
       COMMAND "${Python3_EXECUTABLE}"
         "${CMAKE_CURRENT_SOURCE_DIR}/cli_hardware_decode_test.py"
