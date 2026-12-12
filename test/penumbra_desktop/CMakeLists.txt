@@ -191,6 +191,7 @@ if(APPLE)
     "${PROJECT_SOURCE_DIR}"
     "${PROJECT_SOURCE_DIR}/test/umbra/demux")
   target_compile_definitions(penumbra_desktop_videotoolbox_test PRIVATE
+    "LUX_FFMPEG_PATENT_DECODERS=$<BOOL:${LUX_FFMPEG_PATENT_DECODERS}>"
     "LUX_DEMUX_FIXTURE_DIR=\"${PROJECT_SOURCE_DIR}/test/umbra/demux/fixtures\"")
   target_link_libraries(penumbra_desktop_videotoolbox_test PRIVATE
     penumbra::desktop penumbra::desktop_port penumbra::desktop_capability

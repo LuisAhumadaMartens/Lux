@@ -351,7 +351,7 @@ TEST(VideoToolboxFactoryTest, RefusesAHardwareCandidateWithoutAFrameWrapper) {
 }
 
 TEST(VideoToolboxCapabilityTest,
-     QueryDecodingMatchesVtIsHardwareDecodeSupported) {
+     QueryDecodingMatchesBuildProfileAndHardwareSupport) {
   DecodeLimits limits;
   limits.hardware_decode_offered = true;
   const DesktopCapabilityProvider provider(
@@ -385,15 +385,18 @@ TEST(VideoToolboxCapabilityTest,
     video.coded_height = 2160;
     video.display_width = 3840;
     video.display_height = 2160;
-    video.frame_rate = Rational::Of(30, 1);
+    video.frame_rate = Rational::Of(120, 1);
     request.stream.format = video;
     request.mime_type = "video/mp4";
     const auto capability = provider.QueryDecoding(request);
     ASSERT_TRUE(capability.ok()) << capability.status();
-    EXPECT_TRUE(capability->supported);
-    const bool expected = VTIsHardwareDecodeSupported(test.type) != 0;
-    EXPECT_EQ(capability->power_efficient, expected);
-    EXPECT_EQ(capability->smooth, expected);
+    constexpr bool kHasVideoToolbox = LUX_FFMPEG_PATENT_DECODERS != 0;
+    EXPECT_EQ(capability->supported,
+              kHasVideoToolbox || test.codec == CodecId::kAv1);
+    const bool hardware =
+        kHasVideoToolbox && VTIsHardwareDecodeSupported(test.type) != 0;
+    EXPECT_EQ(capability->power_efficient, hardware);
+    EXPECT_EQ(capability->smooth, hardware);
   }
 }
 
