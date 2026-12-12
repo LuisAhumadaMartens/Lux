@@ -57,9 +57,18 @@ on:
   schedule:
     - cron: "41 3 * * *"
   workflow_dispatch:
+    inputs:
+      failure_drill:
+        description: Break the progressive MP4 fixture to verify failure traces
+        type: boolean
+        default: false
 
 permissions:
   contents: read
+
+env:
+  LUX_MSE_FAILURE_DRILL: ${{ inputs.failure_drill && '1' || '0' }}
+  LUX_MSE_TRACE_DIR: ${{ github.workspace }}/mse-traces
 
 concurrency:
   group: web-conformance-${{ github.event.pull_request.number && (github.event.action != 'labeled' || github.event.label.name == 'full-ci') && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'push' && 'main' || format('run-{0}', github.run_id) }}
@@ -79,7 +88,6 @@ jobs:
       VCPKG_BINARY_SOURCES: clear
       VCPKG_DISABLE_METRICS: "1"
       CMAKE_BUILD_PARALLEL_LEVEL: "3"
-      LUX_MSE_TRACE_DIR: ${{ github.workspace }}/mse-traces
       LUX_MSE_RESULT_DIR: ${{ github.workspace }}/mse-results
     steps:
       - name: Check out Lux
@@ -205,6 +213,17 @@ jobs:
           LUX_TEST_WASM_BINDINGS: "1"
           LUX_BROWSER: webkit
         run: node --test scripts/player-element-engine.browser.test.mjs
+      - name: Check the progressive fixture trace for each desktop browser
+        if: "!cancelled() && inputs.failure_drill"
+        run: |
+          missing=0
+          for browser in chromium chrome msedge firefox webkit; do
+            if [[ ! -s "$LUX_MSE_TRACE_DIR/$browser-progressive.mp4.zip" ]]; then
+              echo "::error::$browser progressive MP4 failure trace is missing"
+              missing=1
+            fi
+          done
+          exit "$missing"
       - name: Upload failed desktop playback traces
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -214,7 +233,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
       - name: Upload desktop playback results
-        if: "!cancelled() && steps.browsers.outcome == 'success'"
+        if: "!cancelled() && !inputs.failure_drill && steps.browsers.outcome == 'success'"
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: mse-desktop-results
@@ -292,8 +311,23 @@ jobs:
           fi
           timeout 10 adb logcat -d -t 60 -s chromium || true
           exit 1
+      - name: Check the Android progressive fixture trace
+        if: "!cancelled() && inputs.failure_drill"
+        run: |
+          if [[ ! -s "$LUX_MSE_TRACE_DIR/android-chrome-progressive.mp4.zip" ]]; then
+            echo "::error::Android Chrome progressive MP4 failure trace is missing"
+            exit 1
+          fi
+      - name: Upload failed Android playback traces
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: mse-android-traces
+          path: ${{ env.LUX_MSE_TRACE_DIR }}
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Upload Android playback results
-        if: "!cancelled() && steps.android-playback.outcome != 'skipped'"
+        if: "!cancelled() && !inputs.failure_drill && steps.android-playback.outcome != 'skipped'"
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: mse-android-results
