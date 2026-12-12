@@ -328,6 +328,11 @@ record in effect for that frame and rejects a missing, repeated, or dropped fram
 | Apple advanced fMP4 (AVC v2 and v3 with aud1) | 6, 12, and 18 s | 180 frames per segment at 30 fps. The first video PTS is 10.033333 s. The first stream to arrive sets the common decode origin, 9.956 s for audio or 10 s for video. |
 | DASH-IF SegmentTemplate Number | 2, 4, 6, and 8 s | 48 frames per segment at 24 fps. Subtracting the MPD presentation time offset of 1024 ticks at 12288 Hz places frame zero at 0 s. |
 
+The scenario requests each change before the target boundary. On desktop the committed video can lead the
+playhead by more than a second. The restart adds a one-second fetch lead to that committed position, and a
+position trigger runs on the next `timeupdate`. The scenarios allow 2.75 s for these effects once playback
+is under way. The first DASH selection runs after startup with the first group partly buffered.
+
 The C9 evidence check compares the presented video with the audio sink's reported timing. ADR-0024 also
 requires a calibrated measurement at the physical outputs for D-02 acceptance.
 
