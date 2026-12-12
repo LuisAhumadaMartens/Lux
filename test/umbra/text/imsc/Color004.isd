@@ -1,4 +1,5 @@
 at 0
 paragraph "" h ltr
+align start
 text --- ff008000 "This text must be green."
 at 10

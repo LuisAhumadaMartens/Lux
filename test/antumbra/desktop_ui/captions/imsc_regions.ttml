@@ -3,17 +3,17 @@
   <head>
     <styling>
       <style xml:id="upperOrigin" tts:origin="12% 18%" />
-      <style xml:id="lowerOrigin" tts:origin="46% 52%" />
+      <style xml:id="lowerStyle" tts:origin="46% 43%" tts:textAlign="end" />
     </styling>
     <layout>
       <region xml:id="upper" style="upperOrigin" tts:extent="42% 20%" />
-      <region xml:id="lower" style="lowerOrigin" tts:extent="42% 20%" />
+      <region xml:id="lower" style="lowerStyle" tts:extent="42% 20%" />
     </layout>
   </head>
   <body>
     <div>
       <p begin="0s" end="2s" region="upper">Ada: Ready</p>
-      <p begin="1s" end="3s" region="lower">Bea: Go</p>
+      <p begin="1s" end="3s" region="lower">Bea: Ready for the second scene<br/>Hold for the music<br/>Lights are up<br/>Go now</p>
     </div>
   </body>
 </tt>
