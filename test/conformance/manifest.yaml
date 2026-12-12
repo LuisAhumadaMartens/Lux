@@ -1571,6 +1571,11 @@ text_golden_cases:
     source: sidecar
     golden: caption_ass_placement.png
     style_keys: []
+  - id: text-golden-ass-colour-override
+    format: ass
+    source: sidecar
+    golden: caption_ass_colour_override.png
+    style_keys: [text.text_colour]
   - id: text-golden-ssa-fade-in
     format: ass
     source: sidecar
