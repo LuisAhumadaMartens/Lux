@@ -42,7 +42,7 @@ for (const browserType of browserTypes) {
         const errors = [];
         const seeked = [];
         player.addEventListener("error", () => errors.push(player.error?.message));
-        player.addEventListener("seeked", () => seeked.push(player.currentTime));
+        player.addEventListener("seeked", ({ detail }) => seeked.push(detail.currentTime));
         player.src = new URL("/seek-stamped/manifest.mpd", location.href).href;
         const button = document.createElement("button");
         button.textContent = "Play";
@@ -50,11 +50,10 @@ for (const browserType of browserTypes) {
           player.play().catch((error) => errors.push(error.message));
         });
         document.body.append(video, button);
-        globalThis.fixture = { player, video, recorder, errors, seeked };
+        globalThis.fixture = { player, video, recorder, errors, seeked, postSeekLines: [] };
       }, browserType.name() === "webkit");
       await page.getByRole("button", { name: "Play" }).click();
       await page.waitForFunction(() => globalThis.fixture.video.currentTime > 0.2, undefined, { timeout: 10000 });
-      assert.equal(await page.evaluate(() => globalThis.fixture.video.videoWidth), 320);
       await page.evaluate(() => {
         const { video } = globalThis.fixture;
         video.style.width = "120px";
@@ -65,33 +64,39 @@ for (const browserType of browserTypes) {
         return displayWidth === 120 && displayHeight === 72;
       }, undefined, { timeout: 10000 });
       releaseInitial.resolve();
-      await page.waitForFunction(() =>
-        globalThis.fixture.player.getStatistics().renditionSwitchCount > 0n, undefined, { timeout: 10000 })
-        .catch((error) => {
-          throw new Error(`lower rendition did not reach the engine: ${JSON.stringify(requests)}`, { cause: error });
-        });
       const target = 8.4;
-      const before = await page.evaluate((time) => {
-        const { player, video } = globalThis.fixture;
+      const observation = await page.waitForFunction((time) => {
+        const { player, video, recorder } = globalThis.fixture;
+        if (!(player.getStatistics().renditionSwitchCount > 0n)) {
+          return false;
+        }
         const state = {
           position: video.currentTime,
-          width: video.videoWidth,
+          lines: recorder.lines(),
           buffered: Array.from({ length: video.buffered.length }, (_, index) =>
             [video.buffered.start(index), video.buffered.end(index)]),
         };
         player.currentTime = time;
         return state;
-      }, target);
-      assert.equal(before.width, 320);
+      }, target, { timeout: 10000 }).catch((error) => {
+        throw new Error(`lower rendition did not reach the engine: ${JSON.stringify(requests)}`, { cause: error });
+      });
+      const before = await observation.jsonValue();
+      const lastFrame = before.lines.map((line) => JSON.parse(line)).findLast((record) =>
+        record.kind === "video_presented");
+      assert.equal(lastFrame?.stream, 2, JSON.stringify(lastFrame));
       assert.ok(before.position < target);
       assert.ok(before.buffered.every(([start, end]) => target < start || target >= end));
       await page.waitForFunction((time) => {
-        const { player, video, errors, seeked } = globalThis.fixture;
-        return errors.length > 0 || player.error || video.error ||
-          (seeked.length > 0 && video.currentTime >= time + 0.4);
+        const { player, video, recorder, errors, seeked, postSeekLines } = globalThis.fixture;
+        postSeekLines.push(...recorder.lines());
+        if (errors.length > 0 || player.error || video.error) return true;
+        const frames = postSeekLines.map((line) => JSON.parse(line)).filter((record) =>
+          record.kind === "video_presented");
+        return seeked.length > 0 && frames.length >= 3 && frames.at(-1).pts_us >= (time + 0.4) * 1e6;
       }, target, { timeout: 10000 });
       const result = await page.evaluate(() => {
-        const { player, video, recorder, errors, seeked } = globalThis.fixture;
+        const { player, video, recorder, errors, seeked, postSeekLines } = globalThis.fixture;
         const quality = video.getVideoPlaybackQuality();
         const state = {
           errors,
@@ -99,7 +104,7 @@ for (const browserType of browserTypes) {
           videoError: video.error?.message ?? null,
           seeked,
           corrupt: quality.corruptedVideoFrames ?? 0,
-          lines: recorder.lines(),
+          lines: [...postSeekLines, ...recorder.lines()],
         };
         recorder.stop();
         player.dispose();
@@ -110,8 +115,9 @@ for (const browserType of browserTypes) {
       assert.equal(result.seeked.length, 1);
       assert.ok(Math.abs(result.seeked[0] - target) <= 1 / 25);
       assert.equal(result.corrupt, 0);
-      await checkDashSeekEvidence(result.lines);
-      const records = result.lines.map((line) => JSON.parse(line));
+      const lines = [...before.lines, ...result.lines];
+      await checkDashSeekEvidence(lines);
+      const records = lines.map((line) => JSON.parse(line));
       const seeks = records.filter((record) => record.kind === "seek");
       assert.equal(seeks.length, 1);
       assert.ok(Math.abs(seeks[0].target_us - target * 1e6) <= 1e6 / 25);

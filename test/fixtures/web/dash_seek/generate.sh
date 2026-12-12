@@ -16,7 +16,7 @@ source_video() {
 "${FFMPEG:-ffmpeg}" -nostdin -loglevel error -y \
   -f lavfi -i "$(source_video 1 160 96)" -f lavfi -i "$(source_video 2 320 192)" \
   -map 0:v -map 1:v -c:v libx264 -threads:v 1 -preset fast -b:v:0 80k -b:v:1 160k \
-  -g 50 -keyint_min 50 -sc_threshold 0 -bf 0 -pix_fmt yuv420p \
+  -g 50 -keyint_min 50 -sc_threshold 0 -bf 0 -level:v 1.2 -pix_fmt yuv420p \
   -fflags +bitexact -flags:v +bitexact -map_metadata -1 -f dash -seg_duration 2 \
   -adaptation_sets 'id=0,streams=v' -init_seg_name 'init_$RepresentationID$.mp4' \
   -media_seg_name 'video_$RepresentationID$_$Number$.m4s' "${output}/manifest.mpd"

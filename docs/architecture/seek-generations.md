@@ -105,9 +105,13 @@ budget at the new position.
 
 ## Tests
 
-- The Chromium and WebKit MSE tests use a local two-rendition DASH fixture with numbered frames. The evidence checker
-  checks the first frame presented after forward, backward, paused, burst, and near-end seeks. The suite also
-  checks playback after the end, seeking during a rendition switch, and the terminal error at a damaged keyframe.
+- The Chromium and WebKit MSE tests use a local two-rendition DASH fixture with numbered frames. They check the
+  completion position captured in the Lux `seeked` event. Playback can advance before JavaScript receives the event.
+  The tests also match the element's seek target to the request and use rule C3 to check the first presented frame
+  after forward, backward, paused, burst, and near-end seeks.
+- The switch test seeks into unbuffered media after the engine accepts the lower rendition while the last presented
+  frame still carries the higher rendition's stamp. The suite also checks playback after the end and the terminal
+  error at a damaged keyframe.
 - `AdaptiveSourceTest.SamplesAfterASeekStateAnUnchangedConfiguration` and
   `SamplesAfterASeekStateTheConfigurationSoughtTo`: every sample after each of three seeks across two periods states
   the configuration of the period sought to.

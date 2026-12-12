@@ -92,16 +92,23 @@ async function seekThroughDash(browserType) {
       let readLines = 0;
       let lastTicket = 1;
       const presentations = new Map();
+      let latestPresentation;
       const collect = () => {
         lines.push(...recorder.lines());
         while (readLines < lines.length) {
           const record = JSON.parse(lines[readLines++]);
           if (record.kind === "seek") lastTicket = record.ticket;
-          if (record.kind === "video_presented" && !presentations.has(record.ticket)) {
-            presentations.set(record.ticket, record);
+          if (record.kind === "video_presented") {
+            latestPresentation = record;
+            if (!presentations.has(record.ticket)) presentations.set(record.ticket, record);
           }
         }
       };
+      const waitForPlaybackAfter = (seek) => until(() => {
+        collect();
+        return latestPresentation?.ticket === seek.first.ticket &&
+          latestPresentation.pts_us >= (seek.target + 0.12) * 1e6;
+      }, `presented frames after seek to ${seek.target}`);
       const seek = async (...targets) => {
         collect();
         const previousTicket = lastTicket;
@@ -109,23 +116,20 @@ async function seekThroughDash(browserType) {
         const before = player.currentTime;
         const buffered = Array.from({ length: video.buffered.length }, (_, index) =>
           [video.buffered.start(index), video.buffered.end(index)]);
-        const seeking = [];
+        let seeking = 0;
         const seeked = [];
         let stale;
         const observe = () => {
-          if (seeking.length > 0 && seeked.length === 0) {
-            const time = player.currentTime;
-            if (Math.abs(time - target) > frame) stale ??= time;
-          }
+          const time = player.currentTime;
+          if (player.seeking && Math.abs(time - target) > frame) stale ??= time;
         };
         const onSeeking = () => {
-          seeking.push(player.currentTime);
+          seeking++;
           observe();
         };
-        const onSeeked = () => {
-          observe();
+        const onSeeked = (event) => {
           seeked.push({
-            time: player.currentTime, elementTime: video.currentTime,
+            time: event.detail.currentTime, playerTime: player.currentTime, elementTime: video.currentTime,
             paused: player.paused, elementPaused: video.paused,
           });
         };
@@ -134,6 +138,7 @@ async function seekThroughDash(browserType) {
         const observer = setInterval(observe, 4);
         try {
           for (const time of targets) player.currentTime = time;
+          observe();
           await until(() => {
             collect();
             return seeked.length > 0 && presentations.has(previousTicket + 1);
@@ -156,9 +161,9 @@ async function seekThroughDash(browserType) {
         clearTimeout(startup);
         await until(() => video.currentTime > 0.25, "playback");
         const forward = await seek(8.361);
-        await until(() => video.currentTime > forward.target + 0.12, "playback after forward seek");
+        await waitForPlaybackAfter(forward);
         const backward = await seek(2.321);
-        await until(() => video.currentTime > backward.target + 0.12, "playback after backward seek");
+        await waitForPlaybackAfter(backward);
         player.pause();
         await until(() => video.paused, "pause");
         const paused = await seek(5.601);
@@ -196,18 +201,26 @@ async function seekThroughDash(browserType) {
     })) {
       const diagnostic = `${name}: ${JSON.stringify(seek)}`;
       assert.equal(seek.stale, undefined, diagnostic);
-      assert.equal(seek.seeking.length, 1, diagnostic);
+      assert.equal(seek.seeking, 1, diagnostic);
       assert.equal(seek.seeked.length, 1, diagnostic);
-      assert.ok(Math.abs(seek.seeking[0] - seek.target) <= result.frame, diagnostic);
       assert.ok(Math.abs(seek.seeked[0].time - seek.target) <= result.frame, diagnostic);
-      assert.ok(Math.abs(seek.seeked[0].elementTime - seek.target) <= result.frame, diagnostic);
       const paused = name === "paused" || name === "burst";
       assert.equal(seek.seeked[0].paused, paused, diagnostic);
       assert.equal(seek.seeked[0].elementPaused, paused, diagnostic);
+      if (paused) {
+        assert.ok(Math.abs(seek.seeked[0].playerTime - seek.target) <= result.frame, diagnostic);
+        assert.ok(Math.abs(seek.seeked[0].elementTime - seek.target) <= result.frame, diagnostic);
+      }
       assert.equal(seek.first.stream, 1, diagnostic);
     }
     assert.deepEqual(result.completedSeekEvents, Array.from({ length: 5 }, () => ["seeking", "seeked"]).flat());
     assert.ok(result.restartedAt < 0.5, `restart at ${result.restartedAt}`);
+    const nativeSeeks = result.evidence.map((line) => JSON.parse(line)).filter((record) => record.kind === "seek");
+    const targets = [result.forward, result.backward, result.paused, result.burst, result.end];
+    assert.equal(nativeSeeks.length, targets.length, JSON.stringify(nativeSeeks));
+    for (const [index, record] of nativeSeeks.entries()) {
+      assert.ok(Math.abs(record.target_us / 1e6 - targets[index].target) <= result.frame, JSON.stringify(record));
+    }
     await checkDashSeekEvidence(result.evidence);
   } finally {
     if (browser !== undefined) {
