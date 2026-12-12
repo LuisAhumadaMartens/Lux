@@ -789,7 +789,11 @@ class WorkflowQueuePolicyTest(unittest.TestCase):
             r"github\.event_name == 'push' && 'main' \|\| format\('run-\{0\}', github\.run_id\) \}\}")
         for name, workflow in self.triggered_workflows():
             with self.subTest(workflow=name):
-                self.assertIsNotNone(group.fullmatch(workflow["concurrency"]["group"]))
+                concurrency_group = workflow["concurrency"]["group"]
+                if name == "web-conformance.yml":
+                    concurrency_group = concurrency_group.replace(
+                        "(github.event.action != 'labeled' || github.event.label.name == 'full-ci') && ", "")
+                self.assertIsNotNone(group.fullmatch(concurrency_group))
                 self.assertEqual(workflow["concurrency"]["cancel-in-progress"],
                                  "${{ github.event_name == 'pull_request' }}")
                 self.assertEqual(workflow["on"]["push"]["branches"], ["main"])
@@ -854,7 +858,11 @@ class WebConformanceWorkflowTest(unittest.TestCase):
         self.assertTrue(all("*" not in path.split("/")[0] for path in paths))
         self.assertTrue({"opened", "synchronize", "reopened"} <=
                         set(triggers["pull_request"]["types"]))
-        self.assertNotIn("if", workflow["jobs"]["browsers"])
+        label_filter = "github.event.action != 'labeled' || github.event.label.name == 'full-ci'"
+        self.assertEqual(workflow["jobs"]["browsers"]["if"], label_filter)
+        self.assertIn(f"({label_filter}) && format('pr-{{0}}', github.event.pull_request.number)",
+                      workflow["concurrency"]["group"])
+        self.assertIn("labeled", triggers["pull_request"]["types"])
 
     def test_android_still_requires_full_ci_on_pull_requests(self):
         _, workflow = load("web-conformance.yml")

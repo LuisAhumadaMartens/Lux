@@ -62,12 +62,13 @@ permissions:
   contents: read
 
 concurrency:
-  group: web-conformance-${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'push' && 'main' || format('run-{0}', github.run_id) }}
+  group: web-conformance-${{ github.event.pull_request.number && (github.event.action != 'labeled' || github.event.label.name == 'full-ci') && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'push' && 'main' || format('run-{0}', github.run_id) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   browsers:
     name: Desktop browser playback
+    if: github.event.action != 'labeled' || github.event.label.name == 'full-ci'
     runs-on: macos-26
     timeout-minutes: 90
     outputs:
