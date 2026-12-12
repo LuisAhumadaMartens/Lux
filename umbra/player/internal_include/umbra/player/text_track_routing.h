@@ -34,6 +34,11 @@ class TextTrackCueIdAllocator {
   static void EndBatch(TextTrack& track);
   [[nodiscard]] static bool MatchesCaption(const TextTrack& track, uint64_t id,
                                            const TextCue& cue);
+
+ private:
+  [[nodiscard]] static bool AddWithOrigin(TextTrack& track, TextCue cue,
+                                          uint64_t* assigned_id,
+                                          bool is_subrip_sample);
 };
 
 class CeaCaptionSelection {
