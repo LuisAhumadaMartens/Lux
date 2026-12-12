@@ -32,6 +32,54 @@ TEST(TtmlParserTest, ParsesOffsetTimesAndStyledText) {
   EXPECT_TRUE(cue.runs[1].italic);
 }
 
+TEST(TtmlParserTest, InheritsForegroundFromContentThenRegion) {
+  const auto parsed = ParseTtml(
+      "<tt><head><styling>"
+      "<style id='base' color='red'/><style id='chained' style='base'/>"
+      "<style id='local' color='black'/>"
+      "</styling><layout><region id='main' style='local'>"
+      "<style color='NaVy'/></region></layout></head>"
+      "<body><div region='main'><p dur='1s'>Region</p>"
+      "<p dur='1s' style='local chained'>Reference"
+      "<span style='chained' color='rgba( 1 , 2 , 3 , 4 )'>Inline</span>"
+      "<span color='#FFFFFF'>White</span>"
+      "<span color='transparent'>Clear</span></p>"
+      "<div color='lime'><p dur='1s'>Ancestor</p></div>"
+      "</div><div><p dur='1s'>Default</p></div></body></tt>");
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_EQ(parsed->text_cues.size(), 4U);
+  EXPECT_TRUE(parsed->text_cues[0].runs.front().has_foreground_color);
+  EXPECT_EQ(parsed->text_cues[0].runs.front().foreground_argb, 0xFF000080U);
+  const auto& runs = parsed->text_cues[1].runs;
+  ASSERT_EQ(runs.size(), 4U);
+  EXPECT_EQ(runs[0].foreground_argb, 0xFFFF0000U);
+  EXPECT_EQ(runs[1].foreground_argb, 0x04010203U);
+  EXPECT_TRUE(runs[2].has_foreground_color);
+  EXPECT_EQ(runs[2].foreground_argb, 0xFFFFFFFFU);
+  EXPECT_TRUE(runs[3].has_foreground_color);
+  EXPECT_EQ(runs[3].foreground_argb, 0U);
+  EXPECT_EQ(parsed->text_cues[2].runs.front().foreground_argb, 0xFF00FF00U);
+  EXPECT_FALSE(parsed->text_cues[3].runs.front().has_foreground_color);
+}
+
+TEST(TtmlParserTest, InvalidForegroundDoesNotClearInheritedStyle) {
+  constexpr std::array<std::string_view, 10> invalid = {
+      "#123",      "#ff0000tail", "rgb(-1,0,0)", "rgb(256,0,0)",
+      "rgb(1,2)",  "rgb(1,2,3,)", "rgba(1,2,3)", "rgba(1,2,3,0.5)",
+      "rgb(1,,3)", "orange"};
+  for (const std::string_view value : invalid) {
+    SCOPED_TRACE(value);
+    const std::string input = "<tt><body color='aqua'><p dur='1s' color='" +
+                              std::string(value) + "'>Text</p></body></tt>";
+    const auto parsed = ParseTtml(input);
+    ASSERT_TRUE(parsed.ok()) << parsed.status();
+    ASSERT_EQ(parsed->text_cues.size(), 1U);
+    const auto& run = parsed->text_cues.front().runs.front();
+    EXPECT_TRUE(run.has_foreground_color);
+    EXPECT_EQ(run.foreground_argb, 0xFF00FFFFU);
+  }
+}
+
 TEST(TtmlParserTest, RejectsInvalidOffsetTimeExpressions) {
   constexpr std::array<std::string_view, 9> invalid = {
       "1", "-1s", "+1s", "1e2s", "1E2ms", ".5s", "1.s", "1  s", "1ss"};
