@@ -262,6 +262,38 @@ TEST_P(CaptionGoldenTest, WebVttHlsSegmentWithTimestampMap) {
   EXPECT_TRUE(ActiveAt(*track, kPtsRolloverSeconds + 4.5).empty());
 }
 
+TEST_P(CaptionGoldenTest, WebVttFromHlsRendition) {
+  auto cues =
+      umbra::player::internal::test::DecodeHlsWebVtt(Fixture("hls.vtt"));
+  ASSERT_EQ(cues.size(), 1U);
+  EXPECT_EQ(cues.front().start_time, 2.0);
+  EXPECT_EQ(cues.front().end_time, 4.0);
+  auto track = NewTrack(TextTrackKind::kSubtitles);
+  ASSERT_TRUE(track->AddCue(std::move(cues.front())));
+  EXPECT_TRUE(ActiveAt(*track, 1.999).empty());
+  Golden("caption_hls_webvtt", ActiveAt(*track, 2.0), 2.0, {}, "-rendition");
+  EXPECT_TRUE(ActiveAt(*track, 4.0).empty());
+}
+
+TEST_P(CaptionGoldenTest, WebVttFromDashAdaptationSet) {
+  auto cues =
+      umbra::player::internal::test::DecodeDashWebVtt(Fixture("sidecar.vtt"));
+  ASSERT_EQ(cues.size(), 2U);
+  EXPECT_EQ(cues.front().start_time, 4.0);
+  EXPECT_EQ(cues.front().end_time, 6.0);
+  EXPECT_EQ(cues.back().start_time, 7.0);
+  EXPECT_EQ(cues.back().end_time, 8.0);
+  auto track = NewTrack(TextTrackKind::kSubtitles);
+  for (auto& cue : cues) {
+    ASSERT_TRUE(track->AddCue(std::move(cue)));
+  }
+  EXPECT_TRUE(ActiveAt(*track, 3.999).empty());
+  Golden("caption_webvtt_sidecar", ActiveAt(*track, 4.0), 4.0, {}, "-dash");
+  EXPECT_TRUE(ActiveAt(*track, 6.0).empty());
+  EXPECT_EQ(ActiveAt(*track, 7.0).size(), 1U);
+  EXPECT_TRUE(ActiveAt(*track, 8.0).empty());
+}
+
 TEST_P(CaptionGoldenTest, WebVttPlacement) {
   PayloadGolden("caption_webvtt_placement", "placement.vtt");
 }

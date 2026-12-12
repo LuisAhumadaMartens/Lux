@@ -73,7 +73,7 @@ class ManifestTest(unittest.TestCase):
     def test_webvtt_goldens_cover_each_source(self):
         sources = {case["source"] for case in DOCUMENT["text_golden_cases"]
                    if case["format"] == "webvtt"}
-        self.assertTrue({"sidecar", "hls", "mp4", "fmp4"} <= sources)
+        self.assertTrue({"sidecar", "hls", "dash", "mp4", "fmp4"} <= sources)
 
     def test_imsc_text_goldens_cover_each_source(self):
         sources = {case["source"] for case in DOCUMENT["text_golden_cases"]

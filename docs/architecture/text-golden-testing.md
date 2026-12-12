@@ -17,10 +17,14 @@ before the renderer draws it. The text fixtures are in
   fragmented MP4, and a placement sidecar with a top line, a narrow cue that
   wraps at a percentage-based line
   position, and two competing bottom cues, one spanning two lines. The HLS case
-  checks fixed media times before, during, and after the mapped cue. Both
-  MP4 layouts use the production demuxer and source router. They share one
-  reference for the positioned cue and check its start and expiry between
-  empty samples.
+  checks fixed media times before, during, and after the mapped cue. A second
+  test uses the production source router to resolve a relative subtitle
+  playlist from a multivariant playlist and skip the rendition's initial
+  gap. Both tests share the same reference frame.
+  A DASH WebVTT adaptation set shares the styled sidecar reference and checks
+  cue times in the second segment. Both MP4 layouts use the production demuxer
+  and source router. They share one reference for the positioned cue and check
+  its start and expiry between empty samples.
 - SubRip sidecars and a Matroska track with two overlapping UTF-8 cues.
   The production source router delivers both Matroska cues. A reference
   captures the first cue alone and a second captures both at the start of
