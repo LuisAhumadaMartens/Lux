@@ -293,6 +293,28 @@ TEST_P(CaptionGoldenTest, SubRipSidecar) {
   PayloadGolden("caption_subrip", "sidecar.srt");
 }
 
+TEST_P(CaptionGoldenTest, SubRipFromMatroska) {
+  auto tracks = umbra::player::internal::test::DecodeMatroskaSubRip();
+  ASSERT_EQ(tracks.size(), 1U);
+  ASSERT_TRUE(tracks.contains("srt"));
+  auto& cues = tracks.at("srt");
+  ASSERT_EQ(cues.size(), 1U);
+  auto track = NewTrack(TextTrackKind::kSubtitles);
+  ASSERT_TRUE(track->AddCue(std::move(cues.front())));
+
+  constexpr double kStartSeconds = 1.25;
+  constexpr double kEndSeconds = 2.0;
+  EXPECT_TRUE(ActiveAt(*track, 1.249).empty());
+  auto active = ActiveAt(*track, kStartSeconds);
+  ASSERT_EQ(active.size(), 1U);
+  ASSERT_EQ(active.front().runs.size(), 1U);
+  EXPECT_EQ(active.front().runs.front().text,
+            "SubRip from Matroska\nCaf\xC3\xA9");
+  Golden("caption_matroska_subrip", std::move(active), kStartSeconds);
+  EXPECT_EQ(ActiveAt(*track, 1.999).size(), 1U);
+  EXPECT_TRUE(ActiveAt(*track, kEndSeconds).empty());
+}
+
 TEST_P(CaptionGoldenTest, ImscTextSidecar) {
   PayloadGolden("caption_imsc_text", "imsc_text.ttml");
 }

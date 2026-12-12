@@ -21,7 +21,10 @@ before the renderer draws it. The text fixtures are in
   MP4 layouts use the production demuxer and source router. They share one
   reference for the positioned cue and check its start and expiry between
   empty samples.
-- SubRip and IMSC text sidecars, and IMSC text `stpp` tracks in progressive
+- SubRip sidecars and a Matroska track with one two-line UTF-8 cue.
+  The production source router delivers the Matroska cue. The test draws
+  the cue at its start and checks expiry from the block duration.
+- IMSC text sidecars and `stpp` tracks in progressive
   and fragmented MP4. Both MP4 layouts route the opening sample through the
   production demuxer. They share images for two cue starts and check the
   gap between the cues and the expiry of both cues. The sidecar region

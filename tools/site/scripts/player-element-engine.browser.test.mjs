@@ -1169,6 +1169,67 @@ test("phone touch targets stay inside the player and operate the playback contro
   }
 });
 
+test(`${browserName} keeps compact inline phone controls reachable by touch`, {
+  skip: skip || (!["chromium", "webkit"].includes(browserName) && "Chromium and WebKit phone emulation"),
+}, async () => {
+  const { page, failures, close } = await openEngine({}, "/mse/hls-fmp4.m3u8", undefined, {
+    width: 140,
+    contextOptions: { ...demoContextOptions(browserName === "webkit" ? "iphone" : "android"), reducedMotion: "reduce" },
+  });
+  try {
+    await page.evaluate(() => { document.documentElement.dataset.luxDensity = "phone"; });
+    await ready(page);
+    const root = page.locator("lux-player [part=root]");
+    assert.equal(await root.getAttribute("data-layout"), "mobile");
+    const rootBox = await root.boundingBox();
+    const controls = root.locator("[part=controls]");
+    const controlsBox = await controls.boundingBox();
+    const touchSize = 48;
+    const targets = await controls.locator("button:visible, input:visible, [part=seekbar]:visible").all();
+    for (const target of targets) {
+      const box = await target.boundingBox();
+      const label = await target.getAttribute("aria-label") ?? await target.getAttribute("part");
+      assert.ok(box.width >= touchSize && box.height >= touchSize, `${label} is too small: ${JSON.stringify(box)}`);
+      assert.ok(box.x >= rootBox.x && box.x + box.width <= rootBox.x + rootBox.width &&
+        box.y >= rootBox.y && box.y + box.height <= rootBox.y + rootBox.height,
+      `${label} is clipped: ${JSON.stringify({ box, rootBox })}`);
+    }
+    assert.ok(controlsBox.y - rootBox.y >= touchSize, "The toolbar must leave a touch target on the video surface");
+
+    const play = page.getByRole("button", { name: "Play", exact: true });
+    await play.tap();
+    await page.waitForFunction(() => globalThis.fixture.element.videoElement.currentTime > 0.1);
+    await page.getByRole("button", { name: "Pause", exact: true }).tap();
+    await page.waitForFunction(() => globalThis.fixture.element.videoElement.paused);
+    const seek = root.locator("[part=seekbar]");
+    await seek.tap();
+    await page.waitForFunction(() => {
+      const { element, player } = globalThis.fixture;
+      return Math.abs(element.videoElement.currentTime / player.duration - 0.5) < 0.04;
+    });
+
+    await page.getByRole("button", { name: "Settings" }).tap();
+    const menu = page.getByRole("menu");
+    await menu.getByRole("menuitem", { name: "Speed" }).tap();
+    await menu.getByRole("menuitemradio", { name: "1.5×", exact: true }).tap();
+    await menu.waitFor({ state: "detached" });
+    assert.equal(await fixture(page, "player.playbackRate"), 1.5);
+
+    const surface = root.locator("[part=surface]");
+    const position = { x: touchSize / 2, y: touchSize / 2 };
+    await surface.tap({ position });
+    await play.waitFor({ state: "hidden" });
+    await surface.tap({ position });
+    await play.waitFor();
+    assert.equal(await fixture(page, "element.videoElement.paused"), true);
+    assert.deepEqual(await root.evaluate((node) => [node.scrollLeft, node.scrollTop]), [0, 0]);
+    assert.deepEqual(await fixture(page, "globalThis.fixture.errors"), []);
+    assert.deepEqual(failures, []);
+  } finally {
+    await close();
+  }
+});
+
 test("a decode failure shows the error panel with the catalogue string", { skip: skipChromium }, async () => {
   const { context, page, failures } = await openEngine({}, "/unsupported.webm");
   try {
