@@ -255,11 +255,8 @@ bool TextTrack::Impl::AddCue(TextTrack& track, StoredTextCue cue) {
       cue.start_time < 0.0 || cue.end_time < cue.start_time) {
     return false;
   }
-  if (std::any_of(text.begin(), text.end(),
-                  [&cue](const TextCue& item) { return item.id == cue.id; }) ||
-      std::any_of(
-          bitmaps.begin(), bitmaps.end(),
-          [&cue](const BitmapCue& item) { return item.id == cue.id; })) {
+  if (std::ranges::find(text, cue.id, &TextCue::id) != text.end() ||
+      std::ranges::find(bitmaps, cue.id, &BitmapCue::id) != bitmaps.end()) {
     return false;
   }
   const size_t cue_bytes = TextCueBytes(cue);
@@ -267,16 +264,16 @@ bool TextTrack::Impl::AddCue(TextTrack& track, StoredTextCue cue) {
     return false;
   }
   while (cue_bytes > budget_bytes - bytes) {
-    auto old = std::find_if(
-        text.begin(), text.end(),
-        [this](const TextCue& item) { return item.end_time <= playhead; });
+    auto old = std::ranges::find_if(text, [this](const TextCue& item) {
+      return item.end_time <= playhead;
+    });
     if (old != text.end()) {
       bytes -= TextCueBytes(*old);
       text.erase(old);
       continue;
     }
-    auto old_bitmap = std::find_if(
-        bitmaps.begin(), bitmaps.end(),
+    auto old_bitmap = std::ranges::find_if(
+        bitmaps,
         [this](const BitmapCue& item) { return item.end_time <= playhead; });
     if (old_bitmap == bitmaps.end()) {
       return false;
@@ -286,13 +283,12 @@ bool TextTrack::Impl::AddCue(TextTrack& track, StoredTextCue cue) {
   }
   bytes += cue_bytes;
   text.push_back(std::move(cue));
-  std::stable_sort(text.begin(), text.end(),
-                   [](const TextCue& left, const TextCue& right) {
-                     if (left.start_time != right.start_time) {
-                       return left.start_time < right.start_time;
-                     }
-                     return left.id < right.id;
-                   });
+  std::ranges::stable_sort(text, [](const TextCue& left, const TextCue& right) {
+    if (left.start_time != right.start_time) {
+      return left.start_time < right.start_time;
+    }
+    return left.id < right.id;
+  });
   track.Update(playhead);
   return true;
 }
