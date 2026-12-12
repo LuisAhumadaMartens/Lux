@@ -4,6 +4,8 @@
 from other sources of truth, so a misspelt name or a wrongly typed value fails at compile time instead of at run
 time.
 
+Like `HTMLMediaElement.canPlayType()`, `LuxPlayer.canPlayType()` returns `""`, `"maybe"` or `"probably"`.
+
 ## Events
 
 `LuxPlayerEventMap` maps every event name to a `CustomEvent` whose `detail` is `LuxEventData` with the event name as
