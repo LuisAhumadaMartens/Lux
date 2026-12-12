@@ -140,10 +140,17 @@ the assumed presenter capabilities, and the provider then drops its cached answe
 HEVC, and AV1 clips. Each test expects playback to end and the decode summary to name the VideoToolbox decoder and
 count its frames as `mapped`. Each test skips where VideoToolbox has no hardware decoder for the codec.
 
-`penumbra_desktop_videotoolbox_test` compares each hardware-decoded H.264, HEVC, and AV1 frame with the software decode.
-The comparisons cover timing, dimensions, and both pixel planes. The AV1 Main fixture passed the existing tolerance
-of one level per sample and a mean difference of 0.1 per plane against dav1d on an Apple M5 Max. The tests skip where
-VideoToolbox has no hardware decoder for the codec.
+`penumbra_desktop_videotoolbox_test` compares all 24 frames of each H.264 High, HEVC Main, HEVC Main 10, and AV1 Main
+fixture with the software decode. It checks timing, dimensions, and both pixel planes, and verifies that each observed
+VideoToolbox session uses hardware. The tests skip where VideoToolbox has no hardware decoder for the codec.
+
+For HEVC Main 10, the comparison reads native 10-bit sample values from the VideoToolbox P010 and FFmpeg I010
+planes. It shifts out the P010 padding bits and interleaves the planar software chroma for comparison. The
+software reference uses the repository's pinned FFmpeg build and the same `hevc_main10_bframes.mp4` fixture as
+the existing exact `framemd5` test. An Apple M5 Max running macOS 27.2 matched both pixel planes across all 24 frames.
+The comparison allows one code value per sample and a mean absolute difference of 0.1
+per plane per frame, measured in the fixture's native bit depth. Clearing the two least significant bits of
+the decoded P010 samples made the comparison fail.
 
 `penumbra::reference_player` stays uninstalled. `penumbra_desktop`, the installed target, does not link the decoders or
 the reference player. The desktop player factory that does will have to install the reference player in the same change.
