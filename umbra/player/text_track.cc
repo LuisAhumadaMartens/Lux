@@ -10,6 +10,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -317,6 +318,26 @@ bool internal::TextTrackCueIdAllocator::Add(TextTrack& track, TextCue cue,
     }
   }
   return false;
+}
+
+bool internal::TextTrackCueIdAllocator::AddSubRipSample(TextTrack& track,
+                                                        double start,
+                                                        double end,
+                                                        std::string_view text) {
+  const auto same_sample = [start, end, text](const TextCue& cue) {
+    return cue.start_time == start && cue.end_time == end &&
+           cue.runs.size() == 1 && cue.runs.front().text == text;
+  };
+  if (std::ranges::any_of(track.impl_->text, same_sample)) {
+    return true;
+  }
+  TextCue cue;
+  cue.start_time = start;
+  cue.end_time = end;
+  StyledTextRun run;
+  run.text = text;
+  cue.runs.push_back(std::move(run));
+  return Add(track, std::move(cue));
 }
 
 void internal::TextTrackCueIdAllocator::End(TextTrack& track, uint64_t id,

@@ -1487,6 +1487,11 @@ text_golden_cases:
     source: mkv
     golden: caption_matroska_subrip.png
     style_keys: []
+  - id: text-golden-subrip-matroska-overlap
+    format: subrip
+    source: mkv
+    golden: caption_matroska_subrip_overlap.png
+    style_keys: []
   - id: text-golden-imsc-text
     format: imsc-text
     source: sidecar

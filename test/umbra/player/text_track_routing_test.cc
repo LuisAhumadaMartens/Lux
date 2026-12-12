@@ -623,6 +623,33 @@ TEST(TextTrackRoutingTest, RoutesTx3gSampleToTimedCue) {
   EXPECT_EQ(track.cues().front().runs.front().text, "test");
 }
 
+TEST(TextTrackRoutingTest, RoutesSubRipSamplesAndKeepsOneCueOnReplay) {
+  TextTrack track(TextTrackKind::kSubtitles, "srt", "en", 4096);
+  penumbra::StreamInfo stream;
+  stream.track_id = 1;
+  stream.codec_string = "srt";
+  stream.time_base = penumbra::Rational::Of(1, 1000);
+  stream.format = penumbra::TextInfo{};
+  const auto first = TextSample({'o', 'n', 'e'});
+  auto later = first;
+  later.pts.value = 2500;
+  const auto simultaneous = TextSample({'t', 'w', 'o'});
+
+  ASSERT_TRUE(LoadTextTrackSample(track, stream, first));
+  ASSERT_TRUE(LoadTextTrackSample(track, stream, later));
+  ASSERT_TRUE(LoadTextTrackSample(track, stream, simultaneous));
+  const auto before_replay = track.cues();
+  ASSERT_EQ(before_replay.size(), 3U);
+  track.Update(2.75);
+  track.Update(2.0);
+  ASSERT_TRUE(LoadTextTrackSample(track, stream, first));
+  const auto after_replay = track.cues();
+  ASSERT_EQ(after_replay.size(), before_replay.size());
+  for (size_t index = 0; index < before_replay.size(); ++index) {
+    EXPECT_EQ(after_replay[index].id, before_replay[index].id);
+  }
+}
+
 TEST(TextTrackRoutingTest, RoutesWvttSampleToTimedCue) {
   TextTrack track(TextTrackKind::kSubtitles, "wvtt", "en", 4096);
   penumbra::StreamInfo stream;
