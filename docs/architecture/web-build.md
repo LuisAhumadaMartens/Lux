@@ -239,6 +239,7 @@ playback failures also retain Playwright traces in `mse-desktop-traces`.
 
 Set `LUX_MSE_RESULT_DIR` with an explicit `LUX_BROWSER` when running
 `tools/site/scripts/player-element-engine.browser.test.mjs` locally to write the same report.
+Reviewed hosted reports supply the fixture links in the [compatibility matrix](../compatibility.md).
 
 ## Binding memory check
 
