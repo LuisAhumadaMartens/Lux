@@ -84,6 +84,8 @@ let reversePort;
 let server;
 let origin;
 let browserVersion = null;
+let threadedFixtureRequestRejected = false;
+let threadedFixtureNotFound = false;
 const playbackResults = new Map();
 const run = promisify(execFile);
 
@@ -94,14 +96,16 @@ before(async () => {
   assert.ok(android || desktopBrowsers.has(browserName), `Unsupported browser: ${browserName}`);
   assert.ok(!failureDrill || (selectedBrowser && traceOutput),
     "The MSE failure drill requires an explicit browser and trace directory");
+  assert.ok(!(failureDrill && threadedFailureDrill), "Select only one MSE failure drill");
   assert.ok(!parity || selectedBrowser, "Wasm parity requires an explicit browser");
   assert.ok(!threadedFailureDrill || (parity && traceOutput),
     "The threaded failure drill requires Wasm parity and a trace directory");
   server = createServer(async (request, response) => {
     const url = new URL(request.url, "http://localhost");
     const path = decodeURIComponent(url.pathname);
-    if (path === progressiveSource && (failureDrill ||
-        (threadedFailureDrill && url.searchParams.get("wasm") === "threaded"))) {
+    const rejectThreadedFixture = threadedFailureDrill && url.searchParams.get("wasm") === "threaded";
+    if (path === progressiveSource && (failureDrill || rejectThreadedFixture)) {
+      threadedFixtureRequestRejected ||= rejectThreadedFixture;
       response.writeHead(404, { "content-type": "text/plain" }).end("MSE failure drill: progressive fixture unavailable");
       return;
     }
@@ -345,6 +349,8 @@ after(async () => {
     });
   }
   if (threadedFailureDrill) {
+    assert.ok(threadedFixtureRequestRejected, "The threaded progressive MP4 did not receive the seeded HTTP 404");
+    assert.ok(threadedFixtureNotFound, "The player did not report LUX-1006 for the threaded progressive MP4");
     for (const mode of modes) {
       const expected = mseClips.map(({ source }) => ({
         source,
@@ -444,8 +450,8 @@ async function playMseFromClick({ source, height, audio, sync, probe }, context,
     await mkdir(traceOutput, { recursive: true });
     tracePath = playbackTracePath(mode, source);
   }
-  const fixtureSource = threadedFailureDrill && mode.threaded && source === progressiveSource
-    ? `${source}?wasm=threaded` : source;
+  const injectFailure = threadedFailureDrill && mode.threaded && source === progressiveSource;
+  const fixtureSource = injectFailure ? `${source}?wasm=threaded` : source;
   const { page, failures, close } = await openEngine({}, fixtureSource, observeMsePlayback, { tracePath, mode });
   let passed = false;
   try {
@@ -459,6 +465,9 @@ async function playMseFromClick({ source, height, audio, sync, probe }, context,
       const video = element.videoElement;
       return { muted: video.muted, paused: video.paused, error: video.error?.message ?? player.error?.message ?? null, playCalls: globalThis.playCalls };
     });
+    if (injectFailure) {
+      threadedFixtureNotFound = beforeClick.error?.startsWith("LUX-1006:") === true;
+    }
     assert.deepEqual(beforeClick, { muted: false, paused: true, error: null, playCalls: [] });
     const play = page.getByRole("button", { name: "Play", exact: true });
     if (android) {
