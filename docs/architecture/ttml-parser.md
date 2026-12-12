@@ -43,7 +43,7 @@ Byte ranges, live text index refreshes, encrypted samples, and image subsamples 
 
 Text paragraphs become `TextCue` values and inline spans become `StyledTextRun` values. The current player cue model
 retains basic bold, italic, underline, foreground colour, language, direction, writing orientation, ruby text, region
-identity, cue origin, and inline region size. Text before, between and after inline elements retains its
+identity, cue origin, and inline region size. Text before, between, and after inline elements retains its
 document order and inherited run styling.
 Inline bold, italic and underline styles inherit through content ancestors; `normal`, `noUnderline` and `none`
 can reset the corresponding inherited style. TTML `fontStyle="oblique"` maps to italic because the cue model
@@ -97,8 +97,10 @@ dimensions are relative to the root container, and pixel dimensions use the root
 An explicit `auto` restores the full size. Malformed values leave earlier styles in effect. Pixel dimensions
 without a root pixel extent use the default cue size.
 The cue model retains the inline dimension, width for horizontal text and height for vertical text, as a
-percentage clamped to 0–100. Block extent, display alignment, padding, and the complete region rectangle
-remain open. Referenced styles do not yet apply to ruby or other unsupported properties.
+percentage clamped to 0–100. The web caption frame uses that dimension along the cue's inline axis.
+Desktop renders vertical cues horizontally using the default cue width. Block extent, display alignment,
+padding, and the complete region rectangle remain open. Referenced styles do not yet apply to ruby or other
+unsupported properties.
 Style animations remain unsupported.
 Inherited `xml:space` controls paragraph whitespace: `default` collapses XML whitespace across inline spans and
 removes it at paragraph and explicit line boundaries, while `preserve` retains it, including line feeds. A nested

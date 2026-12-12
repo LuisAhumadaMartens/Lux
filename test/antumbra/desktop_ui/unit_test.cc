@@ -50,6 +50,7 @@
 #include "umbra/settings/settings_keys.h"
 #include "umbra/settings/store.h"
 #include "umbra/text/caption_preferences.h"
+#include "umbra/text/ttml_parser.h"
 #include "umbra/ui/effect.h"
 #include "umbra/ui/input.h"
 #include "umbra/ui/keyboard_map.h"
@@ -972,6 +973,26 @@ std::vector<Rect> CaptionBoxes(const DrawList& list) {
     }
   }
   return boxes;
+}
+
+TEST_F(ComposeTest, VerticalImscExtentPreservesHorizontalFallback) {
+  auto document = umbra::text::ParseTtml(
+      "<tt><head><layout><region xml:id='r' tts:origin='5% 5%' "
+      "tts:extent='90% 5%' tts:writingMode='tbrl'/></layout></head>"
+      "<body region='r'><p dur='1s'>Several words fit on one line</p>"
+      "</body></tt>");
+  ASSERT_TRUE(document.ok()) << document.status();
+  auto& cues = document->text_cues;
+  ASSERT_EQ(cues.size(), 1U);
+  ASSERT_TRUE(cues.front().vertical);
+  ASSERT_DOUBLE_EQ(cues.front().size, 5.0);
+  const auto actual = CaptionBoxes(Captions(cues, 500000));
+  cues.front().size = 100;
+  const auto baseline = CaptionBoxes(Captions(cues, 500000));
+  ASSERT_EQ(actual.size(), 1U);
+  ASSERT_EQ(baseline.size(), 1U);
+  EXPECT_FLOAT_EQ(actual.front().width, baseline.front().width);
+  EXPECT_FLOAT_EQ(actual.front().height, baseline.front().height);
 }
 
 TEST_F(ComposeTest, ExplicitFamilyPreferenceOverridesTheAttachedAuthorFont) {
