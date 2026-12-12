@@ -36,6 +36,7 @@ Web builds need WASM SIMD. Threads are optional ([ADR-0037](adr/0037-wasm-thread
 ¹ Via the WebCodecs fallback when MSE cannot express the stream.
 ² Browsers expose no raw sockets; WebRTC/WHEP is evaluated in D-14.
 ³ Subject to App Store networking and licensing constraints (D-32).
+Browser-version links in the Web column record verified Media Source Extensions (MSE) playback for the named fixtures.
 
 ## Codecs
 

@@ -28,3 +28,15 @@ python3 -m unittest discover -s tools/compatibility -p 'test_*.py'
 
 `release-testing.json` includes tier 1 and tier 2 platform floors and one candidate per supported capability cell,
 with the evidence URL and label carried into each record for downstream release tooling.
+
+## Web playback evidence
+
+Download the JSON artefacts for the reviewed attempt of the web conformance workflow. Copy the selected browser
+reports as issued to `tools/compatibility/web-results/`, with one JSON file per browser configuration. Use reports
+from the hosted workflow and check the run, attempt, and tested commit before committing them. Replace the previous
+report for that browser when reviewing a newer result, including when playback has failed.
+
+Run `python3 tools/compatibility/generate.py` and include the generated matrix in the same pull request. The Web
+column under **Sources and protocols** links each passing H.264/AAC MSE fixture to the exact workflow attempt.
+Failed and unrun fixtures supply no evidence. Each link names the browser, its version, and the test platform.
+Support floors and release-test candidates come from `matrix.json`.
