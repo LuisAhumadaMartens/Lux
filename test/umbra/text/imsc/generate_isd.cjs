@@ -32,7 +32,9 @@ function appendRuns(element, runs) {
       ["italic", "oblique"].includes(style(element, "fontStyle")) ? "i" : "-",
       style(element, "textDecoration")?.includes("underline") ? "u" : "-",
     ].join("");
-    const key = `text ${flags}`;
+    const [r, g, b, a] = style(element, "color") ?? [255, 255, 255, 255];
+    const argb = [a, r, g, b].map((channel) => channel.toString(16).padStart(2, "0")).join("");
+    const key = `text ${flags}${argb === "ffffffff" ? "" : ` ${argb}`}`;
     if (runs.at(-1)?.key === key) {
       runs.at(-1).text += element.text;
     } else {
@@ -64,6 +66,13 @@ function snapshot(isd) {
       }
       const direction = style(paragraph, "direction") === "rtl" ? "rtl" : "ltr";
       lines.push(`paragraph ${quote(region.id ?? "")} ${orientation} ${direction}\n`);
+      lines.push(`align ${style(paragraph, "textAlign")}\n`);
+      const origin = style(region, "origin");
+      const x = (origin.w.rw + origin.w.rh) * 100;
+      const y = (origin.h.rw + origin.h.rh) * 100;
+      if (x !== 0 || y !== 0) {
+        lines.push(`origin ${x.toFixed(6)} ${y.toFixed(6)}\n`);
+      }
       for (const { key, text } of runs) {
         lines.push(key === "break" ? "break\n" : `${key} ${quote(text)}\n`);
       }

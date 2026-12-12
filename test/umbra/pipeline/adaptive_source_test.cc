@@ -10929,6 +10929,71 @@ void AddSwitchMedia(ManualTransport& transport, std::string_view rendition,
                 {playlist.begin(), playlist.end()});
 }
 
+TEST(AdaptiveSourceStartupTest, SecondVideoRequestWaitsForThePortDisplay) {
+  class ViewportSink final : public RecordingSink {
+   public:
+    std::optional<AdaptationLimits> StartupAdaptationLimits() override {
+      if (!opened) {
+        return std::nullopt;
+      }
+      AdaptationLimits limits;
+      limits.output.display_width = 160;
+      limits.output.display_height = 90;
+      return limits;
+    }
+  };
+
+  base::TestTaskEnvironment environment;
+  auto config = MakeConfig(environment);
+  auto presentation = manifest::ParseDashMpd(
+      ForcedSwitchManifest({"high", "low"}, kSwitchSegments),
+      config.manifest_url);
+  ASSERT_TRUE(presentation.ok()) << presentation.status();
+  auto period = *presentation->periods.front();
+  manifest::SwitchingSet audio;
+  audio.id = manifest::SwitchingSetId("audio");
+  audio.type = penumbra::StreamType::kAudio;
+  audio.tracks.push_back(MakeAudioTrack("audio"));
+  period.switching_sets.push_back(manifest::Freeze(std::move(audio)));
+  presentation->periods.front() = manifest::Freeze(std::move(period));
+  config.presentation =
+      std::make_shared<const manifest::Presentation>(*std::move(presentation));
+  auto transport = std::make_shared<ManualTransport>();
+  LoadSwitchRenditions(*transport);
+  const std::string audio_url = "https://cdn.example/segment0.m4s";
+  transport->Add(audio_url, ReadFixture("abr_audio_en.m4a"));
+  config.transport = transport;
+  config.fetch.max_media_requests_per_stream = 3;
+  config.fetch.link_min_sample_bytes = 1'048'576;
+  StartOnTheFirstRendition(config);
+  const auto runner = config.runner;
+  auto created = AdaptiveSource::Create(std::move(config));
+  ASSERT_TRUE(created.ok()) << created.status();
+  auto source = *std::move(created);
+  auto sink = std::make_shared<ViewportSink>();
+  runner->PostTask([&] { source->Open(sink); });
+  environment.RunUntilIdle();
+
+  ASSERT_EQ(transport->ReleaseNext(), "https://cdn.example/high/init.mp4");
+  environment.RunUntilIdle();
+  ASSERT_EQ(transport->ReleaseNext(), SwitchMediaUrl("high", 0));
+  environment.RunUntilIdle();
+  EXPECT_FALSE(sink->opened);
+  EXPECT_EQ(transport->PendingUrls(), (std::vector<std::string>{audio_url}));
+
+  ASSERT_EQ(transport->ReleaseNext(), audio_url);
+  environment.RunUntilIdle();
+  EXPECT_TRUE(sink->opened);
+  EXPECT_FALSE(sink->error.has_value());
+  const auto pending = transport->PendingUrls();
+  EXPECT_NE(std::ranges::find(pending, SwitchMediaUrl("low", 1)),
+            pending.end());
+  EXPECT_EQ(std::ranges::find(pending, SwitchMediaUrl("high", 1)),
+            pending.end());
+  runner->PostTask([&] { source->Close(); });
+  environment.RunUntilIdle();
+}
+
 void ExpectAutomaticSwitchPreservesSampleTimeline(
     manifest::Presentation presentation, std::string manifest_url) {
   constexpr uint32_t kHighSampleBytes = 200;

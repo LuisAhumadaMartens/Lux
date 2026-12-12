@@ -123,16 +123,36 @@ endpoint samples. The report captures WASM linear memory capacity and
 WASM capacity can stay at its starting allocation for this fixture. The heap measurements exclude decoder,
 MSE and worker memory.
 
-The synthetic profiles provide informational measurements on the Chromium host. Device budget enforcement
-requires reviewed workloads, measured baselines and uncertainty under [ADR-0021](../adr/0021-testing-strategy.md).
-The byte limits in [ADR-0034](../adr/0034-buffer-model-and-memory-budgets.md) apply to media buffering. Desktop,
-mobile and TV memory and startup budgets remain open.
+The HLS fixture checks both builds against a 64 MiB WASM linear memory limit in each synthetic profile.
+The four hosted Linux baseline runs used Chromium 159.0.8154.6. All 120 samples started at 64 MiB and
+stayed there through playback. The ceiling catches growth during playback and increases in the starting
+capacity. The check uses the largest sampled capacity across all five repetitions.
+See the baseline runs [48995944524](https://github.com/LuisAhumadaMartens/lux/actions/runs/48995944524),
+[48964154432](https://github.com/LuisAhumadaMartens/lux/actions/runs/48964154432),
+[48930393584](https://github.com/LuisAhumadaMartens/lux/actions/runs/48930393584), and
+[48924307579](https://github.com/LuisAhumadaMartens/lux/actions/runs/48924307579).
+
+The same fixture checks both builds against a 4 MiB JavaScript heap limit in each synthetic profile,
+using the largest sampled value across the five repetitions. Across 420 head and base samples in nine
+hosted Linux x64 runs with Chromium 159.0.8154.6, the largest peak was 2,986,600 bytes in the threaded
+mobile profile. The ceiling leaves 40% headroom for variation in page allocation and garbage collection.
+The two largest peaks are in runs
+[49011125010](https://github.com/LuisAhumadaMartens/lux/actions/runs/49011125010) and
+[49010237170](https://github.com/LuisAhumadaMartens/lux/actions/runs/49010237170).
+
+The Wasm CI job publishes the JSON and Markdown reports even when a build exceeds a limit. Both record
+the measured peaks and limits for each profile and build of the tested revision. Include fresh hosted measurements
+in any change to the workload or [budget file](../../tools/site/scripts/wasm-startup-report-budgets.json).
+
+Timing measurements remain informational. Desktop, mobile, and TV device budgets
+require reviewed workloads, measured baselines and uncertainty under [ADR-0021](../adr/0021-testing-strategy.md)
+and [#263](https://github.com/LuisAhumadaMartens/lux/issues/263). The byte limits in
+[ADR-0034](../adr/0034-buffer-model-and-memory-budgets.md) apply to media buffering.
 
 ## Release optimisation experiments
 
-The release presets use `-O3` with SIMD by default. Both compile `umbra/manifest/hls_parser.cc` with `-Oz`
-and `umbra/pipeline/adaptive_source.cc` with `-Os` to keep HLS rendition parsing, adaptive playback and
-rendition evidence within the bundle limits.
+The release presets use `-O3` with SIMD by default. Both compile the ASS, TTML and HLS parsers and text track
+routing with `-Oz`. Adaptive playback uses `-Os`. These settings keep the compressed modules within their byte limits.
 
 The experiment rebuilt the single-threaded `lux_web_bindings` target
 at `91e3932949b5` on macOS arm64 (Apple M5 Max) with Emscripten 6.0.13. Each candidate started from the same
@@ -209,6 +229,31 @@ with `LUX-8003` and a type error at the JavaScript boundary on both attempts.
 seconds of low-resolution HLS through browser MSE from a loopback server. Sustained playback on
 higher-resolution streams and measurements on physical devices remain open before changing the release
 preset.
+
+## Cross-browser playback results
+
+The web conformance workflow uploads `mse-desktop-results` and `mse-android-results`. Each contains one
+JSON file per browser tested, with the browser version and the tested commit, workflow run, and attempt.
+Results cover playback through the real Media Source Extensions path after a trusted user gesture.
+The four fixtures exercise H.264 and AAC in progressive MP4, HLS with MPEG-TS, HLS with fragmented MP4,
+and DASH. The Android workflow runs on an emulator. The Playwright WebKit result applies to its bundled
+browser.
+
+A fixture records `passed` after its playback assertions and browser page cleanup complete. It records
+`failed` if an assertion or cleanup fails and `not-run` if the test never starts, for example after a
+browser launch failure. The workflow uploads available results even when a test fails. Playback
+failures retain Playwright traces with screenshots and DOM snapshots in `mse-desktop-traces` or
+`mse-android-traces`.
+
+Set `LUX_MSE_RESULT_DIR` with an explicit `LUX_BROWSER` when running
+`tools/site/scripts/player-element-engine.browser.test.mjs` locally to write the same report.
+Reviewed hosted reports supply the fixture links in the [compatibility matrix](../compatibility.md).
+
+Dispatch `web-conformance.yml` with `failure_drill=true` to check trace collection. The fixture server
+returns HTTP 404 for the progressive MP4, and each browser's normal playback test fails. Each job
+checks for the progressive fixture's trace for every browser it runs. The drill uploads traces and
+skips compatibility result uploads. A failed workflow with all six progressive fixture traces is the
+expected outcome.
 
 ## Binding memory check
 

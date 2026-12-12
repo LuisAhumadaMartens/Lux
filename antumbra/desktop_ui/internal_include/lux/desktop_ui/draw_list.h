@@ -7,6 +7,7 @@
 #include <variant>
 #include <vector>
 
+#include "lux/desktop_ui/caption_fonts.h"
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/icons.h"
 
@@ -34,6 +35,7 @@ struct GlyphCommand {
   Point origin;
   float font_size = 0;
   Rgba color;
+  std::size_t face_id = 0;
   friend bool operator==(const GlyphCommand&, const GlyphCommand&) = default;
 };
 
@@ -53,6 +55,9 @@ using DrawCommand = std::variant<RoundedRectCommand, IconCommand, GlyphCommand,
 
 class DrawList {
  public:
+  DrawList() = default;
+  explicit DrawList(CaptionFontAttachments attachments);
+
   void FillRoundedRect(const Rect& rect, float radius, const Rgba& fill);
   void StrokeRoundedRect(const Rect& rect, float radius, float width,
                          const Rgba& border);
@@ -61,7 +66,7 @@ class DrawList {
                                 const Rgba& border);
   void DrawIcon(const Rect& rect, IconId icon, const Rgba& color);
   void DrawGlyph(std::uint32_t glyph, Point origin, float font_size,
-                 const Rgba& color);
+                 const Rgba& color, std::size_t face_id = 0);
   void PushClip(const Rect& rect);
   void PopClip();
 
@@ -75,6 +80,7 @@ class DrawList {
   friend bool operator==(const DrawList&, const DrawList&) = default;
 
  private:
+  CaptionFontAttachments caption_fonts_;
   std::vector<DrawCommand> commands_;
 };
 

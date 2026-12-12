@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
-import { pairedSummary, run, summarise } from "./wasm-startup-report.mjs";
+import { pairedSummary, playbackHeapResults, run, summarise } from "./wasm-startup-report.mjs";
 
 test("summarises samples without changing their order", () => {
   const samples = [4, 1, 3, 2, 5];
@@ -23,6 +23,44 @@ test("summarises signed differences within each measurement pair", () => {
   assert.deepEqual(pairedSummary([1, 100, 101], [11, 1, 102]), { median: 1, min: -99, max: 10 });
   assert.throws(() => pairedSummary([1], [1, 2]), /equal lengths/);
   assert.throws(() => pairedSummary([], []), /non-negative finite/);
+});
+
+test("checks both heap peaks for each profile and both builds", async () => {
+  const budgets = JSON.parse(await readFile(new URL("./wasm-startup-report-budgets.json", import.meta.url), "utf8"));
+  const profiles = Object.fromEntries(["desktop", "mobile", "tv"].map((profile) => [
+    profile, { results: Object.fromEntries(["wasm-release", "wasm-threaded"].map((variant) => {
+      const initialWasmHeapBytes = budgets.wasmHeapBudgets[variant];
+      const initialJsHeapBytes = 1_000_000;
+      const wasmPeaks = Array(5).fill(initialWasmHeapBytes);
+      const jsPeaks = Array(5).fill(budgets.jsHeapBudgets[variant]);
+      if (profile === "mobile" && variant === "wasm-threaded") {
+        wasmPeaks[4] += 64 * 2 ** 10;
+      }
+      if (profile === "tv" && variant === "wasm-release") {
+        jsPeaks[4]++;
+      }
+      return [variant, {
+        samples: wasmPeaks.map((peakWasmHeapBytes, index) => ({
+          initialWasmHeapBytes, peakWasmHeapBytes, initialJsHeapBytes, peakJsHeapBytes: jsPeaks[index],
+        })),
+        peakWasmHeapBytes: summarise(wasmPeaks),
+        peakJsHeapBytes: summarise(jsPeaks),
+      }];
+    })) },
+  ]));
+  const { wasmHeapBudgets, jsHeapBudgets } = playbackHeapResults(profiles);
+  assert.equal(wasmHeapBudgets.length, 6);
+  assert.equal(jsHeapBudgets.length, 6);
+  const wasmLimit = budgets.wasmHeapBudgets["wasm-threaded"];
+  const jsLimit = budgets.jsHeapBudgets["wasm-release"];
+  assert.deepEqual(wasmHeapBudgets.filter(({ passed }) => !passed), [
+    { profile: "mobile", variant: "wasm-threaded", initialBytes: wasmLimit,
+      peakBytes: wasmLimit + 64 * 2 ** 10, limitBytes: wasmLimit, passed: false },
+  ]);
+  assert.deepEqual(jsHeapBudgets.filter(({ passed }) => !passed), [
+    { profile: "tv", variant: "wasm-release", initialBytes: 1_000_000,
+      peakBytes: jsLimit + 1, limitBytes: jsLimit, passed: false },
+  ]);
 });
 
 const reportDir = process.env.LUX_WASM_STARTUP_REPORT_DIR;
@@ -72,6 +110,11 @@ test("reports real streaming instantiation and HLS playback for both bundles", {
       }
     }
   }
+  for (const [key, checks] of Object.entries(playbackHeapResults(playback.profiles))) {
+    assert.deepEqual(playback[key], checks);
+    assert.equal(checks.length, 6);
+    assert.ok(checks.every(({ passed }) => passed));
+  }
   if (process.env.LUX_WASM_STARTUP_EXPECT_BASE === "1") {
     assert.ok(report.baseline);
   }
@@ -100,6 +143,8 @@ test("reports real streaming instantiation and HLS playback for both bundles", {
   }
   const markdown = await readFile(join(output, "startup.md"), "utf8");
   assert.match(markdown, /## HLS playback/);
+  assert.match(markdown, /## HLS fixture WASM linear memory budget/);
+  assert.match(markdown, /## HLS fixture JavaScript heap budget/);
   assert.equal(markdown.includes("## Paired change against the pull request base"), Boolean(report.baseline));
   assert.equal(markdown.split("\n").filter((line) => /^\| (desktop|mobile|tv) \(/.test(line)).length, 6);
 });

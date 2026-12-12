@@ -2,30 +2,28 @@
 
 The desktop port decodes H.264, HEVC, VP8, VP9, Theora, AAC, Vorbis, Opus, MP3, AC-3, E-AC-3 and FLAC with FFmpeg's native libavcodec
 decoders (#85). The code is in `penumbra/desktop/` (target `penumbra::desktop_decode`, not installed). It follows the
-decoder chain contract of [decoder chain](decoder-chain.md), the software-only rule of
+decoder chain contract of [decoder chain](decoder-chain.md), the decoder selection rules of
 [ADR-0029](../adr/0029-decoder-selection-and-fallback.md) and the licensing rules of
-[ADR-0014](../adr/0014-dependency-and-licensing-policy.md). Hardware decoding is #341, and AV1 is the dav1d decoder of
-#86 ([dav1d decoder](dav1d-decoder.md)).
+[ADR-0014](../adr/0014-dependency-and-licensing-policy.md). Software AV1 decoding uses [dav1d](dav1d-decoder.md) (#86).
 
 ## The narrowed FFmpeg build
 
 FFmpeg is built by the overlay port `cmake/ports/ffmpeg`, which `vcpkg.json` lists under `overlay-ports`. It copies the
-pinned vcpkg port (FFmpeg 9.0.2 with its patches) at `port-version` 5 and changes three things:
+pinned FFmpeg port and narrows its configuration:
 
 - The manifest offers only the `avcodec`, `avformat` and `swresample` features, so `gpl`, `version3`, `nonfree` and every
   external library are unreachable.
 - The portfile adds `--disable-gpl --disable-version3 --disable-nonfree --disable-programs --disable-network
   --disable-protocols --disable-everything` to the port's own `--disable-autodetect --enable-shared --disable-static`
   and then enables the components of `cmake/ports/ffmpeg/components.txt`. On macOS it no longer enables the AppKit,
-  AVFoundation, Core Image and AudioToolbox frameworks, so there are no platform decoders. The one hardware exception
-  is VideoToolbox: a macOS build with patent-encumbered decoders adds `--enable-videotoolbox
-  --enable-hwaccel=h264_videotoolbox --enable-hwaccel=hevc_videotoolbox` (see
-  [VideoToolbox hardware decoding](#videotoolbox-hardware-decoding)). Linux builds have no hwaccel.
+  AVFoundation, Core Image, and AudioToolbox frameworks. The standard macOS build adds VideoToolbox acceleration for
+  H.264, HEVC, and AV1 (see [VideoToolbox hardware decoding](#videotoolbox-hardware-decoding)). Linux and patent-free
+  macOS builds use software decoding.
 - The portfile stops with an error on Windows, on a static build, and when a gpl, version3, nonfree, protocol,
-  encoder, muxer, external library or any hwaccel option other than those two VideoToolbox hwaccels reaches the
+  encoder, muxer, external library, or unreviewed hardware accelerator reaches the
   configure command.
 
-`components.txt` is the single list of what the build contains:
+`components.txt` lists the baseline components:
 
 | Kind | Components |
 |------|------------|
@@ -35,8 +33,8 @@ pinned vcpkg port (FFmpeg 9.0.2 with its patches) at `port-version` 5 and change
 | Bitstream filters | `vp9_superframe_split`, which configure selects for the VP9 decoder |
 | Encoders, muxers, protocols, filters, hwaccels, devices | none |
 
-There is no AV1 decoder in this build: libavcodec's native AV1 decoder needs a hardware accelerator, and the libdav1d
-wrapper stays disabled because dav1d is used directly. The AV1 parser is there for the demuxers.
+The standard macOS build also enables libavcodec's native AV1 decoder for VideoToolbox. The desktop port calls dav1d
+directly and leaves the libdav1d wrapper off. The AV1 parser is there for the demuxers.
 
 The demuxer list is the reviewed enable-list of the libavformat [fallback demuxer](fallback-demuxer.md) (#322). It covers
 the long tail (`avi`, `flv`, `ogg`) and the demuxers for the own-parser containers (`mov`, `matroska`, `mpegts`, `mp3`,
@@ -44,10 +42,10 @@ the long tail (`avi`, `flv`, `ogg`) and the demuxers for the own-parser containe
 Parsers are limited to the decoders' codecs.
 
 `ffmpeg_components_test` reads `components.txt` and asserts against the built libraries that the decoders, parsers,
-demuxers and bitstream filters are exactly those listed, that no encoder, muxer, protocol or native AV1 decoder
-exists, and that `avcodec_configuration()` carries the baseline flags and none of the forbidden ones. On macOS with
-patent-encumbered decoders it also asserts the two VideoToolbox hwaccel flags and that `avcodec_get_hw_config` offers
-exactly H.264 and HEVC through a VideoToolbox device; everywhere else it asserts that no hwaccel exists.
+demuxers and bitstream filters match the baseline and reviewed platform additions. It checks the absence of encoders,
+muxers and protocols and checks the flags in `avcodec_configuration()`. On macOS with patent-encumbered decoders it
+also asserts the three VideoToolbox accelerator flags and checks that `avcodec_get_hw_config` offers exactly H.264,
+HEVC, and AV1 through a VideoToolbox device. Other builds must have no hardware accelerator or native AV1 decoder.
 `ffmpeg_license_test` keeps asserting the LGPL licence strings, the absence of `--enable-gpl` and `--enable-nonfree`,
 and shared linkage.
 
@@ -84,9 +82,9 @@ output exist.
 
 ### VideoToolbox hardware decoding
 
-On macOS the factory adds a hardware candidate for H.264 and HEVC, named `videotoolbox.h264` and `videotoolbox.hevc`,
-with `kind = kHardware`, `output = kGpuSurface`, `secure = false`, its one codec and no size limit. It sits before every
-software candidate. The factory lists it only when all of these hold:
+On macOS the factory adds `videotoolbox.h264`, `videotoolbox.hevc` and `videotoolbox.av1` before software candidates.
+Each has `kind = kHardware`, `output = kGpuSurface`, `secure = false`, its one codec, and no size limit. The factory
+lists a candidate only when all of these hold:
 
 - the port offers hardware decoding: `AllowsHardwareCandidate(decode.prefer_hardware, CoreVideoPathFor(presenter
   capabilities))` is true for the preference the player passed in `PlayerConfig::decoder` (the player forwards
@@ -101,10 +99,13 @@ Before a presenter exists the port assumes the surface capabilities of the prese
 window on macOS, SDL_GPU otherwise and headless), and it takes the capabilities of the real presenter when the video
 sink is created.
 
-`FfmpegDecoder` opens the software decoder `h264` or `hevc` with a VideoToolbox `hw_device_ctx` and a `get_format`
-callback that accepts only `AV_PIX_FMT_VIDEOTOOLBOX`. A stream that VideoToolbox cannot decode therefore fails at the
-first frame instead of silently decoding in software, and the decoder chain moves on to the next candidate before any
-output (ADR-0029). Each output frame becomes a `DecodedVideoFrame` with `PixelFormat::kOpaque` whose storage is a
+`FfmpegDecoder` opens the native decoder `h264`, `hevc` or `av1` with a VideoToolbox `hw_device_ctx` and a `get_format`
+callback that accepts only `AV_PIX_FMT_VIDEOTOOLBOX`. If VideoToolbox rejects a stream before emitting a frame,
+the decoder chain tries the next candidate (ADR-0029), which is dav1d for AV1 under the default preference. FFmpeg
+requires hardware acceleration for H.264 and AV1 and enables it for HEVC, where VideoToolbox can still choose a
+software decoder. The [Metal window tests](desktop-presenters.md#decoded-frames-on-a-window) check which path each
+session uses.
+Each output frame becomes a `DecodedVideoFrame` with `PixelFormat::kOpaque` whose storage is a
 `CoreVideoSurface` that retains the frame's `CVPixelBuffer`, so the frame outlives the decoder. FFmpeg returns
 bi-planar 4:2:0 buffers in 8 or 10 bits (NV12 or P010). Frame threading is off, because hardware decoding does not
 use it, and a configuration change that carries new codec data is refused with `kUnimplemented`, so the chain creates a
@@ -134,15 +135,15 @@ excluded by the selection, such as by a blocklist entry, answers `supported = fa
 the assumed presenter capabilities, and the provider then drops its cached answers.
 
 `VideoToolboxWindowTest` in the same executable opens a window on the Metal presenter, checks that `auto` lists
-`videotoolbox.h264` first, presents the decoded frames and expects every one to count as `imported`. `lux_cli_headless_videotoolbox_h264` and
-`lux_cli_headless_videotoolbox_hevc` run `lux-cli --headless --stats --set decode.prefer_hardware=always` on the H.264
-and HEVC clips and expect the clip to play to its end, the `[decode]` line to name the VideoToolbox decoder and the
-frames to count as `mapped`. Both skip where VideoToolbox has no hardware decoder for the codec.
+`videotoolbox.h264` first, presents the decoded frames and expects every one to count as `imported`. The
+`lux_cli_headless_videotoolbox_*` tests run `lux-cli --headless --stats --set decode.prefer_hardware=always` on the H.264,
+HEVC, and AV1 clips. Each test expects playback to end and the decode summary to name the VideoToolbox decoder and
+count its frames as `mapped`. Each test skips where VideoToolbox has no hardware decoder for the codec.
 
-`penumbra_desktop_videotoolbox_test` decodes the H.264 and HEVC clips with the hardware candidate and compares each
-frame with the software decode. On Apple silicon the output is bit-exact; the test allows a difference of one level and
-a mean of 0.1 for other Apple hardware, which ADR-0021 asks to be calibrated per path. The tests skip where VideoToolbox
-has no hardware decoder for the codec.
+`penumbra_desktop_videotoolbox_test` compares each hardware-decoded H.264, HEVC, and AV1 frame with the software decode.
+The comparisons cover timing, dimensions, and both pixel planes. The AV1 Main fixture passed the existing tolerance
+of one level per sample and a mean difference of 0.1 per plane against dav1d on an Apple M5 Max. The tests skip where
+VideoToolbox has no hardware decoder for the codec.
 
 `penumbra::reference_player` stays uninstalled. `penumbra_desktop`, the installed target, does not link the decoders or
 the reference player. The desktop player factory that does will have to install the reference player in the same change.

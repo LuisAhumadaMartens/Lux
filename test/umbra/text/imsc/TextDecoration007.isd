@@ -1,5 +1,6 @@
 at 0
 paragraph "" h ltr
+align start
 text --u "The last two words in this caption are"
 break
 text --- "not underlined"
