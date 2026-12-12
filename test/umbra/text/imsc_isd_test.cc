@@ -70,6 +70,7 @@ void WriteParagraph(const player::TextCue& cue, std::ostream& output) {
   output << "paragraph " << std::quoted(cue.region) << ' '
          << (cue.vertical ? 'v' : 'h') << ' '
          << (cue.right_to_left ? "rtl" : "ltr") << '\n';
+  output << "align " << cue.alignment << '\n';
   if (!cue.snap_to_lines && (cue.position != 0.0 || cue.line != 0.0)) {
     const double x = cue.vertical ? cue.line : cue.position;
     const double y = cue.vertical ? cue.position : cue.line;
@@ -129,8 +130,12 @@ INSTANTIATE_TEST_SUITE_P(
                     "Color008", "Color009", "Direction001", "Direction003",
                     "Direction005", "Display001", "Display002", "Display004",
                     "FontStyle001", "FontWeight001", "MediaParTiming001",
-                    "Origin002", "TextDecoration007", "idrefs-style-001",
-                    "region-timing", "WritingMode002", "WritingMode003",
+                    "Origin002", "TextAlign001", "TextAlign002", "TextAlign003",
+                    "TextAlign004", "TextAlign005", "TextAlign006",
+                    "TextDecoration007", "idrefs-style-001", "region-timing",
+                    "textalign-center-001", "textalign-end-001",
+                    "textalign-left-001", "textalign-right-001",
+                    "textalign-start-001", "WritingMode002", "WritingMode003",
                     "WritingMode007", "WritingMode009",
                     "writing-mode-tbrl-001"),
     [](const testing::TestParamInfo<std::string>& info) {

@@ -115,6 +115,7 @@ absl::StatusOr<std::vector<uint8_t>> FfmpegExtradata(const StreamInfo& info) {
       }
       return std::vector<uint8_t>(config.begin(), config.end());
     case CodecId::kAv1:
+      return Av1ConfigObus(info);
     case CodecId::kUnknown:
       break;
   }

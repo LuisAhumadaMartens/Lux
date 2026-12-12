@@ -1,5 +1,6 @@
 at 0
 paragraph "" h ltr
+align start
 text --- ffff0000 "You must not see the word \""
 text --- 00000000 "transparent"
 text --- ffff0000 "\"."
