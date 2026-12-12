@@ -241,7 +241,7 @@ TEST(CapabilityProviderTest, MissingDecoderIsNotSupported) {
 TEST(CapabilityProviderTest,
      HardwareDecodeIsSmoothAndPowerEfficientWhenOffered) {
   auto probe = FakeProbe::WithEveryTableDecoder();
-  probe->hardware = {CodecId::kH264, CodecId::kHevc};
+  probe->hardware = {CodecId::kH264, CodecId::kHevc, CodecId::kAv1};
   DecodeLimits limits;
   limits.hardware_decode_offered = true;
   const DesktopCapabilityProvider provider = MakeProvider(limits, probe);
@@ -250,7 +250,9 @@ TEST(CapabilityProviderTest,
            {{CodecId::kH264, "avc1.640033"},
             {CodecId::kH264, "avc1.4d4033"},
             {CodecId::kHevc, "hvc1.1.6.L153.B0"},
-            {CodecId::kHevc, "hvc1.2.4.L153.B0"}})) {
+            {CodecId::kHevc, "hvc1.2.4.L153.B0"},
+            {CodecId::kAv1, "av01.0.08M.08"},
+            {CodecId::kAv1, "av01.0.08M.10"}})) {
     SCOPED_TRACE(codec_string);
     const DecodingCapability capability =
         Query(provider, Video(codec, codec_string, 3840, 2160, 60));

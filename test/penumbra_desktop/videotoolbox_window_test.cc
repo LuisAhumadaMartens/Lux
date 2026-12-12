@@ -288,17 +288,15 @@ void VideoToolboxWindowTest::VerifyDecodedSurfaces(
       dynamic_cast<const MetalPresenter*>(observer_.Attached());
   ASSERT_NE(presenter, nullptr);
   std::vector<DecodedVideoFrame> frames;
-  const auto before = decode_test::ObservedHevcSessions();
+  const auto before = decode_test::ObservedSessions();
   ASSERT_NO_FATAL_FAILURE(Decode(fixture, codec, decoder, frames));
-  if (codec == CodecId::kHevc) {
-    const auto after = decode_test::ObservedHevcSessions();
-    const size_t created = after.created - before.created;
-    const size_t hardware = after.hardware - before.hardware;
-    RecordProperty("hevc_sessions", std::to_string(created));
-    RecordProperty("hevc_hardware_sessions", std::to_string(hardware));
-    ASSERT_GT(created, 0U);
-    EXPECT_EQ(hardware, created);
-  }
+  const auto after = decode_test::ObservedSessions();
+  const size_t created = after.created - before.created;
+  const size_t hardware = after.hardware - before.hardware;
+  RecordProperty("decoder_sessions", std::to_string(created));
+  RecordProperty("hardware_decoder_sessions", std::to_string(hardware));
+  ASSERT_GT(created, 0U);
+  EXPECT_EQ(hardware, created);
   if (expected_frame_count.has_value()) {
     ASSERT_EQ(frames.size(), *expected_frame_count);
   }
@@ -385,6 +383,11 @@ TEST_F(VideoToolboxWindowTest, HevcMainSurfacesReachTheDisplay) {
 TEST_F(VideoToolboxWindowTest, HevcMain10SurfacesReachTheDisplay) {
   VerifyDecodedSurfaces("hevc_main10_bframes.mp4", CodecId::kHevc,
                         "videotoolbox.hevc", PixelFormat::kP010, 24U);
+}
+
+TEST_F(VideoToolboxWindowTest, Av1MainSurfacesReachTheDisplay) {
+  VerifyDecodedSurfaces("av1_main.mp4", CodecId::kAv1, "videotoolbox.av1",
+                        PixelFormat::kNv12, 24U);
 }
 
 TEST_F(VideoToolboxWindowTest, NeverOnTheMetalPresenterOffersNoHardware) {
