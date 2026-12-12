@@ -70,6 +70,9 @@ disabled. The edge goldens enlarge the text to 2.5 times and clear the
 background so that the edge is several pixels wide and visible against the
 frame. A right-to-left cue covers direction handling.
 
+WebVTT and SubRip sidecars combine plain and underlined runs. The IMSC text
+fixture checks an inline underline reset in the sidecar and in both MP4 layouts.
+
 `tools/conformance/manifest.py` checks the registered cases. Every golden must
 exist, be exercised by a test in `caption_golden_test.cc` and be registered, and
 the registered style keys must match the vocabulary.
@@ -89,7 +92,7 @@ The following cases remain outside the golden corpus.
 - CJK and vertical text: only Inter Regular is bundled and the renderer lays
   out horizontally.
 - IMSC image profile: bitmap cues are not drawn.
-- Bold and italic for the bundled font, and underline outside ASS and SSA.
+- Bold and italic for the bundled font.
 - Right-to-left text in a multi-run cue: words reorder within one run only.
 - Animated ASS karaoke and transforms.
 

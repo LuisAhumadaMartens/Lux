@@ -258,8 +258,10 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
   arrow keys reach the six shared playback controls on the `tv` layout, a failing stream shows the error panel,
   and a long spinner delay keeps the spinner away. The desktop browser cases also check that a compact player with TV
   density keeps the toolbar inside the player and the focused Speed option visible as remote navigation wraps through
-  the menu. They toggle Statistics by remote while picture-in-picture is off. They also confirm that focus follows
-  the browser's tab order when leaving Settings in either direction.
+  the menu. With keyboard shortcuts and picture-in-picture off, the remote cases use Enter for play, pause, mute,
+  Statistics, and element fullscreen. They check that the seek and volume sliders respond to arrows and retain
+  focus, including when the volume returns to its starting level. Other cases confirm that focus follows the
+  browser's tab order when leaving Settings in either direction.
   Two more cases run on `test/fixtures/web/hls_switch` (one-second
   segments) and judge a quality or language chosen in the menu while playing by what the element shows and plays, see
   [the web port tests](web-port.md#tests). It needs `LUX_TEST_WASM_BINDINGS=1`.

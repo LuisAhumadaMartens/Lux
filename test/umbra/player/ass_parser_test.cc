@@ -327,6 +327,30 @@ TEST(AssParserTest, LegacyAlignmentOverrideTagMapsToTheNumpadLayout) {
   EXPECT_TRUE(result.warnings.empty());
 }
 
+TEST(AssParserTest, RunStyleResetPreservesExplicitLineAlignment) {
+  const AssResult result = AssParser::Parse(
+      "[Script Info]\nPlayResX: 200\nPlayResY: 100\n"
+      "[V4+ Styles]\nFormat: Name, Fontsize, Alignment, MarginR, MarginV\n"
+      "Style: Default,20,1,10,5\n"
+      "[Events]\nFormat: Start,End,Text\n"
+      "Dialogue: 0:00:00.00,0:00:02.00,{\\an9\\pos(160,30)\\fs40}A{\\r}B\n"
+      "Dialogue: 0:00:00.00,0:00:02.00,{\\a7\\fs40}C{\\r}D\n");
+  ASSERT_TRUE(result.warnings.empty());
+  ASSERT_EQ(result.cues.size(), 2U);
+  for (const auto& cue : result.cues) {
+    EXPECT_EQ(cue.alignment, "right");
+    EXPECT_EQ(cue.position_alignment, "line-right");
+    EXPECT_EQ(cue.line_alignment, "start");
+    ASSERT_EQ(cue.runs.size(), 2U);
+    EXPECT_DOUBLE_EQ(cue.runs[0].font_size, 40.0);
+    EXPECT_DOUBLE_EQ(cue.runs[1].font_size, 20.0);
+  }
+  EXPECT_DOUBLE_EQ(result.cues[0].position, 80.0);
+  EXPECT_DOUBLE_EQ(result.cues[0].line, 30.0);
+  EXPECT_DOUBLE_EQ(result.cues[1].position, 95.0);
+  EXPECT_DOUBLE_EQ(result.cues[1].line, 5.0);
+}
+
 TEST(AssParserTest, FontNameAndSizeOverridesApplyUntilReset) {
   const AssResult result = AssParser::Parse(
       "[V4+ Styles]\nFormat: Name, Fontname, Fontsize\n"

@@ -691,7 +691,8 @@ void GpuPresenter::DrawVideo(SDL_GPURenderPass* pass,
                          .w = video_rect.width,
                          .h = video_rect.height};
   SDL_SetGPUScissor(pass, &scissor);
-  const bool semi_planar = frame.format != PixelFormat::kI420;
+  const bool semi_planar =
+      frame.format == PixelFormat::kNv12 || frame.format == PixelFormat::kP010;
   const std::array<SDL_GPUTextureSamplerBinding, kFragmentTextureCount>
       bindings = {
           SDL_GPUTextureSamplerBinding{.texture = frame.textures.at(0),

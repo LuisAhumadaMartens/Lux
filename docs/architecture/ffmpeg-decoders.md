@@ -136,21 +136,30 @@ the assumed presenter capabilities, and the provider then drops its cached answe
 
 `VideoToolboxWindowTest` in the same executable opens a window on the Metal presenter, checks that `auto` lists
 `videotoolbox.h264` first, presents the decoded frames and expects every one to count as `imported`. The
-`lux_cli_headless_videotoolbox_*` tests run `lux-cli --headless --stats --set decode.prefer_hardware=always` on the H.264,
-HEVC, and AV1 clips. Each test expects playback to end and the decode summary to name the VideoToolbox decoder and
-count its frames as `mapped`. Each test skips where VideoToolbox has no hardware decoder for the codec.
+`lux_cli_headless_videotoolbox_*` tests run `lux-cli --headless --stats --set decode.prefer_hardware=always` on the H.264
+and HEVC clips and both AV1 clips. Each test expects playback to end and the decode summary to name the VideoToolbox
+decoder and count its frames as `mapped`. Each test skips where VideoToolbox has no hardware decoder for the codec.
 
-`penumbra_desktop_videotoolbox_test` compares all 24 frames of each H.264 High, HEVC Main, HEVC Main 10, and AV1 Main
-fixture with the software decode. It checks timing, dimensions, and both pixel planes, and verifies that each observed
-VideoToolbox session uses hardware. The tests skip where VideoToolbox has no hardware decoder for the codec.
+`penumbra_desktop_videotoolbox_test` compares all 24 frames of the H.264 High, HEVC Main, HEVC Main 10, and both AV1
+Main fixtures with their software decodes. It checks timing, dimensions, and both pixel planes, and verifies that each
+observed VideoToolbox session uses hardware. The tests skip where VideoToolbox has no hardware decoder for the codec.
 
-For HEVC Main 10, the comparison reads native 10-bit sample values from the VideoToolbox P010 and FFmpeg I010
-planes. It shifts out the P010 padding bits and interleaves the planar software chroma for comparison. The
-software reference uses the repository's pinned FFmpeg build and the same `hevc_main10_bframes.mp4` fixture as
-the existing exact `framemd5` test. An Apple M5 Max running macOS 27.2 matched both pixel planes across all 24 frames.
+For the 10-bit HEVC and AV1 fixtures, the comparison reads native 10-bit sample values from the VideoToolbox P010 and
+software I010 planes. It shifts out the P010 padding bits and interleaves the planar software chroma for comparison. The
+HEVC reference uses the repository's pinned FFmpeg build and the same `hevc_main10_bframes.mp4` fixture as
+the exact `framemd5` test. The AV1 reference uses the pinned dav1d build and `av1_main10.mp4`, which
+`test/fixtures/decode/generate.sh` generates with FFmpeg 9.0.2 and SVT-AV1 4.3.0.
+On an Apple M5 Max running macOS 27.2, both pixel planes matched across all 24 frames of each fixture.
 The comparison allows one code value per sample and a mean absolute difference of 0.1
 per plane per frame, measured in the fixture's native bit depth. Clearing the two least significant bits of
 the decoded P010 samples made the comparison fail.
+
+The same five fixtures also exercise the rendering path. The test presents each matched pair of software
+and VideoToolbox frames on an offscreen Metal target at the decoded frame size. It checks that Metal binds
+both planes of an IOSurface for the hardware frame, then compares the RGBA readback with the software-frame
+render. Each frame may differ by at most four code values per channel, with a mean absolute difference
+of at most one code value across all channels. On the M5 Max, all 120 frames matched within one code value
+per channel. The desktop presenters accept the software decoders' low-bit-aligned I010 frames directly.
 
 `penumbra::reference_player` stays uninstalled. `penumbra_desktop`, the installed target, does not link the decoders or
 the reference player. The desktop player factory that does will have to install the reference player in the same change.
