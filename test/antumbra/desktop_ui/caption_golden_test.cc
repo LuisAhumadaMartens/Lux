@@ -374,6 +374,10 @@ TEST_P(CaptionGoldenTest, AssSubset) {
   PayloadGolden("caption_ass_subset", "subset.ass");
 }
 
+TEST_P(CaptionGoldenTest, AssUnderlineStyleAndOverrides) {
+  PayloadGolden("caption_ass_underline", "underline.ass");
+}
+
 TEST_P(CaptionGoldenTest, AssPlacementAndOverrides) {
   auto track = NewTrack(TextTrackKind::kSubtitles);
   ASSERT_TRUE(umbra::player::internal::LoadTextTrackPayload(

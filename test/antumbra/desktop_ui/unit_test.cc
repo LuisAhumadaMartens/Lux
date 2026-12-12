@@ -1074,6 +1074,28 @@ TEST_F(ComposeTest, OverlappingFadesMultiplyRunAlpha) {
   EXPECT_NEAR(glyph->color.alpha, (128.0F / 255.0F) * 0.25F, 0.001F);
 }
 
+TEST_F(ComposeTest, AssUnderlineStopsAtOverrideAndFollowsTextColourAndFade) {
+  const auto parsed = umbra::player::AssParser::Parse(
+      "[Events]\nFormat: Start,End,Text\n"
+      "Dialogue: 0:00:00.00,0:00:02.00,"
+      "{\\fad(1000,0)\\u1}A{\\u0}B\n");
+  ASSERT_EQ(parsed.cues.size(), 1U);
+  const DrawList list = Captions(parsed.cues, 500000);
+  ASSERT_EQ(list.Size(), 4U);
+  const auto* underline = std::get_if<RoundedRectCommand>(&list.Commands()[1]);
+  const auto* first = std::get_if<GlyphCommand>(&list.Commands()[2]);
+  const auto* second = std::get_if<GlyphCommand>(&list.Commands()[3]);
+  ASSERT_NE(underline, nullptr);
+  ASSERT_NE(first, nullptr);
+  ASSERT_NE(second, nullptr);
+  EXPECT_GT(underline->rect.y, first->origin.y);
+  EXPECT_GT(underline->rect.height, 0);
+  EXPECT_FLOAT_EQ(underline->rect.x, first->origin.x);
+  EXPECT_FLOAT_EQ(underline->rect.Right(), second->origin.x);
+  EXPECT_EQ(underline->fill, first->color);
+  EXPECT_FLOAT_EQ(underline->fill.alpha, 0.5F);
+}
+
 TEST_F(ComposeTest, RendersAssLinesAndKeepsPositionedCuesOverlapping) {
   const auto parsed = umbra::player::AssParser::Parse(
       "[Script Info]\nPlayResX: 480\nPlayResY: 270\n"

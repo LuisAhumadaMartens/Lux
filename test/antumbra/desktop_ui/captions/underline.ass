@@ -1,0 +1,11 @@
+[Script Info]
+PlayResX: 480
+PlayResY: 270
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, Underline, Alignment, MarginL, MarginR, MarginV
+Style: Default,Inter,43,&H0060D0FF,-1,7,10,10,10
+
+[Events]
+Format: Start, End, Style, Text
+Dialogue: 0:00:00.00,0:00:03.00,Default,Underlined text\N{\u0}Plain {\u1\1c&H70FF80&}underlined
