@@ -636,6 +636,7 @@ export class LuxPlayerElement extends HTMLElement {
 
   disconnectedCallback() {
     this.#connected = false;
+    this.#cancelSeek();
     this.#presentationController.release();
     this.#syncPlayheadLoop();
     this.#syncCaptions();
@@ -1758,12 +1759,15 @@ export class LuxPlayerElement extends HTMLElement {
   }
 
   #onSeekPointerCancel(event) {
-    const pointer = this.#pointer;
-    if (pointer === null || pointer.id !== event.pointerId) {
-      return;
+    if (this.#pointer?.id === event.pointerId) {
+      this.#cancelSeek();
     }
+  }
+
+  #cancelSeek() {
+    const pointer = this.#pointer;
     this.#pointer = null;
-    if (pointer.scrubbing) {
+    if (pointer?.scrubbing) {
       this.#send("SCRUB_CANCEL");
     }
   }

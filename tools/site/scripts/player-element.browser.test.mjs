@@ -344,6 +344,27 @@ test("a seek drag stops when the active pointer is cancelled or loses capture", 
   });
 });
 
+test("disconnecting the player cancels an active seek drag", async () => {
+  await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
+    const box = await page.locator("lux-player [part=seekbar]").boundingBox();
+    const y = box.y + box.height / 2;
+    await page.mouse.move(box.x + 10, y);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 60, y);
+    await fixture(page, "(element.remove(), 0)");
+    await page.mouse.up();
+    await fixture(page, "(document.body.append(element), 0)");
+    await page.mouse.move(box.x + 10, y);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 60, y);
+    await page.mouse.up();
+    assert.deepEqual((await intents(page)).map(([kind]) => kind), [
+      "SCRUB_BEGIN", "SCRUB_MOVE", "SCRUB_CANCEL",
+      "SCRUB_BEGIN", "SCRUB_MOVE", "SCRUB_END",
+    ]);
+  });
+});
+
 test("a second finger leaves the first finger in control of a phone seek drag", {
   skip: browserName !== "chromium" && "Requires Chromium touch event injection",
 }, async () => {

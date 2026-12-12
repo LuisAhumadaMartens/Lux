@@ -103,8 +103,8 @@ The element translates input into intents and keys and does not decide what they
   sends `BACK` instead.
 - A seek bar click sends `SEEK_TO_FRACTION`. A drag of at least three pixels sends `SCRUB_BEGIN` from where
   the pointer went down, followed by `SCRUB_MOVE` for each move and `SCRUB_END` on release. The first pointer
-  keeps control of the gesture until release, cancellation, or loss of capture. Cancellation and loss of
-  capture send `SCRUB_CANCEL` once a drag has begun. The bar uses the same left-to-right scale in every locale.
+  keeps control of the gesture until release, cancellation, loss of capture, or player disconnection.
+  An interrupted drag sends `SCRUB_CANCEL`. The bar uses the same left-to-right scale in every locale.
 - Pointer movement sends `POINTER_ACTIVITY` at most every 100 ms. A mouse entering or leaving the control bar sends
   `POINTER_ENTERED` and `POINTER_LEFT`. Touch pointers send neither.
 - Clicking a menu row or pressing Space or Enter on it sends `MENU_PICK` with its index. The back button sends
