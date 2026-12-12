@@ -50,7 +50,7 @@ cannot distinguish the two slanted styles. For these run styles, `style` referen
 are descendants of `styling`, including forward references and chains. Following
 [TTML1 specified style set processing](https://www.w3.org/TR/2018/REC-ttml1-20181108/#semantics-style-resolution-processing-sss),
 references are merged in listed order (later values win), then the element's inline values override them;
-unspecified properties inherit from the content parent. Duplicate nonempty IDs, unknown processed style references
+unspecified run styles inherit from the content parent. Duplicate nonempty IDs, unknown processed style references
 and cycles in style definitions are rejected as corrupt input. Definitions are resolved once using an iterative graph
 walk, bounded by the document and node limits. IDs and element names follow the parser's existing local-name
 handling rather than full XML namespace resolution.
@@ -58,15 +58,24 @@ Paragraph direction also resolves inline and referenced `ltr` and `rtl` values w
 inherits from content ancestors. Without a direction on the content, the paragraph uses its region's direction.
 A region with `rltb` or `rl` writing mode defaults to right-to-left. Other nonempty direction values fall back to
 `ltr`. Individual runs cannot represent direction changes within a paragraph.
-Language and region references inherit from content ancestors. The model does not yet represent the complete
-IMSC style tree or decode embedded PNG images.
+The same style precedence applies to static [`tts:display`](https://www.w3.org/TR/ttml1/#style-attribute-display).
+`display="none"` suppresses text and line breaks in bodies, divisions, paragraphs and spans. It also suppresses
+paragraphs and spans assigned to a hidden region. An explicit `auto` can override a style reference on the same element.
+A hidden ancestor still suppresses its descendants. The parser removes hidden spans before collapsing whitespace
+and continues to validate timing and style references.
+Language and paragraph region references inherit from content ancestors. Laying out spans in separate visible regions,
+representing the complete IMSC style tree, and decoding embedded PNG images remain open.
+A named region's media interval intersects each paragraph assigned to it. A finite region end can bound
+a paragraph with no content or sample end. Empty intersections produce no cue.
+The parser applies the sample time offset after clipping.
 For `origin` and `writingMode`, named regions under `layout` apply style references first. Direct `style`
 children apply in document order, followed by the region's inline properties. Paragraphs use their inherited
 region reference. Unknown regions supply an ID only. A paragraph's own inline or referenced origin overrides
 its region origin. Writing mode on content inherits from ancestors and overrides the region's mode. Supported
-origins are pairs of percentage
-lengths separated by XML whitespace; finite values are clamped to 0–100. Unsupported or malformed origins
-leave the cue's default position unchanged. Supported vertical writing modes are `tb`, `tbrl`, `tblr`, `tb-rl`
+origins are pairs of percentage or pixel lengths separated by XML whitespace. The parser converts pixel lengths
+to percentages using the width and height in the root element's explicit pixel extent. Both root dimensions
+must be positive. The parser clamps each normalised coordinate to 0–100 and uses the cue's default position
+for unsupported or malformed origins. Supported vertical writing modes are `tb`, `tbrl`, `tblr`, `tb-rl`
 and `tb-lr`; other values fall back to horizontal. The percentage origin maps to `position` and `line` in the
 cue's inline and block axes respectively. Alignment is at the start and line snapping is off. The model's boolean
 vertical flag cannot distinguish the two vertical block directions.
@@ -86,15 +95,19 @@ limits and is registered for corpus replay and libFuzzer builds.
 
 The native text tests compare the cue timeline with projected intermediate synchronic documents from
 [imscJS 1.1.5](https://github.com/sandflow/imscJS/tree/1.1.5). Each snapshot records active paragraphs
-grouped by region ID, with their order within each region, orientation, direction, line breaks, text, bold, italic,
-and underline. Both projections merge adjacent text runs with equal styling and record each change
-in the resulting structure. The tests cover frame and duration timing, overlapping paragraphs, style
-resets, explicit line breaks, and horizontal and vertical writing modes supplied by region child styles.
+grouped by region ID, with their order within each region, orientation, direction, nonzero region origins in
+root-relative percentages, line breaks, text, bold, italic, and underline. Both projections merge adjacent text
+runs with equal styling and record each change in the resulting structure.
+The tests cover frame and duration timing, overlapping paragraphs, style
+resets, explicit line breaks, horizontal and vertical writing modes supplied by region child styles,
+pixel and percentage origins, timed region activation, and paragraph display suppression.
 
 The inputs under `test/umbra/text/imsc` are verbatim
 [W3C IMSC1 vectors](https://github.com/w3c/imsc-tests/tree/b7f88fee6a181126931a254408440f38d8985224/imsc1/ttml)
-from the `br`, `direction`, `fontStyle`, `fontWeight`, `textDecoration`, `timing` and `writingMode` directories. The adjacent
-licence and original notices accompany the fixtures. CTest uses the checked-in snapshots offline.
+from the `br`, `direction`, `display`, `fontStyle`, `fontWeight`, `origin`, `region`, `styling`, `textDecoration`, `timing` and
+`writingMode` directories. The adjacent W3C licence and original notices accompany the fixtures.
+`idrefs-style-001.ttml` and `writing-mode-tbrl-001.ttml` also carry Apache 2.0 notices. The
+[repository licence](../../LICENSE) includes the full Apache 2.0 text. CTest uses the checked-in snapshots offline.
 To regenerate them from the repository root, install imscJS into a temporary directory and pass its
 package path to the generator.
 
@@ -104,4 +117,4 @@ npm install --prefix "$reference_dir" --ignore-scripts imsc@1.1.5
 node test/umbra/text/imsc/generate_isd.cjs "$reference_dir/node_modules/imsc"
 ```
 
-Full IMSC structure, inline timing, region geometry, and the image profile remain open.
+Full IMSC structure, inline timing, region geometry beyond origins, and the image profile remain open.

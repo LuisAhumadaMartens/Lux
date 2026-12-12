@@ -99,7 +99,7 @@ const PART_NAMES = Object.freeze({
   skip_ad: "skip-ad-button",
 });
 
-const ARROW_DIRECTIONS = Object.freeze({ ArrowUp: 0, ArrowDown: 1, ArrowLeft: 2, ArrowRight: 3 });
+const ARROW_DIRECTIONS = new Map([["ArrowUp", 0], ["ArrowDown", 1], ["ArrowLeft", 2], ["ArrowRight", 3]]);
 const SCRUB_THRESHOLD_PX = 3;
 const ACTIVITY_INTERVAL_MS = 100;
 const SEEK_PAGE_STEPS = 6;
@@ -178,6 +178,16 @@ const STYLE = `
   outline: var(--lux-spacing-tight) solid var(--lux-player-focus-ring);
   outline-offset: calc(var(--lux-spacing-tight) * -1);
 }
+.root[data-layout="tv"][data-presentation="inline"] {
+  display: grid;
+  align-items: end;
+  aspect-ratio: auto;
+}
+.root[data-layout="tv"][data-presentation="inline"]::before {
+  content: "";
+  grid-area: 1 / 1;
+  aspect-ratio: 16 / 9;
+}
 .surface {
   position: absolute;
   inset: 0;
@@ -250,6 +260,11 @@ video, canvas, .poster {
   opacity: 1;
   visibility: visible;
   transition: opacity var(--lux-motion-duration-medium) var(--lux-motion-easing-standard);
+}
+.root[data-layout="tv"][data-presentation="inline"] .controls {
+  position: relative;
+  grid-area: 1 / 1;
+  min-width: 0;
 }
 .root[data-pip-suspended] .captions {
   display: none;
@@ -395,18 +410,30 @@ input[type="range"]::-moz-range-track {
 .volume {
   width: calc(var(--lux-target-minimum) * 2);
 }
-.root[data-layout="mobile"] .bar,
-.root[data-layout="mobile"] .leading,
-.root[data-layout="mobile"] .trailing {
+.root[data-layout="mobile"] :is(.bar, .leading, .trailing),
+.root[data-layout="tv"] .bar {
   flex-wrap: wrap;
+}
+.root[data-layout="tv"] :is(.leading, .custom, .trailing) {
+  display: contents;
 }
 .root[data-layout="mobile"] input.volume {
   width: calc(var(--lux-target-minimum) * 2);
 }
+.root[data-layout="tv"] input.volume {
+  width: min(calc(var(--lux-target-minimum) * 2), 100%);
+  min-width: 0;
+}
+.root[data-layout="tv"] .time {
+  min-width: min(calc(var(--lux-target-minimum) * 2), 100%);
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
 .menu {
+  --menu-bottom: calc(var(--lux-target-minimum) * 2 + var(--lux-spacing-large));
   position: absolute;
   right: var(--lux-spacing-medium);
-  bottom: calc(var(--lux-target-minimum) * 2 + var(--lux-spacing-large));
+  bottom: var(--menu-bottom);
   z-index: var(--lux-layer-controls);
   min-width: calc(var(--lux-target-minimum) * 3);
   margin: 0;
@@ -417,9 +444,13 @@ input[type="range"]::-moz-range-track {
   box-shadow: var(--lux-elevation-panel);
 }
 .root[data-layout="mobile"] .menu {
-  bottom: var(--lux-spacing-small);
-  max-height: calc(100% - var(--lux-spacing-small) * 2);
-  max-width: calc(100% - var(--lux-spacing-medium) * 2);
+  --menu-bottom: var(--lux-spacing-small);
+}
+.root:is([data-layout="mobile"], [data-layout="tv"]) .menu {
+  --menu-width: calc(100% - var(--lux-spacing-medium) * 2);
+  max-height: calc(100% - var(--menu-bottom) - var(--lux-spacing-small));
+  min-width: min(calc(var(--lux-target-minimum) * 3), var(--menu-width));
+  max-width: var(--menu-width);
   box-sizing: border-box;
   overflow: auto;
   overscroll-behavior: contain;
@@ -1111,7 +1142,7 @@ export class LuxPlayerElement extends HTMLElement {
     const markers = element("div", { class: "markers" });
     const track = element("div", { part: "seekbar-track", class: "track" }, [buffered, played, markers]);
     const seek = element("input", {
-      part: "seek", type: "range", min: "0", max: "1", step: "0.01", value: "0", "data-control": "seek_bar", disabled: "",
+      part: "seek", type: "range", min: "0", max: "1", step: "0.01", value: "0", "data-control": "seek_bar", tabindex: "0", disabled: "",
     });
     const seekbar = element("div", { part: "seekbar", class: "seekbar", dir: "ltr" }, [track, seek]);
 
@@ -1213,6 +1244,7 @@ export class LuxPlayerElement extends HTMLElement {
     if (dirty.size === 0) {
       return;
     }
+    const tabbingFromMenu = this.#parts.menu.inert;
     if (dirty.has("modes")) {
       this.#renderModes();
     }
@@ -1228,7 +1260,7 @@ export class LuxPlayerElement extends HTMLElement {
     if (dirty.has("menu") || dirty.has("controls") || dirty.has("modes")) {
       this.#syncCaptions();
     }
-    if (dirty.has("focus") || dirty.has("menu") || dirty.has("controls")) {
+    if (!tabbingFromMenu && (dirty.has("focus") || dirty.has("menu") || dirty.has("controls"))) {
       this.#applyFocus();
     }
     if (dirty.has("announcements")) {
@@ -1298,7 +1330,7 @@ export class LuxPlayerElement extends HTMLElement {
     }
     if (item.kind === "slider") {
       const input = element("input", {
-        part: partName, class: "volume", type: "range", min: "0", max: "1", step: "any", "data-control": item.name,
+        part: partName, class: "volume", type: "range", min: "0", max: "1", step: "any", "data-control": item.name, tabindex: "0",
       });
       input.addEventListener("input", () => {
         this.#send("SET_VOLUME", { value: clamp(Number(input.value), 0, 1) });
@@ -1509,10 +1541,14 @@ export class LuxPlayerElement extends HTMLElement {
       this.#menuHighlight = -1;
       if (this.#menuWasOpen) {
         this.#menuWasOpen = false;
-        this.#restoreFocusAfterMenu();
+        if (!container.inert) {
+          this.#restoreFocusAfterMenu();
+        }
       }
+      container.inert = false;
       return;
     }
+    container.inert = false;
     const labelOf = (node) => {
       const override = MENU_LABEL_OVERRIDES[node.label_key];
       if (override !== undefined &&
@@ -1558,7 +1594,7 @@ export class LuxPlayerElement extends HTMLElement {
     if (moved || !this.#menuContainsFocus()) {
       const highlighted = items[level.highlighted];
       highlighted?.focus({ preventScroll: true });
-      if (highlighted !== undefined && this.#layout === "mobile") {
+      if (highlighted !== undefined && (this.#layout === "mobile" || this.#layout === "tv")) {
         const panel = container.getBoundingClientRect();
         const item = highlighted.getBoundingClientRect();
         container.scrollTop += Math.min(0, item.top - panel.top) + Math.max(0, item.bottom - panel.bottom);
@@ -1592,7 +1628,8 @@ export class LuxPlayerElement extends HTMLElement {
       return;
     }
     const focusable = entry.input ?? entry.node;
-    if (this.#root.getRootNode().activeElement !== focusable) {
+    const active = this.#root.getRootNode().activeElement;
+    if (active !== focusable && !(this.#canNavigateCustomChrome() && this.#parts.custom.contains(active))) {
       focusable.focus({ preventScroll: true });
     }
   }
@@ -1733,7 +1770,10 @@ export class LuxPlayerElement extends HTMLElement {
     if (name === null || name === undefined || this.#sections.focus === undefined) {
       return;
     }
-    if (this.#sections.focus.target === name || !node.matches(":focus-visible")) {
+    if (!node.matches(":focus-visible")) {
+      return;
+    }
+    if (this.#sections.focus.target === name && !this.#parts.custom.contains(event.relatedTarget)) {
       return;
     }
     const id = Number(node.getAttribute("data-control-id"));
@@ -1748,6 +1788,38 @@ export class LuxPlayerElement extends HTMLElement {
 
   #chromeVisible() {
     return this.#root.getAttribute("data-controls") !== "hidden";
+  }
+
+  #canNavigateCustomChrome() {
+    return this.#layout === "tv" && this.controls && this.#chromeVisible()
+      && !this.#sections.modes?.ad.active && !this.#sections.menu?.open;
+  }
+
+  #onTvChromeArrow(target, key) {
+    const { bar, custom, seek } = this.#parts;
+    const onCustom = custom.contains(target);
+    const horizontal = key === "ArrowLeft" || key === "ArrowRight";
+    const row = [...bar.querySelectorAll("button, input")].filter((control) => !control.hidden && !control.disabled);
+    const hasSeek = seek.isConnected && !seek.disabled && !this.#parts.seekbar.hidden;
+    let next;
+    if (horizontal) {
+      const index = row.indexOf(target);
+      if (index >= 0) {
+        next = row[index + (key === "ArrowLeft" ? -1 : 1)];
+      } else if (target === this.#root && !hasSeek && row.every((control) => custom.contains(control))) {
+        next = row[0];
+      }
+    } else if (key === "ArrowUp" && onCustom && hasSeek) {
+      next = seek;
+    } else if (key === "ArrowDown" && target === seek) {
+      next = row[0];
+    }
+    if (!onCustom && (next === undefined || !custom.contains(next))) {
+      return false;
+    }
+    next?.focus({ preventScroll: true });
+    this.#send("POINTER_ACTIVITY");
+    return true;
   }
 
   #onKeyDown(event) {
@@ -1766,11 +1838,39 @@ export class LuxPlayerElement extends HTMLElement {
         return;
       }
     }
+    const tv = this.#layout === "tv";
+    const direction = ARROW_DIRECTIONS.get(key);
+    if (this.#sections.menu?.open && this.#parts.menu.contains(target)) {
+      if (key === "Tab") {
+        const menu = this.#parts.menu;
+        menu.inert = true;
+        (this.#controlNodes.get("settings")?.node ?? this.#root).focus({ preventScroll: true });
+        this.#send("OPEN_MENU");
+        globalThis.requestAnimationFrame(() => {
+          if (menu.inert) {
+            this.#renderMenu();
+          }
+        });
+        return;
+      }
+      if (direction !== undefined) {
+        this.#send("MENU_NAVIGATE", { argument: direction });
+        event.preventDefault();
+        return;
+      }
+      if (key === "Escape") {
+        this.#send("MENU_BACK");
+        event.preventDefault();
+        return;
+      }
+    }
     if (key === "Tab" && this.#chromeVisible()) {
       return;
     }
-    const tv = this.#layout === "tv";
-    const direction = ARROW_DIRECTIONS[key];
+    if (direction !== undefined && this.#canNavigateCustomChrome() && this.#onTvChromeArrow(target, key)) {
+      event.preventDefault();
+      return;
+    }
     let handled = false;
     if (this.#shortcutsEnabled()) {
       handled = this.#sendKey(key === "C" ? "c" : event);

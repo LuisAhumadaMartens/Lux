@@ -213,6 +213,77 @@ TEST(TtmlParserTest, InheritsPropertiesAbsentFromReferencedStyles) {
   EXPECT_TRUE(runs[2].bold);
 }
 
+TEST(TtmlParserTest, OmitsHiddenContentBeforeCollapsingWhitespace) {
+  constexpr std::string_view kDocument = R"ttml(
+    <tt xmlns="http://www.w3.org/ns/ttml" xmlns:tts="http://www.w3.org/ns/ttml#styling">
+      <head>
+        <styling>
+          <style xml:id="hidden" tts:display="none"/>
+          <style xml:id="chained" style="hidden"/>
+          <style xml:id="shown" tts:display="auto"/>
+        </styling>
+        <layout>
+          <region xml:id="hidden-region"><style style="chained"/></region>
+          <region xml:id="shown-region"/>
+        </layout>
+      </head>
+      <body dur="4s" region="shown-region">
+        <div style="chained"><p tts:display="auto">Hidden division</p></div>
+        <div>
+          <p region="hidden-region">Hidden region <span region="shown-region">Hidden child</span></p>
+          <p style="shown chained">Hidden by last reference</p>
+          <p style="chained" tts:display="auto">First <span style="chained">
+            <span tts:display="auto">Hidden span</span><br/>
+          </span><span region="hidden-region">
+            Hidden region <span region="shown-region">Hidden child</span>
+          </span> second</p>
+          <p style="chained shown">Third</p>
+        </div>
+      </body>
+    </tt>)ttml";
+  const auto parsed = ParseTtml(kDocument);
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_EQ(parsed->text_cues.size(), 2);
+  std::string text;
+  for (const auto& run : parsed->text_cues[0].runs) {
+    text += run.text;
+  }
+  EXPECT_EQ(text, "First second");
+  ASSERT_EQ(parsed->text_cues[1].runs.size(), 1);
+  EXPECT_EQ(parsed->text_cues[1].runs[0].text, "Third");
+}
+
+TEST(TtmlParserTest, OmitsHiddenBodyEvenWhenParagraphUsesAuto) {
+  const auto parsed = ParseTtml(R"ttml(
+    <tt xmlns="http://www.w3.org/ns/ttml" xmlns:tts="http://www.w3.org/ns/ttml#styling">
+      <body tts:display="none">
+        <div><p dur="1s" tts:display="auto">Hidden body</p></div>
+      </body>
+    </tt>)ttml");
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  EXPECT_TRUE(parsed->text_cues.empty());
+}
+
+TEST(TtmlParserTest, RejectsInvalidTimingAndStylesInHiddenContent) {
+  constexpr std::array<std::string_view, 4> invalid = {
+      "<tt><body display='none'><p begin='invalid' dur='1s'>x</p></body></tt>",
+      "<tt><body><p display='none' begin='2s' end='1s'>x</p></body></tt>",
+      "<tt><body><p dur='1s'>x<span display='none'><span style='missing'/>"
+      "</span></p></body></tt>",
+      "<tt><head><layout><region xml:id='r' display='none'/></layout></head>"
+      "<body region='r'><p dur='1s'>x<span style='missing'/></p></body></tt>"};
+  for (const auto input : invalid) {
+    EXPECT_FALSE(ParseTtml(input).ok()) << input;
+  }
+  const std::string input = "<tt><body><p display='none' begin='1" +
+                            std::string(308, '0') +
+                            "s' dur='1s'>x</p></body></tt>";
+  ASSERT_TRUE(ParseTtml(input).ok());
+  TtmlParserOptions options;
+  options.sample_time_offset = 1e308;
+  EXPECT_FALSE(ParseTtml(input, options).ok());
+}
+
 TEST(TtmlParserTest, ResolvesAndInheritsParagraphDirection) {
   const auto parsed = ParseTtml(
       "<tt xmlns:tts='http://www.w3.org/ns/ttml#styling'><head><styling>"
@@ -453,6 +524,28 @@ TEST(TtmlParserTest, RejectsInvalidEndOrDurationWhenBothSpecified) {
   EXPECT_FALSE(ParseTtml("<tt><body><p end='invalid' dur='2s'>x</p>"
                          "</body></tt>")
                    .ok());
+}
+
+TEST(TtmlParserTest, IntersectsRegionAndImplicitEndBeforeAddingSampleOffset) {
+  constexpr std::string_view input =
+      "<tt tickRate='10'><head><layout>"
+      "<region xml:id='r' begin='20t' dur='5s'/>"
+      "</layout></head><body region='r'>"
+      "<p end='2s'>before</p>"
+      "<p begin='7s' dur='1s'>after</p>"
+      "<p>visible</p>"
+      "</body></tt>";
+  TtmlParserOptions options;
+  options.implicit_end = 5.0;
+  options.sample_time_offset = 10.0;
+  options.max_cues = 1;
+  const auto parsed = ParseTtml(input, options);
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_EQ(parsed->text_cues.size(), 1U);
+  EXPECT_DOUBLE_EQ(parsed->text_cues.front().start_time, 12.0);
+  EXPECT_DOUBLE_EQ(parsed->text_cues.front().end_time, 15.0);
+  ASSERT_EQ(parsed->text_cues.front().runs.size(), 1U);
+  EXPECT_EQ(parsed->text_cues.front().runs.front().text, "visible");
 }
 
 TEST(TtmlParserTest, AppliesFrameAndTickRates) {
@@ -698,6 +791,42 @@ TEST(TtmlParserTest, ValidatesSupportedRegionOriginsAndWritingModes) {
   EXPECT_TRUE(parsed->text_cues[0].vertical);
   EXPECT_DOUBLE_EQ(parsed->text_cues[0].position, 100);
   EXPECT_DOUBLE_EQ(parsed->text_cues[0].line, 0);
+}
+
+TEST(TtmlParserTest, ResolvesMixedUnitOriginsAgainstRootPixelExtent) {
+  const auto parsed = ParseTtml(
+      "<tt tts:extent='400px 200px'><head><layout>"
+      "<region xml:id='r' tts:origin='100px 60%' tts:writingMode='tbrl' "
+      "tts:extent='20px 30px'/></layout></head><body region='r'>"
+      "<p dur='1s'>mixed</p><p dur='1s' tts:origin='-10px 300px'>clamped</p>"
+      "</body></tt>");
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_EQ(parsed->text_cues.size(), 2U);
+  const auto& mixed = parsed->text_cues[0];
+  EXPECT_TRUE(mixed.vertical);
+  EXPECT_FALSE(mixed.snap_to_lines);
+  EXPECT_DOUBLE_EQ(mixed.position, 60);
+  EXPECT_DOUBLE_EQ(mixed.line, 25);
+  const auto& clamped = parsed->text_cues[1];
+  EXPECT_FALSE(clamped.snap_to_lines);
+  EXPECT_DOUBLE_EQ(clamped.position, 100);
+  EXPECT_DOUBLE_EQ(clamped.line, 0);
+}
+
+TEST(TtmlParserTest, RequiresPositivePixelExtentForPixelOrigins) {
+  for (const std::string_view extent :
+       {"auto", "400px 0px", "-400px 200px", "400px 100%", "400px 200px 1px"}) {
+    const auto parsed =
+        ParseTtml("<tt tts:extent='" + std::string(extent) +
+                  "'><body><p dur='1s' tts:origin='100px 10%'>pixel</p>"
+                  "<p dur='1s' tts:origin='0% 0%'>percentage</p></body></tt>");
+    ASSERT_TRUE(parsed.ok()) << parsed.status();
+    ASSERT_EQ(parsed->text_cues.size(), 2U);
+    EXPECT_TRUE(parsed->text_cues[0].snap_to_lines) << extent;
+    EXPECT_FALSE(parsed->text_cues[1].snap_to_lines) << extent;
+    EXPECT_DOUBLE_EQ(parsed->text_cues[1].position, 0) << extent;
+    EXPECT_DOUBLE_EQ(parsed->text_cues[1].line, 0) << extent;
+  }
 }
 
 TEST(TtmlParserTest, RejectsInvalidRegionStyleReferencesAndDuplicateIds) {
