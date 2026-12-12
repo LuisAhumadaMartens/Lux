@@ -461,10 +461,19 @@ std::map<std::string, std::vector<TextCue>> DecodeMatroskaSubRip() {
   subtitle.group = true;
   subtitle.duration = 750;
   subtitle.frames.emplace_back(kPayload.begin(), kPayload.end());
+  constexpr std::string_view kSecondPayload = "Second Matroska cue";
+  demux::test::MkvBlockSpec second_subtitle;
+  second_subtitle.track = kSubRipTrack;
+  second_subtitle.relative_ticks = 750;
+  second_subtitle.group = true;
+  second_subtitle.duration = 750;
+  second_subtitle.frames.emplace_back(kSecondPayload.begin(),
+                                      kSecondPayload.end());
 
   demux::test::MkvClusterSpec cluster;
   cluster.timestamp = 1000;
-  cluster.blocks = {std::move(frame), std::move(subtitle)};
+  cluster.blocks = {std::move(frame), std::move(subtitle),
+                    std::move(second_subtitle)};
   demux::test::MkvFileSpec spec;
   spec.doc_type = "matroska";
   spec.tracks = {std::move(video), std::move(subrip)};
