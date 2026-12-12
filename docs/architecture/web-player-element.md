@@ -200,7 +200,8 @@ The matrix records what the code relies on. A real-device check belongs to the c
 The shared Settings menu provides the Captions and Speed submenus. Captions appears when a subtitle or caption track
 is present. The shared keyboard map handles `c`, so turning captions back on restores the last selected track.
 The statistics and picture-in-picture buttons sit before the machine's trailing controls. Tab reaches those buttons
-when they are visible.
+when they are visible. On the TV layout, Left and Right include the visible buttons in the toolbar's focus order,
+Up moves from either button to the enabled seek bar, and Enter activates the focused button.
 
 The statistics overlay shows the position, dropped frames, bitrate and rendition switches from `getStatistics()`,
 plus `statsExtras`. It refreshes on `timeupdate` while it is visible. It is the one place that reads playback state
@@ -249,7 +250,8 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
   arrow keys reach the six shared playback controls on the `tv` layout, a failing stream shows the error panel,
   and a long spinner delay keeps the spinner away. The desktop browser cases also check that a compact player with TV
   density keeps the toolbar inside the player and the focused Speed option visible as remote navigation wraps through
-  the menu. They test both directions of tabbing out of settings against the browser's native focus order.
+  the menu. They toggle Statistics by remote while picture-in-picture is off. They also confirm that focus follows
+  the browser's tab order when leaving Settings in either direction.
   Two more cases run on `test/fixtures/web/hls_switch` (one-second
   segments) and judge a quality or language chosen in the menu while playing by what the element shows and plays, see
   [the web port tests](web-port.md#tests). It needs `LUX_TEST_WASM_BINDINGS=1`.
@@ -259,8 +261,9 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
   the element to forward the SDK's `playing` and `ended` events.
 - The same engine suite compares screenshots of the fullscreen button and a WebVTT cue against captures with each
   overlay made transparent. On Android, it taps to enter element fullscreen, verifies the landscape lock, and taps
-  Play/Pause before checking that exit restores portrait. The Chromium picture-in-picture case checks that the MSE
-  video keeps playing in the browser's picture-in-picture window and that the inline controls return on exit.
+  Play/Pause before checking that exit restores portrait. The Chromium picture-in-picture case uses the TV arrows and
+  Enter to enter the browser's picture-in-picture window, where the MSE video keeps playing. The inline controls
+  return on exit.
 - The WebKit engine suite taps the fullscreen control in an iPhone emulation profile and checks the modal frame
   against the viewport. The fixture supplies non-zero values for the four safe-area inputs because the emulator
   reports zero. It then checks the player and control geometry, and verifies that exit restores the inline
