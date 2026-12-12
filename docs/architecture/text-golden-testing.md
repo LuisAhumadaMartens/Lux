@@ -29,10 +29,11 @@ before the renderer draws it. The text fixtures are in
   then the lower cue alone after the upper cue expires.
 - ASS sidecars with script-resolution font scaling, event margins, explicit
   positioning, inline colour and size changes, style reset, line breaks, and
-  hard spaces. An SSA sidecar covers legacy alignment at three points in a
-  fade. A fallback case checks that unsupported karaoke and transform tags
-  produce a parser warning and leave the caption visible in its original
-  style;
+  hard spaces. A second placement golden shows the viewer's text colour
+  overriding the author's dialogue colours. An SSA sidecar covers legacy
+  alignment at three points in a fade. A fallback case checks that unsupported
+  karaoke and transform tags produce a parser warning and leave the caption
+  visible in its original style.
 - CEA-608 pop-on, roll-up and paint-on, and CEA-708 windows, decoded from
   `cc_data` bytes by `CeaDecoder` and `CaptionCueTimeline`, including a 608
   pop-on with two indented rows. The timed sequences cover a hidden pop-on
@@ -43,12 +44,13 @@ before the renderer draws it. The text fixtures are in
   text, and that deleting the first window leaves the second visible until
   it too is deleted. Each checkpoint checks the active cue text exactly and
   compares the rendered frame with a reference image.
-- CEA-608 and CEA-708 carried in H.264 SEI messages in MPEG-TS, progressive
-  MP4, and fragmented MP4. The goldens reuse the player conformance fixture
-  in `test/umbra/player/`. The production source router demuxes the media
+- CEA-608 and CEA-708 carried in H.264 and HEVC SEI messages in MPEG-TS,
+  progressive MP4, and fragmented MP4. The goldens reuse the player conformance
+  fixture in `test/umbra/player/`. The production source router demuxes the media
   and builds the `CC1` and `SERVICE1` tracks. The renderer captures each
-  track separately at a fixed time when both are active. The enlarged text
-  ensures the image comparison detects a missing two-letter caption.
+  track separately at a fixed time when both are active. The two codecs
+  share the reference images for each container. The enlarged text ensures
+  the image comparison detects a missing two-letter caption.
 
 Style goldens draw one cue with one display preference at a time: text colour,
 text opacity, background colour, background opacity, window colour, window

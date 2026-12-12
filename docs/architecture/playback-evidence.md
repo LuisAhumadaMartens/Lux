@@ -327,6 +327,10 @@ C7 checks audio continuity. C1, C2, and C11 check continuous video through to no
 To replay the audio identity check, pass `--audio-capture audio.f32le` to `tools/evidence/check.py` alongside the
 run's log and expectation.
 
+The scheduled and manually dispatched Linux evidence sweep requires passing CTest results for the two HLS
+quality-switch scenarios and the DASH audio-switch scenario. The evidence report check fails if the installed
+FFprobe lacks the DASH demuxer and CMake omits the audio-switch test.
+
 The audio rules live in `tools/evidence/rules_audio.py` and share the reader in `tools/evidence/audio_log.py`. The
 element and clock rules live in `tools/evidence/rules_element.py`.
 

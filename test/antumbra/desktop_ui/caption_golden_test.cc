@@ -35,6 +35,7 @@ using umbra::player::TextTrack;
 using umbra::player::TextTrackKind;
 using umbra::player::TextTrackMode;
 using umbra::player::internal::test::Container;
+using umbra::player::internal::test::VideoCodec;
 
 constexpr std::size_t kTrackBudgetBytes = 1U << 20;
 constexpr double kPresentationOffsetSeconds = 0.5;
@@ -141,14 +142,15 @@ class CaptionGoldenTest : public UiGpuTest {
 
   static void Golden(const std::string& name, std::vector<TextCue> cues,
                      double seconds,
-                     const penumbra::CaptionPreferences& preferences = {}) {
+                     const penumbra::CaptionPreferences& preferences = {},
+                     const std::string& artefact_suffix = {}) {
     ASSERT_FALSE(cues.empty()) << name;
     std::unique_ptr<Rig> rig =
         CaptionRig(std::move(cues), seconds, preferences);
     if (rig == nullptr) {
       return;
     }
-    testing::ExpectGolden(name, rig->Render());
+    testing::ExpectGolden(name, rig->Render(), artefact_suffix);
   }
 
   static void StyleGolden(const std::string& name,
@@ -210,20 +212,26 @@ class CaptionGoldenTest : public UiGpuTest {
                                   const std::string& cea708_golden) {
     using umbra::player::internal::test::CaptionFrameSeconds;
     using umbra::player::internal::test::DecodeScriptedCaptions;
-    using umbra::player::internal::test::VideoCodec;
-    auto tracks = DecodeScriptedCaptions(container, VideoCodec::kH264);
-    ASSERT_TRUE(tracks.contains("CC1"));
-    ASSERT_TRUE(tracks.contains("SERVICE1"));
     const double seconds = std::midpoint(CaptionFrameSeconds(container, 4),
                                          CaptionFrameSeconds(container, 5));
-    CeaTrackGolden(cea608_golden, std::move(tracks.at("CC1")), seconds, "HI");
-    CeaTrackGolden(cea708_golden, std::move(tracks.at("SERVICE1")), seconds,
-                   "OK");
+    for (const VideoCodec codec : {VideoCodec::kH264, VideoCodec::kHevc}) {
+      SCOPED_TRACE(codec == VideoCodec::kH264 ? "H.264" : "HEVC");
+      const std::string artefact_suffix =
+          codec == VideoCodec::kHevc ? "-hevc" : "";
+      auto tracks = DecodeScriptedCaptions(container, codec);
+      ASSERT_TRUE(tracks.contains("CC1"));
+      ASSERT_TRUE(tracks.contains("SERVICE1"));
+      CeaTrackGolden(cea608_golden, std::move(tracks.at("CC1")), seconds, "HI",
+                     artefact_suffix);
+      CeaTrackGolden(cea708_golden, std::move(tracks.at("SERVICE1")), seconds,
+                     "OK", artefact_suffix);
+    }
   }
 
  private:
   static void CeaTrackGolden(const std::string& name, std::vector<TextCue> cues,
-                             double seconds, std::string_view expected_text) {
+                             double seconds, std::string_view expected_text,
+                             const std::string& artefact_suffix) {
     SCOPED_TRACE(name);
     auto track = NewTrack(TextTrackKind::kCaptions);
     for (auto& cue : cues) {
@@ -235,7 +243,7 @@ class CaptionGoldenTest : public UiGpuTest {
     EXPECT_EQ(active.front().runs.front().text, expected_text);
     penumbra::CaptionPreferences preferences;
     preferences.font_size_scale = 2.5;
-    Golden(name, std::move(active), seconds, preferences);
+    Golden(name, std::move(active), seconds, preferences, artefact_suffix);
   }
 };
 
@@ -355,6 +363,23 @@ TEST_P(CaptionGoldenTest, AssPlacementAndOverrides) {
             "Event margin\nSecond\xC2\xA0line");
   Golden("caption_ass_placement", std::move(active),
          kPresentationOffsetSeconds);
+}
+
+TEST_P(CaptionGoldenTest, AssViewerTextColourOverridesAuthorColour) {
+  auto track = NewTrack(TextTrackKind::kSubtitles);
+  ASSERT_TRUE(umbra::player::internal::LoadTextTrackPayload(
+      *track, Fixture("placement.ass"), "", false, 0.0));
+  auto active = ActiveAt(*track, kPresentationOffsetSeconds);
+  ASSERT_EQ(active.size(), 2U);
+  ASSERT_FALSE(active.front().runs.empty());
+  ASSERT_TRUE(active.front().runs.front().has_foreground_color);
+  EXPECT_EQ(active.front().runs.front().foreground_argb, 0xFFFFD060U);
+  penumbra::CaptionPreferences preferences;
+  preferences.text_color =
+      penumbra::CaptionColor{.red = 255, .green = 64, .blue = 255};
+  preferences.font_size_scale = 1.5;
+  Golden("caption_ass_colour_override", std::move(active),
+         kPresentationOffsetSeconds, preferences);
 }
 
 TEST_P(CaptionGoldenTest, SsaLegacyAlignmentAndFade) {
