@@ -154,6 +154,13 @@ The comparison allows one code value per sample and a mean absolute difference o
 per plane per frame, measured in the fixture's native bit depth. Clearing the two least significant bits of
 the decoded P010 samples made the comparison fail.
 
+The same five fixtures also exercise the rendering path. The test presents each matched pair of software
+and VideoToolbox frames on an offscreen Metal target at the decoded frame size. It checks that Metal binds
+both planes of an IOSurface for the hardware frame, then compares the RGBA readback with the software-frame
+render. Each frame may differ by at most four code values per channel, with a mean absolute difference
+of at most one code value across all channels. On the M5 Max, all 120 frames matched within one code value
+per channel. The desktop presenters accept the software decoders' low-bit-aligned I010 frames directly.
+
 `penumbra::reference_player` stays uninstalled. `penumbra_desktop`, the installed target, does not link the decoders or
 the reference player. The desktop player factory that does will have to install the reference player in the same change.
 
