@@ -1120,18 +1120,24 @@ test("on the tv layout the shared playback controls are reachable with arrows an
   }
 });
 
-test(`${browserName} reaches Statistics by TV remote with picture-in-picture disabled`, { skip: skipDesktop }, async () => {
+test(`${browserName} operates the TV toolbar by remote with picture-in-picture disabled`, { skip: skipDesktop }, async () => {
   const { page, failures, close } = await openEngine({
     "ui.keyboard_shortcuts.enabled": false,
     "ui.spatial_navigation": "on",
     "ui.pip.enabled": false,
+    "ui.controls.seek_step_ms": 500,
   }, "/mse/hls-fmp4.m3u8");
   try {
+    page.setDefaultTimeout(10000);
     await ready(page);
+    const root = page.locator("lux-player [part=root]");
+    const play = page.getByRole("button", { name: "Play", exact: true });
+    const mute = page.locator("lux-player [data-control=mute]");
     const stats = page.getByRole("button", { name: "Statistics" });
     const focus = page.locator(":focus");
     const volume = page.locator("lux-player [data-control=volume]");
     const settings = page.getByRole("button", { name: "Settings" });
+    const fullscreen = page.locator("lux-player [data-control=fullscreen]");
     const seek = page.locator("lux-player [data-control=seek_bar]");
     const overlay = page.locator("lux-player [part=stats]");
     const waitForFocus = (control) => control.and(focus).waitFor({ timeout: 3000 });
@@ -1141,10 +1147,30 @@ test(`${browserName} reaches Statistics by TV remote with picture-in-picture dis
     };
 
     await seek.and(page.locator(":enabled")).waitFor({ timeout: 10000 });
-    await page.locator("lux-player [part=root]").focus();
-    await arrow("ArrowRight", page.getByRole("button", { name: "Play", exact: true }));
-    await arrow("ArrowRight", page.getByRole("button", { name: "Mute", exact: true }));
+    assert.equal(await root.getAttribute("data-layout"), "tv");
+    await root.focus();
+    await arrow("ArrowRight", play);
+    const pause = page.getByRole("button", { name: "Pause", exact: true });
+    await page.keyboard.press("Enter");
+    await waitForFocus(pause);
+    await page.waitForFunction(() => globalThis.fixture.element.videoElement.currentTime > 0.1);
+    await page.keyboard.press("Enter");
+    await waitForFocus(play);
+    await page.waitForFunction(() => globalThis.fixture.element.videoElement.paused);
+    await arrow("ArrowRight", mute);
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(() => globalThis.fixture.player.muted);
+    await waitForFocus(mute);
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(() => !globalThis.fixture.player.muted);
+
     await arrow("ArrowRight", volume);
+    const initialVolume = await fixture(page, "player.volume");
+    await arrow("ArrowDown", volume);
+    await page.waitForFunction((initial) => globalThis.fixture.player.volume < initial, initialVolume);
+    await arrow("ArrowUp", volume);
+    await page.waitForFunction((initial) => globalThis.fixture.player.volume === initial, initialVolume);
+
     await arrow("ArrowRight", stats);
     await page.keyboard.press("Enter");
     await overlay.waitFor();
@@ -1160,7 +1186,35 @@ test(`${browserName} reaches Statistics by TV remote with picture-in-picture dis
     await overlay.waitFor({ state: "hidden" });
     assert.equal(await stats.getAttribute("aria-pressed"), "false");
     await arrow("ArrowUp", seek);
-    await arrow("ArrowDown", page.getByRole("button", { name: "Play", exact: true }));
+    await page.evaluate(() => {
+      const { element } = globalThis.fixture;
+      const video = element.videoElement;
+      const start = video.currentTime;
+      video.addEventListener("seeked", () => {
+        globalThis.fixture.remoteSeek = { start, end: video.currentTime, duration: video.duration };
+      }, { once: true });
+    });
+    await arrow("ArrowRight", seek);
+    await page.waitForFunction(() => globalThis.fixture.remoteSeek !== undefined);
+    const { start, end, duration } = await fixture(page, "globalThis.fixture.remoteSeek");
+    assert.ok(end > start + 0.2 && end < duration - 0.1,
+      `The remote seek must advance within the clip: ${start} to ${end} of ${duration} s`);
+    assert.equal(await fixture(page, "element.videoElement.paused"), true);
+    await arrow("ArrowDown", play);
+    for (const control of [mute, volume, stats, settings, fullscreen]) {
+      await arrow("ArrowRight", control);
+    }
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(() => {
+      const { element } = globalThis.fixture;
+      return document.fullscreenElement === element
+        && element.shadowRoot.querySelector(".root").dataset.presentation === "fullscreen";
+    });
+    await waitForFocus(fullscreen);
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(() => document.fullscreenElement === null
+      && globalThis.fixture.element.shadowRoot.querySelector(".root").dataset.presentation === "inline");
+    await waitForFocus(fullscreen);
     assert.deepEqual(await fixture(page, "globalThis.fixture.errors"), []);
     assert.deepEqual(failures, []);
   } finally {
