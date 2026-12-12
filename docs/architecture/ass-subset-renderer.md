@@ -10,7 +10,7 @@ Style names match without regard to case, and a leading `*` on an event's style 
 
 Margins place a cue that has no `\pos`. A non-zero event margin replaces the style's margin of the same side. The horizontal margins narrow the cue box (`TextCue::size`) and move its anchor with the alignment: a left aligned cue starts at the left margin, a right aligned cue ends at the right margin and a centred cue is centred between them. Margins that leave no width are ignored. The vertical margin moves the line of a top or bottom aligned cue away from the edge and does not affect a cue aligned to the middle. Margins are script units, so they scale with the video like font sizes do. A style that gives no margin has margins of zero.
 
-A bare `\\r` restores the dialogue style for subsequent text. Line-wide overrides such as `\\an`, `\\a` and `\\pos` continue to apply to the whole cue.
+A bare `\r` restores the dialogue style for subsequent text. Line-wide overrides such as `\an`, `\a` and `\pos` continue to apply to the whole cue.
 
 Matroska `S_TEXT/ASS` supplies the script header as codec private data and event fields in each block. `AssParser::ParseMatroskaEvent` combines those inputs and uses the block's sample interval as dialogue timing. The block starts with `ReadOrder` and `Layer`. Lux uses the read order to give each cue a stable ID within the track. Each styled run carries its requested font family. The Matroska demuxer delivers the segment's font attachments separately from the cues.
 
