@@ -74,7 +74,7 @@ TEST(SrtParserTest, RestoresNestedFontColourAcrossSupportedEncodings) {
   constexpr std::string_view kPrefix =
       "00:00:00,000 --> 00:00:02,000\r\n<font color='red'>";
   constexpr std::string_view kSuffix =
-      "<font color=blue>inner</font><font face=serif> outer</font>"
+      "<font color=blue>inner</font><font face=serif> outer</font> still red"
       "</font> plain";
   const std::string legacy =
       std::string(kPrefix) + "\xe9" + std::string(kSuffix);
@@ -112,7 +112,7 @@ TEST(SrtParserTest, RestoresNestedFontColourAcrossSupportedEncodings) {
     EXPECT_EQ(runs[0].color, "red");
     EXPECT_EQ(runs[1].text, "inner");
     EXPECT_EQ(runs[1].color, "blue");
-    EXPECT_EQ(runs[2].text, " outer");
+    EXPECT_EQ(runs[2].text, " outer still red");
     EXPECT_EQ(runs[2].color, "red");
     EXPECT_EQ(runs[3].text, " plain");
     EXPECT_TRUE(runs[3].color.empty());
