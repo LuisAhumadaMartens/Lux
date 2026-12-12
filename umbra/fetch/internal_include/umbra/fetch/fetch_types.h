@@ -81,6 +81,7 @@ struct LoadWindow {
   penumbra::MediaTime demand_until;
   penumbra::MediaTime prefetch_until;
   uint64_t byte_budget = std::numeric_limits<uint64_t>::max();
+  int max_queued_segments = std::numeric_limits<int>::max();
 };
 
 class LoadPolicy {

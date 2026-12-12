@@ -1,0 +1,9 @@
+at 0
+paragraph "" h ltr
+text --- "This word must be "
+text --- ffff0000 "red"
+break
+text --- "and this one "
+text --- ff008000 "green"
+text --- "."
+at 10
