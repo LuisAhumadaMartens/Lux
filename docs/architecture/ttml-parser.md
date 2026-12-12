@@ -42,8 +42,9 @@ The subtitle loader resolves relative initialisation and segment URLs against th
 Byte ranges, live text index refreshes, encrypted samples, and image subsamples remain outside this path.
 
 Text paragraphs become `TextCue` values and inline spans become `StyledTextRun` values. The current player cue model
-retains basic bold, italic, underline, language, direction, writing orientation, ruby text, region identity, and cue
-origin. Text before, between and after inline elements retains its document order and inherited run styling.
+retains basic bold, italic, underline, foreground colour, language, direction, writing orientation, ruby text, region
+identity, and cue origin. Text before, between and after inline elements retains its document order and inherited
+run styling.
 Inline bold, italic and underline styles inherit through content ancestors; `normal`, `noUnderline` and `none`
 can reset the corresponding inherited style. TTML `fontStyle="oblique"` maps to italic because the cue model
 cannot distinguish the two slanted styles. For these run styles, `style` references resolve definitions that
@@ -54,6 +55,11 @@ unspecified run styles inherit from the content parent. Duplicate nonempty IDs, 
 and cycles in style definitions are rejected as corrupt input. Definitions are resolved once using an iterative graph
 walk, bounded by the document and node limits. IDs and element names follow the parser's existing local-name
 handling rather than full XML namespace resolution.
+The same style precedence applies to [`tts:color`](https://www.w3.org/TR/ttml1/#style-attribute-color).
+Foreground colour inherits from the content ancestors and falls back to the paragraph's region.
+The parser accepts TTML named colours, six- and eight-digit hexadecimal colours, and integer `rgb()` and `rgba()`
+components, including alpha. Malformed values leave the previously resolved colour in effect.
+Runs without an authored colour use the player's caption default. Viewer preferences can override authored colour.
 Paragraph direction also resolves inline and referenced `ltr` and `rtl` values with the same precedence and
 inherits from content ancestors. Without a direction on the content, the paragraph uses its region's direction.
 A region with `rltb` or `rl` writing mode defaults to right-to-left. Other nonempty direction values fall back to
@@ -96,15 +102,16 @@ limits and is registered for corpus replay and libFuzzer builds.
 The native text tests compare the cue timeline with projected intermediate synchronic documents from
 [imscJS 1.1.5](https://github.com/sandflow/imscJS/tree/1.1.5). Each snapshot records active paragraphs
 grouped by region ID, with their order within each region, orientation, direction, nonzero region origins in
-root-relative percentages, line breaks, text, bold, italic, and underline. Both projections merge adjacent text
+root-relative percentages, line breaks, text, bold, italic, underline, and foreground colour. Both projections merge adjacent text
 runs with equal styling and record each change in the resulting structure.
 The tests cover frame and duration timing, overlapping paragraphs, style
 resets, explicit line breaks, horizontal and vertical writing modes supplied by region child styles,
-pixel and percentage origins, timed region activation, and paragraph display suppression.
+pixel and percentage origins, timed region activation, paragraph display suppression, and foreground colour syntax
+and inheritance.
 
 The inputs under `test/umbra/text/imsc` are verbatim
 [W3C IMSC1 vectors](https://github.com/w3c/imsc-tests/tree/b7f88fee6a181126931a254408440f38d8985224/imsc1/ttml)
-from the `br`, `direction`, `display`, `fontStyle`, `fontWeight`, `origin`, `region`, `styling`, `textDecoration`, `timing` and
+from the `br`, `color`, `direction`, `display`, `fontStyle`, `fontWeight`, `origin`, `region`, `styling`, `textDecoration`, `timing` and
 `writingMode` directories. The adjacent W3C licence and original notices accompany the fixtures.
 `idrefs-style-001.ttml` and `writing-mode-tbrl-001.ttml` also carry Apache 2.0 notices. The
 [repository licence](../../LICENSE) includes the full Apache 2.0 text. CTest uses the checked-in snapshots offline.

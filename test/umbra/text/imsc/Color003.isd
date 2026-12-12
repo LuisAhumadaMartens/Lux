@@ -1,0 +1,6 @@
+at 0
+paragraph "" h ltr
+text --- ffff0000 "This is the red color as a reference."
+break
+text --- 88ff0000 "This text must be semi-transparent red."
+at 10

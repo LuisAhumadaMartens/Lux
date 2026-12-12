@@ -84,3 +84,18 @@ belongs in the SDK.
 | `tools/site/scripts/demo.browser.test.mjs` | Pages workflow, and the WebAssembly CI job with the built engine | The page in headless Chromium on desktop, iPhone and Android phone profiles, with a fake player and, in CI, the real bindings |
 | `tools/site/demo/check-presets.mjs` | Daily `demo-smoke.yml` schedule | Every preset answers a ranged cross-origin request with the expected kind of content |
 | `tools/site/demo/smoke.mjs` | Daily schedule and after every Pages deployment | The deployed page opens on all three profiles, fails when the engine is missing (`--require-engine`) and plays the open-codec WebM preset |
+
+## Design token playground
+
+The Pages deployment includes the playground at `/playground/`. It groups the semantic and component
+tokens from the shipped taxonomy and applies each valid edit to the live player. Start the sample to
+preview captions and use the player's Settings button to open its menu. The error preview requests
+a missing sample so the player displays its playback error panel.
+
+The contrast table updates using the preview's resolved colours. It includes the taxonomy's text
+and focus pairs and the four enabled button states. Text pairs require 4.5:1 and focus indicators
+require 3:1. If an edited background becomes translucent and the pair has no opaque backdrop, the
+table marks the contrast as undetermined.
+
+Copy the preview link to share the overrides or use **Reset overrides** to restore the shipped values.
+The URL fragment stores the preview's CSS values.
