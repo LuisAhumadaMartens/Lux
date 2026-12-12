@@ -1445,7 +1445,7 @@ void MetalPresenter::Impl::DrawVideo(id<MTLRenderCommandEncoder> encoder, const 
                                   .width = static_cast<NSUInteger>(right - left),
                                   .height = static_cast<NSUInteger>(bottom - top)};
   [encoder setScissorRect:scissor];
-  const bool semi_planar = frame.format != PixelFormat::kI420;
+  const bool semi_planar = frame.format == PixelFormat::kNv12 || frame.format == PixelFormat::kP010;
   const std::array<id<MTLTexture>, kFragmentTextureCount> textures = {
       frame.textures.at(0)->Get(), frame.textures.at(1)->Get(),
       frame.textures.at(semi_planar ? 1 : 2)->Get()};
@@ -1740,9 +1740,11 @@ std::vector<MetalBoundPlane> MetalPresenter::Impl::BoundPlanes() const {
   if (!current_.has_value()) {
     return planes;
   }
-  const size_t count = current_->format == PixelFormat::kI420 ? 3 : 2;
-  for (size_t index = 0; index < count; ++index) {
-    id<MTLTexture> const texture = current_->textures.at(index)->Get();
+  for (const auto& plane : current_->textures) {
+    if (plane == nullptr) {
+      break;
+    }
+    id<MTLTexture> const texture = plane->Get();
     planes.push_back(
         MetalBoundPlane{.io_surface = static_cast<const void*>(texture.iosurface),
                         .io_surface_plane = static_cast<uint32_t>(texture.iosurfacePlane),

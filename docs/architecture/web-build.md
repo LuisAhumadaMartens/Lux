@@ -263,6 +263,35 @@ Set `LUX_MSE_RESULT_DIR` with an explicit `LUX_BROWSER` when running
 `tools/site/scripts/player-element-engine.browser.test.mjs` locally to write the same report.
 Reviewed hosted reports supply the fixture links in the [compatibility matrix](../compatibility.md).
 
+### Build parity
+
+The same four fixtures run under each loader configuration on every browser in the workflow.
+
+| Page | `engine.threading` | Expected build |
+| --- | --- | --- |
+| Unisolated | `auto` | Single-threaded |
+| Cross-origin isolated | `single` | Single-threaded |
+| Cross-origin isolated | `auto` | Threaded |
+| Unisolated | `threaded` | Single-threaded |
+
+The fixture server sends the isolation headers on the isolated page and threaded engine assets.
+Each test checks the page's isolation status, which variant the loader selects, and whether the
+instantiated Wasm heap uses shared memory. Both builds must pass the same playback assertions. The
+`mse-desktop-wasm-parity` and `mse-android-wasm-parity` artefacts record each fixture's outcome by browser
+and configuration, including failures. The unisolated `auto` configuration supplies the existing
+compatibility reports.
+
+To reproduce locally, build `lux_web_bindings` in the `wasm-release` and `wasm-threaded` presets and run
+`player-element-engine.browser.test.mjs` with `LUX_TEST_WASM_BINDINGS=1`, `LUX_MSE_WASM_PARITY=1` and
+an explicit `LUX_BROWSER`. Set `LUX_MSE_PARITY_RESULT_DIR` to write the parity report.
+
+Dispatch `web-conformance.yml` with `threaded_failure_drill=true` to return HTTP 404 for the
+progressive MP4 in the isolated `auto` case. The threaded progressive test should fail while its
+single-threaded counterparts and the three other threaded fixtures pass. The workflow uploads parity
+reports and traces. Its deliberate failure keeps the drill out of the compatibility reports.
+
+### Cross-browser failure traces
+
 Dispatch `web-conformance.yml` with `failure_drill=true` to check trace collection. The fixture server
 returns HTTP 404 for the progressive MP4, and each browser's normal playback test fails. Each job
 checks for the progressive fixture's trace for every browser it runs. The drill uploads traces and
