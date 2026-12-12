@@ -10,19 +10,25 @@ const variants = ["wasm-release", "wasm-threaded"];
 const sourceRoot = fileURLToPath(new URL("../../..", import.meta.url));
 const startupMetrics = ["moduleMs", "streamingMs"];
 const playbackMetrics = ["firstFrameMs", "peakWasmHeapBytes", "peakJsHeapBytes"];
-const wasmHeapBudgets = JSON.parse(await readFile(new URL("./wasm-startup-report-budgets.json", import.meta.url), "utf8"));
+const heapBudgets = JSON.parse(await readFile(new URL("./wasm-startup-report-budgets.json", import.meta.url), "utf8"));
+const heapMetrics = [
+  { key: "wasmHeapBudgets", label: "WASM linear memory", initial: "initialWasmHeapBytes", peak: "peakWasmHeapBytes" },
+  { key: "jsHeapBudgets", label: "JavaScript heap", initial: "initialJsHeapBytes", peak: "peakJsHeapBytes" },
+];
 
 export function playbackHeapResults(playbackProfiles) {
-  return Object.keys(profiles).flatMap((profile) => variants.map((variant) => {
-    const limitBytes = wasmHeapBudgets[variant];
-    if (!Number.isSafeInteger(limitBytes) || limitBytes <= 0) {
-      throw new Error(`Invalid WASM heap budget for ${variant}`);
-    }
-    const { samples, peakWasmHeapBytes } = playbackProfiles[profile].results[variant];
-    const initialBytes = Math.max(...samples.map((sample) => sample.initialWasmHeapBytes));
-    const peakBytes = peakWasmHeapBytes.max;
-    return { profile, variant, initialBytes, peakBytes, limitBytes, passed: peakBytes <= limitBytes };
-  }));
+  return Object.fromEntries(heapMetrics.map(({ key, label, initial, peak }) => [
+    key, Object.keys(profiles).flatMap((profile) => variants.map((variant) => {
+      const limitBytes = heapBudgets[key]?.[variant];
+      if (!Number.isSafeInteger(limitBytes) || limitBytes <= 0) {
+        throw new Error(`Invalid ${label} budget for ${variant}`);
+      }
+      const result = playbackProfiles[profile].results[variant];
+      const initialBytes = Math.max(...result.samples.map((sample) => sample[initial]));
+      const peakBytes = result[peak].max;
+      return { profile, variant, initialBytes, peakBytes, limitBytes, passed: peakBytes <= limitBytes };
+    })),
+  ]));
 }
 
 function variantOrder(round) {
@@ -135,22 +141,25 @@ function revisionOf(root) {
 }
 
 export async function run(buildRoot, outputDir, baseCheckout) {
+  const control = baseCheckout === "--control";
   const playwright = process.env.LUX_PLAYWRIGHT_PATH
     ? await import(pathToFileURL(resolve(process.env.LUX_PLAYWRIGHT_PATH)))
     : await import("playwright");
   const sources = { head: sourceRoot };
   const buildRoots = { head: buildRoot };
   if (baseCheckout) {
-    sources.base = resolve(baseCheckout);
-    buildRoots.base = resolve(baseCheckout, "build");
+    sources.base = control ? sourceRoot : resolve(baseCheckout);
+    buildRoots.base = control ? buildRoot : resolve(sources.base, "build");
   }
   const revisions = Object.keys(sources);
   const files = {};
   for (const [revision, root] of Object.entries(buildRoots)) {
     for (const variant of variants) {
       for (const extension of ["mjs", "wasm"]) {
-        files[`/${revision}/${variant}/lux_web_bindings.${extension}`] =
-          await readFile(resolve(root, variant, `web/lux_web_bindings.${extension}`));
+        const path = `/${variant}/lux_web_bindings.${extension}`;
+        files[`/${revision}${path}`] = control && revision === "base"
+          ? files[`/head${path}`]
+          : await readFile(resolve(root, variant, `web/lux_web_bindings.${extension}`));
       }
     }
   }
@@ -219,10 +228,11 @@ export async function run(buildRoot, outputDir, baseCheckout) {
       host: { platform: process.platform, architecture: process.arch },
       samplesPerVariant: sampleCount,
       results,
-      playback: { fixture, heapSampleIntervalMs, profiles: headProfiles, wasmHeapBudgets: heapResults },
+      playback: { fixture, heapSampleIntervalMs, profiles: headProfiles, ...heapResults },
     };
     if (baseCheckout) {
       report.baseline = {
+        comparison: control ? "identical-build" : "pull-request-base",
         testedRevision: revisionOf(sourceRoot),
         baseRevision: revisionOf(sources.base),
         results: startup.base,
@@ -267,23 +277,30 @@ export async function run(buildRoot, outputDir, baseCheckout) {
         lines.push(`| ${name} (${viewport.width}×${viewport.height}, ${cpuThrottleRate}×) | ${variant} | ${format(firstFrameMs)} | ${format(peakWasmHeapBytes, 2 ** 20)} | ${format(peakJsHeapBytes, 2 ** 20)} |`);
       }
     }
-    lines.push(
-      "",
-      "## HLS fixture WASM linear memory budget",
-      "",
-      "| Profile | Build | Max initial bytes | Max sampled bytes | Limit bytes | Result |",
-      "|---|---|---:|---:|---:|---|",
-    );
-    for (const { profile, variant, initialBytes, peakBytes, limitBytes, passed } of heapResults) {
-      lines.push(`| ${profile} | ${variant} | ${initialBytes} | ${peakBytes} | ${limitBytes} | ${passed ? "Pass" : "Fail"} |`);
+    const failures = [];
+    for (const { key, label } of heapMetrics) {
+      lines.push(
+        "",
+        `## HLS fixture ${label} budget`,
+        "",
+        "| Profile | Build | Max initial bytes | Max sampled bytes | Limit bytes | Result |",
+        "|---|---|---:|---:|---:|---|",
+      );
+      for (const { profile, variant, initialBytes, peakBytes, limitBytes, passed } of heapResults[key]) {
+        lines.push(`| ${profile} | ${variant} | ${initialBytes} | ${peakBytes} | ${limitBytes} | ${passed ? "Pass" : "Fail"} |`);
+        if (!passed) {
+          failures.push(`${profile}/${variant}: ${label} peaked at ${peakBytes} bytes (initial ${initialBytes}, limit ${limitBytes})`);
+        }
+      }
     }
     if (report.baseline) {
       const { testedRevision, baseRevision } = report.baseline;
       lines.push(
         "",
-        "## Paired change against the pull request base",
+        control ? "## Paired identical-build timing control" : "## Paired change against the pull request base",
         "",
-        `Tested revision \`${testedRevision}\`, base \`${baseRevision}\`.`,
+        control ? `Both sides served the same bundles and SDK files. SDK checkout revision \`${testedRevision}\`.`
+          : `Tested revision \`${testedRevision}\`, base \`${baseRevision}\`.`,
         "Each cell shows the median and range of the paired head minus base samples.",
         "",
         "| Build | Module delta ms | Streaming delta ms |",
@@ -303,13 +320,10 @@ export async function run(buildRoot, outputDir, baseCheckout) {
         }
       }
     }
-    lines.push("", "Timing and JavaScript heap measurements are informational. The WASM limit applies to this HLS fixture.", "");
+    lines.push("", "Timing measurements are informational. Both memory limits apply to this HLS fixture.", "");
     await writeFile(resolve(outputDir, "startup.md"), lines.join("\n"));
-    const failures = heapResults.filter(({ passed }) => !passed);
     if (failures.length) {
-      throw new Error(failures.map(({ profile, variant, initialBytes, peakBytes, limitBytes }) =>
-        `${profile}/${variant}: WASM linear memory peaked at ${peakBytes} bytes (initial ${initialBytes}, limit ${limitBytes})`)
-        .join("\n"));
+      throw new Error(failures.join("\n"));
     }
   } finally {
     try {
@@ -324,7 +338,7 @@ export async function run(buildRoot, outputDir, baseCheckout) {
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   const [buildRoot, outputDir, baseCheckout, ...extra] = process.argv.slice(2);
   if (!buildRoot || !outputDir || extra.length) {
-    throw new Error("Usage: node tools/site/scripts/wasm-startup-report.mjs <build-root> <output-dir> [base-checkout]");
+    throw new Error("Usage: node tools/site/scripts/wasm-startup-report.mjs <build-root> <output-dir> [base-checkout | --control]");
   }
   await run(buildRoot, outputDir, baseCheckout);
 }

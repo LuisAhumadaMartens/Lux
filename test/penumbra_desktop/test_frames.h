@@ -86,8 +86,10 @@ class TestFrame {
   void SetLuma(int32_t x, int32_t y, uint16_t code) {
     if (layout_.bit_depth == 8) {
       storage_.at(0).at(Offset(0, x, y)) = static_cast<uint8_t>(code);
-    } else {
+    } else if (layout_.semi_planar) {
       Store16(0, x, y, 0, static_cast<uint16_t>(code << 6));
+    } else {
+      Store16(0, x, y, 0, code);
     }
   }
 
@@ -98,9 +100,12 @@ class TestFrame {
     } else if (layout_.bit_depth == 8) {
       storage_.at(1).at(Offset(1, x, y)) = static_cast<uint8_t>(blue_code);
       storage_.at(2).at(Offset(2, x, y)) = static_cast<uint8_t>(red_code);
-    } else {
+    } else if (layout_.semi_planar) {
       Store16(1, x, y, 0, static_cast<uint16_t>(blue_code << 6));
       Store16(1, x, y, 1, static_cast<uint16_t>(red_code << 6));
+    } else {
+      Store16(1, x, y, 0, blue_code);
+      Store16(2, x, y, 0, red_code);
     }
   }
 
@@ -108,7 +113,10 @@ class TestFrame {
     if (layout_.bit_depth == 8) {
       return storage_.at(0).at(Offset(0, x, y));
     }
-    return static_cast<uint16_t>(Load16(0, x, y, 0) >> 6);
+    if (layout_.semi_planar) {
+      return static_cast<uint16_t>(Load16(0, x, y, 0) >> 6);
+    }
+    return Load16(0, x, y, 0);
   }
 
   [[nodiscard]] std::array<uint16_t, 2> ChromaCodes(int32_t x,
@@ -121,8 +129,11 @@ class TestFrame {
       return {storage_.at(1).at(Offset(1, x, y)),
               storage_.at(2).at(Offset(2, x, y))};
     }
-    return {static_cast<uint16_t>(Load16(1, x, y, 0) >> 6),
-            static_cast<uint16_t>(Load16(1, x, y, 1) >> 6)};
+    if (layout_.semi_planar) {
+      return {static_cast<uint16_t>(Load16(1, x, y, 0) >> 6),
+              static_cast<uint16_t>(Load16(1, x, y, 1) >> 6)};
+    }
+    return {Load16(1, x, y, 0), Load16(2, x, y, 0)};
   }
 
   [[nodiscard]] const DecodedVideoFrame& Frame() const { return frame_; }

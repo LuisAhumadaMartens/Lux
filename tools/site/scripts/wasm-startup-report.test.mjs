@@ -25,27 +25,41 @@ test("summarises signed differences within each measurement pair", () => {
   assert.throws(() => pairedSummary([], []), /non-negative finite/);
 });
 
-test("checks peak linear memory for each profile and both builds", async () => {
+test("checks both heap peaks for each profile and both builds", async () => {
   const budgets = JSON.parse(await readFile(new URL("./wasm-startup-report-budgets.json", import.meta.url), "utf8"));
   const profiles = Object.fromEntries(["desktop", "mobile", "tv"].map((profile) => [
     profile, { results: Object.fromEntries(["wasm-release", "wasm-threaded"].map((variant) => {
-      const initialBytes = budgets[variant];
-      const peaks = Array(5).fill(initialBytes);
+      const initialWasmHeapBytes = budgets.wasmHeapBudgets[variant];
+      const initialJsHeapBytes = 1_000_000;
+      const wasmPeaks = Array(5).fill(initialWasmHeapBytes);
+      const jsPeaks = Array(5).fill(budgets.jsHeapBudgets[variant]);
       if (profile === "mobile" && variant === "wasm-threaded") {
-        peaks[4] += 64 * 2 ** 10;
+        wasmPeaks[4] += 64 * 2 ** 10;
+      }
+      if (profile === "tv" && variant === "wasm-release") {
+        jsPeaks[4]++;
       }
       return [variant, {
-        samples: peaks.map((peakWasmHeapBytes) => ({ initialWasmHeapBytes: initialBytes, peakWasmHeapBytes })),
-        peakWasmHeapBytes: summarise(peaks),
+        samples: wasmPeaks.map((peakWasmHeapBytes, index) => ({
+          initialWasmHeapBytes, peakWasmHeapBytes, initialJsHeapBytes, peakJsHeapBytes: jsPeaks[index],
+        })),
+        peakWasmHeapBytes: summarise(wasmPeaks),
+        peakJsHeapBytes: summarise(jsPeaks),
       }];
     })) },
   ]));
-  const results = playbackHeapResults(profiles);
-  assert.equal(results.length, 6);
-  const limitBytes = budgets["wasm-threaded"];
-  assert.deepEqual(results.filter(({ passed }) => !passed), [
-    { profile: "mobile", variant: "wasm-threaded", initialBytes: limitBytes,
-      peakBytes: limitBytes + 64 * 2 ** 10, limitBytes, passed: false },
+  const { wasmHeapBudgets, jsHeapBudgets } = playbackHeapResults(profiles);
+  assert.equal(wasmHeapBudgets.length, 6);
+  assert.equal(jsHeapBudgets.length, 6);
+  const wasmLimit = budgets.wasmHeapBudgets["wasm-threaded"];
+  const jsLimit = budgets.jsHeapBudgets["wasm-release"];
+  assert.deepEqual(wasmHeapBudgets.filter(({ passed }) => !passed), [
+    { profile: "mobile", variant: "wasm-threaded", initialBytes: wasmLimit,
+      peakBytes: wasmLimit + 64 * 2 ** 10, limitBytes: wasmLimit, passed: false },
+  ]);
+  assert.deepEqual(jsHeapBudgets.filter(({ passed }) => !passed), [
+    { profile: "tv", variant: "wasm-release", initialBytes: 1_000_000,
+      peakBytes: jsLimit + 1, limitBytes: jsLimit, passed: false },
   ]);
 });
 
@@ -96,14 +110,24 @@ test("reports real streaming instantiation and HLS playback for both bundles", {
       }
     }
   }
-  assert.deepEqual(playback.wasmHeapBudgets, playbackHeapResults(playback.profiles));
-  assert.ok(playback.wasmHeapBudgets.every(({ passed }) => passed));
+  for (const [key, checks] of Object.entries(playbackHeapResults(playback.profiles))) {
+    assert.deepEqual(playback[key], checks);
+    assert.equal(checks.length, 6);
+    assert.ok(checks.every(({ passed }) => passed));
+  }
   if (process.env.LUX_WASM_STARTUP_EXPECT_BASE === "1") {
-    assert.ok(report.baseline);
+    assert.equal(report.baseline?.comparison, "pull-request-base");
+  }
+  if (process.env.LUX_WASM_STARTUP_EXPECT_CONTROL === "1") {
+    assert.equal(report.baseline?.comparison, "identical-build");
   }
   if (report.baseline) {
+    assert.ok(["identical-build", "pull-request-base"].includes(report.baseline.comparison));
     assert.match(report.baseline.testedRevision, /^[0-9a-f]{40}$/);
     assert.match(report.baseline.baseRevision, /^[0-9a-f]{40}$/);
+    if (report.baseline.comparison === "identical-build") {
+      assert.equal(report.baseline.testedRevision, report.baseline.baseRevision);
+    }
     for (const variant of ["wasm-release", "wasm-threaded"]) {
       const checkDeltas = (base, head, deltas, metrics) => {
         assert.equal(base.samples.length, 5);
@@ -127,6 +151,10 @@ test("reports real streaming instantiation and HLS playback for both bundles", {
   const markdown = await readFile(join(output, "startup.md"), "utf8");
   assert.match(markdown, /## HLS playback/);
   assert.match(markdown, /## HLS fixture WASM linear memory budget/);
-  assert.equal(markdown.includes("## Paired change against the pull request base"), Boolean(report.baseline));
+  assert.match(markdown, /## HLS fixture JavaScript heap budget/);
+  assert.equal(markdown.includes("## Paired change against the pull request base"),
+    report.baseline?.comparison === "pull-request-base");
+  assert.equal(markdown.includes("## Paired identical-build timing control"),
+    report.baseline?.comparison === "identical-build");
   assert.equal(markdown.split("\n").filter((line) => /^\| (desktop|mobile|tv) \(/.test(line)).length, 6);
 });

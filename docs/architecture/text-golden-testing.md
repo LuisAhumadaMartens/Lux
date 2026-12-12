@@ -21,9 +21,10 @@ before the renderer draws it. The text fixtures are in
   MP4 layouts use the production demuxer and source router. They share one
   reference for the positioned cue and check its start and expiry between
   empty samples.
-- SubRip sidecars and a Matroska track with one two-line UTF-8 cue.
-  The production source router delivers the Matroska cue. The test draws
-  the cue at its start and checks expiry from the block duration.
+- SubRip sidecars and a Matroska track with two overlapping UTF-8 cues.
+  The production source router delivers both Matroska cues. A reference
+  captures the first cue alone and a second captures both at the start of
+  the overlap. Each cue expires independently according to its block duration.
 - IMSC text sidecars and `stpp` tracks in progressive
   and fragmented MP4. Both MP4 layouts route the opening sample through the
   production demuxer. They share images for two cue starts and check the
@@ -32,11 +33,18 @@ before the renderer draws it. The text fixtures are in
   then the lower cue alone after the upper cue expires.
 - ASS sidecars with script-resolution font scaling, event margins, explicit
   positioning, inline colour and size changes, style reset, line breaks, and
-  hard spaces. A second placement golden shows the viewer's text colour
-  overriding the author's dialogue colours. An SSA sidecar covers legacy
-  alignment at three points in a fade. A fallback case checks that unsupported
-  karaoke and transform tags produce a parser warning and leave the caption
-  visible in its original style.
+  hard spaces. A two-line golden checks style-level underlining and inline
+  overrides that turn underlining off and back on. A second placement golden
+  shows the viewer's text colour overriding the author's dialogue colours. An
+  SSA sidecar covers legacy alignment at three points in a fade. A fallback
+  case checks that unsupported karaoke and transform tags produce a parser
+  warning and leave the caption visible in its original style. The Matroska ASS
+  golden captures two overlapping dialogues styled by the codec private header.
+  The test checks that block timestamps and durations set the active intervals.
+  It also checks the cue IDs derived from read order and preserves a comma in
+  the dialogue text. A second Matroska fixture captures the custom glyph from
+  an attached test font and the bundled face used when the next dialogue
+  requests a missing family. The fallback also raises a text warning.
 - CEA-608 pop-on, roll-up and paint-on, and CEA-708 windows, decoded from
   `cc_data` bytes by `CeaDecoder` and `CaptionCueTimeline`, including a 608
   pop-on with two indented rows. The timed sequences cover a hidden pop-on
@@ -62,6 +70,9 @@ disabled. The edge goldens enlarge the text to 2.5 times and clear the
 background so that the edge is several pixels wide and visible against the
 frame. A right-to-left cue covers direction handling.
 
+WebVTT and SubRip sidecars combine plain and underlined runs. The IMSC text
+fixture checks an inline underline reset in the sidecar and in both MP4 layouts.
+
 `tools/conformance/manifest.py` checks the registered cases. Every golden must
 exist, be exercised by a test in `caption_golden_test.cc` and be registered, and
 the registered style keys must match the vocabulary.
@@ -75,17 +86,15 @@ them afterwards so CI artefacts only contain real failures.
 
 ## Not yet covered
 
-The desktop renderer does not yet draw these, so no golden claims them:
+The following cases remain outside the golden corpus.
 
 - Caption font family: the renderer paints one font.
 - CJK and vertical text: only Inter Regular is bundled and the renderer lays
   out horizontally.
 - IMSC image profile: bitmap cues are not drawn.
-- Bold, italic and underline: the renderer paints one weight and one slope.
+- Bold and italic for the bundled font.
 - Right-to-left text in a multi-run cue: words reorder within one run only.
-- ASS from a Matroska track, embedded fonts, and animated karaoke and transforms.
-
-Each gap needs a golden when the matching renderer feature lands.
+- Animated ASS karaoke and transforms.
 
 ## Stability
 

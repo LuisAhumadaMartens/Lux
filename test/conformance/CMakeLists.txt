@@ -194,7 +194,7 @@ endfunction()
 
 function(lux_add_evidence_test)
   cmake_parse_arguments(PARSE_ARGV 0 _evidence
-    "NO_END;PLAIN_MANIFEST;WINDOWED" "NAME;CLIP;SCENARIO;CHECK_SEEKS;STREAM_SEQUENCE;FRAMES_PER_SEGMENT;VIDEO_SWITCH_MAX_US;CLOCK_RATE_MILLIONTHS;FAULT;FROM;TIMEOUT;ATTEMPTS"
+    "NO_END;PLAIN_MANIFEST;WINDOWED" "NAME;CLIP;SCENARIO;CHECK_SEEKS;STREAM_SEQUENCE;FRAMES_PER_SEGMENT;VIDEO_SWITCH_MAX_US;CLOCK_RATE_MILLIONTHS;DISPLAY_SIZE;FAULT;FROM;TIMEOUT;ATTEMPTS"
     "REQUIRE;ALLOW;SET;EXPECT_FAILED;REQUIRE_HTTP_GET")
   if(_evidence_UNPARSED_ARGUMENTS OR _evidence_KEYWORDS_MISSING_VALUES
       OR NOT _evidence_NAME OR NOT _evidence_CLIP OR NOT _evidence_REQUIRE)
@@ -233,6 +233,12 @@ function(lux_add_evidence_test)
   endforeach()
   if(DEFINED _evidence_CLOCK_RATE_MILLIONTHS)
     list(APPEND _command --clock-rate-millionths "${_evidence_CLOCK_RATE_MILLIONTHS}")
+  endif()
+  if(DEFINED _evidence_DISPLAY_SIZE)
+    if(_evidence_WINDOWED OR _evidence_FAULT)
+      message(FATAL_ERROR "lux_add_evidence_test(${_test}): DISPLAY_SIZE needs headless playback")
+    endif()
+    list(APPEND _command --display-size "${_evidence_DISPLAY_SIZE}")
   endif()
   if(_evidence_FAULT)
     if(DEFINED _evidence_STREAM_SEQUENCE)
@@ -417,6 +423,16 @@ if(LUX_CONFORMANCE_ASSETS AND TARGET lux-cli AND LUX_PORT STREQUAL "desktop"
       REQUIRE C0 C1 C5 C11 C14
       ALLOW clock_rate_ppm=${_headless_clock_rate_ppm})
   endforeach()
+  set(_viewport_settings abr.default_bandwidth_bps=5000000 abr.bandwidth.min_sample_bytes=1048576)
+  lux_add_evidence_test(NAME viewport_capped CLIP stamped-display-cap-dash ATTEMPTS 1
+    DISPLAY_SIZE 640x360 STREAM_SEQUENCE "*,0,0,0,0" FRAMES_PER_SEGMENT 60
+    SET ${_viewport_settings} REQUIRE C0 C1 C2 C5 C11 C14)
+  lux_add_evidence_test(NAME viewport_unknown CLIP stamped-display-cap-dash ATTEMPTS 1
+    STREAM_SEQUENCE "*,*,*,*,2" FRAMES_PER_SEGMENT 60
+    SET ${_viewport_settings} REQUIRE C0 C1 C2 C5 C11 C14)
+  lux_add_evidence_test(NAME viewport_cap_disabled CLIP stamped-display-cap-dash ATTEMPTS 1
+    DISPLAY_SIZE 640x360 STREAM_SEQUENCE "*,*,*,*,2" FRAMES_PER_SEGMENT 60
+    SET ${_viewport_settings} abr.cap_to_viewport=false REQUIRE C0 C1 C2 C5 C11 C14)
   lux_add_evidence_test(NAME dropped_frame CLIP stamped-h264-aac-mp4
     FROM play_through FAULT drop-frame EXPECT_FAILED C1 C2
     REQUIRE ${_play_through_rules}
@@ -510,6 +526,18 @@ endif()
 
 if(LUX_CONFORMANCE_ASSETS AND TARGET lux-cli AND LUX_PORT STREQUAL "desktop"
     AND CMAKE_SYSTEM_NAME MATCHES "^(Linux|Darwin)$")
+  foreach(_id IN ITEMS apple-bipbop-advanced-fmp4-hls dashif-testvector-segmenttemplate-number)
+    if(_id STREQUAL "apple-bipbop-advanced-fmp4-hls")
+      set(_suite apple_hls)
+    else()
+      set(_suite dash_playback)
+    endif()
+    lux_add_test(NAME "conformance.${_suite}.${_id}.quality_switch"
+      COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/remote_quality_switch.py"
+        "${_id}" "$<TARGET_FILE:lux-cli>"
+      LABELS conformance network slow
+      PROPERTIES SKIP_RETURN_CODE 77 RUN_SERIAL TRUE TIMEOUT 150)
+  endforeach()
   foreach(_id IN ITEMS apple-bipbop-advanced-ts-hls apple-bipbop-advanced-fmp4-hls apple-bipbop-basic-16x9-hls)
     lux_add_test(NAME "conformance.apple_hls.${_id}"
       COMMAND "${Python3_EXECUTABLE}" "${_conformance_tools}/apple_hls_playback.py"
@@ -574,6 +602,9 @@ add_test(NAME conformance_desktop_playback_unittests
 add_test(NAME conformance_dash_playback_unittests
   COMMAND "${Python3_EXECUTABLE}" -m unittest discover
     -s "${CMAKE_CURRENT_SOURCE_DIR}" -p "test_dash_playback.py")
+add_test(NAME conformance_remote_quality_switch_unittests
+  COMMAND "${Python3_EXECUTABLE}" -m unittest discover
+    -s "${CMAKE_CURRENT_SOURCE_DIR}" -p "test_remote_quality_switch.py")
 add_test(NAME conformance_evidence_playback_unittests
   COMMAND "${Python3_EXECUTABLE}" -m unittest discover
     -s "${CMAKE_CURRENT_SOURCE_DIR}" -p "test_evidence_playback.py")
@@ -586,6 +617,6 @@ add_test(NAME conformance_tag_labels
 set_tests_properties(
   conformance_manifest_validation conformance_attribution_current
   conformance_tools_unittests conformance_desktop_playback_unittests
-  conformance_dash_playback_unittests
+  conformance_dash_playback_unittests conformance_remote_quality_switch_unittests
   conformance_evidence_playback_unittests conformance_tag_labels
   PROPERTIES LABELS conformance_tools)

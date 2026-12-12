@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdir, readFile } from "node:fs/promises";
+import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { basename, extname, resolve, sep } from "node:path";
 import { after, before, test } from "node:test";
@@ -15,6 +15,8 @@ const playwright = process.env.LUX_PLAYWRIGHT_PATH
 
 const repositoryRoot = resolve(fileURLToPath(new URL("../../..", import.meta.url)));
 const bindingsDirectory = resolve(repositoryRoot, process.env.LUX_WASM_BINDINGS_DIR ?? "build/wasm-release/web");
+const threadedBindingsDirectory = resolve(repositoryRoot,
+  process.env.LUX_WASM_THREADED_BINDINGS_DIR ?? "build/wasm-threaded/web");
 const selectedBrowser = process.env.LUX_BROWSER;
 const browserName = selectedBrowser ?? "chromium";
 const desktopBrowsers = new Map([
@@ -26,6 +28,22 @@ const desktopBrowsers = new Map([
 ]);
 const android = browserName === "android-chrome";
 const traceOutput = process.env.LUX_MSE_TRACE_DIR;
+const resultOutput = selectedBrowser && process.env.LUX_MSE_RESULT_DIR;
+const parityOutput = selectedBrowser && process.env.LUX_MSE_PARITY_RESULT_DIR;
+const failureDrill = process.env.LUX_MSE_FAILURE_DRILL === "1";
+const threadedFailureDrill = process.env.LUX_MSE_THREADED_FAILURE_DRILL === "1";
+const parity = process.env.LUX_MSE_WASM_PARITY === "1" && !failureDrill;
+const progressiveSource = "/progressive.mp4";
+const defaultMode = { name: "unisolated-auto", isolated: false, threading: "auto", threaded: false };
+const parityModes = [
+  { name: "isolated-single", isolated: true, threading: "single", threaded: false },
+  { name: "isolated-auto", isolated: true, threading: "auto", threaded: true },
+  { name: "unisolated-threaded", isolated: false, threading: "threaded", threaded: false },
+];
+const isolationHeaders = {
+  "cross-origin-opener-policy": "same-origin",
+  "cross-origin-embedder-policy": "require-corp",
+};
 const skip = process.env.LUX_TEST_WASM_BINDINGS !== "1" && "needs the wasm-release module; set LUX_TEST_WASM_BINDINGS=1";
 const skipChromium = skip || (browserName !== "chromium" && "Chromium player element test");
 const skipDesktop = skip || (android && "Desktop player element test");
@@ -46,13 +64,14 @@ const types = new Map([
 ]);
 const routes = [
   ["/web/", resolve(repositoryRoot, "web")],
-  ["/engine/", bindingsDirectory],
+  ["/engine/single/", bindingsDirectory],
+  ["/engine/threaded/", threadedBindingsDirectory],
   ["/hls/", resolve(repositoryRoot, "test/fixtures/web/hls_menu")],
   ["/switch/", resolve(repositoryRoot, "test/fixtures/web/hls_switch")],
   ["/viewport/", resolve(repositoryRoot, "test/fixtures/web/hls_two_heights")],
   ["/mse/", resolve(repositoryRoot, "test/fixtures/web/mse_conformance")],
   ["/av1.mp4", resolve(repositoryRoot, "test/fixtures/decode/av1_main.mp4")],
-  ["/progressive.mp4", resolve(repositoryRoot, "test/umbra/demux/fixtures/progressive_faststart.mp4")],
+  [progressiveSource, resolve(repositoryRoot, "test/umbra/demux/fixtures/progressive_faststart.mp4")],
   ["/unsupported.webm", resolve(repositoryRoot, "test/umbra/demux/fixtures/webm_vp8_vorbis.webm")],
   ["/captions.vtt", resolve(repositoryRoot, "test/antumbra/desktop_ui/captions/sidecar.vtt")],
   ["/tokens.css", resolve(repositoryRoot, "antumbra/generated/design-tokens.css")],
@@ -64,6 +83,10 @@ let androidContext;
 let reversePort;
 let server;
 let origin;
+let browserVersion = null;
+let threadedFixtureRequestRejected = false;
+let threadedFixtureNotFound = false;
+const playbackResults = new Map();
 const run = promisify(execFile);
 
 before(async () => {
@@ -71,8 +94,21 @@ before(async () => {
     return;
   }
   assert.ok(android || desktopBrowsers.has(browserName), `Unsupported browser: ${browserName}`);
+  assert.ok(!failureDrill || (selectedBrowser && traceOutput),
+    "The MSE failure drill requires an explicit browser and trace directory");
+  assert.ok(!(failureDrill && threadedFailureDrill), "Select only one MSE failure drill");
+  assert.ok(!parity || selectedBrowser, "Wasm parity requires an explicit browser");
+  assert.ok(!threadedFailureDrill || (parity && traceOutput),
+    "The threaded failure drill requires Wasm parity and a trace directory");
   server = createServer(async (request, response) => {
-    const path = decodeURIComponent(request.url.split("?")[0]);
+    const url = new URL(request.url, "http://localhost");
+    const path = decodeURIComponent(url.pathname);
+    const rejectThreadedFixture = threadedFailureDrill && url.searchParams.get("wasm") === "threaded";
+    if (path === progressiveSource && (failureDrill || rejectThreadedFixture)) {
+      threadedFixtureRequestRejected ||= rejectThreadedFixture;
+      response.writeHead(404, { "content-type": "text/plain" }).end("MSE failure drill: progressive fixture unavailable");
+      return;
+    }
     for (const [prefix, target] of routes) {
       if (path === prefix || (prefix.endsWith("/") && path.startsWith(prefix))) {
         const file = prefix.endsWith("/") ? resolve(target, path.slice(prefix.length)) : target;
@@ -82,6 +118,9 @@ before(async () => {
         try {
           const body = await readFile(file);
           const headers = { "content-type": types.get(extname(file)) ?? "application/octet-stream", "accept-ranges": "bytes" };
+          if (prefix === "/engine/threaded/") {
+            Object.assign(headers, isolationHeaders);
+          }
           const range = /^bytes=(\d+)-(\d*)$/.exec(request.headers.range ?? "");
           if (range) {
             const first = Number(range[1]);
@@ -100,8 +139,9 @@ before(async () => {
         }
       }
     }
-    if (path === "/") {
-      response.writeHead(200, { "content-type": "text/html" }).end(
+    if (path === "/" || path === "/isolated") {
+      const headers = path === "/isolated" ? isolationHeaders : {};
+      response.writeHead(200, { "content-type": "text/html", ...headers }).end(
         "<!doctype html><html lang=\"en\"><head><meta name=\"viewport\" content=\"width=device-width, initial-scale=1, viewport-fit=cover\"><title>engine</title><link rel=\"stylesheet\" href=\"/tokens.css\"></head><body><lux-player controls></lux-player></body></html>");
       return;
     }
@@ -123,10 +163,19 @@ before(async () => {
     await run("adb", ["-s", androidDevice.serial(), "reverse", "--no-rebind", port, port]);
     reversePort = port;
     androidContext = await androidDevice.launchBrowser({ pkg: "com.android.chrome", viewport: null, hasTouch: true });
+    if (resultOutput || parityOutput) {
+      const { stdout } = await run("adb", [
+        "-s", androidDevice.serial(), "shell", "dumpsys", "package", "com.android.chrome",
+      ]);
+      const match = /^\s*versionName=(\S+)\s*$/m.exec(stdout);
+      assert.ok(match, "Android Chrome package version is missing");
+      browserVersion = match[1];
+    }
   } else {
     const { engine, channel } = desktopBrowsers.get(browserName);
     browser = await playwright[engine].launch({ channel });
-    console.log(`${browserName} ${browser.version()}`);
+    browserVersion = browser.version();
+    console.log(`${browserName} ${browserVersion}`);
   }
 });
 
@@ -151,7 +200,9 @@ after(async () => {
   }
 });
 
-async function openEngine(settings, source, initScript, { width = 640, preparePage, contextOptions, tracePath } = {}) {
+async function openEngine(settings, source, initScript, {
+  width = 640, preparePage, contextOptions, tracePath, mode = defaultMode,
+} = {}) {
   const context = androidContext ?? await browser.newContext({ viewport: { width: 900, height: 600 }, ...contextOptions });
   let page;
   let tracing = false;
@@ -180,8 +231,9 @@ async function openEngine(settings, source, initScript, { width = 640, preparePa
     if (initScript) {
       await page.addInitScript(initScript);
     }
-    await page.goto(`${origin}/`);
-    await loadFixture(page, settings, source, width);
+    await page.goto(mode.isolated ? `${origin}/isolated` : `${origin}/`);
+    const wasm = await loadFixture(page, settings, source, width, mode.threading);
+    assert.deepEqual(wasm, { isolated: mode.isolated, selectedThreaded: mode.threaded, sharedHeap: mode.threaded });
     return { context, page, failures, close };
   } catch (error) {
     await close(true).catch((traceError) => console.error(traceError));
@@ -189,18 +241,28 @@ async function openEngine(settings, source, initScript, { width = 640, preparePa
   }
 }
 
-async function loadFixture(page, settings, source, width) {
-  await page.evaluate(async ({ values, src, size }) => {
+async function loadFixture(page, settings, source, width, threading) {
+  return page.evaluate(async ({ values, src, size, threading }) => {
     const { defineLuxPlayer } = await import("/web/lux_player_element.mjs");
     const { LuxPlayer } = await import("/web/lux.mjs");
-    const { default: createModule } = await import("/engine/lux_web_bindings.mjs");
+    const { loadWasm } = await import("/web/wasm-loader.mjs");
     const element = document.querySelector("lux-player");
     element.setAttribute("src", new URL(src, location.href).href);
     element.style.display = "block";
     element.style.width = `${size}px`;
     element.style.maxWidth = "100%";
     defineLuxPlayer();
-    const module = await createModule();
+    const { module, variant } = await loadWasm({
+      artifacts: {
+        "lux-single.js": "/engine/single/lux_web_bindings.mjs",
+        "lux-threaded.js": "/engine/threaded/lux_web_bindings.mjs",
+      },
+      settings: { threading },
+      instantiate: async (url, variant) => {
+        const { default: create } = await import(url);
+        return { module: await create(), variant };
+      },
+    });
     const player = LuxPlayer.create(module, { video: element.videoElement });
     for (const [key, value] of Object.entries(values)) {
       player.setSetting(key, value);
@@ -213,7 +275,12 @@ async function loadFixture(page, settings, source, width) {
       element.addEventListener(type, (event) => playbackEvents.push(event.type), { once: true });
     }
     element.player = player;
-  }, { values: settings, src: source, size: width });
+    return {
+      isolated: crossOriginIsolated,
+      selectedThreaded: variant.threaded,
+      sharedHeap: typeof SharedArrayBuffer === "function" && module.HEAPU8.buffer instanceof SharedArrayBuffer,
+    };
+  }, { values: settings, src: source, size: width, threading });
 }
 
 const fixture = (page, expression) => page.evaluate(`(() => { const { element, player } = globalThis.fixture; return (${expression}); })()`);
@@ -225,7 +292,7 @@ const adaptiveProbe = {
 
 const mseClips = selectedBrowser ? [
   {
-    format: "H.264/AAC progressive MP4", source: "/progressive.mp4", height: 90, audio: true,
+    format: "H.264/AAC progressive MP4", source: progressiveSource, height: 90, audio: true,
     probe: {
       video: { frameRate: 25, bitrate: 34848 },
       audio: { channels: "1", sampleRate: 44100, bitrate: 65009 },
@@ -240,10 +307,72 @@ const mseClips = selectedBrowser ? [
   { format: "H.264/AAC DASH", source: "/mse/dash.mpd", height: 90, audio: true, probe: adaptiveProbe },
 ] : [{ format: "AV1 progressive MP4", source: "/av1.mp4", height: 96, audio: false }];
 
-for (const clip of mseClips) {
-  test(`${browserName} plays ${clip.format} through MSE from a trusted click`, { skip }, async (context) => {
-    await playMseFromClick(clip, context);
-  });
+const modes = parity ? [defaultMode, ...parityModes] : [defaultMode];
+for (const mode of modes) {
+  const results = new Map();
+  playbackResults.set(mode.name, results);
+  for (const clip of mseClips) {
+    const label = mode === defaultMode ? browserName : `${browserName} (${mode.name})`;
+    test(`${label} plays ${clip.format} through MSE from a trusted click`, { skip }, async (context) => {
+      results.set(clip.source, "failed");
+      await playMseFromClick(clip, context, mode);
+      results.set(clip.source, "passed");
+    });
+  }
+}
+
+after(async () => {
+  if (skip || (!android && !desktopBrowsers.has(browserName))) {
+    return;
+  }
+  const result = {
+    schema: 1,
+    browser: browserName,
+    version: browserVersion,
+    platform: android ? "android" : process.platform,
+    commit: process.env.GITHUB_SHA ?? null,
+    runId: process.env.GITHUB_RUN_ID ?? null,
+    runAttempt: process.env.GITHUB_RUN_ATTEMPT ?? null,
+  };
+  const fixtureResults = (mode) => mseClips.map(({ source, format }) => ({
+    source,
+    format,
+    status: playbackResults.get(mode.name).get(source) ?? "not-run",
+  }));
+  if (resultOutput && !threadedFailureDrill) {
+    await writeResult(resultOutput, { ...result, fixtures: fixtureResults(defaultMode) });
+  }
+  if (parity && parityOutput) {
+    await writeResult(parityOutput, {
+      ...result,
+      modes: modes.map((mode) => ({ ...mode, fixtures: fixtureResults(mode) })),
+    });
+  }
+  if (threadedFailureDrill) {
+    assert.ok(threadedFixtureRequestRejected, "The threaded progressive MP4 did not receive the seeded HTTP 404");
+    assert.ok(threadedFixtureNotFound, "The player did not report LUX-1006 for the threaded progressive MP4");
+    for (const mode of modes) {
+      const expected = mseClips.map(({ source }) => ({
+        source,
+        status: mode.threaded && source === progressiveSource ? "failed" : "passed",
+      }));
+      const actual = fixtureResults(mode).map(({ source, status }) => ({ source, status }));
+      assert.deepEqual(actual, expected, `${mode.name}: unexpected threaded failure drill results`);
+    }
+    const threadedMode = modes.find((mode) => mode.threaded);
+    const trace = await stat(playbackTracePath(threadedMode, progressiveSource));
+    assert.ok(trace.size > 0, "The threaded progressive MP4 trace is empty");
+  }
+});
+
+async function writeResult(directory, result) {
+  await mkdir(directory, { recursive: true });
+  await writeFile(resolve(directory, `${browserName}.json`), `${JSON.stringify(result, null, 2)}\n`);
+}
+
+function playbackTracePath(mode, source) {
+  const label = mode === defaultMode ? browserName : `${browserName}-${mode.name}`;
+  return resolve(traceOutput, `${label}-${basename(source)}.zip`);
 }
 
 function observeMsePlayback() {
@@ -315,13 +444,15 @@ async function assertOutputPolicy(page, source, probe, context) {
   context.diagnostic(JSON.stringify(decisions[0]));
 }
 
-async function playMseFromClick({ source, height, audio, sync, probe }, context) {
+async function playMseFromClick({ source, height, audio, sync, probe }, context, mode) {
   let tracePath;
-  if (traceOutput && !android) {
+  if (traceOutput) {
     await mkdir(traceOutput, { recursive: true });
-    tracePath = resolve(traceOutput, `${browserName}-${basename(source)}.zip`);
+    tracePath = playbackTracePath(mode, source);
   }
-  const { page, failures, close } = await openEngine({}, source, observeMsePlayback, { tracePath });
+  const injectFailure = threadedFailureDrill && mode.threaded && source === progressiveSource;
+  const fixtureSource = injectFailure ? `${source}?wasm=threaded` : source;
+  const { page, failures, close } = await openEngine({}, fixtureSource, observeMsePlayback, { tracePath, mode });
   let passed = false;
   try {
     await page.waitForFunction(() => {
@@ -334,6 +465,9 @@ async function playMseFromClick({ source, height, audio, sync, probe }, context)
       const video = element.videoElement;
       return { muted: video.muted, paused: video.paused, error: video.error?.message ?? player.error?.message ?? null, playCalls: globalThis.playCalls };
     });
+    if (injectFailure) {
+      threadedFixtureNotFound = beforeClick.error?.startsWith("LUX-1006:") === true;
+    }
     assert.deepEqual(beforeClick, { muted: false, paused: true, error: null, playCalls: [] });
     const play = page.getByRole("button", { name: "Play", exact: true });
     if (android) {
@@ -557,6 +691,138 @@ test("Chromium enters picture-in-picture by TV remote and restores inline contro
     assert.equal(await button.getAttribute("aria-pressed"), "false");
     assert.deepEqual(await fixture(page, "[element.videoElement.paused, element.videoElement.ended, element.videoElement.error, player.error, ...globalThis.fixture.errors]"),
       [false, false, null, null]);
+    assert.deepEqual(failures, []);
+  } finally {
+    await close();
+  }
+});
+
+test("Chromium enters picture-in-picture by touch in a compact phone player", { skip: skipChromium }, async () => {
+  const { page, failures, close } = await openEngine({ "ui.controls.auto_hide_ms": 60000 }, "/switch/master.m3u8", undefined, {
+    width: 140,
+    contextOptions: { ...demoContextOptions("android"), reducedMotion: "reduce" },
+  });
+  try {
+    await page.evaluate(() => { document.documentElement.dataset.luxDensity = "phone"; });
+    await ready(page);
+    const root = page.locator("lux-player [part=root]");
+    assert.equal(await root.getAttribute("data-layout"), "mobile");
+    const play = page.getByRole("button", { name: "Play", exact: true });
+    const pause = page.getByRole("button", { name: "Pause", exact: true });
+    await play.tap();
+    await page.waitForFunction(() => globalThis.fixture.element.videoElement.currentTime > 0.1);
+
+    const button = page.getByRole("button", { name: "Picture in picture", exact: true });
+    await button.waitFor();
+    const bounds = await root.boundingBox();
+    const target = await button.boundingBox();
+    assert.ok(target.width >= 48 && target.height >= 48, JSON.stringify(target));
+    assert.ok(target.x >= bounds.x && target.x + target.width <= bounds.x + bounds.width &&
+      target.y >= bounds.y && target.y + target.height <= bounds.y + bounds.height,
+    JSON.stringify({ target, bounds }));
+    await button.tap();
+    await page.waitForFunction(() => {
+      const { element } = globalThis.fixture;
+      return element.shadowRoot.pictureInPictureElement === element.videoElement
+        && element.shadowRoot.querySelector("[part=root]").dataset.presentation === "picture_in_picture";
+    });
+    await pause.waitFor({ state: "hidden" });
+    const pipTime = await fixture(page, "element.videoElement.currentTime");
+    await page.waitForFunction((time) => globalThis.fixture.element.videoElement.currentTime > time, pipTime);
+
+    await page.evaluate(() => document.exitPictureInPicture());
+    await page.waitForFunction(() => {
+      const { element } = globalThis.fixture;
+      return element.shadowRoot.pictureInPictureElement === null
+        && element.shadowRoot.querySelector("[part=root]").dataset.presentation === "inline";
+    });
+    assert.equal(await root.getAttribute("data-pip-suspended"), null);
+    assert.equal(await fixture(page, "element.videoElement.paused || element.videoElement.ended"), false);
+    await pause.tap();
+    await page.waitForFunction(() => globalThis.fixture.element.videoElement.paused);
+    await button.waitFor();
+    assert.equal(await button.getAttribute("aria-pressed"), "false");
+    assert.deepEqual(await fixture(page, "[element.videoElement.error, player.error, ...globalThis.fixture.errors]"),
+      [null, null]);
+    assert.deepEqual(failures, []);
+  } finally {
+    await close();
+  }
+});
+
+test("Chromium routes the automatic Media Session action through the player", { skip: skipChromium }, async () => {
+  const { page, failures, close } = await openEngine({ "ui.pip.auto_enter": true }, "/mse/hls-fmp4.m3u8", () => {
+    const session = navigator.mediaSession;
+    const setActionHandler = session.setActionHandler.bind(session);
+    session.setActionHandler = (action, handler) => {
+      setActionHandler(action, handler);
+      if (action === "enterpictureinpicture") {
+        globalThis.pipAction = handler;
+      }
+    };
+  });
+  try {
+    await ready(page);
+    await page.waitForFunction(() => typeof globalThis.pipAction === "function");
+    await page.evaluate(async () => {
+      const { LuxUiEffect, LuxUiPresentation } = await import("/web/lux_ui.mjs");
+      const button = document.createElement("button");
+      button.textContent = "Deliver Media Session action";
+      button.addEventListener("click", () => globalThis.pipAction({
+        action: "enterpictureinpicture", enterPictureInPictureReason: "contentoccluded",
+      }));
+      document.body.append(button);
+      globalThis.pipRequests = 0;
+      globalThis.fixture.element.addEventListener("uieffect", ({ detail }) => {
+        if (detail.kind === LuxUiEffect.REQUEST_PRESENTATION
+          && detail.presentation === LuxUiPresentation.PICTURE_IN_PICTURE) {
+          globalThis.pipRequests += 1;
+        }
+      });
+    });
+    const action = page.getByRole("button", { name: "Deliver Media Session action" });
+    await action.click();
+    assert.equal(await page.evaluate(() => globalThis.pipRequests), 0);
+    await startPlayback(page, 0.1);
+    await action.click();
+    await page.waitForFunction(() => {
+      const { element } = globalThis.fixture;
+      return element.shadowRoot.pictureInPictureElement === element.videoElement
+        && element.shadowRoot.querySelector(".root").hasAttribute("data-pip-suspended");
+    });
+    assert.equal(await page.evaluate(() => globalThis.pipRequests), 1);
+    await page.evaluate(() => document.exitPictureInPicture());
+    await page.waitForFunction(() => !globalThis.fixture.element.shadowRoot.querySelector(".root").hasAttribute("data-pip-suspended"));
+    await fixture(page, "element.remove()");
+    assert.equal(await page.evaluate(() => globalThis.pipAction), null);
+    assert.deepEqual(await fixture(page, "globalThis.fixture.errors"), []);
+    assert.deepEqual(failures, []);
+  } finally {
+    await close();
+  }
+});
+
+test("WebKit clears and restores its native automatic picture-in-picture opt-in", {
+  skip: skip || (browserName !== "webkit" && "WebKit automatic picture-in-picture attribute"),
+}, async (t) => {
+  const { page, failures, close } = await openEngine({ "ui.pip.auto_enter": true }, "/mse/hls-fmp4.m3u8");
+  try {
+    await ready(page);
+    const exposesAutoPip = await fixture(page, '"autoPictureInPicture" in element.videoElement');
+    const canEnterPip = await fixture(page, 'document.pictureInPictureEnabled === true && typeof element.videoElement.requestPictureInPicture === "function"');
+    if (!exposesAutoPip || !canEnterPip) {
+      t.skip("This WebKit host does not expose the automatic PiP opt-in");
+      return;
+    }
+    const nativeOptIn = () => fixture(page,
+      '[element.videoElement.autoPictureInPicture, element.videoElement.hasAttribute("autopictureinpicture")]');
+    assert.deepEqual(await nativeOptIn(), [true, true]);
+    await fixture(page, "element.remove()");
+    assert.deepEqual(await nativeOptIn(), [false, false]);
+    await fixture(page, "document.body.append(element)");
+    assert.deepEqual(await nativeOptIn(), [true, true]);
+    await fixture(page, "element.detachPlayer()");
+    assert.deepEqual(await nativeOptIn(), [false, false]);
     assert.deepEqual(failures, []);
   } finally {
     await close();
@@ -863,18 +1129,24 @@ test("on the tv layout the shared playback controls are reachable with arrows an
   }
 });
 
-test(`${browserName} reaches Statistics by TV remote with picture-in-picture disabled`, { skip: skipDesktop }, async () => {
+test(`${browserName} operates the TV toolbar by remote with picture-in-picture disabled`, { skip: skipDesktop }, async () => {
   const { page, failures, close } = await openEngine({
     "ui.keyboard_shortcuts.enabled": false,
     "ui.spatial_navigation": "on",
     "ui.pip.enabled": false,
+    "ui.controls.seek_step_ms": 500,
   }, "/mse/hls-fmp4.m3u8");
   try {
+    page.setDefaultTimeout(10000);
     await ready(page);
+    const root = page.locator("lux-player [part=root]");
+    const play = page.getByRole("button", { name: "Play", exact: true });
+    const mute = page.locator("lux-player [data-control=mute]");
     const stats = page.getByRole("button", { name: "Statistics" });
     const focus = page.locator(":focus");
     const volume = page.locator("lux-player [data-control=volume]");
     const settings = page.getByRole("button", { name: "Settings" });
+    const fullscreen = page.locator("lux-player [data-control=fullscreen]");
     const seek = page.locator("lux-player [data-control=seek_bar]");
     const overlay = page.locator("lux-player [part=stats]");
     const waitForFocus = (control) => control.and(focus).waitFor({ timeout: 3000 });
@@ -884,10 +1156,30 @@ test(`${browserName} reaches Statistics by TV remote with picture-in-picture dis
     };
 
     await seek.and(page.locator(":enabled")).waitFor({ timeout: 10000 });
-    await page.locator("lux-player [part=root]").focus();
-    await arrow("ArrowRight", page.getByRole("button", { name: "Play", exact: true }));
-    await arrow("ArrowRight", page.getByRole("button", { name: "Mute", exact: true }));
+    assert.equal(await root.getAttribute("data-layout"), "tv");
+    await root.focus();
+    await arrow("ArrowRight", play);
+    const pause = page.getByRole("button", { name: "Pause", exact: true });
+    await page.keyboard.press("Enter");
+    await waitForFocus(pause);
+    await page.waitForFunction(() => globalThis.fixture.element.videoElement.currentTime > 0.1);
+    await page.keyboard.press("Enter");
+    await waitForFocus(play);
+    await page.waitForFunction(() => globalThis.fixture.element.videoElement.paused);
+    await arrow("ArrowRight", mute);
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(() => globalThis.fixture.player.muted);
+    await waitForFocus(mute);
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(() => !globalThis.fixture.player.muted);
+
     await arrow("ArrowRight", volume);
+    const initialVolume = await fixture(page, "player.volume");
+    await arrow("ArrowDown", volume);
+    await page.waitForFunction((initial) => globalThis.fixture.player.volume < initial, initialVolume);
+    await arrow("ArrowUp", volume);
+    await page.waitForFunction((initial) => globalThis.fixture.player.volume === initial, initialVolume);
+
     await arrow("ArrowRight", stats);
     await page.keyboard.press("Enter");
     await overlay.waitFor();
@@ -903,7 +1195,135 @@ test(`${browserName} reaches Statistics by TV remote with picture-in-picture dis
     await overlay.waitFor({ state: "hidden" });
     assert.equal(await stats.getAttribute("aria-pressed"), "false");
     await arrow("ArrowUp", seek);
-    await arrow("ArrowDown", page.getByRole("button", { name: "Play", exact: true }));
+    await page.evaluate(() => {
+      const { element } = globalThis.fixture;
+      const video = element.videoElement;
+      const start = video.currentTime;
+      video.addEventListener("seeked", () => {
+        globalThis.fixture.remoteSeek = { start, end: video.currentTime, duration: video.duration };
+      }, { once: true });
+    });
+    await arrow("ArrowRight", seek);
+    await page.waitForFunction(() => globalThis.fixture.remoteSeek !== undefined);
+    const { start, end, duration } = await fixture(page, "globalThis.fixture.remoteSeek");
+    assert.ok(end > start + 0.2 && end < duration - 0.1,
+      `The remote seek must advance within the clip: ${start} to ${end} of ${duration} s`);
+    assert.equal(await fixture(page, "element.videoElement.paused"), true);
+    await arrow("ArrowDown", play);
+    for (const control of [mute, volume, stats, settings, fullscreen]) {
+      await arrow("ArrowRight", control);
+    }
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(() => {
+      const { element } = globalThis.fixture;
+      return document.fullscreenElement === element
+        && element.shadowRoot.querySelector(".root").dataset.presentation === "fullscreen";
+    });
+    await waitForFocus(fullscreen);
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(() => document.fullscreenElement === null
+      && globalThis.fixture.element.shadowRoot.querySelector(".root").dataset.presentation === "inline");
+    await waitForFocus(fullscreen);
+    assert.deepEqual(await fixture(page, "globalThis.fixture.errors"), []);
+    assert.deepEqual(failures, []);
+  } finally {
+    await close();
+  }
+});
+
+function disableFullscreen() {
+  Object.defineProperty(document, "fullscreenEnabled", { value: false });
+  Object.defineProperty(document, "webkitFullscreenEnabled", { value: false });
+  Object.defineProperty(HTMLVideoElement.prototype, "webkitEnterFullscreen", { value: undefined });
+}
+
+for (const shortcuts of [true, false]) {
+  test(`${browserName} skips unavailable fullscreen in TV navigation with shortcuts ${shortcuts ? "on" : "off"}`, {
+    skip: skipDesktop,
+  }, async () => {
+    const { page, failures, close } = await openEngine({
+      "ui.keyboard_shortcuts.enabled": shortcuts,
+      "ui.spatial_navigation": "on",
+      "ui.pip.enabled": false,
+    }, "/mse/hls-fmp4.m3u8", disableFullscreen);
+    try {
+      await ready(page);
+      assert.equal(await fixture(page, "element.fullscreenMode"), null);
+      const root = page.locator("lux-player [part=root]");
+      const play = page.getByRole("button", { name: "Play", exact: true });
+      const stats = page.getByRole("button", { name: "Statistics" });
+      const settings = page.getByRole("button", { name: "Settings" });
+      const focus = page.locator(":focus");
+      const arrow = async (key, control) => {
+        await page.keyboard.press(key);
+        await control.and(focus).waitFor({ timeout: 3000 });
+      };
+      await page.locator("lux-player [data-control=fullscreen]").waitFor({ state: "hidden" });
+      await root.focus();
+      await arrow("ArrowRight", play);
+      await arrow("ArrowRight", page.getByRole("button", { name: "Mute", exact: true }));
+      await arrow("ArrowRight", page.locator("lux-player [data-control=volume]"));
+      await arrow("ArrowRight", stats);
+      await arrow("ArrowRight", settings);
+      await arrow("ArrowRight", settings);
+      await page.evaluate(() => new Promise((frame) => requestAnimationFrame(frame)));
+      assert.equal(await fixture(page, 'element.ui.section("focus").target'), "settings");
+      await arrow("ArrowLeft", stats);
+      assert.deepEqual(await fixture(page, "globalThis.fixture.errors"), []);
+      assert.deepEqual(failures, []);
+    } finally {
+      await close();
+    }
+  });
+}
+
+test(`${browserName} starts TV focus past reordered unavailable fullscreen`, { skip: skipDesktop }, async () => {
+  const { page, failures, close } = await openEngine({
+    "ui.spatial_navigation": "on",
+    "ui.keyboard_shortcuts.enabled": false,
+    "ui.pip.enabled": false,
+    "ui.controls.order": ["fullscreen", "settings"],
+    "ui.controls.hidden": ["seek_bar", "play_pause", "mute", "volume"],
+  }, "/mse/hls-fmp4.m3u8", disableFullscreen);
+  try {
+    await ready(page);
+    await page.locator("lux-player [part=root]").focus();
+    await page.keyboard.press("ArrowRight");
+    await page.getByRole("button", { name: "Settings" }).and(page.locator(":focus")).waitFor({ timeout: 3000 });
+    assert.equal(await fixture(page, 'element.ui.section("focus").target'), "settings");
+    assert.deepEqual(failures, []);
+  } finally {
+    await close();
+  }
+});
+
+test(`${browserName} moves keyboard focus past reordered unavailable fullscreen`, { skip: skipDesktop }, async () => {
+  const { page, failures, close } = await openEngine({
+    "ui.spatial_navigation": "off",
+    "ui.controls.order": ["fullscreen", "settings"],
+  }, "/mse/hls-fmp4.m3u8", disableFullscreen);
+  try {
+    await ready(page);
+    const volume = page.locator("lux-player [data-control=volume]");
+    const settings = page.getByRole("button", { name: "Settings" });
+    const focus = page.locator(":focus");
+    await volume.focus();
+    await page.waitForFunction(() => globalThis.fixture.element.ui.section("focus").target === "volume");
+    await page.keyboard.press("ArrowRight");
+    await settings.and(focus).waitFor({ timeout: 3000 });
+    await page.keyboard.press("ArrowLeft");
+    await volume.and(focus).waitFor({ timeout: 3000 });
+
+    await fixture(page, 'player.setSetting("ui.controls.hidden", ["play_pause", "mute", "volume"])');
+    const seek = page.getByRole("slider", { name: "Seek" });
+    await seek.focus();
+    await page.waitForFunction(() => {
+      const focusSection = globalThis.fixture.element.ui.section("focus");
+      return focusSection.target === "seek_bar"
+        && focusSection.edges.some(({ id, down }) => id === "seek_bar" && down === "fullscreen");
+    });
+    await page.keyboard.press("ArrowDown");
+    await settings.and(focus).waitFor({ timeout: 3000 });
     assert.deepEqual(await fixture(page, "globalThis.fixture.errors"), []);
     assert.deepEqual(failures, []);
   } finally {
@@ -1160,6 +1580,30 @@ test(`${browserName} keeps compact inline phone controls reachable by touch`, {
     }
     assert.ok(controlsBox.y - rootBox.y >= touchSize, "The toolbar must leave a touch target on the video surface");
 
+    await page.evaluate(() => {
+      const { player } = globalThis.fixture;
+      const url = new URL("/captions.vtt", location.href).href;
+      globalThis.fixture.captions = player.addTextTrackFromUrl(url, 1, "English captions", "en");
+    });
+    const settings = page.getByRole("button", { name: "Settings" });
+    const menu = page.getByRole("menu");
+    await settings.tap();
+    await menu.getByRole("menuitem", { name: "Captions" }).tap();
+    await menu.getByRole("menuitemradio", { name: "English captions" }).tap();
+    await menu.waitFor({ state: "detached" });
+    await page.waitForFunction(() => globalThis.fixture.captions.mode === 2);
+    const cue = root.locator("[data-caption-cue]");
+    await cue.waitFor({ state: "visible" });
+    assert.equal(await cue.textContent(), "WebVTT sidecar caption");
+
+    await settings.tap();
+    await menu.getByRole("menuitem", { name: "Captions" }).tap();
+    assert.equal(await menu.getByRole("menuitemradio", { name: "English captions" }).getAttribute("aria-checked"), "true");
+    await menu.getByRole("menuitemradio", { name: "Off", exact: true }).tap();
+    await menu.waitFor({ state: "detached" });
+    await page.waitForFunction(() => globalThis.fixture.captions.mode === 0);
+    await cue.waitFor({ state: "detached" });
+
     const play = page.getByRole("button", { name: "Play", exact: true });
     await play.tap();
     await page.waitForFunction(() => globalThis.fixture.element.videoElement.currentTime > 0.1);
@@ -1172,8 +1616,22 @@ test(`${browserName} keeps compact inline phone controls reachable by touch`, {
       return Math.abs(element.videoElement.currentTime / player.duration - 0.5) < 0.04;
     });
 
-    await page.getByRole("button", { name: "Settings" }).tap();
-    const menu = page.getByRole("menu");
+    const mute = page.getByRole("button", { name: "Mute" });
+    await mute.tap();
+    await page.waitForFunction(() => globalThis.fixture.player.muted);
+    await mute.tap();
+    await page.waitForFunction(() => !globalThis.fixture.player.muted);
+    const volume = page.getByRole("slider", { name: "Volume" });
+    await volume.tap();
+    await page.waitForFunction(() => Math.abs(globalThis.fixture.player.volume - 0.5) < 0.1);
+    const statistics = page.getByRole("button", { name: "Statistics" });
+    const panel = root.locator("[part=stats]");
+    await statistics.tap();
+    await panel.waitFor();
+    await statistics.tap();
+    await panel.waitFor({ state: "hidden" });
+
+    await settings.tap();
     await menu.getByRole("menuitem", { name: "Speed" }).tap();
     await menu.getByRole("menuitemradio", { name: "1.5×", exact: true }).tap();
     await menu.waitFor({ state: "detached" });

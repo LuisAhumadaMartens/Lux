@@ -10023,6 +10023,34 @@ class ForcedSwitchHarness {
 
   void KeepSelectedRendition() { switching_ = false; }
 
+  void SwitchWhileFirstGroupIsPartlyBuffered() {
+    ReleaseInits();
+    ASSERT_EQ(transport_->ReleaseNext(), "https://cdn.example/low/0.m4s");
+    environment_.RunUntilIdle();
+    StartPlayback();
+    ASSERT_GT(Samples().size(), 0U);
+    ASSERT_LT(Samples().size(), kSwitchFramesPerSegment);
+    runner_->PostTask([&] {
+      ASSERT_GT(source_->QueuedVideoContinuation(), 0U);
+      port_->LatestPlayer()->SetMediaTime(
+          penumbra::MediaTime::FromMilliseconds(kSwitchSegmentMs - 100));
+      ASSERT_TRUE(machine_->SelectVideoTrack(
+          manifest::DashTrackId("v", renditions_.at(1).id).Value()));
+    });
+    environment_.RunUntilIdle();
+    Grant(PositionBefore(1));
+    ASSERT_EQ(Samples().size(), kSwitchFramesPerSegment);
+    const std::string next_segment = "https://cdn.example/high/1.m4s";
+    while (transport_->NextUrl() != next_segment) {
+      ASSERT_TRUE(transport_->NextUrl().ends_with("init.mp4"));
+      transport_->ReleaseNext();
+      environment_.RunUntilIdle();
+    }
+    transport_->ReleaseNext();
+    environment_.RunUntilIdle();
+    Grant(PositionBefore(2));
+  }
+
   bool PlayAllSegments() {
     for (size_t segment = 0; segment < kSwitchSegments; ++segment) {
       if (segment > 0) {
@@ -10250,6 +10278,24 @@ void ExpectForcedSwitchKeepsTheTimeline(
   EXPECT_EQ(std::count(events.begin(), events.end(), "error"), 0);
   EXPECT_EQ(std::count(events.begin(), events.end(), "stalled"), 0);
   ExpectSwitchedSamples(harness.Samples(), renditions);
+}
+
+TEST(AdaptiveSourceTest, VideoRestartPreservesTheUndeliveredEndOfTheOldGroup) {
+  auto transport = std::make_shared<RoutingTransport>();
+  const auto renditions = LoadSwitchRenditions(*transport);
+  ASSERT_EQ(renditions.size(), 2U);
+  ForcedSwitchHarness harness(transport, renditions, manifest::Protocol::kDash,
+                              SwitchContainer::kFmp4);
+  ASSERT_TRUE(harness.Start());
+  ASSERT_NO_FATAL_FAILURE(harness.SwitchWhileFirstGroupIsPartlyBuffered());
+  const auto samples = harness.Samples();
+  ASSERT_EQ(samples.size(), 2 * kSwitchFramesPerSegment);
+  for (size_t index = 0; index < samples.size(); ++index) {
+    SCOPED_TRACE(index);
+    const auto& rendition = renditions.at(index / kSwitchFramesPerSegment);
+    EXPECT_EQ(samples[index].pts.value, rendition.golden.at(index).pts);
+    EXPECT_EQ(samples[index].data.size(), rendition.golden.at(index).size);
+  }
 }
 
 TEST(AdaptiveSourceTest, ForcedSwitchAtEverySegmentBoundaryKeepsTheTimeline) {
@@ -10927,6 +10973,71 @@ void AddSwitchMedia(ManualTransport& transport, std::string_view rendition,
   absl::StrAppend(&playlist, "#EXT-X-ENDLIST\n");
   transport.Add(absl::StrCat(kSwitchBaseUrl, rendition, "/index.m3u8"),
                 {playlist.begin(), playlist.end()});
+}
+
+TEST(AdaptiveSourceStartupTest, SecondVideoRequestWaitsForThePortDisplay) {
+  class ViewportSink final : public RecordingSink {
+   public:
+    std::optional<AdaptationLimits> StartupAdaptationLimits() override {
+      if (!opened) {
+        return std::nullopt;
+      }
+      AdaptationLimits limits;
+      limits.output.display_width = 160;
+      limits.output.display_height = 90;
+      return limits;
+    }
+  };
+
+  base::TestTaskEnvironment environment;
+  auto config = MakeConfig(environment);
+  auto presentation = manifest::ParseDashMpd(
+      ForcedSwitchManifest({"high", "low"}, kSwitchSegments),
+      config.manifest_url);
+  ASSERT_TRUE(presentation.ok()) << presentation.status();
+  auto period = *presentation->periods.front();
+  manifest::SwitchingSet audio;
+  audio.id = manifest::SwitchingSetId("audio");
+  audio.type = penumbra::StreamType::kAudio;
+  audio.tracks.push_back(MakeAudioTrack("audio"));
+  period.switching_sets.push_back(manifest::Freeze(std::move(audio)));
+  presentation->periods.front() = manifest::Freeze(std::move(period));
+  config.presentation =
+      std::make_shared<const manifest::Presentation>(*std::move(presentation));
+  auto transport = std::make_shared<ManualTransport>();
+  LoadSwitchRenditions(*transport);
+  const std::string audio_url = "https://cdn.example/segment0.m4s";
+  transport->Add(audio_url, ReadFixture("abr_audio_en.m4a"));
+  config.transport = transport;
+  config.fetch.max_media_requests_per_stream = 3;
+  config.fetch.link_min_sample_bytes = 1'048'576;
+  StartOnTheFirstRendition(config);
+  const auto runner = config.runner;
+  auto created = AdaptiveSource::Create(std::move(config));
+  ASSERT_TRUE(created.ok()) << created.status();
+  auto source = *std::move(created);
+  auto sink = std::make_shared<ViewportSink>();
+  runner->PostTask([&] { source->Open(sink); });
+  environment.RunUntilIdle();
+
+  ASSERT_EQ(transport->ReleaseNext(), "https://cdn.example/high/init.mp4");
+  environment.RunUntilIdle();
+  ASSERT_EQ(transport->ReleaseNext(), SwitchMediaUrl("high", 0));
+  environment.RunUntilIdle();
+  EXPECT_FALSE(sink->opened);
+  EXPECT_EQ(transport->PendingUrls(), (std::vector<std::string>{audio_url}));
+
+  ASSERT_EQ(transport->ReleaseNext(), audio_url);
+  environment.RunUntilIdle();
+  EXPECT_TRUE(sink->opened);
+  EXPECT_FALSE(sink->error.has_value());
+  const auto pending = transport->PendingUrls();
+  EXPECT_NE(std::ranges::find(pending, SwitchMediaUrl("low", 1)),
+            pending.end());
+  EXPECT_EQ(std::ranges::find(pending, SwitchMediaUrl("high", 1)),
+            pending.end());
+  runner->PostTask([&] { source->Close(); });
+  environment.RunUntilIdle();
 }
 
 void ExpectAutomaticSwitchPreservesSampleTimeline(

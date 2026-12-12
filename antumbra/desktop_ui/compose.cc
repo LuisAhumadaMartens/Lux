@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "lux/desktop_ui/animation.h"
+#include "lux/desktop_ui/caption_fonts.h"
 #include "lux/desktop_ui/draw_list.h"
 #include "lux/desktop_ui/generated/icon_ids.h"
 #include "lux/desktop_ui/geometry.h"
@@ -167,12 +168,14 @@ struct CaptionRun {
   ShapedText shaped;
   float size = 0;
   Rgba colour;
+  bool underline = false;
 };
 
 struct CaptionLine {
   std::vector<CaptionRun> runs;
   float width = 0;
   float height = 0;
+  float extra_depth = 0;
 };
 
 struct CaptionPaint {
@@ -226,14 +229,6 @@ bool IsCaptionSpace(char character) {
   return character == ' ' || character == '\t';
 }
 
-void AppendShaped(CaptionPaint& paint, ShapedText shaped, float size,
-                  const Rgba& colour) {
-  CaptionLine& line = paint.lines.back();
-  line.width += shaped.advance * size;
-  line.height = std::max(line.height, size);
-  line.runs.push_back({std::move(shaped), size, colour});
-}
-
 struct WrapPiece {
   ShapedText shaped;
   float width = 0;
@@ -241,21 +236,45 @@ struct WrapPiece {
 };
 
 struct SegmentStyle {
+  const CaptionFonts::Face* face = nullptr;
   const TextShaper* shaper = nullptr;
   TextDirection direction = TextDirection::kLeftToRight;
   float size = 0;
   Rgba colour;
   float max_width = 0;
+  bool underline = false;
+
+  [[nodiscard]] ShapedText Shape(std::string_view text) const {
+    return face == nullptr ? shaper->Shape(text, direction)
+                           : face->Shape(text, direction, *shaper);
+  }
 };
 
+void AppendShaped(CaptionPaint& paint, ShapedText shaped,
+                  const SegmentStyle& style) {
+  CaptionLine& line = paint.lines.back();
+  line.width += shaped.advance * style.size;
+  line.height = std::max(line.height, style.size);
+  if (style.underline && shaped.advance > 0) {
+    line.extra_depth = std::max(
+        line.extra_depth,
+        style.size * (kCaptionUnderlineOffset + kCaptionUnderlineThickness));
+  }
+  line.runs.push_back({.shaped = std::move(shaped),
+                       .size = style.size,
+                       .colour = style.colour,
+                       .underline = style.underline});
+}
+
 void AppendSegment(CaptionPaint& paint, std::string_view text,
-                   const SegmentStyle& style) {
-  ShapedText whole = style.shaper->Shape(text, style.direction);
+                   SegmentStyle style) {
+  ShapedText whole = style.Shape(text);
   if (paint.lines.back().width + (whole.advance * style.size) <=
       style.max_width) {
-    AppendShaped(paint, std::move(whole), style.size, style.colour);
+    AppendShaped(paint, std::move(whole), style);
     return;
   }
+  style.direction = whole.direction;
   std::vector<WrapPiece> pending;
   float used = paint.lines.back().width;
   bool skip_spaces = false;
@@ -264,7 +283,7 @@ void AppendSegment(CaptionPaint& paint, std::string_view text,
       std::ranges::reverse(pending);
     }
     for (WrapPiece& piece : pending) {
-      AppendShaped(paint, std::move(piece.shaped), style.size, style.colour);
+      AppendShaped(paint, std::move(piece.shaped), style);
     }
     pending.clear();
   };
@@ -284,8 +303,7 @@ void AppendSegment(CaptionPaint& paint, std::string_view text,
     while (end < text.size() && IsCaptionSpace(text[end]) == space) {
       ++end;
     }
-    ShapedText piece = style.shaper->Shape(
-        text.substr(position, end - position), style.direction);
+    ShapedText piece = style.Shape(text.substr(position, end - position));
     const float width = piece.advance * style.size;
     position = end;
     if (space) {
@@ -308,13 +326,29 @@ void AppendSegment(CaptionPaint& paint, std::string_view text,
   flush();
 }
 
+const CaptionFonts::Face* AttachedFaceForRun(
+    const FrameInput& input, const umbra::player::StyledTextRun& run,
+    bool is_ass) {
+  if (!is_ass || input.caption_fonts == nullptr ||
+      input.caption_preferences.font_family.has_value()) {
+    return nullptr;
+  }
+  const auto* face =
+      input.caption_fonts->Match(run.font_family, run.bold, run.italic);
+  return face != nullptr && face->SupportsRun(run.text) ? face : nullptr;
+}
+
 CaptionPaint ShapeCaption(const umbra::player::TextCue& cue,
                           const CaptionPaintContext& context, double media_time,
                           float max_width, double run_size_factor) {
   const float minimum_height = context.style->font_caption * context.scale;
-  const TextDirection direction = cue.right_to_left
-                                      ? TextDirection::kRightToLeft
-                                      : TextDirection::kLeftToRight;
+  const bool is_ass =
+      cue.ass_placement != umbra::player::AssCuePlacement::kNotAss;
+  TextDirection direction =
+      is_ass ? TextDirection::kAuto : TextDirection::kLeftToRight;
+  if (cue.right_to_left) {
+    direction = TextDirection::kRightToLeft;
+  }
   CaptionPaint paint;
   paint.opacity = CaptionOpacity(cue, media_time);
   paint.lines.emplace_back();
@@ -330,12 +364,14 @@ CaptionPaint ShapeCaption(const umbra::player::TextCue& cue,
       continue;
     }
     const SegmentStyle style{
+        .face = AttachedFaceForRun(*context.input, run, is_ass),
         .shaper = context.input->shaper,
         .direction = direction,
         .size = static_cast<float>(requested_size),
         .colour = CaptionRunColour(run, *context.style,
                                    context.input->caption_preferences),
-        .max_width = max_width};
+        .max_width = max_width,
+        .underline = run.underline};
     std::string_view remaining = run.text;
     while (true) {
       const std::size_t end = remaining.find('\n');
@@ -349,8 +385,14 @@ CaptionPaint ShapeCaption(const umbra::player::TextCue& cue,
   }
   for (CaptionLine& line : paint.lines) {
     line.height = std::max(line.height, minimum_height);
+    if (line.extra_depth > 0) {
+      const float baseline =
+          line.height * context.input->shaper->Metrics().ascent;
+      line.extra_depth =
+          std::max(0.0F, baseline + line.extra_depth - line.height);
+    }
     paint.size.width = std::max(paint.size.width, line.width);
-    paint.size.height += line.height;
+    paint.size.height += line.height + line.extra_depth;
   }
   return paint;
 }
@@ -536,15 +578,24 @@ void PaintCaptionGlyphs(DrawList* list, const CaptionItem& item,
         shift = Point{layer->direction.x * thickness,
                       layer->direction.y * thickness};
       }
+      const Rgba faded = Scaled(colour, paint.opacity);
+      if (run.underline && run.shaped.advance > 0) {
+        list->FillRoundedRect(
+            Rect{glyph_x + shift.x,
+                 baseline + (run.size * kCaptionUnderlineOffset) + shift.y,
+                 run.shaped.advance * run.size,
+                 run.size * kCaptionUnderlineThickness},
+            0.0F, faded);
+      }
       for (const ShapedGlyph& glyph : run.shaped.glyphs) {
         list->DrawGlyph(glyph.glyph,
                         Point{glyph_x + (glyph.x_offset * run.size) + shift.x,
                               baseline - (glyph.y_offset * run.size) + shift.y},
-                        run.size, Scaled(colour, paint.opacity));
+                        run.size, faded, glyph.face_id);
         glyph_x += glyph.x_advance * run.size;
       }
     }
-    line_y += line.height;
+    line_y += line.height + line.extra_depth;
   }
 }
 
@@ -749,7 +800,10 @@ class Painter {
       : input_(input),
         style_(StyleOf(*input.tokens)),
         view_model_(input.view_model),
-        layout_(input.layout) {}
+        layout_(input.layout),
+        list_(input.caption_fonts == nullptr
+                  ? nullptr
+                  : input.caption_fonts->Attachments()) {}
 
   DrawList Run() {
     PaintCaptions(&list_, input_, style_);

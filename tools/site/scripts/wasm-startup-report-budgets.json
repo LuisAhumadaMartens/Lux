@@ -1,4 +1,10 @@
 {
-  "wasm-release": 67108864,
-  "wasm-threaded": 67108864
+  "wasmHeapBudgets": {
+    "wasm-release": 67108864,
+    "wasm-threaded": 67108864
+  },
+  "jsHeapBudgets": {
+    "wasm-release": 4194304,
+    "wasm-threaded": 4194304
+  }
 }

@@ -5,9 +5,11 @@ import sys
 from pathlib import Path
 
 VIDEOTOOLBOX = "/System/Library/Frameworks/VideoToolbox.framework/VideoToolbox"
-CODECS = {
-    "h264": (b"avc1", "h264_high_bframes.mp4"),
-    "hevc": (b"hvc1", "hevc_main_bframes.mp4"),
+FIXTURES = {
+    "h264": ("h264_high_bframes.mp4", "h264", b"avc1"),
+    "hevc": ("hevc_main_bframes.mp4", "hevc", b"hvc1"),
+    "av1": ("av1_main.mp4", "av1", b"av01"),
+    "av1_main10": ("av1_main10.mp4", "av1", b"av01"),
 }
 SUMMARY = re.compile(
     r"video decoder (?P<decoder>\S+) \(hardware\): "
@@ -25,8 +27,8 @@ def hardware_decodes(fourcc):
 
 
 def main():
-    executable, fixtures, codec = sys.argv[1], Path(sys.argv[2]), sys.argv[3]
-    fourcc, clip = CODECS[codec]
+    executable, fixtures, fixture = sys.argv[1], Path(sys.argv[2]), sys.argv[3]
+    clip, codec, fourcc = FIXTURES[fixture]
     if not hardware_decodes(fourcc):
         print(f"VideoToolbox has no hardware {codec} decoder")
         return SKIPPED

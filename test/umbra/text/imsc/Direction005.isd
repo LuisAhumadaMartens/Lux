@@ -1,4 +1,5 @@
 at 0
 paragraph "" h rtl
+align start
 text --- "This text is displayed right to left."
 at 10

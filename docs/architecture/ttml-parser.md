@@ -42,22 +42,35 @@ The subtitle loader resolves relative initialisation and segment URLs against th
 Byte ranges, live text index refreshes, encrypted samples, and image subsamples remain outside this path.
 
 Text paragraphs become `TextCue` values and inline spans become `StyledTextRun` values. The current player cue model
-retains basic bold, italic, underline, language, direction, writing orientation, ruby text, region identity, and cue
-origin. Text before, between and after inline elements retains its document order and inherited run styling.
+retains basic bold, italic, underline, foreground colour, language, direction, writing orientation, ruby text, region
+identity, and cue origin. Text before, between and after inline elements retains its document order and inherited
+run styling.
 Inline bold, italic and underline styles inherit through content ancestors; `normal`, `noUnderline` and `none`
 can reset the corresponding inherited style. TTML `fontStyle="oblique"` maps to italic because the cue model
 cannot distinguish the two slanted styles. For these run styles, `style` references resolve definitions that
 are descendants of `styling`, including forward references and chains. Following
 [TTML1 specified style set processing](https://www.w3.org/TR/2018/REC-ttml1-20181108/#semantics-style-resolution-processing-sss),
 references are merged in listed order (later values win), then the element's inline values override them;
-unspecified run styles inherit from the content parent. Duplicate nonempty IDs, unknown processed style references
-and cycles in style definitions are rejected as corrupt input. Definitions are resolved once using an iterative graph
+unspecified run styles inherit from the content parent and fall back to the active region. An explicit
+`normal`, `noUnderline` or `none` takes precedence over that region's style.
+See [TTML1 region style inheritance](https://www.w3.org/TR/ttml1/#semantics-style-inheritance-region).
+Duplicate nonempty IDs, unknown processed style references and cycles in style definitions are rejected as
+corrupt input. Definitions are resolved once using an iterative graph
 walk, bounded by the document and node limits. IDs and element names follow the parser's existing local-name
 handling rather than full XML namespace resolution.
+The same style precedence applies to [`tts:color`](https://www.w3.org/TR/ttml1/#style-attribute-color).
+Foreground colour inherits from the content ancestors and falls back to the paragraph's region.
+The parser accepts TTML named colours, six- and eight-digit hexadecimal colours, and integer `rgb()` and `rgba()`
+components, including alpha. Malformed values leave the previously resolved colour in effect.
+Runs without an authored colour use the player's caption default. Viewer preferences can override authored colour.
 Paragraph direction also resolves inline and referenced `ltr` and `rtl` values with the same precedence and
 inherits from content ancestors. Without a direction on the content, the paragraph uses its region's direction.
 A region with `rltb` or `rl` writing mode defaults to right-to-left. Other nonempty direction values fall back to
 `ltr`. Individual runs cannot represent direction changes within a paragraph.
+Paragraph alignment follows the same precedence. It inherits from the content ancestors, falls back to the region
+and defaults to `start`. The parser maps
+`left` to `start` and `right` to `end` as imscJS does. Paragraph alignment applies within the cue box
+independently of its position anchor. See [TTML1 text alignment](https://www.w3.org/TR/ttml1/#style-attribute-textAlign).
 The same style precedence applies to static [`tts:display`](https://www.w3.org/TR/ttml1/#style-attribute-display).
 `display="none"` suppresses text and line breaks in bodies, divisions, paragraphs and spans. It also suppresses
 paragraphs and spans assigned to a hidden region. An explicit `auto` can override a style reference on the same element.
@@ -95,19 +108,22 @@ limits and is registered for corpus replay and libFuzzer builds.
 
 The native text tests compare the cue timeline with projected intermediate synchronic documents from
 [imscJS 1.1.5](https://github.com/sandflow/imscJS/tree/1.1.5). Each snapshot records active paragraphs
-grouped by region ID, with their order within each region, orientation, direction, nonzero region origins in
-root-relative percentages, line breaks, text, bold, italic, and underline. Both projections merge adjacent text
-runs with equal styling and record each change in the resulting structure.
+grouped by region ID, with their order within each region, orientation, direction, alignment, nonzero region
+origins in root-relative percentages, line breaks, text, bold, italic, underline, and foreground colour.
+Both projections merge adjacent text runs with equal styling and record each change in the resulting structure.
 The tests cover frame and duration timing, overlapping paragraphs, style
 resets, explicit line breaks, horizontal and vertical writing modes supplied by region child styles,
-pixel and percentage origins, timed region activation, and paragraph display suppression.
+pixel and percentage origins, timed region activation, paragraph display suppression, foreground colour syntax
+and inheritance, paragraph alignment, and resets of inherited region font styles.
 
-The inputs under `test/umbra/text/imsc` are verbatim
+The upstream inputs under `test/umbra/text/imsc` are verbatim
 [W3C IMSC1 vectors](https://github.com/w3c/imsc-tests/tree/b7f88fee6a181126931a254408440f38d8985224/imsc1/ttml)
-from the `br`, `direction`, `display`, `fontStyle`, `fontWeight`, `origin`, `region`, `styling`, `textDecoration`, `timing` and
-`writingMode` directories. The adjacent W3C licence and original notices accompany the fixtures.
-`idrefs-style-001.ttml` and `writing-mode-tbrl-001.ttml` also carry Apache 2.0 notices. The
-[repository licence](../../LICENSE) includes the full Apache 2.0 text. CTest uses the checked-in snapshots offline.
+from the `br`, `color`, `direction`, `display`, `fontStyle`, `fontWeight`, `origin`, `region`, `styling`,
+`textAlign`, `textDecoration`, `timing` and `writingMode` directories. The adjacent W3C licence and original
+notices accompany the fixtures. `idrefs-style-001.ttml`, the `textalign-*-001.ttml` vectors and
+`writing-mode-tbrl-001.ttml` also carry Apache 2.0 notices. The
+[repository licence](../../LICENSE) includes the full Apache 2.0 text. Lux's `region-run-style.ttml` covers
+region style references and explicit content resets. CTest uses the checked-in snapshots offline.
 To regenerate them from the repository root, install imscJS into a temporary directory and pass its
 package path to the generator.
 

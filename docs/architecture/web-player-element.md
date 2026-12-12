@@ -101,9 +101,10 @@ The element translates input into intents and keys and does not decide what they
   slider sends `SET_VOLUME`.
 - A click on the surface sends `TOGGLE_PLAY`, or `TOGGLE_CONTROLS` on the `mobile` layout. While a menu is open it
   sends `BACK` instead.
-- The seek bar: a click sends `SEEK_TO_FRACTION`. A drag of more than three pixels sends `SCRUB_BEGIN` from where the
-  pointer went down, `SCRUB_MOVE` for each move and `SCRUB_END` on release; a cancelled pointer sends `SCRUB_CANCEL`.
-  The fraction is measured on the bar, which does not mirror in right-to-left locales.
+- A seek bar click sends `SEEK_TO_FRACTION`. A drag of at least three pixels sends `SCRUB_BEGIN` from where
+  the pointer went down, followed by `SCRUB_MOVE` for each move and `SCRUB_END` on release. The first pointer
+  keeps control of the gesture until release, cancellation, loss of capture, or player disconnection.
+  An interrupted drag sends `SCRUB_CANCEL`. The bar uses the same left-to-right scale in every locale.
 - Pointer movement sends `POINTER_ACTIVITY` at most every 100 ms. A mouse entering or leaving the control bar sends
   `POINTER_ENTERED` and `POINTER_LEFT`. Touch pointers send neither.
 - Clicking a menu row or pressing Space or Enter on it sends `MENU_PICK` with its index. The back button sends
@@ -124,7 +125,8 @@ and `VOLUME_STEPS` on the volume slider. Use the arrow keys to navigate inside t
 parent level or closes the menu at its root. Closing a menu opened from the keyboard restores focus to the settings
 control. Tab and Shift+Tab dismiss the entire menu and continue in the browser's tab order from the settings control.
 On the `tv` layout the arrow keys and Enter still send `NAVIGATE` and `ACTIVATE_FOCUSED`, so a remote works whatever
-the setting says.
+the setting says. When fullscreen is unavailable, arrow navigation follows the shared focus edges past its hidden
+button. At the end of the row, focus stays on the current control.
 
 ## Fullscreen and picture-in-picture
 
@@ -182,19 +184,24 @@ request made during an ad break until the break ends. Mirroring captions to nati
 `SET_CAPTION_MIRRORING` effect, is #354: the element forwards the effect as `uieffect` and does nothing more, so
 captions are not visible in the picture-in-picture window until then.
 
-With `ui.pip.auto_enter` on, the element sets `autoPictureInPicture` on the video (Safari), registers the Media
-Session `enterpictureinpicture` action, which sends `ENTER_PIP` (Chromium), and sends `APP_BACKGROUNDED` and
-`APP_FOREGROUNDED` on `visibilitychange`, which lets the machine hold and drop an automatic request. Browsers that
-accept a request only from a gesture reject the one the machine makes on `visibilitychange`, and the element then
-reports the unchanged mode.
+With `ui.pip.auto_enter` on, the connected element uses the automatic entry hooks its browser exposes. The
+Media Session action sends `APP_BACKGROUNDED` for an automatic request and `ENTER_PIP` for a user action.
+The element also sends `APP_BACKGROUNDED` and `APP_FOREGROUNDED` on `visibilitychange`. If an ad break holds an
+automatic request, returning to the tab cancels it. If the browser refuses a request, the element reports its
+current presentation mode.
 
-| Browser | Automatic entry |
-|---------|-----------------|
-| Chromium | Media Session `enterpictureinpicture` action (a recent Chrome calls it when the tab is hidden while playing) |
-| Safari | `autoPictureInPicture` on the video element |
-| Firefox | None, because its picture-in-picture is a browser feature with no page API |
+Disconnecting the element or detaching its player clears its native video opt-in. Among Lux elements, only
+the last one to register the Media Session action clears it. Each successful registration replaces any
+previous registration for that action in the same document.
 
-The matrix records what the code relies on. A real-device check belongs to the checklist in #22.
+| Browser | Automatic entry hook | Browser test evidence |
+|---------|----------------------|-----------------------|
+| Chromium | Desktop Chrome can deliver the Media Session action on a tab switch when the media and site meet its eligibility rules. [Chrome eligibility rules](https://developer.chrome.com/blog/automatic-picture-in-picture-media-playback) | Chromium 159 accepts the registration. The test delivers the action from a trusted click while paused and while playing, then observes native PiP entry and exit. |
+| WebKit | Where supported, the video reflects `autoPictureInPicture` as an HTML attribute. [WebKit property implementation](https://github.com/WebKit/WebKit/commit/396f000caabcc215d7cce0ffc5f5663352812a38) | WebKit 27.2 on macOS sets, clears and restores the native opt-in as the player connects and disconnects. |
+| Firefox | Firefox also offers browser-managed PiP controls. [Firefox PiP settings](https://support.mozilla.org/en-US/kb/turn-picture-picture-mode) | Lux automatic entry remains unverified. |
+
+Native entry on tab or app switch still needs a browser or device run that can drive the platform trigger.
+The real-device check belongs to the checklist in #22.
 
 ## Custom chrome
 
@@ -251,8 +258,10 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
   arrow keys reach the six shared playback controls on the `tv` layout, a failing stream shows the error panel,
   and a long spinner delay keeps the spinner away. The desktop browser cases also check that a compact player with TV
   density keeps the toolbar inside the player and the focused Speed option visible as remote navigation wraps through
-  the menu. They toggle Statistics by remote while picture-in-picture is off. They also confirm that focus follows
-  the browser's tab order when leaving Settings in either direction.
+  the menu. With keyboard shortcuts and picture-in-picture off, the remote cases use Enter for play, pause, mute,
+  Statistics, and element fullscreen. They check that the seek and volume sliders respond to arrows and retain
+  focus, including when the volume returns to its starting level. Other cases confirm that focus follows the
+  browser's tab order when leaving Settings in either direction.
   Two more cases run on `test/fixtures/web/hls_switch` (one-second
   segments) and judge a quality or language chosen in the menu while playing by what the element shows and plays, see
   [the web port tests](web-port.md#tests). It needs `LUX_TEST_WASM_BINDINGS=1`.
@@ -269,6 +278,9 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
   against the viewport. The fixture supplies non-zero values for the four safe-area inputs because the emulator
   reports zero. It then checks the player and control geometry, and verifies that exit restores the inline
   presentation, scroll position, and scroll declarations.
+- In 140 px phone embeds, Chromium and WebKit tests tap to turn a sidecar WebVTT track on and off, and check that
+  the caption appears and disappears. A Chromium test taps to enter native picture-in-picture, checks that playback
+  continues there, and uses the restored inline Pause button after exit.
 - `player-element.browser.test.mjs` also covers the caption layer in the element: cues are painted only while a track
   shows, sit above the controls while the chrome is visible, and stop with picture-in-picture suspension and detaching.
   The layer itself is tested in `caption-layer.browser.test.mjs`.

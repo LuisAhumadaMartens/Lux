@@ -16,7 +16,8 @@ constexpr uint8_t kMatrixSmpte170m = 6;
 constexpr uint8_t kMatrixBt2020Ncl = 9;
 constexpr int32_t kHighDefinitionWidth = 1280;
 constexpr int32_t kHighDefinitionHeight = 720;
-constexpr double kP010MaximumCode = 65535.0 / 64.0;
+constexpr double kSixteenBitMaximumCode = 65535.0;
+constexpr double kP010MaximumCode = kSixteenBitMaximumCode / 64.0;
 constexpr double kEightBitMaximumCode = 255.0;
 
 }
@@ -69,8 +70,12 @@ std::optional<ConversionParams> ComputeConversionParams(PixelFormat format,
     return std::nullopt;
   }
   const int shift = layout->bit_depth - 8;
-  const double maximum_code =
-      layout->bit_depth == 8 ? kEightBitMaximumCode : kP010MaximumCode;
+  double maximum_code = kEightBitMaximumCode;
+  if (format == PixelFormat::kI010) {
+    maximum_code = kSixteenBitMaximumCode;
+  } else if (format == PixelFormat::kP010) {
+    maximum_code = kP010MaximumCode;
+  }
   const auto code_range = static_cast<double>((1 << layout->bit_depth) - 1);
   const auto eight_bit_scale = static_cast<double>(1 << shift);
 

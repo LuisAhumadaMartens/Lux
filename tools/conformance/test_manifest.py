@@ -80,10 +80,13 @@ class ManifestTest(unittest.TestCase):
                    if case["format"] == "imsc-text"}
         self.assertTrue({"sidecar", "mp4", "fmp4"} <= sources)
 
-    def test_subrip_goldens_cover_sidecar_and_matroska(self):
-        sources = {case["source"] for case in DOCUMENT["text_golden_cases"]
-                   if case["format"] == "subrip"}
-        self.assertTrue({"sidecar", "mkv"} <= sources)
+    def test_subrip_and_ass_goldens_cover_sidecar_and_matroska(self):
+        cases = DOCUMENT["text_golden_cases"]
+        for format_name in ("subrip", "ass"):
+            with self.subTest(format_name=format_name):
+                sources = {case["source"] for case in cases
+                           if case["format"] == format_name}
+                self.assertTrue({"sidecar", "mkv"} <= sources)
 
     def test_text_golden_cases_must_cover_every_style_key(self):
         def mutate(document):
@@ -96,9 +99,10 @@ class ManifestTest(unittest.TestCase):
         root = pathlib.Path(directory)
         golden = root / manifest.TEXT_GOLDEN_DIRECTORY / "golden"
         golden.mkdir(parents=True)
-        source = (manifest.ROOT / manifest.TEXT_GOLDEN_DIRECTORY
-                  / "caption_golden_test.cc").read_text(encoding="utf-8")
-        (golden.parent / "caption_golden_test.cc").write_text(source, encoding="utf-8")
+        for filename in manifest.TEXT_GOLDEN_TEST_FILES:
+            source = (manifest.ROOT / manifest.TEXT_GOLDEN_DIRECTORY
+                      / filename).read_text(encoding="utf-8")
+            (golden.parent / filename).write_text(source, encoding="utf-8")
         for case in DOCUMENT["text_golden_cases"]:
             (golden / case["golden"]).write_bytes(b"png")
         return root, golden
@@ -118,15 +122,18 @@ class ManifestTest(unittest.TestCase):
                 manifest.validate(self.document, PLATFORMS, ERRORS, root)
 
     def test_text_golden_cases_need_a_rendering_test(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root, golden = self.text_golden_root(directory)
-            source = golden.parent / "caption_golden_test.cc"
-            source.write_text(
-                source.read_text(encoding="utf-8").replace('"caption_subrip"', '"other"'),
-                encoding="utf-8")
-            with self.assertRaisesRegex(manifest.ManifestError,
-                                        "no caption golden test renders caption_subrip.png"):
-                manifest.validate(self.document, PLATFORMS, ERRORS, root)
+        for filename, name in (
+                ("caption_golden_test.cc", "caption_subrip"),
+                ("attachment_font_test.cc", "caption_matroska_ass_attached_font")):
+            with self.subTest(filename=filename), tempfile.TemporaryDirectory() as directory:
+                root, golden = self.text_golden_root(directory)
+                source = golden.parent / filename
+                source.write_text(
+                    source.read_text(encoding="utf-8").replace(f'"{name}"', '"other"'),
+                    encoding="utf-8")
+                with self.assertRaisesRegex(
+                        manifest.ManifestError, rf"no caption golden test renders {name}\.png"):
+                    manifest.validate(self.document, PLATFORMS, ERRORS, root)
 
     def test_text_golden_cases_reject_unknown_style_keys(self):
         def mutate(document):

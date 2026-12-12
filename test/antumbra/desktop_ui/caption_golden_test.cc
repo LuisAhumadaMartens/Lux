@@ -298,12 +298,17 @@ TEST_P(CaptionGoldenTest, SubRipFromMatroska) {
   ASSERT_EQ(tracks.size(), 1U);
   ASSERT_TRUE(tracks.contains("srt"));
   auto& cues = tracks.at("srt");
-  ASSERT_EQ(cues.size(), 1U);
+  ASSERT_EQ(cues.size(), 2U);
+  EXPECT_NE(cues.front().id, cues.back().id);
   auto track = NewTrack(TextTrackKind::kSubtitles);
-  ASSERT_TRUE(track->AddCue(std::move(cues.front())));
+  for (auto& cue : cues) {
+    ASSERT_TRUE(track->AddCue(std::move(cue)));
+  }
 
   constexpr double kStartSeconds = 1.25;
-  constexpr double kEndSeconds = 2.0;
+  constexpr double kOverlapSeconds = 1.75;
+  constexpr double kFirstEndSeconds = 2.0;
+  constexpr double kSecondEndSeconds = 2.5;
   EXPECT_TRUE(ActiveAt(*track, 1.249).empty());
   auto active = ActiveAt(*track, kStartSeconds);
   ASSERT_EQ(active.size(), 1U);
@@ -311,8 +316,20 @@ TEST_P(CaptionGoldenTest, SubRipFromMatroska) {
   EXPECT_EQ(active.front().runs.front().text,
             "SubRip from Matroska\nCaf\xC3\xA9");
   Golden("caption_matroska_subrip", std::move(active), kStartSeconds);
-  EXPECT_EQ(ActiveAt(*track, 1.999).size(), 1U);
-  EXPECT_TRUE(ActiveAt(*track, kEndSeconds).empty());
+  EXPECT_EQ(ActiveAt(*track, 1.749).size(), 1U);
+  auto overlapping = ActiveAt(*track, kOverlapSeconds);
+  ASSERT_EQ(overlapping.size(), 2U);
+  ASSERT_EQ(overlapping.back().runs.size(), 1U);
+  EXPECT_EQ(overlapping.back().runs.front().text, "Second Matroska cue");
+  Golden("caption_matroska_subrip_overlap", std::move(overlapping),
+         kOverlapSeconds);
+  EXPECT_EQ(ActiveAt(*track, 1.999).size(), 2U);
+  const auto remaining = ActiveAt(*track, kFirstEndSeconds);
+  ASSERT_EQ(remaining.size(), 1U);
+  ASSERT_EQ(remaining.front().runs.size(), 1U);
+  EXPECT_EQ(remaining.front().runs.front().text, "Second Matroska cue");
+  EXPECT_EQ(ActiveAt(*track, 2.499).size(), 1U);
+  EXPECT_TRUE(ActiveAt(*track, kSecondEndSeconds).empty());
 }
 
 TEST_P(CaptionGoldenTest, ImscTextSidecar) {
@@ -354,8 +371,12 @@ TEST_P(CaptionGoldenTest, ImscTextFromMp4) {
     }
     auto first = ActiveAt(*track, 0.0);
     ASSERT_EQ(first.size(), 1U);
-    ASSERT_EQ(first.front().runs.size(), 1U);
-    EXPECT_EQ(first.front().runs.front().text, "IMSC text profile");
+    const auto& runs = first.front().runs;
+    ASSERT_EQ(runs.size(), 2U);
+    EXPECT_EQ(runs[0].text, "IMSC");
+    EXPECT_FALSE(runs[0].underline);
+    EXPECT_EQ(runs[1].text, " text profile");
+    EXPECT_TRUE(runs[1].underline);
     Golden("caption_imsc_text_mp4", std::move(first), 0.0);
     EXPECT_EQ(ActiveAt(*track, 1.999).size(), 1U);
     EXPECT_TRUE(ActiveAt(*track, 2.0).empty());
@@ -372,6 +393,45 @@ TEST_P(CaptionGoldenTest, ImscTextFromMp4) {
 
 TEST_P(CaptionGoldenTest, AssSubset) {
   PayloadGolden("caption_ass_subset", "subset.ass");
+}
+
+TEST_P(CaptionGoldenTest, AssUnderlineStyleAndOverrides) {
+  PayloadGolden("caption_ass_underline", "underline.ass");
+}
+
+TEST_P(CaptionGoldenTest, AssFromMatroska) {
+  auto tracks = umbra::player::internal::test::DecodeMatroskaAss();
+  ASSERT_EQ(tracks.size(), 1U);
+  ASSERT_TRUE(tracks.contains("ass"));
+  auto& cues = tracks.at("ass");
+  ASSERT_EQ(cues.size(), 2U);
+
+  auto track = NewTrack(TextTrackKind::kSubtitles);
+  for (auto& cue : cues) {
+    ASSERT_TRUE(track->AddCue(std::move(cue)));
+  }
+  EXPECT_TRUE(ActiveAt(*track, 1.249).empty());
+  const auto first = ActiveAt(*track, 1.25);
+  ASSERT_EQ(first.size(), 1U);
+  EXPECT_EQ(first.front().id, 43U);
+  ASSERT_EQ(first.front().runs.size(), 1U);
+  EXPECT_EQ(first.front().runs.front().text, "Hello, Matroska");
+  EXPECT_EQ(ActiveAt(*track, 1.749).size(), 1U);
+
+  constexpr double kOverlapSeconds = 1.75;
+  auto overlapping = ActiveAt(*track, kOverlapSeconds);
+  ASSERT_EQ(overlapping.size(), 2U);
+  EXPECT_EQ(overlapping.back().id, 44U);
+  ASSERT_EQ(overlapping.back().runs.size(), 1U);
+  EXPECT_EQ(overlapping.back().runs.front().text, "Second dialogue");
+  Golden("caption_matroska_ass", std::move(overlapping), kOverlapSeconds);
+
+  EXPECT_EQ(ActiveAt(*track, 1.999).size(), 2U);
+  const auto remaining = ActiveAt(*track, 2.0);
+  ASSERT_EQ(remaining.size(), 1U);
+  EXPECT_EQ(remaining.front().id, 44U);
+  EXPECT_EQ(ActiveAt(*track, 2.499).size(), 1U);
+  EXPECT_TRUE(ActiveAt(*track, 2.5).empty());
 }
 
 TEST_P(CaptionGoldenTest, AssPlacementAndOverrides) {
