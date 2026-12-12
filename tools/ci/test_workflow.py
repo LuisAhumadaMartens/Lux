@@ -902,6 +902,23 @@ class WebConformanceWorkflowTest(unittest.TestCase):
         self.assertIn("LUX_MSE_TRACE_DIR", job["env"])
         self.assertEqual(workflow["on"]["schedule"], [{"cron": "41 3 * * *"}])
 
+    def test_playback_results_upload_after_a_test_failure(self):
+        _, workflow = load("web-conformance.yml")
+        cases = (
+            ("browsers", "mse-desktop-results", "!cancelled() && steps.browsers.outcome == 'success'"),
+            ("android", "mse-android-results", "!cancelled() && steps.android-playback.outcome != 'skipped'"),
+        )
+        for job_name, artifact, condition in cases:
+            with self.subTest(job=job_name):
+                job = workflow["jobs"][job_name]
+                self.assertIn("LUX_MSE_RESULT_DIR", job["env"])
+                steps = job["steps"]
+                upload = next(step for step in steps if step.get("with", {}).get("name") == artifact)
+                playback = [index for index, step in enumerate(steps) if "LUX_BROWSER" in step.get("env", {})]
+                self.assertLess(max(playback), steps.index(upload))
+                self.assertEqual(upload["if"], condition)
+                self.assertEqual(upload["with"]["path"], "${{ env.LUX_MSE_RESULT_DIR }}")
+
 
 class PagesWorkflowTest(unittest.TestCase):
     @classmethod
