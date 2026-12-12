@@ -233,12 +233,19 @@ browser.
 
 A fixture records `passed` after its playback assertions and browser page cleanup complete. It records
 `failed` if an assertion or cleanup fails and `not-run` if the test never starts, for example after a
-browser launch failure. The workflow uploads available results even when a test fails. Desktop
-playback failures also retain Playwright traces in `mse-desktop-traces`.
+browser launch failure. The workflow uploads available results even when a test fails. Playback
+failures retain Playwright traces with screenshots and DOM snapshots in `mse-desktop-traces` or
+`mse-android-traces`.
 
 Set `LUX_MSE_RESULT_DIR` with an explicit `LUX_BROWSER` when running
 `tools/site/scripts/player-element-engine.browser.test.mjs` locally to write the same report.
 Reviewed hosted reports supply the fixture links in the [compatibility matrix](../compatibility.md).
+
+Dispatch `web-conformance.yml` with `failure_drill=true` to check trace collection. The fixture server
+returns HTTP 404 for the progressive MP4, and each browser's normal playback test fails. Each job
+checks for the progressive fixture's trace for every browser it runs. The drill uploads traces and
+skips compatibility result uploads. A failed workflow with all six progressive fixture traces is the
+expected outcome.
 
 ## Binding memory check
 

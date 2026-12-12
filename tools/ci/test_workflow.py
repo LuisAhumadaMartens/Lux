@@ -899,14 +899,14 @@ class WebConformanceWorkflowTest(unittest.TestCase):
         trace_upload = next(step for step in steps if step.get("with", {}).get("name") == "mse-desktop-traces")
         self.assertEqual(trace_upload["if"], "failure()")
         self.assertEqual(trace_upload["with"]["path"], "${{ env.LUX_MSE_TRACE_DIR }}")
-        self.assertIn("LUX_MSE_TRACE_DIR", job["env"])
+        self.assertIn("LUX_MSE_TRACE_DIR", workflow["env"])
         self.assertEqual(workflow["on"]["schedule"], [{"cron": "41 3 * * *"}])
 
     def test_playback_results_upload_after_a_test_failure(self):
         _, workflow = load("web-conformance.yml")
         cases = (
-            ("browsers", "mse-desktop-results", "!cancelled() && steps.browsers.outcome == 'success'"),
-            ("android", "mse-android-results", "!cancelled() && steps.android-playback.outcome != 'skipped'"),
+            ("browsers", "mse-desktop-results", "steps.browsers.outcome == 'success'"),
+            ("android", "mse-android-results", "steps.android-playback.outcome != 'skipped'"),
         )
         for job_name, artifact, condition in cases:
             with self.subTest(job=job_name):
@@ -916,8 +916,26 @@ class WebConformanceWorkflowTest(unittest.TestCase):
                 upload = next(step for step in steps if step.get("with", {}).get("name") == artifact)
                 playback = [index for index, step in enumerate(steps) if "LUX_BROWSER" in step.get("env", {})]
                 self.assertLess(max(playback), steps.index(upload))
-                self.assertEqual(upload["if"], condition)
+                self.assertEqual(upload["if"], f"!cancelled() && !inputs.failure_drill && {condition}")
                 self.assertEqual(upload["with"]["path"], "${{ env.LUX_MSE_RESULT_DIR }}")
+
+    def test_failure_drill_checks_for_progressive_traces_in_both_jobs(self):
+        _, workflow = load("web-conformance.yml")
+        drill = workflow["on"]["workflow_dispatch"]["inputs"]["failure_drill"]
+        self.assertEqual(drill["type"], "boolean")
+        self.assertEqual(drill["default"], "false")
+        self.assertEqual(workflow["env"]["LUX_MSE_FAILURE_DRILL"], "${{ inputs.failure_drill && '1' || '0' }}")
+        for job_name, artifact in (("browsers", "mse-desktop-traces"), ("android", "mse-android-traces")):
+            with self.subTest(job=job_name):
+                steps = workflow["jobs"][job_name]["steps"]
+                playback = [index for index, step in enumerate(steps) if "LUX_BROWSER" in step.get("env", {})]
+                check, = [step for step in steps if step.get("if") == "!cancelled() && inputs.failure_drill"]
+                upload = next(step for step in steps if step.get("with", {}).get("name") == artifact)
+                self.assertLess(max(playback), steps.index(check))
+                self.assertLess(steps.index(check), steps.index(upload))
+                self.assertIn("progressive.mp4.zip", check["run"])
+                self.assertEqual(upload["if"], "failure()")
+                self.assertEqual(upload["with"]["path"], "${{ env.LUX_MSE_TRACE_DIR }}")
 
 
 class PagesWorkflowTest(unittest.TestCase):
