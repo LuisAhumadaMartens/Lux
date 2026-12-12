@@ -4753,14 +4753,18 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     }
     announced_tracks_ = std::move(signature);
     sink->OnOpened(std::move(description));
+    FinishVideoDiscovery(epoch);
+  }
+
+  void FinishVideoDiscovery(uint64_t epoch) {
     const bool choosing_video = fixed_policy_->FinishVideoDiscovery();
     if (!choosing_video || closed_ || seek_epoch_ != epoch ||
         manual_video_selection_) {
       return;
     }
     const auto limits = ticket_.has_value()
-                            ? sink->AdaptationLimitsFor(*ticket_)
-                            : sink->StartupAdaptationLimits();
+                            ? sink_->AdaptationLimitsFor(*ticket_)
+                            : sink_->StartupAdaptationLimits();
     if (limits.has_value() && limits->output != penumbra::OutputConditions{}) {
       ApplyAutomaticRendition(limits);
     }
