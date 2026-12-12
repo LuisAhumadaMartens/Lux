@@ -274,16 +274,24 @@ TEST_P(AttachmentFontTest, RendersTheAttachedFaceAndLogsTheMissingFamily) {
   EXPECT_GT(fallback, 0U);
   EXPECT_LT(fallback, square / 2);
   EXPECT_EQ(log->count.load(), 1);
+  rig.reset();
   OnControl([this] {
-    const auto previous = umbra::player::internal::GetCaptionFonts(*player_);
-    ASSERT_NE(previous, nullptr);
-    ASSERT_EQ(previous->size(), 1U);
+    const CaptionFonts previous(
+        umbra::player::internal::GetCaptionFonts(*player_));
+    const auto* face = previous.Match("Lux Test Squares", false, false);
+    ASSERT_NE(face, nullptr);
     player_->set_src("");
     const auto next = umbra::player::internal::GetCaptionFonts(*player_);
     ASSERT_NE(next, nullptr);
     EXPECT_TRUE(next->empty());
-    ASSERT_GE(previous->front().size(), 4U);
-    EXPECT_EQ(previous->front().span()[1], 1U);
+    player_.reset();
+    const auto shaped = face->shaper->Shape("X", TextDirection::kLeftToRight);
+    ASSERT_EQ(shaped.glyphs.size(), 1U);
+    EXPECT_NE(shaped.glyphs.front().glyph, 0U);
+    const auto bitmap =
+        face->rasteriser->Rasterise(shaped.glyphs.front().glyph, 24.0F);
+    ASSERT_TRUE(bitmap.has_value());
+    EXPECT_GT(std::ranges::count(bitmap->pixels, 255), 0);
   });
 }
 

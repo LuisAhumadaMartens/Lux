@@ -773,7 +773,10 @@ class Painter {
       : input_(input),
         style_(StyleOf(*input.tokens)),
         view_model_(input.view_model),
-        layout_(input.layout) {}
+        layout_(input.layout),
+        list_(input.caption_fonts == nullptr
+                  ? nullptr
+                  : input.caption_fonts->Attachments()) {}
 
   DrawList Run() {
     PaintCaptions(&list_, input_, style_);

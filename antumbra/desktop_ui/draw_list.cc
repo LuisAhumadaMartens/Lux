@@ -3,9 +3,11 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <variant>
 
 #include "absl/strings/str_cat.h"
+#include "lux/desktop_ui/caption_fonts.h"
 #include "lux/desktop_ui/generated/icon_ids.h"
 #include "lux/desktop_ui/geometry.h"
 
@@ -49,6 +51,11 @@ struct Describer {
 };
 
 }
+
+DrawList::DrawList(CaptionFontAttachments attachments)
+    : caption_fonts_(attachments != nullptr && !attachments->empty()
+                         ? std::move(attachments)
+                         : nullptr) {}
 
 void DrawList::FillRoundedRect(const Rect& rect, float radius,
                                const Rgba& fill) {

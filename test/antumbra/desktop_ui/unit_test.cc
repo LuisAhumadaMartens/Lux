@@ -993,6 +993,24 @@ TEST_F(ComposeTest, ExplicitFamilyPreferenceOverridesTheAttachedAuthorFont) {
   EXPECT_EQ(std::get<GlyphCommand>(preferred.Commands().back()).face_id, 0U);
 }
 
+TEST_F(ComposeTest,
+       PausedFramesDistinguishFontSnapshotsWithEqualGlyphCommands) {
+  const CaptionFonts first(InterAttachment());
+  const CaptionFonts replacement(InterAttachment());
+  auto cue = CaptionCue("A");
+  cue.ass_placement = umbra::player::AssCuePlacement::kAligned;
+  cue.runs.front().font_family = "Inter";
+  const auto frame = [&](const CaptionFonts& fonts) {
+    return RunCaptions({cue}, 500000, Size{480, 270}, {}, {}, 0, {}, &fonts);
+  };
+  const auto original = frame(first);
+  const auto next = frame(replacement);
+  ASSERT_EQ(original.Commands(), next.Commands());
+  ASSERT_NE(std::get<GlyphCommand>(original.Commands().back()).face_id, 0U);
+  EXPECT_NE(original, next);
+  EXPECT_EQ(next, frame(replacement));
+}
+
 TEST_F(ComposeTest, ChecksAttachedRunLengthBeforeSplittingCaptionLines) {
   const CaptionFonts fonts(InterAttachment());
   auto cue = CaptionCue(std::string(2048, 'A') + '\n' + std::string(2048, 'B'));
