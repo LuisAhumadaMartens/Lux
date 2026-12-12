@@ -65,9 +65,10 @@ The layout decides what the arrow keys mean inside the machine: on `desktop` and
 volume while nothing is focused; on `tv` they wake the controls and move focus. The `ui.*` settings are read by the
 machine when the UI is created, so a change to them reaches a running element only when it is attached again.
 
-On `mobile` and `tv`, the control bar wraps so the buttons and sliders fit inside the player. An inline TV player
-grows in height when the wrapped controls need more space. Long settings menus scroll within the player on both
-layouts. As focus moves, the menu scrolls to keep the highlighted entry in view.
+On `mobile` and `tv`, the control bar wraps so the buttons and sliders fit inside the player. The inline player
+grows in height when the wrapped controls need more space. The mobile player leaves an exposed strip of video at
+least as tall as a control button. Tap it to hide or show the controls. Long settings menus scroll within the
+player on both layouts. As focus moves, the menu scrolls to keep the highlighted entry in view.
 
 ## What the element draws
 
