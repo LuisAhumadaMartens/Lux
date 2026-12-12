@@ -33,17 +33,18 @@ before the renderer draws it. The text fixtures are in
   then the lower cue alone after the upper cue expires.
 - ASS sidecars with script-resolution font scaling, event margins, explicit
   positioning, inline colour and size changes, style reset, line breaks, and
-  hard spaces. A second placement golden shows the viewer's text colour
-  overriding the author's dialogue colours. An SSA sidecar covers legacy
-  alignment at three points in a fade. A fallback case checks that unsupported
-  karaoke and transform tags produce a parser warning and leave the caption
-  visible in its original style. The Matroska ASS golden captures two
-  overlapping dialogues styled by the codec private header. The test checks
-  that block timestamps and durations set the active intervals. It also
-  checks the cue IDs derived from read order and preserves a comma in the
-  dialogue text. A second Matroska fixture captures the custom glyph from an
-  attached test font and the bundled face used when the next dialogue requests
-  a missing family. The fallback also raises a text warning.
+  hard spaces. A two-line golden checks style-level underlining and inline
+  overrides that turn underlining off and back on. A second placement golden
+  shows the viewer's text colour overriding the author's dialogue colours. An
+  SSA sidecar covers legacy alignment at three points in a fade. A fallback
+  case checks that unsupported karaoke and transform tags produce a parser
+  warning and leave the caption visible in its original style. The Matroska ASS
+  golden captures two overlapping dialogues styled by the codec private header.
+  The test checks that block timestamps and durations set the active intervals.
+  It also checks the cue IDs derived from read order and preserves a comma in
+  the dialogue text. A second Matroska fixture captures the custom glyph from
+  an attached test font and the bundled face used when the next dialogue
+  requests a missing family. The fallback also raises a text warning.
 - CEA-608 pop-on, roll-up and paint-on, and CEA-708 windows, decoded from
   `cc_data` bytes by `CeaDecoder` and `CaptionCueTimeline`, including a 608
   pop-on with two indented rows. The timed sequences cover a hidden pop-on
@@ -69,10 +70,9 @@ disabled. The edge goldens enlarge the text to 2.5 times and clear the
 background so that the edge is several pixels wide and visible against the
 frame. A right-to-left cue covers direction handling.
 
-`tools/conformance/manifest.py` checks that every registered golden exists
-and that a test in `caption_golden_test.cc` or `attachment_font_test.cc`
-renders it. The manifest must register every caption golden and cover the
-style vocabulary.
+`tools/conformance/manifest.py` checks the registered cases. Every golden must
+exist, be exercised by a test in `caption_golden_test.cc` and be registered, and
+the registered style keys must match the vocabulary.
 
 ## Regression proof
 
@@ -89,9 +89,10 @@ The following cases remain outside the golden corpus.
 - CJK and vertical text: only Inter Regular is bundled and the renderer lays
   out horizontally.
 - IMSC image profile: bitmap cues are not drawn.
-- Bold, italic and underline: the renderer paints one weight and one slope.
+- Bold and italic for the bundled font, and underline outside ASS and SSA.
 - Right-to-left text in a multi-run cue: words reorder within one run only.
-- ASS animated karaoke and transforms are outside the supported subset.
+- ASS embedded-font goldens, animated karaoke, and transforms. The desktop
+  attachment tests check embedded glyph rendering and missing-family fallback.
 
 ## Stability
 
