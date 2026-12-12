@@ -11,6 +11,8 @@ const PREFERENCES = Object.freeze({
   native_video: FullscreenMode.NATIVE_VIDEO,
 });
 
+const mediaSessionHandlers = new WeakMap();
+
 export function resolveFullscreenMode({ preference = "auto", element, pseudo, nativeVideo, adActive = false }) {
   const wanted = PREFERENCES[preference] ?? "auto";
   if (wanted === FullscreenMode.NATIVE_VIDEO && nativeVideo && !adActive) {
@@ -58,6 +60,7 @@ export class PresentationController {
   #transition = 0;
   #attached = false;
   #autoEnter = false;
+  #mediaSessionHandler = null;
   #portrait = null;
   #listeners = [];
 
@@ -108,7 +111,7 @@ export class PresentationController {
       target.removeEventListener(type, listener);
     }
     this.#listeners = [];
-    this.#clearMediaSession();
+    this.#setAutoEnter(false);
     this.#leavePseudo();
     this.#nativeVideo = false;
     this.#pictureInPicture = false;
@@ -117,13 +120,14 @@ export class PresentationController {
   refresh() {
     this.#syncVideo();
     if (this.#attached) {
-      this.#syncAutoEnter();
+      this.#setAutoEnter(this.#host.isConnected
+        && this.#setting("ui.pip.auto_enter") === true && this.pictureInPictureAvailable);
     }
   }
 
   release() {
     const pseudo = this.#pseudo;
-    this.#clearMediaSession();
+    this.#setAutoEnter(false);
     this.#leavePseudo();
     if (pseudo) {
       this.#publish(this.presentation, true);
@@ -258,8 +262,7 @@ export class PresentationController {
     this.#video.disablePictureInPicture = !this.#pictureInPictureAllowed();
   }
 
-  #syncAutoEnter() {
-    const wanted = this.#setting("ui.pip.auto_enter") === true && this.pictureInPictureAvailable;
+  #setAutoEnter(wanted) {
     if (wanted === this.#autoEnter) {
       return;
     }
@@ -267,32 +270,33 @@ export class PresentationController {
     if ("autoPictureInPicture" in this.#video) {
       this.#video.autoPictureInPicture = wanted;
     }
+    const previousHandler = this.#mediaSessionHandler;
+    this.#mediaSessionHandler = null;
     const session = this.#window.navigator?.mediaSession;
     if (session === undefined || typeof session.setActionHandler !== "function") {
       return;
     }
     try {
-      session.setActionHandler("enterpictureinpicture", wanted ? () => this.#intent("ENTER_PIP") : null);
-    } catch {
-      return;
-    }
-  }
-
-  #clearMediaSession() {
-    this.#autoEnter = false;
-    const session = this.#window.navigator?.mediaSession;
-    if (session === undefined || typeof session.setActionHandler !== "function") {
-      return;
-    }
-    try {
-      session.setActionHandler("enterpictureinpicture", null);
+      if (wanted) {
+        const handler = (details) => {
+          if (this.#autoEnter && mediaSessionHandlers.get(session) === handler) {
+            this.#intent(details?.enterPictureInPictureReason === "contentoccluded" ? "APP_BACKGROUNDED" : "ENTER_PIP");
+          }
+        };
+        session.setActionHandler("enterpictureinpicture", handler);
+        mediaSessionHandlers.set(session, handler);
+        this.#mediaSessionHandler = handler;
+      } else if (mediaSessionHandlers.get(session) === previousHandler) {
+        mediaSessionHandlers.delete(session);
+        session.setActionHandler("enterpictureinpicture", null);
+      }
     } catch {
       return;
     }
   }
 
   #onVisibility() {
-    if (this.#setting("ui.pip.auto_enter") !== true || !this.pictureInPictureAvailable) {
+    if (!this.#autoEnter) {
       return;
     }
     this.#intent(this.#document.visibilityState === "hidden" ? "APP_BACKGROUNDED" : "APP_FOREGROUNDED");
