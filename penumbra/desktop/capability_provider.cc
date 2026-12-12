@@ -141,6 +141,8 @@ bool HardwareAccepts(const ParsedCodec& parsed) {
              parsed.profile == 77 || parsed.profile == 100;
     case CodecId::kHevc:
       return parsed.profile == -1 || parsed.profile == 1 || parsed.profile == 2;
+    case CodecId::kAv1:
+      return true;
     default:
       return false;
   }

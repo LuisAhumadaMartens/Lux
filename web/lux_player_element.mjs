@@ -1626,6 +1626,11 @@ export class LuxPlayerElement extends HTMLElement {
       return;
     }
     const entry = this.#controlNodes.get(target);
+    if (target === "fullscreen" && this.#presentationController.fullscreenMode === null) {
+      const edge = this.#sections.focus.edges.find(({ id }) => id === target);
+      this.#focusSharedControl(edge?.right ?? edge?.left ?? edge?.up);
+      return;
+    }
     if (entry === undefined || entry.node.hidden) {
       return;
     }
@@ -1830,6 +1835,33 @@ export class LuxPlayerElement extends HTMLElement {
     return true;
   }
 
+  #focusSharedControl(name) {
+    const control = this.#sections.controls?.items.find((item) => item.name === name && item.focusable);
+    if (control !== undefined) {
+      this.#send("FOCUS_CONTROL", { argument: control.control_id });
+    }
+  }
+
+  #skipUnavailableFullscreen(target, key) {
+    const focus = this.#sections.focus;
+    if (this.#presentationController.fullscreenMode !== null || this.#sections.menu?.open || !focus?.edges) {
+      return false;
+    }
+    if (this.#layout !== "tv" && this.#sections.modes?.ad.active
+      && this.#setting("ads.ui.keyboard_shortcuts_during_ads") !== "all") {
+      return false;
+    }
+    const direction = key.slice("Arrow".length).toLowerCase();
+    const current = target.matches?.(":focus-visible") ? target.getAttribute("data-control") : null;
+    const edge = focus.edges.find(({ id }) => id === (current ?? focus.target));
+    if (edge?.[direction] !== "fullscreen") {
+      return false;
+    }
+    const fullscreen = focus.edges.find(({ id }) => id === "fullscreen");
+    this.#focusSharedControl(fullscreen?.[direction === "down" ? "right" : direction]);
+    return true;
+  }
+
   #onKeyDown(event) {
     if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || this.#ui === null) {
       return;
@@ -1875,12 +1907,16 @@ export class LuxPlayerElement extends HTMLElement {
     if (key === "Tab" && this.#chromeVisible()) {
       return;
     }
-    if (direction !== undefined && this.#canNavigateCustomChrome() && this.#onTvChromeArrow(target, key)) {
+    const shortcuts = this.#shortcutsEnabled();
+    if (direction !== undefined && (
+      (this.#canNavigateCustomChrome() && this.#onTvChromeArrow(target, key))
+      || ((tv || shortcuts) && this.#skipUnavailableFullscreen(target, key))
+    )) {
       event.preventDefault();
       return;
     }
     let handled = false;
-    if (this.#shortcutsEnabled()) {
+    if (shortcuts) {
       handled = this.#sendKey(key === "C" ? "c" : event);
       if (!handled) {
         handled = this.#onSliderKey(event, target, key);
