@@ -132,11 +132,19 @@ See the baseline runs [48995944524](https://github.com/LuisAhumadaMartens/lux/ac
 [48930393584](https://github.com/LuisAhumadaMartens/lux/actions/runs/48930393584), and
 [48924307579](https://github.com/LuisAhumadaMartens/lux/actions/runs/48924307579).
 
-The Wasm CI job publishes the JSON and Markdown reports even when the check fails. Both record the
-measured peak and limit for each profile and build. The [budget file](../../tools/site/scripts/wasm-startup-report-budgets.json)
-lives alongside the report script. Include fresh hosted measurements in any change to the limits or workload.
+The same fixture checks both builds against a 4 MiB JavaScript heap limit in each synthetic profile,
+using the largest sampled value across the five repetitions. Across 420 head and base samples in nine
+hosted Linux x64 runs with Chromium 159.0.8154.6, the largest peak was 2,986,600 bytes in the threaded
+mobile profile. The ceiling leaves 40% headroom for variation in page allocation and garbage collection.
+The two largest peaks are in runs
+[49011125010](https://github.com/LuisAhumadaMartens/lux/actions/runs/49011125010) and
+[49010237170](https://github.com/LuisAhumadaMartens/lux/actions/runs/49010237170).
 
-Timing and JavaScript heap measurements remain informational. Desktop, mobile, and TV device budgets
+The Wasm CI job publishes the JSON and Markdown reports even when a build exceeds a limit. Both record
+the measured peaks and limits for each profile and build of the tested revision. Include fresh hosted measurements
+in any change to the workload or [budget file](../../tools/site/scripts/wasm-startup-report-budgets.json).
+
+Timing measurements remain informational. Desktop, mobile, and TV device budgets
 require reviewed workloads, measured baselines and uncertainty under [ADR-0021](../adr/0021-testing-strategy.md)
 and [#263](https://github.com/LuisAhumadaMartens/lux/issues/263). The byte limits in
 [ADR-0034](../adr/0034-buffer-model-and-memory-budgets.md) apply to media buffering.
