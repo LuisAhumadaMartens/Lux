@@ -22,6 +22,7 @@ std::map<std::string, std::vector<TextCue>> DecodeMp4WebVtt(
 std::map<std::string, std::vector<TextCue>> DecodeMp4Imsc(
     Container container, std::string_view document);
 std::map<std::string, std::vector<TextCue>> DecodeMatroskaSubRip();
+std::map<std::string, std::vector<TextCue>> DecodeMatroskaAss();
 
 }
 
