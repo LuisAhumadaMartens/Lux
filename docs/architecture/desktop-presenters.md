@@ -48,8 +48,8 @@ A hardware decoder emits a `DecodedVideoFrame` with `PixelFormat::kOpaque`. Its 
 | `kCoreVideoPixelBuffer` | A retained `CVPixelBuffer` backed by an `IOSurface` | the Metal presenter |
 | `kDrmPrime` | DRM PRIME layers exported from a VA-API surface | a future Vulkan presenter |
 
-A handle states its `SurfaceLayout`: the plane format (`kNv12`, `kP010` or `kI420`) and the size in pixels. It may
-also be mappable. `Map()` returns the planes as read-only system memory and a keep-alive; the memory stays valid
+A handle states its `SurfaceLayout`: the plane format (`kNv12`, `kP010`, `kI420` or `kI010`) and the size in pixels.
+It may also be mappable. `Map()` returns the planes as read-only system memory and a keep-alive; the memory stays valid
 until the keep-alive is released.
 
 ### The Core Video handle
@@ -209,7 +209,7 @@ call `FitVideoInTarget` for the video rectangle, so the letterbox, bounds and sc
 | Part | Behaviour |
 |------|-----------|
 | Target | An RGBA8 `MTLTexture` of `offscreen_logical_size` times the pixel density, replaced by `ResizeOffscreen` after the queue has drained. `ReadbackTarget` blits it into a shared buffer and returns the same `RgbaImage` as `GpuPresenter`. |
-| CPU frames | I420, NV12, P010, and I010. The presenter uses one texture per plane and calls `replaceRegion` with the frame's stride. |
+| CPU frames | I420, NV12, P010 and I010. The presenter uses one texture per plane and calls `replaceRegion` with the frame's stride. It uploads each row without repacking. |
 | Plane sets | A set of plane textures is free when only the presenter holds it. A present takes a free set, or creates one up to three, or waits for a command buffer to finish. A command buffer that samples a set holds it until its completion handler runs, so a texture is never rewritten while the GPU can still read it. A change of format or size waits for the queue to drain, then drops the old sets. |
 | Opaque frames | Two kinds are imported: `kTexturePlanes`, created by `CreateTestSurface`, and `kCoreVideoPixelBuffer` ([below](#core-video-import-in-the-metal-presenter)). A surface from another presenter is refused as `kInvalidArgument`; any other kind is refused as `kUnimplemented`. The frame's storage is released by the completion handler of the last command buffer that sampled it. |
 | Frames in flight | A present waits until fewer than three command buffers are in flight. A hardware frame therefore stays bound for at most three refreshes after it was replaced, however fast the caller presents. |
