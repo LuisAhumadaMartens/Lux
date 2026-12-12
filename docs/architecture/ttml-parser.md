@@ -64,10 +64,10 @@ Paragraph direction also resolves inline and referenced `ltr` and `rtl` values w
 inherits from content ancestors. Without a direction on the content, the paragraph uses its region's direction.
 A region with `rltb` or `rl` writing mode defaults to right-to-left. Other nonempty direction values fall back to
 `ltr`. Individual runs cannot represent direction changes within a paragraph.
-Paragraph [text alignment](https://www.w3.org/TR/ttml1/#style-attribute-textAlign) follows the same precedence.
-It inherits from the content ancestors, falls back to the region and defaults to `start`. The parser maps
+Paragraph alignment follows the same precedence. It inherits from the content ancestors, falls back to the region
+and defaults to `start`. The parser maps
 `left` to `start` and `right` to `end` as imscJS does. Paragraph alignment applies within the cue box
-independently of its position anchor.
+independently of its position anchor. See [TTML1 text alignment](https://www.w3.org/TR/ttml1/#style-attribute-textAlign).
 The same style precedence applies to static [`tts:display`](https://www.w3.org/TR/ttml1/#style-attribute-display).
 `display="none"` suppresses text and line breaks in bodies, divisions, paragraphs and spans. It also suppresses
 paragraphs and spans assigned to a hidden region. An explicit `auto` can override a style reference on the same element.
@@ -106,8 +106,8 @@ limits and is registered for corpus replay and libFuzzer builds.
 The native text tests compare the cue timeline with projected intermediate synchronic documents from
 [imscJS 1.1.5](https://github.com/sandflow/imscJS/tree/1.1.5). Each snapshot records active paragraphs
 grouped by region ID, with their order within each region, orientation, direction, alignment, nonzero region
-origins in root-relative percentages, line breaks, text, bold, italic, underline, and foreground colour. Both projections merge adjacent text
-runs with equal styling and record each change in the resulting structure.
+origins in root-relative percentages, line breaks, text, bold, italic, underline, and foreground colour.
+Both projections merge adjacent text runs with equal styling and record each change in the resulting structure.
 The tests cover frame and duration timing, overlapping paragraphs, style
 resets, explicit line breaks, horizontal and vertical writing modes supplied by region child styles,
 pixel and percentage origins, timed region activation, paragraph display suppression, foreground colour syntax

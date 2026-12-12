@@ -854,6 +854,19 @@ std::optional<std::uint32_t> ParseColour(std::string_view value) {
   return std::nullopt;
 }
 
+std::optional<std::string_view> ParseTextAlign(std::string_view value) {
+  if (value == "left" || value == "start") {
+    return "start";
+  }
+  if (value == "right" || value == "end") {
+    return "end";
+  }
+  if (value == "center") {
+    return "center";
+  }
+  return std::nullopt;
+}
+
 void ApplyInlineStyle(const Node& node, RunStyle* style) {
   if (const auto origin = node.attributes.find("origin");
       origin != node.attributes.end()) {
@@ -863,16 +876,9 @@ void ApplyInlineStyle(const Node& node, RunStyle* style) {
       writing_mode != node.attributes.end()) {
     style->writing_mode = writing_mode->second;
   }
-  if (const auto align = node.attributes.find("textAlign");
-      align != node.attributes.end()) {
-    const std::string_view value = align->second;
-    if (value == "left" || value == "start") {
-      style->text_align = "start";
-    } else if (value == "right" || value == "end") {
-      style->text_align = "end";
-    } else if (value == "center") {
-      style->text_align = "center";
-    }
+  if (const auto align = ParseTextAlign(Attribute(node, "textAlign"));
+      align.has_value()) {
+    style->text_align = align;
   }
   const std::string direction = Attribute(node, "direction");
   if (!direction.empty()) {
