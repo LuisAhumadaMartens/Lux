@@ -101,9 +101,10 @@ The element translates input into intents and keys and does not decide what they
   slider sends `SET_VOLUME`.
 - A click on the surface sends `TOGGLE_PLAY`, or `TOGGLE_CONTROLS` on the `mobile` layout. While a menu is open it
   sends `BACK` instead.
-- The seek bar: a click sends `SEEK_TO_FRACTION`. A drag of more than three pixels sends `SCRUB_BEGIN` from where the
-  pointer went down, `SCRUB_MOVE` for each move and `SCRUB_END` on release; a cancelled pointer sends `SCRUB_CANCEL`.
-  The fraction is measured on the bar, which does not mirror in right-to-left locales.
+- A seek bar click sends `SEEK_TO_FRACTION`. A drag of at least three pixels sends `SCRUB_BEGIN` from where
+  the pointer went down, followed by `SCRUB_MOVE` for each move and `SCRUB_END` on release. The first pointer
+  keeps control of the gesture until release, cancellation, or loss of capture. Cancellation and loss of
+  capture send `SCRUB_CANCEL` once a drag has begun. The bar uses the same left-to-right scale in every locale.
 - Pointer movement sends `POINTER_ACTIVITY` at most every 100 ms. A mouse entering or leaving the control bar sends
   `POINTER_ENTERED` and `POINTER_LEFT`. Touch pointers send neither.
 - Clicking a menu row or pressing Space or Enter on it sends `MENU_PICK` with its index. The back button sends

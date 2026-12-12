@@ -313,15 +313,62 @@ test("the seek bar draws the sections and sends clicks and drags as intents", as
   });
 });
 
-test("a pointer that is cancelled during a drag cancels the scrub", async () => {
+test("a seek drag stops when the active pointer is cancelled or loses capture", async () => {
   await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
-    const box = await page.locator("lux-player [part=seekbar]").boundingBox();
+    const seekbar = page.locator("lux-player [part=seekbar]");
+    const box = await seekbar.boundingBox();
     const y = box.y + box.height / 2;
+    await seekbar.evaluate((node) => {
+      node.addEventListener("pointerdown", ({ pointerId }) => {
+        node.dataset.testPointerId = String(pointerId);
+      }, { once: true });
+    });
     await page.mouse.move(box.x + 10, y);
     await page.mouse.down();
     await page.mouse.move(box.x + 60, y);
-    await page.locator("lux-player [part=seekbar]").dispatchEvent("pointercancel", { pointerId: 1 });
+    const pointerId = Number(await seekbar.getAttribute("data-test-pointer-id"));
+    assert.ok(pointerId > 0);
+    await seekbar.dispatchEvent("pointercancel", { pointerId: pointerId + 1 });
+    assert.deepEqual((await intents(page)).map(([kind]) => kind), ["SCRUB_BEGIN", "SCRUB_MOVE"]);
+    await seekbar.dispatchEvent("pointercancel", { pointerId });
     assert.deepEqual((await intents(page)).map(([kind]) => kind), ["SCRUB_BEGIN", "SCRUB_MOVE", "SCRUB_CANCEL"]);
+    await page.mouse.up();
+
+    await clearCalls(page);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 100, y);
+    await seekbar.evaluate((node, id) => node.releasePointerCapture(id), pointerId);
+    await page.mouse.move(box.x + 120, y);
+    await page.mouse.up();
+    assert.deepEqual((await intents(page)).map(([kind]) => kind), ["SCRUB_BEGIN", "SCRUB_MOVE", "SCRUB_CANCEL"]);
+  });
+});
+
+test("a second finger leaves the first finger in control of a phone seek drag", {
+  skip: browserName !== "chromium" && "Requires Chromium touch event injection",
+}, async () => {
+  await withPlayer({
+    viewport: { width: 360, height: 800 }, isMobile: true, hasTouch: true,
+  }, { settings: defaults, state: playing }, async (page) => {
+    const seekbar = page.locator("lux-player [part=seekbar]");
+    const box = await seekbar.boundingBox();
+    const point = (id, fraction) => ({
+      id, x: Math.round(box.x + box.width * fraction), y: Math.round(box.y + box.height / 2),
+    });
+    const session = await page.context().newCDPSession(page);
+    const touch = (type, ...touchPoints) => session.send("Input.dispatchTouchEvent", { type, touchPoints });
+    try {
+      await touch("touchStart", point(1, 0.25));
+      await touch("touchMove", point(1, 0.4));
+      await touch("touchStart", point(1, 0.4), point(2, 0.9));
+      await touch("touchMove", point(1, 0.7), point(2, 0.9));
+      await touch("touchEnd");
+      const sent = await intents(page);
+      assert.deepEqual(sent.map(([kind]) => kind), ["SCRUB_BEGIN", "SCRUB_MOVE", "SCRUB_MOVE", "SCRUB_END"]);
+      assert.ok(Math.abs(sent[2][1].value - 0.7) < 0.02, JSON.stringify(sent));
+    } finally {
+      await session.detach();
+    }
   });
 });
 

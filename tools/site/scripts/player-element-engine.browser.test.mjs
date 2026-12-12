@@ -1208,6 +1208,21 @@ test(`${browserName} keeps compact inline phone controls reachable by touch`, {
       return Math.abs(element.videoElement.currentTime / player.duration - 0.5) < 0.04;
     });
 
+    const mute = page.getByRole("button", { name: "Mute" });
+    await mute.tap();
+    await page.waitForFunction(() => globalThis.fixture.player.muted);
+    await mute.tap();
+    await page.waitForFunction(() => !globalThis.fixture.player.muted);
+    const volume = page.getByRole("slider", { name: "Volume" });
+    await volume.tap();
+    await page.waitForFunction(() => Math.abs(globalThis.fixture.player.volume - 0.5) < 0.1);
+    const statistics = page.getByRole("button", { name: "Statistics" });
+    const panel = root.locator("[part=stats]");
+    await statistics.tap();
+    await panel.waitFor();
+    await statistics.tap();
+    await panel.waitFor({ state: "hidden" });
+
     await page.getByRole("button", { name: "Settings" }).tap();
     const menu = page.getByRole("menu");
     await menu.getByRole("menuitem", { name: "Speed" }).tap();
