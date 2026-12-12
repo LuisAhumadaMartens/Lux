@@ -138,11 +138,7 @@ function parseFontFamily(input) {
     : `"${family.replaceAll('"', "")}"`).join(", ");
 }
 
-export function parseEdit(token, input) {
-  if (typeof input !== "string" || input.length > 512) {
-    return null;
-  }
-  const value = input.trim();
+function canonicalEdit(token, value) {
   switch (token.type) {
     case "color":
       return hexColour.test(value) ? value.toLowerCase() : null;
@@ -167,6 +163,15 @@ export function parseEdit(token, input) {
     default:
       return null;
   }
+}
+
+export function parseEdit(token, input) {
+  const maximumLength = 512;
+  if (typeof input !== "string" || input.length > maximumLength) {
+    return null;
+  }
+  const value = canonicalEdit(token, input.trim());
+  return value !== null && value.length <= maximumLength ? value : null;
 }
 
 export function readEdits(hash, catalog) {

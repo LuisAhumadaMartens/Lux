@@ -58,6 +58,7 @@ test("text edits accept typed CSS literals and reject unintended declarations", 
   assert.equal(parse("typography.font_family.ui", "Avenir Next, SANS-SERIF"), '"Avenir Next", sans-serif');
   assert.equal(parse("typography.font_family.ui", "url(https://example.test/font)"), null);
   assert.equal(parse("typography.font_family.ui", "Arial, "), null);
+  assert.equal(parse("typography.font_family.ui", Array(150).fill("A").join(",")), null);
   assert.equal(parse("typography.font_weight.bold", "1000"), "1000");
   assert.equal(parse("typography.font_weight.bold", "1001"), null);
   assert.equal(parse("typography.line_height.body", "+1.5"), "1.5");
