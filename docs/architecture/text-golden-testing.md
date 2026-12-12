@@ -91,8 +91,7 @@ The following cases remain outside the golden corpus.
 - IMSC image profile: bitmap cues are not drawn.
 - Bold and italic for the bundled font, and underline outside ASS and SSA.
 - Right-to-left text in a multi-run cue: words reorder within one run only.
-- ASS embedded-font goldens, animated karaoke, and transforms. The desktop
-  attachment tests check embedded glyph rendering and missing-family fallback.
+- Animated ASS karaoke and transforms.
 
 ## Stability
 
