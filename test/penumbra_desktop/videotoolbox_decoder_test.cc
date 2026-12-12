@@ -11,6 +11,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "absl/status/status.h"
@@ -116,6 +117,10 @@ uint16_t Sample(std::span<const uint8_t> line, size_t column,
 }
 
 PlaneSamples ReadMappedPlanes(const DecodedVideoFrame& frame) {
+  if (frame.width <= 0 || frame.height <= 0) {
+    ADD_FAILURE() << "Decoded frame has invalid dimensions";
+    return {};
+  }
   const bool planar =
       frame.format == PixelFormat::kI420 || frame.format == PixelFormat::kI010;
   const size_t sample_bytes =
@@ -126,29 +131,40 @@ PlaneSamples ReadMappedPlanes(const DecodedVideoFrame& frame) {
   const auto height = static_cast<size_t>(frame.height);
   const size_t chroma_width = (width + 1) / 2;
   const size_t chroma_height = (height + 1) / 2;
+  const size_t luma_bytes = width * sample_bytes;
+  const size_t chroma_bytes = chroma_width * sample_bytes;
+  const std::array row_bytes{luma_bytes,
+                             planar ? chroma_bytes : chroma_bytes * 2,
+                             planar ? chroma_bytes : size_t{0}};
+  for (size_t index = 0; index < row_bytes.size(); ++index) {
+    const VideoPlane& plane = frame.planes.at(index);
+    const size_t minimum_stride = row_bytes.at(index);
+    if (minimum_stride != 0 && (plane.data == nullptr ||
+                                std::cmp_less(plane.stride, minimum_stride))) {
+      ADD_FAILURE() << "Decoded frame has an invalid plane " << index;
+      return {};
+    }
+  }
   PlaneSamples samples;
   samples.luma.reserve(width * height);
   samples.chroma.reserve(chroma_width * chroma_height * 2);
   for (size_t row = 0; row < height; ++row) {
-    const auto line = PlaneRow(frame.planes[0], row, width * sample_bytes);
+    const auto line = PlaneRow(frame.planes[0], row, luma_bytes);
     for (size_t column = 0; column < width; ++column) {
       samples.luma.push_back(Sample(line, column, frame.format));
     }
   }
   for (size_t row = 0; row < chroma_height; ++row) {
     if (planar) {
-      const auto u =
-          PlaneRow(frame.planes[1], row, chroma_width * sample_bytes);
-      const auto v =
-          PlaneRow(frame.planes[2], row, chroma_width * sample_bytes);
+      const auto u = PlaneRow(frame.planes[1], row, chroma_bytes);
+      const auto v = PlaneRow(frame.planes[2], row, chroma_bytes);
       for (size_t column = 0; column < chroma_width; ++column) {
         samples.chroma.push_back(Sample(u, column, frame.format));
         samples.chroma.push_back(Sample(v, column, frame.format));
       }
     } else {
       const size_t row_samples = chroma_width * 2;
-      const auto uv =
-          PlaneRow(frame.planes[1], row, row_samples * sample_bytes);
+      const auto uv = PlaneRow(frame.planes[1], row, chroma_bytes * 2);
       for (size_t column = 0; column < row_samples; ++column) {
         samples.chroma.push_back(Sample(uv, column, frame.format));
       }
@@ -169,6 +185,13 @@ PlaneSamples ReadPlanes(const DecodedVideoFrame& frame) {
   auto mapping = surface->Map();
   EXPECT_TRUE(mapping.ok()) << mapping.status();
   if (!mapping.ok()) {
+    return {};
+  }
+  if (mapping->format != surface->Layout().format ||
+      mapping->size.width != frame.width ||
+      mapping->size.height != frame.height) {
+    ADD_FAILURE()
+        << "Mapped frame format or dimensions do not match the surface";
     return {};
   }
   DecodedVideoFrame mapped;
@@ -223,10 +246,10 @@ TEST_P(VideoToolboxDecoderTest,
   ASSERT_THAT(expected.errors, IsEmpty());
   ASSERT_EQ(expected.video.size(), kFramesPerFixture);
 
+  const auto before = decode_test::ObservedSessions();
   const Session hardware(fixture.hardware, stream, HardwareOptions(), 1,
                          std::make_shared<VideoToolboxProbe>());
   ASSERT_TRUE(hardware.Status().ok()) << hardware.Status();
-  const auto before = decode_test::ObservedSessions();
   const DecodeOutput actual = hardware.Run(stream.samples);
   const auto after = decode_test::ObservedSessions();
   ASSERT_GT(after.created, before.created);
