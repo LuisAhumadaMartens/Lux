@@ -1,10 +1,13 @@
 #include "lux/desktop_ui/draw_list.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <variant>
 
 #include "absl/strings/str_cat.h"
+#include "lux/desktop_ui/caption_fonts.h"
 #include "lux/desktop_ui/generated/icon_ids.h"
 #include "lux/desktop_ui/geometry.h"
 
@@ -49,6 +52,11 @@ struct Describer {
 
 }
 
+DrawList::DrawList(CaptionFontAttachments attachments)
+    : caption_fonts_(attachments != nullptr && !attachments->empty()
+                         ? std::move(attachments)
+                         : nullptr) {}
+
 void DrawList::FillRoundedRect(const Rect& rect, float radius,
                                const Rgba& fill) {
   commands_.emplace_back(RoundedRectCommand{.rect = rect,
@@ -83,11 +91,12 @@ void DrawList::DrawIcon(const Rect& rect, IconId icon, const Rgba& color) {
 }
 
 void DrawList::DrawGlyph(std::uint32_t glyph, Point origin, float font_size,
-                         const Rgba& color) {
+                         const Rgba& color, std::size_t face_id) {
   commands_.emplace_back(GlyphCommand{.glyph = glyph,
                                       .origin = origin,
                                       .font_size = font_size,
-                                      .color = color});
+                                      .color = color,
+                                      .face_id = face_id});
 }
 
 void DrawList::PushClip(const Rect& rect) {
