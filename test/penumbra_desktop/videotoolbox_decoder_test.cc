@@ -54,7 +54,7 @@ struct Fixture {
   PixelFormat hardware_format;
 };
 
-constexpr std::array<Fixture, 4> kFixtures = {{
+constexpr std::array<Fixture, 5> kFixtures = {{
     {.name = "H264",
      .file = "h264_high_bframes.mp4",
      .software = "ffmpeg.h264",
@@ -83,6 +83,13 @@ constexpr std::array<Fixture, 4> kFixtures = {{
      .codec = CodecId::kAv1,
      .software_format = PixelFormat::kI420,
      .hardware_format = PixelFormat::kNv12},
+    {.name = "Av1Main10",
+     .file = "av1_main10.mp4",
+     .software = "dav1d",
+     .hardware = "videotoolbox.av1",
+     .codec = CodecId::kAv1,
+     .software_format = PixelFormat::kI010,
+     .hardware_format = PixelFormat::kP010},
 }};
 
 DesktopDecoderOptions HardwareOptions() {
