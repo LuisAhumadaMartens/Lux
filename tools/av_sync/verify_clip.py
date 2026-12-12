@@ -8,6 +8,7 @@ import sys
 
 
 EXPECTED = {
+    "hls": ({"hls"}, "h264", "aac"),
     "mp4": ({"mov", "mp4", "m4a", "3gp", "3g2", "mj2"}, "h264", "aac"),
     "ts": ({"mpegts"}, "h264", "aac"),
     "webm": ({"matroska", "webm"}, "vp9", "vorbis"),
