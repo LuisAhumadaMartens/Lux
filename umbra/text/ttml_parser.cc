@@ -876,9 +876,12 @@ void ApplyInlineStyle(const Node& node, RunStyle* style) {
       writing_mode != node.attributes.end()) {
     style->writing_mode = writing_mode->second;
   }
-  if (const auto align = ParseTextAlign(Attribute(node, "textAlign"));
-      align.has_value()) {
-    style->text_align = align;
+  if (const auto alignment = node.attributes.find("textAlign");
+      alignment != node.attributes.end()) {
+    if (const auto parsed = ParseTextAlign(alignment->second);
+        parsed.has_value()) {
+      style->text_align = parsed;
+    }
   }
   const std::string direction = Attribute(node, "direction");
   if (!direction.empty()) {
