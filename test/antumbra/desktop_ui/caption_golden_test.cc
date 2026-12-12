@@ -391,6 +391,10 @@ TEST_P(CaptionGoldenTest, AssSubset) {
   PayloadGolden("caption_ass_subset", "subset.ass");
 }
 
+TEST_P(CaptionGoldenTest, AssUnderlineStyleAndOverrides) {
+  PayloadGolden("caption_ass_underline", "underline.ass");
+}
+
 TEST_P(CaptionGoldenTest, AssFromMatroska) {
   auto tracks = umbra::player::internal::test::DecodeMatroskaAss();
   ASSERT_EQ(tracks.size(), 1U);
