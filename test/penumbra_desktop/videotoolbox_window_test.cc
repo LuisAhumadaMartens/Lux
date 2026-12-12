@@ -11,6 +11,7 @@
 #include <memory>
 #include <numeric>
 #include <optional>
+#include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -36,6 +37,7 @@
 #include "penumbra/interface/port.h"
 #include "penumbra/interface/port_types.h"
 #include "penumbra/interface/stream_info.h"
+#include "videotoolbox_session_observer.h"
 
 namespace penumbra::desktop {
 namespace {
@@ -286,7 +288,17 @@ void VideoToolboxWindowTest::VerifyDecodedSurfaces(
       dynamic_cast<const MetalPresenter*>(observer_.Attached());
   ASSERT_NE(presenter, nullptr);
   std::vector<DecodedVideoFrame> frames;
+  const auto before = decode_test::ObservedHevcSessions();
   ASSERT_NO_FATAL_FAILURE(Decode(fixture, codec, decoder, frames));
+  if (codec == CodecId::kHevc) {
+    const auto after = decode_test::ObservedHevcSessions();
+    const size_t created = after.created - before.created;
+    const size_t hardware = after.hardware - before.hardware;
+    RecordProperty("hevc_sessions", std::to_string(created));
+    RecordProperty("hevc_hardware_sessions", std::to_string(hardware));
+    ASSERT_GT(created, 0U);
+    EXPECT_EQ(hardware, created);
+  }
   if (expected_frame_count.has_value()) {
     ASSERT_EQ(frames.size(), *expected_frame_count);
   }

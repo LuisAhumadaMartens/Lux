@@ -102,9 +102,11 @@ window on macOS, SDL_GPU otherwise and headless), and it takes the capabilities 
 sink is created.
 
 `FfmpegDecoder` opens the software decoder `h264` or `hevc` with a VideoToolbox `hw_device_ctx` and a `get_format`
-callback that accepts only `AV_PIX_FMT_VIDEOTOOLBOX`. A stream that VideoToolbox cannot decode therefore fails at the
-first frame instead of silently decoding in software, and the decoder chain moves on to the next candidate before any
-output (ADR-0029). Each output frame becomes a `DecodedVideoFrame` with `PixelFormat::kOpaque` whose storage is a
+callback that accepts only `AV_PIX_FMT_VIDEOTOOLBOX`. If VideoToolbox rejects a stream before emitting a frame,
+the decoder chain tries the next candidate (ADR-0029). FFmpeg requires hardware acceleration for H.264
+and enables it for HEVC, where VideoToolbox can still choose a software decoder. The
+[Metal window tests](desktop-presenters.md#decoded-frames-on-a-window) check which path the HEVC sessions use.
+Each output frame becomes a `DecodedVideoFrame` with `PixelFormat::kOpaque` whose storage is a
 `CoreVideoSurface` that retains the frame's `CVPixelBuffer`, so the frame outlives the decoder. FFmpeg returns
 bi-planar 4:2:0 buffers in 8 or 10 bits (NV12 or P010). Frame threading is off, because hardware decoding does not
 use it, and a configuration change that carries new codec data is refused with `kUnimplemented`, so the chain creates a
