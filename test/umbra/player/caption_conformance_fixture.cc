@@ -6,6 +6,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -13,6 +14,7 @@
 #include "fake_http_transport.h"
 #include "fake_stream_provider.h"
 #include "gtest/gtest.h"
+#include "mkv_builder.h"
 #include "mp4_builder.h"
 #include "penumbra/interface/encoded_sample.h"
 #include "penumbra/interface/http_transport.h"
@@ -255,39 +257,13 @@ Bytes BuildFragmentedMp4(VideoCodec codec, const std::vector<Frame>& frames) {
   return demux::test::BuildFragmented(spec).bytes;
 }
 
-}
-
-double CaptionFrameSeconds(Container container, size_t index) {
-  if (container == Container::kTs) {
-    return static_cast<double>(kTsStart + kTsDelayTicks +
-                               (index * kTsFrameTicks)) /
-           90000.0;
-  }
-  return static_cast<double>(index * kMp4FrameMilliseconds) / 1000.0;
-}
-
-std::map<std::string, std::vector<TextCue>> DecodeScriptedCaptions(
-    Container container, VideoCodec codec) {
+std::map<std::string, std::vector<TextCue>> DecodeCaptionTracks(
+    Bytes bytes, const std::string& url, uint32_t track_id) {
   base::TestTaskEnvironment environment;
   const auto runner =
       environment.CreateSequencedTaskRunner(base::TaskPriority::kControl);
   const auto redactor = std::make_shared<const base::UrlRedactor>();
   TextTrackList tracks;
-  const std::vector<Frame> frames = Script();
-  Bytes bytes;
-  std::string url;
-  uint32_t track_id = kMp4VideoTrack;
-  if (container == Container::kTs) {
-    bytes = BuildTs(codec, frames);
-    url = "fake://example.test/captions.ts";
-    track_id = kTsVideoPid;
-  } else if (container == Container::kProgressiveMp4) {
-    bytes = BuildProgressiveMp4(codec, frames);
-    url = "fake://example.test/captions.mp4";
-  } else {
-    bytes = BuildFragmentedMp4(codec, frames);
-    url = "fake://example.test/captions.m4s";
-  }
   auto provider = std::make_shared<source::test::FakeStreamProvider>(
       std::move(bytes), true, true, 4096);
   auto transport = std::make_shared<source::test::FakeHttpTransport>();
@@ -369,6 +345,185 @@ std::map<std::string, std::vector<TextCue>> DecodeScriptedCaptions(
     captions.emplace(track->label(), track->cues());
   }
   return captions;
+}
+
+std::map<std::string, std::vector<TextCue>> DecodeMp4TextTrack(
+    Container container, const demux::test::TrackSpec& text) {
+  const std::size_t frame_count = text.samples.size();
+  auto video = Mp4Track(VideoCodec::kH264, std::vector<Frame>(frame_count));
+  for (std::size_t index = 0; index < frame_count; ++index) {
+    video.samples[index].duration = text.samples[index].duration;
+  }
+  if (container == Container::kFragmentedMp4) {
+    demux::test::FragmentedSpec spec;
+    spec.tracks = {std::move(video), text};
+    spec.samples_per_fragment = 1;
+    spec.fragments = frame_count;
+    return DecodeCaptionTracks(demux::test::BuildFragmented(spec).bytes,
+                               "fake://example.test/captions.m4s",
+                               kMp4VideoTrack);
+  }
+  demux::test::ProgressiveSpec spec;
+  spec.tracks = {std::move(video), text};
+  return DecodeCaptionTracks(demux::test::BuildProgressive(spec).Flatten(),
+                             "fake://example.test/captions.mp4",
+                             kMp4VideoTrack);
+}
+}
+
+double CaptionFrameSeconds(Container container, size_t index) {
+  if (container == Container::kTs) {
+    return static_cast<double>(kTsStart + kTsDelayTicks +
+                               (index * kTsFrameTicks)) /
+           90000.0;
+  }
+  return static_cast<double>(index * kMp4FrameMilliseconds) / 1000.0;
+}
+
+std::map<std::string, std::vector<TextCue>> DecodeScriptedCaptions(
+    Container container, VideoCodec codec) {
+  const std::vector<Frame> frames = Script();
+  Bytes bytes;
+  std::string url;
+  uint32_t track_id = kMp4VideoTrack;
+  if (container == Container::kTs) {
+    bytes = BuildTs(codec, frames);
+    url = "fake://example.test/captions.ts";
+    track_id = kTsVideoPid;
+  } else if (container == Container::kProgressiveMp4) {
+    bytes = BuildProgressiveMp4(codec, frames);
+    url = "fake://example.test/captions.mp4";
+  } else {
+    bytes = BuildFragmentedMp4(codec, frames);
+    url = "fake://example.test/captions.m4s";
+  }
+  return DecodeCaptionTracks(std::move(bytes), url, track_id);
+}
+
+std::map<std::string, std::vector<TextCue>> DecodeMp4WebVtt(
+    Container container) {
+  constexpr uint32_t kTextTrack = 2;
+  demux::test::Writer settings;
+  settings.Text("line:15% position:25% align:start");
+  demux::test::Writer payload;
+  payload.Text("WebVTT from MP4");
+  const Bytes empty = demux::test::Box("vtte", {});
+  const Bytes cue = demux::test::Box(
+      "vttc", demux::test::Concat({demux::test::Box("sttg", settings.Data()),
+                                   demux::test::Box("payl", payload.Data())}));
+  demux::test::TrackSpec text;
+  text.id = kTextTrack;
+  text.codec = demux::test::TestCodec::kWvtt;
+  for (const Bytes* sample : {&empty, &cue, &empty}) {
+    text.data_override[text.samples.size()] = *sample;
+    text.samples.push_back(demux::test::MakeSample(
+        static_cast<uint32_t>(sample->size()), kMp4FrameMilliseconds, 0, true));
+  }
+  return DecodeMp4TextTrack(container, text);
+}
+
+std::map<std::string, std::vector<TextCue>> DecodeMp4Imsc(
+    Container container, std::string_view document) {
+  constexpr uint32_t kTextTrack = 2;
+  constexpr std::string_view kEmptyDocument =
+      R"(<tt xmlns="http://www.w3.org/ns/ttml"><body/></tt>)";
+  const Bytes empty(kEmptyDocument.begin(), kEmptyDocument.end());
+  const Bytes cues(document.begin(), document.end());
+  demux::test::TrackSpec text;
+  text.id = kTextTrack;
+  text.codec = demux::test::TestCodec::kStpp;
+  for (const auto& [sample, duration] :
+       {std::pair{&cues, 4 * kMp4FrameMilliseconds},
+        std::pair{&empty, kMp4FrameMilliseconds}}) {
+    text.data_override[text.samples.size()] = *sample;
+    text.samples.push_back(demux::test::MakeSample(
+        static_cast<uint32_t>(sample->size()), duration, 0, true));
+  }
+  return DecodeMp4TextTrack(container, text);
+}
+
+std::map<std::string, std::vector<TextCue>> DecodeMatroskaSubRip() {
+  constexpr uint32_t kVideoTrack = 1;
+  constexpr uint32_t kSubRipTrack = 2;
+  demux::test::MkvTrackSpec video;
+  video.number = kVideoTrack;
+  demux::test::MkvTrackSpec subrip;
+  subrip.number = kSubRipTrack;
+  subrip.codec = demux::test::MkvTestCodec::kSubRip;
+
+  demux::test::MkvBlockSpec frame;
+  frame.track = kVideoTrack;
+  frame.frames = {demux::test::FrameBytes(kVideoTrack, 0, 16)};
+  constexpr std::string_view kPayload = "SubRip from Matroska\nCaf\xC3\xA9";
+  demux::test::MkvBlockSpec subtitle;
+  subtitle.track = kSubRipTrack;
+  subtitle.relative_ticks = 250;
+  subtitle.group = true;
+  subtitle.duration = 750;
+  subtitle.frames.emplace_back(kPayload.begin(), kPayload.end());
+  constexpr std::string_view kSecondPayload = "Second Matroska cue";
+  demux::test::MkvBlockSpec second_subtitle;
+  second_subtitle.track = kSubRipTrack;
+  second_subtitle.relative_ticks = 750;
+  second_subtitle.group = true;
+  second_subtitle.duration = 750;
+  second_subtitle.frames.emplace_back(kSecondPayload.begin(),
+                                      kSecondPayload.end());
+
+  demux::test::MkvClusterSpec cluster;
+  cluster.timestamp = 1000;
+  cluster.blocks = {std::move(frame), std::move(subtitle),
+                    std::move(second_subtitle)};
+  demux::test::MkvFileSpec spec;
+  spec.doc_type = "matroska";
+  spec.tracks = {std::move(video), std::move(subrip)};
+  spec.clusters.push_back(std::move(cluster));
+  return DecodeCaptionTracks(demux::test::BuildMkv(spec).bytes,
+                             "fake://example.test/captions.mkv", kVideoTrack);
+}
+
+std::map<std::string, std::vector<TextCue>> DecodeMatroskaAss() {
+  constexpr uint32_t kVideoTrack = 1;
+  constexpr uint32_t kAssTrack = 2;
+  constexpr std::string_view kHeader =
+      "[Script Info]\nScriptType: v4.00+\nPlayResX: 640\nPlayResY: 360\n"
+      "[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, "
+      "Alignment\n"
+      "Style: Default,Inter,32,&H00FFFFFF,2\n"
+      "Style: Speaker,Inter,38,&H0000E8FF,8\n"
+      "[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, "
+      "MarginV, Effect, Text\n";
+  demux::test::MkvTrackSpec video;
+  video.number = kVideoTrack;
+  demux::test::MkvTrackSpec ass;
+  ass.number = kAssTrack;
+  ass.codec = demux::test::MkvTestCodec::kAss;
+  ass.codec_private.assign(kHeader.begin(), kHeader.end());
+
+  demux::test::MkvBlockSpec frame;
+  frame.track = kVideoTrack;
+  frame.frames = {demux::test::FrameBytes(kVideoTrack, 0, 16)};
+  demux::test::MkvClusterSpec cluster;
+  cluster.timestamp = 1000;
+  cluster.blocks.push_back(std::move(frame));
+  for (const auto& [offset, payload] :
+       {std::pair<int16_t, std::string_view>{
+            250, "42,2,Speaker,,0,0,30,,Hello, Matroska"},
+        {750, "43,0,Default,,0,0,40,,Second dialogue"}}) {
+    demux::test::MkvBlockSpec subtitle;
+    subtitle.track = kAssTrack;
+    subtitle.relative_ticks = offset;
+    subtitle.group = true;
+    subtitle.duration = 750;
+    subtitle.frames.emplace_back(payload.begin(), payload.end());
+    cluster.blocks.push_back(std::move(subtitle));
+  }
+  demux::test::MkvFileSpec spec;
+  spec.doc_type = "matroska";
+  spec.tracks = {std::move(video), std::move(ass)};
+  spec.clusters.push_back(std::move(cluster));
+  return DecodeCaptionTracks(demux::test::BuildMkv(spec).bytes,
+                             "fake://example.test/captions.mkv", kVideoTrack);
 }
 
 }

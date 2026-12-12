@@ -30,10 +30,13 @@ REPORT_NAME = "report.json"
 SUMMARY_NAME = "report.txt"
 PLAYER_OUTPUT_NAME = "lux-cli.log"
 ATTEMPT_PREFIX = "attempt-"
+AUDIO_CAPTURE_NAME = "audio.f32le"
+RUN_FILES = (LOG_NAME, REPORT_NAME, SUMMARY_NAME, PLAYER_OUTPUT_NAME, AUDIO_CAPTURE_NAME)
 
 sys.path.insert(0, str(CHECKER_DIRECTORY))
 import check
 import evidence
+import rules_audio_switch
 
 
 class HarnessError(Exception):
@@ -216,10 +219,12 @@ def resolve_clip(assets, clip):
     return path
 
 
-def player_command(player, log, scenario, settings, source, *, windowed=False):
+def player_command(player, log, scenario, settings, source, *, windowed=False, display_size=None):
     command = [str(player), "--evidence", str(log)]
     if not windowed:
         command.insert(1, "--headless")
+    if display_size is not None:
+        command += ["--display-size", display_size]
     for setting in settings:
         command += ["--set", setting]
     if not windowed:
@@ -235,18 +240,35 @@ def describe_exit(returncode):
     return f"lux-cli exited with status {returncode}"
 
 
-def run_player(command, output, timeout):
+def run_player(command, output, timeout, *, audio_capture=None):
+    environment = None
+    if audio_capture is not None:
+        environment = {**os.environ,
+                       "SDL_AUDIO_DRIVER": "disk",
+                       "SDL_AUDIO_DISK_OUTPUT_FILE": str(audio_capture.resolve()),
+                       "SDL_AUDIO_DISK_TIMESCALE": "1",
+                       "SDL_AUDIO_CHANNELS": "2",
+                       "SDL_AUDIO_FORMAT": "F32LE",
+                       "SDL_AUDIO_FREQUENCY": str(rules_audio_switch.SAMPLE_RATE),
+                       "SDL_AUDIO_DEVICE_SAMPLE_FRAMES": str(rules_audio_switch.DEVICE_FRAMES)}
     with open(output, "wb") as sink:
         try:
             result = subprocess.run(
                 command, stdout=sink, stderr=subprocess.STDOUT,
-                timeout=timeout, check=False)
+                timeout=timeout, check=False, env=environment)
         except subprocess.TimeoutExpired:
             return f"lux-cli did not finish within {timeout} seconds"
         except OSError as error:
             raise HarnessError(f"lux-cli cannot be started: {error}") from error
     if result.returncode != 0:
         return describe_exit(result.returncode)
+    if audio_capture is not None:
+        text = output.read_text(encoding="utf-8", errors="replace")
+        rate = rules_audio_switch.SAMPLE_RATE
+        frames = rules_audio_switch.DEVICE_FRAMES
+        if (f"format=F32LE channels=2 freq={rate}." not in text
+                or f"{rate} Hz, 2 channels, {frames} frame buffer" not in text):
+            return "SDL did not open the expected 48 kHz stereo disk capture"
     return None
 
 
@@ -268,17 +290,24 @@ def scenario_seeks(path, mode):
 def scenario_video_switch(path, max_latency_us):
     if path is None:
         raise HarnessError("--video-switch-max-us needs --scenario")
+    return {**scenario_switch(path, "select_quality"), "max_latency_us": max_latency_us}
+
+
+def scenario_switch(path, action):
+    if path is None:
+        raise HarnessError(f"{action} evidence needs --scenario")
     try:
         steps = json.loads(path.read_text(encoding="utf-8"))["steps"]
         if len(steps) != 2 or steps[0] != {"do": "play"}:
-            raise ValueError("expected play followed by one position-triggered select_quality")
+            raise ValueError(f"expected play followed by one position-triggered {action}")
         selection = steps[1]
-        if selection["do"] != "select_quality":
-            raise ValueError("expected select_quality")
+        if selection["do"] != action:
+            raise ValueError(f"expected {action}")
         return {"position_us": selection["after"]["position_us"],
-                "rendition": selection["index"], "max_latency_us": max_latency_us}
+                "rendition": selection["index"]}
     except (OSError, ValueError, KeyError, TypeError) as error:
-        raise HarnessError(f"invalid video switch scenario at {path}: {error}") from error
+        kind = "video" if action == "select_quality" else "audio"
+        raise HarnessError(f"invalid {kind} switch scenario at {path}: {error}") from error
 
 
 def seek_mismatch(log, expected, mode):
@@ -298,7 +327,7 @@ def seek_mismatch(log, expected, mode):
     return None
 
 
-def stream_mismatch(log, sequence, segment_frames):
+def stream_mismatch(log, sequence, segment_frames, streams):
     covered = set()
     for record in log.of_kind("video_presented"):
         frame = record.get("frame")
@@ -308,12 +337,36 @@ def stream_mismatch(log, sequence, segment_frames):
         segment = frame // segment_frames
         if not 0 <= segment < len(sequence):
             return f"frame {frame} lies outside the expected segments"
-        if stream != sequence[segment]:
+        expected = sequence[segment]
+        if expected is not None and stream != expected:
+            rendition = streams.get(stream)
+            label = (f" (rendition {rendition.rendition})"
+                     if rendition is not None and rendition.rendition is not None else "")
             return (f"frame {frame} in segment {segment} expected stream "
-                    f"{sequence[segment]}, found {stream}")
+                    f"{expected}, found {stream}{label}")
         covered.add(frame)
     if len(covered) != len(sequence) * segment_frames:
         return f"expected {len(sequence) * segment_frames} stamped frames, found {len(covered)}"
+    return None
+
+
+def rendition_mismatch(log, sequence, segment_frames, video):
+    duration = segment_frames * video.frame_duration_us
+    windows = []
+    for segment, stream in enumerate(sequence):
+        recorded = video.streams.get(stream)
+        if recorded is not None and recorded.rendition is not None:
+            start = recorded.first_pts_us + segment * duration
+            windows.append((round(start), round(start + duration), recorded.rendition))
+    tracks = {(frame.ticket, frame.get("track")) for frame in log.of_kind("video_presented")}
+    for record in log.of_kind("rendition"):
+        pts = record.get("pts_us")
+        if pts is None or (record.ticket, record.get("track")) not in tracks:
+            continue
+        for start, end, rendition in windows:
+            if start <= pts < end and record.get("index") != rendition:
+                return (f"at {pts} us expected rendition {rendition}, "
+                        f"found rendition {record.get('index')}")
     return None
 
 
@@ -330,9 +383,14 @@ def run_checker(directory, expectation, failure, expected_seeks=(), mode=None,
         else:
             mismatch = seek_mismatch(log, expected_seeks, mode) if expected_seeks else None
             if mismatch is None and stream_sequence:
-                mismatch = stream_mismatch(log, stream_sequence, frames_per_segment)
-            results = (evidence.unreadable(mismatch) if mismatch else
-                       evidence.evaluate(log, expectation, check.load_checks()))
+                streams = expectation.video.streams if expectation.video else {}
+                mismatch = stream_mismatch(log, stream_sequence, frames_per_segment, streams)
+                if mismatch is None and expectation.video is not None:
+                    mismatch = rendition_mismatch(
+                        log, stream_sequence, frames_per_segment, expectation.video)
+            capture = directory / AUDIO_CAPTURE_NAME if expectation.audio_switch else None
+            results = (evidence.unreadable(mismatch) if mismatch else evidence.evaluate(
+                log, expectation, check.load_checks(audio_capture=capture)))
     report = evidence.report(results, expectation)
     (directory / REPORT_NAME).write_text(
         json.dumps(report, indent=2) + "\n", encoding="utf-8")
@@ -348,8 +406,9 @@ def play_once(options, directory, expectation, media, server, expected_seeks):
     source = server.url(name) if server is not None else media.as_uri()
     command = player_command(
         options.lux_cli, log, options.scenario, options.set, source,
-        windowed=options.windowed)
-    failure = run_player(command, output, options.timeout)
+        windowed=options.windowed, display_size=options.display_size)
+    capture = directory / AUDIO_CAPTURE_NAME if expectation.audio_switch else None
+    failure = run_player(command, output, options.timeout, audio_capture=capture)
     if failure is None and options.require_http_get:
         missing = server.missing_gets(options.require_http_get)
         if missing:
@@ -362,7 +421,7 @@ def play_once(options, directory, expectation, media, server, expected_seeks):
 def keep_attempt(directory, number):
     kept = directory / f"{ATTEMPT_PREFIX}{number}"
     kept.mkdir(exist_ok=True)
-    for name in (LOG_NAME, REPORT_NAME, SUMMARY_NAME, PLAYER_OUTPUT_NAME):
+    for name in RUN_FILES:
         source = directory / name
         if source.exists():
             source.replace(kept / name)
@@ -384,7 +443,7 @@ def play_with_attempts(options, directory, expectation, media, expected_seeks):
 
 def prepare_directory(path):
     path.mkdir(parents=True, exist_ok=True)
-    for name in (LOG_NAME, EXPECTATION_NAME, REPORT_NAME, SUMMARY_NAME, PLAYER_OUTPUT_NAME):
+    for name in (*RUN_FILES, EXPECTATION_NAME):
         (path / name).unlink(missing_ok=True)
     for stale in path.glob(f"{ATTEMPT_PREFIX}*"):
         if stale.is_dir():
@@ -441,6 +500,13 @@ def run(options):
             options.scenario, options.video_switch_max_us)
     expectation_text = json.dumps(expectation, indent=2) + "\n"
     expectation = evidence.read_expectation(expectation_text)
+    if expectation.audio_switch is not None and not options.from_run:
+        if options.windowed:
+            raise HarnessError("audio switch PCM capture needs headless playback")
+        step = scenario_switch(options.scenario, "select_audio")
+        switch = expectation.audio_switch
+        if (step["position_us"], step["rendition"]) != (switch.position_us, switch.rendition):
+            raise HarnessError("select_audio position and index must match the audio switch expectation")
     directory = prepare_directory(options.output)
     (directory / EXPECTATION_NAME).write_text(expectation_text, encoding="utf-8")
     if options.from_run:
@@ -450,6 +516,9 @@ def run(options):
             raise HarnessError(f"the earlier run left no log: {error}") from error
         (directory / LOG_NAME).write_text(
             apply_fault(options.fault, log_text), encoding="utf-8")
+        original_capture = options.from_run / AUDIO_CAPTURE_NAME
+        if expectation.audio_switch is not None and original_capture.is_file():
+            shutil.copyfile(original_capture, directory / AUDIO_CAPTURE_NAME)
         report, summary = run_checker(directory, expectation, None)
     else:
         media = resolve_clip(options.assets, options.clip)
@@ -486,6 +555,7 @@ def parse(arguments):
     parser.add_argument("--assets", type=pathlib.Path)
     parser.add_argument("--lux-cli", type=pathlib.Path)
     parser.add_argument("--windowed", action="store_true")
+    parser.add_argument("--display-size")
     parser.add_argument("--clip")
     parser.add_argument("--output", type=pathlib.Path, required=True)
     parser.add_argument("--expectations", type=pathlib.Path, default=DEFAULT_EXPECTATIONS)
@@ -507,11 +577,14 @@ def parse(arguments):
     parser.add_argument("--fault", choices=FAULTS)
     parser.add_argument("--expect-failed", default="")
     options = parser.parse_args(arguments)
+    if options.display_size is not None and (options.windowed or options.from_run):
+        parser.error("--display-size needs headless playback")
     if options.stream_sequence is not None:
         try:
-            options.stream_sequence = tuple(map(int, options.stream_sequence.split(",")))
+            options.stream_sequence = tuple(
+                None if item == "*" else int(item) for item in options.stream_sequence.split(","))
         except ValueError:
-            parser.error("--stream-sequence needs comma-separated integers")
+            parser.error("--stream-sequence needs comma-separated integers or *")
         if not options.frames_per_segment or options.frames_per_segment < 0:
             parser.error("--stream-sequence needs a positive --frames-per-segment")
     return options

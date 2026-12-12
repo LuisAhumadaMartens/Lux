@@ -313,15 +313,83 @@ test("the seek bar draws the sections and sends clicks and drags as intents", as
   });
 });
 
-test("a pointer that is cancelled during a drag cancels the scrub", async () => {
+test("a seek drag stops when the active pointer is cancelled or loses capture", async () => {
+  await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
+    const seekbar = page.locator("lux-player [part=seekbar]");
+    const box = await seekbar.boundingBox();
+    const y = box.y + box.height / 2;
+    await seekbar.evaluate((node) => {
+      node.addEventListener("pointerdown", ({ pointerId }) => {
+        node.dataset.testPointerId = String(pointerId);
+      }, { once: true });
+    });
+    await page.mouse.move(box.x + 10, y);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 60, y);
+    const pointerId = Number(await seekbar.getAttribute("data-test-pointer-id"));
+    assert.ok(pointerId > 0);
+    await seekbar.dispatchEvent("pointercancel", { pointerId: pointerId + 1 });
+    assert.deepEqual((await intents(page)).map(([kind]) => kind), ["SCRUB_BEGIN", "SCRUB_MOVE"]);
+    await seekbar.dispatchEvent("pointercancel", { pointerId });
+    assert.deepEqual((await intents(page)).map(([kind]) => kind), ["SCRUB_BEGIN", "SCRUB_MOVE", "SCRUB_CANCEL"]);
+    await page.mouse.up();
+
+    await clearCalls(page);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 100, y);
+    await seekbar.evaluate((node, id) => node.releasePointerCapture(id), pointerId);
+    await page.mouse.move(box.x + 120, y);
+    await page.mouse.up();
+    assert.deepEqual((await intents(page)).map(([kind]) => kind), ["SCRUB_BEGIN", "SCRUB_MOVE", "SCRUB_CANCEL"]);
+  });
+});
+
+test("disconnecting the player cancels an active seek drag", async () => {
   await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
     const box = await page.locator("lux-player [part=seekbar]").boundingBox();
     const y = box.y + box.height / 2;
     await page.mouse.move(box.x + 10, y);
     await page.mouse.down();
     await page.mouse.move(box.x + 60, y);
-    await page.locator("lux-player [part=seekbar]").dispatchEvent("pointercancel", { pointerId: 1 });
-    assert.deepEqual((await intents(page)).map(([kind]) => kind), ["SCRUB_BEGIN", "SCRUB_MOVE", "SCRUB_CANCEL"]);
+    await fixture(page, "(element.remove(), 0)");
+    await page.mouse.up();
+    await fixture(page, "(document.body.append(element), 0)");
+    await page.mouse.move(box.x + 10, y);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 60, y);
+    await page.mouse.up();
+    assert.deepEqual((await intents(page)).map(([kind]) => kind), [
+      "SCRUB_BEGIN", "SCRUB_MOVE", "SCRUB_CANCEL",
+      "SCRUB_BEGIN", "SCRUB_MOVE", "SCRUB_END",
+    ]);
+  });
+});
+
+test("a second finger leaves the first finger in control of a phone seek drag", {
+  skip: browserName !== "chromium" && "Requires Chromium touch event injection",
+}, async () => {
+  await withPlayer({
+    viewport: { width: 360, height: 800 }, isMobile: true, hasTouch: true,
+  }, { settings: defaults, state: playing }, async (page) => {
+    const seekbar = page.locator("lux-player [part=seekbar]");
+    const box = await seekbar.boundingBox();
+    const point = (id, fraction) => ({
+      id, x: Math.round(box.x + box.width * fraction), y: Math.round(box.y + box.height / 2),
+    });
+    const session = await page.context().newCDPSession(page);
+    const touch = (type, ...touchPoints) => session.send("Input.dispatchTouchEvent", { type, touchPoints });
+    try {
+      await touch("touchStart", point(1, 0.25));
+      await touch("touchMove", point(1, 0.4));
+      await touch("touchStart", point(1, 0.4), point(2, 0.9));
+      await touch("touchMove", point(1, 0.7), point(2, 0.9));
+      await touch("touchEnd");
+      const sent = await intents(page);
+      assert.deepEqual(sent.map(([kind]) => kind), ["SCRUB_BEGIN", "SCRUB_MOVE", "SCRUB_MOVE", "SCRUB_END"]);
+      assert.ok(Math.abs(sent[2][1].value - 0.7) < 0.02, JSON.stringify(sent));
+    } finally {
+      await session.detach();
+    }
   });
 });
 
@@ -394,6 +462,39 @@ test("Space and Enter on a focused control press it once and do not reach the sh
     await page.keyboard.press("Enter");
     assert.deepEqual(await intents(page), [["ACTIVATE", { argument: 1 }], ["ACTIVATE", { argument: 1 }]]);
     assert.deepEqual(await keys(page), []);
+  });
+});
+
+test("unavailable fullscreen respects the desktop ad shortcut policy", async () => {
+  await withPlayer({}, {
+    settings: { ...defaults, "ui.spatial_navigation": "off" },
+    state: playing,
+    init: () => {
+      Object.defineProperty(document, "fullscreenEnabled", { value: false });
+      Object.defineProperty(document, "webkitFullscreenEnabled", { value: false });
+      Object.defineProperty(HTMLVideoElement.prototype, "webkitEnterFullscreen", { value: undefined });
+    },
+  }, async (page) => {
+    await page.evaluate(() => {
+      const { ui } = globalThis.fixture;
+      const controls = ui.section("controls");
+      const skip = controls.items.find(({ name }) => name === "skip_ad");
+      Object.assign(skip, { visible: true, enabled: true, focusable: true });
+      const modes = ui.section("modes");
+      ui.update({ controls, modes: { ...modes, ad: { ...modes.ad, active: true, skip: "available" } }, focus: {
+        target: "volume", restore: "volume", edges: [
+          { id: "volume", right: "fullscreen" },
+          { id: "fullscreen", left: "volume", right: "skip_ad" },
+        ],
+      } });
+    });
+    const volume = page.getByRole("slider", { name: "Volume" });
+    await volume.and(page.locator(":focus")).waitFor();
+    await page.locator("lux-player [data-control=fullscreen]").waitFor({ state: "hidden" });
+    await clearCalls(page);
+    await page.keyboard.press("ArrowRight");
+    assert.deepEqual(await keys(page), ["ArrowRight"]);
+    assert.deepEqual(await intents(page), []);
   });
 });
 

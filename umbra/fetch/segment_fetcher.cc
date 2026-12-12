@@ -1306,7 +1306,9 @@ bool SegmentFetcher::Impl::PlanMedia(StreamKind kind, Stream& stream,
   const LoadWindow window = deps_.policy->WindowFor(kind);
   for (;;) {
     const QueueTotals totals = TotalsOf(stream);
-    if (totals.media_items >= config_.max_queued_segments_per_stream) {
+    if (totals.media_items >=
+        std::min(window.max_queued_segments,
+                 config_.max_queued_segments_per_stream)) {
       break;
     }
     const auto position = LocateNext(index, stream.frontier);

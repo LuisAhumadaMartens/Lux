@@ -309,6 +309,17 @@ time and a non-empty video rectangle, and that display feedback includes a real 
 submitted drawable. The test records the frame size, the imported and displayed frame counts, and the median
 duration of the present call.
 
+`HevcMainSurfacesReachTheDisplay` and `HevcMain10SurfacesReachTheDisplay` apply the same window checks to
+the repository's HEVC fixtures. Main must produce NV12 and Main 10 must produce P010. `Av1MainSurfacesReachTheDisplay`
+checks the 8-bit AV1 Main fixture and requires NV12. A VideoToolbox capability probe gates these tests. They require
+the Metal presenter to import every decoded frame and check that both textures share the decoder's surface.
+The test executable queries [the hardware decoder property][videotoolbox-hardware-property] on each decompression
+session created during decode. It requires at least one observed session and a true value from every session.
+The HEVC and AV1 fixtures each used one hardware session on an Apple M5 Max with macOS 27.2. The Metal presenter
+imported all 24 frames per fixture.
+
+[videotoolbox-hardware-property]: https://developer.apple.com/documentation/videotoolbox/kvtdecompressionpropertykey_usinghardwareacceleratedvideodecoder
+
 `LUX_DECODE_SPIKE_FIXTURE` accepts the absolute path of an H.264 file, so the same test runs on larger clips. These
 figures come from a debug build on an Apple M5 Max under macOS 27.2, with other builds sharing the machine. The
 inputs are two-second `testsrc2` clips encoded with `libx264`. The timings measure the import and present path.
