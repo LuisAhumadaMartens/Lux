@@ -8,6 +8,7 @@ VIDEOTOOLBOX = "/System/Library/Frameworks/VideoToolbox.framework/VideoToolbox"
 CODECS = {
     "h264": (b"avc1", "h264_high_bframes.mp4"),
     "hevc": (b"hvc1", "hevc_main_bframes.mp4"),
+    "av1": (b"av01", "av1_main.mp4"),
 }
 SUMMARY = re.compile(
     r"video decoder (?P<decoder>\S+) \(hardware\): "

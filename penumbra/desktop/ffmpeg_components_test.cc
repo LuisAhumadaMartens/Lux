@@ -132,12 +132,13 @@ TEST(FfmpegComponentsTest, ConfigureLineEnablesExactlyTheReviewedVideoToolbox) {
   EXPECT_THAT(configuration, HasSubstr("--enable-videotoolbox"));
   EXPECT_THAT(configuration, HasSubstr("--enable-hwaccel=h264_videotoolbox"));
   EXPECT_THAT(configuration, HasSubstr("--enable-hwaccel=hevc_videotoolbox"));
-  EXPECT_EQ(CountHardwareFlags(configuration), 2);
+  EXPECT_THAT(configuration, HasSubstr("--enable-hwaccel=av1_videotoolbox"));
+  EXPECT_EQ(CountHardwareFlags(configuration), 3);
 }
 
 std::set<std::string> HardwareConfigurations() {
   std::set<std::string> hardware;
-  for (const char* name : {"h264", "hevc", "vp8", "vp9", "theora"}) {
+  for (const char* name : {"h264", "hevc", "vp8", "vp9", "theora", "av1"}) {
     const AVCodec* codec = avcodec_find_decoder_by_name(name);
     if (codec == nullptr) {
       continue;
@@ -156,7 +157,7 @@ std::set<std::string> HardwareConfigurations() {
 TEST(FfmpegComponentsTest, HardwareConfigurationsAreOnlyVideoToolbox) {
   std::set<std::string> expected;
   if (ExpectsVideoToolbox()) {
-    expected = {"h264:videotoolbox", "hevc:videotoolbox"};
+    expected = {"h264:videotoolbox", "hevc:videotoolbox", "av1:videotoolbox"};
   }
   EXPECT_EQ(HardwareConfigurations(), expected);
 }
@@ -169,7 +170,10 @@ TEST(FfmpegComponentsTest, DecodersAreExactlyTheListedNativeOnes) {
     decoders.emplace_back(codec->name);
   }
   const auto components = ReadComponents();
-  const auto& expected = components.at("decoder");
+  auto expected = components.at("decoder");
+  if (ExpectsVideoToolbox()) {
+    expected.insert("av1");
+  }
   EXPECT_THAT(decoders, UnorderedElementsAreArray(expected));
 }
 
@@ -238,8 +242,9 @@ TEST(FfmpegComponentsTest, OnlyTheDecoderDependenciesAmongBitstreamFilters) {
               ::testing::ElementsAre("vp9_superframe_split", "source", "sink"));
 }
 
-TEST(FfmpegComponentsTest, NativeAv1DecodingIsAbsent) {
-  EXPECT_EQ(avcodec_find_decoder(AV_CODEC_ID_AV1), nullptr);
+TEST(FfmpegComponentsTest, FfmpegAv1DecoderIsOnlyBuiltForVideoToolbox) {
+  EXPECT_EQ(avcodec_find_decoder(AV_CODEC_ID_AV1) != nullptr,
+            ExpectsVideoToolbox());
   EXPECT_EQ(avcodec_find_decoder_by_name("libdav1d"), nullptr);
 }
 
