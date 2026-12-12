@@ -311,8 +311,9 @@ duration of the present call.
 
 `HevcMainSurfacesReachTheDisplay` and `HevcMain10SurfacesReachTheDisplay` apply the same window checks to
 the repository's HEVC fixtures. Main must produce NV12 and Main 10 must produce P010. `Av1MainSurfacesReachTheDisplay`
-checks the 8-bit AV1 Main fixture and requires NV12. A VideoToolbox capability probe gates these tests. They require
-the Metal presenter to import every decoded frame and check that both textures share the decoder's surface.
+checks the 8-bit AV1 Main fixture and requires NV12. `Av1Main10SurfacesReachTheDisplay` checks the 10-bit AV1 Main
+fixture and requires P010. A VideoToolbox capability probe gates these tests. They require the Metal presenter to
+import every decoded frame and check that both textures share the decoder's surface.
 The test executable queries [the hardware decoder property][videotoolbox-hardware-property] on each decompression
 session created during decode. It requires at least one observed session and a true value from every session.
 The HEVC and AV1 fixtures each used one hardware session on an Apple M5 Max with macOS 27.2. The Metal presenter

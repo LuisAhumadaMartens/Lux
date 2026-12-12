@@ -371,7 +371,7 @@ CaptionPaint ShapeCaption(const umbra::player::TextCue& cue,
         .colour = CaptionRunColour(run, *context.style,
                                    context.input->caption_preferences),
         .max_width = max_width,
-        .underline = is_ass && run.underline};
+        .underline = run.underline};
     std::string_view remaining = run.text;
     while (true) {
       const std::size_t end = remaining.find('\n');
