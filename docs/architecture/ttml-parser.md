@@ -58,12 +58,13 @@ Paragraph direction also resolves inline and referenced `ltr` and `rtl` values w
 inherits from content ancestors. Without a direction on the content, the paragraph uses its region's direction.
 A region with `rltb` or `rl` writing mode defaults to right-to-left. Other nonempty direction values fall back to
 `ltr`. Individual runs cannot represent direction changes within a paragraph.
-The same style precedence applies to [`tts:display`](https://www.w3.org/TR/ttml1/#style-attribute-display).
-With `display="none"`, bodies, divisions, paragraphs, spans and named regions contribute no text or line
-breaks. An explicit `auto` can override a style reference on the same element. A hidden ancestor still
-suppresses its descendants. The parser removes hidden spans before collapsing whitespace.
-Language and region references inherit from content ancestors. The model does not yet represent the complete
-IMSC style tree or decode embedded PNG images.
+The same style precedence applies to static [`tts:display`](https://www.w3.org/TR/ttml1/#style-attribute-display).
+`display="none"` suppresses text and line breaks in bodies, divisions, paragraphs and spans. It also suppresses
+paragraphs assigned to a hidden region. An explicit `auto` can override a style reference on the same element.
+A hidden ancestor still suppresses its descendants. The parser removes hidden spans before collapsing whitespace
+and continues to validate timing and style references.
+Language and paragraph region references inherit from content ancestors. Assigning spans to separate regions,
+representing the complete IMSC style tree, and decoding embedded PNG images remain open.
 A named region's media interval intersects each paragraph assigned to it. A finite region end can bound
 a paragraph with no content or sample end. Empty intersections produce no cue.
 The parser applies the sample time offset after clipping.

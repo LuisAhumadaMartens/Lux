@@ -1039,7 +1039,7 @@ absl::Status CollectText(const Node& node, std::vector<TextFragment>* fragments,
                          bool ruby_text) {
   preserve = PreserveSpace(node, preserve);
   for (std::size_t index = 0; index < node.text_segments.size(); ++index) {
-    if (!node.text_segments[index].empty()) {
+    if (fragments != nullptr && !node.text_segments[index].empty()) {
       style.text = node.text_segments[index];
       fragments->push_back({style, preserve, ruby_text, false});
     }
@@ -1053,23 +1053,24 @@ absl::Status CollectText(const Node& node, std::vector<TextFragment>* fragments,
     if (!status.ok()) {
       return status;
     }
-    if (name == "span" && resolved.display_none == true) {
-      continue;
-    }
     player::StyledTextRun child_style = style;
     ApplyRunStyle(name, resolved, &child_style);
     if (name == "br") {
-      child_style.text = "\n";
-      fragments->push_back({std::move(child_style), true, ruby_text, true});
+      if (fragments != nullptr) {
+        child_style.text = "\n";
+        fragments->push_back({std::move(child_style), true, ruby_text, true});
+      }
       continue;
     }
     if (const auto language = child.attributes.find("lang");
         language != child.attributes.end()) {
       child_style.language = language->second;
     }
+    auto* child_fragments =
+        name == "span" && resolved.display_none == true ? nullptr : fragments;
     status =
-        CollectText(child, fragments, styles, std::move(child_style), preserve,
-                    ruby_text || Attribute(child, "ruby") == "text");
+        CollectText(child, child_fragments, styles, std::move(child_style),
+                    preserve, ruby_text || Attribute(child, "ruby") == "text");
     if (!status.ok()) {
       return status;
     }
@@ -1142,14 +1143,17 @@ void ApplyCueOrigin(const StyleResolver& styles,
   cue->snap_to_lines = false;
 }
 
-absl::Status EmitParagraph(
-    const Node& node, const Timing& timing, TtmlDocument* document,
-    const TtmlParserOptions& options, const StyleResolver& styles,
-    std::size_t* next_id, const std::string& region,
-    const std::string& language, bool preserve, player::StyledTextRun style,
-    std::optional<bool> right_to_left,
-    const std::optional<std::string_view>& writing_mode,
-    const std::optional<std::string_view>& origin, const RegionMap& regions) {
+absl::Status EmitParagraph(const Node& node, const Timing& timing,
+                           TtmlDocument* document,
+                           const TtmlParserOptions& options,
+                           const StyleResolver& styles, std::size_t* next_id,
+                           const std::string& region,
+                           const std::string& language, bool preserve,
+                           player::StyledTextRun style,
+                           std::optional<bool> right_to_left,
+                           const std::optional<std::string_view>& writing_mode,
+                           const std::optional<std::string_view>& origin,
+                           const RegionMap& regions, bool visible) {
   if (timing.end.has_value() && *timing.end < timing.begin) {
     return Invalid("TTML paragraph ends before it begins");
   }
@@ -1159,9 +1163,6 @@ absl::Status EmitParagraph(
   const auto found = regions.find(region);
   if (found != regions.end()) {
     layout = found->second.style;
-    if (layout.display_none == true) {
-      return absl::OkStatus();
-    }
     const Timing& region_timing = found->second.timing;
     begin = std::max(begin, region_timing.begin);
     if (region_timing.end.has_value() &&
@@ -1174,6 +1175,10 @@ absl::Status EmitParagraph(
   }
   if (begin >= *end && (found != regions.end() || !timing.end.has_value())) {
     return absl::OkStatus();
+  }
+  if (!visible || layout.display_none == true) {
+    return CollectText(node, nullptr, styles, std::move(style), preserve,
+                       false);
   }
   if (document->text_cues.size() >= options.max_cues) {
     return Invalid("TTML cue count limit exceeded");
@@ -1221,7 +1226,7 @@ absl::Status Walk(const Node& node, const Timing& parent,
                   player::StyledTextRun style,
                   std::optional<bool> right_to_left,
                   std::optional<std::string_view> writing_mode,
-                  const RegionMap& regions) {
+                  const RegionMap& regions, bool visible) {
   Timing timing;
   if (!ResolveTiming(node, parent, &timing)) {
     return Invalid("invalid TTML timing expression");
@@ -1243,10 +1248,10 @@ absl::Status Walk(const Node& node, const Timing& parent,
   if (!style_status.ok()) {
     return style_status;
   }
-  if (resolved.display_none == true &&
-      (name == "body" || name == "div" || name == "p" || name == "span")) {
-    return absl::OkStatus();
-  }
+  const bool hides_content =
+      resolved.display_none == true &&
+      (name == "body" || name == "div" || name == "p" || name == "span");
+  visible = visible && !hides_content;
   ApplyRunStyle(name, resolved, &style);
   if (resolved.right_to_left.has_value()) {
     right_to_left = resolved.right_to_left;
@@ -1257,12 +1262,13 @@ absl::Status Walk(const Node& node, const Timing& parent,
   if (name == "p") {
     return EmitParagraph(node, timing, document, options, styles, next_id,
                          region, language, preserve, std::move(style),
-                         right_to_left, writing_mode, resolved.origin, regions);
+                         right_to_left, writing_mode, resolved.origin, regions,
+                         visible);
   }
   for (const Node& child : node.children) {
-    absl::Status status =
-        Walk(child, timing, document, options, styles, next_id, region,
-             language, preserve, style, right_to_left, writing_mode, regions);
+    absl::Status status = Walk(child, timing, document, options, styles,
+                               next_id, region, language, preserve, style,
+                               right_to_left, writing_mode, regions, visible);
     if (!status.ok()) {
       return status;
     }
@@ -1315,7 +1321,7 @@ absl::StatusOr<TtmlDocument> ParseTtml(std::string_view document,
   }
   std::size_t next_id = 0;
   status = Walk(*root, *timing, &result, options, styles, &next_id, {}, {},
-                false, {}, std::nullopt, std::nullopt, regions);
+                false, {}, std::nullopt, std::nullopt, regions, true);
   if (!status.ok()) {
     return status;
   }

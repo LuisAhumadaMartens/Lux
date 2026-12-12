@@ -262,6 +262,19 @@ TEST(TtmlParserTest, OmitsHiddenBodyEvenWhenParagraphUsesAuto) {
   EXPECT_TRUE(parsed->text_cues.empty());
 }
 
+TEST(TtmlParserTest, RejectsInvalidTimingAndStylesInHiddenContent) {
+  constexpr std::array<std::string_view, 4> invalid = {
+      "<tt><body display='none'><p begin='invalid' dur='1s'>x</p></body></tt>",
+      "<tt><body><p display='none' begin='2s' end='1s'>x</p></body></tt>",
+      "<tt><body><p dur='1s'>x<span display='none'><span style='missing'/>"
+      "</span></p></body></tt>",
+      "<tt><head><layout><region xml:id='r' display='none'/></layout></head>"
+      "<body region='r'><p dur='1s'>x<span style='missing'/></p></body></tt>"};
+  for (const auto input : invalid) {
+    EXPECT_FALSE(ParseTtml(input).ok()) << input;
+  }
+}
+
 TEST(TtmlParserTest, ResolvesAndInheritsParagraphDirection) {
   const auto parsed = ParseTtml(
       "<tt xmlns:tts='http://www.w3.org/ns/ttml#styling'><head><styling>"
