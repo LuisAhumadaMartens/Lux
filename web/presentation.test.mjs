@@ -105,6 +105,7 @@ class Video extends EventTarget {
 
 function setup({ prefixed = false, settings = {}, doc = {}, orientation = {}, portrait = false, session = true, ad = false, visible = true } = {}) {
   const host = new EventTarget();
+  host.isConnected = true;
   host.getBoundingClientRect = () => ({ width: 640, height: 360 });
   const frame = new Frame();
   frame.getBoundingClientRect = () => ({ width: 1024, height: 768 });
@@ -376,6 +377,7 @@ test("release leaves pseudo-fullscreen and drops the scroll lock", async () => {
   assert.equal(t.frame.open, false);
   assert.equal(t.style.declarations.size, 0);
   assert.equal(t.reports.at(-1), "inline");
+  assert.equal(t.video.autoPictureInPicture, false);
   assert.equal(t.handlers.get("enterpictureinpicture"), null);
 });
 
@@ -432,15 +434,79 @@ test("automatic entry registers the media session action and sends background in
   const t = setup({ settings: { "ui.pip.auto_enter": true } });
   t.controller.attach();
   assert.equal(t.video.autoPictureInPicture, true);
-  t.handlers.get("enterpictureinpicture")();
+  const handler = t.handlers.get("enterpictureinpicture");
+  handler({ enterPictureInPictureReason: "useraction" });
   assert.deepEqual(t.intents, ["ENTER_PIP"]);
   t.document.visibilityState = "hidden";
   t.document.dispatchEvent(new Event("visibilitychange"));
+  handler({ enterPictureInPictureReason: "contentoccluded" });
   t.document.visibilityState = "visible";
   t.document.dispatchEvent(new Event("visibilitychange"));
-  assert.deepEqual(t.intents, ["ENTER_PIP", "APP_BACKGROUNDED", "APP_FOREGROUNDED"]);
+  assert.deepEqual(t.intents, ["ENTER_PIP", "APP_BACKGROUNDED", "APP_BACKGROUNDED", "APP_FOREGROUNDED"]);
   t.controller.detach();
+  assert.equal(t.video.autoPictureInPicture, false);
   assert.equal(t.handlers.get("enterpictureinpicture"), null);
+  handler({ enterPictureInPictureReason: "useraction" });
+  assert.equal(t.intents.length, 4);
+});
+
+test("a disconnected player stays opted out until it reconnects", () => {
+  const t = setup({ settings: { "ui.pip.auto_enter": true } });
+  t.controller.attach();
+  t.host.isConnected = false;
+  t.controller.release();
+  t.controller.refresh();
+  t.document.visibilityState = "hidden";
+  t.document.dispatchEvent(new Event("visibilitychange"));
+  assert.equal(t.video.autoPictureInPicture, false);
+  assert.equal(t.handlers.get("enterpictureinpicture"), null);
+  assert.deepEqual(t.intents, []);
+  t.host.isConnected = true;
+  t.controller.refresh();
+  assert.equal(t.video.autoPictureInPicture, true);
+  assert.equal(typeof t.handlers.get("enterpictureinpicture"), "function");
+});
+
+test("automatic entry reads the live setting when the browser sends an action", () => {
+  const settings = { "ui.pip.auto_enter": false };
+  const t = setup({ settings });
+  t.controller.attach();
+  settings["ui.pip.auto_enter"] = true;
+  t.document.visibilityState = "hidden";
+  t.document.dispatchEvent(new Event("visibilitychange"));
+  assert.deepEqual(t.intents, ["APP_BACKGROUNDED"]);
+  const handler = t.handlers.get("enterpictureinpicture");
+  assert.equal(t.video.autoPictureInPicture, true);
+
+  settings["ui.pip.auto_enter"] = false;
+  handler({ enterPictureInPictureReason: "contentoccluded" });
+  t.document.dispatchEvent(new Event("visibilitychange"));
+  assert.deepEqual(t.intents, ["APP_BACKGROUNDED"]);
+  assert.equal(t.video.autoPictureInPicture, false);
+  assert.equal(t.handlers.get("enterpictureinpicture"), null);
+});
+
+test("detaching another controller preserves the current media session action", () => {
+  const first = setup({ settings: { "ui.pip.auto_enter": true } });
+  const second = setup({ settings: { "ui.pip.auto_enter": true } });
+  const optedOut = setup({});
+  second.win.navigator.mediaSession = first.win.navigator.mediaSession;
+  optedOut.win.navigator.mediaSession = first.win.navigator.mediaSession;
+  first.controller.attach();
+  const supersededHandler = first.handlers.get("enterpictureinpicture");
+  second.controller.attach();
+  const currentHandler = first.handlers.get("enterpictureinpicture");
+  optedOut.controller.attach();
+  optedOut.controller.detach();
+  assert.equal(first.handlers.get("enterpictureinpicture"), currentHandler);
+  first.controller.detach();
+  assert.equal(first.handlers.get("enterpictureinpicture"), currentHandler);
+  supersededHandler();
+  currentHandler();
+  assert.deepEqual(first.intents, []);
+  assert.deepEqual(second.intents, ["ENTER_PIP"]);
+  second.controller.detach();
+  assert.equal(first.handlers.get("enterpictureinpicture"), null);
 });
 
 test("without the setting no intent is sent when the tab goes to the background", () => {
