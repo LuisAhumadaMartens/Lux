@@ -41,7 +41,7 @@ a source. It keeps one open window, which starts where the previous sample ended
 | Call | Effect |
 |---|---|
 | `OnBytes(transfer, bytes, arrival)` | Adds the bytes to the window. A transfer seen for the first time is busy from `arrival`. |
-| `OnComplete(transfer, timing)` | Measures busy time using the network interval when available. Delivery timing runs from the earlier of the response start and first chunk to completion. The window counts the union of the intervals. |
+| `OnComplete(transfer, timing)` | Measures busy time using the network interval when it has positive duration. Delivery timing runs from the earlier of the response start and first chunk to completion. The window counts the union of the intervals. |
 | `OnComplete` with `cache_hit` | The transfer's bytes leave the open window and every closed window that holds them, and it adds no busy time to any of them. |
 | `OnAbandoned(transfer, at)` | The transfer is busy until `at`. Its bytes stay, because they crossed the link. It no longer holds a closed window back. |
 | `Reset()` | A new load. |
@@ -50,7 +50,8 @@ Once a window reaches the minimum byte count, a completion with a measured inter
 for the other transfers that have already contributed bytes. This lets the meter include their final network
 times. A request that first delivers bytes during the wait can join the sample if it finishes in time.
 An unfinished request keeps its bytes for the next window. If a pending body's measured interval starts before
-that window, the meter uses delivery timing for its busy time and retains its measured time to first byte.
+that window, the meter uses delivery timing for its busy time. Time to first byte uses the measured network
+response start when available, or the observed response head when the network interval starts at dispatch.
 
 Invariants:
 

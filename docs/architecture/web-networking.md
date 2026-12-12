@@ -38,7 +38,9 @@ After the body completes, the transport looks for a Resource Timing entry for
 the URL passed to fetch, before redirects. An entry attributable to this request
 supplies a separate `HttpMetrics.network_interval`. Its start is
 `responseStart`, or `startTime` when a cross-origin response hides
-`responseStart`. Its end is `responseEnd`. Umbra's link meter uses this
+`responseStart`. Its end is `responseEnd`. The interval records whether its start measures the response,
+so time to first byte can still use the observed response head when Resource Timing hides that measurement.
+Umbra's link meter uses this
 interval to measure bandwidth without charging time spent waiting for the page
 to read buffered bytes. A zero `transferSize` and positive `decodedBodySize`
 identify a cache hit, which the meter excludes.

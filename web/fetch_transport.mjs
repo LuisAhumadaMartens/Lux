@@ -196,7 +196,8 @@ function createFetchTransport(fetchFunction = globalThis.fetch, options = {}) {
         coarseTiming: true,
         cacheHit: timing?.transferSize === 0 && timing.decodedBodySize > 0,
         networkStart: timing ? timing.responseStart || timing.startTime : null,
-        networkEnd: timing?.responseEnd ?? null
+        networkEnd: timing?.responseEnd ?? null,
+        networkStartsAtResponse: (timing?.responseStart ?? 0) > 0
       });
     };
 
@@ -312,7 +313,8 @@ function start(module, core, identifier, requestPointer, bodyPointer, bodySize) 
       metrics.completion, BigInt(metrics.bodyBytes),
       ["unknown", "http1_0", "http1_1", "http2", "http3"].indexOf(metrics.protocol),
       metrics.coarseTiming ? 1 : 0, metrics.cacheHit ? 1 : 0,
-      metrics.networkStart ?? -1, metrics.networkEnd ?? -1),
+      metrics.networkStart ?? -1, metrics.networkEnd ?? -1,
+      metrics.networkStartsAtResponse ? 1 : 0),
     error: (code, detail) => module._lux_web_http_error(
       core, identifier,
       code === "DEADLINE_EXCEEDED" ? 1 : code === "FAILED_PRECONDITION" ? 2 : 0,

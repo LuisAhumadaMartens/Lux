@@ -42,10 +42,11 @@ void LinkMeter::OnBytes(std::uint64_t transfer, std::uint64_t bytes,
 
 std::optional<LinkSample> LinkMeter::OnComplete(
     std::uint64_t transfer, const LinkTransferTiming& timing) {
-  const auto& network = timing.network_interval;
+  auto network = timing.network_interval;
+  if (network && network->end <= network->start) {
+    network.reset();
+  }
   Classify(transfer, timing.cache_hit, network);
-  const absl::Duration response =
-      network ? network->start : timing.response_start;
   const auto found = active_.find(transfer);
   if (timing.cache_hit) {
     if (found != active_.end()) {
@@ -61,7 +62,8 @@ std::optional<LinkSample> LinkMeter::OnComplete(
   const bool use_network = network.has_value() && !late_body;
   const absl::Duration end = use_network ? network->end : timing.completion;
   const absl::Duration now = Clip(end);
-  const absl::Duration start = use_network ? response : timing.response_start;
+  const absl::Duration start =
+      use_network ? network->start : timing.response_start;
   absl::Duration begin = Clip(start);
   if (found != active_.end()) {
     if (start > end) {
@@ -78,8 +80,11 @@ std::optional<LinkSample> LinkMeter::OnComplete(
   if (network_window_) {
     FinishNetworkTransfer(transfer);
   } else if (window_bytes_ >= min_sample_bytes_) {
+    const absl::Duration response_at = network && network->starts_at_response
+                                           ? network->start
+                                           : timing.response_start;
     const absl::Duration ttfb =
-        std::max(response - timing.request_start, absl::ZeroDuration());
+        std::max(response_at - timing.request_start, absl::ZeroDuration());
     const bool completed_only = timing.coarse_timing || network.has_value();
     if (!completed_only || !WaitForNetworkIntervals(ttfb)) {
       FinishWindow(ttfb, completed_only);

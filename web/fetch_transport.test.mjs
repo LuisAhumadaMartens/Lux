@@ -356,6 +356,7 @@ test("reports the browser's responseEnd when the stream read finishes later", as
   assert.equal(metrics.completion, 450);
   assert.equal(metrics.networkStart, 120);
   assert.equal(metrics.networkEnd, 250);
+  assert.equal(metrics.networkStartsAtResponse, true);
   assert.equal(metrics.requestStart, 100);
   assert.equal(metrics.protocol, "http2");
   assert.equal(metrics.cacheHit, false);
@@ -369,6 +370,7 @@ test("a cross-origin entry without Timing-Allow-Origin still bounds the busy int
   });
   assert.equal(metrics.networkStart, 110);
   assert.equal(metrics.networkEnd, 260);
+  assert.equal(metrics.networkStartsAtResponse, false);
   assert.equal(metrics.cacheHit, false);
 });
 

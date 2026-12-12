@@ -1878,8 +1878,10 @@ TEST(SegmentFetcherTest, NetworkIntervalExcludesDelayedBodyDelivery) {
   Fixture fixture;
   auto script = LinkScript(1000, absl::Milliseconds(500));
   script.response_start = absl::Milliseconds(250);
-  script.network_interval = penumbra::HttpNetworkInterval{
-      .start = absl::Milliseconds(40), .end = absl::Milliseconds(300)};
+  script.network_interval =
+      penumbra::HttpNetworkInterval{.start = absl::Milliseconds(40),
+                                    .end = absl::Milliseconds(300),
+                                    .starts_at_response = true};
   ASSERT_TRUE(fixture.transport->SetScript(std::move(script)).ok());
   FetchConfig config;
   config.link_min_sample_bytes = 1;

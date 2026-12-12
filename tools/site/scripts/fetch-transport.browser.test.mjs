@@ -249,9 +249,9 @@ async function startBridge(path) {
     const module = await createModule();
     globalThis.bridgeNotifications = 0;
     globalThis.bridgeInterval = null;
-    module.onTransportTestEvent = (start, end) => {
+    module.onTransportTestEvent = (start, end, startsAtResponse) => {
       ++globalThis.bridgeNotifications;
-      if (start !== undefined) globalThis.bridgeInterval = [start, end];
+      if (start !== undefined) globalThis.bridgeInterval = [start, end, startsAtResponse];
     };
     globalThis.bridgeReleased = false;
     module.onTransportTestDestroyed = () => { globalThis.bridgeReleased = true; };
@@ -295,9 +295,11 @@ test("browser fetch delivers streaming bytes through the real WASM transport", {
   assert.deepEqual(result, [1, 4, 4, 1, 0]);
   const { interval, expected } = await page.evaluate(url => {
     const entry = performance.getEntriesByName(url, "resource").at(-1);
-    return { interval: globalThis.bridgeInterval, expected: [entry.responseStart || entry.startTime, entry.responseEnd] };
+    const expected = [entry.responseStart || entry.startTime, entry.responseEnd, entry.responseStart > 0];
+    return { interval: globalThis.bridgeInterval, expected };
   }, `${mediaOrigin}/stream`);
-  assert.ok(interval && interval.every((value, i) => Math.abs(value - expected[i]) < 0.001),
+  assert.ok(interval && Math.abs(interval[0] - expected[0]) < 0.001 &&
+            Math.abs(interval[1] - expected[1]) < 0.001 && interval[2] === expected[2],
             JSON.stringify({ interval, expected }));
   await page.waitForFunction(() => globalThis.bridgeReleased === true);
 });
