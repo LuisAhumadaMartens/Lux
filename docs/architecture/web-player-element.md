@@ -65,6 +65,10 @@ The layout decides what the arrow keys mean inside the machine: on `desktop` and
 volume while nothing is focused; on `tv` they wake the controls and move focus. The `ui.*` settings are read by the
 machine when the UI is created, so a change to them reaches a running element only when it is attached again.
 
+On `mobile` and `tv`, the control bar wraps so the buttons and sliders fit inside the player. An inline TV player
+grows in height when the wrapped controls need more space. Long settings menus scroll within the player on both
+layouts. As focus moves, the menu scrolls to keep the highlighted entry in view.
+
 ## What the element draws
 
 Each frame the UI reports which sections changed. The element reads only those and updates the matching DOM.
@@ -114,9 +118,12 @@ activate focused buttons and menu rows. Tab moves focus natively while the contr
 machine to wake hidden controls. The element leaves keys with Control, Alt or Meta held to the browser. The seek bar
 also handles Page Up, Page Down, Home and End.
 
-When the setting is off, native control keys still work: Space and Enter on a button, the arrow keys on the seek bar
-as `SEEK_STEPS` and on the volume slider as `VOLUME_STEPS`. On the `tv` layout the arrow keys and Enter still send
-`NAVIGATE` and `ACTIVATE_FOCUSED`, so a remote works whatever the setting says.
+When the setting is off, Space and Enter still activate buttons. The arrow keys send `SEEK_STEPS` on the seek bar
+and `VOLUME_STEPS` on the volume slider. Use the arrow keys to navigate inside the settings menu. Escape returns to the
+parent level or closes the menu at its root. Closing a menu opened from the keyboard restores focus to the settings
+control. Tab and Shift+Tab dismiss the entire menu and continue in the browser's tab order from the settings control.
+On the `tv` layout the arrow keys and Enter still send `NAVIGATE` and `ACTIVATE_FOCUSED`, so a remote works whatever
+the setting says.
 
 ## Fullscreen and picture-in-picture
 
@@ -142,9 +149,9 @@ bubbles from the element in every mode, including `pseudo` and `native-video`.
 
 Pseudo-fullscreen fixes the frame to the viewport with `100dvh` (and `100vh` as the fallback) and pads it with
 `env(safe-area-inset-*)`. The host page needs `viewport-fit=cover` in its viewport meta tag for the insets to be
-non-zero, and the demo sets it. It also locks scrolling on the document element, restores the previous `overflow`
-and `overscroll-behavior` on exit, and exits when the browser closes the dialog, for instance with Escape. When the
-player is removed from the page while it is open, the lock is released and the machine hears `INLINE`.
+non-zero, and the demo sets it. The player locks scrolling on the document element and restores the previous
+`overflow` and `overscroll-behavior` on both axes, including inline declaration priorities. Closing the dialog
+with Escape or removing the player releases the scroll lock and reports `INLINE` to the UI machine.
 
 `ui.fullscreen.lock_orientation` set to `landscape` calls `screen.orientation.lock("landscape")` after entering
 element or pseudo-fullscreen and `unlock()` on exit, where the API exists. Where it is absent or refused, as in
@@ -239,14 +246,25 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
 - `tools/site/scripts/player-element-engine.browser.test.mjs` runs the element on the real `wasm-release` module and
   an HLS stream with two audio tracks and two renditions (`test/fixtures/web/hls_menu/`): the settings menu lists audio
   and quality and a choice changes the selection, clicks and keys play, pause, mute and seek, the seek bar follows,
-  every control is reachable with the arrow keys and Enter on the `tv` layout, a failing stream shows the error panel,
-  and a long spinner delay keeps the spinner away. Two more cases run on `test/fixtures/web/hls_switch` (one-second
+  arrow keys reach the six shared playback controls on the `tv` layout, a failing stream shows the error panel,
+  and a long spinner delay keeps the spinner away. The desktop browser cases also check that a compact player with TV
+  density keeps the toolbar inside the player and the focused Speed option visible as remote navigation wraps through
+  the menu. They test both directions of tabbing out of settings against the browser's native focus order.
+  Two more cases run on `test/fixtures/web/hls_switch` (one-second
   segments) and judge a quality or language chosen in the menu while playing by what the element shows and plays, see
   [the web port tests](web-port.md#tests). It needs `LUX_TEST_WASM_BINDINGS=1`.
 - The Web MSE conformance matrix starts with a `<lux-player>` with `src` and `controls` before custom element
   registration. Attaching the SDK player starts the load. The cases play progressive MP4, HLS TS, HLS fMP4, and DASH
   in Chromium, Firefox, WebKit, and Chrome on Android. They check playback from the visible Play button and require
   the element to forward the SDK's `playing` and `ended` events.
+- The same engine suite compares screenshots of the fullscreen button and a WebVTT cue against captures with each
+  overlay made transparent. On Android, it taps to enter element fullscreen, verifies the landscape lock, and taps
+  Play/Pause before checking that exit restores portrait. The Chromium picture-in-picture case checks that the MSE
+  video keeps playing in the browser's picture-in-picture window and that the inline controls return on exit.
+- The WebKit engine suite taps the fullscreen control in an iPhone emulation profile and checks the modal frame
+  against the viewport. The fixture supplies non-zero values for the four safe-area inputs because the emulator
+  reports zero. It then checks the player and control geometry, and verifies that exit restores the inline
+  presentation, scroll position, and scroll declarations.
 - `player-element.browser.test.mjs` also covers the caption layer in the element: cues are painted only while a track
   shows, sit above the controls while the chrome is visible, and stop with picture-in-picture suspension and detaching.
   The layer itself is tested in `caption-layer.browser.test.mjs`.

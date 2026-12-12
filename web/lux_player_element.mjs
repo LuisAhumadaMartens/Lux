@@ -99,7 +99,7 @@ const PART_NAMES = Object.freeze({
   skip_ad: "skip-ad-button",
 });
 
-const ARROW_DIRECTIONS = Object.freeze({ ArrowUp: 0, ArrowDown: 1, ArrowLeft: 2, ArrowRight: 3 });
+const ARROW_DIRECTIONS = new Map([["ArrowUp", 0], ["ArrowDown", 1], ["ArrowLeft", 2], ["ArrowRight", 3]]);
 const SCRUB_THRESHOLD_PX = 3;
 const ACTIVITY_INTERVAL_MS = 100;
 const SEEK_PAGE_STEPS = 6;
@@ -178,6 +178,16 @@ const STYLE = `
   outline: var(--lux-spacing-tight) solid var(--lux-player-focus-ring);
   outline-offset: calc(var(--lux-spacing-tight) * -1);
 }
+.root[data-layout="tv"][data-presentation="inline"] {
+  display: grid;
+  align-items: end;
+  aspect-ratio: auto;
+}
+.root[data-layout="tv"][data-presentation="inline"]::before {
+  content: "";
+  grid-area: 1 / 1;
+  aspect-ratio: 16 / 9;
+}
 .surface {
   position: absolute;
   inset: 0;
@@ -250,6 +260,11 @@ video, canvas, .poster {
   opacity: 1;
   visibility: visible;
   transition: opacity var(--lux-motion-duration-medium) var(--lux-motion-easing-standard);
+}
+.root[data-layout="tv"][data-presentation="inline"] .controls {
+  position: relative;
+  grid-area: 1 / 1;
+  min-width: 0;
 }
 .root[data-pip-suspended] .captions {
   display: none;
@@ -395,10 +410,30 @@ input[type="range"]::-moz-range-track {
 .volume {
   width: calc(var(--lux-target-minimum) * 2);
 }
+.root[data-layout="mobile"] :is(.bar, .leading, .trailing),
+.root[data-layout="tv"] .bar {
+  flex-wrap: wrap;
+}
+.root[data-layout="tv"] :is(.leading, .custom, .trailing) {
+  display: contents;
+}
+.root[data-layout="mobile"] input.volume {
+  width: calc(var(--lux-target-minimum) * 2);
+}
+.root[data-layout="tv"] input.volume {
+  width: min(calc(var(--lux-target-minimum) * 2), 100%);
+  min-width: 0;
+}
+.root[data-layout="tv"] .time {
+  min-width: min(calc(var(--lux-target-minimum) * 2), 100%);
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
 .menu {
+  --menu-bottom: calc(var(--lux-target-minimum) * 2 + var(--lux-spacing-large));
   position: absolute;
   right: var(--lux-spacing-medium);
-  bottom: calc(var(--lux-target-minimum) * 2 + var(--lux-spacing-large));
+  bottom: var(--menu-bottom);
   z-index: var(--lux-layer-controls);
   min-width: calc(var(--lux-target-minimum) * 3);
   margin: 0;
@@ -407,6 +442,18 @@ input[type="range"]::-moz-range-track {
   border-radius: var(--lux-radius-medium);
   background: var(--lux-color-surface-overlay);
   box-shadow: var(--lux-elevation-panel);
+}
+.root[data-layout="mobile"] .menu {
+  --menu-bottom: var(--lux-spacing-small);
+}
+.root:is([data-layout="mobile"], [data-layout="tv"]) .menu {
+  --menu-width: calc(100% - var(--lux-spacing-medium) * 2);
+  max-height: calc(100% - var(--menu-bottom) - var(--lux-spacing-small));
+  min-width: min(calc(var(--lux-target-minimum) * 3), var(--menu-width));
+  max-width: var(--menu-width);
+  box-sizing: border-box;
+  overflow: auto;
+  overscroll-behavior: contain;
 }
 .menu ul {
   margin: 0;
@@ -1197,6 +1244,7 @@ export class LuxPlayerElement extends HTMLElement {
     if (dirty.size === 0) {
       return;
     }
+    const tabbingFromMenu = this.#parts.menu.inert;
     if (dirty.has("modes")) {
       this.#renderModes();
     }
@@ -1212,7 +1260,7 @@ export class LuxPlayerElement extends HTMLElement {
     if (dirty.has("menu") || dirty.has("controls") || dirty.has("modes")) {
       this.#syncCaptions();
     }
-    if (dirty.has("focus") || dirty.has("menu") || dirty.has("controls")) {
+    if (!tabbingFromMenu && (dirty.has("focus") || dirty.has("menu") || dirty.has("controls"))) {
       this.#applyFocus();
     }
     if (dirty.has("announcements")) {
@@ -1493,10 +1541,14 @@ export class LuxPlayerElement extends HTMLElement {
       this.#menuHighlight = -1;
       if (this.#menuWasOpen) {
         this.#menuWasOpen = false;
-        this.#restoreFocusAfterMenu();
+        if (!container.inert) {
+          this.#restoreFocusAfterMenu();
+        }
       }
+      container.inert = false;
       return;
     }
+    container.inert = false;
     const labelOf = (node) => {
       const override = MENU_LABEL_OVERRIDES[node.label_key];
       if (override !== undefined &&
@@ -1515,6 +1567,7 @@ export class LuxPlayerElement extends HTMLElement {
     const rebuilt = key !== this.#menuKey;
     if (rebuilt) {
       this.#menuKey = key;
+      container.scrollTop = 0;
       container.querySelector(".menu-back")?.remove();
       if (level.trail.length > 0) {
         const back = element("button", { part: "button menu-back", class: "menu-back", type: "button", "aria-label": title, text: `‹ ${title}` });
@@ -1539,7 +1592,13 @@ export class LuxPlayerElement extends HTMLElement {
     const moved = !this.#menuWasOpen || this.#menuHighlight !== level.highlighted || rebuilt;
     this.#menuWasOpen = true;
     if (moved || !this.#menuContainsFocus()) {
-      items[level.highlighted]?.focus({ preventScroll: true });
+      const highlighted = items[level.highlighted];
+      highlighted?.focus({ preventScroll: true });
+      if (highlighted !== undefined && (this.#layout === "mobile" || this.#layout === "tv")) {
+        const panel = container.getBoundingClientRect();
+        const item = highlighted.getBoundingClientRect();
+        container.scrollTop += Math.min(0, item.top - panel.top) + Math.max(0, item.bottom - panel.bottom);
+      }
     }
     this.#menuHighlight = level.highlighted;
   }
@@ -1743,11 +1802,35 @@ export class LuxPlayerElement extends HTMLElement {
         return;
       }
     }
+    const tv = this.#layout === "tv";
+    const direction = ARROW_DIRECTIONS.get(key);
+    if (this.#sections.menu?.open && this.#parts.menu.contains(target)) {
+      if (key === "Tab") {
+        const menu = this.#parts.menu;
+        menu.inert = true;
+        (this.#controlNodes.get("settings")?.node ?? this.#root).focus({ preventScroll: true });
+        this.#send("OPEN_MENU");
+        globalThis.requestAnimationFrame(() => {
+          if (menu.inert) {
+            this.#renderMenu();
+          }
+        });
+        return;
+      }
+      if (direction !== undefined) {
+        this.#send("MENU_NAVIGATE", { argument: direction });
+        event.preventDefault();
+        return;
+      }
+      if (key === "Escape") {
+        this.#send("MENU_BACK");
+        event.preventDefault();
+        return;
+      }
+    }
     if (key === "Tab" && this.#chromeVisible()) {
       return;
     }
-    const tv = this.#layout === "tv";
-    const direction = ARROW_DIRECTIONS[key];
     let handled = false;
     if (this.#shortcutsEnabled()) {
       handled = this.#sendKey(key === "C" ? "c" : event);
