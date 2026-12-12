@@ -223,6 +223,23 @@ seconds of low-resolution HLS through browser MSE from a loopback server. Sustai
 higher-resolution streams and measurements on physical devices remain open before changing the release
 preset.
 
+## Cross-browser playback results
+
+The web conformance workflow uploads `mse-desktop-results` and `mse-android-results`. Each contains one
+JSON file per browser tested, with the browser version and the tested commit, workflow run, and attempt.
+Results cover playback through the real Media Source Extensions path after a trusted user gesture.
+The four fixtures exercise H.264 and AAC in progressive MP4, HLS with MPEG-TS, HLS with fragmented MP4,
+and DASH. The Android workflow runs on an emulator. The Playwright WebKit result applies to its bundled
+browser.
+
+A fixture records `passed` after its playback assertions and browser page cleanup complete. It records
+`failed` if an assertion or cleanup fails and `not-run` if the test never starts, for example after a
+browser launch failure. The workflow uploads available results even when a test fails. Desktop
+playback failures also retain Playwright traces in `mse-desktop-traces`.
+
+Set `LUX_MSE_RESULT_DIR` with an explicit `LUX_BROWSER` when running
+`tools/site/scripts/player-element-engine.browser.test.mjs` locally to write the same report.
+
 ## Binding memory check
 
 `web/bindings.wasm.test.mjs` runs against the production module, which exports `_mallinfo` for it. After a warm-up
