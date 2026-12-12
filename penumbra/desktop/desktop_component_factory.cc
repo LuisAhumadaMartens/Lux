@@ -121,7 +121,7 @@ absl::StatusOr<std::unique_ptr<Decoder>> DesktopComponentFactory::CreateDecoder(
     return absl::FailedPreconditionError(
         "this presenter does not take hardware surfaces");
   }
-  if (entry->codec == CodecId::kAv1) {
+  if (entry->codec == CodecId::kAv1 && !hardware) {
     return Dav1dDecoder::Create(
         config, ticket, std::move(callbacks),
         {.threads = options_.video_threads,
@@ -129,7 +129,7 @@ absl::StatusOr<std::unique_ptr<Decoder>> DesktopComponentFactory::CreateDecoder(
          .max_frame_delay = options_.av1_max_frame_delay,
          .operating_point = options_.av1_operating_point});
   }
-  const std::string name(entry->decoder_name);
+  const std::string name(hardware ? entry->settings_name : entry->decoder_name);
   const AVCodec* codec = avcodec_find_decoder_by_name(name.c_str());
   if (codec == nullptr || av_codec_is_decoder(codec) == 0) {
     return absl::UnimplementedError(absl::StrCat(

@@ -27,11 +27,18 @@ class TextTrackCueIdAllocator {
  public:
   [[nodiscard]] static bool Add(TextTrack& track, TextCue cue,
                                 uint64_t* assigned_id = nullptr);
+  [[nodiscard]] static bool AddSubRipSample(TextTrack& track, double start,
+                                            double end, std::string_view text);
   static void End(TextTrack& track, uint64_t id, double time);
   static void BeginBatch(TextTrack& track);
   static void EndBatch(TextTrack& track);
   [[nodiscard]] static bool MatchesCaption(const TextTrack& track, uint64_t id,
                                            const TextCue& cue);
+
+ private:
+  [[nodiscard]] static bool AddWithOrigin(TextTrack& track, TextCue cue,
+                                          uint64_t* assigned_id,
+                                          bool is_subrip_sample);
 };
 
 class CeaCaptionSelection {

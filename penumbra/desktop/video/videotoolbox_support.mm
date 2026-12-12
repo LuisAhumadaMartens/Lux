@@ -4,11 +4,13 @@
 #import <VideoToolbox/VTDecompressionSession.h>
 
 #include <memory>
+#include <string>
 #include <string_view>
 #include <utility>
 
 #include "absl/status/statusor.h"
 #include "penumbra/desktop/decoder_probe.h"
+#include "penumbra/desktop/decoder_table.h"
 #include "penumbra/desktop/ffmpeg_frame.h"
 #include "penumbra/desktop/video/core_video_surface.h"
 #include "penumbra/desktop/video/hardware_decode.h"
@@ -26,23 +28,21 @@ extern "C" {
 namespace penumbra::desktop {
 namespace {
 
-const char* FfmpegDecoderName(CodecId codec) {
+CMVideoCodecType VideoToolboxCodecType(CodecId codec) {
   switch (codec) {
     case CodecId::kH264:
-      return "h264";
+      return kCMVideoCodecType_H264;
     case CodecId::kHevc:
-      return "hevc";
+      return kCMVideoCodecType_HEVC;
+    case CodecId::kAv1:
+      return kCMVideoCodecType_AV1;
     default:
-      return nullptr;
+      return 0;
   }
 }
 
-CMVideoCodecType VideoToolboxCodecType(CodecId codec) {
-  return codec == CodecId::kH264 ? kCMVideoCodecType_H264 : kCMVideoCodecType_HEVC;
-}
-
-bool FfmpegOffersVideoToolbox(const char* name) {
-  const AVCodec* codec = avcodec_find_decoder_by_name(name);
+bool FfmpegOffersVideoToolbox(std::string_view name) {
+  const AVCodec* codec = avcodec_find_decoder_by_name(std::string(name).c_str());
   if (codec == nullptr) {
     return false;
   }
@@ -65,9 +65,13 @@ absl::StatusOr<bool> VideoToolboxProbe::IsCompiledIn(std::string_view decoder_na
 }
 
 bool VideoToolboxProbe::IsHardwareDecodeSupported(CodecId codec) const {
-  const char* name = FfmpegDecoderName(codec);
-  return name != nullptr && FfmpegOffersVideoToolbox(name) &&
-         VTIsHardwareDecodeSupported(VideoToolboxCodecType(codec)) != 0;
+  const CMVideoCodecType type = VideoToolboxCodecType(codec);
+  if (type == 0) {
+    return false;
+  }
+  const DecoderEntry* entry = FindDecoderEntry(codec);
+  return entry != nullptr && FfmpegOffersVideoToolbox(entry->settings_name) &&
+         VTIsHardwareDecodeSupported(type) != 0;
 }
 
 HardwareFrameWrapper CoreVideoFrameWrapper() {

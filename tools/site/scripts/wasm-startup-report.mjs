@@ -10,6 +10,26 @@ const variants = ["wasm-release", "wasm-threaded"];
 const sourceRoot = fileURLToPath(new URL("../../..", import.meta.url));
 const startupMetrics = ["moduleMs", "streamingMs"];
 const playbackMetrics = ["firstFrameMs", "peakWasmHeapBytes", "peakJsHeapBytes"];
+const heapBudgets = JSON.parse(await readFile(new URL("./wasm-startup-report-budgets.json", import.meta.url), "utf8"));
+const heapMetrics = [
+  { key: "wasmHeapBudgets", label: "WASM linear memory", initial: "initialWasmHeapBytes", peak: "peakWasmHeapBytes" },
+  { key: "jsHeapBudgets", label: "JavaScript heap", initial: "initialJsHeapBytes", peak: "peakJsHeapBytes" },
+];
+
+export function playbackHeapResults(playbackProfiles) {
+  return Object.fromEntries(heapMetrics.map(({ key, label, initial, peak }) => [
+    key, Object.keys(profiles).flatMap((profile) => variants.map((variant) => {
+      const limitBytes = heapBudgets[key]?.[variant];
+      if (!Number.isSafeInteger(limitBytes) || limitBytes <= 0) {
+        throw new Error(`Invalid ${label} budget for ${variant}`);
+      }
+      const result = playbackProfiles[profile].results[variant];
+      const initialBytes = Math.max(...result.samples.map((sample) => sample[initial]));
+      const peakBytes = result[peak].max;
+      return { profile, variant, initialBytes, peakBytes, limitBytes, passed: peakBytes <= limitBytes };
+    })),
+  ]));
+}
 
 function variantOrder(round) {
   return round % 2 === 0 ? variants : [...variants].reverse();
@@ -199,12 +219,13 @@ export async function run(buildRoot, outputDir, baseCheckout) {
     ]));
     const results = startup.head;
     const headProfiles = playbackFor("head");
+    const heapResults = playbackHeapResults(headProfiles);
     const report = {
       browser: `Chromium ${browser.version()}`,
       host: { platform: process.platform, architecture: process.arch },
       samplesPerVariant: sampleCount,
       results,
-      playback: { fixture, heapSampleIntervalMs, profiles: headProfiles },
+      playback: { fixture, heapSampleIntervalMs, profiles: headProfiles, ...heapResults },
     };
     if (baseCheckout) {
       report.baseline = {
@@ -252,6 +273,22 @@ export async function run(buildRoot, outputDir, baseCheckout) {
         lines.push(`| ${name} (${viewport.width}×${viewport.height}, ${cpuThrottleRate}×) | ${variant} | ${format(firstFrameMs)} | ${format(peakWasmHeapBytes, 2 ** 20)} | ${format(peakJsHeapBytes, 2 ** 20)} |`);
       }
     }
+    const failures = [];
+    for (const { key, label } of heapMetrics) {
+      lines.push(
+        "",
+        `## HLS fixture ${label} budget`,
+        "",
+        "| Profile | Build | Max initial bytes | Max sampled bytes | Limit bytes | Result |",
+        "|---|---|---:|---:|---:|---|",
+      );
+      for (const { profile, variant, initialBytes, peakBytes, limitBytes, passed } of heapResults[key]) {
+        lines.push(`| ${profile} | ${variant} | ${initialBytes} | ${peakBytes} | ${limitBytes} | ${passed ? "Pass" : "Fail"} |`);
+        if (!passed) {
+          failures.push(`${profile}/${variant}: ${label} peaked at ${peakBytes} bytes (initial ${initialBytes}, limit ${limitBytes})`);
+        }
+      }
+    }
     if (report.baseline) {
       const { testedRevision, baseRevision } = report.baseline;
       lines.push(
@@ -278,8 +315,11 @@ export async function run(buildRoot, outputDir, baseCheckout) {
         }
       }
     }
-    lines.push("", "These synthetic profiles provide informational measurements on the host running Chromium.", "");
+    lines.push("", "Timing measurements are informational. Both memory limits apply to this HLS fixture.", "");
     await writeFile(resolve(outputDir, "startup.md"), lines.join("\n"));
+    if (failures.length) {
+      throw new Error(failures.join("\n"));
+    }
   } finally {
     try {
       if (browser) await browser.close();
