@@ -636,6 +636,7 @@ export class LuxPlayerElement extends HTMLElement {
 
   disconnectedCallback() {
     this.#connected = false;
+    this.#cancelSeek();
     this.#presentationController.release();
     this.#syncPlayheadLoop();
     this.#syncCaptions();
@@ -1179,7 +1180,8 @@ export class LuxPlayerElement extends HTMLElement {
     seekbar.addEventListener("pointerdown", (event) => this.#onSeekPointerDown(event));
     seekbar.addEventListener("pointermove", (event) => this.#onSeekPointerMove(event));
     seekbar.addEventListener("pointerup", (event) => this.#onSeekPointerUp(event));
-    seekbar.addEventListener("pointercancel", () => this.#onSeekPointerCancel());
+    seekbar.addEventListener("pointercancel", (event) => this.#onSeekPointerCancel(event));
+    seekbar.addEventListener("lostpointercapture", (event) => this.#onSeekPointerCancel(event));
     seek.addEventListener("input", () => this.#send("SEEK_TO_FRACTION", { value: clamp(Number(seek.value), 0, 1) }));
     this.#presentationController = new PresentationController({
       host: this,
@@ -1720,7 +1722,7 @@ export class LuxPlayerElement extends HTMLElement {
   }
 
   #onSeekPointerDown(event) {
-    if (event.button !== 0 || this.#parts.seek.disabled) {
+    if (this.#pointer !== null || event.button !== 0 || this.#parts.seek.disabled) {
       return;
     }
     this.#pointer = { id: event.pointerId, x: event.clientX, scrubbing: false };
@@ -1756,10 +1758,16 @@ export class LuxPlayerElement extends HTMLElement {
     }
   }
 
-  #onSeekPointerCancel() {
+  #onSeekPointerCancel(event) {
+    if (this.#pointer?.id === event.pointerId) {
+      this.#cancelSeek();
+    }
+  }
+
+  #cancelSeek() {
     const pointer = this.#pointer;
     this.#pointer = null;
-    if (pointer !== null && pointer.scrubbing) {
+    if (pointer?.scrubbing) {
       this.#send("SCRUB_CANCEL");
     }
   }

@@ -310,12 +310,12 @@ submitted drawable. The test records the frame size, the imported and displayed 
 duration of the present call.
 
 `HevcMainSurfacesReachTheDisplay` and `HevcMain10SurfacesReachTheDisplay` apply the same window checks to
-the repository's HEVC fixtures. Main must produce NV12 and Main 10 must produce P010. Both tests require
-the Metal presenter to import every decoded frame and check that each bound texture shares the decoder's
-surface. A VideoToolbox capability probe gates the tests. The test executable links an observer that
-queries [the hardware decoder property][videotoolbox-hardware-property] on each HEVC decompression session
-created during the fixture's decode. Both tests require at least one observed session and a true value from
-every session. Both fixtures decoded in hardware on an Apple M5 Max with macOS 27.2. The Metal presenter
+the repository's HEVC fixtures. Main must produce NV12 and Main 10 must produce P010. `Av1MainSurfacesReachTheDisplay`
+checks the 8-bit AV1 Main fixture and requires NV12. A VideoToolbox capability probe gates these tests. They require
+the Metal presenter to import every decoded frame and check that both textures share the decoder's surface.
+The test executable queries [the hardware decoder property][videotoolbox-hardware-property] on each decompression
+session created during decode. It requires at least one observed session and a true value from every session.
+The HEVC and AV1 fixtures each used one hardware session on an Apple M5 Max with macOS 27.2. The Metal presenter
 imported all 24 frames per fixture.
 
 [videotoolbox-hardware-property]: https://developer.apple.com/documentation/videotoolbox/kvtdecompressionpropertykey_usinghardwareacceleratedvideodecoder
