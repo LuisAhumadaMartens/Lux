@@ -742,25 +742,29 @@ void ParseScriptLine(std::string_view line, std::size_t line_number,
   }
 }
 
-std::vector<std::string> MatroskaEventFormat(std::string_view codec_private) {
-  bool in_events = false;
+ParseState ReadMatroskaHeader(std::string_view codec_private) {
+  ParseState state;
+  AssResult result;
+  const AssOptions options;
   std::size_t begin = 0;
+  std::size_t line_number = 0;
   while (begin <= codec_private.size()) {
     const std::size_t end = codec_private.find('\n', begin);
     const std::string_view line = Trim(codec_private.substr(
         begin, end == std::string_view::npos ? codec_private.size() - begin
                                              : end - begin));
-    if (!line.empty() && line.front() == '[' && line.back() == ']') {
-      in_events = Lower(line) == "[events]";
-    } else if (in_events && line.starts_with("Format:")) {
-      return Names(Trim(line.substr(7)));
+    if (!state.in_events || !line.starts_with("Dialogue:")) {
+      ParseScriptLine(line, ++line_number, options, &state, &result);
+    }
+    if (!state.event_format.empty()) {
+      break;
     }
     if (end == std::string_view::npos) {
       break;
     }
     begin = end + 1;
   }
-  return {};
+  return state;
 }
 
 void AddEventTimes(std::vector<std::string>* fields) {
@@ -775,31 +779,42 @@ void AddEventTimes(std::vector<std::string>* fields) {
   fields->insert(std::next(insertion), "end");
 }
 
-std::map<std::string, std::string> MatroskaBlockFields(
-    const std::vector<std::string>& event_fields, std::string_view event,
-    uint64_t* cue_id) {
+std::map<std::string, std::string> MatroskaBlockFields(const ParseState& header,
+                                                       std::string_view event,
+                                                       uint64_t* cue_id) {
+  const auto& event_fields = header.event_format;
+  const bool explicit_read_order =
+      std::ranges::find(event_fields, "readorder") != event_fields.end();
   if (std::ranges::find(event_fields, "start") == event_fields.end() &&
       std::ranges::find(event_fields, "end") == event_fields.end() &&
-      std::ranges::find(event_fields, "readorder") == event_fields.end()) {
+      !explicit_read_order) {
     return Fields(event_fields, SplitEventFields(event, event_fields.size()));
   }
+  std::vector<std::string> legacy_fields;
+  for (const std::string& name : event_fields) {
+    if (name != "start" && name != "end") {
+      legacy_fields.push_back(name);
+    }
+  }
+  auto legacy =
+      Fields(legacy_fields, SplitEventFields(event, legacy_fields.size()));
   const std::vector<std::string_view> wire = SplitEventFields(event, 9);
   int read_order = 0;
   int layer = 0;
   if (!wire.empty() && Integer(wire[0], &read_order) && read_order >= 0 &&
       Integer(wire[1], &layer)) {
+    const auto legacy_style = legacy.find("style");
+    if (!explicit_read_order && legacy_style != legacy.end() &&
+        header.styles.contains(StyleKey(legacy_style->second)) &&
+        !header.styles.contains(StyleKey(wire[2]))) {
+      return legacy;
+    }
     *cue_id = static_cast<uint64_t>(read_order) + 1;
     return Fields({"readorder", "layer", "style", "name", "marginl", "marginr",
                    "marginv", "effect", "text"},
                   wire);
   }
-  std::vector<std::string> fields;
-  for (const std::string& name : event_fields) {
-    if (name != "start" && name != "end") {
-      fields.push_back(name);
-    }
-  }
-  return Fields(fields, SplitEventFields(event, fields.size()));
+  return legacy;
 }
 
 void AppendMatroskaHeader(std::string* assembled,
@@ -934,22 +949,22 @@ AssResult AssParser::ParseMatroskaEvent(std::string_view codec_private,
     AddWarning(&result, 0, "Matroska ASS event time is out of range");
     return result;
   }
-  std::vector<std::string> event_fields = MatroskaEventFormat(codec_private);
-  if (event_fields.empty()) {
+  ParseState header = ReadMatroskaHeader(codec_private);
+  if (header.event_format.empty()) {
     AssResult result = Parse(codec_private, options);
     AddWarning(&result, 0, "Matroska ASS header has no event format");
     return result;
   }
   uint64_t cue_id = 1;
-  const auto supplied = MatroskaBlockFields(event_fields, event, &cue_id);
+  const auto supplied = MatroskaBlockFields(header, event, &cue_id);
   if (supplied.empty()) {
     AssResult result = Parse(codec_private, options);
     AddWarning(&result, 0, "Matroska ASS event has too few fields");
     return result;
   }
-  AddEventTimes(&event_fields);
+  AddEventTimes(&header.event_format);
   const std::string assembled = AssembleMatroskaEvent(
-      codec_private, event_fields, supplied, start_time, end_time);
+      codec_private, header.event_format, supplied, start_time, end_time);
   AssResult result = Parse(assembled, options);
   if (result.cues.size() == 1) {
     result.cues.front().id = cue_id;
