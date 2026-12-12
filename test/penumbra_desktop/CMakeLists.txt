@@ -176,6 +176,12 @@ if(APPLE)
     "-framework CoreFoundation" "-framework CoreVideo")
   lux_target_options(metal_import_benchmark)
 
+  add_library(penumbra_desktop_videotoolbox_session_observer SHARED
+    videotoolbox_session_observer.cc)
+  target_link_libraries(penumbra_desktop_videotoolbox_session_observer PRIVATE
+    "-framework CoreFoundation" "-framework CoreMedia" "-framework VideoToolbox")
+  lux_target_options(penumbra_desktop_videotoolbox_session_observer)
+
   add_executable(penumbra_desktop_videotoolbox_test
     videotoolbox_decoder_test.cc
     videotoolbox_window_test.cc
@@ -189,6 +195,7 @@ if(APPLE)
   target_link_libraries(penumbra_desktop_videotoolbox_test PRIVATE
     penumbra::desktop penumbra::desktop_port penumbra::desktop_capability
     penumbra_desktop_decode_testing umbra::demux GTest::gmock GTest::gtest_main
+    penumbra_desktop_videotoolbox_session_observer
     "-framework CoreFoundation" "-framework CoreVideo" "-framework CoreMedia"
     "-framework VideoToolbox")
   lux_target_options(penumbra_desktop_videotoolbox_test)
