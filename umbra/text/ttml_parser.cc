@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <charconv>
 #include <cmath>
 #include <cstddef>
@@ -18,7 +19,9 @@
 
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
+#include "absl/strings/ascii.h"
 #include "absl/strings/charconv.h"
+#include "absl/strings/match.h"
 #include "umbra/base/error_catalogue.h"
 #include "umbra/base/status.h"
 #include "umbra/base/url_redactor.h"
@@ -736,6 +739,7 @@ struct RunStyle {
   std::optional<bool> bold;
   std::optional<bool> italic;
   std::optional<bool> underline;
+  std::optional<std::uint32_t> foreground;
   std::optional<bool> display_none;
   std::optional<bool> right_to_left;
   std::optional<std::string_view> origin;
@@ -752,6 +756,9 @@ void MergeStyle(const RunStyle& source, RunStyle* target) {
   if (source.underline.has_value()) {
     target->underline = source.underline;
   }
+  if (source.foreground.has_value()) {
+    target->foreground = source.foreground;
+  }
   if (source.display_none.has_value()) {
     target->display_none = source.display_none;
   }
@@ -764,6 +771,83 @@ void MergeStyle(const RunStyle& source, RunStyle* target) {
   if (source.writing_mode.has_value()) {
     target->writing_mode = source.writing_mode;
   }
+}
+
+std::optional<std::uint32_t> ParseColourFunction(std::string_view value,
+                                                 bool with_alpha) {
+  if (!value.ends_with(')')) {
+    return std::nullopt;
+  }
+  value.remove_suffix(1);
+  const int channel_count = with_alpha ? 4 : 3;
+  std::uint32_t rgba = 0;
+  for (int index = 0; index < channel_count; ++index) {
+    const std::size_t comma = value.find(',');
+    const bool last = index == channel_count - 1;
+    if (last != (comma == std::string_view::npos)) {
+      return std::nullopt;
+    }
+    const std::string_view token =
+        absl::StripAsciiWhitespace(value.substr(0, comma));
+    std::uint32_t channel = 0;
+    const auto* first = std::to_address(token.begin());
+    const auto* end = std::to_address(token.end());
+    const auto result = std::from_chars(first, end, channel);
+    if (result.ec != std::errc{} || result.ptr != end || channel > 255U) {
+      return std::nullopt;
+    }
+    rgba = (rgba << 8U) | channel;
+    if (!last) {
+      value.remove_prefix(comma + 1);
+    }
+  }
+  if (!with_alpha) {
+    rgba = (rgba << 8U) | 0xFFU;
+  }
+  return std::rotr(rgba, 8);
+}
+
+std::optional<std::uint32_t> ParseColour(std::string_view value) {
+  value = absl::StripAsciiWhitespace(value);
+  if (value.starts_with('#')) {
+    value.remove_prefix(1);
+    if (value.size() != 6 && value.size() != 8) {
+      return std::nullopt;
+    }
+    std::uint32_t hex = 0;
+    const auto* first = std::to_address(value.begin());
+    const auto* end = std::to_address(value.end());
+    const auto result = std::from_chars(first, end, hex, 16);
+    if (result.ec != std::errc{} || result.ptr != end) {
+      return std::nullopt;
+    }
+    return value.size() == 8 ? std::rotr(hex, 8) : 0xFF000000U | hex;
+  }
+  if (value.starts_with("rgb(")) {
+    return ParseColourFunction(value.substr(4), false);
+  }
+  if (value.starts_with("rgba(")) {
+    return ParseColourFunction(value.substr(5), true);
+  }
+  constexpr auto kNamedColours =
+      std::to_array<std::pair<std::string_view, std::uint32_t>>({
+          {"aqua", 0xFF00FFFFU},    {"black", 0xFF000000U},
+          {"blue", 0xFF0000FFU},    {"cyan", 0xFF00FFFFU},
+          {"fuchsia", 0xFFFF00FFU}, {"gray", 0xFF808080U},
+          {"green", 0xFF008000U},   {"lime", 0xFF00FF00U},
+          {"magenta", 0xFFFF00FFU}, {"maroon", 0xFF800000U},
+          {"navy", 0xFF000080U},    {"olive", 0xFF808000U},
+          {"purple", 0xFF800080U},  {"red", 0xFFFF0000U},
+          {"silver", 0xFFC0C0C0U},  {"teal", 0xFF008080U},
+          {"transparent", 0U},      {"white", 0xFFFFFFFFU},
+          {"yellow", 0xFFFFFF00U},
+      });
+  for (const auto& [name, colour] : kNamedColours) {
+    if (absl::EqualsIgnoreCase(value, name)) {
+      return colour;
+    }
+  }
+  return std::nullopt;
 }
 
 void ApplyInlineStyle(const Node& node, RunStyle* style) {
@@ -791,6 +875,13 @@ void ApplyInlineStyle(const Node& node, RunStyle* style) {
   if (font_style == "italic" || font_style == "oblique" ||
       font_style == "normal") {
     style->italic = font_style != "normal";
+  }
+  if (const auto colour = node.attributes.find("color");
+      colour != node.attributes.end()) {
+    if (const auto foreground = ParseColour(colour->second);
+        foreground.has_value()) {
+      style->foreground = foreground;
+    }
   }
   const std::string decoration = Attribute(node, "textDecoration");
   std::string_view remaining = decoration;
@@ -820,6 +911,10 @@ void ApplyRunStyle(std::string_view name, const RunStyle& resolved,
   style->italic = resolved.italic.value_or(style->italic || name == "i");
   style->underline =
       resolved.underline.value_or(style->underline || name == "u");
+  if (resolved.foreground.has_value()) {
+    style->foreground_argb = *resolved.foreground;
+    style->has_foreground_color = true;
+  }
 }
 
 std::vector<std::string_view> StyleReferences(const Node& node) {
@@ -1216,6 +1311,10 @@ absl::Status EmitParagraph(const Node& node, const Timing& timing,
     cue.vertical = IsVertical(*layout.writing_mode);
   }
   ApplyCueOrigin(styles, layout.origin, &cue);
+  if (!style.has_foreground_color && layout.foreground.has_value()) {
+    style.foreground_argb = *layout.foreground;
+    style.has_foreground_color = true;
+  }
   style.language = language;
   std::vector<TextFragment> fragments;
   absl::Status status = CollectText(node, &fragments, styles, regions,
