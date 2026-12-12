@@ -482,4 +482,48 @@ std::map<std::string, std::vector<TextCue>> DecodeMatroskaSubRip() {
                              "fake://example.test/captions.mkv", kVideoTrack);
 }
 
+std::map<std::string, std::vector<TextCue>> DecodeMatroskaAss() {
+  constexpr uint32_t kVideoTrack = 1;
+  constexpr uint32_t kAssTrack = 2;
+  constexpr std::string_view kHeader =
+      "[Script Info]\nScriptType: v4.00+\nPlayResX: 640\nPlayResY: 360\n"
+      "[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, "
+      "Alignment\n"
+      "Style: Default,Inter,32,&H00FFFFFF,2\n"
+      "Style: Speaker,Inter,38,&H0000E8FF,8\n"
+      "[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, "
+      "MarginV, Effect, Text\n";
+  demux::test::MkvTrackSpec video;
+  video.number = kVideoTrack;
+  demux::test::MkvTrackSpec ass;
+  ass.number = kAssTrack;
+  ass.codec = demux::test::MkvTestCodec::kAss;
+  ass.codec_private.assign(kHeader.begin(), kHeader.end());
+
+  demux::test::MkvBlockSpec frame;
+  frame.track = kVideoTrack;
+  frame.frames = {demux::test::FrameBytes(kVideoTrack, 0, 16)};
+  demux::test::MkvClusterSpec cluster;
+  cluster.timestamp = 1000;
+  cluster.blocks.push_back(std::move(frame));
+  for (const auto& [offset, payload] :
+       {std::pair<int16_t, std::string_view>{
+            250, "42,2,Speaker,,0,0,30,,Hello, Matroska"},
+        {750, "43,0,Default,,0,0,40,,Second dialogue"}}) {
+    demux::test::MkvBlockSpec subtitle;
+    subtitle.track = kAssTrack;
+    subtitle.relative_ticks = offset;
+    subtitle.group = true;
+    subtitle.duration = 750;
+    subtitle.frames.emplace_back(payload.begin(), payload.end());
+    cluster.blocks.push_back(std::move(subtitle));
+  }
+  demux::test::MkvFileSpec spec;
+  spec.doc_type = "matroska";
+  spec.tracks = {std::move(video), std::move(ass)};
+  spec.clusters.push_back(std::move(cluster));
+  return DecodeCaptionTracks(demux::test::BuildMkv(spec).bytes,
+                             "fake://example.test/captions.mkv", kVideoTrack);
+}
+
 }
