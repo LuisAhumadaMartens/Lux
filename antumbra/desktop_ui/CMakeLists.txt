@@ -59,6 +59,7 @@ target_link_libraries(antumbra_desktop_ui
     umbra::settings
     umbra::observability
     Freetype::Freetype
+    SheenBidi::SheenBidi
     harfbuzz::harfbuzz
     absl::strings)
 lux_target_options(antumbra_desktop_ui)

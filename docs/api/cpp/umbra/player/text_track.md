@@ -129,8 +129,7 @@ Line position.
 Inline position as a percentage.
 
 \var umbra::player::TextCue::size
-Cue box size as a percentage. For WebVTT percentage-line cues, the parser caps
-the size at the space available from the resolved inline anchor.
+Requested cue box size as a percentage. WebVTT retains the authored size or its default of 100.
 
 \var umbra::player::TextCue::alignment
 Block alignment from WebVTT cue settings.
@@ -168,6 +167,9 @@ Whether the cue uses vertical writing.
 \var umbra::player::TextCue::right_to_left
 Whether text direction is right to left. WebVTT infers the cue's base
 direction from its parsed text.
+
+\var umbra::player::TextCue::constrain_size_to_anchor
+Whether the inline box must fit the space available at its anchor, including on percentage lines. WebVTT sets this flag.
 
 \var umbra::player::TextCue::ruby_annotation
 Ruby annotation associated with the cue.

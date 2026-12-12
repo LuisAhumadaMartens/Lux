@@ -47,7 +47,6 @@ target_link_libraries(umbra_player
   PRIVATE
     umbra::abr
     umbra::observability
-    SheenBidi::SheenBidi
     umbra::settings
     umbra::pipeline
     umbra::source

@@ -275,8 +275,8 @@ Every text cue is shaped, wrapped and placed the same way, whatever its format. 
 cue-box fields of the cue model, and each format's adapter fills them:
 
 - **Box size.** The box is as wide as its longest line plus padding. The compositor limits the requested `size`
-  for snapped cues to the space available at the horizontal anchor in the safe rectangle. The WebVTT parser
-  applies the corresponding limit to percentage-line cues before they reach the compositor.
+  to the space available at the horizontal anchor for snapped cues and for WebVTT percentage lines.
+  The cue retains the requested percentage.
   A line that exceeds its width breaks at a space, and a line break in the cue text starts a new line. The compositor
   gives an oversized word its own line and clips it to the box.
 - **Vertical position.** A cue with `snap_to_lines` places its box on a line of one-line height. Line 0 is the top,
@@ -291,8 +291,9 @@ cue-box fields of the cue model, and each format's adapter fills them:
   to resolve an automatic `start` or `end` anchor. Ruby annotations and text inside bidirectional isolates do
   not contribute to that direction. With no explicit position, WebVTT uses 0 per cent for `left`, 100 per cent for
   `right`, and 50 per cent for `start`, `end` and `center`.
-- **Glyph direction.** HarfBuzz uses the script of each styled segment to shape it. Segments without a script use
-  the cue direction. The cue direction also resolves logical alignment for the whole line.
+- **Glyph direction.** SheenBidi resolves each paragraph across style changes. The compositor measures the text,
+  wraps it in reading order and asks SheenBidi for the visual runs on each line. HarfBuzz shapes each run in
+  its resolved direction with the corresponding font and style. The cue direction determines the logical anchor.
 - **Overlap.** Boxes that overlap in the same region move by one line at a time, towards the top for cues on a
   bottom line and towards the bottom otherwise. A snapped box reverses direction if the next full step would
   take it outside the available space. After checking every available row in both directions, the compositor

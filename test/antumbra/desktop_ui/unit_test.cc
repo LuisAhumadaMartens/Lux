@@ -2034,10 +2034,39 @@ TEST_F(ComposeTest, PreservesLatinGlyphOrderInRightToLeftWebVttCues) {
     EXPECT_FLOAT_EQ(boxes[0].Right(), 240.0F);
     const auto glyphs = GlyphsOf(list);
     ASSERT_GE(glyphs.size(), latin.glyphs.size());
-    const std::size_t first = glyphs.size() - latin.glyphs.size();
     for (std::size_t i = 0; i < latin.glyphs.size(); ++i) {
-      EXPECT_EQ(glyphs[first + i].glyph, latin.glyphs[i].glyph);
+      EXPECT_EQ(glyphs[i].glyph, latin.glyphs[i].glyph);
     }
+  }
+}
+
+TEST_F(ComposeTest, PreservesLatinGlyphOrderAfterHebrewInOneWebVttRun) {
+  const auto parsed = umbra::player::WebVttParser::Parse(
+      "WEBVTT\n\n00:00.000 --> 00:02.000 align:start\nשלום abc\n");
+  ASSERT_EQ(parsed.cues.size(), 1U);
+  ASSERT_EQ(parsed.cues[0].runs.size(), 1U);
+  const auto glyphs = GlyphsOf(Captions(parsed.cues, 1000000));
+  const auto latin = Shaper().Shape("abc", TextDirection::kLeftToRight);
+  ASSERT_EQ(latin.glyphs.size(), 3U);
+  const auto match = std::ranges::search(
+      glyphs, latin.glyphs, {}, &GlyphCommand::glyph, &ShapedGlyph::glyph);
+  ASSERT_FALSE(match.empty());
+  EXPECT_EQ(match.begin(), glyphs.begin());
+}
+
+TEST_F(ComposeTest, WrapsMixedWebVttTextBeforeReorderingItsStyledSpans) {
+  const auto parsed = umbra::player::WebVttParser::Parse(
+      "WEBVTT\n\n00:00.000 --> 00:02.000 align:start size:20%\n"
+      "שלוםשלוםשלוםשלוםשלוםשלום abc <b>de</b>f\n");
+  ASSERT_EQ(parsed.cues.size(), 1U);
+  const auto glyphs = GlyphsOf(Captions(parsed.cues, 1000000));
+  const auto latin = Shaper().Shape("abc def", TextDirection::kLeftToRight);
+  ASSERT_GT(glyphs.size(), latin.glyphs.size());
+  const auto second_line = std::span(glyphs).last(latin.glyphs.size());
+  EXPECT_GT(second_line.front().origin.y, glyphs.front().origin.y);
+  for (std::size_t i = 0; i < latin.glyphs.size(); ++i) {
+    EXPECT_EQ(second_line[i].glyph, latin.glyphs[i].glyph);
+    EXPECT_EQ(second_line[i].origin.y, second_line.front().origin.y);
   }
 }
 

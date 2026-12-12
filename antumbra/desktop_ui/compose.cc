@@ -1,11 +1,19 @@
 #include "lux/desktop_ui/compose.h"
 
+#include <SheenBidi/SBAlgorithm.h>
+#include <SheenBidi/SBBase.h>
+#include <SheenBidi/SBCodepointSequence.h>
+#include <SheenBidi/SBLine.h>
+#include <SheenBidi/SBParagraph.h>
+#include <SheenBidi/SBRun.h>
+
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <iterator>
 #include <limits>
+#include <memory>
 #include <optional>
 #include <ratio>
 #include <span>
@@ -229,30 +237,29 @@ bool IsCaptionSpace(char character) {
   return character == ' ' || character == '\t';
 }
 
-struct WrapPiece {
-  ShapedText shaped;
-  float width = 0;
-  bool space = false;
-};
-
-struct SegmentStyle {
-  const CaptionFonts::Face* face = nullptr;
-  const TextShaper* shaper = nullptr;
-  TextDirection direction = TextDirection::kLeftToRight;
-  float size = 0;
+struct StyledSpan {
+  std::size_t begin;
+  std::size_t end;
+  const CaptionFonts::Face* face;
+  const TextShaper* shaper;
+  float size;
   Rgba colour;
-  float max_width = 0;
-  bool underline = false;
+  bool underline;
 
-  [[nodiscard]] ShapedText Shape(std::string_view text) const {
+  [[nodiscard]] ShapedText Shape(std::string_view text,
+                                 TextDirection direction) const {
     return face == nullptr ? shaper->Shape(text, direction)
                            : face->Shape(text, direction, *shaper);
   }
 };
 
-void AppendShaped(CaptionPaint& paint, ShapedText shaped,
-                  const SegmentStyle& style) {
-  CaptionLine& line = paint.lines.back();
+struct CaptionText {
+  std::string text;
+  std::vector<StyledSpan> spans;
+};
+
+void AppendShaped(CaptionLine& line, ShapedText shaped,
+                  const StyledSpan& style) {
   line.width += shaped.advance * style.size;
   line.height = std::max(line.height, style.size);
   if (style.underline && shaped.advance > 0) {
@@ -266,64 +273,121 @@ void AppendShaped(CaptionPaint& paint, ShapedText shaped,
                        .underline = style.underline});
 }
 
-void AppendSegment(CaptionPaint& paint, std::string_view text,
-                   SegmentStyle style) {
-  ShapedText whole = style.Shape(text);
-  if (paint.lines.back().width + (whole.advance * style.size) <=
-      style.max_width) {
-    AppendShaped(paint, std::move(whole), style);
+CaptionLine ShapeLine(const CaptionText& caption, SBParagraphRef paragraph,
+                      std::size_t begin, std::size_t end,
+                      std::span<float> advances) {
+  CaptionLine line;
+  const std::unique_ptr<const _SBLine, decltype(&SBLineRelease)> visual(
+      SBParagraphCreateLine(paragraph, begin, end - begin), SBLineRelease);
+  if (!visual) {
+    return line;
+  }
+  for (const SBRun& run : std::span(SBLineGetRunsPtr(visual.get()),
+                                    SBLineGetRunCount(visual.get()))) {
+    const std::size_t run_end = run.offset + run.length;
+    const bool rtl = (run.level & 1U) != 0;
+    const auto first = std::ranges::upper_bound(caption.spans, run.offset, {},
+                                                &StyledSpan::end);
+    const auto last = std::ranges::lower_bound(caption.spans, run_end, {},
+                                               &StyledSpan::begin);
+    auto shape = [&](const StyledSpan& style) {
+      const auto start = std::max(style.begin, run.offset);
+      const auto length = std::min(style.end, run_end) - start;
+      auto shaped = style.Shape(
+          std::string_view(caption.text).substr(start, length),
+          rtl ? TextDirection::kRightToLeft : TextDirection::kLeftToRight);
+      if (!advances.empty()) {
+        for (const ShapedGlyph& glyph : shaped.glyphs) {
+          advances[start - begin + glyph.cluster] +=
+              glyph.x_advance * style.size;
+        }
+      }
+      AppendShaped(line, std::move(shaped), style);
+    };
+    if (rtl) {
+      std::for_each(std::make_reverse_iterator(last),
+                    std::make_reverse_iterator(first), shape);
+    } else {
+      std::for_each(first, last, shape);
+    }
+  }
+  return line;
+}
+
+void WrapParagraph(CaptionPaint& paint, const CaptionText& caption,
+                   SBParagraphRef paragraph, std::size_t begin, std::size_t end,
+                   float max_width) {
+  if (begin == end) {
+    paint.lines.emplace_back();
     return;
   }
-  style.direction = whole.direction;
-  std::vector<WrapPiece> pending;
-  float used = paint.lines.back().width;
-  bool skip_spaces = false;
-  const auto flush = [&] {
-    if (style.direction == TextDirection::kRightToLeft) {
-      std::ranges::reverse(pending);
-    }
-    for (WrapPiece& piece : pending) {
-      AppendShaped(paint, std::move(piece.shaped), style);
-    }
-    pending.clear();
-  };
-  const auto break_line = [&] {
-    if (!pending.empty() && pending.back().space) {
-      pending.pop_back();
-    }
-    flush();
-    paint.lines.emplace_back();
-    used = 0;
-    skip_spaces = true;
-  };
-  std::size_t position = 0;
-  while (position < text.size()) {
-    const bool space = IsCaptionSpace(text[position]);
-    std::size_t end = position;
-    while (end < text.size() && IsCaptionSpace(text[end]) == space) {
-      ++end;
-    }
-    ShapedText piece = style.Shape(text.substr(position, end - position));
-    const float width = piece.advance * style.size;
-    position = end;
-    if (space) {
-      if (skip_spaces) {
-        continue;
-      }
-      if (used + width > style.max_width) {
-        break_line();
-        continue;
-      }
-    } else {
-      if (used > 0 && used + width > style.max_width) {
-        break_line();
-      }
-      skip_spaces = false;
-    }
-    used += width;
-    pending.push_back({std::move(piece), width, space});
+  std::vector<float> advances(std::isfinite(max_width) ? end - begin : 0);
+  if (auto whole = ShapeLine(caption, paragraph, begin, end, advances);
+      whole.width <= max_width) {
+    paint.lines.push_back(std::move(whole));
+    return;
   }
-  flush();
+  std::size_t line_begin = begin;
+  std::size_t word_end = begin;
+  float used = 0;
+  for (std::size_t pos = begin; pos < end;) {
+    const std::size_t start = pos;
+    const bool space = IsCaptionSpace(caption.text[pos]);
+    float width = 0;
+    do {
+      width += advances[pos - begin];
+      ++pos;
+    } while (pos < end && IsCaptionSpace(caption.text[pos]) == space);
+    if (used + width > max_width && word_end > line_begin) {
+      paint.lines.push_back(
+          ShapeLine(caption, paragraph, line_begin, word_end, {}));
+      line_begin = space ? pos : start;
+      word_end = line_begin;
+      used = 0;
+    }
+    if (line_begin < pos) {
+      used += width;
+      if (!space) {
+        word_end = pos;
+      }
+    }
+  }
+  if (line_begin < end) {
+    paint.lines.push_back(ShapeLine(caption, paragraph, line_begin, end, {}));
+  }
+}
+
+void ShapeParagraphs(CaptionPaint& paint, const CaptionText& caption,
+                     SBLevel base_level, float max_width) {
+  const SBCodepointSequence sequence{.stringEncoding = SBStringEncodingUTF8,
+                                     .stringBuffer = caption.text.data(),
+                                     .stringLength = caption.text.size()};
+  const std::unique_ptr<const _SBAlgorithm, decltype(&SBAlgorithmRelease)>
+      algorithm(SBAlgorithmCreate(&sequence), SBAlgorithmRelease);
+  std::size_t offset = 0;
+  while (algorithm && offset < caption.text.size()) {
+    SBUInteger length = 0;
+    SBUInteger separator = 0;
+    SBAlgorithmGetParagraphBoundary(algorithm.get(), offset,
+                                    caption.text.size() - offset, &length,
+                                    &separator);
+    const std::unique_ptr<const _SBParagraph, decltype(&SBParagraphRelease)>
+        paragraph(SBAlgorithmCreateParagraph(algorithm.get(), offset, length,
+                                             base_level),
+                  SBParagraphRelease);
+    if (!paragraph || length == 0) {
+      break;
+    }
+    offset += length;
+    WrapParagraph(paint, caption, paragraph.get(), offset - length,
+                  offset - separator, max_width);
+    if (offset == caption.text.size() && separator != 0) {
+      paint.lines.emplace_back();
+    }
+  }
+  if (paint.lines.empty()) {
+    paint.lines.emplace_back();
+  }
 }
 
 const CaptionFonts::Face* AttachedFaceForRun(
@@ -344,14 +408,9 @@ CaptionPaint ShapeCaption(const umbra::player::TextCue& cue,
   const float minimum_height = context.style->font_caption * context.scale;
   const bool is_ass =
       cue.ass_placement != umbra::player::AssCuePlacement::kNotAss;
-  TextDirection direction =
-      is_ass ? TextDirection::kAuto : TextDirection::kLeftToRight;
-  if (cue.right_to_left) {
-    direction = TextDirection::kRightToLeft;
-  }
   CaptionPaint paint;
   paint.opacity = CaptionOpacity(cue, media_time);
-  paint.lines.emplace_back();
+  CaptionText caption;
   for (const umbra::player::StyledTextRun& run : cue.runs) {
     const double requested_size =
         (run.font_size > 0 ? run.font_size * run_size_factor
@@ -363,26 +422,26 @@ CaptionPaint ShapeCaption(const umbra::player::TextCue& cue,
           << "Invalid or unsupported caption glyph size";
       continue;
     }
-    const SegmentStyle style{
-        .face = AttachedFaceForRun(*context.input, run, is_ass),
-        .shaper = context.input->shaper,
-        .direction = direction,
-        .size = static_cast<float>(requested_size),
-        .colour = CaptionRunColour(run, *context.style,
-                                   context.input->caption_preferences),
-        .max_width = max_width,
-        .underline = is_ass && run.underline};
-    std::string_view remaining = run.text;
-    while (true) {
-      const std::size_t end = remaining.find('\n');
-      AppendSegment(paint, remaining.substr(0, end), style);
-      if (end == std::string_view::npos) {
-        break;
-      }
-      remaining.remove_prefix(end + 1);
-      paint.lines.emplace_back();
+    if (run.text.empty()) {
+      continue;
     }
+    const auto begin = caption.text.size();
+    caption.text += run.text;
+    caption.spans.push_back(
+        {.begin = begin,
+         .end = caption.text.size(),
+         .face = AttachedFaceForRun(*context.input, run, is_ass),
+         .shaper = context.input->shaper,
+         .size = static_cast<float>(requested_size),
+         .colour = CaptionRunColour(run, *context.style,
+                                    context.input->caption_preferences),
+         .underline = is_ass && run.underline});
   }
+  SBLevel base_level = is_ass ? SBLevelDefaultLTR : 0;
+  if (cue.right_to_left) {
+    base_level = 1;
+  }
+  ShapeParagraphs(paint, caption, base_level, max_width);
   for (CaptionLine& line : paint.lines) {
     line.height = std::max(line.height, minimum_height);
     if (line.extra_depth > 0) {
@@ -474,11 +533,13 @@ umbra::text::CaptionCueLayout CaptionLayoutOf(
       (context.style->font_caption * context.scale) + (2 * padding);
   if (cue.snap_to_lines) {
     layout.snap_line = CueSnapLine(cue);
+  } else {
+    layout.line_percent = CuePercent(cue.line, 0.0F);
+  }
+  if (cue.snap_to_lines || cue.constrain_size_to_anchor) {
     layout.size_percent = std::min(
         layout.size_percent,
         CueMaximumSizePercent(layout.position_percent, layout.alignment));
-  } else {
-    layout.line_percent = CuePercent(cue.line, 0.0F);
   }
   return layout;
 }

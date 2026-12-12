@@ -38,8 +38,7 @@ constexpr size_t kMaximumCueCount = 100000;
 constexpr size_t kMaximumNestingDepth = 256;
 constexpr size_t kMaximumWvttSampleBytes =
     size_t{16} * size_t{1024} * size_t{1024};
-constexpr double kFullPercent = 100.0;
-constexpr double kMidpointPercent = kFullPercent / 2;
+constexpr double kMidpointPercent = 50.0;
 
 std::vector<std::string_view> Split(std::string_view input, char delimiter) {
   std::vector<std::string_view> result;
@@ -565,24 +564,6 @@ bool CueIsRightToLeft(const std::vector<StyledTextRun>& runs) {
   return false;
 }
 
-double MaximumCueSize(const TextCue& cue) {
-  const std::string_view anchor =
-      cue.position_alignment == "auto" ? cue.alignment : cue.position_alignment;
-  if (cue.position == kMidpointPercent && cue.position_alignment == "auto" &&
-      (anchor == "left" || anchor == "right")) {
-    return kFullPercent;
-  }
-  if (anchor == "left" || anchor == "line-left" ||
-      anchor == (cue.right_to_left ? "end" : "start")) {
-    return kFullPercent - cue.position;
-  }
-  if (anchor == "right" || anchor == "line-right" ||
-      anchor == (cue.right_to_left ? "start" : "end")) {
-    return cue.position;
-  }
-  return 2 * std::min(cue.position, kFullPercent - cue.position);
-}
-
 }
 
 class WebVttParser::Impl {
@@ -960,9 +941,7 @@ class WebVttParser::Impl {
       return;
     }
     cue.right_to_left = CueIsRightToLeft(cue.runs);
-    if (!cue.snap_to_lines) {
-      cue.size = std::min(cue.size, MaximumCueSize(cue));
-    }
+    cue.constrain_size_to_anchor = true;
     ++cue_count;
     if (callback) {
       callback(std::move(cue));
