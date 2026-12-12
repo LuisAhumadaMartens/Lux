@@ -66,6 +66,7 @@ function snapshot(isd) {
       }
       const direction = style(paragraph, "direction") === "rtl" ? "rtl" : "ltr";
       lines.push(`paragraph ${quote(region.id ?? "")} ${orientation} ${direction}\n`);
+      lines.push(`align ${style(paragraph, "textAlign")}\n`);
       const origin = style(region, "origin");
       const x = (origin.w.rw + origin.w.rh) * 100;
       const y = (origin.h.rw + origin.h.rh) * 100;

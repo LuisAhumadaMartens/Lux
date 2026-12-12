@@ -125,7 +125,8 @@ and `VOLUME_STEPS` on the volume slider. Use the arrow keys to navigate inside t
 parent level or closes the menu at its root. Closing a menu opened from the keyboard restores focus to the settings
 control. Tab and Shift+Tab dismiss the entire menu and continue in the browser's tab order from the settings control.
 On the `tv` layout the arrow keys and Enter still send `NAVIGATE` and `ACTIVATE_FOCUSED`, so a remote works whatever
-the setting says.
+the setting says. When fullscreen is unavailable, arrow navigation follows the shared focus edges past its hidden
+button. At the end of the row, focus stays on the current control.
 
 ## Fullscreen and picture-in-picture
 
@@ -275,6 +276,9 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
   against the viewport. The fixture supplies non-zero values for the four safe-area inputs because the emulator
   reports zero. It then checks the player and control geometry, and verifies that exit restores the inline
   presentation, scroll position, and scroll declarations.
+- In 140 px phone embeds, Chromium and WebKit tests tap to turn a sidecar WebVTT track on and off, and check that
+  the caption appears and disappears. A Chromium test taps to enter native picture-in-picture, checks that playback
+  continues there, and uses the restored inline Pause button after exit.
 - `player-element.browser.test.mjs` also covers the caption layer in the element: cues are painted only while a track
   shows, sit above the controls while the chrome is visible, and stop with picture-in-picture suspension and detaching.
   The layer itself is tested in `caption-layer.browser.test.mjs`.

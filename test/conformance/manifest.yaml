@@ -1576,10 +1576,20 @@ text_golden_cases:
     source: sidecar
     golden: caption_ass_subset.png
     style_keys: []
+  - id: text-golden-ass-matroska
+    format: ass
+    source: mkv
+    golden: caption_matroska_ass.png
+    style_keys: []
   - id: text-golden-ass-placement
     format: ass
     source: sidecar
     golden: caption_ass_placement.png
+    style_keys: []
+  - id: text-golden-ass-underline
+    format: ass
+    source: sidecar
+    golden: caption_ass_underline.png
     style_keys: []
   - id: text-golden-ass-colour-override
     format: ass

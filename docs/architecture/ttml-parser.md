@@ -64,6 +64,10 @@ Paragraph direction also resolves inline and referenced `ltr` and `rtl` values w
 inherits from content ancestors. Without a direction on the content, the paragraph uses its region's direction.
 A region with `rltb` or `rl` writing mode defaults to right-to-left. Other nonempty direction values fall back to
 `ltr`. Individual runs cannot represent direction changes within a paragraph.
+Paragraph alignment follows the same precedence. It inherits from the content ancestors, falls back to the region
+and defaults to `start`. The parser maps
+`left` to `start` and `right` to `end` as imscJS does. Paragraph alignment applies within the cue box
+independently of its position anchor. See [TTML1 text alignment](https://www.w3.org/TR/ttml1/#style-attribute-textAlign).
 The same style precedence applies to static [`tts:display`](https://www.w3.org/TR/ttml1/#style-attribute-display).
 `display="none"` suppresses text and line breaks in bodies, divisions, paragraphs and spans. It also suppresses
 paragraphs and spans assigned to a hidden region. An explicit `auto` can override a style reference on the same element.
@@ -101,19 +105,20 @@ limits and is registered for corpus replay and libFuzzer builds.
 
 The native text tests compare the cue timeline with projected intermediate synchronic documents from
 [imscJS 1.1.5](https://github.com/sandflow/imscJS/tree/1.1.5). Each snapshot records active paragraphs
-grouped by region ID, with their order within each region, orientation, direction, nonzero region origins in
-root-relative percentages, line breaks, text, bold, italic, underline, and foreground colour. Both projections merge adjacent text
-runs with equal styling and record each change in the resulting structure.
+grouped by region ID, with their order within each region, orientation, direction, alignment, nonzero region
+origins in root-relative percentages, line breaks, text, bold, italic, underline, and foreground colour.
+Both projections merge adjacent text runs with equal styling and record each change in the resulting structure.
 The tests cover frame and duration timing, overlapping paragraphs, style
 resets, explicit line breaks, horizontal and vertical writing modes supplied by region child styles,
-pixel and percentage origins, timed region activation, paragraph display suppression, and foreground colour syntax
-and inheritance.
+pixel and percentage origins, timed region activation, paragraph display suppression, foreground colour syntax
+and inheritance, and paragraph alignment.
 
 The inputs under `test/umbra/text/imsc` are verbatim
 [W3C IMSC1 vectors](https://github.com/w3c/imsc-tests/tree/b7f88fee6a181126931a254408440f38d8985224/imsc1/ttml)
-from the `br`, `color`, `direction`, `display`, `fontStyle`, `fontWeight`, `origin`, `region`, `styling`, `textDecoration`, `timing` and
-`writingMode` directories. The adjacent W3C licence and original notices accompany the fixtures.
-`idrefs-style-001.ttml` and `writing-mode-tbrl-001.ttml` also carry Apache 2.0 notices. The
+from the `br`, `color`, `direction`, `display`, `fontStyle`, `fontWeight`, `origin`, `region`, `styling`,
+`textAlign`, `textDecoration`, `timing` and `writingMode` directories. The adjacent W3C licence and original
+notices accompany the fixtures. `idrefs-style-001.ttml`, the `textalign-*-001.ttml` vectors and
+`writing-mode-tbrl-001.ttml` also carry Apache 2.0 notices. The
 [repository licence](../../LICENSE) includes the full Apache 2.0 text. CTest uses the checked-in snapshots offline.
 To regenerate them from the repository root, install imscJS into a temporary directory and pass its
 package path to the generator.

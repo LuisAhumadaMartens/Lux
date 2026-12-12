@@ -1,4 +1,5 @@
 at 0
 paragraph "" h ltr
+align start
 text --- ffff0000 "This text must be red."
 at 10

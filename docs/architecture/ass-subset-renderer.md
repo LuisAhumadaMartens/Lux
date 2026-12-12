@@ -38,4 +38,8 @@ FreeType and HarfBuzz read the attachment in the desktop player process. The ren
 
 Before rasterisation, the renderer checks the requested size and outline bounds against the 1024-pixel atlas. An attached glyph may contain up to 4096 points and 512 contours. Empty outlines, such as spaces, need no bitmap. An unusable outline uses Inter's missing-glyph symbol and produces one warning per face. The atlas caches failures and empty glyphs within the same 16,384-entry limit as visible glyphs.
 
-System font lookup, synthetic bold and italic, underline and complete ASS collision handling remain follow-up work.
+The desktop renderer underlines ASS and SSA runs using their resolved colour, edge style, and fade opacity.
+The rule follows the shaped advance of each styled segment on its own line. Its offset and thickness scale
+with the run's font size.
+
+System font lookup, synthetic bold and italic, and complete ASS collision handling remain follow-up work.

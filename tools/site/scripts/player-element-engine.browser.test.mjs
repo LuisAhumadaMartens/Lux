@@ -607,6 +607,59 @@ test("Chromium enters picture-in-picture by TV remote and restores inline contro
   }
 });
 
+test("Chromium enters picture-in-picture by touch in a compact phone player", { skip: skipChromium }, async () => {
+  const { page, failures, close } = await openEngine({ "ui.controls.auto_hide_ms": 60000 }, "/switch/master.m3u8", undefined, {
+    width: 140,
+    contextOptions: { ...demoContextOptions("android"), reducedMotion: "reduce" },
+  });
+  try {
+    await page.evaluate(() => { document.documentElement.dataset.luxDensity = "phone"; });
+    await ready(page);
+    const root = page.locator("lux-player [part=root]");
+    assert.equal(await root.getAttribute("data-layout"), "mobile");
+    const play = page.getByRole("button", { name: "Play", exact: true });
+    const pause = page.getByRole("button", { name: "Pause", exact: true });
+    await play.tap();
+    await page.waitForFunction(() => globalThis.fixture.element.videoElement.currentTime > 0.1);
+
+    const button = page.getByRole("button", { name: "Picture in picture", exact: true });
+    await button.waitFor();
+    const bounds = await root.boundingBox();
+    const target = await button.boundingBox();
+    assert.ok(target.width >= 48 && target.height >= 48, JSON.stringify(target));
+    assert.ok(target.x >= bounds.x && target.x + target.width <= bounds.x + bounds.width &&
+      target.y >= bounds.y && target.y + target.height <= bounds.y + bounds.height,
+    JSON.stringify({ target, bounds }));
+    await button.tap();
+    await page.waitForFunction(() => {
+      const { element } = globalThis.fixture;
+      return element.shadowRoot.pictureInPictureElement === element.videoElement
+        && element.shadowRoot.querySelector("[part=root]").dataset.presentation === "picture_in_picture";
+    });
+    await pause.waitFor({ state: "hidden" });
+    const pipTime = await fixture(page, "element.videoElement.currentTime");
+    await page.waitForFunction((time) => globalThis.fixture.element.videoElement.currentTime > time, pipTime);
+
+    await page.evaluate(() => document.exitPictureInPicture());
+    await page.waitForFunction(() => {
+      const { element } = globalThis.fixture;
+      return element.shadowRoot.pictureInPictureElement === null
+        && element.shadowRoot.querySelector("[part=root]").dataset.presentation === "inline";
+    });
+    assert.equal(await root.getAttribute("data-pip-suspended"), null);
+    assert.equal(await fixture(page, "element.videoElement.paused || element.videoElement.ended"), false);
+    await pause.tap();
+    await page.waitForFunction(() => globalThis.fixture.element.videoElement.paused);
+    await button.waitFor();
+    assert.equal(await button.getAttribute("aria-pressed"), "false");
+    assert.deepEqual(await fixture(page, "[element.videoElement.error, player.error, ...globalThis.fixture.errors]"),
+      [null, null]);
+    assert.deepEqual(failures, []);
+  } finally {
+    await close();
+  }
+});
+
 test("Chromium routes the automatic Media Session action through the player", { skip: skipChromium }, async () => {
   const { page, failures, close } = await openEngine({ "ui.pip.auto_enter": true }, "/mse/hls-fmp4.m3u8", () => {
     const session = navigator.mediaSession;
@@ -1034,6 +1087,106 @@ test(`${browserName} reaches Statistics by TV remote with picture-in-picture dis
   }
 });
 
+function disableFullscreen() {
+  Object.defineProperty(document, "fullscreenEnabled", { value: false });
+  Object.defineProperty(document, "webkitFullscreenEnabled", { value: false });
+  Object.defineProperty(HTMLVideoElement.prototype, "webkitEnterFullscreen", { value: undefined });
+}
+
+for (const shortcuts of [true, false]) {
+  test(`${browserName} skips unavailable fullscreen in TV navigation with shortcuts ${shortcuts ? "on" : "off"}`, {
+    skip: skipDesktop,
+  }, async () => {
+    const { page, failures, close } = await openEngine({
+      "ui.keyboard_shortcuts.enabled": shortcuts,
+      "ui.spatial_navigation": "on",
+      "ui.pip.enabled": false,
+    }, "/mse/hls-fmp4.m3u8", disableFullscreen);
+    try {
+      await ready(page);
+      assert.equal(await fixture(page, "element.fullscreenMode"), null);
+      const root = page.locator("lux-player [part=root]");
+      const play = page.getByRole("button", { name: "Play", exact: true });
+      const stats = page.getByRole("button", { name: "Statistics" });
+      const settings = page.getByRole("button", { name: "Settings" });
+      const focus = page.locator(":focus");
+      const arrow = async (key, control) => {
+        await page.keyboard.press(key);
+        await control.and(focus).waitFor({ timeout: 3000 });
+      };
+      await page.locator("lux-player [data-control=fullscreen]").waitFor({ state: "hidden" });
+      await root.focus();
+      await arrow("ArrowRight", play);
+      await arrow("ArrowRight", page.getByRole("button", { name: "Mute", exact: true }));
+      await arrow("ArrowRight", page.locator("lux-player [data-control=volume]"));
+      await arrow("ArrowRight", stats);
+      await arrow("ArrowRight", settings);
+      await arrow("ArrowRight", settings);
+      await page.evaluate(() => new Promise((frame) => requestAnimationFrame(frame)));
+      assert.equal(await fixture(page, 'element.ui.section("focus").target'), "settings");
+      await arrow("ArrowLeft", stats);
+      assert.deepEqual(await fixture(page, "globalThis.fixture.errors"), []);
+      assert.deepEqual(failures, []);
+    } finally {
+      await close();
+    }
+  });
+}
+
+test(`${browserName} starts TV focus past reordered unavailable fullscreen`, { skip: skipDesktop }, async () => {
+  const { page, failures, close } = await openEngine({
+    "ui.spatial_navigation": "on",
+    "ui.keyboard_shortcuts.enabled": false,
+    "ui.pip.enabled": false,
+    "ui.controls.order": ["fullscreen", "settings"],
+    "ui.controls.hidden": ["seek_bar", "play_pause", "mute", "volume"],
+  }, "/mse/hls-fmp4.m3u8", disableFullscreen);
+  try {
+    await ready(page);
+    await page.locator("lux-player [part=root]").focus();
+    await page.keyboard.press("ArrowRight");
+    await page.getByRole("button", { name: "Settings" }).and(page.locator(":focus")).waitFor({ timeout: 3000 });
+    assert.equal(await fixture(page, 'element.ui.section("focus").target'), "settings");
+    assert.deepEqual(failures, []);
+  } finally {
+    await close();
+  }
+});
+
+test(`${browserName} moves keyboard focus past reordered unavailable fullscreen`, { skip: skipDesktop }, async () => {
+  const { page, failures, close } = await openEngine({
+    "ui.spatial_navigation": "off",
+    "ui.controls.order": ["fullscreen", "settings"],
+  }, "/mse/hls-fmp4.m3u8", disableFullscreen);
+  try {
+    await ready(page);
+    const volume = page.locator("lux-player [data-control=volume]");
+    const settings = page.getByRole("button", { name: "Settings" });
+    const focus = page.locator(":focus");
+    await volume.focus();
+    await page.waitForFunction(() => globalThis.fixture.element.ui.section("focus").target === "volume");
+    await page.keyboard.press("ArrowRight");
+    await settings.and(focus).waitFor({ timeout: 3000 });
+    await page.keyboard.press("ArrowLeft");
+    await volume.and(focus).waitFor({ timeout: 3000 });
+
+    await fixture(page, 'player.setSetting("ui.controls.hidden", ["play_pause", "mute", "volume"])');
+    const seek = page.getByRole("slider", { name: "Seek" });
+    await seek.focus();
+    await page.waitForFunction(() => {
+      const focusSection = globalThis.fixture.element.ui.section("focus");
+      return focusSection.target === "seek_bar"
+        && focusSection.edges.some(({ id, down }) => id === "seek_bar" && down === "fullscreen");
+    });
+    await page.keyboard.press("ArrowDown");
+    await settings.and(focus).waitFor({ timeout: 3000 });
+    assert.deepEqual(await fixture(page, "globalThis.fixture.errors"), []);
+    assert.deepEqual(failures, []);
+  } finally {
+    await close();
+  }
+});
+
 test(`${browserName} keeps TV remote focus visible in a compact settings menu`, { skip: skipDesktop }, async () => {
   const { page, failures, close } = await openEngine({
     "ui.keyboard_shortcuts.enabled": false,
@@ -1283,6 +1436,30 @@ test(`${browserName} keeps compact inline phone controls reachable by touch`, {
     }
     assert.ok(controlsBox.y - rootBox.y >= touchSize, "The toolbar must leave a touch target on the video surface");
 
+    await page.evaluate(() => {
+      const { player } = globalThis.fixture;
+      const url = new URL("/captions.vtt", location.href).href;
+      globalThis.fixture.captions = player.addTextTrackFromUrl(url, 1, "English captions", "en");
+    });
+    const settings = page.getByRole("button", { name: "Settings" });
+    const menu = page.getByRole("menu");
+    await settings.tap();
+    await menu.getByRole("menuitem", { name: "Captions" }).tap();
+    await menu.getByRole("menuitemradio", { name: "English captions" }).tap();
+    await menu.waitFor({ state: "detached" });
+    await page.waitForFunction(() => globalThis.fixture.captions.mode === 2);
+    const cue = root.locator("[data-caption-cue]");
+    await cue.waitFor({ state: "visible" });
+    assert.equal(await cue.textContent(), "WebVTT sidecar caption");
+
+    await settings.tap();
+    await menu.getByRole("menuitem", { name: "Captions" }).tap();
+    assert.equal(await menu.getByRole("menuitemradio", { name: "English captions" }).getAttribute("aria-checked"), "true");
+    await menu.getByRole("menuitemradio", { name: "Off", exact: true }).tap();
+    await menu.waitFor({ state: "detached" });
+    await page.waitForFunction(() => globalThis.fixture.captions.mode === 0);
+    await cue.waitFor({ state: "detached" });
+
     const play = page.getByRole("button", { name: "Play", exact: true });
     await play.tap();
     await page.waitForFunction(() => globalThis.fixture.element.videoElement.currentTime > 0.1);
@@ -1310,8 +1487,7 @@ test(`${browserName} keeps compact inline phone controls reachable by touch`, {
     await statistics.tap();
     await panel.waitFor({ state: "hidden" });
 
-    await page.getByRole("button", { name: "Settings" }).tap();
-    const menu = page.getByRole("menu");
+    await settings.tap();
     await menu.getByRole("menuitem", { name: "Speed" }).tap();
     await menu.getByRole("menuitemradio", { name: "1.5×", exact: true }).tap();
     await menu.waitFor({ state: "detached" });
