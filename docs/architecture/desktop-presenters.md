@@ -312,9 +312,13 @@ duration of the present call.
 `HevcMainSurfacesReachTheDisplay` and `HevcMain10SurfacesReachTheDisplay` apply the same window checks to
 the repository's HEVC fixtures. Main must produce NV12 and Main 10 must produce P010. Both tests require
 the Metal presenter to import every decoded frame and check that each bound texture shares the decoder's
-surface. A VideoToolbox capability probe gates the tests. FFmpeg requests HEVC hardware acceleration, so
-the results establish the zero-copy presentation path while the decode session's hardware execution remains
-unverified.
+surface. A VideoToolbox capability probe gates the tests. The test executable links an observer that
+queries [the hardware decoder property][videotoolbox-hardware-property] on each HEVC decompression session
+created during the fixture's decode. Both tests require at least one observed session and a true value from
+every session. Both fixtures decoded in hardware on an Apple M5 Max with macOS 27.2. The Metal presenter
+imported all 24 frames per fixture.
+
+[videotoolbox-hardware-property]: https://developer.apple.com/documentation/videotoolbox/kvtdecompressionpropertykey_usinghardwareacceleratedvideodecoder
 
 `LUX_DECODE_SPIKE_FIXTURE` accepts the absolute path of an H.264 file, so the same test runs on larger clips. These
 figures come from a debug build on an Apple M5 Max under macOS 27.2, with other builds sharing the machine. The
