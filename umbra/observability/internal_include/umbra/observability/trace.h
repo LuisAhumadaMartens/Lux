@@ -16,7 +16,15 @@
 
 namespace umbra::observability {
 
-enum class TracePhase : std::uint8_t { kBegin, kEnd, kInstant, kCounter };
+enum class TracePhase : std::uint8_t {
+  kBegin,
+  kEnd,
+  kInstant,
+  kCounter,
+  kFlowBegin,
+  kFlowStep,
+  kFlowEnd,
+};
 
 struct TraceEvent {
   std::uint64_t timestamp_ns;
@@ -51,6 +59,8 @@ void RecordTrace(Category category, TracePhase phase, const char* name,
 
 [[nodiscard]] std::vector<TraceEvent> DumpTrace();
 [[nodiscard]] std::string FormatTrace(std::span<const TraceEvent> events);
+[[nodiscard]] std::string FormatTraceJson(std::span<const TraceEvent> events,
+                                          std::uint32_t process_id);
 void ClearTrace();
 
 class ScopedTrace {
@@ -104,8 +114,38 @@ class ScopedTrace {
         ::umbra::observability::TracePhase::kCounter, "" name, \
         static_cast<std::int64_t>(value))
 
+#define LUX_TRACE_FLOW_BEGIN(category, name, id)                 \
+  if (!::umbra::observability::TraceEnabled(                     \
+          ::umbra::observability::Category::category)) {         \
+  } else                                                         \
+    ::umbra::observability::RecordTrace(                         \
+        ::umbra::observability::Category::category,              \
+        ::umbra::observability::TracePhase::kFlowBegin, "" name, \
+        static_cast<std::int64_t>(id))
+
+#define LUX_TRACE_FLOW_STEP(category, name, id)                 \
+  if (!::umbra::observability::TraceEnabled(                    \
+          ::umbra::observability::Category::category)) {        \
+  } else                                                        \
+    ::umbra::observability::RecordTrace(                        \
+        ::umbra::observability::Category::category,             \
+        ::umbra::observability::TracePhase::kFlowStep, "" name, \
+        static_cast<std::int64_t>(id))
+
+#define LUX_TRACE_FLOW_END(category, name, id)                 \
+  if (!::umbra::observability::TraceEnabled(                   \
+          ::umbra::observability::Category::category)) {       \
+  } else                                                       \
+    ::umbra::observability::RecordTrace(                       \
+        ::umbra::observability::Category::category,            \
+        ::umbra::observability::TracePhase::kFlowEnd, "" name, \
+        static_cast<std::int64_t>(id))
+
 #else
 
+#define LUX_TRACE_FLOW_BEGIN(category, name, id) static_cast<void>(sizeof(id))
+#define LUX_TRACE_FLOW_STEP(category, name, id) static_cast<void>(sizeof(id))
+#define LUX_TRACE_FLOW_END(category, name, id) static_cast<void>(sizeof(id))
 #define LUX_TRACE(category, name) static_assert(true)
 #define LUX_TRACE_INSTANT(category, name) static_assert(true)
 #define LUX_TRACE_COUNTER(category, name, value) \
