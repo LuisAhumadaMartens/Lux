@@ -1,5 +1,6 @@
 #include "umbra/observability/trace.h"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -125,6 +126,64 @@ TEST_F(TraceTest, DumpOnDemandFormatsReadableLines) {
   EXPECT_NE(text.find(" I abr switch\n"), std::string::npos);
   ClearTrace();
   EXPECT_TRUE(DumpTrace().empty());
+}
+
+TEST_F(TraceTest, FlowEventsCarryTheirIdentifierThroughEveryPhase) {
+  SetTraceCategoryMask(CategoryBit(Category::kDemux) |
+                       CategoryBit(Category::kRender));
+  LUX_TRACE_FLOW_BEGIN(kDemux, "sample", 77);
+  LUX_TRACE_FLOW_STEP(kDemux, "sample", 77);
+  LUX_TRACE_FLOW_END(kRender, "sample", 77);
+  LUX_TRACE_FLOW_BEGIN(kNet, "ignored", 1);
+  const auto events = DumpTrace();
+  ASSERT_EQ(events.size(), 3U);
+  EXPECT_EQ(events[0].phase, TracePhase::kFlowBegin);
+  EXPECT_EQ(events[1].phase, TracePhase::kFlowStep);
+  EXPECT_EQ(events[2].phase, TracePhase::kFlowEnd);
+  for (const TraceEvent& event : events) {
+    EXPECT_EQ(event.value, 77);
+  }
+  const std::string text = FormatTrace(events);
+  EXPECT_NE(text.find(" S demux sample 77\n"), std::string::npos);
+  EXPECT_NE(text.find(" F render sample 77\n"), std::string::npos);
+}
+
+TEST_F(TraceTest, JsonExportUsesTheTraceEventFormat) {
+  SetTraceCategoryMask(kAllCategories);
+  {
+    LUX_TRACE(kNet, "fetch");
+    LUX_TRACE_COUNTER(kBuffer, "buffer_ms", 1500);
+    LUX_TRACE_INSTANT(kPlayer, "seek");
+    LUX_TRACE_FLOW_BEGIN(kDemux, "sample", 9);
+    LUX_TRACE_FLOW_END(kRender, "sample", 9);
+  }
+  const std::string json = FormatTraceJson(DumpTrace(), 4242);
+  EXPECT_EQ(json.rfind("{\"traceEvents\":[", 0), 0U);
+  EXPECT_NE(json.find("\"name\":\"fetch\",\"cat\":\"net\",\"ph\":\"B\""),
+            std::string::npos);
+  EXPECT_NE(json.find("\"ph\":\"E\""), std::string::npos);
+  EXPECT_NE(json.find("\"ph\":\"C\""), std::string::npos);
+  EXPECT_NE(json.find("\"args\":{\"value\":1500}"), std::string::npos);
+  EXPECT_NE(json.find("\"ph\":\"i\""), std::string::npos);
+  EXPECT_NE(json.find("\"s\":\"t\""), std::string::npos);
+  EXPECT_NE(json.find("\"ph\":\"s\""), std::string::npos);
+  EXPECT_NE(json.find("\"ph\":\"f\""), std::string::npos);
+  EXPECT_NE(json.find("\"bp\":\"e\",\"id\":9"), std::string::npos);
+  EXPECT_NE(json.find("\"pid\":4242"), std::string::npos);
+  EXPECT_EQ(json.substr(json.size() - 3), "]}\n");
+}
+
+TEST_F(TraceTest, JsonExportPadsFractionsAndEscapesNames) {
+  const std::array<TraceEvent, 1> events = {{{.timestamp_ns = 1'000'005,
+                                              .thread = 3,
+                                              .category = Category::kPort,
+                                              .phase = TracePhase::kInstant,
+                                              .name = "a\"b\\c\n",
+                                              .value = 0}}};
+  const std::string json = FormatTraceJson(events, 1);
+  EXPECT_NE(json.find("\"name\":\"a\\\"b\\\\c\\u000a\""), std::string::npos);
+  EXPECT_NE(json.find("\"ts\":1000.005,"), std::string::npos);
+  EXPECT_EQ(FormatTraceJson({}, 1), "{\"traceEvents\":[]}\n");
 }
 
 }

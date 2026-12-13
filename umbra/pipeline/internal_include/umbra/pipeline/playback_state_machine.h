@@ -322,6 +322,8 @@ class PlaybackStateMachine {
   std::shared_ptr<penumbra::CallbackDispatcher> dispatcher_;
   uint64_t port_generation_ = 0;
   uint64_t port_dropped_frames_ = 0;
+  uint64_t traced_frames_decoded_ = 0;
+  int64_t traced_buffer_ahead_ms_ = -1;
   OutputConditionsTracker output_conditions_;
   penumbra::OutputConditions reported_output_conditions_;
   std::optional<RenditionCap> reported_rendition_cap_;
