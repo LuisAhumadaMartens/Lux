@@ -103,6 +103,11 @@
       "type": "string",
       "url": "reference/settings/ads/#ads.ima.ppid"
     },
+    "ads.interstitials.asset_list_timeout_ms": {
+      "default": 5000,
+      "type": "integer",
+      "url": "reference/settings/ads/#ads.interstitials.asset_list_timeout_ms"
+    },
     "ads.interstitials.enabled": {
       "default": true,
       "type": "boolean",

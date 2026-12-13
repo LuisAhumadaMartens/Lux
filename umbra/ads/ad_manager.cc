@@ -71,6 +71,21 @@ std::optional<AdBreak> FromManifestCue(const umbra::manifest::AdBreak& cue) {
   }
   AdBreak ad_break;
   ad_break.id = cue.id;
+  if (cue.interstitial) {
+    const umbra::manifest::HlsInterstitial& interstitial = *cue.interstitial;
+    ad_break.restrict_skip = interstitial.restrict_skip;
+    ad_break.restrict_jump = interstitial.restrict_jump;
+    ad_break.timeline_occupies =
+        interstitial.timeline_occupies ==
+                umbra::manifest::InterstitialTimelineOccupies::kRange
+            ? TimelineOccupies::kRange
+            : TimelineOccupies::kPoint;
+    ad_break.timeline_style =
+        interstitial.timeline_style ==
+                umbra::manifest::InterstitialTimelineStyle::kPrimary
+            ? TimelineStyle::kPrimary
+            : TimelineStyle::kHighlight;
+  }
   ad_break.offset = {
       .kind = OffsetKind::kAbsolute,
       .value = static_cast<double>(cue.start.InMicroseconds()) / 1'000'000.0};
@@ -178,8 +193,8 @@ void AdManager::OnContentTime(penumbra::MediaTime previous,
   PlayQueued(now);
 }
 
-void AdManager::QueueCrossed(penumbra::MediaTime previous,
-                             penumbra::MediaTime target) {
+std::vector<std::string> AdManager::QueueCrossed(penumbra::MediaTime previous,
+                                                 penumbra::MediaTime target) {
   std::vector<std::size_t> crossed;
   for (std::size_t index = 0; index < breaks_.size(); ++index) {
     if (breaks_[index].time > previous && breaks_[index].time <= target &&
@@ -193,26 +208,66 @@ void AdManager::QueueCrossed(penumbra::MediaTime previous,
   } else if (options_.seek_policy == SeekPolicy::kLast && !crossed.empty()) {
     selected.push_back(crossed.back());
   }
+  std::vector<std::size_t> to_play;
+  std::vector<std::string> queued_ids;
   for (const std::size_t index : crossed) {
     const bool selected_break =
         std::ranges::find(selected, index) != selected.end();
-    if (!selected_break) {
+    if (selected_break || breaks_[index].ad_break.restrict_jump) {
+      to_play.push_back(index);
+      queued_ids.push_back(breaks_[index].ad_break.id);
+    } else {
       breaks_[index].ad_break.played = true;
     }
   }
-  queued_.insert(queued_.end(), selected.begin(), selected.end());
+  queued_.insert(queued_.end(), to_play.begin(), to_play.end());
+  return queued_ids;
 }
 
-void AdManager::Seek(penumbra::MediaTime previous, penumbra::MediaTime target,
-                     penumbra::MediaTime now) {
-  last_now_ = now;
-  if (target < previous) {
-    content_.SeekContent(target);
+bool AdManager::ActiveBreakRestrictsSkip() const {
+  return active_break_ && breaks_[*active_break_].ad_break.restrict_skip;
+}
+
+void AdManager::ReportRestriction(RestrictionKind kind) const {
+  if (!options_.on_restriction || !active_break_) {
     return;
   }
-  QueueCrossed(previous, target);
+  const AdBreak& ad_break = breaks_[*active_break_].ad_break;
+  AdRestrictionEvent event;
+  event.kind = kind;
+  event.break_id = ad_break.id;
+  if (active_ad_ < ad_break.pod.ads.size()) {
+    event.ad_id = ad_break.pod.ads[active_ad_].id;
+  }
+  options_.on_restriction(event);
+}
+
+SeekOutcome AdManager::Seek(penumbra::MediaTime previous,
+                            penumbra::MediaTime target,
+                            penumbra::MediaTime now) {
+  last_now_ = now;
+  SeekOutcome outcome;
+  if (target > previous && ActiveBreakRestrictsSkip()) {
+    outcome.accepted = false;
+    ReportRestriction(RestrictionKind::kSeekDuringAd);
+    return outcome;
+  }
+  if (target < previous) {
+    content_.SeekContent(target);
+    return outcome;
+  }
+  outcome.queued_break_ids = QueueCrossed(previous, target);
   content_.SeekContent(target);
   PlayQueued(now);
+  return outcome;
+}
+
+bool AdManager::AllowRate(double rate) {
+  if (rate > 1.0 && ActiveBreakRestrictsSkip()) {
+    ReportRestriction(RestrictionKind::kRateDuringAd);
+    return false;
+  }
+  return true;
 }
 
 void AdManager::ContentEnded(penumbra::MediaTime now) {
@@ -277,6 +332,26 @@ std::vector<penumbra::MediaTime> AdManager::CuePoints() const {
     cue_points.push_back(scheduled.time);
   }
   return cue_points;
+}
+
+std::vector<AdMarker> AdManager::Markers() const {
+  std::vector<AdMarker> markers;
+  markers.reserve(breaks_.size());
+  for (const ScheduledBreak& scheduled : breaks_) {
+    const AdBreak& ad_break = scheduled.ad_break;
+    AdMarker marker;
+    marker.break_id = ad_break.id;
+    marker.start = scheduled.time;
+    marker.occupies = ad_break.timeline_occupies;
+    marker.style = ad_break.timeline_style;
+    marker.played = ad_break.played;
+    if (ad_break.timeline_occupies == TimelineOccupies::kRange &&
+        ad_break.scheduled_duration) {
+      marker.duration = *ad_break.scheduled_duration;
+    }
+    markers.push_back(std::move(marker));
+  }
+  return markers;
 }
 
 bool AdManager::BeginBreak(std::size_t index, penumbra::MediaTime now) {
