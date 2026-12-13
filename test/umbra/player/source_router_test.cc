@@ -30,6 +30,7 @@
 #include "penumbra/interface/stream_info.h"
 #include "penumbra/interface/stream_provider.h"
 #include "ts_builder.h"
+#include "umbra/base/error_catalogue.h"
 #include "umbra/base/error_detail.h"
 #include "umbra/base/task_runner.h"
 #include "umbra/base/test_support/test_task_environment.h"
@@ -74,10 +75,12 @@ class RecordingSink final : public pipeline::SampleSink {
   }
   void OnSourceError(base::ErrorDetail value) override {
     error = std::move(value);
+    ++error_count;
   }
 
   std::optional<pipeline::SourceDescription> description;
   std::optional<base::ErrorDetail> error;
+  int error_count = 0;
 };
 
 class SourceRouterTest : public ::testing::Test {
@@ -1382,73 +1385,103 @@ TEST_F(SourceRouterTest, DoesNotDiscoverSiblingFilesWhenDisabled) {
   environment_.RunUntilIdle();
 }
 
-TEST_F(SourceRouterTest, RoutesMatroskaSubtitleSamplesIntoTextCues) {
-  constexpr std::string_view header =
-      "[Script Info]\nPlayResX: 640\nPlayResY: 360\n[Events]\n"
-      "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, "
-      "Effect, Text\n";
-  demux::test::MkvFileSpec spec;
-  demux::test::MkvTrackSpec video;
-  video.number = 1;
-  video.codec = demux::test::MkvTestCodec::kVp9;
-  demux::test::MkvTrackSpec subtitle;
-  subtitle.number = 2;
-  subtitle.codec = demux::test::MkvTestCodec::kAss;
-  subtitle.codec_private.assign(header.begin(), header.end());
-  spec.tracks = {video, subtitle};
-  demux::test::MkvBlockSpec video_block;
-  video_block.track = 1;
-  video_block.frames = {demux::test::FrameBytes(1, 0, 16)};
-  demux::test::MkvBlockSpec subtitle_block;
-  subtitle_block.track = 2;
-  subtitle_block.group = true;
-  subtitle_block.duration = 2000;
-  const std::string event = "0,Default,,0,0,0,,Matroska subtitle";
-  subtitle_block.frames.emplace_back(event.begin(), event.end());
-  demux::test::MkvClusterSpec cluster;
-  cluster.blocks = {video_block, subtitle_block};
-  spec.clusters = {cluster};
-  std::vector<uint8_t> bytes = demux::test::BuildMkv(spec).bytes;
-  provider_ = std::make_shared<source::test::FakeStreamProvider>(
-      std::move(bytes), true, true, 4096);
-  transport_ = std::make_shared<source::test::FakeHttpTransport>();
-  auto registry = std::make_shared<source::SchemeRegistry>();
-  ASSERT_TRUE(registry->RegisterByteStream(provider_).ok());
-  auto resolver = std::make_shared<source::SourceResolver>(registry, redactor_);
-  auto loader = CreateTextTrackUrlLoader(resolver, runner_, redactor_);
-  auto create = CreateSourceResolver(
-      resolver, runner_,
-      std::static_pointer_cast<penumbra::HttpTransport>(transport_), redactor_,
-      loader);
-  TextTrackList tracks;
-  auto routed = create("file:///media/movie.mkv", &tracks, DefaultTextOptions(),
-                       {}, false, {}, manifest::kDefaultDashMpdMaxBytes, {});
-  ASSERT_NE(routed, nullptr);
-  auto sink = std::make_shared<RecordingSink>();
-  ASSERT_TRUE(
-      runner_->PostTask([source = routed.get(), sink] { source->Open(sink); }));
-  for (size_t attempt = 0; attempt < 30 && sink->description == std::nullopt;
-       ++attempt) {
-    provider_->StepAll();
+class MatroskaAssRoutingTest : public SourceRouterTest {
+ protected:
+  void RouteEvents(const std::vector<std::string>& events) {
+    constexpr std::string_view header =
+        "[Script Info]\nPlayResX: 640\nPlayResY: 360\n[Events]\n"
+        "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, "
+        "Effect, Text\n";
+    demux::test::MkvFileSpec spec;
+    demux::test::MkvTrackSpec video;
+    video.number = 1;
+    video.codec = demux::test::MkvTestCodec::kVp9;
+    demux::test::MkvTrackSpec subtitle;
+    subtitle.number = 2;
+    subtitle.codec = demux::test::MkvTestCodec::kAss;
+    subtitle.codec_private.assign(header.begin(), header.end());
+    spec.tracks = {video, subtitle};
+    demux::test::MkvBlockSpec video_block;
+    video_block.track = 1;
+    video_block.frames = {demux::test::FrameBytes(1, 0, 16)};
+    demux::test::MkvClusterSpec cluster;
+    cluster.blocks = {video_block};
+    int16_t offset = 0;
+    for (const std::string& event : events) {
+      demux::test::MkvBlockSpec subtitle_block;
+      subtitle_block.track = 2;
+      subtitle_block.relative_ticks = offset;
+      subtitle_block.group = true;
+      subtitle_block.duration = 2000;
+      subtitle_block.frames.emplace_back(event.begin(), event.end());
+      cluster.blocks.push_back(std::move(subtitle_block));
+      offset = static_cast<int16_t>(offset + 10);
+    }
+    spec.clusters = {cluster};
+    std::vector<uint8_t> bytes = demux::test::BuildMkv(spec).bytes;
+    provider_ = std::make_shared<source::test::FakeStreamProvider>(
+        std::move(bytes), true, true, 4096);
+    transport_ = std::make_shared<source::test::FakeHttpTransport>();
+    auto registry = std::make_shared<source::SchemeRegistry>();
+    ASSERT_TRUE(registry->RegisterByteStream(provider_).ok());
+    auto resolver =
+        std::make_shared<source::SourceResolver>(registry, redactor_);
+    auto loader = CreateTextTrackUrlLoader(resolver, runner_, redactor_);
+    auto create = CreateSourceResolver(
+        resolver, runner_,
+        std::static_pointer_cast<penumbra::HttpTransport>(transport_),
+        redactor_, loader);
+    auto routed =
+        create("file:///media/movie.mkv", &tracks_, DefaultTextOptions(), {},
+               false, {}, manifest::kDefaultDashMpdMaxBytes, {});
+    ASSERT_NE(routed, nullptr);
+    sink_ = std::make_shared<RecordingSink>();
+    ASSERT_TRUE(runner_->PostTask(
+        [source = routed.get(), sink = sink_] { source->Open(sink); }));
+    for (size_t attempt = 0; attempt < 30 && sink_->description == std::nullopt;
+         ++attempt) {
+      provider_->StepAll();
+      environment_.RunUntilIdle();
+    }
+    ASSERT_TRUE(sink_->description.has_value());
+    ASSERT_EQ(tracks_.length(), 1U);
+    track_ = tracks_.item(0);
+    ASSERT_TRUE(runner_->PostTask(
+        [source = routed.get()] { source->RequestSamples(1, 1, 10); }));
+    for (size_t attempt = 0;
+         attempt < 30 && track_->cues().size() < events.size(); ++attempt) {
+      provider_->StepAll();
+      environment_.RunUntilIdle();
+    }
+    ASSERT_TRUE(
+        runner_->PostTask([source = routed.get()] { source->Close(); }));
     environment_.RunUntilIdle();
   }
-  ASSERT_TRUE(sink->description.has_value());
-  ASSERT_EQ(tracks.length(), 1U);
-  ASSERT_EQ(sink->description->streams.size(), 1U);
-  ASSERT_TRUE(runner_->PostTask(
-      [source = routed.get()] { source->RequestSamples(1, 1, 10); }));
-  for (size_t attempt = 0; attempt < 30 && tracks.item(0)->cues().empty();
-       ++attempt) {
-    provider_->StepAll();
-    environment_.RunUntilIdle();
-  }
-  ASSERT_EQ(tracks.item(0)->kind(), TextTrackKind::kSubtitles);
-  ASSERT_EQ(tracks.item(0)->language(), "eng");
-  ASSERT_EQ(tracks.item(0)->cues().size(), 1U);
-  EXPECT_EQ(tracks.item(0)->cues().front().runs.front().text,
-            "Matroska subtitle");
-  ASSERT_TRUE(runner_->PostTask([source = routed.get()] { source->Close(); }));
-  environment_.RunUntilIdle();
+
+  TextTrackList tracks_;
+  std::shared_ptr<TextTrack> track_;
+  std::shared_ptr<RecordingSink> sink_;
+};
+
+TEST_F(MatroskaAssRoutingTest, RoutesMatroskaSubtitleSamplesIntoTextCues) {
+  ASSERT_NO_FATAL_FAILURE(RouteEvents({"0,Default,,0,0,0,,Matroska subtitle"}));
+  ASSERT_EQ(track_->kind(), TextTrackKind::kSubtitles);
+  ASSERT_EQ(track_->language(), "eng");
+  ASSERT_EQ(track_->cues().size(), 1U);
+  EXPECT_EQ(track_->cues().front().runs.front().text, "Matroska subtitle");
+  EXPECT_FALSE(sink_->error.has_value());
+}
+
+TEST_F(MatroskaAssRoutingTest, ReportsOutOfSubsetOverridesOncePerTrack) {
+  ASSERT_NO_FATAL_FAILURE(RouteEvents({"0,0,Default,,0,0,0,,{\\k50}Karaoke one",
+                                       "1,0,Default,,0,0,0,,{\\k20}Sing two"}));
+  ASSERT_EQ(track_->cues().size(), 2U);
+  EXPECT_EQ(track_->cues().front().runs.front().text, "Karaoke one");
+  ASSERT_TRUE(sink_->error.has_value());
+  EXPECT_EQ(sink_->error->code, base::ErrorCode::kTextFeatureUnsupported);
+  EXPECT_EQ(sink_->error->severity, base::ErrorSeverity::kDegraded);
+  EXPECT_EQ(sink_->error->context.at("format"), "ass");
+  EXPECT_EQ(sink_->error_count, 1);
 }
 
 TEST_F(SourceRouterTest, ExposesInBandCeaCaptionsAsCaptionTracks) {
