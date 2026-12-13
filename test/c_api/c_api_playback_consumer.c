@@ -36,13 +36,16 @@ int RunCPlaybackStart(const char* source, lux_handle* player) {
   return 0;
 }
 
-int RunCPlaybackPoll(lux_handle player, uint8_t* ended_event,
-                     uint8_t* error_event, uint8_t* ended_state,
-                     double* duration, double* current_time) {
-  if (player == 0 || ended_event == NULL || error_event == NULL ||
-      ended_state == NULL || duration == NULL || current_time == NULL) {
+int RunCPlaybackPoll(lux_handle player, uint8_t* playing_event,
+                     uint8_t* ended_event, uint8_t* error_event,
+                     uint8_t* ended_state, double* duration,
+                     double* current_time) {
+  if (player == 0 || playing_event == NULL || ended_event == NULL ||
+      error_event == NULL || ended_state == NULL || duration == NULL ||
+      current_time == NULL) {
     return 1;
   }
+  *playing_event = 0;
   *ended_event = 0;
   *error_event = 0;
   lux_event event = {.struct_size = sizeof(lux_event)};
@@ -54,7 +57,9 @@ int RunCPlaybackPoll(lux_handle player, uint8_t* ended_event,
     if (available == 0) {
       break;
     }
-    if (event.type == LUX_EVENT_ENDED) {
+    if (event.type == LUX_EVENT_PLAYING) {
+      *playing_event = 1;
+    } else if (event.type == LUX_EVENT_ENDED) {
       *ended_event = 1;
     } else if (event.type == LUX_EVENT_ERROR) {
       *error_event = 1;
