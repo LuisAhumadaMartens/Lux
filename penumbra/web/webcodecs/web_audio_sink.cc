@@ -228,17 +228,26 @@ void WebAudioSink::Drain(double timestamp_ms) {
   const double whole_frames = std::floor(exact_frames);
   drain_remainder_frames_ = exact_frames - whole_frames;
   const int64_t channels = format_.channel_count;
-  const auto frames = std::min(static_cast<int64_t>(whole_frames),
-                               kMaxDemandSamples / channels);
-  if (frames <= 0) {
-    return;
+  const int64_t chunk_frames = kMaxDemandSamples / channels;
+  const auto frame_bytes = static_cast<size_t>(channels) * sizeof(float);
+  auto remaining = static_cast<int64_t>(whole_frames);
+  bool read_frames = false;
+  while (remaining > 0) {
+    const int64_t frames = std::min(remaining, chunk_frames);
+    scratch_.resize(static_cast<size_t>(frames * channels));
+    const std::span<uint8_t> destination(
+        reinterpret_cast<uint8_t*>(scratch_.data()),
+        scratch_.size() * sizeof(float));
+    const size_t bytes =
+        std::min(source_->Read(destination), destination.size());
+    const auto frames_read = static_cast<int64_t>(bytes / frame_bytes);
+    read_frames = read_frames || frames_read > 0;
+    if (frames_read < frames) {
+      break;
+    }
+    remaining -= frames;
   }
-  scratch_.resize(static_cast<size_t>(frames * channels));
-  const std::span<uint8_t> destination(
-      reinterpret_cast<uint8_t*>(scratch_.data()),
-      scratch_.size() * sizeof(float));
-  const size_t bytes = std::min(source_->Read(destination), destination.size());
-  if (bytes / (static_cast<size_t>(channels) * sizeof(float)) > 0) {
+  if (read_frames) {
     latency_ = TimeDelta::Zero();
   }
 }

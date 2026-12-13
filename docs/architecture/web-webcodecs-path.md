@@ -350,7 +350,7 @@ context. A player with no audio stream has no audio sink, and its clock runs on 
 |------|-----------|
 | Not allowed while silent | Not reported. The muted `play()` succeeds. |
 | Not allowed while audible | `PortError{PermissionDenied, kPlatform, kTransient}`, as before. |
-| Draining | The frame loop calls `Drain` with each tick's timestamp. The sink reads the frames that the elapsed time holds at the output sample rate, which the ring maps to the media rate, and discards them. Fractions of a frame carry over to the next tick. |
+| Draining | Once #1073 wires the port, the frame loop calls `Drain` with each tick's timestamp. The sink reads the frames that the elapsed time holds at the output sample rate, which the ring maps to the media rate, and discards them. Fractions of a frame carry over to the next tick. |
 | First tick, or a timestamp that runs backwards | Starts the drain again from that timestamp and reads nothing. |
 | A long gap | Counts as 250 ms at most, the frame loop's own lead cap. A hidden page has no ticks, so the drain waits for it. |
 | Latency | Zero after a read that returned frames. An empty ring leaves the previous latency; a flush makes it unknown until the next read. |
@@ -395,6 +395,7 @@ only after a muted start, and muted playback does not change it.
 ## Not on this path
 
 - Encrypted media, HDR, native Picture-in-Picture, AirPlay and the IMA SDK, as ADR-0036 says.
+- Muted autoplay without a user gesture at the port, until #1073 wires the sink's muted state and drain to the element.
 - The `SharedArrayBuffer` audio ring and the engine in a worker (#143).
 
 ## Work items

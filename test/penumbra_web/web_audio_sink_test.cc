@@ -93,12 +93,14 @@ class WebAudioSinkTest : public testing::Test {
         [this](PortError error) { errors_.push_back(std::move(error)); });
   }
 
-  void StartSink() { ASSERT_TRUE(sink_->Start(Format(), source_).ok()); }
+  void StartSink(const AudioInfo& format = Format()) {
+    ASSERT_TRUE(sink_->Start(format, source_).ok());
+  }
 
   void Send(const AudioDemand& demand) { state_->sink->OnDemand(demand); }
 
-  void PlayMutedWithoutAGesture() {
-    StartSink();
+  void PlayMutedWithoutAGesture(const AudioInfo& format = Format()) {
+    ASSERT_NO_FATAL_FAILURE(StartSink(format));
     sink_->SetMuted(true);
     state_->allow_resume = false;
     sink_->Resume();
@@ -570,6 +572,35 @@ TEST_F(WebAudioSinkTest, DrainingCapsALongGapAtAQuarterSecond) {
 
   EXPECT_EQ(source_->QueuedFrames(),
             static_cast<size_t>(kRate) - static_cast<size_t>(kRate / 4));
+}
+
+TEST_F(WebAudioSinkTest, DrainingReadsALongTickInSeveralTransfers) {
+  AudioInfo format = Format();
+  format.sample_rate = 192'000;
+  format.channel_count = 8;
+  ASSERT_NO_FATAL_FAILURE(PlayMutedWithoutAGesture(format));
+  source_->Push(size_t{48'000} * 8 / kChannels);
+
+  sink_->Drain(0.0);
+  sink_->Drain(250.0);
+
+  EXPECT_EQ(source_->Reads(), 2U);
+  EXPECT_EQ(source_->QueuedFrames(), 0U);
+  EXPECT_EQ(sink_->GetOutputLatency()->InMicroseconds(), 0);
+}
+
+TEST_F(WebAudioSinkTest, DrainingStopsWhenTheRingRunsShort) {
+  AudioInfo format = Format();
+  format.sample_rate = 192'000;
+  format.channel_count = 16;
+  ASSERT_NO_FATAL_FAILURE(PlayMutedWithoutAGesture(format));
+  source_->Push(size_t{20'000} * 16 / kChannels);
+
+  sink_->Drain(0.0);
+  sink_->Drain(250.0);
+
+  EXPECT_EQ(source_->Reads(), 2U);
+  EXPECT_EQ(source_->QueuedFrames(), 0U);
 }
 
 TEST_F(WebAudioSinkTest, DrainingStartsAgainFromATimestampThatRunsBackwards) {

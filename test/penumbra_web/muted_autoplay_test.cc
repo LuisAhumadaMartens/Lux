@@ -121,8 +121,12 @@ class MutedAutoplayTest : public testing::Test {
   }
 
   void TearDown() override {
-    static_cast<void>(video_sink_->Stop());
-    static_cast<void>(audio_sink_->Stop());
+    if (video_sink_ != nullptr) {
+      static_cast<void>(video_sink_->Stop());
+    }
+    if (audio_sink_ != nullptr) {
+      static_cast<void>(audio_sink_->Stop());
+    }
   }
 
   void NotifyAudioState() const {
