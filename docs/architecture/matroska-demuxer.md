@@ -15,7 +15,7 @@ down to one byte.
 | Part | Behaviour |
 |------|-----------|
 | EBML header | Buffered whole (at most 64 KiB). `DocType` must be `webm` or `matroska`, `EBMLReadVersion` must be 1, `EBMLMaxIDLength` at most 4, `EBMLMaxSizeLength` at most 8 and `DocTypeReadVersion` at most 4. Another `DocType` or a newer version fails with `Unimplemented`, and a file that does not start with an EBML header fails with `DataLoss`. Both are rejections before the first sample, so the desktop libavformat fallback of ADR-0025 can take over. |
-| Segment | The size may be unknown. Its children are `SeekHead`, `Info`, `Tracks`, `Cues` and `Cluster`; `Tags`, `Chapters`, `Attachments`, `Void`, `CRC-32` and unknown elements are skipped by size. |
+| Segment | The size may be unknown. Its children are `SeekHead`, `Info`, `Tracks`, `Cues`, `Attachments` and `Cluster`; `Tags`, `Chapters`, `Void`, `CRC-32` and unknown elements are skipped by size. |
 | Buffered elements | `SeekHead` (1 MiB), `Info` (1 MiB), `Tracks` (16 MiB), `Cues` (32 MiB) and every block element (256 MiB) are read whole and parsed through the bounds-checked `EbmlReader`. An element whose size exceeds its limit, or lies outside its parent, is treated as unreadable data (see [resynchronisation](#resynchronisation)). |
 | Clusters | Entered, not buffered. A cluster of known size ends at its size. A cluster of **unknown size** (live WebM) ends at the next level-one element (`Cluster`, `Cues`, `Tags` and so on) or at the end of the input. A segment of unknown size ends at the end of the input. |
 | Limits | 32 tracks, 1 Mi cue points, 64 Ki scanned cluster points, 256 frames per laced block and a 16 MiB resynchronisation scan. No recursion is used: every parser handles a fixed set of element identifiers, so nesting is bounded by the format and unknown masters are skipped. |
@@ -32,6 +32,20 @@ first cluster. A position within `kMatroskaMaxSkipBytes` (256 KiB) of the buffer
 farther one is a `kSeek` to the `Cues`, followed by a second `kSeek` back to the first cluster. A source that is not
 seekable, a position that is not a `Cues` element and a position beyond the end of the input all fall back to reading
 on without cues. A `Cues` element that arrives in file order is used as it comes.
+
+## Font attachments
+
+The demuxer sends the font bytes from the segment's first supported `Attachments` element through
+`DemuxerOutput::OnFontAttachments`. It recognises Matroska's current and legacy font media types. For
+`application/octet-stream`, it checks for a `.ttf`, `.otf` or `.ttc` extension without regard to case. It reads
+the `FileData` into owned memory and never opens an attachment by its filename.
+See the [Matroska attachment rules](https://www.matroska.org/technical/attachments.html).
+
+A seekable source with a `SeekHead` entry for trailing attachments reads them before the first cluster. Other
+sources report fonts when the element arrives. A cluster seek keeps the fonts, and a new segment clears any
+previously published fonts. The reader accepts an attachment element of up to 32 MiB, inspects at most 4096
+child elements, and returns up to 32 font files of at most 16 MiB each. It skips oversized elements, incomplete
+file entries, duplicate filename, media type or data fields, and unrelated files. A malformed child header ends the scan of its parent.
 
 ## Tracks and codecs
 
@@ -83,8 +97,19 @@ fails with `DataLoss`.
 block, and a fixed lace must divide the block evenly. A frame that lies inside one appended chunk reaches the output
 as a `SharedBytes` slice without a copy. Empty frames are dropped.
 
+**Decode times.** Matroska stores frames in decode order with presentation timestamps only. For H.264 and HEVC the
+track derives `dts` from the reorder depth: `max_num_reorder_frames` of the VUI bitstream restriction, or the value
+the specification infers from the level and the frame size when that restriction is absent (zero for Baseline and
+for intra-only profiles), and `sps_max_num_reorder_pics` of the highest sub-layer for HEVC. With depth `d`, sample `k`
+takes the `k - d`th smallest presentation timestamp seen so far as its decode time. The first `d` samples lead the first
+presentation timestamp by whole frame durations, so `dts` never exceeds `pts` and a stream whose depth is declared
+correctly gets a strictly increasing decode timeline. A declared depth that is too small cannot make `dts` go
+backwards: the value is clamped to the previous one. The state restarts at a key frame that follows a seek or a
+backwards cluster timestamp. A depth of zero leaves `dts` equal to `pts`. The fragmented MP4 muxer of the
+[web MSE path](web-mse-player.md#fragmented-mp4-muxer) needs this, because it rejects decode timestamps that go backwards.
+
 **Timestamps.** The timestamp of a frame is the cluster timestamp plus the signed 16-bit offset of the block, scaled
-to the track's time base with `Rescale` and `kNearest`. `dts` equals `pts` because Matroska stores no decode time.
+to the track's time base with `Rescale` and `kNearest`. `dts` equals `pts` for audio and for video that is not reordered, because Matroska stores no decode time.
 Frames in a laced block follow each other by their duration, accumulated in nanoseconds so that a duration such as
 21.333 ms does not lose precision.
 
@@ -156,12 +181,12 @@ forward for the next four-byte level-one identifier. The scan is bounded to 16 M
 | VP8, Vorbis, Theora and other codecs without a `CodecId` | The track is skipped. A file with only such tracks fails with `Unimplemented`, which is the fallback trigger. | Extend `penumbra::CodecId`, which changes the port contract and `kApiVersion`. |
 | Microsoft MPEG-4 Part 2 (`V_MS/VFW/FOURCC`, `MP42` in [Matroska test 6](https://www.matroska.org/downloads/test_suite.html); FFmpeg identifies it as `msmpeg4v2`) | The track is skipped. If no other audio or video track is supported, the `Unimplemented` error names the unsupported codec identifier. The bundled decoder set does not include `msmpeg4v2`. | Add a reviewed decoder and capability mapping if this codec enters the supported set. |
 | Subtitle codecs other than SubRip, WebVTT, ASS and SSA | Skipped. | Later format work |
-| Font attachments, chapters and tags | Skipped by size. | Font attachments are required by the ASS font-provider follow-up; chapters and tags remain deferred. |
+| Chapters and tags | Skipped by size. | |
 | Ordered chapters and linked segments | The physical segment plays in storage order. | ADR-0025 |
 | Encryption | The track is not offered. | #236 |
 | `BlockAdditions`, `EncryptedBlock`, `SilentTracks`, `Position` | Ignored. | |
 | Caption extraction from H.264 and HEVC samples | Not done by this demuxer. | #136 |
-| Decode time from reordered H.264 and HEVC | `dts` equals `pts`. | A later change can derive `dts` from the delivery order. |
+| Decode time from reordered H.264 and HEVC | Derived from the reorder depth of the SPS; see below. | |
 | Frame durations from codec parsers | Unknown when the container has none. | |
 
 ## Verification
@@ -177,7 +202,7 @@ forward for the next four-byte level-one identifier. The scan is bounded to 16 M
 The golden files use `ffprobe` output formatted by `fixtures/make_golden.py`. The comparison covers the `pts` in
 milliseconds, the size and the key flag of every packet, and the duration of every packet except the last of a
 stream. `ffprobe` rounds an Opus `CodecDelay` of 6.5 ms to 7 ms before it subtracts it, so the test allows one
-millisecond on Opus. `dts` is not compared because Matroska has no decode time. The last-packet durations of MP3 and
+millisecond on Opus. `dts` is not compared because Matroska has no decode time; `ReorderedVideoGetsMonotonicDecodeTimes` checks the derived values of the H.264 and HEVC tracks instead. The last-packet durations of MP3 and
 AC-3 differ because `ffprobe` takes them from its parsers.
 
 The CLI integration fixture `cli_h264_aac.mkv` remuxes the generated `progressive_faststart.mp4` fixture without

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cassert>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <limits>
 #include <map>
@@ -38,6 +39,7 @@
 #include "umbra/pipeline/media_events.h"
 #include "umbra/pipeline/memory_profile.h"
 #include "umbra/pipeline/playback_state.h"
+#include "umbra/pipeline/sample_rendition.h"
 #include "umbra/pipeline/sample_source.h"
 #include "umbra/pipeline/sample_store.h"
 #include "umbra/pipeline/track_switch.h"
@@ -263,6 +265,20 @@ class PlaybackStateMachine::SourceReceiver final : public SampleSink {
                  std::vector<penumbra::EncodedSample> samples) override {
     if (PlaybackStateMachine* machine = Live()) {
       machine->OnSourceSamples(ticket, track_id, std::move(samples));
+    }
+  }
+
+  [[nodiscard]] bool WantsRenditionProvenance() const override {
+    const PlaybackStateMachine* machine = Live();
+    return machine != nullptr && machine->config_.evidence != nullptr;
+  }
+
+  void OnSamplesWithRenditions(penumbra::SeekTicket ticket, uint32_t track_id,
+                               std::vector<penumbra::EncodedSample> samples,
+                               SampleRenditions renditions) override {
+    if (PlaybackStateMachine* machine = Live()) {
+      machine->OnSourceSamples(ticket, track_id, std::move(samples),
+                               renditions);
     }
   }
 
@@ -1554,12 +1570,43 @@ void PlaybackStateMachine::RestartForSelection(penumbra::StreamType type) {
   static_cast<void>(RestartTrack(type, 0));
 }
 
+bool PlaybackStateMachine::FinishQueuedVideoGroup(TrackState& track) {
+  std::size_t remaining = source_->QueuedVideoContinuation();
+  const auto generation = source_generation_;
+  const auto ticket = ticket_;
+  while (remaining != 0) {
+    if (track.requested != 0 || !AcceptsSamples(track) ||
+        !buffer_manager_.WithinBudget(track.type, store_.Bytes(track.type))) {
+      return false;
+    }
+    const std::size_t count = std::min(remaining, config_.fetch_batch_samples);
+    track.requested = count;
+    finishing_video_group_ = true;
+    source_->RequestSamples(source_ticket_, track.track_id, count);
+    finishing_video_group_ = false;
+    if (generation != source_generation_ || ticket != ticket_ || shut_down_ ||
+        error_.has_value() || source_ == nullptr) {
+      return false;
+    }
+    if (track.requested != 0) {
+      return false;
+    }
+    const std::size_t queued = source_->QueuedVideoContinuation();
+    if (queued >= remaining) {
+      return false;
+    }
+    remaining = queued;
+  }
+  return true;
+}
+
 PlaybackStateMachine::RestartOutcome PlaybackStateMachine::RestartTrack(
     penumbra::StreamType type, int32_t replaced_height) {
   if (shut_down_ || error_.has_value() || playback_ended_) {
     return RestartOutcome::kUnnecessary;
   }
-  if (!opened_ || player_ == nullptr || source_ == nullptr) {
+  if (!opened_ || player_ == nullptr || source_ == nullptr ||
+      (type == penumbra::StreamType::kVideo && finishing_video_group_)) {
     return RestartOutcome::kRefused;
   }
   const auto found = std::ranges::find(tracks_, type, &TrackState::type);
@@ -1567,30 +1614,48 @@ PlaybackStateMachine::RestartOutcome PlaybackStateMachine::RestartTrack(
     return RestartOutcome::kUnnecessary;
   }
   TrackState& track = *found;
-  const std::optional<SampleStore::TrackLevel> level =
-      store_.Level(track.track_id);
-  if (!level.has_value()) {
-    return RestartOutcome::kUnnecessary;
-  }
-  RefreshPosition();
-  const SwitchTrackState state{.type = type,
-                               .position = position_,
-                               .read_end = level->read_end,
-                               .buffered_end = level->buffered_end,
-                               .rate = DesiredPortRate(),
-                               .end_written = track.eos_written};
-  const std::optional<TrackRestart> plan =
-      PlanTrackRestart(state, CurrentSwitchPolicy());
+  const auto plan_restart = [&]() -> std::optional<TrackRestart> {
+    const auto level = store_.Level(track.track_id);
+    if (!level.has_value()) {
+      return std::nullopt;
+    }
+    RefreshPosition();
+    const SwitchTrackState state{.type = type,
+                                 .position = position_,
+                                 .read_end = level->read_end,
+                                 .buffered_end = level->buffered_end,
+                                 .rate = DesiredPortRate(),
+                                 .end_written = track.eos_written};
+    auto plan = PlanTrackRestart(state, CurrentSwitchPolicy());
+    if (plan.has_value() && replaced_height > 0 &&
+        !store_.HasVideoHeightAtLeast(track.track_id, replaced_height,
+                                      plan->earliest)) {
+      return std::nullopt;
+    }
+    return plan;
+  };
+  auto plan = plan_restart();
   if (!plan.has_value()) {
     return RestartOutcome::kUnnecessary;
   }
-  if (replaced_height > 0 &&
-      !store_.HasVideoHeightAtLeast(track.track_id, replaced_height,
-                                    plan->earliest)) {
+  const bool has_video_tail = type == penumbra::StreamType::kVideo &&
+                              source_->QueuedVideoContinuation() != 0;
+  if (has_video_tail && !FinishQueuedVideoGroup(track)) {
+    FillTracks();
+    return RestartOutcome::kRefused;
+  }
+  if (has_video_tail) {
+    plan = plan_restart();
+  }
+  if (playback_ended_ || !plan.has_value()) {
+    FillTracks();
     return RestartOutcome::kUnnecessary;
   }
   const uint64_t generation = source_generation_;
   if (!source_->RestartTrack(source_ticket_, track.track_id, *plan)) {
+    if (has_video_tail) {
+      FillTracks();
+    }
     return RestartOutcome::kRefused;
   }
   if (source_generation_ != generation) {
@@ -1844,7 +1909,7 @@ void PlaybackStateMachine::PushTimeline() {
 
 void PlaybackStateMachine::OnSourceSamples(
     penumbra::SeekTicket ticket, uint32_t track_id,
-    std::vector<penumbra::EncodedSample> samples) {
+    std::vector<penumbra::EncodedSample> samples, SampleRenditions renditions) {
   assert(sequence_.CalledOnValidSequence());
   if (resolving_seek_ || ticket != source_ticket_ || player_ == nullptr ||
       samples.empty()) {
@@ -1862,11 +1927,12 @@ void PlaybackStateMachine::OnSourceSamples(
   }
   track->requested -= samples.size();
   if (store_.Replacing(track_id)) {
-    if (!AppendReplacement(*track, std::move(samples))) {
+    if (!AppendReplacement(*track, std::move(samples), renditions)) {
       return;
     }
   } else {
-    const absl::Status appended = store_.Append(track_id, std::move(samples));
+    const absl::Status appended =
+        store_.Append(track_id, std::move(samples), renditions);
     if (!appended.ok()) {
       FailFatal(MakeDetail(base::ErrorCode::kPlayerInternal,
                            {{"source_error", std::string(appended.message())},
@@ -1942,11 +2008,13 @@ void PlaybackStateMachine::OnSourceMediaDelivered(penumbra::SeekTicket ticket,
 }
 
 bool PlaybackStateMachine::AppendReplacement(
-    TrackState& track, std::vector<penumbra::EncodedSample> samples) {
+    TrackState& track, std::vector<penumbra::EncodedSample> samples,
+    SampleRenditions renditions) {
   RefreshPosition();
   const SwitchPolicy policy = CurrentSwitchPolicy();
-  const absl::StatusOr<SampleStore::Splice> splice = store_.AppendReplacement(
-      track.track_id, std::move(samples), RecallFloor(position_, policy));
+  const absl::StatusOr<SampleStore::Splice> splice =
+      store_.AppendReplacement(track.track_id, std::move(samples),
+                               RecallFloor(position_, policy), renditions);
   if (!splice.ok()) {
     FailFatal(
         MakeDetail(base::ErrorCode::kPlayerInternal,
@@ -1954,18 +2022,20 @@ bool PlaybackStateMachine::AppendReplacement(
                     {"track_id", std::to_string(track.track_id)}}));
     return false;
   }
-  if (!splice->joined || !(splice->recalled || track.eos_written)) {
+  if (!splice->joined) {
     return true;
   }
-  const absl::Status status =
-      player_->TruncateTrack(ticket_, track.track_id, splice->at);
-  track.grant = 0;
-  track.eos_written = false;
-  if (!status.ok()) {
-    HandlePortFailure({.status = status,
-                       .category = penumbra::PortErrorCategory::kPlatform,
-                       .recovery = penumbra::RecoveryHint::kRecreate});
-    return false;
+  if (splice->recalled || track.eos_written) {
+    const absl::Status status =
+        player_->TruncateTrack(ticket_, track.track_id, splice->at);
+    track.grant = 0;
+    track.eos_written = false;
+    if (!status.ok()) {
+      HandlePortFailure({.status = status,
+                         .category = penumbra::PortErrorCategory::kPlatform,
+                         .recovery = penumbra::RecoveryHint::kRecreate});
+      return false;
+    }
   }
   return true;
 }
@@ -1975,8 +2045,17 @@ bool PlaybackStateMachine::ServeGrant(TrackState& track) {
     return true;
   }
   if (store_.HasUnread(track.track_id)) {
+    std::vector<SampleRenditionChange> changes;
     const std::vector<penumbra::EncodedSample> samples =
-        store_.Read(track.track_id, track.grant);
+        store_.Read(track.track_id, track.grant,
+                    config_.evidence != nullptr ? &changes : nullptr);
+    for (const auto& change : changes) {
+      config_.evidence->Record(observability::RenditionEvidence(
+          ticket_, track.track_id,
+          change.time.is_finite() ? change.time.InMicroseconds()
+                                  : penumbra::kEvidenceUnknown,
+          change.index, change.bitrate));
+    }
     track.grant = 0;
     const absl::Status status = player_->WriteSamples(
         ticket_, track.track_id,
@@ -2129,7 +2208,9 @@ void PlaybackStateMachine::FillTracks() {
     EvictBehindPlayhead();
     const std::int64_t goal_limit = FillGoalLimitMs();
     for (TrackState& track : tracks_) {
-      if (track.requested != 0 || !AcceptsSamples(track)) {
+      if (track.requested != 0 || !AcceptsSamples(track) ||
+          (finishing_video_group_ &&
+           track.type == penumbra::StreamType::kVideo)) {
         continue;
       }
       const std::optional<SampleStore::TrackLevel> level =

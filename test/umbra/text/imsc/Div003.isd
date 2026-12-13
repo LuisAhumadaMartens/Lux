@@ -1,0 +1,17 @@
+at 0.000000
+paragraph "" h ltr
+align start
+text --- ffff0000 "This text must be red."
+at 5.000000
+paragraph "" h ltr
+align start
+text --- ff008000 "Ce texte doit être vert."
+at 10.000000
+paragraph "" h ltr
+align start
+text --- ffff0000 "このテキストは赤くなければならない。"
+at 15.000000
+paragraph "" h ltr
+align start
+text --- "This test is over."
+at 20.000000

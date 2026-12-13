@@ -849,6 +849,48 @@ TEST(Focus, ABecomingHiddenControlPassesFocusToItsNeighbour) {
   EXPECT_EQ(harness.Snapshot()->focus.target, ControlId::kFullscreen);
 }
 
+TEST(CustomControls, ABuiltInNameIsNotRegistered) {
+  Harness harness;
+  for (const std::string_view name :
+       {"seek_bar", "play_pause", "mute", "volume", "settings", "fullscreen",
+        "skip_ad"}) {
+    EXPECT_TRUE(IsBuiltInControlName(name)) << name;
+    harness.Send(RegisterControl{.name = std::string(name),
+                                 .label_key = "app.label",
+                                 .icon_token = "app.icon",
+                                 .slot = Slot::kTrailing});
+  }
+  EXPECT_FALSE(IsBuiltInControlName("cast"));
+  EXPECT_FALSE(IsBuiltInControlName(""));
+  harness.Prepare(true);
+  const auto snapshot = harness.Snapshot();
+  EXPECT_EQ(Find(*snapshot, ControlId::kFirstCustom), nullptr);
+  EXPECT_EQ(snapshot->controls.controls.size(), 7U);
+}
+
+TEST(CustomControls, RegistrationStopsAtTheLimit) {
+  Harness harness;
+  for (std::size_t index = 0; index <= kMaxCustomControls; ++index) {
+    harness.Send(RegisterControl{.name = "app_" + std::to_string(index),
+                                 .label_key = "app.label",
+                                 .icon_token = "app.icon",
+                                 .slot = Slot::kTrailing});
+  }
+  harness.Prepare(true);
+  const auto snapshot = harness.Snapshot();
+  EXPECT_EQ(snapshot->controls.controls.size(), 7U + kMaxCustomControls);
+  const auto last = static_cast<ControlId>(
+      static_cast<std::uint16_t>(ControlId::kFirstCustom) + kMaxCustomControls -
+      1U);
+  const ControlView* final_control = Find(*snapshot, last);
+  ASSERT_NE(final_control, nullptr);
+  EXPECT_EQ(final_control->name,
+            "app_" + std::to_string(kMaxCustomControls - 1U));
+  const auto beyond = static_cast<ControlId>(
+      static_cast<std::uint16_t>(ControlId::kFirstCustom) + kMaxCustomControls);
+  EXPECT_EQ(Find(*snapshot, beyond), nullptr);
+}
+
 TEST(CustomControls, JoinTheModelAndEmitCustomActions) {
   Harness harness;
   harness.Send(RegisterControl{.name = "cast",

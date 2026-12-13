@@ -77,6 +77,8 @@ class PlayerFixture : public ::testing::Test {
   std::vector<PlayResult> results_;
   size_t notifications_ = 0;
   bool allow_playback_ = true;
+  std::string text_track_payload_ =
+      "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nA subtitle\n";
 };
 
 }

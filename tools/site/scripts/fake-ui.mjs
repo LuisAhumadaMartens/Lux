@@ -111,6 +111,15 @@ export class FakeLuxUi extends EventTarget {
     this.calls.push(["presentation", mode]);
   }
 
+  registerControl(control) {
+    this.calls.push(["register", control.name]);
+    return 64 + this.calls.filter((call) => call[0] === "register").length - 1;
+  }
+
+  updateControl(name, changes = {}) {
+    this.calls.push(["update", name, { ...changes }]);
+  }
+
   takeFrame() {
     const changed = this.pendingChanged;
     this.pendingChanged = 0;

@@ -24,6 +24,16 @@ TEST(MediaClockTest, AdvancesWithRateAndFreezesWhenPaused) {
   EXPECT_EQ(clock.Now(10'000'000), MediaTime::FromSeconds(9));
 }
 
+TEST(MediaClockTest, PresentationEstimateLeavesThePublishedPositionAlone) {
+  MediaClock clock;
+  clock.Reset(MediaTime::Zero(), 0);
+  clock.SetRate(0.5, 0);
+  clock.SetPaused(false, 0);
+  EXPECT_EQ(clock.EstimateAt(80'000), MediaTime::FromMilliseconds(40));
+  EXPECT_EQ(clock.Now(60'000), MediaTime::FromMilliseconds(30));
+  EXPECT_EQ(clock.EstimateAt(40'000), MediaTime::FromMilliseconds(30));
+}
+
 TEST(MediaClockTest, AdvancesAtHalfAndDoublePlaybackRates) {
   for (const double rate : {0.5, 2.0}) {
     MediaClock clock;
@@ -619,6 +629,36 @@ TEST(MediaClockTest, BackwardAudioResyncHoldsUntilAudioCatchesUp) {
                      .observed_at_us = 350'000},
                     350'000);
   EXPECT_EQ(clock.Now(400'000), MediaTime::FromMilliseconds(300));
+}
+
+TEST(MediaClockTest, DelayedBackwardResyncHoldsAtTheObservationOrLastRead) {
+  for (const int64_t last_read : {180'000, 195'000}) {
+    SCOPED_TRACE(last_read);
+    MediaClock clock;
+    clock.Reset(MediaTime::Zero(), 0);
+    clock.SetRate(1.0, 0);
+    clock.SetPaused(false, 0);
+    EXPECT_FALSE(
+        clock.UpdateAudio({.media_time = MediaTime::FromMilliseconds(100),
+                           .output_latency = TimeDelta::Zero(),
+                           .audio_offset = TimeDelta::Zero(),
+                           .observed_at_us = 100'000},
+                          100'000));
+    EXPECT_EQ(clock.Now(last_read), MediaTime::FromMicroseconds(last_read));
+    EXPECT_EQ(clock.EstimateAt(200'000), MediaTime::FromMilliseconds(200));
+    EXPECT_TRUE(
+        clock.UpdateAudio({.media_time = MediaTime::FromMilliseconds(100),
+                           .output_latency = TimeDelta::Zero(),
+                           .audio_offset = TimeDelta::Zero(),
+                           .observed_at_us = 185'000},
+                          200'000));
+    const auto held =
+        MediaTime::FromMicroseconds(std::max<int64_t>(185'000, last_read));
+    EXPECT_EQ(clock.EstimateAt(200'000), held);
+    EXPECT_EQ(clock.Now(200'000), held);
+    EXPECT_EQ(clock.Now(260'000), held);
+    EXPECT_EQ(clock.Now(300'000), MediaTime::FromMilliseconds(215));
+  }
 }
 
 TEST(MediaClockTest, DisablingAudioReleasesBackwardResyncHold) {

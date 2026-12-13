@@ -1,0 +1,62 @@
+at 0.000000
+at 1.000000
+paragraph "" h ltr
+align start
+text --- "This text must appear at 1 seconds and disappear at 15 seconds"
+break
+at 2.000000
+paragraph "" h ltr
+align start
+text --- "This text must appear at 2 seconds and disappear at 15 seconds"
+break
+text --- "This text must appear at 1 seconds and disappear at 15 seconds"
+break
+at 3.000000
+paragraph "" h ltr
+align start
+text --- "This text must appear at 3 seconds and disappear at 15 seconds"
+break
+text --- "This text must appear at 2 seconds and disappear at 15 seconds"
+break
+text --- "This text must appear at 1 seconds and disappear at 15 seconds"
+break
+at 4.000000
+paragraph "" h ltr
+align start
+text --- "This text must appear at 4 seconds and disappear at 15 seconds"
+break
+text --- "This text must appear at 3 seconds and disappear at 15 seconds"
+break
+text --- "This text must appear at 2 seconds and disappear at 15 seconds"
+break
+text --- "This text must appear at 1 seconds and disappear at 15 seconds"
+break
+at 5.000000
+paragraph "" h ltr
+align start
+text --- "This text must appear at 5 seconds and disappear at 15 seconds"
+break
+text --- "This text must appear at 4 seconds and disappear at 15 seconds"
+break
+text --- "This text must appear at 3 seconds and disappear at 15 seconds"
+break
+text --- "This text must appear at 2 seconds and disappear at 15 seconds"
+break
+text --- "This text must appear at 1 seconds and disappear at 15 seconds"
+break
+at 6.000000
+paragraph "" h ltr
+align start
+text --- "This text must appear at 6 seconds and disappear at 15 seconds"
+break
+text --- "This text must appear at 5 seconds and disappear at 15 seconds"
+break
+text --- "This text must appear at 4 seconds and disappear at 15 seconds"
+break
+text --- "This text must appear at 3 seconds and disappear at 15 seconds"
+break
+text --- "This text must appear at 2 seconds and disappear at 15 seconds"
+break
+text --- "This text must appear at 1 seconds and disappear at 15 seconds"
+break
+at 15.000000

@@ -60,6 +60,28 @@ TEST(AssParserTest, ParsesFadeAndDegradesUnsupportedTags) {
   ASSERT_FALSE(result.warnings.empty());
 }
 
+TEST(AssParserTest, DrawingModeOmitsPathsAndPreservesStyledText) {
+  const auto result = AssParser::Parse(
+      "[Events]\nFormat: Start,End,Text\n"
+      "Dialogue: 0:00:00.00,0:00:02.00,{\\u1}Before{\\p2}m 0 0 l 4 4"
+      "{\\p0\\u0}After\n"
+      "Dialogue: 0:00:02.00,0:00:04.00,{\\p1}m 0 0{unfinished\n"
+      "Dialogue: 0:00:04.00,0:00:06.00,{\\p0}Next event\n");
+
+  ASSERT_EQ(result.cues.size(), 2U);
+  const auto& runs = result.cues[0].runs;
+  ASSERT_EQ(runs.size(), 2U);
+  EXPECT_EQ(runs[0].text, "Before");
+  EXPECT_TRUE(runs[0].underline);
+  EXPECT_EQ(runs[1].text, "After");
+  EXPECT_FALSE(runs[1].underline);
+  ASSERT_EQ(result.cues[1].runs.size(), 1U);
+  EXPECT_EQ(result.cues[1].runs[0].text, "Next event");
+  ASSERT_EQ(result.warnings.size(), 2U);
+  EXPECT_EQ(result.warnings[0].line, 3U);
+  EXPECT_EQ(result.warnings[1].line, 4U);
+}
+
 TEST(AssParserTest, SixDigitColourOverrideIsOpaque) {
   constexpr std::string_view script =
       "[Events]\n"
@@ -118,6 +140,42 @@ TEST(AssParserTest, ParsesMatroskaEventUsingCodecPrivateHeader) {
   ASSERT_EQ(result.cues.front().runs.size(), 1U);
   EXPECT_EQ(result.cues.front().runs.front().text, "Attached font line");
   EXPECT_DOUBLE_EQ(result.cues.front().ass_script_height, 360.0);
+}
+
+TEST(AssParserTest, MatroskaLegacyPacketPreservesNumericStyleAndCommas) {
+  constexpr std::string_view styles =
+      "[V4+ Styles]\nFormat: Name, Fontname\n"
+      "Style: Default,Fallback\nStyle: 2,Attached Family\n"
+      "[Events]\nFormat: Layer, ";
+  for (const std::string_view times : {"", "Start, End, "}) {
+    std::string header(styles);
+    header += times;
+    header += "Style, Name, MarginL, MarginR, MarginV, Effect, Text\n";
+    const AssResult result =
+        AssParser::ParseMatroskaEvent(header, "0,2,,0,0,0,,one, two", 1.0, 2.0);
+    ASSERT_EQ(result.cues.size(), 1U);
+    ASSERT_EQ(result.cues.front().runs.size(), 1U);
+    EXPECT_EQ(result.cues.front().runs.front().font_family, "Attached Family");
+    EXPECT_EQ(result.cues.front().runs.front().text, "one, two");
+  }
+}
+
+TEST(AssParserTest, MatroskaReadOrderPrecedesLayerAndNamedStyle) {
+  constexpr std::string_view header =
+      "[Script Info]\nPlayResX: 480\nPlayResY: 300\n"
+      "[V4+ Styles]\nFormat: Name, Fontname\n"
+      "Style: Default,Fallback\nStyle: Caption,Attached Family\n"
+      "Style: 2,Numeric Family\n"
+      "[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, "
+      "MarginV, Effect, Text\n";
+  const AssResult result = AssParser::ParseMatroskaEvent(
+      header, "42,2,Caption,,0,0,0,,one, two", 1.0, 2.0);
+  EXPECT_TRUE(result.warnings.empty());
+  ASSERT_EQ(result.cues.size(), 1U);
+  ASSERT_EQ(result.cues.front().runs.size(), 1U);
+  EXPECT_EQ(result.cues.front().id, 43U);
+  EXPECT_EQ(result.cues.front().runs.front().font_family, "Attached Family");
+  EXPECT_EQ(result.cues.front().runs.front().text, "one, two");
 }
 
 TEST(AssParserTest, RecordsTheScriptHeightOnEveryCue) {
@@ -237,6 +295,25 @@ TEST(AssParserTest, UnknownAndMissingStylesFallBackToTheDefaultStyle) {
             "unknown ASS style; using the default style");
 }
 
+TEST(AssParserTest, FlagsOnlyOutOfSubsetOverridesAsCapabilityWarnings) {
+  const std::string header =
+      "[Script Info]\nPlayResX: 384\nPlayResY: 288\n[Events]\n"
+      "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, "
+      "Effect, Text\n";
+  const AssResult styled = AssParser::Parse(
+      header + "Dialogue: 0,0:00:00.00,0:00:02.00,Missing,,0,0,0,,A\n");
+  ASSERT_EQ(styled.warnings.size(), 1U);
+  EXPECT_FALSE(styled.warnings.front().out_of_subset);
+  const AssResult karaoke = AssParser::Parse(
+      header + "Dialogue: 0,0:00:00.00,0:00:02.00,Default,,0,0,0,,{\\k30}A\n");
+  ASSERT_EQ(karaoke.cues.size(), 1U);
+  bool flagged = false;
+  for (const AssWarning& warning : karaoke.warnings) {
+    flagged = flagged || warning.out_of_subset;
+  }
+  EXPECT_TRUE(flagged);
+}
+
 TEST(AssParserTest, EventsWithoutAStyleFieldUseTheDefaultStyle) {
   const AssResult result = AssParser::Parse(
       "[V4+ Styles]\nFormat: Name, Fontname, Fontsize\n"
@@ -289,6 +366,30 @@ TEST(AssParserTest, LegacyAlignmentOverrideTagMapsToTheNumpadLayout) {
   EXPECT_EQ(result.cues[2].line_alignment, "end");
   EXPECT_EQ(result.cues[2].alignment, "right");
   EXPECT_TRUE(result.warnings.empty());
+}
+
+TEST(AssParserTest, RunStyleResetPreservesExplicitLineAlignment) {
+  const AssResult result = AssParser::Parse(
+      "[Script Info]\nPlayResX: 200\nPlayResY: 100\n"
+      "[V4+ Styles]\nFormat: Name, Fontsize, Alignment, MarginR, MarginV\n"
+      "Style: Default,20,1,10,5\n"
+      "[Events]\nFormat: Start,End,Text\n"
+      "Dialogue: 0:00:00.00,0:00:02.00,{\\an9\\pos(160,30)\\fs40}A{\\r}B\n"
+      "Dialogue: 0:00:00.00,0:00:02.00,{\\a7\\fs40}C{\\r}D\n");
+  ASSERT_TRUE(result.warnings.empty());
+  ASSERT_EQ(result.cues.size(), 2U);
+  for (const auto& cue : result.cues) {
+    EXPECT_EQ(cue.alignment, "right");
+    EXPECT_EQ(cue.position_alignment, "line-right");
+    EXPECT_EQ(cue.line_alignment, "start");
+    ASSERT_EQ(cue.runs.size(), 2U);
+    EXPECT_DOUBLE_EQ(cue.runs[0].font_size, 40.0);
+    EXPECT_DOUBLE_EQ(cue.runs[1].font_size, 20.0);
+  }
+  EXPECT_DOUBLE_EQ(result.cues[0].position, 80.0);
+  EXPECT_DOUBLE_EQ(result.cues[0].line, 30.0);
+  EXPECT_DOUBLE_EQ(result.cues[1].position, 95.0);
+  EXPECT_DOUBLE_EQ(result.cues[1].line, 5.0);
 }
 
 TEST(AssParserTest, FontNameAndSizeOverridesApplyUntilReset) {

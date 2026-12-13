@@ -166,7 +166,8 @@
       },
       {
         "id": "text-library-targets",
-        "names": ["SheenBidi::SheenBidi", "libunibreak::libunibreak"],
+        "names": ["SheenBidi::SheenBidi", "libunibreak::libunibreak", "unibreak"],
+        "patterns": ["*/libunibreak*", "*/unibreak.lib", "*/unibreakd.lib"],
         "traverse": false,
         "rationale": "ADR-0035 selects SheenBidi for Unicode bidirectional processing and libunibreak for line breaking in Umbra text layout."
       },

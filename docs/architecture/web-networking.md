@@ -28,7 +28,39 @@ does not expose a reliable negotiated protocol or exact network arrival time for
 stream chunk. The transport uses Resource Timing's `nextHopProtocol` where the
 browser exposes it. A Resource Timing entry can arrive after the response
 head, so completion metrics can report a protocol when the head reports
-`unknown`. Timing is coarse, so bandwidth estimation uses whole-request timing.
+`unknown`.
+
+Fetch stamps the response head, each chunk and delivery completion on the
+page's monotonic clock. Completion follows the last chunk even when the main
+thread was busy and the browser finished receiving the body earlier.
+
+After the body completes, the transport looks for a Resource Timing entry for
+the URL passed to fetch, before redirects. An entry attributable to this request
+supplies `HttpMetrics.network_interval`, which ends at `responseEnd`. When the
+browser exposes `responseStart`, the interval starts there and the metrics
+report it as the response start, so time to first byte is the network's and not
+the page's. A cross-origin response without `Timing-Allow-Origin` hides
+`responseStart`. Its interval starts at `startTime`, which adds the request
+latency to the busy time and so errs towards a slower link, and the response
+start stays the time at which the page saw the response head. Umbra's link
+meter measures bandwidth over the interval, so time spent waiting for the page
+to read buffered bytes is not charged to the link.
+
+A body that did not cross the network is a cache hit, which the meter excludes.
+The entry shows this in two ways: a zero `transferSize` with a positive
+`decodedBodySize` is a response served from the cache, and a `transferSize`
+below `encodedBodySize` is a cached body that the server revalidated with a
+`304`, where only headers were transferred. An entry without sizes gives no
+cache signal, and the meter treats the transfer as one that crossed the network.
+Cross-origin responses without `Timing-Allow-Origin` are of this kind in every
+engine, and WebKit reported no sizes for the cross-origin test responses even
+with that header.
+
+The port excludes entries already buffered before fetch, even when two requests
+share a clock tick. When the entry is missing or overlapping fetches for the same URL make it
+ambiguous, the port leaves the interval absent and the meter uses delivery
+timing. Chunk timing remains coarse. A performance observer can receive entries
+after the page's Resource Timing buffer fills.
 
 ## CORS and exposed headers
 

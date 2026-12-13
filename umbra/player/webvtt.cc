@@ -1,3 +1,8 @@
+#include <SheenBidi/SBBase.h>
+#include <SheenBidi/SBBidiType.h>
+#include <SheenBidi/SBCodepoint.h>
+#include <SheenBidi/SBCodepointSequence.h>
+
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -33,6 +38,7 @@ constexpr size_t kMaximumCueCount = 100000;
 constexpr size_t kMaximumNestingDepth = 256;
 constexpr size_t kMaximumWvttSampleBytes =
     size_t{16} * size_t{1024} * size_t{1024};
+constexpr double kMidpointPercent = 50.0;
 
 std::vector<std::string_view> Split(std::string_view input, char delimiter) {
   std::vector<std::string_view> result;
@@ -516,6 +522,48 @@ std::vector<StyledTextRun> ParseCueText(std::string_view text, TextCue* cue,
   return runs;
 }
 
+bool CueIsRightToLeft(const std::vector<StyledTextRun>& runs) {
+  size_t isolate_depth = 0;
+  for (const StyledTextRun& run : runs) {
+    const SBCodepointSequence sequence{
+        .stringEncoding = SBStringEncodingUTF8,
+        .stringBuffer = run.text.data(),
+        .stringLength = run.text.size(),
+    };
+    SBUInteger index = 0;
+    while (index < sequence.stringLength) {
+      const SBCodepoint codepoint =
+          SBCodepointSequenceGetCodepointAt(&sequence, &index);
+      const SBBidiType type = SBCodepointGetBidiType(codepoint);
+      switch (type) {
+        case SBBidiTypeLRI:
+        case SBBidiTypeRLI:
+        case SBBidiTypeFSI:
+          ++isolate_depth;
+          break;
+        case SBBidiTypePDI:
+          if (isolate_depth != 0) {
+            --isolate_depth;
+          }
+          break;
+        case SBBidiTypeB:
+          isolate_depth = 0;
+          break;
+        case SBBidiTypeL:
+        case SBBidiTypeR:
+        case SBBidiTypeAL:
+          if (isolate_depth == 0) {
+            return type != SBBidiTypeL;
+          }
+          break;
+        default:
+          break;
+      }
+    }
+  }
+  return false;
+}
+
 }
 
 class WebVttParser::Impl {
@@ -761,12 +809,30 @@ class WebVttParser::Impl {
   }
 
   static void ParseCueSettings(std::string_view settings, TextCue* cue) {
+    bool has_position = false;
     for (std::string_view const setting : SplitWhitespace(settings)) {
       const size_t colon = setting.find(':');
       if (colon == std::string_view::npos) {
         continue;
       }
-      ApplyCueSetting(setting.substr(0, colon), setting.substr(colon + 1), cue);
+      const std::string_view key = setting.substr(0, colon);
+      const std::string_view value = setting.substr(colon + 1);
+      if (key == "position") {
+        has_position = ParsePositionSetting(value, cue) || has_position;
+      } else {
+        ApplyCueSetting(key, value, cue);
+      }
+    }
+    if (cue->position != kMidpointPercent ||
+        cue->position_alignment != "auto") {
+      return;
+    }
+    if (cue->alignment == "start" || cue->alignment == "end") {
+      cue->position_alignment = cue->alignment;
+    } else if (has_position && cue->alignment == "left") {
+      cue->position_alignment = "line-left";
+    } else if (has_position && cue->alignment == "right") {
+      cue->position_alignment = "line-right";
     }
   }
 
@@ -779,9 +845,6 @@ class WebVttParser::Impl {
     if (key == "size" && Percentage(value, &number)) {
       cue->size = number;
     }
-    if (key == "position") {
-      ParsePositionSetting(value, cue);
-    }
     if (key == "line") {
       ParseLineSetting(value, cue);
     }
@@ -793,21 +856,21 @@ class WebVttParser::Impl {
     }
   }
 
-  static void ParsePositionSetting(std::string_view value, TextCue* cue) {
+  static bool ParsePositionSetting(std::string_view value, TextCue* cue) {
     const size_t comma = value.find(',');
     double number = 0.0;
     if (!Percentage(value.substr(0, comma), &number)) {
-      return;
+      return false;
     }
-    if (comma == std::string_view::npos) {
-      cue->position = number;
-      return;
-    }
-    const std::string_view alignment = value.substr(comma + 1);
-    if (IsPositionAlignment(alignment)) {
-      cue->position = number;
+    if (comma != std::string_view::npos) {
+      const std::string_view alignment = value.substr(comma + 1);
+      if (!IsPositionAlignment(alignment)) {
+        return false;
+      }
       cue->position_alignment = std::string(alignment);
     }
+    cue->position = number;
+    return true;
   }
 
   [[nodiscard]] static bool IsCueAlignment(std::string_view value) {
@@ -877,6 +940,8 @@ class WebVttParser::Impl {
           {line_number - block.size(), "cue text nesting limit exceeded"});
       return;
     }
+    cue.right_to_left = CueIsRightToLeft(cue.runs);
+    cue.constrain_size_to_anchor = true;
     ++cue_count;
     if (callback) {
       callback(std::move(cue));

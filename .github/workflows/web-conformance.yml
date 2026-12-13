@@ -5,20 +5,24 @@ on:
     types: [opened, synchronize, reopened, labeled]
     paths:
       - .github/workflows/web-conformance.yml
+      - antumbra/generated/design-tokens.css
       - cmake/**
       - CMakeLists.txt
       - CMakePresets.json
-      - penumbra/web/mse/**
-      - penumbra/web/port/**
+      - penumbra/web/**
+      - test/antumbra/desktop_ui/captions/sidecar.vtt
       - test/fixtures/decode/av1_main.mp4
-      - test/fixtures/web/hls_menu/**
-      - test/fixtures/web/hls_switch/**
-      - test/fixtures/web/mse_conformance/**
+      - test/fixtures/web/**
       - test/umbra/demux/fixtures/progressive_faststart.mp4
+      - test/umbra/demux/fixtures/webm_vp8_vorbis.webm
       - tools/site/.nvmrc
+      - tools/site/demo/**
       - tools/site/package.json
       - tools/site/pnpm-lock.yaml
+      - tools/site/pnpm-workspace.yaml
       - tools/site/scripts/player-element-engine.browser.test.mjs
+      - tools/web/prepare-source-map.mjs
+      - umbra/c_api/**
       - umbra/pipeline/playback_state_machine.cc
       - umbra/player/source_router.cc
       - vcpkg.json
@@ -28,39 +32,59 @@ on:
       - main
     paths:
       - .github/workflows/web-conformance.yml
+      - antumbra/generated/design-tokens.css
       - cmake/**
       - CMakeLists.txt
       - CMakePresets.json
-      - penumbra/web/mse/**
-      - penumbra/web/port/**
+      - penumbra/web/**
+      - test/antumbra/desktop_ui/captions/sidecar.vtt
       - test/fixtures/decode/av1_main.mp4
-      - test/fixtures/web/hls_menu/**
-      - test/fixtures/web/hls_switch/**
-      - test/fixtures/web/mse_conformance/**
+      - test/fixtures/web/**
       - test/umbra/demux/fixtures/progressive_faststart.mp4
+      - test/umbra/demux/fixtures/webm_vp8_vorbis.webm
       - tools/site/.nvmrc
+      - tools/site/demo/**
       - tools/site/package.json
       - tools/site/pnpm-lock.yaml
+      - tools/site/pnpm-workspace.yaml
       - tools/site/scripts/player-element-engine.browser.test.mjs
+      - tools/web/prepare-source-map.mjs
+      - umbra/c_api/**
       - umbra/pipeline/playback_state_machine.cc
       - umbra/player/source_router.cc
       - vcpkg.json
       - web/**
   schedule:
-    - cron: "41 3 * * 2"
+    - cron: "41 3 * * *"
   workflow_dispatch:
+    inputs:
+      failure_drill:
+        description: Break the progressive MP4 fixture to verify failure traces
+        type: boolean
+        default: false
+      threaded_failure_drill:
+        description: Break progressive MP4 playback only in the threaded parity case
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
+env:
+  LUX_MSE_FAILURE_DRILL: ${{ inputs.failure_drill && '1' || '0' }}
+  LUX_MSE_THREADED_FAILURE_DRILL: ${{ inputs.threaded_failure_drill && '1' || '0' }}
+  LUX_MSE_TRACE_DIR: ${{ github.workspace }}/mse-traces
+  LUX_MSE_PARITY_RESULT_DIR: ${{ github.workspace }}/mse-parity-results
+  LUX_MSE_WASM_PARITY: "1"
+
 concurrency:
-  group: web-conformance-${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'push' && 'main' || format('run-{0}', github.run_id) }}
+  group: web-conformance-${{ github.event.pull_request.number && (github.event.action != 'labeled' || github.event.label.name == 'full-ci') && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'push' && 'main' || format('run-{0}', github.run_id) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   browsers:
-    name: Chromium, Firefox and WebKit
-    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci')
+    name: Desktop browser playback
+    if: github.event.action != 'labeled' || github.event.label.name == 'full-ci'
     runs-on: macos-26
     timeout-minutes: 90
     outputs:
@@ -71,6 +95,7 @@ jobs:
       VCPKG_BINARY_SOURCES: clear
       VCPKG_DISABLE_METRICS: "1"
       CMAKE_BUILD_PARALLEL_LEVEL: "3"
+      LUX_MSE_RESULT_DIR: ${{ github.workspace }}/mse-results
     steps:
       - name: Check out Lux
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -116,14 +141,19 @@ jobs:
           ../vcpkg/bootstrap-vcpkg.sh -disableMetrics
           cmake --preset wasm-release
           cmake --build --preset wasm-release --target lux_web_bindings
+          cmake --preset wasm-threaded
+          cmake --build --preset wasm-threaded --target lux_web_bindings
       - name: Upload the engine for Android
         id: engine
+        if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: mse-engine
           path: |
             src/build/wasm-release/web/lux_web_bindings.mjs
             src/build/wasm-release/web/lux_web_bindings.wasm
+            src/build/wasm-threaded/web/lux_web_bindings.mjs
+            src/build/wasm-threaded/web/lux_web_bindings.wasm
           if-no-files-found: error
           retention-days: 3
       - name: Install pinned pnpm
@@ -149,11 +179,36 @@ jobs:
         run: |
           pnpm install --frozen-lockfile
           pnpm exec playwright install chromium firefox webkit
+      - name: Install Google Chrome
+        id: chrome
+        if: "!cancelled() && steps.browsers.outcome == 'success'"
+        working-directory: src/tools/site
+        run: pnpm exec playwright install chrome
+      - name: Install Microsoft Edge
+        id: edge
+        if: "!cancelled() && steps.browsers.outcome == 'success'"
+        working-directory: src/tools/site
+        run: pnpm exec playwright install msedge
       - name: Play the conformance streams in Chromium
+        if: "!cancelled() && steps.browsers.outcome == 'success'"
         working-directory: src/tools/site
         env:
           LUX_TEST_WASM_BINDINGS: "1"
           LUX_BROWSER: chromium
+        run: node --test scripts/player-element-engine.browser.test.mjs
+      - name: Play the conformance streams in Google Chrome
+        if: "!cancelled() && steps.chrome.outcome == 'success'"
+        working-directory: src/tools/site
+        env:
+          LUX_TEST_WASM_BINDINGS: "1"
+          LUX_BROWSER: chrome
+        run: node --test scripts/player-element-engine.browser.test.mjs
+      - name: Play the conformance streams in Microsoft Edge
+        if: "!cancelled() && steps.edge.outcome == 'success'"
+        working-directory: src/tools/site
+        env:
+          LUX_TEST_WASM_BINDINGS: "1"
+          LUX_BROWSER: msedge
         run: node --test scripts/player-element-engine.browser.test.mjs
       - name: Play the conformance streams in Firefox
         if: "!cancelled() && steps.browsers.outcome == 'success'"
@@ -169,6 +224,39 @@ jobs:
           LUX_TEST_WASM_BINDINGS: "1"
           LUX_BROWSER: webkit
         run: node --test scripts/player-element-engine.browser.test.mjs
+      - name: Check the progressive fixture trace for each desktop browser
+        if: "!cancelled() && inputs.failure_drill"
+        run: |
+          missing=0
+          for browser in chromium chrome msedge firefox webkit; do
+            if [[ ! -s "$LUX_MSE_TRACE_DIR/$browser-progressive.mp4.zip" ]]; then
+              echo "::error::$browser progressive MP4 failure trace is missing"
+              missing=1
+            fi
+          done
+          exit "$missing"
+      - name: Upload failed desktop playback traces
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: mse-desktop-traces
+          path: ${{ env.LUX_MSE_TRACE_DIR }}
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Upload desktop playback results
+        if: "!cancelled() && !inputs.failure_drill && !inputs.threaded_failure_drill && steps.browsers.outcome == 'success'"
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: mse-desktop-results
+          path: ${{ env.LUX_MSE_RESULT_DIR }}
+          if-no-files-found: error
+      - name: Upload desktop Wasm parity results
+        if: "!cancelled() && !inputs.failure_drill && steps.browsers.outcome == 'success'"
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: mse-desktop-wasm-parity
+          path: ${{ env.LUX_MSE_PARITY_RESULT_DIR }}
+          if-no-files-found: error
 
   android:
     name: Chrome on Android
@@ -176,6 +264,8 @@ jobs:
     if: "!cancelled() && needs.browsers.outputs.engine-uploaded == 'true'"
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    env:
+      LUX_MSE_RESULT_DIR: ${{ github.workspace }}/mse-results
     steps:
       - name: Check out Lux
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -185,7 +275,7 @@ jobs:
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: mse-engine
-          path: build/wasm-release/web
+          path: build
       - name: Install pinned pnpm
         env:
           PNPM_VERSION: 12.16.1
@@ -219,6 +309,7 @@ jobs:
           avdmanager create avd --name lux-mse --package "$SYSTEM_IMAGE" --device pixel_6 <<< no
           echo "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
       - name: Play the conformance streams in Chrome on Android
+        id: android-playback
         working-directory: tools/site
         env:
           LUX_TEST_WASM_BINDINGS: "1"
@@ -228,7 +319,7 @@ jobs:
           emulator -avd lux-mse -no-window -no-snapshot -no-boot-anim -memory 4096 -gpu swiftshader > "$RUNNER_TEMP/emulator.log" 2>&1 &
           emulator_pid=$!
           trap 'kill "$emulator_pid" 2>/dev/null || true; tail -40 "$RUNNER_TEMP/emulator.log"' EXIT
-          timeout 300 bash -c 'adb wait-for-device; until [[ $(adb shell getprop sys.boot_completed 2>/dev/null) == 1 ]]; do sleep 2; done'
+          timeout 300 bash -c "adb wait-for-device; until [[ \$(adb shell getprop sys.boot_completed 2>/dev/null) == 1 ]]; do sleep 2; done"
           adb shell input keyevent KEYCODE_WAKEUP
           adb shell wm dismiss-keyguard
           adb shell pm path com.android.chrome
@@ -238,3 +329,32 @@ jobs:
           fi
           timeout 10 adb logcat -d -t 60 -s chromium || true
           exit 1
+      - name: Check the Android progressive fixture trace
+        if: "!cancelled() && inputs.failure_drill"
+        run: |
+          if [[ ! -s "$LUX_MSE_TRACE_DIR/android-chrome-progressive.mp4.zip" ]]; then
+            echo "::error::Android Chrome progressive MP4 failure trace is missing"
+            exit 1
+          fi
+      - name: Upload failed Android playback traces
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: mse-android-traces
+          path: ${{ env.LUX_MSE_TRACE_DIR }}
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Upload Android playback results
+        if: "!cancelled() && !inputs.failure_drill && !inputs.threaded_failure_drill && steps.android-playback.outcome != 'skipped'"
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: mse-android-results
+          path: ${{ env.LUX_MSE_RESULT_DIR }}
+          if-no-files-found: ${{ steps.android-playback.outcome == 'success' && 'error' || 'warn' }}
+      - name: Upload Android Wasm parity results
+        if: "!cancelled() && !inputs.failure_drill && steps.android-playback.outcome != 'skipped'"
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: mse-android-wasm-parity
+          path: ${{ env.LUX_MSE_PARITY_RESULT_DIR }}
+          if-no-files-found: ${{ steps.android-playback.outcome == 'success' && 'error' || 'warn' }}

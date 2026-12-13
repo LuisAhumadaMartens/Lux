@@ -194,8 +194,8 @@ endfunction()
 
 function(lux_add_evidence_test)
   cmake_parse_arguments(PARSE_ARGV 0 _evidence
-    "NO_END;PLAIN_MANIFEST;WINDOWED" "NAME;CLIP;SCENARIO;CHECK_SEEKS;CLOCK_RATE_MILLIONTHS;FAULT;FROM;TIMEOUT;ATTEMPTS"
-    "REQUIRE;ALLOW;SET;EXPECT_FAILED")
+    "NO_END;PLAIN_MANIFEST;WINDOWED" "NAME;CLIP;SCENARIO;CHECK_SEEKS;STREAM_SEQUENCE;FRAMES_PER_SEGMENT;VIDEO_SWITCH_MAX_US;CLOCK_RATE_MILLIONTHS;DISPLAY_SIZE;FAULT;FROM;TIMEOUT;ATTEMPTS"
+    "REQUIRE;ALLOW;SET;EXPECT_FAILED;REQUIRE_HTTP_GET")
   if(_evidence_UNPARSED_ARGUMENTS OR _evidence_KEYWORDS_MISSING_VALUES
       OR NOT _evidence_NAME OR NOT _evidence_CLIP OR NOT _evidence_REQUIRE)
     message(FATAL_ERROR
@@ -228,10 +228,27 @@ function(lux_add_evidence_test)
   foreach(_allow IN LISTS _evidence_ALLOW)
     list(APPEND _command --allow "${_allow}")
   endforeach()
+  foreach(_resource IN LISTS _evidence_REQUIRE_HTTP_GET)
+    list(APPEND _command --require-http-get "${_resource}")
+  endforeach()
   if(DEFINED _evidence_CLOCK_RATE_MILLIONTHS)
     list(APPEND _command --clock-rate-millionths "${_evidence_CLOCK_RATE_MILLIONTHS}")
   endif()
+  if(DEFINED _evidence_DISPLAY_SIZE)
+    if(_evidence_WINDOWED OR _evidence_FAULT)
+      message(FATAL_ERROR "lux_add_evidence_test(${_test}): DISPLAY_SIZE needs headless playback")
+    endif()
+    list(APPEND _command --display-size "${_evidence_DISPLAY_SIZE}")
+  endif()
   if(_evidence_FAULT)
+    if(DEFINED _evidence_STREAM_SEQUENCE)
+      message(FATAL_ERROR
+        "lux_add_evidence_test(${_test}): STREAM_SEQUENCE needs a playback run")
+    endif()
+    if(DEFINED _evidence_VIDEO_SWITCH_MAX_US)
+      message(FATAL_ERROR
+        "lux_add_evidence_test(${_test}): VIDEO_SWITCH_MAX_US needs a playback run")
+    endif()
     if(_evidence_WINDOWED)
       message(FATAL_ERROR "lux_add_evidence_test(${_test}): WINDOWED needs playback")
     endif()
@@ -261,6 +278,13 @@ function(lux_add_evidence_test)
     endif()
     if(_evidence_CHECK_SEEKS)
       list(APPEND _command --check-seeks "${_evidence_CHECK_SEEKS}")
+    endif()
+    if(DEFINED _evidence_STREAM_SEQUENCE)
+      list(APPEND _command --stream-sequence "${_evidence_STREAM_SEQUENCE}"
+        --frames-per-segment "${_evidence_FRAMES_PER_SEGMENT}")
+    endif()
+    if(DEFINED _evidence_VIDEO_SWITCH_MAX_US)
+      list(APPEND _command --video-switch-max-us "${_evidence_VIDEO_SWITCH_MAX_US}")
     endif()
     if(_evidence_SCENARIO)
       if(IS_ABSOLUTE "${_evidence_SCENARIO}")
@@ -314,6 +338,11 @@ if(LUX_CONFORMANCE_ASSETS AND TARGET lux-cli AND LUX_PORT STREQUAL "desktop"
   if(_ffprobe_demuxers MATCHES "[ \t]D[ \t]+dash[ \t]")
     lux_add_evidence_test(NAME headless_plain CLIP stamped-ladder-dash PLAIN_MANIFEST
       REQUIRE C0 C1 C2 C10 C11)
+    lux_add_evidence_test(NAME select_audio CLIP stamped-audio-languages-dash
+      SCENARIO scenarios/select-spanish-audio.json ATTEMPTS 1
+      REQUIRE C0 C1 C2 C5 C6 C7 C10 C11 C16
+      SET tracks.audio.preferred_languages=en
+      REQUIRE_HTTP_GET chunk-stream1-00001.m4s chunk-stream2-00003.m4s)
     if(LUX_BUILD_UI)
       lux_add_evidence_test(NAME windowed_plain CLIP stamped-ladder-dash PLAIN_MANIFEST
         WINDOWED REQUIRE ${_windowed_plain_rules} ALLOW "${_windowed_plain_drop_allowance}")
@@ -371,6 +400,39 @@ if(LUX_CONFORMANCE_ASSETS AND TARGET lux-cli AND LUX_PORT STREQUAL "desktop"
       SCENARIO scenarios/accurate-seek-mid-frame-ladder.json CHECK_SEEKS all
       REQUIRE C0 C3 C8)
   endforeach()
+  set(_manual_switch_settings
+    abr.enabled=false buffer.forward_goal_ms=8000 buffer.start_threshold_ms=250)
+  set(_manual_switch_rules C0 C1 C2 C5 C7 C10 C11 C14)
+  lux_add_evidence_test(NAME manual_quality_switch CLIP stamped-ladder-separate-hls-fmp4
+    SCENARIO scenarios/manual-quality-switch.json VIDEO_SWITCH_MAX_US 4000000
+    SET ${_manual_switch_settings} REQUIRE ${_manual_switch_rules} C15)
+  lux_add_evidence_test(NAME manual_quality_switch_near_end CLIP stamped-ladder-separate-hls-fmp4
+    SCENARIO scenarios/manual-quality-switch-near-end.json
+    SET ${_manual_switch_settings} REQUIRE ${_manual_switch_rules})
+  foreach(_id IN ITEMS stamped-ladder-dash
+      stamped-ladder-separate-hls-ts stamped-ladder-separate-hls-fmp4)
+    lux_add_evidence_test(NAME switch_every_segment CLIP "${_id}"
+      SCENARIO scenarios/switch-at-every-boundary-ladder.json
+      STREAM_SEQUENCE 0,1,2,0,1 FRAMES_PER_SEGMENT 60
+      SET abr.enabled=false buffer.forward_goal_ms=1000 buffer.start_threshold_ms=250
+      REQUIRE C0 C1 C2 C5 C11 C14
+      ALLOW clock_rate_ppm=${_headless_clock_rate_ppm})
+  endforeach()
+  foreach(_id IN ITEMS stamped-ladder-hls-ts stamped-ladder-hls-fmp4)
+    lux_add_evidence_test(NAME rendition_records CLIP "${_id}"
+      REQUIRE C0 C1 C5 C11 C14
+      ALLOW clock_rate_ppm=${_headless_clock_rate_ppm})
+  endforeach()
+  set(_viewport_settings abr.default_bandwidth_bps=5000000 abr.bandwidth.min_sample_bytes=1048576)
+  lux_add_evidence_test(NAME viewport_capped CLIP stamped-display-cap-dash ATTEMPTS 1
+    DISPLAY_SIZE 640x360 STREAM_SEQUENCE "*,0,0,0,0" FRAMES_PER_SEGMENT 60
+    SET ${_viewport_settings} REQUIRE C0 C1 C2 C5 C11 C14)
+  lux_add_evidence_test(NAME viewport_unknown CLIP stamped-display-cap-dash ATTEMPTS 1
+    STREAM_SEQUENCE "*,*,*,*,2" FRAMES_PER_SEGMENT 60
+    SET ${_viewport_settings} REQUIRE C0 C1 C2 C5 C11 C14)
+  lux_add_evidence_test(NAME viewport_cap_disabled CLIP stamped-display-cap-dash ATTEMPTS 1
+    DISPLAY_SIZE 640x360 STREAM_SEQUENCE "*,*,*,*,2" FRAMES_PER_SEGMENT 60
+    SET ${_viewport_settings} abr.cap_to_viewport=false REQUIRE C0 C1 C2 C5 C11 C14)
   lux_add_evidence_test(NAME dropped_frame CLIP stamped-h264-aac-mp4
     FROM play_through FAULT drop-frame EXPECT_FAILED C1 C2
     REQUIRE ${_play_through_rules}
@@ -464,7 +526,19 @@ endif()
 
 if(LUX_CONFORMANCE_ASSETS AND TARGET lux-cli AND LUX_PORT STREQUAL "desktop"
     AND CMAKE_SYSTEM_NAME MATCHES "^(Linux|Darwin)$")
-  foreach(_id IN ITEMS apple-bipbop-advanced-ts-hls apple-bipbop-advanced-fmp4-hls)
+  foreach(_id IN ITEMS apple-bipbop-advanced-fmp4-hls dashif-testvector-segmenttemplate-number)
+    if(_id STREQUAL "apple-bipbop-advanced-fmp4-hls")
+      set(_suite apple_hls)
+    else()
+      set(_suite dash_playback)
+    endif()
+    lux_add_test(NAME "conformance.${_suite}.${_id}.quality_switch"
+      COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/remote_quality_switch.py"
+        "${_id}" "$<TARGET_FILE:lux-cli>"
+      LABELS conformance network slow
+      PROPERTIES SKIP_RETURN_CODE 77 RUN_SERIAL TRUE TIMEOUT 150)
+  endforeach()
+  foreach(_id IN ITEMS apple-bipbop-advanced-ts-hls apple-bipbop-advanced-fmp4-hls apple-bipbop-basic-16x9-hls)
     lux_add_test(NAME "conformance.apple_hls.${_id}"
       COMMAND "${Python3_EXECUTABLE}" "${_conformance_tools}/apple_hls_playback.py"
         "$<TARGET_FILE:lux-cli>" "${_id}"
@@ -528,6 +602,9 @@ add_test(NAME conformance_desktop_playback_unittests
 add_test(NAME conformance_dash_playback_unittests
   COMMAND "${Python3_EXECUTABLE}" -m unittest discover
     -s "${CMAKE_CURRENT_SOURCE_DIR}" -p "test_dash_playback.py")
+add_test(NAME conformance_remote_quality_switch_unittests
+  COMMAND "${Python3_EXECUTABLE}" -m unittest discover
+    -s "${CMAKE_CURRENT_SOURCE_DIR}" -p "test_remote_quality_switch.py")
 add_test(NAME conformance_evidence_playback_unittests
   COMMAND "${Python3_EXECUTABLE}" -m unittest discover
     -s "${CMAKE_CURRENT_SOURCE_DIR}" -p "test_evidence_playback.py")
@@ -540,6 +617,6 @@ add_test(NAME conformance_tag_labels
 set_tests_properties(
   conformance_manifest_validation conformance_attribution_current
   conformance_tools_unittests conformance_desktop_playback_unittests
-  conformance_dash_playback_unittests
+  conformance_dash_playback_unittests conformance_remote_quality_switch_unittests
   conformance_evidence_playback_unittests conformance_tag_labels
   PROPERTIES LABELS conformance_tools)

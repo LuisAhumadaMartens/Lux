@@ -19,7 +19,13 @@ Offset times require a non-negative decimal number and a TTML metric; bare numbe
 Clock times require the TTML field widths and digit syntax. Minutes and seconds are range checked, and frame and
 sub-frame numbers are bounded by their nominal rates. Sub-frames are converted using the effective frame rate.
 The value 60 for seconds is accepted, but leap-second semantics are not interpreted.
-When both `end` and `dur` are present, the earlier bound applies, subject to the parent end. Frame-rate multipliers
+When both `end` and `dur` are present, the earlier bound applies, subject to the parent end.
+Time containers follow the TTML and SMIL rules. A child of a `par` container, the default, begins at its parent's
+begin plus its own offset. A child of a `seq` container begins at the previous sibling's end plus its offset, and an
+`end` offset is measured from that same starting point. A container without `end` or `dur` ends at its last
+child in a `seq` container and at its latest child in a `par` container. A span or line break that has no children
+ends at its begin inside a `seq` container, so it never shows unless it has an explicit `end` or `dur`. Text directly
+inside a `seq` paragraph or span never shows. An element is active only while its ancestors are active. Frame-rate multipliers
 contain two positive integers separated by XML whitespace.
 When no tick rate is specified, the default is one tick per second without an explicit frame rate; otherwise it is
 the effective frame rate multiplied by the sub-frame rate.
@@ -42,37 +48,76 @@ The subtitle loader resolves relative initialisation and segment URLs against th
 Byte ranges, live text index refreshes, encrypted samples, and image subsamples remain outside this path.
 
 Text paragraphs become `TextCue` values and inline spans become `StyledTextRun` values. The current player cue model
-retains basic bold, italic, underline, language, direction, writing orientation, ruby text, region identity, and cue
-origin. Text before, between and after inline elements retains its document order and inherited run styling.
+retains basic bold, italic, underline, foreground colour, language, direction, writing orientation, ruby text, region
+identity, cue origin, and inline region size. Text before, between, and after inline elements retains its
+document order and inherited run styling.
 Inline bold, italic and underline styles inherit through content ancestors; `normal`, `noUnderline` and `none`
 can reset the corresponding inherited style. TTML `fontStyle="oblique"` maps to italic because the cue model
 cannot distinguish the two slanted styles. For these run styles, `style` references resolve definitions that
 are descendants of `styling`, including forward references and chains. Following
 [TTML1 specified style set processing](https://www.w3.org/TR/2018/REC-ttml1-20181108/#semantics-style-resolution-processing-sss),
 references are merged in listed order (later values win), then the element's inline values override them;
-unspecified properties inherit from the content parent. Duplicate nonempty IDs, unknown processed style references
-and cycles in style definitions are rejected as corrupt input. Definitions are resolved once using an iterative graph
+unspecified run styles inherit from the content parent and fall back to the active region. An explicit
+`normal`, `noUnderline` or `none` takes precedence over that region's style.
+See [TTML1 region style inheritance](https://www.w3.org/TR/ttml1/#semantics-style-inheritance-region).
+Duplicate nonempty IDs, unknown processed style references and cycles in style definitions are rejected as
+corrupt input. Definitions are resolved once using an iterative graph
 walk, bounded by the document and node limits. IDs and element names follow the parser's existing local-name
 handling rather than full XML namespace resolution.
+The same style precedence applies to [`tts:color`](https://www.w3.org/TR/ttml1/#style-attribute-color).
+Foreground colour inherits from the content ancestors and falls back to the paragraph's region.
+The parser accepts TTML named colours, six- and eight-digit hexadecimal colours, and integer `rgb()` and `rgba()`
+components, including alpha. Malformed values leave the previously resolved colour in effect.
+Runs without an authored colour use the player's caption default. Viewer preferences can override authored colour.
 Paragraph direction also resolves inline and referenced `ltr` and `rtl` values with the same precedence and
-inherits from content ancestors. Other nonempty values fall back to `ltr`. Individual runs cannot represent
-direction changes within a paragraph.
-Language and region references inherit from content ancestors. The model does not yet represent the complete
-IMSC style tree or decode embedded PNG images.
+inherits from content ancestors. Without a direction on the content, the paragraph uses its region's direction.
+A region with `rltb` or `rl` writing mode defaults to right-to-left. Other nonempty direction values fall back to
+`ltr`. Individual runs cannot represent direction changes within a paragraph.
+Paragraph alignment follows the same precedence. It inherits from the content ancestors, falls back to the region
+and defaults to `start`. The parser maps
+`left` to `start` and `right` to `end` as imscJS does. Paragraph alignment applies within the cue box
+independently of its position anchor. See [TTML1 text alignment](https://www.w3.org/TR/ttml1/#style-attribute-textAlign).
+The same style precedence applies to static [`tts:display`](https://www.w3.org/TR/ttml1/#style-attribute-display).
+`display="none"` suppresses text and line breaks in bodies, divisions, paragraphs and spans. It also suppresses
+paragraphs and spans assigned to a hidden region. An explicit `auto` can override a style reference on the same element.
+A hidden ancestor still suppresses its descendants. The parser removes hidden spans before collapsing whitespace
+and continues to validate timing and style references.
+Language and paragraph region references inherit from content ancestors. Laying out spans in separate visible regions,
+representing the complete IMSC style tree, and decoding embedded PNG images remain open.
+A paragraph is one cue unless its spans or line breaks have their own timing. Each time a span starts or stops
+inside the paragraph, the parser starts a new cue with the text that is active over that interval, so a paragraph of
+timed words becomes one cue for each step. These cues share the paragraph's region and placement, keep its alignment and
+have their own IDs. Whitespace between spans collapses as it does in a paragraph without timing. The parser bounds the work:
+the number of intervals multiplied by the number of text fragments in one paragraph is at most 400,000, and all cues
+together hold at most four runs for each node the limits allow.
+A paragraph whose end is indefinite takes the latest end of its visible text when every visible fragment has one, so
+a paragraph whose spans carry the `end` values needs none of its own. Otherwise it uses the sample's implicit end when
+the caller supplies one, and without either the parser rejects the document because a cue needs an end time.
+A named region's media interval intersects each paragraph assigned to it. A finite region end can bound
+a paragraph with no content or sample end. Empty intersections produce no cue.
+The parser applies the sample time offset after clipping.
 For `origin` and `writingMode`, named regions under `layout` apply style references first. Direct `style`
 children apply in document order, followed by the region's inline properties. Paragraphs use their inherited
 region reference. Unknown regions supply an ID only. A paragraph's own inline or referenced origin overrides
 its region origin. Writing mode on content inherits from ancestors and overrides the region's mode. Supported
-origins are pairs of percentage
-lengths separated by XML whitespace; finite values are clamped to 0–100. Unsupported or malformed origins
-leave the cue's default position unchanged. Supported vertical writing modes are `tb`, `tbrl`, `tblr`, `tb-rl`
+origins are pairs of percentage or pixel lengths separated by XML whitespace. The parser converts pixel lengths
+to percentages using the width and height in the root element's explicit pixel extent. Both root dimensions
+must be positive. The parser clamps each normalised coordinate to 0–100 and uses the cue's default position
+for unsupported or malformed origins. Supported vertical writing modes are `tb`, `tbrl`, `tblr`, `tb-rl`
 and `tb-lr`; other values fall back to horizontal. The percentage origin maps to `position` and `line` in the
 cue's inline and block axes respectively. Alignment is at the start and line snapping is off. The model's boolean
 vertical flag cannot distinguish the two vertical block directions.
-This mapping approximates a region by a cue position: region extent, display alignment, padding, and other
-region styling are not resolved, and the cue model cannot express a complete region rectangle. The desktop
-caption compositor does not yet apply these origin and writing-mode fields. Referenced styles do not yet apply
-to ruby or other unsupported properties. Style animations remain unsupported.
+For [region extent](https://www.w3.org/TR/ttml1/#style-attribute-extent), the same style order applies. Percentage
+dimensions are relative to the root container, and pixel dimensions use the root's positive pixel extent.
+An explicit `auto` restores the full size. Malformed values leave earlier styles in effect. Pixel dimensions
+without a root pixel extent use the default cue size.
+The cue model retains the inline dimension, width for horizontal text and height for vertical text, as a
+percentage clamped to 0–100. The web caption frame uses that dimension along the cue's inline axis.
+TTML cues set `size_is_region_extent`. Desktop renders vertical cues with that flag horizontally using the default cue
+width, while WebVTT vertical cues keep their authored size as the wrap width. Block extent, display alignment,
+padding, and the complete region rectangle remain open. Referenced styles do not yet apply to ruby or other
+unsupported properties.
+Style animations remain unsupported.
 Inherited `xml:space` controls paragraph whitespace: `default` collapses XML whitespace across inline spans and
 removes it at paragraph and explicit line boundaries, while `preserve` retains it, including line feeds. A nested
 `default` resets an inherited `preserve`. Literal XML line endings are normalised before text processing.
@@ -85,15 +130,24 @@ limits and is registered for corpus replay and libFuzzer builds.
 
 The native text tests compare the cue timeline with projected intermediate synchronic documents from
 [imscJS 1.1.5](https://github.com/sandflow/imscJS/tree/1.1.5). Each snapshot records active paragraphs
-grouped by region ID, with their order within each region, orientation, line breaks, text, bold, italic,
-and underline. Both projections merge adjacent text runs with equal styling and record each change
-in the resulting structure. The tests cover frame and duration timing, overlapping paragraphs, style
-resets and a vertical writing mode supplied by a region's child style.
+grouped by region ID, with their order within each region, orientation, direction, alignment, nonzero region
+origins and inline extents in root-relative percentages, line breaks, text, bold, italic, underline, and
+foreground colour.
+Both projections merge adjacent text runs with equal styling and record each change in the resulting structure.
+The projection removes spaces at the end of a line and prints times to six decimal places.
+The tests cover frame and duration timing, `par` and `seq` containment, timed spans, overlapping paragraphs, style
+resets, explicit line breaks, horizontal and vertical writing modes supplied by region child styles,
+pixel and percentage origins and extents, timed region activation, paragraph display suppression, foreground
+colour syntax and inheritance, paragraph alignment, and resets of inherited region font styles.
 
-The inputs under `test/umbra/text/imsc` are verbatim
+The upstream inputs under `test/umbra/text/imsc` are
 [W3C IMSC1 vectors](https://github.com/w3c/imsc-tests/tree/b7f88fee6a181126931a254408440f38d8985224/imsc1/ttml)
-from the `fontStyle`, `fontWeight`, `textDecoration`, `timing` and `writingMode` directories. The adjacent
-licence and original notices accompany the fixtures. CTest uses the checked-in snapshots offline.
+from the `br`, `color`, `direction`, `display`, `div`, `document`, `extent`, `fontStyle`, `fontWeight`, `misc`,
+`origin`, `p`, `region`, `space`, `span`, `structure`, `styling`, `textAlign`, `textDecoration`, `timing`, `tt` and
+`writingMode` directories. The adjacent W3C licence and original notices accompany the fixtures. The vectors whose
+headers carry Apache 2.0 notices keep them. The
+[repository licence](../../LICENSE) includes the full Apache 2.0 text. Lux's `region-run-style.ttml` covers
+region style references and explicit content resets. CTest uses the checked-in snapshots offline.
 To regenerate them from the repository root, install imscJS into a temporary directory and pass its
 package path to the generator.
 
@@ -103,4 +157,11 @@ npm install --prefix "$reference_dir" --ignore-scripts imsc@1.1.5
 node test/umbra/text/imsc/generate_isd.cjs "$reference_dir/node_modules/imsc"
 ```
 
-Full IMSC structure, inline timing, region geometry, and the image profile remain open.
+Six vectors, `BasicTiming011`, `BasicTiming012`, `BeginEnd002`, `FixedBeginEnd002`, `Paragraph002` and
+`unicode-non-bmp-character`, have paragraphs that never end. The reference keeps them on screen for ever. The tests
+parse them with an implicit end of 3600 seconds and compare the timeline up to that end, and check that the parser
+rejects them without one. Vectors that rely on `set` animation (`DocumentExample825`, `MediaParTiming002` and
+`MediaSeqTiming007`) and on regions assigned to spans (`nested-region-001`) are not part of the corpus because the
+parser supports neither.
+
+Full IMSC structure, `set` animation, region geometry beyond origins, and the image profile remain open.

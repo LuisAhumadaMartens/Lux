@@ -5,10 +5,12 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <iterator>
 #include <limits>
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <span>
 #include <string>
 #include <string_view>
@@ -158,6 +160,9 @@ class RoutedSource final : public pipeline::SampleSource {
   }
   [[nodiscard]] bool ClearVideoTrackSelection() override {
     return impl_->ClearVideoTrackSelection();
+  }
+  [[nodiscard]] size_t QueuedVideoContinuation() const override {
+    return impl_->QueuedVideoContinuation();
   }
   [[nodiscard]] bool RestartTrack(
       penumbra::SeekTicket ticket, uint32_t track_id,
@@ -379,6 +384,14 @@ class RoutedSource final : public pipeline::SampleSource {
       active_->Open(sink_);
     }
 
+    void OnFontAttachments(std::vector<penumbra::SharedBytes> fonts) override {
+      if (!closed_ && text_options_.caption_fonts != nullptr) {
+        text_options_.caption_fonts->attachments =
+            std::make_shared<const std::vector<penumbra::SharedBytes>>(
+                std::move(fonts));
+      }
+    }
+
     void OnTextStreams(std::vector<penumbra::StreamInfo> streams) override {
       if (text_tracks_ == nullptr) {
         for (const penumbra::StreamInfo& stream : streams) {
@@ -409,7 +422,10 @@ class RoutedSource final : public pipeline::SampleSource {
       if (found == inband_tracks_.end()) {
         return;
       }
-      static_cast<void>(LoadTextTrackSample(*found->second, stream, sample));
+      TextTrackWarnings warnings;
+      static_cast<void>(
+          LoadTextTrackSample(*found->second, stream, sample, 0.0, &warnings));
+      ReportTextWarnings(*found->second, warnings);
     }
 
     void OnMetadataStream(const demux::MetadataStreamInfo& stream) override {
@@ -604,6 +620,15 @@ class RoutedSource final : public pipeline::SampleSource {
       text_tracks_->Add(track);
     }
 
+    void ReportTextWarnings(const TextTrack& track,
+                            const TextTrackWarnings& warnings) {
+      if (closed_ || sink_ == nullptr || !warnings.out_of_subset ||
+          !warned_text_tracks_.insert(track.id()).second) {
+        return;
+      }
+      sink_->OnSourceError(TextFeatureUnsupportedDetail(track));
+    }
+
     void AddSiblingTrack(const std::string& sibling,
                          const std::string& language) {
       auto track = std::make_shared<TextTrack>(
@@ -617,8 +642,10 @@ class RoutedSource final : public pipeline::SampleSource {
            auto_detect = text_options_.auto_detect_encoding](auto payload) {
             if (const auto self = weak.lock();
                 self != nullptr && !self->closed_ && payload.ok()) {
-              static_cast<void>(LoadTextTrackPayload(*track, *payload, fallback,
-                                                     auto_detect));
+              TextTrackWarnings warnings;
+              static_cast<void>(LoadTextTrackPayload(
+                  *track, *payload, fallback, auto_detect, 0.0, &warnings));
+              self->ReportTextWarnings(*track, warnings);
             }
           });
     }
@@ -652,21 +679,15 @@ class RoutedSource final : public pipeline::SampleSource {
       bool autoselect;
     };
 
-    void SelectInitialAudioTrack(
-        const std::vector<AudioCandidate>& audio_sets, bool prefer_hls_default,
-        const std::optional<std::string>& muxed_default_language) {
+    void SelectInitialAudioTrack(const std::vector<AudioCandidate>& audio_sets,
+                                 bool prefer_hls_default) {
       if (audio_sets.empty()) {
         return;
       }
-      const std::size_t offset = muxed_default_language.has_value() ? 1 : 0;
       std::vector<std::string> languages;
       std::vector<std::uint8_t> descriptions;
-      languages.reserve(audio_sets.size() + offset);
-      descriptions.reserve(audio_sets.size() + offset);
-      if (muxed_default_language.has_value()) {
-        languages.push_back(*muxed_default_language);
-        descriptions.push_back(0);
-      }
+      languages.reserve(audio_sets.size());
+      descriptions.reserve(audio_sets.size());
       for (const auto& candidate : audio_sets) {
         languages.push_back(candidate.set->language);
         descriptions.push_back(
@@ -678,15 +699,6 @@ class RoutedSource final : public pipeline::SampleSource {
       }
       auto index = FindPreferredAudioTrack(preferred_languages_, languages,
                                            descriptions, prefer_descriptions_);
-      if (index.has_value() && *index < offset) {
-        return;
-      }
-      if (index.has_value()) {
-        *index -= offset;
-      }
-      if (!index.has_value() && muxed_default_language.has_value()) {
-        return;
-      }
       if (!index.has_value()) {
         auto preferred = audio_sets.end();
         if (prefer_hls_default) {
@@ -757,41 +769,6 @@ class RoutedSource final : public pipeline::SampleSource {
       return first_group.has_value();
     }
 
-    static bool HasMuxedAudioGroup(
-        const manifest::Presentation& presentation,
-        const std::optional<std::string>& active_group) {
-      if (!active_group.has_value() || !presentation.hls.has_value()) {
-        return false;
-      }
-      bool found = false;
-      for (const auto& rendition : presentation.hls->renditions) {
-        if (rendition.type == manifest::RenditionType::kAudio &&
-            rendition.group_id == *active_group) {
-          found = true;
-          if (rendition.uri.has_value()) {
-            return false;
-          }
-        }
-      }
-      return found;
-    }
-
-    static std::optional<std::string> MuxedDefaultLanguage(
-        const manifest::Presentation& presentation,
-        const std::optional<std::string>& active_group) {
-      if (!active_group.has_value() || !presentation.hls.has_value()) {
-        return std::nullopt;
-      }
-      for (const auto& rendition : presentation.hls->renditions) {
-        if (rendition.type == manifest::RenditionType::kAudio &&
-            rendition.group_id == *active_group && rendition.is_default &&
-            !rendition.uri.has_value()) {
-          return rendition.language.value_or("");
-        }
-      }
-      return std::nullopt;
-    }
-
     absl::Status ConfigureInitialAudio(
         const manifest::Presentation& presentation) {
       const auto* video = InitialVideoTrack(presentation);
@@ -800,15 +777,21 @@ class RoutedSource final : public pipeline::SampleSource {
       if (!candidates.ok()) {
         return candidates.status();
       }
-      if (active_group.has_value() && candidates->empty() &&
-          !HasMuxedAudioGroup(presentation, active_group)) {
+      if (active_group.has_value() && candidates->empty()) {
         return absl::InvalidArgumentError(
             "initial HLS video audio group has no usable rendition");
       }
+      const auto muxed_default = std::ranges::find_if(
+          *candidates, [](const AudioCandidate& candidate) {
+            return candidate.is_default && candidate.track->IsMuxedAudio();
+          });
+      if (muxed_default != candidates->end()) {
+        std::rotate(candidates->begin(), muxed_default,
+                    std::next(muxed_default));
+      }
       SelectInitialAudioTrack(
           *candidates,
-          active_group.has_value() || HasSingleAudioGroup(presentation),
-          MuxedDefaultLanguage(presentation, active_group));
+          active_group.has_value() || HasSingleAudioGroup(presentation));
       return absl::OkStatus();
     }
 
@@ -855,7 +838,11 @@ class RoutedSource final : public pipeline::SampleSource {
         return;
       }
       pipeline::AdaptiveSourceConfig config;
-      AddManifestTextTracks(*presentation, manifest_url);
+      const std::string response_url = data_source_->Info().final_url;
+      AddManifestTextTracks(
+          *presentation, presentation->hls.has_value() && !response_url.empty()
+                             ? response_url
+                             : manifest_url);
       config.presentation =
           std::make_shared<manifest::Presentation>(std::move(*presentation));
       config.manifest_url = std::move(manifest_url);
@@ -880,43 +867,49 @@ class RoutedSource final : public pipeline::SampleSource {
 
     static bool MatchesRendition(const manifest::HlsRendition& rendition,
                                  const manifest::SwitchingSet& set,
-                                 std::string_view group,
-                                 const manifest::HlsTrackExtension* extension) {
-      if (extension == nullptr ||
-          rendition.type != manifest::RenditionType::kAudio ||
-          rendition.group_id != group || rendition.name != set.label ||
+                                 const manifest::HlsTrackExtension& extension) {
+      if (rendition.type != manifest::RenditionType::kAudio ||
+          rendition.group_id != extension.audio_group ||
+          rendition.name != set.label ||
           rendition.language.value_or("") != set.language ||
-          !rendition.uri.has_value() ||
-          rendition.characteristics != extension->characteristics) {
+          rendition.uri.has_value() == extension.muxed_audio ||
+          rendition.characteristics != extension.characteristics) {
         return false;
       }
       if (!rendition.channels.has_value()) {
-        return extension->channels.empty();
+        return extension.channels.empty();
       }
-      return extension->channels.size() == 1 &&
-             extension->channels.front() == *rendition.channels;
+      return extension.channels.size() == 1 &&
+             extension.channels.front() == *rendition.channels;
     }
 
     static absl::StatusOr<std::optional<AudioCandidate>> HlsAudioCandidate(
         const manifest::HlsPresentationExtension& hls,
         const std::shared_ptr<const manifest::SwitchingSet>& set,
-        std::string_view group) {
-      const auto prefix = manifest::HlsRenditionTrackId(
-          {.type = manifest::RenditionType::kAudio,
-           .group_id = std::string(group),
-           .name = set->label,
-           .language = set->language,
-           .characteristics = ""});
-      const auto track = std::ranges::find_if(set->tracks, [&](const auto& t) {
-        return t->id.Value().starts_with(prefix.Value());
-      });
+        const std::optional<std::string>& group) {
+      const auto track =
+          std::ranges::find_if(set->tracks, [&](const auto& candidate) {
+            const auto* extension =
+                std::get_if<manifest::HlsTrackExtension>(&candidate->extension);
+            return extension != nullptr &&
+                   (group.has_value() ? extension->audio_group == group
+                                      : !extension->muxed_audio);
+          });
       if (track == set->tracks.end()) {
         return std::nullopt;
       }
-      const auto* extension =
-          std::get_if<manifest::HlsTrackExtension>(&(*track)->extension);
+      const auto& extension =
+          std::get<manifest::HlsTrackExtension>((*track)->extension);
+      if (extension.muxed_audio && extension.audio_group &&
+          (*track)->id ==
+              manifest::HlsEmbeddedAudioTrackId(*extension.audio_group)) {
+        return AudioCandidate{.set = set,
+                              .track = *track,
+                              .is_default = set->is_default,
+                              .autoselect = set->autoselect};
+      }
       const auto matches = [&](const auto& rendition) {
-        return MatchesRendition(rendition, *set, group, extension);
+        return MatchesRendition(rendition, *set, extension);
       };
       const auto rendition = std::ranges::find_if(hls.renditions, matches);
       if (rendition == hls.renditions.end()) {
@@ -932,7 +925,8 @@ class RoutedSource final : public pipeline::SampleSource {
         return absl::InvalidArgumentError(
             "ambiguous HLS audio rendition metadata");
       }
-      if (!(*track)->segments.Location().has_value() &&
+      if (!(*track)->IsMuxedAudio() &&
+          !(*track)->segments.Location().has_value() &&
           !(*track)->segments.is_resolved()) {
         return std::nullopt;
       }
@@ -950,18 +944,18 @@ class RoutedSource final : public pipeline::SampleSource {
       if (set->type != penumbra::StreamType::kAudio || set->tracks.empty()) {
         return std::nullopt;
       }
-      if (!active_group.has_value()) {
+      if (!presentation.hls.has_value()) {
         return AudioCandidate{.set = set,
                               .track = set->tracks.front(),
                               .is_default = set->is_default,
                               .autoselect = set->autoselect};
       }
-      if (!presentation.hls.has_value() ||
+      if (active_group.has_value() &&
           std::ranges::find(video->allowed_audio, set->id) ==
               video->allowed_audio.end()) {
         return std::nullopt;
       }
-      return HlsAudioCandidate(*presentation.hls, set, *active_group);
+      return HlsAudioCandidate(*presentation.hls, set, active_group);
     }
 
     static absl::StatusOr<std::vector<AudioCandidate>> AudioCandidates(
@@ -996,7 +990,7 @@ class RoutedSource final : public pipeline::SampleSource {
         return;
       }
       if (presentation.hls.has_value()) {
-        AddHlsTextTracks(*presentation.hls);
+        AddHlsTextTracks(*presentation.hls, manifest_url);
         return;
       }
       for (const auto& period : presentation.periods) {
@@ -1008,17 +1002,19 @@ class RoutedSource final : public pipeline::SampleSource {
     }
 
     void AddHlsTextTracks(
-        const manifest::HlsPresentationExtension& hls_presentation) {
+        const manifest::HlsPresentationExtension& hls_presentation,
+        std::string_view manifest_url) {
       for (const manifest::HlsRendition& rendition :
            hls_presentation.renditions) {
         if (rendition.type == manifest::RenditionType::kSubtitles ||
             rendition.type == manifest::RenditionType::kClosedCaptions) {
-          AddHlsTextTrack(rendition);
+          AddHlsTextTrack(rendition, manifest_url);
         }
       }
     }
 
-    void AddHlsTextTrack(const manifest::HlsRendition& rendition) {
+    void AddHlsTextTrack(const manifest::HlsRendition& rendition,
+                         std::string_view manifest_url) {
       const TextTrackMetadata metadata = MetadataForHlsTextRendition(rendition);
       auto track = std::make_shared<TextTrack>(
           metadata.kind, metadata.label, metadata.language,
@@ -1027,8 +1023,11 @@ class RoutedSource final : public pipeline::SampleSource {
       RegisterHlsCaptionService(rendition, track);
       if (text_track_loader_ != nullptr &&
           rendition.type == manifest::RenditionType::kSubtitles &&
-          rendition.uri.has_value()) {
-        LoadHlsTextRendition(*rendition.uri, track);
+          rendition.uri.has_value() && !rendition.uri->empty()) {
+        const auto url = source::ResolveReference(manifest_url, *rendition.uri);
+        if (url.ok()) {
+          LoadHlsTextRendition(url->ToString(), track);
+        }
       }
     }
 
@@ -1251,9 +1250,11 @@ class RoutedSource final : public pipeline::SampleSource {
                                        timing);
               return;
             }
+            TextTrackWarnings warnings;
             static_cast<void>(LoadTextTrackPayload(
                 *track, *payload, self->text_options_.fallback_encoding,
-                self->text_options_.auto_detect_encoding, start));
+                self->text_options_.auto_detect_encoding, start, &warnings));
+            self->ReportTextWarnings(*track, warnings);
           });
     }
 
@@ -1322,6 +1323,10 @@ class RoutedSource final : public pipeline::SampleSource {
 
     bool ClearVideoTrackSelection() const {
       return active_ != nullptr && active_->ClearVideoTrackSelection();
+    }
+
+    size_t QueuedVideoContinuation() const {
+      return active_ == nullptr ? 0 : active_->QueuedVideoContinuation();
     }
 
     bool RestartTrack(penumbra::SeekTicket ticket, uint32_t track_id,
@@ -1474,6 +1479,7 @@ class RoutedSource final : public pipeline::SampleSource {
     std::unique_ptr<source::SourceTypeDetector> detector_;
     std::unique_ptr<pipeline::SampleSource> active_;
     std::map<uint32_t, std::shared_ptr<TextTrack>> inband_tracks_;
+    std::set<std::string> warned_text_tracks_;
     std::map<uint32_t, std::string> source_languages_;
     std::map<uint32_t, uint32_t> caption_streams_;
     std::map<uint32_t, std::unique_ptr<text::CeaDecoder>> caption_decoders_;

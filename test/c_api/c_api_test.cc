@@ -54,9 +54,10 @@ extern "C" int RunCConsumerBegin(void);
 extern "C" int RunCConsumerFinish(void);
 extern "C" int RunCLegacyConfig(void);
 extern "C" int RunCPlaybackStart(const char* source, lux_handle* player);
-extern "C" int RunCPlaybackPoll(lux_handle player, uint8_t* ended_event,
-                                uint8_t* error_event, uint8_t* ended_state,
-                                double* duration, double* current_time);
+extern "C" int RunCPlaybackPoll(lux_handle player, uint8_t* playing_event,
+                                uint8_t* ended_event, uint8_t* error_event,
+                                uint8_t* ended_state, double* duration,
+                                double* current_time);
 extern "C" int RunCPlaybackFinish(lux_handle player);
 
 namespace {
@@ -1147,6 +1148,7 @@ TEST(CApiConsumerTest, ReadsNonSilentPcmFromProgressiveFileAtEos) {
       [&] { start_status = RunCPlaybackStart(source->c_str(), &player); });
   ASSERT_EQ(start_status, 0);
 
+  uint8_t playing_event = 0;
   uint8_t ended_event = 0;
   uint8_t error_event = 0;
   uint8_t ended_state = 0;
@@ -1159,12 +1161,15 @@ TEST(CApiConsumerTest, ReadsNonSilentPcmFromProgressiveFileAtEos) {
        poll_status == 0 && error_event == 0;
        ++index) {
     environment.FastForwardBy(absl::Milliseconds(10));
+    uint8_t observed_playing = 0;
     uint8_t observed_ended = 0;
     uint8_t observed_error = 0;
     run_on_sequence([&] {
-      poll_status = RunCPlaybackPoll(player, &observed_ended, &observed_error,
-                                     &ended_state, &duration, &current_time);
+      poll_status = RunCPlaybackPoll(player, &observed_playing, &observed_ended,
+                                     &observed_error, &ended_state, &duration,
+                                     &current_time);
     });
+    playing_event |= observed_playing;
     ended_event |= observed_ended;
     error_event |= observed_error;
     if (poll_status != 0 || error_event != 0) {
@@ -1178,6 +1183,7 @@ TEST(CApiConsumerTest, ReadsNonSilentPcmFromProgressiveFileAtEos) {
   EXPECT_EQ(poll_status, 0);
   EXPECT_EQ(finish_status, 0);
   EXPECT_EQ(error_event, 0);
+  EXPECT_NE(playing_event, 0);
   EXPECT_NE(ended_event, 0);
   EXPECT_EQ(ended_state, 1);
   EXPECT_GT(duration, 0.0);

@@ -123,7 +123,17 @@ hold, so no request is planned at the old position and a refused restart leaves 
 choice, switched-off adaptation and an active switching set whose lowest rendition is not below the overload keep the
 buffer. Renditions of other switching sets, and renditions that an HLS audio group excludes, are not replacements.
 
-The first segment of a presentation is chosen before a port player exists and is not capped by the display.
+The initial selection uses the output conditions available before the port player exists. During stream discovery,
+the source's default load policy queues one video segment at a time when several renditions are eligible. Once it has the video configuration, it can
+wait for a separate audio track to report its configuration. Opening the source creates the port player.
+Before releasing the fetcher to fill the forward buffer, the source reads the port's output conditions and applies
+them to the next video request. This decision can run before the first bandwidth sample.
+
+The `stamped-display-cap-dash` conformance tests play the same 360p, 720p, and 1080p ladder over loopback.
+With a 640 × 360 headless viewport, every presented stamp after the first segment must name the 360p rendition.
+Without a reported display size or with `abr.cap_to_viewport=false`, the final segment must play at 1080p.
+Each run has one attempt. The evidence checker compares each presented stamp with its rendition record and checks every record from the
+second segment onward against the cap.
 
 ## What is on `main`
 

@@ -109,7 +109,7 @@ Umbra follows three rules of its own on the control sequence:
 |-|------|
 | V1 | `media_event` is written when an element event is delivered to the embedder, with the `currentTime` that the event carries. An event that was queued and then discarded by a new load was never seen and leaves no record |
 | V2 | `seek` is written when a seek is sent to the port, with the new ticket, the mode, the position that was asked for and the position that was sent. The seek that follows the recreation of a port player is written like any other |
-| V3 | `rendition` is written by a source that has renditions, for the first sample that it delivers for a track under each ticket and for each later sample that comes from another rendition. Within a ticket a source delivers a track in increasing time, so the rendition of a frame is that of the last `rendition` record of its ticket at or before its presentation time |
+| V3 | For tracks with known renditions, Umbra writes `rendition` when it sends the first sample for each presentation ticket and when the rendition changes. If a splice recalls samples already sent to the port, its first replacement sample starts a new record. Each frame uses the last matching rendition that precedes its `video_presented` line, as defined by C14 |
 | V4 | Umbra drains the log on a timer of the player's sequence, every 100 ms for as long as the player exists, whatever the playback state. It drains a last time when the player is destroyed, after the port player is gone, so that no producer is still writing |
 
 ## The log
@@ -249,6 +249,8 @@ not evaluated fails.
 | C12 | `current_time_us` never decreases between two seeks | `media_event` | #90 |
 | C13 | While presenting, the media clock advances at the rate of the last `clock` record against monotonic time, within a tolerance | `clock` | #99, #92 |
 | C14 | The stream number of each presented frame is the one that the `rendition` records of its ticket give for its media time (V3) | Stamps, `rendition` | #104 |
+| C15 | The first presented frame of a manually selected video rendition reaches the same ticket within the configured time | Stamps, `media_event`, `rendition` | #980 |
+| C16 | The first confirmed tone signature of a manually selected audio rendition reaches the sink on the same ticket within the configured time | SDL PCM capture, `audio_rendered`, `media_event`, `rendition` | #980 |
 
 C9 measures synchronisation at the last software hop. It does not replace the capture of real outputs that
 ADR-0021 requires for a claim about a route.
@@ -297,12 +299,37 @@ The video rules live in `tools/evidence/rules_video.py` and share the reader of 
   A difference of half a frame passes.
 - **C6** compares `clock_us` with `pts_us` for every `video_presented` record, including a refused frame. A frame
   taken before its time fails, and so does one that is later than `allow.lateness_us`, or one frame duration.
-- **C14** looks for the last `rendition` record of the frame's ticket, for the same track, with `pts_us` at or
-  before the frame's, and compares its `index` with `video.streams[n].rendition` for the stream of the stamp. A
+- **C14** reads the log lines before each `video_presented` record. It takes the last `rendition` on the same
+  ticket and track with a known `pts_us` at or before the frame's media time. It compares the rendition's
+  `index` with `video.streams[n].rendition` for the stream of the stamp. A
   stream without a rendition in the expectation fails, and a frame with no earlier `rendition` record of its ticket
   fails.
+- **C15** starts the monotonic timer at the first `timeupdate` that meets the scenario's position condition.
+  `lux-cli` logs this event before it dispatches the selection, so the measured latency includes dispatch time.
+  The previous presentation must carry a stamp, and the selected rendition must first appear after that
+  trigger. The checker excludes refused frames. The first presentation must also match a `rendition` record
+  written after the trigger for its ticket and track at its media time. Use C1, C2, C7, and C11 alongside C15 to
+  check continuity and stalls.
+  The checker regression uses a [recorded excerpt](../../tools/evidence/testdata/manual-video-switch-without-restart.jsonl)
+  from the same scenario with the immediate video restart turned off. The sink kept presenting the old
+  rendition through the deadline and final frame.
 
 ### How the audio and element rules read a log
+
+C16 uses the stereo tones encoded in the two-language DASH fixture to identify the language at the audio sink.
+The evidence harness runs SDL's disk driver for this scenario and saves `audio.f32le` with the log. The capture is
+48 kHz little-endian float stereo in blocks of 1,024 frames. The checker uses the first non-silent device block to
+align PCM with the first `audio_rendered` span. It checks both channels in 10 ms windows and fails if two consecutive
+PCM frames within the rendered audio are silent in both channels. The selected pair must
+appear in three consecutive windows after the selection trigger, with a matching rendition splice on the same
+track and ticket. The deadline uses the monotonic time of the last confirming span plus one device block.
+C7 checks audio continuity. C1, C2, and C11 check continuous video through to normal completion with no waits.
+To replay the audio identity check, pass `--audio-capture audio.f32le` to `tools/evidence/check.py` alongside the
+run's log and expectation.
+
+The scheduled and manually dispatched Linux evidence sweep requires passing CTest results for the two HLS
+quality-switch scenarios and the DASH audio-switch scenario. The evidence report check fails if the installed
+FFprobe lacks the DASH demuxer and CMake omits the audio-switch test.
 
 The audio rules live in `tools/evidence/rules_audio.py` and share the reader in `tools/evidence/audio_log.py`. The
 element and clock rules live in `tools/evidence/rules_element.py`.
@@ -405,6 +432,8 @@ because an expectation that is misread could let a run pass.
 | `video.track` | The track that the video rules read | The only video track in the log |
 | `video.key_frame_interval` | Frames between key frames, for a fast seek in C3 | None: C3 is not evaluated for fast seeks |
 | `video.streams` | An object keyed by stream number. `first_pts_us` is the presentation time of frame 0 (C5), `rendition` the index that `rendition` records use for this stream (C14) | Every stream starts at 0 and C14 is not evaluated |
+| `video_switch` | A single position-triggered manual video selection. `position_us` is the scenario trigger, `rendition` the selected index, and `max_latency_us` the maximum elapsed time on the monotonic clock (C15) | C15 is not evaluated |
+| `audio_switch` | A single position-triggered manual audio selection. `position_us`, `rendition` and `max_latency_us` have the same meanings as for video. `initial_hz` and `selected_hz` give the left and right tone frequencies before and after switching (C16) | C16 is not evaluated |
 | `audio.track` | The track that the audio rules read. Naming `audio` at all states that the run has audio | The only audio track in the log |
 | `allow.dropped_frames` | Frames that may be dropped (C1, C2) | 0 |
 | `allow.waiting_events` | `waiting` events that may occur (C11) | 0 |
@@ -415,7 +444,7 @@ because an expectation that is misread could let a run pass.
 | `allow.clock_rate_ppm` | Tolerance of the clock rate against monotonic time (C13) | 2000 |
 | `allow.av_offset_us` | The lowest and highest offset of audio against video (C9) | −60000 and 40000, the failure bounds of ADR-0024 |
 
-`tools/evidence/testdata/expectation.json` is an example with every field.
+`tools/evidence/testdata/expectation.json` is an example expectation.
 
 ### Scenario
 
@@ -527,10 +556,10 @@ site, and the site holds what the record needs.
 |--------|------|-------|
 | `media_event` | Where the player maps a queued event to its public type and calls the listeners | Track-list events pass through the same place |
 | `seek` | Where the state machine sends a seek to the port, after it resolved the position | The deferred seek of a start position and the seek after a recreation pass through the same place |
-| `rendition` | The adaptive source, where it delivers a demultiplexed sample: it knows the segment and so the rendition | A progressive source writes none |
+| `rendition` | The state machine before it sends samples to the port, using the adaptive source’s segment provenance | The sample store retains provenance alongside accepted samples, so a buffered seek records it again under the new presentation ticket. A track replacement keeps provenance from the accepted splice onwards. The record uses the rebased presentation time and the rendition’s index in its published list (`videoTracks` or `audioTracks`). For an audio-only HLS master variant, `track` identifies the audio output and `index` identifies the variant in `videoTracks`. The bit rate is 0 when the manifest declares none. Progressive media and audio multiplexed into a video segment carry no rendition provenance |
 
-Umbra creates the `EvidenceLog` when the embedder gave a sink, hands it to the state machine, which hands it to the
-port and to the source, and owns the drain (V4). The first task of the drain writes the header line, so the header is
+When the embedder supplies a sink, Umbra creates the `EvidenceLog` and owns its drain (V4). The state machine
+uses the recorder and passes it to the port. The first task of the drain writes the header line, so the header is
 the first call of the sink. The sink is called only from the drain's tasks and from the destructor of the player,
 both on the player's sequence, and never after the destructor returns. The log is declared before the state
 machine, so that it outlives the port player that writes to it; the last drain follows the destruction of the state
@@ -634,7 +663,7 @@ counts a drop and returns OK (no swapchain texture) is treated as a refusal.
 | Seek evidence tests: 200 random accurate seeks while paused (C3), a storm of 100 seeks (C3, C4), and 200 random accurate seeks while playing to check audio onset (C8) on MP4, MPEG-TS and WebM. The three clips also exercise 100 random fast seeks (C3 with the key frame interval). MPEG-TS runs with both snap policies. | During playing seeks, the first presented frame can still follow the target (#1050). |
 | The evidence test harness (`test/conformance/evidence_playback.py`, `lux_add_evidence_test`) and the play-through tests of the MP4, MPEG-TS, WebM, 60 frames per second and B-frame clips, with three negative tests | Done (#965); [how to add one](../../test/conformance/README.md#evidence-tests) |
 | Accurate seek inside a stamped video frame and AAC packet (progressive MP4 and the two HLS ladders), requiring C3 and C8 | Tested; [scenario](../../test/conformance/scenarios/accurate-seek-mid-frame.json). Timing-dependent late drops remain open (#1050). |
-| `rendition` records | Open (#966) |
+| `rendition` records | Done (#966). Umbra records each rendition change under the active presentation ticket. Stamped DASH and HLS clips verify the displayed rendition at each switch. |
 | The browser producer, with C0, C1, C3 and C5 on a stamped clip in Chromium | Done (#967) |
 | Conformance suite for ports that record | Open (#968) |
 | `video_displayed` | Open. Present feedback reaches the observer of the Metal presenter (#915); writing the record is open |

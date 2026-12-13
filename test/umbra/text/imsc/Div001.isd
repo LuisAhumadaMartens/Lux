@@ -1,0 +1,13 @@
+at 0.000000
+paragraph "" h ltr
+align start
+text --- ffff0000 "This text must be red."
+at 5.000000
+paragraph "" h ltr
+align start
+text --- ff008000 "This text must be green."
+at 10.000000
+paragraph "" h ltr
+align start
+text --- "This test is over."
+at 15.000000

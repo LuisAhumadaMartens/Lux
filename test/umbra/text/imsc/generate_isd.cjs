@@ -32,7 +32,9 @@ function appendRuns(element, runs) {
       ["italic", "oblique"].includes(style(element, "fontStyle")) ? "i" : "-",
       style(element, "textDecoration")?.includes("underline") ? "u" : "-",
     ].join("");
-    const key = `text ${flags}`;
+    const [r, g, b, a] = style(element, "color") ?? [255, 255, 255, 255];
+    const argb = [a, r, g, b].map((channel) => channel.toString(16).padStart(2, "0")).join("");
+    const key = `text ${flags}${argb === "ffffffff" ? "" : ` ${argb}`}`;
     if (runs.at(-1)?.key === key) {
       runs.at(-1).text += element.text;
     } else {
@@ -41,6 +43,30 @@ function appendRuns(element, runs) {
   }
   for (const child of element.contents ?? []) {
     appendRuns(child, runs);
+  }
+}
+
+function trimLineEnds(runs) {
+  const result = [];
+  for (const run of runs) {
+    if (run.key === "break") {
+      trimTrailingSpaces(result);
+    }
+    result.push(run);
+  }
+  trimTrailingSpaces(result);
+  return result;
+}
+
+function trimTrailingSpaces(runs) {
+  let index = runs.length - 1;
+  while (index >= 0 && runs[index].key !== "break") {
+    runs[index].text = runs[index].text.replace(/ +$/, "");
+    if (runs[index].text !== "") {
+      return;
+    }
+    runs.splice(index, 1);
+    index -= 1;
   }
 }
 
@@ -59,11 +85,26 @@ function snapshot(isd) {
     for (const paragraph of paragraphs(region)) {
       const runs = [];
       appendRuns(paragraph, runs);
-      if (runs.length === 0) {
+      const content = trimLineEnds(runs);
+      if (content.length === 0) {
         continue;
       }
-      lines.push(`paragraph ${quote(region.id ?? "")} ${orientation}\n`);
-      for (const { key, text } of runs) {
+      const direction = style(paragraph, "direction") === "rtl" ? "rtl" : "ltr";
+      lines.push(`paragraph ${quote(region.id ?? "")} ${orientation} ${direction}\n`);
+      lines.push(`align ${style(paragraph, "textAlign")}\n`);
+      const origin = style(region, "origin");
+      const x = (origin.w.rw + origin.w.rh) * 100;
+      const y = (origin.h.rw + origin.h.rh) * 100;
+      if (x !== 0 || y !== 0) {
+        lines.push(`origin ${x.toFixed(6)} ${y.toFixed(6)}\n`);
+      }
+      const extent = style(region, "extent");
+      const dimension = orientation === "v" ? extent.h : extent.w;
+      const inlineSize = Math.min(100, (dimension.rw + dimension.rh) * 100);
+      if (inlineSize !== 100) {
+        lines.push(`inline-size ${inlineSize.toFixed(6)}\n`);
+      }
+      for (const { key, text } of content) {
         lines.push(key === "break" ? "break\n" : `${key} ${quote(text)}\n`);
       }
     }
@@ -80,7 +121,7 @@ for (const name of fs.readdirSync(__dirname).filter((name) => name.endsWith(".tt
   for (const time of [...events].sort((a, b) => a - b)) {
     const active = snapshot(generateISD(doc, time));
     if (active !== previous) {
-      result += `at ${time}\n${active}`;
+      result += `at ${time.toFixed(6)}\n${active}`;
       previous = active;
     }
   }

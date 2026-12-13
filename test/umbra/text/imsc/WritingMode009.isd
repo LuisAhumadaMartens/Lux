@@ -1,6 +1,7 @@
-at 0
-paragraph "r1" v
+at 0.000000
+paragraph "r1" v ltr
+align start
 text --- "This text is displayed top to bottom in the inline progression direction"
 break
 text --- "and right to left in the block progression direction."
-at 10
+at 10.000000

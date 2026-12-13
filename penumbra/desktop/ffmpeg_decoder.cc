@@ -20,6 +20,7 @@
 #include "absl/strings/str_cat.h"
 #include "penumbra/desktop/decode_errors.h"
 #include "penumbra/desktop/decoder_config.h"
+#include "penumbra/desktop/decoder_table.h"
 #include "penumbra/desktop/ffmpeg_frame.h"
 #include "penumbra/desktop/worker_decoder.h"
 #include "penumbra/interface/components.h"
@@ -204,7 +205,7 @@ absl::Status FfmpegDecoder::Open(const AVCodec& codec,
 }
 
 absl::Status FfmpegDecoder::OpenHardware(const AVCodec& codec) {
-  if (info_.codec != CodecId::kH264 && info_.codec != CodecId::kHevc) {
+  if (!HasVideoToolboxCandidate(info_.codec)) {
     return DecoderInitializationError(
         absl::StrCat("VideoToolbox decoding is not offered for ", codec.name));
   }

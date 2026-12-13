@@ -30,6 +30,7 @@ constexpr std::uint32_t kMaxSubLayersMinus1 = 6;
 constexpr std::uint32_t kMaxShortTermSets = 64;
 constexpr std::uint32_t kMaxPicsPerSet = 16;
 constexpr std::uint32_t kMaxLongTermPics = 32;
+constexpr std::uint32_t kMaxReorderPictures = 16;
 constexpr std::size_t kSubLayerProfileBits = 88;
 constexpr std::size_t kSubLayerLevelBits = 8;
 constexpr std::size_t kMaxArrayCount = 255;
@@ -257,13 +258,16 @@ void ReadSpsSize(BitstreamReader& bits, HevcSps& sps) {
   sps.bit_depth_chroma = static_cast<std::uint8_t>(8 + bits.UeAtMost(8));
 }
 
-void SkipSubLayerOrdering(BitstreamReader& bits, std::uint32_t sub_layers) {
+std::uint32_t ReadSubLayerOrdering(BitstreamReader& bits,
+                                   std::uint32_t sub_layers) {
   const bool present = bits.Flag();
+  std::uint32_t reorder = 0;
   for (std::uint32_t i = present ? 0 : sub_layers - 1; i < sub_layers; ++i) {
-    for (int field = 0; field < 3; ++field) {
-      static_cast<void>(bits.Ue());
-    }
+    static_cast<void>(bits.Ue());
+    reorder = std::min<std::uint32_t>(bits.Ue(), kMaxReorderPictures);
+    static_cast<void>(bits.Ue());
   }
+  return reorder;
 }
 
 void SkipPcm(BitstreamReader& bits) {
@@ -276,9 +280,10 @@ void SkipPcm(BitstreamReader& bits) {
   bits.Skip(1);
 }
 
-std::uint32_t SkipCodingTools(BitstreamReader& bits, std::uint32_t sub_layers) {
+std::uint32_t ReadCodingTools(BitstreamReader& bits, std::uint32_t sub_layers,
+                              HevcSps& sps) {
   const std::uint32_t poc_bits = bits.UeAtMost(12) + 4;
-  SkipSubLayerOrdering(bits, sub_layers);
+  sps.max_num_reorder_pics = ReadSubLayerOrdering(bits, sub_layers);
   for (int field = 0; field < 6; ++field) {
     static_cast<void>(bits.Ue());
   }
@@ -420,7 +425,7 @@ absl::StatusOr<HevcSps> ParseHevcSps(Bytes nal_unit) {
   sps.profile = ReadProfileTierLevel(bits, layers);
   sps.sps_id = bits.UeAtMost(15);
   ReadSpsSize(bits, sps);
-  const std::uint32_t poc_bits = SkipCodingTools(bits, sps.max_sub_layers);
+  const std::uint32_t poc_bits = ReadCodingTools(bits, sps.max_sub_layers, sps);
   SkipReferenceStructure(bits, poc_bits);
   if (bits.Flag()) {
     ReadVui(bits, sps.vui);

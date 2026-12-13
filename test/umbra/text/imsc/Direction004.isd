@@ -1,0 +1,7 @@
+at 0.000000
+paragraph "" h ltr
+align start
+text --- "The last three words are displayed"
+break
+text --- "right to left."
+at 10.000000

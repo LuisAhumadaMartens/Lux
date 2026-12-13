@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cassert>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -20,6 +21,8 @@
 #include "penumbra/interface/media_time.h"
 #include "penumbra/interface/rational.h"
 #include "penumbra/interface/stream_info.h"
+#include "umbra/base/error_catalogue.h"
+#include "umbra/base/error_detail.h"
 #include "umbra/manifest/ids.h"
 #include "umbra/manifest/presentation.h"
 #include "umbra/observability/log.h"
@@ -544,9 +547,34 @@ bool MapWebVttCues(std::vector<TextCue>& cues,
   return true;
 }
 
+namespace {
+
+void NoteAssWarnings(const AssResult& parsed, TextTrackWarnings* warnings) {
+  if (warnings == nullptr) {
+    return;
+  }
+  for (const AssWarning& warning : parsed.warnings) {
+    if (warning.out_of_subset) {
+      warnings->out_of_subset = true;
+    }
+  }
+}
+
+}
+
+base::ErrorDetail TextFeatureUnsupportedDetail(const TextTrack& track) {
+  const base::ErrorCode code = base::ErrorCode::kTextFeatureUnsupported;
+  const base::ErrorCatalogueEntry* entry = base::FindError(code);
+  assert(entry != nullptr);
+  return base::ErrorDetail(code, entry->category, entry->severity,
+                           entry->retryable,
+                           {{"track", track.id()}, {"format", "ass"}}, nullptr);
+}
+
 bool LoadTextTrackPayload(TextTrack& track, std::string_view bytes,
                           std::string fallback_encoding, bool auto_detect,
-                          double segment_start_seconds) {
+                          double segment_start_seconds,
+                          TextTrackWarnings* warnings) {
   const std::optional<TextFormat> format = SniffTextFormat(bytes);
   if (!format.has_value()) {
     return false;
@@ -565,7 +593,9 @@ bool LoadTextTrackPayload(TextTrack& track, std::string_view bytes,
     }
     cues = std::move(parsed.cues);
   } else if (*format == TextFormat::kAss) {
-    cues = AssParser::Parse(bytes).cues;
+    AssResult parsed = AssParser::Parse(bytes);
+    NoteAssWarnings(parsed, warnings);
+    cues = std::move(parsed.cues);
   } else {
     text::TtmlParserOptions options;
     options.sample_time_offset = segment_start_seconds;
@@ -661,7 +691,8 @@ bool LoadDashStppSample(TextTrack& track, const penumbra::EncodedSample& sample,
 
 bool LoadTextTrackSample(TextTrack& track, const penumbra::StreamInfo& stream,
                          const penumbra::EncodedSample& sample,
-                         double segment_start_seconds) {
+                         double segment_start_seconds,
+                         TextTrackWarnings* warnings) {
   if (stream.codec_string == "stpp" && !sample.pts.is_known()) {
     return false;
   }
@@ -711,13 +742,7 @@ bool LoadTextTrackSample(TextTrack& track, const penumbra::StreamInfo& stream,
     return track.AddCue(std::move(cue));
   }
   if (stream.codec_string == "srt") {
-    TextCue cue;
-    cue.start_time = start;
-    cue.end_time = end;
-    StyledTextRun run;
-    run.text = std::string(bytes);
-    cue.runs.push_back(std::move(run));
-    return track.AddCue(std::move(cue));
+    return TextTrackCueIdAllocator::AddSubRipSample(track, start, end, bytes);
   }
   if (stream.codec_string == "ass" || stream.codec_string == "ssa") {
     const std::string_view codec_private(
@@ -725,6 +750,7 @@ bool LoadTextTrackSample(TextTrack& track, const penumbra::StreamInfo& stream,
         stream.codec_config.size());
     AssResult parsed =
         AssParser::ParseMatroskaEvent(codec_private, bytes, start, end);
+    NoteAssWarnings(parsed, warnings);
     for (TextCue& cue : parsed.cues) {
       if (!track.AddCue(std::move(cue))) {
         return false;

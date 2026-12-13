@@ -1,0 +1,5 @@
+at 0.000000
+paragraph "" h rtl
+align start
+text --- "This text is displayed right to left."
+at 10.000000

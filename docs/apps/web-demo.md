@@ -84,3 +84,42 @@ belongs in the SDK.
 | `tools/site/scripts/demo.browser.test.mjs` | Pages workflow, and the WebAssembly CI job with the built engine | The page in headless Chromium on desktop, iPhone and Android phone profiles, with a fake player and, in CI, the real bindings |
 | `tools/site/demo/check-presets.mjs` | Daily `demo-smoke.yml` schedule | Every preset answers a ranged cross-origin request with the expected kind of content |
 | `tools/site/demo/smoke.mjs` | Daily schedule and after every Pages deployment | The deployed page opens on all three profiles, fails when the engine is missing (`--require-engine`) and plays the open-codec WebM preset |
+
+## Design token playground
+
+The Pages deployment includes the playground at `/playground/`. It groups the semantic and component
+tokens from the shipped taxonomy and applies each valid edit to the live player. Start the sample to
+preview captions and use the player's Settings button to open its menu. The error preview requests
+a missing sample so the player displays its playback error panel.
+
+The contrast table updates using the preview's resolved colours. It includes the taxonomy's text
+and focus pairs and the four enabled button states. Text pairs require 4.5:1 and focus indicators
+require 3:1. If an edited background becomes translucent and the pair has no opaque backdrop, the
+table marks the contrast as undetermined.
+
+Copy the preview link to share the overrides or use **Reset overrides** to restore the shipped values.
+The URL fragment stores the preview's CSS values.
+
+### Export
+
+Every valid edit also appears in the **Export** section as a patch against the shipped files in
+`design/tokens/`. Apply it from the repository root with `git apply`, regenerate the outputs with
+`python3 tools/design/generate_tokens.py` and run `python3 tools/design/check_tokens.py`. The page also
+offers the changed token files for download.
+
+The export keeps the tier rules that the token validator enforces. Semantic tokens alias primitives and
+component tokens alias semantic tokens, so each edit adds a primitive under a `playground` group:
+
+- An edited semantic token aliases `playground.<token>.value`.
+- An edited component token aliases a new semantic token, `playground.<token>.alias`, which in turn
+  aliases `playground.<token>.value`.
+
+The patch changes the base sources only. A Resolver context that replaces the same token keeps its own
+value, and a token that a context scales indirectly, such as a density size or a motion duration, stops
+following that context after the edit. The validator reports the cases it covers. The page warns when
+the contrast table shows a pair below its minimum, because the validator checks every context and
+rejects such a theme. A shadow of `none` has no DTCG form, so the export reports that instead of a patch.
+
+The first export scopes the format to source patches. The versioned runtime theme document that
+[the implementation contract](../architecture/adr-0017-0019-implementation-contract.md) proposes is not
+implemented and still awaits maintainer review.

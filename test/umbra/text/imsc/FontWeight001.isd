@@ -1,6 +1,7 @@
-at 0
-paragraph "" h
+at 0.000000
+paragraph "" h ltr
+align start
 text b-- "The last words must "
 text --- "not be bold"
 text b-- "."
-at 10
+at 10.000000

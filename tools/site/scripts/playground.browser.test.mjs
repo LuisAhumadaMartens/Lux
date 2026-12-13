@@ -1,0 +1,203 @@
+import assert from "node:assert/strict";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import { extname, join, resolve, sep } from "node:path";
+import { after, before, test } from "node:test";
+import { pathToFileURL } from "node:url";
+import { buildDemo } from "../demo/build.mjs";
+import { buildPlayground } from "../playground/build.mjs";
+
+const playwright = process.env.LUX_PLAYWRIGHT_PATH
+  ? await import(pathToFileURL(resolve(process.env.LUX_PLAYWRIGHT_PATH)))
+  : await import("playwright");
+const engine = process.env.LUX_PLAYGROUND_ENGINE || null;
+const contentTypes = new Map([
+  [".html", "text/html"],
+  [".mjs", "text/javascript"],
+  [".css", "text/css"],
+  [".json", "application/json"],
+  [".wasm", "application/wasm"],
+  [".mp4", "video/mp4"],
+  [".vtt", "text/vtt"],
+  [".svg", "image/svg+xml"],
+]);
+
+let directory;
+let server;
+let browser;
+let url;
+
+before(async () => {
+  directory = await mkdtemp(join(tmpdir(), "lux-playground-"));
+  const site = join(directory, "lux");
+  buildDemo({ output: join(site, "demo"), engine });
+  buildPlayground({ output: join(site, "playground") });
+  server = createServer(async (request, response) => {
+    const { pathname } = new URL(request.url, "http://localhost");
+    const file = resolve(directory, "." + pathname, pathname.endsWith("/") ? "index.html" : "");
+    if (!file.startsWith(site + sep)) {
+      response.writeHead(404).end();
+      return;
+    }
+    try {
+      const body = await readFile(file);
+      const headers = {
+        "content-type": contentTypes.get(extname(file)) ?? "application/octet-stream",
+        "accept-ranges": "bytes",
+      };
+      const range = /^bytes=(\d+)-(\d*)$/.exec(request.headers.range ?? "");
+      if (range === null) {
+        response.writeHead(200, headers).end(body);
+        return;
+      }
+      const start = Number(range[1]);
+      const end = Math.min(range[2] === "" ? body.length - 1 : Number(range[2]), body.length - 1);
+      if (start > end) {
+        response.writeHead(416, { "content-range": `bytes */${body.length}` }).end();
+        return;
+      }
+      response.writeHead(206, { ...headers, "content-range": `bytes ${start}-${end}/${body.length}` })
+        .end(body.subarray(start, end + 1));
+    } catch {
+      response.writeHead(404).end();
+    }
+  });
+  await new Promise((done, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", done);
+  });
+  url = `http://127.0.0.1:${server.address().port}/lux/playground/`;
+  browser = await playwright[process.env.LUX_BROWSER ?? "chromium"].launch();
+});
+
+after(async () => {
+  await browser?.close();
+  if (server?.listening) {
+    await new Promise((done) => server.close(done));
+  }
+  if (directory) {
+    await rm(directory, { recursive: true });
+  }
+});
+
+test("live edits update aliases, report contrast and round-trip on a prefixed site", async () => {
+  const page = await browser.newPage({ colorScheme: "dark" });
+  try {
+    await page.goto(url);
+    await page.getByText("Semantic · color", { exact: true }).click();
+    const preview = page.locator("lux-player");
+    const foreground = page.getByLabel("color.control.foreground", { exact: true });
+    const background = page.getByLabel("color.control.background", { exact: true });
+    const buttonContrast = page.getByRole("row").filter({ hasText: "player.button.foreground / player.button.background" });
+    assert.equal(await page.locator("#contrast-pairs tr").count(), 11);
+    assert.match(await buttonContrast.innerText(), /Pass/);
+    await foreground.fill("#ffffff");
+    await background.fill("#ffffff");
+    assert.equal(await preview.evaluate((element) =>
+      getComputedStyle(element).getPropertyValue("--lux-player-button-background").trim()), "#ffffff");
+    assert.match(await buttonContrast.innerText(), /1\.00:1\s+Below 4\.5:1/);
+
+    await background.fill("invalid");
+    assert.equal(await background.getAttribute("aria-invalid"), "true");
+    const shared = await page.getByLabel("Share this preview").inputValue();
+    assert.match(shared, /#color.control.background=%23ffffff/);
+    await background.fill("#00000080");
+    assert.match(await buttonContrast.innerText(), /Needs an opaque backdrop/);
+
+    await page.goto(shared);
+    await page.getByText("Semantic · color", { exact: true }).click();
+    assert.equal(await background.inputValue(), "#ffffff");
+    assert.match(await buttonContrast.innerText(), /Below 4\.5:1/);
+    await page.getByRole("button", { name: "Reset overrides", exact: true }).click();
+    assert.equal(await background.inputValue(), "");
+    assert.equal(await page.getByLabel("Share this preview").inputValue(), url);
+    assert.match(await buttonContrast.innerText(), /Pass/);
+  } finally {
+    await page.close();
+  }
+});
+
+test("exports edits as a patch and changed token files, and rejects an unexportable shadow", async () => {
+  const page = await browser.newPage({ colorScheme: "dark" });
+  try {
+    await page.goto(url);
+    const patch = page.getByLabel("Patch against the shipped tokens");
+    const status = page.locator("#export-status");
+    const copy = page.getByRole("button", { name: "Copy patch" });
+    assert.equal(await patch.inputValue(), "");
+    assert.equal(await copy.isDisabled(), true);
+    assert.equal(await page.locator("#export-downloads").isHidden(), true);
+
+    await page.getByText("Semantic · color", { exact: true }).click();
+    await page.getByLabel("color.accent.played", { exact: true }).fill("#ff8800");
+    assert.match(await status.innerText(), /^1 override ready\.$/);
+    const text = await patch.inputValue();
+    assert.match(text, /^diff --git a\/design\/tokens\/primitives\.tokens\.json b\//);
+    assert.match(text, /^\+\s+"hex": "#ff8800"$/m);
+    assert.match(text, /^\+\s+"\$value": "\{playground\.color\.accent\.played\.value\}",$/m);
+    const links = await page.locator("#export-files a").evaluateAll((anchors) =>
+      anchors.map((anchor) => anchor.download));
+    assert.deepEqual(links, ["lux-token-overrides.patch", "primitives.tokens.json", "semantic.tokens.json"]);
+    const exported = await page.locator("#export-files a").nth(1).evaluate(async (anchor) =>
+      (await fetch(anchor.href)).text());
+    assert.equal(JSON.parse(exported).playground.color.accent.played.value.$value.hex, "#ff8800");
+
+    await page.getByText("Component · player", { exact: true }).click();
+    await page.getByLabel("player.seekbar.track", { exact: true }).fill("#223344");
+    assert.match(await status.innerText(), /^2 overrides ready\.$/);
+    assert.equal(await page.locator("#export-files a").count(), 4);
+
+    await page.getByLabel("color.text.primary", { exact: true }).fill("#101010");
+    assert.match(await status.innerText(), /3 overrides ready\. \d+ contrast pairs? (is|are) below the minimum/);
+
+    await page.getByText("Semantic · elevation", { exact: true }).click();
+    await page.getByLabel("elevation.raised", { exact: true }).fill("none");
+    assert.match(await status.innerText(), /no DTCG form/);
+    assert.equal(await patch.inputValue(), "");
+    assert.equal(await copy.isDisabled(), true);
+
+    await page.getByRole("button", { name: "Reset overrides", exact: true }).click();
+    assert.equal(await patch.inputValue(), "");
+    assert.equal(await page.locator("#export-downloads").isHidden(), true);
+    assert.match(await status.innerText(), /Edit a token to export it/);
+  } finally {
+    await page.close();
+  }
+});
+
+test("packaged Wasm preview plays captions, opens settings and renders a playback error", {
+  skip: engine === null && "Set LUX_PLAYGROUND_ENGINE to a single-threaded Wasm release",
+}, async () => {
+  const page = await browser.newPage();
+  try {
+    await page.goto(url);
+    await page.getByRole("button", { name: "Play sample with captions" }).click({ timeout: 10000 });
+    await page.waitForFunction(() => document.querySelector("lux-player").videoElement.currentTime > 0.05,
+      undefined, { timeout: 10000 });
+    await page.getByText("Caption preview", { exact: true }).waitFor({ timeout: 5000 });
+    await page.locator("lux-player").evaluate((element) => {
+      element.pause();
+      element.showControls();
+    });
+    await page.getByRole("button", { name: "Settings" }).click({ timeout: 5000 });
+    await page.getByRole("menu", { name: "Settings" }).waitFor({ timeout: 5000 });
+    await page.getByRole("button", { name: "Preview playback error" }).click();
+    const error = page.locator("lux-player [part=error]");
+    await error.waitFor({ timeout: 5000 });
+    assert.match(await error.innerText(), /Playback error/);
+    await page.getByRole("button", { name: "Play sample with captions" }).click();
+    await error.waitFor({ state: "hidden", timeout: 5000 });
+    await page.getByText("Caption preview", { exact: true }).waitFor({ timeout: 5000 });
+  } catch (error) {
+    const detail = await page.locator("lux-player").evaluate((element) => ({
+      error: element.player?.error,
+      status: element.player?.readyState,
+      time: element.videoElement.currentTime,
+      preview: document.getElementById("preview-status").textContent,
+    }));
+    throw new Error(`Preview state: ${JSON.stringify(detail)}`, { cause: error });
+  } finally {
+    await page.close();
+  }
+});

@@ -2,11 +2,13 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <charconv>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <limits>
 #include <map>
 #include <memory>
 #include <optional>
@@ -18,7 +20,9 @@
 
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
+#include "absl/strings/ascii.h"
 #include "absl/strings/charconv.h"
+#include "absl/strings/match.h"
 #include "umbra/base/error_catalogue.h"
 #include "umbra/base/status.h"
 #include "umbra/base/url_redactor.h"
@@ -28,11 +32,17 @@
 namespace umbra::text {
 namespace {
 
+constexpr double kIndefinite = std::numeric_limits<double>::infinity();
+
 struct Node {
   std::string name;
   std::map<std::string, std::string, std::less<>> attributes;
   std::vector<std::string> text_segments{1};
   std::vector<Node> children;
+  bool timed = false;
+  bool sequential = false;
+  double begin = 0.0;
+  double end = kIndefinite;
 };
 
 std::string_view LocalName(std::string_view name) {
@@ -542,10 +552,15 @@ std::string Attribute(const Node& node, std::string_view name) {
   return found == node.attributes.end() ? std::string() : found->second;
 }
 
-std::optional<std::array<double, 2>> ParseOrigin(std::string_view value) {
-  std::array<double, 2> result{};
+struct Length {
+  double value = 0.0;
+  bool pixels = false;
+};
+
+std::optional<std::array<Length, 2>> ParseLengths(std::string_view value) {
+  std::array<Length, 2> result{};
   std::size_t position = 0;
-  for (double& coordinate : result) {
+  for (Length& length : result) {
     while (position < value.size() && IsXmlSpace(value[position])) {
       ++position;
     }
@@ -554,10 +569,11 @@ std::optional<std::array<double, 2>> ParseOrigin(std::string_view value) {
       ++position;
     }
     std::string_view token = value.substr(start, position - start);
-    if (!token.ends_with('%')) {
+    const bool pixels = token.ends_with("px");
+    if (!pixels && !token.ends_with('%')) {
       return std::nullopt;
     }
-    token.remove_suffix(1);
+    token.remove_suffix(pixels ? 2 : 1);
     std::string_view digits = token;
     if (digits.starts_with('-') || digits.starts_with('+')) {
       digits.remove_prefix(1);
@@ -570,12 +586,36 @@ std::optional<std::array<double, 2>> ParseOrigin(std::string_view value) {
     if (!parsed.has_value()) {
       return std::nullopt;
     }
-    coordinate = *parsed;
+    length = {.value = *parsed, .pixels = pixels};
   }
   while (position < value.size() && IsXmlSpace(value[position])) {
     ++position;
   }
   return position == value.size() ? std::optional(result) : std::nullopt;
+}
+
+std::optional<std::array<double, 2>> ParsePixelExtent(std::string_view value) {
+  const auto lengths = ParseLengths(value);
+  if (!lengths.has_value() ||
+      !std::ranges::all_of(*lengths, [](const Length& length) {
+        return length.pixels && length.value > 0.0;
+      })) {
+    return std::nullopt;
+  }
+  return std::array{(*lengths)[0].value, (*lengths)[1].value};
+}
+
+std::optional<std::array<Length, 2>> ParseRegionExtent(std::string_view value) {
+  if (absl::StripAsciiWhitespace(value) == "auto") {
+    constexpr Length kFullLength{.value = 100.0, .pixels = false};
+    return std::array{kFullLength, kFullLength};
+  }
+  const auto lengths = ParseLengths(value);
+  if (!lengths.has_value() || (*lengths)[0].value < 0.0 ||
+      (*lengths)[1].value < 0.0) {
+    return std::nullopt;
+  }
+  return lengths;
 }
 
 struct Timing {
@@ -702,6 +742,108 @@ bool ResolveTiming(const Node& node, const Timing& parent, Timing* result) {
   return true;
 }
 
+bool HasText(const Node& node) {
+  return std::ranges::any_of(
+      node.text_segments,
+      [](const std::string& segment) { return !segment.empty(); });
+}
+
+std::optional<double> ParseOffset(const Node& node, std::string_view name,
+                                  const Timing& parameters) {
+  const std::string value = Attribute(node, name);
+  if (value.empty()) {
+    return std::nullopt;
+  }
+  const auto parsed =
+      ParseTime(value, parameters.nominal_frame_rate, parameters.frame_rate,
+                parameters.sub_frame_rate, parameters.tick_rate);
+  if (!parsed.has_value() || !std::isfinite(*parsed)) {
+    return std::nullopt;
+  }
+  return parsed;
+}
+
+absl::Status ResolveContainment(Node* node, const Timing& parameters,
+                                double implicit_begin, bool in_sequence);
+
+double ExplicitEnd(const Node& node, const Timing& parameters,
+                   double implicit_begin, double implicit_end) {
+  const std::optional<double> end_offset = ParseOffset(node, "end", parameters);
+  const std::optional<double> duration = ParseOffset(node, "dur", parameters);
+  if (end_offset.has_value() && duration.has_value()) {
+    return std::min(node.begin + *duration, implicit_begin + *end_offset);
+  }
+  if (duration.has_value()) {
+    return node.begin + *duration;
+  }
+  if (end_offset.has_value()) {
+    return implicit_begin + *end_offset;
+  }
+  return implicit_end;
+}
+
+absl::Status ResolveChildren(Node* node, const Timing& parameters,
+                             double* implicit_end) {
+  for (Node& child : node->children) {
+    const double child_begin = node->sequential ? *implicit_end : node->begin;
+    absl::Status status =
+        ResolveContainment(&child, parameters, child_begin, node->sequential);
+    if (!status.ok()) {
+      return status;
+    }
+    *implicit_end =
+        node->sequential ? child.end : std::max(*implicit_end, child.end);
+  }
+  return absl::OkStatus();
+}
+
+absl::Status ValidateTimeAttributes(const Node& node,
+                                    const Timing& parameters) {
+  for (const std::string_view attribute : {"begin", "end", "dur"}) {
+    if (!Attribute(node, attribute).empty() &&
+        !ParseOffset(node, attribute, parameters).has_value()) {
+      return Invalid("invalid TTML timing expression");
+    }
+  }
+  return absl::OkStatus();
+}
+
+absl::Status ResolveContainment(Node* node, const Timing& parameters,
+                                double implicit_begin, bool in_sequence) {
+  const std::string_view name = LocalName(node->name);
+  node->timed = true;
+  node->sequential = Attribute(*node, "timeContainer") == "seq";
+  absl::Status status = ValidateTimeAttributes(*node, parameters);
+  if (!status.ok()) {
+    return status;
+  }
+  node->begin =
+      implicit_begin + ParseOffset(*node, "begin", parameters).value_or(0.0);
+  if (!std::isfinite(node->begin)) {
+    return Invalid("invalid TTML timing expression");
+  }
+  const bool leaf = name == "br" || (name == "span" && node->children.empty() &&
+                                     HasText(*node));
+  double implicit_end = node->begin;
+  if (leaf) {
+    implicit_end = in_sequence ? node->begin : kIndefinite;
+  } else {
+    const bool accepts_text = name == "p" || name == "span";
+    if (!node->sequential && accepts_text && HasText(*node)) {
+      implicit_end = kIndefinite;
+    }
+    status = ResolveChildren(node, parameters, &implicit_end);
+    if (!status.ok()) {
+      return status;
+    }
+  }
+  node->end = ExplicitEnd(*node, parameters, implicit_begin, implicit_end);
+  if (std::isnan(node->end)) {
+    return Invalid("invalid TTML timing expression");
+  }
+  return absl::OkStatus();
+}
+
 bool PreserveSpace(const Node& node, bool inherited) {
   const auto space = node.attributes.find("xml:space");
   return space == node.attributes.end() ? inherited
@@ -713,15 +855,21 @@ struct TextFragment {
   bool preserve;
   bool ruby_text;
   bool line_break;
+  double begin;
+  double end;
 };
 
 struct RunStyle {
   std::optional<bool> bold;
   std::optional<bool> italic;
   std::optional<bool> underline;
+  std::optional<std::uint32_t> foreground;
+  std::optional<bool> display_none;
   std::optional<bool> right_to_left;
   std::optional<std::string_view> origin;
+  std::optional<std::array<Length, 2>> extent;
   std::optional<std::string_view> writing_mode;
+  std::optional<std::string_view> text_align;
 };
 
 void MergeStyle(const RunStyle& source, RunStyle* target) {
@@ -734,15 +882,117 @@ void MergeStyle(const RunStyle& source, RunStyle* target) {
   if (source.underline.has_value()) {
     target->underline = source.underline;
   }
+  if (source.foreground.has_value()) {
+    target->foreground = source.foreground;
+  }
+  if (source.display_none.has_value()) {
+    target->display_none = source.display_none;
+  }
   if (source.right_to_left.has_value()) {
     target->right_to_left = source.right_to_left;
   }
   if (source.origin.has_value()) {
     target->origin = source.origin;
   }
+  if (source.extent.has_value()) {
+    target->extent = source.extent;
+  }
   if (source.writing_mode.has_value()) {
     target->writing_mode = source.writing_mode;
   }
+  if (source.text_align.has_value()) {
+    target->text_align = source.text_align;
+  }
+}
+
+std::optional<std::uint32_t> ParseColourFunction(std::string_view value,
+                                                 bool with_alpha) {
+  if (!value.ends_with(')')) {
+    return std::nullopt;
+  }
+  value.remove_suffix(1);
+  const int channel_count = with_alpha ? 4 : 3;
+  std::uint32_t rgba = 0;
+  for (int index = 0; index < channel_count; ++index) {
+    const std::size_t comma = value.find(',');
+    const bool last = index == channel_count - 1;
+    if (last != (comma == std::string_view::npos)) {
+      return std::nullopt;
+    }
+    const std::string_view token =
+        absl::StripAsciiWhitespace(value.substr(0, comma));
+    std::uint32_t channel = 0;
+    const auto* first = std::to_address(token.begin());
+    const auto* end = std::to_address(token.end());
+    const auto result = std::from_chars(first, end, channel);
+    if (result.ec != std::errc{} || result.ptr != end || channel > 255U) {
+      return std::nullopt;
+    }
+    rgba = (rgba << 8U) | channel;
+    if (!last) {
+      value.remove_prefix(comma + 1);
+    }
+  }
+  if (!with_alpha) {
+    rgba = (rgba << 8U) | 0xFFU;
+  }
+  return std::rotr(rgba, 8);
+}
+
+std::optional<std::uint32_t> ParseColour(std::string_view value) {
+  value = absl::StripAsciiWhitespace(value);
+  if (value.starts_with('#')) {
+    value.remove_prefix(1);
+    if (value.size() != 6 && value.size() != 8) {
+      return std::nullopt;
+    }
+    std::uint32_t hex = 0;
+    const auto* first = std::to_address(value.begin());
+    const auto* end = std::to_address(value.end());
+    const auto result = std::from_chars(first, end, hex, 16);
+    if (result.ec != std::errc{} || result.ptr != end) {
+      return std::nullopt;
+    }
+    return value.size() == 8 ? std::rotr(hex, 8) : 0xFF000000U | hex;
+  }
+  if (value.starts_with("rgb(")) {
+    return ParseColourFunction(value.substr(4), false);
+  }
+  if (value.starts_with("rgba(")) {
+    return ParseColourFunction(value.substr(5), true);
+  }
+  constexpr auto kNamedColours =
+      std::to_array<std::pair<std::string_view, std::uint32_t>>({
+          {"aqua", 0xFF00FFFFU},    {"black", 0xFF000000U},
+          {"blue", 0xFF0000FFU},    {"cyan", 0xFF00FFFFU},
+          {"fuchsia", 0xFFFF00FFU}, {"gray", 0xFF808080U},
+          {"green", 0xFF008000U},   {"lime", 0xFF00FF00U},
+          {"magenta", 0xFFFF00FFU}, {"maroon", 0xFF800000U},
+          {"navy", 0xFF000080U},    {"olive", 0xFF808000U},
+          {"purple", 0xFF800080U},  {"red", 0xFFFF0000U},
+          {"silver", 0xFFC0C0C0U},  {"teal", 0xFF008080U},
+          {"transparent", 0U},      {"white", 0xFFFFFFFFU},
+          {"yellow", 0xFFFFFF00U},
+      });
+  for (const auto& [name, colour] : kNamedColours) {
+    if (absl::EqualsIgnoreCase(value, name)) {
+      return colour;
+    }
+  }
+  return std::nullopt;
+}
+
+std::optional<std::string_view> ParseTextAlign(std::string_view value) {
+  if (value == "left" || value == "start") {
+    return "start";
+  }
+  if (value == "right" || value == "end") {
+    return "end";
+  }
+  if (value == "center") {
+    return "center";
+  }
+  return std::nullopt;
 }
 
 void ApplyInlineStyle(const Node& node, RunStyle* style) {
@@ -750,13 +1000,28 @@ void ApplyInlineStyle(const Node& node, RunStyle* style) {
       origin != node.attributes.end()) {
     style->origin = origin->second;
   }
+  if (const auto extent = ParseRegionExtent(Attribute(node, "extent"));
+      extent.has_value()) {
+    style->extent = extent;
+  }
   if (const auto writing_mode = node.attributes.find("writingMode");
       writing_mode != node.attributes.end()) {
     style->writing_mode = writing_mode->second;
   }
+  if (const auto alignment = node.attributes.find("textAlign");
+      alignment != node.attributes.end()) {
+    if (const auto parsed = ParseTextAlign(alignment->second);
+        parsed.has_value()) {
+      style->text_align = parsed;
+    }
+  }
   const std::string direction = Attribute(node, "direction");
   if (!direction.empty()) {
     style->right_to_left = direction == "rtl";
+  }
+  const std::string display = Attribute(node, "display");
+  if (display == "none" || display == "auto") {
+    style->display_none = display == "none";
   }
   const std::string weight = Attribute(node, "fontWeight");
   if (weight == "bold" || weight == "normal") {
@@ -766,6 +1031,13 @@ void ApplyInlineStyle(const Node& node, RunStyle* style) {
   if (font_style == "italic" || font_style == "oblique" ||
       font_style == "normal") {
     style->italic = font_style != "normal";
+  }
+  if (const auto colour = node.attributes.find("color");
+      colour != node.attributes.end()) {
+    if (const auto foreground = ParseColour(colour->second);
+        foreground.has_value()) {
+      style->foreground = foreground;
+    }
   }
   const std::string decoration = Attribute(node, "textDecoration");
   std::string_view remaining = decoration;
@@ -786,6 +1058,16 @@ void ApplyInlineStyle(const Node& node, RunStyle* style) {
       break;
     }
     remaining.remove_prefix(end);
+  }
+}
+
+void ApplyRunStyle(const RunStyle& resolved, player::StyledTextRun* style) {
+  style->bold = resolved.bold.value_or(style->bold);
+  style->italic = resolved.italic.value_or(style->italic);
+  style->underline = resolved.underline.value_or(style->underline);
+  if (resolved.foreground.has_value()) {
+    style->foreground_argb = *resolved.foreground;
+    style->has_foreground_color = true;
   }
 }
 
@@ -815,11 +1097,35 @@ std::vector<std::string_view> StyleReferences(const Node& node) {
 class StyleResolver {
  public:
   absl::Status Initialize(const Node& root) {
+    pixel_extent_ = ParsePixelExtent(Attribute(root, "extent"));
     absl::Status status = IndexDefinitions(root);
     if (!status.ok()) {
       return status;
     }
     return ResolveDefinitions();
+  }
+
+  [[nodiscard]] std::optional<std::array<double, 2>> ResolveOrigin(
+      std::string_view value) const {
+    const auto lengths = ParseLengths(value);
+    return lengths.has_value() ? ResolvePercentages(*lengths) : std::nullopt;
+  }
+
+  [[nodiscard]] std::optional<std::array<double, 2>> ResolvePercentages(
+      const std::array<Length, 2>& lengths) const {
+    const auto& [x, y] = lengths;
+    if (!pixel_extent_.has_value() && (x.pixels || y.pixels)) {
+      return std::nullopt;
+    }
+    const auto [width, height] =
+        pixel_extent_.value_or(std::array{100.0, 100.0});
+    const auto percentage = [](const Length& length, double extent) {
+      if (length.pixels) {
+        return (std::clamp(length.value, 0.0, extent) / extent) * 100.0;
+      }
+      return std::clamp(length.value, 0.0, 100.0);
+    };
+    return std::array{percentage(x, width), percentage(y, height)};
   }
 
   absl::Status Resolve(const Node& node, RunStyle* resolved) const {
@@ -828,6 +1134,16 @@ class StyleResolver {
       return status;
     }
     ApplyInlineStyle(node, resolved);
+    const std::string_view name = LocalName(node.name);
+    if (name == "b" && !resolved->bold.has_value()) {
+      resolved->bold = true;
+    }
+    if (name == "i" && !resolved->italic.has_value()) {
+      resolved->italic = true;
+    }
+    if (name == "u" && !resolved->underline.has_value()) {
+      resolved->underline = true;
+    }
     return absl::OkStatus();
   }
 
@@ -846,37 +1162,6 @@ class StyleResolver {
       }
     }
     ApplyInlineStyle(node, resolved);
-    return absl::OkStatus();
-  }
-
-  absl::Status Apply(
-      const Node& node, player::StyledTextRun* style,
-      bool* right_to_left = nullptr,
-      std::optional<std::string_view>* writing_mode = nullptr) const {
-    const std::string_view name = LocalName(node.name);
-    style->bold = style->bold || name == "b";
-    style->italic = style->italic || name == "i";
-    style->underline = style->underline || name == "u";
-    RunStyle resolved;
-    absl::Status status = Resolve(node, &resolved);
-    if (!status.ok()) {
-      return status;
-    }
-    if (resolved.bold.has_value()) {
-      style->bold = *resolved.bold;
-    }
-    if (resolved.italic.has_value()) {
-      style->italic = *resolved.italic;
-    }
-    if (resolved.underline.has_value()) {
-      style->underline = *resolved.underline;
-    }
-    if (right_to_left != nullptr && resolved.right_to_left.has_value()) {
-      *right_to_left = *resolved.right_to_left;
-    }
-    if (writing_mode != nullptr && resolved.writing_mode.has_value()) {
-      *writing_mode = resolved.writing_mode;
-    }
     return absl::OkStatus();
   }
 
@@ -966,12 +1251,19 @@ class StyleResolver {
 
   std::map<std::string_view, std::size_t, std::less<>> index_;
   std::vector<Definition> definitions_;
+  std::optional<std::array<double, 2>> pixel_extent_;
 };
 
-using RegionMap = std::map<std::string_view, RunStyle, std::less<>>;
+struct Region {
+  RunStyle style;
+  Timing timing;
+  std::optional<std::array<double, 2>> extent;
+};
+
+using RegionMap = std::map<std::string_view, Region, std::less<>>;
 
 absl::Status IndexRegions(const Node& root, const StyleResolver& styles,
-                          RegionMap* regions) {
+                          const Timing& document_timing, RegionMap* regions) {
   std::vector<std::pair<const Node*, bool>> nodes{{&root, false}};
   while (!nodes.empty()) {
     const auto [node, in_layout] = nodes.back();
@@ -979,10 +1271,16 @@ absl::Status IndexRegions(const Node& root, const StyleResolver& styles,
     if (in_layout && LocalName(node->name) == "region") {
       const auto id = node->attributes.find("id");
       if (id != node->attributes.end() && !id->second.empty()) {
-        RunStyle resolved;
-        absl::Status status = styles.ResolveRegion(*node, &resolved);
+        Region resolved;
+        absl::Status status = styles.ResolveRegion(*node, &resolved.style);
         if (!status.ok()) {
           return status;
+        }
+        if (resolved.style.extent.has_value()) {
+          resolved.extent = styles.ResolvePercentages(*resolved.style.extent);
+        }
+        if (!ResolveTiming(*node, document_timing, &resolved.timing)) {
+          return Invalid("invalid TTML region timing expression");
         }
         regions->emplace(id->second, resolved);
       }
@@ -1000,42 +1298,58 @@ bool IsVertical(std::string_view mode) {
          mode == "tb-lr";
 }
 
+bool HasHiddenRegion(const Node& node, const RegionMap& regions) {
+  const auto reference = node.attributes.find("region");
+  if (reference == node.attributes.end()) {
+    return false;
+  }
+  const auto region = regions.find(reference->second);
+  return region != regions.end() && region->second.style.display_none == true;
+}
+
 absl::Status CollectText(const Node& node, std::vector<TextFragment>* fragments,
-                         const StyleResolver& styles,
+                         const StyleResolver& styles, const RegionMap& regions,
                          player::StyledTextRun style, bool preserve,
-                         bool ruby_text) {
+                         bool ruby_text, double begin, double end) {
   preserve = PreserveSpace(node, preserve);
   for (std::size_t index = 0; index < node.text_segments.size(); ++index) {
-    if (!node.text_segments[index].empty()) {
+    if (fragments != nullptr && !node.sequential &&
+        !node.text_segments[index].empty()) {
       style.text = node.text_segments[index];
-      fragments->push_back({style, preserve, ruby_text, false});
+      fragments->push_back({style, preserve, ruby_text, false, begin, end});
     }
     if (index == node.children.size()) {
       break;
     }
     const Node& child = node.children[index];
-    if (LocalName(child.name) == "br") {
-      player::StyledTextRun newline = style;
-      absl::Status status = styles.Apply(child, &newline);
-      if (!status.ok()) {
-        return status;
-      }
-      newline.text = "\n";
-      fragments->push_back({std::move(newline), true, ruby_text, true});
-      continue;
-    }
-    player::StyledTextRun child_style = style;
-    absl::Status status = styles.Apply(child, &child_style);
+    const std::string_view name = LocalName(child.name);
+    RunStyle resolved;
+    absl::Status status = styles.Resolve(child, &resolved);
     if (!status.ok()) {
       return status;
+    }
+    player::StyledTextRun child_style = style;
+    ApplyRunStyle(resolved, &child_style);
+    if (name == "br") {
+      if (fragments != nullptr && !node.sequential) {
+        child_style.text = "\n";
+        fragments->push_back({std::move(child_style), true, ruby_text, true,
+                              std::max(begin, child.begin),
+                              std::min(end, child.end)});
+      }
+      continue;
     }
     if (const auto language = child.attributes.find("lang");
         language != child.attributes.end()) {
       child_style.language = language->second;
     }
+    const bool hides_span = name == "span" && (resolved.display_none == true ||
+                                               HasHiddenRegion(child, regions));
     status =
-        CollectText(child, fragments, styles, std::move(child_style), preserve,
-                    ruby_text || Attribute(child, "ruby") == "text");
+        CollectText(child, hides_span ? nullptr : fragments, styles, regions,
+                    std::move(child_style), preserve,
+                    ruby_text || Attribute(child, "ruby") == "text",
+                    std::max(begin, child.begin), std::min(end, child.end));
     if (!status.ok()) {
       return status;
     }
@@ -1090,94 +1404,252 @@ void NormalizeText(std::vector<TextFragment>* fragments, player::TextCue* cue) {
   AppendTextFragments(fragments, cue);
 }
 
-absl::Status EmitParagraph(const Node& node, const Timing& timing,
-                           TtmlDocument* document,
-                           const TtmlParserOptions& options,
-                           const StyleResolver& styles, std::size_t* next_id,
-                           const std::string& region,
-                           const std::string& language, bool preserve,
-                           player::StyledTextRun style, bool right_to_left,
-                           const std::optional<std::string_view>& writing_mode,
-                           const RegionMap& regions) {
-  const auto end = timing.end.has_value() ? timing.end : options.implicit_end;
-  if (!end.has_value()) {
-    return Invalid("TTML paragraph has no resolved end time");
+void ApplyCueOrigin(const StyleResolver& styles,
+                    const std::optional<std::string_view>& origin,
+                    player::TextCue* cue) {
+  if (!origin.has_value()) {
+    return;
   }
-  if (!timing.end.has_value() && timing.begin >= *end) {
-    return absl::OkStatus();
+  const auto parsed_origin = styles.ResolveOrigin(*origin);
+  if (!parsed_origin.has_value()) {
+    return;
   }
-  if (document->text_cues.size() >= options.max_cues) {
-    return Invalid("TTML cue count limit exceeded");
+  const auto [x, y] = *parsed_origin;
+  cue->position = cue->vertical ? y : x;
+  cue->line = cue->vertical ? x : y;
+  cue->position_alignment = "line-left";
+  cue->line_alignment = "start";
+  cue->snap_to_lines = false;
+}
+
+bool CarriesContent(const TextFragment& fragment) {
+  if (fragment.line_break) {
+    return false;
   }
-  if (*end < timing.begin) {
-    return Invalid("TTML paragraph ends before it begins");
+  if (fragment.preserve) {
+    return !fragment.run.text.empty();
   }
-  player::TextCue cue;
-  cue.id = ++*next_id;
-  cue.start_time = timing.begin + options.sample_time_offset;
-  cue.end_time = *end + options.sample_time_offset;
-  if (!std::isfinite(cue.start_time) || !std::isfinite(cue.end_time)) {
-    return Invalid("invalid TTML timing expression");
-  }
-  cue.region = region;
-  cue.right_to_left = right_to_left;
-  RunStyle layout;
-  const auto found = regions.find(region);
-  if (found != regions.end()) {
-    layout = found->second;
-  }
-  if (writing_mode.has_value()) {
-    layout.writing_mode = writing_mode;
-  }
-  RunStyle paragraph;
-  absl::Status status = styles.Resolve(node, &paragraph);
-  if (!status.ok()) {
-    return status;
-  }
-  if (paragraph.origin.has_value()) {
-    layout.origin = paragraph.origin;
-  }
-  if (layout.writing_mode.has_value()) {
-    cue.vertical = IsVertical(*layout.writing_mode);
-  }
-  if (layout.origin.has_value()) {
-    const auto parsed_origin = ParseOrigin(*layout.origin);
-    if (parsed_origin.has_value()) {
-      cue.position = std::clamp(
-          cue.vertical ? (*parsed_origin)[1] : (*parsed_origin)[0], 0.0, 100.0);
-      cue.line = std::clamp(
-          cue.vertical ? (*parsed_origin)[0] : (*parsed_origin)[1], 0.0, 100.0);
-      cue.position_alignment = "line-left";
-      cue.line_alignment = "start";
-      cue.snap_to_lines = false;
+  return !std::ranges::all_of(fragment.run.text, IsXmlSpace);
+}
+
+constexpr std::size_t kMaxSliceWork = 400000;
+constexpr std::size_t kMaxRunsPerNode = 4;
+
+struct EmitState {
+  std::size_t next_id = 0;
+  std::size_t emitted_runs = 0;
+};
+
+std::vector<double> SliceBoundaries(const std::vector<TextFragment>& fragments,
+                                    double begin, double end) {
+  std::vector<double> boundaries{begin, end};
+  for (const TextFragment& fragment : fragments) {
+    for (const double time : {fragment.begin, fragment.end}) {
+      if (time > begin && time < end) {
+        boundaries.push_back(time);
+      }
     }
   }
-  style.language = language;
-  std::vector<TextFragment> fragments;
-  status =
-      CollectText(node, &fragments, styles, std::move(style), preserve, false);
-  if (!status.ok()) {
-    return status;
+  std::ranges::sort(boundaries);
+  boundaries.erase(std::ranges::unique(boundaries).begin(), boundaries.end());
+  return boundaries;
+}
+
+std::optional<double> ContentEnd(const std::vector<TextFragment>& fragments) {
+  double content_end = -kIndefinite;
+  for (const TextFragment& fragment : fragments) {
+    if (CarriesContent(fragment)) {
+      content_end = std::max(content_end, fragment.end);
+    }
   }
-  NormalizeText(&fragments, &cue);
-  if (!cue.runs.empty()) {
-    document->text_cues.push_back(std::move(cue));
+  if (!std::isfinite(content_end)) {
+    return std::nullopt;
+  }
+  return content_end;
+}
+
+struct Interval {
+  double begin;
+  double end;
+};
+
+bool SliceHolds(const TextFragment& fragment, double begin, double end) {
+  return fragment.begin <= begin && end <= fragment.end;
+}
+
+absl::Status EmitSlices(const std::vector<TextFragment>& fragments,
+                        const player::TextCue& cue, Interval interval,
+                        TtmlDocument* document,
+                        const TtmlParserOptions& options, EmitState* state) {
+  const std::vector<double> boundaries =
+      SliceBoundaries(fragments, interval.begin, interval.end);
+  if (boundaries.size() > 2 &&
+      (boundaries.size() - 1) * fragments.size() > kMaxSliceWork) {
+    return Invalid("TTML paragraph timing is too complex");
+  }
+  for (std::size_t slice = 0; slice + 1 < boundaries.size(); ++slice) {
+    std::vector<TextFragment> active;
+    for (const TextFragment& fragment : fragments) {
+      if (SliceHolds(fragment, boundaries[slice], boundaries[slice + 1])) {
+        active.push_back(fragment);
+      }
+    }
+    player::TextCue slice_cue = cue;
+    NormalizeText(&active, &slice_cue);
+    if (slice_cue.runs.empty()) {
+      continue;
+    }
+    state->emitted_runs += slice_cue.runs.size();
+    if (state->emitted_runs > options.max_nodes * kMaxRunsPerNode) {
+      return Invalid("TTML text run limit exceeded");
+    }
+    if (document->text_cues.size() >= options.max_cues) {
+      return Invalid("TTML cue count limit exceeded");
+    }
+    slice_cue.id = ++state->next_id;
+    slice_cue.start_time = boundaries[slice] + options.sample_time_offset;
+    slice_cue.end_time = boundaries[slice + 1] + options.sample_time_offset;
+    if (!std::isfinite(slice_cue.start_time) ||
+        !std::isfinite(slice_cue.end_time)) {
+      return Invalid("invalid TTML timing expression");
+    }
+    document->text_cues.push_back(std::move(slice_cue));
   }
   return absl::OkStatus();
 }
 
-absl::Status Walk(const Node& node, const Timing& parent,
-                  TtmlDocument* document, const TtmlParserOptions& options,
-                  const StyleResolver& styles, std::size_t* next_id,
-                  std::string region, std::string language, bool preserve,
-                  player::StyledTextRun style, bool right_to_left,
-                  std::optional<std::string_view> writing_mode,
-                  const RegionMap& regions) {
-  Timing timing;
-  if (!ResolveTiming(node, parent, &timing)) {
+player::TextCue MakeCue(const std::string& region, const RunStyle& layout,
+                        const std::array<double, 2>& extent,
+                        bool region_writes_right_to_left,
+                        const std::optional<std::string_view>& origin,
+                        const StyleResolver& styles) {
+  player::TextCue cue;
+  cue.region = region;
+  cue.right_to_left =
+      layout.right_to_left.value_or(region_writes_right_to_left);
+  if (layout.writing_mode.has_value()) {
+    cue.vertical = IsVertical(*layout.writing_mode);
+  }
+  cue.size = cue.vertical ? extent[1] : extent[0];
+  cue.size_is_region_extent = true;
+  cue.alignment = layout.text_align.value_or("start");
+  cue.position_alignment = "center";
+  ApplyCueOrigin(styles, origin, &cue);
+  return cue;
+}
+
+struct ParagraphWindow {
+  double begin;
+  double sample_time_offset;
+  bool clipped;
+
+  [[nodiscard]] bool Skips(double end) const { return begin >= end && clipped; }
+
+  [[nodiscard]] bool IsFinite(double end) const {
+    return std::isfinite(begin + sample_time_offset) &&
+           std::isfinite(end + sample_time_offset);
+  }
+};
+
+absl::Status EmitParagraph(const Node& node, const Timing& timing,
+                           TtmlDocument* document,
+                           const TtmlParserOptions& options,
+                           const StyleResolver& styles, EmitState* state,
+                           const std::string& region,
+                           const std::string& language, bool preserve,
+                           const RunStyle& content_style,
+                           const std::optional<std::string_view>& origin,
+                           const RegionMap& regions, bool visible) {
+  if (timing.end.has_value() && *timing.end < timing.begin) {
+    return absl::OkStatus();
+  }
+  double begin = timing.begin;
+  auto end = timing.end.has_value() ? timing.end : options.implicit_end;
+  RunStyle layout;
+  std::array extent{100.0, 100.0};
+  const auto found = regions.find(region);
+  if (found != regions.end()) {
+    layout = found->second.style;
+    extent = found->second.extent.value_or(extent);
+    const Timing& region_timing = found->second.timing;
+    begin = std::max(begin, region_timing.begin);
+    if (region_timing.end.has_value() &&
+        (!end.has_value() || *region_timing.end < *end)) {
+      end = region_timing.end;
+    }
+  }
+  const bool region_hidden = layout.display_none == true;
+  const bool region_writes_right_to_left =
+      layout.writing_mode == "rltb" || layout.writing_mode == "rl";
+  const auto cue_origin = origin.has_value() ? origin : layout.origin;
+  MergeStyle(content_style, &layout);
+  player::StyledTextRun style;
+  ApplyRunStyle(layout, &style);
+  const bool shown = visible && !region_hidden;
+  const ParagraphWindow window{
+      .begin = begin,
+      .sample_time_offset = options.sample_time_offset,
+      .clipped = found != regions.end() || !timing.end.has_value()};
+  if (!shown) {
+    if (!end.has_value()) {
+      return Invalid("TTML paragraph has no resolved end time");
+    }
+    if (window.Skips(*end)) {
+      return absl::OkStatus();
+    }
+    if (!window.IsFinite(*end)) {
+      return Invalid("invalid TTML timing expression");
+    }
+    return CollectText(node, nullptr, styles, regions, std::move(style),
+                       preserve, false, node.begin, node.end);
+  }
+  const player::TextCue cue = MakeCue(
+      region, layout, extent, region_writes_right_to_left, cue_origin, styles);
+  style.language = language;
+  std::vector<TextFragment> fragments;
+  absl::Status status =
+      CollectText(node, &fragments, styles, regions, std::move(style), preserve,
+                  false, node.begin, node.end);
+  if (!status.ok()) {
+    return status;
+  }
+  if (!end.has_value()) {
+    end = ContentEnd(fragments);
+    if (!end.has_value()) {
+      return Invalid("TTML paragraph has no resolved end time");
+    }
+  }
+  if (window.Skips(*end)) {
+    return absl::OkStatus();
+  }
+  if (!window.IsFinite(*end)) {
     return Invalid("invalid TTML timing expression");
   }
-  if (LocalName(node.name) == "region") {
+  return EmitSlices(fragments, cue, {.begin = begin, .end = *end}, document,
+                    options, state);
+}
+
+absl::Status Walk(const Node& node, const Timing& parent,
+                  TtmlDocument* document, const TtmlParserOptions& options,
+                  const StyleResolver& styles, EmitState* state,
+                  std::string region, std::string language, bool preserve,
+                  RunStyle content_style, const RegionMap& regions,
+                  bool visible) {
+  Timing timing = parent;
+  const std::string_view name = LocalName(node.name);
+  if (node.timed) {
+    if (name == "p" && node.end < node.begin) {
+      return Invalid("TTML paragraph ends before it begins");
+    }
+    timing.begin = node.begin;
+    timing.end = std::isfinite(node.end) ? std::optional<double>(node.end)
+                                         : std::nullopt;
+    if (parent.end.has_value() &&
+        (!timing.end.has_value() || *timing.end > *parent.end)) {
+      timing.end = parent.end;
+    }
+  }
+  if (name == "region") {
     region = Attribute(node, "id");
   } else if (const auto region_attr = node.attributes.find("region");
              region_attr != node.attributes.end()) {
@@ -1188,20 +1660,25 @@ absl::Status Walk(const Node& node, const Timing& parent,
     language = language_attr->second;
   }
   preserve = PreserveSpace(node, preserve);
-  absl::Status style_status =
-      styles.Apply(node, &style, &right_to_left, &writing_mode);
+  RunStyle resolved;
+  absl::Status style_status = styles.Resolve(node, &resolved);
   if (!style_status.ok()) {
     return style_status;
   }
-  if (LocalName(node.name) == "p") {
-    return EmitParagraph(node, timing, document, options, styles, next_id,
-                         region, language, preserve, std::move(style),
-                         right_to_left, writing_mode, regions);
+  const bool hides_content =
+      resolved.display_none == true &&
+      (name == "body" || name == "div" || name == "p" || name == "span");
+  visible = visible && !hides_content;
+  MergeStyle(resolved, &content_style);
+  if (name == "p") {
+    return EmitParagraph(node, timing, document, options, styles, state, region,
+                         language, preserve, content_style, resolved.origin,
+                         regions, visible);
   }
   for (const Node& child : node.children) {
     absl::Status status =
-        Walk(child, timing, document, options, styles, next_id, region,
-             language, preserve, style, right_to_left, writing_mode, regions);
+        Walk(child, timing, document, options, styles, state, region, language,
+             preserve, content_style, regions, visible);
     if (!status.ok()) {
       return status;
     }
@@ -1247,14 +1724,22 @@ absl::StatusOr<TtmlDocument> ParseTtml(std::string_view document,
   if (!status.ok()) {
     return status;
   }
+  for (Node& child : root->children) {
+    if (LocalName(child.name) == "body") {
+      status = ResolveContainment(&child, *timing, 0.0, false);
+      if (!status.ok()) {
+        return status;
+      }
+    }
+  }
   RegionMap regions;
-  status = IndexRegions(*root, styles, &regions);
+  status = IndexRegions(*root, styles, *timing, &regions);
   if (!status.ok()) {
     return status;
   }
-  std::size_t next_id = 0;
-  status = Walk(*root, *timing, &result, options, styles, &next_id, {}, {},
-                false, {}, false, std::nullopt, regions);
+  EmitState state;
+  status = Walk(*root, *timing, &result, options, styles, &state, {}, {}, false,
+                {}, regions, true);
   if (!status.ok()) {
     return status;
   }

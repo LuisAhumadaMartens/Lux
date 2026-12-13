@@ -1306,7 +1306,9 @@ bool SegmentFetcher::Impl::PlanMedia(StreamKind kind, Stream& stream,
   const LoadWindow window = deps_.policy->WindowFor(kind);
   for (;;) {
     const QueueTotals totals = TotalsOf(stream);
-    if (totals.media_items >= config_.max_queued_segments_per_stream) {
+    if (totals.media_items >=
+        std::min(window.max_queued_segments,
+                 config_.max_queued_segments_per_stream)) {
       break;
     }
     const auto position = LocateNext(index, stream.frontier);
@@ -1938,11 +1940,18 @@ void SegmentFetcher::Impl::RecordTransferSample(
   }
   ReportResponseHints(kind, request);
   request.metered = false;
+  std::optional<abr::LinkInterval> network;
+  if (metrics.network_interval.has_value()) {
+    network = abr::LinkInterval{.start = metrics.network_interval->start,
+                                .end = metrics.network_interval->end};
+  }
   const std::optional<abr::LinkSample> link = link_meter_.OnComplete(
       id, abr::LinkTransferTiming{.request_start = metrics.request_start,
                                   .response_start = metrics.response_start,
                                   .completion = metrics.completion,
-                                  .cache_hit = metrics.cache_hit});
+                                  .cache_hit = metrics.cache_hit,
+                                  .coarse_timing = metrics.coarse_timing,
+                                  .network_interval = network});
   if (deps_.timing == nullptr || !link.has_value()) {
     return;
   }

@@ -101,14 +101,14 @@ add_test(NAME lux_cli_headless_display_size
 set_tests_properties(lux_cli_headless_display_size PROPERTIES
   LABELS "cli_integration")
 
-if(APPLE)
-  foreach(_codec IN ITEMS h264 hevc)
-    add_test(NAME lux_cli_headless_videotoolbox_${_codec}
+if(APPLE AND LUX_FFMPEG_PATENT_DECODERS)
+  foreach(_fixture IN ITEMS h264 hevc hevc_main10 av1 av1_main10)
+    add_test(NAME lux_cli_headless_videotoolbox_${_fixture}
       COMMAND "${Python3_EXECUTABLE}"
         "${CMAKE_CURRENT_SOURCE_DIR}/cli_hardware_decode_test.py"
         "$<TARGET_FILE:lux-cli>"
-        "${PROJECT_SOURCE_DIR}/test/fixtures/decode" "${_codec}")
-    set_tests_properties(lux_cli_headless_videotoolbox_${_codec} PROPERTIES
+        "${PROJECT_SOURCE_DIR}/test/fixtures/decode" "${_fixture}")
+    set_tests_properties(lux_cli_headless_videotoolbox_${_fixture} PROPERTIES
       LABELS "cli_integration"
       SKIP_RETURN_CODE 77
       TIMEOUT 90)

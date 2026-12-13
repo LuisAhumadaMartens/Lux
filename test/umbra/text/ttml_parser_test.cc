@@ -32,6 +32,54 @@ TEST(TtmlParserTest, ParsesOffsetTimesAndStyledText) {
   EXPECT_TRUE(cue.runs[1].italic);
 }
 
+TEST(TtmlParserTest, InheritsForegroundFromContentThenRegion) {
+  const auto parsed = ParseTtml(
+      "<tt><head><styling>"
+      "<style id='base' color='red'/><style id='chained' style='base'/>"
+      "<style id='local' color='black'/>"
+      "</styling><layout><region id='main' style='local'>"
+      "<style color='NaVy'/></region></layout></head>"
+      "<body><div region='main'><p dur='1s'>Region</p>"
+      "<p dur='1s' style='local chained'>Reference"
+      "<span style='chained' color='rgba( 1 , 2 , 3 , 4 )'>Inline</span>"
+      "<span color='#FFFFFF'>White</span>"
+      "<span color='transparent'>Clear</span></p>"
+      "<div color='lime'><p dur='1s'>Ancestor</p></div>"
+      "</div><div><p dur='1s'>Default</p></div></body></tt>");
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_EQ(parsed->text_cues.size(), 4U);
+  EXPECT_TRUE(parsed->text_cues[0].runs.front().has_foreground_color);
+  EXPECT_EQ(parsed->text_cues[0].runs.front().foreground_argb, 0xFF000080U);
+  const auto& runs = parsed->text_cues[1].runs;
+  ASSERT_EQ(runs.size(), 4U);
+  EXPECT_EQ(runs[0].foreground_argb, 0xFFFF0000U);
+  EXPECT_EQ(runs[1].foreground_argb, 0x04010203U);
+  EXPECT_TRUE(runs[2].has_foreground_color);
+  EXPECT_EQ(runs[2].foreground_argb, 0xFFFFFFFFU);
+  EXPECT_TRUE(runs[3].has_foreground_color);
+  EXPECT_EQ(runs[3].foreground_argb, 0U);
+  EXPECT_EQ(parsed->text_cues[2].runs.front().foreground_argb, 0xFF00FF00U);
+  EXPECT_FALSE(parsed->text_cues[3].runs.front().has_foreground_color);
+}
+
+TEST(TtmlParserTest, InvalidForegroundDoesNotClearInheritedStyle) {
+  constexpr std::array<std::string_view, 10> invalid = {
+      "#123",      "#ff0000tail", "rgb(-1,0,0)", "rgb(256,0,0)",
+      "rgb(1,2)",  "rgb(1,2,3,)", "rgba(1,2,3)", "rgba(1,2,3,0.5)",
+      "rgb(1,,3)", "orange"};
+  for (const std::string_view value : invalid) {
+    SCOPED_TRACE(value);
+    const std::string input = "<tt><body color='aqua'><p dur='1s' color='" +
+                              std::string(value) + "'>Text</p></body></tt>";
+    const auto parsed = ParseTtml(input);
+    ASSERT_TRUE(parsed.ok()) << parsed.status();
+    ASSERT_EQ(parsed->text_cues.size(), 1U);
+    const auto& run = parsed->text_cues.front().runs.front();
+    EXPECT_TRUE(run.has_foreground_color);
+    EXPECT_EQ(run.foreground_argb, 0xFF00FFFFU);
+  }
+}
+
 TEST(TtmlParserTest, RejectsInvalidOffsetTimeExpressions) {
   constexpr std::array<std::string_view, 9> invalid = {
       "1", "-1s", "+1s", "1e2s", "1E2ms", ".5s", "1.s", "1  s", "1ss"};
@@ -213,6 +261,77 @@ TEST(TtmlParserTest, InheritsPropertiesAbsentFromReferencedStyles) {
   EXPECT_TRUE(runs[2].bold);
 }
 
+TEST(TtmlParserTest, OmitsHiddenContentBeforeCollapsingWhitespace) {
+  constexpr std::string_view kDocument = R"ttml(
+    <tt xmlns="http://www.w3.org/ns/ttml" xmlns:tts="http://www.w3.org/ns/ttml#styling">
+      <head>
+        <styling>
+          <style xml:id="hidden" tts:display="none"/>
+          <style xml:id="chained" style="hidden"/>
+          <style xml:id="shown" tts:display="auto"/>
+        </styling>
+        <layout>
+          <region xml:id="hidden-region"><style style="chained"/></region>
+          <region xml:id="shown-region"/>
+        </layout>
+      </head>
+      <body dur="4s" region="shown-region">
+        <div style="chained"><p tts:display="auto">Hidden division</p></div>
+        <div>
+          <p region="hidden-region">Hidden region <span region="shown-region">Hidden child</span></p>
+          <p style="shown chained">Hidden by last reference</p>
+          <p style="chained" tts:display="auto">First <span style="chained">
+            <span tts:display="auto">Hidden span</span><br/>
+          </span><span region="hidden-region">
+            Hidden region <span region="shown-region">Hidden child</span>
+          </span> second</p>
+          <p style="chained shown">Third</p>
+        </div>
+      </body>
+    </tt>)ttml";
+  const auto parsed = ParseTtml(kDocument);
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_EQ(parsed->text_cues.size(), 2);
+  std::string text;
+  for (const auto& run : parsed->text_cues[0].runs) {
+    text += run.text;
+  }
+  EXPECT_EQ(text, "First second");
+  ASSERT_EQ(parsed->text_cues[1].runs.size(), 1);
+  EXPECT_EQ(parsed->text_cues[1].runs[0].text, "Third");
+}
+
+TEST(TtmlParserTest, OmitsHiddenBodyEvenWhenParagraphUsesAuto) {
+  const auto parsed = ParseTtml(R"ttml(
+    <tt xmlns="http://www.w3.org/ns/ttml" xmlns:tts="http://www.w3.org/ns/ttml#styling">
+      <body tts:display="none">
+        <div><p dur="1s" tts:display="auto">Hidden body</p></div>
+      </body>
+    </tt>)ttml");
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  EXPECT_TRUE(parsed->text_cues.empty());
+}
+
+TEST(TtmlParserTest, RejectsInvalidTimingAndStylesInHiddenContent) {
+  constexpr std::array<std::string_view, 4> invalid = {
+      "<tt><body display='none'><p begin='invalid' dur='1s'>x</p></body></tt>",
+      "<tt><body><p display='none' begin='2s' end='1s'>x</p></body></tt>",
+      "<tt><body><p dur='1s'>x<span display='none'><span style='missing'/>"
+      "</span></p></body></tt>",
+      "<tt><head><layout><region xml:id='r' display='none'/></layout></head>"
+      "<body region='r'><p dur='1s'>x<span style='missing'/></p></body></tt>"};
+  for (const auto input : invalid) {
+    EXPECT_FALSE(ParseTtml(input).ok()) << input;
+  }
+  const std::string input = "<tt><body><p display='none' begin='1" +
+                            std::string(308, '0') +
+                            "s' dur='1s'>x</p></body></tt>";
+  ASSERT_TRUE(ParseTtml(input).ok());
+  TtmlParserOptions options;
+  options.sample_time_offset = 1e308;
+  EXPECT_FALSE(ParseTtml(input, options).ok());
+}
+
 TEST(TtmlParserTest, ResolvesAndInheritsParagraphDirection) {
   const auto parsed = ParseTtml(
       "<tt xmlns:tts='http://www.w3.org/ns/ttml#styling'><head><styling>"
@@ -251,6 +370,56 @@ TEST(TtmlParserTest, ParagraphDirectionDefaultsAndDoesNotLeakAcrossSiblings) {
   EXPECT_TRUE(parsed->text_cues[1].right_to_left);
   EXPECT_FALSE(parsed->text_cues[2].right_to_left);
   EXPECT_TRUE(parsed->text_cues[3].right_to_left);
+  EXPECT_FALSE(parsed->text_cues[4].right_to_left);
+}
+
+TEST(TtmlParserTest, ResolvesParagraphAlignmentIndependentlyOfPosition) {
+  const auto parsed = ParseTtml(
+      "<tt><head><styling><style xml:id='base' textAlign='left'/>"
+      "<style xml:id='chain' style='base' textAlign='center'/>"
+      "</styling><layout><region xml:id='r' style='base' origin='20% 30%'>"
+      "<style textAlign='right'/></region></layout></head>"
+      "<body><p region='r' dur='1s'>region</p>"
+      "<div style='chain'><p region='r' dur='1s'>ancestor</p>"
+      "<p region='r' style='chain' textAlign='left' dur='1s'>inline</p>"
+      "<p textAlign='invalid' dur='1s'>inherited</p></div>"
+      "<p dur='1s'>default</p></body></tt>");
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_EQ(parsed->text_cues.size(), 5U);
+  const auto& cues = parsed->text_cues;
+  EXPECT_EQ(cues[0].alignment, "end");
+  EXPECT_EQ(cues[1].alignment, "center");
+  EXPECT_EQ(cues[2].alignment, "start");
+  EXPECT_EQ(cues[3].alignment, "center");
+  EXPECT_EQ(cues[4].alignment, "start");
+  EXPECT_EQ(cues[0].position_alignment, "line-left");
+  EXPECT_DOUBLE_EQ(cues[0].position, 20.0);
+  EXPECT_DOUBLE_EQ(cues[0].line, 30.0);
+  EXPECT_EQ(cues[4].position_alignment, "center");
+}
+
+TEST(TtmlParserTest, ContentDirectionOverridesRegionDirection) {
+  const auto parsed = ParseTtml(
+      "<tt><head><layout>"
+      "<region xml:id='rtl' writingMode='rltb'/>"
+      "<region xml:id='ltr' writingMode='rl' direction='ltr'/>"
+      "</layout></head><body>"
+      "<div region='rtl'>"
+      "<p dur='1s'>regional default</p>"
+      "<p dur='1s' direction='ltr'>paragraph override</p>"
+      "</div>"
+      "<div region='rtl' direction='ltr'>"
+      "<p dur='1s'>ancestor override</p>"
+      "</div>"
+      "<p dur='1s' region='ltr'>explicit region direction</p>"
+      "<p dur='1s'>default direction</p>"
+      "</body></tt>");
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_EQ(parsed->text_cues.size(), 5U);
+  EXPECT_TRUE(parsed->text_cues[0].right_to_left);
+  EXPECT_FALSE(parsed->text_cues[1].right_to_left);
+  EXPECT_FALSE(parsed->text_cues[2].right_to_left);
+  EXPECT_FALSE(parsed->text_cues[3].right_to_left);
   EXPECT_FALSE(parsed->text_cues[4].right_to_left);
 }
 
@@ -428,6 +597,28 @@ TEST(TtmlParserTest, RejectsInvalidEndOrDurationWhenBothSpecified) {
   EXPECT_FALSE(ParseTtml("<tt><body><p end='invalid' dur='2s'>x</p>"
                          "</body></tt>")
                    .ok());
+}
+
+TEST(TtmlParserTest, IntersectsRegionAndImplicitEndBeforeAddingSampleOffset) {
+  constexpr std::string_view input =
+      "<tt tickRate='10'><head><layout>"
+      "<region xml:id='r' begin='20t' dur='5s'/>"
+      "</layout></head><body region='r'>"
+      "<p end='2s'>before</p>"
+      "<p begin='7s' dur='1s'>after</p>"
+      "<p>visible</p>"
+      "</body></tt>";
+  TtmlParserOptions options;
+  options.implicit_end = 5.0;
+  options.sample_time_offset = 10.0;
+  options.max_cues = 1;
+  const auto parsed = ParseTtml(input, options);
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_EQ(parsed->text_cues.size(), 1U);
+  EXPECT_DOUBLE_EQ(parsed->text_cues.front().start_time, 12.0);
+  EXPECT_DOUBLE_EQ(parsed->text_cues.front().end_time, 15.0);
+  ASSERT_EQ(parsed->text_cues.front().runs.size(), 1U);
+  EXPECT_EQ(parsed->text_cues.front().runs.front().text, "visible");
 }
 
 TEST(TtmlParserTest, AppliesFrameAndTickRates) {
@@ -675,6 +866,82 @@ TEST(TtmlParserTest, ValidatesSupportedRegionOriginsAndWritingModes) {
   EXPECT_DOUBLE_EQ(parsed->text_cues[0].line, 0);
 }
 
+TEST(TtmlParserTest, ResolvesMixedUnitOriginsAgainstRootPixelExtent) {
+  const auto parsed = ParseTtml(
+      "<tt tts:extent='400px 200px'><head><layout>"
+      "<region xml:id='r' tts:origin='100px 60%' tts:writingMode='tbrl' "
+      "tts:extent='20px 30px'/></layout></head><body region='r'>"
+      "<p dur='1s'>mixed</p><p dur='1s' tts:origin='-10px 300px'>clamped</p>"
+      "</body></tt>");
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_EQ(parsed->text_cues.size(), 2U);
+  const auto& mixed = parsed->text_cues[0];
+  EXPECT_TRUE(mixed.vertical);
+  EXPECT_FALSE(mixed.snap_to_lines);
+  EXPECT_DOUBLE_EQ(mixed.position, 60);
+  EXPECT_DOUBLE_EQ(mixed.line, 25);
+  EXPECT_DOUBLE_EQ(mixed.size, 15);
+  const auto& clamped = parsed->text_cues[1];
+  EXPECT_FALSE(clamped.snap_to_lines);
+  EXPECT_DOUBLE_EQ(clamped.position, 100);
+  EXPECT_DOUBLE_EQ(clamped.line, 0);
+}
+
+TEST(TtmlParserTest, AppliesOnlyTheRegionsInlineExtent) {
+  const auto parsed = ParseTtml(
+      "<tt tts:extent='400px 200px'><head><styling>"
+      "<style xml:id='base' tts:extent='50% 30%'/>"
+      "<style xml:id='chained' style='base'/>"
+      "</styling><layout>"
+      "<region xml:id='mixed' style='chained' tts:writingMode='tbrl'>"
+      "<style tts:extent='100px 40%'/></region>"
+      "<region xml:id='full' style='chained' tts:extent='auto'/>"
+      "<region xml:id='invalid' style='chained' tts:extent='20% -25%'/>"
+      "<region xml:id='large' tts:extent='250% 50%'/>"
+      "</layout></head><body region='mixed'><div>"
+      "<p dur='1s'>vertical</p>"
+      "<p dur='1s' tts:writingMode='lrtb' tts:extent='75% 75%'>horizontal</p>"
+      "<p dur='1s' region='full'>auto</p>"
+      "<p dur='1s' region='invalid'>invalid override</p>"
+      "<p dur='1s' region='large'>clamped</p>"
+      "</div></body></tt>");
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_EQ(parsed->text_cues.size(), 5U);
+  EXPECT_DOUBLE_EQ(parsed->text_cues[0].size, 40);
+  EXPECT_DOUBLE_EQ(parsed->text_cues[1].size, 25);
+  EXPECT_DOUBLE_EQ(parsed->text_cues[2].size, 100);
+  EXPECT_DOUBLE_EQ(parsed->text_cues[3].size, 50);
+  EXPECT_DOUBLE_EQ(parsed->text_cues[4].size, 100);
+  for (const auto& cue : parsed->text_cues) {
+    EXPECT_TRUE(cue.size_is_region_extent);
+  }
+}
+
+TEST(TtmlParserTest, RequiresPositivePixelExtentForPixelOrigins) {
+  for (const std::string_view extent :
+       {"auto", "400px 0px", "-400px 200px", "400px 100%", "400px 200px 1px"}) {
+    const auto parsed =
+        ParseTtml("<tt tts:extent='" + std::string(extent) +
+                  "'><body><p dur='1s' tts:origin='100px 10%'>pixel</p>"
+                  "<p dur='1s' tts:origin='0% 0%'>percentage</p></body></tt>");
+    ASSERT_TRUE(parsed.ok()) << parsed.status();
+    ASSERT_EQ(parsed->text_cues.size(), 2U);
+    EXPECT_TRUE(parsed->text_cues[0].snap_to_lines) << extent;
+    EXPECT_FALSE(parsed->text_cues[1].snap_to_lines) << extent;
+    EXPECT_DOUBLE_EQ(parsed->text_cues[1].position, 0) << extent;
+    EXPECT_DOUBLE_EQ(parsed->text_cues[1].line, 0) << extent;
+  }
+}
+
+TEST(TtmlParserTest, RequiresRootPixelDimensionsForPixelRegionExtents) {
+  const auto parsed = ParseTtml(
+      "<tt><head><layout><region xml:id='r' tts:extent='100px 40%'/>"
+      "</layout></head><body region='r'><p dur='1s'>default</p></body></tt>");
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_EQ(parsed->text_cues.size(), 1U);
+  EXPECT_DOUBLE_EQ(parsed->text_cues[0].size, 100);
+}
+
 TEST(TtmlParserTest, RejectsInvalidRegionStyleReferencesAndDuplicateIds) {
   for (const std::string_view input :
        {"<tt><head><layout><region xml:id='r' style='missing'/></layout>"
@@ -805,6 +1072,115 @@ TEST(TtmlParserTest, AppliesSampleTimeOffset) {
   ASSERT_EQ(parsed->text_cues.size(), 1U);
   EXPECT_DOUBLE_EQ(parsed->text_cues[0].start_time, 9.0);
   EXPECT_DOUBLE_EQ(parsed->text_cues[0].end_time, 11.0);
+}
+
+std::string RunText(const player::TextCue& cue) {
+  std::string text;
+  for (const auto& run : cue.runs) {
+    text += run.text;
+  }
+  return text;
+}
+
+TEST(TtmlParserTest, ChainsSequenceChildrenFromThePreviousEnd) {
+  const auto parsed = ParseTtml(
+      "<tt><body><div timeContainer='seq' begin='1s'>"
+      "<p dur='2s'>a</p><p begin='1s' dur='2s'>b</p><p end='1s'>c</p>"
+      "</div></body></tt>");
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_EQ(parsed->text_cues.size(), 3U);
+  EXPECT_DOUBLE_EQ(parsed->text_cues[0].start_time, 1.0);
+  EXPECT_DOUBLE_EQ(parsed->text_cues[0].end_time, 3.0);
+  EXPECT_DOUBLE_EQ(parsed->text_cues[1].start_time, 4.0);
+  EXPECT_DOUBLE_EQ(parsed->text_cues[1].end_time, 6.0);
+  EXPECT_DOUBLE_EQ(parsed->text_cues[2].start_time, 6.0);
+  EXPECT_DOUBLE_EQ(parsed->text_cues[2].end_time, 7.0);
+}
+
+TEST(TtmlParserTest, EndsSequenceContainersAtTheirLastChild) {
+  const auto parsed = ParseTtml(
+      "<tt><body><div timeContainer='seq'>"
+      "<p dur='2s'>a</p><p dur='3s'>b</p></div>"
+      "<div><p begin='5s' dur='1s'>c</p></div></body></tt>");
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_EQ(parsed->text_cues.size(), 3U);
+  EXPECT_DOUBLE_EQ(parsed->text_cues[1].start_time, 2.0);
+  EXPECT_DOUBLE_EQ(parsed->text_cues[1].end_time, 5.0);
+  EXPECT_DOUBLE_EQ(parsed->text_cues[2].start_time, 5.0);
+}
+
+TEST(TtmlParserTest, SplitsAParagraphAtTimedSpans) {
+  const auto parsed = ParseTtml(
+      "<tt><body><div><p begin='1s' dur='6s'>"
+      "<span end='2s'>one</span> <span begin='1s' end='5s'>two</span> "
+      "<span begin='3s'>three</span></p></div></body></tt>");
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_EQ(parsed->text_cues.size(), 5U);
+  const std::array<std::pair<double, double>, 5> times = {
+      {{1.0, 2.0}, {2.0, 3.0}, {3.0, 4.0}, {4.0, 6.0}, {6.0, 7.0}}};
+  const std::array<std::string_view, 5> texts = {"one", "one two", "two",
+                                                 "two three", "three"};
+  for (std::size_t index = 0; index < times.size(); ++index) {
+    EXPECT_DOUBLE_EQ(parsed->text_cues.at(index).start_time,
+                     times.at(index).first);
+    EXPECT_DOUBLE_EQ(parsed->text_cues.at(index).end_time,
+                     times.at(index).second);
+    EXPECT_EQ(RunText(parsed->text_cues.at(index)), texts.at(index));
+  }
+  EXPECT_NE(parsed->text_cues[0].id, parsed->text_cues[1].id);
+}
+
+TEST(TtmlParserTest, DerivesAParagraphEndFromItsTimedContent) {
+  const auto parsed = ParseTtml(
+      "<tt><body><div><p>\n <span begin='1s' end='3s'>a</span>\n"
+      "</p></div></body></tt>");
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_EQ(parsed->text_cues.size(), 1U);
+  EXPECT_DOUBLE_EQ(parsed->text_cues[0].start_time, 1.0);
+  EXPECT_DOUBLE_EQ(parsed->text_cues[0].end_time, 3.0);
+  EXPECT_FALSE(
+      ParseTtml("<tt><body><div><p begin='1s'>a</p></div></body></tt>").ok());
+}
+
+TEST(TtmlParserTest, NeverShowsTextDirectlyInASequenceParagraph) {
+  const auto parsed = ParseTtml(
+      "<tt><body><div><p timeContainer='seq' dur='4s'>lost<br/>"
+      "<span dur='1s'>one</span><span dur='1s'>two</span></p></div>"
+      "</body></tt>");
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_EQ(parsed->text_cues.size(), 2U);
+  EXPECT_EQ(RunText(parsed->text_cues[0]), "one");
+  EXPECT_DOUBLE_EQ(parsed->text_cues[1].start_time, 1.0);
+  EXPECT_EQ(RunText(parsed->text_cues[1]), "two");
+}
+
+TEST(TtmlParserTest, SkipsParagraphsBeyondTheirContainerEnd) {
+  const auto parsed = ParseTtml(
+      "<tt><body><div dur='1s'><p begin='2s' dur='1s'>late</p>"
+      "<p end='1s'>on time</p></div></body></tt>");
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_EQ(parsed->text_cues.size(), 1U);
+  EXPECT_EQ(RunText(parsed->text_cues[0]), "on time");
+  EXPECT_FALSE(
+      ParseTtml("<tt><body><p begin='2s' end='1s'>x</p></body></tt>").ok());
+}
+
+TEST(TtmlParserTest, BoundsTheWorkOfManyTimedSpans) {
+  std::string input = "<tt><body><div><p dur='2000s'>";
+  for (int index = 0; index < 700; ++index) {
+    input += "<span begin='" + std::to_string(index) + "s'>w</span>";
+  }
+  input += "</p></div></body></tt>";
+  EXPECT_FALSE(ParseTtml(input).ok());
+}
+
+TEST(TtmlParserTest, RejectsInvalidContainerTimingAttributes) {
+  EXPECT_FALSE(ParseTtml("<tt><body><div><p dur='1s'><span begin='soon'>x"
+                         "</span></p></div></body></tt>")
+                   .ok());
+  EXPECT_FALSE(ParseTtml("<tt><body timeContainer='seq'><div end='later'>"
+                         "<p dur='1s'>x</p></div></body></tt>")
+                   .ok());
 }
 
 }

@@ -153,6 +153,27 @@ class ExpectationTest(unittest.TestCase):
             with self.assertRaises(evidence_playback.HarnessError, msg=item):
                 evidence_playback.parse_allow([item])
 
+    def test_the_manual_switch_expectation_uses_the_scenario_position_and_index(self):
+        with tempfile.TemporaryDirectory() as directory:
+            scenario = pathlib.Path(directory) / "switch.json"
+            scenario.write_text(json.dumps({"schema": 1, "steps": [
+                {"do": "play"},
+                {"do": "select_quality", "index": 2, "after": {"position_us": 3000000}},
+            ]}), encoding="utf-8")
+            self.assertEqual(evidence_playback.scenario_video_switch(scenario, 4000000),
+                             {"position_us": 3000000, "rendition": 2,
+                              "max_latency_us": 4000000})
+
+    def test_a_switch_without_a_position_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            scenario = pathlib.Path(directory) / "switch.json"
+            scenario.write_text(json.dumps({"schema": 1, "steps": [
+                {"do": "play"},
+                {"do": "select_quality", "index": 2, "after": {"event": "playing"}},
+            ]}), encoding="utf-8")
+            with self.assertRaisesRegex(evidence_playback.HarnessError, "invalid video switch"):
+                evidence_playback.scenario_video_switch(scenario, 4000000)
+
 
 class FaultTest(unittest.TestCase):
     def failed_rules(self, text):
@@ -251,12 +272,26 @@ class PlaybackTest(unittest.TestCase):
             "with open(sys.argv[sys.argv.index('--evidence') + 1], 'w') as log:\n"
             f"    log.write({synthetic_log()!r})\n")
         status, output, errors = self.workspace.play(
-            player, "--transport", "http-plain", "--require", "C2")
+            player, "--transport", "http-plain", "--require", "C2",
+            "--require-http-get", "segment.ts")
         self.assertEqual((status, errors), (0, ""), output)
         url, response = json.loads(record.read_text(encoding="utf-8"))
         self.assertRegex(url, r"^http://127\.0\.0\.1:\d+/manifest$")
         self.assertEqual(response, [
             "text/plain", "#EXTM3U\nsegment.ts\n", "application/octet-stream", "segment"])
+
+    def test_head_does_not_satisfy_a_required_get(self):
+        player = self.workspace.player(
+            "import sys, urllib.request\n"
+            "request = urllib.request.Request(sys.argv[-1], method='HEAD')\n"
+            "with urllib.request.urlopen(request) as response:\n"
+            "    assert response.status == 200\n"
+            "with open(sys.argv[sys.argv.index('--evidence') + 1], 'w') as log:\n"
+            f"    log.write({synthetic_log()!r})\n")
+        status, output, errors = self.workspace.play(
+            player, "--transport", "http", "--require-http-get", "clip.mp4")
+        self.assertEqual((status, errors), (1, ""))
+        self.assertIn("missing HTTP GET for clip.mp4", output)
 
     def test_player_command_defaults_to_headless_software_decoding(self):
         command = evidence_playback.player_command(
@@ -264,6 +299,12 @@ class PlaybackTest(unittest.TestCase):
         self.assertEqual(command, [
             "lux-cli", "--headless", "--evidence", "evidence.jsonl",
             "--set", "decode.prefer_hardware=never", "http://localhost/manifest"])
+
+    def test_headless_playback_forwards_display_size(self):
+        command = evidence_playback.player_command(
+            "lux-cli", "evidence.jsonl", None, (), "http://localhost/manifest",
+            display_size="640x360")
+        self.assertEqual(command[command.index("--display-size") + 1], "640x360")
 
     def test_windowed_playback_opts_in_and_preserves_cli_defaults(self):
         record = self.workspace.directory / "arguments.json"
@@ -305,6 +346,53 @@ class PlaybackTest(unittest.TestCase):
                 status, output, errors = self.workspace.play(
                     player, "--require", "C0", "--scenario", str(scenario),
                     "--check-seeks", mode)
+                self.assertEqual((status, errors), (expected, ""), output)
+                self.assertIn(detail, output)
+
+    def test_every_presented_stamp_must_match_the_stream_at_its_segment(self):
+        expectation = clip_expectation()
+        expectation["video"]["streams"]["0"]["rendition"] = 0
+        (self.workspace.expectations / "clip.expect.json").write_text(
+            json.dumps(expectation), encoding="utf-8")
+        for sequence, expected, detail in (
+                ("0", 1, f"frame {FRAMES // 2} lies outside the expected segments"),
+                ("0,0", 0, "evidence: passed"),
+                ("*,0", 0, "evidence: passed"),
+                ("*,1", 1,
+                 f"frame {FRAMES // 2} in segment 1 expected stream 1, found 0 (rendition 0)"),
+                ("0,0,0", 1, f"expected {FRAMES * 3 // 2} stamped frames, found {FRAMES}")):
+            with self.subTest(sequence=sequence):
+                player = self.workspace.copying_player(synthetic_log())
+                status, output, errors = self.workspace.play(
+                    player, "--require", "C0", "--stream-sequence", sequence,
+                    "--frames-per-segment", str(FRAMES // 2))
+                self.assertEqual((status, errors), (expected, ""), output)
+                self.assertIn(detail, output)
+
+    def test_constrained_segment_rejects_a_superseded_video_rendition(self):
+        expectation = clip_expectation()
+        expectation["video"]["streams"]["0"]["rendition"] = 0
+        (self.workspace.expectations / "clip.expect.json").write_text(
+            json.dumps(expectation), encoding="utf-8")
+        boundary = 333_333
+        records = [
+            evidence_testing.rendition(4, 1, 2, pts=0, track=1),
+            evidence_testing.rendition(5, 1, 2, pts=boundary, track=2),
+            evidence_testing.rendition(6, 1, 0, pts=boundary, track=1),
+        ]
+        cases = (
+            (records, 0, "evidence: passed"),
+            ([*records[:2], evidence_testing.rendition(5, 1, 2, pts=boundary, track=1), records[2]],
+             1, "at 333333 us expected rendition 0, found rendition 2"),
+        )
+        for rendition_records, expected, detail in cases:
+            with self.subTest(expected=expected):
+                log = synthetic_log().splitlines()
+                log[4:4] = rendition_records
+                player = self.workspace.copying_player("\n".join(log) + "\n")
+                status, output, errors = self.workspace.play(
+                    player, "--require", "C0", "--stream-sequence", "*,0,0,0",
+                    "--frames-per-segment", str(FRAMES // 4))
                 self.assertEqual((status, errors), (expected, ""), output)
                 self.assertIn(detail, output)
 
@@ -454,12 +542,12 @@ class FromRunTest(unittest.TestCase):
         self.workspace.output.rename(self.first)
         self.workspace.output = self.workspace.directory / "second"
 
-    def run_fault(self, fault, expected):
+    def run_fault(self, fault, expected, *arguments):
         return invoke([
             "--from-run", str(self.first),
             "--output", str(self.workspace.output),
             "--require", REQUIRED, "--fault", fault,
-            "--expect-failed", expected])
+            "--expect-failed", expected, *arguments])
 
     def test_each_fault_passes_when_the_named_rule_fails(self):
         for fault, expected in (
@@ -472,6 +560,12 @@ class FromRunTest(unittest.TestCase):
         status, output, _ = self.run_fault("audio-gap", "C1")
         self.assertEqual(status, 1)
         self.assertIn("expected to fail C1 but failed C7", output)
+
+    def test_a_fault_rejects_a_playback_stream_sequence(self):
+        status, _, errors = self.run_fault(
+            "drop-frame", "C1,C2", "--stream-sequence", "0", "--frames-per-segment", str(FRAMES))
+        self.assertEqual(status, 2)
+        self.assertIn("--stream-sequence needs a playback run", errors)
 
     def test_a_fault_the_checker_misses_does_not_pass(self):
         lenient = Workspace(self)

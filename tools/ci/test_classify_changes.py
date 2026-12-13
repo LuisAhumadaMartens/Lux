@@ -175,7 +175,8 @@ class ClassifyChangesTest(unittest.TestCase):
 
     def test_wasm_classifier_selects_startup_report_inputs(self):
         for path in ("tools/site/scripts/wasm-startup-report.mjs",
-                     "tools/site/scripts/wasm-startup-report.test.mjs"):
+                     "tools/site/scripts/wasm-startup-report.test.mjs",
+                     "tools/site/scripts/wasm-startup-report-budgets.json"):
             with self.subTest(path=path), mock.patch.object(
                     classify_changes, "changed_files", return_value=[path]):
                 self.assertEqual(self.decisions()["wasm"], "true")
@@ -233,11 +234,12 @@ class ClassifyChangesTest(unittest.TestCase):
             "design/tokens/semantic.tokens.json", "tools/design/generate_tokens.py",
             "antumbra/generated/DesignTokens.ts", "antumbra/design_tokens/CMakeLists.txt",
             ".github/workflows/ci.yml", "tools/ci/require_ci_jobs.py",
-            "docs/reference/design-tokens.md",
+            "docs/reference/design-tokens.md", "web/lux_player_element.mjs",
         ]
         unrelated = [
             "design/README.md", "docs/guide.md", "umbra/example.cc", "CMakeLists.txt",
             "antumbra/README.md", "test/umbra/base/status_test.cc",
+            "web/lux_player_element.test.mjs", "web/lux_player_element.d.mts",
         ]
         for path in tokens:
             with self.subTest(path=path):

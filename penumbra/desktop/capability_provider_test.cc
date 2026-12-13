@@ -241,7 +241,7 @@ TEST(CapabilityProviderTest, MissingDecoderIsNotSupported) {
 TEST(CapabilityProviderTest,
      HardwareDecodeIsSmoothAndPowerEfficientWhenOffered) {
   auto probe = FakeProbe::WithEveryTableDecoder();
-  probe->hardware = {CodecId::kH264, CodecId::kHevc};
+  probe->hardware = {CodecId::kH264, CodecId::kHevc, CodecId::kAv1};
   DecodeLimits limits;
   limits.hardware_decode_offered = true;
   const DesktopCapabilityProvider provider = MakeProvider(limits, probe);
@@ -250,7 +250,9 @@ TEST(CapabilityProviderTest,
            {{CodecId::kH264, "avc1.640033"},
             {CodecId::kH264, "avc1.4d4033"},
             {CodecId::kHevc, "hvc1.1.6.L153.B0"},
-            {CodecId::kHevc, "hvc1.2.4.L153.B0"}})) {
+            {CodecId::kHevc, "hvc1.2.4.L153.B0"},
+            {CodecId::kAv1, "av01.0.08M.08"},
+            {CodecId::kAv1, "av01.0.08M.10"}})) {
     SCOPED_TRACE(codec_string);
     const DecodingCapability capability =
         Query(provider, Video(codec, codec_string, 3840, 2160, 60));
@@ -524,6 +526,29 @@ TEST(CapabilityProviderTest, SupportsH264ResolutionAndProfileChanges) {
   const auto result = provider.CanChangeType(from, to);
   ASSERT_TRUE(result.ok());
   EXPECT_TRUE(*result);
+}
+
+TEST(CapabilityProviderTest,
+     AllowsAacRenditionChangesWithTheSameDecoderConfig) {
+  const DesktopCapabilityProvider provider = MakeProvider();
+  StreamConfig from;
+  from.info = Audio(CodecId::kAac, "mp4a.40.2").stream;
+  from.info.track_id = 2;
+  from.info.aac_framing = AacFraming::kAdts;
+  from.info.codec_config =
+      SharedBytes::Copy(std::array<uint8_t, 2>{0x12, 0x10});
+  from.info.time_base = Rational::Of(1, 90000);
+  StreamConfig to = from;
+  to.info.language = "en";
+  to.info.time_base = Rational::Of(1, 44100);
+  const auto result = provider.CanChangeType(from, to);
+  ASSERT_TRUE(result.ok()) << result.status();
+  EXPECT_TRUE(*result);
+  to.info.codec_config = SharedBytes::Copy(std::array<uint8_t, 2>{0x11, 0x90});
+  EXPECT_FALSE(*provider.CanChangeType(from, to));
+  to = from;
+  to.info.aac_framing = AacFraming::kUnspecified;
+  EXPECT_FALSE(*provider.CanChangeType(from, to));
 }
 
 TEST(CapabilityProviderTest, RejectsUnsupportedH264Changes) {
