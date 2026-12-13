@@ -9,6 +9,11 @@ WebAssembly function index, including when the module imports functions. The pub
 tab-separated size and symbol lists and records the function indices in `sizes.json`. The sidecars stay in
 the build directory, and the shipped modules remain stripped.
 
+Both release builds use the pinned Emscripten SDK's Terser to shorten local names in the linked JavaScript.
+Function and class names remain available in stack traces. Object property names stay intact across the
+boundary between the generated module and its callers. The release builds compile the C++ fetch bridge with
+`-Oz` to limit its contribution to the WASM binary.
+
 To reproduce the size check, source the Emscripten environment, configure and build both presets, then run:
 
 ```sh
