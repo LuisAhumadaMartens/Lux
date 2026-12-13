@@ -54,7 +54,11 @@ Colour fields are recorded as ITU-T H.273 code points in the `ColorSpace` of `Vi
 VUI, the AV1 sequence header and VP9 `vpcC` supply the bitstream description. A VUI or colour description that is
 absent leaves fields unspecified (2), never guessed. The stream description also carries SMPTE ST 2086 mastering
 display metadata, MaxCLL, MaxFALL and the Dolby Vision profile, level and base-layer compatibility identifier
-when the container provides them.
+when the container provides them. In MP4 these come from the `colr`, `mdcv`, `clli`, `dvcC` and `dvvC` boxes of
+the sample entry. A `dvh1` or `dvhe` sample entry is demuxed as HEVC and described with its `dvh1.PP.LL` or
+`dvhe.PP.LL` codec string, whereas an `hvc1` or `hev1` entry with a Dolby Vision configuration keeps its HEVC
+codec string. An HLS variant whose `CODECS` lists a Dolby Vision codec records its profile and level, as a
+`SUPPLEMENTAL-CODECS` entry does.
 
 ### Display size
 
