@@ -301,6 +301,7 @@ if(LUX_PORT STREQUAL "desktop")
       PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
   endforeach()
 endif()
+add_subdirectory(penumbra_protocol)
 add_subdirectory(penumbra_reference_player)
 add_subdirectory(penumbra_web)
 
