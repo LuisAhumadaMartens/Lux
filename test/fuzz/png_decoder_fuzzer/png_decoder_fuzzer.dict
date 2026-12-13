@@ -1,0 +1,8 @@
+signature="\x89PNG\x0d\x0a\x1a\x0a"
+ihdr="IHDR"
+plte="PLTE"
+idat="IDAT"
+iend="IEND"
+trns="tRNS"
+zlib_default="\x78\x9c"
+zlib_best="\x78\xda"
