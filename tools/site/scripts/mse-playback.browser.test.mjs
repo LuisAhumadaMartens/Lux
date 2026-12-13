@@ -33,7 +33,10 @@ for (const [path, fixture] of Object.entries(fixtures)) {
   }
 }
 
+const heldMarginSeconds = 0.5;
+
 async function seekThroughDash(browserType) {
+  const keepsRunningTimeAcrossRemoval = browserType.name() === "webkit" && process.platform === "linux";
   const { server, origin } = await createFixtureServer();
   let browser;
   try {
@@ -104,6 +107,20 @@ async function seekThroughDash(browserType) {
           }
         }
       };
+      const bufferedRanges = () => Array.from({ length: video.buffered.length }, (_, index) =>
+        [video.buffered.start(index), video.buffered.end(index)]);
+      const settlePresentation = () => {
+        let seen;
+        let since = performance.now();
+        return until(() => {
+          collect();
+          if (latestPresentation !== seen) {
+            seen = latestPresentation;
+            since = performance.now();
+          }
+          return performance.now() - since >= 100;
+        }, "presentation to settle");
+      };
       const waitForPlaybackAfter = (seek) => until(() => {
         collect();
         return latestPresentation?.ticket === seek.first.ticket &&
@@ -114,8 +131,7 @@ async function seekThroughDash(browserType) {
         const previousTicket = lastTicket;
         const target = targets.at(-1);
         const before = player.currentTime;
-        const buffered = Array.from({ length: video.buffered.length }, (_, index) =>
-          [video.buffered.start(index), video.buffered.end(index)]);
+        const buffered = bufferedRanges();
         let seeking = 0;
         const seeked = [];
         let stale;
@@ -166,9 +182,12 @@ async function seekThroughDash(browserType) {
         await waitForPlaybackAfter(backward);
         player.pause();
         await until(() => video.paused, "pause");
+        await settlePresentation();
         const paused = await seek(5.601);
         const burst = await seek(4.13, 7.49, 6.25, 2.97, 8.801);
         await player.play();
+        await until(() => bufferedRanges().some(([start, end]) => start <= 10.001 && 10.001 < end),
+          "media at the near-end destination");
         const end = await seek(10.001);
         await until(() => player.ended && video.ended, "end after seeking");
         await ended;
@@ -190,11 +209,14 @@ async function seekThroughDash(browserType) {
     assert.equal(result.duration, 12);
     assert.ok(result.forward.target > result.forward.before);
     assert.ok(result.backward.target < result.backward.before);
+    const held = (seek) => seek.buffered.some(([start, end]) =>
+      start - heldMarginSeconds <= seek.target && seek.target <= end + heldMarginSeconds);
     for (const seek of [result.forward, result.backward]) {
       const diagnostic = JSON.stringify(seek);
       assert.ok(seek.buffered.length > 0, diagnostic);
-      assert.ok(seek.buffered.every(([start, end]) => seek.target < start || seek.target >= end), diagnostic);
+      assert.equal(held(seek), false, diagnostic);
     }
+    assert.equal(held(result.end), true, JSON.stringify(result.end));
     for (const [name, seek] of Object.entries({
       forward: result.forward, backward: result.backward, paused: result.paused,
       burst: result.burst, end: result.end,
@@ -203,11 +225,14 @@ async function seekThroughDash(browserType) {
       assert.equal(seek.stale, undefined, diagnostic);
       assert.equal(seek.seeking, 1, diagnostic);
       assert.equal(seek.seeked.length, 1, diagnostic);
-      assert.ok(Math.abs(seek.seeked[0].time - seek.target) <= result.frame, diagnostic);
+      const positionChecked = !(keepsRunningTimeAcrossRemoval && held(seek));
+      if (positionChecked) {
+        assert.ok(Math.abs(seek.seeked[0].time - seek.target) <= result.frame, diagnostic);
+      }
       const paused = name === "paused" || name === "burst";
       assert.equal(seek.seeked[0].paused, paused, diagnostic);
       assert.equal(seek.seeked[0].elementPaused, paused, diagnostic);
-      if (paused) {
+      if (paused && positionChecked) {
         assert.ok(Math.abs(seek.seeked[0].playerTime - seek.target) <= result.frame, diagnostic);
         assert.ok(Math.abs(seek.seeked[0].elementTime - seek.target) <= result.frame, diagnostic);
       }

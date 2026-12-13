@@ -4,7 +4,9 @@ A generation is everything that happens under one `SeekTicket`. `PlaybackStateMa
 every seek, and when it recreates the port. Whatever belonged to the previous ticket is discarded where it lies: in
 a source's queue, in a posted task, in the `SampleStore`, in the port. This page states what each layer may rely on
 across that boundary. The decision is
-[ADR-0055](../adr/0055-make-each-seek-generation-self-describing.md).
+[ADR-0055](../adr/0055-make-each-seek-generation-self-describing.md);
+[ADR-0058](../adr/0058-seek-the-element-before-clearing-buffers-that-do-not-hold-the-destination.md) sets the order
+of a reset in the MSE driver.
 
 The rule behind every section: **nothing a generation needs may be carried only by something an earlier generation
 could have discarded.**
@@ -73,12 +75,22 @@ The MSE driver reports the element's state in snapshots stamped with an epoch, w
 
 | Invariant | Held by |
 |-----------|---------|
-| A reset empties every buffer before it moves the playhead | Driver |
-| The driver adopts the new epoch for snapshots after it assigned the position | Driver |
+| A reset drains every queue before it judges the destination | Driver |
+| A reset moves the playhead before it empties the buffers only when the destination is seekable and no track has buffered media within half a second of it | Driver |
+| Otherwise a reset empties every buffer before it moves the playhead | Driver |
+| A reset assigns the position once, and a second time after the removals only when the element did not start seeking | Driver |
+| The driver adopts the new epoch for snapshots after it assigned the position and emptied every buffer | Driver |
 | Until a snapshot shows the generation's position, or one the player moved the element to, a snapshot updates frame counters only | MSE player |
 | `kReady` needs a snapshot of this generation that is not seeking and holds the current frame, and a settled append on every open track | MSE player |
 
 The start-of-timeline move remains for streams whose first timestamp is not zero.
+
+The two orders exist because engines disagree about the held case. An element that seeks to a position old media
+still covers can complete the seek on that media, so the buffers are emptied first. WebKit's GStreamer ports keep
+the pipeline's running time when a removal is followed at once by a seek, so the element seeks first wherever
+nothing can complete the seek early. On those ports a seek to a held destination still reports a position that is
+ahead by the time played since the previous seek. The browser tests check the completion position on Linux WebKit
+only for destinations that were free when the seek was issued.
 
 ## Recovery: refilled by progress
 
@@ -101,6 +113,7 @@ budget at the new position.
 | Recreate budget refilled by progress | Implemented with ADR-0055 |
 | Contract version 18 and the state machine side of the timeline (`PlaybackStateMachine`, `FakePlayer`, conformance case) | Implemented with #1030 |
 | MSE port timeline and seek snapshot admission | Implemented with #1031 |
+| Seek ahead of the removals for a free destination (MSE driver) | Implemented with ADR-0058 |
 | Browser tests for seeks into unbuffered media, bursts of seeks, and seeks during a switch | Chromium and WebKit in the WebAssembly job |
 
 ## Tests
@@ -109,6 +122,11 @@ budget at the new position.
   completion position captured in the Lux `seeked` event. Playback can advance before JavaScript receives the event.
   The tests also match the element's seek target to the request and use rule C3 to check the first presented frame
   after forward, backward, paused, burst, and near-end seeks.
+- The seek matrix records whether old media held each destination. Forward and backward seeks must be free, and
+  the near-end seek must be held, so both reset orders run in both browsers.
+- `media_source_driver.test.mjs` holds the order for a free destination, a destination held by one track, the
+  half-second margin, an append that lands media while it drains, a reset replaced while it drains, a reset replaced
+  after it sought ahead, an element that does not start seeking and a destination outside the seekable range.
 - The switch test seeks into unbuffered media after the engine accepts the lower rendition while the last presented
   frame still carries the higher rendition's stamp. The suite also checks playback after the end and the terminal
   error at a damaged keyframe.

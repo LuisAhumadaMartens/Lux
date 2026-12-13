@@ -57,8 +57,10 @@ which Chromium reports within about three seconds of the playhead reaching the e
 
 ## Readiness
 
-On seek, the driver clears the source buffers and assigns the requested position before stamping its snapshots with
-the new epoch. Until a snapshot from that epoch is within `gap_tolerance` of the requested position or reaches
+On seek, the driver drains its queues, moves the element and clears the source buffers before stamping its
+snapshots with the new epoch. It assigns the requested position first when the position is seekable and no track
+has buffered media within half a second of it, and after the removals otherwise
+([ADR-0058](../adr/0058-seek-the-element-before-clearing-buffers-that-do-not-hold-the-destination.md)). Until a snapshot from that epoch is within `gap_tolerance` of the requested position or reaches
 a position the player set itself, the player reports the requested position and uses snapshots only for frame
 counters. For a target beyond a known duration, the player also accepts an `ended` snapshot near that duration.
 A flush keeps the element's position and accepts snapshots from its new epoch immediately.
