@@ -1,5 +1,5 @@
 add_library(umbra_ads STATIC ad_manager.cc beacon_dispatcher.cc provider.cc
-                            interstitial_schedule.cc
+                            interstitial_schedule.cc ad_timeline.cc
                             vast_tracking.cc
                             obstruction_registry.cc media_file_selector.cc
                             vast_macros.cc vast_parser.cc)

@@ -45,6 +45,7 @@ add_executable(umbra_player_unittests
   source_router_test.cc
   text_track_test.cc
   text_track_routing_test.cc
+  webvtt_cue_style_test.cc
   webvtt_test.cc
   webvtt_wpt_test.cc
   value_types_test.cc)

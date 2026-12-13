@@ -280,6 +280,7 @@ unknown.
 | `mp4_box_test` | Header forms, size and nesting limits, `esds` forms and the malformed-file cases: truncated or oversized boxes, size overflow, children larger than their parent, excessive nesting, impossible counts, zero timescale. |
 | `mp4_source_test` | The demuxer behind the real `BufferedReader` and the fake data source: `moov` at the end opens with at most three range requests. |
 | `mp4_golden_test` | Generated clips (`test/umbra/demux/fixtures/generate.sh`, FFmpeg `lavfi`, bit-exact) compared with `ffprobe -show_packets`: `pts`, `dts`, duration, size and key flag of every packet of a progressive file with `moov` last, a fast-start file, a fragmented file with `sidx`, an AAC file with priming and a six-codec file. |
+| `mp4_protection_test`, `mp4_protection_golden_test` | `sinf`, `tenc`, `senc`, PIFF, `saiz`, `saio` and `seig` parsing on synthetic boxes, and the per-sample encryption of Shaka Packager clips (`cenc`, `cbcs` with a clear lead for video and audio, and key rotation) compared with `*.protection.json` golden files. |
 | `mp4_demuxer_fuzzer` | The whole demuxer under libFuzzer, with seeds from the clips. |
 
 The golden files are the `ffprobe` output formatted by `fixtures/make_golden.py`, with two exceptions that are
@@ -439,5 +440,10 @@ A transport stream has no index, so the demuxer builds one from timestamps.
 - **Pipeline:** a driver that connects `Demuxer` to the buffered reader and posts `kYield` steps, and wires
   `demux.mp4.edit_lists.enabled`.
 - **#236:** `pssh` versions 0 and 1 are parsed in movie and fragment boxes, preserving the system ID, key IDs,
-  data and original payload. Unknown versions remain opaque. These headers are not yet delivered to a DRM
-  consumer; encrypted sample entries and per-sample `senc`, `saiz`, `saio` and `tenc` metadata remain open.
+  data and original payload. Unknown versions remain opaque. `encv` and `enca` sample entries are read through
+  `sinf` (`frma`, `schm`, `tenc`) into a `TrackProtection` beside the original codec, for the `cenc` and `cbcs`
+  schemes; any other scheme drops the track with a warning. Each fragment sample gets an `EncryptionInfo` from
+  `senc` (or the PIFF `uuid` form), or from `saiz` and `saio` when the auxiliary data lies inside the `moof`, with
+  `sbgp` and `sgpd` `seig` groups overriding the key ID, IV size, pattern and constant IV for key rotation. An
+  8-byte `cbcs` IV is padded to 16 bytes. Samples of progressive files are not yet marked, and the `pssh` headers
+  and new key IDs are not yet delivered to a DRM consumer.

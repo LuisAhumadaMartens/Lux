@@ -426,7 +426,7 @@ Maximum size of a TTML text track document.
 
 ## `text.webvtt.enable_style_blocks`
 
-Whether WebVTT STYLE blocks are parsed.
+Whether WebVTT STYLE blocks are parsed and their ::cue colour, weight, style and underline rules applied to cue text.
 
 | Field | Value |
 |-------|-------|

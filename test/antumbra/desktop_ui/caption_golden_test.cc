@@ -315,6 +315,19 @@ TEST_P(CaptionGoldenTest, WebVttPlacement) {
   PayloadGolden("caption_webvtt_placement", "placement.vtt");
 }
 
+TEST_P(CaptionGoldenTest, WebVttStyleBlock) {
+  PayloadGolden("caption_webvtt_style_block", "style_block.vtt");
+}
+
+TEST_P(CaptionGoldenTest, WebVttStyleBlockDisabled) {
+  auto track = NewTrack(TextTrackKind::kSubtitles);
+  ASSERT_TRUE(umbra::player::internal::LoadTextTrackPayload(
+      *track, Fixture("style_block.vtt"), "", false, 0.0, nullptr, false));
+  Golden("caption_webvtt_style_block_disabled",
+         ActiveAt(*track, kPresentationOffsetSeconds),
+         kPresentationOffsetSeconds);
+}
+
 TEST_P(CaptionGoldenTest, WebVttFromMp4) {
   for (const auto& [container, name] :
        {std::pair{Container::kProgressiveMp4, "progressive MP4"},

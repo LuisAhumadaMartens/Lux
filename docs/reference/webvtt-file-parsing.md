@@ -29,6 +29,28 @@ The parser follows the block collection algorithm of the WebVTT specification.
 - `position` and `size` accept only a percentage from `0%` to `100%`. A `position` setting with an invalid alignment is
   ignored as a whole. An invalid `vertical`, `align` or `size` value leaves the earlier value in place.
 
+## STYLE blocks
+
+`WebVttResult::styles` holds every `::cue` rule from the `STYLE` blocks, one entry per rule. When the first cue is
+emitted, the parser compiles the rules collected so far and applies them to the cue text of that cue and of every later
+cue. A `STYLE` block after the first cue stays in the result and does not change cue styling. The setting
+`text.webvtt.enable_style_blocks` turns the whole mechanism off.
+
+The supported subset follows what `StyledTextRun` can express.
+
+- Selectors: `::cue`, and `::cue(...)` holding a comma-separated list of compound selectors. A compound selector is an
+  optional type (`b`, `i`, `u`, `c`, `v` or `lang`) followed by any number of `.class`, `[voice="name"]` and
+  `[lang="code"]` parts. Rules with other selectors, such as `#id`, pseudo-classes, descendant combinators, `ruby`,
+  `rt` and `::cue-region`, are skipped. A `c` type matches a run that carries at least one class, and `lang` matches a
+  run with a language.
+- Properties: `color` (names, `#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`, `rgb()` and `rgba()`), `font-weight`,
+  `font-style`, and `text-decoration` or `text-decoration-line` for underlining. Other properties are ignored.
+- Cascade: a rule with a more specific selector wins over a less specific one, and later rules win between equal ones.
+  Author rules override the emphasis implied by `<b>`, `<i>` and `<u>`.
+- At most 4096 rules are compiled for one document.
+
+The viewer's caption preferences still override the author colour, as for every other format.
+
 ## Boundaries of the cue model
 
 The cases below cannot be asserted exactly because `TextCue` is not the browser `TextTrackCue` object.
@@ -40,4 +62,4 @@ The cases below cannot be asserted exactly because `TextCue` is not the browser 
 | `vertical` is `lr` or `rl` | `TextCue::vertical` is a flag and does not record the direction. |
 | Cue `region` is a `VTTRegion` object | `TextCue::region` is the identifier. `WebVttResult::regions` holds the parsed records and layout resolves them. A cue naming an undefined region keeps the identifier. |
 | `line` is `auto`, or equals `Number.MIN_VALUE` | `TextCue::line` has no `auto` state, and the decimal parser does not preserve subnormal magnitudes. |
-| `document.styleSheets` | Style blocks are retained for layout. There is no DOM style sheet list. |
+| `document.styleSheets` | Style blocks are retained in `WebVttResult::styles`, and cue text is styled from them (see [STYLE blocks](#style-blocks)). There is no DOM style sheet list. |

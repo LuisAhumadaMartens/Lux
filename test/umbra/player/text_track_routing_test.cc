@@ -193,6 +193,28 @@ TEST(TextTrackRoutingTest, SniffsFormatsFromContent) {
   EXPECT_EQ(SniffTextFormat("not a subtitle"), std::nullopt);
 }
 
+TEST(TextTrackRoutingTest, AppliesWebVttStyleBlocksOnlyWhenEnabled) {
+  constexpr std::string_view payload =
+      "WEBVTT\n\nSTYLE\n::cue(.hot) { color: red; font-weight: bold }\n\n"
+      "00:00:01.000 --> 00:00:02.000\n<c.hot>warm</c>\n";
+  TextTrack styled(TextTrackKind::kSubtitles, "vtt", "en", 65536);
+  ASSERT_TRUE(LoadTextTrackPayload(styled, payload, "windows-1252", true));
+  const std::vector<TextCue> styled_cues = styled.cues();
+  ASSERT_EQ(styled_cues.size(), 1U);
+  const StyledTextRun& styled_run = styled_cues.front().runs.front();
+  EXPECT_TRUE(styled_run.has_foreground_color);
+  EXPECT_EQ(styled_run.foreground_argb, 0xFFFF0000U);
+  EXPECT_TRUE(styled_run.bold);
+  TextTrack plain(TextTrackKind::kSubtitles, "vtt", "en", 65536);
+  ASSERT_TRUE(LoadTextTrackPayload(plain, payload, "windows-1252", true, 0.0,
+                                   nullptr, false));
+  const std::vector<TextCue> plain_cues = plain.cues();
+  ASSERT_EQ(plain_cues.size(), 1U);
+  const StyledTextRun& plain_run = plain_cues.front().runs.front();
+  EXPECT_FALSE(plain_run.has_foreground_color);
+  EXPECT_FALSE(plain_run.bold);
+}
+
 TEST(TextTrackRoutingTest, ReportsOutOfSubsetAssPayloadFeatures) {
   constexpr std::string_view styled =
       "[Script Info]\nPlayResX: 384\nPlayResY: 288\n[Events]\n"
@@ -629,6 +651,28 @@ TEST(TextTrackRoutingTest, WebVttTrackKeepsValidCuesBesideMalformedTiming) {
   ASSERT_EQ(cues.size(), 2U);
   EXPECT_EQ(cues[0].runs.front().text, "forwards");
   EXPECT_EQ(cues[1].runs.front().text, "last");
+}
+
+TEST(TextTrackRoutingTest, RoutesTtmlImageCuesIntoTheBitmapList) {
+  TextTrack track(TextTrackKind::kSubtitles, "English", "en", 65536);
+  const std::string payload =
+      "<tt xmlns='http://www.w3.org/ns/ttml' "
+      "xmlns:smpte='http://www.smpte-ra.org/schemas/2052-1/2010/smpte-tt'>"
+      "<head><metadata><smpte:image xml:id='i' imageType='PNG' "
+      "encoding='Base64'>"
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/"
+      "iZk9HQAAAABJRU5ErkJggg=="
+      "</smpte:image></metadata></head><body>"
+      "<div begin='1s' end='3s' smpte:backgroundImage='#i'/>"
+      "<div><p begin='0s' end='2s'>Caption</p></div></body></tt>";
+  ASSERT_TRUE(LoadTextTrackPayload(track, payload, "windows-1252", true));
+  ASSERT_EQ(track.cues().size(), 1U);
+  const std::vector<BitmapCue> bitmaps = track.bitmap_cues();
+  ASSERT_EQ(bitmaps.size(), 1U);
+  EXPECT_EQ(bitmaps.front().width, 1U);
+  EXPECT_EQ(bitmaps.front().height, 1U);
+  EXPECT_DOUBLE_EQ(bitmaps.front().start_time, 1.0);
+  EXPECT_TRUE(bitmaps.front().has_region);
 }
 
 TEST(TextTrackRoutingTest, MapsTimestampAcrossPtsRollover) {
