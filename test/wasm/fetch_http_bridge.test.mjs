@@ -46,7 +46,8 @@ test("C++ transport receives streaming bytes and 64-bit completion metrics", { t
         module._FetchTestErrors(request) !== 0);
       assert.equal(module._FetchTestErrors(request), 0);
       assert.equal(module._FetchTestCompletedBytes(request), 3);
-      assert.deepEqual(completionInterval, [-1, -1, false]);
+      assert.ok(completionInterval[0] >= 0);
+      assert.deepEqual(completionInterval.slice(1), [-1, -1]);
     } finally {
       module._FetchTestDestroy(request);
     }

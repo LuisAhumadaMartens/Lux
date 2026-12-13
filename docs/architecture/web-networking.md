@@ -36,14 +36,25 @@ thread was busy and the browser finished receiving the body earlier.
 
 After the body completes, the transport looks for a Resource Timing entry for
 the URL passed to fetch, before redirects. An entry attributable to this request
-supplies a separate `HttpMetrics.network_interval`. Its start is
-`responseStart`, or `startTime` when a cross-origin response hides
-`responseStart`. Its end is `responseEnd`. The interval records whether its start measures the response,
-so time to first byte can still use the observed response head when Resource Timing hides that measurement.
-Umbra's link meter uses this
-interval to measure bandwidth without charging time spent waiting for the page
-to read buffered bytes. A zero `transferSize` and positive `decodedBodySize`
-identify a cache hit, which the meter excludes.
+supplies `HttpMetrics.network_interval`, which ends at `responseEnd`. When the
+browser exposes `responseStart`, the interval starts there and the metrics
+report it as the response start, so time to first byte is the network's and not
+the page's. A cross-origin response without `Timing-Allow-Origin` hides
+`responseStart`. Its interval starts at `startTime`, which adds the request
+latency to the busy time and so errs towards a slower link, and the response
+start stays the time at which the page saw the response head. Umbra's link
+meter measures bandwidth over the interval, so time spent waiting for the page
+to read buffered bytes is not charged to the link.
+
+A body that did not cross the network is a cache hit, which the meter excludes.
+The entry shows this in two ways: a zero `transferSize` with a positive
+`decodedBodySize` is a response served from the cache, and a `transferSize`
+below `encodedBodySize` is a cached body that the server revalidated with a
+`304`, where only headers were transferred. An entry without sizes gives no
+cache signal, and the meter treats the transfer as one that crossed the network.
+Cross-origin responses without `Timing-Allow-Origin` are of this kind in every
+engine, and WebKit reported no sizes for the cross-origin test responses even
+with that header.
 
 The port excludes entries already buffered before fetch, even when two requests
 share a clock tick. When the entry is missing or overlapping fetches for the same URL make it

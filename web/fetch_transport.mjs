@@ -182,22 +182,22 @@ function createFetchTransport(fetchFunction = globalThis.fetch, options = {}) {
         return;
       }
       const completion = performance.now();
-      const responseStart = transfer.responseStart ?? completion;
-      const timing = await transfer.timing?.complete(responseStart, completion);
+      const head = transfer.responseStart ?? completion;
+      const timing = await transfer.timing?.complete(head, completion);
       if (transfer.cancelled) return;
       transfer.terminal = true;
       callbacks.complete({
         status: transfer.status ?? 0,
         requestStart: transfer.requestStart,
-        responseStart,
+        responseStart: timing?.responseStart || head,
         completion,
         bodyBytes: transfer.bodyBytes,
         protocol: timing?.nextHopProtocol ? protocolFromName(timing.nextHopProtocol) : "unknown",
         coarseTiming: true,
-        cacheHit: timing?.transferSize === 0 && timing.decodedBodySize > 0,
+        cacheHit: Boolean(timing) && (timing.transferSize < timing.encodedBodySize ||
+                                      (timing.transferSize === 0 && timing.decodedBodySize > 0)),
         networkStart: timing ? timing.responseStart || timing.startTime : null,
-        networkEnd: timing?.responseEnd ?? null,
-        networkStartsAtResponse: (timing?.responseStart ?? 0) > 0
+        networkEnd: timing?.responseEnd ?? null
       });
     };
 
@@ -313,8 +313,7 @@ function start(module, core, identifier, requestPointer, bodyPointer, bodySize) 
       metrics.completion, BigInt(metrics.bodyBytes),
       ["unknown", "http1_0", "http1_1", "http2", "http3"].indexOf(metrics.protocol),
       metrics.coarseTiming ? 1 : 0, metrics.cacheHit ? 1 : 0,
-      metrics.networkStart ?? -1, metrics.networkEnd ?? -1,
-      metrics.networkStartsAtResponse ? 1 : 0),
+      metrics.networkStart ?? -1, metrics.networkEnd ?? -1),
     error: (code, detail) => module._lux_web_http_error(
       core, identifier,
       code === "DEADLINE_EXCEEDED" ? 1 : code === "FAILED_PRECONDITION" ? 2 : 0,

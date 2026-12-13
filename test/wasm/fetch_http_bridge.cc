@@ -14,10 +14,8 @@
 
 namespace {
 
-EM_JS(void, NotifyCompletion,
-      (double start, double end, int starts_at_response), {
-        Module.onTransportTestEvent(start, end, Boolean(starts_at_response));
-      });
+EM_JS(void, NotifyCompletion, (double response, double start, double end),
+      { Module.onTransportTestEvent(response, start, end); });
 
 struct Result final : penumbra::HttpTransportCallbacks {
   Result() = default;
@@ -57,9 +55,8 @@ struct Result final : penumbra::HttpTransportCallbacks {
         interval ? absl::ToDoubleMilliseconds(interval->start) : -1.0;
     const double end =
         interval ? absl::ToDoubleMilliseconds(interval->end) : -1.0;
-    const int starts_at_response =
-        interval && interval->starts_at_response ? 1 : 0;
-    NotifyCompletion(start, end, starts_at_response);
+    NotifyCompletion(absl::ToDoubleMilliseconds(metrics.response_start), start,
+                     end);
     return absl::OkStatus();
   }
 

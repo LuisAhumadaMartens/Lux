@@ -6,11 +6,9 @@
 #include <deque>
 #include <map>
 #include <optional>
-#include <set>
 #include <vector>
 
 #include "absl/time/time.h"
-#include "penumbra/interface/http_transport.h"
 
 namespace umbra::abr {
 
@@ -20,13 +18,18 @@ struct LinkSample {
   absl::Duration time_to_first_byte = absl::ZeroDuration();
 };
 
+struct LinkInterval {
+  absl::Duration start = absl::ZeroDuration();
+  absl::Duration end = absl::ZeroDuration();
+};
+
 struct LinkTransferTiming {
   absl::Duration request_start = absl::ZeroDuration();
   absl::Duration response_start = absl::ZeroDuration();
   absl::Duration completion = absl::ZeroDuration();
   bool cache_hit = false;
   bool coarse_timing = false;
-  std::optional<penumbra::HttpNetworkInterval> network_interval = std::nullopt;
+  std::optional<LinkInterval> network_interval = std::nullopt;
 };
 
 class LinkMeter {
@@ -47,6 +50,7 @@ class LinkMeter {
   struct Active {
     absl::Duration busy_from = absl::ZeroDuration();
     std::uint64_t window_bytes = 0;
+    bool awaited = false;
   };
 
   struct Interval {
@@ -55,14 +59,8 @@ class LinkMeter {
     absl::Duration end = absl::ZeroDuration();
   };
 
-  struct PendingNetworkWindow {
-    absl::Duration time_to_first_byte;
-    std::set<std::uint64_t> transfers;
-  };
-
   struct ClosedWindow {
     std::optional<absl::Duration> floor;
-    absl::Duration end;
     absl::Duration time_to_first_byte = absl::ZeroDuration();
     std::uint64_t bytes = 0;
     std::vector<Interval> intervals;
@@ -71,13 +69,14 @@ class LinkMeter {
 
   [[nodiscard]] absl::Duration Clip(absl::Duration at) const;
   [[nodiscard]] std::vector<Interval> OpenIntervals(absl::Duration now) const;
-  bool WaitForNetworkIntervals(absl::Duration time_to_first_byte);
-  void FinishWindow(absl::Duration time_to_first_byte, bool completed_only);
-  void FinishNetworkTransfer(std::uint64_t transfer);
+  void KeepBytesInsideWindow(Active& active, absl::Duration begin,
+                             absl::Duration end);
+  bool AwaitContributors();
+  void SettleAwaited();
+  void FinishWindow(bool completed_only);
   [[nodiscard]] static absl::Duration UnionLength(
       std::vector<Interval> intervals);
-  void Classify(std::uint64_t transfer, bool cache_hit,
-                const std::optional<penumbra::HttpNetworkInterval>& network);
+  void Classify(std::uint64_t transfer, bool cache_hit);
   [[nodiscard]] std::optional<LinkSample> Release();
   void CarryForward(ClosedWindow window);
 
@@ -86,7 +85,8 @@ class LinkMeter {
   std::uint64_t window_bytes_ = 0;
   std::map<std::uint64_t, Active> active_;
   std::vector<Interval> finished_;
-  std::optional<PendingNetworkWindow> network_window_;
+  absl::Duration time_to_first_byte_ = absl::ZeroDuration();
+  bool awaiting_ = false;
   std::deque<ClosedWindow> closed_;
 };
 

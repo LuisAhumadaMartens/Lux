@@ -42,59 +42,55 @@ void LinkMeter::OnBytes(std::uint64_t transfer, std::uint64_t bytes,
 
 std::optional<LinkSample> LinkMeter::OnComplete(
     std::uint64_t transfer, const LinkTransferTiming& timing) {
-  auto network = timing.network_interval;
-  if (network && network->end <= network->start) {
-    network.reset();
-  }
-  Classify(transfer, timing.cache_hit, network);
+  Classify(transfer, timing.cache_hit);
   const auto found = active_.find(transfer);
   if (timing.cache_hit) {
     if (found != active_.end()) {
       window_bytes_ -= std::min(window_bytes_, found->second.window_bytes);
       active_.erase(found);
     }
-    FinishNetworkTransfer(transfer);
+    SettleAwaited();
     return Release();
   }
-  const bool late_body = network && floor_ && network->start < *floor_ &&
-                         found != active_.end() &&
-                         found->second.window_bytes > 0;
-  const bool use_network = network.has_value() && !late_body;
-  const absl::Duration end = use_network ? network->end : timing.completion;
-  const absl::Duration now = Clip(end);
-  const absl::Duration start =
-      use_network ? network->start : timing.response_start;
-  absl::Duration begin = Clip(start);
+  const bool measured =
+      timing.network_interval.has_value() &&
+      timing.network_interval->end > timing.network_interval->start;
+  const bool whole = measured || timing.coarse_timing;
+  absl::Duration begin =
+      measured ? timing.network_interval->start : timing.response_start;
+  const absl::Duration end =
+      measured ? timing.network_interval->end : timing.completion;
   if (found != active_.end()) {
-    if (start > end) {
-      begin = Clip(found->second.busy_from);
-    } else if (!use_network) {
-      begin = std::min(begin, Clip(found->second.busy_from));
+    if (begin > end) {
+      begin = found->second.busy_from;
+    } else if (!measured) {
+      begin = std::min(begin, found->second.busy_from);
+    }
+    if (whole) {
+      KeepBytesInsideWindow(found->second, begin, end);
     }
     active_.erase(found);
-  } else if (start > end) {
-    begin = now;
+  } else if (begin > end) {
+    begin = end;
   }
   finished_.push_back(
-      Interval{.transfer = transfer, .begin = begin, .end = now});
-  if (network_window_) {
-    FinishNetworkTransfer(transfer);
+      Interval{.transfer = transfer, .begin = Clip(begin), .end = Clip(end)});
+  time_to_first_byte_ = std::max(timing.response_start - timing.request_start,
+                                 absl::ZeroDuration());
+  if (awaiting_) {
+    SettleAwaited();
   } else if (window_bytes_ >= min_sample_bytes_) {
-    const absl::Duration response_at = network && network->starts_at_response
-                                           ? network->start
-                                           : timing.response_start;
-    const absl::Duration ttfb =
-        std::max(response_at - timing.request_start, absl::ZeroDuration());
-    const bool completed_only = timing.coarse_timing || network.has_value();
-    if (!completed_only || !WaitForNetworkIntervals(ttfb)) {
-      FinishWindow(ttfb, completed_only);
+    if (!whole) {
+      FinishWindow(false);
+    } else if (!AwaitContributors()) {
+      FinishWindow(true);
     }
   }
   return Release();
 }
 
 void LinkMeter::OnAbandoned(std::uint64_t transfer, absl::Duration at) {
-  Classify(transfer, false, std::nullopt);
+  Classify(transfer, false);
   const auto found = active_.find(transfer);
   if (found == active_.end()) {
     return;
@@ -103,12 +99,13 @@ void LinkMeter::OnAbandoned(std::uint64_t transfer, absl::Duration at) {
                                .begin = Clip(found->second.busy_from),
                                .end = Clip(at)});
   active_.erase(found);
-  FinishNetworkTransfer(transfer);
+  SettleAwaited();
 }
 
 void LinkMeter::Reset() {
   floor_.reset();
-  network_window_.reset();
+  awaiting_ = false;
+  time_to_first_byte_ = absl::ZeroDuration();
   window_bytes_ = 0;
   active_.clear();
   finished_.clear();
@@ -142,11 +139,46 @@ std::vector<LinkMeter::Interval> LinkMeter::OpenIntervals(
   return intervals;
 }
 
-void LinkMeter::FinishWindow(absl::Duration time_to_first_byte,
-                             bool completed_only) {
+void LinkMeter::KeepBytesInsideWindow(Active& active, absl::Duration begin,
+                                      absl::Duration end) {
+  if (!floor_.has_value() || begin >= *floor_) {
+    return;
+  }
+  std::uint64_t kept = 0;
+  if (end > *floor_) {
+    const double share = absl::FDivDuration(end - *floor_, end - begin);
+    kept = std::min(active.window_bytes,
+                    static_cast<std::uint64_t>(
+                        static_cast<double>(active.window_bytes) * share));
+  }
+  window_bytes_ -= std::min(window_bytes_, active.window_bytes - kept);
+  active.window_bytes = kept;
+}
+
+bool LinkMeter::AwaitContributors() {
+  for (auto& [transfer, active] : active_) {
+    if (active.window_bytes > 0) {
+      active.awaited = true;
+      awaiting_ = true;
+    }
+  }
+  return awaiting_;
+}
+
+void LinkMeter::SettleAwaited() {
+  if (!awaiting_ || std::ranges::any_of(active_, [](const auto& entry) {
+        return entry.second.awaited;
+      })) {
+    return;
+  }
+  awaiting_ = false;
+  FinishWindow(true);
+}
+
+void LinkMeter::FinishWindow(bool completed_only) {
   std::uint64_t sample_bytes = window_bytes_;
   if (completed_only) {
-    for (const auto& [id, active] : active_) {
+    for (const auto& [transfer, active] : active_) {
       sample_bytes -= std::min(sample_bytes, active.window_bytes);
     }
   }
@@ -162,8 +194,7 @@ void LinkMeter::FinishWindow(absl::Duration time_to_first_byte,
   }
   ClosedWindow window;
   window.floor = floor_;
-  window.end = end;
-  window.time_to_first_byte = time_to_first_byte;
+  window.time_to_first_byte = time_to_first_byte_;
   window.bytes = sample_bytes;
   window.intervals = std::move(intervals);
   if (!completed_only) {
@@ -179,32 +210,6 @@ void LinkMeter::FinishWindow(absl::Duration time_to_first_byte,
   floor_ = end;
   window_bytes_ -= sample_bytes;
   finished_.clear();
-}
-
-bool LinkMeter::WaitForNetworkIntervals(absl::Duration time_to_first_byte) {
-  PendingNetworkWindow pending{.time_to_first_byte = time_to_first_byte,
-                               .transfers = {}};
-  for (const auto& [id, active] : active_) {
-    if (active.window_bytes > 0) {
-      pending.transfers.insert(id);
-    }
-  }
-  if (pending.transfers.empty()) {
-    return false;
-  }
-  network_window_ = std::move(pending);
-  return true;
-}
-
-void LinkMeter::FinishNetworkTransfer(std::uint64_t transfer) {
-  if (!network_window_) {
-    return;
-  }
-  network_window_->transfers.erase(transfer);
-  if (network_window_->transfers.empty()) {
-    FinishWindow(network_window_->time_to_first_byte, true);
-    network_window_.reset();
-  }
 }
 
 absl::Duration LinkMeter::UnionLength(std::vector<Interval> intervals) {
@@ -230,9 +235,7 @@ absl::Duration LinkMeter::UnionLength(std::vector<Interval> intervals) {
   return total;
 }
 
-void LinkMeter::Classify(
-    std::uint64_t transfer, bool cache_hit,
-    const std::optional<penumbra::HttpNetworkInterval>& network) {
+void LinkMeter::Classify(std::uint64_t transfer, bool cache_hit) {
   for (ClosedWindow& window : closed_) {
     const auto found = window.unclassified.find(transfer);
     if (found == window.unclassified.end()) {
@@ -240,18 +243,9 @@ void LinkMeter::Classify(
     }
     if (cache_hit) {
       window.bytes -= std::min(window.bytes, found->second);
-    }
-    if (cache_hit || network.has_value()) {
       std::erase_if(window.intervals, [transfer](const Interval& interval) {
         return interval.transfer == transfer;
       });
-      if (!cache_hit) {
-        window.intervals.push_back(Interval{
-            .transfer = transfer,
-            .begin =
-                std::max(network->start, window.floor.value_or(network->start)),
-            .end = std::min(network->end, window.end)});
-      }
     }
     window.unclassified.erase(found);
   }

@@ -352,11 +352,10 @@ test("reports the browser's responseEnd when the stream read finishes later", as
     entries: [{ name: SEGMENT, startTime: 100, responseStart: 120, responseEnd: 250, transferSize: 3200,
                 decodedBodySize: 3000, nextHopProtocol: "h2" }]
   });
-  assert.equal(metrics.responseStart, 150);
+  assert.equal(metrics.responseStart, 120);
   assert.equal(metrics.completion, 450);
   assert.equal(metrics.networkStart, 120);
   assert.equal(metrics.networkEnd, 250);
-  assert.equal(metrics.networkStartsAtResponse, true);
   assert.equal(metrics.requestStart, 100);
   assert.equal(metrics.protocol, "http2");
   assert.equal(metrics.cacheHit, false);
@@ -368,9 +367,9 @@ test("a cross-origin entry without Timing-Allow-Origin still bounds the busy int
     entries: [{ name: SEGMENT, startTime: 110, responseStart: 0, responseEnd: 260, transferSize: 0,
                 decodedBodySize: 0, nextHopProtocol: "" }]
   });
+  assert.equal(metrics.responseStart, 150);
   assert.equal(metrics.networkStart, 110);
   assert.equal(metrics.networkEnd, 260);
-  assert.equal(metrics.networkStartsAtResponse, false);
   assert.equal(metrics.cacheHit, false);
 });
 
@@ -381,6 +380,18 @@ test("a response served from the cache is a cache hit", async () => {
                 decodedBodySize: 3000, nextHopProtocol: "h2" }]
   });
   assert.equal(metrics.cacheHit, true);
+});
+
+test("a revalidated response whose body never crossed the network is a cache hit", async () => {
+  const entry = { name: SEGMENT, startTime: 101, responseStart: 140, responseEnd: 142, transferSize: 310,
+                  encodedBodySize: 3000, decodedBodySize: 3000, nextHopProtocol: "h2" };
+  const revalidated = await timedTransfer({ clock: [100, 100, 150, 160, 160], entries: [entry] });
+  assert.equal(revalidated.metrics.cacheHit, true);
+  const downloaded = await timedTransfer({
+    clock: [100, 100, 150, 160, 160],
+    entries: [{ ...entry, transferSize: 3310 }]
+  });
+  assert.equal(downloaded.metrics.cacheHit, false);
 });
 
 test("keeps the stream timestamps when no entry exists or the entry is older than the request", async () => {

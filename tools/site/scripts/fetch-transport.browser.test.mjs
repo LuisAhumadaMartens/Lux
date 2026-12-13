@@ -21,6 +21,7 @@ let mediaOrigin;
 let page;
 const streams = new Map();
 const throttled = { duration: 0 };
+const revalidations = { count: 0 };
 const fixtures = new Map();
 const wasmTests = new Map();
 
@@ -122,7 +123,22 @@ before(async () => {
       response.on("close", () => clearInterval(timer));
       return;
     }
-    if (request.url !== "/stream" && request.url !== "/cancel") {
+    if (request.url === "/revalidated") {
+      const headers = {
+        "access-control-allow-origin": "*",
+        "timing-allow-origin": "*",
+        "cache-control": "no-cache",
+        etag: "\"lux\""
+      };
+      if (request.headers["if-none-match"] === headers.etag) {
+        revalidations.count += 1;
+        response.writeHead(304, headers).end();
+      } else {
+        response.writeHead(200, headers).end(Buffer.alloc(64 * 1024, 5));
+      }
+      return;
+    }
+    if (!["/stream", "/timed-stream", "/cancel"].includes(request.url)) {
       response.writeHead(404).end();
       return;
     }
@@ -130,7 +146,9 @@ before(async () => {
     const disconnected = new Promise(resolveClosed => { closed = resolveClosed; });
     response.on("close", closed);
     streams.set(request.url, { response, disconnected });
-    response.writeHead(200, { "access-control-allow-origin": "*" });
+    response.writeHead(200, request.url === "/timed-stream"
+      ? { "access-control-allow-origin": "*", "timing-allow-origin": "*" }
+      : { "access-control-allow-origin": "*" });
     response.write(Buffer.from([1, 2]));
   });
   pageOrigin = await listen(pageServer);
@@ -203,7 +221,17 @@ test("delivers response bytes before the server finishes the body", { timeout: 1
   assert.ok(chunks.length >= 2);
   assert.deepEqual(chunks.flatMap(event => event[1]), [1, 2, 3, 4]);
   assert.ok(chunks.at(-1)[2] >= chunks[0][2]);
-  assert.equal(complete.at(-2)[1].bodyBytes, 4);
+  const metrics = complete.at(-2)[1];
+  assert.equal(metrics.bodyBytes, 4);
+  const entry = await page.evaluate(url => {
+    const resource = performance.getEntriesByName(url, "resource").at(-1);
+    return { startTime: resource.startTime, responseStart: resource.responseStart, responseEnd: resource.responseEnd };
+  }, `${mediaOrigin}/stream`);
+  assert.equal(metrics.networkStart, entry.responseStart || entry.startTime, JSON.stringify({ metrics, entry }));
+  assert.equal(metrics.networkEnd, entry.responseEnd);
+  assert.ok(metrics.requestStart <= metrics.networkStart && metrics.networkStart <= metrics.responseStart &&
+            metrics.responseStart <= chunks[0][2] && chunks.at(-1)[2] <= metrics.completion &&
+            metrics.networkEnd <= metrics.completion, JSON.stringify({ metrics, entry }));
 });
 
 test("cancelling an active body read closes the server connection without completion or error", { timeout: 15000 }, async () => {
@@ -249,9 +277,9 @@ async function startBridge(path) {
     const module = await createModule();
     globalThis.bridgeNotifications = 0;
     globalThis.bridgeInterval = null;
-    module.onTransportTestEvent = (start, end, startsAtResponse) => {
+    module.onTransportTestEvent = (response, start, end) => {
       ++globalThis.bridgeNotifications;
-      if (start !== undefined) globalThis.bridgeInterval = [start, end, startsAtResponse];
+      if (response !== undefined) globalThis.bridgeInterval = [response, start, end];
     };
     globalThis.bridgeReleased = false;
     module.onTransportTestDestroyed = () => { globalThis.bridgeReleased = true; };
@@ -269,17 +297,17 @@ test("browser fetch delivers streaming bytes through the real WASM transport", {
   timeout: 15000,
   skip: process.env.LUX_TEST_WASM_FETCH_BRIDGE !== "1"
 }, async () => {
-  await startBridge("/stream");
+  await startBridge("/timed-stream");
   await page.waitForFunction(() => {
     const { module, request } = globalThis.bridgeTest;
     return module._FetchTestBytes(request) === 2;
   });
-  assert.equal(streams.get("/stream").response.writableEnded, false);
+  assert.equal(streams.get("/timed-stream").response.writableEnded, false);
   assert.equal(await page.evaluate(() => {
     const { module, request } = globalThis.bridgeTest;
     return module._FetchTestCompletions(request);
   }), 0);
-  streams.get("/stream").response.end(Buffer.from([3, 4]));
+  streams.get("/timed-stream").response.end(Buffer.from([3, 4]));
   await page.waitForFunction(() => {
     const { module, request } = globalThis.bridgeTest;
     return module._FetchTestCompletions(request) !== 0 || module._FetchTestErrors(request) !== 0;
@@ -295,11 +323,10 @@ test("browser fetch delivers streaming bytes through the real WASM transport", {
   assert.deepEqual(result, [1, 4, 4, 1, 0]);
   const { interval, expected } = await page.evaluate(url => {
     const entry = performance.getEntriesByName(url, "resource").at(-1);
-    const expected = [entry.responseStart || entry.startTime, entry.responseEnd, entry.responseStart > 0];
+    const expected = [entry.responseStart, entry.responseStart || entry.startTime, entry.responseEnd];
     return { interval: globalThis.bridgeInterval, expected };
-  }, `${mediaOrigin}/stream`);
-  assert.ok(interval && Math.abs(interval[0] - expected[0]) < 0.001 &&
-            Math.abs(interval[1] - expected[1]) < 0.001 && interval[2] === expected[2],
+  }, `${mediaOrigin}/timed-stream`);
+  assert.ok(interval && expected[0] > 0 && interval.every((time, index) => Math.abs(time - expected[index]) < 0.001),
             JSON.stringify({ interval, expected }));
   await page.waitForFunction(() => globalThis.bridgeReleased === true);
 });
@@ -390,6 +417,20 @@ test("a throttled 2 MB transfer is timed within 15 per cent while the page is bu
   assert.equal(complete.networkStart, entry.responseStart || entry.startTime);
   assert.ok(Math.abs(reported - throttled.duration) <= throttled.duration * 0.15,
             `reported ${reported} ms against ${throttled.duration} ms at the server`);
+});
+
+test("a revalidated body is a cache hit and a downloaded body is not", { timeout: 30000 }, async () => {
+  const completed = async () => {
+    await start("/revalidated");
+    await waitForEvent("ended");
+    return (await events()).find(event => event[0] === "complete")[1];
+  };
+  const first = await completed();
+  assert.equal(first.bodyBytes, 64 * 1024);
+  assert.equal(first.cacheHit, false, JSON.stringify(first));
+  const second = await completed();
+  assert.equal(second.bodyBytes, 64 * 1024);
+  assert.equal(second.cacheHit, revalidations.count === 1, JSON.stringify({ second, revalidations }));
 });
 
 test("times a redirected fetch when the page resource timeline is full", { timeout: 30000 }, async () => {

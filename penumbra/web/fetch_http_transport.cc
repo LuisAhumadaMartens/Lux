@@ -308,7 +308,7 @@ class FetchHttpTransport::Core : public std::enable_shared_from_this<Core> {
   void Complete(uint32_t identifier, int status, double start, double response,
                 double completion, uint64_t body_bytes, int protocol,
                 bool coarse_timing, bool cache_hit, double network_start,
-                double network_end, bool network_starts_at_response) {
+                double network_end) {
     const std::shared_ptr<Transfer> transfer = Find(identifier);
     if (transfer == nullptr || transfer->cancelled.load() ||
         transfer->terminal.exchange(true)) {
@@ -329,8 +329,7 @@ class FetchHttpTransport::Core : public std::enable_shared_from_this<Core> {
         network_end >= network_start && network_end <= completion) {
       metrics.network_interval =
           HttpNetworkInterval{.start = absl::Milliseconds(network_start),
-                              .end = absl::Milliseconds(network_end),
-                              .starts_at_response = network_starts_at_response};
+                              .end = absl::Milliseconds(network_end)};
     }
     static_cast<void>(transfer->callbacks->OnComplete(std::move(metrics)));
   }
@@ -434,21 +433,20 @@ EMSCRIPTEN_KEEPALIVE void ReceiveChunk(FetchHttpTransport::Core* core,
   core->Chunk(identifier, data, size, arrival);
 }
 
-void ReceiveComplete(
-    FetchHttpTransport::Core* core, uint32_t identifier, int status,
-    double start, double response, double completion, uint64_t body_bytes,
-    int protocol, int coarse_timing, int cache_hit, double network_start,
-    double network_end,
-    int network_starts_at_response) __asm__("lux_web_http_complete");
+void ReceiveComplete(FetchHttpTransport::Core* core, uint32_t identifier,
+                     int status, double start, double response,
+                     double completion, uint64_t body_bytes, int protocol,
+                     int coarse_timing, int cache_hit, double network_start,
+                     double network_end) __asm__("lux_web_http_complete");
 
 EMSCRIPTEN_KEEPALIVE void ReceiveComplete(
     FetchHttpTransport::Core* core, uint32_t identifier, int status,
     double start, double response, double completion, uint64_t body_bytes,
     int protocol, int coarse_timing, int cache_hit, double network_start,
-    double network_end, int network_starts_at_response) {
+    double network_end) {
   core->Complete(identifier, status, start, response, completion, body_bytes,
                  protocol, coarse_timing != 0, cache_hit != 0, network_start,
-                 network_end, network_starts_at_response != 0);
+                 network_end);
 }
 
 void ReceiveError(FetchHttpTransport::Core* core, uint32_t identifier,

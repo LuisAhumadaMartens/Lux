@@ -66,7 +66,6 @@ struct HttpChunk {
 struct HttpNetworkInterval {
   absl::Duration start;
   absl::Duration end;
-  bool starts_at_response = false;
 };
 
 struct HttpMetrics {

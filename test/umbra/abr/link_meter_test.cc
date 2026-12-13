@@ -1,12 +1,10 @@
 #include "umbra/abr/link_meter.h"
 
 #include <cstdint>
-#include <initializer_list>
 #include <optional>
 
 #include "absl/time/time.h"
 #include "gtest/gtest.h"
-#include "penumbra/interface/http_transport.h"
 
 namespace umbra::abr {
 namespace {
@@ -67,13 +65,11 @@ TEST(LinkMeterTest, LateNetworkTimingReplacesProvisionalChunkTiming) {
   meter.OnBytes(1, 100000, Ms(500));
   meter.OnBytes(2, 100000, Ms(600));
   LinkTransferTiming first = Timing(0, 450, 650);
-  first.network_interval = penumbra::HttpNetworkInterval{
-      .start = Ms(300), .end = Ms(400), .starts_at_response = true};
+  first.network_interval = LinkInterval{.start = Ms(300), .end = Ms(400)};
   EXPECT_FALSE(meter.OnComplete(1, first).has_value());
 
   LinkTransferTiming second = Timing(0, 550, 700);
-  second.network_interval = penumbra::HttpNetworkInterval{
-      .start = Ms(50), .end = Ms(250), .starts_at_response = true};
+  second.network_interval = LinkInterval{.start = Ms(50), .end = Ms(250)};
   const auto sample = meter.OnComplete(2, second);
   ASSERT_TRUE(sample.has_value());
   EXPECT_EQ(sample->bytes, 200000U);
@@ -86,8 +82,7 @@ TEST(LinkMeterTest, EqualNetworkEndpointsUseDeliveryTiming) {
   meter.OnBytes(1, 100000, Ms(150));
   auto timing = Timing(50, 100, 200);
   timing.coarse_timing = true;
-  timing.network_interval = penumbra::HttpNetworkInterval{
-      .start = Ms(100), .end = Ms(100), .starts_at_response = true};
+  timing.network_interval = LinkInterval{.start = Ms(100), .end = Ms(100)};
 
   const auto sample = meter.OnComplete(1, timing);
 
@@ -102,8 +97,7 @@ TEST(LinkMeterTest, NetworkIntervalCanStartAtDispatchWithoutChangingLatency) {
   meter.OnBytes(1, 100000, Ms(250));
   auto timing = Timing(50, 200, 300);
   timing.coarse_timing = true;
-  timing.network_interval = penumbra::HttpNetworkInterval{
-      .start = Ms(50), .end = Ms(225), .starts_at_response = false};
+  timing.network_interval = LinkInterval{.start = Ms(50), .end = Ms(225)};
 
   const auto sample = meter.OnComplete(1, timing);
 
@@ -117,13 +111,11 @@ TEST(LinkMeterTest, OverlappingBodiesIncludeTheLastNetworkTail) {
   meter.OnBytes(1, 100000, Ms(700));
   meter.OnBytes(2, 100000, Ms(720));
   LinkTransferTiming first = Timing(0, 450, 750);
-  first.network_interval = penumbra::HttpNetworkInterval{
-      .start = Ms(100), .end = Ms(400), .starts_at_response = true};
+  first.network_interval = LinkInterval{.start = Ms(100), .end = Ms(400)};
   EXPECT_FALSE(meter.OnComplete(1, first).has_value());
   meter.OnBytes(2, 100000, Ms(800));
   LinkTransferTiming second = Timing(0, 550, 850);
-  second.network_interval = penumbra::HttpNetworkInterval{
-      .start = Ms(250), .end = Ms(600), .starts_at_response = true};
+  second.network_interval = LinkInterval{.start = Ms(250), .end = Ms(600)};
   const auto combined = meter.OnComplete(2, second);
   ASSERT_TRUE(combined.has_value());
   EXPECT_EQ(combined->bytes, 300000U);
@@ -131,8 +123,7 @@ TEST(LinkMeterTest, OverlappingBodiesIncludeTheLastNetworkTail) {
 
   meter.OnBytes(3, 100000, Ms(1000));
   LinkTransferTiming third = Timing(850, 950, 1050);
-  third.network_interval = penumbra::HttpNetworkInterval{
-      .start = Ms(860), .end = Ms(920), .starts_at_response = true};
+  third.network_interval = LinkInterval{.start = Ms(860), .end = Ms(920)};
   const auto following = meter.OnComplete(3, third);
   ASSERT_TRUE(following.has_value());
   EXPECT_EQ(following->bytes, 100000U);
@@ -150,8 +141,7 @@ TEST(LinkMeterTest, CoarseDeliveryWithoutTimingWaitsForTheMeasuredTail) {
 
   meter.OnBytes(3, 100000, Ms(425));
   auto second = Timing(0, 250, 430);
-  second.network_interval = penumbra::HttpNetworkInterval{
-      .start = Ms(200), .end = Ms(415), .starts_at_response = true};
+  second.network_interval = LinkInterval{.start = Ms(200), .end = Ms(415)};
   const auto sample = meter.OnComplete(2, second);
   ASSERT_TRUE(sample.has_value());
   EXPECT_EQ(sample->bytes, 200000U);
@@ -159,8 +149,7 @@ TEST(LinkMeterTest, CoarseDeliveryWithoutTimingWaitsForTheMeasuredTail) {
   EXPECT_EQ(meter.PendingBytes(), 100000U);
 
   auto third = Timing(410, 425, 500);
-  third.network_interval = penumbra::HttpNetworkInterval{
-      .start = Ms(415), .end = Ms(490), .starts_at_response = true};
+  third.network_interval = LinkInterval{.start = Ms(415), .end = Ms(490)};
   const auto following = meter.OnComplete(3, third);
   ASSERT_TRUE(following.has_value());
   EXPECT_EQ(following->bytes, 100000U);
@@ -168,26 +157,117 @@ TEST(LinkMeterTest, CoarseDeliveryWithoutTimingWaitsForTheMeasuredTail) {
   EXPECT_EQ(meter.PendingBytes(), 0U);
 }
 
-TEST(LinkMeterTest, BodyDeliveredAfterItsNetworkWindowUsesDeliveryTiming) {
-  for (const auto network_end : {Ms(250), Ms(401)}) {
-    LinkMeter meter(kMinimum);
-    meter.OnBytes(1, 100000, Ms(500));
-    auto first = Timing(0, 350, 550);
-    first.network_interval = penumbra::HttpNetworkInterval{
-        .start = Ms(300), .end = Ms(400), .starts_at_response = true};
-    ASSERT_TRUE(meter.OnComplete(1, first).has_value());
+TEST(LinkMeterTest, BodyThatCrossedBeforeTheWindowIsNotCountedInIt) {
+  LinkMeter meter(kMinimum);
+  meter.OnBytes(1, 100000, Ms(500));
+  auto first = Timing(0, 300, 550);
+  first.coarse_timing = true;
+  first.network_interval = LinkInterval{.start = Ms(300), .end = Ms(400)};
+  ASSERT_TRUE(meter.OnComplete(1, first).has_value());
 
-    meter.OnBytes(2, 100000, Ms(600));
-    auto second = Timing(0, 500, 650);
-    second.network_interval = penumbra::HttpNetworkInterval{
-        .start = Ms(50), .end = network_end, .starts_at_response = true};
-    const auto sample = meter.OnComplete(2, second);
-    ASSERT_TRUE(sample.has_value());
-    EXPECT_EQ(sample->bytes, 100000U);
-    EXPECT_EQ(sample->busy_time, Ms(150));
-    EXPECT_EQ(sample->time_to_first_byte, Ms(50));
-    EXPECT_EQ(meter.PendingBytes(), 0U);
-  }
+  meter.OnBytes(2, 100000, Ms(600));
+  auto drained = Timing(0, 50, 601);
+  drained.coarse_timing = true;
+  drained.network_interval = LinkInterval{.start = Ms(50), .end = Ms(250)};
+  EXPECT_FALSE(meter.OnComplete(2, drained).has_value());
+  EXPECT_EQ(meter.PendingBytes(), 0U);
+
+  meter.OnBytes(3, 100000, Ms(900));
+  auto following = Timing(700, 800, 950);
+  following.coarse_timing = true;
+  following.network_interval = LinkInterval{.start = Ms(800), .end = Ms(900)};
+  const auto sample = meter.OnComplete(3, following);
+  ASSERT_TRUE(sample.has_value());
+  EXPECT_EQ(sample->bytes, 100000U);
+  EXPECT_EQ(sample->busy_time, Ms(100));
+  EXPECT_EQ(sample->time_to_first_byte, Ms(100));
+  EXPECT_EQ(meter.PendingBytes(), 0U);
+}
+
+TEST(LinkMeterTest, BodyStraddlingTheWindowStartKeepsItsShareOfTheBytes) {
+  LinkMeter meter(kMinimum);
+  meter.OnBytes(1, 100000, Ms(500));
+  auto first = Timing(0, 300, 550);
+  first.coarse_timing = true;
+  first.network_interval = LinkInterval{.start = Ms(300), .end = Ms(400)};
+  ASSERT_TRUE(meter.OnComplete(1, first).has_value());
+
+  meter.OnBytes(2, 100000, Ms(700));
+  auto straddling = Timing(150, 200, 701);
+  straddling.coarse_timing = true;
+  straddling.network_interval = LinkInterval{.start = Ms(200), .end = Ms(600)};
+  const auto sample = meter.OnComplete(2, straddling);
+  ASSERT_TRUE(sample.has_value());
+  EXPECT_EQ(sample->bytes, 50000U);
+  EXPECT_EQ(sample->busy_time, Ms(200));
+  EXPECT_EQ(sample->time_to_first_byte, Ms(50));
+  EXPECT_EQ(meter.PendingBytes(), 0U);
+}
+
+TEST(LinkMeterTest, CoarseDeliveryStraddlingTheWindowStartKeepsItsShare) {
+  LinkMeter meter(kMinimum);
+  meter.OnBytes(1, 100000, Ms(350));
+  meter.OnBytes(2, 60000, Ms(380));
+  auto first = Timing(0, 300, 400);
+  first.coarse_timing = true;
+  EXPECT_FALSE(meter.OnComplete(1, first).has_value());
+  meter.OnBytes(3, 40000, Ms(390));
+  auto second = Timing(0, 320, 420);
+  second.coarse_timing = true;
+  const auto combined = meter.OnComplete(2, second);
+  ASSERT_TRUE(combined.has_value());
+  EXPECT_EQ(combined->bytes, 160000U);
+  EXPECT_EQ(combined->busy_time, Ms(120));
+  EXPECT_EQ(meter.PendingBytes(), 40000U);
+
+  meter.OnBytes(3, 40000, Ms(450));
+  auto third = Timing(350, 380, 460);
+  third.coarse_timing = true;
+  const auto sample = meter.OnComplete(3, third);
+  ASSERT_TRUE(sample.has_value());
+  EXPECT_EQ(sample->bytes, 40000U);
+  EXPECT_EQ(sample->busy_time, Ms(40));
+  EXPECT_EQ(meter.PendingBytes(), 0U);
+}
+
+TEST(LinkMeterTest, AbandonedContributorReleasesTheWaitingWindow) {
+  LinkMeter meter(kMinimum);
+  meter.OnBytes(1, 100000, Ms(300));
+  meter.OnBytes(2, 50000, Ms(320));
+  auto first = Timing(0, 100, 400);
+  first.coarse_timing = true;
+  first.network_interval = LinkInterval{.start = Ms(100), .end = Ms(350)};
+  EXPECT_FALSE(meter.OnComplete(1, first).has_value());
+  meter.OnAbandoned(2, Ms(450));
+  EXPECT_EQ(meter.ActiveTransfers(), 0U);
+
+  meter.OnBytes(3, 100000, Ms(700));
+  auto following = Timing(500, 600, 710);
+  following.coarse_timing = true;
+  following.network_interval = LinkInterval{.start = Ms(600), .end = Ms(700)};
+  const auto sample = meter.OnComplete(3, following);
+  ASSERT_TRUE(sample.has_value());
+  EXPECT_EQ(sample->bytes, 250000U);
+  EXPECT_EQ(sample->busy_time, Ms(450));
+  EXPECT_EQ(meter.PendingBytes(), 0U);
+}
+
+TEST(LinkMeterTest, CachedContributorReleasesTheWaitingWindowWithoutItsBytes) {
+  LinkMeter meter(kMinimum);
+  meter.OnBytes(1, 100000, Ms(300));
+  meter.OnBytes(2, 50000, Ms(320));
+  auto first = Timing(0, 100, 400);
+  first.coarse_timing = true;
+  first.network_interval = LinkInterval{.start = Ms(100), .end = Ms(350)};
+  EXPECT_FALSE(meter.OnComplete(1, first).has_value());
+  auto cached = Timing(0, 310, 410);
+  cached.coarse_timing = true;
+  cached.cache_hit = true;
+  const auto sample = meter.OnComplete(2, cached);
+  ASSERT_TRUE(sample.has_value());
+  EXPECT_EQ(sample->bytes, 100000U);
+  EXPECT_EQ(sample->busy_time, Ms(250));
+  EXPECT_EQ(meter.PendingBytes(), 0U);
 }
 
 TEST(LinkMeterTest, IdleTimeBetweenTransfersIsNotBusyTime) {
