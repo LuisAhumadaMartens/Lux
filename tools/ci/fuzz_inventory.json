@@ -265,6 +265,15 @@
       "targets": [
         "caption_font_fuzzer"
       ]
+    },
+    {
+      "name": "IMSC image-profile PNG bitmaps",
+      "sources": [
+        "umbra/text/png_decoder.cc"
+      ],
+      "targets": [
+        "png_decoder_fuzzer"
+      ]
     }
   ],
   "exemptions": [
