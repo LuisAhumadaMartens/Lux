@@ -191,6 +191,7 @@ class MutedAutoplayTest : public testing::Test {
                         .observed_at_us = record.observed_at_us},
                        now_us_, record.media_rate);
     audio_engaged_ = true;
+    ++audio_updates_;
   }
 
   void Tick() {
@@ -244,6 +245,7 @@ class MutedAutoplayTest : public testing::Test {
   std::vector<PortError> errors_;
   double worklet_frames_ = 0.0;
   uint64_t audio_sequence_ = 0;
+  int64_t audio_updates_ = 0;
   TimeDelta audio_latency_ = TimeDelta::Unknown();
   bool audio_engaged_ = false;
   int64_t previous_media_us_ = 0;
@@ -258,8 +260,11 @@ TEST_F(MutedAutoplayTest, AMutedPlayerAdvancesAndDrawsWithoutAGesture) {
   ASSERT_EQ(audio_->state, AudioOutputState::kNotAllowed);
 
   EXPECT_NEAR(RateOverOneSecond(), 1.0, 0.05);
+  const int64_t updates_before = audio_updates_;
   EXPECT_NEAR(RateOverOneSecond(), 1.0, 0.02);
 
+  EXPECT_GE(audio_updates_ - updates_before, 55);
+  EXPECT_EQ(audio_latency_, TimeDelta::Zero());
   EXPECT_TRUE(errors_.empty());
   EXPECT_TRUE(audio_->writes.empty());
   EXPECT_GE(canvas_->draws.size(), 45U);
