@@ -50,6 +50,9 @@ struct AdBreakTrackingEvent {
   std::string uri;
 };
 
+enum class TimelineOccupies { kPoint, kRange };
+enum class TimelineStyle { kHighlight, kPrimary };
+
 struct AdBreak {
   std::string id;
   AdOffset offset;
@@ -57,11 +60,37 @@ struct AdBreak {
   AdPod pod;
   std::vector<AdSource> sources;
   std::vector<AdBreakTrackingEvent> tracking_events;
+  bool restrict_skip = false;
+  bool restrict_jump = false;
+  TimelineOccupies timeline_occupies = TimelineOccupies::kPoint;
+  TimelineStyle timeline_style = TimelineStyle::kHighlight;
   bool played = false;
 };
 
 enum class SeekPolicy { kLast, kAll, kNone };
 enum class ProviderStage { kPrepare, kStart, kAdvance, kTimeout };
+
+enum class RestrictionKind { kSeekDuringAd, kRateDuringAd };
+
+struct AdRestrictionEvent {
+  RestrictionKind kind = RestrictionKind::kSeekDuringAd;
+  std::string break_id;
+  std::string ad_id;
+};
+
+struct SeekOutcome {
+  bool accepted = true;
+  std::vector<std::string> queued_break_ids;
+};
+
+struct AdMarker {
+  std::string break_id;
+  penumbra::MediaTime start = penumbra::MediaTime::Unknown();
+  penumbra::TimeDelta duration = penumbra::TimeDelta::Unknown();
+  TimelineOccupies occupies = TimelineOccupies::kPoint;
+  TimelineStyle style = TimelineStyle::kHighlight;
+  bool played = false;
+};
 
 struct ContentSnapshot {
   penumbra::MediaTime position = penumbra::MediaTime::Unknown();
@@ -121,6 +150,7 @@ struct AdManagerOptions {
   penumbra::TimeDelta prefetch_lead =
       penumbra::TimeDelta::FromMilliseconds(5000);
   std::function<void(const AdBreak&)> on_prefetch;
+  std::function<void(const AdRestrictionEvent&)> on_restriction;
   std::function<void(std::string_view, std::string_view, const AdBreak&)>
       on_tracking_event;
 };
@@ -139,14 +169,16 @@ class AdManager {
   void StartContent(penumbra::MediaTime now);
   void OnContentTime(penumbra::MediaTime previous, penumbra::MediaTime current,
                      penumbra::MediaTime now);
-  void Seek(penumbra::MediaTime previous, penumbra::MediaTime target,
-            penumbra::MediaTime now);
+  SeekOutcome Seek(penumbra::MediaTime previous, penumbra::MediaTime target,
+                   penumbra::MediaTime now);
+  [[nodiscard]] bool AllowRate(double rate);
   void ContentEnded(penumbra::MediaTime now);
   void Tick(penumbra::MediaTime now);
 
   [[nodiscard]] bool InAdBreak() const;
   [[nodiscard]] bool EndedPending() const;
   [[nodiscard]] std::vector<penumbra::MediaTime> CuePoints() const;
+  [[nodiscard]] std::vector<AdMarker> Markers() const;
 
  private:
   struct ScheduledBreak {
@@ -161,7 +193,10 @@ class AdManager {
   void PlayQueued(penumbra::MediaTime now);
   void PrefetchDue(penumbra::MediaTime position);
   void DispatchTracking(std::string_view event, const AdBreak& ad_break) const;
-  void QueueCrossed(penumbra::MediaTime previous, penumbra::MediaTime target);
+  std::vector<std::string> QueueCrossed(penumbra::MediaTime previous,
+                                        penumbra::MediaTime target);
+  [[nodiscard]] bool ActiveBreakRestrictsSkip() const;
+  void ReportRestriction(RestrictionKind kind) const;
   [[nodiscard]] bool IsPlayed(const ScheduledBreak& scheduled) const;
 
   AdManagerOptions options_;
