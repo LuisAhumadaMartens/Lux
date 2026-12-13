@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "umbra/player/text_track.h"
+#include "umbra/player/webvtt_cue_style.h"
 #include "umbra/player/webvtt_parser.h"
 
 namespace umbra::player {
@@ -736,17 +737,23 @@ class WebVttParser::Impl {
       return;
     }
     const std::string text = JoinBlock(1, '\n');
-    const size_t open = text.find('{');
-    const size_t close = text.rfind('}');
-    if (open == std::string::npos || close <= open) {
-      return;
+    size_t position = 0;
+    while (position < text.size()) {
+      const size_t open = text.find('{', position);
+      if (open == std::string::npos) {
+        return;
+      }
+      const size_t close = text.find('}', open);
+      if (close == std::string::npos) {
+        return;
+      }
+      const std::string selector = text.substr(position, open - position);
+      position = close + 1;
+      if (selector.find("::cue") != std::string::npos) {
+        result.styles.push_back(
+            {selector, text.substr(open + 1, close - open - 1)});
+      }
     }
-    const std::string selector = text.substr(0, open);
-    if (selector.find("::cue") == std::string::npos) {
-      return;
-    }
-    result.styles.push_back(
-        {selector, text.substr(open + 1, close - open - 1)});
   }
 
   void ParseRegionBlock() { ParseRegion(JoinBlock(1, ' ')); }
@@ -940,6 +947,11 @@ class WebVttParser::Impl {
           {line_number - block.size(), "cue text nesting limit exceeded"});
       return;
     }
+    if (!cue_styles_ready) {
+      cue_styles = WebVttCueStyleSheet(result.styles);
+      cue_styles_ready = true;
+    }
+    cue_styles.Apply(cue.runs);
     cue.right_to_left = CueIsRightToLeft(cue.runs);
     cue.constrain_size_to_anchor = true;
     ++cue_count;
@@ -989,6 +1001,8 @@ class WebVttParser::Impl {
   bool bom_resolved = false;
   std::string bom_pending;
   size_t cue_count = 0;
+  WebVttCueStyleSheet cue_styles;
+  bool cue_styles_ready = false;
   bool finished = false;
   std::function<void(TextCue)> callback;
 };

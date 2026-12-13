@@ -3270,7 +3270,7 @@ export const settingsPanelDescriptors = [
     "unit": "",
     "format": "",
     "values": [],
-    "description": "Whether WebVTT STYLE blocks are parsed.",
+    "description": "Whether WebVTT STYLE blocks are parsed and their ::cue colour, weight, style and underline rules applied to cue text.",
     "apply": "live",
     "audience": "integrator",
     "stability": "experimental",

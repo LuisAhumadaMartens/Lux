@@ -1506,6 +1506,16 @@ text_golden_cases:
     source: sidecar
     golden: caption_webvtt_placement.png
     style_keys: []
+  - id: text-golden-webvtt-style-block
+    format: webvtt
+    source: sidecar
+    golden: caption_webvtt_style_block.png
+    style_keys: [text.webvtt.enable_style_blocks]
+  - id: text-golden-webvtt-style-block-disabled
+    format: webvtt
+    source: sidecar
+    golden: caption_webvtt_style_block_disabled.png
+    style_keys: [text.webvtt.enable_style_blocks]
   - id: text-golden-webvtt-hls
     format: webvtt
     source: hls
