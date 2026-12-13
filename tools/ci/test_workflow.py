@@ -902,6 +902,26 @@ class WebConformanceWorkflowTest(unittest.TestCase):
         self.assertIn("LUX_MSE_TRACE_DIR", workflow["env"])
         self.assertEqual(workflow["on"]["schedule"], [{"cron": "41 3 * * *"}])
 
+    def test_safari_runs_through_safaridriver_and_keeps_failure_evidence(self):
+        _, workflow = load("web-conformance.yml")
+        steps = workflow["jobs"]["browsers"]["steps"]
+        safari = next(step for step in steps if step.get("id") == "safari")
+        self.assertEqual(safari["env"], {"LUX_TEST_WASM_BINDINGS": "1", "LUX_TEST_SAFARI": "1"})
+        self.assertEqual(safari["run"].splitlines(), [
+            "sudo safaridriver --enable", "node --test scripts/mse-playback.safari.test.mjs"])
+        self.assertEqual(safari["if"], "!cancelled() && steps.browsers.outcome == 'success'")
+        self.assertNotIn("LUX_BROWSER", safari["env"])
+        evidence = next(step for step in steps if step["name"] == "Check the progressive fixture trace for each desktop browser")
+        self.assertIn("for extension in png html json", evidence["run"])
+        self.assertIn("safari-progressive.mp4.$extension", evidence["run"])
+        upload = next(step for step in steps if step.get("with", {}).get("name") == "mse-desktop-results")
+        self.assertLess(steps.index(safari), steps.index(upload))
+        paths = workflow["on"]["pull_request"]["paths"]
+        for path in ("tools/site/scripts/mse-conformance.mjs", "tools/site/scripts/mse-playback.safari.test.mjs",
+                     "tools/site/scripts/webdriver.mjs"):
+            self.assertIn(path, paths)
+            self.assertIn(path, workflow["on"]["push"]["paths"])
+
     def test_playback_results_upload_after_a_test_failure(self):
         _, workflow = load("web-conformance.yml")
         cases = (

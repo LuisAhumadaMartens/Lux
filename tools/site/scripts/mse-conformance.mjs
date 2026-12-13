@@ -1,0 +1,204 @@
+import assert from "node:assert/strict";
+
+export const progressiveSource = "/progressive.mp4";
+
+export async function loadFixture(page, settings, source, width, threading) {
+  return page.evaluate(async ({ values, src, size, threading }) => {
+    const { defineLuxPlayer } = await import("/web/lux_player_element.mjs");
+    const { LuxPlayer } = await import("/web/lux.mjs");
+    const { loadWasm } = await import("/web/wasm-loader.mjs");
+    const element = document.querySelector("lux-player");
+    element.setAttribute("src", new URL(src, location.href).href);
+    element.style.display = "block";
+    element.style.width = `${size}px`;
+    element.style.maxWidth = "100%";
+    defineLuxPlayer();
+    const { module, variant } = await loadWasm({
+      artifacts: {
+        "lux-single.js": "/engine/single/lux_web_bindings.mjs",
+        "lux-threaded.js": "/engine/threaded/lux_web_bindings.mjs",
+      },
+      settings: { threading },
+      instantiate: async (url, variant) => {
+        const { default: create } = await import(url);
+        return { module: await create(), variant };
+      },
+    });
+    const player = LuxPlayer.create(module, { video: element.videoElement });
+    for (const [key, value] of Object.entries(values)) {
+      player.setSetting(key, value);
+    }
+    const errors = [];
+    const playbackEvents = [];
+    globalThis.fixture = { element, player, errors, playbackEvents };
+    element.addEventListener("uierror", (event) => errors.push(String(event.detail.error)));
+    for (const type of ["playing", "ended"]) {
+      element.addEventListener(type, (event) => playbackEvents.push(event.type), { once: true });
+    }
+    element.player = player;
+    return {
+      isolated: crossOriginIsolated,
+      selectedThreaded: variant.threaded,
+      sharedHeap: typeof SharedArrayBuffer === "function" && module.HEAPU8.buffer instanceof SharedArrayBuffer,
+    };
+  }, { values: settings, src: source, size: width, threading });
+}
+
+const adaptiveProbe = {
+  video: { frameRate: 25, bitrate: 32072 },
+  audio: { channels: "2", sampleRate: 48000, bitrate: 47441 },
+};
+
+export const h264Clips = [
+  {
+    format: "H.264/AAC progressive MP4", source: progressiveSource, height: 90, audio: true,
+    probe: {
+      video: { frameRate: 25, bitrate: 34848 },
+      audio: { channels: "1", sampleRate: 44100, bitrate: 65009 },
+    },
+  },
+  {
+    format: "H.264/AAC HLS TS", source: "/mse/hls-ts.m3u8", height: 90, audio: true,
+    sync: { videoStartsLater: 1920 / 90000, audioEndsLater: 480 / 90000 },
+    probe: { ...adaptiveProbe, inputMimeType: "video/mp2t" },
+  },
+  { format: "H.264/AAC HLS fMP4", source: "/mse/hls-fmp4.m3u8", height: 90, audio: true, probe: adaptiveProbe },
+  { format: "H.264/AAC DASH", source: "/mse/dash.mpd", height: 90, audio: true, probe: adaptiveProbe },
+  {
+    format: "H.264/AAC Matroska remuxed to fMP4", source: "/mse/matroska.mkv", height: 90, audio: true,
+    probe: { ...adaptiveProbe, inputMimeType: "video/x-matroska" },
+  },
+  {
+    format: "AAC ADTS remuxed to fMP4", source: "/mse/audio.aac", video: false, audio: true, reported: false,
+    probe: { audio: adaptiveProbe.audio, inputMimeType: "audio/aac" },
+  },
+];
+
+export function observeMsePlayback() {
+  const { prototype } = globalThis.MediaSource ?? globalThis.ManagedMediaSource;
+  const addSourceBuffer = prototype.addSourceBuffer;
+  globalThis.sourceBuffers = [];
+  prototype.addSourceBuffer = function (type) {
+    const buffer = addSourceBuffer.call(this, type);
+    globalThis.sourceBuffers.push({ type, buffer });
+    return buffer;
+  };
+
+  let playClick;
+  globalThis.playCalls = [];
+  document.addEventListener("click", (event) => {
+    if (event.isTrusted && event.composedPath().some((node) => node.dataset?.control === "play_pause")) {
+      playClick = event;
+    }
+  }, { capture: true });
+  const play = HTMLMediaElement.prototype.play;
+  HTMLMediaElement.prototype.play = function () {
+    globalThis.playCalls.push(playClick !== undefined && playClick.eventPhase !== Event.NONE);
+    return play.call(this);
+  };
+}
+
+export async function assertSourceSync(page, { videoStartsLater, audioEndsLater }) {
+  const ranges = await page.evaluate(() => Object.fromEntries(globalThis.sourceBuffers.map(({ type, buffer }) => [
+    type.split("/")[0],
+    Array.from({ length: buffer.buffered.length }, (_, index) => ({ start: buffer.buffered.start(index), end: buffer.buffered.end(index) })),
+  ])));
+  const { video, audio } = ranges;
+  assert.deepEqual([video.length, audio.length], [1, 1], JSON.stringify(ranges));
+  const tolerance = 0.001;
+  assert.ok(Math.abs(video[0].start - audio[0].start - videoStartsLater) < tolerance, JSON.stringify(ranges));
+  assert.ok(Math.abs(audio[0].end - video[0].end - audioEndsLater) < tolerance, JSON.stringify(ranges));
+}
+
+export async function assertOutputPolicy(page, source, probe, context) {
+  const decisions = await page.evaluate(async ({ src, metadata }) => {
+    const { CapabilitySession, SelectOutputPath } = await import("/web/output_selection.mjs");
+    const { element } = globalThis.fixture;
+    const streams = globalThis.sourceBuffers.map(({ type: outputMimeType }) => {
+      const [kind] = outputMimeType.split("/");
+      const codec = /; codecs="([^"]+)"$/.exec(outputMimeType)?.[1];
+      if (!codec) {
+        throw new Error(`Missing codec in SourceBuffer MIME type: ${outputMimeType}`);
+      }
+      return {
+        id: kind,
+        type: kind,
+        codec,
+        mimeType: metadata.inputMimeType ?? outputMimeType,
+        ...(metadata.inputMimeType && { mseMimeType: outputMimeType }),
+        ...metadata[kind],
+        ...(kind === "video" && {
+          width: element.videoElement.videoWidth,
+          height: element.videoElement.videoHeight,
+        }),
+      };
+    });
+    const decisions = [];
+    await SelectOutputPath({ renditions: [{ id: src, streams }] }, new CapabilitySession(), {
+      log: ({ event, path, reason }) => decisions.push({ event, path, reason }),
+    });
+    return decisions;
+  }, { src: source, metadata: probe });
+  assert.deepEqual(decisions, [{ event: "web_output_selected", path: "mse", reason: "mse_supports_rendition" }]);
+  context.diagnostic(JSON.stringify(decisions[0]));
+}
+
+export async function assertMsePlayback(page, { source, height, audio, video = true, sync, probe }, context, {
+  click, checkPolicy, onBeforeClick,
+}) {
+  await page.waitForFunction(() => {
+    const { element, player } = globalThis.fixture;
+    const video = element.videoElement;
+    return video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA || video.error || player.error;
+  }, undefined, { timeout: 15000 });
+  const beforeClick = await page.evaluate(() => {
+    const { element, player } = globalThis.fixture;
+    const video = element.videoElement;
+    return { muted: video.muted, paused: video.paused, error: video.error?.message ?? player.error?.message ?? null, playCalls: globalThis.playCalls };
+  });
+  onBeforeClick?.(beforeClick);
+  assert.deepEqual(beforeClick, { muted: false, paused: true, error: null, playCalls: [] });
+  await click();
+  await page.waitForFunction(() => {
+    const { element, player, playbackEvents } = globalThis.fixture;
+    return (element.videoElement.ended && player.ended && playbackEvents.includes("ended")) || element.videoElement.error || player.error;
+  }, undefined, { timeout: 15000 });
+  const result = await page.evaluate(() => {
+    const { element, player, errors, playbackEvents } = globalThis.fixture;
+    const video = element.videoElement;
+    const error = video.error?.message ?? player.error?.message ?? null;
+    const quality = video.getVideoPlaybackQuality();
+    return {
+      onMediaSource: video.currentSrc.startsWith("blob:"),
+      width: video.videoWidth,
+      height: video.videoHeight,
+      error,
+      playCalledDuringClick: globalThis.playCalls[0],
+      playbackEvents,
+      multipleFrames: quality.totalVideoFrames - quality.droppedVideoFrames > 1,
+      bufferedTracks: (error === null ? globalThis.sourceBuffers : []).map(({ type, buffer }) => ({
+        kind: type.split("/")[0],
+        reachedEnd: buffer.buffered.length > 0 && buffer.buffered.end(buffer.buffered.length - 1) >= 1.9,
+      })).sort((left, right) => left.kind.localeCompare(right.kind)),
+      errors,
+    };
+  });
+  const tracks = [...(audio ? ["audio"] : []), ...(video ? ["video"] : [])];
+  assert.deepEqual(result, {
+    onMediaSource: true,
+    width: video ? 160 : 0,
+    height: video ? height : 0,
+    error: null,
+    playCalledDuringClick: true,
+    playbackEvents: ["playing", "ended"],
+    multipleFrames: video,
+    bufferedTracks: tracks.map((kind) => ({ kind, reachedEnd: true })),
+    errors: [],
+  });
+  if (sync) {
+    await assertSourceSync(page, sync);
+  }
+  if (probe && checkPolicy) {
+    await assertOutputPolicy(page, source, probe, context);
+  }
+}
