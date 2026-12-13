@@ -33,6 +33,20 @@ SDK encodes the value to the text form of the C ABI and decodes the result by th
 the wrong type throws `TypeError` before the module is called. A key outside the generated table is passed through
 as text for the native registry to accept or reject, so a newer module can still be driven by an older SDK.
 
+## Media type support
+
+`LuxPlayer.canPlayType()` returns `""`, `"maybe"` or `"probably"`, the same union as
+`HTMLMediaElement.canPlayType()`, as [ADR-0023](../adr/0023-public-api-surface-and-media-error.md) requires of a
+member that HTML defines. The C ABI reports the answer as `LUX_CAN_PLAY_TYPE_NONE`, `LUX_CAN_PLAY_TYPE_MAYBE` or
+`LUX_CAN_PLAY_TYPE_PROBABLY`, defined by the `LuxCanPlayType` enum in `tools/settings/abi/schema.toml`. The
+`canPlayTypeResults` table in `web/lux.mjs` holds one string per value, in order, and a generator test requires the
+enum, the table and the signature in `web/bindings.json` to agree. A value the SDK does not know, from a newer
+module, reads as `""`.
+
+Earlier declarations gave the return type as `0 | 1 | 2` although the method has always returned the strings, so a
+comparison with a number compiled and was always false. Such a comparison no longer compiles. A truthiness test, such
+as `if (player.canPlayType(type))`, behaves as before.
+
 ## Type tests
 
 `tools/web/types` holds a consumer that must compile and one fixture per misuse that must not compile. The test
