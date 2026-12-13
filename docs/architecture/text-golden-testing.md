@@ -41,9 +41,10 @@ before the renderer draws it. The text fixtures are in
   overrides that turn underlining off and back on. A second placement golden
   shows the viewer's text colour overriding the author's dialogue colours. An
   SSA sidecar covers legacy alignment at three points in a fade. A fallback
-  case checks that unsupported karaoke and transform tags produce a parser
-  warning and leave the caption visible in its original style. The Matroska ASS
-  golden captures two overlapping dialogues styled by the codec private header.
+  case checks that unsupported drawings, karaoke, and transforms produce a
+  parser warning and leave only the caption text visible in its original style.
+  The Matroska ASS golden captures two overlapping dialogues styled by the codec
+  private header.
   The test checks that block timestamps and durations set the active intervals.
   It also checks the cue IDs derived from read order and preserves a comma in
   the dialogue text. A second Matroska fixture captures the custom glyph from
