@@ -1,4 +1,6 @@
 #include <CoreMedia/CMFormatDescription.h>
+#include <CoreVideo/CVPixelBuffer.h>
+#include <CoreVideo/CVPixelBufferIOSurface.h>
 #include <VideoToolbox/VTDecompressionSession.h>
 
 #include <algorithm>
@@ -23,6 +25,7 @@
 #include "penumbra/desktop/decode_session.h"
 #include "penumbra/desktop/decode_test_util.h"
 #include "penumbra/desktop/desktop_component_factory.h"
+#include "penumbra/desktop/video/core_video_surface.h"
 #include "penumbra/desktop/video/metal_presenter.h"
 #include "penumbra/desktop/video/presenter.h"
 #include "penumbra/desktop/video/surface_path.h"
@@ -327,10 +330,14 @@ TEST_P(VideoToolboxDecoderTest, MetalReadbackMatchesSoftwareDecode) {
     GTEST_SKIP() << "No Metal device: " << presenter.status();
   }
 
+  const auto before = decode_test::ObservedSessions();
   const Session hardware(fixture.hardware, stream, HardwareOptions(), 1,
                          std::make_shared<VideoToolboxProbe>());
   ASSERT_TRUE(hardware.Status().ok()) << hardware.Status();
   const DecodeOutput actual = hardware.Run(stream.samples);
+  const auto after = decode_test::ObservedSessions();
+  ASSERT_GT(after.created, before.created);
+  ASSERT_EQ(after.hardware - before.hardware, after.created - before.created);
   ASSERT_FALSE(actual.timed_out);
   ASSERT_TRUE(actual.end_of_stream);
   ASSERT_THAT(actual.errors, IsEmpty());
@@ -345,6 +352,15 @@ TEST_P(VideoToolboxDecoderTest, MetalReadbackMatchesSoftwareDecode) {
     const DecodedVideoFrame& hardware_frame = actual.video[index];
     ASSERT_EQ(hardware_frame.presentation_time,
               reference_frame.presentation_time);
+    ASSERT_EQ(reference_frame.format, fixture.software_format);
+    const auto* surface =
+        dynamic_cast<const CoreVideoSurface*>(SurfaceOf(hardware_frame));
+    ASSERT_NE(surface, nullptr);
+    ASSERT_EQ(surface->Layout().format, fixture.hardware_format);
+    const void* const io_surface =
+        static_cast<const void*>(CVPixelBufferGetIOSurface(
+            static_cast<CVPixelBufferRef>(surface->PixelBuffer())));
+    ASSERT_NE(io_surface, nullptr);
 
     PresentRequest request;
     request.frame = &reference_frame;
@@ -360,8 +376,8 @@ TEST_P(VideoToolboxDecoderTest, MetalReadbackMatchesSoftwareDecode) {
     ASSERT_TRUE(hardware_status.ok()) << hardware_status;
     const auto planes = (*presenter)->BoundPlanes();
     ASSERT_EQ(planes.size(), 2U);
-    EXPECT_NE(planes[0].io_surface, nullptr);
-    EXPECT_EQ(planes[0].io_surface, planes[1].io_surface);
+    EXPECT_EQ(planes[0].io_surface, io_surface);
+    EXPECT_EQ(planes[1].io_surface, io_surface);
     EXPECT_EQ(planes[0].io_surface_plane, 0U);
     EXPECT_EQ(planes[1].io_surface_plane, 1U);
     const auto rendered = (*presenter)->ReadbackTarget();
@@ -520,7 +536,7 @@ TEST(VideoToolboxCapabilityTest,
     const char* codec_string;
     CMVideoCodecType type;
   };
-  const std::array<Case, 4> cases = {{
+  const std::array<Case, 5> cases = {{
       {.codec = CodecId::kH264,
        .codec_string = "avc1.640033",
        .type = kCMVideoCodecType_H264},
@@ -532,6 +548,9 @@ TEST(VideoToolboxCapabilityTest,
        .type = kCMVideoCodecType_HEVC},
       {.codec = CodecId::kAv1,
        .codec_string = "av01.0.08M.08",
+       .type = kCMVideoCodecType_AV1},
+      {.codec = CodecId::kAv1,
+       .codec_string = "av01.0.08M.10",
        .type = kCMVideoCodecType_AV1},
   }};
   for (const Case& test : cases) {

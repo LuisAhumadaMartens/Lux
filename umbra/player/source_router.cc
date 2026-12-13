@@ -823,7 +823,11 @@ class RoutedSource final : public pipeline::SampleSource {
         return;
       }
       pipeline::AdaptiveSourceConfig config;
-      AddManifestTextTracks(*presentation, manifest_url);
+      const std::string response_url = data_source_->Info().final_url;
+      AddManifestTextTracks(
+          *presentation, presentation->hls.has_value() && !response_url.empty()
+                             ? response_url
+                             : manifest_url);
       config.presentation =
           std::make_shared<manifest::Presentation>(std::move(*presentation));
       config.manifest_url = std::move(manifest_url);
@@ -971,7 +975,7 @@ class RoutedSource final : public pipeline::SampleSource {
         return;
       }
       if (presentation.hls.has_value()) {
-        AddHlsTextTracks(*presentation.hls);
+        AddHlsTextTracks(*presentation.hls, manifest_url);
         return;
       }
       for (const auto& period : presentation.periods) {
@@ -983,17 +987,19 @@ class RoutedSource final : public pipeline::SampleSource {
     }
 
     void AddHlsTextTracks(
-        const manifest::HlsPresentationExtension& hls_presentation) {
+        const manifest::HlsPresentationExtension& hls_presentation,
+        std::string_view manifest_url) {
       for (const manifest::HlsRendition& rendition :
            hls_presentation.renditions) {
         if (rendition.type == manifest::RenditionType::kSubtitles ||
             rendition.type == manifest::RenditionType::kClosedCaptions) {
-          AddHlsTextTrack(rendition);
+          AddHlsTextTrack(rendition, manifest_url);
         }
       }
     }
 
-    void AddHlsTextTrack(const manifest::HlsRendition& rendition) {
+    void AddHlsTextTrack(const manifest::HlsRendition& rendition,
+                         std::string_view manifest_url) {
       const TextTrackMetadata metadata = MetadataForHlsTextRendition(rendition);
       auto track = std::make_shared<TextTrack>(
           metadata.kind, metadata.label, metadata.language,
@@ -1002,8 +1008,11 @@ class RoutedSource final : public pipeline::SampleSource {
       RegisterHlsCaptionService(rendition, track);
       if (text_track_loader_ != nullptr &&
           rendition.type == manifest::RenditionType::kSubtitles &&
-          rendition.uri.has_value()) {
-        LoadHlsTextRendition(*rendition.uri, track);
+          rendition.uri.has_value() && !rendition.uri->empty()) {
+        const auto url = source::ResolveReference(manifest_url, *rendition.uri);
+        if (url.ok()) {
+          LoadHlsTextRendition(url->ToString(), track);
+        }
       }
     }
 
