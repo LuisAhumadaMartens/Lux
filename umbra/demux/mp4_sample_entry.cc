@@ -52,6 +52,8 @@ constexpr uint32_t kAvc1 = FourCc('a', 'v', 'c', '1');
 constexpr uint32_t kAvc3 = FourCc('a', 'v', 'c', '3');
 constexpr uint32_t kHvc1 = FourCc('h', 'v', 'c', '1');
 constexpr uint32_t kHev1 = FourCc('h', 'e', 'v', '1');
+constexpr uint32_t kDvh1 = FourCc('d', 'v', 'h', '1');
+constexpr uint32_t kDvhe = FourCc('d', 'v', 'h', 'e');
 constexpr uint32_t kVp09 = FourCc('v', 'p', '0', '9');
 constexpr uint32_t kAv01 = FourCc('a', 'v', '0', '1');
 constexpr uint32_t kMp4a = FourCc('m', 'p', '4', 'a');
@@ -364,9 +366,15 @@ absl::StatusOr<SampleEntryInfo> BuildHevc(uint32_t fourcc,
     break;
   }
   FinishVideoInfo(visual, info);
-  SampleEntryInfo entry =
-      MakeEntry(context, codec::ToCodec(config, FourCcString(fourcc)),
-                box->payload, info, config.nal_length_size);
+  codec::CodecDescription description =
+      codec::ToCodec(config, FourCcString(fourcc));
+  if ((fourcc == kDvh1 || fourcc == kDvhe) && info.dolby_vision.has_value()) {
+    description = codec::DolbyVisionCodec{.sample_entry = FourCcString(fourcc),
+                                          .profile = info.dolby_vision->profile,
+                                          .level = info.dolby_vision->level};
+  }
+  SampleEntryInfo entry = MakeEntry(context, description, box->payload, info,
+                                    config.nal_length_size);
   entry.nal_length_size = config.nal_length_size;
   entry.caption_codec = CaptionCodec::kHevc;
   return entry;
@@ -494,7 +502,8 @@ absl::StatusOr<SampleEntryInfo> ParseVisual(uint32_t fourcc,
   if (fourcc == kAvc1 || fourcc == kAvc3) {
     return BuildAvc(fourcc, visual, context);
   }
-  if (fourcc == kHvc1 || fourcc == kHev1) {
+  if (fourcc == kHvc1 || fourcc == kHev1 || fourcc == kDvh1 ||
+      fourcc == kDvhe) {
     return BuildHevc(fourcc, visual, context);
   }
   if (fourcc == kVp09) {
@@ -524,7 +533,8 @@ absl::StatusOr<SampleEntryInfo> ParseAudio(uint32_t fourcc,
 
 bool IsVisualFourCc(uint32_t fourcc) {
   return fourcc == kAvc1 || fourcc == kAvc3 || fourcc == kHvc1 ||
-         fourcc == kHev1 || fourcc == kVp09 || fourcc == kAv01;
+         fourcc == kHev1 || fourcc == kDvh1 || fourcc == kDvhe ||
+         fourcc == kVp09 || fourcc == kAv01;
 }
 
 bool IsAudioFourCc(uint32_t fourcc) {

@@ -108,6 +108,22 @@ class WebEvidenceTest(unittest.TestCase):
         self.assertNotIn("[H.264/AAC HLS fMP4,", page)
         self.assertNotIn("[H.264/AAC DASH,", page)
 
+    def test_links_safari_reports_to_the_safari_label(self):
+        report = self.report()
+        report.update(browser="safari", version="26.1")
+        self.write(report, "safari.json")
+        links = generate.load_web_evidence(self.directory)
+        self.assertEqual(len(links["Progressive MP4 / fMP4"]), 1)
+        self.assertIn("Safari on macOS 26.1", links["Progressive MP4 / fMP4"][0])
+        self.assertNotIn("Playwright", links["Progressive MP4 / fMP4"][0])
+
+    def test_rejects_safari_on_another_platform(self):
+        report = self.report()
+        report.update(browser="safari", platform="ios")
+        self.write(report, "safari.json")
+        with self.assertRaisesRegex(generate.MatrixError, "browser and platform"):
+            generate.load_web_evidence(self.directory)
+
     def test_replacing_a_report_removes_a_previous_pass(self):
         report = self.report()
         self.write(report)
@@ -127,7 +143,7 @@ class WebEvidenceTest(unittest.TestCase):
     def test_rejects_malformed_evidence(self):
         fixtures = self.report()["fixtures"]
         cases = [({"schema": True}, "schema 1"),
-                 ({"browser": "safari"}, "browser and platform"),
+                 ({"browser": "opera"}, "browser and platform"),
                  ({"platform": "android"}, "browser and platform"),
                  ({"runId": None}, "hosted run"),
                  ({"runAttempt": "2/extra"}, "hosted run"),
