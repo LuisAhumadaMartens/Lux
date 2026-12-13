@@ -626,15 +626,7 @@ class RoutedSource final : public pipeline::SampleSource {
           !warned_text_tracks_.insert(track.id()).second) {
         return;
       }
-      const base::ErrorCode code = base::ErrorCode::kTextFeatureUnsupported;
-      const base::ErrorCatalogueEntry* entry = base::FindError(code);
-      assert(entry != nullptr);
-      sink_->OnSourceError({code,
-                            entry->category,
-                            entry->severity,
-                            entry->retryable,
-                            {{"track", track.id()}, {"format", "ass"}},
-                            nullptr});
+      sink_->OnSourceError(TextFeatureUnsupportedDetail(track));
     }
 
     void AddSiblingTrack(const std::string& sibling,
