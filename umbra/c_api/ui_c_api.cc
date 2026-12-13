@@ -172,9 +172,9 @@ struct TriState {
 
 TriState ToTriState(uint32_t value) {
   switch (value) {
-    case LUX_UI_TRISTATE_FALSE:
+    case LUX_UI_TRISTATE_OFF:
       return {.valid = true, .value = false};
-    case LUX_UI_TRISTATE_TRUE:
+    case LUX_UI_TRISTATE_ON:
       return {.valid = true, .value = true};
     case LUX_UI_TRISTATE_UNCHANGED:
       return {.valid = true, .value = std::nullopt};
@@ -673,7 +673,7 @@ lux_status lux_ui_register_control(lux_ui_handle ui, const char* name,
     return LUX_STATUS_INVALID_ARGUMENT;
   }
   *control_id = *added;
-  return umbra::c_api::internal::PumpPlayer(resolved.ui->player);
+  return LUX_STATUS_OK;
 }
 
 lux_status lux_ui_update_control(lux_ui_handle ui, const char* name,
@@ -696,6 +696,6 @@ lux_status lux_ui_update_control(lux_ui_handle ui, const char* name,
                                .visible = shown.value,
                                .enabled = usable.value,
                                .pressed = toggled.value}});
-  return umbra::c_api::internal::PumpPlayer(resolved.ui->player);
+  return LUX_STATUS_OK;
 }
 }

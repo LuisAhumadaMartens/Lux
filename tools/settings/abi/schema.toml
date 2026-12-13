@@ -201,8 +201,8 @@ c_prefix = "LUX_UI_TRISTATE_"
 c_type = ""
 swift_type = "UInt32"
 values = [
-  { name = "Off", c_name = "FALSE", value = 0 },
-  { name = "On", c_name = "TRUE", value = 1 },
+  { name = "Off", c_name = "OFF", value = 0 },
+  { name = "On", c_name = "ON", value = 1 },
   { name = "Unchanged", c_name = "UNCHANGED", value = 2 },
 ]
 

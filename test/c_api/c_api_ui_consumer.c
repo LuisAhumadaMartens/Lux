@@ -141,8 +141,8 @@ int RunCUiConsumer(lux_handle player) {
                               &control_id) != LUX_STATUS_OK ||
       control_id < 64 ||
       lux_ui_update_control(ui, "share", 5, LUX_UI_TRISTATE_UNCHANGED,
-                            LUX_UI_TRISTATE_TRUE,
-                            LUX_UI_TRISTATE_FALSE) != LUX_STATUS_OK) {
+                            LUX_UI_TRISTATE_ON,
+                            LUX_UI_TRISTATE_OFF) != LUX_STATUS_OK) {
     return 16;
   }
   intent.kind = LUX_UI_INTENT_ACTIVATE_CUSTOM;

@@ -216,7 +216,10 @@ control identifier, and changes them with `updateControl(name, {visible, enabled
 one as a custom control in the slot it names and hides it during an ad break. Content placed in the element's
 `control-<name>` slot replaces the button's icon and label, and activating the button raises a `uieffect` event with
 the name. The element keeps its registrations and their latest changes, and replays them on every UI it creates, so a
-control outlives `detachPlayer()` and a new `attachPlayer()`.
+control outlives `detachPlayer()` and a new `attachPlayer()`. The names of the built-in controls are taken, and a UI
+holds at most 64 custom controls ([custom controls](ui-projection.md#custom-controls)). With a UI attached,
+`registerControl` throws when the UI refuses the control and the element does not keep it. Without one the element
+keeps the registration and returns `null`, and a refusal arrives as a `uierror` event when the next UI is created.
 
 The statistics overlay shows the position, dropped frames, bitrate and rendition switches from `getStatistics()`,
 plus `statsExtras`. It refreshes on `timeupdate` while it is visible. It is the one place that reads playback state

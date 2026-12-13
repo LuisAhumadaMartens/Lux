@@ -68,7 +68,7 @@ class AbiGeneratorTest(unittest.TestCase):
             ("LUX_UI_PRESENTATION_", "INLINE FULLSCREEN PICTURE_IN_PICTURE"),
             ("LUX_UI_DIRECTION_", "UP DOWN LEFT RIGHT"),
             ("LUX_UI_SLOT_", "PROGRESS LEADING TRAILING"),
-            ("LUX_UI_TRISTATE_", "FALSE TRUE UNCHANGED"),
+            ("LUX_UI_TRISTATE_", "OFF ON UNCHANGED"),
             ("LUX_UI_EFFECT_", (
                 "REQUEST_PRESENTATION BACK_TO_APP CUSTOM_ACTION MENU_CHOICE "
                 "SKIP_AD SET_CAPTION_MIRRORING")),

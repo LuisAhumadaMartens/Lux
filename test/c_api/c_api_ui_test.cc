@@ -772,7 +772,7 @@ TEST_F(CApiUiTest, UpdateControlChangesOnlyTheFieldsItSets) {
       LUX_STATUS_OK);
   ASSERT_EQ(lux_ui_update_control(ui, kName.data(), kName.size(),
                                   LUX_UI_TRISTATE_UNCHANGED,
-                                  LUX_UI_TRISTATE_FALSE, LUX_UI_TRISTATE_TRUE),
+                                  LUX_UI_TRISTATE_OFF, LUX_UI_TRISTATE_ON),
             LUX_STATUS_OK);
   Take(ui);
   std::string controls = Read(ui, LUX_UI_SECTION_CONTROLS);
@@ -781,10 +781,10 @@ TEST_F(CApiUiTest, UpdateControlChangesOnlyTheFieldsItSets) {
                   R"("slot":"trailing","visible":true,"enabled":false,)"));
   EXPECT_TRUE(Has(controls, R"("pressed":true,"expanded":null,)"
                             R"("label_key":"","icon_token":""})"));
-  ASSERT_EQ(lux_ui_update_control(
-                ui, kName.data(), kName.size(), LUX_UI_TRISTATE_FALSE,
-                LUX_UI_TRISTATE_UNCHANGED, LUX_UI_TRISTATE_FALSE),
-            LUX_STATUS_OK);
+  ASSERT_EQ(
+      lux_ui_update_control(ui, kName.data(), kName.size(), LUX_UI_TRISTATE_OFF,
+                            LUX_UI_TRISTATE_UNCHANGED, LUX_UI_TRISTATE_OFF),
+      LUX_STATUS_OK);
   Take(ui);
   controls = Read(ui, LUX_UI_SECTION_CONTROLS);
   EXPECT_TRUE(Has(controls,
@@ -826,16 +826,16 @@ TEST_F(CApiUiTest, ControlRegistrationAndUpdatesValidateTheirArguments) {
                               nullptr, 0, LUX_UI_SLOT_TRAILING, nullptr),
       LUX_STATUS_INVALID_ARGUMENT);
   EXPECT_EQ(ignored, 7U);
-  EXPECT_EQ(lux_ui_update_control(
-                ui, kUnknown.data(), kUnknown.size(), LUX_UI_TRISTATE_TRUE,
-                LUX_UI_TRISTATE_UNCHANGED, LUX_UI_TRISTATE_UNCHANGED),
+  EXPECT_EQ(lux_ui_update_control(ui, kUnknown.data(), kUnknown.size(),
+                                  LUX_UI_TRISTATE_ON, LUX_UI_TRISTATE_UNCHANGED,
+                                  LUX_UI_TRISTATE_UNCHANGED),
             LUX_STATUS_INVALID_ARGUMENT);
   EXPECT_EQ(lux_ui_update_control(
                 ui, kName.data(), kName.size(), LUX_UI_TRISTATE_UNCHANGED + 1,
                 LUX_UI_TRISTATE_UNCHANGED, LUX_UI_TRISTATE_UNCHANGED),
             LUX_STATUS_INVALID_ARGUMENT);
-  EXPECT_EQ(lux_ui_update_control(ui, nullptr, 2, LUX_UI_TRISTATE_TRUE,
-                                  LUX_UI_TRISTATE_TRUE, LUX_UI_TRISTATE_TRUE),
+  EXPECT_EQ(lux_ui_update_control(ui, nullptr, 2, LUX_UI_TRISTATE_ON,
+                                  LUX_UI_TRISTATE_ON, LUX_UI_TRISTATE_ON),
             LUX_STATUS_INVALID_ARGUMENT);
   Take(ui);
   const std::string controls = Read(ui, LUX_UI_SECTION_CONTROLS);
@@ -846,9 +846,71 @@ TEST_F(CApiUiTest, ControlRegistrationAndUpdatesValidateTheirArguments) {
                                     nullptr, 0, LUX_UI_SLOT_TRAILING, &ignored),
             LUX_STATUS_INVALID_HANDLE);
   EXPECT_EQ(
-      lux_ui_update_control(0, kName.data(), kName.size(), LUX_UI_TRISTATE_TRUE,
-                            LUX_UI_TRISTATE_TRUE, LUX_UI_TRISTATE_TRUE),
+      lux_ui_update_control(0, kName.data(), kName.size(), LUX_UI_TRISTATE_ON,
+                            LUX_UI_TRISTATE_ON, LUX_UI_TRISTATE_ON),
       LUX_STATUS_INVALID_HANDLE);
+}
+
+TEST_F(CApiUiTest, ABuiltInControlNameCannotBeRegistered) {
+  const lux_ui_handle ui = CreateUi();
+  Take(ui);
+  const std::string before = Read(ui, LUX_UI_SECTION_CONTROLS);
+  for (const std::string_view name :
+       {"seek_bar", "play_pause", "mute", "volume", "settings", "fullscreen",
+        "skip_ad"}) {
+    uint32_t control_id = 7;
+    EXPECT_EQ(
+        lux_ui_register_control(ui, name.data(), name.size(), nullptr, 0,
+                                nullptr, 0, LUX_UI_SLOT_TRAILING, &control_id),
+        LUX_STATUS_INVALID_ARGUMENT)
+        << name;
+    EXPECT_EQ(control_id, 7U) << name;
+  }
+  const lux_ui_frame frame = Take(ui);
+  EXPECT_EQ(frame.changed_sections, 0U);
+  EXPECT_EQ(Read(ui, LUX_UI_SECTION_CONTROLS), before);
+  constexpr std::string_view kName = "play_pause_2";
+  uint32_t control_id = 0;
+  ASSERT_EQ(
+      lux_ui_register_control(ui, kName.data(), kName.size(), nullptr, 0,
+                              nullptr, 0, LUX_UI_SLOT_TRAILING, &control_id),
+      LUX_STATUS_OK);
+  EXPECT_EQ(control_id, 64U);
+}
+
+TEST_F(CApiUiTest, ControlRegistrationStopsAtSixtyFourControls) {
+  const lux_ui_handle ui = CreateUi();
+  uint32_t control_id = 0;
+  for (uint32_t index = 0; index < 64U; ++index) {
+    const std::string name = "app_" + std::to_string(index);
+    ASSERT_EQ(
+        lux_ui_register_control(ui, name.data(), name.size(), nullptr, 0,
+                                nullptr, 0, LUX_UI_SLOT_TRAILING, &control_id),
+        LUX_STATUS_OK)
+        << name;
+    ASSERT_EQ(control_id, 64U + index);
+  }
+  constexpr std::string_view kExtra = "one_too_many";
+  uint32_t refused = 7;
+  EXPECT_EQ(
+      lux_ui_register_control(ui, kExtra.data(), kExtra.size(), nullptr, 0,
+                              nullptr, 0, LUX_UI_SLOT_TRAILING, &refused),
+      LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(refused, 7U);
+  Take(ui);
+  const std::string controls = Read(ui, LUX_UI_SECTION_CONTROLS);
+  EXPECT_TRUE(Has(controls, R"({"control_id":127,"name":"app_63",)"));
+  EXPECT_FALSE(Has(controls, R"("name":"one_too_many")"));
+  EXPECT_FALSE(Has(controls, R"("control_id":128)"));
+  constexpr std::string_view kLast = "app_63";
+  EXPECT_EQ(lux_ui_update_control(
+                ui, kLast.data(), kLast.size(), LUX_UI_TRISTATE_OFF,
+                LUX_UI_TRISTATE_UNCHANGED, LUX_UI_TRISTATE_UNCHANGED),
+            LUX_STATUS_OK);
+  EXPECT_EQ(lux_ui_update_control(
+                ui, kExtra.data(), kExtra.size(), LUX_UI_TRISTATE_OFF,
+                LUX_UI_TRISTATE_UNCHANGED, LUX_UI_TRISTATE_UNCHANGED),
+            LUX_STATUS_INVALID_ARGUMENT);
 }
 
 TEST_F(CApiUiTest, ACustomControlIsHiddenDuringAnAdBreak) {
@@ -867,9 +929,9 @@ TEST_F(CApiUiTest, ACustomControlIsHiddenDuringAnAdBreak) {
   EXPECT_TRUE(Has(Read(ui, LUX_UI_SECTION_CONTROLS),
                   R"("name":"share","kind":"custom","role":"button",)"
                   R"("slot":"trailing","visible":false,)"));
-  ASSERT_EQ(lux_ui_update_control(
-                ui, kName.data(), kName.size(), LUX_UI_TRISTATE_TRUE,
-                LUX_UI_TRISTATE_UNCHANGED, LUX_UI_TRISTATE_UNCHANGED),
+  ASSERT_EQ(lux_ui_update_control(ui, kName.data(), kName.size(),
+                                  LUX_UI_TRISTATE_ON, LUX_UI_TRISTATE_UNCHANGED,
+                                  LUX_UI_TRISTATE_UNCHANGED),
             LUX_STATUS_OK);
   Take(ui);
   EXPECT_TRUE(Has(Read(ui, LUX_UI_SECTION_CONTROLS),

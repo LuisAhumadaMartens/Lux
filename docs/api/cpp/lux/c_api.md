@@ -739,11 +739,11 @@ Places a custom control in the leading group of the control bar.
 \def LUX_UI_SLOT_TRAILING
 Places a custom control in the trailing group of the control bar.
 
-\def LUX_UI_TRISTATE_FALSE
-Sets a custom control's field to false.
+\def LUX_UI_TRISTATE_OFF
+Turns a custom control's field off: hidden, disabled or not pressed.
 
-\def LUX_UI_TRISTATE_TRUE
-Sets a custom control's field to true.
+\def LUX_UI_TRISTATE_ON
+Turns a custom control's field on: visible, enabled or pressed.
 
 \def LUX_UI_TRISTATE_UNCHANGED
 Leaves a custom control's field as it is.
@@ -1229,9 +1229,16 @@ raises. `label_key` is the string key a renderer resolves for the accessible nam
 an ad break whatever its own visibility. `control_id` receives the identifier to pass with
 `LUX_UI_INTENT_ACTIVATE_CUSTOM` and the focus intents. Identifiers start at 64 and follow the order of registration.
 
+Texts are UTF-8, and names are compared byte for byte. A name belongs to one control: it cannot be the name of
+another custom control or of a built-in control (`seek_bar`, `play_pause`, `mute`, `volume`, `settings`, `fullscreen`
+or `skip_ad`), whether or not that control is hidden by `ui.controls.hidden`. A UI holds at most 64 custom controls,
+so identifiers are 64 to 127. A control cannot be removed; hide it with `lux_ui_update_control`. Controls belong to
+the UI handle, and a UI created later starts with none.
+
 Returns `LUX_STATUS_INVALID_ARGUMENT` when `name` is empty, when a pointer is null with a non-zero count, when
-`control_id` is null, when `slot` is not a `LUX_UI_SLOT_*` value, or when a control with the same name is already
-registered. Such a call changes nothing. Returns `LUX_STATUS_INVALID_HANDLE` for an unknown or released UI handle,
+`control_id` is null, when `slot` is not a `LUX_UI_SLOT_*` value, when the name is already registered or is the name
+of a built-in control, or when 64 controls are already registered. Such a call changes nothing and leaves
+`control_id` as it was. Returns `LUX_STATUS_INVALID_HANDLE` for an unknown or released UI handle,
 `LUX_STATUS_WRONG_THREAD` off the player's owner thread, and `LUX_STATUS_UNSUPPORTED` in a build without the UI module.
 A build without the UI module sets `control_id` to 0.
 
@@ -1240,7 +1247,7 @@ Changes the visibility, enabled state or pressed state of a registered control.
 
 `name` and `name_size` give the name the control was registered with. `visible`, `enabled` and `pressed` are each a
 `LUX_UI_TRISTATE_*` value, and `LUX_UI_TRISTATE_UNCHANGED` leaves that field as it is. A control that has been given a
-pressed state keeps one: it can be set to false but not removed.
+pressed state keeps one: it can be turned off but not removed.
 
 Returns `LUX_STATUS_INVALID_ARGUMENT` when no control has that name, when `name` is null with a non-zero count, or when
 a field is not a `LUX_UI_TRISTATE_*` value. Such a call changes nothing. Returns `LUX_STATUS_INVALID_HANDLE` for an

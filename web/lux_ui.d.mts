@@ -21,7 +21,7 @@ export declare const LuxUiDirection: Readonly<{ UP: 0; DOWN: 1; LEFT: 2; RIGHT: 
 
 export declare const LuxUiSlot: Readonly<{ PROGRESS: 0; LEADING: 1; TRAILING: 2 }>;
 
-export declare const LuxUiTriState: Readonly<{ FALSE: 0; TRUE: 1; UNCHANGED: 2 }>;
+export declare const LuxUiTriState: Readonly<{ OFF: 0; ON: 1; UNCHANGED: 2 }>;
 
 export declare const LuxUiEffect: Readonly<{
   REQUEST_PRESENTATION: 0;

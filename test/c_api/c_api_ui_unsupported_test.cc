@@ -64,8 +64,8 @@ TEST(CApiUiUnsupportedTest, CustomControlsReportUnsupported) {
   EXPECT_EQ(lux_ui_register_control(1, nullptr, 0, nullptr, 0, nullptr, 0, 9,
                                     nullptr),
             LUX_STATUS_UNSUPPORTED);
-  EXPECT_EQ(lux_ui_update_control(1, "share", 5, LUX_UI_TRISTATE_TRUE,
-                                  LUX_UI_TRISTATE_TRUE, LUX_UI_TRISTATE_TRUE),
+  EXPECT_EQ(lux_ui_update_control(1, "share", 5, LUX_UI_TRISTATE_ON,
+                                  LUX_UI_TRISTATE_ON, LUX_UI_TRISTATE_ON),
             LUX_STATUS_UNSUPPORTED);
 }
 

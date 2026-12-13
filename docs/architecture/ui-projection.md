@@ -258,14 +258,28 @@ control joins the controls section with kind `custom`, in the `LUX_UI_SLOT_*` gr
 or more, in the order of registration, and the call writes it. Activating it, with `ACTIVATE_CUSTOM` and that
 identifier or through focus, queues `CUSTOM_ACTION` with the control's name as text.
 
-`lux_ui_update_control` takes three `LUX_UI_TRISTATE_*` fields: `FALSE`, `TRUE` or `UNCHANGED`. A control keeps a
+`lux_ui_update_control` takes three `LUX_UI_TRISTATE_*` fields: `OFF`, `ON` or `UNCHANGED`. A control keeps a
 pressed state once it has one; a renderer draws a control with no pressed state as a plain button. During an ad break
 the controls section reports every custom control as hidden, whatever its own visibility, and the control returns
 with the visibility it was last given when the break ends.
 
-Both calls return `LUX_STATUS_INVALID_ARGUMENT` and change nothing for an empty name, a name already registered, an
-unknown slot, an update of a name that was never registered, or a field outside its range. The machine itself
-ignores such changes silently, so the projection checks them first.
+Both calls return `LUX_STATUS_INVALID_ARGUMENT` and change nothing for an empty name, a name already registered, the
+name of a built-in control (`seek_bar`, `play_pause`, `mute`, `volume`, `settings`, `fullscreen` or `skip_ad`), an
+unknown slot, a registration after 64 controls, an update of a name that was never registered, or a field outside
+its range. The machine itself ignores such changes silently, so the projection checks them and reports them. A
+refused registration leaves `control_id` as it was.
+
+The contract is narrow on purpose, because each rule can be relaxed later without breaking a caller and none can be
+added later:
+
+- A name belongs to one control, built-in or custom, because the focus section, `ui.controls.hidden` and
+  `ui.controls.order` refer to controls by name. Names are compared byte for byte and are UTF-8.
+- At most 64 custom controls exist per UI, so identifiers are 64 to 127. Controls cannot be removed; an application
+  hides one with `lux_ui_update_control`. A new UI starts with none, and the caller registers again.
+- The tristate constants are `OFF` and `ON`, the names every generated binding uses, because `true` and `false` are
+  keywords in Swift.
+- Neither call causes a player command, so neither runs the player's tasks a second time. A status other than
+  `LUX_STATUS_OK` therefore means nothing was registered or changed.
 
 ### Frames and sections
 

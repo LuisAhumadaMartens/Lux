@@ -21,7 +21,7 @@ export const LuxUiDirection = Object.freeze({ UP: 0, DOWN: 1, LEFT: 2, RIGHT: 3 
 
 export const LuxUiSlot = Object.freeze({ PROGRESS: 0, LEADING: 1, TRAILING: 2 });
 
-export const LuxUiTriState = Object.freeze({ FALSE: 0, TRUE: 1, UNCHANGED: 2 });
+export const LuxUiTriState = Object.freeze({ OFF: 0, ON: 1, UNCHANGED: 2 });
 
 export const LuxUiEffect = Object.freeze({
   REQUEST_PRESENTATION: 0,
@@ -112,7 +112,7 @@ function triState(value, what) {
   if (typeof value !== "boolean") {
     throw new TypeError(`Control ${what} must be a boolean`);
   }
-  return value ? LuxUiTriState.TRUE : LuxUiTriState.FALSE;
+  return value ? LuxUiTriState.ON : LuxUiTriState.OFF;
 }
 
 function controlText(value, what) {

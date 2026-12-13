@@ -515,7 +515,7 @@ test("a control update sends only the fields it sets and delivers effects", () =
   ui.updateControl("share", { visible: false, pressed: true });
   ui.updateControl("share");
   assert.deepEqual(module.log, [
-    { update: { name: "share", visible: LuxUiTriState.FALSE, enabled: LuxUiTriState.UNCHANGED, pressed: LuxUiTriState.TRUE } },
+    { update: { name: "share", visible: LuxUiTriState.OFF, enabled: LuxUiTriState.UNCHANGED, pressed: LuxUiTriState.ON } },
     { update: { name: "share", visible: LuxUiTriState.UNCHANGED, enabled: LuxUiTriState.UNCHANGED, pressed: LuxUiTriState.UNCHANGED } }
   ]);
   assert.deepEqual(names, ["share"]);
