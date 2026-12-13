@@ -87,7 +87,7 @@ absl::Status SampleBufferAudioOutput::Play(MediaTime at, double rate, bool prese
   return absl::OkStatus();
 }
 
-void SampleBufferAudioOutput::Pause() { impl_->synchronizer.rate = 0.0f; }
+void SampleBufferAudioOutput::Pause() { impl_->synchronizer.rate = 0.0F; }
 
 double SampleBufferAudioOutput::Rate() const {
   return CMTimebaseGetRate(impl_->synchronizer.timebase);

@@ -66,14 +66,15 @@ AudioStreamBasicDescription DescriptionOf(CMAudioFormatDescriptionRef format) {
 }
 
 struct PacketFeed {
-  const uint8_t* data;
+  std::vector<uint8_t> data;
   UInt32 size;
   bool consumed;
   AudioStreamPacketDescription description;
 };
 
-OSStatus ProvidePacket(AudioConverterRef, UInt32* packets, AudioBufferList* list,
-                       AudioStreamPacketDescription** descriptions, void* user_data) {
+OSStatus ProvidePacket([[maybe_unused]] AudioConverterRef converter, UInt32* packets,
+                       AudioBufferList* list, AudioStreamPacketDescription** descriptions,
+                       void* user_data) {
   auto* feed = static_cast<PacketFeed*>(user_data);
   if (feed->consumed) {
     *packets = 0;
@@ -83,7 +84,7 @@ OSStatus ProvidePacket(AudioConverterRef, UInt32* packets, AudioBufferList* list
   feed->description = {
       .mStartOffset = 0, .mVariableFramesInPacket = 0, .mDataByteSize = feed->size};
   list->mNumberBuffers = 1;
-  list->mBuffers[0].mData = const_cast<uint8_t*>(feed->data);
+  list->mBuffers[0].mData = feed->data.data();
   list->mBuffers[0].mDataByteSize = feed->size;
   list->mBuffers[0].mNumberChannels = 0;
   *descriptions = &feed->description;
@@ -93,7 +94,7 @@ OSStatus ProvidePacket(AudioConverterRef, UInt32* packets, AudioBufferList* list
 
 TEST(CoreMediaAudioTest, AacFormatDescriptionCarriesTheStreamParameters) {
   const AudioClip clip = LoadAacClip();
-  const AudioInfo& audio = std::get<AudioInfo>(clip.info.format);
+  const auto& audio = std::get<AudioInfo>(clip.info.format);
   const auto format = CreateAudioFormatDescription(clip.info);
   ASSERT_TRUE(format.ok()) << format.status();
   const AudioStreamBasicDescription description = DescriptionOf(format->get());
@@ -110,8 +111,8 @@ TEST(CoreMediaAudioTest, AacSamplesDecodeThroughTheFormatDescription) {
   const AudioClip clip = LoadAacClip();
   const auto format = CreateAudioFormatDescription(clip.info);
   ASSERT_TRUE(format.ok()) << format.status();
-  AudioStreamBasicDescription input = DescriptionOf(format->get());
-  AudioStreamBasicDescription output = {
+  const AudioStreamBasicDescription input = DescriptionOf(format->get());
+  const AudioStreamBasicDescription output = {
       .mSampleRate = input.mSampleRate,
       .mFormatID = kAudioFormatLinearPCM,
       .mFormatFlags = kAudioFormatFlagsNativeFloatPacked,
@@ -126,15 +127,17 @@ TEST(CoreMediaAudioTest, AacSamplesDecodeThroughTheFormatDescription) {
   ASSERT_EQ(AudioConverterNew(&input, &output, &converter), noErr);
   size_t cookie_size = 0;
   const void* cookie = CMAudioFormatDescriptionGetMagicCookie(format->get(), &cookie_size);
+  ASSERT_NE(cookie, nullptr);
   ASSERT_EQ(AudioConverterSetProperty(converter, kAudioConverterDecompressionMagicCookie,
                                       static_cast<UInt32>(cookie_size), cookie),
             noErr);
   const EncodedSample& sample = clip.samples[1];
-  PacketFeed feed = {.data = sample.data.data(),
-                     .size = static_cast<UInt32>(sample.data.size()),
-                     .consumed = false,
-                     .description = {}};
-  std::vector<float> pcm(1024 * input.mChannelsPerFrame);
+  PacketFeed feed = {
+      .data = std::vector<uint8_t>(sample.data.span().begin(), sample.data.span().end()),
+      .size = static_cast<UInt32>(sample.data.size()),
+      .consumed = false,
+      .description = {}};
+  std::vector<float> pcm(size_t{1024} * input.mChannelsPerFrame);
   AudioBufferList list = {};
   list.mNumberBuffers = 1;
   list.mBuffers[0].mNumberChannels = input.mChannelsPerFrame;
@@ -162,9 +165,10 @@ TEST(CoreMediaAudioTest, AacSampleBufferKeepsTimingAndPayload) {
   EXPECT_EQ(CMTimeCompare(CMSampleBufferGetPresentationTimeStamp(buffer->get()),
                           ToCoreMediaTime(sample.pts)),
             0);
-  EXPECT_EQ(CMBlockBufferGetDataLength(CMSampleBufferGetDataBuffer(buffer->get())),
-            sample.data.size());
-  const AudioInfo& audio = std::get<AudioInfo>(clip.info.format);
+  CMBlockBufferRef payload = CMSampleBufferGetDataBuffer(buffer->get());
+  ASSERT_NE(payload, nullptr);
+  EXPECT_EQ(CMBlockBufferGetDataLength(payload), sample.data.size());
+  const auto& audio = std::get<AudioInfo>(clip.info.format);
   const CMTime duration = CMSampleBufferGetDuration(buffer->get());
   EXPECT_NEAR(CMTimeGetSeconds(duration), 1024.0 / audio.sample_rate, 1e-6);
 }
@@ -191,30 +195,29 @@ TEST(CoreMediaAudioTest, AdtsFramesLoseTheirHeader) {
   info.aac_framing = AacFraming::kAdts;
   const auto buffer = CreateAudioSampleBuffer(sample, info, format->get());
   ASSERT_TRUE(buffer.ok()) << buffer.status();
-  EXPECT_EQ(CMBlockBufferGetDataLength(CMSampleBufferGetDataBuffer(buffer->get())),
-            raw.data.size());
+  CMBlockBufferRef payload = CMSampleBufferGetDataBuffer(buffer->get());
+  ASSERT_NE(payload, nullptr);
+  EXPECT_EQ(CMBlockBufferGetDataLength(payload), raw.data.size());
   sample.data = raw.data;
   EXPECT_FALSE(CreateAudioSampleBuffer(sample, info, format->get()).ok());
 }
 
+void ExpectSurroundFormat(CodecId codec, AudioFormatID format_id) {
+  const auto format = CreateAudioFormatDescription(SyntheticInfo(codec, 48000, 6));
+  ASSERT_TRUE(format.ok()) << format.status();
+  const AudioStreamBasicDescription description = DescriptionOf(format->get());
+  EXPECT_EQ(description.mFormatID, format_id);
+  EXPECT_EQ(description.mChannelsPerFrame, 6U);
+  EXPECT_EQ(description.mFramesPerPacket, 1536U);
+  const AudioChannelLayout* layout =
+      CMAudioFormatDescriptionGetChannelLayout(format->get(), nullptr);
+  ASSERT_NE(layout, nullptr);
+  EXPECT_EQ(layout->mChannelLayoutTag, kAudioChannelLayoutTag_MPEG_5_1_A);
+}
+
 TEST(CoreMediaAudioTest, SurroundCodecsGetFormatDescriptionsWithoutACookie) {
-  struct Case {
-    CodecId codec;
-    AudioFormatID format_id;
-  };
-  for (const Case& entry :
-       {Case{CodecId::kAc3, kAudioFormatAC3}, Case{CodecId::kEac3, kAudioFormatEnhancedAC3}}) {
-    const auto format = CreateAudioFormatDescription(SyntheticInfo(entry.codec, 48000, 6));
-    ASSERT_TRUE(format.ok()) << format.status();
-    const AudioStreamBasicDescription description = DescriptionOf(format->get());
-    EXPECT_EQ(description.mFormatID, entry.format_id);
-    EXPECT_EQ(description.mChannelsPerFrame, 6U);
-    EXPECT_EQ(description.mFramesPerPacket, 1536U);
-    const AudioChannelLayout* layout =
-        CMAudioFormatDescriptionGetChannelLayout(format->get(), nullptr);
-    ASSERT_NE(layout, nullptr);
-    EXPECT_EQ(layout->mChannelLayoutTag, kAudioChannelLayoutTag_MPEG_5_1_A);
-  }
+  ExpectSurroundFormat(CodecId::kAc3, kAudioFormatAC3);
+  ExpectSurroundFormat(CodecId::kEac3, kAudioFormatEnhancedAC3);
 }
 
 TEST(CoreMediaAudioTest, SurroundSampleBuffersCarryOnePacket) {

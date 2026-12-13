@@ -14,7 +14,7 @@ namespace {
 
 class RecordingBackend final : public AudioSessionBackend {
  public:
-  absl::Status Configure(const AudioSessionConfig&) override {
+  absl::Status Configure([[maybe_unused]] const AudioSessionConfig& config) override {
     calls.emplace_back("configure");
     return absl::OkStatus();
   }
@@ -52,8 +52,8 @@ struct Harness {
     bridge = std::make_unique<AudioSessionNotificationBridge>(center, nil, controller);
   }
 
-  void PostInterruption(NSUInteger type, NSUInteger options) {
-    NSMutableDictionary* info = [NSMutableDictionary dictionary];
+  void PostInterruption(NSUInteger type, NSUInteger options) const {
+    NSMutableDictionary* const info = [NSMutableDictionary dictionary];
     info[InterruptionTypeKey()] = @(type);
     if (options != 0) {
       info[InterruptionOptionKey()] = @(options);
@@ -61,7 +61,7 @@ struct Harness {
     [center postNotificationName:InterruptionNotificationName() object:nil userInfo:info];
   }
 
-  void PostRouteChange(NSUInteger reason) {
+  void PostRouteChange(NSUInteger reason) const {
     [center postNotificationName:RouteChangeNotificationName()
                           object:nil
                         userInfo:@{
@@ -77,7 +77,7 @@ struct Harness {
 };
 
 TEST(AudioSessionNotificationsTest, InterruptionBeginPausesAndShouldResumeResumes) {
-  Harness harness;
+  const Harness harness;
   harness.PostInterruption(kInterruptionTypeBegan, 0);
   EXPECT_EQ(harness.playback.events, (std::vector<std::string>{"pause"}));
   harness.PostInterruption(kInterruptionTypeEnded, kInterruptionOptionShouldResume);
@@ -85,27 +85,27 @@ TEST(AudioSessionNotificationsTest, InterruptionBeginPausesAndShouldResumeResume
 }
 
 TEST(AudioSessionNotificationsTest, InterruptionEndWithoutTheOptionStaysPaused) {
-  Harness harness;
+  const Harness harness;
   harness.PostInterruption(kInterruptionTypeBegan, 0);
   harness.PostInterruption(kInterruptionTypeEnded, 0);
   EXPECT_EQ(harness.playback.events, (std::vector<std::string>{"pause"}));
 }
 
 TEST(AudioSessionNotificationsTest, OldDeviceUnavailablePausesPlayback) {
-  Harness harness;
+  const Harness harness;
   harness.PostRouteChange(2);
   EXPECT_EQ(harness.playback.events, (std::vector<std::string>{"pause"}));
 }
 
 TEST(AudioSessionNotificationsTest, NewDeviceAvailableLeavesPlaybackRunning) {
-  Harness harness;
+  const Harness harness;
   harness.PostRouteChange(1);
   harness.PostRouteChange(3);
   EXPECT_TRUE(harness.playback.events.empty());
 }
 
 TEST(AudioSessionNotificationsTest, MalformedNotificationsAreIgnored) {
-  Harness harness;
+  const Harness harness;
   [harness.center postNotificationName:InterruptionNotificationName() object:nil userInfo:nil];
   [harness.center postNotificationName:InterruptionNotificationName()
                                 object:nil
@@ -119,12 +119,12 @@ TEST(AudioSessionNotificationsTest, MalformedNotificationsAreIgnored) {
 }
 
 TEST(AudioSessionNotificationsTest, UnmanagedSessionObservesWithoutTouchingTheBackend) {
-  Harness harness({.manage = false,
-                   .category = AudioSessionCategory::kPlayback,
-                   .mode = AudioSessionMode::kMoviePlayback,
-                   .route_sharing_policy = RouteSharingPolicy::kLongFormVideo,
-                   .resume_after_interruption = true,
-                   .pause_on_route_loss = true});
+  const Harness harness({.manage = false,
+                         .category = AudioSessionCategory::kPlayback,
+                         .mode = AudioSessionMode::kMoviePlayback,
+                         .route_sharing_policy = RouteSharingPolicy::kLongFormVideo,
+                         .resume_after_interruption = true,
+                         .pause_on_route_loss = true});
   harness.PostInterruption(kInterruptionTypeBegan, 0);
   harness.PostInterruption(kInterruptionTypeEnded, kInterruptionOptionShouldResume);
   harness.PostRouteChange(2);

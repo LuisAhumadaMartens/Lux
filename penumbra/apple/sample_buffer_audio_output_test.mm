@@ -9,7 +9,7 @@ namespace penumbra::apple {
 namespace {
 
 TEST(SampleBufferAudioOutputTest, StartsIdleAtFullVolume) {
-  SampleBufferAudioOutput output;
+  const SampleBufferAudioOutput output;
   EXPECT_TRUE(output.Status().ok());
   EXPECT_EQ(output.Rate(), 0.0);
   EXPECT_EQ(output.Volume(), 1.0);

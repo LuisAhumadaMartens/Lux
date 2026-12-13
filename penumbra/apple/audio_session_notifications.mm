@@ -99,8 +99,8 @@ AudioSessionNotificationBridge::AudioSessionNotificationBridge(NSNotificationCen
                           object:nil
                            queue:queue
                       usingBlock:^(NSNotification* notification) {
-                        NSDictionary* info = notification.userInfo;
-                        NSNumber* type = info[InterruptionTypeKey()];
+                        NSDictionary* const info = notification.userInfo;
+                        NSNumber* const type = info[InterruptionTypeKey()];
                         if (![type isKindOfClass:[NSNumber class]]) {
                           return;
                         }
@@ -111,7 +111,7 @@ AudioSessionNotificationBridge::AudioSessionNotificationBridge(NSNotificationCen
                         if (type.unsignedIntegerValue != kInterruptionTypeEnded) {
                           return;
                         }
-                        NSNumber* options = info[InterruptionOptionKey()];
+                        NSNumber* const options = info[InterruptionOptionKey()];
                         const bool should_resume =
                             [options isKindOfClass:[NSNumber class]] &&
                             (options.unsignedIntegerValue & kInterruptionOptionShouldResume) != 0;
@@ -122,7 +122,7 @@ AudioSessionNotificationBridge::AudioSessionNotificationBridge(NSNotificationCen
                   object:nil
                    queue:queue
               usingBlock:^(NSNotification* notification) {
-                NSNumber* reason = notification.userInfo[RouteChangeReasonKey()];
+                NSNumber* const reason = notification.userInfo[RouteChangeReasonKey()];
                 if (![reason isKindOfClass:[NSNumber class]]) {
                   return;
                 }
