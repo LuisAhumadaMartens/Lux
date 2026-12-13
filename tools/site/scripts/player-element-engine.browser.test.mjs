@@ -60,6 +60,8 @@ const types = new Map([
   [".mpd", "application/dash+xml"],
   [".ts", "video/mp2t"],
   [".webm", "video/webm"],
+  [".mkv", "video/x-matroska"],
+  [".aac", "audio/aac"],
   [".vtt", "text/vtt"],
 ]);
 const routes = [
@@ -273,7 +275,7 @@ after(async () => {
     runId: process.env.GITHUB_RUN_ID ?? null,
     runAttempt: process.env.GITHUB_RUN_ATTEMPT ?? null,
   };
-  const fixtureResults = (mode) => mseClips.map(({ source, format }) => ({
+  const fixtureResults = (mode) => mseClips.filter(({ reported = true }) => reported).map(({ source, format }) => ({
     source,
     format,
     status: playbackResults.get(mode.name).get(source) ?? "not-run",

@@ -29,6 +29,8 @@ const types = new Map([
   [".m4s", "video/iso.segment"],
   [".mpd", "application/dash+xml"],
   [".ts", "video/mp2t"],
+  [".mkv", "video/x-matroska"],
+  [".aac", "audio/aac"],
 ]);
 const routes = [
   ["/web/", resolve(repositoryRoot, "web")],
@@ -173,7 +175,7 @@ after(async () => {
     commit: process.env.GITHUB_SHA ?? null,
     runId: process.env.GITHUB_RUN_ID ?? null,
     runAttempt: process.env.GITHUB_RUN_ATTEMPT ?? null,
-    fixtures: h264Clips.map(({ source, format }) => ({ source, format, status: results.get(source) ?? "not-run" })),
+    fixtures: h264Clips.filter(({ reported = true }) => reported).map(({ source, format }) => ({ source, format, status: results.get(source) ?? "not-run" })),
   };
   if (resultOutput) {
     await mkdir(resultOutput, { recursive: true });

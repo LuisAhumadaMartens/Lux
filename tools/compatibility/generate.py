@@ -23,6 +23,7 @@ WEB_FIXTURES = {
     "/mse/hls-ts.m3u8": ("H.264/AAC HLS TS", "HLS (TS, fMP4/CMAF)"),
     "/mse/hls-fmp4.m3u8": ("H.264/AAC HLS fMP4", "HLS (TS, fMP4/CMAF)"),
     "/mse/dash.mpd": ("H.264/AAC DASH", "DASH"),
+    "/mse/matroska.mkv": ("H.264/AAC Matroska remuxed to fMP4", "Progressive WebM / MKV"),
 }
 WEB_RUNS = "https://github.com/LuisAhumadaMartens/lux/actions/runs"
 TIER_RULES = {

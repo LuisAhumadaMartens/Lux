@@ -71,6 +71,7 @@ struct Built {
   uint8_t nal_length_size = 0;
   penumbra::AacFraming aac_framing = penumbra::AacFraming::kUnspecified;
   bool opus = false;
+  uint32_t reorder_depth = 0;
 };
 
 penumbra::Rational NanosecondBase() {
@@ -209,6 +210,7 @@ absl::StatusOr<Built> BuildAvc(const MkvTrack& track,
                                penumbra::VideoInfo info) {
   LUX_ASSIGN_OR_RETURN(const codec::AvcConfig config,
                        codec::ParseAvcC(track.codec_private));
+  uint32_t reorder_depth = 0;
   if (!config.sps.empty()) {
     const absl::StatusOr<codec::H264Sps> sps =
         codec::ParseH264Sps(config.sps.front());
@@ -216,10 +218,12 @@ absl::StatusOr<Built> BuildAvc(const MkvTrack& track,
       const penumbra::Rational rate = info.frame_rate;
       info = codec::ToVideoInfo(*sps);
       info.frame_rate = rate;
+      reorder_depth = codec::H264ReorderDepth(*sps);
     }
   }
   ApplyContainerVideo(track, info);
   Built built;
+  built.reorder_depth = reorder_depth;
   built.description = codec::ToCodec(config);
   built.config = track.codec_private;
   built.format = info;
@@ -232,6 +236,7 @@ absl::StatusOr<Built> BuildHevc(const MkvTrack& track,
                                 penumbra::VideoInfo info) {
   LUX_ASSIGN_OR_RETURN(const codec::HevcConfig config,
                        codec::ParseHvcC(track.codec_private));
+  uint32_t reorder_depth = 0;
   for (const codec::HevcNalArray& array : config.arrays) {
     if (array.nal_unit_type != codec::kHevcSpsNalType || array.units.empty()) {
       continue;
@@ -242,11 +247,13 @@ absl::StatusOr<Built> BuildHevc(const MkvTrack& track,
       const penumbra::Rational rate = info.frame_rate;
       info = codec::ToVideoInfo(*sps);
       info.frame_rate = rate;
+      reorder_depth = sps->max_num_reorder_pics;
     }
     break;
   }
   ApplyContainerVideo(track, info);
   Built built;
+  built.reorder_depth = reorder_depth;
   built.description = codec::ToCodec(config, "hvc1");
   built.config = track.codec_private;
   built.format = info;
@@ -540,6 +547,7 @@ absl::StatusOr<std::optional<MkvTrackConfig>> BuildTrackConfig(
   MkvTrackConfig config;
   config.number = track.number;
   config.opus = source.opus;
+  config.reorder_depth = source.reorder_depth;
   config.stream.track_id = static_cast<uint32_t>(track.number);
   config.stream.codec = codec::CodecIdOf(source.description);
   config.stream.codec_string = codec::FormatCodecString(source.description);

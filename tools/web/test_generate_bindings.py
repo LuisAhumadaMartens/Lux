@@ -25,6 +25,20 @@ def runtime_event_names():
     return re.findall(r'"([a-z]+)"', block)
 
 
+def abi_can_play_type_values():
+    schema = tomllib.loads(
+        (ROOT / "tools/settings/abi/schema.toml").read_text(encoding="utf-8"))
+    (enum,) = [e for e in schema["enums"] if e["name"] == "LuxCanPlayType"]
+    return [(value["c_name"], value["value"]) for value in enum["values"]]
+
+
+def runtime_can_play_type_results():
+    source = (ROOT / "web/lux.mjs").read_text(encoding="utf-8")
+    block = re.search(
+        r"const canPlayTypeResults = \[(.*?)\];", source, re.S).group(1)
+    return re.findall(r'"([a-z]*)"', block)
+
+
 class BindingsGeneratorTest(unittest.TestCase):
     def test_committed_declarations_are_current(self):
         self.assertEqual(
@@ -35,6 +49,19 @@ class BindingsGeneratorTest(unittest.TestCase):
         spec = json.loads(generate_bindings.SPEC.read_text(encoding="utf-8"))
         self.assertEqual(spec["events"], abi_event_names())
         self.assertEqual(spec["events"], runtime_event_names())
+
+    def test_can_play_type_matches_the_abi_and_the_runtime(self):
+        self.assertEqual(
+            abi_can_play_type_values(),
+            [("NONE", 0), ("MAYBE", 1), ("PROBABLY", 2)])
+        results = runtime_can_play_type_results()
+        self.assertEqual(results, ["", "maybe", "probably"])
+        spec = json.loads(generate_bindings.SPEC.read_text(encoding="utf-8"))
+        (signature,) = [
+            text for name, text in spec["methods"] if name == "canPlayType"]
+        self.assertEqual(
+            signature,
+            "(type: string): " + " | ".join(f'"{r}"' for r in results))
 
     def test_every_event_has_a_typed_entry(self):
         output = generate_bindings.render()

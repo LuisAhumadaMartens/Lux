@@ -64,6 +64,14 @@ export const h264Clips = [
   },
   { format: "H.264/AAC HLS fMP4", source: "/mse/hls-fmp4.m3u8", height: 90, audio: true, probe: adaptiveProbe },
   { format: "H.264/AAC DASH", source: "/mse/dash.mpd", height: 90, audio: true, probe: adaptiveProbe },
+  {
+    format: "H.264/AAC Matroska remuxed to fMP4", source: "/mse/matroska.mkv", height: 90, audio: true,
+    probe: { ...adaptiveProbe, inputMimeType: "video/x-matroska" },
+  },
+  {
+    format: "AAC ADTS remuxed to fMP4", source: "/mse/audio.aac", video: false, audio: true, reported: false,
+    probe: { audio: adaptiveProbe.audio, inputMimeType: "audio/aac" },
+  },
 ];
 
 export function observeMsePlayback() {
@@ -135,7 +143,7 @@ export async function assertOutputPolicy(page, source, probe, context) {
   context.diagnostic(JSON.stringify(decisions[0]));
 }
 
-export async function assertMsePlayback(page, { source, height, audio, sync, probe }, context, {
+export async function assertMsePlayback(page, { source, height, audio, video = true, sync, probe }, context, {
   click, checkPolicy, onBeforeClick,
 }) {
   await page.waitForFunction(() => {
@@ -175,15 +183,15 @@ export async function assertMsePlayback(page, { source, height, audio, sync, pro
       errors,
     };
   });
-  const tracks = audio ? ["audio", "video"] : ["video"];
+  const tracks = [...(audio ? ["audio"] : []), ...(video ? ["video"] : [])];
   assert.deepEqual(result, {
     onMediaSource: true,
-    width: 160,
-    height,
+    width: video ? 160 : 0,
+    height: video ? height : 0,
     error: null,
     playCalledDuringClick: true,
     playbackEvents: ["playing", "ended"],
-    multipleFrames: true,
+    multipleFrames: video,
     bufferedTracks: tracks.map((kind) => ({ kind, reachedEnd: true })),
     errors: [],
   });

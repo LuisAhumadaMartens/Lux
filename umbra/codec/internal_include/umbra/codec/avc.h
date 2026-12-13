@@ -27,6 +27,7 @@ struct H264Vui {
   std::uint8_t matrix_coefficients = penumbra::ColorSpace::kUnspecified;
   penumbra::ChromaSiting chroma_siting = penumbra::ChromaSiting::kUnspecified;
   std::optional<penumbra::Rational> frame_rate;
+  std::optional<std::uint32_t> max_num_reorder_frames;
 };
 
 struct H264Sps {
@@ -64,6 +65,8 @@ struct AvcConfig {
 [[nodiscard]] bool H264ProfileHasChromaInfo(std::uint8_t profile_idc);
 
 [[nodiscard]] absl::StatusOr<H264Sps> ParseH264Sps(Bytes nal_unit);
+
+[[nodiscard]] std::uint32_t H264ReorderDepth(const H264Sps& sps);
 
 [[nodiscard]] absl::StatusOr<AvcConfig> ParseAvcC(Bytes record);
 

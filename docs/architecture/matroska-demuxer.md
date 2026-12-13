@@ -97,8 +97,19 @@ fails with `DataLoss`.
 block, and a fixed lace must divide the block evenly. A frame that lies inside one appended chunk reaches the output
 as a `SharedBytes` slice without a copy. Empty frames are dropped.
 
+**Decode times.** Matroska stores frames in decode order with presentation timestamps only. For H.264 and HEVC the
+track derives `dts` from the reorder depth: `max_num_reorder_frames` of the VUI bitstream restriction, or the value
+the specification infers from the level and the frame size when that restriction is absent (zero for Baseline and
+for intra-only profiles), and `sps_max_num_reorder_pics` of the highest sub-layer for HEVC. With depth `d`, sample `k`
+takes the `k - d`th smallest presentation timestamp seen so far as its decode time. The first `d` samples lead the first
+presentation timestamp by whole frame durations, so `dts` never exceeds `pts` and a stream whose depth is declared
+correctly gets a strictly increasing decode timeline. A declared depth that is too small cannot make `dts` go
+backwards: the value is clamped to the previous one. The state restarts at a key frame that follows a seek or a
+backwards cluster timestamp. A depth of zero leaves `dts` equal to `pts`. The fragmented MP4 muxer of the
+[web MSE path](web-mse-player.md#fragmented-mp4-muxer) needs this, because it rejects decode timestamps that go backwards.
+
 **Timestamps.** The timestamp of a frame is the cluster timestamp plus the signed 16-bit offset of the block, scaled
-to the track's time base with `Rescale` and `kNearest`. `dts` equals `pts` because Matroska stores no decode time.
+to the track's time base with `Rescale` and `kNearest`. `dts` equals `pts` for audio and for video that is not reordered, because Matroska stores no decode time.
 Frames in a laced block follow each other by their duration, accumulated in nanoseconds so that a duration such as
 21.333 ms does not lose precision.
 
@@ -175,7 +186,7 @@ forward for the next four-byte level-one identifier. The scan is bounded to 16 M
 | Encryption | The track is not offered. | #236 |
 | `BlockAdditions`, `EncryptedBlock`, `SilentTracks`, `Position` | Ignored. | |
 | Caption extraction from H.264 and HEVC samples | Not done by this demuxer. | #136 |
-| Decode time from reordered H.264 and HEVC | `dts` equals `pts`. | A later change can derive `dts` from the delivery order. |
+| Decode time from reordered H.264 and HEVC | Derived from the reorder depth of the SPS; see below. | |
 | Frame durations from codec parsers | Unknown when the container has none. | |
 
 ## Verification
@@ -191,7 +202,7 @@ forward for the next four-byte level-one identifier. The scan is bounded to 16 M
 The golden files use `ffprobe` output formatted by `fixtures/make_golden.py`. The comparison covers the `pts` in
 milliseconds, the size and the key flag of every packet, and the duration of every packet except the last of a
 stream. `ffprobe` rounds an Opus `CodecDelay` of 6.5 ms to 7 ms before it subtracts it, so the test allows one
-millisecond on Opus. `dts` is not compared because Matroska has no decode time. The last-packet durations of MP3 and
+millisecond on Opus. `dts` is not compared because Matroska has no decode time; `ReorderedVideoGetsMonotonicDecodeTimes` checks the derived values of the H.264 and HEVC tracks instead. The last-packet durations of MP3 and
 AC-3 differ because `ffprobe` takes them from its parsers.
 
 The CLI integration fixture `cli_h264_aac.mkv` remuxes the generated `progressive_faststart.mp4` fixture without
