@@ -78,3 +78,29 @@ abr_audio_flags=(-movflags +empty_moov+default_base_moof -frag_duration 2000000)
   -f lavfi -i "testsrc=size=160x90:rate=120:duration=2,format=yuv420p" \
   -c:v libx264 -preset veryfast -threads 1 -profile:v baseline -g 120 -bf 0 \
   "${bitexact[@]}" -movflags +faststart "$out/video_120fps.mp4"
+
+packager="${PACKAGER:-packager}"
+protection_dir="$(mktemp -d)"
+trap 'rm -rf "$protection_dir"' EXIT
+protection_key=(--enable_raw_key_encryption
+  --keys label=:key_id=a7e61c373e219033c21091fa607bf3b8:key=76a6c65c5ea762046bd749a2e632ccbb
+  --segment_duration 2 --fragment_duration 1)
+
+"$ffmpeg" "${quiet[@]}" \
+  -f lavfi -i "testsrc=size=160x90:rate=25:duration=4,format=yuv420p" \
+  -f lavfi -i "sine=frequency=440:sample_rate=48000:duration=4" \
+  "${x264[@]}" "${aac[@]}" "${bitexact[@]}" "$protection_dir/clear.mp4"
+
+"$packager" --quiet \
+  "in=$protection_dir/clear.mp4,stream=video,output=$out/cenc_video.mp4" \
+  "${protection_key[@]}" --protection_scheme cenc --clear_lead 0
+
+"$packager" --quiet \
+  "in=$protection_dir/clear.mp4,stream=video,output=$out/cbcs_video.mp4" \
+  "in=$protection_dir/clear.mp4,stream=audio,output=$out/cbcs_audio.m4a" \
+  "${protection_key[@]}" --protection_scheme cbcs --clear_lead 1
+
+"$packager" --quiet \
+  "in=$protection_dir/clear.mp4,stream=video,output=$out/key_rotation_video.mp4" \
+  "${protection_key[@]}" --protection_scheme cenc --clear_lead 0 \
+  --crypto_period_duration 1

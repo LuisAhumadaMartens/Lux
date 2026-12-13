@@ -11,6 +11,7 @@
 #include "penumbra/interface/stream_info.h"
 #include "umbra/codec/pssh.h"
 #include "umbra/demux/caption_extractor.h"
+#include "umbra/demux/mp4_protection.h"
 
 namespace umbra::demux {
 
@@ -71,6 +72,7 @@ struct SampleRef {
   int32_t cts_offset = 0;
   uint16_t description = 0;
   bool sync = true;
+  std::shared_ptr<const penumbra::EncryptionInfo> encryption;
 };
 
 using SampleList = std::vector<SampleRef>;
@@ -79,6 +81,7 @@ struct SampleEntryInfo {
   std::optional<penumbra::StreamInfo> stream;
   size_t nal_length_size = 4;
   std::optional<CaptionCodec> caption_codec;
+  std::optional<TrackProtection> protection;
 };
 
 struct TrackDefaults {
@@ -98,6 +101,7 @@ struct TrackDef {
   std::vector<SampleEntryInfo> entries;
   RawSampleTable table;
   TrackDefaults defaults;
+  std::vector<ProtectionParams> seig_groups;
 };
 
 struct Movie {

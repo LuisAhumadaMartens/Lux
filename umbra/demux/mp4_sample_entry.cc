@@ -11,6 +11,7 @@
 
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
+#include "absl/strings/str_cat.h"
 #include "penumbra/interface/rational.h"
 #include "penumbra/interface/shared_bytes.h"
 #include "penumbra/interface/stream_info.h"
@@ -28,7 +29,9 @@
 #include "umbra/codec/vp9.h"
 #include "umbra/demux/caption_extractor.h"
 #include "umbra/demux/mp4_box.h"
+#include "umbra/demux/mp4_protection.h"
 #include "umbra/demux/mp4_types.h"
+#include "umbra/observability/log.h"
 
 namespace umbra::demux {
 namespace {
@@ -75,6 +78,9 @@ constexpr uint32_t kMdcv = FourCc('m', 'd', 'c', 'v');
 constexpr uint32_t kClli = FourCc('c', 'l', 'l', 'i');
 constexpr uint32_t kDvcC = FourCc('d', 'v', 'c', 'C');
 constexpr uint32_t kDvvC = FourCc('d', 'v', 'v', 'C');
+constexpr uint32_t kEncv = FourCc('e', 'n', 'c', 'v');
+constexpr uint32_t kEnca = FourCc('e', 'n', 'c', 'a');
+constexpr uint32_t kSinf = FourCc('s', 'i', 'n', 'f');
 
 std::string FourCcString(uint32_t fourcc) {
   std::string text(4, ' ');
@@ -526,6 +532,50 @@ bool IsAudioFourCc(uint32_t fourcc) {
          fourcc == kEc3 || fourcc == kFlac;
 }
 
+absl::StatusOr<std::vector<ChildBox>> ProtectedEntryChildren(
+    uint32_t fourcc, std::span<const uint8_t> payload) {
+  if (fourcc == kEncv) {
+    LUX_ASSIGN_OR_RETURN(VisualEntry visual, ReadVisualEntry(payload));
+    return std::move(visual.children);
+  }
+  LUX_ASSIGN_OR_RETURN(AudioEntry audio, ReadAudioEntry(payload));
+  return std::move(audio.children);
+}
+
+absl::StatusOr<SampleEntryInfo> ParseProtected(
+    uint32_t fourcc, std::span<const uint8_t> payload,
+    const SampleEntryContext& context) {
+  LUX_ASSIGN_OR_RETURN(const std::vector<ChildBox> children,
+                       ProtectedEntryChildren(fourcc, payload));
+  const ChildBox* sinf = FindChild(children, kSinf);
+  if (sinf == nullptr) {
+    return codec::Corrupt("protected sample entry has no sinf box");
+  }
+  absl::StatusOr<TrackProtection> protection = ParseSinf(sinf->payload);
+  if (!protection.ok()) {
+    if (protection.status().code() == absl::StatusCode::kUnimplemented) {
+      LUX_LOG(kDemux, kWarning)
+              .Field("track", context.track_id)
+              .Field("status", protection.status().ToString())
+          << "ignoring track with an unsupported protection scheme";
+    }
+    return protection.status();
+  }
+  const uint32_t original = protection->original_format;
+  if (IsProtectedSampleEntry(original) ||
+      (fourcc == kEncv) != IsVisualFourCc(original) ||
+      (fourcc == kEnca) != IsAudioFourCc(original)) {
+    return absl::UnimplementedError(absl::StrCat(
+        "unsupported protected sample entry format ", FourCcString(original)));
+  }
+  LUX_ASSIGN_OR_RETURN(SampleEntryInfo entry,
+                       fourcc == kEncv
+                           ? ParseVisual(original, payload, context)
+                           : ParseAudio(original, payload, context));
+  entry.protection = std::move(*protection);
+  return entry;
+}
+
 absl::StatusOr<uint8_t> ReadDescriptorTag(codec::RecordReader& reader,
                                           size_t& size) {
   LUX_ASSIGN_OR_RETURN(const uint8_t tag, reader.U8());
@@ -601,6 +651,9 @@ absl::StatusOr<SampleEntryInfo> ParseSampleEntry(
     SampleEntryInfo entry;
     entry.stream = std::move(stream);
     return entry;
+  }
+  if (IsProtectedSampleEntry(fourcc)) {
+    return ParseProtected(fourcc, payload, context);
   }
   if (IsVisualFourCc(fourcc)) {
     return ParseVisual(fourcc, payload, context);

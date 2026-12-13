@@ -17,6 +17,7 @@
 #include "umbra/codec/pssh.h"
 #include "umbra/codec/reader_util.h"
 #include "umbra/demux/mp4_box.h"
+#include "umbra/demux/mp4_protection.h"
 #include "umbra/demux/mp4_types.h"
 #include "umbra/observability/log.h"
 
@@ -27,6 +28,12 @@ constexpr uint32_t kTraf = FourCc('t', 'r', 'a', 'f');
 constexpr uint32_t kTfhd = FourCc('t', 'f', 'h', 'd');
 constexpr uint32_t kTfdt = FourCc('t', 'f', 'd', 't');
 constexpr uint32_t kTrun = FourCc('t', 'r', 'u', 'n');
+constexpr uint32_t kSenc = FourCc('s', 'e', 'n', 'c');
+constexpr uint32_t kSaiz = FourCc('s', 'a', 'i', 'z');
+constexpr uint32_t kSaio = FourCc('s', 'a', 'i', 'o');
+constexpr uint32_t kSbgp = FourCc('s', 'b', 'g', 'p');
+constexpr uint32_t kSgpd = FourCc('s', 'g', 'p', 'd');
+constexpr uint32_t kFragmentGroupBase = 0x10000;
 
 constexpr uint32_t kTfhdBaseOffset = 0x1;
 constexpr uint32_t kTfhdDescription = 0x2;
@@ -249,6 +256,8 @@ class MoofParser {
 
   absl::StatusOr<Fragment> Parse(std::span<const uint8_t> payload,
                                  uint64_t moof_size) {
+    payload_ = payload;
+    payload_start_ = moof_offset_ + (moof_size - payload.size());
     LUX_ASSIGN_OR_RETURN(const std::vector<ChildBox> children,
                          SplitChildren(payload, 2));
     for (const ChildBox& child : children) {
@@ -306,9 +315,204 @@ class MoofParser {
       LUX_RETURN_IF_ERROR(
           ParseTrun(child.payload, defaults, state, budget_, track.samples));
     }
+    LUX_RETURN_IF_ERROR(ApplyEncryption(children, (*context_->tracks)[index],
+                                        state.base, track.samples));
     budget_ -= std::min<uint64_t>(budget_, track.samples.size());
     next_data_offset_ = state.has_cursor ? state.cursor : next_data_offset_;
     fragment_.tracks.push_back(std::move(track));
+    return absl::OkStatus();
+  }
+
+  struct EncryptionBoxes {
+    std::optional<SampleEncryptionBox> senc;
+    std::optional<AuxiliaryInfoSizes> saiz;
+    std::vector<uint64_t> saio;
+    std::vector<SampleGroupRun> runs;
+    std::vector<ProtectionParams> groups;
+  };
+
+  static const ChildBox* FirstChild(const std::vector<ChildBox>& children,
+                                    uint32_t type) {
+    const auto found = std::ranges::find(children, type, &ChildBox::type);
+    return found == children.end() ? nullptr : &*found;
+  }
+
+  static const ChildBox* FindPiffSenc(const std::vector<ChildBox>& children) {
+    const auto found =
+        std::ranges::find_if(children, [](const ChildBox& child) {
+          return child.type == kBoxUuid &&
+                 IsPiffSampleEncryption(child.payload);
+        });
+    return found == children.end() ? nullptr : &*found;
+  }
+
+  static absl::Status FindSampleEncryption(
+      const std::vector<ChildBox>& children, EncryptionBoxes& boxes) {
+    if (const ChildBox* senc = FirstChild(children, kSenc); senc != nullptr) {
+      LUX_ASSIGN_OR_RETURN(boxes.senc, ParseSenc(senc->payload));
+    } else if (const ChildBox* piff = FindPiffSenc(children); piff != nullptr) {
+      LUX_ASSIGN_OR_RETURN(boxes.senc, ParsePiffSenc(piff->payload));
+    }
+    if (const ChildBox* saiz = FirstChild(children, kSaiz); saiz != nullptr) {
+      LUX_ASSIGN_OR_RETURN(boxes.saiz, ParseSaiz(saiz->payload));
+    }
+    if (const ChildBox* saio = FirstChild(children, kSaio); saio != nullptr) {
+      LUX_ASSIGN_OR_RETURN(boxes.saio, ParseSaio(saio->payload));
+    }
+    return absl::OkStatus();
+  }
+
+  static absl::Status FindSampleGroups(const std::vector<ChildBox>& children,
+                                       EncryptionBoxes& boxes) {
+    for (const ChildBox& child : children) {
+      if (child.type == kSbgp && boxes.runs.empty()) {
+        LUX_ASSIGN_OR_RETURN(boxes.runs, ParseSeigRuns(child.payload));
+      } else if (child.type == kSgpd && boxes.groups.empty()) {
+        LUX_ASSIGN_OR_RETURN(boxes.groups, ParseSeigGroups(child.payload));
+      }
+    }
+    return absl::OkStatus();
+  }
+
+  static absl::StatusOr<EncryptionBoxes> FindEncryptionBoxes(
+      const std::vector<ChildBox>& children) {
+    EncryptionBoxes boxes;
+    LUX_RETURN_IF_ERROR(FindSampleEncryption(children, boxes));
+    LUX_RETURN_IF_ERROR(FindSampleGroups(children, boxes));
+    return boxes;
+  }
+
+  static absl::StatusOr<const ProtectionParams*> GroupParams(
+      uint32_t group, const TrackDef& def, const EncryptionBoxes& boxes,
+      const ProtectionParams& defaults) {
+    if (group == 0) {
+      return &defaults;
+    }
+    if (group > kFragmentGroupBase) {
+      const uint32_t local = group - kFragmentGroupBase - 1;
+      if (local < boxes.groups.size()) {
+        return &boxes.groups[local];
+      }
+    } else if (group - 1 < def.seig_groups.size()) {
+      return &def.seig_groups[group - 1];
+    }
+    return codec::Corrupt(
+        absl::StrCat("sample refers to missing seig group ", group));
+  }
+
+  static absl::StatusOr<std::vector<const ProtectionParams*>> SampleParams(
+      const TrackDef& def, const EncryptionBoxes& boxes,
+      const SampleList& samples) {
+    std::vector<const ProtectionParams*> params(samples.size(), nullptr);
+    size_t run = 0;
+    uint32_t left = boxes.runs.empty() ? 0 : boxes.runs.front().sample_count;
+    for (size_t index = 0; index < samples.size(); ++index) {
+      while (run < boxes.runs.size() && left == 0) {
+        ++run;
+        left = run < boxes.runs.size() ? boxes.runs[run].sample_count : 0;
+      }
+      const uint32_t group =
+          run < boxes.runs.size() ? boxes.runs[run].description_index : 0;
+      if (left > 0) {
+        --left;
+      }
+      const uint16_t description = samples[index].description;
+      if (description == 0 || description > def.entries.size()) {
+        continue;
+      }
+      const std::optional<TrackProtection>& protection =
+          def.entries[description - 1].protection;
+      if (!protection.has_value()) {
+        continue;
+      }
+      const ProtectionParams& defaults =
+          boxes.senc.has_value() && boxes.senc->override_params.has_value()
+              ? *boxes.senc->override_params
+              : protection->defaults;
+      LUX_ASSIGN_OR_RETURN(params[index],
+                           GroupParams(group, def, boxes, defaults));
+    }
+    return params;
+  }
+
+  absl::StatusOr<std::vector<SampleAuxiliaryInfo>> AuxiliaryFromSaio(
+      const AuxiliaryInfoSizes& saiz, const EncryptionBoxes& boxes,
+      uint64_t base, std::span<const uint8_t> iv_sizes) const {
+    if (saiz.sample_count != iv_sizes.size() ||
+        (boxes.saio.size() != 1 && boxes.saio.size() != iv_sizes.size())) {
+      return codec::Corrupt("saiz and saio do not match the track fragment");
+    }
+    std::vector<SampleAuxiliaryInfo> aux;
+    aux.reserve(iv_sizes.size());
+    uint64_t position = base + boxes.saio.front();
+    for (size_t index = 0; index < iv_sizes.size(); ++index) {
+      if (boxes.saio.size() > 1) {
+        position = base + boxes.saio[index];
+      }
+      const uint8_t size =
+          saiz.default_size != 0 ? saiz.default_size : saiz.sizes[index];
+      if (position < payload_start_ ||
+          position - payload_start_ + size > payload_.size()) {
+        return absl::UnimplementedError(
+            "sample auxiliary information outside the moof is not supported");
+      }
+      LUX_ASSIGN_OR_RETURN(
+          SampleAuxiliaryInfo entry,
+          ParseSampleAuxiliaryInfo(
+              payload_.subspan(position - payload_start_, size),
+              iv_sizes[index]));
+      aux.push_back(std::move(entry));
+      position += size;
+    }
+    return aux;
+  }
+
+  absl::Status ApplyEncryption(const std::vector<ChildBox>& children,
+                               const TrackDef& def, uint64_t base,
+                               SampleList& samples) const {
+    const bool protected_track =
+        std::ranges::any_of(def.entries, [](const SampleEntryInfo& entry) {
+          return entry.protection.has_value();
+        });
+    if (samples.empty() || !protected_track) {
+      return absl::OkStatus();
+    }
+    LUX_ASSIGN_OR_RETURN(const EncryptionBoxes boxes,
+                         FindEncryptionBoxes(children));
+    LUX_ASSIGN_OR_RETURN(const std::vector<const ProtectionParams*> params,
+                         SampleParams(def, boxes, samples));
+    std::vector<uint8_t> iv_sizes(samples.size(), 0);
+    for (size_t index = 0; index < samples.size(); ++index) {
+      if (params[index] != nullptr && params[index]->is_protected) {
+        iv_sizes[index] = params[index]->per_sample_iv_size;
+      }
+    }
+    std::vector<SampleAuxiliaryInfo> aux;
+    if (boxes.senc.has_value()) {
+      LUX_ASSIGN_OR_RETURN(aux,
+                           ReadSampleEncryptionEntries(*boxes.senc, iv_sizes));
+    } else if (boxes.saiz.has_value() && !boxes.saio.empty()) {
+      LUX_ASSIGN_OR_RETURN(
+          aux, AuxiliaryFromSaio(*boxes.saiz, boxes, base, iv_sizes));
+    } else if (std::ranges::any_of(iv_sizes,
+                                   [](uint8_t size) { return size != 0; })) {
+      return codec::Corrupt(
+          "protected track fragment has no sample encryption data");
+    } else {
+      aux.resize(samples.size());
+    }
+    for (size_t index = 0; index < samples.size(); ++index) {
+      if (params[index] == nullptr) {
+        continue;
+      }
+      const SampleEntryInfo& entry =
+          def.entries[samples[index].description - 1];
+      if (!entry.protection.has_value()) {
+        continue;
+      }
+      samples[index].encryption =
+          MakeSampleEncryption(*entry.protection, *params[index], aux[index]);
+    }
     return absl::OkStatus();
   }
 
@@ -344,6 +548,8 @@ class MoofParser {
   const FragmentContext* context_;
   uint64_t budget_;
   std::optional<uint64_t> next_data_offset_;
+  std::span<const uint8_t> payload_;
+  uint64_t payload_start_ = 0;
   Fragment fragment_;
 };
 
