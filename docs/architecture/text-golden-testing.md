@@ -75,6 +75,12 @@ disabled. The edge goldens enlarge the text to 2.5 times and clear the
 background so that the edge is several pixels wide and visible against the
 frame. A right-to-left cue covers direction handling.
 
+Layout goldens draw one bottom-placed cue under each caption layout setting.
+With controls avoidance on and the controls visible, the cue sits above the
+control band. With avoidance off, the same cue is drawn behind the controls. A
+safe area of 80 per cent with the controls hidden moves the cue 10 per cent of
+the viewport height above the bottom edge.
+
 An ASS golden draws plain, bold, italic and bold italic runs in one line and a bold style whose override returns to
 regular text. The bundled font has one regular face, so the renderer synthesises both styles.
 
@@ -96,7 +102,7 @@ them afterwards so CI artefacts only contain real failures.
 
 The following cases remain outside the golden corpus.
 
-- Caption font family: the renderer paints one font.
+- Caption font family preference: the renderer paints one font.
 - CJK and vertical text: only Inter Regular is bundled and the renderer lays
   out horizontally.
 - IMSC image profile: bitmap cues are not drawn.
