@@ -1940,11 +1940,18 @@ void SegmentFetcher::Impl::RecordTransferSample(
   }
   ReportResponseHints(kind, request);
   request.metered = false;
+  std::optional<abr::LinkInterval> network;
+  if (metrics.network_interval.has_value()) {
+    network = abr::LinkInterval{.start = metrics.network_interval->start,
+                                .end = metrics.network_interval->end};
+  }
   const std::optional<abr::LinkSample> link = link_meter_.OnComplete(
       id, abr::LinkTransferTiming{.request_start = metrics.request_start,
                                   .response_start = metrics.response_start,
                                   .completion = metrics.completion,
-                                  .cache_hit = metrics.cache_hit});
+                                  .cache_hit = metrics.cache_hit,
+                                  .coarse_timing = metrics.coarse_timing,
+                                  .network_interval = network});
   if (deps_.timing == nullptr || !link.has_value()) {
     return;
   }

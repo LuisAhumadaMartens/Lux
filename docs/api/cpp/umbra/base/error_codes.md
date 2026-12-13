@@ -133,6 +133,11 @@ Category drm, default severity fatal, not retryable, canonical code `Internal`, 
 
 Category text, default severity degraded, not retryable, canonical code `InvalidArgument`, MediaError 3.
 
+\var umbra::base::ErrorCode::kTextFeatureUnsupported
+`LUX-6002`: Caption feature is outside the supported subset.
+
+Category text, default severity degraded, not retryable, canonical code `Unimplemented`, MediaError 3.
+
 \var umbra::base::ErrorCode::kAdsUnavailable
 `LUX-7001`: Ad source is unavailable.
 

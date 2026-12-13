@@ -85,6 +85,9 @@ Catalogue code `LUX-5005`.
 \def LUX_ERROR_TEXT_INVALID
 Catalogue code `LUX-6001`.
 
+\def LUX_ERROR_TEXT_FEATURE_UNSUPPORTED
+Catalogue code `LUX-6002`.
+
 \def LUX_ERROR_ADS_UNAVAILABLE
 Catalogue code `LUX-7001`.
 

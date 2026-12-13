@@ -14,6 +14,7 @@
 #include "penumbra/interface/encoded_sample.h"
 #include "penumbra/interface/media_time.h"
 #include "penumbra/interface/stream_info.h"
+#include "umbra/base/error_detail.h"
 #include "umbra/manifest/presentation.h"
 #include "umbra/player/text_track.h"
 
@@ -108,15 +109,22 @@ struct DashTextTiming {
 [[nodiscard]] bool MapWebVttCues(std::vector<TextCue>& cues,
                                  std::optional<WebVttTimestampMap> map,
                                  double segment_start_seconds);
+struct TextTrackWarnings {
+  bool out_of_subset = false;
+};
+[[nodiscard]] base::ErrorDetail TextFeatureUnsupportedDetail(
+    const TextTrack& track);
 [[nodiscard]] bool LoadTextTrackPayload(TextTrack& track,
                                         std::string_view bytes,
                                         std::string fallback_encoding,
                                         bool auto_detect,
-                                        double segment_start_seconds = 0.0);
+                                        double segment_start_seconds = 0.0,
+                                        TextTrackWarnings* warnings = nullptr);
 [[nodiscard]] bool LoadTextTrackSample(TextTrack& track,
                                        const penumbra::StreamInfo& stream,
                                        const penumbra::EncodedSample& sample,
-                                       double segment_start_seconds = 0.0);
+                                       double segment_start_seconds = 0.0,
+                                       TextTrackWarnings* warnings = nullptr);
 [[nodiscard]] bool LoadDashStppSample(TextTrack& track,
                                       const penumbra::EncodedSample& sample,
                                       penumbra::Timestamp composition_pts,

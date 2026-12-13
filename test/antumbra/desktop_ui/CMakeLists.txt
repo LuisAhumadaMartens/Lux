@@ -8,7 +8,7 @@ target_include_directories(desktop_ui_unit_test PRIVATE
   "${PROJECT_SOURCE_DIR}/test/umbra/ui")
 target_link_libraries(desktop_ui_unit_test PRIVATE
   lux::desktop_ui umbra::caption_preferences umbra::settings
-  umbra::observability umbra::ui_test_support
+  umbra::observability umbra::text umbra::ui_test_support
   Freetype::Freetype GTest::gtest_main)
 lux_target_options(desktop_ui_unit_test)
 gtest_discover_tests(desktop_ui_unit_test

@@ -43,8 +43,8 @@ Byte ranges, live text index refreshes, encrypted samples, and image subsamples 
 
 Text paragraphs become `TextCue` values and inline spans become `StyledTextRun` values. The current player cue model
 retains basic bold, italic, underline, foreground colour, language, direction, writing orientation, ruby text, region
-identity, and cue origin. Text before, between and after inline elements retains its document order and inherited
-run styling.
+identity, cue origin, and inline region size. Text before, between, and after inline elements retains its
+document order and inherited run styling.
 Inline bold, italic and underline styles inherit through content ancestors; `normal`, `noUnderline` and `none`
 can reset the corresponding inherited style. TTML `fontStyle="oblique"` maps to italic because the cue model
 cannot distinguish the two slanted styles. For these run styles, `style` references resolve definitions that
@@ -92,10 +92,17 @@ for unsupported or malformed origins. Supported vertical writing modes are `tb`,
 and `tb-lr`; other values fall back to horizontal. The percentage origin maps to `position` and `line` in the
 cue's inline and block axes respectively. Alignment is at the start and line snapping is off. The model's boolean
 vertical flag cannot distinguish the two vertical block directions.
-This mapping approximates a region by a cue position: region extent, display alignment, padding, and other
-region styling are not resolved, and the cue model cannot express a complete region rectangle. The desktop
-caption compositor does not yet apply these origin and writing-mode fields. Referenced styles do not yet apply
-to ruby or other unsupported properties. Style animations remain unsupported.
+For [region extent](https://www.w3.org/TR/ttml1/#style-attribute-extent), the same style order applies. Percentage
+dimensions are relative to the root container, and pixel dimensions use the root's positive pixel extent.
+An explicit `auto` restores the full size. Malformed values leave earlier styles in effect. Pixel dimensions
+without a root pixel extent use the default cue size.
+The cue model retains the inline dimension, width for horizontal text and height for vertical text, as a
+percentage clamped to 0–100. The web caption frame uses that dimension along the cue's inline axis.
+TTML cues set `size_is_region_extent`. Desktop renders vertical cues with that flag horizontally using the default cue
+width, while WebVTT vertical cues keep their authored size as the wrap width. Block extent, display alignment,
+padding, and the complete region rectangle remain open. Referenced styles do not yet apply to ruby or other
+unsupported properties.
+Style animations remain unsupported.
 Inherited `xml:space` controls paragraph whitespace: `default` collapses XML whitespace across inline spans and
 removes it at paragraph and explicit line boundaries, while `preserve` retains it, including line feeds. A nested
 `default` resets an inherited `preserve`. Literal XML line endings are normalised before text processing.
@@ -109,16 +116,17 @@ limits and is registered for corpus replay and libFuzzer builds.
 The native text tests compare the cue timeline with projected intermediate synchronic documents from
 [imscJS 1.1.5](https://github.com/sandflow/imscJS/tree/1.1.5). Each snapshot records active paragraphs
 grouped by region ID, with their order within each region, orientation, direction, alignment, nonzero region
-origins in root-relative percentages, line breaks, text, bold, italic, underline, and foreground colour.
+origins and inline extents in root-relative percentages, line breaks, text, bold, italic, underline, and
+foreground colour.
 Both projections merge adjacent text runs with equal styling and record each change in the resulting structure.
 The tests cover frame and duration timing, overlapping paragraphs, style
 resets, explicit line breaks, horizontal and vertical writing modes supplied by region child styles,
-pixel and percentage origins, timed region activation, paragraph display suppression, foreground colour syntax
-and inheritance, paragraph alignment, and resets of inherited region font styles.
+pixel and percentage origins and extents, timed region activation, paragraph display suppression, foreground
+colour syntax and inheritance, paragraph alignment, and resets of inherited region font styles.
 
-The upstream inputs under `test/umbra/text/imsc` are verbatim
+The upstream inputs under `test/umbra/text/imsc` are
 [W3C IMSC1 vectors](https://github.com/w3c/imsc-tests/tree/b7f88fee6a181126931a254408440f38d8985224/imsc1/ttml)
-from the `br`, `color`, `direction`, `display`, `fontStyle`, `fontWeight`, `origin`, `region`, `styling`,
+from the `br`, `color`, `direction`, `display`, `extent`, `fontStyle`, `fontWeight`, `origin`, `region`, `styling`,
 `textAlign`, `textDecoration`, `timing` and `writingMode` directories. The adjacent W3C licence and original
 notices accompany the fixtures. `idrefs-style-001.ttml`, the `textalign-*-001.ttml` vectors and
 `writing-mode-tbrl-001.ttml` also carry Apache 2.0 notices. The

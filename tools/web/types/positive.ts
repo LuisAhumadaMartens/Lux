@@ -53,8 +53,14 @@ type EveryKeyHasAValue = Assert<Equal<LuxSettingKey, keyof LuxSettingValues>>;
 type BooleanSetting = Assert<Equal<LuxSettingValues["abr.enabled"], boolean>>;
 type NumberSetting = Assert<Equal<LuxSettingValues["abr.max_height"], number>>;
 type ListSetting = Assert<Equal<LuxSettingValues["tracks.audio.preferred_languages"], readonly string[]>>;
+type CanPlayTypeResultMatchesMediaElement = Assert<
+  Equal<ReturnType<LuxPlayer["canPlayType"]>, ReturnType<HTMLMediaElement["canPlayType"]>>
+>;
 
-export type Checks = [EventTypesMatchNames, EveryKeyHasAValue, BooleanSetting, NumberSetting, ListSetting];
+export type Checks = [
+  EventTypesMatchNames, EveryKeyHasAValue, BooleanSetting, NumberSetting, ListSetting,
+  CanPlayTypeResultMatchesMediaElement
+];
 
 declare const container: HTMLElement;
 const panelModel = new SettingsModel({ storage: null, hash: "", target: player });

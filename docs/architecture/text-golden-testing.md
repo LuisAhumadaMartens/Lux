@@ -75,6 +75,9 @@ disabled. The edge goldens enlarge the text to 2.5 times and clear the
 background so that the edge is several pixels wide and visible against the
 frame. A right-to-left cue covers direction handling.
 
+An ASS golden draws plain, bold, italic and bold italic runs in one line and a bold style whose override returns to
+regular text. The bundled font has one regular face, so the renderer synthesises both styles.
+
 WebVTT and SubRip sidecars combine plain and underlined runs. The IMSC text
 fixture checks an inline underline reset in the sidecar and in both MP4 layouts.
 

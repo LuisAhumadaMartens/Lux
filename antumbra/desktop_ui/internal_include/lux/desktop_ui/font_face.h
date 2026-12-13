@@ -22,6 +22,13 @@ constexpr bool FitsGlyphOutlineBudget(std::size_t points,
   return points <= kMaxPoints && contours <= kMaxContours;
 }
 
+struct GlyphStyle {
+  bool bold = false;
+  bool italic = false;
+
+  friend bool operator==(const GlyphStyle&, const GlyphStyle&) = default;
+};
+
 struct GlyphBitmap {
   int width = 0;
   int height = 0;
@@ -44,8 +51,8 @@ class FontFace {
   [[nodiscard]] bool Scalable() const;
   [[nodiscard]] bool Bold() const;
   [[nodiscard]] bool Italic() const;
-  [[nodiscard]] std::optional<GlyphBitmap> Rasterise(std::uint32_t glyph,
-                                                     float pixel_size) const;
+  [[nodiscard]] std::optional<GlyphBitmap> Rasterise(
+      std::uint32_t glyph, float pixel_size, GlyphStyle style = {}) const;
 
  private:
   struct Handles;

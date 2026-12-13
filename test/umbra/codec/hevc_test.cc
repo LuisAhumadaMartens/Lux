@@ -257,6 +257,7 @@ TEST(HevcTest, ParsesSubLayersAndOmittedSections) {
   const absl::StatusOr<HevcSps> sps = ParseHevcSps(MakeSps(spec));
   ASSERT_TRUE(sps.ok()) << sps.status();
   EXPECT_EQ(sps->max_sub_layers, 3);
+  EXPECT_EQ(sps->max_num_reorder_pics, 2U);
   EXPECT_EQ(sps->visible_height, 1088);
   EXPECT_EQ(sps->vui.sample_aspect_ratio, penumbra::Rational::Of(1, 1));
   EXPECT_EQ(sps->vui.colour_primaries, 9);

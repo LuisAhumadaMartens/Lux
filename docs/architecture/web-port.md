@@ -135,6 +135,8 @@ posts.
 - One engine player for each `<video>` element, and one video and one audio track.
 - No encrypted media (it needs the media key path), no text tracks (the UI renders them) and no live seekable range
   yet.
+- The [web transport](web-networking.md) reports when it delivers each chunk. Where the browser exposes a
+  Resource Timing entry for the request, it also reports the network interval used to estimate bandwidth.
 - Sources load through `fetch`, so cross-origin media needs CORS. Most servers do not expose `Content-Range` or
   `Accept-Ranges` to scripts, so the provider treats a response with a known length and no visible `Accept-Ranges` as
   seekable, and trusts a 206 response to a range request that carries no visible `Content-Range`. The total size of
@@ -164,8 +166,9 @@ posts.
   For the desktop H.264/AAC cases, run the same command with `LUX_BROWSER` set to `chromium`, `chrome`, `msedge`,
   `firefox` or `webkit`. Install the selected browser with `pnpm exec playwright install <browser>`.
   Set `LUX_MSE_TRACE_DIR` to retain a Playwright trace for each failing desktop MSE fixture.
-  The selected Playwright browser needs H.264/AAC MSE support. The four cases cover progressive MP4, HLS TS,
-  HLS fMP4, and DASH. Each checks that the unmuted element calls `play()` during the trusted click, plays multiple
+  The selected Playwright browser needs H.264/AAC MSE support. The six cases cover progressive MP4, HLS TS,
+  HLS fMP4, DASH, a Matroska file and an ADTS stream. The last two reach MSE only through the engine's own demuxers
+  and fragmented MP4 muxer, and the ADTS case buffers one audio track and no video. Each checks that the unmuted element calls `play()` during the trusted click, plays multiple
   frames, buffers the expected tracks and reaches `ended` in both the element and Lux. The HLS TS case also checks
   that the browser's audio and video buffers retain the transport stream's relative timing. The adaptive clips are
   synthetic test patterns and a tone, with B-frames and the AAC priming frame ahead of the first picture. To

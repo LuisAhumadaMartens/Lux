@@ -39,6 +39,15 @@
         <thead><tr><th scope="col">Token pair</th><th scope="col">Ratio</th><th scope="col">Result</th></tr></thead>
         <tbody id="contrast-pairs"></tbody>
       </table>
+      <h2 id="export-heading">Export</h2>
+      <p id="export-status" role="status">Edit a token to export it.</p>
+      <label for="export-patch">Patch against the shipped tokens</label>
+      <textarea id="export-patch" readonly rows="8" spellcheck="false"></textarea>
+      <button type="button" id="copy-patch" disabled>Copy patch</button>
+      <div id="export-downloads" hidden>
+        <p>Download the patch or the changed token files:</p>
+        <ul id="export-files"></ul>
+      </div>
     </section>
     <section aria-labelledby="editor-heading" class="editor">
       <h2 id="editor-heading">Token overrides</h2>
