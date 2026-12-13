@@ -33,6 +33,7 @@ add_executable(penumbra_web_webcodecs_test
   codec_configuration_test.cc
   fake_frame_output.cc
   frame_output_test.cc
+  muted_autoplay_test.cc
   output_path_test.cc
   web_audio_sink_test.cc
   webcodecs_decoder_test.cc)

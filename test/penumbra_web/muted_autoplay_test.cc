@@ -1,0 +1,314 @@
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <cstdlib>
+#include <deque>
+#include <memory>
+#include <optional>
+#include <utility>
+#include <vector>
+
+#include "absl/status/status.h"
+#include "absl/status/statusor.h"
+#include "fake_frame_output.h"
+#include "gtest/gtest.h"
+#include "penumbra/interface/components.h"
+#include "penumbra/interface/decoded_frame.h"
+#include "penumbra/interface/media_time.h"
+#include "penumbra/interface/player.h"
+#include "penumbra/interface/stream_info.h"
+#include "penumbra/reference_player/audio_ring.h"
+#include "penumbra/reference_player/media_clock.h"
+#include "penumbra/web/webcodecs/canvas_video_sink.h"
+#include "penumbra/web/webcodecs/frame_output.h"
+#include "penumbra/web/webcodecs/web_audio_sink.h"
+
+namespace penumbra::web {
+namespace {
+
+constexpr int32_t kRate = 48'000;
+constexpr int32_t kChannels = 2;
+constexpr int64_t kStartMicros = 1'000'000;
+constexpr int64_t kTickMicros = 16'667;
+constexpr int64_t kFrameMicros = 40'000;
+constexpr int64_t kChunkMicros = 100'000;
+constexpr int64_t kMediaMicros = 5'000'000;
+constexpr int64_t kAudioSlewMicros = 300'000;
+constexpr int64_t kLatencyChangeMicros = 1'000;
+constexpr int64_t kMaxStepErrorMicros = 40'000;
+constexpr int64_t kTicksPerSecond = 60;
+constexpr double kLowWatermarkSeconds = 0.1;
+constexpr double kTargetSeconds = 0.2;
+constexpr double kBaseLatencySeconds = 0.005;
+constexpr double kOutputLatencySeconds = 0.012;
+constexpr float kSample = 0.25F;
+
+class DueFrames final : public VideoFrameSource {
+ public:
+  std::optional<DecodedVideoFrame> TakeDueFrame(
+      MediaTime time) noexcept override {
+    std::optional<DecodedVideoFrame> due;
+    while (!queue.empty() && queue.front().presentation_time <= time) {
+      due = std::move(queue.front());
+      queue.pop_front();
+    }
+    return due;
+  }
+
+  void OnFrameRefused(const DecodedVideoFrame& frame) noexcept override {
+    static_cast<void>(frame);
+    ++refused;
+  }
+
+  std::deque<DecodedVideoFrame> queue;
+  size_t refused = 0;
+};
+
+class MutedAutoplayTest : public testing::Test {
+ protected:
+  void SetUp() override {
+    ring_ =
+        std::make_shared<AudioRing>(kChannels, static_cast<size_t>(kRate) * 6,
+                                    kRate, false, [this] { return now_us_; });
+    const std::vector<float> chunk(
+        static_cast<size_t>(kRate * kChunkMicros / 1'000'000) * kChannels,
+        kSample);
+    for (int64_t start = 0; start < kMediaMicros; start += kChunkMicros) {
+      ASSERT_EQ(ring_->Push(chunk, MediaTime::FromMicroseconds(start),
+                            1'000'000.0 / kRate),
+                chunk.size() / kChannels);
+    }
+
+    clock_.Reset(MediaTime::Zero(), now_us_);
+    clock_.SetRate(1.0, now_us_);
+    clock_.SetPaused(false, now_us_);
+
+    auto audio_driver = output_->CreateAudioOutputDriver();
+    ASSERT_TRUE(audio_driver.ok());
+    audio_ = output_->Audio().back();
+    audio_sink_ = std::make_unique<WebAudioSink>(
+        std::move(*audio_driver),
+        [this](PortError error) { errors_.push_back(std::move(error)); });
+    AudioInfo format;
+    format.sample_rate = kRate;
+    format.channel_count = kChannels;
+    format.sample_format = SampleFormat::kF32;
+    ASSERT_TRUE(audio_sink_->Start(format, ring_).ok());
+
+    auto canvas_driver = output_->CreateCanvasDriver();
+    ASSERT_TRUE(canvas_driver.ok());
+    canvas_ = output_->Canvases().back();
+    video_sink_ = std::make_unique<CanvasVideoSink>(
+        std::move(*canvas_driver),
+        [this]() -> std::optional<MediaClockReading> {
+          return MediaClockReading{.time = clock_.Now(now_us_),
+                                   .rate = clock_.Rate()};
+        });
+    frames_ = std::make_shared<DueFrames>();
+    for (int64_t pts = 0; pts < kMediaMicros; pts += kFrameMicros) {
+      DecodedVideoFrame frame;
+      frame.format = PixelFormat::kOpaque;
+      frame.presentation_time = MediaTime::FromMicroseconds(pts);
+      frame.duration = TimeDelta::FromMicroseconds(kFrameMicros);
+      frame.width = 320;
+      frame.height = 180;
+      frame.storage = MakeFrameStorage(output_, output_->AddFrame());
+      frames_->queue.push_back(std::move(frame));
+    }
+    ASSERT_TRUE(video_sink_->Start(frames_).ok());
+    previous_media_us_ = clock_.Now(now_us_).InMicroseconds();
+  }
+
+  void TearDown() override {
+    static_cast<void>(video_sink_->Stop());
+    static_cast<void>(audio_sink_->Stop());
+  }
+
+  void NotifyAudioState() const {
+    audio_->sink->OnStateChanged(audio_->state, "");
+  }
+
+  void Play() {
+    audio_sink_->Resume();
+    NotifyAudioState();
+  }
+
+  void SetMuted(bool muted) {
+    audio_sink_->SetMuted(muted);
+    NotifyAudioState();
+  }
+
+  void RunWorklet() {
+    const double tick_s = static_cast<double>(kTickMicros) / 1'000'000.0;
+    audio_->context_time_s += tick_s;
+    worklet_frames_ = std::max(worklet_frames_ - (tick_s * kRate), 0.0);
+    if (worklet_frames_ >= kLowWatermarkSeconds * kRate) {
+      return;
+    }
+    const size_t writes = audio_->writes.size();
+    audio_->sink->OnDemand(AudioDemand{
+        .epoch = audio_->epoch,
+        .frames_wanted =
+            std::llround((kTargetSeconds * kRate) - worklet_frames_),
+        .frames_queued = std::llround(worklet_frames_),
+        .context_time_s = audio_->context_time_s,
+        .base_latency_s = kBaseLatencySeconds,
+        .output_latency_s = kOutputLatencySeconds});
+    if (audio_->writes.size() > writes) {
+      worklet_frames_ +=
+          static_cast<double>(audio_->writes.back().second.size()) / kChannels;
+    }
+  }
+
+  void FeedClock() {
+    const AudioReadRecord record = ring_->LatestRead();
+    if (record.sequence == audio_sequence_ || !record.media_time.is_finite()) {
+      return;
+    }
+    audio_sequence_ = record.sequence;
+    TimeDelta latency = TimeDelta::Unknown();
+    const absl::StatusOr<TimeDelta> reported = audio_sink_->GetOutputLatency();
+    if (reported.ok()) {
+      latency = *reported;
+    }
+    if (audio_engaged_ && latency.is_finite() && audio_latency_.is_finite() &&
+        std::abs((latency - audio_latency_).InMicroseconds()) >
+            kLatencyChangeMicros) {
+      clock_.SlewAudioLatency(latency, TimeDelta::Zero(), now_us_,
+                              TimeDelta::FromMicroseconds(kAudioSlewMicros));
+    }
+    if (latency.is_finite()) {
+      audio_latency_ = latency;
+    }
+    clock_.UpdateAudio({.media_time = record.media_time,
+                        .output_latency = latency,
+                        .audio_offset = TimeDelta::Zero(),
+                        .observed_at_us = record.observed_at_us},
+                       now_us_, record.media_rate);
+    audio_engaged_ = true;
+  }
+
+  void Tick() {
+    now_us_ += kTickMicros;
+    const double timestamp_ms = static_cast<double>(now_us_) / 1'000.0;
+    audio_sink_->Drain(timestamp_ms);
+    if (audio_->state == AudioOutputState::kRunning) {
+      RunWorklet();
+    }
+    FeedClock();
+    canvas_->sink->OnTick(AnimationTick{
+        .timestamp_ms = timestamp_ms,
+        .interval_ms = static_cast<double>(kTickMicros) / 1'000.0});
+    const int64_t media_us = clock_.Now(now_us_).InMicroseconds();
+    const int64_t step = media_us - previous_media_us_;
+    max_step_error_us_ =
+        std::max(max_step_error_us_, std::abs(step - kTickMicros));
+    went_backwards_ = went_backwards_ || step < 0;
+    previous_media_us_ = media_us;
+  }
+
+  double RateOverOneSecond() {
+    const int64_t wall_start = now_us_;
+    const int64_t media_start = clock_.Now(now_us_).InMicroseconds();
+    for (int64_t tick = 0; tick < kTicksPerSecond; ++tick) {
+      Tick();
+    }
+    return static_cast<double>(clock_.Now(now_us_).InMicroseconds() -
+                               media_start) /
+           static_cast<double>(now_us_ - wall_start);
+  }
+
+  [[nodiscard]] bool SoundWasWritten() const {
+    return std::any_of(
+        audio_->writes.begin(), audio_->writes.end(), [](const auto& write) {
+          return std::any_of(write.second.begin(), write.second.end(),
+                             [](float sample) { return sample != 0.0F; });
+        });
+  }
+
+  int64_t now_us_ = kStartMicros;
+  std::shared_ptr<test::FakeFrameOutput> output_ =
+      std::make_shared<test::FakeFrameOutput>();
+  std::shared_ptr<AudioRing> ring_;
+  penumbra::MediaClock clock_;
+  std::shared_ptr<test::FakeAudioState> audio_;
+  std::unique_ptr<WebAudioSink> audio_sink_;
+  std::shared_ptr<test::FakeCanvasState> canvas_;
+  std::unique_ptr<CanvasVideoSink> video_sink_;
+  std::shared_ptr<DueFrames> frames_;
+  std::vector<PortError> errors_;
+  double worklet_frames_ = 0.0;
+  uint64_t audio_sequence_ = 0;
+  TimeDelta audio_latency_ = TimeDelta::Unknown();
+  bool audio_engaged_ = false;
+  int64_t previous_media_us_ = 0;
+  int64_t max_step_error_us_ = 0;
+  bool went_backwards_ = false;
+};
+
+TEST_F(MutedAutoplayTest, AMutedPlayerAdvancesAndDrawsWithoutAGesture) {
+  audio_->allow_resume = false;
+  SetMuted(true);
+  Play();
+  ASSERT_EQ(audio_->state, AudioOutputState::kNotAllowed);
+
+  EXPECT_NEAR(RateOverOneSecond(), 1.0, 0.05);
+  EXPECT_NEAR(RateOverOneSecond(), 1.0, 0.02);
+
+  EXPECT_TRUE(errors_.empty());
+  EXPECT_TRUE(audio_->writes.empty());
+  EXPECT_GE(canvas_->draws.size(), 45U);
+  EXPECT_EQ(frames_->refused, 0U);
+  EXPECT_FALSE(went_backwards_);
+  EXPECT_LT(max_step_error_us_, kMaxStepErrorMicros);
+  EXPECT_NEAR(static_cast<double>(clock_.Now(now_us_).InMicroseconds()),
+              static_cast<double>(now_us_ - kStartMicros), 60'000.0);
+}
+
+TEST_F(MutedAutoplayTest, AnUnmutedPlayerWithoutAGestureIsRefused) {
+  audio_->allow_resume = false;
+  Play();
+
+  ASSERT_EQ(errors_.size(), 1U);
+  EXPECT_EQ(errors_[0].status.code(), absl::StatusCode::kPermissionDenied);
+  EXPECT_FALSE(audio_sink_->Draining());
+}
+
+TEST_F(MutedAutoplayTest, AnUnmuteAndALaterGesturePlaySoundWithoutAJump) {
+  audio_->allow_resume = false;
+  SetMuted(true);
+  Play();
+  EXPECT_NEAR(RateOverOneSecond(), 1.0, 0.05);
+
+  SetMuted(false);
+  EXPECT_EQ(audio_->resumes, 2U);
+  EXPECT_EQ(audio_->state, AudioOutputState::kNotAllowed);
+  EXPECT_TRUE(audio_sink_->Draining());
+  EXPECT_NEAR(RateOverOneSecond(), 1.0, 0.02);
+  EXPECT_TRUE(audio_->writes.empty());
+
+  audio_->allow_resume = true;
+  Play();
+  ASSERT_EQ(audio_->state, AudioOutputState::kRunning);
+  EXPECT_FALSE(audio_sink_->Draining());
+  const size_t draws_before = canvas_->draws.size();
+
+  for (int64_t tick = 0; tick < kTicksPerSecond && audio_->writes.size() < 2;
+       ++tick) {
+    Tick();
+  }
+  ASSERT_EQ(audio_->writes.size(), 2U);
+  EXPECT_TRUE(SoundWasWritten());
+  EXPECT_LT(max_step_error_us_, kMaxStepErrorMicros);
+
+  EXPECT_NEAR(RateOverOneSecond(), 1.0, 0.15);
+  EXPECT_NEAR(RateOverOneSecond(), 1.0, 0.02);
+
+  EXPECT_TRUE(errors_.empty());
+  EXPECT_GE(canvas_->draws.size() - draws_before, 45U);
+  EXPECT_FALSE(went_backwards_);
+}
+
+}
+}

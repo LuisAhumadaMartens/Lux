@@ -97,6 +97,15 @@ class WebAudioSinkTest : public testing::Test {
 
   void Send(const AudioDemand& demand) { state_->sink->OnDemand(demand); }
 
+  void PlayMutedWithoutAGesture() {
+    StartSink();
+    sink_->SetMuted(true);
+    state_->allow_resume = false;
+    sink_->Resume();
+    state_->sink->OnStateChanged(AudioOutputState::kNotAllowed,
+                                 "NotAllowedError");
+  }
+
   test::FakeFrameOutput output_;
   std::shared_ptr<test::FakeAudioState> state_;
   std::shared_ptr<QueueSource> source_;
@@ -484,6 +493,239 @@ TEST_F(WebAudioSinkTest, ResumeAfterStopDoesNotReachTheDriver) {
   sink_->Flush();
   EXPECT_EQ(state_->resumes, 0U);
   EXPECT_EQ(state_->epoch, 0U);
+}
+
+TEST_F(WebAudioSinkTest, AMutedPlayWithoutAGestureIsNotRefused) {
+  PlayMutedWithoutAGesture();
+
+  EXPECT_EQ(state_->resumes, 1U);
+  EXPECT_EQ(state_->state, AudioOutputState::kNotAllowed);
+  EXPECT_TRUE(errors_.empty());
+  EXPECT_TRUE(sink_->Draining());
+}
+
+TEST_F(WebAudioSinkTest, AnUnmutedPlayWithoutAGestureIsStillRefused) {
+  StartSink();
+  state_->allow_resume = false;
+  sink_->Resume();
+  state_->sink->OnStateChanged(AudioOutputState::kNotAllowed, "");
+
+  ASSERT_EQ(errors_.size(), 1U);
+  EXPECT_EQ(errors_[0].status.code(), absl::StatusCode::kPermissionDenied);
+  EXPECT_FALSE(sink_->Draining());
+  source_->Push(4'800);
+  sink_->Drain(0.0);
+  sink_->Drain(50.0);
+  EXPECT_EQ(source_->Reads(), 0U);
+}
+
+TEST_F(WebAudioSinkTest, AMutedSinkDoesNotDrainBeforePlay) {
+  StartSink();
+  sink_->SetMuted(true);
+  source_->Push(4'800);
+
+  sink_->Drain(0.0);
+  sink_->Drain(50.0);
+
+  EXPECT_FALSE(sink_->Draining());
+  EXPECT_EQ(source_->Reads(), 0U);
+}
+
+TEST_F(WebAudioSinkTest, DrainingReadsTheElapsedFramesAndDiscardsThem) {
+  PlayMutedWithoutAGesture();
+  source_->Push(kRate);
+
+  sink_->Drain(1'000.0);
+  EXPECT_EQ(source_->Reads(), 0U);
+  EXPECT_FALSE(sink_->GetOutputLatency()->is_finite());
+
+  sink_->Drain(1'020.0);
+
+  EXPECT_EQ(source_->Reads(), 1U);
+  EXPECT_EQ(source_->LastRequest(), size_t{960} * kChannels * sizeof(float));
+  EXPECT_EQ(source_->QueuedFrames(), static_cast<size_t>(kRate) - 960U);
+  EXPECT_TRUE(state_->writes.empty());
+  EXPECT_EQ(*sink_->GetOutputLatency(), TimeDelta::Zero());
+}
+
+TEST_F(WebAudioSinkTest, DrainingCarriesPartialFramesBetweenTicks) {
+  PlayMutedWithoutAGesture();
+  source_->Push(kRate);
+  constexpr double kInterval = 1'000.0 / 60.0;
+
+  sink_->Drain(0.0);
+  for (int tick = 1; tick <= 60; ++tick) {
+    sink_->Drain(kInterval * tick);
+  }
+
+  EXPECT_NEAR(static_cast<double>(source_->QueuedFrames()), 0.0, 1.0);
+}
+
+TEST_F(WebAudioSinkTest, DrainingCapsALongGapAtAQuarterSecond) {
+  PlayMutedWithoutAGesture();
+  source_->Push(kRate);
+
+  sink_->Drain(0.0);
+  sink_->Drain(10'000.0);
+
+  EXPECT_EQ(source_->QueuedFrames(),
+            static_cast<size_t>(kRate) - static_cast<size_t>(kRate / 4));
+}
+
+TEST_F(WebAudioSinkTest, DrainingStartsAgainFromATimestampThatRunsBackwards) {
+  PlayMutedWithoutAGesture();
+  source_->Push(kRate);
+
+  sink_->Drain(500.0);
+  sink_->Drain(100.0);
+  EXPECT_EQ(source_->Reads(), 0U);
+  sink_->Drain(110.0);
+
+  EXPECT_EQ(source_->QueuedFrames(), static_cast<size_t>(kRate) - 480U);
+}
+
+TEST_F(WebAudioSinkTest, DrainingIgnoresATimestampThatIsNotFinite) {
+  PlayMutedWithoutAGesture();
+  source_->Push(kRate);
+
+  sink_->Drain(0.0);
+  sink_->Drain(std::numeric_limits<double>::quiet_NaN());
+  sink_->Drain(std::numeric_limits<double>::infinity());
+  sink_->Drain(10.0);
+
+  EXPECT_EQ(source_->Reads(), 1U);
+  EXPECT_EQ(source_->QueuedFrames(), static_cast<size_t>(kRate) - 480U);
+}
+
+TEST_F(WebAudioSinkTest, AnEmptyRingWhileDrainingKeepsTheLatencyUnknown) {
+  PlayMutedWithoutAGesture();
+
+  sink_->Drain(0.0);
+  sink_->Drain(20.0);
+
+  EXPECT_EQ(source_->Reads(), 1U);
+  EXPECT_FALSE(sink_->GetOutputLatency()->is_finite());
+}
+
+TEST_F(WebAudioSinkTest, AFlushWhileDrainingForgetsTheLatencyUntilTheNextTick) {
+  PlayMutedWithoutAGesture();
+  source_->Push(kRate);
+  sink_->Drain(0.0);
+  sink_->Drain(20.0);
+  ASSERT_EQ(*sink_->GetOutputLatency(), TimeDelta::Zero());
+
+  sink_->Flush();
+  EXPECT_FALSE(sink_->GetOutputLatency()->is_finite());
+
+  sink_->Drain(40.0);
+  EXPECT_EQ(*sink_->GetOutputLatency(), TimeDelta::Zero());
+  EXPECT_EQ(source_->QueuedFrames(), static_cast<size_t>(kRate) - 1'920U);
+}
+
+TEST_F(WebAudioSinkTest, ARunningContextIsNotDrained) {
+  StartSink();
+  sink_->SetMuted(true);
+  sink_->Resume();
+  ASSERT_EQ(state_->state, AudioOutputState::kRunning);
+  source_->Push(4'800);
+
+  sink_->Drain(0.0);
+  sink_->Drain(50.0);
+
+  EXPECT_FALSE(sink_->Draining());
+  EXPECT_EQ(source_->Reads(), 0U);
+}
+
+TEST_F(WebAudioSinkTest, UnmutingWhileDrainingTriesTheContextWithoutAnError) {
+  PlayMutedWithoutAGesture();
+  source_->Push(kRate);
+  sink_->Drain(0.0);
+  sink_->Drain(20.0);
+
+  sink_->SetMuted(false);
+  EXPECT_EQ(state_->resumes, 2U);
+  state_->sink->OnStateChanged(AudioOutputState::kNotAllowed,
+                               "NotAllowedError");
+
+  EXPECT_TRUE(errors_.empty());
+  EXPECT_TRUE(sink_->Draining());
+  sink_->Drain(40.0);
+  EXPECT_EQ(source_->QueuedFrames(), static_cast<size_t>(kRate) - 1'920U);
+
+  sink_->Resume();
+  state_->sink->OnStateChanged(AudioOutputState::kNotAllowed, "");
+  EXPECT_EQ(state_->resumes, 3U);
+  EXPECT_TRUE(errors_.empty());
+}
+
+TEST_F(WebAudioSinkTest, AnAllowedResumeAfterAnUnmuteSwitchesToTheWorklet) {
+  PlayMutedWithoutAGesture();
+  source_->Push(kRate);
+  sink_->Drain(0.0);
+  sink_->Drain(20.0);
+  sink_->SetMuted(false);
+  state_->sink->OnStateChanged(AudioOutputState::kNotAllowed, "");
+
+  state_->allow_resume = true;
+  sink_->Resume();
+  ASSERT_EQ(state_->state, AudioOutputState::kRunning);
+  state_->sink->OnStateChanged(AudioOutputState::kRunning, "");
+  EXPECT_FALSE(sink_->Draining());
+  const size_t queued = source_->QueuedFrames();
+  sink_->Drain(40.0);
+  EXPECT_EQ(source_->QueuedFrames(), queued);
+
+  Send(MakeDemand(1, 480, 0, 1.0));
+
+  ASSERT_EQ(state_->writes.size(), 1U);
+  EXPECT_EQ(state_->writes[0].second.size(), 480U * kChannels);
+  EXPECT_EQ(state_->writes[0].second.front(),
+            static_cast<float>(960 * kChannels));
+  EXPECT_EQ(*sink_->GetOutputLatency(), TimeDelta::FromMilliseconds(17));
+  EXPECT_TRUE(errors_.empty());
+}
+
+TEST_F(WebAudioSinkTest, AnUnmuteThatStartsTheContextStopsTheDrain) {
+  PlayMutedWithoutAGesture();
+  state_->allow_resume = true;
+
+  sink_->SetMuted(false);
+
+  EXPECT_EQ(state_->resumes, 2U);
+  EXPECT_EQ(state_->state, AudioOutputState::kRunning);
+  EXPECT_FALSE(sink_->Draining());
+}
+
+TEST_F(WebAudioSinkTest, UnmutingBeforePlayDoesNotStartTheContext) {
+  StartSink();
+  sink_->SetMuted(true);
+  sink_->SetMuted(false);
+  EXPECT_EQ(state_->resumes, 0U);
+}
+
+TEST_F(WebAudioSinkTest, MutingAgainKeepsDrainingAfterARefusedUnmute) {
+  PlayMutedWithoutAGesture();
+  sink_->SetMuted(false);
+  state_->sink->OnStateChanged(AudioOutputState::kNotAllowed, "");
+  sink_->SetMuted(true);
+
+  EXPECT_TRUE(sink_->Draining());
+  EXPECT_EQ(state_->resumes, 2U);
+  EXPECT_TRUE(errors_.empty());
+}
+
+TEST_F(WebAudioSinkTest, DrainAndMuteAfterStopDoNothing) {
+  PlayMutedWithoutAGesture();
+  source_->Push(kRate);
+  ASSERT_TRUE(sink_->Stop().ok());
+
+  sink_->Drain(0.0);
+  sink_->Drain(20.0);
+  sink_->SetMuted(false);
+
+  EXPECT_FALSE(sink_->Draining());
+  EXPECT_EQ(source_->Reads(), 0U);
+  EXPECT_EQ(state_->resumes, 1U);
 }
 
 }
