@@ -282,7 +282,13 @@ void MatroskaDemuxer::EmitSample(Track& track,
   sample.track_id = static_cast<uint32_t>(config.number);
   sample.data = frame;
   sample.pts = MakeTimestamp(plan.pts, base);
-  sample.dts = sample.pts;
+  if (track.discontinuity_pending && plan.key_frame) {
+    track.decode_times.Reset();
+  }
+  sample.dts = track.video
+                   ? MakeTimestamp(
+                         track.decode_times.Next(plan.pts, plan.duration), base)
+                   : sample.pts;
   sample.duration = MakeTimestamp(
       plan.duration.value_or(penumbra::Timestamp::kUnknown), base);
   sample.key_frame = plan.key_frame;

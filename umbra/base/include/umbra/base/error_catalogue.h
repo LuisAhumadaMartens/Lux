@@ -52,6 +52,7 @@ enum class ErrorCode : std::uint32_t {
   kDrmBackendFailure = 5004,
   kDrmBackendOperationFailed = 5005,
   kTextInvalid = 6001,
+  kTextFeatureUnsupported = 6002,
   kAdsUnavailable = 7001,
   kSettingsInvalid = 8001,
   kPlayerCancelled = 8002,
@@ -69,7 +70,7 @@ struct ErrorCatalogueEntry {
   std::string_view description;
 };
 
-inline constexpr std::array<ErrorCatalogueEntry, 31> kErrorCatalogue{{
+inline constexpr std::array<ErrorCatalogueEntry, 32> kErrorCatalogue{{
     {.code = ErrorCode::kNetworkTimeout,
      .name = "NetworkTimeout",
      .category = ErrorCategory::kNetwork,
@@ -287,6 +288,14 @@ inline constexpr std::array<ErrorCatalogueEntry, 31> kErrorCatalogue{{
      .media_error = 3,
      .canonical = "InvalidArgument",
      .description = "Caption data is invalid"},
+    {.code = ErrorCode::kTextFeatureUnsupported,
+     .name = "TextFeatureUnsupported",
+     .category = ErrorCategory::kText,
+     .severity = ErrorSeverity::kDegraded,
+     .retryable = false,
+     .media_error = 3,
+     .canonical = "Unimplemented",
+     .description = "Caption feature is outside the supported subset"},
     {.code = ErrorCode::kAdsUnavailable,
      .name = "AdsUnavailable",
      .category = ErrorCategory::kAds,
