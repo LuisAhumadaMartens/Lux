@@ -66,6 +66,13 @@ The interface font is Inter Regular 4.1 under the SIL Open Font License, embedde
 `cmake/LuxEmbedBlob.cmake`. The token `typography.font_family.ui` is `system-ui`, which the desktop renderer maps to
 the bundled font. All three weight tokens use the one regular file; a variable font is a follow-up.
 
+Caption runs that ask for bold or italic text draw with a synthetic style when the face that shapes them has no such
+style. This applies to the bundled font and to an attached face whose style flags differ from the request. The
+rasteriser shears the outline by about 12 degrees for italic and emboldens it by one 24th of the em size for bold, so
+advances and line breaks are unchanged. The style is part of each glyph command and of the glyph atlas key, so a bold,
+an italic and a regular glyph of the same size are cached separately and a style change redraws a paused caption. An
+attached face that already has the requested style is drawn as it is. Interface labels never use synthetic styles.
+
 ## Icons
 
 `IconSdfAtlas` loads the generated shared icon atlas into a 512 by 512 `R8` texture of 64 pixel cells. The fragment
