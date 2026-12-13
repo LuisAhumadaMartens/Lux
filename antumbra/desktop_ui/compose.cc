@@ -36,6 +36,7 @@
 #include "umbra/observability/log.h"
 #include "umbra/player/text_track.h"
 #include "umbra/text/caption_layout.h"
+#include "umbra/text/layout.h"
 #include "umbra/ui/state.h"
 #include "umbra/ui/types.h"
 #include "umbra/ui/view_model.h"
@@ -331,6 +332,13 @@ void WrapParagraph(CaptionPaint& paint, const CaptionText& caption,
     paint.lines.push_back(std::move(whole));
     return;
   }
+  std::vector<bool> may_break(end - begin + 1, false);
+  for (const std::size_t offset :
+       umbra::text::AnalyzeText(
+           std::string_view(caption.text).substr(begin, end - begin))
+           .break_offsets) {
+    may_break[offset] = true;
+  }
   std::size_t line_begin = begin;
   std::size_t word_end = begin;
   float used = 0;
@@ -341,7 +349,8 @@ void WrapParagraph(CaptionPaint& paint, const CaptionText& caption,
     do {
       width += advances[pos - begin];
       ++pos;
-    } while (pos < end && IsCaptionSpace(caption.text[pos]) == space);
+    } while (pos < end && IsCaptionSpace(caption.text[pos]) == space &&
+             (space || !may_break[pos - begin]));
     if (used + width > max_width && word_end > line_begin) {
       paint.lines.push_back(
           ShapeLine(caption, paragraph, line_begin, word_end, {}));

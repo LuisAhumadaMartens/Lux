@@ -57,6 +57,7 @@ target_link_libraries(antumbra_desktop_ui
     umbra::caption_layout
     umbra::caption_preferences
     umbra::settings
+    umbra::text_analysis
     umbra::observability
     Freetype::Freetype
     SheenBidi::SheenBidi

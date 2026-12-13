@@ -1599,6 +1599,39 @@ TEST_F(ComposeTest, WrappingKeepsEveryGlyphOfRightToLeftText) {
   EXPECT_EQ(glyphs_of(20), whole);
 }
 
+TEST_F(ComposeTest, WrapsCjkTextThatHasNoSpaces) {
+  std::string text;
+  for (int index = 0; index < 40; ++index) {
+    text += "\xE6\x97\xA5\xE6\x9C\xAC\xE8\xAA\x9E";
+  }
+  const auto cue = CaptionCue(text);
+  const DrawList list = RunCaptions({cue}, 500000, Size{480, 270});
+  std::set<float> baselines;
+  float right_edge = 0;
+  for (const DrawCommand& command : list.Commands()) {
+    if (const auto* glyph = std::get_if<GlyphCommand>(&command)) {
+      baselines.insert(glyph->origin.y);
+      right_edge = std::max(right_edge, glyph->origin.x);
+    }
+  }
+  EXPECT_GT(baselines.size(), 1U);
+  EXPECT_LE(right_edge, 480.0F);
+}
+
+TEST_F(ComposeTest, WrapsLongHyphenatedWordAfterTheHyphen) {
+  const std::string word = "well-known-and-extremely-long-hyphenated-compound";
+  auto cue = CaptionCue(word + word);
+  cue.size = 40;
+  const DrawList list = RunCaptions({cue}, 500000, Size{480, 270});
+  std::set<float> baselines;
+  for (const DrawCommand& command : list.Commands()) {
+    if (const auto* glyph = std::get_if<GlyphCommand>(&command)) {
+      baselines.insert(glyph->origin.y);
+    }
+  }
+  EXPECT_GT(baselines.size(), 1U);
+}
+
 TEST_F(ComposeTest, KeepsLineBreaksAsSeparateCaptionLines) {
   const auto webvtt = umbra::player::WebVttParser::Parse(
       "WEBVTT\n\n00:00.000 --> 00:02.000\nFirst\nSecond line\n");
