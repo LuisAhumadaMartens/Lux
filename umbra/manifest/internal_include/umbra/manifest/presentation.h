@@ -195,6 +195,18 @@ struct HlsRenditionReport {
                          const HlsRenditionReport&) = default;
 };
 
+struct HlsInterstitialPreload {
+  std::string id;
+  std::string uri;
+  std::optional<std::string> target_id;
+  std::optional<std::string> target_class;
+  penumbra::MediaTime start;
+  penumbra::TimeDelta duration = penumbra::TimeDelta::Unknown();
+
+  friend bool operator==(const HlsInterstitialPreload&,
+                         const HlsInterstitialPreload&) = default;
+};
+
 struct HlsPresentationExtension {
   bool independent_segments = false;
   std::optional<std::string> media_playlist_uri;
@@ -216,6 +228,7 @@ struct HlsPresentationExtension {
   std::int64_t skipped_segments = 0;
   bool can_block_reload = false;
   bool can_skip_date_ranges = false;
+  std::vector<HlsInterstitialPreload> interstitial_preloads;
 
   friend bool operator==(const HlsPresentationExtension&,
                          const HlsPresentationExtension&) = default;
@@ -343,12 +356,50 @@ struct Period {
       const TrackId& track_id) const;
 };
 
+enum class InterstitialTimelineOccupies : std::uint8_t { kPoint, kRange };
+
+enum class InterstitialTimelineStyle : std::uint8_t { kHighlight, kPrimary };
+
+struct InterstitialCue {
+  bool pre = false;
+  bool post = false;
+  bool once = false;
+
+  friend bool operator==(const InterstitialCue&,
+                         const InterstitialCue&) = default;
+};
+
+struct HlsInterstitial {
+  std::optional<std::string> asset_uri;
+  std::optional<std::string> asset_list;
+  InterstitialCue cue;
+  bool snap_out = false;
+  bool snap_in = false;
+  bool restrict_skip = false;
+  bool restrict_jump = false;
+  InterstitialTimelineOccupies timeline_occupies =
+      InterstitialTimelineOccupies::kPoint;
+  InterstitialTimelineStyle timeline_style =
+      InterstitialTimelineStyle::kHighlight;
+  bool content_may_vary = true;
+  std::optional<penumbra::TimeDelta> skip_control_offset;
+  std::optional<penumbra::TimeDelta> skip_control_duration;
+  std::optional<std::string> skip_control_label_id;
+  std::map<std::string, std::string, std::less<>> user_defined;
+
+  [[nodiscard]] bool HasOneAsset() const;
+
+  friend bool operator==(const HlsInterstitial&,
+                         const HlsInterstitial&) = default;
+};
+
 struct AdBreak {
   std::string id;
   penumbra::MediaTime start;
   penumbra::TimeDelta duration = penumbra::TimeDelta::Unknown();
   std::optional<penumbra::TimeDelta> resume_offset;
   std::optional<penumbra::TimeDelta> playout_limit;
+  std::optional<HlsInterstitial> interstitial;
 
   friend bool operator==(const AdBreak&, const AdBreak&) = default;
 };
