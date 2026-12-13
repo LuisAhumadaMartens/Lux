@@ -5,6 +5,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "umbra/base/error_catalogue.h"
@@ -158,6 +159,7 @@ struct ViewModel {
     const std::vector<ControlView>& controls, ControlId from);
 [[nodiscard]] const ControlView* FindControl(
     const std::vector<ControlView>& controls, ControlId id);
+[[nodiscard]] bool IsBuiltInControlName(std::string_view name);
 [[nodiscard]] bool VersionsDiffer(const ViewModel& lhs, const ViewModel& rhs);
 [[nodiscard]] ViewModel BuildViewModel(const UiState& state,
                                        const UiConfig& config,

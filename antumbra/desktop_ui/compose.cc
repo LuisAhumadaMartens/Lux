@@ -528,7 +528,9 @@ umbra::text::CaptionCueLayout CaptionLayoutOf(
   const bool ass = cue.ass_placement != umbra::player::AssCuePlacement::kNotAss;
   umbra::text::CaptionCueLayout layout;
   layout.line_height = context.style->font_caption * context.scale;
-  layout.size_percent = CuePercent(cue.size, std::centi::den);
+  layout.size_percent = cue.vertical && cue.size_is_region_extent
+                            ? std::centi::den
+                            : CuePercent(cue.size, std::centi::den);
   layout.line_alignment = CaptionAlignmentOf(cue.line_alignment, false);
   if (ass) {
     layout.position_percent = static_cast<float>(cue.position);
