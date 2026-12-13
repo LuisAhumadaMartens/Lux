@@ -148,6 +148,31 @@ since = "0.1.0"
 description = "Signals the integrator's child-directed treatment choice. The default is `false`; Lux passes the flag through without interpreting or storing it."
 
 [[settings]]
+key = "ads.interstitials.enabled"
+type = "boolean"
+default = true
+unit = ""
+platforms = ["linux", "macos", "windows", "android", "google_tv", "ios", "ipados", "tvos", "web"]
+audience = "integrator"
+stability = "experimental"
+apply = "next_load"
+since = "0.1.0"
+description = "Schedules HLS Interstitials from `EXT-X-DATERANGE` tags. The default is `true`; when `false`, interstitial date ranges stay in the metadata but no break is scheduled."
+
+[[settings]]
+key = "ads.interstitials.lookahead_ms"
+type = "integer"
+default = 10000
+range = { min = 0, max = 60000 }
+unit = "ms"
+platforms = ["linux", "macos", "windows", "android", "google_tv", "ios", "ipados", "tvos", "web"]
+audience = "integrator"
+stability = "experimental"
+apply = "live"
+since = "0.1.0"
+description = "How far ahead of an HLS Interstitial its assets are resolved, in milliseconds. The default is 10000 and the supported range is 0 to 60000."
+
+[[settings]]
 key = "ads.preload.enabled"
 type = "boolean"
 default = true
