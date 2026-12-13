@@ -80,6 +80,30 @@ lux_status lux_ui_get_time([[maybe_unused]] lux_ui_handle ui,
   return LUX_STATUS_UNSUPPORTED;
 }
 
+lux_status lux_ui_register_control([[maybe_unused]] lux_ui_handle ui,
+                                   [[maybe_unused]] const char* name,
+                                   [[maybe_unused]] size_t name_size,
+                                   [[maybe_unused]] const char* label_key,
+                                   [[maybe_unused]] size_t label_key_size,
+                                   [[maybe_unused]] const char* icon_token,
+                                   [[maybe_unused]] size_t icon_token_size,
+                                   [[maybe_unused]] uint32_t slot,
+                                   uint32_t* control_id) {
+  if (control_id != nullptr) {
+    *control_id = 0;
+  }
+  return LUX_STATUS_UNSUPPORTED;
+}
+
+lux_status lux_ui_update_control([[maybe_unused]] lux_ui_handle ui,
+                                 [[maybe_unused]] const char* name,
+                                 [[maybe_unused]] size_t name_size,
+                                 [[maybe_unused]] uint32_t visible,
+                                 [[maybe_unused]] uint32_t enabled,
+                                 [[maybe_unused]] uint32_t pressed) {
+  return LUX_STATUS_UNSUPPORTED;
+}
+
 lux_status lux_player_take_caption_frame([[maybe_unused]] lux_handle player,
                                          lux_caption_frame* frame) {
   if (frame != nullptr && frame->struct_size >= sizeof(lux_caption_frame)) {

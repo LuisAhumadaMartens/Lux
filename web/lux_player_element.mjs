@@ -601,6 +601,7 @@ export class LuxPlayerElement extends HTMLElement {
   #root = null;
   #parts = {};
   #controlNodes = new Map();
+  #customControls = new Map();
   #connected = false;
   #cueMarkers = [];
   #statsExtras = {};
@@ -719,6 +720,29 @@ export class LuxPlayerElement extends HTMLElement {
 
   get ui() {
     return this.#ui;
+  }
+
+  registerControl(control) {
+    const name = control?.name;
+    if (typeof name !== "string" || name === "" || this.#customControls.has(name)) {
+      throw new TypeError(`Cannot register control ${String(name)}`);
+    }
+    const id = this.#ui?.registerControl(control) ?? null;
+    this.#customControls.set(name, { control: { ...control }, changes: {} });
+    return id;
+  }
+
+  updateControl(name, changes = {}) {
+    const entry = this.#customControls.get(name);
+    if (entry === undefined) {
+      throw new TypeError(`Unknown control ${String(name)}`);
+    }
+    this.#ui?.updateControl(name, changes);
+    for (const key of ["visible", "enabled", "pressed"]) {
+      if (changes[key] !== undefined) {
+        entry.changes[key] = changes[key];
+      }
+    }
   }
 
   get videoElement() {
@@ -995,7 +1019,21 @@ export class LuxPlayerElement extends HTMLElement {
     this.#presentationController.attach();
     this.#root.setAttribute("data-layout", layout);
     this.#createCaptionLayer();
+    this.#restoreControls(ui);
     this.#applyFrame(ui.takeFrame());
+  }
+
+  #restoreControls(ui) {
+    for (const [name, entry] of this.#customControls) {
+      try {
+        ui.registerControl(entry.control);
+        if (Object.keys(entry.changes).length > 0) {
+          ui.updateControl(name, entry.changes);
+        }
+      } catch (error) {
+        this.#reportUiError(error);
+      }
+    }
   }
 
   #createCaptionLayer() {
@@ -1369,11 +1407,17 @@ export class LuxPlayerElement extends HTMLElement {
     }
     const icon = iconNode();
     const label = element("span", { class: "label" });
+    const face = item.kind === "custom" ? element("slot", { name: `control-${item.name}` }, [icon]) : icon;
     const button = element("button", {
       part: item.kind === "custom" ? "button custom-button" : `button ${partName}`,
       type: "button",
       "data-control": item.name,
-    }, [icon, label]);
+    }, [face, label]);
+    if (face !== icon) {
+      face.addEventListener("slotchange", () => {
+        label.hidden = face.assignedNodes().length > 0;
+      });
+    }
     button.addEventListener("click", () => {
       this.#send(item.kind === "custom" ? "ACTIVATE_CUSTOM" : "ACTIVATE", { argument: item.control_id });
     });

@@ -119,6 +119,18 @@ enum class LuxUiDirection(val value: UInt) {
   Right(3u),
 }
 
+enum class LuxUiSlot(val value: UInt) {
+  Progress(0u),
+  Leading(1u),
+  Trailing(2u),
+}
+
+enum class LuxUiTriState(val value: UInt) {
+  Off(0u),
+  On(1u),
+  Unchanged(2u),
+}
+
 enum class LuxUiEffect(val value: UInt) {
   RequestPresentation(0u),
   BackToApp(1u),

@@ -331,6 +331,13 @@ and stays open. An index past the end of the level, or a pick while the menu is 
 its slot. It joins the focus graph and the accessibility model. `UpdateControl{name, visible, enabled, pressed}`
 changes its state, and activating it emits `CustomAction{name}`. Ad mode hides custom controls.
 
+The controls section, the focus section, `ui.controls.hidden` and `ui.controls.order` all refer to a control by its
+name, so a name belongs to one control. The machine ignores a `RegisterControl` whose name is empty, is already
+registered or is the name of a built-in control (`IsBuiltInControlName`), hidden or not. It also ignores one made
+after `kMaxCustomControls` (64) controls are registered, which keeps custom identifiers in the range 64 to 127 and
+the cost of deriving the controls bounded. Controls are never removed, so an identifier stays valid for the life of
+the machine.
+
 `UiConfig` holds the settings. `umbra::player_ui::UiConfigFromSettings` fills it from the schema keys when a UI is
 created through the driver ([UI projection](ui-projection.md)); a change to a key reaches a running machine through
 `UiMachine::SetConfig` ([live configuration](ui-projection.md#live-configuration)). A machine constructed directly uses the defaults:

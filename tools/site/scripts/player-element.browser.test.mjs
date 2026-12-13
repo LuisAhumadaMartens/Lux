@@ -274,6 +274,43 @@ test("a custom control is shown with its label and activates through ACTIVATE_CU
   });
 });
 
+test("a control registered on the element reaches every UI and draws its slotted content", async () => {
+  await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
+    assert.equal(await fixture(page, "element.registerControl({ name: 'share', labelKey: 'control.share', slot: 'trailing' })"), 64);
+    await fixture(page, "(element.updateControl('share', { pressed: true }), element.updateControl('share', { enabled: false }), 0)");
+    assert.equal(await fixture(page, "(() => { try { element.registerControl({ name: 'share' }); return 'registered'; } catch (error) { return error.name; } })()"), "TypeError");
+    assert.equal(await fixture(page, "(() => { try { element.updateControl('missing', { visible: false }); return 'updated'; } catch (error) { return error.name; } })()"), "TypeError");
+    assert.deepEqual(await fixture(page, "ui.calls.filter((call) => call[0] === 'register' || call[0] === 'update')"), [
+      ["register", "share"], ["update", "share", { pressed: true }], ["update", "share", { enabled: false }],
+    ]);
+    await page.evaluate(async () => {
+      const { controlsSection } = await import("/fake-ui.mjs");
+      const drawn = document.createElement("span");
+      drawn.slot = "control-share";
+      drawn.textContent = "Share it";
+      globalThis.fixture.element.append(drawn);
+      const section = controlsSection();
+      section.items.push({
+        control_id: 64, name: "share", kind: "custom", role: "button", slot: "trailing", visible: true, enabled: true,
+        focusable: true, pressed: true, expanded: null, label_key: "control.share", icon_token: "icon.custom",
+      });
+      globalThis.fixture.ui.update({ controls: section });
+    });
+    const share = page.locator("lux-player [data-control=share]");
+    assert.equal(await share.getAttribute("aria-label"), "control.share");
+    assert.equal(await share.getAttribute("aria-pressed"), "true");
+    assert.deepEqual(await fixture(page, "element.shadowRoot.querySelector('[data-control=share] slot').assignedNodes().map((node) => node.textContent)"), ["Share it"]);
+    assert.equal(await page.getByText("Share it").isVisible(), true);
+    assert.equal(await fixture(page, "element.shadowRoot.querySelector('[data-control=share] .label').hidden"), true);
+    await share.click();
+    assert.deepEqual(await intents(page), [["ACTIVATE_CUSTOM", { argument: 64 }]]);
+    await fixture(page, "(element.detachPlayer(), element.player = player, 0)");
+    assert.deepEqual(await fixture(page, "globalThis.fixture.ui.calls.filter((call) => call[0] === 'register' || call[0] === 'update')"), [
+      ["register", "share"], ["update", "share", { pressed: true, enabled: false }],
+    ]);
+  });
+});
+
 test("the seek bar draws the sections and sends clicks and drags as intents", async () => {
   const sections = { position: 20_000_000, fraction: 0.2, elapsed: 20, total: 100, buffered: [[0, 50_000_000]] };
   await withPlayer({}, { settings: defaults, state: playing, sections }, async (page) => {

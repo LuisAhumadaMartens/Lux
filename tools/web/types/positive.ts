@@ -10,7 +10,7 @@ import type { LuxSettingDescriptor } from "../../../web/settings_panel.mjs";
 import { defineLuxPlayer } from "../../../web/lux_player_element.mjs";
 import type { LuxPlayerElement } from "../../../web/lux_player_element.mjs";
 import { formatMessage, uiString } from "../../../web/ui_format.mjs";
-import { LuxUi, LuxUiEffect, LuxUiIntent, LuxUiSection } from "../../../web/lux_ui.mjs";
+import { LuxUi, LuxUiEffect, LuxUiIntent, LuxUiSection, LuxUiSlot } from "../../../web/lux_ui.mjs";
 import type { LuxUiEffectDetail, LuxUiFrame, LuxUiModesSection, LuxUiSectionName } from "../../../web/lux_ui.mjs";
 import { LuxCaptions } from "../../../web/lux_captions.mjs";
 import type { LuxCaptionCue, LuxCaptionDocument, LuxCaptionFrame } from "../../../web/lux_captions.mjs";
@@ -85,6 +85,9 @@ const fullscreenMode: "element" | "pseudo" | "native-video" | null = element.ful
 void fullscreenMode;
 void element.requestFullscreen();
 void element.exitFullscreen();
+const elementControlId: number | null = element.registerControl({ name: "share", labelKey: "control.share" });
+void elementControlId;
+element.updateControl("share", { enabled: false });
 element.addEventListener("presentationresize", (event) => {
   const size: number = event.detail.width + event.detail.height;
   void size;
@@ -103,6 +106,10 @@ ui.dispatch("SCRUB_MOVE", { value: 0.5 });
 const handled: boolean = ui.dispatchKey({ key: "Tab", shiftKey: true });
 void handled;
 ui.notifyPresentation("FULLSCREEN");
+const shareId: number = ui.registerControl({ name: "share", labelKey: "control.share", iconToken: "icon.share", slot: "trailing" });
+void shareId;
+ui.registerControl({ name: "chapters", slot: LuxUiSlot.LEADING });
+ui.updateControl("share", { visible: false, pressed: true });
 ui.addEventListener("effect", (event) => {
   const detail: LuxUiEffectDetail = event.detail;
   if (detail.kind === LuxUiEffect.REQUEST_PRESENTATION) {

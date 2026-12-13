@@ -117,6 +117,18 @@ export enum LuxUiDirection {
   Right = 3,
 }
 
+export enum LuxUiSlot {
+  Progress = 0,
+  Leading = 1,
+  Trailing = 2,
+}
+
+export enum LuxUiTriState {
+  Off = 0,
+  On = 1,
+  Unchanged = 2,
+}
+
 export enum LuxUiEffect {
   RequestPresentation = 0,
   BackToApp = 1,
