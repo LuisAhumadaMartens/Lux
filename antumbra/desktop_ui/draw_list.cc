@@ -39,8 +39,9 @@ struct Describer {
   std::string operator()(const GlyphCommand& command) const {
     return absl::StrCat("glyph ", command.glyph, " at ",
                         absl::StrCat(command.origin.x, ",", command.origin.y),
-                        " size=", command.font_size, " ",
-                        Format(command.color));
+                        " size=", command.font_size, " ", Format(command.color),
+                        command.style.bold ? " bold" : "",
+                        command.style.italic ? " italic" : "");
   }
   std::string operator()(const PushClipCommand& command) const {
     return absl::StrCat("clip ", Format(command.rect));
@@ -91,12 +92,14 @@ void DrawList::DrawIcon(const Rect& rect, IconId icon, const Rgba& color) {
 }
 
 void DrawList::DrawGlyph(std::uint32_t glyph, Point origin, float font_size,
-                         const Rgba& color, std::size_t face_id) {
+                         const Rgba& color, std::size_t face_id,
+                         GlyphStyle style) {
   commands_.emplace_back(GlyphCommand{.glyph = glyph,
                                       .origin = origin,
                                       .font_size = font_size,
                                       .color = color,
-                                      .face_id = face_id});
+                                      .face_id = face_id,
+                                      .style = style});
 }
 
 void DrawList::PushClip(const Rect& rect) {
