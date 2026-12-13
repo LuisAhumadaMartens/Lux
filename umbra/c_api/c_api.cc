@@ -65,6 +65,18 @@ uint32_t CapReasonValue(umbra::player::RenditionCapReason reason) {
   return LUX_RENDITION_CAP_REASON_DISPLAY;
 }
 
+uint32_t CanPlayTypeValue(umbra::player::CanPlayTypeResult result) {
+  switch (result) {
+    case umbra::player::CanPlayTypeResult::kMaybe:
+      return LUX_CAN_PLAY_TYPE_MAYBE;
+    case umbra::player::CanPlayTypeResult::kProbably:
+      return LUX_CAN_PLAY_TYPE_PROBABLY;
+    case umbra::player::CanPlayTypeResult::kNone:
+      break;
+  }
+  return LUX_CAN_PLAY_TYPE_NONE;
+}
+
 uint32_t ToCErrorCode(umbra::player::MediaErrorCode code) {
   for (const ErrorCodeMap& entry : kErrorCodeMap) {
     if (entry.player_code == code) {
@@ -751,7 +763,7 @@ lux_status lux_player_can_play_type(lux_handle player, const char* type,
   if (const lux_status status = CheckOwner(context); status != 0) {
     return status;
   }
-  *result = static_cast<uint32_t>(
+  *result = CanPlayTypeValue(
       context->player->CanPlayType(std::string_view(type, type_size)));
   return LUX_STATUS_OK;
 }
