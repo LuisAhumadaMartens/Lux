@@ -103,7 +103,8 @@
     {
       "name": "WebVTT",
       "sources": [
-        "umbra/player/webvtt.cc"
+        "umbra/player/webvtt.cc",
+        "umbra/player/webvtt_cue_style.cc"
       ],
       "targets": [
         "webvtt_fuzzer"
