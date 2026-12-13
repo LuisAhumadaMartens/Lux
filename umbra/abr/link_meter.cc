@@ -43,35 +43,47 @@ void LinkMeter::OnBytes(std::uint64_t transfer, std::uint64_t bytes,
 std::optional<LinkSample> LinkMeter::OnComplete(
     std::uint64_t transfer, const LinkTransferTiming& timing) {
   Classify(transfer, timing.cache_hit);
-  const absl::Duration now = Clip(timing.completion);
   const auto found = active_.find(transfer);
   if (timing.cache_hit) {
     if (found != active_.end()) {
       window_bytes_ -= std::min(window_bytes_, found->second.window_bytes);
       active_.erase(found);
     }
+    SettleAwaited();
     return Release();
   }
-  absl::Duration begin = Clip(timing.response_start);
+  const bool measured =
+      timing.network_interval.has_value() &&
+      timing.network_interval->end > timing.network_interval->start;
+  const bool whole = measured || timing.coarse_timing;
+  absl::Duration begin =
+      measured ? timing.network_interval->start : timing.response_start;
+  const absl::Duration end =
+      measured ? timing.network_interval->end : timing.completion;
   if (found != active_.end()) {
-    if (timing.response_start > timing.completion) {
+    if (begin > end) {
       begin = found->second.busy_from;
-    } else {
+    } else if (!measured) {
       begin = std::min(begin, found->second.busy_from);
     }
+    if (whole) {
+      KeepBytesInsideWindow(found->second, begin, end);
+    }
     active_.erase(found);
-  } else if (timing.response_start > timing.completion) {
-    begin = now;
+  } else if (begin > end) {
+    begin = end;
   }
   finished_.push_back(
-      Interval{.transfer = transfer, .begin = begin, .end = now});
-  if (window_bytes_ >= min_sample_bytes_) {
-    std::vector<Interval> intervals = OpenIntervals(now);
-    if (UnionLength(intervals) > absl::ZeroDuration()) {
-      CloseWindow(now,
-                  std::max(timing.response_start - timing.request_start,
-                           absl::ZeroDuration()),
-                  std::move(intervals));
+      Interval{.transfer = transfer, .begin = Clip(begin), .end = Clip(end)});
+  time_to_first_byte_ = std::max(timing.response_start - timing.request_start,
+                                 absl::ZeroDuration());
+  if (awaiting_) {
+    SettleAwaited();
+  } else if (window_bytes_ >= min_sample_bytes_) {
+    if (!whole) {
+      FinishWindow(false);
+    } else if (!AwaitContributors()) {
+      FinishWindow(true);
     }
   }
   return Release();
@@ -83,13 +95,17 @@ void LinkMeter::OnAbandoned(std::uint64_t transfer, absl::Duration at) {
   if (found == active_.end()) {
     return;
   }
-  finished_.push_back(Interval{
-      .transfer = transfer, .begin = found->second.busy_from, .end = Clip(at)});
+  finished_.push_back(Interval{.transfer = transfer,
+                               .begin = Clip(found->second.busy_from),
+                               .end = Clip(at)});
   active_.erase(found);
+  SettleAwaited();
 }
 
 void LinkMeter::Reset() {
   floor_.reset();
+  awaiting_ = false;
+  time_to_first_byte_ = absl::ZeroDuration();
   window_bytes_ = 0;
   active_.clear();
   finished_.clear();
@@ -123,24 +139,76 @@ std::vector<LinkMeter::Interval> LinkMeter::OpenIntervals(
   return intervals;
 }
 
-void LinkMeter::CloseWindow(absl::Duration at,
-                            absl::Duration time_to_first_byte,
-                            std::vector<Interval> intervals) {
-  ClosedWindow window;
-  window.floor = floor_;
-  window.time_to_first_byte = time_to_first_byte;
-  window.bytes = window_bytes_;
-  window.intervals = std::move(intervals);
+void LinkMeter::KeepBytesInsideWindow(Active& active, absl::Duration begin,
+                                      absl::Duration end) {
+  if (!floor_.has_value() || begin >= *floor_) {
+    return;
+  }
+  std::uint64_t kept = 0;
+  if (end > *floor_) {
+    const double share = absl::FDivDuration(end - *floor_, end - begin);
+    kept = std::min(active.window_bytes,
+                    static_cast<std::uint64_t>(
+                        static_cast<double>(active.window_bytes) * share));
+  }
+  window_bytes_ -= std::min(window_bytes_, active.window_bytes - kept);
+  active.window_bytes = kept;
+}
+
+bool LinkMeter::AwaitContributors() {
   for (auto& [transfer, active] : active_) {
     if (active.window_bytes > 0) {
-      window.unclassified.emplace(transfer, active.window_bytes);
+      active.awaited = true;
+      awaiting_ = true;
     }
-    active.busy_from = std::max(active.busy_from, at);
-    active.window_bytes = 0;
+  }
+  return awaiting_;
+}
+
+void LinkMeter::SettleAwaited() {
+  if (!awaiting_ || std::ranges::any_of(active_, [](const auto& entry) {
+        return entry.second.awaited;
+      })) {
+    return;
+  }
+  awaiting_ = false;
+  FinishWindow(true);
+}
+
+void LinkMeter::FinishWindow(bool completed_only) {
+  std::uint64_t sample_bytes = window_bytes_;
+  if (completed_only) {
+    for (const auto& [transfer, active] : active_) {
+      sample_bytes -= std::min(sample_bytes, active.window_bytes);
+    }
+  }
+  if (sample_bytes < min_sample_bytes_ || finished_.empty()) {
+    return;
+  }
+  const absl::Duration end =
+      std::ranges::max_element(finished_, {}, &Interval::end)->end;
+  std::vector<Interval> intervals =
+      completed_only ? finished_ : OpenIntervals(end);
+  if (UnionLength(intervals) <= absl::ZeroDuration()) {
+    return;
+  }
+  ClosedWindow window;
+  window.floor = floor_;
+  window.time_to_first_byte = time_to_first_byte_;
+  window.bytes = sample_bytes;
+  window.intervals = std::move(intervals);
+  if (!completed_only) {
+    for (auto& [transfer, active] : active_) {
+      if (active.window_bytes > 0) {
+        window.unclassified.emplace(transfer, active.window_bytes);
+      }
+      active.busy_from = std::max(active.busy_from, end);
+      active.window_bytes = 0;
+    }
   }
   closed_.push_back(std::move(window));
-  floor_ = at;
-  window_bytes_ = 0;
+  floor_ = end;
+  window_bytes_ -= sample_bytes;
   finished_.clear();
 }
 
