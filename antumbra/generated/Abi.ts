@@ -54,6 +54,12 @@ export enum LuxPreload {
   Auto = 2,
 }
 
+export enum LuxCanPlayType {
+  None = 0,
+  Maybe = 1,
+  Probably = 2,
+}
+
 export enum LuxTimeRangeKind {
   Buffered = 0,
   Seekable = 1,
@@ -109,6 +115,18 @@ export enum LuxUiDirection {
   Down = 1,
   Left = 2,
   Right = 3,
+}
+
+export enum LuxUiSlot {
+  Progress = 0,
+  Leading = 1,
+  Trailing = 2,
+}
+
+export enum LuxUiTriState {
+  Off = 0,
+  On = 1,
+  Unchanged = 2,
 }
 
 export enum LuxUiEffect {

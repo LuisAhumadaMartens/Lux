@@ -56,6 +56,12 @@ enum class LuxPreload(val value: UInt) {
   Auto(2u),
 }
 
+enum class LuxCanPlayType(val value: UInt) {
+  None(0u),
+  Maybe(1u),
+  Probably(2u),
+}
+
 enum class LuxTimeRangeKind(val value: UInt) {
   Buffered(0u),
   Seekable(1u),
@@ -111,6 +117,18 @@ enum class LuxUiDirection(val value: UInt) {
   Down(1u),
   Left(2u),
   Right(3u),
+}
+
+enum class LuxUiSlot(val value: UInt) {
+  Progress(0u),
+  Leading(1u),
+  Trailing(2u),
+}
+
+enum class LuxUiTriState(val value: UInt) {
+  Off(0u),
+  On(1u),
+  Unchanged(2u),
 }
 
 enum class LuxUiEffect(val value: UInt) {

@@ -54,6 +54,12 @@ public enum LuxPreload: UInt32 {
   case auto = 2
 }
 
+public enum LuxCanPlayType: UInt32 {
+  case none = 0
+  case maybe = 1
+  case probably = 2
+}
+
 public enum LuxTimeRangeKind: UInt32 {
   case buffered = 0
   case seekable = 1
@@ -109,6 +115,18 @@ public enum LuxUiDirection: UInt32 {
   case down = 1
   case left = 2
   case right = 3
+}
+
+public enum LuxUiSlot: UInt32 {
+  case progress = 0
+  case leading = 1
+  case trailing = 2
+}
+
+public enum LuxUiTriState: UInt32 {
+  case off = 0
+  case on = 1
+  case unchanged = 2
 }
 
 public enum LuxUiEffect: UInt32 {

@@ -43,6 +43,10 @@ class VideoFrameSource {
   virtual void OnFrameRefused(const DecodedVideoFrame& frame) noexcept {
     static_cast<void>(frame);
   }
+  virtual std::optional<DecodedVideoFrame> TakeDueFrameAtCurrentTime(
+      MediaTime fallback) noexcept {
+    return TakeDueFrame(fallback);
+  }
 };
 
 struct DisplayBox {

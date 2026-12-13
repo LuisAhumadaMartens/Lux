@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cassert>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -20,6 +21,8 @@
 #include "penumbra/interface/media_time.h"
 #include "penumbra/interface/rational.h"
 #include "penumbra/interface/stream_info.h"
+#include "umbra/base/error_catalogue.h"
+#include "umbra/base/error_detail.h"
 #include "umbra/manifest/ids.h"
 #include "umbra/manifest/presentation.h"
 #include "umbra/observability/log.h"
@@ -557,6 +560,15 @@ void NoteAssWarnings(const AssResult& parsed, TextTrackWarnings* warnings) {
   }
 }
 
+}
+
+base::ErrorDetail TextFeatureUnsupportedDetail(const TextTrack& track) {
+  const base::ErrorCode code = base::ErrorCode::kTextFeatureUnsupported;
+  const base::ErrorCatalogueEntry* entry = base::FindError(code);
+  assert(entry != nullptr);
+  return base::ErrorDetail(code, entry->category, entry->severity,
+                           entry->retryable,
+                           {{"track", track.id()}, {"format", "ass"}}, nullptr);
 }
 
 bool LoadTextTrackPayload(TextTrack& track, std::string_view bytes,

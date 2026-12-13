@@ -1,7 +1,7 @@
 import type { LuxPlayer, LuxPlayerEventMap, LuxTimeRange } from "./lux.d.ts";
 import type { CaptionLayer } from "./caption_layer.d.mts";
 import type { LuxCaptionSource } from "./lux_captions.d.mts";
-import type { LuxUi, LuxUiCreateOptions, LuxUiEffectDetail } from "./lux_ui.d.mts";
+import type { LuxUi, LuxUiControlChanges, LuxUiCreateOptions, LuxUiCustomControl, LuxUiEffectDetail } from "./lux_ui.d.mts";
 
 export interface LuxPlayerLike extends EventTarget {
   src: string;
@@ -95,6 +95,8 @@ export declare class LuxPlayerElement extends HTMLElement {
   showControls(): void;
   requestFullscreen(options?: FullscreenOptions): Promise<void>;
   exitFullscreen(): Promise<void>;
+  registerControl(control: LuxUiCustomControl): number | null;
+  updateControl(name: string, changes?: LuxUiControlChanges): void;
   addEventListener(type: "uieffect", listener: (event: CustomEvent<LuxUiEffectDetail>) => void, options?: boolean | AddEventListenerOptions): void;
   addEventListener(type: "presentationresize", listener: (event: CustomEvent<LuxPresentationResizeDetail>) => void, options?: boolean | AddEventListenerOptions): void;
   addEventListener(type: "uierror", listener: (event: CustomEvent<{ readonly error: unknown }>) => void, options?: boolean | AddEventListenerOptions): void;

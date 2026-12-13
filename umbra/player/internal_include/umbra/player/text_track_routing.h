@@ -14,6 +14,7 @@
 #include "penumbra/interface/encoded_sample.h"
 #include "penumbra/interface/media_time.h"
 #include "penumbra/interface/stream_info.h"
+#include "umbra/base/error_detail.h"
 #include "umbra/manifest/presentation.h"
 #include "umbra/player/text_track.h"
 
@@ -111,6 +112,8 @@ struct DashTextTiming {
 struct TextTrackWarnings {
   bool out_of_subset = false;
 };
+[[nodiscard]] base::ErrorDetail TextFeatureUnsupportedDetail(
+    const TextTrack& track);
 [[nodiscard]] bool LoadTextTrackPayload(TextTrack& track,
                                         std::string_view bytes,
                                         std::string fallback_encoding,

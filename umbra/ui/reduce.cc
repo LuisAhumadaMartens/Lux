@@ -373,7 +373,8 @@ void ReduceCatalog(UiState& next, const Input& input) {
         std::ranges::any_of(next.custom, [add](const CustomControl& custom) {
           return custom.name == add->name;
         });
-    if (add->name.empty() || exists) {
+    if (add->name.empty() || exists || IsBuiltInControlName(add->name) ||
+        next.custom.size() >= kMaxCustomControls) {
       return;
     }
     CustomControl custom;

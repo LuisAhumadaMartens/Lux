@@ -21,6 +21,7 @@
 #include "umbra/player/media_state.h"
 #include "umbra/player/play_result.h"
 #include "umbra/player/player.h"
+#include "umbra/player/text_track.h"
 
 namespace umbra::player {
 namespace {
@@ -133,6 +134,7 @@ class EventsTest : public PlayerFixture {
   }
 
   std::unique_ptr<Recorder> recorder_;
+  std::shared_ptr<TextTrack> track_;
   int timeupdate_interval_ms_ = -1;
 };
 
@@ -302,6 +304,46 @@ TEST_F(EventsTest, DegradedErrorsRaiseAWarningAndPlaybackContinues) {
   EXPECT_EQ(seen->severity, base::ErrorSeverity::kDegraded);
   EXPECT_FALSE(player_->error().has_value());
   EXPECT_FALSE(player_->paused());
+}
+
+TEST_F(EventsTest, UrlAddedAssTrackWithUnsupportedOverridesRaisesAWarning) {
+  text_track_payload_ =
+      "[Script Info]\nPlayResX: 384\nPlayResY: 288\n[Events]\n"
+      "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, "
+      "Effect, Text\n"
+      "Dialogue: 0,0:00:01.00,0:00:02.00,Default,,0,0,0,,{\\k50}Sing\n";
+  Start();
+  Pull();
+  std::optional<base::ErrorDetail> seen;
+  const Subscription subscription = player_->AddEventListener<WarningEvent>(
+      [&](const WarningEvent& event) { seen = event.detail; });
+  Do([this] {
+    track_ = player_->AddTextTrackFromUrl("https://example.test/sing.ass",
+                                          "English", "en");
+  });
+  env_.RunUntilIdle();
+  ASSERT_NE(track_, nullptr);
+  ASSERT_EQ(track_->cues().size(), 1U);
+  EXPECT_EQ(Pull(), (Names{"warning"}));
+  ASSERT_TRUE(seen.has_value());
+  EXPECT_EQ(seen->code, base::ErrorCode::kTextFeatureUnsupported);
+  EXPECT_EQ(seen->severity, base::ErrorSeverity::kDegraded);
+  EXPECT_EQ(seen->context.at("track"), track_->id());
+  EXPECT_EQ(seen->context.at("format"), "ass");
+  EXPECT_FALSE(player_->error().has_value());
+}
+
+TEST_F(EventsTest, UrlAddedTracksInsideTheSupportedSubsetRaiseNoWarning) {
+  Start();
+  Pull();
+  Do([this] {
+    track_ = player_->AddTextTrackFromUrl("https://example.test/a.vtt",
+                                          "English", "en");
+  });
+  env_.RunUntilIdle();
+  ASSERT_NE(track_, nullptr);
+  ASSERT_EQ(track_->cues().size(), 1U);
+  EXPECT_EQ(Pull(), Names{});
 }
 
 TEST_F(EventsTest, RecoverableErrorsAreNotAppEvents) {

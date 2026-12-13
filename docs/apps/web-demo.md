@@ -99,3 +99,27 @@ table marks the contrast as undetermined.
 
 Copy the preview link to share the overrides or use **Reset overrides** to restore the shipped values.
 The URL fragment stores the preview's CSS values.
+
+### Export
+
+Every valid edit also appears in the **Export** section as a patch against the shipped files in
+`design/tokens/`. Apply it from the repository root with `git apply`, regenerate the outputs with
+`python3 tools/design/generate_tokens.py` and run `python3 tools/design/check_tokens.py`. The page also
+offers the changed token files for download.
+
+The export keeps the tier rules that the token validator enforces. Semantic tokens alias primitives and
+component tokens alias semantic tokens, so each edit adds a primitive under a `playground` group:
+
+- An edited semantic token aliases `playground.<token>.value`.
+- An edited component token aliases a new semantic token, `playground.<token>.alias`, which in turn
+  aliases `playground.<token>.value`.
+
+The patch changes the base sources only. A Resolver context that replaces the same token keeps its own
+value, and a token that a context scales indirectly, such as a density size or a motion duration, stops
+following that context after the edit. The validator reports the cases it covers. The page warns when
+the contrast table shows a pair below its minimum, because the validator checks every context and
+rejects such a theme. A shadow of `none` has no DTCG form, so the export reports that instead of a patch.
+
+The first export scopes the format to source patches. The versioned runtime theme document that
+[the implementation contract](../architecture/adr-0017-0019-implementation-contract.md) proposes is not
+implemented and still awaits maintainer review.

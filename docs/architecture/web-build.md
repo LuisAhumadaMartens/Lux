@@ -81,14 +81,17 @@ The AudioWorklet bridge (#1071) adds 3116 raw WASM bytes and 296 raw glue bytes 
 in a same-toolchain comparison on macOS. Its raw limits increase by 3200 and 300 bytes respectively to cover
 the measured growth.
 
+Custom controls through the C ABI (#931) then took the threaded module to 740433 Brotli bytes on the Linux job, just
+over its limit of 740000. Both Brotli limits were rebased to 755000, about 2% above that measurement.
+
 | Build | Artefact | Linux CI measurement | Limit |
 |---|---|---:|---:|
 | Single-threaded | WASM raw | 2584594 | 2643200 |
 | Single-threaded | WASM gzip | 978375 | 1000000 |
 | Threaded | WASM raw | 2589517 | 2650000 |
 | Threaded | WASM gzip | 976494 | 1000000 |
-| Single-threaded | WASM Brotli | 725264 | 740000 |
-| Threaded | WASM Brotli | 725203 | 740000 |
+| Single-threaded | WASM Brotli | 725264 | 755000 |
+| Threaded | WASM Brotli | 740433 | 755000 |
 
 The WASM job also publishes `wasm-startup-report`, which measures both bundles in headless Chromium.
 On pull requests, the debug build and conformance suites run when the changed paths select WASM and the
@@ -129,13 +132,13 @@ LUX_WASM_STARTUP_EXPECT_CONTROL=1 LUX_WASM_STARTUP_REPORT_DIR=build/wasm-startup
 The report also plays the checked-in VP9/Opus HLS fixture to completion through Lux and MSE. Each build has
 five samples per profile, with a fresh context for each sample. Every profile plays the same 160 × 90
 rendition and default English audio. The desktop, mobile and TV profiles vary the viewport and use
-[Chromium CPU slowdown factors](https://chromedevtools.github.io/devtools-protocol/tot/Emulation/#method-setCPUThrottlingRate)
+[Chromium CPU slowdown factors](https://chromedevtools.github.io/devtools-protocol/tot/Emulation/)
 of 1, 4 and 6 respectively.
 
 First-frame time runs from before importing the bindings through the first video frame callback. It includes
 module creation, fixture requests and decoding. Heap sampling runs every 100 ms through playback and includes
 endpoint samples. The report captures WASM linear memory capacity and
-[used JavaScript heap for the page's V8 isolate](https://chromedevtools.github.io/devtools-protocol/tot/Runtime/#method-getHeapUsage).
+[used JavaScript heap for the page's V8 isolate](https://chromedevtools.github.io/devtools-protocol/tot/Runtime/).
 WASM capacity can stay at its starting allocation for this fixture. The heap measurements exclude decoder,
 MSE and worker memory.
 

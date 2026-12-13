@@ -23,3 +23,5 @@ hls=(-f hls -hls_time 1 -hls_playlist_type vod -hls_flags independent_segments)
 "${ffmpeg[@]}" "${remux[@]}" -f dash -seg_duration 1 -adaptation_sets 'id=0,streams=v id=1,streams=a' \
   -init_seg_name "dash-init-\$RepresentationID\$.mp4" -media_seg_name "dash-\$RepresentationID\$-\$Number\$.m4s" \
   "$output/dash.mpd"
+"${ffmpeg[@]}" "${remux[@]}" -f matroska "$output/matroska.mkv"
+"${ffmpeg[@]}" -i "$input" -map 0:a -c copy -fflags +bitexact -f adts "$output/audio.aac"

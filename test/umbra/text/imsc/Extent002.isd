@@ -1,0 +1,8 @@
+at 0
+paragraph "r1" h ltr
+align start
+inline-size 46.875000
+text --- "The extent of this region is"
+break
+text --- "150px wide by 75px tall."
+at 10

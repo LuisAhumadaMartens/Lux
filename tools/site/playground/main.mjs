@@ -1,5 +1,6 @@
 import { defineLuxPlayer } from "lux/player-element";
 import { loadEngine } from "../demo/engine.mjs";
+import { ExportError, exportOverrides } from "./export.mjs";
 import { editHints, editableTokens, parseEdit, propertyName, readEdits, writeEdits } from "./theme.mjs";
 
 const part = (id) => document.getElementById(id);
@@ -11,7 +12,7 @@ async function readTokenFile(name) {
   if (!response.ok) {
     throw new Error(`Could not load ${name}`);
   }
-  return response.json();
+  return response.text();
 }
 
 function declaredPairs(node, path = [], pairs = []) {
@@ -92,11 +93,14 @@ function showContrast(context, computed, rows) {
 }
 
 async function startEditor() {
-  const [semantic, component] = await Promise.all([
+  const [primitivesText, semanticText, componentsText] = await Promise.all([
+    readTokenFile("primitives.tokens.json"),
     readTokenFile("semantic.tokens.json"),
     readTokenFile("components.tokens.json"),
   ]);
-  const catalog = editableTokens(semantic, component);
+  const sources = { primitives: primitivesText, semantic: semanticText, components: componentsText };
+  const semantic = JSON.parse(semanticText);
+  const catalog = editableTokens(semantic, JSON.parse(componentsText));
   let edits = new Map();
   const editors = [];
   const groups = new Map();
@@ -108,6 +112,51 @@ async function startEditor() {
     row.insertCell().textContent = `${pair.foreground} / ${pair.background}`;
     return { pair, ratioCell: row.insertCell(), resultCell: row.insertCell() };
   });
+
+  let downloads = [];
+
+  function setDownloads(files) {
+    for (const { url } of downloads) {
+      URL.revokeObjectURL(url);
+    }
+    downloads = files.map((file) => ({ file, url: URL.createObjectURL(new Blob([file.text], { type: file.type })) }));
+    const list = part("export-files");
+    list.replaceChildren(...downloads.map(({ file, url }) => {
+      const item = document.createElement("li");
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = file.name;
+      link.textContent = file.name;
+      item.append(link);
+      return item;
+    }));
+  }
+
+  function refreshExport() {
+    const patch = part("export-patch");
+    const status = part("export-status");
+    const failing = rows.filter(({ resultCell }) => resultCell.textContent.startsWith("Below")).length;
+    let result = null;
+    try {
+      result = edits.size === 0 ? null : exportOverrides(sources, catalog, edits);
+      status.textContent = result === null
+        ? "Edit a token to export it."
+        : `${result.changes.length} ${result.changes.length === 1 ? "override" : "overrides"} ready.` +
+          (failing === 0 ? "" : ` ${failing} contrast ${failing === 1 ? "pair is" : "pairs are"} below the minimum, so the token validator will reject this theme.`);
+    } catch (error) {
+      if (!(error instanceof ExportError)) {
+        throw error;
+      }
+      status.textContent = error.message;
+    }
+    patch.value = result?.patch ?? "";
+    part("copy-patch").disabled = result === null;
+    setDownloads(result === null ? [] : [
+      { name: "lux-token-overrides.patch", text: result.patch, type: "text/x-diff" },
+      ...result.files.filter((file) => file.changed).map(({ name, text }) => ({ name, text, type: "application/json" })),
+    ]);
+    part("export-downloads").hidden = result === null;
+  }
 
   function refresh() {
     const computed = getComputedStyle(root);
@@ -121,6 +170,7 @@ async function startEditor() {
       reset.disabled = !edits.has(token.name) && textInput.value === "";
     }
     showContrast(context, computed, rows);
+    refreshExport();
     const link = new URL(location.href);
     link.hash = writeEdits(edits);
     part("permalink").value = link.href;
@@ -217,6 +267,16 @@ async function startEditor() {
     } catch {
       link.select();
       part("share-status").textContent = "Copy the selected link.";
+    }
+  });
+  part("copy-patch").addEventListener("click", async () => {
+    const patch = part("export-patch");
+    try {
+      await navigator.clipboard.writeText(patch.value);
+      part("export-status").textContent = "Patch copied.";
+    } catch {
+      patch.select();
+      part("export-status").textContent = "Copy the selected patch.";
     }
   });
   addEventListener("hashchange", () => replaceEdits(readEdits(location.hash, catalog)));

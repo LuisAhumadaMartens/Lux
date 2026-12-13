@@ -67,10 +67,12 @@ struct TextCue {
   double fade_in_seconds = 0.0;
   double fade_out_seconds = 0.0;
   bool vertical = false;
+  bool size_is_region_extent = false;
   bool right_to_left = false;
   std::string ruby_annotation;
   AssCuePlacement ass_placement = AssCuePlacement::kNotAss;
   double ass_script_height = 0.0;
+  bool constrain_size_to_anchor = false;
 };
 
 struct BitmapCue {
