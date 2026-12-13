@@ -1,0 +1,178 @@
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { after, before, test } from "node:test";
+
+import { WebDriverError, WebDriverPage, WebDriverSession, pageErrorScript } from "./webdriver.mjs";
+
+const requests = [];
+let server;
+let endpoint;
+let behaviour;
+
+before(async () => {
+  server = createServer(async (request, response) => {
+    const chunks = [];
+    for await (const chunk of request) {
+      chunks.push(chunk);
+    }
+    const text = Buffer.concat(chunks).toString("utf8");
+    const body = text === "" ? undefined : JSON.parse(text);
+    requests.push({ method: request.method, path: request.url, body });
+    const reply = (status, value) => response.writeHead(status, { "content-type": "application/json" })
+      .end(JSON.stringify({ value }));
+    if (request.method === "POST" && request.url === "/session") {
+      response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({
+        value: { sessionId: "abc", capabilities: { browserName: "Safari", browserVersion: "26.0" } },
+      }));
+      return;
+    }
+    if (request.url === "/session/abc/execute/async") {
+      const outcome = await new Promise((resolveOutcome) => {
+        new Function(body.script)(...body.args, resolveOutcome);
+      });
+      reply(200, outcome);
+      return;
+    }
+    if (request.url === "/session/abc/url" && behaviour === "missing") {
+      reply(404, { error: "no such window", message: "window closed" });
+      return;
+    }
+    if (request.url === "/session/abc/source" && behaviour === "garbled") {
+      response.writeHead(200).end("<html>");
+      return;
+    }
+    reply(200, null);
+  });
+  await new Promise((resolveListen) => server.listen(0, "127.0.0.1", resolveListen));
+  endpoint = `http://127.0.0.1:${server.address().port}`;
+});
+
+after(() => new Promise((resolveClose) => {
+  server.close(resolveClose);
+  server.closeAllConnections();
+}));
+
+async function open() {
+  requests.length = 0;
+  behaviour = undefined;
+  const session = await WebDriverSession.create(endpoint, { browserName: "safari" });
+  return { session, page: new WebDriverPage(session) };
+}
+
+test("a session reports the browser the driver started", async () => {
+  const { session } = await open();
+  assert.equal(session.id, "abc");
+  assert.equal(session.browserName, "Safari");
+  assert.equal(session.browserVersion, "26.0");
+  assert.deepEqual(requests[0].body, { capabilities: { alwaysMatch: { browserName: "safari" } } });
+});
+
+test("a failing command raises the driver error code and message", async () => {
+  const { session } = await open();
+  behaviour = "missing";
+  await assert.rejects(session.navigate("http://127.0.0.1/"), (error) => {
+    assert.ok(error instanceof WebDriverError);
+    assert.equal(error.code, "no such window");
+    assert.equal(error.status, 404);
+    assert.match(error.message, /window closed/);
+    return true;
+  });
+});
+
+test("a response that is not JSON raises a driver error", async () => {
+  const { session } = await open();
+  behaviour = "garbled";
+  await assert.rejects(session.source(), (error) => error instanceof WebDriverError && error.code === "invalid response");
+});
+
+test("evaluate runs a function with its argument and waits for promises", async () => {
+  const { page } = await open();
+  assert.equal(await page.evaluate(({ left, right }) => left + right, { left: 2, right: 3 }), 5);
+  assert.equal(await page.evaluate(async (value) => value * 2, 21), 42);
+  assert.equal(await page.evaluate(() => undefined), null);
+  assert.deepEqual(await page.evaluate("({ nested: [1, 2] })"), { nested: [1, 2] });
+});
+
+test("evaluate rejects with the page error", async () => {
+  const { page } = await open();
+  await assert.rejects(page.evaluate(() => { throw new Error("boom"); }), /boom/);
+  await assert.rejects(page.evaluate(async () => { throw new Error("late"); }), /late/);
+});
+
+test("waitForFunction polls until the function is truthy", async () => {
+  const { page } = await open();
+  globalThis.luxPolls = 0;
+  const waited = [];
+  const value = await page.waitForFunction(() => ++globalThis.luxPolls >= 3 && "done", undefined, {
+    sleep: async (milliseconds) => { waited.push(milliseconds); },
+  });
+  assert.equal(value, "done");
+  assert.deepEqual(waited, [50, 50]);
+  delete globalThis.luxPolls;
+});
+
+test("waitForFunction stops at its deadline", async () => {
+  const { page } = await open();
+  let clock = 0;
+  await assert.rejects(page.waitForFunction(() => false, undefined, {
+    timeout: 1000,
+    now: () => clock,
+    sleep: async (milliseconds) => { clock += milliseconds * 10; },
+  }), /Timed out after 1000 ms/);
+});
+
+function fakeDocument(box) {
+  const button = { getBoundingClientRect: () => box };
+  const player = { shadowRoot: { querySelector: (selector) => (selector === "[data-control=play_pause]" ? button : null) } };
+  return { querySelector: (selector) => (selector === "lux-player" ? player : null) };
+}
+
+test("clickCentre sends one trusted pointer click at the centre of a shadow element", async () => {
+  const { page } = await open();
+  globalThis.document = fakeDocument({ x: 100, y: 200, width: 41, height: 30 });
+  try {
+    await page.clickCentre(["lux-player", "[data-control=play_pause]"]);
+  } finally {
+    delete globalThis.document;
+  }
+  const action = requests.find(({ path }) => path === "/session/abc/actions");
+  assert.deepEqual(action.body.actions[0].actions, [
+    { type: "pointerMove", duration: 0, origin: "viewport", x: 121, y: 215 },
+    { type: "pointerDown", button: 0 },
+    { type: "pointerUp", button: 0 },
+  ]);
+});
+
+test("clickCentre refuses a missing or empty element", async () => {
+  const { page } = await open();
+  globalThis.document = fakeDocument({ x: 0, y: 0, width: 0, height: 0 });
+  try {
+    await assert.rejects(page.clickCentre(["lux-player", "[data-control=play_pause]"]), /No visible element/);
+    await assert.rejects(page.clickCentre(["lux-player", "[data-control=missing]"]), /No visible element/);
+    await assert.rejects(page.clickCentre(["missing"]), /No visible element/);
+  } finally {
+    delete globalThis.document;
+  }
+  assert.ok(!requests.some(({ path }) => path === "/session/abc/actions"));
+});
+
+test("the error collector records script errors and unhandled rejections", async () => {
+  const listeners = new Map();
+  globalThis.addEventListener = (type, listener) => listeners.set(type, listener);
+  try {
+    pageErrorScript();
+    listeners.get("error")({ message: "script failed" });
+    listeners.get("unhandledrejection")({ reason: new Error("rejected") });
+    const { page } = await open();
+    assert.deepEqual(await page.pageErrors(), ["script failed", "Error: rejected"]);
+  } finally {
+    delete globalThis.addEventListener;
+    delete globalThis.luxPageErrors;
+  }
+});
+
+test("ending a session deletes it", async () => {
+  const { session } = await open();
+  await session.end();
+  assert.deepEqual(requests.at(-1), { method: "DELETE", path: "/session/abc", body: undefined });
+});

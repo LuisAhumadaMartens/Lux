@@ -256,7 +256,7 @@ JSON file per browser tested, with the browser version and the tested commit, wo
 Results cover playback through the real Media Source Extensions path after a trusted user gesture.
 The four fixtures exercise H.264 and AAC in progressive MP4, HLS with MPEG-TS, HLS with fragmented MP4,
 and DASH. The Android workflow runs on an emulator. The Playwright WebKit result applies to its bundled
-browser.
+browser. The Safari result comes from the Safari installed on the macOS runner, driven through `safaridriver`.
 
 A fixture records `passed` after its playback assertions and browser page cleanup complete. It records
 `failed` if an assertion or cleanup fails and `not-run` if the test never starts, for example after a
