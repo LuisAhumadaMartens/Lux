@@ -88,12 +88,22 @@ bool FitsSnapGrid(const CaptionCueLayout& cue, const CaptionRect& safe) {
          std::floor(safe.height / cue.line_height);
 }
 
-CaptionRect HorizontalRect(const CaptionCueLayout& cue, const CaptionRect& safe,
-                           float width, float height) {
+struct InitialPlacement {
+  CaptionRect rect;
+  CaptionRect box;
+};
+
+InitialPlacement HorizontalRect(const CaptionCueLayout& cue,
+                                const CaptionRect& safe, float width,
+                                float box_width, float height) {
   CaptionRect rect{.x = 0, .y = 0, .width = width, .height = height};
   const float position =
       safe.x + PercentageOffset(safe.width, cue.position_percent);
-  rect.x = AlignedStart(position, 0.0F, width, cue.alignment);
+  const float box_left =
+      Clamp(AlignedStart(position, 0.0F, box_width, cue.alignment), safe.x,
+            safe.x + safe.width - box_width);
+  rect.x = AlignedStart(box_left, box_width, width,
+                        cue.text_alignment.value_or(cue.alignment));
   rect.x = Clamp(rect.x, safe.x, safe.x + safe.width - width);
   if (cue.snap_line.has_value()) {
     const int line = *cue.snap_line;
@@ -124,7 +134,11 @@ CaptionRect HorizontalRect(const CaptionCueLayout& cue, const CaptionRect& safe,
     rect.y = safe.y + safe.height - height;
   }
   rect.y = Clamp(rect.y, safe.y, safe.y + safe.height - height);
-  return rect;
+  return {.rect = rect,
+          .box = {.x = box_left,
+                  .y = rect.y,
+                  .width = box_width,
+                  .height = rect.height}};
 }
 
 CaptionRect VerticalRect(const CaptionCueLayout& cue, const CaptionRect& safe,
@@ -156,9 +170,11 @@ CaptionRect VerticalRect(const CaptionCueLayout& cue, const CaptionRect& safe,
   return rect;
 }
 
-CaptionRect InitialRect(const CaptionCueLayout& cue, const CaptionRect& safe) {
+InitialPlacement InitialRect(const CaptionCueLayout& cue,
+                             const CaptionRect& safe) {
   if (cue.grid_positioned) {
-    return GridRect(cue, safe);
+    const CaptionRect rect = GridRect(cue, safe);
+    return {.rect = rect, .box = rect};
   }
   const bool horizontal = cue.writing_mode == CaptionWritingMode::kHorizontal;
   const float size = Clamp(cue.size_percent, 0.0F, 100.0F) / 100.0F;
@@ -167,9 +183,12 @@ CaptionRect InitialRect(const CaptionCueLayout& cue, const CaptionRect& safe) {
   const float height =
       Clamp(cue.height, 0.0F, safe.height * (horizontal ? 1.0F : size));
   if (horizontal) {
-    return HorizontalRect(cue, safe, width, height);
+    return HorizontalRect(cue, safe, width,
+                          cue.box_spans_size ? safe.width * size : width,
+                          height);
   }
-  return VerticalRect(cue, safe, width, height);
+  const CaptionRect rect = VerticalRect(cue, safe, width, height);
+  return {.rect = rect, .box = rect};
 }
 
 struct OverlapSearch {
@@ -181,13 +200,22 @@ struct OverlapSearch {
   float high;
   float step;
   bool whole_steps;
+  InitialPlacement origin;
+
+  [[nodiscard]] CaptionRect BoxAt(const CaptionRect& candidate) const {
+    return {.x = origin.box.x + (candidate.x - origin.rect.x),
+            .y = origin.box.y + (candidate.y - origin.rect.y),
+            .width = origin.box.width,
+            .height = origin.box.height};
+  }
 
   [[nodiscard]] bool Collides(const CaptionRect& candidate) const {
+    const CaptionRect box = BoxAt(candidate);
     return std::ranges::any_of(placed, [&](const PositionedCaption& item) {
       const CaptionCueLayout& other = cues[item.cue_index];
       return (region_id == 0 || other.region_id == 0 ||
               region_id == other.region_id) &&
-             Intersects(candidate, item.rect);
+             Intersects(box, item.box);
     });
   }
 
@@ -218,10 +246,11 @@ struct OverlapSearch {
 };
 
 std::optional<CaptionRect> AvoidOverlaps(
-    CaptionRect rect, const CaptionCueLayout& cue, const CaptionRect& safe,
-    std::optional<float> controls_top,
+    const InitialPlacement& initial, const CaptionCueLayout& cue,
+    const CaptionRect& safe, std::optional<float> controls_top,
     const std::vector<PositionedCaption>& placed,
     std::span<const CaptionCueLayout> cues) {
+  const CaptionRect rect = initial.rect;
   if (cue.fixed_position || cue.grid_positioned || cue.width <= 0 ||
       cue.height <= 0) {
     return rect;
@@ -247,7 +276,8 @@ std::optional<CaptionRect> AvoidOverlaps(
       .low = low,
       .high = high,
       .step = snapped ? cue.line_height : std::max(1.0F, cue.line_height),
-      .whole_steps = snapped};
+      .whole_steps = snapped,
+      .origin = initial};
   if (!search.Collides(rect)) {
     return rect;
   }
@@ -280,35 +310,37 @@ void KeepAboveControls(CaptionRect& rect, const CaptionRect& safe,
   }
 }
 
-std::vector<CaptionRect> InitialRects(const CaptionLayoutInput& input,
-                                      const CaptionRect& safe,
-                                      std::optional<float> controls_top) {
-  std::vector<CaptionRect> rects;
-  rects.reserve(input.cues.size());
+std::vector<InitialPlacement> InitialRects(const CaptionLayoutInput& input,
+                                           const CaptionRect& safe,
+                                           std::optional<float> controls_top) {
+  std::vector<InitialPlacement> placements;
+  placements.reserve(input.cues.size());
   for (const CaptionCueLayout& cue : input.cues) {
-    rects.push_back(InitialRect(cue, safe));
+    placements.push_back(InitialRect(cue, safe));
   }
   if (!controls_top.has_value()) {
-    return rects;
+    return placements;
   }
   float grid_shift = 0;
   float grid_room = safe.height;
-  for (std::size_t index = 0; index < rects.size(); ++index) {
+  for (std::size_t index = 0; index < placements.size(); ++index) {
+    const CaptionRect& rect = placements[index].rect;
     if (input.cues[index].grid_positioned) {
-      grid_shift = std::max(
-          grid_shift, rects[index].y + rects[index].height - *controls_top);
-      grid_room = std::min(grid_room, rects[index].y - safe.y);
+      grid_shift = std::max(grid_shift, rect.y + rect.height - *controls_top);
+      grid_room = std::min(grid_room, rect.y - safe.y);
     }
   }
   grid_shift = std::clamp(grid_shift, 0.0F, std::max(0.0F, grid_room));
-  for (std::size_t index = 0; index < rects.size(); ++index) {
+  for (std::size_t index = 0; index < placements.size(); ++index) {
+    InitialPlacement& placement = placements[index];
     if (input.cues[index].grid_positioned) {
-      rects[index].y -= grid_shift;
+      placement.rect.y -= grid_shift;
     } else {
-      KeepAboveControls(rects[index], safe, *controls_top);
+      KeepAboveControls(placement.rect, safe, *controls_top);
     }
+    placement.box.y = placement.rect.y;
   }
-  return rects;
+  return placements;
 }
 
 }
@@ -318,7 +350,7 @@ std::vector<PositionedCaption> LayoutCaptions(const CaptionLayoutInput& input) {
   result.reserve(input.cues.size());
   const CaptionRect safe = SafeRect(input);
   const std::optional<float> controls_top = ControlsTop(input);
-  const std::vector<CaptionRect> initial =
+  const std::vector<InitialPlacement> initial =
       InitialRects(input, safe, controls_top);
   for (std::size_t index = 0; index < input.cues.size(); ++index) {
     const CaptionCueLayout& cue = input.cues[index];
@@ -327,7 +359,13 @@ std::vector<PositionedCaption> LayoutCaptions(const CaptionLayoutInput& input) {
     }
     if (const auto rect = AvoidOverlaps(initial[index], cue, safe, controls_top,
                                         result, input.cues)) {
-      result.push_back({.rect = *rect, .cue_index = index});
+      const InitialPlacement& origin = initial[index];
+      result.push_back({.rect = *rect,
+                        .box = {.x = origin.box.x + (rect->x - origin.rect.x),
+                                .y = origin.box.y + (rect->y - origin.rect.y),
+                                .width = origin.box.width,
+                                .height = origin.box.height},
+                        .cue_index = index});
     }
   }
   return result;

@@ -539,5 +539,85 @@ TEST(CaptionLayoutControlsTest, FixedCuesMoveIndependently) {
   EXPECT_FLOAT_EQ(moved[0].rect.y, 276.0F);
   EXPECT_EQ(moved[1].rect, baseline[1].rect);
 }
+
+TEST(CaptionLayoutTest, CentresTheTextInsideACueBoxThatSpansItsSize) {
+  CaptionCueLayout cue;
+  cue.width = 100;
+  cue.height = 20;
+  cue.line_height = 20;
+  cue.size_percent = 60;
+  cue.position_percent = 10;
+  cue.alignment = CaptionAlignment::kStart;
+  cue.text_alignment = CaptionAlignment::kCentre;
+  cue.box_spans_size = true;
+  cue.snap_line = 1;
+  const std::array cues = {cue};
+  CaptionLayoutInput input;
+  input.viewport_width = 500;
+  input.viewport_height = 200;
+  input.cues = cues;
+  const std::vector<PositionedCaption> result = LayoutCaptions(input);
+
+  ASSERT_EQ(result.size(), 1U);
+  EXPECT_FLOAT_EQ(result[0].box.x, 50.0F);
+  EXPECT_FLOAT_EQ(result[0].box.width, 300.0F);
+  EXPECT_FLOAT_EQ(result[0].rect.x, 150.0F);
+  EXPECT_FLOAT_EQ(result[0].rect.width, 100.0F);
+  EXPECT_FLOAT_EQ(result[0].box.y, result[0].rect.y);
+}
+
+TEST(CaptionLayoutTest, AvoidsOverlapsBetweenCueBoxesRatherThanText) {
+  CaptionCueLayout cue;
+  cue.width = 40;
+  cue.height = 20;
+  cue.line_height = 20;
+  cue.size_percent = 60;
+  cue.position_percent = 50;
+  cue.box_spans_size = true;
+  cue.snap_line = 2;
+  CaptionCueLayout other = cue;
+  other.position_percent = 80;
+  other.alignment = CaptionAlignment::kStart;
+  other.size_percent = 20;
+  const std::array cues = {cue, other};
+  CaptionLayoutInput input;
+  input.viewport_width = 500;
+  input.viewport_height = 200;
+  input.cues = cues;
+  const std::vector<PositionedCaption> result = LayoutCaptions(input);
+
+  ASSERT_EQ(result.size(), 2U);
+  EXPECT_FLOAT_EQ(result[0].rect.y, 40.0F);
+  EXPECT_FLOAT_EQ(result[1].rect.y, 40.0F);
+  EXPECT_FLOAT_EQ(result[1].box.x, 400.0F);
+  EXPECT_FLOAT_EQ(result[0].box.x + result[0].box.width, 400.0F);
+}
+
+TEST(CaptionLayoutTest, StacksCuesWhoseSizeBoxesOverlapEvenIfTheTextDoesNot) {
+  CaptionCueLayout cue;
+  cue.width = 40;
+  cue.height = 20;
+  cue.line_height = 20;
+  cue.size_percent = 80;
+  cue.position_percent = 50;
+  cue.box_spans_size = true;
+  cue.snap_line = 2;
+  CaptionCueLayout other = cue;
+  other.size_percent = 40;
+  other.position_percent = 90;
+  other.alignment = CaptionAlignment::kEnd;
+  other.text_alignment = CaptionAlignment::kEnd;
+  const std::array cues = {cue, other};
+  CaptionLayoutInput input;
+  input.viewport_width = 500;
+  input.viewport_height = 200;
+  input.cues = cues;
+  const std::vector<PositionedCaption> result = LayoutCaptions(input);
+
+  ASSERT_EQ(result.size(), 2U);
+  EXPECT_FLOAT_EQ(result[0].rect.y, 40.0F);
+  EXPECT_FLOAT_EQ(result[1].rect.y, 60.0F);
+  EXPECT_FLOAT_EQ(result[1].box.y, 60.0F);
+}
 }
 }
