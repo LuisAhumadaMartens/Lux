@@ -390,6 +390,11 @@ TEST_F(VideoToolboxWindowTest, Av1MainSurfacesReachTheDisplay) {
                         PixelFormat::kNv12, 24U);
 }
 
+TEST_F(VideoToolboxWindowTest, Av1Main10SurfacesReachTheDisplay) {
+  VerifyDecodedSurfaces("av1_main10.mp4", CodecId::kAv1, "videotoolbox.av1",
+                        PixelFormat::kP010, 24U);
+}
+
 TEST_F(VideoToolboxWindowTest, NeverOnTheMetalPresenterOffersNoHardware) {
   if (!Open(HardwarePreference::kNever)) {
     return;

@@ -141,22 +141,25 @@ function revisionOf(root) {
 }
 
 export async function run(buildRoot, outputDir, baseCheckout) {
+  const control = baseCheckout === "--control";
   const playwright = process.env.LUX_PLAYWRIGHT_PATH
     ? await import(pathToFileURL(resolve(process.env.LUX_PLAYWRIGHT_PATH)))
     : await import("playwright");
   const sources = { head: sourceRoot };
   const buildRoots = { head: buildRoot };
   if (baseCheckout) {
-    sources.base = resolve(baseCheckout);
-    buildRoots.base = resolve(baseCheckout, "build");
+    sources.base = control ? sourceRoot : resolve(baseCheckout);
+    buildRoots.base = control ? buildRoot : resolve(sources.base, "build");
   }
   const revisions = Object.keys(sources);
   const files = {};
   for (const [revision, root] of Object.entries(buildRoots)) {
     for (const variant of variants) {
       for (const extension of ["mjs", "wasm"]) {
-        files[`/${revision}/${variant}/lux_web_bindings.${extension}`] =
-          await readFile(resolve(root, variant, `web/lux_web_bindings.${extension}`));
+        const path = `/${variant}/lux_web_bindings.${extension}`;
+        files[`/${revision}${path}`] = control && revision === "base"
+          ? files[`/head${path}`]
+          : await readFile(resolve(root, variant, `web/lux_web_bindings.${extension}`));
       }
     }
   }
@@ -229,6 +232,7 @@ export async function run(buildRoot, outputDir, baseCheckout) {
     };
     if (baseCheckout) {
       report.baseline = {
+        comparison: control ? "identical-build" : "pull-request-base",
         testedRevision: revisionOf(sourceRoot),
         baseRevision: revisionOf(sources.base),
         results: startup.base,
@@ -293,9 +297,10 @@ export async function run(buildRoot, outputDir, baseCheckout) {
       const { testedRevision, baseRevision } = report.baseline;
       lines.push(
         "",
-        "## Paired change against the pull request base",
+        control ? "## Paired identical-build timing control" : "## Paired change against the pull request base",
         "",
-        `Tested revision \`${testedRevision}\`, base \`${baseRevision}\`.`,
+        control ? `Both sides served the same bundles and SDK files. SDK checkout revision \`${testedRevision}\`.`
+          : `Tested revision \`${testedRevision}\`, base \`${baseRevision}\`.`,
         "Each cell shows the median and range of the paired head minus base samples.",
         "",
         "| Build | Module delta ms | Streaming delta ms |",
@@ -333,7 +338,7 @@ export async function run(buildRoot, outputDir, baseCheckout) {
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   const [buildRoot, outputDir, baseCheckout, ...extra] = process.argv.slice(2);
   if (!buildRoot || !outputDir || extra.length) {
-    throw new Error("Usage: node tools/site/scripts/wasm-startup-report.mjs <build-root> <output-dir> [base-checkout]");
+    throw new Error("Usage: node tools/site/scripts/wasm-startup-report.mjs <build-root> <output-dir> [base-checkout | --control]");
   }
   await run(buildRoot, outputDir, baseCheckout);
 }

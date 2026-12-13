@@ -290,29 +290,37 @@ std::string_view Trim(std::string_view value) {
 }
 
 struct TextStyle {
-  bool bold = false;
-  bool italic = false;
-  bool underline = false;
-  std::string color;
+  size_t bold_depth = 0;
+  size_t italic_depth = 0;
+  size_t underline_depth = 0;
+  std::vector<std::string_view> font_colours;
+
+  [[nodiscard]] std::string_view Colour() const {
+    return font_colours.empty() ? std::string_view{} : font_colours.back();
+  }
 };
 
 void AddRun(SrtCue* cue, std::string text, const TextStyle& style) {
   if (text.empty()) {
     return;
   }
-  if (!cue->runs.empty() && cue->runs.back().bold == style.bold &&
-      cue->runs.back().italic == style.italic &&
-      cue->runs.back().underline == style.underline &&
-      cue->runs.back().color == style.color) {
+  const bool bold = style.bold_depth > 0;
+  const bool italic = style.italic_depth > 0;
+  const bool underline = style.underline_depth > 0;
+  const std::string_view colour = style.Colour();
+  if (!cue->runs.empty() && cue->runs.back().bold == bold &&
+      cue->runs.back().italic == italic &&
+      cue->runs.back().underline == underline &&
+      cue->runs.back().color == colour) {
     cue->runs.back().text += text;
     return;
   }
   SrtStyledTextRun run;
   run.text = std::move(text);
-  run.bold = style.bold;
-  run.italic = style.italic;
-  run.underline = style.underline;
-  run.color = style.color;
+  run.bold = bold;
+  run.italic = italic;
+  run.underline = underline;
+  run.color = colour;
   cue->runs.push_back(std::move(run));
 }
 
@@ -331,6 +339,14 @@ std::string_view FontColour(std::string_view attributes) {
     return value.substr(0, value.find(quote));
   }
   return value.substr(0, value.find_first_of(" \t"));
+}
+
+void UpdateTagDepth(bool closing, size_t& depth) {
+  if (!closing) {
+    ++depth;
+  } else if (depth > 0) {
+    --depth;
+  }
 }
 
 bool ConsumeTag(std::string_view line, size_t* position, TextStyle* style) {
@@ -354,14 +370,20 @@ bool ConsumeTag(std::string_view line, size_t* position, TextStyle* style) {
                                           : tag.substr(space + 1U);
   const std::string name = CanonicalEncoding(tag.substr(0, space));
   if (name == "i") {
-    style->italic = !closing;
+    UpdateTagDepth(closing, style->italic_depth);
   } else if (name == "b") {
-    style->bold = !closing;
+    UpdateTagDepth(closing, style->bold_depth);
   } else if (name == "u") {
-    style->underline = !closing;
+    UpdateTagDepth(closing, style->underline_depth);
   } else if (name == "font") {
-    style->color =
-        closing ? std::string() : std::string(FontColour(attributes));
+    if (closing) {
+      if (!style->font_colours.empty()) {
+        style->font_colours.pop_back();
+      }
+    } else {
+      const std::string_view colour = FontColour(attributes);
+      style->font_colours.push_back(colour.empty() ? style->Colour() : colour);
+    }
   }
   *position = end + 1U;
   return true;

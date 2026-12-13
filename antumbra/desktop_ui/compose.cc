@@ -435,7 +435,7 @@ CaptionPaint ShapeCaption(const umbra::player::TextCue& cue,
          .size = static_cast<float>(requested_size),
          .colour = CaptionRunColour(run, *context.style,
                                     context.input->caption_preferences),
-         .underline = is_ass && run.underline});
+         .underline = run.underline});
   }
   SBLevel base_level = is_ass ? SBLevelDefaultLTR : 0;
   if (cue.right_to_left) {
