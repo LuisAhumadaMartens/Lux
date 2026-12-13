@@ -41,6 +41,7 @@ struct TextTrackRoutingOptions {
   size_t max_payload_bytes = 0;
   std::string fallback_encoding;
   bool auto_detect_encoding = false;
+  bool webvtt_style_blocks = true;
   bool auto_discover_siblings = false;
   std::shared_ptr<CaptionFontResources> caption_fonts;
   std::shared_ptr<CeaCaptionSelection> cea_selection;

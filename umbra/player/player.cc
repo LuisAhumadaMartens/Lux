@@ -819,6 +819,10 @@ class Player::Impl {
     const auto fallback_encoding = settings_.Get("text.srt.fallback_encoding");
     const auto auto_detect = settings_.Get("text.charset.auto_detect");
     const auto auto_discover = settings_.Get("text.sideload.auto_discover");
+    const auto style_blocks = settings_.Get("text.webvtt.enable_style_blocks");
+    if (style_blocks.has_value()) {
+      options.webvtt_style_blocks = std::get<bool>(*style_blocks);
+    }
     if (max_bytes.has_value()) {
       options.max_payload_bytes =
           static_cast<size_t>(std::get<std::int64_t>(*max_bytes));
@@ -1023,24 +1027,29 @@ class Player::Impl {
     const std::string fallback_encoding =
         std::get<std::string>(*fallback_setting);
     const bool auto_detect = std::get<bool>(*auto_detect_setting);
+    const std::optional<SettingValue> style_blocks_setting =
+        settings_.Get("text.webvtt.enable_style_blocks");
+    const bool style_blocks = !style_blocks_setting.has_value() ||
+                              std::get<bool>(*style_blocks_setting);
     const std::weak_ptr<int> alive = alive_;
     load_text_track_(
         std::move(url), max_bytes,
-        [this, alive, track, fallback_encoding,
-         auto_detect](absl::StatusOr<std::string> result) mutable {
+        [this, alive, track, fallback_encoding, auto_detect,
+         style_blocks](absl::StatusOr<std::string> result) mutable {
           if (alive.expired()) {
             return;
           }
           static_cast<void>(control_->PostTask(
-              [this, alive, track, fallback_encoding, auto_detect,
+              [this, alive, track, fallback_encoding, auto_detect, style_blocks,
                result = std::move(result)]() mutable {
                 if (alive.expired()) {
                   return;
                 }
                 internal::TextTrackWarnings warnings;
-                if (!result.ok() || !internal::LoadTextTrackPayload(
-                                        *track, *result, fallback_encoding,
-                                        auto_detect, 0.0, &warnings)) {
+                if (!result.ok() ||
+                    !internal::LoadTextTrackPayload(
+                        *track, *result, fallback_encoding, auto_detect, 0.0,
+                        &warnings, style_blocks)) {
                   tracks_.Remove(track->id());
                   return;
                 }

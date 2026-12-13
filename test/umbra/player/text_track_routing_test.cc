@@ -193,6 +193,28 @@ TEST(TextTrackRoutingTest, SniffsFormatsFromContent) {
   EXPECT_EQ(SniffTextFormat("not a subtitle"), std::nullopt);
 }
 
+TEST(TextTrackRoutingTest, AppliesWebVttStyleBlocksOnlyWhenEnabled) {
+  constexpr std::string_view payload =
+      "WEBVTT\n\nSTYLE\n::cue(.hot) { color: red; font-weight: bold }\n\n"
+      "00:00:01.000 --> 00:00:02.000\n<c.hot>warm</c>\n";
+  TextTrack styled(TextTrackKind::kSubtitles, "vtt", "en", 65536);
+  ASSERT_TRUE(LoadTextTrackPayload(styled, payload, "windows-1252", true));
+  const std::vector<TextCue> styled_cues = styled.cues();
+  ASSERT_EQ(styled_cues.size(), 1U);
+  const StyledTextRun& styled_run = styled_cues.front().runs.front();
+  EXPECT_TRUE(styled_run.has_foreground_color);
+  EXPECT_EQ(styled_run.foreground_argb, 0xFFFF0000U);
+  EXPECT_TRUE(styled_run.bold);
+  TextTrack plain(TextTrackKind::kSubtitles, "vtt", "en", 65536);
+  ASSERT_TRUE(LoadTextTrackPayload(plain, payload, "windows-1252", true, 0.0,
+                                   nullptr, false));
+  const std::vector<TextCue> plain_cues = plain.cues();
+  ASSERT_EQ(plain_cues.size(), 1U);
+  const StyledTextRun& plain_run = plain_cues.front().runs.front();
+  EXPECT_FALSE(plain_run.has_foreground_color);
+  EXPECT_FALSE(plain_run.bold);
+}
+
 TEST(TextTrackRoutingTest, ReportsOutOfSubsetAssPayloadFeatures) {
   constexpr std::string_view styled =
       "[Script Info]\nPlayResX: 384\nPlayResY: 288\n[Events]\n"

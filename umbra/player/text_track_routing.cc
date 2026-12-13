@@ -574,7 +574,8 @@ base::ErrorDetail TextFeatureUnsupportedDetail(const TextTrack& track) {
 bool LoadTextTrackPayload(TextTrack& track, std::string_view bytes,
                           std::string fallback_encoding, bool auto_detect,
                           double segment_start_seconds,
-                          TextTrackWarnings* warnings) {
+                          TextTrackWarnings* warnings,
+                          bool webvtt_style_blocks) {
   const std::optional<TextFormat> format = SniffTextFormat(bytes);
   if (!format.has_value()) {
     return false;
@@ -585,7 +586,9 @@ bool LoadTextTrackPayload(TextTrack& track, std::string_view bytes,
   }
   std::vector<TextCue> cues;
   if (*format == TextFormat::kWebVtt) {
-    WebVttResult parsed = WebVttParser::Parse(bytes);
+    WebVttOptions webvtt_options;
+    webvtt_options.enable_style_blocks = webvtt_style_blocks;
+    WebVttResult parsed = WebVttParser::Parse(bytes, webvtt_options);
     const std::optional<WebVttTimestampMap> map =
         ParseWebVttTimestampMap(bytes);
     if (!MapWebVttCues(parsed.cues, map, segment_start_seconds)) {
