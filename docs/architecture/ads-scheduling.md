@@ -38,3 +38,6 @@ path. An empty pod is treated as a completed break.
 
 The scheduler is deterministic: callers pass media-clock times into content
 notifications and `Tick()`. No wall clock or platform header is used.
+
+Stream-time and content-time mapping for stitched and server-guided breaks is described in
+[Ad timeline](ad-timeline.md).
