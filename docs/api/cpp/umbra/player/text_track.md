@@ -163,6 +163,10 @@ Fade-out duration in seconds when supplied by the source format.
 \var umbra::player::TextCue::vertical
 Whether the cue uses vertical writing.
 
+\var umbra::player::TextCue::size_is_region_extent
+Whether `size` came from a region extent rather than a cue setting. A vertical cue with this flag has its size along
+the vertical inline axis, which a horizontal-only renderer cannot apply as a wrap width.
+
 \var umbra::player::TextCue::right_to_left
 Whether text direction is right to left.
 

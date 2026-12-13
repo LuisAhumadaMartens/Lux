@@ -98,7 +98,8 @@ An explicit `auto` restores the full size. Malformed values leave earlier styles
 without a root pixel extent use the default cue size.
 The cue model retains the inline dimension, width for horizontal text and height for vertical text, as a
 percentage clamped to 0–100. The web caption frame uses that dimension along the cue's inline axis.
-Desktop renders vertical cues horizontally using the default cue width. Block extent, display alignment,
+TTML cues set `size_is_region_extent`. Desktop renders vertical cues with that flag horizontally using the default cue
+width, while WebVTT vertical cues keep their authored size as the wrap width. Block extent, display alignment,
 padding, and the complete region rectangle remain open. Referenced styles do not yet apply to ruby or other
 unsupported properties.
 Style animations remain unsupported.

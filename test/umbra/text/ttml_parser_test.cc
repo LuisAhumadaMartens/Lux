@@ -912,6 +912,9 @@ TEST(TtmlParserTest, AppliesOnlyTheRegionsInlineExtent) {
   EXPECT_DOUBLE_EQ(parsed->text_cues[2].size, 100);
   EXPECT_DOUBLE_EQ(parsed->text_cues[3].size, 50);
   EXPECT_DOUBLE_EQ(parsed->text_cues[4].size, 100);
+  for (const auto& cue : parsed->text_cues) {
+    EXPECT_TRUE(cue.size_is_region_extent);
+  }
 }
 
 TEST(TtmlParserTest, RequiresPositivePixelExtentForPixelOrigins) {

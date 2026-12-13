@@ -995,6 +995,20 @@ TEST_F(ComposeTest, VerticalImscExtentPreservesHorizontalFallback) {
   EXPECT_FLOAT_EQ(actual.front().height, baseline.front().height);
 }
 
+TEST_F(ComposeTest, VerticalWebVttSizeStillSetsTheDesktopWrapWidth) {
+  auto narrow = CaptionCue("Several words fit on one line");
+  narrow.vertical = true;
+  narrow.size = 20;
+  auto full = narrow;
+  full.size = 100;
+  const auto narrow_boxes = CaptionBoxes(Captions({narrow}, 500000));
+  const auto full_boxes = CaptionBoxes(Captions({full}, 500000));
+  ASSERT_EQ(narrow_boxes.size(), 1U);
+  ASSERT_EQ(full_boxes.size(), 1U);
+  EXPECT_GT(narrow_boxes.front().height, full_boxes.front().height);
+  EXPECT_LT(narrow_boxes.front().width, full_boxes.front().width);
+}
+
 TEST_F(ComposeTest, ExplicitFamilyPreferenceOverridesTheAttachedAuthorFont) {
   const CaptionFonts fonts(InterAttachment());
   auto cue = CaptionCue("A");

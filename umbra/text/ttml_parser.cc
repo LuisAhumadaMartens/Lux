@@ -1369,6 +1369,7 @@ absl::Status EmitParagraph(const Node& node, const Timing& timing,
     cue.vertical = IsVertical(*layout.writing_mode);
   }
   cue.size = cue.vertical ? extent[1] : extent[0];
+  cue.size_is_region_extent = true;
   cue.alignment = layout.text_align.value_or("start");
   cue.position_alignment = "center";
   ApplyCueOrigin(styles, cue_origin, &cue);
