@@ -1898,10 +1898,30 @@ TEST(HlsParserTest, ChecksInterstitialOffsetConversionRange) {
     };
     for (const std::string_view value :
          {"-1", "9223372036854.775", "99999999999999999999"}) {
-      const auto parsed = ParseHlsPlaylist(playlist(value));
-      EXPECT_FALSE(parsed.ok()) << attribute << "=" << value;
-      EXPECT_NE(parsed.status().message().find(attribute),
+      HlsParserOptions strict;
+      strict.strict = true;
+      const auto rejected = ParseHlsPlaylist(playlist(value), strict);
+      EXPECT_FALSE(rejected.ok()) << attribute << "=" << value;
+      EXPECT_NE(rejected.status().message().find(attribute),
                 std::string_view::npos);
+      std::vector<std::string> warnings;
+      HlsParserOptions lenient;
+      lenient.warning_sink = [&warnings](std::string_view warning) {
+        warnings.emplace_back(warning);
+      };
+      const auto parsed = ParseHlsPlaylist(playlist(value), lenient);
+      ASSERT_TRUE(parsed.ok()) << parsed.status();
+      ASSERT_EQ(parsed->ad_breaks.size(), 1U);
+      EXPECT_FALSE(parsed->ad_breaks[0].resume_offset.has_value() &&
+                   attribute == "X-RESUME-OFFSET");
+      EXPECT_FALSE(parsed->ad_breaks[0].playout_limit.has_value() &&
+                   attribute == "X-PLAYOUT-LIMIT");
+      EXPECT_TRUE(std::ranges::any_of(warnings,
+                                      [attribute](const auto& w) {
+                                        return w.find(attribute) !=
+                                               std::string::npos;
+                                      }))
+          << attribute << "=" << value;
     }
     for (const auto& [value, expected] : std::array{
              std::pair{"1.25", 1'250'000LL},
@@ -1941,6 +1961,204 @@ TEST(HlsParserTest, ChecksFrameRateConversionRange) {
   ASSERT_EQ(video->tracks.size(), 1U);
   const auto& format = std::get<VideoTrackFormat>(video->tracks[0]->format);
   EXPECT_EQ(format.frame_rate, penumbra::Rational::Create(2997, 100));
+}
+
+TEST(HlsInterstitialTest, ParsesTheDraftAppendixDExample) {
+  HlsParserOptions options;
+  options.base_uri = "http://example.com/primary.m3u8";
+  const auto parsed = ParseHlsPlaylist(
+      "#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXT-X-PLAYLIST-TYPE:VOD\n"
+      "#EXT-X-PROGRAM-DATE-TIME:2020-01-02T21:55:40.000Z\n"
+      "#EXTINF:6,\nmain1.ts\n"
+      "#EXT-X-DATERANGE:ID=\"ad1\",CLASS=\"com.apple.hls.interstitial\","
+      "START-DATE=\"2020-01-02T21:55:44.000Z\",DURATION=15.0,"
+      "X-ASSET-URI=\"http://example.com/ad1.m3u8\",X-RESUME-OFFSET=0,"
+      "X-RESTRICT=\"SKIP,JUMP\",X-COM-EXAMPLE-BEACON=123\n"
+      "#EXTINF:6,\nmain2.ts\n#EXT-X-ENDLIST\n",
+      options);
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_EQ(parsed->ad_breaks.size(), 1U);
+  const AdBreak& ad = parsed->ad_breaks[0];
+  EXPECT_EQ(ad.id, "ad1");
+  EXPECT_EQ(ad.start, penumbra::MediaTime::FromSeconds(4));
+  EXPECT_EQ(ad.duration, penumbra::TimeDelta::FromSeconds(15));
+  EXPECT_EQ(ad.resume_offset, penumbra::TimeDelta::FromSeconds(0));
+  ASSERT_TRUE(ad.interstitial.has_value());
+  HlsInterstitial expected;
+  expected.date_range_class = "com.apple.hls.interstitial";
+  expected.asset_uri = "http://example.com/ad1.m3u8";
+  expected.restrict_skip = true;
+  expected.restrict_jump = true;
+  expected.user_defined = {{"X-COM-EXAMPLE-BEACON", "123"}};
+  EXPECT_EQ(*ad.interstitial, expected);
+  EXPECT_TRUE(ad.interstitial->HasOneAsset());
+}
+
+TEST(HlsInterstitialTest, ParsesEveryAppendixDAttribute) {
+  HlsParserOptions options;
+  options.base_uri = "https://example.com/live/primary.m3u8";
+  const auto parsed = ParseHlsPlaylist(
+      "#EXTM3U\n#EXT-X-TARGETDURATION:6\n"
+      "#EXT-X-PROGRAM-DATE-TIME:2024-01-01T00:00:00.000Z\n"
+      "#EXTINF:6,\na.ts\n"
+      "#EXT-X-DATERANGE:ID=\"pre\",CLASS=\"com.apple.hls.interstitial\","
+      "START-DATE=\"2024-01-01T00:00:00.000Z\",CUE=\"PRE,ONCE\","
+      "X-ASSET-LIST=\"ads/list.json\",X-SNAP=\"OUT,IN\","
+      "X-TIMELINE-OCCUPIES=\"RANGE\",X-TIMELINE-STYLE=\"PRIMARY\","
+      "X-CONTENT-MAY-VARY=\"NO\",X-SKIP-CONTROL-OFFSET=5,"
+      "X-SKIP-CONTROL-DURATION=10,"
+      "X-SKIP-CONTROL-LABEL-ID=\"skip-label\",X-PLAYOUT-LIMIT=30,"
+      "X-COM-EXAMPLE-ID=\"abc\"\n"
+      "#EXTINF:6,\nb.ts\n",
+      options);
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_EQ(parsed->ad_breaks.size(), 1U);
+  const AdBreak& ad = parsed->ad_breaks[0];
+  EXPECT_EQ(ad.playout_limit, penumbra::TimeDelta::FromSeconds(30));
+  EXPECT_FALSE(ad.resume_offset.has_value());
+  ASSERT_TRUE(ad.interstitial.has_value());
+  HlsInterstitial expected;
+  expected.date_range_class = "com.apple.hls.interstitial";
+  expected.asset_list = "https://example.com/live/ads/list.json";
+  expected.cue = {.pre = true, .post = false, .once = true};
+  expected.snap_out = true;
+  expected.snap_in = true;
+  expected.timeline_occupies = InterstitialTimelineOccupies::kRange;
+  expected.timeline_style = InterstitialTimelineStyle::kPrimary;
+  expected.content_may_vary = false;
+  expected.skip_control_offset = penumbra::TimeDelta::FromSeconds(5);
+  expected.skip_control_duration = penumbra::TimeDelta::FromSeconds(10);
+  expected.skip_control_label_id = "skip-label";
+  expected.user_defined = {{"X-COM-EXAMPLE-ID", "abc"}};
+  EXPECT_EQ(*ad.interstitial, expected);
+}
+
+TEST(HlsInterstitialTest, InvalidAttributesWarnInsteadOfFailing) {
+  constexpr std::string_view kPlaylist =
+      "#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:6,\na.ts\n"
+      "#EXT-X-DATERANGE:ID=\"ad\",CLASS=\"com.apple.hls.interstitial\","
+      "CUE=\"PRE,POST\",X-SNAP=\"SIDEWAYS\",X-TIMELINE-STYLE=\"LOUD\","
+      "X-SKIP-CONTROL-OFFSET=soon,X-SKIP-CONTROL-DURATION=10.5,"
+      "X-SKIP-CONTROL-LABEL-ID=\"skip label\"\n"
+      "#EXT-X-DATERANGE:ID=\"both\",CLASS=\"com.apple.hls.interstitial\","
+      "X-ASSET-URI=\"a.m3u8\",X-ASSET-LIST=\"a.json\"\n"
+      "#EXTINF:6,\nb.ts\n#EXT-X-ENDLIST\n";
+  std::vector<std::string> warnings;
+  HlsParserOptions options;
+  options.warning_sink = [&warnings](std::string_view warning) {
+    warnings.emplace_back(warning);
+  };
+  const auto parsed = ParseHlsPlaylist(kPlaylist, options);
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_EQ(parsed->ad_breaks.size(), 2U);
+  const HlsInterstitial& first = *parsed->ad_breaks[0].interstitial;
+  EXPECT_EQ(first.cue, InterstitialCue{});
+  EXPECT_FALSE(first.snap_out);
+  EXPECT_EQ(first.timeline_style, InterstitialTimelineStyle::kHighlight);
+  EXPECT_FALSE(first.skip_control_offset.has_value());
+  EXPECT_FALSE(first.skip_control_duration.has_value());
+  EXPECT_FALSE(first.skip_control_label_id.has_value());
+  EXPECT_FALSE(first.HasOneAsset());
+  EXPECT_FALSE(parsed->ad_breaks[1].interstitial->HasOneAsset());
+  const auto mentions = [&warnings](std::string_view text) {
+    return std::ranges::count_if(warnings, [text](const std::string& w) {
+      return w.find(text) != std::string::npos;
+    });
+  };
+  EXPECT_EQ(mentions("CUE"), 1);
+  EXPECT_EQ(mentions("X-SNAP"), 0);
+  EXPECT_EQ(mentions("X-TIMELINE-STYLE"), 1);
+  EXPECT_EQ(mentions("X-SKIP-CONTROL-OFFSET"), 1);
+  EXPECT_EQ(mentions("X-SKIP-CONTROL-DURATION"), 1);
+  EXPECT_EQ(mentions("X-SKIP-CONTROL-LABEL-ID"), 1);
+  EXPECT_EQ(mentions("exactly one of X-ASSET-URI and X-ASSET-LIST"), 2);
+
+  HlsParserOptions strict;
+  strict.strict = true;
+  EXPECT_FALSE(ParseHlsPlaylist(kPlaylist, strict).ok());
+}
+
+TEST(HlsInterstitialTest, UnknownListMembersAreIgnoredWithoutDroppingTheRest) {
+  HlsParserOptions strict;
+  strict.strict = true;
+  const auto parsed = ParseHlsPlaylist(
+      "#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:6,\na.ts\n"
+      "#EXT-X-DATERANGE:ID=\"ad\",CLASS=\"com.apple.hls.interstitial\","
+      "CUE=\"PRE,FUTURE,ONCE\",X-SNAP=\"OUT,SIDEWAYS\","
+      "X-RESTRICT=\"JUMP,LATER\",X-ASSET-URI=\"a.m3u8\"\n"
+      "#EXTINF:6,\nb.ts\n",
+      strict);
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_EQ(parsed->ad_breaks.size(), 1U);
+  const HlsInterstitial& ad = *parsed->ad_breaks[0].interstitial;
+  EXPECT_EQ(ad.cue,
+            (InterstitialCue{.pre = true, .post = false, .once = true}));
+  EXPECT_TRUE(ad.snap_out);
+  EXPECT_FALSE(ad.snap_in);
+  EXPECT_TRUE(ad.restrict_jump);
+  EXPECT_FALSE(ad.restrict_skip);
+}
+
+TEST(HlsInterstitialTest, AnInvalidPreloadDurationIsDroppedInLenientMode) {
+  constexpr std::string_view kPlaylist =
+      "#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:6,\na.ts\n"
+      "#EXT-X-DATERANGE:ID=\"warm\",CLASS=\"com.apple.hls.preload\","
+      "START-DATE=\"2024-01-01T00:00:02.000Z\",DURATION=bad,"
+      "X-URI=\"list.json\",X-TARGET-ID=\"ad\"\n"
+      "#EXTINF:6,\nb.ts\n";
+  const auto parsed = ParseHlsPlaylist(kPlaylist);
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_TRUE(parsed->hls.has_value());
+  ASSERT_EQ(parsed->hls->interstitial_preloads.size(), 1U);
+  EXPECT_FALSE(parsed->hls->interstitial_preloads[0].duration.is_finite());
+  HlsParserOptions strict;
+  strict.strict = true;
+  EXPECT_FALSE(ParseHlsPlaylist(kPlaylist, strict).ok());
+}
+
+TEST(HlsInterstitialTest, ParsesPreloadHintsOnThePrimaryTimeline) {
+  const auto parsed = ParseHlsPlaylist(
+      "#EXTM3U\n#EXT-X-TARGETDURATION:6\n"
+      "#EXT-X-PROGRAM-DATE-TIME:2024-01-01T00:00:00.000Z\n"
+      "#EXTINF:6,\na.ts\n#EXTINF:6,\nb.ts\n"
+      "#EXT-X-DATERANGE:ID=\"warm\",CLASS=\"com.apple.hls.preload\","
+      "START-DATE=\"2024-01-01T00:00:02.000Z\",DURATION=4,"
+      "X-URI=\"https://ads.example.com/list.json\",X-TARGET-ID=\"ad\","
+      "X-TARGET-CLASS=\"com.apple.hls.interstitial\"\n"
+      "#EXT-X-DATERANGE:ID=\"broken\",CLASS=\"com.apple.hls.preload\","
+      "START-DATE=\"2024-01-01T00:00:03.000Z\"\n"
+      "#EXTINF:6,\nc.ts\n");
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_TRUE(parsed->hls.has_value());
+  ASSERT_EQ(parsed->hls->interstitial_preloads.size(), 1U);
+  const HlsInterstitialPreload& preload = parsed->hls->interstitial_preloads[0];
+  EXPECT_EQ(preload.id, "warm");
+  EXPECT_EQ(preload.uri, "https://ads.example.com/list.json");
+  EXPECT_EQ(preload.target_id, "ad");
+  EXPECT_EQ(preload.target_class, "com.apple.hls.interstitial");
+  EXPECT_EQ(preload.start, penumbra::MediaTime::FromSeconds(2));
+  EXPECT_EQ(preload.duration, penumbra::TimeDelta::FromSeconds(4));
+  EXPECT_TRUE(parsed->ad_breaks.empty());
+}
+
+TEST(HlsInterstitialTest, IgnoresNestedInterstitialsInAnInterstitialAsset) {
+  std::vector<std::string> warnings;
+  HlsParserOptions options;
+  options.interstitial_asset = true;
+  options.warning_sink = [&warnings](std::string_view warning) {
+    warnings.emplace_back(warning);
+  };
+  const auto parsed = ParseHlsPlaylist(
+      "#EXTM3U\n#EXT-X-TARGETDURATION:6\n"
+      "#EXT-X-DATERANGE:ID=\"inner\",CLASS=\"com.apple.hls.interstitial\","
+      "X-ASSET-URI=\"inner.m3u8\"\n"
+      "#EXTINF:6,\nad.ts\n",
+      options);
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  EXPECT_TRUE(parsed->ad_breaks.empty());
+  ASSERT_EQ(warnings.size(), 2U);
+  EXPECT_NE(warnings[0].find("nested"), std::string::npos);
+  EXPECT_NE(warnings[1].find("not a VOD"), std::string::npos);
 }
 
 }
