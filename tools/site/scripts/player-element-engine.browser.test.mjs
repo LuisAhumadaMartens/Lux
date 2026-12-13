@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { basename, extname, resolve, sep } from "node:path";
 import { after, before, test } from "node:test";
@@ -15,6 +15,8 @@ const playwright = process.env.LUX_PLAYWRIGHT_PATH
 
 const repositoryRoot = resolve(fileURLToPath(new URL("../../..", import.meta.url)));
 const bindingsDirectory = resolve(repositoryRoot, process.env.LUX_WASM_BINDINGS_DIR ?? "build/wasm-release/web");
+const threadedBindingsDirectory = resolve(repositoryRoot,
+  process.env.LUX_WASM_THREADED_BINDINGS_DIR ?? "build/wasm-threaded/web");
 const selectedBrowser = process.env.LUX_BROWSER;
 const browserName = selectedBrowser ?? "chromium";
 const desktopBrowsers = new Map([
@@ -27,8 +29,21 @@ const desktopBrowsers = new Map([
 const android = browserName === "android-chrome";
 const traceOutput = process.env.LUX_MSE_TRACE_DIR;
 const resultOutput = selectedBrowser && process.env.LUX_MSE_RESULT_DIR;
+const parityOutput = selectedBrowser && process.env.LUX_MSE_PARITY_RESULT_DIR;
 const failureDrill = process.env.LUX_MSE_FAILURE_DRILL === "1";
+const threadedFailureDrill = process.env.LUX_MSE_THREADED_FAILURE_DRILL === "1";
+const parity = process.env.LUX_MSE_WASM_PARITY === "1" && !failureDrill;
 const progressiveSource = "/progressive.mp4";
+const defaultMode = { name: "unisolated-auto", isolated: false, threading: "auto", threaded: false };
+const parityModes = [
+  { name: "isolated-single", isolated: true, threading: "single", threaded: false },
+  { name: "isolated-auto", isolated: true, threading: "auto", threaded: true },
+  { name: "unisolated-threaded", isolated: false, threading: "threaded", threaded: false },
+];
+const isolationHeaders = {
+  "cross-origin-opener-policy": "same-origin",
+  "cross-origin-embedder-policy": "require-corp",
+};
 const skip = process.env.LUX_TEST_WASM_BINDINGS !== "1" && "needs the wasm-release module; set LUX_TEST_WASM_BINDINGS=1";
 const skipChromium = skip || (browserName !== "chromium" && "Chromium player element test");
 const skipDesktop = skip || (android && "Desktop player element test");
@@ -49,8 +64,10 @@ const types = new Map([
 ]);
 const routes = [
   ["/web/", resolve(repositoryRoot, "web")],
-  ["/engine/", bindingsDirectory],
+  ["/engine/single/", bindingsDirectory],
+  ["/engine/threaded/", threadedBindingsDirectory],
   ["/hls/", resolve(repositoryRoot, "test/fixtures/web/hls_menu")],
+  ["/hls-controls/", resolve(repositoryRoot, "test/fixtures/web/hls_controls")],
   ["/switch/", resolve(repositoryRoot, "test/fixtures/web/hls_switch")],
   ["/viewport/", resolve(repositoryRoot, "test/fixtures/web/hls_two_heights")],
   ["/mse/", resolve(repositoryRoot, "test/fixtures/web/mse_conformance")],
@@ -68,6 +85,8 @@ let reversePort;
 let server;
 let origin;
 let browserVersion = null;
+let threadedFixtureRequestRejected = false;
+let threadedFixtureNotFound = false;
 const playbackResults = new Map();
 const run = promisify(execFile);
 
@@ -78,9 +97,16 @@ before(async () => {
   assert.ok(android || desktopBrowsers.has(browserName), `Unsupported browser: ${browserName}`);
   assert.ok(!failureDrill || (selectedBrowser && traceOutput),
     "The MSE failure drill requires an explicit browser and trace directory");
+  assert.ok(!(failureDrill && threadedFailureDrill), "Select only one MSE failure drill");
+  assert.ok(!parity || selectedBrowser, "Wasm parity requires an explicit browser");
+  assert.ok(!threadedFailureDrill || (parity && traceOutput),
+    "The threaded failure drill requires Wasm parity and a trace directory");
   server = createServer(async (request, response) => {
-    const path = decodeURIComponent(request.url.split("?")[0]);
-    if (failureDrill && path === progressiveSource) {
+    const url = new URL(request.url, "http://localhost");
+    const path = decodeURIComponent(url.pathname);
+    const rejectThreadedFixture = threadedFailureDrill && url.searchParams.get("wasm") === "threaded";
+    if (path === progressiveSource && (failureDrill || rejectThreadedFixture)) {
+      threadedFixtureRequestRejected ||= rejectThreadedFixture;
       response.writeHead(404, { "content-type": "text/plain" }).end("MSE failure drill: progressive fixture unavailable");
       return;
     }
@@ -93,6 +119,9 @@ before(async () => {
         try {
           const body = await readFile(file);
           const headers = { "content-type": types.get(extname(file)) ?? "application/octet-stream", "accept-ranges": "bytes" };
+          if (prefix === "/engine/threaded/") {
+            Object.assign(headers, isolationHeaders);
+          }
           const range = /^bytes=(\d+)-(\d*)$/.exec(request.headers.range ?? "");
           if (range) {
             const first = Number(range[1]);
@@ -111,8 +140,9 @@ before(async () => {
         }
       }
     }
-    if (path === "/") {
-      response.writeHead(200, { "content-type": "text/html" }).end(
+    if (path === "/" || path === "/isolated") {
+      const headers = path === "/isolated" ? isolationHeaders : {};
+      response.writeHead(200, { "content-type": "text/html", ...headers }).end(
         "<!doctype html><html lang=\"en\"><head><meta name=\"viewport\" content=\"width=device-width, initial-scale=1, viewport-fit=cover\"><title>engine</title><link rel=\"stylesheet\" href=\"/tokens.css\"></head><body><lux-player controls></lux-player></body></html>");
       return;
     }
@@ -134,7 +164,7 @@ before(async () => {
     await run("adb", ["-s", androidDevice.serial(), "reverse", "--no-rebind", port, port]);
     reversePort = port;
     androidContext = await androidDevice.launchBrowser({ pkg: "com.android.chrome", viewport: null, hasTouch: true });
-    if (resultOutput) {
+    if (resultOutput || parityOutput) {
       const { stdout } = await run("adb", [
         "-s", androidDevice.serial(), "shell", "dumpsys", "package", "com.android.chrome",
       ]);
@@ -171,7 +201,9 @@ after(async () => {
   }
 });
 
-async function openEngine(settings, source, initScript, { width = 640, preparePage, contextOptions, tracePath } = {}) {
+async function openEngine(settings, source, initScript, {
+  width = 640, preparePage, contextOptions, tracePath, mode = defaultMode,
+} = {}) {
   const context = androidContext ?? await browser.newContext({ viewport: { width: 900, height: 600 }, ...contextOptions });
   let page;
   let tracing = false;
@@ -200,8 +232,9 @@ async function openEngine(settings, source, initScript, { width = 640, preparePa
     if (initScript) {
       await page.addInitScript(initScript);
     }
-    await page.goto(`${origin}/`);
-    await loadFixture(page, settings, source, width);
+    await page.goto(mode.isolated ? `${origin}/isolated` : `${origin}/`);
+    const wasm = await loadFixture(page, settings, source, width, mode.threading);
+    assert.deepEqual(wasm, { isolated: mode.isolated, selectedThreaded: mode.threaded, sharedHeap: mode.threaded });
     return { context, page, failures, close };
   } catch (error) {
     await close(true).catch((traceError) => console.error(traceError));
@@ -209,18 +242,28 @@ async function openEngine(settings, source, initScript, { width = 640, preparePa
   }
 }
 
-async function loadFixture(page, settings, source, width) {
-  await page.evaluate(async ({ values, src, size }) => {
+async function loadFixture(page, settings, source, width, threading) {
+  return page.evaluate(async ({ values, src, size, threading }) => {
     const { defineLuxPlayer } = await import("/web/lux_player_element.mjs");
     const { LuxPlayer } = await import("/web/lux.mjs");
-    const { default: createModule } = await import("/engine/lux_web_bindings.mjs");
+    const { loadWasm } = await import("/web/wasm-loader.mjs");
     const element = document.querySelector("lux-player");
     element.setAttribute("src", new URL(src, location.href).href);
     element.style.display = "block";
     element.style.width = `${size}px`;
     element.style.maxWidth = "100%";
     defineLuxPlayer();
-    const module = await createModule();
+    const { module, variant } = await loadWasm({
+      artifacts: {
+        "lux-single.js": "/engine/single/lux_web_bindings.mjs",
+        "lux-threaded.js": "/engine/threaded/lux_web_bindings.mjs",
+      },
+      settings: { threading },
+      instantiate: async (url, variant) => {
+        const { default: create } = await import(url);
+        return { module: await create(), variant };
+      },
+    });
     const player = LuxPlayer.create(module, { video: element.videoElement });
     for (const [key, value] of Object.entries(values)) {
       player.setSetting(key, value);
@@ -233,7 +276,12 @@ async function loadFixture(page, settings, source, width) {
       element.addEventListener(type, (event) => playbackEvents.push(event.type), { once: true });
     }
     element.player = player;
-  }, { values: settings, src: source, size: width });
+    return {
+      isolated: crossOriginIsolated,
+      selectedThreaded: variant.threaded,
+      sharedHeap: typeof SharedArrayBuffer === "function" && module.HEAPU8.buffer instanceof SharedArrayBuffer,
+    };
+  }, { values: settings, src: source, size: width, threading });
 }
 
 const fixture = (page, expression) => page.evaluate(`(() => { const { element, player } = globalThis.fixture; return (${expression}); })()`);
@@ -260,16 +308,22 @@ const mseClips = selectedBrowser ? [
   { format: "H.264/AAC DASH", source: "/mse/dash.mpd", height: 90, audio: true, probe: adaptiveProbe },
 ] : [{ format: "AV1 progressive MP4", source: "/av1.mp4", height: 96, audio: false }];
 
-for (const clip of mseClips) {
-  test(`${browserName} plays ${clip.format} through MSE from a trusted click`, { skip }, async (context) => {
-    playbackResults.set(clip.source, "failed");
-    await playMseFromClick(clip, context);
-    playbackResults.set(clip.source, "passed");
-  });
+const modes = parity ? [defaultMode, ...parityModes] : [defaultMode];
+for (const mode of modes) {
+  const results = new Map();
+  playbackResults.set(mode.name, results);
+  for (const clip of mseClips) {
+    const label = mode === defaultMode ? browserName : `${browserName} (${mode.name})`;
+    test(`${label} plays ${clip.format} through MSE from a trusted click`, { skip }, async (context) => {
+      results.set(clip.source, "failed");
+      await playMseFromClick(clip, context, mode);
+      results.set(clip.source, "passed");
+    });
+  }
 }
 
 after(async () => {
-  if (!resultOutput || skip || (!android && !desktopBrowsers.has(browserName))) {
+  if (skip || (!android && !desktopBrowsers.has(browserName))) {
     return;
   }
   const result = {
@@ -280,15 +334,47 @@ after(async () => {
     commit: process.env.GITHUB_SHA ?? null,
     runId: process.env.GITHUB_RUN_ID ?? null,
     runAttempt: process.env.GITHUB_RUN_ATTEMPT ?? null,
-    fixtures: mseClips.map(({ source, format }) => ({
-      source,
-      format,
-      status: playbackResults.get(source) ?? "not-run",
-    })),
   };
-  await mkdir(resultOutput, { recursive: true });
-  await writeFile(resolve(resultOutput, `${browserName}.json`), `${JSON.stringify(result, null, 2)}\n`);
+  const fixtureResults = (mode) => mseClips.map(({ source, format }) => ({
+    source,
+    format,
+    status: playbackResults.get(mode.name).get(source) ?? "not-run",
+  }));
+  if (resultOutput && !threadedFailureDrill) {
+    await writeResult(resultOutput, { ...result, fixtures: fixtureResults(defaultMode) });
+  }
+  if (parity && parityOutput) {
+    await writeResult(parityOutput, {
+      ...result,
+      modes: modes.map((mode) => ({ ...mode, fixtures: fixtureResults(mode) })),
+    });
+  }
+  if (threadedFailureDrill) {
+    assert.ok(threadedFixtureRequestRejected, "The threaded progressive MP4 did not receive the seeded HTTP 404");
+    assert.ok(threadedFixtureNotFound, "The player did not report LUX-1006 for the threaded progressive MP4");
+    for (const mode of modes) {
+      const expected = mseClips.map(({ source }) => ({
+        source,
+        status: mode.threaded && source === progressiveSource ? "failed" : "passed",
+      }));
+      const actual = fixtureResults(mode).map(({ source, status }) => ({ source, status }));
+      assert.deepEqual(actual, expected, `${mode.name}: unexpected threaded failure drill results`);
+    }
+    const threadedMode = modes.find((mode) => mode.threaded);
+    const trace = await stat(playbackTracePath(threadedMode, progressiveSource));
+    assert.ok(trace.size > 0, "The threaded progressive MP4 trace is empty");
+  }
 });
+
+async function writeResult(directory, result) {
+  await mkdir(directory, { recursive: true });
+  await writeFile(resolve(directory, `${browserName}.json`), `${JSON.stringify(result, null, 2)}\n`);
+}
+
+function playbackTracePath(mode, source) {
+  const label = mode === defaultMode ? browserName : `${browserName}-${mode.name}`;
+  return resolve(traceOutput, `${label}-${basename(source)}.zip`);
+}
 
 function observeMsePlayback() {
   const { prototype } = globalThis.MediaSource ?? globalThis.ManagedMediaSource;
@@ -359,13 +445,15 @@ async function assertOutputPolicy(page, source, probe, context) {
   context.diagnostic(JSON.stringify(decisions[0]));
 }
 
-async function playMseFromClick({ source, height, audio, sync, probe }, context) {
+async function playMseFromClick({ source, height, audio, sync, probe }, context, mode) {
   let tracePath;
   if (traceOutput) {
     await mkdir(traceOutput, { recursive: true });
-    tracePath = resolve(traceOutput, `${browserName}-${basename(source)}.zip`);
+    tracePath = playbackTracePath(mode, source);
   }
-  const { page, failures, close } = await openEngine({}, source, observeMsePlayback, { tracePath });
+  const injectFailure = threadedFailureDrill && mode.threaded && source === progressiveSource;
+  const fixtureSource = injectFailure ? `${source}?wasm=threaded` : source;
+  const { page, failures, close } = await openEngine({}, fixtureSource, observeMsePlayback, { tracePath, mode });
   let passed = false;
   try {
     await page.waitForFunction(() => {
@@ -378,6 +466,9 @@ async function playMseFromClick({ source, height, audio, sync, probe }, context)
       const video = element.videoElement;
       return { muted: video.muted, paused: video.paused, error: video.error?.message ?? player.error?.message ?? null, playCalls: globalThis.playCalls };
     });
+    if (injectFailure) {
+      threadedFixtureNotFound = beforeClick.error?.startsWith("LUX-1006:") === true;
+    }
     assert.deepEqual(beforeClick, { muted: false, paused: true, error: null, playCalls: [] });
     const play = page.getByRole("button", { name: "Play", exact: true });
     if (android) {
@@ -1325,6 +1416,102 @@ test(`${browserName} keeps TV remote focus visible in a compact settings menu`, 
     await close();
   }
 });
+
+for (const input of ["TV remote", "phone touch"]) {
+  const remote = input === "TV remote";
+  test(`${browserName} selects Audio and Quality by ${input} in a compact player`, {
+    skip: remote ? skipDesktop
+      : skip || (!["chromium", "webkit"].includes(browserName) && "Chromium and WebKit phone emulation"),
+  }, async () => {
+    const { page, failures, close } = await openEngine({
+      "ui.keyboard_shortcuts.enabled": false,
+      "ui.spatial_navigation": remote ? "on" : "off",
+    }, "/hls-controls/master.m3u8", undefined, {
+      width: 140,
+      contextOptions: remote ? {} : demoContextOptions(browserName === "webkit" ? "iphone" : "android"),
+      mode: parity ? parityModes.find(({ threaded }) => threaded) : defaultMode,
+    });
+    try {
+      page.setDefaultTimeout(10000);
+      await page.evaluate((density) => {
+        document.documentElement.dataset.luxDensity = density;
+      }, remote ? "tv" : "phone");
+      await ready(page);
+      const root = page.locator("lux-player [part=root]");
+      assert.equal(await root.getAttribute("data-layout"), remote ? "tv" : "mobile");
+      const settings = page.getByRole("button", { name: "Settings", exact: true });
+      const settingsMenu = page.getByRole("menu", { name: "Settings", exact: true });
+      const focus = page.locator(":focus");
+      const press = (key) => page.keyboard.press(key);
+      const waitForFocus = (control) => control.and(focus).waitFor({ timeout: 3000 });
+
+      if (remote) {
+        await root.focus();
+        for (let step = 0; step < 8 && await settings.and(focus).count() === 0; step += 1) {
+          await press("ArrowRight");
+          await page.evaluate(() => new Promise((resolveFrame) => requestAnimationFrame(resolveFrame)));
+        }
+        await waitForFocus(settings);
+      }
+
+      const openMenu = async (name) => {
+        const item = settingsMenu.getByRole("menuitem", { name });
+        if (remote) {
+          await waitForFocus(settings);
+          await press("Enter");
+          await waitForFocus(settingsMenu.getByRole("menuitem", { name: "Audio" }));
+          if (name === "Quality") {
+            await press("ArrowDown");
+          }
+          await waitForFocus(item);
+          await press("Enter");
+        } else {
+          await settings.tap();
+          await item.tap();
+        }
+        return page.getByRole("menu", { name, exact: true });
+      };
+
+      for (const [group, previous, next] of [
+        ["Audio", "English", "Espanol"],
+        ["Quality", "Auto", "90p"],
+      ]) {
+        const menu = await openMenu(group);
+        const option = (name) => menu.getByRole("menuitemradio", { name, exact: true });
+        const checked = (name) => menu.getByRole("menuitemradio", { name, exact: true, checked: true });
+        await checked(previous).waitFor();
+        assert.equal(await option(next).getAttribute("aria-checked"), "false");
+        if (remote) {
+          await waitForFocus(option(previous));
+          await press("ArrowDown");
+          await waitForFocus(option(next));
+          await press("Enter");
+        } else {
+          await option(next).tap();
+        }
+        await menu.waitFor({ state: "detached" });
+
+        await openMenu(group);
+        await checked(next).waitFor();
+        assert.equal(await option(previous).getAttribute("aria-checked"), "false");
+        if (remote) {
+          await press("ArrowLeft");
+          await settingsMenu.waitFor();
+          await press("ArrowLeft");
+          await waitForFocus(settings);
+        } else {
+          await checked(next).tap();
+        }
+        await settingsMenu.waitFor({ state: "detached" });
+      }
+      assert.deepEqual(await root.evaluate((node) => [node.scrollLeft, node.scrollTop]), [0, 0]);
+      assert.deepEqual(await fixture(page, "globalThis.fixture.errors"), []);
+      assert.deepEqual(failures, []);
+    } finally {
+      await close();
+    }
+  });
+}
 
 test("phone touch targets stay inside the player and operate the playback controls", { skip: skipChromium }, async () => {
   const { context, page, failures, close } = await openEngine({}, "/switch/master.m3u8", undefined, {

@@ -178,7 +178,9 @@ contexts, and two override scenarios, with values computed from the sources. The
 C++ outputs print their values through the programs in `tools/design/golden/` and
 `test/antumbra/design_tokens/`; the CSS is evaluated by simulating the cascade with the context attributes, the
 preference media queries and wide-gamut displays. CI pins Node.js, the npm tools in `package-lock.json`
-(TypeScript and stylelint), the JDK and the Kotlin compiler. It type-checks TypeScript in strict mode, lints CSS,
+(TypeScript and stylelint), the JDK and the Kotlin compiler. It type-checks TypeScript in strict mode, lints CSS
+(the generated token stylesheet, and the `<lux-player>` stylesheet in `web/lux_player_element.mjs`, which stylelint
+rejects when it holds a literal colour, a colour function or a length outside the one-pixel screen-reader clip),
 compiles Kotlin with `kotlinc -Werror` on Linux and runs `swiftc -typecheck` on macOS. The C++ tests check sample
 tokens with `static_assert`, and the installed-consumer test compiles the header at exactly C++20.
 

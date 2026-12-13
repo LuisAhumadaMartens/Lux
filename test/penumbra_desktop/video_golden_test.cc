@@ -351,6 +351,8 @@ INSTANTIATE_TEST_SUITE_P(
                        ChromaSiting::kUnspecified},
             GoldenCase{PixelFormat::kNv12, 6, true, ChromaSiting::kCenter},
             GoldenCase{PixelFormat::kP010, 1, false, ChromaSiting::kLeft},
+            GoldenCase{PixelFormat::kI010, 1, false, ChromaSiting::kLeft},
+            GoldenCase{PixelFormat::kI010, 9, true, ChromaSiting::kTopLeft},
             GoldenCase{PixelFormat::kP010, 9, true, ChromaSiting::kTopLeft})),
     BackendTupleName<GoldenCase>);
 
