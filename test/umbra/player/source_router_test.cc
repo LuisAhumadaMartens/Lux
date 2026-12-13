@@ -2088,22 +2088,29 @@ TEST_F(SourceRouterTest, CueListenerCanSeekDuringCaptionUpdate) {
 TEST_F(SourceRouterTest, LoadsHlsTextRenditionCues) {
   std::ifstream input(std::string(LUX_ROUTER_FIXTURE_DIR) +
                       "/apple_multivariant.m3u8");
-  const std::string master{std::istreambuf_iterator<char>(input),
-                           std::istreambuf_iterator<char>()};
+  std::string master{std::istreambuf_iterator<char>(input),
+                     std::istreambuf_iterator<char>()};
+  master +=
+      "\n#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID=\"subs\","
+      "NAME=\"Empty URI\",URI=\"\"\n";
   provider_ = std::make_shared<source::test::FakeStreamProvider>(
       std::vector<uint8_t>(master.begin(), master.end()), true, true, 4096);
+  provider_->SetFinalUrlTransform([](const std::string&) {
+    return "fake://edge.test/redirected/master.m3u8";
+  });
   transport_ = std::make_shared<source::test::FakeHttpTransport>();
   auto registry = std::make_shared<source::SchemeRegistry>();
   ASSERT_TRUE(registry->RegisterByteStream(provider_).ok());
   auto resolver = std::make_shared<source::SourceResolver>(registry, redactor_);
   const TextTrackUrlLoader loader = [](const std::string& url, size_t,
                                        const TextPayloadCallback& callback) {
-    if (url.find("subs/en.m3u8") != std::string::npos) {
+    if (url == "fake://edge.test/redirected/subs/en.m3u8") {
       callback(
           std::string("#EXTM3U\n#EXT-X-TARGETDURATION:2\n"
                       "#EXTINF:2.0,\nsubtitle.vtt\n#EXT-X-ENDLIST\n"));
       return;
     }
+    EXPECT_EQ(url, "fake://edge.test/redirected/subs/subtitle.vtt");
     callback(
         std::string("WEBVTT\n\n00:00:00.500 --> 00:00:01.500\n"
                     "HLS cue\n"));
@@ -2123,7 +2130,8 @@ TEST_F(SourceRouterTest, LoadsHlsTextRenditionCues) {
   environment_.RunUntilIdle();
   provider_->StepAll();
   environment_.RunUntilIdle();
-  ASSERT_EQ(tracks.length(), 1U);
+  ASSERT_EQ(tracks.length(), 2U);
+  EXPECT_TRUE(tracks.item(1)->cues().empty());
   ASSERT_EQ(tracks.item(0)->language(), "en");
   ASSERT_EQ(tracks.item(0)->cues().size(), 1U);
   EXPECT_EQ(tracks.item(0)->cues().front().runs.front().text, "HLS cue");

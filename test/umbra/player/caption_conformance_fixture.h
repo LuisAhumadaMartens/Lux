@@ -19,6 +19,8 @@ std::map<std::string, std::vector<TextCue>> DecodeScriptedCaptions(
     Container container, VideoCodec codec);
 std::map<std::string, std::vector<TextCue>> DecodeMp4WebVtt(
     Container container);
+std::vector<TextCue> DecodeHlsWebVtt(std::string_view segment);
+std::vector<TextCue> DecodeDashWebVtt(std::string_view segment);
 std::map<std::string, std::vector<TextCue>> DecodeMp4Imsc(
     Container container, std::string_view document);
 std::map<std::string, std::vector<TextCue>> DecodeMatroskaSubRip();
