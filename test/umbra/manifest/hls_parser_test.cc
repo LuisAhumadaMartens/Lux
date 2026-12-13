@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <fstream>
 #include <iterator>
 #include <memory>
@@ -20,6 +21,7 @@
 #include "penumbra/interface/media_time.h"
 #include "penumbra/interface/rational.h"
 #include "penumbra/interface/stream_info.h"
+#include "umbra/codec/codec_string.h"
 #include "umbra/manifest/ids.h"
 #include "umbra/manifest/presentation.h"
 #include "umbra/manifest/refresh.h"
@@ -1855,6 +1857,60 @@ TEST(HlsParserGoldenTest, MatchesAppleStyleMultivariantModel) {
   ASSERT_TRUE(parsed->hls.has_value());
   EXPECT_EQ(TrackCountGolden(*parsed),
             ReadFixture("apple_multivariant.golden"));
+}
+
+TEST(HlsParserGoldenTest, DescribesAppleStyleHdrVariants) {
+  const auto parsed =
+      ParseHlsPlaylist(ReadFixture("apple_hdr_multivariant.m3u8"));
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  const SwitchingSet* set =
+      parsed->periods.front()->FindSwitchingSet(HlsVideoSwitchingSetId());
+  ASSERT_NE(set, nullptr);
+  ASSERT_EQ(set->tracks.size(), 5U);
+  struct Expected {
+    std::string_view codec;
+    VideoRange range;
+    std::uint8_t transfer;
+    std::optional<std::uint8_t> dolby_profile;
+  };
+  const std::array<Expected, 5> expected = {{
+      {.codec = "avc1.640020",
+       .range = VideoRange::kSdr,
+       .transfer = penumbra::ColorSpace::kUnspecified,
+       .dolby_profile = std::nullopt},
+      {.codec = "hvc1.2.4.L123.B0",
+       .range = VideoRange::kPq,
+       .transfer = 16,
+       .dolby_profile = std::nullopt},
+      {.codec = "dvh1.05.06",
+       .range = VideoRange::kPq,
+       .transfer = 16,
+       .dolby_profile = 5},
+      {.codec = "hvc1.2.4.L123.B0",
+       .range = VideoRange::kPq,
+       .transfer = 16,
+       .dolby_profile = 8},
+      {.codec = "hvc1.2.4.L123.B0",
+       .range = VideoRange::kHlg,
+       .transfer = 18,
+       .dolby_profile = 8},
+  }};
+  for (std::size_t index = 0; index < expected.size(); ++index) {
+    const Expected& want = expected.at(index);
+    const Track& track = *set->tracks.at(index);
+    ASSERT_FALSE(track.codecs.empty()) << index;
+    EXPECT_EQ(codec::FormatCodecString(track.codecs.front()), want.codec)
+        << index;
+    const auto& format = std::get<VideoTrackFormat>(track.format);
+    EXPECT_EQ(format.range, want.range) << index;
+    EXPECT_EQ(format.color.transfer, want.transfer) << index;
+    ASSERT_EQ(format.dolby_vision.has_value(), want.dolby_profile.has_value())
+        << index;
+    if (format.dolby_vision.has_value()) {
+      EXPECT_EQ(format.dolby_vision->profile, *want.dolby_profile) << index;
+      EXPECT_EQ(format.dolby_vision->level, 6) << index;
+    }
+  }
 }
 
 TEST(HlsParserTest, SaturatesSegmentTimesInsteadOfOverflowing) {
