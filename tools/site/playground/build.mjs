@@ -11,7 +11,7 @@ export function buildPlayground({ output }) {
     throw new Error(`${destination} must be empty or absent`);
   }
   mkdirSync(destination, { recursive: true });
-  for (const name of ["index.html", "main.mjs", "playground.css", "theme.mjs", "preview.vtt"]) {
+  for (const name of ["index.html", "main.mjs", "playground.css", "theme.mjs", "export.mjs", "preview.vtt"]) {
     cpSync(join(repositoryRoot, "tools/site/playground", name), join(destination, name));
   }
   cpSync(join(repositoryRoot, "design/tokens"), join(destination, "tokens"), { recursive: true });
