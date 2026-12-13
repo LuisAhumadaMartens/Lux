@@ -15,6 +15,7 @@ import type { LuxUiEffectDetail, LuxUiFrame, LuxUiModesSection, LuxUiSectionName
 import { LuxCaptions } from "../../../web/lux_captions.mjs";
 import type { LuxCaptionCue, LuxCaptionDocument, LuxCaptionFrame } from "../../../web/lux_captions.mjs";
 import { CaptionLayer } from "../../../web/caption_layer.mjs";
+import { CaptionMirror } from "../../../web/caption_mirror.mjs";
 
 type Equal<A, B> =
   (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true : false;
@@ -142,4 +143,10 @@ captionLayer.setShowing(true);
 captionLayer.setControlsTop(null);
 captionLayer.paint(captionDocument);
 captionLayer.dispose();
+const captionMirror = new CaptionMirror(document.createElement("video"), { source: captions, intervalMs: 50 });
+captionMirror.start();
+const mirrorRunning: boolean = captionMirror.running;
+void mirrorRunning;
+captionMirror.stop();
+captionMirror.dispose();
 captions.release();

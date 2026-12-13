@@ -177,7 +177,7 @@ Effects a renderer or SDK applies:
   mode that PiP interrupted. When the platform ends PiP itself and reports `Inline`, the machine restores the previous
   mode and, if that was fullscreen, requests it.
 - `SetCaptionMirroring{true}` is emitted on entry and `{false}` on exit when `ui.pip.mirror_captions` is on. A
-  renderer mirrors the caption cues to native text tracks (#354) and removes them again. The state records whether
+  renderer mirrors the caption cues to native text tracks and removes them again (the web renderer does, #354). The state records whether
   mirroring was started, so the exit always undoes what the entry did.
 
 **Suspend.** While in PiP the chrome is hidden, so no control is visible or focusable. The modes section sets
