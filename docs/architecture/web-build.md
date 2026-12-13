@@ -76,14 +76,17 @@ The AudioWorklet bridge (#1071) adds 3116 raw WASM bytes and 296 raw glue bytes 
 in a same-toolchain comparison on macOS. Its raw limits increase by 3200 and 300 bytes respectively to cover
 the measured growth.
 
+Custom controls through the C ABI (#931) then took the threaded module to 740433 Brotli bytes on the Linux job, just
+over its limit of 740000. Both Brotli limits were rebased to 755000, about 2% above that measurement.
+
 | Build | Artefact | Linux CI measurement | Limit |
 |---|---|---:|---:|
 | Single-threaded | WASM raw | 2584594 | 2643200 |
 | Single-threaded | WASM gzip | 978375 | 1000000 |
 | Threaded | WASM raw | 2589517 | 2650000 |
 | Threaded | WASM gzip | 976494 | 1000000 |
-| Single-threaded | WASM Brotli | 725264 | 740000 |
-| Threaded | WASM Brotli | 725203 | 740000 |
+| Single-threaded | WASM Brotli | 725264 | 755000 |
+| Threaded | WASM Brotli | 740433 | 755000 |
 
 The WASM job also publishes `wasm-startup-report`, which measures both bundles in headless Chromium.
 On pull requests, the debug build and conformance suites run when the changed paths select WASM and the
