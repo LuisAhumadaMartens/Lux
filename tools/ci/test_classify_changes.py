@@ -224,11 +224,12 @@ class ClassifyChangesTest(unittest.TestCase):
             "design/tokens/semantic.tokens.json", "tools/design/generate_tokens.py",
             "antumbra/generated/DesignTokens.ts", "antumbra/design_tokens/CMakeLists.txt",
             ".github/workflows/ci.yml", "tools/ci/require_ci_jobs.py",
-            "docs/reference/design-tokens.md",
+            "docs/reference/design-tokens.md", "web/lux_player_element.mjs",
         ]
         unrelated = [
             "design/README.md", "docs/guide.md", "umbra/example.cc", "CMakeLists.txt",
             "antumbra/README.md", "test/umbra/base/status_test.cc",
+            "web/lux_player_element.test.mjs", "web/lux_player_element.d.mts",
         ]
         for path in tokens:
             with self.subTest(path=path):
