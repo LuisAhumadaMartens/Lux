@@ -162,6 +162,12 @@
     "mediaError": 3
   },
   {
+    "code": 6002,
+    "name": "TextFeatureUnsupported",
+    "category": "text",
+    "mediaError": 3
+  },
+  {
     "code": 7001,
     "name": "AdsUnavailable",
     "category": "ads",

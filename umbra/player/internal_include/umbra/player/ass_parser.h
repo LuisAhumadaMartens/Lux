@@ -13,6 +13,7 @@ namespace umbra::player {
 struct AssWarning {
   std::size_t line = 0;
   std::string reason;
+  bool out_of_subset = false;
 };
 
 struct AssResult {

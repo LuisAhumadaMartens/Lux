@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "lux/desktop_ui/caption_fonts.h"
+#include "lux/desktop_ui/font_face.h"
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/icons.h"
 
@@ -36,6 +37,7 @@ struct GlyphCommand {
   float font_size = 0;
   Rgba color;
   std::size_t face_id = 0;
+  GlyphStyle style;
   friend bool operator==(const GlyphCommand&, const GlyphCommand&) = default;
 };
 
@@ -66,7 +68,8 @@ class DrawList {
                                 const Rgba& border);
   void DrawIcon(const Rect& rect, IconId icon, const Rgba& color);
   void DrawGlyph(std::uint32_t glyph, Point origin, float font_size,
-                 const Rgba& color, std::size_t face_id = 0);
+                 const Rgba& color, std::size_t face_id = 0,
+                 GlyphStyle style = {});
   void PushClip(const Rect& rect);
   void PopClip();
 
