@@ -1074,5 +1074,114 @@ TEST(TtmlParserTest, AppliesSampleTimeOffset) {
   EXPECT_DOUBLE_EQ(parsed->text_cues[0].end_time, 11.0);
 }
 
+std::string RunText(const player::TextCue& cue) {
+  std::string text;
+  for (const auto& run : cue.runs) {
+    text += run.text;
+  }
+  return text;
+}
+
+TEST(TtmlParserTest, ChainsSequenceChildrenFromThePreviousEnd) {
+  const auto parsed = ParseTtml(
+      "<tt><body><div timeContainer='seq' begin='1s'>"
+      "<p dur='2s'>a</p><p begin='1s' dur='2s'>b</p><p end='1s'>c</p>"
+      "</div></body></tt>");
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_EQ(parsed->text_cues.size(), 3U);
+  EXPECT_DOUBLE_EQ(parsed->text_cues[0].start_time, 1.0);
+  EXPECT_DOUBLE_EQ(parsed->text_cues[0].end_time, 3.0);
+  EXPECT_DOUBLE_EQ(parsed->text_cues[1].start_time, 4.0);
+  EXPECT_DOUBLE_EQ(parsed->text_cues[1].end_time, 6.0);
+  EXPECT_DOUBLE_EQ(parsed->text_cues[2].start_time, 6.0);
+  EXPECT_DOUBLE_EQ(parsed->text_cues[2].end_time, 7.0);
+}
+
+TEST(TtmlParserTest, EndsSequenceContainersAtTheirLastChild) {
+  const auto parsed = ParseTtml(
+      "<tt><body><div timeContainer='seq'>"
+      "<p dur='2s'>a</p><p dur='3s'>b</p></div>"
+      "<div><p begin='5s' dur='1s'>c</p></div></body></tt>");
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_EQ(parsed->text_cues.size(), 3U);
+  EXPECT_DOUBLE_EQ(parsed->text_cues[1].start_time, 2.0);
+  EXPECT_DOUBLE_EQ(parsed->text_cues[1].end_time, 5.0);
+  EXPECT_DOUBLE_EQ(parsed->text_cues[2].start_time, 5.0);
+}
+
+TEST(TtmlParserTest, SplitsAParagraphAtTimedSpans) {
+  const auto parsed = ParseTtml(
+      "<tt><body><div><p begin='1s' dur='6s'>"
+      "<span end='2s'>one</span> <span begin='1s' end='5s'>two</span> "
+      "<span begin='3s'>three</span></p></div></body></tt>");
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_EQ(parsed->text_cues.size(), 5U);
+  const std::array<std::pair<double, double>, 5> times = {
+      {{1.0, 2.0}, {2.0, 3.0}, {3.0, 4.0}, {4.0, 6.0}, {6.0, 7.0}}};
+  const std::array<std::string_view, 5> texts = {"one", "one two", "two",
+                                                 "two three", "three"};
+  for (std::size_t index = 0; index < times.size(); ++index) {
+    EXPECT_DOUBLE_EQ(parsed->text_cues.at(index).start_time,
+                     times.at(index).first);
+    EXPECT_DOUBLE_EQ(parsed->text_cues.at(index).end_time,
+                     times.at(index).second);
+    EXPECT_EQ(RunText(parsed->text_cues.at(index)), texts.at(index));
+  }
+  EXPECT_NE(parsed->text_cues[0].id, parsed->text_cues[1].id);
+}
+
+TEST(TtmlParserTest, DerivesAParagraphEndFromItsTimedContent) {
+  const auto parsed = ParseTtml(
+      "<tt><body><div><p>\n <span begin='1s' end='3s'>a</span>\n"
+      "</p></div></body></tt>");
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_EQ(parsed->text_cues.size(), 1U);
+  EXPECT_DOUBLE_EQ(parsed->text_cues[0].start_time, 1.0);
+  EXPECT_DOUBLE_EQ(parsed->text_cues[0].end_time, 3.0);
+  EXPECT_FALSE(
+      ParseTtml("<tt><body><div><p begin='1s'>a</p></div></body></tt>").ok());
+}
+
+TEST(TtmlParserTest, NeverShowsTextDirectlyInASequenceParagraph) {
+  const auto parsed = ParseTtml(
+      "<tt><body><div><p timeContainer='seq' dur='4s'>lost<br/>"
+      "<span dur='1s'>one</span><span dur='1s'>two</span></p></div>"
+      "</body></tt>");
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_EQ(parsed->text_cues.size(), 2U);
+  EXPECT_EQ(RunText(parsed->text_cues[0]), "one");
+  EXPECT_DOUBLE_EQ(parsed->text_cues[1].start_time, 1.0);
+  EXPECT_EQ(RunText(parsed->text_cues[1]), "two");
+}
+
+TEST(TtmlParserTest, SkipsParagraphsBeyondTheirContainerEnd) {
+  const auto parsed = ParseTtml(
+      "<tt><body><div dur='1s'><p begin='2s' dur='1s'>late</p>"
+      "<p end='1s'>on time</p></div></body></tt>");
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_EQ(parsed->text_cues.size(), 1U);
+  EXPECT_EQ(RunText(parsed->text_cues[0]), "on time");
+  EXPECT_FALSE(
+      ParseTtml("<tt><body><p begin='2s' end='1s'>x</p></body></tt>").ok());
+}
+
+TEST(TtmlParserTest, BoundsTheWorkOfManyTimedSpans) {
+  std::string input = "<tt><body><div><p dur='2000s'>";
+  for (int index = 0; index < 700; ++index) {
+    input += "<span begin='" + std::to_string(index) + "s'>w</span>";
+  }
+  input += "</p></div></body></tt>";
+  EXPECT_FALSE(ParseTtml(input).ok());
+}
+
+TEST(TtmlParserTest, RejectsInvalidContainerTimingAttributes) {
+  EXPECT_FALSE(ParseTtml("<tt><body><div><p dur='1s'><span begin='soon'>x"
+                         "</span></p></div></body></tt>")
+                   .ok());
+  EXPECT_FALSE(ParseTtml("<tt><body timeContainer='seq'><div end='later'>"
+                         "<p dur='1s'>x</p></div></body></tt>")
+                   .ok());
+}
+
 }
 }

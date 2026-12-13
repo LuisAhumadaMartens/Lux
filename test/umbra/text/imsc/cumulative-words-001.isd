@@ -1,0 +1,25 @@
+at 0.000000
+paragraph "bottom" h ltr
+align start
+origin 10.000000 10.000000
+inline-size 80.000000
+text --- "These"
+at 2.000000
+paragraph "bottom" h ltr
+align start
+origin 10.000000 10.000000
+inline-size 80.000000
+text --- "These words"
+at 4.000000
+paragraph "bottom" h ltr
+align start
+origin 10.000000 10.000000
+inline-size 80.000000
+text --- "These words appear"
+at 6.000000
+paragraph "bottom" h ltr
+align start
+origin 10.000000 10.000000
+inline-size 80.000000
+text --- "These words appear step-by-step."
+at 10.000000

@@ -1,46 +1,46 @@
-at 0
+at 0.000000
 paragraph "" h ltr
 align start
 text --- "This test is going to display a message"
 break
 text --- "every other second."
-at 6
+at 6.000000
 paragraph "" h ltr
 align start
 text --- "From 6s to 7s,"
-at 7
-at 8
+at 7.000000
+at 8.000000
 paragraph "" h ltr
 align start
 text --- "from 8s to 9s,"
-at 9
-at 10
+at 9.000000
+at 10.000000
 paragraph "" h ltr
 align start
 text --- "from 10s to 11s,"
-at 11
-at 12
+at 11.000000
+at 12.000000
 paragraph "" h ltr
 align start
 text --- "from 12s to 13s,"
-at 13
-at 14
+at 13.000000
+at 14.000000
 paragraph "" h ltr
 align start
 text --- "from 14s to 15s,"
-at 15
-at 16
+at 15.000000
+at 16.000000
 paragraph "" h ltr
 align start
 text --- "from 16s to 17s,"
-at 17
-at 18
+at 17.000000
+at 18.000000
 paragraph "" h ltr
 align start
 text --- "and, from 18s to 19s."
-at 19
-at 20
+at 19.000000
+at 20.000000
 paragraph "" h ltr
 align start
 text --- "This test is over."
-at 25
+at 25.000000

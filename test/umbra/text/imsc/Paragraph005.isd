@@ -1,0 +1,6 @@
+at 0.000000
+paragraph "" h ltr
+align start
+text --- "This text
+ must appear on two lines."
+at 10.000000

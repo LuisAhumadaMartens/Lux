@@ -1,10 +1,10 @@
-at 0
+at 0.000000
 paragraph "r1" h ltr
 align start
 origin 5.000000 5.000000
 inline-size 80.000000
 text --- "This text should only appear during the interval [0s,10s)"
-at 10
+at 10.000000
 paragraph "r2" h ltr
 align start
 origin 5.000000 25.000000
@@ -15,7 +15,7 @@ align start
 origin 5.000000 25.000000
 inline-size 80.000000
 text --- "This text should only appear during the interval [10s,20s)"
-at 12
+at 12.000000
 paragraph "r2" h ltr
 align start
 origin 5.000000 25.000000
@@ -31,7 +31,7 @@ align start
 origin 5.000000 25.000000
 inline-size 80.000000
 text --- "This text should only appear during the interval [10s,20s)"
-at 15
+at 15.000000
 paragraph "r2" h ltr
 align start
 origin 5.000000 25.000000
@@ -42,7 +42,7 @@ align start
 origin 5.000000 25.000000
 inline-size 80.000000
 text --- "This text should only appear during the interval [10s,20s)"
-at 16
+at 16.000000
 paragraph "r2" h ltr
 align start
 origin 5.000000 25.000000
@@ -58,7 +58,7 @@ align start
 origin 5.000000 25.000000
 inline-size 80.000000
 text --- "This text should only appear during the interval [16s,20s)"
-at 18
+at 18.000000
 paragraph "r2" h ltr
 align start
 origin 5.000000 25.000000
@@ -69,4 +69,4 @@ align start
 origin 5.000000 25.000000
 inline-size 80.000000
 text --- "This text should only appear during the interval [16s,20s)"
-at 20
+at 20.000000

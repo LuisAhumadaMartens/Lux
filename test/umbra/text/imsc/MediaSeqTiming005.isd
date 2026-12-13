@@ -1,0 +1,22 @@
+at 0.000000
+at 5.000000
+paragraph "" h ltr
+align start
+text --- "This text must appear at 5 seconds"
+break
+text --- "and be remain visible to 10 seconds,"
+at 10.000000
+at 15.000000
+paragraph "" h ltr
+align start
+text --- "This text must appear at 15 seconds"
+break
+text --- "and be remain visible to 20 seconds,"
+at 20.000000
+at 25.000000
+paragraph "" h ltr
+align start
+text --- "This text must appear at 25 seconds"
+break
+text --- "and be remain visible to 30 seconds."
+at 30.000000

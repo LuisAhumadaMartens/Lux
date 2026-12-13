@@ -1,0 +1,6 @@
+at 0.000000
+at 5.000000
+paragraph "" h ltr
+align start
+text --- "This first sentence begins at 5 seconds and persists for 5 seconds."
+at 10.000000

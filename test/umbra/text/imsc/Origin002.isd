@@ -1,7 +1,7 @@
-at 0
+at 0.000000
 paragraph "r1" h ltr
 align start
 origin 10.000000 15.000000
 inline-size 66.666667
 text --- "This region originates at X=30px and Y=30px."
-at 10
+at 10.000000

@@ -1,0 +1,9 @@
+at 0.000000
+paragraph "" h ltr
+align center
+text --- ffff0000 "This caption is aligned in the center, has a blue background, red text and no decoration."
+at 5.000000
+paragraph "" h ltr
+align start
+text --u ff0000ff "This caption is left aligned, has a green background and blue underlined text."
+at 10.000000

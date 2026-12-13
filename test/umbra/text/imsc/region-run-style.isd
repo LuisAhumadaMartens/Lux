@@ -1,19 +1,19 @@
-at 0
+at 0.000000
 paragraph "main" h ltr
 align start
 text biu "Region "
 text --- "plain"
 text biu " restored"
-at 2
+at 2.000000
 paragraph "main" h ltr
 align start
 text -iu "Normal weight"
-at 4
+at 4.000000
 paragraph "main" h ltr
 align start
 text --- "Ancestor reset"
-at 6
+at 6.000000
 paragraph "other" h ltr
 align start
 text --- "Other region"
-at 8
+at 8.000000

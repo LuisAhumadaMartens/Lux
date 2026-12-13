@@ -46,6 +46,30 @@ function appendRuns(element, runs) {
   }
 }
 
+function trimLineEnds(runs) {
+  const result = [];
+  for (const run of runs) {
+    if (run.key === "break") {
+      trimTrailingSpaces(result);
+    }
+    result.push(run);
+  }
+  trimTrailingSpaces(result);
+  return result;
+}
+
+function trimTrailingSpaces(runs) {
+  let index = runs.length - 1;
+  while (index >= 0 && runs[index].key !== "break") {
+    runs[index].text = runs[index].text.replace(/ +$/, "");
+    if (runs[index].text !== "") {
+      return;
+    }
+    runs.splice(index, 1);
+    index -= 1;
+  }
+}
+
 function quote(text) {
   return `"${text.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`;
 }
@@ -61,7 +85,8 @@ function snapshot(isd) {
     for (const paragraph of paragraphs(region)) {
       const runs = [];
       appendRuns(paragraph, runs);
-      if (runs.length === 0) {
+      const content = trimLineEnds(runs);
+      if (content.length === 0) {
         continue;
       }
       const direction = style(paragraph, "direction") === "rtl" ? "rtl" : "ltr";
@@ -79,7 +104,7 @@ function snapshot(isd) {
       if (inlineSize !== 100) {
         lines.push(`inline-size ${inlineSize.toFixed(6)}\n`);
       }
-      for (const { key, text } of runs) {
+      for (const { key, text } of content) {
         lines.push(key === "break" ? "break\n" : `${key} ${quote(text)}\n`);
       }
     }
@@ -96,7 +121,7 @@ for (const name of fs.readdirSync(__dirname).filter((name) => name.endsWith(".tt
   for (const time of [...events].sort((a, b) => a - b)) {
     const active = snapshot(generateISD(doc, time));
     if (active !== previous) {
-      result += `at ${time}\n${active}`;
+      result += `at ${time.toFixed(6)}\n${active}`;
       previous = active;
     }
   }

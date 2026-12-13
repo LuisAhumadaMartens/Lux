@@ -1,4 +1,4 @@
-at 0
+at 0.000000
 paragraph "" h ltr
 align start
 text --- "This word must be "
@@ -7,4 +7,4 @@ break
 text --- "and this one "
 text --- ff008000 "green"
 text --- "."
-at 10
+at 10.000000
