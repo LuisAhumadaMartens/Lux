@@ -19,8 +19,9 @@ the CI Python requirements. The registry-backed licence inventory retains
 its evidence and an enriched CycloneDX file; missing or inconsistent metadata
 fails the job rather than implying a known licence. A separate coverage job
 inventories action pins, selected tool versions, and the Swift manifest, and
-attempts an OSV scan of action commits and three tools. It reports incomplete
-coverage as a failure. The native job installs the macOS arm64 desktop and
+attempts an OSV scan of action commits and six tools: typos, lychee, Vale,
+pnpm, OSV-Scanner and actionlint. It reports incomplete coverage as a failure
+and names the pinned tools that still have no OSV mapping. The native job installs the macOS arm64 desktop and
 test dependencies, checks source archives against the vcpkg SPDX checksums,
 and scans verified upstream commits. It fails on unresolved provenance as well
 as findings. For the vcpkg Make helper, the scan checks the GNU release

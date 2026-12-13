@@ -2,7 +2,7 @@
 
 > **Generated file. Do not edit.** This page is generated from `settings/schema/*.toml` by `tools/settings/generate.py`. Change the schema and run `python3 tools/settings/generate.py`; hand edits are overwritten and fail the drift check.
 
-24 settings in the `ads` namespace. See the [settings reference index](README.md).
+26 settings in the `ads` namespace. See the [settings reference index](README.md).
 
 <a id="ads.beacon.timeout_ms"></a>
 
@@ -162,6 +162,40 @@ Publisher-provided identifier passed to IMA where the SDK does not read it itsel
 | Default | `""` |
 | Platforms | Android, Google TV, iOS, iPadOS, tvOS, Web |
 | Mutability | Next load |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+
+<a id="ads.interstitials.enabled"></a>
+
+## `ads.interstitials.enabled`
+
+Schedules HLS Interstitials from `EXT-X-DATERANGE` tags. The default is `true`; when `false`, interstitial date ranges stay in the metadata but no break is scheduled.
+
+| Field | Value |
+|-------|-------|
+| Type | `boolean` |
+| Default | `true` |
+| Platforms | Linux, macOS, Windows, Android, Google TV, iOS, iPadOS, tvOS, Web |
+| Mutability | Next load |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+
+<a id="ads.interstitials.lookahead_ms"></a>
+
+## `ads.interstitials.lookahead_ms`
+
+How far ahead of an HLS Interstitial its assets are resolved, in milliseconds. The default is 10000 and the supported range is 0 to 60000.
+
+| Field | Value |
+|-------|-------|
+| Type | `integer` |
+| Default | `10000` |
+| Range | `0` to `60000` |
+| Unit | `ms` |
+| Platforms | Linux, macOS, Windows, Android, Google TV, iOS, iPadOS, tvOS, Web |
+| Mutability | Live |
 | Audience | Integrator |
 | Stability | Experimental |
 | Since | 0.1.0 |
