@@ -261,7 +261,7 @@ export class LuxPlayer extends EventTarget {
   play(): Promise<void>;
   pause(): void;
   fastSeek(seconds: number): void;
-  canPlayType(type: string): 0 | 1 | 2;
+  canPlayType(type: string): "" | "maybe" | "probably";
   setSource(source: string): void;
   getSource(): string;
   getCurrentTime(): number;
