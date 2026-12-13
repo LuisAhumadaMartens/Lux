@@ -118,6 +118,54 @@ test("live edits update aliases, report contrast and round-trip on a prefixed si
   }
 });
 
+test("exports edits as a patch and changed token files, and rejects an unexportable shadow", async () => {
+  const page = await browser.newPage({ colorScheme: "dark" });
+  try {
+    await page.goto(url);
+    const patch = page.getByLabel("Patch against the shipped tokens");
+    const status = page.locator("#export-status");
+    const copy = page.getByRole("button", { name: "Copy patch" });
+    assert.equal(await patch.inputValue(), "");
+    assert.equal(await copy.isDisabled(), true);
+    assert.equal(await page.locator("#export-downloads").isHidden(), true);
+
+    await page.getByText("Semantic · color", { exact: true }).click();
+    await page.getByLabel("color.accent.played", { exact: true }).fill("#ff8800");
+    assert.match(await status.innerText(), /^1 override ready\.$/);
+    const text = await patch.inputValue();
+    assert.match(text, /^diff --git a\/design\/tokens\/primitives\.tokens\.json b\//);
+    assert.match(text, /^\+\s+"hex": "#ff8800"$/m);
+    assert.match(text, /^\+\s+"\$value": "\{playground\.color\.accent\.played\.value\}",$/m);
+    const links = await page.locator("#export-files a").evaluateAll((anchors) =>
+      anchors.map((anchor) => anchor.download));
+    assert.deepEqual(links, ["lux-token-overrides.patch", "primitives.tokens.json", "semantic.tokens.json"]);
+    const exported = await page.locator("#export-files a").nth(1).evaluate(async (anchor) =>
+      (await fetch(anchor.href)).text());
+    assert.equal(JSON.parse(exported).playground.color.accent.played.value.$value.hex, "#ff8800");
+
+    await page.getByText("Component · player", { exact: true }).click();
+    await page.getByLabel("player.seekbar.track", { exact: true }).fill("#223344");
+    assert.match(await status.innerText(), /^2 overrides ready\.$/);
+    assert.equal(await page.locator("#export-files a").count(), 4);
+
+    await page.getByLabel("color.text.primary", { exact: true }).fill("#101010");
+    assert.match(await status.innerText(), /3 overrides ready\. \d+ contrast pairs? (is|are) below the minimum/);
+
+    await page.getByText("Semantic · elevation", { exact: true }).click();
+    await page.getByLabel("elevation.raised", { exact: true }).fill("none");
+    assert.match(await status.innerText(), /no DTCG form/);
+    assert.equal(await patch.inputValue(), "");
+    assert.equal(await copy.isDisabled(), true);
+
+    await page.getByRole("button", { name: "Reset overrides", exact: true }).click();
+    assert.equal(await patch.inputValue(), "");
+    assert.equal(await page.locator("#export-downloads").isHidden(), true);
+    assert.match(await status.innerText(), /Edit a token to export it/);
+  } finally {
+    await page.close();
+  }
+});
+
 test("packaged Wasm preview plays captions, opens settings and renders a playback error", {
   skip: engine === null && "Set LUX_PLAYGROUND_ENGINE to a single-threaded Wasm release",
 }, async () => {
