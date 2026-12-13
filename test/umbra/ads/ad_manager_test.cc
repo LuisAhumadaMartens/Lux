@@ -436,5 +436,220 @@ TEST_F(AdManagerTest, EmptyPodCompletesWithoutPausingContent) {
   EXPECT_TRUE(errors.empty());
 }
 
+class AdRestrictionTest : public AdManagerTest {
+ protected:
+  void SetUp() override {
+    options.on_restriction = [this](const AdRestrictionEvent& event) {
+      restrictions.push_back(event);
+    };
+    ResetManager();
+    provider.complete_on_advance = false;
+  }
+
+  void EnterBreak(AdBreak ad_break, int64_t offset_seconds) {
+    ad_break.offset = {.kind = OffsetKind::kAbsolute,
+                       .value = static_cast<double>(offset_seconds)};
+    SetBreaks({std::move(ad_break)});
+    manager->StartContent(penumbra::MediaTime::Zero());
+    manager->OnContentTime(penumbra::MediaTime::FromSeconds(offset_seconds - 1),
+                           penumbra::MediaTime::FromSeconds(offset_seconds),
+                           penumbra::MediaTime::FromSeconds(offset_seconds));
+    ASSERT_TRUE(manager->InAdBreak());
+  }
+
+  std::vector<AdRestrictionEvent> restrictions;
+};
+
+TEST_F(AdRestrictionTest, SkipRestrictedAdRejectsForwardSeekWithTypedEvent) {
+  AdBreak ad_break = Break("mid", {});
+  ad_break.restrict_skip = true;
+  EnterBreak(std::move(ad_break), 2);
+  content.position = penumbra::MediaTime::FromSeconds(2);
+  const SeekOutcome outcome = manager->Seek(
+      penumbra::MediaTime::FromSeconds(2), penumbra::MediaTime::FromSeconds(8),
+      penumbra::MediaTime::FromSeconds(3));
+  EXPECT_FALSE(outcome.accepted);
+  EXPECT_TRUE(outcome.queued_break_ids.empty());
+  EXPECT_EQ(content.position, penumbra::MediaTime::FromSeconds(2));
+  ASSERT_EQ(restrictions.size(), 1U);
+  EXPECT_EQ(restrictions[0].kind, RestrictionKind::kSeekDuringAd);
+  EXPECT_EQ(restrictions[0].break_id, "mid");
+  EXPECT_EQ(restrictions[0].ad_id, "mid-ad");
+  EXPECT_TRUE(manager->InAdBreak());
+}
+
+TEST_F(AdRestrictionTest, SkipRestrictedAdAllowsBackwardSeek) {
+  AdBreak ad_break = Break("mid", {});
+  ad_break.restrict_skip = true;
+  EnterBreak(std::move(ad_break), 2);
+  const SeekOutcome outcome = manager->Seek(
+      penumbra::MediaTime::FromSeconds(2), penumbra::MediaTime::FromSeconds(1),
+      penumbra::MediaTime::FromSeconds(3));
+  EXPECT_TRUE(outcome.accepted);
+  EXPECT_TRUE(restrictions.empty());
+  EXPECT_EQ(content.position, penumbra::MediaTime::FromSeconds(1));
+}
+
+TEST_F(AdRestrictionTest, SkipRestrictedAdRejectsRatesAboveOne) {
+  AdBreak ad_break = Break("mid", {});
+  ad_break.restrict_skip = true;
+  EnterBreak(std::move(ad_break), 2);
+  EXPECT_FALSE(manager->AllowRate(2.0));
+  EXPECT_FALSE(manager->AllowRate(1.25));
+  EXPECT_TRUE(manager->AllowRate(1.0));
+  EXPECT_TRUE(manager->AllowRate(0.5));
+  ASSERT_EQ(restrictions.size(), 2U);
+  EXPECT_EQ(restrictions[0].kind, RestrictionKind::kRateDuringAd);
+  EXPECT_EQ(restrictions[1].break_id, "mid");
+}
+
+TEST_F(AdRestrictionTest, UnrestrictedAdAndContentAllowSeekAndRate) {
+  EXPECT_TRUE(manager->AllowRate(2.0));
+  EnterBreak(Break("mid", {}), 2);
+  EXPECT_TRUE(manager->AllowRate(2.0));
+  EXPECT_TRUE(manager
+                  ->Seek(penumbra::MediaTime::FromSeconds(2),
+                         penumbra::MediaTime::FromSeconds(8),
+                         penumbra::MediaTime::FromSeconds(3))
+                  .accepted);
+  EXPECT_TRUE(restrictions.empty());
+}
+
+TEST_F(AdRestrictionTest, RestrictionLiftsWhenTheBreakEnds) {
+  AdBreak ad_break = Break("mid", {});
+  ad_break.restrict_skip = true;
+  EnterBreak(std::move(ad_break), 2);
+  provider.complete_on_advance = true;
+  manager->Tick(penumbra::MediaTime::FromSeconds(3));
+  ASSERT_FALSE(manager->InAdBreak());
+  EXPECT_TRUE(manager->AllowRate(2.0));
+  EXPECT_TRUE(manager
+                  ->Seek(penumbra::MediaTime::FromSeconds(3),
+                         penumbra::MediaTime::FromSeconds(8),
+                         penumbra::MediaTime::FromSeconds(4))
+                  .accepted);
+  EXPECT_TRUE(restrictions.empty());
+}
+
+TEST_F(AdRestrictionTest, SeekOverTwoBreaksPlaysOnlyTheLaterOne) {
+  const AdBreak first =
+      Break("first", {.kind = OffsetKind::kAbsolute, .value = 2.0});
+  const AdBreak second =
+      Break("second", {.kind = OffsetKind::kAbsolute, .value = 4.0});
+  SetBreaks({first, second});
+  manager->StartContent(penumbra::MediaTime::Zero());
+  const SeekOutcome outcome = manager->Seek(
+      penumbra::MediaTime::FromSeconds(1), penumbra::MediaTime::FromSeconds(6),
+      penumbra::MediaTime::FromSeconds(1));
+  EXPECT_TRUE(outcome.accepted);
+  EXPECT_EQ(outcome.queued_break_ids, (std::vector<std::string>{"second"}));
+  EXPECT_EQ(provider.prepared, (std::vector<std::string>{"second"}));
+  provider.complete_on_advance = true;
+  manager->Tick(penumbra::MediaTime::FromSeconds(2));
+  EXPECT_FALSE(manager->InAdBreak());
+  EXPECT_EQ(content.position, penumbra::MediaTime::FromSeconds(6));
+  EXPECT_EQ(provider.prepared, (std::vector<std::string>{"second"}));
+}
+
+TEST_F(AdRestrictionTest,
+       JumpRestrictedBreakIsPlayedEvenWhenPolicyWouldSkipIt) {
+  AdBreak first = Break("first", {.kind = OffsetKind::kAbsolute, .value = 2.0});
+  first.restrict_jump = true;
+  const AdBreak second =
+      Break("second", {.kind = OffsetKind::kAbsolute, .value = 4.0});
+  SetBreaks({first, second});
+  manager->StartContent(penumbra::MediaTime::Zero());
+  const SeekOutcome outcome = manager->Seek(
+      penumbra::MediaTime::FromSeconds(1), penumbra::MediaTime::FromSeconds(6),
+      penumbra::MediaTime::FromSeconds(1));
+  EXPECT_EQ(outcome.queued_break_ids,
+            (std::vector<std::string>{"first", "second"}));
+  provider.complete_on_advance = true;
+  manager->Tick(penumbra::MediaTime::FromSeconds(2));
+  manager->Tick(penumbra::MediaTime::FromSeconds(3));
+  EXPECT_EQ(provider.prepared, (std::vector<std::string>{"first", "second"}));
+  EXPECT_FALSE(manager->InAdBreak());
+  EXPECT_EQ(content.position, penumbra::MediaTime::FromSeconds(6));
+}
+
+TEST_F(AdRestrictionTest, JumpRestrictedBreakIgnoresNoneSeekPolicy) {
+  options.seek_policy = SeekPolicy::kNone;
+  ResetManager();
+  AdBreak ad_break =
+      Break("gate", {.kind = OffsetKind::kAbsolute, .value = 2.0});
+  ad_break.restrict_jump = true;
+  SetBreaks({ad_break});
+  manager->StartContent(penumbra::MediaTime::Zero());
+  const SeekOutcome outcome = manager->Seek(
+      penumbra::MediaTime::FromSeconds(1), penumbra::MediaTime::FromSeconds(6),
+      penumbra::MediaTime::FromSeconds(1));
+  EXPECT_EQ(outcome.queued_break_ids, (std::vector<std::string>{"gate"}));
+  EXPECT_TRUE(manager->InAdBreak());
+}
+
+TEST_F(AdRestrictionTest, MarkersFollowTimelineOccupiesAndStyle) {
+  AdBreak point = Break("point", {.kind = OffsetKind::kAbsolute, .value = 2.0});
+  AdBreak range = Break("range", {.kind = OffsetKind::kAbsolute, .value = 5.0});
+  range.timeline_occupies = TimelineOccupies::kRange;
+  range.timeline_style = TimelineStyle::kPrimary;
+  range.scheduled_duration = penumbra::TimeDelta::FromSeconds(30);
+  AdBreak open_range =
+      Break("open", {.kind = OffsetKind::kAbsolute, .value = 8.0});
+  open_range.timeline_occupies = TimelineOccupies::kRange;
+  point.scheduled_duration = penumbra::TimeDelta::FromSeconds(10);
+  SetBreaks({range, open_range, point});
+  const std::vector<AdMarker> markers = manager->Markers();
+  ASSERT_EQ(markers.size(), 3U);
+  EXPECT_EQ(markers[0].break_id, "point");
+  EXPECT_EQ(markers[0].start, penumbra::MediaTime::FromSeconds(2));
+  EXPECT_EQ(markers[0].occupies, TimelineOccupies::kPoint);
+  EXPECT_FALSE(markers[0].duration.is_finite());
+  EXPECT_EQ(markers[0].style, TimelineStyle::kHighlight);
+  EXPECT_EQ(markers[1].break_id, "range");
+  EXPECT_EQ(markers[1].occupies, TimelineOccupies::kRange);
+  EXPECT_EQ(markers[1].style, TimelineStyle::kPrimary);
+  EXPECT_EQ(markers[1].duration, penumbra::TimeDelta::FromSeconds(30));
+  EXPECT_FALSE(markers[2].duration.is_finite());
+  EXPECT_FALSE(markers[2].played);
+}
+
+TEST_F(AdRestrictionTest, MarkersReportPlayedBreaks) {
+  SetBreaks({Break("pre", {.kind = OffsetKind::kStart})});
+  provider.complete_on_advance = true;
+  manager->StartContent(penumbra::MediaTime::Zero());
+  manager->Tick(penumbra::MediaTime::FromSeconds(1));
+  const std::vector<AdMarker> markers = manager->Markers();
+  ASSERT_EQ(markers.size(), 1U);
+  EXPECT_TRUE(markers[0].played);
+}
+
+TEST(AdManifestBridgeTest, InterstitialRestrictionsAndTimelineReachTheBreak) {
+  umbra::manifest::AdBreak cue;
+  cue.id = "interstitial";
+  cue.start = penumbra::MediaTime::FromSeconds(5);
+  cue.duration = penumbra::TimeDelta::FromSeconds(15);
+  umbra::manifest::HlsInterstitial interstitial;
+  interstitial.restrict_skip = true;
+  interstitial.restrict_jump = true;
+  interstitial.timeline_occupies =
+      umbra::manifest::InterstitialTimelineOccupies::kRange;
+  interstitial.timeline_style =
+      umbra::manifest::InterstitialTimelineStyle::kPrimary;
+  cue.interstitial = interstitial;
+  const std::optional<AdBreak> ad_break = FromManifestCue(cue);
+  ASSERT_TRUE(ad_break.has_value());
+  EXPECT_TRUE(ad_break->restrict_skip);
+  EXPECT_TRUE(ad_break->restrict_jump);
+  EXPECT_EQ(ad_break->timeline_occupies, TimelineOccupies::kRange);
+  EXPECT_EQ(ad_break->timeline_style, TimelineStyle::kPrimary);
+
+  cue.interstitial.reset();
+  const std::optional<AdBreak> plain = FromManifestCue(cue);
+  ASSERT_TRUE(plain.has_value());
+  EXPECT_FALSE(plain->restrict_skip);
+  EXPECT_FALSE(plain->restrict_jump);
+  EXPECT_EQ(plain->timeline_occupies, TimelineOccupies::kPoint);
+}
+
 }
 }
