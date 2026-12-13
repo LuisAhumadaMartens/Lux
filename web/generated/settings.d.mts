@@ -19,6 +19,8 @@ export interface LuxSettingValues {
   "ads.ima.debug.enabled": boolean;
   "ads.ima.locale": string;
   "ads.ima.ppid": string;
+  "ads.interstitials.enabled": boolean;
+  "ads.interstitials.lookahead_ms": number;
   "ads.media.max_bitrate_kbps": number;
   "ads.media.preferred_delivery": "progressive" | "streaming" | "any";
   "ads.prefetch_lead_ms": number;

@@ -103,6 +103,16 @@
       "type": "string",
       "url": "reference/settings/ads/#ads.ima.ppid"
     },
+    "ads.interstitials.enabled": {
+      "default": true,
+      "type": "boolean",
+      "url": "reference/settings/ads/#ads.interstitials.enabled"
+    },
+    "ads.interstitials.lookahead_ms": {
+      "default": 10000,
+      "type": "integer",
+      "url": "reference/settings/ads/#ads.interstitials.lookahead_ms"
+    },
     "ads.media.max_bitrate_kbps": {
       "default": 0,
       "type": "integer",
