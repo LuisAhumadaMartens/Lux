@@ -9,7 +9,7 @@ The same keys are available to tools as `index.json` in this directory.
 | Namespace | Settings | Deprecated |
 |-----------|----------|------------|
 | [abr](abr.md) | 10 | 0 |
-| [ads](ads.md) | 24 | 0 |
+| [ads](ads.md) | 26 | 0 |
 | [audio](audio.md) | 4 | 0 |
 | [buffer](buffer.md) | 6 | 0 |
 | [dash](dash.md) | 3 | 0 |
