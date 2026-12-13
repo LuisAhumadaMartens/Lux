@@ -41,17 +41,36 @@ a source. It keeps one open window, which starts where the previous sample ended
 | Call | Effect |
 |---|---|
 | `OnBytes(transfer, bytes, arrival)` | Adds the bytes to the window. A transfer seen for the first time is busy from `arrival`. |
-| `OnComplete(transfer, timing)` | The transfer is busy from the earlier of its response start and its first chunk, never before the window start, until its completion. When the window holds at least the minimum, it closes. A closed window becomes a sample once every transfer that had delivered bytes into it has completed or been abandoned. |
+| `OnComplete(transfer, timing)` | The transfer is busy over its network interval when the transport reports one of positive length. Otherwise it is busy from the earlier of its response start and its first chunk, never before the window start, until its completion. When the window holds at least the minimum, it closes as described below. |
 | `OnComplete` with `cache_hit` | The transfer's bytes leave the open window and every closed window that holds them, and it adds no busy time to any of them. |
 | `OnAbandoned(transfer, at)` | The transfer is busy until `at`. Its bytes stay, because they crossed the link. It no longer holds a closed window back. |
 | `Reset()` | A new load. |
+
+How a window closes depends on what the chunk times mean.
+
+- **Exact chunk times.** The window closes at the completion. A transfer that is still active has its bytes so far
+  in the sample and is busy until that moment; what it delivers later belongs to the next window. The closed window
+  becomes a sample once every transfer that had delivered bytes into it has completed or been abandoned.
+- **Whole transfers.** A transfer with a network interval, or one whose transport flags `coarse_timing`, says nothing
+  reliable about when each chunk crossed the link: a page that was busy hands over in one burst what the network
+  took seconds to deliver. Such a transfer is measured as a whole. The window waits for the transfers that have
+  already delivered bytes into it, then closes with the completed transfers only, at the latest end among their
+  intervals. A transfer that started delivering during the wait joins the sample if it has finished by then, and
+  otherwise keeps its bytes for the next window.
+
+A whole transfer whose interval begins before the window start keeps only the share of its bytes that matches the
+part of its interval inside the window, as if it had crossed the link at a constant rate. The rest crossed during
+time that an earlier sample already covers, so it is discarded. A body that the network finished before the window
+start contributes nothing, however late the page read it. Counting those bytes against the short time in which the
+page drained them would report a link far faster than the real one.
 
 Invariants:
 
 - **M1.** Busy time is the length of the union of the transfers' busy intervals inside the window. Overlap is
   counted once.
 - **M2.** Every byte reported by `OnBytes` is in exactly one sample or still pending, unless its transfer was a
-  cache hit or the meter was reset. The transport reports a cache hit only when the transfer completes, so a sample
+  cache hit, the meter was reset, or the byte belongs to a whole transfer and crossed the link before the window
+  start. The transport reports a cache hit only when the transfer completes, so a sample
   is released only when no transfer that contributed bytes to it is still active. A cache hit that completes
   late takes its bytes and its busy time out of the window that held them, and a window that falls below the
   minimum after that joins the next one.
@@ -151,7 +170,7 @@ discards.
 | Calibrated BOLA, the throughput floor and an unknown buffer level | On `main`; the simulator baseline moved (see "Simulator effect") | #1042 |
 | Fetch window at the playhead plus the forward goal; buffer level as defined | On `main` | #1043 |
 | The source reports deliveries; the state machine accounts them into the player's statistics | On `main` (see "Where deliveries come from") | #1044 |
-| Web transport timing from Resource Timing | Not started | #1045 |
+| Web transport timing from Resource Timing | The link meter uses the network interval when available (see [web networking](web-networking.md)) | #1045 |
 | ABR simulator scenarios and a browser check of the demo presets | Not started | #1046 |
 
 Two defects found by the same browser runs are tracked separately: an automatic switch that leaves a hole of one or
