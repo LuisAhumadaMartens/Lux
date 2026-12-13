@@ -166,8 +166,9 @@ posts.
   For the desktop H.264/AAC cases, run the same command with `LUX_BROWSER` set to `chromium`, `chrome`, `msedge`,
   `firefox` or `webkit`. Install the selected browser with `pnpm exec playwright install <browser>`.
   Set `LUX_MSE_TRACE_DIR` to retain a Playwright trace for each failing desktop MSE fixture.
-  The selected Playwright browser needs H.264/AAC MSE support. The four cases cover progressive MP4, HLS TS,
-  HLS fMP4, and DASH. Each checks that the unmuted element calls `play()` during the trusted click, plays multiple
+  The selected Playwright browser needs H.264/AAC MSE support. The six cases cover progressive MP4, HLS TS,
+  HLS fMP4, DASH, a Matroska file and an ADTS stream. The last two reach MSE only through the engine's own demuxers
+  and fragmented MP4 muxer, and the ADTS case buffers one audio track and no video. Each checks that the unmuted element calls `play()` during the trusted click, plays multiple
   frames, buffers the expected tracks and reaches `ended` in both the element and Lux. The HLS TS case also checks
   that the browser's audio and video buffers retain the transport stream's relative timing. The adaptive clips are
   synthetic test patterns and a tone, with B-frames and the AAC priming frame ahead of the first picture. To
