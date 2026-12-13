@@ -150,11 +150,9 @@ std::unique_ptr<Player> PlayerFixture::CreateWithSettings(
     return std::make_unique<pipeline::test::FakeSampleSource>(source_);
   };
   dependencies.load_text_track =
-      [](const std::string&, size_t,
-         const internal::TextPayloadCallback& callback) {
-        callback(
-            std::string("WEBVTT\n\n00:00:01.000 --> 00:00:02.000\n"
-                        "A subtitle\n"));
+      [this](const std::string&, size_t,
+             const internal::TextPayloadCallback& callback) {
+        callback(text_track_payload_);
       };
   return internal::PlayerAccess::Create(std::move(options), control_,
                                         std::move(dependencies));
