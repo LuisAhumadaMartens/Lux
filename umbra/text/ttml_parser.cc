@@ -12,6 +12,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -22,12 +23,14 @@
 #include "absl/status/statusor.h"
 #include "absl/strings/ascii.h"
 #include "absl/strings/charconv.h"
+#include "absl/strings/escaping.h"
 #include "absl/strings/match.h"
 #include "umbra/base/error_catalogue.h"
 #include "umbra/base/status.h"
 #include "umbra/base/url_redactor.h"
 #include "umbra/base/xml_character_reference.h"
 #include "umbra/player/text_track.h"
+#include "umbra/text/png_decoder.h"
 
 namespace umbra::text {
 namespace {
@@ -1438,7 +1441,77 @@ constexpr std::size_t kMaxRunsPerNode = 4;
 struct EmitState {
   std::size_t next_id = 0;
   std::size_t emitted_runs = 0;
+  std::size_t bitmap_bytes = 0;
+  std::map<std::string, const Node*, std::less<>> embedded_images;
+  std::map<std::string, std::optional<PngImage>, std::less<>> decoded_images;
 };
+
+void IndexEmbeddedImages(const Node& root, EmitState* state) {
+  std::vector<std::pair<const Node*, bool>> nodes{{&root, false}};
+  while (!nodes.empty()) {
+    const auto [node, in_metadata] = nodes.back();
+    nodes.pop_back();
+    if (in_metadata && LocalName(node->name) == "image") {
+      const std::string id = Attribute(*node, "id");
+      if (!id.empty()) {
+        state->embedded_images.emplace(id, node);
+      }
+    }
+    const bool child_in_metadata = LocalName(node->name) == "metadata";
+    for (const Node& child : node->children) {
+      nodes.emplace_back(&child, child_in_metadata);
+    }
+  }
+}
+
+std::optional<PngImage> DecodeEmbeddedImage(const Node& node,
+                                            PngDecoder decoder) {
+  if (!absl::EqualsIgnoreCase(Attribute(node, "imageType"), "png")) {
+    return std::nullopt;
+  }
+  const std::string encoding = Attribute(node, "encoding");
+  if (!encoding.empty() && !absl::EqualsIgnoreCase(encoding, "base64")) {
+    return std::nullopt;
+  }
+  std::string bytes;
+  if (!absl::Base64Unescape(node.text_segments.front(), &bytes)) {
+    return std::nullopt;
+  }
+  auto image = decoder(std::span(
+      reinterpret_cast<const std::uint8_t*>(bytes.data()), bytes.size()));
+  return image.ok() ? std::optional<PngImage>(std::move(*image)) : std::nullopt;
+}
+
+const PngImage* ResolveImage(std::string_view reference,
+                             const TtmlParserOptions& options,
+                             EmitState* state) {
+  const auto cached = state->decoded_images.find(reference);
+  if (cached != state->decoded_images.end()) {
+    return cached->second.has_value() ? &*cached->second : nullptr;
+  }
+  std::optional<PngImage> decoded;
+  const PngDecoder decoder = options.png_decoder != nullptr
+                                 ? options.png_decoder
+                                 : DefaultPngDecoder();
+  if (decoder != nullptr && reference.starts_with('#')) {
+    const auto embedded = state->embedded_images.find(reference.substr(1));
+    if (embedded != state->embedded_images.end()) {
+      decoded = DecodeEmbeddedImage(*embedded->second, decoder);
+    }
+  } else if (const auto external = options.images.find(reference);
+             decoder != nullptr && external != options.images.end()) {
+    auto image = decoder(std::span(
+        reinterpret_cast<const std::uint8_t*>(external->second.data()),
+        external->second.size()));
+    if (image.ok()) {
+      decoded = std::move(*image);
+    }
+  }
+  const auto inserted =
+      state->decoded_images.emplace(std::string(reference), std::move(decoded));
+  return inserted.first->second.has_value() ? &*inserted.first->second
+                                            : nullptr;
+}
 
 std::vector<double> SliceBoundaries(const std::vector<TextFragment>& fragments,
                                     double begin, double end) {
@@ -1629,6 +1702,85 @@ absl::Status EmitParagraph(const Node& node, const Timing& timing,
                     options, state);
 }
 
+absl::Status EmitImage(const Node& node, const Timing& timing,
+                       TtmlDocument* document, const TtmlParserOptions& options,
+                       const StyleResolver& styles, EmitState* state,
+                       const std::string& region,
+                       const std::optional<std::string_view>& origin,
+                       const RegionMap& regions) {
+  const std::string reference = Attribute(node, "backgroundImage");
+  if (reference.empty() ||
+      (timing.end.has_value() && *timing.end < timing.begin)) {
+    return absl::OkStatus();
+  }
+  double begin = timing.begin;
+  auto end = timing.end.has_value() ? timing.end : options.implicit_end;
+  std::array extent{100.0, 100.0};
+  std::optional<std::string_view> region_origin;
+  const auto found = regions.find(region);
+  if (found != regions.end()) {
+    if (found->second.style.display_none == true) {
+      return absl::OkStatus();
+    }
+    extent = found->second.extent.value_or(extent);
+    region_origin = found->second.style.origin;
+    const Timing& region_timing = found->second.timing;
+    begin = std::max(begin, region_timing.begin);
+    if (region_timing.end.has_value() &&
+        (!end.has_value() || *region_timing.end < *end)) {
+      end = region_timing.end;
+    }
+  }
+  if (!end.has_value()) {
+    return Invalid("TTML image has no resolved end time");
+  }
+  const ParagraphWindow window{
+      .begin = begin,
+      .sample_time_offset = options.sample_time_offset,
+      .clipped = found != regions.end() || !timing.end.has_value()};
+  if (window.Skips(*end)) {
+    return absl::OkStatus();
+  }
+  if (!window.IsFinite(*end)) {
+    return Invalid("invalid TTML timing expression");
+  }
+  if (begin >= *end) {
+    return absl::OkStatus();
+  }
+  const PngImage* image = ResolveImage(reference, options, state);
+  if (image == nullptr) {
+    return absl::OkStatus();
+  }
+  if (document->text_cues.size() + document->bitmap_cues.size() >=
+      options.max_cues) {
+    return Invalid("TTML cue count limit exceeded");
+  }
+  if (image->rgba.size() > options.max_bitmap_bytes - state->bitmap_bytes) {
+    return Invalid("TTML bitmap byte limit exceeded");
+  }
+  state->bitmap_bytes += image->rgba.size();
+  player::BitmapCue cue;
+  cue.id = ++state->next_id;
+  cue.start_time = begin + options.sample_time_offset;
+  cue.end_time = *end + options.sample_time_offset;
+  cue.rgba = image->rgba;
+  cue.width = image->width;
+  cue.height = image->height;
+  cue.has_region = true;
+  const auto cue_origin = origin.has_value() ? origin : region_origin;
+  if (cue_origin.has_value()) {
+    if (const auto resolved = styles.ResolveOrigin(*cue_origin);
+        resolved.has_value()) {
+      cue.region_x_percent = (*resolved)[0];
+      cue.region_y_percent = (*resolved)[1];
+    }
+  }
+  cue.region_width_percent = std::min(extent[0], 100.0 - cue.region_x_percent);
+  cue.region_height_percent = std::min(extent[1], 100.0 - cue.region_y_percent);
+  document->bitmap_cues.push_back(std::move(cue));
+  return absl::OkStatus();
+}
+
 absl::Status Walk(const Node& node, const Timing& parent,
                   TtmlDocument* document, const TtmlParserOptions& options,
                   const StyleResolver& styles, EmitState* state,
@@ -1674,6 +1826,13 @@ absl::Status Walk(const Node& node, const Timing& parent,
     return EmitParagraph(node, timing, document, options, styles, state, region,
                          language, preserve, content_style, resolved.origin,
                          regions, visible);
+  }
+  if (name == "div" && visible) {
+    absl::Status status = EmitImage(node, timing, document, options, styles,
+                                    state, region, resolved.origin, regions);
+    if (!status.ok()) {
+      return status;
+    }
   }
   for (const Node& child : node.children) {
     absl::Status status =
@@ -1738,6 +1897,7 @@ absl::StatusOr<TtmlDocument> ParseTtml(std::string_view document,
     return status;
   }
   EmitState state;
+  IndexEmbeddedImages(*root, &state);
   status = Walk(*root, *timing, &result, options, styles, &state, {}, {}, false,
                 {}, regions, true);
   if (!status.ok()) {

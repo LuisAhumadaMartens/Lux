@@ -82,8 +82,8 @@ The same style precedence applies to static [`tts:display`](https://www.w3.org/T
 paragraphs and spans assigned to a hidden region. An explicit `auto` can override a style reference on the same element.
 A hidden ancestor still suppresses its descendants. The parser removes hidden spans before collapsing whitespace
 and continues to validate timing and style references.
-Language and paragraph region references inherit from content ancestors. Laying out spans in separate visible regions,
-representing the complete IMSC style tree, and decoding embedded PNG images remain open.
+Language and paragraph region references inherit from content ancestors. Laying out spans in separate visible regions
+and representing the complete IMSC style tree remain open.
 A paragraph is one cue unless its spans or line breaks have their own timing. Each time a span starts or stops
 inside the paragraph, the parser starts a new cue with the text that is active over that interval, so a paragraph of
 timed words becomes one cue for each step. These cues share the paragraph's region and placement, keep its alignment and
@@ -121,6 +121,37 @@ Style animations remain unsupported.
 Inherited `xml:space` controls paragraph whitespace: `default` collapses XML whitespace across inline spans and
 removes it at paragraph and explicit line boundaries, while `preserve` retains it, including line feeds. A nested
 `default` resets an inherited `preserve`. Literal XML line endings are normalised before text processing.
+
+## Image profile
+
+A `div` with `smpte:backgroundImage` becomes a `BitmapCue`. The reference is either `#id`, which names a `smpte:image`
+(or TTML2 `image`) element under `metadata` whose text is Base64 and whose `imageType` is `PNG`, or any other string,
+which the caller resolves through `TtmlParserOptions::images`. Sidecar loading supplies embedded images only. The
+`stpp` path, whose images arrive as subsamples, does not supply any yet. A reference that cannot be resolved, an
+image of another type or encoding, and a PNG that fails to decode produce no cue, and the document's text cues
+are kept. The interval follows the same rules as a paragraph: the `div` timing intersected with its region's timing,
+shifted by the sample offset, and an empty interval produces no cue.
+
+The cue records its region as `region_x_percent`, `region_y_percent`, `region_width_percent` and
+`region_height_percent`, in percentages of the root container. The origin comes from the `div` or its region and is
+`0 0` when neither supplies one. The extent comes from the region and defaults to the whole container, and the
+parser clips both to the container. Drawing the bitmap into that rectangle belongs to the renderers and is not done
+yet, and the caption frame projection does not carry the new fields.
+Each document keeps its decoded bitmaps within `max_bitmap_bytes` (64 MiB by default) and counts them against
+`max_cues`.
+
+`umbra/text/png_decoder.cc` is the decoder, and `TtmlParserOptions::png_decoder` can replace it. The Wasm builds link a
+stub in its place, so documents with images keep their text cues and produce no bitmap cues there: the decoder costs
+about 5,000 Brotli bytes, which the Wasm budget cannot absorb, and a browser has its own PNG decoder for the web layer
+to use. The decoder is internal, has no dependencies and implements what the
+IMSC image profile needs: all PNG colour types and bit depths, `PLTE` and `tRNS`, Adam7 interlacing, and its own
+inflate, with CRC and Adler-32 checks. It rejects unknown critical chunks, dimensions above its limits (8192 by
+8192 and 8,388,608 pixels by default), streams that do not fill the image exactly and streams that exceed it, and
+it never reads or writes outside its buffers. Colour spaces, gamma and 16-bit depth are not applied: samples
+scale to eight bits and the result is straight-alpha RGBA. `png_decoder_fuzzer` covers it, and the unit tests decode
+the fixtures under `test/umbra/text/png` and compare each with the pixels that `generate_fixtures.py` wrote beside it,
+including one [W3C IMSC1 image](https://github.com/w3c/imsc-tests/tree/b7f88fee6a181126931a254408440f38d8985224/imsc1/ttml/altText)
+whose reference pixels come from Python's `zlib`. The W3C licence sits in that directory. Truncation at every length and thousands of seeded mutations must be rejected or decoded without a fault.
 
 The parser has unit tests for offset timing, frame and tick rates, sample offsets, document and depth limits, and
 external-entity and billion-laughs rejection. `ttml_parser_fuzzer` runs arbitrary byte inputs through the same
@@ -164,4 +195,4 @@ rejects them without one. Vectors that rely on `set` animation (`DocumentExample
 `MediaSeqTiming007`) and on regions assigned to spans (`nested-region-001`) are not part of the corpus because the
 parser supports neither.
 
-Full IMSC structure, `set` animation, region geometry beyond origins, and the image profile remain open.
+Full IMSC structure, `set` animation, and region geometry beyond origins and extents remain open.
