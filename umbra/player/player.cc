@@ -37,6 +37,7 @@
 #include "umbra/observability/evidence_log.h"
 #include "umbra/observability/metrics.h"
 #include "umbra/observability/statistics_model.h"
+#include "umbra/observability/trace.h"
 #include "umbra/pipeline/buffer_manager.h"
 #include "umbra/pipeline/cmcd_options.h"
 #include "umbra/pipeline/event_queue.h"
@@ -682,6 +683,11 @@ class Player::Impl {
     if (options.on_events_available) {
       machine_.Events().SetNotifyHook(std::move(options.on_events_available));
     }
+    if (const std::uint32_t mask =
+            trace_category_mask_.load(std::memory_order_relaxed);
+        mask != 0) {
+      observability::SetTraceCategoryMask(mask);
+    }
     ScheduleEvidenceDrain(absl::ZeroDuration());
     settings_.SetChangeHandler([this, alive = std::weak_ptr<int>(alive_)](
                                    std::string_view key,
@@ -1314,6 +1320,7 @@ class Player::Impl {
             std::memory_order_relaxed);
       } else {
         trace_category_mask_.store(mask, std::memory_order_relaxed);
+        observability::SetTraceCategoryMask(mask);
       }
       return;
     }

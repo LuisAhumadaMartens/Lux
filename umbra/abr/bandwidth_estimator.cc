@@ -11,6 +11,7 @@
 #include "absl/time/time.h"
 #include "absl/types/span.h"
 #include "umbra/observability/metrics.h"
+#include "umbra/observability/trace.h"
 #include "umbra/settings/settings_keys.h"
 #include "umbra/settings/store.h"
 
@@ -158,6 +159,8 @@ class DualEwmaBandwidthEstimator final : public BandwidthEstimator {
       ttfb_ms_ += ttfb_alpha * (sample_ttfb_ms - ttfb_ms_);
     }
     ++sample_count_;
+    LUX_TRACE_COUNTER(kAbr, "bandwidth_estimate_bps",
+                      GetEstimate().bandwidth_bps);
     observability::ReportMetric(observability::BandwidthEstimateMetric{
         .bandwidth_bps = GetEstimate().bandwidth_bps,
         .ttfb_ms = GetEstimate().ttfb_ms,

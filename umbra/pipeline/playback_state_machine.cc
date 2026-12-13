@@ -27,14 +27,17 @@
 #include "penumbra/interface/player.h"
 #include "penumbra/interface/port.h"
 #include "penumbra/interface/port_types.h"
+#include "penumbra/interface/rational.h"
 #include "penumbra/interface/stream_info.h"
 #include "penumbra/interface/task_runner.h"
 #include "umbra/base/error_catalogue.h"
 #include "umbra/base/error_detail.h"
 #include "umbra/base/status.h"
 #include "umbra/demux/demuxer.h"
+#include "umbra/observability/category.h"
 #include "umbra/observability/evidence_format.h"
 #include "umbra/observability/metrics.h"
+#include "umbra/observability/trace.h"
 #include "umbra/pipeline/buffer_manager.h"
 #include "umbra/pipeline/media_events.h"
 #include "umbra/pipeline/memory_profile.h"
@@ -52,6 +55,30 @@ namespace umbra::pipeline {
 namespace {
 
 constexpr absl::Duration kStopRetryDelay = absl::Milliseconds(10);
+
+std::int64_t SampleFlowId(std::uint32_t track_id,
+                          const penumbra::EncodedSample& sample) {
+  const std::optional<penumbra::MediaTime> time =
+      penumbra::ToMediaTime(sample.pts, penumbra::Rounding::kNearest);
+  const std::int64_t micros =
+      time.has_value() && time->is_finite() ? time->InMicroseconds() : 0;
+  return (static_cast<std::int64_t>(track_id) << 40) ^ micros;
+}
+
+void TraceSampleFlows(std::uint32_t track_id,
+                      std::span<const penumbra::EncodedSample> samples,
+                      bool begin) {
+  if (!observability::TraceEnabled(observability::Category::kDemux)) {
+    return;
+  }
+  for (const penumbra::EncodedSample& sample : samples) {
+    if (begin) {
+      LUX_TRACE_FLOW_BEGIN(kDemux, "sample", SampleFlowId(track_id, sample));
+    } else {
+      LUX_TRACE_FLOW_STEP(kDemux, "sample", SampleFlowId(track_id, sample));
+    }
+  }
+}
 
 base::ErrorDetail MakeDetail(base::ErrorCode code,
                              std::map<std::string, std::string> context = {}) {
@@ -1235,6 +1262,13 @@ void PlaybackStateMachine::Reevaluate() {
   }
   RefreshPosition();
   const ReadyState target = ComputeReadyState();
+  if (observability::TraceEnabled(observability::Category::kBuffer)) {
+    const std::int64_t ahead_ms =
+        store_.Ahead(position_).InMicroseconds() / 1000;
+    if (std::exchange(traced_buffer_ahead_ms_, ahead_ms) != ahead_ms) {
+      LUX_TRACE_COUNTER(kBuffer, "buffer_ahead_ms", ahead_ms);
+    }
+  }
   const bool starved_before = buffer_starved_;
   const bool completes_seek =
       seeking_ && target >= ReadyState::kHaveCurrentData;
@@ -1260,6 +1294,10 @@ void PlaybackStateMachine::RefreshPosition() {
     return;
   }
   AccountDroppedFrames(*snapshot);
+  if (std::exchange(traced_frames_decoded_, snapshot->frames.decoded) !=
+      snapshot->frames.decoded) {
+    LUX_TRACE_COUNTER(kDecode, "frames_decoded", snapshot->frames.decoded);
+  }
   ObserveOutputConditions(snapshot->output);
   if (playback_ended_ || seeking_ || error_.has_value()) {
     return;
@@ -1276,6 +1314,9 @@ void PlaybackStateMachine::AccountDroppedFrames(
     const penumbra::PlaybackSnapshot& snapshot) {
   const uint64_t dropped = snapshot.frames.dropped;
   const uint64_t previous = std::exchange(port_dropped_frames_, dropped);
+  if (dropped != previous) {
+    LUX_TRACE_COUNTER(kRender, "frames_dropped", dropped);
+  }
   if (dropped > previous && config_.on_frames_dropped) {
     config_.on_frames_dropped(dropped - previous);
   }
@@ -1926,6 +1967,8 @@ void PlaybackStateMachine::OnSourceSamples(
     return;
   }
   track->requested -= samples.size();
+  LUX_TRACE(kDemux, "append_samples");
+  TraceSampleFlows(track_id, samples, true);
   if (store_.Replacing(track_id)) {
     if (!AppendReplacement(*track, std::move(samples), renditions)) {
       return;
@@ -2057,6 +2100,8 @@ bool PlaybackStateMachine::ServeGrant(TrackState& track) {
           change.index, change.bitrate));
     }
     track.grant = 0;
+    LUX_TRACE(kDecode, "write_samples");
+    TraceSampleFlows(track.track_id, samples, false);
     const absl::Status status = player_->WriteSamples(
         ticket_, track.track_id,
         std::span<const penumbra::EncodedSample>(samples));
