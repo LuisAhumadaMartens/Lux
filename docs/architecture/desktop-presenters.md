@@ -319,6 +319,11 @@ session created during decode. It requires at least one observed session and a t
 The HEVC and AV1 fixtures each used one hardware session on an Apple M5 Max with macOS 27.2. The Metal presenter
 imported all 24 frames per fixture.
 
+The offscreen Metal comparison also verifies hardware session use and checks both imported textures against the
+original decoder surface before comparing each rendered frame with the software decode. Headless `lux-cli` runs
+the same H.264, HEVC and AV1 fixtures, including the two 10-bit clips, and verifies that the chosen hardware
+decoder completes playback through the mapped surface path.
+
 [videotoolbox-hardware-property]: https://developer.apple.com/documentation/videotoolbox/kvtdecompressionpropertykey_usinghardwareacceleratedvideodecoder
 
 `LUX_DECODE_SPIKE_FIXTURE` accepts the absolute path of an H.264 file, so the same test runs on larger clips. These

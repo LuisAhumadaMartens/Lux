@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "../codec/fixtures.h"
+#include "absl/status/status.h"
 #include "fake_http_transport.h"
 #include "fake_stream_provider.h"
 #include "gtest/gtest.h"
@@ -257,6 +258,35 @@ Bytes BuildFragmentedMp4(VideoCodec codec, const std::vector<Frame>& frames) {
   return demux::test::BuildFragmented(spec).bytes;
 }
 
+class CaptionSourceSink final : public pipeline::SampleSink {
+ public:
+  void OnOpened(pipeline::SourceDescription value) override {
+    description = std::move(value);
+  }
+  void OnOpenFailed(base::ErrorDetail value) override {
+    error = std::move(value);
+  }
+  void OnDurationChanged(penumbra::MediaTime duration) override {
+    static_cast<void>(duration);
+  }
+  void OnSamples(penumbra::SeekTicket ticket, uint32_t track_id,
+                 std::vector<penumbra::EncodedSample> samples) override {
+    static_cast<void>(ticket);
+    static_cast<void>(track_id);
+    static_cast<void>(samples);
+  }
+  void OnEndOfStream(penumbra::SeekTicket ticket, uint32_t track_id) override {
+    static_cast<void>(ticket);
+    ended_track = track_id;
+  }
+  void OnSourceError(base::ErrorDetail value) override {
+    error = std::move(value);
+  }
+  std::optional<uint32_t> ended_track;
+  std::optional<pipeline::SourceDescription> description;
+  std::optional<base::ErrorDetail> error;
+};
+
 std::map<std::string, std::vector<TextCue>> DecodeCaptionTracks(
     Bytes bytes, const std::string& url, uint32_t track_id) {
   base::TestTaskEnvironment environment;
@@ -281,36 +311,7 @@ std::map<std::string, std::vector<TextCue>> DecodeCaptionTracks(
   if (routed == nullptr) {
     return {};
   }
-  class Sink final : public pipeline::SampleSink {
-   public:
-    void OnOpened(pipeline::SourceDescription value) override {
-      description = std::move(value);
-    }
-    void OnOpenFailed(base::ErrorDetail value) override {
-      error = std::move(value);
-    }
-    void OnDurationChanged(penumbra::MediaTime duration) override {
-      static_cast<void>(duration);
-    }
-    void OnSamples(penumbra::SeekTicket ticket, uint32_t track_id,
-                   std::vector<penumbra::EncodedSample> samples) override {
-      static_cast<void>(ticket);
-      static_cast<void>(track_id);
-      static_cast<void>(samples);
-    }
-    void OnEndOfStream(penumbra::SeekTicket ticket,
-                       uint32_t track_id) override {
-      static_cast<void>(ticket);
-      ended_track = track_id;
-    }
-    void OnSourceError(base::ErrorDetail value) override {
-      error = std::move(value);
-    }
-    std::optional<uint32_t> ended_track;
-    std::optional<pipeline::SourceDescription> description;
-    std::optional<base::ErrorDetail> error;
-  };
-  auto sink = std::make_shared<Sink>();
+  auto sink = std::make_shared<CaptionSourceSink>();
   EXPECT_TRUE(
       runner->PostTask([source = routed.get(), sink] { source->Open(sink); }));
   for (size_t attempt = 0; attempt < 60 && !sink->description && !sink->error;
@@ -369,6 +370,66 @@ std::map<std::string, std::vector<TextCue>> DecodeMp4TextTrack(
                              "fake://example.test/captions.mp4",
                              kMp4VideoTrack);
 }
+
+std::vector<TextCue> DecodeManifestText(
+    const std::string& url, std::string_view manifest,
+    std::map<std::string, std::string_view> resources) {
+  base::TestTaskEnvironment environment;
+  const auto runner =
+      environment.CreateSequencedTaskRunner(base::TaskPriority::kControl);
+  const auto redactor = std::make_shared<const base::UrlRedactor>();
+  auto provider = std::make_shared<source::test::FakeStreamProvider>(
+      Bytes(manifest.begin(), manifest.end()), true, true, 4096);
+  auto transport = std::make_shared<source::test::FakeHttpTransport>();
+  auto registry = std::make_shared<source::SchemeRegistry>();
+  EXPECT_TRUE(registry->RegisterByteStream(provider).ok());
+  auto resolver = std::make_shared<source::SourceResolver>(registry, redactor);
+  const TextTrackUrlLoader loader =
+      [&resources](const std::string& uri, size_t max_bytes,
+                   const TextPayloadCallback& callback) {
+        const auto response = resources.find(uri);
+        if (response == resources.end()) {
+          ADD_FAILURE() << "Unexpected subtitle request: " << uri;
+          callback(absl::NotFoundError(uri));
+          return;
+        }
+        const std::string_view body = response->second;
+        resources.erase(response);
+        EXPECT_LE(body.size(), max_bytes);
+        callback(std::string(body));
+      };
+  auto create =
+      CreateSourceResolver(resolver, runner, transport, redactor, loader);
+  TextTrackList tracks;
+  TextTrackRoutingOptions options;
+  options.cue_memory_budget_bytes = size_t{1024} * 1024;
+  options.max_payload_bytes = 4096;
+  auto routed = create(url, &tracks, options, {}, false, {},
+                       manifest::kDefaultDashMpdMaxBytes, {});
+  EXPECT_NE(routed, nullptr);
+  if (routed == nullptr) {
+    return {};
+  }
+  auto sink = std::make_shared<CaptionSourceSink>();
+  EXPECT_TRUE(
+      runner->PostTask([source = routed.get(), sink] { source->Open(sink); }));
+  environment.RunUntilIdle();
+  provider->StepAll();
+  environment.RunUntilIdle();
+  EXPECT_TRUE(resources.empty());
+  EXPECT_EQ(tracks.length(), 1U);
+  std::vector<TextCue> cues;
+  if (tracks.length() == 1U) {
+    const auto track = tracks.item(0);
+    EXPECT_EQ(track->kind(), TextTrackKind::kSubtitles);
+    EXPECT_EQ(track->label(), "English");
+    EXPECT_EQ(track->language(), "en");
+    cues = track->cues();
+  }
+  EXPECT_TRUE(runner->PostTask([source = routed.get()] { source->Close(); }));
+  environment.RunUntilIdle();
+  return cues;
+}
 }
 
 double CaptionFrameSeconds(Container container, size_t index) {
@@ -420,6 +481,38 @@ std::map<std::string, std::vector<TextCue>> DecodeMp4WebVtt(
         static_cast<uint32_t>(sample->size()), kMp4FrameMilliseconds, 0, true));
   }
   return DecodeMp4TextTrack(container, text);
+}
+
+std::vector<TextCue> DecodeHlsWebVtt(std::string_view segment) {
+  constexpr std::string_view kMaster =
+      "#EXTM3U\n"
+      "#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID=\"subs\",NAME=\"English\","
+      "LANGUAGE=\"en\",URI=\"subs/english.m3u8\"\n"
+      "#EXT-X-STREAM-INF:BANDWIDTH=500000,SUBTITLES=\"subs\"\n"
+      "video.m3u8\n";
+  constexpr std::string_view kPlaylist =
+      "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:2\n"
+      "#EXT-X-GAP\n#EXTINF:2,\nmissing.vtt\n"
+      "#EXTINF:2,\ncaption.vtt\n#EXT-X-ENDLIST\n";
+  return DecodeManifestText(
+      "fake://example.test/master.m3u8", kMaster,
+      {{"fake://example.test/subs/english.m3u8", kPlaylist},
+       {"fake://example.test/subs/caption.vtt", segment}});
+}
+
+std::vector<TextCue> DecodeDashWebVtt(std::string_view segment) {
+  constexpr std::string_view kMpd =
+      R"(<MPD xmlns="urn:mpeg:dash:schema:mpd:2011" type="static")"
+      R"( mediaPresentationDuration="PT8S"><Period duration="PT8S">)"
+      R"(<AdaptationSet id="subtitles" contentType="text" mimeType="text/vtt")"
+      R"( lang="en"><Label>English</Label><Representation id="en">)"
+      R"(<SegmentTemplate timescale="1" duration="4" startNumber="1")"
+      R"( endNumber="2" media="subs/caption-$Number$.vtt"/>)"
+      "</Representation></AdaptationSet></Period></MPD>";
+  return DecodeManifestText(
+      "fake://example.test/manifest.mpd", kMpd,
+      {{"fake://example.test/subs/caption-1.vtt", "WEBVTT\n\n"},
+       {"fake://example.test/subs/caption-2.vtt", segment}});
 }
 
 std::map<std::string, std::vector<TextCue>> DecodeMp4Imsc(

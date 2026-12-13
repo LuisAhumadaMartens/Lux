@@ -67,6 +67,7 @@ const routes = [
   ["/engine/single/", bindingsDirectory],
   ["/engine/threaded/", threadedBindingsDirectory],
   ["/hls/", resolve(repositoryRoot, "test/fixtures/web/hls_menu")],
+  ["/hls-controls/", resolve(repositoryRoot, "test/fixtures/web/hls_controls")],
   ["/switch/", resolve(repositoryRoot, "test/fixtures/web/hls_switch")],
   ["/viewport/", resolve(repositoryRoot, "test/fixtures/web/hls_two_heights")],
   ["/mse/", resolve(repositoryRoot, "test/fixtures/web/mse_conformance")],
@@ -1415,6 +1416,102 @@ test(`${browserName} keeps TV remote focus visible in a compact settings menu`, 
     await close();
   }
 });
+
+for (const input of ["TV remote", "phone touch"]) {
+  const remote = input === "TV remote";
+  test(`${browserName} selects Audio and Quality by ${input} in a compact player`, {
+    skip: remote ? skipDesktop
+      : skip || (!["chromium", "webkit"].includes(browserName) && "Chromium and WebKit phone emulation"),
+  }, async () => {
+    const { page, failures, close } = await openEngine({
+      "ui.keyboard_shortcuts.enabled": false,
+      "ui.spatial_navigation": remote ? "on" : "off",
+    }, "/hls-controls/master.m3u8", undefined, {
+      width: 140,
+      contextOptions: remote ? {} : demoContextOptions(browserName === "webkit" ? "iphone" : "android"),
+      mode: parity ? parityModes.find(({ threaded }) => threaded) : defaultMode,
+    });
+    try {
+      page.setDefaultTimeout(10000);
+      await page.evaluate((density) => {
+        document.documentElement.dataset.luxDensity = density;
+      }, remote ? "tv" : "phone");
+      await ready(page);
+      const root = page.locator("lux-player [part=root]");
+      assert.equal(await root.getAttribute("data-layout"), remote ? "tv" : "mobile");
+      const settings = page.getByRole("button", { name: "Settings", exact: true });
+      const settingsMenu = page.getByRole("menu", { name: "Settings", exact: true });
+      const focus = page.locator(":focus");
+      const press = (key) => page.keyboard.press(key);
+      const waitForFocus = (control) => control.and(focus).waitFor({ timeout: 3000 });
+
+      if (remote) {
+        await root.focus();
+        for (let step = 0; step < 8 && await settings.and(focus).count() === 0; step += 1) {
+          await press("ArrowRight");
+          await page.evaluate(() => new Promise((resolveFrame) => requestAnimationFrame(resolveFrame)));
+        }
+        await waitForFocus(settings);
+      }
+
+      const openMenu = async (name) => {
+        const item = settingsMenu.getByRole("menuitem", { name });
+        if (remote) {
+          await waitForFocus(settings);
+          await press("Enter");
+          await waitForFocus(settingsMenu.getByRole("menuitem", { name: "Audio" }));
+          if (name === "Quality") {
+            await press("ArrowDown");
+          }
+          await waitForFocus(item);
+          await press("Enter");
+        } else {
+          await settings.tap();
+          await item.tap();
+        }
+        return page.getByRole("menu", { name, exact: true });
+      };
+
+      for (const [group, previous, next] of [
+        ["Audio", "English", "Espanol"],
+        ["Quality", "Auto", "90p"],
+      ]) {
+        const menu = await openMenu(group);
+        const option = (name) => menu.getByRole("menuitemradio", { name, exact: true });
+        const checked = (name) => menu.getByRole("menuitemradio", { name, exact: true, checked: true });
+        await checked(previous).waitFor();
+        assert.equal(await option(next).getAttribute("aria-checked"), "false");
+        if (remote) {
+          await waitForFocus(option(previous));
+          await press("ArrowDown");
+          await waitForFocus(option(next));
+          await press("Enter");
+        } else {
+          await option(next).tap();
+        }
+        await menu.waitFor({ state: "detached" });
+
+        await openMenu(group);
+        await checked(next).waitFor();
+        assert.equal(await option(previous).getAttribute("aria-checked"), "false");
+        if (remote) {
+          await press("ArrowLeft");
+          await settingsMenu.waitFor();
+          await press("ArrowLeft");
+          await waitForFocus(settings);
+        } else {
+          await checked(next).tap();
+        }
+        await settingsMenu.waitFor({ state: "detached" });
+      }
+      assert.deepEqual(await root.evaluate((node) => [node.scrollLeft, node.scrollTop]), [0, 0]);
+      assert.deepEqual(await fixture(page, "globalThis.fixture.errors"), []);
+      assert.deepEqual(failures, []);
+    } finally {
+      await close();
+    }
+  });
+}
 
 test("phone touch targets stay inside the player and operate the playback controls", { skip: skipChromium }, async () => {
   const { context, page, failures, close } = await openEngine({}, "/switch/master.m3u8", undefined, {
