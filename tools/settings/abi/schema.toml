@@ -174,6 +174,28 @@ values = [
 ]
 
 [[enums]]
+name = "LuxUiSlot"
+c_prefix = "LUX_UI_SLOT_"
+c_type = ""
+swift_type = "UInt32"
+values = [
+  { name = "Progress", c_name = "PROGRESS", value = 0 },
+  { name = "Leading", c_name = "LEADING", value = 1 },
+  { name = "Trailing", c_name = "TRAILING", value = 2 },
+]
+
+[[enums]]
+name = "LuxUiTriState"
+c_prefix = "LUX_UI_TRISTATE_"
+c_type = ""
+swift_type = "UInt32"
+values = [
+  { name = "Off", c_name = "FALSE", value = 0 },
+  { name = "On", c_name = "TRUE", value = 1 },
+  { name = "Unchanged", c_name = "UNCHANGED", value = 2 },
+]
+
+[[enums]]
 name = "LuxUiEffect"
 c_prefix = "LUX_UI_EFFECT_"
 c_type = ""
