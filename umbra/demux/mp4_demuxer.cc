@@ -360,6 +360,9 @@ absl::Status Mp4Demuxer::EmitSample(Track& track, const SampleRef& ref,
   sample.pts = MakeTimestamp(pts, base);
   sample.duration = MakeTimestamp(ref.duration, base);
   sample.key_frame = ref.sync;
+  if (ref.encryption != nullptr) {
+    sample.encryption = *ref.encryption;
+  }
   sample.discontinuity = track.discontinuity_pending;
   track.discontinuity_pending = false;
   if (track.config_change_pending ||
