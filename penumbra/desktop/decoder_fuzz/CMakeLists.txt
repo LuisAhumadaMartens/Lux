@@ -2,8 +2,10 @@ find_package(PkgConfig REQUIRED)
 pkg_check_modules(FFMPEG REQUIRED IMPORTED_TARGET libavcodec libavutil)
 
 add_library(penumbra_ffmpeg_fuzz_decode STATIC
+  ../codec_string.cc
   ../decode_errors.cc
   ../decoder_config.cc
+  ../decoder_table.cc
   ../ffmpeg_decoder.cc
   ../ffmpeg_frame.cc
   ../worker_decoder.cc)

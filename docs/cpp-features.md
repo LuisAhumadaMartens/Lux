@@ -62,8 +62,8 @@ compile/link run, which the result matrix records as `"mode": "compile-link"`.
 | `std::views::zip` | `views_zip` | pending | [P2321](https://wg21.link/P2321) | ADR-0013 candidate. |
 | `std::flat_map` | `flat_map` | pending | [P0429](https://wg21.link/P0429) | ADR-0013 candidate. |
 | `std::flat_set` | `flat_set` | pending | [P1222](https://wg21.link/P1222) | Probed as D-36 proposed; not an ADR-0013 candidate yet. |
-| `std::print`, `std::println` | `print` | pending | [P2093](https://wg21.link/P2093) | Gated: only if D-22 (#22) sets Apple floors at iOS/tvOS 16.3 and macOS 13.3 or later. Use `absl::StrFormat`. |
-| Floating-point `std::format` (C++20) | `format_floating_point` | pending | [P0645](https://wg21.link/P0645) | Same Apple gate as `std::print`. Use `absl::StrFormat`. |
+| `std::print`, `std::println` | `print` | pending | [P2093](https://wg21.link/P2093) | Apple gate met: ADR-0039 sets the floors at iOS/tvOS 17 and macOS 14, and the probe passes there (#351). Pending until the Emscripten, Android NDK and Windows toolchains have probe evidence. Use `absl::StrFormat`. |
+| Floating-point `std::format` (C++20) | `format_floating_point` | pending | [P0645](https://wg21.link/P0645) | Same gate and evidence as `std::print`. Use `absl::StrFormat`. |
 | `std::mdspan` | `mdspan` | banned | [P0009](https://wg21.link/P0009) | Toolchain ban: libstdc++ 15 lacks it. |
 | `std::move_only_function` | `move_only_function` | banned | [P0288](https://wg21.link/P0288) | Toolchain ban: libc++ lacks it. Use `absl::AnyInvocable`. |
 | `std::generator` | `generator` | banned | [P2502](https://wg21.link/P2502) | Toolchain ban: libc++ lacks it. |
@@ -150,34 +150,35 @@ Results from `tools/cxx-probe`. ✅ the probe compiled, linked and (natively) re
 link. Local runs on 2026-10-31: macOS arm64, Ubuntu 26.04 containers on arm64, and an iOS run that is compile/link
 only with `CMAKE_OSX_DEPLOYMENT_TARGET=15.0`. CI runs on 2026-11-01 (#42): Xcode 26.6 on the `macos-26` runner and
 GCC and Clang on the `ubuntu-26.04` x86-64 runner; each CI run publishes its `cxx-probe-results.json`.
+On 2026-12-13 (#351) Xcode 27.2 probed the Apple deployment floors of ADR-0039: iOS 17.0 and tvOS 17.0 compile and link, and macOS 14.0 builds and runs. The `Apple C++ probes` workflow repeats the three runs with Xcode 26.6 on the `macos-26` runner when the probes or this document change, and weekly. It fails if `print` or `format_floating_point` stops passing at a floor.
 
-| Probe | Command Line Tools 26.6.0, libc++ 21.1.6, macOS arm64 | Xcode 26.6, libc++ 21.1.6, macOS arm64 | Xcode 27.2, libc++ 22.1.6, macOS arm64 | GCC 15.2.0, libstdc++ 15, Linux aarch64 | GCC 15.2.0, libstdc++ 15, Linux x86_64 | Clang 21.1.8, libstdc++ 15, Linux aarch64 | Clang 21.1.8, libstdc++ 15, Linux x86_64 | Clang 21.1.8, libc++ 21.1.8, Linux aarch64 | Xcode 27.2, libc++ 22.1.6, iOS 15.0 (compile-link) |
-|-------|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
-| `explicit_this` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| `if_consteval` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| `multidimensional_subscript` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| `expected` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| `byteswap` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| `to_underlying` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| `unreachable` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| `out_ptr` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| `ranges_to` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| `views_zip` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| `flat_map` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| `flat_set` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| `print` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ |
-| `format_floating_point` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ |
-| `mdspan` | ✅ | ✅ | ✅ | ❌ | ❌ | ❌ | ❌ | ✅ | ✅ |
-| `move_only_function` | ❌ | ❌ | ❌ | ✅ | ✅ | ✅ | ✅ | ❌ | ❌ |
-| `generator` | ❌ | ❌ | ❌ | ✅ | ✅ | ✅ | ✅ | ❌ | ❌ |
-| `views_enumerate` | ❌ | ❌ | ❌ | ✅ | ✅ | ✅ | ✅ | ❌ | ❌ |
-| `views_chunk` | ❌ | ❌ | ❌ | ✅ | ✅ | ✅ | ✅ | ❌ | ❌ |
-| `stacktrace` | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
-| `assume` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Probe | Command Line Tools 26.6.0, libc++ 21.1.6, macOS arm64 | Xcode 26.6, libc++ 21.1.6, macOS arm64 | Xcode 27.2, libc++ 22.1.6, macOS arm64 | GCC 15.2.0, libstdc++ 15, Linux aarch64 | GCC 15.2.0, libstdc++ 15, Linux x86_64 | Clang 21.1.8, libstdc++ 15, Linux aarch64 | Clang 21.1.8, libstdc++ 15, Linux x86_64 | Clang 21.1.8, libc++ 21.1.8, Linux aarch64 | Xcode 27.2, libc++ 22.1.6, iOS 15.0 (compile-link) | Xcode 27.2, libc++ 22.1.6, iOS 17.0 and tvOS 17.0 (compile-link) | Xcode 27.2, libc++ 22.1.6, macOS 14.0 |
+|-------|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
+| `explicit_this` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `if_consteval` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `multidimensional_subscript` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `expected` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `byteswap` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `to_underlying` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `unreachable` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `out_ptr` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `ranges_to` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `views_zip` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `flat_map` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `flat_set` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `print` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ |
+| `format_floating_point` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ |
+| `mdspan` | ✅ | ✅ | ✅ | ❌ | ❌ | ❌ | ❌ | ✅ | ✅ | ✅ | ✅ |
+| `move_only_function` | ❌ | ❌ | ❌ | ✅ | ✅ | ✅ | ✅ | ❌ | ❌ | ❌ | ❌ |
+| `generator` | ❌ | ❌ | ❌ | ✅ | ✅ | ✅ | ✅ | ❌ | ❌ | ❌ | ❌ |
+| `views_enumerate` | ❌ | ❌ | ❌ | ✅ | ✅ | ✅ | ✅ | ❌ | ❌ | ❌ | ❌ |
+| `views_chunk` | ❌ | ❌ | ❌ | ✅ | ✅ | ✅ | ✅ | ❌ | ❌ | ❌ | ❌ |
+| `stacktrace` | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| `assume` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 
 The capability gaps match the bans above: libstdc++ 15 lacks `std::mdspan`; libc++ lacks
 `std::move_only_function`, `std::generator`, `std::views::enumerate` and `std::views::chunk`; no default build
-links `std::stacktrace`; and an iOS 15 deployment target lacks `std::print` and floating-point `std::format`.
+links `std::stacktrace`; and an iOS 15 deployment target lacks `std::print` and floating-point `std::format`. At the iOS 17, tvOS 17 and macOS 14 floors both are available.
 
 ## Running the probes
 
@@ -194,7 +195,7 @@ itself cannot build for yet:
 ```sh
 cmake --fresh -S tools/cxx-probe -B build/cxx-probe
 cmake --fresh -S tools/cxx-probe -B build/cxx-probe-ios \
-  -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0
+  -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=iphoneos -DCMAKE_OSX_DEPLOYMENT_TARGET=17.0
 ```
 
 Each run writes `cxx-probe-results.json` in its build directory: the compiler, standard library, Apple toolchain
