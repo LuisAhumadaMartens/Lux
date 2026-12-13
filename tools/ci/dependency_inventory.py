@@ -13,6 +13,14 @@ import third_party
 
 VERSION_KEY = re.compile(r"^[A-Z][A-Z0-9_]*_VERSION$")
 TRIPLET = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
+OSV_TOOL_MAPPINGS = {
+    "TYPOS_VERSION": ("typos-cli", "crates.io", ""),
+    "LYCHEE_VERSION": ("lychee", "crates.io", ""),
+    "VALE_VERSION": ("github.com/errata-ai/vale", "Go", "v"),
+    "PNPM_VERSION": ("pnpm", "npm", ""),
+    "OSV_VERSION": ("github.com/google/osv-scanner", "Go", "v"),
+    "ACTIONLINT_VERSION": ("github.com/rhysd/actionlint", "Go", "v"),
+}
 
 
 def yaml_versions(node):
@@ -163,10 +171,17 @@ def make_inventory(workflows, emsdk, swift, installed, root=None):
     if not isinstance(dependencies, list):
         raise ValueError("Swift manifest dump lacks dependencies")
     installed_packages = installed_inventory(installed) if installed else []
+    unmapped = sorted({
+        tool["name"] for tool in tools
+        if tool["name"] not in OSV_TOOL_MAPPINGS and tool["name"] != "EMSDK_MANAGER_COMMIT"
+    })
+    tool_gap = "pinned tool advisory matching and complete tool provenance"
+    if unmapped:
+        tool_gap += " (no OSV mapping for " + ", ".join(unmapped) + ")"
     missing = [
         "vcpkg dependency closures and advisory matching for every host and target triplet",
         "GitHub Actions advisory matching for pinned commits",
-        "pinned tool advisory matching and complete tool provenance",
+        tool_gap,
         "lockfile package licences and complete SBOM",
     ]
     if dependencies:
@@ -184,11 +199,7 @@ def custom_scan_input(inventory):
         name = f"github.com/{owner}/{repository}"
         commit = action["version"]
         packages[(name, commit)] = {"package": {"name": name, "commit": commit}}
-    mappings = {
-        "TYPOS_VERSION": ("typos-cli", "crates.io", ""),
-        "LYCHEE_VERSION": ("lychee", "crates.io", ""),
-        "VALE_VERSION": ("github.com/errata-ai/vale", "Go", "v"),
-    }
+    mappings = OSV_TOOL_MAPPINGS
     found = set()
     for tool in inventory["tools"]:
         if tool["name"] == "EMSDK_MANAGER_COMMIT":

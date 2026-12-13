@@ -134,6 +134,10 @@ bool EquivalentPeriods(const Period& a, const Period& b) {
 
 }
 
+bool HlsInterstitial::HasOneAsset() const {
+  return asset_uri.has_value() != asset_list.has_value();
+}
+
 penumbra::StreamType Track::type() const {
   if (std::holds_alternative<AudioTrackFormat>(format)) {
     return penumbra::StreamType::kAudio;
