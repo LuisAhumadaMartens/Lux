@@ -5,6 +5,7 @@
 #include <limits>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -190,6 +191,58 @@ TEST(TextTrackRoutingTest, SniffsFormatsFromContent) {
   EXPECT_EQ(SniffTextFormat("<?xml version=\"1.0\"?><tt></tt>"),
             TextFormat::kTtml);
   EXPECT_EQ(SniffTextFormat("not a subtitle"), std::nullopt);
+}
+
+TEST(TextTrackRoutingTest, ReportsOutOfSubsetAssPayloadFeatures) {
+  constexpr std::string_view styled =
+      "[Script Info]\nPlayResX: 384\nPlayResY: 288\n[Events]\n"
+      "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, "
+      "Effect, Text\n"
+      "Dialogue: 0,0:00:01.00,0:00:02.00,Default,,0,0,0,,{\\b1}Bold\n";
+  constexpr std::string_view karaoke =
+      "[Script Info]\nPlayResX: 384\nPlayResY: 288\n[Events]\n"
+      "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, "
+      "Effect, Text\n"
+      "Dialogue: 0,0:00:01.00,0:00:02.00,Default,,0,0,0,,{\\k50}Sing\n";
+  TextTrack plain(TextTrackKind::kSubtitles, "ass", "en", 65536);
+  TextTrackWarnings plain_warnings;
+  ASSERT_TRUE(LoadTextTrackPayload(plain, styled, "windows-1252", true, 0.0,
+                                   &plain_warnings));
+  EXPECT_FALSE(plain_warnings.out_of_subset);
+  TextTrack degraded(TextTrackKind::kSubtitles, "ass", "en", 65536);
+  TextTrackWarnings degraded_warnings;
+  ASSERT_TRUE(LoadTextTrackPayload(degraded, karaoke, "windows-1252", true, 0.0,
+                                   &degraded_warnings));
+  EXPECT_TRUE(degraded_warnings.out_of_subset);
+  ASSERT_EQ(degraded.cues().size(), 1U);
+  EXPECT_EQ(degraded.cues().front().runs.front().text, "Sing");
+  TextTrack silent(TextTrackKind::kSubtitles, "ass", "en", 65536);
+  EXPECT_TRUE(LoadTextTrackPayload(silent, karaoke, "windows-1252", true));
+}
+
+TEST(TextTrackRoutingTest, ReportsOutOfSubsetAssSampleFeatures) {
+  constexpr std::string_view header =
+      "[Script Info]\nPlayResX: 640\nPlayResY: 360\n[Events]\n"
+      "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, "
+      "Effect, Text\n";
+  TextTrack track(TextTrackKind::kSubtitles, "ass", "en", 65536);
+  penumbra::StreamInfo stream;
+  stream.track_id = 1;
+  stream.codec_string = "ass";
+  stream.codec_config = penumbra::SharedBytes::Copy(std::span<const uint8_t>(
+      reinterpret_cast<const uint8_t*>(header.data()), header.size()));
+  stream.time_base = penumbra::Rational::Of(1, 1000);
+  stream.format = penumbra::TextInfo{};
+  const std::string plain = "0,0,Default,,0,0,0,,Plain";
+  TextTrackWarnings warnings;
+  ASSERT_TRUE(LoadTextTrackSample(
+      track, stream, TextSample({plain.begin(), plain.end()}), 0.0, &warnings));
+  EXPECT_FALSE(warnings.out_of_subset);
+  const std::string transform = "1,0,Default,,0,0,0,,{\\k20}Grow";
+  ASSERT_TRUE(LoadTextTrackSample(
+      track, stream, TextSample({transform.begin(), transform.end()}), 0.0,
+      &warnings));
+  EXPECT_TRUE(warnings.out_of_subset);
 }
 
 namespace {

@@ -54,6 +54,12 @@ export enum LuxPreload {
   Auto = 2,
 }
 
+export enum LuxCanPlayType {
+  None = 0,
+  Maybe = 1,
+  Probably = 2,
+}
+
 export enum LuxTimeRangeKind {
   Buffered = 0,
   Seekable = 1,

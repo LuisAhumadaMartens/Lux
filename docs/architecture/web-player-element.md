@@ -267,8 +267,12 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
   density keeps the toolbar inside the player and the focused Speed option visible as remote navigation wraps through
   the menu. With keyboard shortcuts and picture-in-picture off, the remote cases use Enter for play, pause, mute,
   Statistics, and element fullscreen. They check that the seek and volume sliders respond to arrows and retain
-  focus, including when the volume returns to its starting level. Other cases confirm that focus follows the
-  browser's tab order when leaving Settings in either direction.
+  focus, including when the volume returns to its starting level. The tests choose an alternate audio track and
+  a manual video quality in a 140 px player using a TV remote or phone taps. They reopen each submenu and check
+  the new selection.
+  The H.264/AAC fixture for these cases lives in `test/fixtures/web/hls_controls/`. Run its `generate.sh` script
+  with the fixture directory as its argument to regenerate the media. Other cases confirm that focus follows
+  the browser's tab order when leaving Settings in either direction.
   Two more cases run on `test/fixtures/web/hls_switch` (one-second
   segments) and judge a quality or language chosen in the menu while playing by what the element shows and plays, see
   [the web port tests](web-port.md#tests). It needs `LUX_TEST_WASM_BINDINGS=1`.

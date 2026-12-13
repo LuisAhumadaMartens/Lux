@@ -60,6 +60,28 @@ TEST(AssParserTest, ParsesFadeAndDegradesUnsupportedTags) {
   ASSERT_FALSE(result.warnings.empty());
 }
 
+TEST(AssParserTest, DrawingModeOmitsPathsAndPreservesStyledText) {
+  const auto result = AssParser::Parse(
+      "[Events]\nFormat: Start,End,Text\n"
+      "Dialogue: 0:00:00.00,0:00:02.00,{\\u1}Before{\\p2}m 0 0 l 4 4"
+      "{\\p0\\u0}After\n"
+      "Dialogue: 0:00:02.00,0:00:04.00,{\\p1}m 0 0{unfinished\n"
+      "Dialogue: 0:00:04.00,0:00:06.00,{\\p0}Next event\n");
+
+  ASSERT_EQ(result.cues.size(), 2U);
+  const auto& runs = result.cues[0].runs;
+  ASSERT_EQ(runs.size(), 2U);
+  EXPECT_EQ(runs[0].text, "Before");
+  EXPECT_TRUE(runs[0].underline);
+  EXPECT_EQ(runs[1].text, "After");
+  EXPECT_FALSE(runs[1].underline);
+  ASSERT_EQ(result.cues[1].runs.size(), 1U);
+  EXPECT_EQ(result.cues[1].runs[0].text, "Next event");
+  ASSERT_EQ(result.warnings.size(), 2U);
+  EXPECT_EQ(result.warnings[0].line, 3U);
+  EXPECT_EQ(result.warnings[1].line, 4U);
+}
+
 TEST(AssParserTest, SixDigitColourOverrideIsOpaque) {
   constexpr std::string_view script =
       "[Events]\n"
@@ -271,6 +293,25 @@ TEST(AssParserTest, UnknownAndMissingStylesFallBackToTheDefaultStyle) {
   ASSERT_EQ(result.warnings.size(), 1U);
   EXPECT_EQ(result.warnings.front().reason,
             "unknown ASS style; using the default style");
+}
+
+TEST(AssParserTest, FlagsOnlyOutOfSubsetOverridesAsCapabilityWarnings) {
+  const std::string header =
+      "[Script Info]\nPlayResX: 384\nPlayResY: 288\n[Events]\n"
+      "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, "
+      "Effect, Text\n";
+  const AssResult styled = AssParser::Parse(
+      header + "Dialogue: 0,0:00:00.00,0:00:02.00,Missing,,0,0,0,,A\n");
+  ASSERT_EQ(styled.warnings.size(), 1U);
+  EXPECT_FALSE(styled.warnings.front().out_of_subset);
+  const AssResult karaoke = AssParser::Parse(
+      header + "Dialogue: 0,0:00:00.00,0:00:02.00,Default,,0,0,0,,{\\k30}A\n");
+  ASSERT_EQ(karaoke.cues.size(), 1U);
+  bool flagged = false;
+  for (const AssWarning& warning : karaoke.warnings) {
+    flagged = flagged || warning.out_of_subset;
+  }
+  EXPECT_TRUE(flagged);
 }
 
 TEST(AssParserTest, EventsWithoutAStyleFieldUseTheDefaultStyle) {

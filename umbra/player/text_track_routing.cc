@@ -544,9 +544,25 @@ bool MapWebVttCues(std::vector<TextCue>& cues,
   return true;
 }
 
+namespace {
+
+void NoteAssWarnings(const AssResult& parsed, TextTrackWarnings* warnings) {
+  if (warnings == nullptr) {
+    return;
+  }
+  for (const AssWarning& warning : parsed.warnings) {
+    if (warning.out_of_subset) {
+      warnings->out_of_subset = true;
+    }
+  }
+}
+
+}
+
 bool LoadTextTrackPayload(TextTrack& track, std::string_view bytes,
                           std::string fallback_encoding, bool auto_detect,
-                          double segment_start_seconds) {
+                          double segment_start_seconds,
+                          TextTrackWarnings* warnings) {
   const std::optional<TextFormat> format = SniffTextFormat(bytes);
   if (!format.has_value()) {
     return false;
@@ -565,7 +581,9 @@ bool LoadTextTrackPayload(TextTrack& track, std::string_view bytes,
     }
     cues = std::move(parsed.cues);
   } else if (*format == TextFormat::kAss) {
-    cues = AssParser::Parse(bytes).cues;
+    AssResult parsed = AssParser::Parse(bytes);
+    NoteAssWarnings(parsed, warnings);
+    cues = std::move(parsed.cues);
   } else {
     text::TtmlParserOptions options;
     options.sample_time_offset = segment_start_seconds;
@@ -661,7 +679,8 @@ bool LoadDashStppSample(TextTrack& track, const penumbra::EncodedSample& sample,
 
 bool LoadTextTrackSample(TextTrack& track, const penumbra::StreamInfo& stream,
                          const penumbra::EncodedSample& sample,
-                         double segment_start_seconds) {
+                         double segment_start_seconds,
+                         TextTrackWarnings* warnings) {
   if (stream.codec_string == "stpp" && !sample.pts.is_known()) {
     return false;
   }
@@ -719,6 +738,7 @@ bool LoadTextTrackSample(TextTrack& track, const penumbra::StreamInfo& stream,
         stream.codec_config.size());
     AssResult parsed =
         AssParser::ParseMatroskaEvent(codec_private, bytes, start, end);
+    NoteAssWarnings(parsed, warnings);
     for (TextCue& cue : parsed.cues) {
       if (!track.AddCue(std::move(cue))) {
         return false;

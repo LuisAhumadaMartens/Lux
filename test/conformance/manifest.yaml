@@ -1511,6 +1511,16 @@ text_golden_cases:
     source: hls
     golden: caption_hls_webvtt.png
     style_keys: []
+  - id: text-golden-webvtt-hls-rendition
+    format: webvtt
+    source: hls
+    golden: caption_hls_webvtt.png
+    style_keys: []
+  - id: text-golden-webvtt-dash
+    format: webvtt
+    source: dash
+    golden: caption_webvtt_sidecar.png
+    style_keys: []
   - id: text-golden-webvtt-mp4
     format: webvtt
     source: mp4
@@ -1600,6 +1610,11 @@ text_golden_cases:
     format: ass
     source: sidecar
     golden: caption_ass_underline.png
+    style_keys: []
+  - id: text-golden-ass-emphasis
+    format: ass
+    source: sidecar
+    golden: caption_ass_emphasis.png
     style_keys: []
   - id: text-golden-ass-colour-override
     format: ass

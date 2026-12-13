@@ -61,6 +61,7 @@ struct HevcSps {
   std::int32_t visible_height = 0;
   std::uint8_t bit_depth_luma = 8;
   std::uint8_t bit_depth_chroma = 8;
+  std::uint32_t max_num_reorder_pics = 0;
   HevcVui vui;
 };
 

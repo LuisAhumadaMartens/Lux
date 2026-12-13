@@ -262,6 +262,38 @@ TEST_P(CaptionGoldenTest, WebVttHlsSegmentWithTimestampMap) {
   EXPECT_TRUE(ActiveAt(*track, kPtsRolloverSeconds + 4.5).empty());
 }
 
+TEST_P(CaptionGoldenTest, WebVttFromHlsRendition) {
+  auto cues =
+      umbra::player::internal::test::DecodeHlsWebVtt(Fixture("hls.vtt"));
+  ASSERT_EQ(cues.size(), 1U);
+  EXPECT_EQ(cues.front().start_time, 2.0);
+  EXPECT_EQ(cues.front().end_time, 4.0);
+  auto track = NewTrack(TextTrackKind::kSubtitles);
+  ASSERT_TRUE(track->AddCue(std::move(cues.front())));
+  EXPECT_TRUE(ActiveAt(*track, 1.999).empty());
+  Golden("caption_hls_webvtt", ActiveAt(*track, 2.0), 2.0, {}, "-rendition");
+  EXPECT_TRUE(ActiveAt(*track, 4.0).empty());
+}
+
+TEST_P(CaptionGoldenTest, WebVttFromDashAdaptationSet) {
+  auto cues =
+      umbra::player::internal::test::DecodeDashWebVtt(Fixture("sidecar.vtt"));
+  ASSERT_EQ(cues.size(), 2U);
+  EXPECT_EQ(cues.front().start_time, 4.0);
+  EXPECT_EQ(cues.front().end_time, 6.0);
+  EXPECT_EQ(cues.back().start_time, 7.0);
+  EXPECT_EQ(cues.back().end_time, 8.0);
+  auto track = NewTrack(TextTrackKind::kSubtitles);
+  for (auto& cue : cues) {
+    ASSERT_TRUE(track->AddCue(std::move(cue)));
+  }
+  EXPECT_TRUE(ActiveAt(*track, 3.999).empty());
+  Golden("caption_webvtt_sidecar", ActiveAt(*track, 4.0), 4.0, {}, "-dash");
+  EXPECT_TRUE(ActiveAt(*track, 6.0).empty());
+  EXPECT_EQ(ActiveAt(*track, 7.0).size(), 1U);
+  EXPECT_TRUE(ActiveAt(*track, 8.0).empty());
+}
+
 TEST_P(CaptionGoldenTest, WebVttPlacement) {
   PayloadGolden("caption_webvtt_placement", "placement.vtt");
 }
@@ -399,6 +431,10 @@ TEST_P(CaptionGoldenTest, AssUnderlineStyleAndOverrides) {
   PayloadGolden("caption_ass_underline", "underline.ass");
 }
 
+TEST_P(CaptionGoldenTest, AssBoldAndItalicRuns) {
+  PayloadGolden("caption_ass_emphasis", "emphasis.ass");
+}
+
 TEST_P(CaptionGoldenTest, AssFromMatroska) {
   auto tracks = umbra::player::internal::test::DecodeMatroskaAss();
   ASSERT_EQ(tracks.size(), 1U);
@@ -482,15 +518,19 @@ TEST_P(CaptionGoldenTest, SsaLegacyAlignmentAndFade) {
 TEST_P(CaptionGoldenTest, AssUnsupportedTagsRenderStyledFallback) {
   const std::string script = Fixture("degraded.ass");
   const auto parsed = umbra::player::AssParser::Parse(script);
-  ASSERT_EQ(parsed.warnings.size(), 1U);
-  EXPECT_EQ(parsed.warnings.front().reason,
-            "out-of-subset override tags degraded to styled text");
+  ASSERT_EQ(parsed.warnings.size(), 2U);
+  for (const auto& warning : parsed.warnings) {
+    EXPECT_EQ(warning.reason,
+              "out-of-subset override tags degraded to styled text");
+  }
   auto track = NewTrack(TextTrackKind::kSubtitles);
   ASSERT_TRUE(umbra::player::internal::LoadTextTrackPayload(*track, script, "",
                                                             false, 0.0));
   auto active = ActiveAt(*track, kPresentationOffsetSeconds);
-  ASSERT_EQ(active.size(), 1U);
-  ASSERT_EQ(active.front().runs.size(), 1U);
+  ASSERT_FALSE(active.empty());
+  EXPECT_EQ(active.size(), 1U);
+  ASSERT_FALSE(active.front().runs.empty());
+  EXPECT_EQ(active.front().runs.size(), 1U);
   const auto& run = active.front().runs.front();
   EXPECT_EQ(run.text, "Styled fallback");
   EXPECT_DOUBLE_EQ(run.font_size, 12.0);

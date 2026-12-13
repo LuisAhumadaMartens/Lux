@@ -270,8 +270,13 @@ void ApplyStyle(const std::map<std::string, std::string>& fields,
   }
 }
 
-void AddWarning(AssResult* result, std::size_t line, std::string reason) {
-  result->warnings.push_back({line, std::move(reason)});
+void AddWarning(AssResult* result, std::size_t line, std::string reason,
+                bool out_of_subset = false) {
+  AssWarning warning;
+  warning.line = line;
+  warning.reason = std::move(reason);
+  warning.out_of_subset = out_of_subset;
+  result->warnings.push_back(std::move(warning));
 }
 
 void SetAlignment(int alignment, TextCue* cue) {
@@ -484,9 +489,15 @@ void ApplyOverride(std::string_view tag, const Style& base_style, Style* style,
   *unsupported = true;
 }
 
+struct OverrideState {
+  bool drawing = false;
+  bool saw_drawing = false;
+  bool unsupported = false;
+};
+
 void ParseOverrideBlock(std::string_view block, const Style& base,
                         Style* current, TextCue* cue, int play_res_x,
-                        int play_res_y, bool* unsupported) {
+                        int play_res_y, OverrideState* overrides) {
   std::size_t tag_start = 0;
   int depth = 0;
   while (tag_start < block.size()) {
@@ -500,8 +511,18 @@ void ParseOverrideBlock(std::string_view block, const Style& base,
     }
     const std::string_view tag = block.substr(slash + 1, next - slash - 1);
     if (depth == 0) {
-      ApplyOverride(tag, base, current, cue, play_res_x, play_res_y,
-                    unsupported);
+      int scale = 0;
+      if (tag.starts_with('p') && Integer(tag.substr(1), &scale) &&
+          scale >= 0) {
+        overrides->drawing = scale > 0;
+        if (overrides->drawing) {
+          overrides->saw_drawing = true;
+          overrides->unsupported = true;
+        }
+      } else {
+        ApplyOverride(tag, base, current, cue, play_res_x, play_res_y,
+                      &overrides->unsupported);
+      }
     }
     depth = std::max(0, depth + static_cast<int>(std::ranges::count(tag, '(')) -
                             static_cast<int>(std::ranges::count(tag, ')')));
@@ -528,7 +549,7 @@ bool AppendEscapedText(std::string_view text, std::size_t* index,
 
 std::vector<StyledTextRun> ParseText(std::string_view text, const Style& base,
                                      TextCue* cue, int play_res_x,
-                                     int play_res_y, bool* unsupported) {
+                                     int play_res_y, OverrideState* overrides) {
   Style current = base;
   std::vector<StyledTextRun> runs;
   std::string segment;
@@ -552,19 +573,22 @@ std::vector<StyledTextRun> ParseText(std::string_view text, const Style& base,
     if (text[index] == '{') {
       const std::size_t end = text.find('}', index + 1);
       if (end == std::string_view::npos) {
-        segment.append(text.substr(index));
+        if (!overrides->drawing) {
+          segment.append(text.substr(index));
+        }
         break;
       }
       flush();
       ParseOverrideBlock(text.substr(index + 1, end - index - 1), base,
-                         &current, cue, play_res_x, play_res_y, unsupported);
+                         &current, cue, play_res_x, play_res_y, overrides);
       index = end + 1;
       continue;
     }
-    if (AppendEscapedText(text, &index, &segment)) {
-      continue;
+    if (overrides->drawing) {
+      ++index;
+    } else if (!AppendEscapedText(text, &index, &segment)) {
+      segment.push_back(text[index++]);
     }
-    segment.push_back(text[index++]);
   }
   flush();
   return runs;
@@ -689,9 +713,9 @@ void ParseDialogueLine(std::string_view line, std::size_t line_number,
   cue.start_time = start_time;
   cue.end_time = end_time;
   SetAlignment(style.alignment, &cue);
-  bool unsupported = false;
+  OverrideState overrides;
   cue.runs = ParseText(text->second, style, &cue, result->play_res_x,
-                       result->play_res_y, &unsupported);
+                       result->play_res_y, &overrides);
   if (cue.ass_placement == AssCuePlacement::kAligned) {
     ApplyMargins(margins, result->play_res_x, result->play_res_y, &cue);
   }
@@ -702,11 +726,13 @@ void ParseDialogueLine(std::string_view line, std::size_t line_number,
     AddWarning(result, line_number,
                "unknown ASS style; using the default style");
   }
-  if (unsupported) {
+  if (overrides.unsupported) {
     AddWarning(result, line_number,
-               "out-of-subset override tags degraded to styled text");
+               "out-of-subset override tags degraded to styled text", true);
   }
-  result->cues.push_back(std::move(cue));
+  if (!overrides.saw_drawing || !cue.runs.empty()) {
+    result->cues.push_back(std::move(cue));
+  }
 }
 
 void ParseScriptLine(std::string_view line, std::size_t line_number,

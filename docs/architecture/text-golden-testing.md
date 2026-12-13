@@ -17,10 +17,14 @@ before the renderer draws it. The text fixtures are in
   fragmented MP4, and a placement sidecar with a top line, a narrow cue that
   wraps at a percentage-based line
   position, and two competing bottom cues, one spanning two lines. The HLS case
-  checks fixed media times before, during, and after the mapped cue. Both
-  MP4 layouts use the production demuxer and source router. They share one
-  reference for the positioned cue and check its start and expiry between
-  empty samples.
+  checks fixed media times before, during, and after the mapped cue. A second
+  test uses the production source router to resolve a relative subtitle
+  playlist from a multivariant playlist and skip the rendition's initial
+  gap. Both tests share the same reference frame.
+  A DASH WebVTT adaptation set shares the styled sidecar reference and checks
+  cue times in the second segment. Both MP4 layouts use the production demuxer
+  and source router. They share one reference for the positioned cue and check
+  its start and expiry between empty samples.
 - SubRip sidecars and a Matroska track with two overlapping UTF-8 cues.
   The production source router delivers both Matroska cues. A reference
   captures the first cue alone and a second captures both at the start of
@@ -37,9 +41,10 @@ before the renderer draws it. The text fixtures are in
   overrides that turn underlining off and back on. A second placement golden
   shows the viewer's text colour overriding the author's dialogue colours. An
   SSA sidecar covers legacy alignment at three points in a fade. A fallback
-  case checks that unsupported karaoke and transform tags produce a parser
-  warning and leave the caption visible in its original style. The Matroska ASS
-  golden captures two overlapping dialogues styled by the codec private header.
+  case checks that unsupported drawings, karaoke, and transforms produce a
+  parser warning and leave only the caption text visible in its original style.
+  The Matroska ASS golden captures two overlapping dialogues styled by the codec
+  private header.
   The test checks that block timestamps and durations set the active intervals.
   It also checks the cue IDs derived from read order and preserves a comma in
   the dialogue text. A second Matroska fixture captures the custom glyph from
@@ -69,6 +74,9 @@ opacity, the four edge styles, font size scale, position offset and captions
 disabled. The edge goldens enlarge the text to 2.5 times and clear the
 background so that the edge is several pixels wide and visible against the
 frame. A right-to-left cue covers direction handling.
+
+An ASS golden draws plain, bold, italic and bold italic runs in one line and a bold style whose override returns to
+regular text. The bundled font has one regular face, so the renderer synthesises both styles.
 
 WebVTT and SubRip sidecars combine plain and underlined runs. The IMSC text
 fixture checks an inline underline reset in the sidecar and in both MP4 layouts.

@@ -9,7 +9,8 @@
   },
   "scripts": {
     "typecheck": "tsc --project tsconfig.json",
-    "lint:css": "stylelint --config stylelint.config.json --max-warnings 0 ../../antumbra/generated/design-tokens.css",
+    "lint:css": "stylelint --config stylelint.config.json --max-warnings 0 ../../antumbra/generated/design-tokens.css && node lint_player_css.mjs",
+    "test:css": "node --test lint_player_css.test.mjs",
     "golden": "node golden/dump.ts"
   },
   "devDependencies": {

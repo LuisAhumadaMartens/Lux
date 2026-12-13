@@ -36,6 +36,19 @@ namespace {
 constexpr FT_F26Dot6 kSubpixelUnits = 64;
 constexpr FT_UInt kBaseResolution = 72;
 constexpr std::size_t kMaxFamilyBytes = 512;
+constexpr FT_Fixed kUnitFixed = 0x10000;
+constexpr FT_Fixed kObliqueShear = 0x0366A;
+constexpr FT_F26Dot6 kEmboldenDivisor = 24;
+
+bool ApplyGlyphStyle(FT_Outline& outline, GlyphStyle style, FT_F26Dot6 size) {
+  if (style.italic) {
+    const FT_Matrix shear{
+        .xx = kUnitFixed, .xy = kObliqueShear, .yx = 0, .yy = kUnitFixed};
+    FT_Outline_Transform(&outline, &shear);
+  }
+  return !style.bold ||
+         FT_Outline_Embolden(&outline, size / kEmboldenDivisor) == 0;
+}
 
 std::string DecodeFamily(const FT_SfntName& name) {
   const bool unicode = name.platform_id == TT_PLATFORM_APPLE_UNICODE ||
@@ -184,7 +197,8 @@ bool FontFace::Italic() const {
 }
 
 std::optional<GlyphBitmap> FontFace::Rasterise(std::uint32_t glyph,
-                                               float pixel_size) const {
+                                               float pixel_size,
+                                               GlyphStyle style) const {
   FT_Face face = handles_->face;
   if (!std::isfinite(pixel_size) || pixel_size <= 0 ||
       pixel_size > kGlyphAtlasSize) {
@@ -201,9 +215,12 @@ std::optional<GlyphBitmap> FontFace::Rasterise(std::uint32_t glyph,
   if (FT_Load_Glyph(face, glyph, kLoadOutline) != 0) {
     return std::nullopt;
   }
-  const FT_Outline& outline = face->glyph->outline;
+  FT_Outline& outline = face->glyph->outline;
   if (face->glyph->format != FT_GLYPH_FORMAT_OUTLINE ||
       !FitsGlyphOutlineBudget(outline.n_points, outline.n_contours)) {
+    return std::nullopt;
+  }
+  if (!ApplyGlyphStyle(outline, style, size)) {
     return std::nullopt;
   }
   if (outline.n_points == 0) {
