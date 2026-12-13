@@ -676,6 +676,7 @@ absl::Status MatroskaDemuxer::Announce() {
     track.video =
         std::holds_alternative<penumbra::VideoInfo>(config->stream.format);
     track.config = *std::move(config);
+    track.decode_times = DecodeTimeDeriver(track.config.reorder_depth);
     track.config_change_pending = announced_;
     built.push_back(std::move(track));
   }

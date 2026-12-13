@@ -13,6 +13,7 @@
 #include "penumbra/interface/rational.h"
 #include "penumbra/interface/shared_bytes.h"
 #include "umbra/demux/byte_queue.h"
+#include "umbra/demux/decode_time_deriver.h"
 #include "umbra/demux/demuxer.h"
 #include "umbra/demux/ebml.h"
 #include "umbra/demux/mkv_block.h"
@@ -74,6 +75,7 @@ class MatroskaDemuxer final : public Demuxer {
     bool discontinuity_pending = false;
     bool config_change_pending = false;
     std::optional<int64_t> expected_pts;
+    DecodeTimeDeriver decode_times{0};
   };
 
   using Advance = absl::StatusOr<std::optional<StepResult>>;
