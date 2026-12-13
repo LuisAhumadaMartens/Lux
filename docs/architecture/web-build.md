@@ -129,13 +129,13 @@ LUX_WASM_STARTUP_EXPECT_CONTROL=1 LUX_WASM_STARTUP_REPORT_DIR=build/wasm-startup
 The report also plays the checked-in VP9/Opus HLS fixture to completion through Lux and MSE. Each build has
 five samples per profile, with a fresh context for each sample. Every profile plays the same 160 × 90
 rendition and default English audio. The desktop, mobile and TV profiles vary the viewport and use
-[Chromium CPU slowdown factors](https://chromedevtools.github.io/devtools-protocol/tot/Emulation/#method-setCPUThrottlingRate)
+[Chromium CPU slowdown factors](https://chromedevtools.github.io/devtools-protocol/tot/Emulation/)
 of 1, 4 and 6 respectively.
 
 First-frame time runs from before importing the bindings through the first video frame callback. It includes
 module creation, fixture requests and decoding. Heap sampling runs every 100 ms through playback and includes
 endpoint samples. The report captures WASM linear memory capacity and
-[used JavaScript heap for the page's V8 isolate](https://chromedevtools.github.io/devtools-protocol/tot/Runtime/#method-getHeapUsage).
+[used JavaScript heap for the page's V8 isolate](https://chromedevtools.github.io/devtools-protocol/tot/Runtime/).
 WASM capacity can stay at its starting allocation for this fixture. The heap measurements exclude decoder,
 MSE and worker memory.
 
