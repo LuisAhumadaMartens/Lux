@@ -2,7 +2,7 @@
 
 > **Generated file. Do not edit.** This page is generated from `settings/schema/*.toml` by `tools/settings/generate.py`. Change the schema and run `python3 tools/settings/generate.py`; hand edits are overwritten and fail the drift check.
 
-26 settings in the `ads` namespace. See the [settings reference index](README.md).
+27 settings in the `ads` namespace. See the [settings reference index](README.md).
 
 <a id="ads.beacon.timeout_ms"></a>
 
@@ -162,6 +162,24 @@ Publisher-provided identifier passed to IMA where the SDK does not read it itsel
 | Default | `""` |
 | Platforms | Android, Google TV, iOS, iPadOS, tvOS, Web |
 | Mutability | Next load |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+
+<a id="ads.interstitials.asset_list_timeout_ms"></a>
+
+## `ads.interstitials.asset_list_timeout_ms`
+
+How long a request for an HLS Interstitial asset list may take before the break is cancelled with a resume offset of 0, in milliseconds. The default is 5000 and the supported range is 1000 to 30000.
+
+| Field | Value |
+|-------|-------|
+| Type | `integer` |
+| Default | `5000` |
+| Range | `1000` to `30000` |
+| Unit | `ms` |
+| Platforms | Linux, macOS, Windows, Android, Google TV, iOS, iPadOS, tvOS, Web |
+| Mutability | Live |
 | Audience | Integrator |
 | Stability | Experimental |
 | Since | 0.1.0 |
