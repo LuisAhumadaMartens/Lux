@@ -26,6 +26,7 @@ public enum ErrorCode: Int {
   case drmBackendFailure = 5004
   case drmBackendOperationFailed = 5005
   case textInvalid = 6001
+  case textFeatureUnsupported = 6002
   case adsUnavailable = 7001
   case settingsInvalid = 8001
   case playerCancelled = 8002

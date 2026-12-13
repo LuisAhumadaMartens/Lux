@@ -71,14 +71,17 @@ bool GlyphAtlas::Reserve(int width, int height, int& x, int& y) {
 absl::StatusOr<AtlasGlyph> GlyphAtlas::Lookup(const FontFace& font,
                                               std::uint32_t glyph,
                                               float pixel_size,
-                                              std::size_t face_id) {
+                                              std::size_t face_id,
+                                              GlyphStyle style) {
   if (!std::isfinite(pixel_size) || pixel_size <= 0 ||
       pixel_size > kGlyphAtlasSize) {
     return absl::InvalidArgumentError("Glyph size exceeds the raster limit");
   }
   const Key key{
       face_id, glyph,
-      static_cast<std::int32_t>(std::lround(pixel_size * kSizeQuantum))};
+      static_cast<std::int32_t>(std::lround(pixel_size * kSizeQuantum)),
+      static_cast<std::uint8_t>((style.bold ? 1U : 0U) |
+                                (style.italic ? 2U : 0U))};
   const auto found = glyphs_.find(key);
   if (found != glyphs_.end()) {
     return found->second;
@@ -87,7 +90,8 @@ absl::StatusOr<AtlasGlyph> GlyphAtlas::Lookup(const FontFace& font,
   if (glyphs_.size() >= kMaxCachedGlyphs) {
     return absl::ResourceExhaustedError("Glyph cache is full");
   }
-  const std::optional<GlyphBitmap> bitmap = font.Rasterise(glyph, pixel_size);
+  const std::optional<GlyphBitmap> bitmap =
+      font.Rasterise(glyph, pixel_size, style);
   if (!bitmap.has_value() || (bitmap->width > 0 && bitmap->height > 0 &&
                               (bitmap->width + (2 * kGlyphPadding) > size_ ||
                                bitmap->height + (2 * kGlyphPadding) > size_))) {

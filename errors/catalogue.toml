@@ -151,6 +151,16 @@ canonical = "InvalidArgument"
 description = "Caption data is invalid"
 
 [[error]]
+code = 6002
+name = "TextFeatureUnsupported"
+category = "text"
+severity = "degraded"
+retryable = false
+media_error = 3
+canonical = "Unimplemented"
+description = "Caption feature is outside the supported subset"
+
+[[error]]
 code = 7001
 name = "AdsUnavailable"
 category = "ads"
