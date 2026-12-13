@@ -2392,6 +2392,7 @@ class HlsParser {
     if (!extension.ok()) {
       return extension.status();
     }
+    ApplyDolbyVisionCodec(track);
     if (absl::Status status =
             ApplySupplementalCodecs(track, *extension, variant.line);
         !status.ok()) {
@@ -2404,6 +2405,19 @@ class HlsParser {
     location.uri = variant.uri;
     track.segments = SegmentIndexProvider::Deferred(std::move(location));
     return track;
+  }
+
+  static void ApplyDolbyVisionCodec(Track& track) {
+    for (const codec::CodecDescription& description : track.codecs) {
+      if (const auto* dolby =
+              std::get_if<codec::DolbyVisionCodec>(&description)) {
+        std::get<VideoTrackFormat>(track.format).dolby_vision =
+            penumbra::DolbyVisionConfig{.profile = dolby->profile,
+                                        .level = dolby->level,
+                                        .base_layer_compatibility_id = 0};
+        return;
+      }
+    }
   }
 
   static absl::Status ApplySupplementalCodecs(
