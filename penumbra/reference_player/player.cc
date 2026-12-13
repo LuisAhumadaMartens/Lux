@@ -284,12 +284,13 @@ class FrameQueue final : public VideoFrameSource {
     std::optional<DecodedVideoFrame> frame;
     {
       const std::scoped_lock lock(mutex_);
-      if (recording_.monotonic_micros) {
-        const int64_t now_us = recording_.monotonic_micros();
-        polled_us_.store(now_us, std::memory_order_relaxed);
-        if (use_clock && head_ != tail_ && recording_.clock != nullptr) {
-          time = recording_.clock->EstimateAt(now_us);
-        }
+      const auto now_us = TryMonotonicMicros();
+      if (!now_us.has_value()) {
+        return std::nullopt;
+      }
+      polled_us_.store(*now_us, std::memory_order_relaxed);
+      if (use_clock && head_ != tail_ && recording_.clock != nullptr) {
+        time = recording_.clock->EstimateAt(*now_us);
       }
       frame = TakeLocked(time, consumed);
     }
@@ -401,8 +402,18 @@ class FrameQueue final : public VideoFrameSource {
            monotonic_us - polled <= kSinkSilenceMicros;
   }
 
+  [[nodiscard]] std::optional<int64_t> TryMonotonicMicros() const noexcept {
+    try {
+      return recording_.monotonic_micros();
+    } catch (...) {
+      return std::nullopt;
+    }
+  }
+
   [[nodiscard]] MediaTime ClockNow() const noexcept {
-    return recording_.clock->EstimateAt(recording_.monotonic_micros());
+    const auto now_us = TryMonotonicMicros();
+    return now_us.has_value() ? recording_.clock->EstimateAt(*now_us)
+                              : MediaTime::Unknown();
   }
 
   void RecordPresented(const DecodedVideoFrame& frame,

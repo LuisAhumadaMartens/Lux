@@ -825,7 +825,11 @@ class ReferenceAudioPlayerTest : public testing::Test {
     environment_.RunUntilIdle();
   }
 
-  void Create(double rate = 1.0) {
+  void Create(double rate = 1.0,
+              std::function<int64_t()> monotonic_micros = {}) {
+    if (!monotonic_micros) {
+      monotonic_micros = [this] { return now_us_.load(); };
+    }
     PlayerConfig config;
     config.streams = streams_;
     config.sync = sync_;
@@ -833,9 +837,9 @@ class ReferenceAudioPlayerTest : public testing::Test {
     config.allow_preroll = allow_preroll_;
     config.evidence = evidence_;
     Run([&] {
-      auto result = CreateReferencePlayer(
-          config, events_, port_, control_, [this] { return now_us_.load(); },
-          options_);
+      auto result =
+          CreateReferencePlayer(config, events_, port_, control_,
+                                std::move(monotonic_micros), options_);
       ASSERT_TRUE(result.ok()) << result.status();
       player_ = std::move(*result);
       ASSERT_TRUE(player_->SetPlaybackRate(rate).ok());
@@ -1931,6 +1935,28 @@ TEST_F(ReferenceVideoPlayerTest, SinkPullsAtTheLiveClockBetweenControlTasks) {
   EXPECT_FALSE(
       port_.frames->TakeDueFrameAtCurrentTime(MediaTime::FromMilliseconds(80))
           .has_value());
+  EXPECT_EQ(DroppedFrames(), 0U);
+  Stop();
+}
+
+TEST_F(ReferenceVideoPlayerTest, AFailedClockReadLeavesTheFrameQueued) {
+  bool fail_read = false;
+  Create(1.0, [&] {
+    if (fail_read) {
+      throw std::bad_function_call();
+    }
+    return now_us_.load();
+  });
+  ASSERT_GE(FeedVideo(0, 4), 4);
+  fail_read = true;
+  const auto missed =
+      port_.frames->TakeDueFrameAtCurrentTime(MediaTime::FromSeconds(1));
+  fail_read = false;
+  EXPECT_FALSE(missed.has_value());
+  const auto first =
+      port_.frames->TakeDueFrameAtCurrentTime(MediaTime::FromSeconds(1));
+  ASSERT_TRUE(first.has_value());
+  EXPECT_EQ(first->presentation_time, MediaTime::Zero());
   EXPECT_EQ(DroppedFrames(), 0U);
   Stop();
 }
