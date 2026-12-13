@@ -426,6 +426,36 @@ bool MediaClock::UpdateAudio(const AudioClockUpdate& update,
   return jumped;
 }
 
+bool MediaClock::AudioUpdateAgrees(const AudioClockUpdate& update,
+                                   int64_t monotonic_us, double media_rate,
+                                   TimeDelta tolerance) const {
+  if (!update.media_time.is_finite() || !update.output_latency.is_finite() ||
+      !update.audio_offset.is_finite() || !tolerance.is_finite()) {
+    return false;
+  }
+  const State previous = ReadState();
+  if (!previous.audio_active || previous.paused ||
+      previous.playback_rate <= 0.0 || previous.slew_duration_us > 0 ||
+      update.observed_at_us < previous.audio_observed_us) {
+    return false;
+  }
+  State state = previous;
+  state.Observe(
+      update.media_time.InMicroseconds(), update.observed_at_us,
+      std::isfinite(media_rate) && media_rate > 0.0 ? media_rate : 0.0);
+  const int64_t reference_us = std::max(monotonic_us, update.observed_at_us);
+  const absl::int128 updated_compensation =
+      absl::int128{update.output_latency.InMicroseconds()} +
+      update.audio_offset.InMicroseconds();
+  const int64_t updated =
+      state.AudiblePosition(absl::int128{reference_us} - updated_compensation);
+  const int64_t earlier = previous.AudiblePosition(
+      absl::int128{reference_us} - previous.WallCompensationAt(monotonic_us));
+  const int64_t difference = SaturatingDifference(updated, earlier);
+  const int64_t limit = tolerance.InMicroseconds();
+  return difference >= -limit && difference <= limit;
+}
+
 void MediaClock::SlewAudioLatency(TimeDelta latency, TimeDelta audio_offset,
                                   int64_t monotonic_us, TimeDelta duration) {
   if (!latency.is_finite() || !audio_offset.is_finite() ||
