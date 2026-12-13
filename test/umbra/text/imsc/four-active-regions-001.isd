@@ -1,0 +1,17 @@
+at 0.000000
+paragraph "endAfter" h ltr
+align end
+origin 50.000000 50.000000
+text --- "end/after"
+paragraph "endBefore" h ltr
+align end
+origin 50.000000 0.000000
+text --- "end/before"
+paragraph "startAfter" h ltr
+align start
+origin 0.000000 50.000000
+text --- "start/after"
+paragraph "startBefore" h ltr
+align start
+text --- "start/before"
+at 10.000000

@@ -1,8 +1,8 @@
-at 0
-at 10
+at 0.000000
+at 10.000000
 paragraph "" h ltr
 align start
 text --- "This text must appear at 10 seconds"
 break
 text --- "and be remain visible to 20 seconds."
-at 20
+at 20.000000

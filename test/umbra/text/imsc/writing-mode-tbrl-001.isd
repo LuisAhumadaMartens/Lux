@@ -1,9 +1,9 @@
-at 0
+at 0.000000
 paragraph "right" v ltr
 align start
 origin 10.000000 10.000000
 text --- "first line"
-at 2
+at 2.000000
 paragraph "right" v ltr
 align start
 origin 10.000000 10.000000
@@ -12,4 +12,4 @@ paragraph "right" v ltr
 align start
 origin 10.000000 10.000000
 text --- "second line"
-at 4
+at 4.000000

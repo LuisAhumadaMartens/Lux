@@ -1,0 +1,8 @@
+at 0.000000
+paragraph "top" h rtl
+align start
+origin 10.000000 10.000000
+text --- "first line"
+break
+text --- "second line"
+at 10.000000

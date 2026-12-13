@@ -1,0 +1,10 @@
+at 0.000000
+paragraph "bottom" h ltr
+align center
+origin 10.000000 10.000000
+text --- "A line within one div element."
+paragraph "bottom" h ltr
+align center
+origin 10.000000 10.000000
+text --- "A line within another div element."
+at 10.000000

@@ -1,7 +1,7 @@
-at 0
+at 0.000000
 paragraph "" h ltr
 align start
 text --- ff008000 "This is the green color as a reference."
 break
 text --- 80008000 "This text must be semi-transparent green."
-at 10
+at 10.000000

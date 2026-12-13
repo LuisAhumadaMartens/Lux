@@ -1,0 +1,12 @@
+at 0.000000
+paragraph "right" v ltr
+align start
+origin 70.000000 10.000000
+text --- "hello みなさん、"
+break
+text --- "こんにちは"
+paragraph "top" h rtl
+align start
+origin 10.000000 10.000000
+text --- "نشاط التدويل، W3C"
+at 1.000000

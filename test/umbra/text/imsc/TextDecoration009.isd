@@ -1,0 +1,7 @@
+at 0.000000
+paragraph "" h ltr
+align start
+text --- "The last four words have"
+break
+text --- "no line through them."
+at 10.000000

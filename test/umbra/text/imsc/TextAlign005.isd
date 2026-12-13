@@ -1,7 +1,7 @@
-at 0
+at 0.000000
 paragraph "" h ltr
 align start
 text --- "This caption is aligned"
 break
 text --- "with the start edge."
-at 10
+at 10.000000

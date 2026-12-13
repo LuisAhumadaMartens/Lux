@@ -1,0 +1,7 @@
+at 0.000000
+paragraph "r1" v ltr
+align start
+text --- "This text is displayed top to bottom"
+break
+text --- "and left to right."
+at 10.000000

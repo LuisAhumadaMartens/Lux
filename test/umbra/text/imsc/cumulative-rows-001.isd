@@ -1,0 +1,29 @@
+at 0.000000
+paragraph "bottom" h ltr
+align start
+origin 10.000000 10.000000
+text --- "These lines appear step-by-step."
+at 2.000000
+paragraph "bottom" h ltr
+align start
+origin 10.000000 10.000000
+text --- "These lines appear step-by-step."
+paragraph "bottom" h ltr
+align start
+origin 10.000000 10.000000
+text --- "This is the second line."
+at 4.000000
+paragraph "bottom" h ltr
+align start
+origin 10.000000 10.000000
+text --- "This is the second line."
+paragraph "bottom" h ltr
+align start
+origin 10.000000 10.000000
+text --- "This is the third and last line."
+at 6.000000
+paragraph "bottom" h ltr
+align start
+origin 10.000000 10.000000
+text --- "This is the third and last line."
+at 10.000000
