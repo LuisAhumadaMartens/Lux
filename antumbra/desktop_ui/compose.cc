@@ -17,6 +17,7 @@
 #include "lux/desktop_ui/animation.h"
 #include "lux/desktop_ui/caption_fonts.h"
 #include "lux/desktop_ui/draw_list.h"
+#include "lux/desktop_ui/font_face.h"
 #include "lux/desktop_ui/generated/icon_ids.h"
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/layout.h"
@@ -169,6 +170,7 @@ struct CaptionRun {
   float size = 0;
   Rgba colour;
   bool underline = false;
+  GlyphStyle emphasis;
 };
 
 struct CaptionLine {
@@ -243,6 +245,7 @@ struct SegmentStyle {
   Rgba colour;
   float max_width = 0;
   bool underline = false;
+  GlyphStyle emphasis;
 
   [[nodiscard]] ShapedText Shape(std::string_view text) const {
     return face == nullptr ? shaper->Shape(text, direction)
@@ -263,7 +266,8 @@ void AppendShaped(CaptionPaint& paint, ShapedText shaped,
   line.runs.push_back({.shaped = std::move(shaped),
                        .size = style.size,
                        .colour = style.colour,
-                       .underline = style.underline});
+                       .underline = style.underline,
+                       .emphasis = style.emphasis});
 }
 
 void AppendSegment(CaptionPaint& paint, std::string_view text,
@@ -363,15 +367,21 @@ CaptionPaint ShapeCaption(const umbra::player::TextCue& cue,
           << "Invalid or unsupported caption glyph size";
       continue;
     }
+    const CaptionFonts::Face* const face =
+        AttachedFaceForRun(*context.input, run, is_ass);
     const SegmentStyle style{
-        .face = AttachedFaceForRun(*context.input, run, is_ass),
+        .face = face,
         .shaper = context.input->shaper,
         .direction = direction,
         .size = static_cast<float>(requested_size),
         .colour = CaptionRunColour(run, *context.style,
                                    context.input->caption_preferences),
         .max_width = max_width,
-        .underline = run.underline};
+        .underline = run.underline,
+        .emphasis = {
+            .bold = run.bold && (face == nullptr || !face->rasteriser->Bold()),
+            .italic = run.italic &&
+                      (face == nullptr || !face->rasteriser->Italic())}};
     std::string_view remaining = run.text;
     while (true) {
       const std::size_t end = remaining.find('\n');
@@ -591,7 +601,7 @@ void PaintCaptionGlyphs(DrawList* list, const CaptionItem& item,
         list->DrawGlyph(glyph.glyph,
                         Point{glyph_x + (glyph.x_offset * run.size) + shift.x,
                               baseline - (glyph.y_offset * run.size) + shift.y},
-                        run.size, faded, glyph.face_id);
+                        run.size, faded, glyph.face_id, run.emphasis);
         glyph_x += glyph.x_advance * run.size;
       }
     }

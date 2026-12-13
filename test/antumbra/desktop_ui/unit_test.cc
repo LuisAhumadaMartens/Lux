@@ -232,6 +232,80 @@ TEST(GlyphAtlasTest, RasterisesOnceAndReusesTheEntry) {
   EXPECT_GT(larger->width, first->width);
 }
 
+TEST(FontFaceTest, SyntheticBoldThickensAndSyntheticItalicShearsTheGlyph) {
+  const std::unique_ptr<FontFace> face = *FontFace::Create(EmbeddedFontData());
+  const std::uint32_t glyph =
+      Shaper().Shape("H", TextDirection::kLeftToRight).glyphs.front().glyph;
+  const auto ink = [](const GlyphBitmap& bitmap) {
+    std::uint64_t total = 0;
+    for (const std::uint8_t value : bitmap.pixels) {
+      total += value;
+    }
+    return total;
+  };
+  const auto regular = face->Rasterise(glyph, 40.0F);
+  const auto bold = face->Rasterise(glyph, 40.0F, GlyphStyle{.bold = true});
+  const auto italic = face->Rasterise(glyph, 40.0F, GlyphStyle{.italic = true});
+  ASSERT_TRUE(regular.has_value());
+  ASSERT_TRUE(bold.has_value());
+  ASSERT_TRUE(italic.has_value());
+  EXPECT_GT(ink(*bold), ink(*regular) + (ink(*regular) / 10));
+  EXPECT_GE(bold->width, regular->width);
+  EXPECT_GT(italic->width, regular->width);
+  EXPECT_EQ(italic->height, regular->height);
+  const auto top_centre = [](const GlyphBitmap& bitmap) {
+    std::uint64_t weighted = 0;
+    std::uint64_t total = 0;
+    for (int column = 0; column < bitmap.width; ++column) {
+      const auto value = bitmap.pixels.at(static_cast<std::size_t>(column));
+      weighted += static_cast<std::uint64_t>(value) *
+                  static_cast<std::uint64_t>(bitmap.left + column);
+      total += value;
+    }
+    return static_cast<double>(weighted) / static_cast<double>(total);
+  };
+  const auto bottom_centre = [](const GlyphBitmap& bitmap) {
+    const auto row = static_cast<std::size_t>(bitmap.height - 1) *
+                     static_cast<std::size_t>(bitmap.width);
+    std::uint64_t weighted = 0;
+    std::uint64_t total = 0;
+    for (int column = 0; column < bitmap.width; ++column) {
+      const auto value =
+          bitmap.pixels.at(row + static_cast<std::size_t>(column));
+      weighted += static_cast<std::uint64_t>(value) *
+                  static_cast<std::uint64_t>(bitmap.left + column);
+      total += value;
+    }
+    return static_cast<double>(weighted) / static_cast<double>(total);
+  };
+  EXPECT_GT(top_centre(*italic) - bottom_centre(*italic),
+            top_centre(*regular) - bottom_centre(*regular) + 3.0);
+  const auto both =
+      face->Rasterise(glyph, 40.0F, GlyphStyle{.bold = true, .italic = true});
+  ASSERT_TRUE(both.has_value());
+  EXPECT_GT(both->width, bold->width);
+}
+
+TEST(GlyphAtlasTest, CachesEachSyntheticStyleSeparately) {
+  const std::unique_ptr<FontFace> face = *FontFace::Create(EmbeddedFontData());
+  GlyphAtlas atlas(256);
+  const std::uint32_t glyph =
+      Shaper().Shape("H", TextDirection::kLeftToRight).glyphs.front().glyph;
+  const auto regular = atlas.Lookup(*face, glyph, 16.0F);
+  const auto bold = atlas.Lookup(*face, glyph, 16.0F, 0, {.bold = true});
+  const auto italic = atlas.Lookup(*face, glyph, 16.0F, 0, {.italic = true});
+  ASSERT_TRUE(regular.ok());
+  ASSERT_TRUE(bold.ok());
+  ASSERT_TRUE(italic.ok());
+  EXPECT_EQ(atlas.GlyphCount(), 3U);
+  EXPECT_NE(regular->u0, bold->u0);
+  EXPECT_NE(bold->u0, italic->u0);
+  const auto again = atlas.Lookup(*face, glyph, 16.0F, 0, {.bold = true});
+  ASSERT_TRUE(again.ok());
+  EXPECT_EQ(again->u0, bold->u0);
+  EXPECT_EQ(atlas.GlyphCount(), 3U);
+}
+
 TEST(GlyphAtlasTest, ReportsFullnessAndRecoversAfterReset) {
   const std::unique_ptr<FontFace> face = *FontFace::Create(EmbeddedFontData());
   GlyphAtlas atlas(32);
@@ -1094,6 +1168,27 @@ TEST_F(ComposeTest, AssUnderlineStopsAtOverrideAndFollowsTextColourAndFade) {
   EXPECT_FLOAT_EQ(underline->rect.Right(), second->origin.x);
   EXPECT_EQ(underline->fill, first->color);
   EXPECT_FLOAT_EQ(underline->fill.alpha, 0.5F);
+}
+
+TEST_F(ComposeTest, BoldAndItalicRunsDrawWithSyntheticStyles) {
+  const auto parsed = umbra::player::AssParser::Parse(
+      "[Events]\nFormat: Start,End,Text\n"
+      "Dialogue: 0:00:00.00,0:00:02.00,"
+      "A{\\b1}B{\\b0\\i1}C{\\b1}D{\\r}E\n");
+  ASSERT_EQ(parsed.cues.size(), 1U);
+  const DrawList list = Captions(parsed.cues, 500000);
+  std::vector<GlyphStyle> styles;
+  for (const DrawCommand& command : list.Commands()) {
+    if (const auto* glyph = std::get_if<GlyphCommand>(&command)) {
+      styles.push_back(glyph->style);
+    }
+  }
+  ASSERT_EQ(styles.size(), 5U);
+  EXPECT_EQ(styles[0], (GlyphStyle{.bold = false, .italic = false}));
+  EXPECT_EQ(styles[1], (GlyphStyle{.bold = true, .italic = false}));
+  EXPECT_EQ(styles[2], (GlyphStyle{.bold = false, .italic = true}));
+  EXPECT_EQ(styles[3], (GlyphStyle{.bold = true, .italic = true}));
+  EXPECT_EQ(styles[4], (GlyphStyle{.bold = false, .italic = false}));
 }
 
 TEST_F(ComposeTest, RendersAssLinesAndKeepsPositionedCuesOverlapping) {

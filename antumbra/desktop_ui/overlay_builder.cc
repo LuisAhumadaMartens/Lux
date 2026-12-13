@@ -202,8 +202,9 @@ bool UiOverlayBuilder::AppendGlyph(const GlyphCommand& glyph, float density,
     return true;
   }
   const float pixel_size = glyph.font_size * density;
-  auto found = atlas_.Lookup(face == nullptr ? *font_ : *face->rasteriser,
-                             glyph.glyph, pixel_size, glyph.face_id);
+  auto found =
+      atlas_.Lookup(face == nullptr ? *font_ : *face->rasteriser, glyph.glyph,
+                    pixel_size, glyph.face_id, glyph.style);
   if (!found.ok() && face != nullptr &&
       absl::IsInvalidArgument(found.status())) {
     if (!face->reported_invalid_outline) {
@@ -211,7 +212,7 @@ bool UiOverlayBuilder::AppendGlyph(const GlyphCommand& glyph, float density,
       LUX_LOG(kText, kWarning) << "ASS caption glyph could not be drawn; using "
                                   "the bundled missing glyph";
     }
-    found = atlas_.Lookup(*font_, 0, pixel_size);
+    found = atlas_.Lookup(*font_, 0, pixel_size, 0, glyph.style);
   }
   if (!found.ok()) {
     return allow_failure || !absl::IsResourceExhausted(found.status());
