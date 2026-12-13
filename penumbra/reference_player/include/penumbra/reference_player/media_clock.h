@@ -28,6 +28,7 @@ class MediaClock {
                    double media_rate = 0.0);
   void SlewAudioLatency(TimeDelta latency, TimeDelta audio_offset,
                         int64_t monotonic_us, TimeDelta duration);
+  [[nodiscard]] MediaTime EstimateAt(int64_t monotonic_us) const;
   [[nodiscard]] MediaTime Now(int64_t monotonic_us) const;
   [[nodiscard]] double Rate() const;
 
@@ -35,7 +36,7 @@ class MediaClock {
   struct State;
 
   [[nodiscard]] State ReadState() const;
-  void WriteState(const State& state);
+  void WriteState(const State& state, bool reset_position = false);
   void Reanchor(State& state, int64_t monotonic_us, int64_t media_us) const;
 
   std::atomic<uint64_t> sequence_{0};

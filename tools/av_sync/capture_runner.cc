@@ -24,7 +24,6 @@
 #include "absl/strings/numbers.h"
 #include "penumbra/desktop/av_sync_capture.h"
 #include "penumbra/desktop/desktop_port.h"
-#include "penumbra/interface/media_time.h"
 #include "umbra/player/play_result.h"
 #include "umbra/player/player.h"
 #include "umbra/player/player_access.h"
@@ -283,19 +282,16 @@ int RunCapture(int argc, char** argv) {
     return 1;
   }
   player->Play([](const umbra::player::PlayResult&) {});
-  const auto publish_time = [&] {
-    capture->SetPlayerMediaTime(penumbra::MediaTime::FromMicroseconds(
-        std::llround(player->current_time() * 1'000'000.0)));
-  };
   const auto deadline = std::chrono::steady_clock::now() +
                         std::chrono::seconds(arguments->timeout_seconds);
   while (!player->ended() && !player->error().has_value() &&
          std::chrono::steady_clock::now() < deadline) {
-    do {
-      publish_time();
-    } while (std::chrono::steady_clock::now() < deadline && tasks.RunReady());
+    while (std::chrono::steady_clock::now() < deadline) {
+      if (!tasks.RunReady()) {
+        break;
+      }
+    }
     player->DispatchEvents();
-    publish_time();
     tasks.Wait();
   }
   player->DispatchEvents();

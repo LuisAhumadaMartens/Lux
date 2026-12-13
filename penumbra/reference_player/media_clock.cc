@@ -224,18 +224,24 @@ MediaClock::State MediaClock::ReadState() const {
     state.holding_for_audio =
         holding_for_audio_.load(std::memory_order_relaxed);
     state.paused = paused_.load(std::memory_order_relaxed);
-    if (before == sequence_.load(std::memory_order_acquire)) {
+    std::atomic_thread_fence(std::memory_order_acquire);
+    if (before == sequence_.load(std::memory_order_relaxed)) {
       return state;
     }
   }
 }
 
-void MediaClock::WriteState(const State& state) {
-  sequence_.fetch_add(1, std::memory_order_acq_rel);
+void MediaClock::WriteState(const State& state, bool reset_position) {
+  sequence_.fetch_add(1, std::memory_order_relaxed);
+  std::atomic_thread_fence(std::memory_order_release);
   anchor_monotonic_us_.store(state.anchor_monotonic_us,
                              std::memory_order_relaxed);
   anchor_media_us_.store(state.anchor_media_us, std::memory_order_relaxed);
-  PublishAtLeast(last_media_us_, state.last_media_us);
+  if (reset_position) {
+    last_media_us_.store(state.last_media_us, std::memory_order_relaxed);
+  } else {
+    PublishAtLeast(last_media_us_, state.last_media_us);
+  }
   audio_media_us_.store(state.audio_media_us, std::memory_order_relaxed);
   audio_observed_us_.store(state.audio_observed_us, std::memory_order_relaxed);
   audio_rate_.store(state.audio_rate, std::memory_order_relaxed);
@@ -293,8 +299,7 @@ void MediaClock::Reset(MediaTime position, int64_t monotonic_us) {
   state.audio_active = false;
   state.holding_for_audio = false;
   state.paused = true;
-  WriteState(state);
-  last_media_us_.store(media_us, std::memory_order_relaxed);
+  WriteState(state, true);
 }
 
 void MediaClock::SetRate(double rate, int64_t monotonic_us) {
@@ -473,6 +478,10 @@ int64_t MediaClock::State::PositionAt(int64_t monotonic_us) const {
     }
   }
   return std::max(result, last_media_us);
+}
+
+MediaTime MediaClock::EstimateAt(int64_t monotonic_us) const {
+  return MediaTime::FromMicroseconds(ReadState().PositionAt(monotonic_us));
 }
 
 MediaTime MediaClock::Now(int64_t monotonic_us) const {
