@@ -35,7 +35,12 @@ penumbra::MediaTime ResolveAt(
   }
   penumbra::MediaTime resolve_at = start - options.lookahead;
   for (const manifest::HlsInterstitialPreload& preload : preloads) {
-    if (preload.target_id == ad_break.id && preload.start.is_finite()) {
+    const bool class_matches =
+        !preload.target_class.has_value() ||
+        !ad_break.interstitial.has_value() ||
+        *preload.target_class == ad_break.interstitial->date_range_class;
+    if (preload.target_id == ad_break.id && class_matches &&
+        preload.start.is_finite()) {
       resolve_at = std::min(resolve_at, preload.start);
     }
   }
@@ -50,10 +55,14 @@ penumbra::MediaTime ResumeAt(const manifest::AdBreak& ad_break,
   if (ad_break.resume_offset.has_value()) {
     return start + *ad_break.resume_offset;
   }
-  if (ad_break.duration.is_finite()) {
-    return start + ad_break.duration;
+  penumbra::TimeDelta offset = ad_break.duration.is_finite()
+                                   ? ad_break.duration
+                                   : penumbra::TimeDelta::FromMicroseconds(0);
+  if (ad_break.playout_limit.has_value() &&
+      (!ad_break.duration.is_finite() || *ad_break.playout_limit < offset)) {
+    offset = *ad_break.playout_limit;
   }
-  return start;
+  return start + offset;
 }
 
 }

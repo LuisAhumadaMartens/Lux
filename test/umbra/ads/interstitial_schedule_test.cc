@@ -208,6 +208,54 @@ TEST(InterstitialScheduleTest, InvalidRangesWarnAndAreNotScheduled) {
         MediaTime::FromSeconds(0), MediaTime::FromSeconds(0)}});
 }
 
+TEST(InterstitialScheduleTest, ThePlayoutLimitIsTheDefaultResumeOffset) {
+  const Presentation vod = Parse(
+      "#EXTM3U\n#EXT-X-TARGETDURATION:10\n#EXT-X-PLAYLIST-TYPE:VOD\n"
+      "#EXT-X-PROGRAM-DATE-TIME:2024-01-01T00:00:00.000Z\n"
+      "#EXTINF:10,\na.ts\n#EXTINF:10,\nb.ts\n#EXTINF:10,\nc.ts\n"
+      "#EXT-X-DATERANGE:ID=\"limited\",CLASS=\"com.apple.hls.interstitial\","
+      "START-DATE=\"2024-01-01T00:00:20.000Z\",DURATION=30,"
+      "X-ASSET-URI=\"a.m3u8\",X-PLAYOUT-LIMIT=5\n"
+      "#EXT-X-DATERANGE:ID=\"explicit\",CLASS=\"com.apple.hls.interstitial\","
+      "START-DATE=\"2024-01-01T00:00:12.000Z\",DURATION=30,"
+      "X-ASSET-URI=\"b.m3u8\",X-PLAYOUT-LIMIT=5,X-RESUME-OFFSET=8\n"
+      "#EXT-X-ENDLIST\n");
+  const InterstitialSchedule schedule = Schedule(vod, {});
+  ExpectSchedule(
+      schedule,
+      {{"explicit", InterstitialPlacement::kMidRoll, MediaTime::FromSeconds(12),
+        MediaTime::FromSeconds(2), MediaTime::FromSeconds(20)},
+       {"limited", InterstitialPlacement::kMidRoll, MediaTime::FromSeconds(20),
+        MediaTime::FromSeconds(10), MediaTime::FromSeconds(25)}});
+}
+
+TEST(InterstitialScheduleTest, APreloadMustMatchTheTargetClassWhenItNamesOne) {
+  const Presentation vod = Parse(
+      "#EXTM3U\n#EXT-X-TARGETDURATION:10\n#EXT-X-PLAYLIST-TYPE:VOD\n"
+      "#EXT-X-PROGRAM-DATE-TIME:2024-01-01T00:00:00.000Z\n"
+      "#EXTINF:10,\na.ts\n#EXTINF:10,\nb.ts\n#EXTINF:10,\nc.ts\n"
+      "#EXT-X-DATERANGE:ID=\"ad\",CLASS=\"com.apple.hls.interstitial\","
+      "START-DATE=\"2024-01-01T00:00:30.000Z\",X-ASSET-LIST=\"ad.json\"\n"
+      "#EXT-X-DATERANGE:ID=\"wrong\",CLASS=\"com.apple.hls.preload\","
+      "START-DATE=\"2024-01-01T00:00:02.000Z\",X-URI=\"ad.json\","
+      "X-TARGET-ID=\"ad\",X-TARGET-CLASS=\"com.example.marker\"\n"
+      "#EXT-X-ENDLIST\n");
+  EXPECT_EQ(Schedule(vod, {}).entries.at(0).resolve_at,
+            MediaTime::FromSeconds(20));
+  const Presentation matching = Parse(
+      "#EXTM3U\n#EXT-X-TARGETDURATION:10\n#EXT-X-PLAYLIST-TYPE:VOD\n"
+      "#EXT-X-PROGRAM-DATE-TIME:2024-01-01T00:00:00.000Z\n"
+      "#EXTINF:10,\na.ts\n#EXTINF:10,\nb.ts\n#EXTINF:10,\nc.ts\n"
+      "#EXT-X-DATERANGE:ID=\"ad\",CLASS=\"com.apple.hls.interstitial\","
+      "START-DATE=\"2024-01-01T00:00:30.000Z\",X-ASSET-LIST=\"ad.json\"\n"
+      "#EXT-X-DATERANGE:ID=\"right\",CLASS=\"com.apple.hls.preload\","
+      "START-DATE=\"2024-01-01T00:00:02.000Z\",X-URI=\"ad.json\","
+      "X-TARGET-ID=\"ad\",X-TARGET-CLASS=\"com.apple.hls.interstitial\"\n"
+      "#EXT-X-ENDLIST\n");
+  EXPECT_EQ(Schedule(matching, {}).entries.at(0).resolve_at,
+            MediaTime::FromSeconds(2));
+}
+
 TEST(InterstitialScheduleTest, LivePostRollWaitsForTheEnd) {
   const Presentation live = Parse(
       "#EXTM3U\n#EXT-X-TARGETDURATION:6\n"

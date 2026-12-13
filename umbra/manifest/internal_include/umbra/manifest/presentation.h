@@ -370,6 +370,7 @@ struct InterstitialCue {
 };
 
 struct HlsInterstitial {
+  std::string date_range_class;
   std::optional<std::string> asset_uri;
   std::optional<std::string> asset_list;
   InterstitialCue cue;
