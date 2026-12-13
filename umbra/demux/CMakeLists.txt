@@ -15,6 +15,7 @@ add_library(umbra_demux STATIC
   mp4_demuxer.cc
   mp4_fragment.cc
   mp4_movie.cc
+  mp4_protection.cc
   mp4_samples.cc
   mp4_sample_entry.cc
   mp4_seek_map.cc

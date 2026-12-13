@@ -96,7 +96,8 @@ SampleRef Sample(int64_t dts, bool sync, uint64_t offset) {
           .dts = dts,
           .cts_offset = 0,
           .description = 0,
-          .sync = sync};
+          .sync = sync,
+          .encryption = nullptr};
 }
 
 ProgressiveSeekMap TenthsMap(SampleList samples, int64_t shift = 0) {
