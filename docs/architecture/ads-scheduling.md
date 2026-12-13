@@ -31,6 +31,21 @@ marked played so playback does not unexpectedly return to them. Completed
 breaks are not replayed unless the manager is configured to replay played
 breaks.
 
+Breaks carry the HLS interstitial restrictions. `restrict_jump` marks a break
+that a seek cannot pass without playing it: `Seek()` queues every unplayed
+crossed `restrict_jump` break in schedule order, in addition to the break the
+seek policy selects, even under `none`, and then continues at the target.
+`restrict_skip` blocks forward seeks and playback rates above 1 while the break
+plays: `Seek()` returns `accepted = false` and `AllowRate()` returns false, and
+both report an `AdRestrictionEvent` through `AdManagerOptions::on_restriction`
+so a renderer can disable the matching controls. Backward seeks and rates up
+to 1 remain allowed, and the restriction ends with the break. DASH `noJump`
+has no parser yet, so only HLS interstitials set these flags.
+
+`Markers()` returns one `AdMarker` per break for the seek bar. A break with
+`timeline_occupies = kRange` and a known duration draws a range; otherwise it
+draws a point. `timeline_style` selects the highlight or primary emphasis.
+
 Provider preparation, start and progress failures, as well as provider timeouts,
 emit an ad error and finish the break. The manager resumes the saved content
 position and selected tracks. Ad failures do not enter the content media-error
