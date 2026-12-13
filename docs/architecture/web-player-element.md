@@ -180,9 +180,14 @@ picture-in-picture the element ignores `fullscreenchange`, because browsers can 
 the machine restores the earlier mode itself. A refused request reports the mode still in force.
 
 The machine hides the controls and the caption overlay while it is suspended in picture-in-picture, and holds a
-request made during an ad break until the break ends. Mirroring captions to native text tracks, the
-`SET_CAPTION_MIRRORING` effect, is #354: the element forwards the effect as `uieffect` and does nothing more, so
-captions are not visible in the picture-in-picture window until then.
+request made during an ad break until the break ends.
+
+The `SET_CAPTION_MIRRORING` effect, which the machine emits on entry and exit only while `ui.pip.mirror_captions` is
+on, starts and stops a [caption mirror](web-caption-layer.md#picture-in-picture-mirror) over the `<video>`, so
+captions show in the picture-in-picture window. The element still forwards every effect as `uieffect`. A mirror needs
+a caption source, so an element without `captionsFactory` output mirrors nothing. Detaching the player, replacing the
+caption source and disconnecting the element stop the mirror, and detaching also forgets that mirroring was
+requested, so a new UI never mirrors before the machine asks for it.
 
 With `ui.pip.auto_enter` on, the connected element uses the automatic entry hooks its browser exposes. The
 Media Session action sends `APP_BACKGROUNDED` for an automatic request and `ENTER_PIP` for a user action.
@@ -304,6 +309,5 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
 
 - An axe-core scan. The dependency is not in the licence policy yet.
 - Visual snapshots and a style linter for the stylesheet beyond the token test.
-- Caption mirroring to native text tracks during picture-in-picture (#354), Document Picture-in-Picture for the
-  WebCodecs path, and real-device checks of pseudo-fullscreen and automatic picture-in-picture.
+- Document Picture-in-Picture for the WebCodecs path, and real-device checks of pseudo-fullscreen and automatic picture-in-picture.
 - Cue markers from loaded caption tracks.

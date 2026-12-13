@@ -712,6 +712,10 @@ TEST_F(PortTest, SinksLoggingMemoryPressureAndRunnerHooks) {
     ASSERT_TRUE(audio.ok());
     auto frames = std::make_shared<Frames>();
     frames->frame = DecodedVideoFrame{};
+    EXPECT_TRUE(frames->TakeDueFrameAtCurrentTime(MediaTime::FromSeconds(1))
+                    .has_value());
+    EXPECT_EQ(frames->last_time, MediaTime::FromSeconds(1));
+    frames->frame = DecodedVideoFrame{};
     EXPECT_TRUE((*video)->Start(frames).ok());
     EXPECT_TRUE((*video)->SetBounds({0, 0, 640, 360, 0}).ok());
     auto* fake_video = dynamic_cast<FakeVideoSink*>(video->get());

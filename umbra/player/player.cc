@@ -1037,10 +1037,19 @@ class Player::Impl {
                 if (alive.expired()) {
                   return;
                 }
-                if (!result.ok() ||
-                    !internal::LoadTextTrackPayload(
-                        *track, *result, fallback_encoding, auto_detect)) {
+                internal::TextTrackWarnings warnings;
+                if (!result.ok() || !internal::LoadTextTrackPayload(
+                                        *track, *result, fallback_encoding,
+                                        auto_detect, 0.0, &warnings)) {
                   tracks_.Remove(track->id());
+                  return;
+                }
+                if (warnings.out_of_subset) {
+                  machine_.Events().Push(pipeline::MediaEvent{
+                      .type = pipeline::MediaEventType::kWarning,
+                      .state = machine_.Snapshot(),
+                      .detail = internal::TextFeatureUnsupportedDetail(*track),
+                      .track_id = std::string()});
                 }
               },
               absl::ZeroDuration()));

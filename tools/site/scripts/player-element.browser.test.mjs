@@ -918,6 +918,35 @@ test("picture-in-picture suspension and detaching the player stop the captions l
   });
 });
 
+test("caption mirroring effects drive one native track on the video and only while enabled", async () => {
+  await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
+    await page.evaluate((document) => {
+      globalThis.fixture.element.captionsFactory = () => ({
+        take: () => ({ changed: true, version: 1, showing: 1, cueCount: 1 }),
+        read: () => document,
+      });
+    }, { ...captionDocument, cues: captionDocument.cues.map((cue) => ({ ...cue, track: 0 })) });
+    await fixture(page, "(player.tracks = [{ id: 'en', kind: 0, label: 'English', language: 'en', mode: 2 }], player.emit('loadedmetadata'), 0)");
+    const state = () => page.evaluate(() => {
+      const video = globalThis.fixture.element.shadowRoot.querySelector("video");
+      return [...video.textTracks].map((track) => ({
+        mode: track.mode,
+        kind: track.kind,
+        cues: [...(track.cues ?? [])].map((cue) => [cue.id, cue.startTime, cue.endTime, cue.text]),
+      }));
+    });
+    assert.deepEqual(await state(), []);
+    await fixture(page, "(ui.emitEffect({ kind: 5, sequence: 1, presentation: 0, enabled: true, text: '' }), 0)");
+    assert.deepEqual(await state(), [{ mode: "showing", kind: "captions", cues: [["0:1", 0, 5, "Hello"]] }]);
+    await fixture(page, "(ui.emitEffect({ kind: 5, sequence: 2, presentation: 0, enabled: false, text: '' }), 0)");
+    assert.deepEqual(await state(), [{ mode: "disabled", kind: "captions", cues: [] }]);
+    await fixture(page, "(ui.emitEffect({ kind: 5, sequence: 3, presentation: 0, enabled: true, text: '' }), 0)");
+    assert.deepEqual(await state(), [{ mode: "showing", kind: "captions", cues: [["0:1", 0, 5, "Hello"]] }]);
+    await fixture(page, "(element.detachPlayer(), 0)");
+    assert.deepEqual(await state(), [{ mode: "disabled", kind: "captions", cues: [] }]);
+  });
+});
+
 test("the statistics overlay lists engine statistics and integrator extras", async () => {
   await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
     assert.equal(await page.locator("lux-player [part=stats]").isVisible(), false);

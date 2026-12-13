@@ -1,4 +1,5 @@
 import { CaptionLayer } from "./caption_layer.mjs";
+import { CaptionMirror } from "./caption_mirror.mjs";
 import { LuxCaptions } from "./lux_captions.mjs";
 import { LuxUi, LuxUiEffect, luxUiSectionNames } from "./lux_ui.mjs";
 import { PresentationController } from "./presentation.mjs";
@@ -592,6 +593,8 @@ export class LuxPlayerElement extends HTMLElement {
   #uiFactory = defaultUiFactory;
   #captionsFactory = defaultCaptionsFactory;
   #captionLayer = null;
+  #captionMirror = null;
+  #mirrorWanted = false;
   #uiRtl = false;
   #layout = "desktop";
   #sections = {};
@@ -641,6 +644,7 @@ export class LuxPlayerElement extends HTMLElement {
     this.#presentationController.release();
     this.#syncPlayheadLoop();
     this.#syncCaptions();
+    this.#setCaptionMirroring(false);
   }
 
   attributeChangedCallback(name, previous, value) {
@@ -1047,6 +1051,7 @@ export class LuxPlayerElement extends HTMLElement {
     }
     this.#captionLayer = new CaptionLayer(this.#parts.captions, { source });
     this.#syncCaptions();
+    this.#syncCaptionMirror();
   }
 
   #disposeCaptionLayer() {
@@ -1055,7 +1060,29 @@ export class LuxPlayerElement extends HTMLElement {
       return;
     }
     this.#captionLayer = null;
+    this.#captionMirror?.dispose();
+    this.#captionMirror = null;
     layer.dispose();
+  }
+
+  #setCaptionMirroring(enabled) {
+    this.#mirrorWanted = enabled;
+    this.#syncCaptionMirror();
+  }
+
+  #syncCaptionMirror() {
+    const layer = this.#captionLayer;
+    if (!this.#mirrorWanted || layer === null) {
+      this.#captionMirror?.stop();
+      return;
+    }
+    if (this.#captionMirror === null) {
+      this.#captionMirror = new CaptionMirror(this.#parts.video, {
+        source: layer.source,
+        label: this.#labels.captions,
+      });
+    }
+    this.#captionMirror.start();
   }
 
   #syncCaptions() {
@@ -1083,6 +1110,7 @@ export class LuxPlayerElement extends HTMLElement {
       return;
     }
     this.#ui = null;
+    this.#mirrorWanted = false;
     this.#disposeCaptionLayer();
     ui.removeEventListener("frame", this.#frameListener);
     ui.removeEventListener("effect", this.#effectListener);
@@ -1700,6 +1728,8 @@ export class LuxPlayerElement extends HTMLElement {
   #onEffect(effect) {
     if (effect.kind === LuxUiEffect.REQUEST_PRESENTATION) {
       this.#requestPresentation(effect.presentation);
+    } else if (effect.kind === LuxUiEffect.SET_CAPTION_MIRRORING) {
+      this.#setCaptionMirroring(effect.enabled);
     }
     this.dispatchEvent(new CustomEvent("uieffect", { detail: effect }));
   }
