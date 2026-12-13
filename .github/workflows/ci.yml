@@ -794,6 +794,9 @@ jobs:
       - name: Lint CSS
         working-directory: tools/design
         run: npm run lint:css
+      - name: Test the player stylesheet lint
+        working-directory: tools/design
+        run: npm run test:css
       - name: Compile Kotlin
         run: |
           kotlinc -version

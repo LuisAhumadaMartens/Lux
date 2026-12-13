@@ -1,0 +1,20 @@
+{
+  "reportDescriptionlessDisables": true,
+  "reportInvalidScopeDisables": true,
+  "reportNeedlessDisables": true,
+  "rules": {
+    "block-no-empty": true,
+    "color-named": "never",
+    "color-no-hex": true,
+    "color-no-invalid-hex": true,
+    "declaration-block-no-duplicate-properties": [true, { "ignore": ["consecutive-duplicates-with-different-values"] }],
+    "declaration-property-value-disallowed-list": {
+      "/^(width|height|margin)$/": ["/(?<![\\w.-])-?(?!1px\\b)\\d*\\.?\\d+(px|rem|em|pt|pc|cm|mm|in|ch|ex)\\b/"],
+      "/^(?!(width|height|margin)$)/": ["/(?<![\\w.-])-?\\d*\\.?\\d+(px|rem|em|pt|pc|cm|mm|in|ch|ex)\\b/"]
+    },
+    "function-disallowed-list": ["/^(rgb|rgba|hsl|hsla|hwb|lab|lch|oklab|oklch|color|color-mix|light-dark)$/"],
+    "function-no-unknown": true,
+    "property-no-unknown": true,
+    "unit-no-unknown": true
+  }
+}

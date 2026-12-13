@@ -17,12 +17,16 @@ target_link_options(lux_web_bindings PRIVATE
 
 if(CMAKE_BUILD_TYPE STREQUAL "Release")
   find_program(LUX_NODE_EXECUTABLE NAMES node REQUIRED)
+  set(_lux_terser "$ENV{EMSDK}/upstream/emscripten/node_modules/terser/bin/terser")
   target_link_options(lux_web_bindings PRIVATE -gsource-map)
   set(_lux_source_map "${CMAKE_CURRENT_BINARY_DIR}/lux_web_bindings.wasm.map")
   set(_lux_prepare_source_map "${PROJECT_SOURCE_DIR}/tools/web/prepare-source-map.mjs")
-  set_property(TARGET lux_web_bindings APPEND PROPERTY LINK_DEPENDS "${_lux_prepare_source_map}")
+  set_property(TARGET lux_web_bindings APPEND PROPERTY LINK_DEPENDS
+    "${_lux_prepare_source_map}" "${_lux_terser}")
   add_custom_command(TARGET lux_web_bindings POST_BUILD
     BYPRODUCTS "${_lux_source_map}"
+    COMMAND "${LUX_NODE_EXECUTABLE}" "${_lux_terser}" "$<TARGET_FILE:lux_web_bindings>"
+      --module --mangle --keep-fnames --keep-classnames --output "$<TARGET_FILE:lux_web_bindings>"
     COMMAND "${LUX_NODE_EXECUTABLE}" "${_lux_prepare_source_map}" "${_lux_source_map}"
     VERBATIM)
 endif()
