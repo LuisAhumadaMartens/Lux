@@ -1766,6 +1766,21 @@ text_golden_cases:
     source: api
     golden: caption_style_position_offset.png
     style_keys: [text.position_offset_percent]
+  - id: text-golden-layout-avoid-controls
+    format: cue
+    source: api
+    golden: caption_layout_avoid_controls.png
+    style_keys: [text.layout.avoid_controls]
+  - id: text-golden-layout-controls-overlap
+    format: cue
+    source: api
+    golden: caption_layout_controls_overlap.png
+    style_keys: [text.layout.avoid_controls]
+  - id: text-golden-layout-safe-area
+    format: cue
+    source: api
+    golden: caption_layout_safe_area.png
+    style_keys: [text.layout.safe_area_percent]
   - id: text-golden-style-edge-uniform
     format: cue
     source: api

@@ -50,6 +50,7 @@
 #include "umbra/settings/settings_keys.h"
 #include "umbra/settings/store.h"
 #include "umbra/text/caption_preferences.h"
+#include "umbra/text/ttml_parser.h"
 #include "umbra/ui/effect.h"
 #include "umbra/ui/input.h"
 #include "umbra/ui/keyboard_map.h"
@@ -1048,6 +1049,40 @@ std::vector<Rect> CaptionBoxes(const DrawList& list) {
   return boxes;
 }
 
+TEST_F(ComposeTest, VerticalImscExtentPreservesHorizontalFallback) {
+  auto document = umbra::text::ParseTtml(
+      "<tt><head><layout><region xml:id='r' tts:origin='5% 5%' "
+      "tts:extent='90% 5%' tts:writingMode='tbrl'/></layout></head>"
+      "<body region='r'><p dur='1s'>Several words fit on one line</p>"
+      "</body></tt>");
+  ASSERT_TRUE(document.ok()) << document.status();
+  auto& cues = document->text_cues;
+  ASSERT_EQ(cues.size(), 1U);
+  ASSERT_TRUE(cues.front().vertical);
+  ASSERT_DOUBLE_EQ(cues.front().size, 5.0);
+  const auto actual = CaptionBoxes(Captions(cues, 500000));
+  cues.front().size = 100;
+  const auto baseline = CaptionBoxes(Captions(cues, 500000));
+  ASSERT_EQ(actual.size(), 1U);
+  ASSERT_EQ(baseline.size(), 1U);
+  EXPECT_FLOAT_EQ(actual.front().width, baseline.front().width);
+  EXPECT_FLOAT_EQ(actual.front().height, baseline.front().height);
+}
+
+TEST_F(ComposeTest, VerticalWebVttSizeStillSetsTheDesktopWrapWidth) {
+  auto narrow = CaptionCue("Several words fit on one line");
+  narrow.vertical = true;
+  narrow.size = 20;
+  auto full = narrow;
+  full.size = 100;
+  const auto narrow_boxes = CaptionBoxes(Captions({narrow}, 500000));
+  const auto full_boxes = CaptionBoxes(Captions({full}, 500000));
+  ASSERT_EQ(narrow_boxes.size(), 1U);
+  ASSERT_EQ(full_boxes.size(), 1U);
+  EXPECT_GT(narrow_boxes.front().height, full_boxes.front().height);
+  EXPECT_LT(narrow_boxes.front().width, full_boxes.front().width);
+}
+
 TEST_F(ComposeTest, ExplicitFamilyPreferenceOverridesTheAttachedAuthorFont) {
   const CaptionFonts fonts(InterAttachment());
   auto cue = CaptionCue("A");
@@ -1499,12 +1534,46 @@ TEST_F(ComposeTest, FitsALowPositiveWebVttLineOnItsGrid) {
 TEST_F(ComposeTest, AlignsWebVttCuesByTheirAlignmentWhenPositionIsAutomatic) {
   const auto webvtt = umbra::player::WebVttParser::Parse(
       "WEBVTT\n\n00:00.000 --> 00:02.000 align:start line:0\nS\n\n"
-      "00:00.000 --> 00:02.000 align:end line:0\nE\n");
-  ASSERT_EQ(webvtt.cues.size(), 2U);
+      "00:00.000 --> 00:02.000 align:end line:2\nE\n\n"
+      "00:00.000 --> 00:02.000 align:left line:4\nL\n\n"
+      "00:00.000 --> 00:02.000 align:right line:6\nR\n");
+  ASSERT_EQ(webvtt.cues.size(), 4U);
   const auto boxes = CaptionBoxes(Captions(webvtt.cues, 1000000));
-  ASSERT_EQ(boxes.size(), 2U);
-  EXPECT_FLOAT_EQ(boxes[0].x, 0.0F);
-  EXPECT_FLOAT_EQ(boxes[1].Right(), 480.0F);
+  ASSERT_EQ(boxes.size(), 4U);
+  EXPECT_FLOAT_EQ(boxes[0].x, 240.0F);
+  EXPECT_FLOAT_EQ(boxes[1].Right(), 240.0F);
+  EXPECT_FLOAT_EQ(boxes[2].x, 0.0F);
+  EXPECT_FLOAT_EQ(boxes[3].Right(), 480.0F);
+}
+
+TEST_F(ComposeTest, AnchorsRightToLeftWebVttCuesFromTheResolvedEdge) {
+  const auto webvtt = umbra::player::WebVttParser::Parse(
+      "WEBVTT\n\n00:00.000 --> 00:02.000 align:start line:0\nשלום\n\n"
+      "00:00.000 --> 00:02.000 align:end position:25% line:2\nשלום\n\n"
+      "00:00.000 --> 00:02.000 align:start position:75% line:4\nשלום\n\n"
+      "00:00.000 --> 00:02.000 align:start position:75%,line-left "
+      "line:6\nשלום\n");
+  ASSERT_EQ(webvtt.cues.size(), 4U);
+  const auto boxes = CaptionBoxes(Captions(webvtt.cues, 1000000));
+  ASSERT_EQ(boxes.size(), 4U);
+  EXPECT_FLOAT_EQ(boxes[0].Right(), 240.0F);
+  EXPECT_FLOAT_EQ(boxes[1].x, 120.0F);
+  EXPECT_FLOAT_EQ(boxes[2].Right(), 360.0F);
+  EXPECT_FLOAT_EQ(boxes[3].x, 360.0F);
+}
+
+TEST_F(ComposeTest, KeepsNonSnappedWebVttBoxesAtTheLogicalMidpoint) {
+  const auto parsed = umbra::player::WebVttParser::Parse(
+      "WEBVTT\n\n00:00.000 --> 00:02.000 align:start line:40%\n"
+      "This wide caption contains enough words to wrap at half the "
+      "viewport.\n");
+  ASSERT_EQ(parsed.cues.size(), 1U);
+  const auto boxes = CaptionBoxes(Captions(parsed.cues, 1000000));
+  ASSERT_EQ(boxes.size(), 1U);
+  EXPECT_FLOAT_EQ(boxes[0].x, 240.0F);
+  EXPECT_FLOAT_EQ(boxes[0].y, 108.0F);
+  EXPECT_LE(boxes[0].width, 240.0F);
+  EXPECT_GT(boxes[0].height, StyleOf(tokens_).font_caption * 2);
 }
 
 TEST_F(ComposeTest, AnchorsExplicitWebVttMidpointsAtHalfTheViewport) {
@@ -1563,6 +1632,39 @@ TEST_F(ComposeTest, WrappingKeepsEveryGlyphOfRightToLeftText) {
   const auto whole = glyphs_of(100);
   EXPECT_FALSE(whole.empty());
   EXPECT_EQ(glyphs_of(20), whole);
+}
+
+TEST_F(ComposeTest, WrapsCjkTextThatHasNoSpaces) {
+  std::string text;
+  for (int index = 0; index < 40; ++index) {
+    text += "\xE6\x97\xA5\xE6\x9C\xAC\xE8\xAA\x9E";
+  }
+  const auto cue = CaptionCue(text);
+  const DrawList list = RunCaptions({cue}, 500000, Size{480, 270});
+  std::set<float> baselines;
+  float right_edge = 0;
+  for (const DrawCommand& command : list.Commands()) {
+    if (const auto* glyph = std::get_if<GlyphCommand>(&command)) {
+      baselines.insert(glyph->origin.y);
+      right_edge = std::max(right_edge, glyph->origin.x);
+    }
+  }
+  EXPECT_GT(baselines.size(), 1U);
+  EXPECT_LE(right_edge, 480.0F);
+}
+
+TEST_F(ComposeTest, WrapsLongHyphenatedWordAfterTheHyphen) {
+  const std::string word = "well-known-and-extremely-long-hyphenated-compound";
+  auto cue = CaptionCue(word + word);
+  cue.size = 40;
+  const DrawList list = RunCaptions({cue}, 500000, Size{480, 270});
+  std::set<float> baselines;
+  for (const DrawCommand& command : list.Commands()) {
+    if (const auto* glyph = std::get_if<GlyphCommand>(&command)) {
+      baselines.insert(glyph->origin.y);
+    }
+  }
+  EXPECT_GT(baselines.size(), 1U);
 }
 
 TEST_F(ComposeTest, KeepsLineBreaksAsSeparateCaptionLines) {
@@ -2077,6 +2179,58 @@ std::vector<GlyphCommand> GlyphsOf(const DrawList& list) {
     }
   }
   return glyphs;
+}
+
+TEST_F(ComposeTest, PreservesLatinGlyphOrderInRightToLeftWebVttCues) {
+  const ShapedText latin = Shaper().Shape("abc", TextDirection::kLeftToRight);
+  ASSERT_EQ(latin.glyphs.size(), 3U);
+  for (const std::string_view text : {"&rlm;<b>abc</b>", "&rlm;abc"}) {
+    SCOPED_TRACE(text);
+    std::string document = "WEBVTT\n\n00:00.000 --> 00:02.000 align:start\n";
+    document.append(text);
+    document += '\n';
+    const auto parsed = umbra::player::WebVttParser::Parse(document);
+    ASSERT_EQ(parsed.cues.size(), 1U);
+    const DrawList list = Captions(parsed.cues, 1000000);
+    const auto boxes = CaptionBoxes(list);
+    ASSERT_EQ(boxes.size(), 1U);
+    EXPECT_FLOAT_EQ(boxes[0].Right(), 240.0F);
+    const auto glyphs = GlyphsOf(list);
+    ASSERT_GE(glyphs.size(), latin.glyphs.size());
+    for (std::size_t i = 0; i < latin.glyphs.size(); ++i) {
+      EXPECT_EQ(glyphs[i].glyph, latin.glyphs[i].glyph);
+    }
+  }
+}
+
+TEST_F(ComposeTest, PreservesLatinGlyphOrderAfterHebrewInOneWebVttRun) {
+  const auto parsed = umbra::player::WebVttParser::Parse(
+      "WEBVTT\n\n00:00.000 --> 00:02.000 align:start\nשלום abc\n");
+  ASSERT_EQ(parsed.cues.size(), 1U);
+  ASSERT_EQ(parsed.cues[0].runs.size(), 1U);
+  const auto glyphs = GlyphsOf(Captions(parsed.cues, 1000000));
+  const auto latin = Shaper().Shape("abc", TextDirection::kLeftToRight);
+  ASSERT_EQ(latin.glyphs.size(), 3U);
+  const auto match = std::ranges::search(
+      glyphs, latin.glyphs, {}, &GlyphCommand::glyph, &ShapedGlyph::glyph);
+  ASSERT_FALSE(match.empty());
+  EXPECT_EQ(match.begin(), glyphs.begin());
+}
+
+TEST_F(ComposeTest, WrapsMixedWebVttTextBeforeReorderingItsStyledSpans) {
+  const auto parsed = umbra::player::WebVttParser::Parse(
+      "WEBVTT\n\n00:00.000 --> 00:02.000 align:start size:20%\n"
+      "שלוםשלוםשלוםשלוםשלוםשלום abc <b>de</b>f\n");
+  ASSERT_EQ(parsed.cues.size(), 1U);
+  const auto glyphs = GlyphsOf(Captions(parsed.cues, 1000000));
+  const auto latin = Shaper().Shape("abc def", TextDirection::kLeftToRight);
+  ASSERT_GT(glyphs.size(), latin.glyphs.size());
+  const auto second_line = std::span(glyphs).last(latin.glyphs.size());
+  EXPECT_GT(second_line.front().origin.y, glyphs.front().origin.y);
+  for (std::size_t i = 0; i < latin.glyphs.size(); ++i) {
+    EXPECT_EQ(second_line[i].glyph, latin.glyphs[i].glyph);
+    EXPECT_EQ(second_line[i].origin.y, second_line.front().origin.y);
+  }
 }
 
 TEST_F(ComposeTest, EdgeStylesDrawOffsetCopiesBeforeTheGlyphs) {

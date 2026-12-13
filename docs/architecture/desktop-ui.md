@@ -281,10 +281,12 @@ Two integrator settings shape it, and `RefreshCaptionFrame` reads both on every 
 Every text cue is shaped, wrapped and placed the same way, whatever its format. The compositor reads the WebVTT
 cue-box fields of the cue model, and each format's adapter fills them:
 
-- **Box size.** The box is as wide as its longest line plus padding. For snapped cues, the compositor limits the
-  requested `size` to the space available at the horizontal anchor in the safe rectangle. A line that exceeds its
-  width breaks at a space, and a line break in the cue text starts a new line. The compositor gives an oversized
-  word its own line and clips it to the box.
+- **Box size.** The box is as wide as its longest line plus padding. The compositor limits the requested `size`
+  to the space available at the horizontal anchor for snapped cues and for WebVTT percentage lines.
+  The cue retains the requested percentage.
+  A line that exceeds its width breaks at the last Unicode line-break opportunity (UAX #14) that fits, which includes
+  spaces, the position after a hyphen and the boundaries between CJK characters, and a line break in the cue text
+  starts a new line. The compositor gives an oversized unbreakable word its own line and clips it to the box.
 - **Vertical position.** A cue with `snap_to_lines` places its box on a line of one-line height. Line 0 is the top,
   and a negative line counts from the bottom to the first line of the cue. When a requested line would put the
   box outside the safe rectangle, the layout keeps the grid and uses the nearest row where the box fits, if
@@ -293,9 +295,13 @@ cue-box fields of the cue model, and each format's adapter fills them:
   Otherwise `line` is a per cent of the frame height, and `line_alignment` says whether the box starts at,
   is centred on or ends at that point. See the [WebVTT cue settings algorithm](https://w3c.github.io/webvtt/#apply-webvtt-cue-settings).
 - **Horizontal position.** `position` is a per cent of the frame width and `position_alignment` says whether the box
-  starts at, is centred on or ends at it. With an automatic position alignment, the cue's `alignment` decides, and a
-  cue that kept the default position of 50 per cent sits at the start, centre or end of the frame to match. For a
-  right-to-left cue, `start` and `end` swap.
+  starts at, is centred on or ends at it. WebVTT uses the first strong directional character in the parsed cue text
+  to resolve an automatic `start` or `end` anchor. Ruby annotations and text inside bidirectional isolates do
+  not contribute to that direction. With no explicit position, WebVTT uses 0 per cent for `left`, 100 per cent for
+  `right`, and 50 per cent for `start`, `end` and `center`.
+- **Glyph direction.** SheenBidi resolves each paragraph across style changes. The compositor measures the text,
+  wraps it in reading order and asks SheenBidi for the visual runs on each line. HarfBuzz shapes each run in
+  its resolved direction with the corresponding font and style. The cue direction determines the logical anchor.
 - **Overlap.** Boxes that overlap in the same region move by one line at a time, towards the top for cues on a
   bottom line and towards the bottom otherwise. A snapped box reverses direction if the next full step would
   take it outside the available space. After checking every available row in both directions, the compositor

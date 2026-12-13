@@ -1,10 +1,10 @@
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <fstream>
 #include <iomanip>
 #include <ios>
 #include <iterator>
-#include <limits>
 #include <locale>
 #include <map>
 #include <ostream>
@@ -29,41 +29,59 @@ std::string ReadFixture(const std::string& name) {
           std::istreambuf_iterator<char>()};
 }
 
+struct ProjectedRun {
+  std::string flags;
+  std::uint32_t colour;
+  std::string text;
+  bool line_break;
+};
+
+void TrimLineEnd(std::vector<ProjectedRun>* runs) {
+  while (!runs->empty() && !runs->back().line_break) {
+    std::string& text = runs->back().text;
+    const std::size_t last = text.find_last_not_of(' ');
+    text.erase(last == std::string::npos ? 0 : last + 1);
+    if (!text.empty()) {
+      return;
+    }
+    runs->pop_back();
+  }
+}
+
 void WriteRuns(const std::vector<player::StyledTextRun>& runs,
                std::ostream& output) {
-  std::string text;
-  std::string flags;
   constexpr std::uint32_t kOpaqueWhite = 0xFFFFFFFFU;
-  std::uint32_t colour = kOpaqueWhite;
-  const auto flush = [&] {
-    if (!text.empty()) {
-      output << "text " << flags;
-      if (colour != kOpaqueWhite) {
-        output << ' ' << std::hex << std::setw(8) << std::setfill('0') << colour
-               << std::dec << std::setfill(' ');
-      }
-      output << ' ' << std::quoted(text) << '\n';
-      text.clear();
-    }
-  };
+  std::vector<ProjectedRun> projected;
   for (const auto& run : runs) {
     if (run.text == "\n") {
-      flush();
+      TrimLineEnd(&projected);
+      projected.push_back({"", kOpaqueWhite, "", true});
+      continue;
+    }
+    const std::string flags{run.bold ? 'b' : '-', run.italic ? 'i' : '-',
+                            run.underline ? 'u' : '-'};
+    const auto colour =
+        run.has_foreground_color ? run.foreground_argb : kOpaqueWhite;
+    if (!projected.empty() && !projected.back().line_break &&
+        projected.back().flags == flags && projected.back().colour == colour) {
+      projected.back().text += run.text;
+    } else {
+      projected.push_back({flags, colour, run.text, false});
+    }
+  }
+  TrimLineEnd(&projected);
+  for (const auto& run : projected) {
+    if (run.line_break) {
       output << "break\n";
       continue;
     }
-    const std::string next_flags{run.bold ? 'b' : '-', run.italic ? 'i' : '-',
-                                 run.underline ? 'u' : '-'};
-    const auto next_colour =
-        run.has_foreground_color ? run.foreground_argb : kOpaqueWhite;
-    if (flags != next_flags || colour != next_colour) {
-      flush();
-      flags = next_flags;
-      colour = next_colour;
+    output << "text " << run.flags;
+    if (run.colour != kOpaqueWhite) {
+      output << ' ' << std::hex << std::setw(8) << std::setfill('0')
+             << run.colour << std::dec << std::setfill(' ');
     }
-    text += run.text;
+    output << ' ' << std::quoted(run.text) << '\n';
   }
-  flush();
 }
 
 void WriteParagraph(const player::TextCue& cue, std::ostream& output) {
@@ -75,6 +93,10 @@ void WriteParagraph(const player::TextCue& cue, std::ostream& output) {
     const double x = cue.vertical ? cue.line : cue.position;
     const double y = cue.vertical ? cue.position : cue.line;
     output << "origin " << std::fixed << std::setprecision(6) << x << ' ' << y
+           << '\n';
+  }
+  if (cue.size != 100.0) {
+    output << "inline-size " << std::fixed << std::setprecision(6) << cue.size
            << '\n';
   }
   WriteRuns(cue.runs, output);
@@ -91,7 +113,7 @@ std::string ProjectCues(const std::vector<player::TextCue>& cues) {
 
   std::ostringstream timeline;
   timeline.imbue(std::locale::classic());
-  timeline << std::setprecision(std::numeric_limits<double>::max_digits10);
+  timeline << std::fixed << std::setprecision(6);
   std::string previous;
   for (const double time : events) {
     std::ostringstream snapshot;
@@ -126,23 +148,88 @@ TEST_P(ImscIsdTest, MatchesReferenceTextStructure) {
 INSTANTIATE_TEST_SUITE_P(
     W3cImsc1, ImscIsdTest,
     testing::Values(
-        "BasicTiming001", "BeginDur001", "Br001", "Color001", "Color002",
-        "Color003", "Color004", "Color005", "Color007", "Color008", "Color009",
-        "Direction001", "Direction003", "Direction005", "Display001",
-        "Display002", "Display004", "FontStyle001", "FontStyle002",
-        "FontStyle003", "FontWeight001", "FontWeight002", "MediaParTiming001",
-        "Origin002", "TextAlign001", "TextAlign002", "TextAlign003",
-        "TextAlign004", "TextAlign005", "TextAlign006", "TextDecoration003",
-        "TextDecoration007", "idrefs-style-001", "region-run-style",
-        "region-timing", "textalign-center-001", "textalign-end-001",
+        "BasicTimeContainment001", "BasicTimeContainment002",
+        "BasicTimeContainment003", "BasicTimeContainment004", "BasicTiming001",
+        "BasicTiming002", "BasicTiming003", "BasicTiming005", "BasicTiming006",
+        "BasicTiming007", "BasicTiming008", "BasicTiming010", "BeginDur001",
+        "BeginEnd001", "BeginEnd003", "br-in-p-001", "br-in-span-001", "Br001",
+        "Color001", "Color002", "Color003", "Color004", "Color005", "Color007",
+        "Color008", "Color009", "content-in-multiple-div-001",
+        "cumulative-rows-001", "cumulative-rows-002", "cumulative-words-001",
+        "cumulative-words-002", "Direction001", "Direction002", "Direction003",
+        "Direction004", "Direction005", "Direction006", "Display001",
+        "Display002", "Display004", "Div001", "Div002", "Div003",
+        "DocumentExample120", "DocumentExample822", "DocumentExample823",
+        "DocumentExample824", "Extent001", "Extent002", "font-style-normal-001",
+        "font-weight-001", "font-weight-normal-001", "FontStyle001",
+        "FontStyle002", "FontStyle003", "FontWeight001", "FontWeight002",
+        "four-active-regions-001", "idrefs-style-001", "MediaParTiming001",
+        "MediaParTiming003", "MediaSeqTiming001", "MediaSeqTiming002",
+        "MediaSeqTiming003", "MediaSeqTiming004", "MediaSeqTiming005",
+        "MediaSeqTiming006", "mutiple-regions-sequence-001", "Origin001",
+        "Origin002", "Paragraph001", "Paragraph003", "Paragraph004",
+        "Paragraph005", "region-run-style", "region-timing",
+        "space-preserve-001", "Span001", "Span002", "Span003", "Span004",
+        "Span005", "special-character-001", "Structure001", "Structure002",
+        "Style001", "styleInheritance-001", "Styling001",
+        "text-decoration-none-001", "textalign-center-001", "textalign-end-001",
         "textalign-left-001", "textalign-right-001", "textalign-start-001",
-        "WritingMode002", "WritingMode003", "WritingMode007", "WritingMode009",
-        "writing-mode-tbrl-001"),
+        "TextAlign001", "TextAlign002", "TextAlign003", "TextAlign004",
+        "TextAlign005", "TextAlign006", "TextDecoration001",
+        "TextDecoration002", "TextDecoration003", "TextDecoration004",
+        "TextDecoration005", "TextDecoration006", "TextDecoration007",
+        "TextDecoration008", "TextDecoration009", "TextDecoration010",
+        "TextDecoration011", "TextDecoration012", "TextDecoration013",
+        "TimeExpressions001", "timing-on-span-001", "timing-on-span-002",
+        "Tt001", "Tt002", "Tt003", "writing-mode-lr-001",
+        "writing-mode-lrtb-001", "writing-mode-rl-001", "writing-mode-rltb-001",
+        "writing-mode-tb-001", "writing-mode-tbrl-001", "WritingMode001",
+        "WritingMode002", "WritingMode003", "WritingMode004", "WritingMode005",
+        "WritingMode006", "WritingMode007", "WritingMode008", "WritingMode009",
+        "WritingMode010"),
     [](const testing::TestParamInfo<std::string>& info) {
       std::string name = info.param;
       std::ranges::replace(name, '-', '_');
       return name;
     });
+
+constexpr double kOpenEnd = 3600.0;
+
+class ImscOpenEndIsdTest : public testing::TestWithParam<std::string> {};
+
+TEST_P(ImscOpenEndIsdTest, MatchesReferenceUntilTheImplicitEnd) {
+  const std::string source = ReadFixture(GetParam() + ".ttml");
+  ASSERT_FALSE(source.empty()) << GetParam();
+  const std::string reference = ReadFixture(GetParam() + ".isd");
+  ASSERT_FALSE(reference.empty()) << GetParam();
+  TtmlParserOptions options;
+  options.implicit_end = kOpenEnd;
+  const auto parsed = ParseTtml(source, options);
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+
+  std::string projected = ProjectCues(parsed->text_cues);
+  const std::string closing = "at 3600.000000\n";
+  ASSERT_TRUE(projected.ends_with(closing)) << projected;
+  projected.resize(projected.size() - closing.size());
+  EXPECT_EQ(projected, reference);
+}
+
+TEST_P(ImscOpenEndIsdTest, IsRejectedWithoutAnImplicitEnd) {
+  const std::string source = ReadFixture(GetParam() + ".ttml");
+  ASSERT_FALSE(source.empty()) << GetParam();
+  EXPECT_FALSE(ParseTtml(source).ok());
+}
+
+INSTANTIATE_TEST_SUITE_P(W3cImsc1OpenEnd, ImscOpenEndIsdTest,
+                         testing::Values("BasicTiming011", "BasicTiming012",
+                                         "BeginEnd002", "FixedBeginEnd002",
+                                         "Paragraph002",
+                                         "unicode-non-bmp-character"),
+                         [](const testing::TestParamInfo<std::string>& info) {
+                           std::string name = info.param;
+                           std::ranges::replace(name, '-', '_');
+                           return name;
+                         });
 
 }
 }

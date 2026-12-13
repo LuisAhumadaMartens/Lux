@@ -23,7 +23,8 @@ if (!version || versionEntries.some((entry) => entry !== version)) {
 
 const sdkFiles = [
   "audio_output.mjs", "audio_output.worklet.mjs", "canvas_presenter.mjs",
-  "caption_layer.d.mts", "caption_layer.mjs", "generated/icons", "generated/settings.d.mts",
+  "caption_layer.d.mts", "caption_layer.mjs", "caption_mirror.d.mts", "caption_mirror.mjs",
+  "generated/icons", "generated/settings.d.mts",
   "generated/settings.mjs", "generated/settings_panel.d.mts", "generated/settings_panel.mjs",
   "generated/ui_strings.mjs", "lux.d.ts", "lux.mjs", "lux_captions.d.mts", "lux_captions.mjs",
   "lux_player_element.d.mts", "lux_player_element.mjs", "lux_ui.d.mts", "lux_ui.mjs",

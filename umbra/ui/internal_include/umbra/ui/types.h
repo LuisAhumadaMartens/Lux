@@ -1,6 +1,7 @@
 #ifndef UMBRA_UI_TYPES_H_
 #define UMBRA_UI_TYPES_H_
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <variant>
@@ -12,6 +13,7 @@ using Micros = std::int64_t;
 
 inline constexpr Micros kValueTextIntervalUs = 5'000'000;
 inline constexpr Micros kPlayheadToleranceUs = 150'000;
+inline constexpr std::size_t kMaxCustomControls = 64;
 
 enum class ControlId : std::uint16_t {
   kPlayPause = 1,

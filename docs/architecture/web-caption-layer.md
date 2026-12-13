@@ -12,8 +12,9 @@ modules on the web side.
 | --- | --- |
 | `web/lux_captions.mjs` (`LuxCaptions`) | Binds `lux_player_take_caption_frame` and `lux_player_read_caption_frame`. `take()` returns `{changed, version, showing, cueCount}`. `read()` returns the parsed document and parses once per version. One binding per player, released with it. |
 | `web/caption_layer.mjs` (`CaptionLayer`) | Paints a document into a container: one element per cue, placed in the safe rectangle. It owns the per-frame loop that polls a source. |
+| `web/caption_mirror.mjs` (`CaptionMirror`) | Copies the showing cues into a native text track while picture-in-picture is active. |
 
-Both are in the package's public exports. `LuxCaptions` is created from a `LuxPlayer`, and `CaptionLayer` takes any
+All three are in the package's public exports. `LuxCaptions` is created from a `LuxPlayer`, and `CaptionLayer` takes any
 object with `take()` and `read()`, so the layer is tested against recorded documents with no engine.
 
 ## The loop
@@ -74,6 +75,7 @@ A fade-in starts through the Web Animations API when a cue first appears and not
 | Suite | What it holds |
 | --- | --- |
 | `web/caption_layer.test.mjs` | Placement, overrides, avoidance, reconciliation and the loop, against a fake DOM and the recorded documents |
+| `web/caption_mirror.test.mjs` | The mirror against a fake video: cue times, alignment, escaping, in-place updates, track reuse, stop and dispose |
 | `web/lux_captions.test.mjs` | The binding against a fake module |
 | `tools/site/scripts/caption-layer.browser.test.mjs` and `player-element.browser.test.mjs` | Real layout in headless Chromium (the element's tests cover its wiring): placement within one CSS pixel of the document at three viewport sizes, wrapping, roll-up reuse, preference overrides, controls avoidance, resizing and the idle loop |
 | `CaptionFrameTest` (`test/umbra/player_ui/caption_frame_test.cc`) | The projector, with the golden documents in `test/umbra/player_ui/caption_golden/` made from the real WebVTT parser and CEA-608 decoder. A missing golden is recorded on the first run, so delete a file to record it again. |
@@ -85,8 +87,27 @@ A fade-in starts through the Web Animations API when a cue first appears and not
 [the element](web-player-element.md) describes. A `LuxCaptions` binding is created with `LuxCaptions.create(player)`
 and is released with the player.
 
+## Picture-in-picture mirror
+
+A browser's picture-in-picture window shows only the video's own text tracks, so the overlay cannot appear there.
+`web/caption_mirror.mjs` (`CaptionMirror`) copies the showing cues into one native `captions` track on the `<video>`
+while the picture-in-picture state machine asks for it (the `SET_CAPTION_MIRRORING` effect, honouring
+`ui.pip.mirror_captions`). It takes the same source as the layer and is in the package's public exports.
+
+- `start()` adds the track on first use, sets its mode to `showing` and polls the source every 100 ms with a timer,
+  because a page that is hidden behind the window can stop `requestAnimationFrame`. A poll that sees the version it
+  already mirrored reads nothing.
+- Each cue becomes a `VTTCue` keyed `track:id` with the document's start and end times, its alignment and a vertical
+  writing mode. Text is escaped, so the native track never parses markup. A cue that changes under one identifier
+  updates in place and a cue that leaves the document is removed.
+- No cue is mirrored while `showing` is 0 or the resolved preferences set `enabled` to false.
+- `stop()` removes every cue, sets the mode to `disabled` and cancels the timer. A browser cannot remove a track, so
+  the track is kept per video and reused, and re-entering picture-in-picture never leaves duplicate cues.
+- Styling in the native window is the browser's. Run colours, fonts, regions, fades, ruby and bitmap cues do not cross,
+  and the browser places each cue itself.
+
 ## Not yet covered
 
 - Bitmap cues appear in the document with their geometry only. Pixels do not cross the ABI.
 - Region scroll state has no source in the cue model, so the document carries none.
-- Mirroring captions to native text tracks during picture-in-picture stays with #354.
+- A picture-in-picture window shows the browser's own styling of the mirrored cues only.

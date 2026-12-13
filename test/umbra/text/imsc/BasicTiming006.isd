@@ -1,0 +1,7 @@
+at 0.000000
+paragraph "" h ltr
+align start
+text --- "This text must appear at 0 seconds and disappear at 15 seconds"
+break
+text --- "This text must also appear at 0 seconds and disappear at 15 seconds"
+at 15.000000

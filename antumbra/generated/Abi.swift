@@ -117,6 +117,18 @@ public enum LuxUiDirection: UInt32 {
   case right = 3
 }
 
+public enum LuxUiSlot: UInt32 {
+  case progress = 0
+  case leading = 1
+  case trailing = 2
+}
+
+public enum LuxUiTriState: UInt32 {
+  case off = 0
+  case on = 1
+  case unchanged = 2
+}
+
 public enum LuxUiEffect: UInt32 {
   case requestPresentation = 0
   case backToApp = 1

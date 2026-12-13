@@ -1,0 +1,13 @@
+at 0.000000
+paragraph "" h ltr
+align start
+text --- "This first sentence persists for 5 seconds. This second sentence persists for 10 seconds"
+at 5.000000
+paragraph "" h ltr
+align start
+text --- "This second sentence persists for 10 seconds"
+at 10.000000
+paragraph "" h ltr
+align start
+text --- "This sentence appears at 10 seconds and persists for 10 seconds"
+at 20.000000
