@@ -175,10 +175,21 @@ posts.
   regenerate them, run
   `bash test/fixtures/web/mse_conformance/generate.sh test/fixtures/web/mse_conformance` from the repository root.
   The [Web MSE conformance workflow](../process.md#continuous-integration) runs these cases in all five desktop
-  browsers and in Chrome on an API 36 Google APIs Android emulator. To run the Android cases locally, boot a
+  browsers, in real Safari through `safaridriver`, and in Chrome on an API 36 Google APIs Android emulator. To run the Android cases locally, boot a
   Google APIs emulator with Chrome installed, unlock its screen, and make it the only device listed by `adb devices`.
   With `adb` on `PATH`, run the same command with `LUX_BROWSER=android-chrome`. The test forwards its fixture
   server's loopback port through ADB and uses a trusted tap on Play.
+  Real Safari runs the same four cases through `tools/site/scripts/mse-playback.safari.test.mjs`, which speaks
+  the W3C WebDriver protocol to `safaridriver` (`tools/site/scripts/webdriver.mjs`) and shares the fixtures and
+  assertions in `mse-conformance.mjs` with the Playwright test. Enable automation once with
+  `sudo safaridriver --enable`, then run
+  `LUX_TEST_WASM_BINDINGS=1 LUX_TEST_SAFARI=1 node --test scripts/mse-playback.safari.test.mjs` in `tools/site`.
+  Safari has no Playwright trace, so a failing case writes a screenshot, the page source and the player state to
+  `LUX_MSE_TRACE_DIR` as `safari-<fixture>.png`, `.html` and `.json`. Set `LUX_SAFARIDRIVER_URL` to use a driver
+  that is already running. The pointer click comes from a WebDriver action, so the browser reports it as trusted.
+  The WebDriver client has its own test against a fake driver (`node --test scripts/webdriver.test.mjs`). The
+  macOS runner installed on GitHub carries the Safari it ships with, and the report names that version. Safari on
+  iPhone and iPad needs a device or simulator run recorded under D-22.
   Two more Chromium cases use an HLS stream with twelve one-second segments, two renditions, and two audio languages
   (`test/fixtures/web/hls_switch`, regenerated with its `generate.sh`) with adaptation off. A quality chosen in the
   `<lux-player>` menu while playing reaches the picture within three seconds of media time (the one-second guard, the

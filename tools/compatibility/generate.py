@@ -15,6 +15,7 @@ WEB_BROWSERS = {
     ("msedge", "darwin"): "Microsoft Edge on macOS",
     ("firefox", "darwin"): "Playwright Firefox on macOS",
     ("webkit", "darwin"): "Playwright WebKit on macOS",
+    ("safari", "darwin"): "Safari on macOS",
     ("android-chrome", "android"): "Chrome on the Android emulator",
 }
 WEB_FIXTURES = {
