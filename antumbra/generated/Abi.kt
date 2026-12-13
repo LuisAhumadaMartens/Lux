@@ -56,6 +56,12 @@ enum class LuxPreload(val value: UInt) {
   Auto(2u),
 }
 
+enum class LuxCanPlayType(val value: UInt) {
+  None(0u),
+  Maybe(1u),
+  Probably(2u),
+}
+
 enum class LuxTimeRangeKind(val value: UInt) {
   Buffered(0u),
   Seekable(1u),

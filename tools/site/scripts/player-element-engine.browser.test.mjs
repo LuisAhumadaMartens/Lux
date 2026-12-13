@@ -60,6 +60,8 @@ const types = new Map([
   [".mpd", "application/dash+xml"],
   [".ts", "video/mp2t"],
   [".webm", "video/webm"],
+  [".mkv", "video/x-matroska"],
+  [".aac", "audio/aac"],
   [".vtt", "text/vtt"],
 ]);
 const routes = [
@@ -306,6 +308,14 @@ const mseClips = selectedBrowser ? [
   },
   { format: "H.264/AAC HLS fMP4", source: "/mse/hls-fmp4.m3u8", height: 90, audio: true, probe: adaptiveProbe },
   { format: "H.264/AAC DASH", source: "/mse/dash.mpd", height: 90, audio: true, probe: adaptiveProbe },
+  {
+    format: "H.264/AAC Matroska remuxed to fMP4", source: "/mse/matroska.mkv", height: 90, audio: true,
+    probe: { ...adaptiveProbe, inputMimeType: "video/x-matroska" },
+  },
+  {
+    format: "AAC ADTS remuxed to fMP4", source: "/mse/audio.aac", video: false, audio: true, reported: false,
+    probe: { audio: adaptiveProbe.audio, inputMimeType: "audio/aac" },
+  },
 ] : [{ format: "AV1 progressive MP4", source: "/av1.mp4", height: 96, audio: false }];
 
 const modes = parity ? [defaultMode, ...parityModes] : [defaultMode];
@@ -335,7 +345,7 @@ after(async () => {
     runId: process.env.GITHUB_RUN_ID ?? null,
     runAttempt: process.env.GITHUB_RUN_ATTEMPT ?? null,
   };
-  const fixtureResults = (mode) => mseClips.map(({ source, format }) => ({
+  const fixtureResults = (mode) => mseClips.filter(({ reported = true }) => reported).map(({ source, format }) => ({
     source,
     format,
     status: playbackResults.get(mode.name).get(source) ?? "not-run",
@@ -445,7 +455,7 @@ async function assertOutputPolicy(page, source, probe, context) {
   context.diagnostic(JSON.stringify(decisions[0]));
 }
 
-async function playMseFromClick({ source, height, audio, sync, probe }, context, mode) {
+async function playMseFromClick({ source, height, audio, video = true, sync, probe }, context, mode) {
   let tracePath;
   if (traceOutput) {
     await mkdir(traceOutput, { recursive: true });
@@ -500,15 +510,15 @@ async function playMseFromClick({ source, height, audio, sync, probe }, context,
         errors,
       };
     });
-    const tracks = audio ? ["audio", "video"] : ["video"];
+    const tracks = [...(audio ? ["audio"] : []), ...(video ? ["video"] : [])];
     assert.deepEqual(result, {
       onMediaSource: true,
-      width: 160,
-      height,
+      width: video ? 160 : 0,
+      height: video ? height : 0,
       error: null,
       playCalledDuringClick: true,
       playbackEvents: ["playing", "ended"],
-      multipleFrames: true,
+      multipleFrames: video,
       bufferedTracks: tracks.map((kind) => ({ kind, reachedEnd: true })),
       errors: [],
     });

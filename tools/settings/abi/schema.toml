@@ -82,6 +82,17 @@ values = [
 ]
 
 [[enums]]
+name = "LuxCanPlayType"
+c_prefix = "LUX_CAN_PLAY_TYPE_"
+c_type = ""
+swift_type = "UInt32"
+values = [
+  { name = "None", c_name = "NONE", value = 0 },
+  { name = "Maybe", c_name = "MAYBE", value = 1 },
+  { name = "Probably", c_name = "PROBABLY", value = 2 },
+]
+
+[[enums]]
 name = "LuxTimeRangeKind"
 c_prefix = "LUX_TIME_RANGES_"
 c_type = ""

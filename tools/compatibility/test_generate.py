@@ -75,6 +75,7 @@ class WebEvidenceTest(unittest.TestCase):
                 {"source": "/mse/hls-ts.m3u8", "format": "H.264/AAC HLS TS", "status": "passed"},
                 {"source": "/mse/hls-fmp4.m3u8", "format": "H.264/AAC HLS fMP4", "status": "failed"},
                 {"source": "/mse/dash.mpd", "format": "H.264/AAC DASH", "status": "not-run"},
+                {"source": "/mse/matroska.mkv", "format": "H.264/AAC Matroska remuxed to fMP4", "status": "passed"},
             ],
         }
 
@@ -95,7 +96,7 @@ class WebEvidenceTest(unittest.TestCase):
                 continue
             fields = after.split("|")
             prior_fields = before.split("|")
-            self.assertIn(fields[1].strip(), ("Progressive MP4 / fMP4", "HLS (TS, fMP4/CMAF)"))
+            self.assertIn(fields[1].strip(), ("Progressive MP4 / fMP4", "HLS (TS, fMP4/CMAF)", "Progressive WebM / MKV"))
             self.assertEqual(fields[:3] + fields[4:], prior_fields[:3] + prior_fields[4:])
             self.assertIn("Playwright WebKit on macOS 26.0", fields[3])
             self.assertIn("Chrome on the Android emulator 133.0.6943.141", fields[3])
@@ -103,6 +104,7 @@ class WebEvidenceTest(unittest.TestCase):
         page = outputs[generate.DOC]
         self.assertIn("[H.264/AAC progressive MP4,", page)
         self.assertIn("[H.264/AAC HLS TS,", page)
+        self.assertIn("[H.264/AAC Matroska remuxed to fMP4,", page)
         self.assertNotIn("[H.264/AAC HLS fMP4,", page)
         self.assertNotIn("[H.264/AAC DASH,", page)
 

@@ -27,6 +27,7 @@ using ::testing::ElementsAreArray;
 
 struct SpsSpec {
   std::uint8_t profile = 66;
+  std::uint8_t constraints = 0xc0;
   std::uint8_t level = 30;
   std::uint32_t width_mbs_minus1 = 44;
   std::uint32_t height_units_minus1 = 35;
@@ -36,12 +37,13 @@ struct SpsSpec {
   std::optional<std::uint32_t> aspect_indicator;
   bool timing = false;
   bool colour = false;
+  std::optional<std::uint32_t> reorder;
 };
 
 std::vector<std::uint8_t> MakeSps(const SpsSpec& spec) {
   BitWriter bits;
-  bits.Put(spec.profile, 8).Put(0xc0, 8).Put(spec.level, 8).Ue(0);
-  if (spec.profile == 100) {
+  bits.Put(spec.profile, 8).Put(spec.constraints, 8).Put(spec.level, 8).Ue(0);
+  if (spec.profile == 100 || spec.profile == 110) {
     bits.Ue(1).Ue(0).Ue(0).Flag(false).Flag(false);
   }
   bits.Ue(0).Ue(0).Ue(0).Ue(4).Flag(false);
@@ -57,8 +59,8 @@ std::vector<std::uint8_t> MakeSps(const SpsSpec& spec) {
       bits.Ue(offset);
     }
   }
-  const bool vui =
-      spec.sar || spec.aspect_indicator || spec.timing || spec.colour;
+  const bool vui = spec.sar || spec.aspect_indicator || spec.timing ||
+                   spec.colour || spec.reorder.has_value();
   bits.Flag(vui);
   if (vui) {
     bits.Flag(spec.sar.has_value() || spec.aspect_indicator.has_value());
@@ -76,6 +78,10 @@ std::vector<std::uint8_t> MakeSps(const SpsSpec& spec) {
     bits.Flag(spec.timing);
     if (spec.timing) {
       bits.Put(1001, 32).Put(60000, 32).Flag(true);
+    }
+    if (spec.reorder) {
+      bits.Flag(false).Flag(false).Flag(false).Flag(true).Flag(true);
+      bits.Ue(2).Ue(1).Ue(15).Ue(15).Ue(*spec.reorder).Ue(*spec.reorder + 1);
     }
   }
   std::vector<std::uint8_t> nal{0x67};
@@ -231,6 +237,70 @@ TEST(AvcTest, ReadsColourAndTimingFromTheVui) {
   EXPECT_EQ(info.color.transfer, 16);
   EXPECT_TRUE(info.color.full_range);
   EXPECT_EQ(info.frame_rate, penumbra::Rational::Of(30000, 1001));
+}
+
+TEST(AvcTest, ReadsTheReorderDepthFromTheBitstreamRestriction) {
+  SpsSpec spec;
+  spec.profile = 77;
+  spec.timing = true;
+  spec.reorder = 3;
+  const absl::StatusOr<H264Sps> sps = ParseH264Sps(MakeSps(spec));
+  ASSERT_TRUE(sps.ok()) << sps.status();
+  ASSERT_TRUE(sps->vui.max_num_reorder_frames.has_value());
+  EXPECT_EQ(*sps->vui.max_num_reorder_frames, 3U);
+  EXPECT_EQ(H264ReorderDepth(*sps), 3U);
+}
+
+TEST(AvcTest, ReorderDepthIsInferredFromTheLevelWhenTheVuiHasNoRestriction) {
+  SpsSpec main_profile;
+  main_profile.profile = 77;
+  const absl::StatusOr<H264Sps> standard = ParseH264Sps(MakeSps(main_profile));
+  ASSERT_TRUE(standard.ok()) << standard.status();
+  EXPECT_FALSE(standard->vui.max_num_reorder_frames.has_value());
+  EXPECT_EQ(H264ReorderDepth(*standard), 5U);
+
+  SpsSpec full_hd;
+  full_hd.profile = 77;
+  full_hd.level = 40;
+  full_hd.width_mbs_minus1 = 119;
+  full_hd.height_units_minus1 = 67;
+  const absl::StatusOr<H264Sps> large = ParseH264Sps(MakeSps(full_hd));
+  ASSERT_TRUE(large.ok()) << large.status();
+  EXPECT_EQ(H264ReorderDepth(*large), 4U);
+
+  SpsSpec tiny;
+  tiny.profile = 77;
+  tiny.level = 51;
+  tiny.width_mbs_minus1 = 9;
+  tiny.height_units_minus1 = 5;
+  const absl::StatusOr<H264Sps> small = ParseH264Sps(MakeSps(tiny));
+  ASSERT_TRUE(small.ok()) << small.status();
+  EXPECT_EQ(H264ReorderDepth(*small), 16U);
+}
+
+TEST(AvcTest, ReorderDepthIsZeroForProfilesWithoutBFrames) {
+  const absl::StatusOr<H264Sps> baseline = ParseH264Sps(MakeSps({}));
+  ASSERT_TRUE(baseline.ok()) << baseline.status();
+  EXPECT_EQ(H264ReorderDepth(*baseline), 0U);
+
+  SpsSpec intra;
+  intra.profile = 110;
+  intra.constraints = 0x10;
+  const absl::StatusOr<H264Sps> intra_only = ParseH264Sps(MakeSps(intra));
+  ASSERT_TRUE(intra_only.ok()) << intra_only.status();
+  EXPECT_EQ(H264ReorderDepth(*intra_only), 0U);
+}
+
+TEST(AvcTest, ReorderDepthOfLevelOneBUsesTheSmallestBuffer) {
+  SpsSpec spec;
+  spec.profile = 77;
+  spec.constraints = 0x10;
+  spec.level = 11;
+  spec.width_mbs_minus1 = 10;
+  spec.height_units_minus1 = 8;
+  const absl::StatusOr<H264Sps> sps = ParseH264Sps(MakeSps(spec));
+  ASSERT_TRUE(sps.ok()) << sps.status();
+  EXPECT_EQ(H264ReorderDepth(*sps), 4U);
 }
 
 TEST(AvcTest, HighProfileSpsWithoutChromaInfoDefaultsToFourTwoZero) {

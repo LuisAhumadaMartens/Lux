@@ -607,6 +607,15 @@ Preload metadata only.
 \def LUX_PRELOAD_AUTO
 Allow automatic preloading.
 
+\def LUX_CAN_PLAY_TYPE_NONE
+The media type cannot be played. SDKs present it as the empty string of `HTMLMediaElement.canPlayType()`.
+
+\def LUX_CAN_PLAY_TYPE_MAYBE
+The media type might be playable. SDKs present it as `"maybe"`.
+
+\def LUX_CAN_PLAY_TYPE_PROBABLY
+The media type is probably playable. SDKs present it as `"probably"`.
+
 \def LUX_TIME_RANGES_BUFFERED
 Select the buffered time ranges.
 
@@ -909,7 +918,8 @@ Pauses playback.
 Requests a fast seek to the specified time in seconds.
 
 \fn lux_status lux_player_can_play_type(lux_handle player, const char* type, size_t type_size, uint32_t* result)
-Returns the support level for a media type.
+Writes the support level for a media type to `result` as `LUX_CAN_PLAY_TYPE_NONE`, `LUX_CAN_PLAY_TYPE_MAYBE` or
+`LUX_CAN_PLAY_TYPE_PROBABLY`. A caller treats a value it does not know as `LUX_CAN_PLAY_TYPE_NONE`.
 
 \fn lux_status lux_player_get_paused(lux_handle player, uint8_t* paused)
 Reads whether playback is paused.
