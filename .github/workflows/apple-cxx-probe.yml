@@ -1,0 +1,75 @@
+name: Apple C++ probes
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+    paths:
+      - .github/workflows/apple-cxx-probe.yml
+      - cmake/LuxToolchain.cmake
+      - docs/cpp-features.md
+      - tools/apple/check_cxx_probe.py
+      - tools/apple/test_check_cxx_probe.py
+      - tools/cxx-probe/**
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/apple-cxx-probe.yml
+      - cmake/LuxToolchain.cmake
+      - docs/cpp-features.md
+      - tools/apple/check_cxx_probe.py
+      - tools/apple/test_check_cxx_probe.py
+      - tools/cxx-probe/**
+  schedule:
+    - cron: "29 6 * * 3"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apple-cxx-probe-${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'push' && 'main' || format('run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  probe:
+    name: Probe the Apple deployment floors
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci')
+    runs-on: macos-26
+    timeout-minutes: 30
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Check the probe checker
+        run: python3 -m unittest discover -s tools/apple -p 'test_check_cxx_probe.py'
+      - name: Probe iOS 17, tvOS 17 and macOS 14
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/probe"
+          probe() {
+            name=$1
+            shift
+            cmake -S tools/cxx-probe -B "$RUNNER_TEMP/probe/$name" -G Ninja \
+              -DCMAKE_BUILD_TYPE=Debug -DCMAKE_OSX_ARCHITECTURES=arm64 \
+              -DLUX_CXX_PROBE_RESULTS="$RUNNER_TEMP/probe/$name.json" "$@"
+          }
+          probe ios -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=iphoneos -DCMAKE_OSX_DEPLOYMENT_TARGET=17.0
+          probe tvos -DCMAKE_SYSTEM_NAME=tvOS -DCMAKE_OSX_SYSROOT=appletvos -DCMAKE_OSX_DEPLOYMENT_TARGET=17.0
+          probe macos -DCMAKE_OSX_SYSROOT=macosx -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0
+      - name: Check the Apple-gated features
+        run: |
+          set -euo pipefail
+          python3 tools/apple/check_cxx_probe.py \
+            "$RUNNER_TEMP/probe/ios.json" "$RUNNER_TEMP/probe/tvos.json" "$RUNNER_TEMP/probe/macos.json" |
+            tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Upload the probe results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: apple-cxx-probe-results
+          path: ${{ runner.temp }}/probe/*.json
+          if-no-files-found: warn
+          retention-days: 30

@@ -78,3 +78,35 @@ abr_audio_flags=(-movflags +empty_moov+default_base_moof -frag_duration 2000000)
   -f lavfi -i "testsrc=size=160x90:rate=120:duration=2,format=yuv420p" \
   -c:v libx264 -preset veryfast -threads 1 -profile:v baseline -g 120 -bf 0 \
   "${bitexact[@]}" -movflags +faststart "$out/video_120fps.mp4"
+
+colour_src="testsrc=size=64x64:rate=10:duration=1"
+colour_tmp="$(mktemp -d)"
+trap 'rm -rf "$colour_tmp"' EXIT
+hdr_x265="log-level=none:frame-threads=1:keyint=10:bframes=0:repeat-headers=0"
+colour_fixture="$(dirname "$0")/make_colour_fixture.py"
+
+"$ffmpeg" "${quiet[@]}" -f lavfi -i "$colour_src,format=yuv420p" \
+  -c:v libx264 -preset veryfast -threads 1 -g 10 -bf 0 \
+  -color_primaries bt709 -color_trc bt709 -colorspace bt709 -color_range tv \
+  "${bitexact[@]}" "$out/colour_sdr_bt709.mp4"
+
+"$ffmpeg" "${quiet[@]}" -f lavfi -i "$colour_src,format=yuv420p10le" \
+  -c:v libx265 -tag:v hvc1 \
+  -x265-params "$hdr_x265:colorprim=bt2020:transfer=smpte2084:colormatrix=bt2020nc:master-display=G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(10000000,1):max-cll=1000,400" \
+  -color_primaries bt2020 -color_trc smpte2084 -colorspace bt2020nc \
+  "${bitexact[@]}" "$colour_tmp/pq.mp4"
+
+"$ffmpeg" "${quiet[@]}" -f lavfi -i "$colour_src,format=yuv420p10le" \
+  -c:v libx265 -tag:v hvc1 \
+  -x265-params "$hdr_x265:colorprim=bt2020:transfer=arib-std-b67:colormatrix=bt2020nc" \
+  -color_primaries bt2020 -color_trc arib-std-b67 -colorspace bt2020nc \
+  "${bitexact[@]}" "$out/colour_hlg.mp4"
+
+python3 "$colour_fixture" "$colour_tmp/pq.mp4" "$out/colour_hdr10.mp4" \
+  --mdcv --clli 1000,400
+python3 "$colour_fixture" "$colour_tmp/pq.mp4" "$out/colour_dv_p5.mp4" \
+  --sample-entry dvh1 --dolby-vision 5,6,0
+python3 "$colour_fixture" "$colour_tmp/pq.mp4" "$out/colour_dv_p81.mp4" \
+  --mdcv --clli 1000,400 --dolby-vision 8,6,1
+python3 "$colour_fixture" "$out/colour_hlg.mp4" "$out/colour_dv_p84.mp4" \
+  --dolby-vision 8,6,4
