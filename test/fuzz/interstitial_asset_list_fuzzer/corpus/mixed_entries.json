@@ -1,0 +1,1 @@
+{"ASSETS": [{"URI": "https://a.test/é😀?x=1#f", "DURATION": 1.5e1, "EXTRA": [1, {"b": null}]}, {"URI": "/relative", "DURATION": -1}, 7], "SKIP-CONTROL": {"LABEL-ID": "Exit-Label", "OFFSET": "soon"}}
