@@ -45,11 +45,13 @@ struct CaptionCueLayout {
   std::optional<int> snap_line;
   std::optional<bool> shift_toward_start;
   CaptionAlignment alignment = CaptionAlignment::kCentre;
+  std::optional<CaptionAlignment> text_alignment;
   CaptionAlignment line_alignment = CaptionAlignment::kStart;
   CaptionWritingMode writing_mode = CaptionWritingMode::kHorizontal;
   int region_id = 0;
   bool region_scroll_up = false;
   bool bottom_anchored = false;
+  bool box_spans_size = false;
   bool fixed_position = false;
   bool grid_positioned = false;
   int grid_column = 0;
@@ -68,6 +70,7 @@ struct CaptionLayoutInput {
 
 struct PositionedCaption {
   CaptionRect rect;
+  CaptionRect box;
   std::size_t cue_index = 0;
 };
 
