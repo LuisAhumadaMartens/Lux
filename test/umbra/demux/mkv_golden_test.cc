@@ -126,6 +126,42 @@ INSTANTIATE_TEST_SUITE_P(Fixtures, MatroskaGoldenTest,
                                            "webm_unknown_size.webm",
                                            "matroska_multi_codec.mkv"));
 
+TEST(MatroskaGoldenFixtureTest, ReorderedVideoGetsMonotonicDecodeTimes) {
+  const Bytes file = ReadFile("matroska_multi_codec.mkv");
+  for (const size_t chunk : {size_t{1} << 20, size_t{1}}) {
+    RecordingOutput output;
+    MatroskaDemuxer demuxer(output);
+    ASSERT_TRUE(DriveBytes(demuxer, file, chunk).status.ok());
+    int reordered_tracks = 0;
+    for (const penumbra::StreamInfo& stream : output.streams) {
+      if (stream.codec != penumbra::CodecId::kH264 &&
+          stream.codec != penumbra::CodecId::kHevc) {
+        continue;
+      }
+      const auto samples = output.SamplesOf(stream.track_id);
+      ASSERT_GT(samples.size(), 4U);
+      bool reordered = false;
+      for (size_t index = 0; index < samples.size(); ++index) {
+        const std::string where =
+            std::string(penumbra::CodecName(stream.codec)) + " sample " +
+            std::to_string(index);
+        EXPECT_LE(samples[index].dts.value, samples[index].pts.value) << where;
+        if (index > 0) {
+          EXPECT_GT(samples[index].dts.value, samples[index - 1].dts.value)
+              << where;
+          EXPECT_EQ(samples[index].dts.value - samples[index - 1].dts.value,
+                    samples[index - 1].duration.value)
+              << where;
+        }
+        reordered =
+            reordered || samples[index].dts.value < samples[index].pts.value;
+      }
+      reordered_tracks += reordered ? 1 : 0;
+    }
+    EXPECT_EQ(reordered_tracks, 2) << "chunk " << chunk;
+  }
+}
+
 TEST(MatroskaGoldenFixtureTest, EveryCodecIsDescribed) {
   const Bytes file = ReadFile("matroska_multi_codec.mkv");
   RecordingOutput output;
