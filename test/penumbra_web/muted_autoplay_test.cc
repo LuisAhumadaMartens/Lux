@@ -36,6 +36,7 @@ constexpr int64_t kChunkMicros = 100'000;
 constexpr int64_t kMediaMicros = 5'000'000;
 constexpr int64_t kAudioSlewMicros = 300'000;
 constexpr int64_t kLatencyChangeMicros = 1'000;
+constexpr int64_t kLatencyAgreementMicros = 5'000;
 constexpr int64_t kMaxStepErrorMicros = 40'000;
 constexpr int64_t kTicksPerSecond = 60;
 constexpr double kLowWatermarkSeconds = 0.1;
@@ -176,20 +177,23 @@ class MutedAutoplayTest : public testing::Test {
     if (reported.ok()) {
       latency = *reported;
     }
+    const AudioClockUpdate update{.media_time = record.media_time,
+                                  .output_latency = latency,
+                                  .audio_offset = TimeDelta::Zero(),
+                                  .observed_at_us = record.observed_at_us};
     if (audio_engaged_ && latency.is_finite() && audio_latency_.is_finite() &&
         std::abs((latency - audio_latency_).InMicroseconds()) >
-            kLatencyChangeMicros) {
+            kLatencyChangeMicros &&
+        !clock_.AudioUpdateAgrees(
+            update, now_us_, record.media_rate,
+            TimeDelta::FromMicroseconds(kLatencyAgreementMicros))) {
       clock_.SlewAudioLatency(latency, TimeDelta::Zero(), now_us_,
                               TimeDelta::FromMicroseconds(kAudioSlewMicros));
     }
     if (latency.is_finite()) {
       audio_latency_ = latency;
     }
-    clock_.UpdateAudio({.media_time = record.media_time,
-                        .output_latency = latency,
-                        .audio_offset = TimeDelta::Zero(),
-                        .observed_at_us = record.observed_at_us},
-                       now_us_, record.media_rate);
+    clock_.UpdateAudio(update, now_us_, record.media_rate);
     audio_engaged_ = true;
     ++audio_updates_;
   }
@@ -317,6 +321,16 @@ TEST_F(MutedAutoplayTest, AnUnmuteAndALaterGesturePlaySoundWithoutAJump) {
   EXPECT_TRUE(errors_.empty());
   EXPECT_GE(canvas_->draws.size() - draws_before, 45U);
   EXPECT_FALSE(went_backwards_);
+}
+
+TEST_F(MutedAutoplayTest, AnAudibleStartDoesNotJump) {
+  audio_->allow_resume = true;
+  Play();
+  ASSERT_EQ(audio_->state, AudioOutputState::kRunning);
+  for (int64_t tick = 0; tick < 2 * kTicksPerSecond; ++tick) {
+    Tick();
+  }
+  EXPECT_LT(max_step_error_us_, kMaxStepErrorMicros);
 }
 
 }

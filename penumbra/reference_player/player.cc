@@ -56,6 +56,7 @@ namespace {
 
 constexpr int64_t kAudioClockSlewMicros = 300'000;
 constexpr int64_t kLatencyChangeThresholdMicros = 1'000;
+constexpr int64_t kLatencyChangeAgreementMicros = 5'000;
 constexpr int32_t kMaxLatenessPercent = 1000;
 constexpr int32_t kMaxAudioOffsetMs = 10'000;
 constexpr int64_t kPollIntervalMilliseconds = 10;
@@ -1052,9 +1053,17 @@ void PlayerCore::FeedAudioClock(const Track& master,
       latency = *reported;
     }
   }
+  const AudioClockUpdate update{
+      .media_time = record.media_time,
+      .output_latency = latency,
+      .audio_offset = TimeDelta::FromMilliseconds(config_.sync.audio_offset_ms),
+      .observed_at_us = record.observed_at_us};
   if (audio_engaged_ && latency.is_finite() && audio_latency_.is_finite() &&
       std::abs((latency - audio_latency_).InMicroseconds()) >
-          kLatencyChangeThresholdMicros) {
+          kLatencyChangeThresholdMicros &&
+      !clock_->AudioUpdateAgrees(
+          update, now_us, record.media_rate,
+          TimeDelta::FromMicroseconds(kLatencyChangeAgreementMicros))) {
     clock_->SlewAudioLatency(
         latency, TimeDelta::FromMilliseconds(config_.sync.audio_offset_ms),
         now_us, TimeDelta::FromMicroseconds(kAudioClockSlewMicros));
@@ -1070,13 +1079,7 @@ void PlayerCore::FeedAudioClock(const Track& master,
           AudioLatencyEvidence(ticket_, master.stream.info.track_id, latency));
     }
   }
-  const bool jumped = clock_->UpdateAudio(
-      {.media_time = record.media_time,
-       .output_latency = latency,
-       .audio_offset =
-           TimeDelta::FromMilliseconds(config_.sync.audio_offset_ms),
-       .observed_at_us = record.observed_at_us},
-      now_us, record.media_rate);
+  const bool jumped = clock_->UpdateAudio(update, now_us, record.media_rate);
   audio_engaged_ = true;
   if (jumped) {
     RecordClock(now_us);

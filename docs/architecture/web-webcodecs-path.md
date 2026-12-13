@@ -364,9 +364,11 @@ the reported latency from zero to that of the worklet's first demand, and the re
 its usual 300 ms, so the switch itself does not make the clock jump.
 
 The worklet's first demand finds its queue empty, so its latency is the context's own; the second demand adds the
-queue that the first one filled. The reference player slews that second change as well, although the audible position
-did not move, and corrects the clock in one step once the slew ends. That happens after every start on this path, not
-only after a muted start, and muted playback does not change it.
+queue that the first one filled. The audible position does not move, because the second read's media time is later by
+as much as its latency is higher. The reference player therefore compares the two reads before it slews: when the
+audible position that the second read predicts is within five milliseconds of the one that the first predicted, it
+takes the new latency without a slew. A latency change that does move the sound still slews over 300 ms. Starting
+playback, muted or not, does not move the clock by more than the resynchronisation bounds.
 
 ## Threads and re-entry
 
