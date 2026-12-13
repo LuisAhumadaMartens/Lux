@@ -84,12 +84,16 @@ the measured growth.
 Custom controls through the C ABI (#931) then took the threaded module to 740433 Brotli bytes on the Linux job, just
 over its limit of 740000. Both Brotli limits were rebased to 755000, about 2% above that measurement.
 
+CENC sample encryption parsing in the MP4 demuxer (#236) then took the gzip size of the single-threaded module to 1001797
+bytes and of the threaded module to 1000311 bytes on the Linux job, just over their limit of 1000000. Both gzip limits
+were raised to 1010000, about 1% above the larger measurement. The gzip rows below show these measurements.
+
 | Build | Artefact | Linux CI measurement | Limit |
 |---|---|---:|---:|
 | Single-threaded | WASM raw | 2584594 | 2643200 |
-| Single-threaded | WASM gzip | 978375 | 1000000 |
+| Single-threaded | WASM gzip | 1001797 | 1010000 |
 | Threaded | WASM raw | 2589517 | 2650000 |
-| Threaded | WASM gzip | 976494 | 1000000 |
+| Threaded | WASM gzip | 1000311 | 1010000 |
 | Single-threaded | WASM Brotli | 725264 | 755000 |
 | Threaded | WASM Brotli | 740433 | 755000 |
 
