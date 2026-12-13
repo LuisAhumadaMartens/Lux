@@ -207,6 +207,21 @@ Bitmap width in pixels.
 \var umbra::player::BitmapCue::height
 Bitmap height in pixels.
 
+\var umbra::player::BitmapCue::has_region
+True when the cue carries the display region its bitmap fills.
+
+\var umbra::player::BitmapCue::region_x_percent
+Left edge of the region as a percentage of the display width.
+
+\var umbra::player::BitmapCue::region_y_percent
+Top edge of the region as a percentage of the display height.
+
+\var umbra::player::BitmapCue::region_width_percent
+Region width as a percentage of the display width.
+
+\var umbra::player::BitmapCue::region_height_percent
+Region height as a percentage of the display height.
+
 \class umbra::player::TextTrack
 Owns text and bitmap cues, computes active cues and emits cue-change notifications.
 
