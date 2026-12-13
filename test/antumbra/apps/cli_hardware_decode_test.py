@@ -8,6 +8,7 @@ VIDEOTOOLBOX = "/System/Library/Frameworks/VideoToolbox.framework/VideoToolbox"
 FIXTURES = {
     "h264": ("h264_high_bframes.mp4", "h264", b"avc1"),
     "hevc": ("hevc_main_bframes.mp4", "hevc", b"hvc1"),
+    "hevc_main10": ("hevc_main10_bframes.mp4", "hevc", b"hvc1"),
     "av1": ("av1_main.mp4", "av1", b"av01"),
     "av1_main10": ("av1_main10.mp4", "av1", b"av01"),
 }

@@ -1,6 +1,7 @@
 import fractions
 import json
 import pathlib
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -37,6 +38,61 @@ def capture(offset_ms, drift_ppm=0.0, count=120):
 
 
 class AvSyncTest(unittest.TestCase):
+    def test_hls_clip_uses_independent_transport_stream_segments_and_a_vod_playlist(self):
+        with mock.patch.object(generate_clip.subprocess, "run",
+                               return_value=subprocess.CompletedProcess([], 0)) as run:
+            result = generate_clip.main([
+                "capture.m3u8", "--container", "hls", "--fps", "25", "--sample-rate", "48000",
+            ])
+        self.assertEqual(result, 0)
+        invocation = run.call_args.args[0]
+        for option, value in (
+            ("-hls_time", "2"), ("-hls_segment_type", "mpegts"),
+            ("-hls_playlist_type", "vod"), ("-hls_flags", "independent_segments"),
+            ("-x264-params", "scenecut=0:open-gop=0"),
+        ):
+            self.assertEqual(invocation[invocation.index(option) + 1], value)
+        self.assertEqual(invocation[-3:], ["-f", "hls", "capture.m3u8"])
+
+    def test_hls_clip_rejects_other_output_extensions_before_running_ffmpeg(self):
+        with mock.patch("sys.stderr"), mock.patch.object(generate_clip.subprocess, "run") as run, \
+                self.assertRaises(SystemExit) as error:
+            generate_clip.main([
+                "capture.ts", "--container", "hls", "--fps", "25", "--sample-rate", "48000",
+            ])
+        self.assertEqual(error.exception.code, 2)
+        run.assert_not_called()
+
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"),
+                         "requires FFmpeg and ffprobe")
+    def test_generated_hls_playlist_contains_playable_transport_stream_segments(self):
+        with tempfile.TemporaryDirectory() as temp:
+            playlist = pathlib.Path(temp) / "capture.m3u8"
+            self.assertEqual(generate_clip.main([
+                str(playlist), "--container", "hls", "--fps", "25", "--sample-rate", "48000",
+                "--duration", "5",
+            ]), 0)
+            lines = playlist.read_text(encoding="utf-8").splitlines()
+            self.assertIn("#EXT-X-PLAYLIST-TYPE:VOD", lines)
+            self.assertIn("#EXT-X-INDEPENDENT-SEGMENTS", lines)
+            self.assertEqual(lines[-1], "#EXT-X-ENDLIST")
+            segments = [pathlib.Path(line) for line in lines if line and not line.startswith("#")]
+            self.assertEqual(len(segments), 3)
+            verify_clip.verify(verify_clip.media_info(playlist), "hls", "25", 48000)
+            for segment in segments:
+                with self.subTest(segment=segment):
+                    self.assertEqual(segment, pathlib.Path(segment.name))
+                    segment_path = playlist.parent / segment
+                    verify_clip.verify(verify_clip.media_info(segment_path), "ts", "25", 48000)
+                    probe = subprocess.run([
+                        "ffprobe", "-v", "error", "-select_streams", "v:0",
+                        "-read_intervals", "%+#1", "-show_entries", "packet=flags",
+                        "-of", "json", str(segment_path),
+                    ], check=True, capture_output=True, text=True)
+                    packets = json.loads(probe.stdout)["packets"]
+                    self.assertEqual(len(packets), 1)
+                    self.assertIn("K", packets[0]["flags"])
+
     def test_ts_clip_uses_zero_mux_delay(self):
         with mock.patch.object(generate_clip.subprocess, "run",
                                return_value=subprocess.CompletedProcess([], 0)) as run:
@@ -105,6 +161,7 @@ class AvSyncTest(unittest.TestCase):
 
     def test_clip_probe_validates_container_codecs_rates(self):
         for container, format_name, video_codec, audio_codec in (
+            ("hls", "hls", "h264", "aac"),
             ("mp4", "mov,mp4", "h264", "aac"),
             ("ts", "mpegts", "h264", "aac"),
             ("webm", "matroska,webm", "vp9", "vorbis"),
