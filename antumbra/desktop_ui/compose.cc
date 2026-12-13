@@ -549,6 +549,8 @@ umbra::text::CaptionCueLayout CaptionLayoutOf(
   layout.alignment = CaptionAlignmentOf(
       cue.position_alignment == "auto" ? cue.alignment : cue.position_alignment,
       cue.right_to_left);
+  layout.box_spans_size = cue.constrain_size_to_anchor && !cue.vertical;
+  layout.text_alignment = CaptionAlignmentOf(cue.alignment, cue.right_to_left);
   layout.position_percent = CuePositionPercent(cue, layout.alignment);
   layout.line_height =
       (context.style->font_caption * context.scale) + (2 * padding);

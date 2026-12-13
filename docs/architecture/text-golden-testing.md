@@ -91,6 +91,29 @@ fixture checks an inline underline reset in the sidecar and in both MP4 layouts.
 exist, be exercised by a test in `caption_golden_test.cc` and be registered, and
 the registered style keys must match the vocabulary.
 
+## WebVTT placement matrix
+
+Golden images cannot cover every cue setting, so `unit_test.cc` also checks the
+box positions that the desktop compositor computes against an independent
+reference of the WebVTT rendering rules. The tests parse real WebVTT cues and
+compare the painted box with the reference within one pixel.
+
+- `WebVttSingleCueBoxesFollowTheSpecificationMatrix` covers every combination of
+  computed position (automatic, 0, 20, 50, 70 and 100 per cent), position
+  alignment (automatic, line-left, centre and line-right), size (100, 60 and
+  30 per cent) and text alignment (start, left, centre, end and right) at two
+  viewport widths. The cue box is as wide as the size setting. The painted text
+  box sits inside it according to the text alignment, not the position
+  alignment.
+- `WebVttCueLinesFollowTheSpecificationMatrix` covers snapped lines counted from
+  the top and the bottom and percentage lines with each line alignment.
+- `WebVttOverlapFollowsTheCueBoxesAndNotTheTextWidth` checks that two cues
+  collide when their size boxes overlap, even if their text does not, and stay
+  on one line when the boxes only touch.
+
+Overlap avoidance uses the cue box for WebVTT cues. Other formats keep using the
+painted text box.
+
 ## Regression proof
 
 `OnePixelLayoutShiftFailsWithDiffArtefacts` renders the WebVTT sidecar case with

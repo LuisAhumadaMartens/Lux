@@ -1424,9 +1424,9 @@ TEST_F(ComposeTest, WrapsWideWebVttCuesWithoutMovingTheirAnchors) {
   constexpr float kMaximumWidth = kWidth * 0.2F;
   const Style style = StyleOf(tokens_);
   const float step = style.font_caption + (2 * style.small);
-  EXPECT_NEAR(boxes[0].x, kWidth * 0.8F, kTolerance);
+  EXPECT_NEAR(boxes[0].Centre().x, kWidth * 0.9F, kTolerance);
   EXPECT_NEAR(boxes[1].Centre().x, kWidth * 0.1F, kTolerance);
-  EXPECT_NEAR(boxes[2].Right(), kWidth * 0.2F, kTolerance);
+  EXPECT_NEAR(boxes[2].Centre().x, kWidth * 0.1F, kTolerance);
   for (const Rect& box : boxes) {
     EXPECT_LE(box.width, kMaximumWidth + kTolerance);
     EXPECT_GT(box.height, step);
@@ -1465,9 +1465,8 @@ TEST_F(ComposeTest, MovesOverlappingWebVttBoxesInTheirSnapDirection) {
   constexpr float kTolerance = 1.0F;
   EXPECT_NEAR(boxes[0].y, 2 * step, kTolerance);
   EXPECT_NEAR(boxes[1].y, 3 * step, kTolerance);
-  EXPECT_NEAR(boxes[2].y, 2 * step, kTolerance);
-  EXPECT_NEAR(boxes[2].x, 48.0F, kTolerance);
-  EXPECT_LT(boxes[2].Right(), boxes[0].x);
+  EXPECT_NEAR(boxes[2].y, 4 * step, kTolerance);
+  EXPECT_NEAR(boxes[2].Centre().x, 264.0F, kTolerance);
   EXPECT_NEAR(boxes[3].y, 270.0F - step, kTolerance);
   EXPECT_NEAR(boxes[4].y, 270.0F - (2 * step), kTolerance);
 }
@@ -1475,8 +1474,10 @@ TEST_F(ComposeTest, MovesOverlappingWebVttBoxesInTheirSnapDirection) {
 TEST_F(ComposeTest, SnapsTheFirstLineOfMultilineWebVttCues) {
   const auto webvtt = umbra::player::WebVttParser::Parse(
       "WEBVTT\n\n"
-      "00:00.000 --> 00:02.000 line:-3 position:10%,line-left\nA\nB\n\n"
-      "00:00.100 --> 00:02.000 line:-1 position:90%,line-right\nC\nD\n");
+      "00:00.000 --> 00:02.000 line:-3 position:10%,line-left "
+      "size:40%\nA\nB\n\n"
+      "00:00.100 --> 00:02.000 line:-1 position:90%,line-right "
+      "size:40%\nC\nD\n");
   ASSERT_EQ(webvtt.cues.size(), 2U);
   const auto boxes = CaptionBoxes(Captions(webvtt.cues, 1000000));
   ASSERT_EQ(boxes.size(), 2U);
@@ -1486,6 +1487,251 @@ TEST_F(ComposeTest, SnapsTheFirstLineOfMultilineWebVttCues) {
   EXPECT_NEAR(boxes[0].y, 270.0F - (3 * step), kTolerance);
   EXPECT_NEAR(boxes[1].y, 270.0F - (2 * step), kTolerance);
   EXPECT_LE(boxes[1].Bottom(), 270.0F);
+}
+
+struct SpecPlacementCase {
+  std::optional<double> position;
+  std::string position_alignment;
+  double size;
+  std::string text_align;
+  std::optional<double> line_percent;
+  std::string line_align;
+  int snap_line;
+};
+
+float SpecMaximumSize(const std::string& position_alignment, float position) {
+  if (position_alignment == "line-left") {
+    return 100.0F - position;
+  }
+  if (position_alignment == "line-right") {
+    return position;
+  }
+  return position <= 50.0F ? 2 * position : 2 * (100.0F - position);
+}
+
+std::string SpecComputedPositionAlignment(const SpecPlacementCase& item) {
+  if (!item.position_alignment.empty()) {
+    return item.position_alignment;
+  }
+  if (item.text_align == "left" || item.text_align == "start") {
+    return "line-left";
+  }
+  if (item.text_align == "right" || item.text_align == "end") {
+    return "line-right";
+  }
+  return "center";
+}
+
+float SpecComputedPosition(const SpecPlacementCase& item) {
+  if (item.position.has_value()) {
+    return static_cast<float>(*item.position);
+  }
+  if (item.text_align == "left") {
+    return 0.0F;
+  }
+  if (item.text_align == "right") {
+    return 100.0F;
+  }
+  return 50.0F;
+}
+
+float SpecTextLeft(const SpecPlacementCase& item, float viewport_width,
+                   float text_width) {
+  const float position = SpecComputedPosition(item);
+  const std::string position_alignment = SpecComputedPositionAlignment(item);
+  const float size = std::min(static_cast<float>(item.size),
+                              SpecMaximumSize(position_alignment, position)) *
+                     viewport_width / 100.0F;
+  const float anchor = position * viewport_width / 100.0F;
+  float box_left = anchor - (size / 2);
+  if (position_alignment == "line-left") {
+    box_left = anchor;
+  } else if (position_alignment == "line-right") {
+    box_left = anchor - size;
+  }
+  const float width = std::min(text_width, size);
+  if (item.text_align == "center") {
+    return box_left + ((size - width) / 2);
+  }
+  if (item.text_align == "right" || item.text_align == "end") {
+    return box_left + size - width;
+  }
+  return box_left;
+}
+
+float SpecTextTop(const SpecPlacementCase& item, float viewport_height,
+                  float step, float text_height) {
+  if (item.line_percent.has_value()) {
+    const float anchor =
+        static_cast<float>(*item.line_percent) * viewport_height / 100.0F;
+    if (item.line_align == "center") {
+      return anchor - (text_height / 2);
+    }
+    if (item.line_align == "end") {
+      return anchor - text_height;
+    }
+    return anchor;
+  }
+  if (item.snap_line >= 0) {
+    return static_cast<float>(item.snap_line) * step;
+  }
+  return viewport_height - (static_cast<float>(-item.snap_line) * step);
+}
+
+std::string SpecSettingsOf(const SpecPlacementCase& item) {
+  std::string settings;
+  if (item.line_percent.has_value()) {
+    settings += " line:" + std::to_string(*item.line_percent) + "%";
+    if (!item.line_align.empty()) {
+      settings += "," + item.line_align;
+    }
+  } else if (item.snap_line != -1) {
+    settings += " line:" + std::to_string(item.snap_line);
+  }
+  if (item.position.has_value()) {
+    settings += " position:" + std::to_string(*item.position) + "%";
+    if (!item.position_alignment.empty()) {
+      settings += "," + item.position_alignment;
+    }
+  }
+  settings += " size:" + std::to_string(item.size) + "%";
+  settings += " align:" + item.text_align;
+  return settings;
+}
+
+TEST_F(ComposeTest, WebVttSingleCueBoxesFollowTheSpecificationMatrix) {
+  const std::vector<std::optional<double>> positions = {
+      std::nullopt, 0.0, 20.0, 50.0, 70.0, 100.0};
+  const std::vector<std::string> position_alignments = {"", "line-left",
+                                                        "center", "line-right"};
+  const std::vector<double> sizes = {100.0, 60.0, 30.0};
+  const std::vector<std::string> text_aligns = {"start", "left", "center",
+                                                "end", "right"};
+  const std::vector<float> widths = {480.0F, 640.0F};
+  std::size_t checked = 0;
+  for (const float viewport_width : widths) {
+    for (const auto& position : positions) {
+      for (const auto& position_alignment : position_alignments) {
+        if (!position.has_value() && !position_alignment.empty()) {
+          continue;
+        }
+        for (const double size : sizes) {
+          for (const auto& text_align : text_aligns) {
+            const SpecPlacementCase item{
+                .position = position,
+                .position_alignment = position_alignment,
+                .size = size,
+                .text_align = text_align,
+                .line_percent = std::nullopt,
+                .line_align = "",
+                .snap_line = 2};
+            const auto webvtt = umbra::player::WebVttParser::Parse(
+                "WEBVTT\n\n00:00.000 --> 00:02.000 line:2" +
+                SpecSettingsOf(item).substr(0) + "\nCaption text\n");
+            ASSERT_EQ(webvtt.cues.size(), 1U) << SpecSettingsOf(item);
+            const auto boxes = CaptionBoxes(
+                RunCaptions(webvtt.cues, 1000000, Size{viewport_width, 270}));
+            ASSERT_EQ(boxes.size(), 1U) << SpecSettingsOf(item);
+            EXPECT_NEAR(boxes[0].x,
+                        SpecTextLeft(item, viewport_width, boxes[0].width),
+                        1.0F)
+                << viewport_width << SpecSettingsOf(item);
+            ++checked;
+          }
+        }
+      }
+    }
+  }
+  EXPECT_GT(checked, 400U);
+}
+
+TEST_F(ComposeTest, WebVttCueLinesFollowTheSpecificationMatrix) {
+  const auto probe = umbra::player::WebVttParser::Parse(
+      "WEBVTT\n\n00:00.000 --> 00:02.000\nProbe\n");
+  ASSERT_EQ(probe.cues.size(), 1U);
+  ASSERT_EQ(CaptionBoxes(Captions(probe.cues, 1000000)).size(), 1U);
+  const Style style = StyleOf(tokens_);
+  const float step = style.font_caption + (2 * style.small);
+  const std::vector<int> snap_lines = {0, 1, 3, 5, -1, -2, -4, -5};
+  const std::vector<double> percents = {0.0, 25.0, 50.0, 75.0, 90.0};
+  const std::vector<std::string> line_aligns = {"", "center", "end"};
+  std::size_t checked = 0;
+  for (const int line : snap_lines) {
+    const SpecPlacementCase item{.position = std::nullopt,
+                                 .position_alignment = "",
+                                 .size = 100.0,
+                                 .text_align = "center",
+                                 .line_percent = std::nullopt,
+                                 .line_align = "",
+                                 .snap_line = line};
+    const auto webvtt = umbra::player::WebVttParser::Parse(
+        "WEBVTT\n\n00:00.000 --> 00:02.000" + SpecSettingsOf(item) +
+        "\nCaption text\n");
+    ASSERT_EQ(webvtt.cues.size(), 1U);
+    const auto boxes = CaptionBoxes(Captions(webvtt.cues, 1000000));
+    ASSERT_EQ(boxes.size(), 1U);
+    EXPECT_NEAR(boxes[0].y, SpecTextTop(item, 270.0F, step, boxes[0].height),
+                1.0F)
+        << line;
+    ++checked;
+  }
+  for (const double percent : percents) {
+    for (const auto& line_align : line_aligns) {
+      const SpecPlacementCase item{.position = std::nullopt,
+                                   .position_alignment = "",
+                                   .size = 100.0,
+                                   .text_align = "center",
+                                   .line_percent = percent,
+                                   .line_align = line_align,
+                                   .snap_line = 0};
+      const auto webvtt = umbra::player::WebVttParser::Parse(
+          "WEBVTT\n\n00:00.000 --> 00:02.000" + SpecSettingsOf(item) +
+          "\nCaption text\n");
+      ASSERT_EQ(webvtt.cues.size(), 1U) << SpecSettingsOf(item);
+      const auto boxes = CaptionBoxes(Captions(webvtt.cues, 1000000));
+      ASSERT_EQ(boxes.size(), 1U);
+      const float expected =
+          std::clamp(SpecTextTop(item, 270.0F, step, boxes[0].height), 0.0F,
+                     270.0F - boxes[0].height);
+      EXPECT_NEAR(boxes[0].y, expected, 1.0F) << SpecSettingsOf(item);
+      ++checked;
+    }
+  }
+  EXPECT_GE(checked, 23U);
+}
+
+TEST_F(ComposeTest, WebVttOverlapFollowsTheCueBoxesAndNotTheTextWidth) {
+  const std::vector<std::pair<std::string, std::string>> pairs = {
+      {"line:2 position:25%,center size:50%",
+       "line:2 position:75%,center size:50%"},
+      {"line:2 position:25%,center size:50%",
+       "line:2 position:74%,center size:51%"},
+      {"line:2 position:50%,center size:80%",
+       "line:2 position:50%,center size:80%"},
+      {"line:2 position:0%,line-left size:40%",
+       "line:2 position:40%,line-left size:60%"},
+      {"line:2 position:0%,line-left size:41%",
+       "line:2 position:40%,line-left size:60%"},
+      {"line:-1 position:30%,center size:60%",
+       "line:-1 position:70%,center size:60%"},
+  };
+  const std::vector<bool> stacked = {false, true, true, false, true, true};
+  ASSERT_EQ(pairs.size(), stacked.size());
+  const auto probe = umbra::player::WebVttParser::Parse(
+      "WEBVTT\n\n00:00.000 --> 00:02.000\nProbe\n");
+  ASSERT_EQ(CaptionBoxes(Captions(probe.cues, 1000000)).size(), 1U);
+  const Style style = StyleOf(tokens_);
+  const float step = style.font_caption + (2 * style.small);
+  for (std::size_t index = 0; index < pairs.size(); ++index) {
+    const auto webvtt = umbra::player::WebVttParser::Parse(
+        "WEBVTT\n\n00:00.000 --> 00:02.000 " + pairs[index].first +
+        "\nA\n\n00:00.100 --> 00:02.000 " + pairs[index].second + "\nB\n");
+    ASSERT_EQ(webvtt.cues.size(), 2U) << index;
+    const auto boxes = CaptionBoxes(Captions(webvtt.cues, 1000000));
+    ASSERT_EQ(boxes.size(), 2U) << index;
+    const float distance = std::abs(boxes[1].y - boxes[0].y);
+    EXPECT_NEAR(distance, stacked[index] ? step : 0.0F, 1.0F) << index;
+  }
 }
 
 TEST_F(ComposeTest, ShowsAnOverflowingWebVttCueOnceARowOpens) {
@@ -1559,7 +1805,7 @@ TEST_F(ComposeTest, AnchorsRightToLeftWebVttCuesFromTheResolvedEdge) {
   EXPECT_FLOAT_EQ(boxes[0].Right(), 240.0F);
   EXPECT_FLOAT_EQ(boxes[1].x, 120.0F);
   EXPECT_FLOAT_EQ(boxes[2].Right(), 360.0F);
-  EXPECT_FLOAT_EQ(boxes[3].x, 360.0F);
+  EXPECT_FLOAT_EQ(boxes[3].Right(), 480.0F);
 }
 
 TEST_F(ComposeTest, KeepsNonSnappedWebVttBoxesAtTheLogicalMidpoint) {
