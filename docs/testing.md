@@ -105,6 +105,8 @@ and keep large reference media out of the repository; reference it by URL or gen
 Every parser of untrusted input has a libFuzzer target registered with `lux_add_fuzz_target`. The helper builds
 the target as a corpus-replay test on every preset and as a libFuzzer executable under the `fuzz` preset. Seed corpora,
 dictionaries and minimised regression inputs live with the target. See the [fuzz target guide](../test/fuzz/README.md).
+A CI check fails when a parser module has no target, and a daily workflow grows and prunes the corpus; the guide
+describes both.
 
 ## Sanitizers
 
