@@ -106,6 +106,12 @@ Author colour from supported SubRip font tags, when present.
 
 \struct umbra::player::TextCue
 A positioned text cue with timed interval, styled runs, direction and ruby annotation.
+When updating to the header that adds `constrain_size_to_anchor`, rebuild the
+library and every C++ component that exchanges cues with it. `AddCue` takes
+a cue by value, and `cues()` returns a vector whose stride depends on the
+cue layout. A structured binding that lists every member needs one more name.
+
+\include use_text_cues.cc
 
 \var umbra::player::TextCue::id
 Cue identity within its track.
@@ -169,7 +175,9 @@ Whether text direction is right to left. WebVTT infers the cue's base
 direction from its parsed text.
 
 \var umbra::player::TextCue::constrain_size_to_anchor
-Whether the inline box must fit the space available at its anchor, including on percentage lines. WebVTT sets this flag.
+Whether the inline box must fit the space available at its anchor on percentage
+lines. WebVTT sets this flag. It defaults to false so manually constructed
+percentage-line cues retain their placement. Snapped cues always fit the anchor.
 
 \var umbra::player::TextCue::ruby_annotation
 Ruby annotation associated with the cue.
