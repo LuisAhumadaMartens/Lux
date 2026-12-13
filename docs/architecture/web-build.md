@@ -84,14 +84,19 @@ the measured growth.
 Custom controls through the C ABI (#931) then took the threaded module to 740433 Brotli bytes on the Linux job, just
 over its limit of 740000. Both Brotli limits were rebased to 755000, about 2% above that measurement.
 
+CENC sample encryption parsing in the MP4 demuxer (#236) then took the single-threaded module to 1001797 gzip and
+756682 Brotli bytes, and the threaded module to 1000311 gzip and 757931 Brotli bytes, on the Linux job. These were over
+the gzip limit of 1000000 and the Brotli limit of 755000. The gzip limits were raised to 1010000 and the Brotli limits
+to 765000, about 1% above the larger measurements.
+
 | Build | Artefact | Linux CI measurement | Limit |
 |---|---|---:|---:|
 | Single-threaded | WASM raw | 2584594 | 2643200 |
-| Single-threaded | WASM gzip | 978375 | 1000000 |
+| Single-threaded | WASM gzip | 1001797 | 1010000 |
 | Threaded | WASM raw | 2589517 | 2650000 |
-| Threaded | WASM gzip | 976494 | 1000000 |
-| Single-threaded | WASM Brotli | 725264 | 755000 |
-| Threaded | WASM Brotli | 740433 | 755000 |
+| Threaded | WASM gzip | 1000311 | 1010000 |
+| Single-threaded | WASM Brotli | 756682 | 765000 |
+| Threaded | WASM Brotli | 757931 | 765000 |
 
 The WASM job also publishes `wasm-startup-report`, which measures both bundles in headless Chromium.
 On pull requests, the debug build and conformance suites run when the changed paths select WASM and the

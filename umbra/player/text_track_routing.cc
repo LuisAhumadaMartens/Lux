@@ -585,6 +585,7 @@ bool LoadTextTrackPayload(TextTrack& track, std::string_view bytes,
                             auto_detect);
   }
   std::vector<TextCue> cues;
+  std::vector<BitmapCue> bitmaps;
   if (*format == TextFormat::kWebVtt) {
     WebVttOptions webvtt_options;
     webvtt_options.enable_style_blocks = webvtt_style_blocks;
@@ -607,9 +608,15 @@ bool LoadTextTrackPayload(TextTrack& track, std::string_view bytes,
       return false;
     }
     cues = std::move(parsed->text_cues);
+    bitmaps = std::move(parsed->bitmap_cues);
   }
   for (TextCue& cue : cues) {
     if (!track.AddCue(std::move(cue))) {
+      return false;
+    }
+  }
+  for (BitmapCue& cue : bitmaps) {
+    if (!track.AddBitmapCue(std::move(cue))) {
       return false;
     }
   }

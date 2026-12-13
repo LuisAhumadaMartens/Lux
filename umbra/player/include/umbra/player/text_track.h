@@ -82,6 +82,11 @@ struct BitmapCue {
   std::vector<uint8_t> rgba;
   uint32_t width = 0;
   uint32_t height = 0;
+  bool has_region = false;
+  double region_x_percent = 0.0;
+  double region_y_percent = 0.0;
+  double region_width_percent = 100.0;
+  double region_height_percent = 100.0;
 };
 
 class TextTrack {

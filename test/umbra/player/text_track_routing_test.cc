@@ -653,6 +653,28 @@ TEST(TextTrackRoutingTest, WebVttTrackKeepsValidCuesBesideMalformedTiming) {
   EXPECT_EQ(cues[1].runs.front().text, "last");
 }
 
+TEST(TextTrackRoutingTest, RoutesTtmlImageCuesIntoTheBitmapList) {
+  TextTrack track(TextTrackKind::kSubtitles, "English", "en", 65536);
+  const std::string payload =
+      "<tt xmlns='http://www.w3.org/ns/ttml' "
+      "xmlns:smpte='http://www.smpte-ra.org/schemas/2052-1/2010/smpte-tt'>"
+      "<head><metadata><smpte:image xml:id='i' imageType='PNG' "
+      "encoding='Base64'>"
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/"
+      "iZk9HQAAAABJRU5ErkJggg=="
+      "</smpte:image></metadata></head><body>"
+      "<div begin='1s' end='3s' smpte:backgroundImage='#i'/>"
+      "<div><p begin='0s' end='2s'>Caption</p></div></body></tt>";
+  ASSERT_TRUE(LoadTextTrackPayload(track, payload, "windows-1252", true));
+  ASSERT_EQ(track.cues().size(), 1U);
+  const std::vector<BitmapCue> bitmaps = track.bitmap_cues();
+  ASSERT_EQ(bitmaps.size(), 1U);
+  EXPECT_EQ(bitmaps.front().width, 1U);
+  EXPECT_EQ(bitmaps.front().height, 1U);
+  EXPECT_DOUBLE_EQ(bitmaps.front().start_time, 1.0);
+  EXPECT_TRUE(bitmaps.front().has_region);
+}
+
 TEST(TextTrackRoutingTest, MapsTimestampAcrossPtsRollover) {
   constexpr std::uint64_t kModulus = std::uint64_t{1} << 33;
   const double segment_start = static_cast<double>(kModulus - 45000) / 90000.0;

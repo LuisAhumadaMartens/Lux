@@ -1,4 +1,10 @@
+if(CMAKE_SYSTEM_NAME STREQUAL "Emscripten")
+  set(_lux_png_sources ../text/png_default_none.cc)
+else()
+  set(_lux_png_sources ../text/png_decoder.cc ../text/png_default_native.cc)
+endif()
 add_library(umbra_player STATIC
+  ${_lux_png_sources}
   can_play_type.cc
   ass_parser.cc
   ../text/cea_decoder.cc
