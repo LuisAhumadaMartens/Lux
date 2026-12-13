@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string_view>
 #include <vector>
 
@@ -35,6 +36,9 @@ class WebAudioSink final : public AudioSink {
 
   void Resume();
   void Flush();
+  void SetMuted(bool muted);
+  void Drain(double timestamp_ms);
+  [[nodiscard]] bool Draining() const;
 
  private:
   class DemandHandler;
@@ -43,6 +47,8 @@ class WebAudioSink final : public AudioSink {
   void OnStateChanged(AudioOutputState state, std::string_view message);
 
   void Release();
+  [[nodiscard]] bool Silent() const;
+  void StopDraining();
 
   std::unique_ptr<AudioOutputDriver> driver_;
   AudioErrorCallback on_error_;
@@ -52,6 +58,11 @@ class WebAudioSink final : public AudioSink {
   std::vector<float> scratch_;
   uint64_t epoch_ = 0;
   TimeDelta latency_ = TimeDelta::Unknown();
+  std::optional<double> drained_at_ms_;
+  double drain_remainder_frames_ = 0.0;
+  bool muted_ = false;
+  bool resume_requested_ = false;
+  bool unmuted_without_sound_ = false;
 };
 
 }

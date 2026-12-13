@@ -319,7 +319,7 @@ jobs:
           emulator -avd lux-mse -no-window -no-snapshot -no-boot-anim -memory 4096 -gpu swiftshader > "$RUNNER_TEMP/emulator.log" 2>&1 &
           emulator_pid=$!
           trap 'kill "$emulator_pid" 2>/dev/null || true; tail -40 "$RUNNER_TEMP/emulator.log"' EXIT
-          timeout 300 bash -c 'adb wait-for-device; until [[ $(adb shell getprop sys.boot_completed 2>/dev/null) == 1 ]]; do sleep 2; done'
+          timeout 300 bash -c "adb wait-for-device; until [[ \$(adb shell getprop sys.boot_completed 2>/dev/null) == 1 ]]; do sleep 2; done"
           adb shell input keyevent KEYCODE_WAKEUP
           adb shell wm dismiss-keyguard
           adb shell pm path com.android.chrome
