@@ -284,8 +284,9 @@ cue-box fields of the cue model, and each format's adapter fills them:
 - **Box size.** The box is as wide as its longest line plus padding. The compositor limits the requested `size`
   to the space available at the horizontal anchor for snapped cues and for WebVTT percentage lines.
   The cue retains the requested percentage.
-  A line that exceeds its width breaks at a space, and a line break in the cue text starts a new line. The compositor
-  gives an oversized word its own line and clips it to the box.
+  A line that exceeds its width breaks at the last Unicode line-break opportunity (UAX #14) that fits, which includes
+  spaces, the position after a hyphen and the boundaries between CJK characters, and a line break in the cue text
+  starts a new line. The compositor gives an oversized unbreakable word its own line and clips it to the box.
 - **Vertical position.** A cue with `snap_to_lines` places its box on a line of one-line height. Line 0 is the top,
   and a negative line counts from the bottom to the first line of the cue. When a requested line would put the
   box outside the safe rectangle, the layout keeps the grid and uses the nearest row where the box fits, if

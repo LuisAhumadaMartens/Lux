@@ -103,8 +103,9 @@ them afterwards so CI artefacts only contain real failures.
 The following cases remain outside the golden corpus.
 
 - Caption font family preference: the renderer paints one font.
-- CJK and vertical text: only Inter Regular is bundled and the renderer lays
-  out horizontally.
+- CJK and vertical text: only Inter Regular is bundled, so a CJK image would show
+  missing-glyph boxes, and the renderer lays out horizontally. Unit tests cover
+  the wrapping of CJK text at character boundaries.
 - IMSC image profile: bitmap cues are not drawn.
 - Bold and italic for the bundled font.
 - Right-to-left text in a multi-run cue: words reorder within one run only.
