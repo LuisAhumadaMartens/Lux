@@ -219,6 +219,11 @@ const ControlView* FindControl(const std::vector<ControlView>& controls,
   return found == controls.end() ? nullptr : &*found;
 }
 
+bool IsBuiltInControlName(std::string_view name) {
+  return std::ranges::any_of(
+      kBuiltIn, [name](const Spec& spec) { return spec.name == name; });
+}
+
 std::vector<ControlView> DeriveControls(const UiState& state,
                                         const UiConfig& config) {
   std::vector<ControlView> views;

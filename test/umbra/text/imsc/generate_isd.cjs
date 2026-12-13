@@ -98,6 +98,12 @@ function snapshot(isd) {
       if (x !== 0 || y !== 0) {
         lines.push(`origin ${x.toFixed(6)} ${y.toFixed(6)}\n`);
       }
+      const extent = style(region, "extent");
+      const dimension = orientation === "v" ? extent.h : extent.w;
+      const inlineSize = Math.min(100, (dimension.rw + dimension.rh) * 100);
+      if (inlineSize !== 100) {
+        lines.push(`inline-size ${inlineSize.toFixed(6)}\n`);
+      }
       for (const { key, text } of content) {
         lines.push(key === "break" ? "break\n" : `${key} ${quote(text)}\n`);
       }

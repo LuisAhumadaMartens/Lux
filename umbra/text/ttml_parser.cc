@@ -605,6 +605,19 @@ std::optional<std::array<double, 2>> ParsePixelExtent(std::string_view value) {
   return std::array{(*lengths)[0].value, (*lengths)[1].value};
 }
 
+std::optional<std::array<Length, 2>> ParseRegionExtent(std::string_view value) {
+  if (absl::StripAsciiWhitespace(value) == "auto") {
+    constexpr Length kFullLength{.value = 100.0, .pixels = false};
+    return std::array{kFullLength, kFullLength};
+  }
+  const auto lengths = ParseLengths(value);
+  if (!lengths.has_value() || (*lengths)[0].value < 0.0 ||
+      (*lengths)[1].value < 0.0) {
+    return std::nullopt;
+  }
+  return lengths;
+}
+
 struct Timing {
   double begin = 0.0;
   std::optional<double> end;
@@ -854,6 +867,7 @@ struct RunStyle {
   std::optional<bool> display_none;
   std::optional<bool> right_to_left;
   std::optional<std::string_view> origin;
+  std::optional<std::array<Length, 2>> extent;
   std::optional<std::string_view> writing_mode;
   std::optional<std::string_view> text_align;
 };
@@ -879,6 +893,9 @@ void MergeStyle(const RunStyle& source, RunStyle* target) {
   }
   if (source.origin.has_value()) {
     target->origin = source.origin;
+  }
+  if (source.extent.has_value()) {
+    target->extent = source.extent;
   }
   if (source.writing_mode.has_value()) {
     target->writing_mode = source.writing_mode;
@@ -982,6 +999,10 @@ void ApplyInlineStyle(const Node& node, RunStyle* style) {
   if (const auto origin = node.attributes.find("origin");
       origin != node.attributes.end()) {
     style->origin = origin->second;
+  }
+  if (const auto extent = ParseRegionExtent(Attribute(node, "extent"));
+      extent.has_value()) {
+    style->extent = extent;
   }
   if (const auto writing_mode = node.attributes.find("writingMode");
       writing_mode != node.attributes.end()) {
@@ -1087,10 +1108,12 @@ class StyleResolver {
   [[nodiscard]] std::optional<std::array<double, 2>> ResolveOrigin(
       std::string_view value) const {
     const auto lengths = ParseLengths(value);
-    if (!lengths.has_value()) {
-      return std::nullopt;
-    }
-    const auto& [x, y] = *lengths;
+    return lengths.has_value() ? ResolvePercentages(*lengths) : std::nullopt;
+  }
+
+  [[nodiscard]] std::optional<std::array<double, 2>> ResolvePercentages(
+      const std::array<Length, 2>& lengths) const {
+    const auto& [x, y] = lengths;
     if (!pixel_extent_.has_value() && (x.pixels || y.pixels)) {
       return std::nullopt;
     }
@@ -1234,6 +1257,7 @@ class StyleResolver {
 struct Region {
   RunStyle style;
   Timing timing;
+  std::optional<std::array<double, 2>> extent;
 };
 
 using RegionMap = std::map<std::string_view, Region, std::less<>>;
@@ -1251,6 +1275,9 @@ absl::Status IndexRegions(const Node& root, const StyleResolver& styles,
         absl::Status status = styles.ResolveRegion(*node, &resolved.style);
         if (!status.ok()) {
           return status;
+        }
+        if (resolved.style.extent.has_value()) {
+          resolved.extent = styles.ResolvePercentages(*resolved.style.extent);
         }
         if (!ResolveTiming(*node, document_timing, &resolved.timing)) {
           return Invalid("invalid TTML region timing expression");
@@ -1492,6 +1519,7 @@ absl::Status EmitSlices(const std::vector<TextFragment>& fragments,
 }
 
 player::TextCue MakeCue(const std::string& region, const RunStyle& layout,
+                        const std::array<double, 2>& extent,
                         bool region_writes_right_to_left,
                         const std::optional<std::string_view>& origin,
                         const StyleResolver& styles) {
@@ -1502,6 +1530,8 @@ player::TextCue MakeCue(const std::string& region, const RunStyle& layout,
   if (layout.writing_mode.has_value()) {
     cue.vertical = IsVertical(*layout.writing_mode);
   }
+  cue.size = cue.vertical ? extent[1] : extent[0];
+  cue.size_is_region_extent = true;
   cue.alignment = layout.text_align.value_or("start");
   cue.position_alignment = "center";
   ApplyCueOrigin(styles, origin, &cue);
@@ -1536,9 +1566,11 @@ absl::Status EmitParagraph(const Node& node, const Timing& timing,
   double begin = timing.begin;
   auto end = timing.end.has_value() ? timing.end : options.implicit_end;
   RunStyle layout;
+  std::array extent{100.0, 100.0};
   const auto found = regions.find(region);
   if (found != regions.end()) {
     layout = found->second.style;
+    extent = found->second.extent.value_or(extent);
     const Timing& region_timing = found->second.timing;
     begin = std::max(begin, region_timing.begin);
     if (region_timing.end.has_value() &&
@@ -1571,8 +1603,8 @@ absl::Status EmitParagraph(const Node& node, const Timing& timing,
     return CollectText(node, nullptr, styles, regions, std::move(style),
                        preserve, false, node.begin, node.end);
   }
-  const player::TextCue cue =
-      MakeCue(region, layout, region_writes_right_to_left, cue_origin, styles);
+  const player::TextCue cue = MakeCue(
+      region, layout, extent, region_writes_right_to_left, cue_origin, styles);
   style.language = language;
   std::vector<TextFragment> fragments;
   absl::Status status =

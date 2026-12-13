@@ -95,6 +95,10 @@ void WriteParagraph(const player::TextCue& cue, std::ostream& output) {
     output << "origin " << std::fixed << std::setprecision(6) << x << ' ' << y
            << '\n';
   }
+  if (cue.size != 100.0) {
+    output << "inline-size " << std::fixed << std::setprecision(6) << cue.size
+           << '\n';
+  }
   WriteRuns(cue.runs, output);
 }
 
@@ -156,9 +160,9 @@ INSTANTIATE_TEST_SUITE_P(
         "Direction004", "Direction005", "Direction006", "Display001",
         "Display002", "Display004", "Div001", "Div002", "Div003",
         "DocumentExample120", "DocumentExample822", "DocumentExample823",
-        "DocumentExample824", "font-style-normal-001", "font-weight-001",
-        "font-weight-normal-001", "FontStyle001", "FontStyle002",
-        "FontStyle003", "FontWeight001", "FontWeight002",
+        "DocumentExample824", "Extent001", "Extent002", "font-style-normal-001",
+        "font-weight-001", "font-weight-normal-001", "FontStyle001",
+        "FontStyle002", "FontStyle003", "FontWeight001", "FontWeight002",
         "four-active-regions-001", "idrefs-style-001", "MediaParTiming001",
         "MediaParTiming003", "MediaSeqTiming001", "MediaSeqTiming002",
         "MediaSeqTiming003", "MediaSeqTiming004", "MediaSeqTiming005",

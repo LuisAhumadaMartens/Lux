@@ -19,6 +19,10 @@ export const LuxUiPresentation = Object.freeze({
 
 export const LuxUiDirection = Object.freeze({ UP: 0, DOWN: 1, LEFT: 2, RIGHT: 3 });
 
+export const LuxUiSlot = Object.freeze({ PROGRESS: 0, LEADING: 1, TRAILING: 2 });
+
+export const LuxUiTriState = Object.freeze({ OFF: 0, ON: 1, UNCHANGED: 2 });
+
 export const LuxUiEffect = Object.freeze({
   REQUEST_PRESENTATION: 0,
   BACK_TO_APP: 1,
@@ -92,6 +96,31 @@ const int32Max = 2 ** 31 - 1;
 
 const noOptions = Object.freeze({});
 const layoutNames = Object.freeze({ desktop: 0, mobile: 1, tv: 2 });
+const slotNames = Object.freeze({ progress: 0, leading: 1, trailing: 2 });
+
+function resolveSlot(value) {
+  if (typeof value === "string" && Object.hasOwn(slotNames, value)) {
+    return slotNames[value];
+  }
+  return resolveName(LuxUiSlot, value, "control slot");
+}
+
+function triState(value, what) {
+  if (value === undefined) {
+    return LuxUiTriState.UNCHANGED;
+  }
+  if (typeof value !== "boolean") {
+    throw new TypeError(`Control ${what} must be a boolean`);
+  }
+  return value ? LuxUiTriState.ON : LuxUiTriState.OFF;
+}
+
+function controlText(value, what) {
+  if (typeof value !== "string") {
+    throw new TypeError(`Control ${what} must be a string`);
+  }
+  return value;
+}
 
 function check(status, operation) {
   if (status !== 0) {
@@ -322,6 +351,55 @@ export class LuxUi extends EventTarget {
     this.ensureLive();
     const resolved = resolveName(LuxUiPresentation, mode, "presentation mode");
     this.finish(this.module._lux_ui_notify_presentation(this.handle, resolved), "UI presentation");
+  }
+
+  registerControl(control) {
+    this.ensureLive();
+    const module = this.module;
+    if (typeof module._lux_ui_register_control !== "function") {
+      throw new LuxBindingError(statusUnsupported, "UI control registration");
+    }
+    const texts = [
+      controlText(control?.name, "name"),
+      controlText(control?.labelKey ?? "", "label key"),
+      controlText(control?.iconToken ?? "", "icon token")
+    ];
+    const slot = resolveSlot(control.slot ?? "trailing");
+    const sizes = texts.map((text) => module.lengthBytesUTF8(text));
+    const total = sizes.reduce((sum, size) => sum + size + 1, 0);
+    this.reserveText(total);
+    const pointers = [];
+    let offset = this.textPointer;
+    texts.forEach((text, index) => {
+      module.stringToUTF8(text, offset, sizes[index] + 1);
+      pointers.push(offset);
+      offset += sizes[index] + 1;
+    });
+    module.HEAPU32[this.flagPointer >>> 2] = 0;
+    const status = module._lux_ui_register_control(
+      this.handle, pointers[0], sizes[0], pointers[1], sizes[1], pointers[2], sizes[2], slot,
+      this.flagPointer);
+    const controlId = module.HEAPU32[this.flagPointer >>> 2];
+    this.finish(status, "UI control registration");
+    return controlId;
+  }
+
+  updateControl(name, changes = noOptions) {
+    this.ensureLive();
+    const module = this.module;
+    if (typeof module._lux_ui_update_control !== "function") {
+      throw new LuxBindingError(statusUnsupported, "UI control update");
+    }
+    const text = controlText(name, "name");
+    const visible = triState(changes.visible, "visibility");
+    const enabled = triState(changes.enabled, "enabled state");
+    const pressed = triState(changes.pressed, "pressed state");
+    const size = module.lengthBytesUTF8(text);
+    this.reserveText(size + 1);
+    module.stringToUTF8(text, this.textPointer, size + 1);
+    this.finish(
+      module._lux_ui_update_control(this.handle, this.textPointer, size, visible, enabled, pressed),
+      "UI control update");
   }
 
   finish(status, operation) {

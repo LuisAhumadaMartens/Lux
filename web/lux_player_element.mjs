@@ -1,4 +1,5 @@
 import { CaptionLayer } from "./caption_layer.mjs";
+import { CaptionMirror } from "./caption_mirror.mjs";
 import { LuxCaptions } from "./lux_captions.mjs";
 import { LuxUi, LuxUiEffect, luxUiSectionNames } from "./lux_ui.mjs";
 import { PresentationController } from "./presentation.mjs";
@@ -592,12 +593,15 @@ export class LuxPlayerElement extends HTMLElement {
   #uiFactory = defaultUiFactory;
   #captionsFactory = defaultCaptionsFactory;
   #captionLayer = null;
+  #captionMirror = null;
+  #mirrorWanted = false;
   #uiRtl = false;
   #layout = "desktop";
   #sections = {};
   #root = null;
   #parts = {};
   #controlNodes = new Map();
+  #customControls = new Map();
   #connected = false;
   #cueMarkers = [];
   #statsExtras = {};
@@ -640,6 +644,7 @@ export class LuxPlayerElement extends HTMLElement {
     this.#presentationController.release();
     this.#syncPlayheadLoop();
     this.#syncCaptions();
+    this.#setCaptionMirroring(false);
   }
 
   attributeChangedCallback(name, previous, value) {
@@ -715,6 +720,29 @@ export class LuxPlayerElement extends HTMLElement {
 
   get ui() {
     return this.#ui;
+  }
+
+  registerControl(control) {
+    const name = control?.name;
+    if (typeof name !== "string" || name === "" || this.#customControls.has(name)) {
+      throw new TypeError(`Cannot register control ${String(name)}`);
+    }
+    const id = this.#ui?.registerControl(control) ?? null;
+    this.#customControls.set(name, { control: { ...control }, changes: {} });
+    return id;
+  }
+
+  updateControl(name, changes = {}) {
+    const entry = this.#customControls.get(name);
+    if (entry === undefined) {
+      throw new TypeError(`Unknown control ${String(name)}`);
+    }
+    this.#ui?.updateControl(name, changes);
+    for (const key of ["visible", "enabled", "pressed"]) {
+      if (changes[key] !== undefined) {
+        entry.changes[key] = changes[key];
+      }
+    }
   }
 
   get videoElement() {
@@ -991,7 +1019,21 @@ export class LuxPlayerElement extends HTMLElement {
     this.#presentationController.attach();
     this.#root.setAttribute("data-layout", layout);
     this.#createCaptionLayer();
+    this.#restoreControls(ui);
     this.#applyFrame(ui.takeFrame());
+  }
+
+  #restoreControls(ui) {
+    for (const [name, entry] of this.#customControls) {
+      try {
+        ui.registerControl(entry.control);
+        if (Object.keys(entry.changes).length > 0) {
+          ui.updateControl(name, entry.changes);
+        }
+      } catch (error) {
+        this.#reportUiError(error);
+      }
+    }
   }
 
   #createCaptionLayer() {
@@ -1009,6 +1051,7 @@ export class LuxPlayerElement extends HTMLElement {
     }
     this.#captionLayer = new CaptionLayer(this.#parts.captions, { source });
     this.#syncCaptions();
+    this.#syncCaptionMirror();
   }
 
   #disposeCaptionLayer() {
@@ -1017,7 +1060,29 @@ export class LuxPlayerElement extends HTMLElement {
       return;
     }
     this.#captionLayer = null;
+    this.#captionMirror?.dispose();
+    this.#captionMirror = null;
     layer.dispose();
+  }
+
+  #setCaptionMirroring(enabled) {
+    this.#mirrorWanted = enabled;
+    this.#syncCaptionMirror();
+  }
+
+  #syncCaptionMirror() {
+    const layer = this.#captionLayer;
+    if (!this.#mirrorWanted || layer === null) {
+      this.#captionMirror?.stop();
+      return;
+    }
+    if (this.#captionMirror === null) {
+      this.#captionMirror = new CaptionMirror(this.#parts.video, {
+        source: layer.source,
+        label: this.#labels.captions,
+      });
+    }
+    this.#captionMirror.start();
   }
 
   #syncCaptions() {
@@ -1045,6 +1110,7 @@ export class LuxPlayerElement extends HTMLElement {
       return;
     }
     this.#ui = null;
+    this.#mirrorWanted = false;
     this.#disposeCaptionLayer();
     ui.removeEventListener("frame", this.#frameListener);
     ui.removeEventListener("effect", this.#effectListener);
@@ -1341,11 +1407,17 @@ export class LuxPlayerElement extends HTMLElement {
     }
     const icon = iconNode();
     const label = element("span", { class: "label" });
+    const face = item.kind === "custom" ? element("slot", { name: `control-${item.name}` }, [icon]) : icon;
     const button = element("button", {
       part: item.kind === "custom" ? "button custom-button" : `button ${partName}`,
       type: "button",
       "data-control": item.name,
-    }, [icon, label]);
+    }, [face, label]);
+    if (face !== icon) {
+      face.addEventListener("slotchange", () => {
+        label.hidden = face.assignedNodes().length > 0;
+      });
+    }
     button.addEventListener("click", () => {
       this.#send(item.kind === "custom" ? "ACTIVATE_CUSTOM" : "ACTIVATE", { argument: item.control_id });
     });
@@ -1656,6 +1728,8 @@ export class LuxPlayerElement extends HTMLElement {
   #onEffect(effect) {
     if (effect.kind === LuxUiEffect.REQUEST_PRESENTATION) {
       this.#requestPresentation(effect.presentation);
+    } else if (effect.kind === LuxUiEffect.SET_CAPTION_MIRRORING) {
+      this.#setCaptionMirroring(effect.enabled);
     }
     this.dispatchEvent(new CustomEvent("uieffect", { detail: effect }));
   }

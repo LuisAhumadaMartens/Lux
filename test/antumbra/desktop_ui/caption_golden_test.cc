@@ -15,6 +15,7 @@
 #include "caption_conformance_fixture.h"
 #include "golden_expect.h"
 #include "golden_image.h"
+#include "lux/desktop_ui/compose.h"
 #include "lux/desktop_ui/desktop_ui.h"
 #include "offscreen_presenter.h"
 #include "penumbra/interface/port_types.h"
@@ -157,6 +158,22 @@ class CaptionGoldenTest : public UiGpuTest {
                           const penumbra::CaptionPreferences& preferences) {
     Golden(name, {PlainCue("Style preference caption")},
            kPresentationOffsetSeconds, preferences);
+  }
+
+  static void LayoutGolden(const std::string& name,
+                           const CaptionLayoutOptions& layout,
+                           bool hide_controls = false) {
+    std::unique_ptr<Rig> rig = CaptionRig({PlainCue("Layout setting caption")},
+                                          kPresentationOffsetSeconds);
+    if (rig == nullptr) {
+      return;
+    }
+    rig->ui->SetCaptionLayout(layout);
+    if (hide_controls) {
+      constexpr std::int64_t kControlsHideMillis = 3500;
+      rig->harness.AdvanceMillis(kControlsHideMillis);
+    }
+    testing::ExpectGolden(name, rig->Render());
   }
 
   static void PayloadGolden(const std::string& name,
@@ -733,6 +750,25 @@ TEST_P(CaptionGoldenTest, PositionOffsetPreference) {
   penumbra::CaptionPreferences preferences;
   preferences.position_offset_percent = -20;
   StyleGolden("caption_style_position_offset", preferences);
+}
+
+TEST_P(CaptionGoldenTest, ControlsAvoidanceKeepsCaptionsAboveTheControls) {
+  LayoutGolden(
+      "caption_layout_avoid_controls",
+      CaptionLayoutOptions{.avoid_controls = true, .safe_area_percent = 100});
+}
+
+TEST_P(CaptionGoldenTest, DisabledControlsAvoidanceLetsCaptionsOverlap) {
+  LayoutGolden(
+      "caption_layout_controls_overlap",
+      CaptionLayoutOptions{.avoid_controls = false, .safe_area_percent = 100});
+}
+
+TEST_P(CaptionGoldenTest, SafeAreaInsetsCaptionsFromTheViewportEdges) {
+  LayoutGolden(
+      "caption_layout_safe_area",
+      CaptionLayoutOptions{.avoid_controls = true, .safe_area_percent = 80},
+      true);
 }
 
 TEST_P(CaptionGoldenTest, DisabledCaptionsPaintNothing) {
