@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "umbra/observability/category.h"
@@ -46,6 +47,23 @@ std::uint64_t NowNs() {
       std::chrono::duration_cast<std::chrono::nanoseconds>(
           std::chrono::steady_clock::now().time_since_epoch())
           .count());
+}
+
+void AppendJsonEscaped(std::string_view value, std::string& out) {
+  constexpr std::string_view kHex = "0123456789abcdef";
+  for (const char character : value) {
+    const auto code = static_cast<unsigned char>(character);
+    if (character == '"' || character == '\\') {
+      out += '\\';
+      out += character;
+    } else if (code < 0x20) {
+      out += "\\u00";
+      out += kHex.at(code >> 4);
+      out += kHex.at(code & 0xF);
+    } else {
+      out += character;
+    }
+  }
 }
 
 std::uint64_t Pack(std::uint32_t thread, Category category, TracePhase phase) {
@@ -111,7 +129,8 @@ std::vector<TraceEvent> DumpTrace() {
 std::string FormatTrace(std::span<const TraceEvent> events) {
   std::string text;
   for (const TraceEvent& event : events) {
-    constexpr std::array<const char*, 4> kPhases = {"B", "E", "I", "C"};
+    constexpr std::array<const char*, 7> kPhases = {"B", "E", "I", "C",
+                                                    "S", "T", "F"};
     text += std::to_string(event.timestamp_ns);
     text += ' ';
     text += std::to_string(event.thread);
@@ -121,12 +140,74 @@ std::string FormatTrace(std::span<const TraceEvent> events) {
     text += CategoryName(event.category);
     text += ' ';
     text += event.name != nullptr ? event.name : "";
-    if (event.phase == TracePhase::kCounter) {
+    if (event.phase == TracePhase::kCounter ||
+        event.phase == TracePhase::kFlowBegin ||
+        event.phase == TracePhase::kFlowStep ||
+        event.phase == TracePhase::kFlowEnd) {
       text += ' ';
       text += std::to_string(event.value);
     }
     text += '\n';
   }
+  return text;
+}
+
+std::string FormatTraceJson(std::span<const TraceEvent> events,
+                            std::uint32_t process_id) {
+  constexpr std::array<const char*, 7> kPhases = {"B", "E", "i", "C",
+                                                  "s", "t", "f"};
+  std::string text = R"({"traceEvents":[)";
+  bool first = true;
+  for (const TraceEvent& event : events) {
+    if (!first) {
+      text += ',';
+    }
+    first = false;
+    const auto phase = static_cast<std::size_t>(event.phase);
+    text += R"({"name":")";
+    AppendJsonEscaped(event.name != nullptr ? event.name : "", text);
+    text += R"(","cat":")";
+    text += CategoryName(event.category);
+    text += R"(","ph":")";
+    text += kPhases.at(phase % kPhases.size());
+    text += R"(","ts":)";
+    text += std::to_string(event.timestamp_ns / 1000);
+    text += '.';
+    const std::uint64_t fraction = event.timestamp_ns % 1000;
+    if (fraction < 10) {
+      text += "00";
+    } else if (fraction < 100) {
+      text += '0';
+    }
+    text += std::to_string(fraction);
+    text += R"(,"pid":)";
+    text += std::to_string(process_id);
+    text += R"(,"tid":)";
+    text += std::to_string(event.thread);
+    switch (event.phase) {
+      case TracePhase::kInstant:
+        text += R"(,"s":"t")";
+        break;
+      case TracePhase::kCounter:
+        text += R"(,"args":{"value":)";
+        text += std::to_string(event.value);
+        text += '}';
+        break;
+      case TracePhase::kFlowEnd:
+        text += R"(,"bp":"e")";
+        [[fallthrough]];
+      case TracePhase::kFlowBegin:
+      case TracePhase::kFlowStep:
+        text += R"(,"id":)";
+        text += std::to_string(event.value);
+        break;
+      case TracePhase::kBegin:
+      case TracePhase::kEnd:
+        break;
+    }
+    text += '}';
+  }
+  text += "]}\n";
   return text;
 }
 

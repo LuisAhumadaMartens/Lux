@@ -4,6 +4,7 @@ add_library(umbra_pipeline STATIC
   dash_index_resolver.cc
   event_queue.cc
   hls_index_resolver.cc
+  live_latency_controller.cc
   memory_profile.cc
   media_events.cc
   adaptive_source.cc

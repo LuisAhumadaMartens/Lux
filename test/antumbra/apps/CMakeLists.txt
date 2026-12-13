@@ -257,6 +257,50 @@ add_test(NAME lux_cli_unsupported_scheme_exit
 set_tests_properties(lux_cli_unsupported_scheme_exit PROPERTIES
   LABELS "cli_integration")
 
+set(_http_fault_scenarios
+  hls-playlist-404
+  hls-playlist-410
+  hls-playlist-502
+  hls-playlist-hang-up
+  hls-segment-404
+  hls-segment-410
+  hls-segment-429-long-retry-after
+  hls-segment-429-retry-after
+  hls-segment-500
+  hls-segment-503
+  hls-segment-hang-up
+  hls-segment-permanent-503
+  hls-segment-permanent-reset
+  hls-segment-reset-peer
+  hls-segment-short-content-length
+  hls-segment-truncated-body
+  hls-sliced-bodies
+  progressive-404
+  progressive-410
+  progressive-503
+  progressive-permanent-503
+  progressive-reset-peer
+  progressive-truncated-body
+  refused-connection
+  unresolvable-host
+)
+foreach(_scenario IN LISTS _http_fault_scenarios)
+  add_test(NAME "lux_cli_http_fault_${_scenario}"
+    COMMAND "${Python3_EXECUTABLE}"
+      "${CMAKE_CURRENT_SOURCE_DIR}/cli_http_fault_test.py"
+      "$<TARGET_FILE:lux-cli>"
+      "${PROJECT_SOURCE_DIR}/test/umbra/demux/fixtures" "${_scenario}")
+  set_tests_properties("lux_cli_http_fault_${_scenario}" PROPERTIES
+    LABELS "cli_integration;network_fault"
+    TIMEOUT 150)
+endforeach()
+
+add_test(NAME cli_http_fault_unittests
+  COMMAND "${Python3_EXECUTABLE}" -m unittest discover
+    -s "${CMAKE_CURRENT_SOURCE_DIR}" -p "test_cli_http_fault.py")
+set_tests_properties(cli_http_fault_unittests PROPERTIES
+  LABELS "cli_integration")
+
 add_test(NAME cli_http_integration_unittests
   COMMAND "${Python3_EXECUTABLE}" -m unittest discover
     -s "${CMAKE_CURRENT_SOURCE_DIR}" -p "test_cli_http_integration.py")

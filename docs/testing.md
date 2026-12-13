@@ -105,6 +105,8 @@ and keep large reference media out of the repository; reference it by URL or gen
 Every parser of untrusted input has a libFuzzer target registered with `lux_add_fuzz_target`. The helper builds
 the target as a corpus-replay test on every preset and as a libFuzzer executable under the `fuzz` preset. Seed corpora,
 dictionaries and minimised regression inputs live with the target. See the [fuzz target guide](../test/fuzz/README.md).
+A CI check fails when a parser module has no target, and a daily workflow grows and prunes the corpus; the guide
+describes both.
 
 ## Sanitizers
 
@@ -150,9 +152,10 @@ and any number of modifiers.
 |----------------|---------|
 | `api_conformance` | Selects the public player API conformance suite and its index checks |
 | `fake_port` | Marks tests that exercise the fake Penumbra port |
+| `network_fault` | Runs `lux-cli` against a loopback server that injects network faults ([`lux-cli`](apps/lux-cli.md)) |
 
 Existing category labels stay as they were and are added to a kind: `layering`, `cxx_probe`, `conformance_tools`,
-`design_tokens`, `fuzz_replay`, `fuzz_smoke`, `fuzz_canary`, `api_conformance` and `fake_port`. Conformance tests also
+`design_tokens`, `fuzz_replay`, `fuzz_smoke`, `fuzz_canary`, `api_conformance`, `fake_port` and `network_fault`. Conformance tests also
 carry their manifest tags.
 
 Select with anchored expressions, because CTest matches label regular expressions anywhere in the label:
