@@ -52,6 +52,7 @@ class AbiGeneratorTest(unittest.TestCase):
              "SUBTITLES CAPTIONS DESCRIPTIONS CHAPTERS METADATA"),
             ("LUX_TEXT_TRACK_", "DISABLED HIDDEN SHOWING"),
             ("LUX_PRELOAD_", "NONE METADATA AUTO"),
+            ("LUX_CAN_PLAY_TYPE_", "NONE MAYBE PROBABLY"),
             ("LUX_TIME_RANGES_", "BUFFERED SEEKABLE"),
             ("LUX_STATISTIC_", (
                 "AVERAGE_INITIAL_STARTUP_TIME STARTUP_FAILURES "

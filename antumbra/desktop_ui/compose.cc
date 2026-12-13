@@ -25,6 +25,7 @@
 #include "lux/desktop_ui/animation.h"
 #include "lux/desktop_ui/caption_fonts.h"
 #include "lux/desktop_ui/draw_list.h"
+#include "lux/desktop_ui/font_face.h"
 #include "lux/desktop_ui/generated/icon_ids.h"
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/layout.h"
@@ -177,6 +178,7 @@ struct CaptionRun {
   float size = 0;
   Rgba colour;
   bool underline = false;
+  GlyphStyle emphasis;
 };
 
 struct CaptionLine {
@@ -245,6 +247,7 @@ struct StyledSpan {
   float size;
   Rgba colour;
   bool underline;
+  GlyphStyle emphasis;
 
   [[nodiscard]] ShapedText Shape(std::string_view text,
                                  TextDirection direction) const {
@@ -270,7 +273,8 @@ void AppendShaped(CaptionLine& line, ShapedText shaped,
   line.runs.push_back({.shaped = std::move(shaped),
                        .size = style.size,
                        .colour = style.colour,
-                       .underline = style.underline});
+                       .underline = style.underline,
+                       .emphasis = style.emphasis});
 }
 
 CaptionLine ShapeLine(const CaptionText& caption, SBParagraphRef paragraph,
@@ -425,17 +429,23 @@ CaptionPaint ShapeCaption(const umbra::player::TextCue& cue,
     if (run.text.empty()) {
       continue;
     }
+    const CaptionFonts::Face* const face =
+        AttachedFaceForRun(*context.input, run, is_ass);
     const auto begin = caption.text.size();
     caption.text += run.text;
     caption.spans.push_back(
         {.begin = begin,
          .end = caption.text.size(),
-         .face = AttachedFaceForRun(*context.input, run, is_ass),
+         .face = face,
          .shaper = context.input->shaper,
          .size = static_cast<float>(requested_size),
          .colour = CaptionRunColour(run, *context.style,
                                     context.input->caption_preferences),
-         .underline = run.underline});
+         .underline = run.underline,
+         .emphasis = {
+             .bold = run.bold && (face == nullptr || !face->rasteriser->Bold()),
+             .italic = run.italic &&
+                       (face == nullptr || !face->rasteriser->Italic())}});
   }
   SBLevel base_level = is_ass ? SBLevelDefaultLTR : 0;
   if (cue.right_to_left) {
@@ -652,7 +662,7 @@ void PaintCaptionGlyphs(DrawList* list, const CaptionItem& item,
         list->DrawGlyph(glyph.glyph,
                         Point{glyph_x + (glyph.x_offset * run.size) + shift.x,
                               baseline - (glyph.y_offset * run.size) + shift.y},
-                        run.size, faded, glyph.face_id);
+                        run.size, faded, glyph.face_id, run.emphasis);
         glyph_x += glyph.x_advance * run.size;
       }
     }

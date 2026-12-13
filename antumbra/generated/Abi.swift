@@ -54,6 +54,12 @@ public enum LuxPreload: UInt32 {
   case auto = 2
 }
 
+public enum LuxCanPlayType: UInt32 {
+  case none = 0
+  case maybe = 1
+  case probably = 2
+}
+
 public enum LuxTimeRangeKind: UInt32 {
   case buffered = 0
   case seekable = 1

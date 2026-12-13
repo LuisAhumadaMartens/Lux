@@ -1611,6 +1611,11 @@ text_golden_cases:
     source: sidecar
     golden: caption_ass_underline.png
     style_keys: []
+  - id: text-golden-ass-emphasis
+    format: ass
+    source: sidecar
+    golden: caption_ass_emphasis.png
+    style_keys: []
   - id: text-golden-ass-colour-override
     format: ass
     source: sidecar

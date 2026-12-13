@@ -189,7 +189,12 @@ int RunCConsumerBegin(void) {
   uint32_t preload = 0;
   double duration = 0.0;
   uint32_t can_play = 0;
+  uint32_t can_play_unknown = 0;
+  uint32_t can_play_codecs = 0;
   const char media_type[] = "video/mp4";
+  const char unknown_media_type[] = "video/x-unknown";
+  const char codecs_media_type[] =
+      "video/mp4; codecs=\"avc1.64001f, mp4a.40.2\"";
   size_t range_count = 0;
   if (lux_player_get_paused(player_handle, &state_flag) != LUX_STATUS_OK ||
       lux_player_get_ended(player_handle, &state_flag) != LUX_STATUS_OK ||
@@ -215,7 +220,15 @@ int RunCConsumerBegin(void) {
       lux_player_can_play_type(player_handle, media_type,
                                sizeof(media_type) - 1,
                                &can_play) != LUX_STATUS_OK ||
-      can_play > 2 ||
+      can_play != LUX_CAN_PLAY_TYPE_MAYBE ||
+      lux_player_can_play_type(player_handle, unknown_media_type,
+                               sizeof(unknown_media_type) - 1,
+                               &can_play_unknown) != LUX_STATUS_OK ||
+      can_play_unknown != LUX_CAN_PLAY_TYPE_NONE ||
+      lux_player_can_play_type(player_handle, codecs_media_type,
+                               sizeof(codecs_media_type) - 1,
+                               &can_play_codecs) != LUX_STATUS_OK ||
+      can_play_codecs != LUX_CAN_PLAY_TYPE_PROBABLY ||
       lux_player_get_time_ranges(player_handle, LUX_TIME_RANGES_BUFFERED,
                                  &range_count) != LUX_STATUS_OK) {
     return 1;
