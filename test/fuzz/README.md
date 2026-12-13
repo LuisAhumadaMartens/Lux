@@ -25,6 +25,7 @@ libFuzzer executable that CI runs with a fixed budget on every C++ pull request.
 | `dash_index_resolver_fuzzer` | DASH `sidx` segment-index parsing and resolution over box headers taken from the fuzz input |
 | `vast_parser_fuzzer` | Bounded VAST XML parsing and mock-fetch wrapper resolution, including malformed and repeated wrapper responses |
 | `vmap_parser_fuzzer` | VMAP parsing, VAST-as-preroll detection and schedule construction |
+| `interstitial_asset_list_fuzzer` | The HLS Interstitial asset-list JSON parser ([ad scheduling](../../docs/architecture/ads-scheduling.md)): malformed JSON, escapes, decimal durations, nesting and size limits, and the query parameters built for every accepted asset |
 | `vast_macro_fuzzer` | VAST macro expansion with known, unknown, repeated and malformed tokens |
 | `settings_value_parser_fuzzer` | The settings `key=value` parser and type-aware value parser ([settings runtime](../../docs/architecture/settings.md)): every outcome is `InvalidArgument` or a value that satisfies its metadata and round-trips through its text form |
 | `ass_parser_fuzzer` | The bounded ASS/SSA script, Matroska event-line glue and dialogue parser ([ASS subset](../../docs/architecture/ass-subset-renderer.md)): arbitrary script bytes produce only bounded cues with valid time intervals |

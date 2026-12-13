@@ -59,9 +59,11 @@ web port registers only `http` and `https`.
    is a SubRip subtitle file, valid only as a text track (#134), and fails with `SourceTypeUnsupported` (3002)
    and a message that points to text tracks. An explicit type hint skips this check, because an explicit
    type is authoritative.
+5. Extract protocol options (`srt://` only, see [SRT URL options](#srt-url-options)). A parameter that cannot
+   become a valid setting fails with `SettingsInvalid` before any provider opens a connection.
 
 The result, `ResolvedSource`, carries the stripped URL, the provider kind (`ByteStream` or `ElementaryStream`),
-the provider, the credential and the explicit type. `ParseTypeHint` converts the `source.type_hint` setting
+the provider, the credential, the per-source options and the explicit type. `ParseTypeHint` converts the `source.type_hint` setting
 (empty or `auto` to detect, otherwise a type name). All three new codes map to `MEDIA_ERR_SRC_NOT_SUPPORTED` (4) and carry an ADR-0018
 `ErrorDetail` that the redactor has already processed.
 
@@ -69,6 +71,35 @@ the provider, the credential and the explicit type. `ParseTypeHint` converts the
 `CredentialChallenge` (origin, authentication scheme, realm) and answers asynchronously with an optional
 credential. Credentials live in memory only. The HTTP byte stream answers `401` challenges through it
 ([HTTP sources](#http-sources)); RTSP challenges belong to #232.
+
+## SRT URL options
+
+An `srt://` URL may carry libsrt's query parameters, as ADR-0027 requires. The resolver reads them only for the
+`srt` scheme. The query of an `http`, `https`, `file`, `rtsp` or `udp` URL belongs to the server and is never
+interpreted.
+
+| Parameter | Setting | Notes |
+|-----------|---------|-------|
+| `mode` | `network.srt.mode` | `caller`, `listener` or `rendezvous`. |
+| `latency`, `rcvlatency` | `network.srt.latency_ms` | Milliseconds, never microseconds: `latency=120000` is 120,000 ms and fails the range check. |
+| `conntimeo` | `network.srt.connect_timeout_ms` | Milliseconds. |
+| `pbkeylen` | `network.srt.pbkeylen` | `0`, `16`, `24` or `32`. |
+| `streamid` | `network.srt.streamid` | Percent-decoded; the value is redacted in every error. |
+| `passphrase` | credential | 10 to 79 bytes; never a setting. |
+
+Each value is parsed and range-checked by the settings parser, exactly as a per-source override would be, so the
+error names the setting and the allowed values. Other rules:
+
+- A parameter that is not in the table (`peerlatency`, for example), a parameter without a value and a parameter
+  given twice are errors. `latency` and `rcvlatency` name one key, so they may repeat only with equal values.
+- The passphrase moves into the `SourceCredential` for the stream's origin, with an empty user name, and leaves
+  the URL. It never appears in the resolved URL, a message or an error context. A URL that carries both user
+  information and a passphrase is rejected as ambiguous.
+- After extraction the URL has no query, and `ResolvedSource::options` lists the settings in URL order as
+  `SourceOption` pairs of key and typed value, ready for the source layer of the settings store.
+- `CombineSourceOptions(from_url, structured)` merges them with the structured overrides of `load(url, {overrides})`.
+  For the same key the structured override wins, because it is the explicit API; the URL parameter beats the
+  application's settings, as any per-source value does.
 
 ## Source type detection
 

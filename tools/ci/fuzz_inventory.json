@@ -151,6 +151,15 @@
       ]
     },
     {
+      "name": "HLS Interstitial asset lists",
+      "sources": [
+        "umbra/ads/interstitial_asset_list.cc"
+      ],
+      "targets": [
+        "interstitial_asset_list_fuzzer"
+      ]
+    },
+    {
       "name": "Codec configuration records, parameter sets and SEI",
       "sources": [
         "umbra/codec/aac.cc",

@@ -118,8 +118,89 @@ The inline VAST documents or tag URIs attached to this break.
 \var umbra::ads::AdBreak::tracking_events
 The break start, break end and error tracking URIs.
 
+\var umbra::ads::AdBreak::restrict_skip
+Whether forward seeks and rates above 1 are rejected while the break plays (HLS `X-RESTRICT=SKIP`).
+
+\var umbra::ads::AdBreak::restrict_jump
+Whether a seek past the break must play it first, whatever the seek policy selects (HLS `X-RESTRICT=JUMP`).
+
+\var umbra::ads::AdBreak::timeline_occupies
+Whether the seek bar draws the break as a point or as a range (HLS `X-TIMELINE-OCCUPIES`).
+
+\var umbra::ads::AdBreak::timeline_style
+Whether the seek bar highlights the break or draws it as primary content (HLS `X-TIMELINE-STYLE`).
+
 \var umbra::ads::AdBreak::played
 Whether the break has finished or was skipped by the seek policy.
+
+\enum umbra::ads::TimelineOccupies
+How a break appears on the seek bar.
+
+\var umbra::ads::TimelineOccupies::kPoint
+Draw a marker at the break start.
+
+\var umbra::ads::TimelineOccupies::kRange
+Draw the span from the break start for its duration.
+
+\enum umbra::ads::TimelineStyle
+The emphasis of a break on the seek bar.
+
+\var umbra::ads::TimelineStyle::kHighlight
+Draw the break as an overlay on the content.
+
+\var umbra::ads::TimelineStyle::kPrimary
+Draw the break as part of the primary timeline.
+
+\enum umbra::ads::RestrictionKind
+The action refused by an ad restriction.
+
+\var umbra::ads::RestrictionKind::kSeekDuringAd
+A forward seek during a skip-restricted ad.
+
+\var umbra::ads::RestrictionKind::kRateDuringAd
+A rate above 1 during a skip-restricted ad.
+
+\struct umbra::ads::AdRestrictionEvent
+The typed event reported when a restriction refuses a seek or rate change.
+
+\var umbra::ads::AdRestrictionEvent::kind
+The refused action.
+
+\var umbra::ads::AdRestrictionEvent::break_id
+The restricted break that is playing.
+
+\var umbra::ads::AdRestrictionEvent::ad_id
+The restricted ad that is playing, or empty between ads.
+
+\struct umbra::ads::SeekOutcome
+The result of a seek request.
+
+\var umbra::ads::SeekOutcome::accepted
+Whether the seek was applied. A refused seek leaves content and the active break unchanged.
+
+\var umbra::ads::SeekOutcome::queued_break_ids
+The identifiers of the breaks that will play before content continues at the target, in play order.
+
+\struct umbra::ads::AdMarker
+A seek-bar marker for one scheduled break.
+
+\var umbra::ads::AdMarker::break_id
+The break identifier.
+
+\var umbra::ads::AdMarker::start
+The content time at which the break starts.
+
+\var umbra::ads::AdMarker::duration
+The span to draw for a range marker. Unknown for a point marker, or for a range whose duration is not known.
+
+\var umbra::ads::AdMarker::occupies
+Whether to draw a point or a range.
+
+\var umbra::ads::AdMarker::style
+The marker emphasis.
+
+\var umbra::ads::AdMarker::played
+Whether the break has finished or was skipped.
 
 \enum umbra::ads::SeekPolicy
 The snapback behaviour for breaks crossed by a forward seek.
@@ -267,6 +348,9 @@ it from `ads.prefetch_lead_ms` when applying settings.
 \var umbra::ads::AdManagerOptions::on_prefetch
 The callback used to request sources when they enter the prefetch window.
 
+\var umbra::ads::AdManagerOptions::on_restriction
+The callback that receives the typed event when a restriction refuses a seek or rate change.
+
 \var umbra::ads::AdManagerOptions::on_tracking_event
 The callback used to dispatch the event name and matching break tracking URI.
 
@@ -290,8 +374,11 @@ Starts content after any pre-roll break.
 \fn void umbra::ads::AdManager::OnContentTime(penumbra::MediaTime previous, penumbra::MediaTime current, penumbra::MediaTime now)
 Starts pending mid-rolls crossed by the content clock.
 
-\fn void umbra::ads::AdManager::Seek(penumbra::MediaTime previous, penumbra::MediaTime target, penumbra::MediaTime now)
-Seeks content and applies the configured snapback policy to crossed breaks.
+\fn SeekOutcome umbra::ads::AdManager::Seek(penumbra::MediaTime previous, penumbra::MediaTime target, penumbra::MediaTime now)
+Seeks content, applies the configured snapback policy to crossed breaks and always queues crossed breaks that restrict jumping. A forward seek during a skip-restricted ad is refused with a typed event.
+
+\fn bool umbra::ads::AdManager::AllowRate(double rate)
+Returns whether a playback rate may apply. A rate above 1 is refused with a typed event during a skip-restricted ad.
 
 \fn void umbra::ads::AdManager::ContentEnded(penumbra::MediaTime now)
 Schedules post-rolls and defers the content ended notification.
@@ -307,6 +394,9 @@ Returns whether the ended notification is waiting for post-roll completion.
 
 \fn std::vector<penumbra::MediaTime> umbra::ads::AdManager::CuePoints() const
 Returns resolved cue points for seek-bar markers.
+
+\fn std::vector<AdMarker> umbra::ads::AdManager::Markers() const
+Returns one seek-bar marker per scheduled break, in schedule order.
 
 \fn std::optional<penumbra::MediaTime> umbra::ads::ResolveOffset(const AdOffset& offset, penumbra::TimeDelta content_duration)
 Resolves a supported offset against finite content duration, or returns empty for invalid input.

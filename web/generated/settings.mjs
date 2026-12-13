@@ -19,6 +19,7 @@ export const settingKinds = Object.freeze({
   "ads.ima.debug.enabled": "boolean",
   "ads.ima.locale": "string",
   "ads.ima.ppid": "string",
+  "ads.interstitials.asset_list_timeout_ms": "integer",
   "ads.interstitials.enabled": "boolean",
   "ads.interstitials.lookahead_ms": "integer",
   "ads.media.max_bitrate_kbps": "integer",
