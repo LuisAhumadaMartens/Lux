@@ -270,8 +270,13 @@ void ApplyStyle(const std::map<std::string, std::string>& fields,
   }
 }
 
-void AddWarning(AssResult* result, std::size_t line, std::string reason) {
-  result->warnings.push_back({line, std::move(reason)});
+void AddWarning(AssResult* result, std::size_t line, std::string reason,
+                bool out_of_subset = false) {
+  AssWarning warning;
+  warning.line = line;
+  warning.reason = std::move(reason);
+  warning.out_of_subset = out_of_subset;
+  result->warnings.push_back(std::move(warning));
 }
 
 void SetAlignment(int alignment, TextCue* cue) {
@@ -723,7 +728,7 @@ void ParseDialogueLine(std::string_view line, std::size_t line_number,
   }
   if (overrides.unsupported) {
     AddWarning(result, line_number,
-               "out-of-subset override tags degraded to styled text");
+               "out-of-subset override tags degraded to styled text", true);
   }
   if (!overrides.saw_drawing || !cue.runs.empty()) {
     result->cues.push_back(std::move(cue));

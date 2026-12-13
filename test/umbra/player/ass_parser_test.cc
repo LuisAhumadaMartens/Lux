@@ -295,6 +295,25 @@ TEST(AssParserTest, UnknownAndMissingStylesFallBackToTheDefaultStyle) {
             "unknown ASS style; using the default style");
 }
 
+TEST(AssParserTest, FlagsOnlyOutOfSubsetOverridesAsCapabilityWarnings) {
+  const std::string header =
+      "[Script Info]\nPlayResX: 384\nPlayResY: 288\n[Events]\n"
+      "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, "
+      "Effect, Text\n";
+  const AssResult styled = AssParser::Parse(
+      header + "Dialogue: 0,0:00:00.00,0:00:02.00,Missing,,0,0,0,,A\n");
+  ASSERT_EQ(styled.warnings.size(), 1U);
+  EXPECT_FALSE(styled.warnings.front().out_of_subset);
+  const AssResult karaoke = AssParser::Parse(
+      header + "Dialogue: 0,0:00:00.00,0:00:02.00,Default,,0,0,0,,{\\k30}A\n");
+  ASSERT_EQ(karaoke.cues.size(), 1U);
+  bool flagged = false;
+  for (const AssWarning& warning : karaoke.warnings) {
+    flagged = flagged || warning.out_of_subset;
+  }
+  EXPECT_TRUE(flagged);
+}
+
 TEST(AssParserTest, EventsWithoutAStyleFieldUseTheDefaultStyle) {
   const AssResult result = AssParser::Parse(
       "[V4+ Styles]\nFormat: Name, Fontname, Fontsize\n"

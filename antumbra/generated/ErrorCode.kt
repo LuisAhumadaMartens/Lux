@@ -28,6 +28,7 @@ enum class ErrorCode(val code: Int) {
   DrmBackendFailure(5004),
   DrmBackendOperationFailed(5005),
   TextInvalid(6001),
+  TextFeatureUnsupported(6002),
   AdsUnavailable(7001),
   SettingsInvalid(8001),
   PlayerCancelled(8002),
