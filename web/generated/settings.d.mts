@@ -19,6 +19,7 @@ export interface LuxSettingValues {
   "ads.ima.debug.enabled": boolean;
   "ads.ima.locale": string;
   "ads.ima.ppid": string;
+  "ads.interstitials.asset_list_timeout_ms": number;
   "ads.interstitials.enabled": boolean;
   "ads.interstitials.lookahead_ms": number;
   "ads.media.max_bitrate_kbps": number;

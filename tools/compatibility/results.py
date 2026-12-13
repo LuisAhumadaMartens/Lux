@@ -1,0 +1,189 @@
+import hashlib
+import json
+import pathlib
+import re
+import xml.etree.ElementTree as ElementTree
+
+import generate
+
+SCHEMA = 1
+SUITES = ("api", "port", "stream")
+STATUSES = ("passed", "failed", "skipped", "unavailable")
+ENVIRONMENT_KEYS = ("os", "toolchain", "decoder", "output_mode", "browser", "browser_version", "device")
+SUITE_PREFIXES = (
+    ("conformance.", "stream"),
+    ("penumbra_conformance.", "port"),
+    ("penumbra_desktop_conformance", "port"),
+    ("umbra_api_conformance_tests.", "api"),
+    ("api_conformance", "api"),
+)
+WEB_PLATFORMS = {"darwin": "Web, desktop", "android": "Web, Android"}
+RUN_URL = generate.WEB_RUNS
+COMMIT = re.compile(r"[0-9a-f]{40}")
+TIMESTAMP = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
+POSITIVE = re.compile(r"[1-9][0-9]*")
+INTERFACE_VERSION = re.compile(r"inline constexpr int kApiVersion = ([0-9]+);")
+TOP_LEVEL = {"schema", "suite", "commit", "created", "run", "versions", "environment", "platform", "cases"}
+
+
+class ResultError(ValueError):
+    pass
+
+
+def suite_for(name):
+    for prefix, suite in SUITE_PREFIXES:
+        if name.startswith(prefix):
+            return suite
+    return None
+
+
+def run_record(run_id, run_attempt):
+    if not POSITIVE.fullmatch(run_id) or not POSITIVE.fullmatch(run_attempt):
+        raise ResultError("run id and attempt must be positive integers")
+    return {"id": run_id, "attempt": run_attempt, "url": f"{RUN_URL}/{run_id}/attempts/{run_attempt}"}
+
+
+def interface_version(header):
+    found = INTERFACE_VERSION.search(pathlib.Path(header).read_text(encoding="utf-8"))
+    if not found:
+        raise ResultError(f"{header}: no kApiVersion")
+    return int(found.group(1))
+
+
+def manifest_digest(path):
+    return hashlib.sha256(pathlib.Path(path).read_bytes()).hexdigest()
+
+
+def junit_status(case):
+    if case.find("failure") is not None or case.find("error") is not None or case.get("status") == "fail":
+        return "failed"
+    if case.find("skipped") is not None or case.get("status") in ("notrun", "disabled"):
+        return "skipped"
+    return "passed"
+
+
+def failure_reason(case):
+    for tag in ("failure", "error", "skipped"):
+        element = case.find(tag)
+        if element is not None:
+            return (element.get("message") or "").strip()[:200] or None
+    return None
+
+
+def from_junit(path, *, commit, created, run, platform, environment, versions):
+    root = ElementTree.parse(path).getroot()
+    by_suite = {}
+    for case in root.iter("testcase"):
+        name = case.get("name", "")
+        suite = suite_for(name)
+        if suite is None:
+            continue
+        entry = {"id": name, "status": junit_status(case), "evidence": run["url"]}
+        reason = failure_reason(case)
+        if reason:
+            entry["reason"] = reason
+        by_suite.setdefault(suite, []).append(entry)
+    results = []
+    for suite in sorted(by_suite):
+        cases = sorted(by_suite[suite], key=lambda entry: entry["id"])
+        results.append({"schema": SCHEMA, "suite": suite, "commit": commit, "created": created,
+                        "run": run, "versions": versions, "platform": platform,
+                        "environment": environment, "cases": cases})
+    return results
+
+
+def from_web_report(report, created):
+    key = (report.get("browser"), report.get("platform"))
+    if key not in generate.WEB_BROWSERS:
+        raise ResultError(f"unknown browser and platform {key}")
+    run = run_record(str(report.get("runId")), str(report.get("runAttempt")))
+    environment = {"os": str(report["platform"]), "browser": str(report["browser"]),
+                   "output_mode": "mse"}
+    if report.get("version"):
+        environment["browser_version"] = str(report["version"])
+    cases = []
+    for fixture in report.get("fixtures", []):
+        source = fixture.get("source")
+        status = {"passed": "passed", "failed": "failed", "not-run": "unavailable"}.get(fixture.get("status"))
+        if source not in generate.WEB_FIXTURES or status is None:
+            raise ResultError(f"unknown fixture or status for {source!r}")
+        cases.append({"id": f"web.mse{source.replace('/', '.')}", "status": status, "evidence": run["url"],
+                      "feature": generate.WEB_FIXTURES[source][1]})
+    cases.sort(key=lambda entry: entry["id"])
+    return {"schema": SCHEMA, "suite": "stream", "commit": report.get("commit"), "created": created,
+            "run": run, "versions": {}, "platform": WEB_PLATFORMS[report["platform"]],
+            "environment": environment, "cases": cases}
+
+
+def validate(result, platforms):
+    if not isinstance(result, dict) or set(result) - TOP_LEVEL:
+        raise ResultError("result must be an object with known fields only")
+    for field in ("schema", "suite", "commit", "created", "run", "versions", "environment", "platform", "cases"):
+        if field not in result:
+            raise ResultError(f"missing field {field}")
+    if result["schema"] != SCHEMA or type(result["schema"]) is not int:
+        raise ResultError("result schema must be 1")
+    if result["suite"] not in SUITES:
+        raise ResultError(f"unknown suite {result['suite']!r}")
+    if not isinstance(result["commit"], str) or not COMMIT.fullmatch(result["commit"]):
+        raise ResultError("commit must be a 40-digit lower-case hexadecimal revision")
+    if not isinstance(result["created"], str) or not TIMESTAMP.fullmatch(result["created"]):
+        raise ResultError("created must be a UTC timestamp such as 2026-12-13T20:00:00Z")
+    run = result["run"]
+    if (not isinstance(run, dict) or set(run) != {"id", "attempt", "url"}
+            or run != run_record(str(run.get("id")), str(run.get("attempt")))):
+        raise ResultError("run must carry the id, attempt and the matching workflow attempt URL")
+    if result["platform"] not in platforms:
+        raise ResultError(f"unknown platform {result['platform']!r}")
+    versions = result["versions"]
+    if not isinstance(versions, dict) or set(versions) - {"interface", "manifest_sha256"}:
+        raise ResultError("versions may hold only interface and manifest_sha256")
+    if "interface" in versions and (type(versions["interface"]) is not int or versions["interface"] < 1):
+        raise ResultError("interface version must be a positive integer")
+    if "manifest_sha256" in versions and not re.fullmatch(r"[0-9a-f]{64}", str(versions["manifest_sha256"])):
+        raise ResultError("manifest_sha256 must be a SHA-256 digest")
+    environment = result["environment"]
+    if (not isinstance(environment, dict) or set(environment) - set(ENVIRONMENT_KEYS)
+            or not all(isinstance(value, str) and value for value in environment.values())):
+        raise ResultError("environment holds only non-empty string values for known keys")
+    cases = result["cases"]
+    if not isinstance(cases, list) or not cases:
+        raise ResultError("cases must be a non-empty array")
+    seen = set()
+    for case in cases:
+        if not isinstance(case, dict) or set(case) - {"id", "status", "evidence", "reason", "feature"}:
+            raise ResultError("case must be an object with known fields only")
+        if not isinstance(case.get("id"), str) or not case["id"] or case["id"] in seen:
+            raise ResultError(f"case id missing or duplicated: {case.get('id')!r}")
+        seen.add(case["id"])
+        if case.get("status") not in STATUSES:
+            raise ResultError(f"{case['id']}: invalid status")
+        if not str(case.get("evidence", "")).startswith("https://"):
+            raise ResultError(f"{case['id']}: evidence must be an https URL")
+        if "reason" in case and (not isinstance(case["reason"], str) or not case["reason"]):
+            raise ResultError(f"{case['id']}: empty reason")
+    return result
+
+
+def platform_names(matrix):
+    return {platform["name"] for platform in matrix["platforms"]}
+
+
+def load_results(root, platforms):
+    results = []
+    seen = set()
+    for path in sorted(pathlib.Path(root).rglob("*.json")):
+        document = json.loads(path.read_text(encoding="utf-8"))
+        batch = document if isinstance(document, list) else [document]
+        for result in batch:
+            try:
+                validate(result, platforms)
+            except ResultError as error:
+                raise ResultError(f"{path}: {error}") from error
+            identity = (result["commit"], result["platform"], result["suite"],
+                        json.dumps(result["environment"], sort_keys=True))
+            if identity in seen:
+                raise ResultError(f"{path}: duplicate result for {identity[1]} {identity[2]} at {identity[0]}")
+            seen.add(identity)
+            results.append(result)
+    return results
