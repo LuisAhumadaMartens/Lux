@@ -168,6 +168,8 @@ jobs:
         run: '"$RUNNER_TEMP/ci-venv/bin/python" -m unittest discover -s tools/ci -p ''test_*.py'''
       - name: Require full-SHA action pins
         run: '"$RUNNER_TEMP/ci-venv/bin/python" tools/ci/check_action_pins.py .github/workflows'
+      - name: Require a fuzz target for every parser module
+        run: '"$RUNNER_TEMP/ci-venv/bin/python" tools/ci/check_fuzz_inventory.py'
 
   cpp-reference:
     name: Build the C++ API reference
