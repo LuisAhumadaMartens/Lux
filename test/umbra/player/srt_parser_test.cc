@@ -1,6 +1,7 @@
 #include "umbra/player/srt_parser.h"
 
 #include <algorithm>
+#include <array>
 #include <string>
 #include <string_view>
 
@@ -67,6 +68,82 @@ TEST(SrtParserTest, ParsesStyledRunsEntitiesFontTagsAndAlignment) {
   EXPECT_EQ(all_text.find("{\\an"), std::string::npos);
   EXPECT_EQ(cue.line, 0.0);
   EXPECT_EQ(cue.position, 0.0);
+}
+
+TEST(SrtParserTest, RestoresNestedFontColourAcrossSupportedEncodings) {
+  constexpr std::string_view kPrefix =
+      "00:00:00,000 --> 00:00:02,000\r\n<font color='red'>";
+  constexpr std::string_view kSuffix =
+      "<font color=blue>inner</font><font face=serif> outer</font> still red"
+      "</font> plain";
+  const std::string legacy =
+      std::string(kPrefix) + "\xe9" + std::string(kSuffix);
+  struct Fixture {
+    std::string bytes;
+    std::string_view fallback;
+    std::string_view encoding;
+  };
+  const std::array fixtures{
+      Fixture{.bytes = std::string(kPrefix) + "\xc3\xa9" + std::string(kSuffix),
+              .fallback = "windows-1252",
+              .encoding = "utf-8"},
+      Fixture{.bytes = legacy,
+              .fallback = "windows-1252",
+              .encoding = "windows-1252"},
+      Fixture{
+          .bytes = legacy, .fallback = "iso-8859-1", .encoding = "iso-8859-1"},
+      Fixture{.bytes = EncodeUtf16(legacy, true),
+              .fallback = "windows-1252",
+              .encoding = "utf-16le"},
+      Fixture{.bytes = EncodeUtf16(legacy, false),
+              .fallback = "windows-1252",
+              .encoding = "utf-16be"},
+  };
+  for (const Fixture& fixture : fixtures) {
+    SCOPED_TRACE(fixture.encoding);
+    SrtParseOptions options;
+    options.fallback_encoding = fixture.fallback;
+    const SrtParseResult result = ParseSubRip(fixture.bytes, options);
+    EXPECT_EQ(result.detected_encoding, fixture.encoding);
+    ASSERT_EQ(result.cues.size(), 1U);
+    const auto& runs = result.cues.front().runs;
+    ASSERT_EQ(runs.size(), 4U);
+    EXPECT_EQ(runs[0].text, "\xc3\xa9");
+    EXPECT_EQ(runs[0].color, "red");
+    EXPECT_EQ(runs[1].text, "inner");
+    EXPECT_EQ(runs[1].color, "blue");
+    EXPECT_EQ(runs[2].text, " outer still red");
+    EXPECT_EQ(runs[2].color, "red");
+    EXPECT_EQ(runs[3].text, " plain");
+    EXPECT_TRUE(runs[3].color.empty());
+  }
+}
+
+TEST(SrtParserTest, RetainsNestedEmphasisAcrossLinesAndResetsAtCueBoundary) {
+  const SrtParseResult result = ParseSubRip(
+      "00:00:00,000 --> 00:00:02,000\n"
+      "</b></i></u><B><i><u>one <b><I><U>two</b></i></u>\n"
+      "three</u></i></b> plain<font color=red><b> red\n\n"
+      "00:00:02,000 --> 00:00:03,000\n"
+      "next");
+  ASSERT_EQ(result.cues.size(), 2U);
+  const auto& runs = result.cues[0].runs;
+  ASSERT_EQ(runs.size(), 3U);
+  EXPECT_EQ(runs[0].text, "one two\nthree");
+  EXPECT_TRUE(runs[0].bold);
+  EXPECT_TRUE(runs[0].italic);
+  EXPECT_TRUE(runs[0].underline);
+  EXPECT_EQ(runs[1].text, " plain");
+  EXPECT_FALSE(runs[1].bold);
+  EXPECT_FALSE(runs[1].italic);
+  EXPECT_FALSE(runs[1].underline);
+  EXPECT_EQ(runs[2].text, " red");
+  EXPECT_EQ(runs[2].color, "red");
+  EXPECT_TRUE(runs[2].bold);
+  ASSERT_EQ(result.cues[1].runs.size(), 1U);
+  EXPECT_EQ(result.cues[1].runs.front().text, "next");
+  EXPECT_FALSE(result.cues[1].runs.front().bold);
+  EXPECT_TRUE(result.cues[1].runs.front().color.empty());
 }
 
 TEST(SrtParserTest, DecodesUtf8AndUtf16ByteOrderMarks) {

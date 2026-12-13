@@ -115,6 +115,17 @@ both release variants built under its `build/` directory.
 node tools/site/scripts/wasm-startup-report.mjs build build/wasm-startup-report ../base
 ```
 
+To measure timing variability on a host, run the paired workload with the same release bundles
+and SDK files on both sides. The control alternates the two sides in the same order as the pull
+request comparison. Its JSON and Markdown reports retain paired timing deltas for each build
+and profile. Repeat the control and candidate measurements on the same host and compare the
+observed ranges to see how much of a timing change the host can resolve.
+
+```sh
+node tools/site/scripts/wasm-startup-report.mjs build build/wasm-startup-control --control
+LUX_WASM_STARTUP_EXPECT_CONTROL=1 LUX_WASM_STARTUP_REPORT_DIR=build/wasm-startup-control node --test tools/site/scripts/wasm-startup-report.test.mjs
+```
+
 The report also plays the checked-in VP9/Opus HLS fixture to completion through Lux and MSE. Each build has
 five samples per profile, with a fresh context for each sample. Every profile plays the same 160 × 90
 rendition and default English audio. The desktop, mobile and TV profiles vary the viewport and use
@@ -149,7 +160,10 @@ The Wasm CI job publishes the JSON and Markdown reports even when a build exceed
 the measured peaks and limits for each profile and build of the tested revision. Include fresh hosted measurements
 in any change to the workload or [budget file](../../tools/site/scripts/wasm-startup-report-budgets.json).
 
-Timing measurements remain informational. Desktop, mobile, and TV device budgets
+Timing measurements remain informational. In the nine hosted Linux runs used for heap calibration,
+first-frame medians for the threaded TV profile ranged from 418 to 716 ms. In the five runs with a
+paired base, the median paired deltas for that profile ranged from −31.1 to +15.8 ms.
+Desktop, mobile, and TV device budgets
 require reviewed workloads, measured baselines and uncertainty under [ADR-0021](../adr/0021-testing-strategy.md)
 and [#263](https://github.com/LuisAhumadaMartens/lux/issues/263). The byte limits in
 [ADR-0034](../adr/0034-buffer-model-and-memory-budgets.md) apply to media buffering.
@@ -253,6 +267,35 @@ failures retain Playwright traces with screenshots and DOM snapshots in `mse-des
 Set `LUX_MSE_RESULT_DIR` with an explicit `LUX_BROWSER` when running
 `tools/site/scripts/player-element-engine.browser.test.mjs` locally to write the same report.
 Reviewed hosted reports supply the fixture links in the [compatibility matrix](../compatibility.md).
+
+### Build parity
+
+The same four fixtures run under each loader configuration on every browser in the workflow.
+
+| Page | `engine.threading` | Expected build |
+| --- | --- | --- |
+| Unisolated | `auto` | Single-threaded |
+| Cross-origin isolated | `single` | Single-threaded |
+| Cross-origin isolated | `auto` | Threaded |
+| Unisolated | `threaded` | Single-threaded |
+
+The fixture server sends the isolation headers on the isolated page and threaded engine assets.
+Each test checks the page's isolation status, which variant the loader selects, and whether the
+instantiated Wasm heap uses shared memory. Both builds must pass the same playback assertions. The
+`mse-desktop-wasm-parity` and `mse-android-wasm-parity` artefacts record each fixture's outcome by browser
+and configuration, including failures. The unisolated `auto` configuration supplies the existing
+compatibility reports.
+
+To reproduce locally, build `lux_web_bindings` in the `wasm-release` and `wasm-threaded` presets and run
+`player-element-engine.browser.test.mjs` with `LUX_TEST_WASM_BINDINGS=1`, `LUX_MSE_WASM_PARITY=1` and
+an explicit `LUX_BROWSER`. Set `LUX_MSE_PARITY_RESULT_DIR` to write the parity report.
+
+Dispatch `web-conformance.yml` with `threaded_failure_drill=true` to return HTTP 404 for the
+progressive MP4 in the isolated `auto` case. The threaded progressive test should fail while its
+single-threaded counterparts and the three other threaded fixtures pass. The workflow uploads parity
+reports and traces. Its deliberate failure keeps the drill out of the compatibility reports.
+
+### Cross-browser failure traces
 
 Dispatch `web-conformance.yml` with `failure_drill=true` to check trace collection. The fixture server
 returns HTTP 404 for the progressive MP4, and each browser's normal playback test fails. Each job

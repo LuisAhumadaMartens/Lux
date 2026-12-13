@@ -26,7 +26,9 @@ It compares its position with the audio timeline 40 ms earlier and
 60 ms later. These bounds use wall time, including when the interval crosses
 a change in the audible rate. If audio leads by more than 40 ms the clock
 advances to the audible position. If audio lags by more than 60 ms the clock
-holds its position until audio catches up. A change in latency or offset can
+holds its position until audio catches up. Once audio drives the clock, a delayed report starts the hold
+at the callback time. Positions already returned to a reader remain committed,
+and audio can catch up while the report is in transit. A change in latency or offset can
 be spread over an explicit interval.
 The clock applies that transition to its anchor as well as to the raw audio
 position, including across audio updates. Retargeting a transition starts

@@ -916,8 +916,39 @@ class WebConformanceWorkflowTest(unittest.TestCase):
                 upload = next(step for step in steps if step.get("with", {}).get("name") == artifact)
                 playback = [index for index, step in enumerate(steps) if "LUX_BROWSER" in step.get("env", {})]
                 self.assertLess(max(playback), steps.index(upload))
-                self.assertEqual(upload["if"], f"!cancelled() && !inputs.failure_drill && {condition}")
+                self.assertEqual(upload["if"],
+                                 f"!cancelled() && !inputs.failure_drill && !inputs.threaded_failure_drill && {condition}")
                 self.assertEqual(upload["with"]["path"], "${{ env.LUX_MSE_RESULT_DIR }}")
+
+    def test_wasm_parity_runs_with_both_desktop_and_android_engines(self):
+        _, workflow = load("web-conformance.yml")
+        jobs = workflow["jobs"]
+        self.assertEqual(workflow["env"]["LUX_MSE_WASM_PARITY"], "1")
+        desktop_steps = jobs["browsers"]["steps"]
+        build = next(step for step in desktop_steps if step["name"] == "Build the WebAssembly engine")
+        engine = next(step for step in desktop_steps if step.get("id") == "engine")
+        download = next(step for step in jobs["android"]["steps"]
+                        if step.get("with", {}).get("name") == "mse-engine")
+        self.assertEqual(download["with"]["path"], "build")
+        for preset in ("wasm-release", "wasm-threaded"):
+            self.assertIn(f"cmake --build --preset {preset} --target lux_web_bindings", build["run"])
+            for extension in ("mjs", "wasm"):
+                self.assertIn(f"src/build/{preset}/web/lux_web_bindings.{extension}",
+                              engine["with"]["path"].splitlines())
+        for job_name, platform in (("browsers", "desktop"), ("android", "android")):
+            with self.subTest(platform=platform):
+                steps = jobs[job_name]["steps"]
+                upload = next(step for step in steps
+                              if step.get("with", {}).get("name") == f"mse-{platform}-wasm-parity")
+                playback = [index for index, step in enumerate(steps) if "LUX_BROWSER" in step.get("env", {})]
+                self.assertLess(max(playback), steps.index(upload))
+                self.assertIn("!cancelled() && !inputs.failure_drill", upload["if"])
+                self.assertEqual(upload["with"]["path"], "${{ env.LUX_MSE_PARITY_RESULT_DIR }}")
+        drill = workflow["on"]["workflow_dispatch"]["inputs"]["threaded_failure_drill"]
+        self.assertEqual(drill["type"], "boolean")
+        self.assertEqual(drill["default"], "false")
+        self.assertEqual(workflow["env"]["LUX_MSE_THREADED_FAILURE_DRILL"],
+                         "${{ inputs.threaded_failure_drill && '1' || '0' }}")
 
     def test_failure_drill_checks_for_progressive_traces_in_both_jobs(self):
         _, workflow = load("web-conformance.yml")

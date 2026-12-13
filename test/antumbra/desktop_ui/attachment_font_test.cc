@@ -15,6 +15,7 @@
 #include "absl/time/time.h"
 #include "fake_network.h"
 #include "fake_port.h"
+#include "golden_expect.h"
 #include "golden_image.h"
 #include "lux/desktop_ui/caption_fonts.h"
 #include "lux/desktop_ui/caption_frame.h"
@@ -263,14 +264,24 @@ TEST_P(AttachmentFontTest, RendersTheAttachedFaceAndLogsTheMissingFamily) {
     return;
   }
   testing::ControlsHidden(rig->harness);
+  const std::string artefact_suffix =
+      GetParam() == penumbra::desktop::testing::PresenterBackend::kMetal
+          ? "-metal"
+          : "";
   const auto log = std::make_shared<FallbackLog>();
   umbra::observability::SetSink(log);
   ASSERT_NO_FATAL_FAILURE(ShowAt(0.5, *rig));
-  const auto square = RedPixels(rig->Render());
+  const auto attached_frame = rig->Render();
+  testing::ExpectGolden("caption_matroska_ass_attached_font", attached_frame,
+                        artefact_suffix);
+  const auto square = RedPixels(attached_frame);
   EXPECT_EQ(log->count.load(), 0);
   EXPECT_GT(square, 1000U);
   ASSERT_NO_FATAL_FAILURE(ShowAt(1.5, *rig));
-  const auto fallback = RedPixels(rig->Render());
+  const auto fallback_frame = rig->Render();
+  testing::ExpectGolden("caption_matroska_ass_font_fallback", fallback_frame,
+                        artefact_suffix);
+  const auto fallback = RedPixels(fallback_frame);
   EXPECT_GT(fallback, 0U);
   EXPECT_LT(fallback, square / 2);
   EXPECT_EQ(log->count.load(), 1);

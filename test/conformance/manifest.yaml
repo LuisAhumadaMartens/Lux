@@ -1581,6 +1581,16 @@ text_golden_cases:
     source: mkv
     golden: caption_matroska_ass.png
     style_keys: []
+  - id: text-golden-ass-matroska-attached-font
+    format: ass
+    source: mkv
+    golden: caption_matroska_ass_attached_font.png
+    style_keys: []
+  - id: text-golden-ass-matroska-font-fallback
+    format: ass
+    source: mkv
+    golden: caption_matroska_ass_font_fallback.png
+    style_keys: []
   - id: text-golden-ass-placement
     format: ass
     source: sidecar

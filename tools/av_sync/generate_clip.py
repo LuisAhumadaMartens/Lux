@@ -13,6 +13,7 @@ RATES = {
     "59.94": ("60000/1001", 60),
 }
 CONTAINERS = {
+    "hls": ("libx264", "aac", "hls"),
     "mp4": ("libx264", "aac", "mp4"),
     "ts": ("libx264", "aac", "mpegts"),
     "webm": ("libvpx-vp9", "libvorbis", "webm"),
@@ -55,6 +56,12 @@ def command(args):
         result[-1:-1] = ["-movflags", "+faststart"]
     if args.container == "ts":
         result[-1:-1] = ["-muxdelay", "0", "-muxpreload", "0"]
+    if args.container == "hls":
+        result[-3:-3] = [
+            "-x264-params", "scenecut=0:open-gop=0",
+            "-hls_time", "2", "-hls_segment_type", "mpegts",
+            "-hls_playlist_type", "vod", "-hls_flags", "independent_segments",
+        ]
     return result
 
 
@@ -75,6 +82,8 @@ def main(argv=None):
         parser.error("beep length must be between 1 and 500 ms")
     if args.vorbis_encoder is not None and args.container != "webm":
         parser.error("--vorbis-encoder requires --container webm")
+    if args.container == "hls" and args.output.suffix != ".m3u8":
+        parser.error("HLS output requires a .m3u8 playlist path")
     args.output.parent.mkdir(parents=True, exist_ok=True)
     invocation = command(args)
     try:

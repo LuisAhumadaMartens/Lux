@@ -54,6 +54,13 @@ std::optional<PlaneLayout> DescribePlanes(PixelFormat format, int32_t width,
       layout.bit_depth = 10;
       return layout;
     case PixelFormat::kI010:
+      layout.plane_count = 3;
+      layout.planes[0] = Plane(PlaneTexelFormat::kR16, width, height, 2);
+      layout.planes[1] = Plane(PlaneTexelFormat::kR16, layout.chroma_width,
+                               layout.chroma_height, 2);
+      layout.planes[2] = layout.planes[1];
+      layout.bit_depth = 10;
+      return layout;
     case PixelFormat::kUnknown:
     case PixelFormat::kOpaque:
       return std::nullopt;

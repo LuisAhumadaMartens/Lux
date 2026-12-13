@@ -381,8 +381,7 @@ bool ApplyColor(std::string_view tag, Style* style, bool* unsupported) {
   return true;
 }
 
-bool ApplyAlignment(std::string_view tag, Style* style, TextCue* cue,
-                    bool* unsupported) {
+bool ApplyAlignment(std::string_view tag, TextCue* cue, bool* unsupported) {
   const bool legacy =
       tag.size() > 1 && tag.front() == 'a' && tag[1] >= '0' && tag[1] <= '9';
   if ((!tag.starts_with("an") || tag.size() <= 2) && !legacy) {
@@ -395,7 +394,6 @@ bool ApplyAlignment(std::string_view tag, Style* style, TextCue* cue,
     alignment = NumpadAlignment(alignment);
   }
   if (valid && alignment >= 1 && alignment <= 9) {
-    style->alignment = alignment;
     SetAlignment(alignment, cue);
   } else {
     *unsupported = true;
@@ -473,7 +471,7 @@ void ApplyOverride(std::string_view tag, const Style& base_style, Style* style,
   }
   if (ApplyToggle(tag, style, unsupported) ||
       ApplyColor(tag, style, unsupported) ||
-      ApplyAlignment(tag, style, cue, unsupported) ||
+      ApplyAlignment(tag, cue, unsupported) ||
       ApplyPosition(tag, cue, play_res_x, play_res_y, unsupported) ||
       ApplyFade(tag, cue, unsupported) ||
       ApplyFont(tag, base_style, style, unsupported)) {
@@ -481,11 +479,6 @@ void ApplyOverride(std::string_view tag, const Style& base_style, Style* style,
   }
   if (tag == "r") {
     *style = base_style;
-    SetAlignment(style->alignment, cue);
-    return;
-  }
-  if (tag.starts_with("r")) {
-    *unsupported = true;
     return;
   }
   *unsupported = true;

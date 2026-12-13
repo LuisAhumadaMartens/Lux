@@ -6,6 +6,8 @@ blank lines between blocks, and text after the final cue. Invalid cue blocks are
 limits retained parser work.
 
 The parser converts `<i>`, `<b>`, `<u>` and `<font>` markup into the cue's styled text runs, including font colour.
+Closing a nested tag restores the enclosing style. A font tag without a colour inherits the enclosing colour.
+Styles carry across lines within a cue and reset at the next cue.
 It decodes the common SubRip HTML entities and maps `\\an1` through `\\an9` to cue positions. Other markup is
 removed while its text remains.
 
