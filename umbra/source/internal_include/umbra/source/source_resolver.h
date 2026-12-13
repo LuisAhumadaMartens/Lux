@@ -5,11 +5,14 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "absl/status/statusor.h"
 #include "penumbra/interface/stream_provider.h"
 #include "umbra/base/url_redactor.h"
+#include "umbra/settings/setting_types.h"
 #include "umbra/source/credentials.h"
+#include "umbra/source/protocol_options.h"
 #include "umbra/source/scheme_registry.h"
 #include "umbra/source/source_type.h"
 #include "umbra/source/url.h"
@@ -31,6 +34,7 @@ struct ResolvedSource {
   std::shared_ptr<penumbra::ByteStreamProvider> byte_stream;
   std::shared_ptr<penumbra::ElementaryStreamProvider> elementary_stream;
   std::optional<SourceCredential> credential;
+  std::vector<SourceOption> options;
   std::optional<SourceType> explicit_type;
 };
 
@@ -41,6 +45,9 @@ class SourceResolver {
  public:
   SourceResolver(std::shared_ptr<const SchemeRegistry> registry,
                  std::shared_ptr<const base::UrlRedactor> redactor);
+  SourceResolver(std::shared_ptr<const SchemeRegistry> registry,
+                 std::shared_ptr<const base::UrlRedactor> redactor,
+                 settings::Registry settings);
 
   [[nodiscard]] absl::StatusOr<ResolvedSource> Resolve(
       std::string_view url, const ResolveOptions& options = {}) const;
@@ -48,6 +55,7 @@ class SourceResolver {
  private:
   std::shared_ptr<const SchemeRegistry> registry_;
   std::shared_ptr<const base::UrlRedactor> redactor_;
+  settings::Registry settings_;
 };
 
 }
