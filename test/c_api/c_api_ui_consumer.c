@@ -135,6 +135,28 @@ int RunCUiConsumer(lux_handle player) {
   if (lux_ui_get_time(ui, &now_us) != LUX_STATUS_OK || now_us < frame.now_us) {
     return 14;
   }
+  uint32_t control_id = 0;
+  if (lux_ui_register_control(ui, "share", 5, "control.share", 13, NULL, 0,
+                              LUX_UI_SLOT_TRAILING,
+                              &control_id) != LUX_STATUS_OK ||
+      control_id < 64 ||
+      lux_ui_update_control(ui, "share", 5, LUX_UI_TRISTATE_UNCHANGED,
+                            LUX_UI_TRISTATE_TRUE,
+                            LUX_UI_TRISTATE_FALSE) != LUX_STATUS_OK) {
+    return 16;
+  }
+  intent.kind = LUX_UI_INTENT_ACTIVATE_CUSTOM;
+  intent.argument = (int32_t)control_id;
+  char name[8] = {0};
+  text_size = sizeof(name);
+  available = 0;
+  if (lux_ui_dispatch(ui, &intent) != LUX_STATUS_OK ||
+      lux_ui_poll_effect(ui, &effect, name, &text_size, &available) !=
+          LUX_STATUS_OK ||
+      available != 1 || effect.kind != LUX_UI_EFFECT_CUSTOM_ACTION ||
+      text_size != 5 || memcmp(name, "share", 5) != 0) {
+    return 17;
+  }
   if (lux_ui_destroy(ui) != LUX_STATUS_OK ||
       lux_ui_take_frame(ui, &frame) != LUX_STATUS_INVALID_HANDLE) {
     return 15;

@@ -55,6 +55,20 @@ TEST(CApiUiUnsupportedTest, EveryFunctionReportsUnsupported) {
   EXPECT_EQ(lux_ui_get_time(1, nullptr), LUX_STATUS_UNSUPPORTED);
 }
 
+TEST(CApiUiUnsupportedTest, CustomControlsReportUnsupported) {
+  uint32_t control_id = 64;
+  EXPECT_EQ(lux_ui_register_control(1, "share", 5, nullptr, 0, nullptr, 0,
+                                    LUX_UI_SLOT_TRAILING, &control_id),
+            LUX_STATUS_UNSUPPORTED);
+  EXPECT_EQ(control_id, 0U);
+  EXPECT_EQ(lux_ui_register_control(1, nullptr, 0, nullptr, 0, nullptr, 0, 9,
+                                    nullptr),
+            LUX_STATUS_UNSUPPORTED);
+  EXPECT_EQ(lux_ui_update_control(1, "share", 5, LUX_UI_TRISTATE_TRUE,
+                                  LUX_UI_TRISTATE_TRUE, LUX_UI_TRISTATE_TRUE),
+            LUX_STATUS_UNSUPPORTED);
+}
+
 TEST(CApiUiUnsupportedTest, CaptionFramesReportUnsupported) {
   lux_caption_frame frame{};
   frame.struct_size = sizeof(frame);

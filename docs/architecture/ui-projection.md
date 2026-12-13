@@ -207,6 +207,8 @@ All functions return a `lux_status`. In a build without the UI module every one 
 | `lux_ui_read_section(ui, section, json, &size)` | Read one section of the pinned snapshot. |
 | `lux_ui_poll_effect(ui, &effect, text, &size, &available)` | Take the oldest host effect. |
 | `lux_ui_get_time(ui, &now_us)` | Read the machine's clock in microseconds. |
+| `lux_ui_register_control(ui, name, label_key, icon_token, slot, &control_id)` | Add an application control. Each text is a pointer and a byte count. |
+| `lux_ui_update_control(ui, name, visible, enabled, pressed)` | Change a registered control. Each field is a `LUX_UI_TRISTATE_*` value. |
 
 Every call that takes a UI handle first runs the player's due tasks and dispatches its events, as the player's poll
 functions do. `lux_ui_create` does not. `lux_ui_dispatch`, `lux_ui_dispatch_key` and `lux_ui_notify_presentation`
@@ -248,6 +250,22 @@ Key names are those of the [shared keyboard map](ui.md#input): `Space`, `k`, `j`
 `ArrowRight`, `ArrowUp`, `ArrowDown`, `Enter`, `Escape`, `Tab`, `Shift+Tab`, `MediaPlayPause`, `MediaPlay` and
 `MediaPause`. A web renderer passes `KeyboardEvent.key`, with `" "` written as `Space` and Shift with Tab written
 as `Shift+Tab`. A renderer calls `preventDefault()` when `handled` is 1.
+
+### Custom controls
+
+An application adds a control to the chrome with `lux_ui_register_control`, as ADR-0028's `RegisterControl` does. The
+control joins the controls section with kind `custom`, in the `LUX_UI_SLOT_*` group it names. Its `control_id` is 64
+or more, in the order of registration, and the call writes it. Activating it, with `ACTIVATE_CUSTOM` and that
+identifier or through focus, queues `CUSTOM_ACTION` with the control's name as text.
+
+`lux_ui_update_control` takes three `LUX_UI_TRISTATE_*` fields: `FALSE`, `TRUE` or `UNCHANGED`. A control keeps a
+pressed state once it has one; a renderer draws a control with no pressed state as a plain button. During an ad break
+the controls section reports every custom control as hidden, whatever its own visibility, and the control returns
+with the visibility it was last given when the break ends.
+
+Both calls return `LUX_STATUS_INVALID_ARGUMENT` and change nothing for an empty name, a name already registered, an
+unknown slot, an update of a name that was never registered, or a field outside its range. The machine itself
+ignores such changes silently, so the projection checks them first.
 
 ### Frames and sections
 
@@ -455,7 +473,7 @@ Animation, layout and the platform's accessibility objects stay with the rendere
 | `JsonWriterTest`, `SectionJsonTest` | Compact and indented output, escaping, UTF-8 repair and the section members |
 | `GoldenTest` | The 37 scenarios, through the production serialiser |
 | `umbra_player_ui_unittests` | The adapter against a real `Player` on the fake port, the settings mapping, `WatchUiConfig`, and a driver end to end |
-| `CApiUiTest` in `lux_c_api_consumer` (`c_api_ui_test.cc`, `c_api_ui_consumer.c`) | Handle lifetime, the owner thread, argument checks, frames, pinned sections, every intent kind, keys, effects with and without text, live `ui.*` and seek-mode settings, the second pump and a pure C11 consumer |
+| `CApiUiTest` in `lux_c_api_consumer` (`c_api_ui_test.cc`, `c_api_ui_consumer.c`) | Handle lifetime, the owner thread, argument checks, frames, pinned sections, every intent kind, keys, effects with and without text, live `ui.*` and seek-mode settings, custom controls, the second pump and a pure C11 consumer |
 | `lux_c_api_ui_unsupported_test` | The functions of a build without the UI module |
 
 ## Not yet covered
@@ -464,6 +482,5 @@ Animation, layout and the platform's accessibility objects stay with the rendere
   [Web binding for the UI projection](web-ui-binding.md), and `<lux-player>` renders its sections
   ([the element](web-player-element.md)). The caption layer that paints the [caption frames](#caption-frames) is
   described in [Web caption layer](web-caption-layer.md).
-- Custom controls through the ABI (#931).
 - Ad events reach the driver through `UiDriver::Dispatch` from C++ only; the `AdManager` feeds them in M5 (#164).
 - `UiDriver` reports no resample ratio from `Player`, so the playhead rate is the playback rate.

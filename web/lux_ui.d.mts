@@ -19,6 +19,10 @@ export declare const LuxUiPresentation: Readonly<{
 
 export declare const LuxUiDirection: Readonly<{ UP: 0; DOWN: 1; LEFT: 2; RIGHT: 3 }>;
 
+export declare const LuxUiSlot: Readonly<{ PROGRESS: 0; LEADING: 1; TRAILING: 2 }>;
+
+export declare const LuxUiTriState: Readonly<{ FALSE: 0; TRUE: 1; UNCHANGED: 2 }>;
+
 export declare const LuxUiEffect: Readonly<{
   REQUEST_PRESENTATION: 0;
   BACK_TO_APP: 1;
@@ -88,6 +92,19 @@ export type LuxUiTextArgs = Readonly<Record<string, number | string>>;
 export type LuxUiControlKind = "button" | "toggle_button" | "slider" | "menu_button" | "custom";
 export type LuxUiControlRole = "button" | "slider" | "menu" | "menuitem" | "menuitemradio" | "menuitemcheckbox";
 export type LuxUiControlSlot = "progress" | "leading" | "trailing";
+
+export interface LuxUiCustomControl {
+  readonly name: string;
+  readonly labelKey?: string;
+  readonly iconToken?: string;
+  readonly slot?: LuxUiControlSlot | (typeof LuxUiSlot)[keyof typeof LuxUiSlot];
+}
+
+export interface LuxUiControlChanges {
+  readonly visible?: boolean;
+  readonly enabled?: boolean;
+  readonly pressed?: boolean;
+}
 export type LuxUiPresentationValue = "inline" | "fullscreen" | "picture_in_picture";
 
 export interface LuxUiValueText {
@@ -266,6 +283,8 @@ export declare class LuxUi extends EventTarget {
   dispatch(kind: LuxUiIntentKind, options?: LuxUiIntentOptions): void;
   dispatchKey(event: LuxUiKeyEvent | string): boolean;
   notifyPresentation(mode: LuxUiPresentationKind): void;
+  registerControl(control: LuxUiCustomControl): number;
+  updateControl(name: string, changes?: LuxUiControlChanges): void;
   takeFrame(): LuxUiFrame;
   section<K extends LuxUiSectionName>(name: K): LuxUiSections[K];
   section(name: LuxUiSectionIndex): LuxUiSections[LuxUiSectionName];

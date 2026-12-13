@@ -211,6 +211,13 @@ The statistics and picture-in-picture buttons sit before the machine's trailing 
 when they are visible. On the TV layout, Left and Right include the visible buttons in the toolbar's focus order,
 Up moves from either button to the enabled seek bar, and Enter activates the focused button.
 
+An application adds its own buttons with `registerControl({name, labelKey, iconToken, slot})`, which returns the
+control identifier, and changes them with `updateControl(name, {visible, enabled, pressed})`. The machine draws each
+one as a custom control in the slot it names and hides it during an ad break. Content placed in the element's
+`control-<name>` slot replaces the button's icon and label, and activating the button raises a `uieffect` event with
+the name. The element keeps its registrations and their latest changes, and replays them on every UI it creates, so a
+control outlives `detachPlayer()` and a new `attachPlayer()`.
+
 The statistics overlay shows the position, dropped frames, bitrate and rendition switches from `getStatistics()`,
 plus `statsExtras`. It refreshes on `timeupdate` while it is visible. It is the one place that reads playback state
 from the player.
@@ -246,7 +253,7 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
   keys with the setting on and off, focus in both directions, the settings menu, announcements, the modes, fullscreen
   in all three modes, an iPhone profile with the rotate hint, the orientation lock, picture-in-picture and its
   automatic entry,
-  token restyling, `::part()` styling, slots, localisation and detaching. `LUX_BROWSER` selects Firefox or WebKit
+  token restyling, `::part()` styling, slots, registered controls and their replay, localisation and detaching. `LUX_BROWSER` selects Firefox or WebKit
   locally.
 - `tools/site/scripts/player-element-golden.browser.test.mjs` feeds the `view_model` of every file in
   `test/umbra/ui/golden/` to the element and compares its ARIA snapshot with the recorded one in
