@@ -16,6 +16,8 @@ Matroska `S_TEXT/ASS` supplies the script header as codec private data and event
 
 Karaoke tags, transforms, vector drawings, movement, secondary and outline styling, and effects outside the subset are not interpreted. The parser retains visible event text as styled text, strips override blocks, and returns a capability warning. These warnings let playback continue while exposing the fidelity loss.
 
+A positive `\p` scale starts drawing mode and raises the capability warning. The parser skips path commands until `\p0` resumes styled text or the dialogue ends. Drawing-only events produce no caption cue.
+
 Input is bounded by script, event-count and event-size limits. A malformed event is skipped with a warning. Invalid or missing play resolution uses the ASS default of 384 by 288. Cue positions and sizes are percentages of the script resolution; run font size remains in script layout units for the renderer to scale. Every cue records the script height (`PlayResY`, or 288 when the script gives none or an invalid one) in `TextCue::ass_script_height`.
 
 Golden frame coverage is owned by the shared caption renderer tests (#141), where each subset case can be compared through the common layout and drawing path.
