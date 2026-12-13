@@ -28,6 +28,8 @@ class DependencyInventoryTest(unittest.TestCase):
         inventory = dependency_inventory.make_inventory(self.workflows, self.emsdk, self.swift, None)
         self.assertIn("vcpkg dependency closures and advisory matching for every host and target triplet",
                       inventory["unscanned"])
+        self.assertIn("pinned tool advisory matching and complete tool provenance "
+                      "(no OSV mapping for TOOL_VERSION, emsdk)", inventory["unscanned"])
         self.assertEqual(inventory["actions"][0]["source"],
                          "https://github.com/example/action/tree/" + "a" * 40 + "/sub")
         self.assertEqual(inventory["tools"][0]["version"], "1.2.3")
@@ -85,16 +87,24 @@ class DependencyInventoryTest(unittest.TestCase):
                 {"name": "TYPOS_VERSION", "version": "1.0.0"},
                 {"name": "LYCHEE_VERSION", "version": "2.0.0"},
                 {"name": "VALE_VERSION", "version": "3.0.0"},
+                {"name": "PNPM_VERSION", "version": "4.0.0"},
+                {"name": "OSV_VERSION", "version": "5.0.0"},
+                {"name": "ACTIONLINT_VERSION", "version": "6.0.0"},
                 {"name": "EMSDK_MANAGER_COMMIT", "version": "b" * 40}
             ]
         }
         entries = dependency_inventory.custom_scan_input(inventory)["results"][0]["packages"]
-        self.assertEqual(len(entries), 5)
+        self.assertEqual(len(entries), 8)
         self.assertIn({"package": {"name": "github.com/actions/cache", "commit": "a" * 40}}, entries)
         self.assertIn({"package": {"name": "github.com/emscripten-core/emsdk",
                                    "commit": "b" * 40}}, entries)
         self.assertIn({"package": {"name": "github.com/errata-ai/vale",
                                    "ecosystem": "Go", "version": "v3.0.0"}}, entries)
+        self.assertIn({"package": {"name": "pnpm", "ecosystem": "npm", "version": "4.0.0"}}, entries)
+        self.assertIn({"package": {"name": "github.com/google/osv-scanner",
+                                   "ecosystem": "Go", "version": "v5.0.0"}}, entries)
+        self.assertIn({"package": {"name": "github.com/rhysd/actionlint",
+                                   "ecosystem": "Go", "version": "v6.0.0"}}, entries)
         inventory["tools"] = [t for t in inventory["tools"] if t["name"] != "VALE_VERSION"]
         with self.assertRaises(ValueError):
             dependency_inventory.custom_scan_input(inventory)
