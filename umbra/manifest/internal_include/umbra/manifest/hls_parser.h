@@ -26,6 +26,7 @@ struct HlsParserOptions {
   std::map<std::string, std::string, std::less<>> query_parameters;
   std::map<std::string, std::string, std::less<>> imported_variables;
   bool strict = false;
+  bool interstitial_asset = false;
   std::function<void(std::string_view)> warning_sink;
 };
 
