@@ -104,3 +104,33 @@ protection_key=(--enable_raw_key_encryption
   "in=$protection_dir/clear.mp4,stream=video,output=$out/key_rotation_video.mp4" \
   "${protection_key[@]}" --protection_scheme cenc --clear_lead 0 \
   --crypto_period_duration 1
+
+colour_src="testsrc=size=64x64:rate=10:duration=1"
+hdr_x265="log-level=none:frame-threads=1:keyint=10:bframes=0:repeat-headers=0"
+colour_fixture="$(dirname "$0")/make_colour_fixture.py"
+
+"$ffmpeg" "${quiet[@]}" -f lavfi -i "$colour_src,format=yuv420p" \
+  -c:v libx264 -preset veryfast -threads 1 -g 10 -bf 0 \
+  -color_primaries bt709 -color_trc bt709 -colorspace bt709 -color_range tv \
+  "${bitexact[@]}" "$out/colour_sdr_bt709.mp4"
+
+"$ffmpeg" "${quiet[@]}" -f lavfi -i "$colour_src,format=yuv420p10le" \
+  -c:v libx265 -tag:v hvc1 \
+  -x265-params "$hdr_x265:colorprim=bt2020:transfer=smpte2084:colormatrix=bt2020nc:master-display=G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(10000000,1):max-cll=1000,400" \
+  -color_primaries bt2020 -color_trc smpte2084 -colorspace bt2020nc \
+  "${bitexact[@]}" "$protection_dir/pq.mp4"
+
+"$ffmpeg" "${quiet[@]}" -f lavfi -i "$colour_src,format=yuv420p10le" \
+  -c:v libx265 -tag:v hvc1 \
+  -x265-params "$hdr_x265:colorprim=bt2020:transfer=arib-std-b67:colormatrix=bt2020nc" \
+  -color_primaries bt2020 -color_trc arib-std-b67 -colorspace bt2020nc \
+  "${bitexact[@]}" "$out/colour_hlg.mp4"
+
+python3 "$colour_fixture" "$protection_dir/pq.mp4" "$out/colour_hdr10.mp4" \
+  --mdcv --clli 1000,400
+python3 "$colour_fixture" "$protection_dir/pq.mp4" "$out/colour_dv_p5.mp4" \
+  --sample-entry dvh1 --dolby-vision 5,6,0
+python3 "$colour_fixture" "$protection_dir/pq.mp4" "$out/colour_dv_p81.mp4" \
+  --mdcv --clli 1000,400 --dolby-vision 8,6,1
+python3 "$colour_fixture" "$out/colour_hlg.mp4" "$out/colour_dv_p84.mp4" \
+  --dolby-vision 8,6,4
