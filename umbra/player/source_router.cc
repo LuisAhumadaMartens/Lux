@@ -639,12 +639,14 @@ class RoutedSource final : public pipeline::SampleSource {
       text_track_loader_(
           sibling, text_options_.max_payload_bytes,
           [weak, track, fallback = text_options_.fallback_encoding,
-           auto_detect = text_options_.auto_detect_encoding](auto payload) {
+           auto_detect = text_options_.auto_detect_encoding,
+           style_blocks = text_options_.webvtt_style_blocks](auto payload) {
             if (const auto self = weak.lock();
                 self != nullptr && !self->closed_ && payload.ok()) {
               TextTrackWarnings warnings;
-              static_cast<void>(LoadTextTrackPayload(
-                  *track, *payload, fallback, auto_detect, 0.0, &warnings));
+              static_cast<void>(LoadTextTrackPayload(*track, *payload, fallback,
+                                                     auto_detect, 0.0,
+                                                     &warnings, style_blocks));
               self->ReportTextWarnings(*track, warnings);
             }
           });
@@ -1253,7 +1255,8 @@ class RoutedSource final : public pipeline::SampleSource {
             TextTrackWarnings warnings;
             static_cast<void>(LoadTextTrackPayload(
                 *track, *payload, self->text_options_.fallback_encoding,
-                self->text_options_.auto_detect_encoding, start, &warnings));
+                self->text_options_.auto_detect_encoding, start, &warnings,
+                self->text_options_.webvtt_style_blocks));
             self->ReportTextWarnings(*track, warnings);
           });
     }
