@@ -11,10 +11,13 @@ add_executable(umbra_demux_unittests
   mkv_demuxer_test.cc
   mkv_golden_test.cc
   mp4_box_test.cc
+  mp4_colour_golden_test.cc
   mp4_builder.cc
   mp4_demuxer_test.cc
   mp4_fragment_test.cc
   mp4_golden_test.cc
+  mp4_protection_golden_test.cc
+  mp4_protection_test.cc
   mp4_source_test.cc
   ts_builder.cc
   ts_demuxer_test.cc
