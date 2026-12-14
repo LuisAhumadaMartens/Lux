@@ -143,6 +143,9 @@ struct Item {
   bool prefetch = false;
   penumbra::SharedBytes bytes;
   bool streamed = false;
+  bool end_pending = false;
+  uint64_t emitted_bytes = 0;
+  std::vector<penumbra::SharedBytes> held_chunks;
 };
 
 struct Stream {
@@ -721,15 +724,20 @@ class SegmentFetcher::Impl : public std::enable_shared_from_this<Impl> {
   void Fail(StreamKind kind, absl::Status status);
   void FailRequest(uint64_t id, absl::Status status);
   Item* FindItem(StreamKind kind, uint64_t request_id);
-  void EmitMediaChunk(StreamKind kind, const Item& item,
-                      penumbra::SharedBytes bytes);
+  void EmitMediaChunk(StreamKind kind, Item& item, penumbra::SharedBytes bytes);
+  void StreamMediaChunk(StreamKind kind, Item& item,
+                        penumbra::SharedBytes bytes);
+  void FlushHeldChunks(StreamKind kind);
+  static void ResetStreamedState(Item& item);
+  void FinishHeldSegment(StreamKind kind, Item& item);
+  void EndStreamedSegment(StreamKind kind, const Item& item);
   void RecordTransferSample(uint64_t id, StreamKind kind, Request& request,
                             const penumbra::HttpMetrics& metrics);
   void ReportResponseHints(StreamKind kind, const Request& request) const;
   [[nodiscard]] bool MediaSlotFree(StreamKind kind,
                                    RequestClass request_class) const;
   void HoldMediaSlotForDecision(StreamKind kind);
-  absl::Status FinishBody(StreamKind kind, Request& request, Item& item);
+  absl::Status FinishBody(Request& request, Item& item);
   void CacheCompletedItem(const Item& item);
   absl::StatusOr<KeyTarget> QueueKey(Stream& stream,
                                      const manifest::SegmentIndex& index,
@@ -1130,6 +1138,7 @@ bool SegmentFetcher::Impl::DeliverStream(StreamKind kind) {
   LUX_TRACE(kNet, "deliver_stream");
   bool delivered = false;
   for (;;) {
+    FlushHeldChunks(kind);
     Stream& stream = StreamOf(kind);
     if (stream.queue.empty() ||
         stream.queue.front().state != ItemState::kDone) {
@@ -1170,6 +1179,7 @@ bool SegmentFetcher::Impl::DeliverStream(StreamKind kind) {
         break;
       }
       case ItemKind::kMedia: {
+        FinishHeldSegment(kind, item);
         stream.delivered_until =
             std::max(stream.delivered_until, item.segment.End());
         MediaSegmentData data;
@@ -1728,8 +1738,9 @@ absl::Status SegmentFetcher::Impl::StartItem(StreamKind kind, Item& item,
   if (!decrypt_status.ok()) {
     return decrypt_status;
   }
-  tracked.stream_media =
-      item.kind == ItemKind::kMedia && deps_.sink->SupportsStreamingMedia();
+  ResetStreamedState(item);
+  tracked.stream_media = item.kind == ItemKind::kMedia &&
+                         deps_.sink->SupportsStreamingMedia(kind, item.track);
   if (item.range.has_value()) {
     if (!ValidRange(*item.range)) {
       return absl::InvalidArgumentError("invalid byte range");
@@ -1839,10 +1850,17 @@ void SegmentFetcher::Impl::ReleaseRequest(uint64_t id, bool cancel) {
   LUX_TRACE_COUNTER(kNet, "in_flight_requests", requests_.size());
 }
 
+void SegmentFetcher::Impl::ResetStreamedState(Item& item) {
+  item.emitted_bytes = 0;
+  item.held_chunks.clear();
+  item.end_pending = false;
+}
+
 void SegmentFetcher::Impl::CancelItem(Item& item) {
   if (item.state == ItemState::kInFlight) {
     ReleaseRequest(item.request_id, true);
     item.state = ItemState::kQueued;
+    ResetStreamedState(item);
   }
 }
 
@@ -1976,10 +1994,10 @@ void SegmentFetcher::Impl::HandleChunk(uint64_t id, penumbra::HttpChunk chunk) {
     }
     if (request.stream_media) {
       if (!result.bytes.empty()) {
-        const Item* item = FindItem(request.kind, id);
+        Item* item = FindItem(request.kind, id);
         if (item != nullptr) {
-          EmitMediaChunk(request.kind, *item,
-                         penumbra::SharedBytes::Adopt(result.bytes));
+          StreamMediaChunk(request.kind, *item,
+                           penumbra::SharedBytes::Adopt(result.bytes));
         }
       }
     } else {
@@ -1987,23 +2005,77 @@ void SegmentFetcher::Impl::HandleChunk(uint64_t id, penumbra::HttpChunk chunk) {
                                result.bytes.end());
     }
   } else if (request.stream_media) {
-    const Item* item = FindItem(request.kind, id);
+    Item* item = FindItem(request.kind, id);
     if (item != nullptr) {
-      EmitMediaChunk(request.kind, *item, std::move(chunk.data));
+      StreamMediaChunk(request.kind, *item, std::move(chunk.data));
     }
   } else {
     request.parts.push_back(std::move(chunk.data));
   }
 }
 
-void SegmentFetcher::Impl::EmitMediaChunk(StreamKind kind, const Item& item,
+void SegmentFetcher::Impl::EmitMediaChunk(StreamKind kind, Item& item,
                                           penumbra::SharedBytes bytes) {
+  const uint64_t offset =
+      std::exchange(item.emitted_bytes, item.emitted_bytes + bytes.size());
   deps_.sink->OnMediaChunk(
       MediaSegmentChunkData{.kind = kind,
                             .track = item.track,
                             .generation = StreamOf(kind).generation,
                             .segment = item.segment,
+                            .offset = offset,
                             .bytes = std::move(bytes)});
+}
+
+void SegmentFetcher::Impl::StreamMediaChunk(StreamKind kind, Item& item,
+                                            penumbra::SharedBytes bytes) {
+  const Stream& stream = StreamOf(kind);
+  if (item.held_chunks.empty() && !stream.queue.empty() &&
+      &stream.queue.front() == &item) {
+    EmitMediaChunk(kind, item, std::move(bytes));
+    return;
+  }
+  item.held_chunks.push_back(std::move(bytes));
+}
+
+void SegmentFetcher::Impl::FlushHeldChunks(StreamKind kind) {
+  Stream& stream = StreamOf(kind);
+  if (stream.queue.empty()) {
+    return;
+  }
+  Item& front = stream.queue.front();
+  if (front.state != ItemState::kInFlight || front.held_chunks.empty()) {
+    return;
+  }
+  std::vector<penumbra::SharedBytes> held = std::move(front.held_chunks);
+  front.held_chunks.clear();
+  const uint64_t generation = stream.generation;
+  for (penumbra::SharedBytes& bytes : held) {
+    EmitMediaChunk(kind, front, std::move(bytes));
+    if (StreamOf(kind).generation != generation) {
+      return;
+    }
+  }
+}
+
+void SegmentFetcher::Impl::FinishHeldSegment(StreamKind kind, Item& item) {
+  if (!item.end_pending) {
+    return;
+  }
+  for (penumbra::SharedBytes& bytes : item.held_chunks) {
+    EmitMediaChunk(kind, item, std::move(bytes));
+  }
+  item.held_chunks.clear();
+  EndStreamedSegment(kind, item);
+}
+
+void SegmentFetcher::Impl::EndStreamedSegment(StreamKind kind,
+                                              const Item& item) {
+  deps_.sink->OnMediaSegmentEnd(
+      MediaSegmentEndData{.kind = kind,
+                          .track = item.track,
+                          .generation = StreamOf(kind).generation,
+                          .segment = item.segment});
 }
 
 void SegmentFetcher::Impl::ReportResponseHints(StreamKind kind,
@@ -2137,8 +2209,7 @@ void SegmentFetcher::Impl::HoldMediaSlotForDecision(StreamKind kind) {
   }));
 }
 
-absl::Status SegmentFetcher::Impl::FinishBody(StreamKind kind, Request& request,
-                                              Item& item) {
+absl::Status SegmentFetcher::Impl::FinishBody(Request& request, Item& item) {
   if (!request.decrypting) {
     if (!request.stream_media) {
       item.bytes = AssembleBody(request);
@@ -2151,7 +2222,8 @@ absl::Status SegmentFetcher::Impl::FinishBody(StreamKind kind, Request& request,
   }
   if (request.stream_media) {
     if (!final.bytes.empty()) {
-      EmitMediaChunk(kind, item, penumbra::SharedBytes::Adopt(final.bytes));
+      StreamMediaChunk(request.kind, item,
+                       penumbra::SharedBytes::Adopt(final.bytes));
     }
   } else {
     request.plaintext.insert(request.plaintext.end(), final.bytes.begin(),
@@ -2224,18 +2296,19 @@ void SegmentFetcher::Impl::HandleComplete(
     item->index_base_url = std::move(*index_base_url);
   }
   RecordTransferSample(id, kind, request, metrics);
-  const absl::Status finish_status = FinishBody(kind, request, *item);
+  const absl::Status finish_status = FinishBody(request, *item);
   if (!finish_status.ok()) {
     FailRequest(id, finish_status);
     return;
   }
   if (request.stream_media) {
     item->streamed = true;
-    deps_.sink->OnMediaSegmentEnd(
-        MediaSegmentEndData{.kind = kind,
-                            .track = item->track,
-                            .generation = StreamOf(kind).generation,
-                            .segment = item->segment});
+    FlushHeldChunks(kind);
+    if (item->held_chunks.empty() && &StreamOf(kind).queue.front() == item) {
+      EndStreamedSegment(kind, *item);
+    } else {
+      item->end_pending = true;
+    }
   }
   item->state = ItemState::kDone;
   CacheCompletedItem(*item);
