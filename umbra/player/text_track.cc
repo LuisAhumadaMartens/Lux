@@ -523,6 +523,10 @@ void TextTrack::Update(double media_time) {
 std::vector<TextCue> TextTrack::cues() const {
   return {impl_->text.begin(), impl_->text.end()};
 }
+size_t TextTrack::CueCount() const { return impl_->text.size(); }
+const TextCue* TextTrack::CueAt(size_t index) const {
+  return index < impl_->text.size() ? &impl_->text[index] : nullptr;
+}
 std::vector<TextCue> TextTrack::active_cues() const {
   std::vector<TextCue> result;
   result.reserve(impl_->active_ids.size());

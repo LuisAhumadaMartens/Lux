@@ -27,6 +27,8 @@ const rejected = [
   ["unknown-enum-value.ts", "TS2345"],
   ["boolean-setting-read-as-string.ts", "TS2322"],
   ["can-play-type-compared-with-a-number.ts", "TS2367"],
+  ["number-for-cue-id.ts", "TS2322"],
+  ["track-id-read-as-number.ts", "TS2322"],
   ["misspelt-ui-intent.ts", "TS2345"],
   ["misspelt-ui-section.ts", "TS2769"]
 ];

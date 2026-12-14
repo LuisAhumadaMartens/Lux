@@ -45,6 +45,31 @@ TEST(TextTrackTest, MatchesHalfOpenCueIntervalsAndIgnoresZeroLength) {
   EXPECT_EQ(active.front().id, 2U);
 }
 
+TEST(TextTrackTest, BorrowsEveryCueInStartOrderWhateverTheMode) {
+  TextTrack track(TextTrackKind::kSubtitles, "English", "en", 1024 * 1024);
+  EXPECT_EQ(track.CueCount(), 0U);
+  EXPECT_EQ(track.CueAt(0), nullptr);
+  TextCue later;
+  later.id = 1;
+  later.start_time = 5.0;
+  later.end_time = 6.0;
+  TextCue earlier;
+  earlier.id = 2;
+  earlier.start_time = 1.0;
+  earlier.end_time = 2.0;
+  ASSERT_TRUE(track.AddCue(std::move(later)));
+  ASSERT_TRUE(track.AddCue(std::move(earlier)));
+  ASSERT_EQ(track.CueCount(), 2U);
+  ASSERT_NE(track.CueAt(0), nullptr);
+  EXPECT_EQ(track.CueAt(0)->id, 2U);
+  EXPECT_EQ(track.CueAt(1)->id, 1U);
+  EXPECT_EQ(track.CueAt(2), nullptr);
+  EXPECT_EQ(track.ActiveCueCount(), 0U);
+  track.RemoveCue(2);
+  ASSERT_EQ(track.CueCount(), 1U);
+  EXPECT_EQ(track.CueAt(0)->id, 1U);
+}
+
 TEST(TextTrackTest, DisabledTrackHasNoActiveCuesAndModeChangesNotify) {
   TextTrack track(TextTrackKind::kCaptions, "", "en", 4096);
   int changes = 0;
