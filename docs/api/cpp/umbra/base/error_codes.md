@@ -143,6 +143,11 @@ Category drm, default severity recoverable, retryable, canonical code `Unavailab
 
 Category drm, default severity fatal, not retryable, canonical code `InvalidArgument`, MediaError 3.
 
+\var umbra::base::ErrorCode::kDrmKeyExpired
+`LUX-5009`: DRM content key expired.
+
+Category drm, default severity fatal, not retryable, canonical code `FailedPrecondition`, MediaError 3.
+
 \var umbra::base::ErrorCode::kTextInvalid
 `LUX-6001`: Caption data is invalid.
 

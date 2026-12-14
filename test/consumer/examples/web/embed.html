@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Play a stream with Lux</title>
+  <link rel="stylesheet" href="./design-tokens.css">
+  <script type="importmap">
+  {
+    "imports": {
+      "lux": "./lux/lux.mjs",
+      "lux/fetch-transport": "./lux/fetch_transport.mjs",
+      "lux/player-element": "./lux/lux_player_element.mjs",
+      "lux/wasm-loader": "./lux/wasm-loader.mjs"
+    }
+  }
+  </script>
+  <script type="module" src="./embed.mjs"></script>
+</head>
+<body>
+  <lux-player id="player" controls></lux-player>
+</body>
+</html>

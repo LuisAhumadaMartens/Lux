@@ -30,6 +30,7 @@ enum class ErrorCode(val code: Int) {
   DrmLicenseRequestFailed(5006),
   DrmLicenseTimeout(5007),
   DrmLicenseResponseInvalid(5008),
+  DrmKeyExpired(5009),
   TextInvalid(6001),
   TextFeatureUnsupported(6002),
   AdsUnavailable(7001),
