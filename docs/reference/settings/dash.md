@@ -2,7 +2,7 @@
 
 > **Generated file. Do not edit.** This page is generated from `settings/schema/*.toml` by `tools/settings/generate.py`. Change the schema and run `python3 tools/settings/generate.py`; hand edits are overwritten and fail the drift check.
 
-3 settings in the `dash` namespace. See the [settings reference index](README.md).
+4 settings in the `dash` namespace. See the [settings reference index](README.md).
 
 <a id="dash.live.default_utc_timing_url"></a>
 
@@ -32,6 +32,22 @@ Distance in milliseconds behind the DASH live edge at start. The default -1 uses
 | Default | `-1` |
 | Range | `-1` to `3600000` |
 | Unit | `ms` |
+| Platforms | Linux, macOS, Windows, Android, Google TV, iOS, iPadOS, tvOS, Web |
+| Mutability | Next load |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+
+<a id="dash.ll.use_service_description"></a>
+
+## `dash.ll.use_service_description`
+
+Whether the live latency controller reads the latency target, the latency bounds and the playback-rate bounds that a DASH ServiceDescription signals. When false, only suggestedPresentationDelay and the live.* settings apply. Explicit live.* settings override the manifest either way.
+
+| Field | Value |
+|-------|-------|
+| Type | `boolean` |
+| Default | `true` |
 | Platforms | Linux, macOS, Windows, Android, Google TV, iOS, iPadOS, tvOS, Web |
 | Mutability | Next load |
 | Audience | Integrator |
