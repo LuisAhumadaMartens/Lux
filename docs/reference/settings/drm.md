@@ -2,7 +2,7 @@
 
 > **Generated file. Do not edit.** This page is generated from `settings/schema/*.toml` by `tools/settings/generate.py`. Change the schema and run `python3 tools/settings/generate.py`; hand edits are overwritten and fail the drift check.
 
-16 settings in the `drm` namespace. See the [settings reference index](README.md).
+17 settings in the `drm` namespace. See the [settings reference index](README.md).
 
 <a id="drm.clearkey.keys"></a>
 
@@ -41,6 +41,28 @@ Whether the key system may use a distinctive identifier for the device or origin
 | `optional` | The key system may use a distinctive identifier if needed. |
 | `required` | Require a distinctive identifier. |
 | `not_allowed` | Forbid distinctive identifiers. |
+
+<a id="drm.eme.init_data_source"></a>
+
+## `drm.eme.init_data_source`
+
+Where the web build's EME bridge takes the initialisation data for its key sessions.
+
+| Field | Value |
+|-------|-------|
+| Type | `enum` |
+| Default | `"auto"` |
+| Platforms | Web |
+| Mutability | Next load |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+
+| Value | Meaning |
+|-------|---------|
+| `auto` | Use initialisation data from the manifest when it has any, and the media element's `encrypted` events otherwise. |
+| `manifest` | Use only initialisation data from the manifest and ignore `encrypted` events. |
+| `media_element` | Use only the media element's `encrypted` events and ignore initialisation data from the manifest. |
 
 <a id="drm.hdcp.minimum_version"></a>
 
