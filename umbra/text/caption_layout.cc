@@ -91,6 +91,7 @@ bool FitsSnapGrid(const CaptionCueLayout& cue, const CaptionRect& safe) {
 struct InitialPlacement {
   CaptionRect rect;
   CaptionRect box;
+  CaptionRect requested;
 };
 
 InitialPlacement HorizontalRect(const CaptionCueLayout& cue,
@@ -99,9 +100,10 @@ InitialPlacement HorizontalRect(const CaptionCueLayout& cue,
   CaptionRect rect{.x = 0, .y = 0, .width = width, .height = height};
   const float position =
       safe.x + PercentageOffset(safe.width, cue.position_percent);
+  const float requested_left =
+      AlignedStart(position, 0.0F, box_width, cue.alignment);
   const float box_left =
-      Clamp(AlignedStart(position, 0.0F, box_width, cue.alignment), safe.x,
-            safe.x + safe.width - box_width);
+      Clamp(requested_left, safe.x, safe.x + safe.width - box_width);
   rect.x = AlignedStart(box_left, box_width, width,
                         cue.text_alignment.value_or(cue.alignment));
   rect.x = Clamp(rect.x, safe.x, safe.x + safe.width - width);
@@ -133,12 +135,17 @@ InitialPlacement HorizontalRect(const CaptionCueLayout& cue,
   } else {
     rect.y = safe.y + safe.height - height;
   }
+  const float requested_top = rect.y;
   rect.y = Clamp(rect.y, safe.y, safe.y + safe.height - height);
   return {.rect = rect,
           .box = {.x = box_left,
                   .y = rect.y,
                   .width = box_width,
-                  .height = rect.height}};
+                  .height = rect.height},
+          .requested = {.x = requested_left,
+                        .y = requested_top,
+                        .width = box_width,
+                        .height = rect.height}};
 }
 
 CaptionRect VerticalRect(const CaptionCueLayout& cue, const CaptionRect& safe,
@@ -174,7 +181,7 @@ InitialPlacement InitialRect(const CaptionCueLayout& cue,
                              const CaptionRect& safe) {
   if (cue.grid_positioned) {
     const CaptionRect rect = GridRect(cue, safe);
-    return {.rect = rect, .box = rect};
+    return {.rect = rect, .box = rect, .requested = rect};
   }
   const bool horizontal = cue.writing_mode == CaptionWritingMode::kHorizontal;
   const float size = Clamp(cue.size_percent, 0.0F, 100.0F) / 100.0F;
@@ -188,7 +195,7 @@ InitialPlacement InitialRect(const CaptionCueLayout& cue,
                           height);
   }
   const CaptionRect rect = VerticalRect(cue, safe, width, height);
-  return {.rect = rect, .box = rect};
+  return {.rect = rect, .box = rect, .requested = rect};
 }
 
 struct OverlapSearch {
@@ -245,6 +252,75 @@ struct OverlapSearch {
   }
 };
 
+bool WithinBounds(const CaptionRect& box, const CaptionRect& bounds) {
+  return box.x >= bounds.x && box.x <= bounds.x + bounds.width &&
+         box.y >= bounds.y && box.y <= bounds.y + bounds.height;
+}
+
+void AddCandidates(std::vector<float>& values, float low, float high,
+                   float extent, float edge_start, float edge_size) {
+  values.push_back(low);
+  values.push_back(high);
+  values.push_back(edge_start + edge_size);
+  values.push_back(edge_start - extent);
+}
+
+bool IsNearer(const CaptionRect& candidate, float distance,
+              const CaptionRect& best, float best_distance) {
+  constexpr float kTolerance = 0.001F;
+  if (distance < best_distance - kTolerance) {
+    return true;
+  }
+  if (distance > best_distance + kTolerance) {
+    return false;
+  }
+  if (std::fabs(candidate.y - best.y) > kTolerance) {
+    return candidate.y < best.y;
+  }
+  return candidate.x < best.x - kTolerance;
+}
+
+std::optional<CaptionRect> NearestClearPosition(
+    const OverlapSearch& search, const CaptionRect& rect,
+    const CaptionRect& box, const CaptionRect& bounds,
+    const CaptionRect& requested, std::span<const PositionedCaption> placed) {
+  std::vector<float> xs = {requested.x};
+  std::vector<float> ys = {requested.y};
+  for (const PositionedCaption& item : placed) {
+    AddCandidates(xs, bounds.x, bounds.x + bounds.width, box.width, item.box.x,
+                  item.box.width);
+    AddCandidates(ys, bounds.y, bounds.y + bounds.height, box.height,
+                  item.box.y, item.box.height);
+  }
+  if (placed.empty()) {
+    return std::nullopt;
+  }
+  std::optional<CaptionRect> best;
+  CaptionRect best_box;
+  float best_distance = 0;
+  for (const float y : ys) {
+    for (const float x : xs) {
+      const CaptionRect candidate_box{
+          .x = x, .y = y, .width = box.width, .height = box.height};
+      const CaptionRect candidate{.x = rect.x + (x - box.x),
+                                  .y = rect.y + (y - box.y),
+                                  .width = rect.width,
+                                  .height = rect.height};
+      if (!WithinBounds(candidate_box, bounds) || search.Collides(candidate)) {
+        continue;
+      }
+      const float distance = std::hypot(x - requested.x, y - requested.y);
+      if (!best.has_value() ||
+          IsNearer(candidate_box, distance, best_box, best_distance)) {
+        best = candidate;
+        best_box = candidate_box;
+        best_distance = distance;
+      }
+    }
+  }
+  return best;
+}
+
 std::optional<CaptionRect> AvoidOverlaps(
     const InitialPlacement& initial, const CaptionCueLayout& cue,
     const CaptionRect& safe, std::optional<float> controls_top,
@@ -280,6 +356,21 @@ std::optional<CaptionRect> AvoidOverlaps(
       .origin = initial};
   if (!search.Collides(rect)) {
     return rect;
+  }
+  if (cue.line_percent.has_value() && !cue.shift_toward_start.has_value() &&
+      !snapped && cue.region_id == 0) {
+    const CaptionRect box = initial.box;
+    const CaptionRect bounds{
+        .x = safe.x,
+        .y = safe.y,
+        .width = std::max(
+            0.0F, (vertical ? high : safe.x + safe.width - box.width) - safe.x),
+        .height = std::max(
+            0.0F,
+            (vertical ? safe.y + safe.height - box.height : high) - safe.y)};
+    return NearestClearPosition(search, rect, box, bounds, initial.requested,
+                                placed)
+        .value_or(rect);
   }
   if (const auto preferred = search.Find(rect, shift_toward_start)) {
     return preferred;
@@ -339,6 +430,7 @@ std::vector<InitialPlacement> InitialRects(const CaptionLayoutInput& input,
       KeepAboveControls(placement.rect, safe, *controls_top);
     }
     placement.box.y = placement.rect.y;
+    placement.requested.y = std::min(placement.requested.y, placement.rect.y);
   }
   return placements;
 }
