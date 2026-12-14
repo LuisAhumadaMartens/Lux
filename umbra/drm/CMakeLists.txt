@@ -11,7 +11,8 @@ install(TARGETS umbra_drm EXPORT LuxTargets
   ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
 install(DIRECTORY include/ DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")
 
-add_library(umbra_drm_license STATIC license_exchange.cc license_wrapping.cc)
+add_library(umbra_drm_license STATIC
+  clear_key.cc license_exchange.cc license_wrapping.cc sample_decryption.cc)
 add_library(umbra::drm_license ALIAS umbra_drm_license)
 target_include_directories(umbra_drm_license PUBLIC
   "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/internal_include>")
@@ -19,6 +20,16 @@ target_include_directories(umbra_drm_license PRIVATE
   "${PROJECT_SOURCE_DIR}/penumbra/interface/internal_include")
 target_link_libraries(umbra_drm_license
   PUBLIC umbra::drm umbra::fetch umbra::settings
-  PRIVATE absl::strings)
+  PRIVATE umbra::codec absl::strings)
 lux_target_options(umbra_drm_license)
 lux_disable_exceptions(umbra_drm_license)
+
+add_library(umbra_drm_selection STATIC key_system_selection.cc)
+add_library(umbra::drm_selection ALIAS umbra_drm_selection)
+target_include_directories(umbra_drm_selection PUBLIC
+  "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/internal_include>")
+target_link_libraries(umbra_drm_selection
+  PUBLIC umbra::manifest umbra::settings
+  PRIVATE umbra::codec absl::strings)
+lux_target_options(umbra_drm_selection)
+lux_disable_exceptions(umbra_drm_selection)

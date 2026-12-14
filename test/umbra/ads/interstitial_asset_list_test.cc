@@ -1,7 +1,6 @@
 #include "umbra/ads/interstitial_asset_list.h"
 
 #include <array>
-#include <cstddef>
 #include <optional>
 #include <string>
 #include <string_view>

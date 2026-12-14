@@ -13,6 +13,12 @@ lux_add_fuzz_target(
   LIBRARIES umbra::base)
 
 lux_add_fuzz_target(
+  NAME clear_key_fuzzer
+  SOURCES clear_key_fuzzer/clear_key_fuzzer.cc
+  CORPUS clear_key_fuzzer/corpus
+  LIBRARIES umbra::drm_license)
+
+lux_add_fuzz_target(
   NAME codec_config_fuzzer
   SOURCES codec_config_fuzzer/codec_config_fuzzer.cc
   CORPUS codec_config_fuzzer/corpus
@@ -86,6 +92,12 @@ lux_add_fuzz_target(
   LIBRARIES penumbra::protocol)
 
 lux_add_fuzz_target(
+  NAME rtmp_stream_fuzzer
+  SOURCES rtmp_stream_fuzzer/rtmp_stream_fuzzer.cc
+  CORPUS rtmp_stream_fuzzer/corpus
+  LIBRARIES penumbra::protocol)
+
+lux_add_fuzz_target(
   NAME rtp_depacketiser_fuzzer
   SOURCES rtp_depacketiser_fuzzer/rtp_depacketiser_fuzzer.cc
   CORPUS rtp_depacketiser_fuzzer/corpus
@@ -114,6 +126,13 @@ lux_add_fuzz_target(
   NAME packed_audio_demuxer_fuzzer
   SOURCES packed_audio_demuxer_fuzzer/packed_audio_demuxer_fuzzer.cc
   CORPUS packed_audio_demuxer_fuzzer/corpus
+  LIBRARIES umbra::demux)
+
+lux_add_fuzz_target(
+  NAME flv_demuxer_fuzzer
+  SOURCES flv_demuxer_fuzzer/flv_demuxer_fuzzer.cc
+  CORPUS flv_demuxer_fuzzer/corpus
+  DICT flv_demuxer_fuzzer/flv_demuxer_fuzzer.dict
   LIBRARIES umbra::demux)
 
 lux_add_fuzz_target(

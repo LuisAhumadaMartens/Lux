@@ -29,6 +29,7 @@
 #include "penumbra/web/mse/mse_player.h"
 #include "umbra/demux/demuxer.h"
 #include "umbra/demux/mp4_demuxer.h"
+#include "umbra/demux/packed_audio_demuxer.h"
 #include "umbra/demux/ts_demuxer.h"
 
 namespace penumbra::web {
@@ -113,6 +114,19 @@ StreamInfo AudioStream(AacFraming framing = AacFraming::kAdts) {
   stream.time_base = Rational::Of(1, 44100);
   stream.language = "eng";
   stream.format = AudioInfo{.sample_rate = 44100,
+                            .channel_count = 2,
+                            .channel_mask = 0,
+                            .sample_format = SampleFormat::kUnknown};
+  return stream;
+}
+
+StreamInfo Mp3Stream(int32_t sample_rate) {
+  StreamInfo stream;
+  stream.track_id = 2;
+  stream.codec = CodecId::kMp3;
+  stream.codec_string = "mp3";
+  stream.time_base = *Rational::Create(1, sample_rate);
+  stream.format = AudioInfo{.sample_rate = sample_rate,
                             .channel_count = 2,
                             .channel_mask = 0,
                             .sample_format = SampleFormat::kUnknown};
@@ -303,6 +317,53 @@ TEST(Mp4FragmentMuxerTest, AdtsHeadersAreStrippedAndTheConfigurationKept) {
   EXPECT_EQ(output.samples[1].data.size(), 2U);
   EXPECT_EQ(output.samples[1].dts.value, (10 * 44100) + 1024);
   EXPECT_EQ(media->random_access_points.size(), 2U);
+}
+
+TEST(Mp4FragmentMuxerTest, Mp3FramesAreCarriedWholeWithAnMpegAudioDescriptor) {
+  const StreamInfo stream = Mp3Stream(44100);
+  auto muxer = MakeMuxer(stream);
+  ASSERT_NE(muxer, nullptr);
+  EXPECT_EQ(muxer->MimeType(), "audio/mp4; codecs=\"mp3\"");
+  const std::vector<uint8_t> first = {0xFF, 0xFB, 0x90, 0x64, 1, 2, 3};
+  const std::vector<uint8_t> second = {0xFF, 0xFB, 0x90, 0x64, 4, 5};
+  std::vector<EncodedSample> samples = {
+      Sample(stream, 0, 0, 1152, true, first),
+      Sample(stream, 1152, 1152, 1152, true, second),
+  };
+  auto init = muxer->InitializationSegment();
+  auto media = muxer->MediaSegment(samples);
+  ASSERT_TRUE(init.ok()) << init.status();
+  ASSERT_TRUE(media.ok()) << media.status();
+  Collector output;
+  Demux(Concatenate({*init, media->bytes}), output);
+  ASSERT_EQ(output.streams.size(), 1U);
+  EXPECT_EQ(output.streams[0].codec, CodecId::kMp3);
+  EXPECT_EQ(output.streams[0].codec_string, "mp4a.6B");
+  EXPECT_TRUE(output.streams[0].codec_config.empty());
+  EXPECT_EQ(std::get<AudioInfo>(output.streams[0].format).sample_rate, 44100);
+  ASSERT_EQ(output.samples.size(), 2U);
+  const std::span<const uint8_t> carried = output.samples[0].data.span();
+  EXPECT_EQ(std::vector<uint8_t>(carried.begin(), carried.end()), first);
+  EXPECT_EQ(output.samples[1].data.size(), second.size());
+  EXPECT_EQ(output.samples[1].dts.value, (10 * 44100) + 1152);
+  EXPECT_EQ(media->random_access_points.size(), 2U);
+}
+
+TEST(Mp4FragmentMuxerTest, LowSampleRateMp3UsesTheMpeg2AudioDescriptor) {
+  const StreamInfo stream = Mp3Stream(22050);
+  auto muxer = MakeMuxer(stream);
+  ASSERT_NE(muxer, nullptr);
+  std::vector<EncodedSample> samples = {
+      Sample(stream, 0, 0, 576, true, {0xFF, 0xF3, 0x50, 0xC4, 1}),
+  };
+  auto init = muxer->InitializationSegment();
+  auto media = muxer->MediaSegment(samples);
+  ASSERT_TRUE(init.ok() && media.ok());
+  Collector output;
+  Demux(Concatenate({*init, media->bytes}), output);
+  ASSERT_EQ(output.streams.size(), 1U);
+  EXPECT_EQ(output.streams[0].codec, CodecId::kMp3);
+  EXPECT_EQ(output.streams[0].codec_string, "mp4a.69");
 }
 
 TEST(Mp4FragmentMuxerTest, LargeAudioConfigurationsKeepAValidDescriptorLength) {
@@ -609,8 +670,8 @@ TEST(Mp4FragmentMuxerTest, TheFactoryRejectsStreamsItCannotDescribe) {
   StreamInfo vorbis = AudioStream();
   vorbis.codec = CodecId::kVorbis;
   EXPECT_EQ(code(vorbis), absl::StatusCode::kUnimplemented);
-  StreamInfo mp3 = AudioStream();
-  mp3.codec = CodecId::kMp3;
+  StreamInfo mp3 = Mp3Stream(44100);
+  mp3.format = AudioInfo{};
   EXPECT_EQ(code(mp3), absl::StatusCode::kUnimplemented);
   StreamInfo text = AudioStream();
   text.format = TextInfo{};
@@ -754,6 +815,91 @@ INSTANTIATE_TEST_SUITE_P(
             .segments = {"fixtures/web/mse_conformance/hls-ts-0.ts",
                          "fixtures/web/mse_conformance/hls-ts-1.ts"}}),
     [](const ::testing::TestParamInfo<TransportStream>& info) {
+      return info.param.name;
+    });
+
+struct PackedAudioFile {
+  std::string name;
+  std::string path;
+  umbra::demux::PackedAudioKind kind;
+  CodecId codec;
+};
+
+class PackedAudioRemuxTest : public ::testing::TestWithParam<PackedAudioFile> {
+};
+
+std::unique_ptr<umbra::demux::Demuxer> PackedDemuxer(
+    umbra::demux::PackedAudioKind kind, Collector& output) {
+  switch (kind) {
+    case umbra::demux::PackedAudioKind::kAdts:
+      return std::make_unique<umbra::demux::AdtsDemuxer>(output);
+    case umbra::demux::PackedAudioKind::kMp3:
+      return std::make_unique<umbra::demux::Mp3Demuxer>(output);
+    case umbra::demux::PackedAudioKind::kAc3:
+      return std::make_unique<umbra::demux::Ac3Demuxer>(output);
+    case umbra::demux::PackedAudioKind::kEac3:
+      return std::make_unique<umbra::demux::Eac3Demuxer>(output);
+  }
+  return nullptr;
+}
+
+TEST_P(PackedAudioRemuxTest, FramesAndTimestampsSurviveTheRemux) {
+  const std::vector<uint8_t> file = ReadFiles({GetParam().path});
+  ASSERT_FALSE(file.empty());
+  Collector source;
+  const std::unique_ptr<umbra::demux::Demuxer> demuxer =
+      PackedDemuxer(GetParam().kind, source);
+  ASSERT_NE(demuxer, nullptr);
+  ASSERT_NO_FATAL_FAILURE(Drain(*demuxer, file));
+  ASSERT_EQ(source.streams.size(), 1U);
+  const StreamInfo& stream = source.streams[0];
+  ASSERT_EQ(stream.codec, GetParam().codec);
+  ASSERT_FALSE(source.samples.empty());
+
+  const MsePlayerOptions options;
+  Collector output;
+  ASSERT_NO_FATAL_FAILURE(Transmux(stream, source.samples,
+                                   options.audio_samples_per_grant,
+                                   options.decode_bias, output));
+  ASSERT_EQ(output.streams.size(), 1U);
+  EXPECT_EQ(output.streams[0].codec, GetParam().codec);
+  EXPECT_EQ(std::get<AudioInfo>(output.streams[0].format).sample_rate,
+            std::get<AudioInfo>(stream.format).sample_rate);
+  ASSERT_EQ(output.samples.size(), source.samples.size());
+  const auto bias =
+      ToTimestamp(options.decode_bias, stream.time_base, Rounding::kTowardZero);
+  ASSERT_TRUE(bias.has_value());
+  for (size_t index = 0; index < source.samples.size(); ++index) {
+    const EncodedSample& before = source.samples[index];
+    const EncodedSample& after = output.samples[index];
+    ASSERT_EQ(after.pts.value - bias->value, before.pts.value)
+        << "sample " << index;
+    const std::span<const uint8_t> original = before.data.span();
+    const std::span<const uint8_t> carried = after.data.span();
+    ASSERT_TRUE(std::ranges::equal(original, carried)) << "sample " << index;
+  }
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    Files, PackedAudioRemuxTest,
+    ::testing::Values(
+        PackedAudioFile{.name = "Mp3",
+                        .path = "fixtures/decode/mp3.mp3",
+                        .kind = umbra::demux::PackedAudioKind::kMp3,
+                        .codec = CodecId::kMp3},
+        PackedAudioFile{.name = "PackedMp3WithId3",
+                        .path = "umbra/demux/fixtures/packed_mp3.mp3",
+                        .kind = umbra::demux::PackedAudioKind::kMp3,
+                        .codec = CodecId::kMp3},
+        PackedAudioFile{.name = "Ac3",
+                        .path = "fixtures/decode/ac3.ac3",
+                        .kind = umbra::demux::PackedAudioKind::kAc3,
+                        .codec = CodecId::kAc3},
+        PackedAudioFile{.name = "Eac3",
+                        .path = "fixtures/decode/eac3.eac3",
+                        .kind = umbra::demux::PackedAudioKind::kEac3,
+                        .codec = CodecId::kEac3}),
+    [](const ::testing::TestParamInfo<PackedAudioFile>& info) {
       return info.param.name;
     });
 

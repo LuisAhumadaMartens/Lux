@@ -5,6 +5,9 @@ add_executable(umbra_demux_unittests
   decode_time_deriver_test.cc
   ebml_test.cc
   fallback_policy_test.cc
+  flv_builder.cc
+  flv_demuxer_test.cc
+  flv_parsers_test.cc
   mkv_block_test.cc
   mkv_tracks_test.cc
   mkv_builder.cc

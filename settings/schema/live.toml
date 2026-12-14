@@ -77,3 +77,63 @@ stability = "experimental"
 apply = "next_load"
 since = "0.1.0"
 description = "Whether low-latency mode may be used when the server profile qualifies. The provisional default is off; incomplete profiles fall back to standard latency."
+
+[[settings]]
+key = "live.dvr.enabled"
+type = "boolean"
+default = true
+unit = ""
+platforms = ["linux", "macos", "windows", "android", "google_tv", "ios", "ipados", "tvos", "web"]
+audience = "integrator"
+stability = "experimental"
+apply = "next_load"
+since = "0.1.0"
+description = "Whether the seekable range of a live presentation spans the whole DVR window. When false, the range is limited to the region that counts as live under ADR-0060, so a seek cannot leave the live edge. The default is true."
+
+[[settings]]
+key = "live.seek_to_live_threshold_ms"
+type = "duration"
+default = 5000
+range = { min = 0, max = 60000 }
+unit = "ms"
+platforms = ["linux", "macos", "windows", "android", "google_tv", "ios", "ipados", "tvos", "web"]
+audience = "integrator"
+stability = "experimental"
+apply = "next_load"
+since = "0.1.0"
+description = "Distance in milliseconds behind the live position that still counts as playing at the live edge, beyond the one edge step that ADR-0060 always allows. The 5000 ms default is provisional."
+
+[[settings]]
+key = "live.behind_window.recovery"
+type = "enum"
+default = "seek_to_window_start"
+unit = ""
+platforms = ["linux", "macos", "windows", "android", "google_tv", "ios", "ipados", "tvos", "web"]
+audience = "integrator"
+stability = "experimental"
+apply = "next_load"
+since = "0.1.0"
+description = "Action when the playhead of a live presentation is behind the seekable window while the element is not paused. Both seeks fire a warning event with the LiveBehindWindow error."
+values = [
+  { value = "seek_to_window_start", description = "Seeks to the window start plus one segment, never past the live position." },
+  { value = "seek_to_live", description = "Seeks to the live position." },
+  { value = "error", description = "Fails playback with a fatal network media error." },
+]
+
+[[settings]]
+key = "live.clock_sync.source"
+type = "enum"
+default = "auto"
+unit = ""
+platforms = ["linux", "macos", "windows", "android", "google_tv", "ios", "ipados", "tvos", "web"]
+audience = "integrator"
+stability = "experimental"
+apply = "next_load"
+since = "0.1.0"
+description = "Clock that maps the wall clock to the timeline of a live DASH presentation. Every choice falls back to the device clock when its source fails. HLS playback does not use it."
+values = [
+  { value = "auto", description = "The UTCTiming entries of the MPD, then dash.live.default_utc_timing_url, then the device clock." },
+  { value = "manifest", description = "The UTCTiming entries of the MPD, then the device clock." },
+  { value = "http_date", description = "The Date header of a HEAD request for the MPD, then the device clock." },
+  { value = "device", description = "The device clock, with no request." },
+]

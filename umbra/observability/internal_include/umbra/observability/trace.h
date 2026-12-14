@@ -61,6 +61,8 @@ void RecordTrace(Category category, TracePhase phase, const char* name,
 [[nodiscard]] std::string FormatTrace(std::span<const TraceEvent> events);
 [[nodiscard]] std::string FormatTraceJson(std::span<const TraceEvent> events,
                                           std::uint32_t process_id);
+[[nodiscard]] std::string FormatTracePerfetto(
+    std::span<const TraceEvent> events, std::uint32_t process_id);
 void ClearTrace();
 
 class ScopedTrace {

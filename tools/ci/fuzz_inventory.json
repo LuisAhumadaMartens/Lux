@@ -101,6 +101,15 @@
       ]
     },
     {
+      "name": "FLV tags, script data and enhanced codec records",
+      "sources": [
+        "umbra/demux/flv_*.cc"
+      ],
+      "targets": [
+        "flv_demuxer_fuzzer"
+      ]
+    },
+    {
       "name": "CEA-608 and CEA-708 captions",
       "sources": [
         "umbra/text/cea_decoder.cc",
@@ -108,7 +117,8 @@
         "umbra/demux/caption_reorder.cc"
       ],
       "targets": [
-        "cea_decoder_fuzzer"
+        "cea_decoder_fuzzer",
+        "hdr_sei_fuzzer"
       ]
     },
     {
@@ -189,6 +199,16 @@
       ],
       "targets": [
         "rtp_depacketiser_fuzzer"
+      ]
+    },
+    {
+      "name": "RTMP chunk streams, AMF0 values and RTMP URLs",
+      "sources": [
+        "penumbra/protocol/amf0.cc",
+        "penumbra/protocol/rtmp.cc"
+      ],
+      "targets": [
+        "rtmp_stream_fuzzer"
       ]
     },
     {
@@ -333,6 +353,16 @@
       ],
       "targets": [
         "udp_rtp_fuzzer"
+      ]
+    },
+    {
+      "name": "ClearKey init data, licences and CENC sample layouts",
+      "sources": [
+        "umbra/drm/clear_key.cc",
+        "umbra/drm/sample_decryption.cc"
+      ],
+      "targets": [
+        "clear_key_fuzzer"
       ]
     }
   ],

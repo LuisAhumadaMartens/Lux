@@ -32,11 +32,13 @@
 #include "penumbra/interface/stream_info.h"
 #include "player_fixture.h"
 #include "umbra/base/error_catalogue.h"
+#include "umbra/base/error_detail.h"
 #include "umbra/base/task_runner.h"
 #include "umbra/base/test_support/test_task_environment.h"
 #include "umbra/observability/category.h"
 #include "umbra/observability/metrics.h"
 #include "umbra/observability/trace.h"
+#include "umbra/pipeline/live_timeline.h"
 #include "umbra/player/events.h"
 #include "umbra/player/media_error.h"
 #include "umbra/player/media_state.h"
@@ -207,6 +209,37 @@ TEST_F(PlayerTest, SyncSettingsApplyOnNextLoad) {
   ASSERT_NE(Fake(), nullptr);
   EXPECT_EQ(Fake()->GetSyncSettings().frame_drop_lateness_percent, 250);
   EXPECT_EQ(Fake()->GetSyncSettings().audio_offset_ms, -80);
+}
+
+TEST_F(PlayerTest, DisplayRateMatchingAppliesAtLoadAndWhilePlaying) {
+  Create();
+  Do([&] {
+    ASSERT_FALSE(player_->settings()
+                     .Set("playback.display.rate_match", std::string("off"))
+                     .has_value());
+  });
+  SetSrc("https://example.test/a.mp4");
+  Open();
+  ASSERT_NE(Fake(), nullptr);
+  EXPECT_EQ(Fake()->Config().display.rate_match,
+            penumbra::DisplayRateMatch::kOff);
+  EXPECT_TRUE(Fake()->DisplayUpdates().empty());
+
+  Do([&] {
+    ASSERT_FALSE(player_->settings()
+                     .Set("playback.display.rate_match", std::string("always"))
+                     .has_value());
+  });
+  ASSERT_EQ(Fake()->DisplayUpdates().size(), 1U);
+  EXPECT_EQ(Fake()->DisplayUpdates().back().rate_match,
+            penumbra::DisplayRateMatch::kAlways);
+
+  SetSrc("https://example.test/b.mp4");
+  Open();
+  ASSERT_NE(Fake(), nullptr);
+  EXPECT_EQ(Fake()->Config().display.rate_match,
+            penumbra::DisplayRateMatch::kAlways);
+  EXPECT_TRUE(Fake()->DisplayUpdates().empty());
 }
 
 TEST_F(PlayerTest, FramesTheRendererDroppedReachTheStatistics) {
@@ -703,6 +736,158 @@ TEST_F(PlayerTest, AddTextTrackFromUrlLoadsAndParsesItsPayload) {
   ASSERT_EQ(track->cues().size(), 1U);
   EXPECT_EQ(track->cues().front().runs.front().text, "A subtitle");
   EXPECT_EQ(player_->text_tracks().item(0), track);
+}
+
+pipeline::LiveTimeline LiveWindow(int64_t start_s, int64_t edge_s) {
+  return {.window_start = penumbra::MediaTime::FromSeconds(start_s),
+          .edge = penumbra::MediaTime::FromSeconds(edge_s),
+          .target_latency = penumbra::TimeDelta::FromSeconds(6),
+          .edge_step = penumbra::TimeDelta::FromSeconds(2),
+          .segment_duration = penumbra::TimeDelta::FromSeconds(2)};
+}
+
+void DescribeLive(pipeline::test::SourceControl& source) {
+  source.description.duration = penumbra::MediaTime::Infinite();
+  source.description.live = LiveWindow(0, 20);
+  source.description.start_position = penumbra::MediaTime::FromSeconds(14);
+  source.first_sample_ms = 14000;
+}
+
+TEST_F(PlayerTest, LiveAttributesFollowTheSourceTimeline) {
+  Create();
+  size_t changes = 0;
+  Subscription listener;
+  Do([&] {
+    listener = player_->AddEventListener<LiveEdgeChangeEvent>(
+        [&](const LiveEdgeChangeEvent&) { ++changes; });
+  });
+  SetSrc("https://example.test/live.m3u8");
+  DescribeLive(*source_);
+  Open();
+  Dispatch();
+  EXPECT_EQ(changes, 1U);
+  Do([&] {
+    EXPECT_TRUE(player_->is_at_live_edge());
+    EXPECT_DOUBLE_EQ(player_->current_time(), 14.0);
+    EXPECT_TRUE(std::isinf(player_->duration()));
+    const TimeRanges seekable = player_->seekable();
+    ASSERT_EQ(seekable.length(), 1U);
+    EXPECT_DOUBLE_EQ(seekable.start(0), 0.0);
+    EXPECT_DOUBLE_EQ(seekable.end(0), 20.0);
+    ASSERT_TRUE(player_->live_latency().has_value());
+    EXPECT_DOUBLE_EQ(*player_->live_latency(), 6.0);
+    ASSERT_TRUE(player_->target_latency().has_value());
+    EXPECT_DOUBLE_EQ(*player_->target_latency(), 6.0);
+
+    EXPECT_TRUE(player_->set_current_time(2.0));
+    EXPECT_FALSE(player_->is_at_live_edge());
+    EXPECT_DOUBLE_EQ(*player_->live_latency(), 18.0);
+    EXPECT_DOUBLE_EQ(*player_->target_latency(), 6.0);
+
+    EXPECT_TRUE(player_->SeekToLive());
+    EXPECT_TRUE(player_->is_at_live_edge());
+    EXPECT_DOUBLE_EQ(player_->current_time(), 14.0);
+  });
+  Dispatch();
+  EXPECT_EQ(changes, 3U);
+  ASSERT_GE(Fake()->Seeks().size(), 2U);
+  EXPECT_EQ(Fake()->Seeks().back(), penumbra::MediaTime::FromSeconds(14));
+}
+
+TEST_F(PlayerTest, LiveAttributesAreAbsentForOnDemandMedia) {
+  Create();
+  size_t changes = 0;
+  Subscription listener;
+  Do([&] {
+    listener = player_->AddEventListener<LiveEdgeChangeEvent>(
+        [&](const LiveEdgeChangeEvent&) { ++changes; });
+    EXPECT_FALSE(player_->SeekToLive());
+    EXPECT_FALSE(player_->is_at_live_edge());
+    EXPECT_FALSE(player_->live_latency().has_value());
+    EXPECT_FALSE(player_->target_latency().has_value());
+  });
+  SetSrc("https://example.test/a.mp4");
+  Open();
+  Dispatch();
+  Do([&] {
+    EXPECT_FALSE(player_->SeekToLive());
+    EXPECT_FALSE(player_->is_at_live_edge());
+    EXPECT_FALSE(player_->live_latency().has_value());
+    EXPECT_FALSE(player_->target_latency().has_value());
+  });
+  EXPECT_EQ(changes, 0U);
+  EXPECT_TRUE(Fake()->Seeks().empty());
+}
+
+TEST_F(PlayerTest, LiveSettingsApplyOnNextLoad) {
+  Create();
+  SetSrc("https://example.test/live.m3u8");
+  DescribeLive(*source_);
+  Open();
+  Do([&] {
+    ASSERT_EQ(player_->seekable().length(), 1U);
+    EXPECT_DOUBLE_EQ(player_->seekable().start(0), 0.0);
+    ASSERT_FALSE(
+        player_->settings().Set("live.dvr.enabled", false).has_value());
+    ASSERT_FALSE(player_->settings()
+                     .Set("live.seek_to_live_threshold_ms", std::int64_t{1000})
+                     .has_value());
+    EXPECT_DOUBLE_EQ(player_->seekable().start(0), 0.0);
+  });
+  SetSrc("https://example.test/live.m3u8");
+  DescribeLive(*source_);
+  Open();
+  Do([&] {
+    ASSERT_EQ(player_->seekable().length(), 1U);
+    EXPECT_DOUBLE_EQ(player_->seekable().start(0), 11.0);
+    EXPECT_DOUBLE_EQ(player_->seekable().end(0), 20.0);
+    EXPECT_TRUE(player_->set_current_time(0.0));
+    EXPECT_DOUBLE_EQ(player_->current_time(), 11.0);
+    EXPECT_TRUE(player_->is_at_live_edge());
+  });
+}
+
+TEST_F(PlayerTest,
+       FallingBehindTheLiveWindowWarnsAndFollowsTheRecoverySetting) {
+  Create();
+  std::vector<base::ErrorDetail> warnings;
+  Subscription listener;
+  Do([&] {
+    listener = player_->AddEventListener<WarningEvent>(
+        [&](const WarningEvent& event) { warnings.push_back(event.detail); });
+    ASSERT_FALSE(
+        player_->settings()
+            .Set("live.behind_window.recovery", std::string("seek_to_live"))
+            .has_value());
+  });
+  SetSrc("https://example.test/live.m3u8");
+  DescribeLive(*source_);
+  Open();
+  Preroll();
+  StartPlayback();
+  PortState(PlayerState::kPresenting);
+  Do([this] {
+    Fake()->SetMediaTime(penumbra::MediaTime::FromSeconds(14));
+    player_->Pause();
+    source_->sink->OnLiveTimelineChanged(LiveWindow(40, 60));
+  });
+  Dispatch();
+  EXPECT_TRUE(warnings.empty());
+  EXPECT_TRUE(Fake()->Seeks().empty());
+  Do([&] { EXPECT_FALSE(player_->is_at_live_edge()); });
+
+  StartPlayback();
+  Dispatch();
+  ASSERT_EQ(warnings.size(), 1U);
+  EXPECT_EQ(warnings.front().code, base::ErrorCode::kLiveBehindWindow);
+  EXPECT_EQ(warnings.front().context.at("policy"), "seek_to_live");
+  ASSERT_EQ(Fake()->Seeks().size(), 1U);
+  EXPECT_EQ(Fake()->Seeks().back(), penumbra::MediaTime::FromSeconds(54));
+  Do([&] {
+    EXPECT_TRUE(player_->is_at_live_edge());
+    EXPECT_DOUBLE_EQ(player_->current_time(), 54.0);
+    EXPECT_FALSE(player_->error().has_value());
+  });
 }
 
 TEST_F(PlayerTest, DurationIsNanBeforeMetadata) {
@@ -1573,6 +1758,7 @@ TEST_F(PlayerTest, CreateRejectsInvalidAudibleRateBounds) {
   EXPECT_EQ(player_, nullptr);
 }
 
+#ifdef LUX_PLAYER_DESKTOP_E2E
 TEST_F(PlayerTest, PublicCreateBuildsAPlayerThatResolvesSourceProviders) {
   std::vector<std::function<void()>> posted;
   PlayerOptions options;
@@ -1592,6 +1778,29 @@ TEST_F(PlayerTest, PublicCreateBuildsAPlayerThatResolvesSourceProviders) {
   EXPECT_EQ(player->network_state(), NetworkState::kIdle);
   EXPECT_EQ(player->CanPlayType("video/mp4"), CanPlayTypeResult::kMaybe);
 }
+#else
+TEST_F(PlayerTest, PublicCreateWithoutAPortFailsTheLoadWithASourceError) {
+  std::vector<std::function<void()>> posted;
+  PlayerOptions options;
+  options.post_task = [&](std::function<void()> task,
+                          std::chrono::microseconds) {
+    posted.push_back(std::move(task));
+  };
+  const std::unique_ptr<Player> player = Player::Create(std::move(options));
+  ASSERT_NE(player, nullptr);
+  player->set_preload(Preload::kNone);
+  player->set_src("https://example.test/a.mp4");
+  EXPECT_EQ(player->network_state(), NetworkState::kNoSource);
+  for (auto& task : std::exchange(posted, {})) {
+    task();
+  }
+  const auto& error = player->error();
+  ASSERT_TRUE(error.has_value());
+  EXPECT_EQ(error->code(), MediaErrorCode::kSrcNotSupported);
+  EXPECT_EQ(error->message().rfind("LUX-", 0), 0U);
+  EXPECT_EQ(player->network_state(), NetworkState::kNoSource);
+}
+#endif
 
 TEST_F(PlayerTest, PublicCreateAppliesLogLevelAndTraceCategories) {
   std::vector<std::function<void()>> posted;

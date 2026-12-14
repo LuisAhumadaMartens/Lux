@@ -75,6 +75,8 @@
 #include "umbra/pipeline/cmcd_options.h"
 #include "umbra/pipeline/dash_index_resolver.h"
 #include "umbra/pipeline/hls_index_resolver.h"
+#include "umbra/pipeline/live_timeline.h"
+#include "umbra/pipeline/live_timeline_builder.h"
 #include "umbra/pipeline/sample_rendition.h"
 #include "umbra/pipeline/sample_source.h"
 #include "umbra/pipeline/stream_configuration.h"
@@ -94,6 +96,8 @@ constexpr uint32_t kAudioPipelineTrack = 2;
 constexpr std::int64_t kUnknownBufferMs = -1;
 constexpr std::int64_t kFallbackSegmentDurationMs = 4000;
 constexpr absl::Duration kPlayheadPollInterval = absl::Milliseconds(250);
+constexpr absl::Duration kDefaultLiveTimelineTick = absl::Seconds(2);
+constexpr absl::Duration kMinimumLiveTimelineTick = absl::Milliseconds(500);
 constexpr penumbra::TimeDelta kBufferedGapTolerance =
     penumbra::TimeDelta::FromMilliseconds(100);
 
@@ -1037,42 +1041,50 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
       const std::weak_ptr<Impl> weak = weak_from_this();
       manifest::ResolveDashUtcOffset(
           *config_.presentation, config_.transport, config_.runner, wall_clock,
-          config_.dash_default_utc_timing_url,
-          [weak, delay_ms = config_.dash_start_delay_ms](
-              absl::StatusOr<absl::Duration> offset) {
+          config_.dash_default_utc_timing_url, SelectedClockSource(),
+          config_.manifest_url, [weak](absl::StatusOr<absl::Duration> offset) {
             const std::shared_ptr<Impl> owner = weak.lock();
             if (owner == nullptr || owner->closed_) {
               return;
             }
-            const absl::Duration utc_offset =
-                offset.ok() ? *offset : absl::ZeroDuration();
-            owner->utc_offset_ = utc_offset;
-            const absl::Time now = owner->config_.wall_clock == nullptr
-                                       ? absl::Now()
-                                       : owner->config_.wall_clock();
-            if (const absl::Status extended =
-                    owner->ExtendDashPresentation(now, utc_offset);
-                !extended.ok()) {
-              owner->Fail(extended);
-              return;
-            }
-            const auto start = manifest::DashLiveStartPosition(
-                *owner->config_.presentation, now, utc_offset, delay_ms);
-            if (!start.ok()) {
-              owner->Fail(start.status());
-              return;
-            }
-            owner->config_.initial_position = *start;
-            const absl::Status status = owner->StartFetcher();
-            if (!status.ok()) {
-              owner->Fail(status);
-            } else {
-              owner->StartDashRefresher();
-            }
+            owner->StartDashLive(offset.ok() ? *offset : absl::ZeroDuration());
           });
       return absl::OkStatus();
     }
     return StartPlayback();
+  }
+
+  void StartDashLive(absl::Duration utc_offset) {
+    utc_offset_ = utc_offset;
+    const absl::Time now = WallClockNow();
+    absl::Status status = ExtendDashPresentation(now, utc_offset);
+    if (status.ok()) {
+      status = ConfigureDashStartPosition(now);
+    }
+    if (status.ok()) {
+      status = StartFetcher();
+    }
+    if (!status.ok()) {
+      Fail(status);
+      return;
+    }
+    StartDashRefresher();
+    ScheduleLiveTimelineTick();
+  }
+
+  absl::Status ConfigureDashStartPosition(absl::Time now) {
+    const std::optional<LiveTimeline> timeline = CurrentLiveTimeline();
+    if (config_.dash_start_delay_ms < 0 && timeline.has_value()) {
+      config_.initial_position = LivePosition(*timeline);
+      return absl::OkStatus();
+    }
+    const auto start = manifest::DashLiveStartPosition(
+        *config_.presentation, now, utc_offset_, config_.dash_start_delay_ms);
+    if (!start.ok()) {
+      return start.status();
+    }
+    config_.initial_position = *start;
+    return absl::OkStatus();
   }
 
   absl::Status StartPlayback() {
@@ -1167,22 +1179,99 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     return targets;
   }
 
-  void PublishHlsSeekableRange() {
+  std::optional<LiveTimeline> CurrentLiveTimeline() const {
+    if (config_.presentation->protocol == manifest::Protocol::kDash) {
+      return DashLiveTimeline(*config_.presentation, WallClockNow(),
+                              utc_offset_, config_.settings);
+    }
+    return HlsLiveTimeline(*config_.presentation, config_.settings);
+  }
+
+  void PublishLiveTimeline() {
+    if (!opened_ || sink_ == nullptr) {
+      return;
+    }
+    const std::optional<LiveTimeline> timeline = CurrentLiveTimeline();
+    if (timeline == published_live_) {
+      return;
+    }
+    published_live_ = timeline;
+    sink_->OnLiveTimelineChanged(timeline);
+  }
+
+  void PublishFinishedLiveRange() {
     if (!opened_ || sink_ == nullptr ||
-        config_.presentation->protocol != manifest::Protocol::kHls) {
+        !config_.presentation->duration.is_finite()) {
       return;
     }
-    const std::optional<SeekableRange> range = LiveSeekableRange();
-    const bool unchanged =
-        range.has_value() == published_seekable_range_.has_value() &&
-        (!range.has_value() ||
-         (range->start == published_seekable_range_->start &&
-          range->end == published_seekable_range_->end));
-    if (unchanged) {
+    const penumbra::MediaTime end = penumbra::MediaTime::FromMicroseconds(
+        config_.presentation->duration.InMicroseconds());
+    penumbra::MediaTime start = penumbra::MediaTime::Zero();
+    if (!config_.presentation->periods.empty() &&
+        config_.presentation->periods.front() != nullptr) {
+      const manifest::Period& first = *config_.presentation->periods.front();
+      start = std::max(start, first.start);
+      for (const auto& set : first.switching_sets) {
+        if (set == nullptr) {
+          continue;
+        }
+        for (const auto& track : set->tracks) {
+          if (track == nullptr || !track->segments.is_resolved() ||
+              track->segments.Index() == nullptr ||
+              track->segments.Index()->empty()) {
+            continue;
+          }
+          start = std::max(start, track->segments.Index()->Start());
+        }
+      }
+    }
+    sink_->OnSeekableRangeChanged(
+        SeekableRange{.start = std::min(start, end), .end = end});
+  }
+
+  void ScheduleLiveTimelineTick() {
+    if (live_tick_armed_ || closed_ ||
+        config_.presentation->protocol != manifest::Protocol::kDash ||
+        config_.presentation->type != manifest::PresentationType::kDynamic) {
       return;
     }
-    published_seekable_range_ = range;
-    sink_->OnSeekableRangeChanged(range);
+    absl::Duration delay = kDefaultLiveTimelineTick;
+    if (const std::optional<LiveTimeline> timeline = CurrentLiveTimeline();
+        timeline.has_value() &&
+        timeline->edge_step > penumbra::TimeDelta::Zero()) {
+      delay =
+          std::max(kMinimumLiveTimelineTick,
+                   absl::Microseconds(timeline->edge_step.InMicroseconds()));
+    }
+    live_tick_armed_ = config_.runner->PostDelayedTask(
+        [weak = weak_from_this()] {
+          if (const std::shared_ptr<Impl> owner = weak.lock();
+              owner != nullptr) {
+            owner->live_tick_armed_ = false;
+            if (!owner->closed_) {
+              owner->PublishLiveTimeline();
+              owner->ScheduleLiveTimelineTick();
+            }
+          }
+        },
+        delay);
+  }
+
+  manifest::DashUtcSource SelectedClockSource() const {
+    if (!config_.settings.has_value()) {
+      return manifest::DashUtcSource::kAuto;
+    }
+    switch (config_.settings->Get(settings::kLiveClockSyncSource)) {
+      case settings::LiveClockSyncSource::kAuto:
+        return manifest::DashUtcSource::kAuto;
+      case settings::LiveClockSyncSource::kManifest:
+        return manifest::DashUtcSource::kManifest;
+      case settings::LiveClockSyncSource::kHttpDate:
+        return manifest::DashUtcSource::kHttpDate;
+      case settings::LiveClockSyncSource::kDevice:
+        return manifest::DashUtcSource::kDevice;
+    }
+    return manifest::DashUtcSource::kAuto;
   }
 
   void RefreshHlsSelection() {
@@ -1202,9 +1291,16 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
           config_.settings.has_value()
               ? config_.settings->Get(settings::kHlsLiveStartOffsetMs)
               : -1;
-      const auto start = manifest::HlsLiveStartPosition(*config_.presentation,
-                                                        start_offset_ms);
-      if (start.ok()) {
+      const bool start_named =
+          start_offset_ms >= 0 ||
+          (config_.presentation->hls.has_value() &&
+           config_.presentation->hls->start_offset.has_value());
+      const std::optional<LiveTimeline> timeline = CurrentLiveTimeline();
+      if (!start_named && timeline.has_value()) {
+        config_.initial_position = LivePosition(*timeline);
+      } else if (const auto start = manifest::HlsLiveStartPosition(
+                     *config_.presentation, start_offset_ms);
+                 start.ok()) {
         config_.initial_position = *start;
       }
     }
@@ -1832,7 +1928,10 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
       sink_->OnDurationChanged(penumbra::MediaTime::FromMicroseconds(
           config_.presentation->duration.InMicroseconds()));
     }
-    PublishHlsSeekableRange();
+    if (ended_live) {
+      PublishFinishedLiveRange();
+    }
+    PublishLiveTimeline();
     RefreshHlsSelection();
     ResumeAwaitingPeriods();
   }
@@ -1918,7 +2017,8 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
             : config_.wall_clock;
     manifest::ResolveDashUtcOffset(
         *presentation, config_.transport, config_.runner, wall_clock,
-        config_.dash_default_utc_timing_url, std::move(apply));
+        config_.dash_default_utc_timing_url, SelectedClockSource(),
+        config_.manifest_url, std::move(apply));
   }
 
   void Request(penumbra::SeekTicket ticket, uint32_t track_id,
@@ -2139,6 +2239,11 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     }
     abr::ApplyOutputCaps(limits.output, limits.cap_to_display, shapes,
                          snapshot.filter_policy);
+    std::int32_t& max_height = snapshot.filter_policy.max_height;
+    if (limits.memory_max_height > 0 &&
+        (max_height == 0 || limits.memory_max_height < max_height)) {
+      max_height = limits.memory_max_height;
+    }
   }
 
   void ReportRenditionCap(
@@ -4775,8 +4880,11 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
       published_audio_ = audio_info.has_value() && HasAudioOutput();
     }
     description.duration = PresentationDuration();
-    description.seekable_range = LiveSeekableRange();
-    published_seekable_range_ = description.seekable_range;
+    description.live = CurrentLiveTimeline();
+    if (description.live.has_value()) {
+      description.start_position = config_.initial_position;
+    }
+    published_live_ = description.live;
     opened_ = true;
     const auto sink = sink_;
     const auto hold = fetcher_->HoldScheduling();
@@ -4858,31 +4966,6 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
           config_.presentation->duration.InMicroseconds());
     }
     return penumbra::MediaTime::Unknown();
-  }
-
-  std::optional<SeekableRange> LiveSeekableRange() const {
-    if (config_.presentation->type != manifest::PresentationType::kDynamic ||
-        !config_.presentation->live.has_value()) {
-      return std::nullopt;
-    }
-    if (config_.presentation->protocol != manifest::Protocol::kDash) {
-      const auto& live = *config_.presentation->live;
-      if (!live.window_start.is_finite() || !live.window_end.is_finite() ||
-          live.window_end < live.window_start) {
-        return std::nullopt;
-      }
-      return SeekableRange{.start = live.window_start, .end = live.window_end};
-    }
-    const std::function<absl::Time()> wall_clock =
-        config_.wall_clock == nullptr
-            ? std::function<absl::Time()>([] { return absl::Now(); })
-            : config_.wall_clock;
-    const auto window = manifest::DashAvailableWindow(
-        *config_.presentation, wall_clock(), utc_offset_);
-    if (!window.ok()) {
-      return std::nullopt;
-    }
-    return SeekableRange{.start = window->start, .end = window->available_end};
   }
 
   Queue& QueueFor(uint32_t track_id) {
@@ -5112,7 +5195,8 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
   std::optional<std::int64_t> cmsd_cap_bps_;
   bool opened_ = false;
   bool deliver_rendition_provenance_ = false;
-  std::optional<SeekableRange> published_seekable_range_;
+  std::optional<LiveTimeline> published_live_;
+  bool live_tick_armed_ = false;
   bool video_kind_audio_only_ = false;
   bool published_video_ = false;
   bool published_audio_ = false;

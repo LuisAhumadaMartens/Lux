@@ -152,6 +152,99 @@ TEST(DashUtcTimingTest, HttpHeadReadsTheDateHeader) {
   EXPECT_EQ(*offset, absl::Seconds(1));
 }
 
+TEST(DashUtcTimingTest, TheSourceChoiceSelectsWhichEntriesAreTried) {
+  struct Case {
+    DashUtcSource source;
+    std::optional<std::string> requested;
+    penumbra::HttpMethod method;
+  };
+  const std::vector<Case> cases = {
+      {DashUtcSource::kAuto, "https://time.example/manifest",
+       penumbra::HttpMethod::kGet},
+      {DashUtcSource::kManifest, "https://time.example/manifest",
+       penumbra::HttpMethod::kGet},
+      {DashUtcSource::kHttpDate, "https://cdn.example/live.mpd",
+       penumbra::HttpMethod::kHead},
+      {DashUtcSource::kDevice, std::nullopt, penumbra::HttpMethod::kGet},
+  };
+  for (const Case& test_case : cases) {
+    SCOPED_TRACE(static_cast<int>(test_case.source));
+    base::TestTaskEnvironment environment;
+    auto transport = std::make_shared<FakeHttpTransport>();
+    std::optional<absl::Duration> result;
+    ResolveDashUtcOffset(
+        TimingPresentation("urn:mpeg:dash:utc:http-xsdate:2014",
+                           "https://time.example/manifest"),
+        transport,
+        environment.CreateSequencedTaskRunner(base::TaskPriority::kControl),
+        [] { return kLocalNow; }, "https://time.example/fallback",
+        test_case.source, "https://cdn.example/live.mpd",
+        [&result](absl::StatusOr<absl::Duration> offset) {
+          if (offset.ok()) {
+            result = *offset;
+          }
+        });
+    RunUntilIdle(environment);
+    if (!test_case.requested.has_value()) {
+      EXPECT_TRUE(transport->Requests().empty());
+      ASSERT_TRUE(result.has_value());
+      EXPECT_EQ(*result, absl::ZeroDuration());
+      continue;
+    }
+    ASSERT_EQ(transport->Requests().size(), 1U);
+    EXPECT_EQ(transport->Requests().front()->request.url, *test_case.requested);
+    EXPECT_EQ(transport->Requests().front()->request.method, test_case.method);
+  }
+}
+
+TEST(DashUtcTimingTest, TheManifestChoiceSkipsTheConfiguredFallback) {
+  base::TestTaskEnvironment environment;
+  Presentation presentation;
+  presentation.protocol = Protocol::kDash;
+  auto transport = std::make_shared<FakeHttpTransport>();
+  std::optional<absl::Duration> result;
+  ResolveDashUtcOffset(
+      presentation, transport,
+      environment.CreateSequencedTaskRunner(base::TaskPriority::kControl),
+      [] { return kLocalNow; }, "https://time.example/fallback",
+      DashUtcSource::kManifest, "https://cdn.example/live.mpd",
+      [&result](absl::StatusOr<absl::Duration> offset) {
+        if (offset.ok()) {
+          result = *offset;
+        }
+      });
+  RunUntilIdle(environment);
+  EXPECT_TRUE(transport->Requests().empty());
+  ASSERT_TRUE(result.has_value());
+  EXPECT_EQ(*result, absl::ZeroDuration());
+}
+
+TEST(DashUtcTimingTest, TheHttpDateChoiceReadsTheDateOfTheManifestUrl) {
+  base::TestTaskEnvironment environment;
+  auto transport = std::make_shared<FakeHttpTransport>();
+  std::optional<absl::Duration> result;
+  ResolveDashUtcOffset(
+      TimingPresentation("urn:mpeg:dash:utc:direct:2014",
+                         "1970-01-12T13:46:59Z"),
+      transport,
+      environment.CreateSequencedTaskRunner(base::TaskPriority::kControl),
+      [] { return kLocalNow; }, {}, DashUtcSource::kHttpDate,
+      "https://cdn.example/live.mpd",
+      [&result](absl::StatusOr<absl::Duration> offset) {
+        if (offset.ok()) {
+          result = *offset;
+        }
+      });
+  RunUntilIdle(environment);
+  ASSERT_EQ(transport->Requests().size(), 1U);
+  transport->Respond(
+      0, 200, {{.name = "Date", .value = "Mon, 12 Jan 1970 13:46:51 GMT"}});
+  transport->Complete(0, 200, 0);
+  RunUntilIdle(environment);
+  ASSERT_TRUE(result.has_value());
+  EXPECT_EQ(*result, absl::Seconds(1));
+}
+
 TEST(DashUtcTimingTest, HttpNtpReadsTheTransmitTimestamp) {
   const auto offset = ResolveHttpTiming(
       "urn:mpeg:dash:utc:http-ntp:2014", "https://time.example/ntp",
@@ -996,6 +1089,50 @@ TEST(DashOpenSeriesTest, ClosedPeriodsAndTimelinesAreNeverOpen) {
     ASSERT_NE(index, nullptr);
     EXPECT_FALSE(index->OpenSeries().has_value());
   }
+}
+
+TEST(DashOpenSeriesTest,
+     EpochAnchoredManifestPublishedNowKeepsTheNewestSegments) {
+  std::string xml = ReadFixture("livesim2-testpic-2s.mpd");
+  const std::string marker = R"(publishTime="1970-01-01T00:00:00Z")";
+  const std::size_t at = xml.find(marker);
+  ASSERT_NE(at, std::string::npos);
+  xml.replace(at, marker.size(), R"(publishTime="2026-12-14T02:04:20Z")");
+  const auto parsed = ParseDashMpd(xml);
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  for (const auto& set : parsed->periods.front()->switching_sets) {
+    const auto* index = dynamic_cast<const TemplateSegmentIndex*>(
+        set->tracks.front()->segments.Index());
+    ASSERT_NE(index, nullptr);
+    ASSERT_TRUE(index->OpenSeries().has_value());
+    EXPECT_EQ(index->OpenSeries()->first_sequence_number, 0);
+    ASSERT_EQ(index->size(), static_cast<std::size_t>(kMaxSegmentsPerIndex));
+    EXPECT_EQ(index->FirstSequenceNumber(), 888'606'930);
+    EXPECT_EQ(index->Start(), penumbra::MediaTime::FromSeconds(1'777'213'860));
+    EXPECT_EQ(index->End(), penumbra::MediaTime::FromSeconds(1'797'213'860));
+    EXPECT_TRUE(index->At(0).uri.ends_with("/888606930.m4s"));
+    EXPECT_TRUE(index->At(index->size() - 1).uri.ends_with("/898606929.m4s"));
+  }
+  const auto raw = std::make_shared<const Presentation>(*parsed);
+  const absl::Time now = absl::UnixEpoch() + absl::Seconds(1'797'213'861);
+  const auto extended = ExtendDashLiveIndexes(raw, now);
+  ASSERT_TRUE(extended.ok()) << extended.status();
+  for (const auto& set : (*extended)->periods.front()->switching_sets) {
+    const SegmentIndex& index = *set->tracks.front()->segments.Index();
+    ASSERT_EQ(index.size(), 30U);
+    EXPECT_EQ(index.FirstSequenceNumber(), 898'606'900);
+    EXPECT_EQ(index.End(), penumbra::MediaTime::FromSeconds(1'797'213'860));
+    EXPECT_TRUE(index.At(0).uri.ends_with("/898606900.m4s"));
+  }
+}
+
+TEST(DashOpenSeriesTest, StaticTemplateOverTheSegmentLimitIsStillRejected) {
+  const auto parsed = ParseDashMpd(
+      "<MPD type='static' mediaPresentationDuration='PT10000000S'><Period>"
+      "<AdaptationSet id='v' mimeType='video/mp4'><Representation id='r' "
+      "bandwidth='1'><SegmentTemplate media='$Number$.m4s' duration='1' "
+      "timescale='2'/></Representation></AdaptationSet></Period></MPD>");
+  EXPECT_FALSE(parsed.ok());
 }
 
 TEST(DashOpenSeriesTest, EpochPublishedManifestHasNoUsableRawWindow) {
