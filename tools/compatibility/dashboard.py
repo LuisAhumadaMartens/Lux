@@ -1,5 +1,6 @@
 import argparse
 import html
+import importlib
 import json
 import pathlib
 import sys
@@ -12,6 +13,13 @@ HISTORY_LIMIT = 50
 GATED_TIERS = ("1", "2")
 SEVERITY = {"failed": 3, "unavailable": 2, "skipped": 1, "passed": 0}
 LABELS = {"passed": "pass", "failed": "FAIL", "skipped": "skip", "unavailable": "n/a"}
+SOURCES_TABLE = "Sources and protocols"
+COLUMN_PLATFORMS = {
+    "Desktop": ("macOS", "Linux", "Windows"),
+    "Web": ("Web, desktop", "Web, iPhone and iPad", "Web, Android", "Web, TV"),
+    "Android / Google TV": ("Android / Google TV",),
+    "iOS / iPadOS / tvOS": ("iOS, iPadOS, tvOS",),
+}
 STYLE = (
     "body{font-family:system-ui,sans-serif;margin:2rem;color:#1b1b1b;background:#fff}"
     "table{border-collapse:collapse;margin:1rem 0}"
@@ -86,7 +94,64 @@ def build_model(results, matrix):
                     "counts": counts,
                 }
     return {"latest": latest, "columns": columns, "cases": cells, "totals": totals, "history": history,
-            "platforms": platforms}
+            "platforms": platforms, "features": feature_statuses(commits[latest])}
+
+
+def feature_statuses(selected):
+    features = {}
+    for result in selected:
+        for case in result["cases"]:
+            if "feature" not in case:
+                continue
+            cell = features.setdefault(case["feature"], {})
+            current = cell.get(result["platform"])
+            if current is None or SEVERITY[case["status"]] > SEVERITY[current]:
+                cell[result["platform"]] = case["status"]
+    return features
+
+
+def sources_table(matrix):
+    for table in matrix["tables"]:
+        if table["title"] == SOURCES_TABLE:
+            return table
+    raise results_module.ResultError(f"the matrix has no {SOURCES_TABLE!r} table")
+
+
+def drift(results, matrix, commit=None):
+    if not results:
+        return ["no results to compare with the matrix"], []
+    commit = commit or latest_commit(results)
+    selected = [result for result in results if result["commit"] == commit]
+    if not selected:
+        return [f"no results for commit {commit}"], []
+    table = sources_table(matrix)
+    rows = {row[0]: row for row in table["rows"]}
+    columns = table["columns"]
+    if set(columns[1:]) != set(COLUMN_PLATFORMS):
+        return [f"the {SOURCES_TABLE!r} columns do not match the platform map"], []
+    tiers = {platform["name"]: str(platform["tier"]) for platform in matrix["platforms"]}
+    measured = feature_statuses(selected)
+    errors = []
+    unknown = sorted(set(measured) - set(rows))
+    errors.extend(f"results name the unknown feature {feature!r}" for feature in unknown)
+    notes = []
+    for feature, row in rows.items():
+        for index, column in enumerate(columns[1:], start=1):
+            claimed = bool(generate.SUPPORTED.search(row[index]))
+            statuses = {platform: measured.get(feature, {}).get(platform)
+                        for platform in COLUMN_PLATFORMS[column]}
+            reported = {platform: status for platform, status in statuses.items() if status is not None}
+            if not reported:
+                if claimed:
+                    notes.append(f"{feature} / {column}: claimed but not measured at {commit[:12]}")
+                continue
+            if claimed:
+                for platform, status in sorted(reported.items()):
+                    if status == "failed" and tiers[platform] in GATED_TIERS:
+                        errors.append(f"{feature} / {column}: the matrix claims support but {platform} failed")
+            elif all(status == "passed" for status in reported.values()):
+                errors.append(f"{feature} / {column}: every measured case passed but the matrix claims no support")
+    return errors, notes
 
 
 def link(url, text):
@@ -116,6 +181,17 @@ def render_html(model):
             row.append(f'<td class="{entry["status"]}">{html.escape(text)}</td>')
         parts.append("<tr>" + "".join(row) + "</tr>")
     parts.append("</table>")
+    if model["features"]:
+        shown = [p for p in model["platforms"] if any(p in cell for cell in model["features"].values())]
+        parts.extend(["<h2>Sources by platform</h2>", "<table>",
+                      "<tr><th>Source</th>" + "".join(f"<th>{html.escape(p)}</th>" for p in shown) + "</tr>"])
+        for feature in sorted(model["features"]):
+            row = [f"<td>{html.escape(feature)}</td>"]
+            for platform in shown:
+                status = model["features"][feature].get(platform)
+                row.append("<td></td>" if status is None else f'<td class="{status}">{LABELS[status]}</td>')
+            parts.append("<tr>" + "".join(row) + "</tr>")
+        parts.append("</table>")
     parts.append("<h2>Cases at the latest commit</h2>")
     for suite in results_module.SUITES:
         rows = [case for case in model["cases"] if case["suite"] == suite]
@@ -197,16 +273,25 @@ def write_json(path, value):
     path.write_text(json.dumps(value, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
 
+def load_manifest(path):
+    tools = str(generate.ROOT / "tools/conformance")
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    return importlib.import_module("manifest").load(path)
+
+
 def command_collect(args, matrix):
     versions = {}
     if args.interface_header:
         versions["interface"] = results_module.interface_version(args.interface_header)
+    features = {}
     if args.manifest:
         versions["manifest_sha256"] = results_module.manifest_digest(args.manifest)
+        features = results_module.manifest_features(load_manifest(args.manifest)["entries"])
     run = results_module.run_record(args.run_id, args.run_attempt)
     collected = results_module.from_junit(
         args.junit, commit=args.commit, created=args.created, run=run, platform=args.platform,
-        environment=parse_environment(args.env), versions=versions)
+        environment=parse_environment(args.env), versions=versions, features=features)
     platforms = results_module.platform_names(matrix)
     for result in collected:
         results_module.validate(result, platforms)
@@ -239,6 +324,16 @@ def command_gate(args, matrix):
     return 1 if errors else 0
 
 
+def command_drift(args, matrix):
+    loaded = results_module.load_results(args.results, results_module.platform_names(matrix))
+    errors, notes = drift(loaded, matrix, args.commit)
+    for note in notes:
+        print(note)
+    for error in errors:
+        print(error, file=sys.stderr)
+    return 1 if errors else 0
+
+
 def parser():
     root = argparse.ArgumentParser()
     commands = root.add_subparsers(dest="command", required=True)
@@ -264,6 +359,9 @@ def parser():
     check.add_argument("--results", required=True)
     check.add_argument("--commit")
     check.add_argument("--require", action="append", default=[])
+    compare = commands.add_parser("drift")
+    compare.add_argument("--results", required=True)
+    compare.add_argument("--commit")
     return root
 
 
@@ -272,7 +370,8 @@ def main(argv=None):
     try:
         matrix = generate.load()
         handler = {"collect": command_collect, "convert-web": command_convert_web,
-                   "build": command_build, "gate": command_gate}[args.command]
+                   "build": command_build, "gate": command_gate,
+                   "drift": command_drift}[args.command]
         return handler(args, matrix) or 0
     except (OSError, ValueError, KeyError, ElementTree.ParseError) as error:
         print(f"conformance results: {error}", file=sys.stderr)
