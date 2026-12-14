@@ -81,9 +81,51 @@ already carries. Empty values are omitted. The same function builds the
 requests for the list and for each asset in it.
 
 `ads.interstitials.asset_list_timeout_ms` bounds the request for the list. The
-default is 5000 ms and the range is 1000–30000 ms. The fetch, the pipeline
-strategy for playing the assets and the player integration are not part of the
-parser; they follow the interstitial playback design.
+default is 5000 ms and the range is 1000–30000 ms. The fetch and the player
+integration are not part of the parser; the next section describes the break
+session that drives them.
+
+## Interstitial playback
+
+`InterstitialSession` plays one scheduled interstitial. It holds no pipeline
+and does no input or output: the player feeds it the clock, the asset list
+response, asset progress, asset ends and failures, and the viewer's skip, and
+it returns `InterstitialEvent` values that say what to fetch, what to play and
+where to resume. The player owns the fetch, the decoder switch and the
+transition, so the same session serves every platform.
+
+A break with `X-ASSET-URI` plays that one asset. A break with `X-ASSET-LIST`
+first asks for the list, with the query parameters described earlier and with
+`_HLS_start_offset` when the viewer joins part way through, then plays the
+assets in order. A join offset skips whole assets and starts the next one at
+the remaining offset. When each asset starts, the session also names the next
+one so the player can preload it.
+
+Errors follow §D.5. A failed or timed-out asset list, a failed single asset or
+a break without exactly one asset source is cancelled and resumes at the
+break's start, a resume offset of 0. A failed asset inside a list is skipped
+and the next one plays. When the elapsed break time reaches `X-PLAYOUT-LIMIT`
+the break ends. A break that ends normally, by its limit or by a skip resumes
+at the scheduled resume point.
+
+The skip control is shown once the elapsed break time reaches its offset and
+hidden when its duration has passed; the events carry the label ID. A skip is
+only accepted while the control is shown. Every event carries the selected
+audio and text languages, and the player passes them on to the next break, so
+a choice made during one break holds for the ones after it.
+`InterstitialForSeek` returns the break whose range covers a seek target, so
+the player can replay it from the start.
+
+`ads.interstitials.strategy` chooses how assets reach the output. `in_place`,
+the default, appends the assets to the primary pipeline, as ADR-0048 chose
+first. `second_pipeline` plays them on a separate pipeline and is used only
+where the platform reports more than one concurrent decoder; elsewhere the
+session falls back to `in_place`. The setting applies at the next load.
+
+Snapping with `X-SNAP` and the `X-RESTRICT` rules wait for the snap
+primitives of #249. The player does not drive the session yet, so the fixture
+streams, the frame-capture checks for black frames and the API conformance
+cases remain open.
 
 ## SCTE-35 signals in DASH
 

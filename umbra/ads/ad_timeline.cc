@@ -1,7 +1,6 @@
 #include "umbra/ads/ad_timeline.h"
 
 #include <algorithm>
-#include <cstddef>
 #include <optional>
 #include <string>
 #include <utility>
@@ -240,6 +239,53 @@ InterstitialContentBreaks ContentBreaksFromInterstitials(
     result.breaks.push_back(std::move(content_break));
   }
   return result;
+}
+
+ElementTimes ElementTimesForStreamTime(AdModel model,
+                                       const AdTimeline& timeline,
+                                       MediaTime stream_time) {
+  if (model == AdModel::kNone || model == AdModel::kClientSide) {
+    return ElementTimes{.current_time = stream_time,
+                        .content_time = stream_time,
+                        .current_break = std::nullopt};
+  }
+  const MediaTime content_time = timeline.ContentTimeForStreamTime(stream_time);
+  return ElementTimes{
+      .current_time = model == AdModel::kStitched ? stream_time : content_time,
+      .content_time = content_time,
+      .current_break = timeline.BreakAtStreamTime(stream_time)};
+}
+
+MediaTime StreamTimeForCurrentTime(AdModel model, const AdTimeline& timeline,
+                                   MediaTime current_time,
+                                   BoundaryPreference preference) {
+  if (model != AdModel::kServerGuided) {
+    return current_time;
+  }
+  return timeline.StreamTimeForContentTime(current_time, preference);
+}
+
+TimeDelta ContentDuration(const AdTimeline& timeline,
+                          TimeDelta stream_duration) {
+  if (!stream_duration.is_finite()) {
+    return stream_duration;
+  }
+  return timeline.ContentTimeForStreamTime(MediaTime::Zero() +
+                                           stream_duration) -
+         MediaTime::Zero();
+}
+
+TimeDelta ElementDuration(AdModel model, const AdTimeline& timeline,
+                          TimeDelta stream_duration) {
+  switch (model) {
+    case AdModel::kNone:
+    case AdModel::kClientSide:
+    case AdModel::kStitched:
+      return stream_duration;
+    case AdModel::kServerGuided:
+      return ContentDuration(timeline, stream_duration);
+  }
+  return stream_duration;
 }
 
 }

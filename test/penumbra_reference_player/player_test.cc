@@ -18,6 +18,7 @@
 #include <optional>
 #include <random>
 #include <span>
+#include <string>
 #include <string_view>
 #include <thread>
 #include <utility>
@@ -54,14 +55,36 @@
 namespace penumbra {
 namespace {
 
+struct VideoSinkLog {
+  std::vector<std::string> calls;
+  std::vector<VideoInfo> infos;
+  std::vector<DisplaySettings> displays;
+};
+
 class TestVideoSink final : public VideoSink {
  public:
   explicit TestVideoSink(std::shared_ptr<VideoFrameSource>* source,
-                         const DisplayBox* display = nullptr)
-      : source_(source), display_(display) {}
+                         const DisplayBox* display = nullptr,
+                         VideoSinkLog* log = nullptr)
+      : source_(source), display_(display), log_(log) {}
+  void SetVideoInfo(const VideoInfo& info) override {
+    if (log_ != nullptr) {
+      log_->calls.emplace_back("info");
+      log_->infos.push_back(info);
+    }
+  }
+  void SetDisplaySettings(const DisplaySettings& display) override {
+    if (log_ != nullptr) {
+      log_->calls.emplace_back("display");
+      log_->displays.push_back(display);
+    }
+  }
   absl::Status Start(std::shared_ptr<VideoFrameSource> frames) override {
     if (frames == nullptr) {
       return absl::InvalidArgumentError("missing frames");
+    }
+    if (log_ != nullptr) {
+      log_->calls.emplace_back("start");
     }
     frames_ = std::move(frames);
     *source_ = frames_;
@@ -82,6 +105,7 @@ class TestVideoSink final : public VideoSink {
  private:
   std::shared_ptr<VideoFrameSource>* source_;
   const DisplayBox* display_;
+  VideoSinkLog* log_;
   std::shared_ptr<VideoFrameSource> frames_;
 };
 
@@ -391,7 +415,7 @@ class SyntheticPort final : public Port,
       return absl::UnimplementedError("unsupported output mode");
     }
     return std::unique_ptr<VideoSink>(
-        std::make_unique<TestVideoSink>(&frames, &display));
+        std::make_unique<TestVideoSink>(&frames, &display, &video_sink));
   }
   absl::StatusOr<std::unique_ptr<AudioSink>> CreateAudioSink() override {
     auto* const slot =
@@ -506,6 +530,7 @@ class SyntheticPort final : public Port,
 
   std::shared_ptr<VideoFrameSource> frames;
   DisplayBox display;
+  VideoSinkLog video_sink;
   bool can_change_type = false;
   std::shared_ptr<AudioSource> audio;
   std::deque<std::shared_ptr<AudioSource>> extra_audio;
@@ -833,6 +858,7 @@ class ReferenceAudioPlayerTest : public testing::Test {
     PlayerConfig config;
     config.streams = streams_;
     config.sync = sync_;
+    config.display = display_;
     config.decoder = decoder_;
     config.allow_preroll = allow_preroll_;
     config.evidence = evidence_;
@@ -1057,6 +1083,7 @@ class ReferenceAudioPlayerTest : public testing::Test {
   bool allow_preroll_ = false;
   std::vector<StreamConfig> streams_ = {AudioConfig()};
   SyncSettings sync_;
+  DisplaySettings display_;
   DecoderSettings decoder_;
 };
 
@@ -1729,6 +1756,150 @@ class ReferenceOutputConditionsTest : public ReferenceAudioPlayerTest {
 
   int64_t late_pts_ms_ = 100;
 };
+
+class ReferenceVideoSinkSettingsTest : public ReferenceOutputConditionsTest {
+ protected:
+  static StreamConfig VideoAtRate(int64_t frames_per_second) {
+    StreamConfig config = VideoOfHeight(1080);
+    std::get<VideoInfo>(config.info.format).frame_rate =
+        Rational::Create(frames_per_second, 1).value_or(Rational());
+    return config;
+  }
+
+  [[nodiscard]] bool WriteChangeAtMs(int64_t milliseconds,
+                                     int64_t frames_per_second,
+                                     SeekTicket ticket = kTicket) {
+    EncodedSample sample;
+    const std::array<uint8_t, 5> bytes{0, 0, 1, 0x65, 0x80};
+    sample.track_id = kVideoTrack;
+    sample.data = SharedBytes::Copy(bytes);
+    sample.pts = {.value = milliseconds * 90,
+                  .time_base = Rational::Of(1, 90000)};
+    sample.key_frame = true;
+    sample.config_change =
+        std::make_shared<const StreamInfo>(VideoAtRate(frames_per_second).info);
+    bool written = false;
+    Run([&] {
+      written = player_->WriteSamples(ticket, kVideoTrack, {&sample, 1}).ok();
+    });
+    return written;
+  }
+
+  [[nodiscard]] int64_t NowMs() {
+    return MediaTimeNow().InMicroseconds() / 1000;
+  }
+
+  [[nodiscard]] Rational LastFrameRate() const {
+    return port_.video_sink.infos.back().frame_rate;
+  }
+};
+
+TEST_F(ReferenceVideoSinkSettingsTest,
+       TheSinkLearnsTheDisplaySettingsAndTheStreamBeforeItStarts) {
+  streams_ = {VideoAtRate(24)};
+  display_ = {.rate_match = DisplayRateMatch::kOff};
+  Create();
+  EXPECT_EQ(port_.video_sink.calls,
+            (std::vector<std::string>{"display", "info", "start"}));
+  ASSERT_EQ(port_.video_sink.displays.size(), 1U);
+  EXPECT_EQ(port_.video_sink.displays.front().rate_match,
+            DisplayRateMatch::kOff);
+  ASSERT_EQ(port_.video_sink.infos.size(), 1U);
+  EXPECT_EQ(LastFrameRate(), Rational::Of(24, 1));
+  EXPECT_EQ(port_.video_sink.infos.front().coded_height, 1080);
+  Stop();
+}
+
+TEST_F(ReferenceVideoSinkSettingsTest, ADisplayChangeReachesTheSinkAtOnce) {
+  streams_ = {VideoAtRate(24)};
+  Create();
+  ASSERT_EQ(port_.video_sink.displays.size(), 1U);
+  EXPECT_EQ(port_.video_sink.displays.front().rate_match,
+            DisplayRateMatch::kSeamless);
+  Run([&] {
+    EXPECT_TRUE(
+        player_->SetDisplaySettings({.rate_match = DisplayRateMatch::kAlways})
+            .ok());
+  });
+  ASSERT_EQ(port_.video_sink.displays.size(), 2U);
+  EXPECT_EQ(port_.video_sink.displays.back().rate_match,
+            DisplayRateMatch::kAlways);
+  Stop();
+  Run([&] {
+    EXPECT_FALSE(
+        player_->SetDisplaySettings({.rate_match = DisplayRateMatch::kOff})
+            .ok());
+  });
+  EXPECT_EQ(port_.video_sink.displays.size(), 2U);
+}
+
+TEST_F(ReferenceVideoSinkSettingsTest,
+       AnAudioOnlyPlayerAcceptsDisplaySettings) {
+  Create();
+  Run([&] {
+    EXPECT_TRUE(
+        player_->SetDisplaySettings({.rate_match = DisplayRateMatch::kOff})
+            .ok());
+  });
+  EXPECT_TRUE(port_.video_sink.calls.empty());
+  Stop();
+}
+
+TEST_F(ReferenceVideoSinkSettingsTest,
+       AConfigurationChangeReachesTheSinkWhenPlaybackGetsThere) {
+  streams_ = {VideoAtRate(24)};
+  StartPlaying();
+  const int64_t change_ms = NowMs() + 200;
+  ASSERT_TRUE(WriteChangeAtMs(change_ms, 50));
+  EXPECT_EQ(port_.video_sink.infos.size(), 1U);
+  Advance(100);
+  environment_.FastForwardBy(absl::Milliseconds(100));
+  ASSERT_LT(NowMs(), change_ms);
+  EXPECT_EQ(port_.video_sink.infos.size(), 1U);
+  Advance(150);
+  environment_.FastForwardBy(absl::Milliseconds(150));
+  TakeAndSettle();
+  ASSERT_GE(NowMs(), change_ms);
+  ASSERT_EQ(port_.video_sink.infos.size(), 2U);
+  EXPECT_EQ(LastFrameRate(), Rational::Of(50, 1));
+  Stop();
+}
+
+TEST_F(ReferenceVideoSinkSettingsTest,
+       AFlushedChangeAppliesWhenTheStreamContinuesInIt) {
+  streams_ = {VideoAtRate(24)};
+  StartPlaying();
+  ASSERT_TRUE(WriteChangeAtMs(NowMs() + 60000, 50));
+  Run([&] { ASSERT_TRUE(player_->Seek(2, MediaTime::Zero()).ok()); });
+  EXPECT_EQ(port_.video_sink.infos.size(), 1U);
+  EncodedSample sample;
+  const std::array<uint8_t, 5> bytes{0, 0, 1, 0x65, 0x80};
+  sample.track_id = kVideoTrack;
+  sample.data = SharedBytes::Copy(bytes);
+  sample.pts = {.value = 0, .time_base = Rational::Of(1, 90000)};
+  sample.key_frame = true;
+  Run([&] {
+    ASSERT_TRUE(player_->WriteSamples(2, kVideoTrack, {&sample, 1}).ok());
+  });
+  ASSERT_EQ(port_.video_sink.infos.size(), 2U);
+  EXPECT_EQ(LastFrameRate(), Rational::Of(50, 1));
+  Stop();
+}
+
+TEST_F(ReferenceVideoSinkSettingsTest,
+       AFlushedChangeIsReplacedByTheOneTheNextSamplesCarry) {
+  streams_ = {VideoAtRate(24)};
+  StartPlaying();
+  ASSERT_TRUE(WriteChangeAtMs(NowMs() + 60000, 50));
+  Run([&] { ASSERT_TRUE(player_->Seek(2, MediaTime::Zero()).ok()); });
+  ASSERT_TRUE(WriteChangeAtMs(0, 24, 2));
+  ASSERT_EQ(port_.video_sink.infos.size(), 2U);
+  EXPECT_EQ(LastFrameRate(), Rational::Of(24, 1));
+  for (const VideoInfo& info : port_.video_sink.infos) {
+    EXPECT_EQ(info.frame_rate, Rational::Of(24, 1));
+  }
+  Stop();
+}
 
 TEST_F(ReferenceOutputConditionsTest, TheSnapshotStartsWithAnUnknownDisplay) {
   streams_ = {VideoOfHeight(1080)};

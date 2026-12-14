@@ -101,6 +101,13 @@ void DesktopVideoSink::SetVideoInfo(const VideoInfo& info) {
   presenter_->SetContentFrameRate(info.frame_rate);
 }
 
+void DesktopVideoSink::SetDisplaySettings(const DisplaySettings& display) {
+  if (presenter_ == nullptr) {
+    return;
+  }
+  presenter_->SetDisplayRateMatch(display.rate_match);
+}
+
 absl::Status DesktopVideoSink::RunFrame(MediaTime media_time) {
   if (frames_ == nullptr) {
     return absl::FailedPreconditionError("The video sink is not started");

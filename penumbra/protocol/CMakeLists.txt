@@ -1,7 +1,9 @@
 add_library(penumbra_protocol STATIC
+  amf0.cc
   clock_recovery.cc
   digest_hash.cc
   jitter_buffer.cc
+  rtmp.cc
   rtp_depacketiser.cc
   rtp_packet.cc
   rtp_track_receiver.cc
