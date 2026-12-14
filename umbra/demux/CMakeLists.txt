@@ -5,6 +5,9 @@ add_library(umbra_demux STATIC
   decode_time_deriver.cc
   ebml.cc
   fallback_policy.cc
+  flv_demuxer.cc
+  flv_script.cc
+  flv_streams.cc
   mkv_block.cc
   mkv_demuxer.cc
   mkv_elements.cc

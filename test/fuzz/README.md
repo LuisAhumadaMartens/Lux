@@ -14,6 +14,7 @@ libFuzzer executable that CI runs with a fixed budget on every C++ pull request.
 | `ts_demuxer_fuzzer` | MPEG-TS streams run through the full demuxer read loop, followed by seek operations decoded from the fuzz input |
 | `ts_psi_fuzzer` | MPEG-TS packet framing, section assembly, PAT and PMT parsing, CRC handling and PES headers |
 | `packed_audio_demuxer_fuzzer` | Packed ADTS, MPEG audio, AC-3 and ID3 audio streams run through the demuxer read loop |
+| `flv_demuxer_fuzzer` | FLV files and live streams run through the [FLV demuxer](../../docs/architecture/flv-demuxer.md) read loop, the `onMetaData` script parser, the MPEG audio header parser and the VP9 key frame size reader, followed by seek operations decoded from the fuzz input |
 | `mkv_demuxer_fuzzer` | WebM and Matroska files run through the full demuxer read loop, followed by seek operations decoded from the fuzz input |
 | `ebml_fuzzer` | EBML variable-length integers, element headers and values, plus Matroska header, seek-head, info, tracks, cues and block-group handlers |
 | `error_detail_fuzzer` | The bounded `ErrorDetail` payload decoder and the shared URL and text redactor ([errors](../../docs/architecture/errors.md)) |
