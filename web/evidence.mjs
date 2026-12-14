@@ -136,6 +136,8 @@ export function createEvidenceRecorder(video, options = {}) {
   const now = options.now ?? (() => performance.now());
   const bound = options.bound ?? evidenceBound;
   const readStamp = options.readStamp ?? createCanvasStampReader();
+  const readFrameStamp =
+    options.readFrameStamp ?? createCanvasStampReader({ captureFrame: (source) => source.frame.clone() });
   const events = options.events ?? evidenceMediaEvents;
   let pending = [];
   let refused = 0;
@@ -144,6 +146,7 @@ export function createEvidenceRecorder(video, options = {}) {
   const ticketStarts = [];
   let stopped = false;
   let callback = null;
+  let drawn = 0;
 
   function write(record) {
     if (pending.length >= bound) {
@@ -192,24 +195,33 @@ export function createEvidenceRecorder(video, options = {}) {
     write({ t, kind: "media_event", event: event.type, current_time_us: currentTimeUs() });
   }
 
+  function recordPresented({ at, presentedAt, ptsUs, word, presentedFrames }) {
+    if (stopped || word === staleFrame) {
+      return;
+    }
+    const stamp = word === null || word === undefined ? null : unpackFrameStamp(word);
+    write({
+      t: nanoseconds(at),
+      kind: "video_presented",
+      ticket: ticketOf(presentedAt),
+      pts_us: ptsUs,
+      stream: stamp?.stream,
+      frame: stamp?.frame,
+      presented_frames: presentedFrames,
+    });
+  }
+
   function onFrame(frameNow, metadata) {
     if (stopped) {
       return;
     }
     callback = video.requestVideoFrameCallback(onFrame);
-    const word = readStamp(video, metadata);
-    if (word === staleFrame) {
-      return;
-    }
-    const stamp = word === null || word === undefined ? null : unpackFrameStamp(word);
-    write({
-      t: nanoseconds(isDocumentTime(metadata.expectedDisplayTime) ? metadata.expectedDisplayTime : frameNow),
-      kind: "video_presented",
-      ticket: ticketOf(metadata.presentationTime),
-      pts_us: microseconds(metadata.mediaTime),
-      stream: stamp?.stream,
-      frame: stamp?.frame,
-      presented_frames: metadata.presentedFrames,
+    recordPresented({
+      at: isDocumentTime(metadata.expectedDisplayTime) ? metadata.expectedDisplayTime : frameNow,
+      presentedAt: metadata.presentationTime,
+      ptsUs: microseconds(metadata.mediaTime),
+      word: readStamp(video, metadata),
+      presentedFrames: metadata.presentedFrames,
     });
   }
 
@@ -222,6 +234,22 @@ export function createEvidenceRecorder(video, options = {}) {
   }
 
   return {
+    recordDrawnFrame(frame, at = now()) {
+      if (stopped) {
+        return;
+      }
+      drawn += 1;
+      recordPresented({
+        at,
+        presentedAt: at,
+        ptsUs: frame.timestamp,
+        word: readFrameStamp(
+          { videoWidth: frame.displayWidth, videoHeight: frame.displayHeight, frame },
+          { mediaTime: frame.timestamp / microsecondsPerSecond },
+        ),
+        presentedFrames: drawn,
+      });
+    },
     lines() {
       const lines = [];
       if (!headerWritten) {
