@@ -93,6 +93,7 @@ export const settingKinds = Object.freeze({
   "hls.ll.blocking_reload_timeout_factor": "double",
   "hls.ll.delta_updates": "boolean",
   "hls.ll.enabled": "boolean",
+  "hls.ll.use_rendition_reports": "boolean",
   "hls.parser.strict": "boolean",
   "live.behind_window.recovery": "enum",
   "live.catchup.max_rate_percent": "integer",
