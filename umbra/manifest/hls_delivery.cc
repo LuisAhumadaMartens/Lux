@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <map>
 #include <optional>
 #include <set>
@@ -455,7 +456,12 @@ void AppendSplice(const DecomposedPlaylist& held, std::size_t first,
 }
 
 std::int64_t HlsPlaylistSummary::NextSequence() const {
-  return media_sequence + skipped_segments + segment_count;
+  constexpr std::int64_t kMax = std::numeric_limits<std::int64_t>::max();
+  std::int64_t next = media_sequence;
+  for (const std::int64_t count : {skipped_segments, segment_count}) {
+    next = count > kMax - next ? kMax : next + count;
+  }
+  return next;
 }
 
 absl::StatusOr<HlsPlaylistSummary> SummarizeHlsPlaylist(std::string_view text) {

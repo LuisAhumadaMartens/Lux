@@ -327,9 +327,15 @@ jobs:
           sudo udevadm trigger --name-match=kvm
           sudo udevadm settle
           test -w /dev/kvm
-          sdkmanager emulator "$SYSTEM_IMAGE"
-          avdmanager create avd --name lux-mse --package "$SYSTEM_IMAGE" --device pixel_6 <<< no
+          tools="$ANDROID_HOME/cmdline-tools/latest/bin"
+          if [[ ! -x "$tools/sdkmanager" || ! -x "$tools/avdmanager" ]]; then
+            echo "::error::The Android command-line tools are not in $tools on this runner image"
+            exit 1
+          fi
+          "$tools/sdkmanager" emulator platform-tools "$SYSTEM_IMAGE"
+          "$tools/avdmanager" create avd --name lux-mse --package "$SYSTEM_IMAGE" --device pixel_6 <<< no
           echo "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
       - name: Play the conformance streams in Chrome on Android
         id: android-playback
         working-directory: tools/site
