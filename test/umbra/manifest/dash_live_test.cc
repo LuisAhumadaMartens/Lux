@@ -152,6 +152,99 @@ TEST(DashUtcTimingTest, HttpHeadReadsTheDateHeader) {
   EXPECT_EQ(*offset, absl::Seconds(1));
 }
 
+TEST(DashUtcTimingTest, TheSourceChoiceSelectsWhichEntriesAreTried) {
+  struct Case {
+    DashUtcSource source;
+    std::optional<std::string> requested;
+    penumbra::HttpMethod method;
+  };
+  const std::vector<Case> cases = {
+      {DashUtcSource::kAuto, "https://time.example/manifest",
+       penumbra::HttpMethod::kGet},
+      {DashUtcSource::kManifest, "https://time.example/manifest",
+       penumbra::HttpMethod::kGet},
+      {DashUtcSource::kHttpDate, "https://cdn.example/live.mpd",
+       penumbra::HttpMethod::kHead},
+      {DashUtcSource::kDevice, std::nullopt, penumbra::HttpMethod::kGet},
+  };
+  for (const Case& test_case : cases) {
+    SCOPED_TRACE(static_cast<int>(test_case.source));
+    base::TestTaskEnvironment environment;
+    auto transport = std::make_shared<FakeHttpTransport>();
+    std::optional<absl::Duration> result;
+    ResolveDashUtcOffset(
+        TimingPresentation("urn:mpeg:dash:utc:http-xsdate:2014",
+                           "https://time.example/manifest"),
+        transport,
+        environment.CreateSequencedTaskRunner(base::TaskPriority::kControl),
+        [] { return kLocalNow; }, "https://time.example/fallback",
+        test_case.source, "https://cdn.example/live.mpd",
+        [&result](absl::StatusOr<absl::Duration> offset) {
+          if (offset.ok()) {
+            result = *offset;
+          }
+        });
+    RunUntilIdle(environment);
+    if (!test_case.requested.has_value()) {
+      EXPECT_TRUE(transport->Requests().empty());
+      ASSERT_TRUE(result.has_value());
+      EXPECT_EQ(*result, absl::ZeroDuration());
+      continue;
+    }
+    ASSERT_EQ(transport->Requests().size(), 1U);
+    EXPECT_EQ(transport->Requests().front()->request.url, *test_case.requested);
+    EXPECT_EQ(transport->Requests().front()->request.method, test_case.method);
+  }
+}
+
+TEST(DashUtcTimingTest, TheManifestChoiceSkipsTheConfiguredFallback) {
+  base::TestTaskEnvironment environment;
+  Presentation presentation;
+  presentation.protocol = Protocol::kDash;
+  auto transport = std::make_shared<FakeHttpTransport>();
+  std::optional<absl::Duration> result;
+  ResolveDashUtcOffset(
+      presentation, transport,
+      environment.CreateSequencedTaskRunner(base::TaskPriority::kControl),
+      [] { return kLocalNow; }, "https://time.example/fallback",
+      DashUtcSource::kManifest, "https://cdn.example/live.mpd",
+      [&result](absl::StatusOr<absl::Duration> offset) {
+        if (offset.ok()) {
+          result = *offset;
+        }
+      });
+  RunUntilIdle(environment);
+  EXPECT_TRUE(transport->Requests().empty());
+  ASSERT_TRUE(result.has_value());
+  EXPECT_EQ(*result, absl::ZeroDuration());
+}
+
+TEST(DashUtcTimingTest, TheHttpDateChoiceReadsTheDateOfTheManifestUrl) {
+  base::TestTaskEnvironment environment;
+  auto transport = std::make_shared<FakeHttpTransport>();
+  std::optional<absl::Duration> result;
+  ResolveDashUtcOffset(
+      TimingPresentation("urn:mpeg:dash:utc:direct:2014",
+                         "1970-01-12T13:46:59Z"),
+      transport,
+      environment.CreateSequencedTaskRunner(base::TaskPriority::kControl),
+      [] { return kLocalNow; }, {}, DashUtcSource::kHttpDate,
+      "https://cdn.example/live.mpd",
+      [&result](absl::StatusOr<absl::Duration> offset) {
+        if (offset.ok()) {
+          result = *offset;
+        }
+      });
+  RunUntilIdle(environment);
+  ASSERT_EQ(transport->Requests().size(), 1U);
+  transport->Respond(
+      0, 200, {{.name = "Date", .value = "Mon, 12 Jan 1970 13:46:51 GMT"}});
+  transport->Complete(0, 200, 0);
+  RunUntilIdle(environment);
+  ASSERT_TRUE(result.has_value());
+  EXPECT_EQ(*result, absl::Seconds(1));
+}
+
 TEST(DashUtcTimingTest, HttpNtpReadsTheTransmitTimestamp) {
   const auto offset = ResolveHttpTiming(
       "urn:mpeg:dash:utc:http-ntp:2014", "https://time.example/ntp",

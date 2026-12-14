@@ -277,8 +277,11 @@ will report once seeks use buffered data without a flush (#91).
 \fn TimeRanges umbra::player::Player::seekable() const
 Returns the range of media that can be seeked to.
 
-HTML counterpart: `seekable`. It is empty before metadata and for a stream whose duration is unbounded, and
-otherwise covers 0 to `duration`. DVR windows of live streams follow with the live model (#91).
+HTML counterpart: `seekable`. It is empty before metadata. A live presentation reports its DVR window, from the
+earliest position that can still be fetched to the live edge, and the range moves as the window slides. With the
+`live.dvr.enabled` setting off it is limited to the region that counts as the live edge. A live presentation that
+has ended reports the window its final manifest still lists. Other media covers 0 to `duration`, and an unbounded
+stream without a live window reports an empty range.
 
 \fn std::optional<std::chrono::system_clock::time_point> umbra::player::Player::GetStartDate() const
 Returns the wall-clock date of the start of the media timeline.
@@ -288,6 +291,38 @@ earliest `EXT-X-PROGRAM-DATE-TIME` anchor of the loaded HLS presentation. The de
 from the initially loaded playlists. The result is empty before the source has opened, for DASH and progressive
 sources, for HLS playlists without an anchor, and for dates outside the system clock's range. An empty optional
 corresponds to HTML's invalid `Date`.
+
+\fn bool umbra::player::Player::SeekToLive()
+Seeks to the live position of a live presentation.
+
+The live position is the live edge minus the target latency, never before the start of the seekable range. The
+seek is exact and fires `seeking` and `seeked` like an assignment to `currentTime`. Returns false, and does
+nothing, when the presentation is not live, has not opened or has failed. It is an experimental extension
+([ADR-0059](../../../../adr/0059-publish-one-live-timeline-from-the-source-and-decide-live-state-in-the-state-machine.md))
+with no HTML counterpart.
+
+\fn bool umbra::player::Player::is_at_live_edge() const
+Returns whether the playhead is at the live edge.
+
+True while the playhead of a live presentation is no further behind the live position than one edge step plus the
+`live.seek_to_live_threshold_ms` setting. The edge step is the longest interval by which the edge advances at once,
+which is the segment duration. False when the presentation is not live. A `LiveEdgeChangeEvent` is queued each time
+the value changes. It is an experimental extension with no HTML counterpart.
+
+\fn std::optional<double> umbra::player::Player::live_latency() const
+Returns the distance from the playhead to the live edge in seconds.
+
+The live edge is the end of the last segment that the source can fetch, so the value falls while playback advances
+and rises each time a new segment becomes available. Empty when the presentation is not live. It is an experimental
+extension with no HTML counterpart.
+
+\fn std::optional<double> umbra::player::Player::target_latency() const
+Returns the distance from the live position to the live edge in seconds.
+
+It is the latency that Player::SeekToLive() and the initial join aim for. The `live.target_latency_ms` setting takes
+precedence when it differs from its default, then the manifest (`ServiceDescription`, `HOLD-BACK`,
+`suggestedPresentationDelay`), then three segment durations. It is shorter than that target when the window itself
+is shorter. Empty when the presentation is not live. It is an experimental extension with no HTML counterpart.
 
 \fn std::optional<std::chrono::system_clock::time_point> umbra::player::Player::DateAt(double seconds) const
 Returns the wall-clock date of a position on the media timeline.

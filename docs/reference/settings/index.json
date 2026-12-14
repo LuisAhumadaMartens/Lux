@@ -533,6 +533,11 @@
       "type": "boolean",
       "url": "reference/settings/hls/#hls.parser.strict"
     },
+    "live.behind_window.recovery": {
+      "default": "seek_to_window_start",
+      "type": "enum",
+      "url": "reference/settings/live/#live.behind_window.recovery"
+    },
     "live.catchup.max_rate_percent": {
       "default": 103,
       "type": "integer",
@@ -542,6 +547,16 @@
       "default": 97,
       "type": "integer",
       "url": "reference/settings/live/#live.catchup.min_rate_percent"
+    },
+    "live.clock_sync.source": {
+      "default": "auto",
+      "type": "enum",
+      "url": "reference/settings/live/#live.clock_sync.source"
+    },
+    "live.dvr.enabled": {
+      "default": true,
+      "type": "boolean",
+      "url": "reference/settings/live/#live.dvr.enabled"
     },
     "live.low_latency.enabled": {
       "default": false,
@@ -557,6 +572,11 @@
       "default": 2000,
       "type": "duration",
       "url": "reference/settings/live/#live.min_latency_ms"
+    },
+    "live.seek_to_live_threshold_ms": {
+      "default": 5000,
+      "type": "duration",
+      "url": "reference/settings/live/#live.seek_to_live_threshold_ms"
     },
     "live.target_latency_ms": {
       "default": 3500,

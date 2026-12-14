@@ -110,6 +110,9 @@ The text list's `removetrack` event.
 \var umbra::player::EventType::kTextTracksChange
 The text list's `change` event.
 
+\var umbra::player::EventType::kLiveEdgeChange
+The `liveedgechange` extension event.
+
 \struct umbra::player::ElementState
 The attribute values of the element at the moment an event was queued.
 
@@ -550,6 +553,23 @@ The event type registered by Player::AddEventListener().
 The HTML event name, `change`.
 
 \var umbra::player::TextTracksChangeEvent::state
+The player attributes when the event was queued.
+
+\struct umbra::player::LiveEdgeChangeEvent
+The `liveedgechange` extension event, delivered from Player::DispatchEvents().
+
+It is queued each time Player::is_at_live_edge() changes: when a live presentation opens at its live position, when
+the playhead falls further behind than the allowance or returns, and when the presentation stops being live or
+fails. It fires while the player is paused too, because the live window keeps moving. It is experimental
+([ADR-0059](../../../../adr/0059-publish-one-live-timeline-from-the-source-and-decide-live-state-in-the-state-machine.md)).
+
+\var umbra::player::LiveEdgeChangeEvent::kType
+The event type registered by Player::AddEventListener().
+
+\var umbra::player::LiveEdgeChangeEvent::kName
+The event name, `liveedgechange`.
+
+\var umbra::player::LiveEdgeChangeEvent::state
 The player attributes when the event was queued.
 
 \class umbra::player::Subscription

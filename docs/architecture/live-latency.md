@@ -6,8 +6,11 @@ narrow band and seeks to live when the distance is too large for rate alone. The
 `umbra/pipeline/live_latency_controller.*`. It reads no clock and calls no port, so tests drive it with simulated
 time.
 
-The controller is not yet wired into the player. The live timeline, the live-edge estimate and `seekToLive()` belong
-to #218, and the latency measurement harness and the cadence test belong to #219 and #369.
+The controller is not yet wired into the player. The [live timeline](live-timeline.md) now gives it the live edge,
+the target and `seekToLive()`; the wiring, the latency measurement harness and the cadence test belong to #219 and
+#369. The published edge is a step function, so the wiring must smooth the latency as
+[ADR-0059](../adr/0059-publish-one-live-timeline-from-the-source-and-decide-live-state-in-the-state-machine.md)
+describes.
 
 ## Inputs and decisions
 

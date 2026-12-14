@@ -88,11 +88,15 @@ export interface LuxSettingValues {
   "hls.ll.blocking_reload_timeout_factor": number;
   "hls.ll.delta_updates": boolean;
   "hls.parser.strict": boolean;
+  "live.behind_window.recovery": "seek_to_window_start" | "seek_to_live" | "error";
   "live.catchup.max_rate_percent": number;
   "live.catchup.min_rate_percent": number;
+  "live.clock_sync.source": "auto" | "manifest" | "http_date" | "device";
+  "live.dvr.enabled": boolean;
   "live.low_latency.enabled": boolean;
   "live.max_latency_ms": number;
   "live.min_latency_ms": number;
+  "live.seek_to_live_threshold_ms": number;
   "live.target_latency_ms": number;
   "network.cmcd.content_id": string;
   "network.cmcd.enabled": boolean;
