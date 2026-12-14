@@ -2,11 +2,15 @@ export type UiStringKey =
   | "ad.countdown"
   | "ad.pod_position"
   | "announce.ad_started"
+  | "announce.behind_live_edge"
   | "announce.error"
+  | "announce.live_edge"
   | "announce.pause"
   | "announce.play"
   | "announce.seeked"
   | "control.fullscreen"
+  | "control.go_live"
+  | "control.live"
   | "control.mute"
   | "control.pause"
   | "control.play"
@@ -24,7 +28,7 @@ export type UiStringKey =
   | "menu.quality.auto"
   | "menu.speed"
   | "menu.speed.normal"
-  | "time.live"
+  | "time.behind_live"
   | "value.live"
   | "value.muted"
   | "value.percent"
@@ -49,11 +53,23 @@ export const uiStrings = {
     "en-XA": "[Ádvértíséméñt ~~~]",
     "ru": "Реклама"
   },
+  "announce.behind_live_edge": {
+    "ar-XB": "[Behind live]",
+    "en": "Behind live",
+    "en-XA": "[Béhíñd lívé ~~~]",
+    "ru": "Отставание от прямого эфира"
+  },
   "announce.error": {
     "ar-XB": "[Playback error {code}]",
     "en": "Playback error {code}",
     "en-XA": "[Pláýbáçk érrór {code} ~~~]",
     "ru": "Ошибка воспроизведения {code}"
+  },
+  "announce.live_edge": {
+    "ar-XB": "[Live]",
+    "en": "Live",
+    "en-XA": "[Lívé ~~~]",
+    "ru": "В прямом эфире"
   },
   "announce.pause": {
     "ar-XB": "[Paused]",
@@ -78,6 +94,18 @@ export const uiStrings = {
     "en": "Full screen",
     "en-XA": "[Fúll sçrééñ ~~~]",
     "ru": "На весь экран"
+  },
+  "control.go_live": {
+    "ar-XB": "[Go to live]",
+    "en": "Go to live",
+    "en-XA": "[Gó tó lívé ~~~]",
+    "ru": "Перейти в эфир"
+  },
+  "control.live": {
+    "ar-XB": "[LIVE]",
+    "en": "LIVE",
+    "en-XA": "[LÍVÉ ~~~]",
+    "ru": "В ЭФИРЕ"
   },
   "control.mute": {
     "ar-XB": "[Mute]",
@@ -181,11 +209,11 @@ export const uiStrings = {
     "en-XA": "[Ñórmál ~~~]",
     "ru": "Обычная"
   },
-  "time.live": {
-    "ar-XB": "[LIVE]",
-    "en": "LIVE",
-    "en-XA": "[LÍVÉ ~~~]",
-    "ru": "В ЭФИРЕ"
+  "time.behind_live": {
+    "ar-XB": "[-{clock}]",
+    "en": "-{clock}",
+    "en-XA": "[-{clock} ~~~]",
+    "ru": "-{clock}"
   },
   "value.live": {
     "ar-XB": "[Live, {behind_s, plural, one {# second} other {# seconds}} behind]",
