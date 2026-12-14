@@ -978,6 +978,11 @@
       "type": "boolean",
       "url": "reference/settings/ui/#ui.keyboard_shortcuts.enabled"
     },
+    "ui.now_playing.enabled": {
+      "default": true,
+      "type": "boolean",
+      "url": "reference/settings/ui/#ui.now_playing.enabled"
+    },
     "ui.pip.auto_enter": {
       "default": false,
       "type": "boolean",
