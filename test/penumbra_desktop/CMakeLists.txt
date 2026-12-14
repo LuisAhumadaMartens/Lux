@@ -37,6 +37,20 @@ lux_target_options(penumbra_desktop_presenter_test)
 gtest_discover_tests(penumbra_desktop_presenter_test
   TEST_PREFIX "penumbra_desktop_presenter_test.")
 
+add_executable(penumbra_desktop_clear_key_test
+  clear_key_decryption_test.cc
+  "${PROJECT_SOURCE_DIR}/test/umbra/demux/mp4_builder.cc"
+  "${PROJECT_SOURCE_DIR}/test/umbra/demux/test_support.cc")
+target_include_directories(penumbra_desktop_clear_key_test PRIVATE
+  "${PROJECT_SOURCE_DIR}/test/umbra/demux")
+target_compile_definitions(penumbra_desktop_clear_key_test PRIVATE
+  "LUX_DEMUX_FIXTURE_DIR=\"${PROJECT_SOURCE_DIR}/test/umbra/demux/fixtures\"")
+target_link_libraries(penumbra_desktop_clear_key_test PRIVATE
+  penumbra::desktop_crypto umbra::drm_license umbra::demux GTest::gtest_main)
+lux_target_options(penumbra_desktop_clear_key_test)
+gtest_discover_tests(penumbra_desktop_clear_key_test
+  TEST_PREFIX "penumbra_desktop_clear_key_test.")
+
 find_package(OpenSSL REQUIRED)
 add_executable(penumbra_desktop_port_test
   audio_preferences_test.cc

@@ -31,7 +31,8 @@ add_library(umbra_observability STATIC
   metrics.cc
   statistics_model.cc
   port_sink.cc
-  trace.cc)
+  trace.cc
+  trace_perfetto.cc)
 add_library(umbra::observability ALIAS umbra_observability)
 set_target_properties(umbra_observability PROPERTIES
   EXPORT_NAME "umbra::observability")

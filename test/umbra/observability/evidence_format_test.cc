@@ -242,6 +242,7 @@ TEST(EvidenceFormatTest, TrackListEventsNameTheirList) {
   EXPECT_EQ(name(player::EventType::kTextTrackAdd), "texttrackadd");
   EXPECT_EQ(name(player::EventType::kTextTrackRemove), "texttrackremove");
   EXPECT_EQ(name(player::EventType::kTextTracksChange), "texttrackschange");
+  EXPECT_EQ(name(player::EventType::kLiveEdgeChange), "liveedgechange");
 }
 
 TEST(EvidenceFormatTest, SeekCarriesTheNewTicketTheModeAndTheTarget) {

@@ -307,6 +307,33 @@ def command_convert_web(args, matrix):
     write_json(args.output, [result])
 
 
+def archive(previous, current, keep):
+    merged = {results_module.result_identity(result): result for result in previous}
+    merged.update({results_module.result_identity(result): result for result in current})
+    commits = {}
+    for result in merged.values():
+        commits.setdefault(result["commit"], []).append(result)
+    ordered = sorted(commits, key=lambda commit: (max(r["created"] for r in commits[commit]), commit), reverse=True)
+    return {commit: sorted(commits[commit], key=results_module.result_identity) for commit in ordered[:keep]}
+
+
+def command_archive(args, matrix):
+    platforms = results_module.platform_names(matrix)
+    current = results_module.load_results(args.results, platforms)
+    if not current:
+        raise results_module.ResultError(f"{args.results}: no results to archive")
+    previous_root = pathlib.Path(args.previous) if args.previous else None
+    previous = []
+    if previous_root and previous_root.is_dir():
+        previous = results_module.load_results(previous_root, platforms)
+    output = pathlib.Path(args.output)
+    output.mkdir(parents=True, exist_ok=True)
+    for stale in output.glob("*.json"):
+        stale.unlink()
+    for commit, batch in archive(previous, current, args.keep).items():
+        write_json(output / f"{commit}.json", batch)
+
+
 def command_build(args, matrix):
     loaded = results_module.load_results(args.results, results_module.platform_names(matrix))
     model = build_model(loaded, matrix)
@@ -355,6 +382,11 @@ def parser():
     build = commands.add_parser("build")
     build.add_argument("--results", required=True)
     build.add_argument("--output", required=True)
+    store = commands.add_parser("archive")
+    store.add_argument("--results", required=True)
+    store.add_argument("--previous")
+    store.add_argument("--output", required=True)
+    store.add_argument("--keep", type=int, default=HISTORY_LIMIT)
     check = commands.add_parser("gate")
     check.add_argument("--results", required=True)
     check.add_argument("--commit")
@@ -370,7 +402,7 @@ def main(argv=None):
     try:
         matrix = generate.load()
         handler = {"collect": command_collect, "convert-web": command_convert_web,
-                   "build": command_build, "gate": command_gate,
+                   "archive": command_archive, "build": command_build, "gate": command_gate,
                    "drift": command_drift}[args.command]
         return handler(args, matrix) or 0
     except (OSError, ValueError, KeyError, ElementTree.ParseError) as error:
