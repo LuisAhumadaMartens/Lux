@@ -206,6 +206,7 @@ class PlaybackStateMachine {
     std::optional<LiveLatencyConfig> config;
     base::TimeTicks edge_seen_at;
     double rate = 1.0;
+    int rebuffers = 0;
     bool following = false;
     bool supported = true;
   };

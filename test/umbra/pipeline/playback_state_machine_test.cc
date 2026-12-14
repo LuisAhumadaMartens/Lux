@@ -5526,6 +5526,17 @@ TEST_F(LiveCatchUpTest, SeekToLiveFollowsTheLiveEdgeAgain) {
   EXPECT_NEAR(PortRate(), 1.03, 1e-9);
 }
 
+TEST_F(LiveCatchUpTest, ARefusedAppRateChangeKeepsTheCatchUpRate) {
+  ToLivePlayingAt(10000);
+  Advance(250);
+  ASSERT_NEAR(PortRate(), 1.03, 1e-9);
+  Fake()->FailNextRate(absl::UnavailableError("no double speed"));
+  Do([this] { EXPECT_FALSE(machine_->SetPlaybackRate(2.0).ok()); });
+  EXPECT_EQ(AppRate(), 1.0);
+  EXPECT_NEAR(CatchUpRate(), 1.03, 1e-9);
+  EXPECT_NEAR(PortRate(), 1.03, 1e-9);
+}
+
 TEST_F(LiveCatchUpTest,
        APortThatRefusesTheCatchUpRateKeepsPlayingAtNormalSpeed) {
   ToLivePlayingAt(10000);

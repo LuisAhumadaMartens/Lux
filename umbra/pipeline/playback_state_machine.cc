@@ -58,6 +58,7 @@ namespace umbra::pipeline {
 namespace {
 
 constexpr absl::Duration kStopRetryDelay = absl::Milliseconds(10);
+constexpr int kMaxLiveRebuffers = 1024;
 
 std::int64_t SampleFlowId(std::uint32_t track_id,
                           const penumbra::EncodedSample& sample) {
@@ -903,6 +904,7 @@ void PlaybackStateMachine::AbortAndReset() {
   live_catchup_.rate = 1.0;
   live_catchup_.controller.reset();
   live_catchup_.config.reset();
+  live_catchup_.rebuffers = 0;
   description_ = {};
   default_start_position_.reset();
   default_start_position_seconds_.reset();
@@ -1184,6 +1186,7 @@ absl::Status PlaybackStateMachine::SetPlaybackRate(double rate) {
     return absl::OkStatus();
   }
   const double previous = playback_rate_;
+  const LiveCatchUp saved_catchup = live_catchup_;
   playback_rate_ = rate;
   live_catchup_.rate = 1.0;
   live_catchup_.controller.reset();
@@ -1191,8 +1194,10 @@ absl::Status PlaybackStateMachine::SetPlaybackRate(double rate) {
   absl::Status status = SyncPortRate();
   if (!status.ok()) {
     playback_rate_ = previous;
+    live_catchup_ = saved_catchup;
     return status;
   }
+  live_catchup_.following = false;
   Fire(MediaEventType::kRateChange);
   return absl::OkStatus();
 }
@@ -2130,6 +2135,7 @@ void PlaybackStateMachine::ApplyLiveCatchUpRate(double rate) {
   live_catchup_.supported = false;
   live_catchup_.controller.reset();
   live_catchup_.config.reset();
+  SyncPortRateOrFail();
 }
 
 void PlaybackStateMachine::UpdateLiveCatchUp() {
@@ -2173,8 +2179,16 @@ void PlaybackStateMachine::UpdateLiveCatchUp() {
   if (!live_catchup_.controller.has_value() ||
       !live_catchup_.config.has_value() ||
       !same(*live_catchup_.config, wanted)) {
+    const bool replaced = live_catchup_.controller.has_value();
     live_catchup_.config = wanted;
     live_catchup_.controller.emplace(wanted);
+    for (int i = 0; i < live_catchup_.rebuffers; ++i) {
+      live_catchup_.controller->OnRebuffer();
+    }
+    if (replaced && !SameRate(live_catchup_.rate, 1.0)) {
+      live_catchup_.rate = 1.0;
+      SyncPortRateOrFail();
+    }
   }
   const base::TimeTicks now = config_.clock->NowTicks();
   const absl::Duration since_edge =
@@ -2638,6 +2652,8 @@ void PlaybackStateMachine::OnPortState(const penumbra::StateChanged& change) {
       if (port_state_ == PortState::kPresenting) {
         port_state_ = PortState::kStarved;
         rebuffering_ = true;
+        live_catchup_.rebuffers =
+            std::min(live_catchup_.rebuffers + 1, kMaxLiveRebuffers);
         if (live_catchup_.controller.has_value()) {
           live_catchup_.controller->OnRebuffer();
         }

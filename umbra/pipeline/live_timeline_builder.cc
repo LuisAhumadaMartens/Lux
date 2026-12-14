@@ -51,6 +51,18 @@ LiveLatencyConfig ResolveLatencyConfig(
     config.target_latency_ms =
         *signals.target_segment_duration_ms * kTargetDurationsBehindEdge;
   }
+  if (signals.min_latency_ms.has_value()) {
+    config.min_latency_ms = *signals.min_latency_ms;
+  }
+  if (signals.max_latency_ms.has_value()) {
+    config.max_latency_ms = *signals.max_latency_ms;
+  }
+  if (signals.min_rate.has_value()) {
+    config.min_rate = *signals.min_rate;
+  }
+  if (signals.max_rate.has_value()) {
+    config.max_rate = *signals.max_rate;
+  }
   config.min_latency_ms =
       std::min(config.min_latency_ms, config.target_latency_ms);
   config.max_latency_ms =
