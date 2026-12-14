@@ -101,6 +101,10 @@ class ModelPresenter final : public Presenter {
     static_cast<void>(frame_rate);
   }
 
+  void SetDisplayRateMatch(DisplayRateMatch mode) override {
+    static_cast<void>(mode);
+  }
+
   void RequestRefresh(RefreshDemand demand) override { demand_ = demand; }
 
   [[nodiscard]] bool CanPresent() const override {

@@ -148,6 +148,18 @@ since = "0.1.0"
 description = "Signals the integrator's child-directed treatment choice. The default is `false`; Lux passes the flag through without interpreting or storing it."
 
 [[settings]]
+key = "ads.dash.alternative_mpd.enabled"
+type = "boolean"
+default = true
+unit = ""
+platforms = ["linux", "macos", "windows", "android", "google_tv", "ios", "ipados", "tvos", "web"]
+audience = "integrator"
+stability = "experimental"
+apply = "next_load"
+since = "0.1.0"
+description = "Schedules DASH Alternative MPD Replace events as server-guided ad breaks. The default is `true`; when `false`, the events stay in the metadata but no break is scheduled and the main content plays."
+
+[[settings]]
 key = "ads.interstitials.enabled"
 type = "boolean"
 default = true
@@ -184,6 +196,22 @@ stability = "experimental"
 apply = "live"
 since = "0.1.0"
 description = "How long a request for an HLS Interstitial asset list may take before the break is cancelled with a resume offset of 0, in milliseconds. The default is 5000 and the supported range is 1000 to 30000."
+
+[[settings]]
+key = "ads.interstitials.strategy"
+type = "enum"
+default = "in_place"
+values = [
+  { value = "in_place", description = "Play interstitial assets in the content pipeline, switching its source at the break." },
+  { value = "second_pipeline", description = "Play interstitial assets in a second pipeline where the platform has a second decoder, and in place elsewhere." },
+]
+unit = ""
+platforms = ["linux", "macos", "windows", "android", "google_tv", "ios", "ipados", "tvos", "web"]
+audience = "integrator"
+stability = "experimental"
+apply = "next_load"
+since = "0.1.0"
+description = "Selects how HLS Interstitial assets are played. The default is `in_place`, as ADR-0048 decides; `second_pipeline` falls back to `in_place` on platforms with one decoder."
 
 [[settings]]
 key = "ads.preload.enabled"

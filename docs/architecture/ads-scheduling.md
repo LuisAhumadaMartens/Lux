@@ -81,9 +81,51 @@ already carries. Empty values are omitted. The same function builds the
 requests for the list and for each asset in it.
 
 `ads.interstitials.asset_list_timeout_ms` bounds the request for the list. The
-default is 5000 ms and the range is 1000–30000 ms. The fetch, the pipeline
-strategy for playing the assets and the player integration are not part of the
-parser; they follow the interstitial playback design.
+default is 5000 ms and the range is 1000–30000 ms. The fetch and the player
+integration are not part of the parser; the next section describes the break
+session that drives them.
+
+## Interstitial playback
+
+`InterstitialSession` plays one scheduled interstitial. It holds no pipeline
+and does no input or output: the player feeds it the clock, the asset list
+response, asset progress, asset ends and failures, and the viewer's skip, and
+it returns `InterstitialEvent` values that say what to fetch, what to play and
+where to resume. The player owns the fetch, the decoder switch and the
+transition, so the same session serves every platform.
+
+A break with `X-ASSET-URI` plays that one asset. A break with `X-ASSET-LIST`
+first asks for the list, with the query parameters described earlier and with
+`_HLS_start_offset` when the viewer joins part way through, then plays the
+assets in order. A join offset skips whole assets and starts the next one at
+the remaining offset. When each asset starts, the session also names the next
+one so the player can preload it.
+
+Errors follow §D.5. A failed or timed-out asset list, a failed single asset or
+a break without exactly one asset source is cancelled and resumes at the
+break's start, a resume offset of 0. A failed asset inside a list is skipped
+and the next one plays. When the elapsed break time reaches `X-PLAYOUT-LIMIT`
+the break ends. A break that ends normally, by its limit or by a skip resumes
+at the scheduled resume point.
+
+The skip control is shown once the elapsed break time reaches its offset and
+hidden when its duration has passed; the events carry the label ID. A skip is
+only accepted while the control is shown. Every event carries the selected
+audio and text languages, and the player passes them on to the next break, so
+a choice made during one break holds for the ones after it.
+`InterstitialForSeek` returns the break whose range covers a seek target, so
+the player can replay it from the start.
+
+`ads.interstitials.strategy` chooses how assets reach the output. `in_place`,
+the default, appends the assets to the primary pipeline, as ADR-0048 chose
+first. `second_pipeline` plays them on a separate pipeline and is used only
+where the platform reports more than one concurrent decoder; elsewhere the
+session falls back to `in_place`. The setting applies at the next load.
+
+Snapping with `X-SNAP` and the `X-RESTRICT` rules wait for the snap
+primitives of #249. The player does not drive the session yet, so the fixture
+streams, the frame-capture checks for black frames and the API conformance
+cases remain open.
 
 ## SCTE-35 signals in DASH
 
@@ -124,8 +166,50 @@ presentation time. `AdBreaksFromScte35` turns the signals into breaks:
 A payload that fails to parse is skipped and the manifest is still accepted, so a stream with broken ad signalling
 plays its content. Events whose scheme is not an SCTE-35 scheme keep their earlier behaviour of becoming plain
 breaks with the event identifier. The `scte35_fuzzer` target covers the binary parser and the pairing, and the
-DASH MPD fuzzer corpus holds an MPD with both XML schemes. Wiring `emsg` boxes from the demuxer into the player,
-the Alternative MPD Replace event and the callback event beacons are not part of this change.
+DASH MPD fuzzer corpus holds an MPD with both XML schemes. Wiring `emsg` boxes from the demuxer into the player is
+not part of this change. The next section covers the Alternative MPD Replace event and the callback beacons.
+
+## Alternative MPD Replace in DASH
+
+Server-guided ad insertion in DASH uses the Alternative MPD Replace event from DASH 6th edition. An `EventStream`
+with the scheme `urn:mpeg:dash:event:alternativeMPD:replace:2025` marks each break, and its `ReplacePresentation`
+element names the ad MPD to fetch. The parser turns each event into a break that carries `alternative_mpd`:
+
+- `uri`, resolved against the MPD base.
+- `earliestResolutionTimeOffset`, `maxDuration` and `returnOffset` in the stream timescale, and `skipAfter` as an
+  `xs:duration`. An invalid value, such as a negative tick count, leaves the break without an ad URI and records
+  `invalid <name>` in `unsupported`, so the scheduler skips the break with a warning and the content plays.
+- `executeOnce` and `clip`, with `clip` defaulting to true.
+- The `RequestParam` of the event stream, which adds a query to the requests it names. With no
+  `includeInRequests`, it applies to segment requests only.
+- Attributes and child elements that Lux does not act on, such as `noJump` and `startWithOffset`, kept by name in
+  `unsupported` so callers can report them.
+
+`ExpandDashQueryTemplate` fills the query template as Annex I of the standard describes. `$querypart$` copies the
+query of the main MPD URL, `$query:name$` copies one parameter, `$$` is a dollar sign, and the
+`urn:mpeg:dash:state` identifiers ask the caller for `execution-delta` (seconds from the break start), `expected-
+duration` (seconds left, or -1 when unknown) and `execution-count`. The session asks for these values for its own
+break only, so the parameters of other breaks stay empty.
+
+The ad server answers with a list MPD (`type="list"`). `ParseDashListMpd` reads each Period with an `ImportedMPD`,
+its duration and `earliestResolutionTimeOffset`, and the callback events of that Period. A Period without an
+`ImportedMPD` is skipped with a warning. `InterstitialAssetListFromDashList` turns the list into the asset list the
+break session already plays, so the HLS and DASH breaks share one state machine:
+
+- `ScheduleAlternativeMpdBreaks` places each break, starts a break the viewer joined part way through at the join,
+  honours `executeOnce` and resumes at `returnOffset`, the event end or `maxDuration`, in that order.
+- The session requests the list MPD with the expanded query, starts at the execution delta and limits playback to
+  `maxDuration`, clipped to the event duration when `clip` is true. A `skipAfter` value shows the skip control.
+- A failed list request cancels the break and the main content plays on.
+
+Events with the scheme `urn:mpeg:dash:event:callback:2015` are beacons. Their text is a URL, and
+`DashCallbackTracker` returns each one once when playback passes its time, with the `callback` request parameters
+added. A seek backwards makes them due again.
+
+The `ads.dash.alternative_mpd.enabled` setting turns scheduling of these breaks off. The livesim2 SGAI stream is the
+reference: the fixtures `livesim2-sgai.mpd` and `livesim2-sgai-list.mpd` were captured from it unchanged, including
+its 1970 availability start time. Wiring the session into the player and Alternative MPD Insert are left for later
+changes.
 
 The scheduler is deterministic: callers pass media-clock times into content
 notifications and `Tick()`. No wall clock or platform header is used.

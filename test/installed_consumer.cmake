@@ -21,6 +21,7 @@ set(_configure
   "-DLUX_BUILD_ADS=${LUX_BUILD_ADS}"
   "-DLUX_EXPECT_PORT=${LUX_PORT}"
   "-DLUX_LAYERING_ALLOWLIST=${LUX_LAYERING_ALLOWLIST}"
+  "-DLUX_PLAYBACK_FIXTURE=${LUX_PLAYBACK_FIXTURE}"
   -DCMAKE_FIND_USE_PACKAGE_REGISTRY=OFF
   -DCMAKE_FIND_USE_SYSTEM_PACKAGE_REGISTRY=OFF)
 set(_build
@@ -97,6 +98,9 @@ if(DEFINED LUX_REFERENCE_DOXYFILE)
   separate_arguments(_reference_inputs UNIX_COMMAND "${_reference_inputs}")
   if(NOT LUX_BUILD_ADS)
     list(REMOVE_ITEM _reference_inputs umbra/ads/include)
+  endif()
+  if(NOT LUX_BUILD_UI OR NOT LUX_PORT STREQUAL "desktop")
+    list(REMOVE_ITEM _reference_inputs antumbra/desktop_ui/include)
   endif()
   set(_reference_headers "")
   foreach(_input IN LISTS _reference_inputs)

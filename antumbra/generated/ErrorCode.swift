@@ -34,4 +34,5 @@ public enum ErrorCode: Int {
   case settingsInvalid = 8001
   case playerCancelled = 8002
   case playerInternal = 8003
+  case liveBehindWindow = 8004
 }

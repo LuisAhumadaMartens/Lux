@@ -298,7 +298,7 @@ TEST(PngDecoderTest, SurvivesMutationsWithValidChecksums) {
     }
     position += 12 + length;
   }
-  ASSERT_FALSE(zlib.empty());
+  ASSERT_GT(zlib.size(), 2U);
   std::uint32_t state = 99;
   const auto next = [&state] {
     state = (state * 1664525U) + 1013904223U;
@@ -310,7 +310,7 @@ TEST(PngDecoderTest, SurvivesMutationsWithValidChecksums) {
   spec.colour_type = 6;
   for (int round = 0; round < 3000; ++round) {
     auto mutated = zlib;
-    mutated[2 + (next() % (mutated.size() - 2))] ^=
+    mutated.at(2 + (next() % (mutated.size() - 2))) ^=
         static_cast<std::uint8_t>(1U << (next() % 8));
     spec.zlib = mutated;
     static_cast<void>(DecodePng(Build(spec)));

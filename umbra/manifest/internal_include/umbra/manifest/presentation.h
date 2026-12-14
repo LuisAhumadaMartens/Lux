@@ -9,6 +9,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <variant>
 #include <vector>
 
@@ -403,6 +404,42 @@ struct HlsInterstitial {
                          const HlsInterstitial&) = default;
 };
 
+struct DashRequestParam {
+  std::string query_template;
+  bool use_mpd_url_query = false;
+  std::vector<std::string> include_in_requests;
+
+  [[nodiscard]] bool AppliesTo(std::string_view request) const;
+
+  friend bool operator==(const DashRequestParam&,
+                         const DashRequestParam&) = default;
+};
+
+struct DashAlternativeMpdReplace {
+  std::string uri;
+  std::optional<penumbra::TimeDelta> earliest_resolution_offset;
+  std::optional<penumbra::TimeDelta> max_duration;
+  std::optional<penumbra::TimeDelta> return_offset;
+  std::optional<penumbra::TimeDelta> skip_after;
+  bool execute_once = false;
+  bool clip = true;
+  std::optional<DashRequestParam> request_param;
+  std::vector<std::string> unsupported;
+
+  friend bool operator==(const DashAlternativeMpdReplace&,
+                         const DashAlternativeMpdReplace&) = default;
+};
+
+struct DashCallbackEvent {
+  std::string id;
+  penumbra::MediaTime time = penumbra::MediaTime::Unknown();
+  std::string uri;
+  std::optional<DashRequestParam> request_param;
+
+  friend bool operator==(const DashCallbackEvent&,
+                         const DashCallbackEvent&) = default;
+};
+
 struct AdBreak {
   std::string id;
   penumbra::MediaTime start;
@@ -410,6 +447,7 @@ struct AdBreak {
   std::optional<penumbra::TimeDelta> resume_offset;
   std::optional<penumbra::TimeDelta> playout_limit;
   std::optional<HlsInterstitial> interstitial;
+  std::optional<DashAlternativeMpdReplace> alternative_mpd;
 
   friend bool operator==(const AdBreak&, const AdBreak&) = default;
 };
@@ -450,6 +488,7 @@ struct Presentation {
   std::optional<DashPresentationExtension> dash_extension;
   std::vector<std::shared_ptr<const Period>> periods;
   std::vector<AdBreak> ad_breaks;
+  std::vector<DashCallbackEvent> dash_callbacks;
   std::optional<HlsPresentationExtension> hls;
   std::optional<bool> hls_strict_date_ranges;
   std::uint64_t generation = 0;

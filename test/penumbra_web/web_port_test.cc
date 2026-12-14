@@ -211,6 +211,16 @@ TEST_F(WebPortTest, ReportsOneMediaElement) {
   EXPECT_EQ(limits->truncation_guard, TimeDelta::FromSeconds(1));
 }
 
+TEST_F(WebPortTest, ReportsTheBrowserMemoryEstimate) {
+  EXPECT_EQ(port_->GetDeviceMemorySignals(), DeviceMemorySignals{});
+  WebPortOptions options;
+  options.now = [] { return absl::ZeroDuration(); };
+  options.device_memory.device_memory_gib = 0.5;
+  auto created = CreateWebPort(std::move(options));
+  ASSERT_TRUE(created.ok());
+  EXPECT_EQ((*created)->GetDeviceMemorySignals().device_memory_gib, 0.5);
+}
+
 TEST_F(WebPortTest, NeedsAClockToBeCreated) {
   EXPECT_EQ(CreateWebPort({}).status().code(),
             absl::StatusCode::kInvalidArgument);
@@ -245,15 +255,16 @@ TEST_F(WebPortTest, QueriesWithoutACodecStringUseTheBareType) {
 }
 
 TEST_F(WebPortTest, RejectsCodecsTheMuxerCannotCarry) {
-  for (const CodecId codec : {CodecId::kMp3, CodecId::kVp8, CodecId::kVorbis,
-                              CodecId::kTheora, CodecId::kUnknown}) {
+  for (const CodecId codec :
+       {CodecId::kVp8, CodecId::kVorbis, CodecId::kTheora, CodecId::kUnknown}) {
     StreamConfig audio = AudioConfig();
     audio.info.codec = codec;
     EXPECT_FALSE(port_->QueryDecoding(Request(audio))->supported);
   }
-  for (const CodecId codec : {CodecId::kH264, CodecId::kHevc, CodecId::kVp9,
-                              CodecId::kAv1, CodecId::kAac, CodecId::kOpus,
-                              CodecId::kAc3, CodecId::kEac3, CodecId::kFlac}) {
+  for (const CodecId codec :
+       {CodecId::kH264, CodecId::kHevc, CodecId::kVp9, CodecId::kAv1,
+        CodecId::kAac, CodecId::kOpus, CodecId::kAc3, CodecId::kEac3,
+        CodecId::kFlac, CodecId::kMp3}) {
     StreamConfig audio = AudioConfig();
     audio.info.codec = codec;
     EXPECT_TRUE(port_->QueryDecoding(Request(audio))->supported);
@@ -294,9 +305,9 @@ TEST_F(WebPortTest, ChangeTypeFollowsTheBrowser) {
   source_.unsupported_types.insert("video/mp4; codecs=\"hvc1.1.6.L93.B0\"");
   EXPECT_FALSE(*port_->CanChangeType(VideoConfig(), other));
   EXPECT_FALSE(*port_->CanChangeType(VideoConfig(), AudioConfig()));
-  StreamConfig mp3 = AudioConfig();
-  mp3.info.codec = CodecId::kMp3;
-  EXPECT_FALSE(*port_->CanChangeType(AudioConfig(), mp3));
+  StreamConfig vorbis = AudioConfig();
+  vorbis.info.codec = CodecId::kVorbis;
+  EXPECT_FALSE(*port_->CanChangeType(AudioConfig(), vorbis));
 }
 
 TEST_F(WebPortTest, PlayersNeedAControlRunner) {

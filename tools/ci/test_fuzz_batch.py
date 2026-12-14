@@ -1,4 +1,5 @@
 import json
+import os
 import pathlib
 import stat
 import tempfile
@@ -49,6 +50,18 @@ class SelectTargetsTest(unittest.TestCase):
                 self.assertEqual(
                     fuzz_batch.select_targets(INVENTORY, TARGETS, [path]),
                     sorted(TARGETS))
+
+    def test_the_shared_demux_harness_selects_everything(self):
+        self.assertEqual(
+            fuzz_batch.select_targets(
+                INVENTORY, TARGETS, ["test/fuzz/demux_fuzz_support.h"]),
+            sorted(TARGETS))
+
+    def test_a_header_in_an_include_directory_selects_everything(self):
+        selected = fuzz_batch.select_targets(
+            INVENTORY, TARGETS,
+            ["umbra/base/internal_include/umbra/base/byte_reader.h"])
+        self.assertEqual(selected, sorted(TARGETS))
 
     def test_unrelated_changes_select_nothing(self):
         self.assertEqual(
@@ -185,6 +198,32 @@ class FakeFuzzerTest(unittest.TestCase):
             self.assertEqual(fuzz_batch.collect_findings(
                 [result], root / "reports"), [])
 
+    def test_a_relative_report_directory_gives_an_absolute_profile_path(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = pathlib.Path(temp).resolve()
+            executable = self.fuzzer(root, (
+                'for argument in "$@"; do\n'
+                '  case "$argument" in -*) ;; *) store="$argument"; break;;\n'
+                '  esac\n'
+                'done\n'
+                'echo "$LLVM_PROFILE_FILE" > "$store/profile"\n'
+                'exit 0\n'))
+            spec = {"executable": str(executable), "corpus": [], "dict": None}
+            arguments = fuzz_batch.parse_arguments(
+                ["--build-dir", str(root), "--store", str(root / "store"),
+                 "--report-dir", "reports", "--seconds", "3"])
+            previous = pathlib.Path.cwd()
+            os.chdir(root)
+            try:
+                fuzz_batch.run_target(
+                    "demo_fuzzer", spec, arguments, (1024, 10))
+            finally:
+                os.chdir(previous)
+            recorded = (root / "store" / "demo_fuzzer" / "profile").read_text(
+                encoding="utf-8").strip()
+            self.assertTrue(pathlib.Path(recorded).is_absolute(), recorded)
+            self.assertTrue(recorded.startswith(str(root / "reports")))
+
 
 class CoverageTest(unittest.TestCase):
     def test_modules_aggregate_their_files(self):
@@ -225,8 +264,9 @@ class IssueTest(unittest.TestCase):
         def run(arguments, check=True):
             calls.append(arguments)
             if arguments[:2] == ["issue", "list"]:
-                return Done(json.dumps([{"title": title}
-                                        for title in existing]))
+                return Done(json.dumps([
+                    {"number": index + 1, "title": title, "body": body}
+                    for index, (title, body) in enumerate(existing)]))
             return Done()
 
         return run, calls
@@ -249,10 +289,30 @@ class IssueTest(unittest.TestCase):
         self.assertIn("fuzz-crash", create[0])
 
     def test_a_finding_with_an_open_issue_is_not_repeated(self):
-        run, calls = self.runner(["Fuzz finding: crash in ts_psi_fuzzer"])
+        body = fuzz_issues.issue_body(self.FINDING, "https://example/run/0")
+        run, calls = self.runner(
+            [("Fuzz finding: crash in ts_psi_fuzzer", body)])
         created = fuzz_issues.file_issues(
             [self.FINDING], "owner/repo", "https://example/run/1", run)
         self.assertEqual(created, [])
+        self.assertFalse([call for call in calls
+                          if call[:2] in (["issue", "create"],
+                                          ["issue", "comment"])])
+
+    def test_an_unseen_checksum_is_added_to_the_open_issue(self):
+        body = fuzz_issues.issue_body(self.FINDING, "https://example/run/0")
+        run, calls = self.runner(
+            [("Fuzz finding: crash in ts_psi_fuzzer", body)])
+        second = {**self.FINDING, "reproducers": [
+            {"file": "crash-2", "sha256": "a" * 64}]}
+        created = fuzz_issues.file_issues(
+            [second], "owner/repo", "https://example/run/1", run)
+        self.assertEqual(created, [])
+        comment = [call for call in calls if call[:2] == ["issue", "comment"]]
+        self.assertEqual(len(comment), 1)
+        self.assertEqual(comment[0][2], "1")
+        self.assertIn("a" * 64, comment[0][-1])
+        self.assertIn("https://example/run/1", comment[0][-1])
         self.assertFalse([call for call in calls
                           if call[:2] == ["issue", "create"]])
 

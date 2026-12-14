@@ -54,7 +54,7 @@ web port registers only `http` and `https`.
    that points to the credential callback.
 3. Find the scheme's provider. A scheme without one fails with `NetworkSchemeUnsupported` (1004), whose message
    and context name the scheme and the platform (`ResolveOptions::platform`), for example
-   `rtmp://` on desktop before #231 registers a provider.
+   `rtsp://` on desktop before #232 registers a provider.
 4. Reject SubRip. `srt://` always selects the SRT provider. A `.srt` path over `http`, `https` or `file`
    is a SubRip subtitle file, valid only as a text track (#134), and fails with `SourceTypeUnsupported` (3002)
    and a message that points to text tracks. An explicit type hint skips this check, because an explicit
@@ -170,6 +170,7 @@ error, once.
 | Queue | Arriving chunks are queued as `SharedBytes`. A read that fits in one chunk is served as a slice without copying; a read that spans chunks is joined once. |
 | Sequential reads | Served from the queue. Bytes before the offset are discarded. |
 | Seeks | A seekable source reopens the stream at the new offset when the offset is behind the queue or more than `skip_forward_bytes` (64 KiB) ahead of it. A smaller forward gap is read and discarded instead, so a short seek does not cost a new connection. A source that is not seekable accepts only the next sequential offset. |
+| Size | `DataSourceInfo::size` is the size that the most recent stream reported. When a reopened stream reports another size than the stream before it, the new size replaces the old one, because the bytes that follow come from the new response. A reopened stream that reports no size leaves the size as it was. A first response that declares a `Content-Length` shorter than its body therefore stops limiting the source as soon as a later request reports the real size. The seekability, the content type and the final URL stay those of the first stream. |
 | Flow control | When the queue holds `pause_threshold_bytes` (256 KiB) and no read waits, the source calls `Pause` on the stream. It calls `Resume` when a read waits or the queue drops below half the threshold. Because the buffered reader stops reading once its window is full, a progressive download pauses at the read-ahead limit. |
 | Errors | A stream error fails the waiting read once. The next read that needs data beyond the queue reopens the stream at that offset on a seekable source. An error without an ErrorDetail is mapped by its canonical code: `kNotFound` to `SourceNotFound` (1006), `kPermissionDenied` to `SourceAccessDenied` (1007), `kInvalidArgument` and `kFailedPrecondition` to `SourceNotReadable` (1008), `kDeadlineExceeded` to `NetworkTimeout` (1001) and anything else to `SourceReadFailed` (1009). An error that already carries an ErrorDetail passes through unchanged. |
 
@@ -291,6 +292,9 @@ asking once the window is full, which is where #75 pauses the transport (ADR-002
 - A read behind the buffered window restarts the source at that offset for a seekable source and fails with
   `kOutOfRange` for a live one. A read far ahead of the window restarts a seekable source and otherwise reads
   forward, discarding.
+- The end of the source is the place where a short read ended, or else the size that the data source reports at
+  that moment. The reader does not keep a copy of the size from the time it was created, so it follows a size
+  that a reopened stream corrects.
 - A failure of a read-ahead fetch is held until the next read that needs data, delivered once, and then a retry
   is allowed, so Umbra's recovery ladder (ADR-0018) stays the only retry policy.
 - Results are delivered through the task runner, never inline, and the reader holds no references that a queued
@@ -350,6 +354,47 @@ runs in the desktop port), RTCP, FEC, and the Windows desktop port (Windows buil
 integrators need the `com.apple.developer.networking.multicast` entitlement, which Apple grants on request, and the
 local-network privacy prompt applies to unicast LAN sources as well. Android needs the multicast lock while a
 multicast source plays. Both belong to the Android and Apple ports.
+
+## RTMP sources
+
+`RtmpByteStreamProvider` in `penumbra/desktop` (target `penumbra::desktop_rtmp`) is the desktop `ByteStreamProvider`
+for `rtmp://` and `rtmps://`, playback only. It runs the sans-I/O play client from `penumbra/protocol` (see
+[live protocol components](live-protocol-sources.md#rtmp-play-client)) on one worker thread and delivers the FLV that
+the client writes as a non-seekable `ByteStream` of `video/x-flv`. `SourceRouter` hands it to `ProgressiveSource`,
+which sniffs the FLV signature and picks the demuxer exactly as for a local file.
+
+| URL | Meaning |
+| --- | --- |
+| `rtmp://host/app/stream` | Play `stream` from application `app` on port 1935. |
+| `rtmps://host/app/stream` | The same over TLS on port 443. |
+| `rtmp://host:1936/app/a/b?token=1` | Another port. Everything after the application is the stream name, query included. |
+| `rtmp://[::1]/app/stream` | IPv6 hosts are written in brackets. |
+
+`Open` validates the URL and returns at once; resolution, connection, TLS and the RTMP handshake all run on the worker,
+so a refused connection, a failed certificate check or a missing stream arrives as `OnError`. `OnOpen` fires when the
+server confirms `NetStream.Play.Start`, which is also the end of the connect timeout.
+
+- **Timeout.** `DesktopPortOptions::rtmp_connect_timeout_ms` mirrors `network.rtmp.connect_timeout_ms` (default
+  10 s). One budget covers address lookup, the TCP connect, the TLS handshake, the RTMP handshake, `connect`,
+  `createStream` and `play`; it expires with `kDeadlineExceeded`. Once playback has started there is no timeout, because
+  a live stream can be silent. The Umbra settings store does not yet feed that port option, as for HTTP and UDP.
+- **Errors** map to status codes without echoing the URL: an unreachable host or a connection that closes before playback
+  is `kUnavailable`, `NetStream.Play.StreamNotFound` and `BadName` are `kNotFound`, `NetConnection.Connect.Rejected`
+  and `InvalidApp` are `kPermissionDenied`, and malformed server data is `kDataLoss`.
+- **Authentication.** RTMP has no standard credential exchange that the provider implements, so a request that carries a
+  credential, including `user:pass@` in the URL, fails with `kInvalidArgument` instead of sending it nowhere. Put a
+  token in the stream name's query, which servers such as nginx-rtmp and Wowza read.
+- **TLS and connecting.** Both `rtmp` and `rtmps` open their connection with libcurl in connect-only mode, the same
+  network stack as the HTTP transport ([ADR-0026](../adr/0026-network-stack-and-http-transport.md)), so address lookup, the TCP connect,
+  the TLS handshake, the certificate chain and host name (or IP address) checks, and the trust store behave exactly as for
+  `https`, with no TLS code of Lux's own and no new dependency or licence. `CurlTransportOptions::ca_bundle_path`
+  (`--ca-bundle`) replaces the bundle. There is no switch that turns verification off, and proxy environment variables are
+  ignored. The socket is then read and written through `curl_easy_recv` and `curl_easy_send`. A cancel during the connect
+  phase takes effect at libcurl's next progress callback, within about a second.
+- **Flow control.** `Pause` stops reading, so TCP back-pressure slows the server and nothing queues in memory. The
+  client still sends acknowledgements and ping replies.
+- **Statistics.** `RtmpByteStream::Statistics` reports the protocol counters (bytes, chunks, messages, tags,
+  acknowledgements), whether playback started and the bytes delivered.
 
 ## Follow-ups
 

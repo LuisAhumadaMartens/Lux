@@ -18,6 +18,15 @@ SUITE_PREFIXES = (
     ("api_conformance", "api"),
 )
 WEB_PLATFORMS = {"darwin": "Web, desktop", "android": "Web, Android"}
+PLAYBACK_RUNNERS = ("desktop_playback", "dash_playback")
+PROGRESSIVE_FEATURES = {
+    "mp4": "Progressive MP4 / fMP4",
+    "mov": "Progressive MP4 / fMP4",
+    "mpegts": "Progressive MPEG-TS",
+    "webm": "Progressive WebM / MKV",
+    "matroska": "Progressive WebM / MKV",
+}
+PROTOCOL_FEATURES = {"hls": "HLS (TS, fMP4/CMAF)", "dash": "DASH"}
 RUN_URL = generate.WEB_RUNS
 COMMIT = re.compile(r"[0-9a-f]{40}")
 TIMESTAMP = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
@@ -70,7 +79,27 @@ def failure_reason(case):
     return None
 
 
-def from_junit(path, *, commit, created, run, platform, environment, versions):
+def manifest_features(entries):
+    features = {}
+    for entry in entries:
+        protocol = entry.get("protocol")
+        if protocol == "progressive":
+            feature = PROGRESSIVE_FEATURES.get(entry.get("container"))
+        else:
+            feature = PROTOCOL_FEATURES.get(protocol)
+        if feature is not None:
+            features[entry["id"]] = feature
+    return features
+
+
+def case_feature(name, features):
+    parts = name.split(".")
+    if len(parts) < 3 or parts[0] != "conformance" or parts[1] not in PLAYBACK_RUNNERS:
+        return None
+    return features.get(parts[2])
+
+
+def from_junit(path, *, commit, created, run, platform, environment, versions, features=None):
     root = ElementTree.parse(path).getroot()
     by_suite = {}
     for case in root.iter("testcase"):
@@ -79,6 +108,9 @@ def from_junit(path, *, commit, created, run, platform, environment, versions):
         if suite is None:
             continue
         entry = {"id": name, "status": junit_status(case), "evidence": run["url"]}
+        feature = case_feature(name, features or {})
+        if feature is not None:
+            entry["feature"] = feature
         reason = failure_reason(case)
         if reason:
             entry["reason"] = reason
@@ -162,11 +194,18 @@ def validate(result, platforms):
             raise ResultError(f"{case['id']}: evidence must be an https URL")
         if "reason" in case and (not isinstance(case["reason"], str) or not case["reason"]):
             raise ResultError(f"{case['id']}: empty reason")
+        if "feature" in case and (not isinstance(case["feature"], str) or not case["feature"]):
+            raise ResultError(f"{case['id']}: empty feature")
     return result
 
 
 def platform_names(matrix):
     return {platform["name"] for platform in matrix["platforms"]}
+
+
+def result_identity(result):
+    return (result["commit"], result["platform"], result["suite"],
+            json.dumps(result["environment"], sort_keys=True))
 
 
 def load_results(root, platforms):
@@ -180,8 +219,7 @@ def load_results(root, platforms):
                 validate(result, platforms)
             except ResultError as error:
                 raise ResultError(f"{path}: {error}") from error
-            identity = (result["commit"], result["platform"], result["suite"],
-                        json.dumps(result["environment"], sort_keys=True))
+            identity = result_identity(result)
             if identity in seen:
                 raise ResultError(f"{path}: duplicate result for {identity[1]} {identity[2]} at {identity[0]}")
             seen.add(identity)
