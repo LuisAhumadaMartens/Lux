@@ -26,7 +26,7 @@ function* paragraphs(element) {
 function appendRuns(element, runs) {
   if (element.kind === "br") {
     runs.push({ key: "break", text: "" });
-  } else if (element.text) {
+  } else if (element.text && style(element, "visibility") !== "hidden") {
     const flags = [
       style(element, "fontWeight") === "bold" ? "b" : "-",
       ["italic", "oblique"].includes(style(element, "fontStyle")) ? "i" : "-",
