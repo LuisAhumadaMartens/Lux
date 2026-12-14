@@ -101,6 +101,15 @@
       ]
     },
     {
+      "name": "FLV tags, script data and enhanced codec records",
+      "sources": [
+        "umbra/demux/flv_*.cc"
+      ],
+      "targets": [
+        "flv_demuxer_fuzzer"
+      ]
+    },
+    {
       "name": "CEA-608 and CEA-708 captions",
       "sources": [
         "umbra/text/cea_decoder.cc",
