@@ -58,11 +58,11 @@ target_include_directories(umbra_player_unittests PRIVATE
   "${PROJECT_SOURCE_DIR}/umbra/text/internal_include")
 target_compile_definitions(umbra_player_unittests PRIVATE
   LUX_ROUTER_FIXTURE_DIR="${PROJECT_SOURCE_DIR}/test/umbra/manifest/fixtures"
-  LUX_ADAPTIVE_FIXTURE_DIR="${PROJECT_SOURCE_DIR}/test/umbra/demux/fixtures")
+  LUX_ADAPTIVE_FIXTURE_DIR="${PROJECT_SOURCE_DIR}/test/umbra/demux/fixtures"
+  LUX_PROGRESSIVE_FIXTURE_DIR="${PROJECT_SOURCE_DIR}/test/umbra/demux/fixtures")
 if(LUX_PORT STREQUAL "desktop")
   target_compile_definitions(umbra_player_unittests PRIVATE
-    LUX_PLAYER_DESKTOP_E2E=1
-    LUX_PROGRESSIVE_FIXTURE_DIR="${PROJECT_SOURCE_DIR}/test/umbra/demux/fixtures")
+    LUX_PLAYER_DESKTOP_E2E=1)
 endif()
 lux_target_options(umbra_player_unittests)
 lux_disable_exceptions(umbra_player_unittests)

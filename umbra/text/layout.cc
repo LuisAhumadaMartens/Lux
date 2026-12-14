@@ -37,19 +37,19 @@ struct LineDeleter {
 };
 
 std::size_t CodePointLength(std::string_view text, std::size_t offset) {
-  constexpr unsigned char kTwoByteMask = 0xE0;
-  constexpr unsigned char kTwoByteLead = 0xC0;
+  constexpr unsigned char kTwoByteFirst = 0xC2;
+  constexpr unsigned char kTwoByteLast = 0xDF;
   constexpr unsigned char kThreeByteMask = 0xF0;
   constexpr unsigned char kThreeByteLead = 0xE0;
-  constexpr unsigned char kFourByteMask = 0xF8;
-  constexpr unsigned char kFourByteLead = 0xF0;
+  constexpr unsigned char kFourByteFirst = 0xF0;
+  constexpr unsigned char kFourByteLast = 0xF4;
   const auto lead = static_cast<unsigned char>(text[offset]);
   std::size_t length = 1;
-  if ((lead & kTwoByteMask) == kTwoByteLead) {
+  if (lead >= kTwoByteFirst && lead <= kTwoByteLast) {
     length = 2;
   } else if ((lead & kThreeByteMask) == kThreeByteLead) {
     length = 3;
-  } else if ((lead & kFourByteMask) == kFourByteLead) {
+  } else if (lead >= kFourByteFirst && lead <= kFourByteLast) {
     length = 4;
   }
   return std::min(length, text.size() - offset);
