@@ -293,6 +293,16 @@
       "targets": [
         "png_decoder_fuzzer"
       ]
+    },
+    {
+      "name": "UDP and RTP source URLs, RTP headers and sequence reordering",
+      "sources": [
+        "penumbra/desktop/rtp_packet.cc",
+        "penumbra/desktop/udp_byte_stream_provider.cc"
+      ],
+      "targets": [
+        "udp_rtp_fuzzer"
+      ]
     }
   ],
   "exemptions": [
