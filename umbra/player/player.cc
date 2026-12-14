@@ -41,6 +41,7 @@
 #include "umbra/pipeline/buffer_manager.h"
 #include "umbra/pipeline/cmcd_options.h"
 #include "umbra/pipeline/event_queue.h"
+#include "umbra/pipeline/live_timeline_builder.h"
 #include "umbra/pipeline/media_events.h"
 #include "umbra/pipeline/playback_state_machine.h"
 #include "umbra/pipeline/sample_source.h"
@@ -270,6 +271,8 @@ EventType ToEventType(pipeline::MediaEventType type) {
       return EventType::kTextTrackRemove;
     case MediaEventType::kTextTracksChange:
       return EventType::kTextTracksChange;
+    case MediaEventType::kLiveEdgeChange:
+      return EventType::kLiveEdgeChange;
   }
   return EventType::kError;
 }
@@ -443,6 +446,9 @@ void Deliver(const pipeline::MediaEvent& event, const Registry& registry,
       break;
     case MediaEventType::kTextTracksChange:
       NotifyPlain<TextTracksChangeEvent>(registry, event, alive);
+      break;
+    case MediaEventType::kLiveEdgeChange:
+      NotifyPlain<LiveEdgeChangeEvent>(registry, event, alive);
       break;
   }
 }
@@ -774,6 +780,7 @@ class Player::Impl {
              settings.Get(settings::kPlaybackSyncFrameDropLatenessPercent)),
          .audio_offset_ms = static_cast<std::int32_t>(
              settings.Get(settings::kPlaybackSyncAudioOffsetMs))});
+    machine_.SetLivePolicy(pipeline::ReadLivePolicy(settings));
     machine_.SetDisplaySettings(
         ToDisplaySettings(settings.Get(settings::kPlaybackDisplayRateMatch)));
     if (!src_set_) {
@@ -1639,6 +1646,28 @@ double Player::duration() const {
 TimeRanges Player::buffered() const { return impl_->Buffered(); }
 
 TimeRanges Player::seekable() const { return impl_->Seekable(); }
+
+bool Player::SeekToLive() { return impl_->Machine().SeekToLive().ok(); }
+
+bool Player::is_at_live_edge() const { return impl_->Machine().IsAtLiveEdge(); }
+
+std::optional<double> Player::live_latency() const {
+  const std::optional<penumbra::TimeDelta> latency =
+      impl_->Machine().LiveLatency();
+  if (!latency.has_value()) {
+    return std::nullopt;
+  }
+  return static_cast<double>(latency->InMicroseconds()) / 1'000'000.0;
+}
+
+std::optional<double> Player::target_latency() const {
+  const std::optional<penumbra::TimeDelta> latency =
+      impl_->Machine().TargetLatency();
+  if (!latency.has_value()) {
+    return std::nullopt;
+  }
+  return static_cast<double>(latency->InMicroseconds()) / 1'000'000.0;
+}
 
 std::optional<std::chrono::system_clock::time_point> Player::GetStartDate()
     const {

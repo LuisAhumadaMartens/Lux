@@ -208,5 +208,11 @@
     "name": "PlayerInternal",
     "category": "player",
     "mediaError": 3
+  },
+  {
+    "code": 8004,
+    "name": "LiveBehindWindow",
+    "category": "player",
+    "mediaError": 2
   }
 ]
