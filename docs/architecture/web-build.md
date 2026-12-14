@@ -190,10 +190,14 @@ and [#263](https://github.com/LuisAhumadaMartens/lux/issues/263). The byte limit
 
 ## Release optimisation experiments
 
-The release presets use `-O3` with SIMD by default. Both compile the ASS, TTML and HLS parsers and text track
-routing with `-Oz`. Adaptive playback uses `-Os`. These settings keep the compressed modules within their byte limits.
+The release presets use `-Oz` with SIMD to keep the WebCodecs reference player within the module size
+budgets. Both compile `umbra/pipeline/adaptive_source.cc` with `-Os`. With the player wired in, the
+single-threaded bundle measured 2,139,541 raw, 891,555 gzip and 699,840 Brotli bytes on macOS arm64 with
+Emscripten 6.0.13, and the threaded bundle 2,159,503, 895,092 and 703,386. The JavaScript glue measured 35,439 and
+47,917 raw bytes. Every limit keeps the value it had for the `-O3` build. The module limits can be rebased about 2%
+above the first Linux runner measurement of the `-Oz` build.
 
-The experiment rebuilt the single-threaded `lux_web_bindings` target
+The experiment below rebuilt the single-threaded `lux_web_bindings` target from an `-O3` baseline
 at `91e3932949b5` on macOS arm64 (Apple M5 Max) with Emscripten 6.0.13. Each candidate started from the same
 release configuration. The vcpkg dependencies kept their release defaults.
 

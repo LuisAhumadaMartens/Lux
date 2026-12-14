@@ -1035,8 +1035,17 @@ class Painter {
     list_.FillRoundedRect(control.hit, style_.button_radius,
                           Scaled(colours.background, alpha));
     const float icon_alpha = disabled ? alpha * style_.disabled_opacity : alpha;
-    list_.DrawIcon(control.icon, control.icon_id,
-                   Scaled(colours.foreground, icon_alpha));
+    if (control.label.has_value()) {
+      const bool at_edge = view_model_->seek_bar.at_live_edge;
+      const Rgba& dot = at_edge ? style_.accent : style_.text_secondary;
+      list_.DrawIcon(control.icon, control.icon_id, Scaled(dot, icon_alpha));
+      PaintText(control.label->shaped, control.label->origin,
+                control.label->font_size,
+                Scaled(colours.foreground, icon_alpha));
+    } else {
+      list_.DrawIcon(control.icon, control.icon_id,
+                     Scaled(colours.foreground, icon_alpha));
+    }
     if (Focused(control.id)) {
       PaintRing(control.hit, style_.button_radius);
     }

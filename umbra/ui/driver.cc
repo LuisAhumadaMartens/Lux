@@ -136,6 +136,7 @@ void UiDriver::OnPlayerSignal(PlayerSignal signal) {
       break;
     }
     case PlayerSignal::kDurationChange:
+    case PlayerSignal::kLiveEdgeChange:
     case PlayerSignal::kVolumeChange:
       SyncMedia(player_.Sample());
       break;
@@ -224,6 +225,8 @@ void UiDriver::Apply(SequencedEffect sequenced) {
     player_.SetMuted(muted->muted);
   } else if (const auto* timer = std::get_if<StartTimer>(&sequenced.effect)) {
     ArmTimer(*timer);
+  } else if (std::holds_alternative<PlayerSeekToLive>(sequenced.effect)) {
+    static_cast<void>(player_.SeekToLive());
   } else if (std::holds_alternative<PlayerToggleCaptions>(sequenced.effect)) {
     ToggleCaptions();
   } else if (std::holds_alternative<MenuChoice>(sequenced.effect)) {
@@ -300,6 +303,10 @@ void UiDriver::SyncMedia(const PlayerSample& sample) {
     sent_.live = sample.live;
     Dispatch(EngineEvent{DurationChanged{.duration_us = sample.duration_us,
                                          .live = sample.live}});
+  }
+  if (sample.live && (first || sent_.at_live_edge != sample.at_live_edge)) {
+    sent_.at_live_edge = sample.at_live_edge;
+    Dispatch(EngineEvent{LiveEdgeChanged{.at_live_edge = sample.at_live_edge}});
   }
   if (first || sent_.volume != sample.volume || sent_.muted != sample.muted) {
     sent_.volume = sample.volume;

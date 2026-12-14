@@ -73,6 +73,20 @@
           }
         },
         {
+          "control_id": 8,
+          "name": "live",
+          "kind": "button",
+          "role": "button",
+          "slot": "leading",
+          "visible": false,
+          "enabled": false,
+          "focusable": false,
+          "pressed": null,
+          "expanded": null,
+          "label_key": "control.go_live",
+          "icon_token": "icon.dot"
+        },
+        {
           "control_id": 5,
           "name": "settings",
           "kind": "menu_button",
@@ -133,6 +147,7 @@
       "duration_us": 0,
       "duration_known": false,
       "live": false,
+      "at_live_edge": false,
       "window_us": [
         0,
         0

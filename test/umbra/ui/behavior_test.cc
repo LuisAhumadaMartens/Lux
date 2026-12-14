@@ -357,6 +357,152 @@ TEST(Playhead, LiveStreamsDescribeTheDistanceBehindTheEdge) {
   EXPECT_TRUE(seek->enabled);
 }
 
+void PrepareLive(Harness& harness, bool at_edge) {
+  harness.Send(LoadStarted{});
+  harness.Send(DurationChanged{.duration_us = 0, .live = true});
+  harness.Send(SeekableChanged{.start_us = 100'000'000, .end_us = 160'000'000});
+  harness.Send(LiveEdgeChanged{.at_live_edge = at_edge});
+  harness.Send(CanPlay{});
+  harness.Send(PlaybackStarted{});
+}
+
+TEST(LiveBadge, IsHiddenForOnDemandMedia) {
+  Harness harness;
+  harness.Prepare(true);
+  const auto snapshot = harness.Snapshot();
+  const ControlView* live = Find(*snapshot, ControlId::kLive);
+  ASSERT_NE(live, nullptr);
+  EXPECT_FALSE(live->visible);
+  EXPECT_FALSE(live->enabled);
+  EXPECT_FALSE(live->focusable);
+  EXPECT_FALSE(snapshot->seek_bar.at_live_edge);
+  harness.ClearEffects();
+  harness.Send(Activate{.id = ControlId::kLive});
+  harness.Send(SeekToLive{});
+  harness.Send(KeyboardInput{SeekToLive{}});
+  EXPECT_TRUE(harness.Effects().empty());
+}
+
+TEST(LiveBadge, FollowsTheLiveEdgeState) {
+  Harness harness;
+  PrepareLive(harness, true);
+  auto snapshot = harness.Snapshot();
+  const ControlView* live = Find(*snapshot, ControlId::kLive);
+  ASSERT_NE(live, nullptr);
+  EXPECT_TRUE(live->visible);
+  EXPECT_TRUE(live->enabled);
+  EXPECT_EQ(live->kind, ControlKind::kButton);
+  EXPECT_EQ(live->role, Role::kButton);
+  EXPECT_EQ(live->label_key, "control.live");
+  EXPECT_TRUE(snapshot->seek_bar.at_live_edge);
+  harness.Send(LiveEdgeChanged{.at_live_edge = false});
+  snapshot = harness.Snapshot();
+  EXPECT_EQ(Find(*snapshot, ControlId::kLive)->label_key, "control.go_live");
+  EXPECT_FALSE(snapshot->seek_bar.at_live_edge);
+  harness.Send(LiveEdgeChanged{.at_live_edge = true});
+  snapshot = harness.Snapshot();
+  EXPECT_EQ(Find(*snapshot, ControlId::kLive)->label_key, "control.live");
+}
+
+TEST(LiveBadge, ActivationSeeksToLive) {
+  Harness harness;
+  PrepareLive(harness, false);
+  harness.ClearEffects();
+  harness.Send(Activate{.id = ControlId::kLive});
+  EXPECT_EQ(Count<PlayerSeekToLive>(harness), 1U);
+  harness.ClearEffects();
+  harness.Send(SeekToLive{});
+  EXPECT_EQ(Count<PlayerSeekToLive>(harness), 1U);
+}
+
+TEST(LiveBadge, IsReachableByTheKeyboardAndFocusActivation) {
+  Harness harness;
+  PrepareLive(harness, false);
+  harness.Send(ShowControls{});
+  bool reached = false;
+  for (int step = 0; step < 8 && !reached; ++step) {
+    harness.Send(KeyboardInput{FocusTraverse{.backward = false}});
+    reached = harness.Snapshot()->focus.target == ControlId::kLive;
+  }
+  ASSERT_TRUE(reached);
+  harness.ClearEffects();
+  harness.Send(KeyboardInput{ActivateFocused{}});
+  EXPECT_EQ(Count<PlayerSeekToLive>(harness), 1U);
+}
+
+TEST(LiveBadge, AnnouncesEdgeChangesOnceEach) {
+  Harness harness;
+  PrepareLive(harness, true);
+  static_cast<void>(harness.Snapshot());
+  harness.Send(LiveEdgeChanged{.at_live_edge = false});
+  auto snapshot = harness.Snapshot();
+  ASSERT_FALSE(snapshot->announcements.queue.empty());
+  EXPECT_EQ(snapshot->announcements.queue.back().key,
+            "announce.behind_live_edge");
+  EXPECT_EQ(snapshot->announcements.queue.back().politeness,
+            Politeness::kPolite);
+  harness.Send(LiveEdgeChanged{.at_live_edge = false});
+  harness.Send(LiveEdgeChanged{.at_live_edge = true});
+  snapshot = harness.Snapshot();
+  EXPECT_EQ(snapshot->announcements.queue.back().key, "announce.live_edge");
+}
+
+TEST(LiveBadge, HidesInAdBreaksAndWhenTheSourceIsCleared) {
+  Harness harness;
+  PrepareLive(harness, true);
+  harness.Send(AdBreakStarted{.owner = AdInputOwner::kUi});
+  EXPECT_FALSE(Find(*harness.Snapshot(), ControlId::kLive)->visible);
+  harness.Send(AdBreakEnded{});
+  EXPECT_TRUE(Find(*harness.Snapshot(), ControlId::kLive)->visible);
+  harness.Send(SourceCleared{});
+  const auto snapshot = harness.Snapshot();
+  EXPECT_FALSE(Find(*snapshot, ControlId::kLive)->visible);
+  EXPECT_FALSE(snapshot->seek_bar.at_live_edge);
+}
+
+TEST(LiveBadge, ALiveStreamBecomingOnDemandClearsTheEdgeState) {
+  Harness harness;
+  PrepareLive(harness, true);
+  harness.Send(DurationChanged{.duration_us = 60'000'000, .live = false});
+  const auto snapshot = harness.Snapshot();
+  EXPECT_FALSE(Find(*snapshot, ControlId::kLive)->visible);
+  EXPECT_FALSE(snapshot->seek_bar.at_live_edge);
+}
+
+TEST(LiveSeekBar, OffersNoPositionBehindAnEmptyDvrWindow) {
+  Harness harness;
+  harness.Send(LoadStarted{});
+  harness.Send(DurationChanged{.duration_us = 0, .live = true});
+  harness.Send(SeekableChanged{.start_us = 160'000'000, .end_us = 160'000'000});
+  harness.Send(CanPlay{});
+  harness.Send(PlaybackStarted{});
+  auto snapshot = harness.Snapshot();
+  EXPECT_FALSE(Find(*snapshot, ControlId::kSeekBar)->enabled);
+  harness.ClearEffects();
+  harness.Send(SeekToFraction{.fraction = 0});
+  harness.Send(SeekSteps{.steps = -3});
+  for (const SequencedEffect& sequenced : harness.Effects()) {
+    if (const auto* seek = std::get_if<PlayerSeek>(&sequenced.effect)) {
+      EXPECT_GE(seek->position_us, 160'000'000);
+    }
+  }
+}
+
+TEST(LiveSeekBar, ScrubbingStaysInsideTheSeekableWindow) {
+  Harness harness;
+  PrepareLive(harness, true);
+  harness.Send(SeekableChanged{.start_us = 150'000'000, .end_us = 160'000'000});
+  harness.ClearEffects();
+  harness.Send(SeekToFraction{.fraction = 0});
+  const auto* seek = LastOf<PlayerSeek>(harness);
+  ASSERT_NE(seek, nullptr);
+  EXPECT_EQ(seek->position_us, 150'000'000);
+  harness.Send(SeekSteps{.steps = -100});
+  seek = LastOf<PlayerSeek>(harness);
+  ASSERT_NE(seek, nullptr);
+  EXPECT_GE(seek->position_us, 150'000'000);
+}
+
 TEST(Publication, OneFrameRequestPerFrameAndNothingWhenNothingChanges) {
   Harness harness;
   harness.Prepare(true);
@@ -865,7 +1011,7 @@ TEST(CustomControls, ABuiltInNameIsNotRegistered) {
   harness.Prepare(true);
   const auto snapshot = harness.Snapshot();
   EXPECT_EQ(Find(*snapshot, ControlId::kFirstCustom), nullptr);
-  EXPECT_EQ(snapshot->controls.controls.size(), 7U);
+  EXPECT_EQ(snapshot->controls.controls.size(), 8U);
 }
 
 TEST(CustomControls, RegistrationStopsAtTheLimit) {
@@ -878,7 +1024,7 @@ TEST(CustomControls, RegistrationStopsAtTheLimit) {
   }
   harness.Prepare(true);
   const auto snapshot = harness.Snapshot();
-  EXPECT_EQ(snapshot->controls.controls.size(), 7U + kMaxCustomControls);
+  EXPECT_EQ(snapshot->controls.controls.size(), 8U + kMaxCustomControls);
   const auto last = static_cast<ControlId>(
       static_cast<std::uint16_t>(ControlId::kFirstCustom) + kMaxCustomControls -
       1U);
@@ -908,7 +1054,7 @@ TEST(CustomControls, JoinTheModelAndEmitCustomActions) {
   EXPECT_EQ(cast->kind, ControlKind::kCustom);
   EXPECT_EQ(cast->label_key, "app.cast");
   EXPECT_TRUE(cast->focusable);
-  EXPECT_EQ(snapshot->controls.controls.size(), 8U);
+  EXPECT_EQ(snapshot->controls.controls.size(), 9U);
   harness.Send(Activate{.id = ControlId::kFirstCustom});
   ASSERT_EQ(Count<CustomAction>(harness), 1U);
   EXPECT_EQ(LastOf<CustomAction>(harness)->name, "cast");
@@ -936,7 +1082,8 @@ TEST(Settings, HiddenControlsLeaveTheModelAndOrderIsApplied) {
       leading.push_back(control.name);
     }
   }
-  EXPECT_EQ(leading, (std::vector<std::string>{"volume", "play_pause"}));
+  EXPECT_EQ(leading,
+            (std::vector<std::string>{"volume", "play_pause", "live"}));
   harness.ClearEffects();
   harness.Send(Activate{.id = ControlId::kMute});
   EXPECT_TRUE(harness.Effects().empty());

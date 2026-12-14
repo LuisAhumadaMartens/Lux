@@ -2,10 +2,15 @@
 
 `umbra::abr` applies rendition filtering before the hybrid ABR rules choose a
 candidate. `QueryRenditionCapabilities` translates manifest video tracks into
-`CapabilityRequest` values and asks Penumbra's `CapabilityProvider` whether each
-track is supported and smooth. It passes the video codec string, dimensions,
-frame rate, bitrate, MIME type and HDR range. Query errors propagate to the
-caller.
+`CapabilityRequest` values. Penumbra's `CapabilityProvider` reports support,
+smoothness, the output modes that can present the track and the mode the port
+prefers. The request includes the video codec string, dimensions, frame rate,
+bitrate, MIME type, and HDR range. Query errors propagate to the caller.
+
+A video track whose codec list also names audio codecs, such as an HLS variant,
+is asked about each of them. The track keeps only the output modes that its
+video and that audio share. `QueryAudioCapabilities` asks the same questions for
+an audio track.
 
 ## When the source asks
 
@@ -36,9 +41,45 @@ every rendition as eligible.
 descriptors, capability results and a value policy. Its eligible indices
 identify the only descriptors the ABR policy may consider. Its excluded entries
 carry the descriptor identifier and one reason: unsupported, not smooth, manual
-selection, maximum height, maximum bitrate, data saver, CMSD, decode-drop cap or
-viewport. If all descriptors are excluded, the policy returns those reasons
-alongside its `kNoCandidates` decision.
+selection, maximum height, maximum bitrate, data saver, CMSD, decode-drop cap,
+viewport, or output mode. If the filter excludes every descriptor, the policy
+returns those reasons alongside its `kNoCandidates` decision.
+
+## Output mode
+
+A player presents through one output mode and never changes it
+([ADR-0061](../adr/0061-commit-one-output-mode-per-load-and-filter-every-rendition-against-it.md)).
+`ChooseOutputMode` commits the mode for a load from two lists of answers: the
+streams that every rendition plays with (the selected audio) and the renditions
+of the video switching set.
+
+| Possible modes | Commitment |
+|----------------|------------|
+| One mode plays every required stream and at least one supported rendition | That mode. |
+| Both modes do, and a stream plays in both | The preferred mode of the first such stream: required streams first, then renditions in ladder order. |
+| Both modes do, and no stream plays in both | Punch-out. |
+| No mode does, or no answer states a mode | None. The filter applies no output check. |
+
+`FilterPolicy::output_mode` carries the commitment. The filter excludes a
+rendition that does not play in it with `kOutputMode`, before the smoothness
+check, and the viewport cap counts only the renditions that do. A policy without
+a mode uses the commitment of the offered renditions alone. A rendition whose
+answer states no mode stays eligible under the other checks.
+
+`AdaptiveSource` commits once, before the startup decision, with the selected
+audio rendition as the required stream. The commitment lasts for the load:
+
+| Choice | Check |
+|--------|-------|
+| Startup | The filter. If the policy chooses nothing and the current rendition does not play in the committed mode, the source moves to the lowest-bitrate supported rendition that does. |
+| Automatic switch | The filter. |
+| Manual video or audio selection | Refused when the rendition does not play in the committed mode. The selection stays. |
+| Recovery fallback, period change, any other selection | The selection fails with `kFailedPrecondition` before a request is made. |
+| Manifest refresh | New and changed renditions are queried and checked against the same mode. |
+
+The source publishes the commitment in `SourceDescription::output_mode`, and
+the state machine passes it to the port in `PlayerConfig::output_mode` each
+time it creates a player.
 
 The policy converts its candidates to descriptors and passes the filter result
 to its selection rules. CMSD and decode-drop limits are part of the filter

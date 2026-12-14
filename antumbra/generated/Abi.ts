@@ -182,6 +182,7 @@ export enum LuxUiIntent {
   AppBackgrounded = 39,
   AppForegrounded = 40,
   ToggleCaptions = 41,
+  SeekToLive = 42,
 }
 
 export interface LuxLoadStartEvent {

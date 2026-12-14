@@ -3,11 +3,15 @@
   <string name="ad_countdown" formatted="false">[{seconds, plural, one {Skip in # second} other {Skip in # seconds}}]</string>
   <string name="ad_pod_position" formatted="false">[Ad {index} of {count}]</string>
   <string name="announce_ad_started" formatted="false">[Advertisement]</string>
+  <string name="announce_behind_live_edge" formatted="false">[Behind live]</string>
   <string name="announce_error" formatted="false">[Playback error {code}]</string>
+  <string name="announce_live_edge" formatted="false">[Live]</string>
   <string name="announce_pause" formatted="false">[Paused]</string>
   <string name="announce_play" formatted="false">[Playing]</string>
   <string name="announce_seeked" formatted="false">[Playback position changed to {position_s, plural, one {# second} other {# seconds}}]</string>
   <string name="control_fullscreen" formatted="false">[Full screen]</string>
+  <string name="control_go_live" formatted="false">[Go to live]</string>
+  <string name="control_live" formatted="false">[LIVE]</string>
   <string name="control_mute" formatted="false">[Mute]</string>
   <string name="control_pause" formatted="false">[Pause]</string>
   <string name="control_play" formatted="false">[Play]</string>
@@ -25,7 +29,7 @@
   <string name="menu_quality_auto" formatted="false">[Auto]</string>
   <string name="menu_speed" formatted="false">[Speed]</string>
   <string name="menu_speed_normal" formatted="false">[Normal]</string>
-  <string name="time_live" formatted="false">[LIVE]</string>
+  <string name="time_behind_live" formatted="false">[-{clock}]</string>
   <string name="value_live" formatted="false">[Live, {behind_s, plural, one {# second} other {# seconds}} behind]</string>
   <string name="value_muted" formatted="false">[Muted]</string>
   <string name="value_percent" formatted="false">[{percent}%]</string>

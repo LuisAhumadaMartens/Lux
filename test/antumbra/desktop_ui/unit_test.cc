@@ -393,6 +393,34 @@ TEST(StringsTest, SelectorsAcceptWhitespaceAfterTheLastBranch) {
             "2 секунды");
 }
 
+TEST(ClockTextTest, LiveStreamsShowTheDistanceBehindTheEdgeOnly) {
+  const StringCatalogue english;
+  umbra::ui::SeekBarSection seek_bar;
+  seek_bar.live = true;
+  seek_bar.window_start_us = 0;
+  seek_bar.window_end_us = 600'000'000;
+  seek_bar.at_live_edge = false;
+  EXPECT_EQ(ClockText(seek_bar, 558'000'000, english, false), "-0:42");
+  EXPECT_EQ(ClockText(seek_bar, 600'000'000, english, false), "-0:00");
+  EXPECT_EQ(ClockText(seek_bar, 700'000'000, english, false), "-0:00");
+  seek_bar.window_end_us = 4'000'000'000;
+  EXPECT_EQ(ClockText(seek_bar, 0, english, false), "-1:06:40");
+  seek_bar.at_live_edge = true;
+  EXPECT_EQ(ClockText(seek_bar, 3'999'000'000, english, false), "");
+}
+
+TEST(ClockTextTest, LiveReservationUsesTheWholeWindowWithZeroedDigits) {
+  const StringCatalogue english;
+  umbra::ui::SeekBarSection seek_bar;
+  seek_bar.live = true;
+  seek_bar.window_start_us = 100'000'000;
+  seek_bar.window_end_us = 760'000'000;
+  seek_bar.at_live_edge = true;
+  EXPECT_EQ(ClockText(seek_bar, 0, english, true), "-00:00");
+  seek_bar.window_end_us = 4'000'000'000;
+  EXPECT_EQ(ClockText(seek_bar, 0, english, true), "-0:00:00");
+}
+
 TEST(StringsTest, FormatsClocksAndPlaceholders) {
   EXPECT_EQ(FormatClock(0, false), "0:00");
   EXPECT_EQ(FormatClock(75'000'000, false), "1:15");

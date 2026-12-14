@@ -29,7 +29,8 @@ enum class PlayerSignal : std::uint8_t {
   kEnded,
   kError,
   kTracksChanged,
-  kPlayRejected
+  kPlayRejected,
+  kLiveEdgeChange
 };
 
 struct PlayerSample {
@@ -42,6 +43,7 @@ struct PlayerSample {
   bool duration_known = false;
   Micros duration_us = 0;
   bool live = false;
+  bool at_live_edge = false;
   std::optional<TimeRange> seekable;
   std::vector<TimeRange> buffered;
   double volume = 1;
@@ -114,6 +116,7 @@ class UiPlayer {
   [[nodiscard]] virtual bool SelectText(std::string_view id) = 0;
   virtual void HideText() = 0;
   virtual void SetRate(double rate) = 0;
+  virtual bool SeekToLive() = 0;
   [[nodiscard]] virtual PlayerSample Sample() const = 0;
   [[nodiscard]] virtual TrackCatalogue Tracks() const = 0;
 };

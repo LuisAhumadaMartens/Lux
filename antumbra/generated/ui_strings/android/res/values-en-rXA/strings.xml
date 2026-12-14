@@ -3,11 +3,15 @@
   <string name="ad_countdown" formatted="false">[{seconds, plural, one {Skíp íñ # séçóñd} other {Skíp íñ # séçóñds}} ~~~]</string>
   <string name="ad_pod_position" formatted="false">[Ád {index} óf {count} ~~~]</string>
   <string name="announce_ad_started" formatted="false">[Ádvértíséméñt ~~~]</string>
+  <string name="announce_behind_live_edge" formatted="false">[Béhíñd lívé ~~~]</string>
   <string name="announce_error" formatted="false">[Pláýbáçk érrór {code} ~~~]</string>
+  <string name="announce_live_edge" formatted="false">[Lívé ~~~]</string>
   <string name="announce_pause" formatted="false">[Páúséd ~~~]</string>
   <string name="announce_play" formatted="false">[Pláýíñg ~~~]</string>
   <string name="announce_seeked" formatted="false">[Pláýbáçk pósítíóñ çháñgéd tó {position_s, plural, one {# séçóñd} other {# séçóñds}} ~~~]</string>
   <string name="control_fullscreen" formatted="false">[Fúll sçrééñ ~~~]</string>
+  <string name="control_go_live" formatted="false">[Gó tó lívé ~~~]</string>
+  <string name="control_live" formatted="false">[LÍVÉ ~~~]</string>
   <string name="control_mute" formatted="false">[Múté ~~~]</string>
   <string name="control_pause" formatted="false">[Páúsé ~~~]</string>
   <string name="control_play" formatted="false">[Pláý ~~~]</string>
@@ -25,7 +29,7 @@
   <string name="menu_quality_auto" formatted="false">[Áútó ~~~]</string>
   <string name="menu_speed" formatted="false">[Spééd ~~~]</string>
   <string name="menu_speed_normal" formatted="false">[Ñórmál ~~~]</string>
-  <string name="time_live" formatted="false">[LÍVÉ ~~~]</string>
+  <string name="time_behind_live" formatted="false">[-{clock} ~~~]</string>
   <string name="value_live" formatted="false">[Lívé, {behind_s, plural, one {# séçóñd} other {# séçóñds}} béhíñd ~~~]</string>
   <string name="value_muted" formatted="false">[Mútéd ~~~]</string>
   <string name="value_percent" formatted="false">[{percent}% ~~~]</string>

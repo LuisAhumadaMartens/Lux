@@ -224,6 +224,50 @@ TEST_F(UiDriverTest, LiveDurationIsReportedAsLive) {
   EXPECT_EQ(snapshot->seek_bar.window_end_us, 70'000'000);
 }
 
+TEST_F(UiDriverTest, LiveEdgeSignalsMoveTheBadgeAndItsActivationSeeksToLive) {
+  player_.sample.has_source = true;
+  player_.sample.duration_known = true;
+  player_.sample.live = true;
+  player_.sample.at_live_edge = true;
+  player_.sample.seekable =
+      TimeRange{.start_us = 10'000'000, .end_us = 70'000'000};
+  Create();
+  player_.sample.can_play = true;
+  player_.Emit(PlayerSignal::kCanPlay);
+  auto snapshot = driver_->TakeSnapshot();
+  EXPECT_TRUE(snapshot->seek_bar.at_live_edge);
+  const ControlView* live =
+      FindControl(snapshot->controls.controls, ControlId::kLive);
+  ASSERT_NE(live, nullptr);
+  EXPECT_TRUE(live->visible);
+  EXPECT_EQ(live->label_key, "control.live");
+  player_.sample.at_live_edge = false;
+  player_.Emit(PlayerSignal::kLiveEdgeChange);
+  snapshot = driver_->TakeSnapshot();
+  EXPECT_FALSE(snapshot->seek_bar.at_live_edge);
+  EXPECT_EQ(
+      FindControl(snapshot->controls.controls, ControlId::kLive)->label_key,
+      "control.go_live");
+  player_.calls.clear();
+  driver_->Dispatch(Intent{Activate{.id = ControlId::kLive}});
+  EXPECT_EQ(player_.calls, (std::vector<std::string>{"seek_to_live"}));
+  player_.sample.at_live_edge = true;
+  player_.Emit(PlayerSignal::kLiveEdgeChange);
+  EXPECT_TRUE(driver_->TakeSnapshot()->seek_bar.at_live_edge);
+}
+
+TEST_F(UiDriverTest, TheBadgeStaysHiddenOnDemandAndDoesNotCallThePlayer) {
+  Create();
+  Load();
+  player_.calls.clear();
+  driver_->Dispatch(Intent{Activate{.id = ControlId::kLive}});
+  driver_->Dispatch(Intent{SeekToLive{}});
+  EXPECT_TRUE(player_.calls.empty());
+  EXPECT_FALSE(
+      FindControl(driver_->TakeSnapshot()->controls.controls, ControlId::kLive)
+          ->visible);
+}
+
 TEST_F(UiDriverTest, PlayerSignalsMoveThePlaybackPhase) {
   Create();
   player_.sample.has_source = true;

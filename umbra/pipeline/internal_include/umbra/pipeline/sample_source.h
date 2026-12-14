@@ -74,6 +74,7 @@ struct RenditionCap {
 
 struct SourceDescription {
   std::vector<penumbra::StreamConfig> streams;
+  std::optional<penumbra::OutputMode> output_mode;
   std::vector<umbra::player::AudioTrack> audio_tracks;
   std::vector<umbra::player::VideoTrack> video_tracks;
   penumbra::MediaTime duration = penumbra::MediaTime::Unknown();
