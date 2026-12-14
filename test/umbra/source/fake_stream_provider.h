@@ -19,6 +19,7 @@ struct FakeStreamState {
   penumbra::ByteStreamRequest request;
   std::shared_ptr<penumbra::ByteStreamCallbacks> callbacks;
   uint64_t next = 0;
+  std::optional<uint64_t> declared_size;
   bool opened = false;
   bool ended = false;
   bool paused = false;
@@ -45,6 +46,7 @@ class FakeStreamProvider final : public penumbra::ByteStreamProvider {
   void FailOpenWith(absl::Status status);
   void FailStreamAfterOpen(size_t stream_index, absl::Status status);
   void RejectOpens(absl::Status status);
+  void DeclareShortLengthOnNextOpen(uint64_t length);
   void SetSiblingFileUrls(std::vector<std::string> urls);
   void SetSchemes(std::vector<std::string> schemes);
   void SetFinalUrlTransform(std::function<std::string(std::string)> transform);
@@ -65,6 +67,7 @@ class FakeStreamProvider final : public penumbra::ByteStreamProvider {
   std::function<std::string(std::string)> final_url_transform_;
   std::optional<absl::Status> open_failure_;
   std::optional<absl::Status> reject_;
+  std::optional<uint64_t> short_length_;
 };
 
 }
