@@ -137,6 +137,7 @@ PlayerUiAdapter::PlayerUiAdapter(player::Player& player) : player_(player) {
   Forward<player::ProgressEvent>(ui::PlayerSignal::kProgress);
   Forward<player::VolumeChangeEvent>(ui::PlayerSignal::kVolumeChange);
   Forward<player::RateChangeEvent>(ui::PlayerSignal::kRateChange);
+  Forward<player::LiveEdgeChangeEvent>(ui::PlayerSignal::kLiveEdgeChange);
   Forward<player::EndedEvent>(ui::PlayerSignal::kEnded);
   Forward<player::ErrorEvent>(ui::PlayerSignal::kError);
   Forward<player::AudioTrackAddEvent>(ui::PlayerSignal::kTracksChanged);
@@ -244,6 +245,8 @@ void PlayerUiAdapter::SetRate(double rate) {
   static_cast<void>(player_.set_playback_rate(rate));
 }
 
+bool PlayerUiAdapter::SeekToLive() { return player_.SeekToLive(); }
+
 ui::PlayerSample PlayerUiAdapter::Sample() const {
   ui::PlayerSample sample;
   sample.has_source = !player_.src().empty();
@@ -256,6 +259,7 @@ ui::PlayerSample PlayerUiAdapter::Sample() const {
   const double duration = player_.duration();
   sample.duration_known = !std::isnan(duration);
   sample.live = std::isinf(duration);
+  sample.at_live_edge = sample.live && player_.is_at_live_edge();
   sample.duration_us = SecondsToMicros(duration);
   const player::TimeRanges seekable = player_.seekable();
   if (seekable.length() > 0U) {

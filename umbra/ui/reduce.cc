@@ -110,6 +110,8 @@ std::optional<Input> ActivateControl(const ControlView& control) {
       return Input{Intent{OpenMenu{}}};
     case ControlId::kSkipAd:
       return Input{Intent{SkipAd{}}};
+    case ControlId::kLive:
+      return Input{Intent{SeekToLive{}}};
     case ControlId::kSeekBar:
     case ControlId::kVolume:
       return std::nullopt;
@@ -313,6 +315,9 @@ std::optional<Input> NormalizeIntent(const View& view, const Intent& intent) {
           [&](const SkipAd&) {
             return allow(control_enabled(ControlId::kSkipAd));
           },
+          [&](const SeekToLive&) {
+            return allow(control_enabled(ControlId::kLive));
+          },
           [&](const ActivateCustom& custom) {
             const ControlView* control = FindControl(*view.controls, custom.id);
             return allow(control != nullptr && control->enabled &&
@@ -481,6 +486,8 @@ void ReduceMediaIntent(Media& media, const View& view, const Input& input,
     fx.Emit(PlayerSetMuted{.muted = media.muted});
   } else if (As<ToggleCaptions>(input) != nullptr) {
     fx.Emit(PlayerToggleCaptions{});
+  } else if (As<SeekToLive>(input) != nullptr) {
+    fx.Emit(PlayerSeekToLive{});
   }
 }
 
@@ -518,6 +525,7 @@ void ReduceDuration(Media& media, const DurationChanged& changed) {
   media.duration_known = true;
   media.live = changed.live;
   if (!changed.live) {
+    media.at_live_edge = false;
     media.window_start_us = 0;
     media.window_end_us = media.duration_us;
   }
@@ -544,6 +552,8 @@ void ReduceMediaEvent(Media& media, const View& view, const Input& input) {
     ReduceTimeUpdate(media, view, *update);
   } else if (const auto* duration = As<DurationChanged>(input)) {
     ReduceDuration(media, *duration);
+  } else if (const auto* edge = As<LiveEdgeChanged>(input)) {
+    media.at_live_edge = edge->at_live_edge;
   } else if (const auto* seekable = As<SeekableChanged>(input)) {
     media.window_start_us = seekable->start_us;
     media.window_end_us = std::max(seekable->start_us, seekable->end_us);
@@ -1208,6 +1218,15 @@ void AnnounceChanges(const UiState& prev, UiState& next) {
              {TextArg{.name = "code",
                       .value = static_cast<std::int64_t>(error->code)}},
              Politeness::kAssertive);
+  }
+  if (prev.media.live && next.media.live &&
+      prev.media.at_live_edge != next.media.at_live_edge &&
+      PlaybackAvailable(prev) && !Is<playback::Loading>(prev.playback) &&
+      PlaybackAvailable(next)) {
+    Announce(next,
+             next.media.at_live_edge ? "announce.live_edge"
+                                     : "announce.behind_live_edge",
+             {}, Politeness::kPolite);
   }
   if (!InAdBreak(prev) && InAdBreak(next)) {
     Announce(next, "announce.ad_started", {}, Politeness::kPolite);

@@ -99,6 +99,7 @@ const PART_NAMES = Object.freeze({
   settings: "settings-button",
   fullscreen: "fullscreen-button",
   skip_ad: "skip-ad-button",
+  live: "live-button",
 });
 
 const ARROW_DIRECTIONS = new Map([["ArrowUp", 0], ["ArrowDown", 1], ["ArrowLeft", 2], ["ArrowRight", 3]]);
@@ -353,6 +354,16 @@ button:focus-visible, input:focus-visible {
   height: var(--lux-spacing-large);
   background: currentcolor;
   mask: var(--lux-icon) center / contain no-repeat;
+}
+button[data-control="live"] {
+  padding: 0 var(--lux-spacing-medium);
+  color: var(--lux-color-text-secondary);
+}
+button[data-control="live"][data-live-edge="true"] {
+  color: var(--lux-player-button-foreground);
+}
+button[data-control="live"][data-live-edge="true"] .icon {
+  color: var(--lux-color-accent-played);
 }
 .time {
   min-width: calc(var(--lux-target-minimum) * 2);
@@ -1452,7 +1463,11 @@ export class LuxPlayerElement extends HTMLElement {
     if (entry.kind === "button") {
       node.disabled = !item.enabled;
       const known = setIcon(entry.icon, item.icon_token);
-      entry.label.textContent = known && item.kind !== "custom" && item.name !== "skip_ad" ? "" : label;
+      const showsText = item.kind === "custom" || item.name === "skip_ad" || item.name === "live";
+      entry.label.textContent = known && !showsText ? "" : label;
+      if (item.name === "live") {
+        node.setAttribute("data-live-edge", String(item.label_key === "control.live"));
+      }
       if (item.pressed === null) {
         node.removeAttribute("aria-pressed");
       } else {
@@ -1579,7 +1594,7 @@ export class LuxPlayerElement extends HTMLElement {
     const seconds = (position - range.start) / 1e6;
     let text;
     if (bar.live) {
-      text = this.#text("time.live");
+      text = bar.at_live_edge ? "" : this.#text("time.behind_live", { clock: formatClock(Math.max(range.end - position, 0) / 1e6) });
     } else if (bar.duration_known) {
       text = `${formatClock(seconds)} / ${formatClock(range.length / 1e6)}`;
     } else {

@@ -27,6 +27,7 @@ struct Media {
   Micros duration_us = 0;
   bool duration_known = false;
   bool live = false;
+  bool at_live_edge = false;
   Micros window_start_us = 0;
   Micros window_end_us = 0;
   std::vector<TimeRange> buffered;

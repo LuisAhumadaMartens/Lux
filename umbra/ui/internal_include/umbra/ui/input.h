@@ -83,15 +83,18 @@ struct CancelPip {};
 struct AppBackgrounded {};
 struct AppForegrounded {};
 struct ToggleCaptions {};
+struct SeekToLive {};
 
-using Intent = std::variant<
-    TogglePlay, Play, Pause, SeekSteps, SeekToFraction, ScrubBegin, ScrubMove,
-    ScrubEnd, ScrubCancel, SetVolume, VolumeSteps, ToggleMute, ToggleFullscreen,
-    ShowControls, HideControls, ToggleControls, PointerActivity, PointerEntered,
-    PointerLeft, Navigate, Back, ActivateFocused, Activate, FocusControl,
-    FocusTraverse, FocusChrome, MoveFocus, OpenMenu, MenuNavigate, MenuBack,
-    MenuActivate, MenuPick, SkipAd, ActivateCustom, PassBack, EnterPip, ExitPip,
-    TogglePip, CancelPip, AppBackgrounded, AppForegrounded, ToggleCaptions>;
+using Intent =
+    std::variant<TogglePlay, Play, Pause, SeekSteps, SeekToFraction, ScrubBegin,
+                 ScrubMove, ScrubEnd, ScrubCancel, SetVolume, VolumeSteps,
+                 ToggleMute, ToggleFullscreen, ShowControls, HideControls,
+                 ToggleControls, PointerActivity, PointerEntered, PointerLeft,
+                 Navigate, Back, ActivateFocused, Activate, FocusControl,
+                 FocusTraverse, FocusChrome, MoveFocus, OpenMenu, MenuNavigate,
+                 MenuBack, MenuActivate, MenuPick, SkipAd, ActivateCustom,
+                 PassBack, EnterPip, ExitPip, TogglePip, CancelPip,
+                 AppBackgrounded, AppForegrounded, ToggleCaptions, SeekToLive>;
 
 struct KeyboardInput {
   Intent intent;
@@ -130,6 +133,9 @@ struct RateChanged {
   double rate = 1;
   double resample_ratio = 1;
 };
+struct LiveEdgeChanged {
+  bool at_live_edge = false;
+};
 struct PlaybackEnded {};
 struct PlaybackFailed {
   base::ErrorCode code = base::ErrorCode::kPlayerInternal;
@@ -163,7 +169,7 @@ using EngineEvent = std::variant<
     BufferedChanged, VolumeChanged, RateChanged, PlaybackEnded, PlaybackFailed,
     PlayRejected, PresentationChanged, AdBreakStarted, AdPlaybackStarted,
     AdPlaybackPaused, AdPlaybackResumed, AdBufferingStarted, AdBufferingEnded,
-    AdCountdownChanged, AdSkipAvailable, AdBreakEnded>;
+    AdCountdownChanged, AdSkipAvailable, AdBreakEnded, LiveEdgeChanged>;
 
 struct RegisterControl {
   std::string name;
