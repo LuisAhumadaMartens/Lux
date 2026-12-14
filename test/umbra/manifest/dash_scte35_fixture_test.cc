@@ -1,5 +1,6 @@
 #include <cstdint>
 #include <fstream>
+#include <ios>
 #include <iterator>
 #include <span>
 #include <string>
@@ -39,9 +40,13 @@ AdBreak Break(std::string id, int start_seconds, int duration_seconds) {
 std::vector<Scte35TimedSignal> SignalsFromEmsgFixture(std::string_view name) {
   const std::string box = ReadFixture(name);
   EXPECT_GT(box.size(), 8U);
+  if (box.size() <= 8) {
+    return {};
+  }
   EXPECT_EQ(box.substr(4, 4), "emsg");
-  const std::span<const std::uint8_t> payload(
-      reinterpret_cast<const std::uint8_t*>(box.data()) + 8, box.size() - 8);
+  const std::span<const std::uint8_t> bytes(
+      reinterpret_cast<const std::uint8_t*>(box.data()), box.size());
+  const auto payload = bytes.subspan(8);
   const auto emsg = demux::ParseEmsg(payload);
   EXPECT_TRUE(emsg.ok()) << emsg.status();
   if (!emsg.ok()) {
