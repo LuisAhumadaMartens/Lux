@@ -60,6 +60,14 @@ class JsonCursor {
     return ParseString(&out);
   }
 
+  bool SkipDocument() {
+    if (!SkipValue(0)) {
+      return false;
+    }
+    SkipWhitespace();
+    return position_ == text_.size();
+  }
+
  private:
   void SkipWhitespace() {
     while (position_ < text_.size() &&
@@ -393,6 +401,11 @@ absl::StatusOr<std::string> ReadJsonString(std::string_view json_path,
           "JSON value at the path is not a string");
   }
   return absl::InternalError("unknown JSON read result");
+}
+
+bool IsCompleteJson(std::span<const uint8_t> body) {
+  JsonCursor cursor(absl::StripPrefix(AsText(body), "\xef\xbb\xbf"));
+  return cursor.SkipDocument();
 }
 
 absl::StatusOr<std::vector<uint8_t>> UnwrapLicenseResponse(

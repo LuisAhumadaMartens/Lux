@@ -127,5 +127,14 @@ TEST(LicenseResponseTest, ArrayIndexMustBeNumeric) {
   EXPECT_EQ(*license, Bytes("license"));
 }
 
+TEST(LicenseJsonTest, OnlyWholeDocumentsAreComplete) {
+  EXPECT_TRUE(IsCompleteJson(Bytes(R"({"a":[1,"b",{"c":null}]})")));
+  EXPECT_TRUE(IsCompleteJson(Bytes("\xef\xbb\xbf [true] \n")));
+  EXPECT_FALSE(IsCompleteJson(Bytes(R"({"a":[1,"b")")));
+  EXPECT_FALSE(IsCompleteJson(Bytes(R"({"a":1}})")));
+  EXPECT_FALSE(IsCompleteJson(Bytes(R"({"a":1} {"b":2})")));
+  EXPECT_FALSE(IsCompleteJson(Bytes("")));
+}
+
 }
 }

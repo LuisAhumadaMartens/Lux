@@ -25,6 +25,8 @@ inline constexpr std::string_view kChallengeBase64UrlToken =
 [[nodiscard]] absl::StatusOr<std::string> ReadJsonString(
     std::string_view json_path, std::span<const uint8_t> body);
 
+[[nodiscard]] bool IsCompleteJson(std::span<const uint8_t> body);
+
 [[nodiscard]] absl::StatusOr<std::vector<uint8_t>> UnwrapLicenseResponse(
     std::string_view json_path, std::span<const uint8_t> body);
 

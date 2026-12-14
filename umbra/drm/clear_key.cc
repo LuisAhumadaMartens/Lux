@@ -73,6 +73,9 @@ void AddUnique(std::vector<ClearKeyId>& ids, const ClearKeyId& id) {
 
 absl::StatusOr<std::vector<ClearKeyId>> IdsFromKeyIdsJson(
     std::span<const uint8_t> init_data) {
+  if (!IsCompleteJson(init_data)) {
+    return absl::InvalidArgumentError("keyids init data is not complete JSON");
+  }
   std::vector<ClearKeyId> ids;
   for (size_t index = 0; index <= kMaxClearKeyIds; ++index) {
     absl::StatusOr<std::string> encoded =
@@ -182,6 +185,9 @@ std::string ClearKeyLicenseRequest(std::span<const ClearKeyId> key_ids) {
 
 absl::StatusOr<std::vector<ClearKeyEntry>> ParseClearKeyLicense(
     std::span<const uint8_t> response) {
+  if (!IsCompleteJson(response)) {
+    return absl::InvalidArgumentError("ClearKey licence is not complete JSON");
+  }
   std::vector<ClearKeyEntry> entries;
   for (size_t index = 0; index <= kMaxClearKeys; ++index) {
     const std::string element = absl::StrCat("keys.", index);

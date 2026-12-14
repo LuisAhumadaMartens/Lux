@@ -376,6 +376,19 @@ TEST(ClearKeyFormatTest, CencInitDataOverTheKeyIdLimitIsRejected) {
             absl::StatusCode::kInvalidArgument);
 }
 
+TEST(ClearKeyFormatTest, TruncatedKeyIdsInitDataIsRejected) {
+  const std::string complete = KeyIdsJson(3);
+  for (size_t cut = 1; cut < complete.size(); ++cut) {
+    EXPECT_FALSE(ClearKeyIdsFromInitData(
+                     InitDataType::kKeyIds,
+                     Bytes(std::string_view(complete).substr(0, cut)))
+                     .ok())
+        << cut;
+  }
+  EXPECT_TRUE(
+      ClearKeyIdsFromInitData(InitDataType::kKeyIds, Bytes(complete)).ok());
+}
+
 TEST(ClearKeyFormatTest, KeyIdsInitDataOverTheLimitIsRejected) {
   const auto at_limit = ClearKeyIdsFromInitData(
       InitDataType::kKeyIds, Bytes(KeyIdsJson(kMaxClearKeyIds)));
@@ -441,6 +454,17 @@ TEST(ClearKeyFormatTest, LicencesWithBadElementsOrTooManyKeysAreRejected) {
         absl::StatusCode::kInvalidArgument)
         << bad;
   }
+  const std::string complete =
+      absl::StrCat(R"({"keys":[)", valid_a, ",", valid_b, "]}");
+  for (size_t cut = 1; cut < complete.size(); ++cut) {
+    EXPECT_FALSE(
+        ParseClearKeyLicense(Bytes(std::string_view(complete).substr(0, cut)))
+            .ok())
+        << cut;
+  }
+  EXPECT_TRUE(
+      ParseClearKeyLicense(Bytes(absl::StrCat("\n", complete, "\n"))).ok());
+  EXPECT_FALSE(ParseClearKeyLicense(Bytes(absl::StrCat(complete, "]"))).ok());
   const auto at_limit = ParseClearKeyLicense(Bytes(LicenceWithKeys(256)));
   ASSERT_TRUE(at_limit.ok()) << at_limit.status();
   EXPECT_EQ(at_limit->size(), 256U);
