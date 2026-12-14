@@ -2,10 +2,7 @@ add_executable(penumbra_protocol_test
   amf0_test.cc
   clock_recovery_test.cc
   jitter_buffer_test.cc
-<<<<<<< HEAD
   rtmp_test.cc
-  rtp_packet_test.cc)
-=======
   rtp_depacketiser_test.cc
   rtp_packet_test.cc
   rtp_track_receiver_test.cc
@@ -13,7 +10,6 @@ add_executable(penumbra_protocol_test
   rtsp_client_test.cc
   rtsp_message_test.cc
   sdp_test.cc)
->>>>>>> origin/main
 target_link_libraries(penumbra_protocol_test PRIVATE
   penumbra::protocol
   GTest::gtest_main)

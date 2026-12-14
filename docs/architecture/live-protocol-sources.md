@@ -64,7 +64,6 @@ timestamp difference is signed 32-bit, so a wrap is harmless. `WallClockUs` give
 which is how audio and video from one RTSP session line up. `MediaTimeUs` is relative to the first report. A jump in
 the sender's wall clock of more than an hour is reported as a discontinuity, and media time stays continuous across it.
 
-<<<<<<< HEAD
 ## AMF0
 
 `ReadAmf0Value` and `WriteAmf0Value` convert between bytes and `Amf0Value`, a tagged value that covers the AMF0 types
@@ -121,12 +120,6 @@ a certificate that the test generates: full playback compared byte for byte with
 a connection that closes early, a refused connection, a silent server and the connect timeout, cancellation, pausing,
 a trusted certificate, an untrusted one, a certificate for another name and one for an IP address.
 
-## Open work
-
-The RTMP provider is documented under [data sources](data-sources.md#rtmp-sources). The other providers, the wiring of
-`network.protocol.*` and `network.rtmp.*` settings into them, and the log-redaction test for credentials and passphrases
-remain under [#229](https://github.com/LuisAhumadaMartens/lux/issues/229) and its follow-ups.
-=======
 ## RTSP
 
 [ADR-0027](../adr/0027-protocol-scope-and-url-resolution.md) makes RTSP an elementary-stream provider written in Lux's
@@ -233,6 +226,6 @@ that output is strictly ordered, that each `lost_before` equals the gap, and tha
 
 ## Open work
 
-The SRT, RTMP and UDP providers, the wiring of `network.protocol.*` settings into them, and the log-redaction test for credentials and
-passphrases remain under [#229](https://github.com/LuisAhumadaMartens/lux/issues/229) and its follow-ups.
->>>>>>> origin/main
+The RTMP provider is documented under [data sources](data-sources.md#rtmp-sources). The SRT and UDP providers, the wiring of
+`network.protocol.*` and `network.rtmp.*` settings into the providers, and the log-redaction test for credentials and passphrases
+remain under [#229](https://github.com/LuisAhumadaMartens/lux/issues/229) and its follow-ups.
