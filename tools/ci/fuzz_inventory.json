@@ -202,6 +202,16 @@
       ]
     },
     {
+      "name": "RTMP chunk streams, AMF0 values and RTMP URLs",
+      "sources": [
+        "penumbra/protocol/amf0.cc",
+        "penumbra/protocol/rtmp.cc"
+      ],
+      "targets": [
+        "rtmp_stream_fuzzer"
+      ]
+    },
+    {
       "name": "RTP packets and RTCP compound packets",
       "sources": [
         "penumbra/protocol/rtp_packet.cc"
