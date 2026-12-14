@@ -37,6 +37,7 @@ bool SameCapability(const DecodingCapability& a, const DecodingCapability& b) {
   return a.supported == b.supported && a.smooth == b.smooth &&
          a.power_efficient == b.power_efficient &&
          a.preferred_output_mode == b.preferred_output_mode &&
+         a.output_modes == b.output_modes &&
          a.accepts_fragments == b.accepts_fragments;
 }
 
@@ -83,6 +84,22 @@ TEST_P(CapabilityConformance, SmoothAndPowerEfficientImplySupported) {
       EXPECT_FALSE(capability->smooth);
       EXPECT_FALSE(capability->power_efficient);
       EXPECT_FALSE(capability->accepts_fragments);
+    }
+  }
+}
+
+TEST_P(CapabilityConformance, ASupportedAnswerListsItsPreferredOutputMode) {
+  for (const auto& config : {VideoStream(), AudioStream()}) {
+    absl::StatusOr<DecodingCapability> capability;
+    Run([&] {
+      capability = Harness().UnderTest().QueryDecoding(RequestFor(config));
+    });
+    ASSERT_TRUE(capability.ok()) << capability.status();
+    if (capability->supported) {
+      EXPECT_TRUE(
+          capability->output_modes.Contains(capability->preferred_output_mode));
+    } else {
+      EXPECT_EQ(capability->output_modes, OutputModes{});
     }
   }
 }
