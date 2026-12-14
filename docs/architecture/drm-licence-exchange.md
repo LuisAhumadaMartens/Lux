@@ -1,0 +1,51 @@
+# DRM licence exchange
+
+[ADR-0047](../adr/0047-shape-drm-like-eme-and-ship-playready-on-edge-and-android-tv.md) gives Lux two ways to answer a
+key system's `message` events. In manual mode the app handles the event and calls `update`. In managed mode,
+described here, Umbra runs the licence exchange from settings and optional hooks. The implementation is in
+`umbra/drm/license_exchange.*` and `umbra/drm/license_wrapping.*`. It is internal to Umbra and is not part of the
+installed API.
+
+## Flow
+
+`LicenseExchange::Attach` takes ownership of a `MediaKeySession` message handler. For every licence request or
+renewal message it runs one exchange on the control sequence and then calls `Update` on the session with the licence.
+A failed exchange is reported through the completion callback of `Attach` and `Update` is not called. `Exchange` runs
+the same flow without a session and returns a `LicenseResult`.
+
+1. The request is built from the settings: the key system's `drm.servers.*` URL, the `drm.license.headers` entries and
+   the body from `drm.license.body_template`. An empty template posts the raw challenge. `Content-Type` defaults to
+   `application/octet-stream` unless a configured header names it.
+2. The request hook, when present, receives the request and returns a possibly changed one asynchronously. Use it for
+   tokens, URL signing, and body wrapping. A failing hook ends the exchange.
+3. The request is a `POST` with the licence request class and high priority. Each attempt has the
+   `drm.license.timeout_ms` budget.
+4. The response body is passed to the response hook, when present, and then to the `drm.license.response_json_path`
+   unwrapping. An empty path uses the body as the licence. A path selects a JSON string that holds the licence in
+   standard or URL-safe base64. Numeric segments index arrays.
+
+Individualisation requests are not sent to a licence server. They fail with `DrmConfigurationUnsupported`, and a
+missing server URL fails the same way without touching the network.
+
+## Errors and retry
+
+| Outcome | Error | Retried |
+|---|---|---|
+| HTTP 401 or 403 | `DrmLicenseDenied` | No |
+| Other HTTP 4xx, except 408, 425, and 429 | `DrmLicenseRequestFailed`, fatal | No |
+| HTTP 408, 425, 429, 5xx, transport failure | `DrmLicenseRequestFailed`, recoverable | Yes |
+| Attempt exceeds the timeout | `DrmLicenseTimeout`, recoverable | Yes |
+| Response over 1 MiB, bad path, bad base64, failing response hook | `DrmLicenseResponseInvalid` | No |
+
+Retries follow ADR-0018. The attempt budget and the jittered exponential backoff come from `network.retry.*`, so the
+total is one attempt plus `network.retry.max_attempts` retries. A `Retry-After` header lengthens a delay but never past
+`network.retry.max_backoff_ms`. Error context holds the HTTP status and attempt count only. It never holds the URL,
+headers, challenge or licence, in line with the redaction rules in [errors](errors.md).
+
+`ResolveLicenseExchangeConfig` reads these settings from a snapshot. Hooks are not settings and are set on the
+configuration by the caller.
+
+## Not yet done
+
+The ClearKey backend (#237), the key system selection in the player and the `drm.server_certificates` setting are not
+part of this component. The same exchange serves them once they exist.
