@@ -259,6 +259,30 @@ failures, to `NetworkTlsFailed` (1011), which is not retryable, `kFailedPrecondi
 the response head and at every chunk. When it fires, Umbra cancels the transport request and fails the stream with
 `NetworkTimeout`. A paused stream has no timer, and `Resume` starts a new one.
 
+**Idle-read guard.** The player applies the same timer to every HTTP request it makes, whichever component makes
+it. `IdleReadGuard` (`umbra/source/idle_read_guard.h`) wraps the port's `HttpTransport`, which the segment
+fetcher, the playlist and MPD refresh, the segment index and content steering use directly, and every
+`ByteStreamProvider` in the port's catalogue that serves `http` or `https`, which opens the first playlist, MPD
+or progressive file and the text tracks. Streams of other schemes on such a provider are left alone.
+`PlayerAccess::CreateWithPort` installs the guard once, on the control sequence, and each load sets its two
+durations from `network.http.connect_timeout_ms` and `network.http.read_timeout_ms`, so a change applies to the
+requests of the next load.
+
+| Moment | Allowance |
+|--------|-----------|
+| From the start of the request to the response head | The request's connect timeout plus the read timeout. A byte stream has no connect timeout of its own, so the setting is used |
+| From the head, and from every chunk, to the next chunk | The read timeout |
+| While the request is paused | None; `Resume` starts a new allowance |
+
+When the allowance runs out the guard cancels the request and ends it with `kDeadlineExceeded` and the message
+`no data arrived for <n> ms`. The guard delivers exactly one terminal callback and drops whatever the port sends
+afterwards. A segment or a refresh then retries under `network.retry.*` as for any other timeout
+([error recovery](error-recovery.md)), and a failed open of the source ends the load with `NetworkTimeout` (1001).
+One delayed task per allowance checks the time of the last byte, so a chunk costs the guard no task.
+
+The libcurl transport reports the response head when the header block of the final response ends, before any body
+byte. A response that stalls straight after its head is therefore bounded by the read timeout alone.
+
 **Flow control.** `ByteStreamDataSource` calls the stream's `Pause` and `Resume`, which the HTTP stream forwards to
 the request handle, so a full read-ahead holds the server back through TCP or HTTP/2 flow control. The stream adds
 the paused time to its report so that bandwidth samples exclude it.
