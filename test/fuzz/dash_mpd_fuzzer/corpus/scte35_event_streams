@@ -1,0 +1,11 @@
+<MPD type="dynamic" availabilityStartTime="2024-01-31T00:00:00Z" xmlns:scte35="http://www.scte.org/schemas/35">
+<Period id="p" start="PT0S">
+<EventStream schemeIdUri="urn:scte:scte35:2014:xml+bin" timescale="1000">
+<Event presentationTime="20000"><scte35:Signal><scte35:Binary>/DA0AAAAAAAA///wBQb+cr0AUAAeAhxDVUVJSAAAjn/PAAGlmbAICAAAAAAsoKGKNAIAmsnRfg==</scte35:Binary></scte35:Signal></Event>
+</EventStream>
+<EventStream schemeIdUri="urn:scte:scte35:2013:xml" timescale="90000">
+<Event presentationTime="900000" duration="1800000"><scte35:SpliceInfoSection><scte35:SpliceInsert spliceEventId="77" outOfNetworkIndicator="true"><scte35:BreakDuration autoReturn="true" duration="2700000"/></scte35:SpliceInsert></scte35:SpliceInfoSection></Event>
+</EventStream>
+<AdaptationSet id="a" mimeType="video/mp4"><Representation id="r" bandwidth="100"><SegmentBase/></Representation></AdaptationSet>
+</Period>
+</MPD>
