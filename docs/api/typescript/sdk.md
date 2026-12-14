@@ -117,6 +117,297 @@ Maximum video rendition height imposed by the active cap, in pixels.
 
 Source of the active height cap.
 
+## `LuxAudioTrackKind`
+
+Audio track purpose. The values are main (0), alternative (1), descriptions (2), commentary (3), dub (4), sign (5),
+emergency (6), captions (7), subtitles (8) and metadata (9).
+
+## `LuxVideoTrackKind`
+
+Video track purpose. The values are main (0), alternative (1), descriptions (2), commentary (3), emergency (4),
+captions (5), subtitles (6), sign (7) and metadata (8).
+
+## `LuxAssCuePlacement`
+
+Advanced SubStation placement of a cue. The values are not an ASS cue (0), aligned (1) and positioned (2).
+
+## `LuxStyledRun`
+
+One run of cue text with the styling that applies to all of it.
+
+## `LuxStyledRun.text`
+
+Text of the run.
+
+## `LuxStyledRun.voice`
+
+Speaker named by a WebVTT voice span, or an empty string.
+
+## `LuxStyledRun.language`
+
+Language tag that applies to the run, or an empty string.
+
+## `LuxStyledRun.classes`
+
+Class names that apply to the run, in source order.
+
+## `LuxStyledRun.timestamp`
+
+Time at which the run becomes current, in seconds. It is meaningful only when `hasTimestamp` is true.
+
+## `LuxStyledRun.hasTimestamp`
+
+Whether the run carries a karaoke timestamp.
+
+## `LuxStyledRun.bold`
+
+Whether the run is bold.
+
+## `LuxStyledRun.italic`
+
+Whether the run is italic.
+
+## `LuxStyledRun.underline`
+
+Whether the run is underlined.
+
+## `LuxStyledRun.fontFamily`
+
+Font family requested for the run, or an empty string for the default.
+
+## `LuxStyledRun.fontSize`
+
+Font size requested for the run, or zero for the default.
+
+## `LuxStyledRun.foregroundArgb`
+
+Foreground colour as a 32-bit ARGB value. It is meaningful only when `hasForegroundColor` is true.
+
+## `LuxStyledRun.hasForegroundColor`
+
+Whether the run carries a foreground colour.
+
+## `LuxStyledRun.backgroundArgb`
+
+Background colour as a 32-bit ARGB value. It is meaningful only when `hasBackgroundColor` is true.
+
+## `LuxStyledRun.hasBackgroundColor`
+
+Whether the run carries a background colour; a transparent one counts.
+
+## `LuxStyledRun.color`
+
+Colour name carried by the source, or an empty string.
+
+## `LuxStyledCue`
+
+Lossless value of one styled cue. Reading a cue and adding the value back stores an identical cue.
+
+## `LuxStyledCue.id`
+
+Identifier of the cue, unique within its track.
+
+## `LuxStyledCue.startTime`
+
+Time at which the cue becomes active, in seconds.
+
+## `LuxStyledCue.endTime`
+
+Time at which the cue stops being active, in seconds.
+
+## `LuxStyledCue.runs`
+
+Styled text runs of the cue, in reading order.
+
+## `LuxStyledCue.region`
+
+Identifier of the region the cue is placed in, or an empty string.
+
+## `LuxStyledCue.line`
+
+Line position of the cue. It is ignored while `lineAuto` is true.
+
+## `LuxStyledCue.position`
+
+Position of the cue box along the writing direction, as a percentage.
+
+## `LuxStyledCue.size`
+
+Size of the cue box, as a percentage.
+
+## `LuxStyledCue.alignment`
+
+Text alignment within the cue box.
+
+## `LuxStyledCue.positionAlignment`
+
+Alignment of the cue box relative to its position.
+
+## `LuxStyledCue.lineAlignment`
+
+Alignment of the cue box relative to its line.
+
+## `LuxStyledCue.snapToLines`
+
+Whether `line` counts lines instead of giving a percentage.
+
+## `LuxStyledCue.lineAuto`
+
+Whether the line position is chosen automatically.
+
+## `LuxStyledCue.fadeInSeconds`
+
+Duration of the fade at the start of the cue, in seconds.
+
+## `LuxStyledCue.fadeOutSeconds`
+
+Duration of the fade at the end of the cue, in seconds.
+
+## `LuxStyledCue.vertical`
+
+Whether the cue is written vertically.
+
+## `LuxStyledCue.sizeIsRegionExtent`
+
+Whether `size` gives the extent of the cue's region.
+
+## `LuxStyledCue.rightToLeft`
+
+Whether vertical lines progress from right to left.
+
+## `LuxStyledCue.rubyAnnotation`
+
+Ruby annotation text for the cue, or an empty string.
+
+## `LuxStyledCue.assPlacement`
+
+Advanced SubStation placement of the cue.
+
+## `LuxStyledCue.assScriptHeight`
+
+Script height the Advanced SubStation coordinates refer to, or zero.
+
+## `LuxStyledCue.constrainSizeToAnchor`
+
+Whether the cue box is limited to the space on its anchor's side.
+
+## `LuxStyledRunInit`
+
+Run value accepted when adding a cue. Omitted fields take the engine defaults.
+
+## `LuxStyledCueInit`
+
+Cue value accepted when adding a cue. Omitted fields take the engine defaults, and an omitted `id` asks the engine
+to assign a free identifier.
+
+## `LuxBitmapCueInit`
+
+Bitmap cue accepted by a text track. The engine copies the pixels.
+
+## `LuxBitmapCueInit.id`
+
+Identifier for the cue, unique within its track. The engine assigns a free identifier when it is omitted.
+
+## `LuxBitmapCueInit.startTime`
+
+Time at which the cue becomes active, in seconds.
+
+## `LuxBitmapCueInit.endTime`
+
+Time at which the cue stops being active, in seconds.
+
+## `LuxBitmapCueInit.rgba`
+
+Pixels as four bytes per pixel in red, green, blue, alpha order, row by row.
+
+## `LuxBitmapCueInit.width`
+
+Width of the bitmap, in pixels.
+
+## `LuxBitmapCueInit.height`
+
+Height of the bitmap, in pixels.
+
+## `LuxBitmapCueInit.hasRegion`
+
+Whether the region fields place the bitmap.
+
+## `LuxBitmapCueInit.regionXPercent`
+
+Left edge of the region, as a percentage of the video width.
+
+## `LuxBitmapCueInit.regionYPercent`
+
+Top edge of the region, as a percentage of the video height.
+
+## `LuxBitmapCueInit.regionWidthPercent`
+
+Width of the region, as a percentage of the video width.
+
+## `LuxBitmapCueInit.regionHeightPercent`
+
+Height of the region, as a percentage of the video height.
+
+## `LuxAudioTrack`
+
+Snapshot of one audio track in the player's list.
+
+## `LuxAudioTrack.id`
+
+Identifier of the track, as accepted by `selectAudioTrack`.
+
+## `LuxAudioTrack.kind`
+
+Purpose of the track.
+
+## `LuxAudioTrack.label`
+
+Display label for the track.
+
+## `LuxAudioTrack.language`
+
+Language tag of the track.
+
+## `LuxAudioTrack.enabled`
+
+Whether the track is the one being played.
+
+## `LuxVideoTrack`
+
+Snapshot of one video track in the player's list.
+
+## `LuxVideoTrack.id`
+
+Identifier of the track, as accepted by `selectVideoTrack`.
+
+## `LuxVideoTrack.kind`
+
+Purpose of the track.
+
+## `LuxVideoTrack.label`
+
+Display label for the track.
+
+## `LuxVideoTrack.language`
+
+Language tag of the track.
+
+## `LuxVideoTrack.selected`
+
+Whether the track is the one being played.
+
+## `LuxVideoTrack.height`
+
+Height of the rendition in pixels, or zero when unknown.
+
+## `LuxVideoTrack.bitrateBps`
+
+Declared bitrate of the rendition in bits per second, or zero when unknown.
+
+## `LuxVideoTrack.codec`
+
+Codec string of the rendition, or an empty string when unknown.
+
 ## `LuxEventData`
 
 State captured with a player event. The type parameter identifies the event.
@@ -140,6 +431,10 @@ Media duration at the event, in seconds.
 ## `LuxEventData.error`
 
 Media error associated with the event, when available.
+
+## `LuxEventData.trackId`
+
+Identifier of the audio or video track that was added or removed. Other events leave it undefined.
 
 ## `LuxErrorDetail`
 
@@ -366,6 +661,27 @@ Snapshot of the currently active cues.
 ## `LuxTextTrack.getActiveCues`
 
 Reads the currently active cues as independent snapshots.
+
+## `LuxTextTrack.cues`
+
+Snapshot of every styled cue in the track, in start order.
+
+## `LuxTextTrack.getCues`
+
+Reads every styled cue in the track as independent lossless values.
+
+## `LuxTextTrack.addCue`
+
+Adds a styled cue and returns its identifier, or null when the track refuses it, for example because the times are
+invalid, the identifier is taken or the track is full.
+
+## `LuxTextTrack.addBitmapCue`
+
+Adds a bitmap cue and returns its identifier, or null when the track refuses it.
+
+## `LuxTextTrack.removeCue`
+
+Removes the cue with the given identifier. An identifier the track does not hold is ignored.
 
 ## `LuxPlayerEventMap`
 
@@ -639,6 +955,37 @@ Reads a snapshot of playback statistics.
 ## `LuxPlayer.getTextTracks`
 
 Returns handles for the player's current text tracks.
+
+## `LuxPlayer.audioTracks`
+
+Snapshot of the audio tracks of the current media.
+
+## `LuxPlayer.videoTracks`
+
+Snapshot of the video tracks of the current media.
+
+## `LuxPlayer.getAudioTracks`
+
+Reads the audio tracks of the current media as independent snapshots.
+
+## `LuxPlayer.getVideoTracks`
+
+Reads the video tracks of the current media as independent snapshots.
+
+## `LuxPlayer.selectAudioTrack`
+
+Enables the audio track with the given identifier. Returns false when no such track exists or the source cannot
+switch to it.
+
+## `LuxPlayer.selectVideoTrack`
+
+Pins playback to the video track with the given identifier. Returns false when no such track exists or the source
+cannot switch to it.
+
+## `LuxPlayer.clearVideoTrackSelection`
+
+Releases a pinned video track so that adaptive selection resumes. Returns false when the source cannot clear the
+selection.
 
 ## `LuxPlayer.addTextTrack`
 
