@@ -1,0 +1,1 @@
+{"ASSETS": [{"URI": "http://example.com/ad1.m3u8", "DURATION": 15}, {"URI": "http://example.com/ad2.m3u8", "DURATION": 15}], "SKIP-CONTROL": {"OFFSET": 5, "DURATION": 20}}

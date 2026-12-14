@@ -28,6 +28,7 @@
 #include "umbra/base/url_redactor.h"
 #include "umbra/demux/demuxer.h"
 #include "umbra/demux/progressive_demuxer_registry.h"
+#include "umbra/observability/trace.h"
 #include "umbra/pipeline/sample_source.h"
 #include "umbra/source/buffered_reader.h"
 #include "umbra/source/data_source.h"
@@ -278,7 +279,10 @@ class ProgressiveSource::Impl final
     }
     for (size_t count = 0; count < 10000; ++count) {
       stepping_ = true;
-      auto step = demuxer_->Step();
+      auto step = [this] {
+        LUX_TRACE(kDemux, "demux_step");
+        return demuxer_->Step();
+      }();
       stepping_ = false;
       if (HandleStepInterruption()) {
         return;

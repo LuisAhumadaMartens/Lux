@@ -103,6 +103,11 @@
       "type": "string",
       "url": "reference/settings/ads/#ads.ima.ppid"
     },
+    "ads.interstitials.asset_list_timeout_ms": {
+      "default": 5000,
+      "type": "integer",
+      "url": "reference/settings/ads/#ads.interstitials.asset_list_timeout_ms"
+    },
     "ads.interstitials.enabled": {
       "default": true,
       "type": "boolean",
@@ -667,6 +672,11 @@
       "default": "auto",
       "type": "enum",
       "url": "reference/settings/perf/#perf.profile"
+    },
+    "playback.display.match_dynamic_range": {
+      "default": true,
+      "type": "boolean",
+      "url": "reference/settings/playback/#playback.display.match_dynamic_range"
     },
     "playback.display.rate_match": {
       "default": "seamless",

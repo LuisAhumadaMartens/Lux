@@ -1,0 +1,357 @@
+{
+  "scan": {
+    "roots": [
+      "umbra/demux",
+      "umbra/manifest",
+      "umbra/codec"
+    ],
+    "name_pattern": "parser|demuxer|reader|sniff|detector|ebml|extractor|webvtt|cea_decoder|_decode|decoder_config|content_range|vast|vmap|scte|id3|emsg",
+    "excluded_pattern": "(_test|_bench|_benchmark)\\.(cc|mm)$|/(test|tests|testing|fake|fakes)/|^umbra/.*/testing/"
+  },
+  "modules": [
+    {
+      "name": "HLS playlists, attribute lists, variables, refresh and AES-128 declarations",
+      "sources": [
+        "umbra/manifest/hls_parser.cc",
+        "umbra/manifest/hls_live.cc",
+        "umbra/manifest/hls_refresh.cc"
+      ],
+      "targets": [
+        "hls_playlist_fuzzer",
+        "hls_attribute_list_fuzzer",
+        "hls_variable_substitution_fuzzer",
+        "hls_playlist_update_fuzzer",
+        "hls_aes128_decrypt_fuzzer"
+      ]
+    },
+    {
+      "name": "DASH MPDs, durations, templates, indexes and refresh",
+      "sources": [
+        "umbra/manifest/dash_mpd_parser.cc",
+        "umbra/manifest/dash_live.cc",
+        "umbra/manifest/url_template.cc",
+        "umbra/manifest/segment_index.cc",
+        "umbra/pipeline/dash_index_resolver.cc"
+      ],
+      "targets": [
+        "dash_mpd_fuzzer",
+        "dash_duration_fuzzer",
+        "dash_template_fuzzer",
+        "dash_mpd_update_fuzzer",
+        "dash_index_resolver_fuzzer"
+      ]
+    },
+    {
+      "name": "Presentation model validation and refresh",
+      "sources": [
+        "umbra/manifest/presentation.cc",
+        "umbra/manifest/validate.cc",
+        "umbra/manifest/refresh.cc",
+        "umbra/manifest/ids.cc",
+        "umbra/manifest/manifest_error.cc"
+      ],
+      "targets": [
+        "manifest_fuzzer"
+      ]
+    },
+    {
+      "name": "ISOBMFF boxes, fragments, sample entries, colour boxes and pssh",
+      "sources": [
+        "umbra/demux/mp4_*.cc",
+        "umbra/codec/pssh.cc"
+      ],
+      "targets": [
+        "mp4_demuxer_fuzzer",
+        "fmp4_fragment_fuzzer"
+      ]
+    },
+    {
+      "name": "Matroska and WebM",
+      "sources": [
+        "umbra/demux/mkv_*.cc",
+        "umbra/demux/ebml.cc"
+      ],
+      "targets": [
+        "mkv_demuxer_fuzzer",
+        "ebml_fuzzer"
+      ]
+    },
+    {
+      "name": "MPEG-TS, PES, PSI, packed audio and ID3",
+      "sources": [
+        "umbra/demux/ts_*.cc",
+        "umbra/demux/packed_audio_demuxer.cc"
+      ],
+      "targets": [
+        "ts_demuxer_fuzzer",
+        "ts_psi_fuzzer",
+        "packed_audio_demuxer_fuzzer",
+        "hls_packed_audio_id3_fuzzer"
+      ]
+    },
+    {
+      "name": "CEA-608 and CEA-708 captions",
+      "sources": [
+        "umbra/text/cea_decoder.cc",
+        "umbra/demux/caption_extractor.cc",
+        "umbra/demux/caption_reorder.cc"
+      ],
+      "targets": [
+        "cea_decoder_fuzzer"
+      ]
+    },
+    {
+      "name": "WebVTT",
+      "sources": [
+        "umbra/player/webvtt.cc",
+        "umbra/player/webvtt_cue_style.cc"
+      ],
+      "targets": [
+        "webvtt_fuzzer"
+      ]
+    },
+    {
+      "name": "TTML and IMSC",
+      "sources": [
+        "umbra/text/ttml_parser.cc"
+      ],
+      "targets": [
+        "ttml_parser_fuzzer"
+      ]
+    },
+    {
+      "name": "SubRip",
+      "sources": [
+        "umbra/player/srt_parser.cc"
+      ],
+      "targets": [
+        "srt_parser_fuzzer"
+      ]
+    },
+    {
+      "name": "ASS and SSA",
+      "sources": [
+        "umbra/player/ass_parser.cc"
+      ],
+      "targets": [
+        "ass_parser_fuzzer"
+      ]
+    },
+    {
+      "name": "VAST and VMAP",
+      "sources": [
+        "umbra/ads/vast_parser.cc",
+        "umbra/ads/vast_macros.cc",
+        "umbra/ads/vast_tracking.cc"
+      ],
+      "targets": [
+        "vast_parser_fuzzer",
+        "vmap_parser_fuzzer",
+        "vast_macro_fuzzer"
+      ]
+    },
+    {
+      "name": "HLS Interstitial asset lists",
+      "sources": [
+        "umbra/ads/interstitial_asset_list.cc"
+      ],
+      "targets": [
+        "interstitial_asset_list_fuzzer"
+      ]
+    },
+    {
+      "name": "Codec configuration records, parameter sets and SEI",
+      "sources": [
+        "umbra/codec/aac.cc",
+        "umbra/codec/ac3.cc",
+        "umbra/codec/av1.cc",
+        "umbra/codec/avc.cc",
+        "umbra/codec/flac.cc",
+        "umbra/codec/hevc.cc",
+        "umbra/codec/nal_unit.cc",
+        "umbra/codec/opus.cc",
+        "umbra/codec/vp9.cc",
+        "umbra/codec/codec_string.cc",
+        "umbra/codec/reader_util.cc",
+        "umbra/codec/video_geometry.cc"
+      ],
+      "targets": [
+        "codec_config_fuzzer",
+        "hdr_sei_fuzzer"
+      ]
+    },
+    {
+      "name": "Byte and bit readers",
+      "sources": [
+        "umbra/base/byte_reader.cc",
+        "umbra/base/bit_reader.cc",
+        "umbra/demux/byte_queue.cc"
+      ],
+      "targets": [
+        "byte_reader_fuzzer"
+      ]
+    },
+    {
+      "name": "Settings values and source URLs",
+      "sources": [
+        "umbra/settings/setting_parser.cc",
+        "umbra/settings/setting_value.cc",
+        "umbra/source/url.cc",
+        "umbra/source/file_url.cc",
+        "umbra/source/source_type.cc",
+        "umbra/source/source_type_detector.cc"
+      ],
+      "targets": [
+        "settings_value_parser_fuzzer",
+        "url_parser_fuzzer",
+        "source_sniffer_fuzzer"
+      ]
+    },
+    {
+      "name": "Response headers and error payloads",
+      "sources": [
+        "umbra/source/cmsd.cc",
+        "umbra/base/url_redactor.cc",
+        "penumbra/desktop/http_content_range.cc"
+      ],
+      "targets": [
+        "cmsd_parser_fuzzer",
+        "error_detail_fuzzer",
+        "http_content_range_fuzzer"
+      ]
+    },
+    {
+      "name": "Desktop decoder input",
+      "sources": [
+        "penumbra/desktop/ffmpeg_decoder.cc"
+      ],
+      "targets": [
+        "ffmpeg_decoder_fuzzer"
+      ]
+    },
+    {
+      "name": "Web MSE fragmented MP4 muxer input",
+      "sources": [
+        "penumbra/web/mse/mp4_fragment_muxer.cc"
+      ],
+      "targets": [
+        "mp4_fragment_muxer_fuzzer"
+      ]
+    },
+    {
+      "name": "lux-cli scenario files",
+      "sources": [
+        "antumbra/apps/lux-cli/scenario.cc"
+      ],
+      "targets": [
+        "scenario_fuzzer"
+      ]
+    },
+    {
+      "name": "Content steering manifests",
+      "sources": [
+        "umbra/fetch/content_steering.cc"
+      ],
+      "targets": [
+        "steering_manifest_fuzzer"
+      ]
+    },
+    {
+      "name": "ABR throughput traces",
+      "sources": [
+        "test/umbra/abr/simulator.cc"
+      ],
+      "targets": [
+        "abr_trace_fuzzer"
+      ]
+    },
+    {
+      "name": "Desktop caption fonts",
+      "sources": [
+        "antumbra/desktop_ui/caption_fonts.cc",
+        "antumbra/desktop_ui/font_face.cc",
+        "antumbra/desktop_ui/font_memory.cc"
+      ],
+      "targets": [
+        "caption_font_fuzzer"
+      ]
+    },
+    {
+      "name": "IMSC image-profile PNG bitmaps",
+      "sources": [
+        "umbra/text/png_decoder.cc"
+      ],
+      "targets": [
+        "png_decoder_fuzzer"
+      ]
+    }
+  ],
+  "exemptions": [
+    {
+      "sources": [
+        "umbra/demux/fallback_policy.cc"
+      ],
+      "reason": "Decides between demuxers from already parsed stream properties and reads no untrusted bytes."
+    },
+    {
+      "sources": [
+        "umbra/demux/progressive_demuxer_registry.cc"
+      ],
+      "reason": "Registers demuxer factories and reads no untrusted bytes."
+    },
+    {
+      "sources": [
+        "umbra/demux/decode_time_deriver.cc"
+      ],
+      "reason": "Derives decode times from parsed timestamps; the Matroska and MP4 demuxer targets drive it."
+    },
+    {
+      "sources": [
+        "penumbra/desktop/dav1d_decoder.cc"
+      ],
+      "reason": "Thin wrapper over the dav1d decoder, which upstream fuzzes; Lux parses no bytes here."
+    },
+    {
+      "sources": [
+        "penumbra/desktop/ffmpeg_fallback_demuxer.cc"
+      ],
+      "reason": "Delegates container parsing to FFmpeg demuxers, which upstream fuzzes; a wrapper target for the fallback demuxer is not yet written."
+    },
+    {
+      "sources": [
+        "penumbra/desktop/decoder_config.cc"
+      ],
+      "reason": "Builds FFmpeg extradata from stream info that the codec parsers validated; the H.264 and HEVC paths run in ffmpeg_decoder_fuzzer, while Opus, FLAC and AV1 extradata are not yet fuzzed."
+    },
+    {
+      "sources": [
+        "penumbra/desktop/software_decoder_probe.cc"
+      ],
+      "reason": "Reports which decoders are compiled in and reads no untrusted bytes."
+    },
+    {
+      "sources": [
+        "penumbra/desktop/video/hardware_decode.cc"
+      ],
+      "reason": "Hands samples to operating-system hardware decoders and parses no bytes itself."
+    },
+    {
+      "sources": [
+        "penumbra/desktop/worker_decoder.cc"
+      ],
+      "reason": "Runs another decoder on a worker thread; its inputs are fuzzed through ffmpeg_decoder_fuzzer."
+    },
+    {
+      "sources": [
+        "penumbra/web/webcodecs/webcodecs_decoder.cc"
+      ],
+      "reason": "Hands samples to the browser's WebCodecs decoders and parses no bytes itself."
+    },
+    {
+      "sources": [
+        "umbra/source/buffered_reader.cc"
+      ],
+      "reason": "Buffers ranged reads from a data source and interprets no bytes; the parsers above it are fuzzed."
+    }
+  ]
+}

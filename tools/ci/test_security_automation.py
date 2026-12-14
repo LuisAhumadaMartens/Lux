@@ -243,7 +243,14 @@ class WorkflowTrustBoundaryTest(unittest.TestCase):
                             for field in ("key", "restore-keys"):
                                 value = step["with"].get(field, "")
                                 self.assertNotIn("${{", allowed.sub("", value))
-                        if action.startswith("actions/cache/save@"):
+                        if (action.startswith("actions/cache/save@")
+                                and (name, step.get("name")) == CORPUS_SAVE):
+                            self.assertEqual(step["if"], CORPUS_CONDITION)
+                            self.assertEqual(step["with"]["key"],
+                                             "fuzz-corpus-${{ github.run_id }}")
+                            self.assertEqual(step["with"]["path"],
+                                             restores["corpus"]["with"]["path"])
+                        elif action.startswith("actions/cache/save@"):
                             self.assertEqual(step["if"], condition)
                             self.assertEqual(step["with"]["key"],
                                              "${{ steps.cache.outputs.cache-primary-key }}")
@@ -285,12 +292,16 @@ class WorkflowTrustBoundaryTest(unittest.TestCase):
         privileged = {
             ("ci.yml", "deploy"), ("pages-deploy.yml", "deploy"),
             ("codeql.yml", "workflows"), ("codeql.yml", "cxx"),
+            ("fuzz-continuous.yml", "report"),
         }
         token_jobs = {
             ("pages.yml", "external-links"):
                 "github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && "
                 "(github.event_name == 'schedule' || inputs.external-links)",
             ("dependency-scan.yml", "ghsa-audit"): "github.event_name != 'pull_request'",
+            ("fuzz-continuous.yml", "report"):
+                "always() && github.event_name == 'schedule' && "
+                "needs.fuzz.outputs.findings == 'true'",
         }
         for name in self.workflows:
             workflow = load(f".github/workflows/{name}")
@@ -304,6 +315,11 @@ class WorkflowTrustBoundaryTest(unittest.TestCase):
                         if "github.token" in str(step).replace(PUBLIC_TOKEN, ""):
                             self.assertIn((name, job_name), token_jobs)
                             self.assertEqual(job["if"], token_jobs[(name, job_name)])
+
+
+CORPUS_SAVE = ("fuzz-continuous.yml", "Save the grown corpus")
+CORPUS_CONDITION = ("always() && steps.plan.outputs.mode == 'batch' && "
+                    "github.ref == 'refs/heads/main'")
 
 
 def load_manifest_baseline():

@@ -27,6 +27,9 @@ TEST(CompiledOutTest, TraceMacroArgumentsAreNeverEvaluated) {
     LUX_TRACE(kNet, "compiled_out_scope");
     LUX_TRACE_INSTANT(kNet, "compiled_out_instant");
     LUX_TRACE_COUNTER(kNet, "compiled_out_counter", evaluate());
+    LUX_TRACE_FLOW_BEGIN(kNet, "compiled_out_flow", evaluate());
+    LUX_TRACE_FLOW_STEP(kNet, "compiled_out_flow", evaluate());
+    LUX_TRACE_FLOW_END(kNet, "compiled_out_flow", evaluate());
   }
   EXPECT_EQ(evaluate.calls, 0);
   EXPECT_TRUE(DumpTrace().empty());

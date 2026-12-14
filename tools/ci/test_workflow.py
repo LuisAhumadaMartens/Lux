@@ -63,7 +63,7 @@ class WorkflowTest(unittest.TestCase):
         gate = jobs["ci-ok"]
         self.assertEqual(gate["if"], "always()")
         self.assertEqual(set(gate["needs"]),
-                         set(jobs) - {"ci-ok", "deploy", "demo-smoke"})
+                         set(jobs) - {"ci-ok", "conformance-dashboard", "deploy", "demo-smoke"})
         step = gate["steps"][-1]
         self.assertEqual(step["env"], {"CI_NEEDS": "${{ toJSON(needs) }}"})
         self.assertEqual(step["run"], "python3 tools/ci/require_ci_jobs.py")
@@ -1126,6 +1126,70 @@ class PagesWorkflowTest(unittest.TestCase):
                     self.assertIn("sha256sum --check --strict", run)
                 if step.get("uses", "").startswith("actions/checkout@"):
                     self.assertEqual(step["with"]["persist-credentials"], "false")
+
+
+class FuzzContinuousWorkflowTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.text, cls.workflow = load("fuzz-continuous.yml")
+
+    def test_it_runs_on_a_schedule_on_demand_and_on_parser_changes(self):
+        triggers = self.workflow["on"]
+        self.assertTrue(triggers["schedule"])
+        self.assertIn("workflow_dispatch", triggers)
+        for event in ("pull_request", "push"):
+            paths = triggers[event]["paths"]
+            with self.subTest(event=event):
+                self.assertIn("umbra/**", paths)
+                self.assertIn("test/fuzz/**", paths)
+                self.assertIn(".github/workflows/fuzz-continuous.yml", paths)
+
+    def test_only_the_reporting_job_can_write_issues(self):
+        self.assertEqual(self.workflow["permissions"], {"contents": "read"})
+        jobs = self.workflow["jobs"]
+        self.assertNotIn("permissions", jobs["fuzz"])
+        self.assertEqual(jobs["report"]["permissions"],
+                         {"contents": "read", "issues": "write"})
+        self.assertIn("github.event_name == 'schedule'", jobs["report"]["if"])
+
+    def test_scheduled_reproducers_are_private_unless_enabled(self):
+        steps = self.workflow["jobs"]["fuzz"]["steps"]
+        upload = [step for step in steps
+                  if step.get("with", {}).get("name") == "fuzz-reproducers"]
+        self.assertEqual(len(upload), 1)
+        condition = upload[0]["if"]
+        self.assertIn("github.event_name == 'pull_request'", condition)
+        self.assertIn("vars.LUX_FUZZ_UPLOAD_REPRODUCERS == 'true'", condition)
+
+    def test_the_corpus_is_saved_only_by_batch_runs_on_main(self):
+        steps = self.workflow["jobs"]["fuzz"]["steps"]
+        save = [step for step in steps
+                if step.get("uses", "").startswith("actions/cache/save@")
+                and "fuzz-store" in step["with"]["path"]]
+        self.assertEqual(len(save), 1)
+        self.assertIn("steps.plan.outputs.mode == 'batch'", save[0]["if"])
+        self.assertIn("github.ref == 'refs/heads/main'", save[0]["if"])
+
+    def test_the_fuzz_step_runs_the_batch_runner_with_the_inventory_check(self):
+        runs = "\n".join(step.get("run", "")
+                         for step in self.workflow["jobs"]["fuzz"]["steps"])
+        self.assertIn("tools/ci/check_fuzz_inventory.py", runs)
+        self.assertIn("tools/ci/fuzz_batch.py", runs)
+        self.assertIn("--prune", runs)
+        self.assertIn("--changed-files", runs)
+
+    def test_checkouts_do_not_persist_credentials(self):
+        for job in self.workflow["jobs"].values():
+            for step in job["steps"]:
+                if step.get("uses", "").startswith("actions/checkout@"):
+                    self.assertEqual(step["with"]["persist-credentials"],
+                                     "false")
+
+    def test_the_inventory_check_runs_with_the_ci_helpers(self):
+        _, ci = load("ci.yml")
+        runs = [step.get("run", "") for job in ci["jobs"].values()
+                for step in job.get("steps", [])]
+        self.assertTrue(any("check_fuzz_inventory.py" in run for run in runs))
 
 
 if __name__ == "__main__":

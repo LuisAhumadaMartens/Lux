@@ -12,7 +12,10 @@
 #include "penumbra/interface/stream_provider.h"
 #include "umbra/base/error_catalogue.h"
 #include "umbra/base/url_redactor.h"
+#include "umbra/settings/setting_types.h"
+#include "umbra/settings/settings_keys.h"
 #include "umbra/source/credentials.h"
+#include "umbra/source/protocol_options.h"
 #include "umbra/source/scheme_registry.h"
 #include "umbra/source/source_error.h"
 #include "umbra/source/source_type.h"
@@ -43,7 +46,16 @@ absl::StatusOr<std::optional<SourceType>> ParseTypeHint(
 SourceResolver::SourceResolver(
     std::shared_ptr<const SchemeRegistry> registry,
     std::shared_ptr<const base::UrlRedactor> redactor)
-    : registry_(std::move(registry)), redactor_(std::move(redactor)) {}
+    : SourceResolver(std::move(registry), std::move(redactor),
+                     settings::GetRegistry()) {}
+
+SourceResolver::SourceResolver(
+    std::shared_ptr<const SchemeRegistry> registry,
+    std::shared_ptr<const base::UrlRedactor> redactor,
+    settings::Registry settings)
+    : registry_(std::move(registry)),
+      redactor_(std::move(redactor)),
+      settings_(settings) {}
 
 absl::StatusOr<ResolvedSource> SourceResolver::Resolve(
     std::string_view url, const ResolveOptions& options) const {
@@ -98,6 +110,27 @@ absl::StatusOr<ResolvedSource> SourceResolver::Resolve(
         "media; load it as a text track instead",
         {{"scheme", scheme}, {"extension", "srt"}}, *redactor_);
   }
+  absl::StatusOr<ProtocolUrlOptions> protocol =
+      ExtractProtocolUrlOptions(*parsed, settings_, *redactor_);
+  if (!protocol.ok()) {
+    return protocol.status();
+  }
+  if (protocol->passphrase.has_value()) {
+    if (resolved.credential.has_value()) {
+      return MakeSourceError(
+          base::ErrorCode::kNetworkUrlInvalid,
+          absl::StatusCode::kInvalidArgument,
+          "a URL cannot carry both user information and a passphrase", {},
+          *redactor_);
+    }
+    resolved.credential =
+        SourceCredential{.origin = parsed->Origin(),
+                         .credential = penumbra::Credential{
+                             .username = std::string(),
+                             .password = *std::move(protocol->passphrase)}};
+  }
+  resolved.options = std::move(protocol->options);
+  parsed = std::move(protocol->url);
   resolved.kind = entry->kind;
   resolved.byte_stream = entry->byte_stream;
   resolved.elementary_stream = entry->elementary_stream;
