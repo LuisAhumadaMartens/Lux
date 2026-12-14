@@ -24,6 +24,7 @@
 #include "umbra/base/task_runner.h"
 #include "umbra/base/tick_clock.h"
 #include "umbra/base/time_ticks.h"
+#include "umbra/manifest/hls_delivery.h"
 #include "umbra/manifest/hls_parser.h"
 #include "umbra/manifest/hls_refresh.h"
 #include "umbra/manifest/ids.h"
@@ -253,7 +254,9 @@ struct ParsedPlaylistUpdate {
   std::optional<LiveInfo> live;
   bool changed = false;
   bool window_pending = false;
+  bool progressed = false;
   std::string final_url;
+  HlsDeliveryState delivery;
 };
 
 absl::Status ReplacePlaylistTrack(
@@ -496,6 +499,7 @@ class HlsMediaPlaylistRefresher::Impl final
              std::vector<PlaylistJobSnapshot> jobs,
              std::vector<HlsMediaPlaylistTarget> targets, bool conflict_open,
              std::string wire_url, std::string injected_cmcd,
+             HlsDeliveryState delivery, const base::TickClock* clock,
              std::shared_ptr<std::atomic_bool> active)
         : owner_(std::move(owner)),
           generation_(generation),
@@ -508,6 +512,8 @@ class HlsMediaPlaylistRefresher::Impl final
           jobs_(std::move(jobs)),
           targets_(std::move(targets)),
           conflict_open_(conflict_open),
+          delivery_(std::move(delivery)),
+          clock_(clock),
           active_(std::move(active)) {}
 
     absl::Status OnResponse(penumbra::HttpResponseHead head) override {
@@ -559,7 +565,12 @@ class HlsMediaPlaylistRefresher::Impl final
         }
         final_url = *std::move(logical);
       }
-      const std::string text(body_.begin(), body_.end());
+      final_url = StripHlsDeliveryDirectives(final_url);
+      std::string text;
+      bool progressed = false;
+      if (!Deliver(text, progressed)) {
+        return absl::OkStatus();
+      }
       HlsParserOptions options;
       options.base_uri = final_url;
       options.strict = strict_;
@@ -628,7 +639,9 @@ class HlsMediaPlaylistRefresher::Impl final
           .live = media_playlist.live,
           .changed = changed,
           .window_pending = refreshed->window_pending,
-          .final_url = std::move(final_url)});
+          .progressed = progressed,
+          .final_url = std::move(final_url),
+          .delivery = std::move(delivery_)});
       return absl::OkStatus();
     }
 
@@ -641,6 +654,27 @@ class HlsMediaPlaylistRefresher::Impl final
     }
 
    private:
+    bool Deliver(std::string& text, bool& progressed) {
+      auto delivered = delivery_.OnPlaylist(
+          std::string(body_.begin(), body_.end()), clock_->NowTicks());
+      if (!delivered.ok()) {
+        PostFailure(delivered.status());
+        return false;
+      }
+      if (delivered->kind == HlsPlaylistKind::kReloadInFull) {
+        PostReloadInFull(std::move(delivery_));
+        return false;
+      }
+      if (delivered->text.size() > max_bytes_) {
+        PostFailure(InvalidManifest(
+            "refreshed HLS media playlist exceeds configured byte limit"));
+        return false;
+      }
+      text = std::move(delivered->text);
+      progressed = delivered->progressed;
+      return true;
+    }
+
     void PostFailure(absl::Status error, int http_status = 0,
                      std::vector<penumbra::HttpHeader> headers = {}) {
       if (const std::shared_ptr<Impl> owner = owner_.lock()) {
@@ -651,6 +685,16 @@ class HlsMediaPlaylistRefresher::Impl final
           owner->RequestFailed(generation, std::move(error), http_status,
                                std::move(headers));
         });
+      }
+    }
+
+    void PostReloadInFull(HlsDeliveryState delivery) {
+      if (const std::shared_ptr<Impl> owner = owner_.lock()) {
+        const std::uint64_t generation = generation_;
+        owner->PostCallback(
+            [owner, generation, delivery = std::move(delivery)]() mutable {
+              owner->ReloadInFull(generation, std::move(delivery));
+            });
       }
     }
 
@@ -678,6 +722,8 @@ class HlsMediaPlaylistRefresher::Impl final
     std::vector<PlaylistJobSnapshot> jobs_;
     std::vector<HlsMediaPlaylistTarget> targets_;
     bool conflict_open_ = false;
+    HlsDeliveryState delivery_;
+    const base::TickClock* clock_ = nullptr;
     std::shared_ptr<std::atomic_bool> active_;
   };
 
@@ -685,6 +731,7 @@ class HlsMediaPlaylistRefresher::Impl final
     std::string uri;
     std::vector<HlsMediaPlaylistTarget> targets;
     HlsPlaylistReloadPolicy policy;
+    HlsDeliveryState delivery;
     base::TimeTicks due;
     std::optional<LiveInfo> live;
     PresentationType type = PresentationType::kDynamic;
@@ -803,6 +850,11 @@ class HlsMediaPlaylistRefresher::Impl final
       if (found == next.end()) {
         Job job;
         job.uri = target.uri;
+        job.delivery =
+            HlsDeliveryState({.blocking_reload = config_.blocking_reload,
+                              .delta_updates = config_.delta_updates,
+                              .blocking_reload_timeout_factor =
+                                  config_.blocking_reload_timeout_factor});
         const auto old =
             std::ranges::find_if(jobs_, [&target](const Job& candidate) {
               return candidate.uri == target.uri &&
@@ -810,6 +862,7 @@ class HlsMediaPlaylistRefresher::Impl final
             });
         if (old != jobs_.end()) {
           job.policy = old->policy;
+          job.delivery = old->delivery;
           job.due = old->due;
           job.live = old->live;
           job.type = old->type;
@@ -917,7 +970,9 @@ class HlsMediaPlaylistRefresher::Impl final
     request_active_ = std::make_shared<std::atomic_bool>(true);
     penumbra::HttpRequest request;
     request.method = penumbra::HttpMethod::kGet;
-    request.url = jobs_[index].uri;
+    const HlsReloadRequest reload =
+        jobs_[index].delivery.NextRequest(jobs_[index].uri, clock_->NowTicks());
+    request.url = reload.uri;
     request.request_class = penumbra::RequestClass::kManifest;
     request.priority = penumbra::RequestPriority::kHigh;
     request.include_credentials = config_.include_credentials;
@@ -950,13 +1005,61 @@ class HlsMediaPlaylistRefresher::Impl final
         weak_from_this(), request_generation, logical_url,
         config_.max_playlist_bytes, config_.strict, presentation_,
         std::move(snapshots), jobs_[index].targets, conflict_open_, request.url,
-        std::move(injected_cmcd), request_active_);
+        std::move(injected_cmcd), jobs_[index].delivery, clock_,
+        request_active_);
     auto started = config_.transport->Start(std::move(request), receiver);
     if (!started.ok()) {
       RequestFailed(request_generation, started.status(), 0, {});
       return;
     }
     handle_ = std::move(*started);
+    if (reload.timeout.has_value()) {
+      const std::weak_ptr<Impl> weak = weak_from_this();
+      config_.runner->PostDelayedTask(
+          [weak, request_generation] {
+            if (const std::shared_ptr<Impl> owner = weak.lock()) {
+              owner->BlockingTimedOut(request_generation);
+            }
+          },
+          *reload.timeout);
+    }
+  }
+
+  void BlockingTimedOut(std::uint64_t request_generation) {
+    if (stopped_ || request_generation != generation_ ||
+        !active_job_.has_value()) {
+      return;
+    }
+    const std::size_t index = *active_job_;
+    ReleaseRequest();
+    static_cast<void>(jobs_[index].delivery.OnBlockingTimeout());
+    jobs_[index].due = clock_->NowTicks();
+    Schedule();
+  }
+
+  void ReloadInFull(std::uint64_t request_generation,
+                    HlsDeliveryState delivery) {
+    if (stopped_ || request_generation != generation_ ||
+        !active_job_.has_value()) {
+      return;
+    }
+    const std::size_t index = *active_job_;
+    ReleaseRequest();
+    jobs_[index].delivery = std::move(delivery);
+    jobs_[index].due = clock_->NowTicks();
+    Schedule();
+  }
+
+  void ReleaseRequest() {
+    if (handle_ != nullptr) {
+      handle_->Cancel();
+    }
+    handle_.reset();
+    if (request_active_ != nullptr) {
+      request_active_->store(false);
+      request_active_.reset();
+    }
+    active_job_.reset();
   }
 
   void RequestFailed(std::uint64_t request_generation, absl::Status status,
@@ -973,9 +1076,21 @@ class HlsMediaPlaylistRefresher::Impl final
       request_active_.reset();
     }
     active_job_.reset();
+    HlsReloadFailure plan;
+    if (http_status > 0) {
+      plan = jobs_[index].delivery.OnHttpFailure(http_status);
+    }
+    if (plan.action == HlsReloadFailureAction::kResync) {
+      jobs_[index].due = clock_->NowTicks();
+      Schedule();
+      return;
+    }
     const bool fatal = IsInvalidManifestStatus(status);
     const Job& job = jobs_[index];
-    jobs_[index].due = clock_->NowTicks() + absl::Seconds(1);
+    jobs_[index].due =
+        clock_->NowTicks() + (plan.action == HlsReloadFailureAction::kNone
+                                  ? absl::Seconds(1)
+                                  : plan.delay);
     dispatching_failure_ = true;
     config_.on_update(
         HlsMediaPlaylistRefreshUpdate{.presentation = presentation_,
@@ -1028,6 +1143,7 @@ class HlsMediaPlaylistRefresher::Impl final
     active_job_.reset();
     presentation_ = std::move(parsed.presentation);
     jobs_[index].uri = std::move(parsed.final_url);
+    jobs_[index].delivery = std::move(parsed.delivery);
     if (jobs_[index].type == PresentationType::kStatic) {
       jobs_[index].ended = true;
     }
@@ -1038,7 +1154,8 @@ class HlsMediaPlaylistRefresher::Impl final
           *presentation_, *identity, parsed.changed, clock_->NowTicks(),
           config_.stale_playlist_failover);
     }
-    if (jobs_[index].ended) {
+    if (jobs_[index].ended ||
+        (parsed.progressed && jobs_[index].delivery.BlockingAdvertised())) {
       jobs_[index].due = clock_->NowTicks();
     } else if (!decision.reload) {
       jobs_[index].due = clock_->NowTicks() + absl::Seconds(1);

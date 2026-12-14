@@ -473,6 +473,21 @@
       "type": "integer",
       "url": "reference/settings/hls/#hls.live.start_offset_ms"
     },
+    "hls.ll.blocking_reload": {
+      "default": true,
+      "type": "boolean",
+      "url": "reference/settings/hls/#hls.ll.blocking_reload"
+    },
+    "hls.ll.blocking_reload_timeout_factor": {
+      "default": 4.0,
+      "type": "double",
+      "url": "reference/settings/hls/#hls.ll.blocking_reload_timeout_factor"
+    },
+    "hls.ll.delta_updates": {
+      "default": true,
+      "type": "boolean",
+      "url": "reference/settings/hls/#hls.ll.delta_updates"
+    },
     "hls.parser.strict": {
       "default": false,
       "type": "boolean",
