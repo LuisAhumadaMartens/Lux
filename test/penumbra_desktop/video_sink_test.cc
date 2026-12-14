@@ -95,6 +95,24 @@ TEST(DesktopVideoSinkContract, TheStreamFrameRateReachesThePresenter) {
   EXPECT_EQ(fixture.presenter->ContentFrameRate(), Rational::Of(50, 1));
 }
 
+TEST(DesktopVideoSinkContract, TheStreamHdrMetadataReachesThePresenter) {
+  Fixture fixture;
+  ASSERT_TRUE(fixture.sink.Start(fixture.source).ok());
+  VideoInfo info;
+  info.hdr_static_metadata.max_content_light_level = 4000;
+  MasteringDisplayMetadata mastering;
+  mastering.max_luminance = 10000000;
+  mastering.min_luminance = 50;
+  info.hdr_static_metadata.mastering_display = mastering;
+  fixture.sink.SetVideoInfo(info);
+  ASSERT_TRUE(fixture.sink.RunFrame(MediaTime::FromMilliseconds(10)).ok());
+  EXPECT_EQ(fixture.presenter->LastHdrStaticMetadata(),
+            info.hdr_static_metadata);
+  fixture.sink.SetVideoInfo(VideoInfo{});
+  ASSERT_TRUE(fixture.sink.RunFrame(MediaTime::FromMilliseconds(20)).ok());
+  EXPECT_EQ(fixture.presenter->LastHdrStaticMetadata(), HdrStaticMetadata{});
+}
+
 TEST(DesktopVideoSinkContract, DisplaySettingsReachThePresenterUntilItStops) {
   Fixture fixture;
   VideoSink& sink = fixture.sink;

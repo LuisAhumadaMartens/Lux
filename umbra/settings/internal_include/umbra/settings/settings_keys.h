@@ -291,6 +291,16 @@ enum class UiSpatialNavigation {
   kOff,
 };
 
+enum class VideoHdrMode {
+  kAuto,
+  kSdr,
+};
+
+enum class VideoToneMappingAlgorithm {
+  kBt2390,
+  kClip,
+};
+
 inline constexpr Key<std::uint64_t> kAbrBandwidthMinSampleBytes{0};
 inline constexpr Key<bool> kAbrCapToViewport{1};
 inline constexpr Key<std::int64_t> kAbrDefaultBandwidthBps{2};
@@ -529,6 +539,8 @@ inline constexpr Key<bool> kUiPipEnabled{224};
 inline constexpr Key<bool> kUiPipMirrorCaptions{225};
 inline constexpr Key<UiSpatialNavigation> kUiSpatialNavigation{226};
 inline constexpr Key<absl::Duration> kUiSpinnerDelayMs{227};
+inline constexpr Key<VideoHdrMode> kVideoHdrMode{228};
+inline constexpr Key<VideoToneMappingAlgorithm> kVideoToneMappingAlgorithm{229};
 
 [[nodiscard]] Registry GetRegistry();
 
@@ -904,6 +916,20 @@ struct EnumNames<UiSpatialNavigation> {
       "auto\n"
       "on\n"
       "off\n";
+};
+
+template <>
+struct EnumNames<VideoHdrMode> {
+  static constexpr std::string_view kNames =
+      "auto\n"
+      "sdr\n";
+};
+
+template <>
+struct EnumNames<VideoToneMappingAlgorithm> {
+  static constexpr std::string_view kNames =
+      "bt2390\n"
+      "clip\n";
 };
 
 }

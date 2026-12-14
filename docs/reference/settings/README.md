@@ -31,3 +31,4 @@ The same keys are available to tools as `index.json` in this directory.
 | [text](text.md) | 26 | 0 |
 | [tracks](tracks.md) | 2 | 0 |
 | [ui](ui.md) | 15 | 0 |
+| [video](video.md) | 2 | 0 |
