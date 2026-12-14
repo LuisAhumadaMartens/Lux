@@ -167,6 +167,40 @@ type `MAP` as `HlsPresentationExtension::part_preload_hint` and
 are ignored. A `BYTERANGE-START` without `BYTERANGE-LENGTH` is an open-ended
 range. A zero or negative value is a parse error.
 
+## Scripted origin
+
+`tools/conformance/ll_hls_origin.py` is a low-latency HLS origin for tests. It serves a live playlist
+over loopback HTTP from the four `abr_ts_baseline_160x90` segments, preceded by six history segments that
+repeat the first one behind an `EXT-X-DISCONTINUITY`. The history makes the window long enough for a delta
+update to skip segments. Each segment is cut into four parts of half a second, and the playlist lists the
+published parts, the preload hint for the next one and, once every part is published, `EXT-X-ENDLIST`.
+
+- **Publication.** The test publishes parts itself, or starts a pacer that publishes one part per interval.
+- **Blocking reload.** A request with `_HLS_msn` and `_HLS_part` waits until that part or segment exists, answers
+  400 when the request is beyond the advance limit, and answers 503 after a block timeout.
+- **Delta updates.** A request with `_HLS_skip=YES` receives an `EXT-X-SKIP` tag for every segment older than
+  `CAN-SKIP-UNTIL`.
+- **Faults.** A `Fault` answers the nth blocking request with a chosen status, or inflates the skipped count of the
+  nth delta reply so that the merge needs history the player does not hold.
+- **Request log.** Every request is recorded with its query, the status it received and its arrival time.
+
+`test/antumbra/apps/cli_ll_hls_test.py` plays the origin through `lux-cli --headless` and checks the log. The
+CTest names are `lux_cli_ll_hls_<scenario>`:
+
+| Scenario | What the log must show |
+| --- | --- |
+| `blocking-reload` | Every playlist request after the first blocking one carries `_HLS_msn`, so nothing polls. The requests name each part once, in order. |
+| `polling` | With `hls.ll.blocking_reload` off, no request carries a blocking directive. |
+| `delta-updates` | Requests carry `_HLS_skip=YES` and the merged playlists deliver every segment once. |
+| `no-delta-updates` | With `hls.ll.delta_updates` off, no request carries `_HLS_skip`. |
+| `missing-history` | A delta reply that skips unknown history causes exactly one request without directives, after which blocking requests resume. |
+| `bad-request` | A 400 reply causes exactly one request without directives. |
+| `unavailable` | A 503 reply is retried for the same part after at least the 500 ms back-off. |
+
+Every scenario must end with exit status zero and fetch each live segment exactly once. The recovery cases do not
+assert a stall length, because the stall threshold of D-13 is not defined yet. The origin itself is covered by
+`tools/conformance/test_ll_hls_origin.py`.
+
 ## Not yet covered
 
 Nothing fetches a part, or a preload hint, before its parent segment is
