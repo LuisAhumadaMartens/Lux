@@ -33,6 +33,7 @@
 #include "umbra/abr/bandwidth_estimator.h"
 #include "umbra/base/error_catalogue.h"
 #include "umbra/base/error_detail.h"
+#include "umbra/base/status.h"
 #include "umbra/base/task_runner.h"
 #include "umbra/base/url_redactor.h"
 #include "umbra/demux/demuxer.h"
@@ -95,6 +96,12 @@ class TextSegmentOutput final : public demux::DemuxerOutput {
 };
 
 base::ErrorDetail ErrorFor(const absl::Status& status) {
+  absl::StatusOr<std::optional<base::ErrorDetail>> attached =
+      base::GetErrorDetail(status);
+  if (attached.ok() && attached->has_value() &&
+      (*attached)->code == base::ErrorCode::kNetworkTimeout) {
+    return **std::move(attached);
+  }
   base::ErrorCode code = base::ErrorCode::kSourceReadFailed;
   switch (status.code()) {
     case absl::StatusCode::kNotFound:

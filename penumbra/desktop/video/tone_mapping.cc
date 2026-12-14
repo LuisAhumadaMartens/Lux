@@ -91,6 +91,29 @@ float TransferMode(HdrTransfer transfer) {
   return 0.0F;
 }
 
+ToneMapParams EetfParams(LuminanceRange source, ToneMappingAlgorithm algorithm,
+                         double target_peak_nits) {
+  ToneMapParams params;
+  const double source_black = NitsToPq(source.black_nits);
+  const double range = NitsToPq(source.peak_nits) - source_black;
+  double max_lum = 1.0;
+  double min_lum = 0.0;
+  if (range > 0.0) {
+    max_lum = (NitsToPq(target_peak_nits) - source_black) / range;
+    min_lum = std::max((NitsToPq(0.0) - source_black) / range, 0.0);
+  }
+  const bool curve_active = algorithm == ToneMappingAlgorithm::kBt2390 &&
+                            range > 0.0 && max_lum < 1.0;
+  params.mode = {0.0F, 0.0F, static_cast<float>(target_peak_nits),
+                 curve_active ? 1.0F : 0.0F};
+  params.eetf = {static_cast<float>(source_black), static_cast<float>(range),
+                 static_cast<float>(max_lum), static_cast<float>(min_lum)};
+  params.curve = {static_cast<float>((1.5 * max_lum) - 0.5),
+                  static_cast<float>(kHlgNominalPeakNits),
+                  static_cast<float>(HlgSystemGamma(kHlgNominalPeakNits)),
+                  0.0F};
+  return params;
+}
 }
 
 HdrTransfer ClassifyTransfer(uint8_t transfer_code) {
@@ -285,21 +308,42 @@ LinearRgb EncodeHdr10(const LinearRgb& signal, HdrTransfer transfer) {
   return encoded;
 }
 
+double ExtendedLinearPeakNits(double hdr_headroom) {
+  if (hdr_headroom < 1.0) {
+    return kPqPeakNits;
+  }
+  return std::min(kReferenceWhiteNits * hdr_headroom, kPqPeakNits);
+}
+
 LinearRgb EncodeExtendedLinear(const LinearRgb& signal, HdrTransfer transfer,
-                               double sdr_white_level) {
-  LinearRgb display{};
+                               LuminanceRange source,
+                               ToneMappingAlgorithm algorithm,
+                               ExtendedLinearDisplay display) {
+  LinearRgb nits{};
   if (transfer == HdrTransfer::kPq) {
     for (size_t channel = 0; channel < 3; ++channel) {
-      display.at(channel) = PqToNits(signal.at(channel));
+      nits.at(channel) = PqToNits(signal.at(channel));
     }
   } else if (transfer == HdrTransfer::kHlg) {
-    display = HlgToDisplayNits(signal, kHlgNominalPeakNits);
+    nits = HlgToDisplayNits(signal, kHlgNominalPeakNits);
   } else {
-    return display;
+    return nits;
   }
-  LinearRgb encoded = Transform(kBt2020ToBt709, display);
+  LinearRgb encoded = Transform(kBt2020ToBt709, nits);
+  const double brightest =
+      std::max({encoded.at(0), encoded.at(1), encoded.at(2)});
+  double scale = display.sdr_white_level / kReferenceWhiteNits;
+  if (brightest > 0.0) {
+    const LuminanceRange target = {
+        .black_nits = 0.0,
+        .peak_nits = ExtendedLinearPeakNits(display.hdr_headroom)};
+    const double toned = algorithm == ToneMappingAlgorithm::kClip
+                             ? std::min(brightest, target.peak_nits)
+                             : Bt2390Eetf(brightest, source, target);
+    scale *= toned / brightest;
+  }
   for (double& value : encoded) {
-    value *= sdr_white_level / kReferenceWhiteNits;
+    value *= scale;
   }
   return encoded;
 }
@@ -324,27 +368,10 @@ LinearRgb UiColorToHdr10(const LinearRgb& srgb) {
 ToneMapParams ComputeToneMapParams(HdrTransfer transfer, LuminanceRange source,
                                    ToneMappingAlgorithm algorithm,
                                    double target_peak_nits) {
-  ToneMapParams params;
-  const float transfer_mode = TransferMode(transfer);
-  const double source_black = NitsToPq(source.black_nits);
-  const double range = NitsToPq(source.peak_nits) - source_black;
-  double max_lum = 1.0;
-  double min_lum = 0.0;
-  if (range > 0.0) {
-    max_lum = (NitsToPq(target_peak_nits) - source_black) / range;
-    min_lum = std::max((NitsToPq(0.0) - source_black) / range, 0.0);
-  }
-  const bool curve_active = algorithm == ToneMappingAlgorithm::kBt2390 &&
-                            range > 0.0 && max_lum < 1.0;
-  params.mode = {
-      transfer_mode, algorithm == ToneMappingAlgorithm::kClip ? 1.0F : 0.0F,
-      static_cast<float>(target_peak_nits), curve_active ? 1.0F : 0.0F};
-  params.eetf = {static_cast<float>(source_black), static_cast<float>(range),
-                 static_cast<float>(max_lum), static_cast<float>(min_lum)};
-  params.curve = {static_cast<float>((1.5 * max_lum) - 0.5),
-                  static_cast<float>(kHlgNominalPeakNits),
-                  static_cast<float>(HlgSystemGamma(kHlgNominalPeakNits)),
-                  static_cast<float>(1.0 / kBt1886Gamma)};
+  ToneMapParams params = EetfParams(source, algorithm, target_peak_nits);
+  params.mode.at(0) = TransferMode(transfer);
+  params.mode.at(1) = algorithm == ToneMappingAlgorithm::kClip ? 1.0F : 0.0F;
+  params.curve.at(3) = static_cast<float>(1.0 / kBt1886Gamma);
   return params;
 }
 
@@ -368,14 +395,15 @@ LinearRgb UiColorToExtendedLinear(const LinearRgb& srgb,
 }
 
 ToneMapParams ComputeExtendedLinearParams(HdrTransfer transfer,
-                                          double sdr_white_level) {
-  ToneMapParams params;
-  params.mode = {TransferMode(transfer), kExtendedLinearOutputMode,
-                 static_cast<float>(sdr_white_level / kReferenceWhiteNits),
-                 0.0F};
-  params.curve = {0.0F, static_cast<float>(kHlgNominalPeakNits),
-                  static_cast<float>(HlgSystemGamma(kHlgNominalPeakNits)),
-                  0.0F};
+                                          LuminanceRange source,
+                                          ToneMappingAlgorithm algorithm,
+                                          ExtendedLinearDisplay display) {
+  ToneMapParams params = EetfParams(
+      source, algorithm, ExtendedLinearPeakNits(display.hdr_headroom));
+  params.mode.at(0) = TransferMode(transfer);
+  params.mode.at(1) = kExtendedLinearOutputMode;
+  params.curve.at(3) =
+      static_cast<float>(display.sdr_white_level / kReferenceWhiteNits);
   return params;
 }
 

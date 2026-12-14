@@ -105,6 +105,7 @@ struct GpuPresenterOptions {
   bool offscreen_hdr10 = false;
   bool offscreen_extended_linear = false;
   float offscreen_sdr_white_level = 1.0F;
+  float offscreen_hdr_headroom = 0.0F;
 };
 
 struct LinearRgbaImage {
@@ -205,6 +206,7 @@ class GpuPresenter final : public WindowPresenter {
     PixelSize size;
     HdrOutput output = HdrOutput::kSdr;
     float sdr_white_level = 1.0F;
+    float hdr_headroom = 0.0F;
   };
 
   GpuPresenter(std::shared_ptr<GpuContext> context,
@@ -267,6 +269,7 @@ class GpuPresenter final : public WindowPresenter {
   DisplayHdrSupport hdr_support_;
   HdrOutput active_output_ = HdrOutput::kSdr;
   float sdr_white_level_ = 1.0F;
+  float hdr_headroom_ = 0.0F;
   PixelSize target_pixels_;
   PublishedPixelSize published_target_;
   float pixel_density_ = 1.0F;
