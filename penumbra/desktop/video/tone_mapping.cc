@@ -31,6 +31,12 @@ constexpr double kDefaultPqPeakNits = 1000.0;
 constexpr double kBt1886Gamma = 2.4;
 constexpr float kTransferPqMode = 1.0F;
 constexpr float kTransferHlgMode = 2.0F;
+constexpr float kPqOutputMode = 2.0F;
+
+constexpr double kSrgbLinearLimit = 0.04045;
+constexpr double kSrgbLinearSlope = 12.92;
+constexpr double kSrgbOffset = 0.055;
+constexpr double kSrgbGamma = 2.4;
 
 constexpr std::array<double, 3> kBt2020Luma = {0.2627, 0.6780, 0.0593};
 
@@ -39,6 +45,35 @@ constexpr std::array<std::array<double, 3>, 3> kBt2020ToBt709 = {{
     {-0.12455047, 1.13289990, -0.00834942},
     {-0.01815076, -0.10057890, 1.11872966},
 }};
+
+constexpr std::array<std::array<double, 3>, 3> kBt709ToBt2020 = {{
+    {0.62740390, 0.32928304, 0.04331307},
+    {0.06909729, 0.91954040, 0.01136232},
+    {0.01639144, 0.08801331, 0.89559525},
+}};
+
+LinearRgb Multiply(const std::array<std::array<double, 3>, 3>& matrix,
+                   const LinearRgb& linear) {
+  LinearRgb result{};
+  for (size_t row = 0; row < 3; ++row) {
+    double value = 0.0;
+    for (size_t column = 0; column < 3; ++column) {
+      value += matrix.at(row).at(column) * linear.at(column);
+    }
+    result.at(row) = std::max(value, 0.0);
+  }
+  return result;
+}
+
+float TransferMode(HdrTransfer transfer) {
+  if (transfer == HdrTransfer::kPq) {
+    return kTransferPqMode;
+  }
+  if (transfer == HdrTransfer::kHlg) {
+    return kTransferHlgMode;
+  }
+  return 0.0F;
+}
 
 }
 
@@ -174,15 +209,11 @@ double Bt2390Eetf(double nits, LuminanceRange source, LuminanceRange target) {
 }
 
 LinearRgb Bt2020ToBt709(const LinearRgb& linear) {
-  LinearRgb result{};
-  for (size_t row = 0; row < 3; ++row) {
-    double value = 0.0;
-    for (size_t column = 0; column < 3; ++column) {
-      value += kBt2020ToBt709.at(row).at(column) * linear.at(column);
-    }
-    result.at(row) = std::max(value, 0.0);
-  }
-  return result;
+  return Multiply(kBt2020ToBt709, linear);
+}
+
+LinearRgb Bt709ToBt2020(const LinearRgb& linear) {
+  return Multiply(kBt709ToBt2020, linear);
 }
 
 LinearRgb ToneMapToSdr(const LinearRgb& signal, HdrTransfer transfer,
@@ -223,16 +254,47 @@ double EncodeBt1886(double relative) {
   return std::pow(std::clamp(relative, 0.0, 1.0), 1.0 / kBt1886Gamma);
 }
 
+LinearRgb EncodeHdr10(const LinearRgb& signal, HdrTransfer transfer) {
+  LinearRgb encoded{};
+  if (transfer == HdrTransfer::kPq) {
+    for (size_t channel = 0; channel < 3; ++channel) {
+      encoded.at(channel) = std::clamp(signal.at(channel), 0.0, 1.0);
+    }
+  } else if (transfer == HdrTransfer::kHlg) {
+    const LinearRgb display = HlgToDisplayNits(signal, kHlgNominalPeakNits);
+    for (size_t channel = 0; channel < 3; ++channel) {
+      encoded.at(channel) = NitsToPq(display.at(channel));
+    }
+  }
+  return encoded;
+}
+
+double SrgbToLinear(double encoded) {
+  const double clamped = std::clamp(encoded, 0.0, 1.0);
+  if (clamped <= kSrgbLinearLimit) {
+    return clamped / kSrgbLinearSlope;
+  }
+  return std::pow((clamped + kSrgbOffset) / (1.0 + kSrgbOffset), kSrgbGamma);
+}
+
+LinearRgb UiColorToHdr10(const LinearRgb& srgb) {
+  LinearRgb linear{};
+  for (size_t channel = 0; channel < 3; ++channel) {
+    linear.at(channel) = SrgbToLinear(srgb.at(channel));
+  }
+  const LinearRgb wide = Bt709ToBt2020(linear);
+  LinearRgb encoded{};
+  for (size_t channel = 0; channel < 3; ++channel) {
+    encoded.at(channel) = NitsToPq(wide.at(channel) * kReferenceWhiteNits);
+  }
+  return encoded;
+}
+
 ToneMapParams ComputeToneMapParams(HdrTransfer transfer, LuminanceRange source,
                                    ToneMappingAlgorithm algorithm,
                                    double target_peak_nits) {
   ToneMapParams params;
-  float transfer_mode = 0.0F;
-  if (transfer == HdrTransfer::kPq) {
-    transfer_mode = kTransferPqMode;
-  } else if (transfer == HdrTransfer::kHlg) {
-    transfer_mode = kTransferHlgMode;
-  }
+  const float transfer_mode = TransferMode(transfer);
   const double source_black = NitsToPq(source.black_nits);
   const double range = NitsToPq(source.peak_nits) - source_black;
   double max_lum = 1.0;
@@ -252,6 +314,16 @@ ToneMapParams ComputeToneMapParams(HdrTransfer transfer, LuminanceRange source,
                   static_cast<float>(kHlgNominalPeakNits),
                   static_cast<float>(HlgSystemGamma(kHlgNominalPeakNits)),
                   static_cast<float>(1.0 / kBt1886Gamma)};
+  return params;
+}
+
+ToneMapParams ComputeHdr10Params(HdrTransfer transfer) {
+  ToneMapParams params;
+  params.mode = {TransferMode(transfer), kPqOutputMode,
+                 static_cast<float>(kPqPeakNits), 0.0F};
+  params.curve = {0.0F, static_cast<float>(kHlgNominalPeakNits),
+                  static_cast<float>(HlgSystemGamma(kHlgNominalPeakNits)),
+                  0.0F};
   return params;
 }
 

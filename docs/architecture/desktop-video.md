@@ -49,14 +49,16 @@ fragment shader converts. For a texture sample `s`, the shader computes `yuv = s
 - Chroma is upsampled bilinearly with its siting. `ColorSpace` gained `ChromaSiting` (`kUnspecified`, `kLeft`,
   `kCenter`, `kTopLeft`); `kUnspecified` is treated as `kLeft`, the MPEG-2 and H.264 default.
 - The output is the swapchain's encoded `SDR` values. SDR streams need no transfer-function conversion; PQ and HLG
-  streams take the tone-mapping shader described in [HDR output and tone mapping](#hdr-output-and-tone-mapping).
+  streams go to an `HDR10_ST2084` swapchain or take the tone-mapping shader, as described in
+  [HDR output and tone mapping](#hdr-output-and-tone-mapping).
 
 The luma plane is sampled with `render.video.scaling_filter` (`linear` or `nearest`); chroma is always bilinear.
 
 ## HDR output and tone mapping
 
-`tone_mapping.h` holds the CPU reference for HDR output (#261), and `GpuPresenter` tone-maps PQ and HLG frames on
-the GPU against it. The swapchain stays in its `SDR` composition for now, so every PQ and HLG frame is tone-mapped.
+`tone_mapping.h` holds the CPU reference for HDR output (#261), and `GpuPresenter` renders PQ and HLG frames on
+the GPU against it: as HDR10 on a window that supports the `HDR10_ST2084` swapchain composition, and tone-mapped to
+SDR everywhere else.
 
 - `ClassifyTransfer` reads the stream's H.273 `transfer` code: 16 is PQ (SMPTE ST 2084), 18 is HLG, and every other
   code is SDR.
@@ -71,6 +73,9 @@ the GPU against it. The swapchain stays in its `SDR` composition for now, so eve
   SDR peak, which is the BT.2408 reference white of 203 cd/m² by default.
 - HLG is rendered with the BT.2100 OOTF for a 1000 cd/m² display, a system gamma of 1.2, which places the BT.2408
   reference white, a 75% signal, at 203 cd/m².
+- `EncodeHdr10` gives the HDR10 signal: a PQ signal unchanged, and an HLG signal through the same OOTF, kept in
+  BT.2020 and encoded with PQ. `UiColorToHdr10` gives the HDR10 signal of an SDR interface colour: the sRGB curve
+  decoded, BT.709 mapped to BT.2020 and white placed at the 203 cd/m² reference white.
 
 For each frame, `GpuPresenter` classifies the transfer code. For PQ and HLG it draws with `yuv_tone_map.frag`
 in place of `yuv_to_rgb.frag`: the same YUV to RGB conversion, then the steps of `ToneMapToSdr`, then BT.1886
@@ -81,9 +86,27 @@ stream's `MaxCLL` or mastering display sets the curve. The `video.hdr.mode` and 
 settings arrive as `DisplaySettings::hdr_output` and `tone_mapping` ([display settings](port-contract.md#display-settings)),
 and the sink copies them into every `PresentRequest`. The Metal presenter does not tone-map yet.
 
+Before each refresh, `GpuPresenter` runs `ChooseHdrOutput` for the frame it is about to draw and the request's
+`hdr_output`. When the answer is HDR10, it waits for the swapchain and switches it to the `HDR10_ST2084` composition,
+a 10-bit BT.2020 PQ target; when the answer is SDR or tone-mapped, it switches back to `SDR`. The composition
+changes only when the answer does, so a stream that stays HDR or SDR keeps its swapchain. If the window refuses the
+HDR10 composition, the presenter stops offering it and tone-maps. On an HDR10 target, PQ frames take
+`yuv_to_rgb.frag` unchanged, because their signal is already the output signal, and HLG frames take
+`yuv_tone_map.frag` with `ComputeHdr10Params`, which tells the shader to stop after the OOTF and encode PQ. The
+interface overlay is drawn into the same target: `ui.frag` takes an output-encoding uniform and, on an HDR10 target,
+converts each colour with the steps of `UiColorToHdr10` before it is premultiplied, so captions and controls sit at
+the 203 cd/m² reference white rather than at the display's peak. This is the one place the reference white is applied, as
+ADR-0030 asks. Blending then happens on PQ values, which is close to blending in light for the opaque and nearly
+opaque shapes the interface draws. `PresenterCapabilities::hdr10_output`
+reports whether the window, or the offscreen target, offers HDR10. The window's answer comes from
+`SDL_WindowSupportsGPUSwapchainComposition` and is read again whenever the display state is, so moving the window
+between screens changes it. An offscreen presenter offers HDR10 only with `GpuPresenterOptions::offscreen_hdr10`
+and a device that renders to `R10G10B10A2_UNORM`; `ReadbackTarget` then scales the 10-bit values to 8 bits.
+
 `penumbra_desktop_tone_mapping_test` checks the PQ and HLG curves and the BT.2020 to BT.709 matrix against their
 published values, the shape of the EETF (unchanged below its knee, monotonic, never brighter than its input, the
-content peak on the target peak), the hue of tone-mapped colours, BT.1886 encoding and the shader parameters.
+content peak on the target peak), the hue of tone-mapped colours, BT.1886 encoding, the HDR10 encoding of HLG and
+of interface colours, and the shader parameters.
 
 ## GPU surfaces
 
@@ -167,8 +190,8 @@ lavapipe (`mesa-vulkan-drivers`, `libvulkan1`) because CI has no GPU.
 | Target | Covers |
 |--------|--------|
 | `penumbra_desktop_video_test` | Matrix, range and siting maths, plane layouts, display aspect ratio, letterboxing, pixel density. No GPU. |
-| `penumbra_desktop_tone_mapping_test` | PQ and HLG curves, the BT.2020 to BT.709 matrix, output selection, the BT.2390 EETF and the tone-mapping shader's parameters. No GPU. |
-| `penumbra_desktop_golden_test` (label `golden`) | Colour bars in BT.601 and BT.709, limited and full range, in I420, NV12 and P010, within +/-4 of the reference RGB. Detailed frames against an independent double-precision CPU reference (max error 4, mean error 1). Chroma siting, anamorphic display aspect ratio, letterboxing, bounds, scaling filter, opaque surfaces, counters, observer records. A 200-step resize and pixel-density stress test with resource counters. PQ and HLG bars in P010 against `ToneMapToSdr` (within +/-3), `MaxCLL` darkening the tone map, and SDR frames keeping the SDR conversion. |
+| `penumbra_desktop_tone_mapping_test` | PQ and HLG curves, the BT.2020 and BT.709 matrices, output selection, the BT.2390 EETF, the HDR10 and sRGB encodings and the tone-mapping shader's parameters. No GPU. |
+| `penumbra_desktop_golden_test` (label `golden`) | Colour bars in BT.601 and BT.709, limited and full range, in I420, NV12 and P010, within +/-4 of the reference RGB. Detailed frames against an independent double-precision CPU reference (max error 4, mean error 1). Chroma siting, anamorphic display aspect ratio, letterboxing, bounds, scaling filter, opaque surfaces, counters, observer records. A 200-step resize and pixel-density stress test with resource counters. PQ and HLG bars in P010 against `ToneMapToSdr` (within +/-3), `MaxCLL` darkening the tone map, and SDR frames keeping the SDR conversion. On an offscreen HDR10 target: PQ and HLG bars against `EncodeHdr10` (within +/-3 after the 10-bit values are scaled to 8 bits), `HdrOutputMode::kSdr` still tone-mapping, an SDR frame returning the target to SDR, and overlay colours at the reference white, with the same overlay unchanged on an SDR target. |
 | `shader_generator.unit`, `shader_outputs_match_sources` | The generator, and the drift check on `x64-linux`. |
 
 The GPU tests run through the same SDL_GPU code path on Metal (macOS) and on lavapipe (Linux, selected through SDL's
@@ -193,4 +216,5 @@ legs.
   [display settings](port-contract.md#display-settings) of the port contract.
 - Hardware-decoded surfaces and their zero-copy import: #341, through the same presenter
   ([desktop presenters](desktop-presenters.md)).
-- The HDR10 and extended-linear swapchain compositions and tone mapping in the Metal presenter: #261.
+- The extended-linear swapchain composition, HDR10 on a real HDR screen in CI, and HDR output and tone mapping in the
+  Metal presenter: #261.

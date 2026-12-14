@@ -107,6 +107,9 @@ float4 main(PixelInput input) : SV_Target0 {
                                   dot(matrix_row_green.xyz, yuv),
                                   dot(matrix_row_blue.xyz, yuv)));
   float3 display = mode.x > 1.5 ? HlgToDisplayNits(signal) : PqToNits(signal);
+  if (mode.y > 1.5) {
+    return float4(NitsToPq(display.r), NitsToPq(display.g), NitsToPq(display.b), 1.0);
+  }
   float3 mapped = max(mul(kBt2020ToBt709, display), 0.0);
   float brightest = max(mapped.r, max(mapped.g, mapped.b));
   float target_peak = mode.z;
