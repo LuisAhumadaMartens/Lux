@@ -130,7 +130,6 @@ gtest_discover_tests(penumbra_desktop_file_test
   PROPERTIES TIMEOUT 300)
 
 add_executable(penumbra_desktop_udp_test
-  rtp_packet_test.cc
   udp_byte_stream_provider_test.cc)
 target_link_libraries(penumbra_desktop_udp_test PRIVATE
   penumbra::desktop_udp umbra::source GTest::gtest_main)

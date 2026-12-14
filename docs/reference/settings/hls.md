@@ -2,7 +2,7 @@
 
 > **Generated file. Do not edit.** This page is generated from `settings/schema/*.toml` by `tools/settings/generate.py`. Change the schema and run `python3 tools/settings/generate.py`; hand edits are overwritten and fail the drift check.
 
-4 settings in the `hls` namespace. See the [settings reference index](README.md).
+7 settings in the `hls` namespace. See the [settings reference index](README.md).
 
 <a id="hls.keys.allow_insecure_key_uri"></a>
 
@@ -48,6 +48,55 @@ Distance in milliseconds from the live end when starting playback. The default -
 | Default | `-1` |
 | Range | `-1` to `3600000` |
 | Unit | `ms` |
+| Platforms | Linux, macOS, Windows, Android, Google TV, iOS, iPadOS, tvOS, Web |
+| Mutability | Next load |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+
+<a id="hls.ll.blocking_reload"></a>
+
+## `hls.ll.blocking_reload`
+
+Reloads a live media playlist with the _HLS_msn and _HLS_part blocking directives when the server advertises CAN-BLOCK-RELOAD, instead of polling. When false, every reload is a plain poll. The default is true.
+
+| Field | Value |
+|-------|-------|
+| Type | `boolean` |
+| Default | `true` |
+| Platforms | Linux, macOS, Windows, Android, Google TV, iOS, iPadOS, tvOS, Web |
+| Mutability | Next load |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+
+<a id="hls.ll.blocking_reload_timeout_factor"></a>
+
+## `hls.ll.blocking_reload_timeout_factor`
+
+Client timeout of a blocking playlist reload, as a multiple of the target duration. Servers answer 503 after about three target durations, so the default of 4.0 lets the server answer first. A request that times out falls back to a plain reload.
+
+| Field | Value |
+|-------|-------|
+| Type | `double` |
+| Default | `4.0` |
+| Range | `1.0` to `6.0` |
+| Platforms | Linux, macOS, Windows, Android, Google TV, iOS, iPadOS, tvOS, Web |
+| Mutability | Next load |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+
+<a id="hls.ll.delta_updates"></a>
+
+## `hls.ll.delta_updates`
+
+Asks for playlist delta updates with _HLS_skip when the server advertises CAN-SKIP-UNTIL and the held playlist is no older than half the skip boundary. A delta that cannot be merged triggers one full reload. The default is true.
+
+| Field | Value |
+|-------|-------|
+| Type | `boolean` |
+| Default | `true` |
 | Platforms | Linux, macOS, Windows, Android, Google TV, iOS, iPadOS, tvOS, Web |
 | Mutability | Next load |
 | Audience | Integrator |

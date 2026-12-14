@@ -1385,7 +1385,8 @@ class DesktopPort final : public Port,
             std::make_shared<UdpByteStreamProvider>(UdpProviderOptions{
                 .multicast_interface = options_.udp_multicast_interface,
                 .source_filter = options_.udp_multicast_source_filter,
-                .receive_buffer_bytes = options_.udp_receive_buffer_bytes})),
+                .receive_buffer_bytes = options_.udp_receive_buffer_bytes,
+                .jitter_buffer_ms = options_.udp_jitter_buffer_ms})),
         rtmp_provider_(
             std::make_shared<RtmpByteStreamProvider>(RtmpProviderOptions{
                 .connect_timeout_ms = options_.rtmp_connect_timeout_ms,

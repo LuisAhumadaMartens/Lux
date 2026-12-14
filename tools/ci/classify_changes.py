@@ -65,6 +65,8 @@ def is_site_input(path):
         return True
     if path.endswith(".md"):
         return True
+    if path.startswith("web/") and path.endswith((".d.ts", ".d.mts")):
+        return True
     return path.startswith(SITE_HEADER_PREFIXES) and "/include/" in path
 
 

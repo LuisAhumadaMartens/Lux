@@ -46,7 +46,7 @@ libFuzzer executable that CI runs with a fixed budget on every C++ pull request.
 | `webvtt_fuzzer` | The untrusted WebVTT file and incremental parsers, `wvtt` samples, timestamp-map metadata, cue timing and text sanitisation |
 | `cea_decoder_fuzzer` | CEA-608 and CEA-708 caption byte pairs and service blocks decoded into cues |
 | `hdr_sei_fuzzer` | HDR dynamic metadata and caption data extraction from H.264 and HEVC SEI payloads, in length-prefixed and Annex B form |
-| `udp_rtp_fuzzer` | The desktop [UDP and RTP source](../../docs/architecture/data-sources.md#udp-and-rtp-sources): `udp://` and `rtp://` URL options within their bounds, RTP header parsing, and the reorderer, which never delivers more bytes than it accepted |
+| `udp_rtp_fuzzer` | The desktop [UDP and RTP source](../../docs/architecture/data-sources.md#udp-and-rtp-sources): `udp://` and `rtp://` URL options within their bounds (RTP parsing and reordering are fuzzed by `rtp_packet_fuzzer`) |
 | `ffmpeg_decoder_fuzzer` | One bounded arbitrary H.264 or HEVC sample through the desktop `FfmpegDecoder` wrapper |
 | `hls_playlist_fuzzer` | HLS media and multivariant playlist parsing |
 | `hls_attribute_list_fuzzer` | HLS attribute-list quoting, delimiters and typed values |
@@ -55,6 +55,7 @@ libFuzzer executable that CI runs with a fixed budget on every C++ pull request.
 | `hls_packed_audio_id3_fuzzer` | Packed MPEG audio framing and ID3 metadata emitted by HLS audio playlists |
 | `hls_aes128_decrypt_fuzzer` | HLS AES-128 key declarations, IV parsing and encrypted playlist metadata |
 | `hls_playlist_update_fuzzer` | HLS playlist refresh and live-window segment merging |
+| `hls_delta_playlist_fuzzer` | LL-HLS delta playlist merging and blocking-reload request state |
 | `scenario_fuzzer` | The `lux-cli --scenario` JSON reader and step validator ([scenario](../../docs/architecture/playback-evidence.md#scenario)): arbitrary bytes give either steps or an error message, never both, and never a crash |
 
 ## Layout

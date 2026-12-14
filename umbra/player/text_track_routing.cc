@@ -633,6 +633,22 @@ double SampleMicros(penumbra::Timestamp timestamp) {
                             : std::numeric_limits<double>::quiet_NaN();
 }
 
+template <typename Cue>
+bool AddStppCue(TextTrack& track, Cue cue,
+                const text::TtmlParserOptions& options, double start,
+                double presentation_start) {
+  if (options.implicit_end.has_value()) {
+    const double begin = std::max(cue.start_time, start);
+    const double end = std::min(cue.end_time, *options.implicit_end);
+    if (begin >= end) {
+      return true;
+    }
+    cue.start_time = presentation_start + (begin - start);
+    cue.end_time = presentation_start + (end - start);
+  }
+  return TextTrackCueIdAllocator::Add(track, std::move(cue));
+}
+
 bool LoadStppCues(TextTrack& track, std::string_view bytes,
                   const text::TtmlParserOptions& options, double start = 0,
                   double presentation_start = 0) {
@@ -641,16 +657,14 @@ bool LoadStppCues(TextTrack& track, std::string_view bytes,
     return false;
   }
   for (TextCue& cue : parsed->text_cues) {
-    if (options.implicit_end.has_value()) {
-      const double begin = std::max(cue.start_time, start);
-      const double end = std::min(cue.end_time, *options.implicit_end);
-      if (begin >= end) {
-        continue;
-      }
-      cue.start_time = presentation_start + (begin - start);
-      cue.end_time = presentation_start + (end - start);
+    if (!AddStppCue(track, std::move(cue), options, start,
+                    presentation_start)) {
+      return false;
     }
-    if (!TextTrackCueIdAllocator::Add(track, std::move(cue))) {
+  }
+  for (BitmapCue& cue : parsed->bitmap_cues) {
+    if (!AddStppCue(track, std::move(cue), options, start,
+                    presentation_start)) {
       return false;
     }
   }

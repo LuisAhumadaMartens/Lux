@@ -320,8 +320,9 @@ discontinuous, so a lost datagram is a discontinuity event and the pipeline keep
 Per-URL options override the settings: `interface` (an interface name or an IPv4 address that one of its interfaces
 holds), `source` (comma-separated addresses, repeatable) and `buffer_size` (bytes, 65536 to 67108864). Any other
 option fails the open with `kInvalidArgument`. The defaults come from `DesktopPortOptions::udp_multicast_interface`,
-`udp_multicast_source_filter` and `udp_receive_buffer_bytes`, which mirror `network.udp.multicast_interface`,
-`network.udp.multicast.source_filter` and `network.udp.receive_buffer_bytes`. The Umbra settings store does not yet
+`udp_multicast_source_filter`, `udp_receive_buffer_bytes` and `udp_jitter_buffer_ms`, which mirror
+`network.udp.multicast_interface`, `network.udp.multicast.source_filter`, `network.udp.receive_buffer_bytes` and
+`network.protocol.jitter_buffer_ms`. The Umbra settings store does not yet
 feed those port options, exactly as for the HTTP options.
 
 - **Joins** use the protocol-independent `MCAST_JOIN_GROUP` and, with a source filter, one
@@ -333,11 +334,14 @@ feed those port options, exactly as for the HTTP options.
   address, IPv6 multicast binds the wildcard address.
 - **Flow control.** `Pause` stops reading the socket, so the kernel buffer (`SO_RCVBUF`) is the only queue and
   overflow is packet loss, never unbounded memory. Datagrams that are already queued are delivered as one chunk.
-- **RTP.** `ParseRtpPacket` validates version 2, contributing sources, header extensions and padding, and the
-  provider accepts payload type 33 or a dynamic type (96 and above) whose payload is a whole number of 188-byte
-  packets. `RtpReorderer` holds packets that arrive ahead of the expected sequence number for 40 ms or 32 packets,
-  then skips the gap and counts it as lost. Late and duplicate packets are dropped, and a jump of more than 3000
-  ahead or 100 behind restarts the sequence. A new SSRC restarts the sequence too.
+- **RTP.** The provider uses `penumbra::protocol` (see [live protocol sources](live-protocol-sources.md)). `ParseRtpPacket` validates
+  version 2, contributing sources, header extensions and padding, and the provider accepts payload type 33 or a
+  dynamic type (96 and above) whose payload is a whole number of 188-byte packets. A `JitterBuffer` holds packets that
+  arrive ahead of the expected sequence number for `DesktopPortOptions::udp_jitter_buffer_ms` (mirroring
+  `network.protocol.jitter_buffer_ms`, 0 to 5000 ms, default 200 ms) or until 4096 packets wait, then skips the gap
+  and counts it as lost. Late and duplicate packets are dropped and counted as late, and a jump of more than 3000
+  from the highest sequence restarts the sequence. A new SSRC restarts the sequence too. The statistics carry over
+  a restart.
 - **Statistics.** `UdpByteStream::Statistics` reports received, filtered and malformed datagrams, delivered bytes,
   lost, reordered and late packets, resynchronisations and source changes.
 

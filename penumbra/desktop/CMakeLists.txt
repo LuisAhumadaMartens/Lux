@@ -121,7 +121,6 @@ install(TARGETS penumbra_desktop_fallback EXPORT LuxTargets
   ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
 
 add_library(penumbra_desktop_udp STATIC
-  rtp_packet.cc
   udp_byte_stream_provider.cc)
 add_library(penumbra::desktop_udp ALIAS penumbra_desktop_udp)
 target_include_directories(penumbra_desktop_udp PUBLIC
@@ -133,6 +132,7 @@ target_link_libraries(penumbra_desktop_udp
     absl::statusor
     absl::time
   PRIVATE
+    penumbra::protocol
     absl::strings
     Threads::Threads)
 lux_target_options(penumbra_desktop_udp)
