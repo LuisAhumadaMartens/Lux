@@ -159,6 +159,19 @@ if(LUX_FUZZING)
 endif()
 
 lux_add_fuzz_target(
+  NAME scte35_fuzzer
+  SOURCES scte35_fuzzer/scte35_fuzzer.cc
+  CORPUS scte35_fuzzer/corpus
+  DICT scte35_fuzzer/scte35_fuzzer.dict
+  LIBRARIES umbra::manifest)
+target_include_directories(scte35_fuzzer_replay PRIVATE
+  "${PROJECT_SOURCE_DIR}/umbra/manifest/internal_include")
+if(LUX_FUZZING)
+  target_include_directories(scte35_fuzzer PRIVATE
+    "${PROJECT_SOURCE_DIR}/umbra/manifest/internal_include")
+endif()
+
+lux_add_fuzz_target(
   NAME dash_duration_fuzzer
   SOURCES dash_duration_fuzzer/dash_duration_fuzzer.cc
   CORPUS dash_duration_fuzzer/corpus
@@ -231,6 +244,12 @@ lux_add_fuzz_target(
   NAME hls_aes128_decrypt_fuzzer
   SOURCES hls_aes128_decrypt_fuzzer/hls_aes128_decrypt_fuzzer.cc
   CORPUS hls_aes128_decrypt_fuzzer/corpus
+  LIBRARIES umbra::manifest)
+
+lux_add_fuzz_target(
+  NAME hls_delta_playlist_fuzzer
+  SOURCES hls_delta_playlist_fuzzer/hls_delta_playlist_fuzzer.cc
+  CORPUS hls_delta_playlist_fuzzer/corpus
   LIBRARIES umbra::manifest)
 
 lux_add_fuzz_target(
