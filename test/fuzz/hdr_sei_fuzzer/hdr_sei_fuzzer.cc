@@ -3,6 +3,8 @@
 #include <span>
 
 #include "fuzz_target.h"
+#include "penumbra/interface/stream_info.h"
+#include "umbra/codec/hevc.h"
 #include "umbra/demux/caption_extractor.h"
 
 extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data,
@@ -22,5 +24,7 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data,
       umbra::demux::ExtractCaptionData(codec, length_size, sample));
   static_cast<void>(umbra::demux::ExtractCaptionDataAnnexB(codec, sample));
   static_cast<void>(umbra::demux::ExtractCaptionDataFromSei(sample));
+  penumbra::HdrStaticMetadata metadata;
+  umbra::codec::ReadHevcStaticMetadataSei(sample, metadata);
   return 0;
 }
