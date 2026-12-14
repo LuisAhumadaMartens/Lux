@@ -65,7 +65,8 @@ replace.
 ## What the element reports
 
 ADR-0048 splits the public `currentTime` by ad model. `AdModel` names the three
-models and `ElementTimesForStreamTime` applies the rule to a stream time. It
+ad models, plus `kNone` for a stream without ads, and
+`ElementTimesForStreamTime` applies the rule to a stream time. It
 returns the `currentTime` the element reports, the content time and, while a
 break on the stream timeline plays, the break and the offset into it.
 
@@ -102,11 +103,73 @@ any model. Non-finite times and durations pass through unchanged.
 - **Ad analytics and ad UI** read the current break and the offset into it,
   never `currentTime`.
 
+## Ad clock and provider mapping
+
+`umbra::ads::AdClock` holds an `AdModel` and a break table and applies the same
+rule as `ElementTimesForStreamTime`. `TimesAt` returns `AdTimes`, an alias of
+`ElementTimes`.
+
+The table above gives the rule per model. `kNone` is a stream without ads and
+reports stream time, which equals content time.
+
+`CurrentTimeForStreamTime` applies the same rule to the end of the stream and
+to the ends of the seekable range, so the duration and the seekable range always
+use the clock that `currentTime` uses. `StreamTimeForCurrentTime` maps a value
+written to `currentTime` back to a stream time. For client-side and
+server-guided breaks it uses `kAfterBreak`, so a seek to a break boundary lands
+on the content after the break, and the seek policy of #249 decides whether the
+skipped break plays. Content time is the value to store for resume positions
+and analytics positions under every model, because it does not move when the
+break layout changes.
+
+Client-side breaks play outside the content timeline, so their table is empty
+and the AdManager reports the break. A table of insert breaks can still be used
+when an integration plays client-side ads in place.
+
+### Provider-owned mapping
+
+Under D-25, a provider that maps the stream itself, such as the IMA DAI stream
+manager, owns the mapping. It implements `ProviderTimeMapping` and is set with
+`AdClock::SetProviderMapping`. While `HasMapping` is true, its content time,
+stream time and previous break win over the table. Before the provider has its
+cue points, and after it is removed, the table answers.
+
+### Public names
+
+These are the names of the read-only extensions when the player exposes them.
+They are labelled `experimental` under ADR-0023's stability rule:
+
+| Name | Value |
+|---|---|
+| `contentTime` | Content time in seconds under every ad model. |
+| `currentAdBreak` | The break that is playing (id, stream start and end, content start and resume), or none. |
+| `currentAdBreakTime` | Seconds since the start of the playing break, or NaN outside a break. |
+
+The C++ player names are `content_time()`, `current_ad_break()` and
+`current_ad_break_time()`.
+
+## Timed metadata
+
+`umbra::ads::TimedMetadataRouter` hands ID3 frames (MPEG-TS and packed audio)
+and `emsg` boxes (fMP4 and DASH) to the provider with their stream time, through
+`ProviderLifecycle::OnTimedMetadata`. The demuxer pushes items as it parses
+them, and the player calls `Advance` with the stream time of each presented
+frame. An item goes out on the first frame at or after its time, so it reaches
+the provider within one frame of its presentation time. Items with an unknown
+time, and items that arrive after their time, go out on the next frame.
+
+- An `emsg` with the same scheme, value and id goes out once, as DASH requires.
+  ID3 frames are not deduplicated.
+- `Seek` drops items that the seek skips over and keeps those after the target.
+  It also forgets which `emsg` boxes were sent, so a box that plays again after a
+  backward seek is sent again.
+- At most 256 items wait. Past that, the item with the latest time is dropped
+  and counted.
+
 ## Not yet built
 
-The public `contentTime` extension and the break accessors on the player, with
-their member-table rows, take their names from #248, and the element-level
-conformance cases that also assert the events need the ad timeline wired into
-the player. Both remain in #374. Routing timed metadata to providers, storing
-resume positions in content time, and preferring a provider's own mapping (the
-IMA stream manager, per D-25) remain in #248.
+The player does not yet drive the ads module, so `AdClock` and
+`TimedMetadataRouter` are not wired to `umbra::player::Player`, the C ABI or the
+web element, and the extensions above are not exposed yet. The member table
+entries, the element-level conformance cases that also assert the events and the
+cross-platform API conformance belong to #374 and #248.
