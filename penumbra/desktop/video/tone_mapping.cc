@@ -27,6 +27,10 @@ constexpr double kHlgC = 0.55991073;
 constexpr double kMetadataNitsScale = 0.0001;
 constexpr double kDefaultPqPeakNits = 1000.0;
 
+constexpr double kBt1886Gamma = 2.4;
+constexpr float kTransferPqMode = 1.0F;
+constexpr float kTransferHlgMode = 2.0F;
+
 constexpr std::array<double, 3> kBt2020Luma = {0.2627, 0.6780, 0.0593};
 
 constexpr std::array<std::array<double, 3>, 3> kBt2020ToBt709 = {{
@@ -212,6 +216,42 @@ LinearRgb ToneMapToSdr(const LinearRgb& signal, HdrTransfer transfer,
     result.at(channel) = std::clamp(mapped.at(channel) * scale, 0.0, 1.0);
   }
   return result;
+}
+
+double EncodeBt1886(double relative) {
+  return std::pow(std::clamp(relative, 0.0, 1.0), 1.0 / kBt1886Gamma);
+}
+
+ToneMapParams ComputeToneMapParams(HdrTransfer transfer, LuminanceRange source,
+                                   ToneMappingAlgorithm algorithm,
+                                   double target_peak_nits) {
+  ToneMapParams params;
+  float transfer_mode = 0.0F;
+  if (transfer == HdrTransfer::kPq) {
+    transfer_mode = kTransferPqMode;
+  } else if (transfer == HdrTransfer::kHlg) {
+    transfer_mode = kTransferHlgMode;
+  }
+  const double source_black = NitsToPq(source.black_nits);
+  const double range = NitsToPq(source.peak_nits) - source_black;
+  double max_lum = 1.0;
+  double min_lum = 0.0;
+  if (range > 0.0) {
+    max_lum = (NitsToPq(target_peak_nits) - source_black) / range;
+    min_lum = std::max((NitsToPq(0.0) - source_black) / range, 0.0);
+  }
+  const bool curve_active = algorithm == ToneMappingAlgorithm::kBt2390 &&
+                            range > 0.0 && max_lum < 1.0;
+  params.mode = {
+      transfer_mode, algorithm == ToneMappingAlgorithm::kClip ? 1.0F : 0.0F,
+      static_cast<float>(target_peak_nits), curve_active ? 1.0F : 0.0F};
+  params.eetf = {static_cast<float>(source_black), static_cast<float>(range),
+                 static_cast<float>(max_lum), static_cast<float>(min_lum)};
+  params.curve = {static_cast<float>((1.5 * max_lum) - 0.5),
+                  static_cast<float>(kHlgNominalPeakNits),
+                  static_cast<float>(HlgSystemGamma(kHlgNominalPeakNits)),
+                  static_cast<float>(1.0 / kBt1886Gamma)};
+  return params;
 }
 
 }

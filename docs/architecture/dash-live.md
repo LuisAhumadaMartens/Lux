@@ -52,9 +52,20 @@ device clock that is wrong by thirty seconds in either direction therefore
 produces the same index as a correct one, and the fetcher never queues a
 segment that the server has not yet published.
 
-An MPD with `@duration` and no `minimumUpdatePeriod` is not refreshed, so its
-index is extended once and stops growing; live playback of such a stream ends at
-that window until the refresher also learns to wake without an update period.
+The live timeline timer also extends the open series, so the segment index keeps
+pace with the clock between manifest refreshes. On each tick the adaptive source
+calls `ExtendDashLiveIndexes` for the current presentation with the corrected
+clock and, when an index grew or its window start moved, submits the result as a
+presentation update before it publishes the timeline. The update goes through
+the same path as a refresh, so the fetcher drops segments that left the window
+and learns the new ones. The step is idempotent with the refresh path: an
+extension that changes nothing submits nothing, and a refreshed presentation is
+extended again from the refresher's unextended copy. The tick does not submit
+while a seek or another presentation update is in progress, because a queued
+update would replace a pending refresh; the next tick retries. An MPD with
+`@duration` and no `minimumUpdatePeriod` is therefore never refreshed but still
+plays past the segments known at the start, and the published edge never passes
+the end of the last segment in the index.
 
 `DashLiveStartPosition` uses `dash.live.start_delay_ms` when it is non-negative.
 Otherwise the source starts at the live position of the
@@ -64,6 +75,31 @@ Otherwise the source starts at the live position of the
 the availability window. The adaptive source also clamps live seeks to that
 window and publishes it in the live timeline after each refresh and once per
 segment duration.
+
+## Chunked media segments
+
+The segment fetcher streams the body of a media request to its sink as the
+response arrives, and each chunk carries its byte offset within the segment. The
+adaptive source asks for this for a DASH track with an `availabilityTimeOffset`
+while `dash.ll.chunked_append` is true. Other tracks, and HLS, read the whole
+segment first. The fetcher holds the chunks of a media request until every
+earlier request of the stream, such as the initialisation segment, has been
+delivered. A chunk at offset zero starts a segment: the
+source runs the usual segment set-up, resets the demuxer for the track and
+declares the size unknown. Later chunks are appended and stepped, so the samples
+of a CMAF chunk are queued before the request completes. The end of the segment
+marks the end of the demuxer input.
+
+A chunk is accounted when its samples are queued. The delivery report for it
+carries the bytes of every chunk since the previous report and the summed
+duration of those samples, so the bitrate sample keeps its meaning. Bytes after
+the last sample of a segment are not reported.
+
+A request that fails after some chunks is retried from byte zero. The restart
+begins at the end of the last queued sample of the aborted attempt, so the
+overlap trimming drops the samples already queued and keeps the rest. A stale
+chunk, one whose generation, track, sequence number or offset does not match
+the open segment, is ignored.
 
 ## Refresh
 

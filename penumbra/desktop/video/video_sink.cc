@@ -98,6 +98,7 @@ void DesktopVideoSink::SetVideoInfo(const VideoInfo& info) {
   sample_aspect_ratio_ = info.sample_aspect_ratio.is_positive()
                              ? info.sample_aspect_ratio
                              : Rational::Of(1, 1);
+  hdr_static_metadata_ = info.hdr_static_metadata;
   presenter_->SetContentFrameRate(info.frame_rate);
 }
 
@@ -121,6 +122,7 @@ absl::Status DesktopVideoSink::RunFrame(MediaTime media_time) {
   PresentRequest request;
   request.sample_aspect_ratio = sample_aspect_ratio_;
   request.bounds = bounds_;
+  request.hdr_static_metadata = hdr_static_metadata_;
   if (!due.has_value()) {
     return presenter_->Present(request);
   }

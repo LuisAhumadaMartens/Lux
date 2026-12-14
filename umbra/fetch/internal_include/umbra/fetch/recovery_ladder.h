@@ -188,6 +188,10 @@ class RecoveryLadder final
 
   void OnInitSegment(InitSegmentData init) override;
   void OnMediaSegment(MediaSegmentData media) override;
+  [[nodiscard]] bool SupportsStreamingMedia(
+      StreamKind kind, const manifest::TrackId& track) const override;
+  void OnMediaChunk(const MediaSegmentChunkData& data) override;
+  void OnMediaSegmentEnd(const MediaSegmentEndData& data) override;
   void OnEndOfStream(StreamKind kind, uint64_t generation) override;
   void OnStreamError(StreamKind kind, uint64_t generation,
                      absl::Status status) override;

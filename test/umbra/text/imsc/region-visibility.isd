@@ -1,0 +1,17 @@
+at 0.000000
+at 2.000000
+paragraph "quiet" h ltr
+align start
+text --- "Shown despite the region"
+at 4.000000
+paragraph "loud" h ltr
+align start
+text --- "Before  after"
+break
+break
+text --- "last"
+at 6.000000
+paragraph "loud" h ltr
+align start
+text --- "with a visible span"
+at 8.000000
