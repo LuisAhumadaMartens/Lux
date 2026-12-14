@@ -96,14 +96,19 @@ Brotli bytes on the Linux job, so every pull request failed the size check while
 merges (SCTE-35 parsing, RTP packets) grew the modules further. The raw, gzip and Brotli limits were raised about 3% above
 those measurements to leave room for the merges that were already queued; later reductions should lower them again.
 
+The features merged on 13 and 14 December 2026 took the single-threaded module to 2813562 raw, 1080874 gzip and 808437
+Brotli bytes and the threaded module to 2819327 raw, 1080109 gzip and 809224 Brotli bytes on the Linux job, so `main`
+was again over its limits and every pull request that builds the modules failed the size check. The limits were raised
+about 2% above those measurements.
+
 | Build | Artefact | Linux CI measurement | Limit |
 |---|---|---:|---:|
-| Single-threaded | WASM raw | 2675101 | 2760000 |
-| Single-threaded | WASM gzip | 1024308 | 1055000 |
-| Threaded | WASM raw | 2680578 | 2765000 |
-| Threaded | WASM gzip | 1023083 | 1055000 |
-| Single-threaded | WASM Brotli | 768755 | 793000 |
-| Threaded | WASM Brotli | 769663 | 793000 |
+| Single-threaded | WASM raw | 2813562 | 2870000 |
+| Single-threaded | WASM gzip | 1080874 | 1103000 |
+| Threaded | WASM raw | 2819327 | 2876000 |
+| Threaded | WASM gzip | 1080109 | 1103000 |
+| Single-threaded | WASM Brotli | 808437 | 826000 |
+| Threaded | WASM Brotli | 809224 | 826000 |
 
 The WASM job also publishes `wasm-startup-report`, which measures both bundles in headless Chromium.
 On pull requests, the debug build and conformance suites run when the changed paths select WASM and the

@@ -178,6 +178,9 @@ The event duration, or unknown.
 \var umbra::ads::TimedMetadata::payload
 The raw message data or ID3 tag, unchanged.
 
+\fn bool umbra::ads::TimedMetadata::operator==(const TimedMetadata&, const TimedMetadata&)
+Compares every field of two items, including the payload bytes.
+
 \class umbra::ads::ProviderLifecycle
 The capability-negotiating provider interface. Request, playback, UI and content lifecycle calls are owned by the AdManager.
 
