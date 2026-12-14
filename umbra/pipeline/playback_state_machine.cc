@@ -1525,6 +1525,7 @@ void PlaybackStateMachine::SyncPortRateOrFail() {
 absl::Status PlaybackStateMachine::CreatePort() {
   penumbra::PlayerConfig config;
   config.streams = description_.streams;
+  config.output_mode = description_.output_mode;
   config.initial_ticket = ticket_ + 1;
   config.allow_preroll = true;
   config.preserves_pitch = preserves_pitch_;
@@ -1948,6 +1949,7 @@ void PlaybackStateMachine::OnSourceOpened(SourceDescription description) {
     return;
   }
   description_.streams = std::move(usable);
+  description_.output_mode = description.output_mode;
   delivery_accounting_.Reset(std::ranges::any_of(
       description_.streams, [](const penumbra::StreamConfig& stream) {
         return stream.info.type() == penumbra::StreamType::kVideo;

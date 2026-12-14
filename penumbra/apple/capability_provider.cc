@@ -397,6 +397,7 @@ absl::StatusOr<DecodingCapability> AppleCapabilityProvider::Evaluate(
   capability.smooth = true;
   capability.power_efficient = true;
   capability.preferred_output_mode = OutputMode::kTexture;
+  capability.output_modes.texture = true;
   capability.accepts_fragments = false;
   return capability;
 }
@@ -450,6 +451,7 @@ absl::StatusOr<DecodingCapability> AppleCapabilityProvider::EvaluateVideo(
   capability.smooth = hardware || (video != nullptr && IsSmooth(*video));
   capability.power_efficient = hardware;
   capability.preferred_output_mode = OutputMode::kTexture;
+  capability.output_modes.texture = true;
   capability.accepts_fragments = false;
   return capability;
 }
