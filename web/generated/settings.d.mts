@@ -92,6 +92,7 @@ export interface LuxSettingValues {
   "hls.ll.blocking_reload": boolean;
   "hls.ll.blocking_reload_timeout_factor": number;
   "hls.ll.delta_updates": boolean;
+  "hls.ll.enabled": boolean;
   "hls.parser.strict": boolean;
   "live.behind_window.recovery": "seek_to_window_start" | "seek_to_live" | "error";
   "live.catchup.max_rate_percent": number;
@@ -175,6 +176,7 @@ export interface LuxSettingValues {
   "ui.fullscreen.lock_orientation": "none" | "landscape";
   "ui.fullscreen.mode": "auto" | "element" | "pseudo" | "native_video";
   "ui.keyboard_shortcuts.enabled": boolean;
+  "ui.motion.reduce": "platform" | "always" | "never";
   "ui.pip.auto_enter": boolean;
   "ui.pip.enabled": boolean;
   "ui.pip.mirror_captions": boolean;

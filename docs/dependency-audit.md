@@ -22,6 +22,7 @@ decision, not a guarantee.
 | curl (with nghttp2, OpenSSL, zlib) | Desktop HTTP transport with HTTP/2 and TLS | Each continuously released and security-maintained | 4 packages on desktop | Keep: named in the policy as clearly better |
 | FFmpeg | Desktop demux and decode fallback (ADR-0014 narrowed build) | Continuously improved | Itself plus the `ffmpeg-bin2c` build tool | Keep: named in the policy |
 | dav1d | Desktop AV1 decode | VideoLAN, continuously improved | Itself | Keep: named in the policy |
+| libsrt | Desktop `srt://` source (#230, ADR-0027) | Haivision, released several times a year and security-maintained | Itself (OpenSSL is already in the closure) | Keep: SRT's retransmission, encryption and handshake are a protocol stack that an internal version would have to match and interoperate with; ADR-0014 reviews it per version |
 | FreeType, HarfBuzz | Desktop UI glyph rasterising and shaping | Both continuously released | 2 packages | Keep: clearly better than an internal rasteriser or shaper |
 | SDL3, SDL_shadercross (with ALSA, DXC, SPIRV-Cross and SPIRV-Headers) | Desktop window, audio, input, GPU and shader translation | Continuously improved | SDL3 plus 5 build or runtime packages | Keep: named in the policy |
 | GoogleTest, Google Benchmark | Unit tests and benchmarks | Google, continuously improved | 2 packages, tests only | Keep: continuously improved |

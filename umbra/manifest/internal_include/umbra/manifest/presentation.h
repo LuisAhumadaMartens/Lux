@@ -217,7 +217,8 @@ struct HlsPresentationExtension {
   std::vector<HlsSessionData> session_data;
   std::vector<KeyReference> session_keys;
   std::optional<HlsContentSteering> content_steering;
-  std::optional<HlsPreloadHint> preload_hint;
+  std::optional<HlsPreloadHint> part_preload_hint;
+  std::optional<HlsPreloadHint> map_preload_hint;
   std::vector<HlsRenditionReport> rendition_reports;
   std::vector<HlsDateRange> date_ranges;
   std::vector<HlsRendition> renditions;

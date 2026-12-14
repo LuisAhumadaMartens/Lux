@@ -89,9 +89,10 @@ std::string MediaGolden(const Presentation& presentation) {
          << "first_key_uri=" << key.uri << "\n"
          << "first_segment_parts=" << segment.hls_parts.size() << "\n"
          << "trailing_parts=" << presentation.hls->trailing_parts.size() << "\n"
-         << "preload_hint_type=" << presentation.hls->preload_hint->type << "\n"
+         << "preload_hint_type=" << presentation.hls->part_preload_hint->type
+         << "\n"
          << "preload_hint_range_start="
-         << *presentation.hls->preload_hint->byte_range_start << "\n"
+         << *presentation.hls->part_preload_hint->byte_range_start << "\n"
          << "rendition_reports=" << presentation.hls->rendition_reports.size()
          << "\n"
          << "skipped_segments=" << presentation.hls->skipped_segments << "\n"
@@ -1719,8 +1720,9 @@ TEST(HlsParserTest, KeepsSessionSteeringAndLowLatencyModelFields) {
             penumbra::TimeDelta::FromMicroseconds(24'000'000));
   EXPECT_EQ(parsed_media->hls->part_target_duration,
             penumbra::TimeDelta::FromMicroseconds(500'000));
-  ASSERT_TRUE(parsed_media->hls->preload_hint.has_value());
-  EXPECT_EQ(parsed_media->hls->preload_hint->byte_range_start, 100);
+  ASSERT_TRUE(parsed_media->hls->part_preload_hint.has_value());
+  EXPECT_EQ(parsed_media->hls->part_preload_hint->byte_range_start, 100);
+  EXPECT_FALSE(parsed_media->hls->map_preload_hint.has_value());
   ASSERT_EQ(parsed_media->hls->rendition_reports.size(), 1U);
   EXPECT_EQ(parsed_media->hls->rendition_reports[0].last_part, 0);
   ASSERT_EQ(parsed_media->periods.size(), 2U);
@@ -1773,6 +1775,119 @@ TEST(HlsParserTest, RejectsInvalidImplicitAndOverflowingPartRanges) {
                          std::string(parts) + "#EXTINF:1,\na\n");
     EXPECT_EQ(parsed.status().code(), absl::StatusCode::kInvalidArgument)
         << parts;
+  }
+}
+
+TEST(HlsParserTest, KeepsTheFirstPreloadHintOfEachKnownType) {
+  const auto parsed = ParseHlsPlaylist(
+      "#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXT-X-PART-INF:PART-TARGET=0.5\n"
+      "#EXT-X-PART:DURATION=0.5,URI=\"p0.m4s\"\n"
+      "#EXT-X-PRELOAD-HINT:TYPE=PART,URI=\"p1.m4s\"\n"
+      "#EXT-X-PRELOAD-HINT:TYPE=PART,URI=\"p2.m4s\",BYTERANGE-START=7\n"
+      "#EXT-X-PRELOAD-HINT:TYPE=MAP,URI=\"init2.mp4\","
+      "BYTERANGE-START=10,BYTERANGE-LENGTH=20\n"
+      "#EXT-X-PRELOAD-HINT:TYPE=MAP,URI=\"init3.mp4\"\n"
+      "#EXT-X-PRELOAD-HINT:TYPE=FUTURE,URI=\"other\"\n"
+      "#EXTINF:1,\na\n");
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_TRUE(parsed->hls.has_value());
+  const HlsPresentationExtension& hls = *parsed->hls;
+  ASSERT_TRUE(hls.part_preload_hint.has_value());
+  EXPECT_EQ(hls.part_preload_hint->uri, "p1.m4s");
+  EXPECT_FALSE(hls.part_preload_hint->byte_range_start.has_value());
+  ASSERT_TRUE(hls.map_preload_hint.has_value());
+  EXPECT_EQ(hls.map_preload_hint->uri, "init2.mp4");
+  EXPECT_EQ(hls.map_preload_hint->byte_range_start, 10);
+  EXPECT_EQ(hls.map_preload_hint->byte_range_length, 20);
+}
+
+TEST(HlsParserTest, ParsesOpenEndedPreloadHintRanges) {
+  const auto parsed = ParseHlsPlaylist(
+      "#EXTM3U\n#EXT-X-TARGETDURATION:4\n"
+      "#EXT-X-PRELOAD-HINT:TYPE=PART,URI=\"p.m4s\",BYTERANGE-START=512\n"
+      "#EXTINF:1,\na\n");
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_TRUE(parsed->hls->part_preload_hint.has_value());
+  EXPECT_EQ(parsed->hls->part_preload_hint->byte_range_start, 512);
+  EXPECT_FALSE(parsed->hls->part_preload_hint->byte_range_length.has_value());
+}
+
+TEST(HlsParserTest, IgnoresUnknownPreloadHintTypes) {
+  const auto parsed = ParseHlsPlaylist(
+      "#EXTM3U\n#EXT-X-TARGETDURATION:4\n"
+      "#EXT-X-PRELOAD-HINT:TYPE=SOMETHING-NEW,URI=\"x\"\n"
+      "#EXTINF:1,\na\n");
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_TRUE(parsed->hls.has_value());
+  EXPECT_FALSE(parsed->hls->part_preload_hint.has_value());
+  EXPECT_FALSE(parsed->hls->map_preload_hint.has_value());
+}
+
+TEST(HlsParserTest, RejectsMalformedPreloadHints) {
+  for (const std::string_view hint : {
+           "#EXT-X-PRELOAD-HINT:TYPE=PART\n",
+           "#EXT-X-PRELOAD-HINT:URI=\"p\"\n",
+           "#EXT-X-PRELOAD-HINT:TYPE=PART,URI=\"p\",BYTERANGE-START=-1\n",
+           "#EXT-X-PRELOAD-HINT:TYPE=PART,URI=\"p\",BYTERANGE-START=x\n",
+           "#EXT-X-PRELOAD-HINT:TYPE=MAP,URI=\"p\",BYTERANGE-LENGTH=0\n",
+           "#EXT-X-PRELOAD-HINT:TYPE=MAP,URI=\"p\",BYTERANGE-LENGTH=1.5\n",
+       }) {
+    const auto parsed =
+        ParseHlsPlaylist(std::string("#EXTM3U\n#EXT-X-TARGETDURATION:4\n") +
+                         std::string(hint) + "#EXTINF:1,\na\n");
+    EXPECT_EQ(parsed.status().code(), absl::StatusCode::kInvalidArgument)
+        << hint;
+  }
+}
+
+TEST(HlsParserTest, ParsesEveryPartAttribute) {
+  const auto parsed = ParseHlsPlaylist(
+      "#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXT-X-PART-INF:PART-TARGET=0.5\n"
+      "#EXT-X-PART:DURATION=0.5,URI=\"a.m4s\",INDEPENDENT=YES,"
+      "BYTERANGE=\"100@0\",X-VENDOR=\"ignored\"\n"
+      "#EXT-X-PART:DURATION=0.25,URI=\"b.m4s\",GAP=YES,INDEPENDENT=NO\n"
+      "#EXT-X-PART:DURATION=0.5,URI=\"c.m4s\"\n"
+      "#EXTINF:1.25,\nseg.m4s\n");
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  const Segment segment =
+      parsed->periods[0]->switching_sets[0]->tracks[0]->segments.Index()->At(0);
+  ASSERT_EQ(segment.hls_parts.size(), 3U);
+  EXPECT_EQ(segment.hls_parts[0].uri, "a.m4s");
+  EXPECT_EQ(segment.hls_parts[0].duration,
+            penumbra::TimeDelta::FromMilliseconds(500));
+  EXPECT_TRUE(segment.hls_parts[0].independent);
+  EXPECT_FALSE(segment.hls_parts[0].gap);
+  ASSERT_TRUE(segment.hls_parts[0].byte_range.has_value());
+  EXPECT_EQ(segment.hls_parts[0].byte_range->length, 100);
+  EXPECT_FALSE(segment.hls_parts[1].independent);
+  EXPECT_TRUE(segment.hls_parts[1].gap);
+  EXPECT_EQ(segment.hls_parts[1].duration,
+            penumbra::TimeDelta::FromMilliseconds(250));
+  EXPECT_FALSE(segment.hls_parts[2].gap);
+  EXPECT_FALSE(segment.hls_parts[2].byte_range.has_value());
+}
+
+TEST(HlsParserTest, RejectsMalformedPartAndServerControlTags) {
+  for (const std::string_view tag : {
+           "#EXT-X-PART:URI=\"a\"\n",
+           "#EXT-X-PART:DURATION=0.5\n",
+           "#EXT-X-PART:DURATION=0,URI=\"a\"\n",
+           "#EXT-X-PART:DURATION=-1,URI=\"a\"\n",
+           "#EXT-X-PART:DURATION=fast,URI=\"a\"\n",
+           "#EXT-X-PART:DURATION=0.5,URI=\"a\",BYTERANGE=\"0@1\"\n",
+           "#EXT-X-PART:DURATION=0.5,URI=\"a\",BYTERANGE=\"1@-1\"\n",
+           "#EXT-X-PART-INF:\n",
+           "#EXT-X-PART-INF:PART-TARGET=0\n",
+           "#EXT-X-PART-INF:PART-TARGET=soon\n",
+           "#EXT-X-SERVER-CONTROL:PART-HOLD-BACK=0\n",
+           "#EXT-X-SERVER-CONTROL:PART-HOLD-BACK=near\n",
+           "#EXT-X-SERVER-CONTROL:CAN-SKIP-UNTIL=-3\n",
+       }) {
+    const auto parsed =
+        ParseHlsPlaylist(std::string("#EXTM3U\n#EXT-X-TARGETDURATION:4\n") +
+                         std::string(tag) + "#EXTINF:1,\na\n");
+    EXPECT_EQ(parsed.status().code(), absl::StatusCode::kInvalidArgument)
+        << tag;
   }
 }
 

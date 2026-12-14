@@ -46,6 +46,10 @@
           "default-features": false
         },
         {
+          "name": "libsrt",
+          "default-features": false
+        },
+        {
           "name": "sdl3",
           "default-features": false,
           "features": [
