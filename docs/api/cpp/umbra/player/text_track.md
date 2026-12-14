@@ -101,6 +101,12 @@ Run foreground colour in ARGB order.
 \var umbra::player::StyledTextRun::has_foreground_color
 Whether the source supplied a foreground colour.
 
+\var umbra::player::StyledTextRun::background_argb
+Run background colour in ARGB order, composited over any enclosing author backgrounds.
+
+\var umbra::player::StyledTextRun::has_background_color
+Whether the source supplied a background colour for the run; an authored transparent background counts.
+
 \var umbra::player::StyledTextRun::color
 Author colour from supported SubRip font tags, when present.
 
