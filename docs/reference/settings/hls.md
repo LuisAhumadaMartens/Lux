@@ -2,7 +2,7 @@
 
 > **Generated file. Do not edit.** This page is generated from `settings/schema/*.toml` by `tools/settings/generate.py`. Change the schema and run `python3 tools/settings/generate.py`; hand edits are overwritten and fail the drift check.
 
-7 settings in the `hls` namespace. See the [settings reference index](README.md).
+8 settings in the `hls` namespace. See the [settings reference index](README.md).
 
 <a id="hls.keys.allow_insecure_key_uri"></a>
 
@@ -92,6 +92,22 @@ Client timeout of a blocking playlist reload, as a multiple of the target durati
 ## `hls.ll.delta_updates`
 
 Asks for playlist delta updates with _HLS_skip when the server advertises CAN-SKIP-UNTIL and the held playlist is no older than half the skip boundary. A delta that cannot be merged triggers one full reload. The default is true.
+
+| Field | Value |
+|-------|-------|
+| Type | `boolean` |
+| Default | `true` |
+| Platforms | Linux, macOS, Windows, Android, Google TV, iOS, iPadOS, tvOS, Web |
+| Mutability | Next load |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+
+<a id="hls.ll.enabled"></a>
+
+## `hls.ll.enabled`
+
+Plays a low-latency HLS playlist at the latency its server asks for: a target of PART-HOLD-BACK, and blocking reloads when hls.ll.blocking_reload is on. When false, the player treats the playlist as a regular live playlist and targets HOLD-BACK. A playlist that fails the server profile check is also played at regular latency. The default is true.
 
 | Field | Value |
 |-------|-------|

@@ -49,8 +49,9 @@ A timeline equal to the last published one is not sent again.
 `ResolveLiveLatencyConfig`, so the precedence is the one of the [latency controller](live-latency.md): the
 `live.target_latency_ms` setting when it differs from its default, the manifest (`ServiceDescription`, `HOLD-BACK`,
 `suggestedPresentationDelay`), three segment durations, then the schema default. A configured latency band that is
-out of order makes the resolver fail, and the timeline then uses the manifest value. Low-latency mode is not passed
-yet, so `PART-HOLD-BACK` is ignored until #222.
+out of order makes the resolver fail, and the timeline then uses the manifest value. The HLS builder passes
+low-latency mode when `DecideHlsLowLatency` accepts the playlist, so an LL-HLS playlist targets `PART-HOLD-BACK`
+instead of `HOLD-BACK`; see [HLS low-latency mode](hls-delivery-directives.md#low-latency-mode).
 
 ### The join
 
