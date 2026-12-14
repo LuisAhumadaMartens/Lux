@@ -70,9 +70,11 @@ operating system, toolchain, browser, decoder and output mode where they apply, 
 `failed`, `skipped` or `unavailable`. Each case links to its evidence.
 
 The `build` job in CI converts the CTest JUnit report into result files with `dashboard.py collect`, and uploads them
-with the other reports. After a push to `main`, the `conformance-dashboard` job in CI downloads those files, runs
-`dashboard.py build` and uploads a static page: platforms by suite, every case at the latest commit, and a history row
-for each commit it was given. A cell is green only when every case in it passed. `dashboard.py gate` exits non-zero
+with the other reports. After a push to `main`, the `conformance-dashboard` job in CI downloads those files and the
+`conformance-history` artefact of the previous `main` run, adds this commit with `dashboard.py archive`, which keeps the
+newest 50 commits, and uploads the result as the next `conformance-history`. It then runs `dashboard.py build` on the
+history and uploads a static page: platforms by suite, every case at the latest commit, and a history row for each
+kept commit. A cell is green only when every case in it passed. `dashboard.py gate` exits non-zero
 when a case fails on a platform that the compatibility matrix puts in tier 1 or 2, and `--require` demands results
 from named platforms. The release workflow is meant to call it.
 
