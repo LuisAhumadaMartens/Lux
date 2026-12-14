@@ -1605,7 +1605,26 @@ jobs:
             echo "### Conformance gate"
             if [ -s "$RUNNER_TEMP/gate.txt" ]; then sed 's/^/- /' "$RUNNER_TEMP/gate.txt"; else echo "No failing case on a gated platform."; fi
           } >> "$GITHUB_STEP_SUMMARY"
+      - name: Compare the compatibility matrix with the results
+        run: |
+          status=0
+          python3 tools/compatibility/dashboard.py drift --results "$RUNNER_TEMP/results" \
+            > "$RUNNER_TEMP/drift-notes.txt" 2> "$RUNNER_TEMP/drift.txt" || status=$?
+          {
+            echo "### Compatibility matrix drift"
+            if [ -s "$RUNNER_TEMP/drift.txt" ]; then sed 's/^/- /' "$RUNNER_TEMP/drift.txt"; else echo "The matrix agrees with the measured results."; fi
+            if [ -s "$RUNNER_TEMP/drift-notes.txt" ]; then
+              echo
+              echo "Claimed cells without results at this commit:"
+              sed 's/^/- /' "$RUNNER_TEMP/drift-notes.txt"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$status" -ne 0 ]; then
+            while read -r line; do echo "::error::$line"; done < "$RUNNER_TEMP/drift.txt"
+          fi
+          exit "$status"
       - name: Upload the dashboard
+        if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: conformance-dashboard

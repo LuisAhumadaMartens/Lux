@@ -17,6 +17,8 @@ JUNIT = """<testsuite>
 <testcase name="penumbra_conformance.Playback.Starts" status="run" />
 <testcase name="umbra_api_conformance_tests.Wpt.Play" status="run" />
 <testcase name="umbra_unit.Other" status="run" />
+<testcase name="conformance.desktop_playback.frame-numbered-h264-mp4.file" status="run" />
+<testcase name="conformance.dash_playback.dashif-testvector-segmentbase" status="run" />
 </testsuite>"""
 
 
@@ -25,13 +27,22 @@ def run_record(run_id="100", attempt="1"):
 
 
 def make_result(platform="macOS", suite="stream", commit=COMMIT_A, created="2026-12-13T10:00:00Z",
-                statuses=(("case.one", "passed"),), environment=None):
-    return {
+                statuses=(("case.one", "passed"),), environment=None, features=None):
+    result = {
         "schema": 1, "suite": suite, "commit": commit, "created": created, "run": run_record(),
         "versions": {"interface": 19}, "platform": platform,
         "environment": environment or {"os": "macOS 26", "toolchain": "Xcode 26.6"},
         "cases": [{"id": name, "status": status, "evidence": run_record()["url"]} for name, status in statuses],
     }
+    for case in result["cases"]:
+        if features and case["id"] in features:
+            case["feature"] = features[case["id"]]
+    return result
+
+
+def playback_result(platform, status, feature="DASH", commit=COMMIT_A):
+    return make_result(platform, commit=commit, statuses=(("conformance.dash_playback.x", status),),
+                       features={"conformance.dash_playback.x": feature})
 
 
 class ResultFormatTest(unittest.TestCase):
@@ -110,7 +121,10 @@ class ConverterTest(unittest.TestCase):
             "conformance.asset.hls-ts": "passed",
             "conformance.asset.remote": "skipped",
             "conformance.desktop_playback.mp4.file": "failed",
+            "conformance.desktop_playback.frame-numbered-h264-mp4.file": "passed",
+            "conformance.dash_playback.dashif-testvector-segmentbase": "passed",
         })
+        self.assertFalse(any("feature" in case for case in stream))
         failed = [c for c in stream if c["status"] == "failed"][0]
         self.assertEqual(failed["reason"], "frame 12 late")
         for result in converted:
@@ -231,6 +245,92 @@ class DashboardTest(unittest.TestCase):
         self.assertEqual(errors, [f"macOS: no results for commit {COMMIT_A}", "unknown required platform 'Nowhere'"])
 
 
+class FeatureTest(unittest.TestCase):
+    def setUp(self):
+        self.matrix = generate.load()
+
+    def test_manifest_entries_map_to_matrix_sources(self):
+        entries = [
+            {"id": "a", "protocol": "progressive", "container": "mp4"},
+            {"id": "b", "protocol": "progressive", "container": "mpegts"},
+            {"id": "c", "protocol": "progressive", "container": "webm"},
+            {"id": "d", "protocol": "progressive", "container": "flac"},
+            {"id": "e", "protocol": "hls", "container": "mpegts"},
+            {"id": "f", "protocol": "dash", "container": "dash"},
+        ]
+        self.assertEqual(results.manifest_features(entries), {
+            "a": "Progressive MP4 / fMP4", "b": "Progressive MPEG-TS", "c": "Progressive WebM / MKV",
+            "e": "HLS (TS, fMP4/CMAF)", "f": "DASH"})
+
+    def test_only_playback_cases_carry_a_feature(self):
+        features = {"clip": "DASH"}
+        self.assertEqual(results.case_feature("conformance.dash_playback.clip", features), "DASH")
+        self.assertEqual(results.case_feature("conformance.desktop_playback.clip.http", features), "DASH")
+        self.assertIsNone(results.case_feature("conformance.asset.clip", features))
+        self.assertIsNone(results.case_feature("conformance.dash_playback.other", features))
+        self.assertIsNone(results.case_feature("penumbra_conformance.clip", features))
+
+    def test_every_manifest_source_is_a_matrix_row(self):
+        root = Path(__file__).resolve().parents[2]
+        entries = dashboard.load_manifest(root / "test/conformance/manifest.yaml")["entries"]
+        rows = {row[0] for row in dashboard.sources_table(self.matrix)["rows"]}
+        features = set(results.manifest_features(entries).values())
+        self.assertTrue(features)
+        self.assertLessEqual(features, rows)
+
+    def test_the_platform_map_covers_every_sources_column(self):
+        self.assertEqual(set(dashboard.sources_table(self.matrix)["columns"][1:]), set(dashboard.COLUMN_PLATFORMS))
+        names = results.platform_names(self.matrix)
+        for platforms in dashboard.COLUMN_PLATFORMS.values():
+            self.assertLessEqual(set(platforms), names)
+
+    def test_green_results_for_a_claimed_cell_do_not_drift(self):
+        errors, notes = dashboard.drift([playback_result("Linux", "passed")], self.matrix)
+        self.assertEqual(errors, [])
+        self.assertIn(f"DASH / Web: claimed but not measured at {COMMIT_A[:12]}", notes)
+
+    def test_a_seeded_failure_under_a_claimed_cell_is_drift(self):
+        errors, _ = dashboard.drift([playback_result("Linux", "failed")], self.matrix)
+        self.assertEqual(errors, ["DASH / Desktop: the matrix claims support but Linux failed"])
+
+    def test_a_failure_on_a_best_effort_platform_is_not_drift(self):
+        errors, _ = dashboard.drift([playback_result("Windows", "failed")], self.matrix)
+        self.assertEqual(errors, [])
+
+    def test_a_skipped_case_is_neither_support_nor_drift(self):
+        errors, _ = dashboard.drift([playback_result("Linux", "skipped")], self.matrix)
+        self.assertEqual(errors, [])
+
+    def test_passing_cases_under_an_unclaimed_cell_are_drift(self):
+        feature = "rtmp://, rtsp://, srt://, udp://"
+        errors, _ = dashboard.drift([playback_result("Web, desktop", "passed", feature)], self.matrix)
+        self.assertEqual(errors, [f"{feature} / Web: every measured case passed but the matrix claims no support"])
+
+    def test_unknown_features_are_drift(self):
+        errors, _ = dashboard.drift([playback_result("Linux", "passed", "Carrier pigeon")], self.matrix)
+        self.assertEqual(errors, ["results name the unknown feature 'Carrier pigeon'"])
+
+    def test_drift_reads_only_the_latest_commit(self):
+        old = playback_result("Linux", "failed", commit=COMMIT_B)
+        old["created"] = "2026-12-12T10:00:00Z"
+        self.assertEqual(dashboard.drift([old, playback_result("Linux", "passed")], self.matrix)[0], [])
+        self.assertEqual(dashboard.drift([], self.matrix)[0], ["no results to compare with the matrix"])
+
+    def test_the_dashboard_shows_sources_by_platform(self):
+        model = dashboard.build_model(
+            [playback_result("Linux", "failed"), playback_result("macOS", "passed")], self.matrix)
+        self.assertEqual(model["features"], {"DASH": {"Linux": "failed", "macOS": "passed"}})
+        page = dashboard.render_html(model)
+        self.assertIn("<h2>Sources by platform</h2>", page)
+        self.assertIn('<tr><td>DASH</td><td class="passed">pass</td><td class="failed">FAIL</td></tr>', page)
+
+    def test_an_empty_feature_is_rejected(self):
+        result = playback_result("Linux", "passed")
+        result["cases"][0]["feature"] = ""
+        with self.assertRaises(results.ResultError):
+            results.validate(result, results.platform_names(self.matrix))
+
+
 class CommandLineTest(unittest.TestCase):
     def test_collect_build_and_gate_end_to_end(self):
         directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
@@ -250,6 +350,20 @@ class CommandLineTest(unittest.TestCase):
         self.assertIn("conformance.desktop_playback.mp4.file", (output / "index.html").read_text(encoding="utf-8"))
         self.assertTrue((output / "dashboard.json").is_file())
         self.assertEqual(dashboard.main(["gate", "--results", str(directory / "in")]), 1)
+        cases = {case["id"]: case for result in json.loads(collected.read_text(encoding="utf-8"))
+                 for case in result["cases"]}
+        self.assertEqual(cases["conformance.desktop_playback.frame-numbered-h264-mp4.file"]["feature"],
+                         "Progressive MP4 / fMP4")
+        self.assertEqual(cases["conformance.dash_playback.dashif-testvector-segmentbase"]["feature"], "DASH")
+        self.assertNotIn("feature", cases["conformance.asset.hls-ts"])
+        self.assertEqual(dashboard.main(["drift", "--results", str(directory / "in")]), 0)
+        failing = json.loads(collected.read_text(encoding="utf-8"))
+        for result in failing:
+            for case in result["cases"]:
+                if case["id"] == "conformance.dash_playback.dashif-testvector-segmentbase":
+                    case["status"] = "failed"
+        collected.write_text(json.dumps(failing), encoding="utf-8")
+        self.assertEqual(dashboard.main(["drift", "--results", str(directory / "in")]), 1)
 
     def test_bad_inputs_report_an_error(self):
         directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
