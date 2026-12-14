@@ -9,3 +9,5 @@ target_include_directories(penumbra_protocol PUBLIC
   "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>")
 lux_target_options(penumbra_protocol)
 lux_disable_exceptions(penumbra_protocol)
+install(TARGETS penumbra_protocol EXPORT LuxTargets
+  ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
