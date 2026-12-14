@@ -1091,6 +1091,50 @@ TEST(DashOpenSeriesTest, ClosedPeriodsAndTimelinesAreNeverOpen) {
   }
 }
 
+TEST(DashOpenSeriesTest,
+     EpochAnchoredManifestPublishedNowKeepsTheNewestSegments) {
+  std::string xml = ReadFixture("livesim2-testpic-2s.mpd");
+  const std::string marker = R"(publishTime="1970-01-01T00:00:00Z")";
+  const std::size_t at = xml.find(marker);
+  ASSERT_NE(at, std::string::npos);
+  xml.replace(at, marker.size(), R"(publishTime="2026-12-14T02:04:20Z")");
+  const auto parsed = ParseDashMpd(xml);
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  for (const auto& set : parsed->periods.front()->switching_sets) {
+    const auto* index = dynamic_cast<const TemplateSegmentIndex*>(
+        set->tracks.front()->segments.Index());
+    ASSERT_NE(index, nullptr);
+    ASSERT_TRUE(index->OpenSeries().has_value());
+    EXPECT_EQ(index->OpenSeries()->first_sequence_number, 0);
+    ASSERT_EQ(index->size(), static_cast<std::size_t>(kMaxSegmentsPerIndex));
+    EXPECT_EQ(index->FirstSequenceNumber(), 888'606'930);
+    EXPECT_EQ(index->Start(), penumbra::MediaTime::FromSeconds(1'777'213'860));
+    EXPECT_EQ(index->End(), penumbra::MediaTime::FromSeconds(1'797'213'860));
+    EXPECT_TRUE(index->At(0).uri.ends_with("/888606930.m4s"));
+    EXPECT_TRUE(index->At(index->size() - 1).uri.ends_with("/898606929.m4s"));
+  }
+  const auto raw = std::make_shared<const Presentation>(*parsed);
+  const absl::Time now = absl::UnixEpoch() + absl::Seconds(1'797'213'861);
+  const auto extended = ExtendDashLiveIndexes(raw, now);
+  ASSERT_TRUE(extended.ok()) << extended.status();
+  for (const auto& set : (*extended)->periods.front()->switching_sets) {
+    const SegmentIndex& index = *set->tracks.front()->segments.Index();
+    ASSERT_EQ(index.size(), 30U);
+    EXPECT_EQ(index.FirstSequenceNumber(), 898'606'900);
+    EXPECT_EQ(index.End(), penumbra::MediaTime::FromSeconds(1'797'213'860));
+    EXPECT_TRUE(index.At(0).uri.ends_with("/898606900.m4s"));
+  }
+}
+
+TEST(DashOpenSeriesTest, StaticTemplateOverTheSegmentLimitIsStillRejected) {
+  const auto parsed = ParseDashMpd(
+      "<MPD type='static' mediaPresentationDuration='PT10000000S'><Period>"
+      "<AdaptationSet id='v' mimeType='video/mp4'><Representation id='r' "
+      "bandwidth='1'><SegmentTemplate media='$Number$.m4s' duration='1' "
+      "timescale='2'/></Representation></AdaptationSet></Period></MPD>");
+  EXPECT_FALSE(parsed.ok());
+}
+
 TEST(DashOpenSeriesTest, EpochPublishedManifestHasNoUsableRawWindow) {
   const auto parsed = ParseDashMpd(ReadFixture("livesim2-testpic-2s.mpd"));
   ASSERT_TRUE(parsed.ok()) << parsed.status();

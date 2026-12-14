@@ -44,7 +44,7 @@ decision, not a guarantee.
 | axe-core | Accessibility checks of the player element | Deque, continuously released | Itself | Keep: continuously improved rule set |
 | TypeScript | Type checks in the site, design tokens and web type declarations | Microsoft, continuously released | 1 package in the site; 21 in `tools/web/types` with the native compiler builds | Keep |
 | Stylelint | Lints the generated token sheet and the player element style sheet | Continuously released | 53 packages in `tools/design` with the configs below | Keep: its property, function and unit tables stay current upstream |
-| stylelint-config-standard | Style preset extended by the token sheet config only | Maintained | 2 packages | **Replace** with explicit rules: [#1350](https://github.com/LuisAhumadaMartens/lux/issues/1350) |
+| stylelint-config-standard | Style preset extended by the token sheet config only | Maintained | 2 packages | **Replaced** by explicit rules in `tools/design/stylelint.config.json`: [#1350](https://github.com/LuisAhumadaMartens/lux/issues/1350) |
 
 ## Python
 
@@ -71,7 +71,7 @@ git submodules or Gradle builds.
 
 ## Follow-up order
 
-1. [#1350](https://github.com/LuisAhumadaMartens/lux/issues/1350): drop `stylelint-config-standard`.
+1. [#1350](https://github.com/LuisAhumadaMartens/lux/issues/1350): drop `stylelint-config-standard` (done).
 2. [#1351](https://github.com/LuisAhumadaMartens/lux/issues/1351): replace `ilammy/msvc-dev-cmd`.
 
 Repeat this audit when a dependency is added, and at least before each release.

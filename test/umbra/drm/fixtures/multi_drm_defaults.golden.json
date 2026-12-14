@@ -1,0 +1,40 @@
+[
+  {
+    "keySystem": "com.widevine.alpha",
+    "configurations": [
+    {
+      "label": "video:none audio:none",
+      "initDataTypes": ["cenc"],
+      "audioCapabilities": [
+        {"contentType": "audio/mp4; codecs=\"mp4a.40.2\"", "encryptionScheme": "cenc", "robustness": ""}
+      ],
+      "videoCapabilities": [
+        {"contentType": "video/mp4; codecs=\"avc1.64001f\"", "encryptionScheme": "cenc", "robustness": ""},
+        {"contentType": "video/mp4; codecs=\"hvc1.2.4.L120.B0\"", "encryptionScheme": "cenc", "robustness": ""}
+      ],
+      "distinctiveIdentifier": "optional",
+      "persistentState": "optional",
+      "sessionTypes": ["temporary"]
+    }
+    ]
+  },
+  {
+    "keySystem": "com.microsoft.playready.recommendation",
+    "configurations": [
+    {
+      "label": "video:none audio:none",
+      "initDataTypes": ["cenc"],
+      "audioCapabilities": [
+        {"contentType": "audio/mp4; codecs=\"mp4a.40.2\"", "encryptionScheme": "cenc", "robustness": ""}
+      ],
+      "videoCapabilities": [
+        {"contentType": "video/mp4; codecs=\"avc1.64001f\"", "encryptionScheme": "cenc", "robustness": ""},
+        {"contentType": "video/mp4; codecs=\"hvc1.2.4.L120.B0\"", "encryptionScheme": "cenc", "robustness": ""}
+      ],
+      "distinctiveIdentifier": "optional",
+      "persistentState": "optional",
+      "sessionTypes": ["temporary"]
+    }
+    ]
+  }
+]
