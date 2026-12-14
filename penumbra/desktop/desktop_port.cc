@@ -41,6 +41,7 @@
 #include "penumbra/desktop/ffmpeg_fallback_demuxer.h"
 #include "penumbra/desktop/file_byte_stream_provider.h"
 #include "penumbra/desktop/http_content_range.h"
+#include "penumbra/desktop/openssl_crypto_provider.h"
 #include "penumbra/desktop/rtmp_byte_stream_provider.h"
 #include "penumbra/desktop/stderr_log_sink.h"
 #include "penumbra/desktop/udp_byte_stream_provider.h"
@@ -1113,6 +1114,11 @@ class DesktopPort final : public Port,
     return std::static_pointer_cast<HttpTransport>(transport_);
   }
 
+  std::shared_ptr<CryptoProvider> GetCryptoProvider() override {
+    const PortCallScope scope;
+    return crypto_;
+  }
+
   std::vector<std::shared_ptr<ByteStreamProvider>> ByteStreamProviders()
       const override {
     const PortCallScope scope;
@@ -1429,6 +1435,8 @@ class DesktopPort final : public Port,
   std::shared_ptr<HttpByteStreamProvider> http_provider_;
   std::shared_ptr<UdpByteStreamProvider> udp_provider_;
   std::shared_ptr<RtmpByteStreamProvider> rtmp_provider_;
+  std::shared_ptr<CryptoProvider> crypto_ =
+      std::make_shared<OpenSslCryptoProvider>();
   DesktopCapabilityProvider capabilities_;
   DesktopComponentFactory components_;
   DecoderSettings decoder_settings_;

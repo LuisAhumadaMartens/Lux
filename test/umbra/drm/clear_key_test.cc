@@ -19,7 +19,9 @@
 #include "absl/strings/str_cat.h"
 #include "gtest/gtest.h"
 #include "penumbra/interface/crypto_provider.h"
+#include "penumbra/interface/encoded_sample.h"
 #include "penumbra/interface/encryption_info.h"
+#include "penumbra/interface/shared_bytes.h"
 #include "umbra/base/error_catalogue.h"
 #include "umbra/drm/drm.h"
 #include "umbra/drm/sample_decryption.h"
@@ -638,4 +640,146 @@ TEST(ClearKeyBackendTest, GenerateRequestRejectsInitDataWithoutKeyIds) {
 }
 
 }
+
+constexpr std::string_view kLocalKeyA =
+    "a7e61c373e219033c21091fa607bf3b8:76a6c65c5ea762046bd749a2e632ccbb";
+const Block kLicenceKey = {0x76, 0xa6, 0xc6, 0x5c, 0x5e, 0xa7, 0x62, 0x04,
+                           0x6b, 0xd7, 0x49, 0xa2, 0xe6, 0x32, 0xcc, 0xbb};
+
+TEST(LocalClearKeysTest, HexPairsParseInEitherCase) {
+  const std::vector<std::string> entries = {
+      std::string(kLocalKeyA),
+      "00112233445566778899AABBCCDDEEFF:0102030405060708090A0B0C0D0E0F10"};
+  const auto keys = ParseLocalClearKeys(entries);
+  ASSERT_TRUE(keys.ok()) << keys.status();
+  ASSERT_EQ(keys->size(), 2U);
+  EXPECT_EQ((*keys)[0].key_id, kKeyIdA);
+  EXPECT_EQ((*keys)[0].key, kLicenceKey);
+  EXPECT_EQ((*keys)[1].key_id, kKeyIdB);
+  EXPECT_EQ((*keys)[1].key, kToyKey);
+  EXPECT_TRUE(ParseLocalClearKeys({}).ok());
+}
+
+TEST(LocalClearKeysTest, MalformedRepeatedOrTooManyEntriesAreRejected) {
+  for (const std::string& bad : std::vector<std::string>{
+           "a7e61c373e219033c21091fa607bf3b876a6c65c5ea762046bd749a2e632ccbb",
+           "a7e61c373e219033c21091fa607bf3b:76a6c65c5ea762046bd749a2e632ccbb",
+           "a7e61c373e219033c21091fa607bf3b8:76a6c65c5ea762046bd749a2e632ccbbb",
+           "g7e61c373e219033c21091fa607bf3b8:76a6c65c5ea762046bd749a2e632ccbb",
+           "a7e61c373e219033c21091fa607bf3b8:76a6c65c5ea762046bd749a2e632ccbz",
+           "a7e61c373e219033c21091fa607bf3b8:76a6c65c:5ea762046bd749a2e632cc",
+           ""}) {
+    const std::vector<std::string> entries = {bad};
+    const auto keys = ParseLocalClearKeys(entries);
+    EXPECT_EQ(keys.status().code(), absl::StatusCode::kInvalidArgument) << bad;
+    EXPECT_EQ(keys.status().message().find("76a6c65c"), std::string::npos);
+  }
+  const std::vector<std::string> repeated = {std::string(kLocalKeyA),
+                                             std::string(kLocalKeyA)};
+  EXPECT_EQ(ParseLocalClearKeys(repeated).status().code(),
+            absl::StatusCode::kInvalidArgument);
+  std::vector<std::string> many;
+  for (size_t index = 0; index <= 256; ++index) {
+    many.push_back(absl::StrCat(
+        absl::BytesToHexString(std::string_view(
+            reinterpret_cast<const char*>(NumberedKeyId(index).data()), 16)),
+        ":", "0102030405060708090a0b0c0d0e0f10"));
+  }
+  EXPECT_EQ(ParseLocalClearKeys(many).status().code(),
+            absl::StatusCode::kInvalidArgument);
+  many.pop_back();
+  const auto at_limit = ParseLocalClearKeys(many);
+  ASSERT_TRUE(at_limit.ok()) << at_limit.status();
+  EXPECT_EQ(at_limit->size(), 256U);
+}
+
+TEST(LocalClearKeysTest, LocalKeysOutliveLicenceSessions) {
+  const Lifecycle f;
+  const std::vector<std::string> entries = {std::string(kLocalKeyA)};
+  auto keys = ParseLocalClearKeys(entries);
+  ASSERT_TRUE(keys.ok());
+  ASSERT_TRUE(f.backend->AddLocalKeys(*std::move(keys)).ok());
+  EXPECT_TRUE(f.backend->HasKey(kKeyIdA));
+  const BackendSessionResult created =
+      f.backend->CreateSession(SessionType::kTemporary);
+  ASSERT_TRUE(created.Succeeded());
+  f.backend->Update(
+      created.session_id, Bytes(kLicence),
+      [](const std::vector<KeyInformation>&) {},
+      [](const OperationResult& result) { EXPECT_TRUE(result.Succeeded()); });
+  f.backend->DestroySession(created.session_id);
+  EXPECT_TRUE(f.backend->HasKey(kKeyIdA));
+
+  ClearKeyBackend without_crypto(nullptr);
+  auto again = ParseLocalClearKeys(entries);
+  ASSERT_TRUE(again.ok());
+  EXPECT_EQ(without_crypto.AddLocalKeys(*std::move(again)).code(),
+            absl::StatusCode::kFailedPrecondition);
+  EXPECT_FALSE(without_crypto.HasKey(kKeyIdA));
+}
+
+penumbra::EncodedSample EncryptedSample(const std::vector<uint8_t>& plain) {
+  ToyCipher cipher(kLicenceKey);
+  std::vector<uint8_t> bytes = plain;
+  CtrEncryptRanges(cipher, kIv, bytes, {{8, 40}});
+  penumbra::EncodedSample sample;
+  sample.track_id = 2;
+  sample.data = penumbra::SharedBytes::Adopt(std::move(bytes));
+  sample.encryption = Info(penumbra::EncryptionScheme::kCenc,
+                           {kIv.begin(), kIv.end()}, {{8, 40}});
+  return sample;
+}
+
+TEST(LocalClearKeysTest, DecryptorReplacesTheSampleAndDropsItsEncryption) {
+  const std::vector<std::string> entries = {std::string(kLocalKeyA)};
+  const auto provider = std::make_shared<ToyProvider>();
+  const EncodedSampleDecryptor decryptor =
+      MakeLocalClearKeyDecryptor(entries, provider);
+  ASSERT_NE(decryptor, nullptr);
+  EXPECT_EQ(provider->created, 1);
+  const std::vector<uint8_t> plain = Pattern(48);
+  penumbra::EncodedSample sample = EncryptedSample(plain);
+  const penumbra::SharedBytes encrypted = sample.data;
+  ASSERT_TRUE(decryptor(sample).ok());
+  EXPECT_FALSE(sample.encryption.has_value());
+  EXPECT_TRUE(std::ranges::equal(sample.data.span(), plain));
+  EXPECT_FALSE(std::ranges::equal(encrypted.span(), plain));
+
+  penumbra::EncodedSample clear;
+  clear.data = penumbra::SharedBytes::Copy(plain);
+  ASSERT_TRUE(decryptor(clear).ok());
+  EXPECT_TRUE(std::ranges::equal(clear.data.span(), plain));
+}
+
+TEST(LocalClearKeysTest, DecryptorFailuresLeaveTheSampleUntouched) {
+  const std::vector<uint8_t> plain = Pattern(48);
+  EXPECT_EQ(MakeLocalClearKeyDecryptor({}, std::make_shared<ToyProvider>()),
+            nullptr);
+
+  const std::vector<std::string> other = {
+      "00112233445566778899aabbccddeeff:0102030405060708090a0b0c0d0e0f10"};
+  const EncodedSampleDecryptor unknown =
+      MakeLocalClearKeyDecryptor(other, std::make_shared<ToyProvider>());
+  ASSERT_NE(unknown, nullptr);
+  penumbra::EncodedSample sample = EncryptedSample(plain);
+  const penumbra::SharedBytes encrypted = sample.data;
+  EXPECT_EQ(unknown(sample).code(), absl::StatusCode::kNotFound);
+  EXPECT_TRUE(sample.encryption.has_value());
+  EXPECT_TRUE(std::ranges::equal(sample.data.span(), encrypted.span()));
+
+  const std::vector<std::string> malformed = {"not-a-key"};
+  const EncodedSampleDecryptor bad =
+      MakeLocalClearKeyDecryptor(malformed, std::make_shared<ToyProvider>());
+  ASSERT_NE(bad, nullptr);
+  EXPECT_EQ(bad(sample).code(), absl::StatusCode::kInvalidArgument);
+  EXPECT_TRUE(sample.encryption.has_value());
+
+  const std::vector<std::string> entries = {std::string(kLocalKeyA)};
+  const EncodedSampleDecryptor no_crypto =
+      MakeLocalClearKeyDecryptor(entries, nullptr);
+  ASSERT_NE(no_crypto, nullptr);
+  EXPECT_EQ(no_crypto(sample).code(), absl::StatusCode::kFailedPrecondition);
+  EXPECT_TRUE(std::ranges::equal(sample.data.span(), encrypted.span()));
+}
+
 }

@@ -1046,6 +1046,103 @@ TEST_F(MachineTest, SmallerBatchesAreStoredAndServedAsGrantsArrive) {
   EXPECT_FALSE(machine_->GetError().has_value());
 }
 
+penumbra::EncodedSample EncryptedVideoSample(int64_t pts_ms, uint8_t fill) {
+  penumbra::EncodedSample sample;
+  sample.track_id = kVideoTrack;
+  sample.data = penumbra::SharedBytes::Adopt({fill, fill, fill, fill});
+  sample.pts = {.value = pts_ms, .time_base = penumbra::Rational::Of(1, 1000)};
+  sample.duration = {.value = 100,
+                     .time_base = penumbra::Rational::Of(1, 1000)};
+  sample.key_frame = true;
+  sample.encryption =
+      penumbra::EncryptionInfo{.scheme = penumbra::EncryptionScheme::kCenc,
+                               .key_id = {},
+                               .iv = std::vector<uint8_t>(8, 1),
+                               .subsamples = {},
+                               .pattern = std::nullopt};
+  return sample;
+}
+
+TEST_F(MachineTest, EncryptedSamplesAreDecryptedBeforeTheyReachThePort) {
+  Create();
+  Load();
+  source_->Hold();
+  Open();
+  int calls = 0;
+  Do([this, &calls] {
+    machine_->SetSampleDecryptor([&calls](penumbra::EncodedSample& sample) {
+      ++calls;
+      sample.data = penumbra::SharedBytes::Adopt({9, 9});
+      sample.encryption.reset();
+      return absl::OkStatus();
+    });
+    std::vector<penumbra::EncodedSample> samples;
+    samples.push_back(EncryptedVideoSample(0, 1));
+    samples.push_back(EncryptedVideoSample(100, 2));
+    samples.back().encryption.reset();
+    source_->sink->OnSamples(source_->seek_ticket, kVideoTrack,
+                             std::move(samples));
+  });
+  Grant(kVideoTrack, 3);
+  ASSERT_EQ(Fake()->Samples().size(), 2);
+  EXPECT_EQ(calls, 1);
+  EXPECT_FALSE(Fake()->Samples()[0].encryption.has_value());
+  EXPECT_EQ(Fake()->Samples()[0].data.size(), 2);
+  EXPECT_EQ(Fake()->Samples()[1].data.size(), 4);
+  EXPECT_FALSE(machine_->GetError().has_value());
+}
+
+TEST_F(MachineTest, WithoutADecryptorThePortSeesTheEncryptedSample) {
+  Create();
+  Load();
+  source_->Hold();
+  Open();
+  Do([this] {
+    std::vector<penumbra::EncodedSample> samples;
+    samples.push_back(EncryptedVideoSample(0, 1));
+    source_->sink->OnSamples(source_->seek_ticket, kVideoTrack,
+                             std::move(samples));
+  });
+  Grant(kVideoTrack, 3);
+  ASSERT_TRUE(machine_->GetError().has_value());
+  EXPECT_NE(machine_->GetError()->detail.code,
+            base::ErrorCode::kDrmBackendOperationFailed);
+  EXPECT_NE(machine_->GetError()->detail.code,
+            base::ErrorCode::kDrmConfigurationUnsupported);
+  EXPECT_EQ(port_.ActivePlayers(), 0);
+}
+
+TEST_F(MachineTest, DecryptionFailuresAreFatalDrmErrors) {
+  const std::vector<std::pair<absl::Status, base::ErrorCode>> cases = {
+      {absl::NotFoundError("no key"),
+       base::ErrorCode::kDrmBackendOperationFailed},
+      {absl::InvalidArgumentError("bad key list"),
+       base::ErrorCode::kDrmConfigurationUnsupported},
+      {absl::FailedPreconditionError("no cipher"),
+       base::ErrorCode::kDrmConfigurationUnsupported}};
+  for (const auto& [failure, code] : cases) {
+    Destroy();
+    Create();
+    Load();
+    source_->Hold();
+    Open();
+    Do([this, failure] {
+      machine_->SetSampleDecryptor(
+          [failure](penumbra::EncodedSample&) { return failure; });
+      std::vector<penumbra::EncodedSample> samples;
+      samples.push_back(EncryptedVideoSample(0, 1));
+      source_->sink->OnSamples(source_->seek_ticket, kVideoTrack,
+                               std::move(samples));
+    });
+    Do([this] { static_cast<void>(Fake()->RequestData(kVideoTrack, 3)); });
+    ASSERT_TRUE(machine_->GetError().has_value()) << failure;
+    EXPECT_EQ(machine_->GetError()->detail.code, code) << failure;
+    EXPECT_EQ(machine_->GetError()->detail.context.at("track"),
+              std::to_string(kVideoTrack));
+    EXPECT_EQ(machine_->GetState(), S::kError);
+  }
+}
+
 TEST_F(MachineTest, SourceBatchExceedingTheRequestIsAnError) {
   Create();
   Load();
