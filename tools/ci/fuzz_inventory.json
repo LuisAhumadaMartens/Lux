@@ -42,6 +42,15 @@
       ]
     },
     {
+      "name": "SCTE-35 splice sections, emsg signals and ad break pairing",
+      "sources": [
+        "umbra/manifest/scte35.cc"
+      ],
+      "targets": [
+        "scte35_fuzzer"
+      ]
+    },
+    {
       "name": "Presentation model validation and refresh",
       "sources": [
         "umbra/manifest/presentation.cc",
