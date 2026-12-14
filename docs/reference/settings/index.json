@@ -1113,6 +1113,11 @@
       "type": "boolean",
       "url": "reference/settings/ui/#ui.keyboard_shortcuts.enabled"
     },
+    "ui.motion.reduce": {
+      "default": "platform",
+      "type": "enum",
+      "url": "reference/settings/ui/#ui.motion.reduce"
+    },
     "ui.now_playing.enabled": {
       "default": true,
       "type": "boolean",

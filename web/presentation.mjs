@@ -41,6 +41,7 @@ export class PresentationController {
   #host;
   #frame;
   #video;
+  #canvas;
   #document;
   #window;
   #setting;
@@ -55,6 +56,8 @@ export class PresentationController {
   #pseudo = false;
   #nativeVideo = false;
   #pictureInPicture = false;
+  #documentWindow = null;
+  #canvasHome = null;
   #scrollRestore = null;
   #orientationLocked = false;
   #transition = 0;
@@ -65,12 +68,14 @@ export class PresentationController {
   #listeners = [];
 
   constructor({
-    host, frame, video, setting, adActive, videoVisible, requestElement, report, emit, intent, hint,
+    host, frame, video, canvas = null, setting, adActive, videoVisible, requestElement, report, emit, intent,
+    hint,
     document: doc = globalThis.document, window: win = globalThis.window,
   }) {
     this.#host = host;
     this.#frame = frame;
     this.#video = video;
+    this.#canvas = canvas;
     this.#document = doc;
     this.#window = win;
     this.#setting = setting;
@@ -113,6 +118,7 @@ export class PresentationController {
     this.#listeners = [];
     this.#setAutoEnter(false);
     this.#leavePseudo();
+    this.#closeDocumentWindow();
     this.#nativeVideo = false;
     this.#pictureInPicture = false;
   }
@@ -156,7 +162,10 @@ export class PresentationController {
   }
 
   get pictureInPictureAvailable() {
-    return this.#pictureInPictureAllowed() && this.#videoVisible();
+    if (this.#videoVisible()) {
+      return this.#pictureInPictureAllowed();
+    }
+    return this.#documentPictureInPictureAllowed();
   }
 
   get presentation() {
@@ -212,10 +221,18 @@ export class PresentationController {
     if (this.#inPictureInPicture()) {
       return;
     }
-    await this.#video.requestPictureInPicture();
+    if (this.#videoVisible()) {
+      await this.#video.requestPictureInPicture();
+      return;
+    }
+    await this.#enterDocumentPictureInPicture();
   }
 
   async exitPictureInPicture() {
+    if (this.#documentWindow !== null) {
+      this.#closeDocumentWindow();
+      return;
+    }
     if (this.#inPictureInPicture()) {
       await this.#document.exitPictureInPicture();
     }
@@ -248,6 +265,9 @@ export class PresentationController {
   }
 
   #inPictureInPicture() {
+    if (this.#documentWindow !== null) {
+      return true;
+    }
     const scope = this.#video.getRootNode?.() ?? this.#document;
     return scope.pictureInPictureElement === this.#video;
   }
@@ -256,6 +276,79 @@ export class PresentationController {
     return this.#setting("ui.pip.enabled") !== false
       && this.#document.pictureInPictureEnabled === true
       && typeof this.#video.requestPictureInPicture === "function";
+  }
+
+  #documentPictureInPictureAllowed() {
+    return this.#setting("ui.pip.enabled") !== false
+      && this.#canvas !== null
+      && typeof this.#window.documentPictureInPicture?.requestWindow === "function";
+  }
+
+  async #enterDocumentPictureInPicture() {
+    const canvas = this.#canvas;
+    const box = canvas.getBoundingClientRect();
+    const size = {};
+    if (box.width > 0 && box.height > 0) {
+      size.width = Math.round(box.width);
+      size.height = Math.round(box.height);
+    }
+    const pip = await this.#window.documentPictureInPicture.requestWindow(size);
+    if (this.#documentWindow !== null || !this.#attached) {
+      pip.close();
+      return;
+    }
+    const styles = [["display", "block"], ["width", "100vw"], ["height", "100vh"], ["object-fit", "contain"]];
+    this.#canvasHome = {
+      parent: canvas.parentNode,
+      next: canvas.nextSibling,
+      style: styles.map(([property]) => [
+        property, canvas.style.getPropertyValue(property), canvas.style.getPropertyPriority(property),
+      ]),
+    };
+    this.#documentWindow = pip;
+    pip.addEventListener("pagehide", () => this.#onDocumentWindowClosed(pip), { once: true });
+    pip.document.body.style.setProperty("margin", "0");
+    pip.document.body.style.setProperty("background", "black");
+    for (const [property, value] of styles) {
+      canvas.style.setProperty(property, value);
+    }
+    pip.document.body.append(canvas);
+    this.#onPictureInPicture(true);
+  }
+
+  #closeDocumentWindow() {
+    const pip = this.#documentWindow;
+    if (pip === null) {
+      return;
+    }
+    this.#restoreCanvas();
+    pip.close();
+  }
+
+  #onDocumentWindowClosed(pip) {
+    if (this.#documentWindow !== pip) {
+      return;
+    }
+    this.#restoreCanvas();
+  }
+
+  #restoreCanvas() {
+    const home = this.#canvasHome;
+    this.#documentWindow = null;
+    this.#canvasHome = null;
+    if (home === null) {
+      return;
+    }
+    const canvas = this.#canvas;
+    for (const [property, value, priority] of home.style) {
+      canvas.style.setProperty(property, value, priority);
+    }
+    if (home.parent !== null) {
+      home.parent.insertBefore(canvas, home.next !== null && home.next.parentNode === home.parent ? home.next : null);
+    }
+    if (this.#attached) {
+      this.#onPictureInPicture(false);
+    }
   }
 
   #syncVideo() {

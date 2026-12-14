@@ -204,6 +204,11 @@ posts.
   (`test/fixtures/web/hls_two_heights`, regenerated with its `generate.sh`). It checks that a 320×180 video element
   requests only the lower rendition after the opening segment. The test holds the fourth segment response until the
   reported display width becomes 640 pixels, then checks that the browser requests and presents the higher rendition.
+- `player-element-engine.browser.test.mjs` also forces `engine.output_path` to `webcodecs` in Chromium. A VP8 and
+  Vorbis WebM file and an MP3 file play to the end through the canvas and the audio worklet, with the open frames of
+  the `FrameOutput` never above 12 at any animation frame. A stamped AV1 clip is recorded through two seeks and judged by the
+  evidence checker. The open frames are read after each phase of that run, and `WEBGL_lose_context` loses and
+  restores the canvas context while drawing stops and resumes without a reload.
 - `node tools/site/scripts/mse-playback.browser.test.mjs` plays a VP9 and Opus WebM file and an AV1 MP4 file through
   the WebAssembly engine and a real `<video>` in headless Chromium, seeks, and waits for the end. A stamped clip is
   also recorded with the [browser evidence producer](playback-evidence.md#the-browser-producer) through two seeks and

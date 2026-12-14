@@ -58,6 +58,7 @@ SeekBarSection SeekBarOf(const UiState& state) {
   section.window_start_us = media.window_start_us;
   section.window_end_us = media.window_end_us;
   section.buffered = media.buffered;
+  section.ad_markers = media.ad_markers;
   if (const auto* scrubbing = std::get_if<scrub::Scrubbing>(&state.scrub)) {
     const auto length =
         static_cast<double>(media.window_end_us - media.window_start_us);
