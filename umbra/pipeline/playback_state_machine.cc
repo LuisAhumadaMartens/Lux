@@ -1333,6 +1333,7 @@ AdaptationLimits PlaybackStateMachine::CurrentAdaptationLimits() {
                                 ? config_.adaptation_limits()
                                 : AdaptationLimits{};
   limits.output = output_conditions_.Current();
+  limits.memory_max_height = memory_profile_.RenditionHeightCap().value_or(0);
   return limits;
 }
 

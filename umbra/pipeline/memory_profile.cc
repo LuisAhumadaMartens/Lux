@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <optional>
 
 #include "penumbra/interface/port_types.h"
 
@@ -48,6 +49,13 @@ int MemoryProfilePolicy::MaxVideoHeight() const {
     height = std::min(height, 480);
   }
   return height;
+}
+
+std::optional<int> MemoryProfilePolicy::RenditionHeightCap() const {
+  if (low_memory_ || pressure_ != penumbra::MemoryPressure::kNormal) {
+    return MaxVideoHeight();
+  }
+  return std::nullopt;
 }
 
 void MemoryProfilePolicy::SetMemoryPressure(penumbra::MemoryPressure pressure) {

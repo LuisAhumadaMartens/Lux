@@ -3343,6 +3343,29 @@ TEST(AdaptiveSourceStartupTest, OverloadHeightBoundsTheFirstRendition) {
       "r1500");
 }
 
+TEST(AdaptiveSourceStartupTest, MemoryCapBoundsTheFirstRendition) {
+  AdaptationLimits limits;
+  limits.memory_max_height = 540;
+  EXPECT_EQ(
+      FirstVideoRenditionOf(kHighestFirstLadder,
+                            StartupSnapshot(10'000'000, true), nullptr, limits),
+      "r1500");
+}
+
+TEST(AdaptiveSourceStartupTest, TheLowerOfTheMemoryAndDisplayCapsApplies) {
+  AdaptationLimits limits = SmallDisplayLimits(true);
+  limits.memory_max_height = 720;
+  EXPECT_EQ(
+      FirstVideoRenditionOf(kHighestFirstLadder,
+                            StartupSnapshot(10'000'000, true), nullptr, limits),
+      "r600");
+  limits.memory_max_height = 240;
+  EXPECT_EQ(
+      FirstVideoRenditionOf(kHighestFirstLadder,
+                            StartupSnapshot(10'000'000, true), nullptr, limits),
+      "r300");
+}
+
 TEST(AdaptiveSourceStartupTest, ManifestOrderDoesNotChangeTheStartRung) {
   const std::vector<std::pair<std::string, std::int64_t>> lowest_first(
       kHighestFirstLadder.rbegin(), kHighestFirstLadder.rend());
