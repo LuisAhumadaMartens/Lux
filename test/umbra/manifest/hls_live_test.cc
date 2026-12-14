@@ -1523,5 +1523,194 @@ TEST(HlsLowLatencyRefreshTest, ABlockingVideoReloadYieldsToADueAudioReload) {
   harness.Finish();
 }
 
+constexpr std::string_view kHighPlaylist = "https://cdn.example/high.m3u8";
+
+std::shared_ptr<const Presentation> LivePresentationWithTwoVideos() {
+  Presentation presentation = *LivePresentation();
+  Period period = *presentation.periods[0];
+  Track high = MakeVideoTrack("v2", 4'000'000, 1080, nullptr);
+  IndexLocation location;
+  location.uri = std::string(kHighPlaylist);
+  high.segments = SegmentIndexProvider::Deferred(std::move(location));
+  period.switching_sets.push_back(test_data::MakeSet(
+      "video-high", penumbra::StreamType::kVideo, {std::move(high)}));
+  presentation.periods[0] = Freeze(std::move(period));
+  return std::make_shared<const Presentation>(std::move(presentation));
+}
+
+std::string WithRenditionReport(const std::string& playlist,
+                                std::string_view uri,
+                                std::string_view attributes) {
+  return playlist + "#EXT-X-RENDITION-REPORT:URI=\"" + std::string(uri) +
+         "\"," + std::string(attributes) + "\n";
+}
+
+struct RenditionSwitchHarness {
+  explicit RenditionSwitchHarness(bool use_reports = true) {
+    presentation = LivePresentationWithTwoVideos();
+    transport = std::make_shared<ManualTransport>();
+    runner =
+        environment.CreateSequencedTaskRunner(base::TaskPriority::kControl);
+    auto created = HlsMediaPlaylistRefresher::Create(
+        {.presentation = presentation,
+         .targets = {VideoTarget(presentation)},
+         .transport = transport,
+         .runner = runner,
+         .max_playlist_bytes = std::size_t{1} << 20,
+         .strict = false,
+         .stale_playlist_failover = true,
+         .blocking_reload = true,
+         .delta_updates = false,
+         .use_rendition_reports = use_reports,
+         .blocking_reload_timeout_factor = 4.0,
+         .include_credentials = false,
+         .cmcd = std::nullopt,
+         .clock = &environment.clock(),
+         .on_update = [this](HlsMediaPlaylistRefreshUpdate update) {
+           updates.push_back(std::move(update));
+         }});
+    EXPECT_TRUE(created.ok()) << created.status();
+    refresher = *std::move(created);
+    runner->PostTask([this] { refresher->Start(); });
+    environment.RunUntilIdle();
+  }
+
+  void SwitchToHigh() {
+    runner->PostTask([this] {
+      refresher->UpdateSelection(presentation,
+                                 {{.track = TrackId("v2"),
+                                   .uri = std::string(kHighPlaylist),
+                                   .video = true}});
+    });
+    environment.RunUntilIdle();
+  }
+
+  void Respond(std::size_t index, const std::string& body) {
+    transport->Complete(index, body, transport->requests.at(index).url);
+    environment.RunUntilIdle();
+  }
+
+  [[nodiscard]] std::string Url(std::size_t index) const {
+    return transport->requests.at(index).url;
+  }
+
+  void Finish() {
+    refresher->Stop();
+    environment.RunUntilIdle();
+  }
+
+  base::TestTaskEnvironment environment;
+  std::shared_ptr<const Presentation> presentation;
+  std::shared_ptr<ManualTransport> transport;
+  std::shared_ptr<base::SequencedTaskRunner> runner;
+  std::unique_ptr<HlsMediaPlaylistRefresher> refresher;
+  std::vector<HlsMediaPlaylistRefreshUpdate> updates;
+};
+
+TEST(HlsRenditionReportTest, TheFirstRequestOfASwitchedRenditionIsDirected) {
+  RenditionSwitchHarness harness;
+  harness.Respond(
+      0, WithRenditionReport(LowLatencyPlaylist(0, 4, 2, kLowLatencyControl),
+                             "high.m3u8", "LAST-MSN=7,LAST-PART=2"));
+  harness.SwitchToHigh();
+  ASSERT_EQ(harness.transport->requests.size(), 3U);
+  EXPECT_EQ(harness.Url(2),
+            "https://cdn.example/high.m3u8?_HLS_msn=7&_HLS_part=2");
+  harness.Respond(2, LowLatencyPlaylist(4, 4, 3, kLowLatencyControl));
+  ASSERT_EQ(harness.transport->requests.size(), 4U);
+  EXPECT_NE(harness.Url(3).find("high.m3u8?_HLS_msn=8&_HLS_part=3"),
+            std::string::npos)
+      << harness.Url(3);
+  harness.Finish();
+}
+
+TEST(HlsRenditionReportTest, NoPlainTuneInRequestPrecedesTheDirectedOne) {
+  RenditionSwitchHarness harness;
+  harness.Respond(
+      0, WithRenditionReport(LowLatencyPlaylist(0, 4, 2, kLowLatencyControl),
+                             "high.m3u8", "LAST-MSN=7,LAST-PART=2"));
+  harness.SwitchToHigh();
+  harness.Respond(2, LowLatencyPlaylist(4, 4, 3, kLowLatencyControl));
+  for (const penumbra::HttpRequest& request : harness.transport->requests) {
+    if (request.url.find("high.m3u8") != std::string::npos) {
+      EXPECT_NE(request.url.find("_HLS_msn="), std::string::npos)
+          << request.url;
+    }
+  }
+  harness.Finish();
+}
+
+TEST(HlsRenditionReportTest, ATrackWithoutPartsIsSeededWithTheSequenceOnly) {
+  RenditionSwitchHarness harness;
+  harness.Respond(
+      0, WithRenditionReport(LowLatencyPlaylist(0, 4, 2, kLowLatencyControl),
+                             "high.m3u8", "LAST-MSN=7"));
+  harness.SwitchToHigh();
+  ASSERT_EQ(harness.transport->requests.size(), 3U);
+  EXPECT_EQ(harness.Url(2), "https://cdn.example/high.m3u8?_HLS_msn=7");
+  harness.Finish();
+}
+
+TEST(HlsRenditionReportTest, TheSettingTurnsReportsOff) {
+  RenditionSwitchHarness harness(false);
+  harness.Respond(
+      0, WithRenditionReport(LowLatencyPlaylist(0, 4, 2, kLowLatencyControl),
+                             "high.m3u8", "LAST-MSN=7,LAST-PART=2"));
+  harness.SwitchToHigh();
+  ASSERT_EQ(harness.transport->requests.size(), 3U);
+  EXPECT_EQ(harness.Url(2), "https://cdn.example/high.m3u8");
+  harness.Finish();
+}
+
+TEST(HlsRenditionReportTest, AStaleReportIsNotUsed) {
+  RenditionSwitchHarness harness;
+  harness.Respond(
+      0, WithRenditionReport(LowLatencyPlaylist(0, 4, 2, kLowLatencyControl),
+                             "high.m3u8", "LAST-MSN=7,LAST-PART=2"));
+  harness.environment.FastForwardBy(absl::Seconds(11));
+  harness.SwitchToHigh();
+  ASSERT_GE(harness.transport->requests.size(), 3U);
+  EXPECT_EQ(harness.Url(harness.transport->requests.size() - 1),
+            "https://cdn.example/high.m3u8");
+  harness.Finish();
+}
+
+TEST(HlsRenditionReportTest, AReportFromAPlaylistWithoutBlockingIsNotUsed) {
+  RenditionSwitchHarness harness;
+  harness.Respond(
+      0, WithRenditionReport(LowLatencyPlaylist(0, 4, 2, "CAN-SKIP-UNTIL=24.0"),
+                             "high.m3u8", "LAST-MSN=7,LAST-PART=2"));
+  harness.SwitchToHigh();
+  ASSERT_GE(harness.transport->requests.size(), 2U);
+  EXPECT_EQ(harness.Url(harness.transport->requests.size() - 1),
+            "https://cdn.example/high.m3u8");
+  harness.Finish();
+}
+
+TEST(HlsRenditionReportTest, AReportNamingAnotherPlaylistIsNotUsed) {
+  RenditionSwitchHarness harness;
+  harness.Respond(
+      0, WithRenditionReport(LowLatencyPlaylist(0, 4, 2, kLowLatencyControl),
+                             "other.m3u8", "LAST-MSN=7,LAST-PART=2"));
+  harness.SwitchToHigh();
+  ASSERT_EQ(harness.transport->requests.size(), 3U);
+  EXPECT_EQ(harness.Url(2), "https://cdn.example/high.m3u8");
+  harness.Finish();
+}
+
+TEST(HlsRenditionReportTest, ARejectedDirectedRequestFallsBackToAPlainReload) {
+  RenditionSwitchHarness harness;
+  harness.Respond(
+      0, WithRenditionReport(LowLatencyPlaylist(0, 4, 2, kLowLatencyControl),
+                             "high.m3u8", "LAST-MSN=7,LAST-PART=2"));
+  harness.SwitchToHigh();
+  ASSERT_EQ(harness.transport->requests.size(), 3U);
+  harness.transport->Reject(2, 400);
+  harness.environment.RunUntilIdle();
+  ASSERT_EQ(harness.transport->requests.size(), 4U);
+  EXPECT_EQ(harness.Url(3), "https://cdn.example/high.m3u8");
+  harness.Finish();
+}
+
 }
 }

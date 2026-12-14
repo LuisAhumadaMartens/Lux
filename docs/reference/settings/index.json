@@ -558,6 +558,11 @@
       "type": "boolean",
       "url": "reference/settings/hls/#hls.ll.delta_updates"
     },
+    "hls.ll.use_rendition_reports": {
+      "default": true,
+      "type": "boolean",
+      "url": "reference/settings/hls/#hls.ll.use_rendition_reports"
+    },
     "hls.parser.strict": {
       "default": false,
       "type": "boolean",

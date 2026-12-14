@@ -2,7 +2,7 @@
 
 > **Generated file. Do not edit.** This page is generated from `settings/schema/*.toml` by `tools/settings/generate.py`. Change the schema and run `python3 tools/settings/generate.py`; hand edits are overwritten and fail the drift check.
 
-7 settings in the `hls` namespace. See the [settings reference index](README.md).
+8 settings in the `hls` namespace. See the [settings reference index](README.md).
 
 <a id="hls.keys.allow_insecure_key_uri"></a>
 
@@ -92,6 +92,22 @@ Client timeout of a blocking playlist reload, as a multiple of the target durati
 ## `hls.ll.delta_updates`
 
 Asks for playlist delta updates with _HLS_skip when the server advertises CAN-SKIP-UNTIL and the held playlist is no older than half the skip boundary. A delta that cannot be merged triggers one full reload. The default is true.
+
+| Field | Value |
+|-------|-------|
+| Type | `boolean` |
+| Default | `true` |
+| Platforms | Linux, macOS, Windows, Android, Google TV, iOS, iPadOS, tvOS, Web |
+| Mutability | Next load |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+
+<a id="hls.ll.use_rendition_reports"></a>
+
+## `hls.ll.use_rendition_reports`
+
+Starts a newly selected live media playlist with a blocking reload built from the EXT-X-RENDITION-REPORT of a playlist already polled, so a low-latency rendition switch needs no tune-in request. Needs hls.ll.blocking_reload and a server that advertises CAN-BLOCK-RELOAD. The default is true.
 
 | Field | Value |
 |-------|-------|
