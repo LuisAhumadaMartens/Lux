@@ -680,7 +680,10 @@ class HttpByteStreamProvider final : public ByteStreamProvider {
     HttpRequest http_request;
     http_request.url = std::move(request.url);
     http_request.request_class = request.request_class;
-    http_request.connect_timeout = absl::Milliseconds(connect_timeout_ms_);
+    http_request.connect_timeout =
+        request.connect_timeout > absl::ZeroDuration()
+            ? request.connect_timeout
+            : absl::Milliseconds(connect_timeout_ms_);
     http_request.redirects = {.max_redirects = max_redirects_,
                               .allow_https_downgrade = allow_https_downgrade_};
     http_request.headers.push_back(

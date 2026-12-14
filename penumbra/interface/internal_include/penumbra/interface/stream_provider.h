@@ -38,6 +38,7 @@ struct ByteStreamRequest {
   std::optional<Credential> credential = std::nullopt;
   RequestClass request_class = RequestClass::kMedia;
   std::vector<HttpHeader> headers;
+  absl::Duration connect_timeout = absl::ZeroDuration();
 };
 
 struct ByteStreamChunk {

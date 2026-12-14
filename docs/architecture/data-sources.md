@@ -210,7 +210,7 @@ sequence's task runner, the redactor, an optional `CredentialProvider`, an optio
 
 | Setting | Default | Use |
 |---------|---------|-----|
-| `network.http.connect_timeout_ms` | 10 s (1 to 60 s) | `HttpRequest::connect_timeout`; the transport enforces it |
+| `network.http.connect_timeout_ms` | 10 s (1 to 60 s) | `HttpRequest::connect_timeout`, and `ByteStreamRequest::connect_timeout` for the `http` providers of the ports; the transport enforces it |
 | `network.http.read_timeout_ms` | 20 s (1 to 120 s) | The idle-read timer below |
 | `network.http.max_redirects` | 20 (0 to 20) | `RedirectPolicy::max_redirects` |
 | `network.http.allow_https_to_http_redirect` | false | `RedirectPolicy::allow_https_downgrade` |
@@ -270,7 +270,7 @@ requests of the next load.
 
 | Moment | Allowance |
 |--------|-----------|
-| From the start of the request to the response head | The request's connect timeout plus the read timeout. A byte stream has no connect timeout of its own, so the setting is used |
+| From the start of the request to the response head | The request's connect timeout plus the read timeout. A guarded byte stream request that carries no `ByteStreamRequest::connect_timeout` is given the setting before it reaches the provider, and a guarded `HttpRequest` without one is given it in the same way |
 | From the head, and from every chunk, to the next chunk | The read timeout |
 | While the request is paused | None; `Resume` starts a new allowance |
 

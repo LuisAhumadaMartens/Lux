@@ -134,11 +134,13 @@ class IdleReadGuardTest : public ::testing::Test {
   }
 
   std::shared_ptr<StreamRecorder> OpenStream(
-      const std::string& url = "https://media.example/movie.mp4") {
+      const std::string& url = "https://media.example/movie.mp4",
+      absl::Duration connect_timeout = absl::ZeroDuration()) {
     auto recorder = std::make_shared<StreamRecorder>();
     Run([&] {
       penumbra::ByteStreamRequest request;
       request.url = url;
+      request.connect_timeout = connect_timeout;
       auto stream = guarded_provider_->Open(std::move(request), recorder);
       ASSERT_TRUE(stream.ok());
       streams_.push_back(*std::move(stream));
@@ -346,6 +348,32 @@ TEST_F(IdleReadGuardTest, AByteStreamThatNeverOpensFailsAfterConnectPlusRead) {
   ASSERT_EQ(recorder->errors.size(), 1U);
   EXPECT_EQ(recorder->errors[0].code(), absl::StatusCode::kDeadlineExceeded);
   EXPECT_TRUE(provider_->Streams()[0]->cancelled);
+}
+
+TEST_F(IdleReadGuardTest, AGuardedByteStreamCarriesTheLoadConnectTimeout) {
+  static_cast<void>(OpenStream());
+  ASSERT_EQ(provider_->Streams().size(), 1U);
+  EXPECT_EQ(provider_->Streams()[0]->request.connect_timeout,
+            absl::Milliseconds(2000));
+}
+
+TEST_F(IdleReadGuardTest, AByteStreamConnectTimeoutOfTheRequestIsKept) {
+  const auto recorder =
+      OpenStream("https://media.example/movie.mp4", absl::Seconds(10));
+  ASSERT_EQ(provider_->Streams().size(), 1U);
+  EXPECT_EQ(provider_->Streams()[0]->request.connect_timeout,
+            absl::Seconds(10));
+  Advance(absl::Milliseconds(14900));
+  EXPECT_TRUE(recorder->errors.empty());
+  Advance(absl::Milliseconds(200));
+  EXPECT_EQ(recorder->errors.size(), 1U);
+}
+
+TEST_F(IdleReadGuardTest, AGuardedRequestCarriesTheLoadConnectTimeout) {
+  static_cast<void>(StartRequest());
+  ASSERT_EQ(transport_->Requests().size(), 1U);
+  EXPECT_EQ(transport_->Requests()[0]->request.connect_timeout,
+            absl::Milliseconds(2000));
 }
 
 TEST_F(IdleReadGuardTest, AByteStreamThatStallsAfterOpeningFailsAfterRead) {
