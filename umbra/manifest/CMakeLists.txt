@@ -8,6 +8,7 @@ add_library(umbra_manifest STATIC
   manifest_error.cc
   presentation.cc
   refresh.cc
+  scte35.cc
   segment_index.cc
   url_template.cc
   validate.cc)
