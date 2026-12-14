@@ -53,6 +53,9 @@ struct HlsMediaPlaylistRefresherConfig {
   std::size_t max_playlist_bytes = std::size_t{16} * 1024 * 1024;
   bool strict = false;
   bool stale_playlist_failover = true;
+  bool blocking_reload = true;
+  bool delta_updates = true;
+  double blocking_reload_timeout_factor = 4.0;
   bool include_credentials = false;
   std::optional<HlsRefreshCmcd> cmcd;
   const base::TickClock* clock = nullptr;

@@ -307,6 +307,15 @@ add_test(NAME cli_http_integration_unittests
 set_tests_properties(cli_http_integration_unittests PROPERTIES
   LABELS "cli_integration")
 
+add_test(NAME lux_cli_udp_playback
+  COMMAND "${Python3_EXECUTABLE}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/cli_udp_test.py"
+    "$<TARGET_FILE:lux-cli>"
+    "${PROJECT_SOURCE_DIR}/test/umbra/demux/fixtures/h264_aac.ts")
+set_tests_properties(lux_cli_udp_playback PROPERTIES
+  LABELS "cli_integration"
+  TIMEOUT 240)
+
 add_test(NAME lux_cli_headless_evidence
   COMMAND "${Python3_EXECUTABLE}"
     "${CMAKE_CURRENT_SOURCE_DIR}/cli_evidence_test.py"

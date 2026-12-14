@@ -267,6 +267,13 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
   `test/umbra/ui/golden/` to the element and compares its ARIA snapshot with the recorded one in
   `test/web/ui_aria/`, so every machine state has a web rendering under test. `LUX_UPDATE_ARIA=1` records the
   snapshots again after an intended change.
+- `tools/site/scripts/player-element-axe.browser.test.mjs` injects axe-core 4.14.1, a pinned test-only dependency of
+  `tools/site` (decision 90), and scans the element's shadow tree for every golden scenario on the desktop layout,
+  and for the menu, error, ad and focus scenarios on the mobile and `tv` layouts. Reduced motion is on so no
+  transition colours are measured. A violation of serious or critical impact fails the test, and a control case
+  strips a button's name to show that the scan reaches the shadow tree. Keyboard and remote operation stay with
+  the element tests above, because axe checks markup, not behaviour. `LUX_BROWSER` selects Firefox or WebKit
+  locally; CI runs it in Chromium.
 - `tools/site/scripts/player-element-engine.browser.test.mjs` runs the element on the real `wasm-release` module and
   an HLS stream with two audio tracks and two renditions (`test/fixtures/web/hls_menu/`): the settings menu lists audio
   and quality and a choice changes the selection, clicks and keys play, pause, mute and seek, the seek bar follows,
@@ -307,7 +314,6 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
 
 ## Not yet covered
 
-- An axe-core scan. The dependency is not in the licence policy yet.
 - Visual snapshots and a style linter for the stylesheet beyond the token test.
 - Document Picture-in-Picture for the WebCodecs path, and real-device checks of pseudo-fullscreen and automatic picture-in-picture.
 - Cue markers from loaded caption tracks.
