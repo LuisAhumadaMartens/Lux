@@ -860,6 +860,7 @@ struct TextFragment {
   bool line_break;
   double begin;
   double end;
+  bool hidden;
 };
 
 struct RunStyle {
@@ -868,6 +869,7 @@ struct RunStyle {
   std::optional<bool> underline;
   std::optional<std::uint32_t> foreground;
   std::optional<bool> display_none;
+  std::optional<bool> hidden;
   std::optional<bool> right_to_left;
   std::optional<std::string_view> origin;
   std::optional<std::array<Length, 2>> extent;
@@ -890,6 +892,9 @@ void MergeStyle(const RunStyle& source, RunStyle* target) {
   }
   if (source.display_none.has_value()) {
     target->display_none = source.display_none;
+  }
+  if (source.hidden.has_value()) {
+    target->hidden = source.hidden;
   }
   if (source.right_to_left.has_value()) {
     target->right_to_left = source.right_to_left;
@@ -998,6 +1003,17 @@ std::optional<std::string_view> ParseTextAlign(std::string_view value) {
   return std::nullopt;
 }
 
+std::optional<bool> Keyword(std::string_view value, std::string_view on,
+                            std::string_view off) {
+  if (value == on) {
+    return true;
+  }
+  if (value == off) {
+    return false;
+  }
+  return std::nullopt;
+}
+
 void ApplyInlineStyle(const Node& node, RunStyle* style) {
   if (const auto origin = node.attributes.find("origin");
       origin != node.attributes.end()) {
@@ -1022,13 +1038,19 @@ void ApplyInlineStyle(const Node& node, RunStyle* style) {
   if (!direction.empty()) {
     style->right_to_left = direction == "rtl";
   }
-  const std::string display = Attribute(node, "display");
-  if (display == "none" || display == "auto") {
-    style->display_none = display == "none";
+  if (const auto display = Keyword(Attribute(node, "display"), "none", "auto");
+      display.has_value()) {
+    style->display_none = display;
   }
-  const std::string weight = Attribute(node, "fontWeight");
-  if (weight == "bold" || weight == "normal") {
-    style->bold = weight == "bold";
+  if (const auto visibility =
+          Keyword(Attribute(node, "visibility"), "hidden", "visible");
+      visibility.has_value()) {
+    style->hidden = visibility;
+  }
+  if (const auto weight =
+          Keyword(Attribute(node, "fontWeight"), "bold", "normal");
+      weight.has_value()) {
+    style->bold = weight;
   }
   const std::string font_style = Attribute(node, "fontStyle");
   if (font_style == "italic" || font_style == "oblique" ||
@@ -1313,13 +1335,15 @@ bool HasHiddenRegion(const Node& node, const RegionMap& regions) {
 absl::Status CollectText(const Node& node, std::vector<TextFragment>* fragments,
                          const StyleResolver& styles, const RegionMap& regions,
                          player::StyledTextRun style, bool preserve,
-                         bool ruby_text, double begin, double end) {
+                         bool ruby_text, bool hidden, double begin,
+                         double end) {
   preserve = PreserveSpace(node, preserve);
   for (std::size_t index = 0; index < node.text_segments.size(); ++index) {
     if (fragments != nullptr && !node.sequential &&
         !node.text_segments[index].empty()) {
       style.text = node.text_segments[index];
-      fragments->push_back({style, preserve, ruby_text, false, begin, end});
+      fragments->push_back(
+          {style, preserve, ruby_text, false, begin, end, hidden});
     }
     if (index == node.children.size()) {
       break;
@@ -1338,7 +1362,8 @@ absl::Status CollectText(const Node& node, std::vector<TextFragment>* fragments,
         child_style.text = "\n";
         fragments->push_back({std::move(child_style), true, ruby_text, true,
                               std::max(begin, child.begin),
-                              std::min(end, child.end)});
+                              std::min(end, child.end),
+                              resolved.hidden.value_or(hidden)});
       }
       continue;
     }
@@ -1352,6 +1377,7 @@ absl::Status CollectText(const Node& node, std::vector<TextFragment>* fragments,
         CollectText(child, hides_span ? nullptr : fragments, styles, regions,
                     std::move(child_style), preserve,
                     ruby_text || Attribute(child, "ruby") == "text",
+                    resolved.hidden.value_or(hidden),
                     std::max(begin, child.begin), std::min(end, child.end));
     if (!status.ok()) {
       return status;
@@ -1363,7 +1389,8 @@ absl::Status CollectText(const Node& node, std::vector<TextFragment>* fragments,
 void AppendTextFragments(std::vector<TextFragment>* fragments,
                          player::TextCue* cue) {
   for (TextFragment& fragment : *fragments) {
-    if (!fragment.run.text.empty()) {
+    if (!fragment.run.text.empty() &&
+        (!fragment.hidden || fragment.line_break)) {
       if (fragment.ruby_text) {
         cue->ruby_annotation += fragment.run.text;
       }
@@ -1656,6 +1683,7 @@ absl::Status EmitParagraph(const Node& node, const Timing& timing,
       layout.writing_mode == "rltb" || layout.writing_mode == "rl";
   const auto cue_origin = origin.has_value() ? origin : layout.origin;
   MergeStyle(content_style, &layout);
+  const bool hidden = layout.hidden == true;
   player::StyledTextRun style;
   ApplyRunStyle(layout, &style);
   const bool shown = visible && !region_hidden;
@@ -1674,7 +1702,7 @@ absl::Status EmitParagraph(const Node& node, const Timing& timing,
       return Invalid("invalid TTML timing expression");
     }
     return CollectText(node, nullptr, styles, regions, std::move(style),
-                       preserve, false, node.begin, node.end);
+                       preserve, false, hidden, node.begin, node.end);
   }
   const player::TextCue cue = MakeCue(
       region, layout, extent, region_writes_right_to_left, cue_origin, styles);
@@ -1682,7 +1710,7 @@ absl::Status EmitParagraph(const Node& node, const Timing& timing,
   std::vector<TextFragment> fragments;
   absl::Status status =
       CollectText(node, &fragments, styles, regions, std::move(style), preserve,
-                  false, node.begin, node.end);
+                  false, hidden, node.begin, node.end);
   if (!status.ok()) {
     return status;
   }

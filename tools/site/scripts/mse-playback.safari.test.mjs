@@ -7,7 +7,9 @@ import { basename, extname, resolve, sep } from "node:path";
 import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { assertMsePlayback, h264Clips, loadFixture, observeMsePlayback, progressiveSource } from "./mse-conformance.mjs";
+import {
+  assertMsePlayback, h264Clips, loadFixture, mediaSourceSupports, observeMsePlayback, progressiveSource,
+} from "./mse-conformance.mjs";
 import { WebDriverPage, WebDriverSession, pageErrorScript } from "./webdriver.mjs";
 
 const repositoryRoot = resolve(fileURLToPath(new URL("../../..", import.meta.url)));
@@ -31,6 +33,9 @@ const types = new Map([
   [".ts", "video/mp2t"],
   [".mkv", "video/x-matroska"],
   [".aac", "audio/aac"],
+  [".mp3", "audio/mpeg"],
+  [".ac3", "audio/ac3"],
+  [".eac3", "audio/eac3"],
 ]);
 const routes = [
   ["/web/", resolve(repositoryRoot, "web")],
@@ -211,6 +216,11 @@ for (const clip of h264Clips) {
   test(`safari plays ${clip.format} through MSE from a trusted click`, { skip }, async (context) => {
     results.set(clip.source, "failed");
     await page.goto(`${origin}/`);
+    if (!(await mediaSourceSupports(page, clip))) {
+      results.set(clip.source, "unsupported");
+      context.skip(`MediaSource does not support ${clip.mseType}`);
+      return;
+    }
     try {
       const wasm = await loadFixture(page, {}, clip.source, 640, "single");
       assert.deepEqual(wasm, { isolated: false, selectedThreaded: false, sharedHeap: false });
