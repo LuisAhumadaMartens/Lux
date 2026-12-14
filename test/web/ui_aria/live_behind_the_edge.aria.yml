@@ -1,0 +1,11 @@
+- group "Media player":
+  - group "Media player":
+    - slider "Seek": "0.5"
+    - button "Pause"
+    - button "Mute"
+    - slider "Volume": "1"
+    - button "Go to live"
+    - text: "-0:30"
+    - button "Statistics"
+    - button "Full screen"
+  - status: Playback position changed to 130 seconds

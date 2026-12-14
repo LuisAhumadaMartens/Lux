@@ -10,6 +10,7 @@
 
 #include "absl/status/statusor.h"
 #include "penumbra/interface/player.h"
+#include "penumbra/interface/port_types.h"
 #include "umbra/manifest/presentation.h"
 #include "umbra/settings/store.h"
 
@@ -25,6 +26,7 @@ enum class FilterReason {
   kCmsd,
   kDecodeDropCap,
   kViewport,
+  kOutputMode,
 };
 
 struct FilterPolicy {
@@ -36,6 +38,7 @@ struct FilterPolicy {
   bool cap_to_viewport = true;
   std::int32_t viewport_height_pixels = 0;
   std::optional<std::string> manual_selection;
+  std::optional<penumbra::OutputMode> output_mode = std::nullopt;
 };
 
 struct RenditionDescriptor {
@@ -48,6 +51,8 @@ struct RenditionCapability {
   std::string id;
   bool supported = false;
   bool smooth = false;
+  std::optional<penumbra::OutputModes> output_modes = std::nullopt;
+  penumbra::OutputMode preferred_output_mode = penumbra::OutputMode::kTexture;
 };
 
 struct ExcludedRendition {
@@ -68,6 +73,18 @@ struct FilterResult {
 [[nodiscard]] absl::StatusOr<std::vector<RenditionCapability>>
 QueryRenditionCapabilities(std::span<const manifest::Track* const> tracks,
                            const penumbra::CapabilityProvider& capabilities);
+
+[[nodiscard]] absl::StatusOr<std::vector<RenditionCapability>>
+QueryAudioCapabilities(const manifest::Track& track,
+                       const penumbra::CapabilityProvider& capabilities);
+
+[[nodiscard]] std::optional<penumbra::OutputMode> ChooseOutputMode(
+    std::span<const RenditionCapability> required,
+    std::span<const RenditionCapability> renditions);
+
+[[nodiscard]] bool PlaysInOutputMode(
+    const RenditionCapability& capability,
+    std::optional<penumbra::OutputMode> output_mode);
 
 [[nodiscard]] bool SameRenditionCapabilityInputs(const manifest::Track& a,
                                                  const manifest::Track& b);

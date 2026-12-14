@@ -17,6 +17,13 @@
 
 namespace lux::desktop_ui {
 
+struct TextBlock {
+  std::string text;
+  ShapedText shaped;
+  Point origin;
+  float font_size = 0;
+};
+
 struct ControlLayout {
   umbra::ui::ControlId id = umbra::ui::ControlId::kPlayPause;
   umbra::ui::ControlKind kind = umbra::ui::ControlKind::kButton;
@@ -25,13 +32,7 @@ struct ControlLayout {
   Rect track;
   IconId icon_id = IconId::kDot;
   bool slider = false;
-};
-
-struct TextBlock {
-  std::string text;
-  ShapedText shaped;
-  Point origin;
-  float font_size = 0;
+  std::optional<TextBlock> label;
 };
 
 struct ErrorLayout {

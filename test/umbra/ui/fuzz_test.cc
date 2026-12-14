@@ -58,7 +58,7 @@ Direction RandomDirection(Rng& rng) {
 }
 
 Intent RandomIntent(Rng& rng) {
-  switch (rng.Below(42)) {
+  switch (rng.Below(43)) {
     case 0:
       return TogglePlay{};
     case 1:
@@ -141,6 +141,8 @@ Intent RandomIntent(Rng& rng) {
       return MenuPick{.index = static_cast<std::uint32_t>(rng.Below(5))};
     case 40:
       return ToggleCaptions{};
+    case 41:
+      return SeekToLive{};
     default:
       return PassBack{};
   }
@@ -152,7 +154,7 @@ PresentationMode RandomPresentation(Rng& rng) {
 
 EngineEvent RandomEvent(Rng& rng) {
   const auto position = static_cast<Micros>(rng.Below(700'000'000));
-  switch (rng.Below(21)) {
+  switch (rng.Below(22)) {
     case 0:
       return LoadStarted{};
     case 1:
@@ -201,6 +203,8 @@ EngineEvent RandomEvent(Rng& rng) {
                             .skippable = rng.Below(2) == 0};
     case 19:
       return AdSkipAvailable{};
+    case 20:
+      return LiveEdgeChanged{.at_live_edge = rng.Below(2) == 0};
     default:
       return AdBreakEnded{};
   }

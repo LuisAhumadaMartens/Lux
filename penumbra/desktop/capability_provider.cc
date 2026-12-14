@@ -249,6 +249,7 @@ absl::StatusOr<DecodingCapability> DesktopCapabilityProvider::Evaluate(
   capability.smooth = hardware || video == nullptr || IsSmooth(*entry, *video);
   capability.power_efficient = hardware;
   capability.preferred_output_mode = OutputMode::kTexture;
+  capability.output_modes.texture = true;
   capability.accepts_fragments = false;
   return capability;
 }

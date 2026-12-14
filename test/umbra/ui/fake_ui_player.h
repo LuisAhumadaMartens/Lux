@@ -68,6 +68,10 @@ class FakeUiPlayer final : public UiPlayer {
     sample.rate = rate;
     tracks.rate = rate;
   }
+  bool SeekToLive() override {
+    calls.emplace_back("seek_to_live");
+    return true;
+  }
   [[nodiscard]] PlayerSample Sample() const override { return sample; }
   [[nodiscard]] TrackCatalogue Tracks() const override { return tracks; }
 

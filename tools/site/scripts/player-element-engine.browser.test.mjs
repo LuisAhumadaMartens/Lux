@@ -80,7 +80,7 @@ const routes = [
   ["/mse/", resolve(repositoryRoot, "test/fixtures/web/mse_conformance")],
   ["/av1.mp4", resolve(repositoryRoot, "test/fixtures/decode/av1_main.mp4")],
   [progressiveSource, resolve(repositoryRoot, "test/umbra/demux/fixtures/progressive_faststart.mp4")],
-  ["/unsupported.webm", resolve(repositoryRoot, "test/umbra/demux/fixtures/webm_vp8_vorbis.webm")],
+  ["/vp8-vorbis.webm", resolve(repositoryRoot, "test/umbra/demux/fixtures/webm_vp8_vorbis.webm")],
   ["/captions.vtt", resolve(repositoryRoot, "test/antumbra/desktop_ui/captions/sidecar.vtt")],
   ["/tokens.css", resolve(repositoryRoot, "antumbra/generated/design-tokens.css")],
 ];
@@ -1587,7 +1587,10 @@ test(`${browserName} keeps compact inline phone controls reachable by touch`, {
 });
 
 test("a decode failure shows the error panel with the catalogue string", { skip: skipChromium }, async () => {
-  const { context, page, failures } = await openEngine({}, "/unsupported.webm");
+  const { context, page, failures } = await openEngine({}, "/vp8-vorbis.webm", () => {
+    globalThis.VideoDecoder = undefined;
+    globalThis.AudioDecoder = undefined;
+  });
   try {
     const panel = page.locator("lux-player [part=error]");
     await panel.waitFor({ state: "visible", timeout: 30000 });

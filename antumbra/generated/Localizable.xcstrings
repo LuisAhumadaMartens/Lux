@@ -91,6 +91,36 @@
         }
       }
     },
+    "announce.behind_live_edge": {
+      "comment": "Announcement spoken when playback falls behind the live edge.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Behind live"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отставание от прямого эфира"
+          }
+        },
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Béhíñd lívé ~~~]"
+          }
+        },
+        "ar-XB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Behind live]"
+          }
+        }
+      }
+    },
     "announce.error": {
       "comment": "Announcement spoken when playback fails.",
       "extractionState": "manual",
@@ -117,6 +147,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "[Playback error {code}]"
+          }
+        }
+      }
+    },
+    "announce.live_edge": {
+      "comment": "Announcement spoken when playback reaches the live edge.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Live"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В прямом эфире"
+          }
+        },
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Lívé ~~~]"
+          }
+        },
+        "ar-XB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Live]"
           }
         }
       }
@@ -237,6 +297,66 @@
           "stringUnit": {
             "state": "translated",
             "value": "[Full screen]"
+          }
+        }
+      }
+    },
+    "control.go_live": {
+      "comment": "Accessible label and visible text of the live badge while playback is behind the live edge; activating it returns to the live edge.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Go to live"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перейти в эфир"
+          }
+        },
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Gó tó lívé ~~~]"
+          }
+        },
+        "ar-XB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Go to live]"
+          }
+        }
+      }
+    },
+    "control.live": {
+      "comment": "Accessible label and visible text of the live badge while playback is at the live edge.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LIVE"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В ЭФИРЕ"
+          }
+        },
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[LÍVÉ ~~~]"
+          }
+        },
+        "ar-XB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[LIVE]"
           }
         }
       }
@@ -751,32 +871,32 @@
         }
       }
     },
-    "time.live": {
-      "comment": "Short label shown when the media timeline is live.",
+    "time.behind_live": {
+      "comment": "Distance behind the live edge shown beside the live badge, as a clock value with a leading minus sign.",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "LIVE"
+            "value": "-{clock}"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "В ЭФИРЕ"
+            "value": "-{clock}"
           }
         },
         "en-XA": {
           "stringUnit": {
             "state": "translated",
-            "value": "[LÍVÉ ~~~]"
+            "value": "[-{clock} ~~~]"
           }
         },
         "ar-XB": {
           "stringUnit": {
             "state": "translated",
-            "value": "[LIVE]"
+            "value": "[-{clock}]"
           }
         }
       }
