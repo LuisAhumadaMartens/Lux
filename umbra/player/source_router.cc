@@ -10,6 +10,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <random>
 #include <set>
 #include <span>
 #include <string>
@@ -38,6 +39,8 @@
 #include "umbra/base/url_redactor.h"
 #include "umbra/demux/demuxer.h"
 #include "umbra/demux/mp4_demuxer.h"
+#include "umbra/fetch/backoff.h"
+#include "umbra/fetch/error_classifier.h"
 #include "umbra/manifest/dash_mpd_parser.h"
 #include "umbra/manifest/hls_parser.h"
 #include "umbra/manifest/ids.h"
@@ -51,6 +54,7 @@
 #include "umbra/player/language_preferences.h"
 #include "umbra/player/text_track.h"
 #include "umbra/player/text_track_routing.h"
+#include "umbra/settings/settings_keys.h"
 #include "umbra/settings/store.h"
 #include "umbra/source/buffered_reader.h"
 #include "umbra/source/byte_stream_data_source.h"
@@ -242,10 +246,25 @@ class RoutedSource final : public pipeline::SampleSource {
           max_mpd_bytes_(max_mpd_bytes),
           load_settings_(std::move(load_settings)),
           capabilities_(std::move(capabilities)),
-          bandwidth_estimator_(std::move(bandwidth_estimator)) {}
+          bandwidth_estimator_(std::move(bandwidth_estimator)) {
+      if (load_settings_.has_value()) {
+        fetch::BackoffPolicy policy;
+        policy.max_attempts = static_cast<int>(
+            load_settings_->Get(settings::kNetworkRetryMaxAttempts));
+        policy.initial_backoff =
+            load_settings_->Get(settings::kNetworkRetryInitialBackoffMs);
+        policy.max_backoff =
+            load_settings_->Get(settings::kNetworkRetryMaxBackoffMs);
+        backoff_ = policy;
+      }
+    }
 
     void Open(std::shared_ptr<pipeline::SampleSink> sink) {
       sink_ = std::move(sink);
+      StartOpen();
+    }
+
+    void StartOpen() {
       if (closed_ || resolved_.kind != source::ProviderKind::kByteStream ||
           resolved_.byte_stream == nullptr) {
         Fail(absl::UnimplementedError("source provider is unsupported"));
@@ -268,6 +287,60 @@ class RoutedSource final : public pipeline::SampleSource {
               self->OnDataSource(std::move(result));
             }
           });
+    }
+
+    bool ScheduleOpenRetry(const absl::Status& status) {
+      if (closed_ || !backoff_.has_value() ||
+          open_retries_ >= backoff_->max_attempts ||
+          fetch::ClassifyFailure(status, std::nullopt,
+                                 fetch::LivePosition::kNotLive, *backoff_)
+                  .action != fetch::RecoveryAction::kRetry) {
+        return false;
+      }
+      if (jitter_ == nullptr) {
+        jitter_ = std::make_unique<fetch::SeededJitter>(std::random_device{}());
+      }
+      const absl::Duration delay =
+          fetch::BackoffDelay(*backoff_, open_retries_, *jitter_);
+      ++open_retries_;
+      DiscardOpenAttempt();
+      const std::weak_ptr<Impl> weak = shared_from_this();
+      return runner_->PostDelayedTask(
+          [weak]() {
+            if (const auto self = weak.lock(); self && !self->closed_) {
+              self->StartOpen();
+            }
+          },
+          delay);
+    }
+
+    void FailOrRetryOpen(const absl::Status& status) {
+      if (!ScheduleOpenRetry(status)) {
+        Fail(status);
+      }
+    }
+
+    void DiscardOpenAttempt() {
+      if (open_request_ != nullptr) {
+        open_request_->Cancel();
+        open_request_.reset();
+      }
+      if (detector_ != nullptr) {
+        detector_->Cancel();
+        detector_.reset();
+      }
+      if (read_request_ != nullptr) {
+        read_request_->Cancel();
+        read_request_.reset();
+      }
+      if (reader_ != nullptr) {
+        reader_->Close();
+        reader_.reset();
+      }
+      if (data_source_ != nullptr) {
+        data_source_->Close();
+        data_source_.reset();
+      }
     }
 
     [[nodiscard]] std::optional<source::CmcdStreamingFormat>
@@ -336,7 +409,7 @@ class RoutedSource final : public pipeline::SampleSource {
         return;
       }
       if (!result.ok()) {
-        Fail(result.status());
+        FailOrRetryOpen(result.status());
         return;
       }
       data_source_ = std::move(*result);
@@ -368,7 +441,7 @@ class RoutedSource final : public pipeline::SampleSource {
         return;
       }
       if (!detected.ok()) {
-        Fail(detected.status());
+        FailOrRetryOpen(detected.status());
         return;
       }
       if (detected->type == source::SourceType::kHls ||
@@ -814,7 +887,7 @@ class RoutedSource final : public pipeline::SampleSource {
         return;
       }
       if (!result.ok()) {
-        Fail(result.status());
+        FailOrRetryOpen(result.status());
         return;
       }
       const std::string_view text(reinterpret_cast<const char*>(result->data()),
@@ -1483,6 +1556,9 @@ class RoutedSource final : public pipeline::SampleSource {
     std::string injected_cmcd_;
     std::size_t max_mpd_bytes_;
     std::optional<settings::Snapshot> load_settings_;
+    std::optional<fetch::BackoffPolicy> backoff_;
+    std::unique_ptr<fetch::JitterSource> jitter_;
+    int open_retries_ = 0;
     std::shared_ptr<const penumbra::CapabilityProvider> capabilities_;
     std::shared_ptr<abr::BandwidthEstimator> bandwidth_estimator_;
     std::optional<manifest::TrackId> initial_audio_track_;
