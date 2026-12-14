@@ -13,6 +13,12 @@ lux_add_fuzz_target(
   LIBRARIES umbra::base)
 
 lux_add_fuzz_target(
+  NAME clear_key_fuzzer
+  SOURCES clear_key_fuzzer/clear_key_fuzzer.cc
+  CORPUS clear_key_fuzzer/corpus
+  LIBRARIES umbra::drm_license)
+
+lux_add_fuzz_target(
   NAME codec_config_fuzzer
   SOURCES codec_config_fuzzer/codec_config_fuzzer.cc
   CORPUS codec_config_fuzzer/corpus

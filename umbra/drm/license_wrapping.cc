@@ -316,6 +316,24 @@ std::string_view AsText(std::span<const uint8_t> bytes) {
   return {reinterpret_cast<const char*>(bytes.data()), bytes.size()};
 }
 
+enum class JsonRead : uint8_t { kFound, kUnusablePath, kMissing, kNotString };
+
+JsonRead ReadJsonPath(std::string_view json_path, std::span<const uint8_t> body,
+                      std::string& out) {
+  std::string_view text = AsText(body);
+  text = absl::StripPrefix(text, "\xef\xbb\xbf");
+  const std::vector<std::string_view> path =
+      absl::StrSplit(json_path, '.', absl::SkipEmpty());
+  if (path.empty() || path.size() > kMaxPathSegments) {
+    return JsonRead::kUnusablePath;
+  }
+  JsonCursor cursor(text);
+  if (!cursor.Select(path)) {
+    return JsonRead::kMissing;
+  }
+  return cursor.ReadString(out) ? JsonRead::kFound : JsonRead::kNotString;
+}
+
 }
 
 std::vector<penumbra::HttpHeader> ParseLicenseHeaders(
@@ -360,27 +378,40 @@ std::string BuildLicenseBody(std::string_view body_template,
   return body;
 }
 
+absl::StatusOr<std::string> ReadJsonString(std::string_view json_path,
+                                           std::span<const uint8_t> body) {
+  std::string value;
+  switch (ReadJsonPath(json_path, body, value)) {
+    case JsonRead::kFound:
+      return value;
+    case JsonRead::kUnusablePath:
+      return absl::InvalidArgumentError("JSON path is not usable");
+    case JsonRead::kMissing:
+      return absl::NotFoundError("JSON has no value at the path");
+    case JsonRead::kNotString:
+      return absl::InvalidArgumentError(
+          "JSON value at the path is not a string");
+  }
+  return absl::InternalError("unknown JSON read result");
+}
+
 absl::StatusOr<std::vector<uint8_t>> UnwrapLicenseResponse(
     std::string_view json_path, std::span<const uint8_t> body) {
   if (json_path.empty()) {
     return std::vector<uint8_t>(body.begin(), body.end());
   }
-  std::string_view text = AsText(body);
-  text = absl::StripPrefix(text, "\xef\xbb\xbf");
-  const std::vector<std::string_view> path =
-      absl::StrSplit(json_path, '.', absl::SkipEmpty());
-  if (path.empty() || path.size() > kMaxPathSegments) {
-    return absl::InvalidArgumentError("licence response path is not usable");
-  }
-  JsonCursor cursor(text);
-  if (!cursor.Select(path)) {
-    return absl::InvalidArgumentError(
-        "licence response has no value at the configured path");
-  }
   std::string encoded;
-  if (!cursor.ReadString(encoded)) {
-    return absl::InvalidArgumentError(
-        "licence response value at the configured path is not a string");
+  switch (ReadJsonPath(json_path, body, encoded)) {
+    case JsonRead::kFound:
+      break;
+    case JsonRead::kUnusablePath:
+      return absl::InvalidArgumentError("licence response path is not usable");
+    case JsonRead::kMissing:
+      return absl::InvalidArgumentError(
+          "licence response has no value at the configured path");
+    case JsonRead::kNotString:
+      return absl::InvalidArgumentError(
+          "licence response value at the configured path is not a string");
   }
   std::string decoded;
   if (!absl::Base64Unescape(encoded, &decoded) &&

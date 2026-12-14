@@ -1,0 +1,504 @@
+#include "umbra/drm/clear_key.h"
+
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+#include <optional>
+#include <ranges>
+#include <span>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+#include "absl/status/status.h"
+#include "absl/status/statusor.h"
+#include "gtest/gtest.h"
+#include "penumbra/interface/crypto_provider.h"
+#include "penumbra/interface/encryption_info.h"
+#include "umbra/base/error_catalogue.h"
+#include "umbra/drm/drm.h"
+#include "umbra/drm/sample_decryption.h"
+
+namespace umbra::drm {
+namespace {
+
+using Block = std::array<uint8_t, 16>;
+
+constexpr ClearKeyId kKeyIdA = {0xa7, 0xe6, 0x1c, 0x37, 0x3e, 0x21, 0x90, 0x33,
+                                0xc2, 0x10, 0x91, 0xfa, 0x60, 0x7b, 0xf3, 0xb8};
+constexpr ClearKeyId kKeyIdB = {0x00, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77,
+                                0x88, 0x99, 0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0xff};
+constexpr std::string_view kLicence =
+    R"({"keys":[{"kty":"oct","kid":"p-YcNz4hkDPCEJH6YHvzuA",)"
+    R"("k":"dqbGXF6nYgRr10mi5jLMuw"}],"type":"temporary"})";
+
+std::vector<uint8_t> Bytes(std::string_view text) {
+  return {text.begin(), text.end()};
+}
+
+std::vector<uint8_t> Pattern(size_t size) {
+  std::vector<uint8_t> bytes(size);
+  for (size_t index = 0; index < size; ++index) {
+    bytes[index] = static_cast<uint8_t>((index * 31) + 7);
+  }
+  return bytes;
+}
+
+uint8_t Xor(uint8_t left, uint8_t right) {
+  return static_cast<uint8_t>(left ^ right);
+}
+
+class ToyCipher final : public penumbra::Aes128Cipher {
+ public:
+  explicit ToyCipher(std::span<const uint8_t> key) {
+    std::ranges::copy(key, key_.begin());
+  }
+
+  [[nodiscard]] Block Encrypt(Block block) const {
+    std::ranges::transform(block, key_, block.begin(),
+                           [](uint8_t byte, uint8_t key) {
+                             return static_cast<uint8_t>((byte ^ key) + 1);
+                           });
+    return block;
+  }
+
+  [[nodiscard]] Block DecryptBlock(Block block) const {
+    std::ranges::transform(block, key_, block.begin(),
+                           [](uint8_t byte, uint8_t key) {
+                             return static_cast<uint8_t>((byte - 1) ^ key);
+                           });
+    return block;
+  }
+
+  bool DecryptCtr(std::span<const uint8_t> counter,
+                  std::span<const uint8_t> input,
+                  std::span<uint8_t> output) override {
+    if (fail || counter.size() != 16 || input.size() != output.size()) {
+      return false;
+    }
+    Block value{};
+    std::ranges::copy(counter, value.begin());
+    for (size_t offset = 0; offset < input.size(); offset += 16) {
+      const Block stream = Encrypt(value);
+      const size_t length = std::min<size_t>(16, input.size() - offset);
+      std::ranges::transform(input.subspan(offset, length),
+                             std::span<const uint8_t>(stream).first(length),
+                             output.subspan(offset).begin(), Xor);
+      for (uint8_t& byte : std::views::reverse(value)) {
+        if (++byte != 0) {
+          break;
+        }
+      }
+    }
+    return true;
+  }
+
+  bool DecryptCbc(std::span<const uint8_t> iv, std::span<const uint8_t> input,
+                  std::span<uint8_t> output) override {
+    if (fail || iv.size() != 16 || input.size() % 16 != 0 ||
+        input.size() != output.size()) {
+      return false;
+    }
+    Block previous{};
+    std::ranges::copy(iv, previous.begin());
+    for (size_t offset = 0; offset < input.size(); offset += 16) {
+      Block cipher{};
+      std::ranges::copy(input.subspan(offset, 16), cipher.begin());
+      std::ranges::transform(DecryptBlock(cipher), previous,
+                             output.subspan(offset).begin(), Xor);
+      previous = cipher;
+    }
+    return true;
+  }
+
+  void EncryptCbcBlocks(const Block& iv, std::span<uint8_t> bytes,
+                        const std::vector<size_t>& block_offsets) const {
+    Block previous = iv;
+    for (const size_t offset : block_offsets) {
+      Block plain{};
+      std::ranges::transform(bytes.subspan(offset, 16), previous, plain.begin(),
+                             Xor);
+      previous = Encrypt(plain);
+      std::ranges::copy(previous, bytes.subspan(offset).begin());
+    }
+  }
+
+  bool fail = false;
+
+ private:
+  Block key_{};
+};
+
+class ToyProvider final : public penumbra::CryptoProvider {
+ public:
+  std::unique_ptr<penumbra::Aes128CbcDecryptor> CreateAes128CbcDecryptor(
+      std::span<const uint8_t> key, std::span<const uint8_t> iv) override {
+    static_cast<void>(key);
+    static_cast<void>(iv);
+    return nullptr;
+  }
+  std::unique_ptr<penumbra::Aes128Cipher> CreateAes128Cipher(
+      std::span<const uint8_t> key) override {
+    ++created;
+    return key.size() == 16 ? std::make_unique<ToyCipher>(key) : nullptr;
+  }
+  int created = 0;
+};
+
+void CtrEncryptRanges(ToyCipher& cipher, const Block& counter,
+                      std::span<uint8_t> sample,
+                      const std::vector<std::pair<size_t, size_t>>& ranges) {
+  std::vector<uint8_t> joined;
+  for (const auto& [offset, size] : ranges) {
+    const std::span<const uint8_t> range = sample.subspan(offset, size);
+    joined.insert(joined.end(), range.begin(), range.end());
+  }
+  ASSERT_TRUE(cipher.DecryptCtr(counter, joined, joined));
+  size_t position = 0;
+  for (const auto& [offset, size] : ranges) {
+    std::ranges::copy(std::span<const uint8_t>(joined).subspan(position, size),
+                      sample.subspan(offset).begin());
+    position += size;
+  }
+}
+
+penumbra::EncryptionInfo Info(
+    penumbra::EncryptionScheme scheme, std::vector<uint8_t> iv,
+    std::vector<penumbra::SubsampleEntry> subsamples,
+    std::optional<penumbra::EncryptionPattern> pattern = std::nullopt) {
+  return {.scheme = scheme,
+          .key_id = kKeyIdA,
+          .iv = std::move(iv),
+          .subsamples = std::move(subsamples),
+          .pattern = pattern};
+}
+
+const Block kToyKey = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16};
+const Block kIv = {0xf0, 0xe1, 0xd2, 0xc3, 0xb4, 0xa5, 0x96, 0x87,
+                   0x78, 0x69, 0x5a, 0x4b, 0x3c, 0x2d, 0x1e, 0x0f};
+
+TEST(SampleDecryptionTest, CencCounterRunsAcrossSubsamples) {
+  ToyCipher cipher(kToyKey);
+  const std::vector<uint8_t> plain = Pattern(5 + 37 + 3 + 29 + 10);
+  std::vector<uint8_t> sample = plain;
+  const std::vector<uint8_t> iv = {9, 8, 7, 6, 5, 4, 3, 2};
+  Block counter{};
+  std::ranges::copy(iv, counter.begin());
+  CtrEncryptRanges(cipher, counter, sample, {{5, 37}, {45, 29}});
+  ASSERT_NE(sample, plain);
+  const auto info =
+      Info(penumbra::EncryptionScheme::kCenc, iv, {{5, 37}, {3, 29}, {10, 0}});
+  ASSERT_TRUE(DecryptSample(info, cipher, sample).ok());
+  EXPECT_EQ(sample, plain);
+}
+
+TEST(SampleDecryptionTest, CencWithoutSubsamplesDecryptsTheWholeSample) {
+  ToyCipher cipher(kToyKey);
+  const std::vector<uint8_t> plain = Pattern(70);
+  std::vector<uint8_t> sample = plain;
+  CtrEncryptRanges(cipher, kIv, sample, {{0, 70}});
+  const auto info =
+      Info(penumbra::EncryptionScheme::kCenc, {kIv.begin(), kIv.end()}, {});
+  ASSERT_TRUE(DecryptSample(info, cipher, sample).ok());
+  EXPECT_EQ(sample, plain);
+}
+
+TEST(SampleDecryptionTest, CbcsPatternResetsTheIvPerSubsample) {
+  ToyCipher cipher(kToyKey);
+  const std::vector<uint8_t> plain = Pattern(5 + 200 + 3 + 50);
+  std::vector<uint8_t> sample = plain;
+  cipher.EncryptCbcBlocks(kIv, sample, {5, 5 + 160});
+  cipher.EncryptCbcBlocks(kIv, sample, {208});
+  const auto info = Info(
+      penumbra::EncryptionScheme::kCbcs, {kIv.begin(), kIv.end()},
+      {{5, 200}, {3, 50}},
+      penumbra::EncryptionPattern{.crypt_byte_block = 1, .skip_byte_block = 9});
+  ASSERT_TRUE(DecryptSample(info, cipher, sample).ok());
+  EXPECT_EQ(sample, plain);
+}
+
+TEST(SampleDecryptionTest, CbcsShortFinalCryptRunAndPartialBlockStayCorrect) {
+  ToyCipher cipher(kToyKey);
+  const std::vector<uint8_t> plain = Pattern((4 * 16) + 7);
+  std::vector<uint8_t> sample = plain;
+  cipher.EncryptCbcBlocks(kIv, sample, {0, 16, 48});
+  const auto info = Info(
+      penumbra::EncryptionScheme::kCbcs, {kIv.begin(), kIv.end()},
+      {{0, (4 * 16) + 7}},
+      penumbra::EncryptionPattern{.crypt_byte_block = 2, .skip_byte_block = 1});
+  ASSERT_TRUE(DecryptSample(info, cipher, sample).ok());
+  EXPECT_EQ(sample, plain);
+}
+
+TEST(SampleDecryptionTest, CbcsWithoutAPatternEncryptsEveryWholeBlock) {
+  ToyCipher cipher(kToyKey);
+  const std::vector<uint8_t> plain = Pattern((3 * 16) + 5);
+  std::vector<uint8_t> sample = plain;
+  cipher.EncryptCbcBlocks(kIv, sample, {0, 16, 32});
+  const auto info = Info(
+      penumbra::EncryptionScheme::kCbcs, {kIv.begin(), kIv.end()}, {},
+      penumbra::EncryptionPattern{.crypt_byte_block = 0, .skip_byte_block = 0});
+  ASSERT_TRUE(DecryptSample(info, cipher, sample).ok());
+  EXPECT_EQ(sample, plain);
+}
+
+TEST(SampleDecryptionTest, BadLayoutsAndCipherFailuresAreErrors) {
+  ToyCipher cipher(kToyKey);
+  std::vector<uint8_t> sample = Pattern(40);
+  const std::vector<uint8_t> original = sample;
+  const auto mismatch = Info(penumbra::EncryptionScheme::kCenc,
+                             {1, 2, 3, 4, 5, 6, 7, 8}, {{4, 30}});
+  EXPECT_EQ(DecryptSample(mismatch, cipher, sample).code(),
+            absl::StatusCode::kInvalidArgument);
+  const auto short_iv =
+      Info(penumbra::EncryptionScheme::kCbcs, {1, 2, 3, 4, 5, 6, 7, 8}, {});
+  EXPECT_EQ(DecryptSample(short_iv, cipher, sample).code(),
+            absl::StatusCode::kInvalidArgument);
+  EXPECT_EQ(sample, original);
+  cipher.fail = true;
+  const auto valid = Info(penumbra::EncryptionScheme::kCenc,
+                          {1, 2, 3, 4, 5, 6, 7, 8}, {{4, 36}});
+  EXPECT_EQ(DecryptSample(valid, cipher, sample).code(),
+            absl::StatusCode::kInternal);
+}
+
+TEST(ClearKeyFormatTest, KeyIdsInitDataBecomesALicenceRequest) {
+  const auto ids = ClearKeyIdsFromInitData(
+      InitDataType::kKeyIds,
+      Bytes(R"({"kids":["p-YcNz4hkDPCEJH6YHvzuA","ABEiM0RVZneImaq7zN3u_w",)"
+            R"("p-YcNz4hkDPCEJH6YHvzuA"]})"));
+  ASSERT_TRUE(ids.ok()) << ids.status();
+  ASSERT_EQ(ids->size(), 2U);
+  EXPECT_EQ((*ids)[0], kKeyIdA);
+  EXPECT_EQ((*ids)[1], kKeyIdB);
+  EXPECT_EQ(ClearKeyLicenseRequest(*ids),
+            R"({"kids":["p-YcNz4hkDPCEJH6YHvzuA","ABEiM0RVZneImaq7zN3u_w"],)"
+            R"("type":"temporary"})");
+}
+
+std::vector<uint8_t> PsshBox(const ClearKeyId& system_id,
+                             const std::vector<ClearKeyId>& key_ids) {
+  std::vector<uint8_t> box = {0, 0, 0, 0, 'p', 's', 's', 'h', 1, 0, 0, 0};
+  box.insert(box.end(), system_id.begin(), system_id.end());
+  box.insert(box.end(), {0, 0, 0, static_cast<uint8_t>(key_ids.size())});
+  for (const ClearKeyId& id : key_ids) {
+    box.insert(box.end(), id.begin(), id.end());
+  }
+  box.insert(box.end(), {0, 0, 0, 0});
+  box[3] = static_cast<uint8_t>(box.size());
+  return box;
+}
+
+TEST(ClearKeyFormatTest, CencInitDataUsesCommonPsshKeyIdsOnly) {
+  constexpr ClearKeyId kCommon = {0x10, 0x77, 0xef, 0xec, 0xc0, 0xb2,
+                                  0x4d, 0x02, 0xac, 0xe3, 0x3c, 0x1e,
+                                  0x52, 0xe2, 0xfb, 0x4b};
+  constexpr ClearKeyId kWidevine = {0xed, 0xef, 0x8b, 0xa9, 0x79, 0xd6,
+                                    0x4a, 0xce, 0xa3, 0xc8, 0x27, 0xdc,
+                                    0xd5, 0x1d, 0x21, 0xed};
+  std::vector<uint8_t> init = PsshBox(kWidevine, {kKeyIdB});
+  const std::vector<uint8_t> common = PsshBox(kCommon, {kKeyIdA});
+  init.insert(init.end(), common.begin(), common.end());
+  const auto ids = ClearKeyIdsFromInitData(InitDataType::kCenc, init);
+  ASSERT_TRUE(ids.ok()) << ids.status();
+  ASSERT_EQ(ids->size(), 1U);
+  EXPECT_EQ((*ids)[0], kKeyIdA);
+
+  EXPECT_FALSE(ClearKeyIdsFromInitData(InitDataType::kCenc,
+                                       PsshBox(kWidevine, {kKeyIdB}))
+                   .ok());
+  init.resize(init.size() - 3);
+  EXPECT_FALSE(ClearKeyIdsFromInitData(InitDataType::kCenc, init).ok());
+}
+
+TEST(ClearKeyFormatTest, UnusableInitDataIsRejected) {
+  EXPECT_FALSE(
+      ClearKeyIdsFromInitData(InitDataType::kKeyIds, Bytes(R"({"kids":[]})"))
+          .ok());
+  EXPECT_FALSE(ClearKeyIdsFromInitData(InitDataType::kKeyIds,
+                                       Bytes(R"({"kids":["AAAA"]})"))
+                   .ok());
+  EXPECT_FALSE(
+      ClearKeyIdsFromInitData(InitDataType::kKeyIds, Bytes("not json")).ok());
+  EXPECT_EQ(ClearKeyIdsFromInitData(InitDataType::kSkd, Bytes("skd://x"))
+                .status()
+                .code(),
+            absl::StatusCode::kUnimplemented);
+}
+
+TEST(ClearKeyFormatTest, JwkSetLicencesYieldKeys) {
+  const auto keys = ParseClearKeyLicense(Bytes(kLicence));
+  ASSERT_TRUE(keys.ok()) << keys.status();
+  ASSERT_EQ(keys->size(), 1U);
+  EXPECT_EQ((*keys)[0].key_id, kKeyIdA);
+  const std::array<uint8_t, 16> expected = {0x76, 0xa6, 0xc6, 0x5c, 0x5e, 0xa7,
+                                            0x62, 0x04, 0x6b, 0xd7, 0x49, 0xa2,
+                                            0xe6, 0x32, 0xcc, 0xbb};
+  EXPECT_EQ((*keys)[0].key, expected);
+
+  EXPECT_FALSE(ParseClearKeyLicense(Bytes(R"({"keys":[]})")).ok());
+  EXPECT_FALSE(ParseClearKeyLicense(
+                   Bytes(R"({"keys":[{"kty":"RSA","kid":"p-YcNz4hkDPCEJH6Y)"
+                         R"(HvzuA","k":"dqbGXF6nYgRr10mi5jLMuw"}]})"))
+                   .ok());
+  EXPECT_FALSE(ParseClearKeyLicense(
+                   Bytes(R"({"keys":[{"kty":"oct","kid":"p-YcNz4hkDPCEJH6Y)"
+                         R"(HvzuA"}]})"))
+                   .ok());
+}
+
+struct Lifecycle {
+  Lifecycle() {
+    provider = std::make_shared<ToyProvider>();
+    backend = std::make_shared<ClearKeyBackend>(provider);
+    const AccessResult access =
+        KeySystemAccess::Request(std::string(kClearKeySystem),
+                                 {.init_data_types = {InitDataType::kKeyIds},
+                                  .session_types = {SessionType::kTemporary},
+                                  .content_types = {"video/mp4"}},
+                                 backend);
+    EXPECT_TRUE(access.Succeeded());
+    if (access.Succeeded()) {
+      keys.emplace(access.access->CreateMediaKeys());
+    }
+  }
+
+  MediaKeySession Open() {
+    SessionCreateResult created = keys->CreateSession(SessionType::kTemporary);
+    EXPECT_TRUE(created.Succeeded());
+    return *created.session;
+  }
+
+  std::shared_ptr<ToyProvider> provider;
+  std::shared_ptr<ClearKeyBackend> backend;
+  std::optional<MediaKeys> keys;
+};
+
+TEST(ClearKeyBackendTest, SessionLifecycleLoadsUsesAndReleasesKeys) {
+  Lifecycle f;
+  MediaKeySession session = f.Open();
+  std::optional<MessageEvent> message;
+  std::vector<KeyInformation> statuses;
+  session.SetMessageHandler(
+      [&message](const MessageEvent& event) { message = event; });
+  session.SetKeyStatusesHandler(
+      [&statuses](const std::vector<KeyInformation>& value) {
+        statuses = value;
+      });
+  std::optional<OperationResult> generated;
+  session.GenerateRequest(
+      InitDataType::kKeyIds, Bytes(R"({"kids":["p-YcNz4hkDPCEJH6YHvzuA"]})"),
+      [&generated](OperationResult result) { generated = std::move(result); });
+  ASSERT_TRUE(generated.has_value() && generated->Succeeded());
+  ASSERT_TRUE(message.has_value());
+  EXPECT_EQ(message->type, MessageType::kLicenseRequest);
+  EXPECT_EQ(std::string(message->message.begin(), message->message.end()),
+            R"({"kids":["p-YcNz4hkDPCEJH6YHvzuA"],"type":"temporary"})");
+  EXPECT_FALSE(f.backend->HasKey(kKeyIdA));
+
+  std::optional<OperationResult> updated;
+  session.Update(Bytes(kLicence), [&updated](OperationResult result) {
+    updated = std::move(result);
+  });
+  ASSERT_TRUE(updated.has_value() && updated->Succeeded());
+  ASSERT_EQ(statuses.size(), 1U);
+  EXPECT_EQ(statuses[0].status, KeyStatus::kUsable);
+  EXPECT_EQ(statuses[0].key_id,
+            std::vector<uint8_t>(kKeyIdA.begin(), kKeyIdA.end()));
+  EXPECT_TRUE(f.backend->HasKey(kKeyIdA));
+
+  ToyCipher reference(
+      std::array<uint8_t, 16>{0x76, 0xa6, 0xc6, 0x5c, 0x5e, 0xa7, 0x62, 0x04,
+                              0x6b, 0xd7, 0x49, 0xa2, 0xe6, 0x32, 0xcc, 0xbb});
+  const std::vector<uint8_t> plain = Pattern(48);
+  std::vector<uint8_t> sample = plain;
+  CtrEncryptRanges(reference, kIv, sample, {{8, 40}});
+  const auto info = Info(penumbra::EncryptionScheme::kCenc,
+                         {kIv.begin(), kIv.end()}, {{8, 40}});
+  ASSERT_TRUE(f.backend->Decrypt(info, sample).ok());
+  EXPECT_EQ(sample, plain);
+
+  std::optional<OperationResult> closed;
+  session.Close(
+      [&closed](OperationResult result) { closed = std::move(result); });
+  ASSERT_TRUE(closed.has_value() && closed->Succeeded());
+  EXPECT_FALSE(f.backend->HasKey(kKeyIdA));
+  EXPECT_EQ(f.backend->Decrypt(info, sample).code(),
+            absl::StatusCode::kNotFound);
+}
+
+TEST(ClearKeyBackendTest, KeysSharedBySessionsStayUntilTheLastCloses) {
+  const Lifecycle f;
+  std::vector<std::string> ids;
+  for (int index = 0; index < 2; ++index) {
+    const BackendSessionResult created =
+        f.backend->CreateSession(SessionType::kTemporary);
+    ASSERT_TRUE(created.Succeeded());
+    ids.push_back(created.session_id);
+    f.backend->Update(
+        created.session_id, Bytes(kLicence),
+        [](const std::vector<KeyInformation>&) {},
+        [](const OperationResult& result) { EXPECT_TRUE(result.Succeeded()); });
+  }
+  EXPECT_NE(ids[0], ids[1]);
+  f.backend->DestroySession(ids[0]);
+  EXPECT_TRUE(f.backend->HasKey(kKeyIdA));
+  f.backend->DestroySession(ids[1]);
+  EXPECT_FALSE(f.backend->HasKey(kKeyIdA));
+}
+
+TEST(ClearKeyBackendTest, BadLicencesAndMissingCryptoAreDrmErrors) {
+  Lifecycle f;
+  MediaKeySession session = f.Open();
+  session.SetMessageHandler([](const MessageEvent&) {});
+  session.GenerateRequest(InitDataType::kKeyIds,
+                          Bytes(R"({"kids":["p-YcNz4hkDPCEJH6YHvzuA"]})"),
+                          [](const OperationResult&) {});
+  std::optional<OperationResult> updated;
+  session.Update(
+      Bytes(R"({"keys":[{"kty":"oct"}]})"),
+      [&updated](OperationResult result) { updated = std::move(result); });
+  ASSERT_TRUE(updated.has_value());
+  ASSERT_FALSE(updated->Succeeded());
+  EXPECT_EQ(updated->error->code, base::ErrorCode::kDrmLicenseResponseInvalid);
+  EXPECT_EQ(updated->error->category, base::ErrorCategory::kDrm);
+  EXPECT_FALSE(f.backend->HasKey(kKeyIdA));
+
+  ClearKeyBackend without_crypto(nullptr);
+  const BackendSessionResult created =
+      without_crypto.CreateSession(SessionType::kTemporary);
+  ASSERT_TRUE(created.Succeeded());
+  std::optional<OperationResult> failed;
+  without_crypto.Update(
+      created.session_id, Bytes(kLicence),
+      [](const std::vector<KeyInformation>&) {},
+      [&failed](OperationResult result) { failed = std::move(result); });
+  ASSERT_TRUE(failed.has_value());
+  ASSERT_FALSE(failed->Succeeded());
+  EXPECT_EQ(failed->error->code, base::ErrorCode::kDrmConfigurationUnsupported);
+}
+
+TEST(ClearKeyBackendTest, GenerateRequestRejectsInitDataWithoutKeyIds) {
+  const Lifecycle f;
+  const BackendSessionResult created =
+      f.backend->CreateSession(SessionType::kTemporary);
+  ASSERT_TRUE(created.Succeeded());
+  bool messaged = false;
+  std::optional<OperationResult> result;
+  f.backend->GenerateRequest(
+      created.session_id, InitDataType::kKeyIds, Bytes(R"({"kids":[]})"),
+      [&messaged](const MessageEvent&) { messaged = true; },
+      [](const std::vector<KeyInformation>&) {},
+      [&result](OperationResult value) { result = std::move(value); });
+  ASSERT_TRUE(result.has_value());
+  EXPECT_FALSE(result->Succeeded());
+  EXPECT_EQ(result->error->code, base::ErrorCode::kDrmConfigurationUnsupported);
+  EXPECT_FALSE(messaged);
+  EXPECT_EQ(f.backend->GetKeySystem(), "org.w3.clearkey");
+}
+
+}
+}
