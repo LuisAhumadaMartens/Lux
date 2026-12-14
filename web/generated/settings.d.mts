@@ -25,6 +25,7 @@ export interface LuxSettingValues {
   "ads.interstitials.asset_list_timeout_ms": number;
   "ads.interstitials.enabled": boolean;
   "ads.interstitials.lookahead_ms": number;
+  "ads.interstitials.strategy": "in_place" | "second_pipeline";
   "ads.media.max_bitrate_kbps": number;
   "ads.media.preferred_delivery": "progressive" | "streaming" | "any";
   "ads.prefetch_lead_ms": number;

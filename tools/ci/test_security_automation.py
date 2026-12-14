@@ -302,6 +302,7 @@ class WorkflowTrustBoundaryTest(unittest.TestCase):
             ("ci.yml", "conformance-dashboard"):
                 "always() && github.event_name == 'push' && github.ref == 'refs/heads/main' && "
                 "needs.build.result != 'skipped'",
+            ("pages.yml", "dashboard"): "inputs.include-dashboard",
             ("fuzz-continuous.yml", "report"):
                 "always() && github.event_name == 'schedule' && "
                 "needs.fuzz.outputs.findings == 'true'",

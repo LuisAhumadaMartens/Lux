@@ -918,11 +918,13 @@ jobs:
     needs: changes
     if: needs.changes.outputs.site == 'true'
     permissions:
+      actions: read
       contents: read
     uses: ./.github/workflows/pages.yml
     with:
       include-cpp-reference: ${{ needs.changes.outputs.full_ci == 'true' && needs.changes.outputs.cpp_reference == 'true' }}
       include-engine: ${{ github.event_name != 'pull_request' }}
+      include-dashboard: ${{ github.event_name != 'pull_request' }}
 
   deploy:
     name: Deploy to GitHub Pages
