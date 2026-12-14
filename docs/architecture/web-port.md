@@ -166,9 +166,11 @@ posts.
   For the desktop H.264/AAC cases, run the same command with `LUX_BROWSER` set to `chromium`, `chrome`, `msedge`,
   `firefox` or `webkit`. Install the selected browser with `pnpm exec playwright install <browser>`.
   Set `LUX_MSE_TRACE_DIR` to retain a Playwright trace for each failing desktop MSE fixture.
-  The selected Playwright browser needs H.264/AAC MSE support. The six cases cover progressive MP4, HLS TS,
-  HLS fMP4, DASH, a Matroska file and an ADTS stream. The last two reach MSE only through the engine's own demuxers
-  and fragmented MP4 muxer, and the ADTS case buffers one audio track and no video. Each checks that the unmuted element calls `play()` during the trusted click, plays multiple
+  The selected Playwright browser needs H.264/AAC MSE support. The nine cases cover progressive MP4, HLS TS,
+  HLS fMP4, DASH, a Matroska file, an ADTS stream and packed MP3, AC-3 and E-AC-3 files. The last five reach MSE only
+  through the engine's own demuxers and fragmented MP4 muxer, and the audio cases buffer one audio track and no video.
+  The MP3, AC-3 and E-AC-3 cases are skipped in a browser whose `MediaSource` does not accept their fragmented MP4
+  type. Each checks that the unmuted element calls `play()` during the trusted click, plays multiple
   frames, buffers the expected tracks and reaches `ended` in both the element and Lux. The HLS TS case also checks
   that the browser's audio and video buffers retain the transport stream's relative timing. The adaptive clips are
   synthetic test patterns and a tone, with B-frames and the AAC priming frame ahead of the first picture. To
@@ -179,7 +181,7 @@ posts.
   Google APIs emulator with Chrome installed, unlock its screen, and make it the only device listed by `adb devices`.
   With `adb` on `PATH`, run the same command with `LUX_BROWSER=android-chrome`. The test forwards its fixture
   server's loopback port through ADB and uses a trusted tap on Play.
-  Real Safari runs the same four cases through `tools/site/scripts/mse-playback.safari.test.mjs`, which speaks
+  Real Safari runs the same cases through `tools/site/scripts/mse-playback.safari.test.mjs`, which speaks
   the W3C WebDriver protocol to `safaridriver` (`tools/site/scripts/webdriver.mjs`) and shares the fixtures and
   assertions in `mse-conformance.mjs` with the Playwright test. Enable automation once with
   `sudo safaridriver --enable`, then run
