@@ -1503,10 +1503,7 @@ jobs:
             echo "LUX_CLANG_CL=$compiler"
           } >> "$GITHUB_ENV"
       - name: Set up the MSVC x64 environment
-        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
-        with:
-          arch: x64
-          toolset: "14.52"
+        run: python tools/ci/msvc_env.py --arch x64 --toolset 14.52
       - name: Select the checked-out vcpkg
         run: |
           {
