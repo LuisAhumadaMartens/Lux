@@ -155,7 +155,6 @@ class Operation : public std::enable_shared_from_this<Operation> {
   }
 
   Attempt& CurrentAttempt() { return attempt_; }
-  base::SequencedTaskRunner& Runner() { return *state_->runner; }
   [[nodiscard]] bool Stale(int attempt_id) const {
     return state_->stopped || finished_ || attempt_id_ != attempt_id;
   }
@@ -311,8 +310,12 @@ class Operation : public std::enable_shared_from_this<Operation> {
 
 class AttemptCallbacks final : public penumbra::HttpTransportCallbacks {
  public:
-  AttemptCallbacks(std::shared_ptr<Operation> operation, int attempt_id)
-      : operation_(std::move(operation)), attempt_id_(attempt_id) {}
+  AttemptCallbacks(std::weak_ptr<Operation> operation,
+                   std::shared_ptr<base::SequencedTaskRunner> runner,
+                   int attempt_id)
+      : operation_(std::move(operation)),
+        runner_(std::move(runner)),
+        attempt_id_(attempt_id) {}
 
   absl::Status OnResponse(penumbra::HttpResponseHead head) override {
     Post([status = head.status, retry_after = fetch::ParseRetryAfter(
@@ -360,16 +363,17 @@ class AttemptCallbacks final : public penumbra::HttpTransportCallbacks {
  private:
   template <typename Step>
   void Post(Step step) {
-    operation_->Runner().PostTask([operation = operation_,
-                                   attempt_id = attempt_id_,
-                                   step = std::move(step)]() mutable {
-      if (!operation->Stale(attempt_id)) {
+    runner_->PostTask([weak_operation = operation_, attempt_id = attempt_id_,
+                       step = std::move(step)]() mutable {
+      const std::shared_ptr<Operation> operation = weak_operation.lock();
+      if (operation && !operation->Stale(attempt_id)) {
         step(*operation);
       }
     });
   }
 
-  std::shared_ptr<Operation> operation_;
+  std::weak_ptr<Operation> operation_;
+  std::shared_ptr<base::SequencedTaskRunner> runner_;
   int attempt_id_;
 };
 
@@ -387,8 +391,8 @@ void Operation::StartAttempt() {
   http.priority = penumbra::RequestPriority::kHigh;
   http.connect_timeout = state_->config.timeout;
   auto started = state_->transport->Start(
-      std::move(http),
-      std::make_shared<AttemptCallbacks>(shared_from_this(), attempt_id));
+      std::move(http), std::make_shared<AttemptCallbacks>(
+                           weak_from_this(), state_->runner, attempt_id));
   if (!started.ok()) {
     attempt_.transport_failed = true;
     EndAttempt();

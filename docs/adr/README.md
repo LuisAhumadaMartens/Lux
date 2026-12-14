@@ -64,5 +64,6 @@ Settled decisions. Open questions live in
 | [0056](0056-measure-the-link-calibrate-the-policy-and-let-one-window-own-forward-depth.md) | Measure the link, calibrate the policy, and let one window own forward depth | Accepted |
 | [0057](0057-play-the-webcodecs-path-through-the-reference-player.md) | Play the WebCodecs path through the reference player, with browser-backed decoders and sinks | Accepted |
 | [0058](0058-seek-the-element-before-clearing-buffers-that-do-not-hold-the-destination.md) | Seek the element before clearing its buffers when no old media holds the destination | Accepted |
+| [0059](0059-justify-each-dependency-against-an-internal-implementation.md) | Justify each dependency against an internal implementation, or as actively and continuously improved | Accepted |
 
 New ADRs start from [0000-template.md](0000-template.md).

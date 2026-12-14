@@ -1,6 +1,5 @@
 #include "penumbra/protocol/rtp_track_receiver.h"
 
-#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <optional>
