@@ -45,17 +45,40 @@ function fontFamilies(element) {
   return families.join(", ");
 }
 
-function* paragraphs(element) {
+function argbOf(colour) {
+  const [r, g, b, a] = colour ?? [0, 0, 0, 0];
+  return ((a << 24) | (r << 16) | (g << 8) | b) >>> 0;
+}
+
+function compositeOver(top, bottom) {
+  const topAlpha = top >>> 24;
+  const bottomWeight = Math.floor(((bottom >>> 24) * (255 - topAlpha)) / 255);
+  const alpha = topAlpha + bottomWeight;
+  if (alpha === 0) {
+    return 0;
+  }
+  let result = alpha << 24;
+  for (const shift of [0, 8, 16]) {
+    const channel = Math.floor(
+      (((top >>> shift) & 255) * topAlpha + ((bottom >>> shift) & 255) * bottomWeight + Math.floor(alpha / 2)) / alpha,
+    );
+    result |= Math.min(channel, 255) << shift;
+  }
+  return result >>> 0;
+}
+
+function* paragraphs(element, backdrop = 0) {
   if (element.kind === "p") {
-    yield element;
+    yield { paragraph: element, backdrop: compositeOver(argbOf(style(element, "backgroundColor")), backdrop) };
   } else {
+    const inner = element.kind === "region" ? 0 : compositeOver(argbOf(style(element, "backgroundColor")), backdrop);
     for (const child of element.contents ?? []) {
-      yield* paragraphs(child);
+      yield* paragraphs(child, inner);
     }
   }
 }
 
-function appendRuns(element, runs) {
+function appendRuns(element, runs, backdrop) {
   if (element.kind === "br") {
     runs.push({ key: "break", text: "" });
   } else if (element.text && style(element, "visibility") !== "hidden") {
@@ -68,15 +91,18 @@ function appendRuns(element, runs) {
     const argb = [a, r, g, b].map((channel) => channel.toString(16).padStart(2, "0")).join("");
     const families = fontFamilies(element);
     const font = families === monospaceSerif.join(", ") ? "" : ` font ${quote(families)}`;
-    const key = `text ${flags}${argb === "ffffffff" ? "" : ` ${argb}`}${font}`;
+    const fill = compositeOver(argbOf(style(element, "backgroundColor")), backdrop) >>> 0;
+    const background = fill >>> 24 === 0 ? "" : ` bg ${fill.toString(16).padStart(8, "0")}`;
+    const key = `text ${flags}${argb === "ffffffff" ? "" : ` ${argb}`}${background}${font}`;
     if (runs.at(-1)?.key === key) {
       runs.at(-1).text += element.text;
     } else {
       runs.push({ key, text: element.text });
     }
   }
+  const inner = element.kind === "span" ? compositeOver(argbOf(style(element, "backgroundColor")), backdrop) : backdrop;
   for (const child of element.contents ?? []) {
-    appendRuns(child, runs);
+    appendRuns(child, runs, inner);
   }
 }
 
@@ -116,9 +142,9 @@ function snapshot(isd) {
   for (const region of regions) {
     const mode = style(region, "writingMode");
     const orientation = ["tb", "tblr", "tbrl"].includes(mode) ? "v" : "h";
-    for (const paragraph of paragraphs(region)) {
+    for (const { paragraph, backdrop } of paragraphs(region)) {
       const runs = [];
-      appendRuns(paragraph, runs);
+      appendRuns(paragraph, runs, backdrop);
       const content = trimLineEnds(runs);
       if (content.length === 0) {
         continue;

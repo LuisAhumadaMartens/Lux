@@ -1077,6 +1077,61 @@ std::vector<Rect> CaptionBoxes(const DrawList& list) {
   return boxes;
 }
 
+TEST_F(ComposeTest, PaintsAuthoredRunBackgroundsInsteadOfTheScrim) {
+  auto cue = CaptionCue("Boxed");
+  cue.runs[0].has_background_color = true;
+  cue.runs[0].background_argb = 0xFF336699U;
+  const DrawList list = Captions({cue}, 500000);
+  const auto* fill = std::get_if<RoundedRectCommand>(list.Commands().data());
+  ASSERT_NE(fill, nullptr);
+  EXPECT_NEAR(fill->fill.red, 0x33 / 255.0F, 0.001F);
+  EXPECT_NEAR(fill->fill.green, 0x66 / 255.0F, 0.001F);
+  EXPECT_NEAR(fill->fill.blue, 0x99 / 255.0F, 0.001F);
+  EXPECT_FLOAT_EQ(fill->fill.alpha, 1.0F);
+  const auto* glyph = std::get_if<GlyphCommand>(&list.Commands()[1]);
+  ASSERT_NE(glyph, nullptr);
+  EXPECT_GE(fill->rect.x, 0.0F);
+  EXPECT_FLOAT_EQ(fill->radius, 0.0F);
+}
+
+TEST_F(ComposeTest, KeepsTheScrimWhenOnlySomeRunsHaveABackground) {
+  auto cue = CaptionCue("Plain");
+  umbra::player::StyledTextRun marked;
+  marked.text = " marked";
+  marked.has_background_color = true;
+  marked.background_argb = 0xFFFF0000U;
+  cue.runs.push_back(marked);
+  const DrawList list = Captions({cue}, 500000);
+  const auto boxes = CaptionBoxes(list);
+  ASSERT_EQ(boxes.size(), 2U);
+  const auto* scrim = std::get_if<RoundedRectCommand>(list.Commands().data());
+  const auto* run = std::get_if<RoundedRectCommand>(&list.Commands()[1]);
+  ASSERT_NE(scrim, nullptr);
+  ASSERT_NE(run, nullptr);
+  EXPECT_GT(scrim->radius, 0.0F);
+  EXPECT_FLOAT_EQ(run->fill.red, 1.0F);
+  EXPECT_GT(run->rect.x, scrim->rect.x);
+}
+
+TEST_F(ComposeTest, ViewerBackgroundPreferencesOverrideAuthoredBackgrounds) {
+  auto cue = CaptionCue("Boxed");
+  cue.runs[0].has_background_color = true;
+  cue.runs[0].background_argb = 0xFF336699U;
+  penumbra::CaptionPreferences preferences;
+  preferences.background_opacity = 0.5;
+  const DrawList list = RunCaptions({cue}, 500000, Size{480, 270}, preferences,
+                                    Rect{0, 0, 480, 270});
+  EXPECT_EQ(CaptionBoxes(list).size(), 1U);
+}
+
+TEST_F(ComposeTest, SkipsTransparentAuthoredBackgrounds) {
+  auto cue = CaptionCue("Clear");
+  cue.runs[0].has_background_color = true;
+  cue.runs[0].background_argb = 0U;
+  const DrawList list = Captions({cue}, 500000);
+  EXPECT_TRUE(CaptionBoxes(list).empty());
+}
+
 TEST_F(ComposeTest, VerticalImscExtentPreservesHorizontalFallback) {
   auto document = umbra::text::ParseTtml(
       "<tt><head><layout><region xml:id='r' tts:origin='5% 5%' "

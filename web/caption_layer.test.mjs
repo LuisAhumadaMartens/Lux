@@ -125,7 +125,7 @@ function axis(overrides = {}) {
 function run(text, overrides = {}) {
   return {
     text, voice: "", language: "", classes: [], bold: false, italic: false, underline: false,
-    font_family: null, font_size: 0, colour: null, ...overrides,
+    font_family: null, font_size: 0, colour: null, background: null, ...overrides,
   };
 }
 
@@ -347,6 +347,19 @@ test("a preference for the background colour overrides the background only", () 
   const span = cueNodes(layer)[0].children[0].children[0];
   assert.equal(span.style.getPropertyValue("background-color"), "rgb(16 32 48 / 0.5)");
   assert.equal(span.style.getPropertyValue("color"), spanBefore.style.getPropertyValue("color"));
+});
+
+test("an authored run background replaces the scrim unless a preference overrides it", () => {
+  const { layer } = makeLayer();
+  const author = [cue("1", "Hello", { runs: [run("Hello", { background: "#33669980" })] })];
+  layer.paint(documentOf(author));
+  const span = cueNodes(layer)[0].children[0].children[0];
+  assert.equal(span.style.getPropertyValue("background-color"), "rgb(51 102 153 / 0.5019607843137255)");
+  layer.paint(documentOf(author, {
+    preferences: { ...noPreferences, background_color: "#102030", background_opacity: 0.5 },
+  }));
+  const overridden = cueNodes(layer)[0].children[0].children[0];
+  assert.equal(overridden.style.getPropertyValue("background-color"), "rgb(16 32 48 / 0.5)");
 });
 
 test("an opacity preference alone keeps the author's colour", () => {

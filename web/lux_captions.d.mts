@@ -28,6 +28,7 @@ export interface LuxCaptionRun {
   readonly font_family: string | null;
   readonly font_size: number;
   readonly colour: string | null;
+  readonly background: string | null;
 }
 
 export interface LuxCaptionCue {

@@ -426,7 +426,9 @@ bool internal::TextTrackCueIdAllocator::MatchesCaption(const TextTrack& track,
         return left.text == right.text && left.italic == right.italic &&
                left.underline == right.underline &&
                left.has_foreground_color == right.has_foreground_color &&
-               left.foreground_argb == right.foreground_argb;
+               left.foreground_argb == right.foreground_argb &&
+               left.has_background_color == right.has_background_color &&
+               left.background_argb == right.background_argb;
       });
 }
 
