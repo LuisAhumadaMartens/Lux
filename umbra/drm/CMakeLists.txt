@@ -12,7 +12,8 @@ install(TARGETS umbra_drm EXPORT LuxTargets
 install(DIRECTORY include/ DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")
 
 add_library(umbra_drm_license STATIC
-  clear_key.cc license_exchange.cc license_wrapping.cc sample_decryption.cc)
+  clear_key.cc encrypted_events.cc license_exchange.cc license_wrapping.cc
+  sample_decryption.cc)
 add_library(umbra::drm_license ALIAS umbra_drm_license)
 target_include_directories(umbra_drm_license PUBLIC
   "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/internal_include>")

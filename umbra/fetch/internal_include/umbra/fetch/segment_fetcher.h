@@ -12,6 +12,7 @@
 #include "penumbra/interface/http_transport.h"
 #include "penumbra/interface/media_time.h"
 #include "umbra/base/task_runner.h"
+#include "umbra/base/tick_clock.h"
 #include "umbra/fetch/fetch_types.h"
 #include "umbra/manifest/presentation.h"
 
@@ -51,6 +52,7 @@ struct FetcherDependencies {
   std::shared_ptr<LoadPolicy> policy;
   std::shared_ptr<TransferTimingSink> timing;
   std::shared_ptr<IndexResolver> resolver;
+  const base::TickClock* clock = nullptr;
 };
 
 class SegmentFetcher {

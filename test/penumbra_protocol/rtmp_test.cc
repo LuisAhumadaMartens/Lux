@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <span>
 #include <string>
 #include <utility>
@@ -581,7 +582,8 @@ TEST(RtmpClientTest, FailsOnAnErrorResult) {
 TEST(RtmpClientTest, FailsOnABadCreateStreamResult) {
   for (const Amf0Value& bad :
        {Amf0Value::String("x"), Amf0Value::Number(0.0), Amf0Value::Number(-1.0),
-        Amf0Value::Number(1e12)}) {
+        Amf0Value::Number(1e12),
+        Amf0Value::Number(std::numeric_limits<double>::quiet_NaN())}) {
     Session session;
     session.Handshake();
     session.Feed(session.server.ConnectResult());

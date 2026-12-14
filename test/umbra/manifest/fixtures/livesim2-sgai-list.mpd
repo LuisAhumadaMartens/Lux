@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<MPD xmlns="urn:mpeg:dash:schema:mpd:2011" profiles="urn:mpeg:dash:profile:list:2024" type="list" minBufferTime="PT1S">
+  <Period id="1">
+    <ImportedMPD earliestResolutionTimeOffset="0">http://localhost:8899/vod/ads/train_ad/manifest.mpd</ImportedMPD>
+    <EventStream schemeIdUri="urn:mpeg:dash:event:callback:2015" value="1" timescale="1000">
+      <Event presentationTime="0" id="1">http://localhost:8899/sgai/beacon/train_ad/impression</Event>
+      <Event presentationTime="2500" id="2">http://localhost:8899/sgai/beacon/train_ad/firstQuartile</Event>
+      <Event presentationTime="5000" id="3">http://localhost:8899/sgai/beacon/train_ad/midpoint</Event>
+      <Event presentationTime="7500" id="4">http://localhost:8899/sgai/beacon/train_ad/thirdQuartile</Event>
+      <Event presentationTime="10000" id="5">http://localhost:8899/sgai/beacon/train_ad/complete</Event>
+      <RequestParam queryTemplate="sessionId=$query:sessionId$&amp;sid=$query:sid$&amp;break=$query:break$" useMPDUrlQuery="true" includeInRequests="callback"></RequestParam>
+    </EventStream>
+  </Period>
+  <Period id="2">
+    <ImportedMPD earliestResolutionTimeOffset="0">http://localhost:8899/vod/ads/gotland_runt_ad/manifest.mpd</ImportedMPD>
+    <EventStream schemeIdUri="urn:mpeg:dash:event:callback:2015" value="1" timescale="1000">
+      <Event presentationTime="0" id="6">http://localhost:8899/sgai/beacon/gotland_runt_ad/impression</Event>
+      <Event presentationTime="2500" id="7">http://localhost:8899/sgai/beacon/gotland_runt_ad/firstQuartile</Event>
+      <Event presentationTime="5000" id="8">http://localhost:8899/sgai/beacon/gotland_runt_ad/midpoint</Event>
+      <Event presentationTime="7500" id="9">http://localhost:8899/sgai/beacon/gotland_runt_ad/thirdQuartile</Event>
+      <Event presentationTime="10000" id="10">http://localhost:8899/sgai/beacon/gotland_runt_ad/complete</Event>
+      <RequestParam queryTemplate="sessionId=$query:sessionId$&amp;sid=$query:sid$&amp;break=$query:break$" useMPDUrlQuery="true" includeInRequests="callback"></RequestParam>
+    </EventStream>
+  </Period>
+  <EssentialProperty schemeIdUri="urn:mpeg:dash:urlparam:2025"></EssentialProperty>
+</MPD>
