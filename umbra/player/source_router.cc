@@ -369,13 +369,18 @@ class RoutedSource final : public pipeline::SampleSource {
         ReadManifest(detected->type);
         return;
       }
-      reader_->Release();
-      DiscoverSiblings();
+      std::shared_ptr<source::BufferedReader> shared_reader;
+      if (data_source_->Info().seekable) {
+        reader_->Release();
+        DiscoverSiblings();
+      } else {
+        shared_reader = reader_;
+      }
       auto created = pipeline::ProgressiveSource::Create(
           data_source_, runner_, redactor_,
           {.extension = resolved_.url.PathExtension(),
            .content_type = data_source_->Info().content_type},
-          {}, shared_from_this());
+          {}, shared_from_this(), std::move(shared_reader));
       if (!created.ok()) {
         Fail(created.status());
         return;

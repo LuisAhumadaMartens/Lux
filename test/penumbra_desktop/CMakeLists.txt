@@ -129,6 +129,17 @@ gtest_discover_tests(penumbra_desktop_file_test
   DISCOVERY_TIMEOUT 60
   PROPERTIES TIMEOUT 300)
 
+add_executable(penumbra_desktop_udp_test
+  rtp_packet_test.cc
+  udp_byte_stream_provider_test.cc)
+target_link_libraries(penumbra_desktop_udp_test PRIVATE
+  penumbra::desktop_udp umbra::source GTest::gtest_main)
+lux_target_options(penumbra_desktop_udp_test)
+gtest_discover_tests(penumbra_desktop_udp_test
+  TEST_PREFIX "penumbra_desktop_udp_test."
+  DISCOVERY_TIMEOUT 60
+  PROPERTIES TIMEOUT 300)
+
 find_package(CURL CONFIG REQUIRED)
 find_package(OpenSSL 3.5 REQUIRED)
 add_executable(penumbra_desktop_http_test
