@@ -134,6 +134,8 @@ follows Media3's extractors.
   and files that an own parser rejects, as described under [rejections](#rejections-and-platform-scope).
 - FLV is not in the v1 set. [ADR-0027](0027-protocol-scope-and-url-resolution.md) needs an own FLV parser for RTMP
   from M8, and it joins the own-parser set then. Until it does, FLV files play through libavformat on desktop only.
+  The own parser has landed (#371, [FLV demuxer](../architecture/flv-demuxer.md)); libavformat now only retries an
+  FLV file that the own parser rejects before its first sample.
 - Adaptive streaming never uses libavformat. HLS and DASH segments (MPEG-TS, fMP4/CMAF, WebM and packed audio)
   always go through the own parsers, because only they surface CENC, `emsg` and `prft` and allow fragment
   pass-through. HLS packed AC-3 and E-AC-3 (#108) reuse the MPEG-TS demuxer's sync-frame framing (#79).

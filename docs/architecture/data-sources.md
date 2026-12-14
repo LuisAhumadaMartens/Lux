@@ -54,7 +54,7 @@ web port registers only `http` and `https`.
    that points to the credential callback.
 3. Find the scheme's provider. A scheme without one fails with `NetworkSchemeUnsupported` (1004), whose message
    and context name the scheme and the platform (`ResolveOptions::platform`), for example
-   `rtmp://` on desktop before #231 registers a provider.
+   `rtsp://` on desktop before #232 registers a provider.
 4. Reject SubRip. `srt://` always selects the SRT provider. A `.srt` path over `http`, `https` or `file`
    is a SubRip subtitle file, valid only as a text track (#134), and fails with `SourceTypeUnsupported` (3002)
    and a message that points to text tracks. An explicit type hint skips this check, because an explicit
@@ -350,6 +350,47 @@ runs in the desktop port), RTCP, FEC, and the Windows desktop port (Windows buil
 integrators need the `com.apple.developer.networking.multicast` entitlement, which Apple grants on request, and the
 local-network privacy prompt applies to unicast LAN sources as well. Android needs the multicast lock while a
 multicast source plays. Both belong to the Android and Apple ports.
+
+## RTMP sources
+
+`RtmpByteStreamProvider` in `penumbra/desktop` (target `penumbra::desktop_rtmp`) is the desktop `ByteStreamProvider`
+for `rtmp://` and `rtmps://`, playback only. It runs the sans-I/O play client from `penumbra/protocol` (see
+[live protocol components](live-protocol-sources.md#rtmp-play-client)) on one worker thread and delivers the FLV that
+the client writes as a non-seekable `ByteStream` of `video/x-flv`. `SourceRouter` hands it to `ProgressiveSource`,
+which sniffs the FLV signature and picks the demuxer exactly as for a local file.
+
+| URL | Meaning |
+| --- | --- |
+| `rtmp://host/app/stream` | Play `stream` from application `app` on port 1935. |
+| `rtmps://host/app/stream` | The same over TLS on port 443. |
+| `rtmp://host:1936/app/a/b?token=1` | Another port. Everything after the application is the stream name, query included. |
+| `rtmp://[::1]/app/stream` | IPv6 hosts are written in brackets. |
+
+`Open` validates the URL and returns at once; resolution, connection, TLS and the RTMP handshake all run on the worker,
+so a refused connection, a failed certificate check or a missing stream arrives as `OnError`. `OnOpen` fires when the
+server confirms `NetStream.Play.Start`, which is also the end of the connect timeout.
+
+- **Timeout.** `DesktopPortOptions::rtmp_connect_timeout_ms` mirrors `network.rtmp.connect_timeout_ms` (default
+  10 s). One budget covers address lookup, the TCP connect, the TLS handshake, the RTMP handshake, `connect`,
+  `createStream` and `play`; it expires with `kDeadlineExceeded`. Once playback has started there is no timeout, because
+  a live stream can be silent. The Umbra settings store does not yet feed that port option, as for HTTP and UDP.
+- **Errors** map to status codes without echoing the URL: an unreachable host or a connection that closes before playback
+  is `kUnavailable`, `NetStream.Play.StreamNotFound` and `BadName` are `kNotFound`, `NetConnection.Connect.Rejected`
+  and `InvalidApp` are `kPermissionDenied`, and malformed server data is `kDataLoss`.
+- **Authentication.** RTMP has no standard credential exchange that the provider implements, so a request that carries a
+  credential, including `user:pass@` in the URL, fails with `kInvalidArgument` instead of sending it nowhere. Put a
+  token in the stream name's query, which servers such as nginx-rtmp and Wowza read.
+- **TLS and connecting.** Both `rtmp` and `rtmps` open their connection with libcurl in connect-only mode, the same
+  network stack as the HTTP transport ([ADR-0026](../adr/0026-network-stack-and-http-transport.md)), so address lookup, the TCP connect,
+  the TLS handshake, the certificate chain and host name (or IP address) checks, and the trust store behave exactly as for
+  `https`, with no TLS code of Lux's own and no new dependency or licence. `CurlTransportOptions::ca_bundle_path`
+  (`--ca-bundle`) replaces the bundle. There is no switch that turns verification off, and proxy environment variables are
+  ignored. The socket is then read and written through `curl_easy_recv` and `curl_easy_send`. A cancel during the connect
+  phase takes effect at libcurl's next progress callback, within about a second.
+- **Flow control.** `Pause` stops reading, so TCP back-pressure slows the server and nothing queues in memory. The
+  client still sends acknowledgements and ping replies.
+- **Statistics.** `RtmpByteStream::Statistics` reports the protocol counters (bytes, chunks, messages, tags,
+  acknowledgements), whether playback started and the bytes delivered.
 
 ## Follow-ups
 

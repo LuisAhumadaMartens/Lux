@@ -172,6 +172,7 @@ set(_installed_consumer_command
   "-DLUX_BUILD_UI=${LUX_BUILD_UI}"
   "-DLUX_BUILD_ADS=${LUX_BUILD_ADS}"
   "-DLUX_PORT=${LUX_PORT}"
+  "-DLUX_PLAYBACK_FIXTURE=${PROJECT_SOURCE_DIR}/test/fixtures/decode/h264_high_bframes.mp4"
   "-DLUX_LAYERING_ALLOWLIST=${PROJECT_SOURCE_DIR}/tools/layering/allowlist.json")
 add_test(NAME lux_installed_consumer
   COMMAND ${_installed_consumer_command}

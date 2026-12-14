@@ -1,5 +1,6 @@
 import argparse
 import pathlib
+import struct
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -40,6 +41,77 @@ def section(table, body):
     return content + crc32_mpeg(content)
 
 
+def flv_tag(tag_type, timestamp, payload):
+    size = len(payload)
+    header = bytes((tag_type,)) + size.to_bytes(3, "big")
+    header += (timestamp & 0xFFFFFF).to_bytes(3, "big") + bytes((timestamp >> 24,))
+    return header + b"\x00\x00\x00" + payload + (size + 11).to_bytes(4, "big")
+
+
+def amf_string(text):
+    return b"\x02" + len(text).to_bytes(2, "big") + text.encode()
+
+
+def amf_number(value):
+    return b"\x00" + struct.pack(">d", value)
+
+
+def amf_members(members):
+    body = b""
+    for name, value in members:
+        body += len(name).to_bytes(2, "big") + name.encode() + value
+    return body + b"\x00\x00\x09"
+
+
+def amf_strict_array(values):
+    return b"\x0a" + len(values).to_bytes(4, "big") + b"".join(amf_number(v) for v in values)
+
+
+def flv_seeds():
+    header = b"FLV\x01\x05\x00\x00\x00\x09\x00\x00\x00\x00"
+    keyframes = b"\x03" + amf_members(
+        [("times", amf_strict_array([0.0, 0.04])), ("filepositions", amf_strict_array([60.0, 90.0]))]
+    )
+    metadata = amf_string("onMetaData") + b"\x08\x00\x00\x00\x03" + amf_members(
+        [
+            ("duration", amf_number(0.08)),
+            ("width", amf_number(320.0)),
+            ("keyframes", keyframes),
+        ]
+    )
+    avcc = bytes.fromhex(
+        "01640028ffe1001b67640028acd940780227e5c044000003000400000300c03c60c65801"
+        "000668ebe3cb22c0fdf8f800"
+    )
+    avc_sequence = flv_tag(9, 0, b"\x17\x00\x00\x00\x00" + avcc)
+    nal = b"\x00\x00\x00\x08" + b"\x65" * 8
+    frames = b"".join(
+        flv_tag(9, index * 40, bytes((0x17 if index % 2 == 0 else 0x27, 1, 0, 0, 0)) + nal)
+        for index in range(4)
+    )
+    av1c = bytes.fromhex("81010c000a0b0000000cc4ff6736be4010")
+    av1 = b"".join(
+        (
+            flv_tag(9, 0, b"\x90av01" + av1c),
+            flv_tag(9, 0, b"\x91av01" + b"\x32\x04\x01\x02\x03\x04"),
+            flv_tag(9, 40, b"\xa1av01" + b"\x32\x04\x01\x02\x03\x04"),
+        )
+    )
+    mp3_frame = bytes((0xFF, 0xFB, 0x90, 0x64)) + bytes(413)
+    mp3 = b"".join(flv_tag(8, index * 26, b"\x2f" + mp3_frame) for index in range(3))
+    aac = flv_tag(8, 0, b"\xaf\x00\x11\x90") + b"".join(
+        flv_tag(8, index * 21, b"\xaf\x01" + bytes(8)) for index in range(4)
+    )
+    return {
+        "script_metadata": metadata,
+        "avc_keyframe_index": header + flv_tag(18, 0, metadata) + avc_sequence + frames,
+        "avc_tail_probe": header + avc_sequence + frames,
+        "enhanced_av1": b"FLV\x01\x01\x00\x00\x00\x09\x00\x00\x00\x00" + av1,
+        "mp3_audio": b"FLV\x01\x04\x00\x00\x00\x09\x00\x00\x00\x00" + mp3,
+        "aac_audio": b"FLV\x01\x04\x00\x00\x00\x09\x00\x00\x00\x00" + aac,
+    }
+
+
 def wrapped_demux(file_bytes, selector):
     header = bytes((selector,)) + b"AL82" + len(file_bytes).to_bytes(2, "little")
     return header + file_bytes + bytes((0, 1, 2, 3))
@@ -59,10 +131,14 @@ def main():
         ("mp4_demuxer_fuzzer", "progressive_seek", "progressive_faststart.mp4"),
         ("ts_demuxer_fuzzer", "h264_aac_seek", "h264_aac.ts"),
         ("mkv_demuxer_fuzzer", "webm_seek", "webm_vp9_opus.webm"),
+        ("flv_demuxer_fuzzer", "h264_aac_seek", "h264_aac.flv"),
     )
     for target, name, fixture in fixture_seeds:
         content = (FIXTURES / fixture).read_bytes()
         write(output / target / "corpus" / name, wrapped_demux(content, 0x20))
+
+    for name, content in flv_seeds().items():
+        write(output / "flv_demuxer_fuzzer" / "corpus" / name, wrapped_demux(content, 0x20))
 
     pssh = bytes.fromhex(
         "010000001077efecc0b24d02ace33c1e52e2fb4b"
