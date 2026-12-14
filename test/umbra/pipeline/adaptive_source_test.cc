@@ -30,6 +30,7 @@
 #include "fake_port.h"
 #include "gtest/gtest.h"
 #include "mp4_builder.h"
+#include "penumbra/interface/crypto_provider.h"
 #include "penumbra/interface/encoded_sample.h"
 #include "penumbra/interface/evidence.h"
 #include "penumbra/interface/http_transport.h"
@@ -2747,6 +2748,81 @@ DiscontinuityPlayback PlayDiscontinuousHls(
   runner->PostTask([&source] { source->Close(); });
   environment.RunUntilIdle();
   return result;
+}
+
+class PassThroughAesDecryptor final : public penumbra::Aes128CbcDecryptor {
+ public:
+  penumbra::CryptoResult Update(
+      std::span<const std::uint8_t> ciphertext) override {
+    return {.bytes =
+                std::vector<std::uint8_t>(ciphertext.begin(), ciphertext.end()),
+            .ok = true};
+  }
+  penumbra::CryptoResult Finalize() override {
+    return {.bytes = {}, .ok = true};
+  }
+};
+
+class RecordingCryptoProvider final : public penumbra::CryptoProvider {
+ public:
+  std::unique_ptr<penumbra::Aes128CbcDecryptor> CreateAes128CbcDecryptor(
+      std::span<const std::uint8_t> key,
+      std::span<const std::uint8_t> iv) override {
+    keys.emplace_back(key.begin(), key.end());
+    ivs.emplace_back(iv.begin(), iv.end());
+    return std::make_unique<PassThroughAesDecryptor>();
+  }
+  std::vector<std::vector<std::uint8_t>> keys;
+  std::vector<std::vector<std::uint8_t>> ivs;
+};
+
+TEST(AdaptiveSourceTest, HlsAes128SegmentsUseTheConfiguredCryptoProvider) {
+  base::TestTaskEnvironment environment;
+  AdaptiveSourceConfig config = MakeConfig(environment);
+  manifest::HlsParserOptions options;
+  options.base_uri = "https://cdn.example/index.m3u8";
+  auto parsed = manifest::ParseHlsPlaylist(
+      "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:2\n"
+      "#EXT-X-MEDIA-SEQUENCE:7\n"
+      "#EXT-X-KEY:METHOD=AES-128,URI=\"media.key\"\n"
+      "#EXTINF:2,\npart0.ts\n#EXT-X-ENDLIST\n",
+      options);
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  config.presentation =
+      std::make_shared<const manifest::Presentation>(*std::move(parsed));
+  auto transport = std::make_shared<SegmentBodyTransport>();
+  const std::vector<uint8_t> key(16, 0x5a);
+  transport->bodies["https://cdn.example/media.key"] = key;
+  transport->bodies["https://cdn.example/part0.ts"] =
+      ReadFixture("h264_aac.ts");
+  config.transport = transport;
+  auto crypto = std::make_shared<RecordingCryptoProvider>();
+  config.crypto = crypto;
+  auto runner = config.runner;
+  auto created = AdaptiveSource::Create(std::move(config));
+  ASSERT_TRUE(created.ok()) << created.status();
+  auto source = std::move(*created);
+  auto sink = std::make_shared<RecordingSink>();
+  runner->PostTask([&source, sink] { source->Open(sink); });
+  environment.RunUntilIdle();
+  for (int round = 0; round < 8; ++round) {
+    transport->Pump();
+    environment.RunUntilIdle();
+    runner->PostTask([&source] {
+      source->RequestSamples(1, 1, std::numeric_limits<size_t>::max());
+    });
+    environment.RunUntilIdle();
+  }
+
+  EXPECT_TRUE(sink->opened);
+  EXPECT_EQ(sink->samples.size(), 50U);
+  ASSERT_EQ(crypto->keys.size(), 1U);
+  EXPECT_EQ(crypto->keys[0], key);
+  std::vector<std::uint8_t> iv(16, 0);
+  iv[15] = 7;
+  EXPECT_EQ(crypto->ivs[0], iv);
+  runner->PostTask([&source] { source->Close(); });
+  environment.RunUntilIdle();
 }
 
 TEST(AdaptiveSourceTest, HlsPlaysAcrossATimestampBaseDiscontinuity) {
