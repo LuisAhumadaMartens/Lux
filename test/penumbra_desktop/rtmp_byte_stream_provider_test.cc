@@ -20,6 +20,7 @@
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
+#include <csignal>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -364,8 +365,13 @@ class TestServer {
       return;
     }
     client_fd_ = client;
+#ifdef SO_NOSIGPIPE
     const int on = 1;
     setsockopt(client, SOL_SOCKET, SO_NOSIGPIPE, &on, sizeof(on));
+#else
+    constexpr int kSigPipe = 13;
+    static_cast<void>(std::signal(kSigPipe, SIG_IGN));
+#endif
     std::unique_ptr<ServerIo> io;
     SSL* ssl = nullptr;
     if (tls_ != nullptr) {
