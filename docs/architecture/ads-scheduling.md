@@ -85,6 +85,48 @@ default is 5000 ms and the range is 1000–30000 ms. The fetch, the pipeline
 strategy for playing the assets and the player integration are not part of the
 parser; they follow the interstitial playback design.
 
+## SCTE-35 signals in DASH
+
+DASH carries SCTE-35 splice signals in `EventStream` elements and in `emsg` boxes. `umbra/manifest/scte35.h`
+reads them into one list of ad breaks, so providers see the same `AdBreak` records as for HLS date ranges.
+
+| Carriage | Scheme | Payload |
+|----------|--------|---------|
+| `EventStream` | `urn:scte:scte35:2014:xml+bin` | `Signal/Binary` holding a base64 `splice_info_section` |
+| `EventStream` | `urn:scte:scte35:2013:xml` | `SpliceInfoSection` with `SpliceInsert` or `SegmentationDescriptor` attributes |
+| `EventStream` | `urn:scte:scte35:2013:bin` | the base64 `splice_info_section` as event text |
+| `emsg` | `urn:scte:scte35:2013:bin` | the binary `splice_info_section` |
+
+`ParseScte35Section` checks the table identifier, the section length, the protocol version and the CRC-32, then
+reads `splice_insert` commands and the segmentation descriptors of `time_signal` commands. Encrypted sections and
+commands of unbounded length are rejected. Other commands carry no break and yield no signal.
+
+A signal is one of three kinds:
+
+- A break start: a `splice_insert` with `out_of_network_indicator` set, or a segmentation descriptor of type
+  0x22, 0x30, 0x32, 0x34, 0x36, 0x38, 0x3A or 0x44. The break duration or segmentation duration is kept in
+  90 kHz ticks converted to microseconds.
+- A break end: a `splice_insert` without the indicator, or the matching end types 0x23, 0x31, 0x33, 0x35, 0x37,
+  0x39, 0x3B and 0x45.
+- A cancel: `splice_event_cancel_indicator` or `segmentation_event_cancel_indicator`.
+
+The splice time inside the message is not used. The DASH timeline already places the event, so the start of the
+break is the `EventStream` `presentationTime` (with the stream offset and Period start applied) or the `emsg`
+presentation time. `AdBreaksFromScte35` turns the signals into breaks:
+
+- The identifier is `scte35-<event id>`. A repeated start with the same identifier is dropped, which is the usual
+  case when a live stream repeats the message in every segment.
+- The duration is the event duration when the event carries one, otherwise the signal duration.
+- A start without a duration stays open until an end signal. The end closes the open break with the same event
+  identifier, or the latest open break that started before it. An end with no open break is ignored.
+- A cancel removes the break with that identifier.
+
+A payload that fails to parse is skipped and the manifest is still accepted, so a stream with broken ad signalling
+plays its content. Events whose scheme is not an SCTE-35 scheme keep their earlier behaviour of becoming plain
+breaks with the event identifier. The `scte35_fuzzer` target covers the binary parser and the pairing, and the
+DASH MPD fuzzer corpus holds an MPD with both XML schemes. Wiring `emsg` boxes from the demuxer into the player,
+the Alternative MPD Replace event and the callback event beacons are not part of this change.
+
 The scheduler is deterministic: callers pass media-clock times into content
 notifications and `Tick()`. No wall clock or platform header is used.
 

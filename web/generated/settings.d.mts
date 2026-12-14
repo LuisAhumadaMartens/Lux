@@ -79,6 +79,9 @@ export interface LuxSettingValues {
   "hls.keys.allow_insecure_key_uri": boolean;
   "hls.live.stale_playlist_failover": boolean;
   "hls.live.start_offset_ms": number;
+  "hls.ll.blocking_reload": boolean;
+  "hls.ll.blocking_reload_timeout_factor": number;
+  "hls.ll.delta_updates": boolean;
   "hls.parser.strict": boolean;
   "live.catchup.max_rate_percent": number;
   "live.catchup.min_rate_percent": number;

@@ -170,7 +170,8 @@ except `docs/cpp-features.md` (the C++ probes read it), top-level `*.md`, any `R
 project `tools/site/**` and the prose-check configuration (`.typos.toml`, `.typos-adr.toml`, `.vale.ini`,
 `tools/vale/**`). The
 documentation site and prose jobs run when any changed path is Markdown, `docs/**`, `tools/site/**`, prose-check
-configuration, a public header under a layer's `include/` directory, `settings/**`, `.github/workflows/**` or
+configuration, a public header under a layer's `include/` directory, a TypeScript declaration under `web/`,
+`settings/**`, `.github/workflows/**` or
 `tools/ci/**` ([ADR-0022](adr/0022-documentation-site-and-api-reference.md)). An empty or unavailable diff selects every path category. Pull requests compare against their
 base branch. Renames classify both the deleted and added paths;
 NUL-delimited Git output preserves literal Unicode, tab and newline filenames.

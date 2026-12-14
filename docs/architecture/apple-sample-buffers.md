@@ -11,6 +11,8 @@ into Core Media types and nothing else. It owns no renderer, queue or clock, and
 |----------|---------|
 | `CreateVideoFormatDescription` | Builds a `CMVideoFormatDescription` from a video `StreamInfo`. |
 | `CreateVideoSampleBuffer` | Wraps one `EncodedSample` in a ready `CMSampleBuffer`. |
+| `CreateAudioFormatDescription` | Builds a `CMAudioFormatDescription` from an audio `StreamInfo` (AAC, AC-3, E-AC-3). |
+| `CreateAudioSampleBuffer` | Wraps one compressed audio `EncodedSample` as a one-packet `CMSampleBuffer`. |
 | `ToCoreMediaTime`, `FromCoreMediaTime` | Convert `MediaTime` and `Timestamp` to and from `CMTime`. |
 
 ## Format descriptions
@@ -48,6 +50,10 @@ A sample buffer holds one sample. Its timing entry carries the duration, present
   the 90 kHz and 1001/30000 bases. Otherwise it is rounded to a microsecond. `MediaTime` always uses a microsecond
   timescale and rounds to the nearest microsecond on the way back.
 
+## Audio
+
+[Apple audio](apple-audio.md) describes the audio conversions, the renderer output, and the audio session.
+
 ## Tests
 
 `penumbra_apple_core_media_test` runs the conversions against the H.264, HEVC and AV1 clips in
@@ -68,4 +74,4 @@ ctest --test-dir build/apple -R penumbra_apple_core_media_test
 
 The renderer, the enqueue loop with back-pressure, seek tickets, error mapping, decoder-session recovery and the
 software fallback for AV1 remain in [#204](https://github.com/LuisAhumadaMartens/lux/issues/204). The audio path
-is [#205](https://github.com/LuisAhumadaMartens/lux/issues/205).
+is [#205](https://github.com/LuisAhumadaMartens/lux/issues/205), described in [Apple audio](apple-audio.md).

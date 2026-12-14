@@ -89,14 +89,21 @@ CENC sample encryption parsing in the MP4 demuxer (#236) then took the single-th
 the gzip limit of 1000000 and the Brotli limit of 755000. The gzip limits were raised to 1010000 and the Brotli limits
 to 765000, about 1% above the larger measurements.
 
+The features merged after that (the PNG decoder stub, WebVTT style blocks and cue boxes, the ads timeline and
+interstitial parsing, trace instrumentation, SRT URL options and the Apple audio settings) took the single-threaded module
+to 2675101 raw, 1024308 gzip and 768755 Brotli bytes and the threaded module to 2680578 raw, 1023083 gzip and 769663
+Brotli bytes on the Linux job, so every pull request failed the size check while `main` itself was over the limits. Later
+merges (SCTE-35 parsing, RTP packets) grew the modules further. The raw, gzip and Brotli limits were raised about 3% above
+those measurements to leave room for the merges that were already queued; later reductions should lower them again.
+
 | Build | Artefact | Linux CI measurement | Limit |
 |---|---|---:|---:|
-| Single-threaded | WASM raw | 2584594 | 2643200 |
-| Single-threaded | WASM gzip | 1001797 | 1010000 |
-| Threaded | WASM raw | 2589517 | 2650000 |
-| Threaded | WASM gzip | 1000311 | 1010000 |
-| Single-threaded | WASM Brotli | 756682 | 765000 |
-| Threaded | WASM Brotli | 757931 | 765000 |
+| Single-threaded | WASM raw | 2675101 | 2760000 |
+| Single-threaded | WASM gzip | 1024308 | 1055000 |
+| Threaded | WASM raw | 2680578 | 2765000 |
+| Threaded | WASM gzip | 1023083 | 1055000 |
+| Single-threaded | WASM Brotli | 768755 | 793000 |
+| Threaded | WASM Brotli | 769663 | 793000 |
 
 The WASM job also publishes `wasm-startup-report`, which measures both bundles in headless Chromium.
 On pull requests, the debug build and conformance suites run when the changed paths select WASM and the
