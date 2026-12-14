@@ -171,6 +171,27 @@
       ]
     },
     {
+      "name": "RTSP messages, SDP and authentication challenges",
+      "sources": [
+        "penumbra/protocol/rtsp_auth.cc",
+        "penumbra/protocol/rtsp_client.cc",
+        "penumbra/protocol/rtsp_message.cc",
+        "penumbra/protocol/sdp.cc"
+      ],
+      "targets": [
+        "rtsp_message_fuzzer"
+      ]
+    },
+    {
+      "name": "RTP depacketisers",
+      "sources": [
+        "penumbra/protocol/rtp_depacketiser.cc"
+      ],
+      "targets": [
+        "rtp_depacketiser_fuzzer"
+      ]
+    },
+    {
       "name": "RTP packets and RTCP compound packets",
       "sources": [
         "penumbra/protocol/rtp_packet.cc"
