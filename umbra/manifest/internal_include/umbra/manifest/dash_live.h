@@ -37,7 +37,8 @@ void ResolveDashUtcOffset(const Presentation& presentation,
                           std::function<absl::Time()> wall_clock,
                           std::string fallback_url, DashUtcSource source,
                           std::string manifest_url,
-                          DashUtcTimingCallback callback);
+                          DashUtcTimingCallback callback,
+                          absl::Duration connect_timeout = absl::Seconds(10));
 
 struct DashAvailabilityWindow {
   penumbra::MediaTime start;
@@ -75,6 +76,7 @@ struct DashMpdRefresherConfig {
   std::shared_ptr<penumbra::HttpTransport> transport;
   std::shared_ptr<base::SequencedTaskRunner> runner;
   std::size_t max_mpd_bytes = kDefaultDashMpdMaxBytes;
+  absl::Duration connect_timeout = absl::Seconds(10);
   std::optional<DashRefreshCmcd> cmcd;
   std::function<void(absl::StatusOr<DashMpdRefreshUpdate>)> on_update;
 };
