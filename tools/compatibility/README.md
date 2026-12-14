@@ -52,7 +52,8 @@ python3 tools/compatibility/dashboard.py collect --junit debug.xml --commit <sha
   --interface-header penumbra/interface/include/penumbra/interface/interface.h \
   --manifest test/conformance/manifest.yaml --output results/linux.json
 python3 tools/compatibility/dashboard.py convert-web --report chromium.json --created 2026-12-13T10:00:00Z --output results/web.json
-python3 tools/compatibility/dashboard.py build --results results --output dashboard
+python3 tools/compatibility/dashboard.py archive --results results --previous previous-history --output history
+python3 tools/compatibility/dashboard.py build --results history --output dashboard
 python3 tools/compatibility/dashboard.py gate --results results --require Linux --require macOS
 python3 tools/compatibility/dashboard.py drift --results results
 ```
@@ -61,6 +62,11 @@ The platform name must be one of the names in `matrix.json`. Case names choose t
 case, `penumbra_conformance.` and `penumbra_desktop_conformance` are port cases, and `umbra_api_conformance_tests.`
 is an API case. Other tests are ignored. `skipped` covers a case that did not run, and `unavailable` covers an
 unreachable input such as a browser that did not start; neither counts as a pass.
+
+`archive` merges the results of a run into a history directory with one file per commit and keeps the newest 50
+commits, or the number given with `--keep`. A result for the same commit, platform, suite and environment replaces the
+older one, so a rerun overwrites its earlier attempt. `--previous` is optional, and a missing directory starts a new
+history. In CI the history travels between `main` runs as the `conformance-history` artefact.
 
 `dashboard.py build` writes `index.html` and `dashboard.json`. `gate` prints each failed case on a tier 1 or tier 2
 platform and exits with status 1. Failures on other platforms are shown but do not block.

@@ -331,6 +331,24 @@ class FeatureTest(unittest.TestCase):
             results.validate(result, results.platform_names(self.matrix))
 
 
+class ArchiveTest(unittest.TestCase):
+    def test_current_results_replace_a_rerun_of_the_same_commit(self):
+        old = make_result("Linux", statuses=(("case.one", "failed"),),
+                          environment={"os": "ubuntu", "toolchain": "GCC 15"})
+        new = make_result("Linux", statuses=(("case.one", "passed"),),
+                          environment={"os": "ubuntu", "toolchain": "GCC 15"})
+        kept = dashboard.archive([old], [new], 50)
+        self.assertEqual(kept[COMMIT_A][0]["cases"][0]["status"], "passed")
+
+    def test_only_the_newest_commits_are_kept(self):
+        commits = [f"{index:x}" * 40 for index in range(1, 5)]
+        previous = [make_result(commit=commit, created=f"2026-12-1{index}T10:00:00Z")
+                    for index, commit in enumerate(commits[:3])]
+        current = [make_result(commit=commits[3], created="2026-12-13T10:00:00Z")]
+        kept = dashboard.archive(previous, current, 2)
+        self.assertEqual(list(kept), [commits[3], commits[2]])
+
+
 class CommandLineTest(unittest.TestCase):
     def test_collect_build_and_gate_end_to_end(self):
         directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
@@ -364,6 +382,32 @@ class CommandLineTest(unittest.TestCase):
                     case["status"] = "failed"
         collected.write_text(json.dumps(failing), encoding="utf-8")
         self.assertEqual(dashboard.main(["drift", "--results", str(directory / "in")]), 1)
+
+    def test_archive_carries_history_into_the_dashboard(self):
+        directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        dashboard.write_json(directory / "previous" / f"{COMMIT_B}.json",
+                             [make_result(commit=COMMIT_B, created="2026-12-12T10:00:00Z")])
+        dashboard.write_json(directory / "current" / "macos.json", [make_result()])
+        history = directory / "history"
+        dashboard.write_json(history / f"{'c' * 40}.json", [make_result(commit="c" * 40)])
+        self.assertEqual(dashboard.main([
+            "archive", "--results", str(directory / "current"), "--previous", str(directory / "previous"),
+            "--output", str(history)]), 0)
+        self.assertEqual(sorted(path.name for path in history.iterdir()),
+                         [f"{COMMIT_A}.json", f"{COMMIT_B}.json"])
+        self.assertEqual(dashboard.main(["build", "--results", str(history), "--output", str(directory / "site")]), 0)
+        model = json.loads((directory / "site" / "dashboard.json").read_text(encoding="utf-8"))
+        self.assertEqual([row["commit"] for row in model["history"]], [COMMIT_A, COMMIT_B])
+
+    def test_archive_without_previous_history_keeps_the_current_run(self):
+        directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        dashboard.write_json(directory / "current" / "macos.json", [make_result()])
+        self.assertEqual(dashboard.main([
+            "archive", "--results", str(directory / "current"), "--previous", str(directory / "missing"),
+            "--output", str(directory / "history")]), 0)
+        self.assertTrue((directory / "history" / f"{COMMIT_A}.json").is_file())
+        self.assertEqual(dashboard.main([
+            "archive", "--results", str(directory / "empty"), "--output", str(directory / "other")]), 1)
 
     def test_bad_inputs_report_an_error(self):
         directory = Path(self.enterContext(tempfile.TemporaryDirectory()))

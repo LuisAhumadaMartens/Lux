@@ -203,6 +203,11 @@ def platform_names(matrix):
     return {platform["name"] for platform in matrix["platforms"]}
 
 
+def result_identity(result):
+    return (result["commit"], result["platform"], result["suite"],
+            json.dumps(result["environment"], sort_keys=True))
+
+
 def load_results(root, platforms):
     results = []
     seen = set()
@@ -214,8 +219,7 @@ def load_results(root, platforms):
                 validate(result, platforms)
             except ResultError as error:
                 raise ResultError(f"{path}: {error}") from error
-            identity = (result["commit"], result["platform"], result["suite"],
-                        json.dumps(result["environment"], sort_keys=True))
+            identity = result_identity(result)
             if identity in seen:
                 raise ResultError(f"{path}: duplicate result for {identity[1]} {identity[2]} at {identity[0]}")
             seen.add(identity)

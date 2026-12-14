@@ -95,6 +95,19 @@ class WorkflowTest(unittest.TestCase):
                 if step.get("uses", "").startswith("actions/checkout@"):
                     self.assertEqual(step["with"]["persist-credentials"], "false")
 
+    def test_conformance_dashboard_keeps_history_with_read_only_access(self):
+        job = self.workflow["jobs"]["conformance-dashboard"]
+        self.assertEqual(job["permissions"], {"actions": "read", "contents": "read"})
+        names = [step["name"] for step in job["steps"]]
+        self.assertLess(names.index("Gather the results"), names.index("Download the previous history"))
+        self.assertLess(names.index("Download the previous history"), names.index("Add this commit to the history"))
+        self.assertLess(names.index("Add this commit to the history"), names.index("Build the dashboard"))
+        steps = {step["name"]: step for step in job["steps"]}
+        self.assertIn("select(.workflow_run.head_branch == \\\"main\\\")",
+                      steps["Download the previous history"]["run"])
+        self.assertEqual(steps["Upload the history"]["with"]["name"], "conformance-history")
+        self.assertIn('--results "$RUNNER_TEMP/history"', steps["Build the dashboard"]["run"])
+
     def test_ci_installs_pinned_parser_and_runs_regressions(self):
         steps = self.workflow["jobs"]["actionlint"]["steps"]
         commands = [step.get("run", "") for step in steps]
