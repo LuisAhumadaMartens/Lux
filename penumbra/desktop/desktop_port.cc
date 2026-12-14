@@ -49,6 +49,7 @@
 #include "penumbra/desktop/video/gpu_presenter.h"
 #include "penumbra/desktop/video/hardware_decode.h"
 #include "penumbra/desktop/video/headless_video_sink.h"
+#include "penumbra/desktop/video/overlay_frame.h"
 #include "penumbra/desktop/video/presenter.h"
 #include "penumbra/desktop/video/presenter_factory.h"
 #include "penumbra/desktop/video/presenter_selection.h"
