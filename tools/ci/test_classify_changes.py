@@ -269,6 +269,7 @@ class ClassifyChangesTest(unittest.TestCase):
             "umbra/README.md", ".github/pull_request_template.md",
             "umbra/base/include/umbra/base/base.h",
             "penumbra/interface/include/penumbra/interface/port_types.h",
+            "web/lux.d.ts", "web/lux_ui.d.mts", "web/generated/settings.d.mts",
         ]
         other = [
             "umbra/base/base.cc",
@@ -276,7 +277,7 @@ class ClassifyChangesTest(unittest.TestCase):
             "CMakeLists.txt", "cmake/triplets/x64-linux.cmake", "vcpkg.json",
             "test/sanitizers/canary.cc", "test/build/public_header_cxx23/"
             "umbra/fixture/cxx23_only.h", "LICENSE", ".github/labels.yml",
-            "tools/errors/generate.py",
+            "tools/errors/generate.py", "web/lux.mjs", "tools/web/types/positive.ts",
         ]
         for path in site:
             with self.subTest(path=path):

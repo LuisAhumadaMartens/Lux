@@ -1105,6 +1105,19 @@ class PagesWorkflowTest(unittest.TestCase):
         self.assertLess(names.index("Build the C++ API reference"),
                         names.index("Assemble the Pages artefact"))
 
+    def test_typescript_reference_is_built_and_published_under_its_route(self):
+        steps = self.workflow["jobs"]["site"]["steps"]
+        names = [step["name"] for step in steps]
+        build = steps[names.index("Build the TypeScript API reference")]
+        self.assertNotIn("if", build)
+        self.assertIn('pnpm run build:typescript-api "$RUNNER_TEMP/api/typescript"', build["run"])
+        assemble = steps[names.index("Assemble the Pages artefact")]
+        self.assertIn('--subtree "api/typescript=$RUNNER_TEMP/api/typescript"', assemble["run"])
+        self.assertLess(names.index("Install site dependencies from the lockfile"),
+                        names.index("Build the TypeScript API reference"))
+        self.assertLess(names.index("Build the TypeScript API reference"),
+                        names.index("Assemble the Pages artefact"))
+
     def test_external_links_run_on_schedule_or_explicit_request(self):
         job = self.workflow["jobs"]["external-links"]
         self.assertEqual(job["needs"], "site")
