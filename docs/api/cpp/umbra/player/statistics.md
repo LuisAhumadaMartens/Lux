@@ -54,6 +54,15 @@ Height of the tallest rendition that the lowest height limit admits at the last 
 \var umbra::player::UnstableDebugStatistics::rendition_cap_reason
 The limit that sets `rendition_cap_height`: the display box, a decoder overload or `abr.max_height`. Equal heights are attributed to the display first, then the overload. Absent with `rendition_cap_height`; unstable diagnostic value.
 
+\var umbra::player::UnstableDebugStatistics::live_target_latency_ms
+The effective live target latency in milliseconds, after the manifest signals and the `live.*` settings are combined. Absent for non-live playback and after a new load; unstable diagnostic value.
+
+\var umbra::player::UnstableDebugStatistics::live_min_latency_ms
+The lower bound of the live latency band in milliseconds that the catch-up controller keeps the playhead inside. Absent with `live_target_latency_ms`; unstable diagnostic value.
+
+\var umbra::player::UnstableDebugStatistics::live_max_latency_ms
+The upper bound of the live latency band in milliseconds. Absent with `live_target_latency_ms`; unstable diagnostic value.
+
 \var umbra::player::StatisticsSnapshot::unstable_debug
 Absent unless a caller explicitly requests the unstable debug extension.
 

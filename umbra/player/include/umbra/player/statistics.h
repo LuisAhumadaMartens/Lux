@@ -38,6 +38,12 @@ struct UnstableDebugStatistics {
       .value = std::nullopt, .stability = MetricStability::kUnstable};
   Statistic<RenditionCapReason> rendition_cap_reason{
       .value = std::nullopt, .stability = MetricStability::kUnstable};
+  Statistic<std::int64_t> live_target_latency_ms{
+      .value = std::nullopt, .stability = MetricStability::kUnstable};
+  Statistic<std::int64_t> live_min_latency_ms{
+      .value = std::nullopt, .stability = MetricStability::kUnstable};
+  Statistic<std::int64_t> live_max_latency_ms{
+      .value = std::nullopt, .stability = MetricStability::kUnstable};
 };
 
 struct StatisticsSnapshot {
