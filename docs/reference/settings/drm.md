@@ -2,7 +2,23 @@
 
 > **Generated file. Do not edit.** This page is generated from `settings/schema/*.toml` by `tools/settings/generate.py`. Change the schema and run `python3 tools/settings/generate.py`; hand edits are overwritten and fail the drift check.
 
-15 settings in the `drm` namespace. See the [settings reference index](README.md).
+16 settings in the `drm` namespace. See the [settings reference index](README.md).
+
+<a id="drm.clearkey.keys"></a>
+
+## `drm.clearkey.keys`
+
+Local `org.w3.clearkey` keys for testing, one `&lt;key ID&gt;:&lt;key&gt;` entry each, both written as 32 hexadecimal digits. When set, the player decrypts `cenc` and `cbcs` samples with these keys before they reach the decoder, without a licence request. A malformed entry, or a sample whose key ID is not listed, stops playback with a DRM error. Keys are never logged. The empty default decrypts nothing.
+
+| Field | Value |
+|-------|-------|
+| Type | `string_list` |
+| Default | `[]` |
+| Platforms | Linux, macOS, Windows |
+| Mutability | Next load |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
 
 <a id="drm.distinctive_identifier"></a>
 

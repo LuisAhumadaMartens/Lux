@@ -64,7 +64,7 @@ decision, not a guarantee.
 | actionlint, typos, lychee, Vale with the Google style | Workflow, spelling, link and prose checks | Continuously released | Pinned release archives | Keep: each is clearly better than an internal checker |
 | Homebrew and Ubuntu packages (CMake, Ninja, NASM, pkg-config, Autotools, X11, Wayland, Vulkan, FFmpeg command-line tools) | Build hosts and test media tools | Distribution maintained | Runner packages | Keep |
 | `actions/*` (checkout, cache, artefacts, setup-node, setup-java, Pages) and `github/codeql-action` | Workflow plumbing and code scanning | GitHub, continuously released | Pinned by commit | Keep |
-| ilammy/msvc-dev-cmd | Loads the MSVC x64 environment for the two Windows jobs | No tagged releases on its repository page | Pinned by commit; runs third-party code with the workflow token | **Replace** with a repository step: [#1351](https://github.com/LuisAhumadaMartens/lux/issues/1351), after the #608 toolchain change |
+| ilammy/msvc-dev-cmd | Loaded the MSVC x64 environment for the two Windows jobs | No tagged releases on its repository page | Pinned by commit; ran third-party code with the workflow token | **Replaced** by [`tools/ci/msvc_env.py`](../tools/ci/msvc_env.py) ([#1351](https://github.com/LuisAhumadaMartens/lux/issues/1351)) |
 
 The Swift consumer package and the Android bindings have no third-party dependencies, and the repository has no
 git submodules or Gradle builds.
@@ -72,6 +72,6 @@ git submodules or Gradle builds.
 ## Follow-up order
 
 1. [#1350](https://github.com/LuisAhumadaMartens/lux/issues/1350): drop `stylelint-config-standard` (done).
-2. [#1351](https://github.com/LuisAhumadaMartens/lux/issues/1351): replace `ilammy/msvc-dev-cmd`.
+2. [#1351](https://github.com/LuisAhumadaMartens/lux/issues/1351): replace `ilammy/msvc-dev-cmd` (done).
 
 Repeat this audit when a dependency is added, and at least before each release.

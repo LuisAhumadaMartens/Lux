@@ -371,6 +371,76 @@ TEST_F(CurlTransportTest, DeliversTheHeadChunksAndOrderedMetrics) {
   EXPECT_EQ(metrics.final_url, server_->BaseUrl() + "/media.mp4");
 }
 
+class Gate {
+ public:
+  void Open() {
+    const std::scoped_lock lock(mutex_);
+    open_ = true;
+    wake_.notify_all();
+  }
+  void Wait() {
+    std::unique_lock lock(mutex_);
+    wake_.wait_for(lock, std::chrono::seconds(30), [this] { return open_; });
+  }
+
+ private:
+  std::mutex mutex_;
+  std::condition_variable wake_;
+  bool open_ = false;
+};
+
+TEST_F(CurlTransportTest, TheHeadIsReportedBeforeAnyBodyByte) {
+  const auto gate = std::make_shared<Gate>();
+  StartServer([gate](ServerConnection& connection, const ServerRequest&) {
+    test::SendHead(connection, 200, {{.name = "Content-Length", .value = "5"}});
+    gate->Wait();
+    connection.Write("hello");
+  });
+  auto collector = std::make_shared<Collector>();
+  auto handle = transport_->Start(Get(server_->BaseUrl() + "/slow"), collector);
+  ASSERT_TRUE(handle.ok());
+  const bool head_seen =
+      collector->WaitFor([&] { return collector->head.has_value(); });
+  const std::vector<std::string> before_body = [&] {
+    const std::scoped_lock lock(collector->mutex_);
+    return collector->events;
+  }();
+  gate->Open();
+  ASSERT_TRUE(head_seen);
+  EXPECT_EQ(before_body, std::vector<std::string>{"head"});
+  EXPECT_EQ(collector->head->status, 200);
+  ASSERT_TRUE(collector->WaitTerminal());
+  ASSERT_TRUE(collector->metrics.has_value());
+  EXPECT_EQ(collector->body, "hello");
+  EXPECT_EQ(collector->events,
+            (std::vector<std::string>{"head", "chunk", "complete"}));
+}
+
+TEST_F(CurlTransportTest, AnInterimResponseIsNotTheHead) {
+  StartServer([](ServerConnection& connection, const ServerRequest&) {
+    connection.Write(
+        "HTTP/1.1 103 Early Hints\r\nLink: </a.css>; rel=preload\r\n\r\n");
+    test::SendResponse(connection, 200, {{.name = "X-Final", .value = "yes"}},
+                       "done");
+  });
+  const auto collector = Fetch(Get(server_->BaseUrl() + "/interim"));
+  ASSERT_TRUE(collector->metrics.has_value());
+  EXPECT_EQ(
+      std::count(collector->events.begin(), collector->events.end(), "head"),
+      1);
+  ASSERT_TRUE(collector->head.has_value());
+  EXPECT_EQ(collector->head->status, 200);
+  bool final_header = false;
+  bool interim_header = false;
+  for (const HttpHeader& header : collector->head->headers) {
+    final_header = final_header || header.name == "X-Final";
+    interim_header = interim_header || header.name == "Link";
+  }
+  EXPECT_TRUE(final_header);
+  EXPECT_FALSE(interim_header);
+  EXPECT_EQ(collector->body, "done");
+}
+
 TEST_F(CurlTransportTest, SendsTheRequestHeadersAndTheRangeAsGiven) {
   StartServer(FileHandler(Pattern(5000), true));
   HttpRequest request = Get(server_->BaseUrl() + "/media.mp4");
@@ -489,6 +559,9 @@ TEST_F(CurlTransportTest, FollowsARedirectChainAndReportsTheFinalUrl) {
   EXPECT_EQ(collector->head->final_url, server_->BaseUrl() + "/hop/0");
   EXPECT_EQ(collector->metrics->final_url, server_->BaseUrl() + "/hop/0");
   EXPECT_EQ(collector->body, "arrived");
+  EXPECT_EQ(
+      std::count(collector->events.begin(), collector->events.end(), "head"),
+      1);
   EXPECT_EQ(server_->Requests().size(), 4U);
 }
 
@@ -572,6 +645,7 @@ TEST_F(CurlTransportTest, RequireFailsWhenTheServerOnlySupportsClassicalTls) {
   EXPECT_TRUE(
       collector->error->GetPayload(kTlsPostQuantumRequiredPayload).has_value());
   EXPECT_TRUE(server_->Requests().empty());
+  EXPECT_EQ(collector->events, std::vector<std::string>{"error"});
 }
 
 TEST_F(CurlTransportTest, OffOffersOnlyClassicalTlsGroups) {

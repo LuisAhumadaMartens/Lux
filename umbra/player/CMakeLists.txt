@@ -56,6 +56,7 @@ target_link_libraries(umbra_player
     umbra::observability
     umbra::settings
     umbra::pipeline
+    umbra::drm_license
     umbra::source
     umbra::manifest
     umbra::fetch
