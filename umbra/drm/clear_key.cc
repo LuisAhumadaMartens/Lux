@@ -17,7 +17,9 @@
 #include "absl/strings/escaping.h"
 #include "absl/strings/str_cat.h"
 #include "penumbra/interface/crypto_provider.h"
+#include "penumbra/interface/encoded_sample.h"
 #include "penumbra/interface/encryption_info.h"
+#include "penumbra/interface/shared_bytes.h"
 #include "umbra/base/error_catalogue.h"
 #include "umbra/base/error_detail.h"
 #include "umbra/codec/pssh.h"
@@ -33,6 +35,34 @@ constexpr ClearKeyId kCommonSystemId = {0x10, 0x77, 0xef, 0xec, 0xc0, 0xb2,
                                         0x52, 0xe2, 0xfb, 0x4b};
 constexpr size_t kBoxHeaderSize = 8;
 constexpr size_t kMaxClearKeys = 256;
+
+bool ParseHexKey(std::string_view text, std::array<uint8_t, 16>& out) {
+  if (text.size() != out.size() * 2) {
+    return false;
+  }
+  const auto nibble = [](char digit) -> int {
+    if (digit >= '0' && digit <= '9') {
+      return digit - '0';
+    }
+    if (digit >= 'a' && digit <= 'f') {
+      return digit - 'a' + 10;
+    }
+    if (digit >= 'A' && digit <= 'F') {
+      return digit - 'A' + 10;
+    }
+    return -1;
+  };
+  for (size_t index = 0; index < out.size(); ++index) {
+    const int high = nibble(text[index * 2]);
+    const int low = nibble(text[(index * 2) + 1]);
+    if (high < 0 || low < 0) {
+      SecureZero(out);
+      return false;
+    }
+    out.at(index) = static_cast<uint8_t>((high << 4) | low);
+  }
+  return true;
+}
 
 base::ErrorDetail ClearKeyError(base::ErrorCode code, std::string reason) {
   return {code,  base::ErrorCategory::kDrm,       base::ErrorSeverity::kFatal,
@@ -222,6 +252,36 @@ absl::StatusOr<std::vector<ClearKeyEntry>> ParseClearKeyLicense(
   return entries;
 }
 
+absl::StatusOr<std::vector<ClearKeyEntry>> ParseLocalClearKeys(
+    std::span<const std::string> entries) {
+  if (entries.size() > kMaxClearKeys) {
+    return absl::InvalidArgumentError("too many local ClearKey keys");
+  }
+  std::vector<ClearKeyEntry> keys;
+  keys.reserve(entries.size());
+  for (const std::string& entry : entries) {
+    const size_t colon = entry.find(':');
+    ClearKeyEntry parsed;
+    if (colon == std::string::npos ||
+        !ParseHexKey(std::string_view(entry).substr(0, colon), parsed.key_id) ||
+        !ParseHexKey(std::string_view(entry).substr(colon + 1), parsed.key)) {
+      return absl::InvalidArgumentError(absl::StrCat(
+          "local ClearKey entry ", keys.size() + 1,
+          " is not a 32-digit hex key ID and key joined by a colon"));
+    }
+    const bool repeated =
+        std::ranges::any_of(keys, [&parsed](const ClearKeyEntry& key) {
+          return key.key_id == parsed.key_id;
+        });
+    if (repeated) {
+      return absl::InvalidArgumentError(
+          "a local ClearKey key ID is listed twice");
+    }
+    keys.push_back(std::move(parsed));
+  }
+  return keys;
+}
+
 ClearKeyBackend::ClearKeyBackend(
     std::shared_ptr<penumbra::CryptoProvider> crypto)
     : crypto_(std::move(crypto)) {}
@@ -353,8 +413,37 @@ void ClearKeyBackend::DestroySession(std::string_view session_id) {
   ReleaseKeysLocked(released);
 }
 
+absl::Status ClearKeyBackend::AddLocalKeys(std::vector<ClearKeyEntry> keys) {
+  if (crypto_ == nullptr) {
+    return absl::FailedPreconditionError(
+        "the port has no AES cipher for ClearKey");
+  }
+  std::vector<std::pair<ClearKeyId, std::unique_ptr<penumbra::Aes128Cipher>>>
+      ciphers;
+  ciphers.reserve(keys.size());
+  for (const ClearKeyEntry& entry : keys) {
+    std::unique_ptr<penumbra::Aes128Cipher> cipher =
+        crypto_->CreateAes128Cipher(entry.key);
+    if (cipher == nullptr) {
+      return absl::FailedPreconditionError(
+          "the port has no AES cipher for ClearKey");
+    }
+    ciphers.emplace_back(entry.key_id, std::move(cipher));
+  }
+  keys.clear();
+  const std::scoped_lock lock(mutex_);
+  for (auto& [key_id, cipher] : ciphers) {
+    ciphers_[key_id] = std::move(cipher);
+    AddUnique(local_keys_, key_id);
+  }
+  return absl::OkStatus();
+}
+
 void ClearKeyBackend::ReleaseKeysLocked(const Session& session) {
   for (const ClearKeyId& key_id : session.keys) {
+    if (std::ranges::find(local_keys_, key_id) != local_keys_.end()) {
+      continue;
+    }
     const bool shared =
         std::ranges::any_of(sessions_, [&key_id](const auto& other) {
           return std::ranges::find(other.second.keys, key_id) !=
@@ -379,6 +468,47 @@ absl::Status ClearKeyBackend::Decrypt(const penumbra::EncryptionInfo& info,
     return absl::NotFoundError("no usable ClearKey key for the sample");
   }
   return DecryptSample(info, *cipher->second, sample);
+}
+
+absl::Status DecryptEncodedSample(ClearKeyBackend& backend,
+                                  penumbra::EncodedSample& sample) {
+  if (!sample.encryption.has_value()) {
+    return absl::OkStatus();
+  }
+  const std::span<const uint8_t> encrypted = sample.data.span();
+  std::vector<uint8_t> bytes(encrypted.begin(), encrypted.end());
+  absl::Status status = backend.Decrypt(*sample.encryption, bytes);
+  if (!status.ok()) {
+    SecureZero(bytes);
+    return status;
+  }
+  sample.data = penumbra::SharedBytes::Adopt(std::move(bytes));
+  sample.encryption.reset();
+  return absl::OkStatus();
+}
+
+EncodedSampleDecryptor MakeLocalClearKeyDecryptor(
+    std::span<const std::string> entries,
+    std::shared_ptr<penumbra::CryptoProvider> crypto) {
+  if (entries.empty()) {
+    return nullptr;
+  }
+  absl::StatusOr<std::vector<ClearKeyEntry>> keys =
+      ParseLocalClearKeys(entries);
+  absl::Status failure = keys.status();
+  auto backend = std::make_shared<ClearKeyBackend>(std::move(crypto));
+  if (failure.ok()) {
+    failure = backend->AddLocalKeys(*std::move(keys));
+  }
+  if (!failure.ok()) {
+    return [failure](penumbra::EncodedSample& sample) {
+      static_cast<void>(sample);
+      return failure;
+    };
+  }
+  return [backend](penumbra::EncodedSample& sample) {
+    return DecryptEncodedSample(*backend, sample);
+  };
 }
 
 }

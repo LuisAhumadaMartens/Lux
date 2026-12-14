@@ -54,11 +54,13 @@ lux_target_options(penumbra_desktop)
 add_library(penumbra_desktop_crypto STATIC openssl_crypto_provider.cc)
 add_library(penumbra::desktop_crypto ALIAS penumbra_desktop_crypto)
 target_include_directories(penumbra_desktop_crypto PUBLIC
-  "${CMAKE_CURRENT_SOURCE_DIR}/internal_include")
+  "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/internal_include>")
 target_link_libraries(penumbra_desktop_crypto
   PUBLIC penumbra::interface
   PRIVATE OpenSSL::Crypto)
 lux_target_options(penumbra_desktop_crypto)
+install(TARGETS penumbra_desktop_crypto EXPORT LuxTargets
+  ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
 install(TARGETS penumbra_desktop EXPORT LuxTargets
   ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
 
@@ -252,6 +254,7 @@ target_link_libraries(penumbra_desktop_port
     SDL3::SDL3
     penumbra::desktop
     penumbra::desktop_capability
+    penumbra::desktop_crypto
     penumbra::desktop_decode
     penumbra::desktop_fallback
     penumbra::desktop_file
