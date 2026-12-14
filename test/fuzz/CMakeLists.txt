@@ -52,6 +52,14 @@ if(LUX_FUZZING)
     LIBRARIES penumbra_ffmpeg_fuzz_decode)
 endif()
 
+if(TARGET penumbra::desktop_udp)
+  lux_add_fuzz_target(
+    NAME udp_rtp_fuzzer
+    SOURCES udp_rtp_fuzzer/udp_rtp_fuzzer.cc
+    CORPUS udp_rtp_fuzzer/corpus
+    LIBRARIES penumbra::desktop_udp)
+endif()
+
 lux_add_fuzz_target(
   NAME hdr_sei_fuzzer
   SOURCES hdr_sei_fuzzer/hdr_sei_fuzzer.cc
