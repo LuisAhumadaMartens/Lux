@@ -5,6 +5,9 @@ tags:
   audio-only: No video track.
   av-sync: Video flashes and audio beeps that mark the same instants for synchronisation measurement.
   byte-range: Media segments addressed by HTTP byte ranges.
+  cbcs: Common Encryption with the cbcs scheme (AES-128-CBC pattern encryption).
+  cenc: Common Encryption with the cenc scheme (AES-128-CTR).
+  clearkey: Protected with the W3C ClearKey key system.
   closed-captions: CEA-608 closed captions carried in the video.
   dash: MPEG-DASH.
   dash-if: A DASH Industry Forum test vector.
@@ -514,6 +517,41 @@ entries:
           codec: mp4a.40.2
           sample_rate: 48000
           channels: 1
+  - id: clearkey-cenc-h264-aac-mp4
+    title: Generated ClearKey cenc H.264 and AAC MP4
+    kind: generated
+    generator: test/conformance/generators/clearkey.sh
+    file: clearkey-cenc.mp4
+    provenance: Synthetic H.264 and AAC media generated and encrypted locally by the committed FFmpeg script.
+    licence:
+      url: https://www.apache.org/licenses/LICENSE-2.0
+      evidence: https://github.com/LuisAhumadaMartens/lux/blob/main/LICENSE
+      spdx: Apache-2.0
+    redistributable: true
+    protocol: progressive
+    container: mp4
+    codecs: [avc1.42c01e, mp4a.40.2]
+    tags: [progressive, mp4, h264, aac, cenc, clearkey, generated]
+    platforms: [linux, macos]
+    drm:
+      key_system: org.w3.clearkey
+      scheme: cenc
+      keys:
+        - kid: "1f2e3d4c5b6a79881f2e3d4c5b6a7988"
+          key: "3b8cd2fa1e7c4d0a9f6b5e2c8a1d7f40"
+    expected:
+      outcome: plays
+      tracks:
+        - type: video
+          codec: avc1.42c01e
+          width: 320
+          height: 180
+          frame_rate: 30
+          frames: 120
+        - type: audio
+          codec: mp4a.40.2
+          sample_rate: 48000
+          channels: 1
   - id: hls-discontinuity-generated
     title: Generated HLS discontinuity boundary
     kind: generated
@@ -713,6 +751,52 @@ entries:
     codecs: [avc1.64001e, mp4a.40.2]
     tags: [dash, fmp4, h264, aac, live, segment-template, remote]
     platforms: [linux, macos]
+    expected:
+      outcome: plays
+  - id: dashif-livesim2-eccp-cenc-testpic-2s-live
+    title: DASH-IF livesim2 ClearKey cenc testpic_2s live
+    kind: remote
+    urls:
+      - https://livesim2.dashif.org/livesim2/eccp_cenc/testpic_2s/Manifest.mpd
+    provenance: The testpic_2s asset of Dash-Industry-Forum/livesim-content, encrypted with the cenc scheme and served live by the DASH-IF livesim2 service with its ClearKey licence URL in the MPD.
+    licence:
+      spdx: Apache-2.0
+      url: https://github.com/Dash-Industry-Forum/livesim-content/blob/e747a3de00c94f5089fb53f031ea65e689c47a24/LICENSE
+      evidence: https://github.com/Dash-Industry-Forum/livesim-content/blob/e747a3de00c94f5089fb53f031ea65e689c47a24/README.md
+      attribution: DASH Industry Forum, livesim-content testpic_2s
+      notes: The repository licence covers testpic_2s; its README names separate licences only for other assets. Lux streams it from the DASH-IF service and does not mirror it.
+    redistributable: false
+    protocol: dash
+    container: mp4
+    codecs: [avc1.64001e, mp4a.40.2]
+    tags: [dash, fmp4, h264, aac, live, segment-template, cenc, clearkey, remote]
+    platforms: [linux, macos]
+    drm:
+      key_system: org.w3.clearkey
+      scheme: cenc
+    expected:
+      outcome: plays
+  - id: dashif-livesim2-eccp-cbcs-testpic-2s-live
+    title: DASH-IF livesim2 ClearKey cbcs testpic_2s live
+    kind: remote
+    urls:
+      - https://livesim2.dashif.org/livesim2/eccp_cbcs/testpic_2s/Manifest.mpd
+    provenance: The testpic_2s asset of Dash-Industry-Forum/livesim-content, encrypted with the cbcs scheme and served live by the DASH-IF livesim2 service with its ClearKey licence URL in the MPD.
+    licence:
+      spdx: Apache-2.0
+      url: https://github.com/Dash-Industry-Forum/livesim-content/blob/e747a3de00c94f5089fb53f031ea65e689c47a24/LICENSE
+      evidence: https://github.com/Dash-Industry-Forum/livesim-content/blob/e747a3de00c94f5089fb53f031ea65e689c47a24/README.md
+      attribution: DASH Industry Forum, livesim-content testpic_2s
+      notes: The repository licence covers testpic_2s; its README names separate licences only for other assets. Lux streams it from the DASH-IF service and does not mirror it.
+    redistributable: false
+    protocol: dash
+    container: mp4
+    codecs: [avc1.64001e, mp4a.40.2]
+    tags: [dash, fmp4, h264, aac, live, segment-template, cbcs, clearkey, remote]
+    platforms: [linux, macos]
+    drm:
+      key_system: org.w3.clearkey
+      scheme: cbcs
     expected:
       outcome: plays
   - id: dashif-livesim2-segtimeline-1-testpic-2s-live

@@ -245,6 +245,28 @@ TEST_F(CaptionFrameTest, ActiveBitmapCuesAreListedWithGeometryOnly) {
   EXPECT_FALSE(Contains(Json(), "rgba"));
 }
 
+TEST_F(CaptionFrameTest, RunBackgroundsAreProjectedAsHexOrNull) {
+  const auto track = AddTrack();
+  player::TextCue cue;
+  cue.start_time = 0;
+  cue.end_time = 10;
+  player::StyledTextRun plain;
+  plain.text = "plain";
+  player::StyledTextRun boxed;
+  boxed.text = "boxed";
+  boxed.has_background_color = true;
+  boxed.background_argb = 0x80336699U;
+  cue.runs.push_back(plain);
+  cue.runs.push_back(boxed);
+  ASSERT_TRUE(track->AddCue(cue));
+  track->Update(1.0);
+  Take();
+  const std::string json = Json();
+  EXPECT_TRUE(Contains(json, R"("colour":null,"background":null})")) << json;
+  EXPECT_TRUE(Contains(json, R"("colour":null,"background":"#33669980"})"))
+      << json;
+}
+
 TEST_F(CaptionFrameTest, TextIsEscaped) {
   const auto track = AddTrack();
   player::TextCue cue;

@@ -25,8 +25,11 @@ audio sink records RMS windows with sample positions. The capture session is
 owned by the port instance and is used by the A/V synchronisation integration
 runner. Its presenter advances its media-time selection clock at the capture's
 configured playback rate using an independent monotonic clock, not the player's
-shared media clock. It does not change installed headers or the public player
-API.
+shared media clock. The internal `av_sync_overlay` option gives that presenter
+an `OverlaySource`, as a window has; the capture sink then presents one
+frameless overlay frame before playback so the overlay pipeline exists when the
+first video frame is due. The runner uses it to draw WebVTT captions over the
+capture. It does not change installed headers or the public player API.
 
 `DesktopPortOptions` carries the resolved decoder settings, decoder capability
 limits, audio device, HTTP timeouts and redirect

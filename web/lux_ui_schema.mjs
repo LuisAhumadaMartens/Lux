@@ -57,6 +57,13 @@ export const sectionSchemas = Object.freeze({
     at_live_edge: boolean,
     window_us: pair,
     buffered_us: array(pair),
+    ad_markers: array(object({
+      start_us: number,
+      duration_us: number,
+      occupies: choice("point", "range"),
+      style: choice("highlight", "primary"),
+      played: boolean
+    })),
     scrub: nullable(object({ fraction: number, position_us: number }))
   }),
   focus: object({

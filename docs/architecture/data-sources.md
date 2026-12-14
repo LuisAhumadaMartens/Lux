@@ -442,8 +442,10 @@ and `rtsp_jitter_buffer_ms` set `RtspProviderOptions`.
 | `rtsp://[::1]/path` | IPv6 hosts are written in brackets. |
 
 `Open` validates the URL and returns at once. Address lookup, the TCP connect and the RTSP exchange run on the worker,
-so a refused connection, a refused credential or a missing stream arrives as `OnError`. `OnStreams` fires once the
-server answers `PLAY`, with one `StreamInfo` per track it can describe.
+so a refused connection, a refused credential or a missing stream arrives as `OnError`. The worker opens the TCP
+connection through libcurl with the `rtsp` scheme and `CURLOPT_CONNECT_ONLY`, so libcurl resolves the host and
+connects but sends nothing; the RTSP client writes every byte. A libcurl built without RTSP fails the connection with
+`UNIMPLEMENTED`. `OnStreams` fires once the server answers `PLAY`, with one `StreamInfo` per track it can describe.
 
 - **Streams.** Track IDs are the SDP media order plus one, and every timestamp is in microseconds from the track's
   first RTP timestamp. H.264 and HEVC use Annex B samples. When the SDP carries `sprop-parameter-sets` (or
