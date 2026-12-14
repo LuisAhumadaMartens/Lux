@@ -116,6 +116,7 @@ class GpuPresenter final : public WindowPresenter {
   absl::Status SetScalingFilter(ScalingFilter filter) override;
   void SetObserver(std::shared_ptr<PresenterObserver> observer) override;
   void SetContentFrameRate(Rational frame_rate) override;
+  void SetDisplayRateMatch(DisplayRateMatch mode) override;
   void RequestRefresh(RefreshDemand demand) override;
   void SetOverlaySource(std::shared_ptr<OverlaySource> source) override;
   void SetWindowLifetime(std::shared_ptr<void> lifetime) override;

@@ -117,7 +117,8 @@
         "umbra/demux/caption_reorder.cc"
       ],
       "targets": [
-        "cea_decoder_fuzzer"
+        "cea_decoder_fuzzer",
+        "hdr_sei_fuzzer"
       ]
     },
     {
@@ -198,6 +199,16 @@
       ],
       "targets": [
         "rtp_depacketiser_fuzzer"
+      ]
+    },
+    {
+      "name": "RTMP chunk streams, AMF0 values and RTMP URLs",
+      "sources": [
+        "penumbra/protocol/amf0.cc",
+        "penumbra/protocol/rtmp.cc"
+      ],
+      "targets": [
+        "rtmp_stream_fuzzer"
       ]
     },
     {

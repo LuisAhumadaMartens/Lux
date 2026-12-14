@@ -209,6 +209,37 @@ TEST_F(PlayerTest, SyncSettingsApplyOnNextLoad) {
   EXPECT_EQ(Fake()->GetSyncSettings().audio_offset_ms, -80);
 }
 
+TEST_F(PlayerTest, DisplayRateMatchingAppliesAtLoadAndWhilePlaying) {
+  Create();
+  Do([&] {
+    ASSERT_FALSE(player_->settings()
+                     .Set("playback.display.rate_match", std::string("off"))
+                     .has_value());
+  });
+  SetSrc("https://example.test/a.mp4");
+  Open();
+  ASSERT_NE(Fake(), nullptr);
+  EXPECT_EQ(Fake()->Config().display.rate_match,
+            penumbra::DisplayRateMatch::kOff);
+  EXPECT_TRUE(Fake()->DisplayUpdates().empty());
+
+  Do([&] {
+    ASSERT_FALSE(player_->settings()
+                     .Set("playback.display.rate_match", std::string("always"))
+                     .has_value());
+  });
+  ASSERT_EQ(Fake()->DisplayUpdates().size(), 1U);
+  EXPECT_EQ(Fake()->DisplayUpdates().back().rate_match,
+            penumbra::DisplayRateMatch::kAlways);
+
+  SetSrc("https://example.test/b.mp4");
+  Open();
+  ASSERT_NE(Fake(), nullptr);
+  EXPECT_EQ(Fake()->Config().display.rate_match,
+            penumbra::DisplayRateMatch::kAlways);
+  EXPECT_TRUE(Fake()->DisplayUpdates().empty());
+}
+
 TEST_F(PlayerTest, FramesTheRendererDroppedReachTheStatistics) {
   Create();
   SetSrc("https://example.test/a.mp4");
@@ -1573,6 +1604,7 @@ TEST_F(PlayerTest, CreateRejectsInvalidAudibleRateBounds) {
   EXPECT_EQ(player_, nullptr);
 }
 
+#ifdef LUX_PLAYER_DESKTOP_E2E
 TEST_F(PlayerTest, PublicCreateBuildsAPlayerThatResolvesSourceProviders) {
   std::vector<std::function<void()>> posted;
   PlayerOptions options;
@@ -1592,6 +1624,29 @@ TEST_F(PlayerTest, PublicCreateBuildsAPlayerThatResolvesSourceProviders) {
   EXPECT_EQ(player->network_state(), NetworkState::kIdle);
   EXPECT_EQ(player->CanPlayType("video/mp4"), CanPlayTypeResult::kMaybe);
 }
+#else
+TEST_F(PlayerTest, PublicCreateWithoutAPortFailsTheLoadWithASourceError) {
+  std::vector<std::function<void()>> posted;
+  PlayerOptions options;
+  options.post_task = [&](std::function<void()> task,
+                          std::chrono::microseconds) {
+    posted.push_back(std::move(task));
+  };
+  const std::unique_ptr<Player> player = Player::Create(std::move(options));
+  ASSERT_NE(player, nullptr);
+  player->set_preload(Preload::kNone);
+  player->set_src("https://example.test/a.mp4");
+  EXPECT_EQ(player->network_state(), NetworkState::kNoSource);
+  for (auto& task : std::exchange(posted, {})) {
+    task();
+  }
+  const auto& error = player->error();
+  ASSERT_TRUE(error.has_value());
+  EXPECT_EQ(error->code(), MediaErrorCode::kSrcNotSupported);
+  EXPECT_EQ(error->message().rfind("LUX-", 0), 0U);
+  EXPECT_EQ(player->network_state(), NetworkState::kNoSource);
+}
+#endif
 
 TEST_F(PlayerTest, PublicCreateAppliesLogLevelAndTraceCategories) {
   std::vector<std::function<void()>> posted;

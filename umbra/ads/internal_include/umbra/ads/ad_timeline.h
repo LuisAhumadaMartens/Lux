@@ -83,6 +83,27 @@ class AdTimeline {
   bool content_equals_stream_ = false;
 };
 
+enum class AdModel : std::uint8_t { kClientSide, kServerGuided, kStitched };
+
+struct ElementTimes {
+  penumbra::MediaTime current_time;
+  penumbra::MediaTime content_time;
+  std::optional<BreakPosition> current_break;
+
+  friend bool operator==(const ElementTimes&, const ElementTimes&) = default;
+};
+
+[[nodiscard]] ElementTimes ElementTimesForStreamTime(
+    AdModel model, const AdTimeline& timeline, penumbra::MediaTime stream_time);
+[[nodiscard]] penumbra::MediaTime StreamTimeForCurrentTime(
+    AdModel model, const AdTimeline& timeline, penumbra::MediaTime current_time,
+    BoundaryPreference preference = BoundaryPreference::kAfterBreak);
+[[nodiscard]] penumbra::TimeDelta ContentDuration(
+    const AdTimeline& timeline, penumbra::TimeDelta stream_duration);
+[[nodiscard]] penumbra::TimeDelta ElementDuration(
+    AdModel model, const AdTimeline& timeline,
+    penumbra::TimeDelta stream_duration);
+
 struct InterstitialContentBreaks {
   std::vector<ContentBreak> breaks;
   std::vector<std::string> warnings;

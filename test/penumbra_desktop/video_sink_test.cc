@@ -3,6 +3,7 @@
 #include <atomic>
 #include <memory>
 #include <optional>
+#include <vector>
 
 #include "absl/status/status.h"
 #include "gtest/gtest.h"
@@ -13,6 +14,8 @@
 #include "penumbra/interface/media_time.h"
 #include "penumbra/interface/port.h"
 #include "penumbra/interface/port_types.h"
+#include "penumbra/interface/rational.h"
+#include "penumbra/interface/stream_info.h"
 #include "recording_presenter.h"
 
 namespace penumbra::desktop::test {
@@ -79,6 +82,31 @@ TEST(DesktopVideoSinkContract, DefaultHeadlessSinkFollowsItsLifecycle) {
   EXPECT_TRUE((*sink)->Stop().ok());
   EXPECT_EQ((*sink)->Start(source).code(),
             absl::StatusCode::kFailedPrecondition);
+}
+
+TEST(DesktopVideoSinkContract, TheStreamFrameRateReachesThePresenter) {
+  Fixture fixture;
+  VideoInfo info;
+  info.frame_rate = Rational::Of(24000, 1001);
+  fixture.sink.SetVideoInfo(info);
+  EXPECT_EQ(fixture.presenter->ContentFrameRate(), Rational::Of(24000, 1001));
+  info.frame_rate = Rational::Of(50, 1);
+  fixture.sink.SetVideoInfo(info);
+  EXPECT_EQ(fixture.presenter->ContentFrameRate(), Rational::Of(50, 1));
+}
+
+TEST(DesktopVideoSinkContract, DisplaySettingsReachThePresenterUntilItStops) {
+  Fixture fixture;
+  VideoSink& sink = fixture.sink;
+  sink.SetDisplaySettings({.rate_match = DisplayRateMatch::kOff});
+  sink.SetDisplaySettings({.rate_match = DisplayRateMatch::kAlways});
+  EXPECT_EQ(fixture.presenter->RateMatchModes(),
+            (std::vector<DisplayRateMatch>{DisplayRateMatch::kOff,
+                                           DisplayRateMatch::kAlways}));
+  EXPECT_TRUE(sink.Stop().ok());
+  sink.SetDisplaySettings({.rate_match = DisplayRateMatch::kSeamless});
+  sink.SetVideoInfo(VideoInfo{});
+  EXPECT_EQ(fixture.presenter->RateMatchModes().size(), 2U);
 }
 
 TEST(DesktopVideoSinkContract, StartRejectsNullAndSecondStart) {
