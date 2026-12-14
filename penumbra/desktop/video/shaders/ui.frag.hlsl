@@ -43,6 +43,9 @@ float3 EncodeForTarget(float3 color) {
   if (output_encoding.x < 0.5) {
     return color;
   }
+  if (output_encoding.x > 1.5) {
+    return SrgbToLinear(color) * output_encoding.y;
+  }
   float3 wide = max(mul(kBt709ToBt2020, SrgbToLinear(color)), 0.0);
   return NitsToPq(wide * output_encoding.y);
 }

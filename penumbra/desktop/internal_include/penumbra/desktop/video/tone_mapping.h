@@ -66,8 +66,13 @@ double EncodeBt1886(double relative);
 
 LinearRgb EncodeHdr10(const LinearRgb& signal, HdrTransfer transfer);
 
+LinearRgb EncodeExtendedLinear(const LinearRgb& signal, HdrTransfer transfer,
+                               double sdr_white_level);
+
 double SrgbToLinear(double encoded);
 LinearRgb UiColorToHdr10(const LinearRgb& srgb);
+LinearRgb UiColorToExtendedLinear(const LinearRgb& srgb,
+                                  double sdr_white_level);
 
 struct ToneMapParams {
   std::array<float, 4> mode{};
@@ -82,6 +87,8 @@ ToneMapParams ComputeToneMapParams(HdrTransfer transfer, LuminanceRange source,
                                    double target_peak_nits);
 
 ToneMapParams ComputeHdr10Params(HdrTransfer transfer);
+ToneMapParams ComputeExtendedLinearParams(HdrTransfer transfer,
+                                          double sdr_white_level);
 
 }
 

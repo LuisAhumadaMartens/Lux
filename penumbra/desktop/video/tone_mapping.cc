@@ -32,6 +32,7 @@ constexpr double kBt1886Gamma = 2.4;
 constexpr float kTransferPqMode = 1.0F;
 constexpr float kTransferHlgMode = 2.0F;
 constexpr float kPqOutputMode = 2.0F;
+constexpr float kExtendedLinearOutputMode = 3.0F;
 
 constexpr double kSrgbLinearLimit = 0.04045;
 constexpr double kSrgbLinearSlope = 12.92;
@@ -52,17 +53,32 @@ constexpr std::array<std::array<double, 3>, 3> kBt709ToBt2020 = {{
     {0.01639144, 0.08801331, 0.89559525},
 }};
 
-LinearRgb Multiply(const std::array<std::array<double, 3>, 3>& matrix,
-                   const LinearRgb& linear) {
+LinearRgb Transform(const std::array<std::array<double, 3>, 3>& matrix,
+                    const LinearRgb& linear) {
   LinearRgb result{};
   for (size_t row = 0; row < 3; ++row) {
-    double value = 0.0;
     for (size_t column = 0; column < 3; ++column) {
-      value += matrix.at(row).at(column) * linear.at(column);
+      result.at(row) += matrix.at(row).at(column) * linear.at(column);
     }
-    result.at(row) = std::max(value, 0.0);
   }
   return result;
+}
+
+LinearRgb Multiply(const std::array<std::array<double, 3>, 3>& matrix,
+                   const LinearRgb& linear) {
+  LinearRgb result = Transform(matrix, linear);
+  for (double& value : result) {
+    value = std::max(value, 0.0);
+  }
+  return result;
+}
+
+LinearRgb DecodeSrgb(const LinearRgb& srgb) {
+  LinearRgb linear{};
+  for (size_t channel = 0; channel < 3; ++channel) {
+    linear.at(channel) = SrgbToLinear(srgb.at(channel));
+  }
+  return linear;
 }
 
 float TransferMode(HdrTransfer transfer) {
@@ -269,6 +285,25 @@ LinearRgb EncodeHdr10(const LinearRgb& signal, HdrTransfer transfer) {
   return encoded;
 }
 
+LinearRgb EncodeExtendedLinear(const LinearRgb& signal, HdrTransfer transfer,
+                               double sdr_white_level) {
+  LinearRgb display{};
+  if (transfer == HdrTransfer::kPq) {
+    for (size_t channel = 0; channel < 3; ++channel) {
+      display.at(channel) = PqToNits(signal.at(channel));
+    }
+  } else if (transfer == HdrTransfer::kHlg) {
+    display = HlgToDisplayNits(signal, kHlgNominalPeakNits);
+  } else {
+    return display;
+  }
+  LinearRgb encoded = Transform(kBt2020ToBt709, display);
+  for (double& value : encoded) {
+    value *= sdr_white_level / kReferenceWhiteNits;
+  }
+  return encoded;
+}
+
 double SrgbToLinear(double encoded) {
   const double clamped = std::clamp(encoded, 0.0, 1.0);
   if (clamped <= kSrgbLinearLimit) {
@@ -278,11 +313,7 @@ double SrgbToLinear(double encoded) {
 }
 
 LinearRgb UiColorToHdr10(const LinearRgb& srgb) {
-  LinearRgb linear{};
-  for (size_t channel = 0; channel < 3; ++channel) {
-    linear.at(channel) = SrgbToLinear(srgb.at(channel));
-  }
-  const LinearRgb wide = Bt709ToBt2020(linear);
+  const LinearRgb wide = Bt709ToBt2020(DecodeSrgb(srgb));
   LinearRgb encoded{};
   for (size_t channel = 0; channel < 3; ++channel) {
     encoded.at(channel) = NitsToPq(wide.at(channel) * kReferenceWhiteNits);
@@ -321,6 +352,27 @@ ToneMapParams ComputeHdr10Params(HdrTransfer transfer) {
   ToneMapParams params;
   params.mode = {TransferMode(transfer), kPqOutputMode,
                  static_cast<float>(kPqPeakNits), 0.0F};
+  params.curve = {0.0F, static_cast<float>(kHlgNominalPeakNits),
+                  static_cast<float>(HlgSystemGamma(kHlgNominalPeakNits)),
+                  0.0F};
+  return params;
+}
+
+LinearRgb UiColorToExtendedLinear(const LinearRgb& srgb,
+                                  double sdr_white_level) {
+  LinearRgb linear = DecodeSrgb(srgb);
+  for (double& value : linear) {
+    value *= sdr_white_level;
+  }
+  return linear;
+}
+
+ToneMapParams ComputeExtendedLinearParams(HdrTransfer transfer,
+                                          double sdr_white_level) {
+  ToneMapParams params;
+  params.mode = {TransferMode(transfer), kExtendedLinearOutputMode,
+                 static_cast<float>(sdr_white_level / kReferenceWhiteNits),
+                 0.0F};
   params.curve = {0.0F, static_cast<float>(kHlgNominalPeakNits),
                   static_cast<float>(HlgSystemGamma(kHlgNominalPeakNits)),
                   0.0F};

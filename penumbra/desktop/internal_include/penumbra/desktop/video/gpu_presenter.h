@@ -103,6 +103,13 @@ struct GpuPresenterOptions {
   DisplayRateMatch display_rate_match = DisplayRateMatch::kSeamless;
   bool debug_mode = false;
   bool offscreen_hdr10 = false;
+  bool offscreen_extended_linear = false;
+  float offscreen_sdr_white_level = 1.0F;
+};
+
+struct LinearRgbaImage {
+  PixelSize size;
+  std::vector<float> pixels;
 };
 
 class GpuPresenter final : public WindowPresenter {
@@ -130,6 +137,7 @@ class GpuPresenter final : public WindowPresenter {
 
   absl::Status ResizeOffscreen(PixelSize logical_size, float pixel_density);
   absl::StatusOr<RgbaImage> ReadbackTarget();
+  absl::StatusOr<LinearRgbaImage> ReadbackLinearTarget();
   absl::StatusOr<std::shared_ptr<const GpuSurfaceHandle>> CreateTestSurface(
       const DecodedVideoFrame& frame);
 
@@ -195,7 +203,8 @@ class GpuPresenter final : public WindowPresenter {
     SDL_GPUTexture* texture = nullptr;
     SDL_GPUTextureFormat format = SDL_GPU_TEXTUREFORMAT_INVALID;
     PixelSize size;
-    bool hdr10 = false;
+    HdrOutput output = HdrOutput::kSdr;
+    float sdr_white_level = 1.0F;
   };
 
   GpuPresenter(std::shared_ptr<GpuContext> context,
@@ -235,8 +244,9 @@ class GpuPresenter final : public WindowPresenter {
   void CountDrop(const PresentRequest& request);
   void RefreshDisplayState();
   void RefreshHdrSupport();
-  [[nodiscard]] bool WantsHdr10(const PresentRequest& request) const;
-  absl::Status ApplyOutputComposition(bool hdr10);
+  [[nodiscard]] HdrOutput OutputFor(const PresentRequest& request) const;
+  absl::Status ApplyOutputComposition(HdrOutput output);
+  absl::StatusOr<std::vector<uint8_t>> DownloadTarget(size_t bytes_per_pixel);
   void RefreshRateMatchPlan();
 
   std::shared_ptr<GpuContext> context_;
@@ -255,7 +265,8 @@ class GpuPresenter final : public WindowPresenter {
   TexturePtr offscreen_target_;
   SDL_GPUTextureFormat offscreen_format_ = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
   DisplayHdrSupport hdr_support_;
-  bool hdr10_active_ = false;
+  HdrOutput active_output_ = HdrOutput::kSdr;
+  float sdr_white_level_ = 1.0F;
   PixelSize target_pixels_;
   PublishedPixelSize published_target_;
   float pixel_density_ = 1.0F;

@@ -31,6 +31,7 @@ constexpr std::size_t kTransferAlignment = 16;
 constexpr SDL_GPUTextureFormat kAtlasFormat = SDL_GPU_TEXTUREFORMAT_R8_UNORM;
 constexpr Uint32 kFragmentSamplerCount = 2;
 constexpr float kHdr10Encoding = 1.0F;
+constexpr float kExtendedLinearEncoding = 2.0F;
 constexpr std::size_t kGlyphSlot = 0;
 constexpr std::size_t kIconSlot = 1;
 constexpr std::size_t kVertexFloats = 19;
@@ -450,7 +451,7 @@ absl::Status GpuOverlayRenderer::Prepare(SDL_GPUCommandBuffer* commands,
 void GpuOverlayRenderer::Draw(SDL_GPUCommandBuffer* commands,
                               SDL_GPURenderPass* pass,
                               const OverlayFrame& frame, PixelSize target,
-                              OverlayEncoding encoding) {
+                              HdrOutput output, float sdr_white_level) {
   if (current_pipeline_ == nullptr || frame.batches.empty()) {
     return;
   }
@@ -471,10 +472,15 @@ void GpuOverlayRenderer::Draw(SDL_GPUCommandBuffer* commands,
   SDL_BindGPUFragmentSamplers(pass, 0, samplers.data(), kFragmentSamplerCount);
   const std::array<float, 4> uniform = {viewport.w, viewport.h, 0.0F, 0.0F};
   SDL_PushGPUVertexUniformData(commands, 0, uniform.data(), sizeof(uniform));
-  const std::array<float, 4> output = {
-      encoding == OverlayEncoding::kHdr10 ? kHdr10Encoding : 0.0F,
-      static_cast<float>(kReferenceWhiteNits), 0.0F, 0.0F};
-  SDL_PushGPUFragmentUniformData(commands, 0, output.data(), sizeof(output));
+  std::array<float, 4> encoding = {0.0F, 0.0F, 0.0F, 0.0F};
+  if (output == HdrOutput::kHdr10) {
+    encoding = {kHdr10Encoding, static_cast<float>(kReferenceWhiteNits), 0.0F,
+                0.0F};
+  } else if (output == HdrOutput::kExtendedLinear) {
+    encoding = {kExtendedLinearEncoding, sdr_white_level, 0.0F, 0.0F};
+  }
+  SDL_PushGPUFragmentUniformData(commands, 0, encoding.data(),
+                                 sizeof(encoding));
   for (const OverlayBatch& batch : frame.batches) {
     const SDL_Rect scissor{.x = batch.scissor.x,
                            .y = batch.scissor.y,
