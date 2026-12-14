@@ -33,8 +33,7 @@ penumbra::TimeDelta PositiveOrZero(
 
 LiveLatencyConfig ResolveLatencyConfig(
     const manifest::LiveInfo& live,
-    const std::optional<settings::Snapshot>& load_settings,
-    bool low_latency) {
+    const std::optional<settings::Snapshot>& load_settings, bool low_latency) {
   const LiveManifestSignals signals =
       load_settings.has_value()
           ? ReadLiveManifestSignals(live, low_latency, *load_settings)
@@ -148,8 +147,7 @@ penumbra::TimeDelta ResolveLiveTargetLatency(
     const manifest::LiveInfo& live,
     const std::optional<settings::Snapshot>& load_settings, bool low_latency) {
   return penumbra::TimeDelta::FromMilliseconds(
-      ResolveLatencyConfig(live, load_settings, low_latency)
-          .target_latency_ms);
+      ResolveLatencyConfig(live, load_settings, low_latency).target_latency_ms);
 }
 
 std::optional<LiveTimeline> HlsLiveTimeline(
