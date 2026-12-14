@@ -58,6 +58,8 @@ struct DesktopPortOptions {
   int64_t udp_receive_buffer_bytes = 2097152;
   int64_t udp_jitter_buffer_ms = 200;
   int64_t rtmp_connect_timeout_ms = 10000;
+  int64_t rtsp_connect_timeout_ms = 10000;
+  int64_t rtsp_jitter_buffer_ms = 200;
   SrtProviderOptions srt;
   BufferBudgets buffer_budgets;
   std::optional<std::string> ca_bundle_path;

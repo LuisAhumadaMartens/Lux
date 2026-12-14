@@ -1,0 +1,110 @@
+#include "umbra/manifest/hls_low_latency.h"
+
+#include <string>
+#include <string_view>
+
+#include "gtest/gtest.h"
+#include "umbra/manifest/hls_parser.h"
+#include "umbra/manifest/presentation.h"
+
+namespace umbra::manifest {
+namespace {
+
+std::string Playlist(std::string_view target_duration,
+                     std::string_view server_control, std::string_view part_inf,
+                     bool program_date_time) {
+  std::string text = "#EXTM3U\n#EXT-X-VERSION:9\n#EXT-X-TARGETDURATION:";
+  text.append(target_duration);
+  text.append("\n#EXT-X-MEDIA-SEQUENCE:10\n");
+  text.append(server_control);
+  text.append(part_inf);
+  if (program_date_time) {
+    text.append("#EXT-X-PROGRAM-DATE-TIME:2026-01-01T00:00:00.000Z\n");
+  }
+  text.append("#EXTINF:4,\nsegment10.m4s\n#EXTINF:4,\nsegment11.m4s\n");
+  text.append("#EXT-X-PART:DURATION=0.5,URI=\"segment12.0.m4s\"\n");
+  return text;
+}
+
+Presentation Parse(const std::string& text) {
+  const auto parsed = ParseHlsPlaylist(text);
+  EXPECT_TRUE(parsed.ok()) << parsed.status();
+  return parsed.ok() ? *parsed : Presentation{};
+}
+
+constexpr std::string_view kPartInf = "#EXT-X-PART-INF:PART-TARGET=0.5\n";
+constexpr std::string_view kBlocking =
+    "#EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=YES,PART-HOLD-BACK=1.5\n";
+
+TEST(HlsLowLatencyTest, ARegularLivePlaylistIsNotLowLatencyAndHasNoReason) {
+  const Presentation presentation =
+      Parse(Playlist("4", "#EXT-X-SERVER-CONTROL:HOLD-BACK=12\n", "", true));
+  EXPECT_EQ(DecideHlsLowLatency(presentation, true),
+            (HlsLowLatencyDecision{.low_latency = false, .reason = ""}));
+}
+
+TEST(HlsLowLatencyTest, AVodPlaylistIsNeverLowLatency) {
+  Presentation presentation = Parse(Playlist("4", kBlocking, kPartInf, true));
+  presentation.type = PresentationType::kStatic;
+  EXPECT_EQ(DecideHlsLowLatency(presentation, true),
+            (HlsLowLatencyDecision{.low_latency = false, .reason = ""}));
+}
+
+TEST(HlsLowLatencyTest, AProfileServerPlaysAtLowLatency) {
+  const Presentation presentation =
+      Parse(Playlist("4", kBlocking, kPartInf, true));
+  EXPECT_EQ(DecideHlsLowLatency(presentation, true),
+            (HlsLowLatencyDecision{.low_latency = true, .reason = ""}));
+}
+
+TEST(HlsLowLatencyTest, DisablingTheSettingPlaysAtRegularLatencyWithAReason) {
+  const Presentation presentation =
+      Parse(Playlist("4", kBlocking, kPartInf, true));
+  EXPECT_EQ(DecideHlsLowLatency(presentation, false),
+            (HlsLowLatencyDecision{.low_latency = false,
+                                   .reason = "hls.ll.enabled is false"}));
+}
+
+TEST(HlsLowLatencyTest, MissingProgramDateTimeFailsTheProfileCloseToTheEdge) {
+  const Presentation presentation =
+      Parse(Playlist("4", kBlocking, kPartInf, false));
+  const HlsLowLatencyDecision decision =
+      DecideHlsLowLatency(presentation, true);
+  EXPECT_FALSE(decision.low_latency);
+  EXPECT_NE(decision.reason.find("EXT-X-PROGRAM-DATE-TIME"), std::string::npos);
+}
+
+TEST(HlsLowLatencyTest, MissingBlockingReloadFailsTheProfileCloseToTheEdge) {
+  const Presentation presentation = Parse(Playlist(
+      "4", "#EXT-X-SERVER-CONTROL:PART-HOLD-BACK=1.5\n", kPartInf, true));
+  const HlsLowLatencyDecision decision =
+      DecideHlsLowLatency(presentation, true);
+  EXPECT_FALSE(decision.low_latency);
+  EXPECT_NE(decision.reason.find("CAN-BLOCK-RELOAD"), std::string::npos);
+}
+
+TEST(HlsLowLatencyTest, TwoTargetDurationsFromTheEdgeNeedsNoProfile) {
+  const Presentation presentation = Parse(Playlist(
+      "1", "#EXT-X-SERVER-CONTROL:PART-HOLD-BACK=2\n", kPartInf, false));
+  EXPECT_EQ(DecideHlsLowLatency(presentation, true),
+            (HlsLowLatencyDecision{.low_latency = true, .reason = ""}));
+}
+
+TEST(HlsLowLatencyTest, ThePartHoldBackIsRequiredAndBoundedBelow) {
+  const Presentation missing = Parse(Playlist(
+      "4", "#EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=YES\n", kPartInf, true));
+  const HlsLowLatencyDecision missing_decision =
+      DecideHlsLowLatency(missing, true);
+  EXPECT_FALSE(missing_decision.low_latency);
+  EXPECT_NE(missing_decision.reason.find("PART-HOLD-BACK"), std::string::npos);
+  const Presentation short_hold = Parse(Playlist(
+      "4", "#EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=YES,PART-HOLD-BACK=0.75\n",
+      kPartInf, true));
+  const HlsLowLatencyDecision short_decision =
+      DecideHlsLowLatency(short_hold, true);
+  EXPECT_FALSE(short_decision.low_latency);
+  EXPECT_NE(short_decision.reason.find("two PART-TARGET"), std::string::npos);
+}
+
+}
+}
