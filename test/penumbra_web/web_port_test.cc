@@ -392,6 +392,18 @@ TEST_F(WebPortTest, ForwardsPlayerOperations) {
   EXPECT_TRUE(player.Stop().ok());
 }
 
+TEST_F(WebPortTest, ForwardsTimelineChangesToTheMediaSource) {
+  ASSERT_TRUE(port_->SetControlTaskRunner(runner_).ok());
+  auto created = CreatePlayer({VideoConfig(), AudioConfig()});
+  ASSERT_TRUE(created.ok());
+  const Timeline updated{
+      .duration = MediaTime::Unknown(),
+      .seekable = TimeRange{.start = MediaTime::FromSeconds(1),
+                            .end = MediaTime::FromSeconds(25)}};
+  ASSERT_TRUE((*created)->SetTimeline(updated).ok());
+  EXPECT_EQ(source_.AppliedTimeline(), updated);
+}
+
 TEST_F(WebPortTest, ProvidesTheHttpByteStreamProvider) {
   const auto providers = port_->ByteStreamProviders();
   ASSERT_EQ(providers.size(), 1U);
