@@ -32,6 +32,7 @@ std::string ReadFixture(const std::string& name) {
 struct ProjectedRun {
   std::string flags;
   std::uint32_t colour;
+  std::uint32_t background;
   std::string font;
   std::string text;
   bool line_break;
@@ -49,6 +50,39 @@ void TrimLineEnd(std::vector<ProjectedRun>* runs) {
   }
 }
 
+std::uint32_t VisibleBackground(const player::StyledTextRun& run) {
+  constexpr std::uint32_t kAlphaShift = 24U;
+  return run.has_background_color && (run.background_argb >> kAlphaShift) != 0
+             ? run.background_argb
+             : 0U;
+}
+
+void WriteHex(std::uint32_t value, std::ostream& output) {
+  output << std::hex << std::setw(8) << std::setfill('0') << value << std::dec
+         << std::setfill(' ');
+}
+
+void WriteProjectedRun(const ProjectedRun& run, std::ostream& output) {
+  constexpr std::uint32_t kOpaqueWhite = 0xFFFFFFFFU;
+  if (run.line_break) {
+    output << "break\n";
+    return;
+  }
+  output << "text " << run.flags;
+  if (run.colour != kOpaqueWhite) {
+    output << ' ';
+    WriteHex(run.colour, output);
+  }
+  if (run.background != 0U) {
+    output << " bg ";
+    WriteHex(run.background, output);
+  }
+  if (!run.font.empty()) {
+    output << " font " << std::quoted(run.font);
+  }
+  output << ' ' << std::quoted(run.text) << '\n';
+}
+
 void WriteRuns(const std::vector<player::StyledTextRun>& runs,
                std::ostream& output) {
   constexpr std::uint32_t kOpaqueWhite = 0xFFFFFFFFU;
@@ -58,38 +92,28 @@ void WriteRuns(const std::vector<player::StyledTextRun>& runs,
   for (const auto& run : runs) {
     if (run.text == "\n") {
       TrimLineEnd(&projected);
-      projected.push_back({"", kOpaqueWhite, "", "", true});
+      projected.push_back({"", kOpaqueWhite, 0U, "", "", true});
       continue;
     }
     const std::string flags{run.bold ? 'b' : '-', run.italic ? 'i' : '-',
                             run.underline ? 'u' : '-'};
     const auto colour =
         run.has_foreground_color ? run.foreground_argb : kOpaqueWhite;
+    const std::uint32_t background = VisibleBackground(run);
     const std::string font =
         run.font_family == kDefaultFont ? std::string() : run.font_family;
     if (!projected.empty() && !projected.back().line_break &&
         projected.back().flags == flags && projected.back().colour == colour &&
+        projected.back().background == background &&
         projected.back().font == font) {
       projected.back().text += run.text;
     } else {
-      projected.push_back({flags, colour, font, run.text, false});
+      projected.push_back({flags, colour, background, font, run.text, false});
     }
   }
   TrimLineEnd(&projected);
   for (const auto& run : projected) {
-    if (run.line_break) {
-      output << "break\n";
-      continue;
-    }
-    output << "text " << run.flags;
-    if (run.colour != kOpaqueWhite) {
-      output << ' ' << std::hex << std::setw(8) << std::setfill('0')
-             << run.colour << std::dec << std::setfill(' ');
-    }
-    if (!run.font.empty()) {
-      output << " font " << std::quoted(run.font);
-    }
-    output << ' ' << std::quoted(run.text) << '\n';
+    WriteProjectedRun(run, output);
   }
 }
 
@@ -172,21 +196,27 @@ INSTANTIATE_TEST_SUITE_P(
         "DocumentExample824", "Extent001", "Extent002", "font-style-normal-001",
         "FontFamily001", "FontFamily002", "FontFamily003", "FontFamily004",
         "FontFamily005", "FontFamily006", "FontFamily007", "FontFamily008",
-        "FontFamily009", "font-weight-001", "font-weight-normal-001",
-        "FontStyle001", "FontStyle002", "FontStyle003", "FontWeight001",
-        "FontWeight002", "four-active-regions-001", "idrefs-style-001",
-        "MediaParTiming001", "MediaParTiming003", "MediaSeqTiming001",
-        "MediaSeqTiming002", "MediaSeqTiming003", "MediaSeqTiming004",
-        "MediaSeqTiming005", "MediaSeqTiming006",
-        "mutiple-regions-sequence-001", "Origin001", "Origin002",
-        "Paragraph001", "Paragraph003", "Paragraph004", "Paragraph005",
-        "region-run-style", "region-timing", "space-preserve-001", "Span001",
-        "Span002", "Span003", "Span004", "Span005", "special-character-001",
-        "Structure001", "Structure002", "Style001", "styleInheritance-001",
-        "Styling001", "text-decoration-none-001", "textalign-center-001",
-        "textalign-end-001", "textalign-left-001", "textalign-right-001",
-        "textalign-start-001", "TextAlign001", "TextAlign002", "TextAlign003",
-        "TextAlign004", "TextAlign005", "TextAlign006", "TextDecoration001",
+        "FontFamily009", "BackgroundColor001", "BackgroundColor002",
+        "BackgroundColor003", "BackgroundColor004", "BackgroundColor005",
+        "BackgroundColor006", "BackgroundColor007", "BackgroundColor008",
+        "BackgroundColor009", "BackgroundColor010",
+        "backgroundColor-region-p-span-001",
+        "backgroundColor-region-p-span-002", "backgroundcolor-rgba-001",
+        "font-weight-001", "font-weight-normal-001", "FontStyle001",
+        "FontStyle002", "FontStyle003", "FontWeight001", "FontWeight002",
+        "four-active-regions-001", "idrefs-style-001", "MediaParTiming001",
+        "MediaParTiming003", "MediaSeqTiming001", "MediaSeqTiming002",
+        "MediaSeqTiming003", "MediaSeqTiming004", "MediaSeqTiming005",
+        "MediaSeqTiming006", "mutiple-regions-sequence-001", "Origin001",
+        "Origin002", "Paragraph001", "Paragraph003", "Paragraph004",
+        "Paragraph005", "region-run-style", "region-timing",
+        "space-preserve-001", "Span001", "Span002", "Span003", "Span004",
+        "Span005", "special-character-001", "Structure001", "Structure002",
+        "Style001", "styleInheritance-001", "Styling001",
+        "text-decoration-none-001", "textalign-center-001", "textalign-end-001",
+        "textalign-left-001", "textalign-right-001", "textalign-start-001",
+        "TextAlign001", "TextAlign002", "TextAlign003", "TextAlign004",
+        "TextAlign005", "TextAlign006", "TextDecoration001",
         "TextDecoration002", "TextDecoration003", "TextDecoration004",
         "TextDecoration005", "TextDecoration006", "TextDecoration007",
         "TextDecoration008", "TextDecoration009", "TextDecoration010",

@@ -868,6 +868,7 @@ struct RunStyle {
   std::optional<bool> italic;
   std::optional<bool> underline;
   std::optional<std::uint32_t> foreground;
+  std::optional<std::uint32_t> background;
   std::optional<std::string> font_family;
   std::optional<bool> display_none;
   std::optional<bool> hidden;
@@ -890,6 +891,9 @@ void MergeStyle(const RunStyle& source, RunStyle* target) {
   }
   if (source.foreground.has_value()) {
     target->foreground = source.foreground;
+  }
+  if (source.background.has_value()) {
+    target->background = source.background;
   }
   if (source.font_family.has_value()) {
     target->font_family = source.font_family;
@@ -992,6 +996,38 @@ std::optional<std::uint32_t> ParseColour(std::string_view value) {
     }
   }
   return std::nullopt;
+}
+
+std::uint32_t CompositeOver(std::uint32_t top, std::uint32_t bottom) {
+  constexpr std::uint32_t kChannelMax = 255;
+  constexpr std::uint32_t kByteBits = 8;
+  const std::uint32_t top_alpha = top >> 24U;
+  const std::uint32_t bottom_alpha = bottom >> 24U;
+  const std::uint32_t bottom_weight =
+      bottom_alpha * (kChannelMax - top_alpha) / kChannelMax;
+  const std::uint32_t alpha = top_alpha + bottom_weight;
+  if (alpha == 0) {
+    return 0;
+  }
+  std::uint32_t result = alpha << 24U;
+  for (std::uint32_t shift = 0; shift < 3 * kByteBits; shift += kByteBits) {
+    const std::uint32_t top_channel = (top >> shift) & kChannelMax;
+    const std::uint32_t bottom_channel = (bottom >> shift) & kChannelMax;
+    const std::uint32_t channel =
+        (top_channel * top_alpha + bottom_channel * bottom_weight + alpha / 2) /
+        alpha;
+    result |= std::min(channel, kChannelMax) << shift;
+  }
+  return result;
+}
+
+std::optional<std::uint32_t> CompositeBackground(
+    const std::optional<std::uint32_t>& top,
+    const std::optional<std::uint32_t>& bottom) {
+  if (!top.has_value()) {
+    return bottom;
+  }
+  return CompositeOver(*top, bottom.value_or(0U));
 }
 
 constexpr std::size_t kMaxFontFamilyBytes = 512;
@@ -1139,6 +1175,17 @@ void ApplyFontFamilyAttribute(const Node& node, RunStyle* style) {
   }
 }
 
+void ApplyBackgroundAttribute(const Node& node, RunStyle* style) {
+  const auto fill = node.attributes.find("backgroundColor");
+  if (fill == node.attributes.end()) {
+    return;
+  }
+  if (const auto background = ParseColour(fill->second);
+      background.has_value()) {
+    style->background = background;
+  }
+}
+
 void ApplyInlineStyle(const Node& node, RunStyle* style) {
   if (const auto origin = node.attributes.find("origin");
       origin != node.attributes.end()) {
@@ -1189,6 +1236,7 @@ void ApplyInlineStyle(const Node& node, RunStyle* style) {
       style->foreground = foreground;
     }
   }
+  ApplyBackgroundAttribute(node, style);
   ApplyFontFamilyAttribute(node, style);
   const std::string decoration = Attribute(node, "textDecoration");
   std::string_view remaining = decoration;
@@ -1219,6 +1267,12 @@ void ApplyRunStyle(const RunStyle& resolved, player::StyledTextRun* style) {
   if (resolved.foreground.has_value()) {
     style->foreground_argb = *resolved.foreground;
     style->has_foreground_color = true;
+  }
+  if (resolved.background.has_value()) {
+    style->background_argb = CompositeOver(
+        *resolved.background,
+        style->has_background_color ? style->background_argb : 0U);
+    style->has_background_color = true;
   }
   if (resolved.font_family.has_value()) {
     style->font_family = *resolved.font_family;
@@ -1811,6 +1865,7 @@ absl::Status EmitParagraph(const Node& node, const Timing& timing,
   const bool region_writes_right_to_left =
       layout.writing_mode == "rltb" || layout.writing_mode == "rl";
   const auto cue_origin = origin.has_value() ? origin : layout.origin;
+  layout.background.reset();
   MergeStyle(content_style, &layout);
   const bool hidden = layout.hidden == true;
   player::StyledTextRun style;
@@ -1978,7 +2033,9 @@ absl::Status Walk(const Node& node, const Timing& parent,
       resolved.display_none == true &&
       (name == "body" || name == "div" || name == "p" || name == "span");
   visible = visible && !hides_content;
+  const auto backdrop = content_style.background;
   MergeStyle(resolved, &content_style);
+  content_style.background = CompositeBackground(resolved.background, backdrop);
   if (name == "p") {
     return EmitParagraph(node, timing, document, options, styles, state, region,
                          language, preserve, content_style, resolved.origin,
