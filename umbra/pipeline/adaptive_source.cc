@@ -1042,13 +1042,15 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
       manifest::ResolveDashUtcOffset(
           *config_.presentation, config_.transport, config_.runner, wall_clock,
           config_.dash_default_utc_timing_url, SelectedClockSource(),
-          config_.manifest_url, [weak](absl::StatusOr<absl::Duration> offset) {
+          config_.manifest_url,
+          [weak](absl::StatusOr<absl::Duration> offset) {
             const std::shared_ptr<Impl> owner = weak.lock();
             if (owner == nullptr || owner->closed_) {
               return;
             }
             owner->StartDashLive(offset.ok() ? *offset : absl::ZeroDuration());
-          });
+          },
+          config_.fetch.connect_timeout);
       return absl::OkStatus();
     }
     return StartPlayback();
@@ -1129,6 +1131,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
                        settings::kHlsLlBlockingReloadTimeoutFactor)
                  : 4.0,
          .include_credentials = config_.fetch.include_credentials,
+         .connect_timeout = config_.fetch.connect_timeout,
          .cmcd = config_.fetch.cmcd.has_value()
                      ? std::make_optional(manifest::HlsRefreshCmcd{
                            .query = config_.fetch.cmcd->query,
@@ -1692,6 +1695,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     fetch::SteeringClientConfig config;
     config.uri = steering.server_uri;
     config.pathway_id = steering.pathway_id.value_or("");
+    config.connect_timeout = config_.fetch.connect_timeout;
     auto client = fetch::SteeringClient::Create(std::move(dependencies),
                                                 std::move(config));
     if (!client.ok()) {
@@ -1974,6 +1978,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
          .transport = config_.transport,
          .runner = config_.runner,
          .max_mpd_bytes = config_.max_mpd_bytes,
+         .connect_timeout = config_.fetch.connect_timeout,
          .cmcd = config_.fetch.cmcd.has_value()
                      ? std::make_optional(manifest::DashRefreshCmcd{
                            .query = config_.fetch.cmcd->query,
@@ -2042,7 +2047,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     manifest::ResolveDashUtcOffset(
         *presentation, config_.transport, config_.runner, wall_clock,
         config_.dash_default_utc_timing_url, SelectedClockSource(),
-        config_.manifest_url, std::move(apply));
+        config_.manifest_url, std::move(apply), config_.fetch.connect_timeout);
   }
 
   void Request(penumbra::SeekTicket ticket, uint32_t track_id,
