@@ -23,7 +23,6 @@
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "gtest/gtest.h"
-#include "penumbra/desktop/rtp_packet.h"
 #include "penumbra/interface/stream_provider.h"
 #include "umbra/base/url_redactor.h"
 #include "umbra/source/scheme_registry.h"
@@ -147,6 +146,9 @@ bool SendTo(const Socket& sender, const char* host, uint16_t port,
   return static_cast<size_t>(sent) == bytes.size();
 }
 
+constexpr size_t kTransportPacketBytes = 188;
+constexpr uint8_t kRtpMpegTransportPayloadType = 33;
+
 std::vector<uint8_t> TransportPackets(size_t count, uint8_t seed) {
   std::vector<uint8_t> bytes(count * kTransportPacketBytes);
   for (size_t i = 0; i < bytes.size(); ++i) {
@@ -212,6 +214,7 @@ TEST(UdpUrlTest, ParsesListenForms) {
   EXPECT_TRUE(multicast->multicast_interface.empty());
   EXPECT_TRUE(multicast->sources.empty());
   EXPECT_EQ(multicast->receive_buffer_bytes, kDefaultUdpReceiveBufferBytes);
+  EXPECT_EQ(multicast->jitter_buffer_ms, kDefaultUdpJitterBufferMs);
 
   auto any = ParseUdpUrl("udp://@:5000", defaults);
   ASSERT_TRUE(any.ok());
@@ -248,6 +251,23 @@ TEST(UdpUrlTest, UrlOptionsOverrideTheSettings) {
   EXPECT_EQ(overridden->sources,
             (std::vector<std::string>{"192.0.2.1", "192.0.2.2", "192.0.2.3"}));
   EXPECT_EQ(overridden->receive_buffer_bytes, 262144);
+}
+
+TEST(UdpUrlTest, TheJitterBufferComesFromTheSettingsAndIsBounded) {
+  UdpProviderOptions options;
+  options.jitter_buffer_ms = 350;
+  auto configured = ParseUdpUrl("rtp://@239.0.0.1:1234", options);
+  ASSERT_TRUE(configured.ok());
+  EXPECT_EQ(configured->jitter_buffer_ms, 350);
+
+  options.jitter_buffer_ms = 0;
+  EXPECT_TRUE(ParseUdpUrl("rtp://@239.0.0.1:1234", options).ok());
+  options.jitter_buffer_ms = kMaxUdpJitterBufferMs;
+  EXPECT_TRUE(ParseUdpUrl("rtp://@239.0.0.1:1234", options).ok());
+  for (const int64_t invalid : {int64_t{-1}, kMaxUdpJitterBufferMs + 1}) {
+    options.jitter_buffer_ms = invalid;
+    EXPECT_FALSE(ParseUdpUrl("rtp://@239.0.0.1:1234", options).ok()) << invalid;
+  }
 }
 
 TEST(UdpUrlTest, RejectsInvalidUrls) {
@@ -440,6 +460,84 @@ TEST(UdpProviderTest, RtpLossIsCountedAndTheStreamKeepsFlowing) {
   expected.insert(expected.end(), next.begin(), next.end());
   ASSERT_TRUE(opened->collector->WaitForBytes(expected.size()));
   EXPECT_EQ(opened->collector->Data(), expected);
+}
+
+TEST(UdpProviderTest, RtpDuplicatesAndLatePacketsAreDroppedAndCounted) {
+  const uint16_t port = FreePort();
+  auto opened = OpenUrl(UnicastUrl("rtp", port));
+  ASSERT_TRUE(opened.ok()) << opened.status();
+  const Socket sender(AF_INET);
+  const std::vector<uint8_t> first = TransportPackets(7, 1);
+  const std::vector<uint8_t> second = TransportPackets(7, 2);
+  const std::vector<uint8_t> third = TransportPackets(7, 3);
+  ASSERT_TRUE(SendTo(sender, "127.0.0.1", port, RtpDatagram(20, first)));
+  ASSERT_TRUE(SendTo(sender, "127.0.0.1", port, RtpDatagram(21, second)));
+  ASSERT_TRUE(SendTo(sender, "127.0.0.1", port, RtpDatagram(21, second)));
+  ASSERT_TRUE(SendTo(sender, "127.0.0.1", port, RtpDatagram(20, first)));
+  ASSERT_TRUE(SendTo(sender, "127.0.0.1", port, RtpDatagram(22, third)));
+  std::vector<uint8_t> expected = first;
+  expected.insert(expected.end(), second.begin(), second.end());
+  expected.insert(expected.end(), third.begin(), third.end());
+  ASSERT_TRUE(opened->collector->WaitForBytes(expected.size()));
+  ASSERT_TRUE(opened->collector->WaitFor(
+      [&] { return opened->Statistics().packets_late == 2U; }));
+  EXPECT_EQ(opened->collector->Data(), expected);
+  EXPECT_EQ(opened->Statistics().packets_lost, 0U);
+}
+
+TEST(UdpProviderTest, RtpResynchronisesAfterALargeSequenceJump) {
+  const uint16_t port = FreePort();
+  auto opened = OpenUrl(UnicastUrl("rtp", port));
+  ASSERT_TRUE(opened.ok()) << opened.status();
+  const Socket sender(AF_INET);
+  const std::vector<uint8_t> first = TransportPackets(7, 1);
+  const std::vector<uint8_t> second = TransportPackets(7, 2);
+  ASSERT_TRUE(SendTo(sender, "127.0.0.1", port, RtpDatagram(10, first)));
+  ASSERT_TRUE(SendTo(sender, "127.0.0.1", port, RtpDatagram(20000, second)));
+  std::vector<uint8_t> expected = first;
+  expected.insert(expected.end(), second.begin(), second.end());
+  ASSERT_TRUE(opened->collector->WaitForBytes(expected.size()));
+  EXPECT_EQ(opened->collector->Data(), expected);
+  EXPECT_EQ(opened->Statistics().sequence_resynchronisations, 1U);
+}
+
+TEST(UdpProviderTest, RtpWaitsForTheConfiguredJitterBufferBeforeSkippingAGap) {
+  UdpProviderOptions options;
+  options.jitter_buffer_ms = 800;
+  const uint16_t port = FreePort();
+  auto opened = OpenUrl(UnicastUrl("rtp", port), options);
+  ASSERT_TRUE(opened.ok()) << opened.status();
+  const Socket sender(AF_INET);
+  const std::vector<uint8_t> first = TransportPackets(7, 1);
+  const std::vector<uint8_t> third = TransportPackets(7, 3);
+  const auto sent_at = std::chrono::steady_clock::now();
+  ASSERT_TRUE(SendTo(sender, "127.0.0.1", port, RtpDatagram(10, first)));
+  ASSERT_TRUE(SendTo(sender, "127.0.0.1", port, RtpDatagram(12, third)));
+  ASSERT_TRUE(opened->collector->WaitForBytes(first.size() + third.size()));
+  EXPECT_GE(std::chrono::steady_clock::now() - sent_at,
+            std::chrono::milliseconds(800));
+  EXPECT_EQ(opened->Statistics().packets_lost, 1U);
+}
+
+TEST(UdpProviderTest, RtpStatisticsSurviveASourceChange) {
+  UdpProviderOptions options;
+  options.jitter_buffer_ms = 20;
+  const uint16_t port = FreePort();
+  auto opened = OpenUrl(UnicastUrl("rtp", port), options);
+  ASSERT_TRUE(opened.ok()) << opened.status();
+  const Socket sender(AF_INET);
+  const std::vector<uint8_t> first = TransportPackets(7, 1);
+  const std::vector<uint8_t> second = TransportPackets(7, 2);
+  const std::vector<uint8_t> third = TransportPackets(7, 3);
+  ASSERT_TRUE(SendTo(sender, "127.0.0.1", port, RtpDatagram(1, first, 7)));
+  ASSERT_TRUE(SendTo(sender, "127.0.0.1", port, RtpDatagram(3, second, 7)));
+  ASSERT_TRUE(opened->collector->WaitFor(
+      [&] { return opened->Statistics().packets_lost == 1U; }));
+  ASSERT_TRUE(SendTo(sender, "127.0.0.1", port, RtpDatagram(500, third, 8)));
+  ASSERT_TRUE(opened->collector->WaitFor(
+      [&] { return opened->Statistics().source_changes == 1U; }));
+  ASSERT_TRUE(opened->collector->WaitForBytes(first.size() * 3));
+  EXPECT_EQ(opened->Statistics().packets_lost, 1U);
 }
 
 TEST(UdpProviderTest, RtpDropsMalformedDatagramsAndFollowsSourceChanges) {

@@ -1,7 +1,13 @@
 add_executable(penumbra_protocol_test
   clock_recovery_test.cc
   jitter_buffer_test.cc
-  rtp_packet_test.cc)
+  rtp_depacketiser_test.cc
+  rtp_packet_test.cc
+  rtp_track_receiver_test.cc
+  rtsp_auth_test.cc
+  rtsp_client_test.cc
+  rtsp_message_test.cc
+  sdp_test.cc)
 target_link_libraries(penumbra_protocol_test PRIVATE
   penumbra::protocol
   GTest::gtest_main)

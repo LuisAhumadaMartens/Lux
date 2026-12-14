@@ -15,4 +15,5 @@
 | [Testing guide](testing.md) | Test kinds, CTest labels, deterministic time and the flaky-test policy |
 | [Decisions (ADRs)](adr/README.md) | Accepted architecture decisions |
 | [C++ API reference](https://lux.cat/api/cpp/) | Generated reference for the installed C++ headers ([sidecars](https://github.com/LuisAhumadaMartens/lux/tree/main/docs/api/cpp)) |
+| [TypeScript API reference](https://lux.cat/api/typescript/) | Generated reference for the web SDK |
 | [Research](research/) | Sourced studies behind the decisions |

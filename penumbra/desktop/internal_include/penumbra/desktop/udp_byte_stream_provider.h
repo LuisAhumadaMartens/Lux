@@ -16,11 +16,14 @@ namespace penumbra::desktop {
 inline constexpr int64_t kMinUdpReceiveBufferBytes = 65536;
 inline constexpr int64_t kMaxUdpReceiveBufferBytes = 67108864;
 inline constexpr int64_t kDefaultUdpReceiveBufferBytes = 2097152;
+inline constexpr int64_t kMaxUdpJitterBufferMs = 5000;
+inline constexpr int64_t kDefaultUdpJitterBufferMs = 200;
 
 struct UdpProviderOptions {
   std::string multicast_interface;
   std::string source_filter;
   int64_t receive_buffer_bytes = kDefaultUdpReceiveBufferBytes;
+  int64_t jitter_buffer_ms = kDefaultUdpJitterBufferMs;
 };
 
 struct UdpEndpoint {
@@ -30,6 +33,7 @@ struct UdpEndpoint {
   std::string multicast_interface;
   std::vector<std::string> sources;
   int64_t receive_buffer_bytes = kDefaultUdpReceiveBufferBytes;
+  int64_t jitter_buffer_ms = kDefaultUdpJitterBufferMs;
 };
 
 [[nodiscard]] absl::StatusOr<UdpEndpoint> ParseUdpUrl(

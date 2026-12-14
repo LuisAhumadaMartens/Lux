@@ -28,6 +28,7 @@ using CoreFoundationOwned =
     std::unique_ptr<std::remove_pointer_t<Ref>, CoreFoundationRelease>;
 
 using VideoFormatDescription = CoreFoundationOwned<CMVideoFormatDescriptionRef>;
+using AudioFormatDescription = CoreFoundationOwned<CMAudioFormatDescriptionRef>;
 using SampleBuffer = CoreFoundationOwned<CMSampleBufferRef>;
 
 inline constexpr int32_t kCoreMediaMicrosecondTimescale = 1'000'000;
@@ -44,6 +45,13 @@ absl::StatusOr<VideoFormatDescription> CreateVideoFormatDescription(
 absl::StatusOr<SampleBuffer> CreateVideoSampleBuffer(
     const EncodedSample& sample, const StreamInfo& info,
     CMVideoFormatDescriptionRef format);
+
+absl::StatusOr<AudioFormatDescription> CreateAudioFormatDescription(
+    const StreamInfo& info);
+
+absl::StatusOr<SampleBuffer> CreateAudioSampleBuffer(
+    const EncodedSample& sample, const StreamInfo& info,
+    CMAudioFormatDescriptionRef format);
 
 }
 
