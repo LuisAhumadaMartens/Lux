@@ -137,17 +137,38 @@ penumbra::HardwarePreference ToHardwarePreference(
   return penumbra::HardwarePreference::kAuto;
 }
 
-penumbra::DisplaySettings ToDisplaySettings(
+penumbra::DisplayRateMatch ToDisplayRateMatch(
     settings::PlaybackDisplayRateMatch rate_match) {
   switch (rate_match) {
     case settings::PlaybackDisplayRateMatch::kOff:
-      return {.rate_match = penumbra::DisplayRateMatch::kOff};
+      return penumbra::DisplayRateMatch::kOff;
     case settings::PlaybackDisplayRateMatch::kSeamless:
-      return {.rate_match = penumbra::DisplayRateMatch::kSeamless};
+      return penumbra::DisplayRateMatch::kSeamless;
     case settings::PlaybackDisplayRateMatch::kAlways:
-      return {.rate_match = penumbra::DisplayRateMatch::kAlways};
+      return penumbra::DisplayRateMatch::kAlways;
   }
-  return {.rate_match = penumbra::DisplayRateMatch::kSeamless};
+  return penumbra::DisplayRateMatch::kSeamless;
+}
+
+penumbra::HdrOutputMode ToHdrOutputMode(settings::VideoHdrMode mode) {
+  switch (mode) {
+    case settings::VideoHdrMode::kAuto:
+      return penumbra::HdrOutputMode::kAuto;
+    case settings::VideoHdrMode::kSdr:
+      return penumbra::HdrOutputMode::kSdr;
+  }
+  return penumbra::HdrOutputMode::kAuto;
+}
+
+penumbra::ToneMappingAlgorithm ToToneMappingAlgorithm(
+    settings::VideoToneMappingAlgorithm algorithm) {
+  switch (algorithm) {
+    case settings::VideoToneMappingAlgorithm::kBt2390:
+      return penumbra::ToneMappingAlgorithm::kBt2390;
+    case settings::VideoToneMappingAlgorithm::kClip:
+      return penumbra::ToneMappingAlgorithm::kClip;
+  }
+  return penumbra::ToneMappingAlgorithm::kBt2390;
 }
 
 struct Listener {
@@ -786,7 +807,11 @@ class Player::Impl {
              settings.Get(settings::kPlaybackSyncAudioOffsetMs))});
     machine_.SetLivePolicy(pipeline::ReadLivePolicy(settings));
     machine_.SetDisplaySettings(
-        ToDisplaySettings(settings.Get(settings::kPlaybackDisplayRateMatch)));
+        {.rate_match = ToDisplayRateMatch(
+             settings.Get(settings::kPlaybackDisplayRateMatch)),
+         .hdr_output = ToHdrOutputMode(settings.Get(settings::kVideoHdrMode)),
+         .tone_mapping = ToToneMappingAlgorithm(
+             settings.Get(settings::kVideoToneMappingAlgorithm))});
     machine_.SetSampleDecryptor(drm::MakeLocalClearKeyDecryptor(
         settings.Get(settings::kDrmClearkeyKeys),
         port_ != nullptr ? port_->GetCryptoProvider() : nullptr));
@@ -1323,8 +1348,10 @@ class Player::Impl {
       return true;
     }
     if (key == "playback.display.rate_match") {
-      machine_.SetDisplaySettings(ToDisplaySettings(
-          settings_.impl_->Store().Get(settings::kPlaybackDisplayRateMatch)));
+      penumbra::DisplaySettings display = machine_.GetDisplaySettings();
+      display.rate_match = ToDisplayRateMatch(
+          settings_.impl_->Store().Get(settings::kPlaybackDisplayRateMatch));
+      machine_.SetDisplaySettings(display);
       return true;
     }
     if (key == "player.events.timeupdate_interval_ms") {

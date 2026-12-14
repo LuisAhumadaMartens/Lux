@@ -9,6 +9,7 @@ export const FORWARDED_EVENTS = Object.freeze([
   "loadstart", "progress", "suspend", "abort", "error", "emptied", "stalled", "loadedmetadata",
   "loadeddata", "canplay", "canplaythrough", "playing", "waiting", "seeking", "seeked", "ended",
   "durationchange", "timeupdate", "play", "pause", "ratechange", "resize", "volumechange", "warning",
+  "liveedgechange",
 ]);
 
 export const PLAYBACK_RATES = Object.freeze([0.5, 0.75, 1, 1.25, 1.5, 2]);
@@ -810,6 +811,22 @@ export class LuxPlayerElement extends HTMLElement {
 
   get duration() {
     return this.#player === null ? Number.NaN : this.#player.duration;
+  }
+
+  get isAtLiveEdge() {
+    return this.#player === null ? false : this.#player.isAtLiveEdge === true;
+  }
+
+  get liveLatency() {
+    return this.#player === null ? Number.NaN : (this.#player.liveLatency ?? Number.NaN);
+  }
+
+  get targetLatency() {
+    return this.#player === null ? Number.NaN : (this.#player.targetLatency ?? Number.NaN);
+  }
+
+  seekToLive() {
+    return this.#player === null ? false : this.#player.seekToLive?.() === true;
   }
 
   get volume() {

@@ -172,6 +172,9 @@ class PlaybackStateMachine {
   [[nodiscard]] const SourceDescription& GetSourceDescription() const {
     return description_;
   }
+  [[nodiscard]] const penumbra::DisplaySettings& GetDisplaySettings() const {
+    return display_settings_;
+  }
   [[nodiscard]] MediaElementState Snapshot() const;
   EventQueue& Events() { return events_; }
 

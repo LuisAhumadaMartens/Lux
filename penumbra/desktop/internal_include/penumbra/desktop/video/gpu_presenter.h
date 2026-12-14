@@ -101,8 +101,6 @@ struct GpuPresenterOptions {
   ScalingFilter scaling_filter = ScalingFilter::kLinear;
   uint32_t frames_in_flight = 1;
   DisplayRateMatch display_rate_match = DisplayRateMatch::kSeamless;
-  HdrMode hdr_mode = HdrMode::kAuto;
-  ToneMappingAlgorithm tone_mapping = ToneMappingAlgorithm::kBt2390;
   bool debug_mode = false;
 };
 

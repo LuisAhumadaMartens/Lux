@@ -34,6 +34,8 @@ class RecordingPresenter final : public Presenter {
     }
     bounds_ = request.bounds;
     hdr_static_metadata_ = request.hdr_static_metadata;
+    hdr_output_ = request.hdr_output;
+    tone_mapping_ = request.tone_mapping;
     return absl::OkStatus();
   }
 
@@ -91,6 +93,12 @@ class RecordingPresenter final : public Presenter {
     return hdr_static_metadata_;
   }
 
+  [[nodiscard]] HdrOutputMode LastHdrOutput() const { return hdr_output_; }
+
+  [[nodiscard]] ToneMappingAlgorithm LastToneMapping() const {
+    return tone_mapping_;
+  }
+
   [[nodiscard]] Rational ContentFrameRate() const {
     return content_frame_rate_;
   }
@@ -107,6 +115,8 @@ class RecordingPresenter final : public Presenter {
   std::optional<DecodedVideoFrame> last_refused_;
   std::optional<PixelRect> bounds_;
   HdrStaticMetadata hdr_static_metadata_;
+  HdrOutputMode hdr_output_ = HdrOutputMode::kAuto;
+  ToneMappingAlgorithm tone_mapping_ = ToneMappingAlgorithm::kBt2390;
   Rational content_frame_rate_;
   std::vector<DisplayRateMatch> rate_match_modes_;
 };

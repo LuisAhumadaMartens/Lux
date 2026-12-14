@@ -44,6 +44,7 @@ values = [
   { name = "Resize", c_name = "RESIZE", value = 21 },
   { name = "VolumeChange", c_name = "VOLUMECHANGE", value = 22 },
   { name = "Warning", c_name = "WARNING", value = 23 },
+  { name = "LiveEdgeChange", c_name = "LIVEEDGECHANGE", value = 24 },
 ]
 
 [[enums]]
@@ -376,3 +377,7 @@ payload_fields = ["sequence", "current_time", "duration"]
 [[events]]
 name = "Warning"
 payload_fields = ["sequence", "current_time", "duration", "error_code"]
+
+[[events]]
+name = "LiveEdgeChange"
+payload_fields = ["sequence", "current_time", "duration"]

@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "penumbra/interface/port_types.h"
 #include "penumbra/interface/stream_info.h"
 
 namespace penumbra::desktop {
@@ -52,11 +53,11 @@ HdrTransfer ClassifyTransfer(uint8_t transfer_code) {
 }
 
 HdrOutput ChooseHdrOutput(HdrTransfer transfer, DisplayHdrSupport display,
-                          HdrMode mode) {
+                          HdrOutputMode mode) {
   if (transfer == HdrTransfer::kSdr) {
     return HdrOutput::kSdr;
   }
-  if (mode == HdrMode::kSdr) {
+  if (mode == HdrOutputMode::kSdr) {
     return HdrOutput::kToneMapped;
   }
   if (display.hdr10_st2084) {

@@ -348,6 +348,12 @@ void PumpTasks(const std::shared_ptr<PlayerContext>& context) {
   context->pumping_tasks = false;
 }
 
+constexpr uint32_t AbiEventType(umbra::player::EventType type) {
+  return type == umbra::player::EventType::kLiveEdgeChange
+             ? LUX_EVENT_LIVEEDGECHANGE
+             : static_cast<uint32_t>(type);
+}
+
 template <typename Event>
 void PushEvent(const std::weak_ptr<PlayerContext>& weak, const Event& event) {
   const std::shared_ptr<PlayerContext> context = weak.lock();
@@ -356,7 +362,7 @@ void PushEvent(const std::weak_ptr<PlayerContext>& weak, const Event& event) {
   }
   lux_event output{};
   output.struct_size = sizeof(lux_event);
-  output.type = static_cast<uint32_t>(Event::kType);
+  output.type = AbiEventType(Event::kType);
   output.current_time = event.state.current_time;
   output.duration = event.state.duration;
   if constexpr (Event::kType == umbra::player::EventType::kError) {
@@ -409,6 +415,7 @@ void SubscribeAll(const std::shared_ptr<PlayerContext>& context) {
   AddSubscription<umbra::player::ResizeEvent>(context);
   AddSubscription<umbra::player::VolumeChangeEvent>(context);
   AddSubscription<umbra::player::WarningEvent>(context);
+  AddSubscription<umbra::player::LiveEdgeChangeEvent>(context);
 }
 
 lux_status ValidateBytes(const char* bytes, size_t size) {
@@ -442,6 +449,17 @@ lux_status WriteDate(
       std::chrono::floor<std::chrono::milliseconds>(date->time_since_epoch());
   *unix_milliseconds = static_cast<int64_t>(milliseconds.count());
   *available = 1;
+  return LUX_STATUS_OK;
+}
+
+lux_status WriteLatency(const std::optional<double>& seconds_value,
+                        double* seconds, uint8_t* available) {
+  *seconds = 0.0;
+  *available = 0;
+  if (seconds_value.has_value()) {
+    *seconds = *seconds_value;
+    *available = 1;
+  }
   return LUX_STATUS_OK;
 }
 }
@@ -1041,6 +1059,68 @@ lux_status lux_player_date_at(lux_handle player, double seconds,
   }
   return WriteDate(context->player->DateAt(seconds), unix_milliseconds,
                    available);
+}
+
+lux_status lux_player_seek_to_live(lux_handle player, uint8_t* seeked) {
+  const auto context = FindPlayer(player);
+  if (context == nullptr) {
+    return LUX_STATUS_INVALID_HANDLE;
+  }
+  if (seeked == nullptr) {
+    return LUX_STATUS_INVALID_ARGUMENT;
+  }
+  if (const lux_status status = CheckOwner(context); status != 0) {
+    return status;
+  }
+  *seeked = context->player->SeekToLive() ? 1 : 0;
+  PumpTasks(context);
+  return LUX_STATUS_OK;
+}
+
+lux_status lux_player_is_at_live_edge(lux_handle player,
+                                      uint8_t* at_live_edge) {
+  const auto context = FindPlayer(player);
+  if (context == nullptr) {
+    return LUX_STATUS_INVALID_HANDLE;
+  }
+  if (at_live_edge == nullptr) {
+    return LUX_STATUS_INVALID_ARGUMENT;
+  }
+  if (const lux_status status = CheckOwner(context); status != 0) {
+    return status;
+  }
+  *at_live_edge = context->player->is_at_live_edge() ? 1 : 0;
+  return LUX_STATUS_OK;
+}
+
+lux_status lux_player_get_live_latency(lux_handle player, double* seconds,
+                                       uint8_t* available) {
+  const auto context = FindPlayer(player);
+  if (context == nullptr) {
+    return LUX_STATUS_INVALID_HANDLE;
+  }
+  if (seconds == nullptr || available == nullptr) {
+    return LUX_STATUS_INVALID_ARGUMENT;
+  }
+  if (const lux_status status = CheckOwner(context); status != 0) {
+    return status;
+  }
+  return WriteLatency(context->player->live_latency(), seconds, available);
+}
+
+lux_status lux_player_get_target_latency(lux_handle player, double* seconds,
+                                         uint8_t* available) {
+  const auto context = FindPlayer(player);
+  if (context == nullptr) {
+    return LUX_STATUS_INVALID_HANDLE;
+  }
+  if (seconds == nullptr || available == nullptr) {
+    return LUX_STATUS_INVALID_ARGUMENT;
+  }
+  if (const lux_status status = CheckOwner(context); status != 0) {
+    return status;
+  }
+  return WriteLatency(context->player->target_latency(), seconds, available);
 }
 
 lux_status lux_player_get_current_time(lux_handle player, double* seconds) {

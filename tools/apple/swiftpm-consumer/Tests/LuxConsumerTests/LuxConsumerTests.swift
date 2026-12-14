@@ -120,6 +120,10 @@ final class LuxConsumerTests: XCTestCase {
         XCTAssertNil(try player.startDate)
         XCTAssertNil(try player.date(at: 0))
         XCTAssertNil(try player.date(at: .nan))
+        XCTAssertFalse(try player.isAtLiveEdge)
+        XCTAssertNil(try player.liveLatency)
+        XCTAssertNil(try player.targetLatency)
+        XCTAssertFalse(try player.seekToLive())
         XCTAssertEqual(try player.canPlayType("text/plain"), .none)
 
         XCTAssertThrowsError(try player.fastSeek(to: .nan)) {

@@ -34,6 +34,7 @@ enum class LuxEventType(val value: UInt) {
   Resize(21u),
   VolumeChange(22u),
   Warning(23u),
+  LiveEdgeChange(24u),
 }
 
 enum class LuxTextTrackKind(val value: UInt) {
@@ -386,4 +387,12 @@ data class LuxWarningEvent(
   override val errorCode: UInt
 ) : LuxEvent {
   override val type = LuxEventType.Warning
+}
+
+data class LuxLiveEdgeChangeEvent(
+  override val sequence: ULong,
+  override val currentTime: Double,
+  override val duration: Double
+) : LuxEvent {
+  override val type = LuxEventType.LiveEdgeChange
 }
