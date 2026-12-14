@@ -13,6 +13,7 @@
 #include "penumbra/interface/encoded_sample.h"
 #include "penumbra/interface/shared_bytes.h"
 #include "penumbra/interface/stream_info.h"
+#include "umbra/codec/pssh.h"
 #include "umbra/demux/demuxer.h"
 
 namespace umbra::demux::test {
@@ -43,6 +44,12 @@ void RecordingOutput::OnSample(penumbra::EncodedSample sample) {
 
 void RecordingOutput::OnTimedMetadata(TimedMetadataItem item) {
   items.push_back(std::move(item));
+}
+
+void RecordingOutput::OnProtectionSystemHeaders(
+    const std::vector<codec::ProtectionSystemHeader>& headers) {
+  protection_headers.insert(protection_headers.end(), headers.begin(),
+                            headers.end());
 }
 
 void RecordingOutput::OnProducerReferenceTime(

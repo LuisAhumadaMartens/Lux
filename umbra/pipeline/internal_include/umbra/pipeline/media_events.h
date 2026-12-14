@@ -54,6 +54,7 @@ enum class MediaEventType : uint8_t {
   kTextTrackAdd,
   kTextTrackRemove,
   kTextTracksChange,
+  kLiveEdgeChange,
 };
 
 enum class MediaErrorCode : int {

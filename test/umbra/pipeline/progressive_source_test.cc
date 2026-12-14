@@ -29,14 +29,17 @@
 #include "penumbra/interface/stream_info.h"
 #include "penumbra/interface/task_runner.h"
 #include "ts_builder.h"
+#include "umbra/base/error_catalogue.h"
 #include "umbra/base/error_detail.h"
 #include "umbra/base/task_runner.h"
 #include "umbra/base/test_support/test_task_environment.h"
 #include "umbra/base/url_redactor.h"
 #include "umbra/pipeline/media_events.h"
+#include "umbra/pipeline/playback_state.h"
 #include "umbra/pipeline/playback_state_machine.h"
 #include "umbra/pipeline/sample_source.h"
 #include "umbra/player/media_state.h"
+#include "umbra/source/source_error.h"
 
 namespace umbra::pipeline {
 namespace {
@@ -170,6 +173,72 @@ TEST_F(ProgressiveSourceTest, PlaysFlvToEndOfStream) {
 
 TEST_F(ProgressiveSourceTest, PlaysMp3ToEndOfStream) {
   PlayFixture("packed_mp3.mp3", false);
+}
+
+TEST_F(ProgressiveSourceTest, ATruncatedFileFailsWithFatalMediaCorruption) {
+  std::vector<uint8_t> bytes = Fixture("progressive_faststart.mp4");
+  ASSERT_FALSE(bytes.empty());
+  bytes.resize(bytes.size() / 2);
+  source_data_ = std::make_shared<source::test::FakeDataSource>(
+      std::move(bytes), true, true, runner_);
+  auto created = ProgressiveSource::Create(source_data_, runner_, redactor_);
+  ASSERT_TRUE(created.ok());
+  auto source = std::move(*created);
+  auto sink = std::make_shared<RecordingSink>();
+  ASSERT_TRUE(
+      runner_->PostTask([source = source.get(), sink] { source->Open(sink); }));
+  Run();
+  ASSERT_TRUE(sink->description.has_value());
+  ASSERT_FALSE(sink->error.has_value());
+  for (const penumbra::StreamConfig& stream : sink->description->streams) {
+    ASSERT_TRUE(
+        runner_->PostTask([source = source.get(), id = stream.info.track_id] {
+          source->RequestSamples(1, id, 1000);
+        }));
+    Run();
+  }
+  EXPECT_GT(sink->samples, 0U);
+  EXPECT_EQ(sink->eos, 0U);
+  ASSERT_TRUE(sink->error.has_value());
+  EXPECT_EQ(sink->error->code, base::ErrorCode::kMediaCorrupt);
+  EXPECT_EQ(sink->error->severity, base::ErrorSeverity::kFatal);
+  EXPECT_TRUE(source_data_->Closed());
+}
+
+TEST_F(ProgressiveSourceTest, AReadFailureAfterOpeningIsFatalAndKeepsItsCode) {
+  source_data_ = std::make_shared<source::test::FakeDataSource>(
+      Fixture("progressive_faststart.mp4"), true, true, runner_);
+  auto created = ProgressiveSource::Create(source_data_, runner_, redactor_);
+  ASSERT_TRUE(created.ok());
+  auto source = std::move(*created);
+  auto sink = std::make_shared<RecordingSink>();
+  ASSERT_TRUE(
+      runner_->PostTask([source = source.get(), sink] { source->Open(sink); }));
+  Run();
+  ASSERT_TRUE(sink->description.has_value());
+  for (const penumbra::StreamConfig& stream : sink->description->streams) {
+    ASSERT_TRUE(
+        runner_->PostTask([source = source.get(), id = stream.info.track_id] {
+          source->RequestSamples(1, id, 1000);
+        }));
+    Run();
+  }
+  ASSERT_GT(sink->eos, 0U);
+  ASSERT_FALSE(sink->error.has_value());
+  source_data_->FailNext(source::MakeSourceError(
+      base::ErrorCode::kNetworkTimeout, absl::StatusCode::kUnavailable,
+      "test read timeout", {}, *redactor_));
+  ASSERT_TRUE(runner_->PostTask([source = source.get(), sink] {
+    source->Seek(2, penumbra::MediaTime::Zero());
+    for (const penumbra::StreamConfig& stream : sink->description->streams) {
+      source->RequestSamples(2, stream.info.track_id, 1000);
+    }
+  }));
+  Run();
+  ASSERT_TRUE(sink->error.has_value());
+  EXPECT_EQ(sink->error->code, base::ErrorCode::kNetworkTimeout);
+  EXPECT_EQ(sink->error->severity, base::ErrorSeverity::kFatal);
+  EXPECT_TRUE(source_data_->Closed());
 }
 
 class ProgressiveSeekResolutionTest : public ProgressiveSourceTest {
@@ -764,6 +833,48 @@ void ProgressivePlaybackTest::PlayAndCount(std::string name, int video_count,
               audio_count);
   }
   EXPECT_EQ(machine_->GetNetworkState(), NetworkState::kIdle);
+}
+
+TEST_F(ProgressivePlaybackTest, ATruncatedSourceEndsInAnErrorAndNeverStalls) {
+  std::vector<uint8_t> bytes = Fixture("progressive_faststart.mp4");
+  ASSERT_FALSE(bytes.empty());
+  bytes.resize(bytes.size() / 2);
+  source_data_ = std::make_shared<source::test::FakeDataSource>(
+      std::move(bytes), true, true, runner_);
+  auto created = ProgressiveSource::Create(source_data_, runner_, redactor_);
+  ASSERT_TRUE(created.ok());
+  auto source = std::move(*created);
+  ASSERT_TRUE(control_
+                  ->PostTask(
+                      [this, &source] {
+                        machine_ = std::make_unique<PlaybackStateMachine>(
+                            factory_, control_, PlaybackStateMachine::Config{});
+                        machine_->SetPreload(player::Preload::kAuto);
+                        machine_->Load([&source] { return std::move(source); });
+                      },
+                      absl::ZeroDuration())
+                  .ok());
+  Run();
+  for (size_t i = 0; i < 200 && !machine_->GetError().has_value(); ++i) {
+    ASSERT_NE(factory_.Player(), nullptr);
+    ASSERT_TRUE(control_
+                    ->PostTask(
+                        [this] {
+                          for (const auto& stream :
+                               machine_->GetSourceDescription().streams) {
+                            static_cast<void>(factory_.Player()->RequestData(
+                                stream.info.track_id, 16));
+                          }
+                        },
+                        absl::ZeroDuration())
+                    .ok());
+    Run();
+  }
+  ASSERT_TRUE(machine_->GetError().has_value());
+  EXPECT_EQ(machine_->GetError()->code, MediaErrorCode::kDecode);
+  EXPECT_EQ(machine_->GetError()->detail.code, base::ErrorCode::kMediaCorrupt);
+  EXPECT_EQ(machine_->GetError()->detail.severity, base::ErrorSeverity::kFatal);
+  EXPECT_EQ(machine_->GetState(), PlaybackState::kError);
 }
 
 TEST_F(ProgressivePlaybackTest, DeliversEveryFaststartSampleToPort) {

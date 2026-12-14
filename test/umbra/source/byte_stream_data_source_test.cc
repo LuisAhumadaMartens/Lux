@@ -245,6 +245,43 @@ TEST_F(ByteStreamDataSourceTest, SeekingBackwardReopensAtTheOffset) {
   EXPECT_TRUE(provider_->Streams()[0]->cancelled);
 }
 
+TEST_F(ByteStreamDataSourceTest, AReopenedStreamReplacesTheDeclaredSize) {
+  content_ = Pattern(8000);
+  provider_ = std::make_shared<FakeStreamProvider>(content_, true, true, 1000);
+  provider_->DeclareShortLengthOnNextOpen(4000);
+  Open();
+  ASSERT_NE(source_, nullptr);
+  EXPECT_EQ(source_->Info().size, 4000U);
+  const auto head = ReadAndWait(0, 3000);
+  ASSERT_TRUE(head.ok());
+  EXPECT_EQ(ToVector(*head), Slice(content_, 0, 3000));
+  const auto past = ReadAndWait(6000, 1000);
+  ASSERT_TRUE(past.ok());
+  EXPECT_TRUE(past->empty());
+  EXPECT_EQ(provider_->Streams().size(), 1U);
+
+  const auto again = ReadAndWait(0, 3000);
+  ASSERT_TRUE(again.ok());
+  EXPECT_EQ(ToVector(*again), Slice(content_, 0, 3000));
+  ASSERT_EQ(provider_->Streams().size(), 2U);
+  EXPECT_EQ(source_->Info().size, 8000U);
+  const auto tail = ReadAndWait(6000, 5000);
+  ASSERT_TRUE(tail.ok());
+  EXPECT_EQ(ToVector(*tail), Slice(content_, 6000, 2000));
+}
+
+TEST_F(ByteStreamDataSourceTest, AReopenedStreamOfUnknownSizeKeepsTheSize) {
+  content_ = Pattern(8000);
+  provider_ = std::make_shared<FakeStreamProvider>(content_, true, false, 1000);
+  provider_->DeclareShortLengthOnNextOpen(4000);
+  Open();
+  ASSERT_NE(source_, nullptr);
+  ASSERT_TRUE(ReadAndWait(0, 3000).ok());
+  ASSERT_TRUE(ReadAndWait(0, 3000).ok());
+  ASSERT_EQ(provider_->Streams().size(), 2U);
+  EXPECT_EQ(source_->Info().size, 4000U);
+}
+
 TEST_F(ByteStreamDataSourceTest, ASmallForwardGapIsSkippedWithoutReopening) {
   Make(20000, true, true);
   ASSERT_TRUE(ReadAndWait(0, 1000).ok());

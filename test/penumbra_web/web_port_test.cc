@@ -211,6 +211,16 @@ TEST_F(WebPortTest, ReportsOneMediaElement) {
   EXPECT_EQ(limits->truncation_guard, TimeDelta::FromSeconds(1));
 }
 
+TEST_F(WebPortTest, ReportsTheBrowserMemoryEstimate) {
+  EXPECT_EQ(port_->GetDeviceMemorySignals(), DeviceMemorySignals{});
+  WebPortOptions options;
+  options.now = [] { return absl::ZeroDuration(); };
+  options.device_memory.device_memory_gib = 0.5;
+  auto created = CreateWebPort(std::move(options));
+  ASSERT_TRUE(created.ok());
+  EXPECT_EQ((*created)->GetDeviceMemorySignals().device_memory_gib, 0.5);
+}
+
 TEST_F(WebPortTest, NeedsAClockToBeCreated) {
   EXPECT_EQ(CreateWebPort({}).status().code(),
             absl::StatusCode::kInvalidArgument);
