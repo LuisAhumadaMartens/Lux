@@ -56,7 +56,7 @@ class DataReader {
     return ReadString(size, output);
   }
 
-  [[nodiscard]] bool empty() const { return remaining_.empty(); }
+  [[nodiscard]] bool Empty() const { return remaining_.empty(); }
 
  private:
   std::span<const uint8_t> remaining_;
@@ -95,8 +95,8 @@ class SizeCounter {
     total_ += size;
   }
 
-  [[nodiscard]] bool valid() const { return valid_; }
-  [[nodiscard]] std::size_t total() const { return total_; }
+  [[nodiscard]] bool Valid() const { return valid_; }
+  [[nodiscard]] std::size_t Total() const { return total_; }
 
  private:
   std::size_t total_ = 0;
@@ -164,7 +164,7 @@ bool DecodeCue(const lux_styled_cue& input, const lux_styled_run* runs,
       output->runs.push_back(std::move(value));
     }
   }
-  if (!reader.empty()) {
+  if (!reader.Empty()) {
     return false;
   }
   output->id = input.id;
@@ -210,8 +210,8 @@ bool MeasureData(const umbra::player::TextCue& cue, std::size_t* data_size) {
       counter.Add(name.size());
     }
   }
-  *data_size = counter.total();
-  return counter.valid() && counts_fit;
+  *data_size = counter.Total();
+  return counter.Valid() && counts_fit;
 }
 
 void EncodeHeader(const umbra::player::TextCue& cue, lux_styled_cue* output) {

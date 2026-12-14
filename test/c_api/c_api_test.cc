@@ -45,10 +45,12 @@
 #include "umbra/pipeline/cmcd_options.h"
 #include "umbra/pipeline/live_timeline.h"
 #include "umbra/pipeline/sample_source.h"
+#include "umbra/player/events.h"
 #include "umbra/player/player.h"
 #include "umbra/player/player_access.h"
 #include "umbra/player/source_router.h"
 #include "umbra/player/text_track.h"
+#include "umbra/player/tracks.h"
 #ifdef LUX_C_API_DESKTOP_PLAYBACK
 #include "umbra/settings/store.h"
 #include "umbra/source/file_url.h"
@@ -1675,7 +1677,8 @@ TEST_F(CApiTextCueTest, StyledCueRecordsRoundTripEveryNativeField) {
     lux_styled_run run;
     uint64_t trailing;
   };
-  std::vector<WideRun> runs(run_count + 1, WideRun{{}, 0x1122334455667788U});
+  std::vector<WideRun> runs(
+      run_count + 1, WideRun{.run = {}, .trailing = 0x1122334455667788U});
   std::vector<uint8_t> data(data_size + 1, 0xEE);
   header.run_struct_size = sizeof(WideRun);
   size_t short_runs = run_count - 1;
@@ -1701,9 +1704,18 @@ TEST_F(CApiTextCueTest, StyledCueRecordsRoundTripEveryNativeField) {
   data.pop_back();
   EXPECT_EQ(data, input.data);
   for (size_t index = 0; index < run_count; ++index) {
-    EXPECT_EQ(std::memcmp(&runs[index].run, &input.runs[index],
-                          sizeof(lux_styled_run)),
-              0);
+    const lux_styled_run& actual = runs[index].run;
+    const lux_styled_run& expected = input.runs[index];
+    EXPECT_EQ(actual.flags, expected.flags);
+    EXPECT_EQ(actual.foreground_argb, expected.foreground_argb);
+    EXPECT_EQ(actual.timestamp, expected.timestamp);
+    EXPECT_EQ(actual.font_size, expected.font_size);
+    EXPECT_EQ(actual.text_size, expected.text_size);
+    EXPECT_EQ(actual.voice_size, expected.voice_size);
+    EXPECT_EQ(actual.language_size, expected.language_size);
+    EXPECT_EQ(actual.font_family_size, expected.font_family_size);
+    EXPECT_EQ(actual.color_size, expected.color_size);
+    EXPECT_EQ(actual.class_count, expected.class_count);
     EXPECT_EQ(runs[index].trailing, 0x1122334455667788U);
   }
   EXPECT_EQ(runs.back().run.text_size, 0U);
@@ -1787,7 +1799,7 @@ TEST_F(CApiTextCueTest, AssignsFreeTrackScopedIdentifiersOnRequest) {
       LUX_STATUS_OK);
   EXPECT_EQ(added, 1);
   EXPECT_EQ(id, 2U);
-  const std::vector<uint8_t> pixels(2U * 3U * 4U, 0x7F);
+  const std::vector<uint8_t> pixels(size_t{2} * 3 * 4, 0x7F);
   lux_bitmap_cue bitmap{};
   bitmap.struct_size = sizeof(bitmap);
   bitmap.flags = LUX_BITMAP_CUE_ASSIGN_ID;
@@ -1809,7 +1821,7 @@ TEST_F(CApiTextCueTest, AssignsFreeTrackScopedIdentifiersOnRequest) {
 }
 
 TEST_F(CApiTextCueTest, BitmapCuesCopyPixelsAndPlacement) {
-  std::vector<uint8_t> pixels(2U * 2U * 4U);
+  std::vector<uint8_t> pixels(size_t{2} * 2 * 4);
   for (size_t index = 0; index < pixels.size(); ++index) {
     pixels[index] = static_cast<uint8_t>(index * 13U);
   }
@@ -1882,7 +1894,7 @@ TEST_F(CApiTextCueTest, TheTrackRefusesCuesItsOwnChecksReject) {
   large.id = 4;
   large.end_time = 1.0;
   umbra::player::StyledTextRun run;
-  run.text.assign(2U * 1024U * 1024U, 'x');
+  run.text.assign(size_t{2} * 1024 * 1024, 'x');
   large.runs = {std::move(run)};
   const EncodedCue oversized = EncodeForTest(large);
   added = 1;
@@ -1955,7 +1967,7 @@ TEST_F(CApiTextCueTest, CueRecordsRejectMalformedInput) {
   EXPECT_EQ(text_track_->CueCount(), 0U);
   EXPECT_EQ(lux_text_track_remove_cue(0, 1), LUX_STATUS_INVALID_HANDLE);
 
-  const std::vector<uint8_t> pixels(4U * 4U, 1);
+  const std::vector<uint8_t> pixels(size_t{4} * 4, 1);
   lux_bitmap_cue bitmap{};
   bitmap.struct_size = sizeof(bitmap);
   bitmap.end_time = 1.0;

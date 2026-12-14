@@ -1,5 +1,6 @@
 #include "umbra/player/text_track.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -46,7 +47,8 @@ TEST(TextTrackTest, MatchesHalfOpenCueIntervalsAndIgnoresZeroLength) {
 }
 
 TEST(TextTrackTest, BorrowsEveryCueInStartOrderWhateverTheMode) {
-  TextTrack track(TextTrackKind::kSubtitles, "English", "en", 1024 * 1024);
+  TextTrack track(TextTrackKind::kSubtitles, "English", "en",
+                  std::size_t{1024} * 1024);
   EXPECT_EQ(track.CueCount(), 0U);
   EXPECT_EQ(track.CueAt(0), nullptr);
   TextCue later;

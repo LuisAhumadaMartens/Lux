@@ -17,7 +17,7 @@
 #include "umbra/observability/log.h"
 #include "umbra/player/events.h"
 #include "umbra/player/srt_parser.h"
-#include "umbra/player/text_track_routing.h"
+#include "umbra/player/text_cue_id_allocator.h"
 
 namespace umbra::player {
 namespace {
