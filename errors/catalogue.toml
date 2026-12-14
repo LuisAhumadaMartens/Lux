@@ -171,6 +171,16 @@ canonical = "InvalidArgument"
 description = "DRM licence response could not be unwrapped"
 
 [[error]]
+code = 5009
+name = "DrmKeyExpired"
+category = "drm"
+severity = "fatal"
+retryable = false
+media_error = 3
+canonical = "FailedPrecondition"
+description = "DRM content key expired"
+
+[[error]]
 code = 6001
 name = "TextInvalid"
 category = "text"

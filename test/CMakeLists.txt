@@ -42,6 +42,10 @@ if(LUX_NODE_EXECUTABLE)
     COMMAND "${LUX_NODE_EXECUTABLE}" --test
       "${PROJECT_SOURCE_DIR}/web/evidence.test.mjs"
     LABELS unit)
+  lux_add_test(NAME web_eme_bridge_test
+    COMMAND "${LUX_NODE_EXECUTABLE}" --test
+      "${PROJECT_SOURCE_DIR}/web/eme_bridge.test.mjs"
+    LABELS unit)
   lux_add_test(NAME web_source_buffer_queue_test
     COMMAND "${LUX_NODE_EXECUTABLE}" --test
       "${PROJECT_SOURCE_DIR}/web/source_buffer_queue.test.mjs"

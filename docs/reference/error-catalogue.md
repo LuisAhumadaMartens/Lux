@@ -35,6 +35,7 @@ MediaError numbers are metadata for #96, not a mapping implementation.
 | 5006 | DrmLicenseRequestFailed | drm | recoverable | true | 2 | `Unavailable` | DRM licence request failed |
 | 5007 | DrmLicenseTimeout | drm | recoverable | true | 2 | `Unavailable` | DRM licence request timed out |
 | 5008 | DrmLicenseResponseInvalid | drm | fatal | false | 3 | `InvalidArgument` | DRM licence response could not be unwrapped |
+| 5009 | DrmKeyExpired | drm | fatal | false | 3 | `FailedPrecondition` | DRM content key expired |
 | 6001 | TextInvalid | text | degraded | false | 3 | `InvalidArgument` | Caption data is invalid |
 | 6002 | TextFeatureUnsupported | text | degraded | false | 3 | `Unimplemented` | Caption feature is outside the supported subset |
 | 7001 | AdsUnavailable | ads | degraded | false | 2 | `Unavailable` | Ad source is unavailable |
