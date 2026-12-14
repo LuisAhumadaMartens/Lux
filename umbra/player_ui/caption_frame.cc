@@ -341,6 +341,13 @@ void WriteRun(ui::JsonWriter& out, const player::StyledTextRun& run) {
   } else {
     out.Null();
   }
+  out.Key("background");
+  if (run.has_background_color) {
+    const std::uint32_t argb = run.background_argb;
+    out.String("#" + Hex(argb & 0xFFFFFFU, 6) + Hex(argb >> 24U, 2));
+  } else {
+    out.Null();
+  }
   out.End('}');
 }
 
