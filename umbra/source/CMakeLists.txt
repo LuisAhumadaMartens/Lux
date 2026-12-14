@@ -6,6 +6,7 @@ add_library(umbra_source STATIC
   credentials.cc
   file_url.cc
   http_byte_stream_provider.cc
+  idle_read_guard.cc
   protocol_options.cc
   read_request.cc
   scheme_registry.cc

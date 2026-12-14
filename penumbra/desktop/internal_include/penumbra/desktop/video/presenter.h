@@ -16,6 +16,7 @@
 #include "penumbra/desktop/video/video_geometry.h"
 #include "penumbra/interface/decoded_frame.h"
 #include "penumbra/interface/media_time.h"
+#include "penumbra/interface/port_types.h"
 #include "penumbra/interface/rational.h"
 #include "penumbra/interface/stream_info.h"
 
@@ -125,6 +126,8 @@ struct PresenterCapabilities {
   DisplayRateMatchPlan rate_match;
   bool rate_match_effective = false;
   bool variable_refresh = false;
+  bool hdr10_output = false;
+  bool extended_linear_output = false;
   std::vector<PixelFormat> cpu_formats;
 };
 
@@ -177,6 +180,8 @@ struct PresentRequest {
   Rational sample_aspect_ratio = Rational::Of(1, 1);
   std::optional<PixelRect> bounds;
   HdrStaticMetadata hdr_static_metadata = {};
+  HdrOutputMode hdr_output = HdrOutputMode::kAuto;
+  ToneMappingAlgorithm tone_mapping = ToneMappingAlgorithm::kBt2390;
 };
 
 struct RgbaImage {

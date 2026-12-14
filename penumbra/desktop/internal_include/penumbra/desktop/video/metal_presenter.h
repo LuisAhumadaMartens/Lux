@@ -16,7 +16,6 @@
 #include "penumbra/desktop/video/present_feedback.h"
 #include "penumbra/desktop/video/presentation_timing.h"
 #include "penumbra/desktop/video/presenter.h"
-#include "penumbra/desktop/video/tone_mapping.h"
 #include "penumbra/desktop/video/video_geometry.h"
 #include "penumbra/desktop/video/window_presenter.h"
 #include "penumbra/interface/decoded_frame.h"
@@ -51,8 +50,6 @@ struct MetalPresenterOptions {
   float offscreen_pixel_density = 1.0F;
   ScalingFilter scaling_filter = ScalingFilter::kLinear;
   DisplayRateMatch display_rate_match = DisplayRateMatch::kSeamless;
-  HdrMode hdr_mode = HdrMode::kAuto;
-  ToneMappingAlgorithm tone_mapping = ToneMappingAlgorithm::kBt2390;
 };
 
 class MetalPresenter final : public WindowPresenter {

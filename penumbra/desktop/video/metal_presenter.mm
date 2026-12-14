@@ -411,10 +411,16 @@ class MetalOverlay {
     const std::array<float, 4> uniform = {static_cast<float>(target.width),
                                           static_cast<float>(target.height), 0.0F, 0.0F};
     [encoder setVertexBytes:uniform.data() length:sizeof(uniform) atIndex:kOverlayUniformSlot];
+    const std::array<float, 4> sdr_encoding = {0.0F, 0.0F, 0.0F, 0.0F};
+    [encoder setFragmentBytes:sdr_encoding.data() length:sizeof(sdr_encoding) atIndex:0];
     for (NSUInteger index = 0; index < kOverlayAtlasCount; ++index) {
       [encoder setFragmentTexture:atlases_.at(index).texture->Get() atIndex:index];
       [encoder setFragmentSamplerState:sampler_->Get() atIndex:index];
     }
+    const std::array<float, 4> output_encoding = {0.0F, 0.0F, 0.0F, 0.0F};
+    [encoder setFragmentBytes:output_encoding.data()
+                       length:sizeof(output_encoding)
+                      atIndex:kFragmentUniformSlot];
     for (const OverlayBatch& batch : frame.batches) {
       const int32_t left = std::max(batch.scissor.x, 0);
       const int32_t top = std::max(batch.scissor.y, 0);
@@ -1505,10 +1511,10 @@ PixelRect MetalPresenter::Impl::EncodeVideoPass(id<MTLCommandBuffer> commands,
         current_->format, current_->color, current_->size.width, current_->size.height);
     const HdrTransfer transfer = ClassifyTransfer(current_->color.transfer);
     std::optional<ToneMapParams> tone_map;
-    if (ChooseHdrOutput(transfer, DisplayHdrSupport{}, options_.hdr_mode) ==
+    if (ChooseHdrOutput(transfer, DisplayHdrSupport{}, request.hdr_output) ==
         HdrOutput::kToneMapped) {
       tone_map = ComputeToneMapParams(transfer, SourceRange(transfer, request.hdr_static_metadata),
-                                      options_.tone_mapping, kReferenceWhiteNits);
+                                      request.tone_mapping, kReferenceWhiteNits);
     }
     if (params.has_value() && video_rect.width > 0 && video_rect.height > 0) {
       DrawVideo(encoder, *current_, *params, tone_map, video_rect);

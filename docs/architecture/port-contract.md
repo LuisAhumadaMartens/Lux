@@ -242,6 +242,12 @@ range (`TimeRange`, a start and an end). `PlayerConfig::timeline` carries the va
 [ADR-0030](../adr/0030-desktop-graphics-audio-and-ui-renderer.md). `PlayerConfig::display` carries the value at
 creation, and `Player::SetDisplaySettings` carries every later change, because the key is `live`.
 
+It also holds the HDR policy of #261: `hdr_output` (`HdrOutputMode`: `kAuto` or `kSdr`), the value of
+`video.hdr.mode`, and `tone_mapping` (`ToneMappingAlgorithm`: `kBt2390` or `kClip`), the value of
+`video.tone_mapping.algorithm`. Both keys are `next_load`, so Umbra resolves them when a source loads, and a later
+`SetDisplaySettings` for a `rate_match` change repeats the HDR values in force. The fields were added with defaults
+that keep the earlier behaviour, so the contract version stays the same.
+
 - Umbra calls `SetDisplaySettings` on the control sequence, at any time after creation, only when the value
   changed. It never changes the ticket, the media clock or a grant. A recreated player receives the current value
   in its configuration.
@@ -392,7 +398,7 @@ cannot observe is absent (`std::optional`) or, for `coarse_timing`, flagged, nev
 |------|----------------------------------------|
 | `HttpTransportProvider::GetHttpTransport` | Control; returns the port's one shared transport, or a platform error. |
 | `HttpTransport::Start` | Network; consumes the request (method, URL, headers, optional range, optional `SharedBytes` body for `kPost`, request class, priority hint, credentials opt-in, connect timeout, redirect policy) and retains the shared callbacks. Returns an exclusive handle. An empty URL, null callbacks, a non-positive connect timeout, a negative redirect limit or a body on a method other than `kPost` gives `kInvalidArgument`; a stopped transport gives `kFailedPrecondition`. No callback is made before `Start` returns. |
-| `HttpTransportCallbacks::OnResponse` | Any platform thread; transfers the head: status, headers, protocol (`kUnknown` when the stack hides it) and the **final URL after redirects**. An HTTP error status is a response, not an error: Umbra's recovery decides what a 404 or 503 means (ADR-0018). Not called when the failure precedes any response. |
+| `HttpTransportCallbacks::OnResponse` | Any platform thread; transfers the head: status, headers, protocol (`kUnknown` when the stack hides it) and the **final URL after redirects**. An HTTP error status is a response, not an error: Umbra's recovery decides what a 404 or 503 means (ADR-0018). Not called when the failure precedes any response. The desktop transport calls it when the header block of the final response ends, before any body byte, so a stall after the head leaves the head delivered; interim (`1xx`) responses, followed redirects and proxy `CONNECT` replies are never reported. |
 | `HttpTransportCallbacks::OnChunk` | Any platform thread; transfers one body chunk as `SharedBytes`, never copied before the demuxer, with its monotonic arrival time. |
 | `HttpTransportCallbacks::OnComplete` | Any platform thread; terminal. Metrics: status, protocol, final URL, request start, response start (time to first byte), completion, total body bytes, optional DNS, connect and TLS times, and `coarse_timing`, which a port sets when chunk times do not match network arrival, as `fetch` does. The optional `network_interval` is for a stack that measures the network apart from delivery, as Resource Timing does for `fetch`. It gives, on the same monotonic clock, the start and end of the time in which the body crossed the network. Its endpoints lie in order between request start and completion, and its end can precede the arrival of the last chunk. A port that sets it also reports the measured response start when the stack exposes one. Umbra then measures the link over this interval and not over the chunk times ([the link meter](abr-decisions.md#the-link-meter)). |
 | `HttpTransportCallbacks::OnError` | Any platform thread; terminal. A canonical `absl::Status` whose cause (DNS, connection, TLS, timeout or reset) Umbra's recovery ladder classifies, with any attached ErrorDetail preserved. Exactly one of `OnComplete` and `OnError` ends a request. |
