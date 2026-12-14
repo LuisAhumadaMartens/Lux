@@ -1,6 +1,6 @@
 # Live timeline
 
-[ADR-0059](../adr/0059-publish-one-live-timeline-from-the-source-and-decide-live-state-in-the-state-machine.md)
+[ADR-0060](../adr/0060-publish-one-live-timeline-from-the-source-and-decide-live-state-in-the-state-machine.md)
 decides how a live presentation reaches the public API. A source publishes one value, the live timeline, each time
 its live edge moves. The playback state machine keeps the latest one and derives the seekable range, the port
 timeline, the live-edge state, the seek to live and the recovery behind the window from it and the playhead. The

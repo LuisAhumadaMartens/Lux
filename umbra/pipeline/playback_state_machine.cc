@@ -737,6 +737,18 @@ void PlaybackStateMachine::SetSyncSettings(const penumbra::SyncSettings& sync) {
   sync_settings_ = sync;
 }
 
+void PlaybackStateMachine::SetDisplaySettings(
+    const penumbra::DisplaySettings& display) {
+  assert(sequence_.CalledOnValidSequence());
+  if (shut_down_ || display_settings_ == display) {
+    return;
+  }
+  display_settings_ = display;
+  if (player_ != nullptr) {
+    static_cast<void>(player_->SetDisplaySettings(display));
+  }
+}
+
 void PlaybackStateMachine::Load(SourceFactory resolve_source) {
   assert(sequence_.CalledOnValidSequence());
   if (shut_down_) {
@@ -1024,8 +1036,9 @@ std::optional<penumbra::TimeDelta> PlaybackStateMachine::LiveLatency() {
   if (!opened_ || !live_.has_value()) {
     return std::nullopt;
   }
+  const LiveTimeline timeline = *live_;
   RefreshPosition();
-  return pipeline::LiveLatency(*live_, position_);
+  return pipeline::LiveLatency(timeline, position_);
 }
 
 std::optional<penumbra::TimeDelta> PlaybackStateMachine::TargetLatency() const {
@@ -1514,6 +1527,7 @@ absl::Status PlaybackStateMachine::CreatePort() {
   config.maximum_audible_rate = config_.maximum_audible_rate;
   config.decoder = decoder_settings_;
   config.sync = sync_settings_;
+  config.display = display_settings_;
   config.timeline = CurrentTimeline();
   config.evidence = config_.evidence;
   ++port_generation_;
@@ -2055,6 +2069,9 @@ void PlaybackStateMachine::EvaluateLive() {
 }
 
 void PlaybackStateMachine::RecoverBehindWindow() {
+  if (!live_.has_value()) {
+    return;
+  }
   const LiveTimeline timeline = *live_;
   if (live_join_floor_.has_value()) {
     RunSeek(LivePosition(timeline));

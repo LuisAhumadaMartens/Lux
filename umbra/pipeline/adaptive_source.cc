@@ -1042,49 +1042,49 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
       manifest::ResolveDashUtcOffset(
           *config_.presentation, config_.transport, config_.runner, wall_clock,
           config_.dash_default_utc_timing_url, SelectedClockSource(),
-          config_.manifest_url,
-          [weak, delay_ms = config_.dash_start_delay_ms](
-              absl::StatusOr<absl::Duration> offset) {
+          config_.manifest_url, [weak](absl::StatusOr<absl::Duration> offset) {
             const std::shared_ptr<Impl> owner = weak.lock();
             if (owner == nullptr || owner->closed_) {
               return;
             }
-            const absl::Duration utc_offset =
-                offset.ok() ? *offset : absl::ZeroDuration();
-            owner->utc_offset_ = utc_offset;
-            const absl::Time now = owner->config_.wall_clock == nullptr
-                                       ? absl::Now()
-                                       : owner->config_.wall_clock();
-            if (const absl::Status extended =
-                    owner->ExtendDashPresentation(now, utc_offset);
-                !extended.ok()) {
-              owner->Fail(extended);
-              return;
-            }
-            const std::optional<LiveTimeline> timeline =
-                owner->CurrentLiveTimeline();
-            if (delay_ms < 0 && timeline.has_value()) {
-              owner->config_.initial_position = LivePosition(*timeline);
-            } else {
-              const auto start = manifest::DashLiveStartPosition(
-                  *owner->config_.presentation, now, utc_offset, delay_ms);
-              if (!start.ok()) {
-                owner->Fail(start.status());
-                return;
-              }
-              owner->config_.initial_position = *start;
-            }
-            const absl::Status status = owner->StartFetcher();
-            if (!status.ok()) {
-              owner->Fail(status);
-            } else {
-              owner->StartDashRefresher();
-              owner->ScheduleLiveTimelineTick();
-            }
+            owner->StartDashLive(offset.ok() ? *offset : absl::ZeroDuration());
           });
       return absl::OkStatus();
     }
     return StartPlayback();
+  }
+
+  void StartDashLive(absl::Duration utc_offset) {
+    utc_offset_ = utc_offset;
+    const absl::Time now = WallClockNow();
+    absl::Status status = ExtendDashPresentation(now, utc_offset);
+    if (status.ok()) {
+      status = ConfigureDashStartPosition(now);
+    }
+    if (status.ok()) {
+      status = StartFetcher();
+    }
+    if (!status.ok()) {
+      Fail(status);
+      return;
+    }
+    StartDashRefresher();
+    ScheduleLiveTimelineTick();
+  }
+
+  absl::Status ConfigureDashStartPosition(absl::Time now) {
+    const std::optional<LiveTimeline> timeline = CurrentLiveTimeline();
+    if (config_.dash_start_delay_ms < 0 && timeline.has_value()) {
+      config_.initial_position = LivePosition(*timeline);
+      return absl::OkStatus();
+    }
+    const auto start = manifest::DashLiveStartPosition(
+        *config_.presentation, now, utc_offset_, config_.dash_start_delay_ms);
+    if (!start.ok()) {
+      return start.status();
+    }
+    config_.initial_position = *start;
+    return absl::OkStatus();
   }
 
   absl::Status StartPlayback() {
@@ -1191,12 +1191,12 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     if (!opened_ || sink_ == nullptr) {
       return;
     }
-    std::optional<LiveTimeline> timeline = CurrentLiveTimeline();
+    const std::optional<LiveTimeline> timeline = CurrentLiveTimeline();
     if (timeline == published_live_) {
       return;
     }
     published_live_ = timeline;
-    sink_->OnLiveTimelineChanged(std::move(timeline));
+    sink_->OnLiveTimelineChanged(timeline);
   }
 
   void PublishFinishedLiveRange() {

@@ -127,6 +127,7 @@ class PlaybackStateMachine {
   void SetDecoderPreference(penumbra::HardwarePreference preference,
                             bool fallback_enabled);
   void SetSyncSettings(const penumbra::SyncSettings& sync);
+  void SetDisplaySettings(const penumbra::DisplaySettings& display);
   [[nodiscard]] absl::Status SetBufferConfig(BufferManager::Config config);
   [[nodiscard]] BufferManager::Config GetBufferConfig() const;
   [[nodiscard]] absl::Status SetTimeUpdateInterval(int interval_ms);
@@ -372,17 +373,18 @@ class PlaybackStateMachine {
   bool stalled_fired_ = false;
   double playback_rate_ = 1.0;
   bool preserves_pitch_ = true;
+  penumbra::DisplaySettings display_settings_;
   double default_rate_ = 1.0;
   double applied_rate_ = 0.0;
   double volume_ = 1.0;
   bool muted_ = false;
+  bool at_live_edge_ = false;
   int recreate_attempts_ = 0;
   std::optional<penumbra::MediaTime> recreated_at_;
   penumbra::MediaTime position_ = penumbra::MediaTime::Zero();
   penumbra::MediaTime duration_ = penumbra::MediaTime::Unknown();
   std::optional<LiveTimeline> live_;
   LivePolicy live_policy_;
-  bool at_live_edge_ = false;
   std::optional<penumbra::MediaTime> live_join_floor_;
   std::optional<penumbra::MediaTime> default_start_position_;
   std::optional<double> default_start_position_seconds_;

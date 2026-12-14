@@ -261,7 +261,7 @@ tests = [
   "PlayerTest.LiveAttributesFollowTheSourceTimeline",
   "PlayerTest.LiveSettingsApplyOnNextLoad",
 ]
-note = "Live sources report their DVR window, or only the live region when `live.dvr.enabled` is off (ADR-0059)."
+note = "Live sources report their DVR window, or only the live region when `live.dvr.enabled` is off (ADR-0060)."
 
 [[row]]
 name = "readyState"
@@ -882,7 +882,7 @@ tests = [
   "LiveTimelineTest.DashUsesTheAvailabilityWindowAtTheSynchronisedClock",
   "LivePolicyTest.TheLivePositionNeverPrecedesTheWindowStart",
 ]
-note = "Seeks to the live edge minus the target latency (ADR-0059). C++ Player only; the C ABI and the JavaScript and Swift bindings follow."
+note = "Seeks to the live edge minus the target latency (ADR-0060). C++ Player only; the C ABI and the JavaScript and Swift bindings follow."
 
 [[row]]
 name = "isAtLiveEdge"
@@ -900,7 +900,7 @@ tests = [
   "LivePolicyTest.AtTheLiveEdgeWithinOneStepPlusTheThreshold",
   "LivePolicyTest.AStreamAtItsTargetStaysLiveAcrossAnEdgeStep",
 ]
-note = "True within one edge step plus `live.seek_to_live_threshold_ms` of the live position (ADR-0059). C++ Player only."
+note = "True within one edge step plus `live.seek_to_live_threshold_ms` of the live position (ADR-0060). C++ Player only."
 
 [[row]]
 name = "liveLatency"
@@ -932,7 +932,7 @@ tests = [
   "LiveTargetLatencyTest.AMisorderedBandFallsBackToTheManifest",
   "LiveTargetLatencyTest.FallsBackToThreeSegmentsThenTheSchemaDefault",
 ]
-note = "Read-only; `live.target_latency_ms` changes it for the next load (ADR-0046, ADR-0059). C++ Player only."
+note = "Read-only; `live.target_latency_ms` changes it for the next load (ADR-0046, ADR-0060). C++ Player only."
 
 [[row]]
 name = "liveedgechange"
@@ -946,7 +946,7 @@ tests = [
   "MachineTest.ALivePresentationThatEndsKeepsItsLastWindowSeekable",
   "MachineTest.TheErrorPolicyFailsPlaybackBehindTheWindow",
 ]
-note = "Queued when `isAtLiveEdge` changes, also while paused (ADR-0059). C++ Player only."
+note = "Queued when `isAtLiveEdge` changes, also while paused (ADR-0060). C++ Player only."
 
 [[row]]
 name = "SelectAudioTrack"

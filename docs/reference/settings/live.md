@@ -89,7 +89,7 @@ Clock that maps the wall clock to the timeline of a live DASH presentation. Ever
 
 ## `live.dvr.enabled`
 
-Whether the seekable range of a live presentation spans the whole DVR window. When false, the range is limited to the region that counts as live under ADR-0059, so a seek cannot leave the live edge. The default is true.
+Whether the seekable range of a live presentation spans the whole DVR window. When false, the range is limited to the region that counts as live under ADR-0060, so a seek cannot leave the live edge. The default is true.
 
 | Field | Value |
 |-------|-------|
@@ -157,7 +157,7 @@ Minimum live latency in milliseconds for the ADR-0046 controller band. The 2000 
 
 ## `live.seek_to_live_threshold_ms`
 
-Distance in milliseconds behind the live position that still counts as playing at the live edge, beyond the one edge step that ADR-0059 always allows. The 5000 ms default is provisional.
+Distance in milliseconds behind the live position that still counts as playing at the live edge, beyond the one edge step that ADR-0060 always allows. The 5000 ms default is provisional.
 
 | Field | Value |
 |-------|-------|

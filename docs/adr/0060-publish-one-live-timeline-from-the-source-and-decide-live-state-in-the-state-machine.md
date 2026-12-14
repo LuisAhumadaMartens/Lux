@@ -1,4 +1,4 @@
-# 0059 — Publish one live timeline from the source and decide live state in the state machine
+# 0060 — Publish one live timeline from the source and decide live state in the state machine
 
 - **Status:** Accepted
 - **Date:** 2026-12-13

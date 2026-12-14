@@ -561,7 +561,7 @@ The `liveedgechange` extension event, delivered from Player::DispatchEvents().
 It is queued each time Player::is_at_live_edge() changes: when a live presentation opens at its live position, when
 the playhead falls further behind than the allowance or returns, and when the presentation stops being live or
 fails. It fires while the player is paused too, because the live window keeps moving. It is experimental
-([ADR-0059](../../../../adr/0059-publish-one-live-timeline-from-the-source-and-decide-live-state-in-the-state-machine.md)).
+([ADR-0060](../../../../adr/0060-publish-one-live-timeline-from-the-source-and-decide-live-state-in-the-state-machine.md)).
 
 \var umbra::player::LiveEdgeChangeEvent::kType
 The event type registered by Player::AddEventListener().

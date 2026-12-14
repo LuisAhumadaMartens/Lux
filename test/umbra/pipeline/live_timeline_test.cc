@@ -5,6 +5,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
@@ -127,7 +128,7 @@ TEST(LiveTimelineTest, AFinishedOrInvalidHlsPresentationHasNoTimeline) {
   finished.live.reset();
   EXPECT_FALSE(HlsLiveTimeline(finished, Defaults()).has_value());
 
-  manifest::Presentation reversed = HlsLive(100, 40);
+  const manifest::Presentation reversed = HlsLive(100, 40);
   EXPECT_FALSE(HlsLiveTimeline(reversed, Defaults()).has_value());
 
   manifest::Presentation unknown = HlsLive(40, 100);

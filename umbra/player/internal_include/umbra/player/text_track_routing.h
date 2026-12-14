@@ -28,6 +28,8 @@ class TextTrackCueIdAllocator {
  public:
   [[nodiscard]] static bool Add(TextTrack& track, TextCue cue,
                                 uint64_t* assigned_id = nullptr);
+  [[nodiscard]] static bool Add(TextTrack& track, BitmapCue cue,
+                                uint64_t* assigned_id = nullptr);
   [[nodiscard]] static bool AddSubRipSample(TextTrack& track, double start,
                                             double end, std::string_view text);
   static void End(TextTrack& track, uint64_t id, double time);
@@ -37,6 +39,7 @@ class TextTrackCueIdAllocator {
                                            const TextCue& cue);
 
  private:
+  [[nodiscard]] static std::optional<uint64_t> AllocateCueId(TextTrack& track);
   [[nodiscard]] static bool AddWithOrigin(TextTrack& track, TextCue cue,
                                           uint64_t* assigned_id,
                                           bool is_subrip_sample);

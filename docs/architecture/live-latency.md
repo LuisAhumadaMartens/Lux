@@ -9,7 +9,7 @@ time.
 The controller is not yet wired into the player. The [live timeline](live-timeline.md) now gives it the live edge,
 the target and `seekToLive()`; the wiring, the latency measurement harness and the cadence test belong to #219 and
 #369. The published edge is a step function, so the wiring must smooth the latency as
-[ADR-0059](../adr/0059-publish-one-live-timeline-from-the-source-and-decide-live-state-in-the-state-machine.md)
+[ADR-0060](../adr/0060-publish-one-live-timeline-from-the-source-and-decide-live-state-in-the-state-machine.md)
 describes.
 
 ## Inputs and decisions
