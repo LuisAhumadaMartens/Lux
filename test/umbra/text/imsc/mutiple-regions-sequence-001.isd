@@ -2,83 +2,83 @@ at 0.000000
 paragraph "startBefore" h ltr
 align start
 inline-size 50.000000
-text --- bg ff000000 "start/before"
+text --- bg ff000000 size 5.333333 "start/before"
 at 2.000000
 paragraph "endBefore" h ltr
 align end
 origin 50.000000 0.000000
 inline-size 50.000000
-text --- bg ff000000 "end/before"
+text --- bg ff000000 size 5.333333 "end/before"
 paragraph "startBefore" h ltr
 align start
 inline-size 50.000000
-text --- bg ff000000 "start/before"
+text --- bg ff000000 size 5.333333 "start/before"
 at 4.000000
 paragraph "endBefore" h ltr
 align end
 origin 50.000000 0.000000
 inline-size 50.000000
-text --- bg ff000000 "end/before"
+text --- bg ff000000 size 5.333333 "end/before"
 paragraph "startAfter" h ltr
 align start
 origin 0.000000 50.000000
 inline-size 50.000000
-text --- bg ff000000 "start/after"
+text --- bg ff000000 size 5.333333 "start/after"
 paragraph "startBefore" h ltr
 align start
 inline-size 50.000000
-text --- bg ff000000 "start/before"
+text --- bg ff000000 size 5.333333 "start/before"
 at 6.000000
 paragraph "endAfter" h ltr
 align end
 origin 50.000000 50.000000
 inline-size 50.000000
-text --- bg ff000000 "end/after"
+text --- bg ff000000 size 5.333333 "end/after"
 paragraph "endBefore" h ltr
 align end
 origin 50.000000 0.000000
 inline-size 50.000000
-text --- bg ff000000 "end/before"
+text --- bg ff000000 size 5.333333 "end/before"
 paragraph "startAfter" h ltr
 align start
 origin 0.000000 50.000000
 inline-size 50.000000
-text --- bg ff000000 "start/after"
+text --- bg ff000000 size 5.333333 "start/after"
 paragraph "startBefore" h ltr
 align start
 inline-size 50.000000
-text --- bg ff000000 "start/before"
+text --- bg ff000000 size 5.333333 "start/before"
 at 10.000000
 paragraph "endAfter" h ltr
 align end
 origin 50.000000 50.000000
 inline-size 50.000000
-text --- bg ff000000 "end/after"
+text --- bg ff000000 size 5.333333 "end/after"
 paragraph "endBefore" h ltr
 align end
 origin 50.000000 0.000000
 inline-size 50.000000
-text --- bg ff000000 "end/before"
+text --- bg ff000000 size 5.333333 "end/before"
 paragraph "startAfter" h ltr
 align start
 origin 0.000000 50.000000
 inline-size 50.000000
-text --- bg ff000000 "start/after"
+text --- bg ff000000 size 5.333333 "start/after"
 at 12.000000
 paragraph "endAfter" h ltr
 align end
 origin 50.000000 50.000000
 inline-size 50.000000
-text --- bg ff000000 "end/after"
+text --- bg ff000000 size 5.333333 "end/after"
 paragraph "startAfter" h ltr
 align start
 origin 0.000000 50.000000
 inline-size 50.000000
-text --- bg ff000000 "start/after"
+text --- bg ff000000 size 5.333333 "start/after"
 at 14.000000
 paragraph "endAfter" h ltr
 align end
 origin 50.000000 50.000000
 inline-size 50.000000
-text --- bg ff000000 "end/after"
+text --- bg ff000000 size 5.333333 "end/after"
 at 16.000000
