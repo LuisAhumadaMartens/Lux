@@ -40,6 +40,7 @@
 #include "umbra/manifest/presentation.h"
 #include "umbra/manifest/segment.h"
 #include "umbra/manifest/segment_index.h"
+#include "umbra/observability/trace.h"
 #include "umbra/source/cmcd.h"
 #include "umbra/source/cmsd.h"
 #include "umbra/source/url.h"
@@ -1100,6 +1101,7 @@ void SegmentFetcher::Impl::Schedule() {
 }
 
 bool SegmentFetcher::Impl::DeliverStream(StreamKind kind) {
+  LUX_TRACE(kNet, "deliver_stream");
   bool delivered = false;
   for (;;) {
     Stream& stream = StreamOf(kind);
@@ -1562,6 +1564,7 @@ SegmentFetcher::Impl::CollectCandidates() const {
 }
 
 void SegmentFetcher::Impl::DispatchAll() {
+  LUX_TRACE(kNet, "dispatch_requests");
   for (const Candidate& candidate : CollectCandidates()) {
     const StreamKind kind = kAllKinds.at(candidate.stream);
     Stream& stream = StreamOf(kind);
@@ -1723,6 +1726,8 @@ absl::Status SegmentFetcher::Impl::StartItem(StreamKind kind, Item& item,
   ++class_counts_.at(static_cast<size_t>(request_class));
   ++host_counts_[tracked.host];
   requests_.emplace(id, std::move(tracked));
+  LUX_TRACE_INSTANT(kNet, "request_started");
+  LUX_TRACE_COUNTER(kNet, "in_flight_requests", requests_.size());
   if (item.kind == ItemKind::kKey) {
     pending_key_requests_.emplace(item.key_cache_key, id);
   }
@@ -1754,6 +1759,7 @@ void SegmentFetcher::Impl::ReleaseRequest(uint64_t id, bool cancel) {
     host_counts_.erase(host);
   }
   requests_.erase(found);
+  LUX_TRACE_COUNTER(kNet, "in_flight_requests", requests_.size());
 }
 
 void SegmentFetcher::Impl::CancelItem(Item& item) {
@@ -2046,6 +2052,7 @@ void SegmentFetcher::Impl::CacheCompletedItem(const Item& item) {
 void SegmentFetcher::Impl::HandleComplete(
     uint64_t id, const penumbra::HttpMetrics& metrics) {
   assert(sequence_.CalledOnValidSequence());
+  LUX_TRACE(kNet, "request_complete");
   const auto found = requests_.find(id);
   if (found == requests_.end()) {
     return;

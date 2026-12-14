@@ -70,6 +70,7 @@
 #include "umbra/manifest/segment_index.h"
 #include "umbra/observability/evidence_format.h"
 #include "umbra/observability/log.h"
+#include "umbra/observability/trace.h"
 #include "umbra/pipeline/buffer_manager.h"
 #include "umbra/pipeline/cmcd_options.h"
 #include "umbra/pipeline/dash_index_resolver.h"
@@ -4581,7 +4582,10 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     for (size_t step = 0; step < kMaxDemuxSteps; ++step) {
       const uint64_t epoch = seek_epoch_;
       ++demux_step_depth_;
-      auto result = demuxer.Step();
+      auto result = [&demuxer] {
+        LUX_TRACE(kDemux, "demux_step");
+        return demuxer.Step();
+      }();
       --demux_step_depth_;
       if (closed_ || seek_epoch_ != epoch) {
         return;

@@ -31,6 +31,8 @@
 #include "umbra/manifest/refresh.h"
 #include "umbra/manifest/segment.h"
 #include "umbra/manifest/segment_index.h"
+#include "umbra/observability/category.h"
+#include "umbra/observability/trace.h"
 
 namespace umbra::fetch::test {
 namespace {
@@ -1364,6 +1366,38 @@ class RestartStreamTest : public ::testing::Test {
 
   Fixture fixture;
 };
+
+TEST(SegmentFetcherTest, TracesRequestsAndTheInFlightCount) {
+  umbra::observability::ClearTrace();
+  umbra::observability::SetTraceCategoryMask(
+      umbra::observability::CategoryBit(umbra::observability::Category::kNet));
+  Fixture fixture;
+  fixture.Create();
+  fixture.Select(
+      StreamKind::kVideo,
+      MakeTrack("v1", StreamKind::kVideo, MakeIndex(IndexOptions().Count(4))));
+  fixture.Settle();
+  const auto events = umbra::observability::DumpTrace();
+  umbra::observability::SetTraceCategoryMask(0);
+  umbra::observability::ClearTrace();
+  int started = 0;
+  int completed = 0;
+  std::int64_t peak = 0;
+  for (const auto& event : events) {
+    const std::string name = event.name;
+    started += name == "request_started" ? 1 : 0;
+    completed += name == "request_complete" &&
+                         event.phase == umbra::observability::TracePhase::kBegin
+                     ? 1
+                     : 0;
+    if (name == "in_flight_requests") {
+      peak = std::max(peak, event.value);
+    }
+  }
+  EXPECT_GT(started, 0);
+  EXPECT_GT(completed, 0);
+  EXPECT_GT(peak, 0);
+}
 
 TEST(SegmentFetcherTest, AHoldKeepsASelectionFromRequestingAnything) {
   Fixture fixture;
