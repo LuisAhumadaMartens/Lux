@@ -62,9 +62,51 @@ random stitched and interstitial layouts, and check golden tables for stitched
 VOD with pre-, mid- and post-rolls, stitched live, and interstitial insert and
 replace.
 
+## What the element reports
+
+ADR-0048 splits the public `currentTime` by ad model. `AdModel` names the three
+models and `ElementTimesForStreamTime` applies the rule to a stream time. It
+returns the `currentTime` the element reports, the content time and, while a
+break on the stream timeline plays, the break and the offset into it.
+
+| `AdModel` | Ads | `currentTime` | `duration` and `seekable` |
+|---|---|---|---|
+| `kClientSide` | CSAI: VAST and VMAP played by the client | Content time | Content |
+| `kServerGuided` | SGAI: HLS Interstitials and the DASH equivalent | Content time | Content |
+| `kStitched` | SSAI: IMA DAI and other stitched streams | Presentation (stream) time | The stitched stream |
+
+- **Client-side.** Client-side ads never occupy the content's stream timeline,
+  so stream time is content time and no stream break is reported. The
+  `AdManager` playhead holds content time while its own breaks play.
+- **Server-guided.** The element reports content time. While an interstitial
+  plays, `currentTime` holds at the break's content start and moves on from the
+  resume point afterwards. `ElementDuration` gives the content duration.
+- **Stitched.** The element reports the stream's own position and duration, so
+  `currentTime` runs through the ads. Content time comes from the mapping and
+  holds at the break's content start while an ad plays.
+
+`StreamTimeForCurrentTime` maps a value written to `currentTime` back to stream
+time with the same rule, and `ContentDuration` gives the content duration of
+any model. Non-finite times and durations pass through unchanged.
+
+### Which clock to read
+
+- **Seek bars and the elapsed and remaining time** read `currentTime` and
+  `duration`. They then match what the source describes: the content for
+  client-side and server-guided ads, and the whole stitched stream for SSAI,
+  with ad markers from the break table.
+- **Content analytics, resume points, chapters and cue points** read content
+  time. It is the same for every ad model, so an app that does not know which
+  model a stream uses gets one time base. The `contentTime` extension of
+  ADR-0048 exposes it.
+- **Ad analytics and ad UI** read the current break and the offset into it,
+  never `currentTime`.
+
 ## Not yet built
 
-The public `contentTime` extension, the break accessors and the per-model
-conformance cases belong to #374. Routing timed metadata to providers, storing
+The public `contentTime` extension and the break accessors on the player, with
+their member-table rows, take their names from #248, and the element-level
+conformance cases that also assert the events need the ad timeline wired into
+the player. Both remain in #374. Routing timed metadata to providers, storing
 resume positions in content time, and preferring a provider's own mapping (the
-IMA stream manager, per D-25) remain in #248 and are not part of this change.
+IMA stream manager, per D-25) remain in #248.

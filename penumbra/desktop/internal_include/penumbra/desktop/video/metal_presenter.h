@@ -65,6 +65,7 @@ class MetalPresenter final : public WindowPresenter {
   absl::Status SetScalingFilter(ScalingFilter filter) override;
   void SetObserver(std::shared_ptr<PresenterObserver> observer) override;
   void SetContentFrameRate(Rational frame_rate) override;
+  void SetDisplayRateMatch(DisplayRateMatch mode) override;
   void RequestRefresh(RefreshDemand demand) override;
   [[nodiscard]] bool CanPresent() const override;
   void SetOverlaySource(std::shared_ptr<OverlaySource> source) override;

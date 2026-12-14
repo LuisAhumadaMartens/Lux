@@ -41,8 +41,9 @@ class DesktopVideoSink final : public VideoSink {
   absl::Status SetBounds(OutputBounds bounds) override;
   absl::Status Stop() override;
   [[nodiscard]] DisplayBox GetDisplayBox() const override;
+  void SetVideoInfo(const VideoInfo& info) override;
+  void SetDisplaySettings(const DisplaySettings& display) override;
 
-  void SetVideoInfo(const VideoInfo& info);
   absl::Status RunFrame(MediaTime media_time);
   [[nodiscard]] VideoPlaybackQuality PlaybackQuality() const;
   [[nodiscard]] SurfacePathCounters SurfacePaths() const {

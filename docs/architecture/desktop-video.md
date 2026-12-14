@@ -88,7 +88,7 @@ for the platform deadline, and the time a refresh reached the display arrives se
 ([desktop presenters](desktop-presenters.md#present-feedback)); the existing acquire and submit times remain in
 `SDL_GetTicksNS` units. `PresenterCapabilities::present_timing` reports the active source or its specific fallback
 reason. The portable rate-match planner receives the content rate and the `off`, `seamless` or `always` policy,
-then reports an exact cadence already in use, a requested exact multiple, or why no request can be made.
+both from the video sink ([display settings](port-contract.md#display-settings)), then reports an exact cadence already in use, a requested exact multiple, or why no request can be made.
 
 SDL_GPU does not expose the `CAMetalLayer` or `MTLDrawable` it owns, so macOS cannot attach
 `CAMetalDisplayLink` or a presented handler to that swapchain. It likewise does not bind `wp_presentation` for its
@@ -153,8 +153,10 @@ legs.
 - The developer-overlay pass of the composition order: #98. The UI and caption passes reach the presenter as an
   `OverlayFrame` ([desktop presenters](desktop-presenters.md#the-overlay)).
 - The audio sink: #69, described in [desktop audio output](desktop-audio.md).
-- The platform vsync and present timing sources, and the `playback.display.rate_match` requests: #379, on the
-  Metal presenter of [ADR-0050](../adr/0050-import-hardware-frames-in-the-presenter-and-build-the-native-metal-presenter.md).
+- The Wayland and X11 present timing sources and their rate-match requests: #917. macOS has both on the Metal
+  presenter of [ADR-0050](../adr/0050-import-hardware-frames-in-the-presenter-and-build-the-native-metal-presenter.md),
+  and `playback.display.rate_match` reaches every presenter through the
+  [display settings](port-contract.md#display-settings) of the port contract.
 - Hardware-decoded surfaces and their zero-copy import: #341, through the same presenter
   ([desktop presenters](desktop-presenters.md)).
 - HDR compositions and tone mapping: #261.
