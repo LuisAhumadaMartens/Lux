@@ -299,6 +299,9 @@ class WorkflowTrustBoundaryTest(unittest.TestCase):
                 "github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && "
                 "(github.event_name == 'schedule' || inputs.external-links)",
             ("dependency-scan.yml", "ghsa-audit"): "github.event_name != 'pull_request'",
+            ("ci.yml", "conformance-dashboard"):
+                "always() && github.event_name == 'push' && github.ref == 'refs/heads/main' && "
+                "needs.build.result != 'skipped'",
             ("fuzz-continuous.yml", "report"):
                 "always() && github.event_name == 'schedule' && "
                 "needs.fuzz.outputs.findings == 'true'",
