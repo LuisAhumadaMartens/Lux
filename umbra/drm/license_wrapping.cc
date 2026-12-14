@@ -46,6 +46,50 @@ void AppendUtf8(uint32_t code_point, std::string& out) {
   }
 }
 
+bool SkipDigits(std::string_view text, size_t& position) {
+  const size_t start = position;
+  while (position < text.size() && text[position] >= '0' &&
+         text[position] <= '9') {
+    ++position;
+  }
+  return position > start;
+}
+
+bool IsJsonNumber(std::string_view text) {
+  size_t position = 0;
+  if (position < text.size() && text[position] == '-') {
+    ++position;
+  }
+  if (position < text.size() && text[position] == '0') {
+    ++position;
+  } else if (!SkipDigits(text, position)) {
+    return false;
+  }
+  if (position < text.size() && text[position] == '.') {
+    ++position;
+    if (!SkipDigits(text, position)) {
+      return false;
+    }
+  }
+  if (position < text.size() &&
+      (text[position] == 'e' || text[position] == 'E')) {
+    ++position;
+    if (position < text.size() &&
+        (text[position] == '+' || text[position] == '-')) {
+      ++position;
+    }
+    if (!SkipDigits(text, position)) {
+      return false;
+    }
+  }
+  return position == text.size();
+}
+
+bool IsJsonLiteral(std::string_view text) {
+  return text == "true" || text == "false" || text == "null" ||
+         IsJsonNumber(text);
+}
+
 class JsonCursor {
  public:
   explicit JsonCursor(std::string_view text) : text_(text) {}
@@ -60,7 +104,13 @@ class JsonCursor {
     return ParseString(&out);
   }
 
+  bool AtArray() {
+    SkipWhitespace();
+    return position_ < text_.size() && text_[position_] == '[';
+  }
+
   bool SkipDocument() {
+    strict_ = true;
     if (!SkipValue(0)) {
       return false;
     }
@@ -190,7 +240,8 @@ class JsonCursor {
                std::string_view::npos) {
       ++position_;
     }
-    return position_ > start;
+    return position_ > start &&
+           (!strict_ || IsJsonLiteral(text_.substr(start, position_ - start)));
   }
 
   bool SkipContainer(char close, int depth) {
@@ -309,6 +360,7 @@ class JsonCursor {
 
   std::string_view text_;
   size_t position_ = 0;
+  bool strict_ = false;
 };
 
 void ReplaceAll(std::string& text, std::string_view token,
@@ -401,6 +453,16 @@ absl::StatusOr<std::string> ReadJsonString(std::string_view json_path,
           "JSON value at the path is not a string");
   }
   return absl::InternalError("unknown JSON read result");
+}
+
+bool IsJsonArrayAt(std::string_view json_path, std::span<const uint8_t> body) {
+  const std::vector<std::string_view> path =
+      absl::StrSplit(json_path, '.', absl::SkipEmpty());
+  if (path.empty() || path.size() > kMaxPathSegments) {
+    return false;
+  }
+  JsonCursor cursor(absl::StripPrefix(AsText(body), "\xef\xbb\xbf"));
+  return cursor.Select(path) && cursor.AtArray();
 }
 
 bool IsCompleteJson(std::span<const uint8_t> body) {

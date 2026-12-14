@@ -136,5 +136,22 @@ TEST(LicenseJsonTest, OnlyWholeDocumentsAreComplete) {
   EXPECT_FALSE(IsCompleteJson(Bytes("")));
 }
 
+TEST(LicenseJsonTest, LiteralsMustBeJsonLiterals) {
+  EXPECT_TRUE(IsCompleteJson(
+      Bytes(R"({"a":-1.5e+3,"b":true,"c":false,"d":null,"e":0})")));
+  for (const std::string bad :
+       {"bogus", "01", "1.", "-", "1e", "+1", "True", "nul", ".5"}) {
+    EXPECT_FALSE(IsCompleteJson(Bytes(R"({"a":)" + bad + "}"))) << bad;
+  }
+}
+
+TEST(LicenseJsonTest, ArraysAreFoundByPath) {
+  EXPECT_TRUE(IsJsonArrayAt("keys", Bytes(R"({"keys": [1]})")));
+  EXPECT_TRUE(IsJsonArrayAt("a.b", Bytes(R"({"a":{"b":[]}})")));
+  EXPECT_FALSE(IsJsonArrayAt("keys", Bytes(R"({"keys":{"0":1}})")));
+  EXPECT_FALSE(IsJsonArrayAt("keys", Bytes(R"({"other":[]})")));
+  EXPECT_FALSE(IsJsonArrayAt("", Bytes("[]")));
+}
+
 }
 }

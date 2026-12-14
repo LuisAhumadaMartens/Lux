@@ -73,8 +73,8 @@ void AddUnique(std::vector<ClearKeyId>& ids, const ClearKeyId& id) {
 
 absl::StatusOr<std::vector<ClearKeyId>> IdsFromKeyIdsJson(
     std::span<const uint8_t> init_data) {
-  if (!IsCompleteJson(init_data)) {
-    return absl::InvalidArgumentError("keyids init data is not complete JSON");
+  if (!IsCompleteJson(init_data) || !IsJsonArrayAt("kids", init_data)) {
+    return absl::InvalidArgumentError("keyids init data is not a key ID list");
   }
   std::vector<ClearKeyId> ids;
   for (size_t index = 0; index <= kMaxClearKeyIds; ++index) {
@@ -185,8 +185,8 @@ std::string ClearKeyLicenseRequest(std::span<const ClearKeyId> key_ids) {
 
 absl::StatusOr<std::vector<ClearKeyEntry>> ParseClearKeyLicense(
     std::span<const uint8_t> response) {
-  if (!IsCompleteJson(response)) {
-    return absl::InvalidArgumentError("ClearKey licence is not complete JSON");
+  if (!IsCompleteJson(response) || !IsJsonArrayAt("keys", response)) {
+    return absl::InvalidArgumentError("ClearKey licence is not a JWK set");
   }
   std::vector<ClearKeyEntry> entries;
   for (size_t index = 0; index <= kMaxClearKeys; ++index) {

@@ -387,6 +387,14 @@ TEST(ClearKeyFormatTest, TruncatedKeyIdsInitDataIsRejected) {
   }
   EXPECT_TRUE(
       ClearKeyIdsFromInitData(InitDataType::kKeyIds, Bytes(complete)).ok());
+  EXPECT_FALSE(ClearKeyIdsFromInitData(
+                   InitDataType::kKeyIds,
+                   Bytes(R"({"kids":{"0":"p-YcNz4hkDPCEJH6YHvzuA"}})"))
+                   .ok());
+  EXPECT_FALSE(ClearKeyIdsFromInitData(
+                   InitDataType::kKeyIds,
+                   Bytes(R"({"kids":["p-YcNz4hkDPCEJH6YHvzuA"],"n":bogus})"))
+                   .ok());
 }
 
 TEST(ClearKeyFormatTest, KeyIdsInitDataOverTheLimitIsRejected) {
@@ -465,6 +473,13 @@ TEST(ClearKeyFormatTest, LicencesWithBadElementsOrTooManyKeysAreRejected) {
   EXPECT_TRUE(
       ParseClearKeyLicense(Bytes(absl::StrCat("\n", complete, "\n"))).ok());
   EXPECT_FALSE(ParseClearKeyLicense(Bytes(absl::StrCat(complete, "]"))).ok());
+  EXPECT_FALSE(
+      ParseClearKeyLicense(
+          Bytes(absl::StrCat(R"({"extra":bogus,"keys":[)", valid_a, "]}")))
+          .ok());
+  EXPECT_FALSE(ParseClearKeyLicense(
+                   Bytes(absl::StrCat(R"({"keys":{"0":)", valid_a, "}}")))
+                   .ok());
   const auto at_limit = ParseClearKeyLicense(Bytes(LicenceWithKeys(256)));
   ASSERT_TRUE(at_limit.ok()) << at_limit.status();
   EXPECT_EQ(at_limit->size(), 256U);
