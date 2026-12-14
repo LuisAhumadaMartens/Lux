@@ -1764,7 +1764,7 @@ absl::Status SegmentFetcher::Impl::StartItem(StreamKind kind, Item& item,
   }
   item.state = ItemState::kInFlight;
   item.request_id = id;
-  ArmIdleTimer(id, first_byte_limit);
+  ArmIdleTimer(id, config_.read_timeout);
   return absl::OkStatus();
 }
 
@@ -1795,7 +1795,8 @@ void SegmentFetcher::Impl::HandleIdleTimer(uint64_t id) {
   }
   const base::TimeTicks now = deps_.clock->NowTicks();
   if (now < found->second.idle_deadline) {
-    ArmIdleTimer(id, found->second.idle_deadline - now);
+    ArmIdleTimer(
+        id, std::min(found->second.idle_deadline - now, config_.read_timeout));
     return;
   }
   FetchFailure failure;

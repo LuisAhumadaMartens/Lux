@@ -276,6 +276,27 @@ TEST(HttpIdleTimeoutTest, TheFirstByteIsAllowedTheConnectTimeoutAsWell) {
             "DEADLINE_EXCEEDED");
 }
 
+TEST(HttpIdleTimeoutTest, AnEarlyHeadShortensTheFirstDeadline) {
+  RecoveryFixture fixture;
+  ASSERT_TRUE(fixture.host_a->SetScript(StallAfterHead()).ok());
+  RecoveryConfig recovery;
+  recovery.backoff.max_attempts = 0;
+  FetchConfig fetch;
+  fetch.connect_timeout = absl::Seconds(10);
+  fetch.read_timeout = absl::Seconds(4);
+  fixture.Create(recovery, fetch);
+  fixture.Select(HostTrack("v1", "a"));
+  fixture.Settle();
+  fixture.env.FastForwardBy(absl::Milliseconds(3999));
+  fixture.Settle();
+  EXPECT_THAT(fixture.sink->errors, IsEmpty());
+  fixture.env.FastForwardBy(absl::Milliseconds(1));
+  fixture.Settle();
+  ASSERT_THAT(fixture.sink->errors, SizeIs(1));
+  EXPECT_EQ(ContextValue(DetailOf(fixture.sink->errors[0]), "http_status"),
+            "200");
+}
+
 TEST(HttpIdleTimeoutTest, EveryResponseByteRestartsTheIdleTimer) {
   RecoveryFixture fixture;
   penumbra::test::HttpScript slow = ErrorScript(200);
