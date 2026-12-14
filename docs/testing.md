@@ -107,6 +107,45 @@ pairs. The rate-specific artefacts retain the raw capture and the analyser's JSO
 including when the timing gate fails. The release check for built-in or wired output uses a calibrated
 physical capture.
 
+### Live acceptance against real origins
+
+[`live-acceptance.yml`](../.github/workflows/live-acceptance.yml) plays streams whose window moves with the wall clock.
+It runs weekly, on manual dispatch and on pull requests that change the workflow, the driver, `lux-cli` or the
+live timeline. It builds `lux-cli` on Linux, starts each server on the runner and plays scenarios in headless mode.
+The servers never run on a development Mac.
+
+| Server | Version | Pinned by | Used for |
+|--------|---------|-----------|----------|
+| [livesim2](https://github.com/Dash-Industry-Forum/livesim2) | v1.15.3 | Commit `4314efdd989c0759788dc919be96d55776c1e78b`, checked after the clone, and the module sums of its `go.sum` | DASH live with `tsbd_20` on `testpic_2s` |
+| [mediamtx](https://github.com/bluenviron/mediamtx) | v1.22.1 | SHA-256 of the release archive, checked before it is unpacked | HLS live from a generated FFmpeg source |
+
+Both are test-only tools. ADR-0014 allows them because they never reach a product binary, and ADR-0059 asks for a
+reason to prefer them to an internal implementation: livesim2 is the DASH-IF reference origin and mediamtx a widely
+deployed HLS origin, and a fake origin written for the test would only check the player against itself.
+[`docs/dependency-audit.md`](dependency-audit.md#ci-tools-and-actions) lists them.
+
+[`tools/conformance/live_acceptance.py`](../tools/conformance/live_acceptance.py) writes one scenario per case, runs
+`lux-cli --headless --evidence --scenario`, reads the `live` records of the [evidence log](architecture/playback-evidence.md)
+and applies the assertions below. The `live` record carries the seekable window, the live latency, the target latency
+and whether the playhead is at the live edge; a run also prints each `warning` as `warning: <name> (<code>)`. The
+report and the raw evidence of every case are uploaded as the `live-acceptance` artefact.
+
+| Case | Assertion | Tolerance |
+|------|-----------|-----------|
+| `dash-join-clock-<source>` for `auto`, `manifest`, `http_date` and `device` | `seekable` has the length of the configured window | One segment (2 s) |
+| | The first sample after `playing` is at the live edge | At most one segment plus `live.seek_to_live_threshold_ms` (7 s) behind the edge |
+| `dash-seek-to-window-start` | The seek lands at the start of the window | 0 to 4 s after it, for a segment boundary and the moving window |
+| `dash-seek-to-live` | The seek lands at the live edge | At the edge, at most 7 s behind it |
+| `dash-pause-past-window-seek_to_live` | A pause of 30 s against a 20 s window warns with `LiveBehindWindow` and resumes at the live edge | At least one warning; at most 7 s behind the edge |
+| `dash-pause-past-window-seek_to_window_start` | The same pause warns and resumes one segment into the window | 0 to 6 s after the window start |
+| `dash-pause-past-window-error` | The same pause fails playback with `LUX-8004` and `lux-cli` exits non-zero | No seek after the pause |
+| `hls-hold-back` | The first sample after `playing` is at the hold-back position of the playlist | One segment (2 s) of the target latency |
+| | The playhead stays at the live edge for 60 s | At least 59 s played, every sample at the edge and within 7 s of the target |
+
+The tolerances come from the segment length of the sources and from ADR-0060, which allows a playhead up to one edge
+step behind the live position. A failing case prints the measured value next to its tolerance. Do not widen a
+tolerance to make a case pass: find out why the player left the window.
+
 Fake ports are test tools, not evidence that a real port conforms. A claimed platform needs the kit run against that
 port.
 

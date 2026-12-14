@@ -1,0 +1,149 @@
+name: Live acceptance
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+    paths:
+      - .github/workflows/live-acceptance.yml
+      - tools/conformance/live_acceptance.py
+      - tools/conformance/test_live_acceptance.py
+      - antumbra/apps/lux-cli/**
+      - umbra/pipeline/live_*
+      - umbra/observability/evidence_format.*
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/live-acceptance.yml
+      - tools/conformance/live_acceptance.py
+      - tools/conformance/test_live_acceptance.py
+      - antumbra/apps/lux-cli/**
+      - umbra/pipeline/live_*
+      - umbra/observability/evidence_format.*
+  schedule:
+    - cron: '29 3 * * 3'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: live-acceptance-${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'push' && 'main' || format('run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  acceptance:
+    name: Play livesim2 and mediamtx
+    runs-on: ubuntu-26.04
+    timeout-minutes: 120
+    env:
+      VCPKG_ROOT: ${{ github.workspace }}/vcpkg
+      VCPKG_BINARY_SOURCES: clear;files,${{ github.workspace }}/vcpkg-cache,read
+      VCPKG_DISABLE_METRICS: "1"
+      CC: gcc-15
+      CXX: g++-15
+      LIVESIM2_VERSION: v1.15.3
+      LIVESIM2_COMMIT: 4314efdd989c0759788dc919be96d55776c1e78b
+      MEDIAMTX_VERSION: v1.22.1
+      MEDIAMTX_SHA256: 654fefeaefacec7af6b439ab918cddef24189111a50a6df23ee29aa0c0c31d13
+      RESULTS: ${{ github.workspace }}/live-acceptance
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Verify the vcpkg baseline
+        run: test "$(jq -r '."builtin-baseline"' vcpkg.json)" = "9a5dfef5d1a0438a7d24856a85bd60f309d355e9"
+      - name: Check out vcpkg at the baseline
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: microsoft/vcpkg
+          ref: 9a5dfef5d1a0438a7d24856a85bd60f309d355e9
+          path: vcpkg
+          persist-credentials: false
+      - name: Install build dependencies and FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg nasm autoconf autoconf-archive automake libtool libx11-dev libxext-dev libxrandr-dev libwayland-dev wayland-protocols libxkbcommon-dev libegl1-mesa-dev mesa-vulkan-drivers libvulkan1
+      - name: Bootstrap vcpkg
+        run: ./vcpkg/bootstrap-vcpkg.sh -disableMetrics
+      - name: Restore vcpkg binary cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ github.workspace }}/vcpkg-cache
+          key: av-sync-v2-${{ runner.os }}-9a5dfef5d1a0438a7d24856a85bd60f309d355e9-${{ hashFiles('vcpkg.json', 'cmake/triplets/**') }}
+          restore-keys: av-sync-v2-${{ runner.os }}-9a5dfef5d1a0438a7d24856a85bd60f309d355e9-
+      - name: Configure an optimised build
+        run: cmake --preset release
+      - name: Build the command-line player
+        run: cmake --build --preset release --target lux-cli
+      - name: Test the acceptance checks
+        run: python3 -m unittest discover -s tools/conformance -p 'test_live_acceptance.py'
+      - name: Set up Go for livesim2
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version: 1.27.3
+          cache: false
+      - name: Build livesim2 at the pinned commit
+        run: |
+          git clone --quiet --depth 1 --branch "$LIVESIM2_VERSION" https://github.com/Dash-Industry-Forum/livesim2.git "$RUNNER_TEMP/livesim2-src"
+          test "$(git -C "$RUNNER_TEMP/livesim2-src" rev-parse HEAD)" = "$LIVESIM2_COMMIT"
+          (cd "$RUNNER_TEMP/livesim2-src" && GOFLAGS=-mod=readonly go build -o "$RUNNER_TEMP/livesim2" ./cmd/livesim2)
+      - name: Start livesim2
+        run: |
+          mkdir -p "$RESULTS"
+          nohup "$RUNNER_TEMP/livesim2" --port 8888 --vodroot "$RUNNER_TEMP/livesim2-src/cmd/livesim2/app/testdata/assets" > "$RESULTS/livesim2.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/livesim2.pid"
+          curl --silent --show-error --fail --retry 30 --retry-connrefused --retry-delay 1 --output /dev/null \
+            http://127.0.0.1:8888/livesim2/tsbd_20/testpic_2s/Manifest.mpd
+      - name: Play the DASH scenarios against livesim2
+        run: |
+          python3 tools/conformance/live_acceptance.py dash \
+            --lux-cli build/release/antumbra/apps/lux-cli/lux-cli \
+            --url http://127.0.0.1:8888 --output-dir "$RESULTS/dash"
+      - name: Stop livesim2
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/livesim2.pid" ]; then kill "$(cat "$RUNNER_TEMP/livesim2.pid")" || true; fi
+      - name: Download mediamtx at the pinned release
+        run: |
+          mkdir -p "$RUNNER_TEMP/mediamtx-download" "$RUNNER_TEMP/mediamtx"
+          curl --silent --show-error --fail --location --output "$RUNNER_TEMP/mediamtx-download/mediamtx.tar.gz" \
+            "https://github.com/bluenviron/mediamtx/releases/download/${MEDIAMTX_VERSION}/mediamtx_${MEDIAMTX_VERSION}_linux_amd64.tar.gz"
+          echo "${MEDIAMTX_SHA256}  $RUNNER_TEMP/mediamtx-download/mediamtx.tar.gz" | sha256sum --check -
+          tar --extract --gzip --file "$RUNNER_TEMP/mediamtx-download/mediamtx.tar.gz" --directory "$RUNNER_TEMP/mediamtx" mediamtx mediamtx.yml
+      - name: Start mediamtx and publish a generated source
+        env:
+          MTX_HLSVARIANT: fmp4
+          MTX_HLSSEGMENTDURATION: 2s
+          MTX_HLSSEGMENTCOUNT: "10"
+          MTX_HLSALWAYSREMUX: "yes"
+        run: |
+          mkdir -p "$RESULTS"
+          cd "$RUNNER_TEMP/mediamtx"
+          nohup ./mediamtx > "$RESULTS/mediamtx.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/mediamtx.pid"
+          sleep 2
+          nohup ffmpeg -nostdin -loglevel error -re \
+            -f lavfi -i testsrc2=size=640x360:rate=25 -f lavfi -i sine=frequency=440:sample_rate=48000 \
+            -c:v libx264 -preset veryfast -pix_fmt yuv420p -g 50 -keyint_min 50 -sc_threshold 0 \
+            -c:a aac -b:a 64k -f rtsp -rtsp_transport tcp rtsp://127.0.0.1:8554/live > "$RESULTS/ffmpeg.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/ffmpeg.pid"
+          curl --silent --show-error --fail --retry 60 --retry-all-errors --retry-delay 1 --output /dev/null \
+            http://127.0.0.1:8888/live/index.m3u8
+      - name: Play the HLS scenario against mediamtx
+        run: |
+          python3 tools/conformance/live_acceptance.py hls \
+            --lux-cli build/release/antumbra/apps/lux-cli/lux-cli \
+            --url http://127.0.0.1:8888/live/index.m3u8 --output-dir "$RESULTS/hls"
+      - name: Stop mediamtx and the generated source
+        if: always()
+        run: |
+          for name in ffmpeg mediamtx; do
+            if [ -f "$RUNNER_TEMP/$name.pid" ]; then kill "$(cat "$RUNNER_TEMP/$name.pid")" || true; fi
+          done
+      - name: Upload the evidence and server logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: live-acceptance
+          path: ${{ github.workspace }}/live-acceptance

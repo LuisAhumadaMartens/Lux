@@ -58,10 +58,15 @@ TEST(ScenarioParserTest, ParsesEveryActionAndSeekMode) {
         {"do":"select_quality","index":"auto"},
         {"do":"rate","rate":0.5},
         {"do":"rate","rate":1e0},
-        {"do":"pause"}]})");
+        {"do":"pause"},
+        {"do":"seek_to_live"},
+        {"do":"seek_to_window_start","after":{"ms":10}}]})");
   ASSERT_TRUE(result.error.empty()) << result.error;
   const auto& steps = result.scenario.steps;
-  ASSERT_EQ(steps.size(), 8U);
+  ASSERT_EQ(steps.size(), 10U);
+  EXPECT_EQ(steps[8].action, ScenarioAction::kSeekToLive);
+  EXPECT_EQ(steps[9].action, ScenarioAction::kSeekToWindowStart);
+  EXPECT_EQ(steps[9].wait, ScenarioWait::kDelay);
   EXPECT_TRUE(steps[0].fast);
   EXPECT_FALSE(steps[1].fast);
   EXPECT_EQ(steps[2].action, ScenarioAction::kSelectAudio);
@@ -310,6 +315,9 @@ TEST(ScenarioActionNameTest, NamesEveryAction) {
   EXPECT_EQ(ScenarioActionName(ScenarioAction::kSelectAudio), "select_audio");
   EXPECT_EQ(ScenarioActionName(ScenarioAction::kSelectQuality),
             "select_quality");
+  EXPECT_EQ(ScenarioActionName(ScenarioAction::kSeekToLive), "seek_to_live");
+  EXPECT_EQ(ScenarioActionName(ScenarioAction::kSeekToWindowStart),
+            "seek_to_window_start");
   EXPECT_EQ(ScenarioActionName(ScenarioAction::kQuit), "quit");
 }
 

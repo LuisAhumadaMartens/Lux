@@ -14,13 +14,14 @@ INTEGER_FIELDS = frozenset({
     "t", "ticket", "track", "pts_us", "clock_us", "duration_us", "stream",
     "frame", "frames", "sample_rate", "latency_us", "current_time_us",
     "target_us", "resolved_us", "index", "bitrate", "count", "rate_millionths", "port_api",
-    "presented_frames"})
+    "presented_frames", "window_start_us", "window_length_us",
+    "target_latency_us", "at_live_edge"})
 TEXT_FIELDS = frozenset({"state", "reason", "event", "mode"})
 PORT_KINDS = frozenset({
     "port_attached", "player_state", "clock", "video_presented",
     "video_dropped", "video_displayed", "audio_rendered", "audio_silence",
     "audio_skipped", "audio_latency"})
-ELEMENT_KINDS = frozenset({"media_event", "seek", "rendition"})
+ELEMENT_KINDS = frozenset({"media_event", "seek", "rendition", "live"})
 KINDS = PORT_KINDS | ELEMENT_KINDS | {"lost"}
 
 

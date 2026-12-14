@@ -61,6 +61,7 @@ and `detail`.
 | `media_event` | Umbra | Control | `currentTime` | | | | Element event |
 | `seek` | Umbra | Control | The position that was asked for | | | The position that the port was sent | `EvidenceSeekMode` |
 | `rendition` | Umbra | Control | First sample of the rendition | | Index in the track's list | Bit rate | |
+| `live` | Umbra | Control | `currentTime` | Length of the seekable window, with its start in `clock_time_us` | Target latency | Latency | 1 at the live edge |
 | `lost` | Recorder | Drain | | | Records refused | | |
 
 `clock`, `video_presented`, `video_dropped` and `player_state` also carry `clock_time_us`. The audio kinds do not:
@@ -111,6 +112,7 @@ Umbra follows three rules of its own on the control sequence:
 | V2 | `seek` is written when a seek is sent to the port, with the new ticket, the mode, the position that was asked for and the position that was sent. The seek that follows the recreation of a port player is written like any other |
 | V3 | For tracks with known renditions, Umbra writes `rendition` when it sends the first sample for each presentation ticket and when the rendition changes. If a splice recalls samples already sent to the port, its first replacement sample starts a new record. Each frame uses the last matching rendition that precedes its `video_presented` line, as defined by C14 |
 | V4 | Umbra drains the log on a timer of the player's sequence, every 100 ms for as long as the player exists, whatever the playback state. It drains a last time when the player is destroyed, after the port player is gone, so that no producer is still writing |
+| V5 | While the presentation has a live timeline, Umbra writes `live` right after each `media_event`. The record holds the `currentTime` of the event, the seekable window, the latency and target latency that the player reports, and whether the playhead is at the live edge, all read when the event is delivered. An event of a presentation that is not live, or that has no seekable range yet, leaves no `live` record |
 
 ## The log
 
@@ -210,6 +212,7 @@ is unknown is omitted.
 | `media_event` | `event`, `current_time_us` |
 | `seek` | `mode` (`accurate`, `fast`), `target_us`, `resolved_us` |
 | `rendition` | `track`, `pts_us`, `index`, `bitrate` |
+| `live` | `current_time_us`, `window_start_us`, `window_length_us`, `latency_us` when known, `target_latency_us`, `at_live_edge` (0 or 1) |
 | `lost` | `count` |
 
 ```json
@@ -466,7 +469,8 @@ seeks or rate changes is reproducible. `lux-cli --scenario <path>` and the brows
 - **Conditions.** `event` is the next occurrence of that element event, `ms` a time on the monotonic clock and
   `position_us` the first `timeupdate` at or beyond that `currentTime`.
 - **Actions.** `play`, `pause`, `seek` (`target_us`, and `mode` of `accurate` or `fast`), `rate` (`rate`),
-  `select_audio` (`index`), `select_quality` (`index`, or `"auto"`) and `quit`.
+  `select_audio` (`index`), `select_quality` (`index`, or `"auto"`), `seek_to_live`,
+  `seek_to_window_start` (a seek to the start of the first seekable range) and `quit`.
 - A runner refuses a scenario with an unknown field, condition or action before it starts, and a run whose
   scenario did not reach its last step fails. A reader of logs ignores what it does not know; a runner must not,
   because a skipped step would let a test pass.
@@ -477,6 +481,8 @@ seeks or rate changes is reproducible. `lux-cli --scenario <path>` and the brows
 - `select_audio` and `select_quality` take a position in the lists that `audioTracks` and `videoTracks` return
   when the step runs. A position that does not exist, or a call that the player refuses, fails the run at that step,
   as does a seek or a rate the player refuses.
+- A scenario run prints every `warning` event on the standard error stream as `warning: <name> (<code>)`, because the log
+  records the event but not its error.
 - `quit` must be the last step, because no step after it could run.
 - A run without `quit` ends when playback ends. If steps are left, the run fails and names the first one.
 - A `ms` condition makes the instant of a step depend on the machine. Rules never compare against that instant:

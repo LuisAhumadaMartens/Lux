@@ -1126,6 +1126,24 @@ class Player::Impl {
     return track;
   }
 
+  void RecordLiveEvidence(penumbra::MediaTime current_time) {
+    const std::optional<penumbra::TimeDelta> target = machine_.TargetLatency();
+    const std::optional<pipeline::SeekableRange> window =
+        machine_.GetSeekableRange();
+    if (!target.has_value() || !window.has_value()) {
+      return;
+    }
+    const std::optional<penumbra::TimeDelta> latency = machine_.LiveLatency();
+    evidence_->Log()->Record(observability::LiveEvidence(
+        {.current_time_us = current_time.InMicroseconds(),
+         .window_start_us = window->start.InMicroseconds(),
+         .window_length_us = (window->end - window->start).InMicroseconds(),
+         .latency_us = latency.has_value() ? latency->InMicroseconds()
+                                           : penumbra::kEvidenceUnknown,
+         .target_latency_us = target->InMicroseconds(),
+         .at_live_edge = machine_.IsAtLiveEdge()}));
+  }
+
   void Dispatch() {
     UpdateTracks();
     RefreshTrackLists();
@@ -1148,6 +1166,7 @@ class Player::Impl {
           evidence_->Log()->Record(observability::MediaEventEvidence(
               ToEventType(event.type),
               event.state.current_time.InMicroseconds()));
+          RecordLiveEvidence(event.state.current_time);
         }
         Deliver(event, *registry, alive);
       }

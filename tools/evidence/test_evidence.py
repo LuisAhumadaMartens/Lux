@@ -377,11 +377,11 @@ class CheckToolTest(unittest.TestCase):
         status, output, _ = self.run_tool(GOLDEN, expected, "--report", str(report))
         self.assertEqual(status, check.EXIT_FAILED)
         self.assertIn("C0 failed (required): the log is complete: "
-                      "the log refused 3 records [lines 31]", output)
+                      "the log refused 3 records [lines 32]", output)
         self.assertEqual(output.splitlines()[-1], "evidence: failed")
         found = json.loads(report.read_text(encoding="utf-8"))
         self.assertEqual(found["result"], "failed")
-        self.assertEqual(found["rules"][0]["lines"], [31])
+        self.assertEqual(found["rules"][0]["lines"], [32])
 
     def test_a_required_rule_without_a_check_fails(self):
         log = self.write("log.jsonl", log_text(ATTACHED, PRESENTED))

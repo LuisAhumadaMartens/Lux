@@ -5,6 +5,7 @@
 #include <ostream>
 #include <string>
 
+#include "umbra/base/error_catalogue.h"
 #include "umbra/base/error_detail.h"
 #include "umbra/player/media_state.h"
 
@@ -21,6 +22,16 @@ inline void ReportErrorDetail(const umbra::base::ErrorDetail& detail,
       errors << "  detail: " << found->second << '\n';
     }
   }
+}
+
+[[nodiscard]] inline std::string FormatWarning(
+    const umbra::base::ErrorDetail& detail) {
+  const umbra::base::ErrorCatalogueEntry* entry =
+      umbra::base::FindError(detail.code);
+  const std::string name =
+      entry != nullptr ? std::string(entry->name) : std::string("unknown");
+  return "warning: " + name + " (" +
+         std::to_string(static_cast<int>(detail.code)) + ")";
 }
 
 template <typename Player, typename Queue, typename PumpWindow>

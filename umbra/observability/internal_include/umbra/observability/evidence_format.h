@@ -18,6 +18,15 @@ struct EvidenceHeader {
   std::map<std::string, std::string> metadata;
 };
 
+struct LiveSample {
+  int64_t current_time_us = penumbra::kEvidenceUnknown;
+  int64_t window_start_us = penumbra::kEvidenceUnknown;
+  int64_t window_length_us = penumbra::kEvidenceUnknown;
+  int64_t latency_us = penumbra::kEvidenceUnknown;
+  int64_t target_latency_us = 0;
+  bool at_live_edge = false;
+};
+
 [[nodiscard]] std::string_view EvidenceKindName(penumbra::EvidenceKind kind);
 
 [[nodiscard]] std::string FormatEvidenceHeader(const EvidenceHeader& header);
@@ -35,6 +44,8 @@ struct EvidenceHeader {
 [[nodiscard]] penumbra::EvidenceRecord RenditionEvidence(
     penumbra::SeekTicket ticket, uint32_t track_id, int64_t media_time_us,
     int64_t index, int64_t bitrate);
+
+[[nodiscard]] penumbra::EvidenceRecord LiveEvidence(const LiveSample& sample);
 
 }
 

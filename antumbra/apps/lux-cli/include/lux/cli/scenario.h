@@ -31,6 +31,8 @@ enum class ScenarioAction : std::uint8_t {
   kRate,
   kSelectAudio,
   kSelectQuality,
+  kSeekToLive,
+  kSeekToWindowStart,
   kQuit,
 };
 

@@ -9,8 +9,11 @@
 
 #include "gtest/gtest.h"
 #include "lux/cli/scenario.h"
+#include "playback_loop.h"
 #include "scenario_runner.h"
+#include "umbra/base/error_catalogue.h"
 #include "umbra/base/error_detail.h"
+#include "umbra/player/time_ranges.h"
 #include "umbra/player/tracks.h"
 
 namespace lux::cli {
@@ -35,6 +38,7 @@ struct FakePlayer {
   std::vector<umbra::player::AudioTrack> audio;
   std::vector<umbra::player::VideoTrack> video;
   std::function<void()> on_dispatch;
+  umbra::player::TimeRanges window;
 
   [[nodiscard]] bool ended() const { return is_ended; }
   [[nodiscard]] std::optional<FakeError> error() const {
@@ -81,6 +85,11 @@ struct FakePlayer {
     calls.emplace_back("auto");
     return accept;
   }
+  bool SeekToLive() {
+    calls.emplace_back("live");
+    return accept;
+  }
+  [[nodiscard]] umbra::player::TimeRanges seekable() const { return window; }
 };
 
 struct FakeQueue {
@@ -111,6 +120,41 @@ struct Harness {
   FakePlayer player;
   ScenarioRunner<FakePlayer> runner;
 };
+
+TEST(FormatWarningTest, NamesTheCatalogueEntryAndItsCode) {
+  umbra::base::ErrorDetail detail;
+  detail.code = umbra::base::ErrorCode::kLiveBehindWindow;
+  EXPECT_EQ(FormatWarning(detail), "warning: LiveBehindWindow (8004)");
+  detail.code = static_cast<umbra::base::ErrorCode>(-5);
+  EXPECT_EQ(FormatWarning(detail), "warning: unknown (-5)");
+}
+
+TEST(ScenarioRunnerTest, SeeksToTheLiveEdgeAndToTheStartOfTheWindow) {
+  Harness harness(R"({"do":"seek_to_window_start"},{"do":"seek_to_live"})");
+  harness.player.window =
+      umbra::player::TimeRanges({{.start = 12.5, .end = 40.0}});
+  harness.runner.Advance(harness.player);
+  EXPECT_EQ(harness.player.calls,
+            (std::vector<std::string>{"seek 12.500000", "live"}));
+  EXPECT_TRUE(harness.runner.Finished());
+}
+
+TEST(ScenarioRunnerTest, RefusesAWindowStartSeekWithoutASeekableRange) {
+  Harness harness(R"({"do":"seek_to_window_start"})");
+  harness.runner.Advance(harness.player);
+  EXPECT_TRUE(harness.runner.Failed());
+  EXPECT_TRUE(harness.player.calls.empty());
+  EXPECT_NE(harness.errors.str().find("no seekable range"), std::string::npos);
+}
+
+TEST(ScenarioRunnerTest, ReportsARefusedSeekToLive) {
+  Harness harness(R"({"do":"seek_to_live"})");
+  harness.player.accept = false;
+  harness.runner.Advance(harness.player);
+  EXPECT_TRUE(harness.runner.Failed());
+  EXPECT_NE(harness.errors.str().find("refused the seek to live"),
+            std::string::npos);
+}
 
 TEST(ScenarioRunnerTest, RunsStepsWithoutAConditionAtOnceAndInOrder) {
   Harness harness(R"({"do":"play"},{"do":"pause"},{"do":"play"})");

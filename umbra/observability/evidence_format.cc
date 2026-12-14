@@ -22,12 +22,12 @@ using penumbra::kEvidenceUnknown;
 
 constexpr std::string_view kUnknownName = "unknown";
 
-constexpr std::array<std::string_view, 14> kKindNames = {
+constexpr std::array<std::string_view, 15> kKindNames = {
     "port_attached",   "player_state",  "clock",
     "video_presented", "video_dropped", "video_displayed",
     "audio_rendered",  "audio_silence", "audio_skipped",
     "audio_latency",   "media_event",   "seek",
-    "rendition",       "lost"};
+    "rendition",       "live",          "lost"};
 
 constexpr std::array<std::string_view, 4> kPlayerStateNames = {
     "ready", "presenting", "end_of_stream", "starved"};
@@ -225,6 +225,14 @@ void AppendDetail(Line& line, const EvidenceRecord& record) {
       line.Number("index", record.count);
       line.Known("bitrate", record.value);
       break;
+    case EvidenceKind::kLive:
+      line.Known("current_time_us", record.media_time_us);
+      line.Known("window_start_us", record.clock_time_us);
+      line.Known("window_length_us", record.duration_us);
+      line.Known("latency_us", record.value);
+      line.Number("target_latency_us", record.count);
+      line.Number("at_live_edge", record.detail);
+      break;
     case EvidenceKind::kLost:
       line.Number("count", record.count);
       break;
@@ -303,6 +311,19 @@ EvidenceRecord RenditionEvidence(penumbra::SeekTicket ticket, uint32_t track_id,
           .duration_us = kEvidenceUnknown,
           .count = index,
           .value = bitrate};
+}
+
+EvidenceRecord LiveEvidence(const LiveSample& sample) {
+  return {.kind = EvidenceKind::kLive,
+          .detail = static_cast<uint8_t>(sample.at_live_edge ? 1 : 0),
+          .track_id = 0,
+          .ticket = 0,
+          .monotonic_ns = kEvidenceUnknown,
+          .media_time_us = sample.current_time_us,
+          .clock_time_us = sample.window_start_us,
+          .duration_us = sample.window_length_us,
+          .count = sample.target_latency_us,
+          .value = sample.latency_us};
 }
 
 }

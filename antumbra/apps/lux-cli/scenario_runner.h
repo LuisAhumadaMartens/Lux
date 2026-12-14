@@ -128,8 +128,22 @@ class ScenarioRunner {
         return SelectAudio(player, step);
       case ScenarioAction::kSelectQuality:
         return SelectQuality(player, step);
+      case ScenarioAction::kSeekToLive:
+        return player.SeekToLive() ||
+               Refuse(step, "the player refused the seek to live");
+      case ScenarioAction::kSeekToWindowStart:
+        return SeekToWindowStart(player, step);
     }
     return false;
+  }
+
+  bool SeekToWindowStart(Player& player, const ScenarioStep& step) {
+    const auto seekable = player.seekable();
+    if (seekable.length() == 0) {
+      return Refuse(step, "the presentation has no seekable range");
+    }
+    return player.set_current_time(seekable.start(0)) ||
+           Refuse(step, "the player refused the seek to the window start");
   }
 
   bool SelectAudio(Player& player, const ScenarioStep& step) {

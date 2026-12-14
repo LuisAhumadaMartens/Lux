@@ -66,6 +66,7 @@ TEST(EvidenceFormatTest, EveryKindHasAName) {
   EXPECT_EQ(EvidenceKindName(EvidenceKind::kMediaEvent), "media_event");
   EXPECT_EQ(EvidenceKindName(EvidenceKind::kSeek), "seek");
   EXPECT_EQ(EvidenceKindName(EvidenceKind::kRendition), "rendition");
+  EXPECT_EQ(EvidenceKindName(EvidenceKind::kLive), "live");
   EXPECT_EQ(EvidenceKindName(EvidenceKind::kLost), "lost");
   EXPECT_EQ(EvidenceKindName(static_cast<EvidenceKind>(200)), "unknown");
 }
@@ -271,6 +272,31 @@ TEST(EvidenceFormatTest, RenditionCarriesTheIndexAndTheBitrate) {
       FormatEvidenceRecord(
           At(RenditionEvidence(7, 1, 4'000'000, 2, 2'500'000), 90)),
       R"({"t":90,"kind":"rendition","ticket":7,"track":1,"pts_us":4000000,"index":2,"bitrate":2500000})");
+}
+
+TEST(EvidenceFormatTest, LiveCarriesTheWindowTheLatencyAndTheEdge) {
+  EXPECT_EQ(
+      FormatEvidenceRecord(At(LiveEvidence({.current_time_us = 14'000'000,
+                                            .window_start_us = 2'000'000,
+                                            .window_length_us = 18'000'000,
+                                            .latency_us = 7'500'000,
+                                            .target_latency_us = 6'000'000,
+                                            .at_live_edge = true}),
+                              120)),
+      R"({"t":120,"kind":"live","current_time_us":14000000,"window_start_us":2000000,"window_length_us":18000000,"latency_us":7500000,"target_latency_us":6000000,"at_live_edge":1})");
+}
+
+TEST(EvidenceFormatTest, LiveOmitsAnUnknownLatency) {
+  EXPECT_EQ(
+      FormatEvidenceRecord(
+          At(LiveEvidence({.current_time_us = 0,
+                           .window_start_us = 0,
+                           .window_length_us = 4'000'000,
+                           .latency_us = penumbra::kEvidenceUnknown,
+                           .target_latency_us = 0,
+                           .at_live_edge = false}),
+             5)),
+      R"({"t":5,"kind":"live","current_time_us":0,"window_start_us":0,"window_length_us":4000000,"target_latency_us":0,"at_live_edge":0})");
 }
 
 TEST(EvidenceFormatTest, LostCarriesTheCount) {

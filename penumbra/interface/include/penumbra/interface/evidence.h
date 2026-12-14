@@ -23,6 +23,7 @@ enum class EvidenceKind : uint8_t {
   kMediaEvent,
   kSeek,
   kRendition,
+  kLive,
   kLost,
 };
 

@@ -165,6 +165,10 @@ class ScenarioSession {
         [&queue](std::chrono::microseconds delay) { queue.Post([] {}, delay); },
         std::cerr);
     listeners_ = lux::cli::SubscribeScenarioEvents(player, *runner_);
+    listeners_.push_back(player.AddEventListener<umbra::player::WarningEvent>(
+        [](const umbra::player::WarningEvent& event) {
+          std::cerr << lux::cli::FormatWarning(event.detail) << '\n';
+        }));
   }
 
   void Detach() { listeners_.clear(); }

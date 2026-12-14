@@ -432,6 +432,14 @@ class StepReader {
       step->action = ScenarioAction::kQuit;
       return true;
     }
+    if (name == "seek_to_live") {
+      step->action = ScenarioAction::kSeekToLive;
+      return true;
+    }
+    if (name == "seek_to_window_start") {
+      step->action = ScenarioAction::kSeekToWindowStart;
+      return true;
+    }
     if (name == "seek") {
       step->action = ScenarioAction::kSeek;
       return ReadInteger("target_us", kMaxMicroseconds, &step->target_us) &&
@@ -628,6 +636,10 @@ std::string_view ScenarioActionName(ScenarioAction action) {
       return "select_audio";
     case ScenarioAction::kSelectQuality:
       return "select_quality";
+    case ScenarioAction::kSeekToLive:
+      return "seek_to_live";
+    case ScenarioAction::kSeekToWindowStart:
+      return "seek_to_window_start";
     case ScenarioAction::kQuit:
       return "quit";
   }

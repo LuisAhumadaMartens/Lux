@@ -14,6 +14,7 @@
 #include "absl/time/time.h"
 #include "gtest/gtest.h"
 #include "penumbra/interface/evidence.h"
+#include "penumbra/interface/media_time.h"
 #include "penumbra/interface/port_types.h"
 #include "player_fixture.h"
 #include "umbra/observability/evidence_format.h"
@@ -136,6 +137,45 @@ class EvidenceTest : public PlayerFixture {
   std::vector<Subscription> subscriptions_;
   bool off_sequence_ = false;
 };
+
+TEST_F(EvidenceTest,
+       LiveRecordsDescribeTheWindowAndTheLatencyOfALivePresentation) {
+  Create();
+  SetSrc("https://example.test/live.m3u8");
+  source_->description.duration = penumbra::MediaTime::Infinite();
+  source_->description.live = {
+      .window_start = penumbra::MediaTime::FromSeconds(0),
+      .edge = penumbra::MediaTime::FromSeconds(20),
+      .target_latency = penumbra::TimeDelta::FromSeconds(6),
+      .edge_step = penumbra::TimeDelta::FromSeconds(2),
+      .segment_duration = penumbra::TimeDelta::FromSeconds(2)};
+  source_->description.start_position = penumbra::MediaTime::FromSeconds(14);
+  source_->first_sample_ms = 14000;
+  Open();
+  Dispatch();
+  Drain();
+  const std::vector<std::string> live = Lines("live");
+  ASSERT_FALSE(live.empty());
+  EXPECT_LE(live.size(), Lines("media_event").size());
+  EXPECT_EQ(live.back(),
+            R"({"t":)" + std::to_string(NumberField(live.back(), "t")) +
+                R"(,"kind":"live","current_time_us":14000000,)"
+                R"("window_start_us":0,"window_length_us":20000000,)"
+                R"("latency_us":6000000,"target_latency_us":6000000,)"
+                R"("at_live_edge":1})");
+}
+
+TEST_F(EvidenceTest, OnDemandPresentationsWriteNoLiveRecords) {
+  Create();
+  SetSrc("https://example.test/a.mp4", 600);
+  Open();
+  Preroll();
+  StartPlayback();
+  Dispatch();
+  Drain();
+  EXPECT_FALSE(Lines("media_event").empty());
+  EXPECT_TRUE(Lines("live").empty());
+}
 
 TEST_F(EvidenceTest, WithoutASinkThereIsNoLogAndThePortGetsNoRecorder) {
   options_.evidence_sink = nullptr;

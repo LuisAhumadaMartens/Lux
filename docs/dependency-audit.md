@@ -62,8 +62,9 @@ decision, not a guarantee.
 | pnpm | Site package manager | Continuously released | Pinned release archive | Keep |
 | OSV-Scanner | Dependency vulnerability scans | Google, continuously released | Pinned release archive | Keep |
 | actionlint, typos, lychee, Vale with the Google style | Workflow, spelling, link and prose checks | Continuously released | Pinned release archives | Keep: each is clearly better than an internal checker |
+| livesim2 and mediamtx | Live origins for the live acceptance workflow | DASH-IF and bluenviron, continuously released | livesim2 is built from a pinned commit with the module sums of `go.sum`; mediamtx is a pinned release archive with a checked SHA-256 | Keep: test-only, no product binary uses them, and an internal origin would check the player against itself |
 | Homebrew and Ubuntu packages (CMake, Ninja, NASM, pkg-config, Autotools, X11, Wayland, Vulkan, FFmpeg command-line tools) | Build hosts and test media tools | Distribution maintained | Runner packages | Keep |
-| `actions/*` (checkout, cache, artefacts, setup-node, setup-java, Pages) and `github/codeql-action` | Workflow plumbing and code scanning | GitHub, continuously released | Pinned by commit | Keep |
+| `actions/*` (checkout, cache, artefacts, setup-go, setup-node, setup-java, Pages) and `github/codeql-action` | Workflow plumbing and code scanning | GitHub, continuously released | Pinned by commit | Keep |
 | ilammy/msvc-dev-cmd | Loaded the MSVC x64 environment for the two Windows jobs | No tagged releases on its repository page | Pinned by commit; ran third-party code with the workflow token | **Replaced** by [`tools/ci/msvc_env.py`](../tools/ci/msvc_env.py) ([#1351](https://github.com/LuisAhumadaMartens/lux/issues/1351)) |
 
 The Swift consumer package and the Android bindings have no third-party dependencies, and the repository has no
