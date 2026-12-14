@@ -71,11 +71,13 @@ answered with 206 and exactly that many bytes. A body of the wrong size is `Data
 
 AES-128 HLS keys must use `KEYFORMAT="identity"` and contain exactly 16 bytes. A playlist over HTTPS cannot fetch a
 key over HTTP unless `hls.keys.allow_insecure_key_uri` is enabled. The explicit IV is used when present; otherwise
-the media sequence number is encoded as a 16-octet, big-endian value. The port's optional crypto provider receives
+the media sequence number is encoded as a 16-octet, big-endian value. The player passes the port's crypto provider
+through `AdaptiveSourceConfig::crypto` to the fetcher. The provider receives
 ciphertext as HTTP chunks, retains the final block and validates PKCS#7 padding at completion. A sink that opts into
 streaming media receives plaintext chunks as soon as the provider releases them and receives a completion callback
 only after padding validates. A bad key or padding failure carries the `MediaCorrupt` detail. Key bytes are never
-written to logs or traces. `SAMPLE-AES`, `SAMPLE-AES-CTR` and non-identity key formats fail as unsupported.
+written to logs or traces. `SAMPLE-AES`, `SAMPLE-AES-CTR` and non-identity key formats fail as unsupported in the
+fetcher (#1421).
 The settings runtime maps `hls.keys.allow_insecure_key_uri` to `FetchConfig::allow_insecure_key_uri`.
 
 ## Request classes and caps
