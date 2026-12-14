@@ -773,6 +773,14 @@ void ReadTrackFormat(const Node& adaptation, const Node& representation,
   }
 }
 
+bool DescribesVideo(const DashDescriptor& descriptor) {
+  if (descriptor.scheme_id_uri == "urn:tva:metadata:cs:AudioPurposeCS:2007") {
+    return descriptor.value == "1";
+  }
+  return descriptor.scheme_id_uri == "urn:mpeg:dash:role:2011" &&
+         descriptor.value == "description";
+}
+
 void ReadDescriptors(const Node& node, SwitchingSet& set) {
   for (const Node* role : Children(node, "Role")) {
     const std::string* scheme = Attribute(*role, "schemeIdUri");
@@ -787,6 +795,11 @@ void ReadDescriptors(const Node& node, SwitchingSet& set) {
   }
   for (const Node* item : Children(node, "Accessibility")) {
     set.accessibility.push_back(Descriptor(*item));
+    if (set.type == penumbra::StreamType::kAudio &&
+        DescribesVideo(set.accessibility.back()) &&
+        std::ranges::find(set.roles, Role::kDescription) == set.roles.end()) {
+      set.roles.push_back(Role::kDescription);
+    }
   }
   for (const Node* item : Children(node, "EssentialProperty")) {
     set.essential_properties.push_back(Descriptor(*item));
