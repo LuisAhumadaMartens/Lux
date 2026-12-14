@@ -48,6 +48,7 @@ struct AdaptationLimits {
   bool automatic = true;
   bool cap_to_display = true;
   penumbra::OutputConditions output;
+  int32_t memory_max_height = 0;
 
   friend constexpr bool operator==(const AdaptationLimits&,
                                    const AdaptationLimits&) = default;
