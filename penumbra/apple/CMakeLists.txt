@@ -9,6 +9,33 @@ lux_target_options(penumbra_apple_http)
 target_compile_options(penumbra_apple_http PRIVATE
   "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")
 
+set(LUX_APPLE_CAPABILITY_SOURCES
+  capability_provider.cc
+  display_criteria.cc
+  notification_observer.mm
+  system_platform_probe.mm)
+if(CMAKE_OSX_SYSROOT MATCHES "appletv")
+  list(APPEND LUX_APPLE_CAPABILITY_SOURCES tvos_display_manager.mm)
+endif()
+add_library(penumbra_apple_capability STATIC ${LUX_APPLE_CAPABILITY_SOURCES})
+add_library(penumbra::apple_capability ALIAS penumbra_apple_capability)
+target_include_directories(penumbra_apple_capability PUBLIC
+  "${CMAKE_CURRENT_SOURCE_DIR}/internal_include")
+target_link_libraries(penumbra_apple_capability
+  PUBLIC penumbra::interface absl::status absl::statusor
+  PRIVATE "-framework Foundation" "-framework CoreFoundation"
+          "-framework CoreMedia" "-framework VideoToolbox"
+          "-framework AVFoundation")
+if(CMAKE_OSX_SYSROOT MATCHES "appletv|iphone")
+  target_link_libraries(penumbra_apple_capability PRIVATE "-framework UIKit")
+endif()
+if(CMAKE_OSX_SYSROOT MATCHES "appletv")
+  target_link_libraries(penumbra_apple_capability PRIVATE "-framework AVKit")
+endif()
+lux_target_options(penumbra_apple_capability)
+target_compile_options(penumbra_apple_capability PRIVATE
+  "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")
+
 add_library(penumbra_apple_core_media STATIC core_media_convert.mm)
 add_library(penumbra::apple_core_media ALIAS penumbra_apple_core_media)
 target_include_directories(penumbra_apple_core_media PUBLIC
@@ -44,6 +71,24 @@ if(LUX_BUILD_TESTS)
     "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")
   gtest_discover_tests(penumbra_apple_http_test
     TEST_PREFIX "penumbra_apple_http_test."
+    DISCOVERY_TIMEOUT 60
+    PROPERTIES TIMEOUT 300)
+
+  add_executable(penumbra_apple_capability_test
+    capability_provider_test.cc
+    display_criteria_test.cc
+    notification_observer_test.mm
+    system_platform_probe_test.mm)
+  target_compile_definitions(penumbra_apple_capability_test PRIVATE
+    "LUX_DECODE_FIXTURE_DIR=\"${PROJECT_SOURCE_DIR}/test/fixtures/decode\"")
+  target_link_libraries(penumbra_apple_capability_test PRIVATE
+    penumbra::apple_capability GTest::gtest_main Threads::Threads
+    "-framework Foundation")
+  lux_target_options(penumbra_apple_capability_test)
+  target_compile_options(penumbra_apple_capability_test PRIVATE
+    "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")
+  gtest_discover_tests(penumbra_apple_capability_test
+    TEST_PREFIX "penumbra_apple_capability_test."
     DISCOVERY_TIMEOUT 60
     PROPERTIES TIMEOUT 300)
 
