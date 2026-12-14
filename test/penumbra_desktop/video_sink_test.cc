@@ -113,6 +113,21 @@ TEST(DesktopVideoSinkContract, TheStreamHdrMetadataReachesThePresenter) {
   EXPECT_EQ(fixture.presenter->LastHdrStaticMetadata(), HdrStaticMetadata{});
 }
 
+TEST(DesktopVideoSinkContract, HdrDisplaySettingsReachEveryPresentRequest) {
+  Fixture fixture;
+  ASSERT_TRUE(fixture.sink.Start(fixture.source).ok());
+  ASSERT_TRUE(fixture.sink.RunFrame(MediaTime::FromMilliseconds(10)).ok());
+  EXPECT_EQ(fixture.presenter->LastHdrOutput(), HdrOutputMode::kAuto);
+  EXPECT_EQ(fixture.presenter->LastToneMapping(),
+            ToneMappingAlgorithm::kBt2390);
+  fixture.sink.SetDisplaySettings(
+      {.hdr_output = HdrOutputMode::kSdr,
+       .tone_mapping = ToneMappingAlgorithm::kClip});
+  ASSERT_TRUE(fixture.sink.RunFrame(MediaTime::FromMilliseconds(20)).ok());
+  EXPECT_EQ(fixture.presenter->LastHdrOutput(), HdrOutputMode::kSdr);
+  EXPECT_EQ(fixture.presenter->LastToneMapping(), ToneMappingAlgorithm::kClip);
+}
+
 TEST(DesktopVideoSinkContract, DisplaySettingsReachThePresenterUntilItStops) {
   Fixture fixture;
   VideoSink& sink = fixture.sink;

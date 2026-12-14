@@ -198,6 +198,63 @@ class FakeFuzzerTest(unittest.TestCase):
             self.assertEqual(fuzz_batch.collect_findings(
                 [result], root / "reports"), [])
 
+    def test_a_crash_while_pruning_is_a_finding_and_keeps_the_corpus(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = pathlib.Path(temp)
+            executable = self.fuzzer(root, (
+                'for argument in "$@"; do\n'
+                '  case "$argument" in\n'
+                '    -artifact_prefix=*) prefix="${argument#-artifact_prefix=}";;\n'
+                '    -merge=1) merging=1;;\n'
+                '  esac\n'
+                'done\n'
+                'if [ -n "$merging" ]; then\n'
+                '  printf boom > "${prefix}crash-merge"\n'
+                '  echo "ERROR: AddressSanitizer: heap-use-after-free"\n'
+                '  exit 0\n'
+                'fi\n'
+                'for argument in "$@"; do\n'
+                '  case "$argument" in -*) ;; *) store="$argument"; break;;\n'
+                '  esac\n'
+                'done\n'
+                'echo grown > "$store/new-input"\n'
+                'exit 0\n'))
+            spec = {"executable": str(executable), "corpus": [], "dict": None}
+            result = fuzz_batch.run_target(
+                "demo_fuzzer", spec, self.arguments(root, prune=True),
+                (1024, 10))
+            self.assertEqual(result["finding"], "crash")
+            self.assertFalse(result["pruned"])
+            self.assertEqual(
+                [item["file"] for item in result["reproducers"]],
+                ["crash-merge"])
+            self.assertTrue(
+                (root / "store" / "demo_fuzzer" / "new-input").is_file())
+
+    def test_a_clean_prune_replaces_the_corpus(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = pathlib.Path(temp)
+            executable = self.fuzzer(root, (
+                'for argument in "$@"; do\n'
+                '  case "$argument" in -merge=1) merging=1;; esac\n'
+                'done\n'
+                'for argument in "$@"; do\n'
+                '  case "$argument" in -*) ;; *) first="$argument"; break;;\n'
+                '  esac\n'
+                'done\n'
+                'if [ -n "$merging" ]; then echo kept > "$first/kept"; '
+                'else echo grown > "$first/new-input"; fi\n'
+                'exit 0\n'))
+            spec = {"executable": str(executable), "corpus": [], "dict": None}
+            result = fuzz_batch.run_target(
+                "demo_fuzzer", spec, self.arguments(root, prune=True),
+                (1024, 10))
+            self.assertIsNone(result["finding"])
+            self.assertTrue(result["pruned"])
+            self.assertEqual(
+                sorted(path.name for path in
+                       (root / "store" / "demo_fuzzer").iterdir()), ["kept"])
+
     def test_a_relative_report_directory_gives_an_absolute_profile_path(self):
         with tempfile.TemporaryDirectory() as temp:
             root = pathlib.Path(temp).resolve()

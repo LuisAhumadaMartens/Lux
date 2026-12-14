@@ -37,6 +37,7 @@ constexpr std::string_view kSkipTag = "#EXT-X-SKIP:";
 constexpr std::string_view kDateRangeTag = "#EXT-X-DATERANGE:";
 constexpr std::string_view kKeyTag = "#EXT-X-KEY:";
 constexpr std::string_view kMapTag = "#EXT-X-MAP:";
+constexpr std::string_view kByteRangeTag = "#EXT-X-BYTERANGE:";
 constexpr std::string_view kEndListTag = "#EXT-X-ENDLIST";
 constexpr absl::Duration kBackoffBase = absl::Milliseconds(500);
 constexpr absl::Duration kBackoffCap = absl::Seconds(4);
@@ -198,8 +199,40 @@ std::string KeyFormat(const std::vector<HlsAttribute>& attributes) {
 
 struct CarriedState {
   std::optional<std::string> map;
+  std::map<std::string, std::string> map_keys;
   std::map<std::string, std::string> keys;
+  std::optional<std::int64_t> range_cursor;
 };
+
+void AdvanceRangeCursor(std::string_view line,
+                        std::optional<std::int64_t>& cursor) {
+  const std::string_view value = line.substr(kByteRangeTag.size());
+  const std::size_t at = value.find('@');
+  std::int64_t length = 0;
+  std::int64_t offset = 0;
+  if (!absl::SimpleAtoi(value.substr(0, at), &length) || length <= 0) {
+    cursor.reset();
+    return;
+  }
+  if (at == std::string_view::npos) {
+    if (cursor.has_value() &&
+        *cursor <= std::numeric_limits<std::int64_t>::max() - length) {
+      cursor = *cursor + length;
+    } else {
+      cursor.reset();
+    }
+    return;
+  }
+  if (!absl::SimpleAtoi(value.substr(at + 1), &offset) || offset < 0) {
+    cursor.reset();
+    return;
+  }
+  if (offset > std::numeric_limits<std::int64_t>::max() - length) {
+    cursor.reset();
+    return;
+  }
+  cursor = offset + length;
+}
 
 std::optional<CarriedState> CollectState(
     const std::vector<std::vector<std::string_view>>& blocks,
@@ -209,6 +242,9 @@ std::optional<CarriedState> CollectState(
     for (const std::string_view line : blocks[index]) {
       if (StartsWith(line, kMapTag)) {
         state.map = std::string(line);
+        state.map_keys = state.keys;
+      } else if (StartsWith(line, kByteRangeTag)) {
+        AdvanceRangeCursor(line, state.range_cursor);
       } else if (StartsWith(line, kKeyTag)) {
         auto attributes = ParseHlsAttributeList(line.substr(kKeyTag.size()));
         if (!attributes.ok()) {
@@ -410,9 +446,35 @@ void AppendHeldDateRanges(const std::vector<std::string_view>& delta_lines,
 
 struct Splice {
   std::vector<std::string> keys;
+  std::vector<std::string> map_keys;
+  std::vector<std::string> keys_after_map;
   std::string map;
+  std::string byte_range;
   bool carry_map = false;
 };
+
+std::string ClearKeyLine(std::string_view format) {
+  if (format == "identity") {
+    return "#EXT-X-KEY:METHOD=NONE";
+  }
+  return absl::StrCat("#EXT-X-KEY:METHOD=NONE,KEYFORMAT=\"", format, "\"");
+}
+
+std::optional<std::string> ResolveFirstByteRange(
+    const std::vector<std::string_view>& block,
+    std::optional<std::int64_t> cursor) {
+  for (const std::string_view line : block) {
+    if (!StartsWith(line, kByteRangeTag) ||
+        line.find('@') != std::string_view::npos) {
+      continue;
+    }
+    if (!cursor.has_value()) {
+      return std::nullopt;
+    }
+    return absl::StrCat(line, "@", *cursor);
+  }
+  return std::string();
+}
 
 std::optional<Splice> PlanSplice(const DecomposedPlaylist& held,
                                  std::size_t first) {
@@ -422,6 +484,12 @@ std::optional<Splice> PlanSplice(const DecomposedPlaylist& held,
     return std::nullopt;
   }
   Splice splice;
+  auto byte_range =
+      ResolveFirstByteRange(held.blocks[first], state->range_cursor);
+  if (!byte_range.has_value()) {
+    return std::nullopt;
+  }
+  splice.byte_range = *std::move(byte_range);
   for (const auto& [format, line] : state->keys) {
     if (!declared->key_formats.contains(format)) {
       splice.keys.push_back(line);
@@ -430,6 +498,24 @@ std::optional<Splice> PlanSplice(const DecomposedPlaylist& held,
   if (state->map.has_value() && !declared->map) {
     splice.carry_map = true;
     splice.map = *state->map;
+    for (const auto& entry : state->map_keys) {
+      splice.map_keys.push_back(entry.second);
+    }
+    for (const auto& [format, line] : state->keys) {
+      if (declared->key_formats.contains(format)) {
+        continue;
+      }
+      const auto at_map = state->map_keys.find(format);
+      if (at_map == state->map_keys.end() || at_map->second != line) {
+        splice.keys_after_map.push_back(line);
+      }
+    }
+    for (const auto& entry : state->map_keys) {
+      if (!state->keys.contains(entry.first) &&
+          !declared->key_formats.contains(entry.first)) {
+        splice.keys_after_map.push_back(ClearKeyLine(entry.first));
+      }
+    }
   }
   return splice;
 }
@@ -437,18 +523,30 @@ std::optional<Splice> PlanSplice(const DecomposedPlaylist& held,
 void AppendSplice(const DecomposedPlaylist& held, std::size_t first,
                   std::size_t count, const Splice& splice,
                   std::vector<std::string_view>& merged) {
-  for (const std::string& line : splice.keys) {
-    merged.emplace_back(line);
+  if (!splice.carry_map) {
+    for (const std::string& line : splice.keys) {
+      merged.emplace_back(line);
+    }
   }
   bool map_pending = splice.carry_map;
   for (std::size_t index = first; index < first + count; ++index) {
     for (const std::string_view line : held.blocks[index]) {
-      if (map_pending && !StartsWith(line, kKeyTag) &&
-          line != "#EXT-X-DISCONTINUITY") {
+      if (map_pending && line != "#EXT-X-DISCONTINUITY") {
+        for (const std::string& key : splice.map_keys) {
+          merged.emplace_back(key);
+        }
         merged.emplace_back(splice.map);
+        for (const std::string& key : splice.keys_after_map) {
+          merged.emplace_back(key);
+        }
         map_pending = false;
       }
-      merged.push_back(line);
+      if (index == first && !splice.byte_range.empty() &&
+          StartsWith(line, kByteRangeTag)) {
+        merged.emplace_back(splice.byte_range);
+      } else {
+        merged.push_back(line);
+      }
     }
   }
 }
@@ -597,13 +695,14 @@ bool HlsDeliveryState::BlockingAdvertised() const {
 }
 
 HlsReloadRequest HlsDeliveryState::NextRequest(std::string_view playlist_uri,
-                                               base::TimeTicks now) {
+                                               base::TimeTicks now,
+                                               bool allow_blocking) {
   HlsReloadRequest request;
   HlsDeliveryDirectives directives;
   last_request_delta_ = false;
   last_request_blocking_ = false;
   if (summary_.has_value() && !force_full_ && !summary_->ended) {
-    if (BlockingAdvertised()) {
+    if (allow_blocking && BlockingAdvertised()) {
       directives.msn = summary_->NextSequence();
       if (summary_->part_target.has_value()) {
         directives.part = summary_->trailing_parts;
@@ -692,6 +791,19 @@ HlsReloadFailure HlsDeliveryState::OnHttpFailure(int http_status) {
         std::min(kBackoffBase * (std::int64_t{1} << shift), kBackoffCap);
   }
   return failure;
+}
+
+void HlsDeliveryState::ForceFullReload() {
+  force_full_ = true;
+  last_request_delta_ = false;
+}
+
+void HlsDeliveryState::OnTransportFailure() {
+  if (last_request_blocking_ || last_request_delta_) {
+    force_full_ = true;
+  }
+  last_request_delta_ = false;
+  last_request_blocking_ = false;
 }
 
 HlsReloadFailure HlsDeliveryState::OnBlockingTimeout() {
