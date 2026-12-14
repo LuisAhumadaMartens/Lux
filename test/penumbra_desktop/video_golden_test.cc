@@ -991,6 +991,8 @@ struct ExtendedLinearCase {
   uint8_t transfer;
   std::array<testing::Rgb, 8> bars;
   float sdr_white_level;
+  float hdr_headroom = 0.0F;
+  ToneMappingAlgorithm algorithm = ToneMappingAlgorithm::kBt2390;
 };
 
 class ExtendedLinearTest : public GpuTest {
@@ -999,11 +1001,12 @@ class ExtendedLinearTest : public GpuTest {
   static constexpr double kAbsoluteTolerance = 0.005;
 
   static std::unique_ptr<GpuPresenter> CreateExtendedLinear(
-      float sdr_white_level) {
+      float sdr_white_level, float hdr_headroom = 0.0F) {
     GpuPresenterOptions options;
     options.offscreen_logical_size = testing::Size(128, 32);
     options.offscreen_extended_linear = true;
     options.offscreen_sdr_white_level = sdr_white_level;
+    options.offscreen_hdr_headroom = hdr_headroom;
     auto presenter = CreatePresenter(options);
     if (presenter != nullptr &&
         !presenter->Capabilities().extended_linear_output) {
@@ -1036,13 +1039,15 @@ class ExtendedLinearGoldenTest
 
 TEST_P(ExtendedLinearGoldenTest, HdrBarsMatchTheCpuExtendedLinearReference) {
   const ExtendedLinearCase& test = GetParam();
-  auto presenter = CreateExtendedLinear(test.sdr_white_level);
+  auto presenter =
+      CreateExtendedLinear(test.sdr_white_level, test.hdr_headroom);
   if (presenter == nullptr) {
     GTEST_SKIP() << "The device cannot render to a half-float target";
   }
   const TestFrame frame = MakeHdrBarFrame(test.transfer, test.bars);
   PresentRequest request;
   request.frame = &frame.Frame();
+  request.tone_mapping = test.algorithm;
   ASSERT_TRUE(presenter->Present(request).ok());
   const absl::StatusOr<LinearRgbaImage> image =
       presenter->ReadbackLinearTarget();
@@ -1050,8 +1055,11 @@ TEST_P(ExtendedLinearGoldenTest, HdrBarsMatchTheCpuExtendedLinearReference) {
   const HdrTransfer transfer = ClassifyTransfer(test.transfer);
   for (int32_t bar = 0; bar < 8; ++bar) {
     const int32_t x = (bar * 16) + 8;
-    const LinearRgb expected = EncodeExtendedLinear(
-        DecodedSignal(frame, x, 16), transfer, test.sdr_white_level);
+    const LinearRgb expected =
+        EncodeExtendedLinear(DecodedSignal(frame, x, 16), transfer,
+                             SourceRange(transfer, {}), test.algorithm,
+                             {.sdr_white_level = test.sdr_white_level,
+                              .hdr_headroom = test.hdr_headroom});
     const std::array<float, 4> actual = LinearAt(*image, x, 16);
     for (size_t channel = 0; channel < 3; ++channel) {
       ExpectLinearNear(
@@ -1067,7 +1075,64 @@ INSTANTIATE_TEST_SUITE_P(
     ::testing::Values(ExtendedLinearCase{kPqCode, PqBars(), 1.0F},
                       ExtendedLinearCase{kPqCode, PqBars(), 2.5F},
                       ExtendedLinearCase{kHlgCode, HlgBars(), 1.0F},
-                      ExtendedLinearCase{kHlgCode, HlgBars(), 2.5F}));
+                      ExtendedLinearCase{kHlgCode, HlgBars(), 2.5F},
+                      ExtendedLinearCase{kPqCode, PqBars(), 1.0F, 2.0F},
+                      ExtendedLinearCase{kPqCode, PqBars(), 2.5F, 2.0F,
+                                         ToneMappingAlgorithm::kClip},
+                      ExtendedLinearCase{kHlgCode, HlgBars(), 1.0F, 1.5F},
+                      ExtendedLinearCase{kHlgCode, HlgBars(), 2.5F, 4.0F}));
+
+TEST_F(ExtendedLinearTest, HighlightsStayUnderTheHeadroomPeak) {
+  constexpr float kWhite = 2.5F;
+  constexpr float kHeadroom = 2.0F;
+  auto presenter = CreateExtendedLinear(kWhite, kHeadroom);
+  if (presenter == nullptr) {
+    GTEST_SKIP() << "The device cannot render to a half-float target";
+  }
+  const TestFrame frame = MakeHdrBarFrame(kPqCode, PqBars());
+  PresentRequest request;
+  request.frame = &frame.Frame();
+  ASSERT_TRUE(presenter->Present(request).ok());
+  const absl::StatusOr<LinearRgbaImage> image =
+      presenter->ReadbackLinearTarget();
+  ASSERT_TRUE(image.ok()) << image.status();
+  for (int32_t bar = 0; bar < 8; ++bar) {
+    const std::array<float, 4> pixel = LinearAt(*image, (bar * 16) + 8, 16);
+    for (size_t channel = 0; channel < 3; ++channel) {
+      EXPECT_LE(pixel.at(channel), (kWhite * kHeadroom) + 0.02F)
+          << bar << " " << channel;
+    }
+  }
+  const std::array<float, 4> reference = LinearAt(*image, 24, 16);
+  ExpectLinearNear(reference.at(1), kWhite, "reference white");
+}
+
+TEST_F(ExtendedLinearTest, ContentLightLevelChangesTheHeadroomCurve) {
+  auto presenter = CreateExtendedLinear(1.0F, 3.0F);
+  if (presenter == nullptr) {
+    GTEST_SKIP() << "The device cannot render to a half-float target";
+  }
+  std::array<testing::Rgb, 8> bars{};
+  const double signal = NitsToPq(500.0);
+  bars.fill(testing::Rgb{.red = signal, .green = signal, .blue = signal});
+  const TestFrame frame = MakeHdrBarFrame(kPqCode, bars);
+  const auto render = [&](const HdrStaticMetadata& metadata) {
+    PresentRequest request;
+    request.frame = &frame.Frame();
+    request.hdr_static_metadata = metadata;
+    EXPECT_TRUE(presenter->Present(request).ok());
+    const absl::StatusOr<LinearRgbaImage> image =
+        presenter->ReadbackLinearTarget();
+    EXPECT_TRUE(image.ok());
+    return image.ok() ? LinearAt(*image, 64, 16).at(1) : -1.0F;
+  };
+  HdrStaticMetadata bright;
+  bright.max_content_light_level = 4000;
+  const float default_peak = render({});
+  const float content_peak = render(bright);
+  EXPECT_GT(default_peak, 0.0F);
+  EXPECT_LT(content_peak, default_peak);
+}
 
 TEST_F(ExtendedLinearTest, Hdr10IsPreferredWhenBothAreAvailable) {
   GpuPresenterOptions options;

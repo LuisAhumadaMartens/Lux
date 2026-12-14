@@ -88,6 +88,38 @@ class FaultServerTest(unittest.TestCase):
             self.assertEqual(fetch(server, f"/{self.segment}")[3],
                              str(len(self.content)))
 
+    def test_a_stalled_response_sends_its_head_and_waits_for_the_release(self):
+        faults = {f"/{self.segment}": [fault_suite.stall()]}
+        with fault_suite.FaultServer(self.root, faults) as server:
+            connection = http.client.HTTPConnection(
+                "127.0.0.1", server.server_port, timeout=0.3)
+            try:
+                connection.request("GET", f"/{self.segment}")
+                response = connection.getresponse()
+                self.assertEqual(response.status, 200)
+                self.assertEqual(response.getheader("Content-Length"),
+                                 str(len(self.content)))
+                with self.assertRaises(TimeoutError):
+                    response.read(1)
+            finally:
+                connection.close()
+            self.assertEqual(fetch(server, f"/{self.segment}")[2], self.content)
+
+    def test_a_response_stalled_midway_sends_half_of_its_body(self):
+        faults = {f"/{self.segment}": [fault_suite.stall_midway()]}
+        half = len(self.content) // 2
+        with fault_suite.FaultServer(self.root, faults) as server:
+            connection = http.client.HTTPConnection(
+                "127.0.0.1", server.server_port, timeout=0.3)
+            try:
+                connection.request("GET", f"/{self.segment}")
+                response = connection.getresponse()
+                self.assertEqual(response.read(half), self.content[:half])
+                with self.assertRaises(TimeoutError):
+                    response.read(1)
+            finally:
+                connection.close()
+
     def test_sliced_body_arrives_complete(self):
         faults = {f"/{self.segment}": [fault_suite.slice_body()]}
         with fault_suite.FaultServer(self.root, faults) as server:

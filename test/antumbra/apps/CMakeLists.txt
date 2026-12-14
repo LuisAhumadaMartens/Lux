@@ -262,6 +262,7 @@ set(_http_fault_scenarios
   hls-playlist-410
   hls-playlist-502
   hls-playlist-hang-up
+  hls-playlist-stalled
   hls-segment-404
   hls-segment-410
   hls-segment-429-long-retry-after
@@ -273,6 +274,8 @@ set(_http_fault_scenarios
   hls-segment-permanent-reset
   hls-segment-reset-peer
   hls-segment-short-content-length
+  hls-segment-stalled
+  hls-segment-stalled-midway
   hls-segment-truncated-body
   hls-sliced-bodies
   progressive-404
@@ -282,6 +285,8 @@ set(_http_fault_scenarios
   progressive-permanent-short-content-length
   progressive-reset-peer
   progressive-short-content-length
+  progressive-stalled
+  progressive-stalled-midway
   progressive-truncated-body
   refused-connection
   unresolvable-host
