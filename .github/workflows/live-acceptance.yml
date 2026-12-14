@@ -1,0 +1,102 @@
+name: Live acceptance
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+    paths:
+      - .github/workflows/live-acceptance.yml
+      - antumbra/apps/lux-cli/**
+      - tools/live_acceptance/**
+      - umbra/manifest/dash_live.cc
+      - umbra/manifest/hls_live.cc
+      - umbra/manifest/hls_refresh.cc
+      - umbra/manifest/refresh.cc
+      - umbra/pipeline/internal_include/umbra/pipeline/live_*.h
+      - umbra/pipeline/live_*.cc
+      - umbra/pipeline/playback_state_machine.cc
+      - vcpkg.json
+  push:
+    branches:
+      - main
+    paths:
+      - .github/workflows/live-acceptance.yml
+      - antumbra/apps/lux-cli/**
+      - tools/live_acceptance/**
+      - umbra/manifest/dash_live.cc
+      - umbra/manifest/hls_live.cc
+      - umbra/manifest/hls_refresh.cc
+      - umbra/manifest/refresh.cc
+      - umbra/pipeline/internal_include/umbra/pipeline/live_*.h
+      - umbra/pipeline/live_*.cc
+      - umbra/pipeline/playback_state_machine.cc
+      - vcpkg.json
+  schedule:
+    - cron: "37 5 * * 2"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: live-acceptance-${{ github.event.pull_request.number && (github.event.action != 'labeled' || github.event.label.name == 'full-ci') && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'push' && 'main' || format('run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  live:
+    name: Live origins
+    if: github.event.action != 'labeled' || github.event.label.name == 'full-ci'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 90
+    env:
+      VCPKG_ROOT: ${{ github.workspace }}/vcpkg
+      VCPKG_BINARY_SOURCES: clear;files,${{ github.workspace }}/vcpkg-cache,read
+      VCPKG_DISABLE_METRICS: "1"
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Verify the vcpkg baseline
+        run: test "$(jq -r '."builtin-baseline"' vcpkg.json)" = "9a5dfef5d1a0438a7d24856a85bd60f309d355e9"
+      - name: Check out vcpkg at the baseline
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: microsoft/vcpkg
+          ref: 9a5dfef5d1a0438a7d24856a85bd60f309d355e9
+          path: vcpkg
+          persist-credentials: false
+      - name: Install FFmpeg, Go and desktop build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg golang-go nasm autoconf autoconf-archive automake libtool libx11-dev libxext-dev libxrandr-dev libwayland-dev wayland-protocols libxkbcommon-dev libegl1-mesa-dev mesa-vulkan-drivers libvulkan1
+      - name: Test the checker
+        run: python3 -m unittest discover -s tools/live_acceptance -p 'test_*.py'
+      - name: Build livesim2 and mediamtx from pinned modules
+        run: tools/live_acceptance/install_servers.sh "$RUNNER_TEMP/live-servers"
+      - name: Bootstrap vcpkg
+        run: ./vcpkg/bootstrap-vcpkg.sh -disableMetrics
+      - name: Restore vcpkg binary cache
+        id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ github.workspace }}/vcpkg-cache
+          key: av-sync-v2-${{ runner.os }}-9a5dfef5d1a0438a7d24856a85bd60f309d355e9-${{ hashFiles('vcpkg.json', 'cmake/triplets/**') }}
+          restore-keys: av-sync-v2-${{ runner.os }}-9a5dfef5d1a0438a7d24856a85bd60f309d355e9-
+      - name: Configure debug
+        run: cmake --preset debug
+      - name: Build lux-cli
+        run: cmake --build --preset debug --target lux-cli
+      - name: Start the live origins
+        run: tools/live_acceptance/serve.sh "$RUNNER_TEMP/live-servers" "$RUNNER_TEMP/live-acceptance/servers"
+      - name: Play the live origins and check the evidence
+        run: |
+          lux_cli=$(find build/debug -type f -name lux-cli -perm -u+x | head -n 1)
+          test -n "$lux_cli"
+          python3 tools/live_acceptance/live_acceptance.py "$lux_cli" "$RUNNER_TEMP/live-acceptance"
+      - name: Upload live evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: live-acceptance
+          path: ${{ runner.temp }}/live-acceptance
+          if-no-files-found: warn
