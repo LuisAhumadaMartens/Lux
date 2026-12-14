@@ -38,9 +38,11 @@
 #include "penumbra/desktop/curl_http_transport.h"
 #include "penumbra/desktop/desktop_component_factory.h"
 #include "penumbra/desktop/desktop_window_control.h"
+#include "penumbra/desktop/display_policy.h"
 #include "penumbra/desktop/ffmpeg_fallback_demuxer.h"
 #include "penumbra/desktop/file_byte_stream_provider.h"
 #include "penumbra/desktop/http_content_range.h"
+#include "penumbra/desktop/openssl_crypto_provider.h"
 #include "penumbra/desktop/rtmp_byte_stream_provider.h"
 #include "penumbra/desktop/stderr_log_sink.h"
 #include "penumbra/desktop/udp_byte_stream_provider.h"
@@ -57,6 +59,7 @@
 #include "penumbra/desktop/video/window_presenter.h"
 #include "penumbra/interface/callback_dispatcher.h"
 #include "penumbra/interface/components.h"
+#include "penumbra/interface/crypto_provider.h"
 #include "penumbra/interface/decoded_frame.h"
 #include "penumbra/interface/decoder_types.h"
 #include "penumbra/interface/default_port.h"
@@ -72,6 +75,7 @@
 #include "penumbra/interface/stream_provider.h"
 #include "penumbra/interface/task_runner.h"
 #include "penumbra/reference_player/audio_converter_provider.h"
+#include "penumbra/reference_player/decoder_blocklist.h"
 #include "penumbra/reference_player/decoder_blocklist_table.h"
 #include "penumbra/reference_player/decoder_selection.h"
 #include "penumbra/reference_player/player.h"
@@ -955,6 +959,20 @@ class DesktopPort final : public Port,
         config.decoder.blocklist_ignored_entries.begin(),
         config.decoder.blocklist_ignored_entries.end());
     config.decoder = decoder;
+    auto display_policy = std::make_shared<const DisplayPolicy>(
+        DeviceProfile{.port = "desktop",
+                      .os_version = options_.device.os_version,
+                      .device_model = options_.device.device_model,
+                      .gpu_vendor = options_.device.gpu_vendor,
+                      .gpu_device = options_.device.gpu_device,
+                      .driver_version = options_.device.driver_version},
+        decoder.blocklist_ignored_entries);
+    if (display_policy->RateMatchBlock() != nullptr) {
+      static_cast<void>(log_sink_->Log(
+          LogLevel::kWarning,
+          absl::StrCat("[render] ", display_policy->DescribeRateMatchBlock())));
+    }
+    config.display = display_policy->Apply(config.display);
     decoder_settings_ = std::move(decoder);
     audio_converters_.clear();
     decode_report_ = std::make_shared<DecodeReport>();
@@ -972,7 +990,7 @@ class DesktopPort final : public Port,
     active_player_ = lease;
     return std::unique_ptr<Player>(
         new LeasedPlayer(std::move(*player), std::move(lease), std::move(probe),
-                         decode_report_, log_sink_));
+                         decode_report_, log_sink_, std::move(display_policy)));
   }
 
   absl::StatusOr<DecodingCapability> QueryDecoding(
@@ -1111,6 +1129,11 @@ class DesktopPort final : public Port,
   absl::StatusOr<std::shared_ptr<HttpTransport>> GetHttpTransport() override {
     const PortCallScope scope;
     return std::static_pointer_cast<HttpTransport>(transport_);
+  }
+
+  std::shared_ptr<CryptoProvider> GetCryptoProvider() override {
+    const PortCallScope scope;
+    return crypto_;
   }
 
   std::vector<std::shared_ptr<ByteStreamProvider>> ByteStreamProviders()
@@ -1301,12 +1324,14 @@ class DesktopPort final : public Port,
     LeasedPlayer(std::unique_ptr<Player> player, std::shared_ptr<int> lease,
                  std::shared_ptr<PlayerClockProbe> probe,
                  std::shared_ptr<DecodeReport> report,
-                 std::shared_ptr<StderrLogSink> log_sink)
+                 std::shared_ptr<StderrLogSink> log_sink,
+                 std::shared_ptr<const DisplayPolicy> display_policy)
         : player_(std::move(player)),
           lease_(std::move(lease)),
           probe_(std::move(probe)),
           report_(std::move(report)),
-          log_sink_(std::move(log_sink)) {
+          log_sink_(std::move(log_sink)),
+          display_policy_(std::move(display_policy)) {
       probe_->player = player_.get();
     }
     LeasedPlayer(const LeasedPlayer&) = delete;
@@ -1344,7 +1369,7 @@ class DesktopPort final : public Port,
       return player_->SetTimeline(timeline);
     }
     absl::Status SetDisplaySettings(const DisplaySettings& display) override {
-      return player_->SetDisplaySettings(display);
+      return player_->SetDisplaySettings(display_policy_->Apply(display));
     }
     absl::Status SetVolume(double volume) override {
       return player_->SetVolume(volume);
@@ -1374,6 +1399,7 @@ class DesktopPort final : public Port,
     std::shared_ptr<PlayerClockProbe> probe_;
     std::shared_ptr<DecodeReport> report_;
     std::shared_ptr<StderrLogSink> log_sink_;
+    std::shared_ptr<const DisplayPolicy> display_policy_;
   };
 
   DesktopPort(DesktopPortOptions options,
@@ -1432,6 +1458,8 @@ class DesktopPort final : public Port,
   std::shared_ptr<HttpByteStreamProvider> http_provider_;
   std::shared_ptr<UdpByteStreamProvider> udp_provider_;
   std::shared_ptr<RtmpByteStreamProvider> rtmp_provider_;
+  std::shared_ptr<CryptoProvider> crypto_ =
+      std::make_shared<OpenSslCryptoProvider>();
   DesktopCapabilityProvider capabilities_;
   DesktopComponentFactory components_;
   DecoderSettings decoder_settings_;

@@ -56,12 +56,13 @@ add_executable(penumbra_desktop_port_test
   audio_preferences_test.cc
   caption_preferences_test.cc
   desktop_port_test.cc
+  display_policy_test.cc
   http_test_server.cc)
 target_include_directories(penumbra_desktop_port_test PRIVATE
   "${PROJECT_SOURCE_DIR}"
   "${PROJECT_SOURCE_DIR}/penumbra/reference_player/internal_include")
 target_link_libraries(penumbra_desktop_port_test PRIVATE
-  penumbra::desktop_port OpenSSL::SSL OpenSSL::Crypto Threads::Threads
+  penumbra::desktop_port penumbra::reference_player OpenSSL::SSL OpenSSL::Crypto Threads::Threads
   GTest::gtest_main)
 if(APPLE)
   target_link_libraries(penumbra_desktop_port_test PRIVATE
@@ -171,6 +172,16 @@ target_link_libraries(penumbra_desktop_rtmp_test PRIVATE
 lux_target_options(penumbra_desktop_rtmp_test)
 gtest_discover_tests(penumbra_desktop_rtmp_test
   TEST_PREFIX "penumbra_desktop_rtmp_test."
+  DISCOVERY_TIMEOUT 60
+  PROPERTIES TIMEOUT 300)
+
+add_executable(penumbra_desktop_rtsp_test
+  rtsp_elementary_stream_provider_test.cc)
+target_link_libraries(penumbra_desktop_rtsp_test PRIVATE
+  penumbra::desktop_rtsp Threads::Threads GTest::gtest_main)
+lux_target_options(penumbra_desktop_rtsp_test)
+gtest_discover_tests(penumbra_desktop_rtsp_test
+  TEST_PREFIX "penumbra_desktop_rtsp_test."
   DISCOVERY_TIMEOUT 60
   PROPERTIES TIMEOUT 300)
 

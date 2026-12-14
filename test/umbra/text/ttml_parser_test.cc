@@ -62,6 +62,108 @@ TEST(TtmlParserTest, InheritsForegroundFromContentThenRegion) {
   EXPECT_FALSE(parsed->text_cues[3].runs.front().has_foreground_color);
 }
 
+TEST(TtmlParserTest, InheritsFontFamilyFromContentThenRegion) {
+  const auto parsed = ParseTtml(
+      "<tt><head><styling>"
+      "<style id='base' fontFamily='serif'/>"
+      "<style id='chained' style='base'/>"
+      "</styling><layout><region id='main'>"
+      "<style fontFamily='monospace'/></region></layout></head>"
+      "<body><div region='main'><p dur='1s'>Region</p>"
+      "<p dur='1s' style='chained'>Reference"
+      "<span fontFamily='sansSerif'>Inline</span></p>"
+      "<div fontFamily='Georgia'><p dur='1s'>Ancestor</p></div>"
+      "</div><div><p dur='1s'>Default</p></div></body></tt>");
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_EQ(parsed->text_cues.size(), 4U);
+  EXPECT_EQ(parsed->text_cues[0].runs.front().font_family, "monospace");
+  ASSERT_EQ(parsed->text_cues[1].runs.size(), 2U);
+  EXPECT_EQ(parsed->text_cues[1].runs[0].font_family, "serif");
+  EXPECT_EQ(parsed->text_cues[1].runs[1].font_family, "sans-serif");
+  EXPECT_EQ(parsed->text_cues[2].runs.front().font_family, "\"Georgia\"");
+  EXPECT_TRUE(parsed->text_cues[3].runs.front().font_family.empty());
+}
+
+TEST(TtmlParserTest, MapsGenericFontFamiliesToCssFallbackLists) {
+  const auto family = [](std::string_view value) {
+    const std::string input = "<tt><body><div><p dur='1s' fontFamily=\"" +
+                              std::string(value) +
+                              "\">Text</p></div></body></tt>";
+    const auto parsed = ParseTtml(input);
+    EXPECT_TRUE(parsed.ok()) << parsed.status();
+    return parsed.ok() && !parsed->text_cues.empty()
+               ? parsed->text_cues.front().runs.front().font_family
+               : std::string();
+  };
+  EXPECT_EQ(family("default"),
+            "\"Courier New\", \"Liberation Mono\", \"Courier\", monospace");
+  EXPECT_EQ(family("monospaceSerif, monospace"),
+            "\"Courier New\", \"Liberation Mono\", \"Courier\", monospace");
+  EXPECT_EQ(family("proportionalSansSerif"),
+            "\"Arial\", \"Helvetica\", \"Liberation Sans\", sans-serif");
+  EXPECT_EQ(family("monospaceSansSerif"), "\"Consolas\", monospace");
+  EXPECT_EQ(family("proportionalSerif"), "serif");
+  EXPECT_EQ(family(" Fira Sans ,sansSerif"), "\"Fira Sans\", sans-serif");
+}
+
+TEST(TtmlParserTest, QuotesAndEscapesAuthoredFontFamilyNames) {
+  const auto parsed = ParseTtml(
+      "<tt><body><div>"
+      "<p dur='1s' fontFamily='\"Serif, Bold\", &apos;Say \"Hi\"&apos;'>One</p>"
+      "<p dur='1s' fontFamily='\"Unclosed, name'>Two</p>"
+      "<p dur='1s' fontFamily='&quot;a\\b&quot;'>Three</p>"
+      "</div></body></tt>");
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_EQ(parsed->text_cues.size(), 3U);
+  EXPECT_EQ(parsed->text_cues[0].runs.front().font_family,
+            "\"Serif, Bold\", \"Say \\\"Hi\\\"\"");
+  EXPECT_EQ(parsed->text_cues[1].runs.front().font_family,
+            "\"Unclosed, name\"");
+  EXPECT_EQ(parsed->text_cues[2].runs.front().font_family, "\"a\\\\b\"");
+}
+
+TEST(TtmlParserTest, IgnoresUnusableFontFamilyValues) {
+  const std::string long_name(600, 'x');
+  std::string wide_list;
+  for (int index = 0; index < 16; ++index) {
+    wide_list += std::string(40, static_cast<char>('a' + index)) + ",";
+  }
+  const auto parsed = ParseTtml(
+      "<tt><body><div fontFamily='serif'>"
+      "<p dur='1s' fontFamily=''>Empty</p>"
+      "<p dur='1s' fontFamily=' , ,'>Commas</p>"
+      "<p dur='1s' fontFamily='Bad&#9;Name'>Control</p>"
+      "<p dur='1s' fontFamily='" +
+      long_name +
+      "'>Long</p>"
+      "<p dur='1s' fontFamily='" +
+      wide_list +
+      "'>Wide</p>"
+      "<p dur='1s' fontFamily='\"\"'>Blank</p>"
+      "</div></body></tt>");
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_EQ(parsed->text_cues.size(), 6U);
+  for (std::size_t index = 0; index < parsed->text_cues.size(); ++index) {
+    EXPECT_EQ(parsed->text_cues[index].runs.front().font_family, "serif")
+        << index;
+  }
+}
+
+TEST(TtmlParserTest, KeepsTheFirstSixteenFontFamilyNames) {
+  std::string list;
+  for (int index = 0; index < 100; ++index) {
+    list += "F" + std::to_string(index) + ",";
+  }
+  const auto parsed = ParseTtml("<tt><body><div><p dur='1s' fontFamily='" +
+                                list + "'>Text</p></div></body></tt>");
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_EQ(parsed->text_cues.size(), 1U);
+  const std::string& family =
+      parsed->text_cues.front().runs.front().font_family;
+  EXPECT_TRUE(family.starts_with("\"F0\", \"F1\", \"F2\""));
+  EXPECT_TRUE(family.ends_with("\"F15\"")) << family;
+}
+
 TEST(TtmlParserTest, InvalidForegroundDoesNotClearInheritedStyle) {
   constexpr std::array<std::string_view, 10> invalid = {
       "#123",      "#ff0000tail", "rgb(-1,0,0)", "rgb(256,0,0)",

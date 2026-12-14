@@ -216,6 +216,11 @@ sequence's task runner, the redactor, an optional `CredentialProvider`, an optio
 | `network.http.allow_https_to_http_redirect` | false | `RedirectPolicy::allow_https_downgrade` |
 | `network.http.user_agent` | `Lux/<version>` | `User-Agent`; the empty setting selects the default |
 
+An adaptive load applies `network.http.connect_timeout_ms` to every request it makes itself: segments and indexes
+through `FetchConfig::connect_timeout`, HLS playlist and DASH MPD refreshes through the refreshers' `connect_timeout`,
+DASH `UTCTiming` lookups and content steering requests. A request that never starts therefore fails after the
+configured connect timeout plus the read timeout, not after the 10 s default plus the read timeout.
+
 The retry keys `network.retry.*` stay with #127. The provider keeps no retry state and never repeats a request on
 its own.
 
@@ -419,6 +424,56 @@ server confirms `NetStream.Play.Start`, which is also the end of the connect tim
   client still sends acknowledgements and ping replies.
 - **Statistics.** `RtmpByteStream::Statistics` reports the protocol counters (bytes, chunks, messages, tags,
   acknowledgements), whether playback started and the bytes delivered.
+
+## RTSP sources
+
+`RtspElementaryStreamProvider` in `penumbra/desktop` (target `penumbra::desktop_rtsp`) is the desktop
+`ElementaryStreamProvider` for `rtsp://`, playback only. It runs the sans-I/O RTSP client and one RTP track receiver
+per track from `penumbra/protocol` (see [live protocol components](live-protocol-sources.md#rtsp)) on one worker
+thread, with RTP interleaved on the RTSP connection, and delivers each depacketised unit as an `EncodedSample`.
+The desktop port does not register it yet, because Umbra has no consumer for elementary streams, so `rtsp://` still
+fails to resolve as described above.
+
+| URL | Meaning |
+| --- | --- |
+| `rtsp://host/path` | Play the session at `path` on port 554. |
+| `rtsp://host:8554/live/main?token=1` | Another port. Path and query go to the server unchanged. |
+| `rtsp://user:pass@host/path` | Percent-decoded user information becomes the credential and is stripped from every request. |
+| `rtsp://[::1]/path` | IPv6 hosts are written in brackets. |
+
+`Open` validates the URL and returns at once. Address lookup, the TCP connect and the RTSP exchange run on the worker,
+so a refused connection, a refused credential or a missing stream arrives as `OnError`. `OnStreams` fires once the
+server answers `PLAY`, with one `StreamInfo` per track it can describe.
+
+- **Streams.** Track IDs are the SDP media order plus one, and every timestamp is in microseconds from the track's
+  first RTP timestamp. H.264 and HEVC use Annex B samples. When the SDP carries `sprop-parameter-sets` (or
+  `sprop-vps`, `sprop-sps` and `sprop-pps`) the configuration record, codec string and picture size come from them;
+  otherwise the parameter sets stay in band and the configuration is empty. AAC needs the `config` parameter and
+  delivers raw frames. A track the provider cannot describe, such as MPEG-TS over RTP, is left out, and a session
+  with no other track fails with `kUnimplemented`.
+- **Samples.** Video samples carry the presentation time and the key-frame flag from the depacketiser and leave the
+  decode time unknown, because RTP carries no decode order. Audio samples use the presentation time for both. A unit
+  that the depacketiser marks as damaged is dropped, and the next sample of that track is a discontinuity.
+- **Connecting.** The connection opens with libcurl in connect-only mode, as for RTMP, so address lookup and the TCP
+  connect use the same network stack as the HTTP transport
+  ([ADR-0026](../adr/0026-network-stack-and-http-transport.md)) with no new dependency. Proxy environment variables
+  are ignored. The socket is then read and written through `curl_easy_recv` and `curl_easy_send`. A cancel during the
+  connect phase takes effect at libcurl's next progress callback, within about a second.
+- **Timeout.** `RtspProviderOptions::connect_timeout_ms` (default 10 s) bounds the TCP connect and each request
+  before playback. A silent server fails with `kDeadlineExceeded`. Once playing, the client sends keep-alives and a
+  live stream may stay silent.
+- **Errors** map to status codes without echoing the URL or the credential: `401` after the credential is
+  `kUnauthenticated`, `403` is `kPermissionDenied`, `404` is `kNotFound`, a server error or a connection that closes
+  before `PLAY` is `kUnavailable`, malformed server data is `kDataLoss`, and a server that offers no interleaved
+  transport is `kUnimplemented`. A connection that closes while playing ends the stream with `OnEnd`.
+- **Authentication.** Basic and Digest come from the client. `ElementaryStreamRequest::credential` wins over user
+  information in the URL.
+- **Receiver reports.** Each track sends an RTCP receiver report with its reception statistics on its RTCP channel,
+  at the RFC 3550 receiver interval.
+- **Flow control.** `Pause` stops reading, so TCP back-pressure slows the server. Keep-alives still go out.
+  `Cancel` sends `TEARDOWN` and makes no further callback.
+- **Statistics.** `RtspElementaryStream::Statistics` reports whether playback started, delivered samples and bytes,
+  RTP and RTCP packets, lost packets and damaged units.
 
 ## Follow-ups
 

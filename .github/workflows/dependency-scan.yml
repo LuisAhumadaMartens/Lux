@@ -23,6 +23,7 @@ on:
       - tools/ci/dependency_ghsa_matches.py
       - tools/ci/test_dependency*.py
       - tools/ci/llvm-major
+      - tools/ci/msvc_env.py
       - tools/apple/swiftpm-consumer/**
       - vcpkg.json
       - cmake/ports/**
@@ -52,6 +53,7 @@ on:
       - tools/ci/dependency_ghsa_matches.py
       - tools/ci/test_dependency*.py
       - tools/ci/llvm-major
+      - tools/ci/msvc_env.py
       - tools/apple/swiftpm-consumer/**
       - vcpkg.json
       - cmake/ports/**
@@ -496,10 +498,7 @@ jobs:
           } >> "$GITHUB_ENV"
           cygpath -w "$GITHUB_WORKSPACE/llvm/bin" >> "$GITHUB_PATH"
       - name: Set up MSVC x64
-        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
-        with:
-          arch: x64
-          toolset: "14.52"
+        run: python tools/ci/msvc_env.py --arch x64 --toolset 14.52
       - name: Select vcpkg root
         run: |
           {

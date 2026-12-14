@@ -236,12 +236,14 @@ class TimingOperation final
                   std::shared_ptr<penumbra::HttpTransport> transport,
                   std::shared_ptr<base::SequencedTaskRunner> runner,
                   std::function<absl::Time()> wall_clock,
-                  DashUtcTimingCallback callback)
+                  DashUtcTimingCallback callback,
+                  absl::Duration connect_timeout)
       : entries_(std::move(entries)),
         transport_(std::move(transport)),
         runner_(std::move(runner)),
         wall_clock_(std::move(wall_clock)),
-        callback_(std::move(callback)) {}
+        callback_(std::move(callback)),
+        connect_timeout_(connect_timeout) {}
 
   void Start() {
     if (!runner_->RunsTasksInCurrentSequence()) {
@@ -360,6 +362,7 @@ class TimingOperation final
     request.url = entry.value;
     request.request_class = penumbra::RequestClass::kManifest;
     request.priority = penumbra::RequestPriority::kHigh;
+    request.connect_timeout = connect_timeout_;
     request_started_ = wall_clock_();
     auto receiver = std::make_shared<TimingReceiver>(shared_from_this(),
                                                      attempt_generation_);
@@ -391,6 +394,7 @@ class TimingOperation final
   std::shared_ptr<base::SequencedTaskRunner> runner_;
   std::function<absl::Time()> wall_clock_;
   DashUtcTimingCallback callback_;
+  absl::Duration connect_timeout_;
   std::unique_ptr<penumbra::HttpRequestHandle> handle_;
   std::shared_ptr<TimingReceiver> receiver_;
   std::vector<std::uint8_t> body_;
@@ -684,7 +688,8 @@ void ResolveDashUtcOffset(const Presentation& presentation,
                           std::function<absl::Time()> wall_clock,
                           std::string fallback_url, DashUtcSource source,
                           std::string manifest_url,
-                          DashUtcTimingCallback callback) {
+                          DashUtcTimingCallback callback,
+                          absl::Duration connect_timeout) {
   std::vector<TimingEntry> entries;
   const bool reads_manifest =
       source == DashUtcSource::kAuto || source == DashUtcSource::kManifest;
@@ -705,14 +710,15 @@ void ResolveDashUtcOffset(const Presentation& presentation,
     callback(absl::ZeroDuration());
     return;
   }
-  if (transport == nullptr || runner == nullptr || !wall_clock) {
+  if (transport == nullptr || runner == nullptr || !wall_clock ||
+      connect_timeout <= absl::ZeroDuration()) {
     callback(
         absl::InvalidArgumentError("DASH UTC timing dependencies are missing"));
     return;
   }
   auto operation = std::make_shared<TimingOperation>(
       std::move(entries), std::move(transport), std::move(runner),
-      std::move(wall_clock), std::move(callback));
+      std::move(wall_clock), std::move(callback), connect_timeout);
   const auto start = [operation] { operation->Start(); };
   if (operation->Post(start)) {
     return;
@@ -951,6 +957,7 @@ class DashMpdRefresher::Impl final
     request.url = requested_url_;
     request.request_class = penumbra::RequestClass::kManifest;
     request.priority = penumbra::RequestPriority::kHigh;
+    request.connect_timeout = config_.connect_timeout;
     injected_cmcd_.clear();
     if (config_.cmcd.has_value()) {
       source::CmcdData data;
@@ -1131,7 +1138,8 @@ absl::StatusOr<std::unique_ptr<DashMpdRefresher>> DashMpdRefresher::Create(
   if (config.presentation == nullptr ||
       config.presentation->protocol != Protocol::kDash ||
       config.transport == nullptr || config.runner == nullptr ||
-      config.on_update == nullptr || config.max_mpd_bytes == 0) {
+      config.on_update == nullptr || config.max_mpd_bytes == 0 ||
+      config.connect_timeout <= absl::ZeroDuration()) {
     return absl::InvalidArgumentError(
         "invalid DASH MPD refresher configuration");
   }

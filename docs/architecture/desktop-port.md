@@ -38,6 +38,14 @@ configuration carries `playback.display.rate_match`, and the reference player
 gives it and the stream's frame rate to the video sink
 ([display settings](port-contract.md#display-settings)).
 
+The port builds a device profile for the feature blocklist from port `desktop` and the optional
+`DesktopPortOptions::device` fields (OS version, device model, GPU vendor and device, driver version). Fields the
+embedder leaves empty cannot be confirmed, so an entry that narrows on them does not match. When an entry for
+`display_refresh_rate_matching` matches the profile and is not in `blocklist_ignored_entries`, `DisplayPolicy` forces
+`rate_match` to `kOff` for the player, both in its configuration and in every later `SetDisplaySettings`, and the port logs
+one warning naming the entry and its reason when the player is created. The other display settings pass through
+unchanged. The shipped feature table is empty, so no device is affected today.
+
 For decoder blocklist exclusions and ignored entries, the port combines its
 options with the per-load player settings. Other decoder options come from the
 port options.
