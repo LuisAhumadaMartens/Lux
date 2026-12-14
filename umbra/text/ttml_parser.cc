@@ -877,8 +877,10 @@ std::optional<FontSizeSpec> ParseFontSize(std::string_view value) {
     FontSizeUnit unit;
   };
   constexpr std::array kSuffixes{
-      Suffix{"px", FontSizeUnit::kPixel}, Suffix{"em", FontSizeUnit::kEm},
-      Suffix{"%", FontSizeUnit::kPercent}, Suffix{"c", FontSizeUnit::kCell}};
+      Suffix{.text = "px", .unit = FontSizeUnit::kPixel},
+      Suffix{.text = "em", .unit = FontSizeUnit::kEm},
+      Suffix{.text = "%", .unit = FontSizeUnit::kPercent},
+      Suffix{.text = "c", .unit = FontSizeUnit::kCell}};
   for (const Suffix& suffix : kSuffixes) {
     if (!value.ends_with(suffix.text)) {
       continue;
@@ -1367,10 +1369,12 @@ double ParseCellRows(std::string_view value) {
       ++position;
     }
     const std::string_view digits = value.substr(start, position - start);
-    if (digits.empty() || digits.size() > 6 ||
-        std::from_chars(digits.data(), digits.data() + digits.size(), part)
-                .ec != std::errc()) {
+    if (digits.empty() || digits.size() > 6) {
       return kDefaultCellRows;
+    }
+    part = 0;
+    for (const char digit : digits) {
+      part = (part * 10) + static_cast<std::uint64_t>(digit - '0');
     }
   }
   return parts[1] > 0 ? static_cast<double>(parts[1]) : kDefaultCellRows;
