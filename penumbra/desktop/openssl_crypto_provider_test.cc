@@ -87,5 +87,71 @@ TEST(OpenSslCryptoProviderTest, RejectsInvalidKeyAndIvSizes) {
             nullptr);
 }
 
+constexpr std::string_view kNistKey = "2b7e151628aed2a6abf7158809cf4f3c";
+constexpr std::string_view kNistPlaintext =
+    "6bc1bee22e409f96e93d7e117393172a"
+    "ae2d8a571e03ac9c9eb76fac45af8e51"
+    "30c81c46a35ce411e5fbc1191a0a52ef"
+    "f69f2445df4f9b17ad2b417be66c3710";
+
+TEST(OpenSslCryptoProviderTest, CipherDecryptsNistSp80038aCtrVector) {
+  OpenSslCryptoProvider provider;
+  std::unique_ptr<Aes128Cipher> cipher =
+      provider.CreateAes128Cipher(Hex(kNistKey));
+  ASSERT_NE(cipher, nullptr);
+  const std::vector<std::uint8_t> counter =
+      Hex("f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff");
+  const std::vector<std::uint8_t> ciphertext =
+      Hex("874d6191b620e3261bef6864990db6ce"
+          "9806f66b7970fdff8617187bb9fffdff"
+          "5ae4df3edbd5d35e5b4f09020db03eab"
+          "1e031dda2fbe03d1792170a0f3009cee");
+  std::vector<std::uint8_t> plaintext(ciphertext.size());
+  ASSERT_TRUE(cipher->DecryptCtr(counter, ciphertext, plaintext));
+  EXPECT_EQ(plaintext, Hex(kNistPlaintext));
+
+  std::vector<std::uint8_t> partial(ciphertext.begin(),
+                                    ciphertext.begin() + 21);
+  ASSERT_TRUE(cipher->DecryptCtr(counter, partial, partial));
+  const std::vector<std::uint8_t> expected = Hex(kNistPlaintext);
+  EXPECT_EQ(partial,
+            std::vector<std::uint8_t>(expected.begin(), expected.begin() + 21));
+}
+
+TEST(OpenSslCryptoProviderTest, CipherDecryptsNistSp80038aCbcVectorInPlace) {
+  OpenSslCryptoProvider provider;
+  std::unique_ptr<Aes128Cipher> cipher =
+      provider.CreateAes128Cipher(Hex(kNistKey));
+  ASSERT_NE(cipher, nullptr);
+  const std::vector<std::uint8_t> iv = Hex("000102030405060708090a0b0c0d0e0f");
+  std::vector<std::uint8_t> bytes =
+      Hex("7649abac8119b246cee98e9b12e9197d"
+          "5086cb9b507219ee95db113a917678b2"
+          "73bed6b8e3c1743b7116e69e22229516"
+          "3ff1caa1681fac09120eca307586e1a7");
+  ASSERT_TRUE(cipher->DecryptCbc(iv, bytes, bytes));
+  EXPECT_EQ(bytes, Hex(kNistPlaintext));
+
+  std::vector<std::uint8_t> again = Hex("7649abac8119b246cee98e9b12e9197d");
+  ASSERT_TRUE(cipher->DecryptCbc(iv, again, again));
+  EXPECT_EQ(again, Hex("6bc1bee22e409f96e93d7e117393172a"));
+}
+
+TEST(OpenSslCryptoProviderTest, CipherRejectsInvalidSizes) {
+  OpenSslCryptoProvider provider;
+  const std::array<std::uint8_t, 15> short_value{};
+  const std::array<std::uint8_t, 16> full_value{};
+  EXPECT_EQ(provider.CreateAes128Cipher(short_value), nullptr);
+  std::unique_ptr<Aes128Cipher> cipher =
+      provider.CreateAes128Cipher(full_value);
+  ASSERT_NE(cipher, nullptr);
+  std::array<std::uint8_t, 17> data{};
+  std::array<std::uint8_t, 16> output{};
+  EXPECT_FALSE(cipher->DecryptCbc(full_value, data, data));
+  EXPECT_FALSE(cipher->DecryptCtr(short_value, output, output));
+  EXPECT_FALSE(cipher->DecryptCtr(full_value, data, output));
+  EXPECT_TRUE(cipher->DecryptCtr(full_value, {}, {}));
+}
+
 }
 }

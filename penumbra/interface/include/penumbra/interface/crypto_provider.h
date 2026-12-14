@@ -20,11 +20,27 @@ class Aes128CbcDecryptor {
   virtual CryptoResult Finalize() = 0;
 };
 
+class Aes128Cipher {
+ public:
+  virtual ~Aes128Cipher() = default;
+  virtual bool DecryptCtr(std::span<const std::uint8_t> counter,
+                          std::span<const std::uint8_t> input,
+                          std::span<std::uint8_t> output) = 0;
+  virtual bool DecryptCbc(std::span<const std::uint8_t> iv,
+                          std::span<const std::uint8_t> input,
+                          std::span<std::uint8_t> output) = 0;
+};
+
 class CryptoProvider {
  public:
   virtual ~CryptoProvider() = default;
   virtual std::unique_ptr<Aes128CbcDecryptor> CreateAes128CbcDecryptor(
       std::span<const std::uint8_t> key, std::span<const std::uint8_t> iv) = 0;
+  virtual std::unique_ptr<Aes128Cipher> CreateAes128Cipher(
+      std::span<const std::uint8_t> key) {
+    static_cast<void>(key);
+    return nullptr;
+  }
 };
 
 }
