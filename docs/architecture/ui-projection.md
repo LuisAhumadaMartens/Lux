@@ -446,7 +446,7 @@ Each cue has:
 | `placement` | `flow` for cues that avoid each other, or `fixed` for a positioned ASS cue that stays where its author put it |
 | `box` | `{horizontal, vertical}`, two axis placements, below |
 | `fade_in_us`, `fade_out_us` | Fade durations, 0 when none |
-| `runs` | The styled runs: `{text, voice, language, classes, bold, italic, underline, font_family, font_size, colour}`, where `font_size` is in CSS pixels or 0 for the default and `colour` is `#rrggbbaa` or `null` |
+| `runs` | The styled runs: `{text, voice, language, classes, bold, italic, underline, font_family, font_size, colour, background}`, where `font_size` is in CSS pixels or 0 for the default, `colour` is `#rrggbbaa` or `null`, and `background` is the author's `#rrggbbaa` run background or `null` when the author set none |
 | `ruby` | The ruby annotation or `null` |
 
 An axis placement is `{from, anchor, unit, offset, extent}`. The box edge or point named by `anchor` (`start`,
