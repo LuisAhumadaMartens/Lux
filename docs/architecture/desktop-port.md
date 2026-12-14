@@ -29,12 +29,14 @@ shared media clock. It does not change installed headers or the public player
 API.
 
 `DesktopPortOptions` carries the resolved decoder settings, decoder capability
-limits, display rate-match choice, audio device, HTTP timeouts and redirect
+limits, audio device, HTTP timeouts and redirect
 policy, user agent, buffer budgets and optional CA bundle. The source pipeline
 owns the HTTP idle-read timeout; the HTTP transport enforces connection timeout
 and redirect policy. Decoder fallback policy takes effect in the reference
-player. Display rate matching remains an integration point until the player
-receives presenter timing.
+player. Display rate matching is not an option of the port: the player
+configuration carries `playback.display.rate_match`, and the reference player
+gives it and the stream's frame rate to the video sink
+([display settings](port-contract.md#display-settings)).
 
 For decoder blocklist exclusions and ignored entries, the port combines its
 options with the per-load player settings. Other decoder options come from the

@@ -609,6 +609,10 @@ class MetalPresenter::Impl {
     content_frame_rate_ = frame_rate;
     RefreshRateMatchPlan();
   }
+  void SetDisplayRateMatch(DisplayRateMatch mode) {
+    options_.display_rate_match = mode;
+    RefreshRateMatchPlan();
+  }
   void RequestRefresh(RefreshDemand demand);
   [[nodiscard]] bool CanPresent() const { return link_ == nil || sequencer_->IsOpen(); }
   void SetOverlaySource(std::shared_ptr<OverlaySource> source);
@@ -1788,6 +1792,10 @@ void MetalPresenter::SetObserver(std::shared_ptr<PresenterObserver> observer) {
 
 void MetalPresenter::SetContentFrameRate(Rational frame_rate) {
   impl_->SetContentFrameRate(frame_rate);
+}
+
+void MetalPresenter::SetDisplayRateMatch(DisplayRateMatch mode) {
+  impl_->SetDisplayRateMatch(mode);
 }
 
 void MetalPresenter::RequestRefresh(RefreshDemand demand) { impl_->RequestRefresh(demand); }

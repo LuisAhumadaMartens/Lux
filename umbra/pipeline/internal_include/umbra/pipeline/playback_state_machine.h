@@ -125,6 +125,7 @@ class PlaybackStateMachine {
   void SetDecoderPreference(penumbra::HardwarePreference preference,
                             bool fallback_enabled);
   void SetSyncSettings(const penumbra::SyncSettings& sync);
+  void SetDisplaySettings(const penumbra::DisplaySettings& display);
   [[nodiscard]] absl::Status SetBufferConfig(BufferManager::Config config);
   [[nodiscard]] BufferManager::Config GetBufferConfig() const;
   [[nodiscard]] absl::Status SetTimeUpdateInterval(int interval_ms);
@@ -366,6 +367,7 @@ class PlaybackStateMachine {
   bool stalled_fired_ = false;
   double playback_rate_ = 1.0;
   bool preserves_pitch_ = true;
+  penumbra::DisplaySettings display_settings_;
   double default_rate_ = 1.0;
   double applied_rate_ = 0.0;
   double volume_ = 1.0;

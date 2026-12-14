@@ -67,7 +67,7 @@ class CanvasVideoSink final : public VideoSink {
   absl::Status SetBounds(OutputBounds bounds) override;
   absl::Status Stop() override;
 
-  void SetVideoInfo(const VideoInfo& info);
+  void SetVideoInfo(const VideoInfo& info) override;
   absl::Status RunFrame(MediaTime media_time);
   void OnContextRestored();
   [[nodiscard]] VideoPlaybackQuality PlaybackQuality() const;
