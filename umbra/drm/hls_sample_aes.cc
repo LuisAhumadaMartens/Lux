@@ -67,6 +67,21 @@ std::vector<uint8_t> RemoveEmulationPrevention(std::span<const uint8_t> nal) {
   return unescaped;
 }
 
+std::vector<uint8_t> AddEmulationPrevention(std::span<const uint8_t> rbsp) {
+  std::vector<uint8_t> escaped;
+  escaped.reserve(rbsp.size() + (rbsp.size() / 64));
+  size_t zeros = 0;
+  for (const uint8_t byte : rbsp) {
+    if (zeros >= 2 && byte <= 3) {
+      escaped.push_back(3);
+      zeros = 0;
+    }
+    escaped.push_back(byte);
+    zeros = byte == 0 ? zeros + 1 : 0;
+  }
+  return escaped;
+}
+
 bool DecryptBlocks(penumbra::Aes128Cipher& cipher, std::span<const uint8_t> iv,
                    std::span<uint8_t> bytes, const std::vector<size_t>& at) {
   if (at.empty()) {
@@ -114,8 +129,10 @@ absl::Status DecryptNal(penumbra::Aes128Cipher& cipher,
     SecureZero(unescaped);
     return absl::InternalError("AES decryption failed");
   }
-  output.insert(output.end(), unescaped.begin(), unescaped.end());
+  std::vector<uint8_t> escaped = AddEmulationPrevention(unescaped);
   SecureZero(unescaped);
+  output.insert(output.end(), escaped.begin(), escaped.end());
+  SecureZero(escaped);
   return absl::OkStatus();
 }
 
@@ -137,9 +154,10 @@ absl::StatusOr<std::vector<uint8_t>> DecryptH264(
     while (end < payload.size() && !IsStartCode(payload, end, next_length)) {
       ++end;
     }
-    output.insert(output.end(), payload.begin() + start,
-                  payload.begin() + body);
-    if (const absl::Status status =
+    const std::span<const uint8_t> prefix =
+        payload.subspan(start, body - start);
+    output.insert(output.end(), prefix.begin(), prefix.end());
+    if (absl::Status status =
             DecryptNal(cipher, iv, payload.subspan(body, end - body), output);
         !status.ok()) {
       SecureZero(output);
@@ -185,7 +203,8 @@ std::optional<size_t> Ac3FrameBytes(std::span<const uint8_t> data) {
   if (frame_size_code >= kAc3FrameSizeCodes) {
     return std::nullopt;
   }
-  const size_t rate = kAc3BitRates[frame_size_code / 2];
+  const size_t rate =
+      std::span<const uint16_t>(kAc3BitRates)[frame_size_code / 2];
   switch (sample_rate_code) {
     case 0:
       return rate * 4;
@@ -202,7 +221,7 @@ absl::StatusOr<std::vector<uint8_t>> DecryptAudio(
     HlsSampleAesCodec codec, penumbra::Aes128Cipher& cipher,
     std::span<const uint8_t> iv, std::span<const uint8_t> payload) {
   std::vector<uint8_t> output(payload.begin(), payload.end());
-  std::span<uint8_t> bytes(output);
+  const std::span<uint8_t> bytes(output);
   size_t position = 0;
   std::vector<size_t> chained;
   while (position < bytes.size()) {

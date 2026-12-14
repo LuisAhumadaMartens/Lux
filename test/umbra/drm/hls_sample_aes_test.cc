@@ -29,7 +29,7 @@ uint8_t Xor(uint8_t left, uint8_t right) {
 
 class ToyCipher final : public penumbra::Aes128Cipher {
  public:
-  [[nodiscard]] Block Encrypt(Block block) const {
+  [[nodiscard]] static Block Encrypt(Block block) {
     std::ranges::transform(block, kKey, block.begin(),
                            [](uint8_t byte, uint8_t key) {
                              return static_cast<uint8_t>((byte ^ key) + 1);
@@ -37,7 +37,7 @@ class ToyCipher final : public penumbra::Aes128Cipher {
     return block;
   }
 
-  [[nodiscard]] Block DecryptBlock(Block block) const {
+  [[nodiscard]] static Block DecryptBlock(Block block) {
     std::ranges::transform(block, kKey, block.begin(),
                            [](uint8_t byte, uint8_t key) {
                              return static_cast<uint8_t>((byte - 1) ^ key);
@@ -45,8 +45,9 @@ class ToyCipher final : public penumbra::Aes128Cipher {
     return block;
   }
 
-  bool DecryptCtr(std::span<const uint8_t>, std::span<const uint8_t>,
-                  std::span<uint8_t>) override {
+  bool DecryptCtr([[maybe_unused]] std::span<const uint8_t> counter,
+                  [[maybe_unused]] std::span<const uint8_t> input,
+                  [[maybe_unused]] std::span<uint8_t> output) override {
     return false;
   }
 
@@ -69,8 +70,8 @@ class ToyCipher final : public penumbra::Aes128Cipher {
     return true;
   }
 
-  void EncryptBlocks(std::span<uint8_t> bytes,
-                     const std::vector<size_t>& offsets) const {
+  static void EncryptBlocks(std::span<uint8_t> bytes,
+                            const std::vector<size_t>& offsets) {
     Block previous = kIv;
     for (const size_t offset : offsets) {
       Block plain{};
@@ -120,9 +121,8 @@ std::vector<size_t> NalBlocks(size_t size) {
   return blocks;
 }
 
-std::vector<uint8_t> EncryptNal(const ToyCipher& cipher,
-                                std::vector<uint8_t> nal) {
-  cipher.EncryptBlocks(nal, NalBlocks(nal.size()));
+std::vector<uint8_t> EncryptNal(std::vector<uint8_t> nal) {
+  ToyCipher::EncryptBlocks(nal, NalBlocks(nal.size()));
   return AddEmulationPrevention(nal);
 }
 
@@ -188,9 +188,9 @@ TEST(HlsSampleAesTest, DecryptsH264SliceNalUnitsOnly) {
            {sps, false}, {idr, true}, {short_slice, false}}) {
     const std::vector<uint8_t> start = {0x00, 0x00, 0x00, 0x01};
     Append(clear, start);
-    Append(clear, nal);
+    Append(clear, protect ? AddEmulationPrevention(nal) : nal);
     Append(encrypted, start);
-    Append(encrypted, protect ? EncryptNal(cipher, nal) : nal);
+    Append(encrypted, protect ? EncryptNal(nal) : nal);
   }
   ASSERT_NE(clear, encrypted);
 
@@ -208,13 +208,13 @@ TEST(HlsSampleAesTest, ResetsTheIvForEachNalUnit) {
   std::vector<uint8_t> second = Pattern(220, 2);
   second[0] = 0x41;
   std::vector<uint8_t> clear = {0x00, 0x00, 0x01};
-  Append(clear, first);
+  Append(clear, AddEmulationPrevention(first));
   Append(clear, std::vector<uint8_t>{0x00, 0x00, 0x01});
-  Append(clear, second);
+  Append(clear, AddEmulationPrevention(second));
   std::vector<uint8_t> encrypted = {0x00, 0x00, 0x01};
-  Append(encrypted, EncryptNal(cipher, first));
+  Append(encrypted, EncryptNal(first));
   Append(encrypted, std::vector<uint8_t>{0x00, 0x00, 0x01});
-  Append(encrypted, EncryptNal(cipher, second));
+  Append(encrypted, EncryptNal(second));
 
   absl::StatusOr<std::vector<uint8_t>> decrypted =
       DecryptHlsSampleAes(HlsSampleAesCodec::kH264, cipher, kIv, encrypted);
@@ -233,8 +233,9 @@ TEST(HlsSampleAesTest, DecryptsAdtsFramesWithAClearLeader) {
   const size_t third = clear.size();
   Append(clear, AdtsFrame(12, 6, false));
   std::vector<uint8_t> encrypted = clear;
-  cipher.EncryptBlocks(encrypted, AudioBlocks(0, 7 + 16, second));
-  cipher.EncryptBlocks(encrypted, AudioBlocks(second, 9 + 16, third - second));
+  ToyCipher::EncryptBlocks(encrypted, AudioBlocks(0, 7 + 16, second));
+  ToyCipher::EncryptBlocks(encrypted,
+                           AudioBlocks(second, 9 + 16, third - second));
   ASSERT_NE(clear, encrypted);
 
   absl::StatusOr<std::vector<uint8_t>> decrypted =
@@ -249,8 +250,8 @@ TEST(HlsSampleAesTest, DecryptsAc3SyncFramesSeparately) {
   std::vector<uint8_t> clear = Ac3Frame(7);
   Append(clear, Ac3Frame(8));
   std::vector<uint8_t> encrypted = clear;
-  cipher.EncryptBlocks(encrypted, AudioBlocks(0, 16, 128));
-  cipher.EncryptBlocks(encrypted, AudioBlocks(128, 16, 128));
+  ToyCipher::EncryptBlocks(encrypted, AudioBlocks(0, 16, 128));
+  ToyCipher::EncryptBlocks(encrypted, AudioBlocks(128, 16, 128));
 
   absl::StatusOr<std::vector<uint8_t>> decrypted =
       DecryptHlsSampleAes(HlsSampleAesCodec::kAc3, cipher, kIv, encrypted);
@@ -267,7 +268,7 @@ TEST(HlsSampleAesTest, ChainsEac3SyncFramesWithinAnAudioFrame) {
   const std::vector<size_t> next = AudioBlocks(64, 16, 64);
   offsets.insert(offsets.end(), next.begin(), next.end());
   std::vector<uint8_t> encrypted = clear;
-  cipher.EncryptBlocks(encrypted, offsets);
+  ToyCipher::EncryptBlocks(encrypted, offsets);
 
   absl::StatusOr<std::vector<uint8_t>> decrypted =
       DecryptHlsSampleAes(HlsSampleAesCodec::kEac3, cipher, kIv, encrypted);
@@ -282,7 +283,7 @@ TEST(HlsSampleAesTest, ParsesAc3FrameSizesForEachSampleRate) {
            {0x00, 128}, {0x41, 140}, {0x80, 192}, {0x25, 2560}}) {
     std::vector<uint8_t> frame = {0x0b, 0x77, 0x00, 0x00, code, 0x40};
     Append(frame, Pattern(bytes - frame.size(), 1));
-    absl::StatusOr<std::vector<uint8_t>> decrypted =
+    const absl::StatusOr<std::vector<uint8_t>> decrypted =
         DecryptHlsSampleAes(HlsSampleAesCodec::kAc3, cipher, kIv, frame);
     EXPECT_TRUE(decrypted.ok()) << int{code} << " " << decrypted.status();
     frame.pop_back();
