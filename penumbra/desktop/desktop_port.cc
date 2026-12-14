@@ -44,6 +44,7 @@
 #include "penumbra/desktop/http_content_range.h"
 #include "penumbra/desktop/openssl_crypto_provider.h"
 #include "penumbra/desktop/rtmp_byte_stream_provider.h"
+#include "penumbra/desktop/srt_byte_stream_provider.h"
 #include "penumbra/desktop/stderr_log_sink.h"
 #include "penumbra/desktop/udp_byte_stream_provider.h"
 #include "penumbra/desktop/video/gpu_presenter.h"
@@ -1153,7 +1154,8 @@ class DesktopPort final : public Port,
   std::vector<std::shared_ptr<ByteStreamProvider>> ByteStreamProviders()
       const override {
     const PortCallScope scope;
-    return {file_provider_, http_provider_, udp_provider_, rtmp_provider_};
+    return {file_provider_, http_provider_, udp_provider_, rtmp_provider_,
+            srt_provider_};
   }
 
   std::vector<std::shared_ptr<ElementaryStreamProvider>>
@@ -1436,6 +1438,7 @@ class DesktopPort final : public Port,
             std::make_shared<RtmpByteStreamProvider>(RtmpProviderOptions{
                 .connect_timeout_ms = options_.rtmp_connect_timeout_ms,
                 .ca_bundle_path = options_.ca_bundle_path})),
+        srt_provider_(std::make_shared<SrtByteStreamProvider>(options_.srt)),
         capabilities_({.disabled_decoders = options_.disabled_decoders,
                        .max_video_height = options_.max_video_height,
                        .hardware_decode_offered = false,
@@ -1472,6 +1475,7 @@ class DesktopPort final : public Port,
   std::shared_ptr<HttpByteStreamProvider> http_provider_;
   std::shared_ptr<UdpByteStreamProvider> udp_provider_;
   std::shared_ptr<RtmpByteStreamProvider> rtmp_provider_;
+  std::shared_ptr<SrtByteStreamProvider> srt_provider_;
   std::shared_ptr<CryptoProvider> crypto_ =
       std::make_shared<OpenSslCryptoProvider>();
   DesktopCapabilityProvider capabilities_;

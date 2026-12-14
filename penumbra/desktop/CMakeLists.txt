@@ -1,6 +1,7 @@
 find_package(FFMPEG REQUIRED)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(DAV1D REQUIRED IMPORTED_TARGET dav1d)
+pkg_check_modules(SRT REQUIRED IMPORTED_TARGET srt)
 find_package(SDL3 CONFIG REQUIRED)
 find_package(OpenSSL REQUIRED COMPONENTS Crypto)
 include("${PROJECT_SOURCE_DIR}/cmake/LuxShaderBlobs.cmake")
@@ -143,6 +144,25 @@ lux_target_options(penumbra_desktop_udp)
 install(TARGETS penumbra_desktop_udp EXPORT LuxTargets
   ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
 
+add_library(penumbra_desktop_srt STATIC srt_byte_stream_provider.cc)
+add_library(penumbra::desktop_srt ALIAS penumbra_desktop_srt)
+target_include_directories(penumbra_desktop_srt PUBLIC
+  "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/internal_include>")
+target_link_libraries(penumbra_desktop_srt
+  PUBLIC
+    penumbra::interface
+    absl::status
+    absl::statusor
+  PRIVATE
+    absl::strings
+    absl::time
+    PkgConfig::SRT
+    OpenSSL::Crypto
+    Threads::Threads)
+lux_target_options(penumbra_desktop_srt)
+install(TARGETS penumbra_desktop_srt EXPORT LuxTargets
+  ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
+
 add_library(penumbra_desktop_file STATIC file_byte_stream_provider.cc)
 add_library(penumbra::desktop_file ALIAS penumbra_desktop_file)
 target_include_directories(penumbra_desktop_file PUBLIC
@@ -282,6 +302,7 @@ target_link_libraries(penumbra_desktop_port
     penumbra::desktop_http
     penumbra::desktop_http_range
     penumbra::desktop_rtmp
+    penumbra::desktop_srt
     penumbra::desktop_udp
     penumbra::reference_player
     absl::status
