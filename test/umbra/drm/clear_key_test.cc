@@ -15,6 +15,8 @@
 
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
+#include "absl/strings/escaping.h"
+#include "absl/strings/str_cat.h"
 #include "gtest/gtest.h"
 #include "penumbra/interface/crypto_provider.h"
 #include "penumbra/interface/encryption_info.h"
@@ -279,17 +281,58 @@ TEST(ClearKeyFormatTest, KeyIdsInitDataBecomesALicenceRequest) {
             R"("type":"temporary"})");
 }
 
+void PutBigEndian32(std::vector<uint8_t>& bytes, size_t offset, size_t value) {
+  for (size_t index = 0; index < 4; ++index) {
+    bytes[offset + index] = static_cast<uint8_t>(value >> (24 - (8 * index)));
+  }
+}
+
 std::vector<uint8_t> PsshBox(const ClearKeyId& system_id,
                              const std::vector<ClearKeyId>& key_ids) {
   std::vector<uint8_t> box = {0, 0, 0, 0, 'p', 's', 's', 'h', 1, 0, 0, 0};
   box.insert(box.end(), system_id.begin(), system_id.end());
-  box.insert(box.end(), {0, 0, 0, static_cast<uint8_t>(key_ids.size())});
+  const size_t count_offset = box.size();
+  box.insert(box.end(), {0, 0, 0, 0});
+  PutBigEndian32(box, count_offset, key_ids.size());
   for (const ClearKeyId& id : key_ids) {
     box.insert(box.end(), id.begin(), id.end());
   }
   box.insert(box.end(), {0, 0, 0, 0});
-  box[3] = static_cast<uint8_t>(box.size());
+  PutBigEndian32(box, 0, box.size());
   return box;
+}
+
+ClearKeyId NumberedKeyId(size_t number) {
+  ClearKeyId id{};
+  id[14] = static_cast<uint8_t>(number >> 8);
+  id[15] = static_cast<uint8_t>(number);
+  return id;
+}
+
+std::string EncodedKeyId(const ClearKeyId& id) {
+  return absl::WebSafeBase64Escape(
+      std::string_view(reinterpret_cast<const char*>(id.data()), id.size()));
+}
+
+std::string KeyIdsJson(size_t count) {
+  std::string json = R"({"kids":[)";
+  for (size_t index = 0; index < count; ++index) {
+    absl::StrAppend(&json, index == 0 ? "" : ",", "\"",
+                    EncodedKeyId(NumberedKeyId(index)), "\"");
+  }
+  absl::StrAppend(&json, "]}");
+  return json;
+}
+
+std::string LicenceWithKeys(size_t count) {
+  std::string json = R"({"keys":[)";
+  for (size_t index = 0; index < count; ++index) {
+    absl::StrAppend(&json, index == 0 ? "" : ",", R"({"kty":"oct","kid":")",
+                    EncodedKeyId(NumberedKeyId(index)),
+                    R"(","k":"dqbGXF6nYgRr10mi5jLMuw"})");
+  }
+  absl::StrAppend(&json, "]}");
+  return json;
 }
 
 TEST(ClearKeyFormatTest, CencInitDataUsesCommonPsshKeyIdsOnly) {
@@ -312,6 +355,37 @@ TEST(ClearKeyFormatTest, CencInitDataUsesCommonPsshKeyIdsOnly) {
                    .ok());
   init.resize(init.size() - 3);
   EXPECT_FALSE(ClearKeyIdsFromInitData(InitDataType::kCenc, init).ok());
+}
+
+TEST(ClearKeyFormatTest, CencInitDataOverTheKeyIdLimitIsRejected) {
+  constexpr ClearKeyId kCommon = {0x10, 0x77, 0xef, 0xec, 0xc0, 0xb2,
+                                  0x4d, 0x02, 0xac, 0xe3, 0x3c, 0x1e,
+                                  0x52, 0xe2, 0xfb, 0x4b};
+  std::vector<ClearKeyId> ids;
+  ids.reserve(kMaxClearKeyIds + 2);
+  for (size_t index = 0; index < kMaxClearKeyIds; ++index) {
+    ids.push_back(NumberedKeyId(index));
+  }
+  ids.push_back(NumberedKeyId(0));
+  EXPECT_TRUE(
+      ClearKeyIdsFromInitData(InitDataType::kCenc, PsshBox(kCommon, ids)).ok());
+  ids.push_back(NumberedKeyId(kMaxClearKeyIds));
+  EXPECT_EQ(ClearKeyIdsFromInitData(InitDataType::kCenc, PsshBox(kCommon, ids))
+                .status()
+                .code(),
+            absl::StatusCode::kInvalidArgument);
+}
+
+TEST(ClearKeyFormatTest, KeyIdsInitDataOverTheLimitIsRejected) {
+  const auto at_limit = ClearKeyIdsFromInitData(
+      InitDataType::kKeyIds, Bytes(KeyIdsJson(kMaxClearKeyIds)));
+  ASSERT_TRUE(at_limit.ok()) << at_limit.status();
+  EXPECT_EQ(at_limit->size(), kMaxClearKeyIds);
+  EXPECT_EQ(ClearKeyIdsFromInitData(InitDataType::kKeyIds,
+                                    Bytes(KeyIdsJson(kMaxClearKeyIds + 1)))
+                .status()
+                .code(),
+            absl::StatusCode::kInvalidArgument);
 }
 
 TEST(ClearKeyFormatTest, UnusableInitDataIsRejected) {
@@ -348,6 +422,30 @@ TEST(ClearKeyFormatTest, JwkSetLicencesYieldKeys) {
                    Bytes(R"({"keys":[{"kty":"oct","kid":"p-YcNz4hkDPCEJH6Y)"
                          R"(HvzuA"}]})"))
                    .ok());
+}
+
+TEST(ClearKeyFormatTest, LicencesWithBadElementsOrTooManyKeysAreRejected) {
+  const std::string valid_a =
+      R"({"kty":"oct","kid":"p-YcNz4hkDPCEJH6YHvzuA","k":"dqbGXF6nYgRr10mi5jLMuw"})";
+  const std::string valid_b =
+      R"({"kty":"oct","kid":"ABEiM0RVZneImaq7zN3u_w","k":"dqbGXF6nYgRr10mi5jLMuw"})";
+  EXPECT_TRUE(ParseClearKeyLicense(Bytes(absl::StrCat(R"({"keys":[)", valid_a,
+                                                      ",", valid_b, "]}")))
+                  .ok());
+  for (const std::string_view bad : {"null", "{}", "\"oct\"", "[]"}) {
+    EXPECT_EQ(
+        ParseClearKeyLicense(Bytes(absl::StrCat(R"({"keys":[)", valid_a, ",",
+                                                bad, ",", valid_b, "]}")))
+            .status()
+            .code(),
+        absl::StatusCode::kInvalidArgument)
+        << bad;
+  }
+  const auto at_limit = ParseClearKeyLicense(Bytes(LicenceWithKeys(256)));
+  ASSERT_TRUE(at_limit.ok()) << at_limit.status();
+  EXPECT_EQ(at_limit->size(), 256U);
+  EXPECT_EQ(ParseClearKeyLicense(Bytes(LicenceWithKeys(257))).status().code(),
+            absl::StatusCode::kInvalidArgument);
 }
 
 struct Lifecycle {

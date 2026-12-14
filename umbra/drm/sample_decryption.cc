@@ -81,6 +81,7 @@ bool DecryptRanges(std::span<uint8_t> sample,
     gathered.insert(gathered.end(), part.begin(), part.end());
   }
   if (!decrypt(std::span<uint8_t>(gathered))) {
+    SecureZero(gathered);
     return false;
   }
   size_t position = 0;

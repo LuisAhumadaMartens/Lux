@@ -74,11 +74,14 @@ void AddUnique(std::vector<ClearKeyId>& ids, const ClearKeyId& id) {
 absl::StatusOr<std::vector<ClearKeyId>> IdsFromKeyIdsJson(
     std::span<const uint8_t> init_data) {
   std::vector<ClearKeyId> ids;
-  for (size_t index = 0; index < kMaxClearKeyIds; ++index) {
+  for (size_t index = 0; index <= kMaxClearKeyIds; ++index) {
     absl::StatusOr<std::string> encoded =
         ReadJsonString(absl::StrCat("kids.", index), init_data);
     if (absl::IsNotFound(encoded.status())) {
       break;
+    }
+    if (index == kMaxClearKeyIds) {
+      return absl::InvalidArgumentError("init data names too many key IDs");
     }
     ClearKeyId id{};
     if (!encoded.ok() || !DecodeId(*encoded, id)) {
@@ -114,6 +117,9 @@ absl::StatusOr<std::vector<ClearKeyId>> IdsFromPssh(
     if (header->system_id == kCommonSystemId) {
       for (const ClearKeyId& id : header->key_ids) {
         AddUnique(ids, id);
+        if (ids.size() > kMaxClearKeyIds) {
+          return absl::InvalidArgumentError("init data names too many key IDs");
+        }
       }
     }
     init_data = init_data.subspan(size);
@@ -177,18 +183,21 @@ std::string ClearKeyLicenseRequest(std::span<const ClearKeyId> key_ids) {
 absl::StatusOr<std::vector<ClearKeyEntry>> ParseClearKeyLicense(
     std::span<const uint8_t> response) {
   std::vector<ClearKeyEntry> entries;
-  for (size_t index = 0; index < kMaxClearKeys; ++index) {
-    const std::string prefix = absl::StrCat("keys.", index, ".");
+  for (size_t index = 0; index <= kMaxClearKeys; ++index) {
+    const std::string element = absl::StrCat("keys.", index);
+    if (absl::IsNotFound(ReadJsonString(element, response).status())) {
+      break;
+    }
+    if (index == kMaxClearKeys) {
+      return absl::InvalidArgumentError("ClearKey licence holds too many keys");
+    }
+    const std::string prefix = absl::StrCat(element, ".");
     absl::StatusOr<std::string> kty =
         ReadJsonString(absl::StrCat(prefix, "kty"), response);
     absl::StatusOr<std::string> kid =
         ReadJsonString(absl::StrCat(prefix, "kid"), response);
     absl::StatusOr<std::string> k =
         ReadJsonString(absl::StrCat(prefix, "k"), response);
-    if (absl::IsNotFound(kty.status()) && absl::IsNotFound(kid.status()) &&
-        absl::IsNotFound(k.status())) {
-      break;
-    }
     ClearKeyEntry entry;
     const bool usable = kty.ok() && *kty == "oct" && kid.ok() && k.ok() &&
                         DecodeId(*kid, entry.key_id) && DecodeId(*k, entry.key);
