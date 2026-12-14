@@ -238,6 +238,9 @@ function encodeText(value, fallback) {
 }
 
 function encodePrefixedText(value) {
+  if (typeof value !== "string") {
+    throw new TypeError("cue run classes must be strings");
+  }
   const bytes = encodeText(value, "");
   const prefixed = new Uint8Array(bytes.length + 4);
   new DataView(prefixed.buffer).setUint32(0, bytes.length, true);
@@ -270,7 +273,7 @@ function encodeStyledCue(cue) {
     encodeText(cue.rubyAnnotation, "")
   ];
   const sizes = chunks.map((chunk) => chunk.length);
-  const records = runs.map((run) => {
+  const records = Array.from(runs, (run) => {
     if (run === null || typeof run !== "object") {
       throw new TypeError("cue runs must be objects");
     }
@@ -282,7 +285,7 @@ function encodeStyledCue(cue) {
       encodeText(run.text, ""), encodeText(run.voice, ""), encodeText(run.language, ""),
       encodeText(run.fontFamily, ""), encodeText(run.color, "")
     ];
-    chunks.push(...texts, ...classes.map((name) => encodePrefixedText(name)));
+    chunks.push(...texts, ...Array.from(classes, (name) => encodePrefixedText(name)));
     return {
       flags: flagBits([
         run.hasTimestamp ?? false, run.bold ?? false, run.italic ?? false,

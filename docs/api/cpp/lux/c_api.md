@@ -205,8 +205,9 @@ memory budget and applies the same checks as the C++ `TextTrack`. A refused cue
 is reported through `added`, not through the status: a cue is refused when its
 times are not finite, its start is negative, its end precedes its start, its
 identifier is already present, or the budget cannot hold it after cues that have
-ended are evicted. The player keeps ownership of the playhead: an added cue
-becomes active when the media clock reaches it, and the application cannot move
+ended are evicted. A record whose data or pixels alone exceed the budget is
+refused in the same way before any of it is read or copied. The player keeps
+ownership of the playhead: an added cue becomes active when the media clock reaches it, and the application cannot move
 a track's playhead, create a track outside a player or change the list's
 membership other than through the player's own entry points.
 

@@ -379,6 +379,13 @@ lux_status lux_text_track_add_cue(lux_track_handle track,
       (data == nullptr && data_size != 0)) {
     return LUX_STATUS_INVALID_ARGUMENT;
   }
+  if (data_size > value->MemoryBudgetBytes()) {
+    *added = 0;
+    if (id != nullptr) {
+      *id = 0;
+    }
+    return LUX_STATUS_OK;
+  }
   umbra::player::TextCue decoded;
   if (!DecodeCue(*cue, runs, std::span<const uint8_t>(data, data_size),
                  &decoded)) {
@@ -412,6 +419,13 @@ lux_status lux_text_track_add_bitmap_cue(lux_track_handle track,
       (cue->flags & ~kBitmapFlags) != 0 || rgba == nullptr ||
       !RgbaSizeMatches(cue->width, cue->height, rgba_size)) {
     return LUX_STATUS_INVALID_ARGUMENT;
+  }
+  if (rgba_size > value->MemoryBudgetBytes()) {
+    *added = 0;
+    if (id != nullptr) {
+      *id = 0;
+    }
+    return LUX_STATUS_OK;
   }
   umbra::player::BitmapCue decoded;
   decoded.id = cue->id;

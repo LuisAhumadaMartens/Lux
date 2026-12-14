@@ -1537,6 +1537,9 @@ test("malformed cue values are rejected before the module is called", () => {
     [{ startTime: 0, endTime: 1, runs: [{ text: 7 }] }, TypeError],
     [{ startTime: 0, endTime: 1, runs: [{ classes: "loud" }] }, TypeError],
     [{ startTime: 0, endTime: 1, runs: [{ classes: [7] }] }, TypeError],
+    [{ startTime: 0, endTime: 1, runs: new Array(2) }, TypeError],
+    [{ startTime: 0, endTime: 1, runs: [{ classes: new Array(2) }] }, TypeError],
+    [{ startTime: 0, endTime: 1, runs: [{ classes: [undefined] }] }, TypeError],
     [{ startTime: 0, endTime: 1, region: 3 }, TypeError]
   ];
   for (const [cue, type] of cases) {

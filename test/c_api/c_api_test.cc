@@ -1904,6 +1904,34 @@ TEST_F(CApiTextCueTest, TheTrackRefusesCuesItsOwnChecksReject) {
             LUX_STATUS_OK);
   EXPECT_EQ(added, 0);
   EXPECT_EQ(text_track_->CueCount(), 0U);
+
+  std::vector<uint8_t> unread = oversized.data;
+  unread.push_back(0);
+  added = 1;
+  id = 9;
+  ASSERT_EQ(
+      lux_text_track_add_cue(track_, &oversized.cue, oversized.runs.data(),
+                             unread.data(), unread.size(), &id, &added),
+      LUX_STATUS_OK);
+  EXPECT_EQ(added, 0);
+  EXPECT_EQ(id, 0U);
+
+  lux_bitmap_cue bitmap{};
+  bitmap.struct_size = sizeof(bitmap);
+  bitmap.id = 5;
+  bitmap.end_time = 1.0;
+  bitmap.width =
+      static_cast<uint32_t>((text_track_->MemoryBudgetBytes() / 4) + 1);
+  bitmap.height = 1;
+  const std::vector<uint8_t> pixels(size_t{bitmap.width} * 4, 0x7F);
+  added = 1;
+  id = 9;
+  ASSERT_EQ(lux_text_track_add_bitmap_cue(track_, &bitmap, pixels.data(),
+                                          pixels.size(), &id, &added),
+            LUX_STATUS_OK);
+  EXPECT_EQ(added, 0);
+  EXPECT_EQ(id, 0U);
+  EXPECT_TRUE(text_track_->bitmap_cues().empty());
 }
 
 TEST_F(CApiTextCueTest, CueRecordsRejectMalformedInput) {

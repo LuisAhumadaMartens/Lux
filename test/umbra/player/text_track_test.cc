@@ -72,6 +72,39 @@ TEST(TextTrackTest, BorrowsEveryCueInStartOrderWhateverTheMode) {
   EXPECT_EQ(track.CueAt(0)->id, 1U);
 }
 
+TEST(TextTrackTest, EveryCueStringCountsAgainstTheBudget) {
+  constexpr std::size_t kBudget = 4096;
+  const std::string large(kBudget * 2, 'x');
+  TextTrack track(TextTrackKind::kSubtitles, "English", "en", kBudget);
+  EXPECT_EQ(track.MemoryBudgetBytes(), kBudget);
+  uint64_t next_id = 1;
+  const auto cue_with = [&next_id](auto&& fill) {
+    TextCue cue;
+    cue.id = next_id++;
+    cue.end_time = 1.0;
+    cue.runs.emplace_back();
+    fill(cue);
+    return cue;
+  };
+  EXPECT_FALSE(
+      track.AddCue(cue_with([&](TextCue& cue) { cue.alignment = large; })));
+  EXPECT_FALSE(track.AddCue(
+      cue_with([&](TextCue& cue) { cue.position_alignment = large; })));
+  EXPECT_FALSE(track.AddCue(
+      cue_with([&](TextCue& cue) { cue.line_alignment = large; })));
+  EXPECT_FALSE(track.AddCue(
+      cue_with([&](TextCue& cue) { cue.runs.front().font_family = large; })));
+  EXPECT_FALSE(track.AddCue(cue_with(
+      [&](TextCue& cue) { cue.runs.front().classes = {"small", large}; })));
+  EXPECT_EQ(track.CueCount(), 0U);
+  EXPECT_EQ(track.memory_usage_bytes(), 0U);
+  EXPECT_TRUE(track.AddCue(cue_with([](TextCue& cue) {
+    cue.runs.front().font_family = "serif";
+    cue.runs.front().classes = {"loud"};
+  })));
+  EXPECT_LE(track.memory_usage_bytes(), kBudget);
+}
+
 TEST(TextTrackTest, DisabledTrackHasNoActiveCuesAndModeChangesNotify) {
   TextTrack track(TextTrackKind::kCaptions, "", "en", 4096);
   int changes = 0;

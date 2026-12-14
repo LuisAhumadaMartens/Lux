@@ -298,6 +298,9 @@ Returns bitmap cues in start-time order.
 \fn size_t umbra::player::TextTrack::memory_usage_bytes() const
 Returns the estimated retained cue storage.
 
+\fn size_t umbra::player::TextTrack::MemoryBudgetBytes() const
+Returns the limit on retained cue storage that the track was created with. A cue larger than the limit is refused.
+
 \fn Subscription umbra::player::TextTrack::AddCueChangeListener(std::function<void()> listener)
 Registers a listener invoked when the active-cue identities change.
 
