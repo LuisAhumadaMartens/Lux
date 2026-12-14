@@ -57,6 +57,7 @@ struct HlsMediaPlaylistRefresherConfig {
   bool delta_updates = true;
   double blocking_reload_timeout_factor = 4.0;
   bool include_credentials = false;
+  absl::Duration connect_timeout = absl::Seconds(10);
   std::optional<HlsRefreshCmcd> cmcd;
   const base::TickClock* clock = nullptr;
   std::function<void(HlsMediaPlaylistRefreshUpdate)> on_update;

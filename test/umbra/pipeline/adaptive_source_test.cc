@@ -9493,6 +9493,13 @@ TEST(AdaptiveSourceTest, MissingHlsRepresentationUsesAnotherRendition) {
 TEST(AdaptiveSourceTest, SteeringCloneRedirectsRedundantSegments) {
   base::TestTaskEnvironment environment;
   AdaptiveSourceConfig config = MakeConfig(environment);
+  settings::Store store(settings::GetRegistry(), settings::Platform::kLinux);
+  ASSERT_TRUE(store
+                  .Set(settings::Layer::kIntegrator,
+                       settings::kNetworkHttpConnectTimeoutMs,
+                       absl::Milliseconds(2500))
+                  .ok());
+  config.settings = store.TakeSnapshot();
   manifest::Presentation presentation = *config.presentation;
   presentation.protocol = manifest::Protocol::kHls;
   manifest::HlsPresentationExtension hls;
@@ -9582,6 +9589,14 @@ TEST(AdaptiveSourceTest, SteeringCloneRedirectsRedundantSegments) {
                 "https://steering.example/steer?_HLS_pathway=primary",
                 "https://primary.example/segment0.ts",
                 "https://alternative.example/segment1.ts"}));
+  for (const auto& endpoint :
+       {transport->steering, transport->primary, transport->alternative}) {
+    for (const penumbra::HttpRequest& request : endpoint->Requests()) {
+      EXPECT_EQ(request.connect_timeout, absl::Milliseconds(2500))
+          << request.url;
+    }
+  }
+  EXPECT_EQ(transport->steering->Requests().size(), 1U);
   EXPECT_TRUE(sink->opened);
   EXPECT_FALSE(sink->error.has_value());
   runner->PostTask([&source] { source->Close(); });
