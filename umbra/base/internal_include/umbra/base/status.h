@@ -47,8 +47,8 @@ inline constexpr std::string_view kErrorDetailPayloadUrl =
   }                                                            \
   lhs = *std::move(temporary)
 
-#define LUX_ASSIGN_OR_RETURN(lhs, expression)                                 \
-  LUX_ASSIGN_OR_RETURN_IMPL_(LUX_STATUS_CONCAT_(lux_status_or_, __COUNTER__), \
+#define LUX_ASSIGN_OR_RETURN(lhs, expression)                              \
+  LUX_ASSIGN_OR_RETURN_IMPL_(LUX_STATUS_CONCAT_(lux_status_or_, __LINE__), \
                              lhs, expression)
 
 #endif
