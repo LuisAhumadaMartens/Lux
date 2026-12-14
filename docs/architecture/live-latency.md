@@ -7,8 +7,10 @@ narrow band and seeks to live when the distance is too large for rate alone. The
 time.
 
 The playback state machine runs one controller per live load. [Live timeline](live-timeline.md) describes the wiring;
-the harness that measures glass-to-glass latency and the cadence test belong to #219 and #369. The published edge is a
-step function, so the machine smooths the latency as
+the harness that measures glass-to-glass latency and the cadence test belong to #219 and #369. The
+[producer reference times](dash-live.md#producer-reference-times) of DASH `prft` boxes give a second, wall-clock
+measurement of the same latency for the harness. The published edge is a step function, so the
+machine smooths the latency as
 [ADR-0060](../adr/0060-publish-one-live-timeline-from-the-source-and-decide-live-state-in-the-state-machine.md)
 describes.
 

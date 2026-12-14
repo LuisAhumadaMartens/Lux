@@ -11,6 +11,7 @@ add_library(umbra_pipeline STATIC
   media_events.cc
   adaptive_source.cc
   output_conditions_tracker.cc
+  producer_clock.cc
   progressive_source.cc
   playback_state.cc
   playback_state_machine.cc
