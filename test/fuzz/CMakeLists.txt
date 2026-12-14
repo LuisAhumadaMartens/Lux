@@ -1,7 +1,7 @@
 lux_add_fuzz_target(
   NAME ass_parser_fuzzer
   SOURCES ass_parser_fuzzer/ass_parser_fuzzer.cc
-  CORPUS ass_parser_fuzzer/corpus
+  CORPUS ass_parser_fuzzer/corpus ass_parser_fuzzer/regressions
   DICT ass_parser_fuzzer/ass_parser_fuzzer.dict
   LIBRARIES umbra::player)
 
