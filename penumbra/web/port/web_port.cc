@@ -106,6 +106,9 @@ class LeasedPlayer final : public Player {
   absl::Status SetPreservesPitch(bool preserves_pitch) override {
     return player_->SetPreservesPitch(preserves_pitch);
   }
+  absl::Status SetTimeline(const Timeline& timeline) override {
+    return player_->SetTimeline(timeline);
+  }
   absl::Status SetDisplaySettings(const DisplaySettings& display) override {
     return player_->SetDisplaySettings(display);
   }
