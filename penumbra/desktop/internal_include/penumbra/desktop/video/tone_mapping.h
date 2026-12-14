@@ -70,6 +70,20 @@ LinearRgb ToneMapToSdr(const LinearRgb& signal, HdrTransfer transfer,
                        LuminanceRange source, ToneMappingAlgorithm algorithm,
                        double target_peak_nits);
 
+double EncodeBt1886(double relative);
+
+struct ToneMapParams {
+  std::array<float, 4> mode{};
+  std::array<float, 4> eetf{};
+  std::array<float, 4> curve{};
+};
+
+static_assert(sizeof(ToneMapParams) == 12 * sizeof(float));
+
+ToneMapParams ComputeToneMapParams(HdrTransfer transfer, LuminanceRange source,
+                                   ToneMappingAlgorithm algorithm,
+                                   double target_peak_nits);
+
 }
 
 #endif

@@ -23,6 +23,7 @@
 #include "penumbra/desktop/video/plane_layout.h"
 #include "penumbra/desktop/video/presentation_timing.h"
 #include "penumbra/desktop/video/presenter.h"
+#include "penumbra/desktop/video/tone_mapping.h"
 #include "penumbra/desktop/video/video_geometry.h"
 #include "penumbra/desktop/video/window_presenter.h"
 #include "penumbra/interface/decoded_frame.h"
@@ -100,6 +101,8 @@ struct GpuPresenterOptions {
   ScalingFilter scaling_filter = ScalingFilter::kLinear;
   uint32_t frames_in_flight = 1;
   DisplayRateMatch display_rate_match = DisplayRateMatch::kSeamless;
+  HdrMode hdr_mode = HdrMode::kAuto;
+  ToneMappingAlgorithm tone_mapping = ToneMappingAlgorithm::kBt2390;
   bool debug_mode = false;
 };
 
@@ -202,7 +205,7 @@ class GpuPresenter final : public WindowPresenter {
   absl::Status CreateShaders();
   absl::Status CreateSamplers();
   absl::StatusOr<SDL_GPUGraphicsPipeline*> PipelineFor(
-      SDL_GPUTextureFormat format);
+      SDL_GPUTextureFormat format, bool tone_mapped);
   absl::StatusOr<TexturePtr> CreatePlaneTexture(const PlaneSpec& spec);
   absl::StatusOr<TransferBufferPtr> CreateTransferBuffer(
       SDL_GPUTransferBufferUsage usage, size_t size);
@@ -223,6 +226,7 @@ class GpuPresenter final : public WindowPresenter {
                                                  const TargetSurface& target);
   void DrawVideo(SDL_GPURenderPass* pass, SDL_GPUCommandBuffer* commands,
                  const BoundFrame& frame, const ConversionParams& params,
+                 const std::optional<ToneMapParams>& tone_map,
                  SDL_GPUGraphicsPipeline* pipeline,
                  const PixelRect& video_rect);
   void RecordPresented(const PresentRequest& request, int64_t acquire_ticks,
@@ -235,9 +239,11 @@ class GpuPresenter final : public WindowPresenter {
   GpuPresenterOptions options_;
   ShaderPtr vertex_shader_;
   ShaderPtr fragment_shader_;
+  ShaderPtr tone_map_shader_;
   SamplerPtr luma_sampler_;
   SamplerPtr chroma_sampler_;
   std::map<SDL_GPUTextureFormat, PipelinePtr> pipelines_;
+  std::map<SDL_GPUTextureFormat, PipelinePtr> tone_map_pipelines_;
   PlaneTextures planes_;
   std::optional<BoundFrame> current_;
   Rational sample_aspect_ratio_ = Rational::Of(1, 1);
