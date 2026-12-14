@@ -199,3 +199,20 @@ stability = "experimental"
 apply = "live"
 since = "0.1.0"
 description = "Arrow-key focus navigation between player controls, for TV remotes that deliver arrow and Enter keys."
+
+[[settings]]
+key = "ui.motion.reduce"
+type = "enum"
+default = "platform"
+values = [
+  { value = "platform", description = "Follow the system's reduced motion preference." },
+  { value = "always", description = "Always reduce motion, whatever the system preference." },
+  { value = "never", description = "Never reduce motion, whatever the system preference." },
+]
+unit = ""
+platforms = ["web"]
+audience = "end_user"
+stability = "experimental"
+apply = "live"
+since = "0.1.0"
+description = "Whether the player's controls fade, slide and animate, or change state at once. Reduced motion sets every motion duration token to zero."

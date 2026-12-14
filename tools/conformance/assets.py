@@ -249,6 +249,24 @@ def ffprobe(path, environ, run=subprocess.run, entry=None):
         raise ToolError(f"ffprobe returned invalid JSON: {error}") from error
 
 
+def decryption_key(entry):
+    drm = entry.get("drm")
+    if (drm is None or drm["scheme"] != "cenc" or entry["container"] not in ("mp4", "mov")
+            or len(drm.get("keys", ())) != 1):
+        return None
+    return drm["keys"][0]["key"]
+
+
+def decrypt(path, key, environ, run=subprocess.run):
+    command = [environ.get("FFMPEG", "ffmpeg"), "-nostdin", "-v", "error", "-xerror",
+               "-decryption_key", key, "-i", str(path), "-f", "null", "-"]
+    try:
+        result = run(command, capture_output=True, text=True, check=False)
+    except FileNotFoundError as error:
+        raise ToolError(f"{command[0]} is required to verify encrypted media") from error
+    return result.returncode == 0
+
+
 class Fetcher:
     def __init__(self, cache, network, environ=None, run=subprocess.run, root=manifest.ROOT,
                  log=None):
@@ -264,6 +282,9 @@ class Fetcher:
         if problems:
             raise MediaMismatch(
                 f"{path.name} does not match the manifest: " + "; ".join(problems))
+        key = decryption_key(entry)
+        if key is not None and not decrypt(path, key, self.environ, self.run):
+            raise MediaMismatch(f"{path.name} does not decode with the key in the manifest")
 
     def _cached_download(self, entry, path):
         actual = sha256_file(path)

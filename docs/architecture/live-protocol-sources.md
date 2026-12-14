@@ -115,6 +115,17 @@ dropped. A URL without an application and a stream name is rejected.
 a seeded simulation of 20 000 packets with 5 % loss, jitter, late bursts, duplicates and a sequence wrap. The simulation
 checks that output is strictly ordered, that each `lost_before` equals the gap, and that the counters add up.
 
+`umbra_demux_unittests` carries the simulation on into the pipeline (`TsRtpJitterTest`). A synthetic MPEG-TS stream of
+H.264 and AAC is cut into datagrams of seven transport packets, as RTP carries it, and the datagrams go through the
+jitter buffer with seeded jitter, duplicates, late arrivals and losses before the bytes reach `TsDemuxer`:
+
+- Reordered and duplicated datagrams come out byte for byte as sent, with no continuity error and no discontinuous
+  sample.
+- With five datagrams dropped that carry video, the output stays aligned on 188-byte packets, and the video track has
+  exactly five samples flagged as discontinuous, one after each gap, with decode times still increasing.
+- With 4 % random loss and late bursts beyond the reorder window, the demuxer never stops or loses sync, reports
+  continuity errors, and flags no more discontinuities than the jitter buffer reported gaps.
+
 `penumbra_desktop_rtmp_test` runs the desktop provider against the same fake server over loopback TCP, and over TLS with
 a certificate that the test generates: full playback compared byte for byte with the expected FLV, a missing stream,
 a connection that closes early, a refused connection, a silent server and the connect timeout, cancellation, pausing,
