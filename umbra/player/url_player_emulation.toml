@@ -1,0 +1,517 @@
+version = 1
+
+[[member]]
+kind = "attribute"
+name = "src"
+support = "full"
+
+[[member]]
+kind = "method"
+name = "load"
+support = "full"
+
+[[member]]
+kind = "method"
+name = "canPlayType"
+support = "full"
+note = "Answers for the pipeline path. The path is chosen when a source loads."
+
+[[member]]
+kind = "attribute"
+name = "networkState"
+support = "full"
+
+[[member]]
+kind = "method"
+name = "play"
+support = "full"
+
+[[member]]
+kind = "method"
+name = "pause"
+support = "full"
+
+[[member]]
+kind = "attribute"
+name = "paused"
+support = "full"
+
+[[member]]
+kind = "attribute"
+name = "ended"
+support = "full"
+
+[[member]]
+kind = "attribute"
+name = "autoplay"
+support = "full"
+
+[[member]]
+kind = "attribute"
+name = "loop"
+support = "full"
+
+[[member]]
+kind = "attribute"
+name = "currentTime"
+support = "full"
+note = "Read from the URL player's clock. Setting it seeks accurately."
+
+[[member]]
+kind = "method"
+name = "fastSeek"
+support = "emulated"
+note = "The platform chooses the access point, or seeks accurately when the port lacks the `fast_seek` feature. `playback.seek.fast_mode_snap` is not honoured."
+
+[[member]]
+kind = "attribute"
+name = "seeking"
+support = "full"
+
+[[member]]
+kind = "attribute"
+name = "duration"
+support = "full"
+note = "From the platform's timeline; a live stream reports positive infinity."
+
+[[member]]
+kind = "attribute"
+name = "buffered"
+support = "emulated"
+note = "The platform's loaded range that holds the playhead, not Umbra's sample store."
+
+[[member]]
+kind = "attribute"
+name = "seekable"
+support = "emulated"
+note = "The platform's seekable range."
+
+[[member]]
+kind = "attribute"
+name = "readyState"
+support = "emulated"
+note = "`HAVE_METADATA` follows the first media description, `HAVE_ENOUGH_DATA` follows `kReady` and `HAVE_CURRENT_DATA` follows `kStarved`. `HAVE_FUTURE_DATA` is never reported, because the platform does not say how far ahead it can play."
+
+[[member]]
+kind = "attribute"
+name = "preload"
+support = "emulated"
+note = "`none` and `metadata` hold the rate at zero until playback is requested. The platform decides how much it loads."
+
+[[member]]
+kind = "attribute"
+name = "playbackRate"
+support = "full"
+note = "A rate outside the range the port declares is an API gap."
+
+[[member]]
+kind = "attribute"
+name = "defaultPlaybackRate"
+support = "full"
+
+[[member]]
+kind = "attribute"
+name = "preservesPitch"
+support = "full"
+note = "Turning it off needs the `pitch_control` feature; without it the pitch is always preserved."
+
+[[member]]
+kind = "attribute"
+name = "volume"
+support = "full"
+
+[[member]]
+kind = "attribute"
+name = "muted"
+support = "full"
+
+[[member]]
+kind = "attribute"
+name = "error"
+support = "full"
+note = "Port errors map through the shared catalogue. Network and source failures arrive as port errors, because the platform fetches the media."
+
+[[member]]
+kind = "method"
+name = "getStartDate"
+support = "emulated"
+note = "One wall-clock anchor from the platform, with the `wall_clock` feature. No date without it."
+
+[[member]]
+kind = "attribute"
+name = "textTracks"
+support = "emulated"
+note = "In-stream tracks are listed from the platform and rendered by it, and their cues are not exposed. Changing their mode needs the `text_selection` feature."
+
+[[member]]
+kind = "method"
+name = "addTextTrack"
+support = "emulated"
+note = "Umbra holds and renders the cues against the URL player's clock. They are not shown on an external display."
+
+[[member]]
+kind = "method"
+name = "addTextTrackFromUrl"
+support = "emulated"
+note = "Umbra fetches, parses and renders the track against the URL player's clock. It is not shown on an external display."
+
+[[member]]
+kind = "attribute"
+name = "audioTracks"
+support = "emulated"
+note = "Listed from the platform's audio options, without codec or bitrate."
+
+[[member]]
+kind = "attribute"
+name = "videoTracks"
+support = "emulated"
+note = "One entry for the stream. The platform does not expose its renditions."
+
+[[member]]
+kind = "event"
+name = "loadstart"
+support = "full"
+
+[[member]]
+kind = "event"
+name = "progress"
+support = "emulated"
+note = "Fired when the platform's loaded range grows, not on network activity."
+
+[[member]]
+kind = "event"
+name = "suspend"
+support = "emulated"
+note = "Fired when the platform's loaded range stops growing while the playhead is buffered."
+
+[[member]]
+kind = "event"
+name = "abort"
+support = "full"
+
+[[member]]
+kind = "event"
+name = "error"
+support = "full"
+
+[[member]]
+kind = "event"
+name = "emptied"
+support = "full"
+
+[[member]]
+kind = "event"
+name = "stalled"
+support = "emulated"
+note = "Fired when the platform's loaded range stops growing while the player is starved."
+
+[[member]]
+kind = "event"
+name = "loadedmetadata"
+support = "full"
+
+[[member]]
+kind = "event"
+name = "loadeddata"
+support = "emulated"
+note = "Follows the first `kReady`, together with `canplay` and `canplaythrough` in HTML order."
+
+[[member]]
+kind = "event"
+name = "canplay"
+support = "emulated"
+note = "Follows `kReady`; the platform does not distinguish it from `canplaythrough`."
+
+[[member]]
+kind = "event"
+name = "canplaythrough"
+support = "emulated"
+note = "Follows `kReady`; the platform does not distinguish it from `canplay`."
+
+[[member]]
+kind = "event"
+name = "playing"
+support = "full"
+
+[[member]]
+kind = "event"
+name = "waiting"
+support = "full"
+
+[[member]]
+kind = "event"
+name = "seeking"
+support = "full"
+
+[[member]]
+kind = "event"
+name = "seeked"
+support = "full"
+
+[[member]]
+kind = "event"
+name = "ended"
+support = "full"
+
+[[member]]
+kind = "event"
+name = "durationchange"
+support = "full"
+
+[[member]]
+kind = "event"
+name = "timeupdate"
+support = "full"
+
+[[member]]
+kind = "event"
+name = "play"
+support = "full"
+
+[[member]]
+kind = "event"
+name = "pause"
+support = "full"
+
+[[member]]
+kind = "event"
+name = "ratechange"
+support = "full"
+
+[[member]]
+kind = "event"
+name = "resize"
+support = "emulated"
+note = "Fired when the video size in the media description changes, which follows the platform's rendition switches."
+
+[[member]]
+kind = "event"
+name = "volumechange"
+support = "full"
+
+[[member]]
+kind = "event"
+name = "addtrack"
+support = "full"
+
+[[member]]
+kind = "event"
+name = "removetrack"
+support = "full"
+
+[[member]]
+kind = "event"
+name = "change"
+support = "full"
+
+[[member]]
+kind = "extension"
+name = "DateAt"
+support = "emulated"
+note = "One wall-clock anchor from the platform, with the `wall_clock` feature. No date without it."
+
+[[member]]
+kind = "extension"
+name = "seekToLive"
+support = "emulated"
+note = "Seeks to the end of the platform's seekable range. The platform holds its own latency."
+
+[[member]]
+kind = "extension"
+name = "isAtLiveEdge"
+support = "emulated"
+note = "Compared with the end of the platform's seekable range."
+
+[[member]]
+kind = "extension"
+name = "liveLatency"
+support = "emulated"
+note = "The distance from the playhead to the end of the platform's seekable range."
+
+[[member]]
+kind = "extension"
+name = "targetLatency"
+support = "emulated"
+note = "No value. The platform holds its own latency and the `live.*` settings are not honoured."
+
+[[member]]
+kind = "extension"
+name = "liveedgechange"
+support = "emulated"
+note = "Follows the emulated `isAtLiveEdge`."
+
+[[member]]
+kind = "extension"
+name = "SelectAudioTrack"
+support = "full"
+note = "Needs the `audio_selection` feature."
+
+[[member]]
+kind = "extension"
+name = "SelectVideoTrack"
+support = "gap"
+note = "The platform player owns adaptation."
+
+[[member]]
+kind = "extension"
+name = "ClearVideoTrackSelection"
+support = "full"
+note = "Selection is always automatic."
+
+[[member]]
+kind = "extension"
+name = "Player::Create"
+support = "full"
+
+[[member]]
+kind = "extension"
+name = "Player::DispatchEvents"
+support = "full"
+
+[[member]]
+kind = "extension"
+name = "MediaError.detail"
+support = "full"
+
+[[member]]
+kind = "extension"
+name = "AddEventListener"
+support = "full"
+
+[[member]]
+kind = "extension"
+name = "Subscription"
+support = "full"
+
+[[member]]
+kind = "extension"
+name = "warning"
+support = "full"
+note = "API gaps arrive as warnings with `UrlPlayerApiGap`."
+
+[[member]]
+kind = "extension"
+name = "MediaError.category"
+support = "full"
+
+[[member]]
+kind = "extension"
+name = "MediaError.platformCode"
+support = "full"
+
+[[member]]
+kind = "extension"
+name = "MediaError.httpStatus"
+support = "emulated"
+note = "Present only when the platform reports the status."
+
+[[member]]
+kind = "extension"
+name = "stats"
+support = "emulated"
+note = "The clock, dropped frames and output conditions come from the URL player's snapshot. Decoded frames, bandwidth estimates and rendition history are absent."
+
+[[member]]
+kind = "extension"
+name = "settings"
+support = "emulated"
+note = "Settings that steer Umbra's own pipeline are not honoured; each is an API gap when it is explicitly set."
+
+[[gap]]
+id = "select_video_track"
+kind = "extension"
+member = "SelectVideoTrack"
+applies = "always"
+description = "Manual rendition selection. The platform player owns adaptation, and a video ceiling is the only limit it accepts."
+tests = ["UrlPlayerEmulationTest.AnUnconditionalGapIsAGapOnEveryPort"]
+
+[[gap]]
+id = "select_audio_track"
+kind = "extension"
+member = "SelectAudioTrack"
+applies = "without_feature"
+feature = "audio_selection"
+description = "Selecting an audio track on a port that cannot select one."
+tests = ["UrlPlayerEmulationTest.AFeatureGapFollowsTheDeclaredFeature"]
+
+[[gap]]
+id = "select_text_track"
+kind = "attribute"
+member = "textTracks"
+applies = "without_feature"
+feature = "text_selection"
+description = "Changing the mode of an in-stream text track on a port that cannot select one."
+tests = ["UrlPlayerEmulationTest.AFeatureGapFollowsTheDeclaredFeature"]
+
+[[gap]]
+id = "preserves_pitch_off"
+kind = "attribute"
+member = "preservesPitch"
+applies = "without_feature"
+feature = "pitch_control"
+description = "Turning pitch preservation off on a port that always preserves pitch."
+tests = ["UrlPlayerEmulationTest.AFeatureGapFollowsTheDeclaredFeature"]
+
+[[gap]]
+id = "playback_rate_range"
+kind = "attribute"
+member = "playbackRate"
+applies = "by_value"
+description = "A playback rate outside the range the port declares."
+tests = ["UrlPlayerEmulationTest.ARateGapFollowsTheDeclaredRange"]
+
+[[gap]]
+id = "unhonoured_setting"
+kind = "extension"
+member = "settings"
+applies = "by_value"
+description = "A setting that steers Umbra's own pipeline and is explicitly set."
+tests = ["UrlPlayerEmulationTest.UnhonouredSettingsAreGapsByPrefix"]
+
+[[unhonoured_setting]]
+prefix = "abr."
+reason = "The platform player owns adaptation."
+
+[[unhonoured_setting]]
+prefix = "buffer."
+reason = "The platform player owns its buffer."
+
+[[unhonoured_setting]]
+prefix = "dash."
+reason = "The URL player plays HLS only."
+
+[[unhonoured_setting]]
+prefix = "decode."
+reason = "The platform player owns decoding."
+
+[[unhonoured_setting]]
+prefix = "demux."
+reason = "The platform player demultiplexes the media."
+
+[[unhonoured_setting]]
+prefix = "hls."
+reason = "The platform player is the HLS client."
+
+[[unhonoured_setting]]
+prefix = "live."
+reason = "The platform player holds its own live latency."
+
+[[unhonoured_setting]]
+prefix = "network."
+reason = "The platform fetches the media with its own network stack."
+
+[[unhonoured_setting]]
+prefix = "playback.seek.fast_mode_snap"
+reason = "The platform chooses the access point of a fast seek."
+
+[[unhonoured_setting]]
+prefix = "playback.sync."
+reason = "The platform player synchronises audio and video."
+
+[[unhonoured_setting]]
+prefix = "render."
+reason = "The platform player presents the video."
+
+[[unhonoured_setting]]
+prefix = "streaming."
+reason = "The platform player handles failover and steering."
