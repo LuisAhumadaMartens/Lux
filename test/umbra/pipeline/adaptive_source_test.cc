@@ -2196,6 +2196,220 @@ TEST(AdaptiveSourceTest, ReportsEachFetchedSegmentBeforeItsFirstSample) {
   }
 }
 
+AdaptiveSourceConfig MakeLowLatencyConfig(
+    base::TestTaskEnvironment& environment) {
+  AdaptiveSourceConfig config = MakeConfig(environment);
+  manifest::Presentation presentation = *config.presentation;
+  manifest::Period period = *presentation.periods.front();
+  manifest::SwitchingSet set = *period.switching_sets.front();
+  manifest::Track track = *set.tracks.front();
+  manifest::DashTrackExtension extension;
+  extension.availability_time_offset = penumbra::TimeDelta::FromSeconds(1);
+  track.extension = std::move(extension);
+  set.tracks.front() = manifest::Freeze(std::move(track));
+  period.switching_sets.front() = manifest::Freeze(std::move(set));
+  presentation.periods.front() = manifest::Freeze(std::move(period));
+  config.presentation =
+      std::make_shared<const manifest::Presentation>(std::move(presentation));
+  return config;
+}
+
+struct ChunkedDashRun {
+  std::vector<penumbra::EncodedSample> samples;
+  std::vector<RecordingSink::Delivery> delivered;
+  size_t events = 0;
+  size_t events_to_first_sample = 0;
+  bool failed = false;
+};
+
+penumbra::test::HttpScript ChunkedFixtureScript(
+    const std::vector<uint8_t>& fixture, size_t chunk_size) {
+  penumbra::test::HttpScript script;
+  script.request_start = absl::Milliseconds(0);
+  script.response_start = absl::Milliseconds(1);
+  absl::Duration arrival = absl::Milliseconds(1);
+  for (size_t offset = 0; offset < fixture.size(); offset += chunk_size) {
+    const size_t size = std::min(chunk_size, fixture.size() - offset);
+    penumbra::HttpChunk chunk;
+    chunk.data = penumbra::SharedBytes::Copy(
+        std::span<const uint8_t>(fixture).subspan(offset, size));
+    arrival += absl::Milliseconds(1);
+    chunk.arrival_time = arrival;
+    script.chunks.push_back(std::move(chunk));
+  }
+  script.completion = arrival;
+  return script;
+}
+
+ChunkedDashRun RunChunkedDash(size_t chunk_size, bool chunked_append,
+                              bool low_latency = true) {
+  ChunkedDashRun run;
+  base::TestTaskEnvironment environment;
+  settings::Store store(settings::GetRegistry(), settings::Platform::kLinux);
+  EXPECT_TRUE(store
+                  .Set(settings::Layer::kIntegrator,
+                       settings::kDashLlChunkedAppend, chunked_append)
+                  .ok());
+  AdaptiveSourceConfig config =
+      low_latency ? MakeLowLatencyConfig(environment) : MakeConfig(environment);
+  config.settings = store.TakeSnapshot();
+  const std::vector<uint8_t> fixture = ReadFixture("fragmented_sidx.mp4");
+  EXPECT_FALSE(fixture.empty());
+  auto transport = std::make_shared<penumbra::test::FakeHttpTransport>();
+  EXPECT_TRUE(
+      transport->SetScript(ChunkedFixtureScript(fixture, chunk_size)).ok());
+  config.transport = transport;
+  auto runner = config.runner;
+  auto created = AdaptiveSource::Create(std::move(config));
+  EXPECT_TRUE(created.ok()) << created.status();
+  if (!created.ok()) {
+    return run;
+  }
+  auto source = std::move(*created);
+  auto sink = std::make_shared<RecordingSink>();
+  sink->position = penumbra::MediaTime::Zero();
+  runner->PostTask([&source, sink] { source->Open(sink); });
+  environment.RunUntilIdle();
+  runner->PostTask([&source] {
+    source->RequestSamples(1, 1, std::numeric_limits<size_t>::max());
+  });
+  environment.RunUntilIdle();
+  while (transport->Pump(1) > 0) {
+    ++run.events;
+    environment.RunUntilIdle();
+    runner->PostTask([&source] {
+      source->RequestSamples(1, 1, std::numeric_limits<size_t>::max());
+    });
+    environment.RunUntilIdle();
+    if (run.events_to_first_sample == 0 && !sink->samples.empty()) {
+      run.events_to_first_sample = run.events;
+    }
+  }
+  run.failed = sink->error.has_value();
+  run.samples = sink->samples;
+  run.delivered = sink->delivered;
+  runner->PostTask([&source] { source->Close(); });
+  environment.RunUntilIdle();
+  return run;
+}
+
+void ExpectSameSamples(const ChunkedDashRun& actual,
+                       const ChunkedDashRun& expected) {
+  ASSERT_EQ(actual.samples.size(), expected.samples.size());
+  for (size_t index = 0; index < actual.samples.size(); ++index) {
+    SCOPED_TRACE(index);
+    const penumbra::EncodedSample& left = actual.samples.at(index);
+    const penumbra::EncodedSample& right = expected.samples.at(index);
+    EXPECT_EQ(left.track_id, right.track_id);
+    EXPECT_EQ(left.pts.value, right.pts.value);
+    EXPECT_EQ(left.dts.value, right.dts.value);
+    EXPECT_EQ(left.duration.value, right.duration.value);
+    EXPECT_EQ(left.key_frame, right.key_frame);
+    EXPECT_EQ(left.data.size(), right.data.size());
+  }
+}
+
+TEST(AdaptiveSourceTest, DashChunksDemuxToTheSamplesOfTheWholeSegment) {
+  const ChunkedDashRun whole =
+      RunChunkedDash(std::numeric_limits<size_t>::max(), false);
+  ASSERT_FALSE(whole.failed);
+  ASSERT_FALSE(whole.samples.empty());
+  for (const size_t chunk_size : {1U, 7U, 64U, 1000U, 4096U}) {
+    SCOPED_TRACE(chunk_size);
+    const ChunkedDashRun chunked = RunChunkedDash(chunk_size, true);
+    EXPECT_FALSE(chunked.failed);
+    ExpectSameSamples(chunked, whole);
+  }
+}
+
+TEST(AdaptiveSourceTest, DashChunksQueueSamplesBeforeTheRequestCompletes) {
+  const ChunkedDashRun whole =
+      RunChunkedDash(std::numeric_limits<size_t>::max(), false);
+  const ChunkedDashRun disabled = RunChunkedDash(1000, false);
+  const ChunkedDashRun chunked = RunChunkedDash(1000, true);
+  ASSERT_FALSE(chunked.samples.empty());
+  EXPECT_GT(chunked.events, whole.events);
+  EXPECT_LT(chunked.events_to_first_sample, disabled.events_to_first_sample);
+  EXPECT_LT(chunked.events_to_first_sample, chunked.events);
+}
+
+TEST(AdaptiveSourceTest, DashTracksWithoutAnAvailabilityOffsetAreNotStreamed) {
+  const ChunkedDashRun disabled = RunChunkedDash(1000, false);
+  const ChunkedDashRun regular = RunChunkedDash(1000, true, false);
+  ASSERT_FALSE(regular.samples.empty());
+  EXPECT_EQ(regular.events_to_first_sample, disabled.events_to_first_sample);
+  EXPECT_EQ(regular.delivered.size(), disabled.delivered.size());
+}
+
+TEST(AdaptiveSourceTest, DashChunkedDeliveriesAccountTheirBytesAndDuration) {
+  const ChunkedDashRun whole =
+      RunChunkedDash(std::numeric_limits<size_t>::max(), false);
+  const ChunkedDashRun chunked = RunChunkedDash(1000, true);
+  uint64_t whole_bytes = 0;
+  for (const RecordingSink::Delivery& delivery : whole.delivered) {
+    whole_bytes += delivery.media.bytes;
+  }
+  uint64_t chunked_bytes = 0;
+  penumbra::TimeDelta chunked_duration = penumbra::TimeDelta::Zero();
+  for (const RecordingSink::Delivery& delivery : chunked.delivered) {
+    chunked_bytes += delivery.media.bytes;
+    chunked_duration = chunked_duration + delivery.media.duration;
+    EXPECT_EQ(delivery.media.rendition_id, "video");
+  }
+  penumbra::TimeDelta sample_duration = penumbra::TimeDelta::Zero();
+  for (const penumbra::EncodedSample& sample : chunked.samples) {
+    const std::optional<penumbra::TimeDelta> duration =
+        penumbra::ToTimeDelta(sample.duration, penumbra::Rounding::kNearest);
+    ASSERT_TRUE(duration.has_value());
+    sample_duration = sample_duration + *duration;
+  }
+  EXPECT_LE(chunked_bytes, whole_bytes);
+  EXPECT_GT(chunked_bytes * 2, whole_bytes);
+  EXPECT_EQ(chunked_duration, sample_duration);
+  EXPECT_GT(chunked.delivered.size(), whole.delivered.size());
+}
+
+TEST(AdaptiveSourceTest, DashRetryAfterAPartialSegmentDoesNotRepeatSamples) {
+  const ChunkedDashRun whole =
+      RunChunkedDash(std::numeric_limits<size_t>::max(), false);
+  base::TestTaskEnvironment environment;
+  AdaptiveSourceConfig config = MakeLowLatencyConfig(environment);
+  const std::vector<uint8_t> fixture = ReadFixture("fragmented_sidx.mp4");
+  ASSERT_FALSE(fixture.empty());
+  const penumbra::test::HttpScript healthy =
+      ChunkedFixtureScript(fixture, 1000);
+  penumbra::test::HttpScript broken = ChunkedFixtureScript(fixture, 1000);
+  broken.chunks.resize(8);
+  broken.completion = broken.chunks.back().arrival_time;
+  broken.failure = absl::UnavailableError("connection reset");
+  auto transport = std::make_shared<penumbra::test::FakeHttpTransport>();
+  ASSERT_TRUE(transport->SetScript(broken).ok());
+  config.transport = transport;
+  auto runner = config.runner;
+  auto created = AdaptiveSource::Create(std::move(config));
+  ASSERT_TRUE(created.ok()) << created.status();
+  auto source = std::move(*created);
+  auto sink = std::make_shared<RecordingSink>();
+  sink->position = penumbra::MediaTime::Zero();
+  runner->PostTask([&source, sink] { source->Open(sink); });
+  environment.RunUntilIdle();
+  ASSERT_EQ(transport->Requests().size(), 1U);
+  ASSERT_TRUE(transport->SetScript(healthy).ok());
+  runner->PostTask([&source] {
+    source->RequestSamples(1, 1, std::numeric_limits<size_t>::max());
+  });
+  environment.RunUntilIdle();
+  for (int step = 0; step < 4000; ++step) {
+    environment.FastForwardBy(absl::Milliseconds(50));
+    if (transport->Pump(1) > 0) {
+      environment.RunUntilIdle();
+    }
+  }
+  EXPECT_FALSE(sink->error.has_value());
+  EXPECT_GE(transport->Requests().size(), 4U);
+  EXPECT_EQ(sink->samples.size(), whole.samples.size());
+}
+
 TEST(AdaptiveSourceTest, ReportsASegmentWhenItsFirstSampleIsGranted) {
   base::TestTaskEnvironment environment;
   AdaptiveSourceConfig config = MakeConfig(environment);

@@ -12,7 +12,7 @@ The same keys are available to tools as `index.json` in this directory.
 | [ads](ads.md) | 27 | 0 |
 | [audio](audio.md) | 10 | 0 |
 | [buffer](buffer.md) | 6 | 0 |
-| [dash](dash.md) | 4 | 0 |
+| [dash](dash.md) | 5 | 0 |
 | [decode](decode.md) | 15 | 0 |
 | [demux](demux.md) | 3 | 0 |
 | [drm](drm.md) | 13 | 0 |

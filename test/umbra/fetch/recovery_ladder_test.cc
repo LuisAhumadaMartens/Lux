@@ -263,6 +263,25 @@ TEST(RecoveryLadderTest, SuccessResetsTheAttemptBudget) {
   EXPECT_THAT(fixture.sink->sequences, ElementsAre(0, 1, 2, 3, 4));
 }
 
+TEST(RecoveryLadderTest, StreamedMediaPassesThroughAndResetsTheAttemptBudget) {
+  RecoveryFixture fixture;
+  fixture.sink->stream_media = true;
+  ASSERT_TRUE(fixture.host_a->SetScript(ErrorScript(503)).ok());
+  fixture.Create();
+  fixture.Select(HostTrack("v1", "a"));
+  fixture.Advance(absl::Milliseconds(1200));
+  int attempts = 0;
+  fixture.Run([&] { attempts = fixture.ladder->Attempts(StreamKind::kVideo); });
+  EXPECT_EQ(attempts, 2);
+  EXPECT_THAT(fixture.sink->media_chunk_sizes, IsEmpty());
+  ASSERT_TRUE(fixture.host_a->SetScript(BodyScript()).ok());
+  fixture.Advance(absl::Seconds(3));
+  fixture.Run([&] { attempts = fixture.ladder->Attempts(StreamKind::kVideo); });
+  EXPECT_EQ(attempts, 0);
+  EXPECT_THAT(fixture.sink->media_chunk_sizes, Not(IsEmpty()));
+  EXPECT_THAT(fixture.sink->sequences, ElementsAre(0, 1, 2, 3, 4));
+}
+
 TEST(RecoveryLadderTest, MidPlayback503ContinuesOnTheRedundantVariant) {
   RecoveryFixture fixture;
   AddHlsDuplicates(fixture, 10);

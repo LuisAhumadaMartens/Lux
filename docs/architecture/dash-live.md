@@ -62,6 +62,31 @@ durations. It clamps the result to the availability window. The adaptive
 source also clamps live seeks to that window and reports it as the seekable
 range.
 
+## Chunked media segments
+
+The segment fetcher streams the body of a media request to its sink as the
+response arrives, and each chunk carries its byte offset within the segment. The
+adaptive source asks for this for a DASH track with an `availabilityTimeOffset`
+while `dash.ll.chunked_append` is true. Other tracks, and HLS, read the whole
+segment first. The fetcher holds the chunks of a media request until every
+earlier request of the stream, such as the initialisation segment, has been
+delivered. A chunk at offset zero starts a segment: the
+source runs the usual segment set-up, resets the demuxer for the track and
+declares the size unknown. Later chunks are appended and stepped, so the samples
+of a CMAF chunk are queued before the request completes. The end of the segment
+marks the end of the demuxer input.
+
+A chunk is accounted when its samples are queued. The delivery report for it
+carries the bytes of every chunk since the previous report and the summed
+duration of those samples, so the bitrate sample keeps its meaning. Bytes after
+the last sample of a segment are not reported.
+
+A request that fails after some chunks is retried from byte zero. The restart
+begins at the end of the last queued sample of the aborted attempt, so the
+overlap trimming drops the samples already queued and keeps the rest. A stale
+chunk, one whose generation, track, sequence number or offset does not match
+the open segment, is ignored.
+
 ## Refresh
 
 `DashMpdRefresher` schedules a manifest GET after `minimumUpdatePeriod`, uses
