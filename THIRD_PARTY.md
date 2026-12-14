@@ -349,7 +349,8 @@ including integrity hashes, in `pnpm-lock.yaml`.
 | rehype-mermaid | 3.0.0 | MIT | Renders Mermaid diagrams to SVG at build time |
 | Playwright | 1.64.1 | Apache-2.0 | Headless Chromium for rehype-mermaid; the browser is downloaded at build time |
 | axe-core | 4.14.1 | MPL-2.0 | Accessibility scan in the `<lux-player>` browser tests; a pinned dev dependency, never bundled |
-| TypeScript | 6.0.3 | Apache-2.0 | Compiler API for the TypeScript API reference build in `tools/site/scripts/build-typescript-api.mjs`; a pinned dev dependency |
+| TypeScript | 7.0.2 | Apache-2.0 | Native compiler; a peer of Starlight and a pinned dev dependency |
+| @typescript/typescript6 | 6.0.2 | Apache-2.0 | Microsoft's package carrying the TypeScript 6 JavaScript compiler API that TypeScript 7 no longer exports; used by `tools/site/scripts/build-typescript-api.mjs`; a pinned dev dependency |
 | pnpm | 12.16.1 | MIT | Package manager |
 | lychee | 0.24.2 | Apache-2.0 OR MIT | Link checker |
 | typos | 1.51.1 | Apache-2.0 OR MIT | Spell checker |
@@ -370,6 +371,6 @@ test page. Lux does not modify, bundle or distribute it, and nothing in the play
 so MPL-2.0 imposes no obligation on Lux's artefacts. Adding `@axe-core/playwright` or loading it from the player
 needs a new review.
 
-The TypeScript API reference is built by `tools/site/scripts/build-typescript-api.mjs` on the TypeScript compiler API
-alone. TypeDoc, and with it `minimatch` 10 (Dependabot alerts 11 and 12) and `argparse` (Python-2.0), were removed on
+The TypeScript API reference is built by `tools/site/scripts/build-typescript-api.mjs` on the TypeScript 6 compiler API
+(`@typescript/typescript6`, because TypeScript 7 no longer exports it) alone. TypeDoc, and with it `minimatch` 10 (Dependabot alerts 11 and 12) and `argparse` (Python-2.0), were removed on
 2026-12-14 (issue 1323), superseding decision 82; the site closure no longer contains Python-2.0.

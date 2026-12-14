@@ -110,6 +110,9 @@ class FakePlayer final : public Player {
   void FailNextSeek(const absl::Status& status) {
     seek_failures_.push_back(status);
   }
+  void FailNextRate(const absl::Status& status) {
+    rate_failures_.push_back(status);
+  }
   void FailNextTruncation(const absl::Status& status) {
     truncation_failures_.push_back(status);
   }
@@ -201,6 +204,7 @@ class FakePlayer final : public Player {
   std::vector<double> volumes_;
   std::vector<MediaTime> seeks_;
   std::vector<absl::Status> seek_failures_;
+  std::vector<absl::Status> rate_failures_;
   std::vector<absl::Status> truncation_failures_;
   std::vector<absl::Status> timeline_failures_;
   std::vector<Timeline> timelines_;
