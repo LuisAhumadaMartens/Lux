@@ -358,6 +358,15 @@
       ]
     },
     {
+      "name": "SRT source URLs and rejection reasons",
+      "sources": [
+        "penumbra/desktop/srt_byte_stream_provider.cc"
+      ],
+      "targets": [
+        "srt_url_fuzzer"
+      ]
+    },
+    {
       "name": "ClearKey init data, licences and CENC sample layouts",
       "sources": [
         "umbra/drm/clear_key.cc",

@@ -204,6 +204,33 @@ class ManifestTest(unittest.TestCase):
         self.check(f"{generated}: generator test/conformance/generators/missing.sh does not exist",
                    self.edit(generated, generator="test/conformance/generators/missing.sh"))
 
+    def test_drm_fields(self):
+        local = "clearkey-cenc-h264-aac-mp4"
+        remote = "dashif-livesim2-eccp-cbcs-testpic-2s-live"
+        drm = {"key_system": "org.w3.clearkey", "scheme": "cenc",
+               "keys": [{"kid": "1f2e3d4c5b6a79881f2e3d4c5b6a7988",
+                         "key": "3b8cd2fa1e7c4d0a9f6b5e2c8a1d7f40"}]}
+        self.check(f"{local}.drm: missing fields: keys",
+                   self.edit(local, drm={"key_system": "org.w3.clearkey", "scheme": "cenc"}))
+        self.check(f"{local}: drm.key_system must be one of",
+                   self.edit(local, drm=dict(drm, key_system="org.example")))
+        self.check(f"{local}: drm.scheme must be one of",
+                   self.edit(local, drm=dict(drm, scheme="cens")))
+        self.check(f"{local}: tags must include 'cbcs' for its drm field",
+                   self.edit(local, drm=dict(drm, scheme="cbcs")))
+        self.check(rf"{local}.drm.keys\[0\]: kid must be 32 lowercase hexadecimal digits",
+                   self.edit(local, drm=dict(drm, keys=[{"kid": "1F" * 16, "key": "00" * 16}])))
+        self.check(f"{local}: drm.keys must not repeat a kid",
+                   self.edit(local, drm=dict(drm, keys=drm["keys"] * 2)))
+        self.check(f"{local}: drm.keys must be a nonempty list",
+                   self.edit(local, drm=dict(drm, keys=[])))
+        self.check(f"{remote}: tags cbcs, clearkey need a drm field",
+                   self.edit(remote, drm=None))
+        self.check(f"{remote}: tags cbcs do not match the drm field",
+                   self.edit(remote, drm={"key_system": "org.w3.clearkey", "scheme": "cenc"}))
+        self.assertTrue(any(item.get("drm", {}).get("scheme") == "cbcs"
+                            for item in manifest.load()["entries"]))
+
     def test_expected_outcomes(self):
         target = "frame-numbered-h264-mp4"
         self.check(f"{target}: expected.error is required exactly when the outcome is error",

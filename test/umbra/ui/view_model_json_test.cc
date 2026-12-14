@@ -128,5 +128,41 @@ TEST(SectionJsonTest, ModesReportThePresentationByName) {
             "picture_in_picture");
 }
 
+TEST(SectionJsonTest, SeekBarListsAdMarkersInTimelineOrder) {
+  Harness harness;
+  harness.Prepare(true);
+  harness.Send(AdMarkersChanged{
+      .markers = {
+          AdTimelineMarker{.start_us = 600'000'000,
+                           .duration_us = 30'000'000,
+                           .range = true,
+                           .style = AdMarkerStyle::kPrimary},
+          AdTimelineMarker{
+              .start_us = -5, .duration_us = 15'000'000, .played = true}}});
+  const auto snapshot = harness.Snapshot();
+  ASSERT_EQ(snapshot->seek_bar.ad_markers.size(), 2U);
+  EXPECT_EQ(snapshot->seek_bar.ad_markers[0].start_us, 0);
+  EXPECT_EQ(snapshot->seek_bar.ad_markers[0].duration_us, 0);
+  const std::string json = SectionToJson(*snapshot, Section::kSeekBar);
+  EXPECT_NE(
+      json.find(
+          R"("ad_markers":[{"start_us":0,"duration_us":0,"occupies":"point",)"
+          R"("style":"highlight","played":true},{"start_us":600000000,)"
+          R"("duration_us":30000000,"occupies":"range","style":"primary",)"
+          R"("played":false}])"),
+      std::string::npos);
+}
+
+TEST(SectionJsonTest, AdMarkersClearWithTheSource) {
+  Harness harness;
+  harness.Prepare(true);
+  const std::uint64_t before = harness.Snapshot()->seek_bar.version;
+  harness.Send(
+      AdMarkersChanged{.markers = {AdTimelineMarker{.start_us = 10'000'000}}});
+  EXPECT_GT(harness.Snapshot()->seek_bar.version, before);
+  harness.Send(SourceCleared{});
+  EXPECT_TRUE(harness.Snapshot()->seek_bar.ad_markers.empty());
+}
+
 }
 }

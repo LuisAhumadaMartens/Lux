@@ -83,3 +83,19 @@ test("the element exposes the live attributes of the player", () => {
   }
   assert.match(source, /  seekToLive\(\) \{/);
 });
+
+test("the motion preference maps to the design token motion context", async () => {
+  globalThis.HTMLElement ??= class {};
+  const { motionContext } = await import("./lux_player_element.mjs");
+  assert.equal(motionContext("always"), "reduced");
+  assert.equal(motionContext("never"), "full");
+  assert.equal(motionContext("platform"), null);
+  assert.equal(motionContext(undefined), null);
+});
+
+test("the stylesheet removes the controls' transition only in the reduced motion context", () => {
+  assert.match(style, /@media \(prefers-reduced-motion: reduce\) \{\n  \.root:not\(\[data-motion\]\) \.controls/);
+  assert.match(style, /\n\.root\[data-motion="reduced"\] \{\n  --lux-motion-duration-short: var\(--lux-motion-duration-instant\);/);
+  assert.match(style, /\n\.root\[data-motion="reduced"\] \.controls/);
+  assert.ok(source.includes('motionContext(this.#setting("ui.motion.reduce"))'));
+});

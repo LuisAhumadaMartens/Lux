@@ -1,7 +1,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import ts from "typescript";
+import ts from "@typescript/typescript6";
 import { settingsPanelDescriptors } from "../../../web/generated/settings_panel.mjs";
 
 const root = fileURLToPath(new URL("../../..", import.meta.url));

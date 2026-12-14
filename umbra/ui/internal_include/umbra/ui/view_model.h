@@ -81,6 +81,7 @@ struct SeekBarSection {
   Micros window_start_us = 0;
   Micros window_end_us = 0;
   std::vector<TimeRange> buffered;
+  std::vector<AdTimelineMarker> ad_markers;
   std::optional<ScrubPreview> scrub;
   friend bool operator==(const SeekBarSection&,
                          const SeekBarSection&) = default;

@@ -55,6 +55,7 @@ struct HlsMediaPlaylistRefresherConfig {
   bool stale_playlist_failover = true;
   bool blocking_reload = true;
   bool delta_updates = true;
+  bool use_rendition_reports = true;
   double blocking_reload_timeout_factor = 4.0;
   bool include_credentials = false;
   absl::Duration connect_timeout = absl::Seconds(10);

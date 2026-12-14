@@ -1082,6 +1082,7 @@ class Painter {
       list_.FillRoundedRect(Rect{track.x, track.y, played_width, track.height},
                             radius, Scaled(style_.played, alpha));
     }
+    PaintAdMarkers(seek_bar, window, track, alpha);
     const bool engaged = Hovered(control.id) || Focused(control.id) ||
                          seek_bar.scrub.has_value();
     if (engaged && view.enabled) {
@@ -1093,6 +1094,29 @@ class Painter {
     }
     if (Focused(control.id)) {
       PaintRing(track.Inflated(style_.small), style_.radius_pill);
+    }
+  }
+
+  void PaintAdMarkers(const umbra::ui::SeekBarSection& seek_bar,
+                      const Window& window, const Rect& track, float alpha) {
+    for (const umbra::ui::AdTimelineMarker& marker : seek_bar.ad_markers) {
+      if (marker.style != umbra::ui::AdMarkerStyle::kHighlight ||
+          marker.start_us > window.end ||
+          marker.start_us + marker.duration_us < window.start) {
+        continue;
+      }
+      const double from = FractionOf(window, marker.start_us);
+      const double to =
+          FractionOf(window, marker.start_us + marker.duration_us);
+      const float width =
+          std::max(track.width * static_cast<float>(to - from), track.height);
+      const Rgba& colour =
+          marker.played ? style_.buffered : style_.text_primary;
+      list_.FillRoundedRect(
+          Rect{track.x + (track.width * static_cast<float>(from)), track.y,
+               std::min(width, track.width * static_cast<float>(1 - from)),
+               track.height},
+          track.height / 2, Scaled(colour, alpha));
     }
   }
 

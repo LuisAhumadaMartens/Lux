@@ -143,6 +143,48 @@ test("records a frame with its stamp, display time, media time and frame counter
   recorder.stop();
 });
 
+test("records a drawn frame with its timestamp, stamp and running count and files it under the current ticket", () => {
+  const video = new FakeVideo();
+  const seen = [];
+  const recorder = createEvidenceRecorder(video, {
+    now: () => 0,
+    readStamp: () => null,
+    readFrameStamp: (source, metadata) => {
+      seen.push([source.videoWidth, source.videoHeight, metadata.mediaTime]);
+      return stampWord(3, 25);
+    },
+  });
+  const frame = { timestamp: 1000000, displayWidth: 192, displayHeight: 128 };
+  recorder.recordDrawnFrame(frame, 10);
+  video.emit("seeking");
+  recorder.recordDrawnFrame({ ...frame, timestamp: 1040000 }, 20);
+  assert.deepEqual(seen, [[192, 128, 1], [192, 128, 1.04]]);
+  const lines = recorder.lines();
+  assert.equal(
+    lines[1],
+    '{"t":10000000,"kind":"video_presented","ticket":1,"pts_us":1000000,"stream":3,"frame":25,"presented_frames":1}',
+  );
+  assert.equal(
+    lines.at(-1),
+    '{"t":20000000,"kind":"video_presented","ticket":2,"pts_us":1040000,"stream":3,"frame":25,"presented_frames":2}',
+  );
+  recorder.stop();
+  recorder.recordDrawnFrame(frame, 30);
+  assert.deepEqual(recorder.lines(), []);
+});
+
+test("writes no record for a drawn frame whose stamp was read from a newer frame", () => {
+  const video = new FakeVideo();
+  const recorder = createEvidenceRecorder(video, {
+    now: () => 0,
+    readStamp: () => null,
+    readFrameStamp: () => staleFrame,
+  });
+  recorder.recordDrawnFrame({ timestamp: 0, displayWidth: 192, displayHeight: 128 }, 1);
+  assert.equal(recorder.lines().length, 1);
+  recorder.stop();
+});
+
 test("writes a frame without a readable stamp with no stream or frame", () => {
   const video = new FakeVideo();
   const recorder = createEvidenceRecorder(video, { now: () => 0, readStamp: () => null });

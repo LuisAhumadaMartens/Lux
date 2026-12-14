@@ -19,7 +19,8 @@ SPEC.loader.exec_module(integration)
 
 class CaptureIntegrationTest(unittest.TestCase):
     def invoke(self, rate=None, analyser_result=0, phases=None, container=None,
-               first_frame=None, long=False, presenter_frames=1, output_dir=None):
+               first_frame=None, long=False, presenter_frames=1, output_dir=None,
+               captions=False, caption_cues=None, frames=None):
         commands = []
 
         def run(command, cwd=integration.ROOT):
@@ -27,8 +28,9 @@ class CaptureIntegrationTest(unittest.TestCase):
             if len(commands) == 2:
                 self.assertEqual(cwd, pathlib.Path(command[-2]).parent)
                 pathlib.Path(command[-1]).write_text(json.dumps({
-                    "frames": [first_frame or {"media_time_ms": 0, "luma": 1}],
+                    "frames": frames or [first_frame or {"media_time_ms": 0, "luma": 1}],
                     "metadata": {
+                        **({"caption_cues": caption_cues} if caption_cues is not None else {}),
                         "presenter_iterations": 20,
                         "presenter_frames": presenter_frames,
                         "presenter_oversleep_p95_ms": 0.2,
@@ -52,6 +54,8 @@ class CaptureIntegrationTest(unittest.TestCase):
         arguments = ["capture_integration.py"]
         if long:
             arguments.append("--long")
+        if captions:
+            arguments.append("--captions")
         arguments += ["runner", "analyser"]
         if container is not None:
             arguments += ["--container", container]
@@ -74,6 +78,43 @@ class CaptureIntegrationTest(unittest.TestCase):
         self.assertNotIn("--rate", commands[1])
         self.assertIn("--enforce", commands[2])
         self.assertNotIn("--require-steady-state", commands[2])
+
+    def test_captions_require_every_frame_of_the_clip(self):
+        every_frame = [{"media_time_ms": index * 40, "luma": 1} for index in range(200)]
+        result, commands = self.invoke(
+            captions=True, caption_cues=16, presenter_frames=200, frames=every_frame)
+        self.assertEqual(result, 0)
+        self.assertEqual(commands[1][1:3], ["--captions", "captions.vtt"])
+        for lost in (every_frame[:-1], every_frame + every_frame[:1]):
+            with self.subTest(frames=len(lost)):
+                result, commands = self.invoke(
+                    captions=True, caption_cues=16, presenter_frames=len(lost),
+                    frames=lost)
+                self.assertEqual(result, 1)
+                self.assertEqual(len(commands), 2)
+
+    def test_captions_require_cue_metadata(self):
+        every_frame = [{"media_time_ms": index * 40, "luma": 1} for index in range(200)]
+        for cues in (None, 0):
+            with self.subTest(cues=cues):
+                result, _ = self.invoke(
+                    captions=True, caption_cues=cues, presenter_frames=200,
+                    frames=every_frame)
+                self.assertEqual(result, 1)
+
+    def test_captions_run_only_the_short_clip_at_unit_rate(self):
+        for rate, long in (("0.5", False), ("2.0", True)):
+            with self.subTest(rate=rate), self.assertRaises(SystemExit) as error:
+                self.invoke(rate, captions=True, long=long)
+            self.assertEqual(error.exception.code, 2)
+
+    def test_caption_file_covers_the_clip_with_valid_timestamps(self):
+        lines = integration.captions_webvtt(8).split("\n")
+        self.assertEqual(lines[0], "WEBVTT")
+        timings = [line for line in lines if "-->" in line]
+        self.assertEqual(len(timings), 16)
+        self.assertTrue(timings[0].startswith("00:00:00.000 --> 00:00:00.500 line:10%"))
+        self.assertTrue(timings[-1].startswith("00:00:07.500 --> 00:00:08.000 line:70%"))
 
     def test_presenter_frame_count_must_match_observations(self):
         result, commands = self.invoke(presenter_frames=2)
