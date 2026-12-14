@@ -187,24 +187,49 @@ class PlaylistModel {
       if (segment.discontinuity) {
         lines.emplace_back("#EXT-X-DISCONTINUITY");
       }
-      const int previous_key = at_window_start ? 0 : segments_[index - 1].key;
-      const int previous_map = at_window_start ? 0 : segments_[index - 1].map;
-      if (segment.key != previous_key &&
-          (segment.key != 0 || !at_window_start)) {
-        lines.emplace_back(
-            segment.key == 0 ? std::string("#EXT-X-KEY:METHOD=NONE")
-                             : absl::StrCat("#EXT-X-KEY:METHOD=AES-128,URI=\"k",
-                                            segment.key, ".key\""));
-      }
-      if (segment.map != previous_map) {
-        lines.emplace_back(
-            absl::StrCat("#EXT-X-MAP:URI=\"init", segment.map, ".mp4\""));
+      if (at_window_start) {
+        AppendWindowStartState(index, lines);
+      } else {
+        const int previous_key = segments_[index - 1].key;
+        if (segment.key != previous_key) {
+          lines.push_back(KeyLine(segment.key));
+        }
+        if (segment.map != segments_[index - 1].map) {
+          lines.push_back(MapLine(segment.map));
+        }
       }
       lines.emplace_back("#EXTINF:4.0,");
       lines.emplace_back(absl::StrCat("seg", index, ".m4s"));
       blocks.push_back(std::move(lines));
     }
     return blocks;
+  }
+
+  static std::string KeyLine(int key) {
+    return key == 0 ? std::string("#EXT-X-KEY:METHOD=NONE")
+                    : absl::StrCat("#EXT-X-KEY:METHOD=AES-128,URI=\"k", key,
+                                   ".key\"");
+  }
+
+  static std::string MapLine(int map) {
+    return absl::StrCat("#EXT-X-MAP:URI=\"init", map, ".mp4\"");
+  }
+
+  void AppendWindowStartState(std::size_t index,
+                              std::vector<std::string>& lines) const {
+    std::size_t declared = index;
+    while (declared > 0 &&
+           segments_[declared].map == segments_[declared - 1].map) {
+      --declared;
+    }
+    const int map_key = segments_[declared].key;
+    if (map_key != 0) {
+      lines.push_back(KeyLine(map_key));
+    }
+    lines.push_back(MapLine(segments_[index].map));
+    if (segments_[index].key != map_key) {
+      lines.push_back(KeyLine(segments_[index].key));
+    }
   }
 
   [[nodiscard]] std::string Full(std::size_t first, std::size_t last) const {
@@ -349,6 +374,78 @@ TEST(HlsDeltaMergeTest, ForgetsAKeyThatWasSwitchedOff) {
   EXPECT_EQ(merge->text.find("AES-128"), std::string::npos) << merge->text;
 }
 
+TEST(HlsDeltaMergeTest, BindsTheCarriedMapToTheKeyActiveWhenItWasDeclared) {
+  const std::string held =
+      "#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXT-X-MEDIA-SEQUENCE:0\n"
+      "#EXT-X-KEY:METHOD=AES-128,URI=\"a.key\"\n#EXT-X-MAP:URI=\"init.mp4\"\n"
+      "#EXTINF:4,\ns0.m4s\n"
+      "#EXT-X-KEY:METHOD=AES-128,URI=\"b.key\"\n#EXTINF:4,\ns1.m4s\n"
+      "#EXTINF:4,\ns2.m4s\n";
+  const std::string delta =
+      "#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXT-X-MEDIA-SEQUENCE:1\n"
+      "#EXT-X-SKIP:SKIPPED-SEGMENTS=2\n#EXTINF:4,\ns3.m4s\n";
+  const auto merge = MergeHlsDeltaPlaylist(held, delta);
+  ASSERT_TRUE(merge.ok()) << merge.status();
+  ASSERT_EQ(merge->outcome, HlsDeltaMergeOutcome::kMerged);
+  EXPECT_NE(merge->text.find("#EXT-X-KEY:METHOD=AES-128,URI=\"a.key\"\n"
+                             "#EXT-X-MAP:URI=\"init.mp4\"\n"
+                             "#EXT-X-KEY:METHOD=AES-128,URI=\"b.key\"\n"
+                             "#EXTINF:4,\ns1.m4s"),
+            std::string::npos)
+      << merge->text;
+}
+
+TEST(HlsDeltaMergeTest, ClearsAMapKeyThatWasSwitchedOffAfterTheMap) {
+  const std::string held =
+      "#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXT-X-MEDIA-SEQUENCE:0\n"
+      "#EXT-X-KEY:METHOD=AES-128,URI=\"a.key\"\n#EXT-X-MAP:URI=\"init.mp4\"\n"
+      "#EXTINF:4,\ns0.m4s\n#EXT-X-KEY:METHOD=NONE\n#EXTINF:4,\ns1.m4s\n"
+      "#EXTINF:4,\ns2.m4s\n";
+  const std::string delta =
+      "#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXT-X-MEDIA-SEQUENCE:1\n"
+      "#EXT-X-SKIP:SKIPPED-SEGMENTS=2\n#EXTINF:4,\ns3.m4s\n";
+  const auto merge = MergeHlsDeltaPlaylist(held, delta);
+  ASSERT_TRUE(merge.ok()) << merge.status();
+  EXPECT_NE(merge->text.find("#EXT-X-KEY:METHOD=AES-128,URI=\"a.key\"\n"
+                             "#EXT-X-MAP:URI=\"init.mp4\"\n"
+                             "#EXT-X-KEY:METHOD=NONE\n#EXTINF:4,\ns1.m4s"),
+            std::string::npos)
+      << merge->text;
+}
+
+TEST(HlsDeltaMergeTest, ResolvesTheImplicitByteRangeOfTheFirstSplicedSegment) {
+  const std::string held =
+      "#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXT-X-MEDIA-SEQUENCE:0\n"
+      "#EXTINF:4,\n#EXT-X-BYTERANGE:100@0\ns.mp4\n"
+      "#EXTINF:4,\n#EXT-X-BYTERANGE:50\ns.mp4\n"
+      "#EXTINF:4,\n#EXT-X-BYTERANGE:70\ns.mp4\n";
+  const std::string delta =
+      "#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXT-X-MEDIA-SEQUENCE:1\n"
+      "#EXT-X-SKIP:SKIPPED-SEGMENTS=2\n"
+      "#EXTINF:4,\n#EXT-X-BYTERANGE:30\ns.mp4\n";
+  const auto merge = MergeHlsDeltaPlaylist(held, delta);
+  ASSERT_TRUE(merge.ok()) << merge.status();
+  ASSERT_EQ(merge->outcome, HlsDeltaMergeOutcome::kMerged);
+  EXPECT_NE(merge->text.find("#EXT-X-BYTERANGE:50@100\ns.mp4"),
+            std::string::npos)
+      << merge->text;
+  EXPECT_NE(merge->text.find("#EXT-X-BYTERANGE:70\ns.mp4"), std::string::npos);
+  const auto parsed = ParseHlsMediaPlaylist(merge->text);
+  EXPECT_TRUE(parsed.ok()) << parsed.status();
+}
+
+TEST(HlsDeltaMergeTest, AsksForAFullReloadWhenTheByteRangeOffsetIsUnknown) {
+  const std::string held =
+      "#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXT-X-MEDIA-SEQUENCE:0\n"
+      "#EXTINF:4,\ns0.ts\n#EXTINF:4,\n#EXT-X-BYTERANGE:50\ns.mp4\n";
+  const std::string delta =
+      "#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXT-X-MEDIA-SEQUENCE:1\n"
+      "#EXT-X-SKIP:SKIPPED-SEGMENTS=1\n#EXTINF:4,\ns2.ts\n";
+  const auto merge = MergeHlsDeltaPlaylist(held, delta);
+  ASSERT_TRUE(merge.ok()) << merge.status();
+  EXPECT_EQ(merge->outcome, HlsDeltaMergeOutcome::kNeedsFullReload);
+}
+
 TEST(HlsDeltaMergeTest, ReportsMissingHistory) {
   const std::string delta =
       "#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXT-X-MEDIA-SEQUENCE:5\n"
@@ -419,6 +516,7 @@ TEST(HlsDeltaMergeTest, VersionOneDeltaKeepsItsOwnDateRanges) {
       "#EXT-X-SKIP:SKIPPED-SEGMENTS=1\n#EXTINF:4,\ns1.m4s\n";
   const auto merge = MergeHlsDeltaPlaylist(held, delta);
   ASSERT_TRUE(merge.ok()) << merge.status();
+  ASSERT_NE(merge->text.find("ID=\"a\""), std::string::npos) << merge->text;
   EXPECT_EQ(merge->text.find("ID=\"a\""), merge->text.rfind("ID=\"a\""));
 }
 
