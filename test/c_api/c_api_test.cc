@@ -1,5 +1,6 @@
 #include "umbra/c_api/c_api.h"
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -40,6 +41,7 @@
 #include "umbra/c_api/abi.h"
 #include "umbra/c_api/testing.h"
 #include "umbra/pipeline/cmcd_options.h"
+#include "umbra/pipeline/live_timeline.h"
 #include "umbra/pipeline/sample_source.h"
 #include "umbra/player/player.h"
 #include "umbra/player/player_access.h"
@@ -777,6 +779,160 @@ void DrainEntries(lux_handle player) {
   do {
     ASSERT_EQ(lux_player_poll_entry(player, &entry, &available), LUX_STATUS_OK);
   } while (available != 0);
+}
+
+std::vector<uint32_t> DrainEventTypes(lux_handle player) {
+  std::vector<uint32_t> types;
+  lux_queue_entry entry{};
+  entry.struct_size = sizeof(entry);
+  uint8_t available = 0;
+  for (;;) {
+    EXPECT_EQ(lux_player_poll_entry(player, &entry, &available), LUX_STATUS_OK);
+    if (available == 0) {
+      return types;
+    }
+    if (entry.kind == LUX_QUEUE_EVENT) {
+      types.push_back(entry.event.type);
+    }
+  }
+}
+
+void DescribeLiveSource(umbra::pipeline::test::SourceControl& source) {
+  source.description.streams = {VideoStreamConfig()};
+  source.description.duration = penumbra::MediaTime::Infinite();
+  source.description.live = umbra::pipeline::LiveTimeline{
+      .window_start = penumbra::MediaTime::FromSeconds(0),
+      .edge = penumbra::MediaTime::FromSeconds(20),
+      .target_latency = penumbra::TimeDelta::FromSeconds(6),
+      .edge_step = penumbra::TimeDelta::FromSeconds(2),
+      .segment_duration = penumbra::TimeDelta::FromSeconds(2)};
+  source.description.start_position = penumbra::MediaTime::FromSeconds(14);
+  source.first_sample_ms = 14000;
+}
+
+TEST_F(CApiTextCueTest, LiveAttributesFollowALiveSource) {
+  DescribeLiveSource(*source_);
+  const std::string url = "https://example.test/live.m3u8";
+  ASSERT_EQ(lux_player_set_source(handle_, url.data(), url.size()),
+            LUX_STATUS_OK);
+  source_->CompleteOpen();
+  const std::vector<uint32_t> opened = DrainEventTypes(handle_);
+  EXPECT_NE(std::ranges::find(opened, uint32_t{LUX_EVENT_LIVEEDGECHANGE}),
+            opened.end());
+  uint8_t flag = 7;
+  ASSERT_EQ(lux_player_is_at_live_edge(handle_, &flag), LUX_STATUS_OK);
+  EXPECT_EQ(flag, 1);
+  double seconds = -1.0;
+  uint8_t available = 7;
+  ASSERT_EQ(lux_player_get_live_latency(handle_, &seconds, &available),
+            LUX_STATUS_OK);
+  EXPECT_EQ(available, 1);
+  EXPECT_DOUBLE_EQ(seconds, 6.0);
+  seconds = -1.0;
+  available = 7;
+  ASSERT_EQ(lux_player_get_target_latency(handle_, &seconds, &available),
+            LUX_STATUS_OK);
+  EXPECT_EQ(available, 1);
+  EXPECT_DOUBLE_EQ(seconds, 6.0);
+
+  ASSERT_EQ(lux_player_set_current_time(handle_, 2.0), LUX_STATUS_OK);
+  ASSERT_EQ(lux_player_is_at_live_edge(handle_, &flag), LUX_STATUS_OK);
+  EXPECT_EQ(flag, 0);
+  ASSERT_EQ(lux_player_get_live_latency(handle_, &seconds, &available),
+            LUX_STATUS_OK);
+  EXPECT_EQ(available, 1);
+  EXPECT_DOUBLE_EQ(seconds, 18.0);
+  ASSERT_EQ(lux_player_get_target_latency(handle_, &seconds, &available),
+            LUX_STATUS_OK);
+  EXPECT_DOUBLE_EQ(seconds, 6.0);
+
+  DrainEventTypes(handle_);
+  flag = 7;
+  ASSERT_EQ(lux_player_seek_to_live(handle_, &flag), LUX_STATUS_OK);
+  EXPECT_EQ(flag, 1);
+  ASSERT_EQ(lux_player_is_at_live_edge(handle_, &flag), LUX_STATUS_OK);
+  EXPECT_EQ(flag, 1);
+  double current = 0.0;
+  ASSERT_EQ(lux_player_get_current_time(handle_, &current), LUX_STATUS_OK);
+  EXPECT_DOUBLE_EQ(current, 14.0);
+  const std::vector<uint32_t> after = DrainEventTypes(handle_);
+  EXPECT_NE(std::ranges::find(after, uint32_t{LUX_EVENT_LIVEEDGECHANGE}),
+            after.end());
+}
+
+TEST_F(CApiTextCueTest, LiveAttributesAreAbsentForOnDemandSource) {
+  uint8_t flag = 7;
+  double seconds = -1.0;
+  uint8_t available = 7;
+  const auto expect_absent = [&] {
+    flag = 7;
+    ASSERT_EQ(lux_player_seek_to_live(handle_, &flag), LUX_STATUS_OK);
+    EXPECT_EQ(flag, 0);
+    flag = 7;
+    ASSERT_EQ(lux_player_is_at_live_edge(handle_, &flag), LUX_STATUS_OK);
+    EXPECT_EQ(flag, 0);
+    seconds = -1.0;
+    available = 7;
+    ASSERT_EQ(lux_player_get_live_latency(handle_, &seconds, &available),
+              LUX_STATUS_OK);
+    EXPECT_EQ(available, 0);
+    EXPECT_EQ(seconds, 0.0);
+    seconds = -1.0;
+    available = 7;
+    ASSERT_EQ(lux_player_get_target_latency(handle_, &seconds, &available),
+              LUX_STATUS_OK);
+    EXPECT_EQ(available, 0);
+    EXPECT_EQ(seconds, 0.0);
+  };
+  expect_absent();
+  source_->description.streams = {VideoStreamConfig()};
+  source_->description.duration = penumbra::MediaTime::FromSeconds(10);
+  const std::string url = "https://example.test/clip.mp4";
+  ASSERT_EQ(lux_player_set_source(handle_, url.data(), url.size()),
+            LUX_STATUS_OK);
+  source_->CompleteOpen();
+  const std::vector<uint32_t> opened = DrainEventTypes(handle_);
+  EXPECT_EQ(std::ranges::find(opened, uint32_t{LUX_EVENT_LIVEEDGECHANGE}),
+            opened.end());
+  expect_absent();
+}
+
+TEST_F(CApiTextCueTest, LiveEntryPointsRejectInvalidArgumentsAndThreads) {
+  uint8_t flag = 9;
+  double seconds = 5.0;
+  uint8_t available = 9;
+  EXPECT_EQ(lux_player_seek_to_live(0, &flag), LUX_STATUS_INVALID_HANDLE);
+  EXPECT_EQ(lux_player_is_at_live_edge(0, &flag), LUX_STATUS_INVALID_HANDLE);
+  EXPECT_EQ(lux_player_get_live_latency(0, &seconds, &available),
+            LUX_STATUS_INVALID_HANDLE);
+  EXPECT_EQ(lux_player_get_target_latency(0, &seconds, &available),
+            LUX_STATUS_INVALID_HANDLE);
+  EXPECT_EQ(lux_player_seek_to_live(handle_, nullptr),
+            LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(lux_player_is_at_live_edge(handle_, nullptr),
+            LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(lux_player_get_live_latency(handle_, nullptr, &available),
+            LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(lux_player_get_live_latency(handle_, &seconds, nullptr),
+            LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(lux_player_get_target_latency(handle_, nullptr, &available),
+            LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(lux_player_get_target_latency(handle_, &seconds, nullptr),
+            LUX_STATUS_INVALID_ARGUMENT);
+  std::vector<lux_status> statuses;
+  std::thread other([&] {
+    statuses.push_back(lux_player_seek_to_live(handle_, &flag));
+    statuses.push_back(lux_player_is_at_live_edge(handle_, &flag));
+    statuses.push_back(
+        lux_player_get_live_latency(handle_, &seconds, &available));
+    statuses.push_back(
+        lux_player_get_target_latency(handle_, &seconds, &available));
+  });
+  other.join();
+  EXPECT_EQ(statuses, std::vector<lux_status>(4, LUX_STATUS_WRONG_THREAD));
+  EXPECT_EQ(flag, 9);
+  EXPECT_EQ(seconds, 5.0);
+  EXPECT_EQ(available, 9);
 }
 
 TEST_F(CApiTextCueTest, DatesReportWallClockMappingInMilliseconds) {

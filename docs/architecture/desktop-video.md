@@ -84,7 +84,8 @@ transfer, whether to clip, the target peak, and the EETF's source range in PQ an
 the stream's `HdrStaticMetadata`, which `DesktopVideoSink` passes to the presenter in each `PresentRequest`, so a
 stream's `MaxCLL` or mastering display sets the curve. The `video.hdr.mode` and `video.tone_mapping.algorithm`
 settings arrive as `DisplaySettings::hdr_output` and `tone_mapping` ([display settings](port-contract.md#display-settings)),
-and the sink copies them into every `PresentRequest`. The Metal presenter does not tone-map yet.
+and the sink copies them into every `PresentRequest`. The native Metal presenter makes the same choice with the same
+Metal source of `yuv_tone_map.frag` and the same uniform block, for uploaded and imported CoreVideo frames alike.
 
 Before each refresh, `GpuPresenter` runs `ChooseHdrOutput` for the frame it is about to draw and the request's
 `hdr_output`. When the answer is HDR10, it waits for the swapchain and switches it to the `HDR10_ST2084` composition,
@@ -191,7 +192,7 @@ lavapipe (`mesa-vulkan-drivers`, `libvulkan1`) because CI has no GPU.
 |--------|--------|
 | `penumbra_desktop_video_test` | Matrix, range and siting maths, plane layouts, display aspect ratio, letterboxing, pixel density. No GPU. |
 | `penumbra_desktop_tone_mapping_test` | PQ and HLG curves, the BT.2020 and BT.709 matrices, output selection, the BT.2390 EETF, the HDR10 and sRGB encodings and the tone-mapping shader's parameters. No GPU. |
-| `penumbra_desktop_golden_test` (label `golden`) | Colour bars in BT.601 and BT.709, limited and full range, in I420, NV12 and P010, within +/-4 of the reference RGB. Detailed frames against an independent double-precision CPU reference (max error 4, mean error 1). Chroma siting, anamorphic display aspect ratio, letterboxing, bounds, scaling filter, opaque surfaces, counters, observer records. A 200-step resize and pixel-density stress test with resource counters. PQ and HLG bars in P010 against `ToneMapToSdr` (within +/-3), `MaxCLL` darkening the tone map, and SDR frames keeping the SDR conversion. On an offscreen HDR10 target: PQ and HLG bars against `EncodeHdr10` (within +/-3 after the 10-bit values are scaled to 8 bits), `HdrOutputMode::kSdr` still tone-mapping, an SDR frame returning the target to SDR, and overlay colours at the reference white, with the same overlay unchanged on an SDR target. |
+| `penumbra_desktop_golden_test` (label `golden`) | Colour bars in BT.601 and BT.709, limited and full range, in I420, NV12 and P010, within +/-4 of the reference RGB. Detailed frames against an independent double-precision CPU reference (max error 4, mean error 1). Chroma siting, anamorphic display aspect ratio, letterboxing, bounds, scaling filter, opaque surfaces, counters, observer records. A 200-step resize and pixel-density stress test with resource counters. PQ and HLG bars in P010 against `ToneMapToSdr` (within +/-3), `MaxCLL` darkening the tone map, and SDR frames keeping the SDR conversion. On an offscreen HDR10 target: PQ and HLG bars against `EncodeHdr10` (within +/-3 after the 10-bit values are scaled to 8 bits), `HdrOutputMode::kSdr` still tone-mapping, an SDR frame returning the target to SDR, and overlay colours at the reference white, with the same overlay unchanged on an SDR target. On macOS the native Metal presenter renders the same PQ and HLG bars, uploaded and as imported CoreVideo buffers, against `ToneMapToSdr` and within +/-1 of the SDL_GPU presenter. |
 | `shader_generator.unit`, `shader_outputs_match_sources` | The generator, and the drift check on `x64-linux`. |
 
 The GPU tests run through the same SDL_GPU code path on Metal (macOS) and on lavapipe (Linux, selected through SDL's
@@ -216,5 +217,5 @@ legs.
   [display settings](port-contract.md#display-settings) of the port contract.
 - Hardware-decoded surfaces and their zero-copy import: #341, through the same presenter
   ([desktop presenters](desktop-presenters.md)).
-- The extended-linear swapchain composition, HDR10 on a real HDR screen in CI, and HDR output and tone mapping in the
-  Metal presenter: #261.
+- The extended-linear swapchain composition, HDR10 on a real HDR screen in CI, and HDR output in the Metal presenter:
+  #261.
