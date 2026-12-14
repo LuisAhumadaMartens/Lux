@@ -181,8 +181,31 @@ penumbra::OutputModes OutputModesOf(
   return modes;
 }
 
-bool StatesOutputModes(const RenditionCapability& capability) {
-  return capability.supported && capability.output_modes.has_value();
+std::optional<penumbra::OutputModes> StatedOutputModes(
+    const RenditionCapability& capability) {
+  if (!capability.supported) {
+    return std::nullopt;
+  }
+  return capability.output_modes;
+}
+
+absl::Status NarrowToMuxedAudio(
+    const manifest::Track& track,
+    const penumbra::CapabilityProvider& capabilities,
+    penumbra::OutputModes& modes) {
+  const auto muxed = QueryAudioCapabilities(track, capabilities);
+  if (!muxed.ok()) {
+    return muxed.status();
+  }
+  for (const RenditionCapability& audio : *muxed) {
+    const auto audio_modes = StatedOutputModes(audio);
+    if (!audio_modes.has_value()) {
+      continue;
+    }
+    modes.texture = modes.texture && audio_modes->texture;
+    modes.punch_out = modes.punch_out && audio_modes->punch_out;
+  }
+  return absl::OkStatus();
 }
 
 const RenditionCapability* FindCapability(
@@ -309,28 +332,19 @@ absl::StatusOr<std::vector<RenditionCapability>> QueryRenditionCapabilities(
         return result.status();
       }
     }
-    RenditionCapability answer{
+    penumbra::OutputModes modes = OutputModesOf(*result);
+    if (result->supported) {
+      if (absl::Status status = NarrowToMuxedAudio(*track, capabilities, modes);
+          !status.ok()) {
+        return status;
+      }
+    }
+    results.push_back(RenditionCapability{
         .id = track->id.Value(),
         .supported = result->supported,
         .smooth = result->smooth,
-        .output_modes = OutputModesOf(*result),
-        .preferred_output_mode = result->preferred_output_mode};
-    if (answer.supported) {
-      auto muxed = QueryAudioCapabilities(*track, capabilities);
-      if (!muxed.ok()) {
-        return muxed.status();
-      }
-      for (const RenditionCapability& audio : *muxed) {
-        if (!StatesOutputModes(audio)) {
-          continue;
-        }
-        answer.output_modes->texture =
-            answer.output_modes->texture && audio.output_modes->texture;
-        answer.output_modes->punch_out =
-            answer.output_modes->punch_out && audio.output_modes->punch_out;
-      }
-    }
-    results.push_back(std::move(answer));
+        .output_modes = modes,
+        .preferred_output_mode = result->preferred_output_mode});
   }
   return results;
 }
@@ -372,30 +386,32 @@ std::optional<penumbra::OutputMode> ChooseOutputMode(
   std::optional<penumbra::OutputMode> preference;
   bool stated = false;
   bool rendition_stated = false;
-  const auto note_preference = [&preference](const RenditionCapability& both) {
-    if (!preference.has_value() && both.output_modes->texture &&
-        both.output_modes->punch_out) {
-      preference = both.preferred_output_mode;
+  const auto note_preference = [&preference](const penumbra::OutputModes& modes,
+                                             penumbra::OutputMode preferred) {
+    if (!preference.has_value() && modes.texture && modes.punch_out) {
+      preference = preferred;
     }
   };
   for (const RenditionCapability& stream : required) {
-    if (!StatesOutputModes(stream)) {
+    const auto modes = StatedOutputModes(stream);
+    if (!modes.has_value()) {
       continue;
     }
     stated = true;
-    allowed.texture = allowed.texture && stream.output_modes->texture;
-    allowed.punch_out = allowed.punch_out && stream.output_modes->punch_out;
-    note_preference(stream);
+    allowed.texture = allowed.texture && modes->texture;
+    allowed.punch_out = allowed.punch_out && modes->punch_out;
+    note_preference(*modes, stream.preferred_output_mode);
   }
   for (const RenditionCapability& rendition : renditions) {
-    if (!StatesOutputModes(rendition)) {
+    const auto modes = StatedOutputModes(rendition);
+    if (!modes.has_value()) {
       continue;
     }
     stated = true;
     rendition_stated = true;
-    offered.texture = offered.texture || rendition.output_modes->texture;
-    offered.punch_out = offered.punch_out || rendition.output_modes->punch_out;
-    note_preference(rendition);
+    offered.texture = offered.texture || modes->texture;
+    offered.punch_out = offered.punch_out || modes->punch_out;
+    note_preference(*modes, rendition.preferred_output_mode);
   }
   if (!stated) {
     return std::nullopt;

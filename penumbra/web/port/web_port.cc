@@ -269,8 +269,9 @@ class WebPort final : public Port, public PortableAudioConverterProvider {
                                   options_.output->PreferredOutputPath() ==
                                       OutputPathPreference::kWebCodecs;
     if (config.output_mode.has_value()) {
-      const absl::Status plays = CheckCommittedOutput(config);
-      if (!plays.ok()) {
+      if (absl::Status plays =
+              CheckCommittedOutput(config, *config.output_mode);
+          !plays.ok()) {
         return plays;
       }
       path = *config.output_mode == OutputMode::kPunchOut
@@ -553,8 +554,9 @@ class WebPort final : public Port, public PortableAudioConverterProvider {
            WebCodecsSupport(stream.info) != CodecSupport::kUnsupported;
   }
 
-  absl::Status CheckCommittedOutput(const PlayerConfig& config) const {
-    const bool canvas = *config.output_mode == OutputMode::kTexture;
+  absl::Status CheckCommittedOutput(const PlayerConfig& config,
+                                    OutputMode output_mode) const {
+    const bool canvas = output_mode == OutputMode::kTexture;
     if (canvas && (options_.frame_output == nullptr ||
                    options_.output->DeviceRequiresMse())) {
       return absl::UnimplementedError(
