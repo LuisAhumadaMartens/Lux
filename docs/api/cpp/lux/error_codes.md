@@ -91,6 +91,9 @@ Catalogue code `LUX-5007`.
 \def LUX_ERROR_DRM_LICENSE_RESPONSE_INVALID
 Catalogue code `LUX-5008`.
 
+\def LUX_ERROR_DRM_KEY_EXPIRED
+Catalogue code `LUX-5009`.
+
 \def LUX_ERROR_TEXT_INVALID
 Catalogue code `LUX-6001`.
 

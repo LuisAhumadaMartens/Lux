@@ -65,6 +65,7 @@ export const settingKinds = Object.freeze({
   "demux.mp4.edit_lists.enabled": "boolean",
   "demux.ts.program_number": "integer",
   "drm.distinctive_identifier": "enum",
+  "drm.eme.init_data_source": "enum",
   "drm.hdcp.minimum_version": "enum",
   "drm.key_system.preference": "string_list",
   "drm.license.body_template": "string",
