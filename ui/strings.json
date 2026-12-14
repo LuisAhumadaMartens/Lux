@@ -34,6 +34,15 @@
       }
     },
     {
+      "key": "announce.behind_live_edge",
+      "description": "Announcement spoken when playback falls behind the live edge.",
+      "arguments": {},
+      "locales": {
+        "en": "Behind live",
+        "ru": "Отставание от прямого эфира"
+      }
+    },
+    {
       "key": "announce.error",
       "description": "Announcement spoken when playback fails.",
       "arguments": {
@@ -42,6 +51,15 @@
       "locales": {
         "en": "Playback error {code}",
         "ru": "Ошибка воспроизведения {code}"
+      }
+    },
+    {
+      "key": "announce.live_edge",
+      "description": "Announcement spoken when playback reaches the live edge.",
+      "arguments": {},
+      "locales": {
+        "en": "Live",
+        "ru": "В прямом эфире"
       }
     },
     {
@@ -80,6 +98,24 @@
       "locales": {
         "en": "Full screen",
         "ru": "На весь экран"
+      }
+    },
+    {
+      "key": "control.go_live",
+      "description": "Accessible label and visible text of the live badge while playback is behind the live edge; activating it returns to the live edge.",
+      "arguments": {},
+      "locales": {
+        "en": "Go to live",
+        "ru": "Перейти в эфир"
+      }
+    },
+    {
+      "key": "control.live",
+      "description": "Accessible label and visible text of the live badge while playback is at the live edge.",
+      "arguments": {},
+      "locales": {
+        "en": "LIVE",
+        "ru": "В ЭФИРЕ"
       }
     },
     {
@@ -241,12 +277,14 @@
       }
     },
     {
-      "key": "time.live",
-      "description": "Short label shown when the media timeline is live.",
-      "arguments": {},
+      "key": "time.behind_live",
+      "description": "Distance behind the live edge shown beside the live badge, as a clock value with a leading minus sign.",
+      "arguments": {
+        "clock": "string"
+      },
       "locales": {
-        "en": "LIVE",
-        "ru": "В ЭФИРЕ"
+        "en": "-{clock}",
+        "ru": "-{clock}"
       }
     },
     {

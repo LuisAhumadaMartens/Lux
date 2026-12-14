@@ -28,7 +28,7 @@
   ],
   "view_model": {
     "controls": {
-      "version": 6,
+      "version": 7,
       "items": [
         {
           "control_id": 2,
@@ -105,6 +105,20 @@
           }
         },
         {
+          "control_id": 8,
+          "name": "live",
+          "kind": "button",
+          "role": "button",
+          "slot": "leading",
+          "visible": true,
+          "enabled": true,
+          "focusable": true,
+          "pressed": null,
+          "expanded": null,
+          "label_key": "control.live",
+          "icon_token": "icon.dot"
+        },
+        {
           "control_id": 5,
           "name": "settings",
           "kind": "menu_button",
@@ -156,7 +170,7 @@
       "root": null
     },
     "seek_bar": {
-      "version": 3,
+      "version": 4,
       "playhead": {
         "position_us": 100000000,
         "rate": 1,
@@ -165,6 +179,7 @@
       "duration_us": 0,
       "duration_known": true,
       "live": true,
+      "at_live_edge": true,
       "window_us": [
         100000000,
         160000000
@@ -173,7 +188,7 @@
       "scrub": null
     },
     "focus": {
-      "version": 3,
+      "version": 4,
       "target": null,
       "restore": "play_pause",
       "edges": [
@@ -203,13 +218,20 @@
           "up": null,
           "down": null,
           "left": "mute",
+          "right": "live"
+        },
+        {
+          "id": "live",
+          "up": "seek_bar",
+          "down": null,
+          "left": "volume",
           "right": "fullscreen"
         },
         {
           "id": "fullscreen",
           "up": "seek_bar",
           "down": null,
-          "left": "volume",
+          "left": "live",
           "right": null
         }
       ]

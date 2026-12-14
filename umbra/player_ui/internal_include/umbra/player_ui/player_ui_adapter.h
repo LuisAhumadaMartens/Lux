@@ -43,6 +43,7 @@ class PlayerUiAdapter final : public ui::UiPlayer {
   [[nodiscard]] bool SelectText(std::string_view id) override;
   void HideText() override;
   void SetRate(double rate) override;
+  bool SeekToLive() override;
   [[nodiscard]] ui::PlayerSample Sample() const override;
   [[nodiscard]] ui::TrackCatalogue Tracks() const override;
 

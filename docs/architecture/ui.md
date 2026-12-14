@@ -30,7 +30,7 @@ are described in [UI projection](ui-projection.md)
 - `Reduce(previous, config, now, input)` is a pure function. It returns the next `UiState` and a list of `Effect`
   values. `UiMachine` reads the injected `TickClock`, sequences the effects and publishes the snapshot.
 - Effects are values: `PlayerPlay`, `PlayerPause`, `PlayerSeek{position, precise}`, `PlayerSetVolume`,
-  `PlayerSetMuted`, `PlayerToggleCaptions`, `RequestPresentation`, `StartTimer`, `BackToApp`, `CustomAction`, `MenuChoice`,
+  `PlayerSetMuted`, `PlayerToggleCaptions`, `PlayerSeekToLive`, `RequestPresentation`, `StartTimer`, `BackToApp`, `CustomAction`, `MenuChoice`,
   `SkipAdRequested` and `SetCaptionMirroring{enabled}`. A thin driver applies them to the player (ADR-0023) and to the embedder's runner.
 - The machine reads no system clock and uses no randomness.
 
@@ -307,11 +307,45 @@ Controls carry an APG role (`button` or `slider`), a label key, value text and s
 
 - Seek and volume are sliders with a minimum, maximum and current value, plus value text
   (`value.time_of_total{elapsed_s, total_s}`, `value.live{behind_s}`, `value.percent{percent}`, `value.muted`).
+- The live badge is a button. Its label states the state in words: `control.live` ("LIVE") at the live edge and
+  `control.go_live` ("Go to live") behind it, so the state never relies on colour alone. See
+  [Live badge](#live-badge).
 - Settings is a menu button with `expanded`. Play and pause is one button whose label changes
   (`control.play`, `control.pause`). Mute and fullscreen are toggle buttons with a fixed label and a `pressed`
   state, so a control never changes both its label and its pressed state.
 - Announcements cover discrete events only: `announce.play`, `announce.pause`, `announce.seeked{position_s}`,
-  `announce.error{code}` (assertive) and `announce.ad_started`.
+  `announce.error{code}` (assertive), `announce.ad_started` and, for live media, `announce.live_edge` and
+  `announce.behind_live_edge`.
+
+## Live badge
+
+A live presentation (`DurationChanged{live}`) shows the built-in `live` control (`ControlId::kLive`, id 8) in the
+leading slot, after the volume slider. It is hidden for on-demand media, in an ad break and after the source is
+cleared. The machine keeps one extra fact, `Media::at_live_edge`, which the driver feeds from `LiveEdgeChanged` and
+the renderers read as `seek_bar.at_live_edge`.
+
+| State | Label key | Visible text |
+|-------|-----------|--------------|
+| At the live edge | `control.live` | `LIVE` |
+| Behind the live edge | `control.go_live` | `Go to live` |
+
+- Activating the control, through a pointer, `Enter` on the focused control or `Activate{id}`, sends the `SeekToLive`
+  intent. The machine emits `PlayerSeekToLive`, which the driver applies as `UiPlayer::SeekToLive()`, which calls
+  `Player::SeekToLive()`. The control is a plain button, so Tab traversal and TV focus reach it, and an on-demand
+  presentation drops the intent because the control is not enabled.
+- The driver reads `Player::is_at_live_edge()` into `PlayerSample::at_live_edge` and re-samples on the player's
+  `liveedgechange` event (`PlayerSignal::kLiveEdgeChange`), so the label follows the event.
+- The scrubber spans the seekable window the player reports. With `live.dvr.enabled` off the pipeline reports a window
+  that starts at the live position minus the allowance, so the scrubber offers no position behind it, and an empty
+  window disables the seek bar.
+- Next to the badge the time display shows the distance behind the edge as `time.behind_live{clock}` (`-0:42`) while
+  behind, and nothing at the edge, where the badge says it. The desktop layout reserves the width of the widest
+  distance so the control bar does not move as the distance changes.
+- The announcements `announce.live_edge` and `announce.behind_live_edge` are queued when the state changes during
+  playback, not while the source is loading.
+- The desktop renderer draws the dot with the accent colour at the edge and the secondary text colour behind it; the
+  web element sets `data-live-edge` on the button for the same purpose. Both draw the label text, so the colour is a
+  second cue and not the only one.
 
 ## Menu tree and pointer selection
 
@@ -362,7 +396,7 @@ serialiser are listed in [UI projection](ui-projection.md#tests).
 - **Behaviour tests** cover auto-hide, the spinner delay, the error panel, scrubbing and the seek preview, the
   playhead, frame coalescing, section versions, announcements, menus, ad mode, focus, custom controls, the keyboard
   map and presentation.
-- **Golden tests** replay a scripted scenario of intents, engine events and clock advances for each of 35 states and
+- **Golden tests** replay a scripted scenario of intents, engine events and clock advances for each of 40 states and
   compare the effects and the final snapshot, as JSON, with `test/umbra/ui/golden/<scenario>.json`. A missing golden
   is written and the test fails, so review and commit the new file. To change one on purpose, delete it and rerun.
   The `view_model` object is written by the production serialiser in `umbra/ui/view_model_json.h`, one member per
