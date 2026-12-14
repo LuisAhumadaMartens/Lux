@@ -6,6 +6,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -14,6 +15,7 @@
 #include "absl/time/time.h"
 #include "fake_network.h"
 #include "fake_port.h"
+#include "fake_url_player.h"
 #include "penumbra/interface/components.h"
 #include "penumbra/interface/decoded_frame.h"
 #include "penumbra/interface/media_time.h"
@@ -22,6 +24,8 @@
 #include "penumbra/interface/shared_bytes.h"
 #include "penumbra/interface/stream_info.h"
 #include "penumbra/interface/task_runner.h"
+#include "penumbra/interface/url_player.h"
+#include "penumbra/interface/url_player_types.h"
 #include "penumbra_conformance/conformance.h"
 #include "penumbra_conformance/port_harness.h"
 
@@ -33,6 +37,8 @@ using conformance::PortCase;
 using conformance::PortHarness;
 
 constexpr TimeDelta kModelledTruncationGuard = TimeDelta::FromMilliseconds(100);
+constexpr std::string_view kUrlPlayerClip = "fake://url-player/clip.m3u8";
+constexpr std::string_view kUrlPlayerMissing = "fake://url-player/missing.m3u8";
 
 class FakeHarness final : public PortHarness {
  public:
@@ -47,6 +53,35 @@ class FakeHarness final : public PortHarness {
     if (modelled) {
       port_.SetTruncationGuard(kModelledTruncationGuard);
     }
+    UrlPlayerCapabilities url_player = FullFakeUrlPlayerCapabilities();
+    if (faults.url_selects_without_feature) {
+      url_player.features.audio_selection = false;
+    }
+    port_.UrlPlayers().SetCapabilities(url_player);
+    port_.UrlPlayers().Serve(
+        std::string(kUrlPlayerClip),
+        {.duration = TimeDelta::FromSeconds(10),
+         .live = false,
+         .audio_tracks = {{.id = "audio-en",
+                           .label = "English",
+                           .language = "en",
+                           .descriptive = false,
+                           .selected = true},
+                          {.id = "audio-es",
+                           .label = "Spanish",
+                           .language = "es",
+                           .descriptive = false,
+                           .selected = false}},
+         .text_tracks = {{.id = "text-en",
+                          .label = "English",
+                          .language = "en",
+                          .descriptive = false,
+                          .selected = false}},
+         .video_width = 640,
+         .video_height = 360,
+         .buffer_ahead = TimeDelta::FromSeconds(4),
+         .access_point_interval = TimeDelta::FromSeconds(2),
+         .zero_date_unix_micros = 1'700'000'000'000'000});
   }
 
   Port& UnderTest() override { return port_; }
@@ -127,6 +162,27 @@ class FakeHarness final : public PortHarness {
 
   absl::Status InjectError(Player& player, const PortError& error) override {
     auto* fake = dynamic_cast<FakePlayer*>(&player);
+    return fake == nullptr ? NotFake() : fake->ReportError(error);
+  }
+
+  absl::StatusOr<conformance::UrlPlayerFixture> LoadUrlPlayerFixture()
+      override {
+    return conformance::UrlPlayerFixture{
+        .url = std::string(kUrlPlayerClip),
+        .unreachable_url = std::string(kUrlPlayerMissing),
+        .duration = MediaTime::FromSeconds(10),
+        .position_tolerance = TimeDelta::Zero()};
+  }
+
+  absl::Status AdvanceUrlPlayback(UrlPlayer& player,
+                                  absl::Duration elapsed) override {
+    auto* fake = dynamic_cast<FakeUrlPlayer*>(&player);
+    return fake == nullptr ? NotFake() : fake->Advance(elapsed);
+  }
+
+  absl::Status InjectUrlError(UrlPlayer& player,
+                              const PortError& error) override {
+    auto* fake = dynamic_cast<FakeUrlPlayer*>(&player);
     return fake == nullptr ? NotFake() : fake->ReportError(error);
   }
 
@@ -272,18 +328,26 @@ PortCase MakeCase(std::string name, FakeFaults faults, bool modelled = false) {
             return std::make_unique<FakeHarness>(std::move(control), faults,
                                                  modelled);
           },
-      .capabilities =
-          {Capability::kDataRequestHook, Capability::kErrorInjection,
-           Capability::kFragmentInput, Capability::kPunchOutOutput,
-           Capability::kTextureOutput, Capability::kComponents,
-           Capability::kDecoderVideoFixture, Capability::kDecoderAudioFixture,
-           Capability::kVsyncDrive, Capability::kAudioRenderDrive,
-           Capability::kHttpFixture, Capability::kTransportStep,
-           Capability::kByteStreamFixture, Capability::kByteStreamRangeFixture,
-           Capability::kByteStreamStep, Capability::kByteStreamErrorFixture,
-           Capability::kElementaryStreamFixture,
-           Capability::kElementaryStreamStep,
-           Capability::kElementaryStreamErrorFixture},
+      .capabilities = {Capability::kDataRequestHook,
+                       Capability::kErrorInjection,
+                       Capability::kFragmentInput,
+                       Capability::kPunchOutOutput,
+                       Capability::kTextureOutput,
+                       Capability::kComponents,
+                       Capability::kDecoderVideoFixture,
+                       Capability::kDecoderAudioFixture,
+                       Capability::kVsyncDrive,
+                       Capability::kAudioRenderDrive,
+                       Capability::kHttpFixture,
+                       Capability::kTransportStep,
+                       Capability::kByteStreamFixture,
+                       Capability::kByteStreamRangeFixture,
+                       Capability::kByteStreamStep,
+                       Capability::kByteStreamErrorFixture,
+                       Capability::kElementaryStreamFixture,
+                       Capability::kElementaryStreamStep,
+                       Capability::kElementaryStreamErrorFixture,
+                       Capability::kUrlPlayerFixture},
       .capability_query_budget = absl::Milliseconds(1)};
   if (modelled) {
     port_case.capabilities.insert(Capability::kPresentationFixture);
@@ -362,6 +426,14 @@ std::vector<PortCase> BrokenFakePortCases() {
                            {.evidence_take_unrecorded = true}, true));
   cases.push_back(MakeCase("broken_evidence_refusal_unpaired",
                            {.evidence_refusal_unpaired = true}, true));
+  cases.push_back(MakeCase("broken_url_ready_before_description",
+                           {.url_ready_before_description = true}));
+  cases.push_back(MakeCase("broken_url_presents_after_end",
+                           {.url_presents_after_end = true}));
+  cases.push_back(MakeCase("broken_url_stale_ticket_after_seek",
+                           {.url_stale_ticket_after_seek = true}));
+  cases.push_back(MakeCase("broken_url_selects_without_feature",
+                           {.url_selects_without_feature = true}));
   return cases;
 }
 
