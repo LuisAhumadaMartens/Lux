@@ -286,6 +286,29 @@ Lateness, as a percentage of the frame interval, beyond which a video frame is d
 \var int32_t penumbra::SyncSettings::audio_offset_ms
 User audio offset against video in milliseconds; a positive value delays audio. 0 by default.
 
+\enum penumbra::DisplayRateMatch
+Value of the setting `playback.display.rate_match`.
+
+\var penumbra::DisplayRateMatch::kOff
+The port makes no display-rate request.
+
+\var penumbra::DisplayRateMatch::kSeamless
+The port requests an exact multiple of the content frame rate only where the change does not blank the screen.
+
+\var penumbra::DisplayRateMatch::kAlways
+The port may also switch display modes in a way that blanks the screen.
+
+\struct penumbra::DisplaySettings
+Resolved display settings that a player applies from creation and that `Player::SetDisplaySettings` replaces later.
+
+The settings are a request: a port that cannot honour one keeps playing and reports the outcome with its display state.
+
+\var DisplayRateMatch penumbra::DisplaySettings::rate_match
+Display refresh-rate matching policy; DisplayRateMatch::kSeamless by default.
+
+\fn constexpr bool penumbra::DisplaySettings::operator==(const DisplaySettings&, const DisplaySettings&)
+Compares the rate-matching policy.
+
 \struct penumbra::TimeRange
 A span of presentation time with a start and an end.
 
@@ -335,6 +358,10 @@ Resolved decoder settings, which the reference player uses to order candidates a
 
 \var SyncSettings penumbra::PlayerConfig::sync
 Resolved synchronisation settings, which the reference player applies to its media clock and frame queue.
+
+\var DisplaySettings penumbra::PlayerConfig::display
+Resolved display settings when the player is created, which the reference player gives to its video sink before
+the sink starts. Later changes arrive through `Player::SetDisplaySettings`.
 
 \var bool penumbra::PlayerConfig::allow_preroll
 Whether Umbra may request decoded samples before playback becomes active.
