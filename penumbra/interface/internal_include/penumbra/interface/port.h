@@ -1,6 +1,8 @@
 #ifndef PENUMBRA_INTERFACE_PORT_H_
 #define PENUMBRA_INTERFACE_PORT_H_
 
+#include <cstdint>
+#include <optional>
 #include <string_view>
 
 #include "penumbra/interface/components.h"
@@ -12,6 +14,15 @@
 #include "penumbra/interface/task_runner.h"
 
 namespace penumbra {
+
+struct DeviceMemorySignals {
+  bool low_ram_device = false;
+  std::optional<std::uint64_t> total_memory_bytes;
+  std::optional<double> device_memory_gib;
+
+  friend bool operator==(const DeviceMemorySignals&,
+                         const DeviceMemorySignals&) = default;
+};
 
 class MemoryPressureObserver {
  public:
@@ -67,6 +78,9 @@ class Port : public PlayerFactory,
   }
   virtual absl::Status SetMemoryPressureObserver(
       std::shared_ptr<MemoryPressureObserver> observer) = 0;
+  [[nodiscard]] virtual DeviceMemorySignals GetDeviceMemorySignals() const {
+    return {};
+  }
 };
 
 }
