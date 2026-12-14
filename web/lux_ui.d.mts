@@ -75,6 +75,7 @@ export declare const LuxUiIntent: Readonly<{
   APP_BACKGROUNDED: 39;
   APP_FOREGROUNDED: 40;
   TOGGLE_CAPTIONS: 41;
+  SEEK_TO_LIVE: 42;
 }>;
 
 export type LuxUiIntentName = keyof typeof LuxUiIntent;
@@ -163,6 +164,7 @@ export interface LuxUiSeekBarSection {
   readonly duration_us: number;
   readonly duration_known: boolean;
   readonly live: boolean;
+  readonly at_live_edge: boolean;
   readonly window_us: readonly [number, number];
   readonly buffered_us: readonly (readonly [number, number])[];
   readonly scrub: { readonly fraction: number; readonly position_us: number } | null;

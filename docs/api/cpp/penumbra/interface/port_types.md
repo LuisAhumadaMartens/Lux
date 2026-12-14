@@ -24,6 +24,23 @@ The port returns decoded frames to Umbra for composition.
 \var penumbra::OutputMode::kPunchOut
 The port presents the video itself in a platform layer that Umbra positions with OutputBounds.
 
+\struct penumbra::OutputModes
+Set of output modes.
+
+\var bool penumbra::OutputModes::texture
+Whether the set holds OutputMode::kTexture.
+
+\var bool penumbra::OutputModes::punch_out
+Whether the set holds OutputMode::kPunchOut.
+
+\fn constexpr bool penumbra::OutputModes::Contains(OutputMode value) const
+Whether the set holds an output mode.
+\param value Output mode to look for.
+\return True when the set holds it.
+
+\fn constexpr bool penumbra::OutputModes::operator==(const OutputModes&, const OutputModes&)
+Compares both modes.
+
 \enum penumbra::InputMode
 How Umbra feeds a player, chosen for the whole player.
 
@@ -273,7 +290,8 @@ Description of the stream.
 Encryption scheme of the stream, or empty when it is clear.
 
 \var OutputMode penumbra::StreamConfig::output_mode
-Presentation mode of a video stream; OutputMode::kTexture by default.
+Presentation mode of a video stream; OutputMode::kTexture by default. It equals PlayerConfig::output_mode when that
+is set.
 
 \struct penumbra::SyncSettings
 Resolved audio and video synchronisation settings that a player applies from creation.
@@ -374,6 +392,10 @@ Configurations of the player's streams, each with a distinct track.
 \var InputMode penumbra::PlayerConfig::input_mode
 Whether the player receives samples or fragments.
 
+\var std::optional<OutputMode> penumbra::PlayerConfig::output_mode
+Output mode that Umbra committed for the load, if any. A port presents every audio and video stream of the player
+through it, or fails the creation with `kUnimplemented`. When it is empty the port chooses.
+
 \var std::optional<VideoCeiling> penumbra::PlayerConfig::video_ceiling
 Largest video that will be requested, if known.
 
@@ -467,7 +489,11 @@ Whether playback is expected to be smooth.
 Whether decoding is expected to be power-efficient.
 
 \var OutputMode penumbra::DecodingCapability::preferred_output_mode
-Output mode that the port prefers for the stream.
+Output mode that the port would choose for the stream on its own.
+
+\var OutputModes penumbra::DecodingCapability::output_modes
+Every output mode that can present the stream. A supported answer includes preferred_output_mode. Umbra reads an
+answer that names no mode as the preferred mode alone.
 
 \var bool penumbra::DecodingCapability::accepts_fragments
 Whether the port accepts the stream as passed-through fragments.

@@ -329,6 +329,101 @@ TEST_F(SourceRouterTest, AnOpenThatTimesOutKeepsTheTimeoutCode) {
   environment_.RunUntilIdle();
 }
 
+std::string EveryField(const base::ErrorDetail& detail) {
+  std::string text;
+  for (const base::ErrorDetail* current = &detail; current != nullptr;
+       current = current->cause.get()) {
+    for (const auto& [key, value] : current->context) {
+      text += key;
+      text += "=";
+      text += value;
+      text += ";";
+    }
+  }
+  return text;
+}
+
+TEST_F(SourceRouterTest, ASrtPassphraseNeverReachesTheProviderUrl) {
+  provider_ = std::make_shared<source::test::FakeStreamProvider>(
+      std::vector<uint8_t>(8, 0), false, false, 4096);
+  provider_->SetSchemes({"srt"});
+  transport_ = std::make_shared<source::test::FakeHttpTransport>();
+  auto registry = std::make_shared<source::SchemeRegistry>();
+  ASSERT_TRUE(registry->RegisterByteStream(provider_).ok());
+  auto resolver = std::make_shared<source::SourceResolver>(registry, redactor_);
+  auto create = CreateSourceResolver(resolver, runner_, transport_, redactor_);
+  auto routed = create(
+      "srt://media.test:9000?latency=250&passphrase=correct-horse-battery",
+      nullptr, DefaultTextOptions(), {}, false, {},
+      manifest::kDefaultDashMpdMaxBytes, {});
+  ASSERT_NE(routed, nullptr);
+  auto sink = std::make_shared<RecordingSink>();
+  ASSERT_TRUE(runner_->PostTask([&] { routed->Open(sink); }));
+  environment_.RunUntilIdle();
+  ASSERT_EQ(provider_->Streams().size(), 1U);
+  const penumbra::ByteStreamRequest& request =
+      provider_->Streams().front()->request;
+  EXPECT_EQ(request.url, "srt://media.test:9000");
+  ASSERT_TRUE(request.credential.has_value());
+  EXPECT_EQ(request.credential->password, "correct-horse-battery");
+  ASSERT_TRUE(runner_->PostTask([&] { routed->Close(); }));
+  environment_.RunUntilIdle();
+}
+
+TEST_F(SourceRouterTest, AFailedProtocolOpenNeverEchoesCredentials) {
+  struct Case {
+    std::string url;
+    std::string scheme;
+    std::string provider_message;
+    std::vector<std::string> secrets;
+  };
+  const std::vector<Case> cases = {
+      {"srt://media.test:9000?passphrase=correct-horse-battery&streamid=cam7",
+       "srt",
+       "handshake rejected for "
+       "srt://media.test:9000?passphrase=correct-horse-battery",
+       {"correct-horse-battery"}},
+      {"rtmp://operator:hunter2@live.test/app/key?token=SECRETTOKEN",
+       "rtmp",
+       "connect failed for rtmp://operator:hunter2@live.test/app/key?"
+       "token=SECRETTOKEN",
+       {"hunter2", "SECRETTOKEN"}},
+      {"rtsp://admin:s3cret-pw@cam.test:554/live",
+       "rtsp",
+       "describe failed, Authorization: Basic YWRtaW46czNjcmV0LXB3 "
+       "password=s3cret-pw",
+       {"s3cret-pw", "YWRtaW46czNjcmV0LXB3"}}};
+  for (const Case& test : cases) {
+    provider_ = std::make_shared<source::test::FakeStreamProvider>(
+        std::vector<uint8_t>(8, 0), false, false, 4096);
+    provider_->SetSchemes({test.scheme});
+    provider_->FailOpenWith(absl::UnavailableError(test.provider_message));
+    transport_ = std::make_shared<source::test::FakeHttpTransport>();
+    auto registry = std::make_shared<source::SchemeRegistry>();
+    ASSERT_TRUE(registry->RegisterByteStream(provider_).ok());
+    auto resolver =
+        std::make_shared<source::SourceResolver>(registry, redactor_);
+    auto create =
+        CreateSourceResolver(resolver, runner_, transport_, redactor_);
+    auto routed = create(test.url, nullptr, DefaultTextOptions(), {}, false, {},
+                         manifest::kDefaultDashMpdMaxBytes, {});
+    ASSERT_NE(routed, nullptr) << test.url;
+    auto sink = std::make_shared<RecordingSink>();
+    ASSERT_TRUE(runner_->PostTask([&] { routed->Open(sink); }));
+    environment_.RunUntilIdle();
+    provider_->StepAll();
+    environment_.RunUntilIdle();
+    ASSERT_TRUE(sink->error.has_value()) << test.url;
+    const std::string everything = EveryField(*sink->error);
+    for (const std::string& secret : test.secrets) {
+      EXPECT_EQ(everything.find(secret), std::string::npos)
+          << test.url << " leaked " << secret << " in " << everything;
+    }
+    ASSERT_TRUE(runner_->PostTask([&] { routed->Close(); }));
+    environment_.RunUntilIdle();
+  }
+}
+
 TEST_F(SourceRouterTest, RoutesHlsManifestToAdaptiveFetching) {
   VerifyAdaptiveRoute("apple_low_latency_media.m3u8",
                       "fake://example.test/playlist.m3u8");

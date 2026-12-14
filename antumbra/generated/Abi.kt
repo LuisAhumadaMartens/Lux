@@ -184,6 +184,7 @@ enum class LuxUiIntent(val value: UInt) {
   AppBackgrounded(39u),
   AppForegrounded(40u),
   ToggleCaptions(41u),
+  SeekToLive(42u),
 }
 
 sealed interface LuxEvent {

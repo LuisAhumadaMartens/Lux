@@ -430,14 +430,38 @@ test("a second finger leaves the first finger in control of a phone seek drag", 
   });
 });
 
-test("a live stream shows the live label and the value text from the machine", async () => {
+test("a live stream behind the edge shows the distance and a go-to-live badge that activates", async () => {
   const sections = {
-    live: true, position: 95_000_000, duration: 100_000_000,
+    live: true, atLiveEdge: false, position: 95_000_000, duration: 100_000_000,
     seekText: { key: "value.live", args: { behind_s: 5 } },
   };
   await withPlayer({}, { settings: defaults, state: { duration: Number.POSITIVE_INFINITY }, sections }, async (page) => {
-    assert.equal(await text(page, "[part=time]"), "LIVE");
+    assert.equal(await text(page, "[part=time]"), "-0:05");
     assert.equal(await page.getByRole("slider", { name: "Seek" }).getAttribute("aria-valuetext"), "Live, 5 seconds behind");
+    const badge = page.getByRole("button", { name: "Go to live" });
+    assert.equal(await badge.getAttribute("data-live-edge"), "false");
+    assert.equal(await badge.textContent(), "Go to live");
+    await badge.click();
+    assert.deepEqual(await intents(page), [["ACTIVATE", { argument: 8 }]]);
+  });
+});
+
+test("a live stream at the edge shows a LIVE badge and no distance", async () => {
+  const sections = { live: true, atLiveEdge: true, position: 100_000_000, duration: 100_000_000 };
+  await withPlayer({}, { settings: defaults, state: { duration: Number.POSITIVE_INFINITY }, sections }, async (page) => {
+    assert.equal(await text(page, "[part=time]"), "");
+    const badge = page.getByRole("button", { name: "LIVE" });
+    assert.equal(await badge.getAttribute("data-live-edge"), "true");
+    assert.equal(await badge.textContent(), "LIVE");
+    await badge.focus();
+    await page.keyboard.press("Enter");
+    assert.deepEqual((await intents(page)).at(-1), ["ACTIVATE", { argument: 8 }]);
+  });
+});
+
+test("on-demand media has no live badge", async () => {
+  await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
+    assert.equal(await page.locator("lux-player [part~=live-button]").evaluate((node) => node.hidden), true);
   });
 });
 

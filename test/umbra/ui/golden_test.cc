@@ -282,10 +282,30 @@ void Live(Harness& harness) {
   harness.Send(LoadStarted{});
   harness.Send(DurationChanged{.duration_us = 0, .live = true});
   harness.Send(SeekableChanged{.start_us = 100'000'000, .end_us = 160'000'000});
+  harness.Send(LiveEdgeChanged{.at_live_edge = true});
   harness.Send(CanPlay{});
   harness.Send(TogglePlay{});
   harness.Send(PlaybackStarted{});
   harness.AdvanceMillis(1000);
+}
+
+void LiveBehindTheEdge(Harness& harness) {
+  Live(harness);
+  harness.Send(LiveEdgeChanged{.at_live_edge = false});
+  harness.Send(SeekToFraction{.fraction = 0.5});
+  harness.Send(Seeked{.position_us = 130'000'000});
+}
+
+void LiveSeekToLive(Harness& harness) {
+  LiveBehindTheEdge(harness);
+  harness.Send(Activate{.id = ControlId::kLive});
+  harness.Send(Seeked{.position_us = 160'000'000});
+  harness.Send(LiveEdgeChanged{.at_live_edge = true});
+}
+
+void LiveBadgeFocused(Harness& harness) {
+  LiveBehindTheEdge(harness);
+  harness.Send(FocusControl{.id = ControlId::kLive});
 }
 
 void CustomControlRegistered(Harness& harness) {
@@ -367,6 +387,9 @@ const std::vector<Scenario>& Scenarios() {
       {"tv_focus_volume", WithLayout(Layout::kTv, false), TvFocus},
       {"tv_focus_seek_bar", WithLayout(Layout::kTv, false), TvSeekBarFocus},
       {"live", {}, Live},
+      {"live_behind_the_edge", {}, LiveBehindTheEdge},
+      {"live_seek_to_live", {}, LiveSeekToLive},
+      {"live_badge_focused", {}, LiveBadgeFocused},
       {"custom_control", {}, CustomControlRegistered},
       {"muted_low_volume", {}, MutedLowVolume},
       {"seek_effects", {}, SeekEffects},
@@ -401,13 +424,13 @@ TEST_P(GoldenTest, ViewModelAndEffectsMatchTheRecordedOutput) {
 }
 
 INSTANTIATE_TEST_SUITE_P(Scenarios, GoldenTest,
-                         testing::Range<std::size_t>(0, 37),
+                         testing::Range<std::size_t>(0, 40),
                          [](const testing::TestParamInfo<std::size_t>& info) {
                            return Scenarios()[info.param].name;
                          });
 
 TEST(GoldenScenarios, CoverEveryRecordedScenario) {
-  EXPECT_EQ(Scenarios().size(), 37U);
+  EXPECT_EQ(Scenarios().size(), 40U);
 }
 
 }

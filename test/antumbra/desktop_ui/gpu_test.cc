@@ -363,6 +363,18 @@ TEST_P(DesktopUiGoldenTest, ControlsHidden) {
 
 TEST_P(DesktopUiGoldenTest, FocusRing) { RunGolden("focus", testing::Focused); }
 
+TEST_P(DesktopUiGoldenTest, LiveBadgeAtTheEdge) {
+  RunGolden("live_at_edge", testing::LiveAtEdge);
+}
+
+TEST_P(DesktopUiGoldenTest, LiveBadgeBehindTheEdge) {
+  RunGolden("live_behind", testing::LiveBehind);
+}
+
+TEST_P(DesktopUiGoldenTest, LiveBadgeFocusedBehindTheEdge) {
+  RunGolden("live_behind_focused", testing::LiveBehindFocused);
+}
+
 TEST_P(DesktopUiGoldenTest, SettingsMenu) {
   RunGolden("menu", testing::MenuOpened);
 }
@@ -769,6 +781,28 @@ TEST_P(DesktopUiInputTest, MouseClickOnPlayPauseSendsPause) {
   Send(MouseButton(SDL_EVENT_MOUSE_BUTTON_DOWN, centre.x, centre.y));
   Send(MouseButton(SDL_EVENT_MOUSE_BUTTON_UP, centre.x, centre.y));
   EXPECT_EQ(CountCalls(Calls(), "pause"), 1U);
+}
+
+TEST_P(DesktopUiInputTest, MouseClickOnTheLiveBadgeSeeksToLive) {
+  SetUpRig();
+  if (rig_ == nullptr) {
+    return;
+  }
+  rig_->harness.Send(
+      umbra::ui::DurationChanged{.duration_us = 0, .live = true});
+  rig_->harness.Send(
+      umbra::ui::SeekableChanged{.start_us = 0, .end_us = 600'000'000});
+  rig_->harness.Send(umbra::ui::LiveEdgeChanged{.at_live_edge = false});
+  static_cast<void>(rig_->Render());
+  const ControlLayout* live =
+      rig_->ui->GetLayout().Find(umbra::ui::ControlId::kLive);
+  ASSERT_NE(live, nullptr);
+  ASSERT_TRUE(live->label.has_value());
+  const Point centre = live->hit.Centre();
+  Send(MouseMotion(centre.x, centre.y));
+  Send(MouseButton(SDL_EVENT_MOUSE_BUTTON_DOWN, centre.x, centre.y));
+  Send(MouseButton(SDL_EVENT_MOUSE_BUTTON_UP, centre.x, centre.y));
+  EXPECT_EQ(CountCalls(Calls(), "seek_to_live"), 1U);
 }
 
 TEST_P(DesktopUiInputTest, MouseRequestsSkipOnlyAfterItBecomesAvailable) {

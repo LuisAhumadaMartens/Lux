@@ -41,6 +41,16 @@
         "ru": "Реклама"
       }
     },
+    "announce.behind_live_edge": {
+      "arguments": {},
+      "description": "Announcement spoken when playback falls behind the live edge.",
+      "locales": {
+        "ar-XB": "[Behind live]",
+        "en": "Behind live",
+        "en-XA": "[Béhíñd lívé ~~~]",
+        "ru": "Отставание от прямого эфира"
+      }
+    },
     "announce.error": {
       "arguments": {
         "code": "number"
@@ -51,6 +61,16 @@
         "en": "Playback error {code}",
         "en-XA": "[Pláýbáçk érrór {code} ~~~]",
         "ru": "Ошибка воспроизведения {code}"
+      }
+    },
+    "announce.live_edge": {
+      "arguments": {},
+      "description": "Announcement spoken when playback reaches the live edge.",
+      "locales": {
+        "ar-XB": "[Live]",
+        "en": "Live",
+        "en-XA": "[Lívé ~~~]",
+        "ru": "В прямом эфире"
       }
     },
     "announce.pause": {
@@ -93,6 +113,26 @@
         "en": "Full screen",
         "en-XA": "[Fúll sçrééñ ~~~]",
         "ru": "На весь экран"
+      }
+    },
+    "control.go_live": {
+      "arguments": {},
+      "description": "Accessible label and visible text of the live badge while playback is behind the live edge; activating it returns to the live edge.",
+      "locales": {
+        "ar-XB": "[Go to live]",
+        "en": "Go to live",
+        "en-XA": "[Gó tó lívé ~~~]",
+        "ru": "Перейти в эфир"
+      }
+    },
+    "control.live": {
+      "arguments": {},
+      "description": "Accessible label and visible text of the live badge while playback is at the live edge.",
+      "locales": {
+        "ar-XB": "[LIVE]",
+        "en": "LIVE",
+        "en-XA": "[LÍVÉ ~~~]",
+        "ru": "В ЭФИРЕ"
       }
     },
     "control.mute": {
@@ -270,14 +310,16 @@
         "ru": "Обычная"
       }
     },
-    "time.live": {
-      "arguments": {},
-      "description": "Short label shown when the media timeline is live.",
+    "time.behind_live": {
+      "arguments": {
+        "clock": "string"
+      },
+      "description": "Distance behind the live edge shown beside the live badge, as a clock value with a leading minus sign.",
       "locales": {
-        "ar-XB": "[LIVE]",
-        "en": "LIVE",
-        "en-XA": "[LÍVÉ ~~~]",
-        "ru": "В ЭФИРЕ"
+        "ar-XB": "[-{clock}]",
+        "en": "-{clock}",
+        "en-XA": "[-{clock} ~~~]",
+        "ru": "-{clock}"
       }
     },
     "value.live": {

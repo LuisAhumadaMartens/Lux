@@ -82,6 +82,10 @@ LiveTimeline Timeline(std::int64_t start_s, std::int64_t edge_s,
   return {.window_start = MediaTime::FromSeconds(start_s),
           .edge = MediaTime::FromSeconds(edge_s),
           .target_latency = TimeDelta::FromSeconds(target_s),
+          .min_latency = TimeDelta::FromSeconds(3),
+          .max_latency = TimeDelta::FromSeconds(12),
+          .min_rate = 0.97,
+          .max_rate = 1.03,
           .edge_step = TimeDelta::FromSeconds(step_s),
           .segment_duration = TimeDelta::FromSeconds(step_s)};
 }
@@ -136,6 +140,46 @@ TEST(LiveTimelineTest, HlsUsesThePlaylistWindowAndThreeTargetDurations) {
   EXPECT_EQ(timeline->edge_step, TimeDelta::FromSeconds(4));
   EXPECT_EQ(timeline->segment_duration, TimeDelta::FromSeconds(4));
   EXPECT_EQ(LivePosition(*timeline), MediaTime::FromSeconds(88));
+}
+
+TEST(LiveTimelineTest, HlsCarriesTheLatencyBandAndTheCatchUpRateBand) {
+  const std::optional<LiveTimeline> timeline =
+      HlsLiveTimeline(HlsLive(40, 100), Defaults());
+  ASSERT_TRUE(timeline.has_value());
+  EXPECT_EQ(timeline->min_latency, TimeDelta::FromSeconds(2));
+  EXPECT_EQ(timeline->max_latency, TimeDelta::FromSeconds(12));
+  EXPECT_DOUBLE_EQ(timeline->min_rate, 0.97);
+  EXPECT_DOUBLE_EQ(timeline->max_rate, 1.03);
+}
+
+TEST(LiveTimelineTest, WithoutSettingsTheBandWidensAroundTheTarget) {
+  const std::optional<LiveTimeline> timeline =
+      HlsLiveTimeline(HlsLive(40, 100), std::nullopt);
+  ASSERT_TRUE(timeline.has_value());
+  EXPECT_EQ(timeline->target_latency, TimeDelta::FromSeconds(12));
+  EXPECT_EQ(timeline->min_latency, TimeDelta::FromSeconds(2));
+  EXPECT_EQ(timeline->max_latency, TimeDelta::FromSeconds(12));
+  EXPECT_DOUBLE_EQ(timeline->min_rate, 0.97);
+  EXPECT_DOUBLE_EQ(timeline->max_rate, 1.03);
+}
+
+TEST(LiveTimelineTest, AServiceDescriptionNarrowsTheBandsOfTheTimeline) {
+  manifest::Presentation presentation = HlsLive(40, 100);
+  presentation.live->service_description = manifest::LiveServiceDescription{
+      .latency_target = TimeDelta::FromMilliseconds(3200),
+      .latency_min = TimeDelta::FromMilliseconds(2500),
+      .latency_max = TimeDelta::FromMilliseconds(8000),
+      .latency_reference_id = std::nullopt,
+      .playback_rate_min = 0.98,
+      .playback_rate_max = 1.02};
+  const std::optional<LiveTimeline> timeline =
+      HlsLiveTimeline(presentation, Defaults());
+  ASSERT_TRUE(timeline.has_value());
+  EXPECT_EQ(timeline->target_latency, TimeDelta::FromMilliseconds(3200));
+  EXPECT_EQ(timeline->min_latency, TimeDelta::FromMilliseconds(2500));
+  EXPECT_EQ(timeline->max_latency, TimeDelta::FromMilliseconds(8000));
+  EXPECT_DOUBLE_EQ(timeline->min_rate, 0.98);
+  EXPECT_DOUBLE_EQ(timeline->max_rate, 1.02);
 }
 
 TEST(LiveTimelineTest, HlsStartsAtHoldBackFromThePlaylistEnd) {

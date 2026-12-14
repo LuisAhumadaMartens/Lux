@@ -42,10 +42,10 @@ depends on both `umbra::ui` and `umbra::player`. Both are built when `LUX_BUILD_
 `UiPlayer` is the player as the UI needs it.
 
 - **Commands:** `Play`, `Pause`, `Seek(position, precise)`, `SetVolume`, `SetMuted`, `SelectAudio`,
-  `SelectQuality`, `SelectAutomaticQuality`, `SelectText`, `HideText` and `SetRate`. A precise seek is `currentTime`;
+  `SelectQuality`, `SelectAutomaticQuality`, `SelectText`, `HideText`, `SetRate` and `SeekToLive`. A precise seek is `currentTime`;
   the other is `fastSeek`.
 - **State:** `Sample()` returns a `PlayerSample`: whether a source is set, whether playback can start, paused,
-  ended, seeking, the position, the duration and whether it is known or live, the seekable window, the buffered
+  ended, seeking, the position, the duration and whether it is known or live, whether a live presentation is at its live edge, the seekable window, the buffered
   ranges, volume, muted, rate, resample ratio and the catalogue code of the current error. `Tracks()` returns the
   audio and quality options, the subtitle and caption options (identifier, label, language, kind and whether it
   is showing) and the current playback rate.
@@ -72,6 +72,7 @@ The driver turns a signal into engine events for the machine.
 | `kSeeked` | `Seeked{position}` |
 | `kTimeUpdate` | Changed ranges, then `TimeUpdate{position, anchor}` with the machine's clock as the anchor |
 | `kDurationChange`, `kVolumeChange` | Changed media events |
+| `kLiveEdgeChange` | Changed media events, which include `LiveEdgeChanged{at_live_edge}` for a live presentation |
 | `kRateChange` | Changed media events, then `SetMenu` when the speed selection moved |
 | `kProgress` | Changed ranges |
 | `kEnded` | `PlaybackEnded` |
@@ -79,7 +80,7 @@ The driver turns a signal into engine events for the machine.
 | `kTracksChanged` | `SetMenu`, when the menu differs |
 | `kPlayRejected` | `PlayRejected` |
 
-The **media events** are `DurationChanged` (only once the duration is known), `VolumeChanged` and `RateChanged`.
+The **media events** are `DurationChanged` (only once the duration is known), `LiveEdgeChanged` (only for a live presentation), `VolumeChanged` and `RateChanged`.
 The **ranges** are `SeekableChanged` and `BufferedChanged`. The driver remembers what it last sent and sends an
 event only when the value differs, so a `timeupdate` with unchanged ranges reduces one input, not three.
 
@@ -96,6 +97,7 @@ loading until its `playing` event arrives.
 | Effect | Route |
 | --- | --- |
 | `PlayerPlay`, `PlayerPause`, `PlayerSeek`, `PlayerSetVolume`, `PlayerSetMuted` | Called on the `UiPlayer` |
+| `PlayerSeekToLive` | Called as `UiPlayer::SeekToLive()`, which the adapter forwards to `Player::SeekToLive()`; the result is ignored because the next `liveedgechange` carries the outcome |
 | `PlayerToggleCaptions` | The driver hides the showing caption track, or shows the one shown last, or the first; then the menu is rebuilt |
 | `StartTimer{kind, generation, delay}` | Posted as a delayed task that dispatches `TimerFired{kind, generation}` |
 | `MenuChoice` with `audio:<id>`, `quality:track:<id>`, `quality:auto`, `captions:track:<id>`, `captions:off` or `speed:<rate>` | Called on the `UiPlayer`, then the menu is rebuilt |
@@ -240,7 +242,7 @@ value that is not finite or an unknown kind returns `LUX_STATUS_INVALID_ARGUMENT
 | `OPEN_MENU`, `MENU_BACK`, `MENU_ACTIVATE` | — | — |
 | `MENU_PICK` | Index in the open menu level, 0 or more | — |
 | `SKIP_AD` | — | — |
-| `ENTER_PIP`, `EXIT_PIP`, `TOGGLE_PIP`, `CANCEL_PIP`, `APP_BACKGROUNDED`, `APP_FOREGROUNDED`, `TOGGLE_CAPTIONS` | — | — |
+| `ENTER_PIP`, `EXIT_PIP`, `TOGGLE_PIP`, `CANCEL_PIP`, `APP_BACKGROUNDED`, `APP_FOREGROUNDED`, `TOGGLE_CAPTIONS`, `SEEK_TO_LIVE` | — | — |
 
 The kinds are numbered in the order of the `Intent` variant, and a static assertion ties the last one to the
 variant's size. The machine clamps fractions and volumes and ignores an intent its state does not allow, so a
@@ -365,7 +367,7 @@ the argument `text`.
 
 ### `seek_bar`
 
-`playhead` (`{position_us, rate, anchor_us}`), `duration_us`, `duration_known`, `live`, `window_us` (`[start, end]`),
+`playhead` (`{position_us, rate, anchor_us}`), `duration_us`, `duration_known`, `live`, `at_live_edge`, `window_us` (`[start, end]`),
 `buffered_us` (a list of `[start, end]`) and `scrub` (`null` or `{fraction, position_us}`).
 
 ### `focus`
@@ -444,7 +446,7 @@ Each cue has:
 | `placement` | `flow` for cues that avoid each other, or `fixed` for a positioned ASS cue that stays where its author put it |
 | `box` | `{horizontal, vertical}`, two axis placements, below |
 | `fade_in_us`, `fade_out_us` | Fade durations, 0 when none |
-| `runs` | The styled runs: `{text, voice, language, classes, bold, italic, underline, font_family, font_size, colour}`, where `font_size` is in CSS pixels or 0 for the default and `colour` is `#rrggbbaa` or `null` |
+| `runs` | The styled runs: `{text, voice, language, classes, bold, italic, underline, font_family, font_size, colour, background}`, where `font_size` is in CSS pixels or 0 for the default, `colour` is `#rrggbbaa` or `null`, and `background` is the author's `#rrggbbaa` run background or `null` when the author set none |
 | `ruby` | The ruby annotation or `null` |
 
 An axis placement is `{from, anchor, unit, offset, extent}`. The box edge or point named by `anchor` (`start`,

@@ -37,10 +37,49 @@ def presenter_timing_is_recorded(capture):
         return False
 
 
+FRAMES_PER_SECOND = 25
+CAPTION_SECONDS = 0.5
+CAPTION_LINES = (10, 30, 50, 70)
+
+
+def timestamp(seconds):
+    whole = int(seconds)
+    return (f"{whole // 3600:02d}:{whole % 3600 // 60:02d}:"
+            f"{whole % 60 + seconds - whole:06.3f}")
+
+
+def captions_webvtt(duration):
+    lines = ["WEBVTT", ""]
+    count = int(duration / CAPTION_SECONDS)
+    for index in range(count):
+        start = index * CAPTION_SECONDS
+        lines += [
+            f"{timestamp(start)} --> {timestamp(start + CAPTION_SECONDS)} "
+            f"line:{CAPTION_LINES[index % len(CAPTION_LINES)]}% size:40%",
+            f"Cue {index}",
+            "",
+        ]
+    return "\n".join(lines)
+
+
+def captions_cost_no_frames(capture, duration):
+    try:
+        metadata = capture["metadata"]
+        return (
+            metadata["caption_cues"] > 0
+            and metadata["presenter_frames"] == len(capture["frames"])
+            == duration * FRAMES_PER_SECOND
+        )
+    except (KeyError, TypeError):
+        return False
+
+
 def main():
     parser = argparse.ArgumentParser(description="Capture and check desktop A/V sync")
     parser.add_argument("--container", choices=("mp4", "ts"), default="mp4")
     parser.add_argument("--long", action="store_true", help="Check a ten-minute clip")
+    parser.add_argument("--captions", action="store_true",
+                        help="Render WebVTT captions over the video and require every frame")
     parser.add_argument("--output-dir", type=pathlib.Path,
                         help="Keep the capture and reports in a new directory")
     parser.add_argument("runner")
@@ -49,6 +88,8 @@ def main():
     args = parser.parse_intermixed_args()
     if args.long and args.rate not in ("0.5", "2.0"):
         parser.error("--long requires a playback rate of 0.5 or 2.0")
+    if args.captions and (args.long or args.rate is not None):
+        parser.error("--captions runs at 1.0x on the short clip")
     if shutil.which("ffmpeg") is None:
         print("SKIP: ffmpeg is unavailable for A/V capture generation")
         return 77
@@ -77,6 +118,9 @@ def main():
         if result != 0:
             return result
         invocation = [runner]
+        if args.captions:
+            (root / "captions.vtt").write_text(captions_webvtt(duration), encoding="utf-8")
+            invocation += ["--captions", "captions.vtt"]
         if rate is not None:
             invocation += ["--rate", rate]
         if args.long:
@@ -89,6 +133,10 @@ def main():
         observations = json.loads(capture.read_text(encoding="utf-8"))
         if not presenter_timing_is_recorded(observations):
             print("the capture lacks valid presenter timings", file=sys.stderr)
+            return 1
+        if args.captions and not captions_cost_no_frames(observations, duration):
+            print("captions cost presented frames or the capture lacks their metadata",
+                  file=sys.stderr)
             return 1
         if container == "ts" and not opening_flash_is_captured(observations["frames"]):
             print("the capture lacks the opening flash of the clip", file=sys.stderr)

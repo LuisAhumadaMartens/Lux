@@ -54,6 +54,7 @@ SeekBarSection SeekBarOf(const UiState& state) {
   section.duration_us = media.duration_us;
   section.duration_known = media.duration_known;
   section.live = media.live;
+  section.at_live_edge = media.at_live_edge;
   section.window_start_us = media.window_start_us;
   section.window_end_us = media.window_end_us;
   section.buffered = media.buffered;

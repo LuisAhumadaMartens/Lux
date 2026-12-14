@@ -18,6 +18,19 @@ namespace penumbra {
 using SeekTicket = uint64_t;
 
 enum class OutputMode { kTexture, kPunchOut };
+
+struct OutputModes {
+  bool texture = false;
+  bool punch_out = false;
+
+  [[nodiscard]] constexpr bool Contains(OutputMode value) const {
+    return value == OutputMode::kTexture ? texture : punch_out;
+  }
+
+  friend constexpr bool operator==(const OutputModes&,
+                                   const OutputModes&) = default;
+};
+
 enum class InputMode { kSamples, kFragments };
 enum class PlayerState { kReady, kPresenting, kEndOfStream, kStarved };
 enum class RecoveryHint { kTransient, kRecreate, kFatal };
@@ -145,6 +158,7 @@ struct PlayerConfig {
   SeekTicket initial_ticket = 1;
   std::vector<StreamConfig> streams;
   InputMode input_mode = InputMode::kSamples;
+  std::optional<OutputMode> output_mode;
   std::optional<VideoCeiling> video_ceiling;
   DecoderSettings decoder;
   SyncSettings sync;
@@ -180,6 +194,7 @@ struct DecodingCapability {
   bool smooth = false;
   bool power_efficient = false;
   OutputMode preferred_output_mode = OutputMode::kTexture;
+  OutputModes output_modes = {};
   bool accepts_fragments = false;
 };
 

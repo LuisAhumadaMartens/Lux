@@ -1,0 +1,6 @@
+at 0.000000
+paragraph "" h ltr
+align start
+text --- bg 50008000 "The background is green with 50% opacity. "
+text --- ff008000 bg 50008000 "This text is 100% green."
+at 10.000000

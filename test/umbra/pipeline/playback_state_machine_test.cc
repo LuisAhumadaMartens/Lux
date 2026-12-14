@@ -419,6 +419,10 @@ class MachineTest : public ::testing::Test {
     return {.window_start = MediaTime::FromSeconds(start_s),
             .edge = MediaTime::FromSeconds(edge_s),
             .target_latency = penumbra::TimeDelta::FromSeconds(6),
+            .min_latency = penumbra::TimeDelta::FromSeconds(3),
+            .max_latency = penumbra::TimeDelta::FromSeconds(12),
+            .min_rate = 0.97,
+            .max_rate = 1.03,
             .edge_step = penumbra::TimeDelta::FromSeconds(2),
             .segment_duration = penumbra::TimeDelta::FromSeconds(2)};
   }
@@ -1822,6 +1826,24 @@ TEST_F(MachineTest, ThePlayerIsCreatedWithTheDisplaySettings) {
   EXPECT_EQ(Fake()->Config().display.rate_match,
             penumbra::DisplayRateMatch::kOff);
   EXPECT_TRUE(Fake()->DisplayUpdates().empty());
+}
+
+TEST_F(MachineTest, ThePlayerIsCreatedWithTheCommittedOutputMode) {
+  Create();
+  Load();
+  Open();
+  EXPECT_FALSE(Fake()->Config().output_mode.has_value());
+}
+
+TEST_F(MachineTest, ARecreatedPlayerKeepsTheCommittedOutputMode) {
+  Create();
+  Load();
+  source_->description.output_mode = penumbra::OutputMode::kPunchOut;
+  Open();
+  EXPECT_EQ(Fake()->Config().output_mode, penumbra::OutputMode::kPunchOut);
+  Do([this] { ReportRecreate(Fake()); });
+  EXPECT_EQ(port_.PlayersCreated(), 2);
+  EXPECT_EQ(Fake()->Config().output_mode, penumbra::OutputMode::kPunchOut);
 }
 
 TEST_F(MachineTest, DisplaySettingChangesReachAnOpenPlayerOnce) {
@@ -5344,6 +5366,230 @@ TEST_F(MachineTest, ANewLoadClearsTheLiveState) {
     EXPECT_FALSE(machine_->LiveLatency().has_value());
     EXPECT_EQ(machine_->CurrentTime(), MediaTime::Zero());
   });
+}
+
+class LiveCatchUpTest : public MachineTest {
+ protected:
+  LiveCatchUpTest() { config_.clock = &env_.clock(); }
+
+  void ToLivePlayingAt(int64_t position_ms) {
+    LoadLive();
+    source_->description.start_position =
+        MediaTime::FromMilliseconds(position_ms);
+    source_->first_sample_ms = position_ms;
+    Open();
+    Preroll();
+    Pull();
+    StartPlayback();
+    PortState(PlayerState::kPresenting);
+    SetMediaTime(position_ms);
+    Tick();
+    Pull();
+  }
+
+  double PortRate() { return Fake()->Rates().back(); }
+
+  double CatchUpRate() {
+    double rate = 0.0;
+    Do([this, &rate] { rate = machine_->GetLiveCatchUpRate(); });
+    return rate;
+  }
+
+  double AppRate() {
+    double rate = 0.0;
+    Do([this, &rate] { rate = machine_->GetPlaybackRate(); });
+    return rate;
+  }
+
+  void Advance(int64_t ms) {
+    SetMediaTime(media_ms_ +
+                 static_cast<int64_t>(static_cast<double>(ms) * PortRate()));
+    env_.FastForwardBy(absl::Milliseconds(ms));
+  }
+};
+
+TEST_F(LiveCatchUpTest, APlayheadAtTheTargetKeepsNormalSpeed) {
+  ToLivePlayingAt(14000);
+  Advance(250);
+  Advance(250);
+  EXPECT_EQ(PortRate(), 1.0);
+  EXPECT_EQ(CatchUpRate(), 1.0);
+  EXPECT_TRUE(Fake()->Seeks().empty());
+}
+
+TEST_F(LiveCatchUpTest, APlayheadBehindTheTargetSpeedsUpInsideTheBand) {
+  ToLivePlayingAt(10000);
+  Advance(250);
+  EXPECT_NEAR(PortRate(), 1.03, 1e-9);
+  EXPECT_NEAR(CatchUpRate(), 1.03, 1e-9);
+  EXPECT_EQ(AppRate(), 1.0);
+  EXPECT_TRUE(Fake()->Seeks().empty());
+}
+
+TEST_F(LiveCatchUpTest, APlayheadAheadOfTheTargetSlowsDownInsideTheBand) {
+  ToLivePlayingAt(18000);
+  Advance(250);
+  EXPECT_NEAR(PortRate(), 0.97, 1e-9);
+  EXPECT_EQ(AppRate(), 1.0);
+}
+
+TEST_F(LiveCatchUpTest, TheCatchUpRateMultipliesTheAppRateOnlyAtNormalSpeed) {
+  ToLivePlayingAt(10000);
+  Advance(250);
+  ASSERT_NEAR(PortRate(), 1.03, 1e-9);
+  Do([this] { EXPECT_TRUE(machine_->SetPlaybackRate(2.0).ok()); });
+  EXPECT_EQ(PortRate(), 2.0);
+  EXPECT_EQ(CatchUpRate(), 1.0);
+  Advance(250);
+  Advance(250);
+  EXPECT_EQ(PortRate(), 2.0);
+  Do([this] { EXPECT_TRUE(machine_->SetPlaybackRate(1.0).ok()); });
+  Advance(250);
+  EXPECT_NEAR(PortRate(), 1.03, 1e-9);
+}
+
+TEST_F(LiveCatchUpTest, ADriftBeyondTheMaximumSeeksToTheLivePosition) {
+  ToLivePlayingAt(6000);
+  Advance(250);
+  ASSERT_FALSE(Fake()->Seeks().empty());
+  EXPECT_EQ(Fake()->Seeks().back(), MediaTime::FromSeconds(14));
+  EXPECT_EQ(CatchUpRate(), 1.0);
+  EXPECT_EQ(Count(Pull(), "seeking"), 1U);
+}
+
+TEST_F(LiveCatchUpTest, ASeekToTheLiveEdgeIsNotRepeatedWithinTheCooldown) {
+  ToLivePlayingAt(6000);
+  Advance(250);
+  ASSERT_EQ(Fake()->Seeks().size(), 1U);
+  SetMediaTime(6000);
+  PortState(PlayerState::kPresenting);
+  Advance(250);
+  Advance(250);
+  EXPECT_EQ(Fake()->Seeks().size(), 1U);
+}
+
+TEST_F(LiveCatchUpTest, TheAppSeekingAwayStopsTheCatchUp) {
+  ToLivePlayingAt(14000);
+  Seek(2000);
+  DeliverAndReady();
+  Pull();
+  SetMediaTime(2000);
+  PortState(PlayerState::kPresenting);
+  const size_t seeks = Fake()->Seeks().size();
+  Advance(250);
+  Advance(250);
+  EXPECT_EQ(Fake()->Seeks().size(), seeks);
+  EXPECT_EQ(CatchUpRate(), 1.0);
+  EXPECT_EQ(PortRate(), 1.0);
+}
+
+TEST_F(LiveCatchUpTest,
+       PausingStopsTheCatchUpAndResumingNearTheEdgeRestartsIt) {
+  ToLivePlayingAt(10000);
+  Advance(250);
+  ASSERT_NEAR(PortRate(), 1.03, 1e-9);
+  Pause();
+  EXPECT_EQ(CatchUpRate(), 1.0);
+  StartPlayback();
+  PortState(PlayerState::kPresenting);
+  Advance(250);
+  EXPECT_NEAR(PortRate(), 1.03, 1e-9);
+}
+
+TEST_F(LiveCatchUpTest, APausedViewerFarBehindIsNotPulledBackToLive) {
+  ToLivePlayingAt(14000);
+  Pause();
+  SetMediaTime(2000);
+  StartPlayback();
+  PortState(PlayerState::kPresenting);
+  const size_t seeks = Fake()->Seeks().size();
+  Advance(250);
+  Advance(250);
+  EXPECT_EQ(Fake()->Seeks().size(), seeks);
+  EXPECT_EQ(CatchUpRate(), 1.0);
+}
+
+TEST_F(LiveCatchUpTest, SeekToLiveFollowsTheLiveEdgeAgain) {
+  ToLivePlayingAt(14000);
+  Seek(2000);
+  DeliverAndReady();
+  Pull();
+  SetMediaTime(2000);
+  PortState(PlayerState::kPresenting);
+  Advance(250);
+  ASSERT_EQ(CatchUpRate(), 1.0);
+  Do([this] { EXPECT_TRUE(machine_->SeekToLive().ok()); });
+  DeliverAndReady();
+  SetMediaTime(10000);
+  PortState(PlayerState::kPresenting);
+  Advance(250);
+  EXPECT_NEAR(PortRate(), 1.03, 1e-9);
+}
+
+TEST_F(LiveCatchUpTest, ARefusedAppRateChangeKeepsTheCatchUpRate) {
+  ToLivePlayingAt(10000);
+  Advance(250);
+  ASSERT_NEAR(PortRate(), 1.03, 1e-9);
+  Fake()->FailNextRate(absl::UnavailableError("no double speed"));
+  Do([this] { EXPECT_FALSE(machine_->SetPlaybackRate(2.0).ok()); });
+  EXPECT_EQ(AppRate(), 1.0);
+  EXPECT_NEAR(CatchUpRate(), 1.03, 1e-9);
+  EXPECT_NEAR(PortRate(), 1.03, 1e-9);
+}
+
+TEST_F(LiveCatchUpTest,
+       APortThatRefusesTheCatchUpRateKeepsPlayingAtNormalSpeed) {
+  ToLivePlayingAt(10000);
+  Fake()->FailNextRate(absl::UnavailableError("no fractional rates"));
+  Advance(250);
+  Advance(250);
+  Advance(250);
+  EXPECT_EQ(PortRate(), 1.0);
+  EXPECT_EQ(CatchUpRate(), 1.0);
+  Do([this] { EXPECT_FALSE(machine_->GetError().has_value()); });
+}
+
+TEST_F(LiveCatchUpTest, ARebufferRaisesTheTargetLatency) {
+  ToLivePlayingAt(14000);
+  Advance(250);
+  Stall();
+  Do([this] { source_->Release(); });
+  PortState(PlayerState::kReady);
+  PublishLive(Window(2, 22));
+  SetMediaTime(16000);
+  PortState(PlayerState::kPresenting);
+  Advance(250);
+  EXPECT_LT(PortRate(), 1.0);
+  EXPECT_GE(PortRate(), 0.97);
+}
+
+TEST_F(LiveCatchUpTest, TheEdgeEstimateGrowsBetweenPublishedSteps) {
+  ToLivePlayingAt(14000);
+  Advance(250);
+  ASSERT_EQ(PortRate(), 1.0);
+  for (int i = 0; i < 7; ++i) {
+    Advance(250);
+  }
+  EXPECT_EQ(PortRate(), 1.0);
+  EXPECT_TRUE(Fake()->Seeks().empty());
+}
+
+TEST_F(LiveCatchUpTest, AMachineWithoutAClockNeverChangesTheRate) {
+  config_.clock = nullptr;
+  ToLivePlayingAt(10000);
+  Advance(250);
+  Advance(250);
+  EXPECT_EQ(PortRate(), 1.0);
+  EXPECT_TRUE(Fake()->Seeks().empty());
+}
+
+TEST_F(LiveCatchUpTest, ALiveStreamThatBecomesFiniteReleasesTheCatchUpRate) {
+  ToLivePlayingAt(10000);
+  Advance(250);
+  ASSERT_NEAR(PortRate(), 1.03, 1e-9);
+  PublishLive(std::nullopt);
+  EXPECT_EQ(PortRate(), 1.0);
+  EXPECT_EQ(CatchUpRate(), 1.0);
 }
 
 TEST(TrackSwitchConfigTest, TheVideoLeadIsValidated) {

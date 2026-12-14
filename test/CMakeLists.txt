@@ -266,10 +266,13 @@ if(LUX_PORT STREQUAL "desktop")
   add_subdirectory(penumbra_desktop)
 
   add_executable(av_sync_capture_runner
-    "${PROJECT_SOURCE_DIR}/tools/av_sync/capture_runner.cc")
+    "${PROJECT_SOURCE_DIR}/tools/av_sync/capture_runner.cc"
+    "${PROJECT_SOURCE_DIR}/tools/av_sync/caption_overlay.cc")
+  target_include_directories(av_sync_capture_runner PRIVATE
+    "${PROJECT_SOURCE_DIR}/tools/av_sync")
   target_link_libraries(av_sync_capture_runner PRIVATE
-    lux::player penumbra::desktop_port umbra::pipeline
-    umbra::observability absl::strings)
+    lux::player lux::desktop_ui penumbra::desktop_port umbra::pipeline
+    umbra::observability umbra::text absl::strings)
   lux_target_options(av_sync_capture_runner)
   lux_add_test(NAME av_sync_capture_runner_cli
     COMMAND "${Python3_EXECUTABLE}"
@@ -287,6 +290,14 @@ if(LUX_PORT STREQUAL "desktop")
     COMMAND "${Python3_EXECUTABLE}"
       "${CMAKE_CURRENT_SOURCE_DIR}/av_sync/capture_integration.py"
       --container ts
+      "$<TARGET_FILE:av_sync_capture_runner>"
+      "${PROJECT_SOURCE_DIR}/tools/av_sync/av_sync.py"
+    LABELS integration
+    PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60)
+  lux_add_test(NAME av_sync_capture_integration_captions
+    COMMAND "${Python3_EXECUTABLE}"
+      "${CMAKE_CURRENT_SOURCE_DIR}/av_sync/capture_integration.py"
+      --captions
       "$<TARGET_FILE:av_sync_capture_runner>"
       "${PROJECT_SOURCE_DIR}/tools/av_sync/av_sync.py"
     LABELS integration

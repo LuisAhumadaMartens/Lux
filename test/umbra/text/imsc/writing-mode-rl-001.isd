@@ -3,7 +3,7 @@ paragraph "top" h rtl
 align start
 origin 10.000000 10.000000
 inline-size 80.000000
-text --- "first line"
+text --- bg ff000000 "first line"
 break
-text --- "second line"
+text --- bg ff000000 "second line"
 at 10.000000

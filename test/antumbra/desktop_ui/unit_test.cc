@@ -393,6 +393,34 @@ TEST(StringsTest, SelectorsAcceptWhitespaceAfterTheLastBranch) {
             "2 секунды");
 }
 
+TEST(ClockTextTest, LiveStreamsShowTheDistanceBehindTheEdgeOnly) {
+  const StringCatalogue english;
+  umbra::ui::SeekBarSection seek_bar;
+  seek_bar.live = true;
+  seek_bar.window_start_us = 0;
+  seek_bar.window_end_us = 600'000'000;
+  seek_bar.at_live_edge = false;
+  EXPECT_EQ(ClockText(seek_bar, 558'000'000, english, false), "-0:42");
+  EXPECT_EQ(ClockText(seek_bar, 600'000'000, english, false), "-0:00");
+  EXPECT_EQ(ClockText(seek_bar, 700'000'000, english, false), "-0:00");
+  seek_bar.window_end_us = 4'000'000'000;
+  EXPECT_EQ(ClockText(seek_bar, 0, english, false), "-1:06:40");
+  seek_bar.at_live_edge = true;
+  EXPECT_EQ(ClockText(seek_bar, 3'999'000'000, english, false), "");
+}
+
+TEST(ClockTextTest, LiveReservationUsesTheWholeWindowWithZeroedDigits) {
+  const StringCatalogue english;
+  umbra::ui::SeekBarSection seek_bar;
+  seek_bar.live = true;
+  seek_bar.window_start_us = 100'000'000;
+  seek_bar.window_end_us = 760'000'000;
+  seek_bar.at_live_edge = true;
+  EXPECT_EQ(ClockText(seek_bar, 0, english, true), "-00:00");
+  seek_bar.window_end_us = 4'000'000'000;
+  EXPECT_EQ(ClockText(seek_bar, 0, english, true), "-0:00:00");
+}
+
 TEST(StringsTest, FormatsClocksAndPlaceholders) {
   EXPECT_EQ(FormatClock(0, false), "0:00");
   EXPECT_EQ(FormatClock(75'000'000, false), "1:15");
@@ -1047,6 +1075,61 @@ std::vector<Rect> CaptionBoxes(const DrawList& list) {
     }
   }
   return boxes;
+}
+
+TEST_F(ComposeTest, PaintsAuthoredRunBackgroundsInsteadOfTheScrim) {
+  auto cue = CaptionCue("Boxed");
+  cue.runs[0].has_background_color = true;
+  cue.runs[0].background_argb = 0xFF336699U;
+  const DrawList list = Captions({cue}, 500000);
+  const auto* fill = std::get_if<RoundedRectCommand>(list.Commands().data());
+  ASSERT_NE(fill, nullptr);
+  EXPECT_NEAR(fill->fill.red, 0x33 / 255.0F, 0.001F);
+  EXPECT_NEAR(fill->fill.green, 0x66 / 255.0F, 0.001F);
+  EXPECT_NEAR(fill->fill.blue, 0x99 / 255.0F, 0.001F);
+  EXPECT_FLOAT_EQ(fill->fill.alpha, 1.0F);
+  const auto* glyph = std::get_if<GlyphCommand>(&list.Commands()[1]);
+  ASSERT_NE(glyph, nullptr);
+  EXPECT_GE(fill->rect.x, 0.0F);
+  EXPECT_FLOAT_EQ(fill->radius, 0.0F);
+}
+
+TEST_F(ComposeTest, KeepsTheScrimWhenOnlySomeRunsHaveABackground) {
+  auto cue = CaptionCue("Plain");
+  umbra::player::StyledTextRun marked;
+  marked.text = " marked";
+  marked.has_background_color = true;
+  marked.background_argb = 0xFFFF0000U;
+  cue.runs.push_back(marked);
+  const DrawList list = Captions({cue}, 500000);
+  const auto boxes = CaptionBoxes(list);
+  ASSERT_EQ(boxes.size(), 2U);
+  const auto* scrim = std::get_if<RoundedRectCommand>(list.Commands().data());
+  const auto* run = std::get_if<RoundedRectCommand>(&list.Commands()[1]);
+  ASSERT_NE(scrim, nullptr);
+  ASSERT_NE(run, nullptr);
+  EXPECT_GT(scrim->radius, 0.0F);
+  EXPECT_FLOAT_EQ(run->fill.red, 1.0F);
+  EXPECT_GT(run->rect.x, scrim->rect.x);
+}
+
+TEST_F(ComposeTest, ViewerBackgroundPreferencesOverrideAuthoredBackgrounds) {
+  auto cue = CaptionCue("Boxed");
+  cue.runs[0].has_background_color = true;
+  cue.runs[0].background_argb = 0xFF336699U;
+  penumbra::CaptionPreferences preferences;
+  preferences.background_opacity = 0.5;
+  const DrawList list = RunCaptions({cue}, 500000, Size{480, 270}, preferences,
+                                    Rect{0, 0, 480, 270});
+  EXPECT_EQ(CaptionBoxes(list).size(), 1U);
+}
+
+TEST_F(ComposeTest, SkipsTransparentAuthoredBackgrounds) {
+  auto cue = CaptionCue("Clear");
+  cue.runs[0].has_background_color = true;
+  cue.runs[0].background_argb = 0U;
+  const DrawList list = Captions({cue}, 500000);
+  EXPECT_TRUE(CaptionBoxes(list).empty());
 }
 
 TEST_F(ComposeTest, VerticalImscExtentPreservesHorizontalFallback) {

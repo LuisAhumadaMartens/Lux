@@ -32,6 +32,11 @@ export function controlsSection(overrides = {}) {
         value_text: { key: "value.percent", args: { percent: Math.round((overrides.volume ?? 1) * 100) } },
       }),
       item({
+        control_id: 8, name: "live", kind: "button", role: "button", slot: "leading", visible: overrides.live === true,
+        enabled: overrides.live === true, focusable: overrides.live === true,
+        label_key: overrides.atLiveEdge === true ? "control.live" : "control.go_live", icon_token: "icon.dot",
+      }),
+      item({
         control_id: 5, name: "settings", kind: "menu_button", role: "button", slot: "trailing", expanded: overrides.menuOpen === true,
         label_key: "control.settings", icon_token: "icon.settings",
       }),
@@ -58,6 +63,7 @@ export function defaultSections(overrides = {}) {
       duration_us: duration,
       duration_known: true,
       live: overrides.live ?? false,
+      at_live_edge: overrides.atLiveEdge ?? false,
       window_us: [0, duration],
       buffered_us: overrides.buffered ?? [],
       scrub: null,
