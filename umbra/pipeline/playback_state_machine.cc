@@ -712,6 +712,18 @@ void PlaybackStateMachine::SetSyncSettings(const penumbra::SyncSettings& sync) {
   sync_settings_ = sync;
 }
 
+void PlaybackStateMachine::SetDisplaySettings(
+    const penumbra::DisplaySettings& display) {
+  assert(sequence_.CalledOnValidSequence());
+  if (shut_down_ || display_settings_ == display) {
+    return;
+  }
+  display_settings_ = display;
+  if (player_ != nullptr) {
+    static_cast<void>(player_->SetDisplaySettings(display));
+  }
+}
+
 void PlaybackStateMachine::Load(SourceFactory resolve_source) {
   assert(sequence_.CalledOnValidSequence());
   if (shut_down_) {
@@ -1431,6 +1443,7 @@ absl::Status PlaybackStateMachine::CreatePort() {
   config.maximum_audible_rate = config_.maximum_audible_rate;
   config.decoder = decoder_settings_;
   config.sync = sync_settings_;
+  config.display = display_settings_;
   config.timeline = CurrentTimeline();
   config.evidence = config_.evidence;
   ++port_generation_;

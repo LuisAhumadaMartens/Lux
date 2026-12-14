@@ -100,6 +100,19 @@ struct SyncSettings {
   int32_t audio_offset_ms = 0;
 };
 
+enum class DisplayRateMatch : uint8_t {
+  kOff,
+  kSeamless,
+  kAlways,
+};
+
+struct DisplaySettings {
+  DisplayRateMatch rate_match = DisplayRateMatch::kSeamless;
+
+  friend constexpr bool operator==(const DisplaySettings&,
+                                   const DisplaySettings&) = default;
+};
+
 struct TimeRange {
   MediaTime start;
   MediaTime end;
@@ -123,6 +136,7 @@ struct PlayerConfig {
   std::optional<VideoCeiling> video_ceiling;
   DecoderSettings decoder;
   SyncSettings sync;
+  DisplaySettings display;
   bool allow_preroll = false;
   bool preserves_pitch = true;
   double playback_rate = 1.0;
