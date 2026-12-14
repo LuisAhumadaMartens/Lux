@@ -29,8 +29,8 @@ add_executable(umbra_demux_unittests
   ../source/fake_data_source.cc
   test_support.cc)
 target_link_libraries(umbra_demux_unittests PRIVATE
-  umbra::demux umbra::observability umbra::source umbra::base_test_support
-  GTest::gtest_main)
+  umbra::demux umbra::drm_license umbra::observability umbra::source
+  umbra::base_test_support GTest::gtest_main)
 target_compile_definitions(umbra_demux_unittests PRIVATE
   LUX_DEMUX_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
 lux_target_options(umbra_demux_unittests)

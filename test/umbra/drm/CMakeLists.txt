@@ -9,7 +9,7 @@ gtest_discover_tests(umbra_drm_unittests
   PROPERTIES TIMEOUT 60)
 
 add_executable(umbra_drm_license_unittests
-  license_wrapping_test.cc license_exchange_test.cc)
+  encrypted_events_test.cc license_wrapping_test.cc license_exchange_test.cc)
 target_link_libraries(umbra_drm_license_unittests PRIVATE
   umbra::drm_license umbra::base_test_support GTest::gtest_main Threads::Threads)
 target_include_directories(umbra_drm_license_unittests PRIVATE

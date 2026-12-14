@@ -8,6 +8,7 @@ add_library(umbra_manifest STATIC
   hls_refresh.cc
   manifest_error.cc
   presentation.cc
+  protection.cc
   refresh.cc
   scte35.cc
   segment_index.cc

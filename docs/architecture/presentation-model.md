@@ -145,7 +145,13 @@ making the playlist invalid. Segment metadata currently has one `key_index`, so 
 different `KEYFORMAT` values cannot all be represented for one segment; the parser retains each key record but uses
 the latest tag as the segment's active key. Unsupported formats fail closed in the current fetch path. HLS
 `EXT-X-SESSION-KEY` entries use the same metadata in `HlsPresentationExtension::session_keys`, allowing consumers to
-discover session protection before loading a media playlist.
+discover session protection before loading a media playlist. `KEYID` is retained as a 16-byte key ID; an invalid
+value is ignored with a warning. `SAMPLE-AES` and `SAMPLE-AES-CTR` keys are also normalised into the switching set's
+`ProtectionInfo`: session keys apply to every audio and video switching set of a multivariant playlist, and a media
+playlist's keys apply to its own switching set. `SAMPLE-AES` maps to `cbcs` and `SAMPLE-AES-CTR` to `cenc`. A Widevine
+or PlayReady key contributes the PSSH box in its `data:` URI, a PlayReady `pro` object is wrapped in a PSSH box, a
+FairPlay key contributes its `skd:` URI as init data, and an identity key sets the key URI. `AES-128` keys are not
+sample encryption and are left out; unusable keys are skipped with a warning.
 
 HLS `EXT-X-MEDIA` attributes are retained in typed rendition records, including muxed renditions without a URI.
 Video rendition records and the variant's `VIDEO` group are retained as metadata; alternate video selection is not
