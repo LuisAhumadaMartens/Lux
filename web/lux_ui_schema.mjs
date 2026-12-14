@@ -54,6 +54,7 @@ export const sectionSchemas = Object.freeze({
     duration_us: number,
     duration_known: boolean,
     live: boolean,
+    at_live_edge: boolean,
     window_us: pair,
     buffered_us: array(pair),
     scrub: nullable(object({ fraction: number, position_us: number }))

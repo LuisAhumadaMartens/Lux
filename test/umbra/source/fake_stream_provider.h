@@ -43,7 +43,7 @@ class FakeStreamProvider final : public penumbra::ByteStreamProvider {
 
   bool Step(size_t stream_index);
   size_t StepAll();
-  void FailOpenWith(absl::Status status);
+  void FailOpenWith(absl::Status status, int times = 0);
   void FailStreamAfterOpen(size_t stream_index, absl::Status status);
   void RejectOpens(absl::Status status);
   void DeclareShortLengthOnNextOpen(uint64_t length);
@@ -66,6 +66,7 @@ class FakeStreamProvider final : public penumbra::ByteStreamProvider {
   std::vector<std::string> schemes_ = {"fake", "file"};
   std::function<std::string(std::string)> final_url_transform_;
   std::optional<absl::Status> open_failure_;
+  int open_failures_left_ = 0;
   std::optional<absl::Status> reject_;
   std::optional<uint64_t> short_length_;
 };

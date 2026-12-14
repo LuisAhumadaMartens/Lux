@@ -187,8 +187,8 @@ with `blocklist_ignored_entries`; Lux fetches nothing.
 The port supplies the `DeviceProfile` (port, OS version, device model, GPU vendor and device, driver version) in
 `DecoderChainConfig`. The non-installed internal `FindFeatureBlocklistEntry` API queries the generated feature table
 using a typed feature, device profile and ignored entry IDs; an overload accepts a table for testing. Feature entries
-are separate from decoder entries and cannot remove decoder candidates. Display refresh-rate matching does not yet
-consume this API; display integration remains in #379.
+are separate from decoder entries and cannot remove decoder candidates. The desktop port consumes the
+`display_refresh_rate_matching` feature through `DisplayPolicy` (see [the desktop port](desktop-port.md)).
 
 ## Verification
 

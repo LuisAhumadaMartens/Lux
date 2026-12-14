@@ -984,6 +984,7 @@ class HlsMediaPlaylistRefresher::Impl final
     request.url = reload.uri;
     request.request_class = penumbra::RequestClass::kManifest;
     request.priority = penumbra::RequestPriority::kHigh;
+    request.connect_timeout = config_.connect_timeout;
     request.include_credentials = config_.include_credentials;
     const std::string logical_url = request.url;
     std::string injected_cmcd;
@@ -1263,7 +1264,8 @@ HlsMediaPlaylistRefresher::Create(HlsMediaPlaylistRefresherConfig config) {
   if (config.presentation == nullptr ||
       config.presentation->protocol != Protocol::kHls ||
       config.transport == nullptr || config.runner == nullptr ||
-      config.on_update == nullptr || config.max_playlist_bytes == 0) {
+      config.on_update == nullptr || config.max_playlist_bytes == 0 ||
+      config.connect_timeout <= absl::ZeroDuration()) {
     return absl::InvalidArgumentError(
         "invalid HLS media playlist refresher configuration");
   }

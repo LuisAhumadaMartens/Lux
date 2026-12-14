@@ -56,6 +56,21 @@ class DependencyScanMatrixTest(unittest.TestCase):
             self.assertEqual(scan_env[key], ci_env[key])
         self.assertRegex(scan_env["LLVM_SHA256"], r"\A[0-9a-f]{64}\Z")
 
+    def test_windows_scan_loads_the_msvc_toolset_of_the_engine_job(self):
+        workflows = pathlib.Path(__file__).resolve().parents[2] / ".github/workflows"
+
+        def msvc_steps(name, job):
+            workflow = yaml.load((workflows / name).read_text(encoding="utf-8"),
+                                 Loader=yaml.BaseLoader)
+            return [step["run"] for step in workflow["jobs"][job]["steps"]
+                    if "msvc_env.py" in step.get("run", "")]
+
+        self.assertEqual(msvc_steps("dependency-scan.yml", "windows-dependencies"),
+                         msvc_steps("ci.yml", "windows"))
+        for path in workflows.glob("*.yml"):
+            self.assertNotIn("ilammy/msvc-dev-cmd", path.read_text(encoding="utf-8"),
+                             path.name)
+
 
 if __name__ == "__main__":
     unittest.main()

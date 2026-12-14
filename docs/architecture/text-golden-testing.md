@@ -114,6 +114,17 @@ compare the painted box with the reference within one pixel.
   collide when their size boxes overlap, even if their text does not, and stay
   on one line when the boxes only touch.
 
+`webvtt_spec_layout_test.cc` in the Umbra text tests checks the layout engine
+without the compositor. It carries a literal transcription of the WebVTT
+processing rules for horizontal cues: the snap-to-lines step loop with its
+direction switch, and the closest clear position for percentage lines. Three
+generated matrices of 300 scenarios each compare it with `LayoutCaptions` within
+one pixel: snapped lines from -8 to 4 with one to three lines per cue,
+percentage lines with every line alignment, and the two mixed, with up to five
+cues competing in one viewport. A fixed seed makes every run identical. Vertical
+writing modes are not in the matrices, because the rules for negative lines in
+vertical cues are ambiguous and the browsers disagree.
+
 Overlap avoidance uses the cue box for WebVTT cues. Other formats keep using the
 painted text box.
 

@@ -35,6 +35,7 @@
 #include "umbra/base/error_catalogue.h"
 #include "umbra/base/error_detail.h"
 #include "umbra/base/tick_clock.h"
+#include "umbra/drm/clear_key.h"
 #include "umbra/observability/evidence_format.h"
 #include "umbra/observability/evidence_log.h"
 #include "umbra/observability/metrics.h"
@@ -812,6 +813,9 @@ class Player::Impl {
          .hdr_output = ToHdrOutputMode(settings.Get(settings::kVideoHdrMode)),
          .tone_mapping = ToToneMappingAlgorithm(
              settings.Get(settings::kVideoToneMappingAlgorithm))});
+    machine_.SetSampleDecryptor(drm::MakeLocalClearKeyDecryptor(
+        settings.Get(settings::kDrmClearkeyKeys),
+        port_ != nullptr ? port_->GetCryptoProvider() : nullptr));
     if (!src_set_) {
       machine_.Load(nullptr);
       return;

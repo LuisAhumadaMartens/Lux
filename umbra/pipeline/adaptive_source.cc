@@ -1042,13 +1042,15 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
       manifest::ResolveDashUtcOffset(
           *config_.presentation, config_.transport, config_.runner, wall_clock,
           config_.dash_default_utc_timing_url, SelectedClockSource(),
-          config_.manifest_url, [weak](absl::StatusOr<absl::Duration> offset) {
+          config_.manifest_url,
+          [weak](absl::StatusOr<absl::Duration> offset) {
             const std::shared_ptr<Impl> owner = weak.lock();
             if (owner == nullptr || owner->closed_) {
               return;
             }
             owner->StartDashLive(offset.ok() ? *offset : absl::ZeroDuration());
-          });
+          },
+          config_.fetch.connect_timeout);
       return absl::OkStatus();
     }
     return StartPlayback();
@@ -1129,6 +1131,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
                        settings::kHlsLlBlockingReloadTimeoutFactor)
                  : 4.0,
          .include_credentials = config_.fetch.include_credentials,
+         .connect_timeout = config_.fetch.connect_timeout,
          .cmcd = config_.fetch.cmcd.has_value()
                      ? std::make_optional(manifest::HlsRefreshCmcd{
                            .query = config_.fetch.cmcd->query,
@@ -1643,6 +1646,10 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
                                 const fetch::StreamSelection& selection,
                                 fetch::SwitchMode mode) {
     const bool video = kind == fetch::StreamKind::kVideo;
+    if (const absl::Status plays = CheckOutputMode(kind, selection.track);
+        !plays.ok()) {
+      return plays;
+    }
     auto audio = audio_track_;
     if (video && audio != nullptr && audio->IsMuxedAudio()) {
       audio = AudioForVideo(*config_.presentation, *selection.track, audio);
@@ -1692,6 +1699,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     fetch::SteeringClientConfig config;
     config.uri = steering.server_uri;
     config.pathway_id = steering.pathway_id.value_or("");
+    config.connect_timeout = config_.fetch.connect_timeout;
     auto client = fetch::SteeringClient::Create(std::move(dependencies),
                                                 std::move(config));
     if (!client.ok()) {
@@ -1974,6 +1982,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
          .transport = config_.transport,
          .runner = config_.runner,
          .max_mpd_bytes = config_.max_mpd_bytes,
+         .connect_timeout = config_.fetch.connect_timeout,
          .cmcd = config_.fetch.cmcd.has_value()
                      ? std::make_optional(manifest::DashRefreshCmcd{
                            .query = config_.fetch.cmcd->query,
@@ -2042,7 +2051,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     manifest::ResolveDashUtcOffset(
         *presentation, config_.transport, config_.runner, wall_clock,
         config_.dash_default_utc_timing_url, SelectedClockSource(),
-        config_.manifest_url, std::move(apply));
+        config_.manifest_url, std::move(apply), config_.fetch.connect_timeout);
   }
 
   void Request(penumbra::SeekTicket ticket, uint32_t track_id,
@@ -2261,6 +2270,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
       snapshot.filter_policy =
           abr::ReadFilterPolicy(*config_.settings, true, 0);
     }
+    snapshot.filter_policy.output_mode = output_mode_;
     abr::ApplyOutputCaps(limits.output, limits.cap_to_display, shapes,
                          snapshot.filter_policy);
     std::int32_t& max_height = snapshot.filter_policy.max_height;
@@ -2318,36 +2328,43 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     std::vector<abr::RenditionCapability> result;
     result.reserve(candidates.size());
     for (const auto& candidate : candidates) {
-      auto cached = rendition_capabilities_.find(candidate->id.Value());
-      if (cached == rendition_capabilities_.end() ||
-          (cached->second.track != candidate &&
-           !abr::SameRenditionCapabilityInputs(*cached->second.track,
-                                               *candidate))) {
-        const std::array tracks{candidate.get()};
-        auto answers =
-            abr::QueryRenditionCapabilities(tracks, *config_.capabilities);
-        std::optional<abr::RenditionCapability> answer;
-        if (answers.ok()) {
-          answer = std::move(answers->front());
-        } else if (!capability_failure_logged_) {
-          capability_failure_logged_ = true;
-          LUX_LOG(kAbr, kWarning) << "rendition capability query failed: "
-                                  << answers.status().message();
-        }
-        cached = rendition_capabilities_
-                     .insert_or_assign(candidate->id.Value(),
-                                       CachedRenditionCapability{
-                                           .track = candidate,
-                                           .capability = std::move(answer)})
-                     .first;
-      }
-      cached->second.track = candidate;
-      if (!cached->second.capability.has_value()) {
+      const std::optional<abr::RenditionCapability>& answer =
+          RenditionCapabilityOf(candidate);
+      if (!answer.has_value()) {
         return {};
       }
-      result.push_back(*cached->second.capability);
+      result.push_back(*answer);
     }
     return result;
+  }
+
+  const std::optional<abr::RenditionCapability>& RenditionCapabilityOf(
+      const std::shared_ptr<const manifest::Track>& candidate) {
+    auto cached = rendition_capabilities_.find(candidate->id.Value());
+    if (cached == rendition_capabilities_.end() ||
+        (cached->second.track != candidate &&
+         !abr::SameRenditionCapabilityInputs(*cached->second.track,
+                                             *candidate))) {
+      const std::array tracks{candidate.get()};
+      auto answers =
+          abr::QueryRenditionCapabilities(tracks, *config_.capabilities);
+      std::optional<abr::RenditionCapability> answer;
+      if (answers.ok()) {
+        answer = std::move(answers->front());
+      } else if (!capability_failure_logged_) {
+        capability_failure_logged_ = true;
+        LUX_LOG(kAbr, kWarning) << "rendition capability query failed: "
+                                << answers.status().message();
+      }
+      cached = rendition_capabilities_
+                   .insert_or_assign(
+                       candidate->id.Value(),
+                       CachedRenditionCapability{
+                           .track = candidate, .capability = std::move(answer)})
+                   .first;
+    }
+    cached->second.track = candidate;
+    return cached->second.capability;
   }
 
   struct AbrCandidates {
@@ -2403,7 +2420,114 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
                                          .SinceOrigin());
   }
 
+  std::vector<abr::RenditionCapability> AudioCapabilitiesFor(
+      const std::shared_ptr<const manifest::Track>& audio) const {
+    if (config_.capabilities == nullptr || audio == nullptr ||
+        audio->type() != penumbra::StreamType::kAudio) {
+      return {};
+    }
+    auto answers = abr::QueryAudioCapabilities(*audio, *config_.capabilities);
+    if (!answers.ok()) {
+      return {};
+    }
+    return *std::move(answers);
+  }
+
+  bool PlaysInOutputMode(fetch::StreamKind kind,
+                         const std::shared_ptr<const manifest::Track>& track) {
+    if (!output_mode_.has_value() || track == nullptr) {
+      return true;
+    }
+    if (kind == fetch::StreamKind::kAudio) {
+      return std::ranges::all_of(
+          AudioCapabilitiesFor(track), [this](const auto& capability) {
+            return !capability.supported ||
+                   abr::PlaysInOutputMode(capability, output_mode_);
+          });
+    }
+    if (track->type() != penumbra::StreamType::kVideo) {
+      return true;
+    }
+    const std::optional<abr::RenditionCapability>& answer =
+        RenditionCapabilityOf(track);
+    return !answer.has_value() || abr::PlaysInOutputMode(*answer, output_mode_);
+  }
+
+  absl::Status CheckOutputMode(
+      fetch::StreamKind kind,
+      const std::shared_ptr<const manifest::Track>& track) {
+    if (PlaysInOutputMode(kind, track)) {
+      return absl::OkStatus();
+    }
+    return absl::FailedPreconditionError(
+        "rendition does not play on the output of this load");
+  }
+
+  std::vector<std::shared_ptr<const manifest::Track>> StartupVideoCandidates() {
+    const manifest::SwitchingSet* set = OwningSet(video_track_);
+    std::vector<std::shared_ptr<const manifest::Track>> tracks;
+    if (set != nullptr) {
+      tracks = CollectAbrCandidates(*set, nullptr, audio_track_).tracks;
+    }
+    if (tracks.empty()) {
+      tracks.push_back(video_track_);
+    }
+    return tracks;
+  }
+
+  void CommitOutputMode() {
+    if (output_mode_committed_ || config_.capabilities == nullptr ||
+        (video_track_ == nullptr && audio_track_ == nullptr)) {
+      return;
+    }
+    output_mode_committed_ = true;
+    std::vector<abr::RenditionCapability> renditions;
+    if (video_track_ != nullptr) {
+      renditions = RenditionCapabilitiesFor(StartupVideoCandidates());
+      if (renditions.empty()) {
+        return;
+      }
+    }
+    output_mode_ =
+        abr::ChooseOutputMode(AudioCapabilitiesFor(audio_track_), renditions);
+  }
+
+  void KeepStartupInOutputMode() {
+    if (!output_mode_.has_value() || video_track_ == nullptr ||
+        PlaysInOutputMode(fetch::StreamKind::kVideo, video_track_)) {
+      return;
+    }
+    const std::vector<std::shared_ptr<const manifest::Track>> candidates =
+        StartupVideoCandidates();
+    const std::vector<abr::RenditionCapability> answers =
+        RenditionCapabilitiesFor(candidates);
+    std::shared_ptr<const manifest::Track> lowest;
+    for (std::size_t index = 0; index < answers.size(); ++index) {
+      if (!answers[index].supported ||
+          !abr::PlaysInOutputMode(answers[index], output_mode_)) {
+        continue;
+      }
+      if (lowest == nullptr || candidates[index]->bandwidth_bps.value_or(0) <
+                                   lowest->bandwidth_bps.value_or(0)) {
+        lowest = candidates[index];
+      }
+    }
+    if (lowest == nullptr) {
+      return;
+    }
+    video_track_ = std::move(lowest);
+    audio_track_ =
+        AudioForVideo(*config_.presentation, *video_track_, audio_track_);
+    automatic_video_track_ = video_track_;
+  }
+
   void ChooseStartupRendition() {
+    CommitOutputMode();
+    DecideStartupRendition();
+    KeepStartupInOutputMode();
+  }
+
+  void DecideStartupRendition() {
     if (video_track_ == nullptr ||
         (config_.settings.has_value() &&
          !config_.settings->Get(settings::kAbrEnabled))) {
@@ -2618,6 +2742,10 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
             nullptr) {
       return absl::InvalidArgumentError(
           "video rendition does not allow the selected audio");
+    }
+    if (const absl::Status plays = CheckOutputMode(kind, selected);
+        !plays.ok()) {
+      return plays;
     }
     if (kind == fetch::StreamKind::kVideo && !manual_video_selection_) {
       automatic_video_track_ = current;
@@ -4512,6 +4640,9 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
       fetch::StreamKind kind,
       const std::shared_ptr<const manifest::Track>& track,
       std::optional<penumbra::MediaTime> period_start = std::nullopt) {
+    if (const absl::Status plays = CheckOutputMode(kind, track); !plays.ok()) {
+      return plays;
+    }
     const auto fetcher = fetcher_;
     const auto recovery = recovery_;
     const auto recovery_target = recovery_target_;
@@ -5041,12 +5172,13 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
       return;
     }
     SourceDescription description;
+    description.output_mode = output_mode_;
     AppendPublishedTracks(description);
     if (video_info.has_value() && video_expected) {
-      description.streams.push_back(
-          {.info = video_info.value(),
-           .encryption_scheme = std::nullopt,
-           .output_mode = penumbra::OutputMode::kTexture});
+      description.streams.push_back({.info = video_info.value(),
+                                     .encryption_scheme = std::nullopt,
+                                     .output_mode = output_mode_.value_or(
+                                         penumbra::OutputMode::kTexture)});
     }
     if (audio_info.has_value() && HasAudioOutput()) {
       description.streams.push_back(
@@ -5359,6 +5491,8 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
   std::shared_ptr<abr::BandwidthEstimator> bandwidth_estimator_;
   std::shared_ptr<const abr::AbrPolicy> abr_policy_;
   std::map<std::string, CachedRenditionCapability> rendition_capabilities_;
+  std::optional<penumbra::OutputMode> output_mode_;
+  bool output_mode_committed_ = false;
   std::shared_ptr<const manifest::Presentation> capability_presentation_;
   bool capability_failure_logged_ = false;
   bool hls_live_timeline_ = false;

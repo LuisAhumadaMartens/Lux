@@ -1328,6 +1328,7 @@ absl::StatusOr<DecodingCapability> FakePort::QueryDecoding(
       request.key_system.empty();
   result.smooth = result.supported;
   result.power_efficient = false;
+  result.output_modes.texture = result.supported;
   result.accepts_fragments = result.supported;
   return result;
 }

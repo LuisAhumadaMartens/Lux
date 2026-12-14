@@ -35,7 +35,9 @@ class WebAudioSink final : public AudioSink {
   absl::Status Stop() override;
 
   void Resume();
+  void Pause();
   void Flush();
+  [[nodiscard]] bool HasPendingFrames() const;
   void SetMuted(bool muted);
   void Drain(double timestamp_ms);
   [[nodiscard]] bool Draining() const;
@@ -58,6 +60,7 @@ class WebAudioSink final : public AudioSink {
   std::vector<float> scratch_;
   uint64_t epoch_ = 0;
   TimeDelta latency_ = TimeDelta::Unknown();
+  bool paused_ = true;
   std::optional<double> drained_at_ms_;
   double drain_remainder_frames_ = 0.0;
   bool muted_ = false;

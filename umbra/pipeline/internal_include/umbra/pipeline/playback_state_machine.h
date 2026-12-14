@@ -14,6 +14,7 @@
 #include "absl/time/time.h"
 #include "penumbra/interface/callback_dispatcher.h"
 #include "penumbra/interface/decoder_types.h"
+#include "penumbra/interface/encoded_sample.h"
 #include "penumbra/interface/media_time.h"
 #include "penumbra/interface/player.h"
 #include "penumbra/interface/port_types.h"
@@ -44,6 +45,9 @@ class Port;
 }
 
 namespace umbra::pipeline {
+
+using SampleDecryptor =
+    std::function<absl::Status(penumbra::EncodedSample& sample)>;
 
 class PlaybackStateMachine {
  public:
@@ -133,6 +137,7 @@ class PlaybackStateMachine {
                             bool fallback_enabled);
   void SetSyncSettings(const penumbra::SyncSettings& sync);
   void SetDisplaySettings(const penumbra::DisplaySettings& display);
+  void SetSampleDecryptor(SampleDecryptor decryptor);
   [[nodiscard]] absl::Status SetBufferConfig(BufferManager::Config config);
   [[nodiscard]] BufferManager::Config GetBufferConfig() const;
   [[nodiscard]] absl::Status SetTimeUpdateInterval(int interval_ms);
@@ -313,6 +318,8 @@ class PlaybackStateMachine {
   void OnSourceMediaDelivered(penumbra::SeekTicket ticket, uint32_t track_id,
                               const DeliveredMedia& media);
   bool ServeGrant(TrackState& track);
+  bool DecryptSamples(uint32_t track_id,
+                      std::vector<penumbra::EncodedSample>& samples);
   void FillTracks();
   [[nodiscard]] std::int64_t FillGoalLimitMs() const;
   [[nodiscard]] std::int64_t FutureThresholdMs() const;
@@ -396,6 +403,7 @@ class PlaybackStateMachine {
   double playback_rate_ = 1.0;
   bool preserves_pitch_ = true;
   penumbra::DisplaySettings display_settings_;
+  SampleDecryptor decryptor_;
   double default_rate_ = 1.0;
   double applied_rate_ = 0.0;
   double volume_ = 1.0;
