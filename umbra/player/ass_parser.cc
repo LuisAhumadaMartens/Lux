@@ -9,6 +9,7 @@
 #include <limits>
 #include <map>
 #include <memory>
+#include <set>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -896,11 +897,35 @@ void AppendMatroskaDialogue(std::string* assembled,
   assembled->push_back('\n');
 }
 
+std::vector<std::string> AssembledEventFields(
+    const std::vector<std::string>& event_fields,
+    const std::map<std::string, std::string>& supplied) {
+  std::vector<std::string> plain;
+  std::vector<std::string> trailing;
+  std::set<std::string_view> seen;
+  for (const std::string& name : event_fields) {
+    if (!seen.insert(name).second) {
+      continue;
+    }
+    const auto value = supplied.find(name);
+    if (value != supplied.end() &&
+        value->second.find(',') != std::string::npos) {
+      trailing.push_back(name);
+    } else {
+      plain.push_back(name);
+    }
+  }
+  plain.insert(plain.end(), trailing.begin(), trailing.end());
+  return plain;
+}
+
 std::string AssembleMatroskaEvent(
     std::string_view codec_private,
-    const std::vector<std::string>& event_fields,
+    const std::vector<std::string>& format_fields,
     const std::map<std::string, std::string>& supplied, double start_time,
     double end_time) {
+  const std::vector<std::string> event_fields =
+      AssembledEventFields(format_fields, supplied);
   std::string assembled;
   AppendMatroskaHeader(&assembled, codec_private, event_fields);
   if (!assembled.empty() && assembled.back() != '\n') {

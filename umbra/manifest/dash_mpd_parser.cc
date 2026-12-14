@@ -1216,7 +1216,12 @@ absl::StatusOr<std::int64_t> CalendarDurationMicros(const DurationParts& parts,
   const absl::CivilSecond shifted(month.year(), month.month(), day,
                                   civil.hour(), civil.minute(), civil.second());
   const absl::Time shifted_anchor = absl::FromCivil(shifted, utc);
-  return absl::ToInt64Microseconds(shifted_anchor - anchor);
+  const absl::Duration difference = shifted_anchor - anchor;
+  if (difference < absl::ZeroDuration() ||
+      difference == absl::InfiniteDuration()) {
+    return InvalidManifest("xs:duration calendar value overflows");
+  }
+  return absl::ToInt64Microseconds(difference);
 }
 
 absl::StatusOr<penumbra::TimeDelta> ParseDuration(
@@ -1276,7 +1281,8 @@ absl::StatusOr<std::optional<absl::Time>> DateTimeAttribute(
   absl::Time parsed;
   constexpr std::string_view format = "%Y-%m-%d%ET%H:%M:%E*S%Ez";
   std::string error;
-  if (!absl::ParseTime(format, *value, &parsed, &error)) {
+  if (!absl::ParseTime(format, *value, &parsed, &error) ||
+      parsed == absl::InfinitePast() || parsed == absl::InfiniteFuture()) {
     return InvalidManifest("invalid xs:dateTime value");
   }
   return std::optional<absl::Time>(parsed);
