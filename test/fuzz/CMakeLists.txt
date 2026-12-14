@@ -117,6 +117,13 @@ lux_add_fuzz_target(
   LIBRARIES umbra::demux)
 
 lux_add_fuzz_target(
+  NAME flv_demuxer_fuzzer
+  SOURCES flv_demuxer_fuzzer/flv_demuxer_fuzzer.cc
+  CORPUS flv_demuxer_fuzzer/corpus
+  DICT flv_demuxer_fuzzer/flv_demuxer_fuzzer.dict
+  LIBRARIES umbra::demux)
+
+lux_add_fuzz_target(
   NAME fmp4_fragment_fuzzer
   SOURCES fmp4_fragment_fuzzer/fmp4_fragment_fuzzer.cc
   CORPUS fmp4_fragment_fuzzer/corpus

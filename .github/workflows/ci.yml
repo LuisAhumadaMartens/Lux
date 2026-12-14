@@ -170,6 +170,8 @@ jobs:
         run: '"$RUNNER_TEMP/ci-venv/bin/python" tools/ci/check_action_pins.py .github/workflows'
       - name: Require a fuzz target for every parser module
         run: '"$RUNNER_TEMP/ci-venv/bin/python" tools/ci/check_fuzz_inventory.py'
+      - name: Require guide code samples to match their compiled files
+        run: '"$RUNNER_TEMP/ci-venv/bin/python" tools/ci/check_guide_samples.py'
 
   cpp-reference:
     name: Build the C++ API reference
