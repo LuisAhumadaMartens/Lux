@@ -607,18 +607,22 @@ absl::StatusOr<std::unique_ptr<ProgressiveSource>> ProgressiveSource::Create(
     std::shared_ptr<base::SequencedTaskRunner> runner,
     std::shared_ptr<const base::UrlRedactor> redactor, source::SniffHints hints,
     source::BufferedReaderOptions reader_options,
-    std::shared_ptr<ProgressiveTextObserver> text_observer) {
+    std::shared_ptr<ProgressiveTextObserver> text_observer,
+    std::shared_ptr<source::BufferedReader> reader) {
   if (data_source == nullptr || runner == nullptr || redactor == nullptr) {
     return absl::InvalidArgumentError(
         "progressive source dependencies must be provided");
   }
-  auto reader =
-      source::BufferedReader::Create(data_source, runner, reader_options);
-  if (!reader.ok()) {
-    return reader.status();
+  std::shared_ptr<source::BufferedReader> shared_reader = std::move(reader);
+  if (shared_reader == nullptr) {
+    auto created =
+        source::BufferedReader::Create(data_source, runner, reader_options);
+    if (!created.ok()) {
+      return created.status();
+    }
+    shared_reader =
+        std::shared_ptr<source::BufferedReader>(std::move(*created));
   }
-  auto shared_reader =
-      std::shared_ptr<source::BufferedReader>(std::move(*reader));
   auto impl = std::make_shared<Impl>(
       std::move(data_source), std::move(shared_reader), std::move(runner),
       std::move(redactor), std::move(hints), std::move(text_observer));

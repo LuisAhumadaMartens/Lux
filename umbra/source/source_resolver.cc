@@ -55,6 +55,9 @@ absl::StatusOr<ResolvedSource> SourceResolver::Resolve(
   }
   ResolvedSource resolved;
   resolved.explicit_type = options.type_hint;
+  if (parsed->userinfo.has_value() && parsed->userinfo->empty()) {
+    parsed = parsed->WithoutUserInfo();
+  }
   if (parsed->userinfo.has_value()) {
     if (options.user_info == UserInfoPolicy::kReject) {
       return MakeSourceError(

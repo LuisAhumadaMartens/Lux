@@ -259,6 +259,47 @@ class SourceRouterTest : public ::testing::Test {
   std::shared_ptr<source::test::FakeHttpTransport> transport_;
 };
 
+TEST_F(SourceRouterTest, PlaysAMpegTsStreamFromANonSeekableLiveProvider) {
+  std::ifstream file(std::string(LUX_ADAPTIVE_FIXTURE_DIR) + "/h264_aac.ts",
+                     std::ios::binary);
+  const std::vector<uint8_t> clip{std::istreambuf_iterator<char>(file),
+                                  std::istreambuf_iterator<char>()};
+  ASSERT_FALSE(clip.empty());
+  std::vector<uint8_t> live;
+  for (int i = 0; i < 4; ++i) {
+    live.insert(live.end(), clip.begin(), clip.end());
+  }
+  provider_ = std::make_shared<source::test::FakeStreamProvider>(
+      std::move(live), false, false, 4096);
+  provider_->SetSchemes({"udp"});
+  transport_ = std::make_shared<source::test::FakeHttpTransport>();
+  auto registry = std::make_shared<source::SchemeRegistry>();
+  ASSERT_TRUE(registry->RegisterByteStream(provider_).ok());
+  auto resolver = std::make_shared<source::SourceResolver>(registry, redactor_);
+  auto create = CreateSourceResolver(resolver, runner_, transport_, redactor_);
+  const std::unique_ptr<pipeline::SampleSource> routed =
+      create("udp://@239.0.0.1:1234", nullptr, DefaultTextOptions(), {}, false,
+             {}, manifest::kDefaultDashMpdMaxBytes, {});
+  ASSERT_NE(routed, nullptr);
+  auto sink = std::make_shared<RecordingSink>();
+  ASSERT_TRUE(
+      runner_->PostTask([source = routed.get(), sink] { source->Open(sink); }));
+  environment_.RunUntilIdle();
+  for (size_t i = 0;
+       i < 100 && !sink->description.has_value() && !sink->error.has_value();
+       ++i) {
+    provider_->StepAll();
+    environment_.RunUntilIdle();
+  }
+  EXPECT_FALSE(sink->error.has_value());
+  ASSERT_TRUE(sink->description.has_value());
+  EXPECT_GE(sink->description->streams.size(), 2U);
+  ASSERT_EQ(provider_->Streams().size(), 1U);
+  EXPECT_EQ(provider_->Streams().front()->request.offset, 0U);
+  ASSERT_TRUE(runner_->PostTask([&] { routed->Close(); }));
+  environment_.RunUntilIdle();
+}
+
 TEST_F(SourceRouterTest, RoutesHlsManifestToAdaptiveFetching) {
   VerifyAdaptiveRoute("apple_low_latency_media.m3u8",
                       "fake://example.test/playlist.m3u8");

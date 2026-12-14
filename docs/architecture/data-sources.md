@@ -271,6 +271,51 @@ own byte offsets; this lets the MP4 demuxer seek to a trailing `moov` box and
 return to media samples through the same provider. HLS and DASH sources parse
 the manifest before `AdaptiveSource` fetches its segments.
 
+## UDP and RTP sources
+
+`UdpByteStreamProvider` in `penumbra/desktop` (target `penumbra::desktop_udp`) is the desktop `ByteStreamProvider`
+for `udp://` and `rtp://`. It carries MPEG-TS and nothing else; Umbra sees a non-seekable `ByteStream` of
+`video/mp2t`, and `SourceRouter` hands a non-seekable stream on a non-HTTP scheme straight to `ProgressiveSource`,
+which sniffs and demuxes it. The TS demuxer already counts continuity errors and marks the next samples
+discontinuous, so a lost datagram is a discontinuity event and the pipeline keeps running.
+
+| URL | Meaning |
+| --- | --- |
+| `udp://@239.0.0.1:1234` | Listen on a multicast group, which the provider joins. The empty user information is VLC's listen marker and the resolver drops it without making a credential. |
+| `udp://host:port`, `udp://@:port` | Bind a unicast address, or every address when the host is empty. |
+| `rtp://…` | The same forms with RTP (RFC 2250) in front of the transport stream. |
+| `udp://@[ff02::1]:1234` | IPv6 hosts are written in brackets. |
+
+Per-URL options override the settings: `interface` (an interface name or an IPv4 address that one of its interfaces
+holds), `source` (comma-separated addresses, repeatable) and `buffer_size` (bytes, 65536 to 67108864). Any other
+option fails the open with `kInvalidArgument`. The defaults come from `DesktopPortOptions::udp_multicast_interface`,
+`udp_multicast_source_filter` and `udp_receive_buffer_bytes`, which mirror `network.udp.multicast_interface`,
+`network.udp.multicast.source_filter` and `network.udp.receive_buffer_bytes`. The Umbra settings store does not yet
+feed those port options, exactly as for the HTTP options.
+
+- **Joins** use the protocol-independent `MCAST_JOIN_GROUP` and, with a source filter, one
+  `MCAST_JOIN_SOURCE_GROUP` per source (RFC 3376 and RFC 4607). Every datagram is also checked against the source list
+  in user space, because not every kernel filters per socket. A datagram from another sender counts as
+  `datagrams_filtered`.
+- **Binding** and joining happen inside `Open`, so a bad address, a busy port or a missing interface fails the load
+  with `kUnavailable`, `kNotFound` or `kPermissionDenied` instead of an event later. IPv4 multicast binds the group
+  address, IPv6 multicast binds the wildcard address.
+- **Flow control.** `Pause` stops reading the socket, so the kernel buffer (`SO_RCVBUF`) is the only queue and
+  overflow is packet loss, never unbounded memory. Datagrams that are already queued are delivered as one chunk.
+- **RTP.** `ParseRtpPacket` validates version 2, contributing sources, header extensions and padding, and the
+  provider accepts payload type 33 or a dynamic type (96 and above) whose payload is a whole number of 188-byte
+  packets. `RtpReorderer` holds packets that arrive ahead of the expected sequence number for 40 ms or 32 packets,
+  then skips the gap and counts it as lost. Late and duplicate packets are dropped, and a jump of more than 3000
+  ahead or 100 behind restarts the sequence. A new SSRC restarts the sequence too.
+- **Statistics.** `UdpByteStream::Statistics` reports received, filtered and malformed datagrams, delivered bytes,
+  lost, reordered and late packets, resynchronisations and source changes.
+
+Not covered yet: the Android `WifiManager.MulticastLock` and the Apple multicast entitlement (the provider only
+runs in the desktop port), RTCP, FEC, and the Windows desktop port (Windows builds the engine only). iOS and tvOS
+integrators need the `com.apple.developer.networking.multicast` entitlement, which Apple grants on request, and the
+local-network privacy prompt applies to unicast LAN sources as well. Android needs the multicast lock while a
+multicast source plays. Both belong to the Android and Apple ports.
+
 ## Follow-ups
 
 - **#74 and #75** delivered the `file` provider, `ByteStreamDataSource` and the HTTP byte stream.
@@ -278,3 +323,4 @@ the manifest before `AdaptiveSource` fetches its segments.
   waits, and **#340** CMCD. None of them is in the transport or the HTTP byte stream today.
 - **#76** owns the full signature set and `source.probe.max_bytes`.
 - **#229** onward register the live providers and move SRT passphrases out of the URL into the credential.
+  **#233** delivered the desktop UDP and RTP provider.
