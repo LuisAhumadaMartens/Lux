@@ -38,6 +38,13 @@ def clli(values):
     return box(b"clli", struct.pack(">2H", max_cll, max_fall))
 
 
+def colr(values):
+    primaries, transfer, matrix, full_range = (
+        int(value) for value in values.split(","))
+    return box(b"colr", b"nclx" + struct.pack(
+        ">3HB", primaries, transfer, matrix, 0x80 if full_range else 0))
+
+
 def dolby_vision(values):
     profile, level, compatibility = (int(value) for value in values.split(","))
     kind = b"dvvC" if profile > 7 else b"dvcC"
@@ -81,11 +88,14 @@ def main():
     parser.add_argument("input", type=pathlib.Path)
     parser.add_argument("output", type=pathlib.Path)
     parser.add_argument("--sample-entry")
+    parser.add_argument("--colr")
     parser.add_argument("--mdcv", action="store_true")
     parser.add_argument("--clli")
     parser.add_argument("--dolby-vision")
     arguments = parser.parse_args()
     extra = b""
+    if arguments.colr:
+        extra += colr(arguments.colr)
     if arguments.mdcv:
         extra += mdcv()
     if arguments.clli:

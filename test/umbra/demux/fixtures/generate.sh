@@ -134,3 +134,18 @@ python3 "$colour_fixture" "$protection_dir/pq.mp4" "$out/colour_dv_p81.mp4" \
   --mdcv --clli 1000,400 --dolby-vision 8,6,1
 python3 "$colour_fixture" "$out/colour_hlg.mp4" "$out/colour_dv_p84.mp4" \
   --dolby-vision 8,6,4
+python3 "$colour_fixture" "$protection_dir/pq.mp4" \
+  "$out/colour_hdr10_sei.mp4"
+
+"$ffmpeg" "${quiet[@]}" -f lavfi -i "$colour_src,format=yuv420p" \
+  -c:v libx264 -preset veryfast -threads 1 -g 10 -bf 0 \
+  "${bitexact[@]}" "$protection_dir/unspecified.mp4"
+python3 "$colour_fixture" "$protection_dir/unspecified.mp4" \
+  "$out/colour_colr_only.mp4" --colr 1,1,1,0
+
+"$ffmpeg" "${quiet[@]}" -f lavfi -i "$colour_src,format=yuv420p" \
+  -c:v libx264 -preset veryfast -threads 1 -g 10 -bf 0 \
+  -x264-params "colorprim=bt709:transfer=bt709:colormatrix=bt709" \
+  "${bitexact[@]}" "$protection_dir/vui_bt709.mp4"
+python3 "$colour_fixture" "$protection_dir/vui_bt709.mp4" \
+  "$out/colour_colr_conflict.mp4" --colr 9,16,9,1
