@@ -533,6 +533,35 @@ export const settingsPanelDescriptors = [
     "replacement": ""
   },
   {
+    "key": "ads.interstitials.strategy",
+    "group": "ads",
+    "kind": "enum",
+    "control": "select",
+    "default": "in_place",
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [
+      {
+        "value": "in_place",
+        "description": "Play interstitial assets in the content pipeline, switching its source at the break."
+      },
+      {
+        "value": "second_pipeline",
+        "description": "Play interstitial assets in a second pipeline where the platform has a second decoder, and in place elsewhere."
+      }
+    ],
+    "description": "Selects how HLS Interstitial assets are played. The default is `in_place`, as ADR-0048 decides; `second_pipeline` falls back to `in_place` on platforms with one decoder.",
+    "apply": "next_load",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": ""
+  },
+  {
     "key": "ads.media.max_bitrate_kbps",
     "group": "ads",
     "kind": "integer",

@@ -501,6 +501,28 @@ TEST(LicenseExchangeTest, DestroyingTheExchangeSilencesPendingResults) {
   EXPECT_FALSE(f.result.has_value());
 }
 
+TEST(LicenseExchangeTest, AFinishedExchangeReleasesItsStateAndTransport) {
+  Fixture f;
+  f.Run();
+  f.transport->Respond(0, 200, "licence");
+  f.environment.RunUntilIdle();
+  ASSERT_TRUE(f.result.has_value());
+  EXPECT_TRUE(f.result->Succeeded());
+  f.exchange.reset();
+  f.environment.FastForwardBy(absl::Minutes(1));
+  EXPECT_EQ(f.transport.use_count(), 1);
+}
+
+TEST(LicenseExchangeTest,
+     ADestroyedExchangeReleasesItsTransportAfterTheTimeout) {
+  Fixture f;
+  f.Run();
+  f.exchange.reset();
+  f.environment.FastForwardBy(absl::Minutes(1));
+  EXPECT_FALSE(f.result.has_value());
+  EXPECT_EQ(f.transport.use_count(), 1);
+}
+
 TEST(LicenseExchangeTest, AttachedSessionsAnswerLicenceMessagesThroughUpdate) {
   Fixture f;
   auto backend = std::make_shared<FakeBackend>();

@@ -133,6 +133,11 @@
       "type": "integer",
       "url": "reference/settings/ads/#ads.interstitials.lookahead_ms"
     },
+    "ads.interstitials.strategy": {
+      "default": "in_place",
+      "type": "enum",
+      "url": "reference/settings/ads/#ads.interstitials.strategy"
+    },
     "ads.media.max_bitrate_kbps": {
       "default": 0,
       "type": "integer",
