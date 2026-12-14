@@ -7381,6 +7381,123 @@ TEST(AdaptiveSourceTest, LivesimTestpicPublishesTheSlidingTimeShiftWindow) {
   }
 }
 
+std::string LivesimTestpicMpdWithoutUpdates() {
+  std::string xml = LivesimTestpicMpd();
+  const std::string attribute = " minimumUpdatePeriod=\"PT2S\"";
+  const std::size_t at = xml.find(attribute);
+  if (at != std::string::npos) {
+    xml.erase(at, attribute.size());
+  }
+  return xml;
+}
+
+struct LiveSeriesRun {
+  int manifest_requests = 0;
+  int unavailable_requests = 0;
+  std::vector<std::int64_t> media_numbers;
+  std::vector<penumbra::MediaTime> edges;
+  bool failed = false;
+};
+
+LiveSeriesRun RunLiveSeries(const std::string& mpd, int steps) {
+  const auto fixture = ReadFixture("fragmented_sidx.mp4");
+  const std::array<uint8_t, 4> moof = {'m', 'o', 'o', 'f'};
+  const auto box = std::ranges::search(fixture, moof).begin();
+  EXPECT_NE(box, fixture.end());
+  const auto media_begin = box - 4;
+  auto parsed = manifest::ParseDashMpd(mpd);
+  EXPECT_TRUE(parsed.ok()) << parsed.status();
+  base::TestTaskEnvironment environment;
+  auto config = MakeConfig(environment);
+  config.presentation =
+      std::make_shared<const manifest::Presentation>(std::move(*parsed));
+  auto transport = std::make_shared<LiveSimTransport>(
+      mpd, std::vector<uint8_t>(fixture.begin(), media_begin),
+      std::vector<uint8_t>(media_begin, fixture.end()), 2);
+  transport->true_now = absl::FromUnixSeconds(1'700'000'001);
+  config.wall_clock = [&transport] { return transport->true_now; };
+  config.dash_start_delay_ms = 4000;
+  config.transport = transport;
+  const auto runner = config.runner;
+  auto created = AdaptiveSource::Create(std::move(config));
+  EXPECT_TRUE(created.ok()) << created.status();
+  auto source = std::move(*created);
+  auto sink = std::make_shared<RecordingSink>();
+  runner->PostTask([&] { source->Open(sink); });
+  std::optional<penumbra::MediaTime> playhead;
+  for (int step = 0; step < steps; ++step) {
+    for (int pump = 0; pump < 4; ++pump) {
+      runner->PostTask([&source] { source->RequestSamples(1, 1, 25); });
+      environment.RunUntilIdle();
+      transport->inner.Pump();
+      environment.RunUntilIdle();
+    }
+    if (!playhead.has_value() && sink->description.start_position.has_value()) {
+      playhead = sink->description.start_position;
+    }
+    if (playhead.has_value()) {
+      *playhead = *playhead + penumbra::TimeDelta::FromSeconds(2);
+      sink->position = *playhead;
+    }
+    transport->true_now += absl::Seconds(2);
+    environment.FastForwardBy(absl::Seconds(2));
+  }
+  LiveSeriesRun run;
+  run.manifest_requests = transport->manifest_requests;
+  run.unavailable_requests = transport->unavailable_requests;
+  run.media_numbers = transport->media_numbers;
+  run.failed = sink->error.has_value();
+  if (sink->description.live.has_value()) {
+    run.edges.push_back(sink->description.live->edge);
+  }
+  for (const std::optional<LiveTimeline>& timeline : sink->live_timelines) {
+    if (timeline.has_value()) {
+      run.edges.push_back(timeline->edge);
+    }
+  }
+  runner->PostTask([&] { source->Close(); });
+  environment.RunUntilIdle();
+  return run;
+}
+
+TEST(AdaptiveSourceTest, ADynamicMpdWithoutUpdatesKeepsExtendingItsSegments) {
+  const LiveSeriesRun run =
+      RunLiveSeries(LivesimTestpicMpdWithoutUpdates(), 40);
+  EXPECT_FALSE(run.failed);
+  EXPECT_EQ(run.manifest_requests, 0);
+  EXPECT_EQ(run.unavailable_requests, 0);
+  ASSERT_GE(run.media_numbers.size(), 30U);
+  EXPECT_EQ(run.media_numbers.front(), 849'999'998);
+  for (std::size_t i = 1; i < run.media_numbers.size(); ++i) {
+    EXPECT_EQ(run.media_numbers[i], run.media_numbers[i - 1] + 1);
+  }
+  const std::int64_t last_available =
+      (absl::ToUnixSeconds(absl::FromUnixSeconds(1'700'000'001) +
+                           absl::Seconds(80)) /
+       2) -
+      1;
+  EXPECT_GE(run.media_numbers.back(), last_available - 2);
+  EXPECT_LE(run.media_numbers.back(), last_available);
+  ASSERT_GE(run.edges.size(), 30U);
+  for (std::size_t i = 1; i < run.edges.size(); ++i) {
+    EXPECT_GE(run.edges[i], run.edges[i - 1]);
+  }
+  EXPECT_LE(run.edges.back(),
+            penumbra::MediaTime::FromSeconds((last_available * 2) + 2));
+}
+
+TEST(AdaptiveSourceTest, ADynamicMpdWithUpdatesStillRefreshesTheManifest) {
+  const LiveSeriesRun run = RunLiveSeries(LivesimTestpicMpd(), 40);
+  EXPECT_FALSE(run.failed);
+  EXPECT_EQ(run.unavailable_requests, 0);
+  EXPECT_GE(run.manifest_requests, 30);
+  EXPECT_LE(run.manifest_requests, 41);
+  ASSERT_GE(run.media_numbers.size(), 30U);
+  for (std::size_t i = 1; i < run.media_numbers.size(); ++i) {
+    EXPECT_EQ(run.media_numbers[i], run.media_numbers[i - 1] + 1);
+  }
+}
+
 TEST(AdaptiveSourceTest, TheDeviceClockSourceRequestsNoUtcTiming) {
   const auto fixture = ReadFixture("fragmented_sidx.mp4");
   const std::array<uint8_t, 4> moof = {'m', 'o', 'o', 'f'};
