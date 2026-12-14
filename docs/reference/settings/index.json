@@ -203,10 +203,40 @@
       "type": "string",
       "url": "reference/settings/audio/#audio.output.device"
     },
+    "audio.pause_on_route_loss": {
+      "default": true,
+      "type": "boolean",
+      "url": "reference/settings/audio/#audio.pause_on_route_loss"
+    },
     "audio.resampler.quality": {
       "default": "high",
       "type": "enum",
       "url": "reference/settings/audio/#audio.resampler.quality"
+    },
+    "audio.resume_after_interruption": {
+      "default": true,
+      "type": "boolean",
+      "url": "reference/settings/audio/#audio.resume_after_interruption"
+    },
+    "audio.session.category": {
+      "default": "playback",
+      "type": "enum",
+      "url": "reference/settings/audio/#audio.session.category"
+    },
+    "audio.session.manage": {
+      "default": true,
+      "type": "boolean",
+      "url": "reference/settings/audio/#audio.session.manage"
+    },
+    "audio.session.mode": {
+      "default": "movie_playback",
+      "type": "enum",
+      "url": "reference/settings/audio/#audio.session.mode"
+    },
+    "audio.session.route_sharing_policy": {
+      "default": "long_form_video",
+      "type": "enum",
+      "url": "reference/settings/audio/#audio.session.route_sharing_policy"
     },
     "buffer.audio_max_bytes": {
       "default": 16777216,
