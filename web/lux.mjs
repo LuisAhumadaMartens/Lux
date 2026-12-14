@@ -5,7 +5,7 @@ const eventNames = [
   "loadstart", "progress", "suspend", "abort", "error", "emptied", "stalled",
   "loadedmetadata", "loadeddata", "canplay", "canplaythrough", "playing",
   "waiting", "seeking", "seeked", "ended", "durationchange", "timeupdate",
-  "play", "pause", "ratechange", "resize", "volumechange", "warning"
+  "play", "pause", "ratechange", "resize", "volumechange", "warning", "liveedgechange"
 ];
 
 const capReasonNames = ["display", "decode", "setting"];
@@ -472,6 +472,9 @@ export class LuxPlayer extends EventTarget {
   get loop() { return this.getLoop(); }
   set loop(value) { this.setLoop(value); }
   get duration() { return this.getDuration(); }
+  get isAtLiveEdge() { return this.readBoolean("_lux_player_is_at_live_edge", "live edge"); }
+  get liveLatency() { return this.readOptionalNumber("_lux_player_get_live_latency", "live latency"); }
+  get targetLatency() { return this.readOptionalNumber("_lux_player_get_target_latency", "target latency"); }
   get buffered() { return this.getBuffered(); }
   get seekable() { return this.getSeekable(); }
   get preload() { return this.getPreload(); }
@@ -529,6 +532,7 @@ export class LuxPlayer extends EventTarget {
   getDuration() { return this.readNumber("_lux_player_get_duration", "duration"); }
   getStartDate() { return this.readDate("_lux_player_get_start_date", "start date"); }
   dateAt(seconds) { return this.readDate("_lux_player_date_at", "date at", seconds); }
+  seekToLive() { return this.readBoolean("_lux_player_seek_to_live", "seek to live"); }
   getBuffered() { return this.readTimeRanges(0); }
   getSeekable() { return this.readTimeRanges(1); }
   getPreload() { return this.readInteger("_lux_player_get_preload", "preload"); }
@@ -751,6 +755,24 @@ export class LuxPlayer extends EventTarget {
         return new Date(Number.NaN);
       }
       return new Date(Number(BigInt.asIntN(64, this.module.HEAPU64[output >>> 3])));
+    } finally {
+      this.module._free(output);
+      this.module._free(availablePointer);
+    }
+  }
+
+  readOptionalNumber(name, operation) {
+    this.ensureLive();
+    let output = 0;
+    let availablePointer = 0;
+    try {
+      output = allocate(this.module, 8);
+      availablePointer = allocate(this.module, 4);
+      check(this.module, this.module[name](this.handle, output, availablePointer), operation);
+      if (this.module.HEAPU8[availablePointer] === 0) {
+        return Number.NaN;
+      }
+      return this.module.HEAPF64[output >>> 3];
     } finally {
       this.module._free(output);
       this.module._free(availablePointer);

@@ -153,6 +153,7 @@ public enum LuxEvent: Sendable, Equatable {
     case resize(sequence: UInt64, currentTime: Double, duration: Double)
     case volumeChange(sequence: UInt64, currentTime: Double, duration: Double)
     case warning(sequence: UInt64, currentTime: Double, duration: Double)
+    case liveEdgeChange(sequence: UInt64, currentTime: Double, duration: Double)
 }
 
 @MainActor
@@ -333,6 +334,39 @@ public final class LuxPlayer {
         var available: UInt8 = 0
         try Self.check(lux_player_date_at(handle, seconds, &milliseconds, &available))
         return Self.date(milliseconds: milliseconds, available: available)
+    }
+
+    public var isAtLiveEdge: Bool {
+        get throws {
+            var value: UInt8 = 0
+            try Self.check(lux_player_is_at_live_edge(handle, &value))
+            return value != 0
+        }
+    }
+
+    public var liveLatency: Double? {
+        get throws {
+            var seconds = 0.0
+            var available: UInt8 = 0
+            try Self.check(lux_player_get_live_latency(handle, &seconds, &available))
+            return available == 0 ? nil : seconds
+        }
+    }
+
+    public var targetLatency: Double? {
+        get throws {
+            var seconds = 0.0
+            var available: UInt8 = 0
+            try Self.check(lux_player_get_target_latency(handle, &seconds, &available))
+            return available == 0 ? nil : seconds
+        }
+    }
+
+    @discardableResult
+    public func seekToLive() throws -> Bool {
+        var seeked: UInt8 = 0
+        try Self.check(lux_player_seek_to_live(handle, &seeked))
+        return seeked != 0
     }
 
     private static func date(milliseconds: Int64, available: UInt8) -> Date? {
@@ -578,6 +612,7 @@ public final class LuxPlayer {
         case LUX_EVENT_RESIZE: .resize(sequence: event.sequence, currentTime: event.current_time, duration: event.duration)
         case LUX_EVENT_VOLUMECHANGE: .volumeChange(sequence: event.sequence, currentTime: event.current_time, duration: event.duration)
         case LUX_EVENT_WARNING: .warning(sequence: event.sequence, currentTime: event.current_time, duration: event.duration)
+        case LUX_EVENT_LIVEEDGECHANGE: .liveEdgeChange(sequence: event.sequence, currentTime: event.current_time, duration: event.duration)
         default: nil
         }
     }

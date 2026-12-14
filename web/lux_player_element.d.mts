@@ -17,6 +17,10 @@ export interface LuxPlayerLike extends EventTarget {
   readonly readyState: number;
   readonly buffered: readonly LuxTimeRange[];
   readonly seekable: readonly LuxTimeRange[];
+  readonly isAtLiveEdge?: boolean;
+  readonly liveLatency?: number;
+  readonly targetLatency?: number;
+  seekToLive?(): boolean;
   readonly error: { readonly code: number } | null;
   play(): Promise<void>;
   pause(): void;
@@ -83,6 +87,9 @@ export declare class LuxPlayerElement extends HTMLElement {
   readonly paused: boolean;
   currentTime: number;
   readonly duration: number;
+  readonly isAtLiveEdge: boolean;
+  readonly liveLatency: number;
+  readonly targetLatency: number;
   volume: number;
   cueMarkers: readonly number[];
   statsExtras: Readonly<Record<string, string | number>>;
@@ -90,6 +97,7 @@ export declare class LuxPlayerElement extends HTMLElement {
   statsVisible: boolean;
   play(): Promise<void>;
   pause(): void;
+  seekToLive(): boolean;
   attachPlayer(player: LuxPlayerLike | null): void;
   detachPlayer(): void;
   showControls(): void;
