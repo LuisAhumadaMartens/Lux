@@ -82,6 +82,15 @@ Catalogue code `LUX-5004`.
 \def LUX_ERROR_DRM_BACKEND_OPERATION_FAILED
 Catalogue code `LUX-5005`.
 
+\def LUX_ERROR_DRM_LICENSE_REQUEST_FAILED
+Catalogue code `LUX-5006`.
+
+\def LUX_ERROR_DRM_LICENSE_TIMEOUT
+Catalogue code `LUX-5007`.
+
+\def LUX_ERROR_DRM_LICENSE_RESPONSE_INVALID
+Catalogue code `LUX-5008`.
+
 \def LUX_ERROR_TEXT_INVALID
 Catalogue code `LUX-6001`.
 

@@ -25,6 +25,9 @@ public enum ErrorCode: Int {
   case drmSessionInvalidState = 5003
   case drmBackendFailure = 5004
   case drmBackendOperationFailed = 5005
+  case drmLicenseRequestFailed = 5006
+  case drmLicenseTimeout = 5007
+  case drmLicenseResponseInvalid = 5008
   case textInvalid = 6001
   case textFeatureUnsupported = 6002
   case adsUnavailable = 7001

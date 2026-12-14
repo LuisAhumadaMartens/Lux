@@ -2,7 +2,7 @@
 
 > **Generated file. Do not edit.** This page is generated from `settings/schema/*.toml` by `tools/settings/generate.py`. Change the schema and run `python3 tools/settings/generate.py`; hand edits are overwritten and fail the drift check.
 
-9 settings in the `drm` namespace. See the [settings reference index](README.md).
+13 settings in the `drm` namespace. See the [settings reference index](README.md).
 
 <a id="drm.distinctive_identifier"></a>
 
@@ -54,6 +54,72 @@ Minimum HDCP output protection version required for encrypted playback. The defa
 | `hdcp_2_1` | Require HDCP 2.1 or higher. |
 | `hdcp_2_2` | Require HDCP 2.2 or higher. |
 | `hdcp_2_3` | Require HDCP 2.3 or higher. |
+
+<a id="drm.license.body_template"></a>
+
+## `drm.license.body_template`
+
+Template for the managed licence request body. `{challenge_base64}` is replaced with the base64 of the key system's challenge, and `{challenge_base64url}` with its unpadded URL-safe form. An empty value posts the raw challenge.
+
+| Field | Value |
+|-------|-------|
+| Type | `string` |
+| Default | `""` |
+| Platforms | Linux, macOS, Windows, Android, Google TV, iOS, iPadOS, tvOS, Web |
+| Mutability | Next load |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+
+<a id="drm.license.headers"></a>
+
+## `drm.license.headers`
+
+Extra HTTP headers sent with every managed licence request, one `Name: value` entry each. Entries without a colon are ignored and the `Content-Type` default of `application/octet-stream` can be replaced by naming it here. The empty default sends no extra headers.
+
+| Field | Value |
+|-------|-------|
+| Type | `string_list` |
+| Default | `[]` |
+| Platforms | Linux, macOS, Windows, Android, Google TV, iOS, iPadOS, tvOS, Web |
+| Mutability | Next load |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+
+<a id="drm.license.response_json_path"></a>
+
+## `drm.license.response_json_path`
+
+Dot-separated path to the base64 licence inside a JSON licence response, for example `data.license`. Numeric segments index arrays. An empty value treats the whole response body as the licence.
+
+| Field | Value |
+|-------|-------|
+| Type | `string` |
+| Default | `""` |
+| Platforms | Linux, macOS, Windows, Android, Google TV, iOS, iPadOS, tvOS, Web |
+| Mutability | Next load |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+
+<a id="drm.license.timeout_ms"></a>
+
+## `drm.license.timeout_ms`
+
+Time allowed for one managed licence request attempt, including the response. Retries follow the `network.retry.*` budget.
+
+| Field | Value |
+|-------|-------|
+| Type | `duration` |
+| Default | `10000` |
+| Range | `1000` to `120000` |
+| Unit | `ms` |
+| Platforms | Linux, macOS, Windows, Android, Google TV, iOS, iPadOS, tvOS, Web |
+| Mutability | Next load |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
 
 <a id="drm.persistent_state"></a>
 
