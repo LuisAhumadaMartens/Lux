@@ -40,10 +40,25 @@ session holds the sample's key.
 The AES work is done by the port through `CryptoProvider::CreateAes128Cipher` (port contract version 20). On desktop it
 uses OpenSSL's `EVP_aes_128_ctr` and `EVP_aes_128_cbc`. A port without a cipher cannot decrypt CENC samples.
 
+## Keys set in the player
+
+The integrator can give the player ClearKey keys directly with the `drm.clearkey.keys` setting, without a licence
+server. Each entry is a 32-digit hex key ID and a 32-digit hex key joined by a colon. The player reads the setting at
+load, builds a `ClearKeyBackend` holding those keys, and decrypts every encrypted sample as it leaves the sample store,
+before it reaches the port. A decrypted sample carries no `EncryptionInfo`, so the port sees clear media.
+
+Keys set this way are not tied to a session and stay until the next load. A malformed list, more than 256 keys, or a
+port without a cipher stops playback with `kDrmConfigurationUnsupported` on the first encrypted sample. A sample whose
+key is not in the list fails with `kDrmBackendOperationFailed`. The desktop port provides the OpenSSL cipher, so this
+works on Linux, macOS and Windows.
+
 ## Tests
 
 - `test/umbra/drm/clear_key_test.cc` checks the formats, the session lifecycle and the counter, pattern and IV rules
-  against a toy cipher.
+  against a toy cipher. It also checks the `drm.clearkey.keys` format, that set keys outlive licence sessions, and the
+  sample decryptor the player uses.
+- `test/umbra/pipeline/playback_state_machine_test.cc` checks that encrypted samples are decrypted before they are
+  written to the port, and that a decryption failure is a fatal DRM error.
 - `penumbra/desktop/openssl_crypto_provider_test.cc` checks the desktop cipher against the NIST SP 800-38A CTR and CBC
   vectors.
 - `test/penumbra_desktop/clear_key_decryption_test.cc` decrypts the `cenc_video.mp4`, `cbcs_video.mp4` and
@@ -52,5 +67,6 @@ uses OpenSSL's `EVP_aes_128_ctr` and `EVP_aes_128_cbc`. A port without a cipher 
 
 ## Not yet done
 
-Decryption is not yet wired between the demuxer and the decoders, and there is no `drm.clearkey.keys` setting. HLS
-`SAMPLE-AES` in MPEG-TS, the other native ports and the web build through EME (#239) are also still to do.
+Keys from a licence server are not yet used by the player: `LicenseExchange` is not attached to it, so only keys set in
+`drm.clearkey.keys` decrypt samples. HLS `SAMPLE-AES` in MPEG-TS, the Android and Apple ports, which have no cipher yet,
+and the web build through EME (#239) are also still to do.

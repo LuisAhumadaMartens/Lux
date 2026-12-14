@@ -315,6 +315,48 @@ TEST(HlsMediaPlaylistRefresherTest, ParsesRedirectedPlaylistAndSchedulesNext) {
   environment.RunUntilIdle();
 }
 
+TEST(HlsMediaPlaylistRefresherTest, RequestsCarryTheConfiguredConnectTimeout) {
+  base::TestTaskEnvironment environment;
+  auto presentation = LivePresentation();
+  auto transport = std::make_shared<ManualTransport>();
+  auto runner =
+      environment.CreateSequencedTaskRunner(base::TaskPriority::kControl);
+  auto refresher = HlsMediaPlaylistRefresher::Create(
+      {.presentation = presentation,
+       .targets = {VideoTarget(presentation)},
+       .transport = transport,
+       .runner = runner,
+       .connect_timeout = absl::Milliseconds(2500),
+       .cmcd = std::nullopt,
+       .clock = &environment.clock(),
+       .on_update = [](const HlsMediaPlaylistRefreshUpdate&) {}});
+  ASSERT_TRUE(refresher.ok()) << refresher.status();
+  runner->PostTask([&refresher] { (*refresher)->Start(); });
+  environment.RunUntilIdle();
+  ASSERT_EQ(transport->requests.size(), 1U);
+  EXPECT_EQ(transport->requests[0].connect_timeout, absl::Milliseconds(2500));
+
+  (*refresher)->Stop();
+  environment.RunUntilIdle();
+}
+
+TEST(HlsMediaPlaylistRefresherTest, RejectsANonPositiveConnectTimeout) {
+  base::TestTaskEnvironment environment;
+  auto presentation = LivePresentation();
+  auto runner =
+      environment.CreateSequencedTaskRunner(base::TaskPriority::kControl);
+  auto refresher = HlsMediaPlaylistRefresher::Create(
+      {.presentation = presentation,
+       .targets = {VideoTarget(presentation)},
+       .transport = std::make_shared<ManualTransport>(),
+       .runner = runner,
+       .connect_timeout = absl::ZeroDuration(),
+       .cmcd = std::nullopt,
+       .clock = &environment.clock(),
+       .on_update = [](const HlsMediaPlaylistRefreshUpdate&) {}});
+  EXPECT_EQ(refresher.status().code(), absl::StatusCode::kInvalidArgument);
+}
+
 TEST(HlsMediaPlaylistRefresherTest, RejectsChangedOverlappingSegmentUri) {
   base::TestTaskEnvironment environment;
   auto presentation = LivePresentation(true);

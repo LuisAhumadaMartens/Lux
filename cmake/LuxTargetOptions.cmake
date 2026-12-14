@@ -35,6 +35,13 @@ function(lux_target_options target)
     endif()
     if(LUX_FUZZING)
       target_compile_options(${target} PRIVATE -fsanitize=fuzzer-no-link)
+      get_target_property(_lux_target_type ${target} TYPE)
+      if(_lux_target_type STREQUAL "STATIC_LIBRARY"
+          OR _lux_target_type STREQUAL "OBJECT_LIBRARY")
+        target_compile_options(${target} PRIVATE
+          -fprofile-instr-generate -fcoverage-mapping)
+        target_link_options(${target} PUBLIC -fprofile-instr-generate)
+      endif()
     endif()
   elseif(LUX_WARNINGS_AS_ERRORS OR NOT LUX_SANITIZER STREQUAL "none")
     message(FATAL_ERROR "Warnings-as-errors and sanitizers require Clang or GCC.")
