@@ -11,6 +11,10 @@
 
 namespace umbra::ads {
 
+void ProviderLifecycle::OnTimedMetadata(const TimedMetadata& metadata) {
+  static_cast<void>(metadata);
+}
+
 BuiltInAdProvider::BuiltInAdProvider(RequestHandler request_handler)
     : request_handler_(std::move(request_handler)) {}
 

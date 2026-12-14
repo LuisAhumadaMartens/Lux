@@ -168,6 +168,41 @@ TEST_P(FlowControlConformance, EndOfStreamIsPerTrackAndEventuallyAggregate) {
   EXPECT_GT(aggregate_ends[0], *audio_end);
 }
 
+TEST_P(FlowControlConformance, DisplaySettingsAreAcceptedInEveryState) {
+  LUX_PORT_REQUIRE_GRANTS();
+  auto config = DefaultPlayerConfig();
+  config.display = {.rate_match = DisplayRateMatch::kOff};
+  ASSERT_TRUE(Create(config).ok());
+  const auto set = [this](DisplayRateMatch rate_match) {
+    Run([&] {
+      EXPECT_TRUE(
+          CurrentPlayer().SetDisplaySettings({.rate_match = rate_match}).ok());
+    });
+  };
+  set(DisplayRateMatch::kSeamless);
+  ASSERT_TRUE(Grant(kVideoTrack));
+  set(DisplayRateMatch::kAlways);
+  Run([this] {
+    EXPECT_TRUE(CurrentPlayer().EndOfStream(Ticket(), kVideoTrack).ok());
+  });
+  set(DisplayRateMatch::kAlways);
+  ASSERT_TRUE(Grant(kAudioTrack));
+  Run([this] {
+    EXPECT_TRUE(CurrentPlayer().EndOfStream(Ticket(), kAudioTrack).ok());
+  });
+  EXPECT_TRUE(WaitForEvents([](const std::vector<PlayerEvent>& events) {
+    return std::ranges::any_of(events, [](const PlayerEvent& event) {
+      const auto* state = std::get_if<StateChanged>(&event.detail);
+      return state != nullptr && state->state == PlayerState::kEndOfStream &&
+             !state->track_id.has_value();
+    });
+  }));
+  set(DisplayRateMatch::kOff);
+  for (const auto& event : Receiver().Events()) {
+    EXPECT_FALSE(std::holds_alternative<PortError>(event.detail));
+  }
+}
+
 TEST_P(FlowControlConformance, TimelineChangesNeverDisturbDelivery) {
   LUX_PORT_REQUIRE_GRANTS();
   ASSERT_TRUE(Create().ok());

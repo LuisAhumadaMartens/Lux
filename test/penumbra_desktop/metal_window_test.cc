@@ -24,6 +24,7 @@
 #include "penumbra/desktop/video/video_geometry.h"
 #include "penumbra/interface/decoded_frame.h"
 #include "penumbra/interface/media_time.h"
+#include "penumbra/interface/port_types.h"
 #include "penumbra/interface/rational.h"
 #include "presenter_conformance.h"
 
@@ -146,6 +147,9 @@ class LinkDrivenPresenter final : public penumbra::desktop::Presenter {
   }
   void SetContentFrameRate(Rational frame_rate) override {
     inner_->SetContentFrameRate(frame_rate);
+  }
+  void SetDisplayRateMatch(DisplayRateMatch mode) override {
+    inner_->SetDisplayRateMatch(mode);
   }
   void RequestRefresh(RefreshDemand demand) override {
     demand_ = demand;
@@ -511,6 +515,22 @@ TEST_F(MetalWindowTest, ADisplayWithoutAMatchingRateSaysWhy) {
   }
   EXPECT_FALSE(plan.reason.empty());
   EXPECT_FALSE(capabilities.rate_match_effective);
+}
+
+TEST_F(MetalWindowTest, TurningRateMatchingOffWithdrawsTheRequest) {
+  windowed_->Presenter().SetContentFrameRate(Rational::Of(24, 1));
+  const DisplayRateMatchPlan matched =
+      windowed_->Presenter().Capabilities().rate_match;
+  windowed_->Presenter().SetDisplayRateMatch(DisplayRateMatch::kOff);
+  const PresenterCapabilities off = windowed_->Presenter().Capabilities();
+  EXPECT_EQ(off.rate_match.status, DisplayRateMatchStatus::kOff);
+  EXPECT_FALSE(off.rate_match.requested_rate.has_value());
+  EXPECT_FALSE(off.rate_match_effective);
+  windowed_->Presenter().SetDisplayRateMatch(DisplayRateMatch::kSeamless);
+  const DisplayRateMatchPlan again =
+      windowed_->Presenter().Capabilities().rate_match;
+  EXPECT_EQ(again.status, matched.status);
+  EXPECT_EQ(again.requested_rate, matched.requested_rate);
 }
 
 TEST_F(MetalWindowTest, ARateMatchRequestIsReportedOnceTheLinkRunsAtIt) {
