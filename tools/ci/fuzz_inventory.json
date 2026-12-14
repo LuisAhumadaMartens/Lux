@@ -13,6 +13,7 @@
       "name": "HLS playlists, attribute lists, variables, refresh and AES-128 declarations",
       "sources": [
         "umbra/manifest/hls_parser.cc",
+        "umbra/manifest/hls_delivery.cc",
         "umbra/manifest/hls_live.cc",
         "umbra/manifest/hls_refresh.cc"
       ],
@@ -21,6 +22,7 @@
         "hls_attribute_list_fuzzer",
         "hls_variable_substitution_fuzzer",
         "hls_playlist_update_fuzzer",
+        "hls_delta_playlist_fuzzer",
         "hls_aes128_decrypt_fuzzer"
       ]
     },

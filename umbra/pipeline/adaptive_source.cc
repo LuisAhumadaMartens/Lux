@@ -1093,6 +1093,16 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
          .stale_playlist_failover =
              !config_.settings.has_value() ||
              config_.settings->Get(settings::kHlsLiveStalePlaylistFailover),
+         .blocking_reload =
+             !config_.settings.has_value() ||
+             config_.settings->Get(settings::kHlsLlBlockingReload),
+         .delta_updates = !config_.settings.has_value() ||
+                          config_.settings->Get(settings::kHlsLlDeltaUpdates),
+         .blocking_reload_timeout_factor =
+             config_.settings.has_value()
+                 ? config_.settings->Get(
+                       settings::kHlsLlBlockingReloadTimeoutFactor)
+                 : 4.0,
          .include_credentials = config_.fetch.include_credentials,
          .cmcd = config_.fetch.cmcd.has_value()
                      ? std::make_optional(manifest::HlsRefreshCmcd{
