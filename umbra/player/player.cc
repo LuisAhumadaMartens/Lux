@@ -134,6 +134,19 @@ penumbra::HardwarePreference ToHardwarePreference(
   return penumbra::HardwarePreference::kAuto;
 }
 
+penumbra::DisplaySettings ToDisplaySettings(
+    settings::PlaybackDisplayRateMatch rate_match) {
+  switch (rate_match) {
+    case settings::PlaybackDisplayRateMatch::kOff:
+      return {.rate_match = penumbra::DisplayRateMatch::kOff};
+    case settings::PlaybackDisplayRateMatch::kSeamless:
+      return {.rate_match = penumbra::DisplayRateMatch::kSeamless};
+    case settings::PlaybackDisplayRateMatch::kAlways:
+      return {.rate_match = penumbra::DisplayRateMatch::kAlways};
+  }
+  return {.rate_match = penumbra::DisplayRateMatch::kSeamless};
+}
+
 struct Listener {
   EventType type = EventType::kLoadStart;
   std::function<void(const std::any&)> callback;
@@ -761,6 +774,8 @@ class Player::Impl {
              settings.Get(settings::kPlaybackSyncFrameDropLatenessPercent)),
          .audio_offset_ms = static_cast<std::int32_t>(
              settings.Get(settings::kPlaybackSyncAudioOffsetMs))});
+    machine_.SetDisplaySettings(
+        ToDisplaySettings(settings.Get(settings::kPlaybackDisplayRateMatch)));
     if (!src_set_) {
       machine_.Load(nullptr);
       return;
@@ -1279,6 +1294,11 @@ class Player::Impl {
   bool ApplyPlaybackSetting(std::string_view key, const SettingValue& value) {
     if (key == "playback.seek.fast_mode_snap") {
       machine_.SetFastSeekSnap(FastSeekSnapFrom(value));
+      return true;
+    }
+    if (key == "playback.display.rate_match") {
+      machine_.SetDisplaySettings(ToDisplaySettings(
+          settings_.impl_->Store().Get(settings::kPlaybackDisplayRateMatch)));
       return true;
     }
     if (key == "player.events.timeupdate_interval_ms") {

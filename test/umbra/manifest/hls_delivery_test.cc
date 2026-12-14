@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <optional>
 #include <random>
 #include <string>
@@ -85,6 +86,15 @@ TEST(HlsDeliverySummaryTest, CountsSkippedSegmentsInTheNextSequence) {
   EXPECT_TRUE(summary->ended);
   EXPECT_EQ(summary->skipped_segments, 20);
   EXPECT_EQ(summary->NextSequence(), 121);
+}
+
+TEST(HlsDeliverySummaryTest, SaturatesTheNextSequenceAtTheLargestValue) {
+  const auto summary = SummarizeHlsPlaylist(
+      "#EXTM3U\n#EXT-X-TARGETDURATION:4\n"
+      "#EXT-X-MEDIA-SEQUENCE:9223372036854775807\n"
+      "#EXTINF:4,\ns0.ts\n#EXTINF:4,\ns1.ts\n");
+  ASSERT_TRUE(summary.ok()) << summary.status();
+  EXPECT_EQ(summary->NextSequence(), std::numeric_limits<std::int64_t>::max());
 }
 
 TEST(HlsDeliverySummaryTest, ResetsTrailingPartsAtEachSegment) {

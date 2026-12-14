@@ -26,7 +26,6 @@
 #include "http_test_server.h"
 #include "penumbra/desktop/decode_test_util.h"
 #include "penumbra/desktop/desktop_port.h"
-#include "penumbra/desktop/video/presentation_timing.h"
 #include "penumbra/desktop/video/video_sink.h"
 #include "penumbra/interface/components.h"
 #include "penumbra/interface/decoded_frame.h"
@@ -53,7 +52,6 @@ class DesktopHarness final : public conformance::PortHarness {
   explicit DesktopHarness(std::shared_ptr<ControlTaskRunner> control) {
     auto result = CreatePort({.headless = true,
                               .av_sync_capture = {},
-                              .display_rate_match = DisplayRateMatch::kSeamless,
                               .audio_output_device = {},
                               .video_threads = 1,
                               .av1_apply_film_grain = true,

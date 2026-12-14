@@ -209,6 +209,37 @@ TEST_F(PlayerTest, SyncSettingsApplyOnNextLoad) {
   EXPECT_EQ(Fake()->GetSyncSettings().audio_offset_ms, -80);
 }
 
+TEST_F(PlayerTest, DisplayRateMatchingAppliesAtLoadAndWhilePlaying) {
+  Create();
+  Do([&] {
+    ASSERT_FALSE(player_->settings()
+                     .Set("playback.display.rate_match", std::string("off"))
+                     .has_value());
+  });
+  SetSrc("https://example.test/a.mp4");
+  Open();
+  ASSERT_NE(Fake(), nullptr);
+  EXPECT_EQ(Fake()->Config().display.rate_match,
+            penumbra::DisplayRateMatch::kOff);
+  EXPECT_TRUE(Fake()->DisplayUpdates().empty());
+
+  Do([&] {
+    ASSERT_FALSE(player_->settings()
+                     .Set("playback.display.rate_match", std::string("always"))
+                     .has_value());
+  });
+  ASSERT_EQ(Fake()->DisplayUpdates().size(), 1U);
+  EXPECT_EQ(Fake()->DisplayUpdates().back().rate_match,
+            penumbra::DisplayRateMatch::kAlways);
+
+  SetSrc("https://example.test/b.mp4");
+  Open();
+  ASSERT_NE(Fake(), nullptr);
+  EXPECT_EQ(Fake()->Config().display.rate_match,
+            penumbra::DisplayRateMatch::kAlways);
+  EXPECT_TRUE(Fake()->DisplayUpdates().empty());
+}
+
 TEST_F(PlayerTest, FramesTheRendererDroppedReachTheStatistics) {
   Create();
   SetSrc("https://example.test/a.mp4");
