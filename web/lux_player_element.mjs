@@ -406,6 +406,16 @@ button[data-control="live"][data-live-edge="true"] .icon {
   width: var(--lux-spacing-tight);
   background: var(--lux-color-text-primary);
 }
+.ad-marker {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  min-width: var(--lux-spacing-tight);
+  background: var(--lux-color-text-primary);
+}
+.ad-marker[data-played] {
+  background: var(--lux-color-text-disabled);
+}
 input[type="range"] {
   position: relative;
   width: 100%;
@@ -1563,7 +1573,24 @@ export class LuxPlayerElement extends HTMLElement {
     }
     const startSeconds = range.start / 1e6;
     const lengthSeconds = range.length / 1e6;
-    this.#parts.markers.replaceChildren(...this.#cueMarkers
+    const adMarkers = (range.bar.ad_markers ?? [])
+      .filter((marker) => marker.style === "highlight" && marker.start_us <= range.end
+        && marker.start_us + marker.duration_us >= range.start)
+      .map((marker) => {
+        const node = element("div", { part: "seekbar-ad-marker", class: "ad-marker" });
+        node.dataset.occupies = marker.occupies;
+        if (marker.played) {
+          node.dataset.played = "";
+        }
+        const from = Math.max(marker.start_us, range.start);
+        node.style.left = `${percent(from - range.start, range.length)}%`;
+        if (marker.occupies === "range") {
+          const to = Math.min(marker.start_us + marker.duration_us, range.end);
+          node.style.width = `${percent(to - from, range.length)}%`;
+        }
+        return node;
+      });
+    this.#parts.markers.replaceChildren(...adMarkers, ...this.#cueMarkers
       .filter((time) => time >= startSeconds && time <= range.end / 1e6)
       .map((time) => {
         const node = element("div", { part: "seekbar-marker", class: "marker" });

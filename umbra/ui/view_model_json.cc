@@ -290,6 +290,24 @@ void WriteSeekBarSection(JsonWriter& out, const ViewModel& vm) {
     WriteRange(out, range);
   }
   out.End(']');
+  out.Key("ad_markers");
+  out.Begin('[');
+  for (const AdTimelineMarker& marker : seek.ad_markers) {
+    out.Begin('{');
+    out.Key("start_us");
+    out.Int(marker.start_us);
+    out.Key("duration_us");
+    out.Int(marker.duration_us);
+    out.Key("occupies");
+    out.String(marker.range ? "range" : "point");
+    out.Key("style");
+    out.String(marker.style == AdMarkerStyle::kPrimary ? "primary"
+                                                       : "highlight");
+    out.Key("played");
+    out.Bool(marker.played);
+    out.End('}');
+  }
+  out.End(']');
   out.Key("scrub");
   if (seek.scrub) {
     out.Begin('{');
