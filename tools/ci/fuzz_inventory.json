@@ -30,8 +30,10 @@
       "name": "DASH MPDs, durations, templates, indexes and refresh",
       "sources": [
         "umbra/manifest/dash_mpd_parser.cc",
+        "umbra/manifest/protection.cc",
         "umbra/manifest/dash_live.cc",
         "umbra/manifest/url_template.cc",
+        "umbra/manifest/dash_url_param.cc",
         "umbra/manifest/segment_index.cc",
         "umbra/pipeline/dash_index_resolver.cc"
       ],

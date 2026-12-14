@@ -1,6 +1,7 @@
 add_executable(umbra_fetch_unittests
   content_steering_test.cc
   init_cache_test.cc
+  http_fault_matrix_test.cc
   recovery_ladder_test.cc
   recovery_primitives_test.cc
   segment_fetcher_test.cc)

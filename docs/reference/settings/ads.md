@@ -2,7 +2,7 @@
 
 > **Generated file. Do not edit.** This page is generated from `settings/schema/*.toml` by `tools/settings/generate.py`. Change the schema and run `python3 tools/settings/generate.py`; hand edits are overwritten and fail the drift check.
 
-28 settings in the `ads` namespace. See the [settings reference index](README.md).
+29 settings in the `ads` namespace. See the [settings reference index](README.md).
 
 <a id="ads.beacon.timeout_ms"></a>
 
@@ -98,6 +98,22 @@ The integrator-supplied IAB TCF consent string. Lux passes it unchanged where th
 | Default | `""` |
 | Platforms | Linux, macOS, Windows, Android, Google TV, iOS, iPadOS, tvOS, Web |
 | Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+
+<a id="ads.dash.alternative_mpd.enabled"></a>
+
+## `ads.dash.alternative_mpd.enabled`
+
+Schedules DASH Alternative MPD Replace events as server-guided ad breaks. The default is `true`; when `false`, the events stay in the metadata but no break is scheduled and the main content plays.
+
+| Field | Value |
+|-------|-------|
+| Type | `boolean` |
+| Default | `true` |
+| Platforms | Linux, macOS, Windows, Android, Google TV, iOS, iPadOS, tvOS, Web |
+| Mutability | Next load |
 | Audience | Integrator |
 | Stability | Experimental |
 | Since | 0.1.0 |

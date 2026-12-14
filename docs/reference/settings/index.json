@@ -98,6 +98,11 @@
       "type": "string",
       "url": "reference/settings/ads/#ads.consent.tcf_string"
     },
+    "ads.dash.alternative_mpd.enabled": {
+      "default": true,
+      "type": "boolean",
+      "url": "reference/settings/ads/#ads.dash.alternative_mpd.enabled"
+    },
     "ads.enabled": {
       "default": true,
       "type": "boolean",
