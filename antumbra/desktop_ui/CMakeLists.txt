@@ -14,6 +14,7 @@ lux_embed_blob("${_icon_source}" "lux/desktop_ui/embedded_icons.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/generated/icon_atlas.bin")
 
 add_library(antumbra_desktop_ui STATIC
+  accessibility_tree.cc
   animation.cc
   caption_fonts.cc
   compose.cc
