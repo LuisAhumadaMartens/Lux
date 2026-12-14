@@ -54,7 +54,7 @@ web port registers only `http` and `https`.
    that points to the credential callback.
 3. Find the scheme's provider. A scheme without one fails with `NetworkSchemeUnsupported` (1004), whose message
    and context name the scheme and the platform (`ResolveOptions::platform`), for example
-   `rtsp://` on desktop before #232 registers a provider.
+   `srt://` on desktop before #230 registers a provider.
 4. Reject SubRip. `srt://` always selects the SRT provider. A `.srt` path over `http`, `https` or `file`
    is a SubRip subtitle file, valid only as a text track (#134), and fails with `SourceTypeUnsupported` (3002)
    and a message that points to text tracks. An explicit type hint skips this check, because an explicit
@@ -431,8 +431,8 @@ server confirms `NetStream.Play.Start`, which is also the end of the connect tim
 `ElementaryStreamProvider` for `rtsp://`, playback only. It runs the sans-I/O RTSP client and one RTP track receiver
 per track from `penumbra/protocol` (see [live protocol components](live-protocol-sources.md#rtsp)) on one worker
 thread, with RTP interleaved on the RTSP connection, and delivers each depacketised unit as an `EncodedSample`.
-The desktop port does not register it yet, because Umbra has no consumer for elementary streams, so `rtsp://` still
-fails to resolve as described above.
+The desktop port registers it as its only elementary-stream provider. `DesktopPortOptions::rtsp_connect_timeout_ms`
+and `rtsp_jitter_buffer_ms` set `RtspProviderOptions`.
 
 | URL | Meaning |
 | --- | --- |
@@ -476,6 +476,31 @@ connects but sends nothing; the RTSP client writes every byte. A libcurl built w
   `Cancel` sends `TEARDOWN` and makes no further callback.
 - **Statistics.** `RtspElementaryStream::Statistics` reports whether playback started, delivered samples and bytes,
   RTP and RTCP packets, lost packets and damaged units.
+
+## Elementary-stream sources in Umbra
+
+`pipeline::ElementaryStreamSource` is the `SampleSource` for a scheme whose provider is an
+`ElementaryStreamProvider`. `RoutedSource` creates it when the resolved scheme entry has the elementary-stream kind,
+so `rtsp://` plays through the same player path as a progressive file. It does not sniff, demux or retry the open.
+
+- **Opening.** The provider's callbacks arrive on its own thread and are posted to the control sequence. `OnStreams`
+  completes the open with one `StreamConfig` per audio or video stream. Text streams are left out. A stream list
+  with nothing playable, or an end of stream before the list, fails the open. The description has no duration, no
+  seekable range and no live timeline.
+- **Delivery.** Samples queue per track and leave only against the sink's grants, in arrival order. Each sample
+  carries the track's current `StreamInfo` in `config_change`, replaced when the provider sends a new one. After
+  `OnEnd`, a track reports end of stream once its queue is empty and the sink has granted samples.
+- **Flow control.** The source calls `Pause` when the queued bytes pass `ElementaryStreamSourceOptions::pause_threshold_bytes`
+  (8 MiB) and `Resume` when they fall to half of it. It never pauses while a track with a grant has an empty queue, so
+  a full video queue cannot starve audio.
+- **Seeking.** The stream cannot reposition. `ResolveSeek` returns the requested position, and `Seek` only adopts the
+  new ticket and drops the grants. Queued samples stay, so the first frame after a seek is whatever the decoder can
+  start from.
+- **Errors.** A status without an error detail maps by code: `kNotFound` to `SourceNotFound`, `kUnauthenticated` and
+  `kPermissionDenied` to `SourceAccessDenied`, `kDeadlineExceeded` to `NetworkTimeout`, `kInvalidArgument`,
+  `kFailedPrecondition`, `kUnimplemented` and `kDataLoss` to `SourceNotReadable`, and anything else to
+  `SourceReadFailed`. The URL in the error context goes through the redactor. An error before the open is an open
+  failure, and a later one is a source error. Both end the source and cancel the provider's stream.
 
 ## Follow-ups
 
