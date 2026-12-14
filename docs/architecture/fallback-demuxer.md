@@ -1,7 +1,8 @@
 # Fallback demuxer slot
 
 [ADR-0025](../adr/0025-demuxing-strategy.md) (D-05) keeps Lux's own parsers as the default and lets the desktop
-port play the long tail of containers (AVI, FLV, Ogg and unusual MOV files) through libavformat. This page documents
+port play the long tail of containers (AVI, Ogg and unusual MOV files, and FLV before the [own FLV parser](flv-demuxer.md))
+through libavformat. This page documents
 the optional Penumbra slot that carries it (#322), its desktop implementation and the retry policy in Umbra. The slot
 is the `kApiVersion` 4 change of the [port contract](port-contract.md#placement-and-versioning).
 
@@ -56,7 +57,7 @@ thread per demuxer.
   fails with `kResourceExhausted`.
 
 `components.txt` enables the demuxers `mov`, `matroska`, `ogg`, `avi`, `flv`, `mpegts`, `flac`, `mp3`, `ac3`, `eac3`,
-`aac`, `ivf`, `h264` and `hevc`. `mov`, `matroska` and `mpegts` cover the own-parser containers, so that the retry has a
+`aac`, `ivf`, `h264` and `hevc`. `mov`, `matroska`, `mpegts` and `flv` cover the own-parser containers, so that the retry has a
 second parser. WAV is not enabled because the build has no PCM decoder.
 
 ## Selection and retry in Umbra

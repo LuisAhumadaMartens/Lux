@@ -2,7 +2,7 @@
 
 This page documents the demuxer interface that [ADR-0025](../adr/0025-demuxing-strategy.md) (D-05) decides and the
 ISO-BMFF demuxer (#78) that is its first implementation. The MPEG-TS demuxer (#79), the WebM and Matroska demuxer
-(#80) and the ADTS, MP3 and ID3 parsers (#333) implement the same interface, so everything under
+(#80), the ADTS, MP3 and ID3 parsers (#333) and the [FLV demuxer](flv-demuxer.md) (#371) implement the same interface, so everything under
 [The interface](#the-interface) and [Rules for every demuxer](#rules-for-every-demuxer) is their contract.
 
 Everything here is engine-internal. The headers are in `umbra/demux/internal_include/umbra/demux/` and are not
