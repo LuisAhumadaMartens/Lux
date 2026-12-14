@@ -225,7 +225,6 @@ target_link_libraries(penumbra_desktop_rtsp
   PRIVATE
     absl::strings
     umbra::codec
-    CURL::libcurl
     Threads::Threads)
 lux_target_options(penumbra_desktop_rtsp)
 install(TARGETS penumbra_desktop_rtsp EXPORT LuxTargets

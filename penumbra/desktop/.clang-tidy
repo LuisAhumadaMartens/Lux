@@ -1,2 +1,2 @@
 InheritParentConfig: true
-Checks: '-cert-err58-cpp'
+Checks: '-cert-err58-cpp,-cppcoreguidelines-pro-type-vararg'

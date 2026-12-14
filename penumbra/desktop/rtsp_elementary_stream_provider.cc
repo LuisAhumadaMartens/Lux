@@ -1,8 +1,7 @@
 #include "penumbra/desktop/rtsp_elementary_stream_provider.h"
 
-#include <curl/curl.h>
-#include <curl/easy.h>
-#include <curl/system.h>
+#include <fcntl.h>
+#include <netdb.h>
 #include <sys/poll.h>
 #include <sys/socket.h>
 #include <unistd.h>
@@ -21,6 +20,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <thread>
 #include <utility>
 #include <variant>
@@ -61,6 +61,7 @@ constexpr int kSendFlags = MSG_DONTWAIT;
 
 constexpr std::size_t kReadBufferBytes = 65536;
 constexpr int kMaxReadsPerWake = 32;
+constexpr int64_t kConnectPollMs = 50;
 constexpr std::string_view kScheme = "rtsp://";
 constexpr std::string_view kUserAgent = "Lux";
 constexpr std::string_view kRtcpCname = "lux";
@@ -325,130 +326,177 @@ struct IoResult {
   std::string error;
 };
 
-void InitialiseCurl() {
-  static const CURLcode result = curl_global_init(CURL_GLOBAL_DEFAULT);
-  static_cast<void>(result);
+std::string ErrnoMessage(int error) {
+  return std::generic_category().message(error);
 }
 
-struct CurlDeleter {
-  void operator()(CURL* easy) const { curl_easy_cleanup(easy); }
+bool SetNonBlocking(int fd) {
+  const int flags = fcntl(fd, F_GETFL, 0);
+  return flags >= 0 && fcntl(fd, F_SETFL, flags | O_NONBLOCK) == 0;
+}
+
+struct ConnectAttempt {
+  absl::Status status;
+  FileDescriptor socket;
 };
 
-int CancelCallback(void* clientp, curl_off_t download_total,
-                   curl_off_t download_now, curl_off_t upload_total,
-                   curl_off_t upload_now) {
-  static_cast<void>(download_total);
-  static_cast<void>(download_now);
-  static_cast<void>(upload_total);
-  static_cast<void>(upload_now);
-  const auto* cancelled = static_cast<const std::atomic<bool>*>(clientp);
-  return cancelled->load() ? 1 : 0;
+absl::Status WaitForConnect(int fd, Clock::time_point deadline,
+                            const std::atomic<bool>& cancelled) {
+  while (true) {
+    if (cancelled.load()) {
+      return absl::CancelledError("the stream was cancelled");
+    }
+    const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(
+        deadline - Clock::now());
+    if (left.count() <= 0) {
+      return absl::DeadlineExceededError(
+          "the RTSP server did not accept the connection in time");
+    }
+    pollfd pending{.fd = fd, .events = POLLOUT, .revents = 0};
+    const int ready =
+        poll(&pending, 1,
+             static_cast<int>(std::min<int64_t>(left.count(), kConnectPollMs)));
+    if (ready < 0 && errno != EINTR) {
+      return absl::UnavailableError(absl::StrCat(
+          "cannot connect to the RTSP server: ", ErrnoMessage(errno)));
+    }
+    if (ready <= 0) {
+      continue;
+    }
+    int error = 0;
+    decltype(addrinfo::ai_addrlen) length = sizeof(error);
+    if (getsockopt(fd, SOL_SOCKET, SO_ERROR, &error, &length) != 0) {
+      error = errno;
+    }
+    if (error == 0) {
+      return absl::OkStatus();
+    }
+    return absl::UnavailableError(absl::StrCat(
+        "cannot connect to the RTSP server: ", ErrnoMessage(error)));
+  }
 }
 
-class CurlConnection {
+ConnectAttempt ConnectAddress(const addrinfo& entry, Clock::time_point deadline,
+                              const std::atomic<bool>& cancelled) {
+  FileDescriptor socket(
+      ::socket(entry.ai_family, entry.ai_socktype, entry.ai_protocol));
+  const int fd = socket.get();
+  if (fd < 0 || !SetNonBlocking(fd)) {
+    return {.status = absl::UnavailableError(absl::StrCat(
+                "cannot connect to the RTSP server: ", ErrnoMessage(errno))),
+            .socket = std::move(socket)};
+  }
+#ifdef SO_NOSIGPIPE
+  const int enable = 1;
+  setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &enable, sizeof(enable));
+#endif
+  if (connect(fd, entry.ai_addr, entry.ai_addrlen) == 0) {
+    return {.status = absl::OkStatus(), .socket = std::move(socket)};
+  }
+  if (errno != EINPROGRESS && errno != EINTR) {
+    return {.status = absl::UnavailableError(absl::StrCat(
+                "cannot connect to the RTSP server: ", ErrnoMessage(errno))),
+            .socket = std::move(socket)};
+  }
+  return {.status = WaitForConnect(fd, deadline, cancelled),
+          .socket = std::move(socket)};
+}
+
+absl::StatusOr<FileDescriptor> ConnectSocket(
+    const RtspUrl& url, int64_t timeout_ms,
+    const std::atomic<bool>& cancelled) {
+  addrinfo hints{};
+  hints.ai_family = AF_UNSPEC;
+  hints.ai_socktype = SOCK_STREAM;
+  hints.ai_flags = AI_NUMERICSERV;
+  addrinfo* found = nullptr;
+  const std::string service = absl::StrCat(url.port);
+  const int resolved =
+      getaddrinfo(url.host.c_str(), service.c_str(), &hints, &found);
+  if (resolved != 0) {
+    return absl::UnavailableError(absl::StrCat(
+        "cannot resolve the RTSP server: ", gai_strerror(resolved)));
+  }
+  const std::unique_ptr<addrinfo, decltype(&freeaddrinfo)> addresses(
+      found, &freeaddrinfo);
+  const Clock::time_point deadline =
+      Clock::now() + std::chrono::milliseconds(timeout_ms);
+  absl::Status last =
+      absl::UnavailableError("cannot connect to the RTSP server: no address");
+  for (const addrinfo* entry = addresses.get(); entry != nullptr;
+       entry = entry->ai_next) {
+    ConnectAttempt attempt = ConnectAddress(*entry, deadline, cancelled);
+    if (attempt.status.ok()) {
+      return std::move(attempt.socket);
+    }
+    last = attempt.status;
+    if (absl::IsCancelled(last) || absl::IsDeadlineExceeded(last)) {
+      break;
+    }
+  }
+  return last;
+}
+
+class SocketConnection {
  public:
-  static absl::StatusOr<std::unique_ptr<CurlConnection>> Open(
+  static absl::StatusOr<std::unique_ptr<SocketConnection>> Open(
       const RtspUrl& url, int64_t timeout_ms,
       const std::atomic<bool>& cancelled) {
-    InitialiseCurl();
-    std::unique_ptr<CURL, CurlDeleter> easy(curl_easy_init());
-    if (easy == nullptr) {
-      return absl::InternalError("cannot create a network handle");
+    absl::StatusOr<FileDescriptor> socket =
+        ConnectSocket(url, timeout_ms, cancelled);
+    if (!socket.ok()) {
+      return socket.status();
     }
-    const std::string host = url.host.find(':') != std::string::npos
-                                 ? "[" + url.host + "]"
-                                 : url.host;
-    const std::string target =
-        absl::StrCat("http://", host, ":", url.port, "/");
-    std::array<char, CURL_ERROR_SIZE> error_buffer{};
-    CURL* handle = easy.get();
-    curl_easy_setopt(handle, CURLOPT_URL, target.c_str());
-    curl_easy_setopt(handle, CURLOPT_CONNECT_ONLY, 1L);
-    curl_easy_setopt(handle, CURLOPT_ERRORBUFFER, error_buffer.data());
-    curl_easy_setopt(handle, CURLOPT_PROXY, "");
-    curl_easy_setopt(handle, CURLOPT_NOPROXY, "*");
-    curl_easy_setopt(handle, CURLOPT_NOSIGNAL, 1L);
-    curl_easy_setopt(handle, CURLOPT_PROTOCOLS_STR, "http");
-    curl_easy_setopt(handle, CURLOPT_TCP_NODELAY, 1L);
-    curl_easy_setopt(handle, CURLOPT_CONNECTTIMEOUT_MS,
-                     static_cast<long>(timeout_ms));
-    curl_easy_setopt(handle, CURLOPT_TIMEOUT_MS, static_cast<long>(timeout_ms));
-    curl_easy_setopt(handle, CURLOPT_NOPROGRESS, 0L);
-    curl_easy_setopt(handle, CURLOPT_XFERINFOFUNCTION, &CancelCallback);
-    curl_easy_setopt(handle, CURLOPT_XFERINFODATA, &cancelled);
-    const CURLcode code = curl_easy_perform(handle);
-    if (code != CURLE_OK) {
-      return FailureStatus(code, error_buffer.data());
-    }
-    curl_socket_t socket = CURL_SOCKET_BAD;
-    if (curl_easy_getinfo(handle, CURLINFO_ACTIVESOCKET, &socket) != CURLE_OK ||
-        socket == CURL_SOCKET_BAD) {
-      return absl::UnavailableError("cannot get the RTSP connection socket");
-    }
-    return std::unique_ptr<CurlConnection>(
-        new CurlConnection(std::move(easy), socket));
+    return std::unique_ptr<SocketConnection>(
+        new SocketConnection(*std::move(socket)));
   }
 
-  [[nodiscard]] int Socket() const { return static_cast<int>(socket_); }
+  [[nodiscard]] int Socket() const { return socket_.get(); }
 
   IoResult Read(std::span<uint8_t> buffer) {
-    std::size_t received = 0;
-    const CURLcode code =
-        curl_easy_recv(easy_.get(), buffer.data(), buffer.size(), &received);
-    if (code == CURLE_OK) {
-      if (received == 0) {
-        return {.kind = IoResult::Kind::kClosed, .bytes = 0, .error = {}};
-      }
-      return {.kind = IoResult::Kind::kOk, .bytes = received, .error = {}};
+    const auto received =
+        recv(socket_.get(), buffer.data(), buffer.size(), MSG_DONTWAIT);
+    if (received > 0) {
+      return {.kind = IoResult::Kind::kOk,
+              .bytes = static_cast<std::size_t>(received),
+              .error = {}};
     }
-    if (code == CURLE_AGAIN) {
+    if (received == 0) {
+      return {.kind = IoResult::Kind::kClosed, .bytes = 0, .error = {}};
+    }
+    if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR) {
       return {.kind = IoResult::Kind::kWantIo, .bytes = 0, .error = {}};
     }
-    if (code == CURLE_RECV_ERROR) {
+    if (errno == ECONNRESET || errno == ENOTCONN || errno == EPIPE) {
       return {.kind = IoResult::Kind::kClosed, .bytes = 0, .error = {}};
     }
     return {.kind = IoResult::Kind::kError,
             .bytes = 0,
             .error = absl::StrCat("cannot receive from the RTSP server: ",
-                                  curl_easy_strerror(code))};
+                                  ErrnoMessage(errno))};
   }
 
   IoResult Write(std::span<const uint8_t> data) {
-    std::size_t sent = 0;
-    const CURLcode code =
-        curl_easy_send(easy_.get(), data.data(), data.size(), &sent);
-    if (code == CURLE_OK) {
-      return {.kind = IoResult::Kind::kOk, .bytes = sent, .error = {}};
+    const auto sent = send(socket_.get(), data.data(), data.size(), kSendFlags);
+    if (sent >= 0) {
+      return {.kind = IoResult::Kind::kOk,
+              .bytes = static_cast<std::size_t>(sent),
+              .error = {}};
     }
-    if (code == CURLE_AGAIN) {
+    if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR) {
       return {.kind = IoResult::Kind::kWantIo, .bytes = 0, .error = {}};
     }
     return {.kind = IoResult::Kind::kError,
             .bytes = 0,
             .error = absl::StrCat("cannot send to the RTSP server: ",
-                                  curl_easy_strerror(code))};
+                                  ErrnoMessage(errno))};
   }
 
  private:
-  CurlConnection(std::unique_ptr<CURL, CurlDeleter> easy, curl_socket_t socket)
-      : easy_(std::move(easy)), socket_(socket) {}
+  explicit SocketConnection(FileDescriptor socket)
+      : socket_(std::move(socket)) {}
 
-  static absl::Status FailureStatus(CURLcode code, std::string_view detail) {
-    const std::string text =
-        detail.empty() ? curl_easy_strerror(code) : std::string(detail);
-    if (code == CURLE_OPERATION_TIMEDOUT) {
-      return absl::DeadlineExceededError(
-          "the RTSP server did not accept the connection in time");
-    }
-    if (code == CURLE_ABORTED_BY_CALLBACK) {
-      return absl::CancelledError("the stream was cancelled");
-    }
-    return absl::UnavailableError(
-        absl::StrCat("cannot connect to the RTSP server: ", text));
-  }
-
-  std::unique_ptr<CURL, CurlDeleter> easy_;
-  curl_socket_t socket_;
+  FileDescriptor socket_;
 };
 
 enum class WaitResult {
@@ -563,8 +611,8 @@ class RtspStream final : public RtspElementaryStream {
   absl::Status Connect(absl::Duration deadline) {
     const int64_t remaining =
         std::max<int64_t>(1, absl::ToInt64Milliseconds(deadline - Now()));
-    absl::StatusOr<std::unique_ptr<CurlConnection>> connected =
-        CurlConnection::Open(url_, remaining, cancelled_);
+    absl::StatusOr<std::unique_ptr<SocketConnection>> connected =
+        SocketConnection::Open(url_, remaining, cancelled_);
     if (!connected.ok()) {
       return connected.status();
     }
@@ -932,7 +980,7 @@ class RtspStream final : public RtspElementaryStream {
   RtspProviderOptions options_;
   FileDescriptor wake_read_;
   FileDescriptor wake_write_;
-  std::unique_ptr<CurlConnection> connection_;
+  std::unique_ptr<SocketConnection> connection_;
   std::shared_ptr<ElementaryStreamCallbacks> callbacks_;
   protocol::RtspClient client_;
   std::vector<Track> tracks_;
