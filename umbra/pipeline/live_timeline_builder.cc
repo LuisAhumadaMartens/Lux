@@ -8,6 +8,7 @@
 #include "absl/time/time.h"
 #include "penumbra/interface/media_time.h"
 #include "umbra/manifest/dash_live.h"
+#include "umbra/manifest/hls_low_latency.h"
 #include "umbra/manifest/presentation.h"
 #include "umbra/manifest/segment.h"
 #include "umbra/manifest/segment_index.h"
@@ -32,11 +33,11 @@ penumbra::TimeDelta PositiveOrZero(
 
 LiveLatencyConfig ResolveLatencyConfig(
     const manifest::LiveInfo& live,
-    const std::optional<settings::Snapshot>& load_settings) {
+    const std::optional<settings::Snapshot>& load_settings, bool low_latency) {
   const LiveManifestSignals signals =
       load_settings.has_value()
-          ? ReadLiveManifestSignals(live, false, *load_settings)
-          : ReadLiveManifestSignals(live, false);
+          ? ReadLiveManifestSignals(live, low_latency, *load_settings)
+          : ReadLiveManifestSignals(live, low_latency);
   if (load_settings.has_value()) {
     absl::StatusOr<LiveLatencyConfig> resolved =
         ResolveLiveLatencyConfig(*load_settings, signals);
@@ -73,10 +74,11 @@ LiveLatencyConfig ResolveLatencyConfig(
 LiveTimeline MakeTimeline(
     const manifest::LiveInfo& live, penumbra::MediaTime window_start,
     penumbra::MediaTime edge,
-    const std::optional<settings::Snapshot>& load_settings) {
+    const std::optional<settings::Snapshot>& load_settings, bool low_latency) {
   const penumbra::TimeDelta segment =
       PositiveOrZero(live.target_segment_duration);
-  const LiveLatencyConfig latency = ResolveLatencyConfig(live, load_settings);
+  const LiveLatencyConfig latency =
+      ResolveLatencyConfig(live, load_settings, low_latency);
   return {.window_start = window_start,
           .edge = edge,
           .target_latency =
@@ -143,9 +145,9 @@ LivePolicy ReadLivePolicy(const settings::Snapshot& load_settings) {
 
 penumbra::TimeDelta ResolveLiveTargetLatency(
     const manifest::LiveInfo& live,
-    const std::optional<settings::Snapshot>& load_settings) {
+    const std::optional<settings::Snapshot>& load_settings, bool low_latency) {
   return penumbra::TimeDelta::FromMilliseconds(
-      ResolveLatencyConfig(live, load_settings).target_latency_ms);
+      ResolveLatencyConfig(live, load_settings, low_latency).target_latency_ms);
 }
 
 std::optional<LiveTimeline> HlsLiveTimeline(
@@ -161,7 +163,11 @@ std::optional<LiveTimeline> HlsLiveTimeline(
       live.window_end < live.window_start) {
     return std::nullopt;
   }
-  return MakeTimeline(live, live.window_start, live.window_end, load_settings);
+  const bool enabled =
+      !load_settings.has_value() || load_settings->Get(settings::kHlsLlEnabled);
+  return MakeTimeline(
+      live, live.window_start, live.window_end, load_settings,
+      manifest::DecideHlsLowLatency(presentation, enabled).low_latency);
 }
 
 std::optional<LiveTimeline> DashLiveTimeline(
@@ -188,8 +194,8 @@ std::optional<LiveTimeline> DashLiveTimeline(
       live.target_segment_duration = segment;
     }
   }
-  return MakeTimeline(live, window->start, window->available_end,
-                      load_settings);
+  return MakeTimeline(live, window->start, window->available_end, load_settings,
+                      false);
 }
 
 }

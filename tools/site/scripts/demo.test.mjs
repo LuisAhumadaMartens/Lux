@@ -5,10 +5,10 @@ import { dirname, join, resolve } from "node:path";
 import { createServer } from "node:http";
 import { after, before, test } from "node:test";
 
-import { buildDemo, collectSdkFiles, demoFiles, engineFiles, importSpecifiers, repositoryRoot } from "../demo/build.mjs";
+import { buildDemo, collectSdkFiles, demoFiles, demoMedia, engineFiles, importSpecifiers, repositoryRoot } from "../demo/build.mjs";
 import { checkPreset, checkPresets } from "../demo/check-presets.mjs";
 import { contextOptions, profiles } from "../demo/profiles.mjs";
-import { findPreset, presetKinds, validatePresets } from "../demo/presets.mjs";
+import { findPreset, presetKinds, presetOutputPaths, validatePresets } from "../demo/presets.mjs";
 import {
   maximumSourceLength,
   parseSourceUrl,
@@ -115,6 +115,18 @@ test("the shipped presets are valid and each records its source and terms", () =
   assert.equal(findPreset(presets, "missing"), null);
 });
 
+test("a preset may name the output path it plays through, and only a known one", () => {
+  assert.deepEqual(presetOutputPaths, ["mse", "webcodecs"]);
+  const webcodecs = presets.find((preset) => preset.outputPath === "webcodecs");
+  assert.ok(webcodecs, "a preset plays on the WebCodecs path");
+  assert.equal(new URL(webcodecs.url).pathname, "/demo/media/vp8-vorbis.webm");
+  assert.ok(demoMedia.some(({ name }) => webcodecs.url.endsWith(`/${name}`)));
+  assert.deepEqual(validatePresets([{ ...presets[0], outputPath: "mse" }, { ...presets[1], outputPath: "webcodecs" }]), []);
+  assert.deepEqual(validatePresets([{ ...presets[0], outputPath: "auto" }]), [
+    "preset 0 has the unknown output path auto",
+  ]);
+});
+
 test("validatePresets reports every kind of fault", () => {
   assert.deepEqual(validatePresets([]), ["the preset list must be a non-empty array"]);
   assert.deepEqual(validatePresets({}), ["the preset list must be a non-empty array"]);
@@ -183,6 +195,9 @@ test("the build copies the demo, the SDK and the tokens, and every relative impo
       assert.ok(existsSync(join(target, file)), file);
     }
     assert.ok(existsSync(join(target, "design-tokens.css")));
+    for (const { source, name } of demoMedia) {
+      assert.deepEqual(readFileSync(join(target, "media", name)), readFileSync(join(repositoryRoot, source)), name);
+    }
     assert.ok(readdirSync(join(target, "lux/generated/icons")).includes("play.svg"));
     assert.ok(!existsSync(join(target, "engine")));
     const queue = [...demoFiles, ...sdkFiles.map((file) => `lux/${file}`)].filter((file) => file.endsWith(".mjs"));
@@ -305,6 +320,10 @@ test("the build copies every module a new SDK import reaches", () => {
     mkdirSync(join(root, "antumbra/generated"), { recursive: true });
     writeFileSync(join(root, "antumbra/generated/design-tokens.css"), "");
     mkdirSync(join(root, "web/generated/icons"), { recursive: true });
+    for (const { source } of demoMedia) {
+      mkdirSync(join(root, source, ".."), { recursive: true });
+      writeFileSync(join(root, source), "media");
+    }
     buildDemo({ output: join(output, "demo"), root });
     assert.ok(existsSync(join(output, "demo/lux/fresh.mjs")));
     assert.ok(!existsSync(join(output, "demo/lux/unrelated.mjs")));

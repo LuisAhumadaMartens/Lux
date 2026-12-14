@@ -61,6 +61,18 @@ struct TimeRange {
   friend bool operator==(const TimeRange&, const TimeRange&) = default;
 };
 
+enum class AdMarkerStyle : std::uint8_t { kHighlight, kPrimary };
+
+struct AdTimelineMarker {
+  Micros start_us = 0;
+  Micros duration_us = 0;
+  bool range = false;
+  AdMarkerStyle style = AdMarkerStyle::kHighlight;
+  bool played = false;
+  friend bool operator==(const AdTimelineMarker&,
+                         const AdTimelineMarker&) = default;
+};
+
 struct TextArg {
   std::string name;
   std::variant<std::int64_t, double, std::string> value;

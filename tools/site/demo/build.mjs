@@ -17,6 +17,10 @@ export const demoFiles = Object.freeze([
   "demo.css",
 ]);
 
+export const demoMedia = Object.freeze([
+  { source: "test/umbra/demux/fixtures/webm_vp8_vorbis.webm", name: "vp8-vorbis.webm" },
+]);
+
 export function importSpecifiers(source, { includeAssets = false } = {}) {
   const specifiers = [];
   for (const match of source.matchAll(/(?:^|\n)\s*(?:import|export)\s[^"']*?from\s*["']([^"']+)["']/g)) {
@@ -89,6 +93,10 @@ export function buildDemo({ output, engine = null, root = repositoryRoot }) {
     cpSync(join(root, "tools/site/demo", file), join(destination, file));
   }
   cpSync(join(root, "antumbra/generated/design-tokens.css"), join(destination, "design-tokens.css"));
+  mkdirSync(join(destination, "media"), { recursive: true });
+  for (const { source, name } of demoMedia) {
+    cpSync(join(root, source), join(destination, "media", name));
+  }
   const sdk = join(destination, "lux");
   for (const file of collectSdkFiles(root)) {
     mkdirSync(join(sdk, file, ".."), { recursive: true });

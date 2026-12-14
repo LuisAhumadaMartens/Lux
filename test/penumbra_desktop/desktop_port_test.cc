@@ -990,18 +990,22 @@ TEST(DesktopPortTest, ANewPlayerDoesNotInheritAudioStateOfThePreviousOne) {
       kFrames * 2.0, 2.0);
 }
 
-TEST(DesktopPortTest, ExposesFileHttpUdpAndRtmpByteStreamProviders) {
+TEST(DesktopPortTest,
+     ExposesTheLiveByteStreamAndRtspElementaryStreamProviders) {
   auto port = CreatePort(HeadlessOptions());
   ASSERT_TRUE(port.ok()) << port.status();
   const auto providers = (*port)->ByteStreamProviders();
-  ASSERT_EQ(providers.size(), 4U);
+  ASSERT_EQ(providers.size(), 5U);
   EXPECT_EQ(providers[0]->Schemes(), (std::vector<std::string>{"file"}));
   EXPECT_EQ(providers[1]->Schemes(),
             (std::vector<std::string>{"http", "https"}));
   EXPECT_EQ(providers[2]->Schemes(), (std::vector<std::string>{"udp", "rtp"}));
   EXPECT_EQ(providers[3]->Schemes(),
             (std::vector<std::string>{"rtmp", "rtmps"}));
-  EXPECT_TRUE((*port)->ElementaryStreamProviders().empty());
+  EXPECT_EQ(providers[4]->Schemes(), (std::vector<std::string>{"srt"}));
+  const auto elementary = (*port)->ElementaryStreamProviders();
+  ASSERT_EQ(elementary.size(), 1U);
+  EXPECT_EQ(elementary[0]->Schemes(), (std::vector<std::string>{"rtsp"}));
 }
 
 TEST(DesktopPortTest, ExposesFallbackDemuxerProvider) {
