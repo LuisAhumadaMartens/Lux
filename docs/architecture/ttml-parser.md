@@ -77,6 +77,11 @@ Paragraph alignment follows the same precedence. It inherits from the content an
 and defaults to `start`. The parser maps
 `left` to `start` and `right` to `end` as imscJS does. Paragraph alignment applies within the cue box
 independently of its position anchor. See [TTML1 text alignment](https://www.w3.org/TR/ttml1/#style-attribute-textAlign).
+[`tts:visibility`](https://www.w3.org/TR/ttml1/#style-attribute-visibility) follows the same precedence. It inherits from
+the content ancestors and falls back to the region, and `visible` on a descendant overrides `hidden` above it. Hidden text
+is dropped from the cue after whitespace collapsing, so it neither shows nor leaves a gap that a viewer could see, but
+explicit line breaks stay. The cue model has no way to reserve the hidden text's layout space. A paragraph whose text is
+all hidden produces no cue. `tts:opacity` is not applied.
 The same style precedence applies to static [`tts:display`](https://www.w3.org/TR/ttml1/#style-attribute-display).
 `display="none"` suppresses text and line breaks in bodies, divisions, paragraphs and spans. It also suppresses
 paragraphs and spans assigned to a hidden region. An explicit `auto` can override a style reference on the same element.
@@ -169,16 +174,16 @@ The projection removes spaces at the end of a line and prints times to six decim
 The tests cover frame and duration timing, `par` and `seq` containment, timed spans, overlapping paragraphs, style
 resets, explicit line breaks, horizontal and vertical writing modes supplied by region child styles,
 pixel and percentage origins and extents, timed region activation, paragraph display suppression, foreground
-colour syntax and inheritance, paragraph alignment, and resets of inherited region font styles.
+colour syntax and inheritance, paragraph alignment, text visibility, and resets of inherited region font styles.
 
 The upstream inputs under `test/umbra/text/imsc` are
 [W3C IMSC1 vectors](https://github.com/w3c/imsc-tests/tree/b7f88fee6a181126931a254408440f38d8985224/imsc1/ttml)
 from the `br`, `color`, `direction`, `display`, `div`, `document`, `extent`, `fontStyle`, `fontWeight`, `misc`,
-`origin`, `p`, `region`, `space`, `span`, `structure`, `styling`, `textAlign`, `textDecoration`, `timing`, `tt` and
-`writingMode` directories. The adjacent W3C licence and original notices accompany the fixtures. The vectors whose
+`origin`, `p`, `region`, `space`, `span`, `structure`, `styling`, `textAlign`, `textDecoration`, `timing`, `tt`,
+`visibility` and `writingMode` directories. The adjacent W3C licence and original notices accompany the fixtures. The vectors whose
 headers carry Apache 2.0 notices keep them. The
 [repository licence](../../LICENSE) includes the full Apache 2.0 text. Lux's `region-run-style.ttml` covers
-region style references and explicit content resets. CTest uses the checked-in snapshots offline.
+region style references and explicit content resets, and `region-visibility.ttml` covers visibility inherited from regions. CTest uses the checked-in snapshots offline.
 To regenerate them from the repository root, install imscJS into a temporary directory and pass its
 package path to the generator.
 
