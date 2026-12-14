@@ -16,6 +16,7 @@ import run_fuzz_target
 ALL_TARGET_INPUTS = (
     "test/fuzz/CMakeLists.txt",
     "test/fuzz/fuzz_target.h",
+    "test/fuzz/demux_fuzz_support.h",
     "test/fuzz/replay_main.cc",
     "cmake/LuxFuzz.cmake",
     "tools/ci/run_fuzz_target.py",
@@ -80,6 +81,20 @@ def discover_targets(build_dir):
     return smoke_targets(json.loads(output))
 
 
+def is_parser_header(path):
+    return path.endswith((".h", ".hh", ".hpp")) and path.startswith(
+        ("umbra/", "penumbra/"))
+
+
+def selected_for_path(inventory, path, directory):
+    for module in inventory["modules"]:
+        for pattern in module["sources"]:
+            if (pattern.rsplit("/", 1)[0] == directory
+                    or fnmatch.fnmatchcase(path, pattern)):
+                return True
+    return False
+
+
 def select_targets(inventory, targets, changed):
     if changed is None:
         return sorted(targets)
@@ -96,6 +111,9 @@ def select_targets(inventory, targets, changed):
                 same_directory = pattern.rsplit("/", 1)[0] == directory
                 if same_directory or fnmatch.fnmatchcase(path, pattern):
                     selected.update(module["targets"])
+        if is_parser_header(path) and not selected_for_path(
+                inventory, path, directory):
+            return sorted(targets)
     return sorted(selected & set(targets))
 
 
@@ -151,7 +169,8 @@ def run_target(name, spec, arguments, budget):
     environment = os.environ.copy()
     profiles = arguments.report_dir / "profraw" / name
     profiles.mkdir(parents=True, exist_ok=True)
-    environment["LLVM_PROFILE_FILE"] = str(profiles / "%p-%m.profraw")
+    environment["LLVM_PROFILE_FILE"] = str(
+        profiles.resolve() / "%p-%m.profraw")
     log_path = reports / run_fuzz_target.LOG
     start = time.monotonic()
     with log_path.open("wb") as log:
@@ -289,6 +308,7 @@ def main(argv=None):
         changed = arguments.changed_files.read_text(
             encoding="utf-8").split()
     names = arguments.target or select_targets(inventory, targets, changed)
+    names = list(dict.fromkeys(names))
     unknown = sorted(set(names) - set(targets))
     if unknown:
         print(f"unknown fuzz targets: {', '.join(unknown)}", file=sys.stderr)
