@@ -200,7 +200,13 @@ void ByteStreamDataSource::StartStream(uint64_t offset) {
 
 void ByteStreamDataSource::HandleOpen(penumbra::ByteStreamInfo info) {
   assert(sequence_.CalledOnValidSequence());
-  if (closed_ || opened_) {
+  if (closed_) {
+    return;
+  }
+  if (opened_) {
+    if (info.size.has_value()) {
+      info_.size = info.size;
+    }
     return;
   }
   opened_ = true;

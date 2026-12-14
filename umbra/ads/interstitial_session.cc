@@ -1,15 +1,20 @@
 #include "umbra/ads/interstitial_session.h"
 
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
 #include "absl/status/statusor.h"
+#include "absl/strings/str_cat.h"
 #include "penumbra/interface/media_time.h"
 #include "umbra/ads/interstitial_asset_list.h"
 #include "umbra/ads/interstitial_schedule.h"
+#include "umbra/manifest/dash_mpd_parser.h"
+#include "umbra/manifest/dash_url_param.h"
 #include "umbra/manifest/presentation.h"
 #include "umbra/settings/settings_keys.h"
 #include "umbra/settings/store.h"
@@ -19,6 +24,22 @@ namespace {
 
 using penumbra::MediaTime;
 using penumbra::TimeDelta;
+
+std::string SecondsText(TimeDelta delta) {
+  if (!delta.is_finite()) {
+    return "-1";
+  }
+  const std::int64_t millis = delta.InMicroseconds() / 1000;
+  const std::int64_t fraction = millis % 1000;
+  if (fraction == 0) {
+    return absl::StrCat(millis / 1000);
+  }
+  std::string digits = absl::StrCat(1000 + fraction).substr(1);
+  while (digits.ends_with('0')) {
+    digits.pop_back();
+  }
+  return absl::StrCat(millis / 1000, ".", digits);
+}
 
 }
 
@@ -61,6 +82,9 @@ InterstitialEvent InterstitialSession::Event(InterstitialEventType type) const {
 }
 
 std::string InterstitialSession::AssetRequestUri(const std::string& uri) const {
+  if (IsAlternativeMpd()) {
+    return uri;
+  }
   InterstitialRequestContext context;
   context.interstitial_id = entry_.ad_break.id;
   context.primary_id = options_.primary_id;
@@ -73,6 +97,19 @@ std::string InterstitialSession::AssetRequestUri(const std::string& uri) const {
 std::vector<InterstitialEvent> InterstitialSession::Start(MediaTime now) {
   std::vector<InterstitialEvent> events;
   if (state_ != InterstitialSessionState::kIdle) {
+    return events;
+  }
+  if (const manifest::DashAlternativeMpdReplace* replace = AlternativeMpd()) {
+    if (replace->uri.empty()) {
+      Finish(InterstitialEventType::kBreakCancelled, entry_.start,
+             "Alternative MPD event has no uri", events);
+      return events;
+    }
+    state_ = InterstitialSessionState::kResolving;
+    list_requested_at_ = now;
+    InterstitialEvent event = Event(InterstitialEventType::kAssetListRequested);
+    event.uri = AlternativeMpdRequestUri();
+    events.push_back(std::move(event));
     return events;
   }
   const std::optional<manifest::HlsInterstitial>& interstitial =
@@ -110,20 +147,37 @@ std::vector<InterstitialEvent> InterstitialSession::AssetListLoaded(
   if (state_ != InterstitialSessionState::kResolving) {
     return events;
   }
-  if (!list.ok() || !entry_.ad_break.interstitial.has_value()) {
+  if (!list.ok()) {
     Finish(InterstitialEventType::kBreakCancelled, entry_.start,
            std::string(list.status().message()), events);
     return events;
   }
   assets_ = list->assets;
-  skip_control_ =
-      ResolveSkipControl(*entry_.ad_break.interstitial, list->skip_control);
+  if (const manifest::DashAlternativeMpdReplace* replace = AlternativeMpd()) {
+    skip_control_ = InterstitialSkipControl{.offset = replace->skip_after,
+                                            .duration = std::nullopt,
+                                            .label_id = std::nullopt};
+  } else if (entry_.ad_break.interstitial.has_value()) {
+    skip_control_ =
+        ResolveSkipControl(*entry_.ad_break.interstitial, list->skip_control);
+  }
   BeginAssets(events);
   return events;
 }
 
 void InterstitialSession::BeginAssets(std::vector<InterstitialEvent>& events) {
   state_ = InterstitialSessionState::kPlaying;
+  if (IsAlternativeMpd()) {
+    completed_ = ExecutionDelta();
+    asset_index_ = 0;
+    events.push_back(Event(InterstitialEventType::kBreakStarted));
+    if (assets_.empty() || PlayoutLimitReached()) {
+      Finish(InterstitialEventType::kBreakEnded, entry_.resume_at, "", events);
+      return;
+    }
+    StartAsset(0, TimeDelta::Zero(), events);
+    return;
+  }
   TimeDelta skipped = TimeDelta::Zero();
   std::size_t index = 0;
   while (index < assets_.size()) {
@@ -220,9 +274,7 @@ std::vector<InterstitialEvent> InterstitialSession::AssetFailed(
   InterstitialEvent failed = Event(InterstitialEventType::kAssetFailed);
   failed.message = message;
   events.push_back(std::move(failed));
-  const std::optional<manifest::HlsInterstitial>& interstitial =
-      entry_.ad_break.interstitial;
-  if (!interstitial.has_value() || !interstitial->asset_list.has_value()) {
+  if (!IsAssetList()) {
     Finish(InterstitialEventType::kBreakCancelled, entry_.start, message,
            events);
     return events;
@@ -277,8 +329,87 @@ void InterstitialSession::UpdateSkip(std::vector<InterstitialEvent>& events) {
 }
 
 bool InterstitialSession::PlayoutLimitReached() const {
-  const std::optional<TimeDelta>& limit = entry_.ad_break.playout_limit;
+  const std::optional<TimeDelta> limit = PlayoutLimit();
   return limit.has_value() && limit->is_finite() && BreakElapsed() >= *limit;
+}
+
+bool InterstitialSession::IsAlternativeMpd() const {
+  return entry_.ad_break.alternative_mpd.has_value();
+}
+
+const manifest::DashAlternativeMpdReplace* InterstitialSession::AlternativeMpd()
+    const {
+  const std::optional<manifest::DashAlternativeMpdReplace>& replace =
+      entry_.ad_break.alternative_mpd;
+  return replace.has_value() ? &*replace : nullptr;
+}
+
+bool InterstitialSession::IsAssetList() const {
+  if (IsAlternativeMpd()) {
+    return true;
+  }
+  const std::optional<manifest::HlsInterstitial>& interstitial =
+      entry_.ad_break.interstitial;
+  return interstitial.has_value() && interstitial->asset_list.has_value();
+}
+
+std::optional<TimeDelta> InterstitialSession::PlayoutLimit() const {
+  const manifest::DashAlternativeMpdReplace* replace = AlternativeMpd();
+  if (replace == nullptr) {
+    return entry_.ad_break.playout_limit;
+  }
+  std::optional<TimeDelta> limit = replace->max_duration;
+  const TimeDelta duration = entry_.ad_break.duration;
+  if (replace->clip && duration.is_finite() &&
+      (!limit.has_value() || duration < *limit)) {
+    limit = duration;
+  }
+  return limit;
+}
+
+TimeDelta InterstitialSession::ExecutionDelta() const {
+  const MediaTime event_start = entry_.ad_break.start;
+  if (!event_start.is_finite() || !entry_.start.is_finite() ||
+      entry_.start <= event_start) {
+    return TimeDelta::Zero();
+  }
+  return entry_.start - event_start;
+}
+
+std::string InterstitialSession::AlternativeMpdRequestUri() const {
+  const manifest::DashAlternativeMpdReplace* replace = AlternativeMpd();
+  if (replace == nullptr) {
+    return {};
+  }
+  const std::string suffix = absl::StrCat("#", entry_.ad_break.id);
+  const TimeDelta delta = ExecutionDelta();
+  const std::optional<TimeDelta> limit = PlayoutLimit();
+  TimeDelta remaining = TimeDelta::Unknown();
+  if (limit.has_value() && limit->is_finite()) {
+    remaining = *limit > delta ? *limit - delta : TimeDelta::Zero();
+  }
+  const std::uint32_t count = options_.execution_count;
+  const manifest::DashStateLookup state =
+      [&](std::string_view name) -> std::optional<std::string> {
+    if (!name.ends_with(suffix)) {
+      return std::nullopt;
+    }
+    const std::string_view key = name.substr(
+        manifest::kDashStatePrefix.size(),
+        name.size() - manifest::kDashStatePrefix.size() - suffix.size());
+    if (key == "execution-delta") {
+      return SecondsText(delta);
+    }
+    if (key == "expected-duration") {
+      return SecondsText(remaining);
+    }
+    if (key == "execution-count") {
+      return absl::StrCat(count);
+    }
+    return std::nullopt;
+  };
+  return manifest::DashRequestUri(replace->uri, replace->request_param,
+                                  "altmpd", options_.mpd_url, state);
 }
 
 void InterstitialSession::Finish(InterstitialEventType type,
@@ -294,6 +425,19 @@ void InterstitialSession::Finish(InterstitialEventType type,
   event.message = message;
   events.push_back(std::move(event));
   state_ = InterstitialSessionState::kEnded;
+}
+
+InterstitialAssetList InterstitialAssetListFromDashList(
+    const manifest::DashListMpd& list) {
+  InterstitialAssetList result;
+  for (const manifest::DashListPeriod& period : list.periods) {
+    result.assets.push_back(InterstitialAsset{
+        .uri = period.imported_mpd,
+        .duration = period.duration.is_finite() ? period.duration
+                                                : TimeDelta::Unknown()});
+  }
+  result.warnings = list.warnings;
+  return result;
 }
 
 std::optional<ScheduledInterstitial> InterstitialForSeek(

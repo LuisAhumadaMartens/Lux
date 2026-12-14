@@ -45,6 +45,13 @@ struct InterstitialSchedule {
   std::vector<std::string> warnings;
 };
 
+[[nodiscard]] InterstitialScheduleOptions AlternativeMpdScheduleOptionsFrom(
+    const settings::Store& settings);
+
+[[nodiscard]] InterstitialSchedule ScheduleAlternativeMpdBreaks(
+    std::span<const manifest::AdBreak> breaks,
+    const InterstitialScheduleOptions& options);
+
 [[nodiscard]] InterstitialSchedule ScheduleInterstitials(
     std::span<const manifest::AdBreak> breaks,
     std::span<const manifest::HlsInterstitialPreload> preloads,

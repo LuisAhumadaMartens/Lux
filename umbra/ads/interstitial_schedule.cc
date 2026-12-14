@@ -143,4 +143,74 @@ InterstitialSchedule ScheduleInterstitials(
   return schedule;
 }
 
+InterstitialScheduleOptions AlternativeMpdScheduleOptionsFrom(
+    const settings::Store& settings) {
+  InterstitialScheduleOptions options =
+      InterstitialScheduleOptionsFrom(settings);
+  options.enabled = settings.Get(settings::kAdsDashAlternativeMpdEnabled);
+  return options;
+}
+
+InterstitialSchedule ScheduleAlternativeMpdBreaks(
+    std::span<const manifest::AdBreak> breaks,
+    const InterstitialScheduleOptions& options) {
+  InterstitialSchedule schedule;
+  if (!options.enabled) {
+    return schedule;
+  }
+  for (const manifest::AdBreak& ad_break : breaks) {
+    if (!ad_break.alternative_mpd.has_value()) {
+      continue;
+    }
+    const manifest::DashAlternativeMpdReplace& replace =
+        *ad_break.alternative_mpd;
+    if (replace.uri.empty()) {
+      schedule.warnings.push_back(
+          absl::StrCat("Alternative MPD event ", ad_break.id,
+                       " has no ReplacePresentation uri; it is not scheduled"));
+      continue;
+    }
+    if (!ad_break.start.is_finite()) {
+      schedule.warnings.push_back(
+          absl::StrCat("Alternative MPD event ", ad_break.id,
+                       " has no position; it is not scheduled"));
+      continue;
+    }
+    if (replace.execute_once &&
+        std::ranges::find(options.played_once, ad_break.id) !=
+            options.played_once.end()) {
+      continue;
+    }
+    const penumbra::MediaTime event_end =
+        ad_break.duration.is_finite() ? ad_break.start + ad_break.duration
+                                      : penumbra::MediaTime::Unknown();
+    if (event_end.is_finite() && event_end <= options.join) {
+      continue;
+    }
+    ScheduledInterstitial entry;
+    entry.ad_break = ad_break;
+    entry.placement = InterstitialPlacement::kMidRoll;
+    entry.start = std::max(ad_break.start, options.join);
+    const penumbra::TimeDelta lead =
+        replace.earliest_resolution_offset.value_or(options.lookahead);
+    entry.resolve_at = std::max(ad_break.start - lead, options.join);
+    if (replace.return_offset.has_value()) {
+      entry.resume_at = ad_break.start + *replace.return_offset;
+    } else if (event_end.is_finite()) {
+      entry.resume_at = event_end;
+    } else if (replace.max_duration.has_value()) {
+      entry.resume_at = ad_break.start + *replace.max_duration;
+    } else {
+      entry.resume_at = entry.start;
+    }
+    schedule.entries.push_back(std::move(entry));
+  }
+  std::ranges::stable_sort(
+      schedule.entries,
+      [](const ScheduledInterstitial& a, const ScheduledInterstitial& b) {
+        return a.start < b.start;
+      });
+  return schedule;
+}
+
 }
