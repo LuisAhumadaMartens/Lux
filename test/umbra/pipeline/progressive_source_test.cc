@@ -164,6 +164,10 @@ TEST_F(ProgressiveSourceTest, PlaysTransportStreamToEndOfStream) {
   PlayFixture("h264_aac.ts", false);
 }
 
+TEST_F(ProgressiveSourceTest, PlaysFlvToEndOfStream) {
+  PlayFixture("h264_aac.flv", true);
+}
+
 TEST_F(ProgressiveSourceTest, PlaysMp3ToEndOfStream) {
   PlayFixture("packed_mp3.mp3", false);
 }

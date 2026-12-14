@@ -1742,11 +1742,23 @@ absl::Status ReadTemplateRuns(
       count = std::min(count, *segment_limit);
     }
   }
+  std::int64_t skipped = 0;
+  if (allow_empty_horizon && count > kMaxSegmentsPerIndex) {
+    skipped = count - kMaxSegmentsPerIndex;
+    count = kMaxSegmentsPerIndex;
+  }
   if (count < 1 || count > kMaxSegmentsPerIndex) {
     return InvalidManifest("SegmentTemplate exceeds segment limit");
   }
+  std::int64_t start_ticks = 0;
+  if (__builtin_mul_overflow(skipped, *duration, &start_ticks) ||
+      __builtin_add_overflow(start_ticks, offset, &start_ticks) ||
+      __builtin_add_overflow(parameters.first_sequence_number, skipped,
+                             &parameters.first_sequence_number)) {
+    return InvalidManifest("SegmentTemplate duration range overflows");
+  }
   parameters.runs.push_back(TimelineRun{
-      .start_ticks = offset, .duration_ticks = *duration, .count = count});
+      .start_ticks = start_ticks, .duration_ticks = *duration, .count = count});
   return absl::OkStatus();
 }
 

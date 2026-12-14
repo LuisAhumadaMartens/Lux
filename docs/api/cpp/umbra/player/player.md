@@ -239,6 +239,15 @@ Returns the current playback position in seconds.
 HTML counterpart: `currentTime`. Before metadata it is the default playback start position, which is 0 unless
 set_current_time() ran before the metadata arrived.
 
+With ads, the position follows the ad model, as
+[ADR-0048](https://github.com/LuisAhumadaMartens/lux/blob/main/docs/adr/0048-map-ad-timelines-explicitly-and-split-current-time-by-ad-model.md)
+decides. It is content time for client-side ads (VAST and VMAP) and for server-guided breaks (HLS Interstitials),
+so it holds while a break plays. It is the stream's own presentation time for stitched (SSAI) streams, so it runs
+through the ads. Seek bars read this value with duration(). Content analytics, resume points and cue points read
+content time, which is the same for every model; the
+[ad timeline](https://github.com/LuisAhumadaMartens/lux/blob/main/docs/architecture/ad-timeline.md#which-clock-to-read)
+explains which clock to read.
+
 \fn bool umbra::player::Player::set_current_time(double seconds)
 Seeks to a position in seconds.
 

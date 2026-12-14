@@ -48,9 +48,33 @@ fragment shader converts. For a texture sample `s`, the shader computes `yuv = s
   upwards and BT.601 below it.
 - Chroma is upsampled bilinearly with its siting. `ColorSpace` gained `ChromaSiting` (`kUnspecified`, `kLeft`,
   `kCenter`, `kTopLeft`); `kUnspecified` is treated as `kLeft`, the MPEG-2 and H.264 default.
-- The output is the swapchain's encoded `SDR` values: there is no transfer-function conversion in M1 (HDR is #261).
+- The output is the swapchain's encoded `SDR` values: the shader does no transfer-function conversion yet (see
+  [HDR output and tone mapping](#hdr-output-and-tone-mapping)).
 
 The luma plane is sampled with `render.video.scaling_filter` (`linear` or `nearest`); chroma is always bilinear.
+
+## HDR output and tone mapping
+
+`tone_mapping.h` holds the CPU reference for HDR output (#261). The presenter does not call it yet: it is the
+reference that the HDR composition and the tone-mapping shader will be checked against.
+
+- `ClassifyTransfer` reads the stream's H.273 `transfer` code: 16 is PQ (SMPTE ST 2084), 18 is HLG, and every other
+  code is SDR.
+- `ChooseHdrOutput` picks the output path. SDR streams stay SDR. With `HdrMode::kSdr`, PQ and HLG are tone-mapped.
+  Otherwise PQ and HLG use the `HDR10_ST2084` swapchain composition where the window supports it, then
+  `HDR_EXTENDED_LINEAR`, and are tone-mapped where it supports neither.
+- `SourceRange` gives the content's luminance range: for PQ, the black of the mastering display and the
+  `MaxCLL` peak, or the mastering peak without one, or 1000 cd/m² without either; for HLG, 0 to 1000 cd/m².
+- `ToneMapToSdr` turns a PQ or HLG signal into display light, maps BT.2020 to BT.709 and clips negative values, and
+  compresses the brightest channel with the ITU-R BT.2390 EETF, or clips it with `ToneMappingAlgorithm::kClip`. All
+  three channels are scaled by the same factor, so a colour keeps its hue. The result is linear light relative to the
+  SDR peak, which is the BT.2408 reference white of 203 cd/m² by default.
+- HLG is rendered with the BT.2100 OOTF for a 1000 cd/m² display, a system gamma of 1.2, which places the BT.2408
+  reference white, a 75% signal, at 203 cd/m².
+
+`penumbra_desktop_tone_mapping_test` checks the PQ and HLG curves and the BT.2020 to BT.709 matrix against their
+published values, the shape of the EETF (unchanged below its knee, monotonic, never brighter than its input, the
+content peak on the target peak) and the hue of tone-mapped colours.
 
 ## GPU surfaces
 
@@ -88,7 +112,7 @@ for the platform deadline, and the time a refresh reached the display arrives se
 ([desktop presenters](desktop-presenters.md#present-feedback)); the existing acquire and submit times remain in
 `SDL_GetTicksNS` units. `PresenterCapabilities::present_timing` reports the active source or its specific fallback
 reason. The portable rate-match planner receives the content rate and the `off`, `seamless` or `always` policy,
-then reports an exact cadence already in use, a requested exact multiple, or why no request can be made.
+both from the video sink ([display settings](port-contract.md#display-settings)), then reports an exact cadence already in use, a requested exact multiple, or why no request can be made.
 
 SDL_GPU does not expose the `CAMetalLayer` or `MTLDrawable` it owns, so macOS cannot attach
 `CAMetalDisplayLink` or a presented handler to that swapchain. It likewise does not bind `wp_presentation` for its
@@ -134,6 +158,7 @@ lavapipe (`mesa-vulkan-drivers`, `libvulkan1`) because CI has no GPU.
 | Target | Covers |
 |--------|--------|
 | `penumbra_desktop_video_test` | Matrix, range and siting maths, plane layouts, display aspect ratio, letterboxing, pixel density. No GPU. |
+| `penumbra_desktop_tone_mapping_test` | PQ and HLG curves, the BT.2020 to BT.709 matrix, output selection and the BT.2390 EETF. No GPU. |
 | `penumbra_desktop_golden_test` (label `golden`) | Colour bars in BT.601 and BT.709, limited and full range, in I420, NV12 and P010, within +/-4 of the reference RGB. Detailed frames against an independent double-precision CPU reference (max error 4, mean error 1). Chroma siting, anamorphic display aspect ratio, letterboxing, bounds, scaling filter, opaque surfaces, counters, observer records. A 200-step resize and pixel-density stress test with resource counters. |
 | `shader_generator.unit`, `shader_outputs_match_sources` | The generator, and the drift check on `x64-linux`. |
 
@@ -153,8 +178,10 @@ legs.
 - The developer-overlay pass of the composition order: #98. The UI and caption passes reach the presenter as an
   `OverlayFrame` ([desktop presenters](desktop-presenters.md#the-overlay)).
 - The audio sink: #69, described in [desktop audio output](desktop-audio.md).
-- The platform vsync and present timing sources, and the `playback.display.rate_match` requests: #379, on the
-  Metal presenter of [ADR-0050](../adr/0050-import-hardware-frames-in-the-presenter-and-build-the-native-metal-presenter.md).
+- The Wayland and X11 present timing sources and their rate-match requests: #917. macOS has both on the Metal
+  presenter of [ADR-0050](../adr/0050-import-hardware-frames-in-the-presenter-and-build-the-native-metal-presenter.md),
+  and `playback.display.rate_match` reaches every presenter through the
+  [display settings](port-contract.md#display-settings) of the port contract.
 - Hardware-decoded surfaces and their zero-copy import: #341, through the same presenter
   ([desktop presenters](desktop-presenters.md)).
-- HDR compositions and tone mapping: #261.
+- HDR compositions, the tone-mapping shader and the `video.hdr.mode` and `video.tone_mapping.algorithm` settings: #261.

@@ -289,8 +289,7 @@ The pinned source and licence evidence is [SheenBidi v3.0.0](https://github.com/
 | ilammy/msvc-dev-cmd | Pinned by commit SHA in [`.github/workflows/ci.yml`](.github/workflows/ci.yml) | MIT | CI-only action that loads the MSVC x64 environment, and with it the MSVC STL and Windows SDK of the runner image, for the Windows engine job. [Source and licence](https://github.com/ilammy/msvc-dev-cmd). |
 | FFmpeg (Ubuntu `ffmpeg` package) | The runner image's package version | Package-dependent (the Ubuntu build enables GPL components) | CI-only host tool that generates and probes synthetic conformance clips; see [conformance assets](test/conformance/README.md). |
 | TypeScript | 7.0.2 | Apache-2.0 | Strict type-check of the generated design-token TypeScript; locked in [`tools/design/package-lock.json`](tools/design/package-lock.json). [Source and licence](https://github.com/microsoft/TypeScript). |
-| stylelint | 17.16.0 | MIT | Lints the generated design-token CSS; locked in [`tools/design/package-lock.json`](tools/design/package-lock.json). [Source and licence](https://github.com/stylelint/stylelint). |
-| stylelint-config-standard | 40.0.0 | MIT | The stylelint rule set, with the overrides in [`tools/design/stylelint.config.json`](tools/design/stylelint.config.json). [Source and licence](https://github.com/stylelint/stylelint-config-standard). |
+| stylelint | 18.2.0 | MIT | Lints the generated design-token CSS and the player stylesheet with the rules listed in [`tools/design/stylelint.config.json`](tools/design/stylelint.config.json) and [`tools/design/stylelint.player.json`](tools/design/stylelint.player.json); locked in [`tools/design/package-lock.json`](tools/design/package-lock.json). [Source and licence](https://github.com/stylelint/stylelint). |
 | Kotlin compiler | 2.4.21 | Apache-2.0 | Compiles the generated design-token Kotlin; the release archive is pinned by SHA-256 in [`.github/workflows/ci.yml`](.github/workflows/ci.yml). [Source and licence](https://github.com/JetBrains/kotlin/tree/v2.4.21). |
 | Doxygen | 1.18.0 | GPL-2.0 | CI and developer tool that generates the C++ API reference; release binaries pinned by SHA-256 in [`tools/cpp-reference/doxygen.py`](tools/cpp-reference/doxygen.py). [Source and licence](https://github.com/doxygen/doxygen/tree/Release_1_18_0). |
 | doxygen-awesome-css | 2.5.0 (commit `46483f1e5a70ffb9ecd3b82d0a1cd1b24edf13da`) | MIT | Theme of the published C++ API reference. `doxygen-awesome.css` (SHA-256 `ea37516ec7a7a7780719b9d9a285fe3268a8d5411523d8b93af98d77e67cd1a1`) and `LICENSE` (SHA-256 `e3da754c3f657cc78594fa2e8a3283665f78c743df2485fa9e498a8973051191`) are vendored unmodified in [`tools/cpp-reference/third_party/doxygen-awesome-css/`](tools/cpp-reference/third_party/doxygen-awesome-css/). [Source and licence](https://github.com/jothepro/doxygen-awesome-css/tree/v2.5.0). |
@@ -351,16 +350,15 @@ including integrity hashes, in `pnpm-lock.yaml`.
 | rehype-mermaid | 3.0.0 | MIT | Renders Mermaid diagrams to SVG at build time |
 | Playwright | 1.64.1 | Apache-2.0 | Headless Chromium for rehype-mermaid; the browser is downloaded at build time |
 | axe-core | 4.14.1 | MPL-2.0 | Accessibility scan in the `<lux-player>` browser tests; a pinned dev dependency, never bundled |
-| TypeDoc | 0.28.20 | Apache-2.0 | Builds the TypeScript API reference published at `/api/typescript/`; a pinned dev dependency |
-| TypeScript | 6.0.3 | Apache-2.0 | Compiler API for TypeDoc and the reference build; a pinned dev dependency |
+| TypeScript | 6.0.3 | Apache-2.0 | Compiler API for the TypeScript API reference build in `tools/site/scripts/build-typescript-api.mjs`; a pinned dev dependency |
 | pnpm | 12.16.1 | MIT | Package manager |
 | lychee | 0.24.2 | Apache-2.0 OR MIT | Link checker |
 | typos | 1.51.1 | Apache-2.0 OR MIT | Spell checker |
 | Vale | 3.25.1 | MIT | Prose linter |
 | Vale Google style | 0.7.1 | MIT | Vale rule package |
 
-The npm closure (586 packages) is MIT, ISC, BSD-2-Clause, BSD-3-Clause, Apache-2.0, BlueOak-1.0.0, CC0-1.0,
-Unlicense and Python-2.0, plus MPL-2.0 (`lightningcss`, used only by Vite while building), `(MPL-2.0 OR
+The npm closure (570 packages) is MIT, ISC, BSD-2-Clause, BSD-3-Clause, Apache-2.0, BlueOak-1.0.0, CC0-1.0
+and Unlicense, plus MPL-2.0 (`lightningcss`, used only by Vite while building), `(MPL-2.0 OR
 Apache-2.0)` (`dompurify`) and `(CC-BY-4.0 AND OFL-1.1 AND MIT)` (`@fortawesome/fontawesome-free`, whose icon font
 Mermaid's headless renderer loads). Sharp and its LGPL-3.0 libvips binaries are removed with a pnpm override because
 the site uses no image optimisation. Because none of this is distributed, ADR-0014's distribution conditions do not
@@ -373,7 +371,6 @@ test page. Lux does not modify, bundle or distribute it, and nothing in the play
 so MPL-2.0 imposes no obligation on Lux's artefacts. Adding `@axe-core/playwright` or loading it from the player
 needs a new review.
 
-TypeDoc's closure adds `argparse` (Python-2.0) and `minimatch` (BlueOak-1.0.0), which the maintainer approved on
-2026-12-13 (decision 82) for site tooling only. Both are build-time dependencies of the reference generator in
-`tools/site/scripts/build-typescript-api.mjs`; neither is bundled into the player, the web SDK package or any
-distributed artefact, and the licence allowlist for shipped dependencies in ADR-0014 does not change.
+The TypeScript API reference is built by `tools/site/scripts/build-typescript-api.mjs` on the TypeScript compiler API
+alone. TypeDoc, and with it `minimatch` 10 (Dependabot alerts 11 and 12) and `argparse` (Python-2.0), were removed on
+2026-12-14 (issue 1323), superseding decision 82; the site closure no longer contains Python-2.0.

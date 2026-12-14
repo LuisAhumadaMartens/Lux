@@ -62,6 +62,10 @@ class Player {
     static_cast<void>(timeline);
     return absl::OkStatus();
   }
+  virtual absl::Status SetDisplaySettings(const DisplaySettings& display) {
+    static_cast<void>(display);
+    return absl::OkStatus();
+  }
   virtual absl::Status SetPlaybackRate(double rate) = 0;
   virtual absl::Status SetPreservesPitch(bool preserves_pitch) = 0;
   virtual absl::Status SetVolume(double volume) = 0;
