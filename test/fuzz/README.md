@@ -39,6 +39,7 @@ libFuzzer executable that CI runs with a fixed budget on every C++ pull request.
 | `rtsp_message_fuzzer` | RTSP response, server-request and interleaved-frame parsing, SDP descriptions, `WWW-Authenticate` challenges and the sans-IO RTSP client state machine driven by framed fuzz input |
 | `rtp_depacketiser_fuzzer` | The H.264, H.265, AAC and MPEG-TS RTP depacketisers over payloads framed from the fuzz input, with loss and marker flags taken from the framing byte |
 | `rtp_packet_fuzzer` | RTP and RTCP packet parsing, the live-protocol jitter buffer and RTCP clock recovery over datagrams framed from the fuzz input |
+| `rtmp_stream_fuzzer` | The RTMP play client (handshake, chunk stream, AMF0 commands, FLV output), the AMF0 reader and the `rtmp://` URL parser over reads framed from the fuzz input |
 | `steering_manifest_fuzzer` | The JSON content-steering manifest parser: arbitrary bytes give a bounded manifest or an error |
 | `source_sniffer_fuzzer` | The [source-type sniffer](../../docs/architecture/data-sources.md#source-type-detection): the 4 KiB to 64 KiB budget, the need-more-bytes contract and that extension and `Content-Type` never override a signature |
 | `png_decoder_fuzzer` | The PNG decoder behind the TTML image profile: corrupt chunks, deflate streams, filters, palettes and interlacing under tight size limits |
