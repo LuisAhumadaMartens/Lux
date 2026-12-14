@@ -231,11 +231,14 @@ random value, so the result is deterministic in tests.
 
 ### Still open under #232
 
-- The socket provider that owns the control connection, the UDP sockets and the timers, the Umbra
-  `ElementaryStream` provider that turns `ReceivedUnit`s into `EncodedSample`s and stream configurations, and the
-  `network.rtsp.*` settings wiring.
-- Sending the receiver reports, which needs the socket provider's timers and RTCP sockets, RTSP 2.0, multicast `SETUP`
-  answers, and the mediamtx integration, firewall fallback and A/V offset runs against real servers.
+The desktop provider over interleaved TCP, which also sends the receiver reports on each track's RTCP channel, is
+described in [RTSP sources](data-sources.md#rtsp-sources). Still open:
+
+- UDP transport and the fallback to TCP, which need the provider to own a pair of UDP sockets per track, the
+  `network.rtsp.*` settings wiring, and registering the provider in the desktop port once Umbra consumes
+  elementary streams.
+- RTSP 2.0, multicast `SETUP` answers, and the mediamtx integration, firewall fallback and A/V offset runs against
+  real servers.
 
 ## Tests
 
