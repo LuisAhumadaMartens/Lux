@@ -279,7 +279,9 @@ set(_http_fault_scenarios
   progressive-410
   progressive-503
   progressive-permanent-503
+  progressive-permanent-short-content-length
   progressive-reset-peer
+  progressive-short-content-length
   progressive-truncated-body
   refused-connection
   unresolvable-host
