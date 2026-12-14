@@ -9,6 +9,10 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
+#ifdef __linux__
+#include <asm-generic/socket.h>
+#endif
+
 #include <algorithm>
 #include <array>
 #include <atomic>
