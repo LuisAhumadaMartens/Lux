@@ -4057,6 +4057,39 @@ export const settingsPanelDescriptors = [
     "replacement": ""
   },
   {
+    "key": "ui.motion.reduce",
+    "group": "ui",
+    "kind": "enum",
+    "control": "select",
+    "default": "platform",
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [
+      {
+        "value": "platform",
+        "description": "Follow the system's reduced motion preference."
+      },
+      {
+        "value": "always",
+        "description": "Always reduce motion, whatever the system preference."
+      },
+      {
+        "value": "never",
+        "description": "Never reduce motion, whatever the system preference."
+      }
+    ],
+    "description": "Whether the player's controls fade, slide and animate, or change state at once. Reduced motion sets every motion duration token to zero.",
+    "apply": "live",
+    "audience": "end_user",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": ""
+  },
+  {
     "key": "ui.pip.auto_enter",
     "group": "ui",
     "kind": "boolean",

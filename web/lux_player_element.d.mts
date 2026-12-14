@@ -62,6 +62,8 @@ export declare const FORWARDED_EVENTS: readonly (keyof LuxPlayerEventMap)[];
 export declare const PLAYBACK_RATES: readonly number[];
 export declare const DEFAULT_LABELS: Readonly<LuxPlayerLabels>;
 export declare function iconUrl(token: string): string;
+export type LuxMotionPreference = "platform" | "always" | "never";
+export declare function motionContext(preference: LuxMotionPreference | string): "reduced" | "full" | null;
 
 export type LuxPlayerUiFactory = (player: LuxPlayer, options: Required<Pick<LuxUiCreateOptions, "layout" | "rtl">>) => LuxPlayerUiLike;
 

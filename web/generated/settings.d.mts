@@ -176,6 +176,7 @@ export interface LuxSettingValues {
   "ui.fullscreen.lock_orientation": "none" | "landscape";
   "ui.fullscreen.mode": "auto" | "element" | "pseudo" | "native_video";
   "ui.keyboard_shortcuts.enabled": boolean;
+  "ui.motion.reduce": "platform" | "always" | "never";
   "ui.pip.auto_enter": boolean;
   "ui.pip.enabled": boolean;
   "ui.pip.mirror_captions": boolean;
