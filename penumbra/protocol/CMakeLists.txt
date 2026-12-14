@@ -1,0 +1,11 @@
+add_library(penumbra_protocol STATIC
+  clock_recovery.cc
+  jitter_buffer.cc
+  rtp_packet.cc)
+add_library(penumbra::protocol ALIAS penumbra_protocol)
+set_target_properties(penumbra_protocol PROPERTIES
+  EXPORT_NAME "penumbra::protocol")
+target_include_directories(penumbra_protocol PUBLIC
+  "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>")
+lux_target_options(penumbra_protocol)
+lux_disable_exceptions(penumbra_protocol)

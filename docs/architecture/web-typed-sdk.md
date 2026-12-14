@@ -79,4 +79,16 @@ TypeScript and Playwright dependencies and set `LUX_WEB_SDK_TARBALL` to the path
 node --test tools/site/scripts/web-sdk-package.browser.test.mjs
 ```
 
-The published TypeDoc reference remains open under #153.
+## API reference
+
+The Pages workflow publishes a TypeDoc reference of `web/lux.d.ts` and `web/generated/settings.d.mts` at
+`/api/typescript/`. The declarations carry no comments. `tools/site/scripts/build-typescript-api.mjs` reads the
+descriptions in [`docs/api/typescript/sdk.md`](../api/typescript/sdk.md), adds them to a temporary copy of the
+declarations and runs TypeDoc with `validation.notDocumented` and warnings as errors. Event descriptions, C ABI
+function summaries and settings descriptions come from the C ABI sidecar and the settings schema. The build fails
+for an exported declaration or public member without a description, and for a sidecar heading that no longer matches
+a declaration. A description for a member of an inline object type uses the path of its parents, for example
+`LuxErrorDetail.cause.truncated`.
+
+To build the reference locally, install the locked site dependencies and run `pnpm run build:typescript-api
+<output directory>` in `tools/site`.

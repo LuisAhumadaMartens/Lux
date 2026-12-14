@@ -27,6 +27,7 @@
 #include "penumbra/interface/media_time.h"
 #include "penumbra/interface/shared_bytes.h"
 #include "penumbra/interface/stream_info.h"
+#include "umbra/abr/bandwidth_estimator.h"
 #include "umbra/abr/link_meter.h"
 #include "umbra/base/error_catalogue.h"
 #include "umbra/base/sequence_checker.h"
@@ -73,6 +74,13 @@ absl::Status ValidateFetchConfig(const FetchConfig& config) {
   if (config.connect_timeout <= absl::ZeroDuration()) {
     return absl::InvalidArgumentError("connect_timeout must be positive");
   }
+  if (config.chunk_min_burst_bytes == 0) {
+    return absl::InvalidArgumentError("chunk_min_burst_bytes must be positive");
+  }
+  if (config.chunk_burst_gap <= absl::ZeroDuration() ||
+      config.chunk_burst_gap == absl::InfiniteDuration()) {
+    return absl::InvalidArgumentError("chunk_burst_gap must be finite");
+  }
   if (config.cmcd.has_value()) {
     if (config.cmcd->session_id.empty() ||
         (config.cmcd->format != CmcdFormat::kDash &&
@@ -99,6 +107,7 @@ using penumbra::RequestClass;
 
 constexpr size_t Slot(StreamKind kind) { return static_cast<size_t>(kind); }
 constexpr size_t kMaxCachedKeys = 64;
+constexpr size_t kMaxRecordedChunks = 4096;
 
 constexpr std::array<StreamKind, kStreamKindCount> kAllKinds = {
     StreamKind::kVideo, StreamKind::kAudio};
@@ -167,6 +176,9 @@ struct Request {
   absl::Duration last_arrival = absl::ZeroDuration();
   bool link_measured = false;
   bool metered = false;
+  std::vector<abr::internal::ChunkArrival> chunk_arrivals;
+  bool chunk_arrivals_complete = true;
+  bool idle_gap_seen = false;
   std::unique_ptr<penumbra::Aes128CbcDecryptor> decryptor;
   std::vector<std::uint8_t> plaintext;
   bool decrypting = false;
@@ -651,6 +663,10 @@ class SegmentFetcher::Impl : public std::enable_shared_from_this<Impl> {
 
   void HandleResponse(uint64_t id, const penumbra::HttpResponseHead& head);
   void HandleChunk(uint64_t id, penumbra::HttpChunk chunk);
+  void RecordChunkArrival(Request& request,
+                          const penumbra::HttpChunk& chunk) const;
+  [[nodiscard]] bool MeasureAsBursts(
+      const Request& request, const penumbra::HttpMetrics& metrics) const;
   void HandleComplete(uint64_t id, const penumbra::HttpMetrics& metrics);
   void HandleError(uint64_t id, absl::Status status);
 
@@ -1885,6 +1901,7 @@ void SegmentFetcher::Impl::HandleChunk(uint64_t id, penumbra::HttpChunk chunk) {
     request.metered = true;
     request.last_arrival = chunk.arrival_time;
     link_meter_.OnBytes(id, chunk.data.size(), chunk.arrival_time);
+    RecordChunkArrival(request, chunk);
   }
   if (request.decrypting) {
     const penumbra::CryptoResult result =
@@ -1951,14 +1968,38 @@ void SegmentFetcher::Impl::RecordTransferSample(
     network = abr::LinkInterval{.start = metrics.network_interval->start,
                                 .end = metrics.network_interval->end};
   }
-  const std::optional<abr::LinkSample> link = link_meter_.OnComplete(
-      id, abr::LinkTransferTiming{.request_start = metrics.request_start,
-                                  .response_start = metrics.response_start,
-                                  .completion = metrics.completion,
-                                  .cache_hit = metrics.cache_hit,
-                                  .coarse_timing = metrics.coarse_timing,
-                                  .network_interval = network});
-  if (deps_.timing == nullptr || !link.has_value()) {
+  const bool bursts = MeasureAsBursts(request, metrics);
+  std::optional<abr::LinkSample> link;
+  if (bursts) {
+    link = link_meter_.OnExcluded(id);
+  } else {
+    link = link_meter_.OnComplete(
+        id, abr::LinkTransferTiming{.request_start = metrics.request_start,
+                                    .response_start = metrics.response_start,
+                                    .completion = metrics.completion,
+                                    .cache_hit = metrics.cache_hit,
+                                    .coarse_timing = metrics.coarse_timing,
+                                    .network_interval = network});
+  }
+  if (deps_.timing == nullptr) {
+    return;
+  }
+  if (bursts && !metrics.cache_hit) {
+    const std::optional<abr::internal::ActiveTransferMeasurement> measured =
+        abr::internal::MeasureActiveTransfer(request.chunk_arrivals,
+                                             config_.chunk_burst_gap,
+                                             config_.chunk_min_burst_bytes);
+    if (measured.has_value()) {
+      deps_.timing->OnTransferSample(
+          TransferSample{.kind = kind,
+                         .request_class = request.request_class,
+                         .bytes = measured->bytes,
+                         .time_to_first_byte = absl::ZeroDuration(),
+                         .transfer_time = measured->active_transfer_time,
+                         .coarse_timing = false});
+    }
+  }
+  if (!link.has_value()) {
     return;
   }
   deps_.timing->OnTransferSample(
@@ -1968,6 +2009,37 @@ void SegmentFetcher::Impl::RecordTransferSample(
                      .time_to_first_byte = link->time_to_first_byte,
                      .transfer_time = link->busy_time,
                      .coarse_timing = metrics.coarse_timing});
+}
+
+void SegmentFetcher::Impl::RecordChunkArrival(
+    Request& request, const penumbra::HttpChunk& chunk) const {
+  if (config_.chunk_measurement == ChunkMeasurement::kRequest ||
+      chunk.data.empty() || !request.chunk_arrivals_complete) {
+    return;
+  }
+  if (request.chunk_arrivals.size() >= kMaxRecordedChunks) {
+    request.chunk_arrivals.clear();
+    request.chunk_arrivals_complete = false;
+    return;
+  }
+  if (!request.chunk_arrivals.empty() &&
+      chunk.arrival_time - request.chunk_arrivals.back().arrival_time >
+          config_.chunk_burst_gap) {
+    request.idle_gap_seen = true;
+  }
+  request.chunk_arrivals.push_back(abr::internal::ChunkArrival{
+      .bytes = chunk.data.size(), .arrival_time = chunk.arrival_time});
+}
+
+bool SegmentFetcher::Impl::MeasureAsBursts(
+    const Request& request, const penumbra::HttpMetrics& metrics) const {
+  if (config_.chunk_measurement == ChunkMeasurement::kRequest ||
+      request.request_class != RequestClass::kMedia || metrics.coarse_timing ||
+      !request.chunk_arrivals_complete) {
+    return false;
+  }
+  return config_.chunk_measurement == ChunkMeasurement::kChunkBurst ||
+         request.idle_gap_seen;
 }
 
 bool SegmentFetcher::Impl::MediaSlotFree(StreamKind kind,

@@ -5,6 +5,9 @@ export interface LuxSettingValues {
   "abr.enabled": boolean;
   "abr.estimator.fast_half_life_ms": number;
   "abr.estimator.slow_half_life_ms": number;
+  "abr.ll.burst_gap_ms": number;
+  "abr.ll.estimator": "auto" | "chunk_burst" | "request";
+  "abr.ll.min_burst_bytes": number;
   "abr.max_bitrate_bps": number;
   "abr.max_height": number;
   "abr.rendition_exclusion_ms": number;
@@ -76,6 +79,9 @@ export interface LuxSettingValues {
   "hls.keys.allow_insecure_key_uri": boolean;
   "hls.live.stale_playlist_failover": boolean;
   "hls.live.start_offset_ms": number;
+  "hls.ll.blocking_reload": boolean;
+  "hls.ll.blocking_reload_timeout_factor": number;
+  "hls.ll.delta_updates": boolean;
   "hls.parser.strict": boolean;
   "live.catchup.max_rate_percent": number;
   "live.catchup.min_rate_percent": number;

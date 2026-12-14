@@ -1,6 +1,8 @@
 add_executable(umbra_abr_unittests
   bandwidth_estimator_test.cc
   link_meter_test.cc
+  low_latency_simulation_test.cc
+  low_latency_simulator.cc
   output_caps_test.cc
   path_validation_test.cc
   simulation_test.cc
