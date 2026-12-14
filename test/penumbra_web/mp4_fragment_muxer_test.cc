@@ -323,7 +323,7 @@ TEST(Mp4FragmentMuxerTest, Mp3FramesAreCarriedWholeWithAnMpegAudioDescriptor) {
   const StreamInfo stream = Mp3Stream(44100);
   auto muxer = MakeMuxer(stream);
   ASSERT_NE(muxer, nullptr);
-  EXPECT_EQ(muxer->MimeType(), "audio/mp4; codecs=\"mp3\"");
+  EXPECT_EQ(muxer->MimeType(), "audio/mp4; codecs=\"mp4a.6B\"");
   const std::vector<uint8_t> first = {0xFF, 0xFB, 0x90, 0x64, 1, 2, 3};
   const std::vector<uint8_t> second = {0xFF, 0xFB, 0x90, 0x64, 4, 5};
   std::vector<EncodedSample> samples = {
@@ -353,6 +353,7 @@ TEST(Mp4FragmentMuxerTest, LowSampleRateMp3UsesTheMpeg2AudioDescriptor) {
   const StreamInfo stream = Mp3Stream(22050);
   auto muxer = MakeMuxer(stream);
   ASSERT_NE(muxer, nullptr);
+  EXPECT_EQ(muxer->MimeType(), "audio/mp4; codecs=\"mp4a.69\"");
   std::vector<EncodedSample> samples = {
       Sample(stream, 0, 0, 576, true, {0xFF, 0xF3, 0x50, 0xC4, 1}),
   };
@@ -897,6 +898,18 @@ INSTANTIATE_TEST_SUITE_P(
                         .codec = CodecId::kAc3},
         PackedAudioFile{.name = "Eac3",
                         .path = "fixtures/decode/eac3.eac3",
+                        .kind = umbra::demux::PackedAudioKind::kEac3,
+                        .codec = CodecId::kEac3},
+        PackedAudioFile{.name = "BrowserMp3",
+                        .path = "fixtures/web/mse_conformance/audio.mp3",
+                        .kind = umbra::demux::PackedAudioKind::kMp3,
+                        .codec = CodecId::kMp3},
+        PackedAudioFile{.name = "BrowserAc3",
+                        .path = "fixtures/web/mse_conformance/audio.ac3",
+                        .kind = umbra::demux::PackedAudioKind::kAc3,
+                        .codec = CodecId::kAc3},
+        PackedAudioFile{.name = "BrowserEac3",
+                        .path = "fixtures/web/mse_conformance/audio.eac3",
                         .kind = umbra::demux::PackedAudioKind::kEac3,
                         .codec = CodecId::kEac3}),
     [](const ::testing::TestParamInfo<PackedAudioFile>& info) {

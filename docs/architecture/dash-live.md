@@ -52,9 +52,20 @@ device clock that is wrong by thirty seconds in either direction therefore
 produces the same index as a correct one, and the fetcher never queues a
 segment that the server has not yet published.
 
-An MPD with `@duration` and no `minimumUpdatePeriod` is not refreshed, so its
-index is extended once and stops growing; live playback of such a stream ends at
-that window until the refresher also learns to wake without an update period.
+The live timeline timer also extends the open series, so the segment index keeps
+pace with the clock between manifest refreshes. On each tick the adaptive source
+calls `ExtendDashLiveIndexes` for the current presentation with the corrected
+clock and, when an index grew or its window start moved, submits the result as a
+presentation update before it publishes the timeline. The update goes through
+the same path as a refresh, so the fetcher drops segments that left the window
+and learns the new ones. The step is idempotent with the refresh path: an
+extension that changes nothing submits nothing, and a refreshed presentation is
+extended again from the refresher's unextended copy. The tick does not submit
+while a seek or another presentation update is in progress, because a queued
+update would replace a pending refresh; the next tick retries. An MPD with
+`@duration` and no `minimumUpdatePeriod` is therefore never refreshed but still
+plays past the segments known at the start, and the published edge never passes
+the end of the last segment in the index.
 
 `DashLiveStartPosition` uses `dash.live.start_delay_ms` when it is non-negative.
 Otherwise the source starts at the live position of the

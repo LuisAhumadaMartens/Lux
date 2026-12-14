@@ -135,7 +135,7 @@ reads them into one list of ad breaks, so providers see the same `AdBreak` recor
 | Carriage | Scheme | Payload |
 |----------|--------|---------|
 | `EventStream` | `urn:scte:scte35:2014:xml+bin` | `Signal/Binary` holding a base64 `splice_info_section` |
-| `EventStream` | `urn:scte:scte35:2013:xml` | `SpliceInfoSection` with `SpliceInsert` or `SegmentationDescriptor` attributes |
+| `EventStream` | `urn:scte:scte35:2013:xml` | `SpliceInfoSection`, alone or inside `Signal`, with `SpliceInsert` or `SegmentationDescriptor` attributes |
 | `EventStream` | `urn:scte:scte35:2013:bin` | the base64 `splice_info_section` as event text |
 | `emsg` | `urn:scte:scte35:2013:bin` | the binary `splice_info_section` |
 
@@ -166,7 +166,14 @@ presentation time. `AdBreaksFromScte35` turns the signals into breaks:
 A payload that fails to parse is skipped and the manifest is still accepted, so a stream with broken ad signalling
 plays its content. Events whose scheme is not an SCTE-35 scheme keep their earlier behaviour of becoming plain
 breaks with the event identifier. The `scte35_fuzzer` target covers the binary parser and the pairing, and the
-DASH MPD fuzzer corpus holds an MPD with both XML schemes. Wiring `emsg` boxes from the demuxer into the player is
+DASH MPD fuzzer corpus holds an MPD with both XML schemes.
+
+livesim2 is the reference for these signals. The fixtures `livesim2-scte35-insert-xml.mpd`,
+`livesim2-scte35-timesignal-xml.mpd` and `livesim2-scte35-timesignal-bin.mpd` were captured from it unchanged at a
+fixed wall-clock time, with the options `scte35_30:15,90:20;mpd=xml;emsg=0;slate=0` and
+`scte35_30:15;cmd=timesignal;seg=break,po;mpd=<form>;emsg=0;slate=0`. The two `.emsg` fixtures are the start and end
+`emsg` boxes, copied byte for byte from video segments 11 and 18 of the in-band time signal stream. A nested break and
+placement opportunity yield one break for each segmentation event, both starting at the same time. Wiring `emsg` boxes from the demuxer into the player is
 not part of this change. The next section covers the Alternative MPD Replace event and the callback beacons.
 
 ## Alternative MPD Replace in DASH

@@ -427,6 +427,23 @@ TEST(DashScte35Test, ReadsTheXmlSchemeAndPrefersTheEventDuration) {
   EXPECT_EQ(parsed->ad_breaks[1].duration, TimeDelta::FromSeconds(5));
 }
 
+TEST(DashScte35Test, ReadsASpliceInfoSectionWrappedInASignal) {
+  const std::string xml =
+      Mpd("<EventStream schemeIdUri='urn:scte:scte35:2013:xml' timescale='1'>"
+          "<Event presentationTime='12' duration='8'>"
+          "<Signal xmlns='http://www.scte.org/schemas/35'>"
+          "<SpliceInfoSection><SpliceInsert spliceEventId='21' "
+          "outOfNetworkIndicator='true'/></SpliceInfoSection></Signal></Event>"
+          "<Event presentationTime='40'><Signal><Binary>AAAA</Binary></Signal>"
+          "</Event></EventStream>");
+  const auto parsed = ParseDashMpd(xml);
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_EQ(parsed->ad_breaks.size(), 1U);
+  EXPECT_EQ(parsed->ad_breaks[0].id, "scte35-21");
+  EXPECT_EQ(parsed->ad_breaks[0].start, MediaTime::FromMicroseconds(12000000));
+  EXPECT_EQ(parsed->ad_breaks[0].duration, TimeDelta::FromSeconds(8));
+}
+
 TEST(DashScte35Test, ReadsPlainBase64FromTheBinaryScheme) {
   const std::string payload = Base64(
       BuildSection(0x05, SpliceInsert(3, false, true, 90000, false), {}));

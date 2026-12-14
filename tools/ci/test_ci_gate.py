@@ -71,18 +71,13 @@ class RequiredJobsTest(unittest.TestCase):
         needs["new-job"] = {"result": "failure"}
         self.assertIn("new-job", validation_error(needs))
 
-    def test_only_main_push_tolerates_windows_failure(self):
+    def test_windows_failure_fails_every_event(self):
         needs = needs_for(ALWAYS | CHEAP | HEAVY, "true", "true")
-        needs["windows"]["result"] = "failure"
-        self.assertEqual(validation_error(needs, "push", "refs/heads/main"), "")
-        for event, ref in (("pull_request", "refs/heads/main"),
-                           ("push", "refs/heads/other"),
-                           ("schedule", "refs/heads/main")):
-            self.assertIn("windows", validation_error(needs, event, ref))
-        for result in ("skipped", "cancelled", ""):
-            needs["windows"]["result"] = result
-            self.assertIn("windows",
-                          validation_error(needs, "push", "refs/heads/main"))
+        for event in ("push", "pull_request", "schedule", ""):
+            for result in ("failure", "skipped", "cancelled", ""):
+                with self.subTest(event=event, result=result):
+                    needs["windows"]["result"] = result
+                    self.assertIn("windows", validation_error(needs, event))
 
 
 if __name__ == "__main__":

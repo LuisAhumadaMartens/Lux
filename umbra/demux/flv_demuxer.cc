@@ -908,7 +908,9 @@ absl::StatusOr<uint64_t> FlvDemuxer::Seek(const SeekPoint& point) {
   if (!seekable_ || !announced_) {
     return absl::FailedPreconditionError("FLV source cannot seek");
   }
-  if (std::ranges::find(points_, point) == points_.end()) {
+  if (std::ranges::none_of(points_, [&point](const SeekPoint& candidate) {
+        return candidate == point;
+      })) {
     return absl::InvalidArgumentError("seek point is not in the seek map");
   }
   queue_.Reset(point.byte_offset);
