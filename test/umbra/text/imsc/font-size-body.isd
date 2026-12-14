@@ -1,0 +1,6 @@
+at 0.000000
+paragraph "r0" h ltr
+align start
+text --- "Body half, division four times, paragraph half "
+text --- size 10.000000 "and a span at 1.5em"
+at 2.000000

@@ -93,7 +93,7 @@ Whether the run is underlined.
 Author font family requested by the cue source.
 
 \var umbra::player::StyledTextRun::font_size
-Author font size in the cue source's layout units.
+Author font size in the cue source's layout units. For TTML cues the unit is a percentage of the video rectangle height, as set by `TextCue::font_size_basis_height`.
 
 \var umbra::player::StyledTextRun::foreground_argb
 Run foreground colour in ARGB order.
@@ -166,6 +166,9 @@ ASS/SSA placement mode. Defaults to `kNotAss`; the parser sets it for ASS/SSA cu
 
 \var umbra::player::TextCue::ass_script_height
 Height of the ASS/SSA script layout in script units (`PlayResY`), the unit of every run `font_size` in an ASS/SSA cue. Zero for other cue sources, whose run sizes are in renderer pixels. A renderer scales run sizes by the height of the video rectangle divided by this value.
+
+\var umbra::player::TextCue::font_size_basis_height
+Height, in the units of every run `font_size` in this cue, of the video rectangle the cue is laid out against. A renderer scales each run size by the height of the video rectangle divided by this value. Zero means run sizes are in renderer pixels. The TTML parser sets it to 100, so run sizes are percentages of the frame height, when any run carries an authored font size.
 
 \var umbra::player::TextCue::fade_in_seconds
 Fade-in duration in seconds when supplied by the source format.
