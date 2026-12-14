@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
-import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
+import { execFile, spawnSync } from "node:child_process";
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
-import { basename, extname, resolve, sep } from "node:path";
+import { tmpdir } from "node:os";
+import { basename, extname, join, resolve, sep } from "node:path";
 import { after, before, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
@@ -80,7 +81,8 @@ const routes = [
   ["/mse/", resolve(repositoryRoot, "test/fixtures/web/mse_conformance")],
   ["/av1.mp4", resolve(repositoryRoot, "test/fixtures/decode/av1_main.mp4")],
   [progressiveSource, resolve(repositoryRoot, "test/umbra/demux/fixtures/progressive_faststart.mp4")],
-  ["/unsupported.webm", resolve(repositoryRoot, "test/umbra/demux/fixtures/webm_vp8_vorbis.webm")],
+  ["/vp8-vorbis.webm", resolve(repositoryRoot, "test/umbra/demux/fixtures/webm_vp8_vorbis.webm")],
+  ["/stamped.mp4", resolve(repositoryRoot, "test/fixtures/web/stamped/stamped_av1.mp4")],
   ["/captions.vtt", resolve(repositoryRoot, "test/antumbra/desktop_ui/captions/sidecar.vtt")],
   ["/tokens.css", resolve(repositoryRoot, "antumbra/generated/design-tokens.css")],
 ];
@@ -1587,7 +1589,10 @@ test(`${browserName} keeps compact inline phone controls reachable by touch`, {
 });
 
 test("a decode failure shows the error panel with the catalogue string", { skip: skipChromium }, async () => {
-  const { context, page, failures } = await openEngine({}, "/unsupported.webm");
+  const { context, page, failures } = await openEngine({}, "/vp8-vorbis.webm", () => {
+    globalThis.VideoDecoder = undefined;
+    globalThis.AudioDecoder = undefined;
+  });
   try {
     const panel = page.locator("lux-player [part=error]");
     await panel.waitFor({ state: "visible", timeout: 30000 });
@@ -1858,5 +1863,256 @@ test("Chrome on Android locks landscape and keeps the controls visible in elemen
     assert.deepEqual(failures, []);
   } finally {
     await close();
+  }
+});
+
+const webCodecsSettings = { "engine.output_path": "webcodecs" };
+const openFrameBound = 12;
+const maximumSkippedFrames = 3;
+
+function tapDrawnFrames() {
+  globalThis.workletNodes = 0;
+  const AudioWorkletNodeConstructor = globalThis.AudioWorkletNode;
+  globalThis.AudioWorkletNode = class extends AudioWorkletNodeConstructor {
+    constructor(...args) {
+      super(...args);
+      globalThis.workletNodes += 1;
+    }
+  };
+  const texImage2D = WebGL2RenderingContext.prototype.texImage2D;
+  globalThis.drawnFrames = 0;
+  globalThis.frameTap = null;
+  WebGL2RenderingContext.prototype.texImage2D = function (...args) {
+    const result = texImage2D.apply(this, args);
+    const source = args.at(-1);
+    if (source instanceof VideoFrame) {
+      globalThis.drawnFrames += 1;
+      globalThis.frameTap?.(source);
+    }
+    return result;
+  };
+}
+
+function trackOpenFrames() {
+  const outputs = globalThis.fixture.player.module.LuxFrameOutputs;
+  globalThis.openFrames = () => {
+    let open = 0;
+    for (let id = 1; id <= 16; id += 1) {
+      open += outputs.openFrames(id);
+    }
+    return open;
+  };
+  globalThis.openFramesMaximum = 0;
+  const sample = () => {
+    globalThis.openFramesMaximum = Math.max(globalThis.openFramesMaximum, globalThis.openFrames());
+    requestAnimationFrame(sample);
+  };
+  sample();
+}
+
+async function openWebCodecs(source, { evidence = false } = {}) {
+  const opened = await openEngine(webCodecsSettings, source, tapDrawnFrames);
+  await opened.page.evaluate(trackOpenFrames);
+  await opened.page.evaluate(async (record) => {
+    if (record) {
+      const { createEvidenceRecorder } = await import("/web/evidence.mjs");
+      globalThis.recorder = createEvidenceRecorder(globalThis.fixture.player, { readStamp: () => null });
+      globalThis.frameTap = (frame) => globalThis.recorder.recordDrawnFrame(frame);
+    }
+  }, evidence);
+  return opened;
+}
+
+const webCodecsState = (page) => page.evaluate(() => {
+  const { element, player, errors } = globalThis.fixture;
+  const canvas = element.canvasElement;
+  return {
+    canvasShown: !canvas.hidden,
+    videoHidden: element.videoElement.hidden,
+    drawn: globalThis.drawnFrames,
+    worklets: globalThis.workletNodes,
+    open: globalThis.openFrames(),
+    openMaximum: globalThis.openFramesMaximum,
+    time: player.currentTime,
+    duration: player.duration,
+    ended: player.ended,
+    paused: player.paused,
+    error: player.error?.message ?? null,
+    errors,
+  };
+});
+
+async function judgeEvidence(lines, expectation) {
+  const directory = await mkdtemp(join(tmpdir(), "lux-webcodecs-evidence-"));
+  try {
+    const log = join(directory, "run.jsonl");
+    const expected = join(directory, "run.expect.json");
+    await writeFile(log, `${lines.join("\n")}\n`);
+    await writeFile(expected, JSON.stringify(expectation));
+    const checked = spawnSync("python3", [
+      join(repositoryRoot, "tools/evidence/check.py"), "--log", log, "--expect", expected,
+    ], { encoding: "utf8" });
+    assert.ifError(checked.error);
+    assert.equal(checked.status, 0, `${checked.stdout}${checked.stderr}`);
+    return checked.stdout;
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+}
+
+test("a VP8 and Vorbis WebM file plays to the end on the WebCodecs path and holds the open-frame bound", {
+  skip: skipChromium,
+}, async () => {
+  const { context, page, failures } = await openWebCodecs("/vp8-vorbis.webm");
+  try {
+    await page.getByRole("button", { name: "Play", exact: true }).click();
+    await page.waitForFunction(() => globalThis.fixture.player.ended, undefined, { timeout: 30000 });
+    const state = await webCodecsState(page);
+    assert.equal(state.canvasShown, true, JSON.stringify(state));
+    assert.equal(state.videoHidden, true);
+    assert.ok(state.worklets >= 1, JSON.stringify(state));
+    assert.ok(state.drawn >= 10, JSON.stringify(state));
+    assert.ok(state.openMaximum <= openFrameBound, JSON.stringify(state));
+    assert.ok(Math.abs(state.time - state.duration) < 0.1, JSON.stringify(state));
+    assert.deepEqual([state.error, state.errors], [null, []]);
+    assert.deepEqual(failures, []);
+  } finally {
+    await context.close();
+  }
+});
+
+test("an MP3 file plays to the end on the WebCodecs path", { skip: skipChromium }, async () => {
+  const { context, page, failures } = await openWebCodecs("/mse/audio.mp3");
+  try {
+    await page.getByRole("button", { name: "Play", exact: true }).click();
+    await page.waitForFunction(() => globalThis.fixture.player.ended, undefined, { timeout: 30000 });
+    const state = await webCodecsState(page);
+    assert.equal(state.drawn, 0);
+    assert.ok(state.worklets >= 1, JSON.stringify(state));
+    assert.ok(Math.abs(state.time - state.duration) < 0.1, JSON.stringify(state));
+    assert.deepEqual([state.error, state.errors], [null, []]);
+    assert.deepEqual(failures, []);
+  } finally {
+    await context.close();
+  }
+});
+
+const untilInPage = `(predicate, label, timeout = 20000) => new Promise((resolve, reject) => {
+  const started = performance.now();
+  const poll = () => {
+    if (predicate()) resolve();
+    else if (performance.now() - started > timeout) reject(new Error("timed out waiting for " + label));
+    else setTimeout(poll, 20);
+  };
+  poll();
+})`;
+
+test("a stamped clip played on the WebCodecs path through two seeks leaves a log that the checker passes", {
+  skip: skipChromium,
+}, async () => {
+  const { context, page, failures } = await openWebCodecs("/stamped.mp4", { evidence: true });
+  try {
+    const run = await page.evaluate(async (untilSource) => {
+      const until = (0, eval)(untilSource);
+      const { element, player } = globalThis.fixture;
+      const seen = new Set();
+      for (const name of ["seeked", "ended"]) {
+        player.addEventListener(name, () => seen.add(name));
+      }
+      const open = [];
+      const phase = async (label, predicate) => {
+        await until(predicate, label);
+        open.push({ label, open: globalThis.openFrames() });
+      };
+      element.shadowRoot.querySelector("[data-control=play_pause]").click();
+      await phase("playback", () => player.currentTime > 0.5);
+      player.currentTime = 0.21;
+      await phase("seek back", () => seen.has("seeked"));
+      await phase("playback after the seek back", () => player.currentTime > 0.4);
+      seen.delete("seeked");
+      player.currentTime = 1.03;
+      await phase("seek forward", () => seen.has("seeked"));
+      await phase("end", () => seen.has("ended"));
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      const lines = globalThis.recorder.lines();
+      globalThis.recorder.stop();
+      return { lines, open };
+    }, untilInPage);
+    assert.deepEqual(failures, []);
+    assert.ok(run.open.every(({ open }) => open <= openFrameBound), JSON.stringify(run.open));
+    const output = await judgeEvidence(run.lines, {
+      schema: 1,
+      require: ["C0", "C3", "C4", "C5", "C12"],
+      ends: true,
+      video: {
+        frame_rate: [25, 1],
+        frames: 50,
+        key_frame_interval: 25,
+        streams: { 3: { first_pts_us: 0, rendition: 0 } },
+      },
+    });
+    assert.match(output, /C3 passed/);
+    const records = run.lines.slice(1).map((line) => JSON.parse(line));
+    assert.deepEqual(records.filter(({ kind }) => kind === "seek").map(({ ticket }) => ticket), [2, 3]);
+    const frames = records.filter(({ kind, stream }) => kind === "video_presented" && stream === 3);
+    assert.ok(frames.length > 30, JSON.stringify(frames.length));
+    assert.ok(frames.at(-1).frame >= 45);
+    let skipped = 0;
+    for (const [index, record] of frames.entries()) {
+      const previous = frames[index - 1];
+      if (previous !== undefined && previous.ticket === record.ticket) {
+        assert.ok(record.frame > previous.frame, JSON.stringify([previous, record]));
+        skipped += record.frame - previous.frame - 1;
+      }
+    }
+    assert.ok(skipped <= maximumSkippedFrames, JSON.stringify({ skipped }));
+  } finally {
+    await context.close();
+  }
+});
+
+test("a lost and restored WebGL context resumes drawing on the WebCodecs path without a reload", {
+  skip: skipChromium,
+}, async () => {
+  const { context, page, failures } = await openWebCodecs("/stamped.mp4");
+  try {
+    const result = await page.evaluate(async (untilSource) => {
+      const until = (0, eval)(untilSource);
+      const { element, player } = globalThis.fixture;
+      globalThis.marker = "no reload";
+      const canvas = element.canvasElement;
+      const gl = canvas.getContext("webgl2");
+      const loss = gl.getExtension("WEBGL_lose_context");
+      const events = [];
+      canvas.addEventListener("webglcontextlost", () => events.push("lost"));
+      canvas.addEventListener("webglcontextrestored", () => events.push("restored"));
+      element.shadowRoot.querySelector("[data-control=play_pause]").click();
+      await until(() => globalThis.drawnFrames >= 3 && player.currentTime > 0.1, "frames before the loss");
+      loss.loseContext();
+      await until(() => events.includes("lost"), "the loss event");
+      const lostAt = player.currentTime;
+      const drawnAtLoss = globalThis.drawnFrames;
+      await new Promise((resolve) => setTimeout(resolve, 120));
+      const drawnWhileLost = globalThis.drawnFrames;
+      loss.restoreContext();
+      await until(() => events.includes("restored"), "the restore event");
+      const drawnAtRestore = globalThis.drawnFrames;
+      await until(() => globalThis.drawnFrames >= drawnAtRestore + 5 || player.ended, "frames after the restore");
+      return {
+        events, lostAt, drawnAtLoss, drawnWhileLost, drawnAtRestore, drawnAfter: globalThis.drawnFrames,
+        endedTime: player.currentTime, error: player.error?.message ?? null,
+        marker: globalThis.marker, errors: globalThis.fixture.errors,
+        open: globalThis.openFrames(),
+      };
+    }, untilInPage);
+    assert.deepEqual(result.events, ["lost", "restored"]);
+    assert.equal(result.drawnWhileLost, result.drawnAtLoss, JSON.stringify(result));
+    assert.ok(result.drawnAfter >= result.drawnAtRestore + 5, JSON.stringify(result));
+    assert.ok(result.endedTime > result.lostAt, JSON.stringify(result));
+    assert.ok(result.open <= openFrameBound, JSON.stringify(result));
+    assert.deepEqual([result.error, result.errors, result.marker], [null, [], "no reload"]);
+    assert.deepEqual(failures, []);
+  } finally {
+    await context.close();
   }
 });

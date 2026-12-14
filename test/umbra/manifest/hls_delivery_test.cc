@@ -590,6 +590,61 @@ TEST(HlsDeliveryStateTest, PollsWhenBlockingReloadIsNotAdvertisedOrDisabled) {
   EXPECT_EQ(disabled.NextRequest(kBase, At(1)).uri, kBase);
 }
 
+TEST(HlsDeliveryStateTest,
+     ARenditionReportStartsTheFirstRequestWithDirectives) {
+  HlsDeliveryState state;
+  state.SeedFromRenditionReport(41, 3);
+  const HlsReloadRequest request = state.NextRequest(kBase, At(0));
+  EXPECT_TRUE(request.blocking);
+  EXPECT_FALSE(request.delta);
+  EXPECT_EQ(Query(request.uri), "_HLS_msn=41&_HLS_part=3");
+  EXPECT_EQ(Query(state.NextRequest(kBase, At(1)).uri), "");
+}
+
+TEST(HlsDeliveryStateTest, ARenditionReportWithoutAPartNamesOnlyTheSequence) {
+  HlsDeliveryState state;
+  state.SeedFromRenditionReport(41, std::nullopt);
+  EXPECT_EQ(Query(state.NextRequest(kBase, At(0)).uri), "_HLS_msn=41");
+}
+
+TEST(HlsDeliveryStateTest, ARenditionReportIsIgnoredOnceAPlaylistIsHeld) {
+  HlsDeliveryState state;
+  ASSERT_TRUE(state.OnPlaylist(Playlist(10, 3, 2, kBlockAndSkip), At(0)).ok());
+  state.SeedFromRenditionReport(41, 3);
+  EXPECT_EQ(Query(state.NextRequest(kBase, At(0.1)).uri),
+            "_HLS_msn=13&_HLS_part=2&_HLS_skip=YES");
+}
+
+TEST(HlsDeliveryStateTest, ARenditionReportIsIgnoredWhenBlockingIsDisabled) {
+  HlsDeliveryState state({.blocking_reload = false,
+                          .delta_updates = true,
+                          .blocking_reload_timeout_factor = 4.0});
+  state.SeedFromRenditionReport(41, 3);
+  EXPECT_EQ(state.NextRequest(kBase, At(0)).uri, kBase);
+}
+
+TEST(HlsDeliveryStateTest, ARenditionReportIsDroppedWhenBlockingIsNotAllowed) {
+  HlsDeliveryState state;
+  state.SeedFromRenditionReport(41, 3);
+  EXPECT_EQ(state.NextRequest(kBase, At(0), false).uri, kBase);
+  EXPECT_EQ(state.NextRequest(kBase, At(1)).uri, kBase);
+}
+
+TEST(HlsDeliveryStateTest, ANegativeRenditionReportIsRejected) {
+  HlsDeliveryState state;
+  state.SeedFromRenditionReport(-1, 0);
+  state.SeedFromRenditionReport(5, -2);
+  EXPECT_EQ(state.NextRequest(kBase, At(0)).uri, kBase);
+}
+
+TEST(HlsDeliveryStateTest, ARejectedSeededRequestResyncsWithoutDirectives) {
+  HlsDeliveryState state;
+  state.SeedFromRenditionReport(41, 3);
+  ASSERT_TRUE(state.NextRequest(kBase, At(0)).blocking);
+  EXPECT_EQ(state.OnHttpFailure(400).action, HlsReloadFailureAction::kResync);
+  EXPECT_EQ(state.NextRequest(kBase, At(0)).uri, kBase);
+}
+
 TEST(HlsDeliveryStateTest, EndedPlaylistsAreNotReloadedWithDirectives) {
   HlsDeliveryState state;
   ASSERT_TRUE(

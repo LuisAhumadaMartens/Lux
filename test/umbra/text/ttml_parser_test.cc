@@ -62,6 +62,54 @@ TEST(TtmlParserTest, InheritsForegroundFromContentThenRegion) {
   EXPECT_FALSE(parsed->text_cues[3].runs.front().has_foreground_color);
 }
 
+TEST(TtmlParserTest, CompositesBackgroundsDownTheContentChain) {
+  const auto parsed = ParseTtml(
+      "<tt><head><styling>"
+      "<style id='fill' backgroundColor='#00800080'/>"
+      "</styling><layout><region id='main' backgroundColor='red'/>"
+      "</layout></head>"
+      "<body backgroundColor='#ffffff'><div region='main'>"
+      "<p dur='1s' style='fill'>Block<span backgroundColor='blue'>Inline"
+      "</span></p>"
+      "<p dur='1s'><span backgroundColor='transparent'>Clear</span></p>"
+      "</div></body></tt>");
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_EQ(parsed->text_cues.size(), 2U);
+  const auto& block = parsed->text_cues[0].runs;
+  ASSERT_EQ(block.size(), 2U);
+  EXPECT_TRUE(block[0].has_background_color);
+  EXPECT_EQ(block[0].background_argb, 0xFF7FBF7FU);
+  EXPECT_EQ(block[1].background_argb, 0xFF0000FFU);
+  const auto& clear = parsed->text_cues[1].runs;
+  ASSERT_EQ(clear.size(), 1U);
+  EXPECT_TRUE(clear[0].has_background_color);
+  EXPECT_EQ(clear[0].background_argb, 0xFFFFFFFFU);
+}
+
+TEST(TtmlParserTest, KeepsAnAuthoredTransparentBackground) {
+  const auto parsed = ParseTtml(
+      "<tt><body><div backgroundColor='transparent'>"
+      "<p dur='1s' backgroundColor='rgba(0,0,0,0)'>None</p></div></body></tt>");
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_EQ(parsed->text_cues.size(), 1U);
+  ASSERT_EQ(parsed->text_cues[0].runs.size(), 1U);
+  EXPECT_TRUE(parsed->text_cues[0].runs[0].has_background_color);
+  EXPECT_EQ(parsed->text_cues[0].runs[0].background_argb, 0U);
+}
+
+TEST(TtmlParserTest, LeavesRunsWithoutAuthoredBackgroundUnset) {
+  const auto parsed = ParseTtml(
+      "<tt><head><layout><region id='main' backgroundColor='red'/></layout>"
+      "</head><body><div region='main'><p dur='1s'>Plain"
+      "<span backgroundColor='not-a-colour'>Bad</span></p></div></body></tt>");
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_EQ(parsed->text_cues.size(), 1U);
+  for (const auto& run : parsed->text_cues[0].runs) {
+    EXPECT_FALSE(run.has_background_color);
+    EXPECT_EQ(run.background_argb, 0U);
+  }
+}
+
 TEST(TtmlParserTest, InheritsFontFamilyFromContentThenRegion) {
   const auto parsed = ParseTtml(
       "<tt><head><styling>"

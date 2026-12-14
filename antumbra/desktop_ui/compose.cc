@@ -167,6 +167,23 @@ Rgba CaptionRunColour(const umbra::player::StyledTextRun& run,
                        preferences.text_opacity);
 }
 
+std::optional<Rgba> CaptionRunBackground(
+    const umbra::player::StyledTextRun& run,
+    const penumbra::CaptionPreferences& preferences) {
+  constexpr int kChannelBits = std::numeric_limits<std::uint8_t>::digits;
+  constexpr int kBlueShift = 0;
+  constexpr int kGreenShift = kChannelBits;
+  constexpr int kRedShift = kGreenShift + kChannelBits;
+  constexpr int kAlphaShift = kRedShift + kChannelBits;
+  if (!run.has_background_color || preferences.background_color.has_value() ||
+      preferences.background_opacity.has_value()) {
+    return std::nullopt;
+  }
+  const std::uint32_t argb = run.background_argb;
+  return Rgba{ArgbChannel(argb, kRedShift), ArgbChannel(argb, kGreenShift),
+              ArgbChannel(argb, kBlueShift), ArgbChannel(argb, kAlphaShift)};
+}
+
 struct CaptionPaintContext {
   const FrameInput* input;
   const Style* style;
@@ -178,6 +195,7 @@ struct CaptionRun {
   ShapedText shaped;
   float size = 0;
   Rgba colour;
+  std::optional<Rgba> background;
   bool underline = false;
   GlyphStyle emphasis;
 };
@@ -247,6 +265,7 @@ struct StyledSpan {
   const TextShaper* shaper;
   float size;
   Rgba colour;
+  std::optional<Rgba> background;
   bool underline;
   GlyphStyle emphasis;
 
@@ -274,6 +293,7 @@ void AppendShaped(CaptionLine& line, ShapedText shaped,
   line.runs.push_back({.shaped = std::move(shaped),
                        .size = style.size,
                        .colour = style.colour,
+                       .background = style.background,
                        .underline = style.underline,
                        .emphasis = style.emphasis});
 }
@@ -450,6 +470,8 @@ CaptionPaint ShapeCaption(const umbra::player::TextCue& cue,
          .size = static_cast<float>(requested_size),
          .colour = CaptionRunColour(run, *context.style,
                                     context.input->caption_preferences),
+         .background =
+             CaptionRunBackground(run, context.input->caption_preferences),
          .underline = run.underline,
          .emphasis = {
              .bold = run.bold && (face == nullptr || !face->rasteriser->Bold()),
@@ -567,10 +589,26 @@ umbra::text::CaptionCueLayout CaptionLayoutOf(
   return layout;
 }
 
+bool AllRunsHaveBackground(const CaptionPaint& paint) {
+  bool any = false;
+  for (const CaptionLine& line : paint.lines) {
+    for (const CaptionRun& run : line.runs) {
+      if (!run.background.has_value()) {
+        return false;
+      }
+      any = true;
+    }
+  }
+  return any;
+}
+
 void PaintCaptionBackground(DrawList* list, const CaptionItem& item,
                             const CaptionPaintContext& context) {
   const auto& preferences = context.input->caption_preferences;
   const float opacity = item.paint.opacity;
+  if (AllRunsHaveBackground(item.paint)) {
+    return;
+  }
   list->FillRoundedRect(
       item.box, context.style->radius_small,
       Scaled(CaptionColour(context.style->scrim, preferences.background_color,
@@ -632,23 +670,50 @@ void PaintCaptionWindow(DrawList* list, const CaptionItem& item,
       context.style->radius_small, Scaled(colour, item.paint.opacity));
 }
 
+float CaptionLineStart(const CaptionItem& item,
+                       const CaptionPaintContext& context,
+                       const CaptionLine& line) {
+  const float padding = context.style->small * context.scale;
+  const float available = std::max(0.0F, item.box.width - (2 * padding));
+  const auto alignment =
+      CaptionAlignmentOf(item.cue->alignment, item.cue->right_to_left);
+  float start = item.box.x + padding;
+  if (alignment == umbra::text::CaptionAlignment::kCentre) {
+    start += std::max(0.0F, (available - line.width) / 2);
+  } else if (alignment == umbra::text::CaptionAlignment::kEnd) {
+    start += std::max(0.0F, available - line.width);
+  }
+  return start;
+}
+
+void PaintCaptionRunBackgrounds(DrawList* list, const CaptionItem& item,
+                                const CaptionPaintContext& context) {
+  const float padding = context.style->small * context.scale;
+  float line_y = item.box.y + padding;
+  for (const CaptionLine& line : item.paint.lines) {
+    float run_x = CaptionLineStart(item, context, line);
+    for (const CaptionRun& run : line.runs) {
+      const float width = run.shaped.advance * run.size;
+      if (run.background.has_value() && run.background->alpha > 0 &&
+          width > 0) {
+        list->FillRoundedRect(Rect{run_x, line_y, width, line.height}, 0.0F,
+                              Scaled(*run.background, item.paint.opacity));
+      }
+      run_x += width;
+    }
+    line_y += line.height + line.extra_depth;
+  }
+}
+
 void PaintCaptionGlyphs(DrawList* list, const CaptionItem& item,
                         const CaptionPaintContext& context,
                         const EdgeLayer* layer) {
   constexpr float kMinimumEdgeThickness = 1.0F;
   const CaptionPaint& paint = item.paint;
   const float padding = context.style->small * context.scale;
-  const float available = std::max(0.0F, item.box.width - (2 * padding));
-  const auto alignment =
-      CaptionAlignmentOf(item.cue->alignment, item.cue->right_to_left);
   float line_y = item.box.y + padding;
   for (const CaptionLine& line : paint.lines) {
-    float glyph_x = item.box.x + padding;
-    if (alignment == umbra::text::CaptionAlignment::kCentre) {
-      glyph_x += std::max(0.0F, (available - line.width) / 2);
-    } else if (alignment == umbra::text::CaptionAlignment::kEnd) {
-      glyph_x += std::max(0.0F, available - line.width);
-    }
+    float glyph_x = CaptionLineStart(item, context, line);
     const float baseline =
         line_y + (line.height * context.input->shaper->Metrics().ascent);
     for (const CaptionRun& run : line.runs) {
@@ -854,6 +919,7 @@ void PaintCaptions(DrawList* list, const FrameInput& input,
   }
   for (const CaptionItem* item : to_paint) {
     PaintCaptionBackground(list, *item, context);
+    PaintCaptionRunBackgrounds(list, *item, context);
   }
   for (const CaptionItem* item : to_paint) {
     PaintCaptionText(list, *item, context);
@@ -1010,6 +1076,7 @@ class Painter {
       list_.FillRoundedRect(Rect{track.x, track.y, played_width, track.height},
                             radius, Scaled(style_.played, alpha));
     }
+    PaintAdMarkers(seek_bar, window, track, alpha);
     const bool engaged = Hovered(control.id) || Focused(control.id) ||
                          seek_bar.scrub.has_value();
     if (engaged && view.enabled) {
@@ -1021,6 +1088,29 @@ class Painter {
     }
     if (Focused(control.id)) {
       PaintRing(track.Inflated(style_.small), style_.radius_pill);
+    }
+  }
+
+  void PaintAdMarkers(const umbra::ui::SeekBarSection& seek_bar,
+                      const Window& window, const Rect& track, float alpha) {
+    for (const umbra::ui::AdTimelineMarker& marker : seek_bar.ad_markers) {
+      if (marker.style != umbra::ui::AdMarkerStyle::kHighlight ||
+          marker.start_us > window.end ||
+          marker.start_us + marker.duration_us < window.start) {
+        continue;
+      }
+      const double from = FractionOf(window, marker.start_us);
+      const double to =
+          FractionOf(window, marker.start_us + marker.duration_us);
+      const float width =
+          std::max(track.width * static_cast<float>(to - from), track.height);
+      const Rgba& colour =
+          marker.played ? style_.buffered : style_.text_primary;
+      list_.FillRoundedRect(
+          Rect{track.x + (track.width * static_cast<float>(from)), track.y,
+               std::min(width, track.width * static_cast<float>(1 - from)),
+               track.height},
+          track.height / 2, Scaled(colour, alpha));
     }
   }
 

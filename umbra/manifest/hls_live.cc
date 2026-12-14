@@ -7,6 +7,7 @@
 #include <functional>
 #include <iterator>
 #include <limits>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -37,6 +38,8 @@
 
 namespace umbra::manifest {
 namespace {
+
+constexpr absl::Duration kRenditionReportMaxAge = absl::Seconds(10);
 
 using penumbra::TimeDelta;
 
@@ -256,6 +259,7 @@ struct ParsedPlaylistUpdate {
   bool window_pending = false;
   bool progressed = false;
   std::string final_url;
+  std::vector<HlsRenditionReport> rendition_reports;
   HlsDeliveryState delivery;
 };
 
@@ -641,6 +645,9 @@ class HlsMediaPlaylistRefresher::Impl final
           .window_pending = refreshed->window_pending,
           .progressed = progressed,
           .final_url = std::move(final_url),
+          .rendition_reports = media_playlist.hls.has_value()
+                                   ? media_playlist.hls->rendition_reports
+                                   : std::vector<HlsRenditionReport>(),
           .delivery = std::move(delivery_)});
       return absl::OkStatus();
     }
@@ -861,6 +868,7 @@ class HlsMediaPlaylistRefresher::Impl final
                               .delta_updates = config_.delta_updates,
                               .blocking_reload_timeout_factor =
                                   config_.blocking_reload_timeout_factor});
+        SeedFromRenditionReport(job);
         const auto old =
             std::ranges::find_if(jobs_, [&target](const Job& candidate) {
               return candidate.uri == target.uri &&
@@ -966,6 +974,41 @@ class HlsMediaPlaylistRefresher::Impl final
           {.name = std::move(name), .value = std::move(value)});
     }
     return absl::OkStatus();
+  }
+
+  void RememberRenditionReports(const std::vector<HlsRenditionReport>& reports,
+                                bool blocking) {
+    if (!config_.use_rendition_reports) {
+      return;
+    }
+    const base::TimeTicks now = clock_->NowTicks();
+    for (auto it = reports_.begin(); it != reports_.end();) {
+      it = now - it->second.received_at > kRenditionReportMaxAge
+               ? reports_.erase(it)
+               : std::next(it);
+    }
+    for (const HlsRenditionReport& report : reports) {
+      if (!blocking || !report.last_msn.has_value()) {
+        reports_.erase(report.uri);
+        continue;
+      }
+      reports_[report.uri] = {.last_msn = *report.last_msn,
+                              .last_part = report.last_part,
+                              .received_at = now};
+    }
+  }
+
+  void SeedFromRenditionReport(Job& job) {
+    const auto found = reports_.find(job.uri);
+    if (found == reports_.end()) {
+      return;
+    }
+    if (clock_->NowTicks() - found->second.received_at <=
+        kRenditionReportMaxAge) {
+      job.delivery.SeedFromRenditionReport(found->second.last_msn,
+                                           found->second.last_part);
+    }
+    reports_.erase(found);
   }
 
   void StartRequest(std::size_t index) {
@@ -1202,6 +1245,8 @@ class HlsMediaPlaylistRefresher::Impl final
     presentation_ = std::move(parsed.presentation);
     jobs_[index].uri = std::move(parsed.final_url);
     jobs_[index].delivery = std::move(parsed.delivery);
+    RememberRenditionReports(parsed.rendition_reports,
+                             jobs_[index].delivery.BlockingAdvertised());
     if (jobs_[index].type == PresentationType::kStatic) {
       jobs_[index].ended = true;
     }
@@ -1243,7 +1288,14 @@ class HlsMediaPlaylistRefresher::Impl final
 
   HlsMediaPlaylistRefresherConfig config_;
   std::shared_ptr<const Presentation> presentation_;
+  struct RememberedReport {
+    std::int64_t last_msn = 0;
+    std::optional<std::int64_t> last_part;
+    base::TimeTicks received_at;
+  };
+
   std::vector<Job> jobs_;
+  std::map<std::string, RememberedReport, std::less<>> reports_;
   const base::TickClock* clock_;
   std::unique_ptr<penumbra::HttpRequestHandle> handle_;
   std::shared_ptr<std::atomic_bool> request_active_;

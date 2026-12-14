@@ -380,6 +380,50 @@ test("the statistics overlay shows the output path, the WASM variant and isolati
   });
 });
 
+test("the WebCodecs preset forces its output path for its own load and the next stream restores the setting", async () => {
+  await withDemo("", {}, async ({ page }) => {
+    await page.locator('button[data-preset="webcodecs-vp8-vorbis"]').click();
+    const forced = await calls(page);
+    assert.deepEqual(forced.slice(0, 2), [
+      ["setSetting", "engine.output_path", "webcodecs"],
+      ["src", "https://lux.cat/demo/media/vp8-vorbis.webm"],
+    ]);
+    await page.locator('button[data-preset="flower-progressive"]').click();
+    const restored = (await calls(page)).slice(forced.length);
+    assert.deepEqual(restored.slice(0, 2), [
+      ["setSetting", "engine.output_path", "auto"],
+      ["src", "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4"],
+    ]);
+    assert.equal((await calls(page)).filter(([name]) => name === "setSetting").length, 2);
+  });
+});
+
+test("the statistics overlay names the output path in use and follows the canvas", async () => {
+  await withDemo("", {}, async ({ page }) => {
+    const row = () => page.evaluate(() => {
+      const stats = document.getElementById("player").shadowRoot.querySelectorAll("dt, dd");
+      for (let index = 0; index < stats.length; index += 2) {
+        if (stats[index].textContent === "Output path in use") {
+          return stats[index + 1].textContent;
+        }
+      }
+      return null;
+    });
+    await page.evaluate(() => { document.getElementById("player").statsVisible = true; });
+    await page.waitForFunction(() => document.getElementById("player").shadowRoot.querySelector("dd") !== null);
+    assert.equal(await row(), "none");
+    await page.locator('button[data-preset="flower-progressive"]').click();
+    await page.evaluate(() => globalThis.fixture.player.dispatchEvent(new CustomEvent("loadeddata")));
+    await page.waitForFunction(() => globalThis.fixture.player.calls.length > 0);
+    assert.equal(await row(), "Media Source Extensions");
+    await page.evaluate(() => {
+      document.getElementById("player").canvasElement.hidden = false;
+      globalThis.fixture.player.dispatchEvent(new CustomEvent("loadeddata"));
+    });
+    assert.equal(await row(), "WebCodecs");
+  });
+});
+
 test("a network failure explains the cross-origin requirement", async () => {
   await withDemo("?preset=flower-progressive", {}, async ({ page }) => {
     assert.equal(await page.locator("#message").isHidden(), true);
@@ -545,7 +589,7 @@ test("the post-deploy smoke test plays a preset through the ready engine on ever
   mode = "fake";
   for (const profile of ["desktop", "iphone", "android"]) {
     const result = await runSmoke({ url: `${origin}/demo/`, playwright, profile, browserName, timeoutMs: 10000 });
-    assert.deepEqual(result, { profile, engine: "ready", presets: 6, played: true });
+    assert.deepEqual(result, { profile, engine: "ready", presets: 7, played: true });
   }
 });
 
@@ -560,7 +604,7 @@ test("the smoke test fails when the engine is ready but playback never advances"
 test("the smoke test reports a missing engine without playing", { skip: withWasm }, async () => {
   mode = "real";
   const result = await runSmoke({ url: `${origin}/demo/`, playwright, browserName, timeoutMs: 10000 });
-  assert.deepEqual(result, { profile: "desktop", engine: "unavailable", presets: 6, played: false });
+  assert.deepEqual(result, { profile: "desktop", engine: "unavailable", presets: 7, played: false });
 });
 
 test("the smoke test can require the engine", { skip: withWasm }, async () => {

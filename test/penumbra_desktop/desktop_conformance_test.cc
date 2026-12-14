@@ -53,6 +53,7 @@ class DesktopHarness final : public conformance::PortHarness {
     auto result = CreatePort(
         {.headless = true,
          .av_sync_capture = {},
+         .av_sync_overlay = {},
          .audio_output_device = {},
          .video_threads = 1,
          .av1_apply_film_grain = true,
@@ -69,6 +70,7 @@ class DesktopHarness final : public conformance::PortHarness {
          .udp_multicast_interface = {},
          .udp_multicast_source_filter = {},
          .udp_receive_buffer_bytes = 2097152,
+         .srt = {},
          .buffer_budgets = {},
          .ca_bundle_path = {},
          .audio_sink_factory = {},

@@ -31,6 +31,7 @@ struct Media {
   Micros window_start_us = 0;
   Micros window_end_us = 0;
   std::vector<TimeRange> buffered;
+  std::vector<AdTimelineMarker> ad_markers;
   double rate = 1;
   double resample_ratio = 1;
   bool seeking = false;

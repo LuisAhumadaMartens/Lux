@@ -154,10 +154,23 @@ void WebAudioSink::Resume() {
     return;
   }
   resume_requested_ = true;
-  if (driver_->State() == AudioOutputState::kRunning) {
+  if (!paused_ && driver_->State() == AudioOutputState::kRunning) {
     return;
   }
+  paused_ = false;
   driver_->Resume();
+}
+
+void WebAudioSink::Pause() {
+  if (source_ == nullptr || paused_) {
+    return;
+  }
+  paused_ = true;
+  driver_->Pause();
+}
+
+bool WebAudioSink::HasPendingFrames() const {
+  return source_ != nullptr && driver_->HasPendingFrames();
 }
 
 void WebAudioSink::Flush() {
@@ -193,7 +206,7 @@ void WebAudioSink::SetMuted(bool muted) {
 bool WebAudioSink::Silent() const { return muted_ || unmuted_without_sound_; }
 
 bool WebAudioSink::Draining() const {
-  if (source_ == nullptr || !resume_requested_ || !Silent()) {
+  if (source_ == nullptr || paused_ || !resume_requested_ || !Silent()) {
     return false;
   }
   const AudioOutputState state = driver_->State();

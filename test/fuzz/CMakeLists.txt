@@ -66,6 +66,14 @@ if(TARGET penumbra::desktop_udp)
     LIBRARIES penumbra::desktop_udp)
 endif()
 
+if(TARGET penumbra::desktop_srt)
+  lux_add_fuzz_target(
+    NAME srt_url_fuzzer
+    SOURCES srt_url_fuzzer/srt_url_fuzzer.cc
+    CORPUS srt_url_fuzzer/corpus
+    LIBRARIES penumbra::desktop_srt)
+endif()
+
 lux_add_fuzz_target(
   NAME hdr_sei_fuzzer
   SOURCES hdr_sei_fuzzer/hdr_sei_fuzzer.cc
