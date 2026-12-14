@@ -13,6 +13,38 @@ function style(element, property) {
   return element.styleAttrs[`http://www.w3.org/ns/ttml#styling ${property}`];
 }
 
+const monospaceSerif = ['"Courier New"', '"Liberation Mono"', '"Courier"', "monospace"];
+const genericFamilies = {
+  monospaceSerif,
+  proportionalSansSerif: ['"Arial"', '"Helvetica"', '"Liberation Sans"', "sans-serif"],
+  monospace: ["monospace"],
+  sansSerif: ["sans-serif"],
+  serif: ["serif"],
+  proportionalSerif: ["serif"],
+  monospaceSansSerif: ['"Consolas"', "monospace"],
+};
+
+function quoteFamily(name) {
+  return `"${name.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`;
+}
+
+function fontFamilies(element) {
+  const families = [];
+  for (const entry of style(element, "fontFamily") ?? ["monospaceSerif"]) {
+    const name = entry.trim();
+    const quoted = name.startsWith('"') || name.startsWith("'");
+    const mapped = quoted
+      ? [quoteFamily(name.slice(1, name.endsWith(name[0]) && name.length > 1 ? -1 : undefined))]
+      : (genericFamilies[name] ?? [quoteFamily(name)]);
+    for (const family of mapped) {
+      if (!families.includes(family)) {
+        families.push(family);
+      }
+    }
+  }
+  return families.join(", ");
+}
+
 function* paragraphs(element) {
   if (element.kind === "p") {
     yield element;
@@ -34,7 +66,9 @@ function appendRuns(element, runs) {
     ].join("");
     const [r, g, b, a] = style(element, "color") ?? [255, 255, 255, 255];
     const argb = [a, r, g, b].map((channel) => channel.toString(16).padStart(2, "0")).join("");
-    const key = `text ${flags}${argb === "ffffffff" ? "" : ` ${argb}`}`;
+    const families = fontFamilies(element);
+    const font = families === monospaceSerif.join(", ") ? "" : ` font ${quote(families)}`;
+    const key = `text ${flags}${argb === "ffffffff" ? "" : ` ${argb}`}${font}`;
     if (runs.at(-1)?.key === key) {
       runs.at(-1).text += element.text;
     } else {
