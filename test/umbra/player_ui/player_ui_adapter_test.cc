@@ -18,6 +18,7 @@
 #include "penumbra/interface/port_types.h"
 #include "player_fixture.h"
 #include "umbra/base/error_catalogue.h"
+#include "umbra/pipeline/live_timeline.h"
 #include "umbra/player/events.h"
 #include "umbra/player/media_error.h"
 #include "umbra/player/player.h"
@@ -68,6 +69,18 @@ class RecordingObserver final : public ui::UiPlayer::Observer {
   Signals signals_;
 };
 
+void DescribeLiveSource(pipeline::test::SourceControl& source) {
+  source.description.duration = penumbra::MediaTime::Infinite();
+  source.description.live = pipeline::LiveTimeline{
+      .window_start = penumbra::MediaTime::FromSeconds(0),
+      .edge = penumbra::MediaTime::FromSeconds(20),
+      .target_latency = penumbra::TimeDelta::FromSeconds(6),
+      .edge_step = penumbra::TimeDelta::FromSeconds(2),
+      .segment_duration = penumbra::TimeDelta::FromSeconds(2)};
+  source.description.start_position = penumbra::MediaTime::FromSeconds(14);
+  source.first_sample_ms = 14000;
+}
+
 class EventProbe {
  public:
   struct Entry {
@@ -94,6 +107,8 @@ class EventProbe {
                                       PlayerSignal::kVolumeChange);
     Listen<player::RateChangeEvent>(player, "ratechange",
                                     PlayerSignal::kRateChange);
+    Listen<player::LiveEdgeChangeEvent>(player, "liveedgechange",
+                                        PlayerSignal::kLiveEdgeChange);
     Listen<player::EndedEvent>(player, "ended", PlayerSignal::kEnded);
     Listen<player::ErrorEvent>(player, "error", PlayerSignal::kError);
     Listen<player::AudioTrackAddEvent>(player, "audio addtrack",
@@ -334,6 +349,14 @@ TEST_F(PlayerUiAdapterSignalTest, RateChangeReachesTheObserver) {
   Observe();
   Do([this] { EXPECT_TRUE(player_->set_playback_rate(2.0)); });
   ExpectForwarded("ratechange", PlayerSignal::kRateChange);
+}
+
+TEST_F(PlayerUiAdapterSignalTest, LiveEdgeChangeReachesTheObserver) {
+  Observe();
+  SetSrc("https://example.test/live.m3u8");
+  DescribeLiveSource(*source_);
+  Open();
+  ExpectForwarded("liveedgechange", PlayerSignal::kLiveEdgeChange);
 }
 
 TEST_F(PlayerUiAdapterSignalTest, EndedReachesTheObserver) {
@@ -691,6 +714,29 @@ TEST_F(PlayerUiAdapterTest, SampleReportsAnUnboundedStreamAsLive) {
   EXPECT_TRUE(sample.duration_known);
   EXPECT_EQ(sample.duration_us, 0);
   EXPECT_FALSE(sample.seekable.has_value());
+}
+
+TEST_F(PlayerUiAdapterTest, SampleReportsTheLiveEdgeAndSeekToLiveDelegates) {
+  Attach();
+  SetSrc("https://example.test/live.m3u8");
+  DescribeLiveSource(*source_);
+  Open();
+  Dispatch();
+  EXPECT_TRUE(Sample().live);
+  EXPECT_TRUE(Sample().at_live_edge);
+  Do([this] { EXPECT_TRUE(player_->set_current_time(2.0)); });
+  EXPECT_FALSE(Sample().at_live_edge);
+  Do([this] { EXPECT_TRUE(adapter_->SeekToLive()); });
+  EXPECT_TRUE(Sample().at_live_edge);
+}
+
+TEST_F(PlayerUiAdapterTest, SeekToLiveIsRefusedForOnDemandMedia) {
+  Attach();
+  SetSrc("https://example.test/a.mp4");
+  Open();
+  Dispatch();
+  Do([this] { EXPECT_FALSE(adapter_->SeekToLive()); });
+  EXPECT_FALSE(Sample().at_live_edge);
 }
 
 TEST_F(PlayerUiAdapterTest, SampleCarriesTheCatalogueCodeOfASourceError) {
