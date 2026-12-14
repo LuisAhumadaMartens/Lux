@@ -29,6 +29,7 @@ struct SourceControl {
 
   SourceDescription description;
   int64_t sample_ms = 100;
+  int64_t first_sample_ms = 0;
   int64_t keyframe_interval_ms = 0;
   bool opened = false;
   bool closed = false;

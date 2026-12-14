@@ -26,7 +26,7 @@ namespace umbra::pipeline::test {
 
 void SourceControl::CompleteOpen() {
   for (const auto& stream : description.streams) {
-    cursor_ms[stream.info.track_id] = 0;
+    cursor_ms[stream.info.track_id] = first_sample_ms;
   }
   sink->OnOpened(description);
 }
