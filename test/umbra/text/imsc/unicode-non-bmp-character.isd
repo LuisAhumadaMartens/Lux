@@ -1,4 +1,4 @@
 at 0.000000
 paragraph "" h ltr
 align start
-text --- ffffff00 "Hello, I am Mork from Ork 😀"
+text --- ffffff00 bg ff000000 "Hello, I am Mork from Ork 😀"
