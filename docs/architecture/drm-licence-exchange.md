@@ -54,6 +54,15 @@ per new key ID. The event carries `cenc` init data made of every box that applie
 version 1 boxes that list it. Without such a box it carries `keyids` init data, the W3C JSON form with unpadded
 base64url key IDs. The tracker keeps at most 64 boxes and 4096 key IDs.
 
+## Tests
+
+`umbra_drm_license_unittests` drives the exchange through a scripted transport and a mock clock, so it covers each
+row of the table above and every backoff delay exactly. `penumbra_desktop_license_test` runs the same exchange through
+the desktop libcurl transport against a local licence server. The server checks the configured headers, the wrapped
+body and the request hook's changes, returns a wrapped licence that the response hook and the JSON path unwrap, and
+answers with 403, 400, 502 and 503 statuses, stalls past the timeout or is unreachable, so each failure is checked as
+a DRM `MediaError` with its retry behaviour over real HTTP.
+
 ## Not yet done
 
 The ClearKey backend (#237), the key system selection in the player, dispatching `encrypted` events from the player and
