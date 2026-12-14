@@ -576,6 +576,9 @@ The volume or muted state changed.
 \def LUX_EVENT_WARNING
 A degraded media error was reported.
 
+\def LUX_EVENT_LIVEEDGECHANGE
+The live-edge state reported by `lux_player_is_at_live_edge` changed.
+
 \def LUX_TEXT_TRACK_SUBTITLES
 Subtitle text-track kind.
 
@@ -998,6 +1001,30 @@ Reads the wall-clock date of a position on the media timeline.
 
 The position is a `currentTime` value in seconds. The outputs follow `lux_player_get_start_date`. An invalid position
 or one outside the loaded timeline reports no date and still returns `LUX_STATUS_OK`.
+
+\fn lux_status lux_player_seek_to_live(lux_handle player, uint8_t* seeked)
+Seeks to the live position of a live presentation.
+
+`seeked` is required. It is 1 when a seek to the live position was started and 0 when the presentation is not live,
+and the call succeeds in both cases. The playhead moves as for `lux_player_set_current_time`.
+
+\fn lux_status lux_player_is_at_live_edge(lux_handle player, uint8_t* at_live_edge)
+Reads whether the playhead is at the live edge as zero or one.
+
+`at_live_edge` is required. It is 0 when the presentation is not live. A change is announced by
+`LUX_EVENT_LIVEEDGECHANGE`.
+
+\fn lux_status lux_player_get_live_latency(lux_handle player, double* seconds, uint8_t* available)
+Reads the distance in seconds from the playhead to the live edge.
+
+Both outputs are required. `available` is 1 for a live presentation and 0 otherwise, and then `seconds` is 0. The call
+succeeds when no latency is available.
+
+\fn lux_status lux_player_get_target_latency(lux_handle player, double* seconds, uint8_t* available)
+Reads the distance in seconds from the live position to the live edge.
+
+The outputs follow `lux_player_get_live_latency`. The value is read-only; the `live.target_latency_ms` setting changes
+it for the next load.
 
 \fn lux_status lux_player_get_current_time(lux_handle player, double* seconds)
 Reads the current playback time in seconds.

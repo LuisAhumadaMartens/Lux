@@ -4,7 +4,7 @@
     "loadstart", "progress", "suspend", "abort", "error", "emptied", "stalled",
     "loadedmetadata", "loadeddata", "canplay", "canplaythrough", "playing",
     "waiting", "seeking", "seeked", "ended", "durationchange", "timeupdate",
-    "play", "pause", "ratechange", "resize", "volumechange", "warning"
+    "play", "pause", "ratechange", "resize", "volumechange", "warning", "liveedgechange"
   ],
   "methods": [
     ["static create", "(module: LuxModule, options?: LuxPlayerCreateOptions): LuxPlayer"],
@@ -20,6 +20,9 @@
     ["get loop", "(): boolean"],
     ["set loop", "(value: boolean)"],
     ["get duration", "(): number"],
+    ["get isAtLiveEdge", "(): boolean"],
+    ["get liveLatency", "(): number"],
+    ["get targetLatency", "(): number"],
     ["get buffered", "(): readonly LuxTimeRange[]"],
     ["get seekable", "(): readonly LuxTimeRange[]"],
     ["get preload", "(): LuxPreload"],
@@ -58,6 +61,7 @@
     ["getDuration", "(): number"],
     ["getStartDate", "(): Date"],
     ["dateAt", "(seconds: number): Date"],
+    ["seekToLive", "(): boolean"],
     ["getBuffered", "(): readonly LuxTimeRange[]"],
     ["getSeekable", "(): readonly LuxTimeRange[]"],
     ["getPreload", "(): LuxPreload"],
