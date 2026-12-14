@@ -198,6 +198,18 @@ gtest_discover_tests(penumbra_desktop_http_test
   DISCOVERY_TIMEOUT 60
   PROPERTIES TIMEOUT 300)
 
+add_executable(penumbra_desktop_license_test
+  license_exchange_http_test.cc
+  http_test_server.cc)
+target_link_libraries(penumbra_desktop_license_test PRIVATE
+  penumbra::desktop_http umbra::drm_license OpenSSL::SSL OpenSSL::Crypto
+  Threads::Threads GTest::gtest_main)
+lux_target_options(penumbra_desktop_license_test)
+gtest_discover_tests(penumbra_desktop_license_test
+  TEST_PREFIX "penumbra_desktop_license_test."
+  DISCOVERY_TIMEOUT 60
+  PROPERTIES TIMEOUT 120)
+
 set(_golden_properties LABELS golden)
 if(LUX_SANITIZER STREQUAL "thread")
   list(APPEND _golden_properties ENVIRONMENT_MODIFICATION
