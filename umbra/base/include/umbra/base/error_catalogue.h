@@ -54,6 +54,7 @@ enum class ErrorCode : std::uint32_t {
   kDrmLicenseRequestFailed = 5006,
   kDrmLicenseTimeout = 5007,
   kDrmLicenseResponseInvalid = 5008,
+  kDrmKeyExpired = 5009,
   kTextInvalid = 6001,
   kTextFeatureUnsupported = 6002,
   kAdsUnavailable = 7001,
@@ -61,6 +62,8 @@ enum class ErrorCode : std::uint32_t {
   kPlayerCancelled = 8002,
   kPlayerInternal = 8003,
   kLiveBehindWindow = 8004,
+  kPlaybackPathUnavailable = 8005,
+  kUrlPlayerApiGap = 8006,
 };
 
 struct ErrorCatalogueEntry {
@@ -74,7 +77,7 @@ struct ErrorCatalogueEntry {
   std::string_view description;
 };
 
-inline constexpr std::array<ErrorCatalogueEntry, 36> kErrorCatalogue{{
+inline constexpr std::array<ErrorCatalogueEntry, 39> kErrorCatalogue{{
     {.code = ErrorCode::kNetworkTimeout,
      .name = "NetworkTimeout",
      .category = ErrorCategory::kNetwork,
@@ -308,6 +311,14 @@ inline constexpr std::array<ErrorCatalogueEntry, 36> kErrorCatalogue{{
      .media_error = 3,
      .canonical = "InvalidArgument",
      .description = "DRM licence response could not be unwrapped"},
+    {.code = ErrorCode::kDrmKeyExpired,
+     .name = "DrmKeyExpired",
+     .category = ErrorCategory::kDrm,
+     .severity = ErrorSeverity::kFatal,
+     .retryable = false,
+     .media_error = 3,
+     .canonical = "FailedPrecondition",
+     .description = "DRM content key expired"},
     {.code = ErrorCode::kTextInvalid,
      .name = "TextInvalid",
      .category = ErrorCategory::kText,
@@ -364,6 +375,22 @@ inline constexpr std::array<ErrorCatalogueEntry, 36> kErrorCatalogue{{
      .media_error = 2,
      .canonical = "OutOfRange",
      .description = "Playback fell behind the live window"},
+    {.code = ErrorCode::kPlaybackPathUnavailable,
+     .name = "PlaybackPathUnavailable",
+     .category = ErrorCategory::kPlayer,
+     .severity = ErrorSeverity::kFatal,
+     .retryable = false,
+     .media_error = 4,
+     .canonical = "FailedPrecondition",
+     .description = "Requested playback path cannot play this source"},
+    {.code = ErrorCode::kUrlPlayerApiGap,
+     .name = "UrlPlayerApiGap",
+     .category = ErrorCategory::kPlayer,
+     .severity = ErrorSeverity::kDegraded,
+     .retryable = false,
+     .media_error = 4,
+     .canonical = "Unimplemented",
+     .description = "Member is not available on the URL-player path"},
 }};
 
 [[nodiscard]] constexpr const ErrorCatalogueEntry* FindError(ErrorCode code) {

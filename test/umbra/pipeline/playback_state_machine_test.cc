@@ -3200,6 +3200,57 @@ TEST_F(MachineTest, FatalPortErrorAfterMetadataSetsMediaError) {
   EXPECT_TRUE(source_->closed);
 }
 
+struct PortErrorMapping {
+  penumbra::PortErrorCategory category;
+  absl::StatusCode status;
+  base::ErrorCode code;
+};
+
+class PortErrorMappingTest
+    : public MachineTest,
+      public ::testing::WithParamInterface<PortErrorMapping> {};
+
+TEST_P(PortErrorMappingTest, NetworkAndSourceErrorsMapByStatus) {
+  ToReady();
+  Do([this] {
+    ASSERT_TRUE(
+        Fake()
+            ->ReportError({.status = absl::Status(GetParam().status, "port"),
+                           .category = GetParam().category,
+                           .recovery = penumbra::RecoveryHint::kFatal})
+            .ok());
+  });
+  ASSERT_TRUE(machine_->GetError().has_value());
+  EXPECT_EQ(machine_->GetError()->detail.code, GetParam().code);
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    Categories, PortErrorMappingTest,
+    ::testing::Values(PortErrorMapping{penumbra::PortErrorCategory::kNetwork,
+                                       absl::StatusCode::kDeadlineExceeded,
+                                       base::ErrorCode::kNetworkTimeout},
+                      PortErrorMapping{penumbra::PortErrorCategory::kNetwork,
+                                       absl::StatusCode::kPermissionDenied,
+                                       base::ErrorCode::kNetworkAccessDenied},
+                      PortErrorMapping{penumbra::PortErrorCategory::kNetwork,
+                                       absl::StatusCode::kUnauthenticated,
+                                       base::ErrorCode::kNetworkAccessDenied},
+                      PortErrorMapping{penumbra::PortErrorCategory::kNetwork,
+                                       absl::StatusCode::kNotFound,
+                                       base::ErrorCode::kSourceNotFound},
+                      PortErrorMapping{penumbra::PortErrorCategory::kNetwork,
+                                       absl::StatusCode::kUnavailable,
+                                       base::ErrorCode::kNetworkRequestFailed},
+                      PortErrorMapping{penumbra::PortErrorCategory::kSource,
+                                       absl::StatusCode::kUnimplemented,
+                                       base::ErrorCode::kSourceTypeUnsupported},
+                      PortErrorMapping{penumbra::PortErrorCategory::kSource,
+                                       absl::StatusCode::kDataLoss,
+                                       base::ErrorCode::kMediaCorrupt},
+                      PortErrorMapping{penumbra::PortErrorCategory::kSource,
+                                       absl::StatusCode::kInvalidArgument,
+                                       base::ErrorCode::kManifestInvalid}));
+
 TEST_F(MachineTest, PortErrorKeepsAnAttachedErrorDetail) {
   ToReady();
   const base::UrlRedactor redactor;

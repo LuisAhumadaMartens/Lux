@@ -208,7 +208,8 @@ std::unique_ptr<Player> PlayerAccess::CreateWithPort(
           source_resolver,
           std::static_pointer_cast<base::SequencedTaskRunner>(control),
           (*idle_read)->Wrap(std::move(*http)), redactor, text_track_loader,
-          dependencies.capabilities, abr::CreateBandwidthEstimator()));
+          dependencies.capabilities, abr::CreateBandwidthEstimator(),
+          port->GetCryptoProvider()));
   dependencies.load_text_track = std::move(text_track_loader);
   return PlayerAccess::Create(std::move(options), std::move(control),
                               std::move(dependencies));
