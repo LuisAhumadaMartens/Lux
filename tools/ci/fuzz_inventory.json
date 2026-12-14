@@ -13,6 +13,7 @@
       "name": "HLS playlists, attribute lists, variables, refresh and AES-128 declarations",
       "sources": [
         "umbra/manifest/hls_parser.cc",
+        "umbra/manifest/hls_delivery.cc",
         "umbra/manifest/hls_live.cc",
         "umbra/manifest/hls_refresh.cc"
       ],
@@ -21,6 +22,7 @@
         "hls_attribute_list_fuzzer",
         "hls_variable_substitution_fuzzer",
         "hls_playlist_update_fuzzer",
+        "hls_delta_playlist_fuzzer",
         "hls_aes128_decrypt_fuzzer"
       ]
     },
@@ -39,6 +41,15 @@
         "dash_template_fuzzer",
         "dash_mpd_update_fuzzer",
         "dash_index_resolver_fuzzer"
+      ]
+    },
+    {
+      "name": "SCTE-35 splice sections, emsg signals and ad break pairing",
+      "sources": [
+        "umbra/manifest/scte35.cc"
+      ],
+      "targets": [
+        "scte35_fuzzer"
       ]
     },
     {
@@ -301,6 +312,16 @@
       ],
       "targets": [
         "png_decoder_fuzzer"
+      ]
+    },
+    {
+      "name": "UDP and RTP source URLs, RTP headers and sequence reordering",
+      "sources": [
+        "penumbra/desktop/rtp_packet.cc",
+        "penumbra/desktop/udp_byte_stream_provider.cc"
+      ],
+      "targets": [
+        "udp_rtp_fuzzer"
       ]
     }
   ],

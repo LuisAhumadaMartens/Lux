@@ -317,6 +317,28 @@ TEST(LinkMeterTest, CacheHitsAddNeitherBytesNorTime) {
   EXPECT_EQ(sample->busy_time, Ms(1000));
 }
 
+TEST(LinkMeterTest, AnExcludedTransferAddsNeitherBytesNorTime) {
+  LinkMeter meter(kMinimum);
+  meter.OnBytes(1, 4000000, Ms(1));
+  meter.OnBytes(2, 1000000, Ms(1000));
+  EXPECT_FALSE(meter.OnExcluded(1).has_value());
+  EXPECT_EQ(meter.ActiveTransfers(), 1U);
+
+  const std::optional<LinkSample> sample =
+      meter.OnComplete(2, Timing(0, 0, 1000));
+
+  ASSERT_TRUE(sample.has_value());
+  EXPECT_EQ(sample->bytes, 1000000U);
+  EXPECT_EQ(sample->busy_time, Ms(1000));
+}
+
+TEST(LinkMeterTest, ExcludingAnUnknownTransferChangesNothing) {
+  LinkMeter meter(kMinimum);
+  meter.OnBytes(1, 100000, Ms(1));
+  EXPECT_FALSE(meter.OnExcluded(7).has_value());
+  EXPECT_EQ(meter.PendingBytes(), 100000U);
+}
+
 LinkTransferTiming CacheHit(std::int64_t completion_ms) {
   return {.request_start = Ms(0),
           .response_start = Ms(0),

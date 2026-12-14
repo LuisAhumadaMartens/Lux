@@ -509,6 +509,111 @@ TEST(LiveManifestSignalsTest, IgnoresUnknownAndNonPositiveValues) {
   EXPECT_FALSE(signals.target_segment_duration_ms.has_value());
 }
 
+TEST(LiveManifestSignalsTest, ServiceDescriptionOutranksOtherSignals) {
+  manifest::LiveInfo live;
+  live.suggested_presentation_delay =
+      penumbra::TimeDelta::FromMilliseconds(7000);
+  live.part_hold_back = penumbra::TimeDelta::FromMilliseconds(1500);
+  manifest::LiveServiceDescription service;
+  service.latency_target = penumbra::TimeDelta::FromMilliseconds(3500);
+  service.latency_min = penumbra::TimeDelta::FromMilliseconds(2000);
+  service.latency_max = penumbra::TimeDelta::FromMilliseconds(9000);
+  service.playback_rate_min = 0.96;
+  service.playback_rate_max = 1.04;
+  live.service_description = service;
+  const LiveManifestSignals signals = ReadLiveManifestSignals(live, true);
+  EXPECT_EQ(signals.target_latency_ms, 3500);
+  EXPECT_EQ(signals.min_latency_ms, 2000);
+  EXPECT_EQ(signals.max_latency_ms, 9000);
+  EXPECT_EQ(signals.min_rate, 0.96);
+  EXPECT_EQ(signals.max_rate, 1.04);
+}
+
+TEST(LiveManifestSignalsTest, PartialServiceDescriptionKeepsOtherTargets) {
+  manifest::LiveInfo live;
+  live.suggested_presentation_delay =
+      penumbra::TimeDelta::FromMilliseconds(7000);
+  manifest::LiveServiceDescription service;
+  service.latency_max = penumbra::TimeDelta::FromMilliseconds(9000);
+  live.service_description = service;
+  const LiveManifestSignals signals = ReadLiveManifestSignals(live, false);
+  EXPECT_EQ(signals.target_latency_ms, 7000);
+  EXPECT_EQ(signals.max_latency_ms, 9000);
+  EXPECT_FALSE(signals.min_latency_ms.has_value());
+}
+
+TEST(LiveManifestSignalsTest, ServiceDescriptionCanBeSwitchedOff) {
+  manifest::LiveInfo live;
+  live.suggested_presentation_delay =
+      penumbra::TimeDelta::FromMilliseconds(7000);
+  manifest::LiveServiceDescription service;
+  service.latency_target = penumbra::TimeDelta::FromMilliseconds(3500);
+  service.playback_rate_max = 1.04;
+  live.service_description = service;
+  const LiveManifestSignals signals =
+      ReadLiveManifestSignals(live, false, false);
+  EXPECT_EQ(signals.target_latency_ms, 7000);
+  EXPECT_FALSE(signals.max_rate.has_value());
+}
+
+manifest::LiveInfo ServiceDescribedLive() {
+  manifest::LiveInfo live;
+  live.suggested_presentation_delay =
+      penumbra::TimeDelta::FromMilliseconds(7000);
+  manifest::LiveServiceDescription service;
+  service.latency_target = penumbra::TimeDelta::FromMilliseconds(3500);
+  service.latency_min = penumbra::TimeDelta::FromMilliseconds(2000);
+  service.latency_max = penumbra::TimeDelta::FromMilliseconds(9000);
+  service.playback_rate_min = 0.98;
+  service.playback_rate_max = 1.02;
+  live.service_description = service;
+  return live;
+}
+
+TEST(LiveManifestSignalsTest, SettingSwitchesTheServiceDescriptionOff) {
+  const manifest::LiveInfo live = ServiceDescribedLive();
+  const settings::Snapshot defaults = SnapshotWith([](settings::Store&) {});
+  EXPECT_EQ(ReadLiveManifestSignals(live, false, defaults).target_latency_ms,
+            3500);
+  const settings::Snapshot off = SnapshotWith([](settings::Store& store) {
+    EXPECT_TRUE(store
+                    .Set(settings::Layer::kIntegrator,
+                         settings::kDashLlUseServiceDescription, false)
+                    .ok());
+  });
+  EXPECT_EQ(ReadLiveManifestSignals(live, false, off).target_latency_ms, 7000);
+}
+
+TEST(LiveLatencyConfigTest, ServiceDescriptionDrivesTheResolvedConfig) {
+  const manifest::LiveInfo live = ServiceDescribedLive();
+  const settings::Snapshot snapshot = SnapshotWith([](settings::Store&) {});
+  const absl::StatusOr<LiveLatencyConfig> config = ResolveLiveLatencyConfig(
+      snapshot, ReadLiveManifestSignals(live, false, snapshot));
+  ASSERT_TRUE(config.ok());
+  EXPECT_EQ(config->target_latency_ms, 3500);
+  EXPECT_EQ(config->min_latency_ms, 2000);
+  EXPECT_EQ(config->max_latency_ms, 9000);
+  EXPECT_DOUBLE_EQ(config->min_rate, 0.98);
+  EXPECT_DOUBLE_EQ(config->max_rate, 1.02);
+}
+
+TEST(LiveLatencyConfigTest, AppTargetOverridesTheServiceDescription) {
+  const manifest::LiveInfo live = ServiceDescribedLive();
+  const settings::Snapshot snapshot = SnapshotWith([](settings::Store& store) {
+    EXPECT_TRUE(store
+                    .Set(settings::Layer::kIntegrator,
+                         settings::kLiveTargetLatencyMs,
+                         absl::Milliseconds(5000))
+                    .ok());
+  });
+  const absl::StatusOr<LiveLatencyConfig> config = ResolveLiveLatencyConfig(
+      snapshot, ReadLiveManifestSignals(live, false, snapshot));
+  ASSERT_TRUE(config.ok());
+  EXPECT_EQ(config->target_latency_ms, 5000);
+  EXPECT_EQ(config->min_latency_ms, 2000);
+  EXPECT_EQ(config->max_latency_ms, 9000);
+}
+
 TEST(LiveLatencyNamesTest, NamesEveryActionAndReason) {
   EXPECT_EQ(ToString(LiveLatencyAction::kHold), "hold");
   EXPECT_EQ(ToString(LiveLatencyAction::kSetRate), "set_rate");

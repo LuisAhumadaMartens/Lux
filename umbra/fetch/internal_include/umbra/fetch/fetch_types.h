@@ -58,6 +58,8 @@ struct CmcdConfig {
   std::function<CmcdPlaybackState(StreamKind)> playback_state;
 };
 
+enum class ChunkMeasurement { kAuto, kChunkBurst, kRequest };
+
 struct FetchConfig {
   int max_concurrent_requests = 6;
   int max_concurrent_requests_per_host = 6;
@@ -71,6 +73,9 @@ struct FetchConfig {
   bool include_credentials = false;
   bool allow_insecure_key_uri = false;
   uint64_t link_min_sample_bytes = 16384;
+  ChunkMeasurement chunk_measurement = ChunkMeasurement::kAuto;
+  uint64_t chunk_min_burst_bytes = 4096;
+  absl::Duration chunk_burst_gap = absl::Milliseconds(100);
   absl::Duration connect_timeout = absl::Seconds(10);
   std::optional<CmcdConfig> cmcd;
 };

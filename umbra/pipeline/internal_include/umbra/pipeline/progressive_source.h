@@ -38,7 +38,8 @@ class ProgressiveSource final : public SampleSource {
       std::shared_ptr<const base::UrlRedactor> redactor,
       source::SniffHints hints = {},
       source::BufferedReaderOptions reader_options = {},
-      std::shared_ptr<ProgressiveTextObserver> text_observer = nullptr);
+      std::shared_ptr<ProgressiveTextObserver> text_observer = nullptr,
+      std::shared_ptr<source::BufferedReader> reader = nullptr);
 
   ~ProgressiveSource() override;
   ProgressiveSource(const ProgressiveSource&) = delete;

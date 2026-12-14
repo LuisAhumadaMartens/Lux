@@ -241,6 +241,84 @@ To DropConst(From pointer) {
   return std::bit_cast<To>(std::bit_cast<uintptr_t>(pointer));
 }
 
+struct AudioRecord {
+  AudioFormatID format_id = 0;
+  UInt32 frames_per_packet = 0;
+};
+
+absl::StatusOr<AudioRecord> AudioRecordFor(CodecId codec) {
+  switch (codec) {
+    case CodecId::kAac:
+      return AudioRecord{.format_id = kAudioFormatMPEG4AAC, .frames_per_packet = 1024};
+    case CodecId::kAc3:
+      return AudioRecord{.format_id = kAudioFormatAC3, .frames_per_packet = 1536};
+    case CodecId::kEac3:
+      return AudioRecord{.format_id = kAudioFormatEnhancedAC3, .frames_per_packet = 1536};
+    default:
+      return absl::UnimplementedError(absl::StrCat(
+          "The sample-buffer audio path has no format description for ", CodecName(codec)));
+  }
+}
+
+AudioChannelLayoutTag ChannelLayoutTagFor(int32_t channels) {
+  switch (channels) {
+    case 1:
+      return kAudioChannelLayoutTag_Mono;
+    case 2:
+      return kAudioChannelLayoutTag_Stereo;
+    case 3:
+      return kAudioChannelLayoutTag_MPEG_3_0_A;
+    case 4:
+      return kAudioChannelLayoutTag_Quadraphonic;
+    case 5:
+      return kAudioChannelLayoutTag_MPEG_5_0_A;
+    case 6:
+      return kAudioChannelLayoutTag_MPEG_5_1_A;
+    case 7:
+      return kAudioChannelLayoutTag_MPEG_6_1_A;
+    case 8:
+      return kAudioChannelLayoutTag_MPEG_7_1_A;
+    default:
+      return kAudioChannelLayoutTag_DiscreteInOrder | static_cast<UInt32>(channels);
+  }
+}
+
+void AppendDescriptor(std::vector<uint8_t>& out, uint8_t tag, const std::vector<uint8_t>& body) {
+  out.push_back(tag);
+  out.push_back(static_cast<uint8_t>(body.size()));
+  out.insert(out.end(), body.begin(), body.end());
+}
+
+constexpr size_t kMaxAudioSpecificConfigSize = 64;
+
+std::vector<uint8_t> EsDescriptorFor(std::span<const uint8_t> config) {
+  std::vector<uint8_t> specific;
+  AppendDescriptor(specific, 0x05, std::vector<uint8_t>(config.begin(), config.end()));
+  std::vector<uint8_t> decoder = {0x40, 0x15, 0x00, 0x00, 0x00, 0x00, 0x00,
+                                  0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+  decoder.insert(decoder.end(), specific.begin(), specific.end());
+  std::vector<uint8_t> es = {0x00, 0x00, 0x00};
+  AppendDescriptor(es, 0x04, decoder);
+  AppendDescriptor(es, 0x06, {0x02});
+  std::vector<uint8_t> out;
+  AppendDescriptor(out, 0x03, es);
+  return out;
+}
+
+absl::StatusOr<std::span<const uint8_t>> StripAdts(std::span<const uint8_t> frame) {
+  if (frame.size() < 7 || frame[0] != 0xFF || (frame[1] & 0xF6) != 0xF0) {
+    return absl::InvalidArgumentError("Malformed ADTS header");
+  }
+  const bool has_crc = (frame[1] & 0x01) == 0;
+  const size_t header = has_crc ? 9 : 7;
+  const size_t length = (size_t{static_cast<uint8_t>(frame[3] & 0x03)} << 11) |
+                        (size_t{frame[4]} << 3) | (size_t{frame[5]} >> 5);
+  if (length != frame.size() || length <= header) {
+    return absl::InvalidArgumentError("The ADTS frame length does not match the sample");
+  }
+  return frame.subspan(header);
+}
+
 absl::StatusOr<CoreFoundationOwned<CMBlockBufferRef>> WrapBytes(const SharedBytes& bytes) {
   auto owner = std::make_unique<SharedBytes>(bytes);
   const size_t size = owner->size();
@@ -402,6 +480,109 @@ absl::StatusOr<SampleBuffer> CreateVideoSampleBuffer(const EncodedSample& sample
     }
   }
   return result;
+}
+
+absl::StatusOr<AudioFormatDescription> CreateAudioFormatDescription(const StreamInfo& info) {
+  const absl::StatusOr<AudioRecord> record = AudioRecordFor(info.codec);
+  if (!record.ok()) {
+    return record.status();
+  }
+  const auto* audio = std::get_if<AudioInfo>(&info.format);
+  if (audio == nullptr) {
+    return absl::InvalidArgumentError("The stream is not an audio stream");
+  }
+  if (audio->sample_rate <= 0 || audio->channel_count <= 0 || audio->channel_count > 255) {
+    return absl::InvalidArgumentError("The audio stream has no sample rate or channel count");
+  }
+  std::vector<uint8_t> cookie;
+  if (info.codec == CodecId::kAac) {
+    const std::span<const uint8_t> config = info.codec_config.span();
+    if (config.size() < 2 || config.size() > kMaxAudioSpecificConfigSize) {
+      return absl::InvalidArgumentError("Malformed AudioSpecificConfig");
+    }
+    cookie = EsDescriptorFor(config);
+  }
+  const AudioStreamBasicDescription description = {
+      .mSampleRate = static_cast<Float64>(audio->sample_rate),
+      .mFormatID = record->format_id,
+      .mFormatFlags = 0,
+      .mBytesPerPacket = 0,
+      .mFramesPerPacket = record->frames_per_packet,
+      .mBytesPerFrame = 0,
+      .mChannelsPerFrame = static_cast<UInt32>(audio->channel_count),
+      .mBitsPerChannel = 0,
+      .mReserved = 0,
+  };
+  const AudioChannelLayout layout = {
+      .mChannelLayoutTag = ChannelLayoutTagFor(audio->channel_count),
+      .mChannelBitmap = 0,
+      .mNumberChannelDescriptions = 0,
+      .mChannelDescriptions = {},
+  };
+  CMAudioFormatDescriptionRef format = nullptr;
+  const OSStatus status = CMAudioFormatDescriptionCreate(
+      kCFAllocatorDefault, &description, sizeof(layout), &layout, cookie.size(),
+      cookie.empty() ? nullptr : cookie.data(), nullptr, &format);
+  if (status != noErr) {
+    return StatusFromOs("CMAudioFormatDescriptionCreate", status);
+  }
+  return AudioFormatDescription(format);
+}
+
+absl::StatusOr<SampleBuffer> CreateAudioSampleBuffer(const EncodedSample& sample,
+                                                     const StreamInfo& info,
+                                                     CMAudioFormatDescriptionRef format) {
+  if (format == nullptr) {
+    return absl::InvalidArgumentError("A format description is required");
+  }
+  if (sample.encryption.has_value()) {
+    return absl::UnimplementedError("Encrypted samples are not enqueued before FairPlay support");
+  }
+  if (sample.data.empty()) {
+    return absl::InvalidArgumentError("The sample has no data");
+  }
+  if (!sample.pts.is_known()) {
+    return absl::InvalidArgumentError("The sample has no presentation time");
+  }
+  const absl::StatusOr<AudioRecord> record = AudioRecordFor(info.codec);
+  if (!record.ok()) {
+    return record.status();
+  }
+  size_t offset = 0;
+  if (info.codec == CodecId::kAac && info.aac_framing == AacFraming::kAdts) {
+    const absl::StatusOr<std::span<const uint8_t>> raw = StripAdts(sample.data.span());
+    if (!raw.ok()) {
+      return raw.status();
+    }
+    offset = sample.data.size() - raw->size();
+  }
+  const size_t size = sample.data.size() - offset;
+  absl::StatusOr<CoreFoundationOwned<CMBlockBufferRef>> block = WrapBytes(sample.data);
+  if (!block.ok()) {
+    return block.status();
+  }
+  CMBlockBufferRef window = nullptr;
+  if (offset != 0) {
+    const OSStatus sliced = CMBlockBufferCreateWithBufferReference(
+        kCFAllocatorDefault, block->get(), offset, size, 0, &window);
+    if (sliced != noErr) {
+      return StatusFromOs("CMBlockBufferCreateWithBufferReference", sliced);
+    }
+    block->reset(window);
+  }
+  const AudioStreamPacketDescription packet = {
+      .mStartOffset = 0,
+      .mVariableFramesInPacket = 0,
+      .mDataByteSize = static_cast<UInt32>(size),
+  };
+  const CMTime pts = ToCoreMediaTime(sample.pts);
+  CMSampleBufferRef buffer = nullptr;
+  const OSStatus status = CMAudioSampleBufferCreateReadyWithPacketDescriptions(
+      kCFAllocatorDefault, block->get(), format, 1, pts, &packet, &buffer);
+  if (status != noErr) {
+    return StatusFromOs("CMAudioSampleBufferCreateReadyWithPacketDescriptions", status);
+  }
+  return SampleBuffer(buffer);
 }
 
 }
