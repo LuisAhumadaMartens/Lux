@@ -146,6 +146,20 @@ gtest_discover_tests(penumbra_desktop_udp_test
   DISCOVERY_TIMEOUT 60
   PROPERTIES TIMEOUT 300)
 
+find_package(OpenSSL 3.5 REQUIRED)
+add_executable(penumbra_desktop_rtmp_test
+  rtmp_byte_stream_provider_test.cc)
+target_include_directories(penumbra_desktop_rtmp_test PRIVATE
+  "${PROJECT_SOURCE_DIR}/test/penumbra_protocol")
+target_link_libraries(penumbra_desktop_rtmp_test PRIVATE
+  penumbra::desktop_rtmp umbra::source OpenSSL::SSL OpenSSL::Crypto
+  Threads::Threads GTest::gtest_main)
+lux_target_options(penumbra_desktop_rtmp_test)
+gtest_discover_tests(penumbra_desktop_rtmp_test
+  TEST_PREFIX "penumbra_desktop_rtmp_test."
+  DISCOVERY_TIMEOUT 60
+  PROPERTIES TIMEOUT 300)
+
 find_package(CURL CONFIG REQUIRED)
 find_package(OpenSSL 3.5 REQUIRED)
 add_executable(penumbra_desktop_http_test

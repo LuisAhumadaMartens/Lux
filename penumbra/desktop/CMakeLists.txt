@@ -189,6 +189,25 @@ lux_target_options(penumbra_desktop_http)
 install(TARGETS penumbra_desktop_http EXPORT LuxTargets
   ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
 
+add_library(penumbra_desktop_rtmp STATIC rtmp_byte_stream_provider.cc)
+add_library(penumbra::desktop_rtmp ALIAS penumbra_desktop_rtmp)
+target_include_directories(penumbra_desktop_rtmp PUBLIC
+  "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/internal_include>")
+target_link_libraries(penumbra_desktop_rtmp
+  PUBLIC
+    penumbra::interface
+    penumbra::protocol
+    absl::status
+    absl::statusor
+    absl::time
+  PRIVATE
+    absl::strings
+    CURL::libcurl
+    Threads::Threads)
+lux_target_options(penumbra_desktop_rtmp)
+install(TARGETS penumbra_desktop_rtmp EXPORT LuxTargets
+  ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
+
 add_library(penumbra_desktop_port STATIC
   audio/audio_sink.cc
   audio_preferences.cc
@@ -237,6 +256,7 @@ target_link_libraries(penumbra_desktop_port
     penumbra::desktop_file
     penumbra::desktop_http
     penumbra::desktop_http_range
+    penumbra::desktop_rtmp
     penumbra::desktop_udp
     penumbra::reference_player
     absl::status
