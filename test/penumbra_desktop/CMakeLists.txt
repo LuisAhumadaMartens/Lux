@@ -5,6 +5,13 @@ lux_target_options(penumbra_desktop_video_test)
 gtest_discover_tests(penumbra_desktop_video_test
   TEST_PREFIX "penumbra_desktop_video_test.")
 
+add_executable(penumbra_desktop_tone_mapping_test tone_mapping_test.cc)
+target_link_libraries(penumbra_desktop_tone_mapping_test PRIVATE
+  penumbra::desktop GTest::gtest_main)
+lux_target_options(penumbra_desktop_tone_mapping_test)
+gtest_discover_tests(penumbra_desktop_tone_mapping_test
+  TEST_PREFIX "penumbra_desktop_tone_mapping_test.")
+
 add_executable(penumbra_desktop_video_sink_test video_sink_test.cc)
 target_link_libraries(penumbra_desktop_video_sink_test PRIVATE
   penumbra::desktop penumbra::desktop_port GTest::gtest_main)
@@ -29,6 +36,20 @@ target_link_libraries(penumbra_desktop_presenter_test PRIVATE
 lux_target_options(penumbra_desktop_presenter_test)
 gtest_discover_tests(penumbra_desktop_presenter_test
   TEST_PREFIX "penumbra_desktop_presenter_test.")
+
+add_executable(penumbra_desktop_clear_key_test
+  clear_key_decryption_test.cc
+  "${PROJECT_SOURCE_DIR}/test/umbra/demux/mp4_builder.cc"
+  "${PROJECT_SOURCE_DIR}/test/umbra/demux/test_support.cc")
+target_include_directories(penumbra_desktop_clear_key_test PRIVATE
+  "${PROJECT_SOURCE_DIR}/test/umbra/demux")
+target_compile_definitions(penumbra_desktop_clear_key_test PRIVATE
+  "LUX_DEMUX_FIXTURE_DIR=\"${PROJECT_SOURCE_DIR}/test/umbra/demux/fixtures\"")
+target_link_libraries(penumbra_desktop_clear_key_test PRIVATE
+  penumbra::desktop_crypto umbra::drm_license umbra::demux GTest::gtest_main)
+lux_target_options(penumbra_desktop_clear_key_test)
+gtest_discover_tests(penumbra_desktop_clear_key_test
+  TEST_PREFIX "penumbra_desktop_clear_key_test.")
 
 find_package(OpenSSL REQUIRED)
 add_executable(penumbra_desktop_port_test
@@ -136,6 +157,20 @@ target_link_libraries(penumbra_desktop_udp_test PRIVATE
 lux_target_options(penumbra_desktop_udp_test)
 gtest_discover_tests(penumbra_desktop_udp_test
   TEST_PREFIX "penumbra_desktop_udp_test."
+  DISCOVERY_TIMEOUT 60
+  PROPERTIES TIMEOUT 300)
+
+find_package(OpenSSL 3.5 REQUIRED)
+add_executable(penumbra_desktop_rtmp_test
+  rtmp_byte_stream_provider_test.cc)
+target_include_directories(penumbra_desktop_rtmp_test PRIVATE
+  "${PROJECT_SOURCE_DIR}/test/penumbra_protocol")
+target_link_libraries(penumbra_desktop_rtmp_test PRIVATE
+  penumbra::desktop_rtmp umbra::source OpenSSL::SSL OpenSSL::Crypto
+  Threads::Threads GTest::gtest_main)
+lux_target_options(penumbra_desktop_rtmp_test)
+gtest_discover_tests(penumbra_desktop_rtmp_test
+  TEST_PREFIX "penumbra_desktop_rtmp_test."
   DISCOVERY_TIMEOUT 60
   PROPERTIES TIMEOUT 300)
 

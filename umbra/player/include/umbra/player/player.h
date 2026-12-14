@@ -87,6 +87,10 @@ class Player {
   GetStartDate() const;
   [[nodiscard]] std::optional<std::chrono::system_clock::time_point> DateAt(
       double seconds) const;
+  bool SeekToLive();
+  [[nodiscard]] bool is_at_live_edge() const;
+  [[nodiscard]] std::optional<double> live_latency() const;
+  [[nodiscard]] std::optional<double> target_latency() const;
 
   [[nodiscard]] ReadyState ready_state() const;
   [[nodiscard]] Preload preload() const;

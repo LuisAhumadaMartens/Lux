@@ -44,7 +44,7 @@ the output. Both take effect on the next load, as the schema says.
 
 `QueryDecoding` builds the MIME type that the fragmented MP4 muxer would use (`video/mp4` or `audio/mp4` with the
 codec string) and asks `MediaSource.isTypeSupported`, or `ManagedMediaSource.isTypeSupported` when the preference or
-the browser requires it. A codec the muxer cannot carry (MP3, VP8, Vorbis and Theora), a key system, an encryption
+the browser requires it. A codec the muxer cannot carry (VP8, Vorbis and Theora), a key system, an encryption
 scheme or a text stream is unsupported. `CanChangeType` is true for an identical type, and otherwise needs
 `SourceBuffer.prototype.changeType` and support for the new type.
 

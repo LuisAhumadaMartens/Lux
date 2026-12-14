@@ -5,6 +5,9 @@ add_executable(umbra_demux_unittests
   decode_time_deriver_test.cc
   ebml_test.cc
   fallback_policy_test.cc
+  flv_builder.cc
+  flv_demuxer_test.cc
+  flv_parsers_test.cc
   mkv_block_test.cc
   mkv_tracks_test.cc
   mkv_builder.cc
@@ -29,8 +32,8 @@ add_executable(umbra_demux_unittests
   ../source/fake_data_source.cc
   test_support.cc)
 target_link_libraries(umbra_demux_unittests PRIVATE
-  umbra::demux umbra::observability umbra::source umbra::base_test_support
-  GTest::gtest_main)
+  umbra::demux umbra::drm_license umbra::observability umbra::source
+  umbra::base_test_support GTest::gtest_main)
 target_compile_definitions(umbra_demux_unittests PRIVATE
   LUX_DEMUX_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
 lux_target_options(umbra_demux_unittests)

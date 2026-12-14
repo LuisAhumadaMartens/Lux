@@ -10,6 +10,7 @@ export const excludedDocsFiles = ['adr/0000-template.md'];
 
 const sectionLabels = new Map([
   ['', 'Overview'],
+  ['guides', 'Guides'],
   ['architecture', 'Architecture'],
   ['adr', 'Decisions'],
   ['research', 'Research'],

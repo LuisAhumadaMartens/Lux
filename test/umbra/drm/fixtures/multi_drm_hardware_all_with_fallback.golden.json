@@ -1,0 +1,115 @@
+[
+  {
+    "keySystem": "com.microsoft.playready.recommendation.3000",
+    "configurations": [
+    {
+      "label": "video:hardware_all audio:software_crypto",
+      "initDataTypes": ["cenc"],
+      "audioCapabilities": [
+        {"contentType": "audio/mp4; codecs=\"mp4a.40.2\"", "encryptionScheme": "cenc", "robustness": ""}
+      ],
+      "videoCapabilities": [
+        {"contentType": "video/mp4; codecs=\"avc1.64001f\"", "encryptionScheme": "cenc", "robustness": ""},
+        {"contentType": "video/mp4; codecs=\"hvc1.2.4.L120.B0\"", "encryptionScheme": "cenc", "robustness": ""}
+      ],
+      "distinctiveIdentifier": "required",
+      "persistentState": "not-allowed",
+      "sessionTypes": ["temporary"]
+    }
+    ]
+  },
+  {
+    "keySystem": "com.microsoft.playready.recommendation",
+    "configurations": [
+    {
+      "label": "video:software_decode audio:software_crypto",
+      "initDataTypes": ["cenc"],
+      "audioCapabilities": [
+        {"contentType": "audio/mp4; codecs=\"mp4a.40.2\"", "encryptionScheme": "cenc", "robustness": ""}
+      ],
+      "videoCapabilities": [
+        {"contentType": "video/mp4; codecs=\"avc1.64001f\"", "encryptionScheme": "cenc", "robustness": ""},
+        {"contentType": "video/mp4; codecs=\"hvc1.2.4.L120.B0\"", "encryptionScheme": "cenc", "robustness": ""}
+      ],
+      "distinctiveIdentifier": "required",
+      "persistentState": "not-allowed",
+      "sessionTypes": ["temporary"]
+    }
+    ]
+  },
+  {
+    "keySystem": "com.widevine.alpha",
+    "configurations": [
+    {
+      "label": "video:hardware_all audio:software_crypto",
+      "initDataTypes": ["cenc"],
+      "audioCapabilities": [
+        {"contentType": "audio/mp4; codecs=\"mp4a.40.2\"", "encryptionScheme": "cenc", "robustness": "SW_SECURE_CRYPTO"}
+      ],
+      "videoCapabilities": [
+        {"contentType": "video/mp4; codecs=\"avc1.64001f\"", "encryptionScheme": "cenc", "robustness": "HW_SECURE_ALL"},
+        {"contentType": "video/mp4; codecs=\"hvc1.2.4.L120.B0\"", "encryptionScheme": "cenc", "robustness": "HW_SECURE_ALL"}
+      ],
+      "distinctiveIdentifier": "required",
+      "persistentState": "not-allowed",
+      "sessionTypes": ["temporary"]
+    },
+    {
+      "label": "video:hardware_decode audio:software_crypto",
+      "initDataTypes": ["cenc"],
+      "audioCapabilities": [
+        {"contentType": "audio/mp4; codecs=\"mp4a.40.2\"", "encryptionScheme": "cenc", "robustness": "SW_SECURE_CRYPTO"}
+      ],
+      "videoCapabilities": [
+        {"contentType": "video/mp4; codecs=\"avc1.64001f\"", "encryptionScheme": "cenc", "robustness": "HW_SECURE_DECODE"},
+        {"contentType": "video/mp4; codecs=\"hvc1.2.4.L120.B0\"", "encryptionScheme": "cenc", "robustness": "HW_SECURE_DECODE"}
+      ],
+      "distinctiveIdentifier": "required",
+      "persistentState": "not-allowed",
+      "sessionTypes": ["temporary"]
+    },
+    {
+      "label": "video:hardware_crypto audio:software_crypto",
+      "initDataTypes": ["cenc"],
+      "audioCapabilities": [
+        {"contentType": "audio/mp4; codecs=\"mp4a.40.2\"", "encryptionScheme": "cenc", "robustness": "SW_SECURE_CRYPTO"}
+      ],
+      "videoCapabilities": [
+        {"contentType": "video/mp4; codecs=\"avc1.64001f\"", "encryptionScheme": "cenc", "robustness": "HW_SECURE_CRYPTO"},
+        {"contentType": "video/mp4; codecs=\"hvc1.2.4.L120.B0\"", "encryptionScheme": "cenc", "robustness": "HW_SECURE_CRYPTO"}
+      ],
+      "distinctiveIdentifier": "required",
+      "persistentState": "not-allowed",
+      "sessionTypes": ["temporary"]
+    },
+    {
+      "label": "video:software_decode audio:software_crypto",
+      "initDataTypes": ["cenc"],
+      "audioCapabilities": [
+        {"contentType": "audio/mp4; codecs=\"mp4a.40.2\"", "encryptionScheme": "cenc", "robustness": "SW_SECURE_CRYPTO"}
+      ],
+      "videoCapabilities": [
+        {"contentType": "video/mp4; codecs=\"avc1.64001f\"", "encryptionScheme": "cenc", "robustness": "SW_SECURE_DECODE"},
+        {"contentType": "video/mp4; codecs=\"hvc1.2.4.L120.B0\"", "encryptionScheme": "cenc", "robustness": "SW_SECURE_DECODE"}
+      ],
+      "distinctiveIdentifier": "required",
+      "persistentState": "not-allowed",
+      "sessionTypes": ["temporary"]
+    },
+    {
+      "label": "video:software_crypto audio:software_crypto",
+      "initDataTypes": ["cenc"],
+      "audioCapabilities": [
+        {"contentType": "audio/mp4; codecs=\"mp4a.40.2\"", "encryptionScheme": "cenc", "robustness": "SW_SECURE_CRYPTO"}
+      ],
+      "videoCapabilities": [
+        {"contentType": "video/mp4; codecs=\"avc1.64001f\"", "encryptionScheme": "cenc", "robustness": "SW_SECURE_CRYPTO"},
+        {"contentType": "video/mp4; codecs=\"hvc1.2.4.L120.B0\"", "encryptionScheme": "cenc", "robustness": "SW_SECURE_CRYPTO"}
+      ],
+      "distinctiveIdentifier": "required",
+      "persistentState": "not-allowed",
+      "sessionTypes": ["temporary"]
+    }
+    ]
+  }
+]

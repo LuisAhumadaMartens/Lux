@@ -64,6 +64,62 @@ timestamp difference is signed 32-bit, so a wrap is harmless. `WallClockUs` give
 which is how audio and video from one RTSP session line up. `MediaTimeUs` is relative to the first report. A jump in
 the sender's wall clock of more than an hour is reported as a discontinuity, and media time stays continuous across it.
 
+## AMF0
+
+`ReadAmf0Value` and `WriteAmf0Value` convert between bytes and `Amf0Value`, a tagged value that covers the AMF0 types
+RTMP commands use: number, boolean, string and long string, object, ECMA array, strict array, null, undefined and date.
+References and the AMF3 switch marker are rejected. Nesting is limited to 16 levels, element counts to 4096, and a
+strict-array count may not exceed the bytes left, so a hostile length cannot allocate memory. `ReadAmf0Values` reads a
+command's value sequence and reports whether it ended cleanly. An ECMA array without its end marker is accepted
+because some servers omit it.
+
+## RTMP play client
+
+`RtmpPlayClient` is the sans-I/O core of the RTMP source ([#231](https://github.com/LuisAhumadaMartens/lux/issues/231)).
+The caller moves bytes: `Receive` takes what the socket read, `TakeOutput` returns what to send and `TakeFlv` returns
+the FLV bytes produced so far. It never reads a clock or a socket, so tests feed it one byte at a time.
+
+- **Handshake.** `Start` queues C0 and C1 (version 3, random bytes from `RtmpPlayConfig::random_seed`). After S0 and S1
+  the client answers with C2, which echoes S1, and sends `connect`. S2 is consumed and not validated, because servers
+  differ on it.
+- **Commands.** `connect` carries `app`, `tcUrl`, `flashVer`, the audio and video codec masks and the Enhanced RTMP
+  `fourCcList` (`av01`, `hvc1`, `vp09`). A successful `_result` triggers `createStream`; its stream id triggers a buffer
+  length event and `play` with start `-2`, which means live if it is live and recorded otherwise. The URL's query stays
+  on the stream name. AMF3-wrapped commands and data are read when their first byte selects AMF0.
+- **Chunk stream.** All four chunk header formats, three-byte and two-byte chunk stream ids, extended timestamps on
+  every chunk of a message, server chunk size changes (1 to 16 MiB), aborts and at most 64 chunk streams. A chunk is
+  only consumed once it is complete, so reads can end anywhere. A message needs its header; a continuation for a chunk
+  stream the server never started is a protocol error.
+- **Control messages.** Window acknowledgement sizes make the client send acknowledgements once that many chunk bytes
+  arrived. Set Peer Bandwidth is answered with a window size, and a ping request with a ping response.
+- **Status.** `NetStream.Play.Start` moves to `kPlaying`. `Play.Stop`, `Play.Complete`, `Play.UnpublishNotify`, a stream
+  end event or a `close` command end the stream cleanly. An error level, `StreamNotFound`, `BadName`, `Failed`, a
+  rejected `connect` or an `_error` result fails it with `RtmpFailure::kRejected` and the server's code. Malformed
+  data fails it with `kProtocol`.
+- **FLV output.** The first audio, video or data message writes the 13-byte FLV header with both stream flags set. Every
+  message becomes one tag with the RTMP timestamp (32 bits, the high byte in the extended field), stream id 0 and the
+  previous-tag size. Payloads are copied unchanged, so Enhanced RTMP video and audio headers reach the FLV parser as they
+  are. Aggregate messages are split into their tags with timestamps rebased on the message. Media that arrives before
+  `play` is ignored.
+
+`ParseRtmpUrl` splits `rtmp://` and `rtmps://` URLs: host (including bracketed IPv6), port (default 1935 or 443),
+application (the first path segment), stream name (the rest, with its query) and the `tcUrl`. User information is
+dropped. A URL without an application and a stream name is rejected.
+
+`rtmp_stream_fuzzer` runs the URL parser, the AMF0 reader and the whole client over bytes framed from the fuzz input.
+
+## Tests
+
+`penumbra_protocol_test` covers AMF0, the RTMP client against a scripted fake server
+(`test/penumbra_protocol/rtmp_fake_server.h`), packet parsing, every jitter-buffer rule above, the clock estimators, and
+a seeded simulation of 20 000 packets with 5 % loss, jitter, late bursts, duplicates and a sequence wrap. The simulation
+checks that output is strictly ordered, that each `lost_before` equals the gap, and that the counters add up.
+
+`penumbra_desktop_rtmp_test` runs the desktop provider against the same fake server over loopback TCP, and over TLS with
+a certificate that the test generates: full playback compared byte for byte with the expected FLV, a missing stream,
+a connection that closes early, a refused connection, a silent server and the connect timeout, cancellation, pausing,
+a trusted certificate, an untrusted one, a certificate for another name and one for an IP address.
+
 ## RTSP
 
 [ADR-0027](../adr/0027-protocol-scope-and-url-resolution.md) makes RTSP an elementary-stream provider written in Lux's
@@ -150,19 +206,43 @@ once a sender report has arrived, `wall_clock_us`. Before the first sender repor
 and `wall_clock_us` is empty. Because both tracks of a session use the same NTP clock, the provider aligns audio and
 video by subtracting a common wall-clock base once every track reports one.
 
+### Receiver reports
+
+RFC 3550 asks every receiver to send RTCP receiver reports, and some servers and cameras end a session that sends
+none. `RtpReceptionStatistics` keeps what a report block needs for one source, following the RFC's appendix A:
+
+- Sequence numbers are validated as in A.1. A new source must send two packets in order before it counts, a jump of
+  3000 or more is accepted only when the next packet confirms it, and a wrap adds a cycle to the extended highest
+  sequence number.
+- Cumulative loss is expected minus received, so duplicates can make it negative, and it is clamped to the signed
+  24 bits of the block. Fraction lost covers only the packets since the previous block.
+- Interarrival jitter is the A.8 estimator in RTP clock units, from each packet's arrival time and timestamp.
+- `LSR` is the middle 32 bits of the latest sender report's NTP time from the same source, and `DLSR` is the time since
+  it arrived, in units of 1/65536 seconds. Both are zero before the first sender report.
+
+A packet from another SSRC restarts the statistics for the new source. `RtpTrackReceiver` feeds every accepted packet
+and sender report into its statistics, and `ReceiverReportBlock` returns the block for the track, or nothing while the
+source is still on probation. `SerialiseReceiverReport` writes a compound packet: one receiver report with up to 31
+blocks, then the source description with a `CNAME` of up to 255 bytes, padded to a 32-bit boundary.
+`RtcpReceiverIntervalUs` is the RFC 3550 section 6.3 interval for a receiver: the 5 second minimum (2.5 seconds
+before the first report), stretched when 75 % of 5 % of the session bandwidth cannot carry a report from every
+receiver, then randomised between half and one and a half times and divided by `e - 3/2`. The caller passes the
+random value, so the result is deterministic in tests.
+
 ### Still open under #232
 
 - The socket provider that owns the control connection, the UDP sockets and the timers, the Umbra
   `ElementaryStream` provider that turns `ReceivedUnit`s into `EncodedSample`s and stream configurations, and the
   `network.rtsp.*` settings wiring.
-- RTCP receiver reports, RTSP 2.0, multicast `SETUP` answers, and the mediamtx integration, firewall fallback and A/V
-  offset runs against real servers.
+- Sending the receiver reports, which needs the socket provider's timers and RTCP sockets, RTSP 2.0, multicast `SETUP`
+  answers, and the mediamtx integration, firewall fallback and A/V offset runs against real servers.
 
 ## Tests
 
 `penumbra_protocol_test` covers packet parsing, every jitter-buffer rule above, the clock estimators, the RTSP
 message parser, SDP, authentication against the RFC vectors, the client state machine (UDP, interleaved TCP, fallback,
-Digest and Basic, redirects, keep-alives, errors), the depacketisers and the track receiver, and a seeded
+Digest and Basic, redirects, keep-alives, errors), the depacketisers, the track receiver, the receiver report
+statistics, layout and interval, and a seeded
 simulation of 20 000 packets with 5 % loss, jitter, late bursts, duplicates and a sequence wrap. The simulation checks
 that output is strictly ordered, that each `lost_before` equals the gap, and that the counters add up. The
 `rtsp_message_fuzzer` target covers the RTSP parser, SDP, authentication challenges and the client, and
@@ -170,5 +250,6 @@ that output is strictly ordered, that each `lost_before` equals the gap, and tha
 
 ## Open work
 
-The SRT, RTMP and UDP providers, the wiring of `network.protocol.*` settings into them, and the log-redaction test for credentials and
-passphrases remain under [#229](https://github.com/LuisAhumadaMartens/lux/issues/229) and its follow-ups.
+The RTMP provider is documented under [data sources](data-sources.md#rtmp-sources). The SRT and UDP providers, the wiring of
+`network.protocol.*` and `network.rtmp.*` settings into the providers, and the log-redaction test for credentials and passphrases
+remain under [#229](https://github.com/LuisAhumadaMartens/lux/issues/229) and its follow-ups.

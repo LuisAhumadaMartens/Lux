@@ -198,7 +198,6 @@ settings schema:
 - [Doxygen configuration: WARN_IF_UNDOCUMENTED, WARN_AS_ERROR](https://www.doxygen.nl/manual/config.html)
 - [doxygen-awesome-css](https://jothepro.github.io/doxygen-awesome-css/)
 - [DocC: adding supplemental content to a documentation catalog](https://www.swift.org/documentation/docc/adding-supplemental-content-to-a-documentation-catalog)
-- [TypeDoc validation options](https://typedoc.org/documents/Options.Validation.html)
 - [Dokka Gradle configuration](https://kotlinlang.org/docs/dokka-gradle.html)
 - [MrDocs](https://www.mrdocs.com/)
 - [GitHub Pages: custom workflows](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages)

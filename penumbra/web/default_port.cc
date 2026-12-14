@@ -17,6 +17,15 @@
 #include "penumbra/web/port/web_port.h"
 
 namespace penumbra {
+namespace {
+
+EM_JS(double, ReadDeviceMemoryGib, (), {
+  const memory =
+      Number(globalThis.navigator && globalThis.navigator.deviceMemory);
+  return memory > 0 ? memory : 0;
+});
+
+}
 
 absl::StatusOr<std::unique_ptr<Port>> CreateDefaultPort(
     bool headless, const std::optional<std::string>& ca_bundle_path,
@@ -35,6 +44,9 @@ absl::StatusOr<std::unique_ptr<Port>> CreateDefaultPort(
   options.frame_output = web::ClaimEmscriptenFrameOutput();
   options.transport = *std::move(transport);
   options.now = [] { return absl::Milliseconds(emscripten_get_now()); };
+  if (const double gib = ReadDeviceMemoryGib(); gib > 0) {
+    options.device_memory.device_memory_gib = gib;
+  }
   return web::CreateWebPort(std::move(options));
 }
 

@@ -35,6 +35,7 @@ struct WebPortOptions {
   std::function<absl::Duration()> now;
   std::function<void(LogLevel, std::string_view)> log;
   BufferBudgets buffer_budgets;
+  DeviceMemorySignals device_memory;
   MsePlayerOptions mse;
   HttpByteStreamOptions http;
   std::shared_ptr<FragmentMuxerFactory> muxers;

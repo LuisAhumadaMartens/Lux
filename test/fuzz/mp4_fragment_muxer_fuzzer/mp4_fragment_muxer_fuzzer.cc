@@ -42,6 +42,17 @@ const std::vector<uint8_t>& AvcC() {
 StreamInfo MakeStream(uint8_t selector) {
   StreamInfo stream;
   stream.track_id = 1;
+  if ((selector & 0x80) != 0) {
+    stream.track_id = 2;
+    stream.codec = CodecId::kMp3;
+    stream.codec_string = "mp3";
+    stream.time_base = Rational::Of(1, 44100);
+    stream.format = AudioInfo{.sample_rate = 44100,
+                              .channel_count = 2,
+                              .channel_mask = 0,
+                              .sample_format = SampleFormat::kUnknown};
+    return stream;
+  }
   switch (selector % 4) {
     case 0:
     case 1:

@@ -349,3 +349,13 @@ retryable = false
 media_error = 2
 canonical = "FailedPrecondition"
 description = "TLS peer cannot negotiate the required post-quantum key exchange"
+
+[[error]]
+code = 8004
+name = "LiveBehindWindow"
+category = "player"
+severity = "degraded"
+retryable = false
+media_error = 2
+canonical = "OutOfRange"
+description = "Playback fell behind the live window"

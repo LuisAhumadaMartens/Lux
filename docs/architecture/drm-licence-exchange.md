@@ -45,6 +45,15 @@ headers, challenge or licence, in line with the redaction rules in [errors](erro
 `ResolveLicenseExchangeConfig` reads these settings from a snapshot. Hooks are not settings and are set on the
 configuration by the caller.
 
+## Encrypted events
+
+The MP4 demuxer reports the `pssh` boxes of `moov` and of each `moof` through
+`DemuxerOutput::OnProtectionSystemHeaders` before the samples that follow them. `EncryptedEventTracker` keeps those
+boxes and raises one `encrypted` event the first time a sample uses a key ID, so a key-rotation stream raises one event
+per new key ID. The event carries `cenc` init data made of every box that applies to that key ID: version 0 boxes and
+version 1 boxes that list it. Without such a box it carries `keyids` init data, the W3C JSON form with unpadded
+base64url key IDs. The tracker keeps at most 64 boxes and 4096 key IDs.
+
 ## Tests
 
 `umbra_drm_license_unittests` drives the exchange through a scripted transport and a mock clock, so it covers each
@@ -56,5 +65,5 @@ a DRM `MediaError` with its retry behaviour over real HTTP.
 
 ## Not yet done
 
-The ClearKey backend (#237), the key system selection in the player and the `drm.server_certificates` setting are not
-part of this component. The same exchange serves them once they exist.
+The ClearKey backend (#237), the key system selection in the player, dispatching `encrypted` events from the player and
+the `drm.server_certificates` setting are not part of this component. The same exchange serves them once they exist.
