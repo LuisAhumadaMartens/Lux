@@ -82,6 +82,10 @@ void FakeStreamProvider::ListSiblingFileUrls(
   }
 }
 
+void FakeStreamProvider::DeclareShortLengthOnNextOpen(uint64_t length) {
+  short_length_ = length;
+}
+
 void FakeStreamProvider::SetSiblingFileUrls(std::vector<std::string> urls) {
   sibling_urls_ = std::move(urls);
 }
@@ -96,6 +100,7 @@ absl::StatusOr<std::unique_ptr<penumbra::ByteStream>> FakeStreamProvider::Open(
   state->request = request;
   state->callbacks = std::move(callbacks);
   state->next = request.offset;
+  state->declared_size = std::exchange(short_length_, std::nullopt);
   streams_.push_back(state);
   return std::make_unique<FakeStreamHandle>(std::move(state));
 }
@@ -114,7 +119,9 @@ bool FakeStreamProvider::Step(size_t stream_index) {
     }
     penumbra::ByteStreamInfo info;
     info.seekable = seekable_;
-    if (size_known_) {
+    if (state->declared_size.has_value()) {
+      info.size = state->declared_size;
+    } else if (size_known_) {
       info.size = content_.size();
     }
     info.content_type = "video/mp4";
@@ -124,13 +131,15 @@ bool FakeStreamProvider::Step(size_t stream_index) {
     static_cast<void>(state->callbacks->OnOpen(std::move(info)));
     return true;
   }
-  if (state->next >= content_.size()) {
+  const size_t end = static_cast<size_t>(std::min<uint64_t>(
+      content_.size(), state->declared_size.value_or(content_.size())));
+  if (state->next >= end) {
     state->ended = true;
     static_cast<void>(state->callbacks->OnEnd());
     return true;
   }
   const auto start = static_cast<size_t>(state->next);
-  const size_t length = std::min(chunk_bytes_, content_.size() - start);
+  const size_t length = std::min(chunk_bytes_, end - start);
   penumbra::ByteStreamChunk chunk;
   chunk.data = penumbra::SharedBytes::Copy(
       std::span<const uint8_t>(content_).subspan(start, length));
