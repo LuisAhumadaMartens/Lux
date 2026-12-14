@@ -781,6 +781,10 @@ pipeline::LiveTimeline LiveWindow(int64_t start_s, int64_t edge_s) {
   return {.window_start = penumbra::MediaTime::FromSeconds(start_s),
           .edge = penumbra::MediaTime::FromSeconds(edge_s),
           .target_latency = penumbra::TimeDelta::FromSeconds(6),
+          .min_latency = penumbra::TimeDelta::FromSeconds(3),
+          .max_latency = penumbra::TimeDelta::FromSeconds(12),
+          .min_rate = 0.97,
+          .max_rate = 1.03,
           .edge_step = penumbra::TimeDelta::FromSeconds(2),
           .segment_duration = penumbra::TimeDelta::FromSeconds(2)};
 }

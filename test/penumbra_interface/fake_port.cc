@@ -457,6 +457,11 @@ absl::Status FakePlayer::SetPlaybackRate(double rate) {
   if (!std::isfinite(rate) || rate < 0) {
     return absl::InvalidArgumentError("invalid playback rate");
   }
+  if (!rate_failures_.empty()) {
+    auto failure = rate_failures_.front();
+    rate_failures_.erase(rate_failures_.begin());
+    return failure;
+  }
   rates_.push_back(rate);
   rate_ = rate;
   return modelled_ ? ModelUpdate() : absl::OkStatus();
