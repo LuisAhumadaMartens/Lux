@@ -52,6 +52,14 @@ if(LUX_FUZZING)
     LIBRARIES penumbra_ffmpeg_fuzz_decode)
 endif()
 
+if(TARGET penumbra::desktop_udp)
+  lux_add_fuzz_target(
+    NAME udp_rtp_fuzzer
+    SOURCES udp_rtp_fuzzer/udp_rtp_fuzzer.cc
+    CORPUS udp_rtp_fuzzer/corpus
+    LIBRARIES penumbra::desktop_udp)
+endif()
+
 lux_add_fuzz_target(
   NAME hdr_sei_fuzzer
   SOURCES hdr_sei_fuzzer/hdr_sei_fuzzer.cc
@@ -147,6 +155,19 @@ target_include_directories(dash_mpd_fuzzer_replay PRIVATE
   "${PROJECT_SOURCE_DIR}/umbra/manifest/internal_include")
 if(LUX_FUZZING)
   target_include_directories(dash_mpd_fuzzer PRIVATE
+    "${PROJECT_SOURCE_DIR}/umbra/manifest/internal_include")
+endif()
+
+lux_add_fuzz_target(
+  NAME scte35_fuzzer
+  SOURCES scte35_fuzzer/scte35_fuzzer.cc
+  CORPUS scte35_fuzzer/corpus
+  DICT scte35_fuzzer/scte35_fuzzer.dict
+  LIBRARIES umbra::manifest)
+target_include_directories(scte35_fuzzer_replay PRIVATE
+  "${PROJECT_SOURCE_DIR}/umbra/manifest/internal_include")
+if(LUX_FUZZING)
+  target_include_directories(scte35_fuzzer PRIVATE
     "${PROJECT_SOURCE_DIR}/umbra/manifest/internal_include")
 endif()
 
