@@ -455,11 +455,12 @@ inline constexpr Key<UiFullscreenLockOrientation> kUiFullscreenLockOrientation{
     192};
 inline constexpr Key<UiFullscreenMode> kUiFullscreenMode{193};
 inline constexpr Key<bool> kUiKeyboardShortcutsEnabled{194};
-inline constexpr Key<bool> kUiPipAutoEnter{195};
-inline constexpr Key<bool> kUiPipEnabled{196};
-inline constexpr Key<bool> kUiPipMirrorCaptions{197};
-inline constexpr Key<UiSpatialNavigation> kUiSpatialNavigation{198};
-inline constexpr Key<absl::Duration> kUiSpinnerDelayMs{199};
+inline constexpr Key<bool> kUiNowPlayingEnabled{195};
+inline constexpr Key<bool> kUiPipAutoEnter{196};
+inline constexpr Key<bool> kUiPipEnabled{197};
+inline constexpr Key<bool> kUiPipMirrorCaptions{198};
+inline constexpr Key<UiSpatialNavigation> kUiSpatialNavigation{199};
+inline constexpr Key<absl::Duration> kUiSpinnerDelayMs{200};
 
 [[nodiscard]] Registry GetRegistry();
 
