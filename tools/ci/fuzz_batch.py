@@ -145,18 +145,37 @@ def sha256(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+MERGE_LOG = "merge.log"
+
+
 def prune(spec, store, seeds, work):
     pruned = fresh(work / "pruned")
+    existing = {path.name for path in work.iterdir()}
+    log_path = work / MERGE_LOG
     command = [str(pathlib.Path(spec["executable"]).resolve()), "-merge=1",
+               f"-artifact_prefix={work.resolve()}{os.sep}",
                str(pruned.resolve()), str(store.resolve())]
     command.extend(str(path.resolve()) for path in seeds)
-    completed = subprocess.run(command, stdout=subprocess.DEVNULL,
-                               stderr=subprocess.DEVNULL, check=False)
-    if completed.returncode != 0 or not any(pruned.iterdir()):
-        return False
+    with log_path.open("wb") as log:
+        completed = subprocess.run(command, stdout=log,
+                                   stderr=subprocess.STDOUT, check=False)
+    output = log_path.read_text(encoding="utf-8", errors="replace")
+    artifacts = sorted(path for path in work.iterdir()
+                       if path.name not in existing
+                       and path.name != MERGE_LOG)
+    kind = run_fuzz_target.classify(output, artifacts)
+    if kind is None and completed.returncode != 0:
+        kind = "crash"
+    if kind is not None:
+        return {"pruned": False, "finding": kind,
+                "reproducers": [
+                    {"file": path.name, "sha256": sha256(path)}
+                    for path in artifacts if path.name.startswith(f"{kind}-")]}
+    if not any(pruned.iterdir()):
+        return {"pruned": False, "finding": None, "reproducers": []}
     shutil.rmtree(store)
     shutil.move(str(pruned), str(store))
-    return True
+    return {"pruned": True, "finding": None, "reproducers": []}
 
 
 def run_target(name, spec, arguments, budget):
@@ -199,7 +218,11 @@ def run_target(name, spec, arguments, budget):
     if kind is None and completed.returncode != 0:
         result["finding"] = "crash"
     if arguments.prune and result["finding"] is None:
-        result["pruned"] = prune(spec, store, seeds, reports)
+        outcome = prune(spec, store, seeds, reports)
+        result["pruned"] = outcome["pruned"]
+        if outcome["finding"] is not None:
+            result["finding"] = outcome["finding"]
+            result["reproducers"] = outcome["reproducers"]
         result["corpus_files"] = sum(
             1 for path in store.rglob("*") if path.is_file())
     return result
