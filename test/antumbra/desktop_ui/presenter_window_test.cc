@@ -19,7 +19,6 @@
 #include "gpu_test_environment.h"
 #include "penumbra/desktop/desktop_port.h"
 #include "penumbra/desktop/desktop_window_control.h"
-#include "penumbra/desktop/video/presentation_timing.h"
 #include "penumbra/desktop/video/presenter.h"
 #include "penumbra/desktop/video/presenter_factory.h"
 #include "penumbra/desktop/video/presenter_selection.h"
@@ -326,7 +325,7 @@ TEST_F(PresenterWindowTest, OffscreenTargetsUseSdlGpuUnlessNativeIsAsked) {
     return penumbra::desktop::CreateDesktopPresenter(
         {.window = nullptr,
          .preference = preference,
-         .display_rate_match = penumbra::desktop::DisplayRateMatch::kSeamless,
+         .display_rate_match = penumbra::DisplayRateMatch::kSeamless,
          .offscreen_logical_size = {.width = 64, .height = 36}});
   };
   auto automatic = create(PresenterPreference::kAuto);

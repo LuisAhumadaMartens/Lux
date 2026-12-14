@@ -4,10 +4,12 @@
 #include <memory>
 #include <optional>
 #include <utility>
+#include <vector>
 
 #include "absl/status/status.h"
 #include "penumbra/desktop/video/presenter.h"
 #include "penumbra/interface/decoded_frame.h"
+#include "penumbra/interface/port_types.h"
 #include "penumbra/interface/rational.h"
 
 namespace penumbra::desktop::test {
@@ -43,7 +45,11 @@ class RecordingPresenter final : public Presenter {
   }
 
   void SetContentFrameRate(Rational frame_rate) override {
-    static_cast<void>(frame_rate);
+    content_frame_rate_ = frame_rate;
+  }
+
+  void SetDisplayRateMatch(DisplayRateMatch mode) override {
+    rate_match_modes_.push_back(mode);
   }
 
   void RequestRefresh(RefreshDemand demand) override {
@@ -79,6 +85,14 @@ class RecordingPresenter final : public Presenter {
   void RefuseFrames(absl::Status status) { refusal_ = std::move(status); }
   void DropFramesSilently() { drop_silently_ = true; }
 
+  [[nodiscard]] Rational ContentFrameRate() const {
+    return content_frame_rate_;
+  }
+
+  [[nodiscard]] const std::vector<DisplayRateMatch>& RateMatchModes() const {
+    return rate_match_modes_;
+  }
+
  private:
   absl::Status refusal_;
   bool drop_silently_ = false;
@@ -86,6 +100,8 @@ class RecordingPresenter final : public Presenter {
   std::optional<DecodedVideoFrame> last_;
   std::optional<DecodedVideoFrame> last_refused_;
   std::optional<PixelRect> bounds_;
+  Rational content_frame_rate_;
+  std::vector<DisplayRateMatch> rate_match_modes_;
 };
 
 }
