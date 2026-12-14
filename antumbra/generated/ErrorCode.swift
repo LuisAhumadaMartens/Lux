@@ -36,4 +36,6 @@ public enum ErrorCode: Int {
   case playerCancelled = 8002
   case playerInternal = 8003
   case liveBehindWindow = 8004
+  case playbackPathUnavailable = 8005
+  case urlPlayerApiGap = 8006
 }
