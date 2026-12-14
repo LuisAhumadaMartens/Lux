@@ -49,9 +49,11 @@ std::int64_t ParseInteger(std::string_view value) {
 
 double ParseNumber(std::string_view value) {
   double result = 0;
-  const auto parsed = absl::from_chars(value.begin(), value.end(), result);
-  if (parsed.ec != std::errc{} || parsed.ptr != value.end() ||
-      !std::isfinite(result)) {
+  const char* const begin = value.data();
+  const char* const end =
+      std::next(begin, static_cast<std::ptrdiff_t>(value.size()));
+  const auto parsed = absl::from_chars(begin, end, result);
+  if (parsed.ec != std::errc{} || parsed.ptr != end || !std::isfinite(result)) {
     throw std::runtime_error("baseline contains an invalid number");
   }
   return result;

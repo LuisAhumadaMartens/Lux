@@ -940,6 +940,21 @@ TEST(DashMpdParserTest, RejectsCalendarDurationsThatOverflowTheMonthCount) {
   }
 }
 
+TEST(DashMpdParserTest, RejectsInfiniteDateTimes) {
+  for (const std::string_view date_time :
+       {"infinite-past", "infinite-future"}) {
+    for (const std::string_view duration : {"PT10S", "P1000M2021S"}) {
+      const std::string xml = absl::StrCat(
+          "<MPD type='static' availabilityStartTime='", date_time,
+          "' mediaPresentationDuration='", duration,
+          "'><Period id='p'><AdaptationSet id='a' mimeType='video/mp4'>"
+          "<Representation id='r' bandwidth='100'><SegmentBase/>"
+          "</Representation></AdaptationSet></Period></MPD>");
+      EXPECT_FALSE(ParseDashMpd(xml).ok()) << date_time << " " << duration;
+    }
+  }
+}
+
 TEST(DashMpdParserTest, UsesTheRemainingPresentationDurationForTheLastPeriod) {
   constexpr std::string_view xml =
       "<MPD type='static' mediaPresentationDuration='PT10S'><Period id='p' "
