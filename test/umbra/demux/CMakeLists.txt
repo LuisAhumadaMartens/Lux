@@ -26,6 +26,7 @@ add_executable(umbra_demux_unittests
   ts_demuxer_test.cc
   ts_golden_test.cc
   ts_packet_test.cc
+  ts_rtp_jitter_test.cc
   ts_source_test.cc
   progressive_demuxer_registry_test.cc
   packed_audio_demuxer_test.cc
@@ -33,7 +34,7 @@ add_executable(umbra_demux_unittests
   test_support.cc)
 target_link_libraries(umbra_demux_unittests PRIVATE
   umbra::demux umbra::drm_license umbra::observability umbra::source
-  umbra::base_test_support GTest::gtest_main)
+  umbra::base_test_support penumbra::protocol GTest::gtest_main)
 target_compile_definitions(umbra_demux_unittests PRIVATE
   LUX_DEMUX_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
 lux_target_options(umbra_demux_unittests)
