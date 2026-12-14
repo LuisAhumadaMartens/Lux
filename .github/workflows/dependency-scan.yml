@@ -461,8 +461,8 @@ jobs:
       VCPKG_BINARY_SOURCES: clear
       VCPKG_MAX_CONCURRENCY: "4"
       CMAKE_BUILD_PARALLEL_LEVEL: "4"
-      LLVM_VERSION: 21.1.8
-      LLVM_SHA256: 7a5386c26497db1691f320121e5b113364dd0274b98e55f15f4dbc00c0450113
+      LLVM_VERSION: 22.1.8
+      LLVM_SHA256: 16e5709785fef73c854646241c4a92c5cd574318d1b33c63330dd7721903e55c
       TRIPLET: ${{ matrix.triplet }}
       FEATURES: ${{ matrix.features }}
     defaults:
@@ -499,7 +499,7 @@ jobs:
         uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
         with:
           arch: x64
-          toolset: "14.44"
+          toolset: "14.52"
       - name: Select vcpkg root
         run: |
           {
