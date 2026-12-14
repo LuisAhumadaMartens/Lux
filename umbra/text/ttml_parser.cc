@@ -868,6 +868,7 @@ struct RunStyle {
   std::optional<bool> italic;
   std::optional<bool> underline;
   std::optional<std::uint32_t> foreground;
+  std::optional<std::string> font_family;
   std::optional<bool> display_none;
   std::optional<bool> hidden;
   std::optional<bool> right_to_left;
@@ -889,6 +890,9 @@ void MergeStyle(const RunStyle& source, RunStyle* target) {
   }
   if (source.foreground.has_value()) {
     target->foreground = source.foreground;
+  }
+  if (source.font_family.has_value()) {
+    target->font_family = source.font_family;
   }
   if (source.display_none.has_value()) {
     target->display_none = source.display_none;
@@ -990,6 +994,117 @@ std::optional<std::uint32_t> ParseColour(std::string_view value) {
   return std::nullopt;
 }
 
+constexpr std::size_t kMaxFontFamilyBytes = 512;
+constexpr std::size_t kMaxFontFamilyNames = 16;
+
+void AddFontFamily(std::string family, std::vector<std::string>* families) {
+  if (std::ranges::find(*families, family) == families->end()) {
+    families->push_back(std::move(family));
+  }
+}
+
+void AddQuotedFontFamily(std::string_view name,
+                         std::vector<std::string>* families) {
+  std::string quoted = "\"";
+  for (const char character : name) {
+    if (character == '"' || character == '\\') {
+      quoted.push_back('\\');
+    }
+    quoted.push_back(character);
+  }
+  quoted.push_back('"');
+  AddFontFamily(std::move(quoted), families);
+}
+
+bool IsFontFamilyName(std::string_view name) {
+  return !name.empty() && name.size() <= kMaxFontFamilyBytes &&
+         std::ranges::none_of(name, [](char character) {
+           const auto code = static_cast<unsigned char>(character);
+           return code < 0x20U || code == 0x7FU;
+         });
+}
+
+void AddGenericFontFamily(std::string_view generic,
+                          std::vector<std::string>* families) {
+  if (generic == "default" || generic == "monospaceSerif") {
+    AddQuotedFontFamily("Courier New", families);
+    AddQuotedFontFamily("Liberation Mono", families);
+    AddQuotedFontFamily("Courier", families);
+    AddFontFamily("monospace", families);
+  } else if (generic == "proportionalSansSerif") {
+    AddQuotedFontFamily("Arial", families);
+    AddQuotedFontFamily("Helvetica", families);
+    AddQuotedFontFamily("Liberation Sans", families);
+    AddFontFamily("sans-serif", families);
+  } else if (generic == "monospace") {
+    AddFontFamily("monospace", families);
+  } else if (generic == "sansSerif") {
+    AddFontFamily("sans-serif", families);
+  } else if (generic == "serif" || generic == "proportionalSerif") {
+    AddFontFamily("serif", families);
+  } else if (generic == "monospaceSansSerif") {
+    AddQuotedFontFamily("Consolas", families);
+    AddFontFamily("monospace", families);
+  } else {
+    AddQuotedFontFamily(generic, families);
+  }
+}
+
+struct FontFamilyEntry {
+  std::string_view name;
+  bool quoted;
+  std::size_t next;
+};
+
+FontFamilyEntry ReadFontFamilyEntry(std::string_view value, std::size_t index) {
+  const std::size_t start = value.find_first_not_of(" \t\r\n", index);
+  index = start == std::string_view::npos ? value.size() : start;
+  if (index < value.size() && (value[index] == '"' || value[index] == '\'')) {
+    const std::size_t close = value.find(value[index], index + 1);
+    const std::size_t stop =
+        close == std::string_view::npos ? value.size() : close;
+    return {.name = value.substr(index + 1, stop - index - 1),
+            .quoted = true,
+            .next = value.find(',', stop)};
+  }
+  const std::size_t comma = value.find(',', index);
+  const std::size_t stop =
+      comma == std::string_view::npos ? value.size() : comma;
+  return {.name = absl::StripAsciiWhitespace(value.substr(index, stop - index)),
+          .quoted = false,
+          .next = comma};
+}
+
+std::optional<std::string> ParseFontFamily(std::string_view value) {
+  std::vector<std::string> families;
+  std::size_t index = 0;
+  while (index <= value.size() && families.size() < kMaxFontFamilyNames) {
+    const FontFamilyEntry entry = ReadFontFamilyEntry(value, index);
+    if (IsFontFamilyName(entry.name)) {
+      if (entry.quoted) {
+        AddQuotedFontFamily(entry.name, &families);
+      } else {
+        AddGenericFontFamily(entry.name, &families);
+      }
+    }
+    if (entry.next == std::string_view::npos) {
+      break;
+    }
+    index = entry.next + 1;
+  }
+  std::string css;
+  for (const std::string& family : families) {
+    if (!css.empty()) {
+      css.append(", ");
+    }
+    css.append(family);
+  }
+  if (css.empty() || css.size() > kMaxFontFamilyBytes) {
+    return std::nullopt;
+  }
+  return css;
+}
+
 std::optional<std::string_view> ParseTextAlign(std::string_view value) {
   if (value == "left" || value == "start") {
     return "start";
@@ -1012,6 +1127,16 @@ std::optional<bool> Keyword(std::string_view value, std::string_view on,
     return false;
   }
   return std::nullopt;
+}
+
+void ApplyFontFamilyAttribute(const Node& node, RunStyle* style) {
+  const auto family = node.attributes.find("fontFamily");
+  if (family == node.attributes.end()) {
+    return;
+  }
+  if (auto parsed = ParseFontFamily(family->second); parsed.has_value()) {
+    style->font_family = std::move(parsed);
+  }
 }
 
 void ApplyInlineStyle(const Node& node, RunStyle* style) {
@@ -1064,6 +1189,7 @@ void ApplyInlineStyle(const Node& node, RunStyle* style) {
       style->foreground = foreground;
     }
   }
+  ApplyFontFamilyAttribute(node, style);
   const std::string decoration = Attribute(node, "textDecoration");
   std::string_view remaining = decoration;
   while (!remaining.empty()) {
@@ -1093,6 +1219,9 @@ void ApplyRunStyle(const RunStyle& resolved, player::StyledTextRun* style) {
   if (resolved.foreground.has_value()) {
     style->foreground_argb = *resolved.foreground;
     style->has_foreground_color = true;
+  }
+  if (resolved.font_family.has_value()) {
+    style->font_family = *resolved.font_family;
   }
 }
 

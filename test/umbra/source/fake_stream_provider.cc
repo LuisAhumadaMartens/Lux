@@ -114,7 +114,14 @@ bool FakeStreamProvider::Step(size_t stream_index) {
     state->opened = true;
     if (open_failure_.has_value()) {
       state->ended = true;
-      static_cast<void>(state->callbacks->OnError(*open_failure_));
+      const absl::Status failure = *open_failure_;
+      if (open_failures_left_ > 0) {
+        --open_failures_left_;
+        if (open_failures_left_ == 0) {
+          open_failure_.reset();
+        }
+      }
+      static_cast<void>(state->callbacks->OnError(failure));
       return true;
     }
     penumbra::ByteStreamInfo info;
@@ -163,8 +170,9 @@ size_t FakeStreamProvider::StepAll() {
   return steps;
 }
 
-void FakeStreamProvider::FailOpenWith(absl::Status status) {
+void FakeStreamProvider::FailOpenWith(absl::Status status, int times) {
   open_failure_ = std::move(status);
+  open_failures_left_ = times;
 }
 
 void FakeStreamProvider::FailStreamAfterOpen(size_t stream_index,

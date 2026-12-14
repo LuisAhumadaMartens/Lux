@@ -50,30 +50,31 @@ namespace {
 class DesktopHarness final : public conformance::PortHarness {
  public:
   explicit DesktopHarness(std::shared_ptr<ControlTaskRunner> control) {
-    auto result = CreatePort({.headless = true,
-                              .av_sync_capture = {},
-                              .audio_output_device = {},
-                              .video_threads = 1,
-                              .av1_apply_film_grain = true,
-                              .av1_max_frame_delay = 0,
-                              .av1_operating_point = 0,
-                              .disabled_decoders = {},
-                              .max_video_height = 0,
-                              .decoder_settings = {},
-                              .http_connect_timeout_ms = 10000,
-                              .http_read_timeout_ms = 20000,
-                              .http_max_redirects = 20,
-                              .http_user_agent = {},
-                              .http_allow_https_to_http_redirect = false,
-                              .udp_multicast_interface = {},
-                              .udp_multicast_source_filter = {},
-                              .udp_receive_buffer_bytes = 2097152,
-                              .buffer_budgets = {},
-                              .ca_bundle_path = {},
-                              .audio_sink_factory = {},
-                              .video_sink_factory = [this](OutputMode mode) {
-                                return CreateRecordingVideoSink(mode);
-                              }});
+    auto result = CreatePort(
+        {.headless = true,
+         .av_sync_capture = {},
+         .audio_output_device = {},
+         .video_threads = 1,
+         .av1_apply_film_grain = true,
+         .av1_max_frame_delay = 0,
+         .av1_operating_point = 0,
+         .disabled_decoders = {},
+         .max_video_height = 0,
+         .decoder_settings = {},
+         .http_connect_timeout_ms = 10000,
+         .http_read_timeout_ms = 20000,
+         .http_max_redirects = 20,
+         .http_user_agent = {},
+         .http_allow_https_to_http_redirect = false,
+         .udp_multicast_interface = {},
+         .udp_multicast_source_filter = {},
+         .udp_receive_buffer_bytes = 2097152,
+         .buffer_budgets = {},
+         .ca_bundle_path = {},
+         .audio_sink_factory = {},
+         .video_sink_factory =
+             [this](OutputMode mode) { return CreateRecordingVideoSink(mode); },
+         .device = {}});
     if (result.ok()) {
       port_ = std::move(*result);
       static_cast<void>(
