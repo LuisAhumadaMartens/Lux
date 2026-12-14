@@ -349,5 +349,63 @@ TEST(ToneMappingTest, Hdr10ParamsAskTheShaderForPqOutput) {
   EXPECT_FLOAT_EQ(pq.mode[1], 2.0F);
 }
 
+TEST(ToneMappingTest, ExtendedLinearPutsReferenceWhiteAtTheSdrWhiteLevel) {
+  const double reference = NitsToPq(kReferenceWhiteNits);
+  const LinearRgb unit = EncodeExtendedLinear({reference, reference, reference},
+                                              HdrTransfer::kPq, 1.0);
+  for (const double channel : unit) {
+    EXPECT_NEAR(channel, 1.0, 1e-5);
+  }
+  const LinearRgb windows = EncodeExtendedLinear(
+      {reference, reference, reference}, HdrTransfer::kPq, 2.5);
+  for (const double channel : windows) {
+    EXPECT_NEAR(channel, 2.5, 1e-5);
+  }
+  const double bright = NitsToPq(1015.0);
+  const LinearRgb highlight =
+      EncodeExtendedLinear({bright, bright, bright}, HdrTransfer::kPq, 1.0);
+  EXPECT_NEAR(highlight.at(1), 1015.0 / kReferenceWhiteNits, 1e-4);
+  const LinearRgb hlg =
+      EncodeExtendedLinear({0.75, 0.75, 0.75}, HdrTransfer::kHlg, 1.0);
+  EXPECT_NEAR(hlg.at(1), 1.0, 0.01);
+  const LinearRgb sdr =
+      EncodeExtendedLinear({0.5, 0.5, 0.5}, HdrTransfer::kSdr, 1.0);
+  EXPECT_DOUBLE_EQ(sdr.at(1), 0.0);
+}
+
+TEST(ToneMappingTest, ExtendedLinearKeepsWideGamutAsNegativeValues) {
+  const double signal = NitsToPq(100.0);
+  const LinearRgb green =
+      EncodeExtendedLinear({0.0, signal, 0.0}, HdrTransfer::kPq, 1.0);
+  EXPECT_LT(green.at(0), 0.0);
+  EXPECT_GT(green.at(1), 0.0);
+  EXPECT_LT(green.at(2), 0.0);
+  const LinearRgb back = Bt709ToBt2020({green.at(0) * kReferenceWhiteNits,
+                                        green.at(1) * kReferenceWhiteNits,
+                                        green.at(2) * kReferenceWhiteNits});
+  EXPECT_NEAR(back.at(1), 100.0, 1e-3);
+}
+
+TEST(ToneMappingTest, UiWhiteLandsAtTheSdrWhiteLevelOnExtendedLinear) {
+  const LinearRgb white = UiColorToExtendedLinear({1.0, 1.0, 1.0}, 2.5);
+  for (const double channel : white) {
+    EXPECT_DOUBLE_EQ(channel, 2.5);
+  }
+  const LinearRgb grey = UiColorToExtendedLinear({0.5, 0.5, 0.5}, 1.0);
+  EXPECT_NEAR(grey.at(0), 0.21404, 1e-5);
+}
+
+TEST(ToneMappingTest, ExtendedLinearParamsCarryTheWhiteScale) {
+  const ToneMapParams hlg = ComputeExtendedLinearParams(HdrTransfer::kHlg, 2.5);
+  EXPECT_FLOAT_EQ(hlg.mode[0], 2.0F);
+  EXPECT_FLOAT_EQ(hlg.mode[1], 3.0F);
+  EXPECT_FLOAT_EQ(hlg.mode[2], static_cast<float>(2.5 / kReferenceWhiteNits));
+  EXPECT_FLOAT_EQ(hlg.curve[1], static_cast<float>(kHlgNominalPeakNits));
+  EXPECT_FLOAT_EQ(hlg.curve[2], 1.2F);
+  const ToneMapParams pq = ComputeExtendedLinearParams(HdrTransfer::kPq, 1.0);
+  EXPECT_FLOAT_EQ(pq.mode[0], 1.0F);
+  EXPECT_FLOAT_EQ(pq.mode[1], 3.0F);
+}
+
 }
 }
