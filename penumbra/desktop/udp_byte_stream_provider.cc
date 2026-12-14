@@ -36,9 +36,10 @@
 #include "absl/strings/str_cat.h"
 #include "absl/strings/str_split.h"
 #include "absl/time/time.h"
-#include "penumbra/desktop/rtp_packet.h"
 #include "penumbra/interface/shared_bytes.h"
 #include "penumbra/interface/stream_provider.h"
+#include "penumbra/protocol/jitter_buffer.h"
+#include "penumbra/protocol/rtp_packet.h"
 
 namespace penumbra::desktop {
 namespace {
@@ -54,6 +55,10 @@ constexpr int kSendFlags = MSG_DONTWAIT;
 constexpr size_t kMaxDatagramBytes = 65536;
 constexpr int kMaxDatagramsPerBatch = 64;
 constexpr std::string_view kTransportStreamContentType = "video/mp2t";
+constexpr size_t kTransportPacketBytes = 188;
+constexpr uint8_t kRtpMpegTransportPayloadType = 33;
+constexpr uint8_t kFirstDynamicPayloadType = 96;
+constexpr size_t kMaxHeldRtpPackets = 4096;
 
 class FileDescriptor {
  public:
@@ -358,7 +363,12 @@ class UdpStream final : public UdpByteStream {
         sources_(std::move(opened.sources)),
         wake_read_(std::move(wake_read)),
         wake_write_(std::move(wake_write)),
-        callbacks_(std::move(callbacks)) {
+        callbacks_(std::move(callbacks)),
+        jitter_(protocol::JitterBufferConfig{
+            .reorder_window_us = endpoint_.jitter_buffer_ms * 1000,
+            .max_packets = kMaxHeldRtpPackets,
+            .resynchronise_distance =
+                protocol::JitterBufferConfig().resynchronise_distance}) {
     worker_ = std::thread([this] { Run(); });
   }
 
@@ -433,11 +443,12 @@ class UdpStream final : public UdpByteStream {
 
   void HandleRtpDatagram(std::span<const uint8_t> datagram, absl::Duration now,
                          std::vector<uint8_t>& batch) {
-    absl::StatusOr<RtpPacket> packet = ParseRtpPacket(datagram);
+    const std::optional<protocol::RtpPacketView> packet =
+        protocol::ParseRtpPacket(datagram);
     const bool carries_transport_stream =
-        packet.ok() &&
+        packet.has_value() &&
         (packet->payload_type == kRtpMpegTransportPayloadType ||
-         packet->payload_type >= 96) &&
+         packet->payload_type >= kFirstDynamicPayloadType) &&
         !packet->payload.empty() &&
         packet->payload.size() % kTransportPacketBytes == 0;
     if (!carries_transport_stream) {
@@ -446,21 +457,52 @@ class UdpStream final : public UdpByteStream {
       return;
     }
     if (ssrc_.has_value() && *ssrc_ != packet->ssrc) {
-      reorderer_.Reset();
+      RestartSequence(batch);
       const std::scoped_lock lock(mutex_);
       ++statistics_.source_changes;
     }
     ssrc_ = packet->ssrc;
-    reorderer_.Push(*packet, now, batch);
+    static_cast<void>(jitter_.Push(protocol::JitterPacket{
+        .sequence = packet->sequence,
+        .timestamp = packet->timestamp,
+        .arrival_us = absl::ToInt64Microseconds(now),
+        .payload = std::vector<uint8_t>(packet->payload.begin(),
+                                        packet->payload.end())}));
   }
 
-  void PublishReorderStatistics() {
-    const RtpReorderStatistics& reorder = reorderer_.Statistics();
+  void RestartSequence(std::vector<uint8_t>& batch) {
+    for (const protocol::JitterRelease& release : jitter_.Flush()) {
+      batch.insert(batch.end(), release.packet.payload.begin(),
+                   release.packet.payload.end());
+    }
+    AccumulateJitterStatistics();
+    jitter_.Reset();
+  }
+
+  void AccumulateJitterStatistics() {
+    const protocol::JitterBufferStats& stats = jitter_.Stats();
+    carried_.lost += stats.lost;
+    carried_.reordered += stats.reordered;
+    carried_.late += stats.late + stats.duplicates;
+    carried_.resynchronisations += stats.resynchronisations;
+  }
+
+  void ReleaseDue(absl::Duration now, std::vector<uint8_t>& batch) {
+    for (const protocol::JitterRelease& release :
+         jitter_.Release(absl::ToInt64Microseconds(now))) {
+      batch.insert(batch.end(), release.packet.payload.begin(),
+                   release.packet.payload.end());
+    }
+  }
+
+  void PublishJitterStatistics() {
+    const protocol::JitterBufferStats& stats = jitter_.Stats();
     const std::scoped_lock lock(mutex_);
-    statistics_.packets_lost = reorder.lost;
-    statistics_.packets_reordered = reorder.reordered;
-    statistics_.packets_late = reorder.late;
-    statistics_.sequence_resynchronisations = reorder.resynchronised;
+    statistics_.packets_lost = carried_.lost + stats.lost;
+    statistics_.packets_reordered = carried_.reordered + stats.reordered;
+    statistics_.packets_late = carried_.late + stats.late + stats.duplicates;
+    statistics_.sequence_resynchronisations =
+        carried_.resynchronisations + stats.resynchronisations;
   }
 
   bool ReceiveBatch(std::vector<uint8_t>& datagram,
@@ -520,12 +562,13 @@ class UdpStream final : public UdpByteStream {
     if (!endpoint_.rtp) {
       return -1;
     }
-    const std::optional<absl::Duration> deadline = reorderer_.NextDeadline();
+    const std::optional<int64_t> deadline = jitter_.NextDeadlineUs();
     if (!deadline.has_value()) {
       return -1;
     }
-    const int64_t remaining = absl::ToInt64Milliseconds(*deadline - Now());
-    return static_cast<int>(std::clamp<int64_t>(remaining + 1, 0, 1000));
+    const int64_t remaining_us = *deadline - absl::ToInt64Microseconds(Now());
+    return static_cast<int>(
+        std::clamp<int64_t>((remaining_us / 1000) + 1, 0, 1000));
   }
 
   void Run() {
@@ -562,8 +605,8 @@ class UdpStream final : public UdpByteStream {
         return;
       }
       if (endpoint_.rtp) {
-        reorderer_.Expire(Now(), batch);
-        PublishReorderStatistics();
+        ReleaseDue(Now(), batch);
+        PublishJitterStatistics();
       }
       if (!Deliver(batch)) {
         Finish();
@@ -579,7 +622,8 @@ class UdpStream final : public UdpByteStream {
   FileDescriptor wake_read_;
   FileDescriptor wake_write_;
   std::shared_ptr<ByteStreamCallbacks> callbacks_;
-  RtpReorderer reorderer_;
+  protocol::JitterBuffer jitter_;
+  protocol::JitterBufferStats carried_;
   std::optional<uint32_t> ssrc_;
   mutable std::mutex mutex_;
   UdpStreamStatistics statistics_;
@@ -698,6 +742,7 @@ absl::StatusOr<UdpEndpoint> ParseUdpUrl(std::string_view url,
   UdpEndpoint endpoint;
   endpoint.multicast_interface = defaults.multicast_interface;
   endpoint.receive_buffer_bytes = defaults.receive_buffer_bytes;
+  endpoint.jitter_buffer_ms = defaults.jitter_buffer_ms;
   endpoint.sources = SplitAddresses(defaults.source_filter);
   const size_t separator = url.find("://");
   if (separator == std::string_view::npos) {
@@ -732,6 +777,12 @@ absl::StatusOr<UdpEndpoint> ParseUdpUrl(std::string_view url,
     return absl::InvalidArgumentError(absl::StrCat(
         "the receive buffer must be between ", kMinUdpReceiveBufferBytes,
         " and ", kMaxUdpReceiveBufferBytes, " bytes"));
+  }
+  if (endpoint.jitter_buffer_ms < 0 ||
+      endpoint.jitter_buffer_ms > kMaxUdpJitterBufferMs) {
+    return absl::InvalidArgumentError(
+        absl::StrCat("the jitter buffer must be between 0 and ",
+                     kMaxUdpJitterBufferMs, " ms"));
   }
   return endpoint;
 }

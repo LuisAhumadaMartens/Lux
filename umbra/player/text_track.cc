@@ -293,15 +293,8 @@ bool TextTrack::Impl::AddCue(TextTrack& track, StoredTextCue cue) {
   return true;
 }
 
-bool internal::TextTrackCueIdAllocator::Add(TextTrack& track, TextCue cue,
-                                            uint64_t* assigned_id) {
-  return AddWithOrigin(track, std::move(cue), assigned_id, false);
-}
-
-bool internal::TextTrackCueIdAllocator::AddWithOrigin(TextTrack& track,
-                                                      TextCue cue,
-                                                      uint64_t* assigned_id,
-                                                      bool is_subrip_sample) {
+std::optional<uint64_t> internal::TextTrackCueIdAllocator::AllocateCueId(
+    TextTrack& track) {
   auto& next_id = track.impl_->next_generated_cue_id;
   while (next_id.has_value()) {
     const uint64_t id = *next_id;
@@ -318,17 +311,49 @@ bool internal::TextTrackCueIdAllocator::AddWithOrigin(TextTrack& track,
           return item.id == id;
         });
     if (!used) {
-      cue.id = id;
-      if (!track.impl_->AddCue(track, {std::move(cue), is_subrip_sample})) {
-        return false;
-      }
-      if (assigned_id != nullptr) {
-        *assigned_id = id;
-      }
-      return true;
+      return id;
     }
   }
-  return false;
+  return std::nullopt;
+}
+
+bool internal::TextTrackCueIdAllocator::Add(TextTrack& track, TextCue cue,
+                                            uint64_t* assigned_id) {
+  return AddWithOrigin(track, std::move(cue), assigned_id, false);
+}
+
+bool internal::TextTrackCueIdAllocator::Add(TextTrack& track, BitmapCue cue,
+                                            uint64_t* assigned_id) {
+  const std::optional<uint64_t> id = AllocateCueId(track);
+  if (!id.has_value()) {
+    return false;
+  }
+  cue.id = *id;
+  if (!track.AddBitmapCue(std::move(cue))) {
+    return false;
+  }
+  if (assigned_id != nullptr) {
+    *assigned_id = *id;
+  }
+  return true;
+}
+
+bool internal::TextTrackCueIdAllocator::AddWithOrigin(TextTrack& track,
+                                                      TextCue cue,
+                                                      uint64_t* assigned_id,
+                                                      bool is_subrip_sample) {
+  const std::optional<uint64_t> id = AllocateCueId(track);
+  if (!id.has_value()) {
+    return false;
+  }
+  cue.id = *id;
+  if (!track.impl_->AddCue(track, {std::move(cue), is_subrip_sample})) {
+    return false;
+  }
+  if (assigned_id != nullptr) {
+    *assigned_id = *id;
+  }
+  return true;
 }
 
 bool internal::TextTrackCueIdAllocator::AddSubRipSample(TextTrack& track,

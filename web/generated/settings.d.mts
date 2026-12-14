@@ -5,6 +5,9 @@ export interface LuxSettingValues {
   "abr.enabled": boolean;
   "abr.estimator.fast_half_life_ms": number;
   "abr.estimator.slow_half_life_ms": number;
+  "abr.ll.burst_gap_ms": number;
+  "abr.ll.estimator": "auto" | "chunk_burst" | "request";
+  "abr.ll.min_burst_bytes": number;
   "abr.max_bitrate_bps": number;
   "abr.max_height": number;
   "abr.rendition_exclusion_ms": number;
@@ -44,6 +47,7 @@ export interface LuxSettingValues {
   "buffer.video_max_bytes": number;
   "dash.live.default_utc_timing_url": string;
   "dash.live.start_delay_ms": number;
+  "dash.ll.use_service_description": boolean;
   "dash.mpd.max_bytes": number;
   "decode.addon_enabled": boolean;
   "decode.addon_url": string;
@@ -59,6 +63,10 @@ export interface LuxSettingValues {
   "demux.ts.program_number": number;
   "drm.distinctive_identifier": "optional" | "required" | "not_allowed";
   "drm.hdcp.minimum_version": "none" | "hdcp_1_0" | "hdcp_1_1" | "hdcp_1_2" | "hdcp_1_3" | "hdcp_1_4" | "hdcp_2_0" | "hdcp_2_1" | "hdcp_2_2" | "hdcp_2_3";
+  "drm.license.body_template": string;
+  "drm.license.headers": readonly string[];
+  "drm.license.response_json_path": string;
+  "drm.license.timeout_ms": number;
   "drm.persistent_state": "optional" | "required" | "not_allowed";
   "drm.robustness.audio": string;
   "drm.robustness.video": string;

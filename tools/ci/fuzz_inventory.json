@@ -327,9 +327,8 @@
       ]
     },
     {
-      "name": "UDP and RTP source URLs, RTP headers and sequence reordering",
+      "name": "UDP and RTP source URLs",
       "sources": [
-        "penumbra/desktop/rtp_packet.cc",
         "penumbra/desktop/udp_byte_stream_provider.cc"
       ],
       "targets": [
