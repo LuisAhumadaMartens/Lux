@@ -4,3 +4,8 @@
 "$RepresentationID$"
 "$Number%05d$"
 "$$"
+"$querypart$"
+"$query:"
+"$urn:mpeg:dash:state:execution-delta#"
+"$urn:mpeg:dash:state:expected-duration#"
+"$urn:mpeg:dash:state:execution-count#"
