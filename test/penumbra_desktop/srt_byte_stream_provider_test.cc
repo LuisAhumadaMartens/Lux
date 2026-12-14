@@ -18,6 +18,7 @@
 #include <mutex>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <utility>
 #include <vector>
@@ -25,14 +26,13 @@
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "absl/strings/str_cat.h"
-#include "absl/time/time.h"
 #include "gtest/gtest.h"
 #include "penumbra/interface/stream_provider.h"
 
 namespace penumbra::desktop {
 namespace {
 
-constexpr size_t kMessageBytes = 7 * 188;
+constexpr size_t kMessageBytes = size_t{7} * 188;
 constexpr std::string_view kPassphrase = "correct horse battery";
 
 class Collector final : public ByteStreamCallbacks {
@@ -116,7 +116,10 @@ uint16_t FreeUdpPort() {
   sockaddr_in address{};
   address.sin_family = AF_INET;
   address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-  bind(fd, reinterpret_cast<sockaddr*>(&address), sizeof(address));
+  if (fd < 0 ||
+      bind(fd, reinterpret_cast<sockaddr*>(&address), sizeof(address)) != 0) {
+    return 0;
+  }
   socklen_t length = sizeof(address);
   getsockname(fd, reinterpret_cast<sockaddr*>(&address), &length);
   close(fd);
@@ -228,8 +231,10 @@ class Peer {
   }
 
  private:
-  static int CheckStreamId(void* opaque, SRTSOCKET socket, int, const sockaddr*,
-                           const char* stream_id) {
+  static int CheckStreamId(void* opaque, SRTSOCKET socket, int version,
+                           const sockaddr* peer, const char* stream_id) {
+    static_cast<void>(version);
+    static_cast<void>(peer);
     auto* self = static_cast<Peer*>(opaque);
     if (self->options_.allowed_stream_id == stream_id) {
       return 0;
@@ -452,7 +457,7 @@ TEST(SrtProviderTest, ListenerReceivesTheCallersTransportStream) {
   SrtByteStreamProvider provider(
       ProviderOptions(SrtMode::kListener, kDefaultSrtLatencyMs, ""));
   auto collector = std::make_shared<Collector>();
-  absl::StatusOr<std::unique_ptr<ByteStream>> stream =
+  const absl::StatusOr<std::unique_ptr<ByteStream>> stream =
       provider.Open(Request(absl::StrCat("srt://127.0.0.1:", port)), collector);
   ASSERT_TRUE(stream.ok()) << stream.status();
   Peer peer;
@@ -468,7 +473,7 @@ TEST(SrtProviderTest, WrongPassphraseIsItsOwnError) {
   const uint16_t port = peer.Listen(SecuredPeer(0));
   SrtByteStreamProvider provider;
   auto collector = std::make_shared<Collector>();
-  absl::StatusOr<std::unique_ptr<ByteStream>> stream = provider.Open(
+  const absl::StatusOr<std::unique_ptr<ByteStream>> stream = provider.Open(
       Request(absl::StrCat("srt://127.0.0.1:", port), "not the passphrase"),
       collector);
   ASSERT_TRUE(stream.ok()) << stream.status();
@@ -485,7 +490,7 @@ TEST(SrtProviderTest, MissingPassphraseIsRefused) {
   const uint16_t port = peer.Listen(SecuredPeer(0));
   SrtByteStreamProvider provider;
   auto collector = std::make_shared<Collector>();
-  absl::StatusOr<std::unique_ptr<ByteStream>> stream =
+  const absl::StatusOr<std::unique_ptr<ByteStream>> stream =
       provider.Open(Request(absl::StrCat("srt://127.0.0.1:", port)), collector);
   ASSERT_TRUE(stream.ok()) << stream.status();
   ASSERT_TRUE(collector->WaitForError());
@@ -499,7 +504,7 @@ TEST(SrtProviderTest, RefusedStreamIdIsItsOwnError) {
       peer.Listen(GatedPeer("#!::r=allowed", SRT_REJX_FORBIDDEN, 0));
   SrtByteStreamProvider provider;
   auto collector = std::make_shared<Collector>();
-  absl::StatusOr<std::unique_ptr<ByteStream>> stream =
+  const absl::StatusOr<std::unique_ptr<ByteStream>> stream =
       provider.Open(Request(absl::StrCat("srt://127.0.0.1:", port,
                                          "?streamid=%23%21%3A%3Ar%3Dother")),
                     collector);
@@ -519,7 +524,7 @@ TEST(SrtProviderTest, UnknownStreamIdIsNotFound) {
   SrtByteStreamProvider provider(
       ProviderOptions(SrtMode::kCaller, kDefaultSrtLatencyMs, "#!::r=gone"));
   auto collector = std::make_shared<Collector>();
-  absl::StatusOr<std::unique_ptr<ByteStream>> stream =
+  const absl::StatusOr<std::unique_ptr<ByteStream>> stream =
       provider.Open(Request(absl::StrCat("srt://127.0.0.1:", port)), collector);
   ASSERT_TRUE(stream.ok()) << stream.status();
   ASSERT_TRUE(collector->WaitForError());
@@ -534,7 +539,7 @@ TEST(SrtProviderTest, AcceptedStreamIdConnects) {
   SrtByteStreamProvider provider(
       ProviderOptions(SrtMode::kCaller, kDefaultSrtLatencyMs, "#!::r=allowed"));
   auto collector = std::make_shared<Collector>();
-  absl::StatusOr<std::unique_ptr<ByteStream>> stream =
+  const absl::StatusOr<std::unique_ptr<ByteStream>> stream =
       provider.Open(Request(absl::StrCat("srt://127.0.0.1:", port)), collector);
   ASSERT_TRUE(stream.ok()) << stream.status();
   EXPECT_TRUE(collector->WaitForBytes(Expected(10).size()));
@@ -544,7 +549,7 @@ TEST(SrtProviderTest, SilentPeerTimesOut) {
   const uint16_t port = FreeUdpPort();
   SrtByteStreamProvider provider;
   auto collector = std::make_shared<Collector>();
-  absl::StatusOr<std::unique_ptr<ByteStream>> stream = provider.Open(
+  const absl::StatusOr<std::unique_ptr<ByteStream>> stream = provider.Open(
       Request(absl::StrCat("srt://127.0.0.1:", port, "?conntimeo=300")),
       collector);
   ASSERT_TRUE(stream.ok()) << stream.status();
@@ -558,7 +563,7 @@ TEST(SrtProviderTest, LostConnectionAfterDataIsAnError) {
   const uint16_t port = peer.Listen(PlainPeer(20, true));
   SrtByteStreamProvider provider;
   auto collector = std::make_shared<Collector>();
-  absl::StatusOr<std::unique_ptr<ByteStream>> stream =
+  const absl::StatusOr<std::unique_ptr<ByteStream>> stream =
       provider.Open(Request(absl::StrCat("srt://127.0.0.1:", port)), collector);
   ASSERT_TRUE(stream.ok()) << stream.status();
   ASSERT_TRUE(collector->WaitForError());

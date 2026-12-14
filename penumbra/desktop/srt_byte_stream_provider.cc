@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <bit>
 #include <chrono>
 #include <condition_variable>
 #include <cstddef>
@@ -248,7 +249,7 @@ absl::Status ValidateDefaults(const SrtProviderOptions& options) {
   return absl::OkStatus();
 }
 
-std::string LastErrorText() { return std::string(srt_getlasterror_str()); }
+std::string LastErrorText() { return {srt_getlasterror_str()}; }
 
 absl::Status Fail(std::string_view what) {
   return absl::UnavailableError(absl::StrCat(what, ": ", LastErrorText()));
@@ -287,20 +288,26 @@ absl::StatusOr<ResolvedAddress> Resolve(const std::string& host, uint16_t port,
   return address;
 }
 
+uint16_t ToNetworkOrder(uint16_t value) {
+  if constexpr (std::endian::native == std::endian::little) {
+    return static_cast<uint16_t>((value << 8) | (value >> 8));
+  }
+  return value;
+}
+
 ResolvedAddress AnyAddress(int family, uint16_t port) {
   ResolvedAddress address;
   if (family == AF_INET6) {
     sockaddr_in6 any{};
     any.sin6_family = AF_INET6;
-    any.sin6_port = htons(port);
+    any.sin6_port = ToNetworkOrder(port);
     any.sin6_addr = in6addr_any;
     std::memcpy(&address.storage, &any, sizeof(any));
     address.length = sizeof(any);
   } else {
     sockaddr_in any{};
     any.sin_family = AF_INET;
-    any.sin_port = htons(port);
-    any.sin_addr.s_addr = htonl(INADDR_ANY);
+    any.sin_port = ToNetworkOrder(port);
     std::memcpy(&address.storage, &any, sizeof(any));
     address.length = sizeof(any);
   }
@@ -309,19 +316,12 @@ ResolvedAddress AnyAddress(int family, uint16_t port) {
 
 class Socket {
  public:
-  Socket() = default;
   explicit Socket(SRTSOCKET socket) : socket_(socket) {}
   Socket(const Socket&) = delete;
   Socket& operator=(const Socket&) = delete;
   Socket(Socket&& other) noexcept
       : socket_(std::exchange(other.socket_, SRT_INVALID_SOCK)) {}
-  Socket& operator=(Socket&& other) noexcept {
-    if (this != &other) {
-      Close();
-      socket_ = std::exchange(other.socket_, SRT_INVALID_SOCK);
-    }
-    return *this;
-  }
+  Socket& operator=(Socket&&) = delete;
   ~Socket() { Close(); }
 
   [[nodiscard]] SRTSOCKET get() const { return socket_; }
@@ -351,11 +351,11 @@ class Poller {
 
   [[nodiscard]] bool Valid() const { return id_ >= 0; }
 
-  bool Watch(SRTSOCKET socket, int events) {
+  [[nodiscard]] bool Watch(SRTSOCKET socket, int events) const {
     return srt_epoll_add_usock(id_, socket, &events) == 0;
   }
 
-  int Wait(int timeout_ms) {
+  [[nodiscard]] int Wait(int timeout_ms) const {
     std::array<SRT_EPOLL_EVENT, 1> events{};
     return srt_epoll_uwait(id_, events.data(), static_cast<int>(events.size()),
                            timeout_ms);
@@ -438,8 +438,8 @@ class SrtStream final : public SrtByteStream {
   absl::Status Configure(SRTSOCKET socket, bool sends_stream_id) {
     const int32_t live = SRTT_LIVE;
     const bool no = false;
-    const int32_t latency = static_cast<int32_t>(endpoint_.latency_ms);
-    const int32_t timeout = static_cast<int32_t>(endpoint_.connect_timeout_ms);
+    const auto latency = static_cast<int32_t>(endpoint_.latency_ms);
+    const auto timeout = static_cast<int32_t>(endpoint_.connect_timeout_ms);
     if (!SetOption(socket, SRTO_TRANSTYPE, live) ||
         !SetOption(socket, SRTO_RCVSYN, no) ||
         !SetOption(socket, SRTO_SNDSYN, no) ||
@@ -467,7 +467,7 @@ class SrtStream final : public SrtByteStream {
   }
 
   absl::Status WaitForConnection(SRTSOCKET socket) {
-    Poller poller;
+    const Poller poller;
     if (!poller.Valid() ||
         !poller.Watch(socket, SRT_EPOLL_OUT | SRT_EPOLL_ERR)) {
       return Fail("cannot watch the SRT connection");
@@ -523,7 +523,7 @@ class SrtStream final : public SrtByteStream {
     if (!local.ok()) {
       return local.status();
     }
-    Socket listener(srt_create_socket());
+    const Socket listener(srt_create_socket());
     if (!listener.Valid()) {
       return Fail("cannot create the SRT socket");
     }
@@ -536,7 +536,7 @@ class SrtStream final : public SrtByteStream {
     if (srt_listen(listener.get(), 1) != 0) {
       return Fail("cannot listen for an SRT caller");
     }
-    Poller poller;
+    const Poller poller;
     if (!poller.Valid() || !poller.Watch(listener.get(), SRT_EPOLL_IN)) {
       return Fail("cannot watch the SRT listener");
     }
@@ -582,7 +582,7 @@ class SrtStream final : public SrtByteStream {
   }
 
   void Receive(SRTSOCKET socket) {
-    Poller poller;
+    const Poller poller;
     if (!poller.Valid() ||
         !poller.Watch(socket, SRT_EPOLL_IN | SRT_EPOLL_ERR)) {
       FailWith(Fail("cannot watch the SRT connection"));

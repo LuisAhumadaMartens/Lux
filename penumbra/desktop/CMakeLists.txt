@@ -1,7 +1,7 @@
 find_package(FFMPEG REQUIRED)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(DAV1D REQUIRED IMPORTED_TARGET dav1d)
-pkg_check_modules(SRT REQUIRED IMPORTED_TARGET srt)
+pkg_check_modules(SRT REQUIRED IMPORTED_TARGET GLOBAL srt)
 find_package(SDL3 CONFIG REQUIRED)
 find_package(OpenSSL REQUIRED COMPONENTS Crypto)
 include("${PROJECT_SOURCE_DIR}/cmake/LuxShaderBlobs.cmake")
