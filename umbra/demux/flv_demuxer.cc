@@ -671,26 +671,27 @@ absl::Status FlvDemuxer::HandleVideo(uint32_t raw_timestamp,
 }
 
 void FlvDemuxer::PushVideo(Track& track, penumbra::EncodedSample sample) {
-  if (track.held.has_value()) {
-    penumbra::EncodedSample previous = std::move(*track.held);
-    int64_t delta = sample.dts.value - previous.dts.value;
-    if (sample.discontinuity || delta <= 0) {
-      delta = track.last_duration_ms;
-    } else {
-      track.last_duration_ms = delta;
-    }
-    previous.duration = Milliseconds(delta);
-    Emit(std::move(previous));
+  if (!std::exchange(track.holding, true)) {
+    track.held = std::move(sample);
+    return;
   }
-  track.held = std::move(sample);
+  penumbra::EncodedSample previous =
+      std::exchange(track.held, std::move(sample));
+  int64_t delta = track.held.dts.value - previous.dts.value;
+  if (track.held.discontinuity || delta <= 0) {
+    delta = track.last_duration_ms;
+  } else {
+    track.last_duration_ms = delta;
+  }
+  previous.duration = Milliseconds(delta);
+  Emit(std::move(previous));
 }
 
 void FlvDemuxer::FlushHeld(Track& track) {
-  if (!track.held.has_value()) {
+  if (!std::exchange(track.holding, false)) {
     return;
   }
-  penumbra::EncodedSample sample = std::move(*track.held);
-  track.held.reset();
+  penumbra::EncodedSample sample = std::exchange(track.held, {});
   sample.duration = Milliseconds(track.last_duration_ms);
   Emit(std::move(sample));
 }
@@ -918,7 +919,8 @@ absl::StatusOr<uint64_t> FlvDemuxer::Seek(const SeekPoint& point) {
   pending_.clear();
   emitted_ = 0;
   for (Track& track : tracks_) {
-    track.held.reset();
+    track.held = {};
+    track.holding = false;
     track.discontinuity = true;
   }
   tracks_.at(kVideoIndex).wait_for_key = true;
