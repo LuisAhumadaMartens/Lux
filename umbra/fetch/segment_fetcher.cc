@@ -33,6 +33,8 @@
 #include "umbra/base/sequence_checker.h"
 #include "umbra/base/status.h"
 #include "umbra/base/task_runner.h"
+#include "umbra/base/tick_clock.h"
+#include "umbra/base/time_ticks.h"
 #include "umbra/base/url_redactor.h"
 #include "umbra/fetch/fetch_failure.h"
 #include "umbra/fetch/fetch_types.h"
@@ -73,6 +75,9 @@ absl::Status ValidateFetchConfig(const FetchConfig& config) {
   }
   if (config.connect_timeout <= absl::ZeroDuration()) {
     return absl::InvalidArgumentError("connect_timeout must be positive");
+  }
+  if (config.read_timeout <= absl::ZeroDuration()) {
+    return absl::InvalidArgumentError("read_timeout must be positive");
   }
   if (config.chunk_min_burst_bytes == 0) {
     return absl::InvalidArgumentError("chunk_min_burst_bytes must be positive");
@@ -186,6 +191,8 @@ struct Request {
   uint64_t bytes = 0;
   std::optional<std::int64_t> cmsd_estimated_throughput_kbps;
   std::optional<std::int64_t> cmsd_max_bitrate_kbps;
+  std::optional<int> http_status;
+  base::TimeTicks idle_deadline;
 };
 
 struct CachedKey {
@@ -669,6 +676,9 @@ class SegmentFetcher::Impl : public std::enable_shared_from_this<Impl> {
       const Request& request, const penumbra::HttpMetrics& metrics) const;
   void HandleComplete(uint64_t id, const penumbra::HttpMetrics& metrics);
   void HandleError(uint64_t id, absl::Status status);
+  void ArmIdleTimer(uint64_t id, absl::Duration delay);
+  void ExtendIdleDeadline(Request& request) const;
+  void HandleIdleTimer(uint64_t id);
 
  private:
   class Callbacks;
@@ -1739,6 +1749,11 @@ absl::Status SegmentFetcher::Impl::StartItem(StreamKind kind, Item& item,
     return handle.status();
   }
   tracked.handle = *std::move(handle);
+  const absl::Duration first_byte_limit =
+      config_.connect_timeout + config_.read_timeout;
+  if (deps_.clock != nullptr) {
+    tracked.idle_deadline = deps_.clock->NowTicks() + first_byte_limit;
+  }
   ++class_counts_.at(static_cast<size_t>(request_class));
   ++host_counts_[tracked.host];
   requests_.emplace(id, std::move(tracked));
@@ -1749,7 +1764,52 @@ absl::Status SegmentFetcher::Impl::StartItem(StreamKind kind, Item& item,
   }
   item.state = ItemState::kInFlight;
   item.request_id = id;
+  ArmIdleTimer(id, first_byte_limit);
   return absl::OkStatus();
+}
+
+void SegmentFetcher::Impl::ArmIdleTimer(uint64_t id, absl::Duration delay) {
+  if (deps_.clock == nullptr) {
+    return;
+  }
+  deps_.runner->PostDelayedTask(
+      [impl = weak_from_this(), id] {
+        if (const std::shared_ptr<Impl> target = impl.lock()) {
+          target->HandleIdleTimer(id);
+        }
+      },
+      delay);
+}
+
+void SegmentFetcher::Impl::ExtendIdleDeadline(Request& request) const {
+  if (deps_.clock != nullptr) {
+    request.idle_deadline = deps_.clock->NowTicks() + config_.read_timeout;
+  }
+}
+
+void SegmentFetcher::Impl::HandleIdleTimer(uint64_t id) {
+  assert(sequence_.CalledOnValidSequence());
+  const auto found = requests_.find(id);
+  if (found == requests_.end()) {
+    return;
+  }
+  const base::TimeTicks now = deps_.clock->NowTicks();
+  if (now < found->second.idle_deadline) {
+    ArmIdleTimer(id, found->second.idle_deadline - now);
+    return;
+  }
+  FetchFailure failure;
+  failure.url = found->second.url;
+  failure.request_class = found->second.request_class;
+  if (found->second.http_status.has_value()) {
+    failure.http_status = *found->second.http_status;
+  }
+  FailRequest(id,
+              AttachFetchFailure(
+                  absl::DeadlineExceededError(absl::StrCat(
+                      "no response data for ",
+                      absl::ToInt64Milliseconds(config_.read_timeout), " ms")),
+                  failure));
 }
 
 void SegmentFetcher::Impl::ReleaseRequest(uint64_t id, bool cancel) {
@@ -1857,6 +1917,8 @@ void SegmentFetcher::Impl::HandleResponse(
   if (found == requests_.end()) {
     return;
   }
+  ExtendIdleDeadline(found->second);
+  found->second.http_status = head.status;
   const bool partial = found->second.expect_partial;
   FetchFailure failure;
   failure.url = found->second.url;
@@ -1887,6 +1949,7 @@ void SegmentFetcher::Impl::HandleChunk(uint64_t id, penumbra::HttpChunk chunk) {
     return;
   }
   Request& request = found->second;
+  ExtendIdleDeadline(request);
   if (chunk.data.size() >
           std::numeric_limits<uint64_t>::max() - request.bytes ||
       (request.expected_length.has_value() &&

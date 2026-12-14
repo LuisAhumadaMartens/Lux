@@ -77,6 +77,7 @@ struct FetchConfig {
   uint64_t chunk_min_burst_bytes = 4096;
   absl::Duration chunk_burst_gap = absl::Milliseconds(100);
   absl::Duration connect_timeout = absl::Seconds(10);
+  absl::Duration read_timeout = absl::Seconds(20);
   std::optional<CmcdConfig> cmcd;
 };
 
