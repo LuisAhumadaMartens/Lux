@@ -1407,6 +1407,39 @@ export const settingsPanelDescriptors = [
     "replacement": ""
   },
   {
+    "key": "drm.eme.init_data_source",
+    "group": "drm",
+    "kind": "enum",
+    "control": "select",
+    "default": "auto",
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [
+      {
+        "value": "auto",
+        "description": "Use initialisation data from the manifest when it has any, and the media element's `encrypted` events otherwise."
+      },
+      {
+        "value": "manifest",
+        "description": "Use only initialisation data from the manifest and ignore `encrypted` events."
+      },
+      {
+        "value": "media_element",
+        "description": "Use only the media element's `encrypted` events and ignore initialisation data from the manifest."
+      }
+    ],
+    "description": "Where the web build's EME bridge takes the initialisation data for its key sessions.",
+    "apply": "next_load",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": ""
+  },
+  {
     "key": "drm.hdcp.minimum_version",
     "group": "drm",
     "kind": "enum",
@@ -2052,6 +2085,26 @@ export const settingsPanelDescriptors = [
     "format": "",
     "values": [],
     "description": "Plays a low-latency HLS playlist at the latency its server asks for: a target of PART-HOLD-BACK, and blocking reloads when hls.ll.blocking_reload is on. When false, the player treats the playlist as a regular live playlist and targets HOLD-BACK. A playlist that fails the server profile check is also played at regular latency. The default is true.",
+    "apply": "next_load",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": ""
+  },
+  {
+    "key": "hls.ll.use_rendition_reports",
+    "group": "hls",
+    "kind": "boolean",
+    "control": "switch",
+    "default": true,
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [],
+    "description": "Starts a newly selected live media playlist with a blocking reload built from the EXT-X-RENDITION-REPORT of a playlist already polled, so a low-latency rendition switch needs no tune-in request. Needs hls.ll.blocking_reload and a server that advertises CAN-BLOCK-RELOAD. The default is true.",
     "apply": "next_load",
     "audience": "integrator",
     "stability": "experimental",

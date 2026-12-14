@@ -465,8 +465,12 @@ seeks or rate changes is reproducible. `lux-cli --scenario <path>` and the brows
   step without `after` runs at once.
 - **Conditions.** `event` is the next occurrence of that element event, `ms` a time on the monotonic clock and
   `position_us` the first `timeupdate` at or beyond that `currentTime`.
-- **Actions.** `play`, `pause`, `seek` (`target_us`, and `mode` of `accurate` or `fast`), `rate` (`rate`),
-  `select_audio` (`index`), `select_quality` (`index`, or `"auto"`) and `quit`.
+- **Actions.** `play`, `pause`, `seek` (`target_us`, `mode` of `accurate` or `fast`, and `from` of `zero` or
+  `seekable_start`), `seek_to_live`, `rate` (`rate`), `select_audio` (`index`), `select_quality` (`index`, or
+  `"auto"`) and `quit`.
+- A `seek` with `from` set to `seekable_start` adds `target_us` to the start of the first `seekable` range when the
+  step runs, so a live scenario can seek into a window that moves; with no seekable range the step fails. `from`
+  defaults to `zero`. `seek_to_live` calls `seekToLive()` and fails on a presentation that is not live.
 - A runner refuses a scenario with an unknown field, condition or action before it starts, and a run whose
   scenario did not reach its last step fails. A reader of logs ignores what it does not know; a runner must not,
   because a skipped step would let a test pass.

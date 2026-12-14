@@ -94,6 +94,32 @@ discontinuities.
 A 400 to a plain reload is an ordinary failure, because it cannot be a
 directive problem.
 
+## Rendition reports
+
+A low-latency server lists its other renditions in `EXT-X-RENDITION-REPORT`
+tags, each with the playlist `URI` and the `LAST-MSN` and `LAST-PART` of that
+rendition. The refresher uses them when the player switches rendition, so the
+new playlist starts at the live edge without a tune-in request.
+
+- After every reply the refresher remembers the reports of that playlist, but
+  only when the playlist advertised `CAN-BLOCK-RELOAD`. Video, alternate audio
+  and subtitle playlists all carry reports, and all of them are remembered. A
+  report that names a playlist already remembered replaces the older one.
+- When a selection change adds a playlist the refresher has not polled, and a
+  report for exactly that URI is no older than 10 seconds, the first request
+  of the new playlist carries `_HLS_msn=LAST-MSN` and, when the report has it,
+  `_HLS_part=LAST-PART`. The part is a part that already exists, so the server
+  answers at once. The request is a normal blocking reload, so the timeout and
+  failure rules in the previous sections apply, and a 400 reply falls back to a plain reload.
+- Every later request of that playlist follows the ordinary rules, driven by
+  the playlist that came back.
+- A report is used once. Reports older than 10 seconds are discarded, and a
+  report is never used with `hls.ll.blocking_reload` off.
+
+Which rendition to switch to, and when, stays with the ABR rules. Switching
+only at `INDEPENDENT=YES` part boundaries needs part fetching, which belongs to
+#222.
+
 ## Settings
 
 | Key | Default | Meaning |
@@ -102,6 +128,7 @@ directive problem.
 | `hls.ll.blocking_reload` | `true` | Use blocking reload when the server advertises it. Requires `hls.ll.enabled`. |
 | `hls.ll.delta_updates` | `true` | Ask for delta updates when the server advertises them. |
 | `hls.ll.blocking_reload_timeout_factor` | `4.0` | Client timeout of a blocking request in target durations, from 1.0 to 6.0. |
+| `hls.ll.use_rendition_reports` | `true` | Start a newly selected playlist with a directed blocking reload built from a rendition report. |
 
 ## Low-latency mode
 

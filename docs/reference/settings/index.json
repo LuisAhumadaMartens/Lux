@@ -418,6 +418,11 @@
       "type": "enum",
       "url": "reference/settings/drm/#drm.distinctive_identifier"
     },
+    "drm.eme.init_data_source": {
+      "default": "auto",
+      "type": "enum",
+      "url": "reference/settings/drm/#drm.eme.init_data_source"
+    },
     "drm.hdcp.minimum_version": {
       "default": "none",
       "type": "enum",
@@ -562,6 +567,11 @@
       "default": true,
       "type": "boolean",
       "url": "reference/settings/hls/#hls.ll.enabled"
+    },
+    "hls.ll.use_rendition_reports": {
+      "default": true,
+      "type": "boolean",
+      "url": "reference/settings/hls/#hls.ll.use_rendition_reports"
     },
     "hls.parser.strict": {
       "default": false,

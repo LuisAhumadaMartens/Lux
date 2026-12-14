@@ -70,6 +70,7 @@ class DesktopHarness final : public conformance::PortHarness {
          .udp_multicast_interface = {},
          .udp_multicast_source_filter = {},
          .udp_receive_buffer_bytes = 2097152,
+         .srt = {},
          .buffer_budgets = {},
          .ca_bundle_path = {},
          .audio_sink_factory = {},

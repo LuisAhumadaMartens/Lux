@@ -28,6 +28,7 @@ enum class ScenarioAction : std::uint8_t {
   kPlay,
   kPause,
   kSeek,
+  kSeekToLive,
   kRate,
   kSelectAudio,
   kSelectQuality,
@@ -41,6 +42,7 @@ struct ScenarioStep {
   ScenarioAction action = ScenarioAction::kPlay;
   std::int64_t target_us = 0;
   bool fast = false;
+  bool from_seekable_start = false;
   double rate = 1.0;
   std::int64_t index = 0;
   bool automatic = false;

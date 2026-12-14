@@ -102,6 +102,9 @@ class HlsDeliveryState {
   void ForceFullReload();
   void OnTransportFailure();
 
+  void SeedFromRenditionReport(std::int64_t last_msn,
+                               std::optional<std::int64_t> last_part);
+
   [[nodiscard]] bool BlockingAdvertised() const;
 
  private:
@@ -112,6 +115,11 @@ class HlsDeliveryState {
   bool last_request_delta_ = false;
   bool last_request_blocking_ = false;
   bool force_full_ = false;
+  struct Seed {
+    std::int64_t msn = 0;
+    std::optional<std::int64_t> part;
+  };
+  std::optional<Seed> seed_;
   std::int64_t consecutive_unavailable_ = 0;
 };
 

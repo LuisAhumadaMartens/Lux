@@ -215,3 +215,20 @@ stability = "experimental"
 apply = "next_load"
 since = "0.1.0"
 description = "Local `org.w3.clearkey` keys for testing, one `<key ID>:<key>` entry each, both written as 32 hexadecimal digits. When set, the player decrypts `cenc` and `cbcs` samples with these keys before they reach the decoder, without a licence request. A malformed entry, or a sample whose key ID is not listed, stops playback with a DRM error. Keys are never logged. The empty default decrypts nothing."
+
+[[settings]]
+key = "drm.eme.init_data_source"
+type = "enum"
+default = "auto"
+values = [
+  { value = "auto", description = "Use initialisation data from the manifest when it has any, and the media element's `encrypted` events otherwise." },
+  { value = "manifest", description = "Use only initialisation data from the manifest and ignore `encrypted` events." },
+  { value = "media_element", description = "Use only the media element's `encrypted` events and ignore initialisation data from the manifest." },
+]
+unit = ""
+platforms = ["web"]
+audience = "integrator"
+stability = "experimental"
+apply = "next_load"
+since = "0.1.0"
+description = "Where the web build's EME bridge takes the initialisation data for its key sessions."

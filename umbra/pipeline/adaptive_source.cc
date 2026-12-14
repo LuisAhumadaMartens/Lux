@@ -1128,6 +1128,9 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
               config_.settings->Get(settings::kHlsLlEnabled)),
          .delta_updates = !config_.settings.has_value() ||
                           config_.settings->Get(settings::kHlsLlDeltaUpdates),
+         .use_rendition_reports =
+             !config_.settings.has_value() ||
+             config_.settings->Get(settings::kHlsLlUseRenditionReports),
          .blocking_reload_timeout_factor =
              config_.settings.has_value()
                  ? config_.settings->Get(

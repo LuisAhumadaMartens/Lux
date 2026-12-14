@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstddef>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -17,6 +18,7 @@
 #include "lux/desktop_ui/desktop_window.h"
 #endif
 
+#include "live_evidence.h"
 #include "lux/cli/args.h"
 #include "lux/cli/scenario.h"
 #include "playback_loop.h"
@@ -48,7 +50,29 @@ class EvidenceOutput {
     if (!file_.is_open()) {
       return nullptr;
     }
-    return [this](std::string_view line) { file_ << line << '\n'; };
+    return [this](std::string_view line) {
+      file_ << line << '\n';
+      if (!started_) {
+        started_ = true;
+        for (const std::string& pending : pending_) {
+          file_ << pending << '\n';
+        }
+        pending_.clear();
+      }
+    };
+  }
+
+  [[nodiscard]] bool IsOpen() const { return file_.is_open(); }
+
+  void Append(std::string line) {
+    if (!file_.is_open()) {
+      return;
+    }
+    if (started_) {
+      file_ << line << '\n';
+    } else {
+      pending_.push_back(std::move(line));
+    }
   }
 
   [[nodiscard]] int Finish(int exit_code) {
@@ -73,6 +97,66 @@ class EvidenceOutput {
 
   std::ofstream file_;
   std::string path_;
+  std::vector<std::string> pending_;
+  bool started_ = false;
+};
+
+class LiveEvidence {
+ public:
+  void Attach(umbra::player::Player& player, EvidenceOutput& output) {
+    if (!output.IsOpen()) {
+      return;
+    }
+    player_ = &player;
+    output_ = &output;
+    start_ = std::chrono::steady_clock::now();
+    namespace events = umbra::player;
+    subscriptions_.push_back(player.AddEventListener<events::TimeUpdateEvent>(
+        [this](const events::TimeUpdateEvent&) {
+          const std::int64_t elapsed = Elapsed();
+          if (last_sample_ms_ < 0 ||
+              elapsed - last_sample_ms_ >= kSampleIntervalMs) {
+            Record("timeupdate");
+          }
+        }));
+    subscriptions_.push_back(player.AddEventListener<events::PlayingEvent>(
+        [this](const events::PlayingEvent&) { Record("playing"); }));
+    subscriptions_.push_back(player.AddEventListener<events::PauseEvent>(
+        [this](const events::PauseEvent&) { Record("pause"); }));
+    subscriptions_.push_back(player.AddEventListener<events::SeekedEvent>(
+        [this](const events::SeekedEvent&) { Record("seeked"); }));
+    subscriptions_.push_back(player.AddEventListener<events::WarningEvent>(
+        [this](const events::WarningEvent& event) {
+          output_->Append(
+              lux::cli::FormatWarningEvidence(event.detail, Elapsed()));
+        }));
+  }
+
+  void Detach() { subscriptions_.clear(); }
+
+ private:
+  static constexpr std::int64_t kSampleIntervalMs = 1000;
+
+  [[nodiscard]] std::int64_t Elapsed() const {
+    return std::chrono::duration_cast<std::chrono::milliseconds>(
+               std::chrono::steady_clock::now() - start_)
+        .count();
+  }
+
+  void Record(std::string_view trigger) {
+    if (!lux::cli::IsLivePresentation(*player_)) {
+      return;
+    }
+    const std::int64_t elapsed = Elapsed();
+    last_sample_ms_ = elapsed;
+    output_->Append(lux::cli::FormatLiveEvidence(*player_, trigger, elapsed));
+  }
+
+  umbra::player::Player* player_ = nullptr;
+  EvidenceOutput* output_ = nullptr;
+  std::chrono::steady_clock::time_point start_;
+  std::int64_t last_sample_ms_ = -1;
+  std::vector<umbra::player::Subscription> subscriptions_;
 };
 
 std::string FileUrl(const std::string& path) {
@@ -306,6 +390,8 @@ int Run(const lux::cli::Options& options) {
             progress.Record(event.state.current_time, event.state.duration);
           });
   scenario.Attach(*player, queue);
+  LiveEvidence live_evidence;
+  live_evidence.Attach(*player, evidence);
   player->set_src(ResolveSource(options.source));
   player->Load();
 #ifdef LUX_CLI_DESKTOP_UI
@@ -326,6 +412,7 @@ int Run(const lux::cli::Options& options) {
     progress.Print(std::cout);
   }
   progress_listener.Cancel();
+  live_evidence.Detach();
   scenario.Detach();
   player.reset();
 #ifdef LUX_CLI_DESKTOP_UI
