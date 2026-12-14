@@ -678,7 +678,6 @@ TEST_P(ToneMapGoldenTest, HdrBarsMatchTheCpuToneMapReference) {
   const ToneMapCase& test = GetParam();
   GpuPresenterOptions options;
   options.offscreen_logical_size = testing::Size(128, 32);
-  options.tone_mapping = test.algorithm;
   auto presenter = CreatePresenter(options);
   if (presenter == nullptr) {
     GTEST_SKIP() << "The presenter is unavailable";
@@ -686,6 +685,7 @@ TEST_P(ToneMapGoldenTest, HdrBarsMatchTheCpuToneMapReference) {
   const TestFrame frame = MakeHdrBarFrame(test.transfer, test.bars);
   PresentRequest request;
   request.frame = &frame.Frame();
+  request.tone_mapping = test.algorithm;
   ASSERT_TRUE(presenter->Present(request).ok());
   const absl::StatusOr<RgbaImage> image = presenter->ReadbackTarget();
   ASSERT_TRUE(image.ok()) << image.status();
@@ -993,11 +993,9 @@ INSTANTIATE_TEST_SUITE_P(
         GoldenCase{PixelFormat::kP010, 6, false, ChromaSiting::kCenter},
         GoldenCase{PixelFormat::kP010, 9, true, ChromaSiting::kTopLeft}));
 
-std::unique_ptr<MetalPresenter> CreateToneMappingMetal(
-    ToneMappingAlgorithm algorithm) {
+std::unique_ptr<MetalPresenter> CreateToneMappingMetal() {
   MetalPresenterOptions options;
   options.offscreen_logical_size = testing::Size(128, 32);
-  options.tone_mapping = algorithm;
   absl::StatusOr<std::unique_ptr<MetalPresenter>> presenter =
       MetalPresenter::Create(options);
   if (!presenter.ok()) {
@@ -1011,10 +1009,12 @@ std::unique_ptr<MetalPresenter> CreateToneMappingMetal(
 
 template <typename HdrPresenter>
 RgbaImage RenderHdr(HdrPresenter& presenter, const DecodedVideoFrame& frame,
+                    ToneMappingAlgorithm algorithm,
                     const HdrStaticMetadata& metadata = {}) {
   PresentRequest request;
   request.frame = &frame;
   request.hdr_static_metadata = metadata;
+  request.tone_mapping = algorithm;
   EXPECT_TRUE(presenter.Present(request).ok());
   absl::StatusOr<RgbaImage> image = presenter.ReadbackTarget();
   EXPECT_TRUE(image.ok()) << image.status();
@@ -1045,34 +1045,42 @@ void ExpectToneMapReference(const RgbaImage& image, const TestFrame& frame,
 }
 
 std::vector<ToneMapCase> ToneMapCases() {
-  return {ToneMapCase{kPqCode, ToneMappingAlgorithm::kBt2390, PqBars()},
-          ToneMapCase{kPqCode, ToneMappingAlgorithm::kClip, PqBars()},
-          ToneMapCase{kHlgCode, ToneMappingAlgorithm::kBt2390, HlgBars()}};
+  return {ToneMapCase{.transfer = kPqCode,
+                      .algorithm = ToneMappingAlgorithm::kBt2390,
+                      .bars = PqBars()},
+          ToneMapCase{.transfer = kPqCode,
+                      .algorithm = ToneMappingAlgorithm::kClip,
+                      .bars = PqBars()},
+          ToneMapCase{.transfer = kHlgCode,
+                      .algorithm = ToneMappingAlgorithm::kBt2390,
+                      .bars = HlgBars()}};
 }
 
 class MetalToneMapGoldenTest : public ::testing::TestWithParam<ToneMapCase> {};
 
 TEST_P(MetalToneMapGoldenTest, HdrBarsMatchTheCpuToneMapReference) {
   const ToneMapCase& test = GetParam();
-  auto presenter = CreateToneMappingMetal(test.algorithm);
+  auto presenter = CreateToneMappingMetal();
   if (presenter == nullptr) {
     GTEST_SKIP() << "The presenter is unavailable";
   }
   const TestFrame frame = MakeHdrBarFrame(test.transfer, test.bars);
-  ExpectToneMapReference(RenderHdr(*presenter, frame.Frame()), frame, test);
+  ExpectToneMapReference(RenderHdr(*presenter, frame.Frame(), test.algorithm),
+                         frame, test);
 }
 
 TEST_P(MetalToneMapGoldenTest, ImportedHdrBuffersMatchUploadedFrames) {
   const ToneMapCase& test = GetParam();
-  auto presenter = CreateToneMappingMetal(test.algorithm);
+  auto presenter = CreateToneMappingMetal();
   if (presenter == nullptr) {
     GTEST_SKIP() << "The presenter is unavailable";
   }
   const TestFrame frame = MakeHdrBarFrame(test.transfer, test.bars);
   const DecodedVideoFrame imported = testing::MakeCoreVideoFrame(frame, false);
   ASSERT_NE(imported.storage, nullptr);
-  const RgbaImage uploaded = RenderHdr(*presenter, frame.Frame());
-  const RgbaImage image = RenderHdr(*presenter, imported);
+  const RgbaImage uploaded =
+      RenderHdr(*presenter, frame.Frame(), test.algorithm);
+  const RgbaImage image = RenderHdr(*presenter, imported, test.algorithm);
   ExpectToneMapReference(image, frame, test);
   ExpectWithin(image, uploaded, 0, 0.0);
 }
@@ -1088,15 +1096,14 @@ TEST_P(MetalToneMapParityTest, MetalMatchesTheSdlGpuShader) {
   const ToneMapCase& test = GetParam();
   GpuPresenterOptions options;
   options.offscreen_logical_size = testing::Size(128, 32);
-  options.tone_mapping = test.algorithm;
   auto gpu = CreatePresenter(options);
-  auto metal = CreateToneMappingMetal(test.algorithm);
+  auto metal = CreateToneMappingMetal();
   if (gpu == nullptr || metal == nullptr) {
     GTEST_SKIP() << "A presenter is unavailable";
   }
   const TestFrame frame = MakeHdrBarFrame(test.transfer, test.bars);
-  const RgbaImage expected = RenderHdr(*gpu, frame.Frame());
-  const RgbaImage actual = RenderHdr(*metal, frame.Frame());
+  const RgbaImage expected = RenderHdr(*gpu, frame.Frame(), test.algorithm);
+  const RgbaImage actual = RenderHdr(*metal, frame.Frame(), test.algorithm);
   ASSERT_EQ(actual.size, expected.size);
   for (int32_t bar = 0; bar < 8; ++bar) {
     const int32_t x = (bar * 16) + 8;
@@ -1112,7 +1119,7 @@ INSTANTIATE_TEST_SUITE_P(PqAndHlg, MetalToneMapParityTest,
                          ::testing::ValuesIn(ToneMapCases()));
 
 TEST(MetalToneMapTest, ContentLightLevelChangesTheToneMap) {
-  auto presenter = CreateToneMappingMetal(ToneMappingAlgorithm::kBt2390);
+  auto presenter = CreateToneMappingMetal();
   if (presenter == nullptr) {
     GTEST_SKIP() << "The presenter is unavailable";
   }
@@ -1122,23 +1129,31 @@ TEST(MetalToneMapTest, ContentLightLevelChangesTheToneMap) {
   const TestFrame frame = MakeHdrBarFrame(kPqCode, bars);
   HdrStaticMetadata bright;
   bright.max_content_light_level = 4000;
-  const int default_peak =
-      PixelAt(RenderHdr(*presenter, frame.Frame()), 64, 16).green;
+  const int default_peak = PixelAt(RenderHdr(*presenter, frame.Frame(),
+                                             ToneMappingAlgorithm::kBt2390),
+                                   64, 16)
+                               .green;
   const int content_peak =
-      PixelAt(RenderHdr(*presenter, frame.Frame(), bright), 64, 16).green;
+      PixelAt(RenderHdr(*presenter, frame.Frame(),
+                        ToneMappingAlgorithm::kBt2390, bright),
+              64, 16)
+          .green;
   EXPECT_GT(default_peak, 0);
   EXPECT_LT(content_peak, default_peak);
 }
 
 TEST(MetalToneMapTest, SdrFramesKeepTheSdrConversion) {
-  auto presenter = CreateToneMappingMetal(ToneMappingAlgorithm::kBt2390);
+  auto presenter = CreateToneMappingMetal();
   if (presenter == nullptr) {
     GTEST_SKIP() << "The presenter is unavailable";
   }
   std::array<testing::Rgb, 8> bars{};
   bars.fill(testing::Rgb{.red = 0.5, .green = 0.5, .blue = 0.5});
   const TestFrame frame = MakeHdrBarFrame(1, bars);
-  EXPECT_NEAR(PixelAt(RenderHdr(*presenter, frame.Frame()), 64, 16).green,
+  EXPECT_NEAR(PixelAt(RenderHdr(*presenter, frame.Frame(),
+                                ToneMappingAlgorithm::kBt2390),
+                      64, 16)
+                  .green,
               0.5 * 255.0, kColourBarTolerance);
 }
 

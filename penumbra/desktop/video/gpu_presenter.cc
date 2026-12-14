@@ -763,11 +763,11 @@ absl::StatusOr<PixelRect> GpuPresenter::RecordVideoPass(
         frame.format, frame.color, frame.size.width, frame.size.height);
     const HdrTransfer transfer = ClassifyTransfer(frame.color.transfer);
     std::optional<ToneMapParams> tone_map;
-    if (ChooseHdrOutput(transfer, DisplayHdrSupport{}, options_.hdr_mode) ==
+    if (ChooseHdrOutput(transfer, DisplayHdrSupport{}, request.hdr_output) ==
         HdrOutput::kToneMapped) {
       tone_map = ComputeToneMapParams(
           transfer, SourceRange(transfer, request.hdr_static_metadata),
-          options_.tone_mapping, kReferenceWhiteNits);
+          request.tone_mapping, kReferenceWhiteNits);
     }
     const absl::StatusOr<SDL_GPUGraphicsPipeline*> pipeline =
         PipelineFor(target.format, tone_map.has_value());

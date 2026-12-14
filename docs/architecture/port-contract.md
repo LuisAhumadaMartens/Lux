@@ -242,6 +242,12 @@ range (`TimeRange`, a start and an end). `PlayerConfig::timeline` carries the va
 [ADR-0030](../adr/0030-desktop-graphics-audio-and-ui-renderer.md). `PlayerConfig::display` carries the value at
 creation, and `Player::SetDisplaySettings` carries every later change, because the key is `live`.
 
+It also holds the HDR policy of #261: `hdr_output` (`HdrOutputMode`: `kAuto` or `kSdr`), the value of
+`video.hdr.mode`, and `tone_mapping` (`ToneMappingAlgorithm`: `kBt2390` or `kClip`), the value of
+`video.tone_mapping.algorithm`. Both keys are `next_load`, so Umbra resolves them when a source loads, and a later
+`SetDisplaySettings` for a `rate_match` change repeats the HDR values in force. The fields were added with defaults
+that keep the earlier behaviour, so the contract version stays the same.
+
 - Umbra calls `SetDisplaySettings` on the control sequence, at any time after creation, only when the value
   changed. It never changes the ticket, the media clock or a grant. A recreated player receives the current value
   in its configuration.

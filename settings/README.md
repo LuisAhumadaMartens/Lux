@@ -78,7 +78,7 @@ The accepted ADRs also explicitly route provisional keys through #53:
 | `engine.threads.yield_budget_ms` | Explicit automatic half-frame-interval budget capped at 8 ms; `live`. Initial availability is web (#143), but its name applies to any single-threaded build. |
 | `player.events.timeupdate_interval_ms` | 250 ms, from ADR-0015; `live`. |
 | `render.video.scaling_filter` | `linear`, from #68; `live`, linux and macos only. ADR-0030 drops #68's proposed `render.video.vsync` because video always presents with `VSYNC`. |
-| `video.hdr.mode`, `video.tone_mapping.algorithm` | `auto` and `bt2390`, from #261; `next_load`, desktop platforms only until the other ports' HDR paths land. The desktop presenter takes both as options; passing resolved settings to the desktop port remains separate work, as for `render.video.scaling_filter`. |
+| `video.hdr.mode`, `video.tone_mapping.algorithm` | `auto` and `bt2390`, from #261; `next_load`, desktop platforms only until the other ports' HDR paths land. Umbra resolves both into `penumbra::DisplaySettings` at each load, and the desktop video sink passes them to the presenter. |
 | `audio.output.device` | Empty, the system default device, from #69; `restart`, linux and macos only. #69 drops its proposed `audio.output.latency_compensation_ms` for `playback.sync.audio_offset_ms` and keeps SDL's buffer size, so there is no `audio.output.buffer_frames`. |
 | `network.retry.max_attempts` | 3, from ADR-0018/#75; `next_load`. #75 owns retry interpretation. |
 | `network.retry.initial_backoff_ms`, `network.retry.max_backoff_ms` | 500 / 8000 ms, from ADR-0018/#75; `next_load`. #75 owns cross-key ordering checks. |

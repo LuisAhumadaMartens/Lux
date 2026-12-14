@@ -1505,10 +1505,10 @@ PixelRect MetalPresenter::Impl::EncodeVideoPass(id<MTLCommandBuffer> commands,
         current_->format, current_->color, current_->size.width, current_->size.height);
     const HdrTransfer transfer = ClassifyTransfer(current_->color.transfer);
     std::optional<ToneMapParams> tone_map;
-    if (ChooseHdrOutput(transfer, DisplayHdrSupport{}, options_.hdr_mode) ==
+    if (ChooseHdrOutput(transfer, DisplayHdrSupport{}, request.hdr_output) ==
         HdrOutput::kToneMapped) {
       tone_map = ComputeToneMapParams(transfer, SourceRange(transfer, request.hdr_static_metadata),
-                                      options_.tone_mapping, kReferenceWhiteNits);
+                                      request.tone_mapping, kReferenceWhiteNits);
     }
     if (params.has_value() && video_rect.width > 0 && video_rect.height > 0) {
       DrawVideo(encoder, *current_, *params, tone_map, video_rect);
