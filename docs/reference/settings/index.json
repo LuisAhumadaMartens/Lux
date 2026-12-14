@@ -293,6 +293,11 @@
       "type": "integer",
       "url": "reference/settings/dash/#dash.live.start_delay_ms"
     },
+    "dash.ll.use_service_description": {
+      "default": true,
+      "type": "boolean",
+      "url": "reference/settings/dash/#dash.ll.use_service_description"
+    },
     "dash.mpd.max_bytes": {
       "default": 16777216,
       "type": "byte_size",

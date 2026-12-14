@@ -47,6 +47,7 @@ export const settingKinds = Object.freeze({
   "buffer.video_max_bytes": "byte_size",
   "dash.live.default_utc_timing_url": "string",
   "dash.live.start_delay_ms": "integer",
+  "dash.ll.use_service_description": "boolean",
   "dash.mpd.max_bytes": "byte_size",
   "decode.addon_enabled": "boolean",
   "decode.addon_url": "string",
