@@ -280,9 +280,8 @@ afterwards. A segment or a refresh then retries under `network.retry.*` as for a
 ([error recovery](error-recovery.md)), and a failed open of the source ends the load with `NetworkTimeout` (1001).
 One delayed task per allowance checks the time of the last byte, so a chunk costs the guard no task.
 
-The libcurl transport reports the response head together with the first byte of the body. A response that stalls
-straight after its head therefore counts as a request without a head, and ends after the connect timeout plus the
-read timeout.
+The libcurl transport reports the response head when the header block of the final response ends, before any body
+byte. A response that stalls straight after its head is therefore bounded by the read timeout alone.
 
 **Flow control.** `ByteStreamDataSource` calls the stream's `Pause` and `Resume`, which the HTTP stream forwards to
 the request handle, so a full read-ahead holds the server back through TCP or HTTP/2 flow control. The stream adds
