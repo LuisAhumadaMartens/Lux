@@ -74,6 +74,20 @@ struct AdProviderEvent {
 
 using AdProviderEventCallback = std::function<void(const AdProviderEvent&)>;
 
+enum class TimedMetadataKind : uint8_t { kId3, kEmsg };
+
+struct TimedMetadata {
+  TimedMetadataKind kind = TimedMetadataKind::kId3;
+  std::string scheme;
+  std::string value;
+  std::uint32_t id = 0;
+  penumbra::MediaTime stream_time = penumbra::MediaTime::Unknown();
+  penumbra::TimeDelta duration = penumbra::TimeDelta::Unknown();
+  std::vector<std::uint8_t> payload;
+
+  friend bool operator==(const TimedMetadata&, const TimedMetadata&) = default;
+};
+
 class ProviderLifecycle {
  public:
   virtual ~ProviderLifecycle() = default;
@@ -86,6 +100,7 @@ class ProviderLifecycle {
   [[nodiscard]] virtual ProviderResult Resize(AdSize size) = 0;
   virtual void ContentProgress(penumbra::MediaTime position) = 0;
   virtual void ContentComplete() = 0;
+  virtual void OnTimedMetadata(const TimedMetadata& metadata);
   virtual void SetEventCallback(AdProviderEventCallback callback) = 0;
   virtual void Destroy() = 0;
 };
