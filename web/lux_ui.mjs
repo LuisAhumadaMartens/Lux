@@ -74,7 +74,8 @@ export const LuxUiIntent = Object.freeze({
   CANCEL_PIP: 38,
   APP_BACKGROUNDED: 39,
   APP_FOREGROUNDED: 40,
-  TOGGLE_CAPTIONS: 41
+  TOGGLE_CAPTIONS: 41,
+  SEEK_TO_LIVE: 42
 });
 
 export const luxUiSectionNames = Object.freeze([

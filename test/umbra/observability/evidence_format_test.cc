@@ -73,7 +73,7 @@ TEST(EvidenceFormatTest, EveryKindHasAName) {
 
 TEST(EvidenceFormatTest, PortAttachedCarriesTheContractVersion) {
   EXPECT_EQ(FormatEvidenceRecord(At(penumbra::PortAttachedEvidence(1), 10)),
-            R"({"t":10,"kind":"port_attached","ticket":1,"port_api":22})");
+            R"({"t":10,"kind":"port_attached","ticket":1,"port_api":23})");
 }
 
 TEST(EvidenceFormatTest, PlayerStateNamesTheStateAndAnOptionalTrack) {
