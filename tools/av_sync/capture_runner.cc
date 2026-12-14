@@ -14,6 +14,7 @@
 #include <optional>
 #include <queue>
 #include <span>
+#include <sstream>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -22,6 +23,7 @@
 
 #include "../path_validation.h"
 #include "absl/strings/numbers.h"
+#include "caption_overlay.h"
 #include "penumbra/desktop/av_sync_capture.h"
 #include "penumbra/desktop/desktop_port.h"
 #include "umbra/player/play_result.h"
@@ -117,8 +119,8 @@ class TaskQueue final {
 };
 
 bool WriteCapture(const std::filesystem::path& path,
-                  const penumbra::desktop::AvSyncCapture& capture,
-                  double rate) {
+                  const penumbra::desktop::AvSyncCapture& capture, double rate,
+                  size_t caption_cues) {
   const auto video = capture.Video();
   const auto audio = capture.Audio();
   const auto timing = capture.PresenterTiming();
@@ -137,6 +139,8 @@ bool WriteCapture(const std::filesystem::path& path,
     "display": "offscreen GPU presenter",
     "playback_rate": )"
          << rate << R"(,
+    "caption_cues": )"
+         << caption_cues << R"(,
     "startup_capture_ms": )"
          << video.front().present_ms << R"(,
     "presenter_iterations": )"
@@ -188,6 +192,7 @@ struct CaptureArguments {
   bool require_gpu = false;
   double rate = 1.0;
   int32_t timeout_seconds = 30;
+  const char* captions = nullptr;
   const char* clip = nullptr;
   const char* output = nullptr;
 };
@@ -211,6 +216,10 @@ std::optional<CaptureArguments> ParseArguments(std::span<char*> arguments) {
       }
       rate_seen = true;
       index += 2;
+    } else if (argument == "--captions" && result.captions == nullptr &&
+               index + 1 < arguments.size()) {
+      result.captions = arguments[index + 1];
+      index += 2;
     } else if (argument == "--timeout" && !timeout_seen &&
                index + 1 < arguments.size()) {
       const std::string_view value(arguments[index + 1]);
@@ -231,12 +240,32 @@ std::optional<CaptureArguments> ParseArguments(std::span<char*> arguments) {
   if (arguments.size() - index != 2 ||
       std::string_view(arguments[index]).starts_with("--")) {
     std::cerr << "usage: av_sync_capture_runner [--require-gpu] [--rate "
-                 "<rate>] [--timeout <seconds>] <clip> <capture.json>\n";
+                 "<rate>] [--timeout <seconds>] [--captions <file.vtt>] <clip> "
+                 "<capture.json>\n";
     return std::nullopt;
   }
   result.clip = arguments[index];
   result.output = arguments[index + 1];
   return result;
+}
+
+std::optional<std::shared_ptr<lux::tools::CaptionOverlay>> LoadCaptions(
+    const char* path,
+    const std::shared_ptr<const penumbra::desktop::AvSyncCapture>& capture,
+    double rate) {
+  const auto captions_path = lux::tools::ValidatePath(path);
+  const std::ifstream file(captions_path);
+  std::ostringstream text;
+  text << file.rdbuf();
+  auto overlay = lux::tools::CaptionOverlay::Create(text.str(), capture, rate);
+  if (!file || !overlay.ok()) {
+    std::cerr << "could not load the captions: "
+              << (overlay.ok() ? "unreadable file"
+                               : overlay.status().ToString())
+              << '\n';
+    return std::nullopt;
+  }
+  return *std::move(overlay);
 }
 
 int RunCapture(int argc, char** argv) {
@@ -263,6 +292,15 @@ int RunCapture(int argc, char** argv) {
   penumbra::desktop::DesktopPortOptions port_options;
   port_options.headless = true;
   port_options.av_sync_capture = capture;
+  size_t caption_cues = 0;
+  if (arguments->captions != nullptr) {
+    auto overlay = LoadCaptions(arguments->captions, capture, arguments->rate);
+    if (!overlay.has_value()) {
+      return 1;
+    }
+    caption_cues = (*overlay)->CueCount();
+    port_options.av_sync_overlay = *std::move(overlay);
+  }
   auto port = penumbra::desktop::CreatePort(std::move(port_options));
   if (!port.ok()) {
     std::cerr << port.status() << '\n';
@@ -318,7 +356,7 @@ int RunCapture(int argc, char** argv) {
     return 1;
   }
   player.reset();
-  if (!WriteCapture(capture_path, *capture, arguments->rate)) {
+  if (!WriteCapture(capture_path, *capture, arguments->rate, caption_cues)) {
     std::cerr << "capture did not contain video and audio observations\n";
     return 1;
   }

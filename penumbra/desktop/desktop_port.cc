@@ -184,8 +184,9 @@ class DesktopTaskRunner final : public ControlTaskRunner {
 
 class CapturingVideoSink final : public VideoSink {
  public:
-  explicit CapturingVideoSink(std::shared_ptr<AvSyncCapture> capture)
-      : capture_(std::move(capture)) {}
+  CapturingVideoSink(std::shared_ptr<AvSyncCapture> capture,
+                     std::shared_ptr<OverlaySource> overlay)
+      : capture_(std::move(capture)), overlay_(std::move(overlay)) {}
 
   CapturingVideoSink(const CapturingVideoSink&) = delete;
   CapturingVideoSink& operator=(const CapturingVideoSink&) = delete;
@@ -214,6 +215,14 @@ class CapturingVideoSink final : public VideoSink {
       return presenter.status();
     }
     presenter_ = std::move(*presenter);
+    if (overlay_ != nullptr) {
+      presenter_->SetOverlaySource(overlay_);
+      if (const absl::Status primed = presenter_->Present(PresentRequest{});
+          !primed.ok()) {
+        capture_->SetFailure(primed.ToString());
+        return primed;
+      }
+    }
     frames_ = std::move(frames);
     started_ = true;
     worker_ = std::thread([this] { Run(); });
@@ -311,6 +320,7 @@ class CapturingVideoSink final : public VideoSink {
   }
 
   std::shared_ptr<AvSyncCapture> capture_;
+  std::shared_ptr<OverlaySource> overlay_;
   std::shared_ptr<VideoFrameSource> frames_;
   std::unique_ptr<SdlVideoSession> session_;
   std::unique_ptr<GpuPresenter> presenter_;
@@ -1045,8 +1055,8 @@ class DesktopPort final : public Port,
     }
     if (options_.headless) {
       if (options_.av_sync_capture != nullptr) {
-        return std::unique_ptr<VideoSink>(
-            std::make_unique<CapturingVideoSink>(options_.av_sync_capture));
+        return std::unique_ptr<VideoSink>(std::make_unique<CapturingVideoSink>(
+            options_.av_sync_capture, options_.av_sync_overlay));
       }
       return std::unique_ptr<VideoSink>(std::make_unique<HeadlessVideoSink>(
           control_runner_,
