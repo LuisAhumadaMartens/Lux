@@ -45,9 +45,9 @@ bool IsFragmentedMp4Codec(CodecId codec) {
     case CodecId::kAc3:
     case CodecId::kEac3:
     case CodecId::kFlac:
+    case CodecId::kMp3:
       return true;
     case CodecId::kUnknown:
-    case CodecId::kMp3:
     case CodecId::kVp8:
     case CodecId::kVorbis:
     case CodecId::kTheora:

@@ -122,16 +122,18 @@ void WriteDescriptor(Writer& writer, uint32_t tag, const Writer& body) {
   writer.Append(body);
 }
 
-Writer EsdsPayload(std::span<const uint8_t> config) {
-  Writer decoder_specific;
-  decoder_specific.Append(config);
+Writer EsdsPayload(uint32_t object_type, std::span<const uint8_t> config) {
   Writer decoder;
-  decoder.U8(0x40);
+  decoder.U8(object_type);
   decoder.U8(0x15);
   decoder.U24(0);
   decoder.U32(0);
   decoder.U32(0);
-  WriteDescriptor(decoder, 0x05, decoder_specific);
+  if (!config.empty()) {
+    Writer decoder_specific;
+    decoder_specific.Append(config);
+    WriteDescriptor(decoder, 0x05, decoder_specific);
+  }
   Writer sl;
   sl.U8(0x02);
   Writer descriptor;
@@ -145,10 +147,16 @@ Writer EsdsPayload(std::span<const uint8_t> config) {
   return esds;
 }
 
+constexpr uint32_t kMpeg4AudioObjectType = 0x40;
+constexpr uint32_t kMpeg2AudioObjectType = 0x69;
+constexpr uint32_t kMpeg1AudioObjectType = 0x6B;
+constexpr int32_t kLowestMpeg1SampleRate = 32000;
+
 struct CodecEntry {
   std::string_view entry;
   std::string_view config_box;
   bool wrap_esds = false;
+  uint32_t object_type = kMpeg4AudioObjectType;
 };
 
 std::optional<CodecEntry> EntryFor(const StreamInfo& stream) {
@@ -184,8 +192,20 @@ std::optional<CodecEntry> EntryFor(const StreamInfo& stream) {
     case CodecId::kFlac:
       return CodecEntry{
           .entry = "fLaC", .config_box = "dfLa", .wrap_esds = false};
+    case CodecId::kMp3: {
+      const auto* audio = std::get_if<AudioInfo>(&stream.format);
+      if (audio == nullptr || audio->sample_rate <= 0) {
+        return std::nullopt;
+      }
+      return CodecEntry{
+          .entry = "mp4a",
+          .config_box = "esds",
+          .wrap_esds = true,
+          .object_type = audio->sample_rate >= kLowestMpeg1SampleRate
+                             ? kMpeg1AudioObjectType
+                             : kMpeg2AudioObjectType};
+    }
     case CodecId::kUnknown:
-    case CodecId::kMp3:
     case CodecId::kVp8:
     case CodecId::kVorbis:
     case CodecId::kTheora:
@@ -340,7 +360,8 @@ Writer AudioSampleEntry(const AudioInfo& audio, const CodecEntry& codec,
                 ? static_cast<uint32_t>(audio.sample_rate) << 16
                 : 0);
   if (codec.wrap_esds) {
-    entry.Append(Box(codec.config_box, EsdsPayload(config.record)));
+    entry.Append(
+        Box(codec.config_box, EsdsPayload(codec.object_type, config.record)));
   } else {
     Writer record;
     record.Append(config.record);
@@ -856,7 +877,7 @@ class Mp4FragmentMuxerFactory final : public FragmentMuxerFactory {
     if (stream.codec_string.empty()) {
       return absl::InvalidArgumentError("the stream has no codec string");
     }
-    if (stream.codec_config.empty()) {
+    if (stream.codec_config.empty() && stream.codec != CodecId::kMp3) {
       return absl::InvalidArgumentError(
           "the stream has no codec configuration record");
     }
