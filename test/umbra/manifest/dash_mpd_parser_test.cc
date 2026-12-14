@@ -2094,5 +2094,173 @@ TEST(DashMpdParserTest, IgnoresPeriodLinksToUnknownSchemes) {
   EXPECT_FALSE(result->periods[1]->IsConnectedWith(result->periods[0]->id));
 }
 
+std::string LiveMpd(std::string_view service, std::string_view representation,
+                    std::string_view adaptation = "") {
+  return absl::StrCat(
+      "<MPD type='dynamic' availabilityStartTime='2024-01-01T00:00:00Z' "
+      "publishTime='2024-01-01T00:00:04Z' suggestedPresentationDelay='PT7S'>",
+      service,
+      "<Period id='p' start='PT0S'><AdaptationSet id='a' "
+      "mimeType='video/mp4'>",
+      adaptation, "<Representation id='r' bandwidth='100'>", representation,
+      "<SegmentTemplate media='$Number$.m4s' duration='1000' timescale='1000'/>"
+      "</Representation></AdaptationSet></Period></MPD>");
+}
+
+TEST(DashMpdParserTest, ReadsServiceDescriptionLatencyAndPlaybackRate) {
+  const auto result = ParseDashMpd(LiveMpd(
+      "<ServiceDescription id='0'><Latency target='3500' min='2000' "
+      "max='10000' referenceId='4'/><PlaybackRate min='0.96' max='1.04'/>"
+      "</ServiceDescription>",
+      ""));
+  ASSERT_TRUE(result.ok()) << result.status();
+  ASSERT_TRUE(result->live.has_value());
+  ASSERT_TRUE(result->live->service_description.has_value());
+  const LiveServiceDescription& service = *result->live->service_description;
+  ASSERT_TRUE(service.latency_target.has_value());
+  EXPECT_EQ(service.latency_target->InMicroseconds(), 3'500'000);
+  EXPECT_EQ(service.latency_min->InMicroseconds(), 2'000'000);
+  EXPECT_EQ(service.latency_max->InMicroseconds(), 10'000'000);
+  EXPECT_EQ(service.latency_reference_id, 4);
+  EXPECT_DOUBLE_EQ(*service.playback_rate_min, 0.96);
+  EXPECT_DOUBLE_EQ(*service.playback_rate_max, 1.04);
+  EXPECT_EQ(result->live->suggested_presentation_delay->InMicroseconds(),
+            7'000'000);
+}
+
+TEST(DashMpdParserTest, ReadsPartialServiceDescription) {
+  const auto result = ParseDashMpd(LiveMpd(
+      "<ServiceDescription><Latency target='4000'/></ServiceDescription>", ""));
+  ASSERT_TRUE(result.ok()) << result.status();
+  const LiveServiceDescription& service = *result->live->service_description;
+  EXPECT_EQ(service.latency_target->InMicroseconds(), 4'000'000);
+  EXPECT_FALSE(service.latency_min.has_value());
+  EXPECT_FALSE(service.latency_max.has_value());
+  EXPECT_FALSE(service.latency_reference_id.has_value());
+  EXPECT_FALSE(service.playback_rate_min.has_value());
+}
+
+TEST(DashMpdParserTest, HasNoServiceDescriptionWithoutTheElement) {
+  const auto result = ParseDashMpd(LiveMpd("", ""));
+  ASSERT_TRUE(result.ok()) << result.status();
+  EXPECT_FALSE(result->live->service_description.has_value());
+}
+
+TEST(DashMpdParserTest, ServiceDescriptionFollowsScopeRules) {
+  const auto scoped = ParseDashMpd(LiveMpd(
+      "<ServiceDescription id='1'><Scope schemeIdUri='urn:example:other'/>"
+      "<Latency target='9000'/></ServiceDescription>"
+      "<ServiceDescription id='2'>"
+      "<Scope schemeIdUri='urn:dvb:dash:lowlatency:scope:2019'/>"
+      "<Latency target='2500'/></ServiceDescription>",
+      ""));
+  ASSERT_TRUE(scoped.ok()) << scoped.status();
+  EXPECT_EQ(scoped->live->service_description->latency_target->InMicroseconds(),
+            2'500'000);
+
+  const auto foreign = ParseDashMpd(
+      LiveMpd("<ServiceDescription><Scope schemeIdUri='urn:example:other'/>"
+              "<Latency target='9000'/></ServiceDescription>",
+              ""));
+  ASSERT_TRUE(foreign.ok()) << foreign.status();
+  EXPECT_FALSE(foreign->live->service_description.has_value());
+}
+
+TEST(DashMpdParserTest, IgnoresInvalidServiceDescriptionValues) {
+  for (const std::string_view latency :
+       {"<Latency target='1000' min='2000'/>",
+        "<Latency target='5000' max='2000'/>", "<Latency target='abc'/>",
+        "<Latency target='-1'/>", "<Latency target='99999999999'/>"}) {
+    const auto result = ParseDashMpd(LiveMpd(
+        absl::StrCat("<ServiceDescription>", latency, "</ServiceDescription>"),
+        ""));
+    ASSERT_TRUE(result.ok()) << result.status() << " " << latency;
+    EXPECT_FALSE(result->live->service_description.has_value()) << latency;
+  }
+  for (const std::string_view rate :
+       {"<PlaybackRate min='1.2' max='0.8'/>", "<PlaybackRate min='0'/>",
+        "<PlaybackRate min='-1' max='x'/>", "<PlaybackRate max='9'/>"}) {
+    const auto result = ParseDashMpd(LiveMpd(
+        absl::StrCat("<ServiceDescription>", rate, "</ServiceDescription>"),
+        ""));
+    ASSERT_TRUE(result.ok()) << result.status() << " " << rate;
+    EXPECT_FALSE(result->live->service_description.has_value()) << rate;
+  }
+}
+
+TEST(DashMpdParserTest, KeepsValidPartOfServiceDescription) {
+  const auto result = ParseDashMpd(
+      LiveMpd("<ServiceDescription><Latency target='1000' min='2000'/>"
+              "<PlaybackRate min='0.9' max='1.1'/></ServiceDescription>",
+              ""));
+  ASSERT_TRUE(result.ok()) << result.status();
+  const LiveServiceDescription& service = *result->live->service_description;
+  EXPECT_FALSE(service.latency_target.has_value());
+  EXPECT_DOUBLE_EQ(*service.playback_rate_min, 0.9);
+}
+
+TEST(DashMpdParserTest, StaticManifestsCarryNoServiceDescription) {
+  const auto result = ParseDashMpd(
+      "<MPD type='static' mediaPresentationDuration='PT4S'>"
+      "<ServiceDescription><Latency target='3000'/></ServiceDescription>"
+      "<Period id='a' duration='PT4S'><AdaptationSet id='v' "
+      "mimeType='video/mp4'><Representation id='r' bandwidth='100'>"
+      "<SegmentTemplate media='$Number$.m4s' duration='1'/>"
+      "</Representation></AdaptationSet></Period></MPD>");
+  ASSERT_TRUE(result.ok()) << result.status();
+  EXPECT_FALSE(result->live.has_value());
+}
+
+const DashTrackExtension& OnlyTrackExtension(const Presentation& presentation) {
+  return std::get<DashTrackExtension>(
+      presentation.periods[0]->switching_sets[0]->tracks[0]->extension);
+}
+
+TEST(DashMpdParserTest, ReadsResyncOfRepresentation) {
+  const auto result = ParseDashMpd(LiveMpd(
+      "", "<Resync type='2' dT='500' marker='true'/><Resync dT='1000'/>"));
+  ASSERT_TRUE(result.ok()) << result.status();
+  const std::vector<DashResync>& resyncs = OnlyTrackExtension(*result).resyncs;
+  ASSERT_EQ(resyncs.size(), 2U);
+  EXPECT_EQ(resyncs[0].sap_type, 2);
+  EXPECT_EQ(resyncs[0].interval.InMicroseconds(), 500'000);
+  EXPECT_TRUE(resyncs[0].marker);
+  EXPECT_EQ(resyncs[1].sap_type, 0);
+  EXPECT_EQ(resyncs[1].interval.InMicroseconds(), 1'000'000);
+  EXPECT_FALSE(resyncs[1].marker);
+}
+
+TEST(DashMpdParserTest, ResyncOfRepresentationOverridesAdaptationSet) {
+  const auto inherited =
+      ParseDashMpd(LiveMpd("", "", "<Resync type='1' dT='250'/>"));
+  ASSERT_TRUE(inherited.ok()) << inherited.status();
+  ASSERT_EQ(OnlyTrackExtension(*inherited).resyncs.size(), 1U);
+  EXPECT_EQ(OnlyTrackExtension(*inherited).resyncs[0].interval.InMicroseconds(),
+            250'000);
+
+  const auto overridden = ParseDashMpd(
+      LiveMpd("", "<Resync type='3' dT='750'/>", "<Resync dT='250'/>"));
+  ASSERT_TRUE(overridden.ok()) << overridden.status();
+  ASSERT_EQ(OnlyTrackExtension(*overridden).resyncs.size(), 1U);
+  EXPECT_EQ(OnlyTrackExtension(*overridden).resyncs[0].sap_type, 3);
+}
+
+TEST(DashMpdParserTest, IgnoresInvalidResyncElements) {
+  const auto result = ParseDashMpd(
+      LiveMpd("",
+              "<Resync type='9' dT='500'/><Resync dT='-5'/><Resync type='x'/>"
+              "<Resync type='1' dT='500'/>"));
+  ASSERT_TRUE(result.ok()) << result.status();
+  const std::vector<DashResync>& resyncs = OnlyTrackExtension(*result).resyncs;
+  ASSERT_EQ(resyncs.size(), 1U);
+  EXPECT_EQ(resyncs[0].sap_type, 1);
+}
+
+TEST(DashMpdParserTest, HasNoResyncWithoutTheElement) {
+  const auto result = ParseDashMpd(LiveMpd("", ""));
+  ASSERT_TRUE(result.ok()) << result.status();
+  EXPECT_TRUE(OnlyTrackExtension(*result).resyncs.empty());
+}
+
 }
 }

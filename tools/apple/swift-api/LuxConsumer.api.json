@@ -1,0 +1,4616 @@
+{
+  "ABIRoot": {
+    "kind": "Root",
+    "name": "LuxConsumer",
+    "printedName": "LuxConsumer",
+    "children": [
+      {
+        "kind": "Import",
+        "name": "Foundation",
+        "printedName": "Foundation",
+        "declKind": "Import",
+        "moduleName": "LuxConsumer"
+      },
+      {
+        "kind": "Import",
+        "name": "Lux",
+        "printedName": "Lux",
+        "declKind": "Import",
+        "moduleName": "LuxConsumer"
+      },
+      {
+        "kind": "Import",
+        "name": "SwiftOnoneSupport",
+        "printedName": "SwiftOnoneSupport",
+        "declKind": "Import",
+        "moduleName": "LuxConsumer"
+      },
+      {
+        "kind": "Import",
+        "name": "_Concurrency",
+        "printedName": "_Concurrency",
+        "declKind": "Import",
+        "moduleName": "LuxConsumer"
+      },
+      {
+        "kind": "Import",
+        "name": "_StringProcessing",
+        "printedName": "_StringProcessing",
+        "declKind": "Import",
+        "moduleName": "LuxConsumer"
+      },
+      {
+        "kind": "Import",
+        "name": "_SwiftConcurrencyShims",
+        "printedName": "_SwiftConcurrencyShims",
+        "declKind": "Import",
+        "moduleName": "LuxConsumer"
+      },
+      {
+        "kind": "Function",
+        "name": "luxConsumerVersion",
+        "printedName": "luxConsumerVersion()",
+        "children": [
+          {
+            "kind": "TypeNominal",
+            "name": "UInt32",
+            "printedName": "Swift.UInt32",
+            "usr": "s:s6UInt32V"
+          }
+        ],
+        "declKind": "Func",
+        "usr": "s:11LuxConsumer03luxB7Versions6UInt32VyF",
+        "mangledName": "$s11LuxConsumer03luxB7Versions6UInt32VyF",
+        "moduleName": "LuxConsumer",
+        "funcSelfKind": "NonMutating"
+      },
+      {
+        "kind": "TypeDecl",
+        "name": "LuxError",
+        "printedName": "LuxError",
+        "children": [
+          {
+            "kind": "Var",
+            "name": "invalidArgument",
+            "printedName": "invalidArgument",
+            "children": [
+              {
+                "kind": "TypeFunc",
+                "name": "Function",
+                "printedName": "(LuxConsumer.LuxError.Type) -> LuxConsumer.LuxError",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "LuxError",
+                    "printedName": "LuxConsumer.LuxError",
+                    "usr": "s:11LuxConsumer0A5ErrorO"
+                  },
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Metatype",
+                    "printedName": "LuxConsumer.LuxError.Type",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxError",
+                        "printedName": "LuxConsumer.LuxError",
+                        "usr": "s:11LuxConsumer0A5ErrorO"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "declKind": "EnumElement",
+            "usr": "s:11LuxConsumer0A5ErrorO15invalidArgumentyA2CmF",
+            "mangledName": "$s11LuxConsumer0A5ErrorO15invalidArgumentyA2CmF",
+            "moduleName": "LuxConsumer"
+          },
+          {
+            "kind": "Var",
+            "name": "invalidHandle",
+            "printedName": "invalidHandle",
+            "children": [
+              {
+                "kind": "TypeFunc",
+                "name": "Function",
+                "printedName": "(LuxConsumer.LuxError.Type) -> LuxConsumer.LuxError",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "LuxError",
+                    "printedName": "LuxConsumer.LuxError",
+                    "usr": "s:11LuxConsumer0A5ErrorO"
+                  },
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Metatype",
+                    "printedName": "LuxConsumer.LuxError.Type",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxError",
+                        "printedName": "LuxConsumer.LuxError",
+                        "usr": "s:11LuxConsumer0A5ErrorO"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "declKind": "EnumElement",
+            "usr": "s:11LuxConsumer0A5ErrorO13invalidHandleyA2CmF",
+            "mangledName": "$s11LuxConsumer0A5ErrorO13invalidHandleyA2CmF",
+            "moduleName": "LuxConsumer"
+          },
+          {
+            "kind": "Var",
+            "name": "unsupported",
+            "printedName": "unsupported",
+            "children": [
+              {
+                "kind": "TypeFunc",
+                "name": "Function",
+                "printedName": "(LuxConsumer.LuxError.Type) -> LuxConsumer.LuxError",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "LuxError",
+                    "printedName": "LuxConsumer.LuxError",
+                    "usr": "s:11LuxConsumer0A5ErrorO"
+                  },
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Metatype",
+                    "printedName": "LuxConsumer.LuxError.Type",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxError",
+                        "printedName": "LuxConsumer.LuxError",
+                        "usr": "s:11LuxConsumer0A5ErrorO"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "declKind": "EnumElement",
+            "usr": "s:11LuxConsumer0A5ErrorO11unsupportedyA2CmF",
+            "mangledName": "$s11LuxConsumer0A5ErrorO11unsupportedyA2CmF",
+            "moduleName": "LuxConsumer"
+          },
+          {
+            "kind": "Var",
+            "name": "bufferTooSmall",
+            "printedName": "bufferTooSmall",
+            "children": [
+              {
+                "kind": "TypeFunc",
+                "name": "Function",
+                "printedName": "(LuxConsumer.LuxError.Type) -> LuxConsumer.LuxError",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "LuxError",
+                    "printedName": "LuxConsumer.LuxError",
+                    "usr": "s:11LuxConsumer0A5ErrorO"
+                  },
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Metatype",
+                    "printedName": "LuxConsumer.LuxError.Type",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxError",
+                        "printedName": "LuxConsumer.LuxError",
+                        "usr": "s:11LuxConsumer0A5ErrorO"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "declKind": "EnumElement",
+            "usr": "s:11LuxConsumer0A5ErrorO14bufferTooSmallyA2CmF",
+            "mangledName": "$s11LuxConsumer0A5ErrorO14bufferTooSmallyA2CmF",
+            "moduleName": "LuxConsumer"
+          },
+          {
+            "kind": "Var",
+            "name": "wrongThread",
+            "printedName": "wrongThread",
+            "children": [
+              {
+                "kind": "TypeFunc",
+                "name": "Function",
+                "printedName": "(LuxConsumer.LuxError.Type) -> LuxConsumer.LuxError",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "LuxError",
+                    "printedName": "LuxConsumer.LuxError",
+                    "usr": "s:11LuxConsumer0A5ErrorO"
+                  },
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Metatype",
+                    "printedName": "LuxConsumer.LuxError.Type",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxError",
+                        "printedName": "LuxConsumer.LuxError",
+                        "usr": "s:11LuxConsumer0A5ErrorO"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "declKind": "EnumElement",
+            "usr": "s:11LuxConsumer0A5ErrorO11wrongThreadyA2CmF",
+            "mangledName": "$s11LuxConsumer0A5ErrorO11wrongThreadyA2CmF",
+            "moduleName": "LuxConsumer"
+          },
+          {
+            "kind": "Var",
+            "name": "unknown",
+            "printedName": "unknown",
+            "children": [
+              {
+                "kind": "TypeFunc",
+                "name": "Function",
+                "printedName": "(LuxConsumer.LuxError.Type) -> (Swift.Int32) -> LuxConsumer.LuxError",
+                "children": [
+                  {
+                    "kind": "TypeFunc",
+                    "name": "Function",
+                    "printedName": "(Swift.Int32) -> LuxConsumer.LuxError",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxError",
+                        "printedName": "LuxConsumer.LuxError",
+                        "usr": "s:11LuxConsumer0A5ErrorO"
+                      },
+                      {
+                        "kind": "TypeNominal",
+                        "name": "Int32",
+                        "printedName": "Swift.Int32",
+                        "usr": "s:s5Int32V"
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Metatype",
+                    "printedName": "LuxConsumer.LuxError.Type",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxError",
+                        "printedName": "LuxConsumer.LuxError",
+                        "usr": "s:11LuxConsumer0A5ErrorO"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "declKind": "EnumElement",
+            "usr": "s:11LuxConsumer0A5ErrorO7unknownyACs5Int32VcACmF",
+            "mangledName": "$s11LuxConsumer0A5ErrorO7unknownyACs5Int32VcACmF",
+            "moduleName": "LuxConsumer"
+          },
+          {
+            "kind": "Function",
+            "name": "==",
+            "printedName": "==(_:_:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Bool",
+                "printedName": "Swift.Bool",
+                "usr": "s:Sb"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "LuxError",
+                "printedName": "LuxConsumer.LuxError",
+                "usr": "s:11LuxConsumer0A5ErrorO"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "LuxError",
+                "printedName": "LuxConsumer.LuxError",
+                "usr": "s:11LuxConsumer0A5ErrorO"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:11LuxConsumer0A5ErrorO2eeoiySbAC_ACtFZ",
+            "mangledName": "$s11LuxConsumer0A5ErrorO2eeoiySbAC_ACtFZ",
+            "moduleName": "LuxConsumer",
+            "static": true,
+            "implicit": true,
+            "funcSelfKind": "NonMutating"
+          }
+        ],
+        "declKind": "Enum",
+        "usr": "s:11LuxConsumer0A5ErrorO",
+        "mangledName": "$s11LuxConsumer0A5ErrorO",
+        "moduleName": "LuxConsumer",
+        "conformances": [
+          {
+            "kind": "Conformance",
+            "name": "Copyable",
+            "printedName": "Copyable",
+            "usr": "s:s8CopyableP",
+            "mangledName": "$ss8CopyableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Equatable",
+            "printedName": "Equatable",
+            "usr": "s:SQ",
+            "mangledName": "$sSQ"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Error",
+            "printedName": "Error",
+            "usr": "s:s5ErrorP",
+            "mangledName": "$ss5ErrorP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Escapable",
+            "printedName": "Escapable",
+            "usr": "s:s9EscapableP",
+            "mangledName": "$ss9EscapableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Sendable",
+            "printedName": "Sendable",
+            "usr": "s:s8SendableP",
+            "mangledName": "$ss8SendableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "SendableMetatype",
+            "printedName": "SendableMetatype",
+            "usr": "s:s16SendableMetatypeP",
+            "mangledName": "$ss16SendableMetatypeP"
+          }
+        ]
+      },
+      {
+        "kind": "TypeDecl",
+        "name": "LuxMediaError",
+        "printedName": "LuxMediaError",
+        "children": [
+          {
+            "kind": "Var",
+            "name": "code",
+            "printedName": "code",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "UInt32",
+                "printedName": "Swift.UInt32",
+                "usr": "s:s6UInt32V"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:11LuxConsumer0A10MediaErrorV4codes6UInt32Vvp",
+            "mangledName": "$s11LuxConsumer0A10MediaErrorV4codes6UInt32Vvp",
+            "moduleName": "LuxConsumer",
+            "declAttributes": [
+              "HasStorage"
+            ],
+            "isLet": true,
+            "hasStorage": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "UInt32",
+                    "printedName": "Swift.UInt32",
+                    "usr": "s:s6UInt32V"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:11LuxConsumer0A10MediaErrorV4codes6UInt32Vvg",
+                "mangledName": "$s11LuxConsumer0A10MediaErrorV4codes6UInt32Vvg",
+                "moduleName": "LuxConsumer",
+                "implicit": true,
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Var",
+            "name": "message",
+            "printedName": "message",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "String",
+                "printedName": "Swift.String",
+                "usr": "s:SS"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:11LuxConsumer0A10MediaErrorV7messageSSvp",
+            "mangledName": "$s11LuxConsumer0A10MediaErrorV7messageSSvp",
+            "moduleName": "LuxConsumer",
+            "declAttributes": [
+              "HasStorage"
+            ],
+            "isLet": true,
+            "hasStorage": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "String",
+                    "printedName": "Swift.String",
+                    "usr": "s:SS"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:11LuxConsumer0A10MediaErrorV7messageSSvg",
+                "mangledName": "$s11LuxConsumer0A10MediaErrorV7messageSSvg",
+                "moduleName": "LuxConsumer",
+                "implicit": true,
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Constructor",
+            "name": "init",
+            "printedName": "init(code:message:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "LuxMediaError",
+                "printedName": "LuxConsumer.LuxMediaError",
+                "usr": "s:11LuxConsumer0A10MediaErrorV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "UInt32",
+                "printedName": "Swift.UInt32",
+                "usr": "s:s6UInt32V"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "String",
+                "printedName": "Swift.String",
+                "usr": "s:SS"
+              }
+            ],
+            "declKind": "Constructor",
+            "usr": "s:11LuxConsumer0A10MediaErrorV4code7messageACs6UInt32V_SStcfc",
+            "mangledName": "$s11LuxConsumer0A10MediaErrorV4code7messageACs6UInt32V_SStcfc",
+            "moduleName": "LuxConsumer",
+            "init_kind": "Designated"
+          },
+          {
+            "kind": "Function",
+            "name": "==",
+            "printedName": "==(_:_:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Bool",
+                "printedName": "Swift.Bool",
+                "usr": "s:Sb"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "LuxMediaError",
+                "printedName": "LuxConsumer.LuxMediaError",
+                "usr": "s:11LuxConsumer0A10MediaErrorV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "LuxMediaError",
+                "printedName": "LuxConsumer.LuxMediaError",
+                "usr": "s:11LuxConsumer0A10MediaErrorV"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:11LuxConsumer0A10MediaErrorV2eeoiySbAC_ACtFZ",
+            "mangledName": "$s11LuxConsumer0A10MediaErrorV2eeoiySbAC_ACtFZ",
+            "moduleName": "LuxConsumer",
+            "static": true,
+            "implicit": true,
+            "funcSelfKind": "NonMutating"
+          }
+        ],
+        "declKind": "Struct",
+        "usr": "s:11LuxConsumer0A10MediaErrorV",
+        "mangledName": "$s11LuxConsumer0A10MediaErrorV",
+        "moduleName": "LuxConsumer",
+        "conformances": [
+          {
+            "kind": "Conformance",
+            "name": "Copyable",
+            "printedName": "Copyable",
+            "usr": "s:s8CopyableP",
+            "mangledName": "$ss8CopyableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Equatable",
+            "printedName": "Equatable",
+            "usr": "s:SQ",
+            "mangledName": "$sSQ"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Error",
+            "printedName": "Error",
+            "usr": "s:s5ErrorP",
+            "mangledName": "$ss5ErrorP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Escapable",
+            "printedName": "Escapable",
+            "usr": "s:s9EscapableP",
+            "mangledName": "$ss9EscapableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Sendable",
+            "printedName": "Sendable",
+            "usr": "s:s8SendableP",
+            "mangledName": "$ss8SendableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "SendableMetatype",
+            "printedName": "SendableMetatype",
+            "usr": "s:s16SendableMetatypeP",
+            "mangledName": "$ss16SendableMetatypeP"
+          }
+        ]
+      },
+      {
+        "kind": "TypeDecl",
+        "name": "LuxPreload",
+        "printedName": "LuxPreload",
+        "children": [
+          {
+            "kind": "Var",
+            "name": "none",
+            "printedName": "none",
+            "children": [
+              {
+                "kind": "TypeFunc",
+                "name": "Function",
+                "printedName": "(LuxConsumer.LuxPreload.Type) -> LuxConsumer.LuxPreload",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "LuxPreload",
+                    "printedName": "LuxConsumer.LuxPreload",
+                    "usr": "s:11LuxConsumer0A7PreloadO"
+                  },
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Metatype",
+                    "printedName": "LuxConsumer.LuxPreload.Type",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxPreload",
+                        "printedName": "LuxConsumer.LuxPreload",
+                        "usr": "s:11LuxConsumer0A7PreloadO"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "declKind": "EnumElement",
+            "usr": "s:11LuxConsumer0A7PreloadO4noneyA2CmF",
+            "mangledName": "$s11LuxConsumer0A7PreloadO4noneyA2CmF",
+            "moduleName": "LuxConsumer"
+          },
+          {
+            "kind": "Var",
+            "name": "metadata",
+            "printedName": "metadata",
+            "children": [
+              {
+                "kind": "TypeFunc",
+                "name": "Function",
+                "printedName": "(LuxConsumer.LuxPreload.Type) -> LuxConsumer.LuxPreload",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "LuxPreload",
+                    "printedName": "LuxConsumer.LuxPreload",
+                    "usr": "s:11LuxConsumer0A7PreloadO"
+                  },
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Metatype",
+                    "printedName": "LuxConsumer.LuxPreload.Type",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxPreload",
+                        "printedName": "LuxConsumer.LuxPreload",
+                        "usr": "s:11LuxConsumer0A7PreloadO"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "declKind": "EnumElement",
+            "usr": "s:11LuxConsumer0A7PreloadO8metadatayA2CmF",
+            "mangledName": "$s11LuxConsumer0A7PreloadO8metadatayA2CmF",
+            "moduleName": "LuxConsumer"
+          },
+          {
+            "kind": "Var",
+            "name": "auto",
+            "printedName": "auto",
+            "children": [
+              {
+                "kind": "TypeFunc",
+                "name": "Function",
+                "printedName": "(LuxConsumer.LuxPreload.Type) -> LuxConsumer.LuxPreload",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "LuxPreload",
+                    "printedName": "LuxConsumer.LuxPreload",
+                    "usr": "s:11LuxConsumer0A7PreloadO"
+                  },
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Metatype",
+                    "printedName": "LuxConsumer.LuxPreload.Type",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxPreload",
+                        "printedName": "LuxConsumer.LuxPreload",
+                        "usr": "s:11LuxConsumer0A7PreloadO"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "declKind": "EnumElement",
+            "usr": "s:11LuxConsumer0A7PreloadO4autoyA2CmF",
+            "mangledName": "$s11LuxConsumer0A7PreloadO4autoyA2CmF",
+            "moduleName": "LuxConsumer"
+          },
+          {
+            "kind": "Var",
+            "name": "unknown",
+            "printedName": "unknown",
+            "children": [
+              {
+                "kind": "TypeFunc",
+                "name": "Function",
+                "printedName": "(LuxConsumer.LuxPreload.Type) -> (Swift.UInt32) -> LuxConsumer.LuxPreload",
+                "children": [
+                  {
+                    "kind": "TypeFunc",
+                    "name": "Function",
+                    "printedName": "(Swift.UInt32) -> LuxConsumer.LuxPreload",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxPreload",
+                        "printedName": "LuxConsumer.LuxPreload",
+                        "usr": "s:11LuxConsumer0A7PreloadO"
+                      },
+                      {
+                        "kind": "TypeNominal",
+                        "name": "UInt32",
+                        "printedName": "Swift.UInt32",
+                        "usr": "s:s6UInt32V"
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Metatype",
+                    "printedName": "LuxConsumer.LuxPreload.Type",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxPreload",
+                        "printedName": "LuxConsumer.LuxPreload",
+                        "usr": "s:11LuxConsumer0A7PreloadO"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "declKind": "EnumElement",
+            "usr": "s:11LuxConsumer0A7PreloadO7unknownyACs6UInt32VcACmF",
+            "mangledName": "$s11LuxConsumer0A7PreloadO7unknownyACs6UInt32VcACmF",
+            "moduleName": "LuxConsumer"
+          },
+          {
+            "kind": "Function",
+            "name": "==",
+            "printedName": "==(_:_:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Bool",
+                "printedName": "Swift.Bool",
+                "usr": "s:Sb"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "LuxPreload",
+                "printedName": "LuxConsumer.LuxPreload",
+                "usr": "s:11LuxConsumer0A7PreloadO"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "LuxPreload",
+                "printedName": "LuxConsumer.LuxPreload",
+                "usr": "s:11LuxConsumer0A7PreloadO"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:11LuxConsumer0A7PreloadO2eeoiySbAC_ACtFZ",
+            "mangledName": "$s11LuxConsumer0A7PreloadO2eeoiySbAC_ACtFZ",
+            "moduleName": "LuxConsumer",
+            "static": true,
+            "implicit": true,
+            "funcSelfKind": "NonMutating"
+          }
+        ],
+        "declKind": "Enum",
+        "usr": "s:11LuxConsumer0A7PreloadO",
+        "mangledName": "$s11LuxConsumer0A7PreloadO",
+        "moduleName": "LuxConsumer",
+        "conformances": [
+          {
+            "kind": "Conformance",
+            "name": "Copyable",
+            "printedName": "Copyable",
+            "usr": "s:s8CopyableP",
+            "mangledName": "$ss8CopyableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Equatable",
+            "printedName": "Equatable",
+            "usr": "s:SQ",
+            "mangledName": "$sSQ"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Escapable",
+            "printedName": "Escapable",
+            "usr": "s:s9EscapableP",
+            "mangledName": "$ss9EscapableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Sendable",
+            "printedName": "Sendable",
+            "usr": "s:s8SendableP",
+            "mangledName": "$ss8SendableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "SendableMetatype",
+            "printedName": "SendableMetatype",
+            "usr": "s:s16SendableMetatypeP",
+            "mangledName": "$ss16SendableMetatypeP"
+          }
+        ]
+      },
+      {
+        "kind": "TypeDecl",
+        "name": "LuxCanPlayTypeResult",
+        "printedName": "LuxCanPlayTypeResult",
+        "children": [
+          {
+            "kind": "Var",
+            "name": "none",
+            "printedName": "none",
+            "children": [
+              {
+                "kind": "TypeFunc",
+                "name": "Function",
+                "printedName": "(LuxConsumer.LuxCanPlayTypeResult.Type) -> LuxConsumer.LuxCanPlayTypeResult",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "LuxCanPlayTypeResult",
+                    "printedName": "LuxConsumer.LuxCanPlayTypeResult",
+                    "usr": "s:11LuxConsumer0A17CanPlayTypeResultO"
+                  },
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Metatype",
+                    "printedName": "LuxConsumer.LuxCanPlayTypeResult.Type",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxCanPlayTypeResult",
+                        "printedName": "LuxConsumer.LuxCanPlayTypeResult",
+                        "usr": "s:11LuxConsumer0A17CanPlayTypeResultO"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "declKind": "EnumElement",
+            "usr": "s:11LuxConsumer0A17CanPlayTypeResultO4noneyA2CmF",
+            "mangledName": "$s11LuxConsumer0A17CanPlayTypeResultO4noneyA2CmF",
+            "moduleName": "LuxConsumer"
+          },
+          {
+            "kind": "Var",
+            "name": "maybe",
+            "printedName": "maybe",
+            "children": [
+              {
+                "kind": "TypeFunc",
+                "name": "Function",
+                "printedName": "(LuxConsumer.LuxCanPlayTypeResult.Type) -> LuxConsumer.LuxCanPlayTypeResult",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "LuxCanPlayTypeResult",
+                    "printedName": "LuxConsumer.LuxCanPlayTypeResult",
+                    "usr": "s:11LuxConsumer0A17CanPlayTypeResultO"
+                  },
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Metatype",
+                    "printedName": "LuxConsumer.LuxCanPlayTypeResult.Type",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxCanPlayTypeResult",
+                        "printedName": "LuxConsumer.LuxCanPlayTypeResult",
+                        "usr": "s:11LuxConsumer0A17CanPlayTypeResultO"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "declKind": "EnumElement",
+            "usr": "s:11LuxConsumer0A17CanPlayTypeResultO5maybeyA2CmF",
+            "mangledName": "$s11LuxConsumer0A17CanPlayTypeResultO5maybeyA2CmF",
+            "moduleName": "LuxConsumer"
+          },
+          {
+            "kind": "Var",
+            "name": "probably",
+            "printedName": "probably",
+            "children": [
+              {
+                "kind": "TypeFunc",
+                "name": "Function",
+                "printedName": "(LuxConsumer.LuxCanPlayTypeResult.Type) -> LuxConsumer.LuxCanPlayTypeResult",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "LuxCanPlayTypeResult",
+                    "printedName": "LuxConsumer.LuxCanPlayTypeResult",
+                    "usr": "s:11LuxConsumer0A17CanPlayTypeResultO"
+                  },
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Metatype",
+                    "printedName": "LuxConsumer.LuxCanPlayTypeResult.Type",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxCanPlayTypeResult",
+                        "printedName": "LuxConsumer.LuxCanPlayTypeResult",
+                        "usr": "s:11LuxConsumer0A17CanPlayTypeResultO"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "declKind": "EnumElement",
+            "usr": "s:11LuxConsumer0A17CanPlayTypeResultO8probablyyA2CmF",
+            "mangledName": "$s11LuxConsumer0A17CanPlayTypeResultO8probablyyA2CmF",
+            "moduleName": "LuxConsumer"
+          },
+          {
+            "kind": "Var",
+            "name": "unknown",
+            "printedName": "unknown",
+            "children": [
+              {
+                "kind": "TypeFunc",
+                "name": "Function",
+                "printedName": "(LuxConsumer.LuxCanPlayTypeResult.Type) -> (Swift.UInt32) -> LuxConsumer.LuxCanPlayTypeResult",
+                "children": [
+                  {
+                    "kind": "TypeFunc",
+                    "name": "Function",
+                    "printedName": "(Swift.UInt32) -> LuxConsumer.LuxCanPlayTypeResult",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxCanPlayTypeResult",
+                        "printedName": "LuxConsumer.LuxCanPlayTypeResult",
+                        "usr": "s:11LuxConsumer0A17CanPlayTypeResultO"
+                      },
+                      {
+                        "kind": "TypeNominal",
+                        "name": "UInt32",
+                        "printedName": "Swift.UInt32",
+                        "usr": "s:s6UInt32V"
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Metatype",
+                    "printedName": "LuxConsumer.LuxCanPlayTypeResult.Type",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxCanPlayTypeResult",
+                        "printedName": "LuxConsumer.LuxCanPlayTypeResult",
+                        "usr": "s:11LuxConsumer0A17CanPlayTypeResultO"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "declKind": "EnumElement",
+            "usr": "s:11LuxConsumer0A17CanPlayTypeResultO7unknownyACs6UInt32VcACmF",
+            "mangledName": "$s11LuxConsumer0A17CanPlayTypeResultO7unknownyACs6UInt32VcACmF",
+            "moduleName": "LuxConsumer"
+          },
+          {
+            "kind": "Function",
+            "name": "==",
+            "printedName": "==(_:_:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Bool",
+                "printedName": "Swift.Bool",
+                "usr": "s:Sb"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "LuxCanPlayTypeResult",
+                "printedName": "LuxConsumer.LuxCanPlayTypeResult",
+                "usr": "s:11LuxConsumer0A17CanPlayTypeResultO"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "LuxCanPlayTypeResult",
+                "printedName": "LuxConsumer.LuxCanPlayTypeResult",
+                "usr": "s:11LuxConsumer0A17CanPlayTypeResultO"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:11LuxConsumer0A17CanPlayTypeResultO2eeoiySbAC_ACtFZ",
+            "mangledName": "$s11LuxConsumer0A17CanPlayTypeResultO2eeoiySbAC_ACtFZ",
+            "moduleName": "LuxConsumer",
+            "static": true,
+            "implicit": true,
+            "funcSelfKind": "NonMutating"
+          }
+        ],
+        "declKind": "Enum",
+        "usr": "s:11LuxConsumer0A17CanPlayTypeResultO",
+        "mangledName": "$s11LuxConsumer0A17CanPlayTypeResultO",
+        "moduleName": "LuxConsumer",
+        "conformances": [
+          {
+            "kind": "Conformance",
+            "name": "Copyable",
+            "printedName": "Copyable",
+            "usr": "s:s8CopyableP",
+            "mangledName": "$ss8CopyableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Equatable",
+            "printedName": "Equatable",
+            "usr": "s:SQ",
+            "mangledName": "$sSQ"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Escapable",
+            "printedName": "Escapable",
+            "usr": "s:s9EscapableP",
+            "mangledName": "$ss9EscapableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Sendable",
+            "printedName": "Sendable",
+            "usr": "s:s8SendableP",
+            "mangledName": "$ss8SendableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "SendableMetatype",
+            "printedName": "SendableMetatype",
+            "usr": "s:s16SendableMetatypeP",
+            "mangledName": "$ss16SendableMetatypeP"
+          }
+        ]
+      },
+      {
+        "kind": "TypeDecl",
+        "name": "LuxTimeRange",
+        "printedName": "LuxTimeRange",
+        "children": [
+          {
+            "kind": "Var",
+            "name": "start",
+            "printedName": "start",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Double",
+                "printedName": "Swift.Double",
+                "usr": "s:Sd"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:11LuxConsumer0A9TimeRangeV5startSdvp",
+            "mangledName": "$s11LuxConsumer0A9TimeRangeV5startSdvp",
+            "moduleName": "LuxConsumer",
+            "declAttributes": [
+              "HasStorage"
+            ],
+            "isLet": true,
+            "hasStorage": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Double",
+                    "printedName": "Swift.Double",
+                    "usr": "s:Sd"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:11LuxConsumer0A9TimeRangeV5startSdvg",
+                "mangledName": "$s11LuxConsumer0A9TimeRangeV5startSdvg",
+                "moduleName": "LuxConsumer",
+                "implicit": true,
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Var",
+            "name": "end",
+            "printedName": "end",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Double",
+                "printedName": "Swift.Double",
+                "usr": "s:Sd"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:11LuxConsumer0A9TimeRangeV3endSdvp",
+            "mangledName": "$s11LuxConsumer0A9TimeRangeV3endSdvp",
+            "moduleName": "LuxConsumer",
+            "declAttributes": [
+              "HasStorage"
+            ],
+            "isLet": true,
+            "hasStorage": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Double",
+                    "printedName": "Swift.Double",
+                    "usr": "s:Sd"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:11LuxConsumer0A9TimeRangeV3endSdvg",
+                "mangledName": "$s11LuxConsumer0A9TimeRangeV3endSdvg",
+                "moduleName": "LuxConsumer",
+                "implicit": true,
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Constructor",
+            "name": "init",
+            "printedName": "init(start:end:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "LuxTimeRange",
+                "printedName": "LuxConsumer.LuxTimeRange",
+                "usr": "s:11LuxConsumer0A9TimeRangeV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "Double",
+                "printedName": "Swift.Double",
+                "usr": "s:Sd"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "Double",
+                "printedName": "Swift.Double",
+                "usr": "s:Sd"
+              }
+            ],
+            "declKind": "Constructor",
+            "usr": "s:11LuxConsumer0A9TimeRangeV5start3endACSd_Sdtcfc",
+            "mangledName": "$s11LuxConsumer0A9TimeRangeV5start3endACSd_Sdtcfc",
+            "moduleName": "LuxConsumer",
+            "init_kind": "Designated"
+          },
+          {
+            "kind": "Function",
+            "name": "==",
+            "printedName": "==(_:_:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Bool",
+                "printedName": "Swift.Bool",
+                "usr": "s:Sb"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "LuxTimeRange",
+                "printedName": "LuxConsumer.LuxTimeRange",
+                "usr": "s:11LuxConsumer0A9TimeRangeV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "LuxTimeRange",
+                "printedName": "LuxConsumer.LuxTimeRange",
+                "usr": "s:11LuxConsumer0A9TimeRangeV"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:11LuxConsumer0A9TimeRangeV2eeoiySbAC_ACtFZ",
+            "mangledName": "$s11LuxConsumer0A9TimeRangeV2eeoiySbAC_ACtFZ",
+            "moduleName": "LuxConsumer",
+            "static": true,
+            "implicit": true,
+            "funcSelfKind": "NonMutating"
+          }
+        ],
+        "declKind": "Struct",
+        "usr": "s:11LuxConsumer0A9TimeRangeV",
+        "mangledName": "$s11LuxConsumer0A9TimeRangeV",
+        "moduleName": "LuxConsumer",
+        "conformances": [
+          {
+            "kind": "Conformance",
+            "name": "Copyable",
+            "printedName": "Copyable",
+            "usr": "s:s8CopyableP",
+            "mangledName": "$ss8CopyableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Equatable",
+            "printedName": "Equatable",
+            "usr": "s:SQ",
+            "mangledName": "$sSQ"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Escapable",
+            "printedName": "Escapable",
+            "usr": "s:s9EscapableP",
+            "mangledName": "$ss9EscapableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Sendable",
+            "printedName": "Sendable",
+            "usr": "s:s8SendableP",
+            "mangledName": "$ss8SendableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "SendableMetatype",
+            "printedName": "SendableMetatype",
+            "usr": "s:s16SendableMetatypeP",
+            "mangledName": "$ss16SendableMetatypeP"
+          }
+        ]
+      },
+      {
+        "kind": "TypeDecl",
+        "name": "LuxEvent",
+        "printedName": "LuxEvent",
+        "children": [
+          {
+            "kind": "Var",
+            "name": "loadStart",
+            "printedName": "loadStart",
+            "children": [
+              {
+                "kind": "TypeFunc",
+                "name": "Function",
+                "printedName": "(LuxConsumer.LuxEvent.Type) -> (Swift.UInt64, Swift.Double, Swift.Double) -> LuxConsumer.LuxEvent",
+                "children": [
+                  {
+                    "kind": "TypeFunc",
+                    "name": "Function",
+                    "printedName": "(Swift.UInt64, Swift.Double, Swift.Double) -> LuxConsumer.LuxEvent",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxEvent",
+                        "printedName": "LuxConsumer.LuxEvent",
+                        "usr": "s:11LuxConsumer0A5EventO"
+                      },
+                      {
+                        "kind": "TypeNominal",
+                        "name": "Tuple",
+                        "printedName": "(sequence: Swift.UInt64, currentTime: Swift.Double, duration: Swift.Double)",
+                        "children": [
+                          {
+                            "kind": "TypeNominal",
+                            "name": "UInt64",
+                            "printedName": "Swift.UInt64",
+                            "usr": "s:s6UInt64V"
+                          },
+                          {
+                            "kind": "TypeNominal",
+                            "name": "Double",
+                            "printedName": "Swift.Double",
+                            "usr": "s:Sd"
+                          },
+                          {
+                            "kind": "TypeNominal",
+                            "name": "Double",
+                            "printedName": "Swift.Double",
+                            "usr": "s:Sd"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Metatype",
+                    "printedName": "LuxConsumer.LuxEvent.Type",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxEvent",
+                        "printedName": "LuxConsumer.LuxEvent",
+                        "usr": "s:11LuxConsumer0A5EventO"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "declKind": "EnumElement",
+            "usr": "s:11LuxConsumer0A5EventO9loadStartyACs6UInt64V_S2dtcACmF",
+            "mangledName": "$s11LuxConsumer0A5EventO9loadStartyACs6UInt64V_S2dtcACmF",
+            "moduleName": "LuxConsumer"
+          },
+          {
+            "kind": "Var",
+            "name": "progress",
+            "printedName": "progress",
+            "children": [
+              {
+                "kind": "TypeFunc",
+                "name": "Function",
+                "printedName": "(LuxConsumer.LuxEvent.Type) -> (Swift.UInt64, Swift.Double, Swift.Double) -> LuxConsumer.LuxEvent",
+                "children": [
+                  {
+                    "kind": "TypeFunc",
+                    "name": "Function",
+                    "printedName": "(Swift.UInt64, Swift.Double, Swift.Double) -> LuxConsumer.LuxEvent",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxEvent",
+                        "printedName": "LuxConsumer.LuxEvent",
+                        "usr": "s:11LuxConsumer0A5EventO"
+                      },
+                      {
+                        "kind": "TypeNominal",
+                        "name": "Tuple",
+                        "printedName": "(sequence: Swift.UInt64, currentTime: Swift.Double, duration: Swift.Double)",
+                        "children": [
+                          {
+                            "kind": "TypeNominal",
+                            "name": "UInt64",
+                            "printedName": "Swift.UInt64",
+                            "usr": "s:s6UInt64V"
+                          },
+                          {
+                            "kind": "TypeNominal",
+                            "name": "Double",
+                            "printedName": "Swift.Double",
+                            "usr": "s:Sd"
+                          },
+                          {
+                            "kind": "TypeNominal",
+                            "name": "Double",
+                            "printedName": "Swift.Double",
+                            "usr": "s:Sd"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Metatype",
+                    "printedName": "LuxConsumer.LuxEvent.Type",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxEvent",
+                        "printedName": "LuxConsumer.LuxEvent",
+                        "usr": "s:11LuxConsumer0A5EventO"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "declKind": "EnumElement",
+            "usr": "s:11LuxConsumer0A5EventO8progressyACs6UInt64V_S2dtcACmF",
+            "mangledName": "$s11LuxConsumer0A5EventO8progressyACs6UInt64V_S2dtcACmF",
+            "moduleName": "LuxConsumer"
+          },
+          {
+            "kind": "Var",
+            "name": "suspend",
+            "printedName": "suspend",
+            "children": [
+              {
+                "kind": "TypeFunc",
+                "name": "Function",
+                "printedName": "(LuxConsumer.LuxEvent.Type) -> (Swift.UInt64, Swift.Double, Swift.Double) -> LuxConsumer.LuxEvent",
+                "children": [
+                  {
+                    "kind": "TypeFunc",
+                    "name": "Function",
+                    "printedName": "(Swift.UInt64, Swift.Double, Swift.Double) -> LuxConsumer.LuxEvent",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxEvent",
+                        "printedName": "LuxConsumer.LuxEvent",
+                        "usr": "s:11LuxConsumer0A5EventO"
+                      },
+                      {
+                        "kind": "TypeNominal",
+                        "name": "Tuple",
+                        "printedName": "(sequence: Swift.UInt64, currentTime: Swift.Double, duration: Swift.Double)",
+                        "children": [
+                          {
+                            "kind": "TypeNominal",
+                            "name": "UInt64",
+                            "printedName": "Swift.UInt64",
+                            "usr": "s:s6UInt64V"
+                          },
+                          {
+                            "kind": "TypeNominal",
+                            "name": "Double",
+                            "printedName": "Swift.Double",
+                            "usr": "s:Sd"
+                          },
+                          {
+                            "kind": "TypeNominal",
+                            "name": "Double",
+                            "printedName": "Swift.Double",
+                            "usr": "s:Sd"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Metatype",
+                    "printedName": "LuxConsumer.LuxEvent.Type",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxEvent",
+                        "printedName": "LuxConsumer.LuxEvent",
+                        "usr": "s:11LuxConsumer0A5EventO"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "declKind": "EnumElement",
+            "usr": "s:11LuxConsumer0A5EventO7suspendyACs6UInt64V_S2dtcACmF",
+            "mangledName": "$s11LuxConsumer0A5EventO7suspendyACs6UInt64V_S2dtcACmF",
+            "moduleName": "LuxConsumer"
+          },
+          {
+            "kind": "Var",
+            "name": "abort",
+            "printedName": "abort",
+            "children": [
+              {
+                "kind": "TypeFunc",
+                "name": "Function",
+                "printedName": "(LuxConsumer.LuxEvent.Type) -> (Swift.UInt64, Swift.Double, Swift.Double) -> LuxConsumer.LuxEvent",
+                "children": [
+                  {
+                    "kind": "TypeFunc",
+                    "name": "Function",
+                    "printedName": "(Swift.UInt64, Swift.Double, Swift.Double) -> LuxConsumer.LuxEvent",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxEvent",
+                        "printedName": "LuxConsumer.LuxEvent",
+                        "usr": "s:11LuxConsumer0A5EventO"
+                      },
+                      {
+                        "kind": "TypeNominal",
+                        "name": "Tuple",
+                        "printedName": "(sequence: Swift.UInt64, currentTime: Swift.Double, duration: Swift.Double)",
+                        "children": [
+                          {
+                            "kind": "TypeNominal",
+                            "name": "UInt64",
+                            "printedName": "Swift.UInt64",
+                            "usr": "s:s6UInt64V"
+                          },
+                          {
+                            "kind": "TypeNominal",
+                            "name": "Double",
+                            "printedName": "Swift.Double",
+                            "usr": "s:Sd"
+                          },
+                          {
+                            "kind": "TypeNominal",
+                            "name": "Double",
+                            "printedName": "Swift.Double",
+                            "usr": "s:Sd"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Metatype",
+                    "printedName": "LuxConsumer.LuxEvent.Type",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxEvent",
+                        "printedName": "LuxConsumer.LuxEvent",
+                        "usr": "s:11LuxConsumer0A5EventO"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "declKind": "EnumElement",
+            "usr": "s:11LuxConsumer0A5EventO5abortyACs6UInt64V_S2dtcACmF",
+            "mangledName": "$s11LuxConsumer0A5EventO5abortyACs6UInt64V_S2dtcACmF",
+            "moduleName": "LuxConsumer"
+          },
+          {
+            "kind": "Var",
+            "name": "error",
+            "printedName": "error",
+            "children": [
+              {
+                "kind": "TypeFunc",
+                "name": "Function",
+                "printedName": "(LuxConsumer.LuxEvent.Type) -> (Swift.UInt64, Swift.Double, Swift.Double) -> LuxConsumer.LuxEvent",
+                "children": [
+                  {
+                    "kind": "TypeFunc",
+                    "name": "Function",
+                    "printedName": "(Swift.UInt64, Swift.Double, Swift.Double) -> LuxConsumer.LuxEvent",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxEvent",
+                        "printedName": "LuxConsumer.LuxEvent",
+                        "usr": "s:11LuxConsumer0A5EventO"
+                      },
+                      {
+                        "kind": "TypeNominal",
+                        "name": "Tuple",
+                        "printedName": "(sequence: Swift.UInt64, currentTime: Swift.Double, duration: Swift.Double)",
+                        "children": [
+                          {
+                            "kind": "TypeNominal",
+                            "name": "UInt64",
+                            "printedName": "Swift.UInt64",
+                            "usr": "s:s6UInt64V"
+                          },
+                          {
+                            "kind": "TypeNominal",
+                            "name": "Double",
+                            "printedName": "Swift.Double",
+                            "usr": "s:Sd"
+                          },
+                          {
+                            "kind": "TypeNominal",
+                            "name": "Double",
+                            "printedName": "Swift.Double",
+                            "usr": "s:Sd"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Metatype",
+                    "printedName": "LuxConsumer.LuxEvent.Type",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxEvent",
+                        "printedName": "LuxConsumer.LuxEvent",
+                        "usr": "s:11LuxConsumer0A5EventO"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "declKind": "EnumElement",
+            "usr": "s:11LuxConsumer0A5EventO5erroryACs6UInt64V_S2dtcACmF",
+            "mangledName": "$s11LuxConsumer0A5EventO5erroryACs6UInt64V_S2dtcACmF",
+            "moduleName": "LuxConsumer"
+          },
+          {
+            "kind": "Var",
+            "name": "emptied",
+            "printedName": "emptied",
+            "children": [
+              {
+                "kind": "TypeFunc",
+                "name": "Function",
+                "printedName": "(LuxConsumer.LuxEvent.Type) -> (Swift.UInt64, Swift.Double, Swift.Double) -> LuxConsumer.LuxEvent",
+                "children": [
+                  {
+                    "kind": "TypeFunc",
+                    "name": "Function",
+                    "printedName": "(Swift.UInt64, Swift.Double, Swift.Double) -> LuxConsumer.LuxEvent",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxEvent",
+                        "printedName": "LuxConsumer.LuxEvent",
+                        "usr": "s:11LuxConsumer0A5EventO"
+                      },
+                      {
+                        "kind": "TypeNominal",
+                        "name": "Tuple",
+                        "printedName": "(sequence: Swift.UInt64, currentTime: Swift.Double, duration: Swift.Double)",
+                        "children": [
+                          {
+                            "kind": "TypeNominal",
+                            "name": "UInt64",
+                            "printedName": "Swift.UInt64",
+                            "usr": "s:s6UInt64V"
+                          },
+                          {
+                            "kind": "TypeNominal",
+                            "name": "Double",
+                            "printedName": "Swift.Double",
+                            "usr": "s:Sd"
+                          },
+                          {
+                            "kind": "TypeNominal",
+                            "name": "Double",
+                            "printedName": "Swift.Double",
+                            "usr": "s:Sd"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Metatype",
+                    "printedName": "LuxConsumer.LuxEvent.Type",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxEvent",
+                        "printedName": "LuxConsumer.LuxEvent",
+                        "usr": "s:11LuxConsumer0A5EventO"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "declKind": "EnumElement",
+            "usr": "s:11LuxConsumer0A5EventO7emptiedyACs6UInt64V_S2dtcACmF",
+            "mangledName": "$s11LuxConsumer0A5EventO7emptiedyACs6UInt64V_S2dtcACmF",
+            "moduleName": "LuxConsumer"
+          },
+          {
+            "kind": "Var",
+            "name": "stalled",
+            "printedName": "stalled",
+            "children": [
+              {
+                "kind": "TypeFunc",
+                "name": "Function",
+                "printedName": "(LuxConsumer.LuxEvent.Type) -> (Swift.UInt64, Swift.Double, Swift.Double) -> LuxConsumer.LuxEvent",
+                "children": [
+                  {
+                    "kind": "TypeFunc",
+                    "name": "Function",
+                    "printedName": "(Swift.UInt64, Swift.Double, Swift.Double) -> LuxConsumer.LuxEvent",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxEvent",
+                        "printedName": "LuxConsumer.LuxEvent",
+                        "usr": "s:11LuxConsumer0A5EventO"
+                      },
+                      {
+                        "kind": "TypeNominal",
+                        "name": "Tuple",
+                        "printedName": "(sequence: Swift.UInt64, currentTime: Swift.Double, duration: Swift.Double)",
+                        "children": [
+                          {
+                            "kind": "TypeNominal",
+                            "name": "UInt64",
+                            "printedName": "Swift.UInt64",
+                            "usr": "s:s6UInt64V"
+                          },
+                          {
+                            "kind": "TypeNominal",
+                            "name": "Double",
+                            "printedName": "Swift.Double",
+                            "usr": "s:Sd"
+                          },
+                          {
+                            "kind": "TypeNominal",
+                            "name": "Double",
+                            "printedName": "Swift.Double",
+                            "usr": "s:Sd"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Metatype",
+                    "printedName": "LuxConsumer.LuxEvent.Type",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxEvent",
+                        "printedName": "LuxConsumer.LuxEvent",
+                        "usr": "s:11LuxConsumer0A5EventO"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "declKind": "EnumElement",
+            "usr": "s:11LuxConsumer0A5EventO7stalledyACs6UInt64V_S2dtcACmF",
+            "mangledName": "$s11LuxConsumer0A5EventO7stalledyACs6UInt64V_S2dtcACmF",
+            "moduleName": "LuxConsumer"
+          },
+          {
+            "kind": "Var",
+            "name": "loadedMetadata",
+            "printedName": "loadedMetadata",
+            "children": [
+              {
+                "kind": "TypeFunc",
+                "name": "Function",
+                "printedName": "(LuxConsumer.LuxEvent.Type) -> (Swift.UInt64, Swift.Double, Swift.Double) -> LuxConsumer.LuxEvent",
+                "children": [
+                  {
+                    "kind": "TypeFunc",
+                    "name": "Function",
+                    "printedName": "(Swift.UInt64, Swift.Double, Swift.Double) -> LuxConsumer.LuxEvent",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxEvent",
+                        "printedName": "LuxConsumer.LuxEvent",
+                        "usr": "s:11LuxConsumer0A5EventO"
+                      },
+                      {
+                        "kind": "TypeNominal",
+                        "name": "Tuple",
+                        "printedName": "(sequence: Swift.UInt64, currentTime: Swift.Double, duration: Swift.Double)",
+                        "children": [
+                          {
+                            "kind": "TypeNominal",
+                            "name": "UInt64",
+                            "printedName": "Swift.UInt64",
+                            "usr": "s:s6UInt64V"
+                          },
+                          {
+                            "kind": "TypeNominal",
+                            "name": "Double",
+                            "printedName": "Swift.Double",
+                            "usr": "s:Sd"
+                          },
+                          {
+                            "kind": "TypeNominal",
+                            "name": "Double",
+                            "printedName": "Swift.Double",
+                            "usr": "s:Sd"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Metatype",
+                    "printedName": "LuxConsumer.LuxEvent.Type",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxEvent",
+                        "printedName": "LuxConsumer.LuxEvent",
+                        "usr": "s:11LuxConsumer0A5EventO"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "declKind": "EnumElement",
+            "usr": "s:11LuxConsumer0A5EventO14loadedMetadatayACs6UInt64V_S2dtcACmF",
+            "mangledName": "$s11LuxConsumer0A5EventO14loadedMetadatayACs6UInt64V_S2dtcACmF",
+            "moduleName": "LuxConsumer"
+          },
+          {
+            "kind": "Var",
+            "name": "loadedData",
+            "printedName": "loadedData",
+            "children": [
+              {
+                "kind": "TypeFunc",
+                "name": "Function",
+                "printedName": "(LuxConsumer.LuxEvent.Type) -> (Swift.UInt64, Swift.Double, Swift.Double) -> LuxConsumer.LuxEvent",
+                "children": [
+                  {
+                    "kind": "TypeFunc",
+                    "name": "Function",
+                    "printedName": "(Swift.UInt64, Swift.Double, Swift.Double) -> LuxConsumer.LuxEvent",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxEvent",
+                        "printedName": "LuxConsumer.LuxEvent",
+                        "usr": "s:11LuxConsumer0A5EventO"
+                      },
+                      {
+                        "kind": "TypeNominal",
+                        "name": "Tuple",
+                        "printedName": "(sequence: Swift.UInt64, currentTime: Swift.Double, duration: Swift.Double)",
+                        "children": [
+                          {
+                            "kind": "TypeNominal",
+                            "name": "UInt64",
+                            "printedName": "Swift.UInt64",
+                            "usr": "s:s6UInt64V"
+                          },
+                          {
+                            "kind": "TypeNominal",
+                            "name": "Double",
+                            "printedName": "Swift.Double",
+                            "usr": "s:Sd"
+                          },
+                          {
+                            "kind": "TypeNominal",
+                            "name": "Double",
+                            "printedName": "Swift.Double",
+                            "usr": "s:Sd"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Metatype",
+                    "printedName": "LuxConsumer.LuxEvent.Type",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxEvent",
+                        "printedName": "LuxConsumer.LuxEvent",
+                        "usr": "s:11LuxConsumer0A5EventO"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "declKind": "EnumElement",
+            "usr": "s:11LuxConsumer0A5EventO10loadedDatayACs6UInt64V_S2dtcACmF",
+            "mangledName": "$s11LuxConsumer0A5EventO10loadedDatayACs6UInt64V_S2dtcACmF",
+            "moduleName": "LuxConsumer"
+          },
+          {
+            "kind": "Var",
+            "name": "canPlay",
+            "printedName": "canPlay",
+            "children": [
+              {
+                "kind": "TypeFunc",
+                "name": "Function",
+                "printedName": "(LuxConsumer.LuxEvent.Type) -> (Swift.UInt64, Swift.Double, Swift.Double) -> LuxConsumer.LuxEvent",
+                "children": [
+                  {
+                    "kind": "TypeFunc",
+                    "name": "Function",
+                    "printedName": "(Swift.UInt64, Swift.Double, Swift.Double) -> LuxConsumer.LuxEvent",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxEvent",
+                        "printedName": "LuxConsumer.LuxEvent",
+                        "usr": "s:11LuxConsumer0A5EventO"
+                      },
+                      {
+                        "kind": "TypeNominal",
+                        "name": "Tuple",
+                        "printedName": "(sequence: Swift.UInt64, currentTime: Swift.Double, duration: Swift.Double)",
+                        "children": [
+                          {
+                            "kind": "TypeNominal",
+                            "name": "UInt64",
+                            "printedName": "Swift.UInt64",
+                            "usr": "s:s6UInt64V"
+                          },
+                          {
+                            "kind": "TypeNominal",
+                            "name": "Double",
+                            "printedName": "Swift.Double",
+                            "usr": "s:Sd"
+                          },
+                          {
+                            "kind": "TypeNominal",
+                            "name": "Double",
+                            "printedName": "Swift.Double",
+                            "usr": "s:Sd"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Metatype",
+                    "printedName": "LuxConsumer.LuxEvent.Type",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxEvent",
+                        "printedName": "LuxConsumer.LuxEvent",
+                        "usr": "s:11LuxConsumer0A5EventO"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "declKind": "EnumElement",
+            "usr": "s:11LuxConsumer0A5EventO7canPlayyACs6UInt64V_S2dtcACmF",
+            "mangledName": "$s11LuxConsumer0A5EventO7canPlayyACs6UInt64V_S2dtcACmF",
+            "moduleName": "LuxConsumer"
+          },
+          {
+            "kind": "Var",
+            "name": "canPlayThrough",
+            "printedName": "canPlayThrough",
+            "children": [
+              {
+                "kind": "TypeFunc",
+                "name": "Function",
+                "printedName": "(LuxConsumer.LuxEvent.Type) -> (Swift.UInt64, Swift.Double, Swift.Double) -> LuxConsumer.LuxEvent",
+                "children": [
+                  {
+                    "kind": "TypeFunc",
+                    "name": "Function",
+                    "printedName": "(Swift.UInt64, Swift.Double, Swift.Double) -> LuxConsumer.LuxEvent",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxEvent",
+                        "printedName": "LuxConsumer.LuxEvent",
+                        "usr": "s:11LuxConsumer0A5EventO"
+                      },
+                      {
+                        "kind": "TypeNominal",
+                        "name": "Tuple",
+                        "printedName": "(sequence: Swift.UInt64, currentTime: Swift.Double, duration: Swift.Double)",
+                        "children": [
+                          {
+                            "kind": "TypeNominal",
+                            "name": "UInt64",
+                            "printedName": "Swift.UInt64",
+                            "usr": "s:s6UInt64V"
+                          },
+                          {
+                            "kind": "TypeNominal",
+                            "name": "Double",
+                            "printedName": "Swift.Double",
+                            "usr": "s:Sd"
+                          },
+                          {
+                            "kind": "TypeNominal",
+                            "name": "Double",
+                            "printedName": "Swift.Double",
+                            "usr": "s:Sd"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Metatype",
+                    "printedName": "LuxConsumer.LuxEvent.Type",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxEvent",
+                        "printedName": "LuxConsumer.LuxEvent",
+                        "usr": "s:11LuxConsumer0A5EventO"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "declKind": "EnumElement",
+            "usr": "s:11LuxConsumer0A5EventO14canPlayThroughyACs6UInt64V_S2dtcACmF",
+            "mangledName": "$s11LuxConsumer0A5EventO14canPlayThroughyACs6UInt64V_S2dtcACmF",
+            "moduleName": "LuxConsumer"
+          },
+          {
+            "kind": "Var",
+            "name": "playing",
+            "printedName": "playing",
+            "children": [
+              {
+                "kind": "TypeFunc",
+                "name": "Function",
+                "printedName": "(LuxConsumer.LuxEvent.Type) -> (Swift.UInt64, Swift.Double, Swift.Double) -> LuxConsumer.LuxEvent",
+                "children": [
+                  {
+                    "kind": "TypeFunc",
+                    "name": "Function",
+                    "printedName": "(Swift.UInt64, Swift.Double, Swift.Double) -> LuxConsumer.LuxEvent",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxEvent",
+                        "printedName": "LuxConsumer.LuxEvent",
+                        "usr": "s:11LuxConsumer0A5EventO"
+                      },
+                      {
+                        "kind": "TypeNominal",
+                        "name": "Tuple",
+                        "printedName": "(sequence: Swift.UInt64, currentTime: Swift.Double, duration: Swift.Double)",
+                        "children": [
+                          {
+                            "kind": "TypeNominal",
+                            "name": "UInt64",
+                            "printedName": "Swift.UInt64",
+                            "usr": "s:s6UInt64V"
+                          },
+                          {
+                            "kind": "TypeNominal",
+                            "name": "Double",
+                            "printedName": "Swift.Double",
+                            "usr": "s:Sd"
+                          },
+                          {
+                            "kind": "TypeNominal",
+                            "name": "Double",
+                            "printedName": "Swift.Double",
+                            "usr": "s:Sd"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Metatype",
+                    "printedName": "LuxConsumer.LuxEvent.Type",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxEvent",
+                        "printedName": "LuxConsumer.LuxEvent",
+                        "usr": "s:11LuxConsumer0A5EventO"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "declKind": "EnumElement",
+            "usr": "s:11LuxConsumer0A5EventO7playingyACs6UInt64V_S2dtcACmF",
+            "mangledName": "$s11LuxConsumer0A5EventO7playingyACs6UInt64V_S2dtcACmF",
+            "moduleName": "LuxConsumer"
+          },
+          {
+            "kind": "Var",
+            "name": "waiting",
+            "printedName": "waiting",
+            "children": [
+              {
+                "kind": "TypeFunc",
+                "name": "Function",
+                "printedName": "(LuxConsumer.LuxEvent.Type) -> (Swift.UInt64, Swift.Double, Swift.Double) -> LuxConsumer.LuxEvent",
+                "children": [
+                  {
+                    "kind": "TypeFunc",
+                    "name": "Function",
+                    "printedName": "(Swift.UInt64, Swift.Double, Swift.Double) -> LuxConsumer.LuxEvent",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxEvent",
+                        "printedName": "LuxConsumer.LuxEvent",
+                        "usr": "s:11LuxConsumer0A5EventO"
+                      },
+                      {
+                        "kind": "TypeNominal",
+                        "name": "Tuple",
+                        "printedName": "(sequence: Swift.UInt64, currentTime: Swift.Double, duration: Swift.Double)",
+                        "children": [
+                          {
+                            "kind": "TypeNominal",
+                            "name": "UInt64",
+                            "printedName": "Swift.UInt64",
+                            "usr": "s:s6UInt64V"
+                          },
+                          {
+                            "kind": "TypeNominal",
+                            "name": "Double",
+                            "printedName": "Swift.Double",
+                            "usr": "s:Sd"
+                          },
+                          {
+                            "kind": "TypeNominal",
+                            "name": "Double",
+                            "printedName": "Swift.Double",
+                            "usr": "s:Sd"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Metatype",
+                    "printedName": "LuxConsumer.LuxEvent.Type",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxEvent",
+                        "printedName": "LuxConsumer.LuxEvent",
+                        "usr": "s:11LuxConsumer0A5EventO"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "declKind": "EnumElement",
+            "usr": "s:11LuxConsumer0A5EventO7waitingyACs6UInt64V_S2dtcACmF",
+            "mangledName": "$s11LuxConsumer0A5EventO7waitingyACs6UInt64V_S2dtcACmF",
+            "moduleName": "LuxConsumer"
+          },
+          {
+            "kind": "Var",
+            "name": "seeking",
+            "printedName": "seeking",
+            "children": [
+              {
+                "kind": "TypeFunc",
+                "name": "Function",
+                "printedName": "(LuxConsumer.LuxEvent.Type) -> (Swift.UInt64, Swift.Double, Swift.Double) -> LuxConsumer.LuxEvent",
+                "children": [
+                  {
+                    "kind": "TypeFunc",
+                    "name": "Function",
+                    "printedName": "(Swift.UInt64, Swift.Double, Swift.Double) -> LuxConsumer.LuxEvent",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxEvent",
+                        "printedName": "LuxConsumer.LuxEvent",
+                        "usr": "s:11LuxConsumer0A5EventO"
+                      },
+                      {
+                        "kind": "TypeNominal",
+                        "name": "Tuple",
+                        "printedName": "(sequence: Swift.UInt64, currentTime: Swift.Double, duration: Swift.Double)",
+                        "children": [
+                          {
+                            "kind": "TypeNominal",
+                            "name": "UInt64",
+                            "printedName": "Swift.UInt64",
+                            "usr": "s:s6UInt64V"
+                          },
+                          {
+                            "kind": "TypeNominal",
+                            "name": "Double",
+                            "printedName": "Swift.Double",
+                            "usr": "s:Sd"
+                          },
+                          {
+                            "kind": "TypeNominal",
+                            "name": "Double",
+                            "printedName": "Swift.Double",
+                            "usr": "s:Sd"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Metatype",
+                    "printedName": "LuxConsumer.LuxEvent.Type",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxEvent",
+                        "printedName": "LuxConsumer.LuxEvent",
+                        "usr": "s:11LuxConsumer0A5EventO"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "declKind": "EnumElement",
+            "usr": "s:11LuxConsumer0A5EventO7seekingyACs6UInt64V_S2dtcACmF",
+            "mangledName": "$s11LuxConsumer0A5EventO7seekingyACs6UInt64V_S2dtcACmF",
+            "moduleName": "LuxConsumer"
+          },
+          {
+            "kind": "Var",
+            "name": "seeked",
+            "printedName": "seeked",
+            "children": [
+              {
+                "kind": "TypeFunc",
+                "name": "Function",
+                "printedName": "(LuxConsumer.LuxEvent.Type) -> (Swift.UInt64, Swift.Double, Swift.Double) -> LuxConsumer.LuxEvent",
+                "children": [
+                  {
+                    "kind": "TypeFunc",
+                    "name": "Function",
+                    "printedName": "(Swift.UInt64, Swift.Double, Swift.Double) -> LuxConsumer.LuxEvent",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxEvent",
+                        "printedName": "LuxConsumer.LuxEvent",
+                        "usr": "s:11LuxConsumer0A5EventO"
+                      },
+                      {
+                        "kind": "TypeNominal",
+                        "name": "Tuple",
+                        "printedName": "(sequence: Swift.UInt64, currentTime: Swift.Double, duration: Swift.Double)",
+                        "children": [
+                          {
+                            "kind": "TypeNominal",
+                            "name": "UInt64",
+                            "printedName": "Swift.UInt64",
+                            "usr": "s:s6UInt64V"
+                          },
+                          {
+                            "kind": "TypeNominal",
+                            "name": "Double",
+                            "printedName": "Swift.Double",
+                            "usr": "s:Sd"
+                          },
+                          {
+                            "kind": "TypeNominal",
+                            "name": "Double",
+                            "printedName": "Swift.Double",
+                            "usr": "s:Sd"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Metatype",
+                    "printedName": "LuxConsumer.LuxEvent.Type",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxEvent",
+                        "printedName": "LuxConsumer.LuxEvent",
+                        "usr": "s:11LuxConsumer0A5EventO"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "declKind": "EnumElement",
+            "usr": "s:11LuxConsumer0A5EventO6seekedyACs6UInt64V_S2dtcACmF",
+            "mangledName": "$s11LuxConsumer0A5EventO6seekedyACs6UInt64V_S2dtcACmF",
+            "moduleName": "LuxConsumer"
+          },
+          {
+            "kind": "Var",
+            "name": "ended",
+            "printedName": "ended",
+            "children": [
+              {
+                "kind": "TypeFunc",
+                "name": "Function",
+                "printedName": "(LuxConsumer.LuxEvent.Type) -> (Swift.UInt64, Swift.Double, Swift.Double) -> LuxConsumer.LuxEvent",
+                "children": [
+                  {
+                    "kind": "TypeFunc",
+                    "name": "Function",
+                    "printedName": "(Swift.UInt64, Swift.Double, Swift.Double) -> LuxConsumer.LuxEvent",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxEvent",
+                        "printedName": "LuxConsumer.LuxEvent",
+                        "usr": "s:11LuxConsumer0A5EventO"
+                      },
+                      {
+                        "kind": "TypeNominal",
+                        "name": "Tuple",
+                        "printedName": "(sequence: Swift.UInt64, currentTime: Swift.Double, duration: Swift.Double)",
+                        "children": [
+                          {
+                            "kind": "TypeNominal",
+                            "name": "UInt64",
+                            "printedName": "Swift.UInt64",
+                            "usr": "s:s6UInt64V"
+                          },
+                          {
+                            "kind": "TypeNominal",
+                            "name": "Double",
+                            "printedName": "Swift.Double",
+                            "usr": "s:Sd"
+                          },
+                          {
+                            "kind": "TypeNominal",
+                            "name": "Double",
+                            "printedName": "Swift.Double",
+                            "usr": "s:Sd"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Metatype",
+                    "printedName": "LuxConsumer.LuxEvent.Type",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxEvent",
+                        "printedName": "LuxConsumer.LuxEvent",
+                        "usr": "s:11LuxConsumer0A5EventO"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "declKind": "EnumElement",
+            "usr": "s:11LuxConsumer0A5EventO5endedyACs6UInt64V_S2dtcACmF",
+            "mangledName": "$s11LuxConsumer0A5EventO5endedyACs6UInt64V_S2dtcACmF",
+            "moduleName": "LuxConsumer"
+          },
+          {
+            "kind": "Var",
+            "name": "durationChange",
+            "printedName": "durationChange",
+            "children": [
+              {
+                "kind": "TypeFunc",
+                "name": "Function",
+                "printedName": "(LuxConsumer.LuxEvent.Type) -> (Swift.UInt64, Swift.Double, Swift.Double) -> LuxConsumer.LuxEvent",
+                "children": [
+                  {
+                    "kind": "TypeFunc",
+                    "name": "Function",
+                    "printedName": "(Swift.UInt64, Swift.Double, Swift.Double) -> LuxConsumer.LuxEvent",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxEvent",
+                        "printedName": "LuxConsumer.LuxEvent",
+                        "usr": "s:11LuxConsumer0A5EventO"
+                      },
+                      {
+                        "kind": "TypeNominal",
+                        "name": "Tuple",
+                        "printedName": "(sequence: Swift.UInt64, currentTime: Swift.Double, duration: Swift.Double)",
+                        "children": [
+                          {
+                            "kind": "TypeNominal",
+                            "name": "UInt64",
+                            "printedName": "Swift.UInt64",
+                            "usr": "s:s6UInt64V"
+                          },
+                          {
+                            "kind": "TypeNominal",
+                            "name": "Double",
+                            "printedName": "Swift.Double",
+                            "usr": "s:Sd"
+                          },
+                          {
+                            "kind": "TypeNominal",
+                            "name": "Double",
+                            "printedName": "Swift.Double",
+                            "usr": "s:Sd"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Metatype",
+                    "printedName": "LuxConsumer.LuxEvent.Type",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxEvent",
+                        "printedName": "LuxConsumer.LuxEvent",
+                        "usr": "s:11LuxConsumer0A5EventO"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "declKind": "EnumElement",
+            "usr": "s:11LuxConsumer0A5EventO14durationChangeyACs6UInt64V_S2dtcACmF",
+            "mangledName": "$s11LuxConsumer0A5EventO14durationChangeyACs6UInt64V_S2dtcACmF",
+            "moduleName": "LuxConsumer"
+          },
+          {
+            "kind": "Var",
+            "name": "timeUpdate",
+            "printedName": "timeUpdate",
+            "children": [
+              {
+                "kind": "TypeFunc",
+                "name": "Function",
+                "printedName": "(LuxConsumer.LuxEvent.Type) -> (Swift.UInt64, Swift.Double, Swift.Double) -> LuxConsumer.LuxEvent",
+                "children": [
+                  {
+                    "kind": "TypeFunc",
+                    "name": "Function",
+                    "printedName": "(Swift.UInt64, Swift.Double, Swift.Double) -> LuxConsumer.LuxEvent",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxEvent",
+                        "printedName": "LuxConsumer.LuxEvent",
+                        "usr": "s:11LuxConsumer0A5EventO"
+                      },
+                      {
+                        "kind": "TypeNominal",
+                        "name": "Tuple",
+                        "printedName": "(sequence: Swift.UInt64, currentTime: Swift.Double, duration: Swift.Double)",
+                        "children": [
+                          {
+                            "kind": "TypeNominal",
+                            "name": "UInt64",
+                            "printedName": "Swift.UInt64",
+                            "usr": "s:s6UInt64V"
+                          },
+                          {
+                            "kind": "TypeNominal",
+                            "name": "Double",
+                            "printedName": "Swift.Double",
+                            "usr": "s:Sd"
+                          },
+                          {
+                            "kind": "TypeNominal",
+                            "name": "Double",
+                            "printedName": "Swift.Double",
+                            "usr": "s:Sd"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Metatype",
+                    "printedName": "LuxConsumer.LuxEvent.Type",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxEvent",
+                        "printedName": "LuxConsumer.LuxEvent",
+                        "usr": "s:11LuxConsumer0A5EventO"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "declKind": "EnumElement",
+            "usr": "s:11LuxConsumer0A5EventO10timeUpdateyACs6UInt64V_S2dtcACmF",
+            "mangledName": "$s11LuxConsumer0A5EventO10timeUpdateyACs6UInt64V_S2dtcACmF",
+            "moduleName": "LuxConsumer"
+          },
+          {
+            "kind": "Var",
+            "name": "play",
+            "printedName": "play",
+            "children": [
+              {
+                "kind": "TypeFunc",
+                "name": "Function",
+                "printedName": "(LuxConsumer.LuxEvent.Type) -> (Swift.UInt64, Swift.Double, Swift.Double) -> LuxConsumer.LuxEvent",
+                "children": [
+                  {
+                    "kind": "TypeFunc",
+                    "name": "Function",
+                    "printedName": "(Swift.UInt64, Swift.Double, Swift.Double) -> LuxConsumer.LuxEvent",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxEvent",
+                        "printedName": "LuxConsumer.LuxEvent",
+                        "usr": "s:11LuxConsumer0A5EventO"
+                      },
+                      {
+                        "kind": "TypeNominal",
+                        "name": "Tuple",
+                        "printedName": "(sequence: Swift.UInt64, currentTime: Swift.Double, duration: Swift.Double)",
+                        "children": [
+                          {
+                            "kind": "TypeNominal",
+                            "name": "UInt64",
+                            "printedName": "Swift.UInt64",
+                            "usr": "s:s6UInt64V"
+                          },
+                          {
+                            "kind": "TypeNominal",
+                            "name": "Double",
+                            "printedName": "Swift.Double",
+                            "usr": "s:Sd"
+                          },
+                          {
+                            "kind": "TypeNominal",
+                            "name": "Double",
+                            "printedName": "Swift.Double",
+                            "usr": "s:Sd"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Metatype",
+                    "printedName": "LuxConsumer.LuxEvent.Type",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxEvent",
+                        "printedName": "LuxConsumer.LuxEvent",
+                        "usr": "s:11LuxConsumer0A5EventO"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "declKind": "EnumElement",
+            "usr": "s:11LuxConsumer0A5EventO4playyACs6UInt64V_S2dtcACmF",
+            "mangledName": "$s11LuxConsumer0A5EventO4playyACs6UInt64V_S2dtcACmF",
+            "moduleName": "LuxConsumer"
+          },
+          {
+            "kind": "Var",
+            "name": "pause",
+            "printedName": "pause",
+            "children": [
+              {
+                "kind": "TypeFunc",
+                "name": "Function",
+                "printedName": "(LuxConsumer.LuxEvent.Type) -> (Swift.UInt64, Swift.Double, Swift.Double) -> LuxConsumer.LuxEvent",
+                "children": [
+                  {
+                    "kind": "TypeFunc",
+                    "name": "Function",
+                    "printedName": "(Swift.UInt64, Swift.Double, Swift.Double) -> LuxConsumer.LuxEvent",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxEvent",
+                        "printedName": "LuxConsumer.LuxEvent",
+                        "usr": "s:11LuxConsumer0A5EventO"
+                      },
+                      {
+                        "kind": "TypeNominal",
+                        "name": "Tuple",
+                        "printedName": "(sequence: Swift.UInt64, currentTime: Swift.Double, duration: Swift.Double)",
+                        "children": [
+                          {
+                            "kind": "TypeNominal",
+                            "name": "UInt64",
+                            "printedName": "Swift.UInt64",
+                            "usr": "s:s6UInt64V"
+                          },
+                          {
+                            "kind": "TypeNominal",
+                            "name": "Double",
+                            "printedName": "Swift.Double",
+                            "usr": "s:Sd"
+                          },
+                          {
+                            "kind": "TypeNominal",
+                            "name": "Double",
+                            "printedName": "Swift.Double",
+                            "usr": "s:Sd"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Metatype",
+                    "printedName": "LuxConsumer.LuxEvent.Type",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxEvent",
+                        "printedName": "LuxConsumer.LuxEvent",
+                        "usr": "s:11LuxConsumer0A5EventO"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "declKind": "EnumElement",
+            "usr": "s:11LuxConsumer0A5EventO5pauseyACs6UInt64V_S2dtcACmF",
+            "mangledName": "$s11LuxConsumer0A5EventO5pauseyACs6UInt64V_S2dtcACmF",
+            "moduleName": "LuxConsumer"
+          },
+          {
+            "kind": "Var",
+            "name": "rateChange",
+            "printedName": "rateChange",
+            "children": [
+              {
+                "kind": "TypeFunc",
+                "name": "Function",
+                "printedName": "(LuxConsumer.LuxEvent.Type) -> (Swift.UInt64, Swift.Double, Swift.Double) -> LuxConsumer.LuxEvent",
+                "children": [
+                  {
+                    "kind": "TypeFunc",
+                    "name": "Function",
+                    "printedName": "(Swift.UInt64, Swift.Double, Swift.Double) -> LuxConsumer.LuxEvent",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxEvent",
+                        "printedName": "LuxConsumer.LuxEvent",
+                        "usr": "s:11LuxConsumer0A5EventO"
+                      },
+                      {
+                        "kind": "TypeNominal",
+                        "name": "Tuple",
+                        "printedName": "(sequence: Swift.UInt64, currentTime: Swift.Double, duration: Swift.Double)",
+                        "children": [
+                          {
+                            "kind": "TypeNominal",
+                            "name": "UInt64",
+                            "printedName": "Swift.UInt64",
+                            "usr": "s:s6UInt64V"
+                          },
+                          {
+                            "kind": "TypeNominal",
+                            "name": "Double",
+                            "printedName": "Swift.Double",
+                            "usr": "s:Sd"
+                          },
+                          {
+                            "kind": "TypeNominal",
+                            "name": "Double",
+                            "printedName": "Swift.Double",
+                            "usr": "s:Sd"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Metatype",
+                    "printedName": "LuxConsumer.LuxEvent.Type",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxEvent",
+                        "printedName": "LuxConsumer.LuxEvent",
+                        "usr": "s:11LuxConsumer0A5EventO"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "declKind": "EnumElement",
+            "usr": "s:11LuxConsumer0A5EventO10rateChangeyACs6UInt64V_S2dtcACmF",
+            "mangledName": "$s11LuxConsumer0A5EventO10rateChangeyACs6UInt64V_S2dtcACmF",
+            "moduleName": "LuxConsumer"
+          },
+          {
+            "kind": "Var",
+            "name": "resize",
+            "printedName": "resize",
+            "children": [
+              {
+                "kind": "TypeFunc",
+                "name": "Function",
+                "printedName": "(LuxConsumer.LuxEvent.Type) -> (Swift.UInt64, Swift.Double, Swift.Double) -> LuxConsumer.LuxEvent",
+                "children": [
+                  {
+                    "kind": "TypeFunc",
+                    "name": "Function",
+                    "printedName": "(Swift.UInt64, Swift.Double, Swift.Double) -> LuxConsumer.LuxEvent",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxEvent",
+                        "printedName": "LuxConsumer.LuxEvent",
+                        "usr": "s:11LuxConsumer0A5EventO"
+                      },
+                      {
+                        "kind": "TypeNominal",
+                        "name": "Tuple",
+                        "printedName": "(sequence: Swift.UInt64, currentTime: Swift.Double, duration: Swift.Double)",
+                        "children": [
+                          {
+                            "kind": "TypeNominal",
+                            "name": "UInt64",
+                            "printedName": "Swift.UInt64",
+                            "usr": "s:s6UInt64V"
+                          },
+                          {
+                            "kind": "TypeNominal",
+                            "name": "Double",
+                            "printedName": "Swift.Double",
+                            "usr": "s:Sd"
+                          },
+                          {
+                            "kind": "TypeNominal",
+                            "name": "Double",
+                            "printedName": "Swift.Double",
+                            "usr": "s:Sd"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Metatype",
+                    "printedName": "LuxConsumer.LuxEvent.Type",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxEvent",
+                        "printedName": "LuxConsumer.LuxEvent",
+                        "usr": "s:11LuxConsumer0A5EventO"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "declKind": "EnumElement",
+            "usr": "s:11LuxConsumer0A5EventO6resizeyACs6UInt64V_S2dtcACmF",
+            "mangledName": "$s11LuxConsumer0A5EventO6resizeyACs6UInt64V_S2dtcACmF",
+            "moduleName": "LuxConsumer"
+          },
+          {
+            "kind": "Var",
+            "name": "volumeChange",
+            "printedName": "volumeChange",
+            "children": [
+              {
+                "kind": "TypeFunc",
+                "name": "Function",
+                "printedName": "(LuxConsumer.LuxEvent.Type) -> (Swift.UInt64, Swift.Double, Swift.Double) -> LuxConsumer.LuxEvent",
+                "children": [
+                  {
+                    "kind": "TypeFunc",
+                    "name": "Function",
+                    "printedName": "(Swift.UInt64, Swift.Double, Swift.Double) -> LuxConsumer.LuxEvent",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxEvent",
+                        "printedName": "LuxConsumer.LuxEvent",
+                        "usr": "s:11LuxConsumer0A5EventO"
+                      },
+                      {
+                        "kind": "TypeNominal",
+                        "name": "Tuple",
+                        "printedName": "(sequence: Swift.UInt64, currentTime: Swift.Double, duration: Swift.Double)",
+                        "children": [
+                          {
+                            "kind": "TypeNominal",
+                            "name": "UInt64",
+                            "printedName": "Swift.UInt64",
+                            "usr": "s:s6UInt64V"
+                          },
+                          {
+                            "kind": "TypeNominal",
+                            "name": "Double",
+                            "printedName": "Swift.Double",
+                            "usr": "s:Sd"
+                          },
+                          {
+                            "kind": "TypeNominal",
+                            "name": "Double",
+                            "printedName": "Swift.Double",
+                            "usr": "s:Sd"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Metatype",
+                    "printedName": "LuxConsumer.LuxEvent.Type",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxEvent",
+                        "printedName": "LuxConsumer.LuxEvent",
+                        "usr": "s:11LuxConsumer0A5EventO"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "declKind": "EnumElement",
+            "usr": "s:11LuxConsumer0A5EventO12volumeChangeyACs6UInt64V_S2dtcACmF",
+            "mangledName": "$s11LuxConsumer0A5EventO12volumeChangeyACs6UInt64V_S2dtcACmF",
+            "moduleName": "LuxConsumer"
+          },
+          {
+            "kind": "Var",
+            "name": "warning",
+            "printedName": "warning",
+            "children": [
+              {
+                "kind": "TypeFunc",
+                "name": "Function",
+                "printedName": "(LuxConsumer.LuxEvent.Type) -> (Swift.UInt64, Swift.Double, Swift.Double) -> LuxConsumer.LuxEvent",
+                "children": [
+                  {
+                    "kind": "TypeFunc",
+                    "name": "Function",
+                    "printedName": "(Swift.UInt64, Swift.Double, Swift.Double) -> LuxConsumer.LuxEvent",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxEvent",
+                        "printedName": "LuxConsumer.LuxEvent",
+                        "usr": "s:11LuxConsumer0A5EventO"
+                      },
+                      {
+                        "kind": "TypeNominal",
+                        "name": "Tuple",
+                        "printedName": "(sequence: Swift.UInt64, currentTime: Swift.Double, duration: Swift.Double)",
+                        "children": [
+                          {
+                            "kind": "TypeNominal",
+                            "name": "UInt64",
+                            "printedName": "Swift.UInt64",
+                            "usr": "s:s6UInt64V"
+                          },
+                          {
+                            "kind": "TypeNominal",
+                            "name": "Double",
+                            "printedName": "Swift.Double",
+                            "usr": "s:Sd"
+                          },
+                          {
+                            "kind": "TypeNominal",
+                            "name": "Double",
+                            "printedName": "Swift.Double",
+                            "usr": "s:Sd"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Metatype",
+                    "printedName": "LuxConsumer.LuxEvent.Type",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxEvent",
+                        "printedName": "LuxConsumer.LuxEvent",
+                        "usr": "s:11LuxConsumer0A5EventO"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "declKind": "EnumElement",
+            "usr": "s:11LuxConsumer0A5EventO7warningyACs6UInt64V_S2dtcACmF",
+            "mangledName": "$s11LuxConsumer0A5EventO7warningyACs6UInt64V_S2dtcACmF",
+            "moduleName": "LuxConsumer"
+          },
+          {
+            "kind": "Function",
+            "name": "==",
+            "printedName": "==(_:_:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Bool",
+                "printedName": "Swift.Bool",
+                "usr": "s:Sb"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "LuxEvent",
+                "printedName": "LuxConsumer.LuxEvent",
+                "usr": "s:11LuxConsumer0A5EventO"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "LuxEvent",
+                "printedName": "LuxConsumer.LuxEvent",
+                "usr": "s:11LuxConsumer0A5EventO"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:11LuxConsumer0A5EventO2eeoiySbAC_ACtFZ",
+            "mangledName": "$s11LuxConsumer0A5EventO2eeoiySbAC_ACtFZ",
+            "moduleName": "LuxConsumer",
+            "static": true,
+            "implicit": true,
+            "funcSelfKind": "NonMutating"
+          }
+        ],
+        "declKind": "Enum",
+        "usr": "s:11LuxConsumer0A5EventO",
+        "mangledName": "$s11LuxConsumer0A5EventO",
+        "moduleName": "LuxConsumer",
+        "conformances": [
+          {
+            "kind": "Conformance",
+            "name": "Copyable",
+            "printedName": "Copyable",
+            "usr": "s:s8CopyableP",
+            "mangledName": "$ss8CopyableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Equatable",
+            "printedName": "Equatable",
+            "usr": "s:SQ",
+            "mangledName": "$sSQ"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Escapable",
+            "printedName": "Escapable",
+            "usr": "s:s9EscapableP",
+            "mangledName": "$ss9EscapableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Sendable",
+            "printedName": "Sendable",
+            "usr": "s:s8SendableP",
+            "mangledName": "$ss8SendableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "SendableMetatype",
+            "printedName": "SendableMetatype",
+            "usr": "s:s16SendableMetatypeP",
+            "mangledName": "$ss16SendableMetatypeP"
+          }
+        ]
+      },
+      {
+        "kind": "TypeDecl",
+        "name": "LuxPlayer",
+        "printedName": "LuxPlayer",
+        "children": [
+          {
+            "kind": "Var",
+            "name": "events",
+            "printedName": "events",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "AsyncStream",
+                "printedName": "_Concurrency.AsyncStream<LuxConsumer.LuxEvent>",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "LuxEvent",
+                    "printedName": "LuxConsumer.LuxEvent",
+                    "usr": "s:11LuxConsumer0A5EventO"
+                  }
+                ],
+                "usr": "s:ScS"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:11LuxConsumer0A6PlayerC6eventsScSyAA0A5EventOGvp",
+            "mangledName": "$s11LuxConsumer0A6PlayerC6eventsScSyAA0A5EventOGvp",
+            "moduleName": "LuxConsumer",
+            "declAttributes": [
+              "Final",
+              "Custom"
+            ],
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "AsyncStream",
+                    "printedName": "_Concurrency.AsyncStream<LuxConsumer.LuxEvent>",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxEvent",
+                        "printedName": "LuxConsumer.LuxEvent",
+                        "usr": "s:11LuxConsumer0A5EventO"
+                      }
+                    ],
+                    "usr": "s:ScS"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:11LuxConsumer0A6PlayerC6eventsScSyAA0A5EventOGvg",
+                "mangledName": "$s11LuxConsumer0A6PlayerC6eventsScSyAA0A5EventOGvg",
+                "moduleName": "LuxConsumer",
+                "declAttributes": [
+                  "Final"
+                ],
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Constructor",
+            "name": "init",
+            "printedName": "init()",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "LuxPlayer",
+                "printedName": "LuxConsumer.LuxPlayer",
+                "usr": "s:11LuxConsumer0A6PlayerC"
+              }
+            ],
+            "declKind": "Constructor",
+            "usr": "s:11LuxConsumer0A6PlayerCACyKcfc",
+            "mangledName": "$s11LuxConsumer0A6PlayerCACyKcfc",
+            "moduleName": "LuxConsumer",
+            "declAttributes": [
+              "Custom"
+            ],
+            "throwing": true,
+            "init_kind": "Designated"
+          },
+          {
+            "kind": "Function",
+            "name": "close",
+            "printedName": "close()",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Void",
+                "printedName": "()"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:11LuxConsumer0A6PlayerC5closeyyKF",
+            "mangledName": "$s11LuxConsumer0A6PlayerC5closeyyKF",
+            "moduleName": "LuxConsumer",
+            "declAttributes": [
+              "Final",
+              "Custom"
+            ],
+            "throwing": true,
+            "funcSelfKind": "NonMutating"
+          },
+          {
+            "kind": "Var",
+            "name": "source",
+            "printedName": "source",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "String",
+                "printedName": "Swift.String",
+                "usr": "s:SS"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:11LuxConsumer0A6PlayerC6sourceSSvp",
+            "mangledName": "$s11LuxConsumer0A6PlayerC6sourceSSvp",
+            "moduleName": "LuxConsumer",
+            "declAttributes": [
+              "Final",
+              "Custom"
+            ],
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "String",
+                    "printedName": "Swift.String",
+                    "usr": "s:SS"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:11LuxConsumer0A6PlayerC6sourceSSvg",
+                "mangledName": "$s11LuxConsumer0A6PlayerC6sourceSSvg",
+                "moduleName": "LuxConsumer",
+                "declAttributes": [
+                  "Final"
+                ],
+                "throwing": true,
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Function",
+            "name": "setSource",
+            "printedName": "setSource(_:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Void",
+                "printedName": "()"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "String",
+                "printedName": "Swift.String",
+                "usr": "s:SS"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:11LuxConsumer0A6PlayerC9setSourceyySSKF",
+            "mangledName": "$s11LuxConsumer0A6PlayerC9setSourceyySSKF",
+            "moduleName": "LuxConsumer",
+            "declAttributes": [
+              "Final",
+              "Custom"
+            ],
+            "throwing": true,
+            "funcSelfKind": "NonMutating"
+          },
+          {
+            "kind": "Function",
+            "name": "load",
+            "printedName": "load()",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Void",
+                "printedName": "()"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:11LuxConsumer0A6PlayerC4loadyyKF",
+            "mangledName": "$s11LuxConsumer0A6PlayerC4loadyyKF",
+            "moduleName": "LuxConsumer",
+            "declAttributes": [
+              "Final",
+              "Custom"
+            ],
+            "throwing": true,
+            "funcSelfKind": "NonMutating"
+          },
+          {
+            "kind": "Function",
+            "name": "play",
+            "printedName": "play()",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Void",
+                "printedName": "()"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:11LuxConsumer0A6PlayerC4playyyKF",
+            "mangledName": "$s11LuxConsumer0A6PlayerC4playyyKF",
+            "moduleName": "LuxConsumer",
+            "declAttributes": [
+              "Final",
+              "Custom"
+            ],
+            "throwing": true,
+            "funcSelfKind": "NonMutating"
+          },
+          {
+            "kind": "Function",
+            "name": "pause",
+            "printedName": "pause()",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Void",
+                "printedName": "()"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:11LuxConsumer0A6PlayerC5pauseyyKF",
+            "mangledName": "$s11LuxConsumer0A6PlayerC5pauseyyKF",
+            "moduleName": "LuxConsumer",
+            "declAttributes": [
+              "Final",
+              "Custom"
+            ],
+            "throwing": true,
+            "funcSelfKind": "NonMutating"
+          },
+          {
+            "kind": "Function",
+            "name": "fastSeek",
+            "printedName": "fastSeek(to:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Void",
+                "printedName": "()"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "Double",
+                "printedName": "Swift.Double",
+                "usr": "s:Sd"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:11LuxConsumer0A6PlayerC8fastSeek2toySd_tKF",
+            "mangledName": "$s11LuxConsumer0A6PlayerC8fastSeek2toySd_tKF",
+            "moduleName": "LuxConsumer",
+            "declAttributes": [
+              "Final",
+              "Custom"
+            ],
+            "throwing": true,
+            "funcSelfKind": "NonMutating"
+          },
+          {
+            "kind": "Function",
+            "name": "canPlayType",
+            "printedName": "canPlayType(_:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "LuxCanPlayTypeResult",
+                "printedName": "LuxConsumer.LuxCanPlayTypeResult",
+                "usr": "s:11LuxConsumer0A17CanPlayTypeResultO"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "String",
+                "printedName": "Swift.String",
+                "usr": "s:SS"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:11LuxConsumer0A6PlayerC11canPlayTypeyAA0a3CaneF6ResultOSSKF",
+            "mangledName": "$s11LuxConsumer0A6PlayerC11canPlayTypeyAA0a3CaneF6ResultOSSKF",
+            "moduleName": "LuxConsumer",
+            "declAttributes": [
+              "Final",
+              "Custom"
+            ],
+            "throwing": true,
+            "funcSelfKind": "NonMutating"
+          },
+          {
+            "kind": "Var",
+            "name": "isPaused",
+            "printedName": "isPaused",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Bool",
+                "printedName": "Swift.Bool",
+                "usr": "s:Sb"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:11LuxConsumer0A6PlayerC8isPausedSbvp",
+            "mangledName": "$s11LuxConsumer0A6PlayerC8isPausedSbvp",
+            "moduleName": "LuxConsumer",
+            "declAttributes": [
+              "Final",
+              "Custom"
+            ],
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Bool",
+                    "printedName": "Swift.Bool",
+                    "usr": "s:Sb"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:11LuxConsumer0A6PlayerC8isPausedSbvg",
+                "mangledName": "$s11LuxConsumer0A6PlayerC8isPausedSbvg",
+                "moduleName": "LuxConsumer",
+                "declAttributes": [
+                  "Final"
+                ],
+                "throwing": true,
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Var",
+            "name": "hasEnded",
+            "printedName": "hasEnded",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Bool",
+                "printedName": "Swift.Bool",
+                "usr": "s:Sb"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:11LuxConsumer0A6PlayerC8hasEndedSbvp",
+            "mangledName": "$s11LuxConsumer0A6PlayerC8hasEndedSbvp",
+            "moduleName": "LuxConsumer",
+            "declAttributes": [
+              "Final",
+              "Custom"
+            ],
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Bool",
+                    "printedName": "Swift.Bool",
+                    "usr": "s:Sb"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:11LuxConsumer0A6PlayerC8hasEndedSbvg",
+                "mangledName": "$s11LuxConsumer0A6PlayerC8hasEndedSbvg",
+                "moduleName": "LuxConsumer",
+                "declAttributes": [
+                  "Final"
+                ],
+                "throwing": true,
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Var",
+            "name": "autoplay",
+            "printedName": "autoplay",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Bool",
+                "printedName": "Swift.Bool",
+                "usr": "s:Sb"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:11LuxConsumer0A6PlayerC8autoplaySbvp",
+            "mangledName": "$s11LuxConsumer0A6PlayerC8autoplaySbvp",
+            "moduleName": "LuxConsumer",
+            "declAttributes": [
+              "Final",
+              "Custom"
+            ],
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Bool",
+                    "printedName": "Swift.Bool",
+                    "usr": "s:Sb"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:11LuxConsumer0A6PlayerC8autoplaySbvg",
+                "mangledName": "$s11LuxConsumer0A6PlayerC8autoplaySbvg",
+                "moduleName": "LuxConsumer",
+                "declAttributes": [
+                  "Final"
+                ],
+                "throwing": true,
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Function",
+            "name": "setAutoplay",
+            "printedName": "setAutoplay(_:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Void",
+                "printedName": "()"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "Bool",
+                "printedName": "Swift.Bool",
+                "usr": "s:Sb"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:11LuxConsumer0A6PlayerC11setAutoplayyySbKF",
+            "mangledName": "$s11LuxConsumer0A6PlayerC11setAutoplayyySbKF",
+            "moduleName": "LuxConsumer",
+            "declAttributes": [
+              "Final",
+              "Custom"
+            ],
+            "throwing": true,
+            "funcSelfKind": "NonMutating"
+          },
+          {
+            "kind": "Var",
+            "name": "loop",
+            "printedName": "loop",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Bool",
+                "printedName": "Swift.Bool",
+                "usr": "s:Sb"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:11LuxConsumer0A6PlayerC4loopSbvp",
+            "mangledName": "$s11LuxConsumer0A6PlayerC4loopSbvp",
+            "moduleName": "LuxConsumer",
+            "declAttributes": [
+              "Final",
+              "Custom"
+            ],
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Bool",
+                    "printedName": "Swift.Bool",
+                    "usr": "s:Sb"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:11LuxConsumer0A6PlayerC4loopSbvg",
+                "mangledName": "$s11LuxConsumer0A6PlayerC4loopSbvg",
+                "moduleName": "LuxConsumer",
+                "declAttributes": [
+                  "Final"
+                ],
+                "throwing": true,
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Function",
+            "name": "setLoop",
+            "printedName": "setLoop(_:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Void",
+                "printedName": "()"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "Bool",
+                "printedName": "Swift.Bool",
+                "usr": "s:Sb"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:11LuxConsumer0A6PlayerC7setLoopyySbKF",
+            "mangledName": "$s11LuxConsumer0A6PlayerC7setLoopyySbKF",
+            "moduleName": "LuxConsumer",
+            "declAttributes": [
+              "Final",
+              "Custom"
+            ],
+            "throwing": true,
+            "funcSelfKind": "NonMutating"
+          },
+          {
+            "kind": "Var",
+            "name": "duration",
+            "printedName": "duration",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Double",
+                "printedName": "Swift.Double",
+                "usr": "s:Sd"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:11LuxConsumer0A6PlayerC8durationSdvp",
+            "mangledName": "$s11LuxConsumer0A6PlayerC8durationSdvp",
+            "moduleName": "LuxConsumer",
+            "declAttributes": [
+              "Final",
+              "Custom"
+            ],
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Double",
+                    "printedName": "Swift.Double",
+                    "usr": "s:Sd"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:11LuxConsumer0A6PlayerC8durationSdvg",
+                "mangledName": "$s11LuxConsumer0A6PlayerC8durationSdvg",
+                "moduleName": "LuxConsumer",
+                "declAttributes": [
+                  "Final"
+                ],
+                "throwing": true,
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Var",
+            "name": "startDate",
+            "printedName": "startDate",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Optional",
+                "printedName": "Foundation.Date?",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Date",
+                    "printedName": "Foundation.Date",
+                    "usr": "s:10Foundation4DateV"
+                  }
+                ],
+                "usr": "s:Sq"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:11LuxConsumer0A6PlayerC9startDate10Foundation0E0VSgvp",
+            "mangledName": "$s11LuxConsumer0A6PlayerC9startDate10Foundation0E0VSgvp",
+            "moduleName": "LuxConsumer",
+            "declAttributes": [
+              "Final",
+              "Custom"
+            ],
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Optional",
+                    "printedName": "Foundation.Date?",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "Date",
+                        "printedName": "Foundation.Date",
+                        "usr": "s:10Foundation4DateV"
+                      }
+                    ],
+                    "usr": "s:Sq"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:11LuxConsumer0A6PlayerC9startDate10Foundation0E0VSgvg",
+                "mangledName": "$s11LuxConsumer0A6PlayerC9startDate10Foundation0E0VSgvg",
+                "moduleName": "LuxConsumer",
+                "declAttributes": [
+                  "Final"
+                ],
+                "throwing": true,
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Function",
+            "name": "date",
+            "printedName": "date(at:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Optional",
+                "printedName": "Foundation.Date?",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Date",
+                    "printedName": "Foundation.Date",
+                    "usr": "s:10Foundation4DateV"
+                  }
+                ],
+                "usr": "s:Sq"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "Double",
+                "printedName": "Swift.Double",
+                "usr": "s:Sd"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:11LuxConsumer0A6PlayerC4date2at10Foundation4DateVSgSd_tKF",
+            "mangledName": "$s11LuxConsumer0A6PlayerC4date2at10Foundation4DateVSgSd_tKF",
+            "moduleName": "LuxConsumer",
+            "declAttributes": [
+              "Final",
+              "Custom"
+            ],
+            "throwing": true,
+            "funcSelfKind": "NonMutating"
+          },
+          {
+            "kind": "Var",
+            "name": "preload",
+            "printedName": "preload",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "LuxPreload",
+                "printedName": "LuxConsumer.LuxPreload",
+                "usr": "s:11LuxConsumer0A7PreloadO"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:11LuxConsumer0A6PlayerC7preloadAA0A7PreloadOvp",
+            "mangledName": "$s11LuxConsumer0A6PlayerC7preloadAA0A7PreloadOvp",
+            "moduleName": "LuxConsumer",
+            "declAttributes": [
+              "Final",
+              "Custom"
+            ],
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "LuxPreload",
+                    "printedName": "LuxConsumer.LuxPreload",
+                    "usr": "s:11LuxConsumer0A7PreloadO"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:11LuxConsumer0A6PlayerC7preloadAA0A7PreloadOvg",
+                "mangledName": "$s11LuxConsumer0A6PlayerC7preloadAA0A7PreloadOvg",
+                "moduleName": "LuxConsumer",
+                "declAttributes": [
+                  "Final"
+                ],
+                "throwing": true,
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Function",
+            "name": "setPreload",
+            "printedName": "setPreload(_:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Void",
+                "printedName": "()"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "LuxPreload",
+                "printedName": "LuxConsumer.LuxPreload",
+                "usr": "s:11LuxConsumer0A7PreloadO"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:11LuxConsumer0A6PlayerC10setPreloadyyAA0aE0OKF",
+            "mangledName": "$s11LuxConsumer0A6PlayerC10setPreloadyyAA0aE0OKF",
+            "moduleName": "LuxConsumer",
+            "declAttributes": [
+              "Final",
+              "Custom"
+            ],
+            "throwing": true,
+            "funcSelfKind": "NonMutating"
+          },
+          {
+            "kind": "Var",
+            "name": "defaultPlaybackRate",
+            "printedName": "defaultPlaybackRate",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Double",
+                "printedName": "Swift.Double",
+                "usr": "s:Sd"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:11LuxConsumer0A6PlayerC19defaultPlaybackRateSdvp",
+            "mangledName": "$s11LuxConsumer0A6PlayerC19defaultPlaybackRateSdvp",
+            "moduleName": "LuxConsumer",
+            "declAttributes": [
+              "Final",
+              "Custom"
+            ],
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Double",
+                    "printedName": "Swift.Double",
+                    "usr": "s:Sd"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:11LuxConsumer0A6PlayerC19defaultPlaybackRateSdvg",
+                "mangledName": "$s11LuxConsumer0A6PlayerC19defaultPlaybackRateSdvg",
+                "moduleName": "LuxConsumer",
+                "declAttributes": [
+                  "Final"
+                ],
+                "throwing": true,
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Function",
+            "name": "setDefaultPlaybackRate",
+            "printedName": "setDefaultPlaybackRate(_:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Void",
+                "printedName": "()"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "Double",
+                "printedName": "Swift.Double",
+                "usr": "s:Sd"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:11LuxConsumer0A6PlayerC22setDefaultPlaybackRateyySdKF",
+            "mangledName": "$s11LuxConsumer0A6PlayerC22setDefaultPlaybackRateyySdKF",
+            "moduleName": "LuxConsumer",
+            "declAttributes": [
+              "Final",
+              "Custom"
+            ],
+            "throwing": true,
+            "funcSelfKind": "NonMutating"
+          },
+          {
+            "kind": "Var",
+            "name": "preservesPitch",
+            "printedName": "preservesPitch",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Bool",
+                "printedName": "Swift.Bool",
+                "usr": "s:Sb"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:11LuxConsumer0A6PlayerC14preservesPitchSbvp",
+            "mangledName": "$s11LuxConsumer0A6PlayerC14preservesPitchSbvp",
+            "moduleName": "LuxConsumer",
+            "declAttributes": [
+              "Final",
+              "Custom"
+            ],
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Bool",
+                    "printedName": "Swift.Bool",
+                    "usr": "s:Sb"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:11LuxConsumer0A6PlayerC14preservesPitchSbvg",
+                "mangledName": "$s11LuxConsumer0A6PlayerC14preservesPitchSbvg",
+                "moduleName": "LuxConsumer",
+                "declAttributes": [
+                  "Final"
+                ],
+                "throwing": true,
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Function",
+            "name": "setPreservesPitch",
+            "printedName": "setPreservesPitch(_:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Void",
+                "printedName": "()"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "Bool",
+                "printedName": "Swift.Bool",
+                "usr": "s:Sb"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:11LuxConsumer0A6PlayerC17setPreservesPitchyySbKF",
+            "mangledName": "$s11LuxConsumer0A6PlayerC17setPreservesPitchyySbKF",
+            "moduleName": "LuxConsumer",
+            "declAttributes": [
+              "Final",
+              "Custom"
+            ],
+            "throwing": true,
+            "funcSelfKind": "NonMutating"
+          },
+          {
+            "kind": "Var",
+            "name": "buffered",
+            "printedName": "buffered",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Array",
+                "printedName": "[LuxConsumer.LuxTimeRange]",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "LuxTimeRange",
+                    "printedName": "LuxConsumer.LuxTimeRange",
+                    "usr": "s:11LuxConsumer0A9TimeRangeV"
+                  }
+                ],
+                "usr": "s:Sa"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:11LuxConsumer0A6PlayerC8bufferedSayAA0A9TimeRangeVGvp",
+            "mangledName": "$s11LuxConsumer0A6PlayerC8bufferedSayAA0A9TimeRangeVGvp",
+            "moduleName": "LuxConsumer",
+            "declAttributes": [
+              "Final",
+              "Custom"
+            ],
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Array",
+                    "printedName": "[LuxConsumer.LuxTimeRange]",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxTimeRange",
+                        "printedName": "LuxConsumer.LuxTimeRange",
+                        "usr": "s:11LuxConsumer0A9TimeRangeV"
+                      }
+                    ],
+                    "usr": "s:Sa"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:11LuxConsumer0A6PlayerC8bufferedSayAA0A9TimeRangeVGvg",
+                "mangledName": "$s11LuxConsumer0A6PlayerC8bufferedSayAA0A9TimeRangeVGvg",
+                "moduleName": "LuxConsumer",
+                "declAttributes": [
+                  "Final"
+                ],
+                "throwing": true,
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Var",
+            "name": "seekable",
+            "printedName": "seekable",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Array",
+                "printedName": "[LuxConsumer.LuxTimeRange]",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "LuxTimeRange",
+                    "printedName": "LuxConsumer.LuxTimeRange",
+                    "usr": "s:11LuxConsumer0A9TimeRangeV"
+                  }
+                ],
+                "usr": "s:Sa"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:11LuxConsumer0A6PlayerC8seekableSayAA0A9TimeRangeVGvp",
+            "mangledName": "$s11LuxConsumer0A6PlayerC8seekableSayAA0A9TimeRangeVGvp",
+            "moduleName": "LuxConsumer",
+            "declAttributes": [
+              "Final",
+              "Custom"
+            ],
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Array",
+                    "printedName": "[LuxConsumer.LuxTimeRange]",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxTimeRange",
+                        "printedName": "LuxConsumer.LuxTimeRange",
+                        "usr": "s:11LuxConsumer0A9TimeRangeV"
+                      }
+                    ],
+                    "usr": "s:Sa"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:11LuxConsumer0A6PlayerC8seekableSayAA0A9TimeRangeVGvg",
+                "mangledName": "$s11LuxConsumer0A6PlayerC8seekableSayAA0A9TimeRangeVGvg",
+                "moduleName": "LuxConsumer",
+                "declAttributes": [
+                  "Final"
+                ],
+                "throwing": true,
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Var",
+            "name": "currentTime",
+            "printedName": "currentTime",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Double",
+                "printedName": "Swift.Double",
+                "usr": "s:Sd"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:11LuxConsumer0A6PlayerC11currentTimeSdvp",
+            "mangledName": "$s11LuxConsumer0A6PlayerC11currentTimeSdvp",
+            "moduleName": "LuxConsumer",
+            "declAttributes": [
+              "Final",
+              "Custom"
+            ],
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Double",
+                    "printedName": "Swift.Double",
+                    "usr": "s:Sd"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:11LuxConsumer0A6PlayerC11currentTimeSdvg",
+                "mangledName": "$s11LuxConsumer0A6PlayerC11currentTimeSdvg",
+                "moduleName": "LuxConsumer",
+                "declAttributes": [
+                  "Final"
+                ],
+                "throwing": true,
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Function",
+            "name": "setCurrentTime",
+            "printedName": "setCurrentTime(_:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Void",
+                "printedName": "()"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "Double",
+                "printedName": "Swift.Double",
+                "usr": "s:Sd"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:11LuxConsumer0A6PlayerC14setCurrentTimeyySdKF",
+            "mangledName": "$s11LuxConsumer0A6PlayerC14setCurrentTimeyySdKF",
+            "moduleName": "LuxConsumer",
+            "declAttributes": [
+              "Final",
+              "Custom"
+            ],
+            "throwing": true,
+            "funcSelfKind": "NonMutating"
+          },
+          {
+            "kind": "Var",
+            "name": "isSeeking",
+            "printedName": "isSeeking",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Bool",
+                "printedName": "Swift.Bool",
+                "usr": "s:Sb"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:11LuxConsumer0A6PlayerC9isSeekingSbvp",
+            "mangledName": "$s11LuxConsumer0A6PlayerC9isSeekingSbvp",
+            "moduleName": "LuxConsumer",
+            "declAttributes": [
+              "Final",
+              "Custom"
+            ],
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Bool",
+                    "printedName": "Swift.Bool",
+                    "usr": "s:Sb"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:11LuxConsumer0A6PlayerC9isSeekingSbvg",
+                "mangledName": "$s11LuxConsumer0A6PlayerC9isSeekingSbvg",
+                "moduleName": "LuxConsumer",
+                "declAttributes": [
+                  "Final"
+                ],
+                "throwing": true,
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Var",
+            "name": "volume",
+            "printedName": "volume",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Double",
+                "printedName": "Swift.Double",
+                "usr": "s:Sd"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:11LuxConsumer0A6PlayerC6volumeSdvp",
+            "mangledName": "$s11LuxConsumer0A6PlayerC6volumeSdvp",
+            "moduleName": "LuxConsumer",
+            "declAttributes": [
+              "Final",
+              "Custom"
+            ],
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Double",
+                    "printedName": "Swift.Double",
+                    "usr": "s:Sd"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:11LuxConsumer0A6PlayerC6volumeSdvg",
+                "mangledName": "$s11LuxConsumer0A6PlayerC6volumeSdvg",
+                "moduleName": "LuxConsumer",
+                "declAttributes": [
+                  "Final"
+                ],
+                "throwing": true,
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Function",
+            "name": "setVolume",
+            "printedName": "setVolume(_:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Void",
+                "printedName": "()"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "Double",
+                "printedName": "Swift.Double",
+                "usr": "s:Sd"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:11LuxConsumer0A6PlayerC9setVolumeyySdKF",
+            "mangledName": "$s11LuxConsumer0A6PlayerC9setVolumeyySdKF",
+            "moduleName": "LuxConsumer",
+            "declAttributes": [
+              "Final",
+              "Custom"
+            ],
+            "throwing": true,
+            "funcSelfKind": "NonMutating"
+          },
+          {
+            "kind": "Var",
+            "name": "isMuted",
+            "printedName": "isMuted",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Bool",
+                "printedName": "Swift.Bool",
+                "usr": "s:Sb"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:11LuxConsumer0A6PlayerC7isMutedSbvp",
+            "mangledName": "$s11LuxConsumer0A6PlayerC7isMutedSbvp",
+            "moduleName": "LuxConsumer",
+            "declAttributes": [
+              "Final",
+              "Custom"
+            ],
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Bool",
+                    "printedName": "Swift.Bool",
+                    "usr": "s:Sb"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:11LuxConsumer0A6PlayerC7isMutedSbvg",
+                "mangledName": "$s11LuxConsumer0A6PlayerC7isMutedSbvg",
+                "moduleName": "LuxConsumer",
+                "declAttributes": [
+                  "Final"
+                ],
+                "throwing": true,
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Function",
+            "name": "setMuted",
+            "printedName": "setMuted(_:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Void",
+                "printedName": "()"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "Bool",
+                "printedName": "Swift.Bool",
+                "usr": "s:Sb"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:11LuxConsumer0A6PlayerC8setMutedyySbKF",
+            "mangledName": "$s11LuxConsumer0A6PlayerC8setMutedyySbKF",
+            "moduleName": "LuxConsumer",
+            "declAttributes": [
+              "Final",
+              "Custom"
+            ],
+            "throwing": true,
+            "funcSelfKind": "NonMutating"
+          },
+          {
+            "kind": "Var",
+            "name": "playbackRate",
+            "printedName": "playbackRate",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Double",
+                "printedName": "Swift.Double",
+                "usr": "s:Sd"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:11LuxConsumer0A6PlayerC12playbackRateSdvp",
+            "mangledName": "$s11LuxConsumer0A6PlayerC12playbackRateSdvp",
+            "moduleName": "LuxConsumer",
+            "declAttributes": [
+              "Final",
+              "Custom"
+            ],
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Double",
+                    "printedName": "Swift.Double",
+                    "usr": "s:Sd"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:11LuxConsumer0A6PlayerC12playbackRateSdvg",
+                "mangledName": "$s11LuxConsumer0A6PlayerC12playbackRateSdvg",
+                "moduleName": "LuxConsumer",
+                "declAttributes": [
+                  "Final"
+                ],
+                "throwing": true,
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Function",
+            "name": "setPlaybackRate",
+            "printedName": "setPlaybackRate(_:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Void",
+                "printedName": "()"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "Double",
+                "printedName": "Swift.Double",
+                "usr": "s:Sd"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:11LuxConsumer0A6PlayerC15setPlaybackRateyySdKF",
+            "mangledName": "$s11LuxConsumer0A6PlayerC15setPlaybackRateyySdKF",
+            "moduleName": "LuxConsumer",
+            "declAttributes": [
+              "Final",
+              "Custom"
+            ],
+            "throwing": true,
+            "funcSelfKind": "NonMutating"
+          },
+          {
+            "kind": "Var",
+            "name": "readyState",
+            "printedName": "readyState",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "UInt32",
+                "printedName": "Swift.UInt32",
+                "usr": "s:s6UInt32V"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:11LuxConsumer0A6PlayerC10readyStates6UInt32Vvp",
+            "mangledName": "$s11LuxConsumer0A6PlayerC10readyStates6UInt32Vvp",
+            "moduleName": "LuxConsumer",
+            "declAttributes": [
+              "Final",
+              "Custom"
+            ],
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "UInt32",
+                    "printedName": "Swift.UInt32",
+                    "usr": "s:s6UInt32V"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:11LuxConsumer0A6PlayerC10readyStates6UInt32Vvg",
+                "mangledName": "$s11LuxConsumer0A6PlayerC10readyStates6UInt32Vvg",
+                "moduleName": "LuxConsumer",
+                "declAttributes": [
+                  "Final"
+                ],
+                "throwing": true,
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Var",
+            "name": "networkState",
+            "printedName": "networkState",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "UInt32",
+                "printedName": "Swift.UInt32",
+                "usr": "s:s6UInt32V"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:11LuxConsumer0A6PlayerC12networkStates6UInt32Vvp",
+            "mangledName": "$s11LuxConsumer0A6PlayerC12networkStates6UInt32Vvp",
+            "moduleName": "LuxConsumer",
+            "declAttributes": [
+              "Final",
+              "Custom"
+            ],
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "UInt32",
+                    "printedName": "Swift.UInt32",
+                    "usr": "s:s6UInt32V"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:11LuxConsumer0A6PlayerC12networkStates6UInt32Vvg",
+                "mangledName": "$s11LuxConsumer0A6PlayerC12networkStates6UInt32Vvg",
+                "moduleName": "LuxConsumer",
+                "declAttributes": [
+                  "Final"
+                ],
+                "throwing": true,
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Function",
+            "name": "setting",
+            "printedName": "setting(for:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "String",
+                "printedName": "Swift.String",
+                "usr": "s:SS"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "String",
+                "printedName": "Swift.String",
+                "usr": "s:SS"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:11LuxConsumer0A6PlayerC7setting3forS2S_tKF",
+            "mangledName": "$s11LuxConsumer0A6PlayerC7setting3forS2S_tKF",
+            "moduleName": "LuxConsumer",
+            "declAttributes": [
+              "Final",
+              "Custom"
+            ],
+            "throwing": true,
+            "funcSelfKind": "NonMutating"
+          },
+          {
+            "kind": "Function",
+            "name": "setSetting",
+            "printedName": "setSetting(_:for:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Void",
+                "printedName": "()"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "String",
+                "printedName": "Swift.String",
+                "usr": "s:SS"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "String",
+                "printedName": "Swift.String",
+                "usr": "s:SS"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:11LuxConsumer0A6PlayerC10setSetting_3forySS_SStKF",
+            "mangledName": "$s11LuxConsumer0A6PlayerC10setSetting_3forySS_SStKF",
+            "moduleName": "LuxConsumer",
+            "declAttributes": [
+              "Final",
+              "Custom"
+            ],
+            "throwing": true,
+            "funcSelfKind": "NonMutating"
+          },
+          {
+            "kind": "Function",
+            "name": "mediaError",
+            "printedName": "mediaError()",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Optional",
+                "printedName": "LuxConsumer.LuxMediaError?",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "LuxMediaError",
+                    "printedName": "LuxConsumer.LuxMediaError",
+                    "usr": "s:11LuxConsumer0A10MediaErrorV"
+                  }
+                ],
+                "usr": "s:Sq"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:11LuxConsumer0A6PlayerC10mediaErrorAA0a5MediaE0VSgyKF",
+            "mangledName": "$s11LuxConsumer0A6PlayerC10mediaErrorAA0a5MediaE0VSgyKF",
+            "moduleName": "LuxConsumer",
+            "declAttributes": [
+              "Final",
+              "Custom"
+            ],
+            "throwing": true,
+            "funcSelfKind": "NonMutating"
+          },
+          {
+            "kind": "Function",
+            "name": "drainEvents",
+            "printedName": "drainEvents()",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Void",
+                "printedName": "()"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:11LuxConsumer0A6PlayerC11drainEventsyyF",
+            "mangledName": "$s11LuxConsumer0A6PlayerC11drainEventsyyF",
+            "moduleName": "LuxConsumer",
+            "declAttributes": [
+              "Final",
+              "Custom"
+            ],
+            "funcSelfKind": "NonMutating"
+          }
+        ],
+        "declKind": "Class",
+        "usr": "s:11LuxConsumer0A6PlayerC",
+        "mangledName": "$s11LuxConsumer0A6PlayerC",
+        "moduleName": "LuxConsumer",
+        "declAttributes": [
+          "Final",
+          "Custom"
+        ],
+        "conformances": [
+          {
+            "kind": "Conformance",
+            "name": "Copyable",
+            "printedName": "Copyable",
+            "usr": "s:s8CopyableP",
+            "mangledName": "$ss8CopyableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Escapable",
+            "printedName": "Escapable",
+            "usr": "s:s9EscapableP",
+            "mangledName": "$ss9EscapableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Sendable",
+            "printedName": "Sendable",
+            "usr": "s:s8SendableP",
+            "mangledName": "$ss8SendableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "SendableMetatype",
+            "printedName": "SendableMetatype",
+            "usr": "s:s16SendableMetatypeP",
+            "mangledName": "$ss16SendableMetatypeP"
+          }
+        ]
+      }
+    ],
+    "json_format_version": 8
+  }
+}
