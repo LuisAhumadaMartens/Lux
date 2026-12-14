@@ -3,6 +3,7 @@ add_executable(umbra_manifest_unittests
   ../source/fake_http_transport.cc
   ids_test.cc
   dash_mpd_parser_test.cc
+  dash_scte35_fixture_test.cc
   dash_sgai_test.cc
   hls_delivery_test.cc
   hls_live_test.cc
@@ -14,7 +15,7 @@ add_executable(umbra_manifest_unittests
   scte35_test.cc
   segment_index_test.cc)
 target_link_libraries(umbra_manifest_unittests PRIVATE
-  umbra::manifest umbra::base_test_support GTest::gtest_main)
+  umbra::manifest umbra::demux umbra::base_test_support GTest::gtest_main)
 target_include_directories(umbra_manifest_unittests PRIVATE
   "${CMAKE_CURRENT_SOURCE_DIR}"
   "${PROJECT_SOURCE_DIR}/test/umbra/source")
