@@ -354,6 +354,16 @@
       "targets": [
         "udp_rtp_fuzzer"
       ]
+    },
+    {
+      "name": "ClearKey init data, licences and CENC sample layouts",
+      "sources": [
+        "umbra/drm/clear_key.cc",
+        "umbra/drm/sample_decryption.cc"
+      ],
+      "targets": [
+        "clear_key_fuzzer"
+      ]
     }
   ],
   "exemptions": [

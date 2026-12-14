@@ -10,6 +10,8 @@ class OpenSslCryptoProvider final : public CryptoProvider {
   std::unique_ptr<Aes128CbcDecryptor> CreateAes128CbcDecryptor(
       std::span<const std::uint8_t> key,
       std::span<const std::uint8_t> iv) override;
+  std::unique_ptr<Aes128Cipher> CreateAes128Cipher(
+      std::span<const std::uint8_t> key) override;
 };
 
 }
