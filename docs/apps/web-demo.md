@@ -19,14 +19,18 @@ The web demo is a static page that runs the Lux engine in the browser. It is pub
   parsed is dropped by the engine, so the captions menu simply does not list it. A subtitle address obeys the same
   rules as a stream address, and a bad one is explained before anything loads.
 - **Presets.** Public test streams from `tools/site/demo/presets.json`. Each preset records its source page and
-  its terms, and both appear next to the preset in the page.
+  its terms, and both appear next to the preset in the page. A preset may carry `outputPath` (`mse` or `webcodecs`),
+  which sets `engine.output_path` for that stream and gives the chosen setting back to the next one. The VP8 and
+  Vorbis WebM preset plays on the WebCodecs path. The build copies its file from the conformance set to
+  `demo/media/vp8-vorbis.webm`, and the preset points at the deployed copy.
 - **Permalinks.** The address bar always holds the current stream and the settings that differ from their
   defaults. A preset is stored as `?preset=<id>`, any other stream as `?src=<url>`, a subtitle file as
   `&sub=<url>`, and settings as `#set.<key>=<value>`, the format that the settings panel already reads. Opening a permalink selects the stream
   and applies the settings but does not start playback, because browsers refuse unattended playback.
 - **Statistics overlay.** The statistics button of the player shows the engine counters, the engine build, the
-  output path that the capability probe selects for a reference H.264 and AAC stream, and whether the page is
-  cross-origin isolated.
+  output path that the capability probe selects for a reference H.264 and AAC stream, the output path that the
+  loaded stream plays through (Media Source Extensions, or WebCodecs when the player's canvas is showing), and
+  whether the page is cross-origin isolated.
 - **Settings.** Every key in the schema appears in the panel. Keys that apply on the next load or on restart are
   held until the engine is restarted.
 

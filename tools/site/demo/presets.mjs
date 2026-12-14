@@ -1,4 +1,5 @@
 export const presetKinds = Object.freeze(["hls", "dash", "progressive"]);
+export const presetOutputPaths = Object.freeze(["mse", "webcodecs"]);
 
 const identifierPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
@@ -39,6 +40,9 @@ export function validatePresets(presets) {
       if (!isHttps(preset[field])) {
         problems.push(`${name} needs an https ${field}`);
       }
+    }
+    if (preset.outputPath !== undefined && !presetOutputPaths.includes(preset.outputPath)) {
+      problems.push(`${name} has the unknown output path ${String(preset.outputPath)}`);
     }
     if (typeof preset.terms !== "string" || preset.terms.trim() === "") {
       problems.push(`${name} needs its terms`);

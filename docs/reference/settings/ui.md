@@ -2,7 +2,7 @@
 
 > **Generated file. Do not edit.** This page is generated from `settings/schema/*.toml` by `tools/settings/generate.py`. Change the schema and run `python3 tools/settings/generate.py`; hand edits are overwritten and fail the drift check.
 
-15 settings in the `ui` namespace. See the [settings reference index](README.md).
+16 settings in the `ui` namespace. See the [settings reference index](README.md).
 
 <a id="ui.controls.auto_hide_ms"></a>
 
@@ -164,6 +164,28 @@ Whether the web player handles its single-key shortcuts for playback, seeking, v
 | Audience | End user |
 | Stability | Experimental |
 | Since | 0.1.0 |
+
+<a id="ui.motion.reduce"></a>
+
+## `ui.motion.reduce`
+
+Whether the player's controls fade, slide and animate, or change state at once. Reduced motion sets every motion duration token to zero.
+
+| Field | Value |
+|-------|-------|
+| Type | `enum` |
+| Default | `"platform"` |
+| Platforms | Web |
+| Mutability | Live |
+| Audience | End user |
+| Stability | Experimental |
+| Since | 0.1.0 |
+
+| Value | Meaning |
+|-------|---------|
+| `platform` | Follow the system's reduced motion preference. |
+| `always` | Always reduce motion, whatever the system preference. |
+| `never` | Never reduce motion, whatever the system preference. |
 
 <a id="ui.now_playing.enabled"></a>
 

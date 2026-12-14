@@ -161,6 +161,16 @@ gtest_discover_tests(penumbra_desktop_udp_test
   DISCOVERY_TIMEOUT 60
   PROPERTIES TIMEOUT 300)
 
+add_executable(penumbra_desktop_srt_test
+  srt_byte_stream_provider_test.cc)
+target_link_libraries(penumbra_desktop_srt_test PRIVATE
+  penumbra::desktop_srt PkgConfig::SRT GTest::gtest_main)
+lux_target_options(penumbra_desktop_srt_test)
+gtest_discover_tests(penumbra_desktop_srt_test
+  TEST_PREFIX "penumbra_desktop_srt_test."
+  DISCOVERY_TIMEOUT 60
+  PROPERTIES TIMEOUT 300)
+
 find_package(OpenSSL 3.5 REQUIRED)
 add_executable(penumbra_desktop_rtmp_test
   rtmp_byte_stream_provider_test.cc)

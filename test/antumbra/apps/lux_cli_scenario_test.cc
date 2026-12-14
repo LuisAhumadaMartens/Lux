@@ -302,10 +302,47 @@ TEST(ScenarioFileTest, ReadsAFileAndReportsAMissingOne) {
             "cannot read the scenario file: " + path.string());
 }
 
+TEST(ScenarioParserTest, ParsesTheSeekOrigin) {
+  const ScenarioParseResult result = ParseScenario(
+      R"({"schema":1,"steps":[
+        {"do":"seek","target_us":2000000,"from":"seekable_start"},
+        {"do":"seek","target_us":0,"from":"zero"},
+        {"do":"seek","target_us":0}]})");
+  ASSERT_TRUE(result.error.empty()) << result.error;
+  EXPECT_TRUE(result.scenario.steps[0].from_seekable_start);
+  EXPECT_FALSE(result.scenario.steps[1].from_seekable_start);
+  EXPECT_FALSE(result.scenario.steps[2].from_seekable_start);
+  EXPECT_EQ(
+      ParseScenario(
+          R"({"schema":1,"steps":[{"do":"seek","target_us":0,"from":"live"}]})")
+          .error,
+      R"(scenario step 1 has an unknown seek origin; use "zero" or "seekable_start")");
+  EXPECT_EQ(
+      ParseScenario(R"({"schema":1,"steps":[{"do":"pause","from":"zero"}]})")
+          .error,
+      R"(scenario step 1 has the field "from", which does not apply to "pause")");
+}
+
+TEST(ScenarioParserTest, ParsesSeekToLiveWithoutFields) {
+  const ScenarioParseResult result = ParseScenario(
+      R"({"schema":1,"steps":[{"after":{"ms":40000},"do":"seek_to_live"}]})");
+  ASSERT_TRUE(result.error.empty()) << result.error;
+  ASSERT_EQ(result.scenario.steps.size(), 1U);
+  EXPECT_EQ(result.scenario.steps[0].action, ScenarioAction::kSeekToLive);
+  EXPECT_EQ(result.scenario.steps[0].wait, ScenarioWait::kDelay);
+  EXPECT_EQ(result.scenario.steps[0].wait_value, 40000);
+  EXPECT_EQ(
+      ParseScenario(
+          R"({"schema":1,"steps":[{"do":"seek_to_live","target_us":1}]})")
+          .error,
+      R"(scenario step 1 has the field "target_us", which does not apply to "seek_to_live")");
+}
+
 TEST(ScenarioActionNameTest, NamesEveryAction) {
   EXPECT_EQ(ScenarioActionName(ScenarioAction::kPlay), "play");
   EXPECT_EQ(ScenarioActionName(ScenarioAction::kPause), "pause");
   EXPECT_EQ(ScenarioActionName(ScenarioAction::kSeek), "seek");
+  EXPECT_EQ(ScenarioActionName(ScenarioAction::kSeekToLive), "seek_to_live");
   EXPECT_EQ(ScenarioActionName(ScenarioAction::kRate), "rate");
   EXPECT_EQ(ScenarioActionName(ScenarioAction::kSelectAudio), "select_audio");
   EXPECT_EQ(ScenarioActionName(ScenarioAction::kSelectQuality),

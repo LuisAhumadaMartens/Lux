@@ -22,6 +22,7 @@ decision, not a guarantee.
 | curl (with nghttp2, OpenSSL, zlib) | Desktop HTTP transport with HTTP/2 and TLS | Each continuously released and security-maintained | 4 packages on desktop | Keep: named in the policy as clearly better |
 | FFmpeg | Desktop demux and decode fallback (ADR-0014 narrowed build) | Continuously improved | Itself plus the `ffmpeg-bin2c` build tool | Keep: named in the policy |
 | dav1d | Desktop AV1 decode | VideoLAN, continuously improved | Itself | Keep: named in the policy |
+| libsrt | Desktop `srt://` source (#230, ADR-0027) | Haivision, released several times a year and security-maintained | Itself (OpenSSL is already in the closure) | Keep: SRT's retransmission, encryption and handshake are a protocol stack that an internal version would have to match and interoperate with; ADR-0014 reviews it per version |
 | FreeType, HarfBuzz | Desktop UI glyph rasterising and shaping | Both continuously released | 2 packages | Keep: clearly better than an internal rasteriser or shaper |
 | SDL3, SDL_shadercross (with ALSA, DXC, SPIRV-Cross and SPIRV-Headers) | Desktop window, audio, input, GPU and shader translation | Continuously improved | SDL3 plus 5 build or runtime packages | Keep: named in the policy |
 | GoogleTest, Google Benchmark | Unit tests and benchmarks | Google, continuously improved | 2 packages, tests only | Keep: continuously improved |
@@ -61,6 +62,8 @@ decision, not a guarantee.
 | Kotlin compiler | Android binding checks | JetBrains, continuously released | Pinned release archive | Keep |
 | pnpm | Site package manager | Continuously released | Pinned release archive | Keep |
 | OSV-Scanner | Dependency vulnerability scans | Google, continuously released | Pinned release archive | Keep |
+| livesim2 (BSD-3-Clause) | Live DASH origin with a moving window for the [live acceptance](testing.md#live-acceptance) job | DASH Industry Forum, regular releases (v1.15.3 from October 2026 pinned) | A Go module graph of 249 modules, built from source on the CI runner only | Keep: a DASH-IF reference origin whose window, clocks and URL options Lux would otherwise have to write and keep conformant |
+| mediamtx (MIT) | Live HLS origin fed by FFmpeg for the [live acceptance](testing.md#live-acceptance) job | Continuously released (v1.22.1 from December 2026 pinned) | A Go module graph of 153 modules, built from source on the CI runner only | Keep: continuously improved, and a real segmenting origin is the point of the test |
 | actionlint, typos, lychee, Vale with the Google style | Workflow, spelling, link and prose checks | Continuously released | Pinned release archives | Keep: each is clearly better than an internal checker |
 | Homebrew and Ubuntu packages (CMake, Ninja, NASM, pkg-config, Autotools, X11, Wayland, Vulkan, FFmpeg command-line tools) | Build hosts and test media tools | Distribution maintained | Runner packages | Keep |
 | `actions/*` (checkout, cache, artefacts, setup-node, setup-java, Pages) and `github/codeql-action` | Workflow plumbing and code scanning | GitHub, continuously released | Pinned by commit | Keep |

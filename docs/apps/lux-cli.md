@@ -60,6 +60,14 @@ write the file ends with exit 1 unless playback already failed. The log has Umbr
 and whatever the port records, and it holds no URL. Check it with
 `python3 tools/evidence/check.py --log out.jsonl --expect clip.expect.json`.
 
+For a live presentation (an infinite `duration`) the tool adds its own lines after the header. A `live` line is
+written at `playing`, `pause` and `seeked` and at most once a second on `timeupdate`, with `trigger`, `elapsed_ms`
+since the load, `current_time_us`, the first `seekable` range as `seekable_start_us` and `seekable_end_us`,
+`live_latency_us` and `target_latency_us` when the player reports them, `at_live_edge` and `paused`. A `warning`
+line is written for every `warning` event, with `elapsed_ms`, `code` and the catalogue `name`; for
+`LiveBehindWindow` it adds the `policy`, `position_ms`, `window_start_ms` and `destination_ms` of its context, and
+it never copies any other context. The [live acceptance](../testing.md#live-acceptance) job reads these lines.
+
 `--stats` prints the dropped-frame count and, from the `timeupdate` events the player dispatched, `timeupdate_events`, `timeupdate_monotonic` (`false` if a position ever went backwards), `timeupdate_last_seconds` and `duration_seconds`. The pacing tests use them to check that playback ran in real time and that the positions reach the end of the clip. When the port offers a hardware video decoder (`decode.prefer_hardware` is `always`, or `auto` on a presenter that imports surfaces), the player also logs a `[decode]` line to standard error when it is destroyed, with the decoder name and the number of frames that took the `cpu`, `imported`, `mapped` and `refused` paths.
 
 The pacing tests `lux_cli_headless_clip_paced_av`, `lux_cli_headless_clip_paced_video-only` and `lux_cli_headless_clip_paced_audio-only` play a clip that is longer than `buffer.forward_goal_ms` (set to its minimum of 1 s) and check that the run exits 0, takes at least the clip's duration minus 0.3 s, drops no frames and ends with `timeupdate` positions that increase to the duration. The headless run of a 60 s clip took 64.5 s on a MacBook, because the dummy audio driver consumes its buffers a few per cent slower than real time; the windowed run with Core Audio took 60.9 s.

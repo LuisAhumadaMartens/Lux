@@ -49,8 +49,8 @@ Each region is a `std::variant`, so it is never in two states at once and a stat
 | Scrub | `Idle`, `Scrubbing{fraction}` |
 | Focus | `None{restore}`, `On{target, restore}` |
 
-Facts that are not modes (the `paused` attribute, volume, mute, duration, the seekable window, buffered ranges, the
-playback rate and resample ratio, and the playhead) live in `Media`.
+Facts that are not modes (the `paused` attribute, volume, mute, duration, the seekable window, buffered ranges, ad
+markers, the playback rate and resample ratio, and the playhead) live in `Media`.
 
 ```mermaid
 stateDiagram-v2
@@ -252,6 +252,17 @@ playback publishes nothing per `timeupdate`. The elapsed-time text is formatted 
 Scrubbing follows the ADR: the thumb follows the pointer from the scrub state in every frame, the engine receives the
 latest position through a non-precise `PlayerSeek` with at most one outstanding (the next goes out on `Seeked`), and
 `ScrubEnd` sends a precise seek.
+
+## Ad markers
+
+`AdMarkersChanged` replaces the seek bar's `ad_markers`, one per ad break on the UI timeline of
+[ADR-0048](../adr/0048-map-ad-timelines-explicitly-and-split-current-time-by-ad-model.md): `start_us`, `duration_us`,
+`occupies` (`point` or `range`, from `X-TIMELINE-OCCUPIES`), `style` (`highlight` or `primary`, from
+`X-TIMELINE-STYLE`) and `played`. The machine sorts them by start, clamps negative starts to zero and gives a point a
+zero duration. A new source clears them. The web component and the desktop renderer draw `highlight` markers on the
+track, as a point or a range, in a muted colour once played, and draw nothing for `primary` breaks, which the HLS
+specification shows as part of the content. Seeks during a break stay disabled by the ad mode, and the AdManager
+applies `ads.seek.play_skipped_breaks` and the `X-RESTRICT` rules to the seeks that reach it.
 
 ## Input
 

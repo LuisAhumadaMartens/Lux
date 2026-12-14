@@ -116,11 +116,21 @@ class ScenarioRunner {
       case ScenarioAction::kQuit:
         return true;
       case ScenarioAction::kSeek: {
-        const double seconds = static_cast<double>(step.target_us) / 1e6;
+        double seconds = static_cast<double>(step.target_us) / 1e6;
+        if (step.from_seekable_start) {
+          const auto seekable = player.seekable();
+          if (seekable.length() == 0) {
+            return Refuse(step, "there is no seekable range");
+          }
+          seconds += seekable.start(0);
+        }
         const bool accepted = step.fast ? player.FastSeek(seconds)
                                         : player.set_current_time(seconds);
         return accepted || Refuse(step, "the player refused the seek");
       }
+      case ScenarioAction::kSeekToLive:
+        return player.SeekToLive() ||
+               Refuse(step, "the presentation is not live");
       case ScenarioAction::kRate:
         return player.set_playback_rate(step.rate) ||
                Refuse(step, "the player refused the rate");
