@@ -177,7 +177,7 @@ struct PresentRequest {
   const DecodedVideoFrame* frame = nullptr;
   Rational sample_aspect_ratio = Rational::Of(1, 1);
   std::optional<PixelRect> bounds;
-  HdrStaticMetadata hdr_static_metadata;
+  HdrStaticMetadata hdr_static_metadata = {};
   HdrOutputMode hdr_output = HdrOutputMode::kAuto;
   ToneMappingAlgorithm tone_mapping = ToneMappingAlgorithm::kBt2390;
 };
