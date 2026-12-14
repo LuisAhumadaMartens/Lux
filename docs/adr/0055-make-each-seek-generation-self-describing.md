@@ -1,6 +1,6 @@
 # 0055 — Make each seek generation self-describing: a configuration on every sample, a timeline for element ports and a recreate budget refilled by progress
 
-- **Status:** Accepted
+- **Status:** Accepted; reset order superseded in part by [ADR-0058](0058-seek-the-element-before-clearing-buffers-that-do-not-hold-the-destination.md)
 - **Date:** 2026-12-08
 - **Deciders:** @LuisAhumadaMartens
 - **Definition issue:** #1019

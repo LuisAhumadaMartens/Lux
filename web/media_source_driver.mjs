@@ -42,6 +42,7 @@ const maximumDisplayExtent = 0x7fffffff;
 const minimumRate = 0.0625;
 const maximumRate = 16;
 const infinitePosition = Number.POSITIVE_INFINITY;
+const bufferedMarginSeconds = 0.5;
 const mediaSourcePreferences = new Set(["auto", "always", "never"]);
 
 export function selectMediaSourceClass(api, preference) {
@@ -602,7 +603,7 @@ export class MediaSourceController {
     return !this.#closed && this.#reset === reset;
   }
 
-  async #emptyTrack(track, reset) {
+  async #drainTrack(track, reset) {
     const buffer = track.queue.sourceBuffer;
     const drained = track.queue.dispose({ drainUpdate: true });
     if (buffer.updating) {
@@ -611,18 +612,51 @@ export class MediaSourceController {
     await drained;
     if (!this.#isCurrentReset(reset)) return;
     track.queue = this.#createQueue(buffer);
+  }
+
+  async #emptyTrack(track) {
     if (!Number.isNaN(this.#mediaSource.duration)) {
       await track.queue.remove(0, infinitePosition);
     }
   }
 
+  #seekableAt(position) {
+    const ranges = this.#element.seekable;
+    for (let index = 0; index < ranges?.length; index++) {
+      if (ranges.start(index) <= position && position <= ranges.end(index)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  #bufferedNear(position) {
+    return [...this.#tracks.values()].some(({ queue }) =>
+      rangesOf(queue.sourceBuffer).some(([start, end]) =>
+        start - bufferedMarginSeconds <= position && position <= end + bufferedMarginSeconds));
+  }
+
+  #seekAheadOfRemoval(position) {
+    if (!this.#seekableAt(position) || this.#bufferedNear(position)) {
+      return false;
+    }
+    this.#element.currentTime = position;
+    return this.#element.seeking === true;
+  }
+
   async #finishReset(reset) {
+    const tracks = [...this.#tracks.values()];
     try {
-      await Promise.all([...this.#tracks.values()].map((track) => this.#emptyTrack(track, reset)));
+      await Promise.all(tracks.map((track) => this.#drainTrack(track, reset)));
+      if (!this.#isCurrentReset(reset)) return;
+      const moved = reset.position != null && this.#seekAheadOfRemoval(reset.position);
+      await Promise.all(tracks.map((track) => this.#emptyTrack(track)));
       if (!this.#isCurrentReset(reset)) return;
       this.#settleTimeline();
       if (reset.position != null) {
-        this.#element.currentTime = reset.position;
+        if (!moved) {
+          this.#element.currentTime = reset.position;
+        }
         this.#pendingSeek = reset.position;
       }
     } catch (error) {
@@ -660,12 +694,8 @@ export class MediaSourceController {
     const target = this.#pendingSeek;
     const element = this.#element;
     if (this.#closed || target === null || element.seeking) return;
-    const ranges = element.seekable;
-    for (let index = 0; index < ranges?.length; index++) {
-      if (ranges.start(index) <= target && target <= ranges.end(index)) {
-        this.setCurrentTime(target);
-        return;
-      }
+    if (this.#seekableAt(target)) {
+      this.setCurrentTime(target);
     }
   }
 
