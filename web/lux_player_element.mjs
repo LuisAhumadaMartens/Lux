@@ -41,7 +41,14 @@ const SETTING_DEFAULTS = Object.freeze({
   "ui.fullscreen.lock_orientation": "none",
   "ui.pip.enabled": true,
   "ui.pip.auto_enter": false,
+  "ui.motion.reduce": "platform",
 });
+
+const MOTION_CONTEXTS = Object.freeze({ always: "reduced", never: "full" });
+
+export function motionContext(preference) {
+  return MOTION_CONTEXTS[preference] ?? null;
+}
 
 const ICON_FILES = Object.freeze({
   "icon.play": "play.svg",
@@ -282,9 +289,17 @@ video, canvas, .poster {
     visibility 0s linear var(--lux-motion-duration-medium);
 }
 @media (prefers-reduced-motion: reduce) {
-  .controls, .root[data-controls="hidden"] .controls {
+  .root:not([data-motion]) .controls, .root:not([data-motion])[data-controls="hidden"] .controls {
     transition: none;
   }
+}
+.root[data-motion="reduced"] {
+  --lux-motion-duration-short: var(--lux-motion-duration-instant);
+  --lux-motion-duration-medium: var(--lux-motion-duration-instant);
+  --lux-motion-duration-long: var(--lux-motion-duration-instant);
+}
+.root[data-motion="reduced"] .controls, .root[data-motion="reduced"][data-controls="hidden"] .controls {
+  transition: none;
 }
 .bar {
   display: flex;
@@ -1352,6 +1367,7 @@ export class LuxPlayerElement extends HTMLElement {
     }
     const tabbingFromMenu = this.#parts.menu.inert;
     if (dirty.has("modes")) {
+      this.#applyMotion();
       this.#renderModes();
     }
     if (dirty.has("controls")) {
@@ -2175,9 +2191,22 @@ export class LuxPlayerElement extends HTMLElement {
     if (this.#root === null) {
       return;
     }
+    this.#applyMotion();
     this.#renderChrome();
     this.#renderModes();
     this.#renderStats();
+  }
+
+  #applyMotion() {
+    if (this.#root === null) {
+      return;
+    }
+    const context = motionContext(this.#setting("ui.motion.reduce"));
+    if (context === null) {
+      this.#root.removeAttribute("data-motion");
+    } else if (this.#root.getAttribute("data-motion") !== context) {
+      this.#root.setAttribute("data-motion", context);
+    }
   }
 }
 
