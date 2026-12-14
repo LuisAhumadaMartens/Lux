@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <functional>
@@ -13,11 +14,13 @@
 #include <utility>
 #include <vector>
 
+#include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "gpu_test_environment.h"
 #include "offscreen_presenter.h"
 #include "penumbra/desktop/video/color_conversion.h"
 #include "penumbra/desktop/video/gpu_presenter.h"
+#include "penumbra/desktop/video/overlay_frame.h"
 #include "penumbra/desktop/video/presentation_timing.h"
 #include "penumbra/desktop/video/presenter.h"
 #include "penumbra/desktop/video/tone_mapping.h"
@@ -783,6 +786,433 @@ TEST_F(SdlGpuTest, SdrFramesKeepTheSdrConversion) {
   const absl::StatusOr<RgbaImage> image = presenter->ReadbackTarget();
   ASSERT_TRUE(image.ok()) << image.status();
   EXPECT_NEAR(PixelAt(*image, 64, 16).green, 0.5 * 255.0, kColourBarTolerance);
+}
+
+struct Hdr10Case {
+  uint8_t transfer;
+  std::array<testing::Rgb, 8> bars;
+};
+
+class Hdr10GoldenTest : public GpuTest,
+                        public ::testing::WithParamInterface<Hdr10Case> {};
+
+TEST_P(Hdr10GoldenTest, HdrBarsMatchTheCpuHdr10Reference) {
+  const Hdr10Case& test = GetParam();
+  GpuPresenterOptions options;
+  options.offscreen_logical_size = testing::Size(128, 32);
+  options.offscreen_hdr10 = true;
+  auto presenter = CreatePresenter(options);
+  if (presenter == nullptr) {
+    GTEST_SKIP() << "The presenter is unavailable";
+  }
+  if (!presenter->Capabilities().hdr10_output) {
+    GTEST_SKIP() << "The device cannot render to a 10-bit target";
+  }
+  const TestFrame frame = MakeHdrBarFrame(test.transfer, test.bars);
+  PresentRequest request;
+  request.frame = &frame.Frame();
+  ASSERT_TRUE(presenter->Present(request).ok());
+  const absl::StatusOr<RgbaImage> image = presenter->ReadbackTarget();
+  ASSERT_TRUE(image.ok()) << image.status();
+  const HdrTransfer transfer = ClassifyTransfer(test.transfer);
+  for (int32_t bar = 0; bar < 8; ++bar) {
+    const int32_t x = (bar * 16) + 8;
+    const LinearRgb expected =
+        EncodeHdr10(DecodedSignal(frame, x, 16), transfer);
+    const Pixel actual = PixelAt(*image, x, 16);
+    EXPECT_NEAR(actual.red, expected.at(0) * 255.0, kToneMapTolerance) << bar;
+    EXPECT_NEAR(actual.green, expected.at(1) * 255.0, kToneMapTolerance) << bar;
+    EXPECT_NEAR(actual.blue, expected.at(2) * 255.0, kToneMapTolerance) << bar;
+  }
+}
+
+INSTANTIATE_TEST_SUITE_P(PqAndHlg, Hdr10GoldenTest,
+                         ::testing::Values(Hdr10Case{kPqCode, PqBars()},
+                                           Hdr10Case{kHlgCode, HlgBars()}));
+
+class Hdr10Test : public GpuTest {
+ protected:
+  static std::unique_ptr<GpuPresenter> CreateHdr10() {
+    GpuPresenterOptions options;
+    options.offscreen_logical_size = testing::Size(128, 32);
+    options.offscreen_hdr10 = true;
+    auto presenter = CreatePresenter(options);
+    if (presenter != nullptr && !presenter->Capabilities().hdr10_output) {
+      return nullptr;
+    }
+    return presenter;
+  }
+};
+
+TEST_F(Hdr10Test, TheSdrModeToneMapsOnAnHdr10Display) {
+  auto presenter = CreateHdr10();
+  if (presenter == nullptr) {
+    GTEST_SKIP() << "No 10-bit target";
+  }
+  const TestFrame frame = MakeHdrBarFrame(kPqCode, PqBars());
+  PresentRequest request;
+  request.frame = &frame.Frame();
+  request.hdr_output = HdrOutputMode::kSdr;
+  ASSERT_TRUE(presenter->Present(request).ok());
+  const absl::StatusOr<RgbaImage> image = presenter->ReadbackTarget();
+  ASSERT_TRUE(image.ok()) << image.status();
+  const LinearRgb expected =
+      ToneMapToSdr(DecodedSignal(frame, 56, 16), HdrTransfer::kPq,
+                   SourceRange(HdrTransfer::kPq, {}),
+                   ToneMappingAlgorithm::kBt2390, kReferenceWhiteNits);
+  EXPECT_NEAR(PixelAt(*image, 56, 16).green,
+              EncodeBt1886(expected.at(1)) * 255.0, kToneMapTolerance);
+}
+
+TEST_F(Hdr10Test, AnSdrFrameReturnsTheTargetToSdr) {
+  auto presenter = CreateHdr10();
+  if (presenter == nullptr) {
+    GTEST_SKIP() << "No 10-bit target";
+  }
+  std::array<testing::Rgb, 8> bars{};
+  bars.fill(testing::Rgb{.red = 1.0, .green = 1.0, .blue = 1.0});
+  const TestFrame hdr = MakeHdrBarFrame(kHlgCode, bars);
+  PresentRequest request;
+  request.frame = &hdr.Frame();
+  ASSERT_TRUE(presenter->Present(request).ok());
+  absl::StatusOr<RgbaImage> image = presenter->ReadbackTarget();
+  ASSERT_TRUE(image.ok()) << image.status();
+  EXPECT_NEAR(PixelAt(*image, 64, 16).green,
+              NitsToPq(kHlgNominalPeakNits) * 255.0, kToneMapTolerance);
+  bars.fill(testing::Rgb{.red = 0.5, .green = 0.5, .blue = 0.5});
+  const TestFrame sdr = MakeHdrBarFrame(1, bars);
+  request.frame = &sdr.Frame();
+  ASSERT_TRUE(presenter->Present(request).ok());
+  image = presenter->ReadbackTarget();
+  ASSERT_TRUE(image.ok()) << image.status();
+  EXPECT_NEAR(PixelAt(*image, 64, 16).green, 0.5 * 255.0, kColourBarTolerance);
+}
+
+class SolidBoxes final : public OverlaySource {
+ public:
+  SolidBoxes() {
+    AddBox(0.0F, 1.0F);
+    AddBox(64.0F, 0.5F);
+    batches_.push_back(OverlayBatch{
+        .scissor = PixelRect{.x = 0, .y = 0, .width = 128, .height = 32},
+        .first_vertex = 0,
+        .vertex_count = static_cast<uint32_t>(vertices_.size())});
+    coverage_.assign(static_cast<size_t>(kAtlasSide) * kAtlasSide, 0);
+    for (const OverlayAtlas atlas :
+         {OverlayAtlas::kGlyphs, OverlayAtlas::kIcons}) {
+      updates_.push_back(OverlayAtlasUpdate{
+          .atlas = atlas,
+          .atlas_size = PixelSize{.width = kAtlasSide, .height = kAtlasSide},
+          .region =
+              PixelRect{
+                  .x = 0, .y = 0, .width = kAtlasSide, .height = kAtlasSide},
+          .coverage = coverage_});
+    }
+  }
+
+  absl::StatusOr<OverlayFrame> BuildOverlay(
+      const OverlayTargetInfo& target) override {
+    static_cast<void>(target);
+    return OverlayFrame{
+        .vertices = vertices_, .batches = batches_, .atlas_updates = updates_};
+  }
+
+ private:
+  static constexpr int32_t kAtlasSide = 4;
+  static constexpr float kBoxWidth = 64.0F;
+  static constexpr float kBoxHeight = 32.0F;
+
+  void AddBox(float left, float grey) {
+    const std::array<std::array<float, 2>, 6> corners = {{{0.0F, 0.0F},
+                                                          {1.0F, 0.0F},
+                                                          {0.0F, 1.0F},
+                                                          {1.0F, 0.0F},
+                                                          {1.0F, 1.0F},
+                                                          {0.0F, 1.0F}}};
+    for (const std::array<float, 2>& corner : corners) {
+      OverlayVertex vertex;
+      vertex.x = left + (corner.at(0) * kBoxWidth);
+      vertex.y = corner.at(1) * kBoxHeight;
+      vertex.red = grey;
+      vertex.green = grey;
+      vertex.blue = grey;
+      vertex.alpha = 1.0F;
+      vertex.half_width = kBoxWidth / 2.0F;
+      vertex.half_height = kBoxHeight / 2.0F;
+      vertex.local_x = (corner.at(0) - 0.5F) * kBoxWidth;
+      vertex.local_y = (corner.at(1) - 0.5F) * kBoxHeight;
+      vertices_.push_back(vertex);
+    }
+  }
+
+  std::vector<OverlayVertex> vertices_;
+  std::vector<OverlayBatch> batches_;
+  std::vector<uint8_t> coverage_;
+  std::vector<OverlayAtlasUpdate> updates_;
+};
+
+TEST_F(Hdr10Test, OverlaysLandAtReferenceWhite) {
+  auto presenter = CreateHdr10();
+  if (presenter == nullptr) {
+    GTEST_SKIP() << "No 10-bit target";
+  }
+  presenter->SetOverlaySource(std::make_shared<SolidBoxes>());
+  const TestFrame frame = MakeHdrBarFrame(kHlgCode, HlgBars());
+  PresentRequest request;
+  request.frame = &frame.Frame();
+  ASSERT_TRUE(presenter->Present(request).ok());
+  const absl::StatusOr<RgbaImage> image = presenter->ReadbackTarget();
+  ASSERT_TRUE(image.ok()) << image.status();
+  const LinearRgb white = UiColorToHdr10({1.0, 1.0, 1.0});
+  const LinearRgb grey = UiColorToHdr10({0.5, 0.5, 0.5});
+  EXPECT_NEAR(PixelAt(*image, 32, 16).green, white.at(1) * 255.0,
+              kToneMapTolerance);
+  EXPECT_NEAR(PixelAt(*image, 96, 16).green, grey.at(1) * 255.0,
+              kToneMapTolerance);
+}
+
+TEST_F(SdlGpuTest, OverlaysKeepTheirSdrValuesOnAnSdrTarget) {
+  auto presenter = CreateSized(testing::Size(128, 32));
+  if (presenter == nullptr) {
+    GTEST_SKIP() << "The presenter is unavailable";
+  }
+  presenter->SetOverlaySource(std::make_shared<SolidBoxes>());
+  const TestFrame frame = MakeHdrBarFrame(kHlgCode, HlgBars());
+  PresentRequest request;
+  request.frame = &frame.Frame();
+  ASSERT_TRUE(presenter->Present(request).ok());
+  const absl::StatusOr<RgbaImage> image = presenter->ReadbackTarget();
+  ASSERT_TRUE(image.ok()) << image.status();
+  EXPECT_NEAR(PixelAt(*image, 32, 16).green, 255.0, kColourBarTolerance);
+  EXPECT_NEAR(PixelAt(*image, 96, 16).green, 0.5 * 255.0, kColourBarTolerance);
+}
+
+struct ExtendedLinearCase {
+  uint8_t transfer;
+  std::array<testing::Rgb, 8> bars;
+  float sdr_white_level;
+  float hdr_headroom = 0.0F;
+  ToneMappingAlgorithm algorithm = ToneMappingAlgorithm::kBt2390;
+};
+
+class ExtendedLinearTest : public GpuTest {
+ protected:
+  static constexpr double kRelativeTolerance = 0.01;
+  static constexpr double kAbsoluteTolerance = 0.005;
+
+  static std::unique_ptr<GpuPresenter> CreateExtendedLinear(
+      float sdr_white_level, float hdr_headroom = 0.0F) {
+    GpuPresenterOptions options;
+    options.offscreen_logical_size = testing::Size(128, 32);
+    options.offscreen_extended_linear = true;
+    options.offscreen_sdr_white_level = sdr_white_level;
+    options.offscreen_hdr_headroom = hdr_headroom;
+    auto presenter = CreatePresenter(options);
+    if (presenter != nullptr &&
+        !presenter->Capabilities().extended_linear_output) {
+      return nullptr;
+    }
+    return presenter;
+  }
+
+  static std::array<float, 4> LinearAt(const LinearRgbaImage& image, int32_t x,
+                                       int32_t y) {
+    const size_t offset =
+        ((static_cast<size_t>(y) * static_cast<size_t>(image.size.width)) +
+         static_cast<size_t>(x)) *
+        4;
+    return {image.pixels.at(offset), image.pixels.at(offset + 1),
+            image.pixels.at(offset + 2), image.pixels.at(offset + 3)};
+  }
+
+  static void ExpectLinearNear(float actual, double expected,
+                               const std::string& label) {
+    EXPECT_NEAR(actual, expected,
+                kAbsoluteTolerance + (std::abs(expected) * kRelativeTolerance))
+        << label;
+  }
+};
+
+class ExtendedLinearGoldenTest
+    : public ExtendedLinearTest,
+      public ::testing::WithParamInterface<ExtendedLinearCase> {};
+
+TEST_P(ExtendedLinearGoldenTest, HdrBarsMatchTheCpuExtendedLinearReference) {
+  const ExtendedLinearCase& test = GetParam();
+  auto presenter =
+      CreateExtendedLinear(test.sdr_white_level, test.hdr_headroom);
+  if (presenter == nullptr) {
+    GTEST_SKIP() << "The device cannot render to a half-float target";
+  }
+  const TestFrame frame = MakeHdrBarFrame(test.transfer, test.bars);
+  PresentRequest request;
+  request.frame = &frame.Frame();
+  request.tone_mapping = test.algorithm;
+  ASSERT_TRUE(presenter->Present(request).ok());
+  const absl::StatusOr<LinearRgbaImage> image =
+      presenter->ReadbackLinearTarget();
+  ASSERT_TRUE(image.ok()) << image.status();
+  const HdrTransfer transfer = ClassifyTransfer(test.transfer);
+  for (int32_t bar = 0; bar < 8; ++bar) {
+    const int32_t x = (bar * 16) + 8;
+    const LinearRgb expected =
+        EncodeExtendedLinear(DecodedSignal(frame, x, 16), transfer,
+                             SourceRange(transfer, {}), test.algorithm,
+                             {.sdr_white_level = test.sdr_white_level,
+                              .hdr_headroom = test.hdr_headroom});
+    const std::array<float, 4> actual = LinearAt(*image, x, 16);
+    for (size_t channel = 0; channel < 3; ++channel) {
+      ExpectLinearNear(
+          actual.at(channel), expected.at(channel),
+          "bar " + std::to_string(bar) + " channel " + std::to_string(channel));
+    }
+    EXPECT_FLOAT_EQ(actual.at(3), 1.0F) << bar;
+  }
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    PqAndHlg, ExtendedLinearGoldenTest,
+    ::testing::Values(ExtendedLinearCase{kPqCode, PqBars(), 1.0F},
+                      ExtendedLinearCase{kPqCode, PqBars(), 2.5F},
+                      ExtendedLinearCase{kHlgCode, HlgBars(), 1.0F},
+                      ExtendedLinearCase{kHlgCode, HlgBars(), 2.5F},
+                      ExtendedLinearCase{kPqCode, PqBars(), 1.0F, 2.0F},
+                      ExtendedLinearCase{kPqCode, PqBars(), 2.5F, 2.0F,
+                                         ToneMappingAlgorithm::kClip},
+                      ExtendedLinearCase{kHlgCode, HlgBars(), 1.0F, 1.5F},
+                      ExtendedLinearCase{kHlgCode, HlgBars(), 2.5F, 4.0F}));
+
+TEST_F(ExtendedLinearTest, HighlightsStayUnderTheHeadroomPeak) {
+  constexpr float kWhite = 2.5F;
+  constexpr float kHeadroom = 2.0F;
+  auto presenter = CreateExtendedLinear(kWhite, kHeadroom);
+  if (presenter == nullptr) {
+    GTEST_SKIP() << "The device cannot render to a half-float target";
+  }
+  const TestFrame frame = MakeHdrBarFrame(kPqCode, PqBars());
+  PresentRequest request;
+  request.frame = &frame.Frame();
+  ASSERT_TRUE(presenter->Present(request).ok());
+  const absl::StatusOr<LinearRgbaImage> image =
+      presenter->ReadbackLinearTarget();
+  ASSERT_TRUE(image.ok()) << image.status();
+  for (int32_t bar = 0; bar < 8; ++bar) {
+    const std::array<float, 4> pixel = LinearAt(*image, (bar * 16) + 8, 16);
+    for (size_t channel = 0; channel < 3; ++channel) {
+      EXPECT_LE(pixel.at(channel), (kWhite * kHeadroom) + 0.02F)
+          << bar << " " << channel;
+    }
+  }
+  const std::array<float, 4> reference = LinearAt(*image, 24, 16);
+  ExpectLinearNear(reference.at(1), kWhite, "reference white");
+}
+
+TEST_F(ExtendedLinearTest, ContentLightLevelChangesTheHeadroomCurve) {
+  auto presenter = CreateExtendedLinear(1.0F, 3.0F);
+  if (presenter == nullptr) {
+    GTEST_SKIP() << "The device cannot render to a half-float target";
+  }
+  std::array<testing::Rgb, 8> bars{};
+  const double signal = NitsToPq(500.0);
+  bars.fill(testing::Rgb{.red = signal, .green = signal, .blue = signal});
+  const TestFrame frame = MakeHdrBarFrame(kPqCode, bars);
+  const auto render = [&](const HdrStaticMetadata& metadata) {
+    PresentRequest request;
+    request.frame = &frame.Frame();
+    request.hdr_static_metadata = metadata;
+    EXPECT_TRUE(presenter->Present(request).ok());
+    const absl::StatusOr<LinearRgbaImage> image =
+        presenter->ReadbackLinearTarget();
+    EXPECT_TRUE(image.ok());
+    return image.ok() ? LinearAt(*image, 64, 16).at(1) : -1.0F;
+  };
+  HdrStaticMetadata bright;
+  bright.max_content_light_level = 4000;
+  const float default_peak = render({});
+  const float content_peak = render(bright);
+  EXPECT_GT(default_peak, 0.0F);
+  EXPECT_LT(content_peak, default_peak);
+}
+
+TEST_F(ExtendedLinearTest, Hdr10IsPreferredWhenBothAreAvailable) {
+  GpuPresenterOptions options;
+  options.offscreen_logical_size = testing::Size(128, 32);
+  options.offscreen_hdr10 = true;
+  options.offscreen_extended_linear = true;
+  auto presenter = CreatePresenter(options);
+  if (presenter == nullptr || !presenter->Capabilities().hdr10_output) {
+    GTEST_SKIP() << "No 10-bit target";
+  }
+  const TestFrame frame = MakeHdrBarFrame(kPqCode, PqBars());
+  PresentRequest request;
+  request.frame = &frame.Frame();
+  ASSERT_TRUE(presenter->Present(request).ok());
+  EXPECT_EQ(presenter->ReadbackLinearTarget().status().code(),
+            absl::StatusCode::kFailedPrecondition);
+  const absl::StatusOr<RgbaImage> image = presenter->ReadbackTarget();
+  ASSERT_TRUE(image.ok()) << image.status();
+  const LinearRgb expected =
+      EncodeHdr10(DecodedSignal(frame, 56, 16), HdrTransfer::kPq);
+  EXPECT_NEAR(PixelAt(*image, 56, 16).green, expected.at(1) * 255.0,
+              kToneMapTolerance);
+}
+
+TEST_F(ExtendedLinearTest, TheSdrModeToneMapsOnAnExtendedLinearDisplay) {
+  auto presenter = CreateExtendedLinear(1.0F);
+  if (presenter == nullptr) {
+    GTEST_SKIP() << "No half-float target";
+  }
+  const TestFrame frame = MakeHdrBarFrame(kPqCode, PqBars());
+  PresentRequest request;
+  request.frame = &frame.Frame();
+  request.hdr_output = HdrOutputMode::kSdr;
+  ASSERT_TRUE(presenter->Present(request).ok());
+  EXPECT_EQ(presenter->ReadbackLinearTarget().status().code(),
+            absl::StatusCode::kFailedPrecondition);
+  const absl::StatusOr<RgbaImage> image = presenter->ReadbackTarget();
+  ASSERT_TRUE(image.ok()) << image.status();
+  const LinearRgb expected =
+      ToneMapToSdr(DecodedSignal(frame, 56, 16), HdrTransfer::kPq,
+                   SourceRange(HdrTransfer::kPq, {}),
+                   ToneMappingAlgorithm::kBt2390, kReferenceWhiteNits);
+  EXPECT_NEAR(PixelAt(*image, 56, 16).green,
+              EncodeBt1886(expected.at(1)) * 255.0, kToneMapTolerance);
+}
+
+TEST_F(ExtendedLinearTest, OverlaysLandAtTheSdrWhiteLevel) {
+  auto presenter = CreateExtendedLinear(2.5F);
+  if (presenter == nullptr) {
+    GTEST_SKIP() << "No half-float target";
+  }
+  presenter->SetOverlaySource(std::make_shared<SolidBoxes>());
+  const TestFrame frame = MakeHdrBarFrame(kHlgCode, HlgBars());
+  PresentRequest request;
+  request.frame = &frame.Frame();
+  ASSERT_TRUE(presenter->Present(request).ok());
+  const absl::StatusOr<LinearRgbaImage> image =
+      presenter->ReadbackLinearTarget();
+  ASSERT_TRUE(image.ok()) << image.status();
+  const LinearRgb white = UiColorToExtendedLinear({1.0, 1.0, 1.0}, 2.5);
+  const LinearRgb grey = UiColorToExtendedLinear({0.5, 0.5, 0.5}, 2.5);
+  ExpectLinearNear(LinearAt(*image, 32, 16).at(1), white.at(1), "white");
+  ExpectLinearNear(LinearAt(*image, 96, 16).at(1), grey.at(1), "grey");
+}
+
+TEST_F(ExtendedLinearTest, EightBitReadbackClampsTheLinearValues) {
+  auto presenter = CreateExtendedLinear(1.0F);
+  if (presenter == nullptr) {
+    GTEST_SKIP() << "No half-float target";
+  }
+  std::array<testing::Rgb, 8> bars{};
+  const double signal = NitsToPq(1000.0);
+  bars.fill(testing::Rgb{.red = signal, .green = signal, .blue = signal});
+  const TestFrame frame = MakeHdrBarFrame(kPqCode, bars);
+  PresentRequest request;
+  request.frame = &frame.Frame();
+  ASSERT_TRUE(presenter->Present(request).ok());
+  const absl::StatusOr<RgbaImage> image = presenter->ReadbackTarget();
+  ASSERT_TRUE(image.ok()) << image.status();
+  EXPECT_EQ(PixelAt(*image, 64, 16).green, 255);
 }
 
 class ScriptedFrames final : public VideoFrameSource {

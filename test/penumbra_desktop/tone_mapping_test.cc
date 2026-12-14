@@ -12,6 +12,14 @@
 namespace penumbra::desktop {
 namespace {
 
+LinearRgb ExtendedLinear(const LinearRgb& signal, HdrTransfer transfer,
+                         double sdr_white_level, double hdr_headroom = 0.0) {
+  return EncodeExtendedLinear(
+      signal, transfer, SourceRange(transfer, {}),
+      ToneMappingAlgorithm::kBt2390,
+      {.sdr_white_level = sdr_white_level, .hdr_headroom = hdr_headroom});
+}
+
 TEST(ToneMappingTest, TransferCodesSelectPqAndHlg) {
   EXPECT_EQ(ClassifyTransfer(16), HdrTransfer::kPq);
   EXPECT_EQ(ClassifyTransfer(18), HdrTransfer::kHlg);
@@ -281,6 +289,230 @@ TEST(ToneMappingTest, ShaderParamsTurnTheCurveOffWhenItCannotApply) {
   EXPECT_FLOAT_EQ(hlg.mode[3], 1.0F);
   EXPECT_FLOAT_EQ(hlg.curve[1], static_cast<float>(kHlgNominalPeakNits));
   EXPECT_FLOAT_EQ(hlg.curve[2], 1.2F);
+}
+
+TEST(ToneMappingTest, Hdr10KeepsPqSignalsAndEncodesHlgAsPq) {
+  const LinearRgb pq = {0.1, 0.58, 0.9};
+  const LinearRgb kept = EncodeHdr10(pq, HdrTransfer::kPq);
+  for (size_t channel = 0; channel < 3; ++channel) {
+    EXPECT_DOUBLE_EQ(kept.at(channel), pq.at(channel)) << channel;
+  }
+  const LinearRgb clamped = EncodeHdr10({-0.5, 1.5, 0.5}, HdrTransfer::kPq);
+  EXPECT_DOUBLE_EQ(clamped.at(0), 0.0);
+  EXPECT_DOUBLE_EQ(clamped.at(1), 1.0);
+  const LinearRgb white = EncodeHdr10({1.0, 1.0, 1.0}, HdrTransfer::kHlg);
+  for (const double channel : white) {
+    EXPECT_NEAR(channel, NitsToPq(kHlgNominalPeakNits), 1e-6);
+  }
+  const LinearRgb reference =
+      EncodeHdr10({0.75, 0.75, 0.75}, HdrTransfer::kHlg);
+  EXPECT_NEAR(PqToNits(reference.at(1)), kReferenceWhiteNits, 2.0);
+  const LinearRgb red = EncodeHdr10({0.75, 0.0, 0.0}, HdrTransfer::kHlg);
+  EXPECT_GT(red.at(0), 0.0);
+  EXPECT_NEAR(red.at(1), NitsToPq(0.0), 1e-12);
+  EXPECT_NEAR(red.at(2), NitsToPq(0.0), 1e-12);
+}
+
+TEST(ToneMappingTest, SrgbDecodingFollowsBothSegments) {
+  EXPECT_DOUBLE_EQ(SrgbToLinear(0.0), 0.0);
+  EXPECT_DOUBLE_EQ(SrgbToLinear(1.0), 1.0);
+  EXPECT_NEAR(SrgbToLinear(0.04), 0.04 / 12.92, 1e-12);
+  EXPECT_NEAR(SrgbToLinear(0.5), 0.21404, 1e-5);
+  EXPECT_DOUBLE_EQ(SrgbToLinear(2.0), 1.0);
+}
+
+TEST(ToneMappingTest, Bt709ToBt2020KeepsWhiteAndWidensNothing) {
+  const LinearRgb white = Bt709ToBt2020({1.0, 1.0, 1.0});
+  for (const double channel : white) {
+    EXPECT_NEAR(channel, 1.0, 1e-6);
+  }
+  const LinearRgb round_trip = Bt2020ToBt709(Bt709ToBt2020({0.2, 0.5, 0.8}));
+  EXPECT_NEAR(round_trip.at(0), 0.2, 1e-6);
+  EXPECT_NEAR(round_trip.at(1), 0.5, 1e-6);
+  EXPECT_NEAR(round_trip.at(2), 0.8, 1e-6);
+}
+
+TEST(ToneMappingTest, UiWhiteLandsAtReferenceWhiteOnHdr10) {
+  const LinearRgb white = UiColorToHdr10({1.0, 1.0, 1.0});
+  for (const double channel : white) {
+    EXPECT_NEAR(PqToNits(channel), kReferenceWhiteNits, 0.01);
+  }
+  const LinearRgb black = UiColorToHdr10({0.0, 0.0, 0.0});
+  for (const double channel : black) {
+    EXPECT_NEAR(channel, NitsToPq(0.0), 1e-12);
+  }
+  const LinearRgb grey = UiColorToHdr10({0.5, 0.5, 0.5});
+  EXPECT_NEAR(PqToNits(grey.at(0)), kReferenceWhiteNits * 0.21404, 0.01);
+}
+
+TEST(ToneMappingTest, Hdr10ParamsAskTheShaderForPqOutput) {
+  const ToneMapParams hlg = ComputeHdr10Params(HdrTransfer::kHlg);
+  EXPECT_FLOAT_EQ(hlg.mode[0], 2.0F);
+  EXPECT_FLOAT_EQ(hlg.mode[1], 2.0F);
+  EXPECT_FLOAT_EQ(hlg.mode[2], static_cast<float>(kPqPeakNits));
+  EXPECT_FLOAT_EQ(hlg.curve[1], static_cast<float>(kHlgNominalPeakNits));
+  EXPECT_FLOAT_EQ(hlg.curve[2], 1.2F);
+  const ToneMapParams pq = ComputeHdr10Params(HdrTransfer::kPq);
+  EXPECT_FLOAT_EQ(pq.mode[0], 1.0F);
+  EXPECT_FLOAT_EQ(pq.mode[1], 2.0F);
+}
+
+TEST(ToneMappingTest, ExtendedLinearPutsReferenceWhiteAtTheSdrWhiteLevel) {
+  const double reference = NitsToPq(kReferenceWhiteNits);
+  const LinearRgb unit =
+      ExtendedLinear({reference, reference, reference}, HdrTransfer::kPq, 1.0);
+  for (const double channel : unit) {
+    EXPECT_NEAR(channel, 1.0, 1e-5);
+  }
+  const LinearRgb windows =
+      ExtendedLinear({reference, reference, reference}, HdrTransfer::kPq, 2.5);
+  for (const double channel : windows) {
+    EXPECT_NEAR(channel, 2.5, 1e-5);
+  }
+  const double bright = NitsToPq(1015.0);
+  const LinearRgb highlight =
+      ExtendedLinear({bright, bright, bright}, HdrTransfer::kPq, 1.0);
+  EXPECT_NEAR(highlight.at(1), 1015.0 / kReferenceWhiteNits, 1e-4);
+  const LinearRgb hlg =
+      ExtendedLinear({0.75, 0.75, 0.75}, HdrTransfer::kHlg, 1.0);
+  EXPECT_NEAR(hlg.at(1), 1.0, 0.01);
+  const LinearRgb sdr = ExtendedLinear({0.5, 0.5, 0.5}, HdrTransfer::kSdr, 1.0);
+  EXPECT_DOUBLE_EQ(sdr.at(1), 0.0);
+}
+
+TEST(ToneMappingTest, ExtendedLinearKeepsWideGamutAsNegativeValues) {
+  const double signal = NitsToPq(100.0);
+  const LinearRgb green =
+      ExtendedLinear({0.0, signal, 0.0}, HdrTransfer::kPq, 1.0);
+  EXPECT_LT(green.at(0), 0.0);
+  EXPECT_GT(green.at(1), 0.0);
+  EXPECT_LT(green.at(2), 0.0);
+  const LinearRgb back = Bt709ToBt2020({green.at(0) * kReferenceWhiteNits,
+                                        green.at(1) * kReferenceWhiteNits,
+                                        green.at(2) * kReferenceWhiteNits});
+  EXPECT_NEAR(back.at(1), 100.0, 1e-3);
+}
+
+TEST(ToneMappingTest, UiWhiteLandsAtTheSdrWhiteLevelOnExtendedLinear) {
+  const LinearRgb white = UiColorToExtendedLinear({1.0, 1.0, 1.0}, 2.5);
+  for (const double channel : white) {
+    EXPECT_DOUBLE_EQ(channel, 2.5);
+  }
+  const LinearRgb grey = UiColorToExtendedLinear({0.5, 0.5, 0.5}, 1.0);
+  EXPECT_NEAR(grey.at(0), 0.21404, 1e-5);
+}
+
+TEST(ToneMappingTest, ExtendedLinearParamsCarryTheWhiteScale) {
+  const ToneMapParams hlg = ComputeExtendedLinearParams(
+      HdrTransfer::kHlg, SourceRange(HdrTransfer::kHlg, {}),
+      ToneMappingAlgorithm::kBt2390, {.sdr_white_level = 2.5});
+  EXPECT_FLOAT_EQ(hlg.mode[0], 2.0F);
+  EXPECT_FLOAT_EQ(hlg.mode[1], 3.0F);
+  EXPECT_FLOAT_EQ(hlg.mode[2], static_cast<float>(kPqPeakNits));
+  EXPECT_FLOAT_EQ(hlg.mode[3], 0.0F);
+  EXPECT_FLOAT_EQ(hlg.curve[1], static_cast<float>(kHlgNominalPeakNits));
+  EXPECT_FLOAT_EQ(hlg.curve[2], 1.2F);
+  EXPECT_FLOAT_EQ(hlg.curve[3], static_cast<float>(2.5 / kReferenceWhiteNits));
+  const ToneMapParams pq = ComputeExtendedLinearParams(
+      HdrTransfer::kPq, SourceRange(HdrTransfer::kPq, {}),
+      ToneMappingAlgorithm::kBt2390, {.sdr_white_level = 1.0});
+  EXPECT_FLOAT_EQ(pq.mode[0], 1.0F);
+  EXPECT_FLOAT_EQ(pq.mode[1], 3.0F);
+}
+
+TEST(ToneMappingTest, ExtendedLinearPeakFollowsTheHeadroom) {
+  EXPECT_DOUBLE_EQ(ExtendedLinearPeakNits(0.0), kPqPeakNits);
+  EXPECT_DOUBLE_EQ(ExtendedLinearPeakNits(0.5), kPqPeakNits);
+  EXPECT_DOUBLE_EQ(ExtendedLinearPeakNits(1.0), kReferenceWhiteNits);
+  EXPECT_DOUBLE_EQ(ExtendedLinearPeakNits(2.0), 2.0 * kReferenceWhiteNits);
+  EXPECT_DOUBLE_EQ(ExtendedLinearPeakNits(100.0), kPqPeakNits);
+}
+
+TEST(ToneMappingTest, ExtendedLinearHighlightsRollOffToTheHeadroom) {
+  const double headroom = 2.0;
+  const double white = 2.5;
+  const double reference = NitsToPq(kReferenceWhiteNits);
+  const LinearRgb grey = ExtendedLinear({reference, reference, reference},
+                                        HdrTransfer::kPq, white, headroom);
+  for (const double channel : grey) {
+    EXPECT_NEAR(channel, white, 1e-4);
+  }
+  const double screen_peak = white * headroom;
+  double previous = 0.0;
+  for (const double nits : {400.0, 600.0, 800.0, 1000.0}) {
+    const double signal = NitsToPq(nits);
+    const LinearRgb mapped = ExtendedLinear({signal, signal, signal},
+                                            HdrTransfer::kPq, white, headroom);
+    EXPECT_LE(mapped.at(1), screen_peak + 1e-9) << nits;
+    EXPECT_LT(mapped.at(1), nits / kReferenceWhiteNits * white) << nits;
+    EXPECT_GT(mapped.at(1), previous) << nits;
+    previous = mapped.at(1);
+  }
+  const double source_peak = NitsToPq(1000.0);
+  const LinearRgb peak = ExtendedLinear({source_peak, source_peak, source_peak},
+                                        HdrTransfer::kPq, white, headroom);
+  EXPECT_NEAR(peak.at(0), screen_peak, 1e-3);
+  const double beyond = NitsToPq(4000.0);
+  const LinearRgb over = ExtendedLinear({beyond, beyond, beyond},
+                                        HdrTransfer::kPq, white, headroom);
+  EXPECT_NEAR(over.at(2), screen_peak, 1e-3);
+}
+
+TEST(ToneMappingTest, ExtendedLinearRollOffKeepsTheHue) {
+  const LinearRgb signal = {NitsToPq(900.0), NitsToPq(300.0), NitsToPq(60.0)};
+  const LinearRgb open = ExtendedLinear(signal, HdrTransfer::kPq, 1.0);
+  const LinearRgb mapped = ExtendedLinear(signal, HdrTransfer::kPq, 1.0, 2.0);
+  EXPECT_LT(mapped.at(0), open.at(0));
+  EXPECT_NEAR(mapped.at(1) / mapped.at(0), open.at(1) / open.at(0), 1e-9);
+  EXPECT_NEAR(mapped.at(2) / mapped.at(0), open.at(2) / open.at(0), 1e-9);
+}
+
+TEST(ToneMappingTest, ExtendedLinearClipStopsAtTheHeadroom) {
+  const ExtendedLinearDisplay display = {.sdr_white_level = 1.0,
+                                         .hdr_headroom = 3.0};
+  const double bright = NitsToPq(2000.0);
+  const LinearRgb clipped = EncodeExtendedLinear(
+      {bright, bright, bright}, HdrTransfer::kPq,
+      SourceRange(HdrTransfer::kPq, {}), ToneMappingAlgorithm::kClip, display);
+  EXPECT_NEAR(clipped.at(1), 3.0, 1e-6);
+  const double dim = NitsToPq(400.0);
+  const LinearRgb kept = EncodeExtendedLinear(
+      {dim, dim, dim}, HdrTransfer::kPq, SourceRange(HdrTransfer::kPq, {}),
+      ToneMappingAlgorithm::kClip, display);
+  EXPECT_NEAR(kept.at(1), 400.0 / kReferenceWhiteNits, 1e-6);
+}
+
+TEST(ToneMappingTest, ExtendedLinearHlgFitsUnderASmallHeadroom) {
+  const LinearRgb full =
+      ExtendedLinear({1.0, 1.0, 1.0}, HdrTransfer::kHlg, 1.0);
+  EXPECT_NEAR(full.at(1), kHlgNominalPeakNits / kReferenceWhiteNits, 1e-3);
+  const LinearRgb fitted =
+      ExtendedLinear({1.0, 1.0, 1.0}, HdrTransfer::kHlg, 1.0, 1.5);
+  EXPECT_NEAR(fitted.at(1), 1.5, 1e-3);
+  const LinearRgb roomy =
+      ExtendedLinear({1.0, 1.0, 1.0}, HdrTransfer::kHlg, 1.0, 8.0);
+  EXPECT_NEAR(roomy.at(1), full.at(1), 1e-9);
+}
+
+TEST(ToneMappingTest, ExtendedLinearParamsCarryTheHeadroomCurve) {
+  const LuminanceRange source = SourceRange(HdrTransfer::kPq, {});
+  const ToneMapParams curve = ComputeExtendedLinearParams(
+      HdrTransfer::kPq, source, ToneMappingAlgorithm::kBt2390,
+      {.sdr_white_level = 1.0, .hdr_headroom = 2.0});
+  EXPECT_FLOAT_EQ(curve.mode[2], static_cast<float>(2.0 * kReferenceWhiteNits));
+  EXPECT_FLOAT_EQ(curve.mode[3], 1.0F);
+  const ToneMapParams sdr = ComputeToneMapParams(HdrTransfer::kPq, source,
+                                                 ToneMappingAlgorithm::kBt2390,
+                                                 2.0 * kReferenceWhiteNits);
+  for (size_t index = 0; index < 4; ++index) {
+    EXPECT_FLOAT_EQ(curve.eetf.at(index), sdr.eetf.at(index)) << index;
+  }
+  EXPECT_FLOAT_EQ(curve.curve[0], sdr.curve[0]);
+  const ToneMapParams clip = ComputeExtendedLinearParams(
+      HdrTransfer::kPq, source, ToneMappingAlgorithm::kClip,
+      {.sdr_white_level = 1.0, .hdr_headroom = 2.0});
+  EXPECT_FLOAT_EQ(clip.mode[3], 0.0F);
+  EXPECT_FLOAT_EQ(clip.mode[2], static_cast<float>(2.0 * kReferenceWhiteNits));
 }
 
 }

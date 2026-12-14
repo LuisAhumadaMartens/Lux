@@ -164,7 +164,9 @@ fuzzer finds logic errors as well as memory errors. Return 0.
 
 The `fuzz` preset builds with upstream Clang, ASan and UBSan (`-fno-sanitize-recover=undefined`), libFuzzer
 coverage instrumentation on every Lux target, and `LUX_PORT=none`, because no current target needs
-the desktop port. Its build preset builds only `lux_fuzz` and its test preset runs only the fuzz labels.
+the desktop port. Every Lux static library is also compiled with source-based profile counters (`-fprofile-instr-generate
+-fcoverage-mapping`), so the module coverage report attributes lines to the parser libraries that harnesses link.
+Its build preset builds only `lux_fuzz` and its test preset runs only the fuzz labels.
 Configuration fails unless the compiler is upstream Clang that can link `-fsanitize=fuzzer`. Apple Clang
 and GCC do not ship libFuzzer.
 

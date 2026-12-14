@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <limits>
 #include <memory>
 #include <optional>
@@ -80,6 +81,10 @@ class ManualTransport final : public penumbra::HttpTransport {
     metrics.status = 200;
     metrics.final_url = std::move(final_url);
     static_cast<void>(callbacks->OnComplete(std::move(metrics)));
+  }
+
+  void Error(std::size_t request_index, absl::Status status) {
+    static_cast<void>(callbacks_.at(request_index)->OnError(std::move(status)));
   }
 
   void Reject(std::size_t request_index, int status) {
@@ -308,6 +313,48 @@ TEST(HlsMediaPlaylistRefresherTest, ParsesRedirectedPlaylistAndSchedulesNext) {
 
   (*refresher)->Stop();
   environment.RunUntilIdle();
+}
+
+TEST(HlsMediaPlaylistRefresherTest, RequestsCarryTheConfiguredConnectTimeout) {
+  base::TestTaskEnvironment environment;
+  auto presentation = LivePresentation();
+  auto transport = std::make_shared<ManualTransport>();
+  auto runner =
+      environment.CreateSequencedTaskRunner(base::TaskPriority::kControl);
+  auto refresher = HlsMediaPlaylistRefresher::Create(
+      {.presentation = presentation,
+       .targets = {VideoTarget(presentation)},
+       .transport = transport,
+       .runner = runner,
+       .connect_timeout = absl::Milliseconds(2500),
+       .cmcd = std::nullopt,
+       .clock = &environment.clock(),
+       .on_update = [](const HlsMediaPlaylistRefreshUpdate&) {}});
+  ASSERT_TRUE(refresher.ok()) << refresher.status();
+  runner->PostTask([&refresher] { (*refresher)->Start(); });
+  environment.RunUntilIdle();
+  ASSERT_EQ(transport->requests.size(), 1U);
+  EXPECT_EQ(transport->requests[0].connect_timeout, absl::Milliseconds(2500));
+
+  (*refresher)->Stop();
+  environment.RunUntilIdle();
+}
+
+TEST(HlsMediaPlaylistRefresherTest, RejectsANonPositiveConnectTimeout) {
+  base::TestTaskEnvironment environment;
+  auto presentation = LivePresentation();
+  auto runner =
+      environment.CreateSequencedTaskRunner(base::TaskPriority::kControl);
+  auto refresher = HlsMediaPlaylistRefresher::Create(
+      {.presentation = presentation,
+       .targets = {VideoTarget(presentation)},
+       .transport = std::make_shared<ManualTransport>(),
+       .runner = runner,
+       .connect_timeout = absl::ZeroDuration(),
+       .cmcd = std::nullopt,
+       .clock = &environment.clock(),
+       .on_update = [](const HlsMediaPlaylistRefreshUpdate&) {}});
+  EXPECT_EQ(refresher.status().code(), absl::StatusCode::kInvalidArgument);
 }
 
 TEST(HlsMediaPlaylistRefresherTest, RejectsChangedOverlappingSegmentUri) {
@@ -1171,7 +1218,8 @@ constexpr std::string_view kLowLatencyControl =
     "CAN-BLOCK-RELOAD=YES,CAN-SKIP-UNTIL=24.0,PART-HOLD-BACK=3.0";
 
 struct LowLatencyHarness {
-  explicit LowLatencyHarness(bool blocking = true, bool delta = true) {
+  explicit LowLatencyHarness(bool blocking = true, bool delta = true,
+                             std::size_t max_bytes = std::size_t{1} << 20) {
     presentation = LivePresentation();
     transport = std::make_shared<ManualTransport>();
     runner =
@@ -1181,7 +1229,7 @@ struct LowLatencyHarness {
          .targets = {VideoTarget(presentation)},
          .transport = transport,
          .runner = runner,
-         .max_playlist_bytes = std::size_t{1} << 20,
+         .max_playlist_bytes = max_bytes,
          .strict = false,
          .stale_playlist_failover = true,
          .blocking_reload = blocking,
@@ -1191,11 +1239,21 @@ struct LowLatencyHarness {
          .cmcd = std::nullopt,
          .clock = &environment.clock(),
          .on_update = [this](HlsMediaPlaylistRefreshUpdate update) {
+           const std::string uri = update.playlist_uri;
+           const bool failed = !update.status.ok();
            updates.push_back(std::move(update));
+           if (failed && on_failure) {
+             on_failure(uri);
+           }
          }});
     EXPECT_TRUE(created.ok()) << created.status();
     refresher = *std::move(created);
     runner->PostTask([this] { refresher->Start(); });
+    environment.RunUntilIdle();
+  }
+
+  void Fail(std::size_t index) {
+    transport->Error(index, absl::DeadlineExceededError("read timeout"));
     environment.RunUntilIdle();
   }
 
@@ -1225,6 +1283,7 @@ struct LowLatencyHarness {
   std::shared_ptr<base::SequencedTaskRunner> runner;
   std::unique_ptr<HlsMediaPlaylistRefresher> refresher;
   std::vector<HlsMediaPlaylistRefreshUpdate> updates;
+  std::function<void(const std::string&)> on_failure;
 };
 
 TEST(HlsLowLatencyRefreshTest, BlockingReloadsReplacePollingWithoutWaiting) {
@@ -1294,6 +1353,31 @@ TEST(HlsLowLatencyRefreshTest, MissingDeltaHistoryCostsOneFullReload) {
   harness.Finish();
 }
 
+TEST(HlsLowLatencyRefreshTest,
+     OversizedReconstructedDeltaFallsBackToAFullReload) {
+  const std::string full = LowLatencyPlaylist(0, 8, 0, kLowLatencyControl);
+  LowLatencyHarness harness(true, true, full.size());
+  harness.Respond(0, full);
+  ASSERT_EQ(harness.transport->requests.size(), 2U);
+  harness.Respond(1, LowLatencyDelta(0, 6, 9, 0, kLowLatencyControl));
+  ASSERT_EQ(harness.transport->requests.size(), 3U);
+  EXPECT_EQ(harness.Url(2), "https://cdn.example/live.m3u8");
+  EXPECT_EQ(harness.updates.size(), 1U);
+  harness.Respond(2, LowLatencyPlaylist(1, 8, 0, kLowLatencyControl));
+  ASSERT_EQ(harness.updates.size(), 2U);
+  EXPECT_TRUE(harness.updates[1].status.ok()) << harness.updates[1].status;
+  harness.Finish();
+}
+
+TEST(HlsLowLatencyRefreshTest, OversizedFullPlaylistStillFails) {
+  const std::string full = LowLatencyPlaylist(0, 8, 0, kLowLatencyControl);
+  LowLatencyHarness harness(true, true, full.size() - 1);
+  harness.Respond(0, full);
+  ASSERT_EQ(harness.updates.size(), 1U);
+  EXPECT_FALSE(harness.updates[0].status.ok());
+  harness.Finish();
+}
+
 TEST(HlsLowLatencyRefreshTest, BadRequestResyncsWithoutReportingAFailure) {
   LowLatencyHarness harness;
   harness.Respond(0, LowLatencyPlaylist(0, 4, 0, kLowLatencyControl));
@@ -1333,6 +1417,37 @@ TEST(HlsLowLatencyRefreshTest, UnavailableAfterBlockingRetriesWithBackoff) {
 }
 
 TEST(HlsLowLatencyRefreshTest,
+     NativeTimeoutOfABlockingRequestFallsBackToPlain) {
+  LowLatencyHarness harness;
+  harness.Respond(0, LowLatencyPlaylist(0, 4, 0, kLowLatencyControl));
+  ASSERT_EQ(harness.transport->requests.size(), 2U);
+  EXPECT_NE(harness.Url(1).find("_HLS_msn=4"), std::string::npos);
+  harness.Fail(1);
+  harness.environment.FastForwardBy(absl::Seconds(1));
+  ASSERT_EQ(harness.transport->requests.size(), 3U);
+  EXPECT_EQ(harness.Url(2), "https://cdn.example/live.m3u8");
+  harness.Finish();
+}
+
+TEST(HlsLowLatencyRefreshTest, AdaptiveRecoveryCannotShortenTheRetryBackoff) {
+  LowLatencyHarness harness;
+  harness.on_failure = [&harness](const std::string& uri) {
+    harness.refresher->DeferRetry(uri, absl::ZeroDuration());
+  };
+  harness.Respond(0, LowLatencyPlaylist(0, 4, 0, kLowLatencyControl));
+  ASSERT_EQ(harness.transport->requests.size(), 2U);
+  harness.transport->Reject(1, 503);
+  harness.environment.RunUntilIdle();
+  ASSERT_EQ(harness.updates.size(), 2U);
+  EXPECT_EQ(harness.transport->requests.size(), 2U);
+  harness.environment.FastForwardBy(absl::Milliseconds(499));
+  EXPECT_EQ(harness.transport->requests.size(), 2U);
+  harness.environment.FastForwardBy(absl::Milliseconds(1));
+  EXPECT_EQ(harness.transport->requests.size(), 3U);
+  harness.Finish();
+}
+
+TEST(HlsLowLatencyRefreshTest,
      BlockingRequestTimesOutAndFallsBackToAPlainReload) {
   LowLatencyHarness harness;
   harness.Respond(0, LowLatencyPlaylist(0, 4, 0, kLowLatencyControl));
@@ -1358,6 +1473,53 @@ TEST(HlsLowLatencyRefreshTest, AnAnsweredBlockingRequestIsNotTimedOut) {
   EXPECT_TRUE(*harness.transport->cancellations[2]);
   EXPECT_EQ(harness.transport->requests.size(), 4U);
   EXPECT_EQ(harness.Url(3), "https://cdn.example/live.m3u8");
+  harness.Finish();
+}
+
+TEST(HlsLowLatencyRefreshTest, ABlockingVideoReloadYieldsToADueAudioReload) {
+  RenditionRefreshHarness harness;
+  harness.Create();
+  std::size_t blocking = 0;
+  std::size_t answered = 0;
+  for (int step = 0; step < 200 && blocking == 0; ++step) {
+    if (harness.transport->requests.size() == answered) {
+      harness.environment.FastForwardBy(absl::Milliseconds(100));
+      continue;
+    }
+    const std::size_t last = harness.transport->requests.size() - 1;
+    const std::string url = harness.transport->requests[last].url;
+    if (url.find("_HLS_msn=") != std::string::npos) {
+      blocking = last;
+      break;
+    }
+    answered = last + 1;
+    if (url.find("audio") != std::string::npos) {
+      harness.Respond(last, SlidingPlaylist(0, 3));
+    } else {
+      harness.Respond(last, LowLatencyPlaylist(0, 4, 0, kLowLatencyControl));
+    }
+  }
+  ASSERT_NE(blocking, 0U);
+  EXPECT_FALSE(*harness.transport->cancellations[blocking]);
+  const std::size_t before = harness.transport->requests.size();
+  harness.environment.FastForwardBy(absl::Seconds(15));
+  EXPECT_TRUE(*harness.transport->cancellations[blocking]);
+  bool audio_refreshed = false;
+  for (int step = 0; step < 50 && !audio_refreshed; ++step) {
+    if (harness.transport->requests.size() == answered) {
+      harness.environment.FastForwardBy(absl::Milliseconds(100));
+      continue;
+    }
+    const std::size_t last = harness.transport->requests.size() - 1;
+    answered = last + 1;
+    if (harness.transport->requests[last].url.find("audio") !=
+        std::string::npos) {
+      audio_refreshed = last >= before;
+    } else {
+      harness.Respond(last, LowLatencyPlaylist(0, 4, 0, kLowLatencyControl));
+    }
+  }
+  EXPECT_TRUE(audio_refreshed);
   harness.Finish();
 }
 

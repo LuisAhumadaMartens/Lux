@@ -15,6 +15,8 @@ add_library(umbra_drm_license STATIC
   clear_key.cc encrypted_events.cc license_exchange.cc license_wrapping.cc
   sample_decryption.cc)
 add_library(umbra::drm_license ALIAS umbra_drm_license)
+set_target_properties(umbra_drm_license PROPERTIES
+  EXPORT_NAME "umbra::drm_license")
 target_include_directories(umbra_drm_license PUBLIC
   "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/internal_include>")
 target_include_directories(umbra_drm_license PRIVATE
@@ -24,6 +26,8 @@ target_link_libraries(umbra_drm_license
   PRIVATE umbra::codec absl::strings)
 lux_target_options(umbra_drm_license)
 lux_disable_exceptions(umbra_drm_license)
+install(TARGETS umbra_drm_license EXPORT LuxTargets
+  ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
 
 add_library(umbra_drm_selection STATIC key_system_selection.cc)
 add_library(umbra::drm_selection ALIAS umbra_drm_selection)

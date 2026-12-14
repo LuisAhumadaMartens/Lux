@@ -1414,14 +1414,32 @@ class HlsParser {
     return interstitial;
   }
 
+  std::vector<HlsInterstitialPreload>::iterator FindPreload(
+      const std::string& id) {
+    const auto found = preload_index_.find(id);
+    return found == preload_index_.end()
+               ? preloads_.end()
+               : preloads_.begin() + static_cast<std::ptrdiff_t>(found->second);
+  }
+
+  void ErasePreload(std::vector<HlsInterstitialPreload>::iterator preload) {
+    if (preload == preloads_.end()) {
+      return;
+    }
+    preloads_.erase(preload);
+    preload_index_.clear();
+    for (std::size_t position = 0; position < preloads_.size(); ++position) {
+      preload_index_.emplace(preloads_[position].id, position);
+    }
+  }
+
   absl::Status UpdateDateRangePreload(const HlsDateRange& range,
                                       bool repeated) {
     const std::string& id = range.id;
     HlsInterstitialPreload preload;
     preload.id = id;
     preload.start = penumbra::MediaTime::FromMicroseconds(cursor_us_);
-    const auto previous = std::ranges::find_if(
-        preloads_, [&id](const auto& value) { return value.id == id; });
+    const auto previous = FindPreload(id);
     if (previous != preloads_.end()) {
       preload.start = previous->start;
     }
@@ -1430,9 +1448,7 @@ class HlsParser {
       return uri.status();
     }
     if (!*uri) {
-      if (previous != preloads_.end()) {
-        preloads_.erase(previous);
-      }
+      ErasePreload(previous);
       return InvalidInterstitialAttribute("missing X-URI");
     }
     preload.uri = std::move(**uri);
@@ -1456,6 +1472,7 @@ class HlsParser {
       }
     }
     if (previous == preloads_.end()) {
+      preload_index_.emplace(id, preloads_.size());
       preloads_.push_back(std::move(preload));
     } else {
       *previous = std::move(preload);
@@ -1496,8 +1513,7 @@ class HlsParser {
       if (repeated) {
         std::erase_if(ad_breaks_,
                       [&id](const AdBreak& value) { return value.id == id; });
-        std::erase_if(preloads_,
-                      [&id](const auto& value) { return value.id == id; });
+        ErasePreload(FindPreload(id));
         std::erase_if(ad_break_start_dates_,
                       [&id](const auto& entry) { return entry.first == id; });
       }
@@ -1590,8 +1606,7 @@ class HlsParser {
     for (const auto& [id, start_date] : ad_break_start_dates_) {
       const auto found = std::ranges::find_if(
           ad_breaks_, [&id](const AdBreak& value) { return value.id == id; });
-      const auto preload = std::ranges::find_if(
-          preloads_, [&id](const auto& value) { return value.id == id; });
+      const auto preload = FindPreload(id);
       if (found == ad_breaks_.end() && preload == preloads_.end()) {
         continue;
       }
@@ -2629,6 +2644,7 @@ class HlsParser {
   std::vector<HlsPart> pending_parts_;
   std::vector<AdBreak> ad_breaks_;
   std::vector<HlsInterstitialPreload> preloads_;
+  std::map<std::string, std::size_t> preload_index_;
   std::vector<std::pair<std::string, absl::Time>> ad_break_start_dates_;
   std::optional<PlaylistVariant> pending_variant_;
   std::optional<double> pending_duration_;

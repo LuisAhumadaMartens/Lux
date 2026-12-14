@@ -15,6 +15,7 @@
 #include "absl/status/statusor.h"
 #include "penumbra/desktop/video/gpu_presenter.h"
 #include "penumbra/desktop/video/overlay_frame.h"
+#include "penumbra/desktop/video/tone_mapping.h"
 #include "penumbra/desktop/video/video_geometry.h"
 
 namespace penumbra::desktop {
@@ -41,7 +42,8 @@ class GpuOverlayRenderer {
                        const OverlayFrame& frame,
                        SDL_GPUTextureFormat target_format);
   void Draw(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass,
-            const OverlayFrame& frame, PixelSize target);
+            const OverlayFrame& frame, PixelSize target, HdrOutput output,
+            float sdr_white_level);
 
  private:
   using TexturePtr =
