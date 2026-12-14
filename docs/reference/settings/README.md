@@ -17,7 +17,7 @@ The same keys are available to tools as `index.json` in this directory.
 | [demux](demux.md) | 3 | 0 |
 | [drm](drm.md) | 9 | 0 |
 | [engine](engine.md) | 8 | 0 |
-| [hls](hls.md) | 4 | 0 |
+| [hls](hls.md) | 7 | 0 |
 | [live](live.md) | 6 | 0 |
 | [network](network.md) | 34 | 0 |
 | [observability](observability.md) | 3 | 0 |
