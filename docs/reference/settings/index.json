@@ -673,6 +673,11 @@
       "type": "enum",
       "url": "reference/settings/perf/#perf.profile"
     },
+    "playback.display.match_dynamic_range": {
+      "default": true,
+      "type": "boolean",
+      "url": "reference/settings/playback/#playback.display.match_dynamic_range"
+    },
     "playback.display.rate_match": {
       "default": "seamless",
       "type": "enum",
@@ -972,6 +977,11 @@
       "default": true,
       "type": "boolean",
       "url": "reference/settings/ui/#ui.keyboard_shortcuts.enabled"
+    },
+    "ui.now_playing.enabled": {
+      "default": true,
+      "type": "boolean",
+      "url": "reference/settings/ui/#ui.now_playing.enabled"
     },
     "ui.pip.auto_enter": {
       "default": false,

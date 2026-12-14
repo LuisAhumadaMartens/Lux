@@ -72,6 +72,12 @@ lux_add_fuzz_target(
   LIBRARIES umbra::base absl::cord)
 
 lux_add_fuzz_target(
+  NAME rtp_packet_fuzzer
+  SOURCES rtp_packet_fuzzer/rtp_packet_fuzzer.cc
+  CORPUS rtp_packet_fuzzer/corpus
+  LIBRARIES penumbra::protocol)
+
+lux_add_fuzz_target(
   NAME steering_manifest_fuzzer
   SOURCES steering_manifest_fuzzer/steering_manifest_fuzzer.cc
   CORPUS steering_manifest_fuzzer/corpus

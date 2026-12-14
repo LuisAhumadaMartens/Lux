@@ -169,6 +169,15 @@
       ]
     },
     {
+      "name": "RTP packets and RTCP compound packets",
+      "sources": [
+        "penumbra/protocol/rtp_packet.cc"
+      ],
+      "targets": [
+        "rtp_packet_fuzzer"
+      ]
+    },
+    {
       "name": "Codec configuration records, parameter sets and SEI",
       "sources": [
         "umbra/codec/aac.cc",
