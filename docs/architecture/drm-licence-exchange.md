@@ -45,6 +45,15 @@ headers, challenge or licence, in line with the redaction rules in [errors](erro
 `ResolveLicenseExchangeConfig` reads these settings from a snapshot. Hooks are not settings and are set on the
 configuration by the caller.
 
+## Tests
+
+`umbra_drm_license_unittests` drives the exchange through a scripted transport and a mock clock, so it covers each
+row of the table above and every backoff delay exactly. `penumbra_desktop_license_test` runs the same exchange through
+the desktop libcurl transport against a local licence server. The server checks the configured headers, the wrapped
+body and the request hook's changes, returns a wrapped licence that the response hook and the JSON path unwrap, and
+answers with 403, 400, 502 and 503 statuses, stalls past the timeout or is unreachable, so each failure is checked as
+a DRM `MediaError` with its retry behaviour over real HTTP.
+
 ## Not yet done
 
 The ClearKey backend (#237), the key system selection in the player and the `drm.server_certificates` setting are not
