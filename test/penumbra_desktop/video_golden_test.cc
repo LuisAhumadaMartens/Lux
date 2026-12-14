@@ -1045,9 +1045,15 @@ void ExpectToneMapReference(const RgbaImage& image, const TestFrame& frame,
 }
 
 std::vector<ToneMapCase> ToneMapCases() {
-  return {ToneMapCase{kPqCode, ToneMappingAlgorithm::kBt2390, PqBars()},
-          ToneMapCase{kPqCode, ToneMappingAlgorithm::kClip, PqBars()},
-          ToneMapCase{kHlgCode, ToneMappingAlgorithm::kBt2390, HlgBars()}};
+  return {ToneMapCase{.transfer = kPqCode,
+                      .algorithm = ToneMappingAlgorithm::kBt2390,
+                      .bars = PqBars()},
+          ToneMapCase{.transfer = kPqCode,
+                      .algorithm = ToneMappingAlgorithm::kClip,
+                      .bars = PqBars()},
+          ToneMapCase{.transfer = kHlgCode,
+                      .algorithm = ToneMappingAlgorithm::kBt2390,
+                      .bars = HlgBars()}};
 }
 
 class MetalToneMapGoldenTest : public ::testing::TestWithParam<ToneMapCase> {};
