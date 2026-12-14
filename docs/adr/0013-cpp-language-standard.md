@@ -77,6 +77,17 @@ use `CMAKE_CXX_STANDARD 23`, `CMAKE_CXX_STANDARD_REQUIRED ON` and
   request with probe evidence, not a new ADR. Changing this rule requires a superseding ADR, because accepted
   ADRs are immutable.
 
+### Amendment — Windows clang-cl and MSVC STL pair (#608, 2026-12-14)
+
+[ADR-0031](0031-windows-support-scope-and-toolchain.md) added clang-cl with the MSVC STL as a pinned pair, with
+the MSVC STL 145 as its standard-library floor. That STL, shipped with the MSVC 14.5x toolsets of Visual Studio
+2026, rejects Clang releases older than 22 with error STL1000, so the Clang 21 floor cannot be met on Windows.
+The older MSVC 14.44 toolset accepts Clang 21 but provides the MSVC STL 143, below the floor.
+
+The Windows floor is therefore clang-cl 22 with the MSVC STL 145. The standard-library floor and its
+configure-time check are unchanged, and the other Clang floors stay at Clang 21. CI pins LLVM 22.1.8 and the
+MSVC 14.52 toolset for the Windows engine job, and the Windows job blocks `ci-ok` on every event again.
+
 ## Consequences
 
 **Positive**

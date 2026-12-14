@@ -298,7 +298,7 @@ jobs:
           tar -xzf "$archive" -C "$RUNNER_TEMP/pnpm"
           echo "$RUNNER_TEMP/pnpm" >> "$GITHUB_PATH"
       - name: Set up the site Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version-file: src/tools/site/.nvmrc
           package-manager-cache: false
@@ -772,7 +772,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Set up the pinned Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: 24.22.2
           package-manager-cache: false
@@ -1457,14 +1457,14 @@ jobs:
           if-no-files-found: warn
 
   windows:
-    name: Windows x64 clang-cl ${{ needs.changes.outputs.llvm_major }} MSVC STL
+    name: Windows x64 clang-cl 22 MSVC STL
     needs: changes
     if: needs.changes.outputs.full_ci == 'true' && needs.changes.outputs.cxx == 'true'
     runs-on: windows-2025-vs2026
     timeout-minutes: 180
     env:
-      LLVM_VERSION: 21.1.8
-      LLVM_SHA256: 7a5386c26497db1691f320121e5b113364dd0274b98e55f15f4dbc00c0450113
+      LLVM_VERSION: 22.1.8
+      LLVM_SHA256: 16e5709785fef73c854646241c4a92c5cd574318d1b33c63330dd7721903e55c
       TRIPLET: x64-windows-clang
       PYTHONUTF8: "1"
       VCPKG_ROOT: ${{ github.workspace }}/vcpkg
@@ -1506,7 +1506,7 @@ jobs:
         uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
         with:
           arch: x64
-          toolset: "14.44"
+          toolset: "14.52"
       - name: Select the checked-out vcpkg
         run: |
           {
