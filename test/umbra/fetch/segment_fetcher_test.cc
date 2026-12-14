@@ -41,6 +41,7 @@ namespace {
 using ::testing::Contains;
 using ::testing::ElementsAre;
 using ::testing::IsEmpty;
+using ::testing::Not;
 using ::testing::SizeIs;
 
 class PassThroughDecryptor final : public penumbra::Aes128CbcDecryptor {
@@ -95,11 +96,12 @@ class InvalidPaddingCryptoProvider final : public penumbra::CryptoProvider {
 
 std::shared_ptr<const manifest::SegmentIndex> MakeEncryptedIndex(
     std::int64_t sequence, const std::string& track_id,
-    const std::string& key_uri = "https://cdn.test/shared.key") {
+    const std::string& key_uri = "https://cdn.test/shared.key",
+    manifest::KeyMethod method = manifest::KeyMethod::kAes128) {
   manifest::ExplicitSegmentIndexParameters parameters;
   parameters.first_sequence_number = sequence;
   manifest::KeyReference key;
-  key.method = manifest::KeyMethod::kAes128;
+  key.method = method;
   key.uri = key_uri;
   key.key_format = "identity";
   parameters.key_references.push_back(key);
@@ -995,6 +997,43 @@ TEST(SegmentFetcherTest, RefreshMarksFutureSegmentAsGapBeforeItIsRequested) {
   fixture.Settle();
   EXPECT_THAT(fixture.Log(), ElementsAre("media https://cdn.test/seg0.m4s"));
   EXPECT_THAT(fixture.sink->MediaSequences(StreamKind::kVideo), ElementsAre(0));
+}
+
+TEST(SegmentFetcherTest, SampleAesSegmentsArriveWithTheirKeyAndIv) {
+  Fixture fixture;
+  fixture.sink->stream_media = true;
+  ASSERT_TRUE(fixture.transport->SetScript(EncryptedBodyScript()).ok());
+  fixture.Create();
+  fixture.Select(
+      StreamKind::kVideo,
+      MakeTrack("video", StreamKind::kVideo,
+                MakeEncryptedIndex(3, "video", "https://cdn.test/shared.key",
+                                   manifest::KeyMethod::kSampleAes)));
+  fixture.Settle();
+  EXPECT_THAT(fixture.sink->MediaSequences(StreamKind::kVideo), ElementsAre(3));
+  EXPECT_THAT(fixture.sink->media_chunk_sizes, IsEmpty());
+  EXPECT_THAT(fixture.sink->errors, IsEmpty());
+  ASSERT_THAT(fixture.sink->sample_aes, SizeIs(1));
+  ASSERT_TRUE(fixture.sink->sample_aes[0].has_value());
+  const SampleAesKey& key = *fixture.sink->sample_aes[0];
+  EXPECT_EQ(
+      std::vector<std::uint8_t>(key.key.span().begin(), key.key.span().end()),
+      std::vector<std::uint8_t>(16, 7));
+  std::vector<std::uint8_t> iv(16, 0);
+  iv[15] = 3;
+  EXPECT_EQ(key.iv, iv);
+}
+
+TEST(SegmentFetcherTest, ClearSegmentsCarryNoSampleAesKey) {
+  Fixture fixture;
+  fixture.Create();
+  fixture.Select(StreamKind::kVideo,
+                 MakeTrack("v1", StreamKind::kVideo, MakeIndex()));
+  fixture.Settle();
+  ASSERT_THAT(fixture.sink->sample_aes, Not(IsEmpty()));
+  for (const std::optional<SampleAesKey>& key : fixture.sink->sample_aes) {
+    EXPECT_FALSE(key.has_value());
+  }
 }
 
 TEST(SegmentFetcherTest, SharedKeyUriIsFetchedOnceAcrossStreams) {

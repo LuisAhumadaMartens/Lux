@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "absl/status/status.h"
+#include "absl/status/statusor.h"
 #include "absl/strings/str_cat.h"
 #include "gtest/gtest.h"
 #include "mp4_builder.h"
@@ -1134,6 +1135,125 @@ TEST(TsDemuxerRobustnessTest, RandomPacketOrderNeverBreaksTheDemuxer) {
     EXPECT_TRUE(run.status.code() == absl::StatusCode::kDataLoss ||
                 run.status.code() == absl::StatusCode::kUnimplemented);
   }
+}
+
+Bytes Scramble(const Bytes& clear) {
+  Bytes scrambled = clear;
+  for (uint8_t& byte : scrambled) {
+    byte ^= 0x5AU;
+  }
+  return scrambled;
+}
+
+struct SampleAesStreamData {
+  Bytes bytes;
+  std::vector<Bytes> video;
+  Bytes audio;
+};
+
+SampleAesStreamData BuildSampleAesStream() {
+  SampleAesStreamData result;
+  TsWriter writer;
+  std::vector<Bytes> packets;
+  const auto append = [&packets](const std::vector<Bytes>& more) {
+    packets.insert(packets.end(), more.begin(), more.end());
+  };
+  append(writer.Pat({{1, 0x100}}));
+  append(writer.Pmt(0x100, 1, kVideoPid,
+                    {{0xDB, kVideoPid, {}}, {0xCF, kAudioPid, {}}}));
+  for (size_t frame = 0; frame < 6; ++frame) {
+    result.video.push_back(H264AccessUnit(frame % 3 == 0, 200 + (frame * 11)));
+    const uint64_t dts = 900000 + (frame * static_cast<uint64_t>(kFrameTicks));
+    PesOptions video;
+    video.dts = dts;
+    video.pts = dts + kVideoDelayTicks;
+    video.random_access = frame % 3 == 0;
+    append(writer.Pes(kVideoPid, Scramble(result.video.back()), video));
+    const Bytes audio = AdtsFrames(1, 40);
+    result.audio.insert(result.audio.end(), audio.begin(), audio.end());
+    PesOptions sound;
+    sound.pts = dts;
+    sound.stream_id = 0xC0;
+    append(writer.Pes(kAudioPid, Scramble(audio), sound));
+  }
+  result.bytes = Flatten(packets);
+  return result;
+}
+
+TEST(TsDemuxerTest, DecryptsSampleAesStreamsWithThePesDecryptor) {
+  const SampleAesStreamData stream = BuildSampleAesStream();
+  RecordingOutput output;
+  TsDemuxer demuxer(output);
+  std::vector<SampleAesStream> kinds;
+  demuxer.SetPesDecryptor(
+      [&kinds](SampleAesStream kind, std::span<const uint8_t> payload)
+          -> absl::StatusOr<std::vector<uint8_t>> {
+        kinds.push_back(kind);
+        return Scramble(Bytes(payload.begin(), payload.end()));
+      });
+  const absl::Status status =
+      DriveBytes(demuxer, stream.bytes, size_t{1} << 20).status;
+  ASSERT_TRUE(status.ok()) << status;
+  const auto frames = output.SamplesOf(kVideoPid);
+  ASSERT_EQ(frames.size(), stream.video.size());
+  for (size_t index = 0; index < frames.size(); ++index) {
+    const auto bytes = frames[index].data.span();
+    EXPECT_EQ(Bytes(bytes.begin(), bytes.end()), stream.video[index]) << index;
+  }
+  Bytes audio;
+  for (const auto& sample : output.SamplesOf(kAudioPid)) {
+    const auto bytes = sample.data.span();
+    audio.insert(audio.end(), bytes.begin(), bytes.end());
+  }
+  EXPECT_EQ(audio, stream.audio);
+  EXPECT_EQ(std::ranges::count(kinds, SampleAesStream::kH264), 6);
+  EXPECT_EQ(std::ranges::count(kinds, SampleAesStream::kAac), 6);
+}
+
+TEST(TsDemuxerTest, SampleAesStreamsWithoutAKeyFail) {
+  RecordingOutput output;
+  TsDemuxer demuxer(output);
+  const absl::Status status =
+      DriveBytes(demuxer, BuildSampleAesStream().bytes, size_t{1} << 20).status;
+  EXPECT_EQ(status.code(), absl::StatusCode::kFailedPrecondition) << status;
+}
+
+TEST(TsDemuxerTest, PesDecryptorErrorsStopTheDemuxer) {
+  RecordingOutput output;
+  TsDemuxer demuxer(output);
+  demuxer.SetPesDecryptor(
+      [](SampleAesStream,
+         std::span<const uint8_t>) -> absl::StatusOr<std::vector<uint8_t>> {
+        return absl::DataLossError("bad SAMPLE-AES payload");
+      });
+  const absl::Status status =
+      DriveBytes(demuxer, BuildSampleAesStream().bytes, size_t{1} << 20).status;
+  EXPECT_EQ(status.code(), absl::StatusCode::kDataLoss) << status;
+}
+
+TEST(TsDemuxerTest, ClearStreamsIgnoreThePesDecryptor) {
+  const Synthetic synthetic = BuildSynthetic(SyntheticSpec{});
+  RecordingOutput output;
+  TsDemuxer demuxer(output);
+  size_t calls = 0;
+  demuxer.SetPesDecryptor(
+      [&calls](SampleAesStream, std::span<const uint8_t> payload)
+          -> absl::StatusOr<std::vector<uint8_t>> {
+        ++calls;
+        return std::vector<uint8_t>(payload.begin(), payload.end());
+      });
+  ASSERT_TRUE(DriveBytes(demuxer, Flatten(synthetic.packets), size_t{1} << 20)
+                  .status.ok());
+  EXPECT_EQ(output.SamplesOf(kVideoPid).size(), 50U);
+  EXPECT_EQ(calls, 0U);
+}
+
+TEST(TsDemuxerTest, MapsSampleAesStreamTypes) {
+  EXPECT_EQ(SampleAesStreamForType(0xDB), SampleAesStream::kH264);
+  EXPECT_EQ(SampleAesStreamForType(0xCF), SampleAesStream::kAac);
+  EXPECT_EQ(SampleAesStreamForType(0xC1), SampleAesStream::kAc3);
+  EXPECT_EQ(SampleAesStreamForType(0xC2), SampleAesStream::kEac3);
+  EXPECT_EQ(SampleAesStreamForType(0x1B), std::nullopt);
 }
 
 }
