@@ -2,7 +2,7 @@
 
 > **Generated file. Do not edit.** This page is generated from `settings/schema/*.toml` by `tools/settings/generate.py`. Change the schema and run `python3 tools/settings/generate.py`; hand edits are overwritten and fail the drift check.
 
-10 settings in the `abr` namespace. See the [settings reference index](README.md).
+13 settings in the `abr` namespace. See the [settings reference index](README.md).
 
 <a id="abr.bandwidth.min_sample_bytes"></a>
 
@@ -102,6 +102,64 @@ Half-life of the slow exponentially weighted bandwidth estimate, which smooths s
 | Default | `5000` |
 | Range | `1` to `600000` |
 | Unit | `ms` |
+| Platforms | Linux, macOS, Windows, Android, Google TV, iOS, iPadOS, tvOS, Web |
+| Mutability | Next load |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+
+<a id="abr.ll.burst_gap_ms"></a>
+
+## `abr.ll.burst_gap_ms`
+
+Longest gap between two chunks of one response that still counts as back-to-back delivery. A longer gap ends the burst and is treated as time spent waiting for the encoder. The default of 100 ms is below the shortest common CMAF chunk duration and above the spacing of network reads on a link of a few megabits.
+
+| Field | Value |
+|-------|-------|
+| Type | `duration` |
+| Default | `100` |
+| Range | `5` to `5000` |
+| Unit | `ms` |
+| Platforms | Linux, macOS, Windows, Android, Google TV, iOS, iPadOS, tvOS, Web |
+| Mutability | Next load |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+
+<a id="abr.ll.estimator"></a>
+
+## `abr.ll.estimator`
+
+How the fetcher turns a media response into a bandwidth sample. A response that an encoder paces, such as a chunked CMAF segment or a blocking LL-HLS part, spends most of its wall time waiting for the encoder, so its bytes divided by its duration measure the encoder bitrate and ABR never steps up. The burst modes count only the time between chunks that arrive back-to-back and drop the first chunk of each burst; a response with no qualifying burst yields no sample.
+
+| Field | Value |
+|-------|-------|
+| Type | `enum` |
+| Default | `"auto"` |
+| Platforms | Linux, macOS, Windows, Android, Google TV, iOS, iPadOS, tvOS, Web |
+| Mutability | Next load |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+
+| Value | Meaning |
+|-------|---------|
+| `auto` | Measure a response as bursts when its chunks arrive with idle gaps, and as one request otherwise. |
+| `chunk_burst` | Measure every media response as bursts of back-to-back chunks. |
+| `request` | Measure every media response over its whole busy time, as for a segment that is not paced by an encoder. |
+
+<a id="abr.ll.min_burst_bytes"></a>
+
+## `abr.ll.min_burst_bytes`
+
+Smallest burst of back-to-back chunks that the burst estimator uses as a sample; a smaller burst is ignored. The first chunk of a burst is not counted, so the limit must sit well below the size of one encoder chunk; 4 KiB suits a 200 ms chunk of a 700 kbps rendition read in 4 KiB pieces.
+
+| Field | Value |
+|-------|-------|
+| Type | `byte_size` |
+| Default | `4096` |
+| Range | `1024` to `1048576` |
+| Unit | `bytes` |
 | Platforms | Linux, macOS, Windows, Android, Google TV, iOS, iPadOS, tvOS, Web |
 | Mutability | Next load |
 | Audience | Integrator |

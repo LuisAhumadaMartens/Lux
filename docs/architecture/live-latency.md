@@ -67,8 +67,27 @@ rejected with an invalid-argument status, as the settings descriptions promise.
 The rate band comes from `live.catchup.min_rate_percent` and `live.catchup.max_rate_percent`. The manifest may narrow
 the band but never widen it, and normal speed always stays inside it.
 
-The DASH `ServiceDescription` latency and playback-rate signals have fields in `LiveManifestSignals`, but the DASH
-parser does not yet read them.
+### DASH `ServiceDescription`
+
+`ParseDashMpd` reads the first `ServiceDescription` of a dynamic MPD that applies to every client or carries the scope
+`urn:dvb:dash:lowlatency:scope:2019`, and stores it in `LiveInfo::service_description`. `Latency` supplies the target,
+minimum and maximum in milliseconds, and `referenceId`. `PlaybackRate` supplies the minimum and maximum rate. These are
+hints, so the parser never rejects an MPD for them. It drops a `Latency` element whose values are not in the order
+minimum ≤ target ≤ maximum, a `PlaybackRate` element whose minimum exceeds its maximum, and any value that is negative,
+not a number, longer than 24 hours (latency) or outside 0.25 to 4 (rate), and logs a warning.
+
+`ReadLiveManifestSignals` ranks the `ServiceDescription` target over `PART-HOLD-BACK`, `HOLD-BACK` and
+`suggestedPresentationDelay`, and passes its bounds on as the manifest minimum and maximum latency and the manifest rate band. The setting
+`dash.ll.use_service_description` (default on) turns this off. The configuration precedence stays as described earlier, so an
+app setting that differs from the schema default still wins, and the manifest may only narrow the catch-up rate band.
+
+### DASH `Resync`
+
+The parser also keeps the `Resync` elements of a Representation, or of its Adaptation Set when the Representation has
+none, as `DashTrackExtension::resyncs`: the SAP type (0 to 6), the interval `dT` converted with the `timescale` of the
+`SegmentTemplate` or `SegmentBase` and the `marker` flag. Nothing consumes them yet. Starting decode at the closest
+resync point after a join belongs to chunked CMAF fetching (#226), and the resync on large drift needs the live
+timeline of #218.
 
 ## Tests
 

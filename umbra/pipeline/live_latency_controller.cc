@@ -48,9 +48,18 @@ bool IsConfigured(const settings::Registry& registry,
 }
 
 LiveManifestSignals ReadLiveManifestSignals(const manifest::LiveInfo& live,
-                                            bool low_latency) {
+                                            bool low_latency,
+                                            bool use_service_description) {
   LiveManifestSignals signals;
-  if (low_latency) {
+  if (use_service_description && live.service_description.has_value()) {
+    const manifest::LiveServiceDescription& service = *live.service_description;
+    signals.target_latency_ms = PositiveMs(service.latency_target);
+    signals.min_latency_ms = PositiveMs(service.latency_min);
+    signals.max_latency_ms = PositiveMs(service.latency_max);
+    signals.min_rate = service.playback_rate_min;
+    signals.max_rate = service.playback_rate_max;
+  }
+  if (!signals.target_latency_ms.has_value() && low_latency) {
     signals.target_latency_ms = PositiveMs(live.part_hold_back);
   }
   if (!signals.target_latency_ms.has_value()) {
@@ -61,6 +70,14 @@ LiveManifestSignals ReadLiveManifestSignals(const manifest::LiveInfo& live,
   }
   signals.target_segment_duration_ms = PositiveMs(live.target_segment_duration);
   return signals;
+}
+
+LiveManifestSignals ReadLiveManifestSignals(
+    const manifest::LiveInfo& live, bool low_latency,
+    const settings::Snapshot& load_settings) {
+  return ReadLiveManifestSignals(
+      live, low_latency,
+      load_settings.Get(settings::kDashLlUseServiceDescription));
 }
 
 bool ValidateLiveLatencyConfig(const LiveLatencyConfig& config) {

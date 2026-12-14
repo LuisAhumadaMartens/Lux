@@ -38,8 +38,13 @@ struct LiveManifestSignals {
   std::optional<std::int64_t> target_segment_duration_ms;
 };
 
-LiveManifestSignals ReadLiveManifestSignals(const manifest::LiveInfo& live,
-                                            bool low_latency);
+LiveManifestSignals ReadLiveManifestSignals(
+    const manifest::LiveInfo& live, bool low_latency,
+    bool use_service_description = true);
+
+LiveManifestSignals ReadLiveManifestSignals(
+    const manifest::LiveInfo& live, bool low_latency,
+    const settings::Snapshot& load_settings);
 
 absl::StatusOr<LiveLatencyConfig> ResolveLiveLatencyConfig(
     const settings::Snapshot& load_settings,
