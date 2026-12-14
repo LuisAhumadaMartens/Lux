@@ -42,16 +42,11 @@ void LinkMeter::OnBytes(std::uint64_t transfer, std::uint64_t bytes,
 
 std::optional<LinkSample> LinkMeter::OnComplete(
     std::uint64_t transfer, const LinkTransferTiming& timing) {
-  Classify(transfer, timing.cache_hit);
-  const auto found = active_.find(transfer);
   if (timing.cache_hit) {
-    if (found != active_.end()) {
-      window_bytes_ -= std::min(window_bytes_, found->second.window_bytes);
-      active_.erase(found);
-    }
-    SettleAwaited();
-    return Release();
+    return OnExcluded(transfer);
   }
+  Classify(transfer, false);
+  const auto found = active_.find(transfer);
   const bool measured =
       timing.network_interval.has_value() &&
       timing.network_interval->end > timing.network_interval->start;
@@ -86,6 +81,17 @@ std::optional<LinkSample> LinkMeter::OnComplete(
       FinishWindow(true);
     }
   }
+  return Release();
+}
+
+std::optional<LinkSample> LinkMeter::OnExcluded(std::uint64_t transfer) {
+  Classify(transfer, true);
+  const auto found = active_.find(transfer);
+  if (found != active_.end()) {
+    window_bytes_ -= std::min(window_bytes_, found->second.window_bytes);
+    active_.erase(found);
+  }
+  SettleAwaited();
   return Release();
 }
 

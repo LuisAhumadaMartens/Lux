@@ -8,7 +8,7 @@ The same keys are available to tools as `index.json` in this directory.
 
 | Namespace | Settings | Deprecated |
 |-----------|----------|------------|
-| [abr](abr.md) | 10 | 0 |
+| [abr](abr.md) | 13 | 0 |
 | [ads](ads.md) | 27 | 0 |
 | [audio](audio.md) | 4 | 0 |
 | [buffer](buffer.md) | 6 | 0 |

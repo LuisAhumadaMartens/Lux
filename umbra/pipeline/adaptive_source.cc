@@ -391,6 +391,19 @@ std::shared_ptr<const manifest::Track> InitialAudioTrack(
   return nullptr;
 }
 
+fetch::ChunkMeasurement ChunkMeasurementFromSetting(
+    settings::AbrLlEstimator estimator) {
+  switch (estimator) {
+    case settings::AbrLlEstimator::kChunkBurst:
+      return fetch::ChunkMeasurement::kChunkBurst;
+    case settings::AbrLlEstimator::kRequest:
+      return fetch::ChunkMeasurement::kRequest;
+    case settings::AbrLlEstimator::kAuto:
+      break;
+  }
+  return fetch::ChunkMeasurement::kAuto;
+}
+
 std::shared_ptr<abr::BandwidthEstimator> MakeBandwidthEstimator(
     const AdaptiveSourceConfig& config) {
   if (config.bandwidth_estimator == nullptr) {
@@ -5144,6 +5157,11 @@ absl::StatusOr<std::unique_ptr<AdaptiveSource>> AdaptiveSource::Create(
     config.cmsd_enabled = snapshot.Get(settings::kNetworkCmsdEnabled);
     config.fetch.link_min_sample_bytes =
         snapshot.Get(settings::kAbrBandwidthMinSampleBytes);
+    config.fetch.chunk_measurement =
+        ChunkMeasurementFromSetting(snapshot.Get(settings::kAbrLlEstimator));
+    config.fetch.chunk_min_burst_bytes =
+        snapshot.Get(settings::kAbrLlMinBurstBytes);
+    config.fetch.chunk_burst_gap = snapshot.Get(settings::kAbrLlBurstGapMs);
     config.max_mpd_bytes =
         static_cast<std::size_t>(snapshot.Get(settings::kDashMpdMaxBytes));
     config.recovery.failover_enabled =
