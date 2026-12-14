@@ -168,16 +168,26 @@ container of M5 subscribes to it to call `adsManager.resize`. A newer transition
 
 ### Picture-in-picture
 
-The picture-in-picture button, `pip-button`, is custom chrome that sends `TOGGLE_PIP`. It is shown when
-`ui.pip.enabled` is on, `document.pictureInPictureEnabled` is true and the `<video>` element is the output, which is
-the MSE path. The WebCodecs canvas path needs Document Picture-in-Picture and is not wired. The video element's
-`disablePictureInPicture` follows the same test, so the browser's own button is available only when the setting is on.
+The picture-in-picture button, `pip-button`, is custom chrome that sends `TOGGLE_PIP`. On the MSE path, where the
+`<video>` element is the output, it is shown when `ui.pip.enabled` is on and `document.pictureInPictureEnabled` is
+true. The video element's `disablePictureInPicture` follows the same test, so the browser's own button is available
+only when the setting is on. On the WebCodecs path, where the canvas is the output, it is shown when `ui.pip.enabled`
+is on and the browser has
+[Document Picture-in-Picture](https://wicg.github.io/document-picture-in-picture/), as
+[ADR-0040](../adr/0040-fullscreen-and-picture-in-picture.md) decides.
 
-`RequestPresentation{picture_in_picture}` calls `requestPictureInPicture()`. The `enterpictureinpicture` and
-`leavepictureinpicture` events report `PICTURE_IN_PICTURE` and `INLINE`, so the machine also learns of entries and exits
-that the browser makes itself. A request for `INLINE` or `FULLSCREEN` leaves picture-in-picture first. While in
-picture-in-picture the element ignores `fullscreenchange`, because browsers can leave fullscreen as they enter it and
-the machine restores the earlier mode itself. A refused request reports the mode still in force.
+On the MSE path, `RequestPresentation{picture_in_picture}` calls `requestPictureInPicture()`. The
+`enterpictureinpicture` and `leavepictureinpicture` events report `PICTURE_IN_PICTURE` and `INLINE`, so the machine also
+learns of entries and exits that the browser makes itself. A request for `INLINE` or `FULLSCREEN` leaves
+picture-in-picture first. While in picture-in-picture the element ignores `fullscreenchange`, because browsers can leave
+fullscreen as they enter it and the machine restores the earlier mode itself. A refused request reports the mode still
+in force.
+
+On the WebCodecs path, `RequestPresentation{picture_in_picture}` calls
+`documentPictureInPicture.requestWindow()` with the canvas size, moves the canvas into the new window and stretches it
+to the window with its aspect ratio kept. Leaving picture-in-picture, closing the window and detaching the player move
+the canvas back to its place and restore its inline style. The controls and the caption overlay stay in the page, so
+captions do not show in the window on this path.
 
 The machine hides the controls and the caption overlay while it is suspended in picture-in-picture, and holds a
 request made during an ad break until the break ends.
