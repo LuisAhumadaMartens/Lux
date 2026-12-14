@@ -148,6 +148,43 @@ penumbra::CapabilityRequest MakeCapabilityRequest(
   return request;
 }
 
+penumbra::CapabilityRequest MakeAudioCapabilityRequest(
+    const manifest::Track& track, const codec::CodecDescription& codec) {
+  penumbra::CapabilityRequest request;
+  request.mime_type = "audio/mp4";
+  penumbra::AudioInfo audio;
+  if (const auto* format =
+          std::get_if<manifest::AudioTrackFormat>(&track.format)) {
+    audio.sample_rate = format->sample_rate;
+    audio.channel_count = format->channels.channel_count;
+    request.bitrate = track.bandwidth_bps.value_or(0);
+  }
+  request.stream.track_id = 0;
+  request.stream.format = audio;
+  request.stream.codec = codec::CodecIdOf(codec);
+  request.stream.codec_string = codec::FormatCodecString(codec);
+  return request;
+}
+
+bool IsAudioCodec(penumbra::CodecId codec_id) {
+  return codec_id != penumbra::CodecId::kUnknown && !IsVideoCodec(codec_id);
+}
+
+penumbra::OutputModes OutputModesOf(
+    const penumbra::DecodingCapability& capability) {
+  penumbra::OutputModes modes = capability.output_modes;
+  if (capability.preferred_output_mode == penumbra::OutputMode::kTexture) {
+    modes.texture = true;
+  } else {
+    modes.punch_out = true;
+  }
+  return modes;
+}
+
+bool StatesOutputModes(const RenditionCapability& capability) {
+  return capability.supported && capability.output_modes.has_value();
+}
+
 const RenditionCapability* FindCapability(
     std::span<const RenditionCapability> capabilities, std::string_view id) {
   const auto found = std::ranges::find_if(
@@ -158,7 +195,8 @@ const RenditionCapability* FindCapability(
 
 std::int32_t ViewportCap(std::span<const RenditionDescriptor> renditions,
                          std::span<const RenditionCapability> capabilities,
-                         const FilterPolicy& policy, bool require_punch_out) {
+                         const FilterPolicy& policy,
+                         std::optional<penumbra::OutputMode> output_mode) {
   if (!policy.cap_to_viewport || policy.viewport_height_pixels == 0) {
     return 0;
   }
@@ -168,9 +206,7 @@ std::int32_t ViewportCap(std::span<const RenditionDescriptor> renditions,
     const RenditionCapability* capability =
         FindCapability(capabilities, rendition.id);
     if (capability == nullptr || !capability->supported ||
-        !capability->smooth ||
-        (require_punch_out &&
-         capability->output_mode == penumbra::OutputMode::kTexture) ||
+        !capability->smooth || !PlaysInOutputMode(*capability, output_mode) ||
         rendition.height <= 0) {
       continue;
     }
@@ -186,12 +222,11 @@ std::int32_t ViewportCap(std::span<const RenditionDescriptor> renditions,
 std::optional<FilterReason> FindExclusionReason(
     const RenditionDescriptor& rendition, const RenditionCapability* capability,
     std::int32_t viewport_cap, const FilterPolicy& policy,
-    bool require_punch_out) {
+    std::optional<penumbra::OutputMode> output_mode) {
   if (capability == nullptr || !capability->supported) {
     return FilterReason::kUnsupported;
   }
-  if (require_punch_out &&
-      capability->output_mode == penumbra::OutputMode::kTexture) {
+  if (!PlaysInOutputMode(*capability, output_mode)) {
     return FilterReason::kOutputMode;
   }
   if (!capability->smooth) {
@@ -242,7 +277,8 @@ FilterPolicy ReadFilterPolicy(const settings::Snapshot& load_settings,
       .decode_drop_max_height = 0,
       .cap_to_viewport = cap_to_viewport,
       .viewport_height_pixels = cap_to_viewport ? viewport_height_pixels : 0,
-      .manual_selection = std::move(manual_selection)};
+      .manual_selection = std::move(manual_selection),
+      .output_mode = std::nullopt};
 }
 
 absl::StatusOr<std::vector<RenditionCapability>> QueryRenditionCapabilities(
@@ -256,10 +292,8 @@ absl::StatusOr<std::vector<RenditionCapability>> QueryRenditionCapabilities(
     }
     auto request = MakeCapabilityRequest(*track);
     if (request.stream.codec == penumbra::CodecId::kUnknown) {
-      results.push_back(RenditionCapability{.id = track->id.Value(),
-                                            .supported = true,
-                                            .smooth = true,
-                                            .output_mode = std::nullopt});
+      results.push_back(RenditionCapability{
+          .id = track->id.Value(), .supported = true, .smooth = true});
       continue;
     }
     auto result = capabilities.QueryDecoding(request);
@@ -275,13 +309,109 @@ absl::StatusOr<std::vector<RenditionCapability>> QueryRenditionCapabilities(
         return result.status();
       }
     }
-    results.push_back(
-        RenditionCapability{.id = track->id.Value(),
-                            .supported = result->supported,
-                            .smooth = result->smooth,
-                            .output_mode = result->preferred_output_mode});
+    RenditionCapability answer{
+        .id = track->id.Value(),
+        .supported = result->supported,
+        .smooth = result->smooth,
+        .output_modes = OutputModesOf(*result),
+        .preferred_output_mode = result->preferred_output_mode};
+    if (answer.supported) {
+      auto muxed = QueryAudioCapabilities(*track, capabilities);
+      if (!muxed.ok()) {
+        return muxed.status();
+      }
+      for (const RenditionCapability& audio : *muxed) {
+        if (!StatesOutputModes(audio)) {
+          continue;
+        }
+        answer.output_modes->texture =
+            answer.output_modes->texture && audio.output_modes->texture;
+        answer.output_modes->punch_out =
+            answer.output_modes->punch_out && audio.output_modes->punch_out;
+      }
+    }
+    results.push_back(std::move(answer));
   }
   return results;
+}
+
+absl::StatusOr<std::vector<RenditionCapability>> QueryAudioCapabilities(
+    const manifest::Track& track,
+    const penumbra::CapabilityProvider& capabilities) {
+  std::vector<RenditionCapability> results;
+  for (const auto& codec : track.codecs) {
+    if (!IsAudioCodec(codec::CodecIdOf(codec))) {
+      continue;
+    }
+    const auto result =
+        capabilities.QueryDecoding(MakeAudioCapabilityRequest(track, codec));
+    if (!result.ok()) {
+      return result.status();
+    }
+    results.push_back(RenditionCapability{
+        .id = track.id.Value(),
+        .supported = result->supported,
+        .smooth = result->smooth,
+        .output_modes = OutputModesOf(*result),
+        .preferred_output_mode = result->preferred_output_mode});
+  }
+  return results;
+}
+
+bool PlaysInOutputMode(const RenditionCapability& capability,
+                       std::optional<penumbra::OutputMode> output_mode) {
+  return !output_mode.has_value() || !capability.output_modes.has_value() ||
+         capability.output_modes->Contains(*output_mode);
+}
+
+std::optional<penumbra::OutputMode> ChooseOutputMode(
+    std::span<const RenditionCapability> required,
+    std::span<const RenditionCapability> renditions) {
+  penumbra::OutputModes allowed{.texture = true, .punch_out = true};
+  penumbra::OutputModes offered{.texture = false, .punch_out = false};
+  std::optional<penumbra::OutputMode> preference;
+  bool stated = false;
+  bool rendition_stated = false;
+  const auto note_preference = [&preference](const RenditionCapability& both) {
+    if (!preference.has_value() && both.output_modes->texture &&
+        both.output_modes->punch_out) {
+      preference = both.preferred_output_mode;
+    }
+  };
+  for (const RenditionCapability& stream : required) {
+    if (!StatesOutputModes(stream)) {
+      continue;
+    }
+    stated = true;
+    allowed.texture = allowed.texture && stream.output_modes->texture;
+    allowed.punch_out = allowed.punch_out && stream.output_modes->punch_out;
+    note_preference(stream);
+  }
+  for (const RenditionCapability& rendition : renditions) {
+    if (!StatesOutputModes(rendition)) {
+      continue;
+    }
+    stated = true;
+    rendition_stated = true;
+    offered.texture = offered.texture || rendition.output_modes->texture;
+    offered.punch_out = offered.punch_out || rendition.output_modes->punch_out;
+    note_preference(rendition);
+  }
+  if (!stated) {
+    return std::nullopt;
+  }
+  if (rendition_stated) {
+    allowed.texture = allowed.texture && offered.texture;
+    allowed.punch_out = allowed.punch_out && offered.punch_out;
+  }
+  if (allowed.texture != allowed.punch_out) {
+    return allowed.texture ? penumbra::OutputMode::kTexture
+                           : penumbra::OutputMode::kPunchOut;
+  }
+  if (!allowed.texture) {
+    return std::nullopt;
+  }
+  return preference.value_or(penumbra::OutputMode::kPunchOut);
 }
 
 bool SameRenditionCapabilityInputs(const manifest::Track& a,
@@ -304,15 +434,21 @@ absl::StatusOr<FilterResult> FilterRenditions(
     return absl::InvalidArgumentError("rendition caps must not be negative");
   }
 
-  const bool require_punch_out =
-      std::ranges::any_of(renditions, [capabilities](const auto& rendition) {
-        const RenditionCapability* capability =
-            FindCapability(capabilities, rendition.id);
-        return capability != nullptr && capability->supported &&
-               capability->output_mode == penumbra::OutputMode::kPunchOut;
-      });
+  std::optional<penumbra::OutputMode> output_mode = policy.output_mode;
+  if (!output_mode.has_value()) {
+    std::vector<RenditionCapability> offered;
+    offered.reserve(renditions.size());
+    for (const RenditionDescriptor& rendition : renditions) {
+      if (const RenditionCapability* capability =
+              FindCapability(capabilities, rendition.id);
+          capability != nullptr) {
+        offered.push_back(*capability);
+      }
+    }
+    output_mode = ChooseOutputMode({}, offered);
+  }
   const std::int32_t viewport_cap =
-      ViewportCap(renditions, capabilities, policy, require_punch_out);
+      ViewportCap(renditions, capabilities, policy, output_mode);
 
   FilterResult result;
   result.eligible_indices.reserve(renditions.size());
@@ -326,7 +462,7 @@ absl::StatusOr<FilterResult> FilterRenditions(
     const RenditionCapability* capability =
         FindCapability(capabilities, rendition.id);
     const std::optional<FilterReason> reason = FindExclusionReason(
-        rendition, capability, viewport_cap, policy, require_punch_out);
+        rendition, capability, viewport_cap, policy, output_mode);
     if (reason.has_value()) {
       result.excluded.push_back(
           ExcludedRendition{.id = rendition.id, .reason = *reason});

@@ -238,9 +238,11 @@ class WebCodecsPortTest : public ::testing::Test {
   }
 
   absl::StatusOr<std::unique_ptr<Player>> CreatePlayer(
-      std::vector<StreamConfig> streams) {
+      std::vector<StreamConfig> streams,
+      std::optional<OutputMode> output_mode = std::nullopt) {
     PlayerConfig config;
     config.streams = std::move(streams);
+    config.output_mode = output_mode;
     config.initial_ticket = kTicket;
     absl::StatusOr<std::unique_ptr<Player>> result =
         absl::InternalError("the creation task did not run");
@@ -446,6 +448,120 @@ TEST_F(WebCodecsPortTest, ReportsTheDecodingPathOfEachStream) {
   EXPECT_TRUE(vp8->smooth);
   EXPECT_EQ(vp8->preferred_output_mode, OutputMode::kTexture);
   EXPECT_FALSE(vp8->accepts_fragments);
+}
+
+StreamConfig Vp9Video(uint32_t id = kVideoTrack) {
+  StreamConfig config = Vp8Video(id);
+  config.info.codec = CodecId::kVp9;
+  config.info.codec_string = "vp09.00.10.08";
+  config.info.codec_config =
+      SharedBytes::Adopt({1, 0, 0, 0, 0, 10, 0x82, 2, 2, 2, 0, 0});
+  return config;
+}
+
+TEST_F(WebCodecsPortTest, ReportsEveryOutputModeThatPlaysAStream) {
+  constexpr OutputModes element_only{.texture = false, .punch_out = true};
+  constexpr OutputModes canvas_only{.texture = true, .punch_out = false};
+  constexpr OutputModes either{.texture = true, .punch_out = true};
+  frame_output_->SetSupport(StreamType::kVideo, "avc1.640028",
+                            CodecSupport::kSupported);
+  frame_output_->SetSupport(StreamType::kVideo, "vp09.00.10.08",
+                            CodecSupport::kUnsupported);
+  frame_output_->SetSupport(StreamType::kAudio, "mp4a.40.2",
+                            CodecSupport::kUnknown);
+
+  const auto h264 = port_->QueryDecoding(Request(H264Video()));
+  ASSERT_TRUE(h264.ok());
+  EXPECT_TRUE(h264->supported);
+  EXPECT_TRUE(h264->smooth);
+  EXPECT_EQ(h264->output_modes, either);
+  EXPECT_EQ(h264->preferred_output_mode, OutputMode::kPunchOut);
+  const auto vp9 = port_->QueryDecoding(Request(Vp9Video()));
+  ASSERT_TRUE(vp9.ok());
+  EXPECT_TRUE(vp9->supported);
+  EXPECT_EQ(vp9->output_modes, element_only);
+  EXPECT_EQ(vp9->preferred_output_mode, OutputMode::kPunchOut);
+  const auto vp8 = port_->QueryDecoding(Request(Vp8Video()));
+  ASSERT_TRUE(vp8.ok());
+  EXPECT_EQ(vp8->output_modes, canvas_only);
+  EXPECT_EQ(vp8->preferred_output_mode, OutputMode::kTexture);
+  const auto vorbis = port_->QueryDecoding(Request(VorbisAudio()));
+  ASSERT_TRUE(vorbis.ok());
+  EXPECT_EQ(vorbis->output_modes, canvas_only);
+
+  output_->preference = OutputPathPreference::kWebCodecs;
+  const auto preferred = port_->QueryDecoding(Request(H264Video()));
+  ASSERT_TRUE(preferred.ok());
+  EXPECT_EQ(preferred->output_modes, either);
+  EXPECT_EQ(preferred->preferred_output_mode, OutputMode::kTexture);
+  EXPECT_TRUE(preferred->smooth);
+  const auto aac = port_->QueryDecoding(Request(AacAudio()));
+  ASSERT_TRUE(aac.ok());
+  EXPECT_TRUE(aac->supported);
+  EXPECT_EQ(aac->output_modes, either);
+  EXPECT_EQ(aac->preferred_output_mode, OutputMode::kTexture);
+  EXPECT_FALSE(aac->smooth);
+  EXPECT_EQ(port_->QueryDecoding(Request(Vp9Video()))->preferred_output_mode,
+            OutputMode::kPunchOut);
+
+  output_->requires_mse = true;
+  const auto managed = port_->QueryDecoding(Request(H264Video()));
+  ASSERT_TRUE(managed.ok());
+  EXPECT_EQ(managed->output_modes, element_only);
+  EXPECT_EQ(managed->preferred_output_mode, OutputMode::kPunchOut);
+  EXPECT_FALSE(port_->QueryDecoding(Request(Vp8Video()))->supported);
+  EXPECT_EQ(port_->QueryDecoding(Request(Vp8Video()))->output_modes,
+            OutputModes{});
+}
+
+TEST_F(WebCodecsPortTest, BuildsThePlayerForTheCommittedOutput) {
+  frame_output_->SetSupport(StreamType::kVideo, "avc1.640028",
+                            CodecSupport::kSupported);
+  frame_output_->SetSupport(StreamType::kAudio, "mp4a.40.2",
+                            CodecSupport::kSupported);
+  {
+    auto canvas = CreatePlayer({H264Video(), AacAudio()}, OutputMode::kTexture);
+    ASSERT_TRUE(canvas.ok()) << canvas.status();
+    EXPECT_EQ(output_->drivers, 0);
+    EXPECT_EQ(frame_output_->Codecs().size(), 2U);
+    EXPECT_FALSE(HasWarning());
+    EXPECT_TRUE(*port_->CanChangeType(H264Video(), H264Video()));
+    EXPECT_FALSE(*port_->CanChangeType(H264Video(), Vp9Video()));
+  }
+  output_->preference = OutputPathPreference::kWebCodecs;
+  auto element = CreatePlayer({H264Video(), AacAudio()}, OutputMode::kPunchOut);
+  ASSERT_TRUE(element.ok()) << element.status();
+  EXPECT_EQ(output_->drivers, 1);
+  EXPECT_EQ(frame_output_->Codecs().size(), 2U);
+  EXPECT_TRUE(HasWarning());
+}
+
+TEST_F(WebCodecsPortTest, RefusesACommittedOutputThatCannotPlayAStream) {
+  frame_output_->SetSupport(StreamType::kVideo, "avc1.640028",
+                            CodecSupport::kSupported);
+  EXPECT_EQ(CreatePlayer({Vp8Video(), VorbisAudio()}, OutputMode::kPunchOut)
+                .status()
+                .code(),
+            absl::StatusCode::kUnimplemented);
+  EXPECT_EQ(CreatePlayer({Vp9Video()}, OutputMode::kTexture).status().code(),
+            absl::StatusCode::kUnimplemented);
+  StreamConfig encrypted = H264Video();
+  encrypted.encryption_scheme = EncryptionScheme::kCenc;
+  EXPECT_EQ(CreatePlayer({encrypted}, OutputMode::kTexture).status().code(),
+            absl::StatusCode::kUnimplemented);
+  output_->requires_mse = true;
+  EXPECT_EQ(CreatePlayer({H264Video()}, OutputMode::kTexture).status().code(),
+            absl::StatusCode::kUnimplemented);
+  output_->requires_mse = false;
+  EXPECT_EQ(output_->drivers, 0);
+  EXPECT_THAT(frame_output_->Canvases(), IsEmpty());
+  EXPECT_THAT(frame_output_->Codecs(), IsEmpty());
+  EXPECT_TRUE(CreatePlayer({H264Video()}, OutputMode::kTexture).ok());
+
+  Build(false);
+  EXPECT_EQ(CreatePlayer({H264Video()}, OutputMode::kTexture).status().code(),
+            absl::StatusCode::kUnimplemented);
+  EXPECT_TRUE(CreatePlayer({H264Video()}, OutputMode::kPunchOut).ok());
 }
 
 TEST_F(WebCodecsPortTest, AnUnprobedCodecIsSupportedButNotSmooth) {
@@ -760,6 +876,121 @@ TEST_F(WebCodecsPortTest, PlaysTimedFramesAndAudioThroughEndOfStream) {
   for (const auto frame : frames) {
     EXPECT_EQ(frame_output_->CloseCount(frame), 1U);
   }
+}
+
+TEST_F(WebCodecsPortTest, AMutedPlayDrainsAudioFromTheFrameLoop) {
+  auto player = CreatePlayer({Vp8Video(), VorbisAudio()});
+  ASSERT_TRUE(player.ok()) << player.status();
+  const auto video_codec = Codec(StreamType::kVideo);
+  const auto audio_codec = Codec(StreamType::kAudio);
+  const auto canvas = frame_output_->Canvases().front();
+  const auto audio = frame_output_->Audio().front();
+  audio->allow_resume = false;
+  Run([&] {
+    video_codec->sink->OnConfigured(video_codec->configuration);
+    audio_codec->sink->OnConfigured(audio_codec->configuration);
+    EXPECT_TRUE((*player)->SetVolume(0.0).ok());
+    EXPECT_TRUE((*player)->SetPlaybackRate(1.0).ok());
+  });
+  EXPECT_EQ(audio->state, AudioOutputState::kNotAllowed);
+  audio->sink->OnStateChanged(AudioOutputState::kNotAllowed, "needs a gesture");
+  EXPECT_THAT(recorder_->Errors(), IsEmpty());
+
+  constexpr int kAudioPackets = 16;
+  constexpr int kVideoFrames = 6;
+  const std::vector<float> pcm(static_cast<size_t>(kAudioPacketFrames) * 2,
+                               0.25F);
+  for (int i = 0; i < kAudioPackets; ++i) {
+    const int64_t timestamp = i * kPacketMicros;
+    const auto packet = Packet(kAudioTrack, timestamp);
+    Run([&] {
+      ASSERT_TRUE(
+          (*player)
+              ->WriteSamples(kTicket, kAudioTrack, std::span(&packet, 1))
+              .ok());
+    });
+    Run([&] {
+      audio_codec->sink->OnAudioData({
+          .configuration = audio_codec->configuration,
+          .timestamp_us = timestamp,
+          .frame_count = kAudioPacketFrames,
+          .sample_rate = kSampleRate,
+          .channel_count = 2,
+          .planes = pcm,
+      });
+      audio_codec->decode_queue_size = 0;
+      audio_codec->sink->OnDequeue(audio_codec->configuration, 0);
+    });
+  }
+  for (int i = 0; i < kVideoFrames; ++i) {
+    const int64_t timestamp = i * kPacketMicros;
+    const auto packet = Packet(kVideoTrack, timestamp);
+    const uint32_t frame = frame_output_->AddFrame();
+    Run([&] {
+      ASSERT_TRUE(
+          (*player)
+              ->WriteSamples(kTicket, kVideoTrack, std::span(&packet, 1))
+              .ok());
+    });
+    Run([&] {
+      video_codec->sink->OnVideoFrame({
+          .configuration = video_codec->configuration,
+          .frame = frame,
+          .timestamp_us = timestamp,
+          .duration_us = kPacketMicros,
+          .coded_width = 640,
+          .coded_height = 360,
+          .display_width = 640,
+          .display_height = 360,
+      });
+      video_codec->decode_queue_size = 0;
+      video_codec->sink->OnDequeue(video_codec->configuration, 0);
+    });
+  }
+
+  const auto media_time = [&] {
+    MediaTime time = MediaTime::Unknown();
+    Run([&] {
+      const auto snapshot = (*player)->GetSnapshot();
+      ASSERT_TRUE(snapshot.ok()) << snapshot.status();
+      time = snapshot->media_time;
+    });
+    return time;
+  };
+  const auto ticks = [&](int count) {
+    for (int i = 0; i < count; ++i) {
+      Run([&] {
+        canvas->sink->OnTick(
+            {.timestamp_ms = absl::ToDoubleMilliseconds(clock_),
+             .interval_ms = 0});
+      });
+      clock_ += absl::Microseconds(kPacketMicros);
+      environment_.FastForwardBy(absl::Microseconds(kPacketMicros));
+    }
+  };
+  ticks(5);
+  const MediaTime muted_time = media_time();
+  ASSERT_TRUE(muted_time.is_finite());
+  EXPECT_GE(muted_time.InMicroseconds(), 2 * kPacketMicros);
+  EXPECT_GE(canvas->draws.size(), 3U);
+  EXPECT_THAT(audio->writes, IsEmpty());
+
+  Run([&] { EXPECT_TRUE((*player)->SetPlaybackRate(0.0).ok()); });
+  const MediaTime paused_time = media_time();
+  ticks(3);
+  EXPECT_EQ(media_time(), paused_time);
+  Run([&] { EXPECT_TRUE((*player)->SetPlaybackRate(1.0).ok()); });
+
+  const size_t refused = audio->resumes;
+  Run([&] { EXPECT_TRUE((*player)->SetVolume(1.0).ok()); });
+  EXPECT_GT(audio->resumes, refused);
+  audio->sink->OnStateChanged(AudioOutputState::kNotAllowed, "needs a gesture");
+  EXPECT_THAT(recorder_->Errors(), IsEmpty());
+
+  audio->allow_resume = true;
+  Run([&] { EXPECT_TRUE((*player)->SetPlaybackRate(1.0).ok()); });
+  EXPECT_EQ(audio->state, AudioOutputState::kRunning);
+  EXPECT_THAT(recorder_->Errors(), IsEmpty());
 }
 
 TEST_F(WebCodecsPortTest, DestroyingThePlayerClosesEveryDriver) {

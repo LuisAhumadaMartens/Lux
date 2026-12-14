@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -117,6 +118,57 @@ class HdrCapabilityProvider : public penumbra::CapabilityProvider {
   bool error_on_base = false;
   mutable std::vector<penumbra::CapabilityRequest> requests;
 };
+
+class OutputCapabilityProvider : public penumbra::CapabilityProvider {
+ public:
+  struct Answer {
+    penumbra::OutputModes modes;
+    penumbra::OutputMode preferred = penumbra::OutputMode::kPunchOut;
+  };
+
+  absl::StatusOr<penumbra::DecodingCapability> QueryDecoding(
+      const penumbra::CapabilityRequest& request) const override {
+    requests.push_back(request);
+    const auto found = answers.find(request.stream.codec);
+    if (found == answers.end()) {
+      return penumbra::DecodingCapability{};
+    }
+    return penumbra::DecodingCapability{
+        .supported = true,
+        .smooth = true,
+        .power_efficient = false,
+        .preferred_output_mode = found->second.preferred,
+        .output_modes = found->second.modes,
+        .accepts_fragments = false};
+  }
+
+  absl::StatusOr<bool> CanChangeType(
+      const penumbra::StreamConfig& from,
+      const penumbra::StreamConfig& to) const override {
+    static_cast<void>(from);
+    static_cast<void>(to);
+    return false;
+  }
+
+  std::map<penumbra::CodecId, Answer> answers;
+  mutable std::vector<penumbra::CapabilityRequest> requests;
+};
+
+constexpr penumbra::OutputModes kElementOnly{.texture = false,
+                                             .punch_out = true};
+constexpr penumbra::OutputModes kCanvasOnly{.texture = true,
+                                            .punch_out = false};
+constexpr penumbra::OutputModes kEitherOutput{.texture = true,
+                                              .punch_out = true};
+
+RenditionCapability Plays(std::string id, penumbra::OutputModes modes,
+                          penumbra::OutputMode preferred) {
+  return RenditionCapability{.id = std::move(id),
+                             .supported = true,
+                             .smooth = true,
+                             .output_modes = modes,
+                             .preferred_output_mode = preferred};
+}
 
 TEST(RenditionFilterTest, SupplementalDolbyVisionFallsBackToHdrBase) {
   constexpr std::string_view input =
@@ -347,6 +399,154 @@ TEST(RenditionFilterTest, MixedOutputSetKeepsPunchOutRenditions) {
   ASSERT_TRUE(unfiltered.ok()) << unfiltered.status();
   EXPECT_EQ(unfiltered->eligible_indices, (std::vector<std::size_t>{0, 1, 2}));
   EXPECT_TRUE(unfiltered->excluded.empty());
+}
+
+TEST(RenditionFilterTest, OutputModeFollowsTheAudioRequirement) {
+  const std::vector<RenditionCapability> audio{
+      Plays("vorbis", kCanvasOnly, penumbra::OutputMode::kTexture)};
+  const std::vector<RenditionCapability> video{
+      Plays("h264", kEitherOutput, penumbra::OutputMode::kPunchOut),
+      Plays("vp9", kElementOnly, penumbra::OutputMode::kPunchOut)};
+
+  const auto output = ChooseOutputMode(audio, video);
+  ASSERT_EQ(output, penumbra::OutputMode::kTexture);
+
+  const std::vector<RenditionDescriptor> renditions{
+      {.id = "h264", .height = 360, .bitrate_bps = 500'000},
+      {.id = "vp9", .height = 720, .bitrate_bps = 1'500'000}};
+  FilterPolicy policy;
+  policy.output_mode = output;
+  const auto filtered = FilterRenditions(renditions, video, policy);
+  ASSERT_TRUE(filtered.ok()) << filtered.status();
+  EXPECT_EQ(filtered->eligible_indices, (std::vector<std::size_t>{0}));
+  ASSERT_EQ(filtered->excluded.size(), 1);
+  EXPECT_EQ(filtered->excluded.front().id, "vp9");
+  EXPECT_EQ(filtered->excluded.front().reason, FilterReason::kOutputMode);
+
+  const auto alone = FilterRenditions(renditions, video, FilterPolicy{});
+  ASSERT_TRUE(alone.ok()) << alone.status();
+  EXPECT_EQ(alone->eligible_indices, (std::vector<std::size_t>{0, 1}));
+}
+
+TEST(RenditionFilterTest, OutputModeFollowsThePreferenceOfADualStream) {
+  const std::vector<RenditionCapability> canvas_first{
+      Plays("vp9", kElementOnly, penumbra::OutputMode::kPunchOut),
+      Plays("h264", kEitherOutput, penumbra::OutputMode::kTexture)};
+  EXPECT_EQ(ChooseOutputMode({}, canvas_first), penumbra::OutputMode::kTexture);
+
+  const std::vector<RenditionCapability> element_first{
+      Plays("vp8", kCanvasOnly, penumbra::OutputMode::kTexture),
+      Plays("h264", kEitherOutput, penumbra::OutputMode::kPunchOut)};
+  EXPECT_EQ(ChooseOutputMode({}, element_first),
+            penumbra::OutputMode::kPunchOut);
+
+  const std::vector<RenditionCapability> audio{
+      Plays("aac", kEitherOutput, penumbra::OutputMode::kTexture)};
+  const std::vector<RenditionCapability> split{
+      Plays("vp8", kCanvasOnly, penumbra::OutputMode::kTexture),
+      Plays("hdr", kElementOnly, penumbra::OutputMode::kPunchOut)};
+  EXPECT_EQ(ChooseOutputMode(audio, split), penumbra::OutputMode::kTexture);
+  EXPECT_EQ(ChooseOutputMode({}, split), penumbra::OutputMode::kPunchOut);
+}
+
+TEST(RenditionFilterTest, OutputModeIsUnsetWithoutAStatementOrACommonMode) {
+  const std::vector<RenditionCapability> unstated{
+      {.id = "a", .supported = true, .smooth = true},
+      {.id = "b", .supported = true, .smooth = true}};
+  EXPECT_EQ(ChooseOutputMode({}, unstated), std::nullopt);
+  EXPECT_EQ(ChooseOutputMode({}, {}), std::nullopt);
+
+  const std::vector<RenditionCapability> audio{
+      Plays("vorbis", kCanvasOnly, penumbra::OutputMode::kTexture)};
+  const std::vector<RenditionCapability> video{
+      Plays("hdr", kElementOnly, penumbra::OutputMode::kPunchOut)};
+  EXPECT_EQ(ChooseOutputMode(audio, video), std::nullopt);
+  EXPECT_EQ(ChooseOutputMode(audio, {}), penumbra::OutputMode::kTexture);
+
+  RenditionCapability unsupported =
+      Plays("gone", kElementOnly, penumbra::OutputMode::kPunchOut);
+  unsupported.supported = false;
+  const std::vector<RenditionCapability> desktop{
+      unsupported, Plays("h264", kCanvasOnly, penumbra::OutputMode::kTexture)};
+  EXPECT_EQ(ChooseOutputMode({}, desktop), penumbra::OutputMode::kTexture);
+}
+
+TEST(RenditionFilterTest, CommittedOutputModeBoundsTheViewportCap) {
+  const std::vector<RenditionCapability> video{
+      Plays("canvas-360", kCanvasOnly, penumbra::OutputMode::kTexture),
+      Plays("element-720", kElementOnly, penumbra::OutputMode::kPunchOut),
+      Plays("element-1080", kElementOnly, penumbra::OutputMode::kPunchOut)};
+  const std::vector<RenditionDescriptor> renditions{
+      {.id = "canvas-360", .height = 360, .bitrate_bps = 500'000},
+      {.id = "element-720", .height = 720, .bitrate_bps = 1'500'000},
+      {.id = "element-1080", .height = 1080, .bitrate_bps = 4'000'000}};
+  FilterPolicy policy;
+  policy.viewport_height_pixels = 360;
+  policy.output_mode = penumbra::OutputMode::kPunchOut;
+  const auto element = FilterRenditions(renditions, video, policy);
+  ASSERT_TRUE(element.ok()) << element.status();
+  EXPECT_EQ(element->eligible_indices, (std::vector<std::size_t>{1}));
+  ASSERT_EQ(element->excluded.size(), 2);
+  EXPECT_EQ(element->excluded[0].reason, FilterReason::kOutputMode);
+  EXPECT_EQ(element->excluded[1].reason, FilterReason::kViewport);
+
+  policy.output_mode = penumbra::OutputMode::kTexture;
+  const auto canvas = FilterRenditions(renditions, video, policy);
+  ASSERT_TRUE(canvas.ok()) << canvas.status();
+  EXPECT_EQ(canvas->eligible_indices, (std::vector<std::size_t>{0}));
+}
+
+TEST(RenditionFilterTest, CapabilityAnswersCarryOutputModesAndMuxedAudio) {
+  auto muxed = MakeTrack("muxed", 360, 500'000);
+  muxed.codecs.emplace_back(codec::VorbisCodec{});
+  const auto plain = MakeTrack("plain", 720, 1'500'000);
+  auto vp8 = MakeTrack("vp8", 480, 900'000);
+  vp8.codecs.front() = codec::Vp8Codec{};
+  const std::vector<const manifest::Track*> tracks{&muxed, &plain, &vp8};
+
+  OutputCapabilityProvider provider;
+  provider.answers[penumbra::CodecId::kH264] = {
+      .modes = kEitherOutput, .preferred = penumbra::OutputMode::kPunchOut};
+  provider.answers[penumbra::CodecId::kVorbis] = {
+      .modes = kCanvasOnly, .preferred = penumbra::OutputMode::kTexture};
+  provider.answers[penumbra::CodecId::kVp8] = {
+      .modes = {}, .preferred = penumbra::OutputMode::kTexture};
+  const auto answers = QueryRenditionCapabilities(tracks, provider);
+  ASSERT_TRUE(answers.ok()) << answers.status();
+  ASSERT_EQ(answers->size(), 3);
+  EXPECT_EQ((*answers)[0].output_modes, kCanvasOnly);
+  EXPECT_EQ((*answers)[0].preferred_output_mode,
+            penumbra::OutputMode::kPunchOut);
+  EXPECT_EQ((*answers)[1].output_modes, kEitherOutput);
+  EXPECT_EQ((*answers)[2].output_modes, kCanvasOnly);
+
+  manifest::Track audio;
+  audio.id = manifest::TrackId("audio");
+  audio.bandwidth_bps = 128'000;
+  audio.codecs.emplace_back(codec::VorbisCodec{});
+  audio.format = manifest::AudioTrackFormat{
+      .sample_rate = 48'000,
+      .channels = {.channel_count = 2, .object_based = false}};
+  provider.requests.clear();
+  const auto required = QueryAudioCapabilities(audio, provider);
+  ASSERT_TRUE(required.ok()) << required.status();
+  ASSERT_EQ(required->size(), 1);
+  EXPECT_EQ(required->front().output_modes, kCanvasOnly);
+  ASSERT_EQ(provider.requests.size(), 1);
+  const penumbra::CapabilityRequest& request = provider.requests.front();
+  EXPECT_EQ(request.stream.codec, penumbra::CodecId::kVorbis);
+  EXPECT_EQ(request.stream.type(), penumbra::StreamType::kAudio);
+  EXPECT_EQ(request.bitrate, 128'000);
+  const auto& format = std::get<penumbra::AudioInfo>(request.stream.format);
+  EXPECT_EQ(format.sample_rate, 48'000);
+  EXPECT_EQ(format.channel_count, 2);
+
+  EXPECT_EQ(ChooseOutputMode(*required, *answers),
+            penumbra::OutputMode::kTexture);
+  EXPECT_TRUE(PlaysInOutputMode((*answers)[0], penumbra::OutputMode::kTexture));
+  EXPECT_FALSE(
+      PlaysInOutputMode((*answers)[0], penumbra::OutputMode::kPunchOut));
+  EXPECT_TRUE(PlaysInOutputMode((*answers)[0], std::nullopt));
 }
 
 TEST(RenditionFilterTest, EmptyResultPreservesReasonsForSourceFailure) {

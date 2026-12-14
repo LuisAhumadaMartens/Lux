@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <limits>
 #include <map>
 #include <memory>
@@ -22,8 +23,12 @@
 #include "umbra/base/error_detail.h"
 #include "umbra/base/task_runner.h"
 #include "umbra/base/test_support/test_task_environment.h"
+#include "umbra/codec/codec_string.h"
 #include "umbra/fetch/backoff.h"
+#include "umbra/manifest/ids.h"
 #include "umbra/manifest/presentation.h"
+#include "umbra/manifest/segment.h"
+#include "umbra/manifest/segment_index.h"
 #include "umbra/pipeline/adaptive_source.h"
 #include "umbra/pipeline/sample_source.h"
 #include "umbra/player/statistics.h"
@@ -54,7 +59,12 @@ class LimitsSink final : public SampleSink {
   }
 
   void OnOpened(SourceDescription description) override {
-    static_cast<void>(description);
+    output_mode = description.output_mode;
+    for (const penumbra::StreamConfig& stream : description.streams) {
+      if (stream.info.type() == penumbra::StreamType::kVideo) {
+        video_output_mode = stream.output_mode;
+      }
+    }
     opened = true;
   }
   void OnOpenFailed(base::ErrorDetail detail) override {
@@ -88,6 +98,8 @@ class LimitsSink final : public SampleSink {
       caps;
 
   std::optional<AdaptationLimits> limits = AdaptationLimits{};
+  std::optional<penumbra::OutputMode> output_mode;
+  std::optional<penumbra::OutputMode> video_output_mode;
   bool opened = false;
   int pulls = 0;
   std::size_t delivered = 0;
@@ -102,17 +114,34 @@ class LadderCapabilities final : public penumbra::CapabilityProvider {
     if (fail) {
       return absl::UnavailableError("the port cannot answer");
     }
-    const auto& video = std::get<penumbra::VideoInfo>(request.stream.format);
-    heights.push_back(video.coded_height);
+    const auto* video =
+        std::get_if<penumbra::VideoInfo>(&request.stream.format);
+    if (video == nullptr) {
+      return Answer(true, true, audio_modes);
+    }
+    heights.push_back(video->coded_height);
     const bool codec_supported =
         unsupported_codec_prefix.empty() ||
         !request.stream.codec_string.starts_with(unsupported_codec_prefix);
     const bool supported = codec_supported && !nothing_supported;
+    return Answer(supported,
+                  supported && video->coded_height <= smooth_up_to_height,
+                  video_modes ? video_modes(video->coded_height)
+                              : penumbra::OutputModes{});
+  }
+
+  [[nodiscard]] penumbra::DecodingCapability Answer(
+      bool supported, bool smooth, penumbra::OutputModes modes) const {
+    const bool either = modes.texture && modes.punch_out;
+    const penumbra::OutputMode only = modes.punch_out
+                                          ? penumbra::OutputMode::kPunchOut
+                                          : penumbra::OutputMode::kTexture;
     return penumbra::DecodingCapability{
         .supported = supported,
-        .smooth = supported && video.coded_height <= smooth_up_to_height,
+        .smooth = smooth,
         .power_efficient = false,
-        .preferred_output_mode = penumbra::OutputMode::kTexture,
+        .preferred_output_mode = either ? preferred_output : only,
+        .output_modes = modes,
         .accepts_fragments = false};
   }
 
@@ -124,6 +153,9 @@ class LadderCapabilities final : public penumbra::CapabilityProvider {
     return false;
   }
 
+  std::function<penumbra::OutputModes(std::int32_t)> video_modes;
+  penumbra::OutputModes audio_modes{.texture = true, .punch_out = true};
+  penumbra::OutputMode preferred_output = penumbra::OutputMode::kPunchOut;
   bool fail = false;
   bool nothing_supported = false;
   std::int32_t smooth_up_to_height = std::numeric_limits<std::int32_t>::max();
@@ -666,6 +698,139 @@ TEST(AdaptationLimitsTest,
   ExpectSettledOn(harness, "p1080");
   EXPECT_FALSE(Requested(harness.Renditions(), "p2160"));
   EXPECT_EQ(harness.Source().SelectedVideoTrackId(), "p1080");
+}
+
+penumbra::OutputModes CanvasBelow720(std::int32_t height) {
+  return {.texture = height < 720, .punch_out = height >= 720};
+}
+
+penumbra::OutputModes ElementOnlyAbove720(std::int32_t height) {
+  return {.texture = height <= 720, .punch_out = true};
+}
+
+std::shared_ptr<const manifest::Presentation> LadderWithVorbisAudio() {
+  const auto ladder = MakeLadderPresentation();
+  manifest::ExplicitSegmentIndexParameters parameters;
+  parameters.first_sequence_number = 0;
+  for (int64_t sequence = 0; sequence < kLadderSegmentCount; ++sequence) {
+    manifest::Segment segment;
+    segment.sequence_number = sequence;
+    segment.start = penumbra::MediaTime::FromSeconds(sequence * 4);
+    segment.duration = penumbra::TimeDelta::FromSeconds(4);
+    segment.uri =
+        "https://cdn.example/audio/" + std::to_string(sequence) + ".m4s";
+    parameters.segments.push_back(std::move(segment));
+  }
+  auto index = manifest::ExplicitSegmentIndex::Create(std::move(parameters));
+  EXPECT_TRUE(index.ok());
+  manifest::Track track;
+  track.id = manifest::TrackId("audio");
+  track.bandwidth_bps = 128'000;
+  track.format = manifest::AudioTrackFormat{
+      .sample_rate = 48'000,
+      .channels = {.channel_count = 2, .object_based = false}};
+  track.codecs.emplace_back(codec::VorbisCodec{});
+  track.segments = manifest::SegmentIndexProvider::Resolved(*index);
+  manifest::SwitchingSet audio;
+  audio.id = manifest::SwitchingSetId("audio");
+  audio.type = penumbra::StreamType::kAudio;
+  audio.tracks.push_back(manifest::Freeze(std::move(track)));
+  manifest::Period period = *ladder->periods.front();
+  period.switching_sets.push_back(manifest::Freeze(std::move(audio)));
+  manifest::Presentation presentation = *ladder;
+  presentation.periods.clear();
+  presentation.periods.push_back(manifest::Freeze(std::move(period)));
+  return std::make_shared<const manifest::Presentation>(
+      std::move(presentation));
+}
+
+TEST(AdaptationLimitsTest, StartupLeavesARenditionTheOutputCannotPlay) {
+  auto capabilities = std::make_shared<LadderCapabilities>();
+  capabilities->video_modes = CanvasBelow720;
+  auto options = WithCapabilities(capabilities);
+  options.snapshot = SnapshotWith(360, 0);
+  LadderHarness harness(std::move(options));
+  harness.Start();
+  harness.Steps(3);
+  EXPECT_EQ(harness.Source().SelectedVideoTrackId(), "p720");
+  EXPECT_FALSE(Requested(harness.Renditions(), "p360"));
+  EXPECT_FALSE(Requested(harness.Renditions(), "p1080"));
+  ASSERT_TRUE(harness.Sink().opened);
+  EXPECT_EQ(harness.Sink().output_mode, penumbra::OutputMode::kPunchOut);
+  EXPECT_EQ(harness.Sink().video_output_mode, penumbra::OutputMode::kPunchOut);
+  EXPECT_FALSE(harness.Sink().error.has_value());
+}
+
+TEST(AdaptationLimitsTest, ManualSelectionStaysOnTheCommittedOutput) {
+  auto capabilities = std::make_shared<LadderCapabilities>();
+  capabilities->video_modes = CanvasBelow720;
+  LadderHarness harness(WithCapabilities(capabilities));
+  harness.Start();
+  harness.Steps(3);
+  const std::string before = harness.Source().SelectedVideoTrackId();
+  ASSERT_NE(before, "p360");
+  EXPECT_FALSE(harness.Select("p360"));
+  EXPECT_EQ(harness.Source().SelectedVideoTrackId(), before);
+  harness.Steps(2);
+  EXPECT_FALSE(Requested(harness.Renditions(), "p360"));
+  EXPECT_TRUE(harness.Select("p720"));
+  EXPECT_EQ(harness.Source().SelectedVideoTrackId(), "p720");
+  EXPECT_FALSE(harness.Sink().error.has_value());
+}
+
+TEST(AdaptationLimitsTest, ThePreferredOutputOfADualRenditionIsCommitted) {
+  for (const auto preferred :
+       {penumbra::OutputMode::kPunchOut, penumbra::OutputMode::kTexture}) {
+    auto capabilities = std::make_shared<LadderCapabilities>();
+    capabilities->video_modes = ElementOnlyAbove720;
+    capabilities->preferred_output = preferred;
+    LadderHarness harness(WithCapabilities(capabilities));
+    harness.Start();
+    harness.Steps(8);
+    const bool canvas = preferred == penumbra::OutputMode::kTexture;
+    ExpectSettledOn(harness, canvas ? "p720" : "p2160");
+    EXPECT_EQ(Requested(harness.Renditions(), "p2160"), !canvas);
+    EXPECT_FALSE(canvas && Requested(harness.Renditions(), "p1080"));
+    EXPECT_EQ(harness.Sink().output_mode, preferred);
+    EXPECT_EQ(harness.Select("p2160"), !canvas);
+  }
+}
+
+TEST(AdaptationLimitsTest, TheAudioRequirementChoosesTheOutputAtStartup) {
+  auto capabilities = std::make_shared<LadderCapabilities>();
+  capabilities->video_modes = ElementOnlyAbove720;
+  capabilities->audio_modes = {.texture = true, .punch_out = false};
+  auto options = WithCapabilities(capabilities);
+  options.presentation = LadderWithVorbisAudio();
+  LadderHarness harness(std::move(options));
+  harness.Start();
+  harness.Steps(8);
+  EXPECT_EQ(harness.Source().SelectedVideoTrackId(), "p720");
+  EXPECT_TRUE(Requested(harness.Renditions(), "audio"));
+  EXPECT_FALSE(Requested(harness.Renditions(), "p1080"));
+  EXPECT_FALSE(Requested(harness.Renditions(), "p2160"));
+  EXPECT_FALSE(harness.Select("p1080"));
+}
+
+TEST(AdaptationLimitsTest, TheCommittedOutputSurvivesAPresentationUpdate) {
+  auto capabilities = std::make_shared<LadderCapabilities>();
+  capabilities->video_modes = ElementOnlyAbove720;
+  capabilities->preferred_output = penumbra::OutputMode::kTexture;
+  LadderHarness harness(WithCapabilities(capabilities));
+  harness.Start();
+  harness.Steps(6);
+  ASSERT_EQ(harness.Source().SelectedVideoTrackId(), "p720");
+
+  capabilities->preferred_output = penumbra::OutputMode::kPunchOut;
+  harness.UpdatePresentation({{"p360", "avc1.640028"},
+                              {"p720", "avc1.640028"},
+                              {"p1080", "avc1.640028"},
+                              {"p2160", "avc1.640028"}});
+  harness.Steps(6);
+  EXPECT_EQ(harness.Source().SelectedVideoTrackId(), "p720");
+  EXPECT_FALSE(Requested(harness.Renditions(), "p1080"));
+  EXPECT_FALSE(Requested(harness.Renditions(), "p2160"));
+  EXPECT_FALSE(harness.Select("p2160"));
 }
 
 TEST(AdaptationLimitsTest, AnUnsupportedCodecInAMixedSetIsNeverChosen) {

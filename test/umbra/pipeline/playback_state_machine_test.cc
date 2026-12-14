@@ -1726,6 +1726,24 @@ TEST_F(MachineTest, ThePlayerIsCreatedWithTheDisplaySettings) {
   EXPECT_TRUE(Fake()->DisplayUpdates().empty());
 }
 
+TEST_F(MachineTest, ThePlayerIsCreatedWithTheCommittedOutputMode) {
+  Create();
+  Load();
+  Open();
+  EXPECT_FALSE(Fake()->Config().output_mode.has_value());
+}
+
+TEST_F(MachineTest, ARecreatedPlayerKeepsTheCommittedOutputMode) {
+  Create();
+  Load();
+  source_->description.output_mode = penumbra::OutputMode::kPunchOut;
+  Open();
+  EXPECT_EQ(Fake()->Config().output_mode, penumbra::OutputMode::kPunchOut);
+  Do([this] { ReportRecreate(Fake()); });
+  EXPECT_EQ(port_.PlayersCreated(), 2);
+  EXPECT_EQ(Fake()->Config().output_mode, penumbra::OutputMode::kPunchOut);
+}
+
 TEST_F(MachineTest, DisplaySettingChangesReachAnOpenPlayerOnce) {
   ToReady();
   EXPECT_EQ(Fake()->Config().display.rate_match,

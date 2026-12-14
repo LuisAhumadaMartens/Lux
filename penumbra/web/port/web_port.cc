@@ -94,6 +94,7 @@ struct WebCodecsSession {
   double rate = 1.0;
   std::optional<VideoInfo> video;
   WebAudioSink* audio = nullptr;
+  bool muted = false;
 };
 
 class SessionAudioSink final : public AudioSink {
@@ -102,6 +103,7 @@ class SessionAudioSink final : public AudioSink {
                    std::shared_ptr<WebCodecsSession> session)
       : sink_(std::move(sink)), session_(std::move(session)) {
     session_->audio = sink_.get();
+    sink_->SetMuted(session_->muted);
   }
 
   SessionAudioSink(const SessionAudioSink&) = delete;
@@ -194,7 +196,14 @@ class LeasedPlayer final : public Player {
     return player_->SetDisplaySettings(display);
   }
   absl::Status SetVolume(double volume) override {
-    return player_->SetVolume(volume);
+    const absl::Status status = player_->SetVolume(volume);
+    if (status.ok() && session_ != nullptr) {
+      session_->muted = volume <= 0.0;
+      if (session_->audio != nullptr) {
+        session_->audio->SetMuted(session_->muted);
+      }
+    }
+    return status;
   }
   absl::Status SetBounds(uint32_t track_id, OutputBounds bounds) override {
     return player_->SetBounds(track_id, bounds);
@@ -265,7 +274,21 @@ class WebPort final : public Port, public PortableAudioConverterProvider {
     bool preference_unavailable = options_.frame_output == nullptr &&
                                   options_.output->PreferredOutputPath() ==
                                       OutputPathPreference::kWebCodecs;
-    if (options_.frame_output != nullptr) {
+    if (config.output_mode.has_value()) {
+      const absl::Status plays = CheckCommittedOutput(config);
+      if (!plays.ok()) {
+        return plays;
+      }
+      path = *config.output_mode == OutputMode::kPunchOut
+                 ? OutputPath::kMse
+                 : OutputPath::kWebCodecs;
+      const OutputPathPreference preference =
+          options_.output->PreferredOutputPath();
+      preference_unavailable =
+          preference != OutputPathPreference::kAuto &&
+          (preference == OutputPathPreference::kWebCodecs) !=
+              (path == OutputPath::kWebCodecs);
+    } else if (options_.frame_output != nullptr) {
       auto choice = ChooseOutputPath(config);
       if (!choice.ok()) {
         return choice.status();
@@ -294,20 +317,26 @@ class WebPort final : public Port, public PortableAudioConverterProvider {
         request.stream.type() == StreamType::kText) {
       return capability;
     }
-    if (MediaSourcePlays(request.stream)) {
-      capability.supported = true;
-      capability.smooth = true;
+    const CodecSupport canvas = options_.output->DeviceRequiresMse() ||
+                                        !request.hdr_format.empty() ||
+                                        IsHighDynamicRange(request.stream)
+                                    ? CodecSupport::kUnsupported
+                                    : WebCodecsSupport(request.stream);
+    capability.output_modes.punch_out = MediaSourcePlays(request.stream);
+    capability.output_modes.texture = canvas != CodecSupport::kUnsupported;
+    if (!capability.output_modes.punch_out &&
+        !capability.output_modes.texture) {
       return capability;
     }
-    if (options_.output->DeviceRequiresMse() || !request.hdr_format.empty() ||
-        IsHighDynamicRange(request.stream)) {
-      return capability;
-    }
-    const CodecSupport support = WebCodecsSupport(request.stream);
-    if (support != CodecSupport::kUnsupported) {
-      capability.supported = true;
-      capability.smooth = support == CodecSupport::kSupported;
+    const bool prefers_canvas = options_.output->PreferredOutputPath() ==
+                                OutputPathPreference::kWebCodecs;
+    capability.supported = true;
+    if (capability.output_modes.texture &&
+        (prefers_canvas || !capability.output_modes.punch_out)) {
       capability.preferred_output_mode = OutputMode::kTexture;
+      capability.smooth = canvas == CodecSupport::kSupported;
+    } else {
+      capability.smooth = true;
     }
     return capability;
   }
@@ -318,9 +347,7 @@ class WebPort final : public Port, public PortableAudioConverterProvider {
       return false;
     }
     if (lease_->held && lease_->path == OutputPath::kWebCodecs) {
-      return !to.encryption_scheme.has_value() &&
-             !IsHighDynamicRange(to.info) &&
-             WebCodecsSupport(to.info) != CodecSupport::kUnsupported;
+      return WebCodecsPlays(to);
     }
     if (!IsFragmentedMp4Codec(to.info.codec)) {
       return false;
@@ -487,12 +514,16 @@ class WebPort final : public Port, public PortableAudioConverterProvider {
   }
 
  private:
-  static MediaClock MediaClockOf(const std::shared_ptr<WebCodecsSession>& s) {
+  [[nodiscard]] MediaClock MediaClockOf(
+      const std::shared_ptr<WebCodecsSession>& s) const {
     const std::weak_ptr<WebCodecsSession> weak = s;
-    return [weak]() -> std::optional<MediaClockReading> {
+    return [weak, now = options_.now]() -> std::optional<MediaClockReading> {
       const auto session = weak.lock();
       if (session == nullptr || session->player == nullptr) {
         return std::nullopt;
+      }
+      if (session->audio != nullptr) {
+        session->audio->Drain(absl::ToDoubleMilliseconds(now()));
       }
       const auto snapshot = session->player->GetSnapshot();
       if (!snapshot.ok()) {
@@ -522,6 +553,33 @@ class WebPort final : public Port, public PortableAudioConverterProvider {
     return options_.frame_output->SupportsCodec(info.type(), *codec);
   }
 
+  [[nodiscard]] bool WebCodecsPlays(const StreamConfig& stream) const {
+    return !stream.encryption_scheme.has_value() &&
+           !IsHighDynamicRange(stream.info) &&
+           WebCodecsSupport(stream.info) != CodecSupport::kUnsupported;
+  }
+
+  absl::Status CheckCommittedOutput(const PlayerConfig& config) const {
+    const bool canvas = *config.output_mode == OutputMode::kTexture;
+    if (canvas && (options_.frame_output == nullptr ||
+                   options_.output->DeviceRequiresMse())) {
+      return absl::UnimplementedError(
+          "the web port has no canvas output for this load");
+    }
+    for (const StreamConfig& stream : config.streams) {
+      const StreamType type = stream.info.type();
+      if (type != StreamType::kAudio && type != StreamType::kVideo) {
+        continue;
+      }
+      if (canvas ? !WebCodecsPlays(stream) : !MediaSourcePlays(stream.info)) {
+        return absl::UnimplementedError(
+            absl::StrCat("the committed web output cannot play track ",
+                         stream.info.track_id));
+      }
+    }
+    return absl::OkStatus();
+  }
+
   absl::StatusOr<OutputPathChoice> ChooseOutputPath(
       const PlayerConfig& config) const {
     OutputPathInputs inputs;
@@ -532,10 +590,7 @@ class WebPort final : public Port, public PortableAudioConverterProvider {
       media = media || stream.info.type() == StreamType::kAudio ||
               stream.info.type() == StreamType::kVideo;
       inputs.streams.push_back(DescribeStream(
-          stream, MediaSourcePlays(stream.info),
-          !stream.encryption_scheme.has_value() &&
-              !IsHighDynamicRange(stream.info) &&
-              WebCodecsSupport(stream.info) != CodecSupport::kUnsupported));
+          stream, MediaSourcePlays(stream.info), WebCodecsPlays(stream)));
     }
     if (!media) {
       return OutputPathChoice{.path = OutputPath::kMse,
