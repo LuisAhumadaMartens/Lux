@@ -99,6 +99,7 @@ export enum LuxStyledRunFlag {
   Italic = 4,
   Underline = 8,
   HasForegroundColor = 16,
+  HasBackgroundColor = 32,
 }
 
 export enum LuxBitmapCueFlag {

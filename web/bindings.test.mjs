@@ -409,14 +409,14 @@ function createModule() {
       if (stored === undefined || this.HEAPU32[cue >>> 2] !== 112) return 1;
       const runsAvailable = this.HEAPU32[runCapacity >>> 2];
       const dataAvailable = this.HEAPU32[dataSize >>> 2];
-      this.HEAPU32[runCapacity >>> 2] = stored.runs.length / 48;
+      this.HEAPU32[runCapacity >>> 2] = stored.runs.length / 56;
       this.HEAPU32[dataSize >>> 2] = stored.data.length;
       const stride = this.HEAPU32[(cue + 84) >>> 2];
       this.HEAPU8.set(stored.header, cue);
       this.HEAPU32[(cue + 84) >>> 2] = stride;
-      if (runsAvailable < stored.runs.length / 48 || dataAvailable < stored.data.length) return 4;
+      if (runsAvailable < stored.runs.length / 56 || dataAvailable < stored.data.length) return 4;
       if (this.cueLookupStatus) return this.cueLookupStatus;
-      assert.equal(stride, 48);
+      assert.equal(stride, 56);
       this.HEAPU8.set(stored.runs, runs);
       this.HEAPU8.set(stored.data, data);
       return 0;
@@ -1433,12 +1433,13 @@ const richCue = Object.freeze({
     {
       text: "Hé\0llo 🎬", voice: "Ada", language: "fr", classes: ["loud", "", "a.b"], timestamp: 1.5,
       hasTimestamp: true, bold: true, italic: false, underline: true, fontFamily: "Lux Sans", fontSize: 1.25,
-      foregroundArgb: 0x80ff0001, hasForegroundColor: true, color: "#ff0001"
+      foregroundArgb: 0x80ff0001, hasForegroundColor: true, backgroundArgb: 0x40102030,
+      hasBackgroundColor: true, color: "#ff0001"
     },
     {
       text: "", voice: "", language: "", classes: [], timestamp: 0, hasTimestamp: false, bold: false,
       italic: true, underline: false, fontFamily: "", fontSize: 0, foregroundArgb: 0xffffffff,
-      hasForegroundColor: false, color: ""
+      hasForegroundColor: false, backgroundArgb: 0, hasBackgroundColor: false, color: ""
     }
   ],
   region: "bottom",
@@ -1475,7 +1476,7 @@ test("styled cues round trip every field through the flat record", () => {
   const header = new DataView(module.tracks.get(track.handle).stored[0].header.buffer);
   assert.equal(header.getUint32(0, true), 112);
   assert.equal(header.getUint32(4, true), 4 | 8 | 16 | 32);
-  assert.equal(header.getUint32(84, true), 48);
+  assert.equal(header.getUint32(84, true), 56);
   assert.equal(header.getUint32(88, true), 2);
   assert.equal(module.allocations.size, 0);
   track.removeCue(richCue.id);
@@ -1497,7 +1498,7 @@ test("omitted cue fields take the native defaults and an omitted id is assigned 
     runs: [{
       text: "plain", voice: "", language: "", classes: [], timestamp: 0, hasTimestamp: false, bold: false,
       italic: false, underline: false, fontFamily: "", fontSize: 0, foregroundArgb: 0xffffffff,
-      hasForegroundColor: false, color: ""
+      hasForegroundColor: false, backgroundArgb: 0, hasBackgroundColor: false, color: ""
     }],
     region: "",
     line: 0,

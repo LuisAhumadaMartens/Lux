@@ -40,6 +40,8 @@ export interface LuxStyledRun {
   readonly fontSize: number;
   readonly foregroundArgb: number;
   readonly hasForegroundColor: boolean;
+  readonly backgroundArgb: number;
+  readonly hasBackgroundColor: boolean;
   readonly color: string;
 }
 

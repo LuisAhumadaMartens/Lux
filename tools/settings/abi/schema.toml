@@ -141,6 +141,7 @@ values = [
   { name = "Italic", c_name = "ITALIC", value = 4 },
   { name = "Underline", c_name = "UNDERLINE", value = 8 },
   { name = "HasForegroundColor", c_name = "HAS_FOREGROUND_COLOR", value = 16 },
+  { name = "HasBackgroundColor", c_name = "HAS_BACKGROUND_COLOR", value = 32 },
 ]
 
 [[enums]]

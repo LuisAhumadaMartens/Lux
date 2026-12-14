@@ -1527,12 +1527,15 @@ umbra::player::TextCue RichCue() {
   first.font_size = 1.25;
   first.foreground_argb = 0x80FF0001U;
   first.has_foreground_color = true;
+  first.background_argb = 0x40102030U;
+  first.has_background_color = true;
   first.color = "#ff0001";
   umbra::player::StyledTextRun second;
   second.italic = true;
   umbra::player::StyledTextRun third;
   third.text = "!";
   third.foreground_argb = 0;
+  third.background_argb = 0xFF000000U;
   cue.runs = {std::move(first), std::move(second), std::move(third)};
   return cue;
 }
@@ -1580,8 +1583,10 @@ EncodedCue EncodeForTest(const umbra::player::TextCue& cue) {
         (run.bold ? LUX_STYLED_RUN_BOLD : 0) |
         (run.italic ? LUX_STYLED_RUN_ITALIC : 0) |
         (run.underline ? LUX_STYLED_RUN_UNDERLINE : 0) |
-        (run.has_foreground_color ? LUX_STYLED_RUN_HAS_FOREGROUND_COLOR : 0);
+        (run.has_foreground_color ? LUX_STYLED_RUN_HAS_FOREGROUND_COLOR : 0) |
+        (run.has_background_color ? LUX_STYLED_RUN_HAS_BACKGROUND_COLOR : 0);
     record.foreground_argb = run.foreground_argb;
+    record.background_argb = run.background_argb;
     record.timestamp = run.timestamp;
     record.font_size = run.font_size;
     record.text_size = static_cast<uint32_t>(run.text.size());
@@ -1618,6 +1623,8 @@ void ExpectSameRun(const umbra::player::StyledTextRun& actual,
   EXPECT_EQ(actual.font_size, expected.font_size);
   EXPECT_EQ(actual.foreground_argb, expected.foreground_argb);
   EXPECT_EQ(actual.has_foreground_color, expected.has_foreground_color);
+  EXPECT_EQ(actual.background_argb, expected.background_argb);
+  EXPECT_EQ(actual.has_background_color, expected.has_background_color);
   EXPECT_EQ(actual.color, expected.color);
 }
 
@@ -1720,6 +1727,8 @@ TEST_F(CApiTextCueTest, StyledCueRecordsRoundTripEveryNativeField) {
     EXPECT_EQ(actual.font_family_size, expected.font_family_size);
     EXPECT_EQ(actual.color_size, expected.color_size);
     EXPECT_EQ(actual.class_count, expected.class_count);
+    EXPECT_EQ(actual.background_argb, expected.background_argb);
+    EXPECT_EQ(actual.reserved, 0U);
     EXPECT_EQ(runs[index].trailing, 0x1122334455667788U);
   }
   EXPECT_EQ(runs.back().run.text_size, 0U);
@@ -1975,6 +1984,9 @@ TEST_F(CApiTextCueTest, CueRecordsRejectMalformedInput) {
   EXPECT_EQ(add(changed, changed.data.size()), LUX_STATUS_INVALID_ARGUMENT);
   changed = valid;
   changed.cue.run_struct_size = sizeof(lux_styled_run) - 1;
+  EXPECT_EQ(add(changed, changed.data.size()), LUX_STATUS_INVALID_ARGUMENT);
+  changed = valid;
+  changed.runs[0].reserved = 1;
   EXPECT_EQ(add(changed, changed.data.size()), LUX_STATUS_INVALID_ARGUMENT);
   changed = valid;
   changed.cue.flags |= 0x80000000U;

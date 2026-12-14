@@ -19,7 +19,7 @@ const faultMediaErrorCode = 3;
 
 const audioTrackSize = 24;
 const videoTrackSize = 40;
-const styledRunSize = 48;
+const styledRunSize = 56;
 const styledCueSize = 112;
 const bitmapCueSize = 72;
 const maximumCueId = 0xffffffffffffffffn;
@@ -289,9 +289,10 @@ function encodeStyledCue(cue) {
     return {
       flags: flagBits([
         run.hasTimestamp ?? false, run.bold ?? false, run.italic ?? false,
-        run.underline ?? false, run.hasForegroundColor ?? false
+        run.underline ?? false, run.hasForegroundColor ?? false, run.hasBackgroundColor ?? false
       ]),
       foregroundArgb: run.foregroundArgb ?? 0xffffffff,
+      backgroundArgb: run.backgroundArgb ?? 0,
       timestamp: run.timestamp ?? 0,
       fontSize: run.fontSize ?? 0,
       sizes: [...texts.map((text) => text.length), classes.length]
@@ -333,6 +334,8 @@ function writeStyledCue(module, encoded, cuePointer, runsPointer, dataPointer) {
     view.setFloat64(run + 8, record.timestamp, true);
     view.setFloat64(run + 16, record.fontSize, true);
     record.sizes.forEach((size, field) => view.setUint32(run + 24 + (field * 4), size, true));
+    view.setUint32(run + 48, record.backgroundArgb, true);
+    view.setUint32(run + 52, 0, true);
   });
   let offset = dataPointer;
   for (const chunk of encoded.chunks) {
@@ -370,6 +373,8 @@ function readStyledCue(module, cuePointer, runsPointer, dataPointer) {
       fontSize: view.getFloat64(run + 16, true),
       foregroundArgb: view.getUint32(run + 4, true),
       hasForegroundColor: (runFlags & 16) !== 0,
+      backgroundArgb: view.getUint32(run + 48, true),
+      hasBackgroundColor: (runFlags & 32) !== 0,
       color: fields[4]
     }));
   }

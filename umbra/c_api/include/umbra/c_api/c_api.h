@@ -74,6 +74,8 @@ typedef struct lux_styled_run {
   uint32_t font_family_size;
   uint32_t color_size;
   uint32_t class_count;
+  uint32_t background_argb;
+  uint32_t reserved;
 } lux_styled_run;
 
 typedef struct lux_styled_cue {

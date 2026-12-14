@@ -99,6 +99,7 @@ public enum LuxStyledRunFlag: UInt32 {
   case italic = 4
   case underline = 8
   case hasForegroundColor = 16
+  case hasBackgroundColor = 32
 }
 
 public enum LuxBitmapCueFlag: UInt32 {

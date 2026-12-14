@@ -102,7 +102,8 @@ class AbiGeneratorTest(unittest.TestCase):
                 "SNAP_TO_LINES LINE_AUTO VERTICAL SIZE_IS_REGION_EXTENT "
                 "RIGHT_TO_LEFT CONSTRAIN_SIZE_TO_ANCHOR ASSIGN_ID")),
             ("LUX_STYLED_RUN_", (
-                "HAS_TIMESTAMP BOLD ITALIC UNDERLINE HAS_FOREGROUND_COLOR")),
+                "HAS_TIMESTAMP BOLD ITALIC UNDERLINE HAS_FOREGROUND_COLOR "
+                "HAS_BACKGROUND_COLOR")),
             ("LUX_BITMAP_CUE_", "HAS_REGION ASSIGN_ID"),
         ]
         for prefix, names in flag_groups:

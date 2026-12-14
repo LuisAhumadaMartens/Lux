@@ -101,6 +101,7 @@ enum class LuxStyledRunFlag(val value: UInt) {
   Italic(4u),
   Underline(8u),
   HasForegroundColor(16u),
+  HasBackgroundColor(32u),
 }
 
 enum class LuxBitmapCueFlag(val value: UInt) {

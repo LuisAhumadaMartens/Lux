@@ -83,12 +83,13 @@ const boxedDoubleBytesPerCall = 16;
       {
         text: "Hé\0llo 🎬", voice: "Ada", language: "fr", classes: ["loud", "", "a.b"], timestamp: 1.5,
         hasTimestamp: true, bold: true, italic: false, underline: true, fontFamily: "Lux Sans", fontSize: 1.25,
-        foregroundArgb: 0x80ff0001, hasForegroundColor: true, color: "#ff0001"
+        foregroundArgb: 0x80ff0001, hasForegroundColor: true, backgroundArgb: 0x40102030,
+      hasBackgroundColor: true, color: "#ff0001"
       },
       {
         text: " world", voice: "", language: "", classes: [], timestamp: 0, hasTimestamp: false, bold: false,
         italic: true, underline: false, fontFamily: "", fontSize: 0, foregroundArgb: 0xffffffff,
-        hasForegroundColor: false, color: ""
+        hasForegroundColor: false, backgroundArgb: 0, hasBackgroundColor: false, color: ""
       }
     ],
     region: "bottom",

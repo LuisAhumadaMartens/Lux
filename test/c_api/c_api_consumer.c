@@ -9,7 +9,7 @@ _Static_assert(LUX_ERROR_NETWORK_TIMEOUT == 1001U, "C catalogue code");
 _Static_assert(LUX_ERROR_PLAYER_INTERNAL == 8003U, "C catalogue code");
 _Static_assert(sizeof(lux_audio_track) == 24U, "C audio track layout");
 _Static_assert(sizeof(lux_video_track) == 40U, "C video track layout");
-_Static_assert(sizeof(lux_styled_run) == 48U, "C styled run layout");
+_Static_assert(sizeof(lux_styled_run) == 56U, "C styled run layout");
 _Static_assert(sizeof(lux_styled_cue) == 112U, "C styled cue layout");
 _Static_assert(sizeof(lux_bitmap_cue) == 72U, "C bitmap cue layout");
 

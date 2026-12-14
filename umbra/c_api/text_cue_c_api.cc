@@ -24,7 +24,8 @@ constexpr uint32_t kCueFlags =
     LUX_STYLED_CUE_ASSIGN_ID;
 constexpr uint32_t kRunFlags =
     LUX_STYLED_RUN_HAS_TIMESTAMP | LUX_STYLED_RUN_BOLD | LUX_STYLED_RUN_ITALIC |
-    LUX_STYLED_RUN_UNDERLINE | LUX_STYLED_RUN_HAS_FOREGROUND_COLOR;
+    LUX_STYLED_RUN_UNDERLINE | LUX_STYLED_RUN_HAS_FOREGROUND_COLOR |
+    LUX_STYLED_RUN_HAS_BACKGROUND_COLOR;
 constexpr uint32_t kBitmapFlags =
     LUX_BITMAP_CUE_HAS_REGION | LUX_BITMAP_CUE_ASSIGN_ID;
 
@@ -105,7 +106,7 @@ class SizeCounter {
 
 bool DecodeRun(const lux_styled_run& input, DataReader& reader,
                umbra::player::StyledTextRun* output) {
-  if ((input.flags & ~kRunFlags) != 0 ||
+  if ((input.flags & ~kRunFlags) != 0 || input.reserved != 0 ||
       !reader.ReadString(input.text_size, &output->text) ||
       !reader.ReadString(input.voice_size, &output->voice) ||
       !reader.ReadString(input.language_size, &output->language) ||
@@ -129,6 +130,9 @@ bool DecodeRun(const lux_styled_run& input, DataReader& reader,
   output->foreground_argb = input.foreground_argb;
   output->has_foreground_color =
       (input.flags & LUX_STYLED_RUN_HAS_FOREGROUND_COLOR) != 0;
+  output->background_argb = input.background_argb;
+  output->has_background_color =
+      (input.flags & LUX_STYLED_RUN_HAS_BACKGROUND_COLOR) != 0;
   return true;
 }
 
@@ -251,8 +255,10 @@ lux_styled_run EncodeRun(const umbra::player::StyledTextRun& run) {
       Flag(run.bold, LUX_STYLED_RUN_BOLD) |
       Flag(run.italic, LUX_STYLED_RUN_ITALIC) |
       Flag(run.underline, LUX_STYLED_RUN_UNDERLINE) |
-      Flag(run.has_foreground_color, LUX_STYLED_RUN_HAS_FOREGROUND_COLOR);
+      Flag(run.has_foreground_color, LUX_STYLED_RUN_HAS_FOREGROUND_COLOR) |
+      Flag(run.has_background_color, LUX_STYLED_RUN_HAS_BACKGROUND_COLOR);
   output.foreground_argb = run.foreground_argb;
+  output.background_argb = run.background_argb;
   output.timestamp = run.timestamp;
   output.font_size = run.font_size;
   output.text_size = static_cast<uint32_t>(run.text.size());

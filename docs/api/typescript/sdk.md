@@ -187,6 +187,14 @@ Foreground colour as a 32-bit ARGB value. It is meaningful only when `hasForegro
 
 Whether the run carries a foreground colour.
 
+## `LuxStyledRun.backgroundArgb`
+
+Background colour as a 32-bit ARGB value. It is meaningful only when `hasBackgroundColor` is true.
+
+## `LuxStyledRun.hasBackgroundColor`
+
+Whether the run carries a background colour; a transparent one counts.
+
 ## `LuxStyledRun.color`
 
 Colour name carried by the source, or an empty string.

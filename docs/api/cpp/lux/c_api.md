@@ -1490,6 +1490,9 @@ Styled run flag: underlined text.
 \def LUX_STYLED_RUN_HAS_FOREGROUND_COLOR
 Styled run flag: `lux_styled_run::foreground_argb` is set.
 
+\def LUX_STYLED_RUN_HAS_BACKGROUND_COLOR
+Styled run flag: `lux_styled_run::background_argb` is set; a transparent background counts.
+
 \def LUX_BITMAP_CUE_HAS_REGION
 Bitmap cue flag: the region fields place the bitmap.
 
@@ -1597,6 +1600,12 @@ The authored colour string's size in bytes.
 
 \var lux_styled_run::class_count
 The number of length-prefixed classes that follow the run's strings.
+
+\var lux_styled_run::background_argb
+The background colour as ARGB, used when the background flag is set.
+
+\var lux_styled_run::reserved
+Reserved. It must be zero on input and is written as zero.
 
 \struct lux_styled_cue
 The fixed part of a styled text cue.
