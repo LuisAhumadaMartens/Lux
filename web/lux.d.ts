@@ -51,7 +51,9 @@ export interface LuxErrorDetail {
   readonly severity: number;
   readonly retryable: boolean;
   readonly context: readonly (readonly [string, string])[];
-  readonly cause: LuxErrorDetail | { readonly truncated: true } | null;
+  readonly cause: LuxErrorDetail | {
+    readonly truncated: true;
+  } | null;
 }
 
 export interface LuxPlayError extends DOMException {

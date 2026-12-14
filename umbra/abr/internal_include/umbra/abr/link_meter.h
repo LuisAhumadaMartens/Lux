@@ -40,6 +40,7 @@ class LinkMeter {
                absl::Duration arrival);
   [[nodiscard]] std::optional<LinkSample> OnComplete(
       std::uint64_t transfer, const LinkTransferTiming& timing);
+  [[nodiscard]] std::optional<LinkSample> OnExcluded(std::uint64_t transfer);
   void OnAbandoned(std::uint64_t transfer, absl::Duration at);
   void Reset();
 

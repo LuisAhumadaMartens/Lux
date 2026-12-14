@@ -19,6 +19,7 @@ libFuzzer executable that CI runs with a fixed budget on every C++ pull request.
 | `error_detail_fuzzer` | The bounded `ErrorDetail` payload decoder and the shared URL and text redactor ([errors](../../docs/architecture/errors.md)) |
 | `manifest_fuzzer` | The [presentation model](../../docs/architecture/presentation-model.md) validator and builders: presentations built from bytes are validated, then checked for segment lookup invariants and refreshed, and the segment-template parser and the id encoder run on raw bytes |
 | `dash_mpd_fuzzer` | The bounded DASH MPD XML parser, including nested Period, SegmentTemplate, SegmentList and SegmentBase data |
+| `scte35_fuzzer` | SCTE-35 `splice_info_section` parsing from raw bytes and base64 (splice_insert, time_signal and segmentation descriptors, CRC, lengths), emsg handling and the pairing of signals into ad breaks |
 | `dash_duration_fuzzer` | DASH `xs:duration` and `xs:dateTime` attributes, including calendar components and fractional seconds |
 | `dash_template_fuzzer` | DASH identifier expansion for `$Number$`, `$Time$`, `$Bandwidth$`, `$RepresentationID$` and escaped dollar tokens |
 | `dash_mpd_update_fuzzer` | Two DASH MPDs parsed and merged as a presentation refresh, including live SegmentTimeline windows |
@@ -53,6 +54,7 @@ libFuzzer executable that CI runs with a fixed budget on every C++ pull request.
 | `hls_packed_audio_id3_fuzzer` | Packed MPEG audio framing and ID3 metadata emitted by HLS audio playlists |
 | `hls_aes128_decrypt_fuzzer` | HLS AES-128 key declarations, IV parsing and encrypted playlist metadata |
 | `hls_playlist_update_fuzzer` | HLS playlist refresh and live-window segment merging |
+| `hls_delta_playlist_fuzzer` | LL-HLS delta playlist merging and blocking-reload request state |
 | `scenario_fuzzer` | The `lux-cli --scenario` JSON reader and step validator ([scenario](../../docs/architecture/playback-evidence.md#scenario)): arbitrary bytes give either steps or an error message, never both, and never a crash |
 
 ## Layout
