@@ -509,6 +509,9 @@ void Mp4Demuxer::AnnounceMovie() {
     seek_tracks.front().reference = true;
   }
   output_.OnStreams(std::move(streams));
+  if (!movie_.protection_headers.empty()) {
+    output_.OnProtectionSystemHeaders(movie_.protection_headers);
+  }
   penumbra::TimeDelta duration = penumbra::TimeDelta::Unknown();
   const uint64_t ticks = movie_.movie_duration != 0 ? movie_.movie_duration
                                                     : movie_.fragment_duration;
@@ -544,6 +547,9 @@ absl::Status Mp4Demuxer::OnMoof(std::span<const uint8_t> payload,
       min_offset = std::min(min_offset, sample.offset);
       any = true;
     }
+  }
+  if (!fragment.protection_headers.empty()) {
+    output_.OnProtectionSystemHeaders(fragment.protection_headers);
   }
   ApplyFragment(std::move(fragment));
   if (!any) {

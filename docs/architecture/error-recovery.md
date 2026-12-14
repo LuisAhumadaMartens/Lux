@@ -139,6 +139,16 @@ times, steering reorder and `TTL`, live resync, the disabled settings and cancel
 also injects a primary `503` and verifies that the alternative DASH `BaseURL` supplies the segment without surfacing
 a source error.
 
+`http_fault_matrix_test.cc` runs one table of HTTP faults through the same ladder: `404`, `410`, `500`, `502`, `503`,
+`504`, a host that does not resolve, a refused connection, a reset mid-body, a body shorter than its
+`Content-Length`, an empty body, and a response that stalls before its head, after its head or mid-body. Each fault
+is run twice. When it persists, the stream ends in exactly one fatal `LUX-1003` whose context names the cause and
+the HTTP status, after three retries for the retryable faults and none for `404` and `410`, with nothing left in
+flight and no further requests. When it clears, playback recovers through a retry, or through an alternative
+rendition for `404` and `410`, and every segment arrives with no error. A wrong `Content-Length` with a complete body
+is left to the transport, because on the web a compressed cross-origin response hides its encoding and the length no
+longer matches the bytes the page receives.
+
 ## References
 
 - [ADR-0018: Error model and recovery](../adr/0018-error-model-and-recovery.md)

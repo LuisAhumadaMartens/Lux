@@ -1,6 +1,7 @@
 #ifndef UMBRA_MANIFEST_SEGMENT_H_
 #define UMBRA_MANIFEST_SEGMENT_H_
 
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -47,6 +48,7 @@ struct KeyReference {
   std::string key_format;
   std::string key_format_versions = "1";
   KeySystem key_system = KeySystem::kIdentity;
+  std::optional<std::array<std::uint8_t, 16>> key_id;
 
   friend bool operator==(const KeyReference&, const KeyReference&) = default;
 };
