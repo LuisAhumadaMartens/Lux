@@ -2237,6 +2237,11 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     }
     abr::ApplyOutputCaps(limits.output, limits.cap_to_display, shapes,
                          snapshot.filter_policy);
+    std::int32_t& max_height = snapshot.filter_policy.max_height;
+    if (limits.memory_max_height > 0 &&
+        (max_height == 0 || limits.memory_max_height < max_height)) {
+      max_height = limits.memory_max_height;
+    }
   }
 
   void ReportRenditionCap(

@@ -29,6 +29,7 @@
 #include "penumbra/interface/http_transport.h"
 #include "penumbra/interface/media_time.h"
 #include "penumbra/interface/player.h"
+#include "penumbra/interface/port.h"
 #include "penumbra/interface/port_types.h"
 #include "penumbra/interface/task_runner.h"
 #include "umbra/base/error_catalogue.h"
@@ -671,6 +672,8 @@ class Player::Impl {
             [&] {
               auto config = MakeConfig(options, settings_,
                                        dependencies.fetch_batch_samples);
+              config.memory_profile_signals =
+                  MemoryProfileSignalsFrom(port_.get());
               if (evidence_ != nullptr) {
                 config.evidence = evidence_->Log();
               }
@@ -1261,6 +1264,18 @@ class Player::Impl {
     config.minimum_audible_rate = options.minimum_audible_rate;
     config.maximum_audible_rate = options.maximum_audible_rate;
     return config;
+  }
+
+  static pipeline::MemoryProfileSignals MemoryProfileSignalsFrom(
+      const penumbra::Port* port) {
+    if (port == nullptr) {
+      return {};
+    }
+    const penumbra::DeviceMemorySignals signals =
+        port->GetDeviceMemorySignals();
+    return {.low_ram_device = signals.low_ram_device,
+            .total_memory_bytes = signals.total_memory_bytes,
+            .device_memory_gib = signals.device_memory_gib};
   }
 
   static pipeline::FastSeekSnap FastSeekSnapFrom(const SettingValue& value) {

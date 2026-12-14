@@ -3,7 +3,7 @@
 
 namespace penumbra {
 
-inline constexpr int kApiVersion = 21;
+inline constexpr int kApiVersion = 22;
 }
 
 #endif
