@@ -38,3 +38,15 @@ stability = "experimental"
 apply = "next_load"
 since = "0.1.0"
 description = "Distance in milliseconds behind the DASH live edge at start. The default -1 uses suggestedPresentationDelay, or three target segment durations when it is absent."
+
+[[settings]]
+key = "dash.ll.use_service_description"
+type = "boolean"
+default = true
+unit = ""
+platforms = ["linux", "macos", "windows", "android", "google_tv", "ios", "ipados", "tvos", "web"]
+audience = "integrator"
+stability = "experimental"
+apply = "next_load"
+since = "0.1.0"
+description = "Whether the live latency controller reads the latency target, the latency bounds and the playback-rate bounds that a DASH ServiceDescription signals. When false, only suggestedPresentationDelay and the live.* settings apply. Explicit live.* settings override the manifest either way."

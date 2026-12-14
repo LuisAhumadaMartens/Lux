@@ -234,6 +234,14 @@ struct HlsPresentationExtension {
                          const HlsPresentationExtension&) = default;
 };
 
+struct DashResync {
+  std::int32_t sap_type = 0;
+  penumbra::TimeDelta interval = penumbra::TimeDelta::Zero();
+  bool marker = false;
+
+  friend bool operator==(const DashResync&, const DashResync&) = default;
+};
+
 struct DashTrackExtension {
   std::optional<std::int32_t> quality_ranking;
   std::optional<std::string> mime_type;
@@ -244,6 +252,7 @@ struct DashTrackExtension {
   std::vector<std::string> dependency_ids;
   std::vector<std::string> base_urls;
   std::vector<std::string> supplemental_properties;
+  std::vector<DashResync> resyncs;
 
   friend bool operator==(const DashTrackExtension&,
                          const DashTrackExtension&) = default;
@@ -405,6 +414,18 @@ struct AdBreak {
   friend bool operator==(const AdBreak&, const AdBreak&) = default;
 };
 
+struct LiveServiceDescription {
+  std::optional<penumbra::TimeDelta> latency_target;
+  std::optional<penumbra::TimeDelta> latency_min;
+  std::optional<penumbra::TimeDelta> latency_max;
+  std::optional<std::int64_t> latency_reference_id;
+  std::optional<double> playback_rate_min;
+  std::optional<double> playback_rate_max;
+
+  friend bool operator==(const LiveServiceDescription&,
+                         const LiveServiceDescription&) = default;
+};
+
 struct LiveInfo {
   std::optional<absl::Time> availability_start_time;
   std::optional<absl::Time> publish_time;
@@ -416,6 +437,7 @@ struct LiveInfo {
   std::optional<penumbra::TimeDelta> part_hold_back;
   std::optional<penumbra::TimeDelta> minimum_update_period;
   std::optional<penumbra::TimeDelta> target_segment_duration;
+  std::optional<LiveServiceDescription> service_description;
 
   friend bool operator==(const LiveInfo&, const LiveInfo&) = default;
 };

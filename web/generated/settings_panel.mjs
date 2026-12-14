@@ -939,6 +939,26 @@ export const settingsPanelDescriptors = [
     "replacement": ""
   },
   {
+    "key": "dash.ll.use_service_description",
+    "group": "dash",
+    "kind": "boolean",
+    "control": "switch",
+    "default": true,
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [],
+    "description": "Whether the live latency controller reads the latency target, the latency bounds and the playback-rate bounds that a DASH ServiceDescription signals. When false, only suggestedPresentationDelay and the live.* settings apply. Explicit live.* settings override the manifest either way.",
+    "apply": "next_load",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": ""
+  },
+  {
     "key": "dash.mpd.max_bytes",
     "group": "dash",
     "kind": "byte_size",
