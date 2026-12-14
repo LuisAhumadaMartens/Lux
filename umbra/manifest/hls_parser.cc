@@ -1732,7 +1732,19 @@ class HlsParser {
     if (!length_status.ok()) {
       return length_status;
     }
-    hls_.preload_hint = std::move(hint);
+    if (hint.byte_range_length == 0) {
+      return Failure(line_number_, "EXT-X-PRELOAD-HINT",
+                     "invalid BYTERANGE-LENGTH");
+    }
+    std::optional<HlsPreloadHint>* slot = nullptr;
+    if (hint.type == "PART") {
+      slot = &hls_.part_preload_hint;
+    } else if (hint.type == "MAP") {
+      slot = &hls_.map_preload_hint;
+    }
+    if (slot != nullptr && !slot->has_value()) {
+      *slot = std::move(hint);
+    }
     has_hls_metadata_ = true;
     return absl::OkStatus();
   }

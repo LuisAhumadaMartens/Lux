@@ -4,6 +4,7 @@ add_library(umbra_manifest STATIC
   dash_url_param.cc
   hls_delivery.cc
   hls_live.cc
+  hls_low_latency.cc
   ids.cc
   hls_parser.cc
   hls_refresh.cc

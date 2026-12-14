@@ -558,6 +558,11 @@
       "type": "boolean",
       "url": "reference/settings/hls/#hls.ll.delta_updates"
     },
+    "hls.ll.enabled": {
+      "default": true,
+      "type": "boolean",
+      "url": "reference/settings/hls/#hls.ll.enabled"
+    },
     "hls.parser.strict": {
       "default": false,
       "type": "boolean",
