@@ -695,13 +695,14 @@ bool HlsDeliveryState::BlockingAdvertised() const {
 }
 
 HlsReloadRequest HlsDeliveryState::NextRequest(std::string_view playlist_uri,
-                                               base::TimeTicks now) {
+                                               base::TimeTicks now,
+                                               bool allow_blocking) {
   HlsReloadRequest request;
   HlsDeliveryDirectives directives;
   last_request_delta_ = false;
   last_request_blocking_ = false;
   if (summary_.has_value() && !force_full_ && !summary_->ended) {
-    if (BlockingAdvertised()) {
+    if (allow_blocking && BlockingAdvertised()) {
       directives.msn = summary_->NextSequence();
       if (summary_->part_target.has_value()) {
         directives.part = summary_->trailing_parts;
@@ -790,6 +791,19 @@ HlsReloadFailure HlsDeliveryState::OnHttpFailure(int http_status) {
         std::min(kBackoffBase * (std::int64_t{1} << shift), kBackoffCap);
   }
   return failure;
+}
+
+void HlsDeliveryState::ForceFullReload() {
+  force_full_ = true;
+  last_request_delta_ = false;
+}
+
+void HlsDeliveryState::OnTransportFailure() {
+  if (last_request_blocking_ || last_request_delta_) {
+    force_full_ = true;
+  }
+  last_request_delta_ = false;
+  last_request_blocking_ = false;
 }
 
 HlsReloadFailure HlsDeliveryState::OnBlockingTimeout() {
