@@ -112,6 +112,8 @@ class PlaybackStateMachine {
   absl::Status Seek(penumbra::MediaTime position, double requested_seconds);
   absl::Status FastSeek(penumbra::MediaTime position);
   absl::Status FastSeek(penumbra::MediaTime position, double requested_seconds);
+  absl::Status SeekToLive();
+  void SetLivePolicy(const LivePolicy& policy);
   absl::Status SetPlaybackRate(double rate);
   absl::Status SetPreservesPitch(bool preserves_pitch);
   absl::Status SetDefaultPlaybackRate(double rate);
@@ -150,9 +152,10 @@ class PlaybackStateMachine {
   [[nodiscard]] double GetVolume() const { return volume_; }
   [[nodiscard]] bool IsMuted() const { return muted_; }
   [[nodiscard]] penumbra::MediaTime GetDuration() const { return duration_; }
-  [[nodiscard]] std::optional<SeekableRange> GetSeekableRange() const {
-    return description_.seekable_range;
-  }
+  [[nodiscard]] std::optional<SeekableRange> GetSeekableRange() const;
+  [[nodiscard]] bool IsAtLiveEdge() const { return at_live_edge_; }
+  [[nodiscard]] std::optional<penumbra::TimeDelta> LiveLatency();
+  [[nodiscard]] std::optional<penumbra::TimeDelta> TargetLatency() const;
   [[nodiscard]] const std::optional<MediaError>& GetError() const {
     return error_;
   }
@@ -275,6 +278,9 @@ class PlaybackStateMachine {
   void OnSourceFailed(base::ErrorDetail detail);
   void OnSourceDuration(penumbra::MediaTime duration);
   void OnSourceSeekableRange(std::optional<SeekableRange> range);
+  void OnSourceLiveTimeline(std::optional<LiveTimeline> timeline);
+  void EvaluateLive();
+  void RecoverBehindWindow();
   [[nodiscard]] penumbra::Timeline CurrentTimeline() const;
   void PushTimeline();
   void OnSourceSamples(penumbra::SeekTicket ticket, uint32_t track_id,
@@ -375,10 +381,14 @@ class PlaybackStateMachine {
   double applied_rate_ = 0.0;
   double volume_ = 1.0;
   bool muted_ = false;
+  bool at_live_edge_ = false;
   int recreate_attempts_ = 0;
   std::optional<penumbra::MediaTime> recreated_at_;
   penumbra::MediaTime position_ = penumbra::MediaTime::Zero();
   penumbra::MediaTime duration_ = penumbra::MediaTime::Unknown();
+  std::optional<LiveTimeline> live_;
+  LivePolicy live_policy_;
+  std::optional<penumbra::MediaTime> live_join_floor_;
   std::optional<penumbra::MediaTime> default_start_position_;
   std::optional<double> default_start_position_seconds_;
   SeekMode default_start_mode_ = SeekMode::kAccurate;

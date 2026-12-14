@@ -36,7 +36,9 @@
 #include "umbra/base/url_redactor.h"
 #include "umbra/observability/metrics.h"
 #include "umbra/pipeline/buffer_manager.h"
+#include "umbra/pipeline/live_timeline.h"
 #include "umbra/pipeline/media_events.h"
+#include "umbra/pipeline/memory_profile.h"
 #include "umbra/pipeline/playback_state.h"
 #include "umbra/pipeline/sample_rendition.h"
 #include "umbra/pipeline/sample_source.h"
@@ -410,6 +412,54 @@ class MachineTest : public ::testing::Test {
     StartPlayback();
     PortState(PlayerState::kPresenting);
     Pull();
+  }
+
+  static LiveTimeline Window(int64_t start_s, int64_t edge_s) {
+    return {.window_start = MediaTime::FromSeconds(start_s),
+            .edge = MediaTime::FromSeconds(edge_s),
+            .target_latency = penumbra::TimeDelta::FromSeconds(6),
+            .edge_step = penumbra::TimeDelta::FromSeconds(2),
+            .segment_duration = penumbra::TimeDelta::FromSeconds(2)};
+  }
+
+  void LoadLive(const LivePolicy& policy = {}) {
+    Create();
+    Do([this, policy] { machine_->SetLivePolicy(policy); });
+    Load();
+    source_->description.duration = MediaTime::Infinite();
+    source_->description.live = Window(0, 20);
+    source_->description.start_position = MediaTime::FromSeconds(14);
+    source_->first_sample_ms = 14000;
+  }
+
+  void ToLiveReady(const LivePolicy& policy = {}) {
+    LoadLive(policy);
+    Open();
+    Preroll();
+    Pull();
+  }
+
+  void ToLivePlaying(const LivePolicy& policy = {}) {
+    ToLiveReady(policy);
+    StartPlayback();
+    PortState(PlayerState::kPresenting);
+    SetMediaTime(14000);
+    Tick();
+    Pull();
+  }
+
+  void PublishLive(std::optional<LiveTimeline> timeline) {
+    Do([this, timeline] { source_->sink->OnLiveTimelineChanged(timeline); });
+  }
+
+  int64_t CurrentMs() {
+    int64_t ms = 0;
+    Do([this, &ms] { ms = machine_->CurrentTime().InMicroseconds() / 1000; });
+    return ms;
+  }
+
+  static size_t Count(const Names& names, std::string_view name) {
+    return static_cast<size_t>(std::ranges::count(names, name));
   }
 
   void Stall() {
@@ -3831,6 +3881,56 @@ TEST_F(MachineTest, AdaptationLimitsCarryThePortOutputConditions) {
   });
 }
 
+TEST_F(MachineTest, MemoryPressureCapsTheAdaptationLimits) {
+  ToBuffered();
+  const auto sink = source_->sink;
+  const auto ticket = source_->seek_ticket;
+  const auto memory_cap = [&] {
+    std::int32_t height = -1;
+    Do([&] {
+      const auto limits = sink->AdaptationLimitsFor(ticket);
+      ASSERT_TRUE(limits.has_value());
+      height = limits->memory_max_height;
+    });
+    return height;
+  };
+  EXPECT_EQ(memory_cap(), 0);
+  EXPECT_TRUE(
+      port_.SignalMemoryPressure(penumbra::MemoryPressure::kModerate).ok());
+  env_.RunUntilIdle();
+  EXPECT_EQ(memory_cap(), 720);
+  EXPECT_TRUE(
+      port_.SignalMemoryPressure(penumbra::MemoryPressure::kCritical).ok());
+  env_.RunUntilIdle();
+  EXPECT_EQ(memory_cap(), 480);
+  EXPECT_TRUE(
+      port_.SignalMemoryPressure(penumbra::MemoryPressure::kNormal).ok());
+  env_.RunUntilIdle();
+  EXPECT_EQ(memory_cap(), 0);
+}
+
+TEST_F(MachineTest, LowMemoryProfileCapsTheAdaptationLimits) {
+  config_.memory_profile_mode = MemoryProfileMode::kAuto;
+  config_.memory_profile_signals.low_ram_device = true;
+  config_.low_memory_max_video_height = 720;
+  ToBuffered();
+  const auto sink = source_->sink;
+  const auto ticket = source_->seek_ticket;
+  Do([&] {
+    const auto limits = sink->AdaptationLimitsFor(ticket);
+    ASSERT_TRUE(limits.has_value());
+    EXPECT_EQ(limits->memory_max_height, 720);
+  });
+  EXPECT_TRUE(
+      port_.SignalMemoryPressure(penumbra::MemoryPressure::kCritical).ok());
+  env_.RunUntilIdle();
+  Do([&] {
+    const auto limits = sink->AdaptationLimitsFor(ticket);
+    ASSERT_TRUE(limits.has_value());
+    EXPECT_EQ(limits->memory_max_height, 480);
+  });
+}
+
 TEST_F(MachineTest, AdaptationLimitsKeepTheLastKnownDisplay) {
   ToBuffered();
   const auto sink = source_->sink;
@@ -4892,6 +4992,260 @@ TEST_F(OverloadRestartTest, ANewLoadForgetsAnOverloadThatWasNotActedOn) {
   env_.FastForwardBy(absl::Milliseconds(config_.timeupdate_interval_ms));
   env_.FastForwardBy(absl::Milliseconds(config_.timeupdate_interval_ms));
   EXPECT_TRUE(source_->restarts.empty());
+}
+
+TEST_F(MachineTest, ALiveSourceJoinsAtItsStartPositionInsideTheWindow) {
+  LoadLive();
+  Open();
+  const Names names = Pull();
+  EXPECT_EQ(Count(names, "liveedgechange"), 1U);
+  EXPECT_EQ(CurrentMs(), 14000);
+  Do([this] {
+    EXPECT_TRUE(machine_->IsAtLiveEdge());
+    ASSERT_TRUE(machine_->GetSeekableRange().has_value());
+    EXPECT_EQ(machine_->GetSeekableRange()->start, MediaTime::Zero());
+    EXPECT_EQ(machine_->GetSeekableRange()->end, MediaTime::FromSeconds(20));
+    EXPECT_EQ(machine_->LiveLatency(), penumbra::TimeDelta::FromSeconds(6));
+    EXPECT_EQ(machine_->TargetLatency(), penumbra::TimeDelta::FromSeconds(6));
+  });
+  EXPECT_EQ(Fake()->Config().timeline,
+            (penumbra::Timeline{.duration = MediaTime::Infinite(),
+                                .seekable = penumbra::TimeRange{
+                                    .start = MediaTime::Zero(),
+                                    .end = MediaTime::FromSeconds(20)}}));
+  EXPECT_TRUE(Fake()->Seeks().empty());
+}
+
+TEST_F(MachineTest, TheJoinPositionHoldsUntilThePortClockAnchors) {
+  ToLiveReady();
+  EXPECT_EQ(CurrentMs(), 14000);
+  SetMediaTime(9000);
+  EXPECT_EQ(CurrentMs(), 14000);
+  SetMediaTime(12500);
+  EXPECT_EQ(CurrentMs(), 12500);
+  SetMediaTime(11000);
+  EXPECT_EQ(CurrentMs(), 11000);
+}
+
+TEST_F(MachineTest, ARequestedStartBeatsTheLiveJoinPosition) {
+  Create();
+  Load();
+  source_->description.duration = MediaTime::Infinite();
+  source_->description.live = Window(0, 20);
+  source_->description.start_position = MediaTime::FromSeconds(14);
+  Seek(5000);
+  Open();
+  ASSERT_FALSE(Fake()->Seeks().empty());
+  EXPECT_EQ(Fake()->Seeks().back(), MediaTime::FromSeconds(5));
+  Do([this] { EXPECT_FALSE(machine_->IsAtLiveEdge()); });
+}
+
+TEST_F(MachineTest, AVodSourceHasNoLiveState) {
+  ToReady();
+  Do([this] {
+    EXPECT_FALSE(machine_->IsAtLiveEdge());
+    EXPECT_FALSE(machine_->LiveLatency().has_value());
+    EXPECT_FALSE(machine_->TargetLatency().has_value());
+    EXPECT_FALSE(machine_->SeekToLive().ok());
+  });
+  EXPECT_TRUE(Fake()->Seeks().empty());
+}
+
+TEST_F(MachineTest, SeekToLiveLandsOnTheLivePosition) {
+  ToLivePlaying();
+  Seek(2000);
+  Names names = Pull();
+  EXPECT_EQ(Count(names, "liveedgechange"), 1U);
+  Do([this] {
+    EXPECT_FALSE(machine_->IsAtLiveEdge());
+    EXPECT_EQ(machine_->LiveLatency(), penumbra::TimeDelta::FromSeconds(18));
+  });
+  PublishLive(Window(4, 24));
+  Do([this] { EXPECT_TRUE(machine_->SeekToLive().ok()); });
+  EXPECT_EQ(Fake()->Seeks().back(), MediaTime::FromSeconds(18));
+  names = Pull();
+  EXPECT_EQ(Count(names, "liveedgechange"), 1U);
+  EXPECT_EQ(Count(names, "warning"), 0U);
+  Do([this] { EXPECT_TRUE(machine_->IsAtLiveEdge()); });
+}
+
+TEST_F(MachineTest, APausedPlayheadLosesTheLiveEdgeWithoutBeingMoved) {
+  ToLivePlaying();
+  Pause();
+  Pull();
+  PublishLive(Window(4, 24));
+  PublishLive(Window(6, 26));
+  EXPECT_EQ(Count(Pull(), "liveedgechange"), 0U);
+  Do([this] { EXPECT_TRUE(machine_->IsAtLiveEdge()); });
+  PublishLive(Window(10, 30));
+  EXPECT_EQ(Count(Pull(), "liveedgechange"), 1U);
+  Do([this] { EXPECT_FALSE(machine_->IsAtLiveEdge()); });
+  PublishLive(Window(40, 60));
+  const Names names = Pull();
+  EXPECT_EQ(Count(names, "liveedgechange"), 0U);
+  EXPECT_EQ(Count(names, "warning"), 0U);
+  EXPECT_TRUE(Fake()->Seeks().empty());
+  EXPECT_EQ(CurrentMs(), 14000);
+}
+
+TEST_F(MachineTest, ThePortTimelineFollowsTheLiveWindow) {
+  ToLivePlaying();
+  PublishLive(Window(4, 24));
+  PublishLive(Window(4, 24));
+  ASSERT_EQ(Fake()->Timelines().size(), 1U);
+  EXPECT_EQ(Fake()->Timelines().back(),
+            (penumbra::Timeline{.duration = MediaTime::Infinite(),
+                                .seekable = penumbra::TimeRange{
+                                    .start = MediaTime::FromSeconds(4),
+                                    .end = MediaTime::FromSeconds(24)}}));
+}
+
+TEST_F(MachineTest, ResumingBehindTheWindowSeeksPastItsStartAndWarns) {
+  ToLivePlaying();
+  Pause();
+  PublishLive(Window(40, 60));
+  Pull();
+  ASSERT_TRUE(Fake()->Seeks().empty());
+  StartPlayback();
+  ASSERT_EQ(Fake()->Seeks().size(), 1U);
+  EXPECT_EQ(Fake()->Seeks().back(), MediaTime::FromSeconds(42));
+  const Names names = WithoutTimeUpdates(Pull());
+  const auto warning = std::ranges::find(names, "warning");
+  const auto seeking = std::ranges::find(names, "seeking");
+  ASSERT_NE(warning, names.end());
+  ASSERT_NE(seeking, names.end());
+  EXPECT_LT(warning, seeking);
+  const MediaEvent& event = PulledEvent("warning");
+  ASSERT_TRUE(event.detail.has_value());
+  EXPECT_EQ(event.detail->code, base::ErrorCode::kLiveBehindWindow);
+  EXPECT_EQ(event.detail->severity, base::ErrorSeverity::kDegraded);
+  EXPECT_EQ(event.detail->context.at("policy"), "seek_to_window_start");
+  EXPECT_EQ(event.detail->context.at("position_ms"), "14000");
+  EXPECT_EQ(event.detail->context.at("window_start_ms"), "40000");
+  EXPECT_EQ(event.detail->context.at("destination_ms"), "42000");
+  Do([this] { EXPECT_FALSE(machine_->GetError().has_value()); });
+}
+
+TEST_F(MachineTest, FallingBehindTheWindowWhilePlayingRecoversAtOnce) {
+  ToLivePlaying();
+  PublishLive(Window(40, 60));
+  ASSERT_EQ(Fake()->Seeks().size(), 1U);
+  EXPECT_EQ(Fake()->Seeks().back(), MediaTime::FromSeconds(42));
+  EXPECT_EQ(Count(Pull(), "warning"), 1U);
+  PublishLive(Window(42, 62));
+  EXPECT_EQ(Fake()->Seeks().size(), 1U);
+  EXPECT_EQ(Count(Pull(), "warning"), 0U);
+}
+
+TEST_F(MachineTest, TheSeekToLivePolicyRecoversAtTheLivePosition) {
+  ToLivePlaying({.dvr_enabled = true,
+                 .live_edge_threshold = penumbra::TimeDelta::FromSeconds(5),
+                 .recovery = LiveBehindWindowRecovery::kSeekToLive});
+  PublishLive(Window(40, 60));
+  ASSERT_EQ(Fake()->Seeks().size(), 1U);
+  EXPECT_EQ(Fake()->Seeks().back(), MediaTime::FromSeconds(54));
+  const Names names = Pull();
+  EXPECT_EQ(Count(names, "warning"), 1U);
+  EXPECT_EQ(PulledEvent("warning").detail->context.at("policy"),
+            "seek_to_live");
+  Do([this] { EXPECT_TRUE(machine_->IsAtLiveEdge()); });
+}
+
+TEST_F(MachineTest, TheErrorPolicyFailsPlaybackBehindTheWindow) {
+  ToLivePlaying({.dvr_enabled = true,
+                 .live_edge_threshold = penumbra::TimeDelta::FromSeconds(5),
+                 .recovery = LiveBehindWindowRecovery::kError});
+  PublishLive(Window(40, 60));
+  const Names names = Pull();
+  EXPECT_EQ(Count(names, "error"), 1U);
+  EXPECT_EQ(Count(names, "warning"), 0U);
+  EXPECT_EQ(Count(names, "liveedgechange"), 1U);
+  Do([this] {
+    ASSERT_TRUE(machine_->GetError().has_value());
+    EXPECT_EQ(machine_->GetError()->code, MediaErrorCode::kNetwork);
+    EXPECT_EQ(machine_->GetError()->detail.code,
+              base::ErrorCode::kLiveBehindWindow);
+    EXPECT_EQ(machine_->GetError()->detail.severity,
+              base::ErrorSeverity::kFatal);
+    EXPECT_EQ(machine_->GetError()->detail.context.at("policy"), "error");
+    EXPECT_FALSE(machine_->IsAtLiveEdge());
+  });
+}
+
+TEST_F(MachineTest, AJoinThatNeverStartedGoesToTheLivePositionSilently) {
+  ToLiveReady();
+  PublishLive(Window(40, 60));
+  Pull();
+  ASSERT_TRUE(Fake()->Seeks().empty());
+  StartPlayback();
+  ASSERT_EQ(Fake()->Seeks().size(), 1U);
+  EXPECT_EQ(Fake()->Seeks().back(), MediaTime::FromSeconds(54));
+  EXPECT_EQ(Count(Pull(), "warning"), 0U);
+}
+
+TEST_F(MachineTest, WithoutDvrTheSeekableRangeIsTheLiveRegion) {
+  ToLivePlaying({.dvr_enabled = false,
+                 .live_edge_threshold = penumbra::TimeDelta::FromSeconds(5),
+                 .recovery = LiveBehindWindowRecovery::kSeekToWindowStart});
+  Do([this] {
+    ASSERT_TRUE(machine_->GetSeekableRange().has_value());
+    EXPECT_EQ(machine_->GetSeekableRange()->start, MediaTime::FromSeconds(7));
+    EXPECT_EQ(machine_->GetSeekableRange()->end, MediaTime::FromSeconds(20));
+  });
+  Pause();
+  PublishLive(Window(10, 30));
+  Pull();
+  StartPlayback();
+  ASSERT_EQ(Fake()->Seeks().size(), 1U);
+  EXPECT_EQ(Fake()->Seeks().back(), MediaTime::FromSeconds(19));
+  EXPECT_EQ(Count(Pull(), "warning"), 1U);
+  Seek(0);
+  EXPECT_EQ(Fake()->Seeks().back(), MediaTime::FromSeconds(17));
+  EXPECT_EQ(Count(Pull(), "liveedgechange"), 0U);
+  Do([this] { EXPECT_TRUE(machine_->IsAtLiveEdge()); });
+}
+
+TEST_F(MachineTest, ALivePresentationThatEndsKeepsItsLastWindowSeekable) {
+  ToLivePlaying();
+  Do([this] {
+    source_->sink->OnDurationChanged(MediaTime::FromSeconds(20));
+    source_->sink->OnSeekableRangeChanged(
+        SeekableRange{.start = MediaTime::FromSeconds(10),
+                      .end = MediaTime::FromSeconds(20)});
+    source_->sink->OnLiveTimelineChanged(std::nullopt);
+  });
+  const Names names = Pull();
+  EXPECT_EQ(Count(names, "durationchange"), 1U);
+  EXPECT_EQ(Count(names, "liveedgechange"), 1U);
+  EXPECT_EQ(Count(names, "seeking"), 0U);
+  Do([this] {
+    EXPECT_EQ(machine_->GetDuration(), MediaTime::FromSeconds(20));
+    ASSERT_TRUE(machine_->GetSeekableRange().has_value());
+    EXPECT_EQ(machine_->GetSeekableRange()->start, MediaTime::FromSeconds(10));
+    EXPECT_EQ(machine_->GetSeekableRange()->end, MediaTime::FromSeconds(20));
+    EXPECT_FALSE(machine_->IsAtLiveEdge());
+    EXPECT_FALSE(machine_->LiveLatency().has_value());
+    EXPECT_FALSE(machine_->SeekToLive().ok());
+  });
+  ASSERT_FALSE(Fake()->Timelines().empty());
+  EXPECT_EQ(Fake()->Timelines().back(),
+            (penumbra::Timeline{.duration = MediaTime::FromSeconds(20),
+                                .seekable = penumbra::TimeRange{
+                                    .start = MediaTime::FromSeconds(10),
+                                    .end = MediaTime::FromSeconds(20)}}));
+  Seek(0);
+  EXPECT_EQ(Fake()->Seeks().back(), MediaTime::FromSeconds(10));
+}
+
+TEST_F(MachineTest, ANewLoadClearsTheLiveState) {
+  ToLivePlaying();
+  Load();
+  Open();
+  Do([this] {
+    EXPECT_FALSE(machine_->IsAtLiveEdge());
+    EXPECT_FALSE(machine_->LiveLatency().has_value());
+    EXPECT_EQ(machine_->CurrentTime(), MediaTime::Zero());
+  });
 }
 
 TEST(TrackSwitchConfigTest, TheVideoLeadIsValidated) {

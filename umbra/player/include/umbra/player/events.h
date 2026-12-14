@@ -47,6 +47,7 @@ enum class EventType : uint8_t {
   kTextTrackAdd,
   kTextTrackRemove,
   kTextTracksChange,
+  kLiveEdgeChange,
 };
 
 struct ElementState {
@@ -260,6 +261,12 @@ struct TextTrackRemoveEvent {
 struct TextTracksChangeEvent {
   static constexpr EventType kType = EventType::kTextTracksChange;
   static constexpr std::string_view kName = "change";
+  ElementState state;
+};
+
+struct LiveEdgeChangeEvent {
+  static constexpr EventType kType = EventType::kLiveEdgeChange;
+  static constexpr std::string_view kName = "liveedgechange";
   ElementState state;
 };
 
