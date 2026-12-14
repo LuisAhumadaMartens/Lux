@@ -52,6 +52,14 @@ if(LUX_FUZZING)
     LIBRARIES penumbra_ffmpeg_fuzz_decode)
 endif()
 
+if(TARGET penumbra::desktop_udp)
+  lux_add_fuzz_target(
+    NAME udp_rtp_fuzzer
+    SOURCES udp_rtp_fuzzer/udp_rtp_fuzzer.cc
+    CORPUS udp_rtp_fuzzer/corpus
+    LIBRARIES penumbra::desktop_udp)
+endif()
+
 lux_add_fuzz_target(
   NAME hdr_sei_fuzzer
   SOURCES hdr_sei_fuzzer/hdr_sei_fuzzer.cc
@@ -70,6 +78,12 @@ lux_add_fuzz_target(
   CORPUS error_detail_fuzzer/corpus
   DICT error_detail_fuzzer/error_detail_fuzzer.dict
   LIBRARIES umbra::base absl::cord)
+
+lux_add_fuzz_target(
+  NAME rtp_packet_fuzzer
+  SOURCES rtp_packet_fuzzer/rtp_packet_fuzzer.cc
+  CORPUS rtp_packet_fuzzer/corpus
+  LIBRARIES penumbra::protocol)
 
 lux_add_fuzz_target(
   NAME steering_manifest_fuzzer

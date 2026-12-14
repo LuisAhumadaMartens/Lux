@@ -265,6 +265,22 @@ TEST(SourceResolverTest, UserNameWithoutPasswordHasAnEmptyPassword) {
   EXPECT_EQ(resolved->credential->credential.password, "");
 }
 
+TEST(SourceResolverTest, EmptyUserInformationListensWithoutACredential) {
+  auto registry = DesktopRegistry();
+  ASSERT_TRUE(registry
+                  ->RegisterByteStream(std::make_shared<FakeByteStreamProvider>(
+                      std::vector<std::string>{"udp"}))
+                  .ok());
+  const auto resolver = MakeResolver(registry);
+  const auto resolved = resolver.Resolve("udp://@239.0.0.1:1234?interface=lo");
+  ASSERT_TRUE(resolved.ok());
+  EXPECT_FALSE(resolved->credential.has_value());
+  EXPECT_EQ(resolved->url.ToString(), "udp://239.0.0.1:1234?interface=lo");
+  ResolveOptions web;
+  web.user_info = UserInfoPolicy::kReject;
+  EXPECT_TRUE(resolver.Resolve("udp://@239.0.0.1:1234", web).ok());
+}
+
 TEST(SourceResolverTest,
      WebPoliciesRejectUserInformationPointingToTheCallback) {
   const auto resolver = MakeResolver(DesktopRegistry());

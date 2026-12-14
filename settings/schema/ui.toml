@@ -160,6 +160,18 @@ since = "0.1.0"
 description = "Mirrors captions to the platform while the caption overlay is suspended in picture-in-picture."
 
 [[settings]]
+key = "ui.now_playing.enabled"
+type = "boolean"
+default = true
+unit = ""
+platforms = ["android", "ios", "ipados", "macos", "tvos"]
+audience = "integrator"
+stability = "experimental"
+apply = "live"
+since = "0.1.0"
+description = "Publishes the title, position and rate to the system Now Playing surface and handles its remote commands where the platform has one."
+
+[[settings]]
 key = "ui.keyboard_shortcuts.enabled"
 type = "boolean"
 default = true

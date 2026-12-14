@@ -42,6 +42,7 @@
 #include "penumbra/desktop/file_byte_stream_provider.h"
 #include "penumbra/desktop/http_content_range.h"
 #include "penumbra/desktop/stderr_log_sink.h"
+#include "penumbra/desktop/udp_byte_stream_provider.h"
 #include "penumbra/desktop/video/gpu_presenter.h"
 #include "penumbra/desktop/video/hardware_decode.h"
 #include "penumbra/desktop/video/headless_video_sink.h"
@@ -1115,7 +1116,7 @@ class DesktopPort final : public Port,
   std::vector<std::shared_ptr<ByteStreamProvider>> ByteStreamProviders()
       const override {
     const PortCallScope scope;
-    return {file_provider_, http_provider_};
+    return {file_provider_, http_provider_, udp_provider_};
   }
 
   std::vector<std::shared_ptr<ElementaryStreamProvider>>
@@ -1379,6 +1380,11 @@ class DesktopPort final : public Port,
         file_provider_(std::make_shared<FileByteStreamProvider>()),
         http_provider_(
             std::make_shared<HttpByteStreamProvider>(transport_, options_)),
+        udp_provider_(
+            std::make_shared<UdpByteStreamProvider>(UdpProviderOptions{
+                .multicast_interface = options_.udp_multicast_interface,
+                .source_filter = options_.udp_multicast_source_filter,
+                .receive_buffer_bytes = options_.udp_receive_buffer_bytes})),
         capabilities_({.disabled_decoders = options_.disabled_decoders,
                        .max_video_height = options_.max_video_height,
                        .hardware_decode_offered = false,
@@ -1413,6 +1419,7 @@ class DesktopPort final : public Port,
   std::shared_ptr<StderrLogSink> log_sink_;
   std::shared_ptr<FileByteStreamProvider> file_provider_;
   std::shared_ptr<HttpByteStreamProvider> http_provider_;
+  std::shared_ptr<UdpByteStreamProvider> udp_provider_;
   DesktopCapabilityProvider capabilities_;
   DesktopComponentFactory components_;
   DecoderSettings decoder_settings_;
