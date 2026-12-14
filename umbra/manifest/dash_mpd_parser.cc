@@ -32,10 +32,10 @@
 #include "penumbra/interface/stream_info.h"
 #include "umbra/base/xml_character_reference.h"
 #include "umbra/codec/codec_string.h"
-#include "umbra/codec/pssh.h"
 #include "umbra/manifest/ids.h"
 #include "umbra/manifest/manifest_error.h"
 #include "umbra/manifest/presentation.h"
+#include "umbra/manifest/protection.h"
 #include "umbra/manifest/scte35.h"
 #include "umbra/manifest/segment.h"
 #include "umbra/manifest/segment_index.h"
@@ -903,51 +903,6 @@ std::optional<std::vector<std::uint8_t>> DecodeBase64(std::string_view text) {
                     : std::nullopt;
 }
 
-bool IsKnownSystemId(const SystemId& id) {
-  constexpr std::array<SystemId, 4> known = {{
-      {0xed, 0xef, 0x8b, 0xa9, 0x79, 0xd6, 0x4a, 0xce, 0xa3, 0xc8, 0x27, 0xdc,
-       0xd5, 0x1d, 0x21, 0xed},
-      {0x9a, 0x04, 0xf0, 0x79, 0x98, 0x40, 0x42, 0x86, 0xab, 0x92, 0xe6, 0x5b,
-       0xe0, 0x88, 0x5f, 0x95},
-      {0x94, 0xce, 0x86, 0xfb, 0x07, 0xff, 0x4f, 0x43, 0xad, 0xb8, 0x93, 0xd2,
-       0xfa, 0x96, 0x8c, 0xa2},
-      {0x10, 0x77, 0xef, 0xec, 0xc0, 0xb2, 0x4d, 0x02, 0xac, 0xe3, 0x3c, 0x1e,
-       0x52, 0xe2, 0xfb, 0x4b},
-  }};
-  return std::ranges::find(known, id) != known.end();
-}
-
-std::uint32_t ReadBigEndian32(std::span<const std::uint8_t> bytes,
-                              std::size_t offset) {
-  return (static_cast<std::uint32_t>(bytes[offset]) << 24) |
-         (static_cast<std::uint32_t>(bytes[offset + 1]) << 16) |
-         (static_cast<std::uint32_t>(bytes[offset + 2]) << 8) |
-         bytes[offset + 3];
-}
-
-std::optional<SystemId> ParsePssh(std::span<const std::uint8_t> bytes) {
-  if (bytes.size() < 32 || bytes[4] != 'p' || bytes[5] != 's' ||
-      bytes[6] != 's' || bytes[7] != 'h') {
-    return std::nullopt;
-  }
-  const std::uint32_t size = ReadBigEndian32(bytes, 0);
-  std::size_t header = 8;
-  if (size == 1) {
-    if (bytes.size() < 40 || ReadBigEndian32(bytes, 8) != 0 ||
-        ReadBigEndian32(bytes, 12) != bytes.size()) {
-      return std::nullopt;
-    }
-    header = 16;
-  } else if (size != bytes.size()) {
-    return std::nullopt;
-  }
-  const auto parsed = codec::ParseProtectionSystemHeader(bytes.subspan(header));
-  if (!parsed.ok() || parsed->version > 1) {
-    return std::nullopt;
-  }
-  return parsed->system_id;
-}
-
 void AddProtectionSystemId(std::optional<SystemId> system_id,
                            ProtectionInfo& info) {
   if (system_id.has_value() &&
@@ -956,35 +911,60 @@ void AddProtectionSystemId(std::optional<SystemId> system_id,
   }
 }
 
-absl::Status ReadProtectionInitData(
-    const Node& pssh, ProtectionInfo& info,
-    const std::optional<SystemId>& declared_id) {
-  const auto decoded = DecodeBase64(pssh.text);
-  if (!decoded.has_value()) {
-    LUX_LOG(kManifest, kWarning) << "DASH PSSH has invalid base64";
-    return absl::OkStatus();
-  }
-  const auto system_id = ParsePssh(*decoded);
-  if (!system_id.has_value()) {
-    LUX_LOG(kManifest, kWarning) << "DASH PSSH is invalid or unsupported";
-    return absl::OkStatus();
-  }
-  if (declared_id.has_value() && *declared_id != *system_id) {
-    LUX_LOG(kManifest, kWarning) << "DASH PSSH system ID does not match";
-    return absl::OkStatus();
-  }
-  if (!IsKnownSystemId(*system_id)) {
-    LUX_LOG(kManifest, kWarning) << "DASH PSSH has unknown system ID";
-    return absl::OkStatus();
-  }
+absl::Status AddProtectionInitData(const SystemId& system_id,
+                                   std::vector<std::uint8_t> data,
+                                   ProtectionInfo& info) {
   AddProtectionSystemId(system_id, info);
-  InitData init_data{.system_id = *system_id, .data = *decoded};
+  InitData init_data{.system_id = system_id, .data = std::move(data)};
   if (std::ranges::find(info.init_data, init_data) == info.init_data.end()) {
     if (info.init_data.size() >= kMaxProtectionEntries) {
       return InvalidManifest(
           "a switching set lists too many protection entries");
     }
     info.init_data.push_back(std::move(init_data));
+  }
+  return absl::OkStatus();
+}
+
+absl::StatusOr<bool> ReadProtectionInitData(
+    const Node& pssh, ProtectionInfo& info,
+    const std::optional<SystemId>& declared_id) {
+  auto decoded = DecodeBase64(pssh.text);
+  if (!decoded.has_value()) {
+    LUX_LOG(kManifest, kWarning) << "DASH PSSH has invalid base64";
+    return false;
+  }
+  const auto system_id = ProtectionHeaderSystemId(*decoded);
+  if (!system_id.has_value()) {
+    LUX_LOG(kManifest, kWarning) << "DASH PSSH is invalid or unsupported";
+    return false;
+  }
+  if (declared_id.has_value() && *declared_id != *system_id) {
+    LUX_LOG(kManifest, kWarning) << "DASH PSSH system ID does not match";
+    return false;
+  }
+  if (!IsKnownSystemId(*system_id)) {
+    LUX_LOG(kManifest, kWarning) << "DASH PSSH has unknown system ID";
+    return false;
+  }
+  auto status = AddProtectionInitData(*system_id, std::move(*decoded), info);
+  if (!status.ok()) {
+    return status;
+  }
+  return true;
+}
+
+absl::Status ReadPlayReadyObject(const Node& node, ProtectionInfo& info) {
+  for (const Node* object : Children(node, "pro")) {
+    const auto decoded = DecodeBase64(object->text);
+    const auto box = decoded.has_value()
+                         ? PlayReadyHeaderBox(*decoded)
+                         : std::optional<std::vector<std::uint8_t>>();
+    if (!box.has_value()) {
+      LUX_LOG(kManifest, kWarning) << "DASH PlayReady object is invalid";
+      continue;
+    }
+    return AddProtectionInitData(kPlayReadySystemId, *box, info);
   }
   return absl::OkStatus();
 }
@@ -1017,6 +997,19 @@ absl::Status ReadMp4ProtectionScheme(const std::string* value,
   return absl::OkStatus();
 }
 
+void ReadLicenceUrl(const Node& node, ProtectionInfo& info) {
+  for (const std::string_view name : {"Laurl", "laurl"}) {
+    for (const Node* laurl : Children(node, name)) {
+      const std::string* url = Attribute(*laurl, "licenseUrl");
+      if (url != nullptr && !url->empty()) {
+        info.key_uri = *url;
+      } else if (!laurl->text.empty()) {
+        info.key_uri = laurl->text;
+      }
+    }
+  }
+}
+
 absl::Status ReadProtectionDetails(const Node& node, ProtectionInfo& info,
                                    const std::optional<SystemId>& system_id) {
   if (const std::string* key_id = Attribute(node, "default_KID")) {
@@ -1027,20 +1020,21 @@ absl::Status ReadProtectionDetails(const Node& node, ProtectionInfo& info,
       LUX_LOG(kManifest, kWarning) << "DASH default key ID is invalid";
     }
   }
+  bool has_init_data = false;
   for (const Node* pssh : Children(node, "pssh")) {
-    auto status = ReadProtectionInitData(*pssh, info, system_id);
+    auto added = ReadProtectionInitData(*pssh, info, system_id);
+    if (!added.ok()) {
+      return added.status();
+    }
+    has_init_data = has_init_data || *added;
+  }
+  if (!has_init_data && system_id == kPlayReadySystemId) {
+    auto status = ReadPlayReadyObject(node, info);
     if (!status.ok()) {
       return status;
     }
   }
-  for (const Node* laurl : Children(node, "Laurl")) {
-    const std::string* url = Attribute(*laurl, "licenseUrl");
-    if (url != nullptr && !url->empty()) {
-      info.key_uri = *url;
-    } else if (!laurl->text.empty()) {
-      info.key_uri = laurl->text;
-    }
-  }
+  ReadLicenceUrl(node, info);
   return absl::OkStatus();
 }
 

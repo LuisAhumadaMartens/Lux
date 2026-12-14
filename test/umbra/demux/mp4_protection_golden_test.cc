@@ -7,6 +7,7 @@
 #include <set>
 #include <span>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "absl/strings/escaping.h"
@@ -18,7 +19,10 @@
 #include "penumbra/interface/encryption_info.h"
 #include "penumbra/interface/stream_info.h"
 #include "test_support.h"
+#include "umbra/codec/pssh.h"
 #include "umbra/demux/mp4_demuxer.h"
+#include "umbra/drm/drm.h"
+#include "umbra/drm/encrypted_events.h"
 
 namespace umbra::demux::test {
 namespace {
@@ -160,6 +164,52 @@ TEST(ProtectionFixtureTest, KeyRotationChangesTheKeyIdEachSegment) {
   ASSERT_TRUE(output.samples.back().encryption.has_value());
   EXPECT_NE(output.samples.front().encryption->key_id,
             output.samples.back().encryption->key_id);
+}
+
+drm::ProtectionHeaderBox ToHeaderBox(
+    const codec::ProtectionSystemHeader& header) {
+  drm::ProtectionHeaderBox box;
+  box.key_ids = header.key_ids;
+  const std::span<const uint8_t> payload = header.payload.span();
+  const auto size = static_cast<uint32_t>(payload.size() + 8);
+  box.box = {static_cast<uint8_t>(size >> 24),
+             static_cast<uint8_t>(size >> 16),
+             static_cast<uint8_t>(size >> 8),
+             static_cast<uint8_t>(size),
+             'p',
+             's',
+             's',
+             'h'};
+  box.box.insert(box.box.end(), payload.begin(), payload.end());
+  return box;
+}
+
+TEST(ProtectionFixtureTest, KeyRotationRaisesOneEncryptedEventPerNewKeyId) {
+  RecordingOutput output;
+  DemuxFixture("key_rotation_video.mp4", 1500, output);
+  ASSERT_FALSE(output.protection_headers.empty());
+  std::vector<drm::ProtectionHeaderBox> boxes;
+  boxes.reserve(output.protection_headers.size());
+  for (const codec::ProtectionSystemHeader& header :
+       output.protection_headers) {
+    boxes.push_back(ToHeaderBox(header));
+  }
+  drm::EncryptedEventTracker tracker;
+  tracker.AddProtectionHeaders(boxes);
+  std::vector<drm::EncryptedEvent> events;
+  for (const penumbra::EncodedSample& sample : output.samples) {
+    ASSERT_TRUE(sample.encryption.has_value());
+    if (auto event = tracker.OnKeyId(sample.encryption->key_id)) {
+      events.push_back(std::move(*event));
+    }
+  }
+  ASSERT_EQ(events.size(), KeyIds(output).size());
+  ASSERT_EQ(events.size(), 2U);
+  EXPECT_NE(events[0].key_id, events[1].key_id);
+  for (const drm::EncryptedEvent& event : events) {
+    EXPECT_EQ(event.init_data_type, drm::InitDataType::kCenc);
+    EXPECT_FALSE(event.init_data.empty());
+  }
 }
 
 }
