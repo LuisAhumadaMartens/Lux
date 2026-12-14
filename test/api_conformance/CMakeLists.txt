@@ -19,6 +19,10 @@ target_compile_definitions(umbra_api_conformance_tests PRIVATE
   "LUX_TRACE_DIRECTORY=\"${CMAKE_CURRENT_SOURCE_DIR}/traces\"")
 target_link_libraries(umbra_api_conformance_tests PRIVATE
   lux_test::api_conformance GTest::gtest_main)
+if(LUX_PORT STREQUAL "desktop")
+  target_compile_definitions(umbra_api_conformance_tests PRIVATE
+    LUX_API_CONFORMANCE_DEFAULT_PORT=1)
+endif()
 lux_target_options(umbra_api_conformance_tests)
 lux_disable_exceptions(umbra_api_conformance_tests)
 gtest_discover_tests(umbra_api_conformance_tests
