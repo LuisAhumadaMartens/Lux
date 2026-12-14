@@ -86,6 +86,12 @@ lux_add_fuzz_target(
   LIBRARIES penumbra::protocol)
 
 lux_add_fuzz_target(
+  NAME rtmp_stream_fuzzer
+  SOURCES rtmp_stream_fuzzer/rtmp_stream_fuzzer.cc
+  CORPUS rtmp_stream_fuzzer/corpus
+  LIBRARIES penumbra::protocol)
+
+lux_add_fuzz_target(
   NAME rtp_depacketiser_fuzzer
   SOURCES rtp_depacketiser_fuzzer/rtp_depacketiser_fuzzer.cc
   CORPUS rtp_depacketiser_fuzzer/corpus

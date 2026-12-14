@@ -37,6 +37,9 @@ diff and logs. Never post DRM licence URLs, tokens or ad unit credentials.
   [layering checks](docs/architecture/layering.md) enforce it; changing their allowlist needs a rationale.
 - New options belong in the settings schema, never as hard-coded constants.
 - New dependencies require a licence entry and must comply with [ADR-0010](docs/adr/0010-license-and-visibility.md).
+- A new dependency must also be clearly better than an internal implementation or actively and continuously
+  improved, as [ADR-0059](docs/adr/0059-justify-each-dependency-against-an-internal-implementation.md) requires. State
+  the reason in the pull request and add a row to the [dependency audit](docs/dependency-audit.md).
 - Add tests: unit tests always; conformance/golden tests for media behaviour; fuzz targets for parsers
   ([fuzz targets](test/fuzz/README.md)). The [testing guide](docs/testing.md) covers the kinds, the CTest labels
   (register new tests with `lux_add_test`) and the flaky-test policy.
