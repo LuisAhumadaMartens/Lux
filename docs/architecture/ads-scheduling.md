@@ -207,9 +207,9 @@ Events with the scheme `urn:mpeg:dash:event:callback:2015` are beacons. Their te
 added. A seek backwards makes them due again.
 
 The `ads.dash.alternative_mpd.enabled` setting turns scheduling of these breaks off. The livesim2 SGAI stream is the
-reference: the fixtures `livesim2-sgai.mpd` and `livesim2-sgai-list.mpd` were captured from it, with the
-availability start time moved from 1970 to 2026 because the parser does not yet index a number-based template that
-starts in 1970. Wiring the session into the player and Alternative MPD Insert are left for later changes.
+reference: the fixtures `livesim2-sgai.mpd` and `livesim2-sgai-list.mpd` were captured from it unchanged, including
+its 1970 availability start time. Wiring the session into the player and Alternative MPD Insert are left for later
+changes.
 
 The scheduler is deterministic: callers pass media-clock times into content
 notifications and `Tick()`. No wall clock or platform header is used.
