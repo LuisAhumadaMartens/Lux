@@ -21,6 +21,7 @@
 #include "fake_sample_source.h"
 #include "gtest/gtest.h"
 #include "penumbra/interface/encoded_sample.h"
+#include "penumbra/interface/encryption_info.h"
 #include "penumbra/interface/evidence.h"
 #include "penumbra/interface/media_time.h"
 #include "penumbra/interface/port_types.h"

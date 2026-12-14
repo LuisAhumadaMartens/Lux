@@ -58,6 +58,7 @@
 #include "penumbra/desktop/video/window_presenter.h"
 #include "penumbra/interface/callback_dispatcher.h"
 #include "penumbra/interface/components.h"
+#include "penumbra/interface/crypto_provider.h"
 #include "penumbra/interface/decoded_frame.h"
 #include "penumbra/interface/decoder_types.h"
 #include "penumbra/interface/default_port.h"

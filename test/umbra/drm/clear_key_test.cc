@@ -718,6 +718,8 @@ TEST(LocalClearKeysTest, LocalKeysOutliveLicenceSessions) {
   EXPECT_FALSE(without_crypto.HasKey(kKeyIdA));
 }
 
+namespace {
+
 penumbra::EncodedSample EncryptedSample(const std::vector<uint8_t>& plain) {
   ToyCipher cipher(kLicenceKey);
   std::vector<uint8_t> bytes = plain;
@@ -728,6 +730,8 @@ penumbra::EncodedSample EncryptedSample(const std::vector<uint8_t>& plain) {
   sample.encryption = Info(penumbra::EncryptionScheme::kCenc,
                            {kIv.begin(), kIv.end()}, {{8, 40}});
   return sample;
+}
+
 }
 
 TEST(LocalClearKeysTest, DecryptorReplacesTheSampleAndDropsItsEncryption) {
