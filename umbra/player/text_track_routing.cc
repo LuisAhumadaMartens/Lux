@@ -574,7 +574,8 @@ base::ErrorDetail TextFeatureUnsupportedDetail(const TextTrack& track) {
 bool LoadTextTrackPayload(TextTrack& track, std::string_view bytes,
                           std::string fallback_encoding, bool auto_detect,
                           double segment_start_seconds,
-                          TextTrackWarnings* warnings) {
+                          TextTrackWarnings* warnings,
+                          bool webvtt_style_blocks) {
   const std::optional<TextFormat> format = SniffTextFormat(bytes);
   if (!format.has_value()) {
     return false;
@@ -584,8 +585,11 @@ bool LoadTextTrackPayload(TextTrack& track, std::string_view bytes,
                             auto_detect);
   }
   std::vector<TextCue> cues;
+  std::vector<BitmapCue> bitmaps;
   if (*format == TextFormat::kWebVtt) {
-    WebVttResult parsed = WebVttParser::Parse(bytes);
+    WebVttOptions webvtt_options;
+    webvtt_options.enable_style_blocks = webvtt_style_blocks;
+    WebVttResult parsed = WebVttParser::Parse(bytes, webvtt_options);
     const std::optional<WebVttTimestampMap> map =
         ParseWebVttTimestampMap(bytes);
     if (!MapWebVttCues(parsed.cues, map, segment_start_seconds)) {
@@ -604,9 +608,15 @@ bool LoadTextTrackPayload(TextTrack& track, std::string_view bytes,
       return false;
     }
     cues = std::move(parsed->text_cues);
+    bitmaps = std::move(parsed->bitmap_cues);
   }
   for (TextCue& cue : cues) {
     if (!track.AddCue(std::move(cue))) {
+      return false;
+    }
+  }
+  for (BitmapCue& cue : bitmaps) {
+    if (!track.AddBitmapCue(std::move(cue))) {
       return false;
     }
   }

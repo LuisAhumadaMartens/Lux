@@ -25,6 +25,9 @@ before the renderer draws it. The text fixtures are in
   cue times in the second segment. Both MP4 layouts use the production demuxer
   and source router. They share one reference for the positioned cue and check
   its start and expiry between empty samples.
+- A WebVTT sidecar whose `STYLE` block colours the whole cue, a `.alert` class
+  and a voice. A second case loads the same file with
+  `text.webvtt.enable_style_blocks` off and shows unstyled text.
 - SubRip sidecars and a Matroska track with two overlapping UTF-8 cues.
   The production source router delivers both Matroska cues. A reference
   captures the first cue alone and a second captures both at the start of
@@ -91,6 +94,29 @@ fixture checks an inline underline reset in the sidecar and in both MP4 layouts.
 exist, be exercised by a test in `caption_golden_test.cc` and be registered, and
 the registered style keys must match the vocabulary.
 
+## WebVTT placement matrix
+
+Golden images cannot cover every cue setting, so `unit_test.cc` also checks the
+box positions that the desktop compositor computes against an independent
+reference of the WebVTT rendering rules. The tests parse real WebVTT cues and
+compare the painted box with the reference within one pixel.
+
+- `WebVttSingleCueBoxesFollowTheSpecificationMatrix` covers every combination of
+  computed position (automatic, 0, 20, 50, 70 and 100 per cent), position
+  alignment (automatic, line-left, centre and line-right), size (100, 60 and
+  30 per cent) and text alignment (start, left, centre, end and right) at two
+  viewport widths. The cue box is as wide as the size setting. The painted text
+  box sits inside it according to the text alignment, not the position
+  alignment.
+- `WebVttCueLinesFollowTheSpecificationMatrix` covers snapped lines counted from
+  the top and the bottom and percentage lines with each line alignment.
+- `WebVttOverlapFollowsTheCueBoxesAndNotTheTextWidth` checks that two cues
+  collide when their size boxes overlap, even if their text does not, and stay
+  on one line when the boxes only touch.
+
+Overlap avoidance uses the cue box for WebVTT cues. Other formats keep using the
+painted text box.
+
 ## Regression proof
 
 `OnePixelLayoutShiftFailsWithDiffArtefacts` renders the WebVTT sidecar case with
@@ -107,7 +133,6 @@ The following cases remain outside the golden corpus.
   missing-glyph boxes, and the renderer lays out horizontally. Unit tests cover
   the wrapping of CJK text at character boundaries.
 - IMSC image profile: bitmap cues are not drawn.
-- Bold and italic for the bundled font.
 - Right-to-left text in a multi-run cue: words reorder within one run only.
 - Animated ASS karaoke and transforms.
 

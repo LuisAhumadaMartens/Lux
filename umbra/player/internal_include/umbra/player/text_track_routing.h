@@ -114,12 +114,10 @@ struct TextTrackWarnings {
 };
 [[nodiscard]] base::ErrorDetail TextFeatureUnsupportedDetail(
     const TextTrack& track);
-[[nodiscard]] bool LoadTextTrackPayload(TextTrack& track,
-                                        std::string_view bytes,
-                                        std::string fallback_encoding,
-                                        bool auto_detect,
-                                        double segment_start_seconds = 0.0,
-                                        TextTrackWarnings* warnings = nullptr);
+[[nodiscard]] bool LoadTextTrackPayload(
+    TextTrack& track, std::string_view bytes, std::string fallback_encoding,
+    bool auto_detect, double segment_start_seconds = 0.0,
+    TextTrackWarnings* warnings = nullptr, bool webvtt_style_blocks = true);
 [[nodiscard]] bool LoadTextTrackSample(TextTrack& track,
                                        const penumbra::StreamInfo& stream,
                                        const penumbra::EncodedSample& sample,

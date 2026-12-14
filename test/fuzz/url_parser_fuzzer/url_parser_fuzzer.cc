@@ -1,3 +1,4 @@
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
@@ -5,7 +6,11 @@
 #include <string_view>
 
 #include "fuzz_target.h"
+#include "umbra/base/url_redactor.h"
+#include "umbra/settings/setting_types.h"
+#include "umbra/settings/settings_keys.h"
 #include "umbra/source/cmcd.h"
+#include "umbra/source/protocol_options.h"
 #include "umbra/source/url.h"
 
 namespace {
@@ -92,6 +97,29 @@ void CheckCmcdQueries(std::string_view url, std::string_view supplied_cmcd) {
   }
 }
 
+void CheckProtocolOptions(const umbra::source::UrlReference& url) {
+  static const umbra::base::UrlRedactor redactor(
+      std::array<std::uint64_t, 2>{5, 6});
+  static const umbra::settings::Registry registry =
+      umbra::settings::GetRegistry();
+  const auto result =
+      umbra::source::ExtractProtocolUrlOptions(url, registry, redactor);
+  if (!result.ok()) {
+    return;
+  }
+  if (url.scheme != "srt") {
+    if (result->url != url || !result->options.empty() ||
+        result->passphrase.has_value()) {
+      std::abort();
+    }
+    return;
+  }
+  if (result->url.query.has_value() || result->url.path != url.path) {
+    std::abort();
+  }
+  CheckStable(result->url);
+}
+
 }
 
 extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data,
@@ -113,6 +141,7 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data,
   const auto base = umbra::source::UrlReference::Parse(base_text);
   const auto reference = umbra::source::UrlReference::Parse(reference_text);
   if (base.ok()) {
+    CheckProtocolOptions(*base);
     CheckStable(*base);
     static_cast<void>(base->Origin());
     static_cast<void>(base->PathExtension());

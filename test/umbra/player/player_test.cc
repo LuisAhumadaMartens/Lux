@@ -11,6 +11,7 @@
 #include <limits>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <thread>
 #include <utility>
@@ -33,7 +34,9 @@
 #include "umbra/base/error_catalogue.h"
 #include "umbra/base/task_runner.h"
 #include "umbra/base/test_support/test_task_environment.h"
+#include "umbra/observability/category.h"
 #include "umbra/observability/metrics.h"
+#include "umbra/observability/trace.h"
 #include "umbra/player/events.h"
 #include "umbra/player/media_error.h"
 #include "umbra/player/media_state.h"
@@ -1761,8 +1764,10 @@ class DefaultAudioSinkFactoryReset final {
 class DefaultDesktopPlayerE2ETest
     : public ::testing::TestWithParam<const char*> {
  protected:
-  static void PlayFixtureToEnd(const char* fixture_name, double playback_rate,
-                               bool preserves_pitch = true) {
+  static void PlayFixtureToEnd(
+      const char* fixture_name, double playback_rate,
+      bool preserves_pitch = true,
+      const std::vector<std::string>& trace_categories = {}) {
     umbra::base::TestTaskEnvironment environment;
     const auto runner = environment.CreateSequencedTaskRunner(
         umbra::base::TaskPriority::kControl);
@@ -1804,6 +1809,12 @@ class DefaultDesktopPlayerE2ETest
       ASSERT_FALSE(player->settings()
                        .Set("buffer.rebuffer_threshold_ms", std::int64_t{100})
                        .has_value());
+      if (!trace_categories.empty()) {
+        ASSERT_FALSE(
+            player->settings()
+                .Set("observability.trace.categories", trace_categories)
+                .has_value());
+      }
     });
 
     bool ended_event = false;
@@ -1872,6 +1883,35 @@ class DefaultDesktopPlayerE2ETest
 
 TEST_P(DefaultDesktopPlayerE2ETest, PlaysFixtureThroughProgressiveSourceToEnd) {
   PlayFixtureToEnd(GetParam(), 16.0);
+}
+
+TEST_F(DefaultDesktopPlayerE2ETest, TracingRecordsDemuxHandOffsAndCounters) {
+  umbra::observability::ClearTrace();
+  PlayFixtureToEnd("progressive_faststart.mp4", 16.0, true,
+                   {"demux", "decode", "buffer", "render"});
+  const auto events = umbra::observability::DumpTrace();
+  umbra::observability::SetTraceCategoryMask(0);
+  umbra::observability::ClearTrace();
+  std::set<std::string> names;
+  std::set<std::int64_t> begun;
+  std::set<std::int64_t> stepped;
+  for (const auto& event : events) {
+    names.insert(
+        std::string(umbra::observability::CategoryName(event.category)) + "/" +
+        event.name);
+    if (event.phase == umbra::observability::TracePhase::kFlowBegin) {
+      begun.insert(event.value);
+    } else if (event.phase == umbra::observability::TracePhase::kFlowStep) {
+      stepped.insert(event.value);
+    }
+  }
+  EXPECT_TRUE(names.contains("demux/demux_step"));
+  EXPECT_TRUE(names.contains("demux/append_samples"));
+  EXPECT_TRUE(names.contains("decode/write_samples"));
+  EXPECT_TRUE(names.contains("buffer/buffer_ahead_ms"));
+  EXPECT_FALSE(names.contains("net/request_started"));
+  EXPECT_FALSE(begun.empty());
+  EXPECT_EQ(begun, stepped);
 }
 
 TEST_F(DefaultDesktopPlayerE2ETest, PlaybackRatesReachTheHeadlessDesktopPort) {

@@ -60,6 +60,22 @@ Three systems provide conformance tests.
   carry the `network` label. Scheduled and manually dispatched CI runs on Linux play them. The
   [conformance README](../test/conformance/README.md#dash-addressing-playback) lists them.
 
+### Conformance results and the dashboard
+
+Every conformance run can be turned into the common result format defined by
+[ADR-0021](adr/0021-testing-strategy.md) and implemented in [`tools/compatibility`](../tools/compatibility/README.md).
+A result file covers one suite (`api`, `port` or `stream`) on one platform and environment at one commit. It records the
+run and its workflow attempt URL, the Penumbra interface version, the SHA-256 digest of the conformance manifest, the
+operating system, toolchain, browser, decoder and output mode where they apply, and one status per case: `passed`,
+`failed`, `skipped` or `unavailable`. Each case links to its evidence.
+
+The `build` job in CI converts the CTest JUnit report into result files with `dashboard.py collect`, and uploads them
+with the other reports. After a push to `main`, the `conformance-dashboard` job in CI downloads those files, runs
+`dashboard.py build` and uploads a static page: platforms by suite, every case at the latest commit, and a history row
+for each commit it was given. A cell is green only when every case in it passed. `dashboard.py gate` exits non-zero
+when a case fails on a platform that the compatibility matrix puts in tier 1 or 2, and `--require` demands results
+from named platforms. The release workflow is meant to call it.
+
 The A/V synchronisation analyser consumes captures of presented flashes and audible beeps. Its input timestamps,
 calibration, output fields and synthetic-CI boundary are documented in [`test/av_sync/README.md`](../test/av_sync/README.md).
 The short Linux smoke job runs on pull requests and pushes only when the classifier detects A/V analyser, fixture or
@@ -105,6 +121,8 @@ and keep large reference media out of the repository; reference it by URL or gen
 Every parser of untrusted input has a libFuzzer target registered with `lux_add_fuzz_target`. The helper builds
 the target as a corpus-replay test on every preset and as a libFuzzer executable under the `fuzz` preset. Seed corpora,
 dictionaries and minimised regression inputs live with the target. See the [fuzz target guide](../test/fuzz/README.md).
+A CI check fails when a parser module has no target, and a daily workflow grows and prunes the corpus; the guide
+describes both.
 
 ## Sanitizers
 
@@ -150,9 +168,10 @@ and any number of modifiers.
 |----------------|---------|
 | `api_conformance` | Selects the public player API conformance suite and its index checks |
 | `fake_port` | Marks tests that exercise the fake Penumbra port |
+| `network_fault` | Runs `lux-cli` against a loopback server that injects network faults ([`lux-cli`](apps/lux-cli.md)) |
 
 Existing category labels stay as they were and are added to a kind: `layering`, `cxx_probe`, `conformance_tools`,
-`design_tokens`, `fuzz_replay`, `fuzz_smoke`, `fuzz_canary`, `api_conformance` and `fake_port`. Conformance tests also
+`design_tokens`, `fuzz_replay`, `fuzz_smoke`, `fuzz_canary`, `api_conformance`, `fake_port` and `network_fault`. Conformance tests also
 carry their manifest tags.
 
 Select with anchored expressions, because CTest matches label regular expressions anywhere in the label:

@@ -14,6 +14,7 @@
 #include "umbra/codec/pssh.h"
 #include "umbra/codec/reader_util.h"
 #include "umbra/demux/mp4_box.h"
+#include "umbra/demux/mp4_protection.h"
 #include "umbra/demux/mp4_sample_entry.h"
 #include "umbra/demux/mp4_tables.h"
 #include "umbra/demux/mp4_types.h"
@@ -39,6 +40,7 @@ constexpr uint32_t kStz2 = FourCc('s', 't', 'z', '2');
 constexpr uint32_t kStco = FourCc('s', 't', 'c', 'o');
 constexpr uint32_t kCo64 = FourCc('c', 'o', '6', '4');
 constexpr uint32_t kStss = FourCc('s', 't', 's', 's');
+constexpr uint32_t kSgpd = FourCc('s', 'g', 'p', 'd');
 constexpr uint32_t kMdia = FourCc('m', 'd', 'i', 'a');
 constexpr uint32_t kMinf = FourCc('m', 'i', 'n', 'f');
 constexpr uint32_t kStbl = FourCc('s', 't', 'b', 'l');
@@ -183,6 +185,13 @@ class MovieParser {
     }
     if (box.type == kStss) {
       return ParseStss(box.payload);
+    }
+    if (box.type == kSgpd) {
+      LUX_ASSIGN_OR_RETURN(std::vector<ProtectionParams> groups,
+                           ParseSeigGroups(box.payload));
+      if (!groups.empty()) {
+        Track().seig_groups = std::move(groups);
+      }
     }
     return absl::OkStatus();
   }

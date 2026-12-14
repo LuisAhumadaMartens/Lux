@@ -20,7 +20,10 @@ on:
       - tools/site/package.json
       - tools/site/pnpm-lock.yaml
       - tools/site/pnpm-workspace.yaml
+      - tools/site/scripts/mse-conformance.mjs
+      - tools/site/scripts/mse-playback.safari.test.mjs
       - tools/site/scripts/player-element-engine.browser.test.mjs
+      - tools/site/scripts/webdriver.mjs
       - tools/web/prepare-source-map.mjs
       - umbra/c_api/**
       - umbra/pipeline/playback_state_machine.cc
@@ -47,7 +50,10 @@ on:
       - tools/site/package.json
       - tools/site/pnpm-lock.yaml
       - tools/site/pnpm-workspace.yaml
+      - tools/site/scripts/mse-conformance.mjs
+      - tools/site/scripts/mse-playback.safari.test.mjs
       - tools/site/scripts/player-element-engine.browser.test.mjs
+      - tools/site/scripts/webdriver.mjs
       - tools/web/prepare-source-map.mjs
       - umbra/c_api/**
       - umbra/pipeline/playback_state_machine.cc
@@ -224,6 +230,16 @@ jobs:
           LUX_TEST_WASM_BINDINGS: "1"
           LUX_BROWSER: webkit
         run: node --test scripts/player-element-engine.browser.test.mjs
+      - name: Play the conformance streams in Safari
+        id: safari
+        if: "!cancelled() && steps.browsers.outcome == 'success'"
+        working-directory: src/tools/site
+        env:
+          LUX_TEST_WASM_BINDINGS: "1"
+          LUX_TEST_SAFARI: "1"
+        run: |
+          sudo safaridriver --enable
+          node --test scripts/mse-playback.safari.test.mjs
       - name: Check the progressive fixture trace for each desktop browser
         if: "!cancelled() && inputs.failure_drill"
         run: |
@@ -231,6 +247,12 @@ jobs:
           for browser in chromium chrome msedge firefox webkit; do
             if [[ ! -s "$LUX_MSE_TRACE_DIR/$browser-progressive.mp4.zip" ]]; then
               echo "::error::$browser progressive MP4 failure trace is missing"
+              missing=1
+            fi
+          done
+          for extension in png html json; do
+            if [[ ! -s "$LUX_MSE_TRACE_DIR/safari-progressive.mp4.$extension" ]]; then
+              echo "::error::safari progressive MP4 failure evidence is missing its $extension file"
               missing=1
             fi
           done

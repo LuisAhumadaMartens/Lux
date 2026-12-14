@@ -239,6 +239,19 @@ if(LUX_FUZZING)
 endif()
 
 lux_add_fuzz_target(
+  NAME interstitial_asset_list_fuzzer
+  SOURCES interstitial_asset_list_fuzzer/interstitial_asset_list_fuzzer.cc
+  CORPUS interstitial_asset_list_fuzzer/corpus
+  DICT interstitial_asset_list_fuzzer/interstitial_asset_list_fuzzer.dict
+  LIBRARIES umbra::ads umbra::manifest umbra::settings)
+target_include_directories(interstitial_asset_list_fuzzer_replay PRIVATE
+  "${PROJECT_SOURCE_DIR}/umbra/ads/internal_include")
+if(LUX_FUZZING)
+  target_include_directories(interstitial_asset_list_fuzzer PRIVATE
+    "${PROJECT_SOURCE_DIR}/umbra/ads/internal_include")
+endif()
+
+lux_add_fuzz_target(
   NAME vast_macro_fuzzer
   SOURCES vast_macro_fuzzer/vast_macro_fuzzer.cc
   CORPUS vast_macro_fuzzer/corpus
@@ -284,6 +297,13 @@ lux_add_fuzz_target(
   CORPUS cmsd_parser_fuzzer/corpus
   DICT cmsd_parser_fuzzer/cmsd_parser_fuzzer.dict
   LIBRARIES umbra::source)
+
+lux_add_fuzz_target(
+  NAME png_decoder_fuzzer
+  SOURCES png_decoder_fuzzer/png_decoder_fuzzer.cc
+  CORPUS png_decoder_fuzzer/corpus
+  DICT png_decoder_fuzzer/png_decoder_fuzzer.dict
+  LIBRARIES umbra::text)
 
 lux_add_fuzz_target(
   NAME ttml_parser_fuzzer

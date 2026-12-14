@@ -1,4 +1,10 @@
+if(CMAKE_SYSTEM_NAME STREQUAL "Emscripten")
+  set(_lux_png_sources ../text/png_default_none.cc)
+else()
+  set(_lux_png_sources ../text/png_decoder.cc ../text/png_default_native.cc)
+endif()
 add_library(umbra_player STATIC
+  ${_lux_png_sources}
   can_play_type.cc
   ass_parser.cc
   ../text/cea_decoder.cc
@@ -12,6 +18,7 @@ add_library(umbra_player STATIC
   text_track_routing.cc
   text_track.cc
   webvtt.cc
+  webvtt_cue_style.cc
   time_ranges.cc)
 add_library(umbra::player ALIAS umbra_player)
 set_target_properties(umbra_player PROPERTIES EXPORT_NAME "umbra::player")
@@ -23,7 +30,7 @@ target_include_directories(umbra_player PRIVATE
   "${PROJECT_SOURCE_DIR}/umbra/text/internal_include")
 if(CMAKE_SYSTEM_NAME STREQUAL "Emscripten")
   set(_lux_settings_platform 8)
-  set_source_files_properties(ass_parser.cc ../text/ttml_parser.cc text_track_routing.cc webvtt.cc PROPERTIES
+  set_source_files_properties(ass_parser.cc ../text/ttml_parser.cc text_track_routing.cc webvtt.cc webvtt_cue_style.cc PROPERTIES
     COMPILE_OPTIONS "$<$<CONFIG:Release>:-Oz>")
 elseif(CMAKE_SYSTEM_NAME STREQUAL "Android")
   set(_lux_settings_platform 3)
