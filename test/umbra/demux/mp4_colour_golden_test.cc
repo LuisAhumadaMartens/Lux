@@ -2,16 +2,21 @@
 #include <fstream>
 #include <ios>
 #include <iterator>
+#include <memory>
+#include <mutex>
 #include <optional>
 #include <ostream>
 #include <string>
 #include <variant>
+#include <vector>
 
 #include "gtest/gtest.h"
 #include "mp4_builder.h"
 #include "penumbra/interface/stream_info.h"
 #include "test_support.h"
 #include "umbra/demux/mp4_demuxer.h"
+#include "umbra/observability/category.h"
+#include "umbra/observability/log.h"
 
 namespace umbra::demux::test {
 namespace {
@@ -88,11 +93,17 @@ INSTANTIATE_TEST_SUITE_P(
                    false, std::nullopt},
         ColourCase{"colour_hdr10.mp4", "hvc1.2.", kBt2020, kPq,
                    kBt2020NonConstant, true, std::nullopt},
+        ColourCase{"colour_hdr10_sei.mp4", "hvc1.2.", kBt2020, kPq,
+                   kBt2020NonConstant, true, std::nullopt},
         ColourCase{"colour_hlg.mp4", "hvc1.2.", kBt2020, kHlg,
                    kBt2020NonConstant, false, std::nullopt},
+        ColourCase{"colour_colr_only.mp4", "avc1.", kBt709, kBt709, kBt709,
+                   false, std::nullopt},
+        ColourCase{"colour_colr_conflict.mp4", "avc1.", kBt709, kBt709, kBt709,
+                   false, std::nullopt},
         ColourCase{
             "colour_dv_p5.mp4", "dvh1.05.06", kBt2020, kPq, kBt2020NonConstant,
-            false,
+            true,
             penumbra::DolbyVisionConfig{
                 .profile = 5, .level = 6, .base_layer_compatibility_id = 0}},
         ColourCase{
@@ -105,6 +116,51 @@ INSTANTIATE_TEST_SUITE_P(
             false,
             penumbra::DolbyVisionConfig{
                 .profile = 8, .level = 6, .base_layer_compatibility_id = 4}}));
+
+class WarningSink final : public observability::Sink {
+ public:
+  void Write(const observability::LogRecord& record) override {
+    const std::scoped_lock lock(mutex_);
+    if (record.category == observability::Category::kDemux &&
+        record.level == observability::Level::kWarning) {
+      boxes_.push_back(record.fields.empty()
+                           ? std::string()
+                           : std::get<std::string>(record.fields[0].value));
+    }
+  }
+
+  std::vector<std::string> Boxes() {
+    const std::scoped_lock lock(mutex_);
+    return boxes_;
+  }
+
+ private:
+  std::mutex mutex_;
+  std::vector<std::string> boxes_;
+};
+
+std::vector<std::string> DemuxWarnings(const char* file) {
+  auto sink = std::make_shared<WarningSink>();
+  observability::SetSink(sink);
+  RecordingOutput output;
+  Mp4Demuxer demuxer(output);
+  const DriveResult result = DriveBytes(demuxer, ReadFixture(file), 1500);
+  observability::SetSink(nullptr);
+  EXPECT_TRUE(result.status.ok()) << result.status;
+  return sink->Boxes();
+}
+
+TEST(ColourSourceTest, ContainerConflictWarnsAndKeepsTheBitstream) {
+  EXPECT_EQ(DemuxWarnings("colour_colr_conflict.mp4"),
+            std::vector<std::string>{"colr"});
+}
+
+TEST(ColourSourceTest, AgreeingOrGapFillingContainerBoxesDoNotWarn) {
+  for (const char* file :
+       {"colour_colr_only.mp4", "colour_hdr10.mp4", "colour_dv_p81.mp4"}) {
+    EXPECT_TRUE(DemuxWarnings(file).empty()) << file;
+  }
+}
 
 }
 }
