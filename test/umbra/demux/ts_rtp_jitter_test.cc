@@ -85,7 +85,7 @@ Delivery Deliver(const std::vector<Datagram>& datagrams,
       {.reorder_window_us = kReorderWindowUs, .max_packets = 4096});
   Delivery delivery;
   const auto take =
-      [&delivery](std::vector<penumbra::protocol::JitterRelease> list) {
+      [&delivery](const std::vector<penumbra::protocol::JitterRelease>& list) {
         for (const penumbra::protocol::JitterRelease& release : list) {
           delivery.bytes.insert(delivery.bytes.end(),
                                 release.packet.payload.begin(),
