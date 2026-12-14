@@ -47,6 +47,7 @@ struct DesktopPortOptions {
   std::string udp_multicast_interface;
   std::string udp_multicast_source_filter;
   int64_t udp_receive_buffer_bytes = 2097152;
+  int64_t rtmp_connect_timeout_ms = 10000;
   BufferBudgets buffer_budgets;
   std::optional<std::string> ca_bundle_path;
   std::function<absl::StatusOr<std::unique_ptr<AudioSink>>()>

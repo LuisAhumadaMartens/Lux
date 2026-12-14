@@ -1,6 +1,8 @@
 add_library(penumbra_protocol STATIC
+  amf0.cc
   clock_recovery.cc
   jitter_buffer.cc
+  rtmp.cc
   rtp_packet.cc)
 add_library(penumbra::protocol ALIAS penumbra_protocol)
 set_target_properties(penumbra_protocol PROPERTIES
@@ -9,3 +11,5 @@ target_include_directories(penumbra_protocol PUBLIC
   "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>")
 lux_target_options(penumbra_protocol)
 lux_disable_exceptions(penumbra_protocol)
+install(TARGETS penumbra_protocol EXPORT LuxTargets
+  ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")

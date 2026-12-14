@@ -41,6 +41,7 @@
 #include "penumbra/desktop/ffmpeg_fallback_demuxer.h"
 #include "penumbra/desktop/file_byte_stream_provider.h"
 #include "penumbra/desktop/http_content_range.h"
+#include "penumbra/desktop/rtmp_byte_stream_provider.h"
 #include "penumbra/desktop/stderr_log_sink.h"
 #include "penumbra/desktop/udp_byte_stream_provider.h"
 #include "penumbra/desktop/video/gpu_presenter.h"
@@ -828,7 +829,7 @@ class DesktopPort final : public Port,
       std::unique_ptr<CaptionAppearanceSource> caption_appearance) {
     auto log_sink = std::make_shared<StderrLogSink>();
     auto transport = CurlHttpTransport::Create(
-        {.ca_bundle_path = std::move(options.ca_bundle_path),
+        {.ca_bundle_path = options.ca_bundle_path,
          .log = [log_sink](LogLevel level, std::string_view message) {
            static_cast<void>(log_sink->Log(level, message));
          }});
@@ -1116,7 +1117,7 @@ class DesktopPort final : public Port,
   std::vector<std::shared_ptr<ByteStreamProvider>> ByteStreamProviders()
       const override {
     const PortCallScope scope;
-    return {file_provider_, http_provider_, udp_provider_};
+    return {file_provider_, http_provider_, udp_provider_, rtmp_provider_};
   }
 
   std::vector<std::shared_ptr<ElementaryStreamProvider>>
@@ -1385,6 +1386,10 @@ class DesktopPort final : public Port,
                 .multicast_interface = options_.udp_multicast_interface,
                 .source_filter = options_.udp_multicast_source_filter,
                 .receive_buffer_bytes = options_.udp_receive_buffer_bytes})),
+        rtmp_provider_(
+            std::make_shared<RtmpByteStreamProvider>(RtmpProviderOptions{
+                .connect_timeout_ms = options_.rtmp_connect_timeout_ms,
+                .ca_bundle_path = options_.ca_bundle_path})),
         capabilities_({.disabled_decoders = options_.disabled_decoders,
                        .max_video_height = options_.max_video_height,
                        .hardware_decode_offered = false,
@@ -1420,6 +1425,7 @@ class DesktopPort final : public Port,
   std::shared_ptr<FileByteStreamProvider> file_provider_;
   std::shared_ptr<HttpByteStreamProvider> http_provider_;
   std::shared_ptr<UdpByteStreamProvider> udp_provider_;
+  std::shared_ptr<RtmpByteStreamProvider> rtmp_provider_;
   DesktopCapabilityProvider capabilities_;
   DesktopComponentFactory components_;
   DecoderSettings decoder_settings_;

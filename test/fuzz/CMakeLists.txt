@@ -86,6 +86,12 @@ lux_add_fuzz_target(
   LIBRARIES penumbra::protocol)
 
 lux_add_fuzz_target(
+  NAME rtmp_stream_fuzzer
+  SOURCES rtmp_stream_fuzzer/rtmp_stream_fuzzer.cc
+  CORPUS rtmp_stream_fuzzer/corpus
+  LIBRARIES penumbra::protocol)
+
+lux_add_fuzz_target(
   NAME steering_manifest_fuzzer
   SOURCES steering_manifest_fuzzer/steering_manifest_fuzzer.cc
   CORPUS steering_manifest_fuzzer/corpus

@@ -1,6 +1,8 @@
 add_executable(penumbra_protocol_test
+  amf0_test.cc
   clock_recovery_test.cc
   jitter_buffer_test.cc
+  rtmp_test.cc
   rtp_packet_test.cc)
 target_link_libraries(penumbra_protocol_test PRIVATE
   penumbra::protocol
