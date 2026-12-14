@@ -175,6 +175,16 @@ gtest_discover_tests(penumbra_desktop_rtmp_test
   DISCOVERY_TIMEOUT 60
   PROPERTIES TIMEOUT 300)
 
+add_executable(penumbra_desktop_rtsp_test
+  rtsp_elementary_stream_provider_test.cc)
+target_link_libraries(penumbra_desktop_rtsp_test PRIVATE
+  penumbra::desktop_rtsp Threads::Threads GTest::gtest_main)
+lux_target_options(penumbra_desktop_rtsp_test)
+gtest_discover_tests(penumbra_desktop_rtsp_test
+  TEST_PREFIX "penumbra_desktop_rtsp_test."
+  DISCOVERY_TIMEOUT 60
+  PROPERTIES TIMEOUT 300)
+
 find_package(CURL CONFIG REQUIRED)
 find_package(OpenSSL 3.5 REQUIRED)
 add_executable(penumbra_desktop_http_test

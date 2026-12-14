@@ -32,6 +32,11 @@ struct LuminanceRange {
   double peak_nits = 0.0;
 };
 
+struct ExtendedLinearDisplay {
+  double sdr_white_level = 1.0;
+  double hdr_headroom = 0.0;
+};
+
 using LinearRgb = std::array<double, 3>;
 
 inline constexpr double kPqPeakNits = 10000.0;
@@ -66,8 +71,12 @@ double EncodeBt1886(double relative);
 
 LinearRgb EncodeHdr10(const LinearRgb& signal, HdrTransfer transfer);
 
+double ExtendedLinearPeakNits(double hdr_headroom);
+
 LinearRgb EncodeExtendedLinear(const LinearRgb& signal, HdrTransfer transfer,
-                               double sdr_white_level);
+                               LuminanceRange source,
+                               ToneMappingAlgorithm algorithm,
+                               ExtendedLinearDisplay display);
 
 double SrgbToLinear(double encoded);
 LinearRgb UiColorToHdr10(const LinearRgb& srgb);
@@ -88,7 +97,9 @@ ToneMapParams ComputeToneMapParams(HdrTransfer transfer, LuminanceRange source,
 
 ToneMapParams ComputeHdr10Params(HdrTransfer transfer);
 ToneMapParams ComputeExtendedLinearParams(HdrTransfer transfer,
-                                          double sdr_white_level);
+                                          LuminanceRange source,
+                                          ToneMappingAlgorithm algorithm,
+                                          ExtendedLinearDisplay display);
 
 }
 

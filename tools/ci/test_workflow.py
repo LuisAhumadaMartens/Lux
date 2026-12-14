@@ -566,8 +566,9 @@ class WorkflowTest(unittest.TestCase):
                          r"\A22\.[0-9]+\.[0-9]+\Z")
         self.assertEqual(windows["name"], "Windows x64 clang-cl 22 MSVC STL")
         msvc = next(step for step in windows["steps"]
-                    if step.get("uses", "").startswith("ilammy/msvc-dev-cmd@"))
-        self.assertEqual(msvc["with"]["toolset"], "14.52")
+                    if "tools/ci/msvc_env.py" in step.get("run", ""))
+        self.assertEqual(msvc["run"],
+                         "python tools/ci/msvc_env.py --arch x64 --toolset 14.52")
         triplet = (pathlib.Path(__file__).resolve().parents[2]
                    / "cmake/triplets/x64-windows-clang.cmake").read_text()
         self.assertIn("set(VCPKG_PLATFORM_TOOLSET_VERSION 14.52)", triplet)

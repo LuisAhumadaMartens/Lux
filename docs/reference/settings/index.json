@@ -408,6 +408,11 @@
       "type": "integer",
       "url": "reference/settings/demux/#demux.ts.program_number"
     },
+    "drm.clearkey.keys": {
+      "default": [],
+      "type": "string_list",
+      "url": "reference/settings/drm/#drm.clearkey.keys"
+    },
     "drm.distinctive_identifier": {
       "default": "optional",
       "type": "enum",

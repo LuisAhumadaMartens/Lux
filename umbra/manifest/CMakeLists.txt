@@ -34,9 +34,5 @@ target_link_libraries(umbra_manifest
   PRIVATE umbra::observability umbra::source absl::cord absl::strings)
 lux_target_options(umbra_manifest)
 lux_disable_exceptions(umbra_manifest)
-if(LUX_FUZZING)
-  target_compile_options(umbra_manifest PRIVATE
-    -fprofile-instr-generate -fcoverage-mapping)
-endif()
 install(TARGETS umbra_manifest EXPORT LuxTargets
   ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
