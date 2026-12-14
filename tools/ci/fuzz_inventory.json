@@ -117,7 +117,8 @@
         "umbra/demux/caption_reorder.cc"
       ],
       "targets": [
-        "cea_decoder_fuzzer"
+        "cea_decoder_fuzzer",
+        "hdr_sei_fuzzer"
       ]
     },
     {

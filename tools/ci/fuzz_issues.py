@@ -41,22 +41,30 @@ def gh(arguments, check=True):
                           capture_output=True, text=True)
 
 
-def open_titles(repository, runner=gh):
+def open_issues(repository, runner=gh):
     output = runner(["issue", "list", "--repo", repository, "--state", "open",
-                 "--label", LABEL, "--limit", "200", "--json",
-                 "title"]).stdout
-    return {item["title"] for item in json.loads(output)}
+                     "--label", LABEL, "--limit", "200", "--json",
+                     "number,title,body"]).stdout
+    return {item["title"]: item for item in json.loads(output)}
 
 
 def file_issues(findings, repository, run_url, runner=gh):
     runner(["label", "create", LABEL, "--repo", repository, "--color",
             "B60205", "--description", LABEL_DESCRIPTION, "--force"],
            check=False)
-    existing = open_titles(repository, runner)
+    existing = open_issues(repository, runner)
     created = []
     for finding in findings:
         title = issue_title(finding)
         if title in existing:
+            issue = existing[title]
+            unseen = [item for item in finding["reproducers"]
+                      if item["sha256"] not in (issue.get("body") or "")]
+            if unseen:
+                runner(["issue", "comment", str(issue["number"]), "--repo",
+                        repository, "--body",
+                        issue_body({**finding, "reproducers": unseen},
+                                   run_url)])
             continue
         runner(["issue", "create", "--repo", repository, "--title", title,
                 "--label", LABEL, "--body", issue_body(finding, run_url)])
