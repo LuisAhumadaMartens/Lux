@@ -232,7 +232,8 @@ std::vector<std::vector<std::string>> SortedBlocks(const std::string& text) {
   std::vector<std::vector<std::string>> blocks;
   std::vector<std::string> current;
   bool in_blocks = false;
-  for (std::string_view line : absl::StrSplit(text, '\n', absl::SkipEmpty())) {
+  for (const std::string_view line :
+       absl::StrSplit(text, '\n', absl::SkipEmpty())) {
     if (!in_blocks &&
         (line.starts_with("#EXTINF:") || line.starts_with("#EXT-X-KEY:") ||
          line.starts_with("#EXT-X-MAP:") || line == "#EXT-X-DISCONTINUITY")) {
@@ -258,7 +259,7 @@ TEST(HlsDeltaMergeTest, MergedDeltaMatchesTheFullPlaylistForRandomWindows) {
   int merged_cases = 0;
   for (std::uint32_t seed = 1; seed <= 300; ++seed) {
     const PlaylistModel model(seed, 40);
-    std::mt19937 random(seed * 7919U);
+    std::mt19937 random(static_cast<std::mt19937::result_type>(seed) * 7919U);
     const std::size_t held_first = random() % 8U;
     const std::size_t held_last = held_first + 6 + (random() % 10U);
     const std::size_t delta_first = held_first + (random() % 4U);
