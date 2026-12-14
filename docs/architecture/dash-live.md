@@ -101,6 +101,26 @@ overlap trimming drops the samples already queued and keeps the rest. A stale
 chunk, one whose generation, track, sequence number or offset does not match
 the open segment, is ignored.
 
+## Producer reference times
+
+A `prft` box ties a track's media time to the wall-clock time at which the
+producer captured that frame. The adaptive source maps the media time onto the
+presentation timeline with the mapping it uses for samples and for timed
+metadata, converts the 64-bit NTP timestamp to Unix microseconds, and reports
+both to the sink as a `ProducerReference`. A box whose NTP timestamp is zero or
+falls before the Unix epoch is dropped. A timestamp whose top bit is clear is
+read as the second NTP era, which starts in 2036. The report comes from any
+track that carries the box, because every track of a live stream carries the
+same producer clock.
+
+The playback state machine keeps the latest reference in a `ProducerClock`. For
+a live presentation, `ProducerLatency(now)` returns the wall-clock time now
+minus the producer wall-clock time of the current position. This is the latency
+as the producer sees it and does not depend on the edge that the manifest
+declares. The caller supplies a synchronised wall clock; the clock itself is not
+read here. A new load clears the reference. The latency controller does not
+consume this value yet.
+
 ## Refresh
 
 `DashMpdRefresher` schedules a manifest GET after `minimumUpdatePeriod`, uses

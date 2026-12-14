@@ -54,7 +54,7 @@ web port registers only `http` and `https`.
    that points to the credential callback.
 3. Find the scheme's provider. A scheme without one fails with `NetworkSchemeUnsupported` (1004), whose message
    and context name the scheme and the platform (`ResolveOptions::platform`), for example
-   `rtsp://` on desktop before #232 registers a provider.
+   `srt://` on desktop before #230 registers a provider.
 4. Reject SubRip. `srt://` always selects the SRT provider. A `.srt` path over `http`, `https` or `file`
    is a SubRip subtitle file, valid only as a text track (#134), and fails with `SourceTypeUnsupported` (3002)
    and a message that points to text tracks. An explicit type hint skips this check, because an explicit
@@ -384,6 +384,50 @@ integrators need the `com.apple.developer.networking.multicast` entitlement, whi
 local-network privacy prompt applies to unicast LAN sources as well. Android needs the multicast lock while a
 multicast source plays. Both belong to the Android and Apple ports.
 
+## SRT sources
+
+`SrtByteStreamProvider` in `penumbra/desktop` (target `penumbra::desktop_srt`) is the desktop `ByteStreamProvider`
+for `srt://`. It uses libsrt (MPL-2.0, reviewed under [ADR-0014](../adr/0014-dependency-and-licensing-policy.md) for
+version 1.5.7 and linked statically, with its source files unmodified) in live mode, and delivers the MPEG-TS it
+receives as a non-seekable `ByteStream` of `video/mp2t`, which `ProgressiveSource` sniffs and demuxes as for UDP.
+
+| URL | Meaning |
+| --- | --- |
+| `srt://host:port` | Call a listening peer, the default mode. |
+| `srt://:port?mode=listener` | Listen for one caller on every address; a host binds one address. |
+| `srt://host:port?mode=rendezvous` | Rendezvous with a peer, both sides using the same port. |
+| `srt://[::1]:port` | IPv6 hosts are written in brackets. |
+
+The provider reads the same parameters as the resolver, in milliseconds as [SRT URL options](#srt-url-options) lists
+(`mode`, `latency` or `rcvlatency`, `conntimeo`, `pbkeylen`, `streamid`), and refuses any other. A `passphrase`
+parameter fails the open with `kInvalidArgument`: the passphrase is the request's credential (its password), 10 to 79
+bytes, which the resolver fills from the URL or the credential callback. The defaults come from
+`DesktopPortOptions::srt`, which mirrors `network.srt.mode`, `network.srt.latency_ms` (120 ms),
+`network.srt.connect_timeout_ms` (3 s), `network.srt.pbkeylen` and `network.srt.streamid`. As for HTTP, UDP and RTMP,
+the Umbra settings store does not yet feed that port option, and the resolver's per-source options do not yet reach the
+provider.
+
+`Open` validates the URL and the passphrase and returns at once. The connection, the handshake and the wait for a caller
+run on the worker, with libsrt's non-blocking calls polled every 100 ms so a cancel takes effect at once and makes no
+callback. `OnOpen` fires when the connection is established.
+
+- **Errors** map libsrt's rejection reasons to distinct status codes, never echoing the passphrase or the stream ID: a
+  wrong passphrase is `kPermissionDenied` ("the SRT passphrase was rejected"), a missing or unexpected passphrase is
+  `kPermissionDenied` about encryption, a stream ID that the peer refuses (`SRT_REJX_FORBIDDEN` or
+  `SRT_REJX_UNAUTHORIZED`) is `kPermissionDenied` about the stream ID, an unknown one (`SRT_REJX_NOTFOUND`) is
+  `kNotFound`, a malformed one (`SRT_REJX_BAD_REQUEST`) is `kInvalidArgument`, any other application code is
+  `kPermissionDenied` with its number, and the connection timeout is `kDeadlineExceeded`. A connection that breaks after
+  playback started is `kUnavailable`, because a live source has no end.
+- **Stream ID.** A caller or rendezvous socket sends `streamid` as `SRTO_STREAMID`; a listener ignores it.
+- **Flow control.** `Pause` stops reading; libsrt's receive buffer then fills and the peer drops what arrives too late,
+  as live mode intends, so memory stays bounded.
+- **Statistics.** `SrtByteStream::Statistics` reports whether the connection is up, the bytes delivered, and libsrt's
+  received, lost, dropped and retransmitted packets, round-trip time, receive rate and the negotiated latency, sampled
+  every half second.
+
+Not covered yet: CI against `srt-live-transmit` and mediamtx, the 5% loss acceptance run under `netem`, the statistics
+in the overlay, and the Android and Apple ports.
+
 ## RTMP sources
 
 `RtmpByteStreamProvider` in `penumbra/desktop` (target `penumbra::desktop_rtmp`) is the desktop `ByteStreamProvider`
@@ -431,8 +475,8 @@ server confirms `NetStream.Play.Start`, which is also the end of the connect tim
 `ElementaryStreamProvider` for `rtsp://`, playback only. It runs the sans-I/O RTSP client and one RTP track receiver
 per track from `penumbra/protocol` (see [live protocol components](live-protocol-sources.md#rtsp)) on one worker
 thread, with RTP interleaved on the RTSP connection, and delivers each depacketised unit as an `EncodedSample`.
-The desktop port does not register it yet, because Umbra has no consumer for elementary streams, so `rtsp://` still
-fails to resolve as described above.
+The desktop port registers it as its only elementary-stream provider. `DesktopPortOptions::rtsp_connect_timeout_ms`
+and `rtsp_jitter_buffer_ms` set `RtspProviderOptions`.
 
 | URL | Meaning |
 | --- | --- |
@@ -477,6 +521,31 @@ connects but sends nothing; the RTSP client writes every byte. A libcurl built w
 - **Statistics.** `RtspElementaryStream::Statistics` reports whether playback started, delivered samples and bytes,
   RTP and RTCP packets, lost packets and damaged units.
 
+## Elementary-stream sources in Umbra
+
+`pipeline::ElementaryStreamSource` is the `SampleSource` for a scheme whose provider is an
+`ElementaryStreamProvider`. `RoutedSource` creates it when the resolved scheme entry has the elementary-stream kind,
+so `rtsp://` plays through the same player path as a progressive file. It does not sniff, demux or retry the open.
+
+- **Opening.** The provider's callbacks arrive on its own thread and are posted to the control sequence. `OnStreams`
+  completes the open with one `StreamConfig` per audio or video stream. Text streams are left out. A stream list
+  with nothing playable, or an end of stream before the list, fails the open. The description has no duration, no
+  seekable range and no live timeline.
+- **Delivery.** Samples queue per track and leave only against the sink's grants, in arrival order. Each sample
+  carries the track's current `StreamInfo` in `config_change`, replaced when the provider sends a new one. After
+  `OnEnd`, a track reports end of stream once its queue is empty and the sink has granted samples.
+- **Flow control.** The source calls `Pause` when the queued bytes pass `ElementaryStreamSourceOptions::pause_threshold_bytes`
+  (8 MiB) and `Resume` when they fall to half of it. It never pauses while a track with a grant has an empty queue, so
+  a full video queue cannot starve audio.
+- **Seeking.** The stream cannot reposition. `ResolveSeek` returns the requested position, and `Seek` only adopts the
+  new ticket and drops the grants. Queued samples stay, so the first frame after a seek is whatever the decoder can
+  start from.
+- **Errors.** A status without an error detail maps by code: `kNotFound` to `SourceNotFound`, `kUnauthenticated` and
+  `kPermissionDenied` to `SourceAccessDenied`, `kDeadlineExceeded` to `NetworkTimeout`, `kInvalidArgument`,
+  `kFailedPrecondition`, `kUnimplemented` and `kDataLoss` to `SourceNotReadable`, and anything else to
+  `SourceReadFailed`. The URL in the error context goes through the redactor. An error before the open is an open
+  failure, and a later one is a source error. Both end the source and cancel the provider's stream.
+
 ## Follow-ups
 
 - **#74 and #75** delivered the `file` provider, `ByteStreamDataSource` and the HTTP byte stream.
@@ -484,4 +553,5 @@ connects but sends nothing; the RTSP client writes every byte. A libcurl built w
   waits, and **#340** CMCD. None of them is in the transport or the HTTP byte stream today.
 - **#76** owns the full signature set and `source.probe.max_bytes`.
 - **#229** onward register the live providers and move SRT passphrases out of the URL into the credential.
+  **#230** delivers the desktop SRT provider.
   **#233** delivered the desktop UDP and RTP provider.

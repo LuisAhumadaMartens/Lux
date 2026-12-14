@@ -167,7 +167,16 @@ export interface LuxUiSeekBarSection {
   readonly at_live_edge: boolean;
   readonly window_us: readonly [number, number];
   readonly buffered_us: readonly (readonly [number, number])[];
+  readonly ad_markers: readonly LuxUiAdMarker[];
   readonly scrub: { readonly fraction: number; readonly position_us: number } | null;
+}
+
+export interface LuxUiAdMarker {
+  readonly start_us: number;
+  readonly duration_us: number;
+  readonly occupies: "point" | "range";
+  readonly style: "highlight" | "primary";
+  readonly played: boolean;
 }
 
 export interface LuxUiFocusEdges {

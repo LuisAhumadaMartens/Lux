@@ -725,8 +725,26 @@ HlsReloadRequest HlsDeliveryState::NextRequest(std::string_view playlist_uri,
       last_request_delta_ = true;
     }
   }
+  if (!summary_.has_value() && seed_.has_value() && !force_full_) {
+    if (allow_blocking && options_.blocking_reload) {
+      directives.msn = seed_->msn;
+      directives.part = seed_->part;
+      request.blocking = true;
+      last_request_blocking_ = true;
+    }
+    seed_.reset();
+  }
   request.uri = AddHlsDeliveryDirectives(playlist_uri, directives);
   return request;
+}
+
+void HlsDeliveryState::SeedFromRenditionReport(
+    std::int64_t last_msn, std::optional<std::int64_t> last_part) {
+  if (summary_.has_value() || last_msn < 0 ||
+      (last_part.has_value() && *last_part < 0)) {
+    return;
+  }
+  seed_ = Seed{.msn = last_msn, .part = last_part};
 }
 
 absl::StatusOr<HlsDeliveredPlaylist> HlsDeliveryState::OnPlaylist(

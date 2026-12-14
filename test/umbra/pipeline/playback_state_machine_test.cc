@@ -5419,6 +5419,57 @@ TEST_F(MachineTest, ANewLoadClearsTheLiveState) {
   });
 }
 
+TEST_F(MachineTest, AProducerReferenceGivesTheLatencyAgainstTheWallClock) {
+  ToLivePlaying();
+  Do([this] {
+    EXPECT_FALSE(machine_->ProducerLatency(1006500000).has_value());
+    source_->sink->OnProducerReference(
+        {.presentation_time = MediaTime::FromSeconds(10),
+         .wall_clock_unix_us = 1000000000});
+    EXPECT_EQ(machine_->ProducerLatency(1006500000),
+              penumbra::TimeDelta::FromMilliseconds(2500));
+    EXPECT_EQ(machine_->GetProducerClock().Reference()->wall_clock_unix_us,
+              1000000000);
+  });
+}
+
+TEST_F(MachineTest, TheProducerLatencyFollowsTheNewestReference) {
+  ToLivePlaying();
+  Do([this] {
+    source_->sink->OnProducerReference(
+        {.presentation_time = MediaTime::FromSeconds(10),
+         .wall_clock_unix_us = 1000000000});
+    source_->sink->OnProducerReference(
+        {.presentation_time = MediaTime::FromSeconds(12),
+         .wall_clock_unix_us = 1003000000});
+    EXPECT_EQ(machine_->ProducerLatency(1006500000),
+              penumbra::TimeDelta::FromMilliseconds(1500));
+  });
+}
+
+TEST_F(MachineTest, AVodSourceReportsNoProducerLatency) {
+  ToReady();
+  Do([this] {
+    source_->sink->OnProducerReference(
+        {.presentation_time = MediaTime::FromSeconds(1),
+         .wall_clock_unix_us = 1000000000});
+    EXPECT_FALSE(machine_->ProducerLatency(1006500000).has_value());
+  });
+}
+
+TEST_F(MachineTest, ANewLoadClearsTheProducerReference) {
+  ToLivePlaying();
+  Do([this] {
+    source_->sink->OnProducerReference(
+        {.presentation_time = MediaTime::FromSeconds(10),
+         .wall_clock_unix_us = 1000000000});
+    EXPECT_TRUE(machine_->GetProducerClock().HasReference());
+  });
+  Load();
+  Open();
+  Do([this] { EXPECT_FALSE(machine_->GetProducerClock().HasReference()); });
+}
+
 class LiveCatchUpTest : public MachineTest {
  protected:
   LiveCatchUpTest() { config_.clock = &env_.clock(); }
