@@ -539,6 +539,51 @@ class CurlHttpTransport::Core {
     });
   }
 
+  static bool IsFollowedRedirect(const Transfer& transfer) {
+    if (transfer.status < 300 || transfer.status >= 400 ||
+        transfer.status == 304) {
+      return false;
+    }
+    return std::ranges::any_of(transfer.response_headers,
+                               [](const HttpHeader& header) {
+                                 return Lower(header.name) == "location";
+                               });
+  }
+
+  static absl::Status RequiredGroupStatus(const Transfer& t) {
+    if (t.tls_post_quantum_mode != TlsPostQuantumMode::kRequire) {
+      return absl::OkStatus();
+    }
+    const std::string group = t.tls_key_exchange_group.empty()
+                                  ? TlsConnectionDetails(t.easy).second
+                                  : t.tls_key_exchange_group;
+    if (group == "X25519MLKEM768") {
+      return absl::OkStatus();
+    }
+    return TlsPostQuantumRequiredError(
+        group.empty()
+            ? "the negotiated TLS key-exchange group is unavailable"
+            : absl::StrCat("the negotiated TLS key-exchange group was ",
+                           group));
+  }
+
+  bool OnHeaderBlockEnd(Transfer& transfer) {
+    if (transfer.head_sent || transfer.status < 200 ||
+        IsFollowedRedirect(transfer)) {
+      return true;
+    }
+    const absl::Status required = RequiredGroupStatus(transfer);
+    if (!required.ok()) {
+      transfer.configuration_error = required;
+      return false;
+    }
+    if (!EnsureHead(transfer).ok()) {
+      transfer.delivery_failed = !transfer.control->cancelled;
+      return false;
+    }
+    return true;
+  }
+
   static size_t WriteCallback(char* data, size_t size, size_t count,
                               void* user) {
     auto* transfer = static_cast<Transfer*>(user);
@@ -583,7 +628,7 @@ class CurlHttpTransport::Core {
     const size_t total = size * count;
     const std::string line = Trim(std::string_view(data, total));
     if (line.empty()) {
-      return total;
+      return transfer->core->OnHeaderBlockEnd(*transfer) ? total : 0;
     }
     if (line.starts_with(kStatusLinePrefix)) {
       const auto [tls_version, tls_group] =
@@ -703,6 +748,7 @@ class CurlHttpTransport::Core {
     curl_easy_setopt(easy, CURLOPT_HEADERDATA, &transfer);
     curl_easy_setopt(easy, CURLOPT_BUFFERSIZE, 65536L);
     curl_easy_setopt(easy, CURLOPT_PROTOCOLS_STR, "http,https");
+    curl_easy_setopt(easy, CURLOPT_SUPPRESS_CONNECT_HEADERS, 1L);
     curl_easy_setopt(easy, CURLOPT_FOLLOWLOCATION, 1L);
     curl_easy_setopt(easy, CURLOPT_MAXREDIRS,
                      static_cast<long>(request.redirects.max_redirects));
@@ -817,14 +863,9 @@ class CurlHttpTransport::Core {
     const std::string& tls_group = t.tls_key_exchange_group.empty()
                                        ? current_tls_group
                                        : t.tls_key_exchange_group;
-    if (t.tls_post_quantum_mode == TlsPostQuantumMode::kRequire &&
-        tls_group != "X25519MLKEM768") {
+    if (const absl::Status required = RequiredGroupStatus(t); !required.ok()) {
       static_cast<void>(Invoke(t, [&](HttpTransportCallbacks& callbacks) {
-        return callbacks.OnError(TlsPostQuantumRequiredError(
-            tls_group.empty()
-                ? "the negotiated TLS key-exchange group is unavailable"
-                : absl::StrCat("the negotiated TLS key-exchange group was ",
-                               tls_group)));
+        return callbacks.OnError(required);
       }));
       return;
     }
