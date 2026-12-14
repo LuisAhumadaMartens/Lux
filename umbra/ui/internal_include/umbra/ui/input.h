@@ -162,6 +162,9 @@ struct AdCountdownChanged {
 };
 struct AdSkipAvailable {};
 struct AdBreakEnded {};
+struct AdMarkersChanged {
+  std::vector<AdTimelineMarker> markers;
+};
 
 using EngineEvent = std::variant<
     LoadStarted, SourceCleared, CanPlay, PlaybackStarted, PlaybackPaused,
@@ -169,7 +172,8 @@ using EngineEvent = std::variant<
     BufferedChanged, VolumeChanged, RateChanged, PlaybackEnded, PlaybackFailed,
     PlayRejected, PresentationChanged, AdBreakStarted, AdPlaybackStarted,
     AdPlaybackPaused, AdPlaybackResumed, AdBufferingStarted, AdBufferingEnded,
-    AdCountdownChanged, AdSkipAvailable, AdBreakEnded, LiveEdgeChanged>;
+    AdCountdownChanged, AdSkipAvailable, AdBreakEnded, LiveEdgeChanged,
+    AdMarkersChanged>;
 
 struct RegisterControl {
   std::string name;

@@ -77,6 +77,7 @@
 #include "umbra/pipeline/hls_index_resolver.h"
 #include "umbra/pipeline/live_timeline.h"
 #include "umbra/pipeline/live_timeline_builder.h"
+#include "umbra/pipeline/producer_clock.h"
 #include "umbra/pipeline/sample_rendition.h"
 #include "umbra/pipeline/sample_source.h"
 #include "umbra/pipeline/stream_configuration.h"
@@ -999,7 +1000,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     }
     void OnProducerReferenceTime(
         const demux::ProducerReferenceTime& reference) override {
-      static_cast<void>(reference);
+      owner_->OnDemuxProducerReference(kind_, reference);
     }
 
    private:
@@ -4283,6 +4284,31 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
       MapTimestamp(item.time, *timeline);
     }
     config_.text_observer->OnTimedMetadata(std::move(item));
+  }
+
+  void OnDemuxProducerReference(fetch::StreamKind kind,
+                                const demux::ProducerReferenceTime& reference) {
+    if (closed_ || !opened_ || pending_seek_.has_value() || sink_ == nullptr) {
+      return;
+    }
+    const std::optional<std::int64_t> wall_clock =
+        NtpToUnixMicroseconds(reference.ntp_timestamp);
+    if (!wall_clock.has_value()) {
+      return;
+    }
+    penumbra::Timestamp time = reference.media_time;
+    const std::optional<manifest::TimelineMapping> timeline =
+        RebasedTimeline(kind, time, penumbra::Timestamp{}, false);
+    if (timeline.has_value()) {
+      MapTimestamp(time, *timeline);
+    }
+    const std::optional<penumbra::MediaTime> presentation =
+        penumbra::ToMediaTime(time, penumbra::Rounding::kNearest);
+    if (!presentation.has_value()) {
+      return;
+    }
+    sink_->OnProducerReference(ProducerReference{
+        .presentation_time = *presentation, .wall_clock_unix_us = *wall_clock});
   }
 
   static bool TrimOverlap(penumbra::StreamType type, const Queue& queue,

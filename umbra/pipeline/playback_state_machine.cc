@@ -45,6 +45,7 @@
 #include "umbra/pipeline/media_events.h"
 #include "umbra/pipeline/memory_profile.h"
 #include "umbra/pipeline/playback_state.h"
+#include "umbra/pipeline/producer_clock.h"
 #include "umbra/pipeline/sample_rendition.h"
 #include "umbra/pipeline/sample_source.h"
 #include "umbra/pipeline/sample_store.h"
@@ -311,6 +312,12 @@ class PlaybackStateMachine::SourceReceiver final : public SampleSink {
   void OnLiveTimelineChanged(std::optional<LiveTimeline> timeline) override {
     if (PlaybackStateMachine* machine = Live()) {
       machine->OnSourceLiveTimeline(timeline);
+    }
+  }
+
+  void OnProducerReference(const ProducerReference& reference) override {
+    if (PlaybackStateMachine* machine = Live()) {
+      machine->OnSourceProducerReference(reference);
     }
   }
 
@@ -897,6 +904,7 @@ void PlaybackStateMachine::AbortAndReset() {
   position_ = penumbra::MediaTime::Zero();
   duration_ = penumbra::MediaTime::Unknown();
   live_.reset();
+  producer_clock_.Reset();
   at_live_edge_ = false;
   live_join_floor_.reset();
   live_catchup_.following = false;
@@ -1057,6 +1065,16 @@ std::optional<penumbra::TimeDelta> PlaybackStateMachine::LiveLatency() {
   const LiveTimeline timeline = *live_;
   RefreshPosition();
   return pipeline::LiveLatency(timeline, position_);
+}
+
+std::optional<penumbra::TimeDelta> PlaybackStateMachine::ProducerLatency(
+    std::int64_t now_unix_us) {
+  assert(sequence_.CalledOnValidSequence());
+  if (!opened_ || !live_.has_value() || !producer_clock_.HasReference()) {
+    return std::nullopt;
+  }
+  RefreshPosition();
+  return producer_clock_.LatencyAt(position_, now_unix_us);
 }
 
 std::optional<penumbra::TimeDelta> PlaybackStateMachine::TargetLatency() const {
@@ -2087,6 +2105,15 @@ void PlaybackStateMachine::OnSourceLiveTimeline(
   }
   RefreshPosition();
   EvaluateLive();
+}
+
+void PlaybackStateMachine::OnSourceProducerReference(
+    const ProducerReference& reference) {
+  assert(sequence_.CalledOnValidSequence());
+  if (!opened_) {
+    return;
+  }
+  producer_clock_.Observe(reference);
 }
 
 void PlaybackStateMachine::EvaluateLive() {
