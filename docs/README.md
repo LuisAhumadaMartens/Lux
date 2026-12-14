@@ -7,6 +7,7 @@
 | [Headless UI](architecture/ui.md) | The `umbra::ui` state machine, ViewModel, focus and tests |
 | [Desktop UI renderer](architecture/desktop-ui.md) | The SDL_GPU renderer that draws the ViewModel on desktop: layout, text, icons, input and tests |
 | [C++ with CMake](guides/cpp-cmake.md) | Build, install and play a file with the public C++ player API |
+| [IMA DAI on the web](guides/ima-dai-web.md) | Play an IMA DAI stitched stream with snapback through `@lux.cat/player/ima` |
 | [Roadmap](roadmap.md) | Milestones M0–M11, their exit criteria and where things stand |
 | [What works today](https://github.com/LuisAhumadaMartens/lux#what-works-today) | The verified state of playback, by area |
 | [Compatibility](compatibility.md) | Target support matrix per platform |
