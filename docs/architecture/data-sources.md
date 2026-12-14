@@ -384,6 +384,50 @@ integrators need the `com.apple.developer.networking.multicast` entitlement, whi
 local-network privacy prompt applies to unicast LAN sources as well. Android needs the multicast lock while a
 multicast source plays. Both belong to the Android and Apple ports.
 
+## SRT sources
+
+`SrtByteStreamProvider` in `penumbra/desktop` (target `penumbra::desktop_srt`) is the desktop `ByteStreamProvider`
+for `srt://`. It uses libsrt (MPL-2.0, reviewed under [ADR-0014](../adr/0014-dependency-and-licensing-policy.md) for
+version 1.5.7 and linked statically, with its source files unmodified) in live mode, and delivers the MPEG-TS it
+receives as a non-seekable `ByteStream` of `video/mp2t`, which `ProgressiveSource` sniffs and demuxes as for UDP.
+
+| URL | Meaning |
+| --- | --- |
+| `srt://host:port` | Call a listening peer, the default mode. |
+| `srt://:port?mode=listener` | Listen for one caller on every address; a host binds one address. |
+| `srt://host:port?mode=rendezvous` | Rendezvous with a peer, both sides using the same port. |
+| `srt://[::1]:port` | IPv6 hosts are written in brackets. |
+
+The provider reads the same parameters as the resolver, in milliseconds as [SRT URL options](#srt-url-options) lists
+(`mode`, `latency` or `rcvlatency`, `conntimeo`, `pbkeylen`, `streamid`), and refuses any other. A `passphrase`
+parameter fails the open with `kInvalidArgument`: the passphrase is the request's credential (its password), 10 to 79
+bytes, which the resolver fills from the URL or the credential callback. The defaults come from
+`DesktopPortOptions::srt`, which mirrors `network.srt.mode`, `network.srt.latency_ms` (120 ms),
+`network.srt.connect_timeout_ms` (3 s), `network.srt.pbkeylen` and `network.srt.streamid`. As for HTTP, UDP and RTMP,
+the Umbra settings store does not yet feed that port option, and the resolver's per-source options do not yet reach the
+provider.
+
+`Open` validates the URL and the passphrase and returns at once. The connection, the handshake and the wait for a caller
+run on the worker, with libsrt's non-blocking calls polled every 100 ms so a cancel takes effect at once and makes no
+callback. `OnOpen` fires when the connection is established.
+
+- **Errors** map libsrt's rejection reasons to distinct status codes, never echoing the passphrase or the stream ID: a
+  wrong passphrase is `kPermissionDenied` ("the SRT passphrase was rejected"), a missing or unexpected passphrase is
+  `kPermissionDenied` about encryption, a stream ID that the peer refuses (`SRT_REJX_FORBIDDEN` or
+  `SRT_REJX_UNAUTHORIZED`) is `kPermissionDenied` about the stream ID, an unknown one (`SRT_REJX_NOTFOUND`) is
+  `kNotFound`, a malformed one (`SRT_REJX_BAD_REQUEST`) is `kInvalidArgument`, any other application code is
+  `kPermissionDenied` with its number, and the connection timeout is `kDeadlineExceeded`. A connection that breaks after
+  playback started is `kUnavailable`, because a live source has no end.
+- **Stream ID.** A caller or rendezvous socket sends `streamid` as `SRTO_STREAMID`; a listener ignores it.
+- **Flow control.** `Pause` stops reading; libsrt's receive buffer then fills and the peer drops what arrives too late,
+  as live mode intends, so memory stays bounded.
+- **Statistics.** `SrtByteStream::Statistics` reports whether the connection is up, the bytes delivered, and libsrt's
+  received, lost, dropped and retransmitted packets, round-trip time, receive rate and the negotiated latency, sampled
+  every half second.
+
+Not covered yet: CI against `srt-live-transmit` and mediamtx, the 5% loss acceptance run under `netem`, the statistics
+in the overlay, and the Android and Apple ports.
+
 ## RTMP sources
 
 `RtmpByteStreamProvider` in `penumbra/desktop` (target `penumbra::desktop_rtmp`) is the desktop `ByteStreamProvider`
@@ -509,4 +553,5 @@ so `rtsp://` plays through the same player path as a progressive file. It does n
   waits, and **#340** CMCD. None of them is in the transport or the HTTP byte stream today.
 - **#76** owns the full signature set and `source.probe.max_bytes`.
 - **#229** onward register the live providers and move SRT passphrases out of the URL into the credential.
+  **#230** delivers the desktop SRT provider.
   **#233** delivered the desktop UDP and RTP provider.
