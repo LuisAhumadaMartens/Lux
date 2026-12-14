@@ -90,7 +90,8 @@ class HlsDeliveryState {
   explicit HlsDeliveryState(HlsDeliveryOptions options = {});
 
   [[nodiscard]] HlsReloadRequest NextRequest(std::string_view playlist_uri,
-                                             base::TimeTicks now);
+                                             base::TimeTicks now,
+                                             bool allow_blocking = true);
 
   [[nodiscard]] absl::StatusOr<HlsDeliveredPlaylist> OnPlaylist(
       std::string text, base::TimeTicks received_at);
@@ -98,6 +99,8 @@ class HlsDeliveryState {
   [[nodiscard]] HlsReloadFailure OnHttpFailure(int http_status);
 
   [[nodiscard]] HlsReloadFailure OnBlockingTimeout();
+  void ForceFullReload();
+  void OnTransportFailure();
 
   [[nodiscard]] bool BlockingAdvertised() const;
 
