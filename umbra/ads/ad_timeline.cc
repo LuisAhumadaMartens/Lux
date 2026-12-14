@@ -244,7 +244,7 @@ InterstitialContentBreaks ContentBreaksFromInterstitials(
 ElementTimes ElementTimesForStreamTime(AdModel model,
                                        const AdTimeline& timeline,
                                        MediaTime stream_time) {
-  if (model == AdModel::kClientSide) {
+  if (model == AdModel::kNone || model == AdModel::kClientSide) {
     return ElementTimes{.current_time = stream_time,
                         .content_time = stream_time,
                         .current_break = std::nullopt};
@@ -278,6 +278,7 @@ TimeDelta ContentDuration(const AdTimeline& timeline,
 TimeDelta ElementDuration(AdModel model, const AdTimeline& timeline,
                           TimeDelta stream_duration) {
   switch (model) {
+    case AdModel::kNone:
     case AdModel::kClientSide:
     case AdModel::kStitched:
       return stream_duration;

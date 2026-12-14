@@ -83,11 +83,16 @@ class AdTimeline {
   bool content_equals_stream_ = false;
 };
 
-enum class AdModel : std::uint8_t { kClientSide, kServerGuided, kStitched };
+enum class AdModel : std::uint8_t {
+  kNone,
+  kClientSide,
+  kServerGuided,
+  kStitched,
+};
 
 struct ElementTimes {
-  penumbra::MediaTime current_time;
-  penumbra::MediaTime content_time;
+  penumbra::MediaTime current_time = penumbra::MediaTime::Unknown();
+  penumbra::MediaTime content_time = penumbra::MediaTime::Unknown();
   std::optional<BreakPosition> current_break;
 
   friend bool operator==(const ElementTimes&, const ElementTimes&) = default;
