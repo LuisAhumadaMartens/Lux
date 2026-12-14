@@ -102,6 +102,10 @@ export interface LuxModule {
   readonly _lux_player_get_loop: (handle: bigint, value: number) => number;
   readonly _lux_player_set_loop: (handle: bigint, value: number) => number;
   readonly _lux_player_get_duration: (handle: bigint, value: number) => number;
+  readonly _lux_player_seek_to_live: (handle: bigint, seeked: number) => number;
+  readonly _lux_player_is_at_live_edge: (handle: bigint, value: number) => number;
+  readonly _lux_player_get_live_latency: (handle: bigint, seconds: number, available: number) => number;
+  readonly _lux_player_get_target_latency: (handle: bigint, seconds: number, available: number) => number;
   readonly _lux_player_get_start_date: (handle: bigint, milliseconds: number, available: number) => number;
   readonly _lux_player_date_at: (handle: bigint, seconds: number, milliseconds: number, available: number) => number;
   readonly _lux_player_get_preload: (handle: bigint, value: number) => number;
@@ -221,6 +225,7 @@ export interface LuxPlayerEventMap {
   resize: CustomEvent<LuxEventData<"resize">>;
   volumechange: CustomEvent<LuxEventData<"volumechange">>;
   warning: CustomEvent<LuxEventData<"warning">>;
+  liveedgechange: CustomEvent<LuxEventData<"liveedgechange">>;
 }
 
 export class LuxPlayer extends EventTarget {
@@ -242,6 +247,9 @@ export class LuxPlayer extends EventTarget {
   get loop(): boolean;
   set loop(value: boolean);
   get duration(): number;
+  get isAtLiveEdge(): boolean;
+  get liveLatency(): number;
+  get targetLatency(): number;
   get buffered(): readonly LuxTimeRange[];
   get seekable(): readonly LuxTimeRange[];
   get preload(): LuxPreload;
@@ -280,6 +288,7 @@ export class LuxPlayer extends EventTarget {
   getDuration(): number;
   getStartDate(): Date;
   dateAt(seconds: number): Date;
+  seekToLive(): boolean;
   getBuffered(): readonly LuxTimeRange[];
   getSeekable(): readonly LuxTimeRange[];
   getPreload(): LuxPreload;
