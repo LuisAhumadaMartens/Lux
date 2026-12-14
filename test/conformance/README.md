@@ -57,6 +57,7 @@ Each entry has these fields:
 | `tags` | always | Feature tags from the vocabulary. They must include the `protocol`; `generated` and `remote` are required exactly for those kinds, and `live` only appears on remote entries. |
 | `platforms` | always | Platforms the expectation covers, from the [settings platform list](../../settings/meta-schema.toml). |
 | `expected` | always | See below. |
+| `drm` | protected entries | Key system, encryption scheme and keys. See [Protected entries](#protected-entries). |
 
 `licence` has these fields:
 
@@ -88,6 +89,32 @@ referenced PNG to exist in `test/antumbra/desktop_ui/golden/`, every
 each golden. Formats and style keys that the desktop renderer cannot draw yet
 are listed in `docs/architecture/text-golden-testing.md` instead of being
 claimed here.
+
+## Protected entries
+
+An encrypted entry has a `drm` mapping:
+
+- `key_system` (required): `org.w3.clearkey`, `com.widevine.alpha`,
+  `com.microsoft.playready.recommendation` or `com.apple.fps`.
+- `scheme` (required): `cenc`, `cbcs` or `sample-aes`.
+- `keys`: the content keys, each a `kid` and a `key` as 32 lowercase
+  hexadecimal digits in double quotes. Generated and downloaded entries need
+  them, so that the media can be checked offline. Remote entries may leave them
+  out when the presentation names a licence server.
+
+The tags must name the scheme and, for ClearKey, `clearkey`, and an entry with
+such a tag needs a `drm` mapping. Only ClearKey keys belong in the manifest;
+commercial key systems get their licences from their own servers.
+
+A generated or downloaded `cenc` MP4 with one key is also decoded with FFmpeg
+and that key (`-decryption_key`, stopping at the first error), so a wrong key
+in the manifest fails the fetch.
+
+| Entry | Content |
+|-------|---------|
+| `clearkey-cenc-h264-aac-mp4` | Four seconds of the frame counter and a 1 kHz tone, in an MP4 that FFmpeg encrypts with the `cenc` scheme and one ClearKey key. |
+| `dashif-livesim2-eccp-cenc-testpic-2s-live` | The DASH-IF livesim2 live `testpic_2s` stream encrypted with `cenc`, with its ClearKey licence URL in the MPD. |
+| `dashif-livesim2-eccp-cbcs-testpic-2s-live` | The same stream encrypted with `cbcs`. |
 
 ## Rules for adding an entry
 
@@ -164,6 +191,7 @@ committed. CI installs the Ubuntu `ffmpeg` package for this.
 | [`frame_numbered.sh`](generators/frame_numbered.sh) | `frame-numbered-h264-mp4` | 300 frames of 640x360 at 30 fps; FFmpeg's `testsrc` counter shows each frame's index. H.264 High 3.0 with a key frame every second and no B-frames. |
 | [`tone.sh`](generators/tone.sh) | `tone-1khz-2khz-aac-m4a` | 10 s of 48 kHz stereo at -20 dBFS, 1 kHz on the left and 2 kHz on the right, in AAC-LC. |
 | [`av_sync.sh`](generators/av_sync.sh) | `av-sync-flash-beep-h264-aac-mp4` | The frame counter with a full white frame on every 30th frame, and a one-frame (1600-sample) 1 kHz beep that starts at the same instant, for 10 s. |
+| [`clearkey.sh`](generators/clearkey.sh) | `clearkey-cenc-h264-aac-mp4` | 4 s of 320x180 H.264 Constrained Baseline at 30 fps and mono AAC-LC, encrypted with the `cenc` scheme and the key in the manifest. FFmpeg can only write `cenc` (AES-128-CTR) with one key, so `cbcs`, multiple keys and key rotation need another packager. |
 | [`hls_fixtures.sh`](generators/hls_fixtures.sh) | `hls-aes128-generated`, `hls-discontinuity-generated`, `hls-timestamp-rebase-generated`, `hls-packed-audio-generated`, `hls-gap-generated`, `hls-byte-range-generated`, `hls-live-simulator-generated` | Short H.264/AAC HLS playlists with AES-128 encryption, discontinuities, a discontinuity between two encodes whose timestamps are an hour apart, packed AAC audio, a gap marker, single-file byte ranges and a bounded sliding-window simulator state. The playlist, key and media segments are generated into the local cache and are never committed. |
 | [`stamped.sh`](generators/stamped.sh) | the `stamped-*` entries | Clips whose pictures carry a machine-readable frame stamp. See [Stamped clips](#stamped-clips). |
 
