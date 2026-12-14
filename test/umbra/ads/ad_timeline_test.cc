@@ -1,7 +1,6 @@
 #include "umbra/ads/ad_timeline.h"
 
 #include <algorithm>
-#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -394,6 +393,143 @@ TEST(AdTimelineTest,
   ASSERT_EQ(converted.warnings.size(), 2U);
   EXPECT_NE(converted.warnings[0].find("inside"), std::string::npos);
   EXPECT_NE(converted.warnings[1].find("unknown"), std::string::npos);
+}
+
+struct ElementRow {
+  int64_t stream;
+  int64_t current;
+  int64_t content;
+  const char* ad_break;
+  int64_t offset;
+};
+
+void ExpectElementTimes(AdModel model, const AdTimeline& timeline,
+                        const std::vector<ElementRow>& golden) {
+  for (const ElementRow& row : golden) {
+    ElementTimes times =
+        ElementTimesForStreamTime(model, timeline, S(row.stream));
+    EXPECT_EQ(times.current_time, S(row.current)) << row.stream;
+    EXPECT_EQ(times.content_time, S(row.content)) << row.stream;
+    if (row.ad_break == nullptr) {
+      EXPECT_FALSE(times.current_break.has_value()) << row.stream;
+      continue;
+    }
+    ASSERT_TRUE(times.current_break.has_value()) << row.stream;
+    EXPECT_EQ(times.current_break->ad_break.id, row.ad_break) << row.stream;
+    EXPECT_EQ(times.current_break->offset, D(row.offset)) << row.stream;
+  }
+}
+
+TEST(AdModelTimesTest, ClientSideReportsContentTimeAndNoStreamBreak) {
+  const AdTimeline timeline;
+  ExpectElementTimes(AdModel::kClientSide, timeline,
+                     {{0, 0, 0, nullptr, 0},
+                      {60, 60, 60, nullptr, 0},
+                      {120, 120, 120, nullptr, 0}});
+  EXPECT_EQ(ElementDuration(AdModel::kClientSide, timeline, D(180)), D(180));
+  EXPECT_EQ(StreamTimeForCurrentTime(AdModel::kClientSide, timeline, S(90)),
+            S(90));
+}
+
+TEST(AdModelTimesTest, ServerGuidedInsertReportsContentTime) {
+  auto timeline = AdTimeline::FromContentBreaks({Content("ad", 60, 30, 0)});
+  ASSERT_TRUE(timeline.ok());
+  ExpectElementTimes(AdModel::kServerGuided, *timeline,
+                     {{0, 0, 0, nullptr, 0},
+                      {59, 59, 59, nullptr, 0},
+                      {60, 60, 60, "ad", 0},
+                      {75, 60, 60, "ad", 15},
+                      {90, 60, 60, nullptr, 0},
+                      {150, 120, 120, nullptr, 0}});
+  EXPECT_EQ(ElementDuration(AdModel::kServerGuided, *timeline, D(210)), D(180));
+  EXPECT_EQ(ContentDuration(*timeline, D(210)), D(180));
+  EXPECT_EQ(StreamTimeForCurrentTime(AdModel::kServerGuided, *timeline, S(60)),
+            S(90));
+  EXPECT_EQ(StreamTimeForCurrentTime(AdModel::kServerGuided, *timeline, S(60),
+                                     BoundaryPreference::kBeforeBreak),
+            S(60));
+  EXPECT_EQ(StreamTimeForCurrentTime(AdModel::kServerGuided, *timeline, S(120)),
+            S(150));
+}
+
+TEST(AdModelTimesTest, ServerGuidedReplaceReportsTheResumedContentTime) {
+  auto timeline = AdTimeline::FromContentBreaks({Content("ad", 60, 30, 30)});
+  ASSERT_TRUE(timeline.ok());
+  ExpectElementTimes(AdModel::kServerGuided, *timeline,
+                     {{59, 59, 59, nullptr, 0},
+                      {70, 60, 60, "ad", 10},
+                      {90, 90, 90, nullptr, 0},
+                      {100, 100, 100, nullptr, 0}});
+  EXPECT_EQ(ElementDuration(AdModel::kServerGuided, *timeline, D(180)), D(180));
+}
+
+TEST(AdModelTimesTest, StitchedReportsPresentationTimeAndContentTimeApart) {
+  auto timeline = AdTimeline::FromStreamBreaks(
+      {Stream("pre", 0, 15), Stream("mid", 75, 30), Stream("post", 225, 15)});
+  ASSERT_TRUE(timeline.ok());
+  ExpectElementTimes(AdModel::kStitched, *timeline,
+                     {{0, 0, 0, "pre", 0},
+                      {14, 14, 0, "pre", 14},
+                      {16, 16, 1, nullptr, 0},
+                      {90, 90, 60, "mid", 15},
+                      {106, 106, 61, nullptr, 0},
+                      {230, 230, 180, "post", 5}});
+  EXPECT_EQ(ElementDuration(AdModel::kStitched, *timeline, D(240)), D(240));
+  EXPECT_EQ(ContentDuration(*timeline, D(240)), D(180));
+  EXPECT_EQ(StreamTimeForCurrentTime(AdModel::kStitched, *timeline, S(90)),
+            S(90));
+}
+
+TEST(AdModelTimesTest, StitchedLiveContentTimeEqualsPresentationTime) {
+  auto timeline = AdTimeline::FromLiveStreamBreaks({Stream("live", 100, 30)});
+  ASSERT_TRUE(timeline.ok());
+  ExpectElementTimes(AdModel::kStitched, *timeline,
+                     {{90, 90, 90, nullptr, 0},
+                      {110, 110, 110, "live", 10},
+                      {140, 140, 140, nullptr, 0}});
+  EXPECT_EQ(
+      ElementDuration(AdModel::kStitched, *timeline, TimeDelta::Infinite()),
+      TimeDelta::Infinite());
+  EXPECT_EQ(ContentDuration(*timeline, TimeDelta::Infinite()),
+            TimeDelta::Infinite());
+}
+
+TEST(AdModelTimesTest, CurrentTimeNeverRunsBackwardsAcrossBreaks) {
+  auto stitched = AdTimeline::FromStreamBreaks(
+      {Stream("pre", 0, 15), Stream("mid", 75, 30), Stream("post", 225, 15)});
+  auto guided = AdTimeline::FromContentBreaks(
+      {Content("insert", 30, 20, 0), Content("replace", 120, 30, 15)});
+  ASSERT_TRUE(stitched.ok());
+  ASSERT_TRUE(guided.ok());
+  for (const AdModel model :
+       {AdModel::kClientSide, AdModel::kServerGuided, AdModel::kStitched}) {
+    const AdTimeline& timeline =
+        model == AdModel::kStitched ? *stitched : *guided;
+    MediaTime previous_current = MediaTime::Zero();
+    MediaTime previous_content = MediaTime::Zero();
+    for (int64_t ms = 0; ms <= 260000; ms += 250) {
+      const ElementTimes times = ElementTimesForStreamTime(
+          model, timeline, MediaTime::FromMilliseconds(ms));
+      EXPECT_GE(times.current_time, previous_current) << ms;
+      EXPECT_GE(times.content_time, previous_content) << ms;
+      previous_current = times.current_time;
+      previous_content = times.content_time;
+    }
+  }
+}
+
+TEST(AdModelTimesTest, NonFiniteTimesPassThroughEveryModel) {
+  auto timeline = AdTimeline::FromStreamBreaks({Stream("mid", 60, 30)});
+  ASSERT_TRUE(timeline.ok());
+  for (const AdModel model :
+       {AdModel::kClientSide, AdModel::kServerGuided, AdModel::kStitched}) {
+    const ElementTimes times =
+        ElementTimesForStreamTime(model, *timeline, MediaTime::Unknown());
+    EXPECT_TRUE(times.current_time.is_unknown());
+    EXPECT_TRUE(times.content_time.is_unknown());
+    EXPECT_TRUE(
+        ElementDuration(model, *timeline, TimeDelta::Unknown()).is_unknown());
+  }
 }
 
 }

@@ -170,6 +170,8 @@ jobs:
         run: '"$RUNNER_TEMP/ci-venv/bin/python" tools/ci/check_action_pins.py .github/workflows'
       - name: Require a fuzz target for every parser module
         run: '"$RUNNER_TEMP/ci-venv/bin/python" tools/ci/check_fuzz_inventory.py'
+      - name: Require guide code samples to match their compiled files
+        run: '"$RUNNER_TEMP/ci-venv/bin/python" tools/ci/check_guide_samples.py'
 
   cpp-reference:
     name: Build the C++ API reference
@@ -916,11 +918,13 @@ jobs:
     needs: changes
     if: needs.changes.outputs.site == 'true'
     permissions:
+      actions: read
       contents: read
     uses: ./.github/workflows/pages.yml
     with:
       include-cpp-reference: ${{ needs.changes.outputs.full_ci == 'true' && needs.changes.outputs.cpp_reference == 'true' }}
       include-engine: ${{ github.event_name != 'pull_request' }}
+      include-dashboard: ${{ github.event_name != 'pull_request' }}
 
   deploy:
     name: Deploy to GitHub Pages
@@ -1575,6 +1579,9 @@ jobs:
     if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.build.result != 'skipped'
     runs-on: ubuntu-26.04
     timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: read
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -1592,8 +1599,34 @@ jobs:
             cp "$file" "$RUNNER_TEMP/results/$(basename "$file")"
           done
           ls "$RUNNER_TEMP/results"
+      - name: Download the previous history
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/previous"
+          artifact=$(gh api "repos/$REPOSITORY/actions/artifacts?name=conformance-history&per_page=100" \
+            --jq "[.artifacts[] | select(.expired | not) | select(.workflow_run.head_branch == \"main\") | select(.workflow_run.id != $RUN_ID)][0].id // empty")
+          if [ -z "$artifact" ]; then
+            echo "No earlier history on main."
+            exit 0
+          fi
+          gh api "repos/$REPOSITORY/actions/artifacts/$artifact/zip" > "$RUNNER_TEMP/previous.zip"
+          unzip -q "$RUNNER_TEMP/previous.zip" -d "$RUNNER_TEMP/previous"
+      - name: Add this commit to the history
+        run: |
+          python3 tools/compatibility/dashboard.py archive --results "$RUNNER_TEMP/results" \
+            --previous "$RUNNER_TEMP/previous" --output "$RUNNER_TEMP/history"
+      - name: Upload the history
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: conformance-history
+          path: ${{ runner.temp }}/history
+          retention-days: 90
+          if-no-files-found: error
       - name: Build the dashboard
-        run: python3 tools/compatibility/dashboard.py build --results "$RUNNER_TEMP/results" --output "$RUNNER_TEMP/dashboard"
+        run: python3 tools/compatibility/dashboard.py build --results "$RUNNER_TEMP/history" --output "$RUNNER_TEMP/dashboard"
       - name: Report red cells
         run: |
           python3 tools/compatibility/dashboard.py gate --results "$RUNNER_TEMP/results" 2> "$RUNNER_TEMP/gate.txt" || true
@@ -1601,7 +1634,26 @@ jobs:
             echo "### Conformance gate"
             if [ -s "$RUNNER_TEMP/gate.txt" ]; then sed 's/^/- /' "$RUNNER_TEMP/gate.txt"; else echo "No failing case on a gated platform."; fi
           } >> "$GITHUB_STEP_SUMMARY"
+      - name: Compare the compatibility matrix with the results
+        run: |
+          status=0
+          python3 tools/compatibility/dashboard.py drift --results "$RUNNER_TEMP/results" \
+            > "$RUNNER_TEMP/drift-notes.txt" 2> "$RUNNER_TEMP/drift.txt" || status=$?
+          {
+            echo "### Compatibility matrix drift"
+            if [ -s "$RUNNER_TEMP/drift.txt" ]; then sed 's/^/- /' "$RUNNER_TEMP/drift.txt"; else echo "The matrix agrees with the measured results."; fi
+            if [ -s "$RUNNER_TEMP/drift-notes.txt" ]; then
+              echo
+              echo "Claimed cells without results at this commit:"
+              sed 's/^/- /' "$RUNNER_TEMP/drift-notes.txt"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$status" -ne 0 ]; then
+            while read -r line; do echo "::error::$line"; done < "$RUNNER_TEMP/drift.txt"
+          fi
+          exit "$status"
       - name: Upload the dashboard
+        if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: conformance-dashboard

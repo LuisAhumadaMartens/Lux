@@ -72,7 +72,7 @@ TEST(EvidenceFormatTest, EveryKindHasAName) {
 
 TEST(EvidenceFormatTest, PortAttachedCarriesTheContractVersion) {
   EXPECT_EQ(FormatEvidenceRecord(At(penumbra::PortAttachedEvidence(1), 10)),
-            R"({"t":10,"kind":"port_attached","ticket":1,"port_api":19})");
+            R"({"t":10,"kind":"port_attached","ticket":1,"port_api":22})");
 }
 
 TEST(EvidenceFormatTest, PlayerStateNamesTheStateAndAnOptionalTrack) {
@@ -242,6 +242,7 @@ TEST(EvidenceFormatTest, TrackListEventsNameTheirList) {
   EXPECT_EQ(name(player::EventType::kTextTrackAdd), "texttrackadd");
   EXPECT_EQ(name(player::EventType::kTextTrackRemove), "texttrackremove");
   EXPECT_EQ(name(player::EventType::kTextTracksChange), "texttrackschange");
+  EXPECT_EQ(name(player::EventType::kLiveEdgeChange), "liveedgechange");
 }
 
 TEST(EvidenceFormatTest, SeekCarriesTheNewTicketTheModeAndTheTarget) {

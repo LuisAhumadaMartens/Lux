@@ -277,6 +277,8 @@ target duration. A playlist unchanged for 1.5 target durations signals an impair
 (#127). The policy is maintained per selected media playlist, and only selected rendition URIs are eligible for
 requests. `HlsLiveStartPosition` uses a configured end offset when supplied; otherwise it follows `EXT-X-START`
 (positive offsets from the window start, negative offsets from its end), `HOLD-BACK`, then three target durations.
+The adaptive source calls it only for a configured offset or `EXT-X-START`; any other join starts at the live
+position of the [live timeline](live-timeline.md).
 Positions are clamped to the current window. URI and byte-range changes for an overlapping sequence number continue
 to fail `RefreshPresentation` with `ManifestInvalid` detail.
 

@@ -6,11 +6,10 @@
 #include <string>
 #include <vector>
 
+#include "penumbra/interface/port_types.h"
 #include "penumbra/interface/rational.h"
 
 namespace penumbra::desktop {
-
-enum class DisplayRateMatch { kOff, kSeamless, kAlways };
 
 enum class DisplayRateMatchStatus : uint8_t {
   kOff,

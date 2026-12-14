@@ -136,6 +136,24 @@ and is excluded from web builds.
   comparisons and baseline reporting. This decision does not assert that a performance-budget CI gate
   already exists.
 
+### Amendment — native Perfetto output without the SDK (#264, 2026-12-14)
+
+Lux writes native Perfetto traces itself and does not depend on the Perfetto SDK. The SDK is not clearly better
+than an internal trace writer for what Lux records:
+
+- Lux already owns the ring buffer, the category gates and the dump-on-demand path, so the SDK's in-process
+  backend would duplicate them. Writing the `Trace` protobuf with `TrackEvent` slices, counters and flows takes a
+  few hundred lines and no dependency.
+- The SDK ships as about 260,000 lines of amalgamated source, with a 7.8 MB header that every instrumented file
+  would include. That cost lands on every native build and on the binary size that #263 tracks.
+- The SDK's system backend needs a running `traced` daemon. That is Android, and Linux deployments that install
+  it. The Android NDK's `ATrace` functions put an app's slices and counters into the same Android system trace
+  without the SDK, so the Android port can use them.
+
+This changes only how Perfetto output is produced. Web builds still use User Timing, Apple still uses
+`os_signpost`, and macOS still has no Perfetto system service. If a later need, such as Linux system tracing, makes
+the SDK clearly better, a new decision can add it as a build option.
+
 ## Consequences
 
 **Positive**
