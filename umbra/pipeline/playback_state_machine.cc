@@ -40,6 +40,7 @@
 #include "umbra/observability/metrics.h"
 #include "umbra/observability/trace.h"
 #include "umbra/pipeline/buffer_manager.h"
+#include "umbra/pipeline/live_latency_controller.h"
 #include "umbra/pipeline/live_timeline.h"
 #include "umbra/pipeline/media_events.h"
 #include "umbra/pipeline/memory_profile.h"
@@ -652,6 +653,7 @@ void PlaybackStateMachine::OnTimer(TimerKind kind, uint64_t epoch) {
         }
         FillTracks();
         EvaluateLive();
+        UpdateLiveCatchUp();
       }
       break;
     case TimerKind::kProgress:
@@ -891,6 +893,11 @@ void PlaybackStateMachine::AbortAndReset() {
   live_.reset();
   at_live_edge_ = false;
   live_join_floor_.reset();
+  live_catchup_.following = false;
+  live_catchup_.supported = true;
+  live_catchup_.rate = 1.0;
+  live_catchup_.controller.reset();
+  live_catchup_.config.reset();
   description_ = {};
   default_start_position_.reset();
   default_start_position_seconds_.reset();
@@ -998,6 +1005,7 @@ void PlaybackStateMachine::InternalPause() {
     Fire(MediaEventType::kPause);
     CompletePendingPlays(PlayResultCode::kAbort, std::nullopt);
   }
+  SetLiveFollowing(false);
   SyncPortRateOrFail();
   UpdateState();
   EvaluateLive();
@@ -1014,7 +1022,10 @@ absl::Status PlaybackStateMachine::SeekToLive() {
   if (!opened_ || !live_.has_value()) {
     return absl::FailedPreconditionError("the presentation is not live");
   }
-  RunSeek(LivePosition(*live_));
+  const LiveTimeline timeline = *live_;
+  ClearLiveCatchUp();
+  live_catchup_.following = true;
+  RunSeek(LivePosition(timeline));
   return absl::OkStatus();
 }
 
@@ -1079,6 +1090,7 @@ absl::Status PlaybackStateMachine::SeekInternal(
   if (error_.has_value()) {
     return absl::FailedPreconditionError("playback has failed");
   }
+  SetLiveFollowing(false);
   if (ready_ == ReadyState::kHaveNothing) {
     default_start_position_ = position;
     default_start_position_seconds_ = requested_seconds.value_or(
@@ -1168,6 +1180,9 @@ absl::Status PlaybackStateMachine::SetPlaybackRate(double rate) {
   }
   const double previous = playback_rate_;
   playback_rate_ = rate;
+  live_catchup_.rate = 1.0;
+  live_catchup_.controller.reset();
+  live_catchup_.config.reset();
   absl::Status status = SyncPortRate();
   if (!status.ok()) {
     playback_rate_ = previous;
@@ -1489,7 +1504,7 @@ double PlaybackStateMachine::DesiredPortRate() const {
       ready_ < ReadyState::kHaveFutureData) {
     return 0.0;
   }
-  return playback_rate_;
+  return playback_rate_ * live_catchup_.rate;
 }
 
 absl::Status PlaybackStateMachine::SyncPortRate() {
@@ -1953,6 +1968,10 @@ void PlaybackStateMachine::OnSourceOpened(SourceDescription description) {
   description_.seekable_range = description.seekable_range;
   duration_ = description.duration;
   live_ = description.live;
+  live_catchup_.following =
+      live_.has_value() && !default_start_position_.has_value();
+  live_catchup_.edge_seen_at =
+      config_.clock != nullptr ? config_.clock->NowTicks() : base::TimeTicks();
   if (live_.has_value() && description.start_position.has_value() &&
       description.start_position->is_finite() &&
       !default_start_position_.has_value()) {
@@ -2041,9 +2060,15 @@ void PlaybackStateMachine::OnSourceLiveTimeline(
     return;
   }
   const std::optional<SeekableRange> before = GetSeekableRange();
+  const bool edge_moved = !live_.has_value() || !timeline.has_value() ||
+                          live_->edge != timeline->edge;
   live_ = timeline;
+  if (edge_moved && config_.clock != nullptr) {
+    live_catchup_.edge_seen_at = config_.clock->NowTicks();
+  }
   if (!live_.has_value()) {
     live_join_floor_.reset();
+    SetLiveFollowing(false);
   }
   if (!SameSeekableRange(before, GetSeekableRange())) {
     PushTimeline();
@@ -2067,6 +2092,108 @@ void PlaybackStateMachine::EvaluateLive() {
     return;
   }
   RecoverBehindWindow();
+}
+
+void PlaybackStateMachine::SetLiveFollowing(bool following) {
+  if (following == live_catchup_.following) {
+    return;
+  }
+  live_catchup_.following = following;
+  if (!following) {
+    ClearLiveCatchUp();
+  }
+}
+
+void PlaybackStateMachine::ClearLiveCatchUp() {
+  live_catchup_.controller.reset();
+  live_catchup_.config.reset();
+  if (SameRate(live_catchup_.rate, 1.0)) {
+    return;
+  }
+  live_catchup_.rate = 1.0;
+  SyncPortRateOrFail();
+}
+
+void PlaybackStateMachine::ApplyLiveCatchUpRate(double rate) {
+  live_catchup_.rate = rate;
+  if (SyncPortRate().ok()) {
+    return;
+  }
+  live_catchup_.rate = 1.0;
+  live_catchup_.supported = false;
+  live_catchup_.controller.reset();
+  live_catchup_.config.reset();
+}
+
+void PlaybackStateMachine::UpdateLiveCatchUp() {
+  if (config_.clock == nullptr || shut_down_) {
+    return;
+  }
+  if (!opened_ || !live_.has_value() || error_.has_value() || playback_ended_ ||
+      !SameRate(playback_rate_, 1.0)) {
+    ClearLiveCatchUp();
+    return;
+  }
+  if (!live_catchup_.following && at_live_edge_ && !paused_ && !seeking_) {
+    live_catchup_.following = true;
+  }
+  if (!live_catchup_.following || paused_ || seeking_ || rebuffering_ ||
+      player_ == nullptr || ready_ < ReadyState::kHaveFutureData) {
+    return;
+  }
+  const std::optional<BufferedRange> buffered = GetBufferedRange();
+  if (!buffered.has_value()) {
+    return;
+  }
+  const LiveTimeline timeline = *live_;
+  LiveLatencyConfig wanted;
+  wanted.target_latency_ms = timeline.target_latency.InMicroseconds() / 1000;
+  wanted.min_latency_ms = timeline.min_latency.InMicroseconds() / 1000;
+  wanted.max_latency_ms = timeline.max_latency.InMicroseconds() / 1000;
+  wanted.min_rate = timeline.min_rate;
+  wanted.max_rate = timeline.max_rate;
+  wanted.rate_supported = live_catchup_.supported;
+  if (!ValidateLiveLatencyConfig(wanted)) {
+    ClearLiveCatchUp();
+    return;
+  }
+  const auto same = [](const LiveLatencyConfig& a, const LiveLatencyConfig& b) {
+    return a.target_latency_ms == b.target_latency_ms &&
+           a.min_latency_ms == b.min_latency_ms &&
+           a.max_latency_ms == b.max_latency_ms && a.min_rate == b.min_rate &&
+           a.max_rate == b.max_rate && a.rate_supported == b.rate_supported;
+  };
+  if (!live_catchup_.controller.has_value() ||
+      !live_catchup_.config.has_value() ||
+      !same(*live_catchup_.config, wanted)) {
+    live_catchup_.config = wanted;
+    live_catchup_.controller.emplace(wanted);
+  }
+  const base::TimeTicks now = config_.clock->NowTicks();
+  const absl::Duration since_edge =
+      std::clamp(now - live_catchup_.edge_seen_at, absl::ZeroDuration(),
+                 absl::Microseconds(timeline.edge_step.InMicroseconds()));
+  const std::int64_t latency_ms =
+      (pipeline::LiveLatency(timeline, position_).InMicroseconds() / 1000) +
+      absl::ToInt64Milliseconds(since_edge);
+  const std::int64_t buffer_ms = std::max<std::int64_t>(
+      0, (buffered->end - position_).InMicroseconds() / 1000);
+  const LiveLatencyDecision decision = live_catchup_.controller->Update(
+      {.now_ms = absl::ToInt64Milliseconds(now.SinceOrigin()),
+       .latency_ms = latency_ms,
+       .buffer_ms = buffer_ms});
+  switch (decision.action) {
+    case LiveLatencyAction::kHold:
+      break;
+    case LiveLatencyAction::kSetRate:
+      ApplyLiveCatchUpRate(decision.rate);
+      break;
+    case LiveLatencyAction::kSeekToLive:
+      live_catchup_.rate = 1.0;
+      live_catchup_.controller->OnSeek();
+      RunSeek(LivePosition(timeline));
+      break;
+  }
 }
 
 void PlaybackStateMachine::RecoverBehindWindow() {
@@ -2475,6 +2602,9 @@ void PlaybackStateMachine::OnPortState(const penumbra::StateChanged& change) {
       if (port_state_ == PortState::kPresenting) {
         port_state_ = PortState::kStarved;
         rebuffering_ = true;
+        if (live_catchup_.controller.has_value()) {
+          live_catchup_.controller->OnRebuffer();
+        }
       }
       break;
     case penumbra::PlayerState::kPresenting:
