@@ -393,6 +393,26 @@ export const settingsPanelDescriptors = [
     "replacement": ""
   },
   {
+    "key": "ads.dash.alternative_mpd.enabled",
+    "group": "ads",
+    "kind": "boolean",
+    "control": "switch",
+    "default": true,
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [],
+    "description": "Schedules DASH Alternative MPD Replace events as server-guided ad breaks. The default is `true`; when `false`, the events stay in the metadata but no break is scheduled and the main content plays.",
+    "apply": "next_load",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": ""
+  },
+  {
     "key": "ads.enabled",
     "group": "ads",
     "kind": "boolean",

@@ -3,7 +3,7 @@ add_executable(umbra_ads_unittests
   obstruction_registry_test.cc media_file_selector_test.cc vast_parser_test.cc
   vast_macros_test.cc vmap_parser_test.cc vast_tracking_test.cc
   interstitial_schedule_test.cc interstitial_asset_list_test.cc
-  interstitial_session_test.cc
+  interstitial_session_test.cc dash_sgai_session_test.cc
   ad_timeline_test.cc)
 target_link_libraries(umbra_ads_unittests PRIVATE
   umbra::ads umbra::manifest umbra::settings GTest::gtest_main)

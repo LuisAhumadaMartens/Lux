@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -2184,6 +2185,121 @@ absl::StatusOr<penumbra::TimeDelta> ReadEventDuration(const Node& event,
   return penumbra::TimeDelta::FromMicroseconds(*duration_micros);
 }
 
+std::optional<DashRequestParam> ReadRequestParam(const Node& stream,
+                                                 std::string_view request) {
+  for (const Node* node : Children(stream, "RequestParam")) {
+    DashRequestParam param;
+    if (const std::string* query = Attribute(*node, "queryTemplate")) {
+      param.query_template = *query;
+    }
+    param.use_mpd_url_query = FlagAttribute(*node, "useMPDUrlQuery");
+    if (const std::string* include = Attribute(*node, "includeInRequests")) {
+      for (const std::string_view part :
+           absl::StrSplit(*include, ' ', absl::SkipEmpty())) {
+        param.include_in_requests.emplace_back(part);
+      }
+    }
+    if (param.AppliesTo(request)) {
+      return param;
+    }
+  }
+  return std::nullopt;
+}
+
+absl::StatusOr<std::optional<penumbra::TimeDelta>> TickAttribute(
+    const Node& node, std::string_view name, std::int64_t timescale) {
+  const std::string* text = Attribute(node, name);
+  if (text == nullptr) {
+    return std::optional<penumbra::TimeDelta>();
+  }
+  const auto ticks = ParseSigned(*text);
+  const auto micros = ticks.has_value() && *ticks >= 0
+                          ? TicksToMicros(*ticks, timescale)
+                          : std::nullopt;
+  if (!micros.has_value()) {
+    return InvalidManifest(
+        absl::StrCat("ReplacePresentation ", name, " is invalid"));
+  }
+  return std::optional<penumbra::TimeDelta>(
+      penumbra::TimeDelta::FromMicroseconds(*micros));
+}
+
+bool IsHandledReplaceAttribute(std::string_view name) {
+  constexpr std::array<std::string_view, 7> kHandled = {
+      "uri",         "earliestResolutionTimeOffset",
+      "maxDuration", "returnOffset",
+      "skipAfter",   "executeOnce",
+      "clip"};
+  return std::ranges::find(kHandled, name) != kHandled.end();
+}
+
+absl::StatusOr<std::string> ResolveEventUri(std::string_view reference,
+                                            std::string_view base_url) {
+  const std::string_view trimmed = absl::StripAsciiWhitespace(reference);
+  if (trimmed.empty() || base_url.empty()) {
+    return std::string(trimmed);
+  }
+  return ResolveUri(base_url, trimmed);
+}
+
+DashAlternativeMpdReplace ReadReplacePresentation(
+    const Node& replace, std::int64_t timescale, std::string_view manifest_url,
+    const std::optional<DashRequestParam>& request_param) {
+  DashAlternativeMpdReplace result;
+  std::vector<std::string> invalid;
+  if (const std::string* uri = Attribute(replace, "uri")) {
+    auto resolved = ResolveEventUri(*uri, manifest_url);
+    if (resolved.ok()) {
+      result.uri = *std::move(resolved);
+    } else {
+      invalid.emplace_back("uri");
+    }
+  }
+  struct TickField {
+    std::string_view name;
+    std::optional<penumbra::TimeDelta>* field;
+  };
+  for (const TickField& tick :
+       {TickField{.name = "earliestResolutionTimeOffset",
+                  .field = &result.earliest_resolution_offset},
+        TickField{.name = "maxDuration", .field = &result.max_duration},
+        TickField{.name = "returnOffset", .field = &result.return_offset}}) {
+    auto value = TickAttribute(replace, tick.name, timescale);
+    if (value.ok()) {
+      *tick.field = *value;
+    } else {
+      invalid.emplace_back(tick.name);
+    }
+  }
+  auto skip_after = DurationAttribute(replace, "skipAfter", std::nullopt);
+  if (skip_after.ok()) {
+    result.skip_after = *skip_after;
+  } else {
+    invalid.emplace_back("skipAfter");
+  }
+  result.execute_once = FlagAttribute(replace, "executeOnce");
+  if (const std::string* clip = Attribute(replace, "clip")) {
+    result.clip = *clip != "false" && *clip != "0";
+  }
+  result.request_param = request_param;
+  for (const auto& [name, value] : replace.attributes) {
+    const std::string_view local = LocalName(name);
+    if (!IsHandledReplaceAttribute(local) && !name.starts_with("xmlns")) {
+      result.unsupported.emplace_back(local);
+    }
+  }
+  for (const Node& child : replace.children) {
+    result.unsupported.emplace_back(LocalName(child.name));
+  }
+  if (!invalid.empty()) {
+    result.uri.clear();
+    for (const std::string& name : invalid) {
+      result.unsupported.push_back(absl::StrCat("invalid ", name));
+    }
+  }
+  return result;
+}
+
 AdBreak EventBreak(const Node& event, const std::string* stream_id,
                    std::size_t stream_index, std::size_t event_index,
                    penumbra::MediaTime start, penumbra::TimeDelta duration) {
@@ -2202,10 +2318,41 @@ AdBreak EventBreak(const Node& event, const std::string* stream_id,
   return ad_break;
 }
 
+struct EventSinks {
+  std::vector<AdBreak>* ad_breaks;
+  std::vector<DashCallbackEvent>* callbacks;
+  std::vector<Scte35TimedSignal>* scte35_signals;
+};
+
+absl::StatusOr<DashCallbackEvent> ReadCallbackEvent(
+    const Node& event, penumbra::MediaTime time, std::string_view manifest_url,
+    const std::optional<DashRequestParam>& request_param) {
+  auto uri = ResolveEventUri(event.text, manifest_url);
+  if (!uri.ok()) {
+    return InvalidManifest("callback event URI is invalid");
+  }
+  const std::string* id = Attribute(event, "id");
+  return DashCallbackEvent{.id = id == nullptr ? std::string() : *id,
+                           .time = time,
+                           .uri = *std::move(uri),
+                           .request_param = request_param};
+}
+
+DashAlternativeMpdReplace ReadReplaceEvent(
+    const Node& event, std::int64_t timescale, std::string_view manifest_url,
+    const std::optional<DashRequestParam>& request_param) {
+  const Node* presentation = ChildByLocalName(event, "ReplacePresentation");
+  if (presentation == nullptr) {
+    return {};
+  }
+  return ReadReplacePresentation(*presentation, timescale, manifest_url,
+                                 request_param);
+}
+
 absl::Status ParseEventStream(const Node& stream, const Period& period,
                               std::size_t stream_index,
-                              std::vector<AdBreak>& ad_breaks,
-                              std::vector<Scte35TimedSignal>& scte35_signals) {
+                              std::string_view manifest_url,
+                              const EventSinks& sinks) {
   const std::int64_t timescale = Integer(stream, "timescale").value_or(1);
   const std::int64_t offset =
       Integer(stream, "presentationTimeOffset").value_or(0);
@@ -2216,6 +2363,14 @@ absl::Status ParseEventStream(const Node& stream, const Period& period,
                                       : std::string_view(*scheme_attribute);
   if (timescale <= 0) {
     return InvalidManifest("EventStream timescale is invalid");
+  }
+  const bool replace = scheme == kDashAlternativeMpdReplaceScheme;
+  const bool callback = scheme == kDashCallbackScheme;
+  std::optional<DashRequestParam> request_param;
+  if (replace) {
+    request_param = ReadRequestParam(stream, "altmpd");
+  } else if (callback) {
+    request_param = ReadRequestParam(stream, "callback");
   }
   std::size_t event_index = 0;
   for (const Node* event : Children(stream, "Event")) {
@@ -2230,25 +2385,44 @@ absl::Status ParseEventStream(const Node& stream, const Period& period,
     if (IsScte35Scheme(scheme)) {
       for (const Scte35Signal& signal :
            Scte35SignalsFromEvent(*event, scheme)) {
-        scte35_signals.push_back(Scte35TimedSignal{
+        sinks.scte35_signals->push_back(Scte35TimedSignal{
             .signal = signal, .time = *start, .event_duration = *duration});
       }
       continue;
     }
-    ad_breaks.push_back(EventBreak(*event, stream_id, stream_index, event_index,
-                                   *start, *duration));
+    if (callback) {
+      auto callback_event =
+          ReadCallbackEvent(*event, *start, manifest_url, request_param);
+      if (!callback_event.ok()) {
+        return callback_event.status();
+      }
+      sinks.callbacks->push_back(*std::move(callback_event));
+      continue;
+    }
+    AdBreak ad_break = EventBreak(*event, stream_id, stream_index, event_index,
+                                  *start, *duration);
+    if (replace) {
+      ad_break.alternative_mpd =
+          ReadReplaceEvent(*event, timescale, manifest_url, request_param);
+    }
+    sinks.ad_breaks->push_back(std::move(ad_break));
     ++event_index;
   }
   return absl::OkStatus();
 }
 
 absl::Status ParseEventStreams(const Node& period_node, const Period& period,
-                               std::vector<AdBreak>& ad_breaks) {
+                               std::string_view manifest_url,
+                               Presentation& presentation) {
+  std::vector<AdBreak>& ad_breaks = presentation.ad_breaks;
   std::size_t stream_index = 0;
   std::vector<Scte35TimedSignal> scte35_signals;
+  const EventSinks sinks{.ad_breaks = &ad_breaks,
+                         .callbacks = &presentation.dash_callbacks,
+                         .scte35_signals = &scte35_signals};
   for (const Node* stream : Children(period_node, "EventStream")) {
-    const absl::Status status = ParseEventStream(*stream, period, stream_index,
-                                                 ad_breaks, scte35_signals);
+    const absl::Status status =
+        ParseEventStream(*stream, period, stream_index, manifest_url, sinks);
     if (!status.ok()) {
       return status;
     }
@@ -2753,7 +2927,7 @@ absl::StatusOr<Period> ParsePeriod(
     }
   }
   if (absl::Status status =
-          ParseEventStreams(period_node, period, presentation.ad_breaks);
+          ParseEventStreams(period_node, period, manifest_url, presentation);
       !status.ok()) {
     return status;
   }
@@ -3062,6 +3236,120 @@ absl::StatusOr<Presentation> ParseDashMpd(std::string_view xml,
     return built.status();
   }
   return **built;
+}
+
+namespace {
+
+absl::StatusOr<std::optional<penumbra::TimeDelta>> SecondsAttribute(
+    const Node& node, std::string_view name) {
+  const std::string* text = Attribute(node, name);
+  if (text == nullptr) {
+    return std::optional<penumbra::TimeDelta>();
+  }
+  double seconds = 0;
+  constexpr double kMaxSeconds = 7.0 * 24 * 60 * 60;
+  if (!absl::SimpleAtod(*text, &seconds) || !(seconds >= 0) ||
+      seconds > kMaxSeconds) {
+    return InvalidManifest(absl::StrCat("List MPD ", name, " is invalid"));
+  }
+  return std::optional<penumbra::TimeDelta>(
+      penumbra::TimeDelta::FromMicroseconds(std::llround(seconds * 1'000'000)));
+}
+
+absl::Status ReadListCallbacks(const Node& period_node,
+                               std::string_view list_url,
+                               DashListPeriod& period) {
+  for (const Node* stream : Children(period_node, "EventStream")) {
+    const std::string* scheme = Attribute(*stream, "schemeIdUri");
+    if (scheme == nullptr || *scheme != kDashCallbackScheme) {
+      continue;
+    }
+    const std::int64_t timescale = Integer(*stream, "timescale").value_or(1);
+    if (timescale <= 0) {
+      return InvalidManifest("EventStream timescale is invalid");
+    }
+    const std::int64_t offset =
+        Integer(*stream, "presentationTimeOffset").value_or(0);
+    const std::optional<DashRequestParam> request_param =
+        ReadRequestParam(*stream, "callback");
+    for (const Node* event : Children(*stream, "Event")) {
+      const auto time = ReadEventStart(
+          *event, offset, timescale, penumbra::MediaTime::FromMicroseconds(0));
+      if (!time.ok()) {
+        return time.status();
+      }
+      auto uri = ResolveEventUri(event->text, list_url);
+      if (!uri.ok()) {
+        return InvalidManifest("callback event URI is invalid");
+      }
+      const std::string* id = Attribute(*event, "id");
+      period.callbacks.push_back(
+          DashCallbackEvent{.id = id == nullptr ? std::string() : *id,
+                            .time = *time,
+                            .uri = *std::move(uri),
+                            .request_param = request_param});
+    }
+  }
+  return absl::OkStatus();
+}
+
+}
+
+absl::StatusOr<DashListMpd> ParseDashListMpd(std::string_view xml,
+                                             std::string_view list_url,
+                                             std::size_t max_bytes) {
+  if (xml.size() > max_bytes) {
+    return InvalidManifest("List MPD exceeds configured byte limit");
+  }
+  XmlReader reader(xml);
+  auto root = reader.Read();
+  if (!root.ok()) {
+    return root.status();
+  }
+  if (root->name != "MPD") {
+    return InvalidManifest("root element is not MPD");
+  }
+  const std::string* type = Attribute(*root, "type");
+  if (type == nullptr || *type != "list") {
+    return InvalidManifest("MPD type is not list");
+  }
+  DashListMpd list;
+  std::size_t index = 0;
+  for (const Node* period_node : Children(*root, "Period")) {
+    DashListPeriod period;
+    const std::string* id = Attribute(*period_node, "id");
+    period.id = id == nullptr ? std::to_string(index) : *id;
+    ++index;
+    auto duration = DurationAttribute(*period_node, "duration", std::nullopt);
+    if (!duration.ok()) {
+      return duration.status();
+    }
+    period.duration = duration->value_or(penumbra::TimeDelta::Unknown());
+    const Node* imported = Child(*period_node, "ImportedMPD");
+    if (imported == nullptr ||
+        absl::StripAsciiWhitespace(imported->text).empty()) {
+      list.warnings.push_back(absl::StrCat(
+          "List MPD Period ", period.id, " has no ImportedMPD; it is skipped"));
+      continue;
+    }
+    auto uri = ResolveEventUri(imported->text, list_url);
+    if (!uri.ok()) {
+      return InvalidManifest("ImportedMPD URI is invalid");
+    }
+    period.imported_mpd = *std::move(uri);
+    auto resolution =
+        SecondsAttribute(*imported, "earliestResolutionTimeOffset");
+    if (!resolution.ok()) {
+      return resolution.status();
+    }
+    period.earliest_resolution_offset = *resolution;
+    if (absl::Status status = ReadListCallbacks(*period_node, list_url, period);
+        !status.ok()) {
+      return status;
+    }
+    list.periods.push_back(std::move(period));
+  }
+  return list;
 }
 
 }

@@ -166,8 +166,50 @@ presentation time. `AdBreaksFromScte35` turns the signals into breaks:
 A payload that fails to parse is skipped and the manifest is still accepted, so a stream with broken ad signalling
 plays its content. Events whose scheme is not an SCTE-35 scheme keep their earlier behaviour of becoming plain
 breaks with the event identifier. The `scte35_fuzzer` target covers the binary parser and the pairing, and the
-DASH MPD fuzzer corpus holds an MPD with both XML schemes. Wiring `emsg` boxes from the demuxer into the player,
-the Alternative MPD Replace event and the callback event beacons are not part of this change.
+DASH MPD fuzzer corpus holds an MPD with both XML schemes. Wiring `emsg` boxes from the demuxer into the player is
+not part of this change. The next section covers the Alternative MPD Replace event and the callback beacons.
+
+## Alternative MPD Replace in DASH
+
+Server-guided ad insertion in DASH uses the Alternative MPD Replace event from DASH 6th edition. An `EventStream`
+with the scheme `urn:mpeg:dash:event:alternativeMPD:replace:2025` marks each break, and its `ReplacePresentation`
+element names the ad MPD to fetch. The parser turns each event into a break that carries `alternative_mpd`:
+
+- `uri`, resolved against the MPD base.
+- `earliestResolutionTimeOffset`, `maxDuration` and `returnOffset` in the stream timescale, and `skipAfter` as an
+  `xs:duration`. An invalid value, such as a negative tick count, leaves the break without an ad URI and records
+  `invalid <name>` in `unsupported`, so the scheduler skips the break with a warning and the content plays.
+- `executeOnce` and `clip`, with `clip` defaulting to true.
+- The `RequestParam` of the event stream, which adds a query to the requests it names. With no
+  `includeInRequests`, it applies to segment requests only.
+- Attributes and child elements that Lux does not act on, such as `noJump` and `startWithOffset`, kept by name in
+  `unsupported` so callers can report them.
+
+`ExpandDashQueryTemplate` fills the query template as Annex I of the standard describes. `$querypart$` copies the
+query of the main MPD URL, `$query:name$` copies one parameter, `$$` is a dollar sign, and the
+`urn:mpeg:dash:state` identifiers ask the caller for `execution-delta` (seconds from the break start), `expected-
+duration` (seconds left, or -1 when unknown) and `execution-count`. The session asks for these values for its own
+break only, so the parameters of other breaks stay empty.
+
+The ad server answers with a list MPD (`type="list"`). `ParseDashListMpd` reads each Period with an `ImportedMPD`,
+its duration and `earliestResolutionTimeOffset`, and the callback events of that Period. A Period without an
+`ImportedMPD` is skipped with a warning. `InterstitialAssetListFromDashList` turns the list into the asset list the
+break session already plays, so the HLS and DASH breaks share one state machine:
+
+- `ScheduleAlternativeMpdBreaks` places each break, starts a break the viewer joined part way through at the join,
+  honours `executeOnce` and resumes at `returnOffset`, the event end or `maxDuration`, in that order.
+- The session requests the list MPD with the expanded query, starts at the execution delta and limits playback to
+  `maxDuration`, clipped to the event duration when `clip` is true. A `skipAfter` value shows the skip control.
+- A failed list request cancels the break and the main content plays on.
+
+Events with the scheme `urn:mpeg:dash:event:callback:2015` are beacons. Their text is a URL, and
+`DashCallbackTracker` returns each one once when playback passes its time, with the `callback` request parameters
+added. A seek backwards makes them due again.
+
+The `ads.dash.alternative_mpd.enabled` setting turns scheduling of these breaks off. The livesim2 SGAI stream is the
+reference: the fixtures `livesim2-sgai.mpd` and `livesim2-sgai-list.mpd` were captured from it, with the
+availability start time moved from 1970 to 2026 because the parser does not yet index a number-based template that
+starts in 1970. Wiring the session into the player and Alternative MPD Insert are left for later changes.
 
 The scheduler is deterministic: callers pass media-clock times into content
 notifications and `Tick()`. No wall clock or platform header is used.
