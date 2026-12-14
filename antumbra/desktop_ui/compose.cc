@@ -1094,7 +1094,9 @@ class Painter {
   void PaintAdMarkers(const umbra::ui::SeekBarSection& seek_bar,
                       const Window& window, const Rect& track, float alpha) {
     for (const umbra::ui::AdTimelineMarker& marker : seek_bar.ad_markers) {
-      if (marker.style != umbra::ui::AdMarkerStyle::kHighlight) {
+      if (marker.style != umbra::ui::AdMarkerStyle::kHighlight ||
+          marker.start_us > window.end ||
+          marker.start_us + marker.duration_us < window.start) {
         continue;
       }
       const double from = FractionOf(window, marker.start_us);
