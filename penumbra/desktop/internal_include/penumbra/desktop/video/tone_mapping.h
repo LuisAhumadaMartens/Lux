@@ -4,6 +4,7 @@
 #include <array>
 #include <cstdint>
 
+#include "penumbra/interface/port_types.h"
 #include "penumbra/interface/stream_info.h"
 
 namespace penumbra::desktop {
@@ -12,16 +13,6 @@ enum class HdrTransfer : uint8_t {
   kSdr,
   kPq,
   kHlg,
-};
-
-enum class HdrMode : uint8_t {
-  kAuto,
-  kSdr,
-};
-
-enum class ToneMappingAlgorithm : uint8_t {
-  kBt2390,
-  kClip,
 };
 
 enum class HdrOutput : uint8_t {
@@ -50,7 +41,7 @@ inline constexpr double kHlgNominalPeakNits = 1000.0;
 HdrTransfer ClassifyTransfer(uint8_t transfer_code);
 
 HdrOutput ChooseHdrOutput(HdrTransfer transfer, DisplayHdrSupport display,
-                          HdrMode mode);
+                          HdrOutputMode mode);
 
 double PqToNits(double signal);
 double NitsToPq(double nits);

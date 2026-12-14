@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "penumbra/interface/port_types.h"
 #include "penumbra/interface/stream_info.h"
 
 namespace penumbra::desktop {
@@ -28,20 +29,20 @@ TEST(ToneMappingTest, OutputFollowsTheModeAndTheDisplay) {
   const DisplayHdrSupport both = {.hdr10_st2084 = true,
                                   .extended_linear = true};
   for (const HdrTransfer transfer : {HdrTransfer::kPq, HdrTransfer::kHlg}) {
-    EXPECT_EQ(ChooseHdrOutput(transfer, both, HdrMode::kAuto),
+    EXPECT_EQ(ChooseHdrOutput(transfer, both, HdrOutputMode::kAuto),
               HdrOutput::kHdr10);
-    EXPECT_EQ(ChooseHdrOutput(transfer, hdr10, HdrMode::kAuto),
+    EXPECT_EQ(ChooseHdrOutput(transfer, hdr10, HdrOutputMode::kAuto),
               HdrOutput::kHdr10);
-    EXPECT_EQ(ChooseHdrOutput(transfer, linear, HdrMode::kAuto),
+    EXPECT_EQ(ChooseHdrOutput(transfer, linear, HdrOutputMode::kAuto),
               HdrOutput::kExtendedLinear);
-    EXPECT_EQ(ChooseHdrOutput(transfer, none, HdrMode::kAuto),
+    EXPECT_EQ(ChooseHdrOutput(transfer, none, HdrOutputMode::kAuto),
               HdrOutput::kToneMapped);
     for (const DisplayHdrSupport display : {none, hdr10, linear, both}) {
-      EXPECT_EQ(ChooseHdrOutput(transfer, display, HdrMode::kSdr),
+      EXPECT_EQ(ChooseHdrOutput(transfer, display, HdrOutputMode::kSdr),
                 HdrOutput::kToneMapped);
     }
   }
-  for (const HdrMode mode : {HdrMode::kAuto, HdrMode::kSdr}) {
+  for (const HdrOutputMode mode : {HdrOutputMode::kAuto, HdrOutputMode::kSdr}) {
     EXPECT_EQ(ChooseHdrOutput(HdrTransfer::kSdr, both, mode), HdrOutput::kSdr);
   }
 }

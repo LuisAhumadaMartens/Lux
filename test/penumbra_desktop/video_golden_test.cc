@@ -677,7 +677,6 @@ TEST_P(ToneMapGoldenTest, HdrBarsMatchTheCpuToneMapReference) {
   const ToneMapCase& test = GetParam();
   GpuPresenterOptions options;
   options.offscreen_logical_size = testing::Size(128, 32);
-  options.tone_mapping = test.algorithm;
   auto presenter = CreatePresenter(options);
   if (presenter == nullptr) {
     GTEST_SKIP() << "The presenter is unavailable";
@@ -685,6 +684,7 @@ TEST_P(ToneMapGoldenTest, HdrBarsMatchTheCpuToneMapReference) {
   const TestFrame frame = MakeHdrBarFrame(test.transfer, test.bars);
   PresentRequest request;
   request.frame = &frame.Frame();
+  request.tone_mapping = test.algorithm;
   ASSERT_TRUE(presenter->Present(request).ok());
   const absl::StatusOr<RgbaImage> image = presenter->ReadbackTarget();
   ASSERT_TRUE(image.ok()) << image.status();

@@ -240,6 +240,45 @@ TEST_F(PlayerTest, DisplayRateMatchingAppliesAtLoadAndWhilePlaying) {
   EXPECT_TRUE(Fake()->DisplayUpdates().empty());
 }
 
+TEST_F(PlayerTest, HdrDisplaySettingsApplyAtTheNextLoad) {
+  Create();
+  SetSrc("https://example.test/a.mp4");
+  Open();
+  ASSERT_NE(Fake(), nullptr);
+  EXPECT_EQ(Fake()->Config().display.hdr_output,
+            penumbra::HdrOutputMode::kAuto);
+  EXPECT_EQ(Fake()->Config().display.tone_mapping,
+            penumbra::ToneMappingAlgorithm::kBt2390);
+
+  Do([&] {
+    ASSERT_FALSE(player_->settings()
+                     .Set("video.hdr.mode", std::string("sdr"))
+                     .has_value());
+    ASSERT_FALSE(player_->settings()
+                     .Set("video.tone_mapping.algorithm", std::string("clip"))
+                     .has_value());
+    ASSERT_FALSE(player_->settings()
+                     .Set("playback.display.rate_match", std::string("off"))
+                     .has_value());
+  });
+  ASSERT_EQ(Fake()->DisplayUpdates().size(), 1U);
+  EXPECT_EQ(Fake()->DisplayUpdates().back().rate_match,
+            penumbra::DisplayRateMatch::kOff);
+  EXPECT_EQ(Fake()->DisplayUpdates().back().hdr_output,
+            penumbra::HdrOutputMode::kAuto);
+  EXPECT_EQ(Fake()->DisplayUpdates().back().tone_mapping,
+            penumbra::ToneMappingAlgorithm::kBt2390);
+
+  SetSrc("https://example.test/b.mp4");
+  Open();
+  ASSERT_NE(Fake(), nullptr);
+  EXPECT_EQ(Fake()->Config().display.hdr_output, penumbra::HdrOutputMode::kSdr);
+  EXPECT_EQ(Fake()->Config().display.tone_mapping,
+            penumbra::ToneMappingAlgorithm::kClip);
+  EXPECT_EQ(Fake()->Config().display.rate_match,
+            penumbra::DisplayRateMatch::kOff);
+}
+
 TEST_F(PlayerTest, FramesTheRendererDroppedReachTheStatistics) {
   Create();
   SetSrc("https://example.test/a.mp4");
