@@ -305,6 +305,12 @@ class FakePort final : public Port {
   [[nodiscard]] absl::StatusOr<PortLimits> GetLimits() const override;
   [[nodiscard]] BufferBudgets GetBufferBudgets() const override;
   void SetBufferBudgets(BufferBudgets budgets) { buffer_budgets_ = budgets; }
+  [[nodiscard]] DeviceMemorySignals GetDeviceMemorySignals() const override {
+    return device_memory_;
+  }
+  void SetDeviceMemorySignals(DeviceMemorySignals signals) {
+    device_memory_ = signals;
+  }
   void SetDeferredEndReports(bool deferred) {
     deferred_end_reports_ = deferred;
   }
@@ -379,6 +385,7 @@ class FakePort final : public Port {
   CaptionPreferences caption_preferences_;
   AudioPreferences audio_preferences_;
   BufferBudgets buffer_budgets_;
+  DeviceMemorySignals device_memory_;
   std::optional<TimeDelta> truncation_guard_;
   bool deferred_end_reports_ = false;
   mutable std::mutex hooks_mutex_;

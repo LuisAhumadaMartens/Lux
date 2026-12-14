@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<MPD xmlns="urn:mpeg:dash:schema:mpd:2011" type="static" mediaPresentationDuration="PT10S" profiles="urn:mpeg:dash:profile:isoff-on-demand:2011">
+  <Period id="p0">
+    <AdaptationSet id="1" contentType="video" mimeType="video/mp4">
+      <ContentProtection schemeIdUri="urn:mpeg:dash:mp4protection:2011" value="cenc"/>
+      <Representation id="v1" bandwidth="1000000" codecs="avc1.64001f" width="1280" height="720">
+        <BaseURL>v1.mp4</BaseURL>
+        <SegmentBase indexRange="0-99"/>
+      </Representation>
+    </AdaptationSet>
+  </Period>
+</MPD>

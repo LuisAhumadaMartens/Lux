@@ -258,8 +258,10 @@ tests = [
   "PlayerTest.SeekableCoversTheKnownDuration",
   "WptSeekingSeekToMaxValue.ClampsToTheEndOfTheSeekableRange",
   "WptSeekingSeekToNegativeTime.ClampsToTheStartOfTheSeekableRange",
+  "PlayerTest.LiveAttributesFollowTheSourceTimeline",
+  "PlayerTest.LiveSettingsApplyOnNextLoad",
 ]
-note = "Live sources report their DVR window."
+note = "Live sources report their DVR window, or only the live region when `live.dvr.enabled` is off (ADR-0060)."
 
 [[row]]
 name = "readyState"
@@ -863,6 +865,88 @@ tests = [
   "CApiTextCueTest.DateEntryPointsRejectInvalidArgumentsAndThreads",
 ]
 note = "Maps a currentTime value to its EXT-X-PROGRAM-DATE-TIME wall-clock date in the C++ Player. The C ABI and the JavaScript binding expose it; the JavaScript binding returns an invalid Date where no mapping exists."
+
+[[row]]
+name = "seekToLive"
+kind = "extension"
+cpp = ["SeekToLive"]
+status = "implemented"
+since = "M8"
+stability = "experimental"
+tests = [
+  "PlayerTest.LiveAttributesFollowTheSourceTimeline",
+  "PlayerTest.LiveAttributesAreAbsentForOnDemandMedia",
+  "MachineTest.SeekToLiveLandsOnTheLivePosition",
+  "MachineTest.AVodSourceHasNoLiveState",
+  "LiveTimelineTest.HlsStartsAtHoldBackFromThePlaylistEnd",
+  "LiveTimelineTest.DashUsesTheAvailabilityWindowAtTheSynchronisedClock",
+  "LivePolicyTest.TheLivePositionNeverPrecedesTheWindowStart",
+]
+note = "Seeks to the live edge minus the target latency (ADR-0060). C++ Player only; the C ABI and the JavaScript and Swift bindings follow."
+
+[[row]]
+name = "isAtLiveEdge"
+kind = "extension"
+cpp = ["is_at_live_edge"]
+status = "implemented"
+since = "M8"
+stability = "experimental"
+tests = [
+  "PlayerTest.LiveAttributesFollowTheSourceTimeline",
+  "PlayerTest.LiveAttributesAreAbsentForOnDemandMedia",
+  "PlayerTest.LiveSettingsApplyOnNextLoad",
+  "MachineTest.ALiveSourceJoinsAtItsStartPositionInsideTheWindow",
+  "MachineTest.APausedPlayheadLosesTheLiveEdgeWithoutBeingMoved",
+  "LivePolicyTest.AtTheLiveEdgeWithinOneStepPlusTheThreshold",
+  "LivePolicyTest.AStreamAtItsTargetStaysLiveAcrossAnEdgeStep",
+]
+note = "True within one edge step plus `live.seek_to_live_threshold_ms` of the live position (ADR-0060). C++ Player only."
+
+[[row]]
+name = "liveLatency"
+kind = "extension"
+cpp = ["live_latency"]
+status = "implemented"
+since = "M8"
+stability = "experimental"
+tests = [
+  "PlayerTest.LiveAttributesFollowTheSourceTimeline",
+  "PlayerTest.LiveAttributesAreAbsentForOnDemandMedia",
+  "MachineTest.ALiveSourceJoinsAtItsStartPositionInsideTheWindow",
+  "LivePolicyTest.LatencyIsTheEdgeMinusThePlayhead",
+]
+note = "Seconds from the playhead to the last fetchable segment end; empty when not live. C++ Player only."
+
+[[row]]
+name = "targetLatency"
+kind = "extension"
+cpp = ["target_latency"]
+status = "implemented"
+since = "M8"
+stability = "experimental"
+tests = [
+  "PlayerTest.LiveAttributesFollowTheSourceTimeline",
+  "PlayerTest.LiveAttributesAreAbsentForOnDemandMedia",
+  "LiveTargetLatencyTest.ServiceDescriptionRanksOverThePresentationDelay",
+  "LiveTargetLatencyTest.AnExplicitSettingBeatsTheManifest",
+  "LiveTargetLatencyTest.AMisorderedBandFallsBackToTheManifest",
+  "LiveTargetLatencyTest.FallsBackToThreeSegmentsThenTheSchemaDefault",
+]
+note = "Read-only; `live.target_latency_ms` changes it for the next load (ADR-0046, ADR-0060). C++ Player only."
+
+[[row]]
+name = "liveedgechange"
+kind = "extension"
+status = "implemented"
+since = "M8"
+stability = "experimental"
+tests = [
+  "PlayerTest.LiveAttributesFollowTheSourceTimeline",
+  "MachineTest.APausedPlayheadLosesTheLiveEdgeWithoutBeingMoved",
+  "MachineTest.ALivePresentationThatEndsKeepsItsLastWindowSeekable",
+  "MachineTest.TheErrorPolicyFailsPlaybackBehindTheWindow",
+]
+note = "Queued when `isAtLiveEdge` changes, also while paused (ADR-0060). C++ Player only."
 
 [[row]]
 name = "SelectAudioTrack"

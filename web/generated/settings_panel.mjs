@@ -393,6 +393,26 @@ export const settingsPanelDescriptors = [
     "replacement": ""
   },
   {
+    "key": "ads.dash.alternative_mpd.enabled",
+    "group": "ads",
+    "kind": "boolean",
+    "control": "switch",
+    "default": true,
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [],
+    "description": "Schedules DASH Alternative MPD Replace events as server-guided ad breaks. The default is `true`; when `false`, the events stay in the metadata but no break is scheduled and the main content plays.",
+    "apply": "next_load",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": ""
+  },
+  {
     "key": "ads.enabled",
     "group": "ads",
     "kind": "boolean",
@@ -1428,6 +1448,26 @@ export const settingsPanelDescriptors = [
     "replacement": ""
   },
   {
+    "key": "drm.key_system.preference",
+    "group": "drm",
+    "kind": "string_list",
+    "control": "list",
+    "default": [],
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [],
+    "description": "Key systems to try first, in order, such as `com.widevine.alpha`, before the order in which the manifest lists them. A key system the manifest does not name is skipped, unless the manifest names none. The empty default uses the manifest order.",
+    "apply": "next_load",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": ""
+  },
+  {
     "key": "drm.license.body_template",
     "group": "drm",
     "kind": "string",
@@ -1541,6 +1581,26 @@ export const settingsPanelDescriptors = [
     "replacement": ""
   },
   {
+    "key": "drm.robustness.allow_lower",
+    "group": "drm",
+    "kind": "boolean",
+    "control": "switch",
+    "default": false,
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [],
+    "description": "Whether a key system that cannot grant the requested robustness may be offered each lower level in turn, down to software decryption. The default is off, so a secure stream never falls back to a weaker level unless the app asks for it (ADR-0029).",
+    "apply": "next_load",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": ""
+  },
+  {
     "key": "drm.robustness.audio",
     "group": "drm",
     "kind": "string",
@@ -1552,7 +1612,7 @@ export const settingsPanelDescriptors = [
     "unit": "",
     "format": "",
     "values": [],
-    "description": "Portable audio robustness requirement forwarded to the active key system. An empty value uses the key system's default robustness.",
+    "description": "Portable audio robustness level requested from the key system: `software_crypto`, `software_decode`, `hardware_crypto`, `hardware_decode` or `hardware_all`. Each key system maps it to its own robustness string or key-system name, and the Widevine strings such as `HW_SECURE_ALL` are accepted too. FairPlay and ClearKey have no levels and ignore it. An empty or unknown value uses the key system's default robustness. A lower level is offered only when `drm.robustness.allow_lower` is on.",
     "apply": "next_load",
     "audience": "integrator",
     "stability": "experimental",
@@ -1572,7 +1632,7 @@ export const settingsPanelDescriptors = [
     "unit": "",
     "format": "",
     "values": [],
-    "description": "Portable video robustness requirement forwarded to the active key system. An empty value uses the key system's default robustness.",
+    "description": "Portable video robustness level requested from the key system: `software_crypto`, `software_decode`, `hardware_crypto`, `hardware_decode` or `hardware_all`. Each key system maps it to its own robustness string or key-system name, and the Widevine strings such as `HW_SECURE_ALL` are accepted too. FairPlay and ClearKey have no levels and ignore it. An empty or unknown value uses the key system's default robustness. A lower level is offered only when `drm.robustness.allow_lower` is on.",
     "apply": "next_load",
     "audience": "integrator",
     "stability": "experimental",
@@ -1980,6 +2040,39 @@ export const settingsPanelDescriptors = [
     "replacement": ""
   },
   {
+    "key": "live.behind_window.recovery",
+    "group": "live",
+    "kind": "enum",
+    "control": "select",
+    "default": "seek_to_window_start",
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [
+      {
+        "value": "seek_to_window_start",
+        "description": "Seeks to the window start plus one segment, never past the live position."
+      },
+      {
+        "value": "seek_to_live",
+        "description": "Seeks to the live position."
+      },
+      {
+        "value": "error",
+        "description": "Fails playback with a fatal network media error."
+      }
+    ],
+    "description": "Action when the playhead of a live presentation is behind the seekable window while the element is not paused. Both seeks fire a warning event with the LiveBehindWindow error.",
+    "apply": "next_load",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": ""
+  },
+  {
     "key": "live.catchup.max_rate_percent",
     "group": "live",
     "kind": "integer",
@@ -2012,6 +2105,63 @@ export const settingsPanelDescriptors = [
     "format": "",
     "values": [],
     "description": "Lower catch-up rate as a percentage of normal speed. ADR-0046 sets the default to 97; a manifest may narrow the configured band.",
+    "apply": "next_load",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": ""
+  },
+  {
+    "key": "live.clock_sync.source",
+    "group": "live",
+    "kind": "enum",
+    "control": "select",
+    "default": "auto",
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [
+      {
+        "value": "auto",
+        "description": "The UTCTiming entries of the MPD, then dash.live.default_utc_timing_url, then the device clock."
+      },
+      {
+        "value": "manifest",
+        "description": "The UTCTiming entries of the MPD, then the device clock."
+      },
+      {
+        "value": "http_date",
+        "description": "The Date header of a HEAD request for the MPD, then the device clock."
+      },
+      {
+        "value": "device",
+        "description": "The device clock, with no request."
+      }
+    ],
+    "description": "Clock that maps the wall clock to the timeline of a live DASH presentation. Every choice falls back to the device clock when its source fails. HLS playback does not use it.",
+    "apply": "next_load",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": ""
+  },
+  {
+    "key": "live.dvr.enabled",
+    "group": "live",
+    "kind": "boolean",
+    "control": "switch",
+    "default": true,
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [],
+    "description": "Whether the seekable range of a live presentation spans the whole DVR window. When false, the range is limited to the region that counts as live under ADR-0060, so a seek cannot leave the live edge. The default is true.",
     "apply": "next_load",
     "audience": "integrator",
     "stability": "experimental",
@@ -2072,6 +2222,26 @@ export const settingsPanelDescriptors = [
     "format": "",
     "values": [],
     "description": "Minimum live latency in milliseconds for the ADR-0046 controller band. The 2000 ms default is provisional. The controller in #219 validates the order of the minimum, target and maximum latencies.",
+    "apply": "next_load",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": ""
+  },
+  {
+    "key": "live.seek_to_live_threshold_ms",
+    "group": "live",
+    "kind": "duration",
+    "control": "number",
+    "default": 5000,
+    "minimum": 0,
+    "maximum": 60000,
+    "rangeMessage": "live.seek_to_live_threshold_ms must be between 0 and 60000 ms.",
+    "unit": "ms",
+    "format": "",
+    "values": [],
+    "description": "Distance in milliseconds behind the live position that still counts as playing at the live edge, beyond the one edge step that ADR-0060 always allows. The 5000 ms default is provisional.",
     "apply": "next_load",
     "audience": "integrator",
     "stability": "experimental",

@@ -11,6 +11,7 @@
 #include "penumbra/interface/media_time.h"
 #include "umbra/ads/interstitial_asset_list.h"
 #include "umbra/ads/interstitial_schedule.h"
+#include "umbra/manifest/dash_mpd_parser.h"
 #include "umbra/settings/store.h"
 
 namespace umbra::ads {
@@ -65,6 +66,8 @@ struct InterstitialSessionOptions {
       penumbra::TimeDelta::FromMilliseconds(5000);
   penumbra::TimeDelta join_offset = penumbra::TimeDelta::Zero();
   TrackLanguages languages;
+  std::string mpd_url;
+  std::uint32_t execution_count = 0;
 };
 
 [[nodiscard]] InterstitialSessionOptions InterstitialSessionOptionsFrom(
@@ -112,6 +115,13 @@ class InterstitialSession {
               const std::string& message,
               std::vector<InterstitialEvent>& events);
   [[nodiscard]] bool PlayoutLimitReached() const;
+  [[nodiscard]] bool IsAlternativeMpd() const;
+  [[nodiscard]] const manifest::DashAlternativeMpdReplace* AlternativeMpd()
+      const;
+  [[nodiscard]] bool IsAssetList() const;
+  [[nodiscard]] std::optional<penumbra::TimeDelta> PlayoutLimit() const;
+  [[nodiscard]] penumbra::TimeDelta ExecutionDelta() const;
+  [[nodiscard]] std::string AlternativeMpdRequestUri() const;
 
   ScheduledInterstitial entry_;
   InterstitialSessionOptions options_;
@@ -126,6 +136,9 @@ class InterstitialSession {
   penumbra::MediaTime list_requested_at_ = penumbra::MediaTime::Unknown();
   bool skip_visible_ = false;
 };
+
+[[nodiscard]] InterstitialAssetList InterstitialAssetListFromDashList(
+    const manifest::DashListMpd& list);
 
 [[nodiscard]] std::optional<ScheduledInterstitial> InterstitialForSeek(
     const InterstitialSchedule& schedule, penumbra::MediaTime target);

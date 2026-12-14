@@ -13,6 +13,12 @@ lux_add_fuzz_target(
   LIBRARIES umbra::base)
 
 lux_add_fuzz_target(
+  NAME clear_key_fuzzer
+  SOURCES clear_key_fuzzer/clear_key_fuzzer.cc
+  CORPUS clear_key_fuzzer/corpus
+  LIBRARIES umbra::drm_license)
+
+lux_add_fuzz_target(
   NAME codec_config_fuzzer
   SOURCES codec_config_fuzzer/codec_config_fuzzer.cc
   CORPUS codec_config_fuzzer/corpus
@@ -88,7 +94,7 @@ lux_add_fuzz_target(
 lux_add_fuzz_target(
   NAME rtmp_stream_fuzzer
   SOURCES rtmp_stream_fuzzer/rtmp_stream_fuzzer.cc
-  CORPUS rtmp_stream_fuzzer/corpus
+  CORPUS rtmp_stream_fuzzer/corpus rtmp_stream_fuzzer/regressions
   LIBRARIES penumbra::protocol)
 
 lux_add_fuzz_target(

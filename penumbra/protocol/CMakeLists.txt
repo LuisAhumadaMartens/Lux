@@ -3,6 +3,7 @@ add_library(penumbra_protocol STATIC
   clock_recovery.cc
   digest_hash.cc
   jitter_buffer.cc
+  rtcp_receiver_report.cc
   rtmp.cc
   rtp_depacketiser.cc
   rtp_packet.cc

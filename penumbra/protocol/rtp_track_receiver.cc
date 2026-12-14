@@ -9,6 +9,7 @@
 
 #include "penumbra/protocol/clock_recovery.h"
 #include "penumbra/protocol/jitter_buffer.h"
+#include "penumbra/protocol/rtcp_receiver_report.h"
 #include "penumbra/protocol/rtp_depacketiser.h"
 #include "penumbra/protocol/rtp_packet.h"
 
@@ -24,7 +25,8 @@ RtpTrackReceiver::RtpTrackReceiver(const RtpPayloadFormat& format,
     : format_(format),
       jitter_(config),
       depacketiser_(CreateDepacketiser(format)),
-      clock_(format.clock_rate) {}
+      clock_(format.clock_rate),
+      reception_(format.clock_rate) {}
 
 void RtpTrackReceiver::OnRtp(std::span<const uint8_t> datagram,
                              int64_t now_us) {
@@ -34,6 +36,8 @@ void RtpTrackReceiver::OnRtp(std::span<const uint8_t> datagram,
     return;
   }
   ++rtp_packets_;
+  static_cast<void>(reception_.OnPacket(packet->ssrc, packet->sequence,
+                                        packet->timestamp, now_us));
   JitterPacket queued;
   queued.sequence = packet->sequence;
   queued.timestamp = packet->timestamp;
@@ -42,7 +46,8 @@ void RtpTrackReceiver::OnRtp(std::span<const uint8_t> datagram,
   static_cast<void>(jitter_.Push(std::move(queued)));
 }
 
-void RtpTrackReceiver::OnRtcp(std::span<const uint8_t> datagram) {
+void RtpTrackReceiver::OnRtcp(std::span<const uint8_t> datagram,
+                              int64_t now_us) {
   const std::optional<RtcpSummary> summary = ParseRtcpCompound(datagram);
   if (!summary.has_value()) {
     return;
@@ -51,6 +56,7 @@ void RtpTrackReceiver::OnRtcp(std::span<const uint8_t> datagram) {
   for (const RtcpSenderReport& report : summary->sender_reports) {
     ++sender_reports_;
     static_cast<void>(clock_.ObserveSenderReport(report));
+    reception_.OnSenderReport(report, now_us);
   }
 }
 
@@ -72,6 +78,11 @@ std::vector<ReceivedUnit> RtpTrackReceiver::Flush() {
     out.push_back(std::move(received));
   }
   return out;
+}
+
+std::optional<RtcpReportBlock> RtpTrackReceiver::ReceiverReportBlock(
+    int64_t now_us) {
+  return reception_.MakeReportBlock(now_us);
 }
 
 std::optional<int64_t> RtpTrackReceiver::NextDeadlineUs() const {

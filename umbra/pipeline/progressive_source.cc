@@ -24,6 +24,7 @@
 #include "penumbra/interface/stream_info.h"
 #include "umbra/base/error_catalogue.h"
 #include "umbra/base/error_detail.h"
+#include "umbra/base/status.h"
 #include "umbra/base/task_runner.h"
 #include "umbra/base/url_redactor.h"
 #include "umbra/demux/demuxer.h"
@@ -40,16 +41,25 @@ namespace umbra::pipeline {
 namespace {
 
 base::ErrorDetail ErrorFor(const absl::Status& status) {
+  const auto attached = base::GetErrorDetail(status);
+  if (attached.ok() && attached->has_value()) {
+    base::ErrorDetail detail = **attached;
+    detail.severity = base::ErrorSeverity::kFatal;
+    detail.context.insert_or_assign(
+        "status", std::string(absl::StatusCodeToString(status.code())));
+    return detail;
+  }
   const base::ErrorCode code =
       status.code() == absl::StatusCode::kInvalidArgument ||
-              status.code() == absl::StatusCode::kFailedPrecondition
+              status.code() == absl::StatusCode::kFailedPrecondition ||
+              status.code() == absl::StatusCode::kDataLoss
           ? base::ErrorCode::kMediaCorrupt
           : base::ErrorCode::kSourceReadFailed;
   const base::ErrorCatalogueEntry* entry = base::FindError(code);
   assert(entry != nullptr);
   return {code,
           entry->category,
-          entry->severity,
+          base::ErrorSeverity::kFatal,
           entry->retryable,
           {{"status", std::string(absl::StatusCodeToString(status.code()))}},
           nullptr};

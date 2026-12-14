@@ -1,0 +1,18 @@
+[
+  {
+    "keySystem": "org.w3.clearkey",
+    "configurations": [
+    {
+      "label": "video:none audio:none",
+      "initDataTypes": ["cenc", "keyids", "webm"],
+      "audioCapabilities": [],
+      "videoCapabilities": [
+        {"contentType": "video/webm; codecs=\"vp09.00.40.08\"", "encryptionScheme": "cenc", "robustness": ""}
+      ],
+      "distinctiveIdentifier": "optional",
+      "persistentState": "optional",
+      "sessionTypes": ["temporary"]
+    }
+    ]
+  }
+]
