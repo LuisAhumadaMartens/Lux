@@ -77,6 +77,7 @@ struct FetchConfig {
   uint64_t chunk_min_burst_bytes = 4096;
   absl::Duration chunk_burst_gap = absl::Milliseconds(100);
   absl::Duration connect_timeout = absl::Seconds(10);
+  absl::Duration read_timeout = absl::Seconds(20);
   std::optional<CmcdConfig> cmcd;
 };
 
@@ -121,6 +122,7 @@ struct MediaSegmentChunkData {
   manifest::TrackId track;
   uint64_t generation = 0;
   manifest::Segment segment;
+  uint64_t offset = 0;
   penumbra::SharedBytes bytes;
 };
 
@@ -140,7 +142,12 @@ class SegmentSink {
 
   virtual void OnInitSegment(InitSegmentData init) = 0;
   virtual void OnMediaSegment(MediaSegmentData media) = 0;
-  [[nodiscard]] virtual bool SupportsStreamingMedia() const { return false; }
+  [[nodiscard]] virtual bool SupportsStreamingMedia(
+      StreamKind kind, const manifest::TrackId& track) const {
+    static_cast<void>(kind);
+    static_cast<void>(track);
+    return false;
+  }
   virtual void OnMediaChunk(const MediaSegmentChunkData& data) {
     static_cast<void>(data);
   }

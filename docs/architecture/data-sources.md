@@ -170,6 +170,7 @@ error, once.
 | Queue | Arriving chunks are queued as `SharedBytes`. A read that fits in one chunk is served as a slice without copying; a read that spans chunks is joined once. |
 | Sequential reads | Served from the queue. Bytes before the offset are discarded. |
 | Seeks | A seekable source reopens the stream at the new offset when the offset is behind the queue or more than `skip_forward_bytes` (64 KiB) ahead of it. A smaller forward gap is read and discarded instead, so a short seek does not cost a new connection. A source that is not seekable accepts only the next sequential offset. |
+| Size | `DataSourceInfo::size` is the size that the most recent stream reported. When a reopened stream reports another size than the stream before it, the new size replaces the old one, because the bytes that follow come from the new response. A reopened stream that reports no size leaves the size as it was. A first response that declares a `Content-Length` shorter than its body therefore stops limiting the source as soon as a later request reports the real size. The seekability, the content type and the final URL stay those of the first stream. |
 | Flow control | When the queue holds `pause_threshold_bytes` (256 KiB) and no read waits, the source calls `Pause` on the stream. It calls `Resume` when a read waits or the queue drops below half the threshold. Because the buffered reader stops reading once its window is full, a progressive download pauses at the read-ahead limit. |
 | Errors | A stream error fails the waiting read once. The next read that needs data beyond the queue reopens the stream at that offset on a seekable source. An error without an ErrorDetail is mapped by its canonical code: `kNotFound` to `SourceNotFound` (1006), `kPermissionDenied` to `SourceAccessDenied` (1007), `kInvalidArgument` and `kFailedPrecondition` to `SourceNotReadable` (1008), `kDeadlineExceeded` to `NetworkTimeout` (1001) and anything else to `SourceReadFailed` (1009). An error that already carries an ErrorDetail passes through unchanged. |
 
@@ -316,6 +317,9 @@ asking once the window is full, which is where #75 pauses the transport (ADR-002
 - A read behind the buffered window restarts the source at that offset for a seekable source and fails with
   `kOutOfRange` for a live one. A read far ahead of the window restarts a seekable source and otherwise reads
   forward, discarding.
+- The end of the source is the place where a short read ended, or else the size that the data source reports at
+  that moment. The reader does not keep a copy of the size from the time it was created, so it follows a size
+  that a reopened stream corrects.
 - A failure of a read-ahead fetch is held until the next read that needs data, delivered once, and then a retry
   is allowed, so Umbra's recovery ladder (ADR-0018) stays the only retry policy.
 - Results are delivered through the task runner, never inline, and the reader holds no references that a queued

@@ -9,10 +9,10 @@ The same keys are available to tools as `index.json` in this directory.
 | Namespace | Settings | Deprecated |
 |-----------|----------|------------|
 | [abr](abr.md) | 13 | 0 |
-| [ads](ads.md) | 28 | 0 |
+| [ads](ads.md) | 29 | 0 |
 | [audio](audio.md) | 10 | 0 |
 | [buffer](buffer.md) | 6 | 0 |
-| [dash](dash.md) | 4 | 0 |
+| [dash](dash.md) | 5 | 0 |
 | [decode](decode.md) | 15 | 0 |
 | [demux](demux.md) | 3 | 0 |
 | [drm](drm.md) | 15 | 0 |

@@ -18,6 +18,7 @@ export interface LuxSettingValues {
   "ads.consent.gpp_string": string;
   "ads.consent.limited_ads.enabled": boolean;
   "ads.consent.tcf_string": string;
+  "ads.dash.alternative_mpd.enabled": boolean;
   "ads.enabled": boolean;
   "ads.ima.debug.enabled": boolean;
   "ads.ima.locale": string;
@@ -48,6 +49,7 @@ export interface LuxSettingValues {
   "buffer.video_max_bytes": number;
   "dash.live.default_utc_timing_url": string;
   "dash.live.start_delay_ms": number;
+  "dash.ll.chunked_append": boolean;
   "dash.ll.use_service_description": boolean;
   "dash.mpd.max_bytes": number;
   "decode.addon_enabled": boolean;
