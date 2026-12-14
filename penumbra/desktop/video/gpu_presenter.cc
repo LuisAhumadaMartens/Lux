@@ -565,10 +565,13 @@ void GpuPresenter::RefreshHdrSupport() {
     hdr_support_.extended_linear = SDL_WindowSupportsGPUSwapchainComposition(
         context_->device, options_.window,
         SDL_GPU_SWAPCHAINCOMPOSITION_HDR_EXTENDED_LINEAR);
-    const float white =
-        SDL_GetFloatProperty(SDL_GetWindowProperties(options_.window),
-                             SDL_PROP_WINDOW_SDR_WHITE_LEVEL_FLOAT, 1.0F);
+    const SDL_PropertiesID properties =
+        SDL_GetWindowProperties(options_.window);
+    const float white = SDL_GetFloatProperty(
+        properties, SDL_PROP_WINDOW_SDR_WHITE_LEVEL_FLOAT, 1.0F);
     sdr_white_level_ = white > 0.0F ? white : 1.0F;
+    hdr_headroom_ = SDL_GetFloatProperty(
+        properties, SDL_PROP_WINDOW_HDR_HEADROOM_FLOAT, 0.0F);
     return;
   }
   hdr_support_.hdr10_st2084 =
@@ -580,6 +583,7 @@ void GpuPresenter::RefreshHdrSupport() {
   sdr_white_level_ = options_.offscreen_sdr_white_level > 0.0F
                          ? options_.offscreen_sdr_white_level
                          : 1.0F;
+  hdr_headroom_ = options_.offscreen_hdr_headroom;
 }
 
 HdrOutput GpuPresenter::OutputFor(const PresentRequest& request) const {
@@ -864,6 +868,7 @@ absl::StatusOr<GpuPresenter::TargetSurface> GpuPresenter::AcquireTarget(
   TargetSurface target;
   target.output = active_output_;
   target.sdr_white_level = sdr_white_level_;
+  target.hdr_headroom = hdr_headroom_;
   if (options_.window == nullptr) {
     target.texture = offscreen_target_.get();
     target.format = offscreen_format_;
@@ -960,8 +965,11 @@ absl::StatusOr<PixelRect> GpuPresenter::RecordVideoPass(
       }
     } else if (target.output == HdrOutput::kExtendedLinear) {
       if (transfer != HdrTransfer::kSdr) {
-        tone_map =
-            ComputeExtendedLinearParams(transfer, target.sdr_white_level);
+        tone_map = ComputeExtendedLinearParams(
+            transfer, SourceRange(transfer, request.hdr_static_metadata),
+            request.tone_mapping,
+            {.sdr_white_level = target.sdr_white_level,
+             .hdr_headroom = target.hdr_headroom});
       }
     } else if (transfer != HdrTransfer::kSdr) {
       tone_map = ComputeToneMapParams(
