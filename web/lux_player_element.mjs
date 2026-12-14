@@ -1306,6 +1306,7 @@ export class LuxPlayerElement extends HTMLElement {
       host: this,
       frame,
       video,
+      canvas,
       setting: (key) => this.#setting(key),
       adActive: () => this.#sections.modes?.ad.active === true,
       videoVisible: () => !video.hidden,
