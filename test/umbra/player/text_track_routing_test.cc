@@ -858,4 +858,74 @@ TEST(TextTrackRoutingTest, RejectsUnknownOrNegativeStppPresentationTime) {
   EXPECT_TRUE(track.cues().empty());
 }
 
+TEST(TextTrackRoutingTest, RoutesStppEmbeddedImagesWithUniqueCueIds) {
+  TextTrack track(TextTrackKind::kSubtitles, "stpp", "en", 65536);
+  BitmapCue existing;
+  existing.id = 1;
+  existing.width = 1;
+  existing.height = 1;
+  existing.rgba = {0, 0, 0, 255};
+  ASSERT_TRUE(track.AddBitmapCue(std::move(existing)));
+  penumbra::StreamInfo stream;
+  stream.track_id = 1;
+  stream.codec_string = "stpp";
+  stream.time_base = penumbra::Rational::Of(1, 1000);
+  stream.format = penumbra::TextInfo{};
+  const std::string payload =
+      "<tt xmlns='http://www.w3.org/ns/ttml' "
+      "xmlns:smpte='http://www.smpte-ra.org/schemas/2052-1/2010/smpte-tt'>"
+      "<head><metadata><smpte:image xml:id='i' imageType='PNG' "
+      "encoding='Base64'>"
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/"
+      "iZk9HQAAAABJRU5ErkJggg=="
+      "</smpte:image></metadata></head><body>"
+      "<div begin='0.25s' end='0.75s' smpte:backgroundImage='#i'/>"
+      "</body></tt>";
+  const std::vector<uint8_t> bytes(payload.begin(), payload.end());
+  auto first = TextSample(bytes);
+  auto second = TextSample(bytes);
+  first.duration = {};
+  second.pts.value = 4000;
+  ASSERT_TRUE(LoadTextTrackSample(track, stream, first, 10.0));
+  ASSERT_TRUE(LoadTextTrackSample(track, stream, second, 12.0));
+  ASSERT_EQ(track.bitmap_cues().size(), 3U);
+  EXPECT_NE(track.bitmap_cues()[1].id, 1U);
+  EXPECT_NE(track.bitmap_cues()[2].id, 1U);
+  EXPECT_NE(track.bitmap_cues()[1].id, track.bitmap_cues()[2].id);
+  EXPECT_DOUBLE_EQ(track.bitmap_cues()[1].start_time, 12.25);
+  EXPECT_DOUBLE_EQ(track.bitmap_cues()[1].end_time, 12.75);
+  EXPECT_DOUBLE_EQ(track.bitmap_cues()[2].start_time, 16.25);
+  EXPECT_DOUBLE_EQ(track.bitmap_cues()[2].end_time, 16.75);
+}
+
+TEST(TextTrackRoutingTest, RoutesDashStppEmbeddedImagesWithCompositionTiming) {
+  TextTrack track(TextTrackKind::kSubtitles, "stpp", "en", 65536);
+  const std::string payload =
+      "<tt xmlns='http://www.w3.org/ns/ttml' "
+      "xmlns:smpte='http://www.smpte-ra.org/schemas/2052-1/2010/smpte-tt'>"
+      "<head><metadata><smpte:image xml:id='i' imageType='PNG' "
+      "encoding='Base64'>"
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/"
+      "iZk9HQAAAABJRU5ErkJggg=="
+      "</smpte:image></metadata></head><body>"
+      "<div begin='1.5s' end='5s' smpte:backgroundImage='#i'/>"
+      "</body></tt>";
+  penumbra::EncodedSample sample =
+      TextSample(std::vector<uint8_t>(payload.begin(), payload.end()));
+  sample.pts = penumbra::Timestamp{12'000'000, penumbra::kMicrosecondTimeBase};
+  sample.duration =
+      penumbra::Timestamp{2'000'000, penumbra::kMicrosecondTimeBase};
+  const penumbra::Timestamp composition_pts{2'000'000,
+                                            penumbra::kMicrosecondTimeBase};
+  DashTextTiming timing;
+  timing.timeline.media_origin = penumbra::MediaTime::FromSeconds(10.0);
+  timing.timeline.presentation_origin = penumbra::MediaTime::FromSeconds(100.0);
+  ASSERT_TRUE(LoadDashStppSample(track, sample, composition_pts, timing));
+  ASSERT_EQ(track.bitmap_cues().size(), 1U);
+  EXPECT_EQ(track.bitmap_cues().front().width, 1U);
+  EXPECT_EQ(track.bitmap_cues().front().height, 1U);
+  EXPECT_DOUBLE_EQ(track.bitmap_cues().front().start_time, 102.0);
+  EXPECT_DOUBLE_EQ(track.bitmap_cues().front().end_time, 104.0);
+}
+
 }
