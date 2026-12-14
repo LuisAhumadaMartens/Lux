@@ -1,0 +1,7 @@
+at 0.000000
+paragraph "" h ltr
+align start
+text --- "The last words must be "
+text --- font "\"InexistantFont\", \"Times New Roman\"" "using a Times New Roman font"
+text --- "."
+at 10.000000
