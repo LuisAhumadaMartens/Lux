@@ -406,6 +406,12 @@ if(Python3_VERSION VERSION_GREATER_EQUAL 3.11)
   add_test(NAME api_conformance_table_generator
     COMMAND "${Python3_EXECUTABLE}"
       "${PROJECT_SOURCE_DIR}/tools/api_conformance/generate_test.py")
+  add_test(NAME url_player_emulation_table_drift
+    COMMAND "${Python3_EXECUTABLE}"
+      "${PROJECT_SOURCE_DIR}/tools/url_player_emulation/generate.py" --check)
+  add_test(NAME url_player_emulation_table_generator
+    COMMAND "${Python3_EXECUTABLE}"
+      "${PROJECT_SOURCE_DIR}/tools/url_player_emulation/generate_test.py")
   add_test(NAME api_conformance_wpt_index
     COMMAND "${Python3_EXECUTABLE}"
       "${PROJECT_SOURCE_DIR}/tools/api_conformance/check_wpt_index.py")

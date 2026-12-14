@@ -1,0 +1,113 @@
+# URL player
+
+[ADR-0045](../adr/0045-render-apple-playback-from-sample-buffers-with-an-avplayer-capability-in-m7.md) renders Apple
+playback from sample buffers and keeps `AVPlayer` as a capability for what only it provides: AirPlay video and,
+later, HLS interstitials. This page describes how that capability fits the engine: the shape of the
+[port contract](port-contract.md#url-player), how Umbra chooses a path, how the HTMLMediaElement-shaped API behaves
+on it and which errors a caller sees. Nothing here is specific to Apple: the contract names a *URL player*, and
+`AVPlayer` is the first platform player behind it.
+
+## Two paths, one player
+
+On the **pipeline path** Umbra fetches, demultiplexes and adapts, and pushes samples to the port's `Player`. On the
+**URL-player path** the port's `UrlPlayer` is given the stream URL and the platform does all of that itself. The
+API above them is the same `umbra::player::Player`, and both paths drive the same playback state machine, so events
+arrive in HTML order on either.
+
+The contract makes that possible by sharing everything that does not concern input:
+
+| Concern | Shared through |
+|---------|----------------|
+| Control (seek, rate, pitch, volume, display settings, stop) | `penumbra::PlaybackControl`, the base of `Player` and `UrlPlayer` |
+| Clock | `PlaybackControl::GetSnapshot`, read the same way on both paths |
+| Events | `PlayerCallbacks` and `PlayerEvent`, with the same tickets and the same `CallbackDispatcher` |
+| Presentation states | `StateChanged` with `kReady`, `kPresenting`, `kStarved` and `kEndOfStream`, with the same meaning |
+| Errors | `PortError`, mapped by Umbra to the same [error catalogue](../reference/error-catalogue.md) |
+
+What differs is where the description of the media comes from. On the pipeline path Umbra's own demuxer and
+manifest parser know the duration, the tracks and what is buffered. On the URL-player path the port reports them in
+a `UrlMediaDescription` and signals each change with a `MediaChanged` event.
+
+Two alternatives were set aside. A URL player with its own callbacks and its own states would have needed a second
+state machine in Umbra, and the two would have drifted. A URL input mode on the existing `Player` would have left
+every sample call of that interface meaningless for one mode and given the description nowhere to live.
+
+## Choosing a path
+
+`umbra::pipeline::SelectPlaybackPath` decides once per load, from four inputs: the `playback.path` setting, the type
+of the source, the port's `UrlPlayerCapabilities` and what the session needs.
+
+| `playback.path` | Condition | Path | Reason |
+|-----------------|-----------|------|--------|
+| `pipeline` | always | pipeline | `requested` |
+| `avplayer` | the port has a URL player and the source is HLS | URL player | `requested` |
+| `avplayer` | the port has no URL player | load fails with `PlaybackPathUnavailable` | `no_url_player` |
+| `avplayer` | the source is not HLS | load fails with `PlaybackPathUnavailable` | `unsupported_source` |
+| `auto` | the session needs nothing from the URL player | pipeline | `default` |
+| `auto` | a need is served by a declared feature and the source is HLS | URL player | `external_playback` or `interstitials` |
+| `auto` | no need is served by a declared feature | pipeline | `no_url_player` |
+| `auto` | a need is served, but the source is not HLS | pipeline | `unsupported_source` |
+
+A session *needs* external playback when video is to be handed to an external receiver, and interstitials when the
+stream's interstitials are to be presented natively. External playback is the reason when both are served. The
+setting value keeps the name `avplayer` that ADR-0045 gave it; the code calls the path `url_player`.
+
+`auto` never fails a load: when the URL player cannot serve the session it keeps the pipeline and says why. A
+requested URL player that cannot play the source fails the load visibly instead of falling back, because the caller
+asked for that path. The decision carries its reason so that the event and the statistics of
+[#366](https://github.com/LuisAhumadaMartens/lux/issues/366) can report both.
+
+## What the API does on the URL-player path
+
+[URL-player emulation](../reference/url-player-emulation.md) lists every implemented member of the API with its
+support on this path. It is generated from `umbra/player/url_player_emulation.toml`, and the generator fails when an
+implemented row of the [conformance table](../reference/html-media-element-conformance.md) has no row there.
+
+The states map as follows:
+
+| URL player | HTMLMediaElement |
+|------------|------------------|
+| created, no description yet | `HAVE_NOTHING`, `loadstart` fired |
+| first `MediaChanged` | `HAVE_METADATA`: `durationchange`, `resize`, `loadedmetadata` |
+| `kReady` | `HAVE_ENOUGH_DATA`: `loadeddata` once, then `canplay` and `canplaythrough`; `seeked` after a seek |
+| `kPresenting` | `playing` |
+| `kStarved` | `HAVE_CURRENT_DATA`: `waiting` |
+| `kEndOfStream` | `ended`, or a seek to the start when `loop` is set |
+| later `MediaChanged` | `durationchange`, `resize`, `progress` and track events, for whichever part changed |
+| `PortError` with `kFatal` | `error`, with the catalogue error of the [mapping](port-contract.md#url-player) |
+
+## API gaps
+
+A member the path cannot honour fails visibly. The call returns its failure value, and a `warning` event carries
+`UrlPlayerApiGap`, whose context names the `member` and the `gap`. Playback continues. There are three kinds:
+
+- **Always.** Manual rendition selection (`SelectVideoTrack`): the platform player owns adaptation.
+- **Without a feature.** Selecting an audio track, changing the mode of an in-stream text track and turning pitch
+  preservation off are gaps only on a port whose capabilities do not declare the feature.
+- **By value.** A playback rate outside the declared range, and a setting that steers Umbra's own pipeline (`abr.*`,
+  `buffer.*`, `network.*` and the others the emulation page lists) when it is explicitly set.
+
+`umbra::pipeline::CheckUrlPlayerGap`, `CheckUrlPlayerRate` and `CheckUrlPlayerSetting` answer from the generated table
+and the declared capabilities, so a gap is never decided by the platform's name.
+
+## Limits of the path
+
+- Umbra's transport is not used. The TLS policy, CMCD, retry and proxy settings have no effect, which is why
+  `network.*` is listed as not honoured.
+- The video is presented in a platform layer. There is no texture output and no current frame.
+- Statistics are those of the snapshot. Bandwidth estimates and rendition history are absent.
+- DRM on this path is not designed here. FairPlay arrives with M9 ([ADR-0005](../adr/0005-drm-scope.md)).
+
+## Build order
+
+The contract, the fake URL player, the conformance suite, path selection, the gap policy and the emulation table are
+in place. Two parts remain on [#364](https://github.com/LuisAhumadaMartens/lux/issues/364):
+
+1. **Binding.** The playback state machine drives a `UrlPlayer` through `PlaybackControl` when the decision is the
+   URL player, with the state mapping above, and raises the gaps at the API. Its tests run against the fake URL
+   player.
+2. **Apple implementation.** `penumbra/apple` implements `UrlPlayer` with `AVPlayer` and passes
+   `UrlPlayerConformance` on a simulator and a device. It needs the Apple port of #204 and #205.
+
+AirPlay video hand-off ([#365](https://github.com/LuisAhumadaMartens/lux/issues/365)) then supplies the
+external-playback need and moves a session between the paths with `UrlPlayerConfig::start_position`.

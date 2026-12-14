@@ -12,11 +12,13 @@ add_library(umbra_pipeline STATIC
   adaptive_source.cc
   output_conditions_tracker.cc
   progressive_source.cc
+  playback_path.cc
   playback_state.cc
   playback_state_machine.cc
   sample_store.cc
   stream_configuration.cc
-  track_switch.cc)
+  track_switch.cc
+  url_player_emulation.cc)
 if(CMAKE_SYSTEM_NAME STREQUAL "Emscripten")
   set_property(SOURCE adaptive_source.cc APPEND PROPERTY
     COMPILE_OPTIONS "$<$<CONFIG:Release>:-Os>")

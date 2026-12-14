@@ -61,6 +61,8 @@ enum class ErrorCode : std::uint32_t {
   kPlayerCancelled = 8002,
   kPlayerInternal = 8003,
   kLiveBehindWindow = 8004,
+  kPlaybackPathUnavailable = 8005,
+  kUrlPlayerApiGap = 8006,
 };
 
 struct ErrorCatalogueEntry {
@@ -74,7 +76,7 @@ struct ErrorCatalogueEntry {
   std::string_view description;
 };
 
-inline constexpr std::array<ErrorCatalogueEntry, 36> kErrorCatalogue{{
+inline constexpr std::array<ErrorCatalogueEntry, 38> kErrorCatalogue{{
     {.code = ErrorCode::kNetworkTimeout,
      .name = "NetworkTimeout",
      .category = ErrorCategory::kNetwork,
@@ -364,6 +366,22 @@ inline constexpr std::array<ErrorCatalogueEntry, 36> kErrorCatalogue{{
      .media_error = 2,
      .canonical = "OutOfRange",
      .description = "Playback fell behind the live window"},
+    {.code = ErrorCode::kPlaybackPathUnavailable,
+     .name = "PlaybackPathUnavailable",
+     .category = ErrorCategory::kPlayer,
+     .severity = ErrorSeverity::kFatal,
+     .retryable = false,
+     .media_error = 4,
+     .canonical = "FailedPrecondition",
+     .description = "Requested playback path cannot play this source"},
+    {.code = ErrorCode::kUrlPlayerApiGap,
+     .name = "UrlPlayerApiGap",
+     .category = ErrorCategory::kPlayer,
+     .severity = ErrorSeverity::kDegraded,
+     .retryable = false,
+     .media_error = 4,
+     .canonical = "Unimplemented",
+     .description = "Member is not available on the URL-player path"},
 }};
 
 [[nodiscard]] constexpr const ErrorCatalogueEntry* FindError(ErrorCode code) {
