@@ -9,6 +9,7 @@
 
 #include "penumbra/protocol/clock_recovery.h"
 #include "penumbra/protocol/jitter_buffer.h"
+#include "penumbra/protocol/rtcp_receiver_report.h"
 #include "penumbra/protocol/rtp_depacketiser.h"
 
 namespace penumbra::protocol {
@@ -34,7 +35,7 @@ class RtpTrackReceiver {
 
   void OnRtp(std::span<const uint8_t> datagram, int64_t now_us);
 
-  void OnRtcp(std::span<const uint8_t> datagram);
+  void OnRtcp(std::span<const uint8_t> datagram, int64_t now_us);
 
   [[nodiscard]] std::vector<ReceivedUnit> Poll(int64_t now_us);
 
@@ -46,6 +47,9 @@ class RtpTrackReceiver {
 
   [[nodiscard]] TrackReceiverStats Stats() const;
 
+  [[nodiscard]] std::optional<RtcpReportBlock> ReceiverReportBlock(
+      int64_t now_us);
+
  private:
   void Drain(std::vector<JitterRelease> releases,
              std::vector<ReceivedUnit>& out);
@@ -55,6 +59,7 @@ class RtpTrackReceiver {
   JitterBuffer jitter_;
   std::unique_ptr<RtpDepacketiser> depacketiser_;
   RtcpClockRecovery clock_;
+  RtpReceptionStatistics reception_;
   uint64_t rtp_packets_ = 0;
   uint64_t rejected_packets_ = 0;
   uint64_t rtcp_packets_ = 0;

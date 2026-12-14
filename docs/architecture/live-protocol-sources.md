@@ -150,19 +150,43 @@ once a sender report has arrived, `wall_clock_us`. Before the first sender repor
 and `wall_clock_us` is empty. Because both tracks of a session use the same NTP clock, the provider aligns audio and
 video by subtracting a common wall-clock base once every track reports one.
 
+### Receiver reports
+
+RFC 3550 asks every receiver to send RTCP receiver reports, and some servers and cameras end a session that sends
+none. `RtpReceptionStatistics` keeps what a report block needs for one source, following the RFC's appendix A:
+
+- Sequence numbers are validated as in A.1. A new source must send two packets in order before it counts, a jump of
+  3000 or more is accepted only when the next packet confirms it, and a wrap adds a cycle to the extended highest
+  sequence number.
+- Cumulative loss is expected minus received, so duplicates can make it negative, and it is clamped to the signed
+  24 bits of the block. Fraction lost covers only the packets since the previous block.
+- Interarrival jitter is the A.8 estimator in RTP clock units, from each packet's arrival time and timestamp.
+- `LSR` is the middle 32 bits of the latest sender report's NTP time from the same source, and `DLSR` is the time since
+  it arrived, in units of 1/65536 seconds. Both are zero before the first sender report.
+
+A packet from another SSRC restarts the statistics for the new source. `RtpTrackReceiver` feeds every accepted packet
+and sender report into its statistics, and `ReceiverReportBlock` returns the block for the track, or nothing while the
+source is still on probation. `SerialiseReceiverReport` writes a compound packet: one receiver report with up to 31
+blocks, then the source description with a `CNAME` of up to 255 bytes, padded to a 32-bit boundary.
+`RtcpReceiverIntervalUs` is the RFC 3550 section 6.3 interval for a receiver: the 5 second minimum (2.5 seconds
+before the first report), stretched when 75 % of 5 % of the session bandwidth cannot carry a report from every
+receiver, then randomised between half and one and a half times and divided by `e - 3/2`. The caller passes the
+random value, so the result is deterministic in tests.
+
 ### Still open under #232
 
 - The socket provider that owns the control connection, the UDP sockets and the timers, the Umbra
   `ElementaryStream` provider that turns `ReceivedUnit`s into `EncodedSample`s and stream configurations, and the
   `network.rtsp.*` settings wiring.
-- RTCP receiver reports, RTSP 2.0, multicast `SETUP` answers, and the mediamtx integration, firewall fallback and A/V
-  offset runs against real servers.
+- Sending the receiver reports, which needs the socket provider's timers and RTCP sockets, RTSP 2.0, multicast `SETUP`
+  answers, and the mediamtx integration, firewall fallback and A/V offset runs against real servers.
 
 ## Tests
 
 `penumbra_protocol_test` covers packet parsing, every jitter-buffer rule above, the clock estimators, the RTSP
 message parser, SDP, authentication against the RFC vectors, the client state machine (UDP, interleaved TCP, fallback,
-Digest and Basic, redirects, keep-alives, errors), the depacketisers and the track receiver, and a seeded
+Digest and Basic, redirects, keep-alives, errors), the depacketisers, the track receiver, the receiver report
+statistics, layout and interval, and a seeded
 simulation of 20 000 packets with 5 % loss, jitter, late bursts, duplicates and a sequence wrap. The simulation checks
 that output is strictly ordered, that each `lost_before` equals the gap, and that the counters add up. The
 `rtsp_message_fuzzer` target covers the RTSP parser, SDP, authentication challenges and the client, and
