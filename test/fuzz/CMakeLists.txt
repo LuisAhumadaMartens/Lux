@@ -247,6 +247,12 @@ lux_add_fuzz_target(
   LIBRARIES umbra::manifest)
 
 lux_add_fuzz_target(
+  NAME hls_delta_playlist_fuzzer
+  SOURCES hls_delta_playlist_fuzzer/hls_delta_playlist_fuzzer.cc
+  CORPUS hls_delta_playlist_fuzzer/corpus
+  LIBRARIES umbra::manifest)
+
+lux_add_fuzz_target(
   NAME hls_playlist_update_fuzzer
   SOURCES hls_playlist_update_fuzzer/hls_playlist_update_fuzzer.cc
   CORPUS hls_playlist_update_fuzzer/corpus

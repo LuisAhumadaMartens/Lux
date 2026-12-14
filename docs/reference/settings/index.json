@@ -33,6 +33,21 @@
       "type": "duration",
       "url": "reference/settings/abr/#abr.estimator.slow_half_life_ms"
     },
+    "abr.ll.burst_gap_ms": {
+      "default": 100,
+      "type": "duration",
+      "url": "reference/settings/abr/#abr.ll.burst_gap_ms"
+    },
+    "abr.ll.estimator": {
+      "default": "auto",
+      "type": "enum",
+      "url": "reference/settings/abr/#abr.ll.estimator"
+    },
+    "abr.ll.min_burst_bytes": {
+      "default": 4096,
+      "type": "byte_size",
+      "url": "reference/settings/abr/#abr.ll.min_burst_bytes"
+    },
     "abr.max_bitrate_bps": {
       "default": 0,
       "type": "integer",
@@ -278,6 +293,11 @@
       "type": "integer",
       "url": "reference/settings/dash/#dash.live.start_delay_ms"
     },
+    "dash.ll.use_service_description": {
+      "default": true,
+      "type": "boolean",
+      "url": "reference/settings/dash/#dash.ll.use_service_description"
+    },
     "dash.mpd.max_bytes": {
       "default": 16777216,
       "type": "byte_size",
@@ -472,6 +492,21 @@
       "default": -1,
       "type": "integer",
       "url": "reference/settings/hls/#hls.live.start_offset_ms"
+    },
+    "hls.ll.blocking_reload": {
+      "default": true,
+      "type": "boolean",
+      "url": "reference/settings/hls/#hls.ll.blocking_reload"
+    },
+    "hls.ll.blocking_reload_timeout_factor": {
+      "default": 4.0,
+      "type": "double",
+      "url": "reference/settings/hls/#hls.ll.blocking_reload_timeout_factor"
+    },
+    "hls.ll.delta_updates": {
+      "default": true,
+      "type": "boolean",
+      "url": "reference/settings/hls/#hls.ll.delta_updates"
     },
     "hls.parser.strict": {
       "default": false,

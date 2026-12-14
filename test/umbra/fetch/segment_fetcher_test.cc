@@ -2107,6 +2107,126 @@ TEST(SegmentFetcherTest, TheMediaSlotIsNotHeldWithoutATimingSink) {
               ElementsAre(0, 1, 2));
 }
 
+penumbra::test::HttpScript ChunkScript(
+    const std::vector<std::pair<size_t, absl::Duration>>& chunks) {
+  penumbra::test::HttpScript script;
+  script.request_start = absl::ZeroDuration();
+  script.response_start = absl::ZeroDuration();
+  for (const auto& [bytes, arrival] : chunks) {
+    penumbra::HttpChunk chunk;
+    chunk.data = penumbra::SharedBytes::Adopt(std::vector<uint8_t>(bytes, 1));
+    chunk.arrival_time = arrival;
+    script.chunks.push_back(std::move(chunk));
+  }
+  script.completion = chunks.back().second;
+  return script;
+}
+
+std::vector<std::pair<size_t, absl::Duration>> EncoderPacedChunks() {
+  return {{20000, absl::Milliseconds(1000)}, {20000, absl::Milliseconds(1010)},
+          {20000, absl::Milliseconds(1020)}, {20000, absl::Milliseconds(1030)},
+          {20000, absl::Milliseconds(1530)}, {20000, absl::Milliseconds(1540)},
+          {20000, absl::Milliseconds(1550)}, {20000, absl::Milliseconds(1560)}};
+}
+
+std::vector<std::pair<size_t, absl::Duration>> BackToBackChunks() {
+  return {{20000, absl::Milliseconds(1000)},
+          {20000, absl::Milliseconds(1010)},
+          {20000, absl::Milliseconds(1020)},
+          {20000, absl::Milliseconds(1030)}};
+}
+
+TransferSample RunMediaTransfer(
+    const std::vector<std::pair<size_t, absl::Duration>>& chunks,
+    FetchConfig config, bool coarse_timing = false,
+    size_t expected_samples = 1) {
+  Fixture fixture;
+  penumbra::test::HttpScript script = ChunkScript(chunks);
+  script.coarse_timing = coarse_timing;
+  EXPECT_TRUE(fixture.transport->SetScript(std::move(script)).ok());
+  config.link_min_sample_bytes = 1;
+  fixture.Create(config);
+  fixture.Select(StreamKind::kVideo,
+                 MakeTrack("v1", StreamKind::kVideo,
+                           MakeIndex(IndexOptions().Count(1).NoInit())));
+  fixture.Run([&] { fixture.transport->Pump(); });
+  EXPECT_THAT(fixture.timing->samples, SizeIs(expected_samples));
+  return expected_samples == 0 ? TransferSample{}
+                               : fixture.timing->samples.front();
+}
+
+TEST(SegmentFetcherTest, AnEncoderPacedResponseIsMeasuredOverItsBursts) {
+  const TransferSample sample = RunMediaTransfer(EncoderPacedChunks(), {});
+  EXPECT_EQ(sample.request_class, penumbra::RequestClass::kMedia);
+  EXPECT_EQ(sample.bytes, 120000U);
+  EXPECT_EQ(sample.transfer_time, absl::Milliseconds(60));
+  EXPECT_EQ(sample.time_to_first_byte, absl::ZeroDuration());
+  EXPECT_FALSE(sample.coarse_timing);
+}
+
+TEST(SegmentFetcherTest, TheRequestModeKeepsTheWholeBusyTime) {
+  FetchConfig config;
+  config.chunk_measurement = ChunkMeasurement::kRequest;
+  const TransferSample sample = RunMediaTransfer(EncoderPacedChunks(), config);
+  EXPECT_EQ(sample.bytes, 160000U);
+  EXPECT_GE(sample.transfer_time, absl::Milliseconds(560));
+}
+
+TEST(SegmentFetcherTest, AResponseWithoutIdleGapsIsMeasuredAsOneRequestInAuto) {
+  const TransferSample sample = RunMediaTransfer(BackToBackChunks(), {});
+  EXPECT_EQ(sample.bytes, 80000U);
+}
+
+TEST(SegmentFetcherTest, TheBurstModeDropsTheFirstChunkOfAnyResponse) {
+  FetchConfig config;
+  config.chunk_measurement = ChunkMeasurement::kChunkBurst;
+  const TransferSample sample = RunMediaTransfer(BackToBackChunks(), config);
+  EXPECT_EQ(sample.bytes, 60000U);
+  EXPECT_EQ(sample.transfer_time, absl::Milliseconds(30));
+}
+
+TEST(SegmentFetcherTest, AGapWithinTheConfiguredLimitKeepsOneBurst) {
+  FetchConfig config;
+  config.chunk_measurement = ChunkMeasurement::kChunkBurst;
+  config.chunk_burst_gap = absl::Milliseconds(600);
+  const TransferSample sample = RunMediaTransfer(EncoderPacedChunks(), config);
+  EXPECT_EQ(sample.bytes, 140000U);
+  EXPECT_EQ(sample.transfer_time, absl::Milliseconds(560));
+}
+
+TEST(SegmentFetcherTest, AutoTreatsGapsWithinTheLimitAsOneRequest) {
+  FetchConfig config;
+  config.chunk_burst_gap = absl::Milliseconds(600);
+  const TransferSample sample = RunMediaTransfer(EncoderPacedChunks(), config);
+  EXPECT_EQ(sample.bytes, 160000U);
+}
+
+TEST(SegmentFetcherTest, BurstsSmallerThanTheMinimumGiveNoSample) {
+  FetchConfig config;
+  config.chunk_min_burst_bytes = 70000;
+  RunMediaTransfer(EncoderPacedChunks(), config, false, 0);
+}
+
+TEST(SegmentFetcherTest, CoarseTimingFallsBackToTheWholeRequest) {
+  FetchConfig config;
+  config.chunk_measurement = ChunkMeasurement::kChunkBurst;
+  const TransferSample sample =
+      RunMediaTransfer(EncoderPacedChunks(), config, true);
+  EXPECT_EQ(sample.bytes, 160000U);
+  EXPECT_TRUE(sample.coarse_timing);
+}
+
+TEST(SegmentFetcherTest, AFetchConfigNeedsAPositiveBurstSize) {
+  FetchConfig config;
+  config.chunk_min_burst_bytes = 0;
+  EXPECT_FALSE(ValidateFetchConfig(config).ok());
+  config = {};
+  config.chunk_burst_gap = absl::ZeroDuration();
+  EXPECT_FALSE(ValidateFetchConfig(config).ok());
+  config.chunk_burst_gap = absl::InfiniteDuration();
+  EXPECT_FALSE(ValidateFetchConfig(config).ok());
+}
+
 TEST(SegmentFetcherTest, AnIndexRequestGivesNoSample) {
   Fixture fixture;
   fixture.transport->SetSerialTimeline(true);
