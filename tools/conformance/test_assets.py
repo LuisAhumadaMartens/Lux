@@ -394,6 +394,43 @@ class GeneratedTest(unittest.TestCase):
             fetcher.fetch(self.entry)
         self.assertTrue(path.is_file())
 
+    def test_encrypted_clips_must_decode_with_the_manifest_key(self):
+        key = "3b8cd2fa1e7c4d0a9f6b5e2c8a1d7f40"
+        self.entry["drm"] = {"key_system": "org.w3.clearkey", "scheme": "cenc",
+                             "keys": [{"kid": "1f2e3d4c5b6a79881f2e3d4c5b6a7988", "key": key}]}
+        commands = []
+        decodes = True
+        original = self.run_command
+
+        def run(command, **options):
+            if command[0] == "ffmpeg":
+                commands.append(command)
+                return subprocess.CompletedProcess(command, 0 if decodes else 69, "", "")
+            return original(command, **options)
+        self.run_command = run
+        path, _ = self.fetcher().fetch(self.entry)
+        self.assertEqual(commands[0][commands[0].index("-decryption_key") + 1], key)
+        self.assertIn("-xerror", commands[0])
+        path.unlink()
+        decodes = False
+        with self.assertRaisesRegex(assets.AssetError, "does not decode with the key"):
+            self.fetcher().fetch(self.entry)
+
+    def test_only_single_key_cenc_mp4_clips_are_decrypted(self):
+        keys = [{"kid": "1f2e3d4c5b6a79881f2e3d4c5b6a7988",
+                 "key": "3b8cd2fa1e7c4d0a9f6b5e2c8a1d7f40"}]
+        entry = {"container": "mp4",
+                 "drm": {"key_system": "org.w3.clearkey", "scheme": "cenc", "keys": keys}}
+        self.assertEqual(assets.decryption_key(entry), keys[0]["key"])
+        self.assertIsNone(assets.decryption_key({"container": "mp4"}))
+        self.assertIsNone(assets.decryption_key(dict(entry, container="hls")))
+        self.assertIsNone(assets.decryption_key(
+            dict(entry, drm=dict(entry["drm"], scheme="cbcs"))))
+        self.assertIsNone(assets.decryption_key(
+            dict(entry, drm=dict(entry["drm"], keys=keys * 2))))
+        self.assertIsNone(assets.decryption_key(
+            {"container": "mp4", "drm": {"key_system": "org.w3.clearkey", "scheme": "cenc"}}))
+
     def test_output_that_does_not_match_the_manifest_is_rejected(self):
         self.probe["streams"][0].update(level=31, nb_read_packets="299")
         with self.assertRaisesRegex(assets.AssetError, "level does not match.*frames 300 != 299"):

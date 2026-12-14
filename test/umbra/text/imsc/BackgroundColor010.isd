@@ -1,0 +1,93 @@
+at 0.000000
+paragraph "" h ltr
+align start
+text --- ff000000 bg ffffffff "#FFFFFF"
+at 1.000000
+paragraph "" h ltr
+align start
+text --- bg 7fffffff "#FFFFFF7F"
+at 2.000000
+paragraph "" h ltr
+align start
+text --- bg ffff80ff "rgb(255,128,255)"
+at 3.000000
+paragraph "" h ltr
+align start
+text --- bg 3f80ffff "rgba(128,255,255,63)"
+at 4.000000
+paragraph "" h ltr
+align start
+text --- "transparent"
+at 5.000000
+paragraph "" h ltr
+align start
+text --- bg ff000000 "black"
+at 6.000000
+paragraph "" h ltr
+align start
+text --- bg ffc0c0c0 "silver"
+at 7.000000
+paragraph "" h ltr
+align start
+text --- bg ff808080 "gray"
+at 8.000000
+paragraph "" h ltr
+align start
+text --- ff000000 bg ffffffff "white"
+at 9.000000
+paragraph "" h ltr
+align start
+text --- bg ff800000 "maroon"
+at 10.000000
+paragraph "" h ltr
+align start
+text --- bg ffff0000 "red"
+at 11.000000
+paragraph "" h ltr
+align start
+text --- bg ff800080 "purple"
+at 12.000000
+paragraph "" h ltr
+align start
+text --- bg ffff00ff "fuchsia"
+at 13.000000
+paragraph "" h ltr
+align start
+text --- bg ffff00ff "magenta"
+at 14.000000
+paragraph "" h ltr
+align start
+text --- bg ff008000 "green"
+at 15.000000
+paragraph "" h ltr
+align start
+text --- bg ff00ff00 "lime"
+at 16.000000
+paragraph "" h ltr
+align start
+text --- bg ff808000 "olive"
+at 17.000000
+paragraph "" h ltr
+align start
+text --- bg ffffff00 "yellow"
+at 18.000000
+paragraph "" h ltr
+align start
+text --- bg ff000080 "navy"
+at 19.000000
+paragraph "" h ltr
+align start
+text --- bg ff0000ff "blue"
+at 20.000000
+paragraph "" h ltr
+align start
+text --- bg ff008080 "teal"
+at 21.000000
+paragraph "" h ltr
+align start
+text --- bg ff00ffff "aqua"
+at 22.000000
+paragraph "" h ltr
+align start
+text --- bg ff00ffff "cyan"
+at 23.000000

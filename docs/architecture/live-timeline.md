@@ -10,13 +10,17 @@ timeline from a presentation, and the policy from the settings, are in `umbra/pi
 
 ## The value
 
-`LiveTimeline` has five fields, all on the media timeline that `currentTime` uses.
+`LiveTimeline` has nine fields, all on the media timeline that `currentTime` uses.
 
 | Field | Meaning |
 |---|---|
 | `window_start` | The earliest position whose media can still be fetched |
 | `edge` | The end of the last available segment |
 | `target_latency` | The distance from the edge that the join and the seek to live use |
+| `min_latency` | The latency below which the controller slows down, resolved with the target |
+| `max_latency` | The latency above which the controller seeks to live |
+| `min_rate` | The lowest catch-up rate, from the settings and the manifest |
+| `max_rate` | The highest catch-up rate, from the settings and the manifest |
 | `edge_step` | The longest interval by which the edge advances at once |
 | `segment_duration` | The target duration of a whole segment |
 
@@ -45,8 +49,9 @@ A timeline equal to the last published one is not sent again.
 `ResolveLiveLatencyConfig`, so the precedence is the one of the [latency controller](live-latency.md): the
 `live.target_latency_ms` setting when it differs from its default, the manifest (`ServiceDescription`, `HOLD-BACK`,
 `suggestedPresentationDelay`), three segment durations, then the schema default. A configured latency band that is
-out of order makes the resolver fail, and the timeline then uses the manifest value. Low-latency mode is not passed
-yet, so `PART-HOLD-BACK` is ignored until #222.
+out of order makes the resolver fail, and the timeline then uses the manifest value. The HLS builder passes
+low-latency mode when `DecideHlsLowLatency` accepts the playlist, so an LL-HLS playlist targets `PART-HOLD-BACK`
+instead of `HOLD-BACK`; see [HLS low-latency mode](hls-delivery-directives.md#low-latency-mode).
 
 ### The join
 
@@ -120,6 +125,18 @@ The recovery seek runs inside the source's callback, as the seek that follows a 
 changes, so an element-backed port keeps its live seekable range current
 ([seek generations](seek-generations.md)).
 
+## Latency control
+
+The machine feeds the [live latency controller](live-latency.md) from the timeline, so the target, the latency band
+and the rate band come from the same resolution as the join. The `timeupdate` timer takes one sample per tick while
+the element is playing at normal speed and following the live edge. A decision to seek runs the same seek as
+`SeekToLive()`. A decision to change the rate multiplies the rate of the app, which stays visible as `playbackRate`;
+`PlaybackStateMachine::GetLiveCatchUpRate` reports the multiplier.
+
+The machine follows the live edge from the join. It stops following when the app seeks, pauses or changes
+`playbackRate`, so a viewer who rewinds into the DVR window is never pulled back. It follows again after
+`SeekToLive()`, and when a playing element is back within the live-edge allowance.
+
 ## Public API
 
 `Player::SeekToLive()`, `is_at_live_edge()`, `live_latency()`, `target_latency()` and `LiveEdgeChangeEvent` are thin
@@ -137,6 +154,9 @@ the shared UI do not expose them yet.
   timeline against a simulated livesim2 stream with a 60-second `timeShiftBufferDepth` and device clocks that are 30
   seconds wrong, and the `device` clock source.
 - `DashUtcTimingTest` covers the clock source choices.
+- `LiveCatchUpTest` in the same file covers the wiring of the controller: the rate band, the seek beyond the maximum
+  latency and its cooldown, the app seeking, pausing and changing the rate, a refusing port, a rebuffer and the end
+  of a live presentation.
 - `PlayerTest` covers the public members, the event and the settings.
 
 Runs against a real livesim2 and a local mediamtx stream are not part of these tests.

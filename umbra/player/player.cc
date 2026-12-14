@@ -34,6 +34,7 @@
 #include "penumbra/interface/task_runner.h"
 #include "umbra/base/error_catalogue.h"
 #include "umbra/base/error_detail.h"
+#include "umbra/base/tick_clock.h"
 #include "umbra/drm/clear_key.h"
 #include "umbra/observability/evidence_format.h"
 #include "umbra/observability/evidence_log.h"
@@ -1255,6 +1256,7 @@ class Player::Impl {
       const PlayerOptions& options, const Settings& settings,
       std::size_t fetch_batch_samples) {
     pipeline::PlaybackStateMachine::Config config;
+    config.clock = &base::GetDefaultTickClock();
     if (fetch_batch_samples != 0) {
       config.fetch_batch_samples = fetch_batch_samples;
     }

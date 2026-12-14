@@ -51,6 +51,18 @@ since = "0.1.0"
 description = "Allows failover when a live media playlist remains unchanged for at least 1.5 target durations. The default is true."
 
 [[settings]]
+key = "hls.ll.enabled"
+type = "boolean"
+default = true
+unit = ""
+platforms = ["linux", "macos", "windows", "android", "google_tv", "ios", "ipados", "tvos", "web"]
+audience = "integrator"
+stability = "experimental"
+apply = "next_load"
+since = "0.1.0"
+description = "Plays a low-latency HLS playlist at the latency its server asks for: a target of PART-HOLD-BACK, and blocking reloads when hls.ll.blocking_reload is on. When false, the player treats the playlist as a regular live playlist and targets HOLD-BACK. A playlist that fails the server profile check is also played at regular latency. The default is true."
+
+[[settings]]
 key = "hls.ll.blocking_reload"
 type = "boolean"
 default = true

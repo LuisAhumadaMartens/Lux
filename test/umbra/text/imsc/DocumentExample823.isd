@@ -1,9 +1,9 @@
 at 0.000000
 paragraph "" h ltr
 align center
-text --- "In spring, when woods are "
-text --- ff008000 "getting green"
-text --- ","
+text --- bg ff000000 "In spring, when woods are "
+text --- ff008000 bg ff000000 "getting green"
+text --- bg ff000000 ","
 break
-text --- "I'll try and tell you what I mean."
+text --- bg ff000000 "I'll try and tell you what I mean."
 at 10.000000

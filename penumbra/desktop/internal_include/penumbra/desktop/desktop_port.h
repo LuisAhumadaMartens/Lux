@@ -10,6 +10,7 @@
 
 #include "absl/status/statusor.h"
 #include "penumbra/desktop/desktop_window_control.h"
+#include "penumbra/desktop/video/overlay_frame.h"
 #include "penumbra/desktop/video/presenter_selection.h"
 #include "penumbra/desktop/video/surface_path.h"
 #include "penumbra/interface/components.h"
@@ -37,6 +38,7 @@ struct DesktopPortOptions {
   PresenterPreference presenter_preference = PresenterPreference::kAuto;
   DisplayBox headless_display = DisplayBox{};
   std::shared_ptr<AvSyncCapture> av_sync_capture;
+  std::shared_ptr<OverlaySource> av_sync_overlay;
   std::string audio_output_device;
   int32_t video_threads = 0;
   bool av1_apply_film_grain = true;
@@ -55,6 +57,8 @@ struct DesktopPortOptions {
   int64_t udp_receive_buffer_bytes = 2097152;
   int64_t udp_jitter_buffer_ms = 200;
   int64_t rtmp_connect_timeout_ms = 10000;
+  int64_t rtsp_connect_timeout_ms = 10000;
+  int64_t rtsp_jitter_buffer_ms = 200;
   BufferBudgets buffer_budgets;
   std::optional<std::string> ca_bundle_path;
   std::function<absl::StatusOr<std::unique_ptr<AudioSink>>()>

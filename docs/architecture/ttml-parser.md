@@ -80,6 +80,16 @@ listed names (a generic expands to up to four), drops entries that are empty, lo
 control characters, and ignores a value whose list is empty or longer than 512 bytes, so the inherited family stays in
 effect. A run with no authored family leaves `font_family` empty, so the player's caption font applies. Viewer
 preferences override the authored family. The desktop caption renderer does not yet apply run families.
+[`tts:backgroundColor`](https://www.w3.org/TR/ttml1/#style-attribute-backgroundColor) is not inherited, so each content element
+paints its own background, and the parser flattens the chain into one colour per run. A run's `background_argb` is the
+background of its span, composited source-over on the backgrounds of its enclosing spans, paragraph, division and body, using
+the same colour syntax as `tts:color` and the same style precedence. `has_background_color` is set when any element in that
+chain specified a background, including an explicit `transparent`; a run with no authored background stays unset so the
+player keeps its legibility scrim. Region backgrounds and `tts:showBackground` are not applied because the cue model has no
+region rectangle, and block backgrounds are painted behind the text of each run rather than as one box across the region.
+The web caption layer sets the run's `background-color` from the `background` field and the desktop renderer fills each
+run's line box. In both, an authored background replaces the default scrim, and the viewer's background colour or opacity
+preference takes precedence over it. The desktop renderer keeps the scrim when only some runs of a cue carry a background.
 Paragraph direction also resolves inline and referenced `ltr` and `rtl` values with the same precedence and
 inherits from content ancestors. Without a direction on the content, the paragraph uses its region's direction.
 A region with `rltb` or `rl` writing mode defaults to right-to-left. Other nonempty direction values fall back to
@@ -179,17 +189,17 @@ The native text tests compare the cue timeline with projected intermediate synch
 [imscJS 1.1.5](https://github.com/sandflow/imscJS/tree/1.1.5). Each snapshot records active paragraphs
 grouped by region ID, with their order within each region, orientation, direction, alignment, nonzero region
 origins and inline extents in root-relative percentages, line breaks, text, bold, italic, underline,
-foreground colour, and a font family other than the default.
+foreground colour, composited background colour, and a font family other than the default.
 Both projections merge adjacent text runs with equal styling and record each change in the resulting structure.
 The projection removes spaces at the end of a line and prints times to six decimal places.
 The tests cover frame and duration timing, `par` and `seq` containment, timed spans, overlapping paragraphs, style
 resets, explicit line breaks, horizontal and vertical writing modes supplied by region child styles,
 pixel and percentage origins and extents, timed region activation, paragraph display suppression, foreground
-colour syntax and inheritance, font family lists and generic families, paragraph alignment, text visibility, and resets of inherited region font styles.
+colour syntax and inheritance, background colours on spans, paragraphs, divisions and the body, font family lists and generic families, paragraph alignment, text visibility, and resets of inherited region font styles.
 
 The upstream inputs under `test/umbra/text/imsc` are
 [W3C IMSC1 vectors](https://github.com/w3c/imsc-tests/tree/b7f88fee6a181126931a254408440f38d8985224/imsc1/ttml)
-from the `br`, `color`, `direction`, `display`, `div`, `document`, `extent`, `fontFamily`, `fontStyle`, `fontWeight`, `misc`,
+from the `backgroundColor`, `br`, `color`, `direction`, `display`, `div`, `document`, `extent`, `fontFamily`, `fontStyle`, `fontWeight`, `misc`,
 `origin`, `p`, `region`, `space`, `span`, `structure`, `styling`, `textAlign`, `textDecoration`, `timing`, `tt`,
 `visibility` and `writingMode` directories. The adjacent W3C licence and original notices accompany the fixtures. The vectors whose
 headers carry Apache 2.0 notices keep them. The

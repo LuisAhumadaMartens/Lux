@@ -124,14 +124,52 @@ only at `INDEPENDENT=YES` part boundaries needs part fetching, which belongs to
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `hls.ll.blocking_reload` | `true` | Use blocking reload when the server advertises it. |
+| `hls.ll.enabled` | `true` | Play a low-latency playlist at its `PART-HOLD-BACK` latency. When false, or when the server fails the profile check, the playlist plays at regular latency. |
+| `hls.ll.blocking_reload` | `true` | Use blocking reload when the server advertises it. Requires `hls.ll.enabled`. |
 | `hls.ll.delta_updates` | `true` | Ask for delta updates when the server advertises them. |
 | `hls.ll.blocking_reload_timeout_factor` | `4.0` | Client timeout of a blocking request in target durations, from 1.0 to 6.0. |
 | `hls.ll.use_rendition_reports` | `true` | Start a newly selected playlist with a directed blocking reload built from a rendition report. |
 
+## Low-latency mode
+
+`DecideHlsLowLatency` in `umbra/manifest/hls_low_latency.h` decides whether a
+live HLS presentation plays in low-latency mode. The live timeline builder asks
+it on every refresh, and `AdaptiveSource` asks it to log the reason.
+
+A playlist without `EXT-X-PART-INF` is a regular live playlist. It gets no
+reason, because nothing was refused. For a playlist with `EXT-X-PART-INF` the
+decision follows these rules in order.
+
+1. `hls.ll.enabled` false: regular latency, reason `hls.ll.enabled is false`.
+2. No `PART-HOLD-BACK`, or one shorter than two `PART-TARGET` durations, which
+   the playlist rules forbid: regular latency.
+3. A `PART-HOLD-BACK` of at least two target durations is low-latency mode.
+   The client is not closer to the live edge than a regular client would be, so
+   it needs no profile.
+4. A closer `PART-HOLD-BACK` needs the server profile. The playlist must carry
+   `CAN-BLOCK-RELOAD=YES` and at least one `EXT-X-PROGRAM-DATE-TIME`. If either is
+   missing the player stays at regular latency and logs the reason at info level
+   in the manifest category, once per change.
+
+Low-latency mode makes the timeline target `PART-HOLD-BACK`, and it keeps
+blocking reloads on. When it is refused the target is `HOLD-BACK` (or three
+target durations) and blocking reloads follow `hls.ll.enabled` alone.
+
+The profile also asks for HTTP/2 or HTTP/3. The port contract does not report
+the protocol version of a response, so Umbra cannot check it yet and does not
+treat its absence as a failure.
+
+## Preload hints
+
+The parser keeps the first `EXT-X-PRELOAD-HINT` of type `PART` and the first of
+type `MAP` as `HlsPresentationExtension::part_preload_hint` and
+`map_preload_hint`. Hints of any other type, and later hints of a known type,
+are ignored. A `BYTERANGE-START` without `BYTERANGE-LENGTH` is an open-ended
+range. A zero or negative value is a parse error.
+
 ## Not yet covered
 
-Part and preload-hint scheduling, the Appendix B.1 server profile check and
-live-edge positioning belong to #222 and #218. The refresher requests a blocking
-reload as soon as the previous reply arrives, but nothing fetches a part before
-its parent segment is complete.
+Nothing fetches a part, or a preload hint, before its parent segment is
+complete, and the setting `hls.ll.preload_hints` is not defined yet. That
+is the rest of #222. It needs a design for how parts reach the segment fetcher,
+and a port contract field for the response protocol version.
