@@ -1,0 +1,10 @@
+add_executable(penumbra_protocol_test
+  clock_recovery_test.cc
+  jitter_buffer_test.cc
+  rtp_packet_test.cc)
+target_link_libraries(penumbra_protocol_test PRIVATE
+  penumbra::protocol
+  GTest::gtest_main)
+lux_target_options(penumbra_protocol_test)
+gtest_discover_tests(penumbra_protocol_test
+  TEST_PREFIX "penumbra_protocol_test.")

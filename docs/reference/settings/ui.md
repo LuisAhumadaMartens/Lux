@@ -2,7 +2,7 @@
 
 > **Generated file. Do not edit.** This page is generated from `settings/schema/*.toml` by `tools/settings/generate.py`. Change the schema and run `python3 tools/settings/generate.py`; hand edits are overwritten and fail the drift check.
 
-14 settings in the `ui` namespace. See the [settings reference index](README.md).
+15 settings in the `ui` namespace. See the [settings reference index](README.md).
 
 <a id="ui.controls.auto_hide_ms"></a>
 
@@ -162,6 +162,22 @@ Whether the web player handles its single-key shortcuts for playback, seeking, v
 | Platforms | Web |
 | Mutability | Live |
 | Audience | End user |
+| Stability | Experimental |
+| Since | 0.1.0 |
+
+<a id="ui.now_playing.enabled"></a>
+
+## `ui.now_playing.enabled`
+
+Publishes the title, position and rate to the system Now Playing surface and handles its remote commands where the platform has one.
+
+| Field | Value |
+|-------|-------|
+| Type | `boolean` |
+| Default | `true` |
+| Platforms | Android, iOS, iPadOS, macOS, tvOS |
+| Mutability | Live |
+| Audience | Integrator |
 | Stability | Experimental |
 | Since | 0.1.0 |
 
