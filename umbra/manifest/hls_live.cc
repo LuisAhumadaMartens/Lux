@@ -665,6 +665,12 @@ class HlsMediaPlaylistRefresher::Impl final
         PostReloadInFull(std::move(delivery_));
         return false;
       }
+      if (delivered->text.size() > max_bytes_ &&
+          delivered->kind == HlsPlaylistKind::kDeltaMerged) {
+        delivery_.ForceFullReload();
+        PostReloadInFull(std::move(delivery_));
+        return false;
+      }
       if (delivered->text.size() > max_bytes_) {
         PostFailure(InvalidManifest(
             "refreshed HLS media playlist exceeds configured byte limit"));
@@ -888,6 +894,7 @@ class HlsMediaPlaylistRefresher::Impl final
       }
     }
     jobs_ = std::move(next);
+    ++jobs_epoch_;
   }
 
   void Schedule() {
@@ -970,8 +977,10 @@ class HlsMediaPlaylistRefresher::Impl final
     request_active_ = std::make_shared<std::atomic_bool>(true);
     penumbra::HttpRequest request;
     request.method = penumbra::HttpMethod::kGet;
-    const HlsReloadRequest reload =
-        jobs_[index].delivery.NextRequest(jobs_[index].uri, clock_->NowTicks());
+    const base::TimeTicks now = clock_->NowTicks();
+    const std::optional<base::TimeTicks> other_due = EarliestOtherDue(index);
+    const HlsReloadRequest reload = jobs_[index].delivery.NextRequest(
+        jobs_[index].uri, now, !other_due.has_value() || *other_due > now);
     request.url = reload.uri;
     request.request_class = penumbra::RequestClass::kManifest;
     request.priority = penumbra::RequestPriority::kHigh;
@@ -1013,7 +1022,17 @@ class HlsMediaPlaylistRefresher::Impl final
       return;
     }
     handle_ = std::move(*started);
-    if (reload.timeout.has_value()) {
+    if (reload.blocking && other_due.has_value() &&
+        (!reload.timeout.has_value() || *other_due - now < *reload.timeout)) {
+      const std::weak_ptr<Impl> weak = weak_from_this();
+      config_.runner->PostDelayedTask(
+          [weak, request_generation] {
+            if (const std::shared_ptr<Impl> owner = weak.lock()) {
+              owner->YieldBlockingRequest(request_generation);
+            }
+          },
+          *other_due - now);
+    } else if (reload.timeout.has_value()) {
       const std::weak_ptr<Impl> weak = weak_from_this();
       config_.runner->PostDelayedTask(
           [weak, request_generation] {
@@ -1023,6 +1042,31 @@ class HlsMediaPlaylistRefresher::Impl final
           },
           *reload.timeout);
     }
+  }
+
+  [[nodiscard]] std::optional<base::TimeTicks> EarliestOtherDue(
+      std::size_t index) const {
+    std::optional<base::TimeTicks> earliest;
+    for (std::size_t other = 0; other < jobs_.size(); ++other) {
+      if (other == index || jobs_[other].ended) {
+        continue;
+      }
+      if (!earliest.has_value() || jobs_[other].due < *earliest) {
+        earliest = jobs_[other].due;
+      }
+    }
+    return earliest;
+  }
+
+  void YieldBlockingRequest(std::uint64_t request_generation) {
+    if (stopped_ || request_generation != generation_ ||
+        !active_job_.has_value()) {
+      return;
+    }
+    const std::size_t index = *active_job_;
+    ReleaseRequest();
+    jobs_[index].due = clock_->NowTicks();
+    Schedule();
   }
 
   void BlockingTimedOut(std::uint64_t request_generation) {
@@ -1079,6 +1123,8 @@ class HlsMediaPlaylistRefresher::Impl final
     HlsReloadFailure plan;
     if (http_status > 0) {
       plan = jobs_[index].delivery.OnHttpFailure(http_status);
+    } else if (!IsInvalidManifestStatus(status)) {
+      jobs_[index].delivery.OnTransportFailure();
     }
     if (plan.action == HlsReloadFailureAction::kResync) {
       jobs_[index].due = clock_->NowTicks();
@@ -1087,10 +1133,13 @@ class HlsMediaPlaylistRefresher::Impl final
     }
     const bool fatal = IsInvalidManifestStatus(status);
     const Job& job = jobs_[index];
-    jobs_[index].due =
+    const base::TimeTicks planned_due =
         clock_->NowTicks() + (plan.action == HlsReloadFailureAction::kNone
                                   ? absl::Seconds(1)
                                   : plan.delay);
+    jobs_[index].due = planned_due;
+    const std::uint64_t jobs_epoch = jobs_epoch_;
+    const std::string failed_uri = job.uri;
     dispatching_failure_ = true;
     config_.on_update(
         HlsMediaPlaylistRefreshUpdate{.presentation = presentation_,
@@ -1102,6 +1151,14 @@ class HlsMediaPlaylistRefresher::Impl final
                                       .playlist_uri = job.uri,
                                       .response_headers = std::move(headers)});
     dispatching_failure_ = false;
+    if (plan.action == HlsReloadFailureAction::kRetryWithBackoff &&
+        jobs_epoch == jobs_epoch_) {
+      for (Job& retried : jobs_) {
+        if (retried.uri == failed_uri && retried.due < planned_due) {
+          retried.due = planned_due;
+        }
+      }
+    }
     if (fatal) {
       Stop();
     } else {
@@ -1191,6 +1248,7 @@ class HlsMediaPlaylistRefresher::Impl final
   std::shared_ptr<std::atomic_bool> request_active_;
   std::optional<std::size_t> active_job_;
   std::uint64_t generation_ = 0;
+  std::uint64_t jobs_epoch_ = 0;
   std::uint64_t response_serial_ = 0;
   std::uint64_t conflict_serial_ = 0;
   bool conflict_open_ = false;

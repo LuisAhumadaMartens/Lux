@@ -126,6 +126,8 @@ struct PresenterCapabilities {
   DisplayRateMatchPlan rate_match;
   bool rate_match_effective = false;
   bool variable_refresh = false;
+  bool hdr10_output = false;
+  bool extended_linear_output = false;
   std::vector<PixelFormat> cpu_formats;
 };
 

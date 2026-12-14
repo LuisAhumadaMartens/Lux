@@ -20,6 +20,7 @@
 #include "penumbra/desktop/video/gpu_presenter.h"
 #include "penumbra/desktop/video/overlay_frame.h"
 #include "penumbra/desktop/video/shader_blobs.h"
+#include "penumbra/desktop/video/tone_mapping.h"
 #include "penumbra/desktop/video/video_geometry.h"
 
 namespace penumbra::desktop {
@@ -29,6 +30,8 @@ constexpr std::size_t kMinimumVertexBytes = 65536;
 constexpr std::size_t kTransferAlignment = 16;
 constexpr SDL_GPUTextureFormat kAtlasFormat = SDL_GPU_TEXTUREFORMAT_R8_UNORM;
 constexpr Uint32 kFragmentSamplerCount = 2;
+constexpr float kHdr10Encoding = 1.0F;
+constexpr float kExtendedLinearEncoding = 2.0F;
 constexpr std::size_t kGlyphSlot = 0;
 constexpr std::size_t kIconSlot = 1;
 constexpr std::size_t kVertexFloats = 19;
@@ -119,7 +122,7 @@ absl::Status GpuOverlayRenderer::EnsureShadersAndSampler() {
   }
   absl::StatusOr<ShaderPtr> fragment =
       make(UiFragmentShader(), SDL_GPU_SHADERSTAGE_FRAGMENT,
-           kFragmentSamplerCount, 0);
+           kFragmentSamplerCount, 1);
   if (!fragment.ok()) {
     return fragment.status();
   }
@@ -447,7 +450,8 @@ absl::Status GpuOverlayRenderer::Prepare(SDL_GPUCommandBuffer* commands,
 
 void GpuOverlayRenderer::Draw(SDL_GPUCommandBuffer* commands,
                               SDL_GPURenderPass* pass,
-                              const OverlayFrame& frame, PixelSize target) {
+                              const OverlayFrame& frame, PixelSize target,
+                              HdrOutput output, float sdr_white_level) {
   if (current_pipeline_ == nullptr || frame.batches.empty()) {
     return;
   }
@@ -468,6 +472,15 @@ void GpuOverlayRenderer::Draw(SDL_GPUCommandBuffer* commands,
   SDL_BindGPUFragmentSamplers(pass, 0, samplers.data(), kFragmentSamplerCount);
   const std::array<float, 4> uniform = {viewport.w, viewport.h, 0.0F, 0.0F};
   SDL_PushGPUVertexUniformData(commands, 0, uniform.data(), sizeof(uniform));
+  std::array<float, 4> encoding = {0.0F, 0.0F, 0.0F, 0.0F};
+  if (output == HdrOutput::kHdr10) {
+    encoding = {kHdr10Encoding, static_cast<float>(kReferenceWhiteNits), 0.0F,
+                0.0F};
+  } else if (output == HdrOutput::kExtendedLinear) {
+    encoding = {kExtendedLinearEncoding, sdr_white_level, 0.0F, 0.0F};
+  }
+  SDL_PushGPUFragmentUniformData(commands, 0, encoding.data(),
+                                 sizeof(encoding));
   for (const OverlayBatch& batch : frame.batches) {
     const SDL_Rect scissor{.x = batch.scissor.x,
                            .y = batch.scissor.y,

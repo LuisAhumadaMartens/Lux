@@ -2197,6 +2197,39 @@ TEST(HlsInterstitialTest, ParsesPreloadHintsOnThePrimaryTimeline) {
   EXPECT_TRUE(parsed->ad_breaks.empty());
 }
 
+TEST(HlsInterstitialTest, PreloadUpdatesFollowTheirIdAfterAnErase) {
+  std::string playlist =
+      "#EXTM3U\n#EXT-X-TARGETDURATION:6\n"
+      "#EXT-X-PROGRAM-DATE-TIME:2024-01-01T00:00:00.000Z\n"
+      "#EXTINF:6,\na.ts\n#EXTINF:6,\nb.ts\n";
+  for (const char* id : {"a", "b", "c"}) {
+    playlist += std::string("#EXT-X-DATERANGE:ID=\"") + id +
+                "\",CLASS=\"com.apple.hls.preload\","
+                "START-DATE=\"2024-01-01T00:00:02.000Z\","
+                "X-URI=\"https://ads.example.com/" +
+                id + ".json\"\n";
+  }
+  playlist +=
+      "#EXT-X-DATERANGE:ID=\"b\",CLASS=\"com.example.other\","
+      "START-DATE=\"2024-01-01T00:00:02.000Z\"\n"
+      "#EXT-X-DATERANGE:ID=\"c\",CLASS=\"com.apple.hls.preload\","
+      "START-DATE=\"2024-01-01T00:00:02.000Z\","
+      "X-URI=\"https://ads.example.com/c2.json\"\n"
+      "#EXT-X-DATERANGE:ID=\"d\",CLASS=\"com.apple.hls.preload\","
+      "START-DATE=\"2024-01-01T00:00:03.000Z\","
+      "X-URI=\"https://ads.example.com/d.json\"\n"
+      "#EXTINF:6,\nc.ts\n";
+  const auto parsed = ParseHlsPlaylist(playlist);
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_TRUE(parsed->hls.has_value());
+  const auto& preloads = parsed->hls->interstitial_preloads;
+  ASSERT_EQ(preloads.size(), 3U);
+  EXPECT_EQ(preloads[0].id, "a");
+  EXPECT_EQ(preloads[1].id, "c");
+  EXPECT_EQ(preloads[1].uri, "https://ads.example.com/c2.json");
+  EXPECT_EQ(preloads[2].id, "d");
+}
+
 TEST(HlsInterstitialTest, IgnoresNestedInterstitialsInAnInterstitialAsset) {
   std::vector<std::string> warnings;
   HlsParserOptions options;
