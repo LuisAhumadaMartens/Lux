@@ -30,6 +30,11 @@ struct GpuObjectDeleter {
   }
 };
 
+enum class OverlayEncoding : uint8_t {
+  kSdr,
+  kHdr10,
+};
+
 class GpuOverlayRenderer {
  public:
   explicit GpuOverlayRenderer(std::shared_ptr<GpuContext> context);
@@ -41,7 +46,8 @@ class GpuOverlayRenderer {
                        const OverlayFrame& frame,
                        SDL_GPUTextureFormat target_format);
   void Draw(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass,
-            const OverlayFrame& frame, PixelSize target);
+            const OverlayFrame& frame, PixelSize target,
+            OverlayEncoding encoding);
 
  private:
   using TexturePtr =

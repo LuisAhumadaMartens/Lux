@@ -411,6 +411,8 @@ class MetalOverlay {
     const std::array<float, 4> uniform = {static_cast<float>(target.width),
                                           static_cast<float>(target.height), 0.0F, 0.0F};
     [encoder setVertexBytes:uniform.data() length:sizeof(uniform) atIndex:kOverlayUniformSlot];
+    const std::array<float, 4> sdr_encoding = {0.0F, 0.0F, 0.0F, 0.0F};
+    [encoder setFragmentBytes:sdr_encoding.data() length:sizeof(sdr_encoding) atIndex:0];
     for (NSUInteger index = 0; index < kOverlayAtlasCount; ++index) {
       [encoder setFragmentTexture:atlases_.at(index).texture->Get() atIndex:index];
       [encoder setFragmentSamplerState:sampler_->Get() atIndex:index];

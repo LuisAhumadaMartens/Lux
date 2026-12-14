@@ -56,12 +56,18 @@ LuminanceRange SourceRange(HdrTransfer transfer,
 double Bt2390Eetf(double nits, LuminanceRange source, LuminanceRange target);
 
 LinearRgb Bt2020ToBt709(const LinearRgb& linear);
+LinearRgb Bt709ToBt2020(const LinearRgb& linear);
 
 LinearRgb ToneMapToSdr(const LinearRgb& signal, HdrTransfer transfer,
                        LuminanceRange source, ToneMappingAlgorithm algorithm,
                        double target_peak_nits);
 
 double EncodeBt1886(double relative);
+
+LinearRgb EncodeHdr10(const LinearRgb& signal, HdrTransfer transfer);
+
+double SrgbToLinear(double encoded);
+LinearRgb UiColorToHdr10(const LinearRgb& srgb);
 
 struct ToneMapParams {
   std::array<float, 4> mode{};
@@ -74,6 +80,8 @@ static_assert(sizeof(ToneMapParams) == 12 * sizeof(float));
 ToneMapParams ComputeToneMapParams(HdrTransfer transfer, LuminanceRange source,
                                    ToneMappingAlgorithm algorithm,
                                    double target_peak_nits);
+
+ToneMapParams ComputeHdr10Params(HdrTransfer transfer);
 
 }
 
