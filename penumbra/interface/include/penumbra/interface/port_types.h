@@ -34,7 +34,14 @@ struct OutputModes {
 enum class InputMode { kSamples, kFragments };
 enum class PlayerState { kReady, kPresenting, kEndOfStream, kStarved };
 enum class RecoveryHint { kTransient, kRecreate, kFatal };
-enum class PortErrorCategory { kDecode, kOutput, kCapability, kPlatform };
+enum class PortErrorCategory {
+  kDecode,
+  kOutput,
+  kCapability,
+  kPlatform,
+  kNetwork,
+  kSource,
+};
 enum class MemoryPressure { kNormal, kModerate, kCritical };
 enum class LogLevel { kVerbose, kDebug, kInfo, kWarning, kError };
 

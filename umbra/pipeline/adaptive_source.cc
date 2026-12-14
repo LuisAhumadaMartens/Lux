@@ -1633,6 +1633,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     recovery_ = std::move(*recovery);
     fetch::FetcherDependencies dependencies;
     dependencies.transport = config_.transport;
+    dependencies.crypto = config_.crypto;
     dependencies.runner = config_.runner;
     dependencies.sink = recovery_;
     dependencies.policy = policy_;
