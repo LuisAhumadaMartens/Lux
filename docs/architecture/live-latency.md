@@ -6,11 +6,11 @@ narrow band and seeks to live when the distance is too large for rate alone. The
 `umbra/pipeline/live_latency_controller.*`. It reads no clock and calls no port, so tests drive it with simulated
 time.
 
-The controller is not yet wired into the player. The [live timeline](live-timeline.md) now gives it the live edge,
-the target and `seekToLive()`; the wiring, the latency measurement harness and the cadence test belong to #219 and
-#369. The [producer reference times](dash-live.md#producer-reference-times) of DASH `prft` boxes give a second,
-wall-clock measurement of the same latency for the harness. The published edge is a step function, so the wiring
-must smooth the latency as
+The playback state machine runs one controller per live load. [Live timeline](live-timeline.md) describes the wiring;
+the harness that measures glass-to-glass latency and the cadence test belong to #219 and #369. The
+[producer reference times](dash-live.md#producer-reference-times) of DASH `prft` boxes give a second, wall-clock
+measurement of the same latency for the harness. The published edge is a step function, so the
+machine smooths the latency as
 [ADR-0060](../adr/0060-publish-one-live-timeline-from-the-source-and-decide-live-state-in-the-state-machine.md)
 describes.
 
@@ -29,6 +29,27 @@ Every decision carries a reason that the caller can log or report in the statist
 
 Pitch preservation is the port's job under [ADR-0024](../adr/0024-media-clock-and-av-sync.md). The controller only
 chooses the rate.
+
+## Wiring
+
+The state machine builds the configuration from the live timeline: the target, the latency band and the rate band are
+those that `ResolveLiveLatencyConfig` resolved when the source published the timeline. A change of the band builds a
+new controller. The remaining tolerances keep the defaults of `LiveLatencyConfig`.
+
+- **Latency.** The sample is the published edge minus the playhead, plus the time since the edge last moved, capped at
+  one edge step. The cap removes the sawtooth of an edge that moves in steps. A machine without a clock in its
+  configuration, which the unit tests use, runs no controller. The player passes the default tick clock.
+- **Cadence.** One sample per `timeupdate` tick, and only while the element is playing, not seeking or rebuffering,
+  and has future data.
+- **Rate.** The port receives the rate of the app multiplied by the catch-up rate. The controller is idle while the
+  rate of the app is not 1, because the viewer chose a speed. A multiplier of 1 is restored whenever it goes idle.
+- **Following.** The controller acts only while the viewer follows the live edge. See
+  [live timeline](live-timeline.md#latency-control) for when that starts and stops.
+- **Seek.** A decision to seek goes to the live position, as `SeekToLive()` does. The app sees `seeking` and `seeked`.
+- **Rebuffer.** Each transition into rebuffering calls `OnRebuffer`, which grows the target as described below.
+- **Port refusal.** The port interface has no rate range yet, so a port that rejects the catch-up rate makes the
+  machine fall back to normal speed for the rest of the load. The seek rule keeps working. A port-declared range and
+  step wait for the port contract.
 
 ## Policy
 
@@ -95,6 +116,9 @@ resync point after a join belongs to chunked CMAF fetching (#226), and the resyn
 timeline of #218.
 
 ## Tests
+
+`LiveCatchUpTest` in `test/umbra/pipeline/playback_state_machine_test.cc` covers the wiring. The controller tests live in
+`test/umbra/pipeline/live_latency_controller_test.cc`.
 
 `test/umbra/pipeline/live_latency_controller_test.cc` covers each rule in this note, the precedence of the configuration and
 four closed-loop simulations. The simulations model a stream whose latency changes by `(1 − rate)` per second and check

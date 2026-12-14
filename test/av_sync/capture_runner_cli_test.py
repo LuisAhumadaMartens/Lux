@@ -1,5 +1,7 @@
+import pathlib
 import subprocess
 import sys
+import tempfile
 import unittest
 
 
@@ -56,6 +58,36 @@ class CaptureRunnerCliTest(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 2)
         self.assertIn("usage:", result.stderr)
+
+    def test_repeated_captions_are_rejected(self):
+        result = subprocess.run(
+            [RUNNER, "--captions", "a.vtt", "--captions", "b.vtt", "a", "b"],
+            capture_output=True, text=True, check=False,
+        )
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("usage:", result.stderr)
+
+    def test_captions_need_a_file_argument(self):
+        result = subprocess.run(
+            [RUNNER, "--captions"], capture_output=True, text=True, check=False,
+        )
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("usage:", result.stderr)
+
+    def test_unreadable_and_empty_caption_files_fail_before_playback(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            (root / "empty.vtt").write_text("WEBVTT\n", encoding="utf-8")
+            (root / "clip.mp4").write_bytes(b"")
+            for name, message in (("missing.vtt", "capture runner failed"),
+                                  ("empty.vtt", "no cues")):
+                with self.subTest(name=name):
+                    result = subprocess.run(
+                        [RUNNER, "--captions", name, "clip.mp4", "capture.json"],
+                        capture_output=True, text=True, check=False, cwd=root,
+                    )
+                    self.assertEqual(result.returncode, 1)
+                    self.assertIn(message, result.stderr)
 
 
 if __name__ == "__main__":

@@ -22,10 +22,14 @@
 #include "penumbra/interface/task_runner.h"
 #include "umbra/base/error_detail.h"
 #include "umbra/base/sequence_checker.h"
+#include "umbra/base/tick_clock.h"
+#include "umbra/base/time_ticks.h"
 #include "umbra/observability/metrics.h"
 #include "umbra/pipeline/buffer_manager.h"
 #include "umbra/pipeline/delivery_accounting.h"
 #include "umbra/pipeline/event_queue.h"
+#include "umbra/pipeline/live_latency_controller.h"
+#include "umbra/pipeline/live_timeline.h"
 #include "umbra/pipeline/media_events.h"
 #include "umbra/pipeline/memory_profile.h"
 #include "umbra/pipeline/output_conditions_tracker.h"
@@ -73,6 +77,7 @@ class PlaybackStateMachine {
     int low_memory_max_video_height = 1080;
     double minimum_audible_rate = 0.25;
     double maximum_audible_rate = 4.0;
+    const base::TickClock* clock = nullptr;
     std::function<bool()> allow_playback;
     StateTracker::Observer on_transition;
     std::function<void(uint64_t)> on_frames_dropped;
@@ -155,6 +160,7 @@ class PlaybackStateMachine {
   [[nodiscard]] double GetPlaybackRate() const { return playback_rate_; }
   [[nodiscard]] bool PreservesPitch() const { return preserves_pitch_; }
   [[nodiscard]] double GetDefaultPlaybackRate() const { return default_rate_; }
+  [[nodiscard]] double GetLiveCatchUpRate() const { return live_catchup_.rate; }
   [[nodiscard]] double GetVolume() const { return volume_; }
   [[nodiscard]] bool IsMuted() const { return muted_; }
   [[nodiscard]] penumbra::MediaTime GetDuration() const { return duration_; }
@@ -199,6 +205,16 @@ class PlaybackStateMachine {
     size_t grant = 0;
     size_t requested = 0;
     bool eos_written = false;
+  };
+
+  struct LiveCatchUp {
+    std::optional<LiveLatencyController> controller;
+    std::optional<LiveLatencyConfig> config;
+    base::TimeTicks edge_seen_at;
+    double rate = 1.0;
+    int rebuffers = 0;
+    bool following = false;
+    bool supported = true;
   };
 
   struct Anchor {
@@ -292,6 +308,10 @@ class PlaybackStateMachine {
   void OnSourceLiveTimeline(std::optional<LiveTimeline> timeline);
   void OnSourceProducerReference(const ProducerReference& reference);
   void EvaluateLive();
+  void UpdateLiveCatchUp();
+  void ClearLiveCatchUp();
+  void SetLiveFollowing(bool following);
+  void ApplyLiveCatchUpRate(double rate);
   void RecoverBehindWindow();
   [[nodiscard]] penumbra::Timeline CurrentTimeline() const;
   void PushTimeline();
@@ -405,6 +425,7 @@ class PlaybackStateMachine {
   ProducerClock producer_clock_;
   LivePolicy live_policy_;
   std::optional<penumbra::MediaTime> live_join_floor_;
+  LiveCatchUp live_catchup_;
   std::optional<penumbra::MediaTime> default_start_position_;
   std::optional<double> default_start_position_seconds_;
   SeekMode default_start_mode_ = SeekMode::kAccurate;

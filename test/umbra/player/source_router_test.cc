@@ -1134,6 +1134,57 @@ TEST_F(SourceRouterTest, PrefersDescriptionInDefaultOrPreferredLanguage) {
   }
 }
 
+TEST_F(SourceRouterTest, PrefersADashAudioPurposeDescription) {
+  const std::string mpd =
+      "<MPD type=\"static\" mediaPresentationDuration=\"PT6S\">"
+      "<BaseURL>https://media.example.test/</BaseURL>"
+      "<Period duration=\"PT6S\">"
+      "<AdaptationSet id=\"main\" mimeType=\"audio/mp4\" lang=\"en\">"
+      "<Role schemeIdUri=\"urn:mpeg:dash:role:2011\" value=\"main\"/>"
+      "<Representation id=\"main\" bandwidth=\"64000\">"
+      "<SegmentTemplate duration=\"2\" media=\"main-$Number$.m4s\"/>"
+      "</Representation></AdaptationSet>"
+      "<AdaptationSet id=\"description\" mimeType=\"audio/mp4\" lang=\"en\">"
+      "<Role schemeIdUri=\"urn:mpeg:dash:role:2011\" value=\"alternate\"/>"
+      "<Accessibility schemeIdUri=\"urn:tva:metadata:cs:AudioPurposeCS:2007\" "
+      "value=\"1\"/>"
+      "<Representation id=\"description\" bandwidth=\"64000\">"
+      "<SegmentTemplate duration=\"2\" media=\"description-$Number$.m4s\"/>"
+      "</Representation></AdaptationSet></Period></MPD>";
+  for (const bool prefer_descriptions : {true, false}) {
+    provider_ = std::make_shared<source::test::FakeStreamProvider>(
+        std::vector<uint8_t>(mpd.begin(), mpd.end()), true, true, 4096);
+    transport_ = std::make_shared<source::test::FakeHttpTransport>();
+    auto registry = std::make_shared<source::SchemeRegistry>();
+    ASSERT_TRUE(registry->RegisterByteStream(provider_).ok());
+    auto resolver =
+        std::make_shared<source::SourceResolver>(registry, redactor_);
+    auto create =
+        CreateSourceResolver(resolver, runner_, transport_, redactor_);
+    auto routed = create("fake://example.test/manifest.mpd", nullptr,
+                         DefaultTextOptions(), {}, prefer_descriptions, {},
+                         manifest::kDefaultDashMpdMaxBytes, {});
+    ASSERT_NE(routed, nullptr);
+    auto sink = std::make_shared<RecordingSink>();
+    ASSERT_TRUE(runner_->PostTask(
+        [source = routed.get(), sink] { source->Open(sink); }));
+    for (size_t attempt = 0; attempt < 20 && transport_->Requests().empty();
+         ++attempt) {
+      environment_.RunUntilIdle();
+      provider_->StepAll();
+    }
+    ASSERT_FALSE(sink->error.has_value());
+    ASSERT_FALSE(transport_->Requests().empty());
+    EXPECT_NE(transport_->Requests().front()->request.url.find(
+                  prefer_descriptions ? "description-" : "main-"),
+              std::string::npos)
+        << prefer_descriptions;
+    ASSERT_TRUE(
+        runner_->PostTask([source = routed.get()] { source->Close(); }));
+    environment_.RunUntilIdle();
+  }
+}
+
 TEST_F(SourceRouterTest, AdaptiveRequestsUseCmcdOptionsFromRouting) {
   for (int scenario = 0; scenario != 6; ++scenario) {
     const int mode = scenario % 3;

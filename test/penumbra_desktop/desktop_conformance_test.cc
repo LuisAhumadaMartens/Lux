@@ -53,6 +53,7 @@ class DesktopHarness final : public conformance::PortHarness {
     auto result = CreatePort(
         {.headless = true,
          .av_sync_capture = {},
+         .av_sync_overlay = {},
          .audio_output_device = {},
          .video_threads = 1,
          .av1_apply_film_grain = true,

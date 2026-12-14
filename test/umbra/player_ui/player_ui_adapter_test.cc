@@ -76,6 +76,10 @@ void DescribeLiveSource(pipeline::test::SourceControl& source) {
       .window_start = penumbra::MediaTime::FromSeconds(0),
       .edge = penumbra::MediaTime::FromSeconds(20),
       .target_latency = penumbra::TimeDelta::FromSeconds(6),
+      .min_latency = penumbra::TimeDelta::FromSeconds(3),
+      .max_latency = penumbra::TimeDelta::FromSeconds(12),
+      .min_rate = 0.97,
+      .max_rate = 1.03,
       .edge_step = penumbra::TimeDelta::FromSeconds(2),
       .segment_duration = penumbra::TimeDelta::FromSeconds(2)};
   source.description.start_position = penumbra::MediaTime::FromSeconds(14);
