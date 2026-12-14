@@ -19,6 +19,7 @@
 #include "absl/strings/numbers.h"
 #include "absl/strings/str_cat.h"
 #include "absl/strings/string_view.h"
+#include "absl/time/time.h"
 #include "penumbra/interface/http_transport.h"
 #include "penumbra/interface/stream_provider.h"
 
@@ -342,7 +343,9 @@ absl::StatusOr<std::unique_ptr<ByteStream>> HttpByteStreamProvider::Open(
   http.url = std::move(request.url);
   http.request_class = request.request_class;
   http.headers = std::move(request.headers);
-  http.connect_timeout = options_.connect_timeout;
+  http.connect_timeout = request.connect_timeout > absl::ZeroDuration()
+                             ? request.connect_timeout
+                             : options_.connect_timeout;
   http.redirects = {.max_redirects = options_.max_redirects,
                     .allow_https_downgrade = false};
   const bool zero_length = request.length == 0;
