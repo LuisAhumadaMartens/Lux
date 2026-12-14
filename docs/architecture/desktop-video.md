@@ -48,15 +48,15 @@ fragment shader converts. For a texture sample `s`, the shader computes `yuv = s
   upwards and BT.601 below it.
 - Chroma is upsampled bilinearly with its siting. `ColorSpace` gained `ChromaSiting` (`kUnspecified`, `kLeft`,
   `kCenter`, `kTopLeft`); `kUnspecified` is treated as `kLeft`, the MPEG-2 and H.264 default.
-- The output is the swapchain's encoded `SDR` values: the shader does no transfer-function conversion yet (see
-  [HDR output and tone mapping](#hdr-output-and-tone-mapping)).
+- The output is the swapchain's encoded `SDR` values. SDR streams need no transfer-function conversion; PQ and HLG
+  streams take the tone-mapping shader described in [HDR output and tone mapping](#hdr-output-and-tone-mapping).
 
 The luma plane is sampled with `render.video.scaling_filter` (`linear` or `nearest`); chroma is always bilinear.
 
 ## HDR output and tone mapping
 
-`tone_mapping.h` holds the CPU reference for HDR output (#261). The presenter does not call it yet: it is the
-reference that the HDR composition and the tone-mapping shader will be checked against.
+`tone_mapping.h` holds the CPU reference for HDR output (#261), and `GpuPresenter` tone-maps PQ and HLG frames on
+the GPU against it. The swapchain stays in its `SDR` composition for now, so every PQ and HLG frame is tone-mapped.
 
 - `ClassifyTransfer` reads the stream's H.273 `transfer` code: 16 is PQ (SMPTE ST 2084), 18 is HLG, and every other
   code is SDR.
@@ -72,9 +72,18 @@ reference that the HDR composition and the tone-mapping shader will be checked a
 - HLG is rendered with the BT.2100 OOTF for a 1000 cd/m² display, a system gamma of 1.2, which places the BT.2408
   reference white, a 75% signal, at 203 cd/m².
 
+For each frame, `GpuPresenter` classifies the transfer code. For PQ and HLG it draws with `yuv_tone_map.frag`
+in place of `yuv_to_rgb.frag`: the same YUV to RGB conversion, then the steps of `ToneMapToSdr`, then BT.1886
+encoding (a 2.4 power) for the SDR target. `ComputeToneMapParams` fills the shader's second uniform block: the
+transfer, whether to clip, the target peak, and the EETF's source range in PQ and knee. The source range comes from
+the stream's `HdrStaticMetadata`, which `DesktopVideoSink` passes to the presenter in each `PresentRequest`, so a
+stream's `MaxCLL` or mastering display sets the curve. `GpuPresenterOptions::hdr_mode` and `tone_mapping` carry the
+`video.hdr.mode` and `video.tone_mapping.algorithm` settings. Like `render.video.scaling_filter`, they are not yet
+read from the settings store by the desktop port. The Metal presenter does not tone-map yet.
+
 `penumbra_desktop_tone_mapping_test` checks the PQ and HLG curves and the BT.2020 to BT.709 matrix against their
 published values, the shape of the EETF (unchanged below its knee, monotonic, never brighter than its input, the
-content peak on the target peak) and the hue of tone-mapped colours.
+content peak on the target peak), the hue of tone-mapped colours, BT.1886 encoding and the shader parameters.
 
 ## GPU surfaces
 
@@ -158,8 +167,8 @@ lavapipe (`mesa-vulkan-drivers`, `libvulkan1`) because CI has no GPU.
 | Target | Covers |
 |--------|--------|
 | `penumbra_desktop_video_test` | Matrix, range and siting maths, plane layouts, display aspect ratio, letterboxing, pixel density. No GPU. |
-| `penumbra_desktop_tone_mapping_test` | PQ and HLG curves, the BT.2020 to BT.709 matrix, output selection and the BT.2390 EETF. No GPU. |
-| `penumbra_desktop_golden_test` (label `golden`) | Colour bars in BT.601 and BT.709, limited and full range, in I420, NV12 and P010, within +/-4 of the reference RGB. Detailed frames against an independent double-precision CPU reference (max error 4, mean error 1). Chroma siting, anamorphic display aspect ratio, letterboxing, bounds, scaling filter, opaque surfaces, counters, observer records. A 200-step resize and pixel-density stress test with resource counters. |
+| `penumbra_desktop_tone_mapping_test` | PQ and HLG curves, the BT.2020 to BT.709 matrix, output selection, the BT.2390 EETF and the tone-mapping shader's parameters. No GPU. |
+| `penumbra_desktop_golden_test` (label `golden`) | Colour bars in BT.601 and BT.709, limited and full range, in I420, NV12 and P010, within +/-4 of the reference RGB. Detailed frames against an independent double-precision CPU reference (max error 4, mean error 1). Chroma siting, anamorphic display aspect ratio, letterboxing, bounds, scaling filter, opaque surfaces, counters, observer records. A 200-step resize and pixel-density stress test with resource counters. PQ and HLG bars in P010 against `ToneMapToSdr` (within +/-3), `MaxCLL` darkening the tone map, and SDR frames keeping the SDR conversion. |
 | `shader_generator.unit`, `shader_outputs_match_sources` | The generator, and the drift check on `x64-linux`. |
 
 The GPU tests run through the same SDL_GPU code path on Metal (macOS) and on lavapipe (Linux, selected through SDL's
@@ -184,4 +193,5 @@ legs.
   [display settings](port-contract.md#display-settings) of the port contract.
 - Hardware-decoded surfaces and their zero-copy import: #341, through the same presenter
   ([desktop presenters](desktop-presenters.md)).
-- HDR compositions, the tone-mapping shader and the `video.hdr.mode` and `video.tone_mapping.algorithm` settings: #261.
+- The HDR10 and extended-linear swapchain compositions, tone mapping in the Metal presenter, and reading the
+  `video.hdr.mode` and `video.tone_mapping.algorithm` settings from the settings store: #261.

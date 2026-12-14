@@ -17,6 +17,7 @@
 #include "penumbra/interface/decoded_frame.h"
 #include "penumbra/interface/media_time.h"
 #include "penumbra/interface/rational.h"
+#include "penumbra/interface/stream_info.h"
 
 namespace penumbra::desktop {
 
@@ -175,6 +176,7 @@ struct PresentRequest {
   const DecodedVideoFrame* frame = nullptr;
   Rational sample_aspect_ratio = Rational::Of(1, 1);
   std::optional<PixelRect> bounds;
+  HdrStaticMetadata hdr_static_metadata;
 };
 
 struct RgbaImage {
