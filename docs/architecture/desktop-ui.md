@@ -227,7 +227,37 @@ right phase for a player that was already loading or playing when the window was
 - Every control is operable from the keyboard through the shared map.
 - High contrast and reduced motion are token contexts. SDL3 exposes only the system theme, so the port reads no
   contrast or motion preference yet: the app sets the context.
-- There is no screen-reader tree on desktop; that is #375. The desktop compatibility matrix must keep saying so.
+- `BuildAccessibilityTree` turns the ViewModel and the layout into a platform-neutral accessibility tree, the first
+  part of #375. No platform bridge consumes it yet, so desktop still has no screen-reader support and the desktop
+  compatibility matrix must keep saying so.
+
+### Accessibility tree
+
+`accessibility_tree.h` describes what a platform bridge (NSAccessibility, AT-SPI or UI Automation) reads. The builder
+is a pure function of the ViewModel, the layout and the string catalogue, like `Compose`, so a bridge can rebuild the
+tree on every snapshot and compare it with the last one.
+
+- The root is a group the size of the viewport. It is marked busy while the spinner shows.
+- Every visible control becomes a child of the root. Its role comes from the control kind: button, toggle button
+  (with its pressed state), slider (with its minimum, maximum and current value) or menu button (with its expanded
+  state). A custom control with a pressed state is a toggle button. The name is the control's label resolved through
+  the catalogue, and the value text is its resolved value text, so the slider reads the same time or percentage as
+  the web component. The bounds are the control's hit rectangle. While the chrome is hidden the controls stay in the
+  tree and are marked offscreen, because keyboard focus brings the chrome back.
+- The error panel is an alert whose name is the panel's title and whose description is its message. During an ad
+  break the pod position and countdown form a status node.
+- An open settings menu is a menu node holding the rows the layout placed. A submenu row is a menu item with a
+  collapsed state, a choice is a radio item and a toggle is a checkbox item, each with its checked state, its position
+  and the size of the level. The header row is a menu item in the expanded state that goes back a level. The
+  highlighted row has focus while the menu is open; otherwise focus follows the machine's focus target.
+- Node identifiers are stable across builds: 1 is the root, 2 the error, 3 the menu, 4 the ad status, 256 plus the
+  control identifier for a control, 65536 for the menu header and 65537 plus the item index for a menu item.
+- Announcements newer than the sequence the bridge last announced are resolved through the catalogue with their
+  politeness, so a bridge posts each one once as a polite or assertive announcement.
+- `IntentForAction` and `IntentForValue` turn a platform action back into a machine intent: press becomes `Activate`,
+  `MenuPick` or `MenuBack`; focus becomes `FocusControl`; increment and decrement become one seek or volume step; a
+  value becomes `SeekToFraction` or `SetVolume`, clamped to the slider's range. A disabled control and an unknown
+  identifier give no intent.
 
 ## Strings and pseudo-locales
 
@@ -242,7 +272,7 @@ to right. Non-desktop outputs are catalogue data only; their runtime formatting 
 
 | Target | Covers |
 |--------|--------|
-| `desktop_ui_unit_test` | Shaping (kerning, tabular digits, right-to-left order), the glyph atlas, icons, strings, easing and fades, layout invariants (minimum targets, no overlap, the clock and volume dropping, no mirroring, token density), the settings menu (track and quality lists, panel placement, scrolling, mirroring, pointer picks, dismissal, hover and wheel), the draw list's determinism and the extrapolated playhead at 144 Hz. No GPU |
+| `desktop_ui_unit_test` | The accessibility tree (roles, names, values, stable identifiers, hidden chrome, the menu, the error panel, announcements and the action mapping), shaping (kerning, tabular digits, right-to-left order), the glyph atlas, icons, strings, easing and fades, layout invariants (minimum targets, no overlap, the clock and volume dropping, no mirroring, token density), the settings menu (track and quality lists, panel placement, scrolling, mirroring, pointer picks, dismissal, hover and wheel), the draw list's determinism and the extrapolated playhead at 144 Hz. No GPU |
 | `desktop_ui_golden_test` (label `golden`) | Golden screenshots through the real SDL_GPU path (Metal on macOS, lavapipe on Linux CI) for playing with controls, paused, buffering, error, controls hidden, the focus ring, high contrast, both pseudo-locales and the settings menu at its top level, scrolled in a submenu and mirrored; a token override; reduced motion; HiDPI; resource leak counters; and injected SDL keyboard and mouse events that drive play, pause, seek and volume |
 | `desktop_ui_literal_lint`, `desktop_ui_literal_lint.unit` | The literal-value lint and its tests |
 
