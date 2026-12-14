@@ -94,8 +94,8 @@ TEST(RtpTrackReceiverTest, ReportsLossAsADiscontinuity) {
 TEST(RtpTrackReceiverTest, SenderReportsAlignAudioAndVideo) {
   RtpTrackReceiver video(H264(), Config());
   RtpTrackReceiver audio(Aac(), Config());
-  video.OnRtcp(SenderReport(4000000000U, 90000));
-  audio.OnRtcp(SenderReport(4000000000U, 48000));
+  video.OnRtcp(SenderReport(4000000000U, 90000), 0);
+  audio.OnRtcp(SenderReport(4000000000U, 48000), 0);
   EXPECT_TRUE(video.Synchronised());
   EXPECT_TRUE(audio.Synchronised());
   video.OnRtp(Rtp(96, true, 1, 90000 + 45000, {0x41, 1}), 0);
@@ -110,11 +110,29 @@ TEST(RtpTrackReceiverTest, SenderReportsAlignAudioAndVideo) {
   EXPECT_EQ(video.Stats().sender_reports, 1U);
 }
 
+TEST(RtpTrackReceiverTest, ReportsReceptionForTheSendingSource) {
+  RtpTrackReceiver receiver(H264(), Config());
+  EXPECT_FALSE(receiver.ReceiverReportBlock(0).has_value());
+  receiver.OnRtp(Rtp(96, true, 10, 900, {0x41, 1}), 0);
+  receiver.OnRtp(Rtp(96, true, 11, 1800, {0x41, 2}), 10000);
+  receiver.OnRtp(Rtp(96, true, 13, 3600, {0x41, 3}), 30000);
+  receiver.OnRtp(Rtp(100, true, 14, 4500, {0x41, 4}), 40000);
+  receiver.OnRtcp(SenderReport(4000000000U, 3600), 30000);
+  const auto block = receiver.ReceiverReportBlock(1030000);
+  ASSERT_TRUE(block.has_value());
+  EXPECT_EQ(block->ssrc, 0x1234U);
+  EXPECT_EQ(block->extended_highest_sequence, 13U);
+  EXPECT_EQ(block->cumulative_lost, 1);
+  EXPECT_EQ(block->fraction_lost, 85);
+  EXPECT_EQ(block->last_sender_report, 4000000000U << 16);
+  EXPECT_EQ(block->delay_since_last_sender_report, 65536U);
+}
+
 TEST(RtpTrackReceiverTest, RejectsForeignPayloadTypesAndGarbage) {
   RtpTrackReceiver receiver(H264(), Config());
   receiver.OnRtp(Rtp(100, true, 1, 1, {0x41, 1}), 0);
   receiver.OnRtp(std::vector<uint8_t>{1, 2, 3}, 0);
-  receiver.OnRtcp(std::vector<uint8_t>{1, 2, 3});
+  receiver.OnRtcp(std::vector<uint8_t>{1, 2, 3}, 0);
   EXPECT_TRUE(receiver.Poll(1000000).empty());
   EXPECT_EQ(receiver.Stats().rejected_packets, 2U);
   EXPECT_EQ(receiver.Stats().rtp_packets, 0U);

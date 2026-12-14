@@ -32,6 +32,7 @@
 #include "umbra/manifest/ids.h"
 #include "umbra/manifest/manifest_error.h"
 #include "umbra/manifest/presentation.h"
+#include "umbra/manifest/protection.h"
 #include "umbra/manifest/refresh.h"
 #include "umbra/manifest/segment.h"
 #include "umbra/manifest/segment_index.h"
@@ -837,7 +838,23 @@ class HlsParser {
         return status;
       }
     }
+    ReadKeyId(attributes, tag, key);
     return key;
+  }
+
+  void ReadKeyId(const AttributeMap& attributes, std::string_view tag,
+                 KeyReference& key) const {
+    const auto key_id = Get(attributes, "KEYID");
+    if (!key_id) {
+      return;
+    }
+    std::vector<std::uint8_t> bytes;
+    if (!ParseIv(*key_id, bytes, tag).ok()) {
+      LUX_LOG(kManifest, kWarning) << "HLS KEYID is invalid and is ignored";
+      return;
+    }
+    key.key_id.emplace();
+    std::ranges::copy(bytes, key.key_id->begin());
   }
 
   absl::Status ParseIv(std::string_view value, std::vector<std::uint8_t>& iv,
@@ -1992,6 +2009,7 @@ class HlsParser {
     track.segments = SegmentIndexProvider::Resolved(*sub_index);
     SwitchingSet set;
     set.id = HlsVideoSwitchingSetId();
+    set.protection = ProtectionFromHlsKeys((*sub_index)->KeyReferences());
     set.tracks.push_back(Freeze(std::move(track)));
     period.switching_sets.push_back(Freeze(std::move(set)));
     period.duration = index.At(finish - 1).End() - period.start;
@@ -2028,8 +2046,25 @@ class HlsParser {
       return variant_status;
     }
     BuildIframeTracks(period);
+    ApplySessionProtection(period);
     result_.periods.push_back(Freeze(std::move(period)));
     return absl::OkStatus();
+  }
+
+  void ApplySessionProtection(Period& period) const {
+    const auto protection = ProtectionFromHlsKeys(hls_.session_keys);
+    if (!protection.has_value()) {
+      return;
+    }
+    for (auto& set : period.switching_sets) {
+      if (set->protection.has_value() ||
+          set->type == penumbra::StreamType::kText) {
+        continue;
+      }
+      SwitchingSet protected_set = *set;
+      protected_set.protection = *protection;
+      set = Freeze(std::move(protected_set));
+    }
   }
 
   struct EmbeddedAudioGroup {

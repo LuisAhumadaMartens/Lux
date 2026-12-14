@@ -56,6 +56,7 @@
 #include "umbra/manifest/segment.h"
 #include "umbra/manifest/segment_index.h"
 #include "umbra/pipeline/cmcd_options.h"
+#include "umbra/pipeline/live_timeline.h"
 #include "umbra/pipeline/media_events.h"
 #include "umbra/pipeline/playback_state_machine.h"
 #include "umbra/pipeline/sample_source.h"
@@ -291,12 +292,18 @@ class RecordingSink : public SampleSink {
   }
   void OnDurationChanged(penumbra::MediaTime duration) override {
     changed_duration = duration;
+    timeline_order.emplace_back("duration");
     if (on_duration_changed != nullptr) {
       on_duration_changed();
     }
   }
   void OnSeekableRangeChanged(std::optional<SeekableRange> range) override {
     seekable_ranges.push_back(range);
+    timeline_order.emplace_back("seekable");
+  }
+  void OnLiveTimelineChanged(std::optional<LiveTimeline> timeline) override {
+    live_timelines.push_back(timeline);
+    timeline_order.emplace_back("live");
   }
   void OnSamples(penumbra::SeekTicket ticket, uint32_t track_id,
                  std::vector<penumbra::EncodedSample> values) override {
@@ -357,6 +364,8 @@ class RecordingSink : public SampleSink {
   std::optional<base::ErrorDetail> error;
   std::optional<penumbra::MediaTime> changed_duration;
   std::vector<std::optional<SeekableRange>> seekable_ranges;
+  std::vector<std::optional<LiveTimeline>> live_timelines;
+  std::vector<std::string> timeline_order;
   bool opened = false;
   size_t opened_count = 0;
   std::function<void()> on_open;
@@ -1114,7 +1123,7 @@ std::vector<uint8_t> PackedAdtsSegment(uint64_t timestamp, int frames) {
   return bytes;
 }
 
-TEST(AdaptiveSourceTest, HlsLiveSourceExposesFetchedSamplesAndSeekableRange) {
+TEST(AdaptiveSourceTest, HlsLiveSourceExposesFetchedSamplesAndLiveTimeline) {
   base::TestTaskEnvironment environment;
   AdaptiveSourceConfig config = MakeConfig(environment);
   manifest::Presentation presentation;
@@ -1176,11 +1185,14 @@ TEST(AdaptiveSourceTest, HlsLiveSourceExposesFetchedSamplesAndSeekableRange) {
   EXPECT_EQ(sink->description.streams.back().info.type(),
             penumbra::StreamType::kAudio);
   EXPECT_EQ(sink->description.duration, penumbra::MediaTime::Infinite());
-  ASSERT_TRUE(sink->description.seekable_range.has_value());
-  EXPECT_EQ(sink->description.seekable_range->start,
-            penumbra::MediaTime::Zero());
-  EXPECT_EQ(sink->description.seekable_range->end,
-            penumbra::MediaTime::FromSeconds(4));
+  EXPECT_FALSE(sink->description.seekable_range.has_value());
+  ASSERT_TRUE(sink->description.live.has_value());
+  EXPECT_EQ(sink->description.live->window_start, penumbra::MediaTime::Zero());
+  EXPECT_EQ(sink->description.live->edge, penumbra::MediaTime::FromSeconds(4));
+  EXPECT_EQ(sink->description.live->target_latency,
+            penumbra::TimeDelta::FromMilliseconds(3500));
+  EXPECT_EQ(sink->description.start_position,
+            penumbra::MediaTime::FromMilliseconds(500));
   runner->PostTask([&source] {
     source->RequestSamples(1, 1, std::numeric_limits<size_t>::max());
   });
@@ -1611,28 +1623,65 @@ struct SlidingLiveScenario {
   std::shared_ptr<RecordingSink> sink = std::make_shared<RecordingSink>();
 };
 
-TEST(AdaptiveSourceTest, HlsLiveRefreshPublishesTheSlidingSeekableRange) {
+TEST(AdaptiveSourceTest, HlsLiveRefreshPublishesTheSlidingLiveTimeline) {
   SlidingLiveScenario scenario;
   scenario.Start("hls_sliding_0.ts", false);
-  ASSERT_TRUE(scenario.sink->description.seekable_range.has_value());
-  EXPECT_EQ(scenario.sink->description.seekable_range->start,
-            penumbra::MediaTime::Zero());
-  EXPECT_EQ(scenario.sink->description.seekable_range->end,
-            penumbra::MediaTime::FromSeconds(4));
-  EXPECT_TRUE(scenario.sink->seekable_ranges.empty());
+  EXPECT_FALSE(scenario.sink->description.seekable_range.has_value());
+  ASSERT_TRUE(scenario.sink->description.live.has_value());
+  const LiveTimeline opened = *scenario.sink->description.live;
+  EXPECT_EQ(opened.window_start, penumbra::MediaTime::Zero());
+  EXPECT_EQ(opened.edge, penumbra::MediaTime::FromSeconds(4));
+  EXPECT_EQ(opened.edge_step, penumbra::TimeDelta::FromSeconds(4));
+  EXPECT_EQ(opened.target_latency, penumbra::TimeDelta::FromSeconds(12));
+  EXPECT_EQ(scenario.sink->description.start_position,
+            penumbra::MediaTime::FromMilliseconds(100));
+  EXPECT_TRUE(scenario.sink->live_timelines.empty());
 
   scenario.Slide(SlidingLivePlaylist(1, 2), "hls_sliding_1.ts");
   ASSERT_FALSE(scenario.sink->error.has_value());
-  ASSERT_FALSE(scenario.sink->seekable_ranges.empty());
-  const std::optional<SeekableRange> latest =
-      scenario.sink->seekable_ranges.back();
+  ASSERT_FALSE(scenario.sink->live_timelines.empty());
+  const std::optional<LiveTimeline> latest =
+      scenario.sink->live_timelines.back();
   ASSERT_TRUE(latest.has_value());
-  EXPECT_EQ(latest->start, penumbra::MediaTime::FromSeconds(4));
-  EXPECT_EQ(latest->end, penumbra::MediaTime::FromSeconds(12));
+  EXPECT_EQ(latest->window_start, penumbra::MediaTime::FromSeconds(4));
+  EXPECT_EQ(latest->edge, penumbra::MediaTime::FromSeconds(12));
+  EXPECT_EQ(latest->target_latency, opened.target_latency);
+  EXPECT_TRUE(scenario.sink->seekable_ranges.empty());
 
-  const std::size_t published = scenario.sink->seekable_ranges.size();
+  const std::size_t published = scenario.sink->live_timelines.size();
   scenario.environment.FastForwardBy(absl::Seconds(1));
-  EXPECT_EQ(scenario.sink->seekable_ranges.size(), published);
+  EXPECT_EQ(scenario.sink->live_timelines.size(), published);
+  scenario.Close();
+}
+
+TEST(AdaptiveSourceTest, HlsLiveEndPublishesDurationThenRangeThenNoTimeline) {
+  SlidingLiveScenario scenario;
+  scenario.Start("hls_sliding_0.ts", false);
+  scenario.Slide(SlidingLivePlaylist(1, 2), "hls_sliding_1.ts");
+  ASSERT_FALSE(scenario.sink->error.has_value());
+  scenario.sink->timeline_order.clear();
+
+  ASSERT_TRUE(scenario.transport
+                  ->SetScript(BodyScript(SlidingLivePlaylist(1, 2) +
+                                         "#EXT-X-ENDLIST\n"))
+                  .ok());
+  scenario.environment.FastForwardBy(absl::Seconds(4));
+  ASSERT_GT(scenario.transport->Pump(), 0U);
+  scenario.environment.RunUntilIdle();
+
+  ASSERT_FALSE(scenario.sink->error.has_value());
+  EXPECT_EQ(scenario.sink->changed_duration,
+            penumbra::MediaTime::FromSeconds(12));
+  ASSERT_FALSE(scenario.sink->seekable_ranges.empty());
+  const std::optional<SeekableRange> range =
+      scenario.sink->seekable_ranges.back();
+  ASSERT_TRUE(range.has_value());
+  EXPECT_EQ(range->start, penumbra::MediaTime::FromSeconds(4));
+  EXPECT_EQ(range->end, penumbra::MediaTime::FromSeconds(12));
+  ASSERT_FALSE(scenario.sink->live_timelines.empty());
+  EXPECT_FALSE(scenario.sink->live_timelines.back().has_value());
+  EXPECT_EQ(scenario.sink->timeline_order,
+            (std::vector<std::string>{"duration", "seekable", "live"}));
   scenario.Close();
 }
 
@@ -1898,7 +1947,7 @@ TEST(AdaptiveSourceTest,
   environment.RunUntilIdle();
 }
 
-TEST(AdaptiveSourceTest, HlsLiveSeekableRangeRequiresValidBounds) {
+TEST(AdaptiveSourceTest, HlsLiveTimelineRequiresValidBounds) {
   struct Case {
     penumbra::MediaTime start;
     penumbra::MediaTime end;
@@ -1965,10 +2014,11 @@ TEST(AdaptiveSourceTest, HlsLiveSeekableRangeRequiresValidBounds) {
     environment.RunUntilIdle();
 
     ASSERT_TRUE(sink->opened);
-    ASSERT_EQ(sink->description.seekable_range.has_value(), test_case.valid);
+    EXPECT_FALSE(sink->description.seekable_range.has_value());
+    ASSERT_EQ(sink->description.live.has_value(), test_case.valid);
     if (test_case.valid) {
-      EXPECT_EQ(sink->description.seekable_range->start, test_case.start);
-      EXPECT_EQ(sink->description.seekable_range->end, test_case.end);
+      EXPECT_EQ(sink->description.live->window_start, test_case.start);
+      EXPECT_EQ(sink->description.live->edge, test_case.end);
     }
     runner->PostTask([&source] { source->Close(); });
     environment.RunUntilIdle();
@@ -3555,6 +3605,29 @@ TEST(AdaptiveSourceStartupTest, OverloadHeightBoundsTheFirstRendition) {
       FirstVideoRenditionOf(kHighestFirstLadder,
                             StartupSnapshot(10'000'000, true), nullptr, limits),
       "r1500");
+}
+
+TEST(AdaptiveSourceStartupTest, MemoryCapBoundsTheFirstRendition) {
+  AdaptationLimits limits;
+  limits.memory_max_height = 540;
+  EXPECT_EQ(
+      FirstVideoRenditionOf(kHighestFirstLadder,
+                            StartupSnapshot(10'000'000, true), nullptr, limits),
+      "r1500");
+}
+
+TEST(AdaptiveSourceStartupTest, TheLowerOfTheMemoryAndDisplayCapsApplies) {
+  AdaptationLimits limits = SmallDisplayLimits(true);
+  limits.memory_max_height = 720;
+  EXPECT_EQ(
+      FirstVideoRenditionOf(kHighestFirstLadder,
+                            StartupSnapshot(10'000'000, true), nullptr, limits),
+      "r600");
+  limits.memory_max_height = 240;
+  EXPECT_EQ(
+      FirstVideoRenditionOf(kHighestFirstLadder,
+                            StartupSnapshot(10'000'000, true), nullptr, limits),
+      "r300");
 }
 
 TEST(AdaptiveSourceStartupTest, ManifestOrderDoesNotChangeTheStartRung) {
@@ -7441,6 +7514,137 @@ TEST(AdaptiveSourceTest, LivesimTestpicNeverRequestsUnavailableSegments) {
     for (std::size_t i = 1; i < transport->media_numbers.size(); ++i) {
       EXPECT_EQ(transport->media_numbers[i],
                 transport->media_numbers[i - 1] + 1);
+    }
+    runner->PostTask([&] { source->Close(); });
+    environment.RunUntilIdle();
+  }
+}
+
+TEST(AdaptiveSourceTest, LivesimTestpicPublishesTheSlidingTimeShiftWindow) {
+  const auto fixture = ReadFixture("fragmented_sidx.mp4");
+  const std::array<uint8_t, 4> moof = {'m', 'o', 'o', 'f'};
+  const auto box = std::ranges::search(fixture, moof).begin();
+  ASSERT_NE(box, fixture.end());
+  const auto media_begin = box - 4;
+  for (const int skew_seconds : {-30, 0, 30}) {
+    SCOPED_TRACE(skew_seconds);
+    auto parsed = manifest::ParseDashMpd(LivesimTestpicMpd());
+    ASSERT_TRUE(parsed.ok()) << parsed.status();
+    base::TestTaskEnvironment environment;
+    auto config = MakeConfig(environment);
+    config.presentation =
+        std::make_shared<const manifest::Presentation>(std::move(*parsed));
+    auto transport = std::make_shared<LiveSimTransport>(
+        LivesimTestpicMpd(), std::vector<uint8_t>(fixture.begin(), media_begin),
+        std::vector<uint8_t>(media_begin, fixture.end()), 2);
+    transport->true_now = absl::FromUnixSeconds(1'700'000'001);
+    const absl::Duration skew = absl::Seconds(skew_seconds);
+    config.wall_clock = [&transport, skew] {
+      return transport->true_now + skew;
+    };
+    config.transport = transport;
+    const auto runner = config.runner;
+    auto created = AdaptiveSource::Create(std::move(config));
+    ASSERT_TRUE(created.ok()) << created.status();
+    auto source = std::move(*created);
+    auto sink = std::make_shared<RecordingSink>();
+    runner->PostTask([&] { source->Open(sink); });
+    for (int step = 0; step < 20; ++step) {
+      for (int pump = 0; pump < 4; ++pump) {
+        transport->inner.Pump();
+        environment.RunUntilIdle();
+      }
+      transport->true_now += absl::Seconds(2);
+      environment.FastForwardBy(absl::Seconds(2));
+    }
+    ASSERT_FALSE(sink->error.has_value());
+    ASSERT_TRUE(sink->opened);
+    EXPECT_EQ(transport->unavailable_requests, 0);
+    EXPECT_FALSE(sink->description.seekable_range.has_value());
+    ASSERT_TRUE(sink->description.live.has_value());
+    const LiveTimeline opened = *sink->description.live;
+    const penumbra::TimeDelta depth = penumbra::TimeDelta::FromSeconds(60);
+    const penumbra::TimeDelta segment = penumbra::TimeDelta::FromSeconds(2);
+    EXPECT_GE(opened.edge, penumbra::MediaTime::FromSeconds(1'700'000'000));
+    EXPECT_EQ(opened.edge - opened.window_start, depth);
+    EXPECT_EQ(opened.edge_step, penumbra::TimeDelta::FromMilliseconds(2006));
+    EXPECT_EQ(opened.target_latency,
+              penumbra::TimeDelta::FromMilliseconds(6018));
+    ASSERT_TRUE(sink->description.start_position.has_value());
+    EXPECT_LE(opened.edge - *sink->description.start_position,
+              opened.target_latency + segment);
+    EXPECT_GE(opened.edge - *sink->description.start_position,
+              opened.target_latency - segment);
+
+    ASSERT_GE(sink->live_timelines.size(), 10U);
+    penumbra::MediaTime previous_edge = opened.edge;
+    for (const std::optional<LiveTimeline>& timeline : sink->live_timelines) {
+      ASSERT_TRUE(timeline.has_value());
+      EXPECT_EQ(timeline->edge - timeline->window_start, depth);
+      EXPECT_GT(timeline->edge, previous_edge);
+      EXPECT_LE(timeline->edge - previous_edge, segment + segment);
+      previous_edge = timeline->edge;
+    }
+    const penumbra::MediaTime true_edge = penumbra::MediaTime::FromSeconds(
+        absl::ToUnixSeconds(transport->true_now) / 2 * 2);
+    EXPECT_LE(true_edge - previous_edge, segment);
+    EXPECT_GE(true_edge, previous_edge);
+    EXPECT_TRUE(sink->seekable_ranges.empty());
+    runner->PostTask([&] { source->Close(); });
+    environment.RunUntilIdle();
+  }
+}
+
+TEST(AdaptiveSourceTest, TheDeviceClockSourceRequestsNoUtcTiming) {
+  const auto fixture = ReadFixture("fragmented_sidx.mp4");
+  const std::array<uint8_t, 4> moof = {'m', 'o', 'o', 'f'};
+  const auto box = std::ranges::search(fixture, moof).begin();
+  ASSERT_NE(box, fixture.end());
+  const auto media_begin = box - 4;
+  for (const bool device : {false, true}) {
+    SCOPED_TRACE(device);
+    auto parsed = manifest::ParseDashMpd(LivesimTestpicMpd());
+    ASSERT_TRUE(parsed.ok()) << parsed.status();
+    base::TestTaskEnvironment environment;
+    auto config = MakeConfig(environment);
+    config.presentation =
+        std::make_shared<const manifest::Presentation>(std::move(*parsed));
+    auto transport = std::make_shared<LiveSimTransport>(
+        LivesimTestpicMpd(), std::vector<uint8_t>(fixture.begin(), media_begin),
+        std::vector<uint8_t>(media_begin, fixture.end()), 2);
+    transport->true_now = absl::FromUnixSeconds(1'700'000'001);
+    config.wall_clock = [&transport] { return transport->true_now; };
+    settings::Store store(settings::GetRegistry(), settings::Platform::kLinux);
+    if (device) {
+      ASSERT_TRUE(store
+                      .Set(settings::Layer::kIntegrator,
+                           settings::kLiveClockSyncSource,
+                           settings::LiveClockSyncSource::kDevice)
+                      .ok());
+    }
+    config.settings = store.TakeSnapshot();
+    config.transport = transport;
+    const auto runner = config.runner;
+    auto created = AdaptiveSource::Create(std::move(config));
+    ASSERT_TRUE(created.ok()) << created.status();
+    auto source = std::move(*created);
+    auto sink = std::make_shared<RecordingSink>();
+    runner->PostTask([&] { source->Open(sink); });
+    for (int step = 0; step < 6; ++step) {
+      for (int pump = 0; pump < 4; ++pump) {
+        transport->inner.Pump();
+        environment.RunUntilIdle();
+      }
+      transport->true_now += absl::Seconds(2);
+      environment.FastForwardBy(absl::Seconds(2));
+    }
+    EXPECT_FALSE(sink->error.has_value());
+    EXPECT_TRUE(sink->opened);
+    EXPECT_EQ(transport->unavailable_requests, 0);
+    if (device) {
+      EXPECT_EQ(transport->time_requests, 0);
+    } else {
+      EXPECT_GT(transport->time_requests, 0);
     }
     runner->PostTask([&] { source->Close(); });
     environment.RunUntilIdle();

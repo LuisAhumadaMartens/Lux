@@ -2,6 +2,7 @@ add_executable(penumbra_protocol_test
   amf0_test.cc
   clock_recovery_test.cc
   jitter_buffer_test.cc
+  rtcp_receiver_report_test.cc
   rtmp_test.cc
   rtp_depacketiser_test.cc
   rtp_packet_test.cc

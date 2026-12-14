@@ -295,8 +295,9 @@ class RecoveryFixture {
     env.RunUntilIdle();
   }
 
-  void Create(const RecoveryConfig& config = RecoveryConfig{}) {
-    Run([this, config] {
+  void Create(const RecoveryConfig& config = RecoveryConfig{},
+              const FetchConfig& fetch_config = FetchConfig{}) {
+    Run([this, config, fetch_config] {
       RecoveryDependencies dependencies;
       dependencies.downstream = sink;
       dependencies.runner = runner;
@@ -315,8 +316,9 @@ class RecoveryFixture {
       fetcher_dependencies.runner = runner;
       fetcher_dependencies.sink = ladder;
       fetcher_dependencies.policy = policy;
+      fetcher_dependencies.clock = &env.clock();
       auto fetcher_created =
-          SegmentFetcher::Create(std::move(fetcher_dependencies), {});
+          SegmentFetcher::Create(std::move(fetcher_dependencies), fetch_config);
       ASSERT_TRUE(fetcher_created.ok()) << fetcher_created.status();
       fetcher = *std::move(fetcher_created);
       target = std::make_unique<FetcherRecoveryTarget>(fetcher.get());

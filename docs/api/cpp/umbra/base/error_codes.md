@@ -172,3 +172,8 @@ Category player, default severity recoverable, not retryable, canonical code `Ca
 `LUX-8003`: Player invariant failed.
 
 Category player, default severity fatal, not retryable, canonical code `Internal`, MediaError 3.
+
+\var umbra::base::ErrorCode::kLiveBehindWindow
+`LUX-8004`: Playback fell behind the live window.
+
+Category player, default severity degraded, not retryable, canonical code `OutOfRange`, MediaError 2.

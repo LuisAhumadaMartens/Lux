@@ -60,6 +60,7 @@ enum class ErrorCode : std::uint32_t {
   kSettingsInvalid = 8001,
   kPlayerCancelled = 8002,
   kPlayerInternal = 8003,
+  kLiveBehindWindow = 8004,
 };
 
 struct ErrorCatalogueEntry {
@@ -73,7 +74,7 @@ struct ErrorCatalogueEntry {
   std::string_view description;
 };
 
-inline constexpr std::array<ErrorCatalogueEntry, 35> kErrorCatalogue{{
+inline constexpr std::array<ErrorCatalogueEntry, 36> kErrorCatalogue{{
     {.code = ErrorCode::kNetworkTimeout,
      .name = "NetworkTimeout",
      .category = ErrorCategory::kNetwork,
@@ -355,6 +356,14 @@ inline constexpr std::array<ErrorCatalogueEntry, 35> kErrorCatalogue{{
      .media_error = 3,
      .canonical = "Internal",
      .description = "Player invariant failed"},
+    {.code = ErrorCode::kLiveBehindWindow,
+     .name = "LiveBehindWindow",
+     .category = ErrorCategory::kPlayer,
+     .severity = ErrorSeverity::kDegraded,
+     .retryable = false,
+     .media_error = 2,
+     .canonical = "OutOfRange",
+     .description = "Playback fell behind the live window"},
 }};
 
 [[nodiscard]] constexpr const ErrorCatalogueEntry* FindError(ErrorCode code) {

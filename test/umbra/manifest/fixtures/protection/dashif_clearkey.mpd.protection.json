@@ -1,0 +1,6 @@
+{"switching_sets":[
+{"period":"dash/p/p0","type":"video","protection":{"scheme":"cbcs","default_key_id":"31323334353637383930313233343536","key_uri":"https://livesim2.example/clearkey/license","systems":["clearkey","common"],
+"init_data":[
+{"system":"common","pssh_version":1,"key_ids":["31323334353637383930313233343536"],"data_bytes":0,"base64":"AAAANHBzc2gBAAAAEHfv7MCyTQKs4zweUuL7SwAAAAExMjM0NTY3ODkwMTIzNDU2AAAAAA=="}
+]}}
+]}

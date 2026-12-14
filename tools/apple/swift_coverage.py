@@ -58,6 +58,10 @@ PLAYER_BINDINGS = {
     "ClearVideoTrackSelection": (None, "Excluded because the C ABI has no video rendition selection entry point."),
     "GetStartDate": ("LuxPlayer.startDate", "Bound as an optional Date that is absent without a wall-clock mapping."),
     "DateAt": ("LuxPlayer.date(at:)", "Bound as an optional Date that is absent without a wall-clock mapping."),
+    "SeekToLive": (None, "Excluded because the C ABI has no live entry points yet."),
+    "is_at_live_edge": (None, "Excluded because the C ABI has no live entry points yet."),
+    "live_latency": (None, "Excluded because the C ABI has no live entry points yet."),
+    "target_latency": (None, "Excluded because the C ABI has no live entry points yet."),
     "Statistics": (None, "Excluded because the C ABI has no statistics entry point."),
     "settings": ("LuxPlayer.setting/setSetting", "Bound through the C ABI settings getters and setters."),
     "DispatchEvents": ("LuxPlayer.drainEvents", "Bound as main-actor event draining."),
@@ -75,6 +79,7 @@ EXCLUDED_EVENT_TYPES = [
     "AudioTrackAddEvent", "AudioTrackRemoveEvent", "AudioTracksChangeEvent",
     "VideoTrackAddEvent", "VideoTrackRemoveEvent", "VideoTracksChangeEvent",
     "TextTrackAddEvent", "TextTrackRemoveEvent", "TextTracksChangeEvent",
+    "LiveEdgeChangeEvent",
 ]
 EXTRA_PUBLIC_TYPES = {
     "PlayerOptions": "Excluded because the C ABI owns task-runner configuration and does not accept C++ callbacks.",
@@ -160,7 +165,7 @@ def report():
         lines.append(f"| `{event}` | — | Excluded |")
     lines.extend([
         "",
-        "Track list events are excluded because the C ABI has no audio, video or text track list events.",
+        "Track list events and the live edge event are excluded because the C ABI has no entry points for them.",
         "Each `events` stream receives subsequent events independently. Cancelling one stream does not cancel",
         "others. `close()` finishes all streams and releases the player; streams created after close finish",
         "immediately. Destruction also finishes streams. Player operations are confined to the main actor.",

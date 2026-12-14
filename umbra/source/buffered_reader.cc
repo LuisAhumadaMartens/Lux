@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <span>
 #include <utility>
 
@@ -44,8 +45,7 @@ BufferedReader::BufferedReader(
     BufferedReaderOptions options)
     : source_(std::move(source)),
       runner_(std::move(runner)),
-      options_(options),
-      end_of_source_(source_->Info().size) {
+      options_(options) {
   sequence_.DetachFromSequence();
 }
 
@@ -57,6 +57,10 @@ size_t BufferedReader::BufferedBytes() const { return buffer_.size(); }
 
 uint64_t BufferedReader::BufferEnd() const {
   return buffer_start_ + buffer_.size();
+}
+
+std::optional<uint64_t> BufferedReader::EndOfSource() const {
+  return observed_end_.has_value() ? observed_end_ : source_->Info().size;
 }
 
 std::shared_ptr<ReadRequest> BufferedReader::Read(
@@ -123,7 +127,8 @@ void BufferedReader::Pump() {
     const Pending pending = *pending_;
     const uint64_t offset = pending.offset;
     const uint64_t requested_end = offset + pending.size;
-    if (end_of_source_.has_value() && offset >= *end_of_source_) {
+    const std::optional<uint64_t> end_of_source = EndOfSource();
+    if (end_of_source.has_value() && offset >= *end_of_source) {
       cursor_ = offset;
       Deliver(pending.request, penumbra::SharedBytes());
       pending_.reset();
@@ -136,8 +141,8 @@ void BufferedReader::Pump() {
       } else if (offset > buffer_start_) {
         TrimBefore(std::min(offset, BufferEnd()));
       }
-      const uint64_t limit = end_of_source_.has_value()
-                                 ? std::min(requested_end, *end_of_source_)
+      const uint64_t limit = end_of_source.has_value()
+                                 ? std::min(requested_end, *end_of_source)
                                  : requested_end;
       if (BufferEnd() >= limit && offset >= buffer_start_) {
         const std::span<const uint8_t> view(buffer_);
@@ -159,7 +164,8 @@ void BufferedReader::MaybeFetch() {
   if (closed_ || fetch_ != nullptr || !deferred_error_.ok()) {
     return;
   }
-  if (end_of_source_.has_value() && BufferEnd() >= *end_of_source_) {
+  const std::optional<uint64_t> end_of_source = EndOfSource();
+  if (end_of_source.has_value() && BufferEnd() >= *end_of_source) {
     return;
   }
   uint64_t want_end = cursor_ + options_.read_ahead_bytes;
@@ -174,8 +180,8 @@ void BufferedReader::MaybeFetch() {
   }
   uint64_t length = std::min<uint64_t>(
       want_end - BufferEnd(), std::max<uint64_t>(options_.chunk_bytes, needed));
-  if (end_of_source_.has_value()) {
-    length = std::min(length, *end_of_source_ - BufferEnd());
+  if (end_of_source.has_value()) {
+    length = std::min(length, *end_of_source - BufferEnd());
   }
   const auto requested = static_cast<size_t>(length);
   fetch_ = source_->Read(
@@ -198,7 +204,7 @@ void BufferedReader::OnFetched(size_t requested,
     const std::span<const uint8_t> bytes = result->span();
     buffer_.insert(buffer_.end(), bytes.begin(), bytes.end());
     if (bytes.size() < requested) {
-      end_of_source_ = BufferEnd();
+      observed_end_ = BufferEnd();
     }
   }
   Pump();

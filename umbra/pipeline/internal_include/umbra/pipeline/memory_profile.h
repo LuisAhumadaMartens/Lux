@@ -30,6 +30,7 @@ class MemoryProfilePolicy {
   [[nodiscard]] static bool ValidateMaxVideoHeight(int height);
   [[nodiscard]] bool IsLowMemory() const { return low_memory_; }
   [[nodiscard]] int MaxVideoHeight() const;
+  [[nodiscard]] std::optional<int> RenditionHeightCap() const;
   [[nodiscard]] const BufferManager::Config& BufferConfig() const {
     return buffer_;
   }
