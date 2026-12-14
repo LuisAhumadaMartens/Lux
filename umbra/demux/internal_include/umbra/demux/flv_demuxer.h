@@ -73,7 +73,8 @@ class FlvDemuxer final : public Demuxer {
     std::shared_ptr<const penumbra::StreamInfo> config_change;
     penumbra::Rational audio_tick;
     int32_t frame_samples = 0;
-    std::optional<penumbra::EncodedSample> held;
+    penumbra::EncodedSample held;
+    bool holding = false;
     int64_t last_duration_ms = 0;
   };
 
