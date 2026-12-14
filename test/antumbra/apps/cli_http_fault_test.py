@@ -24,6 +24,11 @@ ROOMY_RETRY = (
     "--set", "network.retry.initial_backoff_ms=50",
     "--set", "network.retry.max_backoff_ms=2000",
 )
+SHORT_TIMEOUTS = FAST_RETRY + (
+    "--set", "network.http.connect_timeout_ms=1000",
+    "--set", "network.http.read_timeout_ms=1000",
+)
+STALL_SECONDS = 60
 
 
 class Fault:
@@ -55,6 +60,14 @@ def hang_up():
 
 def short_length():
     return Fault("short_length")
+
+
+def stall():
+    return Fault("stall")
+
+
+def stall_midway():
+    return Fault("stall_midway")
 
 
 class FaultHandler(http.server.BaseHTTPRequestHandler):
@@ -122,6 +135,12 @@ class FaultHandler(http.server.BaseHTTPRequestHandler):
             return
         if fault is None or fault.kind == "short_length":
             self.wfile.write(body)
+        elif fault.kind in ("stall", "stall_midway"):
+            if fault.kind == "stall_midway":
+                self.wfile.write(body[:len(body) // 2])
+            self.wfile.flush()
+            server.released.wait(STALL_SECONDS)
+            self.close_connection = True
         elif fault.kind == "truncate":
             self.wfile.write(body[:len(body) // 2])
             self.wfile.flush()
@@ -159,6 +178,7 @@ class FaultServer(http.server.ThreadingHTTPServer):
         self.root = root
         self.plan = {path: list(items) for path, items in faults.items()}
         self.requests = []
+        self.released = threading.Event()
         self._lock = threading.Lock()
         self._thread = threading.Thread(target=self.serve_forever)
 
@@ -167,6 +187,7 @@ class FaultServer(http.server.ThreadingHTTPServer):
         return self
 
     def __exit__(self, *exception):
+        self.released.set()
         self.shutdown()
         self.server_close()
         self._thread.join()
@@ -292,6 +313,19 @@ SCENARIOS = {scenario.name: scenario for scenario in (
             source=PROGRESSIVE),
     settles("progressive-truncated-body", write_progressive,
             {MOVIE: [truncate()]}, source=PROGRESSIVE),
+    Scenario("hls-segment-stalled", write_hls, {SEGMENT_ONE: [stall()]},
+             SHORT_TIMEOUTS, least={SEGMENT_ONE: 2}),
+    Scenario("hls-segment-stalled-midway", write_hls,
+             {SEGMENT_THREE: [stall_midway()]}, SHORT_TIMEOUTS,
+             least={SEGMENT_THREE: 2}),
+    Scenario("hls-playlist-stalled", write_hls, {PLAYLIST: [stall()]},
+             SHORT_TIMEOUTS, outcome="fails",
+             exit_code=SOURCE_NOT_SUPPORTED_EXIT, lux_code="LUX-1001",
+             requests={PLAYLIST: 1}),
+    Scenario("progressive-stalled", write_progressive, {MOVIE: [stall()]},
+             SHORT_TIMEOUTS, outcome="fails",
+             exit_code=SOURCE_NOT_SUPPORTED_EXIT, lux_code="LUX-1001",
+             source=PROGRESSIVE, requests={MOVIE: 1}),
     Scenario("unresolvable-host", None, {}, FAST_RETRY, outcome="settles",
              url="http://lux-fault-test.invalid/index.m3u8"),
     Scenario("refused-connection", None, {}, FAST_RETRY, outcome="settles",

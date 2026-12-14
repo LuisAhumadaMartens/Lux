@@ -16,6 +16,7 @@
 #include <variant>
 #include <vector>
 
+#include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "absl/time/time.h"
 #include "fake_http_transport.h"
@@ -296,6 +297,34 @@ TEST_F(SourceRouterTest, PlaysAMpegTsStreamFromANonSeekableLiveProvider) {
   EXPECT_GE(sink->description->streams.size(), 2U);
   ASSERT_EQ(provider_->Streams().size(), 1U);
   EXPECT_EQ(provider_->Streams().front()->request.offset, 0U);
+  ASSERT_TRUE(runner_->PostTask([&] { routed->Close(); }));
+  environment_.RunUntilIdle();
+}
+
+TEST_F(SourceRouterTest, AnOpenThatTimesOutKeepsTheTimeoutCode) {
+  provider_ = std::make_shared<source::test::FakeStreamProvider>(
+      std::vector<uint8_t>(8, 0), true, true, 4096);
+  provider_->SetSchemes({"https"});
+  provider_->FailOpenWith(
+      absl::DeadlineExceededError("no data arrived for 20000 ms"));
+  transport_ = std::make_shared<source::test::FakeHttpTransport>();
+  auto registry = std::make_shared<source::SchemeRegistry>();
+  ASSERT_TRUE(registry->RegisterByteStream(provider_).ok());
+  auto resolver = std::make_shared<source::SourceResolver>(registry, redactor_);
+  auto create = CreateSourceResolver(resolver, runner_, transport_, redactor_);
+  auto routed =
+      create("https://media.example/index.m3u8", nullptr, DefaultTextOptions(),
+             {}, false, {}, manifest::kDefaultDashMpdMaxBytes, {});
+  ASSERT_NE(routed, nullptr);
+  auto sink = std::make_shared<RecordingSink>();
+  ASSERT_TRUE(runner_->PostTask([&] { routed->Open(sink); }));
+  environment_.RunUntilIdle();
+  provider_->StepAll();
+  environment_.RunUntilIdle();
+  ASSERT_TRUE(sink->error.has_value());
+  EXPECT_EQ(sink->error->code, base::ErrorCode::kNetworkTimeout);
+  EXPECT_TRUE(sink->error->retryable);
+  EXPECT_TRUE(transport_->Requests().empty());
   ASSERT_TRUE(runner_->PostTask([&] { routed->Close(); }));
   environment_.RunUntilIdle();
 }
