@@ -2,7 +2,7 @@
 
 > **Generated file. Do not edit.** This page is generated from `settings/schema/*.toml` by `tools/settings/generate.py`. Change the schema and run `python3 tools/settings/generate.py`; hand edits are overwritten and fail the drift check.
 
-4 settings in the `audio` namespace. See the [settings reference index](README.md).
+10 settings in the `audio` namespace. See the [settings reference index](README.md).
 
 <a id="audio.downmix.mode"></a>
 
@@ -59,6 +59,22 @@ Name of the audio output device that the desktop audio sink opens, as SDL report
 | Stability | Experimental |
 | Since | 0.1.0 |
 
+<a id="audio.pause_on_route_loss"></a>
+
+## `audio.pause_on_route_loss`
+
+Pauses playback when the audio route loses its previous output device, for example when headphones are unplugged. The default is true.
+
+| Field | Value |
+|-------|-------|
+| Type | `boolean` |
+| Default | `true` |
+| Platforms | iOS, iPadOS, tvOS |
+| Mutability | Live |
+| Audience | End user |
+| Stability | Experimental |
+| Since | 0.1.0 |
+
 <a id="audio.resampler.quality"></a>
 
 ## `audio.resampler.quality`
@@ -80,3 +96,99 @@ Quality preset used when converting audio sample rates. The default is high.
 | `low` | Use a short resampling filter for lower latency. |
 | `medium` | Balance resampling quality and latency. |
 | `high` | Use the highest quality resampling filter. |
+
+<a id="audio.resume_after_interruption"></a>
+
+## `audio.resume_after_interruption`
+
+Resumes playback when an audio session interruption ends and the system passes `shouldResume`. Playback that the user paused during the interruption stays paused. The default is true.
+
+| Field | Value |
+|-------|-------|
+| Type | `boolean` |
+| Default | `true` |
+| Platforms | iOS, iPadOS, tvOS |
+| Mutability | Live |
+| Audience | End user |
+| Stability | Experimental |
+| Since | 0.1.0 |
+
+<a id="audio.session.category"></a>
+
+## `audio.session.category`
+
+Audio session category that Lux sets when `audio.session.manage` is true. The default is playback.
+
+| Field | Value |
+|-------|-------|
+| Type | `enum` |
+| Default | `"playback"` |
+| Platforms | iOS, iPadOS, tvOS |
+| Mutability | Next load |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+
+| Value | Meaning |
+|-------|---------|
+| `playback` | Use `AVAudioSessionCategoryPlayback`: audio continues with the silent switch on and in the background when the app allows it. |
+| `ambient` | Use `AVAudioSessionCategoryAmbient`: audio mixes with other apps and follows the silent switch. |
+
+<a id="audio.session.manage"></a>
+
+## `audio.session.manage`
+
+Lets Lux configure and activate the shared `AVAudioSession`. When false, Lux never calls `setCategory` or `setActive` and the host app owns the session entirely. Interruption and route-change handling stay active either way, because they only observe notifications. The default is true.
+
+| Field | Value |
+|-------|-------|
+| Type | `boolean` |
+| Default | `true` |
+| Platforms | iOS, iPadOS, tvOS |
+| Mutability | Next load |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+
+<a id="audio.session.mode"></a>
+
+## `audio.session.mode`
+
+Audio session mode that Lux sets when `audio.session.manage` is true. The default is movie_playback.
+
+| Field | Value |
+|-------|-------|
+| Type | `enum` |
+| Default | `"movie_playback"` |
+| Platforms | iOS, iPadOS, tvOS |
+| Mutability | Next load |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+
+| Value | Meaning |
+|-------|---------|
+| `movie_playback` | Use `AVAudioSessionModeMoviePlayback`, which suits video content. |
+| `default` | Use `AVAudioSessionModeDefault`. |
+| `spoken_audio` | Use `AVAudioSessionModeSpokenAudio`, which pauses spoken content for short interruptions instead of ducking it. |
+
+<a id="audio.session.route_sharing_policy"></a>
+
+## `audio.session.route_sharing_policy`
+
+Route sharing policy that Lux sets when `audio.session.manage` is true. The policy does not exist on tvOS, where the key has no effect. The long-form video policy needs the playback category and is ignored with the ambient category. The default is long_form_video.
+
+| Field | Value |
+|-------|-------|
+| Type | `enum` |
+| Default | `"long_form_video"` |
+| Platforms | iOS, iPadOS |
+| Mutability | Next load |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+
+| Value | Meaning |
+|-------|---------|
+| `default` | Use `AVAudioSessionRouteSharingPolicyDefault`. |
+| `long_form_video` | Use `AVAudioSessionRouteSharingPolicyLongFormVideo`, which routes video to the same output as other long-form video apps. |
