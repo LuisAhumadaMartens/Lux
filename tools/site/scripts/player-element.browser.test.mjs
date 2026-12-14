@@ -856,7 +856,7 @@ const captionDocument = {
       horizontal: { from: "start", anchor: "centre", unit: "percent", offset: 50, extent: 100 },
       vertical: { from: "end", anchor: "end", unit: "lines", offset: 0, extent: null },
     },
-    fade_in_us: 0, fade_out_us: 0, ruby: null,
+    fade_in_us: 0, fade_out_us: 0, font_size_basis_height: 0, ruby: null,
     runs: [{
       text: "Hello", voice: "", language: "", classes: [], bold: false, italic: false, underline: false,
       font_family: null, font_size: 0, colour: null,
