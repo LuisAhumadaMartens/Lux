@@ -120,6 +120,25 @@ lux_target_options(penumbra_desktop_fallback)
 install(TARGETS penumbra_desktop_fallback EXPORT LuxTargets
   ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
 
+add_library(penumbra_desktop_udp STATIC
+  rtp_packet.cc
+  udp_byte_stream_provider.cc)
+add_library(penumbra::desktop_udp ALIAS penumbra_desktop_udp)
+target_include_directories(penumbra_desktop_udp PUBLIC
+  "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/internal_include>")
+target_link_libraries(penumbra_desktop_udp
+  PUBLIC
+    penumbra::interface
+    absl::status
+    absl::statusor
+    absl::time
+  PRIVATE
+    absl::strings
+    Threads::Threads)
+lux_target_options(penumbra_desktop_udp)
+install(TARGETS penumbra_desktop_udp EXPORT LuxTargets
+  ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
+
 add_library(penumbra_desktop_file STATIC file_byte_stream_provider.cc)
 add_library(penumbra::desktop_file ALIAS penumbra_desktop_file)
 target_include_directories(penumbra_desktop_file PUBLIC
@@ -217,6 +236,7 @@ target_link_libraries(penumbra_desktop_port
     penumbra::desktop_file
     penumbra::desktop_http
     penumbra::desktop_http_range
+    penumbra::desktop_udp
     penumbra::reference_player
     absl::status
     absl::statusor)

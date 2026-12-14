@@ -44,6 +44,9 @@ struct DesktopPortOptions {
   int32_t http_max_redirects = 20;
   std::string http_user_agent;
   bool http_allow_https_to_http_redirect = false;
+  std::string udp_multicast_interface;
+  std::string udp_multicast_source_filter;
+  int64_t udp_receive_buffer_bytes = 2097152;
   BufferBudgets buffer_budgets;
   std::optional<std::string> ca_bundle_path;
   std::function<absl::StatusOr<std::unique_ptr<AudioSink>>()>

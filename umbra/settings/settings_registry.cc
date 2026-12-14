@@ -254,12 +254,12 @@ constexpr std::string_view kAllowed197 =
     "pseudo\n"
     "native_video\n";
 
-constexpr std::string_view kAllowed202 =
+constexpr std::string_view kAllowed203 =
     "auto\n"
     "on\n"
     "off\n";
 
-constexpr std::array<SettingInfo, 204> kSettings{
+constexpr std::array<SettingInfo, 205> kSettings{
     {
         SettingInfo{
             .name = "abr.bandwidth.min_sample_bytes",
@@ -6933,6 +6933,37 @@ constexpr std::array<SettingInfo, 204> kSettings{
             .default_list = "",
         },
         SettingInfo{
+            .name = "ui.now_playing.enabled",
+            .type = ValueType::kBoolean,
+            .apply = ApplyMode::kLive,
+            .audience = Audience::kIntegrator,
+            .stability = Stability::kExperimental,
+            .platforms =
+                PlatformSet{
+                    Platform::kAndroid,
+                    Platform::kIos,
+                    Platform::kIpados,
+                    Platform::kMacos,
+                    Platform::kTvos,
+                },
+            .deprecated = false,
+            .explicitly_set = false,
+            .default_is_unset = false,
+            .replacement = "",
+            .auto_policy = "",
+            .min_integer = 0,
+            .max_integer = 0,
+            .min_double = 0.0,
+            .max_double = 0.0,
+            .allowed = "",
+            .string_format = "",
+            .default_boolean = true,
+            .default_integer = 0,
+            .default_double = 0.0,
+            .default_string = "",
+            .default_list = "",
+        },
+        SettingInfo{
             .name = "ui.pip.auto_enter",
             .type = ValueType::kBoolean,
             .apply = ApplyMode::kLive,
@@ -7044,7 +7075,7 @@ constexpr std::array<SettingInfo, 204> kSettings{
             .max_integer = 0,
             .min_double = 0.0,
             .max_double = 0.0,
-            .allowed = kAllowed202,
+            .allowed = kAllowed203,
             .string_format = "",
             .default_boolean = false,
             .default_integer = 0,
