@@ -18,6 +18,7 @@ export interface LuxSettingValues {
   "ads.consent.gpp_string": string;
   "ads.consent.limited_ads.enabled": boolean;
   "ads.consent.tcf_string": string;
+  "ads.dash.alternative_mpd.enabled": boolean;
   "ads.enabled": boolean;
   "ads.ima.debug.enabled": boolean;
   "ads.ima.locale": string;
