@@ -13,6 +13,7 @@
 
 #include "absl/status/status.h"
 #include "absl/time/time.h"
+#include "fake_sample_source.h"
 #include "gtest/gtest.h"
 #include "penumbra/interface/media_time.h"
 #include "penumbra/interface/port_types.h"
