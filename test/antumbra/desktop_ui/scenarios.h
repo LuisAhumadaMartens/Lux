@@ -1,6 +1,7 @@
 #ifndef TEST_ANTUMBRA_DESKTOP_UI_SCENARIOS_H_
 #define TEST_ANTUMBRA_DESKTOP_UI_SCENARIOS_H_
 
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <utility>
@@ -66,6 +67,37 @@ template <typename Harness>
 inline void Focused(Harness& harness) {
   Paused(harness);
   harness.Send(umbra::ui::FocusChrome{});
+}
+
+template <typename Harness>
+inline void StartLive(Harness& harness, std::int64_t position_us,
+                      bool at_live_edge) {
+  harness.Prepare(true);
+  harness.Send(umbra::ui::DurationChanged{.duration_us = 0, .live = true});
+  harness.Send(
+      umbra::ui::SeekableChanged{.start_us = 0, .end_us = 600'000'000});
+  harness.Send(umbra::ui::LiveEdgeChanged{.at_live_edge = at_live_edge});
+  harness.Send(umbra::ui::BufferedChanged{
+      .ranges = {umbra::ui::TimeRange{.start_us = 0, .end_us = 600'000'000}}});
+  harness.Send(umbra::ui::VolumeChanged{.volume = 0.7, .muted = false});
+  harness.Send(umbra::ui::TimeUpdate{.position_us = position_us,
+                                     .anchor_us = harness.NowMicros()});
+}
+
+template <typename Harness>
+inline void LiveAtEdge(Harness& harness) {
+  StartLive(harness, 600'000'000, true);
+}
+
+template <typename Harness>
+inline void LiveBehind(Harness& harness) {
+  StartLive(harness, 558'000'000, false);
+}
+
+template <typename Harness>
+inline void LiveBehindFocused(Harness& harness) {
+  StartLive(harness, 558'000'000, false);
+  harness.Send(umbra::ui::FocusControl{.id = umbra::ui::ControlId::kLive});
 }
 
 template <typename Harness>

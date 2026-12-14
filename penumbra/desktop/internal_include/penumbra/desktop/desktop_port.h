@@ -24,6 +24,14 @@ namespace penumbra::desktop {
 class AvSyncCapture;
 class CaptionAppearanceSource;
 
+struct DesktopDeviceProfile {
+  std::string os_version;
+  std::string device_model;
+  std::string gpu_vendor;
+  std::string gpu_device;
+  std::string driver_version;
+};
+
 struct DesktopPortOptions {
   bool headless = false;
   PresenterPreference presenter_preference = PresenterPreference::kAuto;
@@ -53,6 +61,7 @@ struct DesktopPortOptions {
       audio_sink_factory;
   std::function<absl::StatusOr<std::unique_ptr<VideoSink>>(OutputMode)>
       video_sink_factory;
+  DesktopDeviceProfile device;
 };
 
 struct DesktopDecodeStatistics {

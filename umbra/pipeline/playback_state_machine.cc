@@ -749,6 +749,11 @@ void PlaybackStateMachine::SetDisplaySettings(
   }
 }
 
+void PlaybackStateMachine::SetSampleDecryptor(SampleDecryptor decryptor) {
+  assert(sequence_.CalledOnValidSequence());
+  decryptor_ = std::move(decryptor);
+}
+
 void PlaybackStateMachine::Load(SourceFactory resolve_source) {
   assert(sequence_.CalledOnValidSequence());
   if (shut_down_) {
@@ -1520,6 +1525,7 @@ void PlaybackStateMachine::SyncPortRateOrFail() {
 absl::Status PlaybackStateMachine::CreatePort() {
   penumbra::PlayerConfig config;
   config.streams = description_.streams;
+  config.output_mode = description_.output_mode;
   config.initial_ticket = ticket_ + 1;
   config.allow_preroll = true;
   config.preserves_pitch = preserves_pitch_;
@@ -1943,6 +1949,7 @@ void PlaybackStateMachine::OnSourceOpened(SourceDescription description) {
     return;
   }
   description_.streams = std::move(usable);
+  description_.output_mode = description.output_mode;
   delivery_accounting_.Reset(std::ranges::any_of(
       description_.streams, [](const penumbra::StreamConfig& stream) {
         return stream.info.type() == penumbra::StreamType::kVideo;
@@ -2254,15 +2261,44 @@ bool PlaybackStateMachine::AppendReplacement(
   return true;
 }
 
+bool PlaybackStateMachine::DecryptSamples(
+    uint32_t track_id, std::vector<penumbra::EncodedSample>& samples) {
+  if (!decryptor_) {
+    return true;
+  }
+  for (penumbra::EncodedSample& sample : samples) {
+    if (!sample.encryption.has_value()) {
+      continue;
+    }
+    const absl::Status status = decryptor_(sample);
+    if (status.ok()) {
+      continue;
+    }
+    const bool configuration =
+        status.code() == absl::StatusCode::kInvalidArgument ||
+        status.code() == absl::StatusCode::kFailedPrecondition;
+    FailFatal(MakeDetail(configuration
+                             ? base::ErrorCode::kDrmConfigurationUnsupported
+                             : base::ErrorCode::kDrmBackendOperationFailed,
+                         {{"reason", std::string(status.message())},
+                          {"track", std::to_string(track_id)}}));
+    return false;
+  }
+  return true;
+}
+
 bool PlaybackStateMachine::ServeGrant(TrackState& track) {
   if (track.grant == 0 || track.eos_written || player_ == nullptr) {
     return true;
   }
   if (store_.HasUnread(track.track_id)) {
     std::vector<SampleRenditionChange> changes;
-    const std::vector<penumbra::EncodedSample> samples =
+    std::vector<penumbra::EncodedSample> samples =
         store_.Read(track.track_id, track.grant,
                     config_.evidence != nullptr ? &changes : nullptr);
+    if (!DecryptSamples(track.track_id, samples)) {
+      return false;
+    }
     for (const auto& change : changes) {
       config_.evidence->Record(observability::RenditionEvidence(
           ticket_, track.track_id,

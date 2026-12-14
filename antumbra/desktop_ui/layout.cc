@@ -104,6 +104,45 @@ float WidestLine(const std::vector<TextBlock>& blocks) {
   return widest;
 }
 
+float LiveBadgeWidth(const LayoutInput& input, const Style& style) {
+  float widest = 0;
+  for (const char* key : {"control.live", "control.go_live"}) {
+    const TextBlock block =
+        MakeBlock(*input.shaper, *input.catalogue,
+                  input.catalogue->Resolve(key, {}), style.font_body);
+    widest = std::max(widest, block.shaped.advance * block.font_size);
+  }
+  return (2 * style.medium) + style.large + style.small + widest;
+}
+
+float ControlWidth(const ControlView& control, const LayoutInput& input,
+                   const Style& style) {
+  if (control.id == ControlId::kLive) {
+    return LiveBadgeWidth(input, style);
+  }
+  return control.kind == ControlKind::kSlider
+             ? style.target * kVolumeSliderTargets
+             : style.target;
+}
+
+ControlLayout PlaceAny(const ControlView& control, const Rect& hit,
+                       const LayoutInput& input, const Style& style,
+                       const FontMetrics& metrics) {
+  ControlLayout placed = PlaceControl(control, hit, style);
+  if (control.id != ControlId::kLive) {
+    return placed;
+  }
+  placed.icon = Rect{hit.x + style.medium, hit.Centre().y - (style.large / 2),
+                     style.large, style.large};
+  TextBlock label = MakeBlock(*input.shaper, *input.catalogue,
+                              input.catalogue->Resolve(control.label_key, {}),
+                              style.font_body);
+  label.origin = Point{placed.icon.Right() + style.small,
+                       BaselineIn(metrics, style.font_body, hit.y, hit.height)};
+  placed.label = std::move(label);
+  return placed;
+}
+
 std::string ErrorCategoryName(umbra::base::ErrorCode code) {
   const umbra::base::ErrorCatalogueEntry* entry = umbra::base::FindError(code);
   if (entry == nullptr) {
@@ -271,11 +310,38 @@ double SliderFraction(const ControlLayout& control, float x) {
       1.0);
 }
 
+namespace {
+
+std::string LiveClockText(const umbra::ui::SeekBarSection& seek_bar,
+                          std::int64_t position_us,
+                          const StringCatalogue& catalogue, bool reserve) {
+  if (seek_bar.at_live_edge && !reserve) {
+    return {};
+  }
+  const std::int64_t span = seek_bar.window_end_us - seek_bar.window_start_us;
+  const std::int64_t behind =
+      reserve ? span
+              : std::max<std::int64_t>(seek_bar.window_end_us - position_us, 0);
+  std::string text = FormatClock(behind, behind >= kMicrosecondsPerHour);
+  if (reserve) {
+    for (char& character : text) {
+      if (character >= '0' && character <= '9') {
+        character = '0';
+      }
+    }
+  }
+  return catalogue.Resolve(
+      "time.behind_live",
+      {umbra::ui::TextArg{.name = "clock", .value = std::move(text)}});
+}
+
+}
+
 std::string ClockText(const umbra::ui::SeekBarSection& seek_bar,
                       std::int64_t position_us,
                       const StringCatalogue& catalogue, bool reserve) {
   if (seek_bar.live) {
-    return catalogue.Resolve("time.live", {});
+    return LiveClockText(seek_bar, position_us, catalogue, reserve);
   }
   const bool with_hours =
       seek_bar.duration_known && seek_bar.duration_us >= kMicrosecondsPerHour;
@@ -321,9 +387,7 @@ Layout ComputeLayout(const LayoutInput& input) {
           control, Rect{pad, seek_y, width - (2 * pad), seek_height}, style));
     } else if (control.slot == Slot::kLeading) {
       leading.push_back(Item{.control = &control,
-                             .width = control.kind == ControlKind::kSlider
-                                          ? style.target * kVolumeSliderTargets
-                                          : style.target});
+                             .width = ControlWidth(control, input, style)});
     } else {
       trailing.push_back(Item{.control = &control, .width = style.target});
     }
@@ -368,7 +432,8 @@ Layout ComputeLayout(const LayoutInput& input) {
   for (const Item& item : leading) {
     const Rect hit{cursor, row_y, item.width, style.target};
     if (item.control != nullptr) {
-      layout.controls.push_back(PlaceControl(*item.control, hit, style));
+      layout.controls.push_back(
+          PlaceAny(*item.control, hit, input, style, metrics));
     } else {
       layout.time_box = hit;
       layout.time_font_size = style.font_body;

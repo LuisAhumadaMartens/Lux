@@ -24,7 +24,7 @@ struct Spec {
   Slot slot;
 };
 
-constexpr std::array<Spec, 7> kBuiltIn{{
+constexpr std::array<Spec, 8> kBuiltIn{{
     {.id = ControlId::kSeekBar,
      .name = "seek_bar",
      .kind = ControlKind::kSlider,
@@ -40,6 +40,10 @@ constexpr std::array<Spec, 7> kBuiltIn{{
     {.id = ControlId::kVolume,
      .name = "volume",
      .kind = ControlKind::kSlider,
+     .slot = Slot::kLeading},
+    {.id = ControlId::kLive,
+     .name = "live",
+     .kind = ControlKind::kButton,
      .slot = Slot::kLeading},
     {.id = ControlId::kSettings,
      .name = "settings",
@@ -139,6 +143,12 @@ void FillBuiltIn(const UiState& state, ControlView& view) {
       break;
     case ControlId::kVolume:
       FillVolume(state, view);
+      break;
+    case ControlId::kLive:
+      view.visible = media.live && !in_ad;
+      view.enabled = view.visible && PlaybackAvailable(state);
+      view.label_key = media.at_live_edge ? "control.live" : "control.go_live";
+      view.icon_token = "icon.dot";
       break;
     case ControlId::kSettings: {
       const bool has_items =

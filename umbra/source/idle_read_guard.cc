@@ -311,11 +311,11 @@ class GuardedHttpTransport final : public penumbra::HttpTransport {
       return inner_->Start(std::move(request), nullptr);
     }
     const IdleReadTimeouts timeouts = guard_->Timeouts();
-    const absl::Duration connect =
-        request.connect_timeout > absl::ZeroDuration() ? request.connect_timeout
-                                                       : timeouts.connect;
+    if (request.connect_timeout <= absl::ZeroDuration()) {
+      request.connect_timeout = timeouts.connect;
+    }
     auto watch = std::make_shared<IdleReadWatch>(
-        guard_, connect + timeouts.read, timeouts.read);
+        guard_, request.connect_timeout + timeouts.read, timeouts.read);
     auto guarded = std::make_shared<GuardedTransportCallbacks>(
         std::move(callbacks), watch);
     absl::StatusOr<std::unique_ptr<penumbra::HttpRequestHandle>> handle =
@@ -354,8 +354,11 @@ class GuardedByteStreamProvider final : public penumbra::ByteStreamProvider {
       return inner_->Open(std::move(request), std::move(callbacks));
     }
     const IdleReadTimeouts timeouts = guard_->Timeouts();
+    if (request.connect_timeout <= absl::ZeroDuration()) {
+      request.connect_timeout = timeouts.connect;
+    }
     auto watch = std::make_shared<IdleReadWatch>(
-        guard_, timeouts.connect + timeouts.read, timeouts.read);
+        guard_, request.connect_timeout + timeouts.read, timeouts.read);
     auto guarded =
         std::make_shared<GuardedStreamCallbacks>(std::move(callbacks), watch);
     absl::StatusOr<std::unique_ptr<penumbra::ByteStream>> stream =

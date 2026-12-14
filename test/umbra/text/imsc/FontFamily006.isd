@@ -1,0 +1,7 @@
+at 0.000000
+paragraph "" h ltr
+align start
+text --- "The last words must be "
+text --- font "\"Arial\", \"Helvetica\", \"Liberation Sans\", sans-serif" "using a proportionalSansSerif font"
+text --- "."
+at 10.000000

@@ -1,6 +1,7 @@
 # 0057 — Play the WebCodecs path through the reference player, with browser-backed decoders and sinks
 
-- **Status:** Accepted
+- **Status:** Accepted; the switching-set rule and the unchanged port contract are superseded in part by
+  [ADR-0061](0061-commit-one-output-mode-per-load-and-filter-every-rendition-against-it.md)
 - **Date:** 2026-12-08
 - **Deciders:** @LuisAhumadaMartens
 - **Definition issue:** #148
