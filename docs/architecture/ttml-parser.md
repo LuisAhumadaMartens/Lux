@@ -126,8 +126,8 @@ removes it at paragraph and explicit line boundaries, while `preserve` retains i
 
 A `div` with `smpte:backgroundImage` becomes a `BitmapCue`. The reference is either `#id`, which names a `smpte:image`
 (or TTML2 `image`) element under `metadata` whose text is Base64 and whose `imageType` is `PNG`, or any other string,
-which the caller resolves through `TtmlParserOptions::images`. Sidecar loading supplies embedded images only. The
-`stpp` path, whose images arrive as subsamples, does not supply any yet. A reference that cannot be resolved, an
+which the caller resolves through `TtmlParserOptions::images`. Sidecar loading and `stpp` samples supply embedded
+images; `stpp` image subsamples remain outside this path. A reference that cannot be resolved, an
 image of another type or encoding, and a PNG that fails to decode produce no cue, and the document's text cues
 are kept. The interval follows the same rules as a paragraph: the `div` timing intersected with its region's timing,
 shifted by the sample offset, and an empty interval produces no cue.
