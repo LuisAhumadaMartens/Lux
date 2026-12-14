@@ -10,7 +10,6 @@
 
 #include "absl/status/statusor.h"
 #include "penumbra/desktop/desktop_window_control.h"
-#include "penumbra/desktop/video/presentation_timing.h"
 #include "penumbra/desktop/video/presenter_selection.h"
 #include "penumbra/desktop/video/surface_path.h"
 #include "penumbra/interface/components.h"
@@ -27,10 +26,9 @@ class CaptionAppearanceSource;
 
 struct DesktopPortOptions {
   bool headless = false;
+  PresenterPreference presenter_preference = PresenterPreference::kAuto;
   DisplayBox headless_display = DisplayBox{};
   std::shared_ptr<AvSyncCapture> av_sync_capture;
-  DisplayRateMatch display_rate_match = DisplayRateMatch::kSeamless;
-  PresenterPreference presenter_preference = PresenterPreference::kAuto;
   std::string audio_output_device;
   int32_t video_threads = 0;
   bool av1_apply_film_grain = true;
@@ -48,6 +46,7 @@ struct DesktopPortOptions {
   std::string udp_multicast_source_filter;
   int64_t udp_receive_buffer_bytes = 2097152;
   int64_t udp_jitter_buffer_ms = 200;
+  int64_t rtmp_connect_timeout_ms = 10000;
   BufferBudgets buffer_budgets;
   std::optional<std::string> ca_bundle_path;
   std::function<absl::StatusOr<std::unique_ptr<AudioSink>>()>
