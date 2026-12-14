@@ -1663,6 +1663,39 @@ TEST_F(MachineTest, SeekableRangeChangesBeforeOpenAreIgnored) {
   Do([this] { EXPECT_FALSE(machine_->GetSeekableRange().has_value()); });
 }
 
+TEST_F(MachineTest, ThePlayerIsCreatedWithTheDisplaySettings) {
+  Create();
+  Do([this] {
+    machine_->SetDisplaySettings(
+        {.rate_match = penumbra::DisplayRateMatch::kOff});
+  });
+  Load();
+  Open();
+  EXPECT_EQ(Fake()->Config().display.rate_match,
+            penumbra::DisplayRateMatch::kOff);
+  EXPECT_TRUE(Fake()->DisplayUpdates().empty());
+}
+
+TEST_F(MachineTest, DisplaySettingChangesReachAnOpenPlayerOnce) {
+  ToReady();
+  EXPECT_EQ(Fake()->Config().display.rate_match,
+            penumbra::DisplayRateMatch::kSeamless);
+  Do([this] {
+    machine_->SetDisplaySettings(
+        {.rate_match = penumbra::DisplayRateMatch::kSeamless});
+  });
+  EXPECT_TRUE(Fake()->DisplayUpdates().empty());
+  Do([this] {
+    machine_->SetDisplaySettings(
+        {.rate_match = penumbra::DisplayRateMatch::kAlways});
+    machine_->SetDisplaySettings(
+        {.rate_match = penumbra::DisplayRateMatch::kAlways});
+  });
+  EXPECT_EQ(Fake()->DisplayUpdates(),
+            (std::vector<penumbra::DisplaySettings>{
+                {.rate_match = penumbra::DisplayRateMatch::kAlways}}));
+}
+
 TEST_F(MachineTest, AStaticPresentationCreatesThePlayerWithItsDuration) {
   ToReady();
   EXPECT_EQ(Fake()->Config().timeline,

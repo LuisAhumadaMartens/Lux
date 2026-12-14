@@ -189,6 +189,7 @@ class Presenter {
   virtual absl::Status SetScalingFilter(ScalingFilter filter) = 0;
   virtual void SetObserver(std::shared_ptr<PresenterObserver> observer) = 0;
   virtual void SetContentFrameRate(Rational frame_rate) = 0;
+  virtual void SetDisplayRateMatch(DisplayRateMatch mode) = 0;
   virtual void RequestRefresh(RefreshDemand demand) = 0;
   [[nodiscard]] virtual bool CanPresent() const { return true; }
   [[nodiscard]] virtual PixelSize TargetPixels() const { return PixelSize{}; }
