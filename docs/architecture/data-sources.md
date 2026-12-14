@@ -216,6 +216,11 @@ sequence's task runner, the redactor, an optional `CredentialProvider`, an optio
 | `network.http.allow_https_to_http_redirect` | false | `RedirectPolicy::allow_https_downgrade` |
 | `network.http.user_agent` | `Lux/<version>` | `User-Agent`; the empty setting selects the default |
 
+An adaptive load applies `network.http.connect_timeout_ms` to every request it makes itself: segments and indexes
+through `FetchConfig::connect_timeout`, HLS playlist and DASH MPD refreshes through the refreshers' `connect_timeout`,
+DASH `UTCTiming` lookups and content steering requests. A request that never starts therefore fails after the
+configured connect timeout plus the read timeout, not after the 10 s default plus the read timeout.
+
 The retry keys `network.retry.*` stay with #127. The provider keeps no retry state and never repeats a request on
 its own.
 

@@ -236,6 +236,7 @@ add_library(penumbra_desktop_port STATIC
   audio_preferences.cc
   caption_preferences.cc
   desktop_port.cc
+  display_policy.cc
   video/gpu_overlay_renderer.cc
   video/gpu_presenter.cc
   video/presenter_factory.cc
