@@ -2479,6 +2479,62 @@ TEST_F(ComposeTest, WrapsMixedWebVttTextBeforeReorderingItsStyledSpans) {
   }
 }
 
+TEST_F(ComposeTest, PreservesCjkGlyphOrderAndStylesAcrossLineWraps) {
+  const auto parsed = umbra::player::WebVttParser::Parse(
+      "WEBVTT\n\n00:00.000 --> 00:02.000 size:12%\n"
+      "<b>日本</b><i>語テ</i>スト日本語テスト\n");
+  ASSERT_EQ(parsed.cues.size(), 1U);
+  const auto glyphs = GlyphsOf(Captions(parsed.cues, 1000000));
+  ASSERT_EQ(glyphs.size(), 12U);
+  std::set<float> baselines;
+  for (std::size_t i = 0; i < glyphs.size(); ++i) {
+    baselines.insert(glyphs[i].origin.y);
+    if (i > 0 && glyphs[i].origin.y == glyphs[i - 1].origin.y) {
+      EXPECT_GT(glyphs[i].origin.x, glyphs[i - 1].origin.x);
+    }
+    if (i < 2) {
+      EXPECT_EQ(glyphs[i].style, (GlyphStyle{.bold = true, .italic = false}));
+    } else if (i < 4) {
+      EXPECT_EQ(glyphs[i].style, (GlyphStyle{.bold = false, .italic = true}));
+    } else {
+      EXPECT_EQ(glyphs[i].style, (GlyphStyle{.bold = false, .italic = false}));
+    }
+  }
+  EXPECT_GT(baselines.size(), 1U);
+}
+
+TEST_F(ComposeTest, OrdersMixedBidiAndCjkRunsVisually) {
+  const auto latin = Shaper().Shape("English", TextDirection::kLeftToRight);
+  ASSERT_EQ(latin.glyphs.size(), 7U);
+  const auto check_order = [&](std::string_view text, bool rtl_base) {
+    SCOPED_TRACE(text);
+    std::string document = "WEBVTT\n\n00:00.000 --> 00:02.000\n";
+    document.append(text);
+    document += '\n';
+    const auto parsed = umbra::player::WebVttParser::Parse(document);
+    ASSERT_EQ(parsed.cues.size(), 1U);
+    const auto glyphs = GlyphsOf(Captions(parsed.cues, 1000000));
+    const auto match = std::ranges::search(
+        glyphs, latin.glyphs, {}, &GlyphCommand::glyph, &ShapedGlyph::glyph);
+    ASSERT_FALSE(match.empty());
+    ASSERT_GE(glyphs.size(), latin.glyphs.size() + 3U);
+    const auto cjk =
+        rtl_base ? std::span(glyphs).first(3) : std::span(glyphs).last(3);
+    for (std::size_t i = 1; i < cjk.size(); ++i) {
+      EXPECT_GT(cjk[i].origin.x, cjk[i - 1].origin.x);
+    }
+    if (rtl_base) {
+      EXPECT_GT(match.begin() - glyphs.begin(), 3);
+      EXPECT_GT(match.front().origin.x, cjk.back().origin.x);
+    } else {
+      EXPECT_EQ(match.begin(), glyphs.begin());
+      EXPECT_LT(match.back().origin.x, cjk.front().origin.x);
+    }
+  };
+  check_order("English שלום 日本語", false);
+  check_order("&rlm;English שלום 日本語", true);
+}
+
 TEST_F(ComposeTest, EdgeStylesDrawOffsetCopiesBeforeTheGlyphs) {
   struct Case {
     penumbra::CaptionEdgeStyle edge;
