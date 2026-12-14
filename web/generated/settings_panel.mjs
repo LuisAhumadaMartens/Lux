@@ -1061,6 +1061,26 @@ export const settingsPanelDescriptors = [
     "replacement": ""
   },
   {
+    "key": "dash.ll.chunked_append",
+    "group": "dash",
+    "kind": "boolean",
+    "control": "switch",
+    "default": true,
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [],
+    "description": "Whether a DASH media segment is demuxed as its response body arrives, one chunk at a time, so that the first samples of a low-latency segment are queued before the request completes. When false, the whole segment is read before it is demuxed.",
+    "apply": "next_load",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": ""
+  },
+  {
     "key": "dash.ll.use_service_description",
     "group": "dash",
     "kind": "boolean",
