@@ -380,6 +380,12 @@
   "exemptions": [
     {
       "sources": [
+        "umbra/manifest/hls_low_latency.cc"
+      ],
+      "reason": "Decides whether to play low latency from an already parsed presentation and reads no untrusted bytes."
+    },
+    {
+      "sources": [
         "umbra/demux/fallback_policy.cc"
       ],
       "reason": "Decides between demuxers from already parsed stream properties and reads no untrusted bytes."
