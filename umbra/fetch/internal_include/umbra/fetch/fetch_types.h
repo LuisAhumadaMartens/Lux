@@ -122,6 +122,7 @@ struct MediaSegmentChunkData {
   manifest::TrackId track;
   uint64_t generation = 0;
   manifest::Segment segment;
+  uint64_t offset = 0;
   penumbra::SharedBytes bytes;
 };
 
@@ -141,7 +142,12 @@ class SegmentSink {
 
   virtual void OnInitSegment(InitSegmentData init) = 0;
   virtual void OnMediaSegment(MediaSegmentData media) = 0;
-  [[nodiscard]] virtual bool SupportsStreamingMedia() const { return false; }
+  [[nodiscard]] virtual bool SupportsStreamingMedia(
+      StreamKind kind, const manifest::TrackId& track) const {
+    static_cast<void>(kind);
+    static_cast<void>(track);
+    return false;
+  }
   virtual void OnMediaChunk(const MediaSegmentChunkData& data) {
     static_cast<void>(data);
   }

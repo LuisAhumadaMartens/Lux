@@ -249,6 +249,20 @@ void RecoveryLadder::OnMediaSegment(MediaSegmentData media) {
   deps_.downstream->OnMediaSegment(std::move(media));
 }
 
+bool RecoveryLadder::SupportsStreamingMedia(
+    StreamKind kind, const manifest::TrackId& track) const {
+  return deps_.downstream->SupportsStreamingMedia(kind, track);
+}
+
+void RecoveryLadder::OnMediaChunk(const MediaSegmentChunkData& data) {
+  deps_.downstream->OnMediaChunk(data);
+}
+
+void RecoveryLadder::OnMediaSegmentEnd(const MediaSegmentEndData& data) {
+  StateOf(data.kind).attempts = 0;
+  deps_.downstream->OnMediaSegmentEnd(data);
+}
+
 void RecoveryLadder::OnEndOfStream(StreamKind kind, uint64_t generation) {
   deps_.downstream->OnEndOfStream(kind, generation);
 }

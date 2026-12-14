@@ -194,6 +194,10 @@ TEST(DashUtcTimingTest, TheSourceChoiceSelectsWhichEntriesAreTried) {
     ASSERT_EQ(transport->Requests().size(), 1U);
     EXPECT_EQ(transport->Requests().front()->request.url, *test_case.requested);
     EXPECT_EQ(transport->Requests().front()->request.method, test_case.method);
+    for (size_t index = 0; index < transport->Requests().size(); ++index) {
+      transport->Fail(index, absl::UnavailableError("offline"));
+      RunUntilIdle(environment);
+    }
   }
 }
 
