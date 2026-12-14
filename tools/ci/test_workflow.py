@@ -562,10 +562,15 @@ class WorkflowTest(unittest.TestCase):
         self.assertEqual(windows["runs-on"], "windows-2025-vs2026")
         self.assertEqual(windows["defaults"]["run"]["shell"], "bash")
         self.assertEqual(windows["env"]["TRIPLET"], "x64-windows-clang")
-        llvm_major = (pathlib.Path(__file__).resolve().parent
-                      / "llvm-major").read_text().strip()
         self.assertRegex(windows["env"]["LLVM_VERSION"],
-                         rf"\A{llvm_major}\.[0-9]+\.[0-9]+\Z")
+                         r"\A22\.[0-9]+\.[0-9]+\Z")
+        self.assertEqual(windows["name"], "Windows x64 clang-cl 22 MSVC STL")
+        msvc = next(step for step in windows["steps"]
+                    if step.get("uses", "").startswith("ilammy/msvc-dev-cmd@"))
+        self.assertEqual(msvc["with"]["toolset"], "14.52")
+        triplet = (pathlib.Path(__file__).resolve().parents[2]
+                   / "cmake/triplets/x64-windows-clang.cmake").read_text()
+        self.assertIn("set(VCPKG_PLATFORM_TOOLSET_VERSION 14.52)", triplet)
         self.assertRegex(windows["env"]["LLVM_SHA256"], r"\A[0-9a-f]{64}\Z")
         self.assertIn("windows", jobs["ci-ok"]["needs"])
         steps = windows["steps"]
