@@ -794,6 +794,7 @@ absl::Status GpuPresenter::PrepareCpuFrame(const DecodedVideoFrame& frame) {
     fresh.planes.push_back(std::move(resource));
   }
   SDL_WaitForGPUIdle(context_->device);
+  current_.reset();
   planes_ = std::move(fresh);
   return absl::OkStatus();
 }

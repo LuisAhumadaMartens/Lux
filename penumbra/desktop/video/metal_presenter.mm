@@ -413,6 +413,10 @@ class MetalOverlay {
       [encoder setFragmentTexture:atlases_.at(index).texture->Get() atIndex:index];
       [encoder setFragmentSamplerState:sampler_->Get() atIndex:index];
     }
+    const std::array<float, 4> output_encoding = {0.0F, 0.0F, 0.0F, 0.0F};
+    [encoder setFragmentBytes:output_encoding.data()
+                       length:sizeof(output_encoding)
+                      atIndex:kFragmentUniformSlot];
     for (const OverlayBatch& batch : frame.batches) {
       const int32_t left = std::max(batch.scissor.x, 0);
       const int32_t top = std::max(batch.scissor.y, 0);
