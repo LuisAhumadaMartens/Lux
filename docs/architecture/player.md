@@ -17,6 +17,19 @@ media data. The demuxer's seek map supplies duration and seek points. Samples
 are delivered to the playback state machine with their demuxed track ids, and
 end of stream is reported after queued samples have been consumed.
 
+A failure of a read or of the demuxer ends a `ProgressiveSource`: it closes its
+reader and its data source and retries nothing. It therefore always reports the
+failure as fatal, through `OnOpenFailed` before the source has opened and
+through `OnSourceError` afterwards, whatever severity the error catalogue gives
+that code. The playback state machine acts only on a fatal source error and
+keeps playing through any other, so a lesser severity from a source that has
+already stopped would leave playback waiting for samples that never come. The
+detail keeps the catalogue code that the failed status carries, for example
+`NetworkTimeout` (1001) from the data source. A status without a detail is
+`MediaCorrupt` (3001) when its canonical code is `DataLoss`, `InvalidArgument`
+or `FailedPrecondition`, as for a truncated file, and `SourceReadFailed` (1009)
+otherwise.
+
 The desktop port registers `file`, `http` and `https` byte streams and exposes
 its HTTP transport to adaptive segment fetching. Headless playback uses the
 same source and decode path as windowed playback, with null video and dummy

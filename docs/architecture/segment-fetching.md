@@ -442,6 +442,16 @@ Timing for ABR follows [ADR-0026](../adr/0026-network-stack-and-http-transport.m
 [ADR-0056](../adr/0056-measure-the-link-calibrate-the-policy-and-let-one-window-own-forward-depth.md). The adaptive
 source adds each sample to its bandwidth estimator whatever the stream kind and request class.
 
+## Idle-read timeout
+
+The port contract leaves the idle-read timeout to Umbra, so the fetcher runs one timer per request on its own clock.
+A request starts with `connect_timeout + read_timeout` to receive its response head, and every head or body chunk
+moves the deadline to `read_timeout` from that moment. When the deadline passes, the fetcher cancels the request and
+fails it with `DeadlineExceeded`, carrying the URL, the request class and the HTTP status when the head arrived. The
+recovery ladder then retries it like any other timeout, so a server that answers and then goes silent ends in a
+retry or a typed `LUX-1003` and never in a stalled stream. The adaptive source maps `network.http.connect_timeout_ms`
+and `network.http.read_timeout_ms` onto `FetchConfig`, and a fetcher created without a clock runs no timer.
+
 ## Tests
 
 `test/umbra/fetch/` runs the fetcher on `TestTaskEnvironment` (the fake clock and a deterministic sequence) and the

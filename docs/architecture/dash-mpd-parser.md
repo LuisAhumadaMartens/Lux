@@ -87,15 +87,17 @@ are measured from availabilityStartTime. When that attribute is absent, the
 Unix epoch is the deterministic calendar anchor for static presentations.
 
 ContentProtection records `cenc` or `cbcs`, a single UUID default key ID,
-known Widevine, PlayReady, FairPlay and W3C Common system IDs, complete
-base64-decoded version 0 or 1 PSSH boxes, and a DASH-IF `Laurl` licence URL.
-UUIDs are stored as bytes irrespective of letter case. Invalid PSSH boxes,
-mismatched system IDs and unknown systems are ignored with a warning. Licence
-URLs are retained without resolving relative URLs. XML text is joined across
-comments and trimmed of surrounding whitespace. The XML reader matches local
-names rather than namespace URIs.
-PlayReady `pro` objects are not retained because the model cannot distinguish
-them from PSSH data. Protection is currently stored on the switching set:
+known Widevine, PlayReady, FairPlay, W3C Common and ClearKey system IDs,
+complete base64-decoded version 0 or 1 PSSH boxes, and a DASH-IF licence URL
+written as either `Laurl` or `laurl`. UUIDs are stored as bytes irrespective of
+letter case. Invalid PSSH boxes, mismatched system IDs and unknown systems are
+ignored with a warning. Licence URLs are retained without resolving relative
+URLs. XML text is joined across comments and trimmed of surrounding
+whitespace. The XML reader matches local names rather than namespace URIs.
+A PlayReady `mspr:pro` object is wrapped in a version 0 PlayReady PSSH box when
+the same descriptor carries no valid PlayReady `cenc:pssh`, so both forms reach
+the CDM as `cenc` init data. An invalid `pro` object is ignored with a warning.
+Protection is currently stored on the switching set:
 representation-level declarations are combined there, so differing keys or
 licence URLs across representations cannot be represented independently. The
 model retains only one default key ID and licence URL. It defaults to `cenc`

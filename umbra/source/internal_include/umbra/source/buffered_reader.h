@@ -66,6 +66,7 @@ class BufferedReader {
   void ResetBufferAt(uint64_t offset);
   void TrimBefore(uint64_t offset);
   [[nodiscard]] uint64_t BufferEnd() const;
+  [[nodiscard]] std::optional<uint64_t> EndOfSource() const;
 
   std::shared_ptr<DataSource> source_;
   std::shared_ptr<base::SequencedTaskRunner> runner_;
@@ -73,7 +74,7 @@ class BufferedReader {
   std::vector<uint8_t> buffer_;
   uint64_t buffer_start_ = 0;
   uint64_t cursor_ = 0;
-  std::optional<uint64_t> end_of_source_;
+  std::optional<uint64_t> observed_end_;
   std::shared_ptr<ReadRequest> fetch_;
   std::optional<Pending> pending_;
   absl::Status deferred_error_;

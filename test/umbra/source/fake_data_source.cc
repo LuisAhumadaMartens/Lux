@@ -54,6 +54,10 @@ void FakeDataSource::FailNext(absl::Status status) {
   next_failure_ = std::move(status);
 }
 
+void FakeDataSource::DeclareSize(std::optional<uint64_t> size) {
+  info_.size = size;
+}
+
 void FakeDataSource::DeliverNext() {
   if (inflight_.empty()) {
     return;

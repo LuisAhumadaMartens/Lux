@@ -38,6 +38,7 @@
 #include "umbra/pipeline/buffer_manager.h"
 #include "umbra/pipeline/live_timeline.h"
 #include "umbra/pipeline/media_events.h"
+#include "umbra/pipeline/memory_profile.h"
 #include "umbra/pipeline/playback_state.h"
 #include "umbra/pipeline/sample_rendition.h"
 #include "umbra/pipeline/sample_source.h"
@@ -3877,6 +3878,56 @@ TEST_F(MachineTest, AdaptationLimitsCarryThePortOutputConditions) {
                                           .display_height = 720,
                                           .overload_height = 0}));
     EXPECT_FALSE(sink->AdaptationLimitsFor(ticket + 1).has_value());
+  });
+}
+
+TEST_F(MachineTest, MemoryPressureCapsTheAdaptationLimits) {
+  ToBuffered();
+  const auto sink = source_->sink;
+  const auto ticket = source_->seek_ticket;
+  const auto memory_cap = [&] {
+    std::int32_t height = -1;
+    Do([&] {
+      const auto limits = sink->AdaptationLimitsFor(ticket);
+      ASSERT_TRUE(limits.has_value());
+      height = limits->memory_max_height;
+    });
+    return height;
+  };
+  EXPECT_EQ(memory_cap(), 0);
+  EXPECT_TRUE(
+      port_.SignalMemoryPressure(penumbra::MemoryPressure::kModerate).ok());
+  env_.RunUntilIdle();
+  EXPECT_EQ(memory_cap(), 720);
+  EXPECT_TRUE(
+      port_.SignalMemoryPressure(penumbra::MemoryPressure::kCritical).ok());
+  env_.RunUntilIdle();
+  EXPECT_EQ(memory_cap(), 480);
+  EXPECT_TRUE(
+      port_.SignalMemoryPressure(penumbra::MemoryPressure::kNormal).ok());
+  env_.RunUntilIdle();
+  EXPECT_EQ(memory_cap(), 0);
+}
+
+TEST_F(MachineTest, LowMemoryProfileCapsTheAdaptationLimits) {
+  config_.memory_profile_mode = MemoryProfileMode::kAuto;
+  config_.memory_profile_signals.low_ram_device = true;
+  config_.low_memory_max_video_height = 720;
+  ToBuffered();
+  const auto sink = source_->sink;
+  const auto ticket = source_->seek_ticket;
+  Do([&] {
+    const auto limits = sink->AdaptationLimitsFor(ticket);
+    ASSERT_TRUE(limits.has_value());
+    EXPECT_EQ(limits->memory_max_height, 720);
+  });
+  EXPECT_TRUE(
+      port_.SignalMemoryPressure(penumbra::MemoryPressure::kCritical).ok());
+  env_.RunUntilIdle();
+  Do([&] {
+    const auto limits = sink->AdaptationLimitsFor(ticket);
+    ASSERT_TRUE(limits.has_value());
+    EXPECT_EQ(limits->memory_max_height, 480);
   });
 }
 

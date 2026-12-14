@@ -1585,6 +1585,8 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     dependencies.policy = policy_;
     dependencies.timing = shared_from_this();
     dependencies.resolver = config_.index_resolver;
+    dependencies.clock =
+        config_.clock == nullptr ? &base::GetDefaultTickClock() : config_.clock;
     if (dependencies.resolver == nullptr) {
       if (config_.presentation->protocol == manifest::Protocol::kDash) {
         dependencies.resolver = CreateDashIndexResolver();
@@ -2237,6 +2239,11 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     }
     abr::ApplyOutputCaps(limits.output, limits.cap_to_display, shapes,
                          snapshot.filter_policy);
+    std::int32_t& max_height = snapshot.filter_policy.max_height;
+    if (limits.memory_max_height > 0 &&
+        (max_height == 0 || limits.memory_max_height < max_height)) {
+      max_height = limits.memory_max_height;
+    }
   }
 
   void ReportRenditionCap(
@@ -5251,6 +5258,10 @@ absl::StatusOr<std::unique_ptr<AdaptiveSource>> AdaptiveSource::Create(
     config.fetch.chunk_min_burst_bytes =
         snapshot.Get(settings::kAbrLlMinBurstBytes);
     config.fetch.chunk_burst_gap = snapshot.Get(settings::kAbrLlBurstGapMs);
+    config.fetch.connect_timeout =
+        snapshot.Get(settings::kNetworkHttpConnectTimeoutMs);
+    config.fetch.read_timeout =
+        snapshot.Get(settings::kNetworkHttpReadTimeoutMs);
     config.max_mpd_bytes =
         static_cast<std::size_t>(snapshot.Get(settings::kDashMpdMaxBytes));
     config.recovery.failover_enabled =

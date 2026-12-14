@@ -35,6 +35,7 @@ class FakeDataSource final : public DataSource {
   void DeliverNext();
   void DeliverAll();
   void FailNext(absl::Status status);
+  void DeclareSize(std::optional<uint64_t> size);
 
   [[nodiscard]] size_t InflightCount() const { return inflight_.size(); }
   [[nodiscard]] const std::vector<ReadLogEntry>& Log() const { return log_; }
