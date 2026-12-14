@@ -1554,41 +1554,16 @@ export const settingsPanelDescriptors = [
   {
     "key": "drm.robustness.audio",
     "group": "drm",
-    "kind": "enum",
-    "control": "select",
-    "default": "none",
+    "kind": "string",
+    "control": "text",
+    "default": "",
     "minimum": null,
     "maximum": null,
     "rangeMessage": "",
     "unit": "",
     "format": "",
-    "values": [
-      {
-        "value": "none",
-        "description": "No requirement; the key system uses its default robustness."
-      },
-      {
-        "value": "software_crypto",
-        "description": "Software key handling and decryption (Widevine `SW_SECURE_CRYPTO`)."
-      },
-      {
-        "value": "software_decode",
-        "description": "Software decryption and decoding (Widevine `SW_SECURE_DECODE`)."
-      },
-      {
-        "value": "hardware_crypto",
-        "description": "Key handling and decryption in a trusted environment (Widevine `HW_SECURE_CRYPTO`, PlayReady SL3000)."
-      },
-      {
-        "value": "hardware_decode",
-        "description": "Decryption and decoding in a trusted environment (Widevine `HW_SECURE_DECODE`, PlayReady SL3000)."
-      },
-      {
-        "value": "hardware_all",
-        "description": "Decryption, decoding and output in a trusted environment (Widevine `HW_SECURE_ALL`, PlayReady SL3000)."
-      }
-    ],
-    "description": "Portable audio robustness level requested from the key system and mapped to its own robustness strings or key-system name. FairPlay and ClearKey have no levels and ignore it. A lower level is offered only when `drm.robustness.allow_lower` is on.",
+    "values": [],
+    "description": "Portable audio robustness level requested from the key system: `software_crypto`, `software_decode`, `hardware_crypto`, `hardware_decode` or `hardware_all`. Each key system maps it to its own robustness string or key-system name, and the Widevine strings such as `HW_SECURE_ALL` are accepted too. FairPlay and ClearKey have no levels and ignore it. An empty or unknown value uses the key system's default robustness. A lower level is offered only when `drm.robustness.allow_lower` is on.",
     "apply": "next_load",
     "audience": "integrator",
     "stability": "experimental",
@@ -1599,41 +1574,16 @@ export const settingsPanelDescriptors = [
   {
     "key": "drm.robustness.video",
     "group": "drm",
-    "kind": "enum",
-    "control": "select",
-    "default": "none",
+    "kind": "string",
+    "control": "text",
+    "default": "",
     "minimum": null,
     "maximum": null,
     "rangeMessage": "",
     "unit": "",
     "format": "",
-    "values": [
-      {
-        "value": "none",
-        "description": "No requirement; the key system uses its default robustness."
-      },
-      {
-        "value": "software_crypto",
-        "description": "Software key handling and decryption (Widevine `SW_SECURE_CRYPTO`)."
-      },
-      {
-        "value": "software_decode",
-        "description": "Software decryption and decoding (Widevine `SW_SECURE_DECODE`)."
-      },
-      {
-        "value": "hardware_crypto",
-        "description": "Key handling and decryption in a trusted environment (Widevine `HW_SECURE_CRYPTO`, PlayReady SL3000)."
-      },
-      {
-        "value": "hardware_decode",
-        "description": "Decryption and decoding in a trusted environment (Widevine `HW_SECURE_DECODE`, PlayReady SL3000)."
-      },
-      {
-        "value": "hardware_all",
-        "description": "Decryption, decoding and output in a trusted environment (Widevine `HW_SECURE_ALL`, PlayReady SL3000)."
-      }
-    ],
-    "description": "Portable video robustness level requested from the key system and mapped to its own robustness strings or key-system name. FairPlay and ClearKey have no levels and ignore it. A lower level is offered only when `drm.robustness.allow_lower` is on.",
+    "values": [],
+    "description": "Portable video robustness level requested from the key system: `software_crypto`, `software_decode`, `hardware_crypto`, `hardware_decode` or `hardware_all`. Each key system maps it to its own robustness string or key-system name, and the Widevine strings such as `HW_SECURE_ALL` are accepted too. FairPlay and ClearKey have no levels and ignore it. An empty or unknown value uses the key system's default robustness. A lower level is offered only when `drm.robustness.allow_lower` is on.",
     "apply": "next_load",
     "audience": "integrator",
     "stability": "experimental",

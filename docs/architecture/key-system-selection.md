@@ -40,7 +40,9 @@ FairPlay. WebM content also adds `webm`. Session types are `temporary`. `drm.per
 
 ## Robustness
 
-`drm.robustness.video` and `drm.robustness.audio` take one Lux level each. Every key system maps it in its own way:
+`drm.robustness.video` and `drm.robustness.audio` take one Lux level each. The Widevine strings, such as `HW_SECURE_ALL`,
+are accepted as the matching level. An empty or unknown value means `none`. Every key system maps the level in its own
+way:
 
 | Lux level | Widevine | PlayReady | FairPlay and ClearKey |
 | --- | --- | --- | --- |

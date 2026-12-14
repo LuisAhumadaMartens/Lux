@@ -439,13 +439,13 @@
       "url": "reference/settings/drm/#drm.robustness.allow_lower"
     },
     "drm.robustness.audio": {
-      "default": "none",
-      "type": "enum",
+      "default": "",
+      "type": "string",
       "url": "reference/settings/drm/#drm.robustness.audio"
     },
     "drm.robustness.video": {
-      "default": "none",
-      "type": "enum",
+      "default": "",
+      "type": "string",
       "url": "reference/settings/drm/#drm.robustness.video"
     },
     "drm.servers.com_apple_fps": {

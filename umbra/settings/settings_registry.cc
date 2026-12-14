@@ -100,22 +100,6 @@ constexpr std::string_view kAllowed85 =
     "required\n"
     "not_allowed\n";
 
-constexpr std::string_view kAllowed87 =
-    "none\n"
-    "software_crypto\n"
-    "software_decode\n"
-    "hardware_crypto\n"
-    "hardware_decode\n"
-    "hardware_all\n";
-
-constexpr std::string_view kAllowed88 =
-    "none\n"
-    "software_crypto\n"
-    "software_decode\n"
-    "hardware_crypto\n"
-    "hardware_decode\n"
-    "hardware_all\n";
-
 constexpr std::string_view kAllowed94 =
     "auto\n"
     "always\n"
@@ -3211,7 +3195,7 @@ constexpr std::array<SettingInfo, 220> kSettings{
         },
         SettingInfo{
             .name = "drm.robustness.audio",
-            .type = ValueType::kEnum,
+            .type = ValueType::kString,
             .apply = ApplyMode::kNextLoad,
             .audience = Audience::kIntegrator,
             .stability = Stability::kExperimental,
@@ -3236,17 +3220,17 @@ constexpr std::array<SettingInfo, 220> kSettings{
             .max_integer = 0,
             .min_double = 0.0,
             .max_double = 0.0,
-            .allowed = kAllowed87,
+            .allowed = "",
             .string_format = "",
             .default_boolean = false,
             .default_integer = 0,
             .default_double = 0.0,
-            .default_string = "none",
+            .default_string = "",
             .default_list = "",
         },
         SettingInfo{
             .name = "drm.robustness.video",
-            .type = ValueType::kEnum,
+            .type = ValueType::kString,
             .apply = ApplyMode::kNextLoad,
             .audience = Audience::kIntegrator,
             .stability = Stability::kExperimental,
@@ -3271,12 +3255,12 @@ constexpr std::array<SettingInfo, 220> kSettings{
             .max_integer = 0,
             .min_double = 0.0,
             .max_double = 0.0,
-            .allowed = kAllowed88,
+            .allowed = "",
             .string_format = "",
             .default_boolean = false,
             .default_integer = 0,
             .default_double = 0.0,
-            .default_string = "none",
+            .default_string = "",
             .default_list = "",
         },
         SettingInfo{

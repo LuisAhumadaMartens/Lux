@@ -55,23 +55,8 @@ struct ProtectedSet {
   std::vector<std::string_view> key_systems;
 };
 
-template <typename Level>
-Robustness FromSetting(Level level) {
-  switch (level) {
-    case Level::kNone:
-      return Robustness::kNone;
-    case Level::kSoftwareCrypto:
-      return Robustness::kSoftwareCrypto;
-    case Level::kSoftwareDecode:
-      return Robustness::kSoftwareDecode;
-    case Level::kHardwareCrypto:
-      return Robustness::kHardwareCrypto;
-    case Level::kHardwareDecode:
-      return Robustness::kHardwareDecode;
-    case Level::kHardwareAll:
-      return Robustness::kHardwareAll;
-  }
-  return Robustness::kNone;
+Robustness FromSetting(std::string_view value) {
+  return ParseRobustness(value).value_or(Robustness::kNone);
 }
 
 template <typename Setting>
@@ -364,6 +349,18 @@ std::optional<std::string_view> KeySystemForSystemId(
   for (const KnownSystem& known : kKnownSystems) {
     if (known.id == system_id) {
       return known.key_system;
+    }
+  }
+  return std::nullopt;
+}
+
+std::optional<Robustness> ParseRobustness(std::string_view value) {
+  for (const Robustness level :
+       {Robustness::kNone, Robustness::kSoftwareCrypto,
+        Robustness::kSoftwareDecode, Robustness::kHardwareCrypto,
+        Robustness::kHardwareDecode, Robustness::kHardwareAll}) {
+    if (value == RobustnessName(level) || value == WidevineRobustness(level)) {
+      return level;
     }
   }
   return std::nullopt;

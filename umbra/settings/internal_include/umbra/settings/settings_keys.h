@@ -100,24 +100,6 @@ enum class DrmPersistentState {
   kNotAllowed,
 };
 
-enum class DrmRobustnessAudio {
-  kNone,
-  kSoftwareCrypto,
-  kSoftwareDecode,
-  kHardwareCrypto,
-  kHardwareDecode,
-  kHardwareAll,
-};
-
-enum class DrmRobustnessVideo {
-  kNone,
-  kSoftwareCrypto,
-  kSoftwareDecode,
-  kHardwareCrypto,
-  kHardwareDecode,
-  kHardwareAll,
-};
-
 enum class EngineMseManagedMediaSource {
   kAuto,
   kAlways,
@@ -383,8 +365,8 @@ inline constexpr Key<std::string> kDrmLicenseResponseJsonPath{83};
 inline constexpr Key<absl::Duration> kDrmLicenseTimeoutMs{84};
 inline constexpr Key<DrmPersistentState> kDrmPersistentState{85};
 inline constexpr Key<bool> kDrmRobustnessAllowLower{86};
-inline constexpr Key<DrmRobustnessAudio> kDrmRobustnessAudio{87};
-inline constexpr Key<DrmRobustnessVideo> kDrmRobustnessVideo{88};
+inline constexpr Key<std::string> kDrmRobustnessAudio{87};
+inline constexpr Key<std::string> kDrmRobustnessVideo{88};
 inline constexpr Key<std::string> kDrmServersComAppleFps{89};
 inline constexpr Key<std::string> kDrmServersComMicrosoftPlayready{90};
 inline constexpr Key<std::string> kDrmServersComWidevineAlpha{91};
@@ -643,28 +625,6 @@ struct EnumNames<DrmPersistentState> {
       "optional\n"
       "required\n"
       "not_allowed\n";
-};
-
-template <>
-struct EnumNames<DrmRobustnessAudio> {
-  static constexpr std::string_view kNames =
-      "none\n"
-      "software_crypto\n"
-      "software_decode\n"
-      "hardware_crypto\n"
-      "hardware_decode\n"
-      "hardware_all\n";
-};
-
-template <>
-struct EnumNames<DrmRobustnessVideo> {
-  static constexpr std::string_view kNames =
-      "none\n"
-      "software_crypto\n"
-      "software_decode\n"
-      "hardware_crypto\n"
-      "hardware_decode\n"
-      "hardware_all\n";
 };
 
 template <>

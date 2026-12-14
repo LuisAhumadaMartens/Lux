@@ -179,51 +179,33 @@ Whether a key system that cannot grant the requested robustness may be offered e
 
 ## `drm.robustness.audio`
 
-Portable audio robustness level requested from the key system and mapped to its own robustness strings or key-system name. FairPlay and ClearKey have no levels and ignore it. A lower level is offered only when `drm.robustness.allow_lower` is on.
+Portable audio robustness level requested from the key system: `software_crypto`, `software_decode`, `hardware_crypto`, `hardware_decode` or `hardware_all`. Each key system maps it to its own robustness string or key-system name, and the Widevine strings such as `HW_SECURE_ALL` are accepted too. FairPlay and ClearKey have no levels and ignore it. An empty or unknown value uses the key system's default robustness. A lower level is offered only when `drm.robustness.allow_lower` is on.
 
 | Field | Value |
 |-------|-------|
-| Type | `enum` |
-| Default | `"none"` |
+| Type | `string` |
+| Default | `""` |
 | Platforms | Linux, macOS, Windows, Android, Google TV, iOS, iPadOS, tvOS, Web |
 | Mutability | Next load |
 | Audience | Integrator |
 | Stability | Experimental |
 | Since | 0.1.0 |
-
-| Value | Meaning |
-|-------|---------|
-| `none` | No requirement; the key system uses its default robustness. |
-| `software_crypto` | Software key handling and decryption (Widevine `SW_SECURE_CRYPTO`). |
-| `software_decode` | Software decryption and decoding (Widevine `SW_SECURE_DECODE`). |
-| `hardware_crypto` | Key handling and decryption in a trusted environment (Widevine `HW_SECURE_CRYPTO`, PlayReady SL3000). |
-| `hardware_decode` | Decryption and decoding in a trusted environment (Widevine `HW_SECURE_DECODE`, PlayReady SL3000). |
-| `hardware_all` | Decryption, decoding and output in a trusted environment (Widevine `HW_SECURE_ALL`, PlayReady SL3000). |
 
 <a id="drm.robustness.video"></a>
 
 ## `drm.robustness.video`
 
-Portable video robustness level requested from the key system and mapped to its own robustness strings or key-system name. FairPlay and ClearKey have no levels and ignore it. A lower level is offered only when `drm.robustness.allow_lower` is on.
+Portable video robustness level requested from the key system: `software_crypto`, `software_decode`, `hardware_crypto`, `hardware_decode` or `hardware_all`. Each key system maps it to its own robustness string or key-system name, and the Widevine strings such as `HW_SECURE_ALL` are accepted too. FairPlay and ClearKey have no levels and ignore it. An empty or unknown value uses the key system's default robustness. A lower level is offered only when `drm.robustness.allow_lower` is on.
 
 | Field | Value |
 |-------|-------|
-| Type | `enum` |
-| Default | `"none"` |
+| Type | `string` |
+| Default | `""` |
 | Platforms | Linux, macOS, Windows, Android, Google TV, iOS, iPadOS, tvOS, Web |
 | Mutability | Next load |
 | Audience | Integrator |
 | Stability | Experimental |
 | Since | 0.1.0 |
-
-| Value | Meaning |
-|-------|---------|
-| `none` | No requirement; the key system uses its default robustness. |
-| `software_crypto` | Software key handling and decryption (Widevine `SW_SECURE_CRYPTO`). |
-| `software_decode` | Software decryption and decoding (Widevine `SW_SECURE_DECODE`). |
-| `hardware_crypto` | Key handling and decryption in a trusted environment (Widevine `HW_SECURE_CRYPTO`, PlayReady SL3000). |
-| `hardware_decode` | Decryption and decoding in a trusted environment (Widevine `HW_SECURE_DECODE`, PlayReady SL3000). |
-| `hardware_all` | Decryption, decoding and output in a trusted environment (Widevine `HW_SECURE_ALL`, PlayReady SL3000). |
 
 <a id="drm.servers.com_apple_fps"></a>
 

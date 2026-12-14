@@ -74,6 +74,7 @@ struct KeySystemRequest {
 [[nodiscard]] std::optional<std::string_view> KeySystemForSystemId(
     const manifest::SystemId& system_id);
 
+[[nodiscard]] std::optional<Robustness> ParseRobustness(std::string_view value);
 [[nodiscard]] std::string_view RobustnessName(Robustness robustness);
 [[nodiscard]] std::string_view RequirementName(Requirement requirement);
 [[nodiscard]] std::string_view WidevineRobustness(Robustness robustness);

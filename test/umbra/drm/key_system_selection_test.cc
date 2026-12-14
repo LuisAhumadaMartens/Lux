@@ -249,11 +249,11 @@ TEST(KeySystemSelectionTest, PreferencesComeFromSettings) {
                   .ok());
   ASSERT_TRUE(store
                   .Set(layer, settings::kDrmRobustnessVideo,
-                       settings::DrmRobustnessVideo::kHardwareAll)
+                       std::string("hardware_all"))
                   .ok());
   ASSERT_TRUE(store
                   .Set(layer, settings::kDrmRobustnessAudio,
-                       settings::DrmRobustnessAudio::kSoftwareCrypto)
+                       std::string("SW_SECURE_CRYPTO"))
                   .ok());
   ASSERT_TRUE(store.Set(layer, settings::kDrmRobustnessAllowLower, true).ok());
   ASSERT_TRUE(store
@@ -273,6 +273,27 @@ TEST(KeySystemSelectionTest, PreferencesComeFromSettings) {
   EXPECT_TRUE(set.allow_lower);
   EXPECT_EQ(set.persistent_state, Requirement::kNotAllowed);
   EXPECT_EQ(set.distinctive_identifier, Requirement::kRequired);
+}
+
+TEST(KeySystemSelectionTest, RobustnessParsesLevelsAndWidevineStrings) {
+  EXPECT_EQ(ParseRobustness(""), Robustness::kNone);
+  EXPECT_EQ(ParseRobustness("none"), Robustness::kNone);
+  EXPECT_EQ(ParseRobustness("software_decode"), Robustness::kSoftwareDecode);
+  EXPECT_EQ(ParseRobustness("hardware_crypto"), Robustness::kHardwareCrypto);
+  EXPECT_EQ(ParseRobustness("HW_SECURE_DECODE"), Robustness::kHardwareDecode);
+  EXPECT_EQ(ParseRobustness("HW_SECURE_ALL"), Robustness::kHardwareAll);
+  EXPECT_FALSE(ParseRobustness("hw_secure_all").has_value());
+  EXPECT_FALSE(ParseRobustness("SL3000").has_value());
+}
+
+TEST(KeySystemSelectionTest, UnknownRobustnessSettingsUseTheDefault) {
+  settings::Store store(settings::GetRegistry(), settings::Platform::kWeb);
+  ASSERT_TRUE(store
+                  .Set(settings::Layer::kIntegrator,
+                       settings::kDrmRobustnessVideo, std::string("L1"))
+                  .ok());
+  EXPECT_EQ(KeySystemPreferencesFromSettings(store.TakeSnapshot()).video,
+            Robustness::kNone);
 }
 
 TEST(KeySystemSelectionTest, RobustnessNamesMatchTheSettingValues) {
