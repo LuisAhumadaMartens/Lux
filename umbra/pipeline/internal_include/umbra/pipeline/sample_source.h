@@ -16,6 +16,7 @@
 #include "penumbra/interface/media_time.h"
 #include "penumbra/interface/port_types.h"
 #include "umbra/base/error_detail.h"
+#include "umbra/pipeline/live_timeline.h"
 #include "umbra/pipeline/sample_rendition.h"
 #include "umbra/player/statistics.h"
 #include "umbra/player/tracks.h"
@@ -76,6 +77,8 @@ struct SourceDescription {
   std::vector<umbra::player::VideoTrack> video_tracks;
   penumbra::MediaTime duration = penumbra::MediaTime::Unknown();
   std::optional<SeekableRange> seekable_range;
+  std::optional<LiveTimeline> live;
+  std::optional<penumbra::MediaTime> start_position;
 };
 
 class SampleSink {
@@ -115,6 +118,9 @@ class SampleSink {
   virtual void OnDurationChanged(penumbra::MediaTime duration) = 0;
   virtual void OnSeekableRangeChanged(std::optional<SeekableRange> range) {
     static_cast<void>(range);
+  }
+  virtual void OnLiveTimelineChanged(std::optional<LiveTimeline> timeline) {
+    static_cast<void>(timeline);
   }
   virtual void OnSamples(penumbra::SeekTicket ticket, uint32_t track_id,
                          std::vector<penumbra::EncodedSample> samples) = 0;
