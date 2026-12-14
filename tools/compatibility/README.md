@@ -54,6 +54,7 @@ python3 tools/compatibility/dashboard.py collect --junit debug.xml --commit <sha
 python3 tools/compatibility/dashboard.py convert-web --report chromium.json --created 2026-12-13T10:00:00Z --output results/web.json
 python3 tools/compatibility/dashboard.py build --results results --output dashboard
 python3 tools/compatibility/dashboard.py gate --results results --require Linux --require macOS
+python3 tools/compatibility/dashboard.py drift --results results
 ```
 
 The platform name must be one of the names in `matrix.json`. Case names choose the suite: `conformance.` is a stream
@@ -63,3 +64,14 @@ unreachable input such as a browser that did not start; neither counts as a pass
 
 `dashboard.py build` writes `index.html` and `dashboard.json`. `gate` prints each failed case on a tier 1 or tier 2
 platform and exits with status 1. Failures on other platforms are shown but do not block.
+
+When `collect` is given the manifest, each `desktop_playback` and `dash_playback` case records the **Sources and
+protocols** row it measures, taken from the manifest entry's protocol and container. Web cases record the row of their
+fixture. The dashboard shows these rows by platform.
+
+`drift` compares the **Sources and protocols** table with the results of the latest commit. Desktop covers macOS,
+Linux and Windows, Web covers the four web platforms, and the other columns cover their own platform. It fails when a
+cell claims support (`●` or `◐`) and a case failed on a tier 1 or tier 2 platform in that column, when a cell claims
+no support and every measured case passed, or when a result names a source the table does not have. A claimed cell
+with no results is listed as unmeasured and does not fail. The conformance dashboard job runs it on every push to
+`main`.
