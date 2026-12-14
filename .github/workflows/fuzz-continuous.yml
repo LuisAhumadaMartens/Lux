@@ -164,6 +164,9 @@ jobs:
           )
           if [ "$MODE" = batch ]; then
             arguments+=(--prune)
+            if [ -z "$TARGETS" ]; then
+              arguments+=(--require-module-coverage)
+            fi
             for target in $TARGETS; do
               arguments+=(--target "$target")
             done
