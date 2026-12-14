@@ -133,6 +133,11 @@
       "type": "integer",
       "url": "reference/settings/ads/#ads.interstitials.lookahead_ms"
     },
+    "ads.interstitials.strategy": {
+      "default": "in_place",
+      "type": "enum",
+      "url": "reference/settings/ads/#ads.interstitials.strategy"
+    },
     "ads.media.max_bitrate_kbps": {
       "default": 0,
       "type": "integer",
@@ -408,6 +413,11 @@
       "type": "enum",
       "url": "reference/settings/drm/#drm.hdcp.minimum_version"
     },
+    "drm.key_system.preference": {
+      "default": [],
+      "type": "string_list",
+      "url": "reference/settings/drm/#drm.key_system.preference"
+    },
     "drm.license.body_template": {
       "default": "",
       "type": "string",
@@ -432,6 +442,11 @@
       "default": "optional",
       "type": "enum",
       "url": "reference/settings/drm/#drm.persistent_state"
+    },
+    "drm.robustness.allow_lower": {
+      "default": false,
+      "type": "boolean",
+      "url": "reference/settings/drm/#drm.robustness.allow_lower"
     },
     "drm.robustness.audio": {
       "default": "",

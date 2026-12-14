@@ -2,7 +2,7 @@
 
 > **Generated file. Do not edit.** This page is generated from `settings/schema/*.toml` by `tools/settings/generate.py`. Change the schema and run `python3 tools/settings/generate.py`; hand edits are overwritten and fail the drift check.
 
-27 settings in the `ads` namespace. See the [settings reference index](README.md).
+28 settings in the `ads` namespace. See the [settings reference index](README.md).
 
 <a id="ads.beacon.timeout_ms"></a>
 
@@ -217,6 +217,27 @@ How far ahead of an HLS Interstitial its assets are resolved, in milliseconds. T
 | Audience | Integrator |
 | Stability | Experimental |
 | Since | 0.1.0 |
+
+<a id="ads.interstitials.strategy"></a>
+
+## `ads.interstitials.strategy`
+
+Selects how HLS Interstitial assets are played. The default is `in_place`, as ADR-0048 decides; `second_pipeline` falls back to `in_place` on platforms with one decoder.
+
+| Field | Value |
+|-------|-------|
+| Type | `enum` |
+| Default | `"in_place"` |
+| Platforms | Linux, macOS, Windows, Android, Google TV, iOS, iPadOS, tvOS, Web |
+| Mutability | Next load |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+
+| Value | Meaning |
+|-------|---------|
+| `in_place` | Play interstitial assets in the content pipeline, switching its source at the break. |
+| `second_pipeline` | Play interstitial assets in a second pipeline where the platform has a second decoder, and in place elsewhere. |
 
 <a id="ads.media.max_bitrate_kbps"></a>
 

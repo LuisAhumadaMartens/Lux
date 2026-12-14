@@ -533,6 +533,35 @@ export const settingsPanelDescriptors = [
     "replacement": ""
   },
   {
+    "key": "ads.interstitials.strategy",
+    "group": "ads",
+    "kind": "enum",
+    "control": "select",
+    "default": "in_place",
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [
+      {
+        "value": "in_place",
+        "description": "Play interstitial assets in the content pipeline, switching its source at the break."
+      },
+      {
+        "value": "second_pipeline",
+        "description": "Play interstitial assets in a second pipeline where the platform has a second decoder, and in place elsewhere."
+      }
+    ],
+    "description": "Selects how HLS Interstitial assets are played. The default is `in_place`, as ADR-0048 decides; `second_pipeline` falls back to `in_place` on platforms with one decoder.",
+    "apply": "next_load",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": ""
+  },
+  {
     "key": "ads.media.max_bitrate_kbps",
     "group": "ads",
     "kind": "integer",
@@ -1419,6 +1448,26 @@ export const settingsPanelDescriptors = [
     "replacement": ""
   },
   {
+    "key": "drm.key_system.preference",
+    "group": "drm",
+    "kind": "string_list",
+    "control": "list",
+    "default": [],
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [],
+    "description": "Key systems to try first, in order, such as `com.widevine.alpha`, before the order in which the manifest lists them. A key system the manifest does not name is skipped, unless the manifest names none. The empty default uses the manifest order.",
+    "apply": "next_load",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": ""
+  },
+  {
     "key": "drm.license.body_template",
     "group": "drm",
     "kind": "string",
@@ -1532,6 +1581,26 @@ export const settingsPanelDescriptors = [
     "replacement": ""
   },
   {
+    "key": "drm.robustness.allow_lower",
+    "group": "drm",
+    "kind": "boolean",
+    "control": "switch",
+    "default": false,
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [],
+    "description": "Whether a key system that cannot grant the requested robustness may be offered each lower level in turn, down to software decryption. The default is off, so a secure stream never falls back to a weaker level unless the app asks for it (ADR-0029).",
+    "apply": "next_load",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": ""
+  },
+  {
     "key": "drm.robustness.audio",
     "group": "drm",
     "kind": "string",
@@ -1543,7 +1612,7 @@ export const settingsPanelDescriptors = [
     "unit": "",
     "format": "",
     "values": [],
-    "description": "Portable audio robustness requirement forwarded to the active key system. An empty value uses the key system's default robustness.",
+    "description": "Portable audio robustness level requested from the key system: `software_crypto`, `software_decode`, `hardware_crypto`, `hardware_decode` or `hardware_all`. Each key system maps it to its own robustness string or key-system name, and the Widevine strings such as `HW_SECURE_ALL` are accepted too. FairPlay and ClearKey have no levels and ignore it. An empty or unknown value uses the key system's default robustness. A lower level is offered only when `drm.robustness.allow_lower` is on.",
     "apply": "next_load",
     "audience": "integrator",
     "stability": "experimental",
@@ -1563,7 +1632,7 @@ export const settingsPanelDescriptors = [
     "unit": "",
     "format": "",
     "values": [],
-    "description": "Portable video robustness requirement forwarded to the active key system. An empty value uses the key system's default robustness.",
+    "description": "Portable video robustness level requested from the key system: `software_crypto`, `software_decode`, `hardware_crypto`, `hardware_decode` or `hardware_all`. Each key system maps it to its own robustness string or key-system name, and the Widevine strings such as `HW_SECURE_ALL` are accepted too. FairPlay and ClearKey have no levels and ignore it. An empty or unknown value uses the key system's default robustness. A lower level is offered only when `drm.robustness.allow_lower` is on.",
     "apply": "next_load",
     "audience": "integrator",
     "stability": "experimental",

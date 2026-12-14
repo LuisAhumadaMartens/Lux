@@ -86,6 +86,24 @@ lux_add_fuzz_target(
   LIBRARIES penumbra::protocol)
 
 lux_add_fuzz_target(
+  NAME rtmp_stream_fuzzer
+  SOURCES rtmp_stream_fuzzer/rtmp_stream_fuzzer.cc
+  CORPUS rtmp_stream_fuzzer/corpus
+  LIBRARIES penumbra::protocol)
+
+lux_add_fuzz_target(
+  NAME rtp_depacketiser_fuzzer
+  SOURCES rtp_depacketiser_fuzzer/rtp_depacketiser_fuzzer.cc
+  CORPUS rtp_depacketiser_fuzzer/corpus
+  LIBRARIES penumbra::protocol)
+
+lux_add_fuzz_target(
+  NAME rtsp_message_fuzzer
+  SOURCES rtsp_message_fuzzer/rtsp_message_fuzzer.cc
+  CORPUS rtsp_message_fuzzer/corpus
+  LIBRARIES penumbra::protocol)
+
+lux_add_fuzz_target(
   NAME steering_manifest_fuzzer
   SOURCES steering_manifest_fuzzer/steering_manifest_fuzzer.cc
   CORPUS steering_manifest_fuzzer/corpus
@@ -102,6 +120,13 @@ lux_add_fuzz_target(
   NAME packed_audio_demuxer_fuzzer
   SOURCES packed_audio_demuxer_fuzzer/packed_audio_demuxer_fuzzer.cc
   CORPUS packed_audio_demuxer_fuzzer/corpus
+  LIBRARIES umbra::demux)
+
+lux_add_fuzz_target(
+  NAME flv_demuxer_fuzzer
+  SOURCES flv_demuxer_fuzzer/flv_demuxer_fuzzer.cc
+  CORPUS flv_demuxer_fuzzer/corpus
+  DICT flv_demuxer_fuzzer/flv_demuxer_fuzzer.dict
   LIBRARIES umbra::demux)
 
 lux_add_fuzz_target(

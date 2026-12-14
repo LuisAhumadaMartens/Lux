@@ -86,6 +86,7 @@ class FakePlayer final : public Player {
   absl::Status TruncateTrack(SeekTicket ticket, uint32_t track_id,
                              MediaTime from) override;
   absl::Status SetTimeline(const Timeline& timeline) override;
+  absl::Status SetDisplaySettings(const DisplaySettings& display) override;
   absl::Status SetPlaybackRate(double rate) override;
   absl::Status SetPreservesPitch(bool preserves_pitch) override;
   absl::Status SetVolume(double volume) override;
@@ -117,6 +118,9 @@ class FakePlayer final : public Player {
     timeline_failures_.push_back(status);
   }
   const std::vector<Timeline>& Timelines() const { return timelines_; }
+  const std::vector<DisplaySettings>& DisplayUpdates() const {
+    return display_updates_;
+  }
   struct Truncation {
     uint32_t track_id = 0;
     MediaTime from;
@@ -200,6 +204,7 @@ class FakePlayer final : public Player {
   std::vector<absl::Status> truncation_failures_;
   std::vector<absl::Status> timeline_failures_;
   std::vector<Timeline> timelines_;
+  std::vector<DisplaySettings> display_updates_;
   size_t stop_failures_ = 0;
   size_t stop_calls_ = 0;
   size_t flush_calls_ = 0;

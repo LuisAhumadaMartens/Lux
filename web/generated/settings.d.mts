@@ -25,6 +25,7 @@ export interface LuxSettingValues {
   "ads.interstitials.asset_list_timeout_ms": number;
   "ads.interstitials.enabled": boolean;
   "ads.interstitials.lookahead_ms": number;
+  "ads.interstitials.strategy": "in_place" | "second_pipeline";
   "ads.media.max_bitrate_kbps": number;
   "ads.media.preferred_delivery": "progressive" | "streaming" | "any";
   "ads.prefetch_lead_ms": number;
@@ -64,11 +65,13 @@ export interface LuxSettingValues {
   "demux.ts.program_number": number;
   "drm.distinctive_identifier": "optional" | "required" | "not_allowed";
   "drm.hdcp.minimum_version": "none" | "hdcp_1_0" | "hdcp_1_1" | "hdcp_1_2" | "hdcp_1_3" | "hdcp_1_4" | "hdcp_2_0" | "hdcp_2_1" | "hdcp_2_2" | "hdcp_2_3";
+  "drm.key_system.preference": readonly string[];
   "drm.license.body_template": string;
   "drm.license.headers": readonly string[];
   "drm.license.response_json_path": string;
   "drm.license.timeout_ms": number;
   "drm.persistent_state": "optional" | "required" | "not_allowed";
+  "drm.robustness.allow_lower": boolean;
   "drm.robustness.audio": string;
   "drm.robustness.video": string;
   "drm.servers.com_apple_fps": string;
