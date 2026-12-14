@@ -119,8 +119,20 @@ enum class DisplayRateMatch : uint8_t {
   kAlways,
 };
 
+enum class HdrOutputMode : uint8_t {
+  kAuto,
+  kSdr,
+};
+
+enum class ToneMappingAlgorithm : uint8_t {
+  kBt2390,
+  kClip,
+};
+
 struct DisplaySettings {
   DisplayRateMatch rate_match = DisplayRateMatch::kSeamless;
+  HdrOutputMode hdr_output = HdrOutputMode::kAuto;
+  ToneMappingAlgorithm tone_mapping = ToneMappingAlgorithm::kBt2390;
 
   friend constexpr bool operator==(const DisplaySettings&,
                                    const DisplaySettings&) = default;

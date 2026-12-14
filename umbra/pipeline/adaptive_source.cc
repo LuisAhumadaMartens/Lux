@@ -1229,6 +1229,27 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
         SeekableRange{.start = std::min(start, end), .end = end});
   }
 
+  void ExtendOpenDashSeries() {
+    if (!opened_ || fetcher_ == nullptr || pending_seek_.has_value() ||
+        performing_seek_depth_ != 0 || updating_presentation_ ||
+        pending_presentation_.has_value()) {
+      return;
+    }
+    auto extended = manifest::ExtendDashLiveIndexes(
+        config_.presentation, WallClockNow(), utc_offset_);
+    if (!extended.ok()) {
+      Fail(extended.status());
+      return;
+    }
+    if (*extended == config_.presentation) {
+      return;
+    }
+    if (const absl::Status status = UpdatePresentation(*std::move(extended));
+        !status.ok()) {
+      Fail(status);
+    }
+  }
+
   void ScheduleLiveTimelineTick() {
     if (live_tick_armed_ || closed_ ||
         config_.presentation->protocol != manifest::Protocol::kDash ||
@@ -1249,8 +1270,11 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
               owner != nullptr) {
             owner->live_tick_armed_ = false;
             if (!owner->closed_) {
-              owner->PublishLiveTimeline();
-              owner->ScheduleLiveTimelineTick();
+              owner->ExtendOpenDashSeries();
+              if (!owner->closed_) {
+                owner->PublishLiveTimeline();
+                owner->ScheduleLiveTimelineTick();
+              }
             }
           }
         },

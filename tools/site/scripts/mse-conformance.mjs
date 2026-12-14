@@ -72,7 +72,29 @@ export const h264Clips = [
     format: "AAC ADTS remuxed to fMP4", source: "/mse/audio.aac", video: false, audio: true, reported: false,
     probe: { audio: adaptiveProbe.audio, inputMimeType: "audio/aac" },
   },
+  {
+    format: "MP3 remuxed to fMP4", source: "/mse/audio.mp3", video: false, audio: true, reported: false,
+    mseType: 'audio/mp4; codecs="mp4a.6B"',
+    probe: { audio: { channels: "2", sampleRate: 48000, bitrate: 64000 }, inputMimeType: "audio/mpeg" },
+  },
+  {
+    format: "AC-3 remuxed to fMP4", source: "/mse/audio.ac3", video: false, audio: true, reported: false,
+    mseType: 'audio/mp4; codecs="ac-3"',
+    probe: { audio: { channels: "2", sampleRate: 48000, bitrate: 96000 }, inputMimeType: "audio/ac3" },
+  },
+  {
+    format: "E-AC-3 remuxed to fMP4", source: "/mse/audio.eac3", video: false, audio: true, reported: false,
+    mseType: 'audio/mp4; codecs="ec-3"',
+    probe: { audio: { channels: "2", sampleRate: 48000, bitrate: 96000 }, inputMimeType: "audio/eac3" },
+  },
 ];
+
+export async function mediaSourceSupports(page, { mseType }) {
+  if (mseType === undefined) {
+    return true;
+  }
+  return page.evaluate((type) => (globalThis.MediaSource ?? globalThis.ManagedMediaSource).isTypeSupported(type), mseType);
+}
 
 export function observeMsePlayback() {
   const { prototype } = globalThis.MediaSource ?? globalThis.ManagedMediaSource;

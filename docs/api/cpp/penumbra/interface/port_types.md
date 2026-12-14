@@ -316,6 +316,24 @@ The port requests an exact multiple of the content frame rate only where the cha
 \var penumbra::DisplayRateMatch::kAlways
 The port may also switch display modes in a way that blanks the screen.
 
+\enum penumbra::HdrOutputMode
+Value of the setting `video.hdr.mode`.
+
+\var penumbra::HdrOutputMode::kAuto
+The port shows PQ and HLG video as HDR where the display supports it, and tone-maps it to SDR otherwise.
+
+\var penumbra::HdrOutputMode::kSdr
+The port always tone-maps PQ and HLG video to SDR.
+
+\enum penumbra::ToneMappingAlgorithm
+Value of the setting `video.tone_mapping.algorithm`.
+
+\var penumbra::ToneMappingAlgorithm::kBt2390
+Highlights roll off with the ITU-R BT.2390 EETF.
+
+\var penumbra::ToneMappingAlgorithm::kClip
+Light above the SDR peak is clipped.
+
 \struct penumbra::DisplaySettings
 Resolved display settings that a player applies from creation and that `Player::SetDisplaySettings` replaces later.
 
@@ -324,8 +342,14 @@ The settings are a request: a port that cannot honour one keeps playing and repo
 \var DisplayRateMatch penumbra::DisplaySettings::rate_match
 Display refresh-rate matching policy; DisplayRateMatch::kSeamless by default.
 
+\var HdrOutputMode penumbra::DisplaySettings::hdr_output
+Whether PQ and HLG video may be shown as HDR; HdrOutputMode::kAuto by default.
+
+\var ToneMappingAlgorithm penumbra::DisplaySettings::tone_mapping
+How PQ and HLG video is tone-mapped to SDR; ToneMappingAlgorithm::kBt2390 by default.
+
 \fn constexpr bool penumbra::DisplaySettings::operator==(const DisplaySettings&, const DisplaySettings&)
-Compares the rate-matching policy.
+Compares the rate-matching and HDR policies.
 
 \struct penumbra::TimeRange
 A span of presentation time with a start and an end.

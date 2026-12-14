@@ -71,15 +71,6 @@ bool IsFragmentedMp4Codec(CodecId codec) {
   return false;
 }
 
-std::string MimeTypeFor(const StreamInfo& stream) {
-  std::string container =
-      stream.type() == StreamType::kVideo ? "video/mp4" : "audio/mp4";
-  if (stream.codec_string.empty()) {
-    return container;
-  }
-  return absl::StrCat(container, "; codecs=\"", stream.codec_string, "\"");
-}
-
 constexpr size_t kWebCodecsVideoMaxUnits = 6;
 
 struct Lease {
@@ -191,6 +182,9 @@ class LeasedPlayer final : public Player {
   }
   absl::Status SetPreservesPitch(bool preserves_pitch) override {
     return player_->SetPreservesPitch(preserves_pitch);
+  }
+  absl::Status SetTimeline(const Timeline& timeline) override {
+    return player_->SetTimeline(timeline);
   }
   absl::Status SetDisplaySettings(const DisplaySettings& display) override {
     return player_->SetDisplaySettings(display);
@@ -352,8 +346,8 @@ class WebPort final : public Port, public PortableAudioConverterProvider {
     if (!IsFragmentedMp4Codec(to.info.codec)) {
       return false;
     }
-    const std::string target = MimeTypeFor(to.info);
-    if (target == MimeTypeFor(from.info)) {
+    const std::string target = Mp4MimeType(to.info);
+    if (target == Mp4MimeType(from.info)) {
       return true;
     }
     return options_.output->SupportsChangeType() &&
@@ -537,7 +531,7 @@ class WebPort final : public Port, public PortableAudioConverterProvider {
   [[nodiscard]] bool MediaSourcePlays(const StreamInfo& info) const {
     return options_.output != nullptr && IsFragmentedMp4Codec(info.codec) &&
            info.type() != StreamType::kText &&
-           options_.output->IsTypeSupported(MimeTypeFor(info));
+           options_.output->IsTypeSupported(Mp4MimeType(info));
   }
 
   [[nodiscard]] CodecSupport WebCodecsSupport(const StreamInfo& info) const {

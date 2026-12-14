@@ -8,7 +8,9 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 
 import { contextOptions as demoContextOptions } from "../demo/profiles.mjs";
-import { assertMsePlayback, h264Clips, loadFixture, observeMsePlayback, progressiveSource } from "./mse-conformance.mjs";
+import {
+  assertMsePlayback, h264Clips, loadFixture, mediaSourceSupports, observeMsePlayback, progressiveSource,
+} from "./mse-conformance.mjs";
 
 const playwright = process.env.LUX_PLAYWRIGHT_PATH
   ? await import(pathToFileURL(resolve(process.env.LUX_PLAYWRIGHT_PATH)))
@@ -62,6 +64,9 @@ const types = new Map([
   [".webm", "video/webm"],
   [".mkv", "video/x-matroska"],
   [".aac", "audio/aac"],
+  [".mp3", "audio/mpeg"],
+  [".ac3", "audio/ac3"],
+  [".eac3", "audio/eac3"],
   [".vtt", "text/vtt"],
 ]);
 const routes = [
@@ -256,8 +261,8 @@ for (const mode of modes) {
     const label = mode === defaultMode ? browserName : `${browserName} (${mode.name})`;
     test(`${label} plays ${clip.format} through MSE from a trusted click`, { skip }, async (context) => {
       results.set(clip.source, "failed");
-      await playMseFromClick(clip, context, mode);
-      results.set(clip.source, "passed");
+      const played = await playMseFromClick(clip, context, mode);
+      results.set(clip.source, played ? "passed" : "unsupported");
     });
   }
 }
@@ -293,7 +298,7 @@ after(async () => {
     assert.ok(threadedFixtureRequestRejected, "The threaded progressive MP4 did not receive the seeded HTTP 404");
     assert.ok(threadedFixtureNotFound, "The player did not report LUX-1006 for the threaded progressive MP4");
     for (const mode of modes) {
-      const expected = mseClips.map(({ source }) => ({
+      const expected = mseClips.filter(({ reported = true }) => reported).map(({ source }) => ({
         source,
         status: mode.threaded && source === progressiveSource ? "failed" : "passed",
       }));
@@ -328,6 +333,11 @@ async function playMseFromClick(clip, context, mode) {
   const { page, failures, close } = await openEngine({}, fixtureSource, observeMsePlayback, { tracePath, mode });
   let passed = false;
   try {
+    if (!(await mediaSourceSupports(page, clip))) {
+      passed = true;
+      context.skip(`MediaSource does not support ${clip.mseType}`);
+      return false;
+    }
     await assertMsePlayback(page, clip, context, {
       checkPolicy: !android,
       onBeforeClick: (beforeClick) => {
@@ -354,6 +364,7 @@ async function playMseFromClick(clip, context, mode) {
       console.error(error);
     });
   }
+  return true;
 }
 
 async function ready(page) {
