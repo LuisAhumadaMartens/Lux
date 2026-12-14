@@ -180,6 +180,30 @@ those polls woke. `presenter_frames` counts completed frame captures.
 submit, read back, and measure a frame. Compare both timings with the clip's
 frame interval when investigating missing flashes or late video.
 
+## Captions over the capture
+
+`av_sync_capture_runner --captions <file.vtt>` loads the WebVTT file, composes
+its cues with the desktop UI compositor on every presented frame (the same
+`Compose` and overlay builder the desktop window uses, with a hidden control
+bar) and draws them over the video in the offscreen presenter. The runner hands
+the overlay to the capture sink through `DesktopPortOptions::av_sync_overlay`.
+The sink presents one frameless overlay frame before playback starts so that
+the overlay pipeline and glyph atlas exist when the first video frame is due,
+as they do in a window that is already open. The path must remain inside the
+working directory, as for the clip.
+
+The cues advance with the capture clock multiplied by the playback rate. The
+compositor therefore re-shapes a new cue every half second of a test run, and the
+capture metadata gains `caption_cues`, the number of cues loaded.
+
+The CTest `av_sync_capture_integration_captions` runs the eight-second clip at
+1.0x with sixteen alternating cues (`capture_integration.py --captions`). It
+requires every flash and beep pair, the usual offset bounds, and that the
+presenter completes exactly one capture per clip frame, so caption rendering
+costs no frame. The flash threshold still holds because the cues are short, at
+most 40% of the width, and sit on four different lines. The option does not
+combine with `--long` or a playback rate.
+
 Run strict real-playback checks explicitly:
 
 ```sh
