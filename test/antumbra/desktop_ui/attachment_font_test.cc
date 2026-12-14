@@ -35,6 +35,7 @@
 #include "umbra/player/caption_fonts.h"
 #include "umbra/player/player.h"
 #include "umbra/player/player_access.h"
+#include "umbra/player/settings_access.h"
 #include "umbra/player/text_track.h"
 
 namespace lux::desktop_ui {
@@ -304,6 +305,34 @@ TEST_P(AttachmentFontTest, RendersTheAttachedFaceAndLogsTheMissingFamily) {
     ASSERT_TRUE(bitmap.has_value());
     EXPECT_GT(std::ranges::count(bitmap->pixels, 255), 0);
   });
+}
+
+TEST_P(AttachmentFontTest, FontFamilyPreferenceReplacesTheAttachedFace) {
+  ASSERT_NO_FATAL_FAILURE(LoadFixture());
+  auto rig = MakeRig({});
+  if (rig == nullptr) {
+    return;
+  }
+  testing::ControlsHidden(rig->harness);
+  const std::string artefact_suffix =
+      GetParam() == penumbra::desktop::testing::PresenterBackend::kMetal
+          ? "-metal"
+          : "";
+  ASSERT_NO_FATAL_FAILURE(ShowAt(0.5, *rig));
+  const auto square = RedPixels(rig->Render());
+  EXPECT_GT(square, 1000U);
+  OnControl([this] {
+    ASSERT_TRUE(umbra::player::internal::SettingsAccess::SetUserFromString(
+                    player_->settings(), "text.font_family", "monospace_sans")
+                    .ok());
+  });
+  ASSERT_NO_FATAL_FAILURE(ShowAt(0.5, *rig));
+  const auto preferred_frame = rig->Render();
+  testing::ExpectGolden("caption_matroska_ass_font_family_preference",
+                        preferred_frame, artefact_suffix);
+  const auto preferred = RedPixels(preferred_frame);
+  EXPECT_GT(preferred, 0U);
+  EXPECT_LT(preferred, square / 2);
 }
 
 INSTANTIATE_TEST_SUITE_P(

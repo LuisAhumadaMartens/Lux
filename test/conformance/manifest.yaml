@@ -1695,6 +1695,11 @@ text_golden_cases:
     source: mkv
     golden: caption_matroska_ass_font_fallback.png
     style_keys: []
+  - id: text-golden-ass-matroska-font-family-preference
+    format: ass
+    source: mkv
+    golden: caption_matroska_ass_font_family_preference.png
+    style_keys: [text.font_family]
   - id: text-golden-ass-placement
     format: ass
     source: sidecar
@@ -1905,6 +1910,16 @@ text_golden_cases:
     source: api
     golden: caption_style_window_opacity.png
     style_keys: [text.window_opacity_percent]
+  - id: text-golden-style-source-platform
+    format: cue
+    source: api
+    golden: caption_style_source_platform.png
+    style_keys: [text.style_source]
+  - id: text-golden-style-source-settings
+    format: cue
+    source: api
+    golden: caption_style_source_settings.png
+    style_keys: [text.style_source]
   - id: text-golden-style-disabled
     format: cue
     source: api
