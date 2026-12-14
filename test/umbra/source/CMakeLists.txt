@@ -8,6 +8,7 @@ add_executable(umbra_source_unittests
   fake_stream_provider.cc
   file_url_test.cc
   http_byte_stream_provider_test.cc
+  idle_read_guard_test.cc
   protocol_options_test.cc
   source_resolver_test.cc
   source_type_detector_test.cc
