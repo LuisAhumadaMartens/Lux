@@ -728,7 +728,7 @@ class SegmentFetcher::Impl : public std::enable_shared_from_this<Impl> {
   void StreamMediaChunk(StreamKind kind, Item& item,
                         penumbra::SharedBytes bytes);
   void FlushHeldChunks(StreamKind kind);
-  void ResetStreamedState(Item& item);
+  static void ResetStreamedState(Item& item);
   void FinishHeldSegment(StreamKind kind, Item& item);
   void EndStreamedSegment(StreamKind kind, const Item& item);
   void RecordTransferSample(uint64_t id, StreamKind kind, Request& request,
