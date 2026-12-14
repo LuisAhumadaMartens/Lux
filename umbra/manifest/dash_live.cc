@@ -673,15 +673,33 @@ void ResolveDashUtcOffset(const Presentation& presentation,
                           std::function<absl::Time()> wall_clock,
                           std::string fallback_url,
                           DashUtcTimingCallback callback) {
+  ResolveDashUtcOffset(presentation, std::move(transport), std::move(runner),
+                       std::move(wall_clock), std::move(fallback_url),
+                       DashUtcSource::kAuto, {}, std::move(callback));
+}
+
+void ResolveDashUtcOffset(const Presentation& presentation,
+                          std::shared_ptr<penumbra::HttpTransport> transport,
+                          std::shared_ptr<base::SequencedTaskRunner> runner,
+                          std::function<absl::Time()> wall_clock,
+                          std::string fallback_url, DashUtcSource source,
+                          std::string manifest_url,
+                          DashUtcTimingCallback callback) {
   std::vector<TimingEntry> entries;
-  if (presentation.dash_extension.has_value()) {
+  const bool reads_manifest =
+      source == DashUtcSource::kAuto || source == DashUtcSource::kManifest;
+  if (reads_manifest && presentation.dash_extension.has_value()) {
     for (const DashUtcTiming& timing :
          presentation.dash_extension->utc_timings) {
       entries.push_back({timing.scheme_id_uri, timing.value});
     }
   }
-  if (entries.empty() && !fallback_url.empty()) {
+  if (source == DashUtcSource::kAuto && entries.empty() &&
+      !fallback_url.empty()) {
     entries.push_back({std::string(kXsDate), std::move(fallback_url)});
+  }
+  if (source == DashUtcSource::kHttpDate && !manifest_url.empty()) {
+    entries.push_back({std::string(kHead), std::move(manifest_url)});
   }
   if (entries.empty()) {
     callback(absl::ZeroDuration());

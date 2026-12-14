@@ -268,6 +268,12 @@ absl::StatusOr<std::unique_ptr<HttpRequestHandle>> FakeHttpTransport::Start(
       return callbacks->OnChunk(std::move(chunk));
     });
   }
+  if (script.stall) {
+    std::scoped_lock const lock(mutex_);
+    deliveries_.push_back(delivery);
+    return std::make_unique<ScriptedHandle<HttpRequestHandle>>(
+        std::move(delivery));
+  }
   if (script.failure.has_value()) {
     delivery->Enqueue([callbacks, failure = *script.failure]() mutable {
       return callbacks->OnError(std::move(failure));

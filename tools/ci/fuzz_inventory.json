@@ -30,6 +30,7 @@
       "name": "DASH MPDs, durations, templates, indexes and refresh",
       "sources": [
         "umbra/manifest/dash_mpd_parser.cc",
+        "umbra/manifest/protection.cc",
         "umbra/manifest/dash_live.cc",
         "umbra/manifest/url_template.cc",
         "umbra/manifest/dash_url_param.cc",
@@ -354,6 +355,16 @@
       ],
       "targets": [
         "udp_rtp_fuzzer"
+      ]
+    },
+    {
+      "name": "ClearKey init data, licences and CENC sample layouts",
+      "sources": [
+        "umbra/drm/clear_key.cc",
+        "umbra/drm/sample_decryption.cc"
+      ],
+      "targets": [
+        "clear_key_fuzzer"
       ]
     }
   ],

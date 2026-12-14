@@ -9,6 +9,8 @@ add_executable(umbra_manifest_unittests
   hls_refresh_test.cc
   hls_parser_test.cc
   presentation_test.cc
+  protection_golden_test.cc
+  protection_test.cc
   scte35_test.cc
   segment_index_test.cc)
 target_link_libraries(umbra_manifest_unittests PRIVATE

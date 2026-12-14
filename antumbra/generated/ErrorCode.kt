@@ -36,4 +36,5 @@ enum class ErrorCode(val code: Int) {
   SettingsInvalid(8001),
   PlayerCancelled(8002),
   PlayerInternal(8003),
+  LiveBehindWindow(8004),
 }
