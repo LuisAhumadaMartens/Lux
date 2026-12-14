@@ -16,6 +16,7 @@ add_executable(umbra_observability_unittests
   port_sink_test.cc
   settings_binding_test.cc
   statistics_model_test.cc
+  trace_perfetto_test.cc
   trace_test.cc)
 target_include_directories(umbra_observability_unittests PRIVATE
   "${CMAKE_CURRENT_SOURCE_DIR}")

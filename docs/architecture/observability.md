@@ -90,11 +90,23 @@ disabled call site costs one relaxed atomic load and a branch.
 Events go to a bounded in-process ring buffer of 8192 slots. The newest events replace the oldest, writers take
 no lock, and `DumpTrace()` returns a consistent snapshot in order at any time. `FormatTrace` renders a snapshot as
 text lines `timestamp_ns thread phase category name [value]`, and `ClearTrace` empties the ring. Apple
-`os_signpost`, web User Timing and native Perfetto output belong to later work (#264) and to the ports.
+`os_signpost` and web User Timing belong to the ports (#264).
 
 `FormatTraceJson` renders a snapshot in the Chrome trace event format: `B` and `E` slices, `i` instants, `C`
 counters and `s`, `t` and `f` flow events. The Perfetto UI opens that format, so a snapshot can be inspected
-without the Perfetto SDK. The formatter is internal to Umbra. A capture entry point for applications, such as a
+without the Perfetto SDK.
+
+`FormatTracePerfetto` renders a snapshot as a native Perfetto trace, the protobuf `Trace` message that the Perfetto
+SDK and `traced` write. Lux writes it itself and does not link the SDK, as the #264 amendment to
+[ADR-0020](../adr/0020-observability-logging-tracing-qoe-metrics.md) explains.
+The trace holds one process track, one thread track for each Lux thread, named `lux thread N`, and one counter track
+for each counter name and category. Scopes become `TrackEvent` slices and instants carry their category and name.
+A flow event attaches its identifier to the innermost open slice on its thread: `flow_ids` for a begin or a step,
+`terminating_flow_ids` for an end. A flow event outside any slice becomes an instant that carries it. Save the bytes
+to a `.pftrace` file and open it in the [Perfetto UI](https://ui.perfetto.dev) or query it with Perfetto's trace
+processor.
+
+Both formatters are internal to Umbra. A capture entry point for applications, such as a
 `lux-cli` option, needs a public API and waits for a maintainer decision (pending decision 96).
 
 The trace mask is process-global, like the ring. A player that has a non-empty `observability.trace.categories`
