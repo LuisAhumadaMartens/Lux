@@ -43,7 +43,7 @@ decision, not a guarantee.
 | rehype-mermaid | Renders the Mermaid diagrams in five documents at build time | Maintained | 149 packages (119 of its own, about a fifth of the site lockfile) | Keep for now: a diagram renderer is not reasonable to write; reconsider if the diagrams move to committed SVG |
 | axe-core | Accessibility checks of the player element | Deque, continuously released | Itself | Keep: continuously improved rule set |
 | TypeScript | Type checks in the site, design tokens and web type declarations | Microsoft, continuously released | 1 package in the site; 21 in `tools/web/types` with the native compiler builds | Keep |
-| Stylelint | Lints the generated token sheet and the player element style sheet | Continuously released | 53 packages in `tools/design` with the configs below | Keep: its property, function and unit tables stay current upstream |
+| Stylelint | Lints the generated token sheet and the player element style sheet | Continuously released | 51 packages in `tools/design` | Keep: its property, function and unit tables stay current upstream |
 | stylelint-config-standard | Style preset extended by the token sheet config only | Maintained | 2 packages | **Replaced** by explicit rules in `tools/design/stylelint.config.json`: [#1350](https://github.com/LuisAhumadaMartens/lux/issues/1350) |
 
 ## Python
