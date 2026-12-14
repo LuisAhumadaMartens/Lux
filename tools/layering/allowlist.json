@@ -20,6 +20,12 @@
         "allow": ["cxx-standard-library", "c-standard-library", "abseil", "penumbra-interface"]
       },
       {
+        "name": "penumbra protocol",
+        "root": "penumbra/protocol",
+        "rule": "The shared live-protocol component (ADR-0027) is platform-neutral and used by every port that opens a live protocol. It uses the standard library and itself, and includes no Umbra, platform or port header.",
+        "allow": ["cxx-standard-library", "c-standard-library", "penumbra-protocol"]
+      },
+      {
         "name": "penumbra reference player",
         "root": "penumbra/reference_player",
         "rule": "The reference player is shared by every port built from components (ADR-0016). It uses the Penumbra interface, Abseil and itself, and includes no Umbra, platform or port header.",
@@ -28,7 +34,7 @@
     ],
     "ports": {
       "root": "penumbra",
-      "shared": ["interface", "reference_player"],
+      "shared": ["interface", "protocol", "reference_player"],
       "rule": "Ports depend on the Penumbra interface and their platform, never on each other (architecture overview, section 1, rule 2)."
     },
     "entries": [
@@ -82,6 +88,11 @@
         "rationale": "The Penumbra interface is the only route from Umbra to platform functionality (ADR-0002, ADR-0003)."
       },
       {
+        "id": "penumbra-protocol",
+        "patterns": ["penumbra/protocol/*"],
+        "rationale": "The shared live-protocol component's own headers (ADR-0027)."
+      },
+      {
         "id": "penumbra-reference-player",
         "patterns": ["penumbra/reference_player/*"],
         "rationale": "The reference player's own headers, including its generated blocklist table (ADR-0016, ADR-0029)."
@@ -121,6 +132,12 @@
         "allow": ["abseil-targets"]
       },
       {
+        "name": "penumbra protocol",
+        "targets": ["penumbra::protocol"],
+        "rule": "The shared live-protocol component links no port, platform library, Umbra target or third-party library.",
+        "allow": []
+      },
+      {
         "name": "penumbra reference player",
         "targets": ["penumbra::reference_player"],
         "rule": "The reference player links the Penumbra interface and Abseil, never a port, a platform library or an Umbra target.",
@@ -136,7 +153,7 @@
     ],
     "ports": {
       "targets": ["penumbra::*"],
-      "shared": ["penumbra::interface", "penumbra::reference_player"],
+      "shared": ["penumbra::interface", "penumbra::protocol", "penumbra::reference_player"],
       "rule": "A port may link its platform libraries and the Penumbra interface, but never another port (architecture overview, section 1, rule 2)."
     },
     "entries": [
@@ -166,7 +183,8 @@
       },
       {
         "id": "text-library-targets",
-        "names": ["SheenBidi::SheenBidi", "libunibreak::libunibreak"],
+        "names": ["SheenBidi::SheenBidi", "libunibreak::libunibreak", "unibreak"],
+        "patterns": ["*/libunibreak*", "*/unibreak.lib", "*/unibreakd.lib"],
         "traverse": false,
         "rationale": "ADR-0035 selects SheenBidi for Unicode bidirectional processing and libunibreak for line breaking in Umbra text layout."
       },

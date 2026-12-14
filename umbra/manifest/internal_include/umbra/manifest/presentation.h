@@ -9,6 +9,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <variant>
 #include <vector>
 
@@ -195,6 +196,18 @@ struct HlsRenditionReport {
                          const HlsRenditionReport&) = default;
 };
 
+struct HlsInterstitialPreload {
+  std::string id;
+  std::string uri;
+  std::optional<std::string> target_id;
+  std::optional<std::string> target_class;
+  penumbra::MediaTime start;
+  penumbra::TimeDelta duration = penumbra::TimeDelta::Unknown();
+
+  friend bool operator==(const HlsInterstitialPreload&,
+                         const HlsInterstitialPreload&) = default;
+};
+
 struct HlsPresentationExtension {
   bool independent_segments = false;
   std::optional<std::string> media_playlist_uri;
@@ -216,9 +229,18 @@ struct HlsPresentationExtension {
   std::int64_t skipped_segments = 0;
   bool can_block_reload = false;
   bool can_skip_date_ranges = false;
+  std::vector<HlsInterstitialPreload> interstitial_preloads;
 
   friend bool operator==(const HlsPresentationExtension&,
                          const HlsPresentationExtension&) = default;
+};
+
+struct DashResync {
+  std::int32_t sap_type = 0;
+  penumbra::TimeDelta interval = penumbra::TimeDelta::Zero();
+  bool marker = false;
+
+  friend bool operator==(const DashResync&, const DashResync&) = default;
 };
 
 struct DashTrackExtension {
@@ -231,6 +253,7 @@ struct DashTrackExtension {
   std::vector<std::string> dependency_ids;
   std::vector<std::string> base_urls;
   std::vector<std::string> supplemental_properties;
+  std::vector<DashResync> resyncs;
 
   friend bool operator==(const DashTrackExtension&,
                          const DashTrackExtension&) = default;
@@ -343,14 +366,102 @@ struct Period {
       const TrackId& track_id) const;
 };
 
+enum class InterstitialTimelineOccupies : std::uint8_t { kPoint, kRange };
+
+enum class InterstitialTimelineStyle : std::uint8_t { kHighlight, kPrimary };
+
+struct InterstitialCue {
+  bool pre = false;
+  bool post = false;
+  bool once = false;
+
+  friend bool operator==(const InterstitialCue&,
+                         const InterstitialCue&) = default;
+};
+
+struct HlsInterstitial {
+  std::string date_range_class;
+  std::optional<std::string> asset_uri;
+  std::optional<std::string> asset_list;
+  InterstitialCue cue;
+  bool snap_out = false;
+  bool snap_in = false;
+  bool restrict_skip = false;
+  bool restrict_jump = false;
+  InterstitialTimelineOccupies timeline_occupies =
+      InterstitialTimelineOccupies::kPoint;
+  InterstitialTimelineStyle timeline_style =
+      InterstitialTimelineStyle::kHighlight;
+  bool content_may_vary = true;
+  std::optional<penumbra::TimeDelta> skip_control_offset;
+  std::optional<penumbra::TimeDelta> skip_control_duration;
+  std::optional<std::string> skip_control_label_id;
+  std::map<std::string, std::string, std::less<>> user_defined;
+
+  [[nodiscard]] bool HasOneAsset() const;
+
+  friend bool operator==(const HlsInterstitial&,
+                         const HlsInterstitial&) = default;
+};
+
+struct DashRequestParam {
+  std::string query_template;
+  bool use_mpd_url_query = false;
+  std::vector<std::string> include_in_requests;
+
+  [[nodiscard]] bool AppliesTo(std::string_view request) const;
+
+  friend bool operator==(const DashRequestParam&,
+                         const DashRequestParam&) = default;
+};
+
+struct DashAlternativeMpdReplace {
+  std::string uri;
+  std::optional<penumbra::TimeDelta> earliest_resolution_offset;
+  std::optional<penumbra::TimeDelta> max_duration;
+  std::optional<penumbra::TimeDelta> return_offset;
+  std::optional<penumbra::TimeDelta> skip_after;
+  bool execute_once = false;
+  bool clip = true;
+  std::optional<DashRequestParam> request_param;
+  std::vector<std::string> unsupported;
+
+  friend bool operator==(const DashAlternativeMpdReplace&,
+                         const DashAlternativeMpdReplace&) = default;
+};
+
+struct DashCallbackEvent {
+  std::string id;
+  penumbra::MediaTime time = penumbra::MediaTime::Unknown();
+  std::string uri;
+  std::optional<DashRequestParam> request_param;
+
+  friend bool operator==(const DashCallbackEvent&,
+                         const DashCallbackEvent&) = default;
+};
+
 struct AdBreak {
   std::string id;
   penumbra::MediaTime start;
   penumbra::TimeDelta duration = penumbra::TimeDelta::Unknown();
   std::optional<penumbra::TimeDelta> resume_offset;
   std::optional<penumbra::TimeDelta> playout_limit;
+  std::optional<HlsInterstitial> interstitial;
+  std::optional<DashAlternativeMpdReplace> alternative_mpd;
 
   friend bool operator==(const AdBreak&, const AdBreak&) = default;
+};
+
+struct LiveServiceDescription {
+  std::optional<penumbra::TimeDelta> latency_target;
+  std::optional<penumbra::TimeDelta> latency_min;
+  std::optional<penumbra::TimeDelta> latency_max;
+  std::optional<std::int64_t> latency_reference_id;
+  std::optional<double> playback_rate_min;
+  std::optional<double> playback_rate_max;
+
+  friend bool operator==(const LiveServiceDescription&,
+                         const LiveServiceDescription&) = default;
 };
 
 struct LiveInfo {
@@ -364,6 +475,7 @@ struct LiveInfo {
   std::optional<penumbra::TimeDelta> part_hold_back;
   std::optional<penumbra::TimeDelta> minimum_update_period;
   std::optional<penumbra::TimeDelta> target_segment_duration;
+  std::optional<LiveServiceDescription> service_description;
 
   friend bool operator==(const LiveInfo&, const LiveInfo&) = default;
 };
@@ -376,6 +488,7 @@ struct Presentation {
   std::optional<DashPresentationExtension> dash_extension;
   std::vector<std::shared_ptr<const Period>> periods;
   std::vector<AdBreak> ad_breaks;
+  std::vector<DashCallbackEvent> dash_callbacks;
   std::optional<HlsPresentationExtension> hls;
   std::optional<bool> hls_strict_date_ranges;
   std::uint64_t generation = 0;

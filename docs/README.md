@@ -6,6 +6,7 @@
 | [Architecture overview](architecture/overview.md) | Umbra, Penumbra and Antumbra, and how a frame flows |
 | [Headless UI](architecture/ui.md) | The `umbra::ui` state machine, ViewModel, focus and tests |
 | [Desktop UI renderer](architecture/desktop-ui.md) | The SDL_GPU renderer that draws the ViewModel on desktop: layout, text, icons, input and tests |
+| [C++ with CMake](guides/cpp-cmake.md) | Build, install and play a file with the public C++ player API |
 | [Roadmap](roadmap.md) | Milestones M0–M11, their exit criteria and where things stand |
 | [What works today](https://github.com/LuisAhumadaMartens/lux#what-works-today) | The verified state of playback, by area |
 | [Compatibility](compatibility.md) | Target support matrix per platform |
@@ -14,4 +15,5 @@
 | [Testing guide](testing.md) | Test kinds, CTest labels, deterministic time and the flaky-test policy |
 | [Decisions (ADRs)](adr/README.md) | Accepted architecture decisions |
 | [C++ API reference](https://lux.cat/api/cpp/) | Generated reference for the installed C++ headers ([sidecars](https://github.com/LuisAhumadaMartens/lux/tree/main/docs/api/cpp)) |
+| [TypeScript API reference](https://lux.cat/api/typescript/) | Generated reference for the web SDK |
 | [Research](research/) | Sourced studies behind the decisions |

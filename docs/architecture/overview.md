@@ -40,7 +40,8 @@ producer version and requires it with `find_dependency(absl <version> EXACT CONF
 an installed release, set `absl_DIR` to that exact release's CMake package directory or rebuild Lux with the
 consumer's Abseil release. Internal engine headers (for example the task runners in `umbra/base/internal_include/`) are visible
 inside the build but not installed. Abseil and `Threads::Threads` remain link-only dependencies of the installed
-static libraries. The installed-consumer test enforces the rule: it scans every installed header's includes and
+static libraries. The player also links to SheenBidi for WebVTT direction detection. The installed-consumer test
+enforces the header rule: it scans every installed header's includes and
 compiles each header alone at exactly C++20, and `lux_installed_consumer_rejects_abseil_header` proves that a
 header including Abseil is rejected. `lux_installed_consumer_rejects_abseil_version` proves that a
 mismatched library release is rejected during configuration, before compilation or linking.
@@ -57,9 +58,9 @@ comments, and CI fails when a public symbol lacks documentation or an entry no l
 |--------|----------------|
 | `umbra::base` | Task runners, sequences, thread pool, single-thread executor, weak pointers and tick clocks ([threading](threading.md), [ADR-0015](../adr/0015-threading-and-task-runners.md)); bounds-checked byte and bit readers for every parser ([readers](byte-readers.md)) |
 | `umbra::api` | `HTMLMediaElement`-shaped public API: attributes, methods, events, `MediaError` *(open: D-03)* |
-| `umbra::pipeline` | Playback state machine ([state machine](playback-state-machine.md)), adaptive source ([adaptive source](adaptive-source.md), [live DASH](dash-live.md)); master clock, A/V sync, seeking modes, rate control *(open: D-02)* |
+| `umbra::pipeline` | Playback state machine ([state machine](playback-state-machine.md)), adaptive source ([adaptive source](adaptive-source.md), [live DASH](dash-live.md), [live timeline](live-timeline.md)); master clock, A/V sync, seeking modes, rate control *(open: D-02)* |
 | `umbra::source` | URL parsing and resolution, the scheme registry, source-type detection, the data-source abstraction and buffered reader ([data sources](data-sources.md), [ADR-0027](../adr/0027-protocol-scope-and-url-resolution.md)); the HTTP and `file` byte streams (#74, #75), HLS, DASH, low-latency variants and `rtmp`/`rtsp`/`srt`/`udp` providers follow |
-| `umbra::manifest` | Unified presentation model shared by HLS and DASH: periods, switching sets, tracks, lazy segment indexes, validation and live refresh snapshots ([presentation model](presentation-model.md), [live DASH](dash-live.md), [ADR-0032](../adr/0032-unified-presentation-model.md)); the HLS and DASH parsers (#106, #113) follow |
+| `umbra::manifest` | Unified presentation model shared by HLS and DASH: periods, switching sets, tracks, lazy segment indexes, validation and live refresh snapshots ([presentation model](presentation-model.md), [live DASH](dash-live.md), [HLS delivery directives](hls-delivery-directives.md), [ADR-0032](../adr/0032-unified-presentation-model.md)); the HLS and DASH parsers (#106, #113) follow |
 | `umbra::fetch` | Segment fetcher and scheduler: per-stream loaders, request classes and per-class, per-host and overall concurrency caps, cancel-on-supersede, the initialisation-segment cache and per-chunk timing samples for the bandwidth estimator ([segment fetching](segment-fetching.md), [ADR-0026](../adr/0026-network-stack-and-http-transport.md)) |
 | `umbra::abr` | Bandwidth estimation and rendition selection *(open: D-11)* |
 | `umbra::buffer` | Forward/back buffer management and memory budgets *(open: D-12)* |

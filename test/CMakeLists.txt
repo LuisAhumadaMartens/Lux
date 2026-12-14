@@ -70,6 +70,10 @@ if(LUX_NODE_EXECUTABLE)
     COMMAND "${LUX_NODE_EXECUTABLE}" --test
       "${PROJECT_SOURCE_DIR}/web/caption_layer.test.mjs"
     LABELS unit)
+  lux_add_test(NAME web_caption_mirror_test
+    COMMAND "${LUX_NODE_EXECUTABLE}" --test
+      "${PROJECT_SOURCE_DIR}/web/caption_mirror.test.mjs"
+    LABELS unit)
   lux_add_test(NAME web_captions_test
     COMMAND "${LUX_NODE_EXECUTABLE}" --test
       "${PROJECT_SOURCE_DIR}/web/lux_captions.test.mjs"
@@ -168,6 +172,7 @@ set(_installed_consumer_command
   "-DLUX_BUILD_UI=${LUX_BUILD_UI}"
   "-DLUX_BUILD_ADS=${LUX_BUILD_ADS}"
   "-DLUX_PORT=${LUX_PORT}"
+  "-DLUX_PLAYBACK_FIXTURE=${PROJECT_SOURCE_DIR}/test/fixtures/decode/h264_high_bframes.mp4"
   "-DLUX_LAYERING_ALLOWLIST=${PROJECT_SOURCE_DIR}/tools/layering/allowlist.json")
 add_test(NAME lux_installed_consumer
   COMMAND ${_installed_consumer_command}
@@ -297,6 +302,7 @@ if(LUX_PORT STREQUAL "desktop")
       PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
   endforeach()
 endif()
+add_subdirectory(penumbra_protocol)
 add_subdirectory(penumbra_reference_player)
 add_subdirectory(penumbra_web)
 

@@ -29,6 +29,7 @@
 #include "penumbra/interface/http_transport.h"
 #include "penumbra/interface/media_time.h"
 #include "penumbra/interface/player.h"
+#include "penumbra/interface/port.h"
 #include "penumbra/interface/port_types.h"
 #include "penumbra/interface/task_runner.h"
 #include "umbra/base/error_catalogue.h"
@@ -37,13 +38,16 @@
 #include "umbra/observability/evidence_log.h"
 #include "umbra/observability/metrics.h"
 #include "umbra/observability/statistics_model.h"
+#include "umbra/observability/trace.h"
 #include "umbra/pipeline/buffer_manager.h"
 #include "umbra/pipeline/cmcd_options.h"
 #include "umbra/pipeline/event_queue.h"
+#include "umbra/pipeline/live_timeline_builder.h"
 #include "umbra/pipeline/media_events.h"
 #include "umbra/pipeline/playback_state_machine.h"
 #include "umbra/pipeline/sample_source.h"
 #include "umbra/player/can_play_type.h"
+#include "umbra/player/caption_fonts.h"
 #include "umbra/player/events.h"
 #include "umbra/player/media_error.h"
 #include "umbra/player/media_state.h"
@@ -130,6 +134,19 @@ penumbra::HardwarePreference ToHardwarePreference(
       return penumbra::HardwarePreference::kNever;
   }
   return penumbra::HardwarePreference::kAuto;
+}
+
+penumbra::DisplaySettings ToDisplaySettings(
+    settings::PlaybackDisplayRateMatch rate_match) {
+  switch (rate_match) {
+    case settings::PlaybackDisplayRateMatch::kOff:
+      return {.rate_match = penumbra::DisplayRateMatch::kOff};
+    case settings::PlaybackDisplayRateMatch::kSeamless:
+      return {.rate_match = penumbra::DisplayRateMatch::kSeamless};
+    case settings::PlaybackDisplayRateMatch::kAlways:
+      return {.rate_match = penumbra::DisplayRateMatch::kAlways};
+  }
+  return {.rate_match = penumbra::DisplayRateMatch::kSeamless};
 }
 
 struct Listener {
@@ -255,6 +272,8 @@ EventType ToEventType(pipeline::MediaEventType type) {
       return EventType::kTextTrackRemove;
     case MediaEventType::kTextTracksChange:
       return EventType::kTextTracksChange;
+    case MediaEventType::kLiveEdgeChange:
+      return EventType::kLiveEdgeChange;
   }
   return EventType::kError;
 }
@@ -428,6 +447,9 @@ void Deliver(const pipeline::MediaEvent& event, const Registry& registry,
       break;
     case MediaEventType::kTextTracksChange:
       NotifyPlain<TextTracksChangeEvent>(registry, event, alive);
+      break;
+    case MediaEventType::kLiveEdgeChange:
+      NotifyPlain<LiveEdgeChangeEvent>(registry, event, alive);
       break;
   }
 }
@@ -650,6 +672,8 @@ class Player::Impl {
             [&] {
               auto config = MakeConfig(options, settings_,
                                        dependencies.fetch_batch_samples);
+              config.memory_profile_signals =
+                  MemoryProfileSignalsFrom(port_.get());
               if (evidence_ != nullptr) {
                 config.evidence = evidence_->Log();
               }
@@ -680,6 +704,11 @@ class Player::Impl {
         cue_budget_kb_(options.text_cue_memory_budget_kb) {
     if (options.on_events_available) {
       machine_.Events().SetNotifyHook(std::move(options.on_events_available));
+    }
+    if (const std::uint32_t mask =
+            trace_category_mask_.load(std::memory_order_relaxed);
+        mask != 0) {
+      observability::SetTraceCategoryMask(mask);
     }
     ScheduleEvidenceDrain(absl::ZeroDuration());
     settings_.SetChangeHandler([this, alive = std::weak_ptr<int>(alive_)](
@@ -739,6 +768,7 @@ class Player::Impl {
   }
 
   void Load() {
+    caption_fonts_ = std::make_shared<internal::CaptionFontResources>();
     Log(TraceCategory::kPlayer, LogLevel::kInfo, "load requested");
     Trace(TraceCategory::kPlayer, "player.load");
     const auto settings = settings_.impl_->Store().TakeSnapshot();
@@ -753,6 +783,9 @@ class Player::Impl {
              settings.Get(settings::kPlaybackSyncFrameDropLatenessPercent)),
          .audio_offset_ms = static_cast<std::int32_t>(
              settings.Get(settings::kPlaybackSyncAudioOffsetMs))});
+    machine_.SetLivePolicy(pipeline::ReadLivePolicy(settings));
+    machine_.SetDisplaySettings(
+        ToDisplaySettings(settings.Get(settings::kPlaybackDisplayRateMatch)));
     if (!src_set_) {
       machine_.Load(nullptr);
       return;
@@ -810,12 +843,17 @@ class Player::Impl {
 
   internal::TextTrackRoutingOptions TextTrackOptions() const {
     internal::TextTrackRoutingOptions options;
+    options.caption_fonts = caption_fonts_;
     options.cue_memory_budget_bytes =
         static_cast<size_t>(cue_budget_kb_) * 1024;
     const auto max_bytes = settings_.Get("text.sideload.max_bytes");
     const auto fallback_encoding = settings_.Get("text.srt.fallback_encoding");
     const auto auto_detect = settings_.Get("text.charset.auto_detect");
     const auto auto_discover = settings_.Get("text.sideload.auto_discover");
+    const auto style_blocks = settings_.Get("text.webvtt.enable_style_blocks");
+    if (style_blocks.has_value()) {
+      options.webvtt_style_blocks = std::get<bool>(*style_blocks);
+    }
     if (max_bytes.has_value()) {
       options.max_payload_bytes =
           static_cast<size_t>(std::get<std::int64_t>(*max_bytes));
@@ -914,6 +952,10 @@ class Player::Impl {
       return std::nullopt;
     }
     return MediaError(ToPublic(error->code), error->detail);
+  }
+
+  internal::CaptionFontSnapshot CaptionFonts() const {
+    return caption_fonts_ == nullptr ? nullptr : caption_fonts_->attachments;
   }
 
   TextTrackList& Tracks() { return tracks_; }
@@ -1016,24 +1058,38 @@ class Player::Impl {
     const std::string fallback_encoding =
         std::get<std::string>(*fallback_setting);
     const bool auto_detect = std::get<bool>(*auto_detect_setting);
+    const std::optional<SettingValue> style_blocks_setting =
+        settings_.Get("text.webvtt.enable_style_blocks");
+    const bool style_blocks = !style_blocks_setting.has_value() ||
+                              std::get<bool>(*style_blocks_setting);
     const std::weak_ptr<int> alive = alive_;
     load_text_track_(
         std::move(url), max_bytes,
-        [this, alive, track, fallback_encoding,
-         auto_detect](absl::StatusOr<std::string> result) mutable {
+        [this, alive, track, fallback_encoding, auto_detect,
+         style_blocks](absl::StatusOr<std::string> result) mutable {
           if (alive.expired()) {
             return;
           }
           static_cast<void>(control_->PostTask(
-              [this, alive, track, fallback_encoding, auto_detect,
+              [this, alive, track, fallback_encoding, auto_detect, style_blocks,
                result = std::move(result)]() mutable {
                 if (alive.expired()) {
                   return;
                 }
+                internal::TextTrackWarnings warnings;
                 if (!result.ok() ||
                     !internal::LoadTextTrackPayload(
-                        *track, *result, fallback_encoding, auto_detect)) {
+                        *track, *result, fallback_encoding, auto_detect, 0.0,
+                        &warnings, style_blocks)) {
                   tracks_.Remove(track->id());
+                  return;
+                }
+                if (warnings.out_of_subset) {
+                  machine_.Events().Push(pipeline::MediaEvent{
+                      .type = pipeline::MediaEventType::kWarning,
+                      .state = machine_.Snapshot(),
+                      .detail = internal::TextFeatureUnsupportedDetail(*track),
+                      .track_id = std::string()});
                 }
               },
               absl::ZeroDuration()));
@@ -1210,6 +1266,18 @@ class Player::Impl {
     return config;
   }
 
+  static pipeline::MemoryProfileSignals MemoryProfileSignalsFrom(
+      const penumbra::Port* port) {
+    if (port == nullptr) {
+      return {};
+    }
+    const penumbra::DeviceMemorySignals signals =
+        port->GetDeviceMemorySignals();
+    return {.low_ram_device = signals.low_ram_device,
+            .total_memory_bytes = signals.total_memory_bytes,
+            .device_memory_gib = signals.device_memory_gib};
+  }
+
   static pipeline::FastSeekSnap FastSeekSnapFrom(const SettingValue& value) {
     const auto* name = std::get_if<std::string>(&value);
     return name != nullptr && *name == "nearest"
@@ -1248,6 +1316,11 @@ class Player::Impl {
   bool ApplyPlaybackSetting(std::string_view key, const SettingValue& value) {
     if (key == "playback.seek.fast_mode_snap") {
       machine_.SetFastSeekSnap(FastSeekSnapFrom(value));
+      return true;
+    }
+    if (key == "playback.display.rate_match") {
+      machine_.SetDisplaySettings(ToDisplaySettings(
+          settings_.impl_->Store().Get(settings::kPlaybackDisplayRateMatch)));
       return true;
     }
     if (key == "player.events.timeupdate_interval_ms") {
@@ -1289,6 +1362,7 @@ class Player::Impl {
             std::memory_order_relaxed);
       } else {
         trace_category_mask_.store(mask, std::memory_order_relaxed);
+        observability::SetTraceCategoryMask(mask);
       }
       return;
     }
@@ -1455,6 +1529,7 @@ class Player::Impl {
   std::shared_ptr<Registry> registry_ = std::make_shared<Registry>();
   std::shared_ptr<SettingsListeners> settings_listeners_ =
       std::make_shared<SettingsListeners>();
+  std::shared_ptr<internal::CaptionFontResources> caption_fonts_;
   std::shared_ptr<internal::CeaCaptionSelection> cea_selection_;
   Subscription text_track_events_;
   std::vector<AudioTrack> audio_tracks_;
@@ -1484,6 +1559,14 @@ std::unique_ptr<Player> PlayerAccess::Create(
 void PlayerAccess::ReportMetric(Player& player,
                                 const observability::MetricsEvent& event) {
   player.impl_->ReportMetric(event);
+}
+
+CaptionFontSnapshot PlayerAccess::GetCaptionFonts(Player& player) {
+  return player.impl_->CaptionFonts();
+}
+
+CaptionFontSnapshot GetCaptionFonts(Player& player) {
+  return PlayerAccess::GetCaptionFonts(player);
 }
 
 std::shared_ptr<penumbra::Port> PlayerAccess::GetPort(Player& player) {
@@ -1578,6 +1661,28 @@ double Player::duration() const {
 TimeRanges Player::buffered() const { return impl_->Buffered(); }
 
 TimeRanges Player::seekable() const { return impl_->Seekable(); }
+
+bool Player::SeekToLive() { return impl_->Machine().SeekToLive().ok(); }
+
+bool Player::is_at_live_edge() const { return impl_->Machine().IsAtLiveEdge(); }
+
+std::optional<double> Player::live_latency() const {
+  const std::optional<penumbra::TimeDelta> latency =
+      impl_->Machine().LiveLatency();
+  if (!latency.has_value()) {
+    return std::nullopt;
+  }
+  return static_cast<double>(latency->InMicroseconds()) / 1'000'000.0;
+}
+
+std::optional<double> Player::target_latency() const {
+  const std::optional<penumbra::TimeDelta> latency =
+      impl_->Machine().TargetLatency();
+  if (!latency.has_value()) {
+    return std::nullopt;
+  }
+  return static_cast<double>(latency->InMicroseconds()) / 1'000'000.0;
+}
 
 std::optional<std::chrono::system_clock::time_point> Player::GetStartDate()
     const {

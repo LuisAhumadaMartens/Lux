@@ -1,12 +1,10 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
-#include <condition_variable>
 #include <cstddef>
 #include <functional>
 #include <limits>
 #include <memory>
-#include <mutex>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -26,6 +24,11 @@
 #include "umbra/player/play_result.h"
 #include "umbra/player/player.h"
 #include "umbra/player/tracks.h"
+
+#ifdef LUX_API_CONFORMANCE_DEFAULT_PORT
+#include <condition_variable>
+#include <mutex>
+#endif
 
 namespace umbra::player::conformance {
 namespace {
@@ -1268,6 +1271,7 @@ TEST_F(TrackListConformance, AddAndRemoveTrackEventsUsePlayerDispatch) {
   EXPECT_EQ(audio_removed, 1U);
 }
 
+#ifdef LUX_API_CONFORMANCE_DEFAULT_PORT
 TEST(WptPublicPlayer, AddTextTrackFromUrlAddsTrackToList) {
   std::mutex mutex;
   std::condition_variable posted_signal;
@@ -1307,6 +1311,18 @@ TEST(WptPublicPlayer, AddTextTrackFromUrlAddsTrackToList) {
   }
   EXPECT_EQ(player->text_tracks().length(), 0U);
 }
+#else
+TEST(WptPublicPlayer, AddTextTrackFromUrlWithoutAPortAddsNoTrack) {
+  PlayerOptions options;
+  options.post_task = [](const std::function<void()>&,
+                         std::chrono::microseconds) {};
+  std::unique_ptr<Player> player = Player::Create(std::move(options));
+  ASSERT_NE(player, nullptr);
+  EXPECT_EQ(player->AddTextTrackFromUrl("file:///movie.srt", "English", "en"),
+            nullptr);
+  EXPECT_EQ(player->text_tracks().length(), 0U);
+}
+#endif
 
 }
 }

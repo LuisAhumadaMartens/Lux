@@ -20,13 +20,16 @@
 #include "penumbra/interface/media_time.h"
 #include "penumbra/interface/port_types.h"
 #include "penumbra/interface/rational.h"
+#include "penumbra/interface/shared_bytes.h"
 #include "penumbra/interface/stream_info.h"
 #include "umbra/base/error_catalogue.h"
 #include "umbra/base/error_detail.h"
+#include "umbra/base/status.h"
 #include "umbra/base/task_runner.h"
 #include "umbra/base/url_redactor.h"
 #include "umbra/demux/demuxer.h"
 #include "umbra/demux/progressive_demuxer_registry.h"
+#include "umbra/observability/trace.h"
 #include "umbra/pipeline/sample_source.h"
 #include "umbra/source/buffered_reader.h"
 #include "umbra/source/data_source.h"
@@ -38,16 +41,25 @@ namespace umbra::pipeline {
 namespace {
 
 base::ErrorDetail ErrorFor(const absl::Status& status) {
+  const auto attached = base::GetErrorDetail(status);
+  if (attached.ok() && attached->has_value()) {
+    base::ErrorDetail detail = **attached;
+    detail.severity = base::ErrorSeverity::kFatal;
+    detail.context.insert_or_assign(
+        "status", std::string(absl::StatusCodeToString(status.code())));
+    return detail;
+  }
   const base::ErrorCode code =
       status.code() == absl::StatusCode::kInvalidArgument ||
-              status.code() == absl::StatusCode::kFailedPrecondition
+              status.code() == absl::StatusCode::kFailedPrecondition ||
+              status.code() == absl::StatusCode::kDataLoss
           ? base::ErrorCode::kMediaCorrupt
           : base::ErrorCode::kSourceReadFailed;
   const base::ErrorCatalogueEntry* entry = base::FindError(code);
   assert(entry != nullptr);
   return {code,
           entry->category,
-          entry->severity,
+          base::ErrorSeverity::kFatal,
           entry->retryable,
           {{"status", std::string(absl::StatusCodeToString(status.code()))}},
           nullptr};
@@ -67,6 +79,12 @@ class StreamOutput final : public demux::DemuxerOutput {
 
   void OnStreams(std::vector<penumbra::StreamInfo> streams) override {
     on_streams_(std::move(streams));
+  }
+  void OnFontAttachments(
+      const std::vector<penumbra::SharedBytes>& fonts) override {
+    if (text_observer_ != nullptr) {
+      text_observer_->OnFontAttachments(fonts);
+    }
   }
   void OnMetadataStream(const demux::MetadataStreamInfo& stream) override {
     if (text_observer_ != nullptr) {
@@ -271,7 +289,10 @@ class ProgressiveSource::Impl final
     }
     for (size_t count = 0; count < 10000; ++count) {
       stepping_ = true;
-      auto step = demuxer_->Step();
+      auto step = [this] {
+        LUX_TRACE(kDemux, "demux_step");
+        return demuxer_->Step();
+      }();
       stepping_ = false;
       if (HandleStepInterruption()) {
         return;
@@ -600,18 +621,22 @@ absl::StatusOr<std::unique_ptr<ProgressiveSource>> ProgressiveSource::Create(
     std::shared_ptr<base::SequencedTaskRunner> runner,
     std::shared_ptr<const base::UrlRedactor> redactor, source::SniffHints hints,
     source::BufferedReaderOptions reader_options,
-    std::shared_ptr<ProgressiveTextObserver> text_observer) {
+    std::shared_ptr<ProgressiveTextObserver> text_observer,
+    std::shared_ptr<source::BufferedReader> reader) {
   if (data_source == nullptr || runner == nullptr || redactor == nullptr) {
     return absl::InvalidArgumentError(
         "progressive source dependencies must be provided");
   }
-  auto reader =
-      source::BufferedReader::Create(data_source, runner, reader_options);
-  if (!reader.ok()) {
-    return reader.status();
+  std::shared_ptr<source::BufferedReader> shared_reader = std::move(reader);
+  if (shared_reader == nullptr) {
+    auto created =
+        source::BufferedReader::Create(data_source, runner, reader_options);
+    if (!created.ok()) {
+      return created.status();
+    }
+    shared_reader =
+        std::shared_ptr<source::BufferedReader>(std::move(*created));
   }
-  auto shared_reader =
-      std::shared_ptr<source::BufferedReader>(std::move(*reader));
   auto impl = std::make_shared<Impl>(
       std::move(data_source), std::move(shared_reader), std::move(runner),
       std::move(redactor), std::move(hints), std::move(text_observer));

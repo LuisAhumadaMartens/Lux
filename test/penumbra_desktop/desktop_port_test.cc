@@ -23,10 +23,12 @@
 #endif
 
 #include "absl/status/status.h"
+#include "absl/status/statusor.h"
 #include "absl/time/time.h"
 #include "gtest/gtest.h"
 #include "http_test_server.h"
 #include "penumbra/desktop/av_sync_capture.h"
+#include "penumbra/desktop/video/video_sink.h"
 #include "penumbra/interface/components.h"
 #include "penumbra/interface/decoded_frame.h"
 #include "penumbra/interface/decoder_types.h"
@@ -41,6 +43,7 @@
 #include "penumbra/interface/stream_provider.h"
 #include "penumbra/interface/task_runner.h"
 #include "penumbra/reference_player/audio_converter_provider.h"
+#include "recording_presenter.h"
 
 namespace penumbra::desktop {
 namespace {
@@ -877,6 +880,63 @@ absl::Status CreateAndReleasePlayer(Port& port, ControlTaskRunner& runner) {
   return future.get();
 }
 
+TEST(DesktopPortTest, APlayerGivesItsPresenterTheFrameRateAndTheDisplayPolicy) {
+  auto presenter = std::make_shared<test::RecordingPresenter>();
+  DesktopPortOptions options = HeadlessOptions();
+  options.video_sink_factory =
+      [presenter](OutputMode) -> absl::StatusOr<std::unique_ptr<VideoSink>> {
+    return std::unique_ptr<VideoSink>(
+        std::make_unique<DesktopVideoSink>(presenter));
+  };
+  auto port = CreatePort(options);
+  ASSERT_TRUE(port.ok()) << port.status();
+  auto runner = (*port)->CreateTaskRunner(TaskPriority::kControl,
+                                          BlockingPolicy::kNonBlocking);
+  ASSERT_TRUE(runner.ok()) << runner.status();
+  StreamConfig stream;
+  stream.info.track_id = 2;
+  stream.info.codec = CodecId::kH264;
+  stream.info.codec_string = "avc1.64001e";
+  stream.info.time_base = Rational::Of(1, 90000);
+  VideoInfo video;
+  video.coded_width = 16;
+  video.coded_height = 16;
+  video.display_width = 16;
+  video.display_height = 16;
+  video.frame_rate = Rational::Of(24000, 1001);
+  stream.info.format = video;
+  PlayerConfig config;
+  config.streams = {stream};
+  config.display = {.rate_match = DisplayRateMatch::kOff};
+  std::promise<absl::Status> result;
+  auto future = result.get_future();
+  ASSERT_TRUE((*runner)
+                  ->PostTask(
+                      [&port, config = std::move(config),
+                       result = std::move(result)]() mutable {
+                        auto player = (*port)->CreatePlayer(
+                            std::move(config),
+                            std::make_shared<TestPlayerCallbacks>());
+                        if (!player.ok()) {
+                          result.set_value(player.status());
+                          return;
+                        }
+                        auto status = (*player)->SetDisplaySettings(
+                            {.rate_match = DisplayRateMatch::kAlways});
+                        static_cast<void>((*player)->Stop());
+                        player->reset();
+                        result.set_value(std::move(status));
+                      },
+                      absl::ZeroDuration())
+                  .ok());
+  const absl::Status status = future.get();
+  ASSERT_TRUE(status.ok()) << status;
+  EXPECT_EQ(presenter->ContentFrameRate(), Rational::Of(24000, 1001));
+  EXPECT_EQ(presenter->RateMatchModes(),
+            (std::vector<DisplayRateMatch>{DisplayRateMatch::kOff,
+                                           DisplayRateMatch::kAlways}));
+}
+
 TEST(DesktopPortTest, ANewPlayerDoesNotInheritAudioStateOfThePreviousOne) {
   auto port = CreatePort(HeadlessOptions());
   ASSERT_TRUE(port.ok()) << port.status();
@@ -930,14 +990,17 @@ TEST(DesktopPortTest, ANewPlayerDoesNotInheritAudioStateOfThePreviousOne) {
       kFrames * 2.0, 2.0);
 }
 
-TEST(DesktopPortTest, ExposesFileAndHttpByteStreamProviders) {
+TEST(DesktopPortTest, ExposesFileHttpUdpAndRtmpByteStreamProviders) {
   auto port = CreatePort(HeadlessOptions());
   ASSERT_TRUE(port.ok()) << port.status();
   const auto providers = (*port)->ByteStreamProviders();
-  ASSERT_EQ(providers.size(), 2U);
+  ASSERT_EQ(providers.size(), 4U);
   EXPECT_EQ(providers[0]->Schemes(), (std::vector<std::string>{"file"}));
   EXPECT_EQ(providers[1]->Schemes(),
             (std::vector<std::string>{"http", "https"}));
+  EXPECT_EQ(providers[2]->Schemes(), (std::vector<std::string>{"udp", "rtp"}));
+  EXPECT_EQ(providers[3]->Schemes(),
+            (std::vector<std::string>{"rtmp", "rtmps"}));
   EXPECT_TRUE((*port)->ElementaryStreamProviders().empty());
 }
 

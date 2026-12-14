@@ -60,7 +60,9 @@ export interface LuxErrorDetail {
   readonly severity: number;
   readonly retryable: boolean;
   readonly context: readonly (readonly [string, string])[];
-  readonly cause: LuxErrorDetail | { readonly truncated: true } | null;
+  readonly cause: LuxErrorDetail | {
+    readonly truncated: true;
+  } | null;
 }
 
 export interface LuxPlayError extends DOMException {
@@ -159,6 +161,8 @@ export interface LuxModule {
   readonly _lux_ui_read_section?: (ui: bigint, section: number, json: number, size: number) => number;
   readonly _lux_ui_poll_effect?: (ui: bigint, effect: number, text: number, size: number, available: number) => number;
   readonly _lux_ui_get_time?: (ui: bigint, now: number) => number;
+  readonly _lux_ui_register_control?: (ui: bigint, name: number, nameSize: number, labelKey: number, labelKeySize: number, iconToken: number, iconTokenSize: number, slot: number, controlId: number) => number;
+  readonly _lux_ui_update_control?: (ui: bigint, name: number, nameSize: number, visible: number, enabled: number, pressed: number) => number;
   readonly _lux_player_take_caption_frame?: (handle: bigint, frame: number) => number;
   readonly _lux_player_read_caption_frame?: (handle: bigint, json: number, size: number) => number;
   readonly UTF8ToString: (pointer: number, maxBytesToRead?: number) => string;

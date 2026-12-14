@@ -45,8 +45,11 @@ the next load.
 
 `QueryDecoding` first builds the MIME type that the fragmented MP4 muxer would use (`video/mp4` or `audio/mp4` with the
 codec string) and asks `MediaSource.isTypeSupported`, or `ManagedMediaSource.isTypeSupported` when the preference or
-the browser requires it. MSE support reports punch-out output. For streams that can use WebCodecs, the port checks
-the codec and the available browser output and reports texture output when supported.
+the browser requires it. A stream MSE supports can use punch-out output. A codec the muxer cannot carry (VP8, Vorbis
+and Theora) cannot. A stream that WebCodecs decodes can use texture output when the port has a canvas, the stream is
+not HDR and the device does not require `ManagedMediaSource`. `output_modes` reports both answers, and
+`preferred_output_mode` names the one that `engine.output_path` chooses for the stream on its own. A key system, an
+encryption scheme or a text stream is unsupported.
 
 `CanChangeType` follows the current player. On MSE, it is true for an identical type, and otherwise needs
 `SourceBuffer.prototype.changeType` and support for the new type. On WebCodecs, it checks support for the new codec.
@@ -134,6 +137,8 @@ posts.
 - One engine player for each `<video>` element, and one video and one audio track.
 - No encrypted media (it needs the media key path), no text tracks (the UI renders them) and no live seekable range
   yet.
+- The [web transport](web-networking.md) reports when it delivers each chunk. Where the browser exposes a
+  Resource Timing entry for the request, it also reports the network interval used to estimate bandwidth.
 - Sources load through `fetch`, so cross-origin media needs CORS. Most servers do not expose `Content-Range` or
   `Accept-Ranges` to scripts, so the provider treats a response with a known length and no visible `Accept-Ranges` as
   seekable, and trusts a 206 response to a range request that carries no visible `Content-Range`. The total size of
@@ -160,19 +165,33 @@ posts.
   picture, hidden and empty boxes, release on close).
 - `LUX_TEST_WASM_BINDINGS=1 node --test scripts/player-element-engine.browser.test.mjs` in `tools/site` runs
   the Chromium tests used by the WebAssembly CI job, including a trusted click on Play with a progressive AV1 MP4.
-  For the desktop H.264/AAC cases, run the same command with `LUX_BROWSER` set to `chromium`, `firefox` or `webkit`.
-  The selected Playwright browser needs H.264/AAC MSE support. The four cases cover progressive MP4, HLS TS,
-  HLS fMP4, and DASH. Each checks that the unmuted element calls `play()` during the trusted click, plays multiple
+  For the desktop H.264/AAC cases, run the same command with `LUX_BROWSER` set to `chromium`, `chrome`, `msedge`,
+  `firefox` or `webkit`. Install the selected browser with `pnpm exec playwright install <browser>`.
+  Set `LUX_MSE_TRACE_DIR` to retain a Playwright trace for each failing desktop MSE fixture.
+  The selected Playwright browser needs H.264/AAC MSE support. The six cases cover progressive MP4, HLS TS,
+  HLS fMP4, DASH, a Matroska file and an ADTS stream. The last two reach MSE only through the engine's own demuxers
+  and fragmented MP4 muxer, and the ADTS case buffers one audio track and no video. Each checks that the unmuted element calls `play()` during the trusted click, plays multiple
   frames, buffers the expected tracks and reaches `ended` in both the element and Lux. The HLS TS case also checks
   that the browser's audio and video buffers retain the transport stream's relative timing. The adaptive clips are
   synthetic test patterns and a tone, with B-frames and the AAC priming frame ahead of the first picture. To
   regenerate them, run
   `bash test/fixtures/web/mse_conformance/generate.sh test/fixtures/web/mse_conformance` from the repository root.
-  The [Web MSE conformance workflow](../process.md#continuous-integration) runs these cases in all three desktop
-  browsers and in Chrome on an API 36 Google APIs Android emulator. To run the Android cases locally, boot a
+  The [Web MSE conformance workflow](../process.md#continuous-integration) runs these cases in all five desktop
+  browsers, in real Safari through `safaridriver`, and in Chrome on an API 36 Google APIs Android emulator. To run the Android cases locally, boot a
   Google APIs emulator with Chrome installed, unlock its screen, and make it the only device listed by `adb devices`.
   With `adb` on `PATH`, run the same command with `LUX_BROWSER=android-chrome`. The test forwards its fixture
   server's loopback port through ADB and uses a trusted tap on Play.
+  Real Safari runs the same four cases through `tools/site/scripts/mse-playback.safari.test.mjs`, which speaks
+  the W3C WebDriver protocol to `safaridriver` (`tools/site/scripts/webdriver.mjs`) and shares the fixtures and
+  assertions in `mse-conformance.mjs` with the Playwright test. Enable automation once with
+  `sudo safaridriver --enable`, then run
+  `LUX_TEST_WASM_BINDINGS=1 LUX_TEST_SAFARI=1 node --test scripts/mse-playback.safari.test.mjs` in `tools/site`.
+  Safari has no Playwright trace, so a failing case writes a screenshot, the page source and the player state to
+  `LUX_MSE_TRACE_DIR` as `safari-<fixture>.png`, `.html` and `.json`. Set `LUX_SAFARIDRIVER_URL` to use a driver
+  that is already running. The pointer click comes from a WebDriver action, so the browser reports it as trusted.
+  The WebDriver client has its own test against a fake driver (`node --test scripts/webdriver.test.mjs`). The
+  macOS runner installed on GitHub carries the Safari it ships with, and the report names that version. Safari on
+  iPhone and iPad needs a device or simulator run recorded under D-22.
   Two more Chromium cases use an HLS stream with twelve one-second segments, two renditions, and two audio languages
   (`test/fixtures/web/hls_switch`, regenerated with its `generate.sh`) with adaptation off. A quality chosen in the
   `<lux-player>` menu while playing reaches the picture within three seconds of media time (the one-second guard, the

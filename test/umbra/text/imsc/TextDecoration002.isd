@@ -1,0 +1,7 @@
+at 0.000000
+paragraph "" h ltr
+align start
+text --- "The last word in this caption is "
+text --u "underlined"
+text --- "."
+at 10.000000

@@ -176,7 +176,7 @@ importers:
         version: 7.3.10
       '@astrojs/starlight':
         specifier: 0.43.2
-        version: 0.43.2(@astrojs/markdown-remark@7.3.10)(astro@7.4.14(@astrojs/markdown-remark@7.3.10)(@types/node@24.19.2)(yaml@2.9.1))
+        version: 0.43.2(@astrojs/markdown-remark@7.3.10)(astro@7.4.14(@astrojs/markdown-remark@7.3.10)(@types/node@24.19.2)(yaml@2.9.1))(typescript@6.0.3)
       astro:
         specifier: 7.4.14
         version: 7.4.14(@astrojs/markdown-remark@7.3.10)(@types/node@24.19.2)(yaml@2.9.1)
@@ -186,6 +186,13 @@ importers:
       rehype-mermaid:
         specifier: 3.0.0
         version: 3.0.0(playwright@1.65.2)
+    devDependencies:
+      axe-core:
+        specifier: 4.14.1
+        version: 4.14.1
+      typescript:
+        specifier: 6.0.3
+        version: 6.0.3
 
 packages:
 
@@ -920,6 +927,10 @@ packages:
     peerDependenciesMeta:
       '@astrojs/markdown-remark':
         optional: true
+
+  axe-core@4.14.1:
+    resolution: {integrity: sha512-FHfa+lmNjQZfJz1q8wKqIDwC6DExcHt/pkjNQb09a3NPjCKg2rhu5qb2S4r76ASyFNNtuFooJpZe37OgudVGtQ==}
+    engines: {node: '>=4'}
 
   axobject-query@4.1.0:
     resolution: {integrity: sha512-qIj0G9wZbMGNLjLmg1PT6v2mE9AH2zlnADJD/2tC6E00hgmhUOfEB6greHPAfLRSufHqROIUTkw6E+M3lH0PTQ==}
@@ -2164,6 +2175,11 @@ packages:
   tslib@2.9.1:
     resolution: {integrity: sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA==}
 
+  typescript@6.0.3:
+    resolution: {integrity: sha512-y2TvuxSZPDyQakkFRPZHKFm+KKVqIisdg9/CZwm9ftvKXLP8NRWj38/ODjNbr43SsoXqNuAisEf1GdCxqWcdBw==}
+    engines: {node: '>=14.17'}
+    hasBin: true
+
   ufo@1.6.4:
     resolution: {integrity: sha512-JFNbkD1Svwe0KvGi8GOeLcP4kAWQ609twvCdcHxq1oSL8svv39ZuSvajcD8B+5D0eL4+s1Is2D/O6KN3qcTeRA==}
 
@@ -2526,7 +2542,7 @@ snapshots:
       sitemap: 9.0.1
       zod: 4.6.7
 
-  '@astrojs/starlight@0.43.2(@astrojs/markdown-remark@7.3.10)(astro@7.4.14(@astrojs/markdown-remark@7.3.10)(@types/node@24.19.2)(yaml@2.9.1))':
+  '@astrojs/starlight@0.43.2(@astrojs/markdown-remark@7.3.10)(astro@7.4.14(@astrojs/markdown-remark@7.3.10)(@types/node@24.19.2)(yaml@2.9.1))(typescript@6.0.3)':
     dependencies:
       '@astrojs/markdown-satteri': 0.4.7
       '@astrojs/mdx': 8.1.2(@astrojs/markdown-remark@7.3.10)(@astrojs/markdown-satteri@0.4.7)(astro@7.4.14(@astrojs/markdown-remark@7.3.10)(@types/node@24.19.2)(yaml@2.9.1))
@@ -2542,7 +2558,7 @@ snapshots:
       hast-util-to-html: 9.0.6
       hast-util-to-string: 3.0.1
       hastscript: 9.0.3
-      i18next: 27.2.10
+      i18next: 27.2.10(typescript@6.0.3)
       klona: 2.0.6
       magic-string: 1.4.5
       mdast-util-directive: 3.2.0
@@ -3250,6 +3266,8 @@ snapshots:
       - uploadthing
       - yaml
 
+  axe-core@4.14.1: {}
+
   axobject-query@4.1.0: {}
 
   bail@2.0.2: {}
@@ -3917,7 +3935,9 @@ snapshots:
 
   http-cache-semantics@4.3.0: {}
 
-  i18next@27.2.10: {}
+  i18next@27.2.10(typescript@6.0.3):
+    optionalDependencies:
+      typescript: 6.0.3
 
   iconv-lite@0.6.3:
     dependencies:
@@ -5015,6 +5035,8 @@ snapshots:
 
   tslib@2.9.1:
     optional: true
+
+  typescript@6.0.3: {}
 
   ufo@1.6.4: {}
 

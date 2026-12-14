@@ -185,6 +185,13 @@ absl::Status FakeHttpTransport::SetScript(HttpScript script) {
       script.response_start < script.request_start) {
     return absl::InvalidArgumentError("metrics times must be monotonic");
   }
+  if (script.network_interval.has_value()) {
+    const auto& interval = *script.network_interval;
+    if (interval.start < script.request_start ||
+        interval.end < interval.start || interval.end > script.completion) {
+      return absl::InvalidArgumentError("invalid network interval");
+    }
+  }
   std::scoped_lock const lock(mutex_);
   script_ = std::move(script);
   return absl::OkStatus();
@@ -225,6 +232,10 @@ absl::StatusOr<std::unique_ptr<HttpRequestHandle>> FakeHttpTransport::Start(
       for (HttpChunk& chunk : script.chunks) {
         chunk.arrival_time += shift;
       }
+      if (script.network_interval.has_value()) {
+        script.network_interval->start += shift;
+        script.network_interval->end += shift;
+      }
       script.completion += shift;
       timeline_end_ = script.completion;
     }
@@ -257,6 +268,12 @@ absl::StatusOr<std::unique_ptr<HttpRequestHandle>> FakeHttpTransport::Start(
       return callbacks->OnChunk(std::move(chunk));
     });
   }
+  if (script.stall) {
+    std::scoped_lock const lock(mutex_);
+    deliveries_.push_back(delivery);
+    return std::make_unique<ScriptedHandle<HttpRequestHandle>>(
+        std::move(delivery));
+  }
   if (script.failure.has_value()) {
     delivery->Enqueue([callbacks, failure = *script.failure]() mutable {
       return callbacks->OnError(std::move(failure));
@@ -272,6 +289,7 @@ absl::StatusOr<std::unique_ptr<HttpRequestHandle>> FakeHttpTransport::Start(
     metrics.body_bytes = body_bytes;
     metrics.coarse_timing = script.coarse_timing;
     metrics.cache_hit = script.cache_hit;
+    metrics.network_interval = script.network_interval;
     delivery->Enqueue([callbacks, metrics = std::move(metrics)]() mutable {
       return callbacks->OnComplete(std::move(metrics));
     });

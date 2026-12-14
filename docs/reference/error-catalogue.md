@@ -32,8 +32,13 @@ MediaError numbers are metadata for #96, not a mapping implementation.
 | 5003 | DrmSessionInvalidState | drm | fatal | false | 3 | `FailedPrecondition` | DRM session operation is invalid in the current state |
 | 5004 | DrmBackendFailure | drm | fatal | false | 3 | `Internal` | DRM backend failed without an error detail |
 | 5005 | DrmBackendOperationFailed | drm | fatal | false | 3 | `Internal` | DRM backend operation failed |
+| 5006 | DrmLicenseRequestFailed | drm | recoverable | true | 2 | `Unavailable` | DRM licence request failed |
+| 5007 | DrmLicenseTimeout | drm | recoverable | true | 2 | `Unavailable` | DRM licence request timed out |
+| 5008 | DrmLicenseResponseInvalid | drm | fatal | false | 3 | `InvalidArgument` | DRM licence response could not be unwrapped |
 | 6001 | TextInvalid | text | degraded | false | 3 | `InvalidArgument` | Caption data is invalid |
+| 6002 | TextFeatureUnsupported | text | degraded | false | 3 | `Unimplemented` | Caption feature is outside the supported subset |
 | 7001 | AdsUnavailable | ads | degraded | false | 2 | `Unavailable` | Ad source is unavailable |
 | 8001 | SettingsInvalid | player | fatal | false | 4 | `InvalidArgument` | Setting value is invalid |
 | 8002 | PlayerCancelled | player | recoverable | false | 1 | `Cancelled` | Player operation cancelled |
 | 8003 | PlayerInternal | player | fatal | false | 3 | `Internal` | Player invariant failed |
+| 8004 | LiveBehindWindow | player | degraded | false | 2 | `OutOfRange` | Playback fell behind the live window |

@@ -17,6 +17,7 @@ class FakeSourceBuffer extends EventTarget {
   ranges = [];
   quotaFailures = 0;
   aborts = 0;
+  removing = false;
 
   get buffered() {
     return {
@@ -50,6 +51,7 @@ class FakeSourceBuffer extends EventTarget {
     this.calls.push(["remove", start, end]);
     this.reopen();
     this.updating = true;
+    this.removing = true;
   }
 
   changeType(type) {
@@ -58,6 +60,9 @@ class FakeSourceBuffer extends EventTarget {
 
   abort() {
     this.aborts++;
+    if (this.removing) {
+      throw new DOMException("removing", "InvalidStateError");
+    }
     if (this.updating) {
       this.updating = false;
       this.dispatchEvent(new Event("abort"));
@@ -67,6 +72,7 @@ class FakeSourceBuffer extends EventTarget {
 
   finish() {
     this.updating = false;
+    this.removing = false;
     this.dispatchEvent(new Event("updateend"));
   }
 }
@@ -1076,6 +1082,214 @@ test("a seek the element clamped is assigned again when it reports seeked", asyn
   element.seeking = false;
   element.dispatchEvent(new Event("seeked"));
   assert.equal(position, 5);
+});
+
+const seekingElement = (environment, { position = 69, seekable = [[0, 100]], starts = true } = {}) => {
+  const element = environment.element;
+  const assignments = [];
+  let current = position;
+  Object.defineProperty(element, "seekable", {
+    get: () => ({
+      length: seekable.length,
+      start: (index) => seekable[index][0],
+      end: (index) => seekable[index][1],
+    }),
+  });
+  Object.defineProperty(element, "currentTime", {
+    get: () => current,
+    set: (value) => {
+      current = value;
+      assignments.push(value);
+      if (starts) element.seeking = true;
+    },
+  });
+  return assignments;
+};
+
+const removals = (buffer) => buffer.calls.filter(([name]) => name === "remove").length;
+
+test("reset seeks ahead of the removals when no buffer holds the destination", async () => {
+  const environment = makeEnvironment();
+  const source = opened(environment);
+  source.durationValue = 100;
+  const [video, audio] = source.buffers;
+  video.ranges = [[60, 72]];
+  audio.ranges = [[60, 71]];
+  const assignments = seekingElement(environment);
+  await tick();
+  environment.events.length = 0;
+  environment.controller.reset(2, 5);
+  assert.deepEqual(assignments, []);
+  await tick();
+  assert.deepEqual(assignments, [5]);
+  assert.equal(removals(video), 1);
+  assert.equal(removals(audio), 1);
+  environment.element.dispatchEvent(new Event("seeking"));
+  const early = elementEvents(environment);
+  assert.ok(early.length >= 1);
+  assert.deepEqual(early.filter((snapshot) => snapshot.epoch === 2), []);
+  video.ranges = [];
+  video.finish();
+  await tick();
+  assert.deepEqual(elementEvents(environment).filter((snapshot) => snapshot.epoch === 2), []);
+  audio.ranges = [];
+  audio.finish();
+  await tick();
+  assert.deepEqual(assignments, [5]);
+  const stamped = elementEvents(environment).filter((snapshot) => snapshot.epoch === 2);
+  assert.ok(stamped.length >= 1);
+  assert.equal(stamped[0].currentTime, 5);
+  assert.equal(stamped[0].seeking, true);
+  assert.deepEqual(
+    environment.events.filter(([name]) => name === "buffered"),
+    [["buffered", 1, []], ["buffered", 2, []]],
+  );
+});
+
+test("reset empties the buffers first when one track still holds the destination", async () => {
+  const environment = makeEnvironment();
+  const source = opened(environment);
+  source.durationValue = 100;
+  const [video, audio] = source.buffers;
+  video.ranges = [[60, 72]];
+  audio.ranges = [[0, 10]];
+  const assignments = seekingElement(environment);
+  await tick();
+  environment.events.length = 0;
+  environment.controller.reset(2, 5);
+  await tick();
+  assert.deepEqual(assignments, []);
+  assert.equal(removals(video), 1);
+  video.ranges = [];
+  video.finish();
+  await tick();
+  assert.deepEqual(assignments, []);
+  audio.ranges = [];
+  audio.finish();
+  await tick();
+  assert.deepEqual(assignments, [5]);
+  const stamped = elementEvents(environment).filter((snapshot) => snapshot.epoch === 2);
+  assert.equal(stamped[0].currentTime, 5);
+});
+
+test("a destination within half a second of buffered media counts as held", async () => {
+  for (const [ranges, position, ahead] of [
+    [[[5.4, 9]], 5, false],
+    [[[0, 4.6]], 5, false],
+    [[[5.6, 9]], 5, true],
+    [[[0, 4.4]], 5, true],
+    [[[0, 4.4], [5.6, 9]], 5, true],
+  ]) {
+    const environment = makeEnvironment();
+    const source = opened(environment);
+    source.durationValue = 100;
+    source.buffers[0].ranges = ranges;
+    const assignments = seekingElement(environment);
+    environment.controller.reset(2, position);
+    await tick();
+    assert.deepEqual(assignments, ahead ? [position] : [], JSON.stringify(ranges));
+    await settleAll(source);
+    assert.deepEqual(assignments, [position], JSON.stringify(ranges));
+  }
+});
+
+test("reset judges the destination only after an in-flight append has drained", async () => {
+  const environment = makeEnvironment();
+  const source = opened(environment);
+  source.durationValue = 100;
+  const [video] = source.buffers;
+  const assignments = seekingElement(environment);
+  environment.controller.append(1, 1, new Uint8Array([1]));
+  await tick();
+  assert.equal(video.updating, true);
+  video.addEventListener("abort", () => {
+    video.ranges = [[4, 6]];
+  });
+  environment.controller.reset(2, 5);
+  assert.deepEqual(assignments, []);
+  await tick();
+  assert.equal(video.aborts, 1);
+  assert.deepEqual(assignments, []);
+  assert.equal(removals(video), 1);
+  video.ranges = [];
+  await settleAll(source);
+  assert.deepEqual(assignments, [5]);
+});
+
+test("a reset replaced while it drains never moves the playhead", async () => {
+  const environment = makeEnvironment();
+  const source = opened(environment);
+  source.durationValue = 100;
+  source.buffers[0].ranges = [[60, 72]];
+  const assignments = seekingElement(environment);
+  await tick();
+  environment.events.length = 0;
+  environment.controller.reset(2, 5);
+  environment.controller.reset(3, 8);
+  await tick();
+  assert.deepEqual(assignments, [8]);
+  source.buffers[0].ranges = [];
+  await settleAll(source);
+  assert.deepEqual(assignments, [8]);
+  const epochs = new Set(elementEvents(environment).map((snapshot) => snapshot.epoch));
+  assert.equal(epochs.has(2), false);
+  assert.equal(elementEvents(environment).at(-1).epoch, 3);
+});
+
+test("a reset replaced after it sought ahead is never stamped", async () => {
+  const environment = makeEnvironment();
+  const source = opened(environment);
+  source.durationValue = 100;
+  const [video, audio] = source.buffers;
+  video.ranges = [[60, 72]];
+  const assignments = seekingElement(environment);
+  await tick();
+  environment.events.length = 0;
+  environment.controller.reset(2, 5);
+  await tick();
+  assert.deepEqual(assignments, [5]);
+  environment.controller.reset(3, 62);
+  await tick();
+  assert.deepEqual(assignments, [5]);
+  video.finish();
+  audio.finish();
+  await tick();
+  assert.deepEqual(assignments, [5]);
+  assert.equal(removals(video), 2);
+  video.ranges = [];
+  await settleAll(source);
+  assert.deepEqual(assignments, [5, 62]);
+  const epochs = new Set(elementEvents(environment).map((snapshot) => snapshot.epoch));
+  assert.equal(epochs.has(2), false);
+  const last = elementEvents(environment).at(-1);
+  assert.equal(last.epoch, 3);
+  assert.equal(last.currentTime, 62);
+});
+
+test("a seek ahead that the element does not start is assigned again after the removals", async () => {
+  const environment = makeEnvironment();
+  const source = opened(environment);
+  source.durationValue = 100;
+  source.buffers[0].ranges = [[60, 72]];
+  const assignments = seekingElement(environment, { starts: false });
+  environment.controller.reset(2, 5);
+  await tick();
+  assert.deepEqual(assignments, [5]);
+  await settleAll(source);
+  assert.deepEqual(assignments, [5, 5]);
+});
+
+test("a destination outside the seekable range waits for the removals", async () => {
+  const environment = makeEnvironment();
+  const source = opened(environment);
+  source.durationValue = 100;
+  source.buffers[0].ranges = [[60, 72]];
+  const assignments = seekingElement(environment, { seekable: [[60, 72]] });
+  environment.controller.reset(2, 5);
+  await tick();
+  assert.deepEqual(assignments, []);
+  await settleAll(source);
+  assert.deepEqual(assignments, [5]);
 });
 
 test("appends issued during a reset run after it", async () => {

@@ -24,6 +24,16 @@ TEST(MediaClockTest, AdvancesWithRateAndFreezesWhenPaused) {
   EXPECT_EQ(clock.Now(10'000'000), MediaTime::FromSeconds(9));
 }
 
+TEST(MediaClockTest, PresentationEstimateLeavesThePublishedPositionAlone) {
+  MediaClock clock;
+  clock.Reset(MediaTime::Zero(), 0);
+  clock.SetRate(0.5, 0);
+  clock.SetPaused(false, 0);
+  EXPECT_EQ(clock.EstimateAt(80'000), MediaTime::FromMilliseconds(40));
+  EXPECT_EQ(clock.Now(60'000), MediaTime::FromMilliseconds(30));
+  EXPECT_EQ(clock.EstimateAt(40'000), MediaTime::FromMilliseconds(30));
+}
+
 TEST(MediaClockTest, AdvancesAtHalfAndDoublePlaybackRates) {
   for (const double rate : {0.5, 2.0}) {
     MediaClock clock;
@@ -621,6 +631,36 @@ TEST(MediaClockTest, BackwardAudioResyncHoldsUntilAudioCatchesUp) {
   EXPECT_EQ(clock.Now(400'000), MediaTime::FromMilliseconds(300));
 }
 
+TEST(MediaClockTest, DelayedBackwardResyncHoldsAtTheObservationOrLastRead) {
+  for (const int64_t last_read : {180'000, 195'000}) {
+    SCOPED_TRACE(last_read);
+    MediaClock clock;
+    clock.Reset(MediaTime::Zero(), 0);
+    clock.SetRate(1.0, 0);
+    clock.SetPaused(false, 0);
+    EXPECT_FALSE(
+        clock.UpdateAudio({.media_time = MediaTime::FromMilliseconds(100),
+                           .output_latency = TimeDelta::Zero(),
+                           .audio_offset = TimeDelta::Zero(),
+                           .observed_at_us = 100'000},
+                          100'000));
+    EXPECT_EQ(clock.Now(last_read), MediaTime::FromMicroseconds(last_read));
+    EXPECT_EQ(clock.EstimateAt(200'000), MediaTime::FromMilliseconds(200));
+    EXPECT_TRUE(
+        clock.UpdateAudio({.media_time = MediaTime::FromMilliseconds(100),
+                           .output_latency = TimeDelta::Zero(),
+                           .audio_offset = TimeDelta::Zero(),
+                           .observed_at_us = 185'000},
+                          200'000));
+    const auto held =
+        MediaTime::FromMicroseconds(std::max<int64_t>(185'000, last_read));
+    EXPECT_EQ(clock.EstimateAt(200'000), held);
+    EXPECT_EQ(clock.Now(200'000), held);
+    EXPECT_EQ(clock.Now(260'000), held);
+    EXPECT_EQ(clock.Now(300'000), MediaTime::FromMilliseconds(215));
+  }
+}
+
 TEST(MediaClockTest, DisablingAudioReleasesBackwardResyncHold) {
   MediaClock clock;
   clock.Reset(MediaTime::Zero(), 0);
@@ -947,6 +987,102 @@ TEST(MediaClockTest, PausedAudioUpdatesDoNotAdvanceMediaTime) {
                      .observed_at_us = 0},
                     200'000);
   EXPECT_EQ(clock.Now(200'000), MediaTime::FromSeconds(1));
+}
+
+class AudioUpdateAgreementTest : public testing::Test {
+ protected:
+  void SetUp() override {
+    clock_.Reset(MediaTime::Zero(), 0);
+    clock_.SetRate(1.0, 0);
+    clock_.SetPaused(false, 0);
+    clock_.UpdateAudio({.media_time = MediaTime::Zero(),
+                        .output_latency = TimeDelta::FromMilliseconds(17),
+                        .audio_offset = TimeDelta::Zero(),
+                        .observed_at_us = 0},
+                       0, 1.0);
+  }
+
+  [[nodiscard]] static AudioClockUpdate UpdateAt(int64_t media_ms,
+                                                 int64_t observed_ms,
+                                                 int64_t latency_ms) {
+    return {.media_time = MediaTime::FromMilliseconds(media_ms),
+            .output_latency = TimeDelta::FromMilliseconds(latency_ms),
+            .audio_offset = TimeDelta::Zero(),
+            .observed_at_us = observed_ms * 1'000};
+  }
+
+  [[nodiscard]] bool Agrees(const AudioClockUpdate& update,
+                            int64_t now_ms) const {
+    return clock_.AudioUpdateAgrees(update, now_ms * 1'000, 1.0,
+                                    TimeDelta::FromMilliseconds(5));
+  }
+
+  MediaClock clock_;
+};
+
+TEST_F(AudioUpdateAgreementTest,
+       ALargerLatencyThatTheReadPositionExplainsAgrees) {
+  EXPECT_TRUE(Agrees(UpdateAt(150, 50, 117), 50));
+  EXPECT_TRUE(Agrees(UpdateAt(153, 50, 117), 50));
+}
+
+TEST_F(AudioUpdateAgreementTest,
+       ALatencyChangeThatMovesTheAudiblePositionDisagrees) {
+  EXPECT_FALSE(Agrees(UpdateAt(100, 50, 117), 50));
+  EXPECT_FALSE(Agrees(UpdateAt(200, 50, 117), 50));
+  EXPECT_FALSE(Agrees(UpdateAt(60, 50, 17), 50));
+}
+
+TEST_F(AudioUpdateAgreementTest, TheCheckLeavesTheClockUntouched) {
+  const MediaTime before = clock_.EstimateAt(50'000);
+  EXPECT_FALSE(Agrees(UpdateAt(100, 50, 117), 50));
+  EXPECT_EQ(clock_.EstimateAt(50'000), before);
+}
+
+TEST_F(AudioUpdateAgreementTest,
+       AClockThatStillTrailsItsTargetAgreesWithAConsistentRead) {
+  EXPECT_NE(clock_.EstimateAt(50'000), MediaTime::FromMilliseconds(33));
+  EXPECT_TRUE(Agrees(UpdateAt(150, 50, 117), 50));
+}
+
+TEST_F(AudioUpdateAgreementTest, UnusableUpdatesNeverAgree) {
+  AudioClockUpdate unknown_time = UpdateAt(150, 50, 117);
+  unknown_time.media_time = MediaTime::Unknown();
+  EXPECT_FALSE(Agrees(unknown_time, 50));
+  AudioClockUpdate unknown_latency = UpdateAt(150, 50, 117);
+  unknown_latency.output_latency = TimeDelta::Unknown();
+  EXPECT_FALSE(Agrees(unknown_latency, 50));
+  EXPECT_FALSE(Agrees(UpdateAt(150, -10, 117), 50));
+  EXPECT_FALSE(clock_.AudioUpdateAgrees(UpdateAt(150, 50, 117), 50'000, 1.0,
+                                        TimeDelta::Unknown()));
+}
+
+TEST_F(AudioUpdateAgreementTest, ASlewInProgressOrAPausedClockNeverAgrees) {
+  clock_.SlewAudioLatency(TimeDelta::FromMilliseconds(117), TimeDelta::Zero(),
+                          50'000, TimeDelta::FromMilliseconds(300));
+  EXPECT_FALSE(Agrees(UpdateAt(150, 60, 117), 60));
+
+  MediaClock paused;
+  paused.Reset(MediaTime::Zero(), 0);
+  paused.SetRate(1.0, 0);
+  paused.SetPaused(false, 0);
+  paused.UpdateAudio(UpdateAt(0, 0, 17), 0, 1.0);
+  paused.SetPaused(true, 10'000);
+  EXPECT_FALSE(paused.AudioUpdateAgrees(UpdateAt(150, 50, 117), 50'000, 1.0,
+                                        TimeDelta::FromMilliseconds(5)));
+}
+
+TEST(MediaClockAgreementTest, AClockWithoutAudioNeverAgrees) {
+  MediaClock clock;
+  clock.Reset(MediaTime::Zero(), 0);
+  clock.SetRate(1.0, 0);
+  clock.SetPaused(false, 0);
+  EXPECT_FALSE(
+      clock.AudioUpdateAgrees({.media_time = MediaTime::FromMilliseconds(33),
+                               .output_latency = TimeDelta::Zero(),
+                               .audio_offset = TimeDelta::Zero(),
+                               .observed_at_us = 50'000},
+                              50'000, 1.0, TimeDelta::FromMilliseconds(5)));
 }
 
 }

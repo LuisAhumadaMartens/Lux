@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, posix, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { sitePath } from './site.mjs';
 
 export const repositoryRoot = fileURLToPath(new URL('../../../', import.meta.url));
 export const docsRoot = join(repositoryRoot, 'docs');
@@ -9,6 +10,7 @@ export const excludedDocsFiles = ['adr/0000-template.md'];
 
 const sectionLabels = new Map([
   ['', 'Overview'],
+  ['guides', 'Guides'],
   ['architecture', 'Architecture'],
   ['adr', 'Decisions'],
   ['research', 'Research'],
@@ -107,7 +109,13 @@ export function sidebar() {
   const { directories } = listPages('');
   const order = [...sectionLabels.keys()];
   const rank = (directory) => (order.includes(directory) ? order.indexOf(directory) : order.length);
-  const overview = { label: sectionLabels.get(''), items: listPages('').pages.map((docsPath) => pageId(docsPath)) };
+  const overview = {
+    label: sectionLabels.get(''),
+    items: [
+      ...listPages('').pages.map((docsPath) => pageId(docsPath)),
+      { label: 'Design token playground', link: `${sitePath}playground/` },
+    ],
+  };
   const sections = directories.sort((a, b) => rank(a) - rank(b) || a.localeCompare(b)).map((directory) => sectionGroup(directory));
   return [overview, ...sections];
 }

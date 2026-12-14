@@ -168,6 +168,10 @@ jobs:
         run: '"$RUNNER_TEMP/ci-venv/bin/python" -m unittest discover -s tools/ci -p ''test_*.py'''
       - name: Require full-SHA action pins
         run: '"$RUNNER_TEMP/ci-venv/bin/python" tools/ci/check_action_pins.py .github/workflows'
+      - name: Require a fuzz target for every parser module
+        run: '"$RUNNER_TEMP/ci-venv/bin/python" tools/ci/check_fuzz_inventory.py'
+      - name: Require guide code samples to match their compiled files
+        run: '"$RUNNER_TEMP/ci-venv/bin/python" tools/ci/check_guide_samples.py'
 
   cpp-reference:
     name: Build the C++ API reference
@@ -294,7 +298,7 @@ jobs:
           tar -xzf "$archive" -C "$RUNNER_TEMP/pnpm"
           echo "$RUNNER_TEMP/pnpm" >> "$GITHUB_PATH"
       - name: Set up the site Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version-file: src/tools/site/.nvmrc
           package-manager-cache: false
@@ -402,12 +406,15 @@ jobs:
             echo "::endgroup::"
           done
           exit "$status"
-      - name: Test MSE playback in headless Chromium
+      - name: Test MSE playback and DASH seeks in Chromium and WebKit
         if: env.WASM_CONFORMANCE == 'true'
         working-directory: src/tools/site
         env:
           LUX_TEST_WASM_BINDINGS: "1"
-        run: node scripts/mse-playback.browser.test.mjs
+          LUX_TEST_WASM_WEBKIT: "1"
+        run: >-
+          node --test --test-concurrency=1 scripts/mse-playback.browser.test.mjs
+          scripts/mse-seek-switch.browser.test.mjs scripts/mse-seek-fault.browser.test.mjs
       - name: Test the UI binding in headless Chromium
         if: env.WASM_CONFORMANCE == 'true'
         working-directory: src/tools/site
@@ -430,6 +437,10 @@ jobs:
         if: env.WASM_CONFORMANCE == 'true'
         working-directory: src/tools/site
         run: node scripts/player-element-golden.browser.test.mjs
+      - name: Scan the player element with axe-core in headless Chromium
+        if: env.WASM_CONFORMANCE == 'true'
+        working-directory: src/tools/site
+        run: node scripts/player-element-axe.browser.test.mjs
       - name: Test the player element on the built engine in headless Chromium
         if: env.WASM_CONFORMANCE == 'true'
         working-directory: src/tools/site
@@ -761,7 +772,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Set up the pinned Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: 24.22.2
           package-manager-cache: false
@@ -794,6 +805,9 @@ jobs:
       - name: Lint CSS
         working-directory: tools/design
         run: npm run lint:css
+      - name: Test the player stylesheet lint
+        working-directory: tools/design
+        run: npm run test:css
       - name: Compile Kotlin
         run: |
           kotlinc -version
@@ -904,11 +918,13 @@ jobs:
     needs: changes
     if: needs.changes.outputs.site == 'true'
     permissions:
+      actions: read
       contents: read
     uses: ./.github/workflows/pages.yml
     with:
       include-cpp-reference: ${{ needs.changes.outputs.full_ci == 'true' && needs.changes.outputs.cpp_reference == 'true' }}
       include-engine: ${{ github.event_name != 'pull_request' }}
+      include-dashboard: ${{ github.event_name != 'pull_request' }}
 
   deploy:
     name: Deploy to GitHub Pages
@@ -1086,6 +1102,12 @@ jobs:
           cmake --preset debug -DLUX_CONFORMANCE_ASSETS=ON
           ctest --preset debug -R '^conformance\.evidence\.' --no-tests=error \
             --output-junit "$RUNNER_TEMP/reports/junit/evidence.xml"
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            python3 tools/ci/check_required_ctest_results.py "$RUNNER_TEMP/reports/junit/evidence.xml" \
+              conformance.evidence.stamped-ladder-separate-hls-fmp4.manual_quality_switch \
+              conformance.evidence.stamped-ladder-separate-hls-fmp4.manual_quality_switch_near_end \
+              conformance.evidence.stamped-audio-languages-dash.select_audio
+          fi
       - name: Play DASH addressing and live period vectors
         if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && matrix.id == 'linux-gcc'
         env:
@@ -1105,6 +1127,26 @@ jobs:
       - name: Test patent-free FFmpeg configuration
         if: matrix.id == 'linux-gcc' && github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: ctest --test-dir build/patent-free -R '^(ffmpeg_components_test|ffmpeg_license_test)\.' --output-on-failure
+      - name: Collect conformance results
+        if: always()
+        env:
+          PLATFORM: ${{ startsWith(matrix.id, 'macos') && 'macOS' || 'Linux' }}
+          TOOLCHAIN: ${{ matrix.name }}
+          RUNNER_LABEL: ${{ matrix.runner }}
+          RESULT_ID: ${{ matrix.id }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/reports/conformance"
+          junit="$RUNNER_TEMP/reports/junit/debug.xml"
+          if [ -f "$junit" ]; then
+            python3 tools/compatibility/dashboard.py collect --junit "$junit" \
+              --commit "$GITHUB_SHA" --created "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+              --run-id "$GITHUB_RUN_ID" --run-attempt "$GITHUB_RUN_ATTEMPT" \
+              --platform "$PLATFORM" --env "os=$RUNNER_LABEL" --env "toolchain=$TOOLCHAIN" \
+              --interface-header penumbra/interface/include/penumbra/interface/interface.h \
+              --manifest test/conformance/manifest.yaml \
+              --output "$RUNNER_TEMP/reports/conformance/$RESULT_ID.json" \
+              || echo "::warning::No conformance results were collected for $RESULT_ID."
+          fi
       - name: Summarize
         if: always()
         env:
@@ -1415,14 +1457,14 @@ jobs:
           if-no-files-found: warn
 
   windows:
-    name: Windows x64 clang-cl ${{ needs.changes.outputs.llvm_major }} MSVC STL
+    name: Windows x64 clang-cl 22 MSVC STL
     needs: changes
     if: needs.changes.outputs.full_ci == 'true' && needs.changes.outputs.cxx == 'true'
     runs-on: windows-2025-vs2026
     timeout-minutes: 180
     env:
-      LLVM_VERSION: 21.1.8
-      LLVM_SHA256: 7a5386c26497db1691f320121e5b113364dd0274b98e55f15f4dbc00c0450113
+      LLVM_VERSION: 22.1.8
+      LLVM_SHA256: 16e5709785fef73c854646241c4a92c5cd574318d1b33c63330dd7721903e55c
       TRIPLET: x64-windows-clang
       PYTHONUTF8: "1"
       VCPKG_ROOT: ${{ github.workspace }}/vcpkg
@@ -1464,7 +1506,7 @@ jobs:
         uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
         with:
           arch: x64
-          toolset: "14.44"
+          toolset: "14.52"
       - name: Select the checked-out vcpkg
         run: |
           {
@@ -1530,6 +1572,95 @@ jobs:
           name: reports-windows-clang-cl
           path: ${{ runner.temp }}/reports
           if-no-files-found: warn
+
+  conformance-dashboard:
+    name: Build the conformance dashboard
+    needs: build
+    if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.build.result != 'skipped'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Download the build reports
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: reports-*
+          path: ${{ runner.temp }}/reports
+      - name: Gather the results
+        run: |
+          mkdir -p "$RUNNER_TEMP/results"
+          find "$RUNNER_TEMP/reports" -path '*/conformance/*.json' | while read -r file; do
+            cp "$file" "$RUNNER_TEMP/results/$(basename "$file")"
+          done
+          ls "$RUNNER_TEMP/results"
+      - name: Download the previous history
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/previous"
+          artifact=$(gh api "repos/$REPOSITORY/actions/artifacts?name=conformance-history&per_page=100" \
+            --jq "[.artifacts[] | select(.expired | not) | select(.workflow_run.head_branch == \"main\") | select(.workflow_run.id != $RUN_ID)][0].id // empty")
+          if [ -z "$artifact" ]; then
+            echo "No earlier history on main."
+            exit 0
+          fi
+          gh api "repos/$REPOSITORY/actions/artifacts/$artifact/zip" > "$RUNNER_TEMP/previous.zip"
+          unzip -q "$RUNNER_TEMP/previous.zip" -d "$RUNNER_TEMP/previous"
+      - name: Add this commit to the history
+        run: |
+          python3 tools/compatibility/dashboard.py archive --results "$RUNNER_TEMP/results" \
+            --previous "$RUNNER_TEMP/previous" --output "$RUNNER_TEMP/history"
+      - name: Upload the history
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: conformance-history
+          path: ${{ runner.temp }}/history
+          retention-days: 90
+          if-no-files-found: error
+      - name: Build the dashboard
+        run: python3 tools/compatibility/dashboard.py build --results "$RUNNER_TEMP/history" --output "$RUNNER_TEMP/dashboard"
+      - name: Report red cells
+        run: |
+          python3 tools/compatibility/dashboard.py gate --results "$RUNNER_TEMP/results" 2> "$RUNNER_TEMP/gate.txt" || true
+          {
+            echo "### Conformance gate"
+            if [ -s "$RUNNER_TEMP/gate.txt" ]; then sed 's/^/- /' "$RUNNER_TEMP/gate.txt"; else echo "No failing case on a gated platform."; fi
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Compare the compatibility matrix with the results
+        run: |
+          status=0
+          python3 tools/compatibility/dashboard.py drift --results "$RUNNER_TEMP/results" \
+            > "$RUNNER_TEMP/drift-notes.txt" 2> "$RUNNER_TEMP/drift.txt" || status=$?
+          {
+            echo "### Compatibility matrix drift"
+            if [ -s "$RUNNER_TEMP/drift.txt" ]; then sed 's/^/- /' "$RUNNER_TEMP/drift.txt"; else echo "The matrix agrees with the measured results."; fi
+            if [ -s "$RUNNER_TEMP/drift-notes.txt" ]; then
+              echo
+              echo "Claimed cells without results at this commit:"
+              sed 's/^/- /' "$RUNNER_TEMP/drift-notes.txt"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$status" -ne 0 ]; then
+            while read -r line; do echo "::error::$line"; done < "$RUNNER_TEMP/drift.txt"
+          fi
+          exit "$status"
+      - name: Upload the dashboard
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: conformance-dashboard
+          path: |
+            ${{ runner.temp }}/dashboard
+            ${{ runner.temp }}/results
+          if-no-files-found: error
 
   ci-ok:
     name: ci-ok

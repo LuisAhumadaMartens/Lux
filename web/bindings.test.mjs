@@ -446,6 +446,19 @@ test("player creation supplies the legacy wasm config size", () => {
   player.dispose();
 });
 
+test("canPlayType maps native support levels to HTML media strings and unknown levels to no support", () => {
+  const module = createModule();
+  const player = LuxPlayer.create(module);
+  for (const [level, expected] of [[0, ""], [1, "maybe"], [2, "probably"], [3, ""], [0xffffffff, ""]]) {
+    module._lux_player_can_play_type = (_handle, _type, _typeSize, output) => {
+      module.HEAPU32[output >>> 2] = level;
+      return 0;
+    };
+    assert.equal(player.canPlayType("video/mp4"), expected);
+  }
+  player.dispose();
+});
+
 test("player bindings expose state and dispose every handle", () => {
   const module = createModule();
   const baseline = module.allocations.size;

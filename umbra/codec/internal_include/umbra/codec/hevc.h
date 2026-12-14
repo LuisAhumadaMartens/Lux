@@ -19,6 +19,7 @@ namespace umbra::codec {
 inline constexpr std::uint8_t kHevcVpsNalType = 32;
 inline constexpr std::uint8_t kHevcSpsNalType = 33;
 inline constexpr std::uint8_t kHevcPpsNalType = 34;
+inline constexpr std::uint8_t kHevcPrefixSeiNalType = 39;
 
 struct HevcProfileTierLevel {
   std::uint8_t profile_space = 0;
@@ -61,6 +62,7 @@ struct HevcSps {
   std::int32_t visible_height = 0;
   std::uint8_t bit_depth_luma = 8;
   std::uint8_t bit_depth_chroma = 8;
+  std::uint32_t max_num_reorder_pics = 0;
   HevcVui vui;
 };
 
@@ -103,6 +105,12 @@ struct HevcConfig {
                                 std::string_view sample_entry = "hvc1");
 
 [[nodiscard]] penumbra::VideoInfo ToVideoInfo(const HevcSps& sps);
+
+void ReadHevcStaticMetadataSei(Bytes nal_unit,
+                               penumbra::HdrStaticMetadata& metadata);
+
+[[nodiscard]] penumbra::HdrStaticMetadata HevcStaticMetadata(
+    const HevcConfig& config);
 
 }
 

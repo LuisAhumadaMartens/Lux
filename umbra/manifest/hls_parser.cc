@@ -32,6 +32,7 @@
 #include "umbra/manifest/ids.h"
 #include "umbra/manifest/manifest_error.h"
 #include "umbra/manifest/presentation.h"
+#include "umbra/manifest/protection.h"
 #include "umbra/manifest/refresh.h"
 #include "umbra/manifest/segment.h"
 #include "umbra/manifest/segment_index.h"
@@ -451,7 +452,12 @@ class HlsParser {
         return media_status;
       }
     }
+    ValidateInterstitials();
     result_.ad_breaks = std::move(ad_breaks_);
+    if (!preloads_.empty()) {
+      hls_.interstitial_preloads = std::move(preloads_);
+      has_hls_metadata_ = true;
+    }
     if (has_hls_metadata_) {
       result_.hls = std::move(hls_);
     }
@@ -832,7 +838,23 @@ class HlsParser {
         return status;
       }
     }
+    ReadKeyId(attributes, tag, key);
     return key;
+  }
+
+  void ReadKeyId(const AttributeMap& attributes, std::string_view tag,
+                 KeyReference& key) const {
+    const auto key_id = Get(attributes, "KEYID");
+    if (!key_id) {
+      return;
+    }
+    std::vector<std::uint8_t> bytes;
+    if (!ParseIv(*key_id, bytes, tag).ok()) {
+      LUX_LOG(kManifest, kWarning) << "HLS KEYID is invalid and is ignored";
+      return;
+    }
+    key.key_id.emplace();
+    std::ranges::copy(bytes, key.key_id->begin());
   }
 
   absl::Status ParseIv(std::string_view value, std::vector<std::uint8_t>& iv,
@@ -1126,6 +1148,335 @@ class HlsParser {
     return absl::OkStatus();
   }
 
+  void Warn(std::string_view message) const {
+    LUX_LOG(kManifest, kWarning) << message;
+    if (options_.warning_sink) {
+      options_.warning_sink(message);
+    }
+  }
+
+  absl::Status InvalidInterstitialAttribute(std::string_view message) {
+    if (options_.strict) {
+      return Failure(line_number_, "EXT-X-DATERANGE", message);
+    }
+    Warn(absl::StrCat("HLS interstitial date range has an ", message,
+                      "; the attribute is ignored"));
+    return absl::OkStatus();
+  }
+
+  absl::StatusOr<std::optional<penumbra::TimeDelta>> InterstitialSeconds(
+      const HlsDateRange& range, std::string_view name) {
+    const auto value = Get(range.attributes, name);
+    if (!value) {
+      return std::nullopt;
+    }
+    const auto seconds = Decimal(*value, false);
+    const auto microseconds =
+        seconds ? ScaledDecimal(*seconds, 1'000'000) : std::nullopt;
+    if (!microseconds) {
+      absl::Status status =
+          InvalidInterstitialAttribute(absl::StrCat("invalid ", name));
+      if (!status.ok()) {
+        return status;
+      }
+      return std::nullopt;
+    }
+    return penumbra::TimeDelta::FromMicroseconds(*microseconds);
+  }
+
+  absl::StatusOr<std::optional<penumbra::TimeDelta>> InterstitialWholeSeconds(
+      const HlsDateRange& range, std::string_view name) {
+    const auto value = Get(range.attributes, name);
+    if (!value) {
+      return std::nullopt;
+    }
+    std::int64_t seconds = 0;
+    if (!Integer(*value, &seconds) || seconds < 0 ||
+        seconds > std::numeric_limits<std::int32_t>::max()) {
+      absl::Status status =
+          InvalidInterstitialAttribute(absl::StrCat("invalid ", name));
+      if (!status.ok()) {
+        return status;
+      }
+      return std::nullopt;
+    }
+    return penumbra::TimeDelta::FromMicroseconds(seconds * 1'000'000);
+  }
+
+  absl::StatusOr<std::optional<std::string>> InterstitialLabelId(
+      const HlsDateRange& range) {
+    auto value = Get(range.attributes, "X-SKIP-CONTROL-LABEL-ID");
+    if (!value) {
+      return std::nullopt;
+    }
+    const bool valid =
+        !value->empty() && std::ranges::all_of(*value, [](char c) {
+          return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '-' ||
+                 c == '_';
+        });
+    if (!valid) {
+      absl::Status status =
+          InvalidInterstitialAttribute("invalid X-SKIP-CONTROL-LABEL-ID");
+      if (!status.ok()) {
+        return status;
+      }
+      return std::nullopt;
+    }
+    return value;
+  }
+
+  absl::StatusOr<std::optional<std::string>> InterstitialUri(
+      const HlsDateRange& range, std::string_view name) {
+    const auto value = Get(range.attributes, name);
+    if (!value) {
+      return std::nullopt;
+    }
+    auto expanded = Expand(*value, variables_);
+    if (!expanded.ok() || expanded->empty()) {
+      absl::Status status =
+          InvalidInterstitialAttribute(absl::StrCat("invalid ", name));
+      if (!status.ok()) {
+        return status;
+      }
+      return std::nullopt;
+    }
+    return Resolve(options_.base_uri, *expanded);
+  }
+
+  static std::vector<std::string_view> InterstitialTokens(
+      const HlsDateRange& range, std::string_view name,
+      std::span<const std::string_view> allowed) {
+    std::vector<std::string_view> tokens;
+    const auto found = range.attributes.find(name);
+    if (found == range.attributes.end()) {
+      return tokens;
+    }
+    std::string_view rest = found->second;
+    while (true) {
+      const std::size_t comma = rest.find(',');
+      const std::string_view token = rest.substr(0, comma);
+      if (std::ranges::find(allowed, token) != allowed.end()) {
+        tokens.push_back(token);
+      }
+      if (comma == std::string_view::npos) {
+        break;
+      }
+      rest.remove_prefix(comma + 1);
+    }
+    return tokens;
+  }
+
+  static bool HasToken(const std::vector<std::string_view>& tokens,
+                       std::string_view token) {
+    return std::ranges::find(tokens, token) != tokens.end();
+  }
+
+  absl::StatusOr<std::optional<std::string_view>> SingleInterstitialToken(
+      const HlsDateRange& range, std::string_view name,
+      std::span<const std::string_view> allowed) {
+    const auto found = range.attributes.find(name);
+    if (found == range.attributes.end()) {
+      return std::nullopt;
+    }
+    const auto match = std::ranges::find(allowed, found->second);
+    if (match == allowed.end()) {
+      absl::Status status = InvalidInterstitialAttribute(
+          absl::StrCat("invalid ", name, " value"));
+      if (!status.ok()) {
+        return status;
+      }
+      return std::nullopt;
+    }
+    return *match;
+  }
+
+  absl::Status ParseInterstitialFlags(const HlsDateRange& range,
+                                      HlsInterstitial& interstitial) {
+    static constexpr std::array<std::string_view, 3> kCue = {"PRE", "POST",
+                                                             "ONCE"};
+    static constexpr std::array<std::string_view, 2> kSnap = {"OUT", "IN"};
+    static constexpr std::array<std::string_view, 2> kRestrict = {"SKIP",
+                                                                  "JUMP"};
+    const auto cue = InterstitialTokens(range, "CUE", kCue);
+    if (HasToken(cue, "PRE") && HasToken(cue, "POST")) {
+      absl::Status status =
+          InvalidInterstitialAttribute("invalid CUE with both PRE and POST");
+      if (!status.ok()) {
+        return status;
+      }
+    } else {
+      interstitial.cue = {.pre = HasToken(cue, "PRE"),
+                          .post = HasToken(cue, "POST"),
+                          .once = HasToken(cue, "ONCE")};
+    }
+    const auto snap = InterstitialTokens(range, "X-SNAP", kSnap);
+    interstitial.snap_out = HasToken(snap, "OUT");
+    interstitial.snap_in = HasToken(snap, "IN");
+    const auto restrictions =
+        InterstitialTokens(range, "X-RESTRICT", kRestrict);
+    interstitial.restrict_skip = HasToken(restrictions, "SKIP");
+    interstitial.restrict_jump = HasToken(restrictions, "JUMP");
+    return absl::OkStatus();
+  }
+
+  absl::Status ParseInterstitialTimeline(const HlsDateRange& range,
+                                         HlsInterstitial& interstitial) {
+    static constexpr std::array<std::string_view, 2> kOccupies = {"POINT",
+                                                                  "RANGE"};
+    static constexpr std::array<std::string_view, 2> kStyle = {"HIGHLIGHT",
+                                                               "PRIMARY"};
+    static constexpr std::array<std::string_view, 2> kYesNo = {"YES", "NO"};
+    const auto occupies =
+        SingleInterstitialToken(range, "X-TIMELINE-OCCUPIES", kOccupies);
+    if (!occupies.ok()) {
+      return occupies.status();
+    }
+    if (*occupies == "RANGE") {
+      interstitial.timeline_occupies = InterstitialTimelineOccupies::kRange;
+    }
+    const auto style =
+        SingleInterstitialToken(range, "X-TIMELINE-STYLE", kStyle);
+    if (!style.ok()) {
+      return style.status();
+    }
+    if (*style == "PRIMARY") {
+      interstitial.timeline_style = InterstitialTimelineStyle::kPrimary;
+    }
+    const auto may_vary =
+        SingleInterstitialToken(range, "X-CONTENT-MAY-VARY", kYesNo);
+    if (!may_vary.ok()) {
+      return may_vary.status();
+    }
+    interstitial.content_may_vary = *may_vary != "NO";
+    return absl::OkStatus();
+  }
+
+  absl::StatusOr<HlsInterstitial> ParseInterstitial(const HlsDateRange& range) {
+    static constexpr std::array<std::string_view, 15> kKnown = {
+        "X-ASSET-URI",
+        "X-ASSET-LIST",
+        "X-RESUME-OFFSET",
+        "X-PLAYOUT-LIMIT",
+        "X-SNAP",
+        "X-RESTRICT",
+        "X-TIMELINE-OCCUPIES",
+        "X-TIMELINE-STYLE",
+        "X-CONTENT-MAY-VARY",
+        "X-SKIP-CONTROL-OFFSET",
+        "X-SKIP-CONTROL-DURATION",
+        "X-SKIP-CONTROL-LABEL-ID",
+        "X-URI",
+        "X-TARGET-ID",
+        "X-TARGET-CLASS"};
+    HlsInterstitial interstitial;
+    interstitial.date_range_class =
+        Get(range.attributes, "CLASS").value_or(std::string());
+    auto asset_uri = InterstitialUri(range, "X-ASSET-URI");
+    if (!asset_uri.ok()) {
+      return asset_uri.status();
+    }
+    interstitial.asset_uri = std::move(*asset_uri);
+    auto asset_list = InterstitialUri(range, "X-ASSET-LIST");
+    if (!asset_list.ok()) {
+      return asset_list.status();
+    }
+    interstitial.asset_list = std::move(*asset_list);
+    absl::Status flags = ParseInterstitialFlags(range, interstitial);
+    if (!flags.ok()) {
+      return flags;
+    }
+    absl::Status timeline = ParseInterstitialTimeline(range, interstitial);
+    if (!timeline.ok()) {
+      return timeline;
+    }
+    auto skip_offset = InterstitialWholeSeconds(range, "X-SKIP-CONTROL-OFFSET");
+    if (!skip_offset.ok()) {
+      return skip_offset.status();
+    }
+    interstitial.skip_control_offset = *skip_offset;
+    auto skip_duration =
+        InterstitialWholeSeconds(range, "X-SKIP-CONTROL-DURATION");
+    if (!skip_duration.ok()) {
+      return skip_duration.status();
+    }
+    interstitial.skip_control_duration = *skip_duration;
+    auto label_id = InterstitialLabelId(range);
+    if (!label_id.ok()) {
+      return label_id.status();
+    }
+    interstitial.skip_control_label_id = std::move(*label_id);
+    for (const auto& [name, value] : range.attributes) {
+      if (name.starts_with("X-") &&
+          std::ranges::find(kKnown, name) == kKnown.end()) {
+        interstitial.user_defined.emplace(name, value);
+      }
+    }
+    return interstitial;
+  }
+
+  absl::Status UpdateDateRangePreload(const HlsDateRange& range,
+                                      bool repeated) {
+    const std::string& id = range.id;
+    HlsInterstitialPreload preload;
+    preload.id = id;
+    preload.start = penumbra::MediaTime::FromMicroseconds(cursor_us_);
+    const auto previous = std::ranges::find_if(
+        preloads_, [&id](const auto& value) { return value.id == id; });
+    if (previous != preloads_.end()) {
+      preload.start = previous->start;
+    }
+    auto uri = InterstitialUri(range, "X-URI");
+    if (!uri.ok()) {
+      return uri.status();
+    }
+    if (!*uri) {
+      if (previous != preloads_.end()) {
+        preloads_.erase(previous);
+      }
+      return InvalidInterstitialAttribute("missing X-URI");
+    }
+    preload.uri = std::move(**uri);
+    preload.target_id = Get(range.attributes, "X-TARGET-ID");
+    preload.target_class = Get(range.attributes, "X-TARGET-CLASS");
+    absl::Status date_status = UpdateAdStartDate(range, repeated);
+    if (!date_status.ok()) {
+      return date_status;
+    }
+    const auto duration = Get(range.attributes, "DURATION");
+    if (duration) {
+      const auto seconds = Decimal(*duration, false);
+      if (seconds) {
+        preload.duration = penumbra::TimeDelta::FromMicroseconds(
+            MicrosecondsFromSeconds(*seconds));
+      } else {
+        absl::Status status = InvalidInterstitialAttribute("invalid DURATION");
+        if (!status.ok()) {
+          return status;
+        }
+      }
+    }
+    if (previous == preloads_.end()) {
+      preloads_.push_back(std::move(preload));
+    } else {
+      *previous = std::move(preload);
+    }
+    return absl::OkStatus();
+  }
+
+  bool IgnoreNestedInterstitial(std::string_view klass) {
+    if (!options_.interstitial_asset) {
+      return false;
+    }
+    if (klass.starts_with("com.apple.hls.interstitial") ||
+        klass == "com.apple.hls.preload") {
+      Warn(
+          "HLS interstitial asset schedules a nested interstitial; it is "
+          "ignored");
+      return true;
+    }
+    return false;
+  }
+
   absl::Status UpdateDateRangeAd(const HlsDateRange& range, bool repeated) {
     const std::string& id = range.id;
     const auto klass = Get(range.attributes, "CLASS");
@@ -1135,10 +1486,18 @@ class HlsParser {
     if (!klass) {
       return absl::OkStatus();
     }
+    if (IgnoreNestedInterstitial(*klass)) {
+      return absl::OkStatus();
+    }
+    if (*klass == "com.apple.hls.preload") {
+      return UpdateDateRangePreload(range, repeated);
+    }
     if (!klass->starts_with("com.apple.hls.interstitial")) {
       if (repeated) {
         std::erase_if(ad_breaks_,
                       [&id](const AdBreak& value) { return value.id == id; });
+        std::erase_if(preloads_,
+                      [&id](const auto& value) { return value.id == id; });
         std::erase_if(ad_break_start_dates_,
                       [&id](const auto& entry) { return entry.first == id; });
       }
@@ -1169,34 +1528,41 @@ class HlsParser {
       ad.duration = penumbra::TimeDelta::FromMicroseconds(
           MicrosecondsFromSeconds(*seconds));
     }
-    const auto resume_offset = Get(range.attributes, "X-RESUME-OFFSET");
-    if (resume_offset) {
-      const auto seconds = Decimal(*resume_offset, false);
-      const auto microseconds =
-          seconds ? ScaledDecimal(*seconds, 1'000'000) : std::nullopt;
-      if (!microseconds) {
-        return Failure(line_number_, "EXT-X-DATERANGE",
-                       "invalid X-RESUME-OFFSET");
-      }
-      ad.resume_offset = penumbra::TimeDelta::FromMicroseconds(*microseconds);
+    auto resume_offset = InterstitialSeconds(range, "X-RESUME-OFFSET");
+    if (!resume_offset.ok()) {
+      return resume_offset.status();
     }
-    const auto playout_limit = Get(range.attributes, "X-PLAYOUT-LIMIT");
-    if (playout_limit) {
-      const auto seconds = Decimal(*playout_limit, false);
-      const auto microseconds =
-          seconds ? ScaledDecimal(*seconds, 1'000'000) : std::nullopt;
-      if (!microseconds) {
-        return Failure(line_number_, "EXT-X-DATERANGE",
-                       "invalid X-PLAYOUT-LIMIT");
-      }
-      ad.playout_limit = penumbra::TimeDelta::FromMicroseconds(*microseconds);
+    ad.resume_offset = *resume_offset;
+    auto playout_limit = InterstitialSeconds(range, "X-PLAYOUT-LIMIT");
+    if (!playout_limit.ok()) {
+      return playout_limit.status();
     }
+    ad.playout_limit = *playout_limit;
+    auto interstitial = ParseInterstitial(range);
+    if (!interstitial.ok()) {
+      return interstitial.status();
+    }
+    ad.interstitial = std::move(*interstitial);
     if (previous_ad == ad_breaks_.end()) {
       ad_breaks_.push_back(std::move(ad));
     } else {
       *previous_ad = std::move(ad);
     }
     return absl::OkStatus();
+  }
+
+  void ValidateInterstitials() {
+    for (const AdBreak& ad : ad_breaks_) {
+      if (ad.interstitial && !ad.interstitial->HasOneAsset()) {
+        Warn(absl::StrCat("HLS interstitial ", ad.id,
+                          " needs exactly one of X-ASSET-URI and "
+                          "X-ASSET-LIST; it is not scheduled"));
+      }
+    }
+    if (options_.interstitial_asset &&
+        result_.type != PresentationType::kStatic) {
+      Warn("HLS interstitial asset is not a VOD playlist");
+    }
   }
 
   void ReanchorDateRanges(const SegmentIndex& index) {
@@ -1224,7 +1590,9 @@ class HlsParser {
     for (const auto& [id, start_date] : ad_break_start_dates_) {
       const auto found = std::ranges::find_if(
           ad_breaks_, [&id](const AdBreak& value) { return value.id == id; });
-      if (found == ad_breaks_.end()) {
+      const auto preload = std::ranges::find_if(
+          preloads_, [&id](const auto& value) { return value.id == id; });
+      if (found == ad_breaks_.end() && preload == preloads_.end()) {
         continue;
       }
       const auto upper = std::ranges::upper_bound(
@@ -1234,8 +1602,13 @@ class HlsParser {
           upper == anchors.begin() ? anchors.front() : *std::prev(upper);
       const std::int64_t offset_us =
           absl::ToInt64Microseconds(start_date - anchor.first);
-      found->start =
+      const penumbra::MediaTime start =
           anchor.second + penumbra::TimeDelta::FromMicroseconds(offset_us);
+      if (found != ad_breaks_.end()) {
+        found->start = start;
+      } else {
+        preload->start = start;
+      }
     }
   }
 
@@ -1636,6 +2009,7 @@ class HlsParser {
     track.segments = SegmentIndexProvider::Resolved(*sub_index);
     SwitchingSet set;
     set.id = HlsVideoSwitchingSetId();
+    set.protection = ProtectionFromHlsKeys((*sub_index)->KeyReferences());
     set.tracks.push_back(Freeze(std::move(track)));
     period.switching_sets.push_back(Freeze(std::move(set)));
     period.duration = index.At(finish - 1).End() - period.start;
@@ -1672,8 +2046,25 @@ class HlsParser {
       return variant_status;
     }
     BuildIframeTracks(period);
+    ApplySessionProtection(period);
     result_.periods.push_back(Freeze(std::move(period)));
     return absl::OkStatus();
+  }
+
+  void ApplySessionProtection(Period& period) const {
+    const auto protection = ProtectionFromHlsKeys(hls_.session_keys);
+    if (!protection.has_value()) {
+      return;
+    }
+    for (auto& set : period.switching_sets) {
+      if (set->protection.has_value() ||
+          set->type == penumbra::StreamType::kText) {
+        continue;
+      }
+      SwitchingSet protected_set = *set;
+      protected_set.protection = *protection;
+      set = Freeze(std::move(protected_set));
+    }
   }
 
   struct EmbeddedAudioGroup {
@@ -2036,6 +2427,7 @@ class HlsParser {
     if (!extension.ok()) {
       return extension.status();
     }
+    ApplyDolbyVisionCodec(track);
     if (absl::Status status =
             ApplySupplementalCodecs(track, *extension, variant.line);
         !status.ok()) {
@@ -2048,6 +2440,19 @@ class HlsParser {
     location.uri = variant.uri;
     track.segments = SegmentIndexProvider::Deferred(std::move(location));
     return track;
+  }
+
+  static void ApplyDolbyVisionCodec(Track& track) {
+    for (const codec::CodecDescription& description : track.codecs) {
+      if (const auto* dolby =
+              std::get_if<codec::DolbyVisionCodec>(&description)) {
+        std::get<VideoTrackFormat>(track.format).dolby_vision =
+            penumbra::DolbyVisionConfig{.profile = dolby->profile,
+                                        .level = dolby->level,
+                                        .base_layer_compatibility_id = 0};
+        return;
+      }
+    }
   }
 
   static absl::Status ApplySupplementalCodecs(
@@ -2223,6 +2628,7 @@ class HlsParser {
   std::vector<KeyReference> keys_;
   std::vector<HlsPart> pending_parts_;
   std::vector<AdBreak> ad_breaks_;
+  std::vector<HlsInterstitialPreload> preloads_;
   std::vector<std::pair<std::string, absl::Time>> ad_break_start_dates_;
   std::optional<PlaylistVariant> pending_variant_;
   std::optional<double> pending_duration_;

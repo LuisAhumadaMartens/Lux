@@ -1,0 +1,6 @@
+at 0.000000
+at 5.000000
+paragraph "" h ltr
+align start
+text --- "This text should appear at 5 seconds and stay till 15 seconds"
+at 15.000000

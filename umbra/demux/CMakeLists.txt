@@ -2,8 +2,12 @@ add_library(umbra_demux STATIC
   byte_queue.cc
   caption_extractor.cc
   caption_reorder.cc
+  decode_time_deriver.cc
   ebml.cc
   fallback_policy.cc
+  flv_demuxer.cc
+  flv_script.cc
+  flv_streams.cc
   mkv_block.cc
   mkv_demuxer.cc
   mkv_elements.cc
@@ -14,6 +18,7 @@ add_library(umbra_demux STATIC
   mp4_demuxer.cc
   mp4_fragment.cc
   mp4_movie.cc
+  mp4_protection.cc
   mp4_samples.cc
   mp4_sample_entry.cc
   mp4_seek_map.cc

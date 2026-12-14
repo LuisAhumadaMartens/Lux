@@ -152,6 +152,56 @@ std::optional<umbra::ui::ControlId> ToControl(int32_t argument) {
   return static_cast<umbra::ui::ControlId>(argument);
 }
 
+std::optional<umbra::ui::Slot> ToSlot(uint32_t slot) {
+  switch (slot) {
+    case LUX_UI_SLOT_PROGRESS:
+      return umbra::ui::Slot::kProgress;
+    case LUX_UI_SLOT_LEADING:
+      return umbra::ui::Slot::kLeading;
+    case LUX_UI_SLOT_TRAILING:
+      return umbra::ui::Slot::kTrailing;
+    default:
+      return std::nullopt;
+  }
+}
+
+struct TriState {
+  bool valid = false;
+  std::optional<bool> value;
+};
+
+TriState ToTriState(uint32_t value) {
+  switch (value) {
+    case LUX_UI_TRISTATE_OFF:
+      return {.valid = true, .value = false};
+    case LUX_UI_TRISTATE_ON:
+      return {.valid = true, .value = true};
+    case LUX_UI_TRISTATE_UNCHANGED:
+      return {.valid = true, .value = std::nullopt};
+    default:
+      return {};
+  }
+}
+
+std::optional<std::string_view> ToText(const char* bytes, size_t size) {
+  if (bytes == nullptr) {
+    return size == 0 ? std::optional<std::string_view>(std::string_view())
+                     : std::nullopt;
+  }
+  return std::string_view(bytes, size);
+}
+
+std::optional<uint32_t> FindCustom(const umbra::ui::UiDriver& driver,
+                                   std::string_view name) {
+  const auto& custom = driver.State().custom;
+  const auto found = std::ranges::find_if(
+      custom, [name](const auto& control) { return control.name == name; });
+  if (found == custom.end()) {
+    return std::nullopt;
+  }
+  return static_cast<uint32_t>(found->id);
+}
+
 std::optional<umbra::ui::PresentationMode> ToPresentation(uint32_t mode) {
   switch (mode) {
     case LUX_UI_PRESENTATION_INLINE:
@@ -586,6 +636,66 @@ lux_status lux_ui_get_time(lux_ui_handle ui, int64_t* now_us) {
     return LUX_STATUS_INVALID_ARGUMENT;
   }
   *now_us = resolved.ui->driver->NowMicros();
+  return LUX_STATUS_OK;
+}
+
+lux_status lux_ui_register_control(lux_ui_handle ui, const char* name,
+                                   size_t name_size, const char* label_key,
+                                   size_t label_key_size,
+                                   const char* icon_token,
+                                   size_t icon_token_size, uint32_t slot,
+                                   uint32_t* control_id) {
+  const Resolved resolved = Resolve(ui);
+  if (resolved.status != LUX_STATUS_OK) {
+    return resolved.status;
+  }
+  const std::optional<std::string_view> control_name = ToText(name, name_size);
+  const std::optional<std::string_view> label =
+      ToText(label_key, label_key_size);
+  const std::optional<std::string_view> icon =
+      ToText(icon_token, icon_token_size);
+  const std::optional<umbra::ui::Slot> placement = ToSlot(slot);
+  if (control_id == nullptr || !control_name || control_name->empty() ||
+      !label || !icon || !placement) {
+    return LUX_STATUS_INVALID_ARGUMENT;
+  }
+  umbra::ui::UiDriver& driver = *resolved.ui->driver;
+  if (FindCustom(driver, *control_name)) {
+    return LUX_STATUS_INVALID_ARGUMENT;
+  }
+  driver.Dispatch(umbra::ui::CatalogChange{
+      umbra::ui::RegisterControl{.name = std::string(*control_name),
+                                 .label_key = std::string(*label),
+                                 .icon_token = std::string(*icon),
+                                 .slot = *placement}});
+  const std::optional<uint32_t> added = FindCustom(driver, *control_name);
+  if (!added) {
+    return LUX_STATUS_INVALID_ARGUMENT;
+  }
+  *control_id = *added;
+  return LUX_STATUS_OK;
+}
+
+lux_status lux_ui_update_control(lux_ui_handle ui, const char* name,
+                                 size_t name_size, uint32_t visible,
+                                 uint32_t enabled, uint32_t pressed) {
+  const Resolved resolved = Resolve(ui);
+  if (resolved.status != LUX_STATUS_OK) {
+    return resolved.status;
+  }
+  const std::optional<std::string_view> control_name = ToText(name, name_size);
+  const TriState shown = ToTriState(visible);
+  const TriState usable = ToTriState(enabled);
+  const TriState toggled = ToTriState(pressed);
+  if (!control_name || !shown.valid || !usable.valid || !toggled.valid ||
+      !FindCustom(*resolved.ui->driver, *control_name)) {
+    return LUX_STATUS_INVALID_ARGUMENT;
+  }
+  resolved.ui->driver->Dispatch(umbra::ui::CatalogChange{
+      umbra::ui::UpdateControl{.name = std::string(*control_name),
+                               .visible = shown.value,
+                               .enabled = usable.value,
+                               .pressed = toggled.value}});
   return LUX_STATUS_OK;
 }
 }

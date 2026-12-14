@@ -2,6 +2,8 @@ import copy
 import json
 import tempfile
 import unittest
+from pathlib import Path
+from unittest.mock import patch
 
 import generate
 
@@ -56,6 +58,107 @@ class CompatibilityMatrixTest(unittest.TestCase):
         changed["tables"][0]["rows"][0].pop()
         with self.assertRaisesRegex(generate.MatrixError, "cell count"):
             generate.validate(changed)
+
+
+class WebEvidenceTest(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.directory = Path(temporary.name)
+
+    def report(self):
+        return {
+            "schema": 1, "browser": "webkit", "version": "26.0", "platform": "darwin",
+            "commit": "abcde" * 8, "runId": "12345", "runAttempt": "2",
+            "fixtures": [
+                {"source": "/progressive.mp4", "format": "H.264/AAC progressive MP4", "status": "passed"},
+                {"source": "/mse/hls-ts.m3u8", "format": "H.264/AAC HLS TS", "status": "passed"},
+                {"source": "/mse/hls-fmp4.m3u8", "format": "H.264/AAC HLS fMP4", "status": "failed"},
+                {"source": "/mse/dash.mpd", "format": "H.264/AAC DASH", "status": "not-run"},
+                {"source": "/mse/matroska.mkv", "format": "H.264/AAC Matroska remuxed to fMP4", "status": "passed"},
+            ],
+        }
+
+    def write(self, report, filename="webkit.json"):
+        (self.directory / filename).write_text(json.dumps(report), encoding="utf-8")
+
+    def test_regenerates_only_matching_web_cells(self):
+        self.write(self.report())
+        android = self.report()
+        android.update(browser="android-chrome", platform="android", version="133.0.6943.141")
+        self.write(android, "android-chrome.json")
+        with patch.object(generate, "WEB_RESULTS", self.directory):
+            outputs = generate.render()
+        original = generate.render_document(generate.load())
+        self.assertEqual(outputs[generate.RELEASE], generate.render_release(generate.load()))
+        for before, after in zip(original.splitlines(), outputs[generate.DOC].splitlines(), strict=True):
+            if before == after:
+                continue
+            fields = after.split("|")
+            prior_fields = before.split("|")
+            self.assertIn(fields[1].strip(), ("Progressive MP4 / fMP4", "HLS (TS, fMP4/CMAF)", "Progressive WebM / MKV"))
+            self.assertEqual(fields[:3] + fields[4:], prior_fields[:3] + prior_fields[4:])
+            self.assertIn("Playwright WebKit on macOS 26.0", fields[3])
+            self.assertIn("Chrome on the Android emulator 133.0.6943.141", fields[3])
+            self.assertIn("/actions/runs/12345/attempts/2", fields[3])
+        page = outputs[generate.DOC]
+        self.assertIn("[H.264/AAC progressive MP4,", page)
+        self.assertIn("[H.264/AAC HLS TS,", page)
+        self.assertIn("[H.264/AAC Matroska remuxed to fMP4,", page)
+        self.assertNotIn("[H.264/AAC HLS fMP4,", page)
+        self.assertNotIn("[H.264/AAC DASH,", page)
+
+    def test_links_safari_reports_to_the_safari_label(self):
+        report = self.report()
+        report.update(browser="safari", version="26.1")
+        self.write(report, "safari.json")
+        links = generate.load_web_evidence(self.directory)
+        self.assertEqual(len(links["Progressive MP4 / fMP4"]), 1)
+        self.assertIn("Safari on macOS 26.1", links["Progressive MP4 / fMP4"][0])
+        self.assertNotIn("Playwright", links["Progressive MP4 / fMP4"][0])
+
+    def test_rejects_safari_on_another_platform(self):
+        report = self.report()
+        report.update(browser="safari", platform="ios")
+        self.write(report, "safari.json")
+        with self.assertRaisesRegex(generate.MatrixError, "browser and platform"):
+            generate.load_web_evidence(self.directory)
+
+    def test_replacing_a_report_removes_a_previous_pass(self):
+        report = self.report()
+        self.write(report)
+        self.assertTrue(generate.load_web_evidence(self.directory))
+        report["version"] = None
+        for fixture in report["fixtures"]:
+            fixture["status"] = "not-run"
+        self.write(report)
+        self.assertEqual(generate.load_web_evidence(self.directory), {})
+
+    def test_rejects_multiple_reports_for_one_configuration(self):
+        self.write(self.report())
+        self.write(self.report(), "old-webkit.json")
+        with self.assertRaisesRegex(generate.MatrixError, "duplicate result"):
+            generate.load_web_evidence(self.directory)
+
+    def test_rejects_malformed_evidence(self):
+        fixtures = self.report()["fixtures"]
+        cases = [({"schema": True}, "schema 1"),
+                 ({"browser": "opera"}, "browser and platform"),
+                 ({"platform": "android"}, "browser and platform"),
+                 ({"runId": None}, "hosted run"),
+                 ({"runAttempt": "2/extra"}, "hosted run"),
+                 ({"commit": "abcde"}, "tested commit"),
+                 ({"version": None}, "browser version"),
+                 ({"version": "26.0|"}, "browser version"),
+                 ({"fixtures": fixtures[:1]}, "missing fixtures"),
+                 ({"fixtures": fixtures * 2}, "duplicate fixture"),
+                 ({"fixtures": [fixtures[0] | {"format": "AV1 progressive MP4"}, *fixtures[1:]]}, "invalid format"),
+                 ({"fixtures": [fixtures[0] | {"status": "skipped"}, *fixtures[1:]]}, "invalid format or status")]
+        for changes, message in cases:
+            with self.subTest(changes=changes):
+                self.write(self.report() | changes)
+                with self.assertRaisesRegex(generate.MatrixError, message):
+                    generate.load_web_evidence(self.directory)
 
 
 if __name__ == "__main__":

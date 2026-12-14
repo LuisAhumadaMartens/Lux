@@ -67,10 +67,12 @@ struct TextCue {
   double fade_in_seconds = 0.0;
   double fade_out_seconds = 0.0;
   bool vertical = false;
+  bool size_is_region_extent = false;
   bool right_to_left = false;
   std::string ruby_annotation;
   AssCuePlacement ass_placement = AssCuePlacement::kNotAss;
   double ass_script_height = 0.0;
+  bool constrain_size_to_anchor = false;
 };
 
 struct BitmapCue {
@@ -80,6 +82,11 @@ struct BitmapCue {
   std::vector<uint8_t> rgba;
   uint32_t width = 0;
   uint32_t height = 0;
+  bool has_region = false;
+  double region_x_percent = 0.0;
+  double region_y_percent = 0.0;
+  double region_width_percent = 100.0;
+  double region_height_percent = 100.0;
 };
 
 class TextTrack {

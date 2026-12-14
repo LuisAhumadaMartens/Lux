@@ -9,6 +9,79 @@ lux_target_options(penumbra_apple_http)
 target_compile_options(penumbra_apple_http PRIVATE
   "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")
 
+set(LUX_APPLE_CAPABILITY_SOURCES
+  capability_provider.cc
+  display_criteria.cc
+  notification_observer.mm
+  system_platform_probe.mm)
+if(CMAKE_OSX_SYSROOT MATCHES "appletv")
+  list(APPEND LUX_APPLE_CAPABILITY_SOURCES tvos_display_manager.mm)
+endif()
+add_library(penumbra_apple_capability STATIC ${LUX_APPLE_CAPABILITY_SOURCES})
+add_library(penumbra::apple_capability ALIAS penumbra_apple_capability)
+target_include_directories(penumbra_apple_capability PUBLIC
+  "${CMAKE_CURRENT_SOURCE_DIR}/internal_include")
+target_link_libraries(penumbra_apple_capability
+  PUBLIC penumbra::interface absl::status absl::statusor
+  PRIVATE "-framework Foundation" "-framework CoreFoundation"
+          "-framework CoreMedia" "-framework VideoToolbox"
+          "-framework AVFoundation")
+if(CMAKE_OSX_SYSROOT MATCHES "appletv|iphone")
+  target_link_libraries(penumbra_apple_capability PRIVATE "-framework UIKit")
+endif()
+if(CMAKE_OSX_SYSROOT MATCHES "appletv")
+  target_link_libraries(penumbra_apple_capability PRIVATE "-framework AVKit")
+endif()
+lux_target_options(penumbra_apple_capability)
+target_compile_options(penumbra_apple_capability PRIVATE
+  "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")
+
+add_library(penumbra_apple_core_media STATIC core_media_convert.mm)
+add_library(penumbra::apple_core_media ALIAS penumbra_apple_core_media)
+target_include_directories(penumbra_apple_core_media PUBLIC
+  "${CMAKE_CURRENT_SOURCE_DIR}/internal_include")
+target_link_libraries(penumbra_apple_core_media
+  PUBLIC penumbra::interface absl::status absl::statusor
+  PRIVATE absl::strings "-framework CoreFoundation" "-framework CoreMedia"
+  "-framework CoreVideo")
+lux_target_options(penumbra_apple_core_media)
+target_compile_options(penumbra_apple_core_media PRIVATE
+  "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")
+
+add_library(penumbra_apple_audio STATIC
+  audio_session_controller.cc
+  audio_session_notifications.mm
+  sample_buffer_audio_output.mm)
+add_library(penumbra::apple_audio ALIAS penumbra_apple_audio)
+target_include_directories(penumbra_apple_audio PUBLIC
+  "${CMAKE_CURRENT_SOURCE_DIR}/internal_include")
+target_link_libraries(penumbra_apple_audio
+  PUBLIC penumbra::interface penumbra::apple_core_media absl::status
+  PRIVATE absl::strings "-framework Foundation" "-framework AVFoundation"
+  "-framework CoreMedia")
+if(CMAKE_SYSTEM_NAME MATCHES "^(iOS|tvOS)$")
+  target_sources(penumbra_apple_audio PRIVATE av_audio_session_backend.mm)
+  target_link_libraries(penumbra_apple_audio PRIVATE "-framework AVFAudio")
+endif()
+lux_target_options(penumbra_apple_audio)
+target_compile_options(penumbra_apple_audio PRIVATE
+  "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")
+
+add_library(penumbra_apple_now_playing STATIC
+  now_playing_controller.cc
+  picture_in_picture_model.cc
+  media_player_now_playing_backend.mm
+  sample_buffer_picture_in_picture.mm)
+add_library(penumbra::apple_now_playing ALIAS penumbra_apple_now_playing)
+target_include_directories(penumbra_apple_now_playing PUBLIC
+  "${CMAKE_CURRENT_SOURCE_DIR}/internal_include")
+target_link_libraries(penumbra_apple_now_playing
+  PRIVATE "-framework Foundation" "-framework MediaPlayer"
+  "-framework AVFoundation" "-framework AVKit" "-framework CoreMedia")
+lux_target_options(penumbra_apple_now_playing)
+target_compile_options(penumbra_apple_now_playing PRIVATE
+  "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")
+
 if(LUX_BUILD_TESTS)
   add_executable(penumbra_apple_http_test url_session_http_transport_test.mm)
   target_link_libraries(penumbra_apple_http_test PRIVATE
@@ -18,6 +91,76 @@ if(LUX_BUILD_TESTS)
     "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")
   gtest_discover_tests(penumbra_apple_http_test
     TEST_PREFIX "penumbra_apple_http_test."
+    DISCOVERY_TIMEOUT 60
+    PROPERTIES TIMEOUT 300)
+
+  add_executable(penumbra_apple_capability_test
+    capability_provider_test.cc
+    display_criteria_test.cc
+    notification_observer_test.mm
+    system_platform_probe_test.mm)
+  target_compile_definitions(penumbra_apple_capability_test PRIVATE
+    "LUX_DECODE_FIXTURE_DIR=\"${PROJECT_SOURCE_DIR}/test/fixtures/decode\"")
+  target_link_libraries(penumbra_apple_capability_test PRIVATE
+    penumbra::apple_capability GTest::gtest_main Threads::Threads
+    "-framework Foundation")
+  lux_target_options(penumbra_apple_capability_test)
+  target_compile_options(penumbra_apple_capability_test PRIVATE
+    "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")
+  gtest_discover_tests(penumbra_apple_capability_test
+    TEST_PREFIX "penumbra_apple_capability_test."
+    DISCOVERY_TIMEOUT 60
+    PROPERTIES TIMEOUT 300)
+
+  add_executable(penumbra_apple_core_media_test core_media_convert_test.mm
+    core_media_audio_test.mm
+    "${PROJECT_SOURCE_DIR}/test/umbra/demux/mp4_builder.cc"
+    "${PROJECT_SOURCE_DIR}/test/umbra/demux/test_support.cc")
+  target_include_directories(penumbra_apple_core_media_test PRIVATE
+    "${PROJECT_SOURCE_DIR}/test/umbra/demux")
+  target_compile_definitions(penumbra_apple_core_media_test PRIVATE
+    "LUX_DECODE_FIXTURE_DIR=\"${PROJECT_SOURCE_DIR}/test/fixtures/decode\"")
+  target_link_libraries(penumbra_apple_core_media_test PRIVATE
+    penumbra::apple_core_media umbra::demux GTest::gtest_main Threads::Threads
+    "-framework CoreFoundation" "-framework CoreMedia"
+    "-framework CoreVideo" "-framework VideoToolbox" "-framework AudioToolbox")
+  lux_target_options(penumbra_apple_core_media_test)
+  target_compile_options(penumbra_apple_core_media_test PRIVATE
+    "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")
+  gtest_discover_tests(penumbra_apple_core_media_test
+    TEST_PREFIX "penumbra_apple_core_media_test."
+    DISCOVERY_TIMEOUT 60
+    PROPERTIES TIMEOUT 300)
+
+  add_executable(penumbra_apple_audio_test
+    audio_session_controller_test.cc
+    audio_session_notifications_test.mm
+    sample_buffer_audio_output_test.mm)
+  target_link_libraries(penumbra_apple_audio_test PRIVATE
+    penumbra::apple_audio GTest::gtest_main Threads::Threads
+    "-framework Foundation" "-framework CoreMedia" "-framework AVFoundation")
+  lux_target_options(penumbra_apple_audio_test)
+  target_compile_options(penumbra_apple_audio_test PRIVATE
+    "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")
+  gtest_discover_tests(penumbra_apple_audio_test
+    TEST_PREFIX "penumbra_apple_audio_test."
+    DISCOVERY_TIMEOUT 60
+    PROPERTIES TIMEOUT 300)
+
+  add_executable(penumbra_apple_now_playing_test
+    now_playing_controller_test.cc
+    picture_in_picture_model_test.cc
+    media_player_now_playing_backend_test.mm
+    sample_buffer_picture_in_picture_test.mm)
+  target_link_libraries(penumbra_apple_now_playing_test PRIVATE
+    penumbra::apple_now_playing GTest::gtest_main Threads::Threads
+    "-framework Foundation" "-framework MediaPlayer" "-framework AVFoundation"
+    "-framework AVKit" "-framework CoreMedia")
+  lux_target_options(penumbra_apple_now_playing_test)
+  target_compile_options(penumbra_apple_now_playing_test PRIVATE
+    "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")
+  gtest_discover_tests(penumbra_apple_now_playing_test
+    TEST_PREFIX "penumbra_apple_now_playing_test."
     DISCOVERY_TIMEOUT 60
     PROPERTIES TIMEOUT 300)
 endif()

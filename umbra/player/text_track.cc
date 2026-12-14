@@ -10,6 +10,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -28,12 +29,16 @@ void LogEncoding(const internal::SrtParseResult& parsed) {
       << "SubRip character encoding selected";
 }
 
-std::vector<TextCue> ConvertCues(
+struct StoredTextCue : TextCue {
+  bool is_subrip_sample = false;
+};
+
+std::vector<StoredTextCue> ConvertCues(
     const std::vector<internal::SrtCue>& parsed_cues) {
-  std::vector<TextCue> cues;
+  std::vector<StoredTextCue> cues;
   cues.reserve(parsed_cues.size());
   for (const internal::SrtCue& parsed : parsed_cues) {
-    TextCue cue;
+    StoredTextCue cue;
     cue.id = parsed.id;
     cue.start_time = parsed.start_time;
     cue.end_time = parsed.end_time;
@@ -60,7 +65,7 @@ uint64_t NextTextTrackId() {
 }
 
 size_t TextCueBytes(const TextCue& cue) {
-  size_t bytes = sizeof(TextCue) + cue.region.capacity() +
+  size_t bytes = sizeof(StoredTextCue) + cue.region.capacity() +
                  cue.ruby_annotation.capacity() +
                  (cue.runs.capacity() * sizeof(StyledTextRun));
   for (const StyledTextRun& run : cue.runs) {
@@ -103,6 +108,8 @@ class TextTrack::Impl {
     }
   }
 
+  bool AddCue(TextTrack& track, StoredTextCue cue);
+
   TextTrackKind kind;
   std::string label;
   std::string language;
@@ -112,7 +119,7 @@ class TextTrack::Impl {
   size_t bytes = 0;
   double playhead = 0.0;
   uint64_t mode_revision = 0;
-  std::vector<TextCue> text;
+  std::vector<StoredTextCue> text;
   std::vector<BitmapCue> bitmaps;
   std::optional<uint64_t> next_generated_cue_id = 1;
   std::vector<uint64_t> active_ids;
@@ -166,7 +173,7 @@ bool TextTrack::LoadSubRip(std::string bytes, std::string fallback_encoding,
   if (!parsed.decoded) {
     return false;
   }
-  std::vector<TextCue> cues = ConvertCues(parsed.cues);
+  std::vector<StoredTextCue> cues = ConvertCues(parsed.cues);
   size_t bytes_used = 0;
   for (const TextCue& cue : cues) {
     const size_t cue_bytes = TextCueBytes(cue);
@@ -207,7 +214,7 @@ bool TextTrack::SetEncodingOverride(std::string encoding) {
   if (!parsed.decoded) {
     return false;
   }
-  std::vector<TextCue> cues = ConvertCues(parsed.cues);
+  std::vector<StoredTextCue> cues = ConvertCues(parsed.cues);
   size_t bytes_used = 0;
   for (const TextCue& cue : cues) {
     const size_t cue_bytes = TextCueBytes(cue);
@@ -240,56 +247,54 @@ double TextTrack::TextEncodingConfidence() const {
 }
 
 bool TextTrack::AddCue(TextCue cue) {
+  return impl_->AddCue(*this, {std::move(cue), false});
+}
+
+bool TextTrack::Impl::AddCue(TextTrack& track, StoredTextCue cue) {
   if (!std::isfinite(cue.start_time) || !std::isfinite(cue.end_time) ||
       cue.start_time < 0.0 || cue.end_time < cue.start_time) {
     return false;
   }
-  if (std::any_of(impl_->text.begin(), impl_->text.end(),
-                  [&cue](const TextCue& item) { return item.id == cue.id; }) ||
-      std::any_of(
-          impl_->bitmaps.begin(), impl_->bitmaps.end(),
-          [&cue](const BitmapCue& item) { return item.id == cue.id; })) {
+  if (std::ranges::find(text, cue.id, &TextCue::id) != text.end() ||
+      std::ranges::find(bitmaps, cue.id, &BitmapCue::id) != bitmaps.end()) {
     return false;
   }
-  const size_t bytes = TextCueBytes(cue);
-  if (bytes > impl_->budget_bytes) {
+  const size_t cue_bytes = TextCueBytes(cue);
+  if (cue_bytes > budget_bytes) {
     return false;
   }
-  while (impl_->bytes + bytes > impl_->budget_bytes) {
-    auto old = std::find_if(impl_->text.begin(), impl_->text.end(),
-                            [this](const TextCue& item) {
-                              return item.end_time <= impl_->playhead;
-                            });
-    if (old != impl_->text.end()) {
-      impl_->bytes -= TextCueBytes(*old);
-      impl_->text.erase(old);
+  while (cue_bytes > budget_bytes - bytes) {
+    auto old = std::ranges::find_if(text, [this](const TextCue& item) {
+      return item.end_time <= playhead;
+    });
+    if (old != text.end()) {
+      bytes -= TextCueBytes(*old);
+      text.erase(old);
       continue;
     }
-    auto old_bitmap = std::find_if(impl_->bitmaps.begin(), impl_->bitmaps.end(),
-                                   [this](const BitmapCue& item) {
-                                     return item.end_time <= impl_->playhead;
-                                   });
-    if (old_bitmap == impl_->bitmaps.end()) {
+    auto old_bitmap = std::ranges::find_if(
+        bitmaps,
+        [this](const BitmapCue& item) { return item.end_time <= playhead; });
+    if (old_bitmap == bitmaps.end()) {
       return false;
     }
-    impl_->bytes -= BitmapCueBytes(*old_bitmap);
-    impl_->bitmaps.erase(old_bitmap);
+    bytes -= BitmapCueBytes(*old_bitmap);
+    bitmaps.erase(old_bitmap);
   }
-  impl_->bytes += bytes;
-  impl_->text.push_back(std::move(cue));
-  std::stable_sort(impl_->text.begin(), impl_->text.end(),
-                   [](const TextCue& left, const TextCue& right) {
-                     if (left.start_time != right.start_time) {
-                       return left.start_time < right.start_time;
-                     }
-                     return left.id < right.id;
-                   });
-  Update(impl_->playhead);
+  bytes += cue_bytes;
+  text.push_back(std::move(cue));
+  std::ranges::stable_sort(text, [](const TextCue& left, const TextCue& right) {
+    if (left.start_time != right.start_time) {
+      return left.start_time < right.start_time;
+    }
+    return left.id < right.id;
+  });
+  track.Update(playhead);
   return true;
 }
 
-bool internal::TextTrackCueIdAllocator::Add(TextTrack& track, TextCue cue,
-                                            uint64_t* assigned_id) {
+std::optional<uint64_t> internal::TextTrackCueIdAllocator::AllocateCueId(
+    TextTrack& track) {
   auto& next_id = track.impl_->next_generated_cue_id;
   while (next_id.has_value()) {
     const uint64_t id = *next_id;
@@ -306,17 +311,70 @@ bool internal::TextTrackCueIdAllocator::Add(TextTrack& track, TextCue cue,
           return item.id == id;
         });
     if (!used) {
-      cue.id = id;
-      if (!track.AddCue(std::move(cue))) {
-        return false;
-      }
-      if (assigned_id != nullptr) {
-        *assigned_id = id;
-      }
-      return true;
+      return id;
     }
   }
-  return false;
+  return std::nullopt;
+}
+
+bool internal::TextTrackCueIdAllocator::Add(TextTrack& track, TextCue cue,
+                                            uint64_t* assigned_id) {
+  return AddWithOrigin(track, std::move(cue), assigned_id, false);
+}
+
+bool internal::TextTrackCueIdAllocator::Add(TextTrack& track, BitmapCue cue,
+                                            uint64_t* assigned_id) {
+  const std::optional<uint64_t> id = AllocateCueId(track);
+  if (!id.has_value()) {
+    return false;
+  }
+  cue.id = *id;
+  if (!track.AddBitmapCue(std::move(cue))) {
+    return false;
+  }
+  if (assigned_id != nullptr) {
+    *assigned_id = *id;
+  }
+  return true;
+}
+
+bool internal::TextTrackCueIdAllocator::AddWithOrigin(TextTrack& track,
+                                                      TextCue cue,
+                                                      uint64_t* assigned_id,
+                                                      bool is_subrip_sample) {
+  const std::optional<uint64_t> id = AllocateCueId(track);
+  if (!id.has_value()) {
+    return false;
+  }
+  cue.id = *id;
+  if (!track.impl_->AddCue(track, {std::move(cue), is_subrip_sample})) {
+    return false;
+  }
+  if (assigned_id != nullptr) {
+    *assigned_id = *id;
+  }
+  return true;
+}
+
+bool internal::TextTrackCueIdAllocator::AddSubRipSample(TextTrack& track,
+                                                        double start,
+                                                        double end,
+                                                        std::string_view text) {
+  const auto same_sample = [start, end, text](const StoredTextCue& cue) {
+    return cue.is_subrip_sample && cue.start_time == start &&
+           cue.end_time == end && cue.runs.size() == 1 &&
+           cue.runs.front().text == text;
+  };
+  if (std::ranges::any_of(track.impl_->text, same_sample)) {
+    return true;
+  }
+  TextCue cue;
+  cue.start_time = start;
+  cue.end_time = end;
+  StyledTextRun run;
+  run.text = text;
+  cue.runs.push_back(std::move(run));
+  return AddWithOrigin(track, std::move(cue), nullptr, true);
 }
 
 void internal::TextTrackCueIdAllocator::End(TextTrack& track, uint64_t id,
@@ -462,7 +520,9 @@ void TextTrack::Update(double media_time) {
   }
 }
 
-std::vector<TextCue> TextTrack::cues() const { return impl_->text; }
+std::vector<TextCue> TextTrack::cues() const {
+  return {impl_->text.begin(), impl_->text.end()};
+}
 std::vector<TextCue> TextTrack::active_cues() const {
   std::vector<TextCue> result;
   result.reserve(impl_->active_ids.size());

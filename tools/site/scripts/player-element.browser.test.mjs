@@ -274,6 +274,43 @@ test("a custom control is shown with its label and activates through ACTIVATE_CU
   });
 });
 
+test("a control registered on the element reaches every UI and draws its slotted content", async () => {
+  await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
+    assert.equal(await fixture(page, "element.registerControl({ name: 'share', labelKey: 'control.share', slot: 'trailing' })"), 64);
+    await fixture(page, "(element.updateControl('share', { pressed: true }), element.updateControl('share', { enabled: false }), 0)");
+    assert.equal(await fixture(page, "(() => { try { element.registerControl({ name: 'share' }); return 'registered'; } catch (error) { return error.name; } })()"), "TypeError");
+    assert.equal(await fixture(page, "(() => { try { element.updateControl('missing', { visible: false }); return 'updated'; } catch (error) { return error.name; } })()"), "TypeError");
+    assert.deepEqual(await fixture(page, "ui.calls.filter((call) => call[0] === 'register' || call[0] === 'update')"), [
+      ["register", "share"], ["update", "share", { pressed: true }], ["update", "share", { enabled: false }],
+    ]);
+    await page.evaluate(async () => {
+      const { controlsSection } = await import("/fake-ui.mjs");
+      const drawn = document.createElement("span");
+      drawn.slot = "control-share";
+      drawn.textContent = "Share it";
+      globalThis.fixture.element.append(drawn);
+      const section = controlsSection();
+      section.items.push({
+        control_id: 64, name: "share", kind: "custom", role: "button", slot: "trailing", visible: true, enabled: true,
+        focusable: true, pressed: true, expanded: null, label_key: "control.share", icon_token: "icon.custom",
+      });
+      globalThis.fixture.ui.update({ controls: section });
+    });
+    const share = page.locator("lux-player [data-control=share]");
+    assert.equal(await share.getAttribute("aria-label"), "control.share");
+    assert.equal(await share.getAttribute("aria-pressed"), "true");
+    assert.deepEqual(await fixture(page, "element.shadowRoot.querySelector('[data-control=share] slot').assignedNodes().map((node) => node.textContent)"), ["Share it"]);
+    assert.equal(await page.getByText("Share it").isVisible(), true);
+    assert.equal(await fixture(page, "element.shadowRoot.querySelector('[data-control=share] .label').hidden"), true);
+    await share.click();
+    assert.deepEqual(await intents(page), [["ACTIVATE_CUSTOM", { argument: 64 }]]);
+    await fixture(page, "(element.detachPlayer(), element.player = player, 0)");
+    assert.deepEqual(await fixture(page, "globalThis.fixture.ui.calls.filter((call) => call[0] === 'register' || call[0] === 'update')"), [
+      ["register", "share"], ["update", "share", { pressed: true, enabled: false }],
+    ]);
+  });
+});
+
 test("the seek bar draws the sections and sends clicks and drags as intents", async () => {
   const sections = { position: 20_000_000, fraction: 0.2, elapsed: 20, total: 100, buffered: [[0, 50_000_000]] };
   await withPlayer({}, { settings: defaults, state: playing, sections }, async (page) => {
@@ -313,15 +350,83 @@ test("the seek bar draws the sections and sends clicks and drags as intents", as
   });
 });
 
-test("a pointer that is cancelled during a drag cancels the scrub", async () => {
+test("a seek drag stops when the active pointer is cancelled or loses capture", async () => {
+  await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
+    const seekbar = page.locator("lux-player [part=seekbar]");
+    const box = await seekbar.boundingBox();
+    const y = box.y + box.height / 2;
+    await seekbar.evaluate((node) => {
+      node.addEventListener("pointerdown", ({ pointerId }) => {
+        node.dataset.testPointerId = String(pointerId);
+      }, { once: true });
+    });
+    await page.mouse.move(box.x + 10, y);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 60, y);
+    const pointerId = Number(await seekbar.getAttribute("data-test-pointer-id"));
+    assert.ok(pointerId > 0);
+    await seekbar.dispatchEvent("pointercancel", { pointerId: pointerId + 1 });
+    assert.deepEqual((await intents(page)).map(([kind]) => kind), ["SCRUB_BEGIN", "SCRUB_MOVE"]);
+    await seekbar.dispatchEvent("pointercancel", { pointerId });
+    assert.deepEqual((await intents(page)).map(([kind]) => kind), ["SCRUB_BEGIN", "SCRUB_MOVE", "SCRUB_CANCEL"]);
+    await page.mouse.up();
+
+    await clearCalls(page);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 100, y);
+    await seekbar.evaluate((node, id) => node.releasePointerCapture(id), pointerId);
+    await page.mouse.move(box.x + 120, y);
+    await page.mouse.up();
+    assert.deepEqual((await intents(page)).map(([kind]) => kind), ["SCRUB_BEGIN", "SCRUB_MOVE", "SCRUB_CANCEL"]);
+  });
+});
+
+test("disconnecting the player cancels an active seek drag", async () => {
   await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
     const box = await page.locator("lux-player [part=seekbar]").boundingBox();
     const y = box.y + box.height / 2;
     await page.mouse.move(box.x + 10, y);
     await page.mouse.down();
     await page.mouse.move(box.x + 60, y);
-    await page.locator("lux-player [part=seekbar]").dispatchEvent("pointercancel", { pointerId: 1 });
-    assert.deepEqual((await intents(page)).map(([kind]) => kind), ["SCRUB_BEGIN", "SCRUB_MOVE", "SCRUB_CANCEL"]);
+    await fixture(page, "(element.remove(), 0)");
+    await page.mouse.up();
+    await fixture(page, "(document.body.append(element), 0)");
+    await page.mouse.move(box.x + 10, y);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 60, y);
+    await page.mouse.up();
+    assert.deepEqual((await intents(page)).map(([kind]) => kind), [
+      "SCRUB_BEGIN", "SCRUB_MOVE", "SCRUB_CANCEL",
+      "SCRUB_BEGIN", "SCRUB_MOVE", "SCRUB_END",
+    ]);
+  });
+});
+
+test("a second finger leaves the first finger in control of a phone seek drag", {
+  skip: browserName !== "chromium" && "Requires Chromium touch event injection",
+}, async () => {
+  await withPlayer({
+    viewport: { width: 360, height: 800 }, isMobile: true, hasTouch: true,
+  }, { settings: defaults, state: playing }, async (page) => {
+    const seekbar = page.locator("lux-player [part=seekbar]");
+    const box = await seekbar.boundingBox();
+    const point = (id, fraction) => ({
+      id, x: Math.round(box.x + box.width * fraction), y: Math.round(box.y + box.height / 2),
+    });
+    const session = await page.context().newCDPSession(page);
+    const touch = (type, ...touchPoints) => session.send("Input.dispatchTouchEvent", { type, touchPoints });
+    try {
+      await touch("touchStart", point(1, 0.25));
+      await touch("touchMove", point(1, 0.4));
+      await touch("touchStart", point(1, 0.4), point(2, 0.9));
+      await touch("touchMove", point(1, 0.7), point(2, 0.9));
+      await touch("touchEnd");
+      const sent = await intents(page);
+      assert.deepEqual(sent.map(([kind]) => kind), ["SCRUB_BEGIN", "SCRUB_MOVE", "SCRUB_MOVE", "SCRUB_END"]);
+      assert.ok(Math.abs(sent[2][1].value - 0.7) < 0.02, JSON.stringify(sent));
+    } finally {
+      await session.detach();
+    }
   });
 });
 
@@ -394,6 +499,39 @@ test("Space and Enter on a focused control press it once and do not reach the sh
     await page.keyboard.press("Enter");
     assert.deepEqual(await intents(page), [["ACTIVATE", { argument: 1 }], ["ACTIVATE", { argument: 1 }]]);
     assert.deepEqual(await keys(page), []);
+  });
+});
+
+test("unavailable fullscreen respects the desktop ad shortcut policy", async () => {
+  await withPlayer({}, {
+    settings: { ...defaults, "ui.spatial_navigation": "off" },
+    state: playing,
+    init: () => {
+      Object.defineProperty(document, "fullscreenEnabled", { value: false });
+      Object.defineProperty(document, "webkitFullscreenEnabled", { value: false });
+      Object.defineProperty(HTMLVideoElement.prototype, "webkitEnterFullscreen", { value: undefined });
+    },
+  }, async (page) => {
+    await page.evaluate(() => {
+      const { ui } = globalThis.fixture;
+      const controls = ui.section("controls");
+      const skip = controls.items.find(({ name }) => name === "skip_ad");
+      Object.assign(skip, { visible: true, enabled: true, focusable: true });
+      const modes = ui.section("modes");
+      ui.update({ controls, modes: { ...modes, ad: { ...modes.ad, active: true, skip: "available" } }, focus: {
+        target: "volume", restore: "volume", edges: [
+          { id: "volume", right: "fullscreen" },
+          { id: "fullscreen", left: "volume", right: "skip_ad" },
+        ],
+      } });
+    });
+    const volume = page.getByRole("slider", { name: "Volume" });
+    await volume.and(page.locator(":focus")).waitFor();
+    await page.locator("lux-player [data-control=fullscreen]").waitFor({ state: "hidden" });
+    await clearCalls(page);
+    await page.keyboard.press("ArrowRight");
+    assert.deepEqual(await keys(page), ["ArrowRight"]);
+    assert.deepEqual(await intents(page), []);
   });
 });
 
@@ -777,6 +915,35 @@ test("picture-in-picture suspension and detaching the player stop the captions l
     await fixture(page, "(element.detachPlayer(), 0)");
     assert.equal(await fixture(page, "element.captionLayer"), null);
     assert.equal(await cue.count(), 0);
+  });
+});
+
+test("caption mirroring effects drive one native track on the video and only while enabled", async () => {
+  await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
+    await page.evaluate((document) => {
+      globalThis.fixture.element.captionsFactory = () => ({
+        take: () => ({ changed: true, version: 1, showing: 1, cueCount: 1 }),
+        read: () => document,
+      });
+    }, { ...captionDocument, cues: captionDocument.cues.map((cue) => ({ ...cue, track: 0 })) });
+    await fixture(page, "(player.tracks = [{ id: 'en', kind: 0, label: 'English', language: 'en', mode: 2 }], player.emit('loadedmetadata'), 0)");
+    const state = () => page.evaluate(() => {
+      const video = globalThis.fixture.element.shadowRoot.querySelector("video");
+      return [...video.textTracks].map((track) => ({
+        mode: track.mode,
+        kind: track.kind,
+        cues: [...(track.cues ?? [])].map((cue) => [cue.id, cue.startTime, cue.endTime, cue.text]),
+      }));
+    });
+    assert.deepEqual(await state(), []);
+    await fixture(page, "(ui.emitEffect({ kind: 5, sequence: 1, presentation: 0, enabled: true, text: '' }), 0)");
+    assert.deepEqual(await state(), [{ mode: "showing", kind: "captions", cues: [["0:1", 0, 5, "Hello"]] }]);
+    await fixture(page, "(ui.emitEffect({ kind: 5, sequence: 2, presentation: 0, enabled: false, text: '' }), 0)");
+    assert.deepEqual(await state(), [{ mode: "disabled", kind: "captions", cues: [] }]);
+    await fixture(page, "(ui.emitEffect({ kind: 5, sequence: 3, presentation: 0, enabled: true, text: '' }), 0)");
+    assert.deepEqual(await state(), [{ mode: "showing", kind: "captions", cues: [["0:1", 0, 5, "Hello"]] }]);
+    await fixture(page, "(element.detachPlayer(), 0)");
+    assert.deepEqual(await state(), [{ mode: "disabled", kind: "captions", cues: [] }]);
   });
 });
 

@@ -1,0 +1,58 @@
+at 0.000000
+at 0.760000
+paragraph "" h ltr
+align start
+text --- "It seems a paradox, does it not,"
+at 3.450000
+at 5.000000
+paragraph "" h ltr
+align start
+text --- "that the image formed on"
+break
+text --- "the Retina should be inverted?"
+at 10.000000
+paragraph "" h ltr
+align center
+text --- ffffff00 "It is puzzling, why is it"
+break
+text --- ffffff00 "we do not see things upside-down?"
+at 16.000000
+at 17.200000
+paragraph "" h ltr
+align start
+text --- "You have never heard the Theory,"
+break
+text --- "then, that the Brain also is inverted?"
+at 23.000000
+paragraph "" h ltr
+align center
+text --- ffffff00 "No indeed! What a beautiful fact!"
+at 27.000000
+at 28.000000
+paragraph "" h ltr
+align start
+text --- ffffff00 "But how is it proved?"
+paragraph "" h ltr
+align end
+text --- "Thus: what we call"
+at 34.600000
+paragraph "" h ltr
+align end
+text --- "the vertex of the Brain"
+break
+text --- "is really its base"
+at 45.000000
+paragraph "" h ltr
+align end
+text --- "and what we call its base"
+break
+text --- "is really its vertex,"
+at 52.000000
+at 53.500000
+paragraph "" h ltr
+align start
+text --- "it is simply a question of nomenclature."
+paragraph "" h ltr
+align center
+text --- ffffff00 "How truly delightful!"
+at 58.700000

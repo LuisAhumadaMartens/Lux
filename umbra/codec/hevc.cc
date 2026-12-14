@@ -30,7 +30,14 @@ constexpr std::uint32_t kMaxSubLayersMinus1 = 6;
 constexpr std::uint32_t kMaxShortTermSets = 64;
 constexpr std::uint32_t kMaxPicsPerSet = 16;
 constexpr std::uint32_t kMaxLongTermPics = 32;
+constexpr std::uint32_t kMaxReorderPictures = 16;
 constexpr std::size_t kSubLayerProfileBits = 88;
+constexpr std::uint32_t kMasteringDisplaySei = 137;
+constexpr std::uint32_t kContentLightLevelSei = 144;
+constexpr std::size_t kMasteringDisplayBytes = 24;
+constexpr std::size_t kContentLightLevelBytes = 4;
+constexpr std::size_t kHevcNalHeaderBytes = 2;
+constexpr std::uint32_t kMaxSeiValue = 0xffff;
 constexpr std::size_t kSubLayerLevelBits = 8;
 constexpr std::size_t kMaxArrayCount = 255;
 constexpr std::size_t kMaxUnitsPerArray = 65535;
@@ -257,13 +264,16 @@ void ReadSpsSize(BitstreamReader& bits, HevcSps& sps) {
   sps.bit_depth_chroma = static_cast<std::uint8_t>(8 + bits.UeAtMost(8));
 }
 
-void SkipSubLayerOrdering(BitstreamReader& bits, std::uint32_t sub_layers) {
+std::uint32_t ReadSubLayerOrdering(BitstreamReader& bits,
+                                   std::uint32_t sub_layers) {
   const bool present = bits.Flag();
+  std::uint32_t reorder = 0;
   for (std::uint32_t i = present ? 0 : sub_layers - 1; i < sub_layers; ++i) {
-    for (int field = 0; field < 3; ++field) {
-      static_cast<void>(bits.Ue());
-    }
+    static_cast<void>(bits.Ue());
+    reorder = std::min<std::uint32_t>(bits.Ue(), kMaxReorderPictures);
+    static_cast<void>(bits.Ue());
   }
+  return reorder;
 }
 
 void SkipPcm(BitstreamReader& bits) {
@@ -276,9 +286,10 @@ void SkipPcm(BitstreamReader& bits) {
   bits.Skip(1);
 }
 
-std::uint32_t SkipCodingTools(BitstreamReader& bits, std::uint32_t sub_layers) {
+std::uint32_t ReadCodingTools(BitstreamReader& bits, std::uint32_t sub_layers,
+                              HevcSps& sps) {
   const std::uint32_t poc_bits = bits.UeAtMost(12) + 4;
-  SkipSubLayerOrdering(bits, sub_layers);
+  sps.max_num_reorder_pics = ReadSubLayerOrdering(bits, sub_layers);
   for (int field = 0; field < 6; ++field) {
     static_cast<void>(bits.Ue());
   }
@@ -389,6 +400,57 @@ void AddUnique(HevcNalArray& array, Bytes unit) {
   }
 }
 
+std::optional<std::uint32_t> ReadSeiValue(Bytes data, std::size_t& position) {
+  std::uint32_t value = 0;
+  while (position < data.size() && value <= kMaxSeiValue) {
+    const std::uint8_t byte = data[position++];
+    value += byte;
+    if (byte != 0xff) {
+      return value;
+    }
+  }
+  return std::nullopt;
+}
+
+std::uint16_t BigEndian16(Bytes data, std::size_t offset) {
+  return static_cast<std::uint16_t>((data[offset] << 8U) | data[offset + 1]);
+}
+
+std::uint32_t BigEndian32(Bytes data, std::size_t offset) {
+  return (static_cast<std::uint32_t>(BigEndian16(data, offset)) << 16U) |
+         BigEndian16(data, offset + 2);
+}
+
+void ReadMasteringDisplay(Bytes payload,
+                          penumbra::HdrStaticMetadata& metadata) {
+  if (metadata.mastering_display.has_value() ||
+      payload.size() < kMasteringDisplayBytes) {
+    return;
+  }
+  penumbra::MasteringDisplayMetadata display;
+  for (std::size_t index = 0; index < display.display_primaries_x.size();
+       ++index) {
+    display.display_primaries_x.at(index) = BigEndian16(payload, index * 4);
+    display.display_primaries_y.at(index) =
+        BigEndian16(payload, (index * 4) + 2);
+  }
+  display.white_point_x = BigEndian16(payload, 12);
+  display.white_point_y = BigEndian16(payload, 14);
+  display.max_luminance = BigEndian32(payload, 16);
+  display.min_luminance = BigEndian32(payload, 20);
+  metadata.mastering_display = display;
+}
+
+void ReadContentLightLevel(Bytes payload,
+                           penumbra::HdrStaticMetadata& metadata) {
+  if (metadata.max_content_light_level.has_value() ||
+      payload.size() < kContentLightLevelBytes) {
+    return;
+  }
+  metadata.max_content_light_level = BigEndian16(payload, 0);
+  metadata.max_frame_average_light_level = BigEndian16(payload, 2);
+}
+
 }
 
 absl::StatusOr<HevcVps> ParseHevcVps(Bytes nal_unit) {
@@ -420,7 +482,7 @@ absl::StatusOr<HevcSps> ParseHevcSps(Bytes nal_unit) {
   sps.profile = ReadProfileTierLevel(bits, layers);
   sps.sps_id = bits.UeAtMost(15);
   ReadSpsSize(bits, sps);
-  const std::uint32_t poc_bits = SkipCodingTools(bits, sps.max_sub_layers);
+  const std::uint32_t poc_bits = ReadCodingTools(bits, sps.max_sub_layers, sps);
   SkipReferenceStructure(bits, poc_bits);
   if (bits.Flag()) {
     ReadVui(bits, sps.vui);
@@ -560,6 +622,46 @@ penumbra::VideoInfo ToVideoInfo(const HevcSps& sps) {
     info.frame_rate = *sps.vui.frame_rate;
   }
   return info;
+}
+
+void ReadHevcStaticMetadataSei(Bytes nal_unit,
+                               penumbra::HdrStaticMetadata& metadata) {
+  if (nal_unit.size() <= kHevcNalHeaderBytes ||
+      ((nal_unit.front() >> 1U) & 0x3fU) != kHevcPrefixSeiNalType) {
+    return;
+  }
+  const std::vector<std::uint8_t> rbsp =
+      RemoveEmulationPrevention(nal_unit.subspan(kHevcNalHeaderBytes));
+  const Bytes data(rbsp);
+  std::size_t position = 0;
+  while (position + 1 < data.size()) {
+    const std::optional<std::uint32_t> type = ReadSeiValue(data, position);
+    const std::optional<std::uint32_t> size = ReadSeiValue(data, position);
+    if (!type.has_value() || !size.has_value() ||
+        *size > data.size() - position) {
+      return;
+    }
+    const Bytes payload = data.subspan(position, *size);
+    if (*type == kMasteringDisplaySei) {
+      ReadMasteringDisplay(payload, metadata);
+    } else if (*type == kContentLightLevelSei) {
+      ReadContentLightLevel(payload, metadata);
+    }
+    position += *size;
+  }
+}
+
+penumbra::HdrStaticMetadata HevcStaticMetadata(const HevcConfig& config) {
+  penumbra::HdrStaticMetadata metadata;
+  for (const HevcNalArray& array : config.arrays) {
+    if (array.nal_unit_type != kHevcPrefixSeiNalType) {
+      continue;
+    }
+    for (const std::vector<std::uint8_t>& unit : array.units) {
+      ReadHevcStaticMetadataSei(unit, metadata);
+    }
+  }
+  return metadata;
 }
 
 }

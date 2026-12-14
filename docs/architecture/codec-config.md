@@ -39,9 +39,9 @@ emulation-prevention bytes (`00 00 03`) before reading bits.
 | Parser | Input | Result |
 |--------|-------|--------|
 | `ParseAvcC`, `SerializeAvcC` | `avcC` box payload | `AvcConfig`: profile, compatibility flags, level, NAL length size, SPS, PPS and the high-profile chroma and bit-depth extension |
-| `ParseH264Sps` | SPS NAL unit with its header byte | `H264Sps`: profile, level, chroma format, bit depths, coded size, cropping, visible size, SAR, VUI colour (primaries, transfer, matrix, range) and frame rate |
+| `ParseH264Sps` | SPS NAL unit with its header byte | `H264Sps`: profile, level, chroma format, bit depths, coded size, cropping, visible size, SAR, VUI colour (primaries, transfer, matrix, range), frame rate and `max_num_reorder_frames`; `H264ReorderDepth` adds the level-based inference |
 | `ParseHvcC`, `SerializeHvcC` | `hvcC` payload | `HevcConfig`: profile space, tier, profile, compatibility and constraint flags, level, chroma format, bit depths, NAL arrays |
-| `ParseHevcVps`, `ParseHevcSps` | NAL unit with its two-byte header | profile, tier and level, chroma format, bit depths, coded size, conformance window, visible size, SAR, VUI colour and frame rate |
+| `ParseHevcVps`, `ParseHevcSps` | NAL unit with its two-byte header | profile, tier and level, chroma format, bit depths, coded size, conformance window, visible size, SAR, VUI colour, frame rate and `sps_max_num_reorder_pics` |
 | `ParseVpcC`, `SerializeVpcC` | `vpcC` full box payload (version and flags first) | `Vp9Config`: profile, level, bit depth, chroma subsampling, range and colour |
 | `ParseAv1C`, `SerializeAv1C` | `av1C` payload | `Av1Config` including the sequence header found in its `configOBUs` |
 | `ParseAv1SequenceHeaderObu` | one OBU | `Av1SequenceHeader`: profile, level, tier, bit depth, monochrome, subsampling, colour, range, maximum frame size |
@@ -53,8 +53,15 @@ emulation-prevention bytes (`00 00 03`) before reading bits.
 Colour fields are recorded as ITU-T H.273 code points in the `ColorSpace` of `VideoInfo`. H.264 and HEVC
 VUI, the AV1 sequence header and VP9 `vpcC` supply the bitstream description. A VUI or colour description that is
 absent leaves fields unspecified (2), never guessed. The stream description also carries SMPTE ST 2086 mastering
-display metadata, MaxCLL, MaxFALL and the Dolby Vision profile, level and base-layer compatibility identifier
-when the container provides them.
+display metadata, MaxCLL, MaxFALL and the Dolby Vision profile, level and base-layer compatibility identifier.
+`HevcStaticMetadata` reads the mastering display colour volume (payload type 137) and content light level (144)
+messages from the prefix SEI arrays of an `hvcC` record, which MP4 and Matroska both use; the first message of each
+kind wins. In MP4 the `colr`, `mdcv`, `clli`, `dvcC` and `dvvC` boxes of the sample entry fill what the bitstream
+leaves unspecified. The bitstream takes precedence: when a `colr`, `mdcv` or `clli` value disagrees with it, the
+demuxer keeps the bitstream value and logs a warning that names the box, and the stream still plays. A `dvh1` or `dvhe` sample entry is demuxed as HEVC and described with its `dvh1.PP.LL` or
+`dvhe.PP.LL` codec string, whereas an `hvc1` or `hev1` entry with a Dolby Vision configuration keeps its HEVC
+codec string. An HLS variant whose `CODECS` lists a Dolby Vision codec records its profile and level, as a
+`SUPPLEMENTAL-CODECS` entry does.
 
 ### Display size
 

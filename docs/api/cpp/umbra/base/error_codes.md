@@ -128,10 +128,30 @@ Category drm, default severity fatal, not retryable, canonical code `Internal`, 
 
 Category drm, default severity fatal, not retryable, canonical code `Internal`, MediaError 3.
 
+\var umbra::base::ErrorCode::kDrmLicenseRequestFailed
+`LUX-5006`: DRM licence request failed.
+
+Category drm, default severity recoverable, retryable, canonical code `Unavailable`, MediaError 2.
+
+\var umbra::base::ErrorCode::kDrmLicenseTimeout
+`LUX-5007`: DRM licence request timed out.
+
+Category drm, default severity recoverable, retryable, canonical code `Unavailable`, MediaError 2.
+
+\var umbra::base::ErrorCode::kDrmLicenseResponseInvalid
+`LUX-5008`: DRM licence response could not be unwrapped.
+
+Category drm, default severity fatal, not retryable, canonical code `InvalidArgument`, MediaError 3.
+
 \var umbra::base::ErrorCode::kTextInvalid
 `LUX-6001`: Caption data is invalid.
 
 Category text, default severity degraded, not retryable, canonical code `InvalidArgument`, MediaError 3.
+
+\var umbra::base::ErrorCode::kTextFeatureUnsupported
+`LUX-6002`: Caption feature is outside the supported subset.
+
+Category text, default severity degraded, not retryable, canonical code `Unimplemented`, MediaError 3.
 
 \var umbra::base::ErrorCode::kAdsUnavailable
 `LUX-7001`: Ad source is unavailable.
@@ -152,3 +172,8 @@ Category player, default severity recoverable, not retryable, canonical code `Ca
 `LUX-8003`: Player invariant failed.
 
 Category player, default severity fatal, not retryable, canonical code `Internal`, MediaError 3.
+
+\var umbra::base::ErrorCode::kLiveBehindWindow
+`LUX-8004`: Playback fell behind the live window.
+
+Category player, default severity degraded, not retryable, canonical code `OutOfRange`, MediaError 2.

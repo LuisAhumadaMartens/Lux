@@ -1,6 +1,7 @@
-at 0
+at 0.000000
 paragraph "" h ltr
+align start
 text -i- "The last words must "
 text --- "not be italic"
 text -i- "."
-at 10
+at 10.000000

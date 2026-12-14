@@ -141,6 +141,36 @@ canonical = "Internal"
 description = "DRM backend operation failed"
 
 [[error]]
+code = 5006
+name = "DrmLicenseRequestFailed"
+category = "drm"
+severity = "recoverable"
+retryable = true
+media_error = 2
+canonical = "Unavailable"
+description = "DRM licence request failed"
+
+[[error]]
+code = 5007
+name = "DrmLicenseTimeout"
+category = "drm"
+severity = "recoverable"
+retryable = true
+media_error = 2
+canonical = "Unavailable"
+description = "DRM licence request timed out"
+
+[[error]]
+code = 5008
+name = "DrmLicenseResponseInvalid"
+category = "drm"
+severity = "fatal"
+retryable = false
+media_error = 3
+canonical = "InvalidArgument"
+description = "DRM licence response could not be unwrapped"
+
+[[error]]
 code = 6001
 name = "TextInvalid"
 category = "text"
@@ -149,6 +179,16 @@ retryable = false
 media_error = 3
 canonical = "InvalidArgument"
 description = "Caption data is invalid"
+
+[[error]]
+code = 6002
+name = "TextFeatureUnsupported"
+category = "text"
+severity = "degraded"
+retryable = false
+media_error = 3
+canonical = "Unimplemented"
+description = "Caption feature is outside the supported subset"
 
 [[error]]
 code = 7001
@@ -309,3 +349,13 @@ retryable = false
 media_error = 2
 canonical = "FailedPrecondition"
 description = "TLS peer cannot negotiate the required post-quantum key exchange"
+
+[[error]]
+code = 8004
+name = "LiveBehindWindow"
+category = "player"
+severity = "degraded"
+retryable = false
+media_error = 2
+canonical = "OutOfRange"
+description = "Playback fell behind the live window"

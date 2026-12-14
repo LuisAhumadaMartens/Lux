@@ -1,0 +1,5 @@
+table_id="\xFC"
+cue="CUEI"
+splice_insert="\x05"
+time_signal="\x06"
+segmentation_tag="\x02\x1C"

@@ -15,11 +15,13 @@ lux_embed_blob("${_icon_source}" "lux/desktop_ui/embedded_icons.h"
 
 add_library(antumbra_desktop_ui STATIC
   animation.cc
+  caption_fonts.cc
   compose.cc
   desktop_ui.cc
   desktop_window.cc
   draw_list.cc
   font_face.cc
+  font_memory.cc
   glyph_atlas.cc
   icons.cc
   input_translator.cc
@@ -51,11 +53,14 @@ target_link_libraries(antumbra_desktop_ui
     absl::status
     absl::statusor
   PRIVATE
+    umbra::base
     umbra::caption_layout
     umbra::caption_preferences
     umbra::settings
+    umbra::text_analysis
     umbra::observability
     Freetype::Freetype
+    SheenBidi::SheenBidi
     harfbuzz::harfbuzz
     absl::strings)
 lux_target_options(antumbra_desktop_ui)

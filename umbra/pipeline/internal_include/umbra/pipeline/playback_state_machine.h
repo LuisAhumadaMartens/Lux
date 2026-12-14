@@ -112,6 +112,8 @@ class PlaybackStateMachine {
   absl::Status Seek(penumbra::MediaTime position, double requested_seconds);
   absl::Status FastSeek(penumbra::MediaTime position);
   absl::Status FastSeek(penumbra::MediaTime position, double requested_seconds);
+  absl::Status SeekToLive();
+  void SetLivePolicy(const LivePolicy& policy);
   absl::Status SetPlaybackRate(double rate);
   absl::Status SetPreservesPitch(bool preserves_pitch);
   absl::Status SetDefaultPlaybackRate(double rate);
@@ -125,6 +127,7 @@ class PlaybackStateMachine {
   void SetDecoderPreference(penumbra::HardwarePreference preference,
                             bool fallback_enabled);
   void SetSyncSettings(const penumbra::SyncSettings& sync);
+  void SetDisplaySettings(const penumbra::DisplaySettings& display);
   [[nodiscard]] absl::Status SetBufferConfig(BufferManager::Config config);
   [[nodiscard]] BufferManager::Config GetBufferConfig() const;
   [[nodiscard]] absl::Status SetTimeUpdateInterval(int interval_ms);
@@ -149,9 +152,10 @@ class PlaybackStateMachine {
   [[nodiscard]] double GetVolume() const { return volume_; }
   [[nodiscard]] bool IsMuted() const { return muted_; }
   [[nodiscard]] penumbra::MediaTime GetDuration() const { return duration_; }
-  [[nodiscard]] std::optional<SeekableRange> GetSeekableRange() const {
-    return description_.seekable_range;
-  }
+  [[nodiscard]] std::optional<SeekableRange> GetSeekableRange() const;
+  [[nodiscard]] bool IsAtLiveEdge() const { return at_live_edge_; }
+  [[nodiscard]] std::optional<penumbra::TimeDelta> LiveLatency();
+  [[nodiscard]] std::optional<penumbra::TimeDelta> TargetLatency() const;
   [[nodiscard]] const std::optional<MediaError>& GetError() const {
     return error_;
   }
@@ -252,6 +256,7 @@ class PlaybackStateMachine {
   void RestartTracks();
   void RestartForSelection(penumbra::StreamType type);
   void RestartForOverload();
+  [[nodiscard]] bool FinishQueuedVideoGroup(TrackState& track);
   [[nodiscard]] RestartOutcome RestartTrack(penumbra::StreamType type,
                                             int32_t replaced_height);
   [[nodiscard]] SwitchPolicy CurrentSwitchPolicy() const;
@@ -270,6 +275,9 @@ class PlaybackStateMachine {
   void OnSourceFailed(base::ErrorDetail detail);
   void OnSourceDuration(penumbra::MediaTime duration);
   void OnSourceSeekableRange(std::optional<SeekableRange> range);
+  void OnSourceLiveTimeline(std::optional<LiveTimeline> timeline);
+  void EvaluateLive();
+  void RecoverBehindWindow();
   [[nodiscard]] penumbra::Timeline CurrentTimeline() const;
   void PushTimeline();
   void OnSourceSamples(penumbra::SeekTicket ticket, uint32_t track_id,
@@ -321,6 +329,8 @@ class PlaybackStateMachine {
   std::shared_ptr<penumbra::CallbackDispatcher> dispatcher_;
   uint64_t port_generation_ = 0;
   uint64_t port_dropped_frames_ = 0;
+  uint64_t traced_frames_decoded_ = 0;
+  int64_t traced_buffer_ahead_ms_ = -1;
   OutputConditionsTracker output_conditions_;
   penumbra::OutputConditions reported_output_conditions_;
   std::optional<RenditionCap> reported_rendition_cap_;
@@ -332,6 +342,7 @@ class PlaybackStateMachine {
   SampleStore store_;
   bool filling_ = false;
   bool fill_again_ = false;
+  bool finishing_video_group_ = false;
 
   NetworkState network_ = NetworkState::kEmpty;
   ReadyState ready_ = ReadyState::kHaveNothing;
@@ -362,14 +373,19 @@ class PlaybackStateMachine {
   bool stalled_fired_ = false;
   double playback_rate_ = 1.0;
   bool preserves_pitch_ = true;
+  penumbra::DisplaySettings display_settings_;
   double default_rate_ = 1.0;
   double applied_rate_ = 0.0;
   double volume_ = 1.0;
   bool muted_ = false;
+  bool at_live_edge_ = false;
   int recreate_attempts_ = 0;
   std::optional<penumbra::MediaTime> recreated_at_;
   penumbra::MediaTime position_ = penumbra::MediaTime::Zero();
   penumbra::MediaTime duration_ = penumbra::MediaTime::Unknown();
+  std::optional<LiveTimeline> live_;
+  LivePolicy live_policy_;
+  std::optional<penumbra::MediaTime> live_join_floor_;
   std::optional<penumbra::MediaTime> default_start_position_;
   std::optional<double> default_start_position_seconds_;
   SeekMode default_start_mode_ = SeekMode::kAccurate;

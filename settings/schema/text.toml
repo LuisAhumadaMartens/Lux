@@ -286,7 +286,7 @@ audience = "integrator"
 stability = "experimental"
 apply = "live"
 since = "0.1.0"
-description = "Whether WebVTT STYLE blocks are parsed."
+description = "Whether WebVTT STYLE blocks are parsed and their ::cue colour, weight, style and underline rules applied to cue text."
 
 [[settings]]
 key = "text.webvtt.max_cue_text_bytes"

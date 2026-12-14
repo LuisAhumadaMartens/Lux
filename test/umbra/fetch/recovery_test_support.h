@@ -130,6 +130,18 @@ class ErrorSink final : public SegmentSink {
     sequences.push_back(media.segment.sequence_number);
     tracks.push_back(media.track.Value());
   }
+  [[nodiscard]] bool SupportsStreamingMedia(
+      [[maybe_unused]] StreamKind kind,
+      [[maybe_unused]] const manifest::TrackId& track) const override {
+    return stream_media;
+  }
+  void OnMediaChunk(const MediaSegmentChunkData& chunk) override {
+    media_chunk_sizes.push_back(chunk.bytes.size());
+  }
+  void OnMediaSegmentEnd(const MediaSegmentEndData& segment) override {
+    sequences.push_back(segment.segment.sequence_number);
+    tracks.push_back(segment.track.Value());
+  }
   void OnEndOfStream([[maybe_unused]] StreamKind kind,
                      [[maybe_unused]] uint64_t generation) override {
     ++ends;
@@ -144,6 +156,8 @@ class ErrorSink final : public SegmentSink {
                        [[maybe_unused]] const manifest::SegmentIndexProvider&
                            provider) override {}
 
+  bool stream_media = false;
+  std::vector<size_t> media_chunk_sizes;
   std::vector<std::string> inits;
   std::vector<int64_t> sequences;
   std::vector<std::string> tracks;
@@ -281,8 +295,9 @@ class RecoveryFixture {
     env.RunUntilIdle();
   }
 
-  void Create(const RecoveryConfig& config = RecoveryConfig{}) {
-    Run([this, config] {
+  void Create(const RecoveryConfig& config = RecoveryConfig{},
+              const FetchConfig& fetch_config = FetchConfig{}) {
+    Run([this, config, fetch_config] {
       RecoveryDependencies dependencies;
       dependencies.downstream = sink;
       dependencies.runner = runner;
@@ -301,8 +316,9 @@ class RecoveryFixture {
       fetcher_dependencies.runner = runner;
       fetcher_dependencies.sink = ladder;
       fetcher_dependencies.policy = policy;
+      fetcher_dependencies.clock = &env.clock();
       auto fetcher_created =
-          SegmentFetcher::Create(std::move(fetcher_dependencies), {});
+          SegmentFetcher::Create(std::move(fetcher_dependencies), fetch_config);
       ASSERT_TRUE(fetcher_created.ok()) << fetcher_created.status();
       fetcher = *std::move(fetcher_created);
       target = std::make_unique<FetcherRecoveryTarget>(fetcher.get());

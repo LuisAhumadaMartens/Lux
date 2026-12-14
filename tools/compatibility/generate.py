@@ -8,6 +8,24 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 DATA = ROOT / "tools/compatibility/matrix.json"
 DOC = ROOT / "docs/compatibility.md"
 RELEASE = ROOT / "tools/compatibility/release-testing.json"
+WEB_RESULTS = ROOT / "tools/compatibility/web-results"
+WEB_BROWSERS = {
+    ("chromium", "darwin"): "Playwright Chromium on macOS",
+    ("chrome", "darwin"): "Google Chrome on macOS",
+    ("msedge", "darwin"): "Microsoft Edge on macOS",
+    ("firefox", "darwin"): "Playwright Firefox on macOS",
+    ("webkit", "darwin"): "Playwright WebKit on macOS",
+    ("safari", "darwin"): "Safari on macOS",
+    ("android-chrome", "android"): "Chrome on the Android emulator",
+}
+WEB_FIXTURES = {
+    "/progressive.mp4": ("H.264/AAC progressive MP4", "Progressive MP4 / fMP4"),
+    "/mse/hls-ts.m3u8": ("H.264/AAC HLS TS", "HLS (TS, fMP4/CMAF)"),
+    "/mse/hls-fmp4.m3u8": ("H.264/AAC HLS fMP4", "HLS (TS, fMP4/CMAF)"),
+    "/mse/dash.mpd": ("H.264/AAC DASH", "DASH"),
+    "/mse/matroska.mkv": ("H.264/AAC Matroska remuxed to fMP4", "Progressive WebM / MKV"),
+}
+WEB_RUNS = "https://github.com/LuisAhumadaMartens/lux/actions/runs"
 TIER_RULES = {
     "1": "Verified in CI on every change, or on a named device on a fixed cadence where CI cannot run it.",
     "2": "Verified on a reference device before each release.",
@@ -103,7 +121,53 @@ def evidence_links(keys, evidence):
     return ", ".join(f"[{evidence[key]['label']}]({evidence[key]['url']})" for key in keys)
 
 
-def render_document(data):
+def matches(value, pattern):
+    return isinstance(value, str) and re.fullmatch(pattern, value) is not None
+
+
+def load_web_evidence(directory):
+    links = {}
+    seen = set()
+    for path in sorted(directory.glob("*.json")):
+        report = load(path)
+        if not isinstance(report, dict) or type(report.get("schema")) is not int or report["schema"] != 1:
+            raise MatrixError(f"{path}: expected web result schema 1")
+        browser = report.get("browser"), report.get("platform")
+        if not all(isinstance(part, str) for part in browser) or browser not in WEB_BROWSERS:
+            raise MatrixError(f"{path}: unknown browser and platform combination")
+        if browser in seen:
+            raise MatrixError(f"{path}: duplicate result for {WEB_BROWSERS[browser]}")
+        seen.add(browser)
+        if (not matches(report.get("commit"), r"[0-9a-f]{40}")
+                or not matches(report.get("runId"), r"[1-9][0-9]*")
+                or not matches(report.get("runAttempt"), r"[1-9][0-9]*")):
+            raise MatrixError(f"{path}: expected a hosted run, attempt and tested commit")
+        fixtures = report.get("fixtures")
+        if not isinstance(fixtures, list):
+            raise MatrixError(f"{path}: expected a fixtures array")
+        statuses = {}
+        for fixture in fixtures:
+            source = fixture.get("source") if isinstance(fixture, dict) else None
+            if not isinstance(source, str) or source not in WEB_FIXTURES or source in statuses:
+                raise MatrixError(f"{path}: unknown or duplicate fixture {source!r}")
+            status = fixture.get("status")
+            if fixture.get("format") != WEB_FIXTURES[source][0] or status not in ("passed", "failed", "not-run"):
+                raise MatrixError(f"{path}: invalid format or status for {source}")
+            statuses[source] = status
+        missing = WEB_FIXTURES.keys() - statuses.keys()
+        if missing:
+            raise MatrixError(f"{path}: missing fixtures: {', '.join(sorted(missing))}")
+        version = report.get("version")
+        if (version is not None or "passed" in statuses.values()) and not matches(version, r"[0-9][A-Za-z0-9.+-]*"):
+            raise MatrixError(f"{path}: invalid browser version")
+        url = f"{WEB_RUNS}/{report['runId']}/attempts/{report['runAttempt']}"
+        for source, (label, row) in WEB_FIXTURES.items():
+            if statuses[source] == "passed":
+                links.setdefault(row, []).append(f"[{label}, {WEB_BROWSERS[browser]} {version}]({url})")
+    return {row: sorted(row_links) for row, row_links in links.items()}
+
+
+def render_document(data, web_evidence=None):
     validate(data)
     evidence = data["evidence"]
     lines = [
@@ -128,11 +192,12 @@ def render_document(data):
         out_rows = []
         for row in table["rows"]:
             cells = [row[0]]
-            for cell in row[1:]:
+            for column, cell in zip(table["columns"][1:], row[1:]):
                 if SUPPORTED.search(cell):
-                    cells.append(f"[{cell}]({evidence[table['evidence']]['url']})")
-                else:
-                    cells.append(cell)
+                    cell = f"[{cell}]({evidence[table['evidence']]['url']})"
+                    if table["title"] == "Sources and protocols" and column == "Web" and web_evidence:
+                        cell = "<br>".join([cell, *web_evidence.get(row[0], [])])
+                cells.append(cell)
             out_rows.append(cells)
         lines.extend([markdown_table(table["columns"], out_rows), ""])
         lines.extend(table.get("notes", []))
@@ -165,7 +230,7 @@ def render_release(data):
 
 def render():
     data = load()
-    return {DOC: render_document(data), RELEASE: render_release(data)}
+    return {DOC: render_document(data, load_web_evidence(WEB_RESULTS)), RELEASE: render_release(data)}
 
 
 def main(argv=None):
@@ -173,9 +238,7 @@ def main(argv=None):
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args(argv)
     try:
-        data = load()
-        outputs = {DOC: render_document(data), RELEASE: render_release(data)}
-        for path, content in outputs.items():
+        for path, content in render().items():
             if args.check:
                 if not path.is_file() or path.read_text(encoding="utf-8") != content:
                     raise MatrixError(f"stale generated file: {path.relative_to(ROOT)}")

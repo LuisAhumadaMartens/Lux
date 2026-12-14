@@ -146,6 +146,16 @@ class ClassifyChangesTest(unittest.TestCase):
                 self.compare(self.commit())
                 self.assertEqual(self.decisions()["wasm"], "true")
 
+    def test_wasm_classifier_selects_mse_seek_inputs(self):
+        for path in ("tools/site/scripts/mse-browser-fixture.mjs",
+                     "tools/site/scripts/mse-playback.browser.test.mjs",
+                     "tools/site/scripts/mse-seek-fault.browser.test.mjs",
+                     "tools/site/scripts/mse-seek-switch.browser.test.mjs",
+                     "test/fixtures/web/dash_seek/manifest.mpd"):
+            with self.subTest(path=path), mock.patch.object(
+                    classify_changes, "changed_files", return_value=[path]):
+                self.assertEqual(self.decisions()["wasm"], "true")
+
     def test_wasm_classifier_skips_unrelated_paths(self):
         for path in ("penumbra/desktop/example.cc", "umbra/README.md",
                      "penumbra/interface/README.md"):
@@ -165,7 +175,8 @@ class ClassifyChangesTest(unittest.TestCase):
 
     def test_wasm_classifier_selects_startup_report_inputs(self):
         for path in ("tools/site/scripts/wasm-startup-report.mjs",
-                     "tools/site/scripts/wasm-startup-report.test.mjs"):
+                     "tools/site/scripts/wasm-startup-report.test.mjs",
+                     "tools/site/scripts/wasm-startup-report-budgets.json"):
             with self.subTest(path=path), mock.patch.object(
                     classify_changes, "changed_files", return_value=[path]):
                 self.assertEqual(self.decisions()["wasm"], "true")
@@ -223,11 +234,12 @@ class ClassifyChangesTest(unittest.TestCase):
             "design/tokens/semantic.tokens.json", "tools/design/generate_tokens.py",
             "antumbra/generated/DesignTokens.ts", "antumbra/design_tokens/CMakeLists.txt",
             ".github/workflows/ci.yml", "tools/ci/require_ci_jobs.py",
-            "docs/reference/design-tokens.md",
+            "docs/reference/design-tokens.md", "web/lux_player_element.mjs",
         ]
         unrelated = [
             "design/README.md", "docs/guide.md", "umbra/example.cc", "CMakeLists.txt",
             "antumbra/README.md", "test/umbra/base/status_test.cc",
+            "web/lux_player_element.test.mjs", "web/lux_player_element.d.mts",
         ]
         for path in tokens:
             with self.subTest(path=path):
@@ -257,6 +269,7 @@ class ClassifyChangesTest(unittest.TestCase):
             "umbra/README.md", ".github/pull_request_template.md",
             "umbra/base/include/umbra/base/base.h",
             "penumbra/interface/include/penumbra/interface/port_types.h",
+            "web/lux.d.ts", "web/lux_ui.d.mts", "web/generated/settings.d.mts",
         ]
         other = [
             "umbra/base/base.cc",
@@ -264,7 +277,7 @@ class ClassifyChangesTest(unittest.TestCase):
             "CMakeLists.txt", "cmake/triplets/x64-linux.cmake", "vcpkg.json",
             "test/sanitizers/canary.cc", "test/build/public_header_cxx23/"
             "umbra/fixture/cxx23_only.h", "LICENSE", ".github/labels.yml",
-            "tools/errors/generate.py",
+            "tools/errors/generate.py", "web/lux.mjs", "tools/web/types/positive.ts",
         ]
         for path in site:
             with self.subTest(path=path):

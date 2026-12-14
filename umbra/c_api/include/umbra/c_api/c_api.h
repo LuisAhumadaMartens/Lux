@@ -228,6 +228,15 @@ lux_status lux_ui_poll_effect(lux_ui_handle ui, lux_ui_effect* effect,
                               char* text, size_t* text_size,
                               uint8_t* available);
 lux_status lux_ui_get_time(lux_ui_handle ui, int64_t* now_us);
+lux_status lux_ui_register_control(lux_ui_handle ui, const char* name,
+                                   size_t name_size, const char* label_key,
+                                   size_t label_key_size,
+                                   const char* icon_token,
+                                   size_t icon_token_size, uint32_t slot,
+                                   uint32_t* control_id);
+lux_status lux_ui_update_control(lux_ui_handle ui, const char* name,
+                                 size_t name_size, uint32_t visible,
+                                 uint32_t enabled, uint32_t pressed);
 lux_status lux_player_take_caption_frame(lux_handle player,
                                          lux_caption_frame* frame);
 lux_status lux_player_read_caption_frame(lux_handle player, char* json,

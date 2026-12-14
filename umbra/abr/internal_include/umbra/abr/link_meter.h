@@ -18,11 +18,18 @@ struct LinkSample {
   absl::Duration time_to_first_byte = absl::ZeroDuration();
 };
 
+struct LinkInterval {
+  absl::Duration start = absl::ZeroDuration();
+  absl::Duration end = absl::ZeroDuration();
+};
+
 struct LinkTransferTiming {
   absl::Duration request_start = absl::ZeroDuration();
   absl::Duration response_start = absl::ZeroDuration();
   absl::Duration completion = absl::ZeroDuration();
   bool cache_hit = false;
+  bool coarse_timing = false;
+  std::optional<LinkInterval> network_interval = std::nullopt;
 };
 
 class LinkMeter {
@@ -33,6 +40,7 @@ class LinkMeter {
                absl::Duration arrival);
   [[nodiscard]] std::optional<LinkSample> OnComplete(
       std::uint64_t transfer, const LinkTransferTiming& timing);
+  [[nodiscard]] std::optional<LinkSample> OnExcluded(std::uint64_t transfer);
   void OnAbandoned(std::uint64_t transfer, absl::Duration at);
   void Reset();
 
@@ -43,6 +51,7 @@ class LinkMeter {
   struct Active {
     absl::Duration busy_from = absl::ZeroDuration();
     std::uint64_t window_bytes = 0;
+    bool awaited = false;
   };
 
   struct Interval {
@@ -61,8 +70,11 @@ class LinkMeter {
 
   [[nodiscard]] absl::Duration Clip(absl::Duration at) const;
   [[nodiscard]] std::vector<Interval> OpenIntervals(absl::Duration now) const;
-  void CloseWindow(absl::Duration at, absl::Duration time_to_first_byte,
-                   std::vector<Interval> intervals);
+  void KeepBytesInsideWindow(Active& active, absl::Duration begin,
+                             absl::Duration end);
+  bool AwaitContributors();
+  void SettleAwaited();
+  void FinishWindow(bool completed_only);
   [[nodiscard]] static absl::Duration UnionLength(
       std::vector<Interval> intervals);
   void Classify(std::uint64_t transfer, bool cache_hit);
@@ -74,6 +86,8 @@ class LinkMeter {
   std::uint64_t window_bytes_ = 0;
   std::map<std::uint64_t, Active> active_;
   std::vector<Interval> finished_;
+  absl::Duration time_to_first_byte_ = absl::ZeroDuration();
+  bool awaiting_ = false;
   std::deque<ClosedWindow> closed_;
 };
 

@@ -10,6 +10,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <span>
 #include <string>
 #include <string_view>
@@ -159,6 +160,9 @@ class RoutedSource final : public pipeline::SampleSource {
   }
   [[nodiscard]] bool ClearVideoTrackSelection() override {
     return impl_->ClearVideoTrackSelection();
+  }
+  [[nodiscard]] size_t QueuedVideoContinuation() const override {
+    return impl_->QueuedVideoContinuation();
   }
   [[nodiscard]] bool RestartTrack(
       penumbra::SeekTicket ticket, uint32_t track_id,
@@ -365,19 +369,32 @@ class RoutedSource final : public pipeline::SampleSource {
         ReadManifest(detected->type);
         return;
       }
-      reader_->Release();
-      DiscoverSiblings();
+      std::shared_ptr<source::BufferedReader> shared_reader;
+      if (data_source_->Info().seekable) {
+        reader_->Release();
+        DiscoverSiblings();
+      } else {
+        shared_reader = reader_;
+      }
       auto created = pipeline::ProgressiveSource::Create(
           data_source_, runner_, redactor_,
           {.extension = resolved_.url.PathExtension(),
            .content_type = data_source_->Info().content_type},
-          {}, shared_from_this());
+          {}, shared_from_this(), std::move(shared_reader));
       if (!created.ok()) {
         Fail(created.status());
         return;
       }
       active_ = std::move(*created);
       active_->Open(sink_);
+    }
+
+    void OnFontAttachments(std::vector<penumbra::SharedBytes> fonts) override {
+      if (!closed_ && text_options_.caption_fonts != nullptr) {
+        text_options_.caption_fonts->attachments =
+            std::make_shared<const std::vector<penumbra::SharedBytes>>(
+                std::move(fonts));
+      }
     }
 
     void OnTextStreams(std::vector<penumbra::StreamInfo> streams) override {
@@ -410,7 +427,10 @@ class RoutedSource final : public pipeline::SampleSource {
       if (found == inband_tracks_.end()) {
         return;
       }
-      static_cast<void>(LoadTextTrackSample(*found->second, stream, sample));
+      TextTrackWarnings warnings;
+      static_cast<void>(
+          LoadTextTrackSample(*found->second, stream, sample, 0.0, &warnings));
+      ReportTextWarnings(*found->second, warnings);
     }
 
     void OnMetadataStream(const demux::MetadataStreamInfo& stream) override {
@@ -605,6 +625,15 @@ class RoutedSource final : public pipeline::SampleSource {
       text_tracks_->Add(track);
     }
 
+    void ReportTextWarnings(const TextTrack& track,
+                            const TextTrackWarnings& warnings) {
+      if (closed_ || sink_ == nullptr || !warnings.out_of_subset ||
+          !warned_text_tracks_.insert(track.id()).second) {
+        return;
+      }
+      sink_->OnSourceError(TextFeatureUnsupportedDetail(track));
+    }
+
     void AddSiblingTrack(const std::string& sibling,
                          const std::string& language) {
       auto track = std::make_shared<TextTrack>(
@@ -615,11 +644,15 @@ class RoutedSource final : public pipeline::SampleSource {
       text_track_loader_(
           sibling, text_options_.max_payload_bytes,
           [weak, track, fallback = text_options_.fallback_encoding,
-           auto_detect = text_options_.auto_detect_encoding](auto payload) {
+           auto_detect = text_options_.auto_detect_encoding,
+           style_blocks = text_options_.webvtt_style_blocks](auto payload) {
             if (const auto self = weak.lock();
                 self != nullptr && !self->closed_ && payload.ok()) {
+              TextTrackWarnings warnings;
               static_cast<void>(LoadTextTrackPayload(*track, *payload, fallback,
-                                                     auto_detect));
+                                                     auto_detect, 0.0,
+                                                     &warnings, style_blocks));
+              self->ReportTextWarnings(*track, warnings);
             }
           });
     }
@@ -812,7 +845,11 @@ class RoutedSource final : public pipeline::SampleSource {
         return;
       }
       pipeline::AdaptiveSourceConfig config;
-      AddManifestTextTracks(*presentation, manifest_url);
+      const std::string response_url = data_source_->Info().final_url;
+      AddManifestTextTracks(
+          *presentation, presentation->hls.has_value() && !response_url.empty()
+                             ? response_url
+                             : manifest_url);
       config.presentation =
           std::make_shared<manifest::Presentation>(std::move(*presentation));
       config.manifest_url = std::move(manifest_url);
@@ -960,7 +997,7 @@ class RoutedSource final : public pipeline::SampleSource {
         return;
       }
       if (presentation.hls.has_value()) {
-        AddHlsTextTracks(*presentation.hls);
+        AddHlsTextTracks(*presentation.hls, manifest_url);
         return;
       }
       for (const auto& period : presentation.periods) {
@@ -972,17 +1009,19 @@ class RoutedSource final : public pipeline::SampleSource {
     }
 
     void AddHlsTextTracks(
-        const manifest::HlsPresentationExtension& hls_presentation) {
+        const manifest::HlsPresentationExtension& hls_presentation,
+        std::string_view manifest_url) {
       for (const manifest::HlsRendition& rendition :
            hls_presentation.renditions) {
         if (rendition.type == manifest::RenditionType::kSubtitles ||
             rendition.type == manifest::RenditionType::kClosedCaptions) {
-          AddHlsTextTrack(rendition);
+          AddHlsTextTrack(rendition, manifest_url);
         }
       }
     }
 
-    void AddHlsTextTrack(const manifest::HlsRendition& rendition) {
+    void AddHlsTextTrack(const manifest::HlsRendition& rendition,
+                         std::string_view manifest_url) {
       const TextTrackMetadata metadata = MetadataForHlsTextRendition(rendition);
       auto track = std::make_shared<TextTrack>(
           metadata.kind, metadata.label, metadata.language,
@@ -991,8 +1030,11 @@ class RoutedSource final : public pipeline::SampleSource {
       RegisterHlsCaptionService(rendition, track);
       if (text_track_loader_ != nullptr &&
           rendition.type == manifest::RenditionType::kSubtitles &&
-          rendition.uri.has_value()) {
-        LoadHlsTextRendition(*rendition.uri, track);
+          rendition.uri.has_value() && !rendition.uri->empty()) {
+        const auto url = source::ResolveReference(manifest_url, *rendition.uri);
+        if (url.ok()) {
+          LoadHlsTextRendition(url->ToString(), track);
+        }
       }
     }
 
@@ -1215,9 +1257,12 @@ class RoutedSource final : public pipeline::SampleSource {
                                        timing);
               return;
             }
+            TextTrackWarnings warnings;
             static_cast<void>(LoadTextTrackPayload(
                 *track, *payload, self->text_options_.fallback_encoding,
-                self->text_options_.auto_detect_encoding, start));
+                self->text_options_.auto_detect_encoding, start, &warnings,
+                self->text_options_.webvtt_style_blocks));
+            self->ReportTextWarnings(*track, warnings);
           });
     }
 
@@ -1286,6 +1331,10 @@ class RoutedSource final : public pipeline::SampleSource {
 
     bool ClearVideoTrackSelection() const {
       return active_ != nullptr && active_->ClearVideoTrackSelection();
+    }
+
+    size_t QueuedVideoContinuation() const {
+      return active_ == nullptr ? 0 : active_->QueuedVideoContinuation();
     }
 
     bool RestartTrack(penumbra::SeekTicket ticket, uint32_t track_id,
@@ -1438,6 +1487,7 @@ class RoutedSource final : public pipeline::SampleSource {
     std::unique_ptr<source::SourceTypeDetector> detector_;
     std::unique_ptr<pipeline::SampleSource> active_;
     std::map<uint32_t, std::shared_ptr<TextTrack>> inband_tracks_;
+    std::set<std::string> warned_text_tracks_;
     std::map<uint32_t, std::string> source_languages_;
     std::map<uint32_t, uint32_t> caption_streams_;
     std::map<uint32_t, std::unique_ptr<text::CeaDecoder>> caption_decoders_;

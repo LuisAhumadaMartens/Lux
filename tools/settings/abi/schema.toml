@@ -82,6 +82,17 @@ values = [
 ]
 
 [[enums]]
+name = "LuxCanPlayType"
+c_prefix = "LUX_CAN_PLAY_TYPE_"
+c_type = ""
+swift_type = "UInt32"
+values = [
+  { name = "None", c_name = "NONE", value = 0 },
+  { name = "Maybe", c_name = "MAYBE", value = 1 },
+  { name = "Probably", c_name = "PROBABLY", value = 2 },
+]
+
+[[enums]]
 name = "LuxTimeRangeKind"
 c_prefix = "LUX_TIME_RANGES_"
 c_type = ""
@@ -171,6 +182,28 @@ values = [
   { name = "Down", c_name = "DOWN", value = 1 },
   { name = "Left", c_name = "LEFT", value = 2 },
   { name = "Right", c_name = "RIGHT", value = 3 },
+]
+
+[[enums]]
+name = "LuxUiSlot"
+c_prefix = "LUX_UI_SLOT_"
+c_type = ""
+swift_type = "UInt32"
+values = [
+  { name = "Progress", c_name = "PROGRESS", value = 0 },
+  { name = "Leading", c_name = "LEADING", value = 1 },
+  { name = "Trailing", c_name = "TRAILING", value = 2 },
+]
+
+[[enums]]
+name = "LuxUiTriState"
+c_prefix = "LUX_UI_TRISTATE_"
+c_type = ""
+swift_type = "UInt32"
+values = [
+  { name = "Off", c_name = "OFF", value = 0 },
+  { name = "On", c_name = "ON", value = 1 },
+  { name = "Unchanged", c_name = "UNCHANGED", value = 2 },
 ]
 
 [[enums]]

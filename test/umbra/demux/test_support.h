@@ -9,12 +9,17 @@
 #include "absl/status/status.h"
 #include "mp4_builder.h"
 #include "penumbra/interface/encoded_sample.h"
+#include "umbra/codec/pssh.h"
 #include "umbra/demux/demuxer.h"
 
 namespace umbra::demux::test {
 
 class RecordingOutput final : public DemuxerOutput {
  public:
+  void OnFontAttachments(
+      const std::vector<penumbra::SharedBytes>& fonts) override;
+  void OnProtectionSystemHeaders(
+      const std::vector<codec::ProtectionSystemHeader>& headers) override;
   void OnStreams(std::vector<penumbra::StreamInfo> declared) override;
   void OnMetadataStream(const MetadataStreamInfo& stream) override;
   void OnSeekMap(std::shared_ptr<const SeekMap> map) override;
@@ -26,11 +31,14 @@ class RecordingOutput final : public DemuxerOutput {
       uint32_t track_id) const;
 
   std::vector<penumbra::StreamInfo> streams;
+  std::vector<penumbra::SharedBytes> font_attachments;
+  std::vector<size_t> font_announcement_sample_counts;
   size_t stream_announcements = 0;
   std::vector<MetadataStreamInfo> metadata_streams;
   std::vector<TimedMetadataItem> items;
   std::vector<ProducerReferenceTime> references;
   std::vector<penumbra::EncodedSample> samples;
+  std::vector<codec::ProtectionSystemHeader> protection_headers;
   std::shared_ptr<const SeekMap> seek_map;
   size_t seek_map_count = 0;
 };

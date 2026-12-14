@@ -48,8 +48,8 @@ A hardware decoder emits a `DecodedVideoFrame` with `PixelFormat::kOpaque`. Its 
 | `kCoreVideoPixelBuffer` | A retained `CVPixelBuffer` backed by an `IOSurface` | the Metal presenter |
 | `kDrmPrime` | DRM PRIME layers exported from a VA-API surface | a future Vulkan presenter |
 
-A handle states its `SurfaceLayout`: the plane format (`kNv12`, `kP010` or `kI420`) and the size in pixels. It may
-also be mappable. `Map()` returns the planes as read-only system memory and a keep-alive; the memory stays valid
+A handle states its `SurfaceLayout`: the plane format (`kNv12`, `kP010`, `kI420` or `kI010`) and the size in pixels.
+It may also be mappable. `Map()` returns the planes as read-only system memory and a keep-alive; the memory stays valid
 until the keep-alive is released.
 
 ### The Core Video handle
@@ -209,7 +209,7 @@ call `FitVideoInTarget` for the video rectangle, so the letterbox, bounds and sc
 | Part | Behaviour |
 |------|-----------|
 | Target | An RGBA8 `MTLTexture` of `offscreen_logical_size` times the pixel density, replaced by `ResizeOffscreen` after the queue has drained. `ReadbackTarget` blits it into a shared buffer and returns the same `RgbaImage` as `GpuPresenter`. |
-| CPU frames | I420, NV12 and P010, one texture per plane in the formats `plane_layout.h` describes, filled with `replaceRegion` straight from the frame's stride. No row is repacked. |
+| CPU frames | I420, NV12, P010 and I010. The presenter uses one texture per plane and calls `replaceRegion` with the frame's stride. It uploads each row without repacking. |
 | Plane sets | A set of plane textures is free when only the presenter holds it. A present takes a free set, or creates one up to three, or waits for a command buffer to finish. A command buffer that samples a set holds it until its completion handler runs, so a texture is never rewritten while the GPU can still read it. A change of format or size waits for the queue to drain, then drops the old sets. |
 | Opaque frames | Two kinds are imported: `kTexturePlanes`, created by `CreateTestSurface`, and `kCoreVideoPixelBuffer` ([below](#core-video-import-in-the-metal-presenter)). A surface from another presenter is refused as `kInvalidArgument`; any other kind is refused as `kUnimplemented`. The frame's storage is released by the completion handler of the last command buffer that sampled it. |
 | Frames in flight | A present waits until fewer than three command buffers are in flight. A hardware frame therefore stays bound for at most three refreshes after it was replaced, however fast the caller presents. |
@@ -242,7 +242,7 @@ On macOS 14 and later the window presenter creates a `CAMetalDisplayLink` on its
 | Record | The `PresentRecord` of a refresh carries the deadline. |
 | Feedback | Each presented drawable gets a presented handler, which runs on a Metal thread and only calls `PresentFeedbackQueue::Presented` or `Discarded` (zero presented time). The window thread takes the ready entries at the start of the next update. `MetalPresenter::FeedbackCounters` exposes the queue's counters. |
 | Hidden windows | The system can still deliver occasional updates for a covered window. The desktop window checks SDL visibility flags and, on macOS, the native window's occlusion state before presenting. |
-| Rate matching | `PlanDisplayRateMatch` runs with the rates the window's screen can follow: when the screen's refresh interval range is variable, the candidates from 48 Hz up that fall inside it; otherwise none. `PresenterCapabilities::variable_refresh` reports whether the screen has that range. A request sets the link's `preferredFrameRateRange` to the exact rate, and `PresenterCapabilities::rate_match_effective` becomes true once eight consecutive updates average within 3 % of the requested interval. Candidates start at 48 Hz so that the UI animates smoothly; a 24 fps clip therefore asks for 48, 72, 96 or 120 Hz, as the screen allows, and a screen without variable refresh reports why it cannot follow. |
+| Rate matching | `PlanDisplayRateMatch` runs with the rates the window's screen can follow: when the screen's refresh interval range is variable, the candidates from 48 Hz up that fall inside it; otherwise none. `PresenterCapabilities::variable_refresh` reports whether the screen has that range. A request sets the link's `preferredFrameRateRange` to the exact rate, and `PresenterCapabilities::rate_match_effective` becomes true once eight consecutive updates average within 3 % of the requested interval. Candidates start at 48 Hz so that the UI animates smoothly; a 24 fps clip therefore asks for 48, 72, 96 or 120 Hz, as the screen allows, and a screen without variable refresh reports why it cannot follow. The content rate arrives with `SetContentFrameRate` and the policy with `SetDisplayRateMatch`, both from the video sink ([display settings](port-contract.md#display-settings)); each call plans again at once, so turning `playback.display.rate_match` to `off` returns the link to its default range without a reload. |
 
 The desktop window (`antumbra/desktop_ui/desktop_window.cc`) follows `Capabilities().refresh_drive`. With `kBlockingPresent` it presents from `RenderFrame`, as before. With `kDisplayLink` it installs an observer and presents from `OnRefreshDue`:
 
@@ -308,6 +308,23 @@ and 1 of the decoded buffer's `IOSurface`. It also checks that each present reco
 time and a non-empty video rectangle, and that display feedback includes a real display time for at least one
 submitted drawable. The test records the frame size, the imported and displayed frame counts, and the median
 duration of the present call.
+
+`HevcMainSurfacesReachTheDisplay` and `HevcMain10SurfacesReachTheDisplay` apply the same window checks to
+the repository's HEVC fixtures. Main must produce NV12 and Main 10 must produce P010. `Av1MainSurfacesReachTheDisplay`
+checks the 8-bit AV1 Main fixture and requires NV12. `Av1Main10SurfacesReachTheDisplay` checks the 10-bit AV1 Main
+fixture and requires P010. A VideoToolbox capability probe gates these tests. They require the Metal presenter to
+import every decoded frame and check that both textures share the decoder's surface.
+The test executable queries [the hardware decoder property][videotoolbox-hardware-property] on each decompression
+session created during decode. It requires at least one observed session and a true value from every session.
+The HEVC and AV1 fixtures each used one hardware session on an Apple M5 Max with macOS 27.2. The Metal presenter
+imported all 24 frames per fixture.
+
+The offscreen Metal comparison also verifies hardware session use and checks both imported textures against the
+original decoder surface before comparing each rendered frame with the software decode. Headless `lux-cli` runs
+the same H.264, HEVC and AV1 fixtures, including the two 10-bit clips, and verifies that the chosen hardware
+decoder completes playback through the mapped surface path.
+
+[videotoolbox-hardware-property]: https://developer.apple.com/documentation/videotoolbox/kvtdecompressionpropertykey_usinghardwareacceleratedvideodecoder
 
 `LUX_DECODE_SPIKE_FIXTURE` accepts the absolute path of an H.264 file, so the same test runs on larger clips. These
 figures come from a debug build on an Apple M5 Max under macOS 27.2, with other builds sharing the machine. The

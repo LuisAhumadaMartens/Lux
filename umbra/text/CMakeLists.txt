@@ -22,19 +22,37 @@ lux_disable_exceptions(umbra_caption_preferences)
 install(TARGETS umbra_caption_preferences EXPORT LuxTargets
   ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
 
-add_library(umbra_text STATIC layout.cc ttml_parser.cc)
+add_library(umbra_text_analysis STATIC layout.cc)
+add_library(umbra::text_analysis ALIAS umbra_text_analysis)
+set_target_properties(umbra_text_analysis PROPERTIES
+  EXPORT_NAME "umbra::text_analysis")
+target_include_directories(umbra_text_analysis PUBLIC
+  "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/internal_include>")
+target_link_libraries(umbra_text_analysis PRIVATE
+  SheenBidi::SheenBidi
+  libunibreak::libunibreak)
+lux_target_options(umbra_text_analysis)
+lux_disable_exceptions(umbra_text_analysis)
+install(TARGETS umbra_text_analysis EXPORT LuxTargets
+  ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
+
+if(CMAKE_SYSTEM_NAME STREQUAL "Emscripten")
+  set(_lux_png_sources png_default_none.cc)
+else()
+  set(_lux_png_sources png_decoder.cc png_default_native.cc)
+endif()
+add_library(umbra_text STATIC ${_lux_png_sources} ttml_parser.cc)
 add_library(umbra::text ALIAS umbra_text)
 target_include_directories(umbra_text PUBLIC
   "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/internal_include>")
 target_link_libraries(umbra_text PUBLIC
+  umbra::text_analysis
   umbra::caption_layout
   umbra::player
   umbra::settings
   penumbra::interface
   PRIVATE
   umbra::caption_preferences
-  umbra::base
-  SheenBidi::SheenBidi
-  libunibreak::libunibreak)
+  umbra::base)
 lux_target_options(umbra_text)
 lux_disable_exceptions(umbra_text)

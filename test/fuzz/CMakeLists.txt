@@ -1,7 +1,7 @@
 lux_add_fuzz_target(
   NAME ass_parser_fuzzer
   SOURCES ass_parser_fuzzer/ass_parser_fuzzer.cc
-  CORPUS ass_parser_fuzzer/corpus
+  CORPUS ass_parser_fuzzer/corpus ass_parser_fuzzer/regressions
   DICT ass_parser_fuzzer/ass_parser_fuzzer.dict
   LIBRARIES umbra::player)
 
@@ -11,6 +11,12 @@ lux_add_fuzz_target(
   CORPUS byte_reader_fuzzer/corpus byte_reader_fuzzer/regressions
   DICT byte_reader_fuzzer/byte_reader_fuzzer.dict
   LIBRARIES umbra::base)
+
+lux_add_fuzz_target(
+  NAME clear_key_fuzzer
+  SOURCES clear_key_fuzzer/clear_key_fuzzer.cc
+  CORPUS clear_key_fuzzer/corpus
+  LIBRARIES umbra::drm_license)
 
 lux_add_fuzz_target(
   NAME codec_config_fuzzer
@@ -28,6 +34,14 @@ if(TARGET lux_cli_scenario)
     LIBRARIES lux_cli_scenario)
 endif()
 
+if(TARGET lux::desktop_ui)
+  lux_add_fuzz_target(
+    NAME caption_font_fuzzer
+    SOURCES caption_font_fuzzer/caption_font_fuzzer.cc
+    CORPUS caption_font_fuzzer/corpus
+    LIBRARIES lux::desktop_ui)
+endif()
+
 if(TARGET penumbra::desktop_http_range)
   lux_add_fuzz_target(
     NAME http_content_range_fuzzer
@@ -42,6 +56,14 @@ if(LUX_FUZZING)
     SOURCES ffmpeg_decoder_fuzzer/ffmpeg_decoder_fuzzer.cc
     CORPUS ffmpeg_decoder_fuzzer/corpus
     LIBRARIES penumbra_ffmpeg_fuzz_decode)
+endif()
+
+if(TARGET penumbra::desktop_udp)
+  lux_add_fuzz_target(
+    NAME udp_rtp_fuzzer
+    SOURCES udp_rtp_fuzzer/udp_rtp_fuzzer.cc
+    CORPUS udp_rtp_fuzzer/corpus
+    LIBRARIES penumbra::desktop_udp)
 endif()
 
 lux_add_fuzz_target(
@@ -64,6 +86,30 @@ lux_add_fuzz_target(
   LIBRARIES umbra::base absl::cord)
 
 lux_add_fuzz_target(
+  NAME rtp_packet_fuzzer
+  SOURCES rtp_packet_fuzzer/rtp_packet_fuzzer.cc
+  CORPUS rtp_packet_fuzzer/corpus
+  LIBRARIES penumbra::protocol)
+
+lux_add_fuzz_target(
+  NAME rtmp_stream_fuzzer
+  SOURCES rtmp_stream_fuzzer/rtmp_stream_fuzzer.cc
+  CORPUS rtmp_stream_fuzzer/corpus rtmp_stream_fuzzer/regressions
+  LIBRARIES penumbra::protocol)
+
+lux_add_fuzz_target(
+  NAME rtp_depacketiser_fuzzer
+  SOURCES rtp_depacketiser_fuzzer/rtp_depacketiser_fuzzer.cc
+  CORPUS rtp_depacketiser_fuzzer/corpus
+  LIBRARIES penumbra::protocol)
+
+lux_add_fuzz_target(
+  NAME rtsp_message_fuzzer
+  SOURCES rtsp_message_fuzzer/rtsp_message_fuzzer.cc
+  CORPUS rtsp_message_fuzzer/corpus
+  LIBRARIES penumbra::protocol)
+
+lux_add_fuzz_target(
   NAME steering_manifest_fuzzer
   SOURCES steering_manifest_fuzzer/steering_manifest_fuzzer.cc
   CORPUS steering_manifest_fuzzer/corpus
@@ -80,6 +126,13 @@ lux_add_fuzz_target(
   NAME packed_audio_demuxer_fuzzer
   SOURCES packed_audio_demuxer_fuzzer/packed_audio_demuxer_fuzzer.cc
   CORPUS packed_audio_demuxer_fuzzer/corpus
+  LIBRARIES umbra::demux)
+
+lux_add_fuzz_target(
+  NAME flv_demuxer_fuzzer
+  SOURCES flv_demuxer_fuzzer/flv_demuxer_fuzzer.cc
+  CORPUS flv_demuxer_fuzzer/corpus
+  DICT flv_demuxer_fuzzer/flv_demuxer_fuzzer.dict
   LIBRARIES umbra::demux)
 
 lux_add_fuzz_target(
@@ -133,6 +186,19 @@ target_include_directories(dash_mpd_fuzzer_replay PRIVATE
   "${PROJECT_SOURCE_DIR}/umbra/manifest/internal_include")
 if(LUX_FUZZING)
   target_include_directories(dash_mpd_fuzzer PRIVATE
+    "${PROJECT_SOURCE_DIR}/umbra/manifest/internal_include")
+endif()
+
+lux_add_fuzz_target(
+  NAME scte35_fuzzer
+  SOURCES scte35_fuzzer/scte35_fuzzer.cc
+  CORPUS scte35_fuzzer/corpus
+  DICT scte35_fuzzer/scte35_fuzzer.dict
+  LIBRARIES umbra::manifest)
+target_include_directories(scte35_fuzzer_replay PRIVATE
+  "${PROJECT_SOURCE_DIR}/umbra/manifest/internal_include")
+if(LUX_FUZZING)
+  target_include_directories(scte35_fuzzer PRIVATE
     "${PROJECT_SOURCE_DIR}/umbra/manifest/internal_include")
 endif()
 
@@ -212,6 +278,12 @@ lux_add_fuzz_target(
   LIBRARIES umbra::manifest)
 
 lux_add_fuzz_target(
+  NAME hls_delta_playlist_fuzzer
+  SOURCES hls_delta_playlist_fuzzer/hls_delta_playlist_fuzzer.cc
+  CORPUS hls_delta_playlist_fuzzer/corpus
+  LIBRARIES umbra::manifest)
+
+lux_add_fuzz_target(
   NAME hls_playlist_update_fuzzer
   SOURCES hls_playlist_update_fuzzer/hls_playlist_update_fuzzer.cc
   CORPUS hls_playlist_update_fuzzer/corpus
@@ -227,6 +299,19 @@ target_include_directories(vast_parser_fuzzer_replay PRIVATE
   "${PROJECT_SOURCE_DIR}/umbra/ads/internal_include")
 if(LUX_FUZZING)
   target_include_directories(vast_parser_fuzzer PRIVATE
+    "${PROJECT_SOURCE_DIR}/umbra/ads/internal_include")
+endif()
+
+lux_add_fuzz_target(
+  NAME interstitial_asset_list_fuzzer
+  SOURCES interstitial_asset_list_fuzzer/interstitial_asset_list_fuzzer.cc
+  CORPUS interstitial_asset_list_fuzzer/corpus
+  DICT interstitial_asset_list_fuzzer/interstitial_asset_list_fuzzer.dict
+  LIBRARIES umbra::ads umbra::manifest umbra::settings)
+target_include_directories(interstitial_asset_list_fuzzer_replay PRIVATE
+  "${PROJECT_SOURCE_DIR}/umbra/ads/internal_include")
+if(LUX_FUZZING)
+  target_include_directories(interstitial_asset_list_fuzzer PRIVATE
     "${PROJECT_SOURCE_DIR}/umbra/ads/internal_include")
 endif()
 
@@ -276,6 +361,13 @@ lux_add_fuzz_target(
   CORPUS cmsd_parser_fuzzer/corpus
   DICT cmsd_parser_fuzzer/cmsd_parser_fuzzer.dict
   LIBRARIES umbra::source)
+
+lux_add_fuzz_target(
+  NAME png_decoder_fuzzer
+  SOURCES png_decoder_fuzzer/png_decoder_fuzzer.cc
+  CORPUS png_decoder_fuzzer/corpus
+  DICT png_decoder_fuzzer/png_decoder_fuzzer.dict
+  LIBRARIES umbra::text)
 
 lux_add_fuzz_target(
   NAME ttml_parser_fuzzer

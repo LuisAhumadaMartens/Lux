@@ -11,6 +11,8 @@ import {
   LuxUiLayout,
   LuxUiPresentation,
   LuxUiSection,
+  LuxUiSlot,
+  LuxUiTriState,
   luxUiSectionNames
 } from "./lux_ui.mjs";
 import { sectionSchemas, validateSection } from "./lux_ui_schema.mjs";
@@ -230,6 +232,28 @@ function createModule({ withUi = true } = {}) {
     this.HEAPU32[(effect >>> 2) + 5] = front.enabled;
     return 0;
   };
+  module._lux_ui_register_control = function (ui, name, nameSize, label, labelSize, icon, iconSize, slot, controlId) {
+    if (!this.uis.has(ui)) return 2;
+    const control = {
+      name: this.UTF8ToString(name, nameSize),
+      labelKey: this.UTF8ToString(label, labelSize),
+      iconToken: this.UTF8ToString(icon, iconSize),
+      slot
+    };
+    this.controls ??= [];
+    if (control.name === "" || slot > 2 || this.controls.some((entry) => entry.name === control.name)) return 1;
+    this.controls.push(control);
+    this.log.push({ register: control });
+    this.HEAPU32[controlId >>> 2] = 63 + this.controls.length;
+    return 0;
+  };
+  module._lux_ui_update_control = function (ui, name, nameSize, visible, enabled, pressed) {
+    if (!this.uis.has(ui)) return 2;
+    const text = this.UTF8ToString(name, nameSize);
+    if (!(this.controls ?? []).some((entry) => entry.name === text)) return 1;
+    this.log.push({ update: { name: text, visible, enabled, pressed } });
+    return 0;
+  };
   module._lux_ui_get_time = function (ui, output) {
     if (!this.uis.has(ui)) return 2;
     this.HEAPU64[output >>> 3] = BigInt.asUintN(64, this.now);
@@ -298,6 +322,8 @@ test("the constant tables equal the C ABI", () => {
     ["LUX_UI_SECTION_", LuxUiSection],
     ["LUX_UI_PRESENTATION_", LuxUiPresentation],
     ["LUX_UI_DIRECTION_", LuxUiDirection],
+    ["LUX_UI_SLOT_", LuxUiSlot],
+    ["LUX_UI_TRISTATE_", LuxUiTriState],
     ["LUX_UI_EFFECT_", LuxUiEffect],
     ["LUX_UI_INTENT_", LuxUiIntent]
   ];
@@ -457,6 +483,57 @@ test("the platform's presentation changes are reported by name or number", () =>
   assert.throws(() => ui.notifyPresentation("windowed"), TypeError);
   assert.throws(() => ui.notifyPresentation(3), TypeError);
   teardown(context);
+});
+
+test("a custom control is registered with its texts and slot and returns its control id", () => {
+  const context = setup();
+  const { module, ui } = context;
+  assert.equal(ui.registerControl({ name: "share", labelKey: "control.share", iconToken: "icon.share" }), 64);
+  assert.equal(ui.registerControl({ name: "chapitre é", slot: "leading" }), 65);
+  assert.equal(ui.registerControl({ name: "cast", slot: LuxUiSlot.PROGRESS }), 66);
+  assert.deepEqual(module.log, [
+    { register: { name: "share", labelKey: "control.share", iconToken: "icon.share", slot: LuxUiSlot.TRAILING } },
+    { register: { name: "chapitre é", labelKey: "", iconToken: "", slot: LuxUiSlot.LEADING } },
+    { register: { name: "cast", labelKey: "", iconToken: "", slot: LuxUiSlot.PROGRESS } }
+  ]);
+  assert.throws(() => ui.registerControl({ name: "share" }), (error) => error instanceof LuxBindingError && error.status === 1);
+  assert.throws(() => ui.registerControl({ name: "other", slot: "middle" }), TypeError);
+  assert.throws(() => ui.registerControl({ labelKey: "control.share" }), TypeError);
+  assert.throws(() => ui.registerControl(null), TypeError);
+  assert.equal(module.log.length, 3);
+  teardown(context);
+});
+
+test("a control update sends only the fields it sets and delivers effects", () => {
+  const context = setup();
+  const { module, ui } = context;
+  ui.registerControl({ name: "share" });
+  module.log.length = 0;
+  module.effects.push({ kind: LuxUiEffect.CUSTOM_ACTION, presentation: 0, enabled: 0, text: "share" });
+  const names = [];
+  ui.addEventListener("effect", (event) => names.push(event.detail.text));
+  ui.updateControl("share", { visible: false, pressed: true });
+  ui.updateControl("share");
+  assert.deepEqual(module.log, [
+    { update: { name: "share", visible: LuxUiTriState.OFF, enabled: LuxUiTriState.UNCHANGED, pressed: LuxUiTriState.ON } },
+    { update: { name: "share", visible: LuxUiTriState.UNCHANGED, enabled: LuxUiTriState.UNCHANGED, pressed: LuxUiTriState.UNCHANGED } }
+  ]);
+  assert.deepEqual(names, ["share"]);
+  assert.throws(() => ui.updateControl("missing", { visible: true }), (error) => error instanceof LuxBindingError && error.status === 1);
+  assert.throws(() => ui.updateControl("share", { enabled: "no" }), TypeError);
+  assert.throws(() => ui.updateControl(7), TypeError);
+  teardown(context);
+});
+
+test("custom controls report a module built without them", () => {
+  const module = createModule();
+  delete module._lux_ui_register_control;
+  delete module._lux_ui_update_control;
+  const player = LuxPlayer.create(module);
+  const ui = LuxUi.create(player, { requestFrame: null });
+  assert.throws(() => ui.registerControl({ name: "share" }), (error) => error instanceof LuxBindingError && error.status === 3);
+  assert.throws(() => ui.updateControl("share"), (error) => error instanceof LuxBindingError && error.status === 3);
+  teardown({ player, ui });
 });
 
 test("the first frame marks all six sections and carries the machine clock", () => {

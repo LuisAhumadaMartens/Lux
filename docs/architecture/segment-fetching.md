@@ -408,12 +408,49 @@ over four seconds, not four samples that each read a quarter of the link. A canc
 appear in the next sample. A cache hit's bytes appear in none. A completion that leaves the window below the minimum
 gives no sample, and its bytes join the next one. An index or playlist request gives none.
 
+### Encoder-paced responses
+
+A chunked CMAF segment or a preload-hinted LL-HLS part arrives at the pace of the encoder. Its wall time then includes
+the time spent waiting for the encoder, so the busy time of the link meter measures the encoder bitrate. The fetcher
+therefore records the arrival time of each body chunk of a media request (at most 4096 chunks, after which the
+request is measured as a whole) and, depending on `abr.ll.estimator`, measures the response with
+`MeasureActiveTransfer` instead of the link meter:
+
+| `abr.ll.estimator` | Media response |
+|--------------------|----------------|
+| `request` | Always measured by the link meter. |
+| `auto` | Measured as bursts when two chunks of the response arrived more than `abr.ll.burst_gap_ms` apart, otherwise by the link meter. |
+| `chunk_burst` | Always measured as bursts. |
+
+A burst is a run of chunks that each arrive within `abr.ll.burst_gap_ms` of the one before. The first chunk of a burst
+is not counted, and a burst that carries fewer than `abr.ll.min_burst_bytes` is ignored. The sample reports the bytes
+and the time between chunks of the qualifying bursts, and a time to first byte of zero, because the time to first byte of
+a blocking request includes the hold of the server. A response without a qualifying burst gives no sample. The
+transfer leaves the link meter through `LinkMeter::OnExcluded`, so its bytes and its idle time appear in no link
+sample. A response with coarse timing, whose chunk times say nothing about the network, is always measured by the
+link meter.
+
+The burst estimate is only as good as its bursts. A response whose chunks arrive closer together than the gap, such
+as a link saturated by the stream itself, is one burst and measures the link correctly. An encoder that emits chunks
+closer together than the gap cannot be told from a slow link. A burst must carry more than the first chunk, so
+`abr.ll.min_burst_bytes` has to stay below the size of one encoder chunk.
+
 `ResponseHints` carries the CMSD values of a completed media response ([CMSD hints](#cmsd-hints)) and is
 reported whether or not the completion produced a sample.
 Timing for ABR follows [ADR-0026](../adr/0026-network-stack-and-http-transport.md),
 [ADR-0033](../adr/0033-abr-algorithm-and-bandwidth-estimation.md) and
 [ADR-0056](../adr/0056-measure-the-link-calibrate-the-policy-and-let-one-window-own-forward-depth.md). The adaptive
 source adds each sample to its bandwidth estimator whatever the stream kind and request class.
+
+## Idle-read timeout
+
+The port contract leaves the idle-read timeout to Umbra, so the fetcher runs one timer per request on its own clock.
+A request starts with `connect_timeout + read_timeout` to receive its response head, and every head or body chunk
+moves the deadline to `read_timeout` from that moment. When the deadline passes, the fetcher cancels the request and
+fails it with `DeadlineExceeded`, carrying the URL, the request class and the HTTP status when the head arrived. The
+recovery ladder then retries it like any other timeout, so a server that answers and then goes silent ends in a
+retry or a typed `LUX-1003` and never in a stalled stream. The adaptive source maps `network.http.connect_timeout_ms`
+and `network.http.read_timeout_ms` onto `FetchConfig`, and a fetcher created without a clock runs no timer.
 
 ## Tests
 

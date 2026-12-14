@@ -80,20 +80,24 @@ inline GoldenComparison CompareGolden(
 }
 
 inline void ExpectGolden(const std::string& name,
-                         const penumbra::desktop::RgbaImage& actual) {
+                         const penumbra::desktop::RgbaImage& actual,
+                         const std::string& artefact_suffix = {}) {
   const std::string golden_path =
       std::string(LUX_UI_GOLDEN_DIR) + "/" + name + ".png";
+  const std::string artefact_name = name + artefact_suffix;
   const char* update = SDL_getenv("LUX_UI_GOLDEN_UPDATE");
-  if (update != nullptr && std::string(update) == "1") {
+  if (artefact_suffix.empty() && update != nullptr &&
+      std::string(update) == "1") {
     ASSERT_TRUE(WriteFile(golden_path, ToPng(actual)));
     return;
   }
   if (!ReadFile(golden_path).has_value()) {
-    WriteFile(ActualPath(name), ToPng(actual));
+    WriteFile(ActualPath(artefact_name), ToPng(actual));
     FAIL() << "Missing golden " << golden_path << "; review "
-           << ActualPath(name) << " and commit it with LUX_UI_GOLDEN_UPDATE=1";
+           << ActualPath(artefact_name)
+           << " and commit it with LUX_UI_GOLDEN_UPDATE=1";
   }
-  const GoldenComparison outcome = CompareGolden(name, actual, name);
+  const GoldenComparison outcome = CompareGolden(name, actual, artefact_name);
   ASSERT_TRUE(outcome.loaded)
       << "Unreadable or differently sized " << golden_path;
   EXPECT_TRUE(outcome.within)

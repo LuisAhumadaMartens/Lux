@@ -54,14 +54,16 @@ web port registers only `http` and `https`.
    that points to the credential callback.
 3. Find the scheme's provider. A scheme without one fails with `NetworkSchemeUnsupported` (1004), whose message
    and context name the scheme and the platform (`ResolveOptions::platform`), for example
-   `rtmp://` on desktop before #231 registers a provider.
+   `rtsp://` on desktop before #232 registers a provider.
 4. Reject SubRip. `srt://` always selects the SRT provider. A `.srt` path over `http`, `https` or `file`
    is a SubRip subtitle file, valid only as a text track (#134), and fails with `SourceTypeUnsupported` (3002)
    and a message that points to text tracks. An explicit type hint skips this check, because an explicit
    type is authoritative.
+5. Extract protocol options (`srt://` only, see [SRT URL options](#srt-url-options)). A parameter that cannot
+   become a valid setting fails with `SettingsInvalid` before any provider opens a connection.
 
 The result, `ResolvedSource`, carries the stripped URL, the provider kind (`ByteStream` or `ElementaryStream`),
-the provider, the credential and the explicit type. `ParseTypeHint` converts the `source.type_hint` setting
+the provider, the credential, the per-source options and the explicit type. `ParseTypeHint` converts the `source.type_hint` setting
 (empty or `auto` to detect, otherwise a type name). All three new codes map to `MEDIA_ERR_SRC_NOT_SUPPORTED` (4) and carry an ADR-0018
 `ErrorDetail` that the redactor has already processed.
 
@@ -69,6 +71,35 @@ the provider, the credential and the explicit type. `ParseTypeHint` converts the
 `CredentialChallenge` (origin, authentication scheme, realm) and answers asynchronously with an optional
 credential. Credentials live in memory only. The HTTP byte stream answers `401` challenges through it
 ([HTTP sources](#http-sources)); RTSP challenges belong to #232.
+
+## SRT URL options
+
+An `srt://` URL may carry libsrt's query parameters, as ADR-0027 requires. The resolver reads them only for the
+`srt` scheme. The query of an `http`, `https`, `file`, `rtsp` or `udp` URL belongs to the server and is never
+interpreted.
+
+| Parameter | Setting | Notes |
+|-----------|---------|-------|
+| `mode` | `network.srt.mode` | `caller`, `listener` or `rendezvous`. |
+| `latency`, `rcvlatency` | `network.srt.latency_ms` | Milliseconds, never microseconds: `latency=120000` is 120,000 ms and fails the range check. |
+| `conntimeo` | `network.srt.connect_timeout_ms` | Milliseconds. |
+| `pbkeylen` | `network.srt.pbkeylen` | `0`, `16`, `24` or `32`. |
+| `streamid` | `network.srt.streamid` | Percent-decoded; the value is redacted in every error. |
+| `passphrase` | credential | 10 to 79 bytes; never a setting. |
+
+Each value is parsed and range-checked by the settings parser, exactly as a per-source override would be, so the
+error names the setting and the allowed values. Other rules:
+
+- A parameter that is not in the table (`peerlatency`, for example), a parameter without a value and a parameter
+  given twice are errors. `latency` and `rcvlatency` name one key, so they may repeat only with equal values.
+- The passphrase moves into the `SourceCredential` for the stream's origin, with an empty user name, and leaves
+  the URL. It never appears in the resolved URL, a message or an error context. A URL that carries both user
+  information and a passphrase is rejected as ambiguous.
+- After extraction the URL has no query, and `ResolvedSource::options` lists the settings in URL order as
+  `SourceOption` pairs of key and typed value, ready for the source layer of the settings store.
+- `CombineSourceOptions(from_url, structured)` merges them with the structured overrides of `load(url, {overrides})`.
+  For the same key the structured override wins, because it is the explicit API; the URL parameter beats the
+  application's settings, as any per-source value does.
 
 ## Source type detection
 
@@ -139,6 +170,7 @@ error, once.
 | Queue | Arriving chunks are queued as `SharedBytes`. A read that fits in one chunk is served as a slice without copying; a read that spans chunks is joined once. |
 | Sequential reads | Served from the queue. Bytes before the offset are discarded. |
 | Seeks | A seekable source reopens the stream at the new offset when the offset is behind the queue or more than `skip_forward_bytes` (64 KiB) ahead of it. A smaller forward gap is read and discarded instead, so a short seek does not cost a new connection. A source that is not seekable accepts only the next sequential offset. |
+| Size | `DataSourceInfo::size` is the size that the most recent stream reported. When a reopened stream reports another size than the stream before it, the new size replaces the old one, because the bytes that follow come from the new response. A reopened stream that reports no size leaves the size as it was. A first response that declares a `Content-Length` shorter than its body therefore stops limiting the source as soon as a later request reports the real size. The seekability, the content type and the final URL stay those of the first stream. |
 | Flow control | When the queue holds `pause_threshold_bytes` (256 KiB) and no read waits, the source calls `Pause` on the stream. It calls `Resume` when a read waits or the queue drops below half the threshold. Because the buffered reader stops reading once its window is full, a progressive download pauses at the read-ahead limit. |
 | Errors | A stream error fails the waiting read once. The next read that needs data beyond the queue reopens the stream at that offset on a seekable source. An error without an ErrorDetail is mapped by its canonical code: `kNotFound` to `SourceNotFound` (1006), `kPermissionDenied` to `SourceAccessDenied` (1007), `kInvalidArgument` and `kFailedPrecondition` to `SourceNotReadable` (1008), `kDeadlineExceeded` to `NetworkTimeout` (1001) and anything else to `SourceReadFailed` (1009). An error that already carries an ErrorDetail passes through unchanged. |
 
@@ -260,6 +292,9 @@ asking once the window is full, which is where #75 pauses the transport (ADR-002
 - A read behind the buffered window restarts the source at that offset for a seekable source and fails with
   `kOutOfRange` for a live one. A read far ahead of the window restarts a seekable source and otherwise reads
   forward, discarding.
+- The end of the source is the place where a short read ended, or else the size that the data source reports at
+  that moment. The reader does not keep a copy of the size from the time it was created, so it follows a size
+  that a reopened stream corrects.
 - A failure of a read-ahead fetch is held until the next read that needs data, delivered once, and then a retry
   is allowed, so Umbra's recovery ladder (ADR-0018) stays the only retry policy.
 - Results are delivered through the task runner, never inline, and the reader holds no references that a queued
@@ -271,6 +306,96 @@ own byte offsets; this lets the MP4 demuxer seek to a trailing `moov` box and
 return to media samples through the same provider. HLS and DASH sources parse
 the manifest before `AdaptiveSource` fetches its segments.
 
+## UDP and RTP sources
+
+`UdpByteStreamProvider` in `penumbra/desktop` (target `penumbra::desktop_udp`) is the desktop `ByteStreamProvider`
+for `udp://` and `rtp://`. It carries MPEG-TS and nothing else; Umbra sees a non-seekable `ByteStream` of
+`video/mp2t`, and `SourceRouter` hands a non-seekable stream on a non-HTTP scheme straight to `ProgressiveSource`,
+which sniffs and demuxes it. The TS demuxer already counts continuity errors and marks the next samples
+discontinuous, so a lost datagram is a discontinuity event and the pipeline keeps running.
+
+| URL | Meaning |
+| --- | --- |
+| `udp://@239.0.0.1:1234` | Listen on a multicast group, which the provider joins. The empty user information is VLC's listen marker and the resolver drops it without making a credential. |
+| `udp://host:port`, `udp://@:port` | Bind a unicast address, or every address when the host is empty. |
+| `rtp://…` | The same forms with RTP (RFC 2250) in front of the transport stream. |
+| `udp://@[ff02::1]:1234` | IPv6 hosts are written in brackets. |
+
+Per-URL options override the settings: `interface` (an interface name or an IPv4 address that one of its interfaces
+holds), `source` (comma-separated addresses, repeatable) and `buffer_size` (bytes, 65536 to 67108864). Any other
+option fails the open with `kInvalidArgument`. The defaults come from `DesktopPortOptions::udp_multicast_interface`,
+`udp_multicast_source_filter`, `udp_receive_buffer_bytes` and `udp_jitter_buffer_ms`, which mirror
+`network.udp.multicast_interface`, `network.udp.multicast.source_filter`, `network.udp.receive_buffer_bytes` and
+`network.protocol.jitter_buffer_ms`. The Umbra settings store does not yet
+feed those port options, exactly as for the HTTP options.
+
+- **Joins** use the protocol-independent `MCAST_JOIN_GROUP` and, with a source filter, one
+  `MCAST_JOIN_SOURCE_GROUP` per source (RFC 3376 and RFC 4607). Every datagram is also checked against the source list
+  in user space, because not every kernel filters per socket. A datagram from another sender counts as
+  `datagrams_filtered`.
+- **Binding** and joining happen inside `Open`, so a bad address, a busy port or a missing interface fails the load
+  with `kUnavailable`, `kNotFound` or `kPermissionDenied` instead of an event later. IPv4 multicast binds the group
+  address, IPv6 multicast binds the wildcard address.
+- **Flow control.** `Pause` stops reading the socket, so the kernel buffer (`SO_RCVBUF`) is the only queue and
+  overflow is packet loss, never unbounded memory. Datagrams that are already queued are delivered as one chunk.
+- **RTP.** The provider uses `penumbra::protocol` (see [live protocol sources](live-protocol-sources.md)). `ParseRtpPacket` validates
+  version 2, contributing sources, header extensions and padding, and the provider accepts payload type 33 or a
+  dynamic type (96 and above) whose payload is a whole number of 188-byte packets. A `JitterBuffer` holds packets that
+  arrive ahead of the expected sequence number for `DesktopPortOptions::udp_jitter_buffer_ms` (mirroring
+  `network.protocol.jitter_buffer_ms`, 0 to 5000 ms, default 200 ms) or until 4096 packets wait, then skips the gap
+  and counts it as lost. Late and duplicate packets are dropped and counted as late, and a jump of more than 3000
+  from the highest sequence restarts the sequence. A new SSRC restarts the sequence too. The statistics carry over
+  a restart.
+- **Statistics.** `UdpByteStream::Statistics` reports received, filtered and malformed datagrams, delivered bytes,
+  lost, reordered and late packets, resynchronisations and source changes.
+
+Not covered yet: the Android `WifiManager.MulticastLock` and the Apple multicast entitlement (the provider only
+runs in the desktop port), RTCP, FEC, and the Windows desktop port (Windows builds the engine only). iOS and tvOS
+integrators need the `com.apple.developer.networking.multicast` entitlement, which Apple grants on request, and the
+local-network privacy prompt applies to unicast LAN sources as well. Android needs the multicast lock while a
+multicast source plays. Both belong to the Android and Apple ports.
+
+## RTMP sources
+
+`RtmpByteStreamProvider` in `penumbra/desktop` (target `penumbra::desktop_rtmp`) is the desktop `ByteStreamProvider`
+for `rtmp://` and `rtmps://`, playback only. It runs the sans-I/O play client from `penumbra/protocol` (see
+[live protocol components](live-protocol-sources.md#rtmp-play-client)) on one worker thread and delivers the FLV that
+the client writes as a non-seekable `ByteStream` of `video/x-flv`. `SourceRouter` hands it to `ProgressiveSource`,
+which sniffs the FLV signature and picks the demuxer exactly as for a local file.
+
+| URL | Meaning |
+| --- | --- |
+| `rtmp://host/app/stream` | Play `stream` from application `app` on port 1935. |
+| `rtmps://host/app/stream` | The same over TLS on port 443. |
+| `rtmp://host:1936/app/a/b?token=1` | Another port. Everything after the application is the stream name, query included. |
+| `rtmp://[::1]/app/stream` | IPv6 hosts are written in brackets. |
+
+`Open` validates the URL and returns at once; resolution, connection, TLS and the RTMP handshake all run on the worker,
+so a refused connection, a failed certificate check or a missing stream arrives as `OnError`. `OnOpen` fires when the
+server confirms `NetStream.Play.Start`, which is also the end of the connect timeout.
+
+- **Timeout.** `DesktopPortOptions::rtmp_connect_timeout_ms` mirrors `network.rtmp.connect_timeout_ms` (default
+  10 s). One budget covers address lookup, the TCP connect, the TLS handshake, the RTMP handshake, `connect`,
+  `createStream` and `play`; it expires with `kDeadlineExceeded`. Once playback has started there is no timeout, because
+  a live stream can be silent. The Umbra settings store does not yet feed that port option, as for HTTP and UDP.
+- **Errors** map to status codes without echoing the URL: an unreachable host or a connection that closes before playback
+  is `kUnavailable`, `NetStream.Play.StreamNotFound` and `BadName` are `kNotFound`, `NetConnection.Connect.Rejected`
+  and `InvalidApp` are `kPermissionDenied`, and malformed server data is `kDataLoss`.
+- **Authentication.** RTMP has no standard credential exchange that the provider implements, so a request that carries a
+  credential, including `user:pass@` in the URL, fails with `kInvalidArgument` instead of sending it nowhere. Put a
+  token in the stream name's query, which servers such as nginx-rtmp and Wowza read.
+- **TLS and connecting.** Both `rtmp` and `rtmps` open their connection with libcurl in connect-only mode, the same
+  network stack as the HTTP transport ([ADR-0026](../adr/0026-network-stack-and-http-transport.md)), so address lookup, the TCP connect,
+  the TLS handshake, the certificate chain and host name (or IP address) checks, and the trust store behave exactly as for
+  `https`, with no TLS code of Lux's own and no new dependency or licence. `CurlTransportOptions::ca_bundle_path`
+  (`--ca-bundle`) replaces the bundle. There is no switch that turns verification off, and proxy environment variables are
+  ignored. The socket is then read and written through `curl_easy_recv` and `curl_easy_send`. A cancel during the connect
+  phase takes effect at libcurl's next progress callback, within about a second.
+- **Flow control.** `Pause` stops reading, so TCP back-pressure slows the server and nothing queues in memory. The
+  client still sends acknowledgements and ping replies.
+- **Statistics.** `RtmpByteStream::Statistics` reports the protocol counters (bytes, chunks, messages, tags,
+  acknowledgements), whether playback started and the bytes delivered.
+
 ## Follow-ups
 
 - **#74 and #75** delivered the `file` provider, `ByteStreamDataSource` and the HTTP byte stream.
@@ -278,3 +403,4 @@ the manifest before `AdaptiveSource` fetches its segments.
   waits, and **#340** CMCD. None of them is in the transport or the HTTP byte stream today.
 - **#76** owns the full signature set and `source.probe.max_bytes`.
 - **#229** onward register the live providers and move SRT passphrases out of the URL into the credential.
+  **#233** delivered the desktop UDP and RTP provider.

@@ -1,0 +1,110 @@
+# HLS blocking reload and delta updates
+
+Low-latency HLS replaces playlist polling with delivery directives: query
+parameters that a server defines in RFC 8216bis section 6.2.5. This page
+describes how `umbra::manifest` uses them. The component is `HlsDeliveryState`
+in `umbra/manifest/hls_delivery.h`, driven by `HlsMediaPlaylistRefresher`.
+
+## One state per playlist
+
+Each media playlist the refresher polls owns one `HlsDeliveryState`. It holds
+the last full playlist as text, a summary of it and the time it arrived. The
+state is a value type. The refresher copies it into each request's receiver,
+the receiver merges and parses on the transport thread, and the updated copy
+returns to the refresher's sequence with the parsed result. Nothing is shared
+between threads.
+
+`SummarizeHlsPlaylist` scans a playlist for the few fields the state needs:
+the media sequence number, the number of complete segments, the number of
+`EXT-X-PART` tags after the last segment, `EXT-X-SKIP`, `EXT-X-ENDLIST`,
+`PART-INF`, the target duration and `EXT-X-SERVER-CONTROL`. It does not build a
+presentation. The regular parser still parses every playlist that is
+delivered.
+
+## Request rules
+
+`NextRequest` returns the URI for the next reload. The first request, and any
+request after a resync, has no directives.
+
+| Condition | Directive |
+| --- | --- |
+| `CAN-BLOCK-RELOAD=YES` and `hls.ll.blocking_reload` | `_HLS_msn` is the sequence number after the last complete segment. `_HLS_part` is the number of trailing parts, or 0, and is sent only when `PART-INF` is present. |
+| `CAN-SKIP-UNTIL` and `hls.ll.delta_updates`, and the held playlist is no older than half the skip boundary | `_HLS_skip=YES`, or `v2` when `CAN-SKIP-DATERANGES=YES`. |
+| Held playlist has `EXT-X-ENDLIST` | None. |
+
+Directives are appended in the order msn, part, skip. Before appending, the
+state removes any `_HLS_msn`, `_HLS_part` and `_HLS_skip` parameters from the
+playlist URI, so a redirected final URI never carries a stale directive into
+the next request. Other query parameters, including `_HLS_pathway` and
+`_HLS_throughput` from content steering, are kept.
+
+While blocking reload is advertised the refresher schedules the next request
+as soon as a reply changes the playlist text, because the server holds the
+request until something new exists. Parts alone change the text, although they
+do not change the segment index. A reply that changes nothing falls back to the
+regular polling delay, which prevents a hot loop against a server that answers
+at once.
+
+## Timeout
+
+A blocking request cannot rely on the transport's idle timer, because the
+server holds it on purpose. The refresher arms a timer of
+`hls.ll.blocking_reload_timeout_factor` target durations when it starts the
+request. Servers answer 503 after about three target durations, so the default
+of 4.0 lets the server answer first. When the timer fires, the refresher cancels the
+request and reloads in full, without directives.
+
+## Delta merge
+
+`MergeHlsDeltaPlaylist` rebuilds the full playlist from the held one and a
+delta reply. The server replaced the oldest segments with `EXT-X-SKIP`, so the
+merge takes the segments the tag stands for from the held playlist and leaves
+every other line of the reply in place.
+
+1. The held playlist is split into a header, one block per complete segment
+   and the tail. A block is every line from the end of the previous segment up
+   to and including the segment URI. `EXT-X-DATERANGE` lines belong to no
+   block.
+2. The reply's media sequence number minus the held one gives the offset of the
+   first skipped segment. The merge needs `offset + SKIPPED-SEGMENTS` blocks.
+   If the held playlist does not start early enough or ends too soon, the
+   outcome is `kNeedsFullReload`.
+3. The state a skipped segment relied on can be declared before it. The merge
+   replays the `EXT-X-KEY` and `EXT-X-MAP` lines of the dropped leading blocks
+   and puts the surviving ones, keys first, in front of the first spliced
+   block. It skips any declaration that block makes again.
+4. With `RECENTLY-REMOVED-DATERANGES` present (a `v2` reply), held date ranges
+   that the reply does not repeat and does not list as removed are kept.
+
+The result is the playlist a full reload would have returned. A property test
+checks this over 300 random windows with changing keys, maps and
+discontinuities.
+
+## Failures
+
+| Event | Action |
+| --- | --- |
+| Reply has `EXT-X-SKIP` and the merge needs history the state lacks | One full reload with no directives. The next reply, a full playlist, restores normal requests. The refresher reports no failure. |
+| Reply has `EXT-X-SKIP` but the request had no `_HLS_skip` | Invalid manifest. |
+| HTTP 400 to a blocking or delta request | Resync: the next request has no directives. Not reported as a failure. |
+| HTTP 503 to a blocking request | Retry after 500 ms, doubling to a cap of 4 s, reset by the next playlist. Reported through the refresh update so the recovery policy of [ADR-0018](../adr/0018-error-model-and-recovery.md) sees it. |
+| Blocking request exceeds its timeout | Resync as for 400. |
+| Any other status | The existing failure path. |
+
+A 400 to a plain reload is an ordinary failure, because it cannot be a
+directive problem.
+
+## Settings
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `hls.ll.blocking_reload` | `true` | Use blocking reload when the server advertises it. |
+| `hls.ll.delta_updates` | `true` | Ask for delta updates when the server advertises them. |
+| `hls.ll.blocking_reload_timeout_factor` | `4.0` | Client timeout of a blocking request in target durations, from 1.0 to 6.0. |
+
+## Not yet covered
+
+Part and preload-hint scheduling, the Appendix B.1 server profile check and
+live-edge positioning belong to #222 and #218. The refresher requests a blocking
+reload as soon as the previous reply arrives, but nothing fetches a part before
+its parent segment is complete.

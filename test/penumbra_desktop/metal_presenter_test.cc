@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <span>
 #include <utility>
 #include <vector>
@@ -135,7 +136,7 @@ TEST(MetalPresenterTest, DescribesItself) {
   EXPECT_FALSE(capabilities.present_timing_fallback_reason.empty());
   EXPECT_EQ(capabilities.cpu_formats,
             (std::vector<PixelFormat>{PixelFormat::kI420, PixelFormat::kNv12,
-                                      PixelFormat::kP010}));
+                                      PixelFormat::kP010, PixelFormat::kI010}));
   EXPECT_FALSE(presenter->DeviceName().empty());
   EXPECT_FALSE(presenter->CurrentRefreshRate().is_known());
 }

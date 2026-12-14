@@ -58,6 +58,8 @@ struct CmcdConfig {
   std::function<CmcdPlaybackState(StreamKind)> playback_state;
 };
 
+enum class ChunkMeasurement { kAuto, kChunkBurst, kRequest };
+
 struct FetchConfig {
   int max_concurrent_requests = 6;
   int max_concurrent_requests_per_host = 6;
@@ -71,7 +73,11 @@ struct FetchConfig {
   bool include_credentials = false;
   bool allow_insecure_key_uri = false;
   uint64_t link_min_sample_bytes = 16384;
+  ChunkMeasurement chunk_measurement = ChunkMeasurement::kAuto;
+  uint64_t chunk_min_burst_bytes = 4096;
+  absl::Duration chunk_burst_gap = absl::Milliseconds(100);
   absl::Duration connect_timeout = absl::Seconds(10);
+  absl::Duration read_timeout = absl::Seconds(20);
   std::optional<CmcdConfig> cmcd;
 };
 
@@ -81,6 +87,7 @@ struct LoadWindow {
   penumbra::MediaTime demand_until;
   penumbra::MediaTime prefetch_until;
   uint64_t byte_budget = std::numeric_limits<uint64_t>::max();
+  int max_queued_segments = std::numeric_limits<int>::max();
 };
 
 class LoadPolicy {
@@ -115,6 +122,7 @@ struct MediaSegmentChunkData {
   manifest::TrackId track;
   uint64_t generation = 0;
   manifest::Segment segment;
+  uint64_t offset = 0;
   penumbra::SharedBytes bytes;
 };
 
@@ -134,7 +142,12 @@ class SegmentSink {
 
   virtual void OnInitSegment(InitSegmentData init) = 0;
   virtual void OnMediaSegment(MediaSegmentData media) = 0;
-  [[nodiscard]] virtual bool SupportsStreamingMedia() const { return false; }
+  [[nodiscard]] virtual bool SupportsStreamingMedia(
+      StreamKind kind, const manifest::TrackId& track) const {
+    static_cast<void>(kind);
+    static_cast<void>(track);
+    return false;
+  }
   virtual void OnMediaChunk(const MediaSegmentChunkData& data) {
     static_cast<void>(data);
   }

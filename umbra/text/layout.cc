@@ -9,6 +9,7 @@
 #include <linebreak.h>
 #include <unibreakbase.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <limits>
 #include <memory>
@@ -34,6 +35,32 @@ struct ParagraphDeleter {
 struct LineDeleter {
   void operator()(const _SBLine* line) const { SBLineRelease(line); }
 };
+
+std::size_t CodePointLength(std::string_view text, std::size_t offset) {
+  constexpr unsigned char kTwoByteFirst = 0xC2;
+  constexpr unsigned char kTwoByteLast = 0xDF;
+  constexpr unsigned char kThreeByteMask = 0xF0;
+  constexpr unsigned char kThreeByteLead = 0xE0;
+  constexpr unsigned char kFourByteFirst = 0xF0;
+  constexpr unsigned char kFourByteLast = 0xF4;
+  const auto lead = static_cast<unsigned char>(text[offset]);
+  std::size_t length = 1;
+  if (lead >= kTwoByteFirst && lead <= kTwoByteLast) {
+    length = 2;
+  } else if ((lead & kThreeByteMask) == kThreeByteLead) {
+    length = 3;
+  } else if (lead >= kFourByteFirst && lead <= kFourByteLast) {
+    length = 4;
+  }
+  return std::min(length, text.size() - offset);
+}
+
+bool IsContinuationByte(char byte) {
+  constexpr unsigned char kContinuationMask = 0xC0;
+  constexpr unsigned char kContinuationTag = 0x80;
+  return (static_cast<unsigned char>(byte) & kContinuationMask) ==
+         kContinuationTag;
+}
 
 }
 
@@ -77,13 +104,17 @@ TextAnalysis AnalyzeText(std::string_view text) {
     }
   }
 
-  std::vector<char> breaks(text.size() + 1);
-  set_linebreaks_utf8_per_code_point(
+  std::vector<char> breaks(text.size() + 1, LINEBREAK_INDETERMINATE);
+  const std::size_t code_points = set_linebreaks_utf8_per_code_point(
       reinterpret_cast<const utf8_t*>(text.data()), text.size(), nullptr,
       breaks.data());
-  for (std::size_t offset = 0; offset < breaks.size(); ++offset) {
-    if (breaks[offset] == LINEBREAK_ALLOWBREAK ||
-        breaks[offset] == LINEBREAK_MUSTBREAK) {
+  std::size_t offset = 0;
+  for (std::size_t index = 0; index < code_points && offset < text.size();
+       ++index) {
+    offset += CodePointLength(text, offset);
+    if ((breaks[index] == LINEBREAK_ALLOWBREAK ||
+         breaks[index] == LINEBREAK_MUSTBREAK) &&
+        (offset >= text.size() || !IsContinuationByte(text[offset]))) {
       result.break_offsets.push_back(offset);
     }
   }

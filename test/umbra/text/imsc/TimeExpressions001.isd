@@ -1,0 +1,45 @@
+at 0.000000
+paragraph "" h ltr
+align start
+text --- "1.2s = 1.2s"
+at 1.200000
+paragraph "" h ltr
+align start
+text --- "1.2m = 72s"
+at 73.200000
+paragraph "" h ltr
+align start
+text --- "1.2h = 4320s"
+at 4393.200000
+paragraph "" h ltr
+align start
+text --- "24f = 1.001s"
+at 4394.201000
+paragraph "" h ltr
+align start
+text --- "120t = 2s"
+at 4396.201000
+paragraph "" h ltr
+align start
+text --- "01:02:03 = 3723s"
+at 8119.201000
+paragraph "" h ltr
+align start
+text --- "01:02:03.235 = 3723.235s"
+at 11842.436000
+paragraph "" h ltr
+align start
+text --- "01:02:03.2350 = 3723.235s"
+at 15565.671000
+paragraph "" h ltr
+align start
+text --- "01:02:03:20 = 3723.83416667s"
+at 19289.505167
+paragraph "" h ltr
+align start
+text --- "100:00:00.1 = 360000.1s"
+at 379289.605167
+paragraph "" h ltr
+align start
+text --- "100:00:00:00 = 360000s"
+at 739289.605167

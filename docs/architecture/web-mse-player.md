@@ -57,8 +57,10 @@ which Chromium reports within about three seconds of the playhead reaching the e
 
 ## Readiness
 
-On seek, the driver clears the source buffers and assigns the requested position before stamping its snapshots with
-the new epoch. Until a snapshot from that epoch is within `gap_tolerance` of the requested position or reaches
+On seek, the driver drains its queues, moves the element and clears the source buffers before stamping its
+snapshots with the new epoch. It assigns the requested position first when the position is seekable and no track
+has buffered media within half a second of it, and after the removals otherwise
+([ADR-0058](../adr/0058-seek-the-element-before-clearing-buffers-that-do-not-hold-the-destination.md)). Until a snapshot from that epoch is within `gap_tolerance` of the requested position or reaches
 a position the player set itself, the player reports the requested position and uses snapshots only for frame
 counters. For a target beyond a known duration, the player also accepts an `ended` snapshot near that duration.
 A flush keeps the element's position and accepts snapshots from its new epoch immediately.
@@ -117,9 +119,11 @@ is already ended, so a reopening by a removal cannot end the source a second tim
 `Mp4FragmentMuxer` writes one `ftyp` and `moov` for the track and one `moof` and `mdat` per run of samples.
 
 - **Codecs.** H.264 (`avc1`, or `avc3` when the codec string says in-band), HEVC (`hvc1` or `hev1`), VP9, AV1, AAC,
-  Opus, AC-3, E-AC-3 and FLAC. The sample entry carries the configuration record exactly as the demuxer found
+  MP3, Opus, AC-3, E-AC-3 and FLAC. The sample entry carries the configuration record exactly as the demuxer found
   it (`avcC`, `hvcC`, `vpcC`, `av1C`, `dOps`, `dac3`, `dec3`, `dfLa`). AAC wraps the `AudioSpecificConfig` in an
-  `esds`. MP3, VP8, Vorbis and Theora return `Unimplemented`, as does a text stream.
+  `esds`. MP3 has no configuration record: its `esds` names MPEG-1 audio (object type `0x6B`) at 32 kHz and above
+  and MPEG-2 audio (`0x69`) below, and each frame keeps its header. A stream without a sample rate returns
+  `Unimplemented`, as do VP8, Vorbis, Theora and a text stream.
 - **Framing.** Annex B H.264 and HEVC access units become length-prefixed units with the length field size of the
   configuration record. A unit that does not fit the field is rejected. AAC in ADTS loses its header (7 bytes, 9 with
   a CRC), and the frame length must equal the sample size.
@@ -174,10 +178,37 @@ parses the fragments back and requires every presentation and decode timestamp t
 decode bias. Both buffers use the same `timestampOffset`, so the transmux adds no offset between audio and video.
 The [browser tests](web-port.md#tests) also check the relative timing of the buffered ranges.
 
+### HLS transport-stream fixture for A/V capture
+
+Generate the ten-minute flash and beep clip as a local HLS VOD playlist. Each two-second segment in the 25 fps
+fixture starts with a video keyframe. The playlist and its MPEG-TS segments must stay together when served.
+Build the `wasm-release` bindings first, then run the following commands from the repository root.
+
+```sh
+node tools/site/demo/build.mjs --output build/av-sync-site/demo --engine build/wasm-release/web
+python3 tools/av_sync/generate_clip.py build/av-sync-site/media/av-sync.m3u8 \
+  --container hls --fps 25 --sample-rate 48000
+python3 tools/av_sync/verify_clip.py build/av-sync-site/media/av-sync.m3u8 \
+  --container hls --fps 25 --sample-rate 48000
+python3 -m http.server --bind 127.0.0.1 --directory build/av-sync-site 8000
+```
+
+Open `http://127.0.0.1:8000/demo/`, enter `http://127.0.0.1:8000/media/av-sync.m3u8` as the stream URL and
+play with sound. Capture the visible flashes and audible beeps on a single calibrated clock. See the
+[capture procedure](../adr/0024-media-clock-and-av-sync.md#sync-tolerance-and-measurement) for the required phases,
+calibration, and route metadata. For an uninterrupted run, use the analyser to require
+all 600 markers and the ADR's timing bounds:
+
+```sh
+python3 tools/av_sync/av_sync.py analyse capture.json --enforce --require-steady-state \
+  --expected-markers 600 --json report.json --plot report.svg
+```
+
 ## Open work for #147
 
-- Remuxing MPEG-TS, Matroska video that is not yet carried, and packed audio (the Layer 2 task, #345) beyond the
-  codecs listed earlier. The Opus and FLAC records of Matroska are already normalised.
+- Remuxing codecs beyond those listed earlier. MPEG-TS, Matroska H.264 and AAC, and ADTS packed audio play through the
+  muxer in the desktop browsers (the Layer 2 task, #345). The Opus and FLAC records of Matroska are already normalised.
+  MP3, AC-3 and E-AC-3 packed audio remux in the unit tests; their browser cases are still to come.
 - The iPhone device check. The [web port tests](web-port.md#tests) cover progressive MP4, HLS TS, HLS fMP4 and DASH
   in desktop Chromium, Firefox and WebKit, and in Chrome on an Android emulator.
 - Picture and sound capture against the [ADR-0024 tolerance](../adr/0024-media-clock-and-av-sync.md#sync-tolerance-and-measurement),

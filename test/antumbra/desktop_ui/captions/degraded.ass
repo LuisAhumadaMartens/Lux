@@ -8,4 +8,5 @@ Style: Default,Inter,12,&H0060D0FF,0,0,0,2
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
-Dialogue: 0,0:00:00.00,0:00:02.00,Default,,0,0,0,,{\k30\t(0,500,\fs24\1c&HFFFFFF&)}Styled fallback
+Dialogue: 0,0:00:00.00,0:00:02.00,Default,,0,0,0,,{\p1}m 0 0 l 30 0 30 30 0 30{\p0\k30\t(0,500,\fs24\1c&HFFFFFF&)}Styled fallback
+Dialogue: 0,0:00:00.00,0:00:02.00,Default,,0,0,0,,{\p1\pos(80,75)}m 0 0 l 20 0 20 20 0 20

@@ -76,11 +76,15 @@ class RecordingSink final : public SegmentSink {
                       .bytes = media.bytes.size(),
                       .code = absl::StatusCode::kOk});
   }
-  [[nodiscard]] bool SupportsStreamingMedia() const override {
+  [[nodiscard]] bool SupportsStreamingMedia(
+      [[maybe_unused]] StreamKind kind,
+      [[maybe_unused]] const manifest::TrackId& track) const override {
     return stream_media;
   }
   void OnMediaChunk(const MediaSegmentChunkData& chunk) override {
     media_chunk_sizes.push_back(chunk.bytes.size());
+    media_chunk_offsets.push_back(chunk.offset);
+    inits_before_chunk.push_back(Count(Event::Kind::kInit));
   }
   void OnMediaSegmentEnd(const MediaSegmentEndData& segment) override {
     events.push_back({.kind = Event::Kind::kMedia,
@@ -149,6 +153,8 @@ class RecordingSink final : public SegmentSink {
   std::vector<penumbra::SharedBytes> init_bytes;
   std::vector<absl::Status> errors;
   std::vector<size_t> media_chunk_sizes;
+  std::vector<uint64_t> media_chunk_offsets;
+  std::vector<size_t> inits_before_chunk;
   bool stream_media = false;
   std::function<void(StreamKind)> on_init_segment;
   std::function<void(StreamKind)> on_index_resolved;

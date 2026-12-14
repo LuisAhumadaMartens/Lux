@@ -37,6 +37,9 @@ diff and logs. Never post DRM licence URLs, tokens or ad unit credentials.
   [layering checks](docs/architecture/layering.md) enforce it; changing their allowlist needs a rationale.
 - New options belong in the settings schema, never as hard-coded constants.
 - New dependencies require a licence entry and must comply with [ADR-0010](docs/adr/0010-license-and-visibility.md).
+- A new dependency must also be clearly better than an internal implementation or actively and continuously
+  improved, as [ADR-0059](docs/adr/0059-justify-each-dependency-against-an-internal-implementation.md) requires. State
+  the reason in the pull request and add a row to the [dependency audit](docs/dependency-audit.md).
 - Add tests: unit tests always; conformance/golden tests for media behaviour; fuzz targets for parsers
   ([fuzz targets](test/fuzz/README.md)). The [testing guide](docs/testing.md) covers the kinds, the CTest labels
   (register new tests with `lux_add_test`) and the flaky-test policy.
@@ -395,14 +398,15 @@ other toolchains and for how a feature changes status.
 Penumbra interface, with their unit tests, on Windows 11 x64. There is no Windows port,
 so presets configure `LUX_PORT=none` and the desktop port is not built.
 
-- Install Visual Studio 2026 with the C++ desktop workload and the MSVC 14.44
-  toolset and STL, the Windows SDK, CMake and Ninja, plus the LLVM release in
-  `tools/ci/llvm-major` (clang-cl 21 or newer). Lux's targets build only with
+- Install Visual Studio 2026 with the C++ desktop workload and the MSVC 14.52
+  toolset and STL, the Windows SDK, CMake and Ninja, plus LLVM 22 or newer for
+  clang-cl. The MSVC 14.52 STL rejects older Clang releases, so the LLVM major in
+  `tools/ci/llvm-major` is not enough on Windows. Lux's targets build only with
   clang-cl and the MSVC STL; `cl.exe` and MinGW toolchains are rejected at
   configuration.
 - Prepare vcpkg and a Python 3 on `PATH` outside this repository, as above, using
   `bootstrap-vcpkg.bat`.
-- From an "x64 Native Tools Command Prompt for VS" configured for MSVC 14.44,
+- From an "x64 Native Tools Command Prompt for VS" configured for MSVC 14.52,
   point CMake at clang-cl and use the
   Windows presets:
 

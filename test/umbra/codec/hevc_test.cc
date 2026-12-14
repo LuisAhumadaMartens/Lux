@@ -257,6 +257,7 @@ TEST(HevcTest, ParsesSubLayersAndOmittedSections) {
   const absl::StatusOr<HevcSps> sps = ParseHevcSps(MakeSps(spec));
   ASSERT_TRUE(sps.ok()) << sps.status();
   EXPECT_EQ(sps->max_sub_layers, 3);
+  EXPECT_EQ(sps->max_num_reorder_pics, 2U);
   EXPECT_EQ(sps->visible_height, 1088);
   EXPECT_EQ(sps->vui.sample_aspect_ratio, penumbra::Rational::Of(1, 1));
   EXPECT_EQ(sps->vui.colour_primaries, 9);
@@ -325,6 +326,71 @@ TEST(HevcTest, SerializeRejectsUnrepresentableBitDepths) {
   config.bit_depth_chroma = 16;
   EXPECT_EQ(SerializeHvcC(config).status().code(),
             absl::StatusCode::kInvalidArgument);
+}
+
+std::vector<std::uint8_t> PrefixSei(std::vector<std::uint8_t> messages) {
+  std::vector<std::uint8_t> unit = {0x4e, 0x01};
+  unit.insert(unit.end(), messages.begin(), messages.end());
+  unit.push_back(0x80);
+  return unit;
+}
+
+TEST(HevcTest, ReadsMasteringDisplayAndContentLightLevelSei) {
+  const std::vector<std::uint8_t> unit = PrefixSei(
+      {0x89, 0x18, 0x33, 0xc2, 0x86, 0xc4, 0x1d, 0x4c, 0x0b, 0xb8, 0x84,
+       0xd0, 0x3e, 0x80, 0x3d, 0x13, 0x40, 0x42, 0x00, 0x98, 0x96, 0x80,
+       0x00, 0x00, 0x00, 0x01, 0x90, 0x04, 0x03, 0xe8, 0x01, 0x90});
+  penumbra::HdrStaticMetadata metadata;
+  ReadHevcStaticMetadataSei(unit, metadata);
+  ASSERT_TRUE(metadata.mastering_display.has_value());
+  EXPECT_EQ(metadata.mastering_display->display_primaries_x[0], 13250);
+  EXPECT_EQ(metadata.mastering_display->display_primaries_y[0], 34500);
+  EXPECT_EQ(metadata.mastering_display->display_primaries_x[2], 34000);
+  EXPECT_EQ(metadata.mastering_display->display_primaries_y[2], 16000);
+  EXPECT_EQ(metadata.mastering_display->white_point_x, 15635);
+  EXPECT_EQ(metadata.mastering_display->white_point_y, 16450);
+  EXPECT_EQ(metadata.mastering_display->max_luminance, 10000000U);
+  EXPECT_EQ(metadata.mastering_display->min_luminance, 1U);
+  EXPECT_EQ(metadata.max_content_light_level, 1000);
+  EXPECT_EQ(metadata.max_frame_average_light_level, 400);
+}
+
+TEST(HevcTest, RemovesEmulationPreventionBeforeReadingSei) {
+  const std::vector<std::uint8_t> unit =
+      PrefixSei({0x90, 0x04, 0x00, 0x00, 0x03, 0x00, 0x05});
+  penumbra::HdrStaticMetadata metadata;
+  ReadHevcStaticMetadataSei(unit, metadata);
+  EXPECT_EQ(metadata.max_content_light_level, 0);
+  EXPECT_EQ(metadata.max_frame_average_light_level, 5);
+}
+
+TEST(HevcTest, KeepsTheFirstStaticSeiAndIgnoresMalformedMessages) {
+  penumbra::HdrStaticMetadata metadata;
+  ReadHevcStaticMetadataSei(PrefixSei({0x90, 0x04, 0x00, 0x10, 0x00, 0x08}),
+                            metadata);
+  ReadHevcStaticMetadataSei(PrefixSei({0x90, 0x04, 0x00, 0x20, 0x00, 0x09}),
+                            metadata);
+  ReadHevcStaticMetadataSei(PrefixSei({0x89, 0x40, 0x00}), metadata);
+  ReadHevcStaticMetadataSei(PrefixSei({0x89, 0x02, 0x00, 0x01}), metadata);
+  ReadHevcStaticMetadataSei(
+      std::vector<std::uint8_t>{0x40, 0x01, 0x90, 0x04, 0, 1, 0, 1}, metadata);
+  ReadHevcStaticMetadataSei(PrefixSei({0xff, 0xff, 0xff}), metadata);
+  EXPECT_EQ(metadata.max_content_light_level, 16);
+  EXPECT_EQ(metadata.max_frame_average_light_level, 8);
+  EXPECT_FALSE(metadata.mastering_display.has_value());
+}
+
+TEST(HevcTest, CollectsStaticMetadataFromPrefixSeiArrays) {
+  HevcConfig config;
+  config.arrays.push_back(
+      {.array_completeness = true,
+       .nal_unit_type = kHevcPrefixSeiNalType,
+       .units = {PrefixSei({0x05, 0x01, 0x00}),
+                 PrefixSei({0x90, 0x04, 0x03, 0xe8, 0x01, 0x90})}});
+  const penumbra::HdrStaticMetadata metadata = HevcStaticMetadata(config);
+  EXPECT_EQ(metadata.max_content_light_level, 1000);
+  EXPECT_EQ(metadata.max_frame_average_light_level, 400);
+  EXPECT_FALSE(metadata.mastering_display.has_value());
 }
 
 }

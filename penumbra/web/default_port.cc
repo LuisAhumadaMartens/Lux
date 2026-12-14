@@ -31,6 +31,12 @@ EM_JS(void, LogWebPortMessage, (int error, const char* message), {
     console.warn(text);
 });
 
+EM_JS(double, ReadDeviceMemoryGib, (), {
+  const memory =
+      Number(globalThis.navigator && globalThis.navigator.deviceMemory);
+  return memory > 0 ? memory : 0;
+});
+
 }
 
 absl::StatusOr<std::unique_ptr<Port>> CreateDefaultPort(
@@ -56,6 +62,9 @@ absl::StatusOr<std::unique_ptr<Port>> CreateDefaultPort(
                         std::string(message).c_str());
     }
   };
+  if (const double gib = ReadDeviceMemoryGib(); gib > 0) {
+    options.device_memory.device_memory_gib = gib;
+  }
   return web::CreateWebPort(std::move(options));
 }
 

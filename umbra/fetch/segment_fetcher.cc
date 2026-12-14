@@ -27,11 +27,14 @@
 #include "penumbra/interface/media_time.h"
 #include "penumbra/interface/shared_bytes.h"
 #include "penumbra/interface/stream_info.h"
+#include "umbra/abr/bandwidth_estimator.h"
 #include "umbra/abr/link_meter.h"
 #include "umbra/base/error_catalogue.h"
 #include "umbra/base/sequence_checker.h"
 #include "umbra/base/status.h"
 #include "umbra/base/task_runner.h"
+#include "umbra/base/tick_clock.h"
+#include "umbra/base/time_ticks.h"
 #include "umbra/base/url_redactor.h"
 #include "umbra/fetch/fetch_failure.h"
 #include "umbra/fetch/fetch_types.h"
@@ -40,6 +43,7 @@
 #include "umbra/manifest/presentation.h"
 #include "umbra/manifest/segment.h"
 #include "umbra/manifest/segment_index.h"
+#include "umbra/observability/trace.h"
 #include "umbra/source/cmcd.h"
 #include "umbra/source/cmsd.h"
 #include "umbra/source/url.h"
@@ -72,6 +76,16 @@ absl::Status ValidateFetchConfig(const FetchConfig& config) {
   if (config.connect_timeout <= absl::ZeroDuration()) {
     return absl::InvalidArgumentError("connect_timeout must be positive");
   }
+  if (config.read_timeout <= absl::ZeroDuration()) {
+    return absl::InvalidArgumentError("read_timeout must be positive");
+  }
+  if (config.chunk_min_burst_bytes == 0) {
+    return absl::InvalidArgumentError("chunk_min_burst_bytes must be positive");
+  }
+  if (config.chunk_burst_gap <= absl::ZeroDuration() ||
+      config.chunk_burst_gap == absl::InfiniteDuration()) {
+    return absl::InvalidArgumentError("chunk_burst_gap must be finite");
+  }
   if (config.cmcd.has_value()) {
     if (config.cmcd->session_id.empty() ||
         (config.cmcd->format != CmcdFormat::kDash &&
@@ -98,6 +112,7 @@ using penumbra::RequestClass;
 
 constexpr size_t Slot(StreamKind kind) { return static_cast<size_t>(kind); }
 constexpr size_t kMaxCachedKeys = 64;
+constexpr size_t kMaxRecordedChunks = 4096;
 
 constexpr std::array<StreamKind, kStreamKindCount> kAllKinds = {
     StreamKind::kVideo, StreamKind::kAudio};
@@ -128,6 +143,9 @@ struct Item {
   bool prefetch = false;
   penumbra::SharedBytes bytes;
   bool streamed = false;
+  bool end_pending = false;
+  uint64_t emitted_bytes = 0;
+  std::vector<penumbra::SharedBytes> held_chunks;
 };
 
 struct Stream {
@@ -166,6 +184,9 @@ struct Request {
   absl::Duration last_arrival = absl::ZeroDuration();
   bool link_measured = false;
   bool metered = false;
+  std::vector<abr::internal::ChunkArrival> chunk_arrivals;
+  bool chunk_arrivals_complete = true;
+  bool idle_gap_seen = false;
   std::unique_ptr<penumbra::Aes128CbcDecryptor> decryptor;
   std::vector<std::uint8_t> plaintext;
   bool decrypting = false;
@@ -173,6 +194,8 @@ struct Request {
   uint64_t bytes = 0;
   std::optional<std::int64_t> cmsd_estimated_throughput_kbps;
   std::optional<std::int64_t> cmsd_max_bitrate_kbps;
+  std::optional<int> http_status;
+  base::TimeTicks idle_deadline;
 };
 
 struct CachedKey {
@@ -650,8 +673,15 @@ class SegmentFetcher::Impl : public std::enable_shared_from_this<Impl> {
 
   void HandleResponse(uint64_t id, const penumbra::HttpResponseHead& head);
   void HandleChunk(uint64_t id, penumbra::HttpChunk chunk);
+  void RecordChunkArrival(Request& request,
+                          const penumbra::HttpChunk& chunk) const;
+  [[nodiscard]] bool MeasureAsBursts(
+      const Request& request, const penumbra::HttpMetrics& metrics) const;
   void HandleComplete(uint64_t id, const penumbra::HttpMetrics& metrics);
   void HandleError(uint64_t id, absl::Status status);
+  void ArmIdleTimer(uint64_t id, absl::Duration delay);
+  void ExtendIdleDeadline(Request& request) const;
+  void HandleIdleTimer(uint64_t id);
 
  private:
   class Callbacks;
@@ -694,15 +724,20 @@ class SegmentFetcher::Impl : public std::enable_shared_from_this<Impl> {
   void Fail(StreamKind kind, absl::Status status);
   void FailRequest(uint64_t id, absl::Status status);
   Item* FindItem(StreamKind kind, uint64_t request_id);
-  void EmitMediaChunk(StreamKind kind, const Item& item,
-                      penumbra::SharedBytes bytes);
+  void EmitMediaChunk(StreamKind kind, Item& item, penumbra::SharedBytes bytes);
+  void StreamMediaChunk(StreamKind kind, Item& item,
+                        penumbra::SharedBytes bytes);
+  void FlushHeldChunks(StreamKind kind);
+  static void ResetStreamedState(Item& item);
+  void FinishHeldSegment(StreamKind kind, Item& item);
+  void EndStreamedSegment(StreamKind kind, const Item& item);
   void RecordTransferSample(uint64_t id, StreamKind kind, Request& request,
                             const penumbra::HttpMetrics& metrics);
   void ReportResponseHints(StreamKind kind, const Request& request) const;
   [[nodiscard]] bool MediaSlotFree(StreamKind kind,
                                    RequestClass request_class) const;
   void HoldMediaSlotForDecision(StreamKind kind);
-  absl::Status FinishBody(StreamKind kind, Request& request, Item& item);
+  absl::Status FinishBody(Request& request, Item& item);
   void CacheCompletedItem(const Item& item);
   absl::StatusOr<KeyTarget> QueueKey(Stream& stream,
                                      const manifest::SegmentIndex& index,
@@ -1100,8 +1135,10 @@ void SegmentFetcher::Impl::Schedule() {
 }
 
 bool SegmentFetcher::Impl::DeliverStream(StreamKind kind) {
+  LUX_TRACE(kNet, "deliver_stream");
   bool delivered = false;
   for (;;) {
+    FlushHeldChunks(kind);
     Stream& stream = StreamOf(kind);
     if (stream.queue.empty() ||
         stream.queue.front().state != ItemState::kDone) {
@@ -1142,6 +1179,7 @@ bool SegmentFetcher::Impl::DeliverStream(StreamKind kind) {
         break;
       }
       case ItemKind::kMedia: {
+        FinishHeldSegment(kind, item);
         stream.delivered_until =
             std::max(stream.delivered_until, item.segment.End());
         MediaSegmentData data;
@@ -1306,7 +1344,9 @@ bool SegmentFetcher::Impl::PlanMedia(StreamKind kind, Stream& stream,
   const LoadWindow window = deps_.policy->WindowFor(kind);
   for (;;) {
     const QueueTotals totals = TotalsOf(stream);
-    if (totals.media_items >= config_.max_queued_segments_per_stream) {
+    if (totals.media_items >=
+        std::min(window.max_queued_segments,
+                 config_.max_queued_segments_per_stream)) {
       break;
     }
     const auto position = LocateNext(index, stream.frontier);
@@ -1560,6 +1600,7 @@ SegmentFetcher::Impl::CollectCandidates() const {
 }
 
 void SegmentFetcher::Impl::DispatchAll() {
+  LUX_TRACE(kNet, "dispatch_requests");
   for (const Candidate& candidate : CollectCandidates()) {
     const StreamKind kind = kAllKinds.at(candidate.stream);
     Stream& stream = StreamOf(kind);
@@ -1697,8 +1738,9 @@ absl::Status SegmentFetcher::Impl::StartItem(StreamKind kind, Item& item,
   if (!decrypt_status.ok()) {
     return decrypt_status;
   }
-  tracked.stream_media =
-      item.kind == ItemKind::kMedia && deps_.sink->SupportsStreamingMedia();
+  ResetStreamedState(item);
+  tracked.stream_media = item.kind == ItemKind::kMedia &&
+                         deps_.sink->SupportsStreamingMedia(kind, item.track);
   if (item.range.has_value()) {
     if (!ValidRange(*item.range)) {
       return absl::InvalidArgumentError("invalid byte range");
@@ -1718,15 +1760,68 @@ absl::Status SegmentFetcher::Impl::StartItem(StreamKind kind, Item& item,
     return handle.status();
   }
   tracked.handle = *std::move(handle);
+  const absl::Duration first_byte_limit =
+      config_.connect_timeout + config_.read_timeout;
+  if (deps_.clock != nullptr) {
+    tracked.idle_deadline = deps_.clock->NowTicks() + first_byte_limit;
+  }
   ++class_counts_.at(static_cast<size_t>(request_class));
   ++host_counts_[tracked.host];
   requests_.emplace(id, std::move(tracked));
+  LUX_TRACE_INSTANT(kNet, "request_started");
+  LUX_TRACE_COUNTER(kNet, "in_flight_requests", requests_.size());
   if (item.kind == ItemKind::kKey) {
     pending_key_requests_.emplace(item.key_cache_key, id);
   }
   item.state = ItemState::kInFlight;
   item.request_id = id;
+  ArmIdleTimer(id, config_.read_timeout);
   return absl::OkStatus();
+}
+
+void SegmentFetcher::Impl::ArmIdleTimer(uint64_t id, absl::Duration delay) {
+  if (deps_.clock == nullptr) {
+    return;
+  }
+  deps_.runner->PostDelayedTask(
+      [impl = weak_from_this(), id] {
+        if (const std::shared_ptr<Impl> target = impl.lock()) {
+          target->HandleIdleTimer(id);
+        }
+      },
+      delay);
+}
+
+void SegmentFetcher::Impl::ExtendIdleDeadline(Request& request) const {
+  if (deps_.clock != nullptr) {
+    request.idle_deadline = deps_.clock->NowTicks() + config_.read_timeout;
+  }
+}
+
+void SegmentFetcher::Impl::HandleIdleTimer(uint64_t id) {
+  assert(sequence_.CalledOnValidSequence());
+  const auto found = requests_.find(id);
+  if (found == requests_.end()) {
+    return;
+  }
+  const base::TimeTicks now = deps_.clock->NowTicks();
+  if (now < found->second.idle_deadline) {
+    ArmIdleTimer(
+        id, std::min(found->second.idle_deadline - now, config_.read_timeout));
+    return;
+  }
+  FetchFailure failure;
+  failure.url = found->second.url;
+  failure.request_class = found->second.request_class;
+  if (found->second.http_status.has_value()) {
+    failure.http_status = *found->second.http_status;
+  }
+  FailRequest(id,
+              AttachFetchFailure(
+                  absl::DeadlineExceededError(absl::StrCat(
+                      "no response data for ",
+                      absl::ToInt64Milliseconds(config_.read_timeout), " ms")),
+                  failure));
 }
 
 void SegmentFetcher::Impl::ReleaseRequest(uint64_t id, bool cancel) {
@@ -1752,12 +1847,20 @@ void SegmentFetcher::Impl::ReleaseRequest(uint64_t id, bool cancel) {
     host_counts_.erase(host);
   }
   requests_.erase(found);
+  LUX_TRACE_COUNTER(kNet, "in_flight_requests", requests_.size());
+}
+
+void SegmentFetcher::Impl::ResetStreamedState(Item& item) {
+  item.emitted_bytes = 0;
+  item.held_chunks.clear();
+  item.end_pending = false;
 }
 
 void SegmentFetcher::Impl::CancelItem(Item& item) {
   if (item.state == ItemState::kInFlight) {
     ReleaseRequest(item.request_id, true);
     item.state = ItemState::kQueued;
+    ResetStreamedState(item);
   }
 }
 
@@ -1833,6 +1936,8 @@ void SegmentFetcher::Impl::HandleResponse(
   if (found == requests_.end()) {
     return;
   }
+  ExtendIdleDeadline(found->second);
+  found->second.http_status = head.status;
   const bool partial = found->second.expect_partial;
   FetchFailure failure;
   failure.url = found->second.url;
@@ -1863,6 +1968,7 @@ void SegmentFetcher::Impl::HandleChunk(uint64_t id, penumbra::HttpChunk chunk) {
     return;
   }
   Request& request = found->second;
+  ExtendIdleDeadline(request);
   if (chunk.data.size() >
           std::numeric_limits<uint64_t>::max() - request.bytes ||
       (request.expected_length.has_value() &&
@@ -1877,6 +1983,7 @@ void SegmentFetcher::Impl::HandleChunk(uint64_t id, penumbra::HttpChunk chunk) {
     request.metered = true;
     request.last_arrival = chunk.arrival_time;
     link_meter_.OnBytes(id, chunk.data.size(), chunk.arrival_time);
+    RecordChunkArrival(request, chunk);
   }
   if (request.decrypting) {
     const penumbra::CryptoResult result =
@@ -1887,10 +1994,10 @@ void SegmentFetcher::Impl::HandleChunk(uint64_t id, penumbra::HttpChunk chunk) {
     }
     if (request.stream_media) {
       if (!result.bytes.empty()) {
-        const Item* item = FindItem(request.kind, id);
+        Item* item = FindItem(request.kind, id);
         if (item != nullptr) {
-          EmitMediaChunk(request.kind, *item,
-                         penumbra::SharedBytes::Adopt(result.bytes));
+          StreamMediaChunk(request.kind, *item,
+                           penumbra::SharedBytes::Adopt(result.bytes));
         }
       }
     } else {
@@ -1898,23 +2005,77 @@ void SegmentFetcher::Impl::HandleChunk(uint64_t id, penumbra::HttpChunk chunk) {
                                result.bytes.end());
     }
   } else if (request.stream_media) {
-    const Item* item = FindItem(request.kind, id);
+    Item* item = FindItem(request.kind, id);
     if (item != nullptr) {
-      EmitMediaChunk(request.kind, *item, std::move(chunk.data));
+      StreamMediaChunk(request.kind, *item, std::move(chunk.data));
     }
   } else {
     request.parts.push_back(std::move(chunk.data));
   }
 }
 
-void SegmentFetcher::Impl::EmitMediaChunk(StreamKind kind, const Item& item,
+void SegmentFetcher::Impl::EmitMediaChunk(StreamKind kind, Item& item,
                                           penumbra::SharedBytes bytes) {
+  const uint64_t offset =
+      std::exchange(item.emitted_bytes, item.emitted_bytes + bytes.size());
   deps_.sink->OnMediaChunk(
       MediaSegmentChunkData{.kind = kind,
                             .track = item.track,
                             .generation = StreamOf(kind).generation,
                             .segment = item.segment,
+                            .offset = offset,
                             .bytes = std::move(bytes)});
+}
+
+void SegmentFetcher::Impl::StreamMediaChunk(StreamKind kind, Item& item,
+                                            penumbra::SharedBytes bytes) {
+  const Stream& stream = StreamOf(kind);
+  if (item.held_chunks.empty() && !stream.queue.empty() &&
+      &stream.queue.front() == &item) {
+    EmitMediaChunk(kind, item, std::move(bytes));
+    return;
+  }
+  item.held_chunks.push_back(std::move(bytes));
+}
+
+void SegmentFetcher::Impl::FlushHeldChunks(StreamKind kind) {
+  Stream& stream = StreamOf(kind);
+  if (stream.queue.empty()) {
+    return;
+  }
+  Item& front = stream.queue.front();
+  if (front.state != ItemState::kInFlight || front.held_chunks.empty()) {
+    return;
+  }
+  std::vector<penumbra::SharedBytes> held = std::move(front.held_chunks);
+  front.held_chunks.clear();
+  const uint64_t generation = stream.generation;
+  for (penumbra::SharedBytes& bytes : held) {
+    EmitMediaChunk(kind, front, std::move(bytes));
+    if (StreamOf(kind).generation != generation) {
+      return;
+    }
+  }
+}
+
+void SegmentFetcher::Impl::FinishHeldSegment(StreamKind kind, Item& item) {
+  if (!item.end_pending) {
+    return;
+  }
+  for (penumbra::SharedBytes& bytes : item.held_chunks) {
+    EmitMediaChunk(kind, item, std::move(bytes));
+  }
+  item.held_chunks.clear();
+  EndStreamedSegment(kind, item);
+}
+
+void SegmentFetcher::Impl::EndStreamedSegment(StreamKind kind,
+                                              const Item& item) {
+  deps_.sink->OnMediaSegmentEnd(
+      MediaSegmentEndData{.kind = kind,
+                          .track = item.track,
+                          .generation = StreamOf(kind).generation,
+                          .segment = item.segment});
 }
 
 void SegmentFetcher::Impl::ReportResponseHints(StreamKind kind,
@@ -1938,12 +2099,43 @@ void SegmentFetcher::Impl::RecordTransferSample(
   }
   ReportResponseHints(kind, request);
   request.metered = false;
-  const std::optional<abr::LinkSample> link = link_meter_.OnComplete(
-      id, abr::LinkTransferTiming{.request_start = metrics.request_start,
-                                  .response_start = metrics.response_start,
-                                  .completion = metrics.completion,
-                                  .cache_hit = metrics.cache_hit});
-  if (deps_.timing == nullptr || !link.has_value()) {
+  std::optional<abr::LinkInterval> network;
+  if (metrics.network_interval.has_value()) {
+    network = abr::LinkInterval{.start = metrics.network_interval->start,
+                                .end = metrics.network_interval->end};
+  }
+  const bool bursts = MeasureAsBursts(request, metrics);
+  std::optional<abr::LinkSample> link;
+  if (bursts) {
+    link = link_meter_.OnExcluded(id);
+  } else {
+    link = link_meter_.OnComplete(
+        id, abr::LinkTransferTiming{.request_start = metrics.request_start,
+                                    .response_start = metrics.response_start,
+                                    .completion = metrics.completion,
+                                    .cache_hit = metrics.cache_hit,
+                                    .coarse_timing = metrics.coarse_timing,
+                                    .network_interval = network});
+  }
+  if (deps_.timing == nullptr) {
+    return;
+  }
+  if (bursts && !metrics.cache_hit) {
+    const std::optional<abr::internal::ActiveTransferMeasurement> measured =
+        abr::internal::MeasureActiveTransfer(request.chunk_arrivals,
+                                             config_.chunk_burst_gap,
+                                             config_.chunk_min_burst_bytes);
+    if (measured.has_value()) {
+      deps_.timing->OnTransferSample(
+          TransferSample{.kind = kind,
+                         .request_class = request.request_class,
+                         .bytes = measured->bytes,
+                         .time_to_first_byte = absl::ZeroDuration(),
+                         .transfer_time = measured->active_transfer_time,
+                         .coarse_timing = false});
+    }
+  }
+  if (!link.has_value()) {
     return;
   }
   deps_.timing->OnTransferSample(
@@ -1953,6 +2145,37 @@ void SegmentFetcher::Impl::RecordTransferSample(
                      .time_to_first_byte = link->time_to_first_byte,
                      .transfer_time = link->busy_time,
                      .coarse_timing = metrics.coarse_timing});
+}
+
+void SegmentFetcher::Impl::RecordChunkArrival(
+    Request& request, const penumbra::HttpChunk& chunk) const {
+  if (config_.chunk_measurement == ChunkMeasurement::kRequest ||
+      chunk.data.empty() || !request.chunk_arrivals_complete) {
+    return;
+  }
+  if (request.chunk_arrivals.size() >= kMaxRecordedChunks) {
+    request.chunk_arrivals.clear();
+    request.chunk_arrivals_complete = false;
+    return;
+  }
+  if (!request.chunk_arrivals.empty() &&
+      chunk.arrival_time - request.chunk_arrivals.back().arrival_time >
+          config_.chunk_burst_gap) {
+    request.idle_gap_seen = true;
+  }
+  request.chunk_arrivals.push_back(abr::internal::ChunkArrival{
+      .bytes = chunk.data.size(), .arrival_time = chunk.arrival_time});
+}
+
+bool SegmentFetcher::Impl::MeasureAsBursts(
+    const Request& request, const penumbra::HttpMetrics& metrics) const {
+  if (config_.chunk_measurement == ChunkMeasurement::kRequest ||
+      request.request_class != RequestClass::kMedia || metrics.coarse_timing ||
+      !request.chunk_arrivals_complete) {
+    return false;
+  }
+  return config_.chunk_measurement == ChunkMeasurement::kChunkBurst ||
+         request.idle_gap_seen;
 }
 
 bool SegmentFetcher::Impl::MediaSlotFree(StreamKind kind,
@@ -1986,8 +2209,7 @@ void SegmentFetcher::Impl::HoldMediaSlotForDecision(StreamKind kind) {
   }));
 }
 
-absl::Status SegmentFetcher::Impl::FinishBody(StreamKind kind, Request& request,
-                                              Item& item) {
+absl::Status SegmentFetcher::Impl::FinishBody(Request& request, Item& item) {
   if (!request.decrypting) {
     if (!request.stream_media) {
       item.bytes = AssembleBody(request);
@@ -2000,7 +2222,8 @@ absl::Status SegmentFetcher::Impl::FinishBody(StreamKind kind, Request& request,
   }
   if (request.stream_media) {
     if (!final.bytes.empty()) {
-      EmitMediaChunk(kind, item, penumbra::SharedBytes::Adopt(final.bytes));
+      StreamMediaChunk(request.kind, item,
+                       penumbra::SharedBytes::Adopt(final.bytes));
     }
   } else {
     request.plaintext.insert(request.plaintext.end(), final.bytes.begin(),
@@ -2037,6 +2260,7 @@ void SegmentFetcher::Impl::CacheCompletedItem(const Item& item) {
 void SegmentFetcher::Impl::HandleComplete(
     uint64_t id, const penumbra::HttpMetrics& metrics) {
   assert(sequence_.CalledOnValidSequence());
+  LUX_TRACE(kNet, "request_complete");
   const auto found = requests_.find(id);
   if (found == requests_.end()) {
     return;
@@ -2072,18 +2296,19 @@ void SegmentFetcher::Impl::HandleComplete(
     item->index_base_url = std::move(*index_base_url);
   }
   RecordTransferSample(id, kind, request, metrics);
-  const absl::Status finish_status = FinishBody(kind, request, *item);
+  const absl::Status finish_status = FinishBody(request, *item);
   if (!finish_status.ok()) {
     FailRequest(id, finish_status);
     return;
   }
   if (request.stream_media) {
     item->streamed = true;
-    deps_.sink->OnMediaSegmentEnd(
-        MediaSegmentEndData{.kind = kind,
-                            .track = item->track,
-                            .generation = StreamOf(kind).generation,
-                            .segment = item->segment});
+    FlushHeldChunks(kind);
+    if (item->held_chunks.empty() && &StreamOf(kind).queue.front() == item) {
+      EndStreamedSegment(kind, *item);
+    } else {
+      item->end_pending = true;
+    }
   }
   item->state = ItemState::kDone;
   CacheCompletedItem(*item);

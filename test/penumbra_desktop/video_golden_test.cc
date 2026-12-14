@@ -351,6 +351,8 @@ INSTANTIATE_TEST_SUITE_P(
                        ChromaSiting::kUnspecified},
             GoldenCase{PixelFormat::kNv12, 6, true, ChromaSiting::kCenter},
             GoldenCase{PixelFormat::kP010, 1, false, ChromaSiting::kLeft},
+            GoldenCase{PixelFormat::kI010, 1, false, ChromaSiting::kLeft},
+            GoldenCase{PixelFormat::kI010, 9, true, ChromaSiting::kTopLeft},
             GoldenCase{PixelFormat::kP010, 9, true, ChromaSiting::kTopLeft})),
     BackendTupleName<GoldenCase>);
 
@@ -589,6 +591,24 @@ TEST_P(VideoGoldenTest, ReportsCapabilitiesAndUnknownOffscreenRefreshRate) {
             DisplayRateMatchStatus::kUnknownContentRate);
   EXPECT_FALSE(presenter->Get().CurrentRefreshRate().is_known());
   EXPECT_TRUE(presenter->Get().CurrentRefreshRate().Interval().is_unknown());
+}
+
+TEST_P(VideoGoldenTest, TurningRateMatchingOffAndOnReplansAtOnce) {
+  auto presenter = CreateSized(testing::Size(32, 32));
+  if (presenter == nullptr) {
+    GTEST_SKIP() << "The presenter is unavailable";
+  }
+  presenter->Get().SetDisplayRateMatch(DisplayRateMatch::kOff);
+  EXPECT_EQ(presenter->Get().Capabilities().rate_match.status,
+            DisplayRateMatchStatus::kOff);
+  presenter->Get().SetContentFrameRate(Rational::Of(24, 1));
+  const DisplayRateMatchPlan off = presenter->Get().Capabilities().rate_match;
+  EXPECT_EQ(off.status, DisplayRateMatchStatus::kOff);
+  EXPECT_FALSE(off.requested_rate.has_value());
+  presenter->Get().SetDisplayRateMatch(DisplayRateMatch::kSeamless);
+  const DisplayRateMatchPlan on = presenter->Get().Capabilities().rate_match;
+  EXPECT_NE(on.status, DisplayRateMatchStatus::kOff);
+  EXPECT_NE(on.status, DisplayRateMatchStatus::kUnknownContentRate);
 }
 
 TEST_F(SdlGpuTest, RejectsInvalidFramesInFlight) {

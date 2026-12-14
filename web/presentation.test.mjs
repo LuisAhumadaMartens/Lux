@@ -33,8 +33,23 @@ test("native video fullscreen is never chosen during an ad break", () => {
 });
 
 class Style {
-  overflow = "";
-  overscrollBehavior = "";
+  declarations = new Map();
+
+  getPropertyValue(property) {
+    return this.declarations.get(property)?.value ?? "";
+  }
+
+  getPropertyPriority(property) {
+    return this.declarations.get(property)?.priority ?? "";
+  }
+
+  setProperty(property, value, priority = "") {
+    if (value === "") {
+      this.declarations.delete(property);
+    } else {
+      this.declarations.set(property, { value, priority });
+    }
+  }
 }
 
 class Frame extends EventTarget {
@@ -90,6 +105,7 @@ class Video extends EventTarget {
 
 function setup({ prefixed = false, settings = {}, doc = {}, orientation = {}, portrait = false, session = true, ad = false, visible = true } = {}) {
   const host = new EventTarget();
+  host.isConnected = true;
   host.getBoundingClientRect = () => ({ width: 640, height: 360 });
   const frame = new Frame();
   frame.getBoundingClientRect = () => ({ width: 1024, height: 768 });
@@ -206,9 +222,9 @@ test("the prefixed API is used where the standard one is missing", async () => {
 });
 
 test("pseudo-fullscreen locks scrolling, opens the frame as a dialog and restores everything on exit", async () => {
-  const t = setup({ settings: { "ui.fullscreen.mode": "pseudo" } });
-  t.style.overflow = "scroll";
-  t.style.overscrollBehavior = "contain";
+  const t = setup({ prefixed: true, settings: { "ui.fullscreen.mode": "pseudo" } });
+  t.style.setProperty("overflow-y", "scroll", "important");
+  t.style.setProperty("overscroll-behavior-x", "contain");
   t.controller.attach();
   await t.controller.enterFullscreen();
   t.flush();
@@ -216,8 +232,8 @@ test("pseudo-fullscreen locks scrolling, opens the frame as a dialog and restore
   assert.equal(t.frame.attributes.get("data-fullscreen"), "pseudo");
   assert.equal(t.frame.attributes.get("role"), "dialog");
   assert.equal(t.frame.attributes.get("aria-modal"), "true");
-  assert.equal(t.style.overflow, "hidden");
-  assert.equal(t.style.overscrollBehavior, "none");
+  assert.equal(t.style.getPropertyValue("overflow-y"), "hidden");
+  assert.equal(t.style.getPropertyValue("overscroll-behavior-x"), "none");
   assert.equal(t.controller.fullscreenMode, "pseudo");
   assert.deepEqual(t.reports, ["fullscreen"]);
   assert.deepEqual(t.events, [["presentationresize", { presentation: "fullscreen", fullscreenMode: "pseudo", width: 1024, height: 768 }]]);
@@ -227,8 +243,10 @@ test("pseudo-fullscreen locks scrolling, opens the frame as a dialog and restore
   assert.equal(t.frame.open, false);
   assert.equal(t.frame.attributes.has("data-fullscreen"), false);
   assert.equal(t.frame.attributes.get("role"), "presentation");
-  assert.equal(t.style.overflow, "scroll");
-  assert.equal(t.style.overscrollBehavior, "contain");
+  assert.equal(t.style.getPropertyValue("overflow-y"), "scroll");
+  assert.equal(t.style.getPropertyPriority("overflow-y"), "important");
+  assert.equal(t.style.getPropertyValue("overscroll-behavior-x"), "contain");
+  assert.equal(t.style.getPropertyPriority("overscroll-behavior-x"), "");
   assert.deepEqual(t.reports, ["fullscreen", "inline"]);
   assert.deepEqual(t.events[1], ["presentationresize", { presentation: "inline", fullscreenMode: null, width: 640, height: 360 }]);
   assert.equal(t.controller.fullscreen, false);
@@ -241,7 +259,7 @@ test("the browser closing the dialog with Escape reports the page as inline", as
   t.frame.close();
   await Promise.resolve();
   t.flush();
-  assert.equal(t.style.overflow, "");
+  assert.equal(t.style.declarations.size, 0);
   assert.deepEqual(t.reports, ["fullscreen", "inline"]);
 });
 
@@ -250,10 +268,10 @@ test("a dialog that cannot open restores the page and rejects", async () => {
   t.frame.showModal = () => {
     throw new DOMException("detached", "InvalidStateError");
   };
-  t.style.overflow = "auto";
+  t.style.setProperty("overflow-x", "auto");
   t.controller.attach();
   await assert.rejects(t.controller.enterFullscreen(), { name: "InvalidStateError" });
-  assert.equal(t.style.overflow, "auto");
+  assert.equal(t.style.getPropertyValue("overflow-x"), "auto");
   assert.equal(t.controller.fullscreen, false);
 });
 
@@ -357,8 +375,9 @@ test("release leaves pseudo-fullscreen and drops the scroll lock", async () => {
   await t.controller.enterFullscreen();
   t.controller.release();
   assert.equal(t.frame.open, false);
-  assert.equal(t.style.overflow, "");
+  assert.equal(t.style.declarations.size, 0);
   assert.equal(t.reports.at(-1), "inline");
+  assert.equal(t.video.autoPictureInPicture, false);
   assert.equal(t.handlers.get("enterpictureinpicture"), null);
 });
 
@@ -415,15 +434,79 @@ test("automatic entry registers the media session action and sends background in
   const t = setup({ settings: { "ui.pip.auto_enter": true } });
   t.controller.attach();
   assert.equal(t.video.autoPictureInPicture, true);
-  t.handlers.get("enterpictureinpicture")();
+  const handler = t.handlers.get("enterpictureinpicture");
+  handler({ enterPictureInPictureReason: "useraction" });
   assert.deepEqual(t.intents, ["ENTER_PIP"]);
   t.document.visibilityState = "hidden";
   t.document.dispatchEvent(new Event("visibilitychange"));
+  handler({ enterPictureInPictureReason: "contentoccluded" });
   t.document.visibilityState = "visible";
   t.document.dispatchEvent(new Event("visibilitychange"));
-  assert.deepEqual(t.intents, ["ENTER_PIP", "APP_BACKGROUNDED", "APP_FOREGROUNDED"]);
+  assert.deepEqual(t.intents, ["ENTER_PIP", "APP_BACKGROUNDED", "APP_BACKGROUNDED", "APP_FOREGROUNDED"]);
   t.controller.detach();
+  assert.equal(t.video.autoPictureInPicture, false);
   assert.equal(t.handlers.get("enterpictureinpicture"), null);
+  handler({ enterPictureInPictureReason: "useraction" });
+  assert.equal(t.intents.length, 4);
+});
+
+test("a disconnected player stays opted out until it reconnects", () => {
+  const t = setup({ settings: { "ui.pip.auto_enter": true } });
+  t.controller.attach();
+  t.host.isConnected = false;
+  t.controller.release();
+  t.controller.refresh();
+  t.document.visibilityState = "hidden";
+  t.document.dispatchEvent(new Event("visibilitychange"));
+  assert.equal(t.video.autoPictureInPicture, false);
+  assert.equal(t.handlers.get("enterpictureinpicture"), null);
+  assert.deepEqual(t.intents, []);
+  t.host.isConnected = true;
+  t.controller.refresh();
+  assert.equal(t.video.autoPictureInPicture, true);
+  assert.equal(typeof t.handlers.get("enterpictureinpicture"), "function");
+});
+
+test("automatic entry reads the live setting when the browser sends an action", () => {
+  const settings = { "ui.pip.auto_enter": false };
+  const t = setup({ settings });
+  t.controller.attach();
+  settings["ui.pip.auto_enter"] = true;
+  t.document.visibilityState = "hidden";
+  t.document.dispatchEvent(new Event("visibilitychange"));
+  assert.deepEqual(t.intents, ["APP_BACKGROUNDED"]);
+  const handler = t.handlers.get("enterpictureinpicture");
+  assert.equal(t.video.autoPictureInPicture, true);
+
+  settings["ui.pip.auto_enter"] = false;
+  handler({ enterPictureInPictureReason: "contentoccluded" });
+  t.document.dispatchEvent(new Event("visibilitychange"));
+  assert.deepEqual(t.intents, ["APP_BACKGROUNDED"]);
+  assert.equal(t.video.autoPictureInPicture, false);
+  assert.equal(t.handlers.get("enterpictureinpicture"), null);
+});
+
+test("detaching another controller preserves the current media session action", () => {
+  const first = setup({ settings: { "ui.pip.auto_enter": true } });
+  const second = setup({ settings: { "ui.pip.auto_enter": true } });
+  const optedOut = setup({});
+  second.win.navigator.mediaSession = first.win.navigator.mediaSession;
+  optedOut.win.navigator.mediaSession = first.win.navigator.mediaSession;
+  first.controller.attach();
+  const supersededHandler = first.handlers.get("enterpictureinpicture");
+  second.controller.attach();
+  const currentHandler = first.handlers.get("enterpictureinpicture");
+  optedOut.controller.attach();
+  optedOut.controller.detach();
+  assert.equal(first.handlers.get("enterpictureinpicture"), currentHandler);
+  first.controller.detach();
+  assert.equal(first.handlers.get("enterpictureinpicture"), currentHandler);
+  supersededHandler();
+  currentHandler();
+  assert.deepEqual(first.intents, []);
+  assert.deepEqual(second.intents, ["ENTER_PIP"]);
+  second.controller.detach();
+  assert.equal(first.handlers.get("enterpictureinpicture"), null);
 });
 
 test("without the setting no intent is sent when the tab goes to the background", () => {

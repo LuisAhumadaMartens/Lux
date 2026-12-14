@@ -52,6 +52,7 @@ enum class MkvTestCodec : uint8_t {
   kFlac,
   kAc3,
   kMp3,
+  kSubRip,
   kAss,
   kSsa,
   kVorbis,
@@ -89,6 +90,7 @@ struct MkvFileSpec {
   bool omit_header = false;
   bool omit_tracks = false;
   Bytes junk_before_clusters;
+  Bytes trailing_attachments;
 };
 
 struct BuiltMkv {

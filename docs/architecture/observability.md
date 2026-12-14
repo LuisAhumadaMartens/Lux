@@ -80,6 +80,9 @@ logcat and `console` sinks belong to the Apple, Android and web ports; they impl
 | `LUX_TRACE(category, name)` | Scope: records a begin event now and an end event when the enclosing block exits. |
 | `LUX_TRACE_INSTANT(category, name)` | A point event. |
 | `LUX_TRACE_COUNTER(category, name, value)` | A counter sample; `value` is evaluated only when the category records. |
+| `LUX_TRACE_FLOW_BEGIN(category, name, id)` | Starts a flow with an integer identifier inside the enclosing slice. |
+| `LUX_TRACE_FLOW_STEP(category, name, id)` | Continues the flow with the same identifier inside another slice, possibly on another thread. |
+| `LUX_TRACE_FLOW_END(category, name, id)` | Ends the flow inside the enclosing slice. |
 
 `name` must be a string literal, which the macros enforce. Tracing is off until a category is enabled, so a
 disabled call site costs one relaxed atomic load and a branch.
@@ -87,7 +90,48 @@ disabled call site costs one relaxed atomic load and a branch.
 Events go to a bounded in-process ring buffer of 8192 slots. The newest events replace the oldest, writers take
 no lock, and `DumpTrace()` returns a consistent snapshot in order at any time. `FormatTrace` renders a snapshot as
 text lines `timestamp_ns thread phase category name [value]`, and `ClearTrace` empties the ring. Apple
-`os_signpost`, web User Timing and native Perfetto output belong to later work (#264) and to the ports.
+`os_signpost` and web User Timing belong to the ports (#264).
+
+`FormatTraceJson` renders a snapshot in the Chrome trace event format: `B` and `E` slices, `i` instants, `C`
+counters and `s`, `t` and `f` flow events. The Perfetto UI opens that format, so a snapshot can be inspected
+without the Perfetto SDK.
+
+`FormatTracePerfetto` renders a snapshot as a native Perfetto trace, the protobuf `Trace` message that the Perfetto
+SDK and `traced` write. Lux writes it itself and does not link the SDK, as the #264 amendment to
+[ADR-0020](../adr/0020-observability-logging-tracing-qoe-metrics.md) explains.
+The trace holds one process track, one thread track for each Lux thread, named `lux thread N`, and one counter track
+for each counter name and category. Scopes become `TrackEvent` slices and instants carry their category and name.
+A flow event attaches its identifier to the innermost open slice on its thread: `flow_ids` for a begin or a step,
+`terminating_flow_ids` for an end. A flow event outside any slice becomes an instant that carries it. Save the bytes
+to a `.pftrace` file and open it in the [Perfetto UI](https://ui.perfetto.dev) or query it with Perfetto's trace
+processor.
+
+Both formatters are internal to Umbra. A capture entry point for applications, such as a
+`lux-cli` option, needs a public API and waits for a maintainer decision (pending decision 96).
+
+The trace mask is process-global, like the ring. A player that has a non-empty `observability.trace.categories`
+setting at creation, or whose setting changes later, replaces the mask; another player in the same process shares
+it.
+
+### Instrumented call sites
+
+| Category | Name | Kind | Where |
+|----------|------|------|-------|
+| `net` | `dispatch_requests`, `deliver_stream`, `request_complete` | Scope | Segment fetcher |
+| `net` | `request_started` | Instant | Segment fetcher |
+| `net` | `in_flight_requests` | Counter | Segment fetcher |
+| `abr` | `bandwidth_estimate_bps` | Counter | Bandwidth estimator, after each accepted sample |
+| `demux` | `demux_step` | Scope | Progressive and adaptive sources, around `Demuxer::Step` |
+| `demux` | `append_samples` | Scope | Playback state machine, when demuxed samples join the sample store |
+| `decode` | `write_samples` | Scope | Playback state machine, when samples go to the port |
+| `demux`, `decode` | `sample` | Flow | Begins in `append_samples` and continues in `write_samples`; the identifier combines the track and the presentation time |
+| `buffer` | `buffer_ahead_ms` | Counter | Playback state machine, when the buffered time ahead of the playhead changes |
+| `decode` | `frames_decoded` | Counter | Playback state machine, from the port snapshot |
+| `render` | `frames_dropped` | Counter | Playback state machine, from the port snapshot |
+
+Counters are recorded when their value changes, so a quiet counter does not fill the ring. Decode, decrypt,
+present and ad slices, decoder queue depth and the end of the sample flow live inside Penumbra, which may not
+link Umbra's observability library today. Adding that link is a layering allowlist change for the maintainers.
 
 ### Compiling tracing out
 

@@ -6,6 +6,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -79,6 +80,14 @@ class ManualTransport final : public penumbra::HttpTransport {
     metrics.status = 200;
     metrics.final_url = std::move(final_url);
     static_cast<void>(callbacks->OnComplete(std::move(metrics)));
+  }
+
+  void Reject(std::size_t request_index, int status) {
+    penumbra::HttpResponseHead head;
+    head.status = status;
+    head.final_url = requests.at(request_index).url;
+    static_cast<void>(
+        callbacks_.at(request_index)->OnResponse(std::move(head)));
   }
 
   std::vector<penumbra::HttpRequest> requests;
@@ -1116,6 +1125,239 @@ TEST(HlsMediaPlaylistRefresherTest, OmitsCredentialsByDefault) {
   harness.Create();
   ASSERT_EQ(harness.transport->requests.size(), 1U);
   EXPECT_FALSE(harness.transport->requests[0].include_credentials);
+  harness.Finish();
+}
+
+std::string LowLatencyPlaylist(std::int64_t first, std::int64_t count,
+                               std::int64_t trailing_parts,
+                               std::string_view control) {
+  std::string text =
+      "#EXTM3U\n#EXT-X-VERSION:9\n#EXT-X-TARGETDURATION:4\n"
+      "#EXT-X-PART-INF:PART-TARGET=1.0\n#EXT-X-SERVER-CONTROL:" +
+      std::string(control) +
+      "\n#EXT-X-MEDIA-SEQUENCE:" + std::to_string(first) + "\n";
+  for (std::int64_t index = 0; index < count; ++index) {
+    text += "#EXTINF:4.0,\nseg" + std::to_string(first + index) + ".m4s\n";
+  }
+  for (std::int64_t part = 0; part < trailing_parts; ++part) {
+    text += "#EXT-X-PART:DURATION=1.0,URI=\"seg" +
+            std::to_string(first + count) + "." + std::to_string(part) +
+            ".m4s\"\n";
+  }
+  return text;
+}
+
+std::string LowLatencyDelta(std::int64_t first, std::int64_t skipped,
+                            std::int64_t count, std::int64_t trailing_parts,
+                            std::string_view control) {
+  std::string text =
+      "#EXTM3U\n#EXT-X-VERSION:9\n#EXT-X-TARGETDURATION:4\n"
+      "#EXT-X-PART-INF:PART-TARGET=1.0\n#EXT-X-SERVER-CONTROL:" +
+      std::string(control) +
+      "\n#EXT-X-MEDIA-SEQUENCE:" + std::to_string(first) +
+      "\n#EXT-X-SKIP:SKIPPED-SEGMENTS=" + std::to_string(skipped) + "\n";
+  for (std::int64_t index = skipped; index < count; ++index) {
+    text += "#EXTINF:4.0,\nseg" + std::to_string(first + index) + ".m4s\n";
+  }
+  for (std::int64_t part = 0; part < trailing_parts; ++part) {
+    text += "#EXT-X-PART:DURATION=1.0,URI=\"seg" +
+            std::to_string(first + count) + "." + std::to_string(part) +
+            ".m4s\"\n";
+  }
+  return text;
+}
+
+constexpr std::string_view kLowLatencyControl =
+    "CAN-BLOCK-RELOAD=YES,CAN-SKIP-UNTIL=24.0,PART-HOLD-BACK=3.0";
+
+struct LowLatencyHarness {
+  explicit LowLatencyHarness(bool blocking = true, bool delta = true) {
+    presentation = LivePresentation();
+    transport = std::make_shared<ManualTransport>();
+    runner =
+        environment.CreateSequencedTaskRunner(base::TaskPriority::kControl);
+    auto created = HlsMediaPlaylistRefresher::Create(
+        {.presentation = presentation,
+         .targets = {VideoTarget(presentation)},
+         .transport = transport,
+         .runner = runner,
+         .max_playlist_bytes = std::size_t{1} << 20,
+         .strict = false,
+         .stale_playlist_failover = true,
+         .blocking_reload = blocking,
+         .delta_updates = delta,
+         .blocking_reload_timeout_factor = 4.0,
+         .include_credentials = false,
+         .cmcd = std::nullopt,
+         .clock = &environment.clock(),
+         .on_update = [this](HlsMediaPlaylistRefreshUpdate update) {
+           updates.push_back(std::move(update));
+         }});
+    EXPECT_TRUE(created.ok()) << created.status();
+    refresher = *std::move(created);
+    runner->PostTask([this] { refresher->Start(); });
+    environment.RunUntilIdle();
+  }
+
+  void Respond(std::size_t index, const std::string& body) {
+    transport->Complete(index, body, transport->requests.at(index).url);
+    environment.RunUntilIdle();
+  }
+
+  [[nodiscard]] std::string Url(std::size_t index) const {
+    return transport->requests.at(index).url;
+  }
+
+  [[nodiscard]] std::size_t SegmentCount(std::size_t update) const {
+    const Track* const track =
+        updates.at(update).presentation->periods[0]->FindTrack(TrackId("v1"));
+    return track->segments.Index()->size();
+  }
+
+  void Finish() {
+    refresher->Stop();
+    environment.RunUntilIdle();
+  }
+
+  base::TestTaskEnvironment environment;
+  std::shared_ptr<const Presentation> presentation;
+  std::shared_ptr<ManualTransport> transport;
+  std::shared_ptr<base::SequencedTaskRunner> runner;
+  std::unique_ptr<HlsMediaPlaylistRefresher> refresher;
+  std::vector<HlsMediaPlaylistRefreshUpdate> updates;
+};
+
+TEST(HlsLowLatencyRefreshTest, BlockingReloadsReplacePollingWithoutWaiting) {
+  LowLatencyHarness harness;
+  ASSERT_EQ(harness.transport->requests.size(), 1U);
+  EXPECT_EQ(harness.Url(0), "https://cdn.example/live.m3u8");
+  harness.Respond(0, LowLatencyPlaylist(0, 4, 2, kLowLatencyControl));
+  ASSERT_EQ(harness.transport->requests.size(), 2U);
+  EXPECT_EQ(
+      harness.Url(1),
+      "https://cdn.example/live.m3u8?_HLS_msn=4&_HLS_part=2&_HLS_skip=YES");
+  harness.Respond(1, LowLatencyPlaylist(0, 4, 3, kLowLatencyControl));
+  ASSERT_EQ(harness.transport->requests.size(), 3U);
+  EXPECT_NE(harness.Url(2).find("_HLS_msn=4&_HLS_part=3"), std::string::npos)
+      << harness.Url(2);
+  harness.Respond(2, LowLatencyPlaylist(1, 4, 0, kLowLatencyControl));
+  ASSERT_EQ(harness.transport->requests.size(), 4U);
+  EXPECT_NE(harness.Url(3).find("_HLS_msn=5&_HLS_part=0"), std::string::npos)
+      << harness.Url(3);
+  EXPECT_EQ(harness.environment.NextPendingTaskDelay(), absl::Seconds(16));
+  ASSERT_EQ(harness.updates.size(), 3U);
+  for (const auto& update : harness.updates) {
+    EXPECT_TRUE(update.status.ok()) << update.status;
+    EXPECT_EQ(update.playlist_uri, "https://cdn.example/live.m3u8");
+  }
+  harness.Finish();
+}
+
+TEST(HlsLowLatencyRefreshTest, PollsOnItsOwnScheduleWhenBlockingIsDisabled) {
+  LowLatencyHarness harness(false, false);
+  harness.Respond(0, LowLatencyPlaylist(0, 4, 2, kLowLatencyControl));
+  EXPECT_EQ(harness.transport->requests.size(), 1U);
+  harness.environment.FastForwardBy(absl::Seconds(4));
+  ASSERT_EQ(harness.transport->requests.size(), 2U);
+  EXPECT_EQ(harness.Url(1), "https://cdn.example/live.m3u8");
+  harness.Finish();
+}
+
+TEST(HlsLowLatencyRefreshTest, DeltaUpdatesMergeIntoTheFullPlaylist) {
+  LowLatencyHarness harness;
+  harness.Respond(0, LowLatencyPlaylist(0, 8, 0, kLowLatencyControl));
+  ASSERT_EQ(harness.transport->requests.size(), 2U);
+  EXPECT_NE(harness.Url(1).find("_HLS_skip=YES"), std::string::npos);
+  harness.Respond(1, LowLatencyDelta(0, 6, 9, 0, kLowLatencyControl));
+  ASSERT_EQ(harness.updates.size(), 2U);
+  ASSERT_TRUE(harness.updates[1].status.ok()) << harness.updates[1].status;
+  EXPECT_EQ(harness.SegmentCount(0), 8U);
+  EXPECT_EQ(harness.SegmentCount(1), 9U);
+  EXPECT_EQ(harness.transport->requests.size(), 3U);
+  harness.Finish();
+}
+
+TEST(HlsLowLatencyRefreshTest, MissingDeltaHistoryCostsOneFullReload) {
+  LowLatencyHarness harness;
+  harness.Respond(0, LowLatencyPlaylist(10, 4, 0, kLowLatencyControl));
+  ASSERT_EQ(harness.transport->requests.size(), 2U);
+  harness.Respond(1, LowLatencyDelta(12, 6, 8, 0, kLowLatencyControl));
+  ASSERT_EQ(harness.transport->requests.size(), 3U);
+  EXPECT_EQ(harness.Url(2), "https://cdn.example/live.m3u8");
+  EXPECT_EQ(harness.updates.size(), 1U);
+  harness.Respond(2, LowLatencyPlaylist(12, 8, 0, kLowLatencyControl));
+  ASSERT_EQ(harness.updates.size(), 2U);
+  EXPECT_TRUE(harness.updates[1].status.ok()) << harness.updates[1].status;
+  EXPECT_EQ(harness.SegmentCount(1), 8U);
+  ASSERT_EQ(harness.transport->requests.size(), 4U);
+  EXPECT_NE(harness.Url(3).find("_HLS_msn=20"), std::string::npos);
+  harness.Finish();
+}
+
+TEST(HlsLowLatencyRefreshTest, BadRequestResyncsWithoutReportingAFailure) {
+  LowLatencyHarness harness;
+  harness.Respond(0, LowLatencyPlaylist(0, 4, 0, kLowLatencyControl));
+  ASSERT_EQ(harness.transport->requests.size(), 2U);
+  harness.transport->Reject(1, 400);
+  harness.environment.RunUntilIdle();
+  ASSERT_EQ(harness.transport->requests.size(), 3U);
+  EXPECT_EQ(harness.Url(2), "https://cdn.example/live.m3u8");
+  EXPECT_EQ(harness.updates.size(), 1U);
+  harness.Respond(2, LowLatencyPlaylist(0, 5, 0, kLowLatencyControl));
+  ASSERT_EQ(harness.transport->requests.size(), 4U);
+  EXPECT_NE(harness.Url(3).find("_HLS_msn=5"), std::string::npos);
+  harness.Finish();
+}
+
+TEST(HlsLowLatencyRefreshTest, UnavailableAfterBlockingRetriesWithBackoff) {
+  LowLatencyHarness harness;
+  harness.Respond(0, LowLatencyPlaylist(0, 4, 0, kLowLatencyControl));
+  ASSERT_EQ(harness.transport->requests.size(), 2U);
+  harness.transport->Reject(1, 503);
+  harness.environment.RunUntilIdle();
+  ASSERT_EQ(harness.updates.size(), 2U);
+  EXPECT_EQ(harness.updates[1].http_status, 503);
+  EXPECT_FALSE(harness.updates[1].status.ok());
+  harness.environment.FastForwardBy(absl::Milliseconds(499));
+  EXPECT_EQ(harness.transport->requests.size(), 2U);
+  harness.environment.FastForwardBy(absl::Milliseconds(1));
+  ASSERT_EQ(harness.transport->requests.size(), 3U);
+  EXPECT_NE(harness.Url(2).find("_HLS_msn=4"), std::string::npos);
+  harness.transport->Reject(2, 503);
+  harness.environment.RunUntilIdle();
+  harness.environment.FastForwardBy(absl::Milliseconds(999));
+  EXPECT_EQ(harness.transport->requests.size(), 3U);
+  harness.environment.FastForwardBy(absl::Milliseconds(1));
+  EXPECT_EQ(harness.transport->requests.size(), 4U);
+  harness.Finish();
+}
+
+TEST(HlsLowLatencyRefreshTest,
+     BlockingRequestTimesOutAndFallsBackToAPlainReload) {
+  LowLatencyHarness harness;
+  harness.Respond(0, LowLatencyPlaylist(0, 4, 0, kLowLatencyControl));
+  ASSERT_EQ(harness.transport->requests.size(), 2U);
+  harness.environment.FastForwardBy(absl::Seconds(15));
+  EXPECT_EQ(harness.transport->requests.size(), 2U);
+  EXPECT_FALSE(*harness.transport->cancellations[1]);
+  harness.environment.FastForwardBy(absl::Seconds(1));
+  EXPECT_TRUE(*harness.transport->cancellations[1]);
+  ASSERT_EQ(harness.transport->requests.size(), 3U);
+  EXPECT_EQ(harness.Url(2), "https://cdn.example/live.m3u8");
+  EXPECT_EQ(harness.updates.size(), 1U);
+  harness.Finish();
+}
+
+TEST(HlsLowLatencyRefreshTest, AnAnsweredBlockingRequestIsNotTimedOut) {
+  LowLatencyHarness harness;
+  harness.Respond(0, LowLatencyPlaylist(0, 4, 0, kLowLatencyControl));
+  harness.Respond(1, LowLatencyPlaylist(0, 5, 0, kLowLatencyControl));
+  ASSERT_EQ(harness.transport->requests.size(), 3U);
+  harness.environment.FastForwardBy(absl::Seconds(16));
+  EXPECT_FALSE(*harness.transport->cancellations[1]);
+  EXPECT_TRUE(*harness.transport->cancellations[2]);
+  EXPECT_EQ(harness.transport->requests.size(), 4U);
+  EXPECT_EQ(harness.Url(3), "https://cdn.example/live.m3u8");
   harness.Finish();
 }
 

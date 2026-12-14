@@ -26,7 +26,9 @@ It compares its position with the audio timeline 40 ms earlier and
 60 ms later. These bounds use wall time, including when the interval crosses
 a change in the audible rate. If audio leads by more than 40 ms the clock
 advances to the audible position. If audio lags by more than 60 ms the clock
-holds its position until audio catches up. A change in latency or offset can
+holds its position until audio catches up. Once audio drives the clock, a delayed report starts the hold
+at the callback time. Positions already returned to a reader remain committed,
+and audio can catch up while the report is in transit. A change in latency or offset can
 be spread over an explicit interval.
 The clock applies that transition to its anchor as well as to the raw audio
 position, including across audio updates. Retargeting a transition starts
@@ -70,7 +72,13 @@ The player records such a jump as [playback evidence](playback-evidence.md).
   at the start position, or after a seek, until the first real sample reaches the sink. A sink that has never called
   `Read` does not hold the clock.
 - **Latency changes.** A change of more than one millisecond in the reported
-  output latency starts a 300 ms slew instead of a jump.
+  output latency starts a 300 ms slew instead of a jump, unless the new read
+  already agrees with the previous one. `MediaClock::AudioUpdateAgrees` compares
+  the audible position that the new read predicts at the read time with the one
+  that the previous read predicted. Within five milliseconds the change is only
+  the queue in the sink filling, which a later media time offsets, and the
+  update goes through without a slew. A read that disagrees, such as a route
+  change that really moves the sound, still slews.
 - **Pause.** The ring starts paused and is paused whenever the clock is held: before the preroll completes, while
   paused and while starved. It fades out over five milliseconds and stops consuming, so buffered audio resumes where
   it stopped. Resuming fades in, which includes the start of playback.

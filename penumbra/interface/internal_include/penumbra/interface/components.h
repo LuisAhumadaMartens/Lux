@@ -43,6 +43,10 @@ class VideoFrameSource {
   virtual void OnFrameRefused(const DecodedVideoFrame& frame) noexcept {
     static_cast<void>(frame);
   }
+  virtual std::optional<DecodedVideoFrame> TakeDueFrameAtCurrentTime(
+      MediaTime fallback) noexcept {
+    return TakeDueFrame(fallback);
+  }
 };
 
 struct DisplayBox {
@@ -56,6 +60,10 @@ struct DisplayBox {
 class VideoSink {
  public:
   virtual ~VideoSink() = default;
+  virtual void SetVideoInfo(const VideoInfo& info) { static_cast<void>(info); }
+  virtual void SetDisplaySettings(const DisplaySettings& display) {
+    static_cast<void>(display);
+  }
   virtual absl::Status Start(std::shared_ptr<VideoFrameSource> frames) = 0;
   virtual absl::Status SetBounds(OutputBounds bounds) = 0;
   virtual absl::Status Stop() = 0;

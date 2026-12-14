@@ -1,0 +1,2 @@
+sid=$query:sessionId$&prta=$urn:mpeg:dash:state:execution-delta#1$&$querypart$&$$
+https://a.test/m.mpd?sessionId=a&x=1

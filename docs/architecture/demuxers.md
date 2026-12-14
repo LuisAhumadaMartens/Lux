@@ -2,7 +2,7 @@
 
 This page documents the demuxer interface that [ADR-0025](../adr/0025-demuxing-strategy.md) (D-05) decides and the
 ISO-BMFF demuxer (#78) that is its first implementation. The MPEG-TS demuxer (#79), the WebM and Matroska demuxer
-(#80) and the ADTS, MP3 and ID3 parsers (#333) implement the same interface, so everything under
+(#80), the ADTS, MP3 and ID3 parsers (#333) and the [FLV demuxer](flv-demuxer.md) (#371) implement the same interface, so everything under
 [The interface](#the-interface) and [Rules for every demuxer](#rules-for-every-demuxer) is their contract.
 
 Everything here is engine-internal. The headers are in `umbra/demux/internal_include/umbra/demux/` and are not
@@ -82,6 +82,7 @@ The demuxer reports through a `DemuxerOutput` that the caller supplies at constr
 | `OnSeekMap` | A `SeekMap`: `IsSeekable()`, `Duration()` and `SeekPointFor(time)`, which returns the time and byte offset of the nearest sync point at or before the target. A map is immutable; the demuxer emits a new one when it learns more (for example when a `sidx` box arrives). |
 | `OnSample` | A `penumbra::EncodedSample`, **unchanged from #51**: exact `Timestamp`s in the track's time base, key-frame and discontinuity flags, a `config_change` on the first sample of a new sample description, and `trim_start` and `trim_end`. |
 | `OnMetadataStream`, `OnTimedMetadata` | Timed metadata as separate streams, see below. |
+| `OnFontAttachments` | A replacement set of owned font payloads for the current Matroska segment. An empty set clears the previous fonts. |
 | `OnProducerReferenceTime` | A `prft` box: track, NTP timestamp and the matching media time. Nothing else produces live-latency references. |
 
 `codec_config` of a stream is the configuration record as the container stores it: the `avcC`, `hvcC`, `av1C`,
@@ -279,6 +280,7 @@ unknown.
 | `mp4_box_test` | Header forms, size and nesting limits, `esds` forms and the malformed-file cases: truncated or oversized boxes, size overflow, children larger than their parent, excessive nesting, impossible counts, zero timescale. |
 | `mp4_source_test` | The demuxer behind the real `BufferedReader` and the fake data source: `moov` at the end opens with at most three range requests. |
 | `mp4_golden_test` | Generated clips (`test/umbra/demux/fixtures/generate.sh`, FFmpeg `lavfi`, bit-exact) compared with `ffprobe -show_packets`: `pts`, `dts`, duration, size and key flag of every packet of a progressive file with `moov` last, a fast-start file, a fragmented file with `sidx`, an AAC file with priming and a six-codec file. |
+| `mp4_protection_test`, `mp4_protection_golden_test` | `sinf`, `tenc`, `senc`, PIFF, `saiz`, `saio` and `seig` parsing on synthetic boxes, and the per-sample encryption of Shaka Packager clips (`cenc`, `cbcs` with a clear lead for video and audio, and key rotation) compared with `*.protection.json` golden files. |
 | `mp4_demuxer_fuzzer` | The whole demuxer under libFuzzer, with seeds from the clips. |
 
 The golden files are the `ffprobe` output formatted by `fixtures/make_golden.py`, with two exceptions that are
@@ -438,5 +440,10 @@ A transport stream has no index, so the demuxer builds one from timestamps.
 - **Pipeline:** a driver that connects `Demuxer` to the buffered reader and posts `kYield` steps, and wires
   `demux.mp4.edit_lists.enabled`.
 - **#236:** `pssh` versions 0 and 1 are parsed in movie and fragment boxes, preserving the system ID, key IDs,
-  data and original payload. Unknown versions remain opaque. These headers are not yet delivered to a DRM
-  consumer; encrypted sample entries and per-sample `senc`, `saiz`, `saio` and `tenc` metadata remain open.
+  data and original payload. Unknown versions remain opaque. `encv` and `enca` sample entries are read through
+  `sinf` (`frma`, `schm`, `tenc`) into a `TrackProtection` beside the original codec, for the `cenc` and `cbcs`
+  schemes; any other scheme drops the track with a warning. Each fragment sample gets an `EncryptionInfo` from
+  `senc` (or the PIFF `uuid` form), or from `saiz` and `saio` when the auxiliary data lies inside the `moof`, with
+  `sbgp` and `sgpd` `seig` groups overriding the key ID, IV size, pattern and constant IV for key rotation. An
+  8-byte `cbcs` IV is padded to 16 bytes. Samples of progressive files are not yet marked, and the `pssh` headers
+  and new key IDs are not yet delivered to a DRM consumer.

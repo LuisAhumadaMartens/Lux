@@ -1,0 +1,7 @@
+at 0.000000
+paragraph "" h ltr
+align center
+text --- "Twinkle, twinkle, little bat!"
+break
+text --- "How I wonder where you're at!"
+at 10.000000

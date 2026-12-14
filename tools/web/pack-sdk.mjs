@@ -23,7 +23,8 @@ if (!version || versionEntries.some((entry) => entry !== version)) {
 
 const sdkFiles = [
   "audio_output.mjs", "audio_output.worklet.mjs", "canvas_presenter.mjs",
-  "caption_layer.d.mts", "caption_layer.mjs", "generated/icons", "generated/settings.d.mts",
+  "caption_layer.d.mts", "caption_layer.mjs", "caption_mirror.d.mts", "caption_mirror.mjs",
+  "generated/icons", "generated/settings.d.mts",
   "generated/settings.mjs", "generated/settings_panel.d.mts", "generated/settings_panel.mjs",
   "generated/ui_strings.mjs", "lux.d.ts", "lux.mjs", "lux_captions.d.mts", "lux_captions.mjs",
   "lux_player_element.d.mts", "lux_player_element.mjs", "lux_ui.d.mts", "lux_ui.mjs",
@@ -59,10 +60,11 @@ try {
   }
   await cp(join(root, "antumbra/generated/design-tokens.css"), join(staging, "design-tokens.css"));
   for (const [variant, preset] of Object.entries(variants)) {
+    const engine = join(builds, preset, "web");
     const destination = join(staging, "engine", variant);
     await mkdir(destination, { recursive: true });
-    for (const file of ["lux_web_bindings.mjs", "lux_web_bindings.wasm"]) {
-      await cp(join(builds, preset, "web", file), join(destination, file));
+    for (const file of ["lux_web_bindings.mjs", "lux_web_bindings.wasm", "lux_web_bindings.wasm.map"]) {
+      await cp(join(engine, file), join(destination, file));
     }
   }
   await writeFile(join(staging, "package.json"), JSON.stringify(manifest, null, 2) + "\n");

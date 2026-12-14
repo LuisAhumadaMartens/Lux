@@ -106,9 +106,11 @@ workflow edits start it only when they change `dependency-scan.yml`; the daily a
 
 The Web MSE conformance workflow ([`web-conformance.yml`](../.github/workflows/web-conformance.yml)) builds the
 WebAssembly engine on macOS and plays the [MSE conformance streams](architecture/web-port.md#tests) in Chromium,
-Firefox, and WebKit. A Linux job downloads that engine and plays the same streams in Chrome on an Android emulator.
-All four browsers must pass. The workflow runs on relevant pushes to `main`, on relevant pull requests with
-`full-ci`, and each Tuesday at 03:41 UTC. It also supports manual dispatch.
+Google Chrome, Microsoft Edge, Firefox, and WebKit. The desktop job logs the browser versions and uploads
+Playwright traces with screenshots and DOM snapshots when a stream fails. The desktop job runs on
+pull requests and pushes to `main` that match the workflow's path filters, nightly at 03:41 UTC, and
+on manual dispatch. A Linux job downloads the engine and plays the same streams in Chrome on an
+Android emulator. On pull requests, the Android job also requires the `full-ci` label.
 
 [ADR-0021](adr/0021-testing-strategy.md) defines the testing strategy and the merge/release evidence
 boundary. The table below describes implemented jobs, not its staged future gates. Missing assets,
@@ -128,21 +130,17 @@ calibrated thresholds or real-device/output results remain explicit evidence gap
 | **A/V synchronisation full matrix** | In `av-sync-full.yml`, runs weekly with manual dispatch available. Linux and macOS generate and probe ten-minute MP4, MPEG-TS and WebM variants at all required frame and audio rates. Each job enforces the timing tolerance on an eight-second clip and the ten-minute, 25 fps, 48 kHz variant played through the desktop capture sinks. The workflow uploads JSON and SVG reports. See [`test/av_sync/README.md`](../test/av_sync/README.md). |
 | **Playback evidence tests** | On scheduled and manually dispatched runs, the Linux GCC and macOS build jobs play stamped clips headlessly and check each evidence log. The jobs upload the logs and reports. See the [conformance README](../test/conformance/README.md#evidence-tests). |
 | **Apple HLS playback** | In `apple-hls.yml`, runs weekly and on manual dispatch: a Linux job builds the headless player and plays every variant of Apple's advanced MPEG-TS and fragmented MP4 examples for 7 s, checking the evidence log. It is not part of `ci-ok`. See [`test/conformance/README.md`](../test/conformance/README.md#apple-hls-examples). |
+| **Apple C++ probes** | In `apple-cxx-probe.yml`, runs weekly, on manual dispatch and for changes to the probes, `docs/cpp-features.md` or the checker (on pull requests only with the `full-ci` label): a macOS job runs `tools/cxx-probe` at the Apple deployment floors (iOS 17.0 and tvOS 17.0 compile-link, macOS 14.0 run) and fails if `std::print` or floating-point `std::format` stops passing there. It is not part of `ci-ok`. |
 | **Probe remote conformance vectors** | Probes the remote HLS/DASH vectors and every download source, then fetches and verifies the small downloads. A failed or cancelled probe fails `ci-ok` on a full run. |
 | **Linux x64 GCC 15**, **Linux x64 Clang 21**, **macOS arm64 Xcode 26.6** | Configure, build and test the `debug` and `release` presets, including the layering, C++ feature probe, installed-consumer, vcpkg manifest and fuzz corpus replay tests. |
 | **Linux x64 Clang 21 ASan/UBSan**, **Linux x64 Clang 21 TSan**, **macOS arm64 Xcode 26.6 ASan/UBSan** | Run the complete CTest suite under each applicable sanitizer, verify instrumentation in Lux compile commands and dependency archives, and preserve the output of deliberately failing opt-in canaries. |
 | **Linux x64 Clang 21 libFuzzer smoke** | Builds the `fuzz` preset with the pinned Clang, libFuzzer and ASan/UBSan-instrumented dependencies, replays every corpus and runs every registered fuzz target with the fixed `-runs`, `-seed`, `-rss_limit_mb` and `-timeout` budget. It publishes per-target text-parser coverage reports and container-parser coverage, then proves with opt-in canaries that a crash, a leak, running out of memory and a timeout each fail the run and keep a reproducer. The `fuzz-reports` artefact contains logs, statistics, reproducers and coverage reports. See [fuzz targets](../test/fuzz/README.md). |
-| **Windows x64 clang-cl 21 MSVC STL** | Installs the manifest's desktop and test dependencies for the `x64-windows-clang` overlay triplet, then configures, builds and tests the engine (Umbra and the Penumbra interface, no port) with the `windows-debug` and `windows-release` presets, including the layering, C++ feature probe, installed-consumer and vcpkg manifest tests. Target dependencies and `tools/cxx-probe` use clang-cl with the MSVC STL. The job publishes the probe matrix and JUnit reports as `reports-windows-clang-cl`. Sanitizers are not run on Windows yet. |
+| **Windows x64 clang-cl 22 MSVC STL** | Installs the manifest's desktop and test dependencies for the `x64-windows-clang` overlay triplet, then configures, builds and tests the engine (Umbra and the Penumbra interface, no port) with the `windows-debug` and `windows-release` presets, including the layering, C++ feature probe, installed-consumer and vcpkg manifest tests. Target dependencies and `tools/cxx-probe` use clang-cl with the MSVC STL. The job publishes the probe matrix and JUnit reports as `reports-windows-clang-cl`. Sanitizers are not run on Windows yet. |
 
 | **Check documentation prose** | Runs `typos` (`en-gb`) over every Markdown file and Vale with the Google style over changed Markdown; Vale's error-level rules block. See [CONTRIBUTING.md](../CONTRIBUTING.md#documentation-site). |
 | **Documentation site** | Calls [`.github/workflows/pages.yml`](../.github/workflows/pages.yml): builds the Starlight site with warnings as errors, assembles the Pages artefact and checks internal links and anchors with lychee. A separate job deploys on `main`. |
 | **WebAssembly** | On Linux only, changes to CMake, presets, settings schemas or web loader inputs configure, build and run the `wasm-debug`, `wasm-release` and `wasm-threaded` presets with pinned Emscripten and Node.js, then run the Chromium isolation-aware loader smoke test. |
 | **ci-ok** | Checks the result of every job in `ci.yml` against the event, label and changed paths. |
-
-The Windows job remains active but its failure is temporarily non-blocking for
-`ci-ok` on pushes to main while the compiler and STL floor conflict is resolved
-in [#608](https://github.com/LuisAhumadaMartens/lux/issues/608). Cancellation
-or an unexpected skip still fails the gate.
 
 On labelled pull requests the A/V smoke check follows the classifier's `av_sync` output for changes to
 `tools/av_sync/**`, `test/av_sync/**`, the classifier and the two A/V workflows.
@@ -167,7 +165,8 @@ except `docs/cpp-features.md` (the C++ probes read it), top-level `*.md`, any `R
 project `tools/site/**` and the prose-check configuration (`.typos.toml`, `.typos-adr.toml`, `.vale.ini`,
 `tools/vale/**`). The
 documentation site and prose jobs run when any changed path is Markdown, `docs/**`, `tools/site/**`, prose-check
-configuration, a public header under a layer's `include/` directory, `settings/**`, `.github/workflows/**` or
+configuration, a public header under a layer's `include/` directory, a TypeScript declaration under `web/`,
+`settings/**`, `.github/workflows/**` or
 `tools/ci/**` ([ADR-0022](adr/0022-documentation-site-and-api-reference.md)). An empty or unavailable diff selects every path category. Pull requests compare against their
 base branch. Renames classify both the deleted and added paths;
 NUL-delimited Git output preserves literal Unicode, tab and newline filenames.

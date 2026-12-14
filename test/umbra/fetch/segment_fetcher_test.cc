@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "absl/status/status.h"
+#include "absl/status/statusor.h"
 #include "absl/strings/str_cat.h"
 #include "absl/time/time.h"
 #include "fake_network.h"
@@ -31,6 +32,8 @@
 #include "umbra/manifest/refresh.h"
 #include "umbra/manifest/segment.h"
 #include "umbra/manifest/segment_index.h"
+#include "umbra/observability/category.h"
+#include "umbra/observability/trace.h"
 
 namespace umbra::fetch::test {
 namespace {
@@ -1365,6 +1368,38 @@ class RestartStreamTest : public ::testing::Test {
   Fixture fixture;
 };
 
+TEST(SegmentFetcherTest, TracesRequestsAndTheInFlightCount) {
+  umbra::observability::ClearTrace();
+  umbra::observability::SetTraceCategoryMask(
+      umbra::observability::CategoryBit(umbra::observability::Category::kNet));
+  Fixture fixture;
+  fixture.Create();
+  fixture.Select(
+      StreamKind::kVideo,
+      MakeTrack("v1", StreamKind::kVideo, MakeIndex(IndexOptions().Count(4))));
+  fixture.Settle();
+  const auto events = umbra::observability::DumpTrace();
+  umbra::observability::SetTraceCategoryMask(0);
+  umbra::observability::ClearTrace();
+  int started = 0;
+  int completed = 0;
+  std::int64_t peak = 0;
+  for (const auto& event : events) {
+    const std::string name = event.name;
+    started += name == "request_started" ? 1 : 0;
+    completed += name == "request_complete" &&
+                         event.phase == umbra::observability::TracePhase::kBegin
+                     ? 1
+                     : 0;
+    if (name == "in_flight_requests") {
+      peak = std::max(peak, event.value);
+    }
+  }
+  EXPECT_GT(started, 0);
+  EXPECT_GT(completed, 0);
+  EXPECT_GT(peak, 0);
+}
+
 TEST(SegmentFetcherTest, AHoldKeepsASelectionFromRequestingAnything) {
   Fixture fixture;
   fixture.Create();
@@ -1874,6 +1909,117 @@ penumbra::test::HttpScript LinkScript(size_t body_bytes, absl::Duration end) {
   return script;
 }
 
+TEST(SegmentFetcherTest, StreamedChunksCarryTheirOffsetWithinTheSegment) {
+  Fixture fixture;
+  fixture.sink->stream_media = true;
+  penumbra::test::HttpScript script;
+  script.request_start = absl::ZeroDuration();
+  script.response_start = absl::ZeroDuration();
+  absl::Duration arrival = absl::ZeroDuration();
+  for (const size_t size : {100U, 250U, 50U}) {
+    arrival += absl::Milliseconds(10);
+    penumbra::HttpChunk chunk;
+    chunk.data = penumbra::SharedBytes::Adopt(std::vector<uint8_t>(size, 1));
+    chunk.arrival_time = arrival;
+    script.chunks.push_back(std::move(chunk));
+  }
+  script.completion = arrival;
+  ASSERT_TRUE(fixture.transport->SetScript(std::move(script)).ok());
+  fixture.Create(FetchConfig{});
+  fixture.Select(StreamKind::kVideo,
+                 MakeTrack("v1", StreamKind::kVideo,
+                           MakeIndex(IndexOptions().Count(2).NoInit())));
+  fixture.Settle();
+  EXPECT_THAT(fixture.sink->media_chunk_sizes,
+              ElementsAre(100, 250, 50, 100, 250, 50));
+  EXPECT_THAT(fixture.sink->media_chunk_offsets,
+              ElementsAre(0, 100, 350, 0, 100, 350));
+}
+
+class InitFirstSplitTransport final : public penumbra::HttpTransport {
+ public:
+  InitFirstSplitTransport()
+      : init(std::make_shared<penumbra::test::FakeHttpTransport>()),
+        media(std::make_shared<penumbra::test::FakeHttpTransport>()) {}
+
+  absl::StatusOr<std::unique_ptr<penumbra::HttpRequestHandle>> Start(
+      penumbra::HttpRequest request,
+      std::shared_ptr<penumbra::HttpTransportCallbacks> callbacks) override {
+    const bool is_init = request.request_class == penumbra::RequestClass::kInit;
+    return (is_init ? init : media)
+        ->Start(std::move(request), std::move(callbacks));
+  }
+  absl::Status Stop() override { return absl::OkStatus(); }
+
+  std::shared_ptr<penumbra::test::FakeHttpTransport> init;
+  std::shared_ptr<penumbra::test::FakeHttpTransport> media;
+};
+
+TEST(SegmentFetcherTest, StreamedChunksWaitForTheInitialisationSegment) {
+  Fixture fixture;
+  fixture.sink->stream_media = true;
+  auto split = std::make_shared<InitFirstSplitTransport>();
+  ASSERT_TRUE(split->init->SetScript(BodyScript()).ok());
+  ASSERT_TRUE(split->media->SetScript(BodyScript()).ok());
+  fixture.Run([&] {
+    FetcherDependencies dependencies;
+    dependencies.transport = split;
+    dependencies.runner = fixture.runner;
+    dependencies.sink = fixture.sink;
+    dependencies.policy = fixture.policy;
+    dependencies.timing = fixture.timing;
+    dependencies.resolver = fixture.resolver;
+    auto created =
+        SegmentFetcher::Create(std::move(dependencies), FetchConfig{});
+    ASSERT_TRUE(created.ok()) << created.status();
+    fixture.fetcher = *std::move(created);
+  });
+  fixture.Select(
+      StreamKind::kVideo,
+      MakeTrack("v1", StreamKind::kVideo, MakeIndex(IndexOptions().Count(1))));
+  for (const auto& transport : {split->media, split->init}) {
+    while (transport->Pump(1) > 0) {
+      fixture.env.RunUntilIdle();
+    }
+  }
+  fixture.Settle();
+  EXPECT_THAT(fixture.sink->media_chunk_sizes, ElementsAre(500, 500));
+  EXPECT_THAT(fixture.sink->media_chunk_offsets, ElementsAre(0, 500));
+  EXPECT_THAT(fixture.sink->inits_before_chunk, ElementsAre(1, 1));
+  ASSERT_GE(fixture.sink->events.size(), 2U);
+  EXPECT_EQ(fixture.sink->events[0].kind, Event::Kind::kInit);
+  EXPECT_THAT(fixture.sink->MediaSequences(StreamKind::kVideo), ElementsAre(0));
+}
+
+TEST(SegmentFetcherTest, NetworkIntervalExcludesDelayedBodyDelivery) {
+  Fixture fixture;
+  auto script = LinkScript(1000, absl::Milliseconds(500));
+  script.response_start = absl::Milliseconds(40);
+  script.network_interval = penumbra::HttpNetworkInterval{
+      .start = absl::Milliseconds(40), .end = absl::Milliseconds(300)};
+  ASSERT_TRUE(fixture.transport->SetScript(std::move(script)).ok());
+  FetchConfig config;
+  config.link_min_sample_bytes = 1;
+  fixture.Create(config);
+  fixture.Select(StreamKind::kVideo,
+                 MakeTrack("v1", StreamKind::kVideo,
+                           MakeIndex(IndexOptions().Count(1).NoInit())));
+  fixture.Run([&] { EXPECT_EQ(fixture.transport->Pump(2), 2U); });
+  fixture.Select(
+      StreamKind::kAudio,
+      MakeTrack(
+          "a1", StreamKind::kAudio,
+          MakeIndex(
+              IndexOptions().Base("https://cdn.test/a1").Count(1).NoInit())));
+  EXPECT_EQ(fixture.InFlight(), 2U);
+  fixture.Run([&] { EXPECT_EQ(fixture.transport->Pump(1), 1U); });
+  ASSERT_THAT(fixture.timing->samples, SizeIs(1));
+  const TransferSample& sample = fixture.timing->samples.front();
+  EXPECT_EQ(sample.bytes, 1000U);
+  EXPECT_EQ(sample.time_to_first_byte, absl::Milliseconds(40));
+  EXPECT_EQ(sample.transfer_time, absl::Milliseconds(260));
+}
+
 TEST(SegmentFetcherTest, OverlappingRequestsGiveOneSampleOfTheSharedLink) {
   Fixture fixture;
   ASSERT_TRUE(
@@ -2042,6 +2188,126 @@ TEST(SegmentFetcherTest, TheMediaSlotIsNotHeldWithoutATimingSink) {
   fixture.Settle();
   EXPECT_THAT(fixture.sink->MediaSequences(StreamKind::kVideo),
               ElementsAre(0, 1, 2));
+}
+
+penumbra::test::HttpScript ChunkScript(
+    const std::vector<std::pair<size_t, absl::Duration>>& chunks) {
+  penumbra::test::HttpScript script;
+  script.request_start = absl::ZeroDuration();
+  script.response_start = absl::ZeroDuration();
+  for (const auto& [bytes, arrival] : chunks) {
+    penumbra::HttpChunk chunk;
+    chunk.data = penumbra::SharedBytes::Adopt(std::vector<uint8_t>(bytes, 1));
+    chunk.arrival_time = arrival;
+    script.chunks.push_back(std::move(chunk));
+  }
+  script.completion = chunks.back().second;
+  return script;
+}
+
+std::vector<std::pair<size_t, absl::Duration>> EncoderPacedChunks() {
+  return {{20000, absl::Milliseconds(1000)}, {20000, absl::Milliseconds(1010)},
+          {20000, absl::Milliseconds(1020)}, {20000, absl::Milliseconds(1030)},
+          {20000, absl::Milliseconds(1530)}, {20000, absl::Milliseconds(1540)},
+          {20000, absl::Milliseconds(1550)}, {20000, absl::Milliseconds(1560)}};
+}
+
+std::vector<std::pair<size_t, absl::Duration>> BackToBackChunks() {
+  return {{20000, absl::Milliseconds(1000)},
+          {20000, absl::Milliseconds(1010)},
+          {20000, absl::Milliseconds(1020)},
+          {20000, absl::Milliseconds(1030)}};
+}
+
+TransferSample RunMediaTransfer(
+    const std::vector<std::pair<size_t, absl::Duration>>& chunks,
+    FetchConfig config, bool coarse_timing = false,
+    size_t expected_samples = 1) {
+  Fixture fixture;
+  penumbra::test::HttpScript script = ChunkScript(chunks);
+  script.coarse_timing = coarse_timing;
+  EXPECT_TRUE(fixture.transport->SetScript(std::move(script)).ok());
+  config.link_min_sample_bytes = 1;
+  fixture.Create(config);
+  fixture.Select(StreamKind::kVideo,
+                 MakeTrack("v1", StreamKind::kVideo,
+                           MakeIndex(IndexOptions().Count(1).NoInit())));
+  fixture.Run([&] { fixture.transport->Pump(); });
+  EXPECT_THAT(fixture.timing->samples, SizeIs(expected_samples));
+  return expected_samples == 0 ? TransferSample{}
+                               : fixture.timing->samples.front();
+}
+
+TEST(SegmentFetcherTest, AnEncoderPacedResponseIsMeasuredOverItsBursts) {
+  const TransferSample sample = RunMediaTransfer(EncoderPacedChunks(), {});
+  EXPECT_EQ(sample.request_class, penumbra::RequestClass::kMedia);
+  EXPECT_EQ(sample.bytes, 120000U);
+  EXPECT_EQ(sample.transfer_time, absl::Milliseconds(60));
+  EXPECT_EQ(sample.time_to_first_byte, absl::ZeroDuration());
+  EXPECT_FALSE(sample.coarse_timing);
+}
+
+TEST(SegmentFetcherTest, TheRequestModeKeepsTheWholeBusyTime) {
+  FetchConfig config;
+  config.chunk_measurement = ChunkMeasurement::kRequest;
+  const TransferSample sample = RunMediaTransfer(EncoderPacedChunks(), config);
+  EXPECT_EQ(sample.bytes, 160000U);
+  EXPECT_GE(sample.transfer_time, absl::Milliseconds(560));
+}
+
+TEST(SegmentFetcherTest, AResponseWithoutIdleGapsIsMeasuredAsOneRequestInAuto) {
+  const TransferSample sample = RunMediaTransfer(BackToBackChunks(), {});
+  EXPECT_EQ(sample.bytes, 80000U);
+}
+
+TEST(SegmentFetcherTest, TheBurstModeDropsTheFirstChunkOfAnyResponse) {
+  FetchConfig config;
+  config.chunk_measurement = ChunkMeasurement::kChunkBurst;
+  const TransferSample sample = RunMediaTransfer(BackToBackChunks(), config);
+  EXPECT_EQ(sample.bytes, 60000U);
+  EXPECT_EQ(sample.transfer_time, absl::Milliseconds(30));
+}
+
+TEST(SegmentFetcherTest, AGapWithinTheConfiguredLimitKeepsOneBurst) {
+  FetchConfig config;
+  config.chunk_measurement = ChunkMeasurement::kChunkBurst;
+  config.chunk_burst_gap = absl::Milliseconds(600);
+  const TransferSample sample = RunMediaTransfer(EncoderPacedChunks(), config);
+  EXPECT_EQ(sample.bytes, 140000U);
+  EXPECT_EQ(sample.transfer_time, absl::Milliseconds(560));
+}
+
+TEST(SegmentFetcherTest, AutoTreatsGapsWithinTheLimitAsOneRequest) {
+  FetchConfig config;
+  config.chunk_burst_gap = absl::Milliseconds(600);
+  const TransferSample sample = RunMediaTransfer(EncoderPacedChunks(), config);
+  EXPECT_EQ(sample.bytes, 160000U);
+}
+
+TEST(SegmentFetcherTest, BurstsSmallerThanTheMinimumGiveNoSample) {
+  FetchConfig config;
+  config.chunk_min_burst_bytes = 70000;
+  RunMediaTransfer(EncoderPacedChunks(), config, false, 0);
+}
+
+TEST(SegmentFetcherTest, CoarseTimingFallsBackToTheWholeRequest) {
+  FetchConfig config;
+  config.chunk_measurement = ChunkMeasurement::kChunkBurst;
+  const TransferSample sample =
+      RunMediaTransfer(EncoderPacedChunks(), config, true);
+  EXPECT_EQ(sample.bytes, 160000U);
+  EXPECT_TRUE(sample.coarse_timing);
+}
+
+TEST(SegmentFetcherTest, AFetchConfigNeedsAPositiveBurstSize) {
+  FetchConfig config;
+  config.chunk_min_burst_bytes = 0;
+  EXPECT_FALSE(ValidateFetchConfig(config).ok());
+  config = {};
+  config.chunk_burst_gap = absl::ZeroDuration();
+  EXPECT_FALSE(ValidateFetchConfig(config).ok());
+  config.chunk_burst_gap = absl::InfiniteDuration();
+  EXPECT_FALSE(ValidateFetchConfig(config).ok());
 }
 
 TEST(SegmentFetcherTest, AnIndexRequestGivesNoSample) {

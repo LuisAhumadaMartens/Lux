@@ -5,12 +5,14 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <variant>
 #include <vector>
 
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
+#include "absl/strings/str_cat.h"
 #include "penumbra/interface/rational.h"
 #include "penumbra/interface/shared_bytes.h"
 #include "penumbra/interface/stream_info.h"
@@ -28,7 +30,9 @@
 #include "umbra/codec/vp9.h"
 #include "umbra/demux/caption_extractor.h"
 #include "umbra/demux/mp4_box.h"
+#include "umbra/demux/mp4_protection.h"
 #include "umbra/demux/mp4_types.h"
+#include "umbra/observability/log.h"
 
 namespace umbra::demux {
 namespace {
@@ -49,6 +53,8 @@ constexpr uint32_t kAvc1 = FourCc('a', 'v', 'c', '1');
 constexpr uint32_t kAvc3 = FourCc('a', 'v', 'c', '3');
 constexpr uint32_t kHvc1 = FourCc('h', 'v', 'c', '1');
 constexpr uint32_t kHev1 = FourCc('h', 'e', 'v', '1');
+constexpr uint32_t kDvh1 = FourCc('d', 'v', 'h', '1');
+constexpr uint32_t kDvhe = FourCc('d', 'v', 'h', 'e');
 constexpr uint32_t kVp09 = FourCc('v', 'p', '0', '9');
 constexpr uint32_t kAv01 = FourCc('a', 'v', '0', '1');
 constexpr uint32_t kMp4a = FourCc('m', 'p', '4', 'a');
@@ -75,6 +81,9 @@ constexpr uint32_t kMdcv = FourCc('m', 'd', 'c', 'v');
 constexpr uint32_t kClli = FourCc('c', 'l', 'l', 'i');
 constexpr uint32_t kDvcC = FourCc('d', 'v', 'c', 'C');
 constexpr uint32_t kDvvC = FourCc('d', 'v', 'v', 'C');
+constexpr uint32_t kEncv = FourCc('e', 'n', 'c', 'v');
+constexpr uint32_t kEnca = FourCc('e', 'n', 'c', 'a');
+constexpr uint32_t kSinf = FourCc('s', 'i', 'n', 'f');
 
 std::string FourCcString(uint32_t fourcc) {
   std::string text(4, ' ');
@@ -155,6 +164,36 @@ penumbra::VideoInfo FallbackVideoInfo(const VisualEntry& entry) {
                               penumbra::ColorSpace{});
 }
 
+void WarnSourceConflict(std::string_view box) {
+  LUX_LOG(kDemux, kWarning).Field("box", box)
+      << "container colour metadata disagrees with the bitstream; using the "
+         "bitstream";
+}
+
+void FillColourCode(uint8_t& target, uint16_t container, bool& conflict) {
+  if (container == penumbra::ColorSpace::kUnspecified) {
+    return;
+  }
+  if (target == penumbra::ColorSpace::kUnspecified) {
+    target = static_cast<uint8_t>(container);
+  } else if (target != container) {
+    conflict = true;
+  }
+}
+
+template <typename T>
+void FillHdrValue(std::optional<T>& target, const std::optional<T>& container,
+                  std::string_view box) {
+  if (!container.has_value()) {
+    return;
+  }
+  if (!target.has_value()) {
+    target = container;
+  } else if (*target != *container) {
+    WarnSourceConflict(box);
+  }
+}
+
 void ApplyColr(const VisualEntry& entry, penumbra::VideoInfo& info) {
   const ChildBox* colr = FindChild(entry.children, kColr);
   if (colr == nullptr) {
@@ -173,18 +212,19 @@ void ApplyColr(const VisualEntry& entry, penumbra::VideoInfo& info) {
       *primaries > 255 || *transfer > 255 || *matrix > 255) {
     return;
   }
-  if (info.color.primaries == penumbra::ColorSpace::kUnspecified) {
-    info.color.primaries = static_cast<uint8_t>(*primaries);
-  }
-  if (info.color.transfer == penumbra::ColorSpace::kUnspecified) {
-    info.color.transfer = static_cast<uint8_t>(*transfer);
-  }
-  if (info.color.matrix == penumbra::ColorSpace::kUnspecified) {
-    info.color.matrix = static_cast<uint8_t>(*matrix);
-  }
+  bool conflict = false;
+  FillColourCode(info.color.primaries, *primaries, conflict);
+  FillColourCode(info.color.transfer, *transfer, conflict);
+  FillColourCode(info.color.matrix, *matrix, conflict);
+  const bool full_range = (*range & 0x80) != 0;
   if (!info.color.range_specified) {
-    info.color.full_range = (*range & 0x80) != 0;
+    info.color.full_range = full_range;
     info.color.range_specified = true;
+  } else if (info.color.full_range != full_range) {
+    conflict = true;
+  }
+  if (conflict) {
+    WarnSourceConflict("colr");
   }
 }
 
@@ -216,7 +256,8 @@ void ApplyHdrStaticMetadata(const VisualEntry& entry,
       metadata.white_point_y = *white_y;
       metadata.max_luminance = *max_luminance;
       metadata.min_luminance = *min_luminance;
-      info.hdr_static_metadata.mastering_display = metadata;
+      FillHdrValue(info.hdr_static_metadata.mastering_display,
+                   std::optional(metadata), "mdcv");
     }
   }
   if (const ChildBox* box = FindChild(entry.children, kClli);
@@ -225,8 +266,10 @@ void ApplyHdrStaticMetadata(const VisualEntry& entry,
     const absl::StatusOr<uint16_t> max_cll = reader.U16();
     const absl::StatusOr<uint16_t> max_fall = reader.U16();
     if (max_cll.ok() && max_fall.ok()) {
-      info.hdr_static_metadata.max_content_light_level = *max_cll;
-      info.hdr_static_metadata.max_frame_average_light_level = *max_fall;
+      FillHdrValue(info.hdr_static_metadata.max_content_light_level,
+                   std::optional(*max_cll), "clli");
+      FillHdrValue(info.hdr_static_metadata.max_frame_average_light_level,
+                   std::optional(*max_fall), "clli");
     }
   }
 }
@@ -357,10 +400,17 @@ absl::StatusOr<SampleEntryInfo> BuildHevc(uint32_t fourcc,
     }
     break;
   }
+  info.hdr_static_metadata = codec::HevcStaticMetadata(config);
   FinishVideoInfo(visual, info);
-  SampleEntryInfo entry =
-      MakeEntry(context, codec::ToCodec(config, FourCcString(fourcc)),
-                box->payload, info, config.nal_length_size);
+  codec::CodecDescription description =
+      codec::ToCodec(config, FourCcString(fourcc));
+  if ((fourcc == kDvh1 || fourcc == kDvhe) && info.dolby_vision.has_value()) {
+    description = codec::DolbyVisionCodec{.sample_entry = FourCcString(fourcc),
+                                          .profile = info.dolby_vision->profile,
+                                          .level = info.dolby_vision->level};
+  }
+  SampleEntryInfo entry = MakeEntry(context, description, box->payload, info,
+                                    config.nal_length_size);
   entry.nal_length_size = config.nal_length_size;
   entry.caption_codec = CaptionCodec::kHevc;
   return entry;
@@ -488,7 +538,8 @@ absl::StatusOr<SampleEntryInfo> ParseVisual(uint32_t fourcc,
   if (fourcc == kAvc1 || fourcc == kAvc3) {
     return BuildAvc(fourcc, visual, context);
   }
-  if (fourcc == kHvc1 || fourcc == kHev1) {
+  if (fourcc == kHvc1 || fourcc == kHev1 || fourcc == kDvh1 ||
+      fourcc == kDvhe) {
     return BuildHevc(fourcc, visual, context);
   }
   if (fourcc == kVp09) {
@@ -518,12 +569,57 @@ absl::StatusOr<SampleEntryInfo> ParseAudio(uint32_t fourcc,
 
 bool IsVisualFourCc(uint32_t fourcc) {
   return fourcc == kAvc1 || fourcc == kAvc3 || fourcc == kHvc1 ||
-         fourcc == kHev1 || fourcc == kVp09 || fourcc == kAv01;
+         fourcc == kHev1 || fourcc == kDvh1 || fourcc == kDvhe ||
+         fourcc == kVp09 || fourcc == kAv01;
 }
 
 bool IsAudioFourCc(uint32_t fourcc) {
   return fourcc == kMp4a || fourcc == kOpus || fourcc == kAc3 ||
          fourcc == kEc3 || fourcc == kFlac;
+}
+
+absl::StatusOr<std::vector<ChildBox>> ProtectedEntryChildren(
+    uint32_t fourcc, std::span<const uint8_t> payload) {
+  if (fourcc == kEncv) {
+    LUX_ASSIGN_OR_RETURN(VisualEntry visual, ReadVisualEntry(payload));
+    return std::move(visual.children);
+  }
+  LUX_ASSIGN_OR_RETURN(AudioEntry audio, ReadAudioEntry(payload));
+  return std::move(audio.children);
+}
+
+absl::StatusOr<SampleEntryInfo> ParseProtected(
+    uint32_t fourcc, std::span<const uint8_t> payload,
+    const SampleEntryContext& context) {
+  LUX_ASSIGN_OR_RETURN(const std::vector<ChildBox> children,
+                       ProtectedEntryChildren(fourcc, payload));
+  const ChildBox* sinf = FindChild(children, kSinf);
+  if (sinf == nullptr) {
+    return codec::Corrupt("protected sample entry has no sinf box");
+  }
+  absl::StatusOr<TrackProtection> protection = ParseSinf(sinf->payload);
+  if (!protection.ok()) {
+    if (protection.status().code() == absl::StatusCode::kUnimplemented) {
+      LUX_LOG(kDemux, kWarning)
+              .Field("track", context.track_id)
+              .Field("status", protection.status().ToString())
+          << "ignoring track with an unsupported protection scheme";
+    }
+    return protection.status();
+  }
+  const uint32_t original = protection->original_format;
+  if (IsProtectedSampleEntry(original) ||
+      (fourcc == kEncv) != IsVisualFourCc(original) ||
+      (fourcc == kEnca) != IsAudioFourCc(original)) {
+    return absl::UnimplementedError(absl::StrCat(
+        "unsupported protected sample entry format ", FourCcString(original)));
+  }
+  LUX_ASSIGN_OR_RETURN(SampleEntryInfo entry,
+                       fourcc == kEncv
+                           ? ParseVisual(original, payload, context)
+                           : ParseAudio(original, payload, context));
+  entry.protection = std::move(*protection);
+  return entry;
 }
 
 absl::StatusOr<uint8_t> ReadDescriptorTag(codec::RecordReader& reader,
@@ -601,6 +697,9 @@ absl::StatusOr<SampleEntryInfo> ParseSampleEntry(
     SampleEntryInfo entry;
     entry.stream = std::move(stream);
     return entry;
+  }
+  if (IsProtectedSampleEntry(fourcc)) {
+    return ParseProtected(fourcc, payload, context);
   }
   if (IsVisualFourCc(fourcc)) {
     return ParseVisual(fourcc, payload, context);

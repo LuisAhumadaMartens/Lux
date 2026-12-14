@@ -2,7 +2,7 @@
 
 > **Generated file. Do not edit.** This page is generated from `settings/schema/*.toml` by `tools/settings/generate.py`. Change the schema and run `python3 tools/settings/generate.py`; hand edits are overwritten and fail the drift check.
 
-9 settings in the `drm` namespace. See the [settings reference index](README.md).
+15 settings in the `drm` namespace. See the [settings reference index](README.md).
 
 <a id="drm.distinctive_identifier"></a>
 
@@ -55,6 +55,88 @@ Minimum HDCP output protection version required for encrypted playback. The defa
 | `hdcp_2_2` | Require HDCP 2.2 or higher. |
 | `hdcp_2_3` | Require HDCP 2.3 or higher. |
 
+<a id="drm.key_system.preference"></a>
+
+## `drm.key_system.preference`
+
+Key systems to try first, in order, such as `com.widevine.alpha`, before the order in which the manifest lists them. A key system the manifest does not name is skipped, unless the manifest names none. The empty default uses the manifest order.
+
+| Field | Value |
+|-------|-------|
+| Type | `string_list` |
+| Default | `[]` |
+| Platforms | Linux, macOS, Windows, Android, Google TV, iOS, iPadOS, tvOS, Web |
+| Mutability | Next load |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+
+<a id="drm.license.body_template"></a>
+
+## `drm.license.body_template`
+
+Template for the managed licence request body. `{challenge_base64}` is replaced with the base64 of the key system's challenge, and `{challenge_base64url}` with its unpadded URL-safe form. An empty value posts the raw challenge.
+
+| Field | Value |
+|-------|-------|
+| Type | `string` |
+| Default | `""` |
+| Platforms | Linux, macOS, Windows, Android, Google TV, iOS, iPadOS, tvOS, Web |
+| Mutability | Next load |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+
+<a id="drm.license.headers"></a>
+
+## `drm.license.headers`
+
+Extra HTTP headers sent with every managed licence request, one `Name: value` entry each. Entries without a colon are ignored and the `Content-Type` default of `application/octet-stream` can be replaced by naming it here. The empty default sends no extra headers.
+
+| Field | Value |
+|-------|-------|
+| Type | `string_list` |
+| Default | `[]` |
+| Platforms | Linux, macOS, Windows, Android, Google TV, iOS, iPadOS, tvOS, Web |
+| Mutability | Next load |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+
+<a id="drm.license.response_json_path"></a>
+
+## `drm.license.response_json_path`
+
+Dot-separated path to the base64 licence inside a JSON licence response, for example `data.license`. Numeric segments index arrays. An empty value treats the whole response body as the licence.
+
+| Field | Value |
+|-------|-------|
+| Type | `string` |
+| Default | `""` |
+| Platforms | Linux, macOS, Windows, Android, Google TV, iOS, iPadOS, tvOS, Web |
+| Mutability | Next load |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+
+<a id="drm.license.timeout_ms"></a>
+
+## `drm.license.timeout_ms`
+
+Time allowed for one managed licence request attempt, including the response. Retries follow the `network.retry.*` budget.
+
+| Field | Value |
+|-------|-------|
+| Type | `duration` |
+| Default | `10000` |
+| Range | `1000` to `120000` |
+| Unit | `ms` |
+| Platforms | Linux, macOS, Windows, Android, Google TV, iOS, iPadOS, tvOS, Web |
+| Mutability | Next load |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+
 <a id="drm.persistent_state"></a>
 
 ## `drm.persistent_state`
@@ -77,11 +159,27 @@ Whether the key system may persist state across sessions. Persistent licences ar
 | `required` | Require persistent state support. |
 | `not_allowed` | Forbid persistent state. |
 
+<a id="drm.robustness.allow_lower"></a>
+
+## `drm.robustness.allow_lower`
+
+Whether a key system that cannot grant the requested robustness may be offered each lower level in turn, down to software decryption. The default is off, so a secure stream never falls back to a weaker level unless the app asks for it (ADR-0029).
+
+| Field | Value |
+|-------|-------|
+| Type | `boolean` |
+| Default | `false` |
+| Platforms | Linux, macOS, Windows, Android, Google TV, iOS, iPadOS, tvOS, Web |
+| Mutability | Next load |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+
 <a id="drm.robustness.audio"></a>
 
 ## `drm.robustness.audio`
 
-Portable audio robustness requirement forwarded to the active key system. An empty value uses the key system's default robustness.
+Portable audio robustness level requested from the key system: `software_crypto`, `software_decode`, `hardware_crypto`, `hardware_decode` or `hardware_all`. Each key system maps it to its own robustness string or key-system name, and the Widevine strings such as `HW_SECURE_ALL` are accepted too. FairPlay and ClearKey have no levels and ignore it. An empty or unknown value uses the key system's default robustness. A lower level is offered only when `drm.robustness.allow_lower` is on.
 
 | Field | Value |
 |-------|-------|
@@ -97,7 +195,7 @@ Portable audio robustness requirement forwarded to the active key system. An emp
 
 ## `drm.robustness.video`
 
-Portable video robustness requirement forwarded to the active key system. An empty value uses the key system's default robustness.
+Portable video robustness level requested from the key system: `software_crypto`, `software_decode`, `hardware_crypto`, `hardware_decode` or `hardware_all`. Each key system maps it to its own robustness string or key-system name, and the Widevine strings such as `HW_SECURE_ALL` are accepted too. FairPlay and ClearKey have no levels and ignore it. An empty or unknown value uses the key system's default robustness. A lower level is offered only when `drm.robustness.allow_lower` is on.
 
 | Field | Value |
 |-------|-------|

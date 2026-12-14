@@ -156,8 +156,32 @@
     "mediaError": 3
   },
   {
+    "code": 5006,
+    "name": "DrmLicenseRequestFailed",
+    "category": "drm",
+    "mediaError": 2
+  },
+  {
+    "code": 5007,
+    "name": "DrmLicenseTimeout",
+    "category": "drm",
+    "mediaError": 2
+  },
+  {
+    "code": 5008,
+    "name": "DrmLicenseResponseInvalid",
+    "category": "drm",
+    "mediaError": 3
+  },
+  {
     "code": 6001,
     "name": "TextInvalid",
+    "category": "text",
+    "mediaError": 3
+  },
+  {
+    "code": 6002,
+    "name": "TextFeatureUnsupported",
     "category": "text",
     "mediaError": 3
   },
@@ -184,5 +208,11 @@
     "name": "PlayerInternal",
     "category": "player",
     "mediaError": 3
+  },
+  {
+    "code": 8004,
+    "name": "LiveBehindWindow",
+    "category": "player",
+    "mediaError": 2
   }
 ]

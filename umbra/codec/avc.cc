@@ -28,6 +28,84 @@ constexpr std::size_t kMaxSpsCount = 31;
 constexpr std::size_t kMaxPpsCount = 255;
 constexpr std::int32_t kMaxScalingDelta = 127;
 constexpr std::uint8_t kNalTypeMask = 0x1f;
+constexpr std::uint32_t kMaxCpbCount = 32;
+constexpr std::uint32_t kMaxDpbFrames = 16;
+constexpr std::uint8_t kConstraintSet3 = 0x10;
+constexpr std::uint8_t kBaselineProfile = 66;
+constexpr std::uint8_t kMainProfile = 77;
+constexpr std::uint8_t kExtendedProfile = 88;
+constexpr std::uint8_t kLevel1b = 9;
+constexpr std::uint8_t kLevel11 = 11;
+constexpr std::uint32_t kMacroblockSize = 16;
+
+constexpr std::uint32_t kLevel1bDpbMacroblocks = 396;
+
+std::uint32_t LevelDpbMacroblocks(std::uint8_t level_idc) {
+  switch (level_idc) {
+    case 9:
+    case 10:
+      return kLevel1bDpbMacroblocks;
+    case 11:
+      return 900;
+    case 12:
+    case 13:
+    case 20:
+      return 2376;
+    case 21:
+      return 4752;
+    case 22:
+    case 30:
+      return 8100;
+    case 31:
+      return 18000;
+    case 32:
+      return 20480;
+    case 40:
+    case 41:
+      return 32768;
+    case 42:
+      return 34816;
+    case 50:
+      return 110400;
+    case 51:
+    case 52:
+      return 184320;
+    default:
+      return 696320;
+  }
+}
+
+bool ProfileSignalsIntraOnly(const H264Sps& sps) {
+  switch (sps.profile_idc) {
+    case 44:
+    case 86:
+    case 100:
+    case 110:
+    case 122:
+    case 244:
+      return (sps.constraint_flags & kConstraintSet3) != 0;
+    default:
+      return false;
+  }
+}
+
+bool IsLevel1b(const H264Sps& sps) {
+  if (sps.level_idc == kLevel1b) {
+    return true;
+  }
+  const bool constrained_level = sps.profile_idc == kBaselineProfile ||
+                                 sps.profile_idc == kMainProfile ||
+                                 sps.profile_idc == kExtendedProfile;
+  return constrained_level && sps.level_idc == kLevel11 &&
+         (sps.constraint_flags & kConstraintSet3) != 0;
+}
+
+std::uint32_t MaxDpbMacroblocks(const H264Sps& sps) {
+  if (IsLevel1b(sps)) {
+    return kLevel1bDpbMacroblocks;
+  }
+  return LevelDpbMacroblocks(sps.level_idc);
+}
 
 void SkipScalingList(BitstreamReader& bits, int size) {
   int last = 8;
@@ -178,6 +256,7 @@ void ReadTiming(BitstreamReader& bits, H264Vui& vui) {
     vui.frame_rate = penumbra::Rational::Create(
         static_cast<std::int64_t>(scale), 2 * static_cast<std::int64_t>(units));
   }
+  bits.Skip(1);
 }
 
 penumbra::ChromaSiting ChromaSitingOf(std::uint32_t location) {
@@ -193,6 +272,45 @@ penumbra::ChromaSiting ChromaSitingOf(std::uint32_t location) {
   }
 }
 
+void SkipHrdParameters(BitstreamReader& bits) {
+  const std::uint32_t count = bits.UeAtMost(kMaxCpbCount - 1) + 1;
+  bits.Skip(8);
+  for (std::uint32_t i = 0; i < count; ++i) {
+    static_cast<void>(bits.Ue());
+    static_cast<void>(bits.Ue());
+    bits.Skip(1);
+  }
+  bits.Skip(20);
+}
+
+std::optional<std::uint32_t> ReadBitstreamRestriction(BitstreamReader bits) {
+  const bool nal_hrd = bits.Flag();
+  if (nal_hrd) {
+    SkipHrdParameters(bits);
+  }
+  const bool vcl_hrd = bits.Flag();
+  if (vcl_hrd) {
+    SkipHrdParameters(bits);
+  }
+  if (nal_hrd || vcl_hrd) {
+    bits.Skip(1);
+  }
+  bits.Skip(1);
+  if (!bits.Flag()) {
+    return std::nullopt;
+  }
+  bits.Skip(1);
+  for (int field = 0; field < 4; ++field) {
+    static_cast<void>(bits.Ue());
+  }
+  const std::uint32_t reorder = bits.UeAtMost(kMaxDpbFrames);
+  static_cast<void>(bits.Ue());
+  if (!bits.Ok()) {
+    return std::nullopt;
+  }
+  return reorder;
+}
+
 void ReadVui(BitstreamReader& bits, H264Vui& vui) {
   ReadAspectRatio(bits, vui);
   if (bits.Flag()) {
@@ -204,6 +322,7 @@ void ReadVui(BitstreamReader& bits, H264Vui& vui) {
     static_cast<void>(bits.UeAtMost(5));
   }
   ReadTiming(bits, vui);
+  vui.max_num_reorder_frames = ReadBitstreamRestriction(bits);
 }
 
 absl::StatusOr<std::vector<std::uint8_t>> ReadSpsPayload(Bytes nal_unit) {
@@ -313,6 +432,23 @@ absl::StatusOr<H264Sps> ParseH264Sps(Bytes nal_unit) {
   }
   LUX_RETURN_IF_ERROR(bits.FirstError());
   return sps;
+}
+
+std::uint32_t H264ReorderDepth(const H264Sps& sps) {
+  if (sps.vui.max_num_reorder_frames.has_value()) {
+    return std::min(*sps.vui.max_num_reorder_frames, kMaxDpbFrames);
+  }
+  if (sps.profile_idc == kBaselineProfile || sps.max_num_ref_frames == 0 ||
+      ProfileSignalsIntraOnly(sps)) {
+    return 0;
+  }
+  const std::uint32_t frame_macroblocks =
+      static_cast<std::uint32_t>(sps.coded_width / kMacroblockSize) *
+      static_cast<std::uint32_t>(sps.coded_height / kMacroblockSize);
+  if (frame_macroblocks == 0) {
+    return kMaxDpbFrames;
+  }
+  return std::min(MaxDpbMacroblocks(sps) / frame_macroblocks, kMaxDpbFrames);
 }
 
 absl::StatusOr<AvcConfig> ParseAvcC(Bytes record) {

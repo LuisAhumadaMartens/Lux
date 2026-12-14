@@ -15,6 +15,7 @@
 #include "penumbra/interface/rational.h"
 #include "penumbra/interface/shared_bytes.h"
 #include "penumbra/interface/stream_info.h"
+#include "umbra/codec/pssh.h"
 
 namespace umbra::demux {
 
@@ -153,6 +154,14 @@ class DemuxerOutput {
   DemuxerOutput& operator=(const DemuxerOutput&) = delete;
   virtual ~DemuxerOutput() = default;
 
+  virtual void OnFontAttachments(
+      const std::vector<penumbra::SharedBytes>& fonts) {
+    static_cast<void>(fonts);
+  }
+  virtual void OnProtectionSystemHeaders(
+      const std::vector<codec::ProtectionSystemHeader>& headers) {
+    static_cast<void>(headers);
+  }
   virtual void OnStreams(std::vector<penumbra::StreamInfo> streams) = 0;
   virtual void OnMetadataStream(const MetadataStreamInfo& stream) = 0;
   virtual void OnSeekMap(std::shared_ptr<const SeekMap> seek_map) = 0;

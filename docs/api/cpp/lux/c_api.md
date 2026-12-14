@@ -100,7 +100,9 @@ build without the UI module exports the same functions, and each of them
 returns `LUX_STATUS_UNSUPPORTED`.
 
 A renderer sends input with `lux_ui_dispatch` and `lux_ui_dispatch_key`, and
-reports the platform's presentation mode with `lux_ui_notify_presentation`.
+reports the platform's presentation mode with `lux_ui_notify_presentation`. An
+application adds its own controls with `lux_ui_register_control` and changes
+them with `lux_ui_update_control`.
 Output is pulled. `lux_ui_take_frame` pins the latest snapshot,
 `lux_ui_read_section` reads one section of it as JSON, and `lux_ui_poll_effect`
 takes the requests that only the host can perform. The player's notify hook
@@ -607,6 +609,15 @@ Preload metadata only.
 \def LUX_PRELOAD_AUTO
 Allow automatic preloading.
 
+\def LUX_CAN_PLAY_TYPE_NONE
+The media type cannot be played. SDKs present it as the empty string of `HTMLMediaElement.canPlayType()`.
+
+\def LUX_CAN_PLAY_TYPE_MAYBE
+The media type might be playable. SDKs present it as `"maybe"`.
+
+\def LUX_CAN_PLAY_TYPE_PROBABLY
+The media type is probably playable. SDKs present it as `"probably"`.
+
 \def LUX_TIME_RANGES_BUFFERED
 Select the buffered time ranges.
 
@@ -718,6 +729,24 @@ Left direction.
 
 \def LUX_UI_DIRECTION_RIGHT
 Right direction.
+
+\def LUX_UI_SLOT_PROGRESS
+Places a custom control in the progress row, beside the seek bar.
+
+\def LUX_UI_SLOT_LEADING
+Places a custom control in the leading group of the control bar.
+
+\def LUX_UI_SLOT_TRAILING
+Places a custom control in the trailing group of the control bar.
+
+\def LUX_UI_TRISTATE_OFF
+Turns a custom control's field off: hidden, disabled or not pressed.
+
+\def LUX_UI_TRISTATE_ON
+Turns a custom control's field on: visible, enabled or pressed.
+
+\def LUX_UI_TRISTATE_UNCHANGED
+Leaves a custom control's field as it is.
 
 \def LUX_UI_EFFECT_REQUEST_PRESENTATION
 Asks the host to enter the mode in `lux_ui_effect::presentation`. The host reports the mode the platform reaches with
@@ -909,7 +938,8 @@ Pauses playback.
 Requests a fast seek to the specified time in seconds.
 
 \fn lux_status lux_player_can_play_type(lux_handle player, const char* type, size_t type_size, uint32_t* result)
-Returns the support level for a media type.
+Writes the support level for a media type to `result` as `LUX_CAN_PLAY_TYPE_NONE`, `LUX_CAN_PLAY_TYPE_MAYBE` or
+`LUX_CAN_PLAY_TYPE_PROBABLY`. A caller treats a value it does not know as `LUX_CAN_PLAY_TYPE_NONE`.
 
 \fn lux_status lux_player_get_paused(lux_handle player, uint8_t* paused)
 Reads whether playback is paused.
@@ -1188,6 +1218,41 @@ beside its own frame clock, and keeps the difference to extrapolate the playhead
 Returns `LUX_STATUS_INVALID_ARGUMENT` when `now_us` is null. Returns `LUX_STATUS_INVALID_HANDLE` for an unknown or
 released UI handle, `LUX_STATUS_WRONG_THREAD` off the player's owner thread, and `LUX_STATUS_UNSUPPORTED` in a build
 without the UI module.
+
+\fn lux_status lux_ui_register_control(lux_ui_handle ui, const char* name, size_t name_size, const char* label_key, size_t label_key_size, const char* icon_token, size_t icon_token_size, uint32_t slot, uint32_t* control_id)
+Adds an application control to the controls section and writes its control identifier.
+
+Each text is a pointer and a byte count, and a null pointer with a zero count is an empty text. `name` identifies the
+control in `lux_ui_update_control` and is the text of the `LUX_UI_EFFECT_CUSTOM_ACTION` effect that activating it
+raises. `label_key` is the string key a renderer resolves for the accessible name, and `icon_token` names its icon.
+`slot` is a `LUX_UI_SLOT_*` value. The control starts visible and enabled, with no pressed state, and is hidden during
+an ad break whatever its own visibility. `control_id` receives the identifier to pass with
+`LUX_UI_INTENT_ACTIVATE_CUSTOM` and the focus intents. Identifiers start at 64 and follow the order of registration.
+
+Texts are UTF-8, and names are compared byte for byte. A name belongs to one control: it cannot be the name of
+another custom control or of a built-in control (`seek_bar`, `play_pause`, `mute`, `volume`, `settings`, `fullscreen`
+or `skip_ad`), whether or not that control is hidden by `ui.controls.hidden`. A UI holds at most 64 custom controls,
+so identifiers are 64 to 127. A control cannot be removed; hide it with `lux_ui_update_control`. Controls belong to
+the UI handle, and a UI created later starts with none.
+
+Returns `LUX_STATUS_INVALID_ARGUMENT` when `name` is empty, when a pointer is null with a non-zero count, when
+`control_id` is null, when `slot` is not a `LUX_UI_SLOT_*` value, when the name is already registered or is the name
+of a built-in control, or when 64 controls are already registered. Such a call changes nothing and leaves
+`control_id` as it was. Returns `LUX_STATUS_INVALID_HANDLE` for an unknown or released UI handle,
+`LUX_STATUS_WRONG_THREAD` off the player's owner thread, and `LUX_STATUS_UNSUPPORTED` in a build without the UI module.
+A build without the UI module sets `control_id` to 0.
+
+\fn lux_status lux_ui_update_control(lux_ui_handle ui, const char* name, size_t name_size, uint32_t visible, uint32_t enabled, uint32_t pressed)
+Changes the visibility, enabled state or pressed state of a registered control.
+
+`name` and `name_size` give the name the control was registered with. `visible`, `enabled` and `pressed` are each a
+`LUX_UI_TRISTATE_*` value, and `LUX_UI_TRISTATE_UNCHANGED` leaves that field as it is. A control that has been given a
+pressed state keeps one: it can be turned off but not removed.
+
+Returns `LUX_STATUS_INVALID_ARGUMENT` when no control has that name, when `name` is null with a non-zero count, or when
+a field is not a `LUX_UI_TRISTATE_*` value. Such a call changes nothing. Returns `LUX_STATUS_INVALID_HANDLE` for an
+unknown or released UI handle, `LUX_STATUS_WRONG_THREAD` off the player's owner thread, and `LUX_STATUS_UNSUPPORTED`
+in a build without the UI module.
 
 \fn lux_status lux_player_take_caption_frame(lux_handle player, lux_caption_frame* frame)
 Reads the showing caption cues and the resolved caption preferences, pins the result and reports its version.

@@ -9,6 +9,7 @@ const eventNames = [
 ];
 
 const capReasonNames = ["display", "decode", "setting"];
+const canPlayTypeResults = ["", "maybe", "probably"];
 const pumpIntervalMs = 8;
 const faultCatalogueCode = 8003;
 const faultMediaErrorCode = 3;
@@ -500,7 +501,7 @@ export class LuxPlayer extends EventTarget {
     try {
       output = allocate(this.module, 4);
       check(this.module, this.module._lux_player_can_play_type(this.handle, bytes.pointer, bytes.size, output), "can play type");
-      return ["", "maybe", "probably"][this.module.HEAPU32[output >>> 2]] ?? "";
+      return canPlayTypeResults[this.module.HEAPU32[output >>> 2]] ?? "";
     } finally {
       this.module._free(bytes.pointer);
       this.module._free(output);

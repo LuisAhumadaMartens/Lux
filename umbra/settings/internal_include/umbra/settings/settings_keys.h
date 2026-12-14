@@ -11,6 +11,17 @@
 
 namespace umbra::settings {
 
+enum class AbrLlEstimator {
+  kAuto,
+  kChunkBurst,
+  kRequest,
+};
+
+enum class AdsInterstitialsStrategy {
+  kInPlace,
+  kSecondPipeline,
+};
+
 enum class AdsMediaPreferredDelivery {
   kProgressive,
   kStreaming,
@@ -39,6 +50,22 @@ enum class AudioResamplerQuality {
   kLow,
   kMedium,
   kHigh,
+};
+
+enum class AudioSessionCategory {
+  kPlayback,
+  kAmbient,
+};
+
+enum class AudioSessionMode {
+  kMoviePlayback,
+  kDefault,
+  kSpokenAudio,
+};
+
+enum class AudioSessionRouteSharingPolicy {
+  kDefault,
+  kLongFormVideo,
 };
 
 enum class DecodePreferHardware {
@@ -94,6 +121,19 @@ enum class EngineThreading {
   kAuto,
   kSingle,
   kThreaded,
+};
+
+enum class LiveBehindWindowRecovery {
+  kSeekToWindowStart,
+  kSeekToLive,
+  kError,
+};
+
+enum class LiveClockSyncSource {
+  kAuto,
+  kManifest,
+  kHttpDate,
+  kDevice,
 };
 
 enum class NetworkCmcdMode {
@@ -257,211 +297,258 @@ inline constexpr Key<std::int64_t> kAbrDefaultBandwidthBps{2};
 inline constexpr Key<bool> kAbrEnabled{3};
 inline constexpr Key<absl::Duration> kAbrEstimatorFastHalfLifeMs{4};
 inline constexpr Key<absl::Duration> kAbrEstimatorSlowHalfLifeMs{5};
-inline constexpr Key<std::int64_t> kAbrMaxBitrateBps{6};
-inline constexpr Key<std::int64_t> kAbrMaxHeight{7};
-inline constexpr Key<absl::Duration> kAbrRenditionExclusionMs{8};
-inline constexpr Key<absl::Duration> kAbrSwitchBufferMs{9};
-inline constexpr Key<std::int64_t> kAdsBeaconTimeoutMs{10};
-inline constexpr Key<bool> kAdsClickThroughPauseOnClick{11};
-inline constexpr Key<bool> kAdsConsentChildDirectedEnabled{12};
-inline constexpr Key<std::string> kAdsConsentGppString{13};
-inline constexpr Key<bool> kAdsConsentLimitedAdsEnabled{14};
-inline constexpr Key<std::string> kAdsConsentTcfString{15};
-inline constexpr Key<bool> kAdsEnabled{16};
-inline constexpr Key<bool> kAdsImaDebugEnabled{17};
-inline constexpr Key<std::string> kAdsImaLocale{18};
-inline constexpr Key<std::string> kAdsImaPpid{19};
-inline constexpr Key<std::int64_t> kAdsMediaMaxBitrateKbps{20};
-inline constexpr Key<AdsMediaPreferredDelivery> kAdsMediaPreferredDelivery{21};
-inline constexpr Key<absl::Duration> kAdsPrefetchLeadMs{22};
-inline constexpr Key<bool> kAdsPreloadEnabled{23};
-inline constexpr Key<std::int64_t> kAdsRequestTimeoutMs{24};
-inline constexpr Key<AdsSeekPlaySkippedBreaks> kAdsSeekPlaySkippedBreaks{25};
-inline constexpr Key<std::string> kAdsTrackingAppBundle{26};
-inline constexpr Key<bool> kAdsTrackingLimitAdTracking{27};
+inline constexpr Key<absl::Duration> kAbrLlBurstGapMs{6};
+inline constexpr Key<AbrLlEstimator> kAbrLlEstimator{7};
+inline constexpr Key<std::uint64_t> kAbrLlMinBurstBytes{8};
+inline constexpr Key<std::int64_t> kAbrMaxBitrateBps{9};
+inline constexpr Key<std::int64_t> kAbrMaxHeight{10};
+inline constexpr Key<absl::Duration> kAbrRenditionExclusionMs{11};
+inline constexpr Key<absl::Duration> kAbrSwitchBufferMs{12};
+inline constexpr Key<std::int64_t> kAdsBeaconTimeoutMs{13};
+inline constexpr Key<bool> kAdsClickThroughPauseOnClick{14};
+inline constexpr Key<bool> kAdsConsentChildDirectedEnabled{15};
+inline constexpr Key<std::string> kAdsConsentGppString{16};
+inline constexpr Key<bool> kAdsConsentLimitedAdsEnabled{17};
+inline constexpr Key<std::string> kAdsConsentTcfString{18};
+inline constexpr Key<bool> kAdsDashAlternativeMpdEnabled{19};
+inline constexpr Key<bool> kAdsEnabled{20};
+inline constexpr Key<bool> kAdsImaDebugEnabled{21};
+inline constexpr Key<std::string> kAdsImaLocale{22};
+inline constexpr Key<std::string> kAdsImaPpid{23};
+inline constexpr Key<std::int64_t> kAdsInterstitialsAssetListTimeoutMs{24};
+inline constexpr Key<bool> kAdsInterstitialsEnabled{25};
+inline constexpr Key<std::int64_t> kAdsInterstitialsLookaheadMs{26};
+inline constexpr Key<AdsInterstitialsStrategy> kAdsInterstitialsStrategy{27};
+inline constexpr Key<std::int64_t> kAdsMediaMaxBitrateKbps{28};
+inline constexpr Key<AdsMediaPreferredDelivery> kAdsMediaPreferredDelivery{29};
+inline constexpr Key<absl::Duration> kAdsPrefetchLeadMs{30};
+inline constexpr Key<bool> kAdsPreloadEnabled{31};
+inline constexpr Key<std::int64_t> kAdsRequestTimeoutMs{32};
+inline constexpr Key<AdsSeekPlaySkippedBreaks> kAdsSeekPlaySkippedBreaks{33};
+inline constexpr Key<std::string> kAdsTrackingAppBundle{34};
+inline constexpr Key<bool> kAdsTrackingLimitAdTracking{35};
 inline constexpr Key<AdsUiKeyboardShortcutsDuringAds>
-    kAdsUiKeyboardShortcutsDuringAds{28};
-inline constexpr Key<bool> kAdsUiShowCountdown{29};
-inline constexpr Key<bool> kAdsUiShowPodPosition{30};
-inline constexpr Key<std::uint64_t> kAdsVastMaxResponseBytes{31};
-inline constexpr Key<std::int64_t> kAdsVastMaxWrapperDepth{32};
-inline constexpr Key<absl::Duration> kAdsVastRequestTimeoutMs{33};
-inline constexpr Key<AudioDownmixMode> kAudioDownmixMode{34};
-inline constexpr Key<std::int64_t> kAudioOutputChannels{35};
-inline constexpr Key<std::string> kAudioOutputDevice{36};
-inline constexpr Key<AudioResamplerQuality> kAudioResamplerQuality{37};
-inline constexpr Key<std::uint64_t> kBufferAudioMaxBytes{38};
-inline constexpr Key<absl::Duration> kBufferBackGoalMs{39};
-inline constexpr Key<absl::Duration> kBufferForwardGoalMs{40};
-inline constexpr Key<absl::Duration> kBufferRebufferThresholdMs{41};
-inline constexpr Key<absl::Duration> kBufferStartThresholdMs{42};
-inline constexpr Key<std::uint64_t> kBufferVideoMaxBytes{43};
-inline constexpr Key<std::string> kDashLiveDefaultUtcTimingUrl{44};
-inline constexpr Key<std::int64_t> kDashLiveStartDelayMs{45};
-inline constexpr Key<std::uint64_t> kDashMpdMaxBytes{46};
-inline constexpr Key<bool> kDecodeAddonEnabled{47};
-inline constexpr Key<std::string> kDecodeAddonUrl{48};
-inline constexpr Key<bool> kDecodeAv1ApplyFilmGrain{49};
-inline constexpr Key<std::int64_t> kDecodeAv1MaxFrameDelay{50};
+    kAdsUiKeyboardShortcutsDuringAds{36};
+inline constexpr Key<bool> kAdsUiShowCountdown{37};
+inline constexpr Key<bool> kAdsUiShowPodPosition{38};
+inline constexpr Key<std::uint64_t> kAdsVastMaxResponseBytes{39};
+inline constexpr Key<std::int64_t> kAdsVastMaxWrapperDepth{40};
+inline constexpr Key<absl::Duration> kAdsVastRequestTimeoutMs{41};
+inline constexpr Key<AudioDownmixMode> kAudioDownmixMode{42};
+inline constexpr Key<std::int64_t> kAudioOutputChannels{43};
+inline constexpr Key<std::string> kAudioOutputDevice{44};
+inline constexpr Key<bool> kAudioPauseOnRouteLoss{45};
+inline constexpr Key<AudioResamplerQuality> kAudioResamplerQuality{46};
+inline constexpr Key<bool> kAudioResumeAfterInterruption{47};
+inline constexpr Key<AudioSessionCategory> kAudioSessionCategory{48};
+inline constexpr Key<bool> kAudioSessionManage{49};
+inline constexpr Key<AudioSessionMode> kAudioSessionMode{50};
+inline constexpr Key<AudioSessionRouteSharingPolicy>
+    kAudioSessionRouteSharingPolicy{51};
+inline constexpr Key<std::uint64_t> kBufferAudioMaxBytes{52};
+inline constexpr Key<absl::Duration> kBufferBackGoalMs{53};
+inline constexpr Key<absl::Duration> kBufferForwardGoalMs{54};
+inline constexpr Key<absl::Duration> kBufferRebufferThresholdMs{55};
+inline constexpr Key<absl::Duration> kBufferStartThresholdMs{56};
+inline constexpr Key<std::uint64_t> kBufferVideoMaxBytes{57};
+inline constexpr Key<std::string> kDashLiveDefaultUtcTimingUrl{58};
+inline constexpr Key<std::int64_t> kDashLiveStartDelayMs{59};
+inline constexpr Key<bool> kDashLlChunkedAppend{60};
+inline constexpr Key<bool> kDashLlUseServiceDescription{61};
+inline constexpr Key<std::uint64_t> kDashMpdMaxBytes{62};
+inline constexpr Key<bool> kDecodeAddonEnabled{63};
+inline constexpr Key<std::string> kDecodeAddonUrl{64};
+inline constexpr Key<bool> kDecodeAv1ApplyFilmGrain{65};
+inline constexpr Key<std::int64_t> kDecodeAv1MaxFrameDelay{66};
 inline constexpr Key<std::vector<std::string>> kDecodeBlocklistExtraDecoders{
-    51};
+    67};
 inline constexpr Key<std::vector<std::string>> kDecodeBlocklistIgnoredEntries{
-    52};
-inline constexpr Key<std::int64_t> kDecodeDroppedFramesMaxPercent{53};
-inline constexpr Key<absl::Duration> kDecodeDroppedFramesWindowMs{54};
-inline constexpr Key<std::vector<std::string>> kDecodeExcludedCodecs{55};
-inline constexpr Key<bool> kDecodeFallbackEnabled{56};
-inline constexpr Key<DecodePreferHardware> kDecodePreferHardware{57};
-inline constexpr Key<std::int64_t> kDecodeSoftwareMaxHeight{58};
-inline constexpr Key<std::int64_t> kDecodeVideoMaxHeight{59};
+    68};
+inline constexpr Key<std::int64_t> kDecodeDroppedFramesMaxPercent{69};
+inline constexpr Key<absl::Duration> kDecodeDroppedFramesWindowMs{70};
+inline constexpr Key<std::vector<std::string>> kDecodeExcludedCodecs{71};
+inline constexpr Key<bool> kDecodeFallbackEnabled{72};
+inline constexpr Key<DecodePreferHardware> kDecodePreferHardware{73};
+inline constexpr Key<std::int64_t> kDecodeSoftwareMaxHeight{74};
+inline constexpr Key<std::int64_t> kDecodeVideoMaxHeight{75};
 inline constexpr Key<std::vector<std::string>> kDecodeVideoPreferredDecoders{
-    60};
-inline constexpr Key<std::int64_t> kDecodeVideoThreads{61};
-inline constexpr Key<DemuxFfmpegMode> kDemuxFfmpegMode{62};
-inline constexpr Key<bool> kDemuxMp4EditListsEnabled{63};
-inline constexpr Key<std::int64_t> kDemuxTsProgramNumber{64};
-inline constexpr Key<DrmDistinctiveIdentifier> kDrmDistinctiveIdentifier{65};
-inline constexpr Key<DrmHdcpMinimumVersion> kDrmHdcpMinimumVersion{66};
-inline constexpr Key<DrmPersistentState> kDrmPersistentState{67};
-inline constexpr Key<std::string> kDrmRobustnessAudio{68};
-inline constexpr Key<std::string> kDrmRobustnessVideo{69};
-inline constexpr Key<std::string> kDrmServersComAppleFps{70};
-inline constexpr Key<std::string> kDrmServersComMicrosoftPlayready{71};
-inline constexpr Key<std::string> kDrmServersComWidevineAlpha{72};
-inline constexpr Key<std::string> kDrmServersOrgW3Clearkey{73};
-inline constexpr Key<bool> kEngineMseAirplayAlternateSourceEnabled{74};
+    76};
+inline constexpr Key<std::int64_t> kDecodeVideoThreads{77};
+inline constexpr Key<DemuxFfmpegMode> kDemuxFfmpegMode{78};
+inline constexpr Key<bool> kDemuxMp4EditListsEnabled{79};
+inline constexpr Key<std::int64_t> kDemuxTsProgramNumber{80};
+inline constexpr Key<DrmDistinctiveIdentifier> kDrmDistinctiveIdentifier{81};
+inline constexpr Key<DrmHdcpMinimumVersion> kDrmHdcpMinimumVersion{82};
+inline constexpr Key<std::vector<std::string>> kDrmKeySystemPreference{83};
+inline constexpr Key<std::string> kDrmLicenseBodyTemplate{84};
+inline constexpr Key<std::vector<std::string>> kDrmLicenseHeaders{85};
+inline constexpr Key<std::string> kDrmLicenseResponseJsonPath{86};
+inline constexpr Key<absl::Duration> kDrmLicenseTimeoutMs{87};
+inline constexpr Key<DrmPersistentState> kDrmPersistentState{88};
+inline constexpr Key<bool> kDrmRobustnessAllowLower{89};
+inline constexpr Key<std::string> kDrmRobustnessAudio{90};
+inline constexpr Key<std::string> kDrmRobustnessVideo{91};
+inline constexpr Key<std::string> kDrmServersComAppleFps{92};
+inline constexpr Key<std::string> kDrmServersComMicrosoftPlayready{93};
+inline constexpr Key<std::string> kDrmServersComWidevineAlpha{94};
+inline constexpr Key<std::string> kDrmServersOrgW3Clearkey{95};
+inline constexpr Key<bool> kEngineMseAirplayAlternateSourceEnabled{96};
 inline constexpr Key<EngineMseManagedMediaSource> kEngineMseManagedMediaSource{
-    75};
-inline constexpr Key<EngineOutputPath> kEngineOutputPath{76};
-inline constexpr Key<EngineThreading> kEngineThreading{77};
-inline constexpr Key<std::int64_t> kEngineThreadsDecoderMax{78};
-inline constexpr Key<std::int64_t> kEngineThreadsMaxWorkers{79};
-inline constexpr Key<absl::Duration> kEngineThreadsYieldBudgetMs{80};
-inline constexpr Key<bool> kEngineUseWorker{81};
-inline constexpr Key<bool> kHlsKeysAllowInsecureKeyUri{82};
-inline constexpr Key<bool> kHlsLiveStalePlaylistFailover{83};
-inline constexpr Key<std::int64_t> kHlsLiveStartOffsetMs{84};
-inline constexpr Key<bool> kHlsParserStrict{85};
-inline constexpr Key<std::int64_t> kLiveCatchupMaxRatePercent{86};
-inline constexpr Key<std::int64_t> kLiveCatchupMinRatePercent{87};
-inline constexpr Key<bool> kLiveLowLatencyEnabled{88};
-inline constexpr Key<absl::Duration> kLiveMaxLatencyMs{89};
-inline constexpr Key<absl::Duration> kLiveMinLatencyMs{90};
-inline constexpr Key<absl::Duration> kLiveTargetLatencyMs{91};
-inline constexpr Key<std::string> kNetworkCmcdContentId{92};
-inline constexpr Key<bool> kNetworkCmcdEnabled{93};
-inline constexpr Key<NetworkCmcdMode> kNetworkCmcdMode{94};
-inline constexpr Key<bool> kNetworkCmsdEnabled{95};
-inline constexpr Key<bool> kNetworkHttpAllowHttpsToHttpRedirect{96};
-inline constexpr Key<bool> kNetworkHttpAllowsConstrainedNetworkAccess{97};
-inline constexpr Key<bool> kNetworkHttpAllowsExpensiveNetworkAccess{98};
-inline constexpr Key<bool> kNetworkHttpAssumeHttp3Capable{99};
-inline constexpr Key<absl::Duration> kNetworkHttpConnectTimeoutMs{100};
-inline constexpr Key<NetworkHttpCredentials> kNetworkHttpCredentials{101};
-inline constexpr Key<std::int64_t> kNetworkHttpMaxRedirects{102};
-inline constexpr Key<absl::Duration> kNetworkHttpReadTimeoutMs{103};
-inline constexpr Key<bool> kNetworkHttpUsePriorityHints{104};
-inline constexpr Key<std::string> kNetworkHttpUserAgent{105};
-inline constexpr Key<absl::Duration> kNetworkPathwayExclusionMs{106};
+    97};
+inline constexpr Key<EngineOutputPath> kEngineOutputPath{98};
+inline constexpr Key<EngineThreading> kEngineThreading{99};
+inline constexpr Key<std::int64_t> kEngineThreadsDecoderMax{100};
+inline constexpr Key<std::int64_t> kEngineThreadsMaxWorkers{101};
+inline constexpr Key<absl::Duration> kEngineThreadsYieldBudgetMs{102};
+inline constexpr Key<bool> kEngineUseWorker{103};
+inline constexpr Key<bool> kHlsKeysAllowInsecureKeyUri{104};
+inline constexpr Key<bool> kHlsLiveStalePlaylistFailover{105};
+inline constexpr Key<std::int64_t> kHlsLiveStartOffsetMs{106};
+inline constexpr Key<bool> kHlsLlBlockingReload{107};
+inline constexpr Key<double> kHlsLlBlockingReloadTimeoutFactor{108};
+inline constexpr Key<bool> kHlsLlDeltaUpdates{109};
+inline constexpr Key<bool> kHlsParserStrict{110};
+inline constexpr Key<LiveBehindWindowRecovery> kLiveBehindWindowRecovery{111};
+inline constexpr Key<std::int64_t> kLiveCatchupMaxRatePercent{112};
+inline constexpr Key<std::int64_t> kLiveCatchupMinRatePercent{113};
+inline constexpr Key<LiveClockSyncSource> kLiveClockSyncSource{114};
+inline constexpr Key<bool> kLiveDvrEnabled{115};
+inline constexpr Key<bool> kLiveLowLatencyEnabled{116};
+inline constexpr Key<absl::Duration> kLiveMaxLatencyMs{117};
+inline constexpr Key<absl::Duration> kLiveMinLatencyMs{118};
+inline constexpr Key<absl::Duration> kLiveSeekToLiveThresholdMs{119};
+inline constexpr Key<absl::Duration> kLiveTargetLatencyMs{120};
+inline constexpr Key<std::string> kNetworkCmcdContentId{121};
+inline constexpr Key<bool> kNetworkCmcdEnabled{122};
+inline constexpr Key<NetworkCmcdMode> kNetworkCmcdMode{123};
+inline constexpr Key<bool> kNetworkCmsdEnabled{124};
+inline constexpr Key<bool> kNetworkHttpAllowHttpsToHttpRedirect{125};
+inline constexpr Key<bool> kNetworkHttpAllowsConstrainedNetworkAccess{126};
+inline constexpr Key<bool> kNetworkHttpAllowsExpensiveNetworkAccess{127};
+inline constexpr Key<bool> kNetworkHttpAssumeHttp3Capable{128};
+inline constexpr Key<absl::Duration> kNetworkHttpConnectTimeoutMs{129};
+inline constexpr Key<NetworkHttpCredentials> kNetworkHttpCredentials{130};
+inline constexpr Key<std::int64_t> kNetworkHttpMaxRedirects{131};
+inline constexpr Key<absl::Duration> kNetworkHttpReadTimeoutMs{132};
+inline constexpr Key<bool> kNetworkHttpUsePriorityHints{133};
+inline constexpr Key<std::string> kNetworkHttpUserAgent{134};
+inline constexpr Key<absl::Duration> kNetworkPathwayExclusionMs{135};
 inline constexpr Key<NetworkProtocolClockRecovery>
-    kNetworkProtocolClockRecovery{107};
-inline constexpr Key<absl::Duration> kNetworkProtocolJitterBufferMs{108};
-inline constexpr Key<absl::Duration> kNetworkProtocolReconnectBackoffMs{109};
-inline constexpr Key<std::int64_t> kNetworkProtocolReconnectMaxAttempts{110};
-inline constexpr Key<absl::Duration> kNetworkRetryInitialBackoffMs{111};
-inline constexpr Key<std::int64_t> kNetworkRetryMaxAttempts{112};
-inline constexpr Key<absl::Duration> kNetworkRetryMaxBackoffMs{113};
-inline constexpr Key<absl::Duration> kNetworkRtmpConnectTimeoutMs{114};
-inline constexpr Key<NetworkRtspTransport> kNetworkRtspTransport{115};
-inline constexpr Key<absl::Duration> kNetworkRtspUdpFallbackTimeoutMs{116};
-inline constexpr Key<absl::Duration> kNetworkSrtConnectTimeoutMs{117};
-inline constexpr Key<absl::Duration> kNetworkSrtLatencyMs{118};
-inline constexpr Key<NetworkSrtMode> kNetworkSrtMode{119};
-inline constexpr Key<NetworkSrtPbkeylen> kNetworkSrtPbkeylen{120};
-inline constexpr Key<std::string> kNetworkSrtStreamid{121};
-inline constexpr Key<NetworkTlsPostQuantum> kNetworkTlsPostQuantum{122};
-inline constexpr Key<std::string> kNetworkUdpMulticastSourceFilter{123};
-inline constexpr Key<std::string> kNetworkUdpMulticastInterface{124};
-inline constexpr Key<std::uint64_t> kNetworkUdpReceiveBufferBytes{125};
-inline constexpr Key<std::vector<std::string>> kObservabilityLogCategories{126};
-inline constexpr Key<ObservabilityLogLevel> kObservabilityLogLevel{127};
+    kNetworkProtocolClockRecovery{136};
+inline constexpr Key<absl::Duration> kNetworkProtocolJitterBufferMs{137};
+inline constexpr Key<absl::Duration> kNetworkProtocolReconnectBackoffMs{138};
+inline constexpr Key<std::int64_t> kNetworkProtocolReconnectMaxAttempts{139};
+inline constexpr Key<absl::Duration> kNetworkRetryInitialBackoffMs{140};
+inline constexpr Key<std::int64_t> kNetworkRetryMaxAttempts{141};
+inline constexpr Key<absl::Duration> kNetworkRetryMaxBackoffMs{142};
+inline constexpr Key<absl::Duration> kNetworkRtmpConnectTimeoutMs{143};
+inline constexpr Key<NetworkRtspTransport> kNetworkRtspTransport{144};
+inline constexpr Key<absl::Duration> kNetworkRtspUdpFallbackTimeoutMs{145};
+inline constexpr Key<absl::Duration> kNetworkSrtConnectTimeoutMs{146};
+inline constexpr Key<absl::Duration> kNetworkSrtLatencyMs{147};
+inline constexpr Key<NetworkSrtMode> kNetworkSrtMode{148};
+inline constexpr Key<NetworkSrtPbkeylen> kNetworkSrtPbkeylen{149};
+inline constexpr Key<std::string> kNetworkSrtStreamid{150};
+inline constexpr Key<NetworkTlsPostQuantum> kNetworkTlsPostQuantum{151};
+inline constexpr Key<std::string> kNetworkUdpMulticastSourceFilter{152};
+inline constexpr Key<std::string> kNetworkUdpMulticastInterface{153};
+inline constexpr Key<std::uint64_t> kNetworkUdpReceiveBufferBytes{154};
+inline constexpr Key<std::vector<std::string>> kObservabilityLogCategories{155};
+inline constexpr Key<ObservabilityLogLevel> kObservabilityLogLevel{156};
 inline constexpr Key<std::vector<std::string>> kObservabilityTraceCategories{
-    128};
-inline constexpr Key<std::int64_t> kPerfLowMemoryMaxVideoHeight{129};
-inline constexpr Key<PerfProfile> kPerfProfile{130};
-inline constexpr Key<PlaybackDisplayRateMatch> kPlaybackDisplayRateMatch{131};
-inline constexpr Key<PlaybackPath> kPlaybackPath{132};
-inline constexpr Key<bool> kPlaybackPreservesPitch{133};
-inline constexpr Key<double> kPlaybackRateMax{134};
-inline constexpr Key<double> kPlaybackRateMin{135};
-inline constexpr Key<PlaybackSeekDefaultMode> kPlaybackSeekDefaultMode{136};
-inline constexpr Key<PlaybackSeekFastModeSnap> kPlaybackSeekFastModeSnap{137};
-inline constexpr Key<std::int64_t> kPlaybackSyncAudioOffsetMs{138};
-inline constexpr Key<std::int64_t> kPlaybackSyncFrameDropLatenessPercent{139};
-inline constexpr Key<absl::Duration> kPlaybackSyncKeyframeSkipLagMs{140};
-inline constexpr Key<PlaybackSyncMode> kPlaybackSyncMode{141};
-inline constexpr Key<double> kPlaybackSyncResampleMaxChangePercent{142};
-inline constexpr Key<PlaybackVideoSurfaceType> kPlaybackVideoSurfaceType{143};
-inline constexpr Key<PlaybackVideoTunneling> kPlaybackVideoTunneling{144};
-inline constexpr Key<absl::Duration> kPlayerEventsTimeupdateIntervalMs{145};
-inline constexpr Key<bool> kQoeEnabled{146};
-inline constexpr Key<std::int64_t> kQoeSnapshotIntervalMs{147};
-inline constexpr Key<RenderVideoScalingFilter> kRenderVideoScalingFilter{148};
-inline constexpr Key<std::uint64_t> kSourceProbeMaxBytes{149};
-inline constexpr Key<std::uint64_t> kSourceReadAheadBytes{150};
-inline constexpr Key<std::string> kSourceTypeHint{151};
-inline constexpr Key<bool> kStreamingContentSteeringEnabled{152};
-inline constexpr Key<bool> kStreamingFailoverEnabled{153};
-inline constexpr Key<bool> kTextAssEnabled{154};
-inline constexpr Key<TextAutoSelect> kTextAutoSelect{155};
-inline constexpr Key<std::string> kTextBackgroundColour{156};
-inline constexpr Key<std::int64_t> kTextBackgroundOpacityPercent{157};
-inline constexpr Key<TextCea608DefaultChannel> kTextCea608DefaultChannel{158};
-inline constexpr Key<bool> kTextCea708PreferOver608{159};
-inline constexpr Key<bool> kTextCharsetAutoDetect{160};
-inline constexpr Key<std::int64_t> kTextCueMemoryBudgetKb{161};
-inline constexpr Key<TextEdge> kTextEdge{162};
-inline constexpr Key<bool> kTextEnabled{163};
-inline constexpr Key<TextFontFamily> kTextFontFamily{164};
-inline constexpr Key<std::int64_t> kTextFontSizePercent{165};
-inline constexpr Key<bool> kTextLayoutAvoidControls{166};
-inline constexpr Key<std::int64_t> kTextLayoutSafeAreaPercent{167};
-inline constexpr Key<std::int64_t> kTextPositionOffsetPercent{168};
-inline constexpr Key<bool> kTextSideloadAutoDiscover{169};
-inline constexpr Key<std::int64_t> kTextSideloadMaxBytes{170};
-inline constexpr Key<std::string> kTextSrtFallbackEncoding{171};
-inline constexpr Key<TextStyleSource> kTextStyleSource{172};
-inline constexpr Key<std::string> kTextTextColour{173};
-inline constexpr Key<std::int64_t> kTextTextOpacityPercent{174};
-inline constexpr Key<std::int64_t> kTextTtmlMaxDocumentBytes{175};
-inline constexpr Key<bool> kTextWebvttEnableStyleBlocks{176};
-inline constexpr Key<std::int64_t> kTextWebvttMaxCueTextBytes{177};
-inline constexpr Key<std::string> kTextWindowColour{178};
-inline constexpr Key<std::int64_t> kTextWindowOpacityPercent{179};
-inline constexpr Key<bool> kTracksAudioPreferDescriptions{180};
+    157};
+inline constexpr Key<std::int64_t> kPerfLowMemoryMaxVideoHeight{158};
+inline constexpr Key<PerfProfile> kPerfProfile{159};
+inline constexpr Key<bool> kPlaybackDisplayMatchDynamicRange{160};
+inline constexpr Key<PlaybackDisplayRateMatch> kPlaybackDisplayRateMatch{161};
+inline constexpr Key<PlaybackPath> kPlaybackPath{162};
+inline constexpr Key<bool> kPlaybackPreservesPitch{163};
+inline constexpr Key<double> kPlaybackRateMax{164};
+inline constexpr Key<double> kPlaybackRateMin{165};
+inline constexpr Key<PlaybackSeekDefaultMode> kPlaybackSeekDefaultMode{166};
+inline constexpr Key<PlaybackSeekFastModeSnap> kPlaybackSeekFastModeSnap{167};
+inline constexpr Key<std::int64_t> kPlaybackSyncAudioOffsetMs{168};
+inline constexpr Key<std::int64_t> kPlaybackSyncFrameDropLatenessPercent{169};
+inline constexpr Key<absl::Duration> kPlaybackSyncKeyframeSkipLagMs{170};
+inline constexpr Key<PlaybackSyncMode> kPlaybackSyncMode{171};
+inline constexpr Key<double> kPlaybackSyncResampleMaxChangePercent{172};
+inline constexpr Key<PlaybackVideoSurfaceType> kPlaybackVideoSurfaceType{173};
+inline constexpr Key<PlaybackVideoTunneling> kPlaybackVideoTunneling{174};
+inline constexpr Key<absl::Duration> kPlayerEventsTimeupdateIntervalMs{175};
+inline constexpr Key<bool> kQoeEnabled{176};
+inline constexpr Key<std::int64_t> kQoeSnapshotIntervalMs{177};
+inline constexpr Key<RenderVideoScalingFilter> kRenderVideoScalingFilter{178};
+inline constexpr Key<std::uint64_t> kSourceProbeMaxBytes{179};
+inline constexpr Key<std::uint64_t> kSourceReadAheadBytes{180};
+inline constexpr Key<std::string> kSourceTypeHint{181};
+inline constexpr Key<bool> kStreamingContentSteeringEnabled{182};
+inline constexpr Key<bool> kStreamingFailoverEnabled{183};
+inline constexpr Key<bool> kTextAssEnabled{184};
+inline constexpr Key<TextAutoSelect> kTextAutoSelect{185};
+inline constexpr Key<std::string> kTextBackgroundColour{186};
+inline constexpr Key<std::int64_t> kTextBackgroundOpacityPercent{187};
+inline constexpr Key<TextCea608DefaultChannel> kTextCea608DefaultChannel{188};
+inline constexpr Key<bool> kTextCea708PreferOver608{189};
+inline constexpr Key<bool> kTextCharsetAutoDetect{190};
+inline constexpr Key<std::int64_t> kTextCueMemoryBudgetKb{191};
+inline constexpr Key<TextEdge> kTextEdge{192};
+inline constexpr Key<bool> kTextEnabled{193};
+inline constexpr Key<TextFontFamily> kTextFontFamily{194};
+inline constexpr Key<std::int64_t> kTextFontSizePercent{195};
+inline constexpr Key<bool> kTextLayoutAvoidControls{196};
+inline constexpr Key<std::int64_t> kTextLayoutSafeAreaPercent{197};
+inline constexpr Key<std::int64_t> kTextPositionOffsetPercent{198};
+inline constexpr Key<bool> kTextSideloadAutoDiscover{199};
+inline constexpr Key<std::int64_t> kTextSideloadMaxBytes{200};
+inline constexpr Key<std::string> kTextSrtFallbackEncoding{201};
+inline constexpr Key<TextStyleSource> kTextStyleSource{202};
+inline constexpr Key<std::string> kTextTextColour{203};
+inline constexpr Key<std::int64_t> kTextTextOpacityPercent{204};
+inline constexpr Key<std::int64_t> kTextTtmlMaxDocumentBytes{205};
+inline constexpr Key<bool> kTextWebvttEnableStyleBlocks{206};
+inline constexpr Key<std::int64_t> kTextWebvttMaxCueTextBytes{207};
+inline constexpr Key<std::string> kTextWindowColour{208};
+inline constexpr Key<std::int64_t> kTextWindowOpacityPercent{209};
+inline constexpr Key<bool> kTracksAudioPreferDescriptions{210};
 inline constexpr Key<std::vector<std::string>> kTracksAudioPreferredLanguages{
-    181};
-inline constexpr Key<absl::Duration> kUiControlsAutoHideMs{182};
-inline constexpr Key<std::vector<std::string>> kUiControlsHidden{183};
-inline constexpr Key<std::vector<std::string>> kUiControlsOrder{184};
-inline constexpr Key<absl::Duration> kUiControlsSeekStepMs{185};
-inline constexpr Key<double> kUiControlsVolumeStep{186};
-inline constexpr Key<bool> kUiDoubleTapSeekEnabled{187};
+    211};
+inline constexpr Key<absl::Duration> kUiControlsAutoHideMs{212};
+inline constexpr Key<std::vector<std::string>> kUiControlsHidden{213};
+inline constexpr Key<std::vector<std::string>> kUiControlsOrder{214};
+inline constexpr Key<absl::Duration> kUiControlsSeekStepMs{215};
+inline constexpr Key<double> kUiControlsVolumeStep{216};
+inline constexpr Key<bool> kUiDoubleTapSeekEnabled{217};
 inline constexpr Key<UiFullscreenLockOrientation> kUiFullscreenLockOrientation{
-    188};
-inline constexpr Key<UiFullscreenMode> kUiFullscreenMode{189};
-inline constexpr Key<bool> kUiKeyboardShortcutsEnabled{190};
-inline constexpr Key<bool> kUiPipAutoEnter{191};
-inline constexpr Key<bool> kUiPipEnabled{192};
-inline constexpr Key<bool> kUiPipMirrorCaptions{193};
-inline constexpr Key<UiSpatialNavigation> kUiSpatialNavigation{194};
-inline constexpr Key<absl::Duration> kUiSpinnerDelayMs{195};
+    218};
+inline constexpr Key<UiFullscreenMode> kUiFullscreenMode{219};
+inline constexpr Key<bool> kUiKeyboardShortcutsEnabled{220};
+inline constexpr Key<bool> kUiNowPlayingEnabled{221};
+inline constexpr Key<bool> kUiPipAutoEnter{222};
+inline constexpr Key<bool> kUiPipEnabled{223};
+inline constexpr Key<bool> kUiPipMirrorCaptions{224};
+inline constexpr Key<UiSpatialNavigation> kUiSpatialNavigation{225};
+inline constexpr Key<absl::Duration> kUiSpinnerDelayMs{226};
 
 [[nodiscard]] Registry GetRegistry();
 
 }
 
 namespace umbra::settings {
+
+template <>
+struct EnumNames<AbrLlEstimator> {
+  static constexpr std::string_view kNames =
+      "auto\n"
+      "chunk_burst\n"
+      "request\n";
+};
+
+template <>
+struct EnumNames<AdsInterstitialsStrategy> {
+  static constexpr std::string_view kNames =
+      "in_place\n"
+      "second_pipeline\n";
+};
 
 template <>
 struct EnumNames<AdsMediaPreferredDelivery> {
@@ -501,6 +588,28 @@ struct EnumNames<AudioResamplerQuality> {
       "low\n"
       "medium\n"
       "high\n";
+};
+
+template <>
+struct EnumNames<AudioSessionCategory> {
+  static constexpr std::string_view kNames =
+      "playback\n"
+      "ambient\n";
+};
+
+template <>
+struct EnumNames<AudioSessionMode> {
+  static constexpr std::string_view kNames =
+      "movie_playback\n"
+      "default\n"
+      "spoken_audio\n";
+};
+
+template <>
+struct EnumNames<AudioSessionRouteSharingPolicy> {
+  static constexpr std::string_view kNames =
+      "default\n"
+      "long_form_video\n";
 };
 
 template <>
@@ -572,6 +681,23 @@ struct EnumNames<EngineThreading> {
       "auto\n"
       "single\n"
       "threaded\n";
+};
+
+template <>
+struct EnumNames<LiveBehindWindowRecovery> {
+  static constexpr std::string_view kNames =
+      "seek_to_window_start\n"
+      "seek_to_live\n"
+      "error\n";
+};
+
+template <>
+struct EnumNames<LiveClockSyncSource> {
+  static constexpr std::string_view kNames =
+      "auto\n"
+      "manifest\n"
+      "http_date\n"
+      "device\n";
 };
 
 template <>

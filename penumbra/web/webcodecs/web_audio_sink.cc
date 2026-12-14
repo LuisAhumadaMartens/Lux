@@ -27,6 +27,8 @@ namespace {
 constexpr double kMicrosecondsPerSecond = 1'000'000.0;
 constexpr int64_t kMaxDemandSamples =
     static_cast<int64_t>((size_t{1024} * 1024) / sizeof(float));
+constexpr double kMaxDrainIntervalMs = 250.0;
+constexpr double kMillisecondsPerSecond = 1'000.0;
 
 TimeDelta DemandOutputLatency(const AudioDemand& demand, double context_time_s,
                               int32_t sample_rate) {
@@ -137,6 +139,9 @@ void WebAudioSink::Release() {
   }
   source_.reset();
   latency_ = TimeDelta::Unknown();
+  StopDraining();
+  unmuted_without_sound_ = false;
+  resume_requested_ = false;
   if (driver_ != nullptr) {
     driver_->Close();
     driver_.reset();
@@ -145,8 +150,11 @@ void WebAudioSink::Release() {
 }
 
 void WebAudioSink::Resume() {
-  if (source_ == nullptr ||
-      (!paused_ && driver_->State() == AudioOutputState::kRunning)) {
+  if (source_ == nullptr) {
+    return;
+  }
+  resume_requested_ = true;
+  if (!paused_ && driver_->State() == AudioOutputState::kRunning) {
     return;
   }
   paused_ = false;
@@ -171,6 +179,90 @@ void WebAudioSink::Flush() {
   }
   epoch_ = driver_->Discard();
   latency_ = TimeDelta::Unknown();
+  drain_remainder_frames_ = 0.0;
+}
+
+void WebAudioSink::SetMuted(bool muted) {
+  if (muted == muted_) {
+    return;
+  }
+  muted_ = muted;
+  if (muted) {
+    unmuted_without_sound_ = false;
+    return;
+  }
+  if (source_ == nullptr || !resume_requested_) {
+    return;
+  }
+  const AudioOutputState state = driver_->State();
+  if (state != AudioOutputState::kSuspended &&
+      state != AudioOutputState::kNotAllowed) {
+    return;
+  }
+  unmuted_without_sound_ = true;
+  driver_->Resume();
+}
+
+bool WebAudioSink::Silent() const { return muted_ || unmuted_without_sound_; }
+
+bool WebAudioSink::Draining() const {
+  if (source_ == nullptr || paused_ || !resume_requested_ || !Silent()) {
+    return false;
+  }
+  const AudioOutputState state = driver_->State();
+  return state == AudioOutputState::kSuspended ||
+         state == AudioOutputState::kNotAllowed;
+}
+
+void WebAudioSink::StopDraining() {
+  drained_at_ms_.reset();
+  drain_remainder_frames_ = 0.0;
+}
+
+void WebAudioSink::Drain(double timestamp_ms) {
+  if (!Draining()) {
+    StopDraining();
+    return;
+  }
+  if (!std::isfinite(timestamp_ms)) {
+    return;
+  }
+  if (!drained_at_ms_.has_value() || timestamp_ms < *drained_at_ms_) {
+    drained_at_ms_ = timestamp_ms;
+    return;
+  }
+  const double elapsed_ms =
+      std::min(timestamp_ms - *drained_at_ms_, kMaxDrainIntervalMs);
+  drained_at_ms_ = timestamp_ms;
+  const double exact_frames =
+      (elapsed_ms * static_cast<double>(format_.sample_rate) /
+       kMillisecondsPerSecond) +
+      drain_remainder_frames_;
+  const double whole_frames = std::floor(exact_frames);
+  drain_remainder_frames_ = exact_frames - whole_frames;
+  const int64_t channels = format_.channel_count;
+  const int64_t chunk_frames = kMaxDemandSamples / channels;
+  const auto frame_bytes = static_cast<size_t>(channels) * sizeof(float);
+  auto remaining = static_cast<int64_t>(whole_frames);
+  bool read_frames = false;
+  while (remaining > 0) {
+    const int64_t frames = std::min(remaining, chunk_frames);
+    scratch_.resize(static_cast<size_t>(frames * channels));
+    const std::span<uint8_t> destination(
+        reinterpret_cast<uint8_t*>(scratch_.data()),
+        scratch_.size() * sizeof(float));
+    const size_t bytes =
+        std::min(source_->Read(destination), destination.size());
+    const auto frames_read = static_cast<int64_t>(bytes / frame_bytes);
+    read_frames = read_frames || frames_read > 0;
+    if (frames_read < frames) {
+      break;
+    }
+    remaining -= frames;
+  }
+  if (read_frames) {
+    latency_ = TimeDelta::Zero();
+  }
 }
 
 void WebAudioSink::OnDemand(const AudioDemand& demand) {
@@ -214,7 +306,15 @@ void WebAudioSink::OnDemand(const AudioDemand& demand) {
 
 void WebAudioSink::OnStateChanged(AudioOutputState state,
                                   std::string_view message) {
-  if (on_error_ == nullptr || source_ == nullptr) {
+  if (source_ == nullptr) {
+    return;
+  }
+  if (state == AudioOutputState::kRunning) {
+    unmuted_without_sound_ = false;
+    StopDraining();
+    return;
+  }
+  if (on_error_ == nullptr) {
     return;
   }
   if (state == AudioOutputState::kFailed) {
@@ -223,7 +323,7 @@ void WebAudioSink::OnStateChanged(AudioOutputState state,
                         .recovery = RecoveryHint::kRecreate});
     return;
   }
-  if (state != AudioOutputState::kNotAllowed) {
+  if (state != AudioOutputState::kNotAllowed || Silent()) {
     return;
   }
   on_error_(PortError{

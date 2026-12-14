@@ -145,6 +145,42 @@ The provider-specific error code, when supplied.
 \typedef umbra::ads::AdProviderEventCallback
 Receives one normalised ad event.
 
+\enum umbra::ads::TimedMetadataKind
+The container of a timed metadata item.
+
+\var umbra::ads::TimedMetadataKind::kId3
+An ID3 frame from an MPEG-TS stream or a packed audio segment.
+
+\var umbra::ads::TimedMetadataKind::kEmsg
+An `emsg` box from an fMP4 or DASH segment.
+
+\struct umbra::ads::TimedMetadata
+A timed metadata item routed to the provider when playback reaches its presentation time.
+
+\var umbra::ads::TimedMetadata::kind
+The container the item came from.
+
+\var umbra::ads::TimedMetadata::scheme
+The `emsg` scheme identifier URI. Empty for ID3.
+
+\var umbra::ads::TimedMetadata::value
+The `emsg` value. Empty for ID3.
+
+\var umbra::ads::TimedMetadata::id
+The `emsg` event id. Zero for ID3.
+
+\var umbra::ads::TimedMetadata::stream_time
+The presentation time of the item on the stream timeline, not content time.
+
+\var umbra::ads::TimedMetadata::duration
+The event duration, or unknown.
+
+\var umbra::ads::TimedMetadata::payload
+The raw message data or ID3 tag, unchanged.
+
+\fn bool umbra::ads::TimedMetadata::operator==(const TimedMetadata&, const TimedMetadata&)
+Compares every field of two items, including the payload bytes.
+
 \class umbra::ads::ProviderLifecycle
 The capability-negotiating provider interface. Request, playback, UI and content lifecycle calls are owned by the AdManager.
 
@@ -177,6 +213,9 @@ Reports content progress for providers that schedule from the content playhead.
 
 \fn virtual void umbra::ads::ProviderLifecycle::ContentComplete()
 Notifies the provider that content has ended.
+
+\fn virtual void umbra::ads::ProviderLifecycle::OnTimedMetadata(const TimedMetadata& metadata)
+Receives a timed metadata item, such as an IMA DAI ID3 tag, once playback reaches its stream time. The default ignores it.
 
 \fn virtual void umbra::ads::ProviderLifecycle::SetEventCallback(AdProviderEventCallback callback)
 Sets the callback for normalised provider events.

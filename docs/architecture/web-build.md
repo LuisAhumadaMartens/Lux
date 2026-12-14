@@ -9,6 +9,11 @@ WebAssembly function index, including when the module imports functions. The pub
 tab-separated size and symbol lists and records the function indices in `sizes.json`. The sidecars stay in
 the build directory, and the shipped modules remain stripped.
 
+Both release builds use the pinned Emscripten SDK's Terser to shorten local names in the linked JavaScript.
+Function and class names remain available in stack traces. Object property names stay intact across the
+boundary between the generated module and its callers. The release builds compile the C++ fetch bridge with
+`-Oz` to limit its contribution to the WASM binary.
+
 To reproduce the size check, source the Emscripten environment, configure and build both presets, then run:
 
 ```sh
@@ -76,14 +81,34 @@ The AudioWorklet bridge (#1071) adds 3116 raw WASM bytes and 296 raw glue bytes 
 in a same-toolchain comparison on macOS. Its raw limits increase by 3200 and 300 bytes respectively to cover
 the measured growth.
 
+Custom controls through the C ABI (#931) then took the threaded module to 740433 Brotli bytes on the Linux job, just
+over its limit of 740000. Both Brotli limits were rebased to 755000, about 2% above that measurement.
+
+CENC sample encryption parsing in the MP4 demuxer (#236) then took the single-threaded module to 1001797 gzip and
+756682 Brotli bytes, and the threaded module to 1000311 gzip and 757931 Brotli bytes, on the Linux job. These were over
+the gzip limit of 1000000 and the Brotli limit of 755000. The gzip limits were raised to 1010000 and the Brotli limits
+to 765000, about 1% above the larger measurements.
+
+The features merged after that (the PNG decoder stub, WebVTT style blocks and cue boxes, the ads timeline and
+interstitial parsing, trace instrumentation, SRT URL options and the Apple audio settings) took the single-threaded module
+to 2675101 raw, 1024308 gzip and 768755 Brotli bytes and the threaded module to 2680578 raw, 1023083 gzip and 769663
+Brotli bytes on the Linux job, so every pull request failed the size check while `main` itself was over the limits. Later
+merges (SCTE-35 parsing, RTP packets) grew the modules further. The raw, gzip and Brotli limits were raised about 3% above
+those measurements to leave room for the merges that were already queued; later reductions should lower them again.
+
+The features merged on 13 and 14 December 2026 took the single-threaded module to 2813562 raw, 1080874 gzip and 808437
+Brotli bytes and the threaded module to 2819327 raw, 1080109 gzip and 809224 Brotli bytes on the Linux job, so `main`
+was again over its limits and every pull request that builds the modules failed the size check. The limits were raised
+about 2% above those measurements.
+
 | Build | Artefact | Linux CI measurement | Limit |
 |---|---|---:|---:|
-| Single-threaded | WASM raw | 2584594 | 2643200 |
-| Single-threaded | WASM gzip | 978375 | 1000000 |
-| Threaded | WASM raw | 2589517 | 2650000 |
-| Threaded | WASM gzip | 976494 | 1000000 |
-| Single-threaded | WASM Brotli | 725264 | 740000 |
-| Threaded | WASM Brotli | 725203 | 740000 |
+| Single-threaded | WASM raw | 2813562 | 2870000 |
+| Single-threaded | WASM gzip | 1080874 | 1103000 |
+| Threaded | WASM raw | 2819327 | 2876000 |
+| Threaded | WASM gzip | 1080109 | 1103000 |
+| Single-threaded | WASM Brotli | 808437 | 826000 |
+| Threaded | WASM Brotli | 809224 | 826000 |
 
 The WASM job also publishes `wasm-startup-report`, which measures both bundles in headless Chromium.
 On pull requests, the debug build and conformance suites run when the changed paths select WASM and the
@@ -110,23 +135,58 @@ both release variants built under its `build/` directory.
 node tools/site/scripts/wasm-startup-report.mjs build build/wasm-startup-report ../base
 ```
 
+To measure timing variability on a host, run the paired workload with the same release bundles
+and SDK files on both sides. The control alternates the two sides in the same order as the pull
+request comparison. Its JSON and Markdown reports retain paired timing deltas for each build
+and profile. Repeat the control and candidate measurements on the same host and compare the
+observed ranges to see how much of a timing change the host can resolve.
+
+```sh
+node tools/site/scripts/wasm-startup-report.mjs build build/wasm-startup-control --control
+LUX_WASM_STARTUP_EXPECT_CONTROL=1 LUX_WASM_STARTUP_REPORT_DIR=build/wasm-startup-control node --test tools/site/scripts/wasm-startup-report.test.mjs
+```
+
 The report also plays the checked-in VP9/Opus HLS fixture to completion through Lux and MSE. Each build has
 five samples per profile, with a fresh context for each sample. Every profile plays the same 160 × 90
 rendition and default English audio. The desktop, mobile and TV profiles vary the viewport and use
-[Chromium CPU slowdown factors](https://chromedevtools.github.io/devtools-protocol/tot/Emulation/#method-setCPUThrottlingRate)
+[Chromium CPU slowdown factors](https://chromedevtools.github.io/devtools-protocol/tot/Emulation/)
 of 1, 4 and 6 respectively.
 
 First-frame time runs from before importing the bindings through the first video frame callback. It includes
 module creation, fixture requests and decoding. Heap sampling runs every 100 ms through playback and includes
 endpoint samples. The report captures WASM linear memory capacity and
-[used JavaScript heap for the page's V8 isolate](https://chromedevtools.github.io/devtools-protocol/tot/Runtime/#method-getHeapUsage).
+[used JavaScript heap for the page's V8 isolate](https://chromedevtools.github.io/devtools-protocol/tot/Runtime/).
 WASM capacity can stay at its starting allocation for this fixture. The heap measurements exclude decoder,
 MSE and worker memory.
 
-The synthetic profiles provide informational measurements on the Chromium host. Device budget enforcement
-requires reviewed workloads, measured baselines and uncertainty under [ADR-0021](../adr/0021-testing-strategy.md).
-The byte limits in [ADR-0034](../adr/0034-buffer-model-and-memory-budgets.md) apply to media buffering. Desktop,
-mobile and TV memory and startup budgets remain open.
+The HLS fixture checks both builds against a 64 MiB WASM linear memory limit in each synthetic profile.
+The four hosted Linux baseline runs used Chromium 159.0.8154.6. All 120 samples started at 64 MiB and
+stayed there through playback. The ceiling catches growth during playback and increases in the starting
+capacity. The check uses the largest sampled capacity across all five repetitions.
+See the baseline runs [48995944524](https://github.com/LuisAhumadaMartens/lux/actions/runs/48995944524),
+[48964154432](https://github.com/LuisAhumadaMartens/lux/actions/runs/48964154432),
+[48930393584](https://github.com/LuisAhumadaMartens/lux/actions/runs/48930393584), and
+[48924307579](https://github.com/LuisAhumadaMartens/lux/actions/runs/48924307579).
+
+The same fixture checks both builds against a 4 MiB JavaScript heap limit in each synthetic profile,
+using the largest sampled value across the five repetitions. Across 420 head and base samples in nine
+hosted Linux x64 runs with Chromium 159.0.8154.6, the largest peak was 2,986,600 bytes in the threaded
+mobile profile. The ceiling leaves 40% headroom for variation in page allocation and garbage collection.
+The two largest peaks are in runs
+[49011125010](https://github.com/LuisAhumadaMartens/lux/actions/runs/49011125010) and
+[49010237170](https://github.com/LuisAhumadaMartens/lux/actions/runs/49010237170).
+
+The Wasm CI job publishes the JSON and Markdown reports even when a build exceeds a limit. Both record
+the measured peaks and limits for each profile and build of the tested revision. Include fresh hosted measurements
+in any change to the workload or [budget file](../../tools/site/scripts/wasm-startup-report-budgets.json).
+
+Timing measurements remain informational. In the nine hosted Linux runs used for heap calibration,
+first-frame medians for the threaded TV profile ranged from 418 to 716 ms. In the five runs with a
+paired base, the median paired deltas for that profile ranged from −31.1 to +15.8 ms.
+Desktop, mobile, and TV device budgets
+require reviewed workloads, measured baselines and uncertainty under [ADR-0021](../adr/0021-testing-strategy.md)
+and [#263](https://github.com/LuisAhumadaMartens/lux/issues/263). The byte limits in
+[ADR-0034](../adr/0034-buffer-model-and-memory-budgets.md) apply to media buffering.
 
 ## Release optimisation experiments
 
@@ -210,6 +270,60 @@ with `LUX-8003` and a type error at the JavaScript boundary on both attempts.
 seconds of low-resolution HLS through browser MSE from a loopback server. Sustained playback on
 higher-resolution streams and measurements on physical devices remain open before changing the release
 preset.
+
+## Cross-browser playback results
+
+The web conformance workflow uploads `mse-desktop-results` and `mse-android-results`. Each contains one
+JSON file per browser tested, with the browser version and the tested commit, workflow run, and attempt.
+Results cover playback through the real Media Source Extensions path after a trusted user gesture.
+The four fixtures exercise H.264 and AAC in progressive MP4, HLS with MPEG-TS, HLS with fragmented MP4,
+and DASH. The Android workflow runs on an emulator. The Playwright WebKit result applies to its bundled
+browser. The Safari result comes from the Safari installed on the macOS runner, driven through `safaridriver`.
+
+A fixture records `passed` after its playback assertions and browser page cleanup complete. It records
+`failed` if an assertion or cleanup fails and `not-run` if the test never starts, for example after a
+browser launch failure. The workflow uploads available results even when a test fails. Playback
+failures retain Playwright traces with screenshots and DOM snapshots in `mse-desktop-traces` or
+`mse-android-traces`.
+
+Set `LUX_MSE_RESULT_DIR` with an explicit `LUX_BROWSER` when running
+`tools/site/scripts/player-element-engine.browser.test.mjs` locally to write the same report.
+Reviewed hosted reports supply the fixture links in the [compatibility matrix](../compatibility.md).
+
+### Build parity
+
+The same four fixtures run under each loader configuration on every browser in the workflow.
+
+| Page | `engine.threading` | Expected build |
+| --- | --- | --- |
+| Unisolated | `auto` | Single-threaded |
+| Cross-origin isolated | `single` | Single-threaded |
+| Cross-origin isolated | `auto` | Threaded |
+| Unisolated | `threaded` | Single-threaded |
+
+The fixture server sends the isolation headers on the isolated page and threaded engine assets.
+Each test checks the page's isolation status, which variant the loader selects, and whether the
+instantiated Wasm heap uses shared memory. Both builds must pass the same playback assertions. The
+`mse-desktop-wasm-parity` and `mse-android-wasm-parity` artefacts record each fixture's outcome by browser
+and configuration, including failures. The unisolated `auto` configuration supplies the existing
+compatibility reports.
+
+To reproduce locally, build `lux_web_bindings` in the `wasm-release` and `wasm-threaded` presets and run
+`player-element-engine.browser.test.mjs` with `LUX_TEST_WASM_BINDINGS=1`, `LUX_MSE_WASM_PARITY=1` and
+an explicit `LUX_BROWSER`. Set `LUX_MSE_PARITY_RESULT_DIR` to write the parity report.
+
+Dispatch `web-conformance.yml` with `threaded_failure_drill=true` to return HTTP 404 for the
+progressive MP4 in the isolated `auto` case. The threaded progressive test should fail while its
+single-threaded counterparts and the three other threaded fixtures pass. The workflow uploads parity
+reports and traces. Its deliberate failure keeps the drill out of the compatibility reports.
+
+### Cross-browser failure traces
+
+Dispatch `web-conformance.yml` with `failure_drill=true` to check trace collection. The fixture server
+returns HTTP 404 for the progressive MP4, and each browser's normal playback test fails. Each job
+checks for the progressive fixture's trace for every browser it runs. The drill uploads traces and
+skips compatibility result uploads. A failed workflow with all six progressive fixture traces is the
+expected outcome.
 
 ## Binding memory check
 

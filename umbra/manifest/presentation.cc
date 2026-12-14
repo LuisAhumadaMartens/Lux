@@ -7,6 +7,7 @@
 #include <iterator>
 #include <memory>
 #include <optional>
+#include <string_view>
 #include <tuple>
 #include <utility>
 #include <variant>
@@ -132,6 +133,18 @@ bool EquivalentPeriods(const Period& a, const Period& b) {
                          EquivalentSets);
 }
 
+}
+
+bool DashRequestParam::AppliesTo(std::string_view request) const {
+  if (include_in_requests.empty()) {
+    return request == "segment";
+  }
+  return std::ranges::find(include_in_requests, request) !=
+         include_in_requests.end();
+}
+
+bool HlsInterstitial::HasOneAsset() const {
+  return asset_uri.has_value() != asset_list.has_value();
 }
 
 penumbra::StreamType Track::type() const {

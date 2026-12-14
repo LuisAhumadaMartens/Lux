@@ -8,33 +8,49 @@ libFuzzer executable that CI runs with a fixed budget on every C++ pull request.
 | Target | Exercises |
 |--------|-----------|
 | `byte_reader_fuzzer` | [`ByteReader` and `BitReader`](../../docs/architecture/byte-readers.md): every read, skip and Exp-Golomb decode, checked against a bit-by-bit reference model, including error codes and the unchanged cursor after a failure |
+| `clear_key_fuzzer` | The [ClearKey backend](../../docs/architecture/clear-key.md): `keyids` and `cenc` init data, JWK-set licences, and CENC `cenc` and `cbcs` sample layouts with arbitrary IVs, subsamples and patterns decrypted in place |
 | `codec_config_fuzzer` | Every [codec configuration parser](../../docs/architecture/codec-config.md): `avcC`, SPS, `hvcC`, VPS, `vpcC`, `av1C`, AV1 sequence headers, `AudioSpecificConfig`, `OpusHead`, `dOps`, `dac3`, `dec3`, FLAC, Annex B conversion, emulation-prevention removal and codec strings, checked for round trips and for the error codes |
 | `mp4_demuxer_fuzzer` | The [ISO-BMFF demuxer](../../docs/architecture/demuxers.md): progressive and fragmented MP4 files run through `Mp4Demuxer` to the end, followed by seek operations decoded from the fuzz input |
 | `fmp4_fragment_fuzzer` | Fragmented MP4 boxes, samples and seek-map operations through the full read loop |
 | `ts_demuxer_fuzzer` | MPEG-TS streams run through the full demuxer read loop, followed by seek operations decoded from the fuzz input |
 | `ts_psi_fuzzer` | MPEG-TS packet framing, section assembly, PAT and PMT parsing, CRC handling and PES headers |
+| `packed_audio_demuxer_fuzzer` | Packed ADTS, MPEG audio, AC-3 and ID3 audio streams run through the demuxer read loop |
+| `flv_demuxer_fuzzer` | FLV files and live streams run through the [FLV demuxer](../../docs/architecture/flv-demuxer.md) read loop, the `onMetaData` script parser, the MPEG audio header parser and the VP9 key frame size reader, followed by seek operations decoded from the fuzz input |
 | `mkv_demuxer_fuzzer` | WebM and Matroska files run through the full demuxer read loop, followed by seek operations decoded from the fuzz input |
 | `ebml_fuzzer` | EBML variable-length integers, element headers and values, plus Matroska header, seek-head, info, tracks, cues and block-group handlers |
 | `error_detail_fuzzer` | The bounded `ErrorDetail` payload decoder and the shared URL and text redactor ([errors](../../docs/architecture/errors.md)) |
 | `manifest_fuzzer` | The [presentation model](../../docs/architecture/presentation-model.md) validator and builders: presentations built from bytes are validated, then checked for segment lookup invariants and refreshed, and the segment-template parser and the id encoder run on raw bytes |
 | `dash_mpd_fuzzer` | The bounded DASH MPD XML parser, including nested Period, SegmentTemplate, SegmentList and SegmentBase data |
+| `scte35_fuzzer` | SCTE-35 `splice_info_section` parsing from raw bytes and base64 (splice_insert, time_signal and segmentation descriptors, CRC, lengths), emsg handling and the pairing of signals into ad breaks |
 | `dash_duration_fuzzer` | DASH `xs:duration` and `xs:dateTime` attributes, including calendar components and fractional seconds |
 | `dash_template_fuzzer` | DASH identifier expansion for `$Number$`, `$Time$`, `$Bandwidth$`, `$RepresentationID$` and escaped dollar tokens |
 | `dash_mpd_update_fuzzer` | Two DASH MPDs parsed and merged as a presentation refresh, including live SegmentTimeline windows |
+| `dash_index_resolver_fuzzer` | DASH `sidx` segment-index parsing and resolution over box headers taken from the fuzz input |
 | `vast_parser_fuzzer` | Bounded VAST XML parsing and mock-fetch wrapper resolution, including malformed and repeated wrapper responses |
 | `vmap_parser_fuzzer` | VMAP parsing, VAST-as-preroll detection and schedule construction |
+| `interstitial_asset_list_fuzzer` | The HLS Interstitial asset-list JSON parser ([ad scheduling](../../docs/architecture/ads-scheduling.md)): malformed JSON, escapes, decimal durations, nesting and size limits, and the query parameters built for every accepted asset |
 | `vast_macro_fuzzer` | VAST macro expansion with known, unknown, repeated and malformed tokens |
 | `settings_value_parser_fuzzer` | The settings `key=value` parser and type-aware value parser ([settings runtime](../../docs/architecture/settings.md)): every outcome is `InvalidArgument` or a value that satisfies its metadata and round-trips through its text form |
 | `ass_parser_fuzzer` | The bounded ASS/SSA script, Matroska event-line glue and dialogue parser ([ASS subset](../../docs/architecture/ass-subset-renderer.md)): arbitrary script bytes produce only bounded cues with valid time intervals |
+| `caption_font_fuzzer` | Desktop Matroska font attachment loading, shaping and glyph rasterisation. The seeds use the original square from the [desktop caption fixture](../antumbra/desktop_ui/captions/attached_font.mkv) as a TrueType font and as a collection with CFF and TrueType faces. |
 
 | `cmsd_parser_fuzzer` | The CMSD-Dynamic response header parser ([segment fetching](../../docs/architecture/segment-fetching.md)): every outcome is an absent hint or a positive integer within the CTA-5004 integer range |
 | `url_parser_fuzzer` | The RFC 3986 [URL parser and reference resolver](../../docs/architecture/data-sources.md): parse/print stability, dot-segment removal and resolution of a base and a reference separated by a newline |
+| `http_content_range_fuzzer` | The desktop `Content-Range` header parser: valid ranges round-trip and malformed ranges fail without a crash |
+| `rtsp_message_fuzzer` | RTSP response, server-request and interleaved-frame parsing, SDP descriptions, `WWW-Authenticate` challenges and the sans-IO RTSP client state machine driven by framed fuzz input |
+| `rtp_depacketiser_fuzzer` | The H.264, H.265, AAC and MPEG-TS RTP depacketisers over payloads framed from the fuzz input, with loss and marker flags taken from the framing byte |
+| `rtp_packet_fuzzer` | RTP and RTCP packet parsing, the live-protocol jitter buffer and RTCP clock recovery over datagrams framed from the fuzz input |
+| `rtmp_stream_fuzzer` | The RTMP play client (handshake, chunk stream, AMF0 commands, FLV output), the AMF0 reader and the `rtmp://` URL parser over reads framed from the fuzz input |
+| `steering_manifest_fuzzer` | The JSON content-steering manifest parser: arbitrary bytes give a bounded manifest or an error |
 | `source_sniffer_fuzzer` | The [source-type sniffer](../../docs/architecture/data-sources.md#source-type-detection): the 4 KiB to 64 KiB budget, the need-more-bytes contract and that extension and `Content-Type` never override a signature |
+| `png_decoder_fuzzer` | The PNG decoder behind the TTML image profile: corrupt chunks, deflate streams, filters, palettes and interlacing under tight size limits |
 | `ttml_parser_fuzzer` | The bounded TTML parser: arbitrary XML bytes, secure rejection of DTD and entity declarations, depth limits and cue-count limits |
 | `abr_trace_fuzzer` | CSV throughput and Mahimahi packet-delivery trace parsing for the [ABR simulator](../../docs/architecture/abr-simulation.md) |
 | `srt_parser_fuzzer` | The untrusted SubRip parser: incremental bytes, UTF-8 and UTF-16 byte order marks, fallback encoding conversion, cue timing order and valid cue intervals |
-| `container_probe_fuzzer` | The [source-type sniffer](../../docs/architecture/data-sources.md#source-type-detection): the 4 KiB to 64 KiB budget, the need-more-bytes contract and that extension and `Content-Type` never override a signature |
 | `webvtt_fuzzer` | The untrusted WebVTT file and incremental parsers, `wvtt` samples, timestamp-map metadata, cue timing and text sanitisation |
+| `cea_decoder_fuzzer` | CEA-608 and CEA-708 caption byte pairs and service blocks decoded into cues |
+| `hdr_sei_fuzzer` | HDR dynamic metadata and caption data extraction from H.264 and HEVC SEI payloads, in length-prefixed and Annex B form |
+| `udp_rtp_fuzzer` | The desktop [UDP and RTP source](../../docs/architecture/data-sources.md#udp-and-rtp-sources): `udp://` and `rtp://` URL options within their bounds (RTP parsing and reordering are fuzzed by `rtp_packet_fuzzer`) |
 | `ffmpeg_decoder_fuzzer` | One bounded arbitrary H.264 or HEVC sample through the desktop `FfmpegDecoder` wrapper |
 | `hls_playlist_fuzzer` | HLS media and multivariant playlist parsing |
 | `hls_attribute_list_fuzzer` | HLS attribute-list quoting, delimiters and typed values |
@@ -43,6 +59,7 @@ libFuzzer executable that CI runs with a fixed budget on every C++ pull request.
 | `hls_packed_audio_id3_fuzzer` | Packed MPEG audio framing and ID3 metadata emitted by HLS audio playlists |
 | `hls_aes128_decrypt_fuzzer` | HLS AES-128 key declarations, IV parsing and encrypted playlist metadata |
 | `hls_playlist_update_fuzzer` | HLS playlist refresh and live-window segment merging |
+| `hls_delta_playlist_fuzzer` | LL-HLS delta playlist merging and blocking-reload request state |
 | `scenario_fuzzer` | The `lux-cli --scenario` JSON reader and step validator ([scenario](../../docs/architecture/playback-evidence.md#scenario)): arbitrary bytes give either steps or an error message, never both, and never a crash |
 
 ## Layout
@@ -275,3 +292,41 @@ workflow artefact once you have it: artefacts and logs of this public repository
 run's fixed seed and corpus normally reproduce a finding on the pull request that introduced it, so a
 public reproducer usually concerns unmerged code. Longer scheduled fuzzing, corpus growth and private
 crash triage are [#267](https://github.com/LuisAhumadaMartens/lux/issues/267).
+
+## Parser inventory
+
+[`tools/ci/fuzz_inventory.json`](../../tools/ci/fuzz_inventory.json) maps every parser module to the targets that
+exercise it. `python3 tools/ci/check_fuzz_inventory.py` runs in CI and fails when:
+
+- a source under `umbra/demux`, `umbra/manifest` or `umbra/codec`, or any source whose name says it parses, reads,
+  sniffs or decodes untrusted bytes, is in no module and has no exemption;
+- a module names a target that `test/fuzz/CMakeLists.txt` does not register, or a pattern that matches no file;
+- a registered target belongs to no module or has no row in the table above;
+- an exemption has no reason.
+
+Adding a parser therefore means adding a target, a table row and a module entry in the same change. An exemption
+states why the source reads no untrusted bytes, or names the upstream project that fuzzes the code it wraps.
+
+## Continuous fuzzing
+
+The [Continuous fuzzing workflow](../../.github/workflows/fuzz-continuous.yml) builds the `fuzz` preset and runs
+[`tools/ci/fuzz_batch.py`](../../tools/ci/fuzz_batch.py) against a corpus kept in the GitHub Actions cache. It does not
+use ClusterFuzzLite, whose container build cannot be rehearsed without Docker; the batch runner reuses the verified
+Linux Clang build instead.
+
+| Trigger | Targets | Time for each target | Effect |
+|---------|---------|----------------------|--------|
+| Pull request or push to `main` that touches parser, fuzz or workflow paths | Targets whose parser modules the change touches, and every target when the harness changes | 120 s | A crash, leak, timeout or out-of-memory fails the job and uploads the reproducer as an artefact |
+| Daily schedule, or manual dispatch | Every target, or the ones named in the dispatch input | 600 s, or the dispatch input | Merges new inputs into the cached corpus, prunes it, reports coverage for each parser module and opens an issue for each new finding |
+
+The time for each target is an initial value to calibrate against the runner cost. The job summary lists the executions
+and corpus size of every target and a coverage table: for each parser module, how many of its files the run reached and
+the share of their lines covered. A module with no linked file reads "not linked".
+
+Findings follow [SECURITY.md](../../SECURITY.md) and [ADR-0021](../../docs/adr/0021-testing-strategy.md). A scheduled
+run opens an issue labelled `fuzz-crash` with the target, the kind of finding and the SHA-256 of the reproducer, but no
+stack trace or input. Reproducers from scheduled runs upload only when the repository variable
+`LUX_FUZZ_UPLOAD_REPRODUCERS` is `true`; otherwise a maintainer dispatches the workflow with the target and a longer time
+to rediscover the input. Once fixed, copy the minimised input to `test/fuzz/<target>/regressions/` and list that directory
+as a `CORPUS` of the target so every CI run replays it. The OSS-Fuzz application waits until the project meets its
+eligibility rules ([ADR-0021](../../docs/adr/0021-testing-strategy.md)).

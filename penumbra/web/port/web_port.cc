@@ -60,9 +60,9 @@ bool IsFragmentedMp4Codec(CodecId codec) {
     case CodecId::kAc3:
     case CodecId::kEac3:
     case CodecId::kFlac:
+    case CodecId::kMp3:
       return true;
     case CodecId::kUnknown:
-    case CodecId::kMp3:
     case CodecId::kVp8:
     case CodecId::kVorbis:
     case CodecId::kTheora:
@@ -189,6 +189,9 @@ class LeasedPlayer final : public Player {
   }
   absl::Status SetPreservesPitch(bool preserves_pitch) override {
     return player_->SetPreservesPitch(preserves_pitch);
+  }
+  absl::Status SetDisplaySettings(const DisplaySettings& display) override {
+    return player_->SetDisplaySettings(display);
   }
   absl::Status SetVolume(double volume) override {
     return player_->SetVolume(volume);
@@ -462,6 +465,10 @@ class WebPort final : public Port, public PortableAudioConverterProvider {
 
   [[nodiscard]] BufferBudgets GetBufferBudgets() const override {
     return options_.buffer_budgets;
+  }
+
+  [[nodiscard]] DeviceMemorySignals GetDeviceMemorySignals() const override {
+    return options_.device_memory;
   }
 
   absl::Status SetControlTaskRunner(

@@ -1,7 +1,8 @@
-at 0
+at 0.000000
 paragraph "" h ltr
+align start
 text --u "The last two words in this caption are"
 break
 text --- "not underlined"
 text --u "."
-at 10
+at 10.000000

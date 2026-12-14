@@ -16,7 +16,8 @@ DOCS_ONLY_PREFIXES = (
     "docs/", ".github/ISSUE_TEMPLATE/", "tools/site/", "tools/vale/")
 CODE_DOCS = frozenset({"docs/cpp-features.md"})
 TOKEN_PREFIXES = (
-    "design/", "tools/design/", "antumbra/", ".github/workflows/", "tools/ci/")
+    "design/", "tools/design/", "antumbra/", ".github/workflows/", "tools/ci/",
+    "web/lux_player_element.mjs")
 TOKEN_DOCS = frozenset({"docs/reference/design-tokens.md"})
 REFERENCE_FILES = frozenset({".github/workflows/ci.yml"})
 REFERENCE_PREFIXES = ("docs/api/", "tools/cpp-reference/",
@@ -63,6 +64,8 @@ def is_site_input(path):
     if path in SITE_FILES or path.startswith(SITE_PREFIXES):
         return True
     if path.endswith(".md"):
+        return True
+    if path.startswith("web/") and path.endswith((".d.ts", ".d.mts")):
         return True
     return path.startswith(SITE_HEADER_PREFIXES) and "/include/" in path
 
@@ -124,8 +127,13 @@ def main():
         tokens = any(needs_tokens(path) for path in files)
         reference = any(is_reference_input(path) for path in files)
         site = any(is_site_input(path) for path in files)
-        wasm = any(path == "tools/site/scripts/player-element-engine.browser.test.mjs"
-                   or path.startswith("test/fixtures/web/hls_two_heights/")
+        wasm = any(path in {"tools/site/scripts/player-element-engine.browser.test.mjs",
+                            "tools/site/scripts/mse-browser-fixture.mjs",
+                            "tools/site/scripts/mse-playback.browser.test.mjs",
+                            "tools/site/scripts/mse-seek-fault.browser.test.mjs",
+                            "tools/site/scripts/mse-seek-switch.browser.test.mjs"}
+                   or path.startswith(("test/fixtures/web/hls_two_heights/",
+                                       "test/fixtures/web/dash_seek/"))
                    or (not is_docs_only(path) or path.startswith(("tools/site/scripts/wasm-loader",
                                                                "tools/site/scripts/wasm-startup-report",
                                                                "tools/site/scripts/fetch-transport",

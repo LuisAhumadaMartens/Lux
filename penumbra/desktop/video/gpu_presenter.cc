@@ -36,6 +36,7 @@
 #include "penumbra/desktop/video/video_geometry.h"
 #include "penumbra/desktop/video/window_presenter.h"
 #include "penumbra/interface/decoded_frame.h"
+#include "penumbra/interface/port_types.h"
 #include "penumbra/interface/rational.h"
 
 namespace penumbra::desktop {
@@ -325,6 +326,11 @@ void GpuPresenter::SetObserver(std::shared_ptr<PresenterObserver> observer) {
 
 void GpuPresenter::SetContentFrameRate(Rational frame_rate) {
   content_frame_rate_ = frame_rate;
+  RefreshRateMatchPlan();
+}
+
+void GpuPresenter::SetDisplayRateMatch(DisplayRateMatch mode) {
+  options_.display_rate_match = mode;
   RefreshRateMatchPlan();
 }
 
@@ -691,7 +697,8 @@ void GpuPresenter::DrawVideo(SDL_GPURenderPass* pass,
                          .w = video_rect.width,
                          .h = video_rect.height};
   SDL_SetGPUScissor(pass, &scissor);
-  const bool semi_planar = frame.format != PixelFormat::kI420;
+  const bool semi_planar =
+      frame.format == PixelFormat::kNv12 || frame.format == PixelFormat::kP010;
   const std::array<SDL_GPUTextureSamplerBinding, kFragmentTextureCount>
       bindings = {
           SDL_GPUTextureSamplerBinding{.texture = frame.textures.at(0),

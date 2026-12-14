@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "steps": [
+    {"do": "play"},
+    {"after": {"position_us": 3250000}, "do": "select_quality", "index": 1},
+    {"after": {"position_us": 9250000}, "do": "select_quality", "index": 0},
+    {"after": {"position_us": 15250000}, "do": "select_quality", "index": 1},
+    {"after": {"position_us": 20200000}, "do": "quit"}
+  ]
+}

@@ -252,7 +252,7 @@ control sequence.
 |------|-----------|
 | Target time | The loop reads (media time, rate) from the supplied clock and runs the sink at `t + interval × rate`. A rate at or below zero, or an interval that is zero or not finite, adds nothing. The lead is capped at 250 ms, so a throttled tab cannot pull frames far ahead. A tick without a clock reading or with an unknown media time does nothing. |
 | One frame per tick | `RunFrame` calls `TakeDueFrame` once. With no due frame it draws nothing and the frame on screen stays. |
-| Draw request | The frame's identifier from its `VideoFrameHandle`, and a display size whose width is the frame width times the sample aspect ratio (set with `SetVideoInfo`) and whose height is the frame height. An unusable ratio leaves the frame size. |
+| Draw request | The frame's identifier from its `VideoFrameHandle`, and a display size whose width is the frame width times the sample aspect ratio (set with `VideoSink::SetVideoInfo`, which the reference player calls) and whose height is the frame height. An unusable ratio leaves the frame size. |
 | Refusal | A frame without opaque storage, or a draw that fails, calls `OnFrameRefused` and counts as a dropped frame. The sink keeps drawing on later ticks. Opaque storage on this output path holds a `VideoFrameHandle` from the WebCodecs decoder. |
 | Frame on screen | The sink holds the newest frame it was given to draw, whether or not the draw succeeded, so one frame is open beyond the queue. A frame that cannot be named does not replace it. |
 | Context restored | The loop passes `OnContextRestored` to the sink, which draws the frame on screen again. A failed redraw is not a dropped frame, because the viewer was never owed a new frame. |
@@ -341,6 +341,40 @@ The browser starts the context during the resume call and reports it as running 
 If worklet setup fails, the driver reports an output error that requires recreating the output. The demo packages
 the worklet at the module-relative URL used by the controller.
 
+### Muted playback without a started context
+
+Browsers let a muted `<video>` play without a user gesture, but they do not start an `AudioContext` without one. The
+reference player's clock follows the audio sink, so the sink keeps that clock moving itself while the context cannot
+run and nothing would be heard.
+
+The sink is silent while it is muted (`SetMuted(true)`), and after an unmute that the browser did not let start the
+context. A player with no audio stream has no audio sink, and its clock runs on its own. A silent sink drains once
+`Resume` has been called and the driver is suspended or not allowed:
+
+| Rule | Behaviour |
+|------|-----------|
+| Not allowed while silent | Not reported. The muted `play()` succeeds. |
+| Not allowed while audible | `PortError{PermissionDenied, kPlatform, kTransient}`, as before. |
+| Draining | Once #1073 wires the port, the frame loop calls `Drain` with each tick's timestamp. The sink reads the frames that the elapsed time holds at the output sample rate, which the ring maps to the media rate, and discards them. Fractions of a frame carry over to the next tick. |
+| First tick, or a timestamp that runs backwards | Starts the drain again from that timestamp and reads nothing. |
+| A long gap | Counts as 250 ms at most, the frame loop's own lead cap. A hidden page has no ticks, so the drain waits for it. |
+| Latency | Zero after a read that returned frames. An empty ring leaves the previous latency; a flush makes it unknown until the next read. |
+| Unmute while draining | Calls `Resume` on the driver. If the browser refuses, the sink stays silent and draining, reports nothing, and Umbra's `volumechange` is the only sign. |
+| Unmute before any `Resume` | Does nothing; the next `play()` follows the audible rules. |
+| Context starts running | The drain stops and the worklet's demands take over, reading from where the drain left the ring. |
+
+The port wiring of #1073 forwards the element's muted state (a volume of zero) to `SetMuted`, calls `Drain` from the
+frame loop and calls `Resume` again from the next call that carries a user gesture. The switch to the worklet changes
+the reported latency from zero to that of the worklet's first demand, and the reference player slews that change over
+its usual 300 ms, so the switch itself does not make the clock jump.
+
+The worklet's first demand finds its queue empty, so its latency is the context's own; the second demand adds the
+queue that the first one filled. The audible position does not move, because the second read's media time is later by
+as much as its latency is higher. The reference player therefore compares the two reads before it slews: when the
+audible position that the second read predicts is within five milliseconds of the one that the first predicted, it
+takes the new latency without a slew. A latency change that does move the sound still slews over 300 ms. Starting
+playback, muted or not, does not move the clock by more than the resynchronisation bounds.
+
 ## Threads and re-entry
 
 - Every driver call and every sink callback runs on the control sequence. In the single-threaded build that is the
@@ -362,12 +396,13 @@ the worklet at the module-relative URL used by the controller.
 | A tick draws at most one frame and never a frame that is not due | `CanvasVideoSinkTest` |
 | A context loss and restore resumes drawing without a reload | `web/canvas_presenter.test.mjs`; the browser context-loss test |
 | A play without user activation is rejected with `NotAllowedError` and a later one with activation plays | `WebAudioSinkTest`; `web/audio_output.test.mjs` |
+| A muted play without user activation advances the clock at rate 1 and draws frames; an unmute and a later gesture play sound with no jump at the switch | `MutedAutoplayTest`; `WebAudioSinkTest`; the browser muted autoplay test, once #1073 wires the port |
 | Audio and video take the same path | `OutputPathTest`; `WebPortTest` |
 
 ## Not on this path
 
 - Encrypted media, HDR, native Picture-in-Picture, AirPlay and the IMA SDK, as ADR-0036 says.
-- Muted autoplay without a user gesture, until the audio sink can run its clock without a started context.
+- Muted autoplay without a user gesture at the port, until #1073 wires the sink's muted state and drain to the element.
 - The `SharedArrayBuffer` audio ring and the engine in a worker (#143).
 
 ## Work items

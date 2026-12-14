@@ -31,6 +31,8 @@
 #include "umbra/base/url_redactor.h"
 #include "umbra/manifest/dash_mpd_parser.h"
 #include "umbra/pipeline/sample_source.h"
+#include "umbra/player/media_error.h"
+#include "umbra/player/media_state.h"
 #include "umbra/player/player.h"
 #include "umbra/player/player_access.h"
 #include "umbra/player/source_router.h"
@@ -305,6 +307,8 @@ class AdaptiveStartupPlayerTest : public ::testing::Test {
     port = fake_port;
   }
 
+  void Create(std::unique_ptr<Player>& player) { Create(player, unused_port_); }
+
   void ExpectFirstSegment(penumbra::test::FakePort& port,
                           std::function<void()> load,
                           std::string_view expected_url) {
@@ -323,6 +327,7 @@ class AdaptiveStartupPlayerTest : public ::testing::Test {
       environment_.CreateSequencedTaskRunner(base::TaskPriority::kControl);
   std::unique_ptr<Player> player_;
   std::unique_ptr<Player> fresh_player_;
+  penumbra::test::FakePort* unused_port_ = nullptr;
 };
 
 TEST_F(AdaptiveStartupPlayerTest, ReloadKeepsOnlyItsOwnLinkEstimate) {
@@ -345,6 +350,42 @@ TEST_F(AdaptiveStartupPlayerTest, ReloadKeepsOnlyItsOwnLinkEstimate) {
       *fresh_port,
       [this] { fresh_player_->set_src("fake://example.test/manifest.mpd"); },
       "https://cdn.example/p360/0.m4s");
+}
+
+class UnresolvableSourcePlayerTest : public AdaptiveStartupPlayerTest {
+ protected:
+  void ExpectLoadFails(const std::string& src) {
+    Create(player_);
+    ASSERT_NE(player_, nullptr);
+    RunOnControl([this, &src] {
+      player_->set_src(src);
+      player_->Load();
+    });
+    RunOnControl([this] { player_->DispatchEvents(); });
+    RunOnControl([this, &src] {
+      const std::optional<MediaError> error = player_->error();
+      ASSERT_TRUE(error.has_value()) << src;
+      EXPECT_EQ(error->code(), MediaErrorCode::kSrcNotSupported) << src;
+      EXPECT_TRUE(error->message().starts_with("LUX-")) << src;
+      EXPECT_EQ(player_->network_state(), NetworkState::kNoSource) << src;
+    });
+  }
+};
+
+TEST_F(UnresolvableSourcePlayerTest, ASourceWithoutAUrlSchemeFailsTheLoad) {
+  ExpectLoadFails("relative.mp4");
+}
+
+TEST_F(UnresolvableSourcePlayerTest, ARelativePathWithDirectoriesFailsTheLoad) {
+  ExpectLoadFails("videos/relative.mp4");
+}
+
+TEST_F(UnresolvableSourcePlayerTest, AnUnparsableSourceFailsTheLoad) {
+  ExpectLoadFails("://example.test/video.mp4");
+}
+
+TEST_F(UnresolvableSourcePlayerTest, AnUnregisteredSchemeFailsTheLoad) {
+  ExpectLoadFails("unsupported://example.test/video.mp4");
 }
 
 }
