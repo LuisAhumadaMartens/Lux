@@ -65,6 +65,7 @@ export interface LuxSettingValues {
   "demux.mp4.edit_lists.enabled": boolean;
   "demux.ts.program_number": number;
   "drm.distinctive_identifier": "optional" | "required" | "not_allowed";
+  "drm.eme.init_data_source": "auto" | "manifest" | "media_element";
   "drm.hdcp.minimum_version": "none" | "hdcp_1_0" | "hdcp_1_1" | "hdcp_1_2" | "hdcp_1_3" | "hdcp_1_4" | "hdcp_2_0" | "hdcp_2_1" | "hdcp_2_2" | "hdcp_2_3";
   "drm.key_system.preference": readonly string[];
   "drm.license.body_template": string;
@@ -92,6 +93,8 @@ export interface LuxSettingValues {
   "hls.ll.blocking_reload": boolean;
   "hls.ll.blocking_reload_timeout_factor": number;
   "hls.ll.delta_updates": boolean;
+  "hls.ll.enabled": boolean;
+  "hls.ll.use_rendition_reports": boolean;
   "hls.parser.strict": boolean;
   "live.behind_window.recovery": "seek_to_window_start" | "seek_to_live" | "error";
   "live.catchup.max_rate_percent": number;
@@ -175,6 +178,7 @@ export interface LuxSettingValues {
   "ui.fullscreen.lock_orientation": "none" | "landscape";
   "ui.fullscreen.mode": "auto" | "element" | "pseudo" | "native_video";
   "ui.keyboard_shortcuts.enabled": boolean;
+  "ui.motion.reduce": "platform" | "always" | "never";
   "ui.pip.auto_enter": boolean;
   "ui.pip.enabled": boolean;
   "ui.pip.mirror_captions": boolean;

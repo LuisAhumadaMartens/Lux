@@ -51,6 +51,18 @@ since = "0.1.0"
 description = "Allows failover when a live media playlist remains unchanged for at least 1.5 target durations. The default is true."
 
 [[settings]]
+key = "hls.ll.enabled"
+type = "boolean"
+default = true
+unit = ""
+platforms = ["linux", "macos", "windows", "android", "google_tv", "ios", "ipados", "tvos", "web"]
+audience = "integrator"
+stability = "experimental"
+apply = "next_load"
+since = "0.1.0"
+description = "Plays a low-latency HLS playlist at the latency its server asks for: a target of PART-HOLD-BACK, and blocking reloads when hls.ll.blocking_reload is on. When false, the player treats the playlist as a regular live playlist and targets HOLD-BACK. A playlist that fails the server profile check is also played at regular latency. The default is true."
+
+[[settings]]
 key = "hls.ll.blocking_reload"
 type = "boolean"
 default = true
@@ -86,3 +98,15 @@ stability = "experimental"
 apply = "next_load"
 since = "0.1.0"
 description = "Client timeout of a blocking playlist reload, as a multiple of the target duration. Servers answer 503 after about three target durations, so the default of 4.0 lets the server answer first. A request that times out falls back to a plain reload."
+
+[[settings]]
+key = "hls.ll.use_rendition_reports"
+type = "boolean"
+default = true
+unit = ""
+platforms = ["linux", "macos", "windows", "android", "google_tv", "ios", "ipados", "tvos", "web"]
+audience = "integrator"
+stability = "experimental"
+apply = "next_load"
+since = "0.1.0"
+description = "Starts a newly selected live media playlist with a blocking reload built from the EXT-X-RENDITION-REPORT of a playlist already polled, so a low-latency rendition switch needs no tune-in request. Needs hls.ll.blocking_reload and a server that advertises CAN-BLOCK-RELOAD. The default is true."

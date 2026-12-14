@@ -74,6 +74,7 @@ struct TextCue {
   std::string ruby_annotation;
   AssCuePlacement ass_placement = AssCuePlacement::kNotAss;
   double ass_script_height = 0.0;
+  double font_size_basis_height = 0.0;
   bool constrain_size_to_anchor = false;
 };
 
@@ -115,11 +116,14 @@ class TextTrack {
   void RemoveCue(uint64_t id);
   void Update(double media_time);
   [[nodiscard]] std::vector<TextCue> cues() const;
+  [[nodiscard]] size_t CueCount() const;
+  [[nodiscard]] const TextCue* CueAt(size_t index) const;
   [[nodiscard]] std::vector<TextCue> active_cues() const;
   [[nodiscard]] size_t ActiveCueCount() const;
   [[nodiscard]] const TextCue* ActiveCueAt(size_t index) const;
   [[nodiscard]] std::vector<BitmapCue> bitmap_cues() const;
   [[nodiscard]] size_t memory_usage_bytes() const;
+  [[nodiscard]] size_t MemoryBudgetBytes() const;
   Subscription AddCueChangeListener(std::function<void()> listener);
 
  private:

@@ -16,7 +16,8 @@ namespace umbra::pipeline {
 
 [[nodiscard]] penumbra::TimeDelta ResolveLiveTargetLatency(
     const manifest::LiveInfo& live,
-    const std::optional<settings::Snapshot>& load_settings);
+    const std::optional<settings::Snapshot>& load_settings,
+    bool low_latency = false);
 
 [[nodiscard]] std::optional<LiveTimeline> HlsLiveTimeline(
     const manifest::Presentation& presentation,

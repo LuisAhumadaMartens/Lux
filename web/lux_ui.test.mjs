@@ -31,6 +31,7 @@ function sectionBody(name, version) {
       live: false,
       window_us: [0, 0],
       buffered_us: [],
+      ad_markers: [],
       scrub: null
     },
     focus: { version, target: null, restore: "play_pause", edges: [] },

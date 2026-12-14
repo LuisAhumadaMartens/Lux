@@ -29,6 +29,8 @@
 #include "penumbra/interface/shared_bytes.h"
 #include "penumbra/interface/stream_info.h"
 #include "penumbra/interface/task_runner.h"
+#include "penumbra/interface/url_player.h"
+#include "penumbra/interface/url_player_types.h"
 #include "penumbra_conformance/conformance.h"
 #include "penumbra_conformance/control_runner_adapter.h"
 #include "penumbra_conformance/port_harness.h"
@@ -92,6 +94,8 @@ std::string CapabilityName(Capability capability) {
       return "evidence";
     case Capability::kVideoOutputDrive:
       return "video-output-drive";
+    case Capability::kUrlPlayerFixture:
+      return "url-player-fixture";
   }
   return "unknown";
 }
@@ -200,6 +204,22 @@ size_t PortHarness::StepElementaryStream([[maybe_unused]] size_t max_events) {
 
 absl::StatusOr<PresentationFixture> PortHarness::LoadPresentationFixture() {
   return absl::UnimplementedError("port has no presentation fixture");
+}
+
+absl::StatusOr<UrlPlayerFixture> PortHarness::LoadUrlPlayerFixture() {
+  return absl::UnimplementedError("port has no URL player fixture");
+}
+
+absl::Status PortHarness::AdvanceUrlPlayback(
+    [[maybe_unused]] UrlPlayer& player,
+    [[maybe_unused]] absl::Duration elapsed) {
+  return absl::UnimplementedError("port cannot advance a URL player");
+}
+
+absl::Status PortHarness::InjectUrlError(
+    [[maybe_unused]] UrlPlayer& player,
+    [[maybe_unused]] const PortError& error) {
+  return absl::UnimplementedError("port cannot inject a URL player error");
 }
 
 StreamConfig VideoStream(uint32_t track) {
@@ -359,10 +379,14 @@ void PortConformanceTest::TearDown() {
     if (player_ != nullptr) {
       EXPECT_TRUE(player_->Stop().ok());
     }
+    if (url_player_ != nullptr) {
+      EXPECT_TRUE(url_player_->Stop().ok());
+    }
     if (dispatcher_ != nullptr) {
       dispatcher_->Stop();
     }
     player_.reset();
+    url_player_.reset();
   });
 }
 
@@ -633,6 +657,112 @@ absl::Status PortConformanceTest::FlushInBlock(SeekTicket ticket) {
     ticket_ = ticket;
   }
   return status;
+}
+
+absl::Status PortConformanceTest::CreateUrl(UrlPlayerConfig config) {
+  ticket_ = config.initial_ticket;
+  dispatcher_ = std::make_shared<CallbackDispatcher>(config.initial_ticket,
+                                                     control_, receiver_);
+  absl::Status status;
+  Run([&] {
+    auto result =
+        harness_->UnderTest().CreateUrlPlayer(std::move(config), dispatcher_);
+    if (result.ok()) {
+      url_player_ = std::move(*result);
+    } else {
+      status = result.status();
+    }
+  });
+  return status;
+}
+
+absl::Status PortConformanceTest::TryCreateUrl(
+    UrlPlayerConfig config, std::shared_ptr<PlayerCallbacks> callbacks) {
+  absl::Status status;
+  Run([&] {
+    auto result = harness_->UnderTest().CreateUrlPlayer(std::move(config),
+                                                        std::move(callbacks));
+    if (result.ok()) {
+      EXPECT_TRUE((*result)->Stop().ok());
+    } else {
+      status = result.status();
+    }
+  });
+  return status;
+}
+
+absl::Status PortConformanceTest::SeekUrl(SeekTicket ticket, MediaTime position,
+                                          bool fast) {
+  absl::Status status;
+  Run([&] {
+    if (ticket > ticket_ && position.is_finite()) {
+      status = dispatcher_->AdvanceTicket(ticket);
+    }
+    if (status.ok()) {
+      status = fast ? url_player_->FastSeek(ticket, position)
+                    : url_player_->Seek(ticket, position);
+    }
+    if (status.ok()) {
+      ticket_ = ticket;
+    }
+  });
+  return status;
+}
+
+bool PortConformanceTest::ElapseUrl(
+    absl::Duration limit,
+    const std::function<bool(const std::vector<PlayerEvent>&)>& done) {
+  const absl::Duration step = absl::Milliseconds(100);
+  for (absl::Duration elapsed; elapsed <= limit; elapsed += step) {
+    Settle();
+    if (done(receiver_->Events())) {
+      return true;
+    }
+    absl::Status status;
+    Run([&] { status = harness_->AdvanceUrlPlayback(*url_player_, step); });
+    if (!status.ok()) {
+      ADD_FAILURE() << status;
+      return false;
+    }
+  }
+  Settle();
+  return done(receiver_->Events());
+}
+
+std::optional<PlaybackSnapshot> PortConformanceTest::UrlSnapshot() {
+  std::optional<PlaybackSnapshot> snapshot;
+  Run([&] {
+    auto result = url_player_->GetSnapshot();
+    EXPECT_TRUE(result.ok()) << result.status();
+    if (result.ok()) {
+      snapshot = *result;
+    }
+  });
+  return snapshot;
+}
+
+std::optional<UrlMediaDescription> PortConformanceTest::UrlDescription() {
+  std::optional<UrlMediaDescription> description;
+  Run([&] {
+    auto result = url_player_->GetMediaDescription();
+    EXPECT_TRUE(result.ok()) << result.status();
+    if (result.ok()) {
+      description = std::move(*result);
+    }
+  });
+  return description;
+}
+
+void PortConformanceTest::DestroyUrlPlayer() {
+  Run([this] {
+    if (url_player_ != nullptr) {
+      EXPECT_TRUE(url_player_->Stop().ok());
+    }
+    if (dispatcher_ != nullptr) {
+      dispatcher_->Stop();
+    }
+    url_player_.reset();
+  });
 }
 
 absl::Status PortConformanceTest::DoSeek(SeekTicket ticket,

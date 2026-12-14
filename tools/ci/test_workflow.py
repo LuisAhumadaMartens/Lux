@@ -790,6 +790,7 @@ class WorkflowQueuePolicyTest(unittest.TestCase):
               "contains(github.event.pull_request.labels.*.name, 'full-ci')")
     exempt_macos_jobs = frozenset({("ci.yml", "tokens_swift"),
                                   ("web-conformance.yml", "browsers")})
+    label_aware_workflows = frozenset({"web-conformance.yml", "live-acceptance.yml"})
 
     def triggered_workflows(self):
         for name in self.workflows:
@@ -820,7 +821,7 @@ class WorkflowQueuePolicyTest(unittest.TestCase):
         for name, workflow in self.triggered_workflows():
             with self.subTest(workflow=name):
                 concurrency_group = workflow["concurrency"]["group"]
-                if name == "web-conformance.yml":
+                if name in self.label_aware_workflows:
                     concurrency_group = concurrency_group.replace(
                         "(github.event.action != 'labeled' || github.event.label.name == 'full-ci') && ", "")
                 self.assertIsNotNone(group.fullmatch(concurrency_group))
@@ -1253,6 +1254,48 @@ class FuzzContinuousWorkflowTest(unittest.TestCase):
         runs = [step.get("run", "") for job in ci["jobs"].values()
                 for step in job.get("steps", [])]
         self.assertTrue(any("check_fuzz_inventory.py" in run for run in runs))
+
+
+class LiveAcceptanceWorkflowTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.text, cls.workflow = load("live-acceptance.yml")
+        cls.job = cls.workflow["jobs"]["live"]
+        cls.steps = {step["name"]: step for step in cls.job["steps"]}
+
+    def test_runs_on_live_changes_weekly_and_on_demand(self):
+        triggers = self.workflow["on"]
+        self.assertEqual(set(triggers), {"pull_request", "push", "schedule", "workflow_dispatch"})
+        self.assertEqual(triggers["pull_request"]["paths"], triggers["push"]["paths"])
+        for path in (".github/workflows/live-acceptance.yml", "antumbra/apps/lux-cli/**",
+                     "tools/live_acceptance/**", "umbra/pipeline/live_*.cc"):
+            self.assertIn(path, triggers["pull_request"]["paths"])
+
+    def test_a_label_other_than_full_ci_runs_nothing(self):
+        self.assertEqual(self.job["if"],
+                         "github.event.action != 'labeled' || github.event.label.name == 'full-ci'")
+        self.assertIn("github.event.label.name == 'full-ci'",
+                      self.workflow["concurrency"]["group"])
+
+    def test_servers_come_from_pinned_modules_on_the_runner(self):
+        self.assertEqual(self.job["runs-on"], "ubuntu-26.04")
+        install = self.steps["Build livesim2 and mediamtx from pinned modules"]["run"]
+        self.assertIn("tools/live_acceptance/install_servers.sh", install)
+        script = (WORKFLOWS.parents[1] / "tools/live_acceptance/install_servers.sh").read_text(
+            encoding="utf-8")
+        self.assertRegex(script, r"LIVESIM2_VERSION=v\d+\.\d+\.\d+\n")
+        self.assertRegex(script, r"LIVESIM2_SUM=h1:[A-Za-z0-9+/]{43}=\n")
+        self.assertRegex(script, r"MEDIAMTX_VERSION=v\d+\.\d+\.\d+\n")
+        self.assertRegex(script, r"MEDIAMTX_SUM=h1:[A-Za-z0-9+/]{43}=\n")
+
+    def test_checks_the_evidence_and_keeps_it(self):
+        self.assertIn("python3 -m unittest discover -s tools/live_acceptance",
+                      self.steps["Test the checker"]["run"])
+        self.assertIn("tools/live_acceptance/live_acceptance.py",
+                      self.steps["Play the live origins and check the evidence"]["run"])
+        upload = self.steps["Upload live evidence"]
+        self.assertEqual(upload["if"], "always()")
+        self.assertEqual(upload["with"]["path"], "${{ runner.temp }}/live-acceptance")
 
 
 if __name__ == "__main__":

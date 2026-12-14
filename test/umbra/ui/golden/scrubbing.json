@@ -192,6 +192,7 @@
         600000000
       ],
       "buffered_us": [],
+      "ad_markers": [],
       "scrub": {
         "fraction": 0.5,
         "position_us": 300000000

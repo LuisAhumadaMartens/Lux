@@ -9,6 +9,7 @@
 #include <cstring>
 #include <deque>
 #include <functional>
+#include <initializer_list>
 #include <limits>
 #include <memory>
 #include <mutex>
@@ -33,6 +34,7 @@
 #include "umbra/player/settings_access.h"
 #include "umbra/player/statistics.h"
 #include "umbra/player/text_track.h"
+#include "umbra/player/tracks.h"
 #include "umbra/settings/setting_value.h"
 
 namespace {
@@ -349,10 +351,24 @@ void PumpTasks(const std::shared_ptr<PlayerContext>& context) {
 }
 
 constexpr uint32_t AbiEventType(umbra::player::EventType type) {
-  return type == umbra::player::EventType::kLiveEdgeChange
-             ? LUX_EVENT_LIVEEDGECHANGE
-             : static_cast<uint32_t>(type);
+  if (type == umbra::player::EventType::kLiveEdgeChange) {
+    return LUX_EVENT_LIVEEDGECHANGE;
+  }
+  const auto value = static_cast<uint32_t>(type);
+  return value >=
+                 static_cast<uint32_t>(umbra::player::EventType::kAudioTrackAdd)
+             ? value + 1U
+             : value;
 }
+
+static_assert(AbiEventType(umbra::player::EventType::kWarning) ==
+              LUX_EVENT_WARNING);
+static_assert(AbiEventType(umbra::player::EventType::kAudioTrackAdd) ==
+              LUX_EVENT_AUDIOTRACKADD);
+static_assert(AbiEventType(umbra::player::EventType::kVideoTracksChange) ==
+              LUX_EVENT_VIDEOTRACKSCHANGE);
+static_assert(AbiEventType(umbra::player::EventType::kTextTracksChange) ==
+              LUX_EVENT_TEXTTRACKSCHANGE);
 
 template <typename Event>
 void PushEvent(const std::weak_ptr<PlayerContext>& weak, const Event& event) {
@@ -371,6 +387,10 @@ void PushEvent(const std::weak_ptr<PlayerContext>& weak, const Event& event) {
     output.error_code =
         ToCErrorCode(umbra::player::MediaErrorCodeFor(event.detail));
   }
+  std::string detail;
+  if constexpr (requires { event.track_id; }) {
+    detail = event.track_id;
+  }
   {
     const std::scoped_lock lock(context->event_mutex);
     output.sequence = context->next_sequence++;
@@ -378,7 +398,7 @@ void PushEvent(const std::weak_ptr<PlayerContext>& weak, const Event& event) {
     entry.struct_size = sizeof(entry);
     entry.kind = LUX_QUEUE_EVENT;
     entry.event = output;
-    context->events.push_back({.entry = entry, .detail = {}});
+    context->events.push_back({.entry = entry, .detail = std::move(detail)});
   }
 }
 
@@ -416,6 +436,15 @@ void SubscribeAll(const std::shared_ptr<PlayerContext>& context) {
   AddSubscription<umbra::player::VolumeChangeEvent>(context);
   AddSubscription<umbra::player::WarningEvent>(context);
   AddSubscription<umbra::player::LiveEdgeChangeEvent>(context);
+  AddSubscription<umbra::player::AudioTrackAddEvent>(context);
+  AddSubscription<umbra::player::AudioTrackRemoveEvent>(context);
+  AddSubscription<umbra::player::AudioTracksChangeEvent>(context);
+  AddSubscription<umbra::player::VideoTrackAddEvent>(context);
+  AddSubscription<umbra::player::VideoTrackRemoveEvent>(context);
+  AddSubscription<umbra::player::VideoTracksChangeEvent>(context);
+  AddSubscription<umbra::player::TextTrackAddEvent>(context);
+  AddSubscription<umbra::player::TextTrackRemoveEvent>(context);
+  AddSubscription<umbra::player::TextTracksChangeEvent>(context);
 }
 
 lux_status ValidateBytes(const char* bytes, size_t size) {
@@ -435,6 +464,39 @@ lux_status CopyString(const std::string& text, char* output,
   }
   std::ranges::copy(text, output);
   return LUX_STATUS_OK;
+}
+
+lux_status CopyStrings(std::initializer_list<std::string_view> parts,
+                       char* output, size_t* output_size) {
+  if (output_size == nullptr || ValidateBytes(output, *output_size) != 0) {
+    return LUX_STATUS_INVALID_ARGUMENT;
+  }
+  size_t required = 0;
+  for (const std::string_view part : parts) {
+    if (part.size() > std::numeric_limits<uint32_t>::max() ||
+        part.size() > std::numeric_limits<size_t>::max() - required) {
+      return LUX_STATUS_UNSUPPORTED;
+    }
+    required += part.size();
+  }
+  const std::size_t capacity = *output_size;
+  *output_size = required;
+  if (required == 0) {
+    return LUX_STATUS_OK;
+  }
+  if (output == nullptr || capacity < required) {
+    return LUX_STATUS_BUFFER_TOO_SMALL;
+  }
+  std::span<char> remaining(output, required);
+  for (const std::string_view part : parts) {
+    std::ranges::copy(part, remaining.begin());
+    remaining = remaining.subspan(part.size());
+  }
+  return LUX_STATUS_OK;
+}
+
+std::string_view BorrowBytes(const char* bytes, size_t size) {
+  return bytes == nullptr ? std::string_view() : std::string_view(bytes, size);
 }
 
 lux_status WriteDate(
@@ -491,6 +553,19 @@ lux_status AcquirePlayer(lux_handle player, PlayerBridge* bridge) {
       locked->notify(locked->user_data);
     }
   };
+  return LUX_STATUS_OK;
+}
+
+lux_status AcquireTextTrack(lux_track_handle track,
+                            std::shared_ptr<player::TextTrack>* text_track) {
+  auto reference = FindTrack(track);
+  if (reference.context == nullptr || reference.track == nullptr) {
+    return LUX_STATUS_INVALID_HANDLE;
+  }
+  if (const lux_status status = CheckOwner(reference.context); status != 0) {
+    return status;
+  }
+  *text_track = std::move(reference.track);
   return LUX_STATUS_OK;
 }
 
@@ -1834,6 +1909,161 @@ lux_status lux_text_track_active_cue_at(lux_track_handle track, size_t index,
       remaining = remaining.subspan(run.text.size());
     }
   }
+  return LUX_STATUS_OK;
+}
+
+lux_status lux_player_audio_track_count(lux_handle player, size_t* count) {
+  const auto context = FindPlayer(player);
+  if (context == nullptr) {
+    return LUX_STATUS_INVALID_HANDLE;
+  }
+  if (count == nullptr) {
+    return LUX_STATUS_INVALID_ARGUMENT;
+  }
+  if (const lux_status status = CheckOwner(context); status != 0) {
+    return status;
+  }
+  PumpTasks(context);
+  *count = context->player->audio_tracks().size();
+  return LUX_STATUS_OK;
+}
+
+lux_status lux_player_audio_track_at(lux_handle player, size_t index,
+                                     lux_audio_track* track, char* strings,
+                                     size_t* strings_size) {
+  const auto context = FindPlayer(player);
+  if (context == nullptr) {
+    return LUX_STATUS_INVALID_HANDLE;
+  }
+  if (track == nullptr || track->struct_size < sizeof(lux_audio_track) ||
+      strings_size == nullptr || ValidateBytes(strings, *strings_size) != 0) {
+    return LUX_STATUS_INVALID_ARGUMENT;
+  }
+  if (const lux_status status = CheckOwner(context); status != 0) {
+    return status;
+  }
+  const std::vector<umbra::player::AudioTrack> tracks =
+      context->player->audio_tracks();
+  if (index >= tracks.size()) {
+    return LUX_STATUS_INVALID_ARGUMENT;
+  }
+  const umbra::player::AudioTrack& value = tracks[index];
+  const lux_status status = CopyStrings({value.id, value.label, value.language},
+                                        strings, strings_size);
+  if (status == LUX_STATUS_UNSUPPORTED) {
+    return status;
+  }
+  track->kind = static_cast<uint32_t>(value.kind);
+  track->enabled = value.enabled ? 1U : 0U;
+  track->id_size = static_cast<uint32_t>(value.id.size());
+  track->label_size = static_cast<uint32_t>(value.label.size());
+  track->language_size = static_cast<uint32_t>(value.language.size());
+  return status;
+}
+
+lux_status lux_player_select_audio_track(lux_handle player, const char* id,
+                                         size_t id_size, uint8_t* selected) {
+  const auto context = FindPlayer(player);
+  if (context == nullptr) {
+    return LUX_STATUS_INVALID_HANDLE;
+  }
+  if (selected == nullptr || ValidateBytes(id, id_size) != 0) {
+    return LUX_STATUS_INVALID_ARGUMENT;
+  }
+  if (const lux_status status = CheckOwner(context); status != 0) {
+    return status;
+  }
+  PumpTasks(context);
+  *selected =
+      context->player->SelectAudioTrack(BorrowBytes(id, id_size)) ? 1 : 0;
+  return LUX_STATUS_OK;
+}
+
+lux_status lux_player_video_track_count(lux_handle player, size_t* count) {
+  const auto context = FindPlayer(player);
+  if (context == nullptr) {
+    return LUX_STATUS_INVALID_HANDLE;
+  }
+  if (count == nullptr) {
+    return LUX_STATUS_INVALID_ARGUMENT;
+  }
+  if (const lux_status status = CheckOwner(context); status != 0) {
+    return status;
+  }
+  PumpTasks(context);
+  *count = context->player->video_tracks().size();
+  return LUX_STATUS_OK;
+}
+
+lux_status lux_player_video_track_at(lux_handle player, size_t index,
+                                     lux_video_track* track, char* strings,
+                                     size_t* strings_size) {
+  const auto context = FindPlayer(player);
+  if (context == nullptr) {
+    return LUX_STATUS_INVALID_HANDLE;
+  }
+  if (track == nullptr || track->struct_size < sizeof(lux_video_track) ||
+      strings_size == nullptr || ValidateBytes(strings, *strings_size) != 0) {
+    return LUX_STATUS_INVALID_ARGUMENT;
+  }
+  if (const lux_status status = CheckOwner(context); status != 0) {
+    return status;
+  }
+  const std::vector<umbra::player::VideoTrack> tracks =
+      context->player->video_tracks();
+  if (index >= tracks.size()) {
+    return LUX_STATUS_INVALID_ARGUMENT;
+  }
+  const umbra::player::VideoTrack& value = tracks[index];
+  const lux_status status =
+      CopyStrings({value.id, value.label, value.language, value.codec}, strings,
+                  strings_size);
+  if (status == LUX_STATUS_UNSUPPORTED) {
+    return status;
+  }
+  track->kind = static_cast<uint32_t>(value.kind);
+  track->selected = value.selected ? 1U : 0U;
+  track->height = value.height;
+  track->bitrate_bps = value.bitrate_bps;
+  track->id_size = static_cast<uint32_t>(value.id.size());
+  track->label_size = static_cast<uint32_t>(value.label.size());
+  track->language_size = static_cast<uint32_t>(value.language.size());
+  track->codec_size = static_cast<uint32_t>(value.codec.size());
+  return status;
+}
+
+lux_status lux_player_select_video_track(lux_handle player, const char* id,
+                                         size_t id_size, uint8_t* selected) {
+  const auto context = FindPlayer(player);
+  if (context == nullptr) {
+    return LUX_STATUS_INVALID_HANDLE;
+  }
+  if (selected == nullptr || ValidateBytes(id, id_size) != 0) {
+    return LUX_STATUS_INVALID_ARGUMENT;
+  }
+  if (const lux_status status = CheckOwner(context); status != 0) {
+    return status;
+  }
+  PumpTasks(context);
+  *selected =
+      context->player->SelectVideoTrack(BorrowBytes(id, id_size)) ? 1 : 0;
+  return LUX_STATUS_OK;
+}
+
+lux_status lux_player_clear_video_track_selection(lux_handle player,
+                                                  uint8_t* cleared) {
+  const auto context = FindPlayer(player);
+  if (context == nullptr) {
+    return LUX_STATUS_INVALID_HANDLE;
+  }
+  if (cleared == nullptr) {
+    return LUX_STATUS_INVALID_ARGUMENT;
+  }
+  if (const lux_status status = CheckOwner(context); status != 0) {
+    return status;
+  }
+  PumpTasks(context);
+  *cleared = context->player->ClearVideoTrackSelection() ? 1 : 0;
   return LUX_STATUS_OK;
 }
 }

@@ -3200,6 +3200,57 @@ TEST_F(MachineTest, FatalPortErrorAfterMetadataSetsMediaError) {
   EXPECT_TRUE(source_->closed);
 }
 
+struct PortErrorMapping {
+  penumbra::PortErrorCategory category;
+  absl::StatusCode status;
+  base::ErrorCode code;
+};
+
+class PortErrorMappingTest
+    : public MachineTest,
+      public ::testing::WithParamInterface<PortErrorMapping> {};
+
+TEST_P(PortErrorMappingTest, NetworkAndSourceErrorsMapByStatus) {
+  ToReady();
+  Do([this] {
+    ASSERT_TRUE(
+        Fake()
+            ->ReportError({.status = absl::Status(GetParam().status, "port"),
+                           .category = GetParam().category,
+                           .recovery = penumbra::RecoveryHint::kFatal})
+            .ok());
+  });
+  ASSERT_TRUE(machine_->GetError().has_value());
+  EXPECT_EQ(machine_->GetError()->detail.code, GetParam().code);
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    Categories, PortErrorMappingTest,
+    ::testing::Values(PortErrorMapping{penumbra::PortErrorCategory::kNetwork,
+                                       absl::StatusCode::kDeadlineExceeded,
+                                       base::ErrorCode::kNetworkTimeout},
+                      PortErrorMapping{penumbra::PortErrorCategory::kNetwork,
+                                       absl::StatusCode::kPermissionDenied,
+                                       base::ErrorCode::kNetworkAccessDenied},
+                      PortErrorMapping{penumbra::PortErrorCategory::kNetwork,
+                                       absl::StatusCode::kUnauthenticated,
+                                       base::ErrorCode::kNetworkAccessDenied},
+                      PortErrorMapping{penumbra::PortErrorCategory::kNetwork,
+                                       absl::StatusCode::kNotFound,
+                                       base::ErrorCode::kSourceNotFound},
+                      PortErrorMapping{penumbra::PortErrorCategory::kNetwork,
+                                       absl::StatusCode::kUnavailable,
+                                       base::ErrorCode::kNetworkRequestFailed},
+                      PortErrorMapping{penumbra::PortErrorCategory::kSource,
+                                       absl::StatusCode::kUnimplemented,
+                                       base::ErrorCode::kSourceTypeUnsupported},
+                      PortErrorMapping{penumbra::PortErrorCategory::kSource,
+                                       absl::StatusCode::kDataLoss,
+                                       base::ErrorCode::kMediaCorrupt},
+                      PortErrorMapping{penumbra::PortErrorCategory::kSource,
+                                       absl::StatusCode::kInvalidArgument,
+                                       base::ErrorCode::kManifestInvalid}));
+
 TEST_F(MachineTest, PortErrorKeepsAnAttachedErrorDetail) {
   ToReady();
   const base::UrlRedactor redactor;
@@ -5366,6 +5417,57 @@ TEST_F(MachineTest, ANewLoadClearsTheLiveState) {
     EXPECT_FALSE(machine_->LiveLatency().has_value());
     EXPECT_EQ(machine_->CurrentTime(), MediaTime::Zero());
   });
+}
+
+TEST_F(MachineTest, AProducerReferenceGivesTheLatencyAgainstTheWallClock) {
+  ToLivePlaying();
+  Do([this] {
+    EXPECT_FALSE(machine_->ProducerLatency(1006500000).has_value());
+    source_->sink->OnProducerReference(
+        {.presentation_time = MediaTime::FromSeconds(10),
+         .wall_clock_unix_us = 1000000000});
+    EXPECT_EQ(machine_->ProducerLatency(1006500000),
+              penumbra::TimeDelta::FromMilliseconds(2500));
+    EXPECT_EQ(machine_->GetProducerClock().Reference()->wall_clock_unix_us,
+              1000000000);
+  });
+}
+
+TEST_F(MachineTest, TheProducerLatencyFollowsTheNewestReference) {
+  ToLivePlaying();
+  Do([this] {
+    source_->sink->OnProducerReference(
+        {.presentation_time = MediaTime::FromSeconds(10),
+         .wall_clock_unix_us = 1000000000});
+    source_->sink->OnProducerReference(
+        {.presentation_time = MediaTime::FromSeconds(12),
+         .wall_clock_unix_us = 1003000000});
+    EXPECT_EQ(machine_->ProducerLatency(1006500000),
+              penumbra::TimeDelta::FromMilliseconds(1500));
+  });
+}
+
+TEST_F(MachineTest, AVodSourceReportsNoProducerLatency) {
+  ToReady();
+  Do([this] {
+    source_->sink->OnProducerReference(
+        {.presentation_time = MediaTime::FromSeconds(1),
+         .wall_clock_unix_us = 1000000000});
+    EXPECT_FALSE(machine_->ProducerLatency(1006500000).has_value());
+  });
+}
+
+TEST_F(MachineTest, ANewLoadClearsTheProducerReference) {
+  ToLivePlaying();
+  Do([this] {
+    source_->sink->OnProducerReference(
+        {.presentation_time = MediaTime::FromSeconds(10),
+         .wall_clock_unix_us = 1000000000});
+    EXPECT_TRUE(machine_->GetProducerClock().HasReference());
+  });
+  Load();
+  Open();
+  Do([this] { EXPECT_FALSE(machine_->GetProducerClock().HasReference()); });
 }
 
 class LiveCatchUpTest : public MachineTest {

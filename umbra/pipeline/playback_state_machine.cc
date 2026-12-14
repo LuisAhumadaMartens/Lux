@@ -45,6 +45,7 @@
 #include "umbra/pipeline/media_events.h"
 #include "umbra/pipeline/memory_profile.h"
 #include "umbra/pipeline/playback_state.h"
+#include "umbra/pipeline/producer_clock.h"
 #include "umbra/pipeline/sample_rendition.h"
 #include "umbra/pipeline/sample_source.h"
 #include "umbra/pipeline/sample_store.h"
@@ -123,7 +124,8 @@ base::ErrorDetail DetailForStatus(const absl::Status& status,
       {{"port_status", std::string(absl::StatusCodeToString(status.code()))}});
 }
 
-base::ErrorCode CodeForCategory(penumbra::PortErrorCategory category) {
+base::ErrorCode CodeForCategory(penumbra::PortErrorCategory category,
+                                absl::StatusCode status) {
   switch (category) {
     case penumbra::PortErrorCategory::kDecode:
       return base::ErrorCode::kMediaCorrupt;
@@ -132,6 +134,27 @@ base::ErrorCode CodeForCategory(penumbra::PortErrorCategory category) {
     case penumbra::PortErrorCategory::kOutput:
     case penumbra::PortErrorCategory::kPlatform:
       return base::ErrorCode::kPlayerInternal;
+    case penumbra::PortErrorCategory::kNetwork:
+      switch (status) {
+        case absl::StatusCode::kDeadlineExceeded:
+          return base::ErrorCode::kNetworkTimeout;
+        case absl::StatusCode::kPermissionDenied:
+        case absl::StatusCode::kUnauthenticated:
+          return base::ErrorCode::kNetworkAccessDenied;
+        case absl::StatusCode::kNotFound:
+          return base::ErrorCode::kSourceNotFound;
+        default:
+          return base::ErrorCode::kNetworkRequestFailed;
+      }
+    case penumbra::PortErrorCategory::kSource:
+      switch (status) {
+        case absl::StatusCode::kUnimplemented:
+          return base::ErrorCode::kSourceTypeUnsupported;
+        case absl::StatusCode::kDataLoss:
+          return base::ErrorCode::kMediaCorrupt;
+        default:
+          return base::ErrorCode::kManifestInvalid;
+      }
   }
   return base::ErrorCode::kPlayerInternal;
 }
@@ -311,6 +334,12 @@ class PlaybackStateMachine::SourceReceiver final : public SampleSink {
   void OnLiveTimelineChanged(std::optional<LiveTimeline> timeline) override {
     if (PlaybackStateMachine* machine = Live()) {
       machine->OnSourceLiveTimeline(timeline);
+    }
+  }
+
+  void OnProducerReference(const ProducerReference& reference) override {
+    if (PlaybackStateMachine* machine = Live()) {
+      machine->OnSourceProducerReference(reference);
     }
   }
 
@@ -897,6 +926,7 @@ void PlaybackStateMachine::AbortAndReset() {
   position_ = penumbra::MediaTime::Zero();
   duration_ = penumbra::MediaTime::Unknown();
   live_.reset();
+  producer_clock_.Reset();
   at_live_edge_ = false;
   live_join_floor_.reset();
   live_catchup_.following = false;
@@ -1057,6 +1087,16 @@ std::optional<penumbra::TimeDelta> PlaybackStateMachine::LiveLatency() {
   const LiveTimeline timeline = *live_;
   RefreshPosition();
   return pipeline::LiveLatency(timeline, position_);
+}
+
+std::optional<penumbra::TimeDelta> PlaybackStateMachine::ProducerLatency(
+    std::int64_t now_unix_us) {
+  assert(sequence_.CalledOnValidSequence());
+  if (!opened_ || !live_.has_value() || !producer_clock_.HasReference()) {
+    return std::nullopt;
+  }
+  RefreshPosition();
+  return producer_clock_.LatencyAt(position_, now_unix_us);
 }
 
 std::optional<penumbra::TimeDelta> PlaybackStateMachine::TargetLatency() const {
@@ -2089,6 +2129,15 @@ void PlaybackStateMachine::OnSourceLiveTimeline(
   EvaluateLive();
 }
 
+void PlaybackStateMachine::OnSourceProducerReference(
+    const ProducerReference& reference) {
+  assert(sequence_.CalledOnValidSequence());
+  if (!opened_) {
+    return;
+  }
+  producer_clock_.Observe(reference);
+}
+
 void PlaybackStateMachine::EvaluateLive() {
   if (shut_down_ || !opened_) {
     return;
@@ -2692,14 +2741,15 @@ void PlaybackStateMachine::HandlePortFailure(const penumbra::PortError& error) {
         const auto fallback =
             error.category == penumbra::PortErrorCategory::kCapability
                 ? base::ErrorCode::kCapabilityChanged
-                : CodeForCategory(error.category);
+                : CodeForCategory(error.category, error.status.code());
         FailFatal(DetailForStatus(error.status, fallback));
         return;
       }
       RebuildPort();
       return;
     case penumbra::RecoveryHint::kFatal:
-      FailFatal(DetailForStatus(error.status, CodeForCategory(error.category)));
+      FailFatal(DetailForStatus(
+          error.status, CodeForCategory(error.category, error.status.code())));
       return;
   }
 }

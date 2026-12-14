@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [ "$#" -ne 2 ]; then
+  echo "usage: $0 <server directory> <log directory>" >&2
+  exit 2
+fi
+
+servers=$(cd "$1" && pwd)
+logs=$(mkdir -p "$2" && cd "$2" && pwd)
+config=$(cd "$(dirname "$0")" && pwd)/mediamtx.yml
+dash=http://127.0.0.1:8888/livesim2/tsbd_30/utc_direct-head/testpic_2s/Manifest.mpd
+hls=http://127.0.0.1:8889/live/index.m3u8
+
+nohup "$servers/livesim2" --port 8888 --vodroot "$servers/livesim2-assets" \
+  > "$logs/livesim2.log" 2>&1 &
+(cd "$logs" && nohup "$servers/mediamtx" "$config" > "$logs/mediamtx.log" 2>&1 &)
+
+for _ in $(seq 1 60); do
+  if curl -fsS -o /dev/null "$dash" 2>/dev/null && curl -fsSL "$hls" 2>/dev/null | grep -q '^main_stream'; then
+    exit 0
+  fi
+  sleep 1
+done
+echo "the live origins did not start within 60 s" >&2
+cat "$logs/livesim2.log" "$logs/mediamtx.log" >&2
+exit 1
