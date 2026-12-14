@@ -13,6 +13,7 @@
 
 #include "gtest/gtest.h"
 #include "penumbra/interface/encoded_sample.h"
+#include "penumbra/interface/media_time.h"
 #include "penumbra/interface/stream_info.h"
 #include "umbra/observability/category.h"
 #include "umbra/observability/log.h"
@@ -912,11 +913,12 @@ TEST(TextTrackRoutingTest, RoutesDashStppEmbeddedImagesWithCompositionTiming) {
       "</body></tt>";
   penumbra::EncodedSample sample =
       TextSample(std::vector<uint8_t>(payload.begin(), payload.end()));
-  sample.pts = penumbra::Timestamp{12'000'000, penumbra::kMicrosecondTimeBase};
-  sample.duration =
-      penumbra::Timestamp{2'000'000, penumbra::kMicrosecondTimeBase};
-  const penumbra::Timestamp composition_pts{2'000'000,
-                                            penumbra::kMicrosecondTimeBase};
+  sample.pts = penumbra::Timestamp{.value = 12'000'000,
+                                   .time_base = penumbra::kMicrosecondTimeBase};
+  sample.duration = penumbra::Timestamp{
+      .value = 2'000'000, .time_base = penumbra::kMicrosecondTimeBase};
+  const penumbra::Timestamp composition_pts{
+      .value = 2'000'000, .time_base = penumbra::kMicrosecondTimeBase};
   DashTextTiming timing;
   timing.timeline.media_origin = penumbra::MediaTime::FromSeconds(10.0);
   timing.timeline.presentation_origin = penumbra::MediaTime::FromSeconds(100.0);
