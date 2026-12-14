@@ -156,7 +156,7 @@ class OutcomeTest(unittest.TestCase):
         self.assertEqual(len(self.check("hls-segment-410", 12, "LUX-1003", requests)), 1)
 
     def test_settling_accepts_recovery_or_a_typed_error_only(self):
-        name = "progressive-503"
+        name = "progressive-permanent-503"
         self.assertEqual(self.check(name, 0), [])
         self.assertEqual(self.check(name, 14, "LUX-1009: Reading the source failed"), [])
         self.assertEqual(len(self.check(name, 14, "no code")), 1)

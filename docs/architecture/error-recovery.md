@@ -116,6 +116,13 @@ context holds the redacted `url`, the `http_status`, the number of `attempts` an
 `ManifestLoadRecovery` applies the same classification to the manifest load: a `4xx` is fatal at once, and timeouts and
 `5xx` retry with the same backoff and then fail with the same error, with the manifest URL and status in its detail.
 
+The first request of a load is covered too, before any adaptive or progressive source exists. `RoutedSource` retries the
+whole opening attempt (the request, the type sniff and the playlist or manifest read) when it fails with a retryable
+status, such as a `5xx`, a reset connection, a truncated body or a read timeout. It waits the same jittered backoff and
+makes at most `network.retry.max_attempts` retries. A `404`, a `410`, a refused credential and a document that does not
+parse fail at once. When the budget runs out the load ends with the error of the last attempt. A load created without a
+settings snapshot does not retry. A load closed during a backoff never makes the next attempt.
+
 ## Settings
 
 | Key | Use |
