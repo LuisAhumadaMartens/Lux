@@ -135,17 +135,12 @@ calibrated thresholds or real-device/output results remain explicit evidence gap
 | **Linux x64 GCC 15**, **Linux x64 Clang 21**, **macOS arm64 Xcode 26.6** | Configure, build and test the `debug` and `release` presets, including the layering, C++ feature probe, installed-consumer, vcpkg manifest and fuzz corpus replay tests. |
 | **Linux x64 Clang 21 ASan/UBSan**, **Linux x64 Clang 21 TSan**, **macOS arm64 Xcode 26.6 ASan/UBSan** | Run the complete CTest suite under each applicable sanitizer, verify instrumentation in Lux compile commands and dependency archives, and preserve the output of deliberately failing opt-in canaries. |
 | **Linux x64 Clang 21 libFuzzer smoke** | Builds the `fuzz` preset with the pinned Clang, libFuzzer and ASan/UBSan-instrumented dependencies, replays every corpus and runs every registered fuzz target with the fixed `-runs`, `-seed`, `-rss_limit_mb` and `-timeout` budget. It publishes per-target text-parser coverage reports and container-parser coverage, then proves with opt-in canaries that a crash, a leak, running out of memory and a timeout each fail the run and keep a reproducer. The `fuzz-reports` artefact contains logs, statistics, reproducers and coverage reports. See [fuzz targets](../test/fuzz/README.md). |
-| **Windows x64 clang-cl 21 MSVC STL** | Installs the manifest's desktop and test dependencies for the `x64-windows-clang` overlay triplet, then configures, builds and tests the engine (Umbra and the Penumbra interface, no port) with the `windows-debug` and `windows-release` presets, including the layering, C++ feature probe, installed-consumer and vcpkg manifest tests. Target dependencies and `tools/cxx-probe` use clang-cl with the MSVC STL. The job publishes the probe matrix and JUnit reports as `reports-windows-clang-cl`. Sanitizers are not run on Windows yet. |
+| **Windows x64 clang-cl 22 MSVC STL** | Installs the manifest's desktop and test dependencies for the `x64-windows-clang` overlay triplet, then configures, builds and tests the engine (Umbra and the Penumbra interface, no port) with the `windows-debug` and `windows-release` presets, including the layering, C++ feature probe, installed-consumer and vcpkg manifest tests. Target dependencies and `tools/cxx-probe` use clang-cl with the MSVC STL. The job publishes the probe matrix and JUnit reports as `reports-windows-clang-cl`. Sanitizers are not run on Windows yet. |
 
 | **Check documentation prose** | Runs `typos` (`en-gb`) over every Markdown file and Vale with the Google style over changed Markdown; Vale's error-level rules block. See [CONTRIBUTING.md](../CONTRIBUTING.md#documentation-site). |
 | **Documentation site** | Calls [`.github/workflows/pages.yml`](../.github/workflows/pages.yml): builds the Starlight site with warnings as errors, assembles the Pages artefact and checks internal links and anchors with lychee. A separate job deploys on `main`. |
 | **WebAssembly** | On Linux only, changes to CMake, presets, settings schemas or web loader inputs configure, build and run the `wasm-debug`, `wasm-release` and `wasm-threaded` presets with pinned Emscripten and Node.js, then run the Chromium isolation-aware loader smoke test. |
 | **ci-ok** | Checks the result of every job in `ci.yml` against the event, label and changed paths. |
-
-The Windows job remains active but its failure is temporarily non-blocking for
-`ci-ok` on pushes to main while the compiler and STL floor conflict is resolved
-in [#608](https://github.com/LuisAhumadaMartens/lux/issues/608). Cancellation
-or an unexpected skip still fails the gate.
 
 On labelled pull requests the A/V smoke check follows the classifier's `av_sync` output for changes to
 `tools/av_sync/**`, `test/av_sync/**`, the classifier and the two A/V workflows.
