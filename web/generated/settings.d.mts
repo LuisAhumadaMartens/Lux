@@ -5,6 +5,9 @@ export interface LuxSettingValues {
   "abr.enabled": boolean;
   "abr.estimator.fast_half_life_ms": number;
   "abr.estimator.slow_half_life_ms": number;
+  "abr.ll.burst_gap_ms": number;
+  "abr.ll.estimator": "auto" | "chunk_burst" | "request";
+  "abr.ll.min_burst_bytes": number;
   "abr.max_bitrate_bps": number;
   "abr.max_height": number;
   "abr.rendition_exclusion_ms": number;
