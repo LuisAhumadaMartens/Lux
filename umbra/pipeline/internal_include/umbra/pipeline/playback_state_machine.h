@@ -30,6 +30,7 @@
 #include "umbra/pipeline/memory_profile.h"
 #include "umbra/pipeline/output_conditions_tracker.h"
 #include "umbra/pipeline/playback_state.h"
+#include "umbra/pipeline/producer_clock.h"
 #include "umbra/pipeline/sample_rendition.h"
 #include "umbra/pipeline/sample_source.h"
 #include "umbra/pipeline/sample_store.h"
@@ -161,6 +162,11 @@ class PlaybackStateMachine {
   [[nodiscard]] bool IsAtLiveEdge() const { return at_live_edge_; }
   [[nodiscard]] std::optional<penumbra::TimeDelta> LiveLatency();
   [[nodiscard]] std::optional<penumbra::TimeDelta> TargetLatency() const;
+  [[nodiscard]] std::optional<penumbra::TimeDelta> ProducerLatency(
+      std::int64_t now_unix_us);
+  [[nodiscard]] const ProducerClock& GetProducerClock() const {
+    return producer_clock_;
+  }
   [[nodiscard]] const std::optional<MediaError>& GetError() const {
     return error_;
   }
@@ -284,6 +290,7 @@ class PlaybackStateMachine {
   void OnSourceDuration(penumbra::MediaTime duration);
   void OnSourceSeekableRange(std::optional<SeekableRange> range);
   void OnSourceLiveTimeline(std::optional<LiveTimeline> timeline);
+  void OnSourceProducerReference(const ProducerReference& reference);
   void EvaluateLive();
   void RecoverBehindWindow();
   [[nodiscard]] penumbra::Timeline CurrentTimeline() const;
@@ -395,6 +402,7 @@ class PlaybackStateMachine {
   penumbra::MediaTime position_ = penumbra::MediaTime::Zero();
   penumbra::MediaTime duration_ = penumbra::MediaTime::Unknown();
   std::optional<LiveTimeline> live_;
+  ProducerClock producer_clock_;
   LivePolicy live_policy_;
   std::optional<penumbra::MediaTime> live_join_floor_;
   std::optional<penumbra::MediaTime> default_start_position_;

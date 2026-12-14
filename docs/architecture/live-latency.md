@@ -8,7 +8,9 @@ time.
 
 The controller is not yet wired into the player. The [live timeline](live-timeline.md) now gives it the live edge,
 the target and `seekToLive()`; the wiring, the latency measurement harness and the cadence test belong to #219 and
-#369. The published edge is a step function, so the wiring must smooth the latency as
+#369. The [producer reference times](dash-live.md#producer-reference-times) of DASH `prft` boxes give a second,
+wall-clock measurement of the same latency for the harness. The published edge is a step function, so the wiring
+must smooth the latency as
 [ADR-0060](../adr/0060-publish-one-live-timeline-from-the-source-and-decide-live-state-in-the-state-machine.md)
 describes.
 

@@ -17,6 +17,7 @@
 #include "penumbra/interface/port_types.h"
 #include "umbra/base/error_detail.h"
 #include "umbra/pipeline/live_timeline.h"
+#include "umbra/pipeline/producer_clock.h"
 #include "umbra/pipeline/sample_rendition.h"
 #include "umbra/player/statistics.h"
 #include "umbra/player/tracks.h"
@@ -122,6 +123,9 @@ class SampleSink {
   }
   virtual void OnLiveTimelineChanged(std::optional<LiveTimeline> timeline) {
     static_cast<void>(timeline);
+  }
+  virtual void OnProducerReference(const ProducerReference& reference) {
+    static_cast<void>(reference);
   }
   virtual void OnSamples(penumbra::SeekTicket ticket, uint32_t track_id,
                          std::vector<penumbra::EncodedSample> samples) = 0;
