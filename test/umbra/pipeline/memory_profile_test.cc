@@ -1,6 +1,7 @@
 #include "umbra/pipeline/memory_profile.h"
 
 #include <cstdint>
+#include <optional>
 
 #include "gtest/gtest.h"
 #include "penumbra/interface/port_types.h"
@@ -58,6 +59,20 @@ TEST(MemoryProfileTest, PressureLowersResolutionAndNormalRestoresIt) {
   EXPECT_EQ(policy.MaxVideoHeight(), 480);
   policy.SetMemoryPressure(penumbra::MemoryPressure::kNormal);
   EXPECT_EQ(policy.MaxVideoHeight(), 2160);
+}
+
+TEST(MemoryProfileTest, RenditionCapAppliesOnlyToLowMemoryOrPressure) {
+  MemoryProfilePolicy standard(MemoryProfileMode::kStandard, {}, 1080);
+  EXPECT_EQ(standard.RenditionHeightCap(), std::nullopt);
+  standard.SetMemoryPressure(penumbra::MemoryPressure::kModerate);
+  EXPECT_EQ(standard.RenditionHeightCap(), 720);
+  standard.SetMemoryPressure(penumbra::MemoryPressure::kNormal);
+  EXPECT_EQ(standard.RenditionHeightCap(), std::nullopt);
+
+  MemoryProfilePolicy low_memory(MemoryProfileMode::kLowMemory, {}, 540);
+  EXPECT_EQ(low_memory.RenditionHeightCap(), 540);
+  low_memory.SetMemoryPressure(penumbra::MemoryPressure::kCritical);
+  EXPECT_EQ(low_memory.RenditionHeightCap(), 480);
 }
 
 TEST(MemoryProfileTest, ValidatesConfiguredHeightRange) {

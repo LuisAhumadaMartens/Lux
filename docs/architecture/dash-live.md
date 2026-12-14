@@ -57,10 +57,13 @@ index is extended once and stops growing; live playback of such a stream ends at
 that window until the refresher also learns to wake without an update period.
 
 `DashLiveStartPosition` uses `dash.live.start_delay_ms` when it is non-negative.
-Otherwise it uses `suggestedPresentationDelay`, then three target segment
-durations. It clamps the result to the availability window. The adaptive
-source also clamps live seeks to that window and reports it as the seekable
-range.
+Otherwise the source starts at the live position of the
+[live timeline](live-timeline.md), which also reads `ServiceDescription` and
+`live.target_latency_ms`. Without a timeline it falls back to
+`suggestedPresentationDelay`, then three target segment durations, clamped to
+the availability window. The adaptive source also clamps live seeks to that
+window and publishes it in the live timeline after each refresh and once per
+segment duration.
 
 ## Refresh
 

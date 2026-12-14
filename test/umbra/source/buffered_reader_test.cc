@@ -189,6 +189,47 @@ TEST_F(BufferedReaderTest, KnownSizeClampsFetchesAndEndsEmpty) {
   EXPECT_TRUE(beyond->empty());
 }
 
+TEST_F(BufferedReaderTest, FollowsASourceSizeThatChangesAfterCreation) {
+  content_ = Pattern(200000);
+  source_ = std::make_shared<FakeDataSource>(content_, true, true, runner_);
+  source_->DeclareSize(1000);
+  auto reader = BufferedReader::Create(
+      source_, runner_,
+      {.read_ahead_bytes = kMinReadAheadBytes, .chunk_bytes = 16384});
+  ASSERT_TRUE(reader.ok());
+  reader_ = *std::move(reader);
+  const auto head = ReadAndWait(0, 500);
+  ASSERT_TRUE(head.ok());
+  EXPECT_EQ(ToVector(*head), Slice(content_, 0, 500));
+  for (const auto& entry : source_->Log()) {
+    EXPECT_LE(entry.offset + entry.size, 1000U);
+  }
+  const auto clamped = ReadAndWait(900, 500);
+  ASSERT_TRUE(clamped.ok());
+  EXPECT_EQ(ToVector(*clamped), Slice(content_, 900, 100));
+
+  source_->DeclareSize(200000);
+  const auto across = ReadAndWait(900, 500);
+  ASSERT_TRUE(across.ok());
+  EXPECT_EQ(ToVector(*across), Slice(content_, 900, 500));
+  const auto later = ReadAndWait(150000, 4000);
+  ASSERT_TRUE(later.ok());
+  EXPECT_EQ(ToVector(*later), Slice(content_, 150000, 4000));
+}
+
+TEST_F(BufferedReaderTest, AShortReadOutlivesALargerDeclaredSize) {
+  Make(20000, true, true);
+  source_->DeclareSize(50000);
+  const auto all = ReadAndWait(0, 30000);
+  ASSERT_TRUE(all.ok());
+  EXPECT_EQ(ToVector(*all), content_);
+  const size_t fetches = source_->Log().size();
+  const auto end = ReadAndWait(20000, 10);
+  ASSERT_TRUE(end.ok());
+  EXPECT_TRUE(end->empty());
+  EXPECT_EQ(source_->Log().size(), fetches);
+}
+
 TEST_F(BufferedReaderTest, SeekableSourceRestartsOnABackwardOrDistantRead) {
   Make(900000, true, true);
   ASSERT_TRUE(ReadAndWait(0, 1000).ok());

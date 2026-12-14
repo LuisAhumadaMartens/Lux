@@ -29,6 +29,16 @@ void ResolveDashUtcOffset(const Presentation& presentation,
                           std::string fallback_url,
                           DashUtcTimingCallback callback);
 
+enum class DashUtcSource { kAuto, kManifest, kHttpDate, kDevice };
+
+void ResolveDashUtcOffset(const Presentation& presentation,
+                          std::shared_ptr<penumbra::HttpTransport> transport,
+                          std::shared_ptr<base::SequencedTaskRunner> runner,
+                          std::function<absl::Time()> wall_clock,
+                          std::string fallback_url, DashUtcSource source,
+                          std::string manifest_url,
+                          DashUtcTimingCallback callback);
+
 struct DashAvailabilityWindow {
   penumbra::MediaTime start;
   penumbra::MediaTime end;
