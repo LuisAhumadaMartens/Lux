@@ -251,6 +251,7 @@ absl::StatusOr<Built> BuildHevc(const MkvTrack& track,
     }
     break;
   }
+  info.hdr_static_metadata = codec::HevcStaticMetadata(config);
   ApplyContainerVideo(track, info);
   Built built;
   built.reorder_depth = reorder_depth;
