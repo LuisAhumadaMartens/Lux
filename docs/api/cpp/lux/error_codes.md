@@ -108,3 +108,6 @@ Catalogue code `LUX-8002`.
 
 \def LUX_ERROR_PLAYER_INTERNAL
 Catalogue code `LUX-8003`.
+
+\def LUX_ERROR_LIVE_BEHIND_WINDOW
+Catalogue code `LUX-8004`.

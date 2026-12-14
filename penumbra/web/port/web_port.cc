@@ -299,6 +299,10 @@ class WebPort final : public Port {
     return options_.buffer_budgets;
   }
 
+  [[nodiscard]] DeviceMemorySignals GetDeviceMemorySignals() const override {
+    return options_.device_memory;
+  }
+
   absl::Status SetControlTaskRunner(
       const std::shared_ptr<ControlTaskRunner>& runner) override {
     if (runner == nullptr) {

@@ -46,6 +46,50 @@ void AppendUtf8(uint32_t code_point, std::string& out) {
   }
 }
 
+bool SkipDigits(std::string_view text, size_t& position) {
+  const size_t start = position;
+  while (position < text.size() && text[position] >= '0' &&
+         text[position] <= '9') {
+    ++position;
+  }
+  return position > start;
+}
+
+bool IsJsonNumber(std::string_view text) {
+  size_t position = 0;
+  if (position < text.size() && text[position] == '-') {
+    ++position;
+  }
+  if (position < text.size() && text[position] == '0') {
+    ++position;
+  } else if (!SkipDigits(text, position)) {
+    return false;
+  }
+  if (position < text.size() && text[position] == '.') {
+    ++position;
+    if (!SkipDigits(text, position)) {
+      return false;
+    }
+  }
+  if (position < text.size() &&
+      (text[position] == 'e' || text[position] == 'E')) {
+    ++position;
+    if (position < text.size() &&
+        (text[position] == '+' || text[position] == '-')) {
+      ++position;
+    }
+    if (!SkipDigits(text, position)) {
+      return false;
+    }
+  }
+  return position == text.size();
+}
+
+bool IsJsonLiteral(std::string_view text) {
+  return text == "true" || text == "false" || text == "null" ||
+         IsJsonNumber(text);
+}
+
 class JsonCursor {
  public:
   explicit JsonCursor(std::string_view text) : text_(text) {}
@@ -58,6 +102,20 @@ class JsonCursor {
   bool ReadString(std::string& out) {
     SkipWhitespace();
     return ParseString(&out);
+  }
+
+  bool AtArray() {
+    SkipWhitespace();
+    return position_ < text_.size() && text_[position_] == '[';
+  }
+
+  bool SkipDocument() {
+    strict_ = true;
+    if (!SkipValue(0)) {
+      return false;
+    }
+    SkipWhitespace();
+    return position_ == text_.size();
   }
 
  private:
@@ -182,7 +240,8 @@ class JsonCursor {
                std::string_view::npos) {
       ++position_;
     }
-    return position_ > start;
+    return position_ > start &&
+           (!strict_ || IsJsonLiteral(text_.substr(start, position_ - start)));
   }
 
   bool SkipContainer(char close, int depth) {
@@ -301,6 +360,7 @@ class JsonCursor {
 
   std::string_view text_;
   size_t position_ = 0;
+  bool strict_ = false;
 };
 
 void ReplaceAll(std::string& text, std::string_view token,
@@ -314,6 +374,24 @@ void ReplaceAll(std::string& text, std::string_view token,
 
 std::string_view AsText(std::span<const uint8_t> bytes) {
   return {reinterpret_cast<const char*>(bytes.data()), bytes.size()};
+}
+
+enum class JsonRead : uint8_t { kFound, kUnusablePath, kMissing, kNotString };
+
+JsonRead ReadJsonPath(std::string_view json_path, std::span<const uint8_t> body,
+                      std::string& out) {
+  std::string_view text = AsText(body);
+  text = absl::StripPrefix(text, "\xef\xbb\xbf");
+  const std::vector<std::string_view> path =
+      absl::StrSplit(json_path, '.', absl::SkipEmpty());
+  if (path.empty() || path.size() > kMaxPathSegments) {
+    return JsonRead::kUnusablePath;
+  }
+  JsonCursor cursor(text);
+  if (!cursor.Select(path)) {
+    return JsonRead::kMissing;
+  }
+  return cursor.ReadString(out) ? JsonRead::kFound : JsonRead::kNotString;
 }
 
 }
@@ -360,27 +438,55 @@ std::string BuildLicenseBody(std::string_view body_template,
   return body;
 }
 
+absl::StatusOr<std::string> ReadJsonString(std::string_view json_path,
+                                           std::span<const uint8_t> body) {
+  std::string value;
+  switch (ReadJsonPath(json_path, body, value)) {
+    case JsonRead::kFound:
+      return value;
+    case JsonRead::kUnusablePath:
+      return absl::InvalidArgumentError("JSON path is not usable");
+    case JsonRead::kMissing:
+      return absl::NotFoundError("JSON has no value at the path");
+    case JsonRead::kNotString:
+      return absl::InvalidArgumentError(
+          "JSON value at the path is not a string");
+  }
+  return absl::InternalError("unknown JSON read result");
+}
+
+bool IsJsonArrayAt(std::string_view json_path, std::span<const uint8_t> body) {
+  const std::vector<std::string_view> path =
+      absl::StrSplit(json_path, '.', absl::SkipEmpty());
+  if (path.empty() || path.size() > kMaxPathSegments) {
+    return false;
+  }
+  JsonCursor cursor(absl::StripPrefix(AsText(body), "\xef\xbb\xbf"));
+  return cursor.Select(path) && cursor.AtArray();
+}
+
+bool IsCompleteJson(std::span<const uint8_t> body) {
+  JsonCursor cursor(absl::StripPrefix(AsText(body), "\xef\xbb\xbf"));
+  return cursor.SkipDocument();
+}
+
 absl::StatusOr<std::vector<uint8_t>> UnwrapLicenseResponse(
     std::string_view json_path, std::span<const uint8_t> body) {
   if (json_path.empty()) {
     return std::vector<uint8_t>(body.begin(), body.end());
   }
-  std::string_view text = AsText(body);
-  text = absl::StripPrefix(text, "\xef\xbb\xbf");
-  const std::vector<std::string_view> path =
-      absl::StrSplit(json_path, '.', absl::SkipEmpty());
-  if (path.empty() || path.size() > kMaxPathSegments) {
-    return absl::InvalidArgumentError("licence response path is not usable");
-  }
-  JsonCursor cursor(text);
-  if (!cursor.Select(path)) {
-    return absl::InvalidArgumentError(
-        "licence response has no value at the configured path");
-  }
   std::string encoded;
-  if (!cursor.ReadString(encoded)) {
-    return absl::InvalidArgumentError(
-        "licence response value at the configured path is not a string");
+  switch (ReadJsonPath(json_path, body, encoded)) {
+    case JsonRead::kFound:
+      break;
+    case JsonRead::kUnusablePath:
+      return absl::InvalidArgumentError("licence response path is not usable");
+    case JsonRead::kMissing:
+      return absl::InvalidArgumentError(
+          "licence response has no value at the configured path");
+    case JsonRead::kNotString:
+      return absl::InvalidArgumentError(
+          "licence response value at the configured path is not a string");
   }
   std::string decoded;
   if (!absl::Base64Unescape(encoded, &decoded) &&

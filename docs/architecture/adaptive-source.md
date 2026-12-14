@@ -140,9 +140,10 @@ period, applies stable presentation snapshots to the selected streams and
 stops refreshing when an update changes the presentation to static. See the
 [live DASH architecture](dash-live.md) for timing and refresh rules.
 
-For a dynamic HLS presentation, the source publishes a new seekable range to the sink each time a refresh changes the
-live window, through `SampleSink::OnSeekableRangeChanged`. The playback state machine clamps seeks against the latest
-range, so a sliding window stays seekable and expired positions are no longer offered. Playlist timelines start at
+For a dynamic presentation, the source publishes a [live timeline](live-timeline.md) to the sink each time the live
+window changes, through `SampleSink::OnLiveTimelineChanged`. The playback state machine derives the seekable range
+from the latest one and clamps seeks against it, so a sliding window stays seekable and expired positions are no
+longer offered. Playlist timelines start at
 zero, but the timestamps inside live segments are arbitrary. The source measures the offset between the first demuxed
 sample and the start of its segment once, applies it to every selected stream, and so places samples on the playlist
 timeline that the seekable range describes. Static HLS keeps its container timestamps.

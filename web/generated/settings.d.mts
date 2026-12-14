@@ -18,6 +18,7 @@ export interface LuxSettingValues {
   "ads.consent.gpp_string": string;
   "ads.consent.limited_ads.enabled": boolean;
   "ads.consent.tcf_string": string;
+  "ads.dash.alternative_mpd.enabled": boolean;
   "ads.enabled": boolean;
   "ads.ima.debug.enabled": boolean;
   "ads.ima.locale": string;
@@ -25,6 +26,7 @@ export interface LuxSettingValues {
   "ads.interstitials.asset_list_timeout_ms": number;
   "ads.interstitials.enabled": boolean;
   "ads.interstitials.lookahead_ms": number;
+  "ads.interstitials.strategy": "in_place" | "second_pipeline";
   "ads.media.max_bitrate_kbps": number;
   "ads.media.preferred_delivery": "progressive" | "streaming" | "any";
   "ads.prefetch_lead_ms": number;
@@ -63,11 +65,13 @@ export interface LuxSettingValues {
   "demux.ts.program_number": number;
   "drm.distinctive_identifier": "optional" | "required" | "not_allowed";
   "drm.hdcp.minimum_version": "none" | "hdcp_1_0" | "hdcp_1_1" | "hdcp_1_2" | "hdcp_1_3" | "hdcp_1_4" | "hdcp_2_0" | "hdcp_2_1" | "hdcp_2_2" | "hdcp_2_3";
+  "drm.key_system.preference": readonly string[];
   "drm.license.body_template": string;
   "drm.license.headers": readonly string[];
   "drm.license.response_json_path": string;
   "drm.license.timeout_ms": number;
   "drm.persistent_state": "optional" | "required" | "not_allowed";
+  "drm.robustness.allow_lower": boolean;
   "drm.robustness.audio": string;
   "drm.robustness.video": string;
   "drm.servers.com_apple_fps": string;
@@ -88,11 +92,15 @@ export interface LuxSettingValues {
   "hls.ll.blocking_reload_timeout_factor": number;
   "hls.ll.delta_updates": boolean;
   "hls.parser.strict": boolean;
+  "live.behind_window.recovery": "seek_to_window_start" | "seek_to_live" | "error";
   "live.catchup.max_rate_percent": number;
   "live.catchup.min_rate_percent": number;
+  "live.clock_sync.source": "auto" | "manifest" | "http_date" | "device";
+  "live.dvr.enabled": boolean;
   "live.low_latency.enabled": boolean;
   "live.max_latency_ms": number;
   "live.min_latency_ms": number;
+  "live.seek_to_live_threshold_ms": number;
   "live.target_latency_ms": number;
   "network.cmcd.content_id": string;
   "network.cmcd.enabled": boolean;

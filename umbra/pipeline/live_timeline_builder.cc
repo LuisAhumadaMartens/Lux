@@ -1,0 +1,165 @@
+#include "umbra/pipeline/live_timeline_builder.h"
+
+#include <algorithm>
+#include <cstdint>
+#include <optional>
+
+#include "absl/status/statusor.h"
+#include "absl/time/time.h"
+#include "penumbra/interface/media_time.h"
+#include "umbra/manifest/dash_live.h"
+#include "umbra/manifest/presentation.h"
+#include "umbra/manifest/segment.h"
+#include "umbra/manifest/segment_index.h"
+#include "umbra/pipeline/live_latency_controller.h"
+#include "umbra/pipeline/live_timeline.h"
+#include "umbra/settings/settings_keys.h"
+#include "umbra/settings/store.h"
+
+namespace umbra::pipeline {
+namespace {
+
+constexpr std::int64_t kTargetDurationsBehindEdge = 3;
+
+penumbra::TimeDelta PositiveOrZero(
+    const std::optional<penumbra::TimeDelta>& delta) {
+  if (!delta.has_value() || !delta->is_finite() ||
+      delta->InMicroseconds() <= 0) {
+    return penumbra::TimeDelta::Zero();
+  }
+  return *delta;
+}
+
+LiveTimeline MakeTimeline(
+    const manifest::LiveInfo& live, penumbra::MediaTime window_start,
+    penumbra::MediaTime edge,
+    const std::optional<settings::Snapshot>& load_settings) {
+  const penumbra::TimeDelta segment =
+      PositiveOrZero(live.target_segment_duration);
+  return {.window_start = window_start,
+          .edge = edge,
+          .target_latency = ResolveLiveTargetLatency(live, load_settings),
+          .edge_step = segment,
+          .segment_duration = segment};
+}
+
+LiveBehindWindowRecovery ToRecovery(
+    settings::LiveBehindWindowRecovery recovery) {
+  switch (recovery) {
+    case settings::LiveBehindWindowRecovery::kSeekToWindowStart:
+      return LiveBehindWindowRecovery::kSeekToWindowStart;
+    case settings::LiveBehindWindowRecovery::kSeekToLive:
+      return LiveBehindWindowRecovery::kSeekToLive;
+    case settings::LiveBehindWindowRecovery::kError:
+      return LiveBehindWindowRecovery::kError;
+  }
+  return LiveBehindWindowRecovery::kSeekToWindowStart;
+}
+
+penumbra::TimeDelta LongestLastSegment(
+    const manifest::Presentation& presentation) {
+  penumbra::TimeDelta longest = penumbra::TimeDelta::Zero();
+  for (const auto& period : presentation.periods) {
+    if (period == nullptr) {
+      continue;
+    }
+    for (const auto& set : period->switching_sets) {
+      if (set == nullptr) {
+        continue;
+      }
+      for (const auto& track : set->tracks) {
+        if (track == nullptr || !track->segments.is_resolved() ||
+            track->segments.Index() == nullptr ||
+            track->segments.Index()->empty()) {
+          continue;
+        }
+        const manifest::SegmentIndex& index = *track->segments.Index();
+        longest = std::max(longest,
+                           PositiveOrZero(index.At(index.size() - 1).duration));
+      }
+    }
+  }
+  return longest;
+}
+
+}
+
+LivePolicy ReadLivePolicy(const settings::Snapshot& load_settings) {
+  return {.dvr_enabled = load_settings.Get(settings::kLiveDvrEnabled),
+          .live_edge_threshold =
+              penumbra::TimeDelta::FromMilliseconds(absl::ToInt64Milliseconds(
+                  load_settings.Get(settings::kLiveSeekToLiveThresholdMs))),
+          .recovery = ToRecovery(
+              load_settings.Get(settings::kLiveBehindWindowRecovery))};
+}
+
+penumbra::TimeDelta ResolveLiveTargetLatency(
+    const manifest::LiveInfo& live,
+    const std::optional<settings::Snapshot>& load_settings) {
+  const LiveManifestSignals signals =
+      load_settings.has_value()
+          ? ReadLiveManifestSignals(live, false, *load_settings)
+          : ReadLiveManifestSignals(live, false);
+  if (load_settings.has_value()) {
+    const absl::StatusOr<LiveLatencyConfig> resolved =
+        ResolveLiveLatencyConfig(*load_settings, signals);
+    if (resolved.ok()) {
+      return penumbra::TimeDelta::FromMilliseconds(resolved->target_latency_ms);
+    }
+  }
+  if (signals.target_latency_ms.has_value()) {
+    return penumbra::TimeDelta::FromMilliseconds(*signals.target_latency_ms);
+  }
+  if (signals.target_segment_duration_ms.has_value()) {
+    return penumbra::TimeDelta::FromMilliseconds(
+        *signals.target_segment_duration_ms * kTargetDurationsBehindEdge);
+  }
+  return penumbra::TimeDelta::FromMilliseconds(
+      LiveLatencyConfig{}.target_latency_ms);
+}
+
+std::optional<LiveTimeline> HlsLiveTimeline(
+    const manifest::Presentation& presentation,
+    const std::optional<settings::Snapshot>& load_settings) {
+  if (presentation.protocol != manifest::Protocol::kHls ||
+      presentation.type != manifest::PresentationType::kDynamic ||
+      !presentation.live.has_value()) {
+    return std::nullopt;
+  }
+  const manifest::LiveInfo& live = *presentation.live;
+  if (!live.window_start.is_finite() || !live.window_end.is_finite() ||
+      live.window_end < live.window_start) {
+    return std::nullopt;
+  }
+  return MakeTimeline(live, live.window_start, live.window_end, load_settings);
+}
+
+std::optional<LiveTimeline> DashLiveTimeline(
+    const manifest::Presentation& presentation, absl::Time utc_now,
+    absl::Duration utc_offset,
+    const std::optional<settings::Snapshot>& load_settings) {
+  if (presentation.protocol != manifest::Protocol::kDash ||
+      presentation.type != manifest::PresentationType::kDynamic ||
+      !presentation.live.has_value()) {
+    return std::nullopt;
+  }
+  const absl::StatusOr<manifest::DashAvailabilityWindow> window =
+      manifest::DashAvailableWindow(presentation, utc_now, utc_offset);
+  if (!window.ok() || !window->start.is_finite() ||
+      !window->available_end.is_finite() ||
+      window->available_end < window->start) {
+    return std::nullopt;
+  }
+  manifest::LiveInfo live = *presentation.live;
+  if (PositiveOrZero(live.target_segment_duration) ==
+      penumbra::TimeDelta::Zero()) {
+    const penumbra::TimeDelta segment = LongestLastSegment(presentation);
+    if (segment > penumbra::TimeDelta::Zero()) {
+      live.target_segment_duration = segment;
+    }
+  }
+  return MakeTimeline(live, window->start, window->available_end,
+                      load_settings);
+}
+
+}

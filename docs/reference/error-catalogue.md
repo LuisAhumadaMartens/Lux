@@ -41,3 +41,4 @@ MediaError numbers are metadata for #96, not a mapping implementation.
 | 8001 | SettingsInvalid | player | fatal | false | 4 | `InvalidArgument` | Setting value is invalid |
 | 8002 | PlayerCancelled | player | recoverable | false | 1 | `Cancelled` | Player operation cancelled |
 | 8003 | PlayerInternal | player | fatal | false | 3 | `Internal` | Player invariant failed |
+| 8004 | LiveBehindWindow | player | degraded | false | 2 | `OutOfRange` | Playback fell behind the live window |
