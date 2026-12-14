@@ -10,6 +10,7 @@ add_executable(umbra_pipeline_unittests
   adaptation_limits_test.cc
   buffer_manager_test.cc
   dash_index_resolver_test.cc
+  elementary_stream_source_test.cc
   delivery_accounting_test.cc
   hls_index_resolver_test.cc
   live_latency_controller_test.cc

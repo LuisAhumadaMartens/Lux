@@ -234,9 +234,9 @@ random value, so the result is deterministic in tests.
 The desktop provider over interleaved TCP, which also sends the receiver reports on each track's RTCP channel, is
 described in [RTSP sources](data-sources.md#rtsp-sources). Still open:
 
-- UDP transport and the fallback to TCP, which need the provider to own a pair of UDP sockets per track, the
-  `network.rtsp.*` settings wiring, and registering the provider in the desktop port once Umbra consumes
-  elementary streams.
+- UDP transport and the fallback to TCP, which need the provider to own a pair of UDP sockets per track, and the
+  `network.rtsp.*` settings wiring. The desktop port registers the provider with TCP only, and Umbra plays it through
+  `ElementaryStreamSource` ([data sources](data-sources.md#elementary-stream-sources-in-umbra)).
 - RTSP 2.0, multicast `SETUP` answers, and the mediamtx integration, firewall fallback and A/V offset runs against
   real servers.
 
