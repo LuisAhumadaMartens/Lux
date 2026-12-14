@@ -283,5 +283,71 @@ TEST(ToneMappingTest, ShaderParamsTurnTheCurveOffWhenItCannotApply) {
   EXPECT_FLOAT_EQ(hlg.curve[2], 1.2F);
 }
 
+TEST(ToneMappingTest, Hdr10KeepsPqSignalsAndEncodesHlgAsPq) {
+  const LinearRgb pq = {0.1, 0.58, 0.9};
+  const LinearRgb kept = EncodeHdr10(pq, HdrTransfer::kPq);
+  for (size_t channel = 0; channel < 3; ++channel) {
+    EXPECT_DOUBLE_EQ(kept.at(channel), pq.at(channel)) << channel;
+  }
+  const LinearRgb clamped = EncodeHdr10({-0.5, 1.5, 0.5}, HdrTransfer::kPq);
+  EXPECT_DOUBLE_EQ(clamped.at(0), 0.0);
+  EXPECT_DOUBLE_EQ(clamped.at(1), 1.0);
+  const LinearRgb white = EncodeHdr10({1.0, 1.0, 1.0}, HdrTransfer::kHlg);
+  for (const double channel : white) {
+    EXPECT_NEAR(channel, NitsToPq(kHlgNominalPeakNits), 1e-6);
+  }
+  const LinearRgb reference =
+      EncodeHdr10({0.75, 0.75, 0.75}, HdrTransfer::kHlg);
+  EXPECT_NEAR(PqToNits(reference.at(1)), kReferenceWhiteNits, 2.0);
+  const LinearRgb red = EncodeHdr10({0.75, 0.0, 0.0}, HdrTransfer::kHlg);
+  EXPECT_GT(red.at(0), 0.0);
+  EXPECT_NEAR(red.at(1), NitsToPq(0.0), 1e-12);
+  EXPECT_NEAR(red.at(2), NitsToPq(0.0), 1e-12);
+}
+
+TEST(ToneMappingTest, SrgbDecodingFollowsBothSegments) {
+  EXPECT_DOUBLE_EQ(SrgbToLinear(0.0), 0.0);
+  EXPECT_DOUBLE_EQ(SrgbToLinear(1.0), 1.0);
+  EXPECT_NEAR(SrgbToLinear(0.04), 0.04 / 12.92, 1e-12);
+  EXPECT_NEAR(SrgbToLinear(0.5), 0.21404, 1e-5);
+  EXPECT_DOUBLE_EQ(SrgbToLinear(2.0), 1.0);
+}
+
+TEST(ToneMappingTest, Bt709ToBt2020KeepsWhiteAndWidensNothing) {
+  const LinearRgb white = Bt709ToBt2020({1.0, 1.0, 1.0});
+  for (const double channel : white) {
+    EXPECT_NEAR(channel, 1.0, 1e-6);
+  }
+  const LinearRgb round_trip = Bt2020ToBt709(Bt709ToBt2020({0.2, 0.5, 0.8}));
+  EXPECT_NEAR(round_trip.at(0), 0.2, 1e-6);
+  EXPECT_NEAR(round_trip.at(1), 0.5, 1e-6);
+  EXPECT_NEAR(round_trip.at(2), 0.8, 1e-6);
+}
+
+TEST(ToneMappingTest, UiWhiteLandsAtReferenceWhiteOnHdr10) {
+  const LinearRgb white = UiColorToHdr10({1.0, 1.0, 1.0});
+  for (const double channel : white) {
+    EXPECT_NEAR(PqToNits(channel), kReferenceWhiteNits, 0.01);
+  }
+  const LinearRgb black = UiColorToHdr10({0.0, 0.0, 0.0});
+  for (const double channel : black) {
+    EXPECT_NEAR(channel, NitsToPq(0.0), 1e-12);
+  }
+  const LinearRgb grey = UiColorToHdr10({0.5, 0.5, 0.5});
+  EXPECT_NEAR(PqToNits(grey.at(0)), kReferenceWhiteNits * 0.21404, 0.01);
+}
+
+TEST(ToneMappingTest, Hdr10ParamsAskTheShaderForPqOutput) {
+  const ToneMapParams hlg = ComputeHdr10Params(HdrTransfer::kHlg);
+  EXPECT_FLOAT_EQ(hlg.mode[0], 2.0F);
+  EXPECT_FLOAT_EQ(hlg.mode[1], 2.0F);
+  EXPECT_FLOAT_EQ(hlg.mode[2], static_cast<float>(kPqPeakNits));
+  EXPECT_FLOAT_EQ(hlg.curve[1], static_cast<float>(kHlgNominalPeakNits));
+  EXPECT_FLOAT_EQ(hlg.curve[2], 1.2F);
+  const ToneMapParams pq = ComputeHdr10Params(HdrTransfer::kPq);
+  EXPECT_FLOAT_EQ(pq.mode[0], 1.0F);
+  EXPECT_FLOAT_EQ(pq.mode[1], 2.0F);
+}
+
 }
 }

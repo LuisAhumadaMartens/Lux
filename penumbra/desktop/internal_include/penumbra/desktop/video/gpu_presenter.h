@@ -102,6 +102,7 @@ struct GpuPresenterOptions {
   uint32_t frames_in_flight = 1;
   DisplayRateMatch display_rate_match = DisplayRateMatch::kSeamless;
   bool debug_mode = false;
+  bool offscreen_hdr10 = false;
 };
 
 class GpuPresenter final : public WindowPresenter {
@@ -194,6 +195,7 @@ class GpuPresenter final : public WindowPresenter {
     SDL_GPUTexture* texture = nullptr;
     SDL_GPUTextureFormat format = SDL_GPU_TEXTUREFORMAT_INVALID;
     PixelSize size;
+    bool hdr10 = false;
   };
 
   GpuPresenter(std::shared_ptr<GpuContext> context,
@@ -207,7 +209,8 @@ class GpuPresenter final : public WindowPresenter {
   absl::StatusOr<TexturePtr> CreatePlaneTexture(const PlaneSpec& spec);
   absl::StatusOr<TransferBufferPtr> CreateTransferBuffer(
       SDL_GPUTransferBufferUsage usage, size_t size);
-  absl::StatusOr<TexturePtr> CreateRenderTarget(PixelSize size);
+  absl::StatusOr<TexturePtr> CreateRenderTarget(PixelSize size,
+                                                SDL_GPUTextureFormat format);
   absl::Status PrepareCpuFrame(const DecodedVideoFrame& frame);
   absl::Status UploadPlanes(SDL_GPUCommandBuffer* commands,
                             const DecodedVideoFrame& frame);
@@ -231,6 +234,9 @@ class GpuPresenter final : public WindowPresenter {
                        int64_t submit_ticks, const PixelRect& video_rect);
   void CountDrop(const PresentRequest& request);
   void RefreshDisplayState();
+  void RefreshHdrSupport();
+  [[nodiscard]] bool WantsHdr10(const PresentRequest& request) const;
+  absl::Status ApplyOutputComposition(bool hdr10);
   void RefreshRateMatchPlan();
 
   std::shared_ptr<GpuContext> context_;
@@ -247,6 +253,9 @@ class GpuPresenter final : public WindowPresenter {
   Rational sample_aspect_ratio_ = Rational::Of(1, 1);
   std::optional<PixelRect> bounds_;
   TexturePtr offscreen_target_;
+  SDL_GPUTextureFormat offscreen_format_ = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+  DisplayHdrSupport hdr_support_;
+  bool hdr10_active_ = false;
   PixelSize target_pixels_;
   PublishedPixelSize published_target_;
   float pixel_density_ = 1.0F;

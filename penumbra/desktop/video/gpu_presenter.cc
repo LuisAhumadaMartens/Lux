@@ -14,6 +14,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <map>
 #include <memory>
 #include <optional>
@@ -44,8 +45,17 @@
 namespace penumbra::desktop {
 namespace {
 
-constexpr SDL_GPUTextureFormat kOffscreenFormat =
+constexpr SDL_GPUTextureFormat kSdrOffscreenFormat =
     SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+constexpr SDL_GPUTextureFormat kHdr10Format =
+    SDL_GPU_TEXTUREFORMAT_R10G10B10A2_UNORM;
+constexpr uint32_t kTenBitMask = 0x3FFU;
+constexpr uint32_t kTenBitMax = 1023U;
+constexpr uint32_t kTwoBitMax = 3U;
+constexpr uint32_t kEightBitMax = 255U;
+constexpr uint32_t kGreenShift = 10U;
+constexpr uint32_t kBlueShift = 20U;
+constexpr uint32_t kAlphaShift = 30U;
 constexpr size_t kRgbaBytesPerPixel = 4;
 constexpr uint32_t kMinFramesInFlight = 1;
 constexpr uint32_t kMaxFramesInFlight = 3;
@@ -82,6 +92,28 @@ void CopyPlane(const VideoPlane& source, const PlaneSpec& spec,
     const std::span<const uint8_t> line =
         input.subspan(row * stride, row_bytes);
     std::ranges::copy(line, destination.subspan(row * row_bytes).begin());
+  }
+}
+
+uint8_t ScaleToEightBits(uint32_t value, uint32_t maximum) {
+  return static_cast<uint8_t>(((value * kEightBitMax) + (maximum / 2)) /
+                              maximum);
+}
+
+void UnpackTenBitPixels(std::span<const uint8_t> packed,
+                        std::vector<uint8_t>& output) {
+  output.resize(packed.size());
+  for (size_t offset = 0; offset + kRgbaBytesPerPixel <= packed.size();
+       offset += kRgbaBytesPerPixel) {
+    uint32_t word = 0;
+    std::memcpy(&word, packed.subspan(offset, kRgbaBytesPerPixel).data(),
+                kRgbaBytesPerPixel);
+    output.at(offset) = ScaleToEightBits(word & kTenBitMask, kTenBitMax);
+    output.at(offset + 1) =
+        ScaleToEightBits((word >> kGreenShift) & kTenBitMask, kTenBitMax);
+    output.at(offset + 2) =
+        ScaleToEightBits((word >> kBlueShift) & kTenBitMask, kTenBitMax);
+    output.at(offset + 3) = ScaleToEightBits(word >> kAlphaShift, kTwoBitMax);
   }
 }
 
@@ -411,6 +443,7 @@ PresenterCapabilities GpuPresenter::Capabilities() const {
       platform_timing_.fallback_reason;
   capabilities.rate_match = rate_match_;
   capabilities.cpu_formats = surfaces.cpu_formats;
+  capabilities.hdr10_output = hdr_support_.hdr10_st2084;
   return capabilities;
 }
 
@@ -445,7 +478,71 @@ void GpuPresenter::RefreshDisplayState() {
       DescribePlatformTiming(options_.window == nullptr,
                              platform == nullptr ? std::string() : platform,
                              driver == nullptr ? std::string() : driver);
+  RefreshHdrSupport();
   RefreshRateMatchPlan();
+}
+
+void GpuPresenter::RefreshHdrSupport() {
+  if (options_.window != nullptr) {
+    hdr_support_.hdr10_st2084 = SDL_WindowSupportsGPUSwapchainComposition(
+        context_->device, options_.window,
+        SDL_GPU_SWAPCHAINCOMPOSITION_HDR10_ST2084);
+    return;
+  }
+  hdr_support_.hdr10_st2084 =
+      options_.offscreen_hdr10 &&
+      SDL_GPUTextureSupportsFormat(context_->device, kHdr10Format,
+                                   SDL_GPU_TEXTURETYPE_2D,
+                                   SDL_GPU_TEXTUREUSAGE_COLOR_TARGET);
+}
+
+bool GpuPresenter::WantsHdr10(const PresentRequest& request) const {
+  uint8_t transfer = 0;
+  if (request.frame != nullptr) {
+    transfer = request.frame->color.transfer;
+  } else if (current_.has_value()) {
+    transfer = current_->color.transfer;
+  } else {
+    return false;
+  }
+  return ChooseHdrOutput(ClassifyTransfer(transfer), hdr_support_,
+                         request.hdr_output) == HdrOutput::kHdr10;
+}
+
+absl::Status GpuPresenter::ApplyOutputComposition(bool hdr10) {
+  if (hdr10 == hdr10_active_) {
+    return absl::OkStatus();
+  }
+  if (options_.window == nullptr) {
+    const SDL_GPUTextureFormat format =
+        hdr10 ? kHdr10Format : kSdrOffscreenFormat;
+    absl::StatusOr<TexturePtr> target =
+        CreateRenderTarget(target_pixels_, format);
+    if (!target.ok()) {
+      return target.status();
+    }
+    SDL_WaitForGPUIdle(context_->device);
+    offscreen_target_ = *std::move(target);
+    offscreen_format_ = format;
+    hdr10_active_ = hdr10;
+    return absl::OkStatus();
+  }
+  if (!SDL_WaitForGPUSwapchain(context_->device, options_.window)) {
+    return SdlError("SDL_WaitForGPUSwapchain");
+  }
+  const SDL_GPUSwapchainComposition composition =
+      hdr10 ? SDL_GPU_SWAPCHAINCOMPOSITION_HDR10_ST2084
+            : SDL_GPU_SWAPCHAINCOMPOSITION_SDR;
+  if (!SDL_SetGPUSwapchainParameters(context_->device, options_.window,
+                                     composition, SDL_GPU_PRESENTMODE_VSYNC)) {
+    if (!hdr10) {
+      return SdlError("SDL_SetGPUSwapchainParameters");
+    }
+    hdr_support_.hdr10_st2084 = false;
+    return absl::OkStatus();
+  }
+  hdr10_active_ = hdr10;
+  return absl::OkStatus();
 }
 
 void GpuPresenter::RefreshRateMatchPlan() {
@@ -501,10 +598,10 @@ GpuPresenter::CreateTransferBuffer(SDL_GPUTransferBufferUsage usage,
 }
 
 absl::StatusOr<GpuPresenter::TexturePtr> GpuPresenter::CreateRenderTarget(
-    PixelSize size) {
+    PixelSize size, SDL_GPUTextureFormat format) {
   SDL_GPUTextureCreateInfo info{};
   info.type = SDL_GPU_TEXTURETYPE_2D;
-  info.format = kOffscreenFormat;
+  info.format = format;
   info.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET;
   info.width = static_cast<Uint32>(size.width);
   info.height = static_cast<Uint32>(size.height);
@@ -529,7 +626,8 @@ absl::Status GpuPresenter::ResizeOffscreen(PixelSize logical_size,
   if (pixels.width <= 0 || pixels.height <= 0) {
     return absl::InvalidArgumentError("Offscreen size must be positive");
   }
-  absl::StatusOr<TexturePtr> target = CreateRenderTarget(pixels);
+  absl::StatusOr<TexturePtr> target =
+      CreateRenderTarget(pixels, offscreen_format_);
   if (!target.ok()) {
     return target.status();
   }
@@ -673,9 +771,10 @@ absl::Status GpuPresenter::BindNewFrame(const DecodedVideoFrame& frame) {
 absl::StatusOr<GpuPresenter::TargetSurface> GpuPresenter::AcquireTarget(
     SDL_GPUCommandBuffer* commands) {
   TargetSurface target;
+  target.hdr10 = hdr10_active_;
   if (options_.window == nullptr) {
     target.texture = offscreen_target_.get();
-    target.format = kOffscreenFormat;
+    target.format = offscreen_format_;
     target.size = target_pixels_;
     return target;
   }
@@ -763,8 +862,11 @@ absl::StatusOr<PixelRect> GpuPresenter::RecordVideoPass(
         frame.format, frame.color, frame.size.width, frame.size.height);
     const HdrTransfer transfer = ClassifyTransfer(frame.color.transfer);
     std::optional<ToneMapParams> tone_map;
-    if (ChooseHdrOutput(transfer, DisplayHdrSupport{}, request.hdr_output) ==
-        HdrOutput::kToneMapped) {
+    if (target.hdr10) {
+      if (transfer == HdrTransfer::kHlg) {
+        tone_map = ComputeHdr10Params(transfer);
+      }
+    } else if (transfer != HdrTransfer::kSdr) {
       tone_map = ComputeToneMapParams(
           transfer, SourceRange(transfer, request.hdr_static_metadata),
           request.tone_mapping, kReferenceWhiteNits);
@@ -778,7 +880,9 @@ absl::StatusOr<PixelRect> GpuPresenter::RecordVideoPass(
     }
   }
   if (overlay_renderer_ != nullptr) {
-    overlay_renderer_->Draw(commands, pass, overlay, target.size);
+    overlay_renderer_->Draw(
+        commands, pass, overlay, target.size,
+        target.hdr10 ? OverlayEncoding::kHdr10 : OverlayEncoding::kSdr);
   }
   SDL_EndGPURenderPass(pass);
   return video_rect;
@@ -827,6 +931,11 @@ absl::Status GpuPresenter::Present(const PresentRequest& request) {
       CountDrop(request);
       return status;
     }
+  }
+  if (absl::Status status = ApplyOutputComposition(WantsHdr10(request));
+      !status.ok()) {
+    CountDrop(request);
+    return status;
   }
   SDL_GPUCommandBuffer* commands =
       SDL_AcquireGPUCommandBuffer(context_->device);
@@ -938,7 +1047,11 @@ absl::StatusOr<RgbaImage> GpuPresenter::ReadbackTarget() {
                                         byte_count);
   RgbaImage image;
   image.size = target_pixels_;
-  image.pixels.assign(pixels.begin(), pixels.end());
+  if (offscreen_format_ == kHdr10Format) {
+    UnpackTenBitPixels(pixels, image.pixels);
+  } else {
+    image.pixels.assign(pixels.begin(), pixels.end());
+  }
   SDL_UnmapGPUTransferBuffer(context_->device, buffer->get());
   return image;
 }
