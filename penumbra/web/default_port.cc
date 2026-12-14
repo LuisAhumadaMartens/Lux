@@ -20,8 +20,9 @@ namespace penumbra {
 namespace {
 
 EM_JS(double, ReadDeviceMemoryGib, (), {
-  const memory = globalThis.navigator ? globalThis.navigator.deviceMemory : 0;
-  return typeof memory == = "number" && memory > 0 ? memory : 0;
+  const memory =
+      Number(globalThis.navigator && globalThis.navigator.deviceMemory);
+  return memory > 0 ? memory : 0;
 });
 
 }
