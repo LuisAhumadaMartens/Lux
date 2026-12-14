@@ -5,6 +5,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -163,6 +164,36 @@ penumbra::VideoInfo FallbackVideoInfo(const VisualEntry& entry) {
                               penumbra::ColorSpace{});
 }
 
+void WarnSourceConflict(std::string_view box) {
+  LUX_LOG(kDemux, kWarning).Field("box", box)
+      << "container colour metadata disagrees with the bitstream; using the "
+         "bitstream";
+}
+
+void FillColourCode(uint8_t& target, uint16_t container, bool& conflict) {
+  if (container == penumbra::ColorSpace::kUnspecified) {
+    return;
+  }
+  if (target == penumbra::ColorSpace::kUnspecified) {
+    target = static_cast<uint8_t>(container);
+  } else if (target != container) {
+    conflict = true;
+  }
+}
+
+template <typename T>
+void FillHdrValue(std::optional<T>& target, const std::optional<T>& container,
+                  std::string_view box) {
+  if (!container.has_value()) {
+    return;
+  }
+  if (!target.has_value()) {
+    target = container;
+  } else if (*target != *container) {
+    WarnSourceConflict(box);
+  }
+}
+
 void ApplyColr(const VisualEntry& entry, penumbra::VideoInfo& info) {
   const ChildBox* colr = FindChild(entry.children, kColr);
   if (colr == nullptr) {
@@ -181,18 +212,19 @@ void ApplyColr(const VisualEntry& entry, penumbra::VideoInfo& info) {
       *primaries > 255 || *transfer > 255 || *matrix > 255) {
     return;
   }
-  if (info.color.primaries == penumbra::ColorSpace::kUnspecified) {
-    info.color.primaries = static_cast<uint8_t>(*primaries);
-  }
-  if (info.color.transfer == penumbra::ColorSpace::kUnspecified) {
-    info.color.transfer = static_cast<uint8_t>(*transfer);
-  }
-  if (info.color.matrix == penumbra::ColorSpace::kUnspecified) {
-    info.color.matrix = static_cast<uint8_t>(*matrix);
-  }
+  bool conflict = false;
+  FillColourCode(info.color.primaries, *primaries, conflict);
+  FillColourCode(info.color.transfer, *transfer, conflict);
+  FillColourCode(info.color.matrix, *matrix, conflict);
+  const bool full_range = (*range & 0x80) != 0;
   if (!info.color.range_specified) {
-    info.color.full_range = (*range & 0x80) != 0;
+    info.color.full_range = full_range;
     info.color.range_specified = true;
+  } else if (info.color.full_range != full_range) {
+    conflict = true;
+  }
+  if (conflict) {
+    WarnSourceConflict("colr");
   }
 }
 
@@ -224,7 +256,8 @@ void ApplyHdrStaticMetadata(const VisualEntry& entry,
       metadata.white_point_y = *white_y;
       metadata.max_luminance = *max_luminance;
       metadata.min_luminance = *min_luminance;
-      info.hdr_static_metadata.mastering_display = metadata;
+      FillHdrValue(info.hdr_static_metadata.mastering_display,
+                   std::optional(metadata), "mdcv");
     }
   }
   if (const ChildBox* box = FindChild(entry.children, kClli);
@@ -233,8 +266,10 @@ void ApplyHdrStaticMetadata(const VisualEntry& entry,
     const absl::StatusOr<uint16_t> max_cll = reader.U16();
     const absl::StatusOr<uint16_t> max_fall = reader.U16();
     if (max_cll.ok() && max_fall.ok()) {
-      info.hdr_static_metadata.max_content_light_level = *max_cll;
-      info.hdr_static_metadata.max_frame_average_light_level = *max_fall;
+      FillHdrValue(info.hdr_static_metadata.max_content_light_level,
+                   std::optional(*max_cll), "clli");
+      FillHdrValue(info.hdr_static_metadata.max_frame_average_light_level,
+                   std::optional(*max_fall), "clli");
     }
   }
 }
@@ -365,6 +400,7 @@ absl::StatusOr<SampleEntryInfo> BuildHevc(uint32_t fourcc,
     }
     break;
   }
+  info.hdr_static_metadata = codec::HevcStaticMetadata(config);
   FinishVideoInfo(visual, info);
   codec::CodecDescription description =
       codec::ToCodec(config, FourCcString(fourcc));
