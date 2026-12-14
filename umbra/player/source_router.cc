@@ -50,6 +50,7 @@
 #include "umbra/manifest/segment_index.h"
 #include "umbra/pipeline/adaptive_source.h"
 #include "umbra/pipeline/cmcd_options.h"
+#include "umbra/pipeline/elementary_stream_source.h"
 #include "umbra/pipeline/progressive_source.h"
 #include "umbra/pipeline/sample_source.h"
 #include "umbra/player/language_preferences.h"
@@ -269,7 +270,29 @@ class RoutedSource final : public pipeline::SampleSource {
       StartOpen();
     }
 
+    void StartElementaryOpen() {
+      penumbra::ElementaryStreamRequest request{.url = resolved_.url.ToString(),
+                                                .credential = std::nullopt};
+      if (resolved_.credential.has_value()) {
+        request.credential = resolved_.credential->credential;
+      }
+      auto created = pipeline::ElementaryStreamSource::Create(
+          resolved_.elementary_stream, std::move(request), runner_, redactor_);
+      if (!created.ok()) {
+        Fail(created.status());
+        return;
+      }
+      active_ = std::move(*created);
+      active_->Open(sink_);
+    }
+
     void StartOpen() {
+      if (!closed_ &&
+          resolved_.kind == source::ProviderKind::kElementaryStream &&
+          resolved_.elementary_stream != nullptr) {
+        StartElementaryOpen();
+        return;
+      }
       if (closed_ || resolved_.kind != source::ProviderKind::kByteStream ||
           resolved_.byte_stream == nullptr) {
         Fail(absl::UnimplementedError("source provider is unsupported"));

@@ -45,6 +45,15 @@ values = [
   { name = "VolumeChange", c_name = "VOLUMECHANGE", value = 22 },
   { name = "Warning", c_name = "WARNING", value = 23 },
   { name = "LiveEdgeChange", c_name = "LIVEEDGECHANGE", value = 24 },
+  { name = "AudioTrackAdd", c_name = "AUDIOTRACKADD", value = 25 },
+  { name = "AudioTrackRemove", c_name = "AUDIOTRACKREMOVE", value = 26 },
+  { name = "AudioTracksChange", c_name = "AUDIOTRACKSCHANGE", value = 27 },
+  { name = "VideoTrackAdd", c_name = "VIDEOTRACKADD", value = 28 },
+  { name = "VideoTrackRemove", c_name = "VIDEOTRACKREMOVE", value = 29 },
+  { name = "VideoTracksChange", c_name = "VIDEOTRACKSCHANGE", value = 30 },
+  { name = "TextTrackAdd", c_name = "TEXTTRACKADD", value = 31 },
+  { name = "TextTrackRemove", c_name = "TEXTTRACKREMOVE", value = 32 },
+  { name = "TextTracksChange", c_name = "TEXTTRACKSCHANGE", value = 33 },
 ]
 
 [[enums]]
@@ -69,6 +78,91 @@ values = [
   { name = "Disabled", c_name = "DISABLED", value = 0 },
   { name = "Hidden", c_name = "HIDDEN", value = 1 },
   { name = "Showing", c_name = "SHOWING", value = 2 },
+]
+
+[[enums]]
+name = "LuxAudioTrackKind"
+c_prefix = "LUX_AUDIO_TRACK_"
+c_type = ""
+swift_type = "UInt32"
+values = [
+  { name = "Main", c_name = "MAIN", value = 0 },
+  { name = "Alternative", c_name = "ALTERNATIVE", value = 1 },
+  { name = "Descriptions", c_name = "DESCRIPTIONS", value = 2 },
+  { name = "Commentary", c_name = "COMMENTARY", value = 3 },
+  { name = "Dub", c_name = "DUB", value = 4 },
+  { name = "Sign", c_name = "SIGN", value = 5 },
+  { name = "Emergency", c_name = "EMERGENCY", value = 6 },
+  { name = "Captions", c_name = "CAPTIONS", value = 7 },
+  { name = "Subtitles", c_name = "SUBTITLES", value = 8 },
+  { name = "Metadata", c_name = "METADATA", value = 9 },
+]
+
+[[enums]]
+name = "LuxVideoTrackKind"
+c_prefix = "LUX_VIDEO_TRACK_"
+c_type = ""
+swift_type = "UInt32"
+values = [
+  { name = "Main", c_name = "MAIN", value = 0 },
+  { name = "Alternative", c_name = "ALTERNATIVE", value = 1 },
+  { name = "Descriptions", c_name = "DESCRIPTIONS", value = 2 },
+  { name = "Commentary", c_name = "COMMENTARY", value = 3 },
+  { name = "Emergency", c_name = "EMERGENCY", value = 4 },
+  { name = "Captions", c_name = "CAPTIONS", value = 5 },
+  { name = "Subtitles", c_name = "SUBTITLES", value = 6 },
+  { name = "Sign", c_name = "SIGN", value = 7 },
+  { name = "Metadata", c_name = "METADATA", value = 8 },
+]
+
+[[enums]]
+name = "LuxStyledCueFlag"
+c_prefix = "LUX_STYLED_CUE_"
+c_type = ""
+swift_type = "UInt32"
+values = [
+  { name = "SnapToLines", c_name = "SNAP_TO_LINES", value = 1 },
+  { name = "LineAuto", c_name = "LINE_AUTO", value = 2 },
+  { name = "Vertical", c_name = "VERTICAL", value = 4 },
+  { name = "SizeIsRegionExtent", c_name = "SIZE_IS_REGION_EXTENT", value = 8 },
+  { name = "RightToLeft", c_name = "RIGHT_TO_LEFT", value = 16 },
+  { name = "ConstrainSizeToAnchor", c_name = "CONSTRAIN_SIZE_TO_ANCHOR", value = 32 },
+  { name = "AssignId", c_name = "ASSIGN_ID", value = 64 },
+]
+
+[[enums]]
+name = "LuxStyledRunFlag"
+c_prefix = "LUX_STYLED_RUN_"
+c_type = ""
+swift_type = "UInt32"
+values = [
+  { name = "HasTimestamp", c_name = "HAS_TIMESTAMP", value = 1 },
+  { name = "Bold", c_name = "BOLD", value = 2 },
+  { name = "Italic", c_name = "ITALIC", value = 4 },
+  { name = "Underline", c_name = "UNDERLINE", value = 8 },
+  { name = "HasForegroundColor", c_name = "HAS_FOREGROUND_COLOR", value = 16 },
+  { name = "HasBackgroundColor", c_name = "HAS_BACKGROUND_COLOR", value = 32 },
+]
+
+[[enums]]
+name = "LuxBitmapCueFlag"
+c_prefix = "LUX_BITMAP_CUE_"
+c_type = ""
+swift_type = "UInt32"
+values = [
+  { name = "HasRegion", c_name = "HAS_REGION", value = 1 },
+  { name = "AssignId", c_name = "ASSIGN_ID", value = 2 },
+]
+
+[[enums]]
+name = "LuxAssCuePlacement"
+c_prefix = "LUX_ASS_CUE_PLACEMENT_"
+c_type = ""
+swift_type = "UInt32"
+values = [
+  { name = "NotAss", c_name = "NOT_ASS", value = 0 },
+  { name = "Aligned", c_name = "ALIGNED", value = 1 },
+  { name = "Positioned", c_name = "POSITIONED", value = 2 },
 ]
 
 [[enums]]
@@ -381,4 +475,40 @@ payload_fields = ["sequence", "current_time", "duration", "error_code"]
 
 [[events]]
 name = "LiveEdgeChange"
+payload_fields = ["sequence", "current_time", "duration"]
+
+[[events]]
+name = "AudioTrackAdd"
+payload_fields = ["sequence", "current_time", "duration"]
+
+[[events]]
+name = "AudioTrackRemove"
+payload_fields = ["sequence", "current_time", "duration"]
+
+[[events]]
+name = "AudioTracksChange"
+payload_fields = ["sequence", "current_time", "duration"]
+
+[[events]]
+name = "VideoTrackAdd"
+payload_fields = ["sequence", "current_time", "duration"]
+
+[[events]]
+name = "VideoTrackRemove"
+payload_fields = ["sequence", "current_time", "duration"]
+
+[[events]]
+name = "VideoTracksChange"
+payload_fields = ["sequence", "current_time", "duration"]
+
+[[events]]
+name = "TextTrackAdd"
+payload_fields = ["sequence", "current_time", "duration"]
+
+[[events]]
+name = "TextTrackRemove"
+payload_fields = ["sequence", "current_time", "duration"]
+
+[[events]]
+name = "TextTracksChange"
 payload_fields = ["sequence", "current_time", "duration"]

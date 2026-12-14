@@ -1,0 +1,300 @@
+import json
+import pathlib
+import stat
+import subprocess
+import sys
+import tempfile
+import unittest
+
+import live_acceptance
+
+
+def sample(elapsed_ms, trigger="timeupdate", current_ms=60000, start_ms=40000, end_ms=70000,
+           target_ms=6000, at_live_edge=True, paused=False):
+    return {"kind": "live", "trigger": trigger, "elapsed_ms": elapsed_ms,
+            "current_time_us": current_ms * 1000, "seekable_start_us": start_ms * 1000,
+            "seekable_end_us": end_ms * 1000, "live_latency_us": (end_ms - current_ms) * 1000,
+            "target_latency_us": target_ms * 1000, "at_live_edge": at_live_edge,
+            "paused": paused}
+
+
+def warning(elapsed_ms, policy, position_ms, window_start_ms, destination_ms):
+    return {"kind": "warning", "elapsed_ms": elapsed_ms, "code": 8004,
+            "name": "LiveBehindWindow", "policy": policy, "position_ms": str(position_ms),
+            "window_start_ms": str(window_start_ms), "destination_ms": str(destination_ms)}
+
+
+def fails(check, *arguments):
+    try:
+        check(*arguments)
+    except live_acceptance.CheckFailed as failure:
+        return str(failure)
+    raise AssertionError("the check passed")
+
+
+class EvidenceTest(unittest.TestCase):
+    def test_reads_lines_and_skips_blank_ones(self):
+        records = live_acceptance.read_evidence('{"kind":"header"}\n\n{"kind":"live"}\n')
+        self.assertEqual([record["kind"] for record in records], ["header", "live"])
+
+    def test_a_line_that_is_not_json_fails(self):
+        message = fails(live_acceptance.read_evidence, '{"kind":"live"}\nnot json\n')
+        self.assertIn("line 2", message)
+
+    def test_samples_before_playing_are_ignored(self):
+        samples = [sample(0, start_ms=0, end_ms=2000), sample(100, trigger="playing")]
+        live_acceptance.check_window(samples)
+
+    def test_evidence_without_playing_fails(self):
+        self.assertIn("playing", fails(live_acceptance.check_window, [sample(0)]))
+
+
+class WindowTest(unittest.TestCase):
+    def test_a_window_within_one_segment_passes(self):
+        live_acceptance.check_window([sample(0, trigger="playing", start_ms=41900),
+                                      sample(1000, start_ms=38000)])
+
+    def test_a_window_more_than_one_segment_short_fails(self):
+        message = fails(live_acceptance.check_window,
+                        [sample(0, trigger="playing"), sample(1000, start_ms=42100)])
+        self.assertIn("27900 ms", message)
+
+    def test_a_run_that_ends_away_from_the_live_edge_fails(self):
+        self.assertIn("live edge", fails(live_acceptance.check_window,
+                                         [sample(0, trigger="playing", at_live_edge=False)]))
+
+    def test_a_sample_without_a_seekable_range_fails(self):
+        bare = sample(0, trigger="playing")
+        del bare["seekable_start_us"]
+        self.assertIn("no seekable range", fails(live_acceptance.check_window, [bare]))
+
+
+class SeekToLiveTest(unittest.TestCase):
+    def samples(self, live_current_ms):
+        return [sample(0, trigger="playing"),
+                sample(500, trigger="seeked", current_ms=42000),
+                sample(900, trigger="seeked", current_ms=live_current_ms)]
+
+    def test_a_seek_within_the_threshold_passes(self):
+        live_acceptance.check_seek_to_live(self.samples(64000 - 4999))
+
+    def test_a_seek_beyond_the_threshold_fails(self):
+        message = fails(live_acceptance.check_seek_to_live, self.samples(64000 - 5001))
+        self.assertIn("5001 ms", message)
+
+    def test_a_seek_from_the_window_start_that_lands_late_fails(self):
+        samples = self.samples(64000)
+        samples[1] = sample(500, trigger="seeked", current_ms=44100)
+        self.assertIn("4100 ms", fails(live_acceptance.check_seek_to_live, samples))
+
+    def test_a_missing_seek_fails(self):
+        self.assertIn("two seeked", fails(live_acceptance.check_seek_to_live,
+                                          self.samples(64000)[:2]))
+
+
+class RecoveryTest(unittest.TestCase):
+    def records(self, policy, destination_ms, landed_ms, position_ms=30000):
+        return [sample(0, trigger="playing"), sample(100, trigger="pause", paused=True),
+                warning(40100, policy, position_ms, 40000, destination_ms),
+                sample(40200, trigger="seeked", current_ms=landed_ms)]
+
+    def test_window_start_recovery_lands_one_segment_in(self):
+        live_acceptance.check_recovery(self.records("seek_to_window_start", 42000, 42000),
+                                       "seek_to_window_start")
+
+    def test_window_start_recovery_beyond_one_segment_fails(self):
+        records = self.records("seek_to_window_start", 42500, 42500)
+        self.assertIn("2500 ms", fails(live_acceptance.check_recovery, records,
+                                       "seek_to_window_start"))
+
+    def test_live_recovery_lands_at_the_live_position(self):
+        live_acceptance.check_recovery(self.records("seek_to_live", 64000, 64100),
+                                       "seek_to_live")
+
+    def test_live_recovery_away_from_the_live_position_fails(self):
+        records = self.records("seek_to_live", 60000, 60000)
+        self.assertIn("4000 ms", fails(live_acceptance.check_recovery, records, "seek_to_live"))
+
+    def test_a_seek_that_misses_the_destination_fails(self):
+        records = self.records("seek_to_window_start", 42000, 45000)
+        self.assertIn("3000 ms from its destination",
+                      fails(live_acceptance.check_recovery, records, "seek_to_window_start"))
+
+    def test_a_warning_for_another_policy_fails(self):
+        records = self.records("seek_to_live", 64000, 64000)
+        self.assertIn("policy", fails(live_acceptance.check_recovery, records,
+                                      "seek_to_window_start"))
+
+    def test_a_missing_warning_fails(self):
+        records = [record for record in self.records("seek_to_live", 64000, 64000)
+                   if record["kind"] != "warning"]
+        self.assertIn("found 0", fails(live_acceptance.check_recovery, records, "seek_to_live"))
+
+    def test_a_playhead_inside_the_window_fails(self):
+        records = self.records("seek_to_live", 64000, 64000, position_ms=41000)
+        self.assertIn("not behind", fails(live_acceptance.check_recovery, records,
+                                          "seek_to_live"))
+
+    def test_a_recovery_without_a_seek_fails(self):
+        records = self.records("seek_to_live", 64000, 64000)[:3]
+        self.assertIn("no seek", fails(live_acceptance.check_recovery, records, "seek_to_live"))
+
+    def test_the_error_policy_neither_warns_nor_seeks(self):
+        records = [sample(0, trigger="playing"), sample(100, trigger="pause", paused=True)]
+        live_acceptance.check_recovery_error(records)
+        records.append(sample(40200, trigger="seeked"))
+        self.assertIn("seeked", fails(live_acceptance.check_recovery_error, records))
+        records[-1] = warning(40100, "error", 30000, 40000, 0)
+        self.assertIn("warning", fails(live_acceptance.check_recovery_error, records))
+
+
+class HoldTest(unittest.TestCase):
+    def samples(self, join_latency_ms=6500, count=62, at_live_edge=True):
+        samples = [sample(0, trigger="playing", current_ms=70000 - join_latency_ms)]
+        samples += [sample(1000 * index, current_ms=63500, at_live_edge=at_live_edge)
+                    for index in range(1, count)]
+        return samples
+
+    def test_a_join_at_the_hold_back_that_stays_live_passes(self):
+        live_acceptance.check_hold(self.samples(), 6000)
+
+    def test_a_join_far_from_the_hold_back_fails(self):
+        self.assertIn("join latency", fails(live_acceptance.check_hold,
+                                            self.samples(join_latency_ms=8500), 6000))
+
+    def test_a_target_that_is_not_the_hold_back_fails(self):
+        self.assertIn("target latency", fails(live_acceptance.check_hold, self.samples(), 9000))
+
+    def test_a_short_run_fails(self):
+        self.assertIn("59000 ms", fails(live_acceptance.check_hold, self.samples(count=60), 6000))
+
+    def test_leaving_the_live_edge_fails(self):
+        self.assertIn("left the live edge",
+                      fails(live_acceptance.check_hold, self.samples(at_live_edge=False), 6000))
+
+
+def event(name, current_ms=0):
+    return {"kind": "media_event", "event": name, "current_time_us": current_ms * 1000}
+
+
+def rtmp_records(frames=150, stall_after_playing=False, played_ms=9000, audio=True):
+    records = [event("loadstart"), event("waiting"), event("playing")]
+    if stall_after_playing:
+        records.append(event("waiting", 500))
+    records += [{"kind": "video_presented"} for _ in range(frames)]
+    if audio:
+        records.append({"kind": "audio_rendered"})
+    records.append(event("timeupdate", played_ms))
+    return records
+
+
+class RtmpTest(unittest.TestCase):
+    def test_a_stream_that_plays_without_stalling_passes(self):
+        live_acceptance.check_rtmp_play(rtmp_records())
+
+    def test_the_wait_before_playing_is_not_a_stall(self):
+        live_acceptance.check_rtmp_play(rtmp_records(frames=100))
+
+    def test_a_stream_that_never_plays_fails(self):
+        self.assertIn("playing", fails(live_acceptance.check_rtmp_play, [event("waiting")]))
+
+    def test_a_stall_after_playing_fails(self):
+        self.assertIn("stalled",
+                      fails(live_acceptance.check_rtmp_play,
+                            rtmp_records(stall_after_playing=True)))
+
+    def test_a_short_playhead_fails(self):
+        self.assertIn("4000 ms",
+                      fails(live_acceptance.check_rtmp_play, rtmp_records(played_ms=4000)))
+
+    def test_missing_timeupdate_fails(self):
+        records = [event("playing")]
+        self.assertIn("timeupdate", fails(live_acceptance.check_rtmp_play, records))
+
+    def test_too_few_frames_fails(self):
+        self.assertIn("99 frames",
+                      fails(live_acceptance.check_rtmp_play, rtmp_records(frames=99)))
+
+    def test_silence_fails(self):
+        self.assertIn("audio", fails(live_acceptance.check_rtmp_play,
+                                     rtmp_records(audio=False)))
+
+
+class CaseTest(unittest.TestCase):
+    def test_cases_cover_the_acceptance_scenarios(self):
+        names = [case.name for case in live_acceptance.cases()]
+        self.assertEqual(names, [
+            "dash-join-auto", "dash-join-manifest", "dash-join-http_date", "dash-join-device",
+            "dash-seek", "dash-pause-seek_to_window_start", "dash-pause-seek_to_live",
+            "dash-pause-error", "hls-hold", "rtmp-play"])
+
+    def test_the_pause_outlasts_the_window(self):
+        case = next(case for case in live_acceptance.cases() if case.name == "dash-pause-error")
+        pause = next(step for step in case.steps if step["do"] == "play" and "after" in step)
+        self.assertGreater(pause["after"]["ms"], live_acceptance.WINDOW_MS)
+
+    def test_the_command_sets_each_setting(self):
+        case = next(case for case in live_acceptance.cases()
+                    if case.name == "dash-pause-seek_to_live")
+        arguments = live_acceptance.command("lux-cli", case, "s.json", "e.jsonl")
+        self.assertEqual(arguments[:6], ["lux-cli", "--headless", "--scenario", "s.json",
+                                         "--evidence", "e.jsonl"])
+        self.assertEqual(arguments[6:8], ["--set", "live.behind_window.recovery=seek_to_live"])
+        self.assertEqual(arguments[-1], live_acceptance.DASH_URL)
+
+    def test_the_rtmp_case_plays_the_rtmp_url(self):
+        case = next(case for case in live_acceptance.cases(rtmp_url="rtmp://host/app")
+                    if case.name == "rtmp-play")
+        arguments = live_acceptance.command("lux-cli", case, "s.json", "e.jsonl")
+        self.assertEqual(arguments[-1], "rtmp://host/app")
+
+    def test_the_scenario_text_is_schema_one(self):
+        case = live_acceptance.cases()[0]
+        self.assertEqual(json.loads(live_acceptance.scenario_text(case))["schema"], 1)
+
+
+class RunTest(unittest.TestCase):
+    def fake(self, directory, records, exit_code=0):
+        path = pathlib.Path(directory) / "fake-lux-cli"
+        lines = "\n".join(json.dumps(record) for record in records)
+        path.write_text(
+            f"#!{sys.executable}\n"
+            "import sys\n"
+            "evidence = sys.argv[sys.argv.index('--evidence') + 1]\n"
+            f"open(evidence, 'w').write({lines!r} + '\\n')\n"
+            f"sys.exit({exit_code})\n", encoding="utf-8")
+        path.chmod(path.stat().st_mode | stat.S_IXUSR)
+        return str(path)
+
+    def test_a_run_writes_a_report_and_passes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            fake = self.fake(directory, [{"kind": "header"}, sample(0, trigger="playing")])
+            output = pathlib.Path(directory) / "out"
+            status = live_acceptance.main([fake, str(output), "--only", "dash-join-auto"])
+            self.assertEqual(status, 0)
+            report = json.loads((output / "report.json").read_text(encoding="utf-8"))
+            self.assertEqual(report, [{"case": "dash-join-auto", "passed": True, "exit": 0}])
+            self.assertTrue((output / "dash-join-auto" / "scenario.json").exists())
+
+    def test_a_wrong_exit_fails_the_run(self):
+        with tempfile.TemporaryDirectory() as directory:
+            fake = self.fake(directory, [sample(0, trigger="playing")], exit_code=12)
+            output = pathlib.Path(directory) / "out"
+            status = live_acceptance.main([fake, str(output), "--only", "dash-join-device"])
+            self.assertEqual(status, 1)
+            report = json.loads((output / "report.json").read_text(encoding="utf-8"))
+            self.assertIn("exited 12", report[0]["reason"])
+
+    def test_an_unknown_case_is_a_usage_error(self):
+        with tempfile.TemporaryDirectory() as directory:
+            self.assertEqual(live_acceptance.main(["lux-cli", directory, "--only", "none"]), 2)
+
+    def test_the_tool_runs_as_a_script(self):
+        script = pathlib.Path(live_acceptance.__file__)
+        result = subprocess.run([sys.executable, str(script), "--help"], capture_output=True,
+                                text=True, check=False)
+        self.assertEqual(result.returncode, 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

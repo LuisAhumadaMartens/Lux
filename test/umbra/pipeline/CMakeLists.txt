@@ -10,21 +10,25 @@ add_executable(umbra_pipeline_unittests
   adaptation_limits_test.cc
   buffer_manager_test.cc
   dash_index_resolver_test.cc
+  elementary_stream_source_test.cc
   delivery_accounting_test.cc
   hls_index_resolver_test.cc
   live_latency_controller_test.cc
+  producer_clock_test.cc
   live_timeline_test.cc
   adaptive_source_link_test.cc
   adaptive_source_test.cc
   memory_profile_test.cc
   event_queue_test.cc
   output_conditions_tracker_test.cc
+  playback_path_test.cc
   playback_state_machine_test.cc
   playback_state_test.cc
   progressive_source_test.cc
   sample_store_splice_test.cc
   sample_store_test.cc
   track_switch_test.cc
+  url_player_emulation_test.cc
   "${PROJECT_SOURCE_DIR}/test/umbra/demux/mkv_builder.cc"
   "${PROJECT_SOURCE_DIR}/test/umbra/demux/mp4_builder.cc"
   "${PROJECT_SOURCE_DIR}/test/umbra/demux/ts_builder.cc"

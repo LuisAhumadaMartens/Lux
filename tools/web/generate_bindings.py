@@ -15,12 +15,100 @@ export type LuxStatus = 0 | 1 | 2 | 3 | 4 | 5;
 export type LuxTextTrackKind = 0 | 1 | 2 | 3 | 4;
 export type LuxTextTrackMode = 0 | 1 | 2;
 export type LuxPreload = 0 | 1 | 2;
+export type LuxAudioTrackKind = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+export type LuxVideoTrackKind = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
+export type LuxAssCuePlacement = 0 | 1 | 2;
 
 export interface LuxTextCue {
   readonly id: bigint;
   readonly startTime: number;
   readonly endTime: number;
   readonly text: string;
+}
+
+export interface LuxStyledRun {
+  readonly text: string;
+  readonly voice: string;
+  readonly language: string;
+  readonly classes: readonly string[];
+  readonly timestamp: number;
+  readonly hasTimestamp: boolean;
+  readonly bold: boolean;
+  readonly italic: boolean;
+  readonly underline: boolean;
+  readonly fontFamily: string;
+  readonly fontSize: number;
+  readonly foregroundArgb: number;
+  readonly hasForegroundColor: boolean;
+  readonly backgroundArgb: number;
+  readonly hasBackgroundColor: boolean;
+  readonly color: string;
+}
+
+export interface LuxStyledCue {
+  readonly id: bigint;
+  readonly startTime: number;
+  readonly endTime: number;
+  readonly runs: readonly LuxStyledRun[];
+  readonly region: string;
+  readonly line: number;
+  readonly position: number;
+  readonly size: number;
+  readonly alignment: string;
+  readonly positionAlignment: string;
+  readonly lineAlignment: string;
+  readonly snapToLines: boolean;
+  readonly lineAuto: boolean;
+  readonly fadeInSeconds: number;
+  readonly fadeOutSeconds: number;
+  readonly vertical: boolean;
+  readonly sizeIsRegionExtent: boolean;
+  readonly rightToLeft: boolean;
+  readonly rubyAnnotation: string;
+  readonly assPlacement: LuxAssCuePlacement;
+  readonly assScriptHeight: number;
+  readonly constrainSizeToAnchor: boolean;
+}
+
+export type LuxStyledRunInit = Partial<LuxStyledRun>;
+
+export type LuxStyledCueInit = Partial<Omit<LuxStyledCue, "startTime" | "endTime" | "runs">> & {
+  readonly startTime: number;
+  readonly endTime: number;
+  readonly runs?: readonly LuxStyledRunInit[];
+};
+
+export interface LuxBitmapCueInit {
+  readonly id?: bigint;
+  readonly startTime: number;
+  readonly endTime: number;
+  readonly rgba: Uint8Array | Uint8ClampedArray;
+  readonly width: number;
+  readonly height: number;
+  readonly hasRegion?: boolean;
+  readonly regionXPercent?: number;
+  readonly regionYPercent?: number;
+  readonly regionWidthPercent?: number;
+  readonly regionHeightPercent?: number;
+}
+
+export interface LuxAudioTrack {
+  readonly id: string;
+  readonly kind: LuxAudioTrackKind;
+  readonly label: string;
+  readonly language: string;
+  readonly enabled: boolean;
+}
+
+export interface LuxVideoTrack {
+  readonly id: string;
+  readonly kind: LuxVideoTrackKind;
+  readonly label: string;
+  readonly language: string;
+  readonly selected: boolean;
+  readonly height: number;
+  readonly bitrateBps: number;
+  readonly codec: string;
 }
 
 export interface LuxTimeRange {
@@ -52,6 +140,7 @@ export interface LuxEventData<T extends string = string> {
   readonly currentTime: number;
   readonly duration: number;
   readonly error?: LuxMediaError;
+  readonly trackId?: string;
 }
 
 export interface LuxErrorDetail {
@@ -156,6 +245,18 @@ export interface LuxModule {
   readonly _lux_text_track_get_language: (track: bigint, language: number, size: number) => number;
   readonly _lux_text_track_active_cue_count: (track: bigint, count: number) => number;
   readonly _lux_text_track_active_cue_at: (track: bigint, index: number, cue: number, text: number, size: number) => number;
+  readonly _lux_text_track_cue_count: (track: bigint, count: number) => number;
+  readonly _lux_text_track_cue_at: (track: bigint, index: number, cue: number, runs: number, runCapacity: number, data: number, dataSize: number) => number;
+  readonly _lux_text_track_add_cue: (track: bigint, cue: number, runs: number, data: number, dataSize: number, id: number, added: number) => number;
+  readonly _lux_text_track_add_bitmap_cue: (track: bigint, cue: number, rgba: number, rgbaSize: number, id: number, added: number) => number;
+  readonly _lux_text_track_remove_cue: (track: bigint, id: bigint) => number;
+  readonly _lux_player_audio_track_count: (handle: bigint, count: number) => number;
+  readonly _lux_player_audio_track_at: (handle: bigint, index: number, track: number, strings: number, stringsSize: number) => number;
+  readonly _lux_player_select_audio_track: (handle: bigint, id: number, idSize: number, selected: number) => number;
+  readonly _lux_player_video_track_count: (handle: bigint, count: number) => number;
+  readonly _lux_player_video_track_at: (handle: bigint, index: number, track: number, strings: number, stringsSize: number) => number;
+  readonly _lux_player_select_video_track: (handle: bigint, id: number, idSize: number, selected: number) => number;
+  readonly _lux_player_clear_video_track_selection: (handle: bigint, cleared: number) => number;
   readonly _lux_ui_create?: (player: bigint, config: number, ui: number) => number;
   readonly _lux_ui_destroy?: (ui: bigint) => number;
   readonly _lux_ui_dispatch?: (ui: bigint, intent: number) => number;
@@ -207,6 +308,11 @@ export class LuxTextTrack {
   readonly language: string;
   readonly activeCues: readonly LuxTextCue[];
   getActiveCues(): readonly LuxTextCue[];
+  readonly cues: readonly LuxStyledCue[];
+  getCues(): readonly LuxStyledCue[];
+  addCue(cue: LuxStyledCueInit): bigint | null;
+  addBitmapCue(cue: LuxBitmapCueInit): bigint | null;
+  removeCue(id: bigint): void;
 }
 
 """

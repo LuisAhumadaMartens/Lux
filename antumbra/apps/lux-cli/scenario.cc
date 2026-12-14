@@ -435,7 +435,11 @@ class StepReader {
     if (name == "seek") {
       step->action = ScenarioAction::kSeek;
       return ReadInteger("target_us", kMaxMicroseconds, &step->target_us) &&
-             ReadMode(step);
+             ReadMode(step) && ReadOrigin(step);
+    }
+    if (name == "seek_to_live") {
+      step->action = ScenarioAction::kSeekToLive;
+      return true;
     }
     if (name == "rate") {
       step->action = ScenarioAction::kRate;
@@ -488,6 +492,24 @@ class StepReader {
       return true;
     }
     return Fail(R"(has an unknown seek mode; use "accurate" or "fast")");
+  }
+
+  bool ReadOrigin(ScenarioStep* step) {
+    const Json* origin = Find(*object_, "from");
+    if (origin == nullptr) {
+      return true;
+    }
+    const auto* text = std::get_if<std::string>(&origin->value);
+    if (text != nullptr && *text == "zero") {
+      step->from_seekable_start = false;
+      return true;
+    }
+    if (text != nullptr && *text == "seekable_start") {
+      step->from_seekable_start = true;
+      return true;
+    }
+    return Fail(
+        R"(has an unknown seek origin; use "zero" or "seekable_start")");
   }
 
   bool ReadRate(ScenarioStep* step) {
@@ -562,6 +584,7 @@ class StepReader {
       }
       const bool applies = (name == "target_us" && action == "seek") ||
                            (name == "mode" && action == "seek") ||
+                           (name == "from" && action == "seek") ||
                            (name == "rate" && action == "rate") ||
                            (name == "index" && (action == "select_audio" ||
                                                 action == "select_quality"));
@@ -569,7 +592,7 @@ class StepReader {
         continue;
       }
       const bool known = name == "target_us" || name == "mode" ||
-                         name == "rate" || name == "index";
+                         name == "from" || name == "rate" || name == "index";
       if (known) {
         return Fail("has the field " + Quote(name) +
                     ", which does not apply to " + Quote(action));
@@ -622,6 +645,8 @@ std::string_view ScenarioActionName(ScenarioAction action) {
       return "pause";
     case ScenarioAction::kSeek:
       return "seek";
+    case ScenarioAction::kSeekToLive:
+      return "seek_to_live";
     case ScenarioAction::kRate:
       return "rate";
     case ScenarioAction::kSelectAudio:

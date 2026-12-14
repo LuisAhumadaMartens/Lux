@@ -392,6 +392,42 @@
       ],
       "upstream": "https://github.com/adah1972/libunibreak",
       "version": "7.0"
+    },
+    {
+      "baseline": "9a5dfef5d1a0438a7d24856a85bd60f309d355e9",
+      "copyright_contains": [
+        "Mozilla Public License Version 2.0",
+        "The Board of Trustees of the University of Illinois",
+        "Aladdin Enterprises",
+        "This is free and unencumbered software released into the public domain."
+      ],
+      "expected_manifest_license": "MPL-2.0 AND BSD-3-Clause AND Zlib AND Unlicense",
+      "evidence": [
+        "The pinned vcpkg port manifest declares MPL-2.0 AND BSD-3-Clause AND Zlib AND Unlicense for libsrt 1.5.7 and fetches Haivision/srt tag v1.5.7 by SHA-512.",
+        "The installed copyright concatenates the upstream LICENSE (MPL-2.0), srtcore/udt.h (BSD-3-Clause, University of Illinois), srtcore/md5.h (Zlib, Aladdin Enterprises) and srtcore/atomic.h (Unlicense public-domain dedication).",
+        "The pinned port's patches (fix-static.patch, pkgconfig.diff, fix-tool.patch) change only the top-level CMakeLists.txt, so no MPL-2.0 covered source file is modified; the port builds with ENABLE_CXX11, without apps, bonding or unit tests, against the vcpkg OpenSSL.",
+        "ADR-0014 and ADR-0027 select libsrt for srt:// under MPL-2.0 conditions: covered files unmodified and notices kept."
+      ],
+      "expression": "MPL-2.0 AND BSD-3-Clause AND Zlib AND Unlicense",
+      "expression_present": true,
+      "linkage": "static",
+      "owner_features": [
+        "desktop"
+      ],
+      "port": "libsrt",
+      "port_features": [],
+      "resolved_expression": "MPL-2.0 AND BSD-3-Clause AND Zlib",
+      "review": "ADR-0014 version-specific review for the desktop SRT source (#230); acceptance recorded by merging this issue.",
+      "roles": [
+        "target"
+      ],
+      "selected_terms": "MPL-2.0 AND BSD-3-Clause AND Zlib; ship libsrt's MPL-2.0 source files unmodified and keep the MPL-2.0, University of Illinois BSD-3-Clause and Aladdin Zlib notices; the Unlicense term covers only srtcore/atomic.h, a public-domain dedication with no conditions",
+      "triplets": [
+        "arm64-osx",
+        "x64-linux"
+      ],
+      "upstream": "https://github.com/Haivision/srt",
+      "version": "1.5.7"
     }
   ],
   "or_choices": [

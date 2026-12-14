@@ -1,9 +1,13 @@
 import type {
+  LuxAudioTrack,
   LuxEventData,
   LuxPlayer,
   LuxPlayerEventMap,
   LuxSettingKey,
-  LuxSettingValues
+  LuxSettingValues,
+  LuxStyledCue,
+  LuxTextTrack,
+  LuxVideoTrack
 } from "../../../web/lux.d.ts";
 import { SettingsModel, renderSettingsPanel } from "../../../web/settings_panel.mjs";
 import type { LuxSettingDescriptor } from "../../../web/settings_panel.mjs";
@@ -36,6 +40,44 @@ player.addEventListener("timeupdate", (event) => {
 player.addEventListener("error", { handleEvent(event) { void event.detail.error; } });
 player.addEventListener("ended", () => undefined, { once: true });
 player.removeEventListener("ended", () => undefined);
+
+player.addEventListener("audiotrackadd", (event) => {
+  const trackId: string | undefined = event.detail.trackId;
+  void trackId;
+});
+player.addEventListener("texttrackschange", (event) => { void event.detail.sequence; });
+const audioTracks: readonly LuxAudioTrack[] = player.audioTracks;
+const videoTracks: readonly LuxVideoTrack[] = player.getVideoTracks();
+const firstAudioKind: 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | undefined = audioTracks[0]?.kind;
+const firstBitrate: number | undefined = videoTracks[0]?.bitrateBps;
+void firstAudioKind;
+void firstBitrate;
+const audioSelected: boolean = player.selectAudioTrack("audio-en");
+const videoSelected: boolean = player.selectVideoTrack("video-high");
+const selectionCleared: boolean = player.clearVideoTrackSelection();
+void audioSelected;
+void videoSelected;
+void selectionCleared;
+
+declare const textTrack: LuxTextTrack;
+const assignedCueId: bigint | null = textTrack.addCue({ startTime: 0, endTime: 1, runs: [{ text: "Hello", bold: true }] });
+const chosenCueId: bigint | null = textTrack.addCue({ id: 7n, startTime: 0, endTime: 1, alignment: "start", lineAuto: false });
+const storedCues: readonly LuxStyledCue[] = textTrack.cues;
+for (const cue of textTrack.getCues()) {
+  const copied: bigint | null = textTrack.addCue(cue);
+  const firstClass: string | undefined = cue.runs[0]?.classes[0];
+  void copied;
+  void firstClass;
+}
+const bitmapCueId: bigint | null = textTrack.addBitmapCue({
+  startTime: 0, endTime: 1, rgba: new Uint8ClampedArray(4), width: 1, height: 1, hasRegion: true, regionXPercent: 10
+});
+if (assignedCueId !== null) {
+  textTrack.removeCue(assignedCueId);
+}
+void chosenCueId;
+void storedCues;
+void bitmapCueId;
 
 player.setSetting("abr.max_height", 720);
 player.setSetting("abr.cap_to_viewport", false);

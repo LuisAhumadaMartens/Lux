@@ -11,6 +11,7 @@
 #include "lux/cli/scenario.h"
 #include "scenario_runner.h"
 #include "umbra/base/error_detail.h"
+#include "umbra/player/time_ranges.h"
 #include "umbra/player/tracks.h"
 
 namespace lux::cli {
@@ -35,6 +36,7 @@ struct FakePlayer {
   std::vector<umbra::player::AudioTrack> audio;
   std::vector<umbra::player::VideoTrack> video;
   std::function<void()> on_dispatch;
+  std::vector<umbra::player::TimeRange> seekable_ranges;
 
   [[nodiscard]] bool ended() const { return is_ended; }
   [[nodiscard]] std::optional<FakeError> error() const {
@@ -57,6 +59,13 @@ struct FakePlayer {
   }
   bool FastSeek(double seconds) {
     calls.push_back("fast " + std::to_string(seconds));
+    return accept;
+  }
+  [[nodiscard]] umbra::player::TimeRanges seekable() const {
+    return umbra::player::TimeRanges(seekable_ranges);
+  }
+  bool SeekToLive() {
+    calls.emplace_back("live");
     return accept;
   }
   bool set_playback_rate(double rate) {
@@ -223,6 +232,44 @@ TEST(ScenarioRunnerTest, SeeksAccuratelyOrFast) {
   EXPECT_EQ(harness.player.calls,
             (std::vector<std::string>{"seek 5.000000", "fast 1.500000",
                                       "seek 0.250000"}));
+}
+
+TEST(ScenarioRunnerTest, SeeksFromTheStartOfTheSeekableRange) {
+  Harness harness(
+      R"({"do":"seek","target_us":2000000,"from":"seekable_start"},)"
+      R"({"do":"seek","target_us":1000000,"from":"zero"})");
+  harness.player.seekable_ranges = {{.start = 100.0, .end = 130.0}};
+  harness.runner.Advance(harness.player);
+  EXPECT_EQ(harness.player.calls,
+            (std::vector<std::string>{"seek " + std::to_string(102.0),
+                                      "seek " + std::to_string(1.0)}));
+}
+
+TEST(ScenarioRunnerTest, ASeekFromTheSeekableStartNeedsASeekableRange) {
+  Harness harness(
+      R"({"do":"seek","target_us":0,"from":"seekable_start"},{"do":"play"})");
+  harness.runner.Advance(harness.player);
+  EXPECT_TRUE(harness.runner.Failed());
+  EXPECT_EQ(harness.errors.str(),
+            "scenario step 1 (seek): there is no seekable range\n");
+}
+
+TEST(ScenarioRunnerTest, SeeksToLive) {
+  Harness harness(R"({"do":"pause"},{"after":{"ms":500},"do":"seek_to_live"})");
+  harness.runner.Advance(harness.player);
+  harness.now = microseconds(milliseconds(500));
+  harness.runner.Advance(harness.player);
+  EXPECT_EQ(harness.player.calls, (std::vector<std::string>{"pause", "live"}));
+  EXPECT_TRUE(harness.runner.Finished());
+}
+
+TEST(ScenarioRunnerTest, ASeekToLiveOnAPresentationThatIsNotLiveFails) {
+  Harness harness(R"({"do":"seek_to_live"},{"do":"play"})");
+  harness.player.accept = false;
+  harness.runner.Advance(harness.player);
+  EXPECT_TRUE(harness.runner.Failed());
+  EXPECT_EQ(harness.errors.str(),
+            "scenario step 1 (seek_to_live): the presentation is not live\n");
 }
 
 TEST(ScenarioRunnerTest, ChangesTheRate) {

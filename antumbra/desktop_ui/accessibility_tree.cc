@@ -1,0 +1,356 @@
+#include "lux/desktop_ui/accessibility_tree.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "lux/desktop_ui/geometry.h"
+#include "lux/desktop_ui/layout.h"
+#include "lux/desktop_ui/strings.h"
+#include "umbra/ui/input.h"
+#include "umbra/ui/state.h"
+#include "umbra/ui/types.h"
+#include "umbra/ui/view_model.h"
+
+namespace lux::desktop_ui {
+namespace {
+
+using umbra::ui::ControlId;
+using umbra::ui::ControlKind;
+using umbra::ui::ControlView;
+using umbra::ui::MenuItemKind;
+using umbra::ui::MenuNode;
+
+constexpr auto ActionBits(AccessibleAction action) {
+  return static_cast<std::uint8_t>(action);
+}
+
+std::uint32_t ControlNodeId(ControlId id) {
+  return kAccessibleControlBase + static_cast<std::uint32_t>(id);
+}
+
+std::optional<ControlId> ControlOf(std::uint32_t id) {
+  if (id < kAccessibleControlBase || id >= kAccessibleMenuHeaderId) {
+    return std::nullopt;
+  }
+  return static_cast<ControlId>(id - kAccessibleControlBase);
+}
+
+AccessibleRole RoleOf(const ControlView& control) {
+  switch (control.kind) {
+    case ControlKind::kToggleButton:
+      return AccessibleRole::kToggleButton;
+    case ControlKind::kSlider:
+      return AccessibleRole::kSlider;
+    case ControlKind::kMenuButton:
+      return AccessibleRole::kMenuButton;
+    case ControlKind::kButton:
+    case ControlKind::kCustom:
+      break;
+  }
+  return control.pressed.has_value() ? AccessibleRole::kToggleButton
+                                     : AccessibleRole::kButton;
+}
+
+std::string Joined(const std::vector<TextBlock>& lines) {
+  std::string text;
+  for (const TextBlock& line : lines) {
+    if (line.text.empty()) {
+      continue;
+    }
+    if (!text.empty()) {
+      text += ' ';
+    }
+    text += line.text;
+  }
+  return text;
+}
+
+const MenuNode* MenuLevel(const umbra::ui::MenuSection& menu) {
+  if (!menu.open || menu.root == nullptr) {
+    return nullptr;
+  }
+  const MenuNode* node = menu.root.get();
+  for (const std::uint32_t index : menu.path) {
+    if (index >= node->children.size()) {
+      return nullptr;
+    }
+    node = &node->children[index];
+  }
+  return node->children.empty() ? nullptr : node;
+}
+
+AccessibleNode ControlNode(const ControlView& control, const Layout& layout,
+                           const StringCatalogue& catalogue, bool hidden) {
+  AccessibleNode node;
+  node.id = ControlNodeId(control.id);
+  node.role = RoleOf(control);
+  node.name = control.label_key.empty()
+                  ? control.name
+                  : catalogue.Resolve(control.label_key, {});
+  if (control.value_text.has_value()) {
+    node.value_text =
+        catalogue.Resolve(control.value_text->key, control.value_text->args);
+  }
+  node.enabled = control.enabled;
+  node.focusable = control.focusable;
+  node.pressed = control.pressed;
+  node.expanded = control.expanded;
+  const auto placed =
+      std::ranges::find(layout.controls, control.id, &ControlLayout::id);
+  if (placed != layout.controls.end()) {
+    node.bounds = placed->hit;
+  }
+  node.offscreen = hidden || placed == layout.controls.end();
+  if (control.focusable) {
+    node.actions |= ActionBits(AccessibleAction::kFocus);
+  }
+  if (!control.enabled) {
+    return node;
+  }
+  if (node.role == AccessibleRole::kSlider) {
+    node.value_min = control.value_min;
+    node.value_max = control.value_max;
+    node.value_now = control.value_now;
+    node.actions |= ActionBits(AccessibleAction::kIncrement) |
+                    ActionBits(AccessibleAction::kDecrement) |
+                    ActionBits(AccessibleAction::kSetValue);
+  } else {
+    node.actions |= ActionBits(AccessibleAction::kPress);
+  }
+  return node;
+}
+
+void AddMenu(const umbra::ui::MenuSection& menu, const Layout& layout,
+             const StringCatalogue& catalogue, AccessibilityTree& tree) {
+  const MenuNode* level = MenuLevel(menu);
+  if (level == nullptr || !layout.menu.has_value()) {
+    return;
+  }
+  AccessibleNode container;
+  container.id = kAccessibleMenuId;
+  container.role = AccessibleRole::kMenu;
+  container.bounds = layout.menu->panel;
+  container.name = catalogue.Resolve("control.settings", {});
+  const auto set_size = static_cast<std::uint32_t>(level->children.size());
+  std::vector<AccessibleNode> rows;
+  for (const MenuRowLayout& row : layout.menu->rows) {
+    AccessibleNode node;
+    node.bounds = row.hit;
+    node.name = row.label.text;
+    node.focusable = true;
+    node.focused = row.highlighted;
+    node.actions = ActionBits(AccessibleAction::kPress);
+    if (row.header) {
+      container.name = row.label.text;
+      node.id = kAccessibleMenuHeaderId;
+      node.role = AccessibleRole::kMenuItem;
+      node.expanded = true;
+    } else {
+      if (row.item < 0 ||
+          static_cast<std::size_t>(row.item) >= level->children.size()) {
+        continue;
+      }
+      const auto index = static_cast<std::uint32_t>(row.item);
+      const MenuNode& item = level->children[index];
+      node.id = kAccessibleMenuItemBase + index;
+      node.position = index + 1;
+      node.set_size = set_size;
+      if (row.value.has_value()) {
+        node.value_text = row.value->text;
+      }
+      switch (item.kind) {
+        case MenuItemKind::kSubmenu:
+          node.role = AccessibleRole::kMenuItem;
+          node.expanded = false;
+          break;
+        case MenuItemKind::kChoice:
+          node.role = AccessibleRole::kMenuItemRadio;
+          node.checked = item.selected;
+          break;
+        case MenuItemKind::kToggle:
+          node.role = AccessibleRole::kMenuItemCheckbox;
+          node.checked = item.selected;
+          break;
+      }
+    }
+    if (node.focused) {
+      tree.focus = node.id;
+    }
+    container.children.push_back(node.id);
+    rows.push_back(std::move(node));
+  }
+  tree.nodes.front().children.push_back(container.id);
+  tree.nodes.push_back(std::move(container));
+  for (AccessibleNode& row : rows) {
+    tree.nodes.push_back(std::move(row));
+  }
+}
+
+const AccessibleNode* Pressable(const AccessibilityTree& tree, std::uint32_t id,
+                                AccessibleAction action) {
+  const AccessibleNode* node = tree.Find(id);
+  if (node == nullptr || !node->enabled || !node->Supports(action)) {
+    return nullptr;
+  }
+  return node;
+}
+
+}
+
+const AccessibleNode* AccessibilityTree::Find(std::uint32_t id) const {
+  const auto found = std::ranges::find(nodes, id, &AccessibleNode::id);
+  return found == nodes.end() ? nullptr : &*found;
+}
+
+AccessibilityTree BuildAccessibilityTree(const AccessibilityInput& input) {
+  AccessibilityTree tree;
+  const umbra::ui::ViewModel& view_model = *input.view_model;
+  const Layout& layout = *input.layout;
+  const StringCatalogue& catalogue = *input.catalogue;
+  const umbra::ui::ModesSection& modes = view_model.modes;
+
+  AccessibleNode root;
+  root.id = kAccessibleRootId;
+  root.role = AccessibleRole::kGroup;
+  root.bounds = Rect{0, 0, layout.viewport.width, layout.viewport.height};
+  root.busy = modes.spinner;
+  tree.nodes.push_back(std::move(root));
+
+  if (modes.error.has_value()) {
+    AccessibleNode error;
+    error.id = kAccessibleErrorId;
+    error.role = AccessibleRole::kAlert;
+    if (layout.error.has_value()) {
+      error.name = Joined(layout.error->title);
+      error.description = Joined(layout.error->message);
+      error.bounds = layout.error->panel;
+    } else {
+      error.name = catalogue.Resolve("error.title", {});
+    }
+    tree.nodes.front().children.push_back(error.id);
+    tree.nodes.push_back(std::move(error));
+  }
+
+  if (modes.ad_active &&
+      (layout.ad_position.has_value() || layout.ad_countdown.has_value())) {
+    AccessibleNode status;
+    status.id = kAccessibleAdStatusId;
+    status.role = AccessibleRole::kStatus;
+    if (layout.ad_position.has_value()) {
+      status.name = layout.ad_position->text;
+    }
+    if (layout.ad_countdown.has_value()) {
+      status.value_text = layout.ad_countdown->text;
+    }
+    tree.nodes.front().children.push_back(status.id);
+    tree.nodes.push_back(std::move(status));
+  }
+
+  const bool hidden = !modes.chrome_visible;
+  const std::optional<ControlId> target = view_model.focus.target;
+  for (const ControlView& control : view_model.controls.controls) {
+    if (!control.visible) {
+      continue;
+    }
+    AccessibleNode node = ControlNode(control, layout, catalogue, hidden);
+    if (target.has_value() && *target == control.id && node.focusable) {
+      node.focused = true;
+      tree.focus = node.id;
+    }
+    tree.nodes.front().children.push_back(node.id);
+    tree.nodes.push_back(std::move(node));
+  }
+
+  AddMenu(view_model.menu, layout, catalogue, tree);
+  if (tree.focus.has_value()) {
+    for (AccessibleNode& node : tree.nodes) {
+      node.focused = node.id == *tree.focus;
+    }
+  }
+
+  for (const umbra::ui::Announcement& announcement :
+       view_model.announcements.queue) {
+    if (announcement.sequence <= input.announced_through) {
+      continue;
+    }
+    tree.announcements.push_back(AccessibleAnnouncement{
+        .sequence = announcement.sequence,
+        .text = catalogue.Resolve(announcement.key, announcement.args),
+        .politeness = announcement.politeness});
+  }
+  return tree;
+}
+
+std::optional<umbra::ui::Intent> IntentForAction(const AccessibilityTree& tree,
+                                                 std::uint32_t id,
+                                                 AccessibleAction action) {
+  const AccessibleNode* node = Pressable(tree, id, action);
+  if (node == nullptr) {
+    return std::nullopt;
+  }
+  if (id == kAccessibleMenuHeaderId) {
+    return action == AccessibleAction::kPress
+               ? std::optional<umbra::ui::Intent>(umbra::ui::MenuBack{})
+               : std::nullopt;
+  }
+  if (id >= kAccessibleMenuItemBase) {
+    if (action != AccessibleAction::kPress) {
+      return std::nullopt;
+    }
+    return umbra::ui::Intent{
+        umbra::ui::MenuPick{.index = id - kAccessibleMenuItemBase}};
+  }
+  const std::optional<ControlId> control = ControlOf(id);
+  if (!control.has_value()) {
+    return std::nullopt;
+  }
+  const int steps = action == AccessibleAction::kIncrement ? 1 : -1;
+  switch (action) {
+    case AccessibleAction::kFocus:
+      return umbra::ui::Intent{umbra::ui::FocusControl{.id = *control}};
+    case AccessibleAction::kPress:
+      return umbra::ui::Intent{umbra::ui::Activate{.id = *control}};
+    case AccessibleAction::kIncrement:
+    case AccessibleAction::kDecrement:
+      if (*control == ControlId::kSeekBar) {
+        return umbra::ui::Intent{umbra::ui::SeekSteps{.steps = steps}};
+      }
+      if (*control == ControlId::kVolume) {
+        return umbra::ui::Intent{umbra::ui::VolumeSteps{.steps = steps}};
+      }
+      return std::nullopt;
+    case AccessibleAction::kSetValue:
+      return std::nullopt;
+  }
+  return std::nullopt;
+}
+
+std::optional<umbra::ui::Intent> IntentForValue(const AccessibilityTree& tree,
+                                                std::uint32_t id,
+                                                double value) {
+  const AccessibleNode* node = Pressable(tree, id, AccessibleAction::kSetValue);
+  if (node == nullptr || !node->value_min.has_value() ||
+      !node->value_max.has_value() || *node->value_max <= *node->value_min ||
+      std::isnan(value)) {
+    return std::nullopt;
+  }
+  const double fraction = std::clamp(
+      (value - *node->value_min) / (*node->value_max - *node->value_min), 0.0,
+      1.0);
+  const std::optional<ControlId> control = ControlOf(id);
+  if (control == ControlId::kSeekBar) {
+    return umbra::ui::Intent{umbra::ui::SeekToFraction{.fraction = fraction}};
+  }
+  if (control == ControlId::kVolume) {
+    return umbra::ui::Intent{umbra::ui::SetVolume{.volume = fraction}};
+  }
+  return std::nullopt;
+}
+
+}

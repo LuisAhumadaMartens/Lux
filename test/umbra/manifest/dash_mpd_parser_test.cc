@@ -34,6 +34,7 @@ namespace umbra::manifest {
 namespace {
 
 using ::testing::ElementsAre;
+using ::testing::IsEmpty;
 
 std::string ReadFixture(std::string_view name) {
   std::ifstream file(std::string(LUX_MANIFEST_FIXTURE_DIR) + "/" +
@@ -216,6 +217,49 @@ TEST(DashMpdParserTest, ReadsTheStreamTypeFromContentComponentsAndCodecs) {
       types,
       ElementsAre(penumbra::StreamType::kAudio, penumbra::StreamType::kAudio,
                   penumbra::StreamType::kAudio, penumbra::StreamType::kVideo));
+}
+
+std::vector<std::vector<Role>> RolesOf(std::string_view sets) {
+  const std::string xml = absl::StrCat(
+      "<MPD type='static' mediaPresentationDuration='PT2S'><Period id='p'>",
+      sets, "</Period></MPD>");
+  const auto parsed = ParseDashMpd(xml);
+  EXPECT_TRUE(parsed.ok()) << parsed.status();
+  std::vector<std::vector<Role>> roles;
+  if (parsed.ok()) {
+    for (const auto& set : parsed->periods.at(0)->switching_sets) {
+      roles.push_back(set->roles);
+    }
+  }
+  return roles;
+}
+
+std::string AudioSetWith(std::string_view descriptors,
+                         std::string_view mime_type = "audio/mp4") {
+  return absl::StrCat("<AdaptationSet mimeType='", mime_type, "'>", descriptors,
+                      "<Representation id='r' bandwidth='1'>"
+                      "<SegmentTemplate media='r$Number$.m4s' duration='1'/>"
+                      "</Representation></AdaptationSet>");
+}
+
+TEST(DashMpdParserTest, ReadsAnAudioDescriptionFromAccessibilityDescriptors) {
+  const auto roles = RolesOf(absl::StrCat(
+      AudioSetWith("<Accessibility schemeIdUri="
+                   "'urn:tva:metadata:cs:AudioPurposeCS:2007' value='1'/>"),
+      AudioSetWith("<Accessibility schemeIdUri='urn:mpeg:dash:role:2011' "
+                   "value='description'/>"),
+      AudioSetWith("<Role schemeIdUri='urn:mpeg:dash:role:2011' "
+                   "value='description'/><Accessibility schemeIdUri="
+                   "'urn:tva:metadata:cs:AudioPurposeCS:2007' value='1'/>"),
+      AudioSetWith("<Accessibility schemeIdUri="
+                   "'urn:tva:metadata:cs:AudioPurposeCS:2007' value='6'/>"),
+      AudioSetWith("<Accessibility schemeIdUri="
+                   "'urn:tva:metadata:cs:AudioPurposeCS:2007' value='1'/>",
+                   "video/mp4")));
+  EXPECT_THAT(roles, ElementsAre(ElementsAre(Role::kDescription),
+                                 ElementsAre(Role::kDescription),
+                                 ElementsAre(Role::kDescription), IsEmpty(),
+                                 IsEmpty()));
 }
 
 TEST(DashMpdParserTest, AnAdaptationSetTypeOutranksItsRepresentations) {

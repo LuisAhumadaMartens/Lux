@@ -856,7 +856,7 @@ const captionDocument = {
       horizontal: { from: "start", anchor: "centre", unit: "percent", offset: 50, extent: 100 },
       vertical: { from: "end", anchor: "end", unit: "lines", offset: 0, extent: null },
     },
-    fade_in_us: 0, fade_out_us: 0, ruby: null,
+    fade_in_us: 0, fade_out_us: 0, font_size_basis_height: 0, ruby: null,
     runs: [{
       text: "Hello", voice: "", language: "", classes: [], bold: false, italic: false, underline: false,
       font_family: null, font_size: 0, colour: null,
@@ -1466,5 +1466,26 @@ test("removing the player from the page while in pseudo-fullscreen restores the 
     await fixture(page, "(element.remove(), 0)");
     assert.equal(await page.evaluate(() => document.documentElement.style.overflow), "");
     assert.equal((await reported(page)).at(-1), "INLINE");
+  });
+});
+
+test("ui.motion.reduce decides whether the controls fade, whatever the system preference", async () => {
+  const motion = (page) => fixture(page, "element.shadowRoot.querySelector('.root').getAttribute('data-motion')");
+  const transition = (page) => fixture(page, "getComputedStyle(element.shadowRoot.querySelector('.controls')).transitionProperty");
+  await withPlayer({ reducedMotion: "no-preference" }, { settings: { ...defaults, "ui.motion.reduce": "always" }, state: playing }, async (page) => {
+    assert.equal(await motion(page), "reduced");
+    assert.equal(await transition(page), "none");
+    await fixture(page, "(player.settings['ui.motion.reduce'] = 'platform', 0)");
+    await update(page, { modes: { chrome_visible: false } });
+    assert.equal(await motion(page), null);
+    assert.notEqual(await transition(page), "none");
+  });
+  await withPlayer({ reducedMotion: "reduce" }, { settings: { ...defaults, "ui.motion.reduce": "never" }, state: playing }, async (page) => {
+    assert.equal(await motion(page), "full");
+    assert.notEqual(await transition(page), "none");
+  });
+  await withPlayer({ reducedMotion: "reduce" }, { settings: defaults, state: playing }, async (page) => {
+    assert.equal(await motion(page), null);
+    assert.equal(await transition(page), "none");
   });
 });

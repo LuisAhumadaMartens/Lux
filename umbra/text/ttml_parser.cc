@@ -863,7 +863,45 @@ struct TextFragment {
   bool hidden;
 };
 
+enum class FontSizeUnit { kCell, kPercent, kPixel, kEm };
+
+struct FontSizeSpec {
+  double value = 0.0;
+  FontSizeUnit unit = FontSizeUnit::kCell;
+};
+
+std::optional<FontSizeSpec> ParseFontSize(std::string_view value) {
+  value = absl::StripAsciiWhitespace(value);
+  struct Suffix {
+    std::string_view text;
+    FontSizeUnit unit;
+  };
+  constexpr std::array kSuffixes{
+      Suffix{.text = "px", .unit = FontSizeUnit::kPixel},
+      Suffix{.text = "em", .unit = FontSizeUnit::kEm},
+      Suffix{.text = "%", .unit = FontSizeUnit::kPercent},
+      Suffix{.text = "c", .unit = FontSizeUnit::kCell}};
+  for (const Suffix& suffix : kSuffixes) {
+    if (!value.ends_with(suffix.text)) {
+      continue;
+    }
+    value.remove_suffix(suffix.text.size());
+    if (!IsOffsetNumber(value) &&
+        !(value.starts_with('.') && Digits(value.substr(1)))) {
+      return std::nullopt;
+    }
+    const auto parsed = Number(value);
+    if (!parsed.has_value() || *parsed <= 0.0) {
+      return std::nullopt;
+    }
+    return FontSizeSpec{.value = *parsed, .unit = suffix.unit};
+  }
+  return std::nullopt;
+}
+
 struct RunStyle {
+  std::optional<FontSizeSpec> font_size_spec;
+  std::optional<double> font_size;
   std::optional<bool> bold;
   std::optional<bool> italic;
   std::optional<bool> underline;
@@ -880,6 +918,12 @@ struct RunStyle {
 };
 
 void MergeStyle(const RunStyle& source, RunStyle* target) {
+  if (source.font_size_spec.has_value()) {
+    target->font_size_spec = source.font_size_spec;
+  }
+  if (source.font_size.has_value()) {
+    target->font_size = source.font_size;
+  }
   if (source.bold.has_value()) {
     target->bold = source.bold;
   }
@@ -1030,6 +1074,9 @@ std::optional<std::uint32_t> CompositeBackground(
   return CompositeOver(*top, bottom.value_or(0U));
 }
 
+constexpr double kDefaultCellRows = 15.0;
+constexpr double kMaxFontSizePercent = 100.0;
+constexpr double kFontSizeBasisHeight = 100.0;
 constexpr std::size_t kMaxFontFamilyBytes = 512;
 constexpr std::size_t kMaxFontFamilyNames = 16;
 
@@ -1238,6 +1285,10 @@ void ApplyInlineStyle(const Node& node, RunStyle* style) {
   }
   ApplyBackgroundAttribute(node, style);
   ApplyFontFamilyAttribute(node, style);
+  if (const auto size = ParseFontSize(Attribute(node, "fontSize"));
+      size.has_value()) {
+    style->font_size_spec = size;
+  }
   const std::string decoration = Attribute(node, "textDecoration");
   std::string_view remaining = decoration;
   while (!remaining.empty()) {
@@ -1277,6 +1328,9 @@ void ApplyRunStyle(const RunStyle& resolved, player::StyledTextRun* style) {
   if (resolved.font_family.has_value()) {
     style->font_family = *resolved.font_family;
   }
+  if (resolved.font_size.has_value()) {
+    style->font_size = *resolved.font_size;
+  }
 }
 
 std::vector<std::string_view> StyleReferences(const Node& node) {
@@ -1302,10 +1356,35 @@ std::vector<std::string_view> StyleReferences(const Node& node) {
   return references;
 }
 
+double ParseCellRows(std::string_view value) {
+  std::array<std::uint64_t, 2> parts{};
+  std::size_t position = 0;
+  for (std::uint64_t& part : parts) {
+    while (position < value.size() && IsXmlSpace(value[position])) {
+      ++position;
+    }
+    const std::size_t start = position;
+    while (position < value.size() && value[position] >= '0' &&
+           value[position] <= '9') {
+      ++position;
+    }
+    const std::string_view digits = value.substr(start, position - start);
+    if (digits.empty() || digits.size() > 6) {
+      return kDefaultCellRows;
+    }
+    part = 0;
+    for (const char digit : digits) {
+      part = (part * 10) + static_cast<std::uint64_t>(digit - '0');
+    }
+  }
+  return parts[1] > 0 ? static_cast<double>(parts[1]) : kDefaultCellRows;
+}
+
 class StyleResolver {
  public:
   absl::Status Initialize(const Node& root) {
     pixel_extent_ = ParsePixelExtent(Attribute(root, "extent"));
+    cell_rows_ = ParseCellRows(Attribute(root, "cellResolution"));
     absl::Status status = IndexDefinitions(root);
     if (!status.ok()) {
       return status;
@@ -1334,6 +1413,37 @@ class StyleResolver {
       return std::clamp(length.value, 0.0, 100.0);
     };
     return std::array{percentage(x, width), percentage(y, height)};
+  }
+
+  void ResolveFontSize(RunStyle* style, double parent_percent) const {
+    const std::optional<FontSizeSpec> spec = style->font_size_spec;
+    style->font_size_spec.reset();
+    if (!spec.has_value()) {
+      return;
+    }
+    const double parent =
+        parent_percent > 0.0 ? parent_percent : 100.0 / cell_rows_;
+    double percent = 0.0;
+    switch (spec->unit) {
+      case FontSizeUnit::kCell:
+        percent = spec->value * 100.0 / cell_rows_;
+        break;
+      case FontSizeUnit::kPercent:
+        percent = parent * spec->value / 100.0;
+        break;
+      case FontSizeUnit::kEm:
+        percent = parent * spec->value;
+        break;
+      case FontSizeUnit::kPixel:
+        if (!pixel_extent_.has_value()) {
+          return;
+        }
+        percent = spec->value * 100.0 / (*pixel_extent_)[1];
+        break;
+    }
+    if (std::isfinite(percent) && percent > 0.0) {
+      style->font_size = std::min(percent, kMaxFontSizePercent);
+    }
   }
 
   absl::Status Resolve(const Node& node, RunStyle* resolved) const {
@@ -1370,6 +1480,7 @@ class StyleResolver {
       }
     }
     ApplyInlineStyle(node, resolved);
+    ResolveFontSize(resolved, 0.0);
     return absl::OkStatus();
   }
 
@@ -1460,6 +1571,7 @@ class StyleResolver {
   std::map<std::string_view, std::size_t, std::less<>> index_;
   std::vector<Definition> definitions_;
   std::optional<std::array<double, 2>> pixel_extent_;
+  double cell_rows_ = kDefaultCellRows;
 };
 
 struct Region {
@@ -1538,6 +1650,7 @@ absl::Status CollectText(const Node& node, std::vector<TextFragment>* fragments,
     if (!status.ok()) {
       return status;
     }
+    styles.ResolveFontSize(&resolved, style.font_size);
     player::StyledTextRun child_style = style;
     ApplyRunStyle(resolved, &child_style);
     if (name == "br") {
@@ -1576,6 +1689,9 @@ void AppendTextFragments(std::vector<TextFragment>* fragments,
         (!fragment.hidden || fragment.line_break)) {
       if (fragment.ruby_text) {
         cue->ruby_annotation += fragment.run.text;
+      }
+      if (fragment.run.font_size > 0.0) {
+        cue->font_size_basis_height = kFontSizeBasisHeight;
       }
       cue->runs.push_back(std::move(fragment.run));
     }
@@ -2033,6 +2149,7 @@ absl::Status Walk(const Node& node, const Timing& parent,
       resolved.display_none == true &&
       (name == "body" || name == "div" || name == "p" || name == "span");
   visible = visible && !hides_content;
+  styles.ResolveFontSize(&resolved, content_style.font_size.value_or(0.0));
   const auto backdrop = content_style.background;
   MergeStyle(resolved, &content_style);
   content_style.background = CompositeBackground(resolved.background, backdrop);

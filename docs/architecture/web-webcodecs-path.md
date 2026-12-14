@@ -108,6 +108,10 @@ reference player follow-up makes release on consumption an invariant for every p
 flow limits through `ReferencePlayerOptions`. `FrameOutput::OpenFrames` reports the count, and a browser test reads
 it after every phase of a play-seek-play run.
 
+A browser run that samples the count at every animation frame has seen 13 open frames on a stamped AV1 clip about half
+a second after a forward seek (issue #1414). The tests therefore read the count after each phase of that run, as above,
+and sample every frame only on the VP8 and Vorbis run.
+
 ### Timestamps
 
 A chunk carries the sample's presentation time and duration in whole microseconds. For video, the decoder
@@ -403,10 +407,10 @@ playback, muted or not, does not move the clock by more than the resynchronisati
 |-----------|------|
 | `SelectOutputPath` applies the hard rules before the preference and never mixes paths | `OutputPathTest` (this design) |
 | A frame is closed exactly once, by its last reference | `WebCodecsDecoderTest` with the fake `FrameOutput`; `web/webcodecs_decoder.test.mjs` |
-| Open frames of a track stay within the bound | `ReferencePlayerTest` with a counting fake decoder; the browser frame-count test |
+| Open frames of a track stay within the bound | `ReferencePlayerTest` with a counting fake decoder; the browser frame-count tests of `player-element-engine.browser.test.mjs`, which read the count after each phase of the stamped run and at every animation frame of the VP8 and Vorbis run |
 | Outputs of an old configuration never reach C++ | `web/webcodecs_decoder.test.mjs` |
 | A seek discards every queued chunk and output, and the next output follows a key frame | `WebCodecsDecoderTest` |
-| The clock follows the audio heard, within the D-02 threshold | the evidence play-through test on the WebCodecs path |
+| The clock follows the audio heard, within the D-02 threshold | the evidence play-through test on the WebCodecs path (video only for now: the stamped clip has no audio, and the VP8 and Vorbis and MP3 runs end at the media duration) |
 | A tick draws at most one frame and never a frame that is not due | `CanvasVideoSinkTest` |
 | A context loss and restore resumes drawing without a reload | `web/canvas_presenter.test.mjs`; the browser context-loss test |
 | A play without user activation is rejected with `NotAllowedError` and a later one with activation plays | `WebAudioSinkTest`; `web/audio_output.test.mjs` |

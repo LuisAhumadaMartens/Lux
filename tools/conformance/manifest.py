@@ -17,6 +17,7 @@ REDISTRIBUTABLE_LICENCES = frozenset({
 ID = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 TAG = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 SHA256 = re.compile(r"[0-9a-f]{64}")
+KEY_HEX = re.compile(r"[0-9a-f]{32}")
 FILE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*\.[A-Za-z0-9]+")
 SPDX = re.compile(r"(?:LicenseRef-)?[A-Za-z0-9][A-Za-z0-9.+-]*")
 CODEC = re.compile(r"[A-Za-z0-9][A-Za-z0-9.+-]*")
@@ -59,6 +60,15 @@ TEXT_GOLDEN_DIRECTORY = "test/antumbra/desktop_ui"
 TEXT_GOLDEN_TEST_FILES = ("caption_golden_test.cc", "attachment_font_test.cc")
 LICENCE_FIELDS = {"spdx", "url", "evidence", "attribution", "notes"}
 EXPECTED_FIELDS = {"outcome", "error", "duration", "tracks"}
+DRM_FIELDS = {"key_system", "scheme", "keys"}
+DRM_KEY_FIELDS = {"kid", "key"}
+DRM_KEY_SYSTEMS = {
+    "org.w3.clearkey": "clearkey",
+    "com.widevine.alpha": "widevine",
+    "com.microsoft.playready.recommendation": "playready",
+    "com.apple.fps": "fairplay",
+}
+DRM_SCHEMES = ("cenc", "cbcs", "sample-aes")
 TRACK_FIELDS = {
     "video": {"type", "codec", "width", "height", "frame_rate", "frames"},
     "audio": {"type", "codec", "sample_rate", "channels"},
@@ -240,7 +250,7 @@ def _entry(problems, where, entry, vocabulary, platforms):
     if kind not in KINDS:
         problems.add(where, f"kind must be one of {', '.join(KINDS)}")
         return
-    optional = {"decoder_vector"} if kind == "remote" else set()
+    optional = {"drm"} | ({"decoder_vector"} if kind == "remote" else set())
     if not _fields(problems, where, entry,
                    ENTRY_REQUIRED | KIND_REQUIRED[kind], optional):
         return
@@ -274,8 +284,51 @@ def _entry(problems, where, entry, vocabulary, platforms):
         _decoder_vector(problems, where, entry)
     _licence(problems, where, entry)
     _tag_rules(problems, where, entry, vocabulary)
+    _drm(problems, where, entry)
     if isinstance(entry["tags"], list):
         _expected(problems, where, entry, codecs)
+
+
+def _drm(problems, where, entry):
+    tags = entry["tags"] if _string_list(entry["tags"]) else []
+    drm = entry.get("drm")
+    if drm is None:
+        protected = [tag for tag in (*DRM_SCHEMES, *DRM_KEY_SYSTEMS.values()) if tag in tags]
+        if protected:
+            problems.add(where, f"tags {', '.join(protected)} need a drm field")
+        return
+    required = {"key_system", "scheme"} | ({"keys"} if entry["kind"] != "remote" else set())
+    if not _fields(problems, where + ".drm", drm, required, DRM_FIELDS - required):
+        return
+    tag = DRM_KEY_SYSTEMS.get(drm["key_system"])
+    if tag is None:
+        problems.add(where, f"drm.key_system must be one of {', '.join(DRM_KEY_SYSTEMS)}")
+    if drm["scheme"] not in DRM_SCHEMES:
+        problems.add(where, f"drm.scheme must be one of {', '.join(DRM_SCHEMES)}")
+    for expected in (tag, drm["scheme"]):
+        if isinstance(expected, str) and expected not in tags:
+            problems.add(where, f"tags must include {expected!r} for its drm field")
+    others = [other for other in (*DRM_SCHEMES, *DRM_KEY_SYSTEMS.values())
+              if other in tags and other not in (tag, drm["scheme"])]
+    if others:
+        problems.add(where, f"tags {', '.join(others)} do not match the drm field")
+    if "keys" not in drm:
+        return
+    keys = drm["keys"]
+    if not isinstance(keys, list) or not keys:
+        problems.add(where, "drm.keys must be a nonempty list")
+        return
+    kids = []
+    for index, key in enumerate(keys):
+        key_where = f"{where}.drm.keys[{index}]"
+        if not _fields(problems, key_where, key, DRM_KEY_FIELDS):
+            continue
+        for field in ("kid", "key"):
+            if not (isinstance(key[field], str) and KEY_HEX.fullmatch(key[field])):
+                problems.add(key_where, f"{field} must be 32 lowercase hexadecimal digits")
+        kids.append(key["kid"])
+    if len(kids) != len(set(kids)):
+        problems.add(where, "drm.keys must not repeat a kid")
 
 
 def _decoder_vector(problems, where, entry):
