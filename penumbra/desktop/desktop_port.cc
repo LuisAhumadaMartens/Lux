@@ -1052,7 +1052,6 @@ class DesktopPort final : public Port,
     absl::StatusOr<CreatedPresenter> created = CreateDesktopPresenter(
         {.window = binding_->window,
          .preference = options_.presenter_preference,
-         .display_rate_match = options_.display_rate_match,
          .offscreen_logical_size = {.width = 640, .height = 360}});
     if (!created.ok()) {
       return created.status();
@@ -1339,6 +1338,9 @@ class DesktopPort final : public Port,
     }
     absl::Status SetPreservesPitch(bool preserves_pitch) override {
       return player_->SetPreservesPitch(preserves_pitch);
+    }
+    absl::Status SetDisplaySettings(const DisplaySettings& display) override {
+      return player_->SetDisplaySettings(display);
     }
     absl::Status SetVolume(double volume) override {
       return player_->SetVolume(volume);
