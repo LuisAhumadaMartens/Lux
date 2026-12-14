@@ -119,9 +119,11 @@ is already ended, so a reopening by a removal cannot end the source a second tim
 `Mp4FragmentMuxer` writes one `ftyp` and `moov` for the track and one `moof` and `mdat` per run of samples.
 
 - **Codecs.** H.264 (`avc1`, or `avc3` when the codec string says in-band), HEVC (`hvc1` or `hev1`), VP9, AV1, AAC,
-  Opus, AC-3, E-AC-3 and FLAC. The sample entry carries the configuration record exactly as the demuxer found
+  MP3, Opus, AC-3, E-AC-3 and FLAC. The sample entry carries the configuration record exactly as the demuxer found
   it (`avcC`, `hvcC`, `vpcC`, `av1C`, `dOps`, `dac3`, `dec3`, `dfLa`). AAC wraps the `AudioSpecificConfig` in an
-  `esds`. MP3, VP8, Vorbis and Theora return `Unimplemented`, as does a text stream.
+  `esds`. MP3 has no configuration record: its `esds` names MPEG-1 audio (object type `0x6B`) at 32 kHz and above
+  and MPEG-2 audio (`0x69`) below, and each frame keeps its header. A stream without a sample rate returns
+  `Unimplemented`, as do VP8, Vorbis, Theora and a text stream.
 - **Framing.** Annex B H.264 and HEVC access units become length-prefixed units with the length field size of the
   configuration record. A unit that does not fit the field is rejected. AAC in ADTS loses its header (7 bytes, 9 with
   a CRC), and the frame length must equal the sample size.
@@ -206,6 +208,7 @@ python3 tools/av_sync/av_sync.py analyse capture.json --enforce --require-steady
 
 - Remuxing codecs beyond those listed earlier. MPEG-TS, Matroska H.264 and AAC, and ADTS packed audio play through the
   muxer in the desktop browsers (the Layer 2 task, #345). The Opus and FLAC records of Matroska are already normalised.
+  MP3, AC-3 and E-AC-3 packed audio remux in the unit tests; their browser cases are still to come.
 - The iPhone device check. The [web port tests](web-port.md#tests) cover progressive MP4, HLS TS, HLS fMP4 and DASH
   in desktop Chromium, Firefox and WebKit, and in Chrome on an Android emulator.
 - Picture and sound capture against the [ADR-0024 tolerance](../adr/0024-media-clock-and-av-sync.md#sync-tolerance-and-measurement),
