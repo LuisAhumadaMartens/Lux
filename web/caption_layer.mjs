@@ -368,7 +368,8 @@ export class CaptionLayer {
         preferences.text_color, preferences.text_opacity,
         run.colour === null ? null : runColour(run.colour), "--lux-player-captions-text"));
       style.setProperty("background-color", resolveColour(
-        preferences.background_color, preferences.background_opacity, null,
+        preferences.background_color, preferences.background_opacity,
+        run.background === null || run.background === undefined ? null : runColour(run.background),
         "--lux-player-captions-window"));
       line.appendChild(span);
     }

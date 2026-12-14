@@ -3,7 +3,7 @@ paragraph "bottom" h ltr
 align center
 origin 10.000000 10.000000
 inline-size 80.000000
-text -i- "One "
-text --- "line "
-text -i- "Subtitle."
+text -i- bg ff000000 "One "
+text --- bg ff000000 "line "
+text -i- bg ff000000 "Subtitle."
 at 10.000000

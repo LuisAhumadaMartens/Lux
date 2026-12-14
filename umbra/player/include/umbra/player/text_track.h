@@ -47,6 +47,8 @@ struct StyledTextRun {
   double font_size = 0.0;
   uint32_t foreground_argb = 0xFFFFFFFF;
   bool has_foreground_color = false;
+  uint32_t background_argb = 0x00000000;
+  bool has_background_color = false;
   std::string color;
 };
 
