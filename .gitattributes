@@ -4,6 +4,7 @@
 *.mp4  binary
 *.m4a  binary
 *.m4s  binary
+*.emsg binary
 *.ts   binary
 *.webm binary
 *.mkv  binary

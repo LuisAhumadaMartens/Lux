@@ -23,6 +23,7 @@
 #include "penumbra/desktop/video/plane_layout.h"
 #include "penumbra/desktop/video/presentation_timing.h"
 #include "penumbra/desktop/video/presenter.h"
+#include "penumbra/desktop/video/tone_mapping.h"
 #include "penumbra/desktop/video/video_geometry.h"
 #include "penumbra/desktop/video/window_presenter.h"
 #include "penumbra/interface/decoded_frame.h"
@@ -101,6 +102,15 @@ struct GpuPresenterOptions {
   uint32_t frames_in_flight = 1;
   DisplayRateMatch display_rate_match = DisplayRateMatch::kSeamless;
   bool debug_mode = false;
+  bool offscreen_hdr10 = false;
+  bool offscreen_extended_linear = false;
+  float offscreen_sdr_white_level = 1.0F;
+  float offscreen_hdr_headroom = 0.0F;
+};
+
+struct LinearRgbaImage {
+  PixelSize size;
+  std::vector<float> pixels;
 };
 
 class GpuPresenter final : public WindowPresenter {
@@ -128,6 +138,7 @@ class GpuPresenter final : public WindowPresenter {
 
   absl::Status ResizeOffscreen(PixelSize logical_size, float pixel_density);
   absl::StatusOr<RgbaImage> ReadbackTarget();
+  absl::StatusOr<LinearRgbaImage> ReadbackLinearTarget();
   absl::StatusOr<std::shared_ptr<const GpuSurfaceHandle>> CreateTestSurface(
       const DecodedVideoFrame& frame);
 
@@ -193,6 +204,9 @@ class GpuPresenter final : public WindowPresenter {
     SDL_GPUTexture* texture = nullptr;
     SDL_GPUTextureFormat format = SDL_GPU_TEXTUREFORMAT_INVALID;
     PixelSize size;
+    HdrOutput output = HdrOutput::kSdr;
+    float sdr_white_level = 1.0F;
+    float hdr_headroom = 0.0F;
   };
 
   GpuPresenter(std::shared_ptr<GpuContext> context,
@@ -202,11 +216,12 @@ class GpuPresenter final : public WindowPresenter {
   absl::Status CreateShaders();
   absl::Status CreateSamplers();
   absl::StatusOr<SDL_GPUGraphicsPipeline*> PipelineFor(
-      SDL_GPUTextureFormat format);
+      SDL_GPUTextureFormat format, bool tone_mapped);
   absl::StatusOr<TexturePtr> CreatePlaneTexture(const PlaneSpec& spec);
   absl::StatusOr<TransferBufferPtr> CreateTransferBuffer(
       SDL_GPUTransferBufferUsage usage, size_t size);
-  absl::StatusOr<TexturePtr> CreateRenderTarget(PixelSize size);
+  absl::StatusOr<TexturePtr> CreateRenderTarget(PixelSize size,
+                                                SDL_GPUTextureFormat format);
   absl::Status PrepareCpuFrame(const DecodedVideoFrame& frame);
   absl::Status UploadPlanes(SDL_GPUCommandBuffer* commands,
                             const DecodedVideoFrame& frame);
@@ -223,26 +238,38 @@ class GpuPresenter final : public WindowPresenter {
                                                  const TargetSurface& target);
   void DrawVideo(SDL_GPURenderPass* pass, SDL_GPUCommandBuffer* commands,
                  const BoundFrame& frame, const ConversionParams& params,
+                 const std::optional<ToneMapParams>& tone_map,
                  SDL_GPUGraphicsPipeline* pipeline,
                  const PixelRect& video_rect);
   void RecordPresented(const PresentRequest& request, int64_t acquire_ticks,
                        int64_t submit_ticks, const PixelRect& video_rect);
   void CountDrop(const PresentRequest& request);
   void RefreshDisplayState();
+  void RefreshHdrSupport();
+  [[nodiscard]] HdrOutput OutputFor(const PresentRequest& request) const;
+  absl::Status ApplyOutputComposition(HdrOutput output);
+  absl::StatusOr<std::vector<uint8_t>> DownloadTarget(size_t bytes_per_pixel);
   void RefreshRateMatchPlan();
 
   std::shared_ptr<GpuContext> context_;
   GpuPresenterOptions options_;
   ShaderPtr vertex_shader_;
   ShaderPtr fragment_shader_;
+  ShaderPtr tone_map_shader_;
   SamplerPtr luma_sampler_;
   SamplerPtr chroma_sampler_;
   std::map<SDL_GPUTextureFormat, PipelinePtr> pipelines_;
+  std::map<SDL_GPUTextureFormat, PipelinePtr> tone_map_pipelines_;
   PlaneTextures planes_;
   std::optional<BoundFrame> current_;
   Rational sample_aspect_ratio_ = Rational::Of(1, 1);
   std::optional<PixelRect> bounds_;
   TexturePtr offscreen_target_;
+  SDL_GPUTextureFormat offscreen_format_ = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+  DisplayHdrSupport hdr_support_;
+  HdrOutput active_output_ = HdrOutput::kSdr;
+  float sdr_white_level_ = 1.0F;
+  float hdr_headroom_ = 0.0F;
   PixelSize target_pixels_;
   PublishedPixelSize published_target_;
   float pixel_density_ = 1.0F;

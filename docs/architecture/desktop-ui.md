@@ -286,7 +286,10 @@ cue-box fields of the cue model, and each format's adapter fills them:
   The cue retains the requested percentage.
   A line that exceeds its width breaks at the last Unicode line-break opportunity (UAX #14) that fits, which includes
   spaces, the position after a hyphen and the boundaries between CJK characters, and a line break in the cue text
-  starts a new line. The compositor gives an oversized unbreakable word its own line and clips it to the box.
+  starts a new line. The compositor also breaks at the boundary between a run of spaces and the next word without
+  consulting UAX #14, so a line can break between an opening bracket, a space and the next character, which
+  the standard forbids. The compositor gives an oversized unbreakable word its
+  own line and clips it to the box.
 - **Vertical position.** A cue with `snap_to_lines` places its box on a line of one-line height. Line 0 is the top,
   and a negative line counts from the bottom to the first line of the cue. When a requested line would put the
   box outside the safe rectangle, the layout keeps the grid and uses the nearest row where the box fits, if

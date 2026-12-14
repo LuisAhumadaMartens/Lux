@@ -456,6 +456,28 @@ TEST(AssParserTest, MatroskaEventsApplyMarginsFromTheirFields) {
   EXPECT_DOUBLE_EQ(result.cues[0].line, 75.0);
 }
 
+TEST(AssParserTest, MatroskaEventWritesRepeatedFormatFieldsOnce) {
+  constexpr std::string_view header =
+      "[Script Info]\nPlayResX: 400\nPlayResY: 200\n"
+      "[Events]\nFormat: Layer, Text, Text, Text\n";
+  const AssResult result =
+      AssParser::ParseMatroskaEvent(header, "0,a,b,c, d", 1.0, 2.0);
+  ASSERT_EQ(result.cues.size(), 1U);
+  ASSERT_EQ(result.cues[0].runs.size(), 1U);
+  EXPECT_EQ(result.cues[0].runs[0].text, "c, d");
+}
+
+TEST(AssParserTest, MatroskaEventKeepsCommasWhenTextIsNotTheLastField) {
+  constexpr std::string_view header =
+      "[Script Info]\nPlayResX: 400\nPlayResY: 200\n"
+      "[Events]\nFormat: Layer, Start, End, Text, Style\n";
+  const AssResult result = AssParser::ParseMatroskaEvent(
+      header, "0,0,Default,,0,0,0,,one, two", 1.0, 2.0);
+  ASSERT_EQ(result.cues.size(), 1U);
+  ASSERT_EQ(result.cues[0].runs.size(), 1U);
+  EXPECT_EQ(result.cues[0].runs[0].text, "one, two");
+}
+
 TEST(AssParserTest, BoundsScriptAndEventInput) {
   AssOptions options;
   options.max_script_bytes = 4;

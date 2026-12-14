@@ -3,6 +3,10 @@ Texture2D<float4> icon_atlas : register(t1, space2);
 SamplerState glyph_sampler : register(s0, space2);
 SamplerState icon_sampler : register(s1, space2);
 
+cbuffer OutputParams : register(b0, space3) {
+  float4 output_encoding;
+};
+
 struct PixelInput {
   float4 position : SV_Position;
   float2 uv : TEXCOORD0;
@@ -12,13 +16,47 @@ struct PixelInput {
   float3 local_kind : TEXCOORD4;
 };
 
+static const float kPqM1 = 2610.0 / 16384.0;
+static const float kPqM2 = 2523.0 / 4096.0 * 128.0;
+static const float kPqC1 = 3424.0 / 4096.0;
+static const float kPqC2 = 2413.0 / 4096.0 * 32.0;
+static const float kPqC3 = 2392.0 / 4096.0 * 32.0;
+static const float kPqPeakNits = 10000.0;
+static const float3x3 kBt709ToBt2020 = float3x3(
+    0.62740390, 0.32928304, 0.04331307,
+    0.06909729, 0.91954040, 0.01136232,
+    0.01639144, 0.08801331, 0.89559525);
+
+float3 SrgbToLinear(float3 encoded) {
+  float3 clamped = saturate(encoded);
+  float3 low = clamped / 12.92;
+  float3 high = pow((clamped + 0.055) / 1.055, 2.4);
+  return lerp(high, low, step(clamped, 0.04045));
+}
+
+float3 NitsToPq(float3 nits) {
+  float3 power = pow(saturate(nits / kPqPeakNits), kPqM1);
+  return pow((kPqC1 + (kPqC2 * power)) / (1.0 + (kPqC3 * power)), kPqM2);
+}
+
+float3 EncodeForTarget(float3 color) {
+  if (output_encoding.x < 0.5) {
+    return color;
+  }
+  if (output_encoding.x > 1.5) {
+    return SrgbToLinear(color) * output_encoding.y;
+  }
+  float3 wide = max(mul(kBt709ToBt2020, SrgbToLinear(color)), 0.0);
+  return NitsToPq(wide * output_encoding.y);
+}
+
 float RoundedBoxDistance(float2 point_from_centre, float2 half_size, float radius) {
   float2 corner = abs(point_from_centre) - half_size + radius;
   return length(max(corner, 0.0)) + min(max(corner.x, corner.y), 0.0) - radius;
 }
 
 float4 Premultiply(float4 color, float coverage) {
-  return float4(color.rgb * color.a * coverage, color.a * coverage);
+  return float4(EncodeForTarget(color.rgb) * color.a * coverage, color.a * coverage);
 }
 
 float4 main(PixelInput input) : SV_Target0 {

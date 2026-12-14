@@ -111,6 +111,10 @@ export interface LuxModule {
   readonly _lux_player_get_loop: (handle: bigint, value: number) => number;
   readonly _lux_player_set_loop: (handle: bigint, value: number) => number;
   readonly _lux_player_get_duration: (handle: bigint, value: number) => number;
+  readonly _lux_player_seek_to_live: (handle: bigint, seeked: number) => number;
+  readonly _lux_player_is_at_live_edge: (handle: bigint, value: number) => number;
+  readonly _lux_player_get_live_latency: (handle: bigint, seconds: number, available: number) => number;
+  readonly _lux_player_get_target_latency: (handle: bigint, seconds: number, available: number) => number;
   readonly _lux_player_get_start_date: (handle: bigint, milliseconds: number, available: number) => number;
   readonly _lux_player_date_at: (handle: bigint, seconds: number, milliseconds: number, available: number) => number;
   readonly _lux_player_get_preload: (handle: bigint, value: number) => number;

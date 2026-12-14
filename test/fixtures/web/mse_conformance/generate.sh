@@ -25,3 +25,8 @@ hls=(-f hls -hls_time 1 -hls_playlist_type vod -hls_flags independent_segments)
   "$output/dash.mpd"
 "${ffmpeg[@]}" "${remux[@]}" -f matroska "$output/matroska.mkv"
 "${ffmpeg[@]}" -i "$input" -map 0:a -c copy -fflags +bitexact -f adts "$output/audio.aac"
+tone=(-f lavfi -i 'sine=frequency=440:sample_rate=48000:duration=2' -ac 2 -fflags +bitexact -flags:a +bitexact
+  -map_metadata -1)
+"${ffmpeg[@]}" "${tone[@]}" -c:a libmp3lame -b:a 64k -id3v2_version 0 -write_xing 0 -f mp3 "$output/audio.mp3"
+"${ffmpeg[@]}" "${tone[@]}" -c:a ac3 -b:a 96k -f ac3 "$output/audio.ac3"
+"${ffmpeg[@]}" "${tone[@]}" -c:a eac3 -b:a 96k -f eac3 "$output/audio.eac3"

@@ -4,6 +4,7 @@
 #include <array>
 #include <cstdint>
 
+#include "penumbra/interface/port_types.h"
 #include "penumbra/interface/stream_info.h"
 
 namespace penumbra::desktop {
@@ -12,16 +13,6 @@ enum class HdrTransfer : uint8_t {
   kSdr,
   kPq,
   kHlg,
-};
-
-enum class HdrMode : uint8_t {
-  kAuto,
-  kSdr,
-};
-
-enum class ToneMappingAlgorithm : uint8_t {
-  kBt2390,
-  kClip,
 };
 
 enum class HdrOutput : uint8_t {
@@ -41,6 +32,11 @@ struct LuminanceRange {
   double peak_nits = 0.0;
 };
 
+struct ExtendedLinearDisplay {
+  double sdr_white_level = 1.0;
+  double hdr_headroom = 0.0;
+};
+
 using LinearRgb = std::array<double, 3>;
 
 inline constexpr double kPqPeakNits = 10000.0;
@@ -50,7 +46,7 @@ inline constexpr double kHlgNominalPeakNits = 1000.0;
 HdrTransfer ClassifyTransfer(uint8_t transfer_code);
 
 HdrOutput ChooseHdrOutput(HdrTransfer transfer, DisplayHdrSupport display,
-                          HdrMode mode);
+                          HdrOutputMode mode);
 
 double PqToNits(double signal);
 double NitsToPq(double nits);
@@ -65,10 +61,45 @@ LuminanceRange SourceRange(HdrTransfer transfer,
 double Bt2390Eetf(double nits, LuminanceRange source, LuminanceRange target);
 
 LinearRgb Bt2020ToBt709(const LinearRgb& linear);
+LinearRgb Bt709ToBt2020(const LinearRgb& linear);
 
 LinearRgb ToneMapToSdr(const LinearRgb& signal, HdrTransfer transfer,
                        LuminanceRange source, ToneMappingAlgorithm algorithm,
                        double target_peak_nits);
+
+double EncodeBt1886(double relative);
+
+LinearRgb EncodeHdr10(const LinearRgb& signal, HdrTransfer transfer);
+
+double ExtendedLinearPeakNits(double hdr_headroom);
+
+LinearRgb EncodeExtendedLinear(const LinearRgb& signal, HdrTransfer transfer,
+                               LuminanceRange source,
+                               ToneMappingAlgorithm algorithm,
+                               ExtendedLinearDisplay display);
+
+double SrgbToLinear(double encoded);
+LinearRgb UiColorToHdr10(const LinearRgb& srgb);
+LinearRgb UiColorToExtendedLinear(const LinearRgb& srgb,
+                                  double sdr_white_level);
+
+struct ToneMapParams {
+  std::array<float, 4> mode{};
+  std::array<float, 4> eetf{};
+  std::array<float, 4> curve{};
+};
+
+static_assert(sizeof(ToneMapParams) == 12 * sizeof(float));
+
+ToneMapParams ComputeToneMapParams(HdrTransfer transfer, LuminanceRange source,
+                                   ToneMappingAlgorithm algorithm,
+                                   double target_peak_nits);
+
+ToneMapParams ComputeHdr10Params(HdrTransfer transfer);
+ToneMapParams ComputeExtendedLinearParams(HdrTransfer transfer,
+                                          LuminanceRange source,
+                                          ToneMappingAlgorithm algorithm,
+                                          ExtendedLinearDisplay display);
 
 }
 
