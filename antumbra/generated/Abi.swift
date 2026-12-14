@@ -32,6 +32,7 @@ public enum LuxEventType: UInt32 {
   case resize = 21
   case volumeChange = 22
   case warning = 23
+  case liveEdgeChange = 24
 }
 
 public enum LuxTextTrackKind: UInt32 {
@@ -305,5 +306,10 @@ public enum LuxEvent {
     currentTime: Double,
     duration: Double,
     errorCode: UInt32
+  )
+  case liveEdgeChange(
+    sequence: UInt64,
+    currentTime: Double,
+    duration: Double
   )
 }

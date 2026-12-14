@@ -419,6 +419,19 @@ Whether playback restarts after reaching the end.
 
 Duration of the media timeline, in seconds.
 
+## `LuxPlayer.isAtLiveEdge`
+
+Whether the playhead is at the live edge. False when the presentation is not live. A change raises `liveedgechange`.
+
+## `LuxPlayer.liveLatency`
+
+Distance in seconds from the playhead to the live edge. `NaN` when the presentation is not live.
+
+## `LuxPlayer.targetLatency`
+
+Distance in seconds from the live position to the live edge. `NaN` when the presentation is not live. Read-only; the
+`live.target_latency_ms` setting changes it for the next load.
+
 ## `LuxPlayer.buffered`
 
 Snapshot of buffered time ranges.
@@ -546,6 +559,10 @@ Reads the wall-clock date for timeline position zero. Returns an invalid date wh
 ## `LuxPlayer.dateAt`
 
 Maps a timeline position in seconds to a wall-clock date. Returns an invalid date when the position has no mapping.
+
+## `LuxPlayer.seekToLive`
+
+Seeks to the live position. Returns false, and does nothing, when the presentation is not live.
 
 ## `LuxPlayer.getBuffered`
 

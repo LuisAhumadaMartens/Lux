@@ -15,6 +15,7 @@ struct ShaderBinaries {
 
 const ShaderBinaries& FullscreenTriangleVertexShader();
 const ShaderBinaries& YuvToRgbFragmentShader();
+const ShaderBinaries& YuvToneMapFragmentShader();
 const ShaderBinaries& UiVertexShader();
 const ShaderBinaries& UiFragmentShader();
 

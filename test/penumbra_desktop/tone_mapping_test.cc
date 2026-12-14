@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "penumbra/interface/port_types.h"
 #include "penumbra/interface/stream_info.h"
 
 namespace penumbra::desktop {
@@ -28,20 +29,20 @@ TEST(ToneMappingTest, OutputFollowsTheModeAndTheDisplay) {
   const DisplayHdrSupport both = {.hdr10_st2084 = true,
                                   .extended_linear = true};
   for (const HdrTransfer transfer : {HdrTransfer::kPq, HdrTransfer::kHlg}) {
-    EXPECT_EQ(ChooseHdrOutput(transfer, both, HdrMode::kAuto),
+    EXPECT_EQ(ChooseHdrOutput(transfer, both, HdrOutputMode::kAuto),
               HdrOutput::kHdr10);
-    EXPECT_EQ(ChooseHdrOutput(transfer, hdr10, HdrMode::kAuto),
+    EXPECT_EQ(ChooseHdrOutput(transfer, hdr10, HdrOutputMode::kAuto),
               HdrOutput::kHdr10);
-    EXPECT_EQ(ChooseHdrOutput(transfer, linear, HdrMode::kAuto),
+    EXPECT_EQ(ChooseHdrOutput(transfer, linear, HdrOutputMode::kAuto),
               HdrOutput::kExtendedLinear);
-    EXPECT_EQ(ChooseHdrOutput(transfer, none, HdrMode::kAuto),
+    EXPECT_EQ(ChooseHdrOutput(transfer, none, HdrOutputMode::kAuto),
               HdrOutput::kToneMapped);
     for (const DisplayHdrSupport display : {none, hdr10, linear, both}) {
-      EXPECT_EQ(ChooseHdrOutput(transfer, display, HdrMode::kSdr),
+      EXPECT_EQ(ChooseHdrOutput(transfer, display, HdrOutputMode::kSdr),
                 HdrOutput::kToneMapped);
     }
   }
-  for (const HdrMode mode : {HdrMode::kAuto, HdrMode::kSdr}) {
+  for (const HdrOutputMode mode : {HdrOutputMode::kAuto, HdrOutputMode::kSdr}) {
     EXPECT_EQ(ChooseHdrOutput(HdrTransfer::kSdr, both, mode), HdrOutput::kSdr);
   }
 }
@@ -233,6 +234,53 @@ TEST(ToneMappingTest, SdrSignalsPassThroughClamped) {
   EXPECT_DOUBLE_EQ(result[0], 0.0);
   EXPECT_DOUBLE_EQ(result[1], 0.5);
   EXPECT_DOUBLE_EQ(result[2], 1.0);
+}
+
+TEST(ToneMappingTest, Bt1886EncodingInvertsGamma24) {
+  EXPECT_DOUBLE_EQ(EncodeBt1886(0.0), 0.0);
+  EXPECT_DOUBLE_EQ(EncodeBt1886(1.0), 1.0);
+  EXPECT_NEAR(std::pow(EncodeBt1886(0.18), 2.4), 0.18, 1e-12);
+  EXPECT_DOUBLE_EQ(EncodeBt1886(-1.0), 0.0);
+  EXPECT_DOUBLE_EQ(EncodeBt1886(2.0), 1.0);
+}
+
+TEST(ToneMappingTest, ShaderParamsDescribeThePqCurve) {
+  const LuminanceRange source = {.black_nits = 0.005, .peak_nits = 1000.0};
+  const ToneMapParams params =
+      ComputeToneMapParams(HdrTransfer::kPq, source,
+                           ToneMappingAlgorithm::kBt2390, kReferenceWhiteNits);
+  const double black = NitsToPq(0.005);
+  const double range = NitsToPq(1000.0) - black;
+  const double max_lum = (NitsToPq(kReferenceWhiteNits) - black) / range;
+  EXPECT_FLOAT_EQ(params.mode[0], 1.0F);
+  EXPECT_FLOAT_EQ(params.mode[1], 0.0F);
+  EXPECT_FLOAT_EQ(params.mode[2], static_cast<float>(kReferenceWhiteNits));
+  EXPECT_FLOAT_EQ(params.mode[3], 1.0F);
+  EXPECT_FLOAT_EQ(params.eetf[0], static_cast<float>(black));
+  EXPECT_FLOAT_EQ(params.eetf[1], static_cast<float>(range));
+  EXPECT_FLOAT_EQ(params.eetf[2], static_cast<float>(max_lum));
+  EXPECT_FLOAT_EQ(params.eetf[3], 0.0F);
+  EXPECT_FLOAT_EQ(params.curve[0], static_cast<float>((1.5 * max_lum) - 0.5));
+  EXPECT_FLOAT_EQ(params.curve[3], static_cast<float>(1.0 / 2.4));
+}
+
+TEST(ToneMappingTest, ShaderParamsTurnTheCurveOffWhenItCannotApply) {
+  const ToneMapParams clip = ComputeToneMapParams(
+      HdrTransfer::kPq, {.black_nits = 0.0, .peak_nits = 1000.0},
+      ToneMappingAlgorithm::kClip, kReferenceWhiteNits);
+  EXPECT_FLOAT_EQ(clip.mode[1], 1.0F);
+  EXPECT_FLOAT_EQ(clip.mode[3], 0.0F);
+  const ToneMapParams dim = ComputeToneMapParams(
+      HdrTransfer::kPq, {.black_nits = 0.0, .peak_nits = 150.0},
+      ToneMappingAlgorithm::kBt2390, kReferenceWhiteNits);
+  EXPECT_FLOAT_EQ(dim.mode[3], 0.0F);
+  const ToneMapParams hlg = ComputeToneMapParams(
+      HdrTransfer::kHlg, SourceRange(HdrTransfer::kHlg, {}),
+      ToneMappingAlgorithm::kBt2390, kReferenceWhiteNits);
+  EXPECT_FLOAT_EQ(hlg.mode[0], 2.0F);
+  EXPECT_FLOAT_EQ(hlg.mode[3], 1.0F);
+  EXPECT_FLOAT_EQ(hlg.curve[1], static_cast<float>(kHlgNominalPeakNits));
+  EXPECT_FLOAT_EQ(hlg.curve[2], 1.2F);
 }
 
 }

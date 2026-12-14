@@ -14,6 +14,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <optional>
 #include <span>
@@ -33,6 +34,7 @@
 #include "penumbra/desktop/video/presenter.h"
 #include "penumbra/desktop/video/shader_blobs.h"
 #include "penumbra/desktop/video/surface_path.h"
+#include "penumbra/desktop/video/tone_mapping.h"
 #include "penumbra/desktop/video/video_geometry.h"
 #include "penumbra/desktop/video/window_presenter.h"
 #include "penumbra/interface/decoded_frame.h"
@@ -188,8 +190,10 @@ GpuPresenter::~GpuPresenter() {
   planes_ = PlaneTextures{};
   offscreen_target_.reset();
   pipelines_.clear();
+  tone_map_pipelines_.clear();
   vertex_shader_.reset();
   fragment_shader_.reset();
+  tone_map_shader_.reset();
   luma_sampler_.reset();
   chroma_sampler_.reset();
 }
@@ -273,8 +277,15 @@ absl::Status GpuPresenter::CreateShaders() {
   if (!fragment.ok()) {
     return fragment.status();
   }
+  absl::StatusOr<ShaderPtr> tone_map =
+      make(YuvToneMapFragmentShader(), SDL_GPU_SHADERSTAGE_FRAGMENT,
+           kFragmentTextureCount, 2);
+  if (!tone_map.ok()) {
+    return tone_map.status();
+  }
   vertex_shader_ = *std::move(vertex);
   fragment_shader_ = *std::move(fragment);
+  tone_map_shader_ = *std::move(tone_map);
   return absl::OkStatus();
 }
 
@@ -531,16 +542,19 @@ absl::Status GpuPresenter::ResizeOffscreen(PixelSize logical_size,
 }
 
 absl::StatusOr<SDL_GPUGraphicsPipeline*> GpuPresenter::PipelineFor(
-    SDL_GPUTextureFormat format) {
-  const auto found = pipelines_.find(format);
-  if (found != pipelines_.end()) {
+    SDL_GPUTextureFormat format, bool tone_mapped) {
+  std::map<SDL_GPUTextureFormat, PipelinePtr>& pipelines =
+      tone_mapped ? tone_map_pipelines_ : pipelines_;
+  const auto found = pipelines.find(format);
+  if (found != pipelines.end()) {
     return found->second.get();
   }
   SDL_GPUColorTargetDescription target{};
   target.format = format;
   SDL_GPUGraphicsPipelineCreateInfo info{};
   info.vertex_shader = vertex_shader_.get();
-  info.fragment_shader = fragment_shader_.get();
+  info.fragment_shader =
+      tone_mapped ? tone_map_shader_.get() : fragment_shader_.get();
   info.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
   info.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
   info.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
@@ -553,7 +567,7 @@ absl::StatusOr<SDL_GPUGraphicsPipeline*> GpuPresenter::PipelineFor(
     return SdlError("SDL_CreateGPUGraphicsPipeline");
   }
   context_->counters.pipelines.fetch_add(1);
-  const auto inserted = pipelines_.emplace(
+  const auto inserted = pipelines.emplace(
       format, PipelinePtr(pipeline, PipelineDeleter{context_}));
   return inserted.first->second.get();
 }
@@ -682,6 +696,7 @@ void GpuPresenter::DrawVideo(SDL_GPURenderPass* pass,
                              SDL_GPUCommandBuffer* commands,
                              const BoundFrame& frame,
                              const ConversionParams& params,
+                             const std::optional<ToneMapParams>& tone_map,
                              SDL_GPUGraphicsPipeline* pipeline,
                              const PixelRect& video_rect) {
   SDL_BindGPUGraphicsPipeline(pass, pipeline);
@@ -711,6 +726,9 @@ void GpuPresenter::DrawVideo(SDL_GPURenderPass* pass,
   SDL_BindGPUFragmentSamplers(pass, 0, bindings.data(),
                               static_cast<Uint32>(bindings.size()));
   SDL_PushGPUFragmentUniformData(commands, 0, &params, sizeof(params));
+  if (tone_map.has_value()) {
+    SDL_PushGPUFragmentUniformData(commands, 1, &*tone_map, sizeof(*tone_map));
+  }
   SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
 }
 
@@ -743,11 +761,20 @@ absl::StatusOr<PixelRect> GpuPresenter::RecordVideoPass(
                                   request.sample_aspect_ratio, request.bounds);
     const std::optional<ConversionParams> params = ComputeConversionParams(
         frame.format, frame.color, frame.size.width, frame.size.height);
+    const HdrTransfer transfer = ClassifyTransfer(frame.color.transfer);
+    std::optional<ToneMapParams> tone_map;
+    if (ChooseHdrOutput(transfer, DisplayHdrSupport{}, request.hdr_output) ==
+        HdrOutput::kToneMapped) {
+      tone_map = ComputeToneMapParams(
+          transfer, SourceRange(transfer, request.hdr_static_metadata),
+          request.tone_mapping, kReferenceWhiteNits);
+    }
     const absl::StatusOr<SDL_GPUGraphicsPipeline*> pipeline =
-        PipelineFor(target.format);
+        PipelineFor(target.format, tone_map.has_value());
     if (params.has_value() && pipeline.ok() && video_rect.width > 0 &&
         video_rect.height > 0) {
-      DrawVideo(pass, commands, frame, *params, *pipeline, video_rect);
+      DrawVideo(pass, commands, frame, *params, tone_map, *pipeline,
+                video_rect);
     }
   }
   if (overlay_renderer_ != nullptr) {

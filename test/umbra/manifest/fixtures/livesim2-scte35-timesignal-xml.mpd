@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<MPD xmlns="urn:mpeg:dash:schema:mpd:2011" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="urn:mpeg:dash:schema:mpd:2011 DASH-MPD.xsd" id="base" profiles="urn:mpeg:dash:profile:isoff-live:2011,http://dashif.org/guidelines/dash-if-simple" type="dynamic" availabilityStartTime="1970-01-01T00:00:00Z" publishTime="1970-01-01T00:00:38Z" minimumUpdatePeriod="PT2S" minBufferTime="PT2S" timeShiftBufferDepth="PT1M" maxSegmentDuration="PT2.006S">
+  <ProgramInformation>
+    <Title>640x360@30 video, 48kHz audio, 2s segments</Title>
+  </ProgramInformation>
+  <Period id="P0" start="PT0S">
+    <EventStream schemeIdUri="urn:scte:scte35:2013:xml" timescale="90000">
+      <Event presentationTime="2700000" duration="1350000" id="30">
+        <Signal xmlns="http://www.scte.org/schemas/35">
+          <SpliceInfoSection protocolVersion="0" tier="4095">
+            <TimeSignal>
+              <SpliceTime ptsTime="2700000"></SpliceTime>
+            </TimeSignal>
+            <SegmentationDescriptor segmentationEventId="30" segmentationEventCancelIndicator="false" segmentationDuration="1350000" segmentationTypeId="34" segmentNum="0" segmentsExpected="0">
+              <SegmentationUpid segmentationUpidType="15">urn:dashif:livesim2:break:1</SegmentationUpid>
+            </SegmentationDescriptor>
+            <SegmentationDescriptor segmentationEventId="1048606" segmentationEventCancelIndicator="false" segmentationDuration="1350000" segmentationTypeId="52" segmentNum="0" segmentsExpected="0">
+              <SegmentationUpid segmentationUpidType="15">urn:dashif:livesim2:break:1:po</SegmentationUpid>
+            </SegmentationDescriptor>
+          </SpliceInfoSection>
+        </Signal>
+      </Event>
+      <Event presentationTime="4050000" duration="0" id="2147483693">
+        <Signal xmlns="http://www.scte.org/schemas/35">
+          <SpliceInfoSection protocolVersion="0" tier="4095">
+            <TimeSignal>
+              <SpliceTime ptsTime="4050000"></SpliceTime>
+            </TimeSignal>
+            <SegmentationDescriptor segmentationEventId="1048606" segmentationEventCancelIndicator="false" segmentationTypeId="53" segmentNum="0" segmentsExpected="0">
+              <SegmentationUpid segmentationUpidType="15">urn:dashif:livesim2:break:1:po</SegmentationUpid>
+            </SegmentationDescriptor>
+            <SegmentationDescriptor segmentationEventId="30" segmentationEventCancelIndicator="false" segmentationTypeId="35" segmentNum="0" segmentsExpected="0">
+              <SegmentationUpid segmentationUpidType="15">urn:dashif:livesim2:break:1</SegmentationUpid>
+            </SegmentationDescriptor>
+          </SpliceInfoSection>
+        </Signal>
+      </Event>
+    </EventStream>
+    <AdaptationSet id="1" lang="en" contentType="audio" segmentAlignment="true" mimeType="audio/mp4" startWithSAP="1">
+      <Role schemeIdUri="urn:mpeg:dash:role:2011" value="main"></Role>
+      <SegmentTemplate media="$RepresentationID$/$Number$.m4s" initialization="$RepresentationID$/init.mp4" duration="2" startNumber="0"></SegmentTemplate>
+      <Representation id="A48" bandwidth="48000" audioSamplingRate="48000" codecs="mp4a.40.2">
+        <AudioChannelConfiguration schemeIdUri="urn:mpeg:dash:23003:3:audio_channel_configuration:2011" value="2"></AudioChannelConfiguration>
+      </Representation>
+    </AdaptationSet>
+    <AdaptationSet id="2" contentType="video" par="16:9" minWidth="640" maxWidth="640" minHeight="360" maxHeight="360" maxFrameRate="60/2" segmentAlignment="true" mimeType="video/mp4" startWithSAP="1">
+      <Role schemeIdUri="urn:mpeg:dash:role:2011" value="main"></Role>
+      <SegmentTemplate media="$RepresentationID$/$Number$.m4s" initialization="$RepresentationID$/init.mp4" duration="2" startNumber="0"></SegmentTemplate>
+      <Representation id="V300" bandwidth="300000" width="640" height="360" sar="1:1" frameRate="60/2" codecs="avc1.64001e"></Representation>
+    </AdaptationSet>
+  </Period>
+  <UTCTiming schemeIdUri="urn:mpeg:dash:utc:http-xsdate:2014" value="https://time.akamai.com/?iso&amp;ms"></UTCTiming>
+</MPD>

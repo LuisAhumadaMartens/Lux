@@ -11,7 +11,6 @@
 
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
-#include "absl/strings/str_cat.h"
 #include "penumbra/interface/components.h"
 #include "penumbra/interface/decoded_frame.h"
 #include "penumbra/interface/decoder_types.h"
@@ -54,15 +53,6 @@ bool IsFragmentedMp4Codec(CodecId codec) {
       return false;
   }
   return false;
-}
-
-std::string MimeTypeFor(const StreamInfo& stream) {
-  std::string container =
-      stream.type() == StreamType::kVideo ? "video/mp4" : "audio/mp4";
-  if (stream.codec_string.empty()) {
-    return container;
-  }
-  return absl::StrCat(container, "; codecs=\"", stream.codec_string, "\"");
 }
 
 class LeasedPlayer final : public Player {
@@ -193,7 +183,7 @@ class WebPort final : public Port {
       return capability;
     }
     capability.supported =
-        options_.output->IsTypeSupported(MimeTypeFor(request.stream));
+        options_.output->IsTypeSupported(Mp4MimeType(request.stream));
     capability.smooth = capability.supported;
     return capability;
   }
@@ -204,8 +194,8 @@ class WebPort final : public Port {
         !IsFragmentedMp4Codec(to.info.codec)) {
       return false;
     }
-    const std::string target = MimeTypeFor(to.info);
-    if (target == MimeTypeFor(from.info)) {
+    const std::string target = Mp4MimeType(to.info);
+    if (target == Mp4MimeType(from.info)) {
       return true;
     }
     return options_.output->SupportsChangeType() &&

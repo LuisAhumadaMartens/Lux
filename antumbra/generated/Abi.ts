@@ -32,6 +32,7 @@ export enum LuxEventType {
   Resize = 21,
   VolumeChange = 22,
   Warning = 23,
+  LiveEdgeChange = 24,
 }
 
 export enum LuxTextTrackKind {
@@ -353,6 +354,13 @@ export interface LuxWarningEvent {
   readonly errorCode: number;
 }
 
+export interface LuxLiveEdgeChangeEvent {
+  readonly type: LuxEventType.LiveEdgeChange;
+  readonly sequence: bigint;
+  readonly currentTime: number;
+  readonly duration: number;
+}
+
 export type LuxEvent =
   | LuxLoadStartEvent
   | LuxProgressEvent
@@ -378,4 +386,5 @@ export type LuxEvent =
   | LuxResizeEvent
   | LuxVolumeChangeEvent
   | LuxWarningEvent
+  | LuxLiveEdgeChangeEvent
 ;
