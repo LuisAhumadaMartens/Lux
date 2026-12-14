@@ -235,8 +235,14 @@ from the player.
 Every control is a native button or range input with an accessible name from the shared catalogue. The seek bar and
 volume slider use the machine's value text as `aria-valuetext`. The announcements the machine queues are spoken once
 each, in a polite region (`announce.play`, `announce.pause`, `announce.seeked`, `announce.ad_started`) or an
-assertive one (`announce.error`). Menus use the roles above and focus follows the highlighted row. Motion is removed
-under `prefers-reduced-motion`.
+assertive one (`announce.error`). Menus use the roles above and focus follows the highlighted row. Motion follows
+[`ui.motion.reduce`](../reference/settings/ui.md#ui.motion.reduce). With `platform`, the default, the controls stop
+fading under `prefers-reduced-motion`. With `always`, the element marks its root `data-motion="reduced"`, sets the
+short, medium and long motion durations to the instant token inside its Shadow DOM and stops the fade, whatever the
+system preference. With `never`, it marks the root `data-motion="full"` and keeps the fade. The token stylesheet still
+follows the page's own motion context, so a page that wants motion under a reduced-motion system preference also sets
+`data-lux-motion="full"` on `:root`. The element reads the setting each time the machine's modes change, which
+includes every time the controls show or hide.
 
 ## Interface strings
 
