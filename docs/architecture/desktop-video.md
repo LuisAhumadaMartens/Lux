@@ -217,5 +217,5 @@ legs.
   [display settings](port-contract.md#display-settings) of the port contract.
 - Hardware-decoded surfaces and their zero-copy import: #341, through the same presenter
   ([desktop presenters](desktop-presenters.md)).
-- The extended-linear swapchain composition, HDR10 on a real HDR screen in CI, and HDR output in the Metal presenter:
-  #261.
+- The extended-linear swapchain composition, HDR10 on a real HDR screen in CI, and HDR10 output in the Metal
+  presenter: #261.
