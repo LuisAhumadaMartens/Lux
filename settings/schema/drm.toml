@@ -203,3 +203,15 @@ stability = "experimental"
 apply = "next_load"
 since = "0.1.0"
 description = "Time allowed for one managed licence request attempt, including the response. Retries follow the `network.retry.*` budget."
+
+[[settings]]
+key = "drm.clearkey.keys"
+type = "string_list"
+default = []
+unit = ""
+platforms = ["linux", "macos", "windows"]
+audience = "integrator"
+stability = "experimental"
+apply = "next_load"
+since = "0.1.0"
+description = "Local `org.w3.clearkey` keys for testing, one `<key ID>:<key>` entry each, both written as 32 hexadecimal digits. When set, the player decrypts `cenc` and `cbcs` samples with these keys before they reach the decoder, without a licence request. A malformed entry, or a sample whose key ID is not listed, stops playback with a DRM error. Keys are never logged. The empty default decrypts nothing."

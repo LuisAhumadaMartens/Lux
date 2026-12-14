@@ -16,6 +16,7 @@
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "penumbra/interface/crypto_provider.h"
+#include "penumbra/interface/encoded_sample.h"
 #include "penumbra/interface/encryption_info.h"
 #include "umbra/drm/drm.h"
 
@@ -47,6 +48,9 @@ struct ClearKeyEntry {
 [[nodiscard]] absl::StatusOr<std::vector<ClearKeyEntry>> ParseClearKeyLicense(
     std::span<const uint8_t> response);
 
+[[nodiscard]] absl::StatusOr<std::vector<ClearKeyEntry>> ParseLocalClearKeys(
+    std::span<const std::string> entries);
+
 class ClearKeyBackend final : public Backend {
  public:
   explicit ClearKeyBackend(std::shared_ptr<penumbra::CryptoProvider> crypto);
@@ -67,6 +71,7 @@ class ClearKeyBackend final : public Backend {
   void Close(std::string_view session_id, CompletionCallback done) override;
   void DestroySession(std::string_view session_id) override;
 
+  [[nodiscard]] absl::Status AddLocalKeys(std::vector<ClearKeyEntry> keys);
   [[nodiscard]] bool HasKey(const ClearKeyId& key_id) const;
   [[nodiscard]] absl::Status Decrypt(const penumbra::EncryptionInfo& info,
                                      std::span<uint8_t> sample);
@@ -83,7 +88,18 @@ class ClearKeyBackend final : public Backend {
   uint64_t next_session_ = 1;
   std::map<std::string, Session, std::less<>> sessions_;
   std::map<ClearKeyId, std::unique_ptr<penumbra::Aes128Cipher>> ciphers_;
+  std::vector<ClearKeyId> local_keys_;
 };
+
+using EncodedSampleDecryptor =
+    std::function<absl::Status(penumbra::EncodedSample& sample)>;
+
+[[nodiscard]] absl::Status DecryptEncodedSample(
+    ClearKeyBackend& backend, penumbra::EncodedSample& sample);
+
+[[nodiscard]] EncodedSampleDecryptor MakeLocalClearKeyDecryptor(
+    std::span<const std::string> entries,
+    std::shared_ptr<penumbra::CryptoProvider> crypto);
 
 }
 

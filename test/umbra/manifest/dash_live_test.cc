@@ -249,6 +249,40 @@ TEST(DashUtcTimingTest, TheHttpDateChoiceReadsTheDateOfTheManifestUrl) {
   EXPECT_EQ(*result, absl::Seconds(1));
 }
 
+TEST(DashUtcTimingTest, RequestsCarryTheConfiguredConnectTimeout) {
+  base::TestTaskEnvironment environment;
+  auto transport = std::make_shared<FakeHttpTransport>();
+  ResolveDashUtcOffset(
+      TimingPresentation("urn:mpeg:dash:utc:http-xsdate:2014",
+                         "https://time.example/xsdate"),
+      transport,
+      environment.CreateSequencedTaskRunner(base::TaskPriority::kControl),
+      [] { return kLocalNow; }, {}, DashUtcSource::kAuto, {},
+      [](const absl::StatusOr<absl::Duration>&) {}, absl::Milliseconds(2500));
+  RunUntilIdle(environment);
+  ASSERT_EQ(transport->Requests().size(), 1U);
+  EXPECT_EQ(transport->Requests()[0]->request.connect_timeout,
+            absl::Milliseconds(2500));
+}
+
+TEST(DashUtcTimingTest, ANonPositiveConnectTimeoutIsRejected) {
+  base::TestTaskEnvironment environment;
+  std::optional<absl::Status> result;
+  ResolveDashUtcOffset(
+      TimingPresentation("urn:mpeg:dash:utc:http-xsdate:2014",
+                         "https://time.example/xsdate"),
+      std::make_shared<FakeHttpTransport>(),
+      environment.CreateSequencedTaskRunner(base::TaskPriority::kControl),
+      [] { return kLocalNow; }, {}, DashUtcSource::kAuto, {},
+      [&result](const absl::StatusOr<absl::Duration>& offset) {
+        result = offset.status();
+      },
+      absl::ZeroDuration());
+  RunUntilIdle(environment);
+  ASSERT_TRUE(result.has_value());
+  EXPECT_EQ(result->code(), absl::StatusCode::kInvalidArgument);
+}
+
 TEST(DashUtcTimingTest, HttpNtpReadsTheTransmitTimestamp) {
   const auto offset = ResolveHttpTiming(
       "urn:mpeg:dash:utc:http-ntp:2014", "https://time.example/ntp",
@@ -899,6 +933,50 @@ TEST(DashMpdRefresherTest, RefreshRequestsCarryContentId) {
     }
     (*refresher)->Stop();
   }
+}
+
+TEST(DashMpdRefresherTest, RefreshRequestsCarryTheConfiguredConnectTimeout) {
+  const std::string xml = SlidingTimelineMpd("$Time$.m4s", 0, 2, 2, 1);
+  auto initial = ParseDashMpd(xml);
+  ASSERT_TRUE(initial.ok()) << initial.status();
+  base::TestTaskEnvironment environment;
+  auto transport = std::make_shared<FakeHttpTransport>();
+  auto refresher = DashMpdRefresher::Create(
+      {.presentation =
+           std::make_shared<const Presentation>(std::move(*initial)),
+       .manifest_url = "https://origin.test/live.mpd",
+       .transport = transport,
+       .runner =
+           environment.CreateSequencedTaskRunner(base::TaskPriority::kControl),
+       .max_mpd_bytes = kDefaultDashMpdMaxBytes,
+       .connect_timeout = absl::Milliseconds(2500),
+       .cmcd = std::nullopt,
+       .on_update = [](const absl::StatusOr<DashMpdRefreshUpdate>&) {}});
+  ASSERT_TRUE(refresher.ok()) << refresher.status();
+  (*refresher)->Start();
+  environment.FastForwardBy(absl::Seconds(1));
+  ASSERT_EQ(transport->Requests().size(), 1U);
+  EXPECT_EQ(transport->Requests()[0]->request.connect_timeout,
+            absl::Milliseconds(2500));
+  (*refresher)->Stop();
+}
+
+TEST(DashMpdRefresherTest, RejectsANonPositiveConnectTimeout) {
+  auto initial = ParseDashMpd(SlidingTimelineMpd("$Time$.m4s", 0, 2, 2, 1));
+  ASSERT_TRUE(initial.ok()) << initial.status();
+  base::TestTaskEnvironment environment;
+  auto refresher = DashMpdRefresher::Create(
+      {.presentation =
+           std::make_shared<const Presentation>(std::move(*initial)),
+       .manifest_url = "https://origin.test/live.mpd",
+       .transport = std::make_shared<FakeHttpTransport>(),
+       .runner =
+           environment.CreateSequencedTaskRunner(base::TaskPriority::kControl),
+       .max_mpd_bytes = kDefaultDashMpdMaxBytes,
+       .connect_timeout = absl::ZeroDuration(),
+       .cmcd = std::nullopt,
+       .on_update = [](const absl::StatusOr<DashMpdRefreshUpdate>&) {}});
+  EXPECT_EQ(refresher.status().code(), absl::StatusCode::kInvalidArgument);
 }
 
 TEST(DashMpdRefresherTest, PreservesRelativeBaseUrlIdentityAcrossRedirect) {
