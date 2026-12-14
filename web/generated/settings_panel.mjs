@@ -2040,6 +2040,26 @@ export const settingsPanelDescriptors = [
     "replacement": ""
   },
   {
+    "key": "hls.ll.enabled",
+    "group": "hls",
+    "kind": "boolean",
+    "control": "switch",
+    "default": true,
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [],
+    "description": "Plays a low-latency HLS playlist at the latency its server asks for: a target of PART-HOLD-BACK, and blocking reloads when hls.ll.blocking_reload is on. When false, the player treats the playlist as a regular live playlist and targets HOLD-BACK. A playlist that fails the server profile check is also played at regular latency. The default is true.",
+    "apply": "next_load",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": ""
+  },
+  {
     "key": "hls.parser.strict",
     "group": "hls",
     "kind": "boolean",

@@ -62,6 +62,7 @@
 #include "umbra/fetch/segment_fetcher.h"
 #include "umbra/manifest/dash_live.h"
 #include "umbra/manifest/hls_live.h"
+#include "umbra/manifest/hls_low_latency.h"
 #include "umbra/manifest/hls_refresh.h"
 #include "umbra/manifest/ids.h"
 #include "umbra/manifest/presentation.h"
@@ -1122,7 +1123,8 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
              config_.settings->Get(settings::kHlsLiveStalePlaylistFailover),
          .blocking_reload =
              !config_.settings.has_value() ||
-             config_.settings->Get(settings::kHlsLlBlockingReload),
+             (config_.settings->Get(settings::kHlsLlBlockingReload) &&
+              config_.settings->Get(settings::kHlsLlEnabled)),
          .delta_updates = !config_.settings.has_value() ||
                           config_.settings->Get(settings::kHlsLlDeltaUpdates),
          .blocking_reload_timeout_factor =
@@ -1190,10 +1192,30 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     return HlsLiveTimeline(*config_.presentation, config_.settings);
   }
 
+  void LogHlsLowLatencyDecision() {
+    if (config_.presentation->protocol != manifest::Protocol::kHls) {
+      return;
+    }
+    const bool enabled = !config_.settings.has_value() ||
+                         config_.settings->Get(settings::kHlsLlEnabled);
+    const manifest::HlsLowLatencyDecision decision =
+        manifest::DecideHlsLowLatency(*config_.presentation, enabled);
+    if (decision.reason == logged_low_latency_reason_) {
+      return;
+    }
+    logged_low_latency_reason_ = decision.reason;
+    if (!decision.reason.empty()) {
+      LUX_LOG(kManifest, kInfo)
+          << "playing the low-latency HLS playlist at regular latency: "
+          << decision.reason;
+    }
+  }
+
   void PublishLiveTimeline() {
     if (!opened_ || sink_ == nullptr) {
       return;
     }
+    LogHlsLowLatencyDecision();
     const std::optional<LiveTimeline> timeline = CurrentLiveTimeline();
     if (timeline == published_live_) {
       return;
@@ -5394,6 +5416,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
   bool opened_ = false;
   bool deliver_rendition_provenance_ = false;
   std::optional<LiveTimeline> published_live_;
+  std::string logged_low_latency_reason_;
   bool live_tick_armed_ = false;
   bool video_kind_audio_only_ = false;
   bool published_video_ = false;

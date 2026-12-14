@@ -15,6 +15,7 @@
 #include "penumbra/interface/port_types.h"
 #include "umbra/manifest/dash_live.h"
 #include "umbra/manifest/dash_mpd_parser.h"
+#include "umbra/manifest/hls_parser.h"
 #include "umbra/manifest/presentation.h"
 #include "umbra/pipeline/live_timeline_builder.h"
 #include "umbra/settings/platform.h"
@@ -83,6 +84,46 @@ LiveTimeline Timeline(std::int64_t start_s, std::int64_t edge_s,
           .target_latency = TimeDelta::FromSeconds(target_s),
           .edge_step = TimeDelta::FromSeconds(step_s),
           .segment_duration = TimeDelta::FromSeconds(step_s)};
+}
+
+manifest::Presentation LowLatencyHls() {
+  const auto parsed = manifest::ParseHlsPlaylist(
+      "#EXTM3U\n#EXT-X-VERSION:9\n#EXT-X-TARGETDURATION:4\n"
+      "#EXT-X-MEDIA-SEQUENCE:10\n#EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=YES,"
+      "HOLD-BACK=12,PART-HOLD-BACK=1.5\n#EXT-X-PART-INF:PART-TARGET=0.5\n"
+      "#EXT-X-PROGRAM-DATE-TIME:2026-01-01T00:00:00.000Z\n"
+      "#EXTINF:4,\na.m4s\n#EXTINF:4,\nb.m4s\n"
+      "#EXT-X-PART:DURATION=0.5,URI=\"c.0.m4s\"\n");
+  EXPECT_TRUE(parsed.ok()) << parsed.status();
+  return parsed.ok() ? *parsed : manifest::Presentation{};
+}
+
+TEST(LiveTimelineTest, LowLatencyHlsTargetsThePartHoldBack) {
+  const std::optional<LiveTimeline> timeline =
+      HlsLiveTimeline(LowLatencyHls(), Defaults());
+  ASSERT_TRUE(timeline.has_value());
+  EXPECT_EQ(timeline->target_latency, TimeDelta::FromMilliseconds(1500));
+}
+
+TEST(LiveTimelineTest, DisablingLowLatencyTargetsTheHoldBack) {
+  const settings::Snapshot regular = SnapshotWith([](settings::Store& store) {
+    EXPECT_TRUE(
+        store.Set(settings::Layer::kIntegrator, settings::kHlsLlEnabled, false)
+            .ok());
+  });
+  const std::optional<LiveTimeline> timeline =
+      HlsLiveTimeline(LowLatencyHls(), regular);
+  ASSERT_TRUE(timeline.has_value());
+  EXPECT_EQ(timeline->target_latency, TimeDelta::FromSeconds(12));
+}
+
+TEST(LiveTimelineTest, AFailedServerProfileTargetsTheHoldBack) {
+  manifest::Presentation presentation = LowLatencyHls();
+  presentation.hls->can_block_reload = false;
+  const std::optional<LiveTimeline> timeline =
+      HlsLiveTimeline(presentation, Defaults());
+  ASSERT_TRUE(timeline.has_value());
+  EXPECT_EQ(timeline->target_latency, TimeDelta::FromSeconds(12));
 }
 
 TEST(LiveTimelineTest, HlsUsesThePlaylistWindowAndThreeTargetDurations) {
