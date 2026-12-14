@@ -69,6 +69,16 @@ TEST(TextLayoutTest, InvalidUtf8NeverYieldsABreakInsideASequence) {
   }
 }
 
+TEST(TextLayoutTest, InvalidLeadBytesConsumeOneByteLikeTheBreakIterator) {
+  for (const std::string_view lead : {"\xC0", "\xC1", "\xF5", "\xF7"}) {
+    const std::string text = std::string(lead) + " ab cd";
+    const TextAnalysis analysis = AnalyzeText(text);
+
+    EXPECT_EQ(analysis.break_offsets, (std::vector<std::size_t>{2, 5}))
+        << static_cast<int>(static_cast<unsigned char>(lead.front()));
+  }
+}
+
 TEST(TextLayoutTest, EmptyTextHasNoRunsOrBreaks) {
   const TextAnalysis analysis = AnalyzeText("");
 
