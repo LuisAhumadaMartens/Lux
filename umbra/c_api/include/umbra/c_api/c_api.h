@@ -161,6 +161,12 @@ lux_status lux_player_get_start_date(lux_handle player,
                                      uint8_t* available);
 lux_status lux_player_date_at(lux_handle player, double seconds,
                               int64_t* unix_milliseconds, uint8_t* available);
+lux_status lux_player_seek_to_live(lux_handle player, uint8_t* seeked);
+lux_status lux_player_is_at_live_edge(lux_handle player, uint8_t* at_live_edge);
+lux_status lux_player_get_live_latency(lux_handle player, double* seconds,
+                                       uint8_t* available);
+lux_status lux_player_get_target_latency(lux_handle player, double* seconds,
+                                         uint8_t* available);
 lux_status lux_player_get_current_time(lux_handle player, double* seconds);
 lux_status lux_player_set_current_time(lux_handle player, double seconds);
 lux_status lux_player_get_seeking(lux_handle player, uint8_t* seeking);
