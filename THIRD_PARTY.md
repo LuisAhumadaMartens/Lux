@@ -351,13 +351,15 @@ including integrity hashes, in `pnpm-lock.yaml`.
 | rehype-mermaid | 3.0.0 | MIT | Renders Mermaid diagrams to SVG at build time |
 | Playwright | 1.64.1 | Apache-2.0 | Headless Chromium for rehype-mermaid; the browser is downloaded at build time |
 | axe-core | 4.14.1 | MPL-2.0 | Accessibility scan in the `<lux-player>` browser tests; a pinned dev dependency, never bundled |
+| TypeDoc | 0.28.20 | Apache-2.0 | Builds the TypeScript API reference published at `/api/typescript/`; a pinned dev dependency |
+| TypeScript | 6.0.3 | Apache-2.0 | Compiler API for TypeDoc and the reference build; a pinned dev dependency |
 | pnpm | 12.16.1 | MIT | Package manager |
 | lychee | 0.24.2 | Apache-2.0 OR MIT | Link checker |
 | typos | 1.51.1 | Apache-2.0 OR MIT | Spell checker |
 | Vale | 3.25.1 | MIT | Prose linter |
 | Vale Google style | 0.7.1 | MIT | Vale rule package |
 
-The npm closure (455 packages) is MIT, ISC, BSD-2-Clause, BSD-3-Clause, Apache-2.0, BlueOak-1.0.0, CC0-1.0,
+The npm closure (586 packages) is MIT, ISC, BSD-2-Clause, BSD-3-Clause, Apache-2.0, BlueOak-1.0.0, CC0-1.0,
 Unlicense and Python-2.0, plus MPL-2.0 (`lightningcss`, used only by Vite while building), `(MPL-2.0 OR
 Apache-2.0)` (`dompurify`) and `(CC-BY-4.0 AND OFL-1.1 AND MIT)` (`@fortawesome/fontawesome-free`, whose icon font
 Mermaid's headless renderer loads). Sharp and its LGPL-3.0 libvips binaries are removed with a pnpm override because
@@ -370,3 +372,8 @@ axe-core is MPL-2.0, which ADR-0014 treats as conditional and reviews per versio
 test page. Lux does not modify, bundle or distribute it, and nothing in the player or its npm package imports it,
 so MPL-2.0 imposes no obligation on Lux's artefacts. Adding `@axe-core/playwright` or loading it from the player
 needs a new review.
+
+TypeDoc's closure adds `argparse` (Python-2.0) and `minimatch` (BlueOak-1.0.0), which the maintainer approved on
+2026-12-13 (decision 82) for site tooling only. Both are build-time dependencies of the reference generator in
+`tools/site/scripts/build-typescript-api.mjs`; neither is bundled into the player, the web SDK package or any
+distributed artefact, and the licence allowlist for shipped dependencies in ADR-0014 does not change.
