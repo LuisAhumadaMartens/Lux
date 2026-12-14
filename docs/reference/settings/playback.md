@@ -2,19 +2,35 @@
 
 > **Generated file. Do not edit.** This page is generated from `settings/schema/*.toml` by `tools/settings/generate.py`. Change the schema and run `python3 tools/settings/generate.py`; hand edits are overwritten and fail the drift check.
 
-14 settings in the `playback` namespace. See the [settings reference index](README.md).
+15 settings in the `playback` namespace. See the [settings reference index](README.md).
+
+<a id="playback.display.match_dynamic_range"></a>
+
+## `playback.display.match_dynamic_range`
+
+Whether the preferred display criteria carry the content dynamic range (SDR, HDR10, HLG or Dolby Vision), so that the television switches mode to suit it. It takes effect only while the system display-criteria matching switch is on. The default is true.
+
+| Field | Value |
+|-------|-------|
+| Type | `boolean` |
+| Default | `true` |
+| Platforms | tvOS |
+| Mutability | Live |
+| Audience | End user |
+| Stability | Experimental |
+| Since | 0.1.0 |
 
 <a id="playback.display.rate_match"></a>
 
 ## `playback.display.rate_match`
 
-Display refresh-rate matching, ADR-0030. The default is `seamless`.
+Display refresh-rate matching, ADR-0030. The default is `seamless`. On tvOS, any value other than `off` puts the content frame rate into the preferred display criteria while the system display-criteria matching switch is on; the system decides whether the switch blanks the screen.
 
 | Field | Value |
 |-------|-------|
 | Type | `enum` |
 | Default | `"seamless"` |
-| Platforms | Linux, macOS, Windows |
+| Platforms | Linux, macOS, Windows, tvOS |
 | Mutability | Live |
 | Audience | End user |
 | Stability | Experimental |
