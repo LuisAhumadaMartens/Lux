@@ -520,6 +520,17 @@ void ReduceTimeUpdate(Media& media, const View& view,
   }
 }
 
+std::vector<AdTimelineMarker> NormaliseAdMarkers(
+    std::vector<AdTimelineMarker> markers) {
+  for (AdTimelineMarker& marker : markers) {
+    marker.start_us = std::max<Micros>(marker.start_us, 0);
+    marker.duration_us =
+        marker.range ? std::max<Micros>(marker.duration_us, 0) : 0;
+  }
+  std::ranges::stable_sort(markers, {}, &AdTimelineMarker::start_us);
+  return markers;
+}
+
 void ReduceDuration(Media& media, const DurationChanged& changed) {
   media.duration_us = std::max<Micros>(changed.duration_us, 0);
   media.duration_known = true;
@@ -559,6 +570,8 @@ void ReduceMediaEvent(Media& media, const View& view, const Input& input) {
     media.window_end_us = std::max(seekable->start_us, seekable->end_us);
   } else if (const auto* buffered = As<BufferedChanged>(input)) {
     media.buffered = buffered->ranges;
+  } else if (const auto* markers = As<AdMarkersChanged>(input)) {
+    media.ad_markers = NormaliseAdMarkers(markers->markers);
   } else if (const auto* volume = As<VolumeChanged>(input)) {
     media.volume = std::clamp(volume->volume, 0.0, 1.0);
     media.muted = volume->muted;

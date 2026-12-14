@@ -285,6 +285,12 @@ enum class UiFullscreenMode {
   kNativeVideo,
 };
 
+enum class UiMotionReduce {
+  kPlatform,
+  kAlways,
+  kNever,
+};
+
 enum class UiSpatialNavigation {
   kAuto,
   kOn,
@@ -533,14 +539,15 @@ inline constexpr Key<UiFullscreenLockOrientation> kUiFullscreenLockOrientation{
     219};
 inline constexpr Key<UiFullscreenMode> kUiFullscreenMode{220};
 inline constexpr Key<bool> kUiKeyboardShortcutsEnabled{221};
-inline constexpr Key<bool> kUiNowPlayingEnabled{222};
-inline constexpr Key<bool> kUiPipAutoEnter{223};
-inline constexpr Key<bool> kUiPipEnabled{224};
-inline constexpr Key<bool> kUiPipMirrorCaptions{225};
-inline constexpr Key<UiSpatialNavigation> kUiSpatialNavigation{226};
-inline constexpr Key<absl::Duration> kUiSpinnerDelayMs{227};
-inline constexpr Key<VideoHdrMode> kVideoHdrMode{228};
-inline constexpr Key<VideoToneMappingAlgorithm> kVideoToneMappingAlgorithm{229};
+inline constexpr Key<UiMotionReduce> kUiMotionReduce{222};
+inline constexpr Key<bool> kUiNowPlayingEnabled{223};
+inline constexpr Key<bool> kUiPipAutoEnter{224};
+inline constexpr Key<bool> kUiPipEnabled{225};
+inline constexpr Key<bool> kUiPipMirrorCaptions{226};
+inline constexpr Key<UiSpatialNavigation> kUiSpatialNavigation{227};
+inline constexpr Key<absl::Duration> kUiSpinnerDelayMs{228};
+inline constexpr Key<VideoHdrMode> kVideoHdrMode{229};
+inline constexpr Key<VideoToneMappingAlgorithm> kVideoToneMappingAlgorithm{230};
 
 [[nodiscard]] Registry GetRegistry();
 
@@ -908,6 +915,14 @@ struct EnumNames<UiFullscreenMode> {
       "element\n"
       "pseudo\n"
       "native_video\n";
+};
+
+template <>
+struct EnumNames<UiMotionReduce> {
+  static constexpr std::string_view kNames =
+      "platform\n"
+      "always\n"
+      "never\n";
 };
 
 template <>

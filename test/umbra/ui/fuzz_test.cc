@@ -154,7 +154,7 @@ PresentationMode RandomPresentation(Rng& rng) {
 
 EngineEvent RandomEvent(Rng& rng) {
   const auto position = static_cast<Micros>(rng.Below(700'000'000));
-  switch (rng.Below(22)) {
+  switch (rng.Below(23)) {
     case 0:
       return LoadStarted{};
     case 1:
@@ -205,6 +205,11 @@ EngineEvent RandomEvent(Rng& rng) {
       return AdSkipAvailable{};
     case 20:
       return LiveEdgeChanged{.at_live_edge = rng.Below(2) == 0};
+    case 21:
+      return AdMarkersChanged{
+          .markers = {AdTimelineMarker{.start_us = position,
+                                       .duration_us = position / 4,
+                                       .range = rng.Below(2) == 0}}};
     default:
       return AdBreakEnded{};
   }
