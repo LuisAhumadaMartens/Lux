@@ -69,6 +69,13 @@ class StatisticsModel::Impl {
     cap_reason_ = event.reason;
   }
 
+  void ApplyEvent(const LiveLatencyBounds& event) {
+    has_live_bounds_ = event.target_ms > 0;
+    live_target_ms_ = event.target_ms;
+    live_min_ms_ = event.min_ms;
+    live_max_ms_ = event.max_ms;
+  }
+
   void ApplyEvent(const BitrateSample& event) {
     if (event.bits_played >= 0 && event.media_time_ms > 0) {
       bits_played_ += event.bits_played;
@@ -154,6 +161,11 @@ class StatisticsModel::Impl {
         debug.rendition_cap_height.value = cap_height_;
         debug.rendition_cap_reason.value = cap_reason_;
       }
+      if (has_live_bounds_) {
+        debug.live_target_latency_ms.value = live_target_ms_;
+        debug.live_min_latency_ms.value = live_min_ms_;
+        debug.live_max_latency_ms.value = live_max_ms_;
+      }
     }
     return result;
   }
@@ -185,6 +197,7 @@ class StatisticsModel::Impl {
       display_height_ = 0;
       overload_height_ = 0;
       cap_height_ = 0;
+      has_live_bounds_ = false;
     }
   }
 
@@ -211,6 +224,10 @@ class StatisticsModel::Impl {
   std::int64_t bits_played_ = 0;
   std::int64_t watched_ms_ = 0;
   std::int64_t live_latency_ms_ = 0;
+  bool has_live_bounds_ = false;
+  std::int64_t live_target_ms_ = 0;
+  std::int64_t live_min_ms_ = 0;
+  std::int64_t live_max_ms_ = 0;
   std::int64_t last_event_timestamp_ms_ = 0;
   std::int32_t display_width_ = 0;
   std::int32_t display_height_ = 0;
