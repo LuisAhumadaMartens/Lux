@@ -229,6 +229,23 @@ TEST(InterstitialScheduleTest, ThePlayoutLimitIsTheDefaultResumeOffset) {
         MediaTime::FromSeconds(10), MediaTime::FromSeconds(25)}});
 }
 
+TEST(InterstitialScheduleTest,
+     ALimitBeyondTheDurationLeavesTheDurationAsDefault) {
+  const Presentation vod = Parse(
+      "#EXTM3U\n#EXT-X-TARGETDURATION:10\n#EXT-X-PLAYLIST-TYPE:VOD\n"
+      "#EXT-X-PROGRAM-DATE-TIME:2024-01-01T00:00:00.000Z\n"
+      "#EXTINF:10,\na.ts\n#EXTINF:10,\nb.ts\n#EXTINF:10,\nc.ts\n"
+      "#EXT-X-DATERANGE:ID=\"loose\",CLASS=\"com.apple.hls.interstitial\","
+      "START-DATE=\"2024-01-01T00:00:20.000Z\",DURATION=6,"
+      "X-ASSET-URI=\"a.m3u8\",X-PLAYOUT-LIMIT=30\n"
+      "#EXT-X-ENDLIST\n");
+  const InterstitialSchedule schedule = Schedule(vod, {});
+  ExpectSchedule(
+      schedule,
+      {{"loose", InterstitialPlacement::kMidRoll, MediaTime::FromSeconds(20),
+        MediaTime::FromSeconds(10), MediaTime::FromSeconds(26)}});
+}
+
 TEST(InterstitialScheduleTest, APreloadMustMatchTheTargetClassWhenItNamesOne) {
   const Presentation vod = Parse(
       "#EXTM3U\n#EXT-X-TARGETDURATION:10\n#EXT-X-PLAYLIST-TYPE:VOD\n"
