@@ -23,6 +23,7 @@
     "rehype-mermaid": "3.0.0"
   },
   "devDependencies": {
+    "@typescript/typescript6": "6.0.2",
     "axe-core": "4.14.1",
     "typescript": "7.0.2"
   }
