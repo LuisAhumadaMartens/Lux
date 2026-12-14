@@ -147,3 +147,17 @@ LUX_TEST_WASM_BINDINGS=1 node --test \
 
 On `f132acd5`, Tears of Steel peaked at 200 pixels over the full 60 s and
 failed the climb check. Big Buck Bunny passed.
+
+## Low-latency delivery
+
+`low_latency_simulator.cc` runs a second model for encoder-paced delivery. A live encoder emits media at the bitrate
+of the selected rendition and the link delivers each emission unit in 4 KiB reads at the throughput of the trace.
+The LL-DASH model fetches one two-second segment per request in 200 ms CMAF chunks. The LL-HLS model fetches 500 ms
+parts, each emitted in two 250 ms units. The estimator is fed either the whole request (`request`) or the bursts found
+by `MeasureActiveTransfer` with the default `abr.ll` values (`burst`). The policy uses a three-second buffer, a one-second
+up-switch buffer and a two-second minimum switch interval, the small thresholds of low-latency playback.
+
+`low_latency_simulation_test.cc` runs both protocols on a trace that steps from 1.2 to 8 Mbps at 30 s. With burst
+estimation the policy reaches the top rendition within 30 s of the step and each segment completes within half a second
+of its production. With request estimation the estimate follows the encoder bitrate and the policy never goes above the
+rendition it used before the step.

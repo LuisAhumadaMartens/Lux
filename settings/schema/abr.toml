@@ -128,3 +128,46 @@ stability = "experimental"
 apply = "live"
 since = "0.1.0"
 description = "Limit video rendition height to the output viewport in device pixels."
+
+[[settings]]
+key = "abr.ll.estimator"
+type = "enum"
+default = "auto"
+values = [
+  { value = "auto", description = "Measure a response as bursts when its chunks arrive with idle gaps, and as one request otherwise." },
+  { value = "chunk_burst", description = "Measure every media response as bursts of back-to-back chunks." },
+  { value = "request", description = "Measure every media response over its whole busy time, as for a segment that is not paced by an encoder." },
+]
+unit = ""
+platforms = ["linux", "macos", "windows", "android", "google_tv", "ios", "ipados", "tvos", "web"]
+audience = "integrator"
+stability = "experimental"
+apply = "next_load"
+since = "0.1.0"
+description = "How the fetcher turns a media response into a bandwidth sample. A response that an encoder paces, such as a chunked CMAF segment or a blocking LL-HLS part, spends most of its wall time waiting for the encoder, so its bytes divided by its duration measure the encoder bitrate and ABR never steps up. The burst modes count only the time between chunks that arrive back-to-back and drop the first chunk of each burst; a response with no qualifying burst yields no sample."
+
+[[settings]]
+key = "abr.ll.min_burst_bytes"
+type = "byte_size"
+default = 4096
+range = { min = 1024, max = 1048576 }
+unit = "bytes"
+platforms = ["linux", "macos", "windows", "android", "google_tv", "ios", "ipados", "tvos", "web"]
+audience = "integrator"
+stability = "experimental"
+apply = "next_load"
+since = "0.1.0"
+description = "Smallest burst of back-to-back chunks that the burst estimator uses as a sample; a smaller burst is ignored. The first chunk of a burst is not counted, so the limit must sit well below the size of one encoder chunk; 4 KiB suits a 200 ms chunk of a 700 kbps rendition read in 4 KiB pieces."
+
+[[settings]]
+key = "abr.ll.burst_gap_ms"
+type = "duration"
+default = 100
+range = { min = 5, max = 5000 }
+unit = "ms"
+platforms = ["linux", "macos", "windows", "android", "google_tv", "ios", "ipados", "tvos", "web"]
+audience = "integrator"
+stability = "experimental"
+apply = "next_load"
+since = "0.1.0"
+description = "Longest gap between two chunks of one response that still counts as back-to-back delivery. A longer gap ends the burst and is treated as time spent waiting for the encoder. The default of 100 ms is below the shortest common CMAF chunk duration and above the spacing of network reads on a link of a few megabits."

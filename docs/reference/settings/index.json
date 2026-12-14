@@ -33,6 +33,21 @@
       "type": "duration",
       "url": "reference/settings/abr/#abr.estimator.slow_half_life_ms"
     },
+    "abr.ll.burst_gap_ms": {
+      "default": 100,
+      "type": "duration",
+      "url": "reference/settings/abr/#abr.ll.burst_gap_ms"
+    },
+    "abr.ll.estimator": {
+      "default": "auto",
+      "type": "enum",
+      "url": "reference/settings/abr/#abr.ll.estimator"
+    },
+    "abr.ll.min_burst_bytes": {
+      "default": 4096,
+      "type": "byte_size",
+      "url": "reference/settings/abr/#abr.ll.min_burst_bytes"
+    },
     "abr.max_bitrate_bps": {
       "default": 0,
       "type": "integer",
@@ -278,6 +293,11 @@
       "type": "integer",
       "url": "reference/settings/dash/#dash.live.start_delay_ms"
     },
+    "dash.ll.use_service_description": {
+      "default": true,
+      "type": "boolean",
+      "url": "reference/settings/dash/#dash.ll.use_service_description"
+    },
     "dash.mpd.max_bytes": {
       "default": 16777216,
       "type": "byte_size",
@@ -382,6 +402,26 @@
       "default": "none",
       "type": "enum",
       "url": "reference/settings/drm/#drm.hdcp.minimum_version"
+    },
+    "drm.license.body_template": {
+      "default": "",
+      "type": "string",
+      "url": "reference/settings/drm/#drm.license.body_template"
+    },
+    "drm.license.headers": {
+      "default": [],
+      "type": "string_list",
+      "url": "reference/settings/drm/#drm.license.headers"
+    },
+    "drm.license.response_json_path": {
+      "default": "",
+      "type": "string",
+      "url": "reference/settings/drm/#drm.license.response_json_path"
+    },
+    "drm.license.timeout_ms": {
+      "default": 10000,
+      "type": "duration",
+      "url": "reference/settings/drm/#drm.license.timeout_ms"
     },
     "drm.persistent_state": {
       "default": "optional",

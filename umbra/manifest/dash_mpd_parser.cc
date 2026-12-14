@@ -47,6 +47,13 @@
 namespace umbra::manifest {
 namespace {
 
+constexpr std::int64_t kMaxServiceLatencyMs = 24LL * 60 * 60 * 1000;
+constexpr double kMinServiceRate = 0.25;
+constexpr double kMaxServiceRate = 4.0;
+constexpr std::int64_t kMaxSapType = 6;
+constexpr std::string_view kLowLatencyScope =
+    "urn:dvb:dash:lowlatency:scope:2019";
+
 struct Node {
   std::string name;
   std::string text;
@@ -2462,6 +2469,47 @@ absl::StatusOr<SegmentIndexProvider> ParseRepresentationIndex(
                           representation_node, bases.front(), period.start);
 }
 
+std::int64_t IntegerOr(const Node& node, std::string_view name,
+                       std::int64_t fallback) {
+  if (Attribute(node, name) == nullptr) {
+    return fallback;
+  }
+  return Integer(node, name).value_or(-1);
+}
+
+std::int64_t ResyncTimescale(const std::vector<const Node*>& levels) {
+  for (const std::string_view name : {"SegmentTemplate", "SegmentBase"}) {
+    const auto element = InheritedSegmentElement(levels, name);
+    if (element.has_value()) {
+      return Integer(*element, "timescale").value_or(1);
+    }
+  }
+  return 1;
+}
+
+void ReadResyncs(const std::vector<const Node*>& levels,
+                 const Node& adaptation_node, const Node& representation_node,
+                 DashTrackExtension& extension) {
+  const Node& source = Children(representation_node, "Resync").empty()
+                           ? adaptation_node
+                           : representation_node;
+  const std::int64_t timescale = ResyncTimescale(levels);
+  for (const Node* resync : Children(source, "Resync")) {
+    const std::int64_t type = IntegerOr(*resync, "type", 0);
+    const std::int64_t ticks = IntegerOr(*resync, "dT", 0);
+    const std::optional<std::int64_t> micros = TicksToMicros(ticks, timescale);
+    if (type < 0 || type > kMaxSapType || ticks < 0 || !micros.has_value()) {
+      LUX_LOG(kManifest, kWarning) << "DASH Resync ignored: invalid attributes";
+      continue;
+    }
+    const std::string* marker = Attribute(*resync, "marker");
+    extension.resyncs.push_back(DashResync{
+        .sap_type = static_cast<std::int32_t>(type),
+        .interval = penumbra::TimeDelta::FromMicroseconds(*micros),
+        .marker = marker != nullptr && (*marker == "true" || *marker == "1")});
+  }
+}
+
 absl::StatusOr<std::shared_ptr<const Track>> ParseRepresentation(
     const Node& mpd_node, const Node& period_node, const Node& adaptation_node,
     const Node& representation_node, std::string_view adaptation_id,
@@ -2491,6 +2539,8 @@ absl::StatusOr<std::shared_ptr<const Track>> ParseRepresentation(
   DashTrackExtension extension;
   extension.base_urls = *bases;
   ReadRepresentationDescriptors(representation_node, extension);
+  ReadResyncs({&mpd_node, &period_node, &adaptation_node, &representation_node},
+              adaptation_node, representation_node, extension);
   const auto segment_template = InheritedSegmentElement(
       {&mpd_node, &period_node, &adaptation_node, &representation_node},
       "SegmentTemplate");
@@ -2839,6 +2889,101 @@ absl::Status ReadPeriods(const Node& root, const RootMetadata& metadata,
   return absl::OkStatus();
 }
 
+std::optional<penumbra::TimeDelta> LatencyAttribute(const Node& node,
+                                                    std::string_view name) {
+  const std::optional<std::int64_t> value = Integer(node, name);
+  if (!value.has_value() || *value < 0 || *value > kMaxServiceLatencyMs) {
+    return std::nullopt;
+  }
+  return penumbra::TimeDelta::FromMilliseconds(*value);
+}
+
+std::optional<double> RateAttribute(const Node& node, std::string_view name) {
+  const std::string* text = Attribute(node, name);
+  if (text == nullptr) {
+    return std::nullopt;
+  }
+  const auto rational = ParseRationalText(*text);
+  if (!rational.has_value() || rational->numerator() <= 0) {
+    return std::nullopt;
+  }
+  const double value = static_cast<double>(rational->numerator()) /
+                       static_cast<double>(rational->denominator());
+  if (value < kMinServiceRate || value > kMaxServiceRate) {
+    return std::nullopt;
+  }
+  return value;
+}
+
+bool ServiceDescriptionApplies(const Node& description) {
+  const std::vector<const Node*> scopes = Children(description, "Scope");
+  if (scopes.empty()) {
+    return true;
+  }
+  return std::ranges::any_of(scopes, [](const Node* scope) {
+    const std::string* scheme = Attribute(*scope, "schemeIdUri");
+    return scheme != nullptr && *scheme == kLowLatencyScope;
+  });
+}
+
+bool InOrder(const std::optional<penumbra::TimeDelta>& low,
+             const std::optional<penumbra::TimeDelta>& high) {
+  return !low.has_value() || !high.has_value() ||
+         low->InMicroseconds() <= high->InMicroseconds();
+}
+
+void ReadServiceLatency(const Node& description,
+                        LiveServiceDescription& result) {
+  const Node* latency = Child(description, "Latency");
+  if (latency == nullptr) {
+    return;
+  }
+  const auto target = LatencyAttribute(*latency, "target");
+  const auto min = LatencyAttribute(*latency, "min");
+  const auto max = LatencyAttribute(*latency, "max");
+  if (!InOrder(min, target) || !InOrder(target, max) || !InOrder(min, max)) {
+    LUX_LOG(kManifest, kWarning)
+        << "DASH ServiceDescription Latency ignored: min, target and max are "
+           "out of order";
+    return;
+  }
+  result.latency_target = target;
+  result.latency_min = min;
+  result.latency_max = max;
+  result.latency_reference_id = Integer(*latency, "referenceId");
+}
+
+void ReadServiceRate(const Node& description, LiveServiceDescription& result) {
+  const Node* rate = Child(description, "PlaybackRate");
+  if (rate == nullptr) {
+    return;
+  }
+  const auto min = RateAttribute(*rate, "min");
+  const auto max = RateAttribute(*rate, "max");
+  if (min.has_value() && max.has_value() && *min > *max) {
+    LUX_LOG(kManifest, kWarning)
+        << "DASH ServiceDescription PlaybackRate ignored: min exceeds max";
+    return;
+  }
+  result.playback_rate_min = min;
+  result.playback_rate_max = max;
+}
+
+std::optional<LiveServiceDescription> ReadServiceDescription(const Node& root) {
+  for (const Node* description : Children(root, "ServiceDescription")) {
+    if (!ServiceDescriptionApplies(*description)) {
+      continue;
+    }
+    LiveServiceDescription result;
+    ReadServiceLatency(*description, result);
+    ReadServiceRate(*description, result);
+    if (result != LiveServiceDescription{}) {
+      return result;
+    }
+  }
+  return std::nullopt;
+}
+
 absl::Status ReadLiveInfo(const Node& root, const RootMetadata& metadata,
                           Presentation& presentation) {
   if (presentation.type != PresentationType::kDynamic) {
@@ -2870,6 +3015,7 @@ absl::Status ReadLiveInfo(const Node& root, const RootMetadata& metadata,
     live.target_segment_duration =
         presentation.dash_extension->max_segment_duration;
   }
+  live.service_description = ReadServiceDescription(root);
   live.availability_start_time = metadata.anchor;
   live.publish_time = metadata.publish_time;
   presentation.live = live;
