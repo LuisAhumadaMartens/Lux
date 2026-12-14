@@ -103,6 +103,7 @@ void FuzzHvcC(Bytes data) {
   if (!Succeeded(config)) {
     return;
   }
+  static_cast<void>(umbra::codec::HevcStaticMetadata(*config));
   CheckCodecStringRoundTrip(umbra::codec::ToCodec(*config));
   const absl::StatusOr<std::vector<std::uint8_t>> first =
       umbra::codec::SerializeHvcC(*config);
