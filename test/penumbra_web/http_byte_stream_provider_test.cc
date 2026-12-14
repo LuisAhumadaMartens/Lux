@@ -109,7 +109,8 @@ class HttpByteStreamProviderTest : public ::testing::Test {
                            .length = length,
                            .credential = std::nullopt,
                            .request_class = RequestClass::kMedia,
-                           .headers = {}},
+                           .headers = {},
+                           .connect_timeout = absl::ZeroDuration()},
                           recorder_);
   }
 
@@ -137,6 +138,21 @@ TEST_F(HttpByteStreamProviderTest, WholeResourceRequestsCarryNoRange) {
   EXPECT_EQ(request.request_class, RequestClass::kMedia);
 }
 
+TEST_F(HttpByteStreamProviderTest, ARequestConnectTimeoutOverridesTheOption) {
+  ASSERT_TRUE(provider_
+                  .Open({.url = "https://cdn.example/a",
+                         .offset = 0,
+                         .length = std::nullopt,
+                         .credential = std::nullopt,
+                         .request_class = RequestClass::kMedia,
+                         .headers = {},
+                         .connect_timeout = absl::Milliseconds(1500)},
+                        recorder_)
+                  .ok());
+  EXPECT_EQ(Transport().requests.at(0).connect_timeout,
+            absl::Milliseconds(1500));
+}
+
 TEST_F(HttpByteStreamProviderTest, ForwardsRequestHeaders) {
   ASSERT_TRUE(provider_
                   .Open({.url = "https://cdn.example/a",
@@ -144,7 +160,8 @@ TEST_F(HttpByteStreamProviderTest, ForwardsRequestHeaders) {
                          .length = std::nullopt,
                          .credential = std::nullopt,
                          .request_class = RequestClass::kInit,
-                         .headers = {{.name = "X-Test", .value = "1"}}},
+                         .headers = {{.name = "X-Test", .value = "1"}},
+                         .connect_timeout = absl::ZeroDuration()},
                         recorder_)
                   .ok());
   const HttpRequest& request = Transport().requests.at(0);
@@ -500,7 +517,8 @@ TEST_F(HttpByteStreamProviderTest, RejectsInvalidRequests) {
                        .length = std::nullopt,
                        .credential = std::nullopt,
                        .request_class = RequestClass::kMedia,
-                       .headers = {}},
+                       .headers = {},
+                       .connect_timeout = absl::ZeroDuration()},
                       recorder_)
                 .status()
                 .code(),
@@ -511,7 +529,8 @@ TEST_F(HttpByteStreamProviderTest, RejectsInvalidRequests) {
                        .length = std::nullopt,
                        .credential = std::nullopt,
                        .request_class = RequestClass::kMedia,
-                       .headers = {}},
+                       .headers = {},
+                       .connect_timeout = absl::ZeroDuration()},
                       nullptr)
                 .status()
                 .code(),
@@ -523,7 +542,8 @@ TEST_F(HttpByteStreamProviderTest, RejectsInvalidRequests) {
                  .length = std::nullopt,
                  .credential = Credential{.username = "a", .password = "b"},
                  .request_class = RequestClass::kMedia,
-                 .headers = {}},
+                 .headers = {},
+                 .connect_timeout = absl::ZeroDuration()},
                 recorder_)
           .status()
           .code(),
