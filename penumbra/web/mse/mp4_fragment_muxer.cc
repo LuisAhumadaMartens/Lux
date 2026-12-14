@@ -897,8 +897,7 @@ class Mp4FragmentMuxerFactory final : public FragmentMuxerFactory {
         stream.time_base.denominator() <= std::numeric_limits<int32_t>::max()) {
       timescale = static_cast<uint32_t>(stream.time_base.denominator());
     }
-    std::string mime = std::string(video ? "video/mp4" : "audio/mp4") +
-                       "; codecs=\"" + stream.codec_string + "\"";
+    std::string mime = Mp4MimeType(stream);
     const std::optional<Rational> time_base = Rational::Create(1, timescale);
     if (!time_base.has_value()) {
       return absl::InternalError("the track timescale is not a rational");
@@ -913,6 +912,23 @@ class Mp4FragmentMuxerFactory final : public FragmentMuxerFactory {
   }
 };
 
+}
+
+std::string Mp4MimeType(const StreamInfo& stream) {
+  std::string mime =
+      stream.type() == StreamType::kVideo ? "video/mp4" : "audio/mp4";
+  std::string codec = stream.codec_string;
+  if (stream.codec == CodecId::kMp3) {
+    const std::optional<CodecEntry> entry = EntryFor(stream);
+    if (entry.has_value()) {
+      codec =
+          entry->object_type == kMpeg1AudioObjectType ? "mp4a.6B" : "mp4a.69";
+    }
+  }
+  if (codec.empty()) {
+    return mime;
+  }
+  return mime + "; codecs=\"" + codec + "\"";
 }
 
 std::shared_ptr<FragmentMuxerFactory> CreateMp4FragmentMuxerFactory() {

@@ -237,6 +237,23 @@ TEST_F(WebPortTest, ConsultsTheBrowserForTheMimeType) {
   EXPECT_TRUE(port_->QueryDecoding(Request(AudioConfig()))->supported);
 }
 
+TEST_F(WebPortTest, Mp3IsQueriedByItsMp4CodecString) {
+  StreamConfig mp3 = AudioConfig();
+  mp3.info.codec = CodecId::kMp3;
+  mp3.info.codec_string = "mp3";
+  mp3.info.codec_config = SharedBytes{};
+  EXPECT_TRUE(port_->QueryDecoding(Request(mp3))->supported);
+  source_.unsupported_types.insert("audio/mp4; codecs=\"mp4a.6B\"");
+  EXPECT_FALSE(port_->QueryDecoding(Request(mp3))->supported);
+  mp3.info.format = AudioInfo{.sample_rate = 22050,
+                              .channel_count = 1,
+                              .channel_mask = 0,
+                              .sample_format = SampleFormat::kUnknown};
+  EXPECT_TRUE(port_->QueryDecoding(Request(mp3))->supported);
+  source_.unsupported_types.insert("audio/mp4; codecs=\"mp4a.69\"");
+  EXPECT_FALSE(port_->QueryDecoding(Request(mp3))->supported);
+}
+
 TEST_F(WebPortTest, QueriesWithoutACodecStringUseTheBareType) {
   StreamConfig video = VideoConfig();
   video.info.codec_string.clear();
