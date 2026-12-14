@@ -44,6 +44,7 @@
 #include "penumbra/desktop/video/refresh_sequencer.h"
 #include "penumbra/desktop/video/shader_blobs.h"
 #include "penumbra/desktop/video/surface_path.h"
+#include "penumbra/desktop/video/tone_mapping.h"
 #include "penumbra/desktop/video/video_geometry.h"
 #include "penumbra/desktop/video/window_presenter.h"
 #include "penumbra/interface/decoded_frame.h"
@@ -85,6 +86,7 @@ constexpr size_t kMaxPlaneSets = 3;
 constexpr int kMaxFramesInFlight = 3;
 constexpr NSUInteger kFragmentTextureCount = 3;
 constexpr NSUInteger kFragmentUniformSlot = 0;
+constexpr NSUInteger kToneMapUniformSlot = 1;
 
 absl::Status SdlError(absl::string_view what) {
   return absl::UnavailableError(absl::StrCat(what, ": ", SDL_GetError()));
@@ -645,7 +647,7 @@ class MetalPresenter::Impl {
 
   absl::Status Initialize();
   absl::StatusOr<std::shared_ptr<LibraryRef>> CompileLibrary(const ShaderBinaries& binaries);
-  absl::Status CreatePipeline();
+  absl::StatusOr<std::shared_ptr<PipelineRef>> CreatePipeline(const LibraryRef& fragment_library);
   absl::Status CreateWindowTarget();
   void CreateDisplayLink();
   void DestroyDisplayLink();
@@ -682,7 +684,8 @@ class MetalPresenter::Impl {
   PixelRect EncodeVideoPass(id<MTLCommandBuffer> commands, id<MTLTexture> target,
                             const PresentRequest& request, const OverlayFrame& overlay);
   void DrawVideo(id<MTLRenderCommandEncoder> encoder, const BoundFrame& frame,
-                 const ConversionParams& params, const PixelRect& video_rect);
+                 const ConversionParams& params, const std::optional<ToneMapParams>& tone_map,
+                 const PixelRect& video_rect);
   void Commit(id<MTLCommandBuffer> commands);
   bool WaitForCompletion(int seen);
   void WaitForRoom();
@@ -704,7 +707,9 @@ class MetalPresenter::Impl {
   id<MTLCommandQueue> queue_ = nil;
   std::shared_ptr<LibraryRef> vertex_library_;
   std::shared_ptr<LibraryRef> fragment_library_;
+  std::shared_ptr<LibraryRef> tone_map_library_;
   std::shared_ptr<PipelineRef> pipeline_;
+  std::shared_ptr<PipelineRef> tone_map_pipeline_;
   std::shared_ptr<SamplerRef> luma_sampler_;
   std::shared_ptr<SamplerRef> chroma_sampler_;
   std::shared_ptr<TextureRef> target_;
@@ -775,7 +780,9 @@ MetalPresenter::Impl::~Impl() {
     }
     luma_sampler_.reset();
     chroma_sampler_.reset();
+    tone_map_pipeline_.reset();
     pipeline_.reset();
+    tone_map_library_.reset();
     fragment_library_.reset();
     vertex_library_.reset();
     queue_ = nil;
@@ -802,11 +809,24 @@ absl::Status MetalPresenter::Impl::Initialize() {
   if (!fragment.ok()) {
     return fragment.status();
   }
+  absl::StatusOr<std::shared_ptr<LibraryRef>> tone_map = CompileLibrary(YuvToneMapFragmentShader());
+  if (!tone_map.ok()) {
+    return tone_map.status();
+  }
   vertex_library_ = *std::move(vertex);
   fragment_library_ = *std::move(fragment);
-  if (absl::Status status = CreatePipeline(); !status.ok()) {
-    return status;
+  tone_map_library_ = *std::move(tone_map);
+  absl::StatusOr<std::shared_ptr<PipelineRef>> pipeline = CreatePipeline(*fragment_library_);
+  if (!pipeline.ok()) {
+    return pipeline.status();
   }
+  absl::StatusOr<std::shared_ptr<PipelineRef>> tone_map_pipeline =
+      CreatePipeline(*tone_map_library_);
+  if (!tone_map_pipeline.ok()) {
+    return tone_map_pipeline.status();
+  }
+  pipeline_ = *std::move(pipeline);
+  tone_map_pipeline_ = *std::move(tone_map_pipeline);
   if (absl::Status status = CreateSamplers(); !status.ok()) {
     return status;
   }
@@ -831,10 +851,11 @@ absl::StatusOr<std::shared_ptr<LibraryRef>> MetalPresenter::Impl::CompileLibrary
   return CompileMsl(device_, binaries, counters_);
 }
 
-absl::Status MetalPresenter::Impl::CreatePipeline() {
+absl::StatusOr<std::shared_ptr<PipelineRef>> MetalPresenter::Impl::CreatePipeline(
+    const LibraryRef& fragment_library) {
   NSString* const entry = EntryPointName();
   id<MTLFunction> const vertex = [vertex_library_->Get() newFunctionWithName:entry];
-  id<MTLFunction> const fragment = [fragment_library_->Get() newFunctionWithName:entry];
+  id<MTLFunction> const fragment = [fragment_library.Get() newFunctionWithName:entry];
   if (vertex == nil || fragment == nil) {
     return absl::InternalError("The Metal shader has no entry point");
   }
@@ -848,8 +869,7 @@ absl::Status MetalPresenter::Impl::CreatePipeline() {
   if (state == nil) {
     return MetalError("newRenderPipelineStateWithDescriptor", error);
   }
-  pipeline_ = std::make_shared<PipelineRef>(state, counters_, &MetalResourceCounters::pipelines);
-  return absl::OkStatus();
+  return std::make_shared<PipelineRef>(state, counters_, &MetalResourceCounters::pipelines);
 }
 
 absl::StatusOr<std::shared_ptr<SamplerRef>> MetalPresenter::Impl::MakeSampler(
@@ -1432,8 +1452,10 @@ absl::Status MetalPresenter::Impl::BindFrame(const DecodedVideoFrame& frame,
 }
 
 void MetalPresenter::Impl::DrawVideo(id<MTLRenderCommandEncoder> encoder, const BoundFrame& frame,
-                                     const ConversionParams& params, const PixelRect& video_rect) {
-  [encoder setRenderPipelineState:pipeline_->Get()];
+                                     const ConversionParams& params,
+                                     const std::optional<ToneMapParams>& tone_map,
+                                     const PixelRect& video_rect) {
+  [encoder setRenderPipelineState:(tone_map.has_value() ? tone_map_pipeline_ : pipeline_)->Get()];
   const MTLViewport viewport = {.originX = static_cast<double>(video_rect.x),
                                 .originY = static_cast<double>(video_rect.y),
                                 .width = static_cast<double>(video_rect.width),
@@ -1463,6 +1485,9 @@ void MetalPresenter::Impl::DrawVideo(id<MTLRenderCommandEncoder> encoder, const 
                              atIndex:index];
   }
   [encoder setFragmentBytes:&params length:sizeof(params) atIndex:kFragmentUniformSlot];
+  if (tone_map.has_value()) {
+    [encoder setFragmentBytes:&*tone_map length:sizeof(*tone_map) atIndex:kToneMapUniformSlot];
+  }
   [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
 }
 
@@ -1482,8 +1507,15 @@ PixelRect MetalPresenter::Impl::EncodeVideoPass(id<MTLCommandBuffer> commands,
                                   request.bounds);
     const std::optional<ConversionParams> params = ComputeConversionParams(
         current_->format, current_->color, current_->size.width, current_->size.height);
+    const HdrTransfer transfer = ClassifyTransfer(current_->color.transfer);
+    std::optional<ToneMapParams> tone_map;
+    if (ChooseHdrOutput(transfer, DisplayHdrSupport{}, request.hdr_output) ==
+        HdrOutput::kToneMapped) {
+      tone_map = ComputeToneMapParams(transfer, SourceRange(transfer, request.hdr_static_metadata),
+                                      request.tone_mapping, kReferenceWhiteNits);
+    }
     if (params.has_value() && video_rect.width > 0 && video_rect.height > 0) {
-      DrawVideo(encoder, *current_, *params, video_rect);
+      DrawVideo(encoder, *current_, *params, tone_map, video_rect);
     }
   }
   if (overlay_ != nullptr) {
