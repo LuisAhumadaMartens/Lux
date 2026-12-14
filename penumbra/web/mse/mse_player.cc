@@ -1100,7 +1100,7 @@ class Core final : public MediaSourceClient,
                    .recovery = recovery});
   }
 
-  void Emit(std::variant<NeedsData, StateChanged, PortError> detail) {
+  void Emit(decltype(PlayerEvent::detail) detail) {
     if (stopped_ || callbacks_ == nullptr) {
       return;
     }

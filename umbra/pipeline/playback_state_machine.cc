@@ -124,7 +124,8 @@ base::ErrorDetail DetailForStatus(const absl::Status& status,
       {{"port_status", std::string(absl::StatusCodeToString(status.code()))}});
 }
 
-base::ErrorCode CodeForCategory(penumbra::PortErrorCategory category) {
+base::ErrorCode CodeForCategory(penumbra::PortErrorCategory category,
+                                absl::StatusCode status) {
   switch (category) {
     case penumbra::PortErrorCategory::kDecode:
       return base::ErrorCode::kMediaCorrupt;
@@ -133,6 +134,27 @@ base::ErrorCode CodeForCategory(penumbra::PortErrorCategory category) {
     case penumbra::PortErrorCategory::kOutput:
     case penumbra::PortErrorCategory::kPlatform:
       return base::ErrorCode::kPlayerInternal;
+    case penumbra::PortErrorCategory::kNetwork:
+      switch (status) {
+        case absl::StatusCode::kDeadlineExceeded:
+          return base::ErrorCode::kNetworkTimeout;
+        case absl::StatusCode::kPermissionDenied:
+        case absl::StatusCode::kUnauthenticated:
+          return base::ErrorCode::kNetworkAccessDenied;
+        case absl::StatusCode::kNotFound:
+          return base::ErrorCode::kSourceNotFound;
+        default:
+          return base::ErrorCode::kNetworkRequestFailed;
+      }
+    case penumbra::PortErrorCategory::kSource:
+      switch (status) {
+        case absl::StatusCode::kUnimplemented:
+          return base::ErrorCode::kSourceTypeUnsupported;
+        case absl::StatusCode::kDataLoss:
+          return base::ErrorCode::kMediaCorrupt;
+        default:
+          return base::ErrorCode::kManifestInvalid;
+      }
   }
   return base::ErrorCode::kPlayerInternal;
 }
@@ -2719,14 +2741,15 @@ void PlaybackStateMachine::HandlePortFailure(const penumbra::PortError& error) {
         const auto fallback =
             error.category == penumbra::PortErrorCategory::kCapability
                 ? base::ErrorCode::kCapabilityChanged
-                : CodeForCategory(error.category);
+                : CodeForCategory(error.category, error.status.code());
         FailFatal(DetailForStatus(error.status, fallback));
         return;
       }
       RebuildPort();
       return;
     case penumbra::RecoveryHint::kFatal:
-      FailFatal(DetailForStatus(error.status, CodeForCategory(error.category)));
+      FailFatal(DetailForStatus(
+          error.status, CodeForCategory(error.category, error.status.code())));
       return;
   }
 }

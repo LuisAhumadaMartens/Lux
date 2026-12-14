@@ -18,12 +18,12 @@ installed header. The layering allowlist now checks the installed and internal d
 internal directory permits only standard headers, Abseil and Penumbra interface headers. Abseil links and
 internal include paths are build-only, never exported to installed consumers.
 
-`penumbra::kApiVersion` is **23**. Version 1 was the player, component and platform-hook contract. Version 2
+`penumbra::kApiVersion` is **24**. Version 1 was the player, component and platform-hook contract. Version 2
 (#84, #73, ADR-0026 and ADR-0027) replaced `ComponentFactory::CreateVideoDecoder` and `CreateAudioDecoder` with
 `GetDecoderCandidates` and `CreateDecoder`, added `PlayerConfig.decoder`, and added the HTTP transport and
 stream-provider interfaces below, whose new pure virtual methods on `Port` are source-incompatible.
 `PlayerConfig.api_version` and
-`PortLimits.api_version` must match it. Version 3 added a port byte-budget query and a normal memory-pressure signal. Version 4 (#322, ADR-0025) added the optional fallback-demuxer slot, `FallbackDemuxerProvider`, which `Port` implements. Version 5 added VP8, Vorbis and Theora codec identifiers. Version 6 added sample framing to `StreamInfo`: H.264 and HEVC declare Annex B or length-prefixed NAL units and their length-field size, while AAC declares raw access units or ADTS headers. Version 7 adds `Port::GetCryptoProvider`, an optional AES-128-CBC capability that returns null when unsupported. Version 8 adds H.273 colour, HDR static metadata and Dolby Vision configuration to `VideoInfo`, plus HDR dynamic metadata on encoded samples. Version 9 adds `PlayerConfig.allow_preroll` and `Port::SetControlTaskRunner` for control-sequence binding and preroll before playback. Version 10 adds pitch-preservation control to `Player` and the initial playback rate and audible playback-rate bounds to `PlayerConfig`. Version 11 adds caption preference queries and a change observer. Version 12 adds optional sibling-file enumeration to byte-stream providers for local subtitle discovery. Version 13 adds `HttpTransport::SetTlsPostQuantumMode` and optional TLS version and key-exchange-group values to HTTP completion metrics. Version 14 adds a per-instance CA bundle argument to `CreateDefaultPort`. Version 15 adds `AudioPreferenceProvider::GetAudioPreferences`, which `Port` implements with a default that expresses no preference. Version 16 adds `PlayerState::kStarved` and makes the meaning of `kReady` and `kPresenting` normative ([presentation states](#presentation-states)). Version 17 (ADR-0053) adds `Player::TruncateTrack` and `PortLimits::truncation_guard`, with which a port that holds a deep platform buffer gives one track's media back ([track switching](track-switching.md)); the call has a default that returns `kUnimplemented` and the guard is unset by default, so a port that cannot truncate needs no code. Version 18 (ADR-0055) adds `penumbra::Timeline`, `PlayerConfig::timeline` and `Player::SetTimeline` ([timeline](#timeline)); the call has a default that returns OK, so a port that decodes itself needs no code. `PlayerConfig.sync` (`SyncSettings`, with the audio offset and the frame-drop lateness threshold) is an additive value field whose defaults preserve old behaviour, so it keeps the version. `PlayerConfig.evidence`, an optional recorder for [playback evidence](#playback-evidence) that is null by default, keeps it for the same reason. `PlaybackSnapshot.output` (`OutputConditions`, ADR-0054) is an additive value field whose default means an unknown display and no overload, so it keeps the version as well. Version 19 adds `HttpMetrics::network_interval`, an optional measurement of when a body crossed the network, which changes what Umbra measures the link over; it is unset by default, so a port whose chunk times are network arrival times needs no code. Version 20 (#379) adds `penumbra::DisplaySettings`, `PlayerConfig::display`, `Player::SetDisplaySettings`, `VideoSink::SetVideoInfo` and `VideoSink::SetDisplaySettings` ([display settings](#display-settings)), with which Umbra, not the port's own options, decides the display policy; the three calls have defaults that do nothing, so a port with no display to match needs no code. Version 21 (#237) adds `CryptoProvider::CreateAes128Cipher`, an optional raw AES-128 cipher with CTR and unpadded CBC decryption for CENC `cenc` and `cbcs` samples; it returns null by default, so a port without it needs no code, and Umbra then has no way to decrypt CENC samples on that port. Version 22 adds `Port::GetDeviceMemorySignals`, which reports a low-RAM flag, total physical memory or a browser memory estimate for [memory profile](memory-profiles.md) selection; its default reports no signal, so a port that knows nothing about the device needs no code. Version 23 (ADR-0061) adds `OutputModes`, `DecodingCapability::output_modes` and `PlayerConfig::output_mode`: a capability answer lists every output mode that can present a stream, and Umbra commits one mode for a load, which the port honours. Reject a mismatch with `kInvalidArgument`; never guess a compatible layout. A source-incompatible change (including a new pure virtual method, changed ownership/thread semantics or changed enum meaning) increments the integer. Additive optional value fields may keep the version only when their defaults preserve old behaviour. Enum values cannot be reused or silently reinterpreted. There is no
+`PortLimits.api_version` must match it. Version 3 added a port byte-budget query and a normal memory-pressure signal. Version 4 (#322, ADR-0025) added the optional fallback-demuxer slot, `FallbackDemuxerProvider`, which `Port` implements. Version 5 added VP8, Vorbis and Theora codec identifiers. Version 6 added sample framing to `StreamInfo`: H.264 and HEVC declare Annex B or length-prefixed NAL units and their length-field size, while AAC declares raw access units or ADTS headers. Version 7 adds `Port::GetCryptoProvider`, an optional AES-128-CBC capability that returns null when unsupported. Version 8 adds H.273 colour, HDR static metadata and Dolby Vision configuration to `VideoInfo`, plus HDR dynamic metadata on encoded samples. Version 9 adds `PlayerConfig.allow_preroll` and `Port::SetControlTaskRunner` for control-sequence binding and preroll before playback. Version 10 adds pitch-preservation control to `Player` and the initial playback rate and audible playback-rate bounds to `PlayerConfig`. Version 11 adds caption preference queries and a change observer. Version 12 adds optional sibling-file enumeration to byte-stream providers for local subtitle discovery. Version 13 adds `HttpTransport::SetTlsPostQuantumMode` and optional TLS version and key-exchange-group values to HTTP completion metrics. Version 14 adds a per-instance CA bundle argument to `CreateDefaultPort`. Version 15 adds `AudioPreferenceProvider::GetAudioPreferences`, which `Port` implements with a default that expresses no preference. Version 16 adds `PlayerState::kStarved` and makes the meaning of `kReady` and `kPresenting` normative ([presentation states](#presentation-states)). Version 17 (ADR-0053) adds `Player::TruncateTrack` and `PortLimits::truncation_guard`, with which a port that holds a deep platform buffer gives one track's media back ([track switching](track-switching.md)); the call has a default that returns `kUnimplemented` and the guard is unset by default, so a port that cannot truncate needs no code. Version 18 (ADR-0055) adds `penumbra::Timeline`, `PlayerConfig::timeline` and `Player::SetTimeline` ([timeline](#timeline)); the call has a default that returns OK, so a port that decodes itself needs no code. `PlayerConfig.sync` (`SyncSettings`, with the audio offset and the frame-drop lateness threshold) is an additive value field whose defaults preserve old behaviour, so it keeps the version. `PlayerConfig.evidence`, an optional recorder for [playback evidence](#playback-evidence) that is null by default, keeps it for the same reason. `PlaybackSnapshot.output` (`OutputConditions`, ADR-0054) is an additive value field whose default means an unknown display and no overload, so it keeps the version as well. Version 19 adds `HttpMetrics::network_interval`, an optional measurement of when a body crossed the network, which changes what Umbra measures the link over; it is unset by default, so a port whose chunk times are network arrival times needs no code. Version 20 (#379) adds `penumbra::DisplaySettings`, `PlayerConfig::display`, `Player::SetDisplaySettings`, `VideoSink::SetVideoInfo` and `VideoSink::SetDisplaySettings` ([display settings](#display-settings)), with which Umbra, not the port's own options, decides the display policy; the three calls have defaults that do nothing, so a port with no display to match needs no code. Version 21 (#237) adds `CryptoProvider::CreateAes128Cipher`, an optional raw AES-128 cipher with CTR and unpadded CBC decryption for CENC `cenc` and `cbcs` samples; it returns null by default, so a port without it needs no code, and Umbra then has no way to decrypt CENC samples on that port. Version 22 adds `Port::GetDeviceMemorySignals`, which reports a low-RAM flag, total physical memory or a browser memory estimate for [memory profile](memory-profiles.md) selection; its default reports no signal, so a port that knows nothing about the device needs no code. Version 23 (ADR-0061) adds `OutputModes`, `DecodingCapability::output_modes` and `PlayerConfig::output_mode`: a capability answer lists every output mode that can present a stream, and Umbra commits one mode for a load, which the port honours. Version 24 (#364, ADR-0045) adds the optional [URL player](#url-player): `UrlPlayerProvider`, which `Port` implements, `UrlPlayer`, the `PlaybackControl` base that `Player` and `UrlPlayer` share, the `MediaChanged` alternative of `PlayerEvent::detail` and the `kNetwork` and `kSource` error categories; the provider has defaults that declare no URL player, so a port without one needs no code beyond following the wider event variant where it spells that type. Reject a mismatch with `kInvalidArgument`; never guess a compatible layout. A source-incompatible change (including a new pure virtual method, changed ownership/thread semantics or changed enum meaning) increments the integer. Additive optional value fields may keep the version only when their defaults preserve old behaviour. Enum values cannot be reused or silently reinterpreted. There is no
 stable binary ABI: core and ports rebuild together with one toolchain. An out-of-tree installed port contract
 requires a separately reviewed packaging/ABI decision.
 
@@ -320,6 +320,92 @@ grants. The port must pace grants to prevent duplicate multiplexed appends; Umbr
 | `Player::Stop` | Control; common terminal barrier. Releases retained inputs/callbacks, but previously returned output owners remain valid. Idempotent success; failed quiescence is non-OK and keeps lifetime responsibilities active. |
 | `Player` destruction | Owning control sequence, after successful Stop; releases exclusive instance/slot. No callback or failure return. |
 
+## URL player
+
+[ADR-0016](../adr/0016-penumbra-port-contract.md) lets a port offer a URL-player mode and
+[ADR-0045](../adr/0045-render-apple-playback-from-sample-buffers-with-an-avplayer-capability-in-m7.md) decides when
+Umbra uses it. A URL player is given a stream URL and fetches, demultiplexes, adapts, decodes and presents the media
+itself, as `AVPlayer` does. [URL player](url-player.md) explains the design and how Umbra chooses a path; this section
+is the contract.
+
+A URL player is a player whose input is a URL. It shares with the push-model `Player` everything that does not
+concern input, through the `PlaybackControl` base: `Seek`, `SetPlaybackRate`, `SetPreservesPitch`, `SetVolume`,
+`SetDisplaySettings`, `GetSnapshot` and `Stop` have the semantics of the [player table](#player-and-capabilities) on
+both. It reports through the same `PlayerCallbacks` and `PlayerEvent`, with the same [tickets](#tickets-flow-control-and-callback-delivery),
+the same [presentation states](#presentation-states) and the same `PortError`, so `CallbackDispatcher` serves both
+and Umbra has one clock, one event path and one error mapping.
+
+**Capabilities.** `UrlPlayerProvider::GetUrlPlayerCapabilities` declares the URL player in the port's capability set.
+An answer with `supported` unset equals a default `UrlPlayerCapabilities`. A supported answer names at least one
+protocol, at least one player, and a rate range that contains 1. `UrlPlayerFeatures` lists what the platform player
+can do beyond playing: Umbra reads it to choose a path and to decide which API members are
+[gaps](../reference/url-player-emulation.md), and never infers a feature from the platform's name.
+
+| Feature | Meaning |
+|---------|---------|
+| `external_playback` | The player can hand video to an external receiver, such as AirPlay video. |
+| `interstitials` | The player presents the stream's interstitials natively. |
+| `audio_selection` | `SelectAudioTrack` works. |
+| `text_selection` | `SelectTextTrack` works and the platform renders the selected track. |
+| `video_ceiling` | `UrlPlayerConfig::video_ceiling` and `SetVideoCeiling` limit the renditions the platform adapts over. |
+| `pitch_control` | Pitch preservation can be turned off. Without it the pitch is always preserved. |
+| `fast_seek` | `FastSeek` may land on a nearby access point. Without it `FastSeek` is `Seek`. |
+| `wall_clock` | The media description carries a wall-clock anchor. |
+
+**Description.** Umbra has no demuxer on this path, so the port describes the media. `GetMediaDescription` returns a
+`UrlMediaDescription`: the `Timeline` (duration and seekable range), whether the stream is live, the loaded ranges,
+the audio and text tracks with at most one selected in each list, the video size, an optional wall-clock anchor for
+media time zero and whether external playback is active. The port issues `MediaChanged` whenever any of it changes.
+`MediaChanged` carries nothing: it tells Umbra to read the description again, so the port may coalesce changes and a
+discarded stale event loses no state. Umbra also reads the description on every whole-player `kReady`, which follows
+every accepted seek.
+
+**States.** A URL player starts prerolling with the clock held. It issues its first `MediaChanged` before its first
+`kReady`, and `GetMediaDescription` returns `kUnavailable` until then. `kReady` means the platform can present from
+the clock position; `kPresenting` only follows `kReady`; `kStarved` means the platform ran out of loaded media while
+presenting, after which the port reports `kReady` and `kPresenting` again; `kEndOfStream` is reported once per
+generation, without a track. A URL player never issues `NeedsData` and never names a track in `StateChanged`. The
+rate rule is the pipeline's: a positive rate set while prerolling takes effect at `kReady`, a positive rate while
+ready gives `kPresenting`, and a rate of zero while presenting gives `kReady`.
+
+**Errors.** The platform fetches the media, so network and source failures arrive as `PortError`. `kNetwork` is a
+failure to reach or read the media and `kSource` is media or a playlist the platform cannot use. A failure to load
+the URL is `kFatal`, with no `kReady`. Umbra maps an untagged status of these categories by its canonical code:
+
+| Category | Canonical code | Catalogue error |
+|----------|----------------|-----------------|
+| `kNetwork` | `kDeadlineExceeded` | `NetworkTimeout` |
+| `kNetwork` | `kPermissionDenied`, `kUnauthenticated` | `NetworkAccessDenied` |
+| `kNetwork` | `kNotFound` | `SourceNotFound` |
+| `kNetwork` | any other | `NetworkRequestFailed` |
+| `kSource` | `kUnimplemented` | `SourceTypeUnsupported` |
+| `kSource` | `kDataLoss` | `MediaCorrupt` |
+| `kSource` | any other | `ManifestInvalid` |
+
+An attached authenticated detail takes precedence, as for every port error.
+
+| Call | Sequence, lifetime/ownership and result |
+|------|----------------------------------------|
+| `UrlPlayerProvider::GetUrlPlayerCapabilities` | Control; returns a snapshot by value and allocates no player. Repeated queries agree. A probe failure is non-OK; a port without a URL player returns the default answer, not an error. |
+| `UrlPlayerProvider::CreateUrlPlayer` | Control; consumes the config and retains non-null callbacks; returns an exclusive player that is prerolling. No callbacks before return. A port without a URL player gives `kUnimplemented`. A version mismatch, a zero ticket, an empty URL, null callbacks or a negative or non-finite rate give `kInvalidArgument`. A config that asks for a feature the capabilities do not declare (`allow_external_playback`, `video_ceiling`, `preserves_pitch` unset) or a positive rate outside the declared range gives `kUnimplemented`. Instance exhaustion gives `kResourceExhausted`. Failed creation retains no callbacks. A finite `start_position` is where the clock starts; unknown lets the platform choose, which is the live edge of a live stream. The URL is not fetched before return: a URL that cannot be loaded is an error callback. |
+| `UrlPlayer::GetMediaDescription` | Control; returns the description by value from cached values. `kUnavailable` before the first `MediaChanged`. |
+| `UrlPlayer::Seek` | Control; the ticket and position rules of `Player::Seek`. The port clamps a position outside its seekable range to the nearest end. Accept resets the clock to the position without waiting for the platform; `kReady` follows under the new ticket. |
+| `UrlPlayer::FastSeek` | Control; as `Seek`, but with `fast_seek` the platform may land on a nearby access point on either side. The snapshot reports where it landed. Defaults to `Seek`. |
+| `UrlPlayer::SetPlaybackRate` | Control; as `Player::SetPlaybackRate`. A positive rate outside the declared range gives `kUnimplemented`. |
+| `UrlPlayer::SetPreservesPitch` | Control; setting it is always accepted. Clearing it without `pitch_control` gives `kUnimplemented`. |
+| `UrlPlayer::SetBounds` | Control; value bounds and z-order of the platform's video layer, nonnegative extent (zero hides). A URL player presents in punch-out mode only and has no current frame. A negative extent gives `kInvalidArgument`. |
+| `UrlPlayer::SelectAudioTrack` | Control; an identifier from the description. Without `audio_selection`, `kUnimplemented`, and nothing changes. Before the first description, `kFailedPrecondition`. An unknown identifier gives `kNotFound`. On success the description shows the track selected and `MediaChanged` follows. |
+| `UrlPlayer::SelectTextTrack` | Control; as `SelectAudioTrack` with `text_selection`. An empty identifier selects no track. |
+| `UrlPlayer::SetVideoCeiling` | Control; replaces the ceiling of the config, and unset removes it. Without `video_ceiling`, `kUnimplemented`. |
+| `UrlPlayer::SetExternalPlaybackAllowed` | Control; allows or forbids handing video to an external receiver. Without `external_playback`, `kUnimplemented`. Forbidding it while external playback is active returns playback to the device, which the description reports. |
+| `UrlPlayer::GetSnapshot` | Control; as `Player::GetSnapshot`. The media time is unknown until the clock position is known. Counters the platform does not expose stay zero. |
+| `UrlPlayer::Stop` | Control; the common terminal barrier, idempotent. No callbacks after it returns OK. |
+
+URL players have their own instance budget, `UrlPlayerCapabilities::max_players`, separate from
+`PortLimits::max_players`, because a hand-off between the paths creates the second player before the first one stops.
+The `UrlPlayerConformance` suite of the [port conformance kit](porting-guide.md) states these rules as test cases for
+every port that declares a URL player.
+
 ## Reference-player components
 
 The reference player owns scheduling, sync, frame drop, statistics and generation-filtered queues. Granular
@@ -525,10 +611,10 @@ reservation rather than modifying the accepted ADR body or designing the later f
 | EME DRM handle/session model | ADR-0016 explicitly reserves CDM attachment to D-27; encryption metadata and StreamConfig scheme are present now, no invented CDM interface. |
 | Player instance limit | GetLimits and CreatePlayer's `kResourceExhausted`; one instance per playback. |
 | Local/remote audio latency | PlaybackSnapshot and AudioSink::GetOutputLatency. |
-| Optional URL-player escape hatch | ADR-0016 makes it optional and delegates when/how to D-20; the contract does not invent a URL-player, DRM or reduced-feature selection API. Networking is the separate transport and provider interfaces below. |
+| Optional URL-player escape hatch | [URL player](#url-player): `UrlPlayerProvider` and `UrlPlayer`, optional and declared in the capability set. D-20 (ADR-0045) decides when Umbra uses it, and [URL player](url-player.md) holds the selection rules. DRM on this path stays with D-27. |
 | NPLB conformance | ADR-0016 reserves the suite; #71 implements it as the [port conformance kit](porting-guide.md). The fake port passes it, which certifies no hardware. |
 
-DRM attachment, URL-player mode and UI/ad overlay composition remain with their named decisions. The network
+DRM attachment and UI/ad overlay composition remain with their named decisions. The network
 interfaces that D-08 (#8) and D-14 (#14) left open are declared in
 [Network and stream providers](#network-and-stream-providers).
 
@@ -558,6 +644,12 @@ output modes, latency, canonical errors/recreate hints, Stop suppression and deb
 calls from callbacks are allowed. Decoder output owners remain alive after decoder destruction. Both installed
 headers and each internal contract header compile alone at exactly C++20; the installed-consumer test additionally
 rejects Abseil and C++23 in installed headers.
+
+The fake port also has a URL player (`test/penumbra_interface/fake_url_player.*`), a deterministic model that loads a
+served description, prerolls, presents up to its loaded range, starves when loading is stalled and ends at the
+duration. It is driven by `Advance`, declares every feature except interstitials, and passes the `UrlPlayerConformance`
+suite; four fault switches prove that the suite rejects a port that reports `kReady` before its description, presents
+after the end, keeps an old ticket after a seek or selects a track without the feature.
 
 The fake sinks also exercise real cross-thread source calls. A lock-free atomic closed-bit/in-flight-count
 barrier rejects new source entries once Stop begins. Stop returns `kUnavailable` while an earlier source call

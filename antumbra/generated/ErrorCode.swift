@@ -28,6 +28,7 @@ public enum ErrorCode: Int {
   case drmLicenseRequestFailed = 5006
   case drmLicenseTimeout = 5007
   case drmLicenseResponseInvalid = 5008
+  case drmKeyExpired = 5009
   case textInvalid = 6001
   case textFeatureUnsupported = 6002
   case adsUnavailable = 7001
@@ -35,4 +36,6 @@ public enum ErrorCode: Int {
   case playerCancelled = 8002
   case playerInternal = 8003
   case liveBehindWindow = 8004
+  case playbackPathUnavailable = 8005
+  case urlPlayerApiGap = 8006
 }
