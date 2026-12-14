@@ -103,7 +103,53 @@ class Video extends EventTarget {
   }
 }
 
-function setup({ prefixed = false, settings = {}, doc = {}, orientation = {}, portrait = false, session = true, ad = false, visible = true } = {}) {
+class Box {
+  parentNode = null;
+  children = [];
+  style = new Style();
+
+  append(child) {
+    this.insertBefore(child, null);
+  }
+
+  insertBefore(child, next) {
+    child.parentNode?.children.splice(child.parentNode.children.indexOf(child), 1);
+    const index = next === null ? this.children.length : this.children.indexOf(next);
+    this.children.splice(index, 0, child);
+    child.parentNode = this;
+  }
+
+  get nextSibling() {
+    const siblings = this.parentNode?.children ?? [];
+    return siblings[siblings.indexOf(this) + 1] ?? null;
+  }
+}
+
+class DocumentWindow extends EventTarget {
+  document = { body: new Box() };
+  closed = false;
+
+  close() {
+    if (this.closed) {
+      return;
+    }
+    this.closed = true;
+    this.dispatchEvent(new Event("pagehide"));
+  }
+}
+
+function canvasSurface() {
+  const surface = new Box();
+  const canvas = new Box();
+  const spinner = new Box();
+  surface.append(canvas);
+  surface.append(spinner);
+  canvas.getBoundingClientRect = () => ({ width: 640.4, height: 359.6 });
+  canvas.style.setProperty("width", "50%", "important");
+  return { surface, canvas, spinner };
+}
+
+function setup({ prefixed = false, settings = {}, doc = {}, orientation = {}, portrait = false, session = true, ad = false, visible = true, canvas = null, documentPip = false } = {}) {
   const host = new EventTarget();
   host.isConnected = true;
   host.getBoundingClientRect = () => ({ width: 640, height: 360 });
@@ -160,6 +206,17 @@ function setup({ prefixed = false, settings = {}, doc = {}, orientation = {}, po
     },
     requestAnimationFrame: (callback) => frames.push(callback),
   };
+  const windows = [];
+  if (documentPip) {
+    win.documentPictureInPicture = {
+      requestWindow: async (options) => {
+        const pip = new DocumentWindow();
+        pip.options = options;
+        windows.push(pip);
+        return pip;
+      },
+    };
+  }
   if (orientation.absent) {
     delete win.screen.orientation.lock;
   }
@@ -171,6 +228,7 @@ function setup({ prefixed = false, settings = {}, doc = {}, orientation = {}, po
     host,
     frame,
     video,
+    canvas,
     setting: (key) => settings[key],
     adActive: () => ad,
     videoVisible: () => visible,
@@ -190,7 +248,7 @@ function setup({ prefixed = false, settings = {}, doc = {}, orientation = {}, po
       frames.shift()();
     }
   };
-  return { controller, host, frame, video, style, document, win, locks, handlers, queries, reports, events, intents, hints, flush };
+  return { controller, host, frame, video, style, document, win, windows, locks, handlers, queries, reports, events, intents, hints, flush };
 }
 
 test("element fullscreen is reported, resized once and left through the document", async () => {
@@ -408,6 +466,89 @@ test("entering and leaving picture-in-picture is reported from the video events"
   assert.deepEqual(t.reports, ["picture_in_picture", "inline"]);
   await t.controller.exitPictureInPicture();
   assert.equal(t.reports.length, 2);
+});
+
+test("the canvas path offers document picture-in-picture when the browser has it", () => {
+  assert.equal(setup({ visible: false, canvas: canvasSurface().canvas, documentPip: true })
+    .controller.pictureInPictureAvailable, true);
+  assert.equal(setup({ visible: false, canvas: canvasSurface().canvas })
+    .controller.pictureInPictureAvailable, false);
+  assert.equal(setup({ visible: false, documentPip: true }).controller.pictureInPictureAvailable, false);
+  assert.equal(setup({ visible: false, canvas: canvasSurface().canvas, documentPip: true,
+    settings: { "ui.pip.enabled": false } }).controller.pictureInPictureAvailable, false);
+  assert.equal(setup({ canvas: canvasSurface().canvas, documentPip: true, doc: { pictureInPictureEnabled: false } })
+    .controller.pictureInPictureAvailable, false);
+});
+
+test("the canvas moves into a document picture-in-picture window and back", async () => {
+  const { surface, canvas, spinner } = canvasSurface();
+  const t = setup({ visible: false, canvas, documentPip: true });
+  t.controller.attach();
+  await t.controller.enterPictureInPicture();
+  const [pip] = t.windows;
+  assert.deepEqual(pip.options, { width: 640, height: 360 });
+  assert.equal(canvas.parentNode, pip.document.body);
+  assert.equal(pip.document.body.style.getPropertyValue("margin"), "0");
+  assert.equal(canvas.style.getPropertyValue("width"), "100vw");
+  assert.equal(canvas.style.getPropertyValue("object-fit"), "contain");
+  assert.equal(t.controller.pictureInPicture, true);
+  assert.equal(t.video.entered, 0);
+  assert.deepEqual(t.reports, ["picture_in_picture"]);
+  await t.controller.enterPictureInPicture();
+  assert.equal(t.windows.length, 1);
+  await t.controller.exitPictureInPicture();
+  assert.equal(pip.closed, true);
+  assert.deepEqual(surface.children, [canvas, spinner]);
+  assert.equal(canvas.style.getPropertyValue("width"), "50%");
+  assert.equal(canvas.style.getPropertyPriority("width"), "important");
+  assert.equal(canvas.style.getPropertyValue("object-fit"), "");
+  assert.deepEqual(t.reports, ["picture_in_picture", "inline"]);
+});
+
+test("closing the document picture-in-picture window returns the canvas", async () => {
+  const { surface, canvas, spinner } = canvasSurface();
+  const t = setup({ visible: false, canvas, documentPip: true });
+  t.controller.attach();
+  await t.controller.enterPictureInPicture();
+  t.windows[0].close();
+  assert.deepEqual(surface.children, [canvas, spinner]);
+  assert.equal(t.controller.pictureInPicture, false);
+  assert.deepEqual(t.reports, ["picture_in_picture", "inline"]);
+});
+
+test("fullscreen entry closes the document picture-in-picture window first", async () => {
+  const { surface, canvas } = canvasSurface();
+  const t = setup({ visible: false, canvas, documentPip: true });
+  t.controller.attach();
+  await t.controller.enterPictureInPicture();
+  await t.controller.enterFullscreen();
+  assert.equal(t.windows[0].closed, true);
+  assert.equal(canvas.parentNode, surface);
+  assert.equal(t.controller.fullscreen, true);
+  assert.equal(t.reports.at(-1), "fullscreen");
+});
+
+test("detaching closes the document picture-in-picture window without a report", async () => {
+  const { surface, canvas } = canvasSurface();
+  const t = setup({ visible: false, canvas, documentPip: true });
+  t.controller.attach();
+  await t.controller.enterPictureInPicture();
+  t.controller.detach();
+  assert.equal(t.windows[0].closed, true);
+  assert.equal(canvas.parentNode, surface);
+  assert.deepEqual(t.reports, ["picture_in_picture"]);
+});
+
+test("a window that opens after detaching is closed again", async () => {
+  const { surface, canvas } = canvasSurface();
+  const t = setup({ visible: false, canvas, documentPip: true });
+  t.controller.attach();
+  const entering = t.controller.enterPictureInPicture();
+  t.controller.detach();
+  await entering;
+  assert.equal(t.windows[0].closed, true);
+  assert.equal(canvas.parentNode, surface);
+  assert.deepEqual(t.reports, []);
 });
 
 test("a request while picture-in-picture is unavailable rejects", async () => {

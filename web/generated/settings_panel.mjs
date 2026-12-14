@@ -1407,6 +1407,39 @@ export const settingsPanelDescriptors = [
     "replacement": ""
   },
   {
+    "key": "drm.eme.init_data_source",
+    "group": "drm",
+    "kind": "enum",
+    "control": "select",
+    "default": "auto",
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [
+      {
+        "value": "auto",
+        "description": "Use initialisation data from the manifest when it has any, and the media element's `encrypted` events otherwise."
+      },
+      {
+        "value": "manifest",
+        "description": "Use only initialisation data from the manifest and ignore `encrypted` events."
+      },
+      {
+        "value": "media_element",
+        "description": "Use only the media element's `encrypted` events and ignore initialisation data from the manifest."
+      }
+    ],
+    "description": "Where the web build's EME bridge takes the initialisation data for its key sessions.",
+    "apply": "next_load",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": ""
+  },
+  {
     "key": "drm.hdcp.minimum_version",
     "group": "drm",
     "kind": "enum",
@@ -2032,6 +2065,46 @@ export const settingsPanelDescriptors = [
     "format": "",
     "values": [],
     "description": "Asks for playlist delta updates with _HLS_skip when the server advertises CAN-SKIP-UNTIL and the held playlist is no older than half the skip boundary. A delta that cannot be merged triggers one full reload. The default is true.",
+    "apply": "next_load",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": ""
+  },
+  {
+    "key": "hls.ll.enabled",
+    "group": "hls",
+    "kind": "boolean",
+    "control": "switch",
+    "default": true,
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [],
+    "description": "Plays a low-latency HLS playlist at the latency its server asks for: a target of PART-HOLD-BACK, and blocking reloads when hls.ll.blocking_reload is on. When false, the player treats the playlist as a regular live playlist and targets HOLD-BACK. A playlist that fails the server profile check is also played at regular latency. The default is true.",
+    "apply": "next_load",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": ""
+  },
+  {
+    "key": "hls.ll.use_rendition_reports",
+    "group": "hls",
+    "kind": "boolean",
+    "control": "switch",
+    "default": true,
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [],
+    "description": "Starts a newly selected live media playlist with a blocking reload built from the EXT-X-RENDITION-REPORT of a playlist already polled, so a low-latency rendition switch needs no tune-in request. Needs hls.ll.blocking_reload and a server that advertises CAN-BLOCK-RELOAD. The default is true.",
     "apply": "next_load",
     "audience": "integrator",
     "stability": "experimental",
@@ -4029,6 +4102,39 @@ export const settingsPanelDescriptors = [
     "format": "",
     "values": [],
     "description": "Whether the web player handles its single-key shortcuts for playback, seeking, volume, mute and captions while it has focus. Native control keys such as Space on a focused button always work.",
+    "apply": "live",
+    "audience": "end_user",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": ""
+  },
+  {
+    "key": "ui.motion.reduce",
+    "group": "ui",
+    "kind": "enum",
+    "control": "select",
+    "default": "platform",
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [
+      {
+        "value": "platform",
+        "description": "Follow the system's reduced motion preference."
+      },
+      {
+        "value": "always",
+        "description": "Always reduce motion, whatever the system preference."
+      },
+      {
+        "value": "never",
+        "description": "Never reduce motion, whatever the system preference."
+      }
+    ],
+    "description": "Whether the player's controls fade, slide and animate, or change state at once. Reduced motion sets every motion duration token to zero.",
     "apply": "live",
     "audience": "end_user",
     "stability": "experimental",

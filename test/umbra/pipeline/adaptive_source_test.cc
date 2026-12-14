@@ -30,6 +30,7 @@
 #include "fake_port.h"
 #include "gtest/gtest.h"
 #include "mp4_builder.h"
+#include "penumbra/interface/crypto_provider.h"
 #include "penumbra/interface/encoded_sample.h"
 #include "penumbra/interface/evidence.h"
 #include "penumbra/interface/http_transport.h"
@@ -59,6 +60,7 @@
 #include "umbra/pipeline/live_timeline.h"
 #include "umbra/pipeline/media_events.h"
 #include "umbra/pipeline/playback_state_machine.h"
+#include "umbra/pipeline/producer_clock.h"
 #include "umbra/pipeline/sample_source.h"
 #include "umbra/pipeline/stream_configuration.h"
 #include "umbra/player/media_state.h"
@@ -305,6 +307,9 @@ class RecordingSink : public SampleSink {
     live_timelines.push_back(timeline);
     timeline_order.emplace_back("live");
   }
+  void OnProducerReference(const ProducerReference& reference) override {
+    producer_references.push_back(reference);
+  }
   void OnSamples(penumbra::SeekTicket ticket, uint32_t track_id,
                  std::vector<penumbra::EncodedSample> values) override {
     sample_tickets.push_back(ticket);
@@ -365,6 +370,7 @@ class RecordingSink : public SampleSink {
   std::optional<penumbra::MediaTime> changed_duration;
   std::vector<std::optional<SeekableRange>> seekable_ranges;
   std::vector<std::optional<LiveTimeline>> live_timelines;
+  std::vector<ProducerReference> producer_references;
   std::vector<std::string> timeline_order;
   bool opened = false;
   size_t opened_count = 0;
@@ -2267,6 +2273,7 @@ AdaptiveSourceConfig MakeLowLatencyConfig(
 struct ChunkedDashRun {
   std::vector<penumbra::EncodedSample> samples;
   std::vector<RecordingSink::Delivery> delivered;
+  std::vector<ProducerReference> producer_references;
   size_t events = 0;
   size_t events_to_first_sample = 0;
   bool failed = false;
@@ -2292,7 +2299,8 @@ penumbra::test::HttpScript ChunkedFixtureScript(
 }
 
 ChunkedDashRun RunChunkedDash(size_t chunk_size, bool chunked_append,
-                              bool low_latency = true) {
+                              bool low_latency = true,
+                              const std::vector<uint8_t>& custom_fixture = {}) {
   ChunkedDashRun run;
   base::TestTaskEnvironment environment;
   settings::Store store(settings::GetRegistry(), settings::Platform::kLinux);
@@ -2303,7 +2311,9 @@ ChunkedDashRun RunChunkedDash(size_t chunk_size, bool chunked_append,
   AdaptiveSourceConfig config =
       low_latency ? MakeLowLatencyConfig(environment) : MakeConfig(environment);
   config.settings = store.TakeSnapshot();
-  const std::vector<uint8_t> fixture = ReadFixture("fragmented_sidx.mp4");
+  const std::vector<uint8_t> fixture = custom_fixture.empty()
+                                           ? ReadFixture("fragmented_sidx.mp4")
+                                           : custom_fixture;
   EXPECT_FALSE(fixture.empty());
   auto transport = std::make_shared<penumbra::test::FakeHttpTransport>();
   EXPECT_TRUE(
@@ -2338,9 +2348,23 @@ ChunkedDashRun RunChunkedDash(size_t chunk_size, bool chunked_append,
   run.failed = sink->error.has_value();
   run.samples = sink->samples;
   run.delivered = sink->delivered;
+  run.producer_references = sink->producer_references;
   runner->PostTask([&source] { source->Close(); });
   environment.RunUntilIdle();
   return run;
+}
+
+std::vector<uint8_t> FixtureWithProducerReference(uint32_t track_id,
+                                                  uint64_t ntp,
+                                                  uint64_t media_time) {
+  std::vector<uint8_t> fixture = ReadFixture("fragmented_sidx.mp4");
+  constexpr size_t kFirstMoofOffset = 1341;
+  const std::vector<uint8_t> prft =
+      demux::test::PrftBox(track_id, ntp, media_time, 0);
+  fixture.insert(
+      fixture.begin() + static_cast<std::ptrdiff_t>(kFirstMoofOffset),
+      prft.begin(), prft.end());
+  return fixture;
 }
 
 void ExpectSameSamples(const ChunkedDashRun& actual,
@@ -2370,6 +2394,42 @@ TEST(AdaptiveSourceTest, DashChunksDemuxToTheSamplesOfTheWholeSegment) {
     EXPECT_FALSE(chunked.failed);
     ExpectSameSamples(chunked, whole);
   }
+}
+
+TEST(AdaptiveSourceTest, ProducerReferenceTimesReachTheSinkOnTheMediaTimeline) {
+  constexpr uint64_t kNtpSeconds = 2208988800ULL + 1700000000ULL;
+  const uint64_t ntp = (kNtpSeconds << 32) | (1ULL << 31);
+  const std::vector<uint8_t> fixture =
+      FixtureWithProducerReference(1, ntp, 90000);
+  const ChunkedDashRun plain =
+      RunChunkedDash(std::numeric_limits<size_t>::max(), false, true);
+  EXPECT_TRUE(plain.producer_references.empty());
+  for (const size_t chunk_size :
+       {std::numeric_limits<size_t>::max(), size_t{1000}}) {
+    SCOPED_TRACE(chunk_size);
+    const ChunkedDashRun run = RunChunkedDash(chunk_size, true, true, fixture);
+    EXPECT_FALSE(run.failed);
+    ASSERT_FALSE(run.producer_references.empty());
+    const ProducerReference& reference = run.producer_references.front();
+    EXPECT_EQ(reference.wall_clock_unix_us, 1700000000500000LL);
+    ASSERT_FALSE(run.samples.empty());
+    const std::optional<penumbra::MediaTime> expected = penumbra::ToMediaTime(
+        penumbra::Timestamp{.value = 90000,
+                            .time_base = run.samples.front().pts.time_base},
+        penumbra::Rounding::kNearest);
+    ASSERT_TRUE(expected.has_value());
+    EXPECT_EQ(reference.presentation_time, *expected);
+  }
+}
+
+TEST(AdaptiveSourceTest, ProducerReferenceTimesWithoutAWallClockAreDropped) {
+  const std::vector<uint8_t> fixture =
+      FixtureWithProducerReference(1, 0, 90000);
+  const ChunkedDashRun run =
+      RunChunkedDash(std::numeric_limits<size_t>::max(), true, true, fixture);
+  EXPECT_FALSE(run.failed);
+  EXPECT_FALSE(run.samples.empty());
+  EXPECT_TRUE(run.producer_references.empty());
 }
 
 TEST(AdaptiveSourceTest, DashChunksQueueSamplesBeforeTheRequestCompletes) {
@@ -2747,6 +2807,81 @@ DiscontinuityPlayback PlayDiscontinuousHls(
   runner->PostTask([&source] { source->Close(); });
   environment.RunUntilIdle();
   return result;
+}
+
+class PassThroughAesDecryptor final : public penumbra::Aes128CbcDecryptor {
+ public:
+  penumbra::CryptoResult Update(
+      std::span<const std::uint8_t> ciphertext) override {
+    return {.bytes =
+                std::vector<std::uint8_t>(ciphertext.begin(), ciphertext.end()),
+            .ok = true};
+  }
+  penumbra::CryptoResult Finalize() override {
+    return {.bytes = {}, .ok = true};
+  }
+};
+
+class RecordingCryptoProvider final : public penumbra::CryptoProvider {
+ public:
+  std::unique_ptr<penumbra::Aes128CbcDecryptor> CreateAes128CbcDecryptor(
+      std::span<const std::uint8_t> key,
+      std::span<const std::uint8_t> iv) override {
+    keys.emplace_back(key.begin(), key.end());
+    ivs.emplace_back(iv.begin(), iv.end());
+    return std::make_unique<PassThroughAesDecryptor>();
+  }
+  std::vector<std::vector<std::uint8_t>> keys;
+  std::vector<std::vector<std::uint8_t>> ivs;
+};
+
+TEST(AdaptiveSourceTest, HlsAes128SegmentsUseTheConfiguredCryptoProvider) {
+  base::TestTaskEnvironment environment;
+  AdaptiveSourceConfig config = MakeConfig(environment);
+  manifest::HlsParserOptions options;
+  options.base_uri = "https://cdn.example/index.m3u8";
+  auto parsed = manifest::ParseHlsPlaylist(
+      "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:2\n"
+      "#EXT-X-MEDIA-SEQUENCE:7\n"
+      "#EXT-X-KEY:METHOD=AES-128,URI=\"media.key\"\n"
+      "#EXTINF:2,\npart0.ts\n#EXT-X-ENDLIST\n",
+      options);
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  config.presentation =
+      std::make_shared<const manifest::Presentation>(*std::move(parsed));
+  auto transport = std::make_shared<SegmentBodyTransport>();
+  const std::vector<uint8_t> key(16, 0x5a);
+  transport->bodies["https://cdn.example/media.key"] = key;
+  transport->bodies["https://cdn.example/part0.ts"] =
+      ReadFixture("h264_aac.ts");
+  config.transport = transport;
+  auto crypto = std::make_shared<RecordingCryptoProvider>();
+  config.crypto = crypto;
+  auto runner = config.runner;
+  auto created = AdaptiveSource::Create(std::move(config));
+  ASSERT_TRUE(created.ok()) << created.status();
+  auto source = std::move(*created);
+  auto sink = std::make_shared<RecordingSink>();
+  runner->PostTask([&source, sink] { source->Open(sink); });
+  environment.RunUntilIdle();
+  for (int round = 0; round < 8; ++round) {
+    transport->Pump();
+    environment.RunUntilIdle();
+    runner->PostTask([&source] {
+      source->RequestSamples(1, 1, std::numeric_limits<size_t>::max());
+    });
+    environment.RunUntilIdle();
+  }
+
+  EXPECT_TRUE(sink->opened);
+  EXPECT_EQ(sink->samples.size(), 50U);
+  ASSERT_EQ(crypto->keys.size(), 1U);
+  EXPECT_EQ(crypto->keys[0], key);
+  std::vector<std::uint8_t> iv(16, 0);
+  iv[15] = 7;
+  EXPECT_EQ(crypto->ivs[0], iv);
+  runner->PostTask([&source] { source->Close(); });
+  environment.RunUntilIdle();
 }
 
 TEST(AdaptiveSourceTest, HlsPlaysAcrossATimestampBaseDiscontinuity) {

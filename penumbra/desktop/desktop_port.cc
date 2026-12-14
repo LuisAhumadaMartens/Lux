@@ -44,11 +44,14 @@
 #include "penumbra/desktop/http_content_range.h"
 #include "penumbra/desktop/openssl_crypto_provider.h"
 #include "penumbra/desktop/rtmp_byte_stream_provider.h"
+#include "penumbra/desktop/rtsp_elementary_stream_provider.h"
+#include "penumbra/desktop/srt_byte_stream_provider.h"
 #include "penumbra/desktop/stderr_log_sink.h"
 #include "penumbra/desktop/udp_byte_stream_provider.h"
 #include "penumbra/desktop/video/gpu_presenter.h"
 #include "penumbra/desktop/video/hardware_decode.h"
 #include "penumbra/desktop/video/headless_video_sink.h"
+#include "penumbra/desktop/video/overlay_frame.h"
 #include "penumbra/desktop/video/presenter.h"
 #include "penumbra/desktop/video/presenter_factory.h"
 #include "penumbra/desktop/video/presenter_selection.h"
@@ -184,8 +187,9 @@ class DesktopTaskRunner final : public ControlTaskRunner {
 
 class CapturingVideoSink final : public VideoSink {
  public:
-  explicit CapturingVideoSink(std::shared_ptr<AvSyncCapture> capture)
-      : capture_(std::move(capture)) {}
+  CapturingVideoSink(std::shared_ptr<AvSyncCapture> capture,
+                     std::shared_ptr<OverlaySource> overlay)
+      : capture_(std::move(capture)), overlay_(std::move(overlay)) {}
 
   CapturingVideoSink(const CapturingVideoSink&) = delete;
   CapturingVideoSink& operator=(const CapturingVideoSink&) = delete;
@@ -214,6 +218,14 @@ class CapturingVideoSink final : public VideoSink {
       return presenter.status();
     }
     presenter_ = std::move(*presenter);
+    if (overlay_ != nullptr) {
+      presenter_->SetOverlaySource(overlay_);
+      if (const absl::Status primed = presenter_->Present(PresentRequest{});
+          !primed.ok()) {
+        capture_->SetFailure(primed.ToString());
+        return primed;
+      }
+    }
     frames_ = std::move(frames);
     started_ = true;
     worker_ = std::thread([this] { Run(); });
@@ -311,6 +323,7 @@ class CapturingVideoSink final : public VideoSink {
   }
 
   std::shared_ptr<AvSyncCapture> capture_;
+  std::shared_ptr<OverlaySource> overlay_;
   std::shared_ptr<VideoFrameSource> frames_;
   std::unique_ptr<SdlVideoSession> session_;
   std::unique_ptr<GpuPresenter> presenter_;
@@ -1045,8 +1058,8 @@ class DesktopPort final : public Port,
     }
     if (options_.headless) {
       if (options_.av_sync_capture != nullptr) {
-        return std::unique_ptr<VideoSink>(
-            std::make_unique<CapturingVideoSink>(options_.av_sync_capture));
+        return std::unique_ptr<VideoSink>(std::make_unique<CapturingVideoSink>(
+            options_.av_sync_capture, options_.av_sync_overlay));
       }
       return std::unique_ptr<VideoSink>(std::make_unique<HeadlessVideoSink>(
           control_runner_,
@@ -1142,13 +1155,14 @@ class DesktopPort final : public Port,
   std::vector<std::shared_ptr<ByteStreamProvider>> ByteStreamProviders()
       const override {
     const PortCallScope scope;
-    return {file_provider_, http_provider_, udp_provider_, rtmp_provider_};
+    return {file_provider_, http_provider_, udp_provider_, rtmp_provider_,
+            srt_provider_};
   }
 
   std::vector<std::shared_ptr<ElementaryStreamProvider>>
   ElementaryStreamProviders() const override {
     const PortCallScope scope;
-    return {};
+    return {rtsp_provider_};
   }
 
   absl::StatusOr<FallbackProbe> ProbeFallbackDemuxer(
@@ -1425,6 +1439,11 @@ class DesktopPort final : public Port,
             std::make_shared<RtmpByteStreamProvider>(RtmpProviderOptions{
                 .connect_timeout_ms = options_.rtmp_connect_timeout_ms,
                 .ca_bundle_path = options_.ca_bundle_path})),
+        rtsp_provider_(
+            std::make_shared<RtspElementaryStreamProvider>(RtspProviderOptions{
+                .connect_timeout_ms = options_.rtsp_connect_timeout_ms,
+                .jitter_buffer_ms = options_.rtsp_jitter_buffer_ms})),
+        srt_provider_(std::make_shared<SrtByteStreamProvider>(options_.srt)),
         capabilities_({.disabled_decoders = options_.disabled_decoders,
                        .max_video_height = options_.max_video_height,
                        .hardware_decode_offered = false,
@@ -1461,6 +1480,8 @@ class DesktopPort final : public Port,
   std::shared_ptr<HttpByteStreamProvider> http_provider_;
   std::shared_ptr<UdpByteStreamProvider> udp_provider_;
   std::shared_ptr<RtmpByteStreamProvider> rtmp_provider_;
+  std::shared_ptr<RtspElementaryStreamProvider> rtsp_provider_;
+  std::shared_ptr<SrtByteStreamProvider> srt_provider_;
   std::shared_ptr<CryptoProvider> crypto_ =
       std::make_shared<OpenSslCryptoProvider>();
   DesktopCapabilityProvider capabilities_;

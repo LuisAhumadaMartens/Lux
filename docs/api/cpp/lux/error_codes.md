@@ -91,6 +91,9 @@ Catalogue code `LUX-5007`.
 \def LUX_ERROR_DRM_LICENSE_RESPONSE_INVALID
 Catalogue code `LUX-5008`.
 
+\def LUX_ERROR_DRM_KEY_EXPIRED
+Catalogue code `LUX-5009`.
+
 \def LUX_ERROR_TEXT_INVALID
 Catalogue code `LUX-6001`.
 
@@ -111,3 +114,9 @@ Catalogue code `LUX-8003`.
 
 \def LUX_ERROR_LIVE_BEHIND_WINDOW
 Catalogue code `LUX-8004`.
+
+\def LUX_ERROR_PLAYBACK_PATH_UNAVAILABLE
+Catalogue code `LUX-8005`.
+
+\def LUX_ERROR_URL_PLAYER_API_GAP
+Catalogue code `LUX-8006`.

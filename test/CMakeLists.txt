@@ -42,6 +42,10 @@ if(LUX_NODE_EXECUTABLE)
     COMMAND "${LUX_NODE_EXECUTABLE}" --test
       "${PROJECT_SOURCE_DIR}/web/evidence.test.mjs"
     LABELS unit)
+  lux_add_test(NAME web_eme_bridge_test
+    COMMAND "${LUX_NODE_EXECUTABLE}" --test
+      "${PROJECT_SOURCE_DIR}/web/eme_bridge.test.mjs"
+    LABELS unit)
   lux_add_test(NAME web_source_buffer_queue_test
     COMMAND "${LUX_NODE_EXECUTABLE}" --test
       "${PROJECT_SOURCE_DIR}/web/source_buffer_queue.test.mjs"
@@ -266,10 +270,13 @@ if(LUX_PORT STREQUAL "desktop")
   add_subdirectory(penumbra_desktop)
 
   add_executable(av_sync_capture_runner
-    "${PROJECT_SOURCE_DIR}/tools/av_sync/capture_runner.cc")
+    "${PROJECT_SOURCE_DIR}/tools/av_sync/capture_runner.cc"
+    "${PROJECT_SOURCE_DIR}/tools/av_sync/caption_overlay.cc")
+  target_include_directories(av_sync_capture_runner PRIVATE
+    "${PROJECT_SOURCE_DIR}/tools/av_sync")
   target_link_libraries(av_sync_capture_runner PRIVATE
-    lux::player penumbra::desktop_port umbra::pipeline
-    umbra::observability absl::strings)
+    lux::player lux::desktop_ui penumbra::desktop_port umbra::pipeline
+    umbra::observability umbra::text absl::strings)
   lux_target_options(av_sync_capture_runner)
   lux_add_test(NAME av_sync_capture_runner_cli
     COMMAND "${Python3_EXECUTABLE}"
@@ -287,6 +294,14 @@ if(LUX_PORT STREQUAL "desktop")
     COMMAND "${Python3_EXECUTABLE}"
       "${CMAKE_CURRENT_SOURCE_DIR}/av_sync/capture_integration.py"
       --container ts
+      "$<TARGET_FILE:av_sync_capture_runner>"
+      "${PROJECT_SOURCE_DIR}/tools/av_sync/av_sync.py"
+    LABELS integration
+    PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60)
+  lux_add_test(NAME av_sync_capture_integration_captions
+    COMMAND "${Python3_EXECUTABLE}"
+      "${CMAKE_CURRENT_SOURCE_DIR}/av_sync/capture_integration.py"
+      --captions
       "$<TARGET_FILE:av_sync_capture_runner>"
       "${PROJECT_SOURCE_DIR}/tools/av_sync/av_sync.py"
     LABELS integration
@@ -395,6 +410,12 @@ if(Python3_VERSION VERSION_GREATER_EQUAL 3.11)
   add_test(NAME api_conformance_table_generator
     COMMAND "${Python3_EXECUTABLE}"
       "${PROJECT_SOURCE_DIR}/tools/api_conformance/generate_test.py")
+  add_test(NAME url_player_emulation_table_drift
+    COMMAND "${Python3_EXECUTABLE}"
+      "${PROJECT_SOURCE_DIR}/tools/url_player_emulation/generate.py" --check)
+  add_test(NAME url_player_emulation_table_generator
+    COMMAND "${Python3_EXECUTABLE}"
+      "${PROJECT_SOURCE_DIR}/tools/url_player_emulation/generate_test.py")
   add_test(NAME api_conformance_wpt_index
     COMMAND "${Python3_EXECUTABLE}"
       "${PROJECT_SOURCE_DIR}/tools/api_conformance/check_wpt_index.py")

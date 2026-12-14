@@ -3,33 +3,33 @@ paragraph "bottom" h ltr
 align start
 origin 10.000000 10.000000
 inline-size 80.000000
-text --- bg ff000000 "These lines appear step-by-step."
+text --- bg ff000000 size 5.333333 "These lines appear step-by-step."
 at 2.000000
 paragraph "bottom" h ltr
 align start
 origin 10.000000 10.000000
 inline-size 80.000000
-text --- bg ff000000 "These lines appear step-by-step."
+text --- bg ff000000 size 5.333333 "These lines appear step-by-step."
 paragraph "bottom" h ltr
 align start
 origin 10.000000 10.000000
 inline-size 80.000000
-text --- bg ff000000 "This is the second line."
+text --- bg ff000000 size 5.333333 "This is the second line."
 at 4.000000
 paragraph "bottom" h ltr
 align start
 origin 10.000000 10.000000
 inline-size 80.000000
-text --- bg ff000000 "This is the second line."
+text --- bg ff000000 size 5.333333 "This is the second line."
 paragraph "bottom" h ltr
 align start
 origin 10.000000 10.000000
 inline-size 80.000000
-text --- bg ff000000 "This is the third and last line."
+text --- bg ff000000 size 5.333333 "This is the third and last line."
 at 6.000000
 paragraph "bottom" h ltr
 align start
 origin 10.000000 10.000000
 inline-size 80.000000
-text --- bg ff000000 "This is the third and last line."
+text --- bg ff000000 size 5.333333 "This is the third and last line."
 at 10.000000

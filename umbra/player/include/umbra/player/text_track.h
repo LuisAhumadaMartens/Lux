@@ -74,6 +74,7 @@ struct TextCue {
   std::string ruby_annotation;
   AssCuePlacement ass_placement = AssCuePlacement::kNotAss;
   double ass_script_height = 0.0;
+  double font_size_basis_height = 0.0;
   bool constrain_size_to_anchor = false;
 };
 

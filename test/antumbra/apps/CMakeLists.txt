@@ -35,6 +35,15 @@ lux_target_options(lux_cli_scenario_runner_test)
 gtest_discover_tests(lux_cli_scenario_runner_test
   TEST_PREFIX "lux_cli_scenario_runner_test.")
 
+add_executable(lux_cli_live_evidence_test lux_cli_live_evidence_test.cc)
+target_include_directories(lux_cli_live_evidence_test PRIVATE
+  "${PROJECT_SOURCE_DIR}/antumbra/apps/lux-cli")
+target_link_libraries(lux_cli_live_evidence_test PRIVATE
+  GTest::gtest_main lux::player)
+lux_target_options(lux_cli_live_evidence_test)
+gtest_discover_tests(lux_cli_live_evidence_test
+  TEST_PREFIX "lux_cli_live_evidence_test.")
+
 add_executable(lux_cli_progress_recorder_test
   lux_cli_progress_recorder_test.cc)
 target_include_directories(lux_cli_progress_recorder_test PRIVATE

@@ -7,6 +7,12 @@
 | [Headless UI](architecture/ui.md) | The `umbra::ui` state machine, ViewModel, focus and tests |
 | [Desktop UI renderer](architecture/desktop-ui.md) | The SDL_GPU renderer that draws the ViewModel on desktop: layout, text, icons, input and tests |
 | [C++ with CMake](guides/cpp-cmake.md) | Build, install and play a file with the public C++ player API |
+| [The web](guides/web.md) | Build the engine and play a stream in a `<lux-player>` element |
+| [Apple platforms](guides/apple.md) | Build the XCFramework, add it to a Swift package and observe a player |
+| [lux-cli](guides/lux-cli.md) | Build the command-line player, play a stream and read the result |
+| [HLS, DASH and live](guides/live-streaming.md) | Load a stream, hold a live latency and use low-latency mode |
+| [Text and captions](guides/text-and-captions.md) | Add and show text tracks and apply caption preferences |
+| [Troubleshooting](guides/troubleshooting.md) | Read an error, turn on logs, record evidence and narrow a failure down |
 | [Roadmap](roadmap.md) | Milestones M0–M11, their exit criteria and where things stand |
 | [What works today](https://github.com/LuisAhumadaMartens/lux#what-works-today) | The verified state of playback, by area |
 | [Compatibility](compatibility.md) | Target support matrix per platform |

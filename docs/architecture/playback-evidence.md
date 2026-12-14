@@ -465,8 +465,12 @@ seeks or rate changes is reproducible. `lux-cli --scenario <path>` and the brows
   step without `after` runs at once.
 - **Conditions.** `event` is the next occurrence of that element event, `ms` a time on the monotonic clock and
   `position_us` the first `timeupdate` at or beyond that `currentTime`.
-- **Actions.** `play`, `pause`, `seek` (`target_us`, and `mode` of `accurate` or `fast`), `rate` (`rate`),
-  `select_audio` (`index`), `select_quality` (`index`, or `"auto"`) and `quit`.
+- **Actions.** `play`, `pause`, `seek` (`target_us`, `mode` of `accurate` or `fast`, and `from` of `zero` or
+  `seekable_start`), `seek_to_live`, `rate` (`rate`), `select_audio` (`index`), `select_quality` (`index`, or
+  `"auto"`) and `quit`.
+- A `seek` with `from` set to `seekable_start` adds `target_us` to the start of the first `seekable` range when the
+  step runs, so a live scenario can seek into a window that moves; with no seekable range the step fails. `from`
+  defaults to `zero`. `seek_to_live` calls `seekToLive()` and fails on a presentation that is not live.
 - A runner refuses a scenario with an unknown field, condition or action before it starts, and a run whose
   scenario did not reach its last step fails. A reader of logs ignores what it does not know; a runner must not,
   because a skipped step would let a test pass.
@@ -606,6 +610,12 @@ without a recorder the element carries no listener and no callback, and `stop()`
   millisecond from the callback's `mediaTime`. A callback that runs late finds a newer frame than the one it
   describes, and a stamp read from that frame would be logged against the wrong time. The WebKit seek tests use
   `drawVideoElement` because drawing the capture can yield blank pixels. The reader still checks the capture timestamp.
+- **Canvas frames.** A player on the WebCodecs path draws to a canvas, so the element has no
+  `requestVideoFrameCallback`. A test passes the player as the recorder's target, so the listeners and the seek
+  tickets follow the player's events, and calls `recordDrawnFrame(frame)` with each `VideoFrame` that the presenter
+  draws. The record takes `pts_us` from the frame's timestamp, reads the stamp from a clone of the frame through
+  `readFrameStamp`, and counts the drawn frames in `presented_frames`. The recorder cannot see the frames that the
+  reference player drops, because they never reach the canvas, so a test of that path does not require C1.
 - **Frames the callback misses.** A browser calls the callback at most once for each rendering step, so a frame that
   was composited between two steps is never reported. `presented_frames` counts every frame that was composited,
   and C1 and C3 use its growth to tell a missed callback from a missing frame. A callback whose frame was replaced
@@ -617,6 +627,8 @@ listeners and the canvas reader. `web/frame_stamp.test.mjs` and
 `test/fixtures/web/stamped/generate.sh` from a stamped clip: full size, half size and without a stamp.
 `tools/site/scripts/mse-playback.browser.test.mjs` plays the stamped clip through the WebAssembly engine in Chromium,
 seeks backwards and forwards, and runs the checker with C0, C1, C3 and C5 required.
+`tools/site/scripts/player-element-engine.browser.test.mjs` plays the same clip on the WebCodecs path through
+`<lux-player>`, records the drawn frames with `recordDrawnFrame`, and requires C0, C3, C4, C5 and C12.
 
 ### Reference player tests
 
