@@ -69,3 +69,17 @@ test("the element reads only schema settings", () => {
     assert.ok(generated.includes(`"${key}"`), key);
   }
 });
+
+test("the element forwards every event the SDK player raises", async () => {
+  globalThis.HTMLElement ??= class extends EventTarget {};
+  const { FORWARDED_EVENTS } = await import("./lux_player_element.mjs");
+  const spec = JSON.parse(readFileSync(new URL("./bindings.json", import.meta.url), "utf8"));
+  assert.deepEqual([...FORWARDED_EVENTS], spec.events);
+});
+
+test("the element exposes the live attributes of the player", () => {
+  for (const member of ["isAtLiveEdge", "liveLatency", "targetLatency"]) {
+    assert.match(source, new RegExp(`  get ${member}\\(\\) \\{`), member);
+  }
+  assert.match(source, /  seekToLive\(\) \{/);
+});

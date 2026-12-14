@@ -104,6 +104,10 @@ function exercisePlayer() {
   assert.equal(player.src, "");
   assert.ok(Number.isNaN(player.getStartDate().getTime()));
   assert.ok(Number.isNaN(player.dateAt(0).getTime()));
+  assert.equal(player.isAtLiveEdge, false);
+  assert.equal(player.seekToLive(), false);
+  assert.ok(Number.isNaN(player.liveLatency));
+  assert.ok(Number.isNaN(player.targetLatency));
   assert.equal(player.getStatistics().startupFailures, 0n);
   const track = player.addTextTrack(0, "English", "en");
   assert.equal(track.label, "English");

@@ -881,8 +881,11 @@ tests = [
   "LiveTimelineTest.HlsStartsAtHoldBackFromThePlaylistEnd",
   "LiveTimelineTest.DashUsesTheAvailabilityWindowAtTheSynchronisedClock",
   "LivePolicyTest.TheLivePositionNeverPrecedesTheWindowStart",
+  "CApiTextCueTest.LiveAttributesFollowALiveSource",
+  "CApiTextCueTest.LiveAttributesAreAbsentForOnDemandSource",
+  "CApiTextCueTest.LiveEntryPointsRejectInvalidArgumentsAndThreads",
 ]
-note = "Seeks to the live edge minus the target latency (ADR-0060). C++ Player only; the C ABI and the JavaScript and Swift bindings follow."
+note = "Seeks to the live edge minus the target latency (ADR-0060). The C ABI, JavaScript and Swift bindings return false when the presentation is not live."
 
 [[row]]
 name = "isAtLiveEdge"
@@ -899,8 +902,11 @@ tests = [
   "MachineTest.APausedPlayheadLosesTheLiveEdgeWithoutBeingMoved",
   "LivePolicyTest.AtTheLiveEdgeWithinOneStepPlusTheThreshold",
   "LivePolicyTest.AStreamAtItsTargetStaysLiveAcrossAnEdgeStep",
+  "CApiTextCueTest.LiveAttributesFollowALiveSource",
+  "CApiTextCueTest.LiveAttributesAreAbsentForOnDemandSource",
+  "CApiTextCueTest.LiveEntryPointsRejectInvalidArgumentsAndThreads",
 ]
-note = "True within one edge step plus `live.seek_to_live_threshold_ms` of the live position (ADR-0060). C++ Player only."
+note = "True within one edge step plus `live.seek_to_live_threshold_ms` of the live position (ADR-0060). The JavaScript binding and the Swift binding report false when not live."
 
 [[row]]
 name = "liveLatency"
@@ -914,8 +920,11 @@ tests = [
   "PlayerTest.LiveAttributesAreAbsentForOnDemandMedia",
   "MachineTest.ALiveSourceJoinsAtItsStartPositionInsideTheWindow",
   "LivePolicyTest.LatencyIsTheEdgeMinusThePlayhead",
+  "CApiTextCueTest.LiveAttributesFollowALiveSource",
+  "CApiTextCueTest.LiveAttributesAreAbsentForOnDemandSource",
+  "CApiTextCueTest.LiveEntryPointsRejectInvalidArgumentsAndThreads",
 ]
-note = "Seconds from the playhead to the last fetchable segment end; empty when not live. C++ Player only."
+note = "Seconds from the playhead to the last fetchable segment end; empty when not live. The C ABI reports absence through an availability flag, the JavaScript binding returns NaN and the Swift binding returns nil."
 
 [[row]]
 name = "targetLatency"
@@ -931,8 +940,11 @@ tests = [
   "LiveTargetLatencyTest.AnExplicitSettingBeatsTheManifest",
   "LiveTargetLatencyTest.AMisorderedBandFallsBackToTheManifest",
   "LiveTargetLatencyTest.FallsBackToThreeSegmentsThenTheSchemaDefault",
+  "CApiTextCueTest.LiveAttributesFollowALiveSource",
+  "CApiTextCueTest.LiveAttributesAreAbsentForOnDemandSource",
+  "CApiTextCueTest.LiveEntryPointsRejectInvalidArgumentsAndThreads",
 ]
-note = "Read-only; `live.target_latency_ms` changes it for the next load (ADR-0046, ADR-0060). C++ Player only."
+note = "Read-only; `live.target_latency_ms` changes it for the next load (ADR-0046, ADR-0060). The C ABI reports absence through an availability flag, the JavaScript binding returns NaN and the Swift binding returns nil."
 
 [[row]]
 name = "liveedgechange"
@@ -945,8 +957,10 @@ tests = [
   "MachineTest.APausedPlayheadLosesTheLiveEdgeWithoutBeingMoved",
   "MachineTest.ALivePresentationThatEndsKeepsItsLastWindowSeekable",
   "MachineTest.TheErrorPolicyFailsPlaybackBehindTheWindow",
+  "CApiTextCueTest.LiveAttributesFollowALiveSource",
+  "CApiTextCueTest.LiveAttributesAreAbsentForOnDemandSource",
 ]
-note = "Queued when `isAtLiveEdge` changes, also while paused (ADR-0060). C++ Player only."
+note = "Queued when `isAtLiveEdge` changes, also while paused (ADR-0060). The C ABI delivers it as `LUX_EVENT_LIVEEDGECHANGE`."
 
 [[row]]
 name = "SelectAudioTrack"
