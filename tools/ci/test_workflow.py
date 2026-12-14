@@ -677,7 +677,9 @@ class WorkflowTest(unittest.TestCase):
         self.assertEqual(jobs["site"]["uses"], "./.github/workflows/pages.yml")
         self.assertEqual(jobs["site"]["with"]["include-cpp-reference"],
                          "${{ " + jobs["cpp-reference"]["if"] + " }}")
-        self.assertEqual(jobs["site"]["permissions"], {"contents": "read"})
+        self.assertEqual(jobs["site"]["permissions"], {"actions": "read", "contents": "read"})
+        self.assertEqual(jobs["site"]["with"]["include-dashboard"],
+                         "${{ github.event_name != 'pull_request' }}")
         for name, job in jobs.items():
             if name != "deploy":
                 self.assertNotIn("pages", job.get("permissions", {}))
@@ -1001,8 +1003,11 @@ class PagesWorkflowTest(unittest.TestCase):
 
     def test_only_the_deploy_job_can_write_pages(self):
         jobs = self.workflow["jobs"]
-        for job in jobs.values():
-            self.assertNotIn("permissions", job)
+        for name, job in jobs.items():
+            if name == "dashboard":
+                self.assertEqual(job["permissions"], {"actions": "read"})
+            else:
+                self.assertNotIn("permissions", job)
         for workflow in ("ci.yml", "pages-deploy.yml"):
             deploy = load(workflow)[1]["jobs"]["deploy"]
             self.assertEqual(deploy["permissions"],
@@ -1031,7 +1036,7 @@ class PagesWorkflowTest(unittest.TestCase):
         self.assertEqual(upload["with"]["name"], "demo-engine")
         self.assertEqual(upload["with"]["if-no-files-found"], "error")
         site = jobs["site"]
-        self.assertEqual(site["needs"], "engine")
+        self.assertEqual(site["needs"], ["engine", "dashboard"])
         self.assertIn("!cancelled()", site["if"])
         self.assertIn("needs.engine.result == 'success'", site["if"])
         self.assertIn("needs.engine.result == 'skipped'", site["if"])
@@ -1046,6 +1051,32 @@ class PagesWorkflowTest(unittest.TestCase):
         self.assertIn('--engine "$RUNNER_TEMP/engine"', build["run"])
         self.assertEqual(self.workflow["on"]["workflow_call"]["inputs"]["include-engine"]
                          ["default"], "false")
+
+    def test_deployments_publish_the_newest_conformance_dashboard_from_main(self):
+        jobs = self.workflow["jobs"]
+        self.assertEqual(self.workflow["on"]["workflow_call"]["inputs"]["include-dashboard"]["default"],
+                         "false")
+        dashboard = jobs["dashboard"]
+        self.assertEqual(dashboard["if"], "inputs.include-dashboard")
+        fetch = dashboard["steps"][0]
+        self.assertIn('select(.workflow_run.head_branch == "main")', fetch["run"])
+        self.assertIn("name=conformance-dashboard", fetch["run"])
+        self.assertEqual(dashboard["steps"][1]["with"]["name"], "conformance-page")
+        site = jobs["site"]
+        self.assertEqual(site["needs"], ["engine", "dashboard"])
+        self.assertEqual(site["env"]["INCLUDE_DASHBOARD"], "${{ inputs.include-dashboard == true }}")
+        names = [step["name"] for step in site["steps"]]
+        download = site["steps"][names.index("Download the conformance dashboard")]
+        self.assertEqual(download["if"],
+                         "env.INCLUDE_DASHBOARD == 'true' && needs.dashboard.outputs.found == 'true'")
+        self.assertEqual(download["with"]["name"], "conformance-page")
+        self.assertLess(names.index("Download the conformance dashboard"),
+                        names.index("Assemble the Pages artefact"))
+        assemble = site["steps"][names.index("Assemble the Pages artefact")]
+        self.assertIn('--subtree "conformance=$RUNNER_TEMP/conformance-artefact"', assemble["run"])
+        deploy_site = load("pages-deploy.yml")[1]["jobs"]["site"]
+        self.assertEqual(deploy_site["with"]["include-dashboard"], "true")
+        self.assertEqual(deploy_site["permissions"], {"actions": "read", "contents": "read"})
 
     def test_deployments_include_the_engine_and_are_smoke_tested(self):
         deploy_workflow = load("pages-deploy.yml")[1]["jobs"]

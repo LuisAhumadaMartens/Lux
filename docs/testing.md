@@ -72,7 +72,9 @@ operating system, toolchain, browser, decoder and output mode where they apply, 
 The `build` job in CI converts the CTest JUnit report into result files with `dashboard.py collect`, and uploads them
 with the other reports. After a push to `main`, the `conformance-dashboard` job in CI downloads those files, runs
 `dashboard.py build` and uploads a static page: platforms by suite, every case at the latest commit, and a history row
-for each commit it was given. A cell is green only when every case in it passed. `dashboard.py gate` exits non-zero
+for each commit it was given. Each Pages deployment from `main` publishes the newest of these dashboards under
+`conformance/` on the documentation site. The site is built before this run's dashboard exists, so the published page
+shows the previous `main` commit. A cell is green only when every case in it passed. `dashboard.py gate` exits non-zero
 when a case fails on a platform that the compatibility matrix puts in tier 1 or 2, and `--require` demands results
 from named platforms. The release workflow is meant to call it.
 
