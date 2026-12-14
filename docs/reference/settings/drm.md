@@ -2,7 +2,7 @@
 
 > **Generated file. Do not edit.** This page is generated from `settings/schema/*.toml` by `tools/settings/generate.py`. Change the schema and run `python3 tools/settings/generate.py`; hand edits are overwritten and fail the drift check.
 
-13 settings in the `drm` namespace. See the [settings reference index](README.md).
+15 settings in the `drm` namespace. See the [settings reference index](README.md).
 
 <a id="drm.distinctive_identifier"></a>
 
@@ -54,6 +54,22 @@ Minimum HDCP output protection version required for encrypted playback. The defa
 | `hdcp_2_1` | Require HDCP 2.1 or higher. |
 | `hdcp_2_2` | Require HDCP 2.2 or higher. |
 | `hdcp_2_3` | Require HDCP 2.3 or higher. |
+
+<a id="drm.key_system.preference"></a>
+
+## `drm.key_system.preference`
+
+Key systems to try first, in order, such as `com.widevine.alpha`, before the order in which the manifest lists them. A key system the manifest does not name is skipped, unless the manifest names none. The empty default uses the manifest order.
+
+| Field | Value |
+|-------|-------|
+| Type | `string_list` |
+| Default | `[]` |
+| Platforms | Linux, macOS, Windows, Android, Google TV, iOS, iPadOS, tvOS, Web |
+| Mutability | Next load |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
 
 <a id="drm.license.body_template"></a>
 
@@ -143,37 +159,71 @@ Whether the key system may persist state across sessions. Persistent licences ar
 | `required` | Require persistent state support. |
 | `not_allowed` | Forbid persistent state. |
 
-<a id="drm.robustness.audio"></a>
+<a id="drm.robustness.allow_lower"></a>
 
-## `drm.robustness.audio`
+## `drm.robustness.allow_lower`
 
-Portable audio robustness requirement forwarded to the active key system. An empty value uses the key system's default robustness.
+Whether a key system that cannot grant the requested robustness may be offered each lower level in turn, down to software decryption. The default is off, so a secure stream never falls back to a weaker level unless the app asks for it (ADR-0029).
 
 | Field | Value |
 |-------|-------|
-| Type | `string` |
-| Default | `""` |
+| Type | `boolean` |
+| Default | `false` |
 | Platforms | Linux, macOS, Windows, Android, Google TV, iOS, iPadOS, tvOS, Web |
 | Mutability | Next load |
 | Audience | Integrator |
 | Stability | Experimental |
 | Since | 0.1.0 |
+
+<a id="drm.robustness.audio"></a>
+
+## `drm.robustness.audio`
+
+Portable audio robustness level requested from the key system and mapped to its own robustness strings or key-system name. FairPlay and ClearKey have no levels and ignore it. A lower level is offered only when `drm.robustness.allow_lower` is on.
+
+| Field | Value |
+|-------|-------|
+| Type | `enum` |
+| Default | `"none"` |
+| Platforms | Linux, macOS, Windows, Android, Google TV, iOS, iPadOS, tvOS, Web |
+| Mutability | Next load |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+
+| Value | Meaning |
+|-------|---------|
+| `none` | No requirement; the key system uses its default robustness. |
+| `software_crypto` | Software key handling and decryption (Widevine `SW_SECURE_CRYPTO`). |
+| `software_decode` | Software decryption and decoding (Widevine `SW_SECURE_DECODE`). |
+| `hardware_crypto` | Key handling and decryption in a trusted environment (Widevine `HW_SECURE_CRYPTO`, PlayReady SL3000). |
+| `hardware_decode` | Decryption and decoding in a trusted environment (Widevine `HW_SECURE_DECODE`, PlayReady SL3000). |
+| `hardware_all` | Decryption, decoding and output in a trusted environment (Widevine `HW_SECURE_ALL`, PlayReady SL3000). |
 
 <a id="drm.robustness.video"></a>
 
 ## `drm.robustness.video`
 
-Portable video robustness requirement forwarded to the active key system. An empty value uses the key system's default robustness.
+Portable video robustness level requested from the key system and mapped to its own robustness strings or key-system name. FairPlay and ClearKey have no levels and ignore it. A lower level is offered only when `drm.robustness.allow_lower` is on.
 
 | Field | Value |
 |-------|-------|
-| Type | `string` |
-| Default | `""` |
+| Type | `enum` |
+| Default | `"none"` |
 | Platforms | Linux, macOS, Windows, Android, Google TV, iOS, iPadOS, tvOS, Web |
 | Mutability | Next load |
 | Audience | Integrator |
 | Stability | Experimental |
 | Since | 0.1.0 |
+
+| Value | Meaning |
+|-------|---------|
+| `none` | No requirement; the key system uses its default robustness. |
+| `software_crypto` | Software key handling and decryption (Widevine `SW_SECURE_CRYPTO`). |
+| `software_decode` | Software decryption and decoding (Widevine `SW_SECURE_DECODE`). |
+| `hardware_crypto` | Key handling and decryption in a trusted environment (Widevine `HW_SECURE_CRYPTO`, PlayReady SL3000). |
+| `hardware_decode` | Decryption and decoding in a trusted environment (Widevine `HW_SECURE_DECODE`, PlayReady SL3000). |
+| `hardware_all` | Decryption, decoding and output in a trusted environment (Widevine `HW_SECURE_ALL`, PlayReady SL3000). |
 
 <a id="drm.servers.com_apple_fps"></a>
 

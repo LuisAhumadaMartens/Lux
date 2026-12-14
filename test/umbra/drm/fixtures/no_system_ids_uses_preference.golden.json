@@ -1,0 +1,34 @@
+[
+  {
+    "keySystem": "org.w3.clearkey",
+    "configurations": [
+    {
+      "label": "video:none audio:none",
+      "initDataTypes": ["cenc", "keyids"],
+      "audioCapabilities": [],
+      "videoCapabilities": [
+        {"contentType": "video/mp4; codecs=\"avc1.64001f\"", "encryptionScheme": "cenc", "robustness": ""}
+      ],
+      "distinctiveIdentifier": "optional",
+      "persistentState": "optional",
+      "sessionTypes": ["temporary"]
+    }
+    ]
+  },
+  {
+    "keySystem": "com.microsoft.playready.recommendation",
+    "configurations": [
+    {
+      "label": "video:none audio:none",
+      "initDataTypes": ["cenc"],
+      "audioCapabilities": [],
+      "videoCapabilities": [
+        {"contentType": "video/mp4; codecs=\"avc1.64001f\"", "encryptionScheme": "cenc", "robustness": ""}
+      ],
+      "distinctiveIdentifier": "optional",
+      "persistentState": "optional",
+      "sessionTypes": ["temporary"]
+    }
+    ]
+  }
+]

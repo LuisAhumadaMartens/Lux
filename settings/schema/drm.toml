@@ -51,27 +51,67 @@ description = "Licence server URL for the ClearKey key system (`org.w3.clearkey`
 
 [[settings]]
 key = "drm.robustness.video"
-type = "string"
-default = ""
+type = "enum"
+default = "none"
 unit = ""
 platforms = ["linux", "macos", "windows", "android", "google_tv", "ios", "ipados", "tvos", "web"]
 audience = "integrator"
 stability = "experimental"
 apply = "next_load"
 since = "0.1.0"
-description = "Portable video robustness requirement forwarded to the active key system. An empty value uses the key system's default robustness."
+description = "Portable video robustness level requested from the key system and mapped to its own robustness strings or key-system name. FairPlay and ClearKey have no levels and ignore it. A lower level is offered only when `drm.robustness.allow_lower` is on."
+values = [
+  { value = "none", description = "No requirement; the key system uses its default robustness." },
+  { value = "software_crypto", description = "Software key handling and decryption (Widevine `SW_SECURE_CRYPTO`)." },
+  { value = "software_decode", description = "Software decryption and decoding (Widevine `SW_SECURE_DECODE`)." },
+  { value = "hardware_crypto", description = "Key handling and decryption in a trusted environment (Widevine `HW_SECURE_CRYPTO`, PlayReady SL3000)." },
+  { value = "hardware_decode", description = "Decryption and decoding in a trusted environment (Widevine `HW_SECURE_DECODE`, PlayReady SL3000)." },
+  { value = "hardware_all", description = "Decryption, decoding and output in a trusted environment (Widevine `HW_SECURE_ALL`, PlayReady SL3000)." },
+]
 
 [[settings]]
 key = "drm.robustness.audio"
-type = "string"
-default = ""
+type = "enum"
+default = "none"
 unit = ""
 platforms = ["linux", "macos", "windows", "android", "google_tv", "ios", "ipados", "tvos", "web"]
 audience = "integrator"
 stability = "experimental"
 apply = "next_load"
 since = "0.1.0"
-description = "Portable audio robustness requirement forwarded to the active key system. An empty value uses the key system's default robustness."
+description = "Portable audio robustness level requested from the key system and mapped to its own robustness strings or key-system name. FairPlay and ClearKey have no levels and ignore it. A lower level is offered only when `drm.robustness.allow_lower` is on."
+values = [
+  { value = "none", description = "No requirement; the key system uses its default robustness." },
+  { value = "software_crypto", description = "Software key handling and decryption (Widevine `SW_SECURE_CRYPTO`)." },
+  { value = "software_decode", description = "Software decryption and decoding (Widevine `SW_SECURE_DECODE`)." },
+  { value = "hardware_crypto", description = "Key handling and decryption in a trusted environment (Widevine `HW_SECURE_CRYPTO`, PlayReady SL3000)." },
+  { value = "hardware_decode", description = "Decryption and decoding in a trusted environment (Widevine `HW_SECURE_DECODE`, PlayReady SL3000)." },
+  { value = "hardware_all", description = "Decryption, decoding and output in a trusted environment (Widevine `HW_SECURE_ALL`, PlayReady SL3000)." },
+]
+
+[[settings]]
+key = "drm.robustness.allow_lower"
+type = "boolean"
+default = false
+unit = ""
+platforms = ["linux", "macos", "windows", "android", "google_tv", "ios", "ipados", "tvos", "web"]
+audience = "integrator"
+stability = "experimental"
+apply = "next_load"
+since = "0.1.0"
+description = "Whether a key system that cannot grant the requested robustness may be offered each lower level in turn, down to software decryption. The default is off, so a secure stream never falls back to a weaker level unless the app asks for it (ADR-0029)."
+
+[[settings]]
+key = "drm.key_system.preference"
+type = "string_list"
+default = []
+unit = ""
+platforms = ["linux", "macos", "windows", "android", "google_tv", "ios", "ipados", "tvos", "web"]
+audience = "integrator"
+stability = "experimental"
+apply = "next_load"
+since = "0.1.0"
+description = "Key systems to try first, in order, such as `com.widevine.alpha`, before the order in which the manifest lists them. A key system the manifest does not name is skipped, unless the manifest names none. The empty default uses the manifest order."
 
 [[settings]]
 key = "drm.hdcp.minimum_version"
