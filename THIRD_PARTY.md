@@ -350,6 +350,7 @@ including integrity hashes, in `pnpm-lock.yaml`.
 | `@astrojs/markdown-remark` | 7.3.5 | MIT | Remark and rehype processing |
 | rehype-mermaid | 3.0.0 | MIT | Renders Mermaid diagrams to SVG at build time |
 | Playwright | 1.64.1 | Apache-2.0 | Headless Chromium for rehype-mermaid; the browser is downloaded at build time |
+| axe-core | 4.14.1 | MPL-2.0 | Accessibility scan in the `<lux-player>` browser tests; a pinned dev dependency, never bundled |
 | pnpm | 12.16.1 | MIT | Package manager |
 | lychee | 0.24.2 | Apache-2.0 OR MIT | Link checker |
 | typos | 1.51.1 | Apache-2.0 OR MIT | Spell checker |
@@ -362,3 +363,10 @@ Apache-2.0)` (`dompurify`) and `(CC-BY-4.0 AND OFL-1.1 AND MIT)` (`@fortawesome/
 Mermaid's headless renderer loads). Sharp and its LGPL-3.0 libvips binaries are removed with a pnpm override because
 the site uses no image optimisation. Because none of this is distributed, ADR-0014's distribution conditions do not
 apply; the closure's licences are recorded here rather than gated by the vcpkg inventory check.
+
+axe-core is MPL-2.0, which ADR-0014 treats as conditional and reviews per version. The maintainer approved it on
+2026-12-13 (decision 90) as a test-only dependency of `tools/site`, pinned to 4.14.1 with its integrity hash in
+`pnpm-lock.yaml`. Only `scripts/player-element-axe.browser.test.mjs` loads it, by injecting `axe.min.js` into a
+test page. Lux does not modify, bundle or distribute it, and nothing in the player or its npm package imports it,
+so MPL-2.0 imposes no obligation on Lux's artefacts. Adding `@axe-core/playwright` or loading it from the player
+needs a new review.
