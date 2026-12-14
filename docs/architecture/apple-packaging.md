@@ -68,6 +68,22 @@ The Apple build selects only the manifest's core dependencies: Abseil, SheenBidi
 select the desktop feature or FFmpeg. Their notices and the applicable licence decisions remain in
 [`THIRD_PARTY.md`](../../THIRD_PARTY.md).
 
+## Swift SDK documentation and API baseline
+
+The repository forbids comments in source, so the public Swift symbols are documented in a DocC catalogue at `tools/apple/swiftpm-consumer/Sources/LuxConsumer/LuxConsumer.docc`. A landing page curates the symbols, and each public symbol has one extension file that carries its abstract. Add a file for every public symbol you add.
+
+The Apple package workflow runs `tools/apple/swift_docc.py` against the built iOS Simulator consumer. The script extracts the symbol graph, converts the catalogue with `docc` and treats every warning, including an unresolved link, as an error. It then reads the DocC coverage report and fails when a public symbol has no abstract. Operators and members that the compiler synthesises from standard-library protocols, such as `localizedDescription` and `!=`, are excluded because their documentation comes from the standard library. The workflow uploads the archive as the `swift-sdk-docc` artefact. Publishing the archive follows the documentation site decision (D-33) and is not part of this check.
+
+The same job runs `tools/apple/swift_api_digester.py check`, which compares the module with the committed baseline `tools/apple/swift-api/LuxConsumer.api.json` using `swift-api-digester`. Any breaking change fails the job unless `tools/apple/swift-api/breakage-allowlist.txt` lists it. After reviewing an intended change, regenerate the baseline from a built consumer:
+
+```sh
+cmake --preset apple-xcframework -DLUX_APPLE_SLICES=ios-simulator-arm64
+cmake --build --preset apple-xcframework
+python3 tools/apple/swift_api_digester.py dump --consumer build/apple/swiftpm-consumer
+```
+
+The dump removes the tool arguments, which name local paths, so the baseline is the same on every machine. The baseline describes the iOS Simulator slice. The public Swift surface is the same on every Apple slice, so one slice is enough.
+
 ## Swift playback example
 
 The experimental `LuxConsumer` wrapper is a packaging test harness, not a released Swift SDK. The following
