@@ -59,3 +59,88 @@ stability = "experimental"
 apply = "next_load"
 since = "0.1.0"
 description = "Quality preset used when converting audio sample rates. The default is high."
+
+[[settings]]
+key = "audio.session.manage"
+type = "boolean"
+default = true
+unit = ""
+platforms = ["ios", "ipados", "tvos"]
+audience = "integrator"
+stability = "experimental"
+apply = "next_load"
+since = "0.1.0"
+description = "Lets Lux configure and activate the shared `AVAudioSession`. When false, Lux never calls `setCategory` or `setActive` and the host app owns the session entirely. Interruption and route-change handling stay active either way, because they only observe notifications. The default is true."
+
+[[settings]]
+key = "audio.session.category"
+type = "enum"
+default = "playback"
+values = [
+  { value = "playback", description = "Use `AVAudioSessionCategoryPlayback`: audio continues with the silent switch on and in the background when the app allows it." },
+  { value = "ambient", description = "Use `AVAudioSessionCategoryAmbient`: audio mixes with other apps and follows the silent switch." },
+]
+unit = ""
+platforms = ["ios", "ipados", "tvos"]
+audience = "integrator"
+stability = "experimental"
+apply = "next_load"
+since = "0.1.0"
+description = "Audio session category that Lux sets when `audio.session.manage` is true. The default is playback."
+
+[[settings]]
+key = "audio.session.mode"
+type = "enum"
+default = "movie_playback"
+values = [
+  { value = "movie_playback", description = "Use `AVAudioSessionModeMoviePlayback`, which suits video content." },
+  { value = "default", description = "Use `AVAudioSessionModeDefault`." },
+  { value = "spoken_audio", description = "Use `AVAudioSessionModeSpokenAudio`, which pauses spoken content for short interruptions instead of ducking it." },
+]
+unit = ""
+platforms = ["ios", "ipados", "tvos"]
+audience = "integrator"
+stability = "experimental"
+apply = "next_load"
+since = "0.1.0"
+description = "Audio session mode that Lux sets when `audio.session.manage` is true. The default is movie_playback."
+
+[[settings]]
+key = "audio.session.route_sharing_policy"
+type = "enum"
+default = "long_form_video"
+values = [
+  { value = "default", description = "Use `AVAudioSessionRouteSharingPolicyDefault`." },
+  { value = "long_form_video", description = "Use `AVAudioSessionRouteSharingPolicyLongFormVideo`, which routes video to the same output as other long-form video apps." },
+]
+unit = ""
+platforms = ["ios", "ipados"]
+audience = "integrator"
+stability = "experimental"
+apply = "next_load"
+since = "0.1.0"
+description = "Route sharing policy that Lux sets when `audio.session.manage` is true. The policy does not exist on tvOS, where the key has no effect. The long-form video policy needs the playback category and is ignored with the ambient category. The default is long_form_video."
+
+[[settings]]
+key = "audio.resume_after_interruption"
+type = "boolean"
+default = true
+unit = ""
+platforms = ["ios", "ipados", "tvos"]
+audience = "end_user"
+stability = "experimental"
+apply = "live"
+since = "0.1.0"
+description = "Resumes playback when an audio session interruption ends and the system passes `shouldResume`. Playback that the user paused during the interruption stays paused. The default is true."
+
+[[settings]]
+key = "audio.pause_on_route_loss"
+type = "boolean"
+default = true
+unit = ""
+platforms = ["ios", "ipados", "tvos"]
+audience = "end_user"
+stability = "experimental"
+apply = "live"
+since = "0.1.0"
+description = "Pauses playback when the audio route loses its previous output device, for example when headphones are unplugged. The default is true."
