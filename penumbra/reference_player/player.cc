@@ -93,6 +93,11 @@ struct StagedFrame {
   bool decode_late = false;
 };
 
+struct PendingVideoInfo {
+  MediaTime from = MediaTime::Unknown();
+  VideoInfo info;
+};
+
 class DropObserver final : public DecoderChainObserver {
  public:
   explicit DropObserver(std::shared_ptr<std::atomic<int32_t>> overload_height)
@@ -526,6 +531,7 @@ class PlayerCore final : public Player,
   absl::Status Flush(SeekTicket ticket) override;
   absl::Status SetPlaybackRate(double rate) override;
   absl::Status SetPreservesPitch(bool preserves_pitch) override;
+  absl::Status SetDisplaySettings(const DisplaySettings& display) override;
   absl::Status SetVolume(double volume) override;
   absl::Status SetBounds(uint32_t track_id, OutputBounds bounds) override;
   absl::StatusOr<PlaybackSnapshot> GetSnapshot() const override;
@@ -561,6 +567,8 @@ class PlayerCore final : public Player,
     bool eos_notified = false;
     std::deque<StagedFrame> staged_frames;
     std::deque<StagedAudio> staged_audio;
+    std::deque<PendingVideoInfo> pending_video_info;
+    bool video_info_unsettled = false;
     MediaTime output_end = MediaTime::Unknown();
     MediaTime discard_before = MediaTime::Unknown();
     std::optional<DecodedVideoFrame> current_frame;
@@ -629,6 +637,9 @@ class PlayerCore final : public Player,
   absl::Status ValidateSample(const Track& track,
                               const EncodedSample& sample) const;
   void ResetGeneration(SeekTicket ticket, MediaTime position, bool is_seek);
+  static void QueueVideoInfo(Track& track,
+                             std::span<const EncodedSample> samples);
+  static void ApplyDueVideoInfo(Track& track, MediaTime now);
 
   PlayerConfig config_;
   std::shared_ptr<PlayerCallbacks> callbacks_;
@@ -857,6 +868,7 @@ void PlayerCore::Update() {
       track.frames->ExpireLate(now, now_us);
       FeedDropAttribution(track, now_us);
     }
+    ApplyDueVideoInfo(track, now);
     FlushStaging(track);
     levels.push_back(LevelFor(track, now, RateIsAudible()));
   }
@@ -1367,6 +1379,8 @@ absl::Status PlayerCore::InitialiseTrack(StreamConfig& stream) {
     if (!sink.ok()) {
       return sink.status();
     }
+    (*sink)->SetDisplaySettings(config_.display);
+    (*sink)->SetVideoInfo(std::get<VideoInfo>(stream.info.format));
     auto status = (*sink)->Start(track.frames);
     if (!status.ok()) {
       return status;
@@ -1505,6 +1519,7 @@ absl::Status PlayerCore::WriteSamples(SeekTicket ticket, uint32_t track_id,
   }
   track->granted = false;
   track->grant_max = 0;
+  QueueVideoInfo(*track, samples);
   for (const auto& sample : samples) {
     if (sample.config_change != nullptr) {
       track->stream.info = *sample.config_change;
@@ -1512,6 +1527,45 @@ absl::Status PlayerCore::WriteSamples(SeekTicket ticket, uint32_t track_id,
   }
   Update();
   return absl::OkStatus();
+}
+
+void PlayerCore::QueueVideoInfo(Track& track,
+                                std::span<const EncodedSample> samples) {
+  if (track.video_sink == nullptr) {
+    return;
+  }
+  if (track.video_info_unsettled && samples.front().config_change == nullptr) {
+    track.video_sink->SetVideoInfo(
+        std::get<VideoInfo>(track.stream.info.format));
+  }
+  track.video_info_unsettled = false;
+  for (const auto& sample : samples) {
+    if (sample.config_change == nullptr) {
+      continue;
+    }
+    const auto* info = std::get_if<VideoInfo>(&sample.config_change->format);
+    if (info == nullptr) {
+      continue;
+    }
+    track.pending_video_info.push_back(
+        {.from = ToMediaTime(sample.pts, Rounding::kNearest)
+                     .value_or(MediaTime::Unknown()),
+         .info = *info});
+  }
+}
+
+void PlayerCore::ApplyDueVideoInfo(Track& track, MediaTime now) {
+  if (track.video_sink == nullptr) {
+    return;
+  }
+  while (!track.pending_video_info.empty()) {
+    const PendingVideoInfo& next = track.pending_video_info.front();
+    if (next.from.is_finite() && now.is_finite() && next.from > now) {
+      return;
+    }
+    track.video_sink->SetVideoInfo(next.info);
+    track.pending_video_info.pop_front();
+  }
 }
 
 absl::Status PlayerCore::WriteFragment(SeekTicket ticket,
@@ -1598,6 +1652,10 @@ void PlayerCore::ResetGeneration(SeekTicket ticket, MediaTime position,
     track.needs_data_pending = false;
     track.staged_frames.clear();
     track.staged_audio.clear();
+    if (!track.pending_video_info.empty()) {
+      track.pending_video_info.clear();
+      track.video_info_unsettled = true;
+    }
     track.output_end = MediaTime::Unknown();
     track.discard_before =
         track.frames != nullptr ? position : MediaTime::Unknown();
@@ -1695,6 +1753,21 @@ absl::Status PlayerCore::SetPreservesPitch(bool preserves_pitch) {
     status = audio_converter_->SetAudioPreservesPitch(preserves_pitch);
     if (!status.ok()) {
       return status;
+    }
+  }
+  return absl::OkStatus();
+}
+
+absl::Status PlayerCore::SetDisplaySettings(const DisplaySettings& display) {
+  PortCallScope const scope;
+  auto status = Check();
+  if (!status.ok()) {
+    return status;
+  }
+  config_.display = display;
+  for (auto& track : tracks_) {
+    if (track.video_sink != nullptr) {
+      track.video_sink->SetDisplaySettings(display);
     }
   }
   return absl::OkStatus();
@@ -1895,6 +1968,9 @@ absl::StatusOr<std::unique_ptr<Player>> CreateReferencePlayer(
     }
     absl::Status SetPreservesPitch(bool preserves_pitch) override {
       return core_->SetPreservesPitch(preserves_pitch);
+    }
+    absl::Status SetDisplaySettings(const DisplaySettings& display) override {
+      return core_->SetDisplaySettings(display);
     }
     absl::Status SetVolume(double volume) override {
       return core_->SetVolume(volume);

@@ -62,19 +62,55 @@ random stitched and interstitial layouts, and check golden tables for stitched
 VOD with pre-, mid- and post-rolls, stitched live, and interstitial insert and
 replace.
 
-## Public clock per ad model
+## What the element reports
 
-`umbra::ads::AdClock` applies the `currentTime` rule of ADR-0048 on top of a
-break table. It takes the ad model and a stream time, which is the presentation
-time of what plays, and returns `AdTimes`: the public current time, the content
-time and the break that is playing with the offset into it.
+ADR-0048 splits the public `currentTime` by ad model. `AdModel` names the three
+ad models, plus `kNone` for a stream without ads, and
+`ElementTimesForStreamTime` applies the rule to a stream time. It
+returns the `currentTime` the element reports, the content time and, while a
+break on the stream timeline plays, the break and the offset into it.
 
-| `AdModel` | `current_time` | Duration and seekable range |
-|---|---|---|
-| `kClientSide` (VAST and VMAP) | Content time | Content |
-| `kServerGuided` (HLS Interstitials and the DASH equivalent) | Content time | Content |
-| `kStitched` (SSAI, IMA DAI) | Stream time | Stream |
-| `kNone` | Stream time, which equals content time | Stream |
+| `AdModel` | Ads | `currentTime` | `duration` and `seekable` |
+|---|---|---|---|
+| `kClientSide` | CSAI: VAST and VMAP played by the client | Content time | Content |
+| `kServerGuided` | SGAI: HLS Interstitials and the DASH equivalent | Content time | Content |
+| `kStitched` | SSAI: IMA DAI and other stitched streams | Presentation (stream) time | The stitched stream |
+
+- **Client-side.** Client-side ads never occupy the content's stream timeline,
+  so stream time is content time and no stream break is reported. The
+  `AdManager` playhead holds content time while its own breaks play.
+- **Server-guided.** The element reports content time. While an interstitial
+  plays, `currentTime` holds at the break's content start and moves on from the
+  resume point afterwards. `ElementDuration` gives the content duration.
+- **Stitched.** The element reports the stream's own position and duration, so
+  `currentTime` runs through the ads. Content time comes from the mapping and
+  holds at the break's content start while an ad plays.
+
+`StreamTimeForCurrentTime` maps a value written to `currentTime` back to stream
+time with the same rule, and `ContentDuration` gives the content duration of
+any model. Non-finite times and durations pass through unchanged.
+
+### Which clock to read
+
+- **Seek bars and the elapsed and remaining time** read `currentTime` and
+  `duration`. They then match what the source describes: the content for
+  client-side and server-guided ads, and the whole stitched stream for SSAI,
+  with ad markers from the break table.
+- **Content analytics, resume points, chapters and cue points** read content
+  time. It is the same for every ad model, so an app that does not know which
+  model a stream uses gets one time base. The `contentTime` extension of
+  ADR-0048 exposes it.
+- **Ad analytics and ad UI** read the current break and the offset into it,
+  never `currentTime`.
+
+## Ad clock and provider mapping
+
+`umbra::ads::AdClock` holds an `AdModel` and a break table and applies the same
+rule as `ElementTimesForStreamTime`. `TimesAt` returns `AdTimes`, an alias of
+`ElementTimes`.
+
+The table above gives the rule per model. `kNone` is a stream without ads and
+reports stream time, which equals content time.
 
 `CurrentTimeForStreamTime` applies the same rule to the end of the stream and
 to the ends of the seekable range, so the duration and the seekable range always
@@ -135,4 +171,5 @@ time, and items that arrive after their time, go out on the next frame.
 The player does not yet drive the ads module, so `AdClock` and
 `TimedMetadataRouter` are not wired to `umbra::player::Player`, the C ABI or the
 web element, and the extensions above are not exposed yet. The member table
-entries, the per-model documentation and the conformance cases belong to #374.
+entries, the element-level conformance cases that also assert the events and the
+cross-platform API conformance belong to #374 and #248.

@@ -6,6 +6,7 @@
 #include "absl/status/status.h"
 #include "gtest/gtest.h"
 #include "test_support.h"
+#include "umbra/demux/flv_demuxer.h"
 #include "umbra/demux/mkv_demuxer.h"
 #include "umbra/demux/mp4_demuxer.h"
 #include "umbra/demux/packed_audio_demuxer.h"
@@ -30,6 +31,10 @@ TEST(ProgressiveDemuxerRegistryTest, CreatesRegisteredDemuxers) {
   ASSERT_TRUE(ts.ok());
   EXPECT_NE(dynamic_cast<TsDemuxer*>(ts->get()), nullptr);
 
+  const auto flv = CreateProgressiveDemuxer(source::SourceType::kFlv, output);
+  ASSERT_TRUE(flv.ok());
+  EXPECT_NE(dynamic_cast<FlvDemuxer*>(flv->get()), nullptr);
+
   const auto adts = CreateProgressiveDemuxer(source::SourceType::kAdts, output);
   ASSERT_TRUE(adts.ok());
   EXPECT_NE(dynamic_cast<AdtsDemuxer*>(adts->get()), nullptr);
@@ -50,8 +55,7 @@ TEST(ProgressiveDemuxerRegistryTest, CreatesRegisteredDemuxers) {
 TEST(ProgressiveDemuxerRegistryTest, MissingDemuxersReturnUnsupportedStatus) {
   RecordingOutput output;
   for (const source::SourceType type :
-       {source::SourceType::kHls, source::SourceType::kDash,
-        source::SourceType::kFlv}) {
+       {source::SourceType::kHls, source::SourceType::kDash}) {
     const auto result = CreateProgressiveDemuxer(type, output);
     ASSERT_FALSE(result.ok());
     EXPECT_EQ(result.status().code(), absl::StatusCode::kUnimplemented);
