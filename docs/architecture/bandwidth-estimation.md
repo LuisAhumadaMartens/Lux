@@ -19,7 +19,7 @@ describes when the meter closes a sample window.
 For encoder-paced requests, busy time can include time spent waiting for the encoder. This can cause the
 estimator to underestimate link capacity.
 
-`MeasureActiveTransfer` provides a building block for encoder-paced requests. Given a caller-supplied maximum
+`MeasureActiveTransfer` handles encoder-paced requests. Given a caller-supplied maximum
 inter-arrival gap and minimum burst size, it groups adjacent chunks into bursts. It excludes the first chunk of
 each burst because its transfer duration is unknown, and combines only qualifying bursts. Invalid, non-increasing
 timestamps and arithmetic overflow reject the measurement. A request with insufficient evidence produces no
@@ -27,9 +27,14 @@ measurement; it must not be treated as an ordinary request merely because burst 
 gaps alone cannot distinguish encoder pauses from network stalls, and callbacks may combine bytes; this heuristic
 needs calibration before it can reliably estimate capacity.
 
-The helper is not wired into playback. Low-latency request classification, policy and threshold selection,
-coarse-timing behaviour, settings and real transport validation remain work for #220. The synthetic ABR test
-demonstrates a capacity increase with multiple callbacks per burst; it is not an LL-HLS or LL-DASH playback test.
+The segment fetcher applies it to media responses under `abr.ll.estimator`, `abr.ll.min_burst_bytes` and
+`abr.ll.burst_gap_ms` ([encoder-paced responses](segment-fetching.md#encoder-paced-responses)). A burst sample enters
+the estimator as an ordinary sample whose time is the active transfer time, so it weights the two averages by active
+time. A paced response has little active time, so the estimate climbs more slowly after a capacity increase than
+for a response that keeps the link busy: the synthetic LL-DASH and LL-HLS runs of [ABR simulation](abr-simulation.md)
+need about half a minute to reach the top of a four-step ladder after a step from 1.2 to 8 Mbps. A weighting by wall
+time is a possible refinement. The remaining work for #220 is calibration against real transports and the
+per-backend chunk timestamp tests for Android.
 
 Before a qualifying sample, `GetEstimate` returns the configured initial estimate and zero samples. After each
 accepted sample it reports the lower of the fast and slow estimates, TTFB and the accepted sample count. Each

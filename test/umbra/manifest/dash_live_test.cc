@@ -381,7 +381,8 @@ TEST(DashAvailabilityTest, AvailabilityTimeOffsetMakesSegmentsAvailableEarly) {
                          .availability_time_offset_infinite = false,
                          .dependency_ids = {},
                          .base_urls = {},
-                         .supplemental_properties = {}};
+                         .supplemental_properties = {},
+                         .resyncs = {}};
   set->tracks.front() = track;
   period->switching_sets.front() = set;
   presentation.periods.front() = period;

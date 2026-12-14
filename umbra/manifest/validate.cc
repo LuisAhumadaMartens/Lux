@@ -324,7 +324,9 @@ absl::Status ValidateLive(const LiveInfo& live) {
       live.window_end < live.window_start) {
     return InvalidManifest("the live availability window is invalid");
   }
-  const std::array<absl::Status, 6> statuses = {
+  const LiveServiceDescription service =
+      live.service_description.value_or(LiveServiceDescription{});
+  const std::array<absl::Status, 9> statuses = {
       CheckOptionalDelta("time-shift depth", live.time_shift_depth),
       CheckOptionalDelta("suggested presentation delay",
                          live.suggested_presentation_delay),
@@ -332,7 +334,10 @@ absl::Status ValidateLive(const LiveInfo& live) {
       CheckOptionalDelta("part hold-back", live.part_hold_back),
       CheckOptionalDelta("minimum update period", live.minimum_update_period),
       CheckOptionalDelta("target segment duration",
-                         live.target_segment_duration)};
+                         live.target_segment_duration),
+      CheckOptionalDelta("service latency target", service.latency_target),
+      CheckOptionalDelta("service latency minimum", service.latency_min),
+      CheckOptionalDelta("service latency maximum", service.latency_max)};
   for (const absl::Status& status : statuses) {
     if (!status.ok()) {
       return status;
