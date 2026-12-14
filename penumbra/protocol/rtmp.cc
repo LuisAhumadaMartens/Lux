@@ -675,7 +675,7 @@ void RtmpPlayClient::HandleConnectResult(const std::vector<Amf0Value>& values) {
 void RtmpPlayClient::HandleCreateStreamResult(
     const std::vector<Amf0Value>& values) {
   if (values.size() < 4 || values[3].type != Amf0Value::Type::kNumber ||
-      values[3].number < 1.0 || values[3].number > 4294967295.0) {
+      !(values[3].number >= 1.0 && values[3].number <= 4294967295.0)) {
     Fail(RtmpFailure::kProtocol, "the server did not return a valid stream id");
     return;
   }
