@@ -5,6 +5,7 @@
 #include <SDL3/SDL_gpu.h>
 #include <SDL3/SDL_pixels.h>
 #include <SDL3/SDL_platform.h>
+#include <SDL3/SDL_properties.h>
 #include <SDL3/SDL_rect.h>
 #include <SDL3/SDL_stdinc.h>
 #include <SDL3/SDL_timer.h>
@@ -12,8 +13,12 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
+#include <limits>
+#include <map>
 #include <memory>
 #include <optional>
 #include <span>
@@ -33,6 +38,7 @@
 #include "penumbra/desktop/video/presenter.h"
 #include "penumbra/desktop/video/shader_blobs.h"
 #include "penumbra/desktop/video/surface_path.h"
+#include "penumbra/desktop/video/tone_mapping.h"
 #include "penumbra/desktop/video/video_geometry.h"
 #include "penumbra/desktop/video/window_presenter.h"
 #include "penumbra/interface/decoded_frame.h"
@@ -42,8 +48,28 @@
 namespace penumbra::desktop {
 namespace {
 
-constexpr SDL_GPUTextureFormat kOffscreenFormat =
+constexpr SDL_GPUTextureFormat kSdrOffscreenFormat =
     SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+constexpr SDL_GPUTextureFormat kHdr10Format =
+    SDL_GPU_TEXTUREFORMAT_R10G10B10A2_UNORM;
+constexpr SDL_GPUTextureFormat kExtendedLinearFormat =
+    SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT;
+constexpr size_t kHalfFloatBytesPerPixel = 8;
+constexpr uint32_t kHalfSignShift = 15U;
+constexpr uint32_t kHalfExponentShift = 10U;
+constexpr uint32_t kHalfExponentMask = 0x1FU;
+constexpr uint32_t kHalfMantissaMask = 0x3FFU;
+constexpr uint32_t kHalfExponentMax = 0x1FU;
+constexpr int kHalfExponentBias = 15;
+constexpr int kHalfMantissaBits = 10;
+constexpr float kHalfMantissaScale = 1024.0F;
+constexpr uint32_t kTenBitMask = 0x3FFU;
+constexpr uint32_t kTenBitMax = 1023U;
+constexpr uint32_t kTwoBitMax = 3U;
+constexpr uint32_t kEightBitMax = 255U;
+constexpr uint32_t kGreenShift = 10U;
+constexpr uint32_t kBlueShift = 20U;
+constexpr uint32_t kAlphaShift = 30U;
 constexpr size_t kRgbaBytesPerPixel = 4;
 constexpr uint32_t kMinFramesInFlight = 1;
 constexpr uint32_t kMaxFramesInFlight = 3;
@@ -81,6 +107,88 @@ void CopyPlane(const VideoPlane& source, const PlaneSpec& spec,
         input.subspan(row * stride, row_bytes);
     std::ranges::copy(line, destination.subspan(row * row_bytes).begin());
   }
+}
+
+uint8_t ScaleToEightBits(uint32_t value, uint32_t maximum) {
+  return static_cast<uint8_t>(((value * kEightBitMax) + (maximum / 2)) /
+                              maximum);
+}
+
+void UnpackTenBitPixels(std::span<const uint8_t> packed,
+                        std::vector<uint8_t>& output) {
+  output.resize(packed.size());
+  for (size_t offset = 0; offset + kRgbaBytesPerPixel <= packed.size();
+       offset += kRgbaBytesPerPixel) {
+    uint32_t word = 0;
+    std::memcpy(&word, packed.subspan(offset, kRgbaBytesPerPixel).data(),
+                kRgbaBytesPerPixel);
+    output.at(offset) = ScaleToEightBits(word & kTenBitMask, kTenBitMax);
+    output.at(offset + 1) =
+        ScaleToEightBits((word >> kGreenShift) & kTenBitMask, kTenBitMax);
+    output.at(offset + 2) =
+        ScaleToEightBits((word >> kBlueShift) & kTenBitMask, kTenBitMax);
+    output.at(offset + 3) = ScaleToEightBits(word >> kAlphaShift, kTwoBitMax);
+  }
+}
+
+float HalfToFloat(uint16_t half) {
+  const uint32_t bits = half;
+  const float sign = ((bits >> kHalfSignShift) & 1U) != 0U ? -1.0F : 1.0F;
+  const uint32_t exponent = (bits >> kHalfExponentShift) & kHalfExponentMask;
+  const auto mantissa = static_cast<float>(bits & kHalfMantissaMask);
+  if (exponent == 0U) {
+    return sign *
+           std::ldexp(mantissa, 1 - kHalfExponentBias - kHalfMantissaBits);
+  }
+  if (exponent == kHalfExponentMax) {
+    return mantissa == 0.0F ? sign * std::numeric_limits<float>::infinity()
+                            : std::numeric_limits<float>::quiet_NaN();
+  }
+  return sign * std::ldexp(1.0F + (mantissa / kHalfMantissaScale),
+                           static_cast<int>(exponent) - kHalfExponentBias);
+}
+
+std::vector<float> UnpackHalfFloats(std::span<const uint8_t> packed) {
+  std::vector<float> values(packed.size() / sizeof(uint16_t));
+  for (size_t index = 0; index < values.size(); ++index) {
+    uint16_t half = 0;
+    std::memcpy(
+        &half,
+        packed.subspan(index * sizeof(uint16_t), sizeof(uint16_t)).data(),
+        sizeof(uint16_t));
+    values.at(index) = HalfToFloat(half);
+  }
+  return values;
+}
+
+uint8_t LinearToEightBits(float value) {
+  return static_cast<uint8_t>(std::lround(std::clamp(value, 0.0F, 1.0F) *
+                                          static_cast<float>(kEightBitMax)));
+}
+
+SDL_GPUTextureFormat FormatFor(HdrOutput output) {
+  if (output == HdrOutput::kHdr10) {
+    return kHdr10Format;
+  }
+  if (output == HdrOutput::kExtendedLinear) {
+    return kExtendedLinearFormat;
+  }
+  return kSdrOffscreenFormat;
+}
+
+SDL_GPUSwapchainComposition CompositionFor(HdrOutput output) {
+  if (output == HdrOutput::kHdr10) {
+    return SDL_GPU_SWAPCHAINCOMPOSITION_HDR10_ST2084;
+  }
+  if (output == HdrOutput::kExtendedLinear) {
+    return SDL_GPU_SWAPCHAINCOMPOSITION_HDR_EXTENDED_LINEAR;
+  }
+  return SDL_GPU_SWAPCHAINCOMPOSITION_SDR;
+}
+
+bool SupportsColourTarget(SDL_GPUDevice* device, SDL_GPUTextureFormat format) {
+  return SDL_GPUTextureSupportsFormat(device, format, SDL_GPU_TEXTURETYPE_2D,
+                                      SDL_GPU_TEXTUREUSAGE_COLOR_TARGET);
 }
 
 SDL_GPUTextureRegion WholeTexture(SDL_GPUTexture* texture, PixelSize size) {
@@ -188,8 +296,10 @@ GpuPresenter::~GpuPresenter() {
   planes_ = PlaneTextures{};
   offscreen_target_.reset();
   pipelines_.clear();
+  tone_map_pipelines_.clear();
   vertex_shader_.reset();
   fragment_shader_.reset();
+  tone_map_shader_.reset();
   luma_sampler_.reset();
   chroma_sampler_.reset();
 }
@@ -273,8 +383,15 @@ absl::Status GpuPresenter::CreateShaders() {
   if (!fragment.ok()) {
     return fragment.status();
   }
+  absl::StatusOr<ShaderPtr> tone_map =
+      make(YuvToneMapFragmentShader(), SDL_GPU_SHADERSTAGE_FRAGMENT,
+           kFragmentTextureCount, 2);
+  if (!tone_map.ok()) {
+    return tone_map.status();
+  }
   vertex_shader_ = *std::move(vertex);
   fragment_shader_ = *std::move(fragment);
+  tone_map_shader_ = *std::move(tone_map);
   return absl::OkStatus();
 }
 
@@ -400,6 +517,8 @@ PresenterCapabilities GpuPresenter::Capabilities() const {
       platform_timing_.fallback_reason;
   capabilities.rate_match = rate_match_;
   capabilities.cpu_formats = surfaces.cpu_formats;
+  capabilities.hdr10_output = hdr_support_.hdr10_st2084;
+  capabilities.extended_linear_output = hdr_support_.extended_linear;
   return capabilities;
 }
 
@@ -434,7 +553,91 @@ void GpuPresenter::RefreshDisplayState() {
       DescribePlatformTiming(options_.window == nullptr,
                              platform == nullptr ? std::string() : platform,
                              driver == nullptr ? std::string() : driver);
+  RefreshHdrSupport();
   RefreshRateMatchPlan();
+}
+
+void GpuPresenter::RefreshHdrSupport() {
+  if (options_.window != nullptr) {
+    hdr_support_.hdr10_st2084 = SDL_WindowSupportsGPUSwapchainComposition(
+        context_->device, options_.window,
+        SDL_GPU_SWAPCHAINCOMPOSITION_HDR10_ST2084);
+    hdr_support_.extended_linear = SDL_WindowSupportsGPUSwapchainComposition(
+        context_->device, options_.window,
+        SDL_GPU_SWAPCHAINCOMPOSITION_HDR_EXTENDED_LINEAR);
+    const SDL_PropertiesID properties =
+        SDL_GetWindowProperties(options_.window);
+    const float white = SDL_GetFloatProperty(
+        properties, SDL_PROP_WINDOW_SDR_WHITE_LEVEL_FLOAT, 1.0F);
+    sdr_white_level_ = white > 0.0F ? white : 1.0F;
+    hdr_headroom_ = SDL_GetFloatProperty(
+        properties, SDL_PROP_WINDOW_HDR_HEADROOM_FLOAT, 0.0F);
+    return;
+  }
+  hdr_support_.hdr10_st2084 =
+      options_.offscreen_hdr10 &&
+      SupportsColourTarget(context_->device, kHdr10Format);
+  hdr_support_.extended_linear =
+      options_.offscreen_extended_linear &&
+      SupportsColourTarget(context_->device, kExtendedLinearFormat);
+  sdr_white_level_ = options_.offscreen_sdr_white_level > 0.0F
+                         ? options_.offscreen_sdr_white_level
+                         : 1.0F;
+  hdr_headroom_ = options_.offscreen_hdr_headroom;
+}
+
+HdrOutput GpuPresenter::OutputFor(const PresentRequest& request) const {
+  uint8_t transfer = 0;
+  if (request.frame != nullptr) {
+    transfer = request.frame->color.transfer;
+  } else if (current_.has_value()) {
+    transfer = current_->color.transfer;
+  } else {
+    return HdrOutput::kSdr;
+  }
+  const HdrOutput output = ChooseHdrOutput(ClassifyTransfer(transfer),
+                                           hdr_support_, request.hdr_output);
+  if (output == HdrOutput::kHdr10 || output == HdrOutput::kExtendedLinear) {
+    return output;
+  }
+  return HdrOutput::kSdr;
+}
+
+absl::Status GpuPresenter::ApplyOutputComposition(HdrOutput output) {
+  if (output == active_output_) {
+    return absl::OkStatus();
+  }
+  if (options_.window == nullptr) {
+    const SDL_GPUTextureFormat format = FormatFor(output);
+    absl::StatusOr<TexturePtr> target =
+        CreateRenderTarget(target_pixels_, format);
+    if (!target.ok()) {
+      return target.status();
+    }
+    SDL_WaitForGPUIdle(context_->device);
+    offscreen_target_ = *std::move(target);
+    offscreen_format_ = format;
+    active_output_ = output;
+    return absl::OkStatus();
+  }
+  if (!SDL_WaitForGPUSwapchain(context_->device, options_.window)) {
+    return SdlError("SDL_WaitForGPUSwapchain");
+  }
+  if (!SDL_SetGPUSwapchainParameters(context_->device, options_.window,
+                                     CompositionFor(output),
+                                     SDL_GPU_PRESENTMODE_VSYNC)) {
+    if (output == HdrOutput::kSdr) {
+      return SdlError("SDL_SetGPUSwapchainParameters");
+    }
+    if (output == HdrOutput::kHdr10) {
+      hdr_support_.hdr10_st2084 = false;
+    } else {
+      hdr_support_.extended_linear = false;
+    }
+    return absl::OkStatus();
+  }
+  active_output_ = output;
+  return absl::OkStatus();
 }
 
 void GpuPresenter::RefreshRateMatchPlan() {
@@ -490,10 +693,10 @@ GpuPresenter::CreateTransferBuffer(SDL_GPUTransferBufferUsage usage,
 }
 
 absl::StatusOr<GpuPresenter::TexturePtr> GpuPresenter::CreateRenderTarget(
-    PixelSize size) {
+    PixelSize size, SDL_GPUTextureFormat format) {
   SDL_GPUTextureCreateInfo info{};
   info.type = SDL_GPU_TEXTURETYPE_2D;
-  info.format = kOffscreenFormat;
+  info.format = format;
   info.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET;
   info.width = static_cast<Uint32>(size.width);
   info.height = static_cast<Uint32>(size.height);
@@ -518,7 +721,8 @@ absl::Status GpuPresenter::ResizeOffscreen(PixelSize logical_size,
   if (pixels.width <= 0 || pixels.height <= 0) {
     return absl::InvalidArgumentError("Offscreen size must be positive");
   }
-  absl::StatusOr<TexturePtr> target = CreateRenderTarget(pixels);
+  absl::StatusOr<TexturePtr> target =
+      CreateRenderTarget(pixels, offscreen_format_);
   if (!target.ok()) {
     return target.status();
   }
@@ -531,16 +735,19 @@ absl::Status GpuPresenter::ResizeOffscreen(PixelSize logical_size,
 }
 
 absl::StatusOr<SDL_GPUGraphicsPipeline*> GpuPresenter::PipelineFor(
-    SDL_GPUTextureFormat format) {
-  const auto found = pipelines_.find(format);
-  if (found != pipelines_.end()) {
+    SDL_GPUTextureFormat format, bool tone_mapped) {
+  std::map<SDL_GPUTextureFormat, PipelinePtr>& pipelines =
+      tone_mapped ? tone_map_pipelines_ : pipelines_;
+  const auto found = pipelines.find(format);
+  if (found != pipelines.end()) {
     return found->second.get();
   }
   SDL_GPUColorTargetDescription target{};
   target.format = format;
   SDL_GPUGraphicsPipelineCreateInfo info{};
   info.vertex_shader = vertex_shader_.get();
-  info.fragment_shader = fragment_shader_.get();
+  info.fragment_shader =
+      tone_mapped ? tone_map_shader_.get() : fragment_shader_.get();
   info.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
   info.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
   info.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
@@ -553,7 +760,7 @@ absl::StatusOr<SDL_GPUGraphicsPipeline*> GpuPresenter::PipelineFor(
     return SdlError("SDL_CreateGPUGraphicsPipeline");
   }
   context_->counters.pipelines.fetch_add(1);
-  const auto inserted = pipelines_.emplace(
+  const auto inserted = pipelines.emplace(
       format, PipelinePtr(pipeline, PipelineDeleter{context_}));
   return inserted.first->second.get();
 }
@@ -591,6 +798,7 @@ absl::Status GpuPresenter::PrepareCpuFrame(const DecodedVideoFrame& frame) {
     fresh.planes.push_back(std::move(resource));
   }
   SDL_WaitForGPUIdle(context_->device);
+  current_.reset();
   planes_ = std::move(fresh);
   return absl::OkStatus();
 }
@@ -659,9 +867,12 @@ absl::Status GpuPresenter::BindNewFrame(const DecodedVideoFrame& frame) {
 absl::StatusOr<GpuPresenter::TargetSurface> GpuPresenter::AcquireTarget(
     SDL_GPUCommandBuffer* commands) {
   TargetSurface target;
+  target.output = active_output_;
+  target.sdr_white_level = sdr_white_level_;
+  target.hdr_headroom = hdr_headroom_;
   if (options_.window == nullptr) {
     target.texture = offscreen_target_.get();
-    target.format = kOffscreenFormat;
+    target.format = offscreen_format_;
     target.size = target_pixels_;
     return target;
   }
@@ -682,6 +893,7 @@ void GpuPresenter::DrawVideo(SDL_GPURenderPass* pass,
                              SDL_GPUCommandBuffer* commands,
                              const BoundFrame& frame,
                              const ConversionParams& params,
+                             const std::optional<ToneMapParams>& tone_map,
                              SDL_GPUGraphicsPipeline* pipeline,
                              const PixelRect& video_rect) {
   SDL_BindGPUGraphicsPipeline(pass, pipeline);
@@ -711,6 +923,9 @@ void GpuPresenter::DrawVideo(SDL_GPURenderPass* pass,
   SDL_BindGPUFragmentSamplers(pass, 0, bindings.data(),
                               static_cast<Uint32>(bindings.size()));
   SDL_PushGPUFragmentUniformData(commands, 0, &params, sizeof(params));
+  if (tone_map.has_value()) {
+    SDL_PushGPUFragmentUniformData(commands, 1, &*tone_map, sizeof(*tone_map));
+  }
   SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
 }
 
@@ -743,15 +958,36 @@ absl::StatusOr<PixelRect> GpuPresenter::RecordVideoPass(
                                   request.sample_aspect_ratio, request.bounds);
     const std::optional<ConversionParams> params = ComputeConversionParams(
         frame.format, frame.color, frame.size.width, frame.size.height);
+    const HdrTransfer transfer = ClassifyTransfer(frame.color.transfer);
+    std::optional<ToneMapParams> tone_map;
+    if (target.output == HdrOutput::kHdr10) {
+      if (transfer == HdrTransfer::kHlg) {
+        tone_map = ComputeHdr10Params(transfer);
+      }
+    } else if (target.output == HdrOutput::kExtendedLinear) {
+      if (transfer != HdrTransfer::kSdr) {
+        tone_map = ComputeExtendedLinearParams(
+            transfer, SourceRange(transfer, request.hdr_static_metadata),
+            request.tone_mapping,
+            {.sdr_white_level = target.sdr_white_level,
+             .hdr_headroom = target.hdr_headroom});
+      }
+    } else if (transfer != HdrTransfer::kSdr) {
+      tone_map = ComputeToneMapParams(
+          transfer, SourceRange(transfer, request.hdr_static_metadata),
+          request.tone_mapping, kReferenceWhiteNits);
+    }
     const absl::StatusOr<SDL_GPUGraphicsPipeline*> pipeline =
-        PipelineFor(target.format);
+        PipelineFor(target.format, tone_map.has_value());
     if (params.has_value() && pipeline.ok() && video_rect.width > 0 &&
         video_rect.height > 0) {
-      DrawVideo(pass, commands, frame, *params, *pipeline, video_rect);
+      DrawVideo(pass, commands, frame, *params, tone_map, *pipeline,
+                video_rect);
     }
   }
   if (overlay_renderer_ != nullptr) {
-    overlay_renderer_->Draw(commands, pass, overlay, target.size);
+    overlay_renderer_->Draw(commands, pass, overlay, target.size, target.output,
+                            target.sdr_white_level);
   }
   SDL_EndGPURenderPass(pass);
   return video_rect;
@@ -800,6 +1036,11 @@ absl::Status GpuPresenter::Present(const PresentRequest& request) {
       CountDrop(request);
       return status;
     }
+  }
+  if (absl::Status status = ApplyOutputComposition(OutputFor(request));
+      !status.ok()) {
+    CountDrop(request);
+    return status;
   }
   SDL_GPUCommandBuffer* commands =
       SDL_AcquireGPUCommandBuffer(context_->device);
@@ -863,13 +1104,14 @@ absl::Status GpuPresenter::Present(const PresentRequest& request) {
   return absl::OkStatus();
 }
 
-absl::StatusOr<RgbaImage> GpuPresenter::ReadbackTarget() {
+absl::StatusOr<std::vector<uint8_t>> GpuPresenter::DownloadTarget(
+    size_t bytes_per_pixel) {
   if (options_.window != nullptr || offscreen_target_ == nullptr) {
     return absl::FailedPreconditionError("Readback needs an offscreen target");
   }
   const size_t byte_count = static_cast<size_t>(target_pixels_.width) *
                             static_cast<size_t>(target_pixels_.height) *
-                            kRgbaBytesPerPixel;
+                            bytes_per_pixel;
   const absl::StatusOr<TransferBufferPtr> buffer =
       CreateTransferBuffer(SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD, byte_count);
   if (!buffer.ok()) {
@@ -909,10 +1151,53 @@ absl::StatusOr<RgbaImage> GpuPresenter::ReadbackTarget() {
   }
   const std::span<const uint8_t> pixels(static_cast<const uint8_t*>(mapped),
                                         byte_count);
+  std::vector<uint8_t> bytes(pixels.begin(), pixels.end());
+  SDL_UnmapGPUTransferBuffer(context_->device, buffer->get());
+  return bytes;
+}
+
+absl::StatusOr<RgbaImage> GpuPresenter::ReadbackTarget() {
+  if (offscreen_format_ == kExtendedLinearFormat) {
+    absl::StatusOr<LinearRgbaImage> linear = ReadbackLinearTarget();
+    if (!linear.ok()) {
+      return linear.status();
+    }
+    RgbaImage image;
+    image.size = linear->size;
+    image.pixels.reserve(linear->pixels.size());
+    for (const float value : linear->pixels) {
+      image.pixels.push_back(LinearToEightBits(value));
+    }
+    return image;
+  }
+  absl::StatusOr<std::vector<uint8_t>> bytes =
+      DownloadTarget(kRgbaBytesPerPixel);
+  if (!bytes.ok()) {
+    return bytes.status();
+  }
   RgbaImage image;
   image.size = target_pixels_;
-  image.pixels.assign(pixels.begin(), pixels.end());
-  SDL_UnmapGPUTransferBuffer(context_->device, buffer->get());
+  if (offscreen_format_ == kHdr10Format) {
+    UnpackTenBitPixels(*bytes, image.pixels);
+  } else {
+    image.pixels = *std::move(bytes);
+  }
+  return image;
+}
+
+absl::StatusOr<LinearRgbaImage> GpuPresenter::ReadbackLinearTarget() {
+  if (offscreen_format_ != kExtendedLinearFormat) {
+    return absl::FailedPreconditionError(
+        "Linear readback needs an extended-linear target");
+  }
+  absl::StatusOr<std::vector<uint8_t>> bytes =
+      DownloadTarget(kHalfFloatBytesPerPixel);
+  if (!bytes.ok()) {
+    return bytes.status();
+  }
+  LinearRgbaImage image;
+  image.size = target_pixels_;
+  image.pixels = UnpackHalfFloats(*bytes);
   return image;
 }
 

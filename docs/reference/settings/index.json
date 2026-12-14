@@ -408,6 +408,11 @@
       "type": "integer",
       "url": "reference/settings/demux/#demux.ts.program_number"
     },
+    "drm.clearkey.keys": {
+      "default": [],
+      "type": "string_list",
+      "url": "reference/settings/drm/#drm.clearkey.keys"
+    },
     "drm.distinctive_identifier": {
       "default": "optional",
       "type": "enum",
@@ -1137,6 +1142,16 @@
       "default": 500,
       "type": "duration",
       "url": "reference/settings/ui/#ui.spinner.delay_ms"
+    },
+    "video.hdr.mode": {
+      "default": "auto",
+      "type": "enum",
+      "url": "reference/settings/video/#video.hdr.mode"
+    },
+    "video.tone_mapping.algorithm": {
+      "default": "bt2390",
+      "type": "enum",
+      "url": "reference/settings/video/#video.tone_mapping.algorithm"
     }
   }
 }

@@ -101,6 +101,29 @@ function createModule() {
       this.HEAPU8[available] = 1;
       return 0;
     },
+    _lux_player_seek_to_live(handle, output) {
+      if (!this.handles.has(handle)) return 2;
+      this.HEAPU8[output] = this.live === undefined ? 0 : 1;
+      if (this.live !== undefined) this.live.atEdge = true;
+      return 0;
+    },
+    _lux_player_is_at_live_edge(handle, output) {
+      if (!this.handles.has(handle)) return 2;
+      this.HEAPU8[output] = this.live?.atEdge === true ? 1 : 0;
+      return 0;
+    },
+    _lux_player_get_live_latency(handle, seconds, available) {
+      if (!this.handles.has(handle)) return 2;
+      this.HEAPF64[seconds >>> 3] = this.live?.latency ?? 0;
+      this.HEAPU8[available] = this.live === undefined ? 0 : 1;
+      return 0;
+    },
+    _lux_player_get_target_latency(handle, seconds, available) {
+      if (!this.handles.has(handle)) return 2;
+      this.HEAPF64[seconds >>> 3] = this.live?.target ?? 0;
+      this.HEAPU8[available] = this.live === undefined ? 0 : 1;
+      return 0;
+    },
     _lux_player_get_preload(handle, output) { this.HEAPU32[output >>> 2] = 2; return 0; },
     _lux_player_set_preload() { return 0; },
     _lux_player_get_default_playback_rate(handle, output) { this.HEAPF64[output >>> 3] = 1; return 0; },
@@ -525,6 +548,56 @@ test("dates map the C ABI milliseconds to Date and report absence as an invalid 
   assert.equal(module.allocations.size, baseline);
 });
 
+test("live attributes report NaN and false for on-demand media and follow a live presentation", () => {
+  const module = createModule();
+  const baseline = module.allocations.size;
+  const player = LuxPlayer.create(module);
+  assert.equal(player.isAtLiveEdge, false);
+  assert.ok(Number.isNaN(player.liveLatency));
+  assert.ok(Number.isNaN(player.targetLatency));
+  assert.equal(player.seekToLive(), false);
+  module.live = { atEdge: false, latency: 18, target: 6 };
+  assert.equal(player.isAtLiveEdge, false);
+  assert.equal(player.liveLatency, 18);
+  assert.equal(player.targetLatency, 6);
+  assert.equal(player.seekToLive(), true);
+  assert.equal(player.isAtLiveEdge, true);
+  player.dispose();
+  assert.throws(() => player.seekToLive(), /disposed/i);
+  assert.throws(() => player.isAtLiveEdge, /disposed/i);
+  assert.throws(() => player.liveLatency, /disposed/i);
+  assert.throws(() => player.targetLatency, /disposed/i);
+  assert.equal(module.allocations.size, baseline);
+});
+
+test("the liveedgechange event is delivered by name", async () => {
+  const module = createModule();
+  const player = LuxPlayer.create(module);
+  const received = new Promise((resolve) => {
+    player.addEventListener("liveedgechange", (event) => resolve(event.detail.type), { once: true });
+  });
+  module.entries.push({ kind: 0, type: 24 });
+  module.notify(module.notifyToken);
+  assert.equal(await received, "liveedgechange");
+  player.dispose();
+});
+
+test("live lookup failures surface the status and release scratch memory", () => {
+  const module = createModule();
+  const player = LuxPlayer.create(module);
+  const baseline = new Set(module.allocations);
+  module._lux_player_get_live_latency = () => 5;
+  assert.throws(() => player.liveLatency, { status: 5 });
+  module._lux_player_get_target_latency = () => 2;
+  assert.throws(() => player.targetLatency, { status: 2 });
+  module._lux_player_is_at_live_edge = () => 2;
+  assert.throws(() => player.isAtLiveEdge, { status: 2 });
+  module._lux_player_seek_to_live = () => 5;
+  assert.throws(() => player.seekToLive(), { status: 5 });
+  assert.deepEqual(module.allocations, baseline);
+  player.dispose();
+});
+
 test("a text track added from a URL keeps its kind, label, language and source", () => {
   const module = createModule();
   const player = LuxPlayer.create(module);
@@ -576,6 +649,10 @@ test("binding calls release scratch allocations after allocation failures", () =
     ["readTimeRanges", (player) => player.readTimeRanges(0), 3],
     ["getStartDate", (player) => player.getStartDate(), 2],
     ["dateAt", (player) => player.dateAt(1), 2],
+    ["seekToLive", (player) => player.seekToLive(), 1],
+    ["isAtLiveEdge", (player) => player.isAtLiveEdge, 1],
+    ["liveLatency", (player) => player.liveLatency, 2],
+    ["targetLatency", (player) => player.targetLatency, 2],
     ["drainEvents", (player) => player.drainEvents(), 2]
   ];
   for (const [name, invoke, count] of cases) {

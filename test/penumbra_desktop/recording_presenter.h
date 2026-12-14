@@ -11,6 +11,7 @@
 #include "penumbra/interface/decoded_frame.h"
 #include "penumbra/interface/port_types.h"
 #include "penumbra/interface/rational.h"
+#include "penumbra/interface/stream_info.h"
 
 namespace penumbra::desktop::test {
 
@@ -32,6 +33,9 @@ class RecordingPresenter final : public Presenter {
       last_.reset();
     }
     bounds_ = request.bounds;
+    hdr_static_metadata_ = request.hdr_static_metadata;
+    hdr_output_ = request.hdr_output;
+    tone_mapping_ = request.tone_mapping;
     return absl::OkStatus();
   }
 
@@ -85,6 +89,16 @@ class RecordingPresenter final : public Presenter {
   void RefuseFrames(absl::Status status) { refusal_ = std::move(status); }
   void DropFramesSilently() { drop_silently_ = true; }
 
+  [[nodiscard]] const HdrStaticMetadata& LastHdrStaticMetadata() const {
+    return hdr_static_metadata_;
+  }
+
+  [[nodiscard]] HdrOutputMode LastHdrOutput() const { return hdr_output_; }
+
+  [[nodiscard]] ToneMappingAlgorithm LastToneMapping() const {
+    return tone_mapping_;
+  }
+
   [[nodiscard]] Rational ContentFrameRate() const {
     return content_frame_rate_;
   }
@@ -100,6 +114,9 @@ class RecordingPresenter final : public Presenter {
   std::optional<DecodedVideoFrame> last_;
   std::optional<DecodedVideoFrame> last_refused_;
   std::optional<PixelRect> bounds_;
+  HdrStaticMetadata hdr_static_metadata_;
+  HdrOutputMode hdr_output_ = HdrOutputMode::kAuto;
+  ToneMappingAlgorithm tone_mapping_ = ToneMappingAlgorithm::kBt2390;
   Rational content_frame_rate_;
   std::vector<DisplayRateMatch> rate_match_modes_;
 };

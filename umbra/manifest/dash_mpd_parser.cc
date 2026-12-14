@@ -2152,6 +2152,11 @@ std::vector<Scte35Signal> Scte35SignalsFromEvent(const Node& event,
   if (scheme == kScte35XmlScheme) {
     const Node* section = ChildByLocalName(event, "SpliceInfoSection");
     if (section == nullptr) {
+      if (const Node* signal = ChildByLocalName(event, "Signal")) {
+        section = ChildByLocalName(*signal, "SpliceInfoSection");
+      }
+    }
+    if (section == nullptr) {
       return signals;
     }
     for (const Node& child : section->children) {
