@@ -359,7 +359,7 @@ class CurlConnection {
                                  ? "[" + url.host + "]"
                                  : url.host;
     const std::string target =
-        absl::StrCat("http://", host, ":", url.port, "/");
+        absl::StrCat("rtsp://", host, ":", url.port, "/");
     std::array<char, CURL_ERROR_SIZE> error_buffer{};
     CURL* handle = easy.get();
     curl_easy_setopt(handle, CURLOPT_URL, target.c_str());
@@ -368,7 +368,10 @@ class CurlConnection {
     curl_easy_setopt(handle, CURLOPT_PROXY, "");
     curl_easy_setopt(handle, CURLOPT_NOPROXY, "*");
     curl_easy_setopt(handle, CURLOPT_NOSIGNAL, 1L);
-    curl_easy_setopt(handle, CURLOPT_PROTOCOLS_STR, "http");
+    if (curl_easy_setopt(handle, CURLOPT_PROTOCOLS_STR, "rtsp") != CURLE_OK) {
+      return absl::UnimplementedError(
+          "the network library was built without RTSP");
+    }
     curl_easy_setopt(handle, CURLOPT_TCP_NODELAY, 1L);
     curl_easy_setopt(handle, CURLOPT_CONNECTTIMEOUT_MS,
                      static_cast<long>(timeout_ms));
