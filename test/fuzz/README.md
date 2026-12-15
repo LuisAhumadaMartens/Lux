@@ -340,10 +340,19 @@ A scheduled or manual run of every target also checks that each parser module wa
 lists the module, when none of its targets is in the build, when no target links its sources or when no run reached
 them. Modules with a `fuzz_build_gap` are listed as known gaps instead of failing the run.
 
+[`test/fuzz/seeded`](seeded/proofs.json) holds patches that plant a known bug in a parser, each with the target that must
+find it. [`tools/ci/fuzz_seeded_proof.py`](../../tools/ci/fuzz_seeded_proof.py) applies each patch, selects targets
+from the patched files exactly as a pull request run does, rebuilds them, fuzzes for 120 s from an empty corpus and then
+reverts the patch. The job fails when the selection misses the target or the run does not report the expected finding.
+The proof runs on the daily schedule, on manual dispatch and on any change to the paths in
+[`fuzz_seeded_paths.txt`](../../tools/ci/fuzz_seeded_paths.txt). A seeded patch must not need more than a few seconds of
+fuzzing, so that a pass shows that code-change selection and reporting work rather than depending on luck.
+
 Findings follow [SECURITY.md](../../SECURITY.md) and [ADR-0021](../../docs/adr/0021-testing-strategy.md). A scheduled
 run opens an issue labelled `fuzz-crash` with the target, the kind of finding and the SHA-256 of the reproducer, but no
 stack trace or input. Reproducers from scheduled runs upload only when the repository variable
 `LUX_FUZZ_UPLOAD_REPRODUCERS` is `true`; otherwise a maintainer dispatches the workflow with the target and a longer time
 to rediscover the input. Once fixed, copy the minimised input to `test/fuzz/<target>/regressions/` and list that directory
-as a `CORPUS` of the target so every CI run replays it; the inventory check fails if the directory is not listed. The OSS-Fuzz application waits until the project meets its
-eligibility rules ([ADR-0021](../../docs/adr/0021-testing-strategy.md)).
+as a `CORPUS` of the target so every CI run replays it; the inventory check fails if the directory is not listed. The
+OSS-Fuzz application waits until the project meets its eligibility rules
+([ADR-0021](../../docs/adr/0021-testing-strategy.md)).

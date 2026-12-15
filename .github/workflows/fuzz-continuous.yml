@@ -12,6 +12,7 @@ on:
       - test/fuzz/**
       - tools/ci/fuzz_*.py
       - tools/ci/fuzz_inventory.json
+      - tools/ci/fuzz_seeded_paths.txt
       - tools/ci/run_fuzz_target.py
       - umbra/**
   push:
@@ -25,6 +26,7 @@ on:
       - test/fuzz/**
       - tools/ci/fuzz_*.py
       - tools/ci/fuzz_inventory.json
+      - tools/ci/fuzz_seeded_paths.txt
       - tools/ci/run_fuzz_target.py
       - umbra/**
   schedule:
@@ -108,6 +110,13 @@ jobs:
               git diff --name-only "$BEFORE_SHA" "$PUSH_SHA" > "$RUNNER_TEMP/changed.txt"
               ;;
           esac
+          prove=false
+          if [ "$EVENT" = schedule ] || [ "$EVENT" = workflow_dispatch ]; then
+            prove=true
+          elif grep -Eq -f tools/ci/fuzz_seeded_paths.txt "$RUNNER_TEMP/changed.txt"; then
+            prove=true
+          fi
+          echo "prove=$prove" >> "$GITHUB_OUTPUT"
       - name: Install pinned Linux Clang and libFuzzer
         run: |
           bash tools/ci/update_ubuntu_packages.sh
@@ -184,6 +193,17 @@ jobs:
           if [ -f "$RUNNER_TEMP/fuzz-report/summary.md" ]; then
             cat "$RUNNER_TEMP/fuzz-report/summary.md" >> "$GITHUB_STEP_SUMMARY"
           fi
+          exit "$status"
+      - name: Prove that code-change fuzzing finds the seeded bugs
+        if: steps.plan.outputs.prove == 'true'
+        run: |
+          status=0
+          python3 tools/ci/fuzz_seeded_proof.py \
+            --build-dir build/fuzz \
+            --work-dir "$RUNNER_TEMP/fuzz-seeded" \
+            --seconds 120 > "$RUNNER_TEMP/fuzz-seeded.txt" || status=$?
+          cat "$RUNNER_TEMP/fuzz-seeded.txt"
+          cat "$RUNNER_TEMP/fuzz-seeded.txt" >> "$GITHUB_STEP_SUMMARY"
           exit "$status"
       - name: Save the grown corpus
         if: always() && steps.plan.outputs.mode == 'batch' && github.ref == 'refs/heads/main'

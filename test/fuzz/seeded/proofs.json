@@ -1,0 +1,7 @@
+[
+  {
+    "patch": "scenario_unknown_action.patch",
+    "target": "scenario_fuzzer",
+    "finding": "crash"
+  }
+]
