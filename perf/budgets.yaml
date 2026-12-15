@@ -1,0 +1,655 @@
+schema: 1
+device_classes:
+  ci-linux-x64: GitHub-hosted Linux x64 runner; sizes and memory limits are deterministic, timings are not.
+  web-desktop-profile: Headless Chromium on a CI runner at 1280x720 without CPU throttling.
+  web-mobile-profile: Headless Chromium on a CI runner at 390x844 with a 4x CPU slowdown.
+  web-tv-profile: Headless Chromium on a CI runner at 1920x1080 with a 6x CPU slowdown.
+  reference-desktop-mac: Apple silicon Mac with 18 cores and 36 GB, release preset; shared with other work, so wall-clock noise is high.
+  reference-desktop-linux: Linux x64 desktop with a discrete GPU; not yet provisioned, so budgets are pending.
+  reference-windows-x64: Windows 11 x64 desktop per D-35; not yet provisioned, so budgets are pending.
+  reference-android-phone: Mid-range Android phone per D-31; not yet provisioned, so budgets are pending.
+  reference-google-tv: Google TV streaming device per D-31; not yet provisioned, so budgets are pending.
+  reference-iphone: iPhone on the oldest supported iOS per D-31; not yet provisioned, so budgets are pending.
+  reference-apple-tv: Apple TV on the oldest supported tvOS per D-31; not yet provisioned, so budgets are pending.
+budgets:
+  - id: wasm-release-wasm-raw-size
+    title: Single-threaded WASM module, raw
+    platform: web
+    device_class: ci-linux-x64
+    metric: package-size
+    unit: bytes
+    status: measured
+    owner: LuisAhumadaMartens
+    gate: ci
+    source: wasm-size:wasm-release:wasm:raw
+    baseline: 2275688
+    baselined: "2026-12-15"
+    limit: 2870000
+    enforced_by: tools/wasm/size-report.mjs
+  - id: wasm-release-wasm-brotli-size
+    title: Single-threaded WASM module, brotli
+    platform: web
+    device_class: ci-linux-x64
+    metric: package-size
+    unit: bytes
+    status: measured
+    owner: LuisAhumadaMartens
+    gate: ci
+    source: wasm-size:wasm-release:wasm:brotli
+    baseline: 741708
+    baselined: "2026-12-15"
+    limit: 826000
+    enforced_by: tools/wasm/size-report.mjs
+  - id: wasm-release-mjs-brotli-size
+    title: Single-threaded WASM loader script, brotli
+    platform: web
+    device_class: ci-linux-x64
+    metric: package-size
+    unit: bytes
+    status: measured
+    owner: LuisAhumadaMartens
+    gate: ci
+    source: wasm-size:wasm-release:mjs:brotli
+    baseline: 10214
+    baselined: "2026-12-15"
+    limit: 11600
+    enforced_by: tools/wasm/size-report.mjs
+  - id: wasm-threaded-wasm-raw-size
+    title: Threaded WASM module, raw
+    platform: web
+    device_class: ci-linux-x64
+    metric: package-size
+    unit: bytes
+    status: measured
+    owner: LuisAhumadaMartens
+    gate: ci
+    source: wasm-size:wasm-threaded:wasm:raw
+    baseline: 2295872
+    baselined: "2026-12-15"
+    limit: 2876000
+    enforced_by: tools/wasm/size-report.mjs
+  - id: wasm-threaded-wasm-brotli-size
+    title: Threaded WASM module, brotli
+    platform: web
+    device_class: ci-linux-x64
+    metric: package-size
+    unit: bytes
+    status: measured
+    owner: LuisAhumadaMartens
+    gate: ci
+    source: wasm-size:wasm-threaded:wasm:brotli
+    baseline: 744979
+    baselined: "2026-12-15"
+    limit: 826000
+    enforced_by: tools/wasm/size-report.mjs
+  - id: wasm-threaded-mjs-brotli-size
+    title: Threaded WASM loader script, brotli
+    platform: web
+    device_class: ci-linux-x64
+    metric: package-size
+    unit: bytes
+    status: measured
+    owner: LuisAhumadaMartens
+    gate: ci
+    source: wasm-size:wasm-threaded:mjs:brotli
+    baseline: 13532
+    baselined: "2026-12-15"
+    limit: 16300
+    enforced_by: tools/wasm/size-report.mjs
+  - id: wasm-release-linear-memory
+    title: Linear memory of the single-threaded WASM build while playing the HLS fixture
+    platform: web
+    device_class: ci-linux-x64
+    metric: peak-memory
+    unit: bytes
+    status: measured
+    owner: LuisAhumadaMartens
+    gate: ci
+    source: wasm-memory:wasm-release
+    baseline: 67108864
+    baselined: "2026-12-15"
+    limit: 67108864
+    enforced_by: tools/site/scripts/wasm-startup-report.mjs
+  - id: wasm-threaded-linear-memory
+    title: Linear memory of the threaded WASM build while playing the HLS fixture
+    platform: web
+    device_class: ci-linux-x64
+    metric: peak-memory
+    unit: bytes
+    status: measured
+    owner: LuisAhumadaMartens
+    gate: ci
+    source: wasm-memory:wasm-threaded
+    baseline: 67108864
+    baselined: "2026-12-15"
+    limit: 67108864
+    enforced_by: tools/site/scripts/wasm-startup-report.mjs
+  - id: wasm-release-js-heap
+    title: Peak JavaScript heap of the page while the single-threaded WASM build plays the HLS fixture
+    platform: web
+    device_class: ci-linux-x64
+    metric: memory
+    unit: bytes
+    status: measured
+    owner: LuisAhumadaMartens
+    gate: ci
+    source: js-heap:wasm-release
+    baseline: 3054868
+    baselined: "2026-12-15"
+    limit: 4194304
+    enforced_by: tools/site/scripts/wasm-startup-report.mjs
+  - id: wasm-threaded-js-heap
+    title: Peak JavaScript heap of the page while the threaded WASM build plays the HLS fixture
+    platform: web
+    device_class: ci-linux-x64
+    metric: memory
+    unit: bytes
+    status: measured
+    owner: LuisAhumadaMartens
+    gate: ci
+    source: js-heap:wasm-threaded
+    baseline: 3112888
+    baselined: "2026-12-15"
+    limit: 4194304
+    enforced_by: tools/site/scripts/wasm-startup-report.mjs
+  - id: web-compile-wasm-release
+    title: Median WASM module compile time of the single-threaded build
+    platform: web
+    device_class: ci-linux-x64
+    metric: startup
+    unit: ms
+    status: measured
+    owner: LuisAhumadaMartens
+    gate: report
+    source: report:wasm-startup
+    baseline: 14
+    baselined: "2026-12-15"
+  - id: ttff-web-desktop
+    title: Median time from page start to the first frame of the HLS fixture, desktop profile
+    platform: web
+    device_class: web-desktop-profile
+    metric: ttff
+    unit: ms
+    status: measured
+    owner: LuisAhumadaMartens
+    gate: report
+    source: report:wasm-startup
+    baseline: 92
+    baselined: "2026-12-15"
+  - id: ttff-web-mobile
+    title: Median time from page start to the first frame of the HLS fixture, mobile profile
+    platform: web
+    device_class: web-mobile-profile
+    metric: ttff
+    unit: ms
+    status: measured
+    owner: LuisAhumadaMartens
+    gate: report
+    source: report:wasm-startup
+    baseline: 270
+    baselined: "2026-12-15"
+  - id: ttff-web-tv
+    title: Median time from page start to the first frame of the HLS fixture, tv profile
+    platform: web
+    device_class: web-tv-profile
+    metric: ttff
+    unit: ms
+    status: measured
+    owner: LuisAhumadaMartens
+    gate: report
+    source: report:wasm-startup
+    baseline: 342
+    baselined: "2026-12-15"
+  - id: bench-hls-parse-playlist-10000
+    title: Parse an HLS media playlist with 10000 segments
+    platform: desktop
+    device_class: reference-desktop-mac
+    metric: microbenchmark
+    unit: ns
+    status: measured
+    owner: LuisAhumadaMartens
+    gate: device
+    source: benchmark:hls_parser_benchmark:ParsePlaylist/10000
+    baseline: 984793
+    baselined: "2026-12-15"
+    limit: 1969586
+  - id: bench-dash-parse-timeline-10000
+    title: Parse a DASH MPD with a 10000-entry segment timeline
+    platform: desktop
+    device_class: reference-desktop-mac
+    metric: microbenchmark
+    unit: ns
+    status: measured
+    owner: LuisAhumadaMartens
+    gate: device
+    source: benchmark:dash_mpd_parser_benchmark:ParseTimelineSegments/10000
+    baseline: 11538583
+    baselined: "2026-12-15"
+    limit: 23077166
+  - id: bench-dash-parse-ladder-64
+    title: Parse a DASH MPD with 64 representations
+    platform: desktop
+    device_class: reference-desktop-mac
+    metric: microbenchmark
+    unit: ns
+    status: measured
+    owner: LuisAhumadaMartens
+    gate: device
+    source: benchmark:dash_mpd_parser_benchmark:ParseRepresentationLadder/64
+    baseline: 622978
+    baselined: "2026-12-15"
+    limit: 1245956
+  - id: bench-demux-mp4-progressive-3000
+    title: Demux a progressive MP4 of 3000 samples
+    platform: desktop
+    device_class: reference-desktop-mac
+    metric: microbenchmark
+    unit: ns
+    status: measured
+    owner: LuisAhumadaMartens
+    gate: device
+    source: benchmark:demux_benchmark:DemuxProgressiveMp4/3000
+    baseline: 4516833
+    baselined: "2026-12-15"
+    limit: 9033666
+  - id: bench-demux-mp4-fragmented-100
+    title: Demux a fragmented MP4 of 100 samples
+    platform: desktop
+    device_class: reference-desktop-mac
+    metric: microbenchmark
+    unit: ns
+    status: measured
+    owner: LuisAhumadaMartens
+    gate: device
+    source: benchmark:demux_benchmark:DemuxFragmentedMp4/100
+    baseline: 42559
+    baselined: "2026-12-15"
+    limit: 85118
+  - id: bench-demux-ts-2500
+    title: Demux a transport stream of 2500 packets of samples
+    platform: desktop
+    device_class: reference-desktop-mac
+    metric: microbenchmark
+    unit: ns
+    status: measured
+    owner: LuisAhumadaMartens
+    gate: device
+    source: benchmark:demux_benchmark:DemuxTransportStream/2500
+    baseline: 8504000
+    baselined: "2026-12-15"
+    limit: 17008000
+  - id: bench-webvtt-parse-10000
+    title: Parse a WebVTT file of 10000 cues
+    platform: desktop
+    device_class: reference-desktop-mac
+    metric: microbenchmark
+    unit: ns
+    status: measured
+    owner: LuisAhumadaMartens
+    gate: device
+    source: benchmark:text_parser_benchmark:ParseWebVtt/10000
+    baseline: 12776700
+    baselined: "2026-12-15"
+    limit: 25553400
+  - id: bench-ttml-parse-10000
+    title: Parse a TTML document of 10000 cues
+    platform: desktop
+    device_class: reference-desktop-mac
+    metric: microbenchmark
+    unit: ns
+    status: measured
+    owner: LuisAhumadaMartens
+    gate: device
+    source: benchmark:text_parser_benchmark:ParseTtmlDocument/10000
+    baseline: 17491714
+    baselined: "2026-12-15"
+    limit: 34983428
+  - id: bench-abr-decide-48
+    title: Choose a rendition from a ladder of 48
+    platform: desktop
+    device_class: reference-desktop-mac
+    metric: microbenchmark
+    unit: ns
+    status: measured
+    owner: LuisAhumadaMartens
+    gate: device
+    source: benchmark:abr_policy_benchmark:DecideRendition/48
+    baseline: 6536
+    baselined: "2026-12-15"
+    limit: 13072
+  - id: bench-settings-snapshot
+    title: Take a settings snapshot
+    platform: desktop
+    device_class: reference-desktop-mac
+    metric: microbenchmark
+    unit: ns
+    status: measured
+    owner: LuisAhumadaMartens
+    gate: device
+    source: benchmark:settings_lookup_benchmark:TakeSnapshot
+    baseline: 1167
+    baselined: "2026-12-15"
+    limit: 2334
+  - id: size-lux-cli-macos
+    title: lux-cli executable, release preset, macOS arm64
+    platform: desktop
+    device_class: reference-desktop-mac
+    metric: package-size
+    unit: bytes
+    status: measured
+    owner: LuisAhumadaMartens
+    gate: device
+    source: file-size:antumbra/apps/lux-cli/lux-cli
+    baseline: 21366472
+    baselined: "2026-12-15"
+    limit: 25000000
+  - id: ttff-desktop-vod-cold
+    title: Time from load() to the first presented frame, VOD, cold start
+    platform: desktop
+    device_class: reference-desktop-mac
+    metric: ttff
+    unit: ms
+    status: pending
+    owner: LuisAhumadaMartens
+    gate: device
+    reason: StatisticsSnapshot::average_initial_startup_time_s exists but lux-cli --stats does not print it, and no run records it on the reference device yet.
+  - id: ttff-desktop-vod-warm
+    title: Time from load() to the first presented frame, VOD, warm start
+    platform: desktop
+    device_class: reference-desktop-mac
+    metric: ttff
+    unit: ms
+    status: pending
+    owner: LuisAhumadaMartens
+    gate: device
+    reason: StatisticsSnapshot::average_initial_startup_time_s exists but lux-cli --stats does not print it, and no run records it on the reference device yet.
+  - id: ttff-desktop-live-cold
+    title: Time from load() to the first presented frame, live, cold start
+    platform: desktop
+    device_class: reference-desktop-mac
+    metric: ttff
+    unit: ms
+    status: pending
+    owner: LuisAhumadaMartens
+    gate: device
+    reason: StatisticsSnapshot::average_initial_startup_time_s exists but lux-cli --stats does not print it, and no run records it on the reference device yet.
+  - id: ttff-desktop-live-warm
+    title: Time from load() to the first presented frame, live, warm start
+    platform: desktop
+    device_class: reference-desktop-mac
+    metric: ttff
+    unit: ms
+    status: pending
+    owner: LuisAhumadaMartens
+    gate: device
+    reason: StatisticsSnapshot::average_initial_startup_time_s exists but lux-cli --stats does not print it, and no run records it on the reference device yet.
+  - id: seek-latency-desktop
+    title: Time from a seek to the first frame at the new position
+    platform: desktop
+    device_class: reference-desktop-mac
+    metric: seek-latency
+    unit: ms
+    status: pending
+    owner: LuisAhumadaMartens
+    gate: device
+    reason: StatisticsSnapshot has no seek-latency statistic; one must be added before a run can record it.
+  - id: rebuffer-ratio-desktop
+    title: Stalled time as a share of playing time over the shaped-network reference run
+    platform: desktop
+    device_class: reference-desktop-mac
+    metric: rebuffer-ratio
+    unit: permille
+    status: pending
+    owner: LuisAhumadaMartens
+    gate: device
+    reason: StatisticsSnapshot::average_stalled_time_percentage exists but lux-cli --stats does not print it and no shaped-network reference run records it yet.
+  - id: dropped-frames-1080p60-desktop
+    title: Frames dropped per minute at 1080p60
+    platform: desktop
+    device_class: reference-desktop-mac
+    metric: dropped-frames
+    unit: count
+    status: pending
+    owner: LuisAhumadaMartens
+    gate: device
+    reason: The reference 1080p60 fixture is not in the repository and the 2 s fixtures are too short to give a rate.
+  - id: dropped-frames-2160p-desktop
+    title: Frames dropped per minute at 2160p
+    platform: desktop
+    device_class: reference-desktop-mac
+    metric: dropped-frames
+    unit: count
+    status: pending
+    owner: LuisAhumadaMartens
+    gate: device
+    reason: The reference 2160p fixture is not in the repository and the 2 s fixtures are too short to give a rate.
+  - id: cpu-desktop-1080p60
+    title: Steady-state CPU use while playing 1080p60
+    platform: desktop
+    device_class: reference-desktop-mac
+    metric: cpu
+    unit: percent
+    status: pending
+    owner: LuisAhumadaMartens
+    gate: device
+    reason: Needs a process sampler on the dedicated device (D-31); no sampler exists in lux-cli or tools yet.
+  - id: gpu-desktop-1080p60
+    title: Steady-state GPU use while playing 1080p60
+    platform: desktop
+    device_class: reference-desktop-mac
+    metric: gpu
+    unit: percent
+    status: pending
+    owner: LuisAhumadaMartens
+    gate: device
+    reason: Needs a GPU counter capture on the dedicated device (D-31); none is automated yet.
+  - id: memory-desktop-1080p60
+    title: Steady-state resident memory while playing 1080p60
+    platform: desktop
+    device_class: reference-desktop-mac
+    metric: memory
+    unit: bytes
+    status: pending
+    owner: LuisAhumadaMartens
+    gate: device
+    reason: Needs a process sampler on the dedicated device (D-31); no sampler exists in lux-cli or tools yet.
+  - id: peak-memory-desktop-2160p
+    title: Peak resident memory while playing 2160p
+    platform: desktop
+    device_class: reference-desktop-mac
+    metric: peak-memory
+    unit: bytes
+    status: pending
+    owner: LuisAhumadaMartens
+    gate: device
+    reason: Needs a process sampler on the dedicated device (D-31) and the reference 2160p fixture.
+  - id: size-desktop-install-linux
+    title: Installed C++ libraries and headers on Linux x64
+    platform: desktop
+    device_class: reference-desktop-linux
+    metric: package-size
+    unit: bytes
+    status: pending
+    owner: LuisAhumadaMartens
+    gate: ci
+    reason: Needs a Linux x64 release install tree measured on a CI runner; the install step is not yet part of any job.
+  - id: size-web-npm-tarball
+    title: npm tarball of the web SDK
+    platform: web
+    device_class: ci-linux-x64
+    metric: package-size
+    unit: bytes
+    status: pending
+    owner: LuisAhumadaMartens
+    gate: ci
+    reason: The packaging dry run (#355) that produces the tarball has not landed.
+  - id: size-android-aar
+    title: Android AAR
+    platform: android
+    device_class: reference-android-phone
+    metric: package-size
+    unit: bytes
+    status: pending
+    owner: LuisAhumadaMartens
+    gate: ci
+    reason: The Android packaging (#181) has not landed, so no AAR exists to measure.
+  - id: size-apple-xcframework
+    title: XCFramework with all Apple slices
+    platform: ios
+    device_class: reference-iphone
+    metric: package-size
+    unit: bytes
+    status: pending
+    owner: LuisAhumadaMartens
+    gate: ci
+    reason: The XCFramework builds locally, but no job measures its size yet; the size must be taken from the release pipeline (#273).
+  - id: ttff-android
+    title: Time from load() to the first presented frame on the Android phone
+    platform: android
+    device_class: reference-android-phone
+    metric: ttff
+    unit: ms
+    status: pending
+    owner: LuisAhumadaMartens
+    gate: device
+    reason: Needs the reference Android phone per D-31 (#31) and its platform port, which are not available yet.
+  - id: dropped-frames-android
+    title: Frames dropped per minute at 1080p60 on the Android phone
+    platform: android
+    device_class: reference-android-phone
+    metric: dropped-frames
+    unit: count
+    status: pending
+    owner: LuisAhumadaMartens
+    gate: device
+    reason: Needs the reference Android phone per D-31 (#31) and its platform port, which are not available yet.
+  - id: memory-android
+    title: Steady-state memory while playing 1080p60 on the Android phone
+    platform: android
+    device_class: reference-android-phone
+    metric: memory
+    unit: bytes
+    status: pending
+    owner: LuisAhumadaMartens
+    gate: device
+    reason: Needs the reference Android phone per D-31 (#31) and its platform port, which are not available yet.
+  - id: ttff-google-tv
+    title: Time from load() to the first presented frame on the Google TV device
+    platform: google-tv
+    device_class: reference-google-tv
+    metric: ttff
+    unit: ms
+    status: pending
+    owner: LuisAhumadaMartens
+    gate: device
+    reason: Needs the reference Google TV device per D-31 (#31) and its platform port, which are not available yet.
+  - id: dropped-frames-google-tv
+    title: Frames dropped per minute at 1080p60 on the Google TV device
+    platform: google-tv
+    device_class: reference-google-tv
+    metric: dropped-frames
+    unit: count
+    status: pending
+    owner: LuisAhumadaMartens
+    gate: device
+    reason: Needs the reference Google TV device per D-31 (#31) and its platform port, which are not available yet.
+  - id: memory-google-tv
+    title: Steady-state memory while playing 1080p60 on the Google TV device
+    platform: google-tv
+    device_class: reference-google-tv
+    metric: memory
+    unit: bytes
+    status: pending
+    owner: LuisAhumadaMartens
+    gate: device
+    reason: Needs the reference Google TV device per D-31 (#31) and its platform port, which are not available yet.
+  - id: ttff-ios
+    title: Time from load() to the first presented frame on the iPhone
+    platform: ios
+    device_class: reference-iphone
+    metric: ttff
+    unit: ms
+    status: pending
+    owner: LuisAhumadaMartens
+    gate: device
+    reason: Needs the reference iPhone per D-31 (#31) and its platform port, which are not available yet.
+  - id: dropped-frames-ios
+    title: Frames dropped per minute at 1080p60 on the iPhone
+    platform: ios
+    device_class: reference-iphone
+    metric: dropped-frames
+    unit: count
+    status: pending
+    owner: LuisAhumadaMartens
+    gate: device
+    reason: Needs the reference iPhone per D-31 (#31) and its platform port, which are not available yet.
+  - id: memory-ios
+    title: Steady-state memory while playing 1080p60 on the iPhone
+    platform: ios
+    device_class: reference-iphone
+    metric: memory
+    unit: bytes
+    status: pending
+    owner: LuisAhumadaMartens
+    gate: device
+    reason: Needs the reference iPhone per D-31 (#31) and its platform port, which are not available yet.
+  - id: ttff-tvos
+    title: Time from load() to the first presented frame on the Apple TV
+    platform: tvos
+    device_class: reference-apple-tv
+    metric: ttff
+    unit: ms
+    status: pending
+    owner: LuisAhumadaMartens
+    gate: device
+    reason: Needs the reference Apple TV per D-31 (#31) and its platform port, which are not available yet.
+  - id: dropped-frames-tvos
+    title: Frames dropped per minute at 1080p60 on the Apple TV
+    platform: tvos
+    device_class: reference-apple-tv
+    metric: dropped-frames
+    unit: count
+    status: pending
+    owner: LuisAhumadaMartens
+    gate: device
+    reason: Needs the reference Apple TV per D-31 (#31) and its platform port, which are not available yet.
+  - id: memory-tvos
+    title: Steady-state memory while playing 1080p60 on the Apple TV
+    platform: tvos
+    device_class: reference-apple-tv
+    metric: memory
+    unit: bytes
+    status: pending
+    owner: LuisAhumadaMartens
+    gate: device
+    reason: Needs the reference Apple TV per D-31 (#31) and its platform port, which are not available yet.
+  - id: ttff-windows
+    title: Time from load() to the first presented frame on the Windows desktop
+    platform: windows
+    device_class: reference-windows-x64
+    metric: ttff
+    unit: ms
+    status: pending
+    owner: LuisAhumadaMartens
+    gate: device
+    reason: Needs the reference Windows desktop per D-31 (#31) and its platform port, which are not available yet.
+  - id: dropped-frames-windows
+    title: Frames dropped per minute at 1080p60 on the Windows desktop
+    platform: windows
+    device_class: reference-windows-x64
+    metric: dropped-frames
+    unit: count
+    status: pending
+    owner: LuisAhumadaMartens
+    gate: device
+    reason: Needs the reference Windows desktop per D-31 (#31) and its platform port, which are not available yet.
+  - id: memory-windows
+    title: Steady-state memory while playing 1080p60 on the Windows desktop
+    platform: windows
+    device_class: reference-windows-x64
+    metric: memory
+    unit: bytes
+    status: pending
+    owner: LuisAhumadaMartens
+    gate: device
+    reason: Needs the reference Windows desktop per D-31 (#31) and its platform port, which are not available yet.

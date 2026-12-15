@@ -169,7 +169,9 @@ the player runs. See [logging and trace instrumentation](../architecture/observa
 
 - Device budgets. Startup time, memory and frame-rate limits for reference devices wait on
   [#263](https://github.com/LuisAhumadaMartens/lux/issues/263), so the numbers in this guide are defaults and
-  measurements from developer machines and CI runners, not guarantees.
+  measurements from developer machines and CI runners, not guarantees. The
+  [performance budgets](../architecture/performance-budgets.md) page lists which budgets have a baseline and which
+  are still pending.
 - Hardware decoding on Linux, Windows and Android, and the zero-copy path that goes with it.
 - The effect of memory pressure on platform-owned allocations, such as decoder surfaces and textures.
 - A long-session soak on a constrained device.
