@@ -3,7 +3,8 @@ import unittest
 from require_ci_jobs import validation_error
 
 
-ALWAYS = {"changes", "actionlint", "settings", "conformance", "compatibility"}
+ALWAYS = {"changes", "actionlint", "attribution", "settings", "conformance",
+          "compatibility"}
 CHEAP = {"format", "tokens", "tokens_swift", "tokens_validate", "prose", "site"}
 HEAVY = {"tidy", "build", "sanitizers", "fuzz", "windows", "av_sync", "wasm",
          "cpp-reference", "licence", "conformance-remote"}
