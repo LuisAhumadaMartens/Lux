@@ -151,13 +151,14 @@ latency.
 - A hinted request spends most of its life waiting at the server. Its transfer time says little about the link, which
   the low-latency estimator of #220 has to account for.
 - The adaptive source streams HLS media through the path LL-DASH uses, which until now only carried fragmented MP4.
-  A source-level test covers transport-stream parts. Fragmented MP4 and packed-audio parts are covered in the fetcher
-  only, and no container has an end-to-end run yet; the integration runs below have to cover them.
+  A source-level test and the scripted origin played through `lux-cli` cover transport-stream parts. Fragmented MP4
+  and packed-audio parts are covered in the fetcher only.
 - A stream with a `SAMPLE-AES` key plays at regular latency. Its key reaches the demuxer with a whole segment, so
   the low-latency decision reports the reason and the fetcher plans no parts for such an index. Passing the key with
   the first chunk of a parent would lift this.
-- Still open on #222: requesting `TYPE=MAP` hints, the mediamtx and scripted-server integration runs, and the latency
-  acceptance criterion they prove.
+- The scripted origin speaks HTTP/1.1, so its runs play two target durations back, where the profile is not
+  required. A run closer to the edge needs an origin that speaks HTTP/2 or HTTP/3.
+- Still open on #222: requesting `TYPE=MAP` hints, the mediamtx run, and the latency acceptance criterion it proves.
 
 ## Pros and cons of the options
 

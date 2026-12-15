@@ -3039,7 +3039,7 @@ std::vector<std::uint8_t> MarkSampleAes(std::vector<std::uint8_t> ts) {
     if (!pmt_pid.has_value() || pid != *pmt_pid || section[0] != 0x02) {
       continue;
     }
-    const size_t program_info =
+    const auto program_info =
         static_cast<size_t>(((section[10] & 0x0f) << 8) | section[11]);
     for (size_t es = 12 + program_info; es + 5 <= length - 4;) {
       if (section[es] == 0x1b) {

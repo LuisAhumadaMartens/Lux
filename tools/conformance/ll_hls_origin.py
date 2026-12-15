@@ -22,6 +22,7 @@ class Request:
         self.path = path
         self.query = query
         self.status = None
+        self.early = False
         self.at = time.monotonic()
 
     def directives(self):
@@ -38,7 +39,8 @@ class LowLatencyOrigin(http.server.ThreadingHTTPServer):
     def __init__(self, segments, history_segments=6, parts_per_segment=4,
                  part_seconds=0.5, skip_boundary_seconds=12.0,
                  can_block_reload=True, can_skip=True, faults=(),
-                 block_timeout_seconds=6.0):
+                 block_timeout_seconds=6.0, part_hold_back_seconds=None,
+                 hold_hinted_parts=False):
         super().__init__(("127.0.0.1", 0), _Handler)
         self.segments = [bytes(segment) for segment in segments]
         self.history_segments = history_segments
@@ -48,6 +50,10 @@ class LowLatencyOrigin(http.server.ThreadingHTTPServer):
         self.can_block_reload = can_block_reload
         self.can_skip = can_skip
         self.block_timeout_seconds = block_timeout_seconds
+        self.part_hold_back_seconds = (
+            3 * part_seconds if part_hold_back_seconds is None
+            else part_hold_back_seconds)
+        self.hold_hinted_parts = hold_hinted_parts
         self.faults = list(faults)
         self.published = 0
         self.waiting = 0
@@ -132,7 +138,7 @@ class LowLatencyOrigin(http.server.ThreadingHTTPServer):
             control.append("CAN-BLOCK-RELOAD=YES")
         if self.can_skip:
             control.append(f"CAN-SKIP-UNTIL={self.skip_boundary_seconds:.1f}")
-        control.append(f"PART-HOLD-BACK={3 * self.part_seconds:.1f}")
+        control.append(f"PART-HOLD-BACK={self.part_hold_back_seconds:.1f}")
         lines.append("#EXT-X-SERVER-CONTROL:" + ",".join(control))
         lines.append(f"#EXT-X-PART-INF:PART-TARGET={self.part_seconds:.1f}")
         lines.append("#EXT-X-MEDIA-SEQUENCE:0")
@@ -175,6 +181,19 @@ class LowLatencyOrigin(http.server.ThreadingHTTPServer):
         if part is None:
             return self.published >= (index + 1) * self.parts_per_segment
         return self.published > index * self.parts_per_segment + part
+
+    def hinted_part(self):
+        if self.ended():
+            return None
+        return (self.history_segments + self.published // self.parts_per_segment,
+                self.published % self.parts_per_segment)
+
+    def part_of(self, path):
+        pieces = path.lstrip("/").split(".")
+        if (len(pieces) != 4 or pieces[0] != "part" or pieces[3] != "ts"
+                or not pieces[1].isdigit() or not pieces[2].isdigit()):
+            return None
+        return int(pieces[1]), int(pieces[2])
 
     def over_advanced(self, msn):
         index = msn - self.history_segments
@@ -281,7 +300,11 @@ class _Handler(http.server.BaseHTTPRequestHandler):
 
     def _media(self, request):
         server = self.server
+        part = server.part_of(request.path)
         with server.condition:
+            request.early = part is not None and part == server.hinted_part()
+            if request.early and server.hold_hinted_parts:
+                self._hold_until(part)
             body = server.media_body(request.path)
         if body is None:
             self._status(404)
@@ -302,6 +325,17 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             code = 206
         self._reply(code, body[start:end + 1], "video/mp2t",
                     content_range=(start, end, len(body)) if code == 206 else None)
+
+    def _hold_until(self, part):
+        server = self.server
+        server.waiting += 1
+        server.condition.notify_all()
+        try:
+            server.condition.wait_for(
+                lambda: server.closing.is_set() or server.part_reached(*part),
+                server.block_timeout_seconds)
+        finally:
+            server.waiting -= 1
 
     def _status(self, code):
         self._reply(code, b"scripted", "text/plain")
