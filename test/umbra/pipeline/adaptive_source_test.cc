@@ -12511,6 +12511,7 @@ TEST(AdaptiveSourceStartupTest, SecondVideoRequestWaitsForThePortDisplay) {
   const std::string audio_url = "https://cdn.example/segment0.m4s";
   transport->Add(audio_url, ReadFixture("abr_audio_en.m4a"));
   config.transport = transport;
+  config.fetch.max_media_requests_per_stream = 3;
   config.fetch.link_min_sample_bytes = 1'048'576;
   StartOnTheFirstRendition(config);
   const auto runner = config.runner;
