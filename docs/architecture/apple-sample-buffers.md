@@ -50,6 +50,35 @@ A sample buffer holds one sample. Its timing entry carries the duration, present
   the 90 kHz and 1001/30000 bases. Otherwise it is rounded to a microsecond. `MediaTime` always uses a microsecond
   timescale and rounds to the nearest microsecond on the way back.
 
+## Video output
+
+The `penumbra::apple_video` library (`penumbra/apple/sample_buffer_video_feed.*` and
+`penumbra/apple/sample_buffer_video_output.*`) feeds those sample buffers to the display. It has two parts.
+
+`SampleBufferVideoOutput` wraps an `AVSampleBufferDisplayLayer` and enqueues through its `sampleBufferRenderer`
+(`AVSampleBufferVideoRenderer`, iOS and tvOS 17, macOS 14). It reports readiness, status and
+`requiresFlushToResumeDecoding`, calls back when the renderer is ready for more data, and can notify when the
+clock reaches a media time. The output joins a caller-supplied `AVSampleBufferRenderSynchronizer` (the audio
+output exposes its own through `SampleBufferAudioOutput::Synchronizer`) so audio and video share one clock, or it
+creates a synchroniser of its own for video-only playback. `DisplayLayer` returns the layer for the UI to host.
+A failed renderer maps to `DataLoss` for a decode failure, `Unavailable` when the media services were reset or the
+session was interrupted, and `Internal` otherwise.
+
+`SampleBufferVideoFeed` sits between the pipeline and any `SampleBufferVideoRenderer`, so its rules are tested
+against a fake renderer without a decoder:
+
+| Rule | Behaviour |
+|------|-----------|
+| Seek tickets | `Flush` flushes the renderer, drops the recovery journal and returns a new ticket. `Enqueue` with an older ticket returns `Aborted` and enqueues nothing, so a callback that raced a seek cannot show a stale frame. |
+| Key frame first | After a flush the first sample must be a key frame (no `NotSync` attachment); a delta frame returns `FailedPrecondition`. |
+| Back-pressure | A renderer that is not ready returns `ResourceExhausted`; the caller waits for the ready callback and retries. |
+| Late frames | A sample whose presentation end is at or behind the playhead gets `DoNotDisplay`, so it is decoded for reference but never shown. The feed counts them. |
+| Session recovery | The feed keeps the samples since the last key frame, up to `max_recovery_bytes` (64 MiB). When the renderer reports `requiresFlushToResumeDecoding` (for example after the app returns from the background) the feed flushes it and re-feeds the journal from the key frame, resuming across back-pressure with `Pump`, without reloading the source. |
+| Unrecoverable | If the group of pictures outgrew the journal, recovery returns `DataLoss`, advances the ticket and requires a new key frame, so the caller seeks back to one. |
+
+`SampleBufferVideoFeedStats` counts enqueued, late, stale, recovered, re-fed and unrecoverable samples for the QoE
+metrics.
+
 ## Audio
 
 [Apple audio](apple-audio.md) describes the audio conversions, the renderer output, and the audio session.
@@ -70,8 +99,14 @@ cmake --build build/apple --target penumbra_apple_core_media_test
 ctest --test-dir build/apple -R penumbra_apple_core_media_test
 ```
 
+`penumbra_apple_video_test` checks every feed rule with a fake renderer, including 100 random seeks that must not
+let a stale sample through. It also plays the H.264, HEVC Main and HEVC Main10 clips to their last frame through a
+real display layer, runs 100 random seeks against it and expects no renderer failure, and checks the shared
+clock. Build and run it as above with the target `penumbra_apple_video_test`.
+
 ## Not covered yet
 
-The renderer, the enqueue loop with back-pressure, seek tickets, error mapping, decoder-session recovery and the
-software fallback for AV1 remain in [#204](https://github.com/LuisAhumadaMartens/lux/issues/204). The audio path
+The frame-accurate drop and late-frame reports from the renderer itself, the software fallback for AV1, the
+enqueue-ahead scheduling, the Penumbra port that owns the output, and the device, background and
+foreground runs remain in [#204](https://github.com/LuisAhumadaMartens/lux/issues/204). The audio path
 is [#205](https://github.com/LuisAhumadaMartens/lux/issues/205), described in [Apple audio](apple-audio.md).

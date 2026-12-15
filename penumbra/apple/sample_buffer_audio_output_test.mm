@@ -74,6 +74,11 @@ TEST(SampleBufferAudioOutputTest, RejectsRatesTheSynchroniserCannotUse) {
             absl::StatusCode::kInvalidArgument);
 }
 
+TEST(SampleBufferAudioOutputTest, ExposesTheSynchroniserForVideoToShare) {
+  const SampleBufferAudioOutput output;
+  EXPECT_NE(output.Synchronizer(), nullptr);
+}
+
 TEST(SampleBufferAudioOutputTest, EnqueueRejectsMissingBuffers) {
   SampleBufferAudioOutput output;
   EXPECT_EQ(output.Enqueue(nullptr).code(), absl::StatusCode::kInvalidArgument);
