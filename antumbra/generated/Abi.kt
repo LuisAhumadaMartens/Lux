@@ -219,6 +219,7 @@ enum class LuxUiEffect(val value: UInt) {
   MenuChoice(3u),
   SkipAd(4u),
   SetCaptionMirroring(5u),
+  AdClickThrough(6u),
 }
 
 enum class LuxUiIntent(val value: UInt) {
@@ -265,6 +266,7 @@ enum class LuxUiIntent(val value: UInt) {
   AppForegrounded(40u),
   ToggleCaptions(41u),
   SeekToLive(42u),
+  AdClickThrough(43u),
 }
 
 sealed interface LuxEvent {

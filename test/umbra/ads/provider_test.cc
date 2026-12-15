@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -19,7 +20,8 @@ Ad MakeAd(std::string id) {
           .duration = penumbra::TimeDelta::FromSeconds(10),
           .skippable = true,
           .skip_offset = penumbra::TimeDelta::FromSeconds(5),
-          .played = false};
+          .played = false,
+          .click_through_url = {}};
 }
 
 class ContractProvider final : public ProviderLifecycle {
@@ -136,6 +138,69 @@ TEST(AdProviderContractTest, BuiltInProviderImplementsEveryOperation) {
                               .supports_preloading = true,
                               .needs_content_video_element = false});
   EXPECT_EQ(provider.Breaks().size(), 0U);
+}
+
+TEST(AdProviderContractTest, AProviderThatDrawsItsOwnUiRefusesClickRequests) {
+  ContractProvider provider;
+  const ProviderResult result = provider.ClickAd();
+  EXPECT_FALSE(result.ok);
+  EXPECT_EQ(result.provider_code, "click_unsupported");
+  EXPECT_TRUE(provider.calls.empty());
+}
+
+TEST(AdProviderClickTest, ClickAdEmitsTheClickWithTheClickThrough) {
+  BuiltInAdProvider provider(
+      [](const AdRequest&, std::vector<AdBreak>&) { return ProviderResult{}; });
+  std::vector<AdProviderEvent> events;
+  provider.SetEventCallback(
+      [&events](const AdProviderEvent& event) { events.push_back(event); });
+  EXPECT_EQ(provider.ClickAd().provider_code, "no_active_ad");
+  Ad ad = MakeAd("ad");
+  ad.click_through_url = "https://advertiser.example/landing";
+  EXPECT_TRUE(provider.StartAd(ad).ok);
+  ASSERT_GE(events.size(), 2U);
+  EXPECT_EQ(events[1].type, AdProviderEvent::Type::kAdStart);
+  EXPECT_EQ(events[1].click_through_url, "https://advertiser.example/landing");
+  events.clear();
+  EXPECT_TRUE(provider.ClickAd().ok);
+  ASSERT_EQ(events.size(), 1U);
+  EXPECT_EQ(events[0].type, AdProviderEvent::Type::kAdClick);
+  EXPECT_EQ(events[0].ad_id, "ad");
+  EXPECT_EQ(events[0].click_through_url, "https://advertiser.example/landing");
+  provider.CompleteAd();
+  events.clear();
+  EXPECT_EQ(provider.ClickAd().provider_code, "no_active_ad");
+  EXPECT_TRUE(events.empty());
+  provider.Destroy();
+  EXPECT_EQ(provider.ClickAd().provider_code, "destroyed");
+}
+
+TEST(AdProviderClickTest, ClickAdIsRefusedWithoutAnOpenableClickThrough) {
+  for (const std::string_view url :
+       {"", "javascript:alert(1)", "file:///etc/passwd",
+        "https://user@advertiser.example/"}) {
+    BuiltInAdProvider provider([](const AdRequest&, std::vector<AdBreak>&) {
+      return ProviderResult{};
+    });
+    std::vector<AdProviderEvent> events;
+    provider.SetEventCallback(
+        [&events](const AdProviderEvent& event) { events.push_back(event); });
+    Ad ad = MakeAd("ad");
+    ad.click_through_url = std::string(url);
+    EXPECT_TRUE(provider.StartAd(ad).ok);
+    for (const AdProviderEvent& event : events) {
+      EXPECT_TRUE(event.click_through_url.empty()) << url;
+    }
+    events.clear();
+    const ProviderResult result = provider.ClickAd();
+    EXPECT_FALSE(result.ok) << url;
+    EXPECT_EQ(result.provider_code, "no_click_through") << url;
+    EXPECT_TRUE(events.empty()) << url;
+    provider.ReportClick();
+    ASSERT_EQ(events.size(), 1U) << url;
+    EXPECT_EQ(events[0].type, AdProviderEvent::Type::kAdClick);
+    EXPECT_TRUE(events[0].click_through_url.empty()) << url;
+  }
 }
 
 TEST(AdProviderEventTest, BuiltInProviderEmitsLifecycleInCallOrder) {

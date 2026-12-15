@@ -271,6 +271,36 @@
         }
       }
     },
+    "control.ad_learn_more": {
+      "comment": "Accessible label and visible text of the control that opens the advertiser's page during an advertisement.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Learn more"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подробнее"
+          }
+        },
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Léárñ móré ~~~]"
+          }
+        },
+        "ar-XB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Learn more]"
+          }
+        }
+      }
+    },
     "control.fullscreen": {
       "comment": "Accessible label for the full-screen control.",
       "extractionState": "manual",

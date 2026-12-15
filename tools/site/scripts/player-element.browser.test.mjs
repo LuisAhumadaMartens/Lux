@@ -559,6 +559,31 @@ test("unavailable fullscreen respects the desktop ad shortcut policy", async () 
   });
 });
 
+test("Learn more shows its label during an ad and is activated by pointer and keyboard", async () => {
+  await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
+    assert.equal(await page.locator("lux-player [data-control=ad_learn_more]").isVisible(), false);
+    await page.evaluate(() => {
+      const { ui } = globalThis.fixture;
+      const controls = ui.section("controls");
+      const learnMore = controls.items.find(({ name }) => name === "ad_learn_more");
+      Object.assign(learnMore, { visible: true, enabled: true, focusable: true });
+      const modes = ui.section("modes");
+      ui.update({ controls, modes: { ...modes, ad: { ...modes.ad, active: true } } });
+    });
+    const learnMore = page.getByRole("button", { name: "Learn more" });
+    await learnMore.waitFor();
+    assert.equal(await learnMore.getAttribute("part"), "button ad-learn-more-button");
+    assert.equal((await learnMore.textContent()).trim(), "Learn more");
+    await clearCalls(page);
+    await learnMore.click();
+    assert.deepEqual(await intents(page), [["ACTIVATE", { argument: 9 }]]);
+    await learnMore.focus();
+    await clearCalls(page);
+    await page.keyboard.press("Enter");
+    assert.deepEqual(await intents(page), [["ACTIVATE", { argument: 9 }]]);
+  });
+});
+
 test("disabling keyboard shortcuts leaves native control keys working", async () => {
   await withPlayer({}, { settings: { ...defaults, "ui.keyboard_shortcuts.enabled": false }, state: playing }, async (page) => {
     await page.locator("lux-player [part=root]").focus();

@@ -112,6 +112,8 @@ std::optional<Input> ActivateControl(const ControlView& control) {
       return Input{Intent{SkipAd{}}};
     case ControlId::kLive:
       return Input{Intent{SeekToLive{}}};
+    case ControlId::kAdLearnMore:
+      return Input{Intent{OpenAdClickThrough{}}};
     case ControlId::kSeekBar:
     case ControlId::kVolume:
       return std::nullopt;
@@ -317,6 +319,9 @@ std::optional<Input> NormalizeIntent(const View& view, const Intent& intent) {
           },
           [&](const SeekToLive&) {
             return allow(control_enabled(ControlId::kLive));
+          },
+          [&](const OpenAdClickThrough&) {
+            return allow(control_enabled(ControlId::kAdLearnMore));
           },
           [&](const ActivateCustom& custom) {
             const ControlView* control = FindControl(*view.controls, custom.id);
@@ -682,55 +687,34 @@ AdRegion ReduceAd(const AdRegion& region, const Input& input) {
         .provider_owns_skip = started->provider_owns_skip,
         .countdown_seconds = started->countdown_seconds,
         .pod_index = started->pod_index,
-        .pod_size = started->pod_size};
+        .pod_size = started->pod_size,
+        .click_through = started->click_through};
   }
   if (As<AdBreakEnded>(input) != nullptr) {
     return ad::Content{};
   }
-  if (const auto* adbreak = std::get_if<ad::Break>(&region);
-      adbreak != nullptr && As<AdSkipAvailable>(input) != nullptr &&
-      adbreak->skip == AdSkip::kWaiting) {
-    return ad::Break{.owner = adbreak->owner,
-                     .skip = AdSkip::kAvailable,
-                     .phase = adbreak->phase,
-                     .provider_owns_skip = adbreak->provider_owns_skip,
-                     .countdown_seconds = adbreak->countdown_seconds,
-                     .pod_index = adbreak->pod_index,
-                     .pod_size = adbreak->pod_size};
+  const auto* adbreak = std::get_if<ad::Break>(&region);
+  if (adbreak == nullptr) {
+    return region;
   }
-  if (const auto* adbreak = std::get_if<ad::Break>(&region)) {
-    AdPhase phase = adbreak->phase;
-    const auto* countdown = As<AdCountdownChanged>(input);
-    if (countdown != nullptr) {
-      return ad::Break{.owner = adbreak->owner,
-                       .skip = adbreak->skip,
-                       .phase = adbreak->phase,
-                       .provider_owns_skip = adbreak->provider_owns_skip,
-                       .countdown_seconds = std::max<std::int64_t>(
-                           0, countdown->remaining_seconds),
-                       .pod_index = adbreak->pod_index,
-                       .pod_size = adbreak->pod_size};
+  ad::Break next = *adbreak;
+  if (As<AdSkipAvailable>(input) != nullptr) {
+    if (next.skip == AdSkip::kWaiting) {
+      next.skip = AdSkip::kAvailable;
     }
-    if (As<AdPlaybackStarted>(input) != nullptr ||
-        As<AdPlaybackResumed>(input) != nullptr ||
-        As<AdBufferingEnded>(input) != nullptr) {
-      phase = AdPhase::kPlaying;
-    } else if (As<AdPlaybackPaused>(input) != nullptr) {
-      phase = AdPhase::kPaused;
-    } else if (As<AdBufferingStarted>(input) != nullptr) {
-      phase = AdPhase::kBuffering;
-    }
-    if (phase != adbreak->phase) {
-      return ad::Break{.owner = adbreak->owner,
-                       .skip = adbreak->skip,
-                       .phase = phase,
-                       .provider_owns_skip = adbreak->provider_owns_skip,
-                       .countdown_seconds = adbreak->countdown_seconds,
-                       .pod_index = adbreak->pod_index,
-                       .pod_size = adbreak->pod_size};
-    }
+  } else if (const auto* countdown = As<AdCountdownChanged>(input)) {
+    next.countdown_seconds =
+        std::max<std::int64_t>(0, countdown->remaining_seconds);
+  } else if (As<AdPlaybackStarted>(input) != nullptr ||
+             As<AdPlaybackResumed>(input) != nullptr ||
+             As<AdBufferingEnded>(input) != nullptr) {
+    next.phase = AdPhase::kPlaying;
+  } else if (As<AdPlaybackPaused>(input) != nullptr) {
+    next.phase = AdPhase::kPaused;
+  } else if (As<AdBufferingStarted>(input) != nullptr) {
+    next.phase = AdPhase::kBuffering;
   }
-  return region;
+  return next;
 }
 
 void SendFastSeek(scrub::Scrubbing& scrubbing, const Media& media, Fx& fx) {
@@ -1251,6 +1235,8 @@ void EmitActionEffects(const UiState& next, const Input& input, Fx& fx) {
     fx.Emit(BackToApp{});
   } else if (As<SkipAd>(input) != nullptr) {
     fx.Emit(SkipAdRequested{});
+  } else if (As<OpenAdClickThrough>(input) != nullptr) {
+    fx.Emit(AdClickThroughRequested{});
   } else if (const auto* custom = As<ActivateCustom>(input)) {
     for (const CustomControl& control : next.custom) {
       if (control.id == custom->id) {

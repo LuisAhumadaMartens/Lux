@@ -20,6 +20,7 @@
     <item>icon.pip</item>
     <item>icon.captions</item>
     <item>icon.spinner</item>
+    <item>icon.open_external</item>
   </string-array>
   <array name="lux_icon_drawables">
     <item>@drawable/icon_play</item>
@@ -42,5 +43,6 @@
     <item>@drawable/icon_pip</item>
     <item>@drawable/icon_captions</item>
     <item>@drawable/icon_spinner</item>
+    <item>@drawable/icon_open_external</item>
   </array>
 </resources>

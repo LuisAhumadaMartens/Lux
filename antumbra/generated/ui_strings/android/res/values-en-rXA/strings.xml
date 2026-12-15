@@ -9,6 +9,7 @@
   <string name="announce_pause" formatted="false">[Páúséd ~~~]</string>
   <string name="announce_play" formatted="false">[Pláýíñg ~~~]</string>
   <string name="announce_seeked" formatted="false">[Pláýbáçk pósítíóñ çháñgéd tó {position_s, plural, one {# séçóñd} other {# séçóñds}} ~~~]</string>
+  <string name="control_ad_learn_more" formatted="false">[Léárñ móré ~~~]</string>
   <string name="control_fullscreen" formatted="false">[Fúll sçrééñ ~~~]</string>
   <string name="control_go_live" formatted="false">[Gó tó lívé ~~~]</string>
   <string name="control_live" formatted="false">[LÍVÉ ~~~]</string>

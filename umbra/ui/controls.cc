@@ -24,7 +24,7 @@ struct Spec {
   Slot slot;
 };
 
-constexpr std::array<Spec, 8> kBuiltIn{{
+constexpr std::array<Spec, 9> kBuiltIn{{
     {.id = ControlId::kSeekBar,
      .name = "seek_bar",
      .kind = ControlKind::kSlider,
@@ -43,6 +43,10 @@ constexpr std::array<Spec, 8> kBuiltIn{{
      .slot = Slot::kLeading},
     {.id = ControlId::kLive,
      .name = "live",
+     .kind = ControlKind::kButton,
+     .slot = Slot::kLeading},
+    {.id = ControlId::kAdLearnMore,
+     .name = "ad_learn_more",
      .kind = ControlKind::kButton,
      .slot = Slot::kLeading},
     {.id = ControlId::kSettings,
@@ -178,6 +182,15 @@ void FillBuiltIn(const UiState& state, ControlView& view) {
                      adbreak->skip == AdSkip::kAvailable;
       view.label_key = "control.skip_ad";
       view.icon_token = "icon.skip_ad";
+      break;
+    }
+    case ControlId::kAdLearnMore: {
+      const auto* adbreak = std::get_if<ad::Break>(&state.ad);
+      view.visible = adbreak != nullptr && adbreak->click_through &&
+                     adbreak->owner == AdInputOwner::kUi;
+      view.enabled = view.visible;
+      view.label_key = "control.ad_learn_more";
+      view.icon_token = "icon.open_external";
       break;
     }
     case ControlId::kFirstCustom:

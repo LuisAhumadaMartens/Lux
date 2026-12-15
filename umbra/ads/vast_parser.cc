@@ -22,6 +22,7 @@
 
 #include "penumbra/interface/media_time.h"
 #include "umbra/ads/ad_manager.h"
+#include "umbra/ads/click_through.h"
 #include "umbra/ads/vmap_parser.h"
 namespace umbra::ads {
 namespace {
@@ -1022,7 +1023,8 @@ void AddInlineVast(std::string_view xml, const VastParserOptions& options,
              .duration = penumbra::TimeDelta::Unknown(),
              .skippable = false,
              .skip_offset = penumbra::TimeDelta::Unknown(),
-             .played = false});
+             .played = false,
+             .click_through_url = {}});
       }
     }
     for (const VastCreative& creative : vast_ad.creatives) {
@@ -1030,6 +1032,7 @@ void AddInlineVast(std::string_view xml, const VastParserOptions& options,
       ad.id = vast_ad.id.empty() ? absl::StrCat(ad_break.id, "-ad-", index + 1)
                                  : vast_ad.id;
       ApplyCreativeTiming(creative, ad);
+      ad.click_through_url = SelectClickThrough(creative.click_through_urls);
       ad_break.pod.ads.push_back(std::move(ad));
     }
   }
@@ -1091,7 +1094,8 @@ bool ParseAdSource(const XmlNode& node, const VastParserOptions& options,
                               .duration = penumbra::TimeDelta::Unknown(),
                               .skippable = false,
                               .skip_offset = penumbra::TimeDelta::Unknown(),
-                              .played = false});
+                              .played = false,
+                              .click_through_url = {}});
   ad_break.pod.size = 1;
   return true;
 }
@@ -1332,7 +1336,8 @@ absl::StatusOr<VmapDocument> ParseAdSchedule(
              .duration = penumbra::TimeDelta::Unknown(),
              .skippable = false,
              .skip_offset = penumbra::TimeDelta::Unknown(),
-             .played = false});
+             .played = false,
+             .click_through_url = {}});
       }
     }
     for (std::size_t creative_index = 0;
@@ -1342,6 +1347,8 @@ absl::StatusOr<VmapDocument> ParseAdSchedule(
                                                 "-", creative_index + 1)
                                  : vast_ad.id;
       ApplyCreativeTiming(vast_ad.creatives[creative_index], ad);
+      ad.click_through_url = SelectClickThrough(
+          vast_ad.creatives[creative_index].click_through_urls);
       ad_break.pod.ads.push_back(std::move(ad));
     }
   }

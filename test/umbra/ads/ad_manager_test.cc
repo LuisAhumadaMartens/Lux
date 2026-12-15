@@ -90,7 +90,8 @@ AdBreak Break(std::string id, AdOffset offset) {
                               .duration = penumbra::TimeDelta::FromSeconds(2),
                               .skippable = false,
                               .skip_offset = penumbra::TimeDelta::Unknown(),
-                              .played = false});
+                              .played = false,
+                              .click_through_url = {}});
   return ad_break;
 }
 
@@ -215,7 +216,8 @@ TEST_F(AdManagerTest, ManifestFixtureBreakFlowsThroughDesktopScheduler) {
                                .duration = penumbra::TimeDelta::FromSeconds(1),
                                .skippable = false,
                                .skip_offset = penumbra::TimeDelta::Unknown(),
-                               .played = false});
+                               .played = false,
+                               .click_through_url = {}});
   const int64_t cue_time_us =
       presentation->ad_breaks.front().start.InMicroseconds();
   const penumbra::MediaTime cue_time =

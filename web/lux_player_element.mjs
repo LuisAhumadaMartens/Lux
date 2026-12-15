@@ -63,6 +63,7 @@ const ICON_FILES = Object.freeze({
   "icon.fullscreen_exit": "fullscreen_exit.svg",
   "icon.settings": "settings.svg",
   "icon.skip_ad": "skip_ad.svg",
+  "icon.open_external": "open_external.svg",
   "icon.error": "error.svg",
   "icon.dot": "dot.svg",
   "icon.seek": "seek.svg",
@@ -108,6 +109,7 @@ const PART_NAMES = Object.freeze({
   fullscreen: "fullscreen-button",
   skip_ad: "skip-ad-button",
   live: "live-button",
+  ad_learn_more: "ad-learn-more-button",
 });
 
 const ARROW_DIRECTIONS = new Map([["ArrowUp", 0], ["ArrowDown", 1], ["ArrowLeft", 2], ["ArrowRight", 3]]);
@@ -1491,7 +1493,7 @@ export class LuxPlayerElement extends HTMLElement {
     if (entry.kind === "button") {
       node.disabled = !item.enabled;
       const known = setIcon(entry.icon, item.icon_token);
-      const showsText = item.kind === "custom" || item.name === "skip_ad" || item.name === "live";
+      const showsText = item.kind === "custom" || item.name === "skip_ad" || item.name === "live" || item.name === "ad_learn_more";
       entry.label.textContent = known && !showsText ? "" : label;
       if (item.name === "live") {
         node.setAttribute("data-live-edge", String(item.label_key === "control.live"));

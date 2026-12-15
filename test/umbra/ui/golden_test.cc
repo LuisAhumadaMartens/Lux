@@ -169,6 +169,18 @@ void AdBreak(Harness& harness) {
   harness.Send(AdSkipAvailable{});
 }
 
+void AdClickThrough(Harness& harness) {
+  harness.Prepare(true);
+  harness.Send(AdBreakStarted{.owner = AdInputOwner::kUi,
+                              .skippable = true,
+                              .countdown_seconds = 5,
+                              .pod_index = 1,
+                              .pod_size = 2,
+                              .click_through = true});
+  harness.Send(AdPlaybackStarted{});
+  harness.Send(Activate{.id = ControlId::kAdLearnMore});
+}
+
 void AdProvider(Harness& harness) {
   harness.Prepare(true);
   harness.Send(
@@ -371,6 +383,7 @@ const std::vector<Scenario>& Scenarios() {
        RightToLeftMenu},
       {"ad_break_skippable", {}, AdBreak},
       {"ad_break_provider", {}, AdProvider},
+      {"ad_break_click_through", {}, AdClickThrough},
       {"fullscreen", {}, Fullscreen},
       {"picture_in_picture", {}, PictureInPicture},
       {"pip_enter_requested", {}, PipEnterRequested},
@@ -430,7 +443,7 @@ INSTANTIATE_TEST_SUITE_P(Scenarios, GoldenTest,
                          });
 
 TEST(GoldenScenarios, CoverEveryRecordedScenario) {
-  EXPECT_EQ(Scenarios().size(), 40U);
+  EXPECT_EQ(Scenarios().size(), 41U);
 }
 
 }

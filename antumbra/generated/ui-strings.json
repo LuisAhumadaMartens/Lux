@@ -105,6 +105,16 @@
         "ru": "Позиция воспроизведения изменена на {position_s, plural, one {# секунду} few {# секунды} many {# секунд} other {# секунды}}"
       }
     },
+    "control.ad_learn_more": {
+      "arguments": {},
+      "description": "Accessible label and visible text of the control that opens the advertiser's page during an advertisement.",
+      "locales": {
+        "ar-XB": "[Learn more]",
+        "en": "Learn more",
+        "en-XA": "[Léárñ móré ~~~]",
+        "ru": "Подробнее"
+      }
+    },
     "control.fullscreen": {
       "arguments": {},
       "description": "Accessible label for the full-screen control.",

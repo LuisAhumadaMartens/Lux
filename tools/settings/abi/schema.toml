@@ -339,6 +339,7 @@ values = [
   { name = "MenuChoice", c_name = "MENU_CHOICE", value = 3 },
   { name = "SkipAd", c_name = "SKIP_AD", value = 4 },
   { name = "SetCaptionMirroring", c_name = "SET_CAPTION_MIRRORING", value = 5 },
+  { name = "AdClickThrough", c_name = "AD_CLICK_THROUGH", value = 6 },
 ]
 
 [[enums]]
@@ -390,6 +391,7 @@ values = [
   { name = "AppForegrounded", c_name = "APP_FOREGROUNDED", value = 40 },
   { name = "ToggleCaptions", c_name = "TOGGLE_CAPTIONS", value = 41 },
   { name = "SeekToLive", c_name = "SEEK_TO_LIVE", value = 42 },
+  { name = "AdClickThrough", c_name = "AD_CLICK_THROUGH", value = 43 },
 ]
 
 [event_struct]

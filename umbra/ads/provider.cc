@@ -8,11 +8,18 @@
 
 #include "penumbra/interface/media_time.h"
 #include "umbra/ads/ad_manager.h"
+#include "umbra/ads/click_through.h"
 
 namespace umbra::ads {
 
 void ProviderLifecycle::OnTimedMetadata(const TimedMetadata& metadata) {
   static_cast<void>(metadata);
+}
+
+ProviderResult ProviderLifecycle::ClickAd() {
+  return {.ok = false,
+          .provider_code = "click_unsupported",
+          .message = "provider does not accept click-through requests"};
 }
 
 BuiltInAdProvider::BuiltInAdProvider(RequestHandler request_handler)
@@ -60,6 +67,9 @@ ProviderResult BuiltInAdProvider::StartAd(const Ad& ad) {
   const std::uint64_t generation = ++ad_generation_;
   ++break_generation_;
   active_ad_ = ad;
+  if (!IsOpenableClickThrough(active_ad_->click_through_url)) {
+    active_ad_->click_through_url.clear();
+  }
   elapsed_ = penumbra::TimeDelta::Zero();
   active_break_ = true;
   active_break_id_ = breaks_.empty() ? std::string() : breaks_.front().id;
@@ -131,6 +141,26 @@ ProviderResult BuiltInAdProvider::SkipAd() {
   active_ad_.reset();
   ++ad_generation_;
   Emit(event);
+  return {};
+}
+
+ProviderResult BuiltInAdProvider::ClickAd() {
+  if (destroyed_) {
+    return {.ok = false,
+            .provider_code = "destroyed",
+            .message = "provider has been destroyed"};
+  }
+  if (!active_ad_) {
+    return {.ok = false,
+            .provider_code = "no_active_ad",
+            .message = "there is no active ad to click"};
+  }
+  if (active_ad_->click_through_url.empty()) {
+    return {.ok = false,
+            .provider_code = "no_click_through",
+            .message = "the active ad has no click-through to open"};
+  }
+  ReportClick();
   return {};
 }
 
@@ -298,6 +328,7 @@ AdProviderEvent BuiltInAdProvider::Event(AdProviderEvent::Type type) const {
     event.pod_size = active_pod_size_;
     event.duration = active_ad_->duration;
     event.skip_offset = active_ad_->skip_offset;
+    event.click_through_url = active_ad_->click_through_url;
   }
   return event;
 }

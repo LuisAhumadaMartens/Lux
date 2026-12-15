@@ -86,7 +86,7 @@ class AbiGeneratorTest(unittest.TestCase):
             ("LUX_UI_TRISTATE_", "OFF ON UNCHANGED"),
             ("LUX_UI_EFFECT_", (
                 "REQUEST_PRESENTATION BACK_TO_APP CUSTOM_ACTION MENU_CHOICE "
-                "SKIP_AD SET_CAPTION_MIRRORING")),
+                "SKIP_AD SET_CAPTION_MIRRORING AD_CLICK_THROUGH")),
             ("LUX_UI_INTENT_", (
                 "TOGGLE_PLAY PLAY PAUSE SEEK_STEPS SEEK_TO_FRACTION "
                 "SCRUB_BEGIN SCRUB_MOVE SCRUB_END SCRUB_CANCEL SET_VOLUME "
@@ -97,7 +97,8 @@ class AbiGeneratorTest(unittest.TestCase):
                 "MOVE_FOCUS OPEN_MENU MENU_NAVIGATE MENU_BACK MENU_ACTIVATE "
                 "MENU_PICK SKIP_AD ACTIVATE_CUSTOM PASS_BACK ENTER_PIP "
                 "EXIT_PIP TOGGLE_PIP CANCEL_PIP APP_BACKGROUNDED "
-                "APP_FOREGROUNDED TOGGLE_CAPTIONS SEEK_TO_LIVE")),
+                "APP_FOREGROUNDED TOGGLE_CAPTIONS SEEK_TO_LIVE "
+                "AD_CLICK_THROUGH")),
         ]
         for prefix, names in groups:
             expected.update({prefix + name: str(index)

@@ -10,6 +10,7 @@ public enum UiStringCatalogue {
     "announce.pause": ["en": "Paused", "ru": "Пауза", "en-XA": "[Páúséd ~~~]", "ar-XB": "[Paused]"],
     "announce.play": ["en": "Playing", "ru": "Воспроизведение", "en-XA": "[Pláýíñg ~~~]", "ar-XB": "[Playing]"],
     "announce.seeked": ["en": "Playback position changed to {position_s, plural, one {# second} other {# seconds}}", "ru": "Позиция воспроизведения изменена на {position_s, plural, one {# секунду} few {# секунды} many {# секунд} other {# секунды}}", "en-XA": "[Pláýbáçk pósítíóñ çháñgéd tó {position_s, plural, one {# séçóñd} other {# séçóñds}} ~~~]", "ar-XB": "[Playback position changed to {position_s, plural, one {# second} other {# seconds}}]"],
+    "control.ad_learn_more": ["en": "Learn more", "ru": "Подробнее", "en-XA": "[Léárñ móré ~~~]", "ar-XB": "[Learn more]"],
     "control.fullscreen": ["en": "Full screen", "ru": "На весь экран", "en-XA": "[Fúll sçrééñ ~~~]", "ar-XB": "[Full screen]"],
     "control.go_live": ["en": "Go to live", "ru": "Перейти в эфир", "en-XA": "[Gó tó lívé ~~~]", "ar-XB": "[Go to live]"],
     "control.live": ["en": "LIVE", "ru": "В ЭФИРЕ", "en-XA": "[LÍVÉ ~~~]", "ar-XB": "[LIVE]"],

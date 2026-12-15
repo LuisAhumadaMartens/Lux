@@ -51,6 +51,7 @@
 #include "umbra/ui/driver.h"
 #include "umbra/ui/effect.h"
 #include "umbra/ui/input.h"
+#include "umbra/ui/state.h"
 #include "umbra/ui/types.h"
 
 namespace lux::desktop_ui {
@@ -373,6 +374,10 @@ TEST_P(DesktopUiGoldenTest, LiveBadgeBehindTheEdge) {
 
 TEST_P(DesktopUiGoldenTest, LiveBadgeFocusedBehindTheEdge) {
   RunGolden("live_behind_focused", testing::LiveBehindFocused);
+}
+
+TEST_P(DesktopUiGoldenTest, AdBandWithLearnMoreFocused) {
+  RunGolden("ad_learn_more_focused", testing::AdLearnMoreFocused);
 }
 
 TEST_P(DesktopUiGoldenTest, SettingsMenu) {
@@ -756,6 +761,21 @@ class DesktopUiInputTest : public UiGpuTest {
         });
   }
 
+  std::optional<umbra::ui::ControlId> FocusTarget() {
+    const auto* focused = std::get_if<umbra::ui::focus::On>(
+        &rig_->harness.Driver().State().focus);
+    return focused == nullptr ? std::nullopt : std::optional(focused->target);
+  }
+
+  auto ClickThroughRequests() {
+    DrainHostEffects();
+    return std::ranges::count_if(
+        host_effects_, [](const umbra::ui::Effect& effect) {
+          return std::holds_alternative<umbra::ui::AdClickThroughRequested>(
+              effect);
+        });
+  }
+
   void Send(SDL_Event event) {
     SDL_PushEvent(&event);
     SDL_Event polled{};
@@ -852,6 +872,68 @@ TEST_P(DesktopUiInputTest, KeyboardRequestsSkipWhenItGainsFocus) {
   Send(Key(SDLK_RETURN));
   EXPECT_EQ(SkipRequests(), 1);
   EXPECT_TRUE(Calls().empty());
+}
+
+TEST_P(DesktopUiInputTest, MouseOpensTheClickThroughFromLearnMore) {
+  SetUpRig();
+  if (rig_ == nullptr) {
+    return;
+  }
+  rig_->harness.Send(umbra::ui::AdBreakStarted{.click_through = true});
+  static_cast<void>(rig_->Render());
+  const Layout& layout = rig_->ui->GetLayout();
+  const ControlLayout* learn_more =
+      layout.Find(umbra::ui::ControlId::kAdLearnMore);
+  ASSERT_NE(learn_more, nullptr);
+  ASSERT_TRUE(learn_more->label.has_value());
+  const Point centre = learn_more->hit.Centre();
+  const Point reserved = layout.provider_reserved.Centre();
+  Send(MouseButton(SDL_EVENT_MOUSE_BUTTON_DOWN, reserved.x, reserved.y));
+  Send(MouseButton(SDL_EVENT_MOUSE_BUTTON_UP, reserved.x, reserved.y));
+  EXPECT_EQ(ClickThroughRequests(), 0);
+  Send(MouseButton(SDL_EVENT_MOUSE_BUTTON_DOWN, centre.x, centre.y));
+  Send(MouseButton(SDL_EVENT_MOUSE_BUTTON_UP, reserved.x, reserved.y));
+  EXPECT_EQ(ClickThroughRequests(), 0);
+
+  Send(MouseMotion(centre.x, centre.y));
+  Send(MouseButton(SDL_EVENT_MOUSE_BUTTON_DOWN, centre.x, centre.y));
+  EXPECT_EQ(ClickThroughRequests(), 0);
+  Send(MouseButton(SDL_EVENT_MOUSE_BUTTON_UP, centre.x, centre.y));
+  EXPECT_EQ(ClickThroughRequests(), 1);
+  EXPECT_EQ(SkipRequests(), 0);
+  EXPECT_TRUE(Calls().empty());
+}
+
+TEST_P(DesktopUiInputTest, LearnMoreIsNotDrawnWithoutAClickThrough) {
+  SetUpRig();
+  if (rig_ == nullptr) {
+    return;
+  }
+  rig_->harness.Send(umbra::ui::AdBreakStarted{.skippable = true});
+  static_cast<void>(rig_->Render());
+  EXPECT_EQ(rig_->ui->GetLayout().Find(umbra::ui::ControlId::kAdLearnMore),
+            nullptr);
+}
+
+TEST_P(DesktopUiInputTest, KeyboardOpensTheClickThroughFromLearnMore) {
+  SetUpRig();
+  if (rig_ == nullptr) {
+    return;
+  }
+  rig_->harness.Send(umbra::ui::AdBreakStarted{.click_through = true});
+  static_cast<void>(rig_->Render());
+  for (int presses = 0;
+       presses < 8 && FocusTarget() != umbra::ui::ControlId::kAdLearnMore;
+       ++presses) {
+    Send(Key(SDLK_TAB));
+    static_cast<void>(rig_->Render());
+  }
+  ASSERT_EQ(FocusTarget(), umbra::ui::ControlId::kAdLearnMore);
+  Send(Key(SDLK_ESCAPE));
+  EXPECT_EQ(ClickThroughRequests(), 0);
+  Send(Key(SDLK_RETURN));
+  EXPECT_EQ(ClickThroughRequests(), 1);
+  EXPECT_EQ(SkipRequests(), 0);
 }
 
 TEST_P(DesktopUiInputTest, SpaceTogglesPlayback) {

@@ -9,6 +9,7 @@
   <string name="announce_pause" formatted="false">Пауза</string>
   <string name="announce_play" formatted="false">Воспроизведение</string>
   <string name="announce_seeked" formatted="false">Позиция воспроизведения изменена на {position_s, plural, one {# секунду} few {# секунды} many {# секунд} other {# секунды}}</string>
+  <string name="control_ad_learn_more" formatted="false">Подробнее</string>
   <string name="control_fullscreen" formatted="false">На весь экран</string>
   <string name="control_go_live" formatted="false">Перейти в эфир</string>
   <string name="control_live" formatted="false">В ЭФИРЕ</string>

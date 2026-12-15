@@ -101,6 +101,20 @@ inline void LiveBehindFocused(Harness& harness) {
 }
 
 template <typename Harness>
+inline void AdLearnMoreFocused(Harness& harness) {
+  harness.Prepare(true);
+  harness.Send(umbra::ui::AdBreakStarted{.owner = umbra::ui::AdInputOwner::kUi,
+                                         .skippable = true,
+                                         .countdown_seconds = 5,
+                                         .pod_index = 1,
+                                         .pod_size = 2,
+                                         .click_through = true});
+  harness.Send(umbra::ui::AdPlaybackStarted{});
+  harness.Send(
+      umbra::ui::FocusControl{.id = umbra::ui::ControlId::kAdLearnMore});
+}
+
+template <typename Harness>
 inline void FocusedVolume(Harness& harness) {
   Paused(harness);
   harness.Send(umbra::ui::FocusControl{.id = umbra::ui::ControlId::kVolume});

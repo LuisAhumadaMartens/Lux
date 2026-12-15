@@ -92,6 +92,15 @@
       }
     },
     {
+      "key": "control.ad_learn_more",
+      "description": "Accessible label and visible text of the control that opens the advertiser's page during an advertisement.",
+      "arguments": {},
+      "locales": {
+        "en": "Learn more",
+        "ru": "Подробнее"
+      }
+    },
+    {
       "key": "control.fullscreen",
       "description": "Accessible label for the full-screen control.",
       "arguments": {},

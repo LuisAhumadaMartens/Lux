@@ -27,6 +27,7 @@ struct Ad {
   bool skippable = false;
   penumbra::TimeDelta skip_offset = penumbra::TimeDelta::Unknown();
   bool played = false;
+  std::string click_through_url;
 };
 
 struct AdPod {

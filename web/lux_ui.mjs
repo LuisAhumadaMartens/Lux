@@ -29,7 +29,8 @@ export const LuxUiEffect = Object.freeze({
   CUSTOM_ACTION: 2,
   MENU_CHOICE: 3,
   SKIP_AD: 4,
-  SET_CAPTION_MIRRORING: 5
+  SET_CAPTION_MIRRORING: 5,
+  AD_CLICK_THROUGH: 6
 });
 
 export const LuxUiIntent = Object.freeze({
@@ -75,7 +76,8 @@ export const LuxUiIntent = Object.freeze({
   APP_BACKGROUNDED: 39,
   APP_FOREGROUNDED: 40,
   TOGGLE_CAPTIONS: 41,
-  SEEK_TO_LIVE: 42
+  SEEK_TO_LIVE: 42,
+  AD_CLICK_THROUGH: 43
 });
 
 export const luxUiSectionNames = Object.freeze([

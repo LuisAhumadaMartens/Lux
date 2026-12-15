@@ -33,7 +33,7 @@
 namespace {
 
 static_assert(std::variant_size_v<umbra::ui::Intent> ==
-              LUX_UI_INTENT_SEEK_TO_LIVE + 1);
+              LUX_UI_INTENT_AD_CLICK_THROUGH + 1);
 static_assert(umbra::ui::kSections.size() == LUX_UI_SECTION_COUNT);
 
 struct UiContext {
@@ -351,6 +351,8 @@ std::optional<umbra::ui::Intent> ToIntent(const lux_ui_intent& intent) {
       return ui::ToggleCaptions{};
     case LUX_UI_INTENT_SEEK_TO_LIVE:
       return ui::SeekToLive{};
+    case LUX_UI_INTENT_AD_CLICK_THROUGH:
+      return ui::OpenAdClickThrough{};
     default:
       return std::nullopt;
   }
@@ -382,6 +384,9 @@ EffectView Describe(const umbra::ui::SequencedEffect& sequenced) {
     view.text = choice->item_id;
   } else if (std::holds_alternative<ui::SkipAdRequested>(sequenced.effect)) {
     view.effect.kind = LUX_UI_EFFECT_SKIP_AD;
+  } else if (std::holds_alternative<ui::AdClickThroughRequested>(
+                 sequenced.effect)) {
+    view.effect.kind = LUX_UI_EFFECT_AD_CLICK_THROUGH;
   } else if (const auto* mirroring =
                  std::get_if<ui::SetCaptionMirroring>(&sequenced.effect)) {
     view.effect.kind = LUX_UI_EFFECT_SET_CAPTION_MIRRORING;

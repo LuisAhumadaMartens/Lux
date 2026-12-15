@@ -70,6 +70,7 @@ struct AdProviderEvent {
   penumbra::TimeDelta current_time = penumbra::TimeDelta::Unknown();
   penumbra::TimeDelta skip_offset = penumbra::TimeDelta::Unknown();
   std::string provider_code;
+  std::string click_through_url;
 };
 
 using AdProviderEventCallback = std::function<void(const AdProviderEvent&)>;
@@ -97,6 +98,7 @@ class ProviderLifecycle {
   [[nodiscard]] virtual ProviderResult PauseAd() = 0;
   [[nodiscard]] virtual ProviderResult ResumeAd() = 0;
   [[nodiscard]] virtual ProviderResult SkipAd() = 0;
+  [[nodiscard]] virtual ProviderResult ClickAd();
   [[nodiscard]] virtual ProviderResult Resize(AdSize size) = 0;
   virtual void ContentProgress(penumbra::MediaTime position) = 0;
   virtual void ContentComplete() = 0;
@@ -117,6 +119,7 @@ class BuiltInAdProvider final : public ProviderLifecycle {
   [[nodiscard]] ProviderResult PauseAd() override;
   [[nodiscard]] ProviderResult ResumeAd() override;
   [[nodiscard]] ProviderResult SkipAd() override;
+  [[nodiscard]] ProviderResult ClickAd() override;
   [[nodiscard]] ProviderResult Resize(AdSize size) override;
   void ContentProgress(penumbra::MediaTime position) override;
   void ContentComplete() override;
