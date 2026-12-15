@@ -25,6 +25,8 @@
 #include "umbra/pipeline/media_events.h"
 #include "umbra/pipeline/playback_state.h"
 #include "umbra/pipeline/playback_state_machine.h"
+#include "umbra/pipeline/url_player_emulation.h"
+#include "umbra/pipeline/url_player_emulation_table.h"
 #include "umbra/player/media_state.h"
 #include "umbra/player/play_result.h"
 
@@ -90,7 +92,8 @@ class UrlMachineTest : public ::testing::Test {
     return {.url = std::string(url),
             .capabilities = capabilities_,
             .video_ceiling = std::nullopt,
-            .allow_external_playback = false};
+            .allow_external_playback = false,
+            .setting_gaps = {}};
   }
 
   void LoadUrl(std::string_view url = kUrl) {
@@ -794,7 +797,8 @@ TEST_F(UrlMachineTest, APortWithoutAUrlPlayerFailsTheLoadVisibly) {
     machine->LoadUrl({.url = std::string(kUrl),
                       .capabilities = {},
                       .video_ceiling = std::nullopt,
-                      .allow_external_playback = false});
+                      .allow_external_playback = false,
+                      .setting_gaps = {}});
   });
   ASSERT_TRUE(machine->GetError().has_value());
   EXPECT_EQ(machine->GetError()->code, MediaErrorCode::kSrcNotSupported);
@@ -812,13 +816,112 @@ TEST_F(UrlMachineTest, TheCreationConfigCarriesTheSessionSettings) {
          .video_ceiling =
              penumbra::VideoCeiling{
                  .width = 1280, .height = 720, .frame_rate = {}, .bitrate = 0},
-         .allow_external_playback = true});
+         .allow_external_playback = true,
+         .setting_gaps = {}});
   });
   ASSERT_NE(Fake(), nullptr);
   EXPECT_TRUE(Fake()->Config().allow_external_playback);
   EXPECT_FALSE(Fake()->Config().preserves_pitch);
   ASSERT_TRUE(Fake()->Config().video_ceiling.has_value());
   EXPECT_EQ(Fake()->Config().video_ceiling->height, 720);
+}
+
+TEST_F(UrlMachineTest, SettingGapsAreWarningsAfterLoadStart) {
+  Create();
+  Do([this] {
+    PlaybackStateMachine::UrlSource source = Source();
+    source.setting_gaps.push_back(
+        CheckUrlPlayerSetting("buffer.forward_goal_ms")
+            .value_or(base::ErrorDetail{}));
+    source.setting_gaps.push_back(
+        CheckUrlPlayerSetting("abr.enabled").value_or(base::ErrorDetail{}));
+    machine_->LoadUrl(std::move(source));
+  });
+  const Names names = Pull();
+  ASSERT_GE(names.size(), 3U);
+  EXPECT_EQ(names[0], "loadstart");
+  EXPECT_EQ(names[1], "warning");
+  EXPECT_EQ(names[2], "warning");
+  EXPECT_EQ(WarningCode(), base::ErrorCode::kUrlPlayerApiGap);
+}
+
+TEST_F(UrlMachineTest, FailLoadReportsTheErrorAfterLoadStart) {
+  Create();
+  Do([this] {
+    machine_->FailLoad(UrlPlayerGapDetail(UrlPlayerGap::kUnhonouredSetting));
+  });
+  const Names names = Pull();
+  ASSERT_GE(names.size(), 2U);
+  EXPECT_EQ(names[0], "loadstart");
+  EXPECT_EQ(names[1], "error");
+  ASSERT_TRUE(machine_->GetError().has_value());
+  EXPECT_EQ(machine_->GetError()->code, MediaErrorCode::kSrcNotSupported);
+  EXPECT_EQ(Fake(), nullptr);
+}
+
+TEST_F(UrlMachineTest, BoundsReachThePlayerAndSurviveRecreation) {
+  Create();
+  Do([this] {
+    EXPECT_TRUE(
+        machine_
+            ->SetBounds(
+                {.x = 10, .y = 20, .width = 640, .height = 360, .z_order = 2})
+            .ok());
+  });
+  LoadUrl();
+  ASSERT_NE(Fake(), nullptr);
+  ASSERT_EQ(Fake()->Bounds().size(), 1U);
+  EXPECT_EQ(Fake()->Bounds().back().width, 640);
+  Do([this] {
+    EXPECT_TRUE(
+        machine_
+            ->SetBounds({.x = 0, .y = 0, .width = 0, .height = 0, .z_order = 0})
+            .ok());
+  });
+  ASSERT_EQ(Fake()->Bounds().size(), 2U);
+  EXPECT_EQ(Fake()->Bounds().back().width, 0);
+}
+
+TEST_F(UrlMachineTest, NegativeBoundsAreRejected) {
+  Create();
+  Do([this] {
+    EXPECT_EQ(machine_
+                  ->SetBounds(
+                      {.x = 0, .y = 0, .width = -1, .height = 10, .z_order = 0})
+                  .code(),
+              absl::StatusCode::kInvalidArgument);
+  });
+}
+
+TEST_F(UrlMachineTest, ALoadedRangeThatCoversTheMediaEndsLoadingWithSuspend) {
+  auto media = Vod();
+  media.buffer_ahead = penumbra::TimeDelta::FromSeconds(20);
+  port_.UrlPlayers().Serve(std::string(kUrl), media);
+  Create();
+  LoadUrl();
+  Advance();
+  const Names names = Pull();
+  const auto progress = std::ranges::find(names, "progress");
+  const auto suspend = std::ranges::find(names, "suspend");
+  ASSERT_NE(progress, names.end());
+  ASSERT_NE(suspend, names.end());
+  EXPECT_LT(progress, suspend);
+  EXPECT_EQ(machine_->GetNetworkState(), player::NetworkState::kIdle);
+  env_.FastForwardBy(absl::Seconds(30));
+  const Names later = Pull();
+  EXPECT_EQ(std::ranges::find(later, "stalled"), later.end());
+}
+
+TEST_F(UrlMachineTest, ALoadedRangeThatStopsGrowingSuspendsAndResumesOnGrowth) {
+  ToReady();
+  EXPECT_EQ(machine_->GetNetworkState(), player::NetworkState::kLoading);
+  env_.FastForwardBy(absl::Seconds(30));
+  const Names names = Pull();
+  EXPECT_EQ(std::ranges::count(names, "suspend"), 1);
+  EXPECT_EQ(machine_->GetNetworkState(), player::NetworkState::kIdle);
+  Play();
+  Advance(1000);
+  EXPECT_EQ(machine_->GetNetworkState(), player::NetworkState::kLoading);
 }
 
 }

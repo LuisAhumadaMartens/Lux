@@ -60,7 +60,33 @@ to English.
   `volume(steps:)`. Their value is the machine's `value_text`.
 - New announcements post an `AccessibilityNotification.Announcement`, assertive ones at high priority.
 - The layout direction follows `modes.rtl`.
-- tvOS has no drag gesture, so the seek bar there is operated through the focus engine and remote, which #211 adds.
+- tvOS has no drag gesture, so the seek bar there is operated through the focus engine and the Siri Remote, described under [tvOS focus and the Siri Remote](#tvos-focus-and-the-siri-remote).
+
+## tvOS focus and the Siri Remote
+
+`LuxRemoteController` turns remote events into intents for the machine, so the focus order and the Back behaviour stay
+in the headless UI and match the D-pad model on Google TV.
+
+- Every visible, enabled and focusable control is `focusable`. The control bar is a `focusSection()`, and a
+  `@FocusState` mirrors `focus.target` in both directions: the machine's choice moves the system focus, and a focus
+  change from the focus engine is sent back as `focus(controlID:)`. Controls that are hidden or disabled never take
+  focus.
+- When the overlay appears with nothing focused, `focusChrome` puts focus on the machine's default control, which is
+  play/pause.
+- While the overlay is hidden, a full-screen remote surface takes the input so that any press or move shows the
+  overlay.
+- `onPlayPauseCommand` toggles playback. A pending seek preview is committed first.
+- `onExitCommand` maps to `back`. The machine closes an open menu first, then hides the overlay, and the next press
+  produces the `backToApp` effect that returns control to the host. A pending seek preview is cancelled before any of
+  that.
+- Left and right on the focused scrubber step the position by `ui.tv.seek_step_ms` (default 10 s, 1 s to 60 s). The
+  steps accumulate from the previewed position, so holding the button repeats the step. The preview is shown through
+  the machine's scrub state (`scrubBegin`, `scrubMove`), and the seek commits 700 ms
+  after the last press, or when select or play/pause is pressed. Back cancels it.
+- Up and down on the scrubber commit a pending preview and move focus.
+
+The commit delay and the scheduler are injectable, so the tests drive them without sleeping. The tests run on iOS
+simulators against the real machine, and the `#if os(tvOS)` modifiers are compiled for the tvOS simulator SDK.
 
 ## Packaging
 
@@ -75,6 +101,7 @@ The simulator workflow runs the `LuxConsumer-Package` scheme because the package
 - Fullscreen and rotation hand-over with `UIWindowScene.requestGeometryUpdate(_:errorHandler:)`, and the layering
   slots that #214 needs.
 - Captions at the location D-15 chooses, with `MACaptionAppearance`.
-- tvOS focus and Siri Remote handling (#211) and iPad multitasking behaviour.
+- iPad multitasking behaviour.
+- The `XCUIRemote` pass and the manual Siri Remote checklist from #211: the tvOS simulator runtime is not on the development Mac and the hosted runners need an app target first.
 - Reference snapshots per device, and an XCUITest pass with `performAccessibilityAudit()`; both need an app target.
 - DocC coverage and an API baseline for the `LuxPlayerUI` module.

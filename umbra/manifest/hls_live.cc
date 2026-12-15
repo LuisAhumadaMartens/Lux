@@ -35,6 +35,7 @@
 #include "umbra/manifest/segment.h"
 #include "umbra/manifest/segment_index.h"
 #include "umbra/source/cmcd.h"
+#include "umbra/source/url.h"
 
 namespace umbra::manifest {
 namespace {
@@ -42,6 +43,11 @@ namespace {
 constexpr absl::Duration kRenditionReportMaxAge = absl::Seconds(10);
 
 using penumbra::TimeDelta;
+
+std::string CanonicalUri(const std::string& uri) {
+  const auto resolved = source::ResolveReference(uri, uri);
+  return resolved.ok() ? resolved->ToString() : uri;
+}
 
 absl::Duration ToAbslDuration(TimeDelta duration) {
   return absl::Microseconds(duration.InMicroseconds());
@@ -1028,18 +1034,19 @@ class HlsMediaPlaylistRefresher::Impl final
                : std::next(it);
     }
     for (const HlsRenditionReport& report : reports) {
+      const std::string key = CanonicalUri(report.uri);
       if (!blocking || !report.last_msn.has_value()) {
-        reports_.erase(report.uri);
+        reports_.erase(key);
         continue;
       }
-      reports_[report.uri] = {.last_msn = *report.last_msn,
-                              .last_part = report.last_part,
-                              .received_at = now};
+      reports_[key] = {.last_msn = *report.last_msn,
+                       .last_part = report.last_part,
+                       .received_at = now};
     }
   }
 
   void SeedFromRenditionReport(Job& job) {
-    const auto found = reports_.find(job.uri);
+    const auto found = reports_.find(CanonicalUri(job.uri));
     if (found == reports_.end()) {
       return;
     }

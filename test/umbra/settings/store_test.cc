@@ -1,5 +1,6 @@
 #include "umbra/settings/store.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -106,6 +107,23 @@ TEST_F(StoreTest, EachLayerOverridesLowerOnesAndResetRestoresTheLowerValue) {
   EXPECT_EQ(store_.Get(key), 5);
   store_.Reset(Layer::kPortDefault, key);
   EXPECT_EQ(store_.Get(key), 3);
+}
+
+TEST_F(StoreTest, OverriddenIndicesListSettingsSetAboveThePortDefaults) {
+  EXPECT_TRUE(store_.OverriddenIndices().empty());
+  ASSERT_TRUE(
+      store_.Set(Layer::kPortDefault, kNetworkRetryMaxAttempts, 5).ok());
+  EXPECT_TRUE(store_.OverriddenIndices().empty());
+  ASSERT_TRUE(store_.Set(Layer::kUser, kNetworkRetryMaxAttempts, 6).ok());
+  ASSERT_TRUE(store_.Set(Layer::kSource, kQoeSnapshotIntervalMs, 500).ok());
+  EXPECT_EQ(store_.OverriddenIndices(),
+            (std::vector<std::size_t>{kNetworkRetryMaxAttempts.Index(),
+                                      kQoeSnapshotIntervalMs.Index()}));
+  store_.SetUserLocked(kNetworkRetryMaxAttempts, true);
+  EXPECT_EQ(store_.OverriddenIndices(),
+            (std::vector<std::size_t>{kQoeSnapshotIntervalMs.Index()}));
+  store_.Reset(Layer::kSource, kQoeSnapshotIntervalMs);
+  EXPECT_TRUE(store_.OverriddenIndices().empty());
 }
 
 TEST_F(StoreTest, HigherLayersWinRegardlessOfWriteOrder) {
