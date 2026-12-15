@@ -63,6 +63,12 @@ def main():
                and values["average_stalled_time_percentage"] == "0.000",
                "a clean run reported failures or stalls", result)
 
+        expect(values["seek_count"] == "1"
+               and 0.0 <= float(values["average_seek_latency_ms"]) < 5000.0
+               and float(values["max_seek_latency_ms"])
+               >= float(values["average_seek_latency_ms"]),
+               "the seek latency was not reported", result)
+
         backwards = write(directory, "backwards.json", """{"schema":1,"steps":[
   {"do":"play"},
   {"after":{"position_us":1000000},"do":"seek","target_us":100000}
@@ -82,6 +88,8 @@ def main():
         expect(0.5 <= float(values["timeupdate_last_seconds"])
                < float(values["duration_seconds"]) - 0.2,
                "quit did not end playback early", result)
+        expect("seek_count" not in values,
+               "a run without a seek reported a seek latency", result)
 
         unknown = write(directory, "unknown.json", """{"schema":1,"steps":[
   {"do":"play"},
