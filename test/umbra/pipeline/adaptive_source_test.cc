@@ -3362,7 +3362,10 @@ struct SampleAesPlayback {
   std::shared_ptr<RecordingSink> sink;
 };
 
-SampleAesPlayback PlaySampleAesHls(bool ciphers) {
+SampleAesPlayback PlaySampleAesHls(bool ciphers,
+                                   const std::string& segment = "part0.ts",
+                                   std::vector<std::uint8_t> body = {},
+                                   uint32_t track_id = 1) {
   base::TestTaskEnvironment environment;
   AdaptiveSourceConfig config = MakeConfig(environment);
   manifest::HlsParserOptions options;
@@ -3371,7 +3374,8 @@ SampleAesPlayback PlaySampleAesHls(bool ciphers) {
       "#EXTM3U\n#EXT-X-VERSION:5\n#EXT-X-TARGETDURATION:2\n"
       "#EXT-X-MEDIA-SEQUENCE:7\n"
       "#EXT-X-KEY:METHOD=SAMPLE-AES,URI=\"media.key\"\n"
-      "#EXTINF:2,\npart0.ts\n#EXT-X-ENDLIST\n",
+      "#EXTINF:2,\n" +
+          segment + "\n#EXT-X-ENDLIST\n",
       options);
   EXPECT_TRUE(parsed.ok()) << parsed.status();
   config.presentation =
@@ -3379,8 +3383,9 @@ SampleAesPlayback PlaySampleAesHls(bool ciphers) {
   auto transport = std::make_shared<SegmentBodyTransport>();
   transport->bodies["https://cdn.example/media.key"] =
       std::vector<std::uint8_t>(16, 0x5a);
-  transport->bodies["https://cdn.example/part0.ts"] =
-      MarkSampleAes(ReadFixture("h264_aac.ts"));
+  transport->bodies["https://cdn.example/" + segment] =
+      body.empty() ? MarkSampleAes(ReadFixture("h264_aac.ts"))
+                   : std::move(body);
   config.transport = transport;
   SampleAesPlayback played{
       .crypto = std::make_shared<RecordingCryptoProvider>(),
@@ -3399,8 +3404,8 @@ SampleAesPlayback PlaySampleAesHls(bool ciphers) {
   for (int round = 0; round < 8; ++round) {
     transport->Pump();
     environment.RunUntilIdle();
-    runner->PostTask([&source] {
-      source->RequestSamples(1, 1, std::numeric_limits<size_t>::max());
+    runner->PostTask([&source, track_id] {
+      source->RequestSamples(1, track_id, std::numeric_limits<size_t>::max());
     });
     environment.RunUntilIdle();
   }
@@ -3425,6 +3430,30 @@ TEST(AdaptiveSourceTest, HlsSampleAesFailsWithoutACipher) {
   EXPECT_TRUE(played.sink->samples.empty());
   EXPECT_TRUE(played.sink->error.has_value());
   EXPECT_FALSE(played.crypto->cipher_keys.empty());
+}
+
+TEST(AdaptiveSourceTest, HlsSampleAesPackedAudioIsDecryptedPerFrame) {
+  std::vector<std::uint8_t> body = PackedTimestampTag(900000);
+  for (int frame = 0; frame < 3; ++frame) {
+    Append(body, Ac3Frame());
+  }
+  const SampleAesPlayback played =
+      PlaySampleAesHls(true, "audio0.ac3", std::move(body), 2);
+  EXPECT_TRUE(played.sink->opened);
+  EXPECT_FALSE(played.sink->error.has_value());
+  EXPECT_EQ(played.sink->samples.size(), 3U);
+  ASSERT_FALSE(played.crypto->cipher_keys.empty());
+  EXPECT_EQ(played.crypto->cbc_blocks, 3U * ((320 - 16) / 16));
+}
+
+TEST(AdaptiveSourceTest, HlsSampleAesPackedMp3IsUnsupported) {
+  std::vector<std::uint8_t> body = PackedTimestampTag(900000);
+  Append(body, Mp3Frame());
+  const SampleAesPlayback played =
+      PlaySampleAesHls(true, "audio0.mp3", std::move(body), 2);
+  EXPECT_TRUE(played.sink->samples.empty());
+  EXPECT_TRUE(played.sink->error.has_value());
+  EXPECT_TRUE(played.crypto->cipher_keys.empty());
 }
 
 TEST(AdaptiveSourceTest, HlsAes128SegmentsUseTheConfiguredCryptoProvider) {

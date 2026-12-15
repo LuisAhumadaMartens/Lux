@@ -737,9 +737,25 @@ absl::StatusOr<StepResult> PackedAudioDemuxer::StepAudioFrame() {
   return *stepped;
 }
 
+void PackedAudioDemuxer::SetFrameDecryptor(FrameDecryptor decryptor) {
+  frame_decryptor_ = std::move(decryptor);
+}
+
 absl::StatusOr<StepResult> PackedAudioDemuxer::ProcessFrame(
     FrameHeader& header, uint64_t frame_offset,
-    const penumbra::SharedBytes& frame) {
+    const penumbra::SharedBytes& encrypted) {
+  penumbra::SharedBytes frame = encrypted;
+  if (frame_decryptor_) {
+    absl::StatusOr<std::vector<uint8_t>> clear =
+        frame_decryptor_(encrypted.span());
+    if (!clear.ok()) {
+      return clear.status();
+    }
+    if (clear->size() != encrypted.size()) {
+      return Corrupt("a decrypted packed audio frame changed size");
+    }
+    frame = penumbra::SharedBytes::Adopt(*std::move(clear));
+  }
   const absl::StatusOr<std::optional<penumbra::StreamInfo>> parsed_info =
       ParseFrameInfo(frame, header);
   if (!parsed_info.ok()) {
