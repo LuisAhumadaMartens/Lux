@@ -3284,6 +3284,219 @@ TEST_F(MachineTest, TransientPortErrorIsOnlyTelemetry) {
   EXPECT_EQ(machine_->GetState(), S::kPlaying);
 }
 
+class RefusedStartTest : public MachineTest {
+ protected:
+  void Refuse() {
+    Do([this] {
+      ASSERT_TRUE(
+          Fake()
+              ->ReportError(
+                  {.status = absl::PermissionDeniedError("needs a gesture"),
+                   .category = penumbra::PortErrorCategory::kPlatform,
+                   .recovery = penumbra::RecoveryHint::kTransient})
+              .ok());
+    });
+  }
+
+  void ToReadyOnARefusingPort() {
+    port_.SetMayRefuseStart(true);
+    ToReady();
+  }
+};
+
+TEST_F(RefusedStartTest, ARefusedStartPausesAndRejectsThePlay) {
+  ToReadyOnARefusingPort();
+  StartPlayback();
+  EXPECT_EQ(Pull(), (Names{"play", "playing"}));
+  EXPECT_TRUE(play_results_.empty());
+  EXPECT_EQ(Fake()->Rates(), (std::vector<double>{0.0, 1.0}));
+  Refuse();
+  EXPECT_EQ(Pull(), (Names{"timeupdate", "pause", "play:not-allowed"}));
+  EXPECT_TRUE(PulledEvent("pause").state.paused);
+  EXPECT_EQ(play_results_,
+            (std::vector<PlayResultCode>{PlayResultCode::kNotAllowed}));
+  EXPECT_TRUE(machine_->IsPaused());
+  EXPECT_FALSE(machine_->GetError().has_value());
+  EXPECT_EQ(machine_->GetState(), S::kPaused);
+  EXPECT_EQ(Fake()->Rates(), (std::vector<double>{0.0, 1.0, 0.0}));
+}
+
+TEST_F(RefusedStartTest, APlayAfterARefusalStartsAgainAndResolves) {
+  ToReadyOnARefusingPort();
+  StartPlayback();
+  Refuse();
+  Pull();
+  play_results_.clear();
+  StartPlayback();
+  EXPECT_EQ(Pull(), (Names{"play", "playing"}));
+  EXPECT_EQ(Fake()->Rates(), (std::vector<double>{0.0, 1.0, 0.0, 1.0}));
+  PortState(PlayerState::kPresenting);
+  EXPECT_EQ(Pull(), (Names{"play:ok"}));
+  EXPECT_EQ(play_results_, (std::vector<PlayResultCode>{PlayResultCode::kOk}));
+  EXPECT_FALSE(machine_->IsPaused());
+  EXPECT_EQ(machine_->GetState(), S::kPlaying);
+}
+
+TEST_F(RefusedStartTest, EveryPendingPlayIsRejectedByOneRefusal) {
+  ToReadyOnARefusingPort();
+  StartPlayback();
+  StartPlayback();
+  EXPECT_EQ(Pull(), (Names{"play", "playing"}));
+  Refuse();
+  EXPECT_EQ(Pull(), (Names{"timeupdate", "pause", "play:not-allowed",
+                           "play:not-allowed"}));
+}
+
+TEST_F(RefusedStartTest, APlayBeforeDataWaitsForThePortToPresent) {
+  port_.SetMayRefuseStart(true);
+  Create();
+  Load();
+  Open();
+  StartPlayback();
+  Pull();
+  Preroll();
+  EXPECT_EQ(Pull(),
+            (Names{"loadeddata", "canplay", "playing", "canplaythrough"}));
+  EXPECT_TRUE(play_results_.empty());
+  PortState(PlayerState::kPresenting);
+  EXPECT_EQ(Pull(), (Names{"play:ok"}));
+}
+
+TEST_F(RefusedStartTest, APlayBeforeDataIsRejectedWhenTheStartIsRefused) {
+  port_.SetMayRefuseStart(true);
+  Create();
+  Load();
+  Open();
+  StartPlayback();
+  Pull();
+  Preroll();
+  Pull();
+  Refuse();
+  EXPECT_EQ(Pull(), (Names{"timeupdate", "pause", "play:not-allowed"}));
+  EXPECT_TRUE(machine_->IsPaused());
+}
+
+TEST_F(RefusedStartTest, APlayWhileThePortPresentsResolvesAtOnce) {
+  ToReadyOnARefusingPort();
+  StartPlayback();
+  PortState(PlayerState::kPresenting);
+  EXPECT_EQ(Pull(), (Names{"play", "playing", "play:ok"}));
+  StartPlayback();
+  EXPECT_EQ(Pull(), (Names{"play:ok"}));
+}
+
+TEST_F(RefusedStartTest, EveryStartFromZeroIsConfirmedAgain) {
+  ToReadyOnARefusingPort();
+  StartPlayback();
+  PortState(PlayerState::kPresenting);
+  Pause();
+  PortState(PlayerState::kReady);
+  Pull();
+  play_results_.clear();
+  StartPlayback();
+  EXPECT_EQ(Pull(), (Names{"play", "playing"}));
+  EXPECT_TRUE(play_results_.empty());
+  Refuse();
+  EXPECT_EQ(Pull(), (Names{"timeupdate", "pause", "play:not-allowed"}));
+}
+
+TEST_F(RefusedStartTest, APauseBeforeThePortAnswersAbortsAndIgnoresTheRefusal) {
+  ToReadyOnARefusingPort();
+  StartPlayback();
+  Pull();
+  Pause();
+  EXPECT_EQ(Pull(), (Names{"timeupdate", "pause", "play:abort"}));
+  Refuse();
+  EXPECT_TRUE(Pull().empty());
+  PortState(PlayerState::kPresenting);
+  EXPECT_TRUE(Pull().empty());
+  EXPECT_EQ(play_results_,
+            (std::vector<PlayResultCode>{PlayResultCode::kAbort}));
+}
+
+TEST_F(RefusedStartTest, ReachingTheEndConfirmsTheStart) {
+  ToReadyOnARefusingPort();
+  StartPlayback();
+  Pull();
+  PortState(PlayerState::kEndOfStream);
+  EXPECT_EQ(Pull(), (Names{"play:ok", "timeupdate", "pause", "ended"}));
+  EXPECT_EQ(play_results_, (std::vector<PlayResultCode>{PlayResultCode::kOk}));
+}
+
+TEST_F(RefusedStartTest, ARefusedAutoplayPausesWithoutACompletion) {
+  port_.SetMayRefuseStart(true);
+  Create();
+  Do([this] { machine_->SetAutoplay(true); });
+  Load();
+  Open();
+  Preroll();
+  Pull();
+  EXPECT_FALSE(machine_->IsPaused());
+  Refuse();
+  EXPECT_EQ(Pull(), (Names{"timeupdate", "pause"}));
+  EXPECT_TRUE(machine_->IsPaused());
+  Feed(1);
+  EXPECT_TRUE(machine_->IsPaused());
+}
+
+TEST_F(RefusedStartTest, ARecreatedPortConfirmsItsOwnStart) {
+  ToReadyOnARefusingPort();
+  StartPlayback();
+  PortState(PlayerState::kPresenting);
+  Pull();
+  Do([this] {
+    ASSERT_TRUE(
+        Fake()
+            ->ReportError({.status = absl::UnavailableError("lost"),
+                           .category = penumbra::PortErrorCategory::kPlatform,
+                           .recovery = penumbra::RecoveryHint::kRecreate})
+            .ok());
+  });
+  Pull();
+  play_results_.clear();
+  StartPlayback();
+  Pull();
+  EXPECT_TRUE(play_results_.empty());
+  Preroll();
+  Pull();
+  EXPECT_TRUE(play_results_.empty());
+  PortState(PlayerState::kPresenting);
+  Pull();
+  EXPECT_EQ(play_results_, (std::vector<PlayResultCode>{PlayResultCode::kOk}));
+}
+
+TEST_F(RefusedStartTest, ARefusalAfterAResolvedPlayStillPauses) {
+  ToPlaying();
+  Refuse();
+  EXPECT_EQ(Pull(), (Names{"timeupdate", "pause"}));
+  EXPECT_TRUE(machine_->IsPaused());
+  EXPECT_FALSE(machine_->GetError().has_value());
+}
+
+TEST_F(RefusedStartTest, ARefusalWhilePausedIsIgnored) {
+  ToReadyOnARefusingPort();
+  Refuse();
+  EXPECT_TRUE(Pull().empty());
+  EXPECT_EQ(machine_->GetState(), S::kReady);
+}
+
+TEST_F(RefusedStartTest, OtherTransientPermissionErrorsStayTelemetry) {
+  ToReadyOnARefusingPort();
+  StartPlayback();
+  PortState(PlayerState::kPresenting);
+  Pull();
+  Do([this] {
+    ASSERT_TRUE(
+        Fake()
+            ->ReportError({.status = absl::PermissionDeniedError("output"),
+                           .category = penumbra::PortErrorCategory::kOutput,
+                           .recovery = penumbra::RecoveryHint::kTransient})
+            .ok());
+  });
+  EXPECT_TRUE(Pull().empty());
+  EXPECT_FALSE(machine_->IsPaused());
+}
+
 void ReportRecreate(penumbra::test::FakePlayer* player) {
   ASSERT_TRUE(
       player

@@ -368,6 +368,10 @@ class AudioOutput final : public AudioOutputDriver {
       NotifyState(
           AudioOutputState::kNotAllowed,
           "the browser did not allow audio to start without a user gesture");
+      return;
+    }
+    if (state_ == AudioOutputState::kNotAllowed) {
+      state_ = AudioOutputState::kSuspended;
     }
   }
 
