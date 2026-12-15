@@ -167,6 +167,32 @@ locally with `cmake --workflow --preset asan` or `--preset tsan`. Every suppress
 Benchmarks use Google Benchmark and register as tests labelled `benchmark`, so a regression in a measured overhead
 fails the suite. Do not invent thresholds: a budget needs a measured baseline ([ADR-0021](adr/0021-testing-strategy.md)).
 
+The disabled-tracing and enabled-tracing overheads have a report script. See
+[observability](architecture/observability.md#overhead-report).
+
+### Microbenchmarks
+
+Each hot parser and lookup path has a microbenchmark that runs as a short smoke test in the `benchmark` label and
+as a full run when you need numbers. They generate their input in the benchmark, so no fixture files are needed.
+
+| Area | Target | Measures |
+| --- | --- | --- |
+| HLS playlists | `hls_parser_benchmark` | Media playlist parsing by segment count |
+| DASH manifests | `dash_mpd_parser_benchmark` | Timeline manifests by segment count and by representation count |
+| ISOBMFF | `demux_benchmark` | Progressive and fragmented MP4 demuxing |
+| MPEG-TS | `demux_benchmark` | Transport stream demuxing with video and audio |
+| WebVTT and TTML | `text_parser_benchmark` | Cue parsing by cue count |
+| ABR | `abr_policy_benchmark` | One rendition decision by ladder size |
+| Settings | `settings_lookup_benchmark` | Typed lookup, string assignment and snapshot cost |
+
+To collect JSON results, build a release configuration and pass Google Benchmark's own flags:
+
+```sh
+build/release/test/umbra/demux/demux_benchmark --benchmark_format=json --benchmark_out=demux.json
+```
+
+Timings from a debug build are only useful for finding gross regressions. Colour conversion has no microbenchmark yet.
+
 ## Deterministic time
 
 Components read time through an injected `TickClock`, never the system clock. Tests use `FakeTickClock` and
