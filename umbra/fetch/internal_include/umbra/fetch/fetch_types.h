@@ -113,6 +113,7 @@ struct InitSegmentData {
 struct SampleAesKey {
   penumbra::SharedBytes key;
   std::vector<uint8_t> iv;
+  manifest::KeyMethod method = manifest::KeyMethod::kSampleAes;
 };
 
 struct MediaSegmentData {

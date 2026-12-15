@@ -286,6 +286,12 @@ lux_add_fuzz_target(
   LIBRARIES umbra::manifest)
 
 lux_add_fuzz_target(
+  NAME hls_sample_aes_fuzzer
+  SOURCES hls_sample_aes_fuzzer/hls_sample_aes_fuzzer.cc
+  CORPUS hls_sample_aes_fuzzer/corpus
+  LIBRARIES umbra::drm_license)
+
+lux_add_fuzz_target(
   NAME hls_delta_playlist_fuzzer
   SOURCES hls_delta_playlist_fuzzer/hls_delta_playlist_fuzzer.cc
   CORPUS hls_delta_playlist_fuzzer/corpus

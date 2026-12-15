@@ -59,6 +59,7 @@ libFuzzer executable that CI runs with a fixed budget on every C++ pull request.
 | `hls_variable_substitution_fuzzer` | HLS query parameter, imported and local variable substitution |
 | `hls_packed_audio_id3_fuzzer` | Packed MPEG audio framing and ID3 metadata emitted by HLS audio playlists |
 | `hls_aes128_decrypt_fuzzer` | HLS AES-128 key declarations, IV parsing and encrypted playlist metadata |
+| `hls_sample_aes_fuzzer` | [HLS SAMPLE-AES](../../docs/architecture/clear-key.md#hls-sample-aes-elementary-streams) decryption of H.264 NAL units, AAC ADTS frames, AC-3 syncframes and Enhanced AC-3 access units, with arbitrary IV lengths |
 | `hls_playlist_update_fuzzer` | HLS playlist refresh and live-window segment merging |
 | `hls_delta_playlist_fuzzer` | LL-HLS delta playlist merging and blocking-reload request state |
 | `scenario_fuzzer` | The `lux-cli --scenario` JSON reader and step validator ([scenario](../../docs/architecture/playback-evidence.md#scenario)): arbitrary bytes give either steps or an error message, never both, and never a crash |
