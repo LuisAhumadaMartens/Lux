@@ -308,6 +308,11 @@
       "type": "boolean",
       "url": "reference/settings/dash/#dash.ll.chunked_append"
     },
+    "dash.ll.enabled": {
+      "default": true,
+      "type": "boolean",
+      "url": "reference/settings/dash/#dash.ll.enabled"
+    },
     "dash.ll.use_service_description": {
       "default": true,
       "type": "boolean",
