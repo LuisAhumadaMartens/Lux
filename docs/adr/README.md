@@ -67,5 +67,6 @@ Settled decisions. Open questions live in
 | [0059](0059-justify-each-dependency-against-an-internal-implementation.md) | Justify each dependency against an internal implementation, or as actively and continuously improved | Accepted |
 | [0060](0060-publish-one-live-timeline-from-the-source-and-decide-live-state-in-the-state-machine.md) | Publish one live timeline from the source and decide live state in the state machine | Accepted |
 | [0061](0061-commit-one-output-mode-per-load-and-filter-every-rendition-against-it.md) | Commit one output mode per load and filter every rendition against it | Accepted |
+| [0062](0062-deliver-ll-hls-parts-as-chunks-of-their-parent-segment.md) | Deliver LL-HLS parts as chunks of their parent segment | Accepted |
 
 New ADRs start from [0000-template.md](0000-template.md).

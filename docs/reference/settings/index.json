@@ -568,6 +568,11 @@
       "type": "boolean",
       "url": "reference/settings/hls/#hls.ll.enabled"
     },
+    "hls.ll.preload_hints": {
+      "default": true,
+      "type": "boolean",
+      "url": "reference/settings/hls/#hls.ll.preload_hints"
+    },
     "hls.ll.use_rendition_reports": {
       "default": true,
       "type": "boolean",

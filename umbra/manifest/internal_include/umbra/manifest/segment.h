@@ -82,6 +82,24 @@ struct Segment {
   friend bool operator==(const Segment&, const Segment&) = default;
 };
 
+struct HlsPreloadHint {
+  std::string type;
+  std::string uri;
+  std::optional<std::int64_t> byte_range_start;
+  std::optional<std::int64_t> byte_range_length;
+
+  friend bool operator==(const HlsPreloadHint&,
+                         const HlsPreloadHint&) = default;
+};
+
+struct HlsOpenSegment {
+  Segment segment;
+  std::optional<HlsPreloadHint> part_hint;
+
+  friend bool operator==(const HlsOpenSegment&,
+                         const HlsOpenSegment&) = default;
+};
+
 }
 
 #endif

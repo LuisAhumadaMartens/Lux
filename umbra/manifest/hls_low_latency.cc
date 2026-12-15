@@ -8,6 +8,7 @@
 #include <string>
 #include <utility>
 
+#include "penumbra/interface/http_transport.h"
 #include "penumbra/interface/media_time.h"
 #include "umbra/manifest/presentation.h"
 #include "umbra/manifest/segment.h"
@@ -106,6 +107,12 @@ HlsLowLatencyDecision DecideHlsLowLatency(const Presentation& presentation,
     return Regular(
         "the server profile needs CAN-BLOCK-RELOAD=YES to play within two "
         "target durations of the live edge");
+  }
+  if (hls->playlist_protocol == penumbra::HttpProtocol::kHttp1_0 ||
+      hls->playlist_protocol == penumbra::HttpProtocol::kHttp1_1) {
+    return Regular(
+        "the server profile needs HTTP/2 or HTTP/3 to play within two target "
+        "durations of the live edge");
   }
   if (!HasProgramDateTime(presentation)) {
     return Regular(

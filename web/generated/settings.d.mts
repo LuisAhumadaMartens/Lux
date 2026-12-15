@@ -94,6 +94,7 @@ export interface LuxSettingValues {
   "hls.ll.blocking_reload_timeout_factor": number;
   "hls.ll.delta_updates": boolean;
   "hls.ll.enabled": boolean;
+  "hls.ll.preload_hints": boolean;
   "hls.ll.use_rendition_reports": boolean;
   "hls.parser.strict": boolean;
   "live.behind_window.recovery": "seek_to_window_start" | "seek_to_live" | "error";

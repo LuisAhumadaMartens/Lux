@@ -15,6 +15,7 @@
 
 #include "absl/time/time.h"
 #include "penumbra/interface/encryption_info.h"
+#include "penumbra/interface/http_transport.h"
 #include "penumbra/interface/media_time.h"
 #include "penumbra/interface/rational.h"
 #include "penumbra/interface/stream_info.h"
@@ -177,16 +178,6 @@ struct HlsContentSteering {
                          const HlsContentSteering&) = default;
 };
 
-struct HlsPreloadHint {
-  std::string type;
-  std::string uri;
-  std::optional<std::int64_t> byte_range_start;
-  std::optional<std::int64_t> byte_range_length;
-
-  friend bool operator==(const HlsPreloadHint&,
-                         const HlsPreloadHint&) = default;
-};
-
 struct HlsRenditionReport {
   std::string uri;
   std::optional<std::int64_t> last_msn;
@@ -230,6 +221,7 @@ struct HlsPresentationExtension {
   std::int64_t skipped_segments = 0;
   bool can_block_reload = false;
   bool can_skip_date_ranges = false;
+  penumbra::HttpProtocol playlist_protocol = penumbra::HttpProtocol::kUnknown;
   std::vector<HlsInterstitialPreload> interstitial_preloads;
 
   friend bool operator==(const HlsPresentationExtension&,
@@ -470,6 +462,7 @@ struct LiveInfo {
   std::optional<absl::Time> publish_time;
   penumbra::MediaTime window_start;
   penumbra::MediaTime window_end;
+  std::optional<penumbra::MediaTime> partial_window_end;
   std::optional<penumbra::TimeDelta> time_shift_depth;
   std::optional<penumbra::TimeDelta> suggested_presentation_delay;
   std::optional<penumbra::TimeDelta> hold_back;

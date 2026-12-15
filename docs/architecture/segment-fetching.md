@@ -375,6 +375,45 @@ forwards `period_start` with the first application of a selection and not with l
 `period_end` and `period_closed` into alternative renditions. `RedundancyProvider::SourcesFor` receives the stream kind so
 that audio and video can belong to different periods.
 
+## LL-HLS partial segments
+
+[ADR-0062](../adr/0062-deliver-ll-hls-parts-as-chunks-of-their-parent-segment.md) decides how parts are fetched. A
+media playlist's index carries the segment its packager is still writing as `SegmentIndex::OpenSegment()`: the parts
+listed so far and the `TYPE=PART` preload hint. It is not an entry of the index, so `End()` and the lookups still
+describe complete segments.
+
+A loader fetches parts only for a dynamic stream whose sink returns true from `SupportsPartialSegments`. The adaptive
+source does so while an HLS presentation plays at low latency. The loader then keeps a part cursor, the parent's
+sequence number and the next part, and plans as follows:
+
+| Position of the stream | What is requested |
+|---|---|
+| At the start of a complete segment | The whole segment |
+| Inside a complete segment that lists parts | Its parts from the latest `INDEPENDENT=YES` part at or before the position; the whole segment when there is none |
+| In or at the open segment | Its parts, from the latest independent part at or before the position, or from the first |
+| Past every listed part of the open segment | The hinted part, when `hls.ll.preload_hints` is on |
+
+A `GAP=YES` part is stepped over and never requested. When a reload completes the open segment, the cursor continues
+with the parts that remain and then moves on.
+
+Each part is one media item with the parent's sequence number, key and initialisation section, so retries, byte
+ranges and AES-128 decryption work as for a segment. Delivery differs: the bytes of every part go to
+`SegmentSink::OnMediaChunk` under the parent's descriptor, at an offset that runs across the parent's parts.
+`OnMediaSegmentEnd` follows when the playlist has completed the parent and its last part has been delivered, or when
+the stream has moved to another track. The descriptor starts at the first part delivered, and all chunks of one
+parent carry the generation of its first chunk.
+
+A hinted request is provisional:
+
+- it takes no media time until a playlist lists a part with its URI and range start, and that part is then not
+  requested again;
+- without `BYTERANGE-LENGTH` it is an open-ended range request, and it also covers the later parts of the same
+  resource that lie inside what it returns;
+- if it fails, the stream does not fail. The loader waits for the playlist to list the part, requests it normally
+  and does not repeat the hint;
+- if the playlist contradicts or withdraws it, the request is cancelled. When its bytes already reached the sink,
+  the loader abandons the parent and starts again from the end of what it delivered.
+
 ## Hand-off to the demuxer
 
 `SegmentSink` is the narrow interface. `OnInitSegment` and `OnMediaSegment` carry the track id, the generation, the

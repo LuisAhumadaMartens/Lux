@@ -2093,6 +2093,26 @@ export const settingsPanelDescriptors = [
     "replacement": ""
   },
   {
+    "key": "hls.ll.preload_hints",
+    "group": "hls",
+    "kind": "boolean",
+    "control": "switch",
+    "default": true,
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [],
+    "description": "Requests the partial segment named by EXT-X-PRELOAD-HINT before the playlist lists it, so its bytes arrive as the server produces them. When false, the player requests a partial segment only after a playlist lists it. Applies only while a low-latency HLS playlist plays at low latency. The default is true.",
+    "apply": "next_load",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": ""
+  },
+  {
     "key": "hls.ll.use_rendition_reports",
     "group": "hls",
     "kind": "boolean",

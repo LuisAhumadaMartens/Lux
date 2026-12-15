@@ -450,7 +450,8 @@ Presentation LivePresentation() {
   auto index = ExplicitSegmentIndex::Create({.segments = std::move(segments),
                                              .first_sequence_number = 1,
                                              .init_sections = {},
-                                             .key_references = {}});
+                                             .key_references = {},
+                                             .open_segment = std::nullopt});
   auto track = std::make_shared<Track>();
   track->id = TrackId("track");
   track->bandwidth_bps = 1'000;

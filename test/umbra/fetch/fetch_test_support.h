@@ -81,9 +81,15 @@ class RecordingSink final : public SegmentSink {
       [[maybe_unused]] const manifest::TrackId& track) const override {
     return stream_media;
   }
+  [[nodiscard]] bool SupportsPartialSegments(
+      [[maybe_unused]] StreamKind kind,
+      [[maybe_unused]] const manifest::TrackId& track) const override {
+    return partial_segments;
+  }
   void OnMediaChunk(const MediaSegmentChunkData& chunk) override {
     media_chunk_sizes.push_back(chunk.bytes.size());
     media_chunk_offsets.push_back(chunk.offset);
+    media_chunk_segments.push_back(chunk.segment);
     inits_before_chunk.push_back(Count(Event::Kind::kInit));
   }
   void OnMediaSegmentEnd(const MediaSegmentEndData& segment) override {
@@ -155,7 +161,9 @@ class RecordingSink final : public SegmentSink {
   std::vector<size_t> media_chunk_sizes;
   std::vector<uint64_t> media_chunk_offsets;
   std::vector<size_t> inits_before_chunk;
+  std::vector<manifest::Segment> media_chunk_segments;
   bool stream_media = false;
+  bool partial_segments = false;
   std::function<void(StreamKind)> on_init_segment;
   std::function<void(StreamKind)> on_index_resolved;
 };

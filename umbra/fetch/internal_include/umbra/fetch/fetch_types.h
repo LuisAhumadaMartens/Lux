@@ -79,6 +79,7 @@ struct FetchConfig {
   absl::Duration connect_timeout = absl::Seconds(10);
   absl::Duration read_timeout = absl::Seconds(20);
   std::optional<CmcdConfig> cmcd;
+  bool hls_preload_hints = true;
 };
 
 [[nodiscard]] absl::Status ValidateFetchConfig(const FetchConfig& config);
@@ -143,6 +144,12 @@ class SegmentSink {
   virtual void OnInitSegment(InitSegmentData init) = 0;
   virtual void OnMediaSegment(MediaSegmentData media) = 0;
   [[nodiscard]] virtual bool SupportsStreamingMedia(
+      StreamKind kind, const manifest::TrackId& track) const {
+    static_cast<void>(kind);
+    static_cast<void>(track);
+    return false;
+  }
+  [[nodiscard]] virtual bool SupportsPartialSegments(
       StreamKind kind, const manifest::TrackId& track) const {
     static_cast<void>(kind);
     static_cast<void>(track);

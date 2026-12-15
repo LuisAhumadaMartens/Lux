@@ -395,6 +395,9 @@ std::shared_ptr<const Presentation> JoinHlsMediaPeriods(
     for (std::size_t i = 0; i < index.size(); ++i) {
       parameters.segments.push_back(index.At(i));
     }
+    const HlsOpenSegment* open = index.OpenSegment();
+    parameters.open_segment =
+        open == nullptr ? std::nullopt : std::optional<HlsOpenSegment>(*open);
   }
   if (first_track == nullptr) {
     return presentation;
