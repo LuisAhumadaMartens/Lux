@@ -302,15 +302,15 @@ constexpr std::string_view kAllowed233 =
     "on\n"
     "off\n";
 
-constexpr std::string_view kAllowed235 =
+constexpr std::string_view kAllowed236 =
     "auto\n"
     "sdr\n";
 
-constexpr std::string_view kAllowed236 =
+constexpr std::string_view kAllowed237 =
     "bt2390\n"
     "clip\n";
 
-constexpr std::array<SettingInfo, 237> kSettings{
+constexpr std::array<SettingInfo, 238> kSettings{
     {
         SettingInfo{
             .name = "abr.bandwidth.min_sample_bytes",
@@ -8161,6 +8161,34 @@ constexpr std::array<SettingInfo, 237> kSettings{
             .default_list = "",
         },
         SettingInfo{
+            .name = "ui.tv.seek_step_ms",
+            .type = ValueType::kDuration,
+            .apply = ApplyMode::kLive,
+            .audience = Audience::kIntegrator,
+            .stability = Stability::kExperimental,
+            .platforms =
+                PlatformSet{
+                    Platform::kGoogleTv,
+                    Platform::kTvos,
+                },
+            .deprecated = false,
+            .explicitly_set = false,
+            .default_is_unset = false,
+            .replacement = "",
+            .auto_policy = "",
+            .min_integer = 1000,
+            .max_integer = 60000,
+            .min_double = 0.0,
+            .max_double = 0.0,
+            .allowed = "",
+            .string_format = "",
+            .default_boolean = false,
+            .default_integer = 10000,
+            .default_double = 0.0,
+            .default_string = "",
+            .default_list = "",
+        },
+        SettingInfo{
             .name = "video.hdr.mode",
             .type = ValueType::kEnum,
             .apply = ApplyMode::kNextLoad,
@@ -8181,7 +8209,7 @@ constexpr std::array<SettingInfo, 237> kSettings{
             .max_integer = 0,
             .min_double = 0.0,
             .max_double = 0.0,
-            .allowed = kAllowed235,
+            .allowed = kAllowed236,
             .string_format = "",
             .default_boolean = false,
             .default_integer = 0,
@@ -8210,7 +8238,7 @@ constexpr std::array<SettingInfo, 237> kSettings{
             .max_integer = 0,
             .min_double = 0.0,
             .max_double = 0.0,
-            .allowed = kAllowed236,
+            .allowed = kAllowed237,
             .string_format = "",
             .default_boolean = false,
             .default_integer = 0,
