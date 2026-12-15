@@ -43,13 +43,15 @@ let package = Package(
         .tvOS(.v17)
     ],
     products: [
-        .library(name: "LuxConsumer", targets: ["LuxConsumer"])
+        .library(name: "LuxConsumer", targets: ["LuxConsumer"]),
+        .library(name: "LuxPlayerUI", targets: ["LuxPlayerUI"])
     ],
     dependencies: [],
     targets: [
         .binaryTarget(name: "Lux", path: "Frameworks/Lux.xcframework"),
         .target(name: "LuxConsumer", dependencies: ["Lux"]),
-        .testTarget(name: "LuxConsumerTests", dependencies: ["LuxConsumer", "Lux"])
+        .target(name: "LuxPlayerUI", dependencies: ["LuxConsumer", "Lux"]),
+        .testTarget(name: "LuxConsumerTests", dependencies: ["LuxConsumer", "LuxPlayerUI", "Lux"])
     ]
 )
 ```
