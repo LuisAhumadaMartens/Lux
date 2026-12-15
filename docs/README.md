@@ -17,6 +17,9 @@
 | [Accessibility](guides/accessibility.md) | Captions, audio description, keyboard, screen readers and reduced motion, by platform |
 | [Troubleshooting](guides/troubleshooting.md) | Read an error, turn on logs, record evidence and narrow a failure down |
 | [IMA DAI on the web](guides/ima-dai-web.md) | Play an IMA DAI stitched stream with snapback through `@lux.cat/player/ima` |
+| [Network protocols](guides/network-protocols.md) | Play RTMP, RTSP, SRT, UDP and RTP sources, with their addresses, credentials and settings |
+| [DRM and encrypted streams](guides/drm.md) | Play encrypted HLS and ClearKey content, choose a key system and fetch licences |
+| [Ads](guides/ads.md) | The ad models, what works today, the ad settings and the controls rules during an ad |
 | [Roadmap](roadmap.md) | Milestones M0–M11, their exit criteria and where things stand |
 | [What works today](https://github.com/LuisAhumadaMartens/lux#what-works-today) | The verified state of playback, by area |
 | [Compatibility](compatibility.md) | Target support matrix per platform |
