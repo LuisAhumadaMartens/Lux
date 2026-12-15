@@ -128,6 +128,49 @@ bool TsDemuxer::AtEnd() const {
          (source_size_.has_value() && queue_.EndOffset() >= *source_size_);
 }
 
+std::optional<SampleAesStream> SampleAesStreamForType(uint8_t stream_type) {
+  switch (stream_type) {
+    case 0xDB:
+      return SampleAesStream::kH264;
+    case 0xCF:
+      return SampleAesStream::kAac;
+    case 0xC1:
+      return SampleAesStream::kAc3;
+    case 0xC2:
+      return SampleAesStream::kEac3;
+    default:
+      return std::nullopt;
+  }
+}
+
+void TsDemuxer::SetPesDecryptor(PesDecryptor decryptor) {
+  pes_decryptor_ = std::move(decryptor);
+}
+
+bool TsDemuxer::DecryptPayload(const Stream& stream,
+                               std::span<const uint8_t>& payload,
+                               std::vector<uint8_t>& clear) {
+  const std::optional<SampleAesStream> sample_aes =
+      SampleAesStreamForType(stream.pmt.stream_type);
+  if (!sample_aes.has_value() || payload.empty()) {
+    return true;
+  }
+  if (!pes_decryptor_) {
+    RecordFailure(absl::FailedPreconditionError(
+        "a SAMPLE-AES elementary stream has no key"));
+    return false;
+  }
+  absl::StatusOr<std::vector<uint8_t>> decrypted =
+      pes_decryptor_(*sample_aes, payload);
+  if (!decrypted.ok()) {
+    RecordFailure(decrypted.status());
+    return false;
+  }
+  clear = *std::move(decrypted);
+  payload = clear;
+  return true;
+}
+
 void TsDemuxer::RecordFailure(const absl::Status& status) {
   if (failure_.ok()) {
     failure_ = status;
@@ -552,17 +595,21 @@ void TsDemuxer::OnPat(const ts::Pat& pat) {
 std::optional<ts::EsKind> TsDemuxer::Classify(const ts::PmtStream& stream) {
   switch (stream.stream_type) {
     case 0x1B:
+    case 0xDB:
       return ts::EsKind::kH264;
     case 0x24:
       return ts::EsKind::kHevc;
     case 0x0F:
+    case 0xCF:
       return ts::EsKind::kAdts;
     case 0x03:
     case 0x04:
       return ts::EsKind::kMpegAudio;
     case 0x81:
+    case 0xC1:
       return ts::EsKind::kAc3;
     case 0x87:
+    case 0xC2:
       return ts::EsKind::kEac3;
     case 0x15:
       return ts::EsKind::kId3;
@@ -748,8 +795,12 @@ void TsDemuxer::HandlePes(Stream& stream, std::span<const uint8_t> pes,
       !ts::StreamIdHasPesHeader(header->stream_id)) {
     return;
   }
-  const std::span<const uint8_t> payload =
+  std::span<const uint8_t> payload =
       pes.subspan(header->payload_offset, end - header->payload_offset);
+  std::vector<uint8_t> clear;
+  if (!DecryptPayload(stream, payload, clear)) {
+    return;
+  }
   if (IsVideo(stream.kind) && payload.empty()) {
     ++stats_.dropped_pes;
     stream.discontinuity_pending = true;

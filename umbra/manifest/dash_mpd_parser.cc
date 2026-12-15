@@ -3226,6 +3226,17 @@ absl::Status ReadLiveInfo(const Node& root, const RootMetadata& metadata,
   return absl::OkStatus();
 }
 
+void RemoveLowLatencySignals(Node& node) {
+  node.attributes.erase("availabilityTimeOffset");
+  node.attributes.erase("availabilityTimeComplete");
+  std::erase_if(node.children, [](const Node& child) {
+    return LocalName(child.name) == "ServiceDescription";
+  });
+  for (Node& child : node.children) {
+    RemoveLowLatencySignals(child);
+  }
+}
+
 }
 
 absl::StatusOr<Presentation> ParseDashMpd(std::string_view xml,
@@ -3236,7 +3247,15 @@ absl::StatusOr<Presentation> ParseDashMpd(std::string_view xml,
 absl::StatusOr<Presentation> ParseDashMpd(std::string_view xml,
                                           std::string_view manifest_url,
                                           std::size_t max_bytes) {
-  if (xml.size() > max_bytes) {
+  return ParseDashMpd(
+      xml, manifest_url,
+      DashParseOptions{.max_bytes = max_bytes, .low_latency = true});
+}
+
+absl::StatusOr<Presentation> ParseDashMpd(std::string_view xml,
+                                          std::string_view manifest_url,
+                                          const DashParseOptions& options) {
+  if (xml.size() > options.max_bytes) {
     return InvalidManifest("MPD exceeds configured byte limit");
   }
   XmlReader reader(xml);
@@ -3246,6 +3265,9 @@ absl::StatusOr<Presentation> ParseDashMpd(std::string_view xml,
   }
   if (root->name != "MPD") {
     return InvalidManifest("root element is not MPD");
+  }
+  if (!options.low_latency) {
+    RemoveLowLatencySignals(*root);
   }
   Presentation presentation;
   presentation.protocol = Protocol::kDash;

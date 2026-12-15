@@ -29,6 +29,7 @@
 #include "absl/strings/str_cat.h"
 #include "absl/time/clock.h"
 #include "absl/time/time.h"
+#include "penumbra/interface/crypto_provider.h"
 #include "penumbra/interface/encoded_sample.h"
 #include "penumbra/interface/evidence.h"
 #include "penumbra/interface/http_transport.h"
@@ -53,6 +54,7 @@
 #include "umbra/demux/packed_audio_demuxer.h"
 #include "umbra/demux/ts_demuxer.h"
 #include "umbra/demux/ts_framing.h"
+#include "umbra/drm/hls_sample_aes.h"
 #include "umbra/fetch/backoff.h"
 #include "umbra/fetch/content_steering.h"
 #include "umbra/fetch/fetch_failure.h"
@@ -1995,6 +1997,11 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     ResumeAwaitingPeriods();
   }
 
+  [[nodiscard]] bool LowLatencyEnabled() const {
+    return !config_.settings.has_value() ||
+           config_.settings->Get(settings::kDashLlEnabled);
+  }
+
   void StartDashRefresher() {
     if (closed_ ||
         config_.presentation->type != manifest::PresentationType::kDynamic ||
@@ -2009,6 +2016,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
          .transport = config_.transport,
          .runner = config_.runner,
          .max_mpd_bytes = config_.max_mpd_bytes,
+         .low_latency = LowLatencyEnabled(),
          .connect_timeout = config_.fetch.connect_timeout,
          .cmcd = config_.fetch.cmcd.has_value()
                      ? std::make_optional(manifest::DashRefreshCmcd{
@@ -3500,6 +3508,12 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     if (demuxer == nullptr) {
       return;
     }
+    const absl::Status keyed =
+        ApplySampleAes(media.kind, *demuxer, media.sample_aes);
+    if (!keyed.ok()) {
+      Fail(keyed);
+      return;
+    }
     const absl::Status status = demuxer->Append(0, media.bytes);
     if (!status.ok()) {
       Fail(status);
@@ -3510,6 +3524,50 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     if (!closed_) {
       SchedulePlayheadPoll();
     }
+  }
+
+  absl::Status ApplySampleAes(fetch::StreamKind kind, demux::Demuxer& demuxer,
+                              const std::optional<fetch::SampleAesKey>& key) {
+    demux::TsDemuxer* ts = ts_demuxers_.at(static_cast<size_t>(kind));
+    if (ts == nullptr || ts != &demuxer) {
+      return key.has_value()
+                 ? absl::UnimplementedError(
+                       "SAMPLE-AES is only supported in MPEG-TS segments")
+                 : absl::OkStatus();
+    }
+    if (!key.has_value()) {
+      ts->SetPesDecryptor({});
+      return absl::OkStatus();
+    }
+    std::shared_ptr<penumbra::Aes128Cipher> cipher =
+        config_.crypto == nullptr
+            ? nullptr
+            : config_.crypto->CreateAes128Cipher(key->key.span());
+    if (cipher == nullptr) {
+      return absl::FailedPreconditionError(
+          "the port has no AES-128 cipher for SAMPLE-AES");
+    }
+    ts->SetPesDecryptor(
+        [cipher = std::move(cipher), iv = key->iv](
+            demux::SampleAesStream stream, std::span<const uint8_t> payload) {
+          return drm::DecryptHlsSampleAes(SampleAesCodec(stream), *cipher, iv,
+                                          payload);
+        });
+    return absl::OkStatus();
+  }
+
+  static drm::HlsSampleAesCodec SampleAesCodec(demux::SampleAesStream stream) {
+    switch (stream) {
+      case demux::SampleAesStream::kH264:
+        return drm::HlsSampleAesCodec::kH264;
+      case demux::SampleAesStream::kAac:
+        return drm::HlsSampleAesCodec::kAac;
+      case demux::SampleAesStream::kAc3:
+        return drm::HlsSampleAesCodec::kAc3;
+      case demux::SampleAesStream::kEac3:
+        return drm::HlsSampleAesCodec::kEac3;
+    }
+    return drm::HlsSampleAesCodec::kH264;
   }
 
   [[nodiscard]] bool SupportsStreamingMedia(
@@ -4765,13 +4823,16 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     if (demuxers_.at(index) != nullptr) {
       return demuxers_.at(index).get();
     }
+    ts_demuxers_.at(index) = nullptr;
     if (ExtensionIs(extension, "ts") || IsTransportStream(bytes)) {
       outputs_.at(index) = std::make_unique<OutputAdapter>(this, kind);
-      demuxers_.at(index) = std::make_unique<demux::TsDemuxer>(
+      auto ts = std::make_unique<demux::TsDemuxer>(
           *outputs_.at(index),
           demux::TsDemuxerOptions{.program_number = 0,
                                   .extract_captions = true,
                                   .probe_duration = false});
+      ts_demuxers_.at(index) = ts.get();
+      demuxers_.at(index) = std::move(ts);
       keeps_streams_.at(index) = true;
       return demuxers_.at(index).get();
     }
@@ -5509,6 +5570,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
   absl::Duration utc_offset_ = absl::ZeroDuration();
   std::array<std::unique_ptr<demux::Demuxer>, fetch::kStreamKindCount>
       demuxers_;
+  std::array<demux::TsDemuxer*, fetch::kStreamKindCount> ts_demuxers_{};
   std::array<std::unique_ptr<OutputAdapter>, fetch::kStreamKindCount> outputs_;
   std::array<std::optional<OpenSegment>, fetch::kStreamKindCount>
       open_segments_;

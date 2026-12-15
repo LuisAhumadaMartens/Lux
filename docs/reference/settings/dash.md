@@ -2,7 +2,7 @@
 
 > **Generated file. Do not edit.** This page is generated from `settings/schema/*.toml` by `tools/settings/generate.py`. Change the schema and run `python3 tools/settings/generate.py`; hand edits are overwritten and fail the drift check.
 
-5 settings in the `dash` namespace. See the [settings reference index](README.md).
+6 settings in the `dash` namespace. See the [settings reference index](README.md).
 
 <a id="dash.live.default_utc_timing_url"></a>
 
@@ -43,6 +43,22 @@ Distance in milliseconds behind the DASH live edge at start. The default -1 uses
 ## `dash.ll.chunked_append`
 
 Whether a DASH media segment is demuxed as its response body arrives, one chunk at a time, so that the first samples of a low-latency segment are queued before the request completes. When false, the whole segment is read before it is demuxed.
+
+| Field | Value |
+|-------|-------|
+| Type | `boolean` |
+| Default | `true` |
+| Platforms | Linux, macOS, Windows, Android, Google TV, iOS, iPadOS, tvOS, Web |
+| Mutability | Next load |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+
+<a id="dash.ll.enabled"></a>
+
+## `dash.ll.enabled`
+
+Whether a DASH presentation plays with low latency. When false, the parser ignores availabilityTimeOffset, availabilityTimeComplete and every ServiceDescription, so segments are requested once complete, are never demuxed chunk by chunk and the latency target comes from suggestedPresentationDelay and the live.* settings.
 
 | Field | Value |
 |-------|-------|
