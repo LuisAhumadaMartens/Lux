@@ -107,13 +107,31 @@ clock, end of stream and error recovery take the same code as on the pipeline pa
 signal, so the machine reports `HAVE_ENOUGH_DATA` there and never `HAVE_FUTURE_DATA`. A recoverable port error creates
 a new URL player that starts at the playhead. The machine raises the gaps of `SelectVideoTrack`, `SelectAudioTrack`,
 `SelectTextTrack`, `preservesPitch` and `playbackRate`; a rate outside the declared range that arrives through the
-default rate is clamped to the range with the same warning. Two parts remain on
-[#364](https://github.com/LuisAhumadaMartens/lux/issues/364):
+default rate is clamped to the range with the same warning.
 
-1. **Player wiring.** `umbra::player::Player` calls `SelectPlaybackPath` when a source loads and then `LoadUrl` or
-   the pipeline, forwards punch-out bounds to `UrlPlayer::SetBounds`, applies `CheckUrlPlayerSetting` to explicitly set
-   settings, exposes the in-stream text tracks of the description and fires `suspend` and `stalled` from the loaded
-   range as the emulation table lists.
+`umbra::player::Player` makes the choice when a source loads. It reads the port's `UrlPlayerCapabilities` and the
+`playback.path` setting and classifies the source from the `source.type_hint` setting, falling back to the URL
+extension (`.m3u8` and `.m3u` are HLS, `.mpd` is DASH). Umbra does not fetch the stream to decide, so an HLS URL
+without a telling extension needs `source.type_hint` set to `hls` before `avplayer` accepts it; with `auto` it keeps the
+pipeline. `SelectPlaybackPath` then yields one of three outcomes:
+
+- the pipeline, which loads exactly as before;
+- the URL player, loaded through `PlaybackStateMachine::LoadUrl`;
+- a failed load, raised through `PlaybackStateMachine::FailLoad` as `loadstart` followed by `error` with
+  `PlaybackPathUnavailable` and the reason.
+
+Every setting an integrator, user or source has set that the URL player does not honour (`CheckUrlPlayerSetting`)
+becomes a `warning` with `UrlPlayerApiGap` right after `loadstart`. Defaults set by the port are not warnings.
+`PlaybackStateMachine::SetBounds` keeps the punch-out bounds of the video layer and applies them to every URL player
+the machine creates, including a recreated one. The loaded range maps to `suspend` and `stalled` as the emulation
+page lists: `suspend` fires, and the network state becomes idle, when the loaded range covers the whole media or has
+not grown across two checks three seconds apart while the playhead is buffered, and loading resumes when the range grows again.
+
+Two parts remain on [#364](https://github.com/LuisAhumadaMartens/lux/issues/364):
+
+1. **Player surface.** The public `Player` does not yet list the in-stream text tracks of the description in its
+   text track list (their modes would have to drive `SelectTextTrack`), and no public call carries bounds to
+   `SetBounds`; that call is a public API decision.
 2. **Apple implementation.** `penumbra/apple` implements `UrlPlayer` with `AVPlayer` and passes
    `UrlPlayerConformance` on a simulator and a device. It needs the Apple port of #204 and #205.
 
