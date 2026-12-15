@@ -99,7 +99,8 @@
         "ts_demuxer_fuzzer",
         "ts_psi_fuzzer",
         "packed_audio_demuxer_fuzzer",
-        "hls_packed_audio_id3_fuzzer"
+        "hls_packed_audio_id3_fuzzer",
+        "hls_sample_aes_fuzzer"
       ]
     },
     {
