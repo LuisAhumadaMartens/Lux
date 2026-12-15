@@ -28,6 +28,19 @@ since = "0.1.0"
 description = "Keyboard and D-pad seek step. The default of 5000 ms follows #97. Ports may supply a different port default."
 
 [[settings]]
+key = "ui.tv.seek_step_ms"
+type = "duration"
+default = 10000
+range = { min = 1000, max = 60000 }
+unit = "ms"
+platforms = ["google_tv", "tvos"]
+audience = "integrator"
+stability = "experimental"
+apply = "live"
+since = "0.1.0"
+description = "Seek step for one left or right press on a television remote while the scrubber is focused. Holding the button repeats the step before the seek commits. Shared with the Google TV D-pad."
+
+[[settings]]
 key = "ui.controls.volume_step"
 type = "double"
 default = 0.05

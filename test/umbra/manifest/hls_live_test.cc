@@ -1659,6 +1659,18 @@ TEST(HlsRenditionReportTest, TheFirstRequestOfASwitchedRenditionIsDirected) {
   harness.Finish();
 }
 
+TEST(HlsRenditionReportTest, ADotSegmentReportUriMatchesTheSwitchedRendition) {
+  RenditionSwitchHarness harness;
+  harness.Respond(
+      0, WithRenditionReport(LowLatencyPlaylist(0, 4, 2, kLowLatencyControl),
+                             "sub/../high.m3u8", "LAST-MSN=7,LAST-PART=2"));
+  harness.SwitchToHigh();
+  ASSERT_EQ(harness.transport->requests.size(), 3U);
+  EXPECT_EQ(harness.Url(2),
+            "https://cdn.example/high.m3u8?_HLS_msn=7&_HLS_part=2");
+  harness.Finish();
+}
+
 TEST(HlsRenditionReportTest, NoPlainTuneInRequestPrecedesTheDirectedOne) {
   RenditionSwitchHarness harness;
   harness.Respond(
