@@ -5,14 +5,26 @@ const eventNames = [
   "loadstart", "progress", "suspend", "abort", "error", "emptied", "stalled",
   "loadedmetadata", "loadeddata", "canplay", "canplaythrough", "playing",
   "waiting", "seeking", "seeked", "ended", "durationchange", "timeupdate",
-  "play", "pause", "ratechange", "resize", "volumechange", "warning", "liveedgechange"
+  "play", "pause", "ratechange", "resize", "volumechange", "warning", "liveedgechange",
+  "audiotrackadd", "audiotrackremove", "audiotrackschange", "videotrackadd", "videotrackremove",
+  "videotrackschange", "texttrackadd", "texttrackremove", "texttrackschange"
 ];
+const trackIdEvents = new Set(["audiotrackadd", "audiotrackremove", "videotrackadd", "videotrackremove"]);
 
 const capReasonNames = ["display", "decode", "setting"];
 const canPlayTypeResults = ["", "maybe", "probably"];
 const pumpIntervalMs = 8;
 const faultCatalogueCode = 8003;
 const faultMediaErrorCode = 3;
+
+const audioTrackSize = 24;
+const videoTrackSize = 40;
+const styledRunSize = 56;
+const styledCueSize = 112;
+const bitmapCueSize = 72;
+const maximumCueId = 0xffffffffffffffffn;
+const textEncoder = new TextEncoder();
+const textDecoder = new TextDecoder("utf-8", { ignoreBOM: true });
 
 const livePlayers = new FinalizationRegistry(({ handle, token }) => {
   LuxPlayer.instances.delete(token);
@@ -173,6 +185,250 @@ function writeString(module, value) {
     throw error;
   }
   return { pointer, size };
+}
+
+function withScratch(module, body) {
+  const pointers = [];
+  try {
+    return body((size) => {
+      const pointer = allocate(module, size);
+      pointers.push(pointer);
+      return pointer;
+    });
+  } finally {
+    for (const pointer of pointers) {
+      module._free(pointer);
+    }
+  }
+}
+
+function createByteReader(module, pointer) {
+  let offset = pointer;
+  const readText = (size) => {
+    const text = textDecoder.decode(module.HEAPU8.slice(offset, offset + size));
+    offset += size;
+    return text;
+  };
+  return {
+    readText,
+    readPrefixedText() {
+      const size = new DataView(module.HEAPU8.buffer, offset, 4).getUint32(0, true);
+      offset += 4;
+      return readText(size);
+    }
+  };
+}
+
+function encodeCueId(id) {
+  if (typeof id !== "bigint") {
+    throw new TypeError("cue id must be a bigint");
+  }
+  if (id < 0n || id > maximumCueId) {
+    throw new RangeError("cue id must fit in 64 unsigned bits");
+  }
+  return id;
+}
+
+function encodeText(value, fallback) {
+  const text = value ?? fallback;
+  if (typeof text !== "string") {
+    throw new TypeError("cue text fields must be strings");
+  }
+  return textEncoder.encode(text);
+}
+
+function encodePrefixedText(value) {
+  if (typeof value !== "string") {
+    throw new TypeError("cue run classes must be strings");
+  }
+  const bytes = encodeText(value, "");
+  const prefixed = new Uint8Array(bytes.length + 4);
+  new DataView(prefixed.buffer).setUint32(0, bytes.length, true);
+  prefixed.set(bytes, 4);
+  return prefixed;
+}
+
+function flagBits(values) {
+  let bits = 0;
+  for (let index = 0; index < values.length; index += 1) {
+    if (values[index]) {
+      bits |= 1 << index;
+    }
+  }
+  return bits;
+}
+
+function encodeStyledCue(cue) {
+  if (cue === null || typeof cue !== "object") {
+    throw new TypeError("cue must be an object");
+  }
+  const runs = cue.runs ?? [];
+  if (!Array.isArray(runs)) {
+    throw new TypeError("cue runs must be an array");
+  }
+  const assignId = cue.id === undefined;
+  const chunks = [
+    encodeText(cue.region, ""), encodeText(cue.alignment, "center"),
+    encodeText(cue.positionAlignment, "auto"), encodeText(cue.lineAlignment, "start"),
+    encodeText(cue.rubyAnnotation, "")
+  ];
+  const sizes = chunks.map((chunk) => chunk.length);
+  const records = Array.from(runs, (run) => {
+    if (run === null || typeof run !== "object") {
+      throw new TypeError("cue runs must be objects");
+    }
+    const classes = run.classes ?? [];
+    if (!Array.isArray(classes)) {
+      throw new TypeError("cue run classes must be an array");
+    }
+    const texts = [
+      encodeText(run.text, ""), encodeText(run.voice, ""), encodeText(run.language, ""),
+      encodeText(run.fontFamily, ""), encodeText(run.color, "")
+    ];
+    chunks.push(...texts, ...Array.from(classes, (name) => encodePrefixedText(name)));
+    return {
+      flags: flagBits([
+        run.hasTimestamp ?? false, run.bold ?? false, run.italic ?? false,
+        run.underline ?? false, run.hasForegroundColor ?? false, run.hasBackgroundColor ?? false
+      ]),
+      foregroundArgb: run.foregroundArgb ?? 0xffffffff,
+      backgroundArgb: run.backgroundArgb ?? 0,
+      timestamp: run.timestamp ?? 0,
+      fontSize: run.fontSize ?? 0,
+      sizes: [...texts.map((text) => text.length), classes.length]
+    };
+  });
+  return {
+    id: assignId ? 0n : encodeCueId(cue.id),
+    flags: flagBits([
+      cue.snapToLines ?? true, cue.lineAuto ?? true, cue.vertical ?? false,
+      cue.sizeIsRegionExtent ?? false, cue.rightToLeft ?? false,
+      cue.constrainSizeToAnchor ?? false, assignId
+    ]),
+    numbers: [
+      cue.startTime, cue.endTime, cue.line ?? 0, cue.position ?? 50, cue.size ?? 100,
+      cue.fadeInSeconds ?? 0, cue.fadeOutSeconds ?? 0, cue.assScriptHeight ?? 0
+    ],
+    assPlacement: cue.assPlacement ?? 0,
+    sizes,
+    records,
+    chunks,
+    dataSize: chunks.reduce((total, chunk) => total + chunk.length, 0)
+  };
+}
+
+function writeStyledCue(module, encoded, cuePointer, runsPointer, dataPointer) {
+  const view = new DataView(module.HEAPU8.buffer);
+  view.setUint32(cuePointer, styledCueSize, true);
+  view.setUint32(cuePointer + 4, encoded.flags, true);
+  view.setBigUint64(cuePointer + 8, encoded.id, true);
+  encoded.numbers.forEach((value, index) => view.setFloat64(cuePointer + 16 + (index * 8), value, true));
+  view.setUint32(cuePointer + 80, encoded.assPlacement, true);
+  view.setUint32(cuePointer + 84, styledRunSize, true);
+  view.setUint32(cuePointer + 88, encoded.records.length, true);
+  encoded.sizes.forEach((size, index) => view.setUint32(cuePointer + 92 + (index * 4), size, true));
+  encoded.records.forEach((record, index) => {
+    const run = runsPointer + (index * styledRunSize);
+    view.setUint32(run, record.flags, true);
+    view.setUint32(run + 4, record.foregroundArgb, true);
+    view.setFloat64(run + 8, record.timestamp, true);
+    view.setFloat64(run + 16, record.fontSize, true);
+    record.sizes.forEach((size, field) => view.setUint32(run + 24 + (field * 4), size, true));
+    view.setUint32(run + 48, record.backgroundArgb, true);
+    view.setUint32(run + 52, 0, true);
+  });
+  let offset = dataPointer;
+  for (const chunk of encoded.chunks) {
+    module.HEAPU8.set(chunk, offset);
+    offset += chunk.length;
+  }
+}
+
+function readStyledCue(module, cuePointer, runsPointer, dataPointer) {
+  const view = new DataView(module.HEAPU8.buffer);
+  const reader = createByteReader(module, dataPointer);
+  const flags = view.getUint32(cuePointer + 4, true);
+  const runCount = view.getUint32(cuePointer + 88, true);
+  const texts = [0, 1, 2, 3, 4].map((index) => reader.readText(view.getUint32(cuePointer + 92 + (index * 4), true)));
+  const runs = [];
+  for (let index = 0; index < runCount; index += 1) {
+    const run = runsPointer + (index * styledRunSize);
+    const runFlags = view.getUint32(run, true);
+    const fields = [0, 1, 2, 3, 4].map((field) => reader.readText(view.getUint32(run + 24 + (field * 4), true)));
+    const classes = [];
+    for (let entry = view.getUint32(run + 44, true); entry > 0; entry -= 1) {
+      classes.push(reader.readPrefixedText());
+    }
+    runs.push(Object.freeze({
+      text: fields[0],
+      voice: fields[1],
+      language: fields[2],
+      classes: Object.freeze(classes),
+      timestamp: view.getFloat64(run + 8, true),
+      hasTimestamp: (runFlags & 1) !== 0,
+      bold: (runFlags & 2) !== 0,
+      italic: (runFlags & 4) !== 0,
+      underline: (runFlags & 8) !== 0,
+      fontFamily: fields[3],
+      fontSize: view.getFloat64(run + 16, true),
+      foregroundArgb: view.getUint32(run + 4, true),
+      hasForegroundColor: (runFlags & 16) !== 0,
+      backgroundArgb: view.getUint32(run + 48, true),
+      hasBackgroundColor: (runFlags & 32) !== 0,
+      color: fields[4]
+    }));
+  }
+  return Object.freeze({
+    id: view.getBigUint64(cuePointer + 8, true),
+    startTime: view.getFloat64(cuePointer + 16, true),
+    endTime: view.getFloat64(cuePointer + 24, true),
+    runs: Object.freeze(runs),
+    region: texts[0],
+    line: view.getFloat64(cuePointer + 32, true),
+    position: view.getFloat64(cuePointer + 40, true),
+    size: view.getFloat64(cuePointer + 48, true),
+    alignment: texts[1],
+    positionAlignment: texts[2],
+    lineAlignment: texts[3],
+    snapToLines: (flags & 1) !== 0,
+    lineAuto: (flags & 2) !== 0,
+    fadeInSeconds: view.getFloat64(cuePointer + 56, true),
+    fadeOutSeconds: view.getFloat64(cuePointer + 64, true),
+    vertical: (flags & 4) !== 0,
+    sizeIsRegionExtent: (flags & 8) !== 0,
+    rightToLeft: (flags & 16) !== 0,
+    rubyAnnotation: texts[4],
+    assPlacement: view.getUint32(cuePointer + 80, true),
+    assScriptHeight: view.getFloat64(cuePointer + 72, true),
+    constrainSizeToAnchor: (flags & 32) !== 0
+  });
+}
+
+function readAudioTrack(module, record, strings) {
+  const view = new DataView(module.HEAPU8.buffer, record, audioTrackSize);
+  const reader = createByteReader(module, strings);
+  return Object.freeze({
+    id: reader.readText(view.getUint32(12, true)),
+    kind: view.getUint32(4, true),
+    label: reader.readText(view.getUint32(16, true)),
+    language: reader.readText(view.getUint32(20, true)),
+    enabled: view.getUint32(8, true) !== 0
+  });
+}
+
+function readVideoTrack(module, record, strings) {
+  const view = new DataView(module.HEAPU8.buffer, record, videoTrackSize);
+  const reader = createByteReader(module, strings);
+  return Object.freeze({
+    id: reader.readText(view.getUint32(24, true)),
+    kind: view.getUint32(4, true),
+    label: reader.readText(view.getUint32(28, true)),
+    language: reader.readText(view.getUint32(32, true)),
+    selected: view.getUint32(8, true) !== 0,
+    height: view.getInt32(12, true),
+    bitrateBps: Number(view.getBigInt64(16, true)),
+    codec: reader.readText(view.getUint32(36, true))
+  });
 }
 
 function settingKind(key) {
@@ -480,6 +736,8 @@ export class LuxPlayer extends EventTarget {
   get liveLatency() { return this.readOptionalNumber("_lux_player_get_live_latency", "live latency"); }
   get targetLatency() { return this.readOptionalNumber("_lux_player_get_target_latency", "target latency"); }
   get buffered() { return this.getBuffered(); }
+  get audioTracks() { return this.getAudioTracks(); }
+  get videoTracks() { return this.getVideoTracks(); }
   get seekable() { return this.getSeekable(); }
   get preload() { return this.getPreload(); }
   set preload(value) { this.setPreload(value); }
@@ -537,6 +795,17 @@ export class LuxPlayer extends EventTarget {
   getStartDate() { return this.readDate("_lux_player_get_start_date", "start date"); }
   dateAt(seconds) { return this.readDate("_lux_player_date_at", "date at", seconds); }
   seekToLive() { return this.readBoolean("_lux_player_seek_to_live", "seek to live"); }
+  getAudioTracks() {
+    return this.readMediaTracks("_lux_player_audio_track_count", "_lux_player_audio_track_at", audioTrackSize, readAudioTrack, "audio track");
+  }
+  getVideoTracks() {
+    return this.readMediaTracks("_lux_player_video_track_count", "_lux_player_video_track_at", videoTrackSize, readVideoTrack, "video track");
+  }
+  selectAudioTrack(id) { return this.selectMediaTrack("_lux_player_select_audio_track", id, "select audio track"); }
+  selectVideoTrack(id) { return this.selectMediaTrack("_lux_player_select_video_track", id, "select video track"); }
+  clearVideoTrackSelection() {
+    return this.readBoolean("_lux_player_clear_video_track_selection", "clear video track selection");
+  }
   getBuffered() { return this.readTimeRanges(0); }
   getSeekable() { return this.readTimeRanges(1); }
   getPreload() { return this.readInteger("_lux_player_get_preload", "preload"); }
@@ -805,6 +1074,54 @@ export class LuxPlayer extends EventTarget {
     }
   }
 
+  readMediaTracks(countName, lookupName, recordSize, decode, operation) {
+    this.ensureLive();
+    return withScratch(this.module, (take) => {
+      const countPointer = take(4);
+      check(this.module, this.module[countName](this.handle, countPointer), `${operation} count`);
+      const count = this.module.HEAPU32[countPointer >>> 2];
+      const tracks = [];
+      if (count === 0) {
+        return Object.freeze(tracks);
+      }
+      const record = take(recordSize);
+      const sizePointer = take(4);
+      for (let index = 0; index < count; index += 1) {
+        this.module.HEAPU32[record >>> 2] = recordSize;
+        this.module.HEAPU32[sizePointer >>> 2] = 0;
+        const status = this.module[lookupName](this.handle, index, record, 0, sizePointer);
+        if (status !== 0 && status !== 4) {
+          check(this.module, status, `${operation} lookup`);
+        }
+        const size = this.module.HEAPU32[sizePointer >>> 2];
+        tracks.push(withScratch(this.module, (takeStrings) => {
+          const strings = takeStrings(size);
+          this.module.HEAPU32[sizePointer >>> 2] = size;
+          check(this.module, this.module[lookupName](this.handle, index, record, strings, sizePointer), `${operation} lookup`);
+          return decode(this.module, record, strings);
+        }));
+      }
+      return Object.freeze(tracks);
+    });
+  }
+
+  selectMediaTrack(name, id, operation) {
+    this.ensureLive();
+    if (typeof id !== "string") {
+      throw new TypeError("track id must be a string");
+    }
+    const bytes = writeString(this.module, id);
+    let output = 0;
+    try {
+      output = allocate(this.module, 4);
+      check(this.module, this.module[name](this.handle, bytes.pointer, bytes.size, output), operation);
+      return this.module.HEAPU8[output] !== 0;
+    } finally {
+      this.module._free(bytes.pointer);
+      this.module._free(output);
+    }
+  }
+
   readTimeRanges(kind) {
     this.ensureLive();
     const countPointer = allocate(this.module, 4);
@@ -977,6 +1294,9 @@ export class LuxPlayer extends EventTarget {
           currentTime: view.getFloat64(16, true),
           duration: view.getFloat64(24, true)
         };
+        if (trackIdEvents.has(data.type)) {
+          data.trackId = textDecoder.decode(this.module.HEAPU8.slice(detailPointer, detailPointer + detailSize));
+        }
         const errorCode = view.getUint32(32, true);
         if (errorCode !== 0) {
           data.error = data.type === "error"
@@ -1097,6 +1417,105 @@ export class LuxTextTrack {
       if (cuePointer !== 0) this.module._free(cuePointer);
       this.module._free(countPointer);
     }
+  }
+
+  get cues() { return this.getCues(); }
+
+  getCues() {
+    this.ensureLive();
+    return withScratch(this.module, (take) => {
+      const countPointer = take(4);
+      check(this.module, this.module._lux_text_track_cue_count(this.handle, countPointer), "cue count");
+      const count = this.module.HEAPU32[countPointer >>> 2];
+      const cues = [];
+      if (count === 0) {
+        return Object.freeze(cues);
+      }
+      const cuePointer = take(styledCueSize);
+      const runCountPointer = take(4);
+      const sizePointer = take(4);
+      for (let index = 0; index < count; index += 1) {
+        this.module.HEAPU32[cuePointer >>> 2] = styledCueSize;
+        this.module.HEAPU32[(cuePointer + 84) >>> 2] = styledRunSize;
+        this.module.HEAPU32[runCountPointer >>> 2] = 0;
+        this.module.HEAPU32[sizePointer >>> 2] = 0;
+        const status = this.module._lux_text_track_cue_at(
+          this.handle, index, cuePointer, 0, runCountPointer, 0, sizePointer);
+        if (status !== 0 && status !== 4) {
+          check(this.module, status, "cue lookup");
+        }
+        const runCount = this.module.HEAPU32[runCountPointer >>> 2];
+        const size = this.module.HEAPU32[sizePointer >>> 2];
+        cues.push(withScratch(this.module, (takeBody) => {
+          const runsPointer = takeBody(runCount * styledRunSize);
+          const dataPointer = takeBody(size);
+          this.module.HEAPU32[runCountPointer >>> 2] = runCount;
+          this.module.HEAPU32[sizePointer >>> 2] = size;
+          check(this.module, this.module._lux_text_track_cue_at(
+            this.handle, index, cuePointer, runsPointer, runCountPointer, dataPointer, sizePointer
+          ), "cue lookup");
+          return readStyledCue(this.module, cuePointer, runsPointer, dataPointer);
+        }));
+      }
+      return Object.freeze(cues);
+    });
+  }
+
+  addCue(cue) {
+    this.ensureLive();
+    const encoded = encodeStyledCue(cue);
+    return withScratch(this.module, (take) => {
+      const cuePointer = take(styledCueSize);
+      const runsPointer = take(encoded.records.length * styledRunSize);
+      const dataPointer = take(encoded.dataSize);
+      const idPointer = take(8);
+      const addedPointer = take(4);
+      writeStyledCue(this.module, encoded, cuePointer, runsPointer, dataPointer);
+      check(this.module, this.module._lux_text_track_add_cue(
+        this.handle, cuePointer, runsPointer, dataPointer, encoded.dataSize, idPointer, addedPointer
+      ), "add cue");
+      return this.module.HEAPU8[addedPointer] === 0 ? null : this.module.HEAPU64[idPointer >>> 3];
+    });
+  }
+
+  addBitmapCue(cue) {
+    this.ensureLive();
+    if (cue === null || typeof cue !== "object") {
+      throw new TypeError("cue must be an object");
+    }
+    if (!(cue.rgba instanceof Uint8Array) && !(cue.rgba instanceof Uint8ClampedArray)) {
+      throw new TypeError("bitmap cue pixels must be a Uint8Array or Uint8ClampedArray");
+    }
+    const assignId = cue.id === undefined;
+    const id = assignId ? 0n : encodeCueId(cue.id);
+    return withScratch(this.module, (take) => {
+      const cuePointer = take(bitmapCueSize);
+      const pixels = take(cue.rgba.length);
+      const idPointer = take(8);
+      const addedPointer = take(4);
+      const view = new DataView(this.module.HEAPU8.buffer, cuePointer, bitmapCueSize);
+      view.setUint32(0, bitmapCueSize, true);
+      view.setUint32(4, flagBits([cue.hasRegion ?? false, assignId]), true);
+      view.setBigUint64(8, id, true);
+      view.setFloat64(16, cue.startTime, true);
+      view.setFloat64(24, cue.endTime, true);
+      view.setFloat64(32, cue.regionXPercent ?? 0, true);
+      view.setFloat64(40, cue.regionYPercent ?? 0, true);
+      view.setFloat64(48, cue.regionWidthPercent ?? 100, true);
+      view.setFloat64(56, cue.regionHeightPercent ?? 100, true);
+      view.setUint32(64, cue.width, true);
+      view.setUint32(68, cue.height, true);
+      this.module.HEAPU8.set(cue.rgba, pixels);
+      check(this.module, this.module._lux_text_track_add_bitmap_cue(
+        this.handle, cuePointer, pixels, cue.rgba.length, idPointer, addedPointer
+      ), "add bitmap cue");
+      return this.module.HEAPU8[addedPointer] === 0 ? null : this.module.HEAPU64[idPointer >>> 3];
+    });
+  }
+
+  removeCue(id) {
+    this.ensureLive();
+    check(this.module, this.module._lux_text_track_remove_cue(this.handle, encodeCueId(id)), "remove cue");
   }
 
   readNumber(name, operation) {

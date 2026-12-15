@@ -3,9 +3,11 @@
 
 #include <chrono>
 #include <functional>
+#include <memory>
 
 #include "umbra/c_api/c_api.h"
 #include "umbra/player/player.h"
+#include "umbra/player/text_track.h"
 
 namespace umbra::c_api::internal {
 
@@ -19,6 +21,8 @@ struct PlayerBridge {
 
 [[nodiscard]] lux_status AcquirePlayer(lux_handle player, PlayerBridge* bridge);
 [[nodiscard]] lux_status PumpPlayer(lux_handle player);
+[[nodiscard]] lux_status AcquireTextTrack(
+    lux_track_handle track, std::shared_ptr<player::TextTrack>* text_track);
 void ReleasePlayerUi(lux_handle player);
 void ReleasePlayerCaptions(lux_handle player);
 
