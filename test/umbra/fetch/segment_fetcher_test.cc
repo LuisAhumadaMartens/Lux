@@ -1053,8 +1053,10 @@ TEST(SegmentFetcherTest, SampleAesInitSectionsArriveClear) {
   key.uri = "https://cdn.test/shared.key";
   key.key_format = "identity";
   parameters.key_references.push_back(key);
-  parameters.init_sections.push_back(manifest::InitSection{
-      .uri = "https://cdn.test/init.mp4", .key_index = 0});
+  parameters.init_sections.push_back(
+      manifest::InitSection{.uri = "https://cdn.test/init.mp4",
+                            .byte_range = std::nullopt,
+                            .key_index = 0});
   manifest::Segment segment;
   segment.sequence_number = 1;
   segment.start = Seconds(1);

@@ -107,13 +107,10 @@ void DemuxPacked(std::uint8_t selector, std::span<const std::uint8_t> iv,
   }
   auto cipher = std::make_shared<XorCipher>();
   const std::vector<std::uint8_t> iv_copy(iv.begin(), iv.end());
-  Check(demuxer
-            ->SetFrameDecryptor(
-                [cipher, codec, iv_copy](std::span<const std::uint8_t> frame) {
-                  return umbra::drm::DecryptHlsSampleAes(codec, *cipher,
-                                                         iv_copy, frame);
-                })
-            .ok());
+  demuxer->SetFrameDecryptor(
+      [cipher, codec, iv_copy](std::span<const std::uint8_t> frame) {
+        return umbra::drm::DecryptHlsSampleAes(codec, *cipher, iv_copy, frame);
+      });
   demuxer->SetSourceInfo(bytes.size(), true);
   std::size_t offset = 0;
   for (std::size_t step_count = 0; step_count < kMaxSteps; ++step_count) {
