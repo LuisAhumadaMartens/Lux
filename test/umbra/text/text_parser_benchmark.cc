@@ -49,10 +49,15 @@ std::string Ttml(std::size_t cues) {
 }
 
 void ParseWebVtt(benchmark::State& state) {
-  const std::string input = WebVtt(static_cast<std::size_t>(state.range(0)));
+  const auto cues = static_cast<std::size_t>(state.range(0));
+  const std::string input = WebVtt(cues);
   for (auto _ : state) {
     static_cast<void>(_);
     const auto result = player::WebVttParser::Parse(input);
+    if (result.cues.size() != cues) {
+      state.SkipWithError("parse dropped cues");
+      return;
+    }
     benchmark::DoNotOptimize(result.cues.size());
   }
   state.SetBytesProcessed(state.iterations() *
