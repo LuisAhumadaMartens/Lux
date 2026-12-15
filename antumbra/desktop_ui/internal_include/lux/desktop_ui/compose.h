@@ -3,6 +3,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <vector>
 
@@ -46,6 +47,8 @@ struct FrameInput {
   float pixel_density = 1;
   const CaptionFonts* caption_fonts = nullptr;
   const std::vector<umbra::player::TextCue>* captions = nullptr;
+  const std::vector<std::shared_ptr<const umbra::player::BitmapCue>>*
+      caption_bitmaps = nullptr;
   std::int64_t media_time_us = 0;
   penumbra::CaptionPreferences caption_preferences;
   CaptionLayoutOptions caption_layout;

@@ -923,7 +923,8 @@ class SolidBoxes final : public OverlaySource {
     batches_.push_back(OverlayBatch{
         .scissor = PixelRect{.x = 0, .y = 0, .width = 128, .height = 32},
         .first_vertex = 0,
-        .vertex_count = static_cast<uint32_t>(vertices_.size())});
+        .vertex_count = static_cast<uint32_t>(vertices_.size()),
+        .image = kNoOverlayImage});
     coverage_.assign(static_cast<size_t>(kAtlasSide) * kAtlasSide, 0);
     for (const OverlayAtlas atlas :
          {OverlayAtlas::kGlyphs, OverlayAtlas::kIcons}) {
@@ -940,8 +941,11 @@ class SolidBoxes final : public OverlaySource {
   absl::StatusOr<OverlayFrame> BuildOverlay(
       const OverlayTargetInfo& target) override {
     static_cast<void>(target);
-    return OverlayFrame{
-        .vertices = vertices_, .batches = batches_, .atlas_updates = updates_};
+    return OverlayFrame{.vertices = vertices_,
+                        .batches = batches_,
+                        .atlas_updates = updates_,
+                        .image_updates = {},
+                        .released_images = {}};
   }
 
  private:

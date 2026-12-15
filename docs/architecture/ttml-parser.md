@@ -203,8 +203,9 @@ shifted by the sample offset, and an empty interval produces no cue.
 The cue records its region as `region_x_percent`, `region_y_percent`, `region_width_percent` and
 `region_height_percent`, in percentages of the root container. The origin comes from the `div` or its region and is
 `0 0` when neither supplies one. The extent comes from the region and defaults to the whole container, and the
-parser clips both to the container. Drawing the bitmap into that rectangle belongs to the renderers and is not done
-yet, and the caption frame projection does not carry the new fields.
+parser clips both to the container. The desktop renderer draws the bitmap into that rectangle
+([captions and the controls](desktop-ui.md#captions-and-the-controls)); the caption frame projection does not carry the new
+fields.
 Each document keeps its decoded bitmaps within `max_bitmap_bytes` (64 MiB by default) and counts them against
 `max_cues`.
 

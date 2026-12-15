@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<tt xmlns="http://www.w3.org/ns/ttml" xmlns:tts="http://www.w3.org/ns/ttml#styling" xmlns:smpte="http://www.smpte-ra.org/schemas/2052-1/2010/smpte-tt" xml:lang="en" tts:extent="1280px 720px">
+  <head>
+    <metadata>
+      <smpte:image xml:id="stripes" imageType="PNG" encoding="Base64">iVBORw0KGgoAAAANSUhEUgAAAKAAAAAwCAYAAACWqXFuAAAA3ElEQVR42u3dMRGAMBBFQZRQRwQ1cqIBAShBBDUiqKlxEKLijpls8QzcbP1vaq1NUlaOoN8A3KXAABSAAhBA/RDgXUrL6D3nlMqxxleflI7lCg9AAAEEEEAAAQQQQAABBBBAAAEEEEAAAQQQQAABBBBAAAEEEEAAAQQQQAABBBBAAAEEEEAAwwFuGXUMKXUQ8dUnpQ4iPAABBBBAAAEEEEAAAQQQQAABBBBAAAEEEEAAAQQQQAABBBBAAAEEEEAAAQQQQAABBBBAAAGMBShZyReAEoAaAqDkW6bG6gMDHWtVuOWADAAAAABJRU5ErkJggg==</smpte:image>
+    </metadata>
+    <layout>
+      <region xml:id="lower" tts:origin="25% 62%" tts:extent="50% 20%" />
+    </layout>
+  </head>
+  <body>
+    <div region="lower" begin="1s" end="3s" smpte:backgroundImage="#stripes" />
+  </body>
+</tt>

@@ -306,6 +306,25 @@ Two integrator settings shape it, and `RefreshCaptionFrame` reads both on every 
   into the band while the controls are visible. Moving a cue only changes its box, so the glyph atlas rasterises no
   new glyph when the controls appear or hide.
 
+Bitmap cues (the IMSC image profile and any later bitmap subtitle source) take a separate path from text cues.
+`RefreshCaptionFrame` asks each showing caption or subtitle track for `ActiveBitmapCues`, which shares the immutable
+pixels instead of copying them, keeps at most eight and passes them to `DesktopUi::SetCaptionBitmaps`. The compositor
+draws them before the text cues:
+
+- a cue with a region fills that region, given as percentages of the video area (the viewport when the video area is
+  empty), and the image keeps its aspect ratio and sits in the middle of it;
+- a cue without a region is drawn at its natural size in device pixels, scaled down uniformly to fit the safe area, and
+  centred at the bottom of it;
+- the image moves, without scaling, to stay inside the safe rectangle that `text.layout.safe_area_percent` defines, and
+  above the `text.layout.avoid_controls` limit while the controls are visible, but never above the safe rectangle's top;
+- the whole group is clipped to the viewport, and a cue outside its start and end time draws nothing.
+
+`UiOverlayBuilder` turns each image command into one quad of kind 3, uploads the premultiplied pixels the first time it
+sees the cue and releases the texture when a draw list no longer holds it
+([the overlay](desktop-presenters.md#the-overlay)). The track's memory budget already bounds the cue pixels, and the
+presenter holds textures only for cues that are active, so bitmap memory stays inside that budget. An unchanged cue
+set uploads nothing.
+
 ## Cue placement
 
 Every text cue is shaped, wrapped and placed the same way, whatever its format. The compositor reads the WebVTT
@@ -356,8 +375,7 @@ modes are not drawn yet; those cues lay out horizontally.
 ## Stubs and follow-ups
 
 - Caption composition accepts supplied text cues. Vertical writing, region scroll-up and font families stay open in
-  #140. The settings panel for caption styles (#160), ad chrome (#164) and image primitives are not
-  drawn. The settings menu lists audio tracks and video quality only; text tracks and playback rate are not in it.
+  #140. The settings panel for caption styles (#160) and ad chrome (#164) are not drawn. The settings menu lists audio tracks and video quality only; text tracks and playback rate are not in it.
 - The Dear ImGui developer overlay is out of scope here; it needs a vcpkg review of its own and a place in the
   composition order after the UI.
 - Reading the operating system's contrast and motion preferences, a variable font for the weight tokens, and a

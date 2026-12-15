@@ -80,6 +80,11 @@ class ManifestTest(unittest.TestCase):
                    if case["format"] == "imsc-text"}
         self.assertTrue({"sidecar", "mp4", "fmp4"} <= sources)
 
+    def test_imsc_image_golden_covers_the_sidecar_source(self):
+        cases = [case for case in DOCUMENT["text_golden_cases"]
+                 if case["format"] == "imsc-image"]
+        self.assertTrue(any(case["source"] == "sidecar" for case in cases))
+
     def test_subrip_and_ass_goldens_cover_sidecar_and_matroska(self):
         cases = DOCUMENT["text_golden_cases"]
         for format_name in ("subrip", "ass"):

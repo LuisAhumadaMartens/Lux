@@ -62,6 +62,32 @@ absl::Status ValidateAtlasUpdates(const OverlayFrame& frame) {
   return absl::OkStatus();
 }
 
+absl::Status ValidateImageUpdates(const OverlayFrame& frame) {
+  for (const OverlayImageUpdate& update : frame.image_updates) {
+    if (update.id == kNoOverlayImage) {
+      return absl::InvalidArgumentError("An overlay image has no identifier");
+    }
+    if (update.size.width <= 0 || update.size.height <= 0 ||
+        update.size.width > kMaxOverlayImageDimension ||
+        update.size.height > kMaxOverlayImageDimension) {
+      return absl::InvalidArgumentError("An overlay image has no valid size");
+    }
+    const size_t expected = static_cast<size_t>(update.size.width) *
+                            static_cast<size_t>(update.size.height) *
+                            kOverlayImageBytesPerPixel;
+    if (update.rgba.size() != expected) {
+      return absl::InvalidArgumentError(
+          "An overlay image has the wrong number of bytes");
+    }
+  }
+  for (const uint64_t released : frame.released_images) {
+    if (released == kNoOverlayImage) {
+      return absl::InvalidArgumentError("An overlay release names no image");
+    }
+  }
+  return absl::OkStatus();
+}
+
 }
 
 absl::Status ValidateOverlayFrame(const OverlayFrame& frame,
@@ -79,7 +105,10 @@ absl::Status ValidateOverlayFrame(const OverlayFrame& frame,
   if (absl::Status status = ValidateBatches(frame, target); !status.ok()) {
     return status;
   }
-  return ValidateAtlasUpdates(frame);
+  if (absl::Status status = ValidateAtlasUpdates(frame); !status.ok()) {
+    return status;
+  }
+  return ValidateImageUpdates(frame);
 }
 
 }

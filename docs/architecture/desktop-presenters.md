@@ -176,11 +176,30 @@ Captions and controls reach a presenter as an `OverlayFrame` from an `OverlaySou
 - `vertices` in the `OverlayVertex` layout that the `ui` shaders read;
 - `batches`, each a scissor rectangle and a range of whole triangles;
 - `atlas_updates`, single-channel coverage for a rectangle of the glyph or icon atlas, with the atlas size so the
-  presenter can create or replace the texture.
+  presenter can create or replace the texture;
+- `image_updates`, the whole RGBA8 pixels of one bitmap, keyed by a caller-chosen non-zero identifier, and
+  `released_images`, identifiers whose textures the presenter drops. An image stays resident from its update until its
+  release, and each batch names the image it samples in `OverlayBatch::image` (zero for none).
+
+Bitmap images are a separate resource from the two atlases, for three reasons. Captions in the IMSC image profile and
+other bitmap subtitle sources are few, large and unpredictable in size, which a shelf-packed atlas would waste space
+on and could not hold when a single image is larger than the atlas. A texture per image gives each image a lifetime:
+the compositor uploads it once when its cue starts and releases it when the cue ends, so memory follows the active
+cues and a retained frame uploads nothing. And a bound image needs no atlas rectangle arithmetic in the shader: a
+bitmap quad runs the full `0..1` texture range.
+
+The pixels are premultiplied by alpha, which keeps bilinear scaling from bleeding transparent black into the edge.
+Vertices of kind 3 sample the image and multiply it by the vertex alpha, which carries the cue's opacity; the `ui`
+fragment shader divides the colour by the texel's alpha before it applies the output encoding, so SDR, HDR10 and
+extended-linear targets treat a bitmap like any other overlay colour. A batch has one image, so a builder closes the
+batch where the image changes. Both presenters bind the glyph atlas to the image sampler slot for batches that draw no
+image, which keeps the sampler valid without a placeholder texture.
 
 The spans stay valid until the next `BuildOverlay` call. `ValidateOverlayFrame` is the list of things a backend may
 rely on: batches in order and inside the vertices, scissors inside the target, updates inside their atlas with one
-byte per pixel, and finite positions.
+byte per pixel, images with an identifier, a size up to `kMaxOverlayImageDimension` and four bytes per pixel, and
+finite positions. A batch that names an image the presenter does not hold fails the present with
+`kFailedPrecondition`, like a batch that draws before both atlases exist.
 
 `Presenter::SetOverlaySource` installs the source, and a null source removes it. A presenter calls `BuildOverlay` once
 per presented refresh, after it has acquired its target, and passes the target's size in pixels and its pixel density.
@@ -191,7 +210,9 @@ checks both rules for the model presenter and the SDL_GPU presenter.
 The SDL_GPU presenter draws the overlay with `GpuOverlayRenderer`. It owns the `ui` shader pair and pipeline, the
 vertex buffer and its transfer buffer, the two single-channel atlas textures and the sampler, all counted by
 `GpuResourceCounters`. It creates or replaces an atlas texture when an update names a different size, uploads only the
-rectangle of each update and draws the batches inside the video render pass, after the video. Replacing the source
+rectangle of each update and draws the batches inside the video render pass, after the video. It keeps one
+RGBA8 texture per resident image in a map by identifier and rebinds the image sampler only where a batch changes its
+image. Replacing the source
 creates a fresh renderer, so the new source's first frame sends both atlases whole. The desktop UI's
 `UiOverlayBuilder` is the production source ([desktop UI renderer](desktop-ui.md)).
 
@@ -262,6 +283,7 @@ a new draw, including while paused.
 `MetalPresenter` draws an `OverlayFrame` with the generated `ui.vert.msl` and `ui.frag.msl` in the video render pass, after the video. It owns the pipeline, the sampler, the two single-channel atlas textures and a ring of three vertex buffers. The vertex buffer binds at slot 1 because the vertex shader's viewport uniform uses slot 0; the blend is premultiplied alpha, like the SDL_GPU pipeline.
 
 - An atlas texture is created when an update names a different size and needs a whole-atlas update first, as in `GpuOverlayRenderer`.
+- An image update creates a new RGBA8 texture and fills it with `replaceRegion`, so it never rewrites a texture a command buffer may still read. A release drops the presenter's reference, and a command buffer that sampled the texture keeps it until it completes.
 - A rectangle update to an existing atlas waits for the command buffers in flight, because the textures are shared and the GPU might still be reading them. Frames without an atlas update never wait.
 - The ring has three slots and a present waits until fewer than three command buffers are in flight, so the buffer a present writes belongs to a command buffer that has finished.
 - Replacing the source waits for the queue and drops the renderer, which releases its textures, buffers, libraries and pipeline. `MetalResourceCounters` counts them, so the golden suite checks that removing the UI returns the count to its starting value.

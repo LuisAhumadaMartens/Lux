@@ -231,6 +231,9 @@ Region width as a percentage of the display width.
 \var umbra::player::BitmapCue::region_height_percent
 Region height as a percentage of the display height.
 
+\typedef umbra::player::SharedBitmapCue
+Shared, immutable bitmap cue returned by `TextTrack::ActiveBitmapCues`.
+
 \class umbra::player::TextTrack
 Owns text and bitmap cues, computes active cues and emits cue-change notifications.
 
@@ -302,7 +305,12 @@ Borrows an active text cue in start-time order without allocating, or returns nu
 The track retains ownership. The pointer must not be retained across track mutations or destruction.
 
 \fn std::vector<BitmapCue> umbra::player::TextTrack::bitmap_cues() const
-Returns bitmap cues in start-time order.
+Returns copies of the bitmap cues in start-time order.
+
+\fn std::vector<SharedBitmapCue> umbra::player::TextTrack::ActiveBitmapCues(double media_time) const
+Returns the bitmap cues whose interval contains `media_time`, in start-time order, without copying their pixels.
+
+The returned cues are immutable and stay valid after the track drops or replaces them.
 
 \fn size_t umbra::player::TextTrack::memory_usage_bytes() const
 Returns the estimated retained cue storage.
