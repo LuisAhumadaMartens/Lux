@@ -3448,10 +3448,12 @@ void PlaybackStateMachine::FailFatal(base::ErrorDetail detail) {
     return;
   }
   OpenQoeSession();
-  ReportQoe(observability::PlaybackFailed{
-      .error_code = static_cast<std::int32_t>(detail.code),
-      .during_startup = qoe_.startup_pending});
-  EndQoeSession();
+  if (qoe_.open) {
+    ReportQoe(observability::PlaybackFailed{
+        .error_code = static_cast<std::int32_t>(detail.code),
+        .during_startup = qoe_.startup_pending});
+    EndQoeSession();
+  }
   const bool before_metadata = ready_ == ReadyState::kHaveNothing;
   const MediaErrorCode code = before_metadata ? MediaErrorCode::kSrcNotSupported
                                               : MediaErrorFor(detail);
