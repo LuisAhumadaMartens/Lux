@@ -1,0 +1,8 @@
+at 0.000000
+paragraph "after" h ltr
+align center
+origin 31.000000 87.000000
+block center
+inline-size 48.000000
+text --- size 5.333333 "Region padding, three values."
+at 10.000000

@@ -870,7 +870,8 @@ struct FontSizeSpec {
   FontSizeUnit unit = FontSizeUnit::kCell;
 };
 
-std::optional<FontSizeSpec> ParseFontSize(std::string_view value) {
+std::optional<FontSizeSpec> ParseLengthSpec(std::string_view value,
+                                            bool allow_zero) {
   value = absl::StripAsciiWhitespace(value);
   struct Suffix {
     std::string_view text;
@@ -891,12 +892,57 @@ std::optional<FontSizeSpec> ParseFontSize(std::string_view value) {
       return std::nullopt;
     }
     const auto parsed = Number(value);
-    if (!parsed.has_value() || *parsed <= 0.0) {
+    if (!parsed.has_value() || *parsed < 0.0 ||
+        (*parsed == 0.0 && !allow_zero)) {
       return std::nullopt;
     }
     return FontSizeSpec{.value = *parsed, .unit = suffix.unit};
   }
   return std::nullopt;
+}
+
+std::optional<FontSizeSpec> ParseFontSize(std::string_view value) {
+  return ParseLengthSpec(value, false);
+}
+
+using PaddingSpec = std::array<FontSizeSpec, 4>;
+
+std::optional<PaddingSpec> ParsePadding(std::string_view value) {
+  std::vector<FontSizeSpec> given;
+  std::size_t position = 0;
+  while (true) {
+    while (position < value.size() && IsXmlSpace(value[position])) {
+      ++position;
+    }
+    if (position == value.size()) {
+      break;
+    }
+    const std::size_t start = position;
+    while (position < value.size() && !IsXmlSpace(value[position])) {
+      ++position;
+    }
+    if (given.size() == 4) {
+      return std::nullopt;
+    }
+    const auto length =
+        ParseLengthSpec(value.substr(start, position - start), true);
+    if (!length.has_value()) {
+      return std::nullopt;
+    }
+    given.push_back(*length);
+  }
+  switch (given.size()) {
+    case 1:
+      return PaddingSpec{given[0], given[0], given[0], given[0]};
+    case 2:
+      return PaddingSpec{given[0], given[1], given[0], given[1]};
+    case 3:
+      return PaddingSpec{given[0], given[1], given[2], given[1]};
+    case 4:
+      return PaddingSpec{given[0], given[1], given[2], given[3]};
+    default:
+      return std::nullopt;
+  }
 }
 
 struct RunStyle {
@@ -916,6 +962,7 @@ struct RunStyle {
   std::optional<std::string_view> writing_mode;
   std::optional<std::string_view> text_align;
   std::optional<std::string_view> display_align;
+  std::optional<PaddingSpec> padding;
 };
 
 void MergeStyle(const RunStyle& source, RunStyle* target) {
@@ -963,6 +1010,9 @@ void MergeStyle(const RunStyle& source, RunStyle* target) {
   }
   if (source.text_align.has_value()) {
     target->text_align = source.text_align;
+  }
+  if (source.padding.has_value()) {
+    target->padding = source.padding;
   }
   if (source.display_align.has_value()) {
     target->display_align = source.display_align;
@@ -1079,6 +1129,7 @@ std::optional<std::uint32_t> CompositeBackground(
 }
 
 constexpr double kDefaultCellRows = 15.0;
+constexpr double kDefaultCellColumns = 32.0;
 constexpr double kMaxFontSizePercent = 100.0;
 constexpr double kFontSizeBasisHeight = 100.0;
 constexpr std::size_t kMaxFontFamilyBytes = 512;
@@ -1257,8 +1308,16 @@ void ApplyDisplayAlignAttribute(const Node& node, RunStyle* style) {
   }
 }
 
+void ApplyPaddingAttribute(const Node& node, RunStyle* style) {
+  if (const auto padding = ParsePadding(Attribute(node, "padding"));
+      padding.has_value()) {
+    style->padding = padding;
+  }
+}
+
 void ApplyInlineStyle(const Node& node, RunStyle* style) {
   ApplyDisplayAlignAttribute(node, style);
+  ApplyPaddingAttribute(node, style);
   if (const auto origin = node.attributes.find("origin");
       origin != node.attributes.end()) {
     style->origin = origin->second;
@@ -1381,7 +1440,8 @@ std::vector<std::string_view> StyleReferences(const Node& node) {
   return references;
 }
 
-double ParseCellRows(std::string_view value) {
+std::array<double, 2> ParseCellResolution(std::string_view value) {
+  constexpr std::array kDefault{kDefaultCellColumns, kDefaultCellRows};
   std::array<std::uint64_t, 2> parts{};
   std::size_t position = 0;
   for (std::uint64_t& part : parts) {
@@ -1395,21 +1455,25 @@ double ParseCellRows(std::string_view value) {
     }
     const std::string_view digits = value.substr(start, position - start);
     if (digits.empty() || digits.size() > 6) {
-      return kDefaultCellRows;
+      return kDefault;
     }
     part = 0;
     for (const char digit : digits) {
       part = (part * 10) + static_cast<std::uint64_t>(digit - '0');
     }
   }
-  return parts[1] > 0 ? static_cast<double>(parts[1]) : kDefaultCellRows;
+  return std::array{
+      parts[0] > 0 ? static_cast<double>(parts[0]) : kDefaultCellColumns,
+      parts[1] > 0 ? static_cast<double>(parts[1]) : kDefaultCellRows};
 }
 
 class StyleResolver {
  public:
   absl::Status Initialize(const Node& root) {
     pixel_extent_ = ParsePixelExtent(Attribute(root, "extent"));
-    cell_rows_ = ParseCellRows(Attribute(root, "cellResolution"));
+    const auto cells = ParseCellResolution(Attribute(root, "cellResolution"));
+    cell_columns_ = cells[0];
+    cell_rows_ = cells[1];
     absl::Status status = IndexDefinitions(root);
     if (!status.ok()) {
       return status;
@@ -1417,10 +1481,37 @@ class StyleResolver {
     return ResolveDefinitions();
   }
 
+  [[nodiscard]] double CellRows() const { return cell_rows_; }
+
   [[nodiscard]] std::optional<std::array<double, 2>> ResolveOrigin(
       std::string_view value) const {
     const auto lengths = ParseLengths(value);
     return lengths.has_value() ? ResolvePercentages(*lengths) : std::nullopt;
+  }
+
+  [[nodiscard]] std::optional<std::array<double, 4>> ResolvePadding(
+      const PaddingSpec& padding, std::string_view writing_mode,
+      const std::array<double, 2>& region_extent,
+      double font_size_percent) const {
+    const bool right_to_left = writing_mode == "rltb" || writing_mode == "rl";
+    if (!writing_mode.empty() && !right_to_left && writing_mode != "lrtb" &&
+        writing_mode != "lr") {
+      return std::nullopt;
+    }
+    const auto& [before, end, after, start] = padding;
+    const auto side = [&](const FontSizeSpec& length, bool vertical_side) {
+      return PaddingPercent(length, vertical_side, region_extent,
+                            font_size_percent);
+    };
+    const auto top = side(before, true);
+    const auto left = side(right_to_left ? end : start, false);
+    const auto bottom = side(after, true);
+    const auto right = side(right_to_left ? start : end, false);
+    if (!top.has_value() || !left.has_value() || !bottom.has_value() ||
+        !right.has_value()) {
+      return std::nullopt;
+    }
+    return std::array{*top, *left, *bottom, *right};
   }
 
   [[nodiscard]] std::optional<std::array<double, 2>> ResolvePercentages(
@@ -1510,6 +1601,41 @@ class StyleResolver {
   }
 
  private:
+  [[nodiscard]] std::optional<double> PaddingPercent(
+      const FontSizeSpec& length, bool vertical_side,
+      const std::array<double, 2>& region_extent,
+      double font_size_percent) const {
+    const auto [region_width, region_height] = region_extent;
+    double percent = 0.0;
+    switch (length.unit) {
+      case FontSizeUnit::kCell:
+        percent =
+            length.value * 100.0 / (vertical_side ? cell_rows_ : cell_columns_);
+        break;
+      case FontSizeUnit::kPercent:
+        percent = length.value *
+                  (vertical_side ? region_height : region_width) / 100.0;
+        break;
+      case FontSizeUnit::kPixel:
+        if (!pixel_extent_.has_value()) {
+          return std::nullopt;
+        }
+        percent = length.value * 100.0 /
+                  (vertical_side ? (*pixel_extent_)[1] : (*pixel_extent_)[0]);
+        break;
+      case FontSizeUnit::kEm:
+        percent = length.value * font_size_percent;
+        if (!vertical_side) {
+          if (!pixel_extent_.has_value()) {
+            return std::nullopt;
+          }
+          percent *= (*pixel_extent_)[1] / (*pixel_extent_)[0];
+        }
+        break;
+    }
+    return std::isfinite(percent) ? std::optional(percent) : std::nullopt;
+  }
+
   absl::Status ResolveReferences(const Node& node, RunStyle* resolved) const {
     for (const std::string_view reference : StyleReferences(node)) {
       const auto found = index_.find(reference);
@@ -1596,6 +1722,7 @@ class StyleResolver {
   std::map<std::string_view, std::size_t, std::less<>> index_;
   std::vector<Definition> definitions_;
   std::optional<std::array<double, 2>> pixel_extent_;
+  double cell_columns_ = kDefaultCellColumns;
   double cell_rows_ = kDefaultCellRows;
 };
 
@@ -1603,9 +1730,22 @@ struct Region {
   RunStyle style;
   Timing timing;
   std::optional<std::array<double, 2>> extent;
+  std::optional<std::array<double, 4>> padding;
 };
 
 using RegionMap = std::map<std::string_view, Region, std::less<>>;
+
+std::optional<std::array<double, 4>> ResolveRegionPadding(
+    const StyleResolver& styles, const Region& region) {
+  if (!region.style.padding.has_value()) {
+    return std::nullopt;
+  }
+  return styles.ResolvePadding(
+      *region.style.padding,
+      region.style.writing_mode.value_or(std::string_view()),
+      region.extent.value_or(std::array{100.0, 100.0}),
+      region.style.font_size.value_or(100.0 / styles.CellRows()));
+}
 
 absl::Status IndexRegions(const Node& root, const StyleResolver& styles,
                           const Timing& document_timing, RegionMap* regions) {
@@ -1624,6 +1764,7 @@ absl::Status IndexRegions(const Node& root, const StyleResolver& styles,
         if (resolved.style.extent.has_value()) {
           resolved.extent = styles.ResolvePercentages(*resolved.style.extent);
         }
+        resolved.padding = ResolveRegionPadding(styles, resolved);
         if (!ResolveTiming(*node, document_timing, &resolved.timing)) {
           return Invalid("invalid TTML region timing expression");
         }
@@ -1776,12 +1917,34 @@ void ApplyCueOrigin(const StyleResolver& styles,
   cue->snap_to_lines = false;
 }
 
-void ApplyDisplayAlign(const StyleResolver& styles,
-                       const std::optional<std::string_view>& origin,
-                       const std::optional<std::string_view>& display_align,
-                       double block_extent, player::TextCue* cue) {
-  if (cue->vertical || !display_align.has_value() ||
-      *display_align == "before") {
+double BlockShare(std::string_view align) {
+  if (align == "after") {
+    return 1.0;
+  }
+  return align == "center" ? 0.5 : 0.0;
+}
+
+std::string BlockAnchor(std::string_view align) {
+  if (align == "after") {
+    return "end";
+  }
+  return align == "center" ? "center" : "start";
+}
+
+bool HasPadding(const std::optional<std::array<double, 4>>& padding) {
+  return padding.has_value() &&
+         std::ranges::any_of(*padding, [](double side) { return side > 0.0; });
+}
+
+void ApplyRegionBox(const StyleResolver& styles,
+                    const std::optional<std::string_view>& origin,
+                    const std::optional<std::string_view>& display_align,
+                    const std::array<double, 2>& extent,
+                    const std::optional<std::array<double, 4>>& padding,
+                    player::TextCue* cue) {
+  const std::string_view align = display_align.value_or("before");
+  const bool padded = HasPadding(padding);
+  if (cue->vertical || (align == "before" && !padded)) {
     return;
   }
   std::array<double, 2> start{0.0, 0.0};
@@ -1790,12 +1953,17 @@ void ApplyDisplayAlign(const StyleResolver& styles,
       start = *parsed;
     }
   }
-  const bool after = *display_align == "after";
-  const double share = after ? 1.0 : 0.5;
-  cue->position = start[0];
-  cue->line = std::min(start[1] + (block_extent * share), 100.0);
+  const std::array<double, 4> inset =
+      padding.value_or(std::array<double, 4>{0.0, 0.0, 0.0, 0.0});
+  const double share = BlockShare(align);
+  const double content_height = std::max(0.0, extent[1] - inset[0] - inset[2]);
+  cue->position = std::min(start[0] + inset[1], 100.0);
+  cue->line = std::min(start[1] + inset[0] + (content_height * share), 100.0);
+  if (padded) {
+    cue->size = std::max(0.0, extent[0] - inset[1] - inset[3]);
+  }
   cue->position_alignment = "line-left";
-  cue->line_alignment = after ? "end" : "center";
+  cue->line_alignment = BlockAnchor(align);
   cue->snap_to_lines = false;
 }
 
@@ -1970,6 +2138,7 @@ player::TextCue MakeCue(const std::string& region, const RunStyle& layout,
                         bool region_writes_right_to_left,
                         const std::optional<std::string_view>& origin,
                         const std::optional<std::string_view>& display_align,
+                        const std::optional<std::array<double, 4>>& padding,
                         const StyleResolver& styles) {
   player::TextCue cue;
   cue.region = region;
@@ -1983,7 +2152,7 @@ player::TextCue MakeCue(const std::string& region, const RunStyle& layout,
   cue.alignment = layout.text_align.value_or("start");
   cue.position_alignment = "center";
   ApplyCueOrigin(styles, origin, &cue);
-  ApplyDisplayAlign(styles, origin, display_align, extent[1], &cue);
+  ApplyRegionBox(styles, origin, display_align, extent, padding, &cue);
   return cue;
 }
 
@@ -2016,9 +2185,11 @@ absl::Status EmitParagraph(const Node& node, const Timing& timing,
   auto end = timing.end.has_value() ? timing.end : options.implicit_end;
   RunStyle layout;
   std::array extent{100.0, 100.0};
+  std::optional<std::array<double, 4>> padding;
   const auto found = regions.find(region);
   if (found != regions.end()) {
     layout = found->second.style;
+    padding = found->second.padding;
     extent = found->second.extent.value_or(extent);
     const Timing& region_timing = found->second.timing;
     begin = std::max(begin, region_timing.begin);
@@ -2057,7 +2228,7 @@ absl::Status EmitParagraph(const Node& node, const Timing& timing,
   }
   const player::TextCue cue =
       MakeCue(region, layout, extent, region_writes_right_to_left, cue_origin,
-              display_align, styles);
+              display_align, padding, styles);
   style.language = language;
   std::vector<TextFragment> fragments;
   absl::Status status =

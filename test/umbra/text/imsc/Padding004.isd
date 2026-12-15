@@ -1,0 +1,33 @@
+at 0.000000
+paragraph "r1" h ltr
+align start
+origin 12.500000 4.166667
+inline-size 43.750000
+text --- bg ff008000 size 4.666667 "The before edge"
+break
+text --- bg ff008000 size 4.666667 "is padded by 10 pixels."
+at 5.000000
+paragraph "r1" h ltr
+align end
+origin 12.500000 4.166667
+inline-size 43.750000
+text --- bg ff008000 size 4.666667 "The end edge"
+break
+text --- bg ff008000 size 4.666667 "is padded by 20 pixels."
+at 10.000000
+paragraph "r1" h ltr
+align end
+origin 12.500000 4.166667
+inline-size 43.750000
+text --- bg ff008000 size 4.666667 "The after edge"
+break
+text --- bg ff008000 size 4.666667 "is padded by 30 pixels."
+at 15.000000
+paragraph "r1" h ltr
+align start
+origin 12.500000 4.166667
+inline-size 43.750000
+text --- bg ff008000 size 4.666667 "The start edge"
+break
+text --- bg ff008000 size 4.666667 "is padded by 40 pixels."
+at 20.000000
