@@ -93,5 +93,14 @@ In MPEG-TS segments the fetcher fetches the identity key and hands it, with the 
 alongside the segment bytes. The adaptive source creates an `Aes128Cipher` from the port's crypto provider and gives the
 `TsDemuxer` a PES decryptor for that segment. The demuxer recognises the SAMPLE-AES stream types (0xDB for H.264, 0xCF
 for AAC in ADTS, 0xC1 for AC-3 and 0xC2 for Enhanced AC-3) and decrypts each PES payload before it parses it. A
-SAMPLE-AES stream without a key, a port without a cipher, or a decryption failure stops playback with an error. Packed
-audio, SAMPLE-AES in fragmented MP4 and `SAMPLE-AES-CTR` are still to do (#1421).
+SAMPLE-AES stream without a key, a port without a cipher, or a decryption failure stops playback with an error.
+
+Packed audio segments (`.aac`, `.ac3`, `.ec3`) work the same way through `PackedAudioDemuxer::SetFrameDecryptor`. The
+ADTS header or AC-3 syncframe header stays clear, so the demuxer still finds the frame boundaries in the encrypted
+bytes, then passes each frame (for Enhanced AC-3, each audio frame) through the decryptor before it reads the codec
+configuration and emits the sample. A decryptor may not change the frame size. MP3 packed audio has no SAMPLE-AES
+definition, so setting a decryptor on it fails as unsupported, and the adaptive source stops playback.
+`test/fuzz/hls_sample_aes_fuzzer` feeds arbitrary bytes to the decryptor and to the packed audio demuxers with a
+decryptor installed.
+
+SAMPLE-AES in fragmented MP4 (`cbcs`) and `SAMPLE-AES-CTR` are still to do (#1421).

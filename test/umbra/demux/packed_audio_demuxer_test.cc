@@ -7,10 +7,13 @@
 #include <fstream>
 #include <ios>
 #include <iterator>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
 
+#include "absl/status/status.h"
+#include "absl/status/statusor.h"
 #include "gtest/gtest.h"
 #include "penumbra/interface/encoded_sample.h"
 #include "penumbra/interface/media_time.h"
@@ -150,6 +153,97 @@ std::string Render(const test::RecordingOutput& output) {
 std::string ReadGolden(const std::string& name) {
   const std::vector<uint8_t> bytes = ReadFixture(name + ".packets");
   return {bytes.begin(), bytes.end()};
+}
+
+FrameDecryptor FlipTail(size_t clear_bytes) {
+  return [clear_bytes](std::span<const uint8_t> frame)
+             -> absl::StatusOr<std::vector<uint8_t>> {
+    std::vector<uint8_t> output(frame.begin(), frame.end());
+    for (size_t index = clear_bytes; index < output.size(); ++index) {
+      output[index] = static_cast<uint8_t>(output[index] ^ 0xffU);
+    }
+    return output;
+  };
+}
+
+TEST(PackedAudioDemuxerTest, DecryptsEveryAc3FrameBeforeEmittingIt) {
+  std::vector<uint8_t> clear = Ac3Frame();
+  clear[100] = 0x42;
+  std::vector<uint8_t> encrypted = clear;
+  for (size_t index = 16; index < encrypted.size(); ++index) {
+    encrypted[index] = static_cast<uint8_t>(encrypted[index] ^ 0xffU);
+  }
+  std::vector<uint8_t> bytes = encrypted;
+  Append(bytes, encrypted);
+  test::RecordingOutput output;
+  Ac3Demuxer demuxer(output);
+  ASSERT_TRUE(demuxer.SetFrameDecryptor(FlipTail(16)).ok());
+  demuxer.SetSourceInfo(bytes.size(), true);
+  const test::DriveResult result = test::DriveBytes(demuxer, bytes, 7);
+  ASSERT_TRUE(result.status.ok()) << result.status;
+  ASSERT_EQ(output.samples.size(), 2U);
+  for (const penumbra::EncodedSample& sample : output.samples) {
+    EXPECT_TRUE(std::ranges::equal(sample.data.span(), clear));
+  }
+}
+
+TEST(PackedAudioDemuxerTest, DecryptsAdtsFramesAndKeepsTheirTimestamps) {
+  std::vector<uint8_t> bytes = PackedTimestampTag(900000);
+  Append(bytes, AdtsFrame());
+  Append(bytes, AdtsFrame());
+  test::RecordingOutput output;
+  AdtsDemuxer demuxer(output);
+  ASSERT_TRUE(demuxer.SetFrameDecryptor(FlipTail(7)).ok());
+  demuxer.SetSourceInfo(bytes.size(), true);
+  const test::DriveResult result = test::DriveBytes(demuxer, bytes, 5);
+  ASSERT_TRUE(result.status.ok()) << result.status;
+  ASSERT_EQ(output.samples.size(), 2U);
+  EXPECT_EQ(output.samples[0].pts.value, 441000);
+  EXPECT_EQ(output.samples[1].pts.value, 442024);
+  EXPECT_EQ(output.samples[0].data.span().back(),
+            static_cast<uint8_t>(AdtsFrame().back() ^ 0xffU));
+}
+
+TEST(PackedAudioDemuxerTest, ADecryptorFailureStopsTheDemuxer) {
+  const std::vector<uint8_t> bytes = AdtsFrame();
+  test::RecordingOutput output;
+  AdtsDemuxer demuxer(output);
+  ASSERT_TRUE(
+      demuxer
+          .SetFrameDecryptor([](std::span<const uint8_t>)
+                                 -> absl::StatusOr<std::vector<uint8_t>> {
+            return absl::InternalError("AES decryption failed");
+          })
+          .ok());
+  demuxer.SetSourceInfo(bytes.size(), true);
+  const test::DriveResult result = test::DriveBytes(demuxer, bytes, 3);
+  EXPECT_FALSE(result.status.ok());
+  EXPECT_TRUE(output.samples.empty());
+}
+
+TEST(PackedAudioDemuxerTest, ADecryptorMayNotChangeTheFrameSize) {
+  const std::vector<uint8_t> bytes = AdtsFrame();
+  test::RecordingOutput output;
+  AdtsDemuxer demuxer(output);
+  ASSERT_TRUE(
+      demuxer
+          .SetFrameDecryptor([](std::span<const uint8_t> frame)
+                                 -> absl::StatusOr<std::vector<uint8_t>> {
+            return std::vector<uint8_t>(frame.begin(), frame.end() - 1);
+          })
+          .ok());
+  demuxer.SetSourceInfo(bytes.size(), true);
+  const test::DriveResult result = test::DriveBytes(demuxer, bytes, 3);
+  EXPECT_FALSE(result.status.ok());
+  EXPECT_TRUE(output.samples.empty());
+}
+
+TEST(PackedAudioDemuxerTest, Mp3RefusesADecryptorAndClearingIsAllowed) {
+  test::RecordingOutput output;
+  Mp3Demuxer demuxer(output);
+  EXPECT_EQ(demuxer.SetFrameDecryptor(FlipTail(4)).code(),
+            absl::StatusCode::kUnimplemented);
+  EXPECT_TRUE(demuxer.SetFrameDecryptor({}).ok());
 }
 
 TEST(PackedAudioDemuxerTest, ParsesAdtsAndBuildsAudioSpecificConfig) {

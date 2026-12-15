@@ -78,8 +78,8 @@ streaming media receives plaintext chunks as soon as the provider releases them 
 only after padding validates. A bad key or padding failure carries the `MediaCorrupt` detail. Key bytes are never
 written to logs or traces. A `SAMPLE-AES` identity key is fetched and cached in the same way, but the segment is not
 decrypted in the fetcher: `MediaSegmentData::sample_aes` carries the key and IV to the sink, which decrypts the
-elementary streams, and such segments are never streamed in chunks. A `SAMPLE-AES` initialisation section fails as
-unsupported. `SAMPLE-AES-CTR` and non-identity key formats also fail as unsupported in the fetcher (#1421).
+elementary streams of MPEG-TS and packed audio segments, and such segments are never streamed in chunks. A `SAMPLE-AES`
+initialisation section fails as unsupported. `SAMPLE-AES-CTR` and non-identity key formats also fail as unsupported in the fetcher (#1421).
 The settings runtime maps `hls.keys.allow_insecure_key_uri` to `FetchConfig::allow_insecure_key_uri`.
 
 ## Request classes and caps

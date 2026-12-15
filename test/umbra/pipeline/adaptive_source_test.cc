@@ -518,9 +518,14 @@ std::shared_ptr<const manifest::Track> MakeTrackAt(const std::string& id,
   return manifest::Freeze(std::move(track));
 }
 
-std::shared_ptr<const manifest::Track> MakeHlsAudioTrack(std::string uri) {
+std::shared_ptr<const manifest::Track> MakeHlsAudioTrack(
+    std::string uri, std::optional<manifest::KeyReference> key = std::nullopt) {
   manifest::ExplicitSegmentIndexParameters parameters;
   manifest::Segment segment;
+  if (key.has_value()) {
+    segment.key_index = 0;
+    parameters.key_references.push_back(*std::move(key));
+  }
   segment.sequence_number = 0;
   segment.start = penumbra::MediaTime::Zero();
   segment.duration = penumbra::TimeDelta::FromSeconds(4);
@@ -1095,8 +1100,9 @@ std::vector<uint8_t> PackedTimestampTag(uint64_t timestamp) {
   return tag;
 }
 
-AdaptiveSourceConfig MakeHlsAudioConfig(base::TestTaskEnvironment& environment,
-                                        std::string uri) {
+AdaptiveSourceConfig MakeHlsAudioConfig(
+    base::TestTaskEnvironment& environment, std::string uri,
+    std::optional<manifest::KeyReference> key = std::nullopt) {
   AdaptiveSourceConfig config = MakeConfig(environment);
   manifest::Presentation presentation;
   presentation.protocol = manifest::Protocol::kHls;
@@ -1105,7 +1111,7 @@ AdaptiveSourceConfig MakeHlsAudioConfig(base::TestTaskEnvironment& environment,
   manifest::SwitchingSet set;
   set.id = manifest::SwitchingSetId("audio");
   set.type = penumbra::StreamType::kAudio;
-  set.tracks.push_back(MakeHlsAudioTrack(std::move(uri)));
+  set.tracks.push_back(MakeHlsAudioTrack(std::move(uri), std::move(key)));
   manifest::Period period;
   period.id = manifest::PeriodId("period");
   period.start = penumbra::MediaTime::Zero();
@@ -2979,6 +2985,72 @@ TEST(AdaptiveSourceTest, HlsSampleAesTransportStreamsAreDecryptedPerSample) {
   ASSERT_FALSE(played.crypto->cipher_keys.empty());
   EXPECT_EQ(played.crypto->cipher_keys[0], std::vector<std::uint8_t>(16, 0x5a));
   EXPECT_GT(played.crypto->cbc_blocks, 0U);
+}
+
+SampleAesPlayback PlaySampleAesPackedAudio(bool ciphers, const std::string& uri,
+                                           std::vector<std::uint8_t> body) {
+  base::TestTaskEnvironment environment;
+  manifest::KeyReference key;
+  key.method = manifest::KeyMethod::kSampleAes;
+  key.uri = "https://cdn.example/media.key";
+  key.key_format = "identity";
+  AdaptiveSourceConfig config =
+      MakeHlsAudioConfig(environment, "https://cdn.example/" + uri, key);
+  auto transport = std::make_shared<SegmentBodyTransport>();
+  transport->bodies["https://cdn.example/media.key"] =
+      std::vector<std::uint8_t>(16, 0x5a);
+  transport->bodies["https://cdn.example/" + uri] = std::move(body);
+  config.transport = transport;
+  SampleAesPlayback played{
+      .crypto = std::make_shared<RecordingCryptoProvider>(),
+      .sink = std::make_shared<RecordingSink>()};
+  played.crypto->ciphers = ciphers;
+  config.crypto = played.crypto;
+  auto runner = config.runner;
+  auto created = AdaptiveSource::Create(std::move(config));
+  EXPECT_TRUE(created.ok()) << created.status();
+  if (!created.ok()) {
+    return played;
+  }
+  auto source = std::move(*created);
+  runner->PostTask([&source, &played] { source->Open(played.sink); });
+  environment.RunUntilIdle();
+  for (int round = 0; round < 8; ++round) {
+    transport->Pump();
+    environment.RunUntilIdle();
+    runner->PostTask([&source] {
+      source->RequestSamples(1, 2, std::numeric_limits<size_t>::max());
+    });
+    environment.RunUntilIdle();
+  }
+  runner->PostTask([&source] { source->Close(); });
+  environment.RunUntilIdle();
+  return played;
+}
+
+TEST(AdaptiveSourceTest, HlsSampleAesPackedAudioIsDecryptedPerFrame) {
+  const SampleAesPlayback played = PlaySampleAesPackedAudio(
+      true, "audio0.aac", PackedAdtsSegment(126000, 4));
+  EXPECT_FALSE(played.sink->error.has_value());
+  EXPECT_EQ(played.sink->samples.size(), 4U);
+  ASSERT_FALSE(played.crypto->cipher_keys.empty());
+  EXPECT_EQ(played.crypto->cipher_keys[0], std::vector<std::uint8_t>(16, 0x5a));
+}
+
+TEST(AdaptiveSourceTest, HlsSampleAesPackedAudioFailsWithoutACipher) {
+  const SampleAesPlayback played = PlaySampleAesPackedAudio(
+      false, "audio0.aac", PackedAdtsSegment(126000, 4));
+  EXPECT_TRUE(played.sink->samples.empty());
+  EXPECT_TRUE(played.sink->error.has_value());
+}
+
+TEST(AdaptiveSourceTest, HlsSampleAesMp3PackedAudioFails) {
+  std::vector<std::uint8_t> body = PackedTimestampTag(126000);
+  Append(body, Mp3Frame());
+  const SampleAesPlayback played =
+      PlaySampleAesPackedAudio(true, "audio0.mp3", std::move(body));
+  EXPECT_TRUE(played.sink->samples.empty());
+  EXPECT_TRUE(played.sink->error.has_value());
 }
 
 TEST(AdaptiveSourceTest, HlsSampleAesFailsWithoutACipher) {
