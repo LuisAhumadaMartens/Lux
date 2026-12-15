@@ -44,6 +44,7 @@ export interface LuxCaptionCue {
   readonly box: { readonly horizontal: LuxCaptionAxis; readonly vertical: LuxCaptionAxis };
   readonly fade_in_us: number;
   readonly fade_out_us: number;
+  readonly font_size_basis_height: number;
   readonly runs: readonly LuxCaptionRun[];
   readonly ruby: string | null;
 }

@@ -99,12 +99,18 @@ std::vector<const umbra::player::TextCue*> ActiveCaptions(
 }
 
 double RunSizeFactor(const umbra::player::TextCue& cue, const Rect& ass_area) {
-  if (cue.ass_placement == umbra::player::AssCuePlacement::kNotAss ||
-      !std::isfinite(cue.ass_script_height) || cue.ass_script_height <= 0 ||
-      !std::isfinite(ass_area.height) || ass_area.height <= 0) {
+  if (!std::isfinite(ass_area.height) || ass_area.height <= 0) {
     return 1.0;
   }
-  return static_cast<double>(ass_area.height) / cue.ass_script_height;
+  if (cue.ass_placement != umbra::player::AssCuePlacement::kNotAss &&
+      std::isfinite(cue.ass_script_height) && cue.ass_script_height > 0) {
+    return static_cast<double>(ass_area.height) / cue.ass_script_height;
+  }
+  if (std::isfinite(cue.font_size_basis_height) &&
+      cue.font_size_basis_height > 0) {
+    return static_cast<double>(ass_area.height) / cue.font_size_basis_height;
+  }
+  return 1.0;
 }
 
 double LargestCaptionSize(

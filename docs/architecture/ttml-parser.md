@@ -90,6 +90,20 @@ region rectangle, and block backgrounds are painted behind the text of each run 
 The web caption layer sets the run's `background-color` from the `background` field and the desktop renderer fills each
 run's line box. In both, an authored background replaces the default scrim, and the viewer's background colour or opacity
 preference takes precedence over it. The desktop renderer keeps the scrim when only some runs of a cue carry a background.
+[`tts:fontSize`](https://www.w3.org/TR/ttml1/#style-attribute-fontSize) follows the same precedence, inherits from the
+content ancestors and falls back to the paragraph's region. The parser resolves it as imscJS does, to a percentage of the root
+container height, and stores that in the run's `font_size`. It accepts one length in `c`, `%`, `em` or `px`. A cell is
+one row of `ttp:cellResolution` on the root (15 rows when absent or malformed), so `1c` is 100/15 percent of the height. `%`
+and `em` scale the inherited size, which starts at `1c`, and chain down the body, division, paragraph and spans. `px`
+needs the root's pixel extent and uses its height, and a value without one is ignored. A zero, negative, malformed or
+two-value size is ignored so the inherited size stays in effect, and a resolved size is capped at the full frame height.
+imscJS keeps zero and negative sizes, which no renderer could draw, so the corpus avoids them and the unit tests cover them.
+A cue with any authored size sets `TextCue::font_size_basis_height` to 100 and the frame projection carries it, so a renderer
+multiplies each run size by the height of the video rectangle divided by that value. Runs without an authored size keep
+`font_size` at 0 and take the player's caption size, whatever the document's default `1c` would give. The desktop renderer
+scales by the video rectangle, or the window before a frame exists. The web caption layer keeps the frame height in the
+`--lux-caption-frame-height` custom property, updated on every layout, so sizes follow resizes without repainting.
+Viewer size preferences still multiply the authored size.
 Paragraph direction also resolves inline and referenced `ltr` and `rtl` values with the same precedence and
 inherits from content ancestors. Without a direction on the content, the paragraph uses its region's direction.
 A region with `rltb` or `rl` writing mode defaults to right-to-left. Other nonempty direction values fall back to
@@ -189,21 +203,21 @@ The native text tests compare the cue timeline with projected intermediate synch
 [imscJS 1.1.5](https://github.com/sandflow/imscJS/tree/1.1.5). Each snapshot records active paragraphs
 grouped by region ID, with their order within each region, orientation, direction, alignment, nonzero region
 origins and inline extents in root-relative percentages, line breaks, text, bold, italic, underline,
-foreground colour, composited background colour, and a font family other than the default.
+foreground colour, composited background colour, a font size other than the document's default `1c` (as a percentage of the root height), and a font family other than the default.
 Both projections merge adjacent text runs with equal styling and record each change in the resulting structure.
 The projection removes spaces at the end of a line and prints times to six decimal places.
 The tests cover frame and duration timing, `par` and `seq` containment, timed spans, overlapping paragraphs, style
 resets, explicit line breaks, horizontal and vertical writing modes supplied by region child styles,
 pixel and percentage origins and extents, timed region activation, paragraph display suppression, foreground
-colour syntax and inheritance, background colours on spans, paragraphs, divisions and the body, font family lists and generic families, paragraph alignment, text visibility, and resets of inherited region font styles.
+colour syntax and inheritance, background colours on spans, paragraphs, divisions and the body, font sizes in cells, percentages, `em` and pixels (including chains through the body and division and non-default cell resolutions), font family lists and generic families, paragraph alignment, text visibility, and resets of inherited region font styles.
 
 The upstream inputs under `test/umbra/text/imsc` are
 [W3C IMSC1 vectors](https://github.com/w3c/imsc-tests/tree/b7f88fee6a181126931a254408440f38d8985224/imsc1/ttml)
-from the `backgroundColor`, `br`, `color`, `direction`, `display`, `div`, `document`, `extent`, `fontFamily`, `fontStyle`, `fontWeight`, `misc`,
+from the `backgroundColor`, `br`, `color`, `direction`, `display`, `div`, `document`, `extent`, `fontFamily`, `fontSize`, `fontStyle`, `fontWeight`, `misc`,
 `origin`, `p`, `region`, `space`, `span`, `structure`, `styling`, `textAlign`, `textDecoration`, `timing`, `tt`,
 `visibility` and `writingMode` directories. The adjacent W3C licence and original notices accompany the fixtures. The vectors whose
 headers carry Apache 2.0 notices keep them. The
-[repository licence](../../LICENSE) includes the full Apache 2.0 text. Lux's `region-run-style.ttml` covers
+[repository licence](../../LICENSE) includes the full Apache 2.0 text. Lux's `font-size-body.ttml` and `font-size-cells.ttml` cover chained sizes and cell resolution, `region-run-style.ttml` covers
 region style references and explicit content resets, and `region-visibility.ttml` covers visibility inherited from regions. CTest uses the checked-in snapshots offline.
 To regenerate them from the repository root, install imscJS into a temporary directory and pass its
 package path to the generator.

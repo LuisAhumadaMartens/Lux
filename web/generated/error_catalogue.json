@@ -220,5 +220,17 @@
     "name": "LiveBehindWindow",
     "category": "player",
     "mediaError": 2
+  },
+  {
+    "code": 8005,
+    "name": "PlaybackPathUnavailable",
+    "category": "player",
+    "mediaError": 4
+  },
+  {
+    "code": 8006,
+    "name": "UrlPlayerApiGap",
+    "category": "player",
+    "mediaError": 4
   }
 ]

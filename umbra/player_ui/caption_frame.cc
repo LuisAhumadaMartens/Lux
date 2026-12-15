@@ -415,6 +415,11 @@ void WriteCue(ui::JsonWriter& out, const CollectedCue& collected) {
   out.Int(Micros(std::max(0.0, cue.fade_in_seconds)));
   out.Key("fade_out_us");
   out.Int(Micros(std::max(0.0, cue.fade_out_seconds)));
+  out.Key("font_size_basis_height");
+  out.Double(std::isfinite(cue.font_size_basis_height) &&
+                     cue.font_size_basis_height > 0
+                 ? cue.font_size_basis_height
+                 : 0.0);
   out.Key("runs");
   out.Begin('[');
   for (const player::StyledTextRun& run : cue.runs) {

@@ -1426,6 +1426,22 @@ TEST_F(ComposeTest, LeavesNonAssRunSizesInRendererPixels) {
                   20.0F);
 }
 
+TEST_F(ComposeTest, ScalesFrameRelativeRunSizesByTheVideoRectangleHeight) {
+  auto cue = CaptionCue("Framed");
+  cue.runs[0].font_size = 5.0;
+  cue.font_size_basis_height = 100.0;
+  EXPECT_FLOAT_EQ(FirstGlyphSize(RunCaptions({cue}, 500000, Size{480, 270}, {},
+                                             Rect{0, 0, 480, 400})),
+                  20.0F);
+  EXPECT_FLOAT_EQ(FirstGlyphSize(RunCaptions({cue}, 500000, Size{480, 270}, {},
+                                             Rect{0, 70, 480, 200})),
+                  10.0F);
+  cue.font_size_basis_height = 0.0;
+  EXPECT_FLOAT_EQ(FirstGlyphSize(RunCaptions({cue}, 500000, Size{480, 270}, {},
+                                             Rect{0, 0, 480, 400})),
+                  5.0F);
+}
+
 TEST_F(ComposeTest, IgnoresAnAssCueWithoutAScriptHeight) {
   auto parsed = umbra::player::AssParser::Parse(kStyledAss);
   ASSERT_EQ(parsed.cues.size(), 1U);

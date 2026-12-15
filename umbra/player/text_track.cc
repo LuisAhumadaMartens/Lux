@@ -17,7 +17,7 @@
 #include "umbra/observability/log.h"
 #include "umbra/player/events.h"
 #include "umbra/player/srt_parser.h"
-#include "umbra/player/text_track_routing.h"
+#include "umbra/player/text_cue_id_allocator.h"
 
 namespace umbra::player {
 namespace {
@@ -64,14 +64,24 @@ uint64_t NextTextTrackId() {
   return next_track_id.fetch_add(1);
 }
 
+size_t HeapBytes(const std::string& text) {
+  return text.capacity() > std::string().capacity() ? text.capacity() : 0;
+}
+
 size_t TextCueBytes(const TextCue& cue) {
   size_t bytes = sizeof(StoredTextCue) + cue.region.capacity() +
-                 cue.ruby_annotation.capacity() +
+                 cue.ruby_annotation.capacity() + HeapBytes(cue.alignment) +
+                 HeapBytes(cue.position_alignment) +
+                 HeapBytes(cue.line_alignment) +
                  (cue.runs.capacity() * sizeof(StyledTextRun));
   for (const StyledTextRun& run : cue.runs) {
     bytes += sizeof(StyledTextRun) + run.text.capacity() +
              run.voice.capacity() + run.language.capacity() +
-             run.color.capacity();
+             run.color.capacity() + HeapBytes(run.font_family) +
+             (run.classes.capacity() * sizeof(std::string));
+    for (const std::string& name : run.classes) {
+      bytes += HeapBytes(name);
+    }
   }
   return bytes;
 }
@@ -525,6 +535,10 @@ void TextTrack::Update(double media_time) {
 std::vector<TextCue> TextTrack::cues() const {
   return {impl_->text.begin(), impl_->text.end()};
 }
+size_t TextTrack::CueCount() const { return impl_->text.size(); }
+const TextCue* TextTrack::CueAt(size_t index) const {
+  return index < impl_->text.size() ? &impl_->text[index] : nullptr;
+}
 std::vector<TextCue> TextTrack::active_cues() const {
   std::vector<TextCue> result;
   result.reserve(impl_->active_ids.size());
@@ -551,6 +565,8 @@ const TextCue* TextTrack::ActiveCueAt(size_t index) const {
 }
 std::vector<BitmapCue> TextTrack::bitmap_cues() const { return impl_->bitmaps; }
 size_t TextTrack::memory_usage_bytes() const { return impl_->bytes; }
+
+size_t TextTrack::MemoryBudgetBytes() const { return impl_->budget_bytes; }
 Subscription TextTrack::AddCueChangeListener(std::function<void()> listener) {
   auto entry = std::make_shared<Listener>();
   entry->callback = std::move(listener);

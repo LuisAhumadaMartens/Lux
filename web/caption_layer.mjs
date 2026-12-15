@@ -72,6 +72,8 @@ function intersects(a, b) {
     a.y < b.y + b.height && b.y < a.y + a.height;
 }
 
+const frameHeightVariable = "--lux-caption-frame-height";
+
 function defaultMeasure(node) {
   return { width: node.offsetWidth, height: node.offsetHeight };
 }
@@ -313,10 +315,11 @@ export class CaptionLayer {
       reusable.set(old.signature, pool);
     }
     for (const parts of splitLines(cue.runs)) {
-      const signature = lineSignature([parts, preferences, cue.ruby]);
+      const basis = cue.font_size_basis_height > 0 ? cue.font_size_basis_height : 0;
+      const signature = lineSignature([parts, preferences, cue.ruby, basis]);
       let lineNode = reusable.get(signature)?.shift() ?? lineNodes.get(signature)?.shift();
       if (lineNode === undefined) {
-        lineNode = this.buildLine(parts, preferences, cue.ruby);
+        lineNode = this.buildLine(parts, preferences, cue.ruby, basis);
       }
       node.appendChild(lineNode);
       lines.push({ signature, node: lineNode });
@@ -327,7 +330,7 @@ export class CaptionLayer {
     return { node, signature, lines, cue };
   }
 
-  buildLine(parts, preferences, ruby) {
+  buildLine(parts, preferences, ruby, basis) {
     const line = this.document.createElement("div");
     line.style.setProperty("display", "block");
     if (parts.length === 0) {
@@ -357,7 +360,12 @@ export class CaptionLayer {
         span.setAttribute("data-class", run.classes.join(" "));
       }
       if (run.font_size > 0) {
-        style.setProperty("font-size", `${run.font_size * scale}px`);
+        style.setProperty(
+          "font-size",
+          basis > 0
+            ? `calc(var(${frameHeightVariable}, 0px) * ${(run.font_size * scale) / basis})`
+            : `${run.font_size * scale}px`,
+        );
       }
       if (preferences.font_family === null || preferences.font_family === undefined) {
         if (run.font_family !== null) {
@@ -392,6 +400,7 @@ export class CaptionLayer {
     }
     const document = this.painted;
     const { width: fullWidth, height: fullHeight } = this.size();
+    this.safe.style.setProperty(frameHeightVariable, `${fullHeight}px`);
     const inset = document.safe_area.inset_percent / 100;
     const area = {
       width: fullWidth * (1 - 2 * inset),

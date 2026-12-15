@@ -1,6 +1,7 @@
 #include "umbra/c_api/c_api.h"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -9,6 +10,7 @@
 #include <cstring>
 #include <filesystem>
 #include <functional>
+#include <limits>
 #include <map>
 #include <memory>
 #include <optional>
@@ -43,10 +45,12 @@
 #include "umbra/pipeline/cmcd_options.h"
 #include "umbra/pipeline/live_timeline.h"
 #include "umbra/pipeline/sample_source.h"
+#include "umbra/player/events.h"
 #include "umbra/player/player.h"
 #include "umbra/player/player_access.h"
 #include "umbra/player/source_router.h"
 #include "umbra/player/text_track.h"
+#include "umbra/player/tracks.h"
 #ifdef LUX_C_API_DESKTOP_PLAYBACK
 #include "umbra/settings/store.h"
 #include "umbra/source/file_url.h"
@@ -290,6 +294,13 @@ class CApiTextCueTest : public ::testing::Test {
               LUX_STATUS_OK);
     text_track_ = player_->text_tracks().item(0);
     ASSERT_NE(text_track_, nullptr);
+    lux_queue_entry entry{};
+    entry.struct_size = sizeof(entry);
+    uint8_t available = 0;
+    do {
+      ASSERT_EQ(lux_player_poll_entry(handle_, &entry, &available),
+                LUX_STATUS_OK);
+    } while (available != 0);
   }
 
   void TearDown() override {
@@ -1113,6 +1124,1014 @@ TEST_F(CApiTextCueTest, AddingAUrlTrackRejectsInvalidArguments) {
   ASSERT_EQ(lux_player_text_track_count(handle_, &count), LUX_STATUS_OK);
   EXPECT_EQ(count, 1U);
   EXPECT_TRUE(loaded_urls_.empty());
+}
+
+struct QueuedEvent {
+  uint32_t type = 0;
+  std::string detail;
+};
+
+std::vector<QueuedEvent> DrainEventsWithDetail(lux_handle player) {
+  std::vector<QueuedEvent> events;
+  lux_queue_entry entry{};
+  entry.struct_size = sizeof(entry);
+  for (;;) {
+    uint8_t available = 0;
+    size_t size = 0;
+    std::string detail;
+    lux_status status = lux_player_poll_entry_with_detail(
+        player, &entry, nullptr, &size, &available);
+    if (status == LUX_STATUS_BUFFER_TOO_SMALL) {
+      detail.resize(size);
+      status = lux_player_poll_entry_with_detail(player, &entry, detail.data(),
+                                                 &size, &available);
+    }
+    EXPECT_EQ(status, LUX_STATUS_OK);
+    if (status != LUX_STATUS_OK || available == 0) {
+      return events;
+    }
+    if (entry.kind == LUX_QUEUE_EVENT) {
+      events.push_back({.type = entry.event.type, .detail = std::move(detail)});
+    }
+  }
+}
+
+std::vector<std::string> EventDetails(const std::vector<QueuedEvent>& events,
+                                      uint32_t type) {
+  std::vector<std::string> details;
+  for (const QueuedEvent& event : events) {
+    if (event.type == type) {
+      details.push_back(event.detail);
+    }
+  }
+  return details;
+}
+
+void DescribeTwoRenditions(umbra::pipeline::test::SourceControl& source) {
+  source.description.streams = {VideoStreamConfig()};
+  source.description.audio_tracks = {
+      {.id = "audio-en",
+       .kind = umbra::player::AudioTrackKind::kMain,
+       .label = "English",
+       .language = "en",
+       .enabled = true},
+      {.id = "audio-es",
+       .kind = umbra::player::AudioTrackKind::kDub,
+       .label = "Español",
+       .language = "es",
+       .enabled = false}};
+  source.description.video_tracks = {
+      {.id = "video-low",
+       .kind = umbra::player::VideoTrackKind::kMain,
+       .label = "",
+       .language = "",
+       .selected = true,
+       .height = 360,
+       .bitrate_bps = 800000,
+       .codec = "avc1.64001e"},
+      {.id = "video-high",
+       .kind = umbra::player::VideoTrackKind::kAlternative,
+       .label = "HD",
+       .language = "en",
+       .selected = false,
+       .height = 720,
+       .bitrate_bps = 5000000000,
+       .codec = "avc1.64001f"}};
+}
+
+void OpenTwoRenditions(lux_handle player,
+                       umbra::pipeline::test::SourceControl& source) {
+  DescribeTwoRenditions(source);
+  const std::string url = "https://example.test/manifest.mpd";
+  ASSERT_EQ(lux_player_set_source(player, url.data(), url.size()),
+            LUX_STATUS_OK);
+  source.CompleteOpen();
+}
+
+TEST_F(CApiTextCueTest, TrackListEventsCarryTheTrackIdentifierAsDetail) {
+  lux_track_handle captions = 0;
+  ASSERT_EQ(lux_player_add_text_track(handle_, LUX_TEXT_TRACK_CAPTIONS, "", 0,
+                                      "", 0, &captions),
+            LUX_STATUS_OK);
+  const std::vector<QueuedEvent> created = DrainEventsWithDetail(handle_);
+  EXPECT_EQ(EventDetails(created, LUX_EVENT_TEXTTRACKADD),
+            (std::vector<std::string>{""}));
+  OpenTwoRenditions(handle_, *source_);
+  const std::vector<QueuedEvent> opened = DrainEventsWithDetail(handle_);
+  EXPECT_EQ(EventDetails(opened, LUX_EVENT_AUDIOTRACKADD),
+            (std::vector<std::string>{"audio-en", "audio-es"}));
+  EXPECT_EQ(EventDetails(opened, LUX_EVENT_VIDEOTRACKADD),
+            (std::vector<std::string>{"video-low", "video-high"}));
+  EXPECT_EQ(EventDetails(opened, LUX_EVENT_AUDIOTRACKSCHANGE).size(), 1U);
+  EXPECT_EQ(EventDetails(opened, LUX_EVENT_VIDEOTRACKSCHANGE).size(), 1U);
+
+  uint8_t selected = 7;
+  ASSERT_EQ(lux_player_select_audio_track(handle_, "audio-es", 8, &selected),
+            LUX_STATUS_OK);
+  EXPECT_EQ(selected, 1);
+  const std::vector<QueuedEvent> changed = DrainEventsWithDetail(handle_);
+  EXPECT_EQ(EventDetails(changed, LUX_EVENT_AUDIOTRACKSCHANGE),
+            (std::vector<std::string>{""}));
+
+  source_->description.audio_tracks.pop_back();
+  const std::string next = "https://example.test/next.mpd";
+  ASSERT_EQ(lux_player_set_source(handle_, next.data(), next.size()),
+            LUX_STATUS_OK);
+  source_->CompleteOpen();
+  const std::vector<QueuedEvent> reopened = DrainEventsWithDetail(handle_);
+  EXPECT_EQ(EventDetails(reopened, LUX_EVENT_AUDIOTRACKREMOVE),
+            (std::vector<std::string>{"audio-es"}));
+  EXPECT_TRUE(EventDetails(reopened, LUX_EVENT_VIDEOTRACKREMOVE).empty());
+}
+
+TEST_F(CApiTextCueTest, TextTrackListEventsReachThePlainEventPoll) {
+  lux_track_handle added = 0;
+  ASSERT_EQ(lux_player_add_text_track(handle_, LUX_TEXT_TRACK_CAPTIONS, "", 0,
+                                      "", 0, &added),
+            LUX_STATUS_OK);
+  ASSERT_EQ(lux_text_track_set_mode(added, LUX_TEXT_TRACK_SHOWING),
+            LUX_STATUS_OK);
+  std::vector<uint32_t> types;
+  lux_event event{};
+  event.struct_size = sizeof(event);
+  uint8_t available = 0;
+  for (;;) {
+    ASSERT_EQ(lux_player_poll_event(handle_, &event, &available),
+              LUX_STATUS_OK);
+    if (available == 0) {
+      break;
+    }
+    types.push_back(event.type);
+  }
+  EXPECT_EQ(std::ranges::count(types, uint32_t{LUX_EVENT_TEXTTRACKADD}), 1);
+  EXPECT_GE(std::ranges::count(types, uint32_t{LUX_EVENT_TEXTTRACKSCHANGE}), 1);
+  ASSERT_TRUE(player_->text_tracks().Remove(text_track_->id()));
+  types = DrainEventTypes(handle_);
+  EXPECT_EQ(std::ranges::count(types, uint32_t{LUX_EVENT_TEXTTRACKREMOVE}), 1);
+}
+
+TEST_F(CApiTextCueTest, EnumeratesAudioAndVideoTracksWithTheirStrings) {
+  size_t count = 9;
+  ASSERT_EQ(lux_player_audio_track_count(handle_, &count), LUX_STATUS_OK);
+  EXPECT_EQ(count, 0U);
+  ASSERT_EQ(lux_player_video_track_count(handle_, &count), LUX_STATUS_OK);
+  EXPECT_EQ(count, 0U);
+  OpenTwoRenditions(handle_, *source_);
+  DrainEntries(handle_);
+  ASSERT_EQ(lux_player_audio_track_count(handle_, &count), LUX_STATUS_OK);
+  ASSERT_EQ(count, 2U);
+  lux_audio_track audio{};
+  audio.struct_size = sizeof(audio);
+  size_t size = 0;
+  ASSERT_EQ(lux_player_audio_track_at(handle_, 1, &audio, nullptr, &size),
+            LUX_STATUS_BUFFER_TOO_SMALL);
+  const std::string spanish = "audio-esEspañoles";
+  ASSERT_EQ(size, spanish.size());
+  EXPECT_EQ(audio.kind, uint32_t{LUX_AUDIO_TRACK_DUB});
+  EXPECT_EQ(audio.enabled, 0U);
+  EXPECT_EQ(audio.id_size, 8U);
+  EXPECT_EQ(audio.label_size, 8U);
+  EXPECT_EQ(audio.language_size, 2U);
+  std::string strings(size + 1, '!');
+  size_t capacity = size - 1;
+  EXPECT_EQ(
+      lux_player_audio_track_at(handle_, 1, &audio, strings.data(), &capacity),
+      LUX_STATUS_BUFFER_TOO_SMALL);
+  EXPECT_EQ(capacity, size);
+  EXPECT_EQ(strings, std::string(size + 1, '!'));
+  ASSERT_EQ(
+      lux_player_audio_track_at(handle_, 1, &audio, strings.data(), &capacity),
+      LUX_STATUS_OK);
+  EXPECT_EQ(strings, spanish + "!");
+  ASSERT_EQ(
+      lux_player_audio_track_at(handle_, 0, &audio, strings.data(), &size),
+      LUX_STATUS_OK);
+  EXPECT_EQ(strings.substr(0, size), "audio-enEnglishen");
+  EXPECT_EQ(audio.kind, uint32_t{LUX_AUDIO_TRACK_MAIN});
+  EXPECT_EQ(audio.enabled, 1U);
+
+  ASSERT_EQ(lux_player_video_track_count(handle_, &count), LUX_STATUS_OK);
+  ASSERT_EQ(count, 2U);
+  lux_video_track video{};
+  video.struct_size = sizeof(video);
+  size = 0;
+  ASSERT_EQ(lux_player_video_track_at(handle_, 1, &video, nullptr, &size),
+            LUX_STATUS_BUFFER_TOO_SMALL);
+  strings.assign(size, '!');
+  ASSERT_EQ(
+      lux_player_video_track_at(handle_, 1, &video, strings.data(), &size),
+      LUX_STATUS_OK);
+  EXPECT_EQ(strings, "video-highHDenavc1.64001f");
+  EXPECT_EQ(video.kind, uint32_t{LUX_VIDEO_TRACK_ALTERNATIVE});
+  EXPECT_EQ(video.selected, 0U);
+  EXPECT_EQ(video.height, 720);
+  EXPECT_EQ(video.bitrate_bps, 5000000000);
+  EXPECT_EQ(video.id_size, 10U);
+  EXPECT_EQ(video.label_size, 2U);
+  EXPECT_EQ(video.language_size, 2U);
+  EXPECT_EQ(video.codec_size, 11U);
+  size = 0;
+  ASSERT_EQ(lux_player_video_track_at(handle_, 0, &video, nullptr, &size),
+            LUX_STATUS_BUFFER_TOO_SMALL);
+  EXPECT_EQ(video.selected, 1U);
+  EXPECT_EQ(video.label_size, 0U);
+}
+
+TEST_F(CApiTextCueTest, SelectsAudioAndVideoTracksAndClearsThePin) {
+  OpenTwoRenditions(handle_, *source_);
+  DrainEntries(handle_);
+  uint8_t result = 7;
+  ASSERT_EQ(lux_player_select_audio_track(handle_, "missing", 7, &result),
+            LUX_STATUS_OK);
+  EXPECT_EQ(result, 0);
+  ASSERT_EQ(lux_player_select_audio_track(handle_, nullptr, 0, &result),
+            LUX_STATUS_OK);
+  EXPECT_EQ(result, 0);
+  ASSERT_EQ(lux_player_select_audio_track(handle_, "audio-es", 8, &result),
+            LUX_STATUS_OK);
+  EXPECT_EQ(result, 1);
+  EXPECT_EQ(source_->audio_selections, (std::vector<std::string>{"audio-es"}));
+  result = 7;
+  ASSERT_EQ(lux_player_select_video_track(handle_, "video-high", 10, &result),
+            LUX_STATUS_OK);
+  EXPECT_EQ(result, 1);
+  EXPECT_EQ(source_->video_selections,
+            (std::vector<std::string>{"video-high"}));
+  std::vector<uint32_t> types = DrainEventTypes(handle_);
+  EXPECT_EQ(std::ranges::count(types, uint32_t{LUX_EVENT_AUDIOTRACKSCHANGE}),
+            1);
+  EXPECT_EQ(std::ranges::count(types, uint32_t{LUX_EVENT_VIDEOTRACKSCHANGE}),
+            1);
+  lux_audio_track audio{};
+  audio.struct_size = sizeof(audio);
+  size_t size = 0;
+  ASSERT_EQ(lux_player_audio_track_at(handle_, 1, &audio, nullptr, &size),
+            LUX_STATUS_BUFFER_TOO_SMALL);
+  EXPECT_EQ(audio.enabled, 1U);
+  lux_video_track video{};
+  video.struct_size = sizeof(video);
+  size = 0;
+  ASSERT_EQ(lux_player_video_track_at(handle_, 1, &video, nullptr, &size),
+            LUX_STATUS_BUFFER_TOO_SMALL);
+  EXPECT_EQ(video.selected, 1U);
+
+  result = 7;
+  ASSERT_EQ(lux_player_clear_video_track_selection(handle_, &result),
+            LUX_STATUS_OK);
+  EXPECT_EQ(result, 1);
+  EXPECT_EQ(source_->video_selection_clears, 1U);
+  types = DrainEventTypes(handle_);
+  EXPECT_EQ(std::ranges::count(types, uint32_t{LUX_EVENT_VIDEOTRACKSCHANGE}),
+            1);
+  size = 0;
+  ASSERT_EQ(lux_player_video_track_at(handle_, 0, &video, nullptr, &size),
+            LUX_STATUS_BUFFER_TOO_SMALL);
+  EXPECT_EQ(video.selected, 1U);
+}
+
+TEST_F(CApiTextCueTest, TrackEntryPointsRejectInvalidArgumentsAndThreads) {
+  OpenTwoRenditions(handle_, *source_);
+  DrainEntries(handle_);
+  size_t count = 5;
+  size_t size = 0;
+  uint8_t result = 7;
+  lux_audio_track audio{};
+  audio.struct_size = sizeof(audio);
+  lux_video_track video{};
+  video.struct_size = sizeof(video);
+  EXPECT_EQ(lux_player_audio_track_count(0, &count), LUX_STATUS_INVALID_HANDLE);
+  EXPECT_EQ(lux_player_video_track_count(0, &count), LUX_STATUS_INVALID_HANDLE);
+  EXPECT_EQ(lux_player_audio_track_count(handle_, nullptr),
+            LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(lux_player_video_track_count(handle_, nullptr),
+            LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(count, 5U);
+  EXPECT_EQ(lux_player_audio_track_at(0, 0, &audio, nullptr, &size),
+            LUX_STATUS_INVALID_HANDLE);
+  EXPECT_EQ(lux_player_audio_track_at(handle_, 2, &audio, nullptr, &size),
+            LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(lux_player_audio_track_at(handle_, 0, nullptr, nullptr, &size),
+            LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(lux_player_audio_track_at(handle_, 0, &audio, nullptr, nullptr),
+            LUX_STATUS_INVALID_ARGUMENT);
+  size = 4;
+  EXPECT_EQ(lux_player_audio_track_at(handle_, 0, &audio, nullptr, &size),
+            LUX_STATUS_INVALID_ARGUMENT);
+  size = 0;
+  audio.struct_size = sizeof(audio) - 1;
+  EXPECT_EQ(lux_player_audio_track_at(handle_, 0, &audio, nullptr, &size),
+            LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(lux_player_video_track_at(0, 0, &video, nullptr, &size),
+            LUX_STATUS_INVALID_HANDLE);
+  EXPECT_EQ(lux_player_video_track_at(handle_, 2, &video, nullptr, &size),
+            LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(lux_player_video_track_at(handle_, 0, nullptr, nullptr, &size),
+            LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(lux_player_video_track_at(handle_, 0, &video, nullptr, nullptr),
+            LUX_STATUS_INVALID_ARGUMENT);
+  video.struct_size = sizeof(video) - 1;
+  EXPECT_EQ(lux_player_video_track_at(handle_, 0, &video, nullptr, &size),
+            LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(lux_player_select_audio_track(0, "audio-es", 8, &result),
+            LUX_STATUS_INVALID_HANDLE);
+  EXPECT_EQ(lux_player_select_audio_track(handle_, nullptr, 8, &result),
+            LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(lux_player_select_audio_track(handle_, "audio-es", 8, nullptr),
+            LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(lux_player_select_video_track(0, "video-high", 10, &result),
+            LUX_STATUS_INVALID_HANDLE);
+  EXPECT_EQ(lux_player_select_video_track(handle_, nullptr, 10, &result),
+            LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(lux_player_select_video_track(handle_, "video-high", 10, nullptr),
+            LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(lux_player_clear_video_track_selection(0, &result),
+            LUX_STATUS_INVALID_HANDLE);
+  EXPECT_EQ(lux_player_clear_video_track_selection(handle_, nullptr),
+            LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(result, 7);
+  EXPECT_TRUE(source_->audio_selections.empty());
+  EXPECT_TRUE(source_->video_selections.empty());
+  audio.struct_size = sizeof(audio);
+  video.struct_size = sizeof(video);
+  std::thread([&] {
+    EXPECT_EQ(lux_player_audio_track_count(handle_, &count),
+              LUX_STATUS_WRONG_THREAD);
+    EXPECT_EQ(lux_player_audio_track_at(handle_, 0, &audio, nullptr, &size),
+              LUX_STATUS_WRONG_THREAD);
+    EXPECT_EQ(lux_player_select_audio_track(handle_, "audio-es", 8, &result),
+              LUX_STATUS_WRONG_THREAD);
+    EXPECT_EQ(lux_player_video_track_count(handle_, &count),
+              LUX_STATUS_WRONG_THREAD);
+    EXPECT_EQ(lux_player_video_track_at(handle_, 0, &video, nullptr, &size),
+              LUX_STATUS_WRONG_THREAD);
+    EXPECT_EQ(lux_player_select_video_track(handle_, "video-high", 10, &result),
+              LUX_STATUS_WRONG_THREAD);
+    EXPECT_EQ(lux_player_clear_video_track_selection(handle_, &result),
+              LUX_STATUS_WRONG_THREAD);
+  }).join();
+  EXPECT_EQ(count, 5U);
+  EXPECT_EQ(result, 7);
+}
+
+struct EncodedCue {
+  lux_styled_cue cue{};
+  std::vector<lux_styled_run> runs;
+  std::vector<uint8_t> data;
+};
+
+void AppendBytes(std::vector<uint8_t>& data, std::string_view text) {
+  data.insert(data.end(), text.begin(), text.end());
+}
+
+void AppendClass(std::vector<uint8_t>& data, std::string_view name) {
+  const auto size = static_cast<uint32_t>(name.size());
+  std::array<uint8_t, sizeof(size)> prefix{};
+  std::memcpy(prefix.data(), &size, sizeof(size));
+  data.insert(data.end(), prefix.begin(), prefix.end());
+  AppendBytes(data, name);
+}
+
+umbra::player::TextCue RichCue() {
+  umbra::player::TextCue cue;
+  cue.id = (uint64_t{1} << 63U) + 5U;
+  cue.start_time = 0.1;
+  cue.end_time = 4.75;
+  cue.region = "bottom";
+  cue.line = -2.5;
+  cue.position = 12.5;
+  cue.size = 80.25;
+  cue.alignment = "end";
+  cue.position_alignment = "line-left";
+  cue.line_alignment = "center";
+  cue.snap_to_lines = false;
+  cue.line_auto = false;
+  cue.fade_in_seconds = 0.2;
+  cue.fade_out_seconds = 0.3;
+  cue.vertical = true;
+  cue.size_is_region_extent = true;
+  cue.right_to_left = true;
+  cue.ruby_annotation = "ふりがな";
+  cue.ass_placement = umbra::player::AssCuePlacement::kPositioned;
+  cue.ass_script_height = 288.0;
+  cue.constrain_size_to_anchor = true;
+  umbra::player::StyledTextRun first;
+  first.text = std::string("Hé\0llo", 7);
+  first.voice = "Ada";
+  first.language = "fr";
+  first.classes = {"loud", "", std::string("a\0b", 3)};
+  first.timestamp = 1.5;
+  first.has_timestamp = true;
+  first.bold = true;
+  first.underline = true;
+  first.font_family = "Lux Sans";
+  first.font_size = 1.25;
+  first.foreground_argb = 0x80FF0001U;
+  first.has_foreground_color = true;
+  first.background_argb = 0x40102030U;
+  first.has_background_color = true;
+  first.color = "#ff0001";
+  umbra::player::StyledTextRun second;
+  second.italic = true;
+  umbra::player::StyledTextRun third;
+  third.text = "!";
+  third.foreground_argb = 0;
+  third.background_argb = 0xFF000000U;
+  cue.runs = {std::move(first), std::move(second), std::move(third)};
+  return cue;
+}
+
+EncodedCue EncodeForTest(const umbra::player::TextCue& cue) {
+  EncodedCue output;
+  output.cue.struct_size = sizeof(output.cue);
+  output.cue.run_struct_size = sizeof(lux_styled_run);
+  output.cue.flags =
+      (cue.snap_to_lines ? LUX_STYLED_CUE_SNAP_TO_LINES : 0) |
+      (cue.line_auto ? LUX_STYLED_CUE_LINE_AUTO : 0) |
+      (cue.vertical ? LUX_STYLED_CUE_VERTICAL : 0) |
+      (cue.size_is_region_extent ? LUX_STYLED_CUE_SIZE_IS_REGION_EXTENT : 0) |
+      (cue.right_to_left ? LUX_STYLED_CUE_RIGHT_TO_LEFT : 0) |
+      (cue.constrain_size_to_anchor ? LUX_STYLED_CUE_CONSTRAIN_SIZE_TO_ANCHOR
+                                    : 0);
+  output.cue.id = cue.id;
+  output.cue.start_time = cue.start_time;
+  output.cue.end_time = cue.end_time;
+  output.cue.line = cue.line;
+  output.cue.position = cue.position;
+  output.cue.size = cue.size;
+  output.cue.fade_in_seconds = cue.fade_in_seconds;
+  output.cue.fade_out_seconds = cue.fade_out_seconds;
+  output.cue.ass_script_height = cue.ass_script_height;
+  output.cue.ass_placement = static_cast<uint32_t>(cue.ass_placement);
+  output.cue.run_count = static_cast<uint32_t>(cue.runs.size());
+  output.cue.region_size = static_cast<uint32_t>(cue.region.size());
+  output.cue.alignment_size = static_cast<uint32_t>(cue.alignment.size());
+  output.cue.position_alignment_size =
+      static_cast<uint32_t>(cue.position_alignment.size());
+  output.cue.line_alignment_size =
+      static_cast<uint32_t>(cue.line_alignment.size());
+  output.cue.ruby_annotation_size =
+      static_cast<uint32_t>(cue.ruby_annotation.size());
+  AppendBytes(output.data, cue.region);
+  AppendBytes(output.data, cue.alignment);
+  AppendBytes(output.data, cue.position_alignment);
+  AppendBytes(output.data, cue.line_alignment);
+  AppendBytes(output.data, cue.ruby_annotation);
+  for (const umbra::player::StyledTextRun& run : cue.runs) {
+    lux_styled_run record{};
+    record.flags =
+        (run.has_timestamp ? LUX_STYLED_RUN_HAS_TIMESTAMP : 0) |
+        (run.bold ? LUX_STYLED_RUN_BOLD : 0) |
+        (run.italic ? LUX_STYLED_RUN_ITALIC : 0) |
+        (run.underline ? LUX_STYLED_RUN_UNDERLINE : 0) |
+        (run.has_foreground_color ? LUX_STYLED_RUN_HAS_FOREGROUND_COLOR : 0) |
+        (run.has_background_color ? LUX_STYLED_RUN_HAS_BACKGROUND_COLOR : 0);
+    record.foreground_argb = run.foreground_argb;
+    record.background_argb = run.background_argb;
+    record.timestamp = run.timestamp;
+    record.font_size = run.font_size;
+    record.text_size = static_cast<uint32_t>(run.text.size());
+    record.voice_size = static_cast<uint32_t>(run.voice.size());
+    record.language_size = static_cast<uint32_t>(run.language.size());
+    record.font_family_size = static_cast<uint32_t>(run.font_family.size());
+    record.color_size = static_cast<uint32_t>(run.color.size());
+    record.class_count = static_cast<uint32_t>(run.classes.size());
+    output.runs.push_back(record);
+    AppendBytes(output.data, run.text);
+    AppendBytes(output.data, run.voice);
+    AppendBytes(output.data, run.language);
+    AppendBytes(output.data, run.font_family);
+    AppendBytes(output.data, run.color);
+    for (const std::string& name : run.classes) {
+      AppendClass(output.data, name);
+    }
+  }
+  return output;
+}
+
+void ExpectSameRun(const umbra::player::StyledTextRun& actual,
+                   const umbra::player::StyledTextRun& expected) {
+  EXPECT_EQ(actual.text, expected.text);
+  EXPECT_EQ(actual.voice, expected.voice);
+  EXPECT_EQ(actual.language, expected.language);
+  EXPECT_EQ(actual.classes, expected.classes);
+  EXPECT_EQ(actual.timestamp, expected.timestamp);
+  EXPECT_EQ(actual.has_timestamp, expected.has_timestamp);
+  EXPECT_EQ(actual.bold, expected.bold);
+  EXPECT_EQ(actual.italic, expected.italic);
+  EXPECT_EQ(actual.underline, expected.underline);
+  EXPECT_EQ(actual.font_family, expected.font_family);
+  EXPECT_EQ(actual.font_size, expected.font_size);
+  EXPECT_EQ(actual.foreground_argb, expected.foreground_argb);
+  EXPECT_EQ(actual.has_foreground_color, expected.has_foreground_color);
+  EXPECT_EQ(actual.background_argb, expected.background_argb);
+  EXPECT_EQ(actual.has_background_color, expected.has_background_color);
+  EXPECT_EQ(actual.color, expected.color);
+}
+
+void ExpectSameCue(const umbra::player::TextCue& actual,
+                   const umbra::player::TextCue& expected) {
+  EXPECT_EQ(actual.id, expected.id);
+  EXPECT_EQ(actual.start_time, expected.start_time);
+  EXPECT_EQ(actual.end_time, expected.end_time);
+  EXPECT_EQ(actual.region, expected.region);
+  EXPECT_EQ(actual.line, expected.line);
+  EXPECT_EQ(actual.position, expected.position);
+  EXPECT_EQ(actual.size, expected.size);
+  EXPECT_EQ(actual.alignment, expected.alignment);
+  EXPECT_EQ(actual.position_alignment, expected.position_alignment);
+  EXPECT_EQ(actual.line_alignment, expected.line_alignment);
+  EXPECT_EQ(actual.snap_to_lines, expected.snap_to_lines);
+  EXPECT_EQ(actual.line_auto, expected.line_auto);
+  EXPECT_EQ(actual.fade_in_seconds, expected.fade_in_seconds);
+  EXPECT_EQ(actual.fade_out_seconds, expected.fade_out_seconds);
+  EXPECT_EQ(actual.vertical, expected.vertical);
+  EXPECT_EQ(actual.size_is_region_extent, expected.size_is_region_extent);
+  EXPECT_EQ(actual.right_to_left, expected.right_to_left);
+  EXPECT_EQ(actual.ruby_annotation, expected.ruby_annotation);
+  EXPECT_EQ(actual.ass_placement, expected.ass_placement);
+  EXPECT_EQ(actual.ass_script_height, expected.ass_script_height);
+  EXPECT_EQ(actual.constrain_size_to_anchor, expected.constrain_size_to_anchor);
+  ASSERT_EQ(actual.runs.size(), expected.runs.size());
+  for (size_t index = 0; index < expected.runs.size(); ++index) {
+    ExpectSameRun(actual.runs[index], expected.runs[index]);
+  }
+}
+
+TEST_F(CApiTextCueTest, StyledCueRecordsRoundTripEveryNativeField) {
+  const umbra::player::TextCue rich = RichCue();
+  const EncodedCue input = EncodeForTest(rich);
+  uint64_t id = 0;
+  uint8_t added = 0;
+  ASSERT_EQ(
+      lux_text_track_add_cue(track_, &input.cue, input.runs.data(),
+                             input.data.data(), input.data.size(), &id, &added),
+      LUX_STATUS_OK);
+  EXPECT_EQ(added, 1);
+  EXPECT_EQ(id, rich.id);
+  ASSERT_EQ(text_track_->CueCount(), 1U);
+  ExpectSameCue(*text_track_->CueAt(0), rich);
+
+  size_t count = 0;
+  ASSERT_EQ(lux_text_track_cue_count(track_, &count), LUX_STATUS_OK);
+  ASSERT_EQ(count, 1U);
+  lux_styled_cue header{};
+  header.struct_size = sizeof(header);
+  size_t run_count = 0;
+  size_t data_size = 0;
+  ASSERT_EQ(lux_text_track_cue_at(track_, 0, &header, nullptr, &run_count,
+                                  nullptr, &data_size),
+            LUX_STATUS_BUFFER_TOO_SMALL);
+  ASSERT_EQ(run_count, input.runs.size());
+  ASSERT_EQ(data_size, input.data.size());
+  EXPECT_EQ(header.id, rich.id);
+  struct WideRun {
+    lux_styled_run run;
+    uint64_t trailing;
+  };
+  std::vector<WideRun> runs(
+      run_count + 1, WideRun{.run = {}, .trailing = 0x1122334455667788U});
+  std::vector<uint8_t> data(data_size + 1, 0xEE);
+  header.run_struct_size = sizeof(WideRun);
+  size_t short_runs = run_count - 1;
+  size_t full_data = data_size;
+  EXPECT_EQ(lux_text_track_cue_at(track_, 0, &header, &runs.front().run,
+                                  &short_runs, data.data(), &full_data),
+            LUX_STATUS_BUFFER_TOO_SMALL);
+  EXPECT_EQ(short_runs, run_count);
+  size_t full_runs = run_count;
+  size_t short_data = data_size - 1;
+  EXPECT_EQ(lux_text_track_cue_at(track_, 0, &header, &runs.front().run,
+                                  &full_runs, data.data(), &short_data),
+            LUX_STATUS_BUFFER_TOO_SMALL);
+  EXPECT_EQ(short_data, data_size);
+  EXPECT_EQ(data, std::vector<uint8_t>(data_size + 1, 0xEE));
+  ASSERT_EQ(lux_text_track_cue_at(track_, 0, &header, &runs.front().run,
+                                  &full_runs, data.data(), &full_data),
+            LUX_STATUS_OK);
+  EXPECT_EQ(header.struct_size, sizeof(header));
+  EXPECT_EQ(header.run_struct_size, sizeof(WideRun));
+  EXPECT_EQ(header.flags, input.cue.flags);
+  EXPECT_EQ(data.back(), 0xEE);
+  data.pop_back();
+  EXPECT_EQ(data, input.data);
+  for (size_t index = 0; index < run_count; ++index) {
+    const lux_styled_run& actual = runs[index].run;
+    const lux_styled_run& expected = input.runs[index];
+    EXPECT_EQ(actual.flags, expected.flags);
+    EXPECT_EQ(actual.foreground_argb, expected.foreground_argb);
+    EXPECT_EQ(actual.timestamp, expected.timestamp);
+    EXPECT_EQ(actual.font_size, expected.font_size);
+    EXPECT_EQ(actual.text_size, expected.text_size);
+    EXPECT_EQ(actual.voice_size, expected.voice_size);
+    EXPECT_EQ(actual.language_size, expected.language_size);
+    EXPECT_EQ(actual.font_family_size, expected.font_family_size);
+    EXPECT_EQ(actual.color_size, expected.color_size);
+    EXPECT_EQ(actual.class_count, expected.class_count);
+    EXPECT_EQ(actual.background_argb, expected.background_argb);
+    EXPECT_EQ(actual.reserved, 0U);
+    EXPECT_EQ(runs[index].trailing, 0x1122334455667788U);
+  }
+  EXPECT_EQ(runs.back().run.text_size, 0U);
+
+  lux_track_handle copy = 0;
+  ASSERT_EQ(lux_player_add_text_track(handle_, LUX_TEXT_TRACK_CAPTIONS, "", 0,
+                                      "", 0, &copy),
+            LUX_STATUS_OK);
+  header.run_struct_size = sizeof(WideRun);
+  ASSERT_EQ(lux_text_track_add_cue(copy, &header, &runs.front().run,
+                                   data.data(), data.size(), nullptr, &added),
+            LUX_STATUS_OK);
+  EXPECT_EQ(added, 1);
+  const auto copied = player_->text_tracks().item(1);
+  ASSERT_NE(copied, nullptr);
+  ASSERT_EQ(copied->CueCount(), 1U);
+  ExpectSameCue(*copied->CueAt(0), rich);
+}
+
+TEST_F(CApiTextCueTest, AddedCuesBecomeActiveAndAreRemovedByIdentifier) {
+  umbra::player::TextCue plain;
+  plain.id = 7;
+  plain.start_time = 1.0;
+  plain.end_time = 2.0;
+  umbra::player::StyledTextRun run;
+  run.text = "now";
+  plain.runs = {std::move(run)};
+  const EncodedCue input = EncodeForTest(plain);
+  ASSERT_EQ(lux_text_track_set_mode(track_, LUX_TEXT_TRACK_SHOWING),
+            LUX_STATUS_OK);
+  text_track_->Update(1.5);
+  int changes = 0;
+  const umbra::player::Subscription subscription =
+      text_track_->AddCueChangeListener([&changes] { ++changes; });
+  uint64_t id = 99;
+  uint8_t added = 0;
+  ASSERT_EQ(
+      lux_text_track_add_cue(track_, &input.cue, input.runs.data(),
+                             input.data.data(), input.data.size(), &id, &added),
+      LUX_STATUS_OK);
+  EXPECT_EQ(added, 1);
+  EXPECT_EQ(id, 7U);
+  EXPECT_EQ(changes, 1);
+  size_t count = 0;
+  ASSERT_EQ(lux_text_track_active_cue_count(track_, &count), LUX_STATUS_OK);
+  EXPECT_EQ(count, 1U);
+  added = 1;
+  ASSERT_EQ(
+      lux_text_track_add_cue(track_, &input.cue, input.runs.data(),
+                             input.data.data(), input.data.size(), &id, &added),
+      LUX_STATUS_OK);
+  EXPECT_EQ(added, 0);
+  EXPECT_EQ(id, 0U);
+  EXPECT_EQ(text_track_->CueCount(), 1U);
+  ASSERT_EQ(lux_text_track_remove_cue(track_, 8), LUX_STATUS_OK);
+  EXPECT_EQ(text_track_->CueCount(), 1U);
+  ASSERT_EQ(lux_text_track_remove_cue(track_, 7), LUX_STATUS_OK);
+  EXPECT_EQ(text_track_->CueCount(), 0U);
+  EXPECT_EQ(changes, 2);
+  ASSERT_EQ(lux_text_track_cue_count(track_, &count), LUX_STATUS_OK);
+  EXPECT_EQ(count, 0U);
+}
+
+TEST_F(CApiTextCueTest, AssignsFreeTrackScopedIdentifiersOnRequest) {
+  umbra::player::TextCue plain;
+  plain.id = 1;
+  plain.end_time = 2.0;
+  EncodedCue input = EncodeForTest(plain);
+  uint64_t id = 0;
+  uint8_t added = 0;
+  ASSERT_EQ(
+      lux_text_track_add_cue(track_, &input.cue, nullptr, input.data.data(),
+                             input.data.size(), &id, &added),
+      LUX_STATUS_OK);
+  EXPECT_EQ(added, 1);
+  EXPECT_EQ(id, 1U);
+  input.cue.flags |= LUX_STYLED_CUE_ASSIGN_ID;
+  ASSERT_EQ(
+      lux_text_track_add_cue(track_, &input.cue, nullptr, input.data.data(),
+                             input.data.size(), &id, &added),
+      LUX_STATUS_OK);
+  EXPECT_EQ(added, 1);
+  EXPECT_EQ(id, 2U);
+  const std::vector<uint8_t> pixels(size_t{2} * 3 * 4, 0x7F);
+  lux_bitmap_cue bitmap{};
+  bitmap.struct_size = sizeof(bitmap);
+  bitmap.flags = LUX_BITMAP_CUE_ASSIGN_ID;
+  bitmap.id = 1;
+  bitmap.end_time = 1.0;
+  bitmap.width = 2;
+  bitmap.height = 3;
+  ASSERT_EQ(lux_text_track_add_bitmap_cue(track_, &bitmap, pixels.data(),
+                                          pixels.size(), &id, &added),
+            LUX_STATUS_OK);
+  EXPECT_EQ(added, 1);
+  EXPECT_EQ(id, 3U);
+  size_t count = 0;
+  ASSERT_EQ(lux_text_track_cue_count(track_, &count), LUX_STATUS_OK);
+  EXPECT_EQ(count, 2U);
+  ASSERT_EQ(text_track_->bitmap_cues().size(), 1U);
+  ASSERT_EQ(lux_text_track_remove_cue(track_, 3), LUX_STATUS_OK);
+  EXPECT_TRUE(text_track_->bitmap_cues().empty());
+}
+
+TEST_F(CApiTextCueTest, BitmapCuesCopyPixelsAndPlacement) {
+  std::vector<uint8_t> pixels(size_t{2} * 2 * 4);
+  for (size_t index = 0; index < pixels.size(); ++index) {
+    pixels[index] = static_cast<uint8_t>(index * 13U);
+  }
+  const std::vector<uint8_t> original = pixels;
+  lux_bitmap_cue bitmap{};
+  bitmap.struct_size = sizeof(bitmap);
+  bitmap.flags = LUX_BITMAP_CUE_HAS_REGION;
+  bitmap.id = 40;
+  bitmap.start_time = 0.5;
+  bitmap.end_time = 3.25;
+  bitmap.width = 2;
+  bitmap.height = 2;
+  bitmap.region_x_percent = 10.0;
+  bitmap.region_y_percent = 80.5;
+  bitmap.region_width_percent = 60.0;
+  bitmap.region_height_percent = 12.25;
+  uint64_t id = 0;
+  uint8_t added = 0;
+  ASSERT_EQ(lux_text_track_add_bitmap_cue(track_, &bitmap, pixels.data(),
+                                          pixels.size(), &id, &added),
+            LUX_STATUS_OK);
+  EXPECT_EQ(added, 1);
+  EXPECT_EQ(id, 40U);
+  std::ranges::fill(pixels, uint8_t{0});
+  const std::vector<umbra::player::BitmapCue> stored =
+      text_track_->bitmap_cues();
+  ASSERT_EQ(stored.size(), 1U);
+  EXPECT_EQ(stored[0].id, 40U);
+  EXPECT_EQ(stored[0].start_time, 0.5);
+  EXPECT_EQ(stored[0].end_time, 3.25);
+  EXPECT_EQ(stored[0].rgba, original);
+  EXPECT_EQ(stored[0].width, 2U);
+  EXPECT_EQ(stored[0].height, 2U);
+  EXPECT_TRUE(stored[0].has_region);
+  EXPECT_EQ(stored[0].region_x_percent, 10.0);
+  EXPECT_EQ(stored[0].region_y_percent, 80.5);
+  EXPECT_EQ(stored[0].region_width_percent, 60.0);
+  EXPECT_EQ(stored[0].region_height_percent, 12.25);
+  added = 1;
+  ASSERT_EQ(lux_text_track_add_bitmap_cue(track_, &bitmap, original.data(),
+                                          original.size(), &id, &added),
+            LUX_STATUS_OK);
+  EXPECT_EQ(added, 0);
+  EXPECT_EQ(id, 0U);
+  EXPECT_GT(text_track_->memory_usage_bytes(), original.size());
+}
+
+TEST_F(CApiTextCueTest, TheTrackRefusesCuesItsOwnChecksReject) {
+  umbra::player::TextCue plain;
+  plain.id = 3;
+  plain.start_time = 2.0;
+  plain.end_time = 1.0;
+  EncodedCue input = EncodeForTest(plain);
+  uint64_t id = 9;
+  uint8_t added = 1;
+  ASSERT_EQ(
+      lux_text_track_add_cue(track_, &input.cue, nullptr, input.data.data(),
+                             input.data.size(), &id, &added),
+      LUX_STATUS_OK);
+  EXPECT_EQ(added, 0);
+  EXPECT_EQ(id, 0U);
+  input.cue.start_time = std::numeric_limits<double>::quiet_NaN();
+  added = 1;
+  ASSERT_EQ(
+      lux_text_track_add_cue(track_, &input.cue, nullptr, input.data.data(),
+                             input.data.size(), nullptr, &added),
+      LUX_STATUS_OK);
+  EXPECT_EQ(added, 0);
+  umbra::player::TextCue large;
+  large.id = 4;
+  large.end_time = 1.0;
+  umbra::player::StyledTextRun run;
+  run.text.assign(size_t{2} * 1024 * 1024, 'x');
+  large.runs = {std::move(run)};
+  const EncodedCue oversized = EncodeForTest(large);
+  added = 1;
+  ASSERT_EQ(lux_text_track_add_cue(track_, &oversized.cue,
+                                   oversized.runs.data(), oversized.data.data(),
+                                   oversized.data.size(), &id, &added),
+            LUX_STATUS_OK);
+  EXPECT_EQ(added, 0);
+  EXPECT_EQ(text_track_->CueCount(), 0U);
+
+  std::vector<uint8_t> unread = oversized.data;
+  unread.push_back(0);
+  added = 1;
+  id = 9;
+  ASSERT_EQ(
+      lux_text_track_add_cue(track_, &oversized.cue, oversized.runs.data(),
+                             unread.data(), unread.size(), &id, &added),
+      LUX_STATUS_OK);
+  EXPECT_EQ(added, 0);
+  EXPECT_EQ(id, 0U);
+
+  lux_bitmap_cue bitmap{};
+  bitmap.struct_size = sizeof(bitmap);
+  bitmap.id = 5;
+  bitmap.end_time = 1.0;
+  bitmap.width =
+      static_cast<uint32_t>((text_track_->MemoryBudgetBytes() / 4) + 1);
+  bitmap.height = 1;
+  const std::vector<uint8_t> pixels(size_t{bitmap.width} * 4, 0x7F);
+  added = 1;
+  id = 9;
+  ASSERT_EQ(lux_text_track_add_bitmap_cue(track_, &bitmap, pixels.data(),
+                                          pixels.size(), &id, &added),
+            LUX_STATUS_OK);
+  EXPECT_EQ(added, 0);
+  EXPECT_EQ(id, 0U);
+  EXPECT_TRUE(text_track_->bitmap_cues().empty());
+}
+
+TEST_F(CApiTextCueTest, CueRecordsRejectMalformedInput) {
+  const umbra::player::TextCue rich = RichCue();
+  const EncodedCue valid = EncodeForTest(rich);
+  uint64_t id = 9;
+  uint8_t added = 7;
+  const auto add = [&](const EncodedCue& input, size_t data_size) {
+    return lux_text_track_add_cue(track_, &input.cue, input.runs.data(),
+                                  input.data.data(), data_size, &id, &added);
+  };
+  EXPECT_EQ(
+      lux_text_track_add_cue(0, &valid.cue, valid.runs.data(),
+                             valid.data.data(), valid.data.size(), &id, &added),
+      LUX_STATUS_INVALID_HANDLE);
+  EXPECT_EQ(
+      lux_text_track_add_cue(track_, nullptr, valid.runs.data(),
+                             valid.data.data(), valid.data.size(), &id, &added),
+      LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(
+      lux_text_track_add_cue(track_, &valid.cue, nullptr, valid.data.data(),
+                             valid.data.size(), &id, &added),
+      LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(lux_text_track_add_cue(track_, &valid.cue, valid.runs.data(),
+                                   nullptr, valid.data.size(), &id, &added),
+            LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(lux_text_track_add_cue(track_, &valid.cue, valid.runs.data(),
+                                   valid.data.data(), valid.data.size(), &id,
+                                   nullptr),
+            LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(add(valid, valid.data.size() - 1), LUX_STATUS_INVALID_ARGUMENT);
+  EncodedCue padded = valid;
+  padded.data.push_back(0);
+  EXPECT_EQ(add(padded, padded.data.size()), LUX_STATUS_INVALID_ARGUMENT);
+  EncodedCue changed = valid;
+  changed.cue.struct_size = sizeof(lux_styled_cue) - 1;
+  EXPECT_EQ(add(changed, changed.data.size()), LUX_STATUS_INVALID_ARGUMENT);
+  changed = valid;
+  changed.cue.run_struct_size = sizeof(lux_styled_run) - 1;
+  EXPECT_EQ(add(changed, changed.data.size()), LUX_STATUS_INVALID_ARGUMENT);
+  changed = valid;
+  changed.runs[0].reserved = 1;
+  EXPECT_EQ(add(changed, changed.data.size()), LUX_STATUS_INVALID_ARGUMENT);
+  changed = valid;
+  changed.cue.flags |= 0x80000000U;
+  EXPECT_EQ(add(changed, changed.data.size()), LUX_STATUS_INVALID_ARGUMENT);
+  changed = valid;
+  changed.cue.ass_placement = LUX_ASS_CUE_PLACEMENT_POSITIONED + 1;
+  EXPECT_EQ(add(changed, changed.data.size()), LUX_STATUS_INVALID_ARGUMENT);
+  changed = valid;
+  changed.runs[1].flags = 0x100U;
+  EXPECT_EQ(add(changed, changed.data.size()), LUX_STATUS_INVALID_ARGUMENT);
+  changed = valid;
+  changed.cue.ruby_annotation_size = UINT32_MAX;
+  EXPECT_EQ(add(changed, changed.data.size()), LUX_STATUS_INVALID_ARGUMENT);
+  changed = valid;
+  changed.runs[0].class_count = UINT32_MAX;
+  EXPECT_EQ(add(changed, changed.data.size()), LUX_STATUS_INVALID_ARGUMENT);
+  changed = valid;
+  changed.runs[2].text_size = 2;
+  EXPECT_EQ(add(changed, changed.data.size()), LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(added, 7);
+  EXPECT_EQ(id, 9U);
+  EXPECT_EQ(text_track_->CueCount(), 0U);
+  EXPECT_EQ(lux_text_track_remove_cue(0, 1), LUX_STATUS_INVALID_HANDLE);
+
+  const std::vector<uint8_t> pixels(size_t{4} * 4, 1);
+  lux_bitmap_cue bitmap{};
+  bitmap.struct_size = sizeof(bitmap);
+  bitmap.end_time = 1.0;
+  bitmap.width = 2;
+  bitmap.height = 2;
+  const auto add_bitmap = [&](const lux_bitmap_cue& input, const uint8_t* rgba,
+                              size_t size) {
+    return lux_text_track_add_bitmap_cue(track_, &input, rgba, size, &id,
+                                         &added);
+  };
+  EXPECT_EQ(lux_text_track_add_bitmap_cue(0, &bitmap, pixels.data(),
+                                          pixels.size(), &id, &added),
+            LUX_STATUS_INVALID_HANDLE);
+  EXPECT_EQ(lux_text_track_add_bitmap_cue(track_, nullptr, pixels.data(),
+                                          pixels.size(), &id, &added),
+            LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(lux_text_track_add_bitmap_cue(track_, &bitmap, pixels.data(),
+                                          pixels.size(), &id, nullptr),
+            LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(add_bitmap(bitmap, nullptr, pixels.size()),
+            LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(add_bitmap(bitmap, pixels.data(), pixels.size() - 1),
+            LUX_STATUS_INVALID_ARGUMENT);
+  lux_bitmap_cue altered = bitmap;
+  altered.width = 0;
+  EXPECT_EQ(add_bitmap(altered, pixels.data(), 0), LUX_STATUS_INVALID_ARGUMENT);
+  altered = bitmap;
+  altered.width = UINT32_MAX;
+  altered.height = UINT32_MAX;
+  EXPECT_EQ(add_bitmap(altered, pixels.data(), pixels.size()),
+            LUX_STATUS_INVALID_ARGUMENT);
+  altered = bitmap;
+  altered.flags = 4;
+  EXPECT_EQ(add_bitmap(altered, pixels.data(), pixels.size()),
+            LUX_STATUS_INVALID_ARGUMENT);
+  altered = bitmap;
+  altered.struct_size = sizeof(bitmap) - 1;
+  EXPECT_EQ(add_bitmap(altered, pixels.data(), pixels.size()),
+            LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(added, 7);
+  EXPECT_TRUE(text_track_->bitmap_cues().empty());
+}
+
+TEST_F(CApiTextCueTest, CueReadsRejectInvalidOutputsHandlesAndThreads) {
+  const EncodedCue input = EncodeForTest(RichCue());
+  uint8_t added = 0;
+  ASSERT_EQ(lux_text_track_add_cue(track_, &input.cue, input.runs.data(),
+                                   input.data.data(), input.data.size(),
+                                   nullptr, &added),
+            LUX_STATUS_OK);
+  ASSERT_EQ(added, 1);
+  size_t count = 5;
+  size_t run_count = 0;
+  size_t data_size = 0;
+  lux_styled_cue header{};
+  header.struct_size = sizeof(header);
+  std::vector<lux_styled_run> runs(input.runs.size());
+  std::vector<uint8_t> data(input.data.size());
+  EXPECT_EQ(lux_text_track_cue_count(0, &count), LUX_STATUS_INVALID_HANDLE);
+  EXPECT_EQ(lux_text_track_cue_count(track_, nullptr),
+            LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(count, 5U);
+  EXPECT_EQ(lux_text_track_cue_at(0, 0, &header, nullptr, &run_count, nullptr,
+                                  &data_size),
+            LUX_STATUS_INVALID_HANDLE);
+  EXPECT_EQ(lux_text_track_cue_at(track_, 1, &header, nullptr, &run_count,
+                                  nullptr, &data_size),
+            LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(lux_text_track_cue_at(track_, 0, nullptr, nullptr, &run_count,
+                                  nullptr, &data_size),
+            LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(lux_text_track_cue_at(track_, 0, &header, nullptr, nullptr, nullptr,
+                                  &data_size),
+            LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(lux_text_track_cue_at(track_, 0, &header, nullptr, &run_count,
+                                  nullptr, nullptr),
+            LUX_STATUS_INVALID_ARGUMENT);
+  run_count = runs.size();
+  EXPECT_EQ(lux_text_track_cue_at(track_, 0, &header, nullptr, &run_count,
+                                  nullptr, &data_size),
+            LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(lux_text_track_cue_at(track_, 0, &header, runs.data(), &run_count,
+                                  nullptr, &data_size),
+            LUX_STATUS_INVALID_ARGUMENT);
+  header.run_struct_size = sizeof(lux_styled_run);
+  data_size = data.size();
+  EXPECT_EQ(lux_text_track_cue_at(track_, 0, &header, runs.data(), &run_count,
+                                  nullptr, &data_size),
+            LUX_STATUS_INVALID_ARGUMENT);
+  header.struct_size = sizeof(header) - 1;
+  EXPECT_EQ(lux_text_track_cue_at(track_, 0, &header, runs.data(), &run_count,
+                                  data.data(), &data_size),
+            LUX_STATUS_INVALID_ARGUMENT);
+  header.struct_size = sizeof(header);
+  EXPECT_EQ(header.id, 0U);
+  uint64_t id = 0;
+  std::thread([&] {
+    EXPECT_EQ(lux_text_track_cue_count(track_, &count),
+              LUX_STATUS_WRONG_THREAD);
+    EXPECT_EQ(lux_text_track_cue_at(track_, 0, &header, runs.data(), &run_count,
+                                    data.data(), &data_size),
+              LUX_STATUS_WRONG_THREAD);
+    EXPECT_EQ(lux_text_track_add_cue(track_, &input.cue, input.runs.data(),
+                                     input.data.data(), input.data.size(), &id,
+                                     &added),
+              LUX_STATUS_WRONG_THREAD);
+    EXPECT_EQ(lux_text_track_remove_cue(track_, input.cue.id),
+              LUX_STATUS_WRONG_THREAD);
+  }).join();
+  EXPECT_EQ(count, 5U);
+  EXPECT_EQ(text_track_->CueCount(), 1U);
+  ASSERT_EQ(lux_text_track_cue_at(track_, 0, &header, runs.data(), &run_count,
+                                  data.data(), &data_size),
+            LUX_STATUS_OK);
+  EXPECT_EQ(data, input.data);
+  ASSERT_EQ(lux_text_track_release(track_), LUX_STATUS_OK);
+  EXPECT_EQ(lux_text_track_cue_count(track_, &count),
+            LUX_STATUS_INVALID_HANDLE);
+  EXPECT_EQ(lux_text_track_remove_cue(track_, input.cue.id),
+            LUX_STATUS_INVALID_HANDLE);
 }
 
 class CApiTextCueWithoutLoaderTest : public CApiTextCueTest {

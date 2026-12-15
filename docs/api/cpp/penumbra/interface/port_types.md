@@ -95,6 +95,12 @@ A capability of the platform changed; usually reported with RecoveryHint::kRecre
 \var penumbra::PortErrorCategory::kPlatform
 Another platform failure.
 
+\var penumbra::PortErrorCategory::kNetwork
+The port could not reach or read the media. Reported by a URL player, whose platform fetches the media itself.
+
+\var penumbra::PortErrorCategory::kSource
+The media or its playlist cannot be used. Reported by a URL player, whose platform parses the media itself.
+
 \enum penumbra::MemoryPressure
 Severity of a memory-pressure signal from the platform.
 

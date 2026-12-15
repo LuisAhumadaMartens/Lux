@@ -16,6 +16,7 @@
 #include "penumbra/interface/stream_info.h"
 #include "umbra/base/error_detail.h"
 #include "umbra/manifest/presentation.h"
+#include "umbra/player/text_cue_id_allocator.h"
 #include "umbra/player/text_track.h"
 
 namespace umbra::text {
@@ -23,27 +24,6 @@ struct CaptionSnapshot;
 }
 
 namespace umbra::player::internal {
-
-class TextTrackCueIdAllocator {
- public:
-  [[nodiscard]] static bool Add(TextTrack& track, TextCue cue,
-                                uint64_t* assigned_id = nullptr);
-  [[nodiscard]] static bool Add(TextTrack& track, BitmapCue cue,
-                                uint64_t* assigned_id = nullptr);
-  [[nodiscard]] static bool AddSubRipSample(TextTrack& track, double start,
-                                            double end, std::string_view text);
-  static void End(TextTrack& track, uint64_t id, double time);
-  static void BeginBatch(TextTrack& track);
-  static void EndBatch(TextTrack& track);
-  [[nodiscard]] static bool MatchesCaption(const TextTrack& track, uint64_t id,
-                                           const TextCue& cue);
-
- private:
-  [[nodiscard]] static std::optional<uint64_t> AllocateCueId(TextTrack& track);
-  [[nodiscard]] static bool AddWithOrigin(TextTrack& track, TextCue cue,
-                                          uint64_t* assigned_id,
-                                          bool is_subrip_sample);
-};
 
 class CeaCaptionSelection {
  public:

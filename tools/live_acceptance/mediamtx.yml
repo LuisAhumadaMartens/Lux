@@ -2,7 +2,8 @@ logLevel: info
 rtsp: true
 rtspAddress: 127.0.0.1:8554
 rtspTransports: [tcp]
-rtmp: false
+rtmp: true
+rtmpAddress: 127.0.0.1:1935
 hls: true
 hlsAddress: 127.0.0.1:8889
 hlsVariant: mpegts

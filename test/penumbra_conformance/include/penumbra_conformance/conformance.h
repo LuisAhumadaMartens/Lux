@@ -21,6 +21,8 @@
 #include "penumbra/interface/player.h"
 #include "penumbra/interface/port_types.h"
 #include "penumbra/interface/task_runner.h"
+#include "penumbra/interface/url_player.h"
+#include "penumbra/interface/url_player_types.h"
 #include "penumbra_conformance/port_harness.h"
 #include "umbra/base/test_support/test_task_environment.h"
 
@@ -107,10 +109,22 @@ class PortConformanceTest : public ::testing::TestWithParam<PortCase> {
   absl::Status DoSeek(SeekTicket ticket, MediaTime position);
   absl::Status DoFlush(SeekTicket ticket);
   void DestroyPlayer();
+  absl::Status CreateUrl(UrlPlayerConfig config);
+  absl::Status TryCreateUrl(UrlPlayerConfig config,
+                            std::shared_ptr<PlayerCallbacks> callbacks);
+  absl::Status SeekUrl(SeekTicket ticket, MediaTime position,
+                       bool fast = false);
+  bool ElapseUrl(
+      absl::Duration limit,
+      const std::function<bool(const std::vector<PlayerEvent>&)>& done);
+  std::optional<PlaybackSnapshot> UrlSnapshot();
+  std::optional<UrlMediaDescription> UrlDescription();
+  void DestroyUrlPlayer();
   std::optional<MediaTime> TakeFrame(MediaTime time, FrameFate fate);
 
   PortHarness& Harness() { return *harness_; }
   Player& CurrentPlayer() { return *player_; }
+  UrlPlayer& CurrentUrlPlayer() { return *url_player_; }
   RecordingReceiver& Receiver() { return *receiver_; }
   CallbackDispatcher& Dispatcher() { return *dispatcher_; }
   [[nodiscard]] SeekTicket Ticket() const { return ticket_; }
@@ -123,6 +137,7 @@ class PortConformanceTest : public ::testing::TestWithParam<PortCase> {
   std::shared_ptr<RecordingReceiver> receiver_;
   std::shared_ptr<CallbackDispatcher> dispatcher_;
   std::unique_ptr<Player> player_;
+  std::unique_ptr<UrlPlayer> url_player_;
   std::vector<std::unique_ptr<Player>> extra_players_;
   std::vector<std::shared_ptr<CallbackDispatcher>> extra_dispatchers_;
   SeekTicket ticket_ = 1;
@@ -161,7 +176,8 @@ class PortConformanceTest : public ::testing::TestWithParam<PortCase> {
   X(FallbackDemuxerConformance, __VA_ARGS__)   \
   X(PresentationConformance, __VA_ARGS__)      \
   X(TruncationConformance, __VA_ARGS__)        \
-  X(EvidenceConformance, __VA_ARGS__)
+  X(EvidenceConformance, __VA_ARGS__)          \
+  X(UrlPlayerConformance, __VA_ARGS__)
 
 #define LUX_PORT_CONFORMANCE_DECLARE(suite, ...) \
   class suite : public PortConformanceTest {};

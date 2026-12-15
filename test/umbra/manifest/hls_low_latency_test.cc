@@ -1,5 +1,6 @@
 #include "umbra/manifest/hls_low_latency.h"
 
+#include <cstddef>
 #include <string>
 #include <string_view>
 
@@ -93,6 +94,18 @@ TEST(HlsLowLatencyTest, AnHttp1ServerMayStillPlayTwoTargetDurationsBack) {
   presentation.hls->playlist_protocol = penumbra::HttpProtocol::kHttp1_1;
   EXPECT_EQ(DecideHlsLowLatency(presentation, true),
             (HlsLowLatencyDecision{.low_latency = true, .reason = ""}));
+}
+
+TEST(HlsLowLatencyTest, SampleAesPlaysAtRegularLatencyWithAReason) {
+  std::string text = Playlist("4", kBlocking, kPartInf, true);
+  const std::size_t first_segment = text.find("#EXTINF");
+  ASSERT_NE(first_segment, std::string::npos);
+  text.insert(
+      first_segment,
+      "#EXT-X-KEY:METHOD=SAMPLE-AES,URI=\"https://cdn.test/key.bin\"\n");
+  const HlsLowLatencyDecision decision = DecideHlsLowLatency(Parse(text), true);
+  EXPECT_FALSE(decision.low_latency);
+  EXPECT_NE(decision.reason.find("SAMPLE-AES"), std::string::npos);
 }
 
 TEST(HlsLowLatencyTest, DisablingTheSettingPlaysAtRegularLatencyWithAReason) {

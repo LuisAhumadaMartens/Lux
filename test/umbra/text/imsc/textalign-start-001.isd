@@ -3,5 +3,5 @@ paragraph "bottom" h ltr
 align start
 origin 10.000000 10.000000
 inline-size 80.000000
-text --- bg ff000000 "One line Subtitle."
+text --- bg ff000000 size 5.333333 "One line Subtitle."
 at 10.000000

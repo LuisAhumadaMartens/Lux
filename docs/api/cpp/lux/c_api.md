@@ -194,6 +194,70 @@ playhead or dispatch tasks, so count and indexed reads remain consistent until
 the owner thread changes the track or pumps player work. Copies remain valid
 after track release or player destruction.
 
+An application authors cues on a text track with `lux_text_track_add_cue` and
+`lux_text_track_add_bitmap_cue`, and removes them with
+`lux_text_track_remove_cue`. Cue identifiers are unsigned 64-bit values scoped
+to their track, and text and bitmap cues of one track share one identifier
+space. The caller either supplies the identifier or sets the assign flag, in
+which case the track picks the next identifier it has not used. The track
+copies the cue before the call returns, charges it to the player's text cue
+memory budget and applies the same checks as the C++ `TextTrack`. A refused cue
+is reported through `added`, not through the status: a cue is refused when its
+times are not finite, its start is negative, its end precedes its start, its
+identifier is already present, or the budget cannot hold it after cues that have
+ended are evicted. A record whose data or pixels alone exceed the budget is
+refused in the same way before any of it is read or copied. The player keeps
+ownership of the playhead: an added cue becomes active when the media clock reaches it, and the application cannot move
+a track's playhead, create a track outside a player or change the list's
+membership other than through the player's own entry points.
+
+A styled cue is a flat record in three caller-owned parts: one
+`lux_styled_cue`, an array of `lux_styled_run` records and one byte buffer.
+Neither structure holds a pointer, so the layout is the same on every platform.
+Every string is stored in the byte buffer without a terminator and its size is a
+field of the structure that owns it. The buffer holds the cue's strings first,
+in the order region, alignment, position alignment, line alignment and ruby
+annotation. The strings of each run follow in run order: text, voice, language,
+font family and colour, then the run's classes. Each class is a `uint32_t` byte
+count in native byte order followed by that many bytes. The sizes must account
+for every byte of the buffer. `lux_styled_cue::run_struct_size` is the distance
+in bytes between consecutive run records, so a caller built against a larger
+`lux_styled_run` keeps working. The record carries every field of the C++
+`TextCue` and `StyledTextRun`, so a cue read with `lux_text_track_cue_at` and
+added to another track is the same cue. Strings are bytes; the engine expects
+UTF-8 but copies them unchanged. A zeroed record is not the C++ default cue.
+The default has the snap-to-lines and automatic-line flags set, position 50,
+size 100, alignment `center`, position alignment `auto`, line alignment `start`
+and, for each run, foreground `0xFFFFFFFF`.
+
+`lux_text_track_cue_count` and `lux_text_track_cue_at` enumerate every text cue
+the track holds in start-time order, whatever the track's mode, including cues
+the engine parsed from the source. The plain-text active snapshot above is
+unchanged. Bitmap cues are not enumerated by this slice.
+
+`lux_player_audio_track_count`, `lux_player_audio_track_at`,
+`lux_player_video_track_count` and `lux_player_video_track_at` enumerate the
+audio tracks and video renditions as value records. The strings of a record are
+written to one buffer without terminators, in the order identifier, label,
+language and, for video, codec, and the record reports their sizes. The lists
+change when the player dispatches the matching track event, so they are stable
+between polls. `lux_player_select_audio_track` and
+`lux_player_select_video_track` select by identifier, and
+`lux_player_clear_video_track_selection` returns rendition choice to adaptive
+selection. Each reports through its output whether the player accepted the
+request.
+
+Track list changes arrive as events. `LUX_EVENT_AUDIOTRACKADD`,
+`LUX_EVENT_AUDIOTRACKREMOVE`, `LUX_EVENT_VIDEOTRACKADD` and
+`LUX_EVENT_VIDEOTRACKREMOVE` carry the track identifier as the entry's detail,
+returned as raw bytes by `lux_player_poll_entry_with_detail`. The other poll
+functions deliver the same events without the identifier. The change events and
+the text track events have no detail. In JavaScript the events are dispatched on
+the player as `audiotrackadd`, `audiotrackremove`, `audiotrackschange`,
+`videotrackadd`, `videotrackremove`, `videotrackschange`, `texttrackadd`,
+`texttrackremove` and `texttrackschange`, and the identifier is the `trackId`
+of the event detail.
+
 \struct lux_text_cue
 Caller-owned metadata for one active text cue.
 
@@ -1305,3 +1369,446 @@ too small the call writes the needed size and returns `LUX_STATUS_BUFFER_TOO_SMA
 Returns `LUX_STATUS_INVALID_ARGUMENT` before the first take, or when `json_size` is null, or when `json` is null with a
 non-zero capacity. Returns `LUX_STATUS_INVALID_HANDLE` for an unknown player, `LUX_STATUS_WRONG_THREAD` off the
 player's owner thread, and `LUX_STATUS_UNSUPPORTED` in a build without the UI module.
+
+\def LUX_EVENT_AUDIOTRACKADD
+An audio track was added to the player's list. The entry detail is the track identifier.
+
+\def LUX_EVENT_AUDIOTRACKREMOVE
+An audio track was removed from the player's list. The entry detail is the track identifier.
+
+\def LUX_EVENT_AUDIOTRACKSCHANGE
+The enabled audio track changed.
+
+\def LUX_EVENT_VIDEOTRACKADD
+A video rendition was added to the player's list. The entry detail is the track identifier.
+
+\def LUX_EVENT_VIDEOTRACKREMOVE
+A video rendition was removed from the player's list. The entry detail is the track identifier.
+
+\def LUX_EVENT_VIDEOTRACKSCHANGE
+The selected video rendition changed.
+
+\def LUX_EVENT_TEXTTRACKADD
+A text track was added to the player's list.
+
+\def LUX_EVENT_TEXTTRACKREMOVE
+A text track was removed from the player's list.
+
+\def LUX_EVENT_TEXTTRACKSCHANGE
+A text track's mode changed, or the list's membership changed.
+
+\def LUX_AUDIO_TRACK_MAIN
+Main audio track kind.
+
+\def LUX_AUDIO_TRACK_ALTERNATIVE
+Alternative audio track kind.
+
+\def LUX_AUDIO_TRACK_DESCRIPTIONS
+Audio-description audio track kind.
+
+\def LUX_AUDIO_TRACK_COMMENTARY
+Commentary audio track kind.
+
+\def LUX_AUDIO_TRACK_DUB
+Dubbed audio track kind.
+
+\def LUX_AUDIO_TRACK_SIGN
+Sign-language audio track kind.
+
+\def LUX_AUDIO_TRACK_EMERGENCY
+Emergency audio track kind.
+
+\def LUX_AUDIO_TRACK_CAPTIONS
+Captions audio track kind.
+
+\def LUX_AUDIO_TRACK_SUBTITLES
+Subtitles audio track kind.
+
+\def LUX_AUDIO_TRACK_METADATA
+Metadata audio track kind.
+
+\def LUX_VIDEO_TRACK_MAIN
+Main video track kind.
+
+\def LUX_VIDEO_TRACK_ALTERNATIVE
+Alternative video track kind.
+
+\def LUX_VIDEO_TRACK_DESCRIPTIONS
+Descriptions video track kind.
+
+\def LUX_VIDEO_TRACK_COMMENTARY
+Commentary video track kind.
+
+\def LUX_VIDEO_TRACK_EMERGENCY
+Emergency video track kind.
+
+\def LUX_VIDEO_TRACK_CAPTIONS
+Captions video track kind.
+
+\def LUX_VIDEO_TRACK_SUBTITLES
+Subtitles video track kind.
+
+\def LUX_VIDEO_TRACK_SIGN
+Sign-language video track kind.
+
+\def LUX_VIDEO_TRACK_METADATA
+Metadata video track kind.
+
+\def LUX_STYLED_CUE_SNAP_TO_LINES
+Styled cue flag: the line value counts lines instead of a percentage.
+
+\def LUX_STYLED_CUE_LINE_AUTO
+Styled cue flag: the line position is chosen automatically.
+
+\def LUX_STYLED_CUE_VERTICAL
+Styled cue flag: the text is laid out vertically.
+
+\def LUX_STYLED_CUE_SIZE_IS_REGION_EXTENT
+Styled cue flag: the size is the extent of the cue's region.
+
+\def LUX_STYLED_CUE_RIGHT_TO_LEFT
+Styled cue flag: the base direction is right to left.
+
+\def LUX_STYLED_CUE_CONSTRAIN_SIZE_TO_ANCHOR
+Styled cue flag: the size is limited to the space beside the anchor.
+
+\def LUX_STYLED_CUE_ASSIGN_ID
+Styled cue flag, input only: the track assigns the identifier and ignores `lux_styled_cue::id`.
+
+\def LUX_STYLED_RUN_HAS_TIMESTAMP
+Styled run flag: `lux_styled_run::timestamp` is set.
+
+\def LUX_STYLED_RUN_BOLD
+Styled run flag: bold text.
+
+\def LUX_STYLED_RUN_ITALIC
+Styled run flag: italic text.
+
+\def LUX_STYLED_RUN_UNDERLINE
+Styled run flag: underlined text.
+
+\def LUX_STYLED_RUN_HAS_FOREGROUND_COLOR
+Styled run flag: `lux_styled_run::foreground_argb` is set.
+
+\def LUX_STYLED_RUN_HAS_BACKGROUND_COLOR
+Styled run flag: `lux_styled_run::background_argb` is set; a transparent background counts.
+
+\def LUX_BITMAP_CUE_HAS_REGION
+Bitmap cue flag: the region fields place the bitmap.
+
+\def LUX_BITMAP_CUE_ASSIGN_ID
+Bitmap cue flag: the track assigns the identifier and ignores `lux_bitmap_cue::id`.
+
+\def LUX_ASS_CUE_PLACEMENT_NOT_ASS
+The cue does not use ASS placement.
+
+\def LUX_ASS_CUE_PLACEMENT_ALIGNED
+The cue uses ASS alignment placement.
+
+\def LUX_ASS_CUE_PLACEMENT_POSITIONED
+The cue uses ASS absolute positioning.
+
+\struct lux_audio_track
+Caller-owned description of one audio track.
+
+\typedef lux_audio_track
+The audio track record structure.
+
+\var lux_audio_track::struct_size
+The caller-supplied structure size in bytes, at least `sizeof(lux_audio_track)`.
+
+\var lux_audio_track::kind
+The track's kind, one of the `LUX_AUDIO_TRACK_` values.
+
+\var lux_audio_track::enabled
+1 when the track is the enabled audio track, otherwise 0.
+
+\var lux_audio_track::id_size
+The identifier's size in bytes.
+
+\var lux_audio_track::label_size
+The label's size in bytes.
+
+\var lux_audio_track::language_size
+The language tag's size in bytes.
+
+\struct lux_video_track
+Caller-owned description of one video rendition.
+
+\typedef lux_video_track
+The video track record structure.
+
+\var lux_video_track::struct_size
+The caller-supplied structure size in bytes, at least `sizeof(lux_video_track)`.
+
+\var lux_video_track::kind
+The track's kind, one of the `LUX_VIDEO_TRACK_` values.
+
+\var lux_video_track::selected
+1 when the rendition is the selected one, otherwise 0.
+
+\var lux_video_track::height
+The rendition's height in pixels, or 0 when unknown.
+
+\var lux_video_track::bitrate_bps
+The rendition's declared bitrate in bits per second, or 0 when unknown.
+
+\var lux_video_track::id_size
+The identifier's size in bytes.
+
+\var lux_video_track::label_size
+The label's size in bytes.
+
+\var lux_video_track::language_size
+The language tag's size in bytes.
+
+\var lux_video_track::codec_size
+The codec string's size in bytes.
+
+\struct lux_styled_run
+One run of a styled cue. Its strings are stored in the cue's byte buffer.
+
+\typedef lux_styled_run
+The styled run record structure.
+
+\var lux_styled_run::flags
+A combination of the `LUX_STYLED_RUN_` flags. Other bits are rejected on input.
+
+\var lux_styled_run::foreground_argb
+The foreground colour as ARGB, used when the foreground flag is set.
+
+\var lux_styled_run::timestamp
+The run's karaoke timestamp in media seconds, used when the timestamp flag is set.
+
+\var lux_styled_run::font_size
+The font size multiplier, or 0 for the default.
+
+\var lux_styled_run::text_size
+The text's size in bytes.
+
+\var lux_styled_run::voice_size
+The voice name's size in bytes.
+
+\var lux_styled_run::language_size
+The language tag's size in bytes.
+
+\var lux_styled_run::font_family_size
+The font family's size in bytes.
+
+\var lux_styled_run::color_size
+The authored colour string's size in bytes.
+
+\var lux_styled_run::class_count
+The number of length-prefixed classes that follow the run's strings.
+
+\var lux_styled_run::background_argb
+The background colour as ARGB, used when the background flag is set.
+
+\var lux_styled_run::reserved
+Reserved. It must be zero on input and is written as zero.
+
+\struct lux_styled_cue
+The fixed part of a styled text cue.
+
+\typedef lux_styled_cue
+The styled cue record structure.
+
+\var lux_styled_cue::struct_size
+The caller-supplied structure size in bytes, at least `sizeof(lux_styled_cue)`.
+
+\var lux_styled_cue::flags
+A combination of the `LUX_STYLED_CUE_` flags. Other bits are rejected on input.
+
+\var lux_styled_cue::id
+The cue's identifier within its track.
+
+\var lux_styled_cue::start_time
+The cue's inclusive start time in media seconds.
+
+\var lux_styled_cue::end_time
+The cue's exclusive end time in media seconds.
+
+\var lux_styled_cue::line
+The line position, in lines or as a percentage according to the snap-to-lines flag.
+
+\var lux_styled_cue::position
+The text position as a percentage.
+
+\var lux_styled_cue::size
+The cue box size as a percentage.
+
+\var lux_styled_cue::fade_in_seconds
+The fade-in duration in seconds.
+
+\var lux_styled_cue::fade_out_seconds
+The fade-out duration in seconds.
+
+\var lux_styled_cue::ass_script_height
+The ASS script's vertical resolution, or 0.
+
+\var lux_styled_cue::ass_placement
+One of the `LUX_ASS_CUE_PLACEMENT_` values.
+
+\var lux_styled_cue::run_struct_size
+The distance in bytes between consecutive run records, at least `sizeof(lux_styled_run)` when runs are supplied.
+
+\var lux_styled_cue::run_count
+The number of runs.
+
+\var lux_styled_cue::region_size
+The region name's size in bytes.
+
+\var lux_styled_cue::alignment_size
+The text alignment's size in bytes.
+
+\var lux_styled_cue::position_alignment_size
+The position alignment's size in bytes.
+
+\var lux_styled_cue::line_alignment_size
+The line alignment's size in bytes.
+
+\var lux_styled_cue::ruby_annotation_size
+The ruby annotation's size in bytes.
+
+\struct lux_bitmap_cue
+The fixed part of a bitmap cue. Its pixels are passed beside it.
+
+\typedef lux_bitmap_cue
+The bitmap cue record structure.
+
+\var lux_bitmap_cue::struct_size
+The caller-supplied structure size in bytes, at least `sizeof(lux_bitmap_cue)`.
+
+\var lux_bitmap_cue::flags
+A combination of the `LUX_BITMAP_CUE_` flags. Other bits are rejected.
+
+\var lux_bitmap_cue::id
+The cue's identifier within its track.
+
+\var lux_bitmap_cue::start_time
+The cue's inclusive start time in media seconds.
+
+\var lux_bitmap_cue::end_time
+The cue's exclusive end time in media seconds.
+
+\var lux_bitmap_cue::region_x_percent
+The region's left edge as a percentage of the video width.
+
+\var lux_bitmap_cue::region_y_percent
+The region's top edge as a percentage of the video height.
+
+\var lux_bitmap_cue::region_width_percent
+The region's width as a percentage of the video width.
+
+\var lux_bitmap_cue::region_height_percent
+The region's height as a percentage of the video height.
+
+\var lux_bitmap_cue::width
+The bitmap's width in pixels.
+
+\var lux_bitmap_cue::height
+The bitmap's height in pixels.
+
+\fn lux_status lux_text_track_cue_count(lux_track_handle track, size_t* count)
+Returns the number of text cues the track holds through a non-null output pointer.
+
+The count covers every text cue, active or not, whatever the track's mode. Returns `LUX_STATUS_INVALID_HANDLE` for an unknown or released handle and `LUX_STATUS_WRONG_THREAD` off the owner
+thread.
+
+\fn lux_status lux_text_track_cue_at(lux_track_handle track, size_t index, lux_styled_cue* cue, lux_styled_run* runs, size_t* run_capacity, uint8_t* data, size_t* data_size)
+Copies an indexed text cue, in start-time order, as a styled cue record.
+
+Set `cue->struct_size`, and set `cue->run_struct_size` when supplying runs. `*run_capacity` holds the number of run
+records `runs` can take and `*data_size` the capacity of `data` in bytes; a null buffer requires zero capacity. The call
+always writes the cue's fixed fields, the run count to `*run_capacity` and the byte count to `*data_size`. When either
+buffer is too small it returns `LUX_STATUS_BUFFER_TOO_SMALL` and writes neither buffer. It leaves `struct_size`,
+`run_struct_size` and the bytes of each run record beyond `sizeof(lux_styled_run)` unchanged, and never sets the
+assign flag.
+
+Returns `LUX_STATUS_INVALID_ARGUMENT` for a null or undersized structure, a null size pointer, a null buffer with a
+non-zero capacity, a run stride below `sizeof(lux_styled_run)` or an index past the end, and
+`LUX_STATUS_UNSUPPORTED` when a string of the cue is too large for its size field. Returns `LUX_STATUS_INVALID_HANDLE` for an unknown or released handle and `LUX_STATUS_WRONG_THREAD` off the owner
+thread.
+
+\fn lux_status lux_text_track_add_cue(lux_track_handle track, const lux_styled_cue* cue, const lux_styled_run* runs, const uint8_t* data, size_t data_size, uint64_t* id, uint8_t* added)
+Copies a styled cue record into the track.
+
+`added` receives 1 when the track accepted the cue and 0 when it refused it. `id`, which may be null, receives the
+cue's identifier, or 0 when the cue was refused. With `LUX_STYLED_CUE_ASSIGN_ID` the track assigns the identifier.
+The caller keeps ownership of every buffer.
+
+Returns `LUX_STATUS_INVALID_ARGUMENT`, without changing the track or the outputs, when a required pointer is null, a
+structure size or the run stride is too small, a flag or the placement is unknown, or the sizes in the record do not
+account for exactly `data_size` bytes. Returns `LUX_STATUS_INVALID_HANDLE` for an unknown or released handle and `LUX_STATUS_WRONG_THREAD` off the owner
+thread.
+
+\fn lux_status lux_text_track_add_bitmap_cue(lux_track_handle track, const lux_bitmap_cue* cue, const uint8_t* rgba, size_t rgba_size, uint64_t* id, uint8_t* added)
+Copies a bitmap cue and its pixels into the track.
+
+`rgba` holds `width` × `height` pixels of four bytes each, in row order, and `rgba_size` must equal that byte count.
+`added` and `id` report the outcome as for `lux_text_track_add_cue`, and `LUX_BITMAP_CUE_ASSIGN_ID` makes the track
+assign the identifier.
+
+Returns `LUX_STATUS_INVALID_ARGUMENT`, without changing the track or the outputs, when a required pointer is null,
+the structure size is too small, a flag is unknown, a dimension is zero or `rgba_size` does not match the
+dimensions. Returns `LUX_STATUS_INVALID_HANDLE` for an unknown or released handle and `LUX_STATUS_WRONG_THREAD` off the owner
+thread.
+
+\fn lux_status lux_text_track_remove_cue(lux_track_handle track, uint64_t id)
+Removes the text or bitmap cue with the given identifier from the track.
+
+Removing an identifier the track does not hold succeeds and changes nothing. Returns `LUX_STATUS_INVALID_HANDLE` for an unknown or released handle and `LUX_STATUS_WRONG_THREAD` off the owner
+thread.
+
+\fn lux_status lux_player_audio_track_count(lux_handle player, size_t* count)
+Returns the number of audio tracks through a non-null output pointer.
+
+The call first runs the player's due tasks. Returns `LUX_STATUS_INVALID_HANDLE` for an unknown or released handle and `LUX_STATUS_WRONG_THREAD` off the owner
+thread.
+
+\fn lux_status lux_player_audio_track_at(lux_handle player, size_t index, lux_audio_track* track, char* strings, size_t* strings_size)
+Copies an indexed audio track's record and strings.
+
+`*strings_size` holds the capacity of `strings`; a null buffer requires zero capacity. The call writes the record and
+the required byte count. When the capacity is too small it returns `LUX_STATUS_BUFFER_TOO_SMALL` without writing
+`strings`. The strings are the identifier, label and language, in that order, without terminators.
+
+Returns `LUX_STATUS_INVALID_ARGUMENT` for a null or undersized structure, a null size pointer, a null buffer with a
+non-zero capacity or an index past the end. Returns `LUX_STATUS_INVALID_HANDLE` for an unknown or released handle and `LUX_STATUS_WRONG_THREAD` off the owner
+thread.
+
+\fn lux_status lux_player_select_audio_track(lux_handle player, const char* id, size_t id_size, uint8_t* selected)
+Enables the audio track with the given identifier.
+
+`selected` receives 1 when the player accepted the request and 0 when no such track exists or the source refused.
+A null `id` requires a zero size. Returns `LUX_STATUS_INVALID_HANDLE` for an unknown or released handle and `LUX_STATUS_WRONG_THREAD` off the owner
+thread.
+
+\fn lux_status lux_player_video_track_count(lux_handle player, size_t* count)
+Returns the number of video renditions through a non-null output pointer.
+
+The call first runs the player's due tasks. Returns `LUX_STATUS_INVALID_HANDLE` for an unknown or released handle and `LUX_STATUS_WRONG_THREAD` off the owner
+thread.
+
+\fn lux_status lux_player_video_track_at(lux_handle player, size_t index, lux_video_track* track, char* strings, size_t* strings_size)
+Copies an indexed video rendition's record and strings.
+
+The buffers behave as for `lux_player_audio_track_at`. The strings are the identifier, label, language and codec, in
+that order, without terminators.
+
+Returns `LUX_STATUS_INVALID_ARGUMENT` for a null or undersized structure, a null size pointer, a null buffer with a
+non-zero capacity or an index past the end. Returns `LUX_STATUS_INVALID_HANDLE` for an unknown or released handle and `LUX_STATUS_WRONG_THREAD` off the owner
+thread.
+
+\fn lux_status lux_player_select_video_track(lux_handle player, const char* id, size_t id_size, uint8_t* selected)
+Pins playback to the video rendition with the given identifier.
+
+`selected` receives 1 when the player accepted the request and 0 when no such rendition exists or the source refused.
+The pin holds until `lux_player_clear_video_track_selection`. A null `id` requires a zero size. Returns `LUX_STATUS_INVALID_HANDLE` for an unknown or released handle and `LUX_STATUS_WRONG_THREAD` off the owner
+thread.
+
+\fn lux_status lux_player_clear_video_track_selection(lux_handle player, uint8_t* cleared)
+Releases a rendition pin and returns the choice of rendition to adaptive selection.
+
+`cleared` receives 1 when the player accepted the request, otherwise 0. Returns `LUX_STATUS_INVALID_HANDLE` for an unknown or released handle and `LUX_STATUS_WRONG_THREAD` off the owner
+thread.

@@ -11,6 +11,7 @@
 
 #include "absl/status/statusor.h"
 #include "absl/time/time.h"
+#include "penumbra/interface/crypto_provider.h"
 #include "penumbra/interface/evidence.h"
 #include "penumbra/interface/http_transport.h"
 #include "penumbra/interface/player.h"
@@ -35,6 +36,7 @@ struct AdaptiveSourceConfig {
   std::string manifest_url;
   std::optional<manifest::TrackId> initial_audio_track;
   std::shared_ptr<penumbra::HttpTransport> transport;
+  std::shared_ptr<penumbra::CryptoProvider> crypto;
   std::shared_ptr<base::SequencedTaskRunner> runner;
   std::shared_ptr<fetch::IndexResolver> index_resolver;
   std::shared_ptr<fetch::TransferTimingSink> transfer_timing;

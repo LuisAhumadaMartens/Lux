@@ -3,10 +3,10 @@ paragraph "bottom" h ltr
 align center
 origin 10.000000 10.000000
 inline-size 80.000000
-text --- bg ff000000 "A line within one div element."
+text --- bg ff000000 size 5.333333 "A line within one div element."
 paragraph "bottom" h ltr
 align center
 origin 10.000000 10.000000
 inline-size 80.000000
-text --- bg ff000000 "A line within another div element."
+text --- bg ff000000 size 5.333333 "A line within another div element."
 at 10.000000

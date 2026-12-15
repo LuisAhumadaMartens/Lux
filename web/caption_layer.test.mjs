@@ -417,6 +417,29 @@ test("styled runs, voices and ruby reach the markup", () => {
   assert.equal(ruby.children[2].textContent, "annotation");
 });
 
+test("frame-relative run sizes follow the frame height and the size preference", () => {
+  const { layer, size } = makeLayer();
+  layer.paint(documentOf([cue("1", "x", {
+    font_size_basis_height: 100,
+    runs: [run("a", { font_size: 5 }), run("b")],
+  })]));
+  const [first, second] = cueNodes(layer)[0].children[0].children;
+  assert.equal(first.style.getPropertyValue("font-size"), "calc(var(--lux-caption-frame-height, 0px) * 0.05)");
+  assert.equal(second.style.getPropertyValue("font-size"), "");
+  assert.equal(layer.safe.style.getPropertyValue("--lux-caption-frame-height"), "500px");
+  size.height = 800;
+  layer.relayout();
+  assert.equal(layer.safe.style.getPropertyValue("--lux-caption-frame-height"), "800px");
+  layer.paint(documentOf([cue("1", "x", {
+    font_size_basis_height: 100,
+    runs: [run("a", { font_size: 5 })],
+  })], { preferences: { ...noPreferences, font_size_scale: 2 } }));
+  assert.equal(
+    cueNodes(layer)[0].children[0].children[0].style.getPropertyValue("font-size"),
+    "calc(var(--lux-caption-frame-height, 0px) * 0.1)",
+  );
+});
+
 test("a fade-in starts when the cue appears and not when it repaints", () => {
   const { layer } = makeLayer();
   const faded = cue("1", "Hello", { fade_in_us: 500_000 });

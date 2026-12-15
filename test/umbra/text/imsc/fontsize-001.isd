@@ -1,0 +1,7 @@
+at 0.000000
+paragraph "bottom" h ltr
+align center
+origin 10.000000 10.000000
+inline-size 80.000000
+text --- bg ff000000 size 8.000000 "One line Subtitle."
+at 10.000000

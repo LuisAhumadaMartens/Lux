@@ -110,6 +110,71 @@ TEST(TtmlParserTest, LeavesRunsWithoutAuthoredBackgroundUnset) {
   }
 }
 
+TEST(TtmlParserTest, ResolvesFontSizesAgainstTheRootHeight) {
+  const auto parsed = ParseTtml(
+      "<tt cellResolution='32 20' extent='640px 400px'><body>"
+      "<p dur='1s' fontSize='2c'>Cells<span fontSize='50%'>Half"
+      "<span fontSize='3em'>Triple</span></span><span fontSize='40px'>Px"
+      "</span></p></body></tt>");
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_EQ(parsed->text_cues.size(), 1U);
+  const auto& cue = parsed->text_cues[0];
+  EXPECT_EQ(cue.font_size_basis_height, 100.0);
+  ASSERT_EQ(cue.runs.size(), 4U);
+  EXPECT_DOUBLE_EQ(cue.runs[0].font_size, 10.0);
+  EXPECT_DOUBLE_EQ(cue.runs[1].font_size, 5.0);
+  EXPECT_DOUBLE_EQ(cue.runs[2].font_size, 15.0);
+  EXPECT_DOUBLE_EQ(cue.runs[3].font_size, 10.0);
+}
+
+TEST(TtmlParserTest, ChainsRelativeFontSizesThroughTheContentTree) {
+  const auto parsed = ParseTtml(
+      "<tt><body fontSize='50%'><div fontSize='200%'>"
+      "<p dur='1s' fontSize='1.5em'>Text</p></div></body></tt>");
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_EQ(parsed->text_cues.size(), 1U);
+  ASSERT_EQ(parsed->text_cues[0].runs.size(), 1U);
+  EXPECT_NEAR(parsed->text_cues[0].runs[0].font_size, 100.0 / 15.0 * 1.5, 1e-9);
+}
+
+TEST(TtmlParserTest, InheritsFontSizeFromContentThenRegion) {
+  const auto parsed = ParseTtml(
+      "<tt><head><styling><style id='big' fontSize='3c'/></styling><layout>"
+      "<region id='a' style='big'/><region id='b'/></layout></head><body>"
+      "<div region='a'><p dur='1s'>Region</p>"
+      "<p dur='1s' fontSize='1c'>Own</p></div>"
+      "<div region='b'><p dur='1s'>None</p></div></body></tt>");
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_EQ(parsed->text_cues.size(), 3U);
+  EXPECT_DOUBLE_EQ(parsed->text_cues[0].runs[0].font_size, 20.0);
+  EXPECT_NEAR(parsed->text_cues[1].runs[0].font_size, 100.0 / 15.0, 1e-9);
+  EXPECT_EQ(parsed->text_cues[2].runs[0].font_size, 0.0);
+  EXPECT_EQ(parsed->text_cues[2].font_size_basis_height, 0.0);
+}
+
+TEST(TtmlParserTest, IgnoresUnusableFontSizes) {
+  const auto parsed = ParseTtml(
+      "<tt cellResolution='0 0'><body><p dur='1s'>Plain"
+      "<span fontSize='0c'>Zero</span><span fontSize='-1c'>Negative</span>"
+      "<span fontSize='1c 2c'>Pair</span><span fontSize='12'>Bare</span>"
+      "<span fontSize='24px'>Pixels</span><span fontSize='1e3%'>Float</span>"
+      "</p></body></tt>");
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_EQ(parsed->text_cues.size(), 1U);
+  for (const auto& run : parsed->text_cues[0].runs) {
+    EXPECT_EQ(run.font_size, 0.0) << run.text;
+  }
+  EXPECT_EQ(parsed->text_cues[0].font_size_basis_height, 0.0);
+}
+
+TEST(TtmlParserTest, ClampsHugeFontSizesToTheFrameHeight) {
+  const auto parsed =
+      ParseTtml("<tt><body><p dur='1s' fontSize='900c'>Huge</p></body></tt>");
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_EQ(parsed->text_cues.size(), 1U);
+  EXPECT_DOUBLE_EQ(parsed->text_cues[0].runs[0].font_size, 100.0);
+}
+
 TEST(TtmlParserTest, InheritsFontFamilyFromContentThenRegion) {
   const auto parsed = ParseTtml(
       "<tt><head><styling>"

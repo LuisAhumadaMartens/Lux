@@ -7,6 +7,10 @@ import sys
 
 DASH_URL = "http://127.0.0.1:8888/livesim2/tsbd_30/utc_direct-head/testpic_2s/Manifest.mpd"
 HLS_URL = "http://127.0.0.1:8889/live/index.m3u8"
+RTMP_URL = "rtmp://127.0.0.1:1935/live"
+RTMP_PLAY_MS = 10000
+RTMP_MIN_PLAYED_US = 5000000
+RTMP_MIN_PRESENTED_FRAMES = 100
 WINDOW_MS = 30000
 SEGMENT_MS = 2000
 HLS_TARGET_DURATION_MS = 2000
@@ -187,12 +191,34 @@ def check_hold(samples, hold_back_ms, target_duration_ms=HLS_TARGET_DURATION_MS,
         require(sample.get("paused") is False, f"the player paused at {sample['elapsed_ms']} ms")
 
 
+def media_events(records, name):
+    return [index for index, record in enumerate(records)
+            if record.get("kind") == "media_event" and record.get("event") == name]
+
+
+def check_rtmp_play(records, min_played_us=RTMP_MIN_PLAYED_US,
+                    min_frames=RTMP_MIN_PRESENTED_FRAMES):
+    playing = media_events(records, "playing")
+    require(playing, "the stream never reached playing")
+    stalls = [index for index in media_events(records, "waiting") if index > playing[0]]
+    require(not stalls, f"playback stalled {len(stalls)} times after it started")
+    updates = media_events(records, "timeupdate")
+    require(updates, "the stream produced no timeupdate")
+    played = records[updates[-1]].get("current_time_us", 0)
+    require(played >= min_played_us,
+            f"the playhead reached {played / 1000.0:.0f} ms, not {min_played_us / 1000.0:.0f} ms")
+    frames = sum(1 for record in records if record.get("kind") == "video_presented")
+    require(frames >= min_frames, f"{frames} frames were presented, not {min_frames}")
+    require(any(record.get("kind") == "audio_rendered" for record in records),
+            "no audio was rendered")
+
+
 def expect_exit(result, expected):
     require(result.returncode == expected,
             f"lux-cli exited {result.returncode}, not {expected}")
 
 
-def cases(dash_url=DASH_URL, hls_url=HLS_URL):
+def cases(dash_url=DASH_URL, hls_url=HLS_URL, rtmp_url=RTMP_URL):
     found = []
     join = [{"do": "play"}, {"after": {"ms": 10000}, "do": "quit"}]
     for source in CLOCK_SOURCES:
@@ -236,6 +262,12 @@ def cases(dash_url=DASH_URL, hls_url=HLS_URL):
                                        check_hold(live_samples(records),
                                                   3 * HLS_TARGET_DURATION_MS)),
         timeout_s=150))
+    found.append(Case(
+        name="rtmp-play", url=rtmp_url,
+        steps=[{"do": "play"}, {"after": {"ms": RTMP_PLAY_MS}, "do": "quit"}],
+        settings={},
+        check=lambda result, records: (expect_exit(result, 0), check_rtmp_play(records)),
+        timeout_s=60))
     return found
 
 
@@ -277,6 +309,7 @@ def parse_args(argv):
     parser.add_argument("output", type=pathlib.Path)
     parser.add_argument("--dash-url", default=DASH_URL)
     parser.add_argument("--hls-url", default=HLS_URL)
+    parser.add_argument("--rtmp-url", default=RTMP_URL)
     parser.add_argument("--only", action="append", default=[],
                         help="run only the named case; repeat for more")
     return parser.parse_args(argv)
@@ -284,7 +317,7 @@ def parse_args(argv):
 
 def main(argv=None):
     args = parse_args(sys.argv[1:] if argv is None else argv)
-    selected = [case for case in cases(args.dash_url, args.hls_url)
+    selected = [case for case in cases(args.dash_url, args.hls_url, args.rtmp_url)
                 if not args.only or case.name in args.only]
     if not selected:
         print("no case matches --only", file=sys.stderr)

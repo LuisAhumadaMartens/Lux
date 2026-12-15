@@ -369,3 +369,23 @@ retryable = false
 media_error = 2
 canonical = "OutOfRange"
 description = "Playback fell behind the live window"
+
+[[error]]
+code = 8005
+name = "PlaybackPathUnavailable"
+category = "player"
+severity = "fatal"
+retryable = false
+media_error = 4
+canonical = "FailedPrecondition"
+description = "Requested playback path cannot play this source"
+
+[[error]]
+code = 8006
+name = "UrlPlayerApiGap"
+category = "player"
+severity = "degraded"
+retryable = false
+media_error = 4
+canonical = "Unimplemented"
+description = "Member is not available on the URL-player path"

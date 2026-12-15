@@ -23,7 +23,8 @@ add_library(penumbra_conformance_kit OBJECT
   fallback_demuxer_suite.cc
   presentation_suite.cc
   truncation_suite.cc
-  evidence_suite.cc)
+  evidence_suite.cc
+  url_player_suite.cc)
 add_library(penumbra::conformance_kit ALIAS penumbra_conformance_kit)
 target_link_libraries(penumbra_conformance_kit PUBLIC
   penumbra::conformance_support penumbra::interface umbra::base_test_support

@@ -1269,6 +1269,11 @@ FakePort::FakePort(std::shared_ptr<ControlTaskRunner> runner, FakeFaults faults,
   http_->SetFaults(
       {.deliver_after_stop = faults.transport_callback_after_stop,
        .regress_arrival_times = faults.transport_arrival_regresses});
+  url_players_.SetFaults(
+      {.ready_before_description = faults.url_ready_before_description,
+       .presents_after_end = faults.url_presents_after_end,
+       .stale_ticket_after_seek = faults.url_stale_ticket_after_seek,
+       .selects_without_feature = faults.url_selects_without_feature});
 }
 
 absl::StatusOr<PortLimits> FakePort::GetLimits() const {

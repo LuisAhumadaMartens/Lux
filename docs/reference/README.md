@@ -8,6 +8,7 @@ never edit it by hand ([ADR-0022](../adr/0022-documentation-site-and-api-referen
 | [Error catalogue](error-catalogue.md) | `errors/catalogue.toml`, through `tools/errors/generate.py` | Published |
 | [UI string catalogue](ui-strings.md) | `ui/strings.json`, through `tools/ui/generate_catalogue.py` | Partial: desktop formatting; native consumers pending |
 | [HTMLMediaElement conformance](html-media-element-conformance.md) | `umbra/player/conformance.toml`, through `tools/api_conformance/generate.py` | Published |
+| [URL-player emulation](url-player-emulation.md) | `umbra/player/url_player_emulation.toml`, through `tools/url_player_emulation/generate.py` | Published |
 | [Settings reference](settings/README.md) | The settings schema ([ADR-0017](../adr/0017-settings-schema-and-configuration.md)), through `tools/settings/generate.py` | Published |
 | C++ API reference: Umbra and the C ABI | Installed public headers and the sidecars in `docs/api/cpp/`, through Doxygen | Published at `/api/cpp/` on the site by #63 |
 | [TypeScript API reference](https://lux.cat/api/typescript/) | The web SDK's public declarations and sidecars, through an in-tree generator | Published with the site |

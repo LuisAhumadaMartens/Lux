@@ -3200,6 +3200,57 @@ TEST_F(MachineTest, FatalPortErrorAfterMetadataSetsMediaError) {
   EXPECT_TRUE(source_->closed);
 }
 
+struct PortErrorMapping {
+  penumbra::PortErrorCategory category;
+  absl::StatusCode status;
+  base::ErrorCode code;
+};
+
+class PortErrorMappingTest
+    : public MachineTest,
+      public ::testing::WithParamInterface<PortErrorMapping> {};
+
+TEST_P(PortErrorMappingTest, NetworkAndSourceErrorsMapByStatus) {
+  ToReady();
+  Do([this] {
+    ASSERT_TRUE(
+        Fake()
+            ->ReportError({.status = absl::Status(GetParam().status, "port"),
+                           .category = GetParam().category,
+                           .recovery = penumbra::RecoveryHint::kFatal})
+            .ok());
+  });
+  ASSERT_TRUE(machine_->GetError().has_value());
+  EXPECT_EQ(machine_->GetError()->detail.code, GetParam().code);
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    Categories, PortErrorMappingTest,
+    ::testing::Values(PortErrorMapping{penumbra::PortErrorCategory::kNetwork,
+                                       absl::StatusCode::kDeadlineExceeded,
+                                       base::ErrorCode::kNetworkTimeout},
+                      PortErrorMapping{penumbra::PortErrorCategory::kNetwork,
+                                       absl::StatusCode::kPermissionDenied,
+                                       base::ErrorCode::kNetworkAccessDenied},
+                      PortErrorMapping{penumbra::PortErrorCategory::kNetwork,
+                                       absl::StatusCode::kUnauthenticated,
+                                       base::ErrorCode::kNetworkAccessDenied},
+                      PortErrorMapping{penumbra::PortErrorCategory::kNetwork,
+                                       absl::StatusCode::kNotFound,
+                                       base::ErrorCode::kSourceNotFound},
+                      PortErrorMapping{penumbra::PortErrorCategory::kNetwork,
+                                       absl::StatusCode::kUnavailable,
+                                       base::ErrorCode::kNetworkRequestFailed},
+                      PortErrorMapping{penumbra::PortErrorCategory::kSource,
+                                       absl::StatusCode::kUnimplemented,
+                                       base::ErrorCode::kSourceTypeUnsupported},
+                      PortErrorMapping{penumbra::PortErrorCategory::kSource,
+                                       absl::StatusCode::kDataLoss,
+                                       base::ErrorCode::kMediaCorrupt},
+                      PortErrorMapping{penumbra::PortErrorCategory::kSource,
+                                       absl::StatusCode::kInvalidArgument,
+                                       base::ErrorCode::kManifestInvalid}));
+
 TEST_F(MachineTest, PortErrorKeepsAnAttachedErrorDetail) {
   ToReady();
   const base::UrlRedactor redactor;
@@ -5641,6 +5692,65 @@ TEST_F(LiveCatchUpTest, ALiveStreamThatBecomesFiniteReleasesTheCatchUpRate) {
   PublishLive(std::nullopt);
   EXPECT_EQ(PortRate(), 1.0);
   EXPECT_EQ(CatchUpRate(), 1.0);
+}
+
+TEST_F(LiveCatchUpTest, TheLatencyBoundsAreReportedOnceUntilTheyChange) {
+  std::vector<observability::LiveLatencyBounds> bounds;
+  config_.on_metric = [&](const observability::MetricsEvent& event) {
+    if (const auto* update =
+            std::get_if<observability::LiveLatencyBounds>(&event)) {
+      bounds.push_back(*update);
+    }
+  };
+  ToLivePlayingAt(14000);
+  Advance(250);
+  Advance(250);
+  ASSERT_EQ(bounds.size(), 1U);
+  EXPECT_EQ(bounds.front().target_ms, 6000);
+  EXPECT_EQ(bounds.front().min_ms, 3000);
+  EXPECT_EQ(bounds.front().max_ms, 12000);
+  LiveTimeline changed = Window(0, 22);
+  PublishLive(changed);
+  EXPECT_EQ(bounds.size(), 1U);
+  changed.target_latency = penumbra::TimeDelta::FromSeconds(8);
+  PublishLive(changed);
+  ASSERT_EQ(bounds.size(), 2U);
+  EXPECT_EQ(bounds.back().target_ms, 8000);
+  PublishLive(std::nullopt);
+  ASSERT_EQ(bounds.size(), 3U);
+  EXPECT_EQ(bounds.back().target_ms, 0);
+  EXPECT_EQ(bounds.back().min_ms, 0);
+  EXPECT_EQ(bounds.back().max_ms, 0);
+}
+
+TEST_F(LiveCatchUpTest, TheLatencyBoundsAreClearedWhenAnotherSourceLoads) {
+  std::vector<observability::LiveLatencyBounds> bounds;
+  config_.on_metric = [&](const observability::MetricsEvent& event) {
+    if (const auto* update =
+            std::get_if<observability::LiveLatencyBounds>(&event)) {
+      bounds.push_back(*update);
+    }
+  };
+  ToLivePlayingAt(14000);
+  ASSERT_EQ(bounds.size(), 1U);
+  Load();
+  ASSERT_EQ(bounds.size(), 2U);
+  EXPECT_EQ(bounds.back().target_ms, 0);
+}
+
+TEST_F(LiveCatchUpTest, EachTickReportsTheDistanceToTheLiveEdge) {
+  std::vector<std::int64_t> latencies;
+  config_.on_metric = [&](const observability::MetricsEvent& event) {
+    if (const auto* sample =
+            std::get_if<observability::LiveLatencySample>(&event)) {
+      latencies.push_back(sample->latency_ms);
+    }
+  };
+  ToLivePlayingAt(14000);
+  latencies.clear();
+  Advance(250);
+  ASSERT_FALSE(latencies.empty());
+  EXPECT_NEAR(static_cast<double>(latencies.back()), 6000.0, 600.0);
 }
 
 TEST(TrackSwitchConfigTest, TheVideoLeadIsValidated) {

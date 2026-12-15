@@ -8,7 +8,7 @@
 
 ## `video.hdr.mode`
 
-Whether PQ and HLG video may be shown as HDR. With `auto` the port uses the display's HDR output where it has one and tone-maps to SDR otherwise. With `sdr` the port always tone-maps PQ and HLG to SDR. SDR video is unaffected. Each platform adds itself to this key when its HDR path lands (#261). On the desktop port only the SDL_GPU presenter applies it; the Metal presenter, the macOS default, shows PQ and HLG without HDR handling until its own HDR path lands.
+Whether PQ and HLG video may be shown as HDR. With `auto` the port uses the display's HDR output where it has one and tone-maps to SDR otherwise. With `sdr` the port always tone-maps PQ and HLG to SDR. SDR video is unaffected. Each platform adds itself to this key when its HDR path lands (#261). On the desktop port only the SDL_GPU presenter honours it; the Metal presenter, the macOS default, has no HDR output yet and always tone-maps PQ and HLG to SDR, so `auto` and `sdr` behave alike there.
 
 | Field | Value |
 |-------|-------|
@@ -29,7 +29,7 @@ Whether PQ and HLG video may be shown as HDR. With `auto` the port uses the disp
 
 ## `video.tone_mapping.algorithm`
 
-How the desktop port tone-maps PQ and HLG video to SDR. The brightest channel of each pixel is mapped and the others are scaled with it, so hue is kept. The SDR peak is the BT.2408 reference white of 203 cd/m². Only the SDL_GPU presenter applies it; the Metal presenter, the macOS default, does not yet.
+How the desktop port tone-maps PQ and HLG video to SDR. The brightest channel of each pixel is mapped and the others are scaled with it, so hue is kept. The SDR peak is the BT.2408 reference white of 203 cd/m². Both the SDL_GPU and the Metal presenter apply it.
 
 | Field | Value |
 |-------|-------|

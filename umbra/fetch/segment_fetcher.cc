@@ -825,7 +825,8 @@ class SegmentFetcher::Impl : public std::enable_shared_from_this<Impl> {
   bool PlanStream(StreamKind kind);
   bool PlanIndexFetch(StreamKind kind, Stream& stream);
   enum class PartStep : uint8_t { kNone, kProgress, kWait, kBlocked, kFailed };
-  [[nodiscard]] bool PartsEnabled(StreamKind kind, const Stream& stream) const;
+  [[nodiscard]] bool PartsEnabled(StreamKind kind, const Stream& stream,
+                                  const manifest::SegmentIndex& index) const;
   static bool BeginParent(Stream& stream, const manifest::SegmentIndex& index,
                           uint64_t parent);
   PartStep PlanPart(StreamKind kind, Stream& stream,
@@ -847,6 +848,12 @@ class SegmentFetcher::Impl : public std::enable_shared_from_this<Impl> {
   void DispatchAll();
   absl::Status StartItem(StreamKind kind, Item& item,
                          RequestClass request_class);
+  const manifest::KeyReference* KeyReferenceFor(StreamKind kind,
+                                                const Item& item);
+  static std::vector<std::uint8_t> KeyIv(
+      const manifest::KeyReference& reference, const Item& item);
+  std::optional<SampleAesKey> SampleAesKeyFor(StreamKind kind,
+                                              const Item& item);
   absl::Status PrepareDecryption(StreamKind kind, const Item& item,
                                  Request& tracked);
   [[nodiscard]] bool CanStart(RequestClass request_class,
@@ -1325,6 +1332,7 @@ bool SegmentFetcher::Impl::DeliverStream(StreamKind kind) {
         data.kind = kind;
         data.track = item.track;
         data.generation = generation;
+        data.sample_aes = SampleAesKeyFor(kind, item);
         data.segment = std::move(item.segment);
         data.bytes = std::move(item.bytes);
         if (!item.streamed) {
@@ -1471,9 +1479,15 @@ bool SegmentFetcher::Impl::PlanIndexFetch(StreamKind kind, Stream& stream) {
   return true;
 }
 
-bool SegmentFetcher::Impl::PartsEnabled(StreamKind kind,
-                                        const Stream& stream) const {
+bool SegmentFetcher::Impl::PartsEnabled(
+    StreamKind kind, const Stream& stream,
+    const manifest::SegmentIndex& index) const {
   return stream.selection.dynamic && stream.selection.track != nullptr &&
+         !std::ranges::any_of(index.KeyReferences(),
+                              [](const manifest::KeyReference& reference) {
+                                return reference.method ==
+                                       manifest::KeyMethod::kSampleAes;
+                              }) &&
          deps_.sink->SupportsPartialSegments(kind, stream.selection.track->id);
 }
 
@@ -1824,7 +1838,7 @@ bool SegmentFetcher::Impl::PlanMedia(StreamKind kind, Stream& stream,
   }
   bool changed = false;
   const LoadWindow window = deps_.policy->WindowFor(kind);
-  const bool parts = PartsEnabled(kind, stream);
+  const bool parts = PartsEnabled(kind, stream, index);
   if (!parts) {
     stream.cursor.reset();
   }
@@ -1922,7 +1936,8 @@ absl::StatusOr<KeyTarget> SegmentFetcher::Impl::QueueKey(
     return absl::InvalidArgumentError("segment key index is out of range");
   }
   const manifest::KeyReference& reference = index.KeyReferences()[*key_index];
-  if (reference.method != manifest::KeyMethod::kAes128 ||
+  if ((reference.method != manifest::KeyMethod::kAes128 &&
+       reference.method != manifest::KeyMethod::kSampleAes) ||
       reference.key_format != "identity") {
     return absl::UnimplementedError("HLS key format is unsupported");
   }
@@ -2146,6 +2161,43 @@ bool SegmentFetcher::Impl::CanStart(RequestClass request_class,
          found->second < config_.max_concurrent_requests_per_host;
 }
 
+const manifest::KeyReference* SegmentFetcher::Impl::KeyReferenceFor(
+    StreamKind kind, const Item& item) {
+  const manifest::SegmentIndex* index = StreamOf(kind).provider.Index();
+  const std::optional<std::uint32_t> key_index = item.kind == ItemKind::kInit
+                                                     ? item.init.key_index
+                                                     : item.segment.key_index;
+  if (index == nullptr || !key_index.has_value() ||
+      *key_index >= index->KeyReferences().size()) {
+    return nullptr;
+  }
+  return &index->KeyReferences()[*key_index];
+}
+
+std::vector<std::uint8_t> SegmentFetcher::Impl::KeyIv(
+    const manifest::KeyReference& reference, const Item& item) {
+  if (!reference.iv.empty()) {
+    return reference.iv;
+  }
+  return SequenceIv(item.kind == ItemKind::kInit
+                        ? item.sequence_number
+                        : item.segment.sequence_number);
+}
+
+std::optional<SampleAesKey> SegmentFetcher::Impl::SampleAesKeyFor(
+    StreamKind kind, const Item& item) {
+  if (item.required_key_cache_key.empty()) {
+    return std::nullopt;
+  }
+  const manifest::KeyReference* reference = KeyReferenceFor(kind, item);
+  const auto key = key_cache_.find(item.required_key_cache_key);
+  if (reference == nullptr || key == key_cache_.end() ||
+      reference->method != manifest::KeyMethod::kSampleAes) {
+    return std::nullopt;
+  }
+  return SampleAesKey{.key = key->second.bytes, .iv = KeyIv(*reference, item)};
+}
+
 absl::Status SegmentFetcher::Impl::PrepareDecryption(StreamKind kind,
                                                      const Item& item,
                                                      Request& tracked) {
@@ -2153,27 +2205,22 @@ absl::Status SegmentFetcher::Impl::PrepareDecryption(StreamKind kind,
       item.required_key_cache_key.empty()) {
     return absl::OkStatus();
   }
+  const auto key = key_cache_.find(item.required_key_cache_key);
+  const manifest::KeyReference* reference = KeyReferenceFor(kind, item);
+  if (key == key_cache_.end() || reference == nullptr) {
+    return absl::FailedPreconditionError("the HLS key is unavailable");
+  }
+  if (reference->method == manifest::KeyMethod::kSampleAes) {
+    if (item.kind == ItemKind::kInit) {
+      return absl::UnimplementedError(
+          "SAMPLE-AES is only supported in MPEG-TS segments");
+    }
+    return absl::OkStatus();
+  }
   if (deps_.crypto == nullptr) {
     return MediaCorruptStatus();
   }
-  const auto key = key_cache_.find(item.required_key_cache_key);
-  const manifest::SegmentIndex* index = StreamOf(kind).provider.Index();
-  const std::optional<std::uint32_t> key_index = item.kind == ItemKind::kInit
-                                                     ? item.init.key_index
-                                                     : item.segment.key_index;
-  if (key == key_cache_.end() || index == nullptr || !key_index.has_value()) {
-    return absl::FailedPreconditionError("the HLS key is unavailable");
-  }
-  if (key_index.value_or(0) >= index->KeyReferences().size()) {
-    return absl::FailedPreconditionError("the HLS key is unavailable");
-  }
-  const manifest::KeyReference& reference =
-      index->KeyReferences()[key_index.value_or(0)];
-  const std::vector<std::uint8_t> iv =
-      reference.iv.empty() ? SequenceIv(item.kind == ItemKind::kInit
-                                            ? item.sequence_number
-                                            : item.segment.sequence_number)
-                           : reference.iv;
+  const std::vector<std::uint8_t> iv = KeyIv(*reference, item);
   tracked.decryptor =
       deps_.crypto->CreateAes128CbcDecryptor(key->second.bytes.span(), iv);
   if (tracked.decryptor == nullptr) {
@@ -2213,9 +2260,13 @@ absl::Status SegmentFetcher::Impl::StartItem(StreamKind kind, Item& item,
     return decrypt_status;
   }
   ResetStreamedState(item);
-  tracked.stream_media = item.kind == ItemKind::kMedia &&
-                         (item.part.has_value() ||
-                          deps_.sink->SupportsStreamingMedia(kind, item.track));
+  const manifest::KeyReference* key_reference = KeyReferenceFor(kind, item);
+  tracked.stream_media =
+      item.kind == ItemKind::kMedia &&
+      (item.part.has_value() ||
+       ((key_reference == nullptr ||
+         key_reference->method != manifest::KeyMethod::kSampleAes) &&
+        deps_.sink->SupportsStreamingMedia(kind, item.track)));
   if (item.part.has_value() && item.part->open_range_from.has_value()) {
     request.range = penumbra::ByteRange{
         .offset = static_cast<uint64_t>(*item.part->open_range_from),

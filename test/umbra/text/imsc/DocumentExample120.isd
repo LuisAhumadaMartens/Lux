@@ -13,9 +13,9 @@ text --- "the Retina should be inverted?"
 at 10.000000
 paragraph "" h ltr
 align center
-text --- ffffff00 font "\"Arial\", \"Helvetica\", \"Liberation Sans\", sans-serif" "It is puzzling, why is it"
+text --- ffffff00 size 4.583333 font "\"Arial\", \"Helvetica\", \"Liberation Sans\", sans-serif" "It is puzzling, why is it"
 break
-text --- ffffff00 font "\"Arial\", \"Helvetica\", \"Liberation Sans\", sans-serif" "we do not see things upside-down?"
+text --- ffffff00 size 4.583333 font "\"Arial\", \"Helvetica\", \"Liberation Sans\", sans-serif" "we do not see things upside-down?"
 at 16.000000
 at 17.200000
 paragraph "" h ltr
@@ -26,27 +26,27 @@ text --- "then, that the Brain also is inverted?"
 at 23.000000
 paragraph "" h ltr
 align center
-text --- ffffff00 font "\"Arial\", \"Helvetica\", \"Liberation Sans\", sans-serif" "No indeed! What a beautiful fact!"
+text --- ffffff00 size 4.583333 font "\"Arial\", \"Helvetica\", \"Liberation Sans\", sans-serif" "No indeed! What a beautiful fact!"
 at 27.000000
 at 28.000000
 paragraph "" h ltr
 align start
-text --- ffffff00 font "\"Arial\", \"Helvetica\", \"Liberation Sans\", sans-serif" "But how is it proved?"
+text --- ffffff00 size 4.583333 font "\"Arial\", \"Helvetica\", \"Liberation Sans\", sans-serif" "But how is it proved?"
 paragraph "" h ltr
 align end
-text --- font "\"Arial\", \"Helvetica\", \"Liberation Sans\", sans-serif" "Thus: what we call"
+text --- size 4.583333 font "\"Arial\", \"Helvetica\", \"Liberation Sans\", sans-serif" "Thus: what we call"
 at 34.600000
 paragraph "" h ltr
 align end
-text --- font "\"Arial\", \"Helvetica\", \"Liberation Sans\", sans-serif" "the vertex of the Brain"
+text --- size 4.583333 font "\"Arial\", \"Helvetica\", \"Liberation Sans\", sans-serif" "the vertex of the Brain"
 break
-text --- font "\"Arial\", \"Helvetica\", \"Liberation Sans\", sans-serif" "is really its base"
+text --- size 4.583333 font "\"Arial\", \"Helvetica\", \"Liberation Sans\", sans-serif" "is really its base"
 at 45.000000
 paragraph "" h ltr
 align end
-text --- font "\"Arial\", \"Helvetica\", \"Liberation Sans\", sans-serif" "and what we call its base"
+text --- size 4.583333 font "\"Arial\", \"Helvetica\", \"Liberation Sans\", sans-serif" "and what we call its base"
 break
-text --- font "\"Arial\", \"Helvetica\", \"Liberation Sans\", sans-serif" "is really its vertex,"
+text --- size 4.583333 font "\"Arial\", \"Helvetica\", \"Liberation Sans\", sans-serif" "is really its vertex,"
 at 52.000000
 at 53.500000
 paragraph "" h ltr
@@ -54,5 +54,5 @@ align start
 text --- "it is simply a question of nomenclature."
 paragraph "" h ltr
 align center
-text --- ffffff00 font "\"Arial\", \"Helvetica\", \"Liberation Sans\", sans-serif" "How truly delightful!"
+text --- ffffff00 size 4.583333 font "\"Arial\", \"Helvetica\", \"Liberation Sans\", sans-serif" "How truly delightful!"
 at 58.700000

@@ -4,7 +4,9 @@
     "loadstart", "progress", "suspend", "abort", "error", "emptied", "stalled",
     "loadedmetadata", "loadeddata", "canplay", "canplaythrough", "playing",
     "waiting", "seeking", "seeked", "ended", "durationchange", "timeupdate",
-    "play", "pause", "ratechange", "resize", "volumechange", "warning", "liveedgechange"
+    "play", "pause", "ratechange", "resize", "volumechange", "warning", "liveedgechange",
+    "audiotrackadd", "audiotrackremove", "audiotrackschange", "videotrackadd", "videotrackremove",
+    "videotrackschange", "texttrackadd", "texttrackremove", "texttrackschange"
   ],
   "methods": [
     ["static create", "(module: LuxModule, options?: LuxPlayerCreateOptions): LuxPlayer"],
@@ -25,6 +27,8 @@
     ["get targetLatency", "(): number"],
     ["get buffered", "(): readonly LuxTimeRange[]"],
     ["get seekable", "(): readonly LuxTimeRange[]"],
+    ["get audioTracks", "(): readonly LuxAudioTrack[]"],
+    ["get videoTracks", "(): readonly LuxVideoTrack[]"],
     ["get preload", "(): LuxPreload"],
     ["set preload", "(value: LuxPreload)"],
     ["get playbackRate", "(): number"],
@@ -80,6 +84,11 @@
     ["getNetworkState", "(): number"],
     ["getError", "(): LuxMediaError | null"],
     ["getStatistics", "(): LuxStatistics"],
+    ["getAudioTracks", "(): readonly LuxAudioTrack[]"],
+    ["getVideoTracks", "(): readonly LuxVideoTrack[]"],
+    ["selectAudioTrack", "(id: string): boolean"],
+    ["selectVideoTrack", "(id: string): boolean"],
+    ["clearVideoTrackSelection", "(): boolean"],
     ["getTextTracks", "(): LuxTextTrack[]"],
     ["addTextTrack", "(kind: LuxTextTrackKind, label: string, language: string): LuxTextTrack"],
     ["addTextTrackFromUrl", "(url: string, kind: LuxTextTrackKind, label: string, language: string): LuxTextTrack"],

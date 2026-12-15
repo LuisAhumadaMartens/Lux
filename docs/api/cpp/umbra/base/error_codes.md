@@ -182,3 +182,13 @@ Category player, default severity fatal, not retryable, canonical code `Internal
 `LUX-8004`: Playback fell behind the live window.
 
 Category player, default severity degraded, not retryable, canonical code `OutOfRange`, MediaError 2.
+
+\var umbra::base::ErrorCode::kPlaybackPathUnavailable
+`LUX-8005`: Requested playback path cannot play this source.
+
+Category player, default severity fatal, not retryable, canonical code `FailedPrecondition`, MediaError 4.
+
+\var umbra::base::ErrorCode::kUrlPlayerApiGap
+`LUX-8006`: Member is not available on the URL-player path.
+
+Category player, default severity degraded, not retryable, canonical code `Unimplemented`, MediaError 4.

@@ -3,5 +3,5 @@ paragraph "bottom" h ltr
 align center
 origin 10.000000 10.000000
 inline-size 80.000000
-text -i- bg ff000000 "Inherited styles"
+text -i- bg ff000000 size 10.000000 "Inherited styles"
 at 10.000000

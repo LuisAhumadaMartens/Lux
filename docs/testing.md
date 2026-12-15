@@ -139,9 +139,9 @@ origins run on the CI runner only; never install or run them on a development ma
 modules, pinned by version and by the `h1:` checksum that the Go checksum database records, and fails when a
 download does not match. [`serve.sh`](../tools/live_acceptance/serve.sh) starts both on loopback: livesim2 serves
 its `testpic_2s` asset at `tsbd_30` (a 30 s window of 2 s segments) with a local `UTCTiming`, and mediamtx serves
-MPEG-TS HLS of 2 s segments from a test pattern that FFmpeg publishes over RTSP.
+MPEG-TS HLS of 2 s segments and RTMP from a test pattern that FFmpeg publishes over RTSP.
 [`live_acceptance.py`](../tools/live_acceptance/live_acceptance.py) then runs `lux-cli --headless` with a scenario
-and `--evidence` for each case and checks the `live` and `warning` records that the evidence log holds.
+and `--evidence` for each case and checks the `live` and `warning` records that the evidence log holds. The `rtmp-play` case has no manifest and so no `live` records; it checks the media events and the presented frames instead.
 
 | Case | Scenario | Assertion and tolerance |
 |------|----------|-------------------------|
@@ -149,6 +149,7 @@ and `--evidence` for each case and checks the `live` and `warning` records that 
 | `dash-seek` | Seek to the window start plus one segment, then seek to live | The first seek lands within two segments of the window start; the seek to live lands within `live.seek_to_live_threshold_ms` (5 s) of the live position and is at the live edge |
 | `dash-pause-<policy>`, once per `live.behind_window.recovery` | Pause for 40 s, longer than the window, then play | `seek_to_window_start` and `seek_to_live` log one `warning` with `LiveBehindWindow` from a playhead behind the window; the destination is within one segment after the window start, or within one segment of the live position, and the seek lands within one segment of it. `error` ends with exit 12 and neither warns nor seeks |
 | `hls-hold` | Join and play for 65 s | The target latency and the join latency are the hold-back of three target durations (6 s) within one target duration, and every sample for at least 60 s is at the live edge and playing |
+| `rtmp-play` | Play `rtmp://127.0.0.1:1935/live` for 10 s | The stream reaches `playing`, never waits again, moves the playhead past 5 s, presents at least 100 frames and renders audio. The FLV from the RTMP provider goes through the own FLV demuxer |
 
 The tolerances are one segment because the live edge moves in whole segments and a sample can be taken on either
 side of a step. The job uploads each case's scenario, evidence and `stderr` with a `report.json`, and

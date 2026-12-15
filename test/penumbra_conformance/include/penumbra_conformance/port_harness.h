@@ -25,6 +25,8 @@
 #include "penumbra/interface/port_types.h"
 #include "penumbra/interface/stream_info.h"
 #include "penumbra/interface/task_runner.h"
+#include "penumbra/interface/url_player.h"
+#include "penumbra/interface/url_player_types.h"
 
 namespace penumbra::conformance {
 
@@ -56,6 +58,7 @@ enum class Capability {
   kPresentationFixture,
   kEvidence,
   kVideoOutputDrive,
+  kUrlPlayerFixture,
 };
 
 enum class FrameFate { kPresent, kRefuse };
@@ -118,6 +121,13 @@ struct PresentationFixture {
   bool steppable_clock = false;
 };
 
+struct UrlPlayerFixture {
+  std::string url;
+  std::string unreachable_url;
+  MediaTime duration = MediaTime::Unknown();
+  TimeDelta position_tolerance = TimeDelta::FromMilliseconds(100);
+};
+
 std::string CapabilityName(Capability capability);
 
 class PortHarness {
@@ -150,6 +160,11 @@ class PortHarness {
   virtual absl::StatusOr<std::string> LoadElementaryStreamErrorFixture();
   virtual size_t StepElementaryStream(size_t max_events);
   virtual absl::StatusOr<PresentationFixture> LoadPresentationFixture();
+  virtual absl::StatusOr<UrlPlayerFixture> LoadUrlPlayerFixture();
+  virtual absl::Status AdvanceUrlPlayback(UrlPlayer& player,
+                                          absl::Duration elapsed);
+  virtual absl::Status InjectUrlError(UrlPlayer& player,
+                                      const PortError& error);
 };
 
 using PortFactory = std::function<std::unique_ptr<PortHarness>(

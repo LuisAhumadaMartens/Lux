@@ -34,9 +34,42 @@ struct ProjectedRun {
   std::uint32_t colour;
   std::uint32_t background;
   std::string font;
+  std::string size;
   std::string text;
   bool line_break;
 };
+
+std::string FormatPercent(double value) {
+  std::ostringstream formatted;
+  formatted.imbue(std::locale::classic());
+  formatted << std::fixed << std::setprecision(6) << value;
+  return formatted.str();
+}
+
+std::string DefaultFontSize(const std::string& source) {
+  constexpr double kDefaultRows = 15.0;
+  constexpr std::string_view kAttribute = "cellResolution=\"";
+  double rows = kDefaultRows;
+  const std::size_t found = source.find(kAttribute);
+  if (found != std::string::npos) {
+    std::istringstream resolution(source.substr(found + kAttribute.size()));
+    double columns = 0.0;
+    double parsed = 0.0;
+    if (resolution >> columns >> parsed && parsed > 0.0) {
+      rows = parsed;
+    }
+  }
+  return FormatPercent(100.0 / rows);
+}
+
+std::string ProjectedSize(const player::StyledTextRun& run,
+                          const std::string& default_size) {
+  if (run.font_size <= 0.0) {
+    return {};
+  }
+  const std::string formatted = FormatPercent(run.font_size);
+  return formatted == default_size ? std::string() : formatted;
+}
 
 void TrimLineEnd(std::vector<ProjectedRun>* runs) {
   while (!runs->empty() && !runs->back().line_break) {
@@ -77,6 +110,9 @@ void WriteProjectedRun(const ProjectedRun& run, std::ostream& output) {
     output << " bg ";
     WriteHex(run.background, output);
   }
+  if (!run.size.empty()) {
+    output << " size " << run.size;
+  }
   if (!run.font.empty()) {
     output << " font " << std::quoted(run.font);
   }
@@ -84,7 +120,7 @@ void WriteProjectedRun(const ProjectedRun& run, std::ostream& output) {
 }
 
 void WriteRuns(const std::vector<player::StyledTextRun>& runs,
-               std::ostream& output) {
+               const std::string& default_size, std::ostream& output) {
   constexpr std::uint32_t kOpaqueWhite = 0xFFFFFFFFU;
   constexpr std::string_view kDefaultFont =
       R"("Courier New", "Liberation Mono", "Courier", monospace)";
@@ -92,7 +128,7 @@ void WriteRuns(const std::vector<player::StyledTextRun>& runs,
   for (const auto& run : runs) {
     if (run.text == "\n") {
       TrimLineEnd(&projected);
-      projected.push_back({"", kOpaqueWhite, 0U, "", "", true});
+      projected.push_back({"", kOpaqueWhite, 0U, "", "", "", true});
       continue;
     }
     const std::string flags{run.bold ? 'b' : '-', run.italic ? 'i' : '-',
@@ -102,13 +138,15 @@ void WriteRuns(const std::vector<player::StyledTextRun>& runs,
     const std::uint32_t background = VisibleBackground(run);
     const std::string font =
         run.font_family == kDefaultFont ? std::string() : run.font_family;
+    const std::string size = ProjectedSize(run, default_size);
     if (!projected.empty() && !projected.back().line_break &&
         projected.back().flags == flags && projected.back().colour == colour &&
         projected.back().background == background &&
-        projected.back().font == font) {
+        projected.back().font == font && projected.back().size == size) {
       projected.back().text += run.text;
     } else {
-      projected.push_back({flags, colour, background, font, run.text, false});
+      projected.push_back(
+          {flags, colour, background, font, size, run.text, false});
     }
   }
   TrimLineEnd(&projected);
@@ -117,7 +155,8 @@ void WriteRuns(const std::vector<player::StyledTextRun>& runs,
   }
 }
 
-void WriteParagraph(const player::TextCue& cue, std::ostream& output) {
+void WriteParagraph(const player::TextCue& cue, const std::string& default_size,
+                    std::ostream& output) {
   output << "paragraph " << std::quoted(cue.region) << ' '
          << (cue.vertical ? 'v' : 'h') << ' '
          << (cue.right_to_left ? "rtl" : "ltr") << '\n';
@@ -132,10 +171,12 @@ void WriteParagraph(const player::TextCue& cue, std::ostream& output) {
     output << "inline-size " << std::fixed << std::setprecision(6) << cue.size
            << '\n';
   }
-  WriteRuns(cue.runs, output);
+  WriteRuns(cue.runs, default_size, output);
 }
 
-std::string ProjectCues(const std::vector<player::TextCue>& cues) {
+std::string ProjectCues(const std::vector<player::TextCue>& cues,
+                        const std::string& source) {
+  const std::string default_size = DefaultFontSize(source);
   std::set<double> events{0.0};
   std::multimap<std::string_view, const player::TextCue*> ordered;
   for (const auto& cue : cues) {
@@ -153,7 +194,7 @@ std::string ProjectCues(const std::vector<player::TextCue>& cues) {
     snapshot.imbue(std::locale::classic());
     for (const auto& [region, cue] : ordered) {
       if (cue->start_time <= time && time < cue->end_time) {
-        WriteParagraph(*cue, snapshot);
+        WriteParagraph(*cue, default_size, snapshot);
       }
     }
     std::string active = snapshot.str();
@@ -175,7 +216,7 @@ TEST_P(ImscIsdTest, MatchesReferenceTextStructure) {
   const auto parsed = ParseTtml(source);
   ASSERT_TRUE(parsed.ok()) << parsed.status();
 
-  EXPECT_EQ(ProjectCues(parsed->text_cues), reference);
+  EXPECT_EQ(ProjectCues(parsed->text_cues, source), reference);
 }
 
 INSTANTIATE_TEST_SUITE_P(
@@ -223,12 +264,13 @@ INSTANTIATE_TEST_SUITE_P(
         "TextDecoration011", "TextDecoration012", "TextDecoration013",
         "TimeExpressions001", "timing-on-span-001", "timing-on-span-002",
         "Tt001", "Tt002", "Tt003", "Visibility001", "Visibility002",
-        "Visibility003", "region-visibility", "writing-mode-lr-001",
-        "writing-mode-lrtb-001", "writing-mode-rl-001", "writing-mode-rltb-001",
-        "writing-mode-tb-001", "writing-mode-tbrl-001", "WritingMode001",
-        "WritingMode002", "WritingMode003", "WritingMode004", "WritingMode005",
-        "WritingMode006", "WritingMode007", "WritingMode008", "WritingMode009",
-        "WritingMode010"),
+        "Visibility003", "region-visibility", "FontSize001", "FontSize002",
+        "FontSize004", "fontsize-001", "font-size-cells", "font-size-body",
+        "writing-mode-lr-001", "writing-mode-lrtb-001", "writing-mode-rl-001",
+        "writing-mode-rltb-001", "writing-mode-tb-001", "writing-mode-tbrl-001",
+        "WritingMode001", "WritingMode002", "WritingMode003", "WritingMode004",
+        "WritingMode005", "WritingMode006", "WritingMode007", "WritingMode008",
+        "WritingMode009", "WritingMode010"),
     [](const testing::TestParamInfo<std::string>& info) {
       std::string name = info.param;
       std::ranges::replace(name, '-', '_');
@@ -249,7 +291,7 @@ TEST_P(ImscOpenEndIsdTest, MatchesReferenceUntilTheImplicitEnd) {
   const auto parsed = ParseTtml(source, options);
   ASSERT_TRUE(parsed.ok()) << parsed.status();
 
-  std::string projected = ProjectCues(parsed->text_cues);
+  std::string projected = ProjectCues(parsed->text_cues, source);
   const std::string closing = "at 3600.000000\n";
   ASSERT_TRUE(projected.ends_with(closing)) << projected;
   projected.resize(projected.size() - closing.size());

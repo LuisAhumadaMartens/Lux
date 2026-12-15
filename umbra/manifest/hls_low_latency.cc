@@ -29,40 +29,45 @@ std::int64_t PositiveMicroseconds(
   return value->InMicroseconds();
 }
 
-bool TrackHasProgramDateTime(const Track* track) {
-  if (track == nullptr) {
-    return false;
-  }
-  const SegmentIndex* index = track->segments.Index();
-  if (index == nullptr) {
-    return false;
-  }
-  for (std::size_t position = 0; position < index->size(); ++position) {
-    if (index->At(position).program_date_time.has_value()) {
+bool IndexHasProgramDateTime(const SegmentIndex& index) {
+  for (std::size_t position = 0; position < index.size(); ++position) {
+    if (index.At(position).program_date_time.has_value()) {
       return true;
     }
   }
   return false;
 }
 
-bool SetHasProgramDateTime(const SwitchingSet* set) {
-  if (set == nullptr) {
-    return false;
-  }
-  return std::ranges::any_of(set->tracks,
-                             [](const std::shared_ptr<const Track>& track) {
-                               return TrackHasProgramDateTime(track.get());
+bool IndexUsesSampleAes(const SegmentIndex& index) {
+  return std::ranges::any_of(index.KeyReferences(),
+                             [](const KeyReference& reference) {
+                               return reference.method == KeyMethod::kSampleAes;
                              });
 }
 
-bool HasProgramDateTime(const Presentation& presentation) {
+using IndexPredicate = bool (*)(const SegmentIndex&);
+
+bool AnyIndexInSet(const SwitchingSet* set, IndexPredicate matches) {
+  if (set == nullptr) {
+    return false;
+  }
   return std::ranges::any_of(
-      presentation.periods, [](const std::shared_ptr<const Period>& period) {
+      set->tracks, [matches](const std::shared_ptr<const Track>& track) {
+        const SegmentIndex* index =
+            track == nullptr ? nullptr : track->segments.Index();
+        return index != nullptr && matches(*index);
+      });
+}
+
+bool AnyIndex(const Presentation& presentation, IndexPredicate matches) {
+  return std::ranges::any_of(
+      presentation.periods,
+      [matches](const std::shared_ptr<const Period>& period) {
         return period != nullptr &&
                std::ranges::any_of(
                    period->switching_sets,
-                   [](const std::shared_ptr<const SwitchingSet>& set) {
-                     return SetHasProgramDateTime(set.get());
+                   [matches](const std::shared_ptr<const SwitchingSet>& set) {
+                     return AnyIndexInSet(set.get(), matches);
                    });
       });
 }
@@ -87,6 +92,11 @@ HlsLowLatencyDecision DecideHlsLowLatency(const Presentation& presentation,
   }
   if (!enabled) {
     return Regular("hls.ll.enabled is false");
+  }
+  if (AnyIndex(presentation, IndexUsesSampleAes)) {
+    return Regular(
+        "SAMPLE-AES segments are decrypted whole and cannot arrive as partial "
+        "segments");
   }
   const std::int64_t hold_back_us = PositiveMicroseconds(live->part_hold_back);
   if (hold_back_us == 0) {
@@ -114,7 +124,7 @@ HlsLowLatencyDecision DecideHlsLowLatency(const Presentation& presentation,
         "the server profile needs HTTP/2 or HTTP/3 to play within two target "
         "durations of the live edge");
   }
-  if (!HasProgramDateTime(presentation)) {
+  if (!AnyIndex(presentation, IndexHasProgramDateTime)) {
     return Regular(
         "the server profile needs EXT-X-PROGRAM-DATE-TIME to play within two "
         "target durations of the live edge");

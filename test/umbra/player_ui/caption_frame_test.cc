@@ -267,6 +267,34 @@ TEST_F(CaptionFrameTest, RunBackgroundsAreProjectedAsHexOrNull) {
       << json;
 }
 
+TEST_F(CaptionFrameTest, FontSizeBasisHeightIsProjectedPerCue) {
+  const auto track = AddTrack();
+  player::TextCue sized;
+  sized.id = 1;
+  sized.start_time = 0;
+  sized.end_time = 10;
+  sized.font_size_basis_height = 100.0;
+  player::StyledTextRun run;
+  run.text = "sized";
+  run.font_size = 6.5;
+  sized.runs.push_back(run);
+  player::TextCue pixels;
+  pixels.id = 2;
+  pixels.start_time = 0;
+  pixels.end_time = 10;
+  pixels.font_size_basis_height = -3.0;
+  run.text = "pixels";
+  pixels.runs.push_back(run);
+  ASSERT_TRUE(track->AddCue(sized));
+  ASSERT_TRUE(track->AddCue(pixels));
+  track->Update(1.0);
+  Take();
+  const std::string json = Json();
+  EXPECT_TRUE(Contains(json, R"("font_size_basis_height":100,"runs")")) << json;
+  EXPECT_TRUE(Contains(json, R"("font_size_basis_height":0,"runs")")) << json;
+  EXPECT_TRUE(Contains(json, R"("font_size":6.5)")) << json;
+}
+
 TEST_F(CaptionFrameTest, TextIsEscaped) {
   const auto track = AddTrack();
   player::TextCue cue;

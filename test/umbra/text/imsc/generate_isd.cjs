@@ -78,7 +78,7 @@ function* paragraphs(element, backdrop = 0) {
   }
 }
 
-function appendRuns(element, runs, backdrop) {
+function appendRuns(element, runs, backdrop, defaultFontSize) {
   if (element.kind === "br") {
     runs.push({ key: "break", text: "" });
   } else if (element.text && style(element, "visibility") !== "hidden") {
@@ -93,7 +93,10 @@ function appendRuns(element, runs, backdrop) {
     const font = families === monospaceSerif.join(", ") ? "" : ` font ${quote(families)}`;
     const fill = compositeOver(argbOf(style(element, "backgroundColor")), backdrop) >>> 0;
     const background = fill >>> 24 === 0 ? "" : ` bg ${fill.toString(16).padStart(8, "0")}`;
-    const key = `text ${flags}${argb === "ffffffff" ? "" : ` ${argb}`}${background}${font}`;
+    const fontSize = style(element, "fontSize");
+    const sizeText = (fontSize.rh * 100).toFixed(6);
+    const size = sizeText === defaultFontSize ? "" : ` size ${sizeText}`;
+    const key = `text ${flags}${argb === "ffffffff" ? "" : ` ${argb}`}${background}${size}${font}`;
     if (runs.at(-1)?.key === key) {
       runs.at(-1).text += element.text;
     } else {
@@ -102,7 +105,7 @@ function appendRuns(element, runs, backdrop) {
   }
   const inner = element.kind === "span" ? compositeOver(argbOf(style(element, "backgroundColor")), backdrop) : backdrop;
   for (const child of element.contents ?? []) {
-    appendRuns(child, runs, inner);
+    appendRuns(child, runs, inner, defaultFontSize);
   }
 }
 
@@ -134,7 +137,7 @@ function quote(text) {
   return `"${text.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`;
 }
 
-function snapshot(isd) {
+function snapshot(isd, defaultFontSize) {
   const regions = [...isd.contents].sort((a, b) =>
     Buffer.compare(Buffer.from(a.id ?? ""), Buffer.from(b.id ?? "")),
   );
@@ -144,7 +147,7 @@ function snapshot(isd) {
     const orientation = ["tb", "tblr", "tbrl"].includes(mode) ? "v" : "h";
     for (const { paragraph, backdrop } of paragraphs(region)) {
       const runs = [];
-      appendRuns(paragraph, runs, backdrop);
+      appendRuns(paragraph, runs, backdrop, defaultFontSize);
       const content = trimLineEnds(runs);
       if (content.length === 0) {
         continue;
@@ -179,7 +182,7 @@ for (const name of fs.readdirSync(__dirname).filter((name) => name.endsWith(".tt
   let previous;
   let result = "";
   for (const time of [...events].sort((a, b) => a - b)) {
-    const active = snapshot(generateISD(doc, time));
+    const active = snapshot(generateISD(doc, time), (doc.cellLength.h.rh * 100).toFixed(6));
     if (active !== previous) {
       result += `at ${time.toFixed(6)}\n${active}`;
       previous = active;

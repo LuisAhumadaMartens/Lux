@@ -153,6 +153,9 @@ latency.
 - The adaptive source streams HLS media through the path LL-DASH uses, which until now only carried fragmented MP4.
   A source-level test covers transport-stream parts. Fragmented MP4 and packed-audio parts are covered in the fetcher
   only, and no container has an end-to-end run yet; the integration runs below have to cover them.
+- A stream with a `SAMPLE-AES` key plays at regular latency. Its key reaches the demuxer with a whole segment, so
+  the low-latency decision reports the reason and the fetcher plans no parts for such an index. Passing the key with
+  the first chunk of a parent would lift this.
 - Still open on #222: requesting `TYPE=MAP` hints, the mediamtx and scripted-server integration runs, and the latency
   acceptance criterion they prove.
 

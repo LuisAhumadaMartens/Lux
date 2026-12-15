@@ -12,6 +12,24 @@ its `type`. The `events` list in `web/bindings.json` must equal the `LuxEventTyp
 `addEventListener` and `removeEventListener` on `LuxPlayer` accept only keys of that map, so there is no
 string-typed fallback overload.
 
+The track-list events (`audiotrackadd`, `audiotrackremove`, `audiotrackschange` and the `videotrack` and `texttrack`
+equivalents) are dispatched on the player. For an audio or video track that was added or removed, `detail.trackId`
+holds the track's identifier; it is `undefined` on every other event.
+
+## Tracks and cues
+
+`LuxPlayer.audioTracks` and `videoTracks` return value snapshots (`LuxAudioTrack`, `LuxVideoTrack`). The lists
+change when the player dispatches a track-list event, so read them from a listener or after `drainEvents()`.
+`selectAudioTrack`, `selectVideoTrack` and `clearVideoTrackSelection` return whether the player accepted the request.
+
+`LuxTextTrack.cues` returns every styled cue as a `LuxStyledCue`, a lossless value with the same fields as the
+engine's cue: passing one to `addCue` on another track stores an identical cue. Cue identifiers are `bigint`,
+because the engine's 64-bit identifiers do not fit a JavaScript number. `addCue` and `addBitmapCue` accept an
+application-chosen `id` or, when it is omitted, let the engine assign a free one; both return the identifier, or
+`null` when the track refuses the cue. A value of the wrong type throws a `TypeError`, and an identifier outside 64
+unsigned bits a `RangeError`, before the engine is called.
+The player owns cue timing and the active list, so `activeCues` remains the plain-text view of what is showing.
+
 ## Settings
 
 The settings generator has a `typescript` emitter. It writes `web/generated/settings.d.mts` and

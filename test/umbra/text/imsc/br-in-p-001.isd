@@ -3,7 +3,7 @@ paragraph "bottom" h ltr
 align center
 origin 10.000000 10.000000
 inline-size 80.000000
-text --- bg ff000000 "Two-"
+text --- bg ff000000 size 5.333333 "Two-"
 break
-text --- bg ff000000 "line Subtitle."
+text --- bg ff000000 size 5.333333 "line Subtitle."
 at 10.000000

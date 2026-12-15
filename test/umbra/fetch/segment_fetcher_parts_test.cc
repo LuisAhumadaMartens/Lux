@@ -87,9 +87,16 @@ manifest::HlsPreloadHint Hint(int64_t sequence, size_t part) {
 }
 
 std::shared_ptr<const manifest::SegmentIndex> MakePartIndex(
-    const Playlist& playlist) {
+    const Playlist& playlist, bool sample_aes = false) {
   manifest::ExplicitSegmentIndexParameters parameters;
   parameters.first_sequence_number = 0;
+  if (sample_aes) {
+    manifest::KeyReference key;
+    key.method = manifest::KeyMethod::kSampleAes;
+    key.uri = "https://cdn.test/key.bin";
+    key.key_format = "identity";
+    parameters.key_references.push_back(std::move(key));
+  }
   for (size_t i = 0; i < playlist.complete; ++i) {
     const auto sequence = static_cast<int64_t>(i);
     manifest::Segment segment;
@@ -144,12 +151,13 @@ class PartFixture {
     fixture.Create(config);
   }
 
-  void Start(const Playlist& playlist, MediaTime position) {
+  void Start(const Playlist& playlist, MediaTime position,
+             bool sample_aes = false) {
     fixture.Run([this, position] { fixture.fetcher->Seek(position); });
-    fixture.Select(
-        StreamKind::kVideo,
-        MakeTrack("video", StreamKind::kVideo, MakePartIndex(playlist)),
-        SwitchMode::kAfterInFlight, true);
+    fixture.Select(StreamKind::kVideo,
+                   MakeTrack("video", StreamKind::kVideo,
+                             MakePartIndex(playlist, sample_aes)),
+                   SwitchMode::kAfterInFlight, true);
     fixture.Settle();
   }
 
@@ -228,6 +236,16 @@ TEST(SegmentFetcherPartsTest, SinkWithoutPartSupportWaitsForWholeSegments) {
   test.fixture.sink->partial_segments = false;
   test.Start({.complete = 1, .open_parts = 3, .hint = Hint(1, 3), .parts = {}},
              Seconds(0));
+  EXPECT_THAT(test.Requests(), ElementsAre("seg0.m4s"));
+  EXPECT_THAT(test.fixture.sink->media_chunk_offsets, IsEmpty());
+  EXPECT_EQ(test.fixture.State(StreamKind::kVideo),
+            LoaderState::kWaitingForAvailability);
+}
+
+TEST(SegmentFetcherPartsTest, SampleAesStreamsWaitForWholeSegments) {
+  PartFixture test;
+  test.Start({.complete = 1, .open_parts = 3, .hint = Hint(1, 3), .parts = {}},
+             Seconds(0), true);
   EXPECT_THAT(test.Requests(), ElementsAre("seg0.m4s"));
   EXPECT_THAT(test.fixture.sink->media_chunk_offsets, IsEmpty());
   EXPECT_EQ(test.fixture.State(StreamKind::kVideo),

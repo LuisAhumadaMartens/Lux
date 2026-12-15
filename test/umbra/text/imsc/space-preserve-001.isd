@@ -4,6 +4,6 @@ align center
 origin 10.000000 10.000000
 inline-size 80.000000
 text --- " "
-text --- bg ff000000 "Two- 
+text --- bg ff000000 size 5.333333 "Two- 
 line Subtitle."
 at 10.000000

@@ -38,4 +38,6 @@ enum class ErrorCode(val code: Int) {
   PlayerCancelled(8002),
   PlayerInternal(8003),
   LiveBehindWindow(8004),
+  PlaybackPathUnavailable(8005),
+  UrlPlayerApiGap(8006),
 }

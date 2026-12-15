@@ -1,0 +1,118 @@
+# Apple platforms with SwiftPM
+
+**Package and product names may change before 1.0.0.** No package is published before then, and the Swift SDK is not
+released; see [ADR-0041](../adr/0041-releases-and-package-publication.md). Until then you build the XCFramework from a
+checkout and link it into a Swift package through a local-path binary target.
+
+This guide takes you from a checkout to a Swift package that creates a player and observes its events. It is honest
+about the state of the platform: the packaging, the C ABI wrapper and the event stream work today, but the Apple
+playback port and the SwiftUI player view are separate work items, so a player built this way does not yet render
+video. [Apple binary packaging](../architecture/apple-packaging.md) tracks what ships.
+
+## Prerequisites
+
+- macOS with Xcode 26.6 or newer. The deployment floor is iOS 17.0 and tvOS 17.0 ([ADR-0039](../adr/0039-compatibility-matrix-and-support-tiers.md)).
+- A bootstrapped vcpkg checkout, as the [contributing guide](https://github.com/LuisAhumadaMartens/lux/blob/main/CONTRIBUTING.md) describes.
+
+## Build the XCFramework
+
+```sh
+cmake --workflow --preset apple-xcframework
+```
+
+The result is `build/apple/Lux.xcframework` with four slices: `ios-arm64`, `ios-simulator-arm64`, `tvos-arm64` and
+`tvos-simulator-arm64`. Each slice carries the static Lux archive, the public C ABI header, a Clang module map and
+`PrivacyInfo.xcprivacy`. Set `LUX_APPLE_SLICES` to a semicolon-separated subset to build fewer slices.
+
+The same build writes `build/apple/ui/<slice>/LuxIcons.bundle`. An app with playback controls copies the bundle for
+its target into its resources.
+
+## Add it to a package
+
+The package in [`tools/apple/swiftpm-consumer`](https://github.com/LuisAhumadaMartens/lux/tree/main/tools/apple/swiftpm-consumer)
+is the template. Copy the archive into its `Frameworks` directory and declare a binary target beside your own target:
+
+```swift title="tools/apple/swiftpm-consumer/Package.swift"
+// swift-tools-version: 6.0
+import PackageDescription
+
+let package = Package(
+    name: "LuxConsumer",
+    platforms: [
+        .iOS(.v17),
+        .tvOS(.v17)
+    ],
+    products: [
+        .library(name: "LuxConsumer", targets: ["LuxConsumer"])
+    ],
+    dependencies: [],
+    targets: [
+        .binaryTarget(name: "Lux", path: "Frameworks/Lux.xcframework"),
+        .target(name: "LuxConsumer", dependencies: ["Lux"]),
+        .testTarget(name: "LuxConsumerTests", dependencies: ["LuxConsumer", "Lux"])
+    ]
+)
+```
+
+The package builds in Swift 6 language mode. Release automation will generate the URL-and-checksum manifest in the
+distribution repository when a package is published, as [ADR-0012](../adr/0012-repository-topology-and-packaging.md)
+requires.
+
+## Create a player and observe events
+
+`LuxPlayer` is a `@MainActor` class over the [C ABI](../adr/0038-sdk-bindings-through-a-public-c-abi.md). It mirrors the
+`HTMLMediaElement` contract: `setSource`, `load`, `play`, `pause`, `currentTime`, `duration`, `buffered`, `seekable`,
+`volume`, `playbackRate` and the live accessors `isAtLiveEdge`, `liveLatency` and `seekToLive`. Events arrive as an
+`AsyncStream<LuxEvent>`, one case per `HTMLMediaElement` event name. Settings go through `setSetting(_:for:)` with the
+keys of the [settings reference](../reference/settings/README.md).
+
+The following function sets a setting, subscribes before it requests playback so that no event is missed, and returns
+the observation task. Cancel the task when you stop observing, and keep the player alive until then. `load()` and
+`play()` request operations; they do not wait for readiness or playback to finish.
+
+```swift title="tools/apple/swiftpm-consumer/Tests/LuxConsumerTests/PlaybackExample.swift"
+import LuxConsumer
+
+@MainActor
+func startPlayback(_ player: LuxPlayer, source: String) throws -> Task<Void, Never> {
+    try player.setSetting("true", for: "text.enabled")
+    try player.setSource(source)
+    let events = player.events
+    let observer = Task { @MainActor in
+        for await event in events {
+            if case let .timeUpdate(_, currentTime, duration) = event {
+                print(currentTime, duration)
+            }
+        }
+    }
+
+    do {
+        try player.load()
+        try player.play()
+        return observer
+    } catch {
+        observer.cancel()
+        throw error
+    }
+}
+```
+
+A call that the engine rejects throws a `LuxError`. Playback failures arrive as an `error` event; read them with
+`mediaError()`, which returns a `LuxMediaError` with the `MediaError` code (1 to 4) and the engine's message, which
+names the catalogue code, such as `LUX-1006`. Look that code up in the [error catalogue](../reference/error-catalogue.md).
+
+## Run the tests on a simulator
+
+The consumer's XCTest scheme runs on the iPhone, iPad and Apple TV simulators that
+`tools/apple/simulator-matrix.json` lists. The path-filtered Apple workflow builds the XCFramework once, shares it
+between the simulator jobs and uploads each `.xcresult` bundle. Simulators cannot validate hardware decode, Picture
+in Picture, AirPlay or FairPlay; those need devices.
+
+## What is not here yet
+
+- The Apple playback port and the SwiftUI player view that renders the headless UI state machine.
+- Typed settings structs generated from the schema; the wrapper takes string values today.
+- A Homebrew-style one-line install. Packages arrive with 1.0.0.
+
+[Apple system integration](../architecture/apple-system-integration.md) describes how the port will meet AVFoundation,
+Now Playing and Picture in Picture.

@@ -1,0 +1,12 @@
+<tt xmlns="http://www.w3.org/ns/ttml" xmlns:tts="http://www.w3.org/ns/ttml#styling">
+  <head>
+    <layout>
+      <region xml:id="r0"/>
+    </layout>
+  </head>
+  <body tts:fontSize="50%">
+    <div region="r0" tts:fontSize="400%">
+      <p begin="0s" end="2s" tts:fontSize="50%">Body half, division four times, paragraph half <span tts:fontSize="1.5em">and a span at 1.5em</span></p>
+    </div>
+  </body>
+</tt>

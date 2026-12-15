@@ -232,6 +232,8 @@ TEST(UrlSessionHttpTransportTest, StreamsBeforeTheResponseCompletes) {
     EXPECT_GT(collector->body.size(), 0);
     EXPECT_LT(collector->body.size(), 131072);
   }
+  const absl::Duration release =
+      absl::FromChrono(std::chrono::steady_clock::now().time_since_epoch());
   server.AllowCompletion();
   ASSERT_TRUE(collector->WaitTerminal());
   EXPECT_TRUE(collector->metrics.has_value());
@@ -242,6 +244,13 @@ TEST(UrlSessionHttpTransportTest, StreamsBeforeTheResponseCompletes) {
   EXPECT_LE(collector->metrics->response_start, collector->metrics->completion);
   EXPECT_FALSE(collector->chunks.empty());
   EXPECT_GT(collector->chunks.front().size(), 0);
+  EXPECT_EQ(collector->arrivals.size(), collector->chunks.size());
+  EXPECT_GE(collector->arrivals.size(), 2U);
+  EXPECT_TRUE(std::ranges::is_sorted(collector->arrivals));
+  EXPECT_LE(collector->metrics->response_start, collector->arrivals.front());
+  EXPECT_LE(collector->arrivals.back(), collector->metrics->completion);
+  EXPECT_LT(collector->arrivals.front(), collector->arrivals.back());
+  EXPECT_GE(collector->arrivals.back(), release);
   EXPECT_EQ((*transport)->Stop(), absl::OkStatus());
 }
 

@@ -29,9 +29,11 @@ struct PortError {
   RecoveryHint recovery = RecoveryHint::kFatal;
 };
 
+struct MediaChanged {};
+
 struct PlayerEvent {
   SeekTicket ticket = 0;
-  std::variant<NeedsData, StateChanged, PortError> detail;
+  std::variant<NeedsData, StateChanged, PortError, MediaChanged> detail;
 };
 
 class PlayerCallbacks {
@@ -40,16 +42,30 @@ class PlayerCallbacks {
   virtual absl::Status OnEvent(PlayerEvent event) = 0;
 };
 
-class Player {
+class PlaybackControl {
  public:
-  virtual ~Player() = default;
+  virtual ~PlaybackControl() = default;
+  virtual absl::Status Seek(SeekTicket ticket, MediaTime position) = 0;
+  virtual absl::Status SetDisplaySettings(const DisplaySettings& display) {
+    static_cast<void>(display);
+    return absl::OkStatus();
+  }
+  virtual absl::Status SetPlaybackRate(double rate) = 0;
+  virtual absl::Status SetPreservesPitch(bool preserves_pitch) = 0;
+  virtual absl::Status SetVolume(double volume) = 0;
+  [[nodiscard]] virtual absl::StatusOr<PlaybackSnapshot> GetSnapshot()
+      const = 0;
+  virtual absl::Status Stop() = 0;
+};
+
+class Player : public PlaybackControl {
+ public:
   virtual absl::Status WriteSamples(SeekTicket ticket, uint32_t track_id,
                                     std::span<const EncodedSample> samples) = 0;
   virtual absl::Status WriteFragment(SeekTicket ticket,
                                      uint32_t requested_track,
                                      const MediaFragment& fragment) = 0;
   virtual absl::Status EndOfStream(SeekTicket ticket, uint32_t track_id) = 0;
-  virtual absl::Status Seek(SeekTicket ticket, MediaTime position) = 0;
   virtual absl::Status Flush(SeekTicket ticket) = 0;
   virtual absl::Status TruncateTrack(SeekTicket ticket, uint32_t track_id,
                                      MediaTime from) {
@@ -62,19 +78,9 @@ class Player {
     static_cast<void>(timeline);
     return absl::OkStatus();
   }
-  virtual absl::Status SetDisplaySettings(const DisplaySettings& display) {
-    static_cast<void>(display);
-    return absl::OkStatus();
-  }
-  virtual absl::Status SetPlaybackRate(double rate) = 0;
-  virtual absl::Status SetPreservesPitch(bool preserves_pitch) = 0;
-  virtual absl::Status SetVolume(double volume) = 0;
   virtual absl::Status SetBounds(uint32_t track_id, OutputBounds bounds) = 0;
-  [[nodiscard]] virtual absl::StatusOr<PlaybackSnapshot> GetSnapshot()
-      const = 0;
   [[nodiscard]] virtual absl::StatusOr<std::optional<DecodedVideoFrame>>
   GetCurrentFrame(uint32_t track_id) const = 0;
-  virtual absl::Status Stop() = 0;
 };
 
 class PlayerFactory {

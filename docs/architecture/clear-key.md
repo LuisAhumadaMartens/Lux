@@ -68,5 +68,30 @@ works on Linux, macOS and Windows.
 ## Not yet done
 
 Keys from a licence server are not yet used by the player: `LicenseExchange` is not attached to it, so only keys set in
-`drm.clearkey.keys` decrypt samples. HLS `SAMPLE-AES` in MPEG-TS, the Android and Apple ports, which have no cipher yet,
-and the web build through EME (#239) are also still to do.
+`drm.clearkey.keys` decrypt samples. The Android and Apple ports, which have no cipher yet, and the web build through
+EME (#239) are also still to do.
+
+## HLS SAMPLE-AES elementary streams
+
+`umbra::drm::DecryptHlsSampleAes` decrypts the elementary streams of HLS `SAMPLE-AES` in MPEG-TS and packed audio, as
+Apple's *MPEG-2 Stream Encryption Format for HTTP Live Streaming* describes. It takes one PES payload or access unit
+and returns the clear bytes.
+
+- H.264: only NAL units of type 1 and 5 longer than 48 bytes are protected. Emulation prevention bytes are removed
+  first; the first 32 bytes stay clear, then one 16-byte block in every ten is AES-128-CBC encrypted, and the IV is
+  reset for each NAL unit. The output keeps the emulation prevention of the original stream.
+- AAC in ADTS: the ADTS header and the next 16 bytes stay clear, every whole 16-byte block after them is encrypted, and
+  the trailing partial block stays clear. The IV is reset for each ADTS frame.
+- AC-3: the first 16 bytes of each syncframe stay clear and the IV is reset for each syncframe.
+- Enhanced AC-3: as AC-3, but the CBC chain continues across the syncframes of one audio frame, which is the payload
+  passed in.
+
+`test/umbra/drm/hls_sample_aes_test.cc` encrypts generated access units with a toy block cipher and checks that they
+decrypt back to their clear bytes.
+
+In MPEG-TS segments the fetcher fetches the identity key and hands it, with the segment's IV, to the adaptive source
+alongside the segment bytes. The adaptive source creates an `Aes128Cipher` from the port's crypto provider and gives the
+`TsDemuxer` a PES decryptor for that segment. The demuxer recognises the SAMPLE-AES stream types (0xDB for H.264, 0xCF
+for AAC in ADTS, 0xC1 for AC-3 and 0xC2 for Enhanced AC-3) and decrypts each PES payload before it parses it. A
+SAMPLE-AES stream without a key, a port without a cipher, or a decryption failure stops playback with an error. Packed
+audio, SAMPLE-AES in fragmented MP4 and `SAMPLE-AES-CTR` are still to do (#1421).

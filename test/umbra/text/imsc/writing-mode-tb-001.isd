@@ -3,16 +3,16 @@ paragraph "right" v ltr
 align start
 origin 10.000000 10.000000
 inline-size 80.000000
-text --- bg ff000000 "first line"
+text --- bg ff000000 size 5.333333 "first line"
 at 2.000000
 paragraph "right" v ltr
 align start
 origin 10.000000 10.000000
 inline-size 80.000000
-text --- bg ff000000 "first line"
+text --- bg ff000000 size 5.333333 "first line"
 paragraph "right" v ltr
 align start
 origin 10.000000 10.000000
 inline-size 80.000000
-text --- bg ff000000 "second line"
+text --- bg ff000000 size 5.333333 "second line"
 at 4.000000

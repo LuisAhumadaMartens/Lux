@@ -51,11 +51,11 @@ PLAYER_BINDINGS = {
     "text_tracks": (None, "Excluded because the Swift wrapper does not expose text-track handles."),
     "AddTextTrack": (None, "Excluded because the Swift wrapper does not expose text-track handles."),
     "AddTextTrackFromUrl": (None, "Excluded because the Swift wrapper does not expose text-track handles."),
-    "audio_tracks": (None, "Excluded because the C ABI has no audio track list entry point."),
-    "video_tracks": (None, "Excluded because the C ABI has no video track list entry point."),
-    "SelectAudioTrack": (None, "Excluded because the C ABI has no audio track selection entry point."),
-    "SelectVideoTrack": (None, "Excluded because the C ABI has no video rendition selection entry point."),
-    "ClearVideoTrackSelection": (None, "Excluded because the C ABI has no video rendition selection entry point."),
+    "audio_tracks": (None, "Excluded because the Swift wrapper does not yet bind lux_player_audio_track_at."),
+    "video_tracks": (None, "Excluded because the Swift wrapper does not yet bind lux_player_video_track_at."),
+    "SelectAudioTrack": (None, "Excluded because the Swift wrapper does not yet bind lux_player_select_audio_track."),
+    "SelectVideoTrack": (None, "Excluded because the Swift wrapper does not yet bind lux_player_select_video_track."),
+    "ClearVideoTrackSelection": (None, "Excluded because the Swift wrapper does not yet bind lux_player_clear_video_track_selection."),
     "GetStartDate": ("LuxPlayer.startDate", "Bound as an optional Date that is absent without a wall-clock mapping."),
     "DateAt": ("LuxPlayer.date(at:)", "Bound as an optional Date that is absent without a wall-clock mapping."),
     "SeekToLive": ("LuxPlayer.seekToLive", "Bound; the result is false when the presentation is not live."),
@@ -74,12 +74,11 @@ EVENT_TYPES = [
     "SeekingEvent", "SeekedEvent", "EndedEvent", "DurationChangeEvent",
     "TimeUpdateEvent", "PlayEvent", "PauseEvent", "RateChangeEvent", "ResizeEvent",
     "VolumeChangeEvent", "WarningEvent", "LiveEdgeChangeEvent",
-]
-EXCLUDED_EVENT_TYPES = [
     "AudioTrackAddEvent", "AudioTrackRemoveEvent", "AudioTracksChangeEvent",
     "VideoTrackAddEvent", "VideoTrackRemoveEvent", "VideoTracksChangeEvent",
     "TextTrackAddEvent", "TextTrackRemoveEvent", "TextTracksChangeEvent",
 ]
+EXCLUDED_EVENT_TYPES = []
 EXTRA_PUBLIC_TYPES = {
     "PlayerOptions": "Excluded because the C ABI owns task-runner configuration and does not accept C++ callbacks.",
     "FastSeekSnap": "Excluded because the C ABI does not expose a fast-seek snap configuration.",
@@ -99,10 +98,10 @@ EXTRA_PUBLIC_TYPES = {
     "TimeRanges": "Bound as arrays of LuxTimeRange values.",
     "TextTrackKind": "Excluded because text tracks are not exposed by the Swift wrapper.",
     "TextTrackMode": "Excluded because text tracks are not exposed by the Swift wrapper.",
-    "TextTrackListEventType": "Excluded because text-track list events are not exposed by the C ABI.",
-    "StyledTextRun": "Excluded because text cues are not exposed by the C ABI.",
-    "TextCue": "Excluded because text cues are not exposed by the C ABI.",
-    "BitmapCue": "Excluded because text cues are not exposed by the C ABI.",
+    "TextTrackListEventType": "Bound as the text-track LuxEvent cases.",
+    "StyledTextRun": "Excluded because text tracks are not exposed by the Swift wrapper.",
+    "TextCue": "Excluded because text tracks are not exposed by the Swift wrapper.",
+    "BitmapCue": "Excluded because text tracks are not exposed by the Swift wrapper.",
     "TextTrack": "Excluded because text tracks are not exposed by the Swift wrapper.",
     "TextTrackList": "Excluded because text tracks are not exposed by the Swift wrapper.",
     "MetricStability": "Excluded because statistics are not exposed by the current C ABI.",
@@ -164,7 +163,8 @@ def report():
         lines.append(f"| `{event}` | — | Excluded |")
     lines.extend([
         "",
-        "Track list events are excluded because the C ABI has no entry points for them.",
+        "Track list events are bound without the track identifier, which the C ABI delivers only as entry",
+        "detail through `lux_player_poll_entry_with_detail`.",
         "Each `events` stream receives subsequent events independently. Cancelling one stream does not cancel",
         "others. `close()` finishes all streams and releases the player; streams created after close finish",
         "immediately. Destruction also finishes streams. Player operations are confined to the main actor.",

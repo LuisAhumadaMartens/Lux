@@ -16,6 +16,7 @@
 #include "absl/functional/any_invocable.h"
 #include "absl/time/time.h"
 #include "fake_network.h"
+#include "fake_url_player.h"
 #include "penumbra/interface/callback_dispatcher.h"
 #include "penumbra/interface/evidence.h"
 #include "penumbra/interface/port.h"
@@ -56,6 +57,10 @@ struct FakeFaults {
   bool evidence_stale_ticket = false;
   bool evidence_take_unrecorded = false;
   bool evidence_refusal_unpaired = false;
+  bool url_ready_before_description = false;
+  bool url_presents_after_end = false;
+  bool url_stale_ticket_after_seek = false;
+  bool url_selects_without_feature = false;
 };
 
 class FakePlayer;
@@ -358,6 +363,16 @@ class FakePort final : public Port {
   [[nodiscard]] absl::StatusOr<AudioPreferences> GetAudioPreferences()
       const override;
   void SetAudioPreferences(AudioPreferences preferences);
+  [[nodiscard]] absl::StatusOr<UrlPlayerCapabilities> GetUrlPlayerCapabilities()
+      const override {
+    return url_players_.GetCapabilities();
+  }
+  absl::StatusOr<std::unique_ptr<UrlPlayer>> CreateUrlPlayer(
+      UrlPlayerConfig config,
+      std::shared_ptr<PlayerCallbacks> callbacks) override {
+    return url_players_.Create(std::move(config), std::move(callbacks));
+  }
+  [[nodiscard]] FakeUrlPlayerHost& UrlPlayers() { return url_players_; }
   absl::StatusOr<std::shared_ptr<HttpTransport>> GetHttpTransport() override;
   [[nodiscard]] std::vector<std::shared_ptr<ByteStreamProvider>>
   ByteStreamProviders() const override;
@@ -392,6 +407,7 @@ class FakePort final : public Port {
   DeviceMemorySignals device_memory_;
   std::optional<TimeDelta> truncation_guard_;
   bool deferred_end_reports_ = false;
+  FakeUrlPlayerHost url_players_;
   mutable std::mutex hooks_mutex_;
   size_t memory_callbacks_ = 0;
   size_t caption_callbacks_ = 0;

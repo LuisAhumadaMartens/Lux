@@ -173,13 +173,60 @@ class HoldTest(unittest.TestCase):
                       fails(live_acceptance.check_hold, self.samples(at_live_edge=False), 6000))
 
 
+def event(name, current_ms=0):
+    return {"kind": "media_event", "event": name, "current_time_us": current_ms * 1000}
+
+
+def rtmp_records(frames=150, stall_after_playing=False, played_ms=9000, audio=True):
+    records = [event("loadstart"), event("waiting"), event("playing")]
+    if stall_after_playing:
+        records.append(event("waiting", 500))
+    records += [{"kind": "video_presented"} for _ in range(frames)]
+    if audio:
+        records.append({"kind": "audio_rendered"})
+    records.append(event("timeupdate", played_ms))
+    return records
+
+
+class RtmpTest(unittest.TestCase):
+    def test_a_stream_that_plays_without_stalling_passes(self):
+        live_acceptance.check_rtmp_play(rtmp_records())
+
+    def test_the_wait_before_playing_is_not_a_stall(self):
+        live_acceptance.check_rtmp_play(rtmp_records(frames=100))
+
+    def test_a_stream_that_never_plays_fails(self):
+        self.assertIn("playing", fails(live_acceptance.check_rtmp_play, [event("waiting")]))
+
+    def test_a_stall_after_playing_fails(self):
+        self.assertIn("stalled",
+                      fails(live_acceptance.check_rtmp_play,
+                            rtmp_records(stall_after_playing=True)))
+
+    def test_a_short_playhead_fails(self):
+        self.assertIn("4000 ms",
+                      fails(live_acceptance.check_rtmp_play, rtmp_records(played_ms=4000)))
+
+    def test_missing_timeupdate_fails(self):
+        records = [event("playing")]
+        self.assertIn("timeupdate", fails(live_acceptance.check_rtmp_play, records))
+
+    def test_too_few_frames_fails(self):
+        self.assertIn("99 frames",
+                      fails(live_acceptance.check_rtmp_play, rtmp_records(frames=99)))
+
+    def test_silence_fails(self):
+        self.assertIn("audio", fails(live_acceptance.check_rtmp_play,
+                                     rtmp_records(audio=False)))
+
+
 class CaseTest(unittest.TestCase):
     def test_cases_cover_the_acceptance_scenarios(self):
         names = [case.name for case in live_acceptance.cases()]
         self.assertEqual(names, [
             "dash-join-auto", "dash-join-manifest", "dash-join-http_date", "dash-join-device",
             "dash-seek", "dash-pause-seek_to_window_start", "dash-pause-seek_to_live",
-            "dash-pause-error", "hls-hold"])
+            "dash-pause-error", "hls-hold", "rtmp-play"])
 
     def test_the_pause_outlasts_the_window(self):
         case = next(case for case in live_acceptance.cases() if case.name == "dash-pause-error")
@@ -194,6 +241,12 @@ class CaseTest(unittest.TestCase):
                                          "--evidence", "e.jsonl"])
         self.assertEqual(arguments[6:8], ["--set", "live.behind_window.recovery=seek_to_live"])
         self.assertEqual(arguments[-1], live_acceptance.DASH_URL)
+
+    def test_the_rtmp_case_plays_the_rtmp_url(self):
+        case = next(case for case in live_acceptance.cases(rtmp_url="rtmp://host/app")
+                    if case.name == "rtmp-play")
+        arguments = live_acceptance.command("lux-cli", case, "s.json", "e.jsonl")
+        self.assertEqual(arguments[-1], "rtmp://host/app")
 
     def test_the_scenario_text_is_schema_one(self):
         case = live_acceptance.cases()[0]

@@ -42,6 +42,12 @@ struct LiveLatencySample {
   std::int64_t latency_ms;
 };
 
+struct LiveLatencyBounds {
+  std::int64_t target_ms;
+  std::int64_t min_ms;
+  std::int64_t max_ms;
+};
+
 struct PlaybackSessionEnded {
   std::int64_t watched_time_ms;
 };
@@ -67,7 +73,7 @@ using MetricsEvent =
     std::variant<PlaybackStart, PlaybackStall, RenditionUpdate, FramesDropped,
                  PlaybackFailed, BitrateSample, LiveLatencySample,
                  PlaybackSessionEnded, BandwidthEstimateMetric,
-                 OutputConditionsUpdate, RenditionCapUpdate>;
+                 OutputConditionsUpdate, RenditionCapUpdate, LiveLatencyBounds>;
 
 struct MetricsRecord {
   MetricsEvent event;

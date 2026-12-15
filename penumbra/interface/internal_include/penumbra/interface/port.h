@@ -12,6 +12,7 @@
 #include "penumbra/interface/log_sink.h"
 #include "penumbra/interface/stream_provider.h"
 #include "penumbra/interface/task_runner.h"
+#include "penumbra/interface/url_player.h"
 
 namespace penumbra {
 
@@ -64,7 +65,8 @@ class Port : public PlayerFactory,
              public FallbackDemuxerProvider,
              public LogSink,
              public CaptionPreferenceProvider,
-             public AudioPreferenceProvider {
+             public AudioPreferenceProvider,
+             public UrlPlayerProvider {
  public:
   [[nodiscard]] virtual std::shared_ptr<CryptoProvider> GetCryptoProvider() {
     return nullptr;

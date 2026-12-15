@@ -1,5 +1,6 @@
 #include "umbra/player/text_track.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -43,6 +44,65 @@ TEST(TextTrackTest, MatchesHalfOpenCueIntervalsAndIgnoresZeroLength) {
   const auto active = track.active_cues();
   ASSERT_EQ(active.size(), 1U);
   EXPECT_EQ(active.front().id, 2U);
+}
+
+TEST(TextTrackTest, BorrowsEveryCueInStartOrderWhateverTheMode) {
+  TextTrack track(TextTrackKind::kSubtitles, "English", "en",
+                  std::size_t{1024} * 1024);
+  EXPECT_EQ(track.CueCount(), 0U);
+  EXPECT_EQ(track.CueAt(0), nullptr);
+  TextCue later;
+  later.id = 1;
+  later.start_time = 5.0;
+  later.end_time = 6.0;
+  TextCue earlier;
+  earlier.id = 2;
+  earlier.start_time = 1.0;
+  earlier.end_time = 2.0;
+  ASSERT_TRUE(track.AddCue(std::move(later)));
+  ASSERT_TRUE(track.AddCue(std::move(earlier)));
+  ASSERT_EQ(track.CueCount(), 2U);
+  ASSERT_NE(track.CueAt(0), nullptr);
+  EXPECT_EQ(track.CueAt(0)->id, 2U);
+  EXPECT_EQ(track.CueAt(1)->id, 1U);
+  EXPECT_EQ(track.CueAt(2), nullptr);
+  EXPECT_EQ(track.ActiveCueCount(), 0U);
+  track.RemoveCue(2);
+  ASSERT_EQ(track.CueCount(), 1U);
+  EXPECT_EQ(track.CueAt(0)->id, 1U);
+}
+
+TEST(TextTrackTest, EveryCueStringCountsAgainstTheBudget) {
+  constexpr std::size_t kBudget = 4096;
+  const std::string large(kBudget * 2, 'x');
+  TextTrack track(TextTrackKind::kSubtitles, "English", "en", kBudget);
+  EXPECT_EQ(track.MemoryBudgetBytes(), kBudget);
+  uint64_t next_id = 1;
+  const auto cue_with = [&next_id](auto&& fill) {
+    TextCue cue;
+    cue.id = next_id++;
+    cue.end_time = 1.0;
+    cue.runs.emplace_back();
+    fill(cue);
+    return cue;
+  };
+  EXPECT_FALSE(
+      track.AddCue(cue_with([&](TextCue& cue) { cue.alignment = large; })));
+  EXPECT_FALSE(track.AddCue(
+      cue_with([&](TextCue& cue) { cue.position_alignment = large; })));
+  EXPECT_FALSE(track.AddCue(
+      cue_with([&](TextCue& cue) { cue.line_alignment = large; })));
+  EXPECT_FALSE(track.AddCue(
+      cue_with([&](TextCue& cue) { cue.runs.front().font_family = large; })));
+  EXPECT_FALSE(track.AddCue(cue_with(
+      [&](TextCue& cue) { cue.runs.front().classes = {"small", large}; })));
+  EXPECT_EQ(track.CueCount(), 0U);
+  EXPECT_EQ(track.memory_usage_bytes(), 0U);
+  EXPECT_TRUE(track.AddCue(cue_with([](TextCue& cue) {
+    cue.runs.front().font_family = "serif";
+    cue.runs.front().classes = {"loud"};
+  })));
+  EXPECT_LE(track.memory_usage_bytes(), kBudget);
 }
 
 TEST(TextTrackTest, DisabledTrackHasNoActiveCuesAndModeChangesNotify) {

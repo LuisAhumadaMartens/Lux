@@ -66,6 +66,99 @@ const boxedDoubleBytesPerCall = 16;
   other.dispose();
 }
 
+{
+  const player = LuxPlayer.create(module);
+  const listEvents = [];
+  for (const name of ["texttrackadd", "texttrackremove", "texttrackschange"]) {
+    player.addEventListener(name, (event) => listEvents.push(event.detail.type));
+  }
+  const track = player.addTextTrack(1, "Captions", "en");
+  track.mode = 2;
+  assert.deepEqual(track.cues, []);
+  const rich = {
+    id: 9223372036854775813n,
+    startTime: 0,
+    endTime: 4.75,
+    runs: [
+      {
+        text: "Hé\0llo 🎬", voice: "Ada", language: "fr", classes: ["loud", "", "a.b"], timestamp: 1.5,
+        hasTimestamp: true, bold: true, italic: false, underline: true, fontFamily: "Lux Sans", fontSize: 1.25,
+        foregroundArgb: 0x80ff0001, hasForegroundColor: true, backgroundArgb: 0x40102030,
+      hasBackgroundColor: true, color: "#ff0001"
+      },
+      {
+        text: " world", voice: "", language: "", classes: [], timestamp: 0, hasTimestamp: false, bold: false,
+        italic: true, underline: false, fontFamily: "", fontSize: 0, foregroundArgb: 0xffffffff,
+        hasForegroundColor: false, backgroundArgb: 0, hasBackgroundColor: false, color: ""
+      }
+    ],
+    region: "bottom",
+    line: -2.5,
+    position: 12.5,
+    size: 80.25,
+    alignment: "end",
+    positionAlignment: "line-left",
+    lineAlignment: "center",
+    snapToLines: false,
+    lineAuto: false,
+    fadeInSeconds: 0.2,
+    fadeOutSeconds: 0.3,
+    vertical: true,
+    sizeIsRegionExtent: true,
+    rightToLeft: true,
+    rubyAnnotation: "ふりがな",
+    assPlacement: 2,
+    assScriptHeight: 288,
+    constrainSizeToAnchor: true
+  };
+  assert.equal(track.addCue(rich), rich.id);
+  assert.equal(track.addCue(rich), null);
+  assert.equal(track.addCue({ id: 50n, startTime: 2, endTime: 1 }), null);
+  assert.equal(track.addCue({ id: 50n, startTime: Number.NaN, endTime: 1 }), null);
+  assert.equal(track.addCue({ startTime: 5, endTime: 6, runs: [{ text: "later" }] }), 1n);
+  const stored = track.getCues();
+  assert.equal(stored.length, 2);
+  assert.deepEqual(stored[0], rich);
+  assert.equal(stored[1].id, 1n);
+  assert.equal(stored[1].alignment, "center");
+  assert.equal(stored[1].position, 50);
+  assert.equal(stored[1].snapToLines, true);
+  assert.deepEqual(stored[1].runs.map((run) => [run.text, run.foregroundArgb]), [["later", 0xffffffff]]);
+  assert.deepEqual(track.activeCues, [
+    { id: rich.id, startTime: 0, endTime: 4.75, text: "Hé\0llo 🎬 world" }
+  ]);
+  const copy = player.addTextTrack(0, "Copy", "en");
+  for (const cue of stored) {
+    assert.equal(copy.addCue(cue), cue.id);
+  }
+  assert.deepEqual(copy.cues, stored);
+  assert.equal(track.addBitmapCue({ startTime: 0, endTime: 1, rgba: new Uint8Array(16), width: 2, height: 2 }), 2n);
+  assert.equal(track.addCue({ id: 2n, startTime: 0, endTime: 1 }), null);
+  assert.equal(track.addBitmapCue({
+    id: 1n, startTime: 0, endTime: 1, rgba: new Uint8ClampedArray(4), width: 1, height: 1
+  }), null);
+  track.removeCue(2n);
+  assert.equal(track.addCue({ id: 2n, startTime: 0, endTime: 1 }), 2n);
+  track.removeCue(rich.id);
+  assert.deepEqual(track.cues.map((cue) => cue.id), [2n, 1n]);
+  assert.deepEqual(track.activeCues.map((cue) => cue.id), [2n]);
+  assert.throws(
+    () => track.addBitmapCue({ startTime: 0, endTime: 1, rgba: new Uint8Array(15), width: 2, height: 2 }),
+    (error) => error.status === 1);
+  assert.deepEqual(player.audioTracks, []);
+  assert.deepEqual(player.videoTracks, []);
+  assert.equal(player.selectAudioTrack("missing"), false);
+  assert.equal(player.selectVideoTrack("missing"), false);
+  assert.equal(typeof player.clearVideoTrackSelection(), "boolean");
+  player.drainEvents();
+  assert.equal(listEvents.filter((type) => type === "texttrackadd").length, 2);
+  assert.ok(listEvents.includes("texttrackschange"));
+  assert.equal(player.faulted, false);
+  track.dispose();
+  copy.dispose();
+  player.dispose();
+}
+
 const initialMemory = module.HEAPU8.buffer.byteLength;
 const allocation = module._malloc(initialMemory);
 assert.notEqual(allocation, 0);
@@ -115,6 +208,12 @@ function exercisePlayer() {
   assert.deepEqual(track.activeCues, []);
   track.mode = 1;
   assert.deepEqual(track.getActiveCues(), []);
+  assert.equal(track.addCue({ startTime: 1, endTime: 2, runs: [{ text: "cue", classes: ["a"] }] }), 1n);
+  assert.equal(track.addBitmapCue({ startTime: 1, endTime: 2, rgba: new Uint8Array(4), width: 1, height: 1 }), 2n);
+  assert.equal(track.getCues().length, 1);
+  track.removeCue(1n);
+  assert.equal(player.getAudioTracks().length, 0);
+  assert.equal(player.getVideoTracks().length, 0);
   assert.equal(player.getTextTracks().map((entry) => entry.dispose()).length, 1);
   track.dispose();
   player.dispose();
