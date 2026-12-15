@@ -1,0 +1,443 @@
+#include "penumbra/apple/avplayer_url_player.h"
+
+#import <AVFoundation/AVFoundation.h>
+#import <CoreFoundation/CoreFoundation.h>
+
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <sys/time.h>
+#include <unistd.h>
+
+#include <algorithm>
+#include <array>
+#include <atomic>
+#include <cerrno>
+#include <chrono>
+#include <cstddef>
+#include <cstdint>
+#include <fstream>
+#include <functional>
+#include <iterator>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <string_view>
+#include <thread>
+#include <utility>
+#include <variant>
+#include <vector>
+
+#include "absl/status/status.h"
+#include "absl/status/statusor.h"
+#include "absl/time/time.h"
+#include "fake_port.h"
+#include "gtest/gtest.h"
+#include "penumbra/interface/interface.h"
+#include "penumbra/interface/media_time.h"
+#include "penumbra/interface/player.h"
+#include "penumbra/interface/task_runner.h"
+#include "penumbra/interface/url_player.h"
+#include "penumbra/interface/url_player_types.h"
+#include "penumbra_conformance/conformance.h"
+#include "penumbra_conformance/port_harness.h"
+
+#ifndef LUX_HLS_FIXTURE_DIR
+#error "LUX_HLS_FIXTURE_DIR must name the HLS fixture directory"
+#endif
+
+namespace penumbra::apple {
+namespace {
+
+constexpr Boolean kReturnAfterSource = 0;
+
+using conformance::Capability;
+using conformance::PortCase;
+using conformance::PortHarness;
+
+class FixtureServer {
+ public:
+  static std::unique_ptr<FixtureServer> Start(std::string root) {
+    auto server = std::unique_ptr<FixtureServer>(new FixtureServer(std::move(root)));
+    return server->Listen() ? std::move(server) : nullptr;
+  }
+
+  FixtureServer(const FixtureServer&) = delete;
+  FixtureServer& operator=(const FixtureServer&) = delete;
+
+  ~FixtureServer() {
+    stopping_.store(true);
+    shutdown(listen_fd_, SHUT_RDWR);
+    close(listen_fd_);
+    acceptor_.join();
+    for (std::thread& worker : workers_) {
+      worker.join();
+    }
+  }
+
+  [[nodiscard]] std::string BaseUrl() const { return "http://127.0.0.1:" + std::to_string(port_); }
+
+ private:
+  explicit FixtureServer(std::string root) : root_(std::move(root)) {}
+
+  bool Listen() {
+    listen_fd_ = socket(AF_INET, SOCK_STREAM, 0);
+    if (listen_fd_ < 0) {
+      return false;
+    }
+    sockaddr_in address = {};
+    address.sin_family = AF_INET;
+    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    address.sin_port = 0;
+    socklen_t length = sizeof(address);
+    if (bind(listen_fd_, reinterpret_cast<sockaddr*>(&address), length) != 0 ||
+        listen(listen_fd_, 16) != 0 ||
+        getsockname(listen_fd_, reinterpret_cast<sockaddr*>(&address), &length) != 0) {
+      close(listen_fd_);
+      return false;
+    }
+    port_ = ntohs(address.sin_port);
+    acceptor_ = std::thread([this] { Accept(); });
+    return true;
+  }
+
+  void Accept() {
+    while (!stopping_.load()) {
+      const int fd = accept(listen_fd_, nullptr, nullptr);
+      if (fd < 0) {
+        return;
+      }
+      timeval timeout = {.tv_sec = 0, .tv_usec = 200'000};
+      setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
+      const std::scoped_lock lock(mutex_);
+      workers_.emplace_back([this, fd] { Serve(fd); });
+    }
+  }
+
+  void Serve(int fd) {
+    std::string buffer;
+    std::array<char, 4096> chunk{};
+    while (!stopping_.load()) {
+      size_t end = buffer.find("\r\n\r\n");
+      while (end == std::string::npos) {
+        const ssize_t received = recv(fd, chunk.data(), chunk.size(), 0);
+        if (received == 0 || (received < 0 && errno != EAGAIN && errno != EWOULDBLOCK)) {
+          close(fd);
+          return;
+        }
+        if (received < 0) {
+          if (stopping_.load()) {
+            close(fd);
+            return;
+          }
+          continue;
+        }
+        buffer.append(chunk.data(), static_cast<size_t>(received));
+        end = buffer.find("\r\n\r\n");
+      }
+      const std::string request = buffer.substr(0, end);
+      buffer.erase(0, end + 4);
+      if (!Respond(fd, request)) {
+        close(fd);
+        return;
+      }
+    }
+    close(fd);
+  }
+
+  bool Respond(int fd, const std::string& request) {
+    const size_t first = request.find(' ');
+    const size_t second = request.find(' ', first + 1);
+    if (first == std::string::npos || second == std::string::npos) {
+      return false;
+    }
+    const bool head = request.compare(0, first, "HEAD") == 0;
+    const std::string target = request.substr(first + 1, second - first - 1);
+    std::string body;
+    bool found = target.find("..") == std::string::npos;
+    if (found) {
+      std::ifstream file(root_ + target, std::ios::binary);
+      found = file.good();
+      if (found) {
+        body.assign(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
+      }
+    }
+    std::string status = found ? "200 OK" : "404 Not Found";
+    std::string headers;
+    const size_t total = body.size();
+    const size_t range = request.find("Range: bytes=");
+    if (found && range != std::string::npos) {
+      size_t start = std::stoul(request.substr(range + 13));
+      const size_t dash = request.find('-', range + 13);
+      size_t stop = total == 0 ? 0 : total - 1;
+      if (dash != std::string::npos && dash + 1 < request.size() && request[dash + 1] >= '0' &&
+          request[dash + 1] <= '9') {
+        stop = std::min(std::stoul(request.substr(dash + 1)), stop);
+      }
+      start = std::min(start, total);
+      body = body.substr(start, stop + 1 > start ? stop + 1 - start : 0);
+      status = "206 Partial Content";
+      headers += "Content-Range: bytes " + std::to_string(start) + "-" +
+                 std::to_string(start + body.size() - 1) + "/" + std::to_string(total) + "\r\n";
+    }
+    const bool playlist = std::string_view(target).ends_with(".m3u8");
+    std::string response =
+        "HTTP/1.1 " + status + "\r\n" + headers + "Content-Type: " +
+        (playlist ? "application/vnd.apple.mpegurl" : "application/octet-stream") +
+        "\r\nContent-Length: " + std::to_string(body.size()) + "\r\n\r\n";
+    if (!head) {
+      response += body;
+    }
+    std::string_view pending = response;
+    while (!pending.empty()) {
+      const ssize_t written = send(fd, pending.data(), pending.size(), 0);
+      if (written <= 0) {
+        return false;
+      }
+      pending.remove_prefix(static_cast<size_t>(written));
+    }
+    return true;
+  }
+
+  std::string root_;
+  int listen_fd_ = -1;
+  int port_ = 0;
+  std::atomic<bool> stopping_{false};
+  std::thread acceptor_;
+  std::mutex mutex_;
+  std::vector<std::thread> workers_;
+};
+
+class AvPlayerFakePort final : public test::FakePort {
+ public:
+  explicit AvPlayerFakePort(std::shared_ptr<ControlTaskRunner> control)
+      : test::FakePort(std::move(control)) {}
+
+  [[nodiscard]] absl::StatusOr<UrlPlayerCapabilities> GetUrlPlayerCapabilities() const override {
+    return provider_.GetUrlPlayerCapabilities();
+  }
+
+  absl::StatusOr<std::unique_ptr<UrlPlayer>> CreateUrlPlayer(
+      UrlPlayerConfig config, std::shared_ptr<PlayerCallbacks> callbacks) override {
+    return provider_.CreateUrlPlayer(std::move(config), std::move(callbacks));
+  }
+
+ private:
+  AvPlayerUrlPlayerProvider provider_;
+};
+
+class AvPlayerHarness final : public PortHarness {
+ public:
+  explicit AvPlayerHarness(std::shared_ptr<ControlTaskRunner> control)
+      : port_(std::move(control)), server_(FixtureServer::Start(LUX_HLS_FIXTURE_DIR)) {}
+
+  Port& UnderTest() override { return port_; }
+
+  absl::StatusOr<conformance::UrlPlayerFixture> LoadUrlPlayerFixture() override {
+    if (server_ == nullptr) {
+      return absl::UnavailableError("the fixture server did not start");
+    }
+    return conformance::UrlPlayerFixture{.url = server_->BaseUrl() + "/master.m3u8",
+                                         .unreachable_url = server_->BaseUrl() + "/missing.m3u8",
+                                         .duration = MediaTime::FromMicroseconds(2'021'333),
+                                         .position_tolerance = TimeDelta::FromMilliseconds(100)};
+  }
+
+  absl::Status AdvanceUrlPlayback(UrlPlayer& player, absl::Duration elapsed) override {
+    static_cast<void>(player);
+    const auto deadline = std::chrono::steady_clock::now() +
+                          std::chrono::microseconds(absl::ToInt64Microseconds(elapsed));
+    while (std::chrono::steady_clock::now() < deadline) {
+      const auto remaining =
+          std::chrono::duration<double>(deadline - std::chrono::steady_clock::now());
+      const SInt32 result =
+          CFRunLoopRunInMode(kCFRunLoopDefaultMode, remaining.count(), kReturnAfterSource);
+      if (result == kCFRunLoopRunFinished) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+      }
+    }
+    return absl::OkStatus();
+  }
+
+ private:
+  AvPlayerFakePort port_;
+  std::unique_ptr<FixtureServer> server_;
+};
+
+const std::vector<PortCase>& Cases() {
+  static const std::vector<PortCase> cases = {{.name = "avplayer",
+                                               .factory =
+                                                   [](std::shared_ptr<ControlTaskRunner> control) {
+                                                     return std::make_unique<AvPlayerHarness>(
+                                                         std::move(control));
+                                                   },
+                                               .capabilities = {Capability::kUrlPlayerFixture},
+                                               .capability_query_budget = absl::Milliseconds(50)}};
+  return cases;
+}
+
+class CollectingCallbacks final : public PlayerCallbacks {
+ public:
+  absl::Status OnEvent(PlayerEvent event) override {
+    const std::scoped_lock lock(mutex_);
+    events_.push_back(std::move(event));
+    return absl::OkStatus();
+  }
+
+  [[nodiscard]] std::vector<PlayerEvent> Events() const {
+    const std::scoped_lock lock(mutex_);
+    return events_;
+  }
+
+  [[nodiscard]] bool Reached(PlayerState state) const {
+    for (const PlayerEvent& event : Events()) {
+      const auto* changed = std::get_if<StateChanged>(&event.detail);
+      if (changed != nullptr && changed->state == state) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+ private:
+  mutable std::mutex mutex_;
+  std::vector<PlayerEvent> events_;
+};
+
+bool SpinUntil(const std::function<bool()>& done) {
+  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+  while (std::chrono::steady_clock::now() < deadline) {
+    if (done()) {
+      return true;
+    }
+    CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.05, kReturnAfterSource);
+  }
+  return done();
+}
+
+class AvPlayerUrlPlayerTest : public ::testing::Test {
+ protected:
+  void SetUp() override {
+    server_ = FixtureServer::Start(LUX_HLS_FIXTURE_DIR);
+    ASSERT_NE(server_, nullptr);
+    callbacks_ = std::make_shared<CollectingCallbacks>();
+    UrlPlayerConfig config;
+    config.url = server_->BaseUrl() + "/master.m3u8";
+    config.playback_rate = 0.0;
+    auto created = provider_.CreateUrlPlayer(config, callbacks_);
+    ASSERT_TRUE(created.ok()) << created.status();
+    player_ = std::move(*created);
+    ASSERT_TRUE(SpinUntil([this] { return callbacks_->Reached(PlayerState::kReady); }));
+  }
+
+  void TearDown() override {
+    if (player_ != nullptr) {
+      EXPECT_TRUE(player_->Stop().ok());
+    }
+  }
+
+  std::unique_ptr<FixtureServer> server_;
+  AvPlayerUrlPlayerProvider provider_;
+  std::shared_ptr<CollectingCallbacks> callbacks_;
+  std::unique_ptr<UrlPlayer> player_;
+};
+
+TEST_F(AvPlayerUrlPlayerTest, TheDescriptionListsTheAlternateAudioWithOneSelection) {
+  const auto description = player_->GetMediaDescription();
+  ASSERT_TRUE(description.ok()) << description.status();
+  ASSERT_EQ(description->audio_tracks.size(), 2U);
+  EXPECT_EQ(description->audio_tracks[0].id, "audio-0");
+  EXPECT_EQ(description->audio_tracks[1].id, "audio-1");
+  EXPECT_EQ(description->audio_tracks[0].language, "en");
+  EXPECT_EQ(description->audio_tracks[1].language, "es");
+  EXPECT_NE(description->audio_tracks[0].selected, description->audio_tracks[1].selected);
+  EXPECT_GT(description->video_width, 0);
+  EXPECT_GT(description->video_height, 0);
+  EXPECT_FALSE(description->live);
+}
+
+TEST_F(AvPlayerUrlPlayerTest, MalformedOrUnknownTrackIdentifiersAreNotFound) {
+  for (const char* id :
+       {"audio-", "audio-2", "audio-x", "audio-0x", "text-0", "audio-9999999", "x"}) {
+    EXPECT_EQ(player_->SelectAudioTrack(id).code(), absl::StatusCode::kNotFound) << id;
+  }
+  EXPECT_EQ(player_->SelectTextTrack("text-99").code(), absl::StatusCode::kNotFound);
+  EXPECT_EQ(player_->SelectTextTrack("audio-0").code(), absl::StatusCode::kNotFound);
+}
+
+TEST_F(AvPlayerUrlPlayerTest, BoundsDriveTheVideoLayer) {
+  auto* concrete = dynamic_cast<AvPlayerUrlPlayer*>(player_.get());
+  ASSERT_NE(concrete, nullptr);
+  ASSERT_NE(concrete->VideoLayer(), nullptr);
+  auto* const layer = (__bridge AVPlayerLayer*)concrete->VideoLayer();
+  EXPECT_TRUE(layer.hidden);
+  ASSERT_TRUE(
+      player_->SetBounds({.x = 10, .y = 20, .width = 320, .height = 180, .z_order = 3}).ok());
+  EXPECT_FALSE(layer.hidden);
+  EXPECT_EQ(layer.frame.origin.x, 10);
+  EXPECT_EQ(layer.frame.origin.y, 20);
+  EXPECT_EQ(layer.frame.size.width, 320);
+  EXPECT_EQ(layer.frame.size.height, 180);
+  EXPECT_EQ(layer.zPosition, 3);
+  ASSERT_TRUE(player_->SetBounds({.x = 0, .y = 0, .width = 0, .height = 0, .z_order = 0}).ok());
+  EXPECT_TRUE(layer.hidden);
+}
+
+TEST_F(AvPlayerUrlPlayerTest, CallsAfterStopFailExceptStop) {
+  ASSERT_TRUE(player_->Stop().ok());
+  EXPECT_EQ(player_->Seek(2, MediaTime::Zero()).code(), absl::StatusCode::kFailedPrecondition);
+  EXPECT_EQ(player_->SetPlaybackRate(1.0).code(), absl::StatusCode::kFailedPrecondition);
+  EXPECT_EQ(player_->SetVolume(0.5).code(), absl::StatusCode::kFailedPrecondition);
+  EXPECT_EQ(player_->GetSnapshot().status().code(), absl::StatusCode::kFailedPrecondition);
+  EXPECT_TRUE(player_->Stop().ok());
+}
+
+TEST_F(AvPlayerUrlPlayerTest, TheDescriptionIsUnavailableBeforeTheFirstLoad) {
+  AvPlayerUrlPlayerProvider other;
+  UrlPlayerConfig config;
+  config.url = server_->BaseUrl() + "/master.m3u8";
+  config.playback_rate = 0.0;
+  auto created = other.CreateUrlPlayer(config, std::make_shared<CollectingCallbacks>());
+  ASSERT_TRUE(created.ok());
+  EXPECT_EQ((*created)->GetMediaDescription().status().code(), absl::StatusCode::kUnavailable);
+  EXPECT_TRUE((*created)->Stop().ok());
+}
+
+TEST(AvPlayerUrlPlayerProviderTest, DeclaresHlsWithTheFeaturesItImplements) {
+  const AvPlayerUrlPlayerProvider provider;
+  const auto capabilities = provider.GetUrlPlayerCapabilities();
+  ASSERT_TRUE(capabilities.ok());
+  EXPECT_TRUE(capabilities->supported);
+  EXPECT_TRUE(capabilities->protocols.hls);
+  EXPECT_TRUE(capabilities->features.audio_selection);
+  EXPECT_TRUE(capabilities->features.text_selection);
+  EXPECT_TRUE(capabilities->features.video_ceiling);
+  EXPECT_TRUE(capabilities->features.pitch_control);
+  EXPECT_TRUE(capabilities->features.fast_seek);
+  EXPECT_TRUE(capabilities->features.wall_clock);
+  EXPECT_FALSE(capabilities->features.external_playback);
+  EXPECT_FALSE(capabilities->features.interstitials);
+  EXPECT_EQ(capabilities->max_players, 2U);
+}
+
+TEST(AvPlayerUrlPlayerProviderTest, AnUnparsableUrlIsRejected) {
+  AvPlayerUrlPlayerProvider provider;
+  UrlPlayerConfig config;
+  config.url = "http://exa mple.invalid/ a b";
+  const auto created = provider.CreateUrlPlayer(config, std::make_shared<CollectingCallbacks>());
+  EXPECT_EQ(created.status().code(), absl::StatusCode::kInvalidArgument);
+}
+
+}
+}
+
+namespace penumbra::conformance {
+LUX_PORT_CONFORMANCE_INSTANTIATE_ONE(UrlPlayerConformance, AvPlayer, penumbra::apple::Cases());
+
+#define LUX_ALLOW_UNINSTANTIATED_SUITE(suite, ...) \
+  GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(suite);
+
+LUX_PORT_CONFORMANCE_SUITES(LUX_ALLOW_UNINSTANTIATED_SUITE)
+
+#undef LUX_ALLOW_UNINSTANTIATED_SUITE
+}

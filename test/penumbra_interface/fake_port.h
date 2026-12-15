@@ -307,7 +307,7 @@ struct FakeLogEntry {
   std::string message;
 };
 
-class FakePort final : public Port {
+class FakePort : public Port {
  public:
   explicit FakePort(std::shared_ptr<ControlTaskRunner> runner,
                     FakeFaults faults = {}, bool modelled = false);
