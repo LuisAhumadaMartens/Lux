@@ -146,6 +146,7 @@ class ImageOverlay final : public OverlaySource {
       vertices_.push_back(vertex);
     }
     pixels_.assign(static_cast<std::size_t>(kSide) * kSide * 4, 0x80);
+    coverage_.assign(static_cast<std::size_t>(kAtlasSide) * kAtlasSide, 0xFF);
   }
 
   absl::StatusOr<OverlayFrame> BuildOverlay(
@@ -154,7 +155,18 @@ class ImageOverlay final : public OverlaySource {
     batches_.clear();
     uploads_.clear();
     released_.clear();
+    atlases_.clear();
     if (step == Step::kUpload) {
+      for (const OverlayAtlas atlas :
+           {OverlayAtlas::kGlyphs, OverlayAtlas::kIcons}) {
+        atlases_.push_back(OverlayAtlasUpdate{
+            .atlas = atlas,
+            .atlas_size = PixelSize{.width = kAtlasSide, .height = kAtlasSide},
+            .region =
+                PixelRect{
+                    .x = 0, .y = 0, .width = kAtlasSide, .height = kAtlasSide},
+            .coverage = coverage_});
+      }
       uploads_.push_back(
           OverlayImageUpdate{.id = kImageId,
                              .size = PixelSize{.width = kSide, .height = kSide},
@@ -171,7 +183,7 @@ class ImageOverlay final : public OverlaySource {
     }
     return OverlayFrame{.vertices = vertices_,
                         .batches = batches_,
-                        .atlas_updates = {},
+                        .atlas_updates = atlases_,
                         .image_updates = uploads_,
                         .released_images = released_};
   }
@@ -181,13 +193,16 @@ class ImageOverlay final : public OverlaySource {
  private:
   static constexpr uint32_t kTriangleVertices = 3;
   static constexpr int32_t kSide = 2;
+  static constexpr int32_t kAtlasSide = 4;
   static constexpr uint64_t kImageId = 7;
 
   std::vector<OverlayVertex> vertices_;
   std::vector<OverlayBatch> batches_;
   std::vector<OverlayImageUpdate> uploads_;
+  std::vector<OverlayAtlasUpdate> atlases_;
   std::vector<uint64_t> released_;
   std::vector<uint8_t> pixels_;
+  std::vector<uint8_t> coverage_;
 };
 
 PresentRequest RequestFor(const DecodedVideoFrame& frame) {
