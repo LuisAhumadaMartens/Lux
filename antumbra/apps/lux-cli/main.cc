@@ -26,6 +26,7 @@
 #include "progress_recorder.h"
 #include "scenario_events.h"
 #include "scenario_runner.h"
+#include "seek_latency_recorder.h"
 #include "task_queue.h"
 #include "umbra/player/events.h"
 #include "umbra/player/observability.h"
@@ -424,6 +425,20 @@ int Run(const lux::cli::Options& options) {
           [&progress](const umbra::player::TimeUpdateEvent& event) {
             progress.Record(event.state.current_time, event.state.duration);
           });
+  lux::cli::SeekLatencyRecorder seek_latency;
+  const auto microseconds_now = [] {
+    return std::chrono::duration_cast<std::chrono::microseconds>(
+               std::chrono::steady_clock::now().time_since_epoch())
+        .count();
+  };
+  auto seeking_listener = player->AddEventListener<umbra::player::SeekingEvent>(
+      [&seek_latency, microseconds_now](const umbra::player::SeekingEvent&) {
+        seek_latency.Begin(microseconds_now());
+      });
+  auto seeked_listener = player->AddEventListener<umbra::player::SeekedEvent>(
+      [&seek_latency, microseconds_now](const umbra::player::SeekedEvent&) {
+        seek_latency.End(microseconds_now());
+      });
   scenario.Attach(*player, queue);
   LiveEvidence live_evidence;
   live_evidence.Attach(*player, evidence);
@@ -437,8 +452,11 @@ int Run(const lux::cli::Options& options) {
 #endif
   if (options.stats) {
     PrintStatistics(player->Statistics());
+    seek_latency.Print(std::cout);
     progress.Print(std::cout);
   }
+  seeking_listener.Cancel();
+  seeked_listener.Cancel();
   progress_listener.Cancel();
   live_evidence.Detach();
   scenario.Detach();

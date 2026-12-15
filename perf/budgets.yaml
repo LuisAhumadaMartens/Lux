@@ -344,25 +344,31 @@ budgets:
     baselined: "2026-12-15"
     limit: 25000000
   - id: ttff-desktop-vod-cold
-    title: Time from load() to the first presented frame, VOD, cold start
+    title: Time from load() to the first presented frame, VOD, cold start of a fresh headless process
     platform: desktop
     device_class: reference-desktop-mac
     metric: ttff
     unit: ms
-    status: pending
+    status: measured
     owner: LuisAhumadaMartens
     gate: device
-    reason: lux-cli --stats prints average_initial_startup_time_s, but no run records it on the reference device yet and the cold and warm start procedures are not defined.
+    source: first-frame:cold:test/fixtures/decode/h264_high_bframes.mp4
+    baseline: 30
+    baselined: "2026-12-15"
+    limit: 60
   - id: ttff-desktop-vod-warm
-    title: Time from load() to the first presented frame, VOD, warm start
+    title: Time from load() to the first presented frame, VOD, warm start of a fresh headless process
     platform: desktop
     device_class: reference-desktop-mac
     metric: ttff
     unit: ms
-    status: pending
+    status: measured
     owner: LuisAhumadaMartens
     gate: device
-    reason: lux-cli --stats prints average_initial_startup_time_s, but no run records it on the reference device yet and the cold and warm start procedures are not defined.
+    source: first-frame:warm:test/fixtures/decode/h264_high_bframes.mp4
+    baseline: 30
+    baselined: "2026-12-15"
+    limit: 60
   - id: ttff-desktop-live-cold
     title: Time from load() to the first presented frame, live, cold start
     platform: desktop
@@ -372,7 +378,7 @@ budgets:
     status: pending
     owner: LuisAhumadaMartens
     gate: device
-    reason: lux-cli --stats prints average_initial_startup_time_s, but no run records it on the reference device yet and the cold and warm start procedures are not defined.
+    reason: No live fixture is checked in, so a live start cannot be run on the reference device yet.
   - id: ttff-desktop-live-warm
     title: Time from load() to the first presented frame, live, warm start
     platform: desktop
@@ -382,57 +388,72 @@ budgets:
     status: pending
     owner: LuisAhumadaMartens
     gate: device
-    reason: lux-cli --stats prints average_initial_startup_time_s, but no run records it on the reference device yet and the cold and warm start procedures are not defined.
+    reason: No live fixture is checked in, so a live start cannot be run on the reference device yet.
   - id: seek-latency-desktop
-    title: Time from a seek to the first frame at the new position
+    title: Average time from seeking to seeked over ten seeks of the generated 1080p60 H.264 profile fixture
     platform: desktop
     device_class: reference-desktop-mac
     metric: seek-latency
     unit: ms
-    status: pending
+    status: measured
     owner: LuisAhumadaMartens
     gate: device
-    reason: StatisticsSnapshot has no seek-latency statistic; one must be added before a run can record it.
+    source: seek-latency:1080p60:average
+    baseline: 31
+    baselined: "2026-12-15"
+    limit: 62
   - id: rebuffer-ratio-desktop
-    title: Stalled time as a share of playing time over the shaped-network reference run
+    title: Stalled time as a share of playing time while the generated 1080p60 clip streams over a link at 80 percent of its bitrate
     platform: desktop
     device_class: reference-desktop-mac
     metric: rebuffer-ratio
     unit: permille
-    status: pending
+    status: measured
     owner: LuisAhumadaMartens
     gate: device
-    reason: lux-cli --stats prints average_stalled_time_percentage, but no shaped-network reference run records it yet.
+    source: rebuffer:1080p60:80
+    baseline: 616
+    baselined: "2026-12-15"
+    limit: 1232
   - id: dropped-frames-1080p60-desktop
-    title: Frames dropped per minute at 1080p60
+    title: Frames dropped per minute while playing the generated 1080p60 H.264 profile fixture
     platform: desktop
     device_class: reference-desktop-mac
     metric: dropped-frames
     unit: count
-    status: pending
+    status: measured
     owner: LuisAhumadaMartens
     gate: device
-    reason: The reference 1080p60 fixture is not in the repository and the 2 s fixtures are too short to give a rate.
+    source: playback-profile:1080p60:dropped-frames
+    baseline: 0
+    baselined: "2026-12-15"
+    limit: 10
   - id: dropped-frames-2160p-desktop
-    title: Frames dropped per minute at 2160p
+    title: Frames dropped per minute while playing the generated 2160p30 H.264 profile fixture
     platform: desktop
     device_class: reference-desktop-mac
     metric: dropped-frames
     unit: count
-    status: pending
+    status: measured
     owner: LuisAhumadaMartens
     gate: device
-    reason: The reference 2160p fixture is not in the repository and the 2 s fixtures are too short to give a rate.
+    source: playback-profile:2160p30:dropped-frames
+    baseline: 0
+    baselined: "2026-12-15"
+    limit: 10
   - id: cpu-desktop-1080p60
     title: Steady-state CPU use while playing 1080p60
     platform: desktop
     device_class: reference-desktop-mac
     metric: cpu
     unit: percent
-    status: pending
+    status: measured
     owner: LuisAhumadaMartens
     gate: device
-    reason: Needs a process sampler on the dedicated device (D-31); no sampler exists in lux-cli or tools yet.
+    source: playback-profile:1080p60:cpu
+    baseline: 15
+    baselined: "2026-12-15"
+    limit: 30
   - id: gpu-desktop-1080p60
     title: Steady-state GPU use while playing 1080p60
     platform: desktop
@@ -449,20 +470,26 @@ budgets:
     device_class: reference-desktop-mac
     metric: memory
     unit: bytes
-    status: pending
+    status: measured
     owner: LuisAhumadaMartens
     gate: device
-    reason: Needs a process sampler on the dedicated device (D-31); no sampler exists in lux-cli or tools yet.
+    source: playback-profile:1080p60:memory
+    baseline: 217000000
+    baselined: "2026-12-15"
+    limit: 330000000
   - id: peak-memory-desktop-2160p
     title: Peak resident memory while playing 2160p
     platform: desktop
     device_class: reference-desktop-mac
     metric: peak-memory
     unit: bytes
-    status: pending
+    status: measured
     owner: LuisAhumadaMartens
     gate: device
-    reason: Needs a process sampler on the dedicated device (D-31) and the reference 2160p fixture.
+    source: playback-profile:2160p30:peak-memory
+    baseline: 719000000
+    baselined: "2026-12-15"
+    limit: 1100000000
   - id: size-desktop-install-linux
     title: Installed C++ libraries and headers on Linux x64
     platform: desktop

@@ -32,6 +32,10 @@ at all, so a metric cannot silently drop out of the file.
 | WASM compile time and time to first frame on the desktop, mobile and TV browser profiles | four | `report`; the pull request report compares each change with its base |
 | Microbenchmarks for HLS and DASH parsing, demuxing, WebVTT and TTML, ABR and settings | ten | `device` |
 | Size of the `lux-cli` executable on macOS | one | `device` |
+| Time from `load()` to the first presented frame of a VOD clip on the reference Mac, cold and warm | two | `device` |
+| Dropped frames per minute, steady-state CPU and resident memory, and peak memory while playing the generated 1080p60 and 2160p30 profiles on the reference Mac | five | `device` |
+| Average time from `seeking` to `seeked` over ten seeks of the generated 1080p60 profile on the reference Mac | one | `device` |
+| Stalled time as a share of playing time while the generated 1080p60 profile streams over a shaped local link on the reference Mac | one | `device` |
 
 The limits of the WASM budgets are the checked-in values in `tools/wasm/size-budgets.json` and
 `tools/site/scripts/wasm-startup-report-budgets.json`. The validator fails when the two disagree, so there is one
@@ -39,9 +43,9 @@ number to change and the budget file cannot drift from what CI enforces. The mic
 baseline, because the baselines come from a shared machine whose load was above ten; the dedicated device runs of D-31
 will tighten them once a quiet baseline exists.
 
-Everything else is `pending`: time to first frame, seek latency, rebuffer ratio, dropped frames, CPU, GPU and memory on
-the desktop, the same three device metrics on Android, Google TV, iOS, tvOS and Windows, and the package sizes of the
-Linux install tree, the npm tarball, the AAR and the XCFramework. Each pending budget states what is missing. None of
+Everything else is `pending`: time to first frame of a live stream, GPU use on the desktop, the same device metrics on
+Android, Google TV, iOS, tvOS and Windows, and the package sizes of the Linux install tree, the npm tarball, the AAR and
+the XCFramework. Each pending budget states what is missing. None of
 them has a baseline yet, and none is gated.
 
 ## Running the checks
@@ -64,12 +68,89 @@ python3 tools/perf/budgets.py check --gate device --results build/release/perf-v
 
 `collect benchmarks` runs each benchmark executable with five repetitions and records the median CPU time in
 nanoseconds, so a noisy repetition does not decide the result. `collect sizes` records the size of each named file in
-the build directory. `check` prints every budget whose measurement exceeds its limit and exits with 1; it exits with 2
-when a file cannot be read. A measurement that is missing fails the check unless `--allow-missing` is given.
+the build directory. `collect first-frame`, `collect playback-profile`, `collect seek-latency` and `collect rebuffer` run the release `lux-cli` (see below). `check` prints every budget whose
+measurement exceeds its limit and exits with 1; it exits with 2 when a file cannot be read.
+A measurement that is missing fails the check unless `--allow-missing` is given.
+
+### Time to first frame
+
+A `first-frame:<cold|warm>:<fixture>` source measures the interval between the `loadstart` record and the first
+`video_presented` record in the evidence log of `lux-cli --headless --evidence`, so it covers opening the source,
+probing, decoder start-up and the first frame reaching the video output. The fixture is a path in the repository.
+`collect first-frame` launches a fresh `lux-cli` process six times for each fixture. The first launch is the cold
+sample. The median of the other five is the warm sample. A fresh process always starts with empty player, decoder and
+settings state; cold and warm differ only in what the operating system already holds, such as the page cache and
+loaded libraries. The page cache of macOS cannot be purged without administrator rights, so a cold sample is not a
+boot-time start. The VOD budgets use the checked-in `h264_high_bframes.mp4` clip, a 2 second H.264 stream, and the
+headless null video output, so they exclude the presenter and the window. Their limits are twice the baseline, like the
+microbenchmark limits, because the Mac is shared.
+
+The `average_initial_startup_time_s` value of `lux-cli --stats` is not used for these budgets. The player measures it
+from the `play()` request to the first time playback is running, and `lux-cli` calls `play()` once the metadata has
+loaded, so the value leaves out opening and probing the source and a local clip reports under one millisecond.
 
 The unit tests seed a regression of one unit above the limit into every gated budget of the checked-in file in turn and
 require that exactly that budget fails. This covers each source kind: benchmark time, file size, WASM size, WASM linear
 memory and JavaScript heap.
+
+### Playback profiles
+
+A `playback-profile:<profile>:<measure>` source plays a generated clip to the end with
+`lux-cli --headless --stats` and reports one measure of that run. The profiles are `1080p60` and `2160p30`. Each is a
+20 second H.264 High clip that `ffmpeg` generates from `testsrc2` with seeded temporal noise, at 8 Mbit/s and 25 Mbit/s
+respectively. `tools/perf/playback_profile.py` builds the clip once into the fixture directory (`--fixture-dir`, by
+default `perf-fixtures` in the build directory) and reuses it, so the device needs `ffmpeg` with `libx264` for the first
+run only. The repository does not carry the clips because they are 20 MB and 57 MB.
+
+The measures are:
+
+| Measure | Unit | How it is taken |
+|---|---|---|
+| `dropped-frames` | `count` | `dropped_frames` from `--stats`, scaled to one minute of media and rounded up |
+| `cpu` | `percent` | user plus system CPU seconds of the process from `wait4`, divided by the clip duration; 100 is one core |
+| `memory` | `bytes` | median resident set size, polled with `ps` every 250 ms, after the first quarter of the run |
+| `peak-memory` | `bytes` | `ru_maxrss` of the process from `wait4` |
+
+`collect playback-profile` runs each profile three times (`--profile-runs`) and records the median of each measure, so
+one disturbed run does not decide the result. A dropped-frames baseline may be zero, which every other metric forbids,
+because a clean run drops nothing; its limit is a positive rate. GPU use is not measured because macOS offers no
+per-process counter without administrator rights, so the GPU budget stays `pending`. The profiles play from a local
+file, so they say nothing about rebuffering; the [rebuffer ratio](#rebuffer-ratio) run covers that.
+
+The clips use the headless null video output, as the first-frame budgets do, so the numbers cover demuxing, decoding and
+the player pipeline but not the window, the presenter or the compositor. Decoding is in software until desktop hardware
+decoding (#341) lands, so the CPU and memory baselines will fall when it does; lower the limits then.
+
+### Seek latency
+
+A `seek-latency:<profile>:<average|max>` source seeks through a generated profile clip with
+`lux-cli --headless --stats --scenario` and reports `average_seek_latency_ms` or `max_seek_latency_ms`, the wall-clock
+time from the `seeking` event to the matching `seeked` event. The scenario comes from
+`tools/evidence/make_seek_scenario.py` with seed 1: ten accurate seeks to pseudo-random positions in the first 15
+seconds of the clip, 500 ms apart, then `quit`. The same seed gives the same positions on every device, and the 500 ms
+wait leaves each seek time to finish before the next one starts, so no seek is merged into a pending one. The run fails
+if `seek_count` is not ten. The clip is the one the playback profiles use, built by `tools/perf/playback_profile.py`, and
+`collect seek-latency` runs each profile three times (`--profile-runs`) and records the median. The clip has 2 second
+groups of pictures, so a seek decodes from the previous keyframe. The null video output is used, so the
+statistic covers the player pipeline up to the point where the data at the new position can be shown, not the
+presenter or the display. The limit is twice the baseline.
+
+### Rebuffer ratio
+
+A `rebuffer:<profile>:<percent>` source streams the generated profile clip to `lux-cli --headless --stats` over HTTP from
+a local server whose link is slower than the clip, and reports `average_stalled_time_percentage` in permille. The
+percentage in the source is the link rate as a share of the clip's average bitrate, so `rebuffer:1080p60:80` serves the
+8 Mbit/s clip at 6.4 Mbit/s. The server is `tools/perf/shaped_network.py`: it answers byte-range requests like an
+ordinary origin and sends every response chunk through one shared pacer, so concurrent requests divide the link between
+them and an idle link banks no credit. The run fails if the clip did not play to its end, if a statistic is missing, or if
+the player never stalled, because a run that never stalled was not limited by the link. `collect rebuffer` runs three
+times (`--profile-runs`) and records the median, rounded and never below one permille.
+
+The ratio is stalled time over playing time, not over the whole session, so a link at 80 percent of the bitrate reads
+well above 500 permille: the player waits for its restart threshold on every stall. The budget catches a change in how
+the player buffers, restarts or reports stalls; it is not a quality score. The loopback link has no latency and no loss,
+and the clip is a single progressive file with no ladder to step down, so adaptive behaviour is not covered.
+The limit is twice the baseline.
 
 ## Changing a budget
 

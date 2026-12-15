@@ -3,11 +3,15 @@ import copy
 import io
 import json
 import stat
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
 import budgets
+import playback_profile
+import rebuffer
+import seek_latency
 
 CODEOWNERS_TEXT = "* @maintainer\n"
 
@@ -72,7 +76,9 @@ class RepositoryBudgetsTest(unittest.TestCase):
         measured = [item for item in self.document["budgets"] if item["status"] == "measured"]
         self.assertGreater(len(measured), 20)
         for item in measured:
-            self.assertGreater(item["baseline"], 0, item["id"])
+            self.assertGreaterEqual(item["baseline"], 0, item["id"])
+            if item["metric"] != "dropped-frames":
+                self.assertGreater(item["baseline"], 0, item["id"])
             self.assertTrue(item["owner"], item["id"])
             self.assertTrue(item["baselined"], item["id"])
 
@@ -98,7 +104,8 @@ class RepositoryBudgetsTest(unittest.TestCase):
             failures = budgets.compare(self.document, values)
             self.assertEqual(len(failures), 1, item["id"])
             self.assertIn(item["id"], failures[0])
-        self.assertTrue({"benchmark", "file-size", "wasm-size", "wasm-memory", "js-heap"} <= kinds)
+        self.assertTrue({"benchmark", "file-size", "wasm-size", "wasm-memory", "js-heap",
+                         "first-frame"} <= kinds)
 
     def test_the_microbenchmark_sources_name_real_benchmarks(self):
         root = budgets.ROOT
@@ -183,6 +190,72 @@ class ValidateTest(unittest.TestCase):
         for source in ("benchmark:only", "nothing", "file-size:", "wasm-size:a:b"):
             problems = self.problems(document(entry(source=source)))
             self.assertTrue(any("source" in problem for problem in problems), source)
+
+    def test_a_first_frame_budget_names_a_mode_and_an_existing_fixture(self):
+        (self.root / "clip.mp4").write_bytes(b"x")
+        good = entry(metric="ttff", unit="ms", source="first-frame:cold:clip.mp4")
+        self.assertEqual(self.problems(document(good)), [])
+        for source in ("first-frame:hot:clip.mp4", "first-frame:warm:missing.mp4",
+                       "first-frame:warm"):
+            problems = self.problems(document(entry(metric="ttff", unit="ms", source=source)))
+            self.assertTrue(any("first-frame" in problem or "source" in problem
+                                for problem in problems), source)
+
+    def test_a_first_frame_budget_is_a_ttff_budget_in_milliseconds(self):
+        (self.root / "clip.mp4").write_bytes(b"x")
+        for overrides in ({"metric": "cpu", "unit": "ms"}, {"metric": "ttff", "unit": "ns"}):
+            problems = self.problems(document(entry(source="first-frame:warm:clip.mp4",
+                                                    **overrides)))
+            self.assertTrue(any("ttff budgets in ms" in problem for problem in problems))
+
+    def test_a_playback_profile_budget_names_a_profile_and_a_matching_measure(self):
+        good = entry(metric="cpu", unit="percent", source="playback-profile:1080p60:cpu")
+        self.assertEqual(self.problems(document(good)), [])
+        for overrides in ({"source": "playback-profile:480p24:cpu"},
+                          {"source": "playback-profile:1080p60:gpu"},
+                          {"source": "playback-profile:1080p60:memory"},
+                          {"unit": "bytes"}, {"gate": "report", "limit": None}):
+            candidate = copy.deepcopy(good)
+            candidate.update(overrides)
+            if candidate.get("limit", 1) is None:
+                del candidate["limit"]
+            problems = self.problems(document(candidate))
+            self.assertTrue(any("playback-profile" in problem for problem in problems), overrides)
+
+    def test_a_seek_latency_budget_names_a_profile_and_a_statistic(self):
+        good = entry(metric="seek-latency", unit="ms", source="seek-latency:1080p60:average")
+        self.assertEqual(self.problems(document(good)), [])
+        for overrides in ({"source": "seek-latency:480p24:average"},
+                          {"source": "seek-latency:1080p60:median"},
+                          {"unit": "ns"}, {"metric": "ttff"}, {"gate": "report", "limit": None}):
+            candidate = copy.deepcopy(good)
+            candidate.update(overrides)
+            if candidate.get("limit", 1) is None:
+                del candidate["limit"]
+            problems = self.problems(document(candidate))
+            self.assertTrue(any("seek-latency" in problem for problem in problems), overrides)
+
+    def test_a_rebuffer_budget_names_a_profile_and_a_link_rate(self):
+        good = entry(metric="rebuffer-ratio", unit="permille", source="rebuffer:1080p60:80")
+        self.assertEqual(self.problems(document(good)), [])
+        for overrides in ({"source": "rebuffer:480p24:80"}, {"source": "rebuffer:1080p60:eighty"},
+                          {"source": "rebuffer:1080p60:5"}, {"source": "rebuffer:1080p60:100"},
+                          {"source": "rebuffer:1080p60:8.5"}, {"unit": "percent"}, {"metric": "ttff"},
+                          {"gate": "report", "limit": None}):
+            candidate = copy.deepcopy(good)
+            candidate.update(overrides)
+            if candidate.get("limit", 1) is None:
+                del candidate["limit"]
+            problems = self.problems(document(candidate))
+            self.assertTrue(any("rebuffer" in problem for problem in problems), overrides)
+
+    def test_only_a_dropped_frames_baseline_may_be_zero(self):
+        dropped = entry(metric="dropped-frames", unit="count", baseline=0, limit=5,
+                        source="playback-profile:1080p60:dropped-frames")
+        self.assertEqual(self.problems(document(dropped)), [])
+        problems = self.problems(document(entry(baseline=0)))
+        self.assertTrue(any("baseline must be an integer of at least 1" in problem
+                            for problem in problems))
 
     def test_wasm_limits_follow_the_checked_in_budgets(self):
         good = entry(source="wasm-size:wasm-release:wasm:brotli", gate="ci", baseline=250,
@@ -285,6 +358,280 @@ class CollectTest(unittest.TestCase):
         item = entry(id="size-tool", source="file-size:test/absent")
         with self.assertRaisesRegex(budgets.BudgetError, "does not exist"):
             budgets.collect_file_sizes(document(item), self.root / "build")
+
+
+class CollectFirstFrameTest(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        self.build = self.root / "build"
+        (self.root / "clip.mp4").write_bytes(b"x")
+        (self.build / "antumbra" / "apps" / "lux-cli").mkdir(parents=True)
+        self.counter = self.root / "counter"
+        self.counter.write_text("0", encoding="utf-8")
+
+    def fake_cli(self, offsets_ms, presented=True, status=0):
+        script = self.build / budgets.CLI_EXECUTABLE
+        offsets_ns = [int(value * 1_000_000) for value in offsets_ms]
+        script.write_text(
+            f"#!{sys.executable}\n"
+            "import json, sys\n"
+            f"counter = {str(self.counter)!r}\n"
+            f"offsets = {offsets_ns!r}\n"
+            f"presented = {presented!r}\n"
+            "count = int(open(counter).read())\n"
+            "open(counter, 'w').write(str(count + 1))\n"
+            "out = sys.argv[sys.argv.index('--evidence') + 1]\n"
+            "records = [{'t': 1000, 'kind': 'media_event', 'event': 'emptied'},\n"
+            "           {'t': 5000, 'kind': 'media_event', 'event': 'loadstart'},\n"
+            "           {'t': 6000, 'kind': 'port_attached'}]\n"
+            "if presented:\n"
+            "    records.append({'t': 5000 + offsets[count], 'kind': 'video_presented'})\n"
+            "open(out, 'w').write(''.join(json.dumps(r) + '\\n' for r in records))\n"
+            f"sys.exit({status})\n", encoding="utf-8")
+        script.chmod(script.stat().st_mode | stat.S_IXUSR)
+
+    @staticmethod
+    def budgets(*modes):
+        return document(*[
+            entry(id=f"ttff-{mode}", metric="ttff", unit="ms", baseline=10, limit=100,
+                  source=f"first-frame:{mode}:clip.mp4") for mode in modes])
+
+    def test_the_first_run_is_cold_and_the_median_of_the_rest_is_warm(self):
+        self.fake_cli([40, 20, 90, 22, 21, 23])
+        values = budgets.collect_first_frame(self.budgets("cold", "warm"), self.build,
+                                             root=self.root, warm_runs=5)
+        self.assertEqual(values, {"ttff-cold": 40, "ttff-warm": 22})
+
+    def test_only_the_requested_modes_are_reported(self):
+        self.fake_cli([40, 20, 24])
+        values = budgets.collect_first_frame(self.budgets("warm"), self.build,
+                                             root=self.root, warm_runs=2)
+        self.assertEqual(values, {"ttff-warm": 22})
+
+    def test_a_sub_millisecond_start_rounds_up_to_one_millisecond(self):
+        self.fake_cli([0.1, 0.1])
+        values = budgets.collect_first_frame(self.budgets("cold"), self.build,
+                                             root=self.root, warm_runs=1)
+        self.assertEqual(values, {"ttff-cold": 1})
+
+    def test_a_run_without_a_presented_frame_is_an_error(self):
+        self.fake_cli([1, 1], presented=False)
+        with self.assertRaisesRegex(budgets.BudgetError, "no video_presented record"):
+            budgets.collect_first_frame(self.budgets("cold"), self.build, root=self.root,
+                                        warm_runs=1)
+
+    def test_a_failing_player_is_an_error(self):
+        self.fake_cli([1, 1], status=3)
+        with self.assertRaisesRegex(budgets.BudgetError, "lux-cli failed"):
+            budgets.collect_first_frame(self.budgets("cold"), self.build, root=self.root,
+                                        warm_runs=1)
+
+    def test_a_missing_player_is_an_error(self):
+        with self.assertRaisesRegex(budgets.BudgetError, "does not exist"):
+            budgets.collect_first_frame(self.budgets("cold"), self.build, root=self.root)
+
+    def test_a_document_without_first_frame_budgets_needs_no_player(self):
+        self.assertEqual(budgets.collect_first_frame(document(entry()), self.build), {})
+
+
+class CollectPlaybackProfilesTest(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        self.build = self.root / "build"
+        (self.build / "antumbra" / "apps" / "lux-cli").mkdir(parents=True)
+        self.fixtures = self.root / "fixtures"
+        self.fixtures.mkdir()
+        for profile in playback_profile.PROFILES:
+            (self.fixtures / playback_profile.fixture_name(profile)).write_bytes(b"x")
+        self.runs = []
+
+    def runner(self, executable, fixture):
+        self.runs.append((Path(executable), Path(fixture).name))
+        count = len(self.runs)
+        usage = type("Usage", (), {"ru_utime": 3.0 * count, "ru_stime": 1.0, "ru_maxrss": 1000})()
+        return {"elapsed": 20.0, "usage": usage,
+                "samples": [(10.0, 4096 * count), (15.0, 8192 * count)],
+                "stats": {"dropped_frames": str(count), "duration_seconds": "20.0"}}
+
+    @staticmethod
+    def budgets(*sources):
+        metrics = {"dropped-frames": "count", "cpu": "percent", "memory": "bytes",
+                   "peak-memory": "bytes"}
+        return document(*[
+            entry(id=f"{source.replace(':', '-')}", metric=source.split(":")[1],
+                  unit=metrics[source.split(":")[1]], baseline=1, limit=10,
+                  source=f"playback-profile:{source}") for source in sources])
+
+    def collect(self, *sources, runs=1):
+        (self.build / budgets.CLI_EXECUTABLE).write_text("", encoding="utf-8")
+        return budgets.collect_playback_profiles(
+            self.budgets(*sources), self.build, self.fixtures, runs, runner=self.runner)
+
+    def test_each_requested_measure_is_reported_for_its_profile(self):
+        values = self.collect("1080p60:cpu", "1080p60:dropped-frames", "2160p30:peak-memory")
+        self.assertEqual(values["1080p60-cpu"], 20)
+        self.assertEqual(values["1080p60-dropped-frames"], 3)
+        self.assertEqual(values["2160p30-peak-memory"], playback_profile.peak_resident_bytes(
+            type("Usage", (), {"ru_maxrss": 1000})()))
+        self.assertEqual([name for _, name in self.runs],
+                         ["profile-1080p60.mp4", "profile-2160p30.mp4"])
+
+    def test_the_median_of_the_runs_is_reported(self):
+        values = self.collect("1080p60:cpu", runs=3)
+        self.assertEqual(values, {"1080p60-cpu": 35})
+        self.assertEqual(len(self.runs), 3)
+
+    def test_a_missing_player_is_an_error(self):
+        with self.assertRaisesRegex(budgets.BudgetError, "does not exist"):
+            budgets.collect_playback_profiles(self.budgets("1080p60:cpu"), self.build,
+                                              self.fixtures, 1, runner=self.runner)
+
+    def test_a_profile_error_becomes_a_budget_error(self):
+        (self.build / budgets.CLI_EXECUTABLE).write_text("", encoding="utf-8")
+
+        def failing(executable, fixture):
+            raise playback_profile.ProfileError("lux-cli failed")
+
+        with self.assertRaisesRegex(budgets.BudgetError, "lux-cli failed"):
+            budgets.collect_playback_profiles(self.budgets("1080p60:cpu"), self.build,
+                                              self.fixtures, 1, runner=failing)
+
+    def test_a_document_without_profile_budgets_needs_no_player(self):
+        self.assertEqual(budgets.collect_playback_profiles(document(entry()), self.build), {})
+
+
+class CollectSeekLatencyTest(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        self.build = self.root / "build"
+        (self.build / "antumbra" / "apps" / "lux-cli").mkdir(parents=True)
+        self.fixtures = self.root / "fixtures"
+        self.fixtures.mkdir()
+        for profile in playback_profile.PROFILES:
+            (self.fixtures / playback_profile.fixture_name(profile)).write_bytes(b"x")
+        self.runs = []
+
+    def runner(self, executable, fixture, profile):
+        self.runs.append((Path(executable), Path(fixture).name, profile))
+        count = len(self.runs)
+        return {"seek_count": str(seek_latency.SEEK_COUNT),
+                "average_seek_latency_ms": str(10.4 * count),
+                "max_seek_latency_ms": str(20.6 * count)}
+
+    @staticmethod
+    def budgets(*sources):
+        return document(*[
+            entry(id=source.replace(":", "-"), metric="seek-latency", unit="ms", baseline=1,
+                  limit=10, source=f"seek-latency:{source}") for source in sources])
+
+    def collect(self, *sources, runs=1, runner=None):
+        (self.build / budgets.CLI_EXECUTABLE).write_text("", encoding="utf-8")
+        return budgets.collect_seek_latency(
+            self.budgets(*sources), self.build, self.fixtures, runs, runner=runner or self.runner)
+
+    def test_each_requested_statistic_is_rounded_for_its_profile(self):
+        values = self.collect("1080p60:average", "1080p60:max", "2160p30:average")
+        self.assertEqual(values, {"1080p60-average": 10, "1080p60-max": 21, "2160p30-average": 21})
+        self.assertEqual([name for _, name, _ in self.runs],
+                         ["profile-1080p60.mp4", "profile-2160p30.mp4"])
+        self.assertEqual([profile for _, _, profile in self.runs], ["1080p60", "2160p30"])
+
+    def test_the_median_of_the_runs_is_reported(self):
+        self.assertEqual(self.collect("1080p60:average", runs=3), {"1080p60-average": 21})
+        self.assertEqual(len(self.runs), 3)
+
+    def test_a_latency_below_a_millisecond_is_reported_as_one(self):
+        def instant(executable, fixture, profile):
+            return {"seek_count": str(seek_latency.SEEK_COUNT),
+                    "average_seek_latency_ms": "0.2", "max_seek_latency_ms": "0.4"}
+
+        self.assertEqual(self.collect("1080p60:average", runner=instant), {"1080p60-average": 1})
+
+    def test_a_missing_player_is_an_error(self):
+        with self.assertRaisesRegex(budgets.BudgetError, "does not exist"):
+            budgets.collect_seek_latency(self.budgets("1080p60:average"), self.build,
+                                         self.fixtures, 1, runner=self.runner)
+
+    def test_a_seek_error_becomes_a_budget_error(self):
+        def incomplete(executable, fixture, profile):
+            return {"seek_count": "3", "average_seek_latency_ms": "1", "max_seek_latency_ms": "1"}
+
+        with self.assertRaisesRegex(budgets.BudgetError, "3 seeks"):
+            self.collect("1080p60:average", runner=incomplete)
+
+    def test_a_document_without_seek_budgets_needs_no_player(self):
+        self.assertEqual(budgets.collect_seek_latency(document(entry()), self.build), {})
+
+
+class CollectRebufferTest(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        self.build = self.root / "build"
+        (self.build / "antumbra" / "apps" / "lux-cli").mkdir(parents=True)
+        self.fixtures = self.root / "fixtures"
+        self.fixtures.mkdir()
+        for profile in playback_profile.PROFILES:
+            (self.fixtures / playback_profile.fixture_name(profile)).write_bytes(b"x")
+        self.runs = []
+
+    def runner(self, executable, fixture, profile, link_percent):
+        self.runs.append((Path(executable), Path(fixture).name, profile, link_percent))
+        return {"average_stalled_time_percentage": str(10.4 * len(self.runs)),
+                "average_playback_stalled_count": "2", "duration_seconds": "20.000",
+                "timeupdate_last_seconds": "20.000"}
+
+    @staticmethod
+    def budgets(*sources):
+        return document(*[
+            entry(id=source.replace(":", "-"), metric="rebuffer-ratio", unit="permille", baseline=1,
+                  limit=10, source=f"rebuffer:{source}") for source in sources])
+
+    def collect(self, *sources, runs=1, runner=None):
+        (self.build / budgets.CLI_EXECUTABLE).write_text("", encoding="utf-8")
+        return budgets.collect_rebuffer(
+            self.budgets(*sources), self.build, self.fixtures, runs, runner=runner or self.runner)
+
+    def test_each_request_is_run_at_its_link_rate_and_reported_in_permille(self):
+        values = self.collect("1080p60:80", "1080p60:60", "2160p30:80")
+        self.assertEqual(values, {"1080p60-60": 104, "1080p60-80": 208, "2160p30-80": 312})
+        self.assertEqual([run[1:] for run in self.runs],
+                         [("profile-1080p60.mp4", "1080p60", 60), ("profile-1080p60.mp4", "1080p60", 80),
+                          ("profile-2160p30.mp4", "2160p30", 80)])
+
+    def test_the_median_of_the_runs_is_reported(self):
+        self.assertEqual(self.collect("1080p60:80", runs=3), {"1080p60-80": 208})
+        self.assertEqual(len(self.runs), 3)
+
+    def test_a_ratio_below_a_permille_is_reported_as_one(self):
+        def nearly_none(executable, fixture, profile, link_percent):
+            return {"average_stalled_time_percentage": "0.01", "average_playback_stalled_count": "1",
+                    "duration_seconds": "20.000", "timeupdate_last_seconds": "20.000"}
+
+        self.assertEqual(self.collect("1080p60:80", runner=nearly_none), {"1080p60-80": 1})
+
+    def test_a_missing_player_is_an_error(self):
+        with self.assertRaisesRegex(budgets.BudgetError, "does not exist"):
+            budgets.collect_rebuffer(self.budgets("1080p60:80"), self.build, self.fixtures, 1,
+                                     runner=self.runner)
+
+    def test_a_rebuffer_error_becomes_a_budget_error(self):
+        def unshaped(executable, fixture, profile, link_percent):
+            return {"average_stalled_time_percentage": "0", "average_playback_stalled_count": "0",
+                    "duration_seconds": "20.000", "timeupdate_last_seconds": "20.000"}
+
+        with self.assertRaisesRegex(budgets.BudgetError, "never stalled"):
+            self.collect("1080p60:80", runner=unshaped)
+
+    def test_a_document_without_rebuffer_budgets_needs_no_player(self):
+        self.assertEqual(budgets.collect_rebuffer(document(entry()), self.build), {})
 
 
 class CommandLineTest(unittest.TestCase):

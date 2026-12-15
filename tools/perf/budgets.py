@@ -10,6 +10,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools" / "conformance"))
 
+import playback_profile
+import rebuffer
+import seek_latency
 import yaml_subset
 
 DEFAULT_BUDGETS = ROOT / "perf" / "budgets.yaml"
@@ -42,7 +45,15 @@ SOURCE_KINDS = {
     "wasm-memory": 1,
     "js-heap": 1,
     "report": 1,
+    "first-frame": 2,
+    "playback-profile": 2,
+    "seek-latency": 2,
+    "rebuffer": 2,
 }
+START_MODES = ("cold", "warm")
+CLI_EXECUTABLE = "antumbra/apps/lux-cli/lux-cli"
+WARM_RUNS = 5
+PROFILE_RUNS = 3
 ARTIFACTS = ("wasm", "mjs")
 ENCODINGS = ("raw", "gzip", "brotli")
 NS_PER_UNIT = {"ns": 1.0, "us": 1e3, "ms": 1e6, "s": 1e9}
@@ -111,8 +122,9 @@ def check_measured(entry, label, root, problems):
         problems.append(f"{label}: source {source!r} is not one of "
                         f"{', '.join(sorted(SOURCE_KINDS))} with the right arguments")
     baseline = entry.get("baseline")
-    if not is_count(baseline) or baseline <= 0:
-        problems.append(f"{label}: baseline must be a positive integer")
+    lowest = 0 if entry.get("metric") == "dropped-frames" else 1
+    if not is_count(baseline) or baseline < lowest:
+        problems.append(f"{label}: baseline must be an integer of at least {lowest}")
     if not isinstance(entry.get("baselined"), str) or not DATE.fullmatch(entry["baselined"]):
         problems.append(f"{label}: baselined must be a quoted YYYY-MM-DD date")
     gate = entry.get("gate")
@@ -130,6 +142,41 @@ def check_measured(entry, label, root, problems):
             problems.append(f"{label}: enforced_by must name an existing file")
     elif "enforced_by" in entry:
         problems.append(f"{label}: only a ci gate names enforced_by")
+    if kind == "first-frame" and parts is not None:
+        if parts[0] not in START_MODES:
+            problems.append(f"{label}: first-frame takes cold or warm and a fixture path")
+        elif not (root / parts[1]).is_file():
+            problems.append(f"{label}: first-frame fixture {parts[1]!r} does not exist")
+        if gate != "device" or entry.get("unit") != "ms" or entry.get("metric") != "ttff":
+            problems.append(f"{label}: first-frame budgets are ttff budgets in ms on the device gate")
+    if kind == "playback-profile" and parts is not None:
+        profile, measure = parts
+        if profile not in playback_profile.PROFILES or measure not in playback_profile.MEASURES:
+            problems.append(f"{label}: playback-profile takes one of "
+                            f"{', '.join(playback_profile.PROFILES)} and one of "
+                            f"{', '.join(playback_profile.MEASURES)}")
+        elif (entry.get("metric") != measure or gate != "device"
+              or entry.get("unit") != playback_profile.MEASURES[measure]):
+            problems.append(f"{label}: a {measure} playback-profile budget is a {measure} budget "
+                            f"in {playback_profile.MEASURES[measure]} on the device gate")
+    if kind == "seek-latency" and parts is not None:
+        if parts[0] not in playback_profile.PROFILES or parts[1] not in seek_latency.STATISTICS:
+            problems.append(f"{label}: seek-latency takes one of "
+                            f"{', '.join(playback_profile.PROFILES)} and one of "
+                            f"{', '.join(seek_latency.STATISTICS)}")
+        if gate != "device" or entry.get("unit") != "ms" or entry.get("metric") != "seek-latency":
+            problems.append(f"{label}: seek-latency budgets are seek-latency budgets in ms on "
+                            f"the device gate")
+    if kind == "rebuffer" and parts is not None:
+        profile, percent = parts
+        if (profile not in playback_profile.PROFILES or not re.fullmatch("[0-9]+", percent)
+                or not rebuffer.MIN_LINK_PERCENT <= int(percent) <= rebuffer.MAX_LINK_PERCENT):
+            problems.append(f"{label}: rebuffer takes one of {', '.join(playback_profile.PROFILES)} "
+                            f"and a link rate of {rebuffer.MIN_LINK_PERCENT} to "
+                            f"{rebuffer.MAX_LINK_PERCENT} percent of the clip bitrate")
+        if gate != "device" or entry.get("unit") != "permille" or entry.get("metric") != "rebuffer-ratio":
+            problems.append(f"{label}: rebuffer budgets are rebuffer-ratio budgets in permille on "
+                            f"the device gate")
     if kind in ("wasm-size", "wasm-memory", "js-heap") and parts is not None:
         if kind == "wasm-size" and (parts[1] not in ARTIFACTS or parts[2] not in ENCODINGS):
             problems.append(f"{label}: wasm-size takes a variant, wasm or mjs, and raw, gzip or brotli")
@@ -306,6 +353,156 @@ def collect_file_sizes(document, build_dir):
     return values
 
 
+def first_frame_requests(document):
+    requests = {}
+    for entry in document["budgets"]:
+        if entry["status"] != "measured":
+            continue
+        kind, parts = split_source(entry["source"])
+        if kind == "first-frame":
+            requests.setdefault(parts[1], {})[parts[0]] = entry
+    return requests
+
+
+def time_to_first_frame_ns(evidence_path):
+    loadstart = None
+    for line in Path(evidence_path).read_text(encoding="utf-8").splitlines():
+        record = json.loads(line)
+        if loadstart is None:
+            if record.get("kind") == "media_event" and record.get("event") == "loadstart":
+                loadstart = record["t"]
+        elif record.get("kind") == "video_presented":
+            return record["t"] - loadstart
+    raise BudgetError(f"{evidence_path}: no video_presented record after loadstart")
+
+
+def run_first_frame(executable, fixture):
+    with tempfile.TemporaryDirectory() as scratch:
+        evidence = Path(scratch) / "evidence.jsonl"
+        result = subprocess.run(
+            [str(executable), "--headless", "--evidence", str(evidence), str(fixture)],
+            capture_output=True, text=True, check=False)
+        if result.returncode != 0:
+            raise BudgetError(f"lux-cli failed on {fixture}: {result.stderr.strip()[-400:]}")
+        return time_to_first_frame_ns(evidence)
+
+
+def to_milliseconds(nanoseconds):
+    return max(1, round(nanoseconds / 1e6))
+
+
+def collect_first_frame(document, build_dir, root=ROOT, warm_runs=WARM_RUNS):
+    values = {}
+    requests = first_frame_requests(document)
+    if not requests:
+        return values
+    executable = Path(build_dir) / CLI_EXECUTABLE
+    if not executable.is_file():
+        raise BudgetError(f"{executable} does not exist")
+    for fixture, wanted in sorted(requests.items()):
+        samples = [run_first_frame(executable, root / fixture) for _ in range(1 + warm_runs)]
+        if "cold" in wanted:
+            values[wanted["cold"]["id"]] = to_milliseconds(samples[0])
+        if "warm" in wanted:
+            values[wanted["warm"]["id"]] = to_milliseconds(statistics.median(samples[1:]))
+    return values
+
+
+def profile_requests(document):
+    requests = {}
+    for entry in document["budgets"]:
+        if entry["status"] != "measured":
+            continue
+        kind, parts = split_source(entry["source"])
+        if kind == "playback-profile":
+            requests.setdefault(parts[0], {})[parts[1]] = entry
+    return requests
+
+
+def collect_playback_profiles(document, build_dir, fixture_dir=None, runs=PROFILE_RUNS,
+                              ffmpeg=None, runner=playback_profile.run_player):
+    values = {}
+    requests = profile_requests(document)
+    if not requests:
+        return values
+    executable = Path(build_dir) / CLI_EXECUTABLE
+    if not executable.is_file():
+        raise BudgetError(f"{executable} does not exist")
+    directory = Path(fixture_dir) if fixture_dir else Path(build_dir) / "perf-fixtures"
+    try:
+        for profile, wanted in sorted(requests.items()):
+            fixture = playback_profile.generate_fixture(profile, directory, ffmpeg)
+            medians = playback_profile.measure(executable, fixture, runs, runner)
+            for measure, entry in wanted.items():
+                values[entry["id"]] = round(medians[measure])
+    except playback_profile.ProfileError as error:
+        raise BudgetError(str(error)) from error
+    return values
+
+
+def seek_requests(document):
+    requests = {}
+    for entry in document["budgets"]:
+        if entry["status"] != "measured":
+            continue
+        kind, parts = split_source(entry["source"])
+        if kind == "seek-latency":
+            requests.setdefault(parts[0], {})[parts[1]] = entry
+    return requests
+
+
+def collect_seek_latency(document, build_dir, fixture_dir=None, runs=PROFILE_RUNS,
+                         ffmpeg=None, runner=seek_latency.run_seeks):
+    values = {}
+    requests = seek_requests(document)
+    if not requests:
+        return values
+    executable = Path(build_dir) / CLI_EXECUTABLE
+    if not executable.is_file():
+        raise BudgetError(f"{executable} does not exist")
+    directory = Path(fixture_dir) if fixture_dir else Path(build_dir) / "perf-fixtures"
+    try:
+        for profile, wanted in sorted(requests.items()):
+            fixture = playback_profile.generate_fixture(profile, directory, ffmpeg)
+            medians = seek_latency.measure(executable, fixture, profile, runs, runner)
+            for statistic, entry in wanted.items():
+                values[entry["id"]] = max(1, round(medians[statistic]))
+    except (playback_profile.ProfileError, seek_latency.SeekError) as error:
+        raise BudgetError(str(error)) from error
+    return values
+
+
+def rebuffer_requests(document):
+    requests = []
+    for entry in document["budgets"]:
+        if entry["status"] != "measured":
+            continue
+        kind, parts = split_source(entry["source"])
+        if kind == "rebuffer":
+            requests.append((parts[0], int(parts[1]), entry))
+    return requests
+
+
+def collect_rebuffer(document, build_dir, fixture_dir=None, runs=PROFILE_RUNS,
+                     ffmpeg=None, runner=rebuffer.run_shaped):
+    values = {}
+    requests = rebuffer_requests(document)
+    if not requests:
+        return values
+    executable = Path(build_dir) / CLI_EXECUTABLE
+    if not executable.is_file():
+        raise BudgetError(f"{executable} does not exist")
+    directory = Path(fixture_dir) if fixture_dir else Path(build_dir) / "perf-fixtures"
+    try:
+        for profile, percent, entry in sorted(requests, key=lambda request: request[:2]):
+            fixture = playback_profile.generate_fixture(profile, directory, ffmpeg)
+            ratio = rebuffer.measure(executable, fixture, profile, percent, runs, runner)
+            values[entry["id"]] = max(1, round(ratio))
+    except (playback_profile.ProfileError, rebuffer.RebufferError) as error:
+        raise BudgetError(str(error)) from error
+    return values
+
+
 def read_values(path):
     document = json.loads(Path(path).read_text(encoding="utf-8"))
     values = document.get("values") if isinstance(document, dict) else None
@@ -355,6 +552,17 @@ def command_collect(arguments):
                                          arguments.min_time))
     if arguments.kind in ("sizes", "all"):
         values.update(collect_file_sizes(document, arguments.build_dir))
+    if arguments.kind in ("first-frame", "all"):
+        values.update(collect_first_frame(document, arguments.build_dir))
+    if arguments.kind in ("playback-profile", "all"):
+        values.update(collect_playback_profiles(document, arguments.build_dir,
+                                                arguments.fixture_dir, arguments.profile_runs))
+    if arguments.kind in ("seek-latency", "all"):
+        values.update(collect_seek_latency(document, arguments.build_dir,
+                                           arguments.fixture_dir, arguments.profile_runs))
+    if arguments.kind in ("rebuffer", "all"):
+        values.update(collect_rebuffer(document, arguments.build_dir,
+                                       arguments.fixture_dir, arguments.profile_runs))
     write_values(arguments.output, values)
     print(f"wrote {len(values)} measurements to {arguments.output}")
     return 0
@@ -381,11 +589,14 @@ def build_parser():
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("validate").set_defaults(handler=command_validate)
     collect = commands.add_parser("collect")
-    collect.add_argument("kind", choices=("benchmarks", "sizes", "all"))
+    collect.add_argument("kind", choices=("benchmarks", "sizes", "first-frame", "playback-profile", "seek-latency",
+                                         "rebuffer", "all"))
     collect.add_argument("--build-dir", required=True)
     collect.add_argument("--output", required=True)
     collect.add_argument("--repetitions", type=int, default=DEFAULT_REPETITIONS)
     collect.add_argument("--min-time", default=DEFAULT_MIN_TIME)
+    collect.add_argument("--fixture-dir")
+    collect.add_argument("--profile-runs", type=int, default=PROFILE_RUNS)
     collect.set_defaults(handler=command_collect)
     check = commands.add_parser("check")
     check.add_argument("--results", required=True)
