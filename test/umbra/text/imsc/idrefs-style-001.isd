@@ -1,7 +1,8 @@
 at 0.000000
 paragraph "bottom" h ltr
 align start
-origin 10.000000 10.000000
+origin 10.000000 90.000000
+block end
 inline-size 80.000000
 text bi- ffffff00 bg ff000000 size 5.333333 "Should be: background black, text: bold, italic, yellow color"
 at 10.000000

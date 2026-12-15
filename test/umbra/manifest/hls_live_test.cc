@@ -24,6 +24,7 @@
 #include "umbra/base/status.h"
 #include "umbra/base/task_runner.h"
 #include "umbra/base/test_support/test_task_environment.h"
+#include "umbra/manifest/hls_low_latency.h"
 #include "umbra/manifest/ids.h"
 #include "umbra/manifest/presentation.h"
 #include "umbra/manifest/segment.h"
@@ -72,6 +73,7 @@ class ManualTransport final : public penumbra::HttpTransport {
     penumbra::HttpResponseHead head;
     head.status = 200;
     head.final_url = final_url;
+    head.protocol = protocol;
     static_cast<void>(callbacks->OnResponse(std::move(head)));
     std::vector<std::uint8_t> bytes(body.begin(), body.end());
     static_cast<void>(callbacks->OnChunk(
@@ -97,6 +99,7 @@ class ManualTransport final : public penumbra::HttpTransport {
 
   std::vector<penumbra::HttpRequest> requests;
   std::vector<std::shared_ptr<bool>> cancellations;
+  penumbra::HttpProtocol protocol = penumbra::HttpProtocol::kUnknown;
 
  private:
   std::vector<std::shared_ptr<penumbra::HttpTransportCallbacks>> callbacks_;
@@ -1309,6 +1312,38 @@ TEST(HlsLowLatencyRefreshTest, BlockingReloadsReplacePollingWithoutWaiting) {
     EXPECT_TRUE(update.status.ok()) << update.status;
     EXPECT_EQ(update.playlist_uri, "https://cdn.example/live.m3u8");
   }
+  harness.Finish();
+}
+
+TEST(HlsLowLatencyRefreshTest, PublishesTheOpenSegmentAndTheProfileInputs) {
+  LowLatencyHarness harness;
+  harness.transport->protocol = penumbra::HttpProtocol::kHttp1_1;
+  harness.Respond(0, LowLatencyPlaylist(0, 4, 2, kLowLatencyControl));
+  harness.transport->protocol = penumbra::HttpProtocol::kHttp2;
+  harness.Respond(1, LowLatencyPlaylist(0, 4, 3, kLowLatencyControl));
+  ASSERT_EQ(harness.updates.size(), 2U);
+  const Presentation& first = *harness.updates[0].presentation;
+  ASSERT_TRUE(first.hls.has_value());
+  EXPECT_EQ(first.hls->playlist_protocol, penumbra::HttpProtocol::kHttp1_1);
+  EXPECT_EQ(first.hls->part_target_duration, Delta(1));
+  EXPECT_TRUE(first.hls->can_block_reload);
+  ASSERT_TRUE(first.live.has_value());
+  EXPECT_EQ(first.live->window_end, test_data::Seconds(16));
+  EXPECT_EQ(first.live->partial_window_end, test_data::Seconds(18));
+  const SegmentIndex* index =
+      first.periods[0]->FindTrack(TrackId("v1"))->segments.Index();
+  ASSERT_NE(index->OpenSegment(), nullptr);
+  EXPECT_EQ(index->OpenSegment()->segment.sequence_number, 4);
+  EXPECT_EQ(index->OpenSegment()->segment.hls_parts.size(), 2U);
+  const HlsLowLatencyDecision refused = DecideHlsLowLatency(first, true);
+  EXPECT_FALSE(refused.low_latency);
+  EXPECT_NE(refused.reason.find("HTTP/2 or HTTP/3"), std::string::npos)
+      << refused.reason;
+  const Presentation& second = *harness.updates[1].presentation;
+  EXPECT_EQ(second.hls->playlist_protocol, penumbra::HttpProtocol::kHttp2);
+  EXPECT_EQ(second.live->window_end, test_data::Seconds(16));
+  EXPECT_EQ(second.live->partial_window_end, test_data::Seconds(19));
+  EXPECT_NE(DecideHlsLowLatency(second, true).reason, refused.reason);
   harness.Finish();
 }
 
