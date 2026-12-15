@@ -1925,8 +1925,15 @@ TEST(HlsParserTest, IgnoresUnknownLowLatencyAttributesAndFlagValues) {
   ASSERT_EQ(segment.hls_parts.size(), 1U);
   EXPECT_FALSE(segment.hls_parts[0].independent);
   EXPECT_FALSE(segment.hls_parts[0].gap);
-  EXPECT_TRUE(parsed->hls->part_preload_hint.has_value());
-  EXPECT_EQ(parsed->hls->rendition_reports.size(), 1U);
+  ASSERT_TRUE(parsed->live.has_value());
+  EXPECT_EQ(parsed->live->part_hold_back,
+            penumbra::TimeDelta::FromMicroseconds(1'500'000));
+  EXPECT_EQ(parsed->hls->part_target_duration,
+            penumbra::TimeDelta::FromMicroseconds(500'000));
+  ASSERT_TRUE(parsed->hls->part_preload_hint.has_value());
+  EXPECT_EQ(parsed->hls->part_preload_hint->uri, "b.m4s");
+  ASSERT_EQ(parsed->hls->rendition_reports.size(), 1U);
+  EXPECT_EQ(parsed->hls->rendition_reports[0].uri, "r.m3u8");
 }
 
 TEST(HlsParserTest, ParsesLegacyProgrammeId) {
