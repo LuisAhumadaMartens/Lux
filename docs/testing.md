@@ -192,6 +192,8 @@ To collect JSON results, build a release configuration and pass Google Benchmark
 build/release/test/umbra/demux/demux_benchmark --benchmark_format=json --benchmark_out=demux.json
 ```
 
+`perf/budgets.yaml` lists the budgets that these runs are checked against; see [performance budgets](architecture/performance-budgets.md).
+
 Timings from a debug build are only useful for finding gross regressions. The shader that converts pixels on the GPU is measured by the Metal import benchmark on macOS; the colour benchmark covers only the work done on the CPU.
 
 ## Deterministic time

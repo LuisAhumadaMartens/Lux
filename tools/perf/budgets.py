@@ -1,0 +1,408 @@
+import argparse
+import json
+import re
+import statistics
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tools" / "conformance"))
+
+import yaml_subset
+
+DEFAULT_BUDGETS = ROOT / "perf" / "budgets.yaml"
+CODEOWNERS = ROOT / ".github" / "CODEOWNERS"
+WASM_SIZE_BUDGETS = ROOT / "tools" / "wasm" / "size-budgets.json"
+WASM_STARTUP_BUDGETS = ROOT / "tools" / "site" / "scripts" / "wasm-startup-report-budgets.json"
+
+SCHEMA = 1
+GATES = ("ci", "device", "report")
+STATUSES = ("measured", "pending")
+PLATFORMS = ("desktop", "web", "android", "google-tv", "ios", "tvos", "windows")
+UNITS = ("bytes", "ns", "ms", "count", "permille", "percent")
+METRICS = (
+    "ttff", "seek-latency", "rebuffer-ratio", "dropped-frames", "cpu", "gpu",
+    "memory", "peak-memory", "package-size", "startup", "microbenchmark")
+REQUIRED_METRICS = frozenset(METRICS)
+TOP_FIELDS = {"schema", "device_classes", "budgets"}
+COMMON_FIELDS = {
+    "id", "title", "platform", "device_class", "metric", "unit", "status", "owner",
+    "gate"}
+MEASURED_FIELDS = COMMON_FIELDS | {"source", "baseline", "baselined", "limit", "enforced_by"}
+PENDING_FIELDS = COMMON_FIELDS | {"reason"}
+ID = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
+OWNER = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?")
+DATE = re.compile(r"20[0-9]{2}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])")
+SOURCE_KINDS = {
+    "benchmark": 2,
+    "file-size": 1,
+    "wasm-size": 3,
+    "wasm-memory": 1,
+    "js-heap": 1,
+    "report": 1,
+}
+ARTIFACTS = ("wasm", "mjs")
+ENCODINGS = ("raw", "gzip", "brotli")
+NS_PER_UNIT = {"ns": 1.0, "us": 1e3, "ms": 1e6, "s": 1e9}
+DEFAULT_REPETITIONS = 5
+DEFAULT_MIN_TIME = "0.1s"
+
+
+class BudgetError(Exception):
+    pass
+
+
+def load_budgets(path):
+    try:
+        return yaml_subset.load(Path(path).read_text(encoding="utf-8"))
+    except (OSError, yaml_subset.YamlSubsetError) as error:
+        raise BudgetError(f"{path}: {error}") from error
+
+
+def is_count(value):
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def split_source(source):
+    kind, _, rest = source.partition(":")
+    if kind not in SOURCE_KINDS:
+        return kind, None
+    parts = rest.split(":", SOURCE_KINDS[kind] - 1) if rest else []
+    if len(parts) != SOURCE_KINDS[kind] or not all(parts):
+        return kind, None
+    return kind, parts
+
+
+def json_value(path, keys):
+    node = json.loads(Path(path).read_text(encoding="utf-8"))
+    for key in keys:
+        if not isinstance(node, dict) or key not in node:
+            return None
+        node = node[key]
+    return node
+
+
+def linked_limit(kind, parts, root):
+    if kind == "wasm-size":
+        variant, artifact, encoding = parts
+        return json_value(root / WASM_SIZE_BUDGETS.relative_to(ROOT), [variant, artifact, encoding])
+    section = "wasmHeapBudgets" if kind == "wasm-memory" else "jsHeapBudgets"
+    return json_value(root / WASM_STARTUP_BUDGETS.relative_to(ROOT), [section, parts[0]])
+
+
+def check_fields(entry, label, problems):
+    if entry["status"] == "measured":
+        required = COMMON_FIELDS | {"source", "baseline", "baselined"}
+        allowed = MEASURED_FIELDS
+    else:
+        required = allowed = PENDING_FIELDS
+    for field in sorted(required - set(entry)):
+        problems.append(f"{label}: missing field {field!r}")
+    for field in sorted(set(entry) - allowed):
+        problems.append(f"{label}: unexpected field {field!r} for status {entry['status']!r}")
+
+
+def check_measured(entry, label, root, problems):
+    source = entry.get("source")
+    kind, parts = split_source(source) if isinstance(source, str) else (None, None)
+    if parts is None:
+        problems.append(f"{label}: source {source!r} is not one of "
+                        f"{', '.join(sorted(SOURCE_KINDS))} with the right arguments")
+    baseline = entry.get("baseline")
+    if not is_count(baseline) or baseline <= 0:
+        problems.append(f"{label}: baseline must be a positive integer")
+    if not isinstance(entry.get("baselined"), str) or not DATE.fullmatch(entry["baselined"]):
+        problems.append(f"{label}: baselined must be a quoted YYYY-MM-DD date")
+    gate = entry.get("gate")
+    limit = entry.get("limit")
+    if gate in ("ci", "device"):
+        if not is_count(limit) or limit <= 0:
+            problems.append(f"{label}: gate {gate} needs a positive integer limit")
+        elif is_count(baseline) and limit < baseline:
+            problems.append(f"{label}: limit {limit} is below the baseline {baseline}")
+    elif "limit" in entry:
+        problems.append(f"{label}: a report gate has no limit")
+    if gate == "ci":
+        enforced_by = entry.get("enforced_by")
+        if not isinstance(enforced_by, str) or not (root / enforced_by).is_file():
+            problems.append(f"{label}: enforced_by must name an existing file")
+    elif "enforced_by" in entry:
+        problems.append(f"{label}: only a ci gate names enforced_by")
+    if kind in ("wasm-size", "wasm-memory", "js-heap") and parts is not None:
+        if kind == "wasm-size" and (parts[1] not in ARTIFACTS or parts[2] not in ENCODINGS):
+            problems.append(f"{label}: wasm-size takes a variant, wasm or mjs, and raw, gzip or brotli")
+        elif gate != "ci":
+            problems.append(f"{label}: {kind} budgets are enforced by CI")
+        else:
+            linked = linked_limit(kind, parts, root)
+            if linked != limit:
+                problems.append(f"{label}: limit {limit} differs from the checked-in budget {linked}")
+
+
+def check_pending(entry, label, problems):
+    reason = entry.get("reason")
+    if not isinstance(reason, str) or len(reason.strip()) < 20:
+        problems.append(f"{label}: a pending budget needs a reason of at least 20 characters")
+
+
+def validate(document, root=ROOT):
+    problems = []
+    if not isinstance(document, dict):
+        return ["the document must be a mapping"]
+    if document.get("schema") != SCHEMA:
+        problems.append(f"schema must be {SCHEMA}")
+    for field in sorted(set(document) - TOP_FIELDS):
+        problems.append(f"unexpected top-level field {field!r}")
+    classes = document.get("device_classes")
+    if not isinstance(classes, dict) or not classes:
+        problems.append("device_classes must be a non-empty mapping")
+        classes = {}
+    for name, description in classes.items():
+        if not ID.fullmatch(name) or not isinstance(description, str) or len(description) < 20:
+            problems.append(f"device class {name!r} needs a lowercase id and a description")
+    budgets = document.get("budgets")
+    if not isinstance(budgets, list) or not budgets:
+        problems.append("budgets must be a non-empty list")
+        return problems
+    owners = set(re.findall(r"@([A-Za-z0-9-]+)", (root / CODEOWNERS.relative_to(ROOT)).read_text(
+        encoding="utf-8"))) if (root / CODEOWNERS.relative_to(ROOT)).is_file() else None
+    seen = set()
+    used_classes = set()
+    metrics = set()
+    for index, entry in enumerate(budgets):
+        label = f"budgets[{index}]"
+        if not isinstance(entry, dict):
+            problems.append(f"{label}: must be a mapping")
+            continue
+        identifier = entry.get("id")
+        if isinstance(identifier, str) and ID.fullmatch(identifier):
+            label = identifier
+            if identifier in seen:
+                problems.append(f"{label}: duplicate id")
+            seen.add(identifier)
+        else:
+            problems.append(f"{label}: id must be lowercase words joined by hyphens")
+        if entry.get("status") not in STATUSES:
+            problems.append(f"{label}: status must be one of {', '.join(STATUSES)}")
+            continue
+        check_fields(entry, label, problems)
+        if not isinstance(entry.get("title"), str) or len(entry["title"]) < 10:
+            problems.append(f"{label}: title is missing or too short")
+        for field, allowed in (("platform", PLATFORMS), ("unit", UNITS), ("metric", METRICS),
+                               ("gate", GATES)):
+            if entry.get(field) not in allowed:
+                problems.append(f"{label}: {field} must be one of {', '.join(allowed)}")
+        if entry.get("device_class") not in classes:
+            problems.append(f"{label}: device_class {entry.get('device_class')!r} is not defined")
+        else:
+            used_classes.add(entry["device_class"])
+        owner = entry.get("owner")
+        if not isinstance(owner, str) or not OWNER.fullmatch(owner):
+            problems.append(f"{label}: owner must be a GitHub login")
+        elif owners is not None and owner not in owners:
+            problems.append(f"{label}: owner {owner!r} is not in .github/CODEOWNERS")
+        metrics.add(entry.get("metric"))
+        if entry["status"] == "measured":
+            check_measured(entry, label, root, problems)
+        else:
+            check_pending(entry, label, problems)
+    for name in sorted(set(classes) - used_classes):
+        problems.append(f"device class {name!r} is used by no budget")
+    for metric in sorted(REQUIRED_METRICS - metrics):
+        problems.append(f"no budget covers the metric {metric!r}")
+    return problems
+
+
+def gated(document, gates):
+    return [entry for entry in document["budgets"]
+            if entry["status"] == "measured" and entry["gate"] in gates and "limit" in entry]
+
+
+def compare(document, values, gates=("ci", "device"), allow_missing=False):
+    failures = []
+    for entry in gated(document, gates):
+        value = values.get(entry["id"])
+        if value is None:
+            if not allow_missing:
+                failures.append(f"{entry['id']}: no measurement")
+            continue
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or value < 0:
+            failures.append(f"{entry['id']}: invalid measurement {value!r}")
+        elif value > entry["limit"]:
+            failures.append(
+                f"{entry['id']}: {value:g} {entry['unit']} exceeds the limit {entry['limit']}"
+                f" (baseline {entry['baseline']})")
+    return failures
+
+
+def benchmark_requests(document):
+    requests = {}
+    for entry in document["budgets"]:
+        if entry["status"] != "measured":
+            continue
+        kind, parts = split_source(entry["source"])
+        if kind == "benchmark":
+            requests.setdefault(parts[0], {})[parts[1]] = entry
+    return requests
+
+
+def find_executable(build_dir, name):
+    matches = sorted(path for path in Path(build_dir).rglob(name)
+                     if path.is_file() and path.stat().st_mode & 0o111)
+    if not matches:
+        raise BudgetError(f"no executable {name!r} under {build_dir}")
+    return matches[0]
+
+
+def median_cpu_ns(document_json):
+    samples = {}
+    for run in document_json.get("benchmarks", []):
+        if run.get("run_type") != "iteration":
+            continue
+        unit = run.get("time_unit")
+        if unit not in NS_PER_UNIT:
+            raise BudgetError(f"{run.get('name')!r} reports in unknown unit {unit!r}")
+        samples.setdefault(run["name"], []).append(float(run["cpu_time"]) * NS_PER_UNIT[unit])
+    return {name: statistics.median(values) for name, values in samples.items()}
+
+
+def collect_benchmarks(document, build_dir, repetitions=DEFAULT_REPETITIONS,
+                       min_time=DEFAULT_MIN_TIME):
+    values = {}
+    for executable, wanted in sorted(benchmark_requests(document).items()):
+        pattern = "^(" + "|".join(re.escape(name) for name in sorted(wanted)) + ")$"
+        with tempfile.TemporaryDirectory() as scratch:
+            output = Path(scratch) / "result.json"
+            result = subprocess.run(
+                [str(find_executable(build_dir, executable)),
+                 f"--benchmark_filter={pattern}",
+                 f"--benchmark_repetitions={repetitions}",
+                 f"--benchmark_min_time={min_time}",
+                 f"--benchmark_out={output}", "--benchmark_out_format=json"],
+                capture_output=True, text=True, check=False)
+            if result.returncode != 0:
+                raise BudgetError(f"{executable} failed: {result.stderr.strip()[-400:]}")
+            medians = median_cpu_ns(json.loads(output.read_text(encoding="utf-8")))
+        for name, entry in wanted.items():
+            if name not in medians:
+                raise BudgetError(f"{executable} did not report {name!r}")
+            values[entry["id"]] = round(medians[name])
+    return values
+
+
+def collect_file_sizes(document, build_dir):
+    values = {}
+    for entry in document["budgets"]:
+        if entry["status"] != "measured":
+            continue
+        kind, parts = split_source(entry["source"])
+        if kind == "file-size":
+            path = Path(build_dir) / parts[0]
+            if not path.is_file():
+                raise BudgetError(f"{path} does not exist")
+            values[entry["id"]] = path.stat().st_size
+    return values
+
+
+def read_values(path):
+    document = json.loads(Path(path).read_text(encoding="utf-8"))
+    values = document.get("values") if isinstance(document, dict) else None
+    if not isinstance(values, dict):
+        raise BudgetError(f"{path}: expected an object with a 'values' mapping")
+    return values
+
+
+def write_values(path, values):
+    Path(path).write_text(json.dumps({"values": values}, indent=2, sort_keys=True) + "\n",
+                          encoding="utf-8")
+
+
+def summary(document):
+    counts = {}
+    for entry in document["budgets"]:
+        key = (entry["platform"], entry["status"])
+        counts[key] = counts.get(key, 0) + 1
+    lines = ["| Platform | Measured | Pending |", "|---|---:|---:|"]
+    for platform in PLATFORMS:
+        measured = counts.get((platform, "measured"), 0)
+        pending = counts.get((platform, "pending"), 0)
+        if measured or pending:
+            lines.append(f"| {platform} | {measured} | {pending} |")
+    return "\n".join(lines)
+
+
+def command_validate(arguments):
+    document = load_budgets(arguments.budgets)
+    problems = validate(document)
+    for problem in problems:
+        print(f"error: {problem}", file=sys.stderr)
+    if problems:
+        return 1
+    print(summary(document))
+    return 0
+
+
+def command_collect(arguments):
+    document = load_budgets(arguments.budgets)
+    problems = validate(document)
+    if problems:
+        raise BudgetError("; ".join(problems))
+    values = {}
+    if arguments.kind in ("benchmarks", "all"):
+        values.update(collect_benchmarks(document, arguments.build_dir, arguments.repetitions,
+                                         arguments.min_time))
+    if arguments.kind in ("sizes", "all"):
+        values.update(collect_file_sizes(document, arguments.build_dir))
+    write_values(arguments.output, values)
+    print(f"wrote {len(values)} measurements to {arguments.output}")
+    return 0
+
+
+def command_check(arguments):
+    document = load_budgets(arguments.budgets)
+    problems = validate(document)
+    if problems:
+        raise BudgetError("; ".join(problems))
+    gates = ("ci", "device") if arguments.gate == "all" else (arguments.gate,)
+    failures = compare(document, read_values(arguments.results), gates, arguments.allow_missing)
+    for failure in failures:
+        print(f"over budget: {failure}", file=sys.stderr)
+    if failures:
+        return 1
+    print(f"{len(gated(document, gates))} budgets within their limits")
+    return 0
+
+
+def build_parser():
+    parser = argparse.ArgumentParser(description="Validate, collect and check perf/budgets.yaml.")
+    parser.add_argument("--budgets", default=str(DEFAULT_BUDGETS))
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("validate").set_defaults(handler=command_validate)
+    collect = commands.add_parser("collect")
+    collect.add_argument("kind", choices=("benchmarks", "sizes", "all"))
+    collect.add_argument("--build-dir", required=True)
+    collect.add_argument("--output", required=True)
+    collect.add_argument("--repetitions", type=int, default=DEFAULT_REPETITIONS)
+    collect.add_argument("--min-time", default=DEFAULT_MIN_TIME)
+    collect.set_defaults(handler=command_collect)
+    check = commands.add_parser("check")
+    check.add_argument("--results", required=True)
+    check.add_argument("--gate", choices=("ci", "device", "all"), default="all")
+    check.add_argument("--allow-missing", action="store_true")
+    check.set_defaults(handler=command_check)
+    return parser
+
+
+def main(argv=None):
+    arguments = build_parser().parse_args(argv)
+    try:
+        return arguments.handler(arguments)
+    except (BudgetError, OSError, json.JSONDecodeError) as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

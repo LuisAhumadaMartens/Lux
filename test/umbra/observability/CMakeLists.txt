@@ -55,8 +55,14 @@ set_tests_properties(trace_enabled_benchmark PROPERTIES LABELS benchmark)
 
 add_test(NAME observability_overhead_report_unit
   COMMAND "${Python3_EXECUTABLE}" -m unittest discover
-    -s "${PROJECT_SOURCE_DIR}/tools/perf" -p "test_*.py")
+    -s "${PROJECT_SOURCE_DIR}/tools/perf" -p "test_observability_overhead.py")
 set_tests_properties(observability_overhead_report_unit PROPERTIES
+  LABELS unit)
+
+add_test(NAME perf_budgets_unit
+  COMMAND "${Python3_EXECUTABLE}" -m unittest discover
+    -s "${PROJECT_SOURCE_DIR}/tools/perf" -p "test_budgets.py")
+set_tests_properties(perf_budgets_unit PROPERTIES
   LABELS unit)
 
 add_custom_target(observability_overhead_report
