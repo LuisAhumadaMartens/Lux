@@ -129,6 +129,11 @@ base::ErrorDetail DetailForStatus(const absl::Status& status,
       {{"port_status", std::string(absl::StatusCodeToString(status.code()))}});
 }
 
+bool RefusesStart(const penumbra::PortError& error) {
+  return error.category == penumbra::PortErrorCategory::kPlatform &&
+         error.status.code() == absl::StatusCode::kPermissionDenied;
+}
+
 base::ErrorCode CodeForCategory(penumbra::PortErrorCategory category,
                                 absl::StatusCode status) {
   switch (category) {
@@ -765,12 +770,22 @@ void PlaybackStateMachine::PushCompletion(
 }
 
 void PlaybackStateMachine::NotifyAboutPlaying() {
-  std::vector<PlayCallback> promises = std::move(pending_plays_);
-  pending_plays_.clear();
   Fire(MediaEventType::kPlaying);
-  for (auto& promise : promises) {
-    PushCompletion(std::move(promise), PlayResultCode::kOk);
+  if (!AwaitingPortStart()) {
+    CompletePendingPlays(PlayResultCode::kOk, std::nullopt);
   }
+}
+
+bool PlaybackStateMachine::AwaitingPortStart() const {
+  return port_may_refuse_start_ && !port_start_confirmed_;
+}
+
+void PlaybackStateMachine::ConfirmPortStart() {
+  if (!AwaitingPortStart() || applied_rate_ <= 0.0) {
+    return;
+  }
+  port_start_confirmed_ = true;
+  CompletePendingPlays(PlayResultCode::kOk, std::nullopt);
 }
 
 void PlaybackStateMachine::CompletePendingPlays(
@@ -1087,6 +1102,8 @@ void PlaybackStateMachine::AbortAndReset() {
   playback_ended_ = false;
   port_state_ = PortState::kNone;
   applied_rate_ = 0.0;
+  port_may_refuse_start_ = false;
+  port_start_confirmed_ = false;
   position_ = penumbra::MediaTime::Zero();
   duration_ = penumbra::MediaTime::Unknown();
   live_.reset();
@@ -1178,7 +1195,7 @@ void PlaybackStateMachine::InternalPlay() {
     } else {
       NotifyAboutPlaying();
     }
-  } else if (ready_ >= ReadyState::kHaveFutureData) {
+  } else if (ready_ >= ReadyState::kHaveFutureData && !AwaitingPortStart()) {
     CompletePendingPlays(PlayResultCode::kOk, std::nullopt);
   }
   can_autoplay_ = false;
@@ -1194,17 +1211,17 @@ void PlaybackStateMachine::Pause() {
     return;
   }
   SetNoSourceForCurrentTask();
-  InternalPause();
+  InternalPause(PlayResultCode::kAbort);
 }
 
-void PlaybackStateMachine::InternalPause() {
+void PlaybackStateMachine::InternalPause(PlayResultCode pending_plays) {
   RefreshPosition();
   can_autoplay_ = false;
   if (!paused_) {
     paused_ = true;
     Fire(MediaEventType::kTimeUpdate);
     Fire(MediaEventType::kPause);
-    CompletePendingPlays(PlayResultCode::kAbort, std::nullopt);
+    CompletePendingPlays(pending_plays, std::nullopt);
   }
   SetLiveFollowing(false);
   SyncPortRateOrFail();
@@ -1780,6 +1797,9 @@ absl::Status PlaybackStateMachine::SyncPortRate() {
     return status;
   }
   applied_rate_ = desired;
+  if (desired <= 0.0) {
+    port_start_confirmed_ = false;
+  }
   return absl::OkStatus();
 }
 
@@ -1824,6 +1844,9 @@ absl::Status PlaybackStateMachine::CreatePort() {
   store_.ResetDeliveredConfigurations();
   port_dropped_frames_ = 0;
   applied_rate_ = 0.0;
+  const auto limits = factory_.GetLimits();
+  port_may_refuse_start_ = limits.ok() && limits->may_refuse_start;
+  port_start_confirmed_ = false;
   port_state_ = PortState::kNone;
   absl::Status status = player_->SetPlaybackRate(0.0);
   if (status.ok()) {
@@ -1953,6 +1976,8 @@ absl::Status PlaybackStateMachine::CreateUrlPort(penumbra::MediaTime start) {
   ticket_ = initial;
   port_dropped_frames_ = 0;
   applied_rate_ = 0.0;
+  port_may_refuse_start_ = false;
+  port_start_confirmed_ = false;
   port_state_ = PortState::kNone;
   absl::Status status = url_player_->SetVolume(EffectiveVolume());
   if (status.ok() && url_bounds_.has_value()) {
@@ -3289,9 +3314,11 @@ void PlaybackStateMachine::OnPortState(const penumbra::StateChanged& change) {
     case penumbra::PlayerState::kPresenting:
       port_state_ = PortState::kPresenting;
       rebuffering_ = false;
+      ConfirmPortStart();
       break;
     case penumbra::PlayerState::kEndOfStream:
       port_state_ = PortState::kEnded;
+      ConfirmPortStart();
       if (seeking_) {
         Reevaluate();
       }
@@ -3304,6 +3331,9 @@ void PlaybackStateMachine::OnPortState(const penumbra::StateChanged& change) {
 void PlaybackStateMachine::HandlePortFailure(const penumbra::PortError& error) {
   switch (error.recovery) {
     case penumbra::RecoveryHint::kTransient:
+      if (RefusesStart(error) && !shut_down_ && !paused_) {
+        InternalPause(PlayResultCode::kNotAllowed);
+      }
       return;
     case penumbra::RecoveryHint::kRecreate:
       if (Control() == nullptr || shut_down_ || error_.has_value()) {

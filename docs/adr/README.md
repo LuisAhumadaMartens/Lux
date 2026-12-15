@@ -69,5 +69,6 @@ Settled decisions. Open questions live in
 | [0061](0061-commit-one-output-mode-per-load-and-filter-every-rendition-against-it.md) | Commit one output mode per load and filter every rendition against it | Accepted |
 | [0062](0062-deliver-ll-hls-parts-as-chunks-of-their-parent-segment.md) | Deliver LL-HLS parts as chunks of their parent segment | Accepted |
 | [0063](0063-count-a-webcodecs-chunk-as-in-flight-until-its-frame-comes-out.md) | Count a WebCodecs chunk as in flight until its frame comes out | Accepted |
+| [0064](0064-hold-play-promises-until-a-port-that-can-refuse-to-start-presents.md) | Hold play promises until a port that can refuse to start presents | Accepted |
 
 New ADRs start from [0000-template.md](0000-template.md).

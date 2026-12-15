@@ -1997,6 +1997,92 @@ test("an MP3 file plays to the end on the WebCodecs path", { skip: skipChromium 
   }
 });
 
+function withholdActivationUntilPointerDown() {
+  let active = false;
+  addEventListener("pointerdown", (event) => {
+    active ||= event.isTrusted;
+  }, { capture: true });
+  Object.defineProperty(Navigator.prototype, "userActivation", {
+    configurable: true,
+    get: () => ({ hasBeenActive: active, isActive: active }),
+  });
+}
+
+function refuseElementPlayUntilPointerDown() {
+  let active = false;
+  addEventListener("pointerdown", (event) => {
+    active ||= event.isTrusted;
+  }, { capture: true });
+  const play = HTMLMediaElement.prototype.play;
+  HTMLMediaElement.prototype.play = function (...args) {
+    return active
+      ? play.apply(this, args)
+      : Promise.reject(new DOMException("play() needs a user gesture", "NotAllowedError"));
+  };
+}
+
+const playWithoutGesture = (page) => page.evaluate(async () => {
+  const { element, player } = globalThis.fixture;
+  const events = [];
+  for (const type of ["play", "pause"]) {
+    element.addEventListener(type, () => events.push(type));
+  }
+  const outcome = await player.play().then(() => "resolved", (error) => error.name);
+  await new Promise((resolve) => { setTimeout(resolve, 300); });
+  return {
+    outcome, events, paused: player.paused, time: player.currentTime, error: player.error?.message ?? null,
+  };
+});
+
+test("an audible play() without a user gesture rejects with NotAllowedError on the WebCodecs path and plays after a click", {
+  skip: skipChromium,
+}, async () => {
+  const { context, page, failures } = await openEngine(webCodecsSettings, "/vp8-vorbis.webm", tapDrawnFrames, {
+    preparePage: (prepared) => prepared.addInitScript(withholdActivationUntilPointerDown),
+  });
+  try {
+    await page.evaluate(trackOpenFrames);
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const refused = await playWithoutGesture(page);
+      assert.deepEqual(refused, {
+        outcome: "NotAllowedError", events: ["play", "pause"], paused: true, time: 0, error: null,
+      }, `attempt ${attempt}`);
+    }
+    await page.getByRole("button", { name: "Play", exact: true }).click();
+    await page.waitForFunction(() => globalThis.fixture.player.ended, undefined, { timeout: 30000 });
+    const state = await webCodecsState(page);
+    assert.ok(state.worklets >= 1, JSON.stringify(state));
+    assert.ok(state.drawn >= 10, JSON.stringify(state));
+    assert.ok(Math.abs(state.time - state.duration) < 0.1, JSON.stringify(state));
+    assert.deepEqual([state.error, state.errors], [null, []]);
+    assert.deepEqual(failures, []);
+  } finally {
+    await context.close();
+  }
+});
+
+test("a play() that the media element refuses rejects with NotAllowedError on the MSE path and plays after a click", {
+  skip: skipChromium,
+}, async () => {
+  const { context, page, failures } = await openEngine({}, "/av1.mp4", refuseElementPlayUntilPointerDown);
+  try {
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const refused = await playWithoutGesture(page);
+      assert.deepEqual(refused, {
+        outcome: "NotAllowedError", events: ["play", "pause"], paused: true, time: 0, error: null,
+      }, `attempt ${attempt}`);
+    }
+    await page.getByRole("button", { name: "Play", exact: true }).click();
+    await page.waitForFunction(() => globalThis.fixture.element.videoElement.currentTime > 0.3, undefined, { timeout: 30000 });
+    assert.equal(await fixture(page, "player.paused"), false);
+    assert.equal(await fixture(page, "player.error"), null);
+    assert.deepEqual(await fixture(page, "globalThis.fixture.errors"), []);
+    assert.deepEqual(failures, []);
+  } finally {
+    await context.close();
+  }
+});
+
 const untilInPage = `(predicate, label, timeout = 20000) => new Promise((resolve, reject) => {
   const started = performance.now();
   const poll = () => {

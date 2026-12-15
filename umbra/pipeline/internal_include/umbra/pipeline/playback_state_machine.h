@@ -284,7 +284,7 @@ class PlaybackStateMachine {
   void SelectResource(const SourceFactory& resolve_source);
   void SetNoSourceForCurrentTask();
   void InternalPlay();
-  void InternalPause();
+  void InternalPause(PlayResultCode pending_plays);
   absl::Status SeekInternal(penumbra::MediaTime position,
                             std::optional<double> requested_seconds,
                             SeekMode mode);
@@ -381,6 +381,8 @@ class PlaybackStateMachine {
   void OnMemoryPressure(penumbra::MemoryPressure pressure);
   void OnPortState(const penumbra::StateChanged& change);
   void HandlePortFailure(const penumbra::PortError& error);
+  [[nodiscard]] bool AwaitingPortStart() const;
+  void ConfirmPortStart();
   void FailFatal(base::ErrorDetail detail);
   TrackState* FindTrack(uint32_t track_id);
 
@@ -461,6 +463,8 @@ class PlaybackStateMachine {
   SampleDecryptor decryptor_;
   double default_rate_ = 1.0;
   double applied_rate_ = 0.0;
+  bool port_may_refuse_start_ = false;
+  bool port_start_confirmed_ = false;
   double volume_ = 1.0;
   bool muted_ = false;
   bool at_live_edge_ = false;

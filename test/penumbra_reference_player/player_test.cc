@@ -347,7 +347,8 @@ class SyntheticPort final : public Port,
   absl::StatusOr<PortLimits> GetLimits() const override {
     return PortLimits{.api_version = kApiVersion,
                       .max_players = 1,
-                      .truncation_guard = std::nullopt};
+                      .truncation_guard = std::nullopt,
+                      .may_refuse_start = false};
   }
   [[nodiscard]] BufferBudgets GetBufferBudgets() const override { return {}; }
   [[nodiscard]] absl::StatusOr<CaptionPreferences> GetCaptionPreferences()
