@@ -904,7 +904,11 @@ bool PlaybackStateMachine::SelectAudioTrack(std::string_view id) {
       RaiseUrlGap(std::move(*gap));
       return false;
     }
-    return url_player_->SelectAudioTrack(id).ok();
+    if (!url_player_->SelectAudioTrack(id).ok()) {
+      return false;
+    }
+    url_audio_choice_ = std::string(id);
+    return true;
   }
   if (source_ == nullptr) {
     return false;
@@ -930,7 +934,11 @@ bool PlaybackStateMachine::SelectTextTrack(std::string_view id) {
     RaiseUrlGap(std::move(*gap));
     return false;
   }
-  return url_player_->SelectTextTrack(id).ok();
+  if (!url_player_->SelectTextTrack(id).ok()) {
+    return false;
+  }
+  url_text_choice_ = std::string(id);
+  return true;
 }
 
 bool PlaybackStateMachine::SelectVideoTrack(std::string_view id) {
@@ -1020,6 +1028,8 @@ void PlaybackStateMachine::AbortAndReset() {
   TearDownPipeline();
   url_source_.reset();
   url_description_.reset();
+  url_audio_choice_.reset();
+  url_text_choice_.reset();
   url_rate_gap_.reset();
   output_conditions_.Reset();
   ReportOutputConditions();
@@ -1871,6 +1881,13 @@ absl::Status PlaybackStateMachine::CreateUrlPort(penumbra::MediaTime start) {
   config.display = display_settings_;
   config.allow_external_playback = url_source_->allow_external_playback;
   config.preserves_pitch = preserves_pitch_;
+  if (!config.preserves_pitch) {
+    if (auto gap = CheckUrlPlayerGap(UrlPlayerGap::kPreservesPitchOff,
+                                     url_source_->capabilities)) {
+      RaiseUrlGap(std::move(*gap));
+      config.preserves_pitch = true;
+    }
+  }
   config.playback_rate = 0.0;
   ++port_generation_;
   auto receiver =
@@ -1944,6 +1961,27 @@ void PlaybackStateMachine::OnUrlMediaChanged() {
   ApplyUrlDescription(*std::move(described));
 }
 
+void PlaybackStateMachine::RestoreUrlSelections() {
+  if (url_player_ == nullptr || !url_description_.has_value()) {
+    return;
+  }
+  const auto needs_restore = [](const std::optional<std::string>& choice,
+                                const std::vector<penumbra::UrlTrack>& tracks) {
+    return choice.has_value() &&
+           std::ranges::any_of(tracks, [&choice](const penumbra::UrlTrack& t) {
+             return t.id == *choice && !t.selected;
+           });
+  };
+  if (url_audio_choice_.has_value() &&
+      needs_restore(url_audio_choice_, url_description_->audio_tracks)) {
+    url_player_->SelectAudioTrack(*url_audio_choice_).IgnoreError();
+  }
+  if (url_text_choice_.has_value() &&
+      needs_restore(url_text_choice_, url_description_->text_tracks)) {
+    url_player_->SelectTextTrack(*url_text_choice_).IgnoreError();
+  }
+}
+
 void PlaybackStateMachine::ApplyUrlDescription(
     penumbra::UrlMediaDescription next) {
   const bool first = !opened_;
@@ -1951,6 +1989,7 @@ void PlaybackStateMachine::ApplyUrlDescription(
       std::move(url_description_);
   url_description_ = std::move(next);
   const penumbra::UrlMediaDescription& current = *url_description_;
+  RestoreUrlSelections();
   const penumbra::MediaTime previous_duration = duration_;
   duration_ = current.timeline.duration;
   if (current.timeline.seekable.has_value()) {
@@ -1983,15 +2022,17 @@ void PlaybackStateMachine::ApplyUrlDescription(
                                          .codec = {}});
   }
   events_.Wake();
-  const auto buffered_end = [](const penumbra::UrlMediaDescription& value) {
-    penumbra::MediaTime end = penumbra::MediaTime::Zero();
-    for (const penumbra::TimeRange& range : value.buffered) {
-      end = std::max(end, range.end);
-    }
-    return end;
+  const auto gained_coverage = [](const penumbra::UrlMediaDescription& before,
+                                  const penumbra::UrlMediaDescription& after) {
+    return std::ranges::any_of(
+        after.buffered, [&before](const penumbra::TimeRange& range) {
+          return std::ranges::none_of(
+              before.buffered, [&range](const penumbra::TimeRange& known) {
+                return known.start <= range.start && range.end <= known.end;
+              });
+        });
   };
-  if (!previous.has_value() ||
-      buffered_end(current) > buffered_end(*previous)) {
+  if (!previous.has_value() || gained_coverage(*previous, current)) {
     data_since_progress_ = true;
     data_since_stall_check_ = true;
   }

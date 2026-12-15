@@ -257,6 +257,7 @@ class PlaybackStateMachine {
   void ApplyUrlDescription(penumbra::UrlMediaDescription next);
   absl::Status IssueUrlSeek(penumbra::MediaTime position, SeekMode mode);
   void RebuildUrlPlayer();
+  void RestoreUrlSelections();
   void RaiseUrlGap(base::ErrorDetail detail);
   [[nodiscard]] double UrlAdjustedRate(double desired);
   [[nodiscard]] bool UrlAtLiveEdge() const;
@@ -399,6 +400,8 @@ class PlaybackStateMachine {
   penumbra::UrlPlayerProvider* url_provider_ = nullptr;
   std::optional<UrlSource> url_source_;
   std::optional<penumbra::UrlMediaDescription> url_description_;
+  std::optional<std::string> url_audio_choice_;
+  std::optional<std::string> url_text_choice_;
   std::optional<double> url_rate_gap_;
   std::shared_ptr<penumbra::CallbackDispatcher> dispatcher_;
   uint64_t port_generation_ = 0;

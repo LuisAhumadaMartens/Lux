@@ -748,6 +748,44 @@ TEST_F(UrlMachineTest, AutoplayStartsOnceThePlayerIsReady) {
   EXPECT_FALSE(machine_->IsPaused());
 }
 
+TEST_F(UrlMachineTest,
+       APitchOffRequestBeforeTheLoadKeepsThePitchWithoutTheFeature) {
+  auto declared = penumbra::test::FullFakeUrlPlayerCapabilities();
+  declared.features.pitch_control = false;
+  capabilities_ = declared;
+  port_.UrlPlayers().SetCapabilities(declared);
+  Create();
+  Do([this] { EXPECT_TRUE(machine_->SetPreservesPitch(false).ok()); });
+  LoadUrl();
+  ASSERT_NE(Fake(), nullptr);
+  EXPECT_FALSE(machine_->GetError().has_value());
+  EXPECT_TRUE(Fake()->Config().preserves_pitch);
+  EXPECT_EQ(Pull(), Names({"loadstart", "warning"}));
+  EXPECT_EQ(WarningContext("gap"), "preserves_pitch_off");
+}
+
+TEST_F(UrlMachineTest, ARecreatedPlayerRestoresTheChosenAudioAndTextTracks) {
+  ToPlaying();
+  Do([this] {
+    EXPECT_TRUE(machine_->SelectAudioTrack("es"));
+    EXPECT_TRUE(machine_->SelectTextTrack("cc"));
+  });
+  Advance();
+  Do([this] {
+    ASSERT_TRUE(
+        Fake()
+            ->ReportError({.status = absl::UnavailableError("lost"),
+                           .category = penumbra::PortErrorCategory::kNetwork,
+                           .recovery = penumbra::RecoveryHint::kRecreate})
+            .ok());
+  });
+  Advance();
+  EXPECT_EQ(port_.UrlPlayers().Created(), 2U);
+  EXPECT_EQ(SelectedAudio(), "es");
+  ASSERT_TRUE(machine_->GetUrlMediaDescription().has_value());
+  EXPECT_TRUE(machine_->GetUrlMediaDescription()->text_tracks[0].selected);
+}
+
 TEST_F(UrlMachineTest, APortWithoutAUrlPlayerFailsTheLoadVisibly) {
   penumbra::test::FakePort bare(control_);
   std::unique_ptr<PlaybackStateMachine> machine;
