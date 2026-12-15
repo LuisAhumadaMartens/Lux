@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <fstream>
 #include <functional>
+#include <initializer_list>
 #include <iterator>
 #include <memory>
 #include <optional>
@@ -450,7 +451,8 @@ Presentation LivePresentation() {
   auto index = ExplicitSegmentIndex::Create({.segments = std::move(segments),
                                              .first_sequence_number = 1,
                                              .init_sections = {},
-                                             .key_references = {}});
+                                             .key_references = {},
+                                             .open_segment = std::nullopt});
   auto track = std::make_shared<Track>();
   track->id = TrackId("track");
   track->bandwidth_bps = 1'000;
@@ -495,6 +497,75 @@ TEST(DashAvailabilityTest, StartUsesConfiguredDelayThenManifestDelay) {
   auto suggested = DashLiveStartPosition(presentation, kLocalNow);
   ASSERT_TRUE(suggested.ok());
   EXPECT_EQ(*suggested, penumbra::MediaTime::FromMicroseconds(8'000'000));
+}
+
+DashTrackExtension ResyncExtension(
+    std::initializer_list<std::pair<int32_t, int64_t>> points) {
+  DashTrackExtension extension;
+  for (const auto& [sap_type, interval_ms] : points) {
+    extension.resyncs.push_back(DashResync{
+        .sap_type = sap_type,
+        .interval = penumbra::TimeDelta::FromMilliseconds(interval_ms),
+        .marker = false});
+  }
+  return extension;
+}
+
+TEST(DashResyncPointTest, FindsTheLatestPointAtOrBeforeThePosition) {
+  const DashTrackExtension extension = ResyncExtension({{1, 500}});
+  const penumbra::MediaTime start = penumbra::MediaTime::FromSeconds(8);
+  EXPECT_EQ(DashResyncPoint(extension, start,
+                            penumbra::MediaTime::FromMilliseconds(9'250)),
+            penumbra::MediaTime::FromMilliseconds(9'000));
+  EXPECT_EQ(DashResyncPoint(extension, start,
+                            penumbra::MediaTime::FromMilliseconds(9'500)),
+            penumbra::MediaTime::FromMilliseconds(9'500));
+}
+
+TEST(DashResyncPointTest, HasNoPointBeforeTheFirstInterval) {
+  const DashTrackExtension extension = ResyncExtension({{1, 500}});
+  const penumbra::MediaTime start = penumbra::MediaTime::FromSeconds(8);
+  EXPECT_FALSE(DashResyncPoint(extension, start, start).has_value());
+  EXPECT_FALSE(DashResyncPoint(extension, start,
+                               penumbra::MediaTime::FromMilliseconds(8'499))
+                   .has_value());
+  EXPECT_FALSE(DashResyncPoint(extension, start,
+                               penumbra::MediaTime::FromMilliseconds(7'000))
+                   .has_value());
+}
+
+TEST(DashResyncPointTest, TakesTheLatestPointOfSeveralResyncElements) {
+  const DashTrackExtension extension = ResyncExtension({{1, 2'000}, {2, 500}});
+  const penumbra::MediaTime start = penumbra::MediaTime::Zero();
+  EXPECT_EQ(DashResyncPoint(extension, start,
+                            penumbra::MediaTime::FromMilliseconds(3'900)),
+            penumbra::MediaTime::FromMilliseconds(3'500));
+  EXPECT_EQ(DashResyncPoint(extension, start,
+                            penumbra::MediaTime::FromMilliseconds(4'100)),
+            penumbra::MediaTime::FromMilliseconds(4'000));
+}
+
+TEST(DashResyncPointTest, IgnoresPointsThatAreNotClosedRandomAccessPoints) {
+  const penumbra::MediaTime start = penumbra::MediaTime::Zero();
+  const penumbra::MediaTime position = penumbra::MediaTime::FromSeconds(3);
+  EXPECT_FALSE(DashResyncPoint(ResyncExtension({{0, 500}}), start, position)
+                   .has_value());
+  EXPECT_FALSE(DashResyncPoint(ResyncExtension({{3, 500}}), start, position)
+                   .has_value());
+  EXPECT_FALSE(
+      DashResyncPoint(ResyncExtension({{1, 0}}), start, position).has_value());
+  EXPECT_FALSE(
+      DashResyncPoint(DashTrackExtension{}, start, position).has_value());
+}
+
+TEST(DashResyncPointTest, IgnoresAnUnknownSegmentStartOrPosition) {
+  const DashTrackExtension extension = ResyncExtension({{1, 500}});
+  EXPECT_FALSE(DashResyncPoint(extension, penumbra::MediaTime::Unknown(),
+                               penumbra::MediaTime::FromSeconds(3))
+                   .has_value());
+  EXPECT_FALSE(DashResyncPoint(extension, penumbra::MediaTime::Zero(),
+                               penumbra::MediaTime::Infinite())
+                   .has_value());
 }
 
 TEST(DashAvailabilityTest, AvailabilityTimeOffsetMakesSegmentsAvailableEarly) {

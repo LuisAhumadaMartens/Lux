@@ -1964,6 +1964,7 @@ class HlsParser {
     }
     hls_.trailing_parts = std::move(pending_parts_);
     ExplicitSegmentIndexParameters parameters;
+    parameters.open_segment = OpenSegment();
     parameters.segments = std::move(segments_);
     parameters.first_sequence_number = media_sequence_ + hls_.skipped_segments;
     parameters.init_sections = std::move(init_sections_);
@@ -1980,6 +1981,30 @@ class HlsParser {
     }
     ConfigureMediaPresentation(**index);
     return absl::OkStatus();
+  }
+
+  [[nodiscard]] std::optional<HlsOpenSegment> OpenSegment() const {
+    if (end_list_ || vod_ ||
+        (hls_.trailing_parts.empty() && !hls_.part_preload_hint.has_value())) {
+      return std::nullopt;
+    }
+    HlsOpenSegment open;
+    open.segment.sequence_number = media_sequence_ + hls_.skipped_segments +
+                                   static_cast<std::int64_t>(segments_.size());
+    open.segment.start = penumbra::MediaTime::FromMicroseconds(cursor_us_);
+    std::int64_t duration_us = 0;
+    for (const HlsPart& part : hls_.trailing_parts) {
+      duration_us =
+          AdvanceMicroseconds(duration_us, part.duration.InMicroseconds());
+    }
+    open.segment.duration = penumbra::TimeDelta::FromMicroseconds(duration_us);
+    open.segment.discontinuity_sequence = current_discontinuity_;
+    open.segment.program_date_time = pending_program_date_time_;
+    open.segment.init_index = active_init_index_;
+    open.segment.key_index = active_key_index_;
+    open.segment.hls_parts = hls_.trailing_parts;
+    open.part_hint = hls_.part_preload_hint;
+    return open;
   }
 
   absl::Status BuildPeriods(const SegmentIndex& index) {
@@ -2022,6 +2047,10 @@ class HlsParser {
     }
     parameters.init_sections = index.InitSections();
     parameters.key_references = index.KeyReferences();
+    if (const HlsOpenSegment* open = index.OpenSegment();
+        open != nullptr && finish == index.size()) {
+      parameters.open_segment = *open;
+    }
     const auto sub_index = ExplicitSegmentIndex::Create(std::move(parameters));
     if (!sub_index.ok()) {
       return Failure(line_number_, "playlist", sub_index.status().message());
@@ -2055,6 +2084,9 @@ class HlsParser {
         index.empty() ? penumbra::MediaTime::Zero() : index.Start();
     live_.window_end =
         index.empty() ? penumbra::MediaTime::Zero() : index.End();
+    if (!index.empty() && index.OpenSegment() != nullptr) {
+      live_.partial_window_end = OpenSegmentEnd(index);
+    }
     if (target_duration_ > 0) {
       live_.target_segment_duration =
           penumbra::TimeDelta::FromSeconds(target_duration_);

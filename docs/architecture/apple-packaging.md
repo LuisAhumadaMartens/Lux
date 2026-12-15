@@ -18,8 +18,8 @@ cmake --workflow --preset apple-xcframework
 The result is `build/apple/Lux.xcframework`. Each framework slice contains the static Lux archive, the
 public C ABI header, a Clang module map and `PrivacyInfo.xcprivacy`. The archive includes the C ABI target and
 its static link dependencies as resolved by CMake, not unrelated archives from previous builds. The Apple
-playback port, Swift API, SwiftUI UI product and IMA provider are separate work items; this package exposes the
-experimental C ABI defined by [ADR-0038](../adr/0038-sdk-bindings-through-a-public-c-abi.md).
+playback port and IMA provider are separate work items; the SwiftUI control overlay is described in
+[SwiftUI renderer](swiftui-renderer.md). This package exposes the experimental C ABI defined by [ADR-0038](../adr/0038-sdk-bindings-through-a-public-c-abi.md).
 
 The slice configure presets are also available individually for local work: `apple-ios-arm64`,
 `apple-ios-simulator-arm64`, `apple-tvos-arm64` and `apple-tvos-simulator-arm64`. Set
@@ -50,7 +50,7 @@ job. Every included destination is checked again on its test runner; if the runt
 job fails rather than reporting a test that did not run. The SDK-major runtime is not necessarily the latest
 publicly released OS. Runtime availability and successful CI results must be checked before claiming coverage.
 
-Each available destination runs the existing `LuxConsumer` XCTest scheme and uploads its `.xcresult` and a
+Each available destination runs the package's `LuxConsumer-Package` XCTest scheme, which covers both the `LuxConsumer` and the `LuxPlayerUI` product and uploads its `.xcresult` and a
 JUnit XML conversion, including on test failure. `tools/apple/xcresult_junit.py` converts the test-results JSON
 from `xcresulttool`; the original bundle remains the authoritative diagnostic artefact. Conversion errors fail
 the job without preventing bundle upload. A local deliberately failing XCTest produced a failing test run and
