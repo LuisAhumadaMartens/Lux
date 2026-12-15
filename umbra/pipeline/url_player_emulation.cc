@@ -61,10 +61,13 @@ bool UrlPlayerHasFeature(const penumbra::UrlPlayerFeatures& features,
 }
 
 const UrlPlayerGapRow& UrlPlayerGapInfo(UrlPlayerGap gap) {
-  const auto found =
-      std::ranges::find(kUrlPlayerGaps, gap, &UrlPlayerGapRow::gap);
-  assert(found != kUrlPlayerGaps.end());
-  return *found;
+  for (const UrlPlayerGapRow& row : kUrlPlayerGaps) {
+    if (row.gap == gap) {
+      return row;
+    }
+  }
+  assert(false);
+  return kUrlPlayerGaps.front();
 }
 
 base::ErrorDetail UrlPlayerGapDetail(UrlPlayerGap gap) {
