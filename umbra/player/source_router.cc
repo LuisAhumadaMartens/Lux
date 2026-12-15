@@ -942,7 +942,13 @@ class RoutedSource final : public pipeline::SampleSource {
                            .imported_variables = {},
                            .strict = false,
                            .warning_sink = {}})
-              : manifest::ParseDashMpd(text, manifest_url, max_mpd_bytes_);
+              : manifest::ParseDashMpd(
+                    text, manifest_url,
+                    manifest::DashParseOptions{
+                        .max_bytes = max_mpd_bytes_,
+                        .low_latency =
+                            !load_settings_.has_value() ||
+                            load_settings_->Get(settings::kDashLlEnabled)});
       if (!presentation.ok()) {
         Fail(presentation.status());
         return;
