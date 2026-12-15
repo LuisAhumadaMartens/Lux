@@ -61,7 +61,7 @@ bool UrlPlayerHasFeature(const penumbra::UrlPlayerFeatures& features,
 }
 
 const UrlPlayerGapRow& UrlPlayerGapInfo(UrlPlayerGap gap) {
-  const auto* found =
+  const auto found =
       std::ranges::find(kUrlPlayerGaps, gap, &UrlPlayerGapRow::gap);
   assert(found != kUrlPlayerGaps.end());
   return *found;
