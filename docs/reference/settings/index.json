@@ -1178,6 +1178,11 @@
       "type": "duration",
       "url": "reference/settings/ui/#ui.spinner.delay_ms"
     },
+    "ui.tv.seek_step_ms": {
+      "default": 10000,
+      "type": "duration",
+      "url": "reference/settings/ui/#ui.tv.seek_step_ms"
+    },
     "video.hdr.mode": {
       "default": "auto",
       "type": "enum",

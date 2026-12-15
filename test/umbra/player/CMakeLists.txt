@@ -39,6 +39,7 @@ add_executable(umbra_player_unittests
   output_limits_statistics_player_test.cc
   player_evidence_test.cc
   player_test.cc
+  player_url_test.cc
   srt_parser_test.cc
   caption_conformance_test.cc
   source_router_capabilities_test.cc
