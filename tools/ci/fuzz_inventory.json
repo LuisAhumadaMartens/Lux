@@ -367,13 +367,15 @@
       ]
     },
     {
-      "name": "ClearKey init data, licences and CENC sample layouts",
+      "name": "ClearKey init data, licences, CENC sample layouts and HLS SAMPLE-AES",
       "sources": [
         "umbra/drm/clear_key.cc",
-        "umbra/drm/sample_decryption.cc"
+        "umbra/drm/sample_decryption.cc",
+        "umbra/drm/hls_sample_aes.cc"
       ],
       "targets": [
-        "clear_key_fuzzer"
+        "clear_key_fuzzer",
+        "hls_sample_aes_fuzzer"
       ]
     }
   ],
