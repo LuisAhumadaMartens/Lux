@@ -96,6 +96,20 @@ lux_target_options(penumbra_apple_now_playing)
 target_compile_options(penumbra_apple_now_playing PRIVATE
   "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")
 
+add_library(penumbra_apple_url_player STATIC
+  avplayer_error.cc
+  avplayer_url_player.mm)
+add_library(penumbra::apple_url_player ALIAS penumbra_apple_url_player)
+target_include_directories(penumbra_apple_url_player PUBLIC
+  "${CMAKE_CURRENT_SOURCE_DIR}/internal_include")
+target_link_libraries(penumbra_apple_url_player
+  PUBLIC penumbra::interface absl::status absl::statusor
+  PRIVATE absl::strings "-framework Foundation" "-framework AVFoundation"
+  "-framework CoreMedia" "-framework QuartzCore")
+lux_target_options(penumbra_apple_url_player)
+target_compile_options(penumbra_apple_url_player PRIVATE
+  "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")
+
 if(LUX_BUILD_TESTS)
   add_executable(penumbra_apple_http_test url_session_http_transport_test.mm)
   target_link_libraries(penumbra_apple_http_test PRIVATE
@@ -175,6 +189,24 @@ if(LUX_BUILD_TESTS)
     "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")
   gtest_discover_tests(penumbra_apple_now_playing_test
     TEST_PREFIX "penumbra_apple_now_playing_test."
+    DISCOVERY_TIMEOUT 60
+    PROPERTIES TIMEOUT 300)
+
+  add_executable(penumbra_apple_url_player_test
+    avplayer_error_test.cc
+    avplayer_url_player_test.mm)
+  target_compile_definitions(penumbra_apple_url_player_test PRIVATE
+    "LUX_HLS_FIXTURE_DIR=\"${PROJECT_SOURCE_DIR}/test/fixtures/web/hls_controls\"")
+  target_link_libraries(penumbra_apple_url_player_test PRIVATE
+    penumbra::apple_url_player penumbra::conformance_kit
+    penumbra::conformance_main lux_test::fake_port umbra::base_test_support
+    GTest::gtest Threads::Threads "-framework Foundation"
+    "-framework AVFoundation" "-framework CoreMedia")
+  lux_target_options(penumbra_apple_url_player_test)
+  target_compile_options(penumbra_apple_url_player_test PRIVATE
+    "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")
+  gtest_discover_tests(penumbra_apple_url_player_test
+    TEST_PREFIX "penumbra_apple_url_player_test."
     DISCOVERY_TIMEOUT 60
     PROPERTIES TIMEOUT 300)
 

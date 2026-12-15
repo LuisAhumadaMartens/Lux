@@ -226,8 +226,14 @@ int RunCConsumerBegin(void) {
       (UINT64_C(1) << LUX_STATISTIC_OVERLOAD_HEIGHT) |
       (UINT64_C(1) << LUX_STATISTIC_RENDITION_CAP_HEIGHT) |
       (UINT64_C(1) << LUX_STATISTIC_RENDITION_CAP_REASON);
+  const uint64_t path_bits =
+      (UINT64_C(1) << LUX_STATISTIC_PLAYBACK_PATH) |
+      (UINT64_C(1) << LUX_STATISTIC_PLAYBACK_PATH_REASON);
   if (statistics.struct_size != sizeof(lux_statistics) ||
-      (statistics.present_mask & limit_bits) != 0) {
+      (statistics.present_mask & limit_bits) != 0 ||
+      (statistics.present_mask & path_bits) != path_bits ||
+      statistics.playback_path != LUX_PLAYBACK_PATH_PIPELINE ||
+      statistics.playback_path_reason != LUX_PLAYBACK_PATH_REASON_DEFAULT) {
     return 1;
   }
   lux_statistics earlier = {
@@ -236,6 +242,14 @@ int RunCConsumerBegin(void) {
   if (lux_player_get_statistics(player_handle, &earlier) != LUX_STATUS_OK ||
       earlier.struct_size != offsetof(lux_statistics, display_width) ||
       earlier.rendition_cap_height != 77) {
+    return 1;
+  }
+  lux_statistics limits_only = {
+      .struct_size = (uint32_t)offsetof(lux_statistics, playback_path),
+      .playback_path = 55};
+  if (lux_player_get_statistics(player_handle, &limits_only) != LUX_STATUS_OK ||
+      limits_only.struct_size != offsetof(lux_statistics, playback_path) ||
+      limits_only.playback_path != 55) {
     return 1;
   }
   lux_statistics too_small = {

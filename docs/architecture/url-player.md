@@ -54,8 +54,20 @@ setting value keeps the name `avplayer` that ADR-0045 gave it; the code calls th
 
 `auto` never fails a load: when the URL player cannot serve the session it keeps the pipeline and says why. A
 requested URL player that cannot play the source fails the load visibly instead of falling back, because the caller
-asked for that path. The decision carries its reason so that the event and the statistics of
-[#366](https://github.com/LuisAhumadaMartens/lux/issues/366) can report both.
+asked for that path. The decision carries its reason, and the player reports both.
+
+### Reporting the decision
+
+`Player::Load` reports every decision as a `PlaybackPathDecided` metrics event and writes an info log record, "playback
+path selected", with the fields `path` (`pipeline` or `url_player`) and `reason`. The statistics model keeps the
+event, so `Player::Statistics(true)` returns `playback_path` and `playback_path_reason` in its unstable debug
+extension, and `lux_player_get_statistics` returns them as `playback_path` and `playback_path_reason` with presence
+bits 15 and 16. A metrics sink installed with `SetMetricsSink` receives the same event, so QoE pipelines can split their
+numbers by path.
+
+A load that has no decision clears both values: a player without a source, an empty source and a load that failed with
+`PlaybackPathUnavailable`. Each later load replaces the previous decision, so the values always describe the load in
+force.
 
 ## What the API does on the URL-player path
 
@@ -127,13 +139,61 @@ the machine creates, including a recreated one. The loaded range maps to `suspen
 page lists: `suspend` fires, and the network state becomes idle, when the loaded range covers the whole media or has
 not grown across two checks three seconds apart while the playhead is buffered, and loading resumes when the range grows again.
 
+## Implementation over AVPlayer
+
+`penumbra/apple` implements the contract with `AvPlayerUrlPlayerProvider` and `AvPlayerUrlPlayer`, a `UrlPlayer`
+over `AVPlayer` and `AVPlayerItem`. It declares HLS and these features: audio and text selection, a video ceiling
+(`preferredMaximumResolution` and `preferredPeakBitRate`), pitch control (`audioTimePitchAlgorithm`), fast seek
+(infinite seek tolerance) and the wall-clock anchor (`currentDate`). It does not declare external playback or
+interstitials, so `allowsExternalPlayback` stays off until [#365](https://github.com/LuisAhumadaMartens/lux/issues/365),
+and it allows two players, one more than a hand-off needs. The rate range is 0.5 to 2.
+
+The player reads `AVPlayer` by polling every 50 ms on a private serial queue instead of observing it. Every state change
+is then decided in one place, on one queue, whichever thread AVFoundation would notify, and the contract's ordering
+rules hold by construction. The host has to service the main run loop, because AVFoundation loads HLS through it and an item
+never becomes ready in a process that does not.
+
+| Contract rule | How the implementation meets it |
+|---------------|---------------------------------|
+| The first `MediaChanged` precedes `kReady` | The description is built once the item is ready to play and the audio and legible selection groups have loaded; only then does the player report it, and then `kReady` |
+| `kReady` means the platform can present | The item is likely to keep up or its buffer is full, and no seek is pending |
+| A positive rate takes effect at `kReady` | The player stays paused until `kReady` is reported, then sets the requested rate |
+| `kStarved` and recovery | The time control status waits and the item cannot keep up; recovery reports `kReady`, and `kPresenting` when the player plays again |
+| `kEndOfStream` once per generation | Playing at a positive rate, paused within 20 ms of the duration; a seek starts a new generation |
+| `Seek` resets the clock at once | The snapshot reports the seek target until the platform completes the seek |
+| A system pause is not a rate change | The player reports `kReady` and does not resume by itself |
+
+Failures map through `MapAvPlayerError`, which walks the error and its underlying errors from the innermost and uses
+the first it knows:
+
+| Error | Category | Canonical code |
+|-------|----------|----------------|
+| `NSURLErrorDomain` -1001 | `kNetwork` | `kDeadlineExceeded` |
+| `NSURLErrorDomain` -1008, -1100, -1101, and `CoreMediaErrorDomain` -12938 (HTTP 404) | `kNetwork` | `kNotFound` |
+| `NSURLErrorDomain` -1013 | `kNetwork` | `kUnauthenticated` |
+| `NSURLErrorDomain` -1014, -1102, `CoreMediaErrorDomain` -12660 (HTTP 403), `AVFoundationErrorDomain` -11835, -11836 | `kNetwork` | `kPermissionDenied` |
+| other `NSURLErrorDomain` codes | `kNetwork` | `kUnavailable` |
+| `AVFoundationErrorDomain` -11828, -11822 | `kSource` | `kUnimplemented` |
+| `AVFoundationErrorDomain` -11821, -11829 | `kSource` | `kDataLoss` |
+| any other error | `kSource` | an invalid argument, or unknown when no domain is known |
+
+A failure before the player first reported `kReady` is `kFatal`. A network failure after that asks for `kRecreate`,
+so Umbra starts a new URL player at the playhead.
+
+`AvPlayerUrlPlayer::VideoLayer` returns the `AVPlayerLayer` that `SetBounds` positions and hides. Attaching it to a
+view or layer tree belongs to the port that owns the surface. The `UrlPlayerConformance` suite runs against it on macOS
+with a loopback HTTP server that serves the `hls_controls` fixture. The simulator and device runs the issue asks for
+need the Apple port and stay open.
+
+## What remains
+
 Two parts remain on [#364](https://github.com/LuisAhumadaMartens/lux/issues/364):
 
 1. **Player surface.** The public `Player` does not yet list the in-stream text tracks of the description in its
    text track list (their modes would have to drive `SelectTextTrack`), and no public call carries bounds to
    `SetBounds`; that call is a public API decision.
-2. **Apple implementation.** `penumbra/apple` implements `UrlPlayer` with `AVPlayer` and passes
-   `UrlPlayerConformance` on a simulator and a device. It needs the Apple port of #204 and #205.
+2. **Apple port.** The Apple port of #204 and #205 has to create this provider, host the video layer and run
+   `UrlPlayerConformance` on a simulator and a device.
 
 AirPlay video hand-off ([#365](https://github.com/LuisAhumadaMartens/lux/issues/365)) then supplies the
 external-playback need and moves a session between the paths with `UrlPlayerConfig::start_position`.

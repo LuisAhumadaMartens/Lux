@@ -30,6 +30,36 @@ A decoder overload during this load.
 \var umbra::player::RenditionCapReason::kSetting
 The `abr.max_height` setting of the load.
 
+\enum umbra::player::PlaybackPathKind
+The playback path that a load took, as decided by `playback.path` and the rules of ADR-0045.
+
+\var umbra::player::PlaybackPathKind::kPipeline
+The sample-buffer pipeline: Lux fetches, demuxes and decodes, and the port renders.
+
+\var umbra::player::PlaybackPathKind::kUrlPlayer
+The platform URL player, which fetches and decodes the URL itself.
+
+\enum umbra::player::PlaybackPathReason
+Why a load took its playback path.
+
+\var umbra::player::PlaybackPathReason::kDefault
+`playback.path` is `auto` and nothing required the URL player.
+
+\var umbra::player::PlaybackPathReason::kRequested
+`playback.path` named the path.
+
+\var umbra::player::PlaybackPathReason::kExternalPlayback
+The load needed external playback, which only the URL player offers.
+
+\var umbra::player::PlaybackPathReason::kInterstitials
+The load needed HLS interstitials, which only the URL player offers.
+
+\var umbra::player::PlaybackPathReason::kNoUrlPlayer
+The port declares no URL player, so the pipeline took the load.
+
+\var umbra::player::PlaybackPathReason::kUnsupportedSource
+The URL player cannot play the source type, so the pipeline took the load.
+
 \struct umbra::player::UnstableDebugStatistics
 Explicitly unstable diagnostics returned only when the owning Player caller opts in through Statistics(true).
 
@@ -62,6 +92,12 @@ The lower bound of the live latency band in milliseconds that the catch-up contr
 
 \var umbra::player::UnstableDebugStatistics::live_max_latency_ms
 The upper bound of the live latency band in milliseconds. Absent with `live_target_latency_ms`; unstable diagnostic value.
+
+\var umbra::player::UnstableDebugStatistics::playback_path
+The path that the last load took. Absent before the first load of a source, when the load failed because the requested path was unavailable, and after the source is cleared; unstable diagnostic value.
+
+\var umbra::player::UnstableDebugStatistics::playback_path_reason
+Why the last load took `playback_path`. Absent with `playback_path`; unstable diagnostic value.
 
 \var umbra::player::StatisticsSnapshot::unstable_debug
 Absent unless a caller explicitly requests the unstable debug extension.
