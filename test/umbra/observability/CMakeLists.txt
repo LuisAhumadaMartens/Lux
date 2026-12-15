@@ -65,6 +65,12 @@ add_test(NAME perf_budgets_unit
 set_tests_properties(perf_budgets_unit PROPERTIES
   LABELS unit)
 
+add_test(NAME perf_playback_profile_unit
+  COMMAND "${Python3_EXECUTABLE}" -m unittest discover
+    -s "${PROJECT_SOURCE_DIR}/tools/perf" -p "test_playback_profile.py")
+set_tests_properties(perf_playback_profile_unit PROPERTIES
+  LABELS unit)
+
 add_custom_target(observability_overhead_report
   COMMAND "${Python3_EXECUTABLE}"
     "${PROJECT_SOURCE_DIR}/tools/perf/observability_overhead.py"
