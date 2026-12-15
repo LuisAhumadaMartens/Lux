@@ -6,8 +6,8 @@ checkout and link it into a Swift package through a local-path binary target.
 
 This guide takes you from a checkout to a Swift package that creates a player and observes its events. It is honest
 about the state of the platform: the packaging, the C ABI wrapper and the event stream work today, but the Apple
-playback port and the SwiftUI player view are separate work items, so a player built this way does not yet render
-video. [Apple binary packaging](../architecture/apple-packaging.md) tracks what ships.
+playback port is a separate work item, so a player built this way does not yet render video. The SwiftUI control
+overlay exists; see [SwiftUI renderer](../architecture/swiftui-renderer.md). [Apple binary packaging](../architecture/apple-packaging.md) tracks what ships.
 
 ## Prerequisites
 
@@ -103,14 +103,14 @@ names the catalogue code, such as `LUX-1006`. Look that code up in the [error ca
 
 ## Run the tests on a simulator
 
-The consumer's XCTest scheme runs on the iPhone, iPad and Apple TV simulators that
+The package's `LuxConsumer-Package` XCTest scheme runs on the iPhone, iPad and Apple TV simulators that
 `tools/apple/simulator-matrix.json` lists. The path-filtered Apple workflow builds the XCFramework once, shares it
 between the simulator jobs and uploads each `.xcresult` bundle. Simulators cannot validate hardware decode, Picture
 in Picture, AirPlay or FairPlay; those need devices.
 
 ## What is not here yet
 
-- The Apple playback port and the SwiftUI player view that renders the headless UI state machine.
+- The Apple playback port and the SwiftUI video host. The control overlay is in the `LuxPlayerUI` product.
 - Typed settings structs generated from the schema; the wrapper takes string values today.
 - A Homebrew-style one-line install. Packages arrive with 1.0.0.
 
