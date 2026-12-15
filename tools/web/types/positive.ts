@@ -1,9 +1,13 @@
 import type {
+  LuxAudioTrack,
   LuxEventData,
   LuxPlayer,
   LuxPlayerEventMap,
   LuxSettingKey,
-  LuxSettingValues
+  LuxSettingValues,
+  LuxStyledCue,
+  LuxTextTrack,
+  LuxVideoTrack
 } from "../../../web/lux.d.ts";
 import { SettingsModel, renderSettingsPanel } from "../../../web/settings_panel.mjs";
 import type { LuxSettingDescriptor } from "../../../web/settings_panel.mjs";
@@ -13,6 +17,8 @@ import { formatMessage, uiString } from "../../../web/ui_format.mjs";
 import { LuxUi, LuxUiEffect, LuxUiIntent, LuxUiSection, LuxUiSlot } from "../../../web/lux_ui.mjs";
 import type { LuxUiEffectDetail, LuxUiFrame, LuxUiModesSection, LuxUiSectionName } from "../../../web/lux_ui.mjs";
 import { LuxCaptions } from "../../../web/lux_captions.mjs";
+import { IMA_DAI_SDK_URL, LuxImaDaiError, LuxImaDaiStream, loadImaDaiSdk } from "../../../web/lux_ima_dai.mjs";
+import type { LuxImaDaiCuePoint, LuxImaDaiLoadedStream, LuxImaDaiSeekPlan } from "../../../web/lux_ima_dai.mjs";
 import type { LuxCaptionCue, LuxCaptionDocument, LuxCaptionFrame } from "../../../web/lux_captions.mjs";
 import { CaptionLayer } from "../../../web/caption_layer.mjs";
 import { CaptionMirror } from "../../../web/caption_mirror.mjs";
@@ -36,6 +42,44 @@ player.addEventListener("timeupdate", (event) => {
 player.addEventListener("error", { handleEvent(event) { void event.detail.error; } });
 player.addEventListener("ended", () => undefined, { once: true });
 player.removeEventListener("ended", () => undefined);
+
+player.addEventListener("audiotrackadd", (event) => {
+  const trackId: string | undefined = event.detail.trackId;
+  void trackId;
+});
+player.addEventListener("texttrackschange", (event) => { void event.detail.sequence; });
+const audioTracks: readonly LuxAudioTrack[] = player.audioTracks;
+const videoTracks: readonly LuxVideoTrack[] = player.getVideoTracks();
+const firstAudioKind: 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | undefined = audioTracks[0]?.kind;
+const firstBitrate: number | undefined = videoTracks[0]?.bitrateBps;
+void firstAudioKind;
+void firstBitrate;
+const audioSelected: boolean = player.selectAudioTrack("audio-en");
+const videoSelected: boolean = player.selectVideoTrack("video-high");
+const selectionCleared: boolean = player.clearVideoTrackSelection();
+void audioSelected;
+void videoSelected;
+void selectionCleared;
+
+declare const textTrack: LuxTextTrack;
+const assignedCueId: bigint | null = textTrack.addCue({ startTime: 0, endTime: 1, runs: [{ text: "Hello", bold: true }] });
+const chosenCueId: bigint | null = textTrack.addCue({ id: 7n, startTime: 0, endTime: 1, alignment: "start", lineAuto: false });
+const storedCues: readonly LuxStyledCue[] = textTrack.cues;
+for (const cue of textTrack.getCues()) {
+  const copied: bigint | null = textTrack.addCue(cue);
+  const firstClass: string | undefined = cue.runs[0]?.classes[0];
+  void copied;
+  void firstClass;
+}
+const bitmapCueId: bigint | null = textTrack.addBitmapCue({
+  startTime: 0, endTime: 1, rgba: new Uint8ClampedArray(4), width: 1, height: 1, hasRegion: true, regionXPercent: 10
+});
+if (assignedCueId !== null) {
+  textTrack.removeCue(assignedCueId);
+}
+void chosenCueId;
+void storedCues;
+void bitmapCueId;
 
 player.setSetting("abr.max_height", 720);
 player.setSetting("abr.cap_to_viewport", false);
@@ -157,3 +201,20 @@ void mirrorRunning;
 captionMirror.stop();
 captionMirror.dispose();
 captions.release();
+
+const imaApi: unknown = await loadImaDaiSdk({ timeoutMs: 3000 });
+const daiVideo = document.createElement("video");
+const dai: LuxImaDaiStream = new LuxImaDaiStream({ api: imaApi, videoElement: daiVideo, playSkippedBreaks: "all" });
+const daiStream: LuxImaDaiLoadedStream = await dai.requestStream({ kind: "vod", contentSourceId: "2548831", videoId: "tears-of-steel" });
+void daiStream.url;
+dai.addEventListener("error", (event) => {
+  const stage: string = event.error.stage;
+  void stage;
+});
+const daiPlan: LuxImaDaiSeekPlan = dai.seek(10, 300);
+void daiPlan.resumeAt;
+const daiCues: LuxImaDaiCuePoint[] = dai.cuePoints;
+void daiCues;
+dai.destroy();
+void (IMA_DAI_SDK_URL satisfies string);
+void (LuxImaDaiError.prototype instanceof Error);

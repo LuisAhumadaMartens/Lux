@@ -1,4 +1,4 @@
-add_library(umbra_c_api STATIC c_api.cc)
+add_library(umbra_c_api STATIC c_api.cc text_cue_c_api.cc)
 add_library(umbra::c_api ALIAS umbra_c_api)
 set_target_properties(umbra_c_api PROPERTIES EXPORT_NAME "umbra::c_api")
 target_include_directories(umbra_c_api PUBLIC

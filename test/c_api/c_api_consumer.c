@@ -7,6 +7,11 @@
 
 _Static_assert(LUX_ERROR_NETWORK_TIMEOUT == 1001U, "C catalogue code");
 _Static_assert(LUX_ERROR_PLAYER_INTERNAL == 8003U, "C catalogue code");
+_Static_assert(sizeof(lux_audio_track) == 24U, "C audio track layout");
+_Static_assert(sizeof(lux_video_track) == 40U, "C video track layout");
+_Static_assert(sizeof(lux_styled_run) == 56U, "C styled run layout");
+_Static_assert(sizeof(lux_styled_cue) == 112U, "C styled cue layout");
+_Static_assert(sizeof(lux_bitmap_cue) == 72U, "C bitmap cue layout");
 
 static uint32_t notification_count;
 static lux_handle player_handle;
@@ -106,6 +111,78 @@ int RunCConsumerBegin(void) {
           LUX_STATUS_OK ||
       lux_text_track_get_mode(track_handle, &track_mode) != LUX_STATUS_OK ||
       track_mode != LUX_TEXT_TRACK_SHOWING) {
+    return 1;
+  }
+  const uint8_t cue_data[] = {'c', 'e', 'n', 't', 'e', 'r', 'a', 'u', 't',
+                              'o', 's', 't', 'a', 'r', 't', 'H', 'i'};
+  lux_styled_run cue_run = {0};
+  cue_run.foreground_argb = 0xFFFFFFFFU;
+  cue_run.text_size = 2;
+  lux_styled_cue cue = {0};
+  cue.struct_size = sizeof(cue);
+  cue.flags = LUX_STYLED_CUE_SNAP_TO_LINES | LUX_STYLED_CUE_LINE_AUTO |
+              LUX_STYLED_CUE_ASSIGN_ID;
+  cue.end_time = 2.0;
+  cue.position = 50.0;
+  cue.size = 100.0;
+  cue.run_struct_size = sizeof(cue_run);
+  cue.run_count = 1;
+  cue.alignment_size = 6;
+  cue.position_alignment_size = 4;
+  cue.line_alignment_size = 5;
+  uint64_t cue_id = 0;
+  uint8_t cue_added = 0;
+  size_t cue_count = 0;
+  if (lux_text_track_add_cue(track_handle, &cue, &cue_run, cue_data,
+                             sizeof(cue_data), &cue_id,
+                             &cue_added) != LUX_STATUS_OK ||
+      cue_added != 1 || cue_id != 1 ||
+      lux_text_track_cue_count(track_handle, &cue_count) != LUX_STATUS_OK ||
+      cue_count != 1) {
+    return 1;
+  }
+  lux_styled_cue stored_cue = {0};
+  stored_cue.struct_size = sizeof(stored_cue);
+  stored_cue.run_struct_size = sizeof(lux_styled_run);
+  lux_styled_run stored_run = {0};
+  uint8_t stored_data[sizeof(cue_data)] = {0};
+  size_t stored_runs = 1;
+  size_t stored_size = sizeof(stored_data);
+  if (lux_text_track_cue_at(track_handle, 0, &stored_cue, &stored_run,
+                            &stored_runs, stored_data,
+                            &stored_size) != LUX_STATUS_OK ||
+      stored_cue.id != 1 || stored_runs != 1 ||
+      stored_size != sizeof(cue_data) || stored_run.text_size != 2 ||
+      stored_data[15] != 'H' ||
+      lux_text_track_remove_cue(track_handle, cue_id) != LUX_STATUS_OK ||
+      lux_text_track_cue_count(track_handle, &cue_count) != LUX_STATUS_OK ||
+      cue_count != 0) {
+    return 1;
+  }
+  const uint8_t pixel[4] = {255, 0, 0, 255};
+  lux_bitmap_cue bitmap = {0};
+  bitmap.struct_size = sizeof(bitmap);
+  bitmap.id = 5;
+  bitmap.end_time = 1.0;
+  bitmap.width = 1;
+  bitmap.height = 1;
+  size_t media_track_count = 1;
+  uint8_t track_result = 1;
+  if (lux_text_track_add_bitmap_cue(track_handle, &bitmap, pixel, sizeof(pixel),
+                                    &cue_id, &cue_added) != LUX_STATUS_OK ||
+      cue_added != 1 || cue_id != 5 ||
+      lux_player_audio_track_count(player_handle, &media_track_count) !=
+          LUX_STATUS_OK ||
+      media_track_count != 0 ||
+      lux_player_video_track_count(player_handle, &media_track_count) !=
+          LUX_STATUS_OK ||
+      media_track_count != 0 ||
+      lux_player_select_audio_track(player_handle, "a", 1, &track_result) !=
+          LUX_STATUS_OK ||
+      track_result != 0 ||
+      lux_player_select_video_track(player_handle, "v", 1, &track_result) !=
+          LUX_STATUS_OK ||
+      track_result != 0) {
     return 1;
   }
   char returned_label[16] = {0};

@@ -1,7 +1,7 @@
 at 0.000000
 paragraph "r1" h ltr
 align start
-text --- "This text must start to appear at 1 seconds"
+text --- size 5.000000 "This text must start to appear at 1 seconds"
 break
-text --- "and fade in to 10 seconds then fade out to 15 seconds"
+text --- size 5.000000 "and fade in to 10 seconds then fade out to 15 seconds"
 at 15.000000

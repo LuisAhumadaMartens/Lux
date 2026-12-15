@@ -115,6 +115,14 @@ none, as `DashTrackExtension::resyncs`: the SAP type (0 to 6), the interval `dT`
 resync point after a join belongs to chunked CMAF fetching (#226), and the resync on large drift needs the live
 timeline of #218.
 
+## Statistics
+
+While live content plays, the state machine reports the distance to the live edge on every time-update tick as
+`StatisticsSnapshot::live_latency_ms`. It reports the effective target and the bounds of the latency band, as resolved
+for the timeline, whenever they change and clears them on a new load. They appear in the unstable debug statistics as
+`live_target_latency_ms`, `live_min_latency_ms` and `live_max_latency_ms`, so a `ServiceDescription` or an app setting
+can be checked against what the controller actually uses.
+
 ## Tests
 
 `LiveCatchUpTest` in `test/umbra/pipeline/playback_state_machine_test.cc` covers the wiring. The controller tests live in

@@ -3,5 +3,5 @@ paragraph "top" h rtl
 align start
 origin 10.000000 10.000000
 inline-size 80.000000
-text --- bg ff000000 "bahrain مصر kuwait"
+text --- bg ff000000 size 5.333333 "bahrain مصر kuwait"
 at 10.000000
