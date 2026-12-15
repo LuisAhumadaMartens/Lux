@@ -3,6 +3,7 @@ import copy
 import io
 import json
 import stat
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -98,7 +99,8 @@ class RepositoryBudgetsTest(unittest.TestCase):
             failures = budgets.compare(self.document, values)
             self.assertEqual(len(failures), 1, item["id"])
             self.assertIn(item["id"], failures[0])
-        self.assertTrue({"benchmark", "file-size", "wasm-size", "wasm-memory", "js-heap"} <= kinds)
+        self.assertTrue({"benchmark", "file-size", "wasm-size", "wasm-memory", "js-heap",
+                         "first-frame"} <= kinds)
 
     def test_the_microbenchmark_sources_name_real_benchmarks(self):
         root = budgets.ROOT
@@ -183,6 +185,23 @@ class ValidateTest(unittest.TestCase):
         for source in ("benchmark:only", "nothing", "file-size:", "wasm-size:a:b"):
             problems = self.problems(document(entry(source=source)))
             self.assertTrue(any("source" in problem for problem in problems), source)
+
+    def test_a_first_frame_budget_names_a_mode_and_an_existing_fixture(self):
+        (self.root / "clip.mp4").write_bytes(b"x")
+        good = entry(metric="ttff", unit="ms", source="first-frame:cold:clip.mp4")
+        self.assertEqual(self.problems(document(good)), [])
+        for source in ("first-frame:hot:clip.mp4", "first-frame:warm:missing.mp4",
+                       "first-frame:warm"):
+            problems = self.problems(document(entry(metric="ttff", unit="ms", source=source)))
+            self.assertTrue(any("first-frame" in problem or "source" in problem
+                                for problem in problems), source)
+
+    def test_a_first_frame_budget_is_a_ttff_budget_in_milliseconds(self):
+        (self.root / "clip.mp4").write_bytes(b"x")
+        for overrides in ({"metric": "cpu", "unit": "ms"}, {"metric": "ttff", "unit": "ns"}):
+            problems = self.problems(document(entry(source="first-frame:warm:clip.mp4",
+                                                    **overrides)))
+            self.assertTrue(any("ttff budgets in ms" in problem for problem in problems))
 
     def test_wasm_limits_follow_the_checked_in_budgets(self):
         good = entry(source="wasm-size:wasm-release:wasm:brotli", gate="ci", baseline=250,
@@ -285,6 +304,82 @@ class CollectTest(unittest.TestCase):
         item = entry(id="size-tool", source="file-size:test/absent")
         with self.assertRaisesRegex(budgets.BudgetError, "does not exist"):
             budgets.collect_file_sizes(document(item), self.root / "build")
+
+
+class CollectFirstFrameTest(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        self.build = self.root / "build"
+        (self.root / "clip.mp4").write_bytes(b"x")
+        (self.build / "antumbra" / "apps" / "lux-cli").mkdir(parents=True)
+        self.counter = self.root / "counter"
+        self.counter.write_text("0", encoding="utf-8")
+
+    def fake_cli(self, offsets_ms, presented=True, status=0):
+        script = self.build / budgets.CLI_EXECUTABLE
+        offsets_ns = [int(value * 1_000_000) for value in offsets_ms]
+        script.write_text(
+            f"#!{sys.executable}\n"
+            "import json, sys\n"
+            f"counter = {str(self.counter)!r}\n"
+            f"offsets = {offsets_ns!r}\n"
+            f"presented = {presented!r}\n"
+            "count = int(open(counter).read())\n"
+            "open(counter, 'w').write(str(count + 1))\n"
+            "out = sys.argv[sys.argv.index('--evidence') + 1]\n"
+            "records = [{'t': 1000, 'kind': 'media_event', 'event': 'emptied'},\n"
+            "           {'t': 5000, 'kind': 'media_event', 'event': 'loadstart'},\n"
+            "           {'t': 6000, 'kind': 'port_attached'}]\n"
+            "if presented:\n"
+            "    records.append({'t': 5000 + offsets[count], 'kind': 'video_presented'})\n"
+            "open(out, 'w').write(''.join(json.dumps(r) + '\\n' for r in records))\n"
+            f"sys.exit({status})\n", encoding="utf-8")
+        script.chmod(script.stat().st_mode | stat.S_IXUSR)
+
+    @staticmethod
+    def budgets(*modes):
+        return document(*[
+            entry(id=f"ttff-{mode}", metric="ttff", unit="ms", baseline=10, limit=100,
+                  source=f"first-frame:{mode}:clip.mp4") for mode in modes])
+
+    def test_the_first_run_is_cold_and_the_median_of_the_rest_is_warm(self):
+        self.fake_cli([40, 20, 90, 22, 21, 23])
+        values = budgets.collect_first_frame(self.budgets("cold", "warm"), self.build,
+                                             root=self.root, warm_runs=5)
+        self.assertEqual(values, {"ttff-cold": 40, "ttff-warm": 22})
+
+    def test_only_the_requested_modes_are_reported(self):
+        self.fake_cli([40, 20, 24])
+        values = budgets.collect_first_frame(self.budgets("warm"), self.build,
+                                             root=self.root, warm_runs=2)
+        self.assertEqual(values, {"ttff-warm": 22})
+
+    def test_a_sub_millisecond_start_rounds_up_to_one_millisecond(self):
+        self.fake_cli([0.1, 0.1])
+        values = budgets.collect_first_frame(self.budgets("cold"), self.build,
+                                             root=self.root, warm_runs=1)
+        self.assertEqual(values, {"ttff-cold": 1})
+
+    def test_a_run_without_a_presented_frame_is_an_error(self):
+        self.fake_cli([1, 1], presented=False)
+        with self.assertRaisesRegex(budgets.BudgetError, "no video_presented record"):
+            budgets.collect_first_frame(self.budgets("cold"), self.build, root=self.root,
+                                        warm_runs=1)
+
+    def test_a_failing_player_is_an_error(self):
+        self.fake_cli([1, 1], status=3)
+        with self.assertRaisesRegex(budgets.BudgetError, "lux-cli failed"):
+            budgets.collect_first_frame(self.budgets("cold"), self.build, root=self.root,
+                                        warm_runs=1)
+
+    def test_a_missing_player_is_an_error(self):
+        with self.assertRaisesRegex(budgets.BudgetError, "does not exist"):
+            budgets.collect_first_frame(self.budgets("cold"), self.build, root=self.root)
+
+    def test_a_document_without_first_frame_budgets_needs_no_player(self):
+        self.assertEqual(budgets.collect_first_frame(document(entry()), self.build), {})
 
 
 class CommandLineTest(unittest.TestCase):

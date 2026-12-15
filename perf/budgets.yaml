@@ -344,25 +344,31 @@ budgets:
     baselined: "2026-12-15"
     limit: 25000000
   - id: ttff-desktop-vod-cold
-    title: Time from load() to the first presented frame, VOD, cold start
+    title: Time from load() to the first presented frame, VOD, cold start of a fresh headless process
     platform: desktop
     device_class: reference-desktop-mac
     metric: ttff
     unit: ms
-    status: pending
+    status: measured
     owner: LuisAhumadaMartens
     gate: device
-    reason: lux-cli --stats prints average_initial_startup_time_s, but no run records it on the reference device yet and the cold and warm start procedures are not defined.
+    source: first-frame:cold:test/fixtures/decode/h264_high_bframes.mp4
+    baseline: 30
+    baselined: "2026-12-15"
+    limit: 60
   - id: ttff-desktop-vod-warm
-    title: Time from load() to the first presented frame, VOD, warm start
+    title: Time from load() to the first presented frame, VOD, warm start of a fresh headless process
     platform: desktop
     device_class: reference-desktop-mac
     metric: ttff
     unit: ms
-    status: pending
+    status: measured
     owner: LuisAhumadaMartens
     gate: device
-    reason: lux-cli --stats prints average_initial_startup_time_s, but no run records it on the reference device yet and the cold and warm start procedures are not defined.
+    source: first-frame:warm:test/fixtures/decode/h264_high_bframes.mp4
+    baseline: 30
+    baselined: "2026-12-15"
+    limit: 60
   - id: ttff-desktop-live-cold
     title: Time from load() to the first presented frame, live, cold start
     platform: desktop
@@ -372,7 +378,7 @@ budgets:
     status: pending
     owner: LuisAhumadaMartens
     gate: device
-    reason: lux-cli --stats prints average_initial_startup_time_s, but no run records it on the reference device yet and the cold and warm start procedures are not defined.
+    reason: No live fixture is checked in, so a live start cannot be run on the reference device yet.
   - id: ttff-desktop-live-warm
     title: Time from load() to the first presented frame, live, warm start
     platform: desktop
@@ -382,7 +388,7 @@ budgets:
     status: pending
     owner: LuisAhumadaMartens
     gate: device
-    reason: lux-cli --stats prints average_initial_startup_time_s, but no run records it on the reference device yet and the cold and warm start procedures are not defined.
+    reason: No live fixture is checked in, so a live start cannot be run on the reference device yet.
   - id: seek-latency-desktop
     title: Time from a seek to the first frame at the new position
     platform: desktop
