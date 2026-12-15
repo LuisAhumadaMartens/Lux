@@ -484,7 +484,7 @@ TEST(OverlayFrameTest, AcceptsBatchesAndAtlasUpdatesInsideTheirBounds) {
 
 TEST(OverlayFrameTest, ValidatesImageUpdatesAndReleases) {
   OverlayFixture fixture;
-  const std::vector<uint8_t> pixels(2 * 3 * 4, 255);
+  const std::vector<uint8_t> pixels(static_cast<size_t>(2) * 3 * 4, 255);
   const auto validate = [&fixture](std::vector<OverlayImageUpdate> images,
                                    std::vector<uint64_t> released) {
     OverlayFrame frame = fixture.Frame();

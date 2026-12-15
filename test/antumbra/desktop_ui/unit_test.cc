@@ -1424,7 +1424,7 @@ TEST_F(ComposeTest, ClipsBitmapCuesToTheViewportAndDropsThemAfterTheyEnd) {
       TestBitmap(160, 48, true, 80, 90, 40, 20)};
   const DrawList active = RunBitmaps(bitmaps, 500000, Size{480, 270});
   ASSERT_EQ(active.Size(), 3U);
-  const auto* push = std::get_if<PushClipCommand>(&active.Commands()[0]);
+  const auto* push = std::get_if<PushClipCommand>(&active.Commands().front());
   ASSERT_NE(push, nullptr);
   EXPECT_EQ(push->rect, (Rect{0, 0, 480, 270}));
   EXPECT_TRUE(std::holds_alternative<PopClipCommand>(active.Commands()[2]));

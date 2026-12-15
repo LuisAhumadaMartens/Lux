@@ -23,6 +23,7 @@
 #include "penumbra/desktop/video/overlay_frame.h"
 #include "penumbra/desktop/video/video_geometry.h"
 #include "umbra/observability/log.h"
+#include "umbra/player/text_track.h"
 
 namespace lux::desktop_ui {
 namespace {
