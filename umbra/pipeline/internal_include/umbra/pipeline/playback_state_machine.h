@@ -339,6 +339,8 @@ class PlaybackStateMachine {
   void OnSourceProducerReference(const ProducerReference& reference);
   void EvaluateLive();
   void UpdateLiveCatchUp();
+  [[nodiscard]] std::int64_t LiveLatencyMs(const LiveTimeline& timeline) const;
+  void ReportLiveBounds(const std::optional<LiveTimeline>& timeline);
   void ClearLiveCatchUp();
   void SetLiveFollowing(bool following);
   void ApplyLiveCatchUpRate(double rate);
@@ -406,6 +408,7 @@ class PlaybackStateMachine {
   OutputConditionsTracker output_conditions_;
   penumbra::OutputConditions reported_output_conditions_;
   std::optional<RenditionCap> reported_rendition_cap_;
+  std::optional<observability::LiveLatencyBounds> reported_live_bounds_;
   penumbra::SeekTicket ticket_ = 0;
   penumbra::SeekTicket source_ticket_ = 0;
   SourceDescription description_;

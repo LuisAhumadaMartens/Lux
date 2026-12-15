@@ -5694,6 +5694,65 @@ TEST_F(LiveCatchUpTest, ALiveStreamThatBecomesFiniteReleasesTheCatchUpRate) {
   EXPECT_EQ(CatchUpRate(), 1.0);
 }
 
+TEST_F(LiveCatchUpTest, TheLatencyBoundsAreReportedOnceUntilTheyChange) {
+  std::vector<observability::LiveLatencyBounds> bounds;
+  config_.on_metric = [&](const observability::MetricsEvent& event) {
+    if (const auto* update =
+            std::get_if<observability::LiveLatencyBounds>(&event)) {
+      bounds.push_back(*update);
+    }
+  };
+  ToLivePlayingAt(14000);
+  Advance(250);
+  Advance(250);
+  ASSERT_EQ(bounds.size(), 1U);
+  EXPECT_EQ(bounds.front().target_ms, 6000);
+  EXPECT_EQ(bounds.front().min_ms, 3000);
+  EXPECT_EQ(bounds.front().max_ms, 12000);
+  LiveTimeline changed = Window(0, 22);
+  PublishLive(changed);
+  EXPECT_EQ(bounds.size(), 1U);
+  changed.target_latency = penumbra::TimeDelta::FromSeconds(8);
+  PublishLive(changed);
+  ASSERT_EQ(bounds.size(), 2U);
+  EXPECT_EQ(bounds.back().target_ms, 8000);
+  PublishLive(std::nullopt);
+  ASSERT_EQ(bounds.size(), 3U);
+  EXPECT_EQ(bounds.back().target_ms, 0);
+  EXPECT_EQ(bounds.back().min_ms, 0);
+  EXPECT_EQ(bounds.back().max_ms, 0);
+}
+
+TEST_F(LiveCatchUpTest, TheLatencyBoundsAreClearedWhenAnotherSourceLoads) {
+  std::vector<observability::LiveLatencyBounds> bounds;
+  config_.on_metric = [&](const observability::MetricsEvent& event) {
+    if (const auto* update =
+            std::get_if<observability::LiveLatencyBounds>(&event)) {
+      bounds.push_back(*update);
+    }
+  };
+  ToLivePlayingAt(14000);
+  ASSERT_EQ(bounds.size(), 1U);
+  Load();
+  ASSERT_EQ(bounds.size(), 2U);
+  EXPECT_EQ(bounds.back().target_ms, 0);
+}
+
+TEST_F(LiveCatchUpTest, EachTickReportsTheDistanceToTheLiveEdge) {
+  std::vector<std::int64_t> latencies;
+  config_.on_metric = [&](const observability::MetricsEvent& event) {
+    if (const auto* sample =
+            std::get_if<observability::LiveLatencySample>(&event)) {
+      latencies.push_back(sample->latency_ms);
+    }
+  };
+  ToLivePlayingAt(14000);
+  latencies.clear();
+  Advance(250);
+  ASSERT_FALSE(latencies.empty());
+  EXPECT_NEAR(static_cast<double>(latencies.back()), 6000.0, 600.0);
+}
+
 TEST(TrackSwitchConfigTest, TheVideoLeadIsValidated) {
   PlaybackStateMachine::Config config;
   EXPECT_TRUE(PlaybackStateMachine::ValidateConfig(config).ok());

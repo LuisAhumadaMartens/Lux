@@ -27,6 +27,7 @@ const sdkFiles = [
   "generated/icons", "generated/settings.d.mts",
   "generated/settings.mjs", "generated/settings_panel.d.mts", "generated/settings_panel.mjs",
   "generated/ui_strings.mjs", "lux.d.ts", "lux.mjs", "lux_captions.d.mts", "lux_captions.mjs",
+  "lux_ima_dai.d.mts", "lux_ima_dai.mjs",
   "lux_player_element.d.mts", "lux_player_element.mjs", "lux_ui.d.mts", "lux_ui.mjs",
   "lux_ui_schema.mjs", "media_output.mjs", "media_source_driver.mjs", "presentation.mjs",
   "settings_panel.d.mts", "settings_panel.mjs", "source_buffer_queue.mjs", "ui_format.d.mts",
@@ -41,6 +42,7 @@ const manifest = {
   exports: {
     ".": { types: "./lux.d.ts", import: "./lux.mjs" },
     "./ui": { types: "./lux_player_element.d.mts", import: "./lux_player_element.mjs" },
+    "./ima": { types: "./lux_ima_dai.d.mts", import: "./lux_ima_dai.mjs" },
     "./settings-panel": { types: "./settings_panel.d.mts", import: "./settings_panel.mjs" },
     "./design-tokens.css": "./design-tokens.css",
     "./engine/single": "./engine/single/lux_web_bindings.mjs",

@@ -103,6 +103,27 @@ TEST(StatisticsModelTest, CountsRenditionChangesAndDroppedFrames) {
   EXPECT_DOUBLE_EQ(*snapshot.live_latency_ms.value, 1250.0);
 }
 
+TEST(StatisticsModelTest, LiveLatencyBoundsAreUnstableDebugStatistics) {
+  StatisticsModel model(true);
+  EXPECT_FALSE(
+      model.GetSnapshot(true).unstable_debug->live_target_latency_ms.value);
+  model.OnMetricsEvent(
+      At(LiveLatencyBounds{.target_ms = 3000, .min_ms = 1500, .max_ms = 6000},
+         100));
+  const player::StatisticsSnapshot snapshot = model.GetSnapshot(true);
+  ASSERT_TRUE(snapshot.unstable_debug.has_value());
+  EXPECT_EQ(*snapshot.unstable_debug->live_target_latency_ms.value, 3000);
+  EXPECT_EQ(*snapshot.unstable_debug->live_min_latency_ms.value, 1500);
+  EXPECT_EQ(*snapshot.unstable_debug->live_max_latency_ms.value, 6000);
+  EXPECT_EQ(snapshot.unstable_debug->live_target_latency_ms.stability,
+            player::MetricStability::kUnstable);
+  EXPECT_FALSE(model.GetSnapshot(false).unstable_debug.has_value());
+  model.OnMetricsEvent(
+      At(LiveLatencyBounds{.target_ms = 0, .min_ms = 0, .max_ms = 0}, 200));
+  EXPECT_FALSE(
+      model.GetSnapshot(true).unstable_debug->live_max_latency_ms.value);
+}
+
 TEST(StatisticsModelTest, DisabledCollectionDoesNotUpdateSnapshot) {
   StatisticsModel model(false);
   model.OnMetricsEvent(At(PlaybackStart{100}, 100));

@@ -33,6 +33,15 @@ export enum LuxEventType {
   VolumeChange = 22,
   Warning = 23,
   LiveEdgeChange = 24,
+  AudioTrackAdd = 25,
+  AudioTrackRemove = 26,
+  AudioTracksChange = 27,
+  VideoTrackAdd = 28,
+  VideoTrackRemove = 29,
+  VideoTracksChange = 30,
+  TextTrackAdd = 31,
+  TextTrackRemove = 32,
+  TextTracksChange = 33,
 }
 
 export enum LuxTextTrackKind {
@@ -47,6 +56,61 @@ export enum LuxTextTrackMode {
   Disabled = 0,
   Hidden = 1,
   Showing = 2,
+}
+
+export enum LuxAudioTrackKind {
+  Main = 0,
+  Alternative = 1,
+  Descriptions = 2,
+  Commentary = 3,
+  Dub = 4,
+  Sign = 5,
+  Emergency = 6,
+  Captions = 7,
+  Subtitles = 8,
+  Metadata = 9,
+}
+
+export enum LuxVideoTrackKind {
+  Main = 0,
+  Alternative = 1,
+  Descriptions = 2,
+  Commentary = 3,
+  Emergency = 4,
+  Captions = 5,
+  Subtitles = 6,
+  Sign = 7,
+  Metadata = 8,
+}
+
+export enum LuxStyledCueFlag {
+  SnapToLines = 1,
+  LineAuto = 2,
+  Vertical = 4,
+  SizeIsRegionExtent = 8,
+  RightToLeft = 16,
+  ConstrainSizeToAnchor = 32,
+  AssignId = 64,
+}
+
+export enum LuxStyledRunFlag {
+  HasTimestamp = 1,
+  Bold = 2,
+  Italic = 4,
+  Underline = 8,
+  HasForegroundColor = 16,
+  HasBackgroundColor = 32,
+}
+
+export enum LuxBitmapCueFlag {
+  HasRegion = 1,
+  AssignId = 2,
+}
+
+export enum LuxAssCuePlacement {
+  NotAss = 0,
+  Aligned = 1,
+  Positioned = 2,
 }
 
 export enum LuxPreload {
@@ -362,6 +426,69 @@ export interface LuxLiveEdgeChangeEvent {
   readonly duration: number;
 }
 
+export interface LuxAudioTrackAddEvent {
+  readonly type: LuxEventType.AudioTrackAdd;
+  readonly sequence: bigint;
+  readonly currentTime: number;
+  readonly duration: number;
+}
+
+export interface LuxAudioTrackRemoveEvent {
+  readonly type: LuxEventType.AudioTrackRemove;
+  readonly sequence: bigint;
+  readonly currentTime: number;
+  readonly duration: number;
+}
+
+export interface LuxAudioTracksChangeEvent {
+  readonly type: LuxEventType.AudioTracksChange;
+  readonly sequence: bigint;
+  readonly currentTime: number;
+  readonly duration: number;
+}
+
+export interface LuxVideoTrackAddEvent {
+  readonly type: LuxEventType.VideoTrackAdd;
+  readonly sequence: bigint;
+  readonly currentTime: number;
+  readonly duration: number;
+}
+
+export interface LuxVideoTrackRemoveEvent {
+  readonly type: LuxEventType.VideoTrackRemove;
+  readonly sequence: bigint;
+  readonly currentTime: number;
+  readonly duration: number;
+}
+
+export interface LuxVideoTracksChangeEvent {
+  readonly type: LuxEventType.VideoTracksChange;
+  readonly sequence: bigint;
+  readonly currentTime: number;
+  readonly duration: number;
+}
+
+export interface LuxTextTrackAddEvent {
+  readonly type: LuxEventType.TextTrackAdd;
+  readonly sequence: bigint;
+  readonly currentTime: number;
+  readonly duration: number;
+}
+
+export interface LuxTextTrackRemoveEvent {
+  readonly type: LuxEventType.TextTrackRemove;
+  readonly sequence: bigint;
+  readonly currentTime: number;
+  readonly duration: number;
+}
+
+export interface LuxTextTracksChangeEvent {
+  readonly type: LuxEventType.TextTracksChange;
+  readonly sequence: bigint;
+  readonly currentTime: number;
+  readonly duration: number;
+}
+
 export type LuxEvent =
   | LuxLoadStartEvent
   | LuxProgressEvent
@@ -388,4 +515,13 @@ export type LuxEvent =
   | LuxVolumeChangeEvent
   | LuxWarningEvent
   | LuxLiveEdgeChangeEvent
+  | LuxAudioTrackAddEvent
+  | LuxAudioTrackRemoveEvent
+  | LuxAudioTracksChangeEvent
+  | LuxVideoTrackAddEvent
+  | LuxVideoTrackRemoveEvent
+  | LuxVideoTracksChangeEvent
+  | LuxTextTrackAddEvent
+  | LuxTextTrackRemoveEvent
+  | LuxTextTracksChangeEvent
 ;

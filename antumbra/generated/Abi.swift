@@ -33,6 +33,15 @@ public enum LuxEventType: UInt32 {
   case volumeChange = 22
   case warning = 23
   case liveEdgeChange = 24
+  case audioTrackAdd = 25
+  case audioTrackRemove = 26
+  case audioTracksChange = 27
+  case videoTrackAdd = 28
+  case videoTrackRemove = 29
+  case videoTracksChange = 30
+  case textTrackAdd = 31
+  case textTrackRemove = 32
+  case textTracksChange = 33
 }
 
 public enum LuxTextTrackKind: UInt32 {
@@ -47,6 +56,61 @@ public enum LuxTextTrackMode: UInt32 {
   case disabled = 0
   case hidden = 1
   case showing = 2
+}
+
+public enum LuxAudioTrackKind: UInt32 {
+  case main = 0
+  case alternative = 1
+  case descriptions = 2
+  case commentary = 3
+  case dub = 4
+  case sign = 5
+  case emergency = 6
+  case captions = 7
+  case subtitles = 8
+  case metadata = 9
+}
+
+public enum LuxVideoTrackKind: UInt32 {
+  case main = 0
+  case alternative = 1
+  case descriptions = 2
+  case commentary = 3
+  case emergency = 4
+  case captions = 5
+  case subtitles = 6
+  case sign = 7
+  case metadata = 8
+}
+
+public enum LuxStyledCueFlag: UInt32 {
+  case snapToLines = 1
+  case lineAuto = 2
+  case vertical = 4
+  case sizeIsRegionExtent = 8
+  case rightToLeft = 16
+  case constrainSizeToAnchor = 32
+  case assignId = 64
+}
+
+public enum LuxStyledRunFlag: UInt32 {
+  case hasTimestamp = 1
+  case bold = 2
+  case italic = 4
+  case underline = 8
+  case hasForegroundColor = 16
+  case hasBackgroundColor = 32
+}
+
+public enum LuxBitmapCueFlag: UInt32 {
+  case hasRegion = 1
+  case assignId = 2
+}
+
+public enum LuxAssCuePlacement: UInt32 {
+  case notAss = 0
+  case aligned = 1
+  case positioned = 2
 }
 
 public enum LuxPreload: UInt32 {
@@ -309,6 +373,51 @@ public enum LuxEvent {
     errorCode: UInt32
   )
   case liveEdgeChange(
+    sequence: UInt64,
+    currentTime: Double,
+    duration: Double
+  )
+  case audioTrackAdd(
+    sequence: UInt64,
+    currentTime: Double,
+    duration: Double
+  )
+  case audioTrackRemove(
+    sequence: UInt64,
+    currentTime: Double,
+    duration: Double
+  )
+  case audioTracksChange(
+    sequence: UInt64,
+    currentTime: Double,
+    duration: Double
+  )
+  case videoTrackAdd(
+    sequence: UInt64,
+    currentTime: Double,
+    duration: Double
+  )
+  case videoTrackRemove(
+    sequence: UInt64,
+    currentTime: Double,
+    duration: Double
+  )
+  case videoTracksChange(
+    sequence: UInt64,
+    currentTime: Double,
+    duration: Double
+  )
+  case textTrackAdd(
+    sequence: UInt64,
+    currentTime: Double,
+    duration: Double
+  )
+  case textTrackRemove(
+    sequence: UInt64,
+    currentTime: Double,
+    duration: Double
+  )
+  case textTracksChange(
     sequence: UInt64,
     currentTime: Double,
     duration: Double

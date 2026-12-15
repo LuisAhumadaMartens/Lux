@@ -967,20 +967,23 @@ absl::StatusOr<PixelRect> GpuPresenter::RecordVideoPass(
     } else if (target.output == HdrOutput::kExtendedLinear) {
       if (transfer != HdrTransfer::kSdr) {
         tone_map = ComputeExtendedLinearParams(
-            transfer, SourceRange(transfer, request.hdr_static_metadata),
+            transfer, SourceRange(transfer, frame.hdr_static_metadata),
             request.tone_mapping,
             {.sdr_white_level = target.sdr_white_level,
              .hdr_headroom = target.hdr_headroom});
       }
     } else if (transfer != HdrTransfer::kSdr) {
       tone_map = ComputeToneMapParams(
-          transfer, SourceRange(transfer, request.hdr_static_metadata),
+          transfer, SourceRange(transfer, frame.hdr_static_metadata),
           request.tone_mapping, kReferenceWhiteNits);
     }
     const absl::StatusOr<SDL_GPUGraphicsPipeline*> pipeline =
         PipelineFor(target.format, tone_map.has_value());
-    if (params.has_value() && pipeline.ok() && video_rect.width > 0 &&
-        video_rect.height > 0) {
+    if (!pipeline.ok()) {
+      SDL_EndGPURenderPass(pass);
+      return pipeline.status();
+    }
+    if (params.has_value() && video_rect.width > 0 && video_rect.height > 0) {
       DrawVideo(pass, commands, frame, *params, tone_map, *pipeline,
                 video_rect);
     }
@@ -1036,6 +1039,9 @@ absl::Status GpuPresenter::Present(const PresentRequest& request) {
       CountDrop(request);
       return status;
     }
+    if (request.frame->format == PixelFormat::kOpaque && current_.has_value()) {
+      current_->hdr_static_metadata = request.hdr_static_metadata;
+    }
   }
   if (absl::Status status = ApplyOutputComposition(OutputFor(request));
       !status.ok()) {
@@ -1061,6 +1067,7 @@ absl::Status GpuPresenter::Present(const PresentRequest& request) {
     bound.format = request.frame->format;
     bound.size = planes_.size;
     bound.color = request.frame->color;
+    bound.hdr_static_metadata = request.hdr_static_metadata;
     size_t index = 0;
     for (const PlaneResource& plane : planes_.planes) {
       bound.textures.at(index) = plane.texture.get();

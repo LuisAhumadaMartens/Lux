@@ -47,6 +47,7 @@
 #include "umbra/base/task_runner.h"
 #include "umbra/base/test_support/test_task_environment.h"
 #include "umbra/codec/codec_string.h"
+#include "umbra/demux/ts_packet.h"
 #include "umbra/fetch/backoff.h"
 #include "umbra/fetch/fetch_types.h"
 #include "umbra/manifest/dash_mpd_parser.h"
@@ -2831,9 +2832,161 @@ class RecordingCryptoProvider final : public penumbra::CryptoProvider {
     ivs.emplace_back(iv.begin(), iv.end());
     return std::make_unique<PassThroughAesDecryptor>();
   }
+  std::unique_ptr<penumbra::Aes128Cipher> CreateAes128Cipher(
+      std::span<const std::uint8_t> key) override {
+    cipher_keys.emplace_back(key.begin(), key.end());
+    if (!ciphers) {
+      return nullptr;
+    }
+    return std::make_unique<PassThroughCipher>(&cbc_blocks);
+  }
   std::vector<std::vector<std::uint8_t>> keys;
   std::vector<std::vector<std::uint8_t>> ivs;
+  std::vector<std::vector<std::uint8_t>> cipher_keys;
+  size_t cbc_blocks = 0;
+  bool ciphers = true;
+
+ private:
+  class PassThroughCipher final : public penumbra::Aes128Cipher {
+   public:
+    explicit PassThroughCipher(size_t* blocks) : blocks_(blocks) {}
+    bool DecryptCtr(std::span<const std::uint8_t> counter,
+                    std::span<const std::uint8_t> input,
+                    std::span<std::uint8_t> output) override {
+      static_cast<void>(counter);
+      std::ranges::copy(input, output.begin());
+      return true;
+    }
+    bool DecryptCbc(std::span<const std::uint8_t> iv,
+                    std::span<const std::uint8_t> input,
+                    std::span<std::uint8_t> output) override {
+      static_cast<void>(iv);
+      *blocks_ += input.size() / 16;
+      std::ranges::copy(input, output.begin());
+      return true;
+    }
+
+   private:
+    size_t* blocks_;
+  };
 };
+
+std::vector<std::uint8_t> MarkSampleAes(std::vector<std::uint8_t> ts) {
+  constexpr size_t kPacket = 188;
+  std::optional<std::uint16_t> pmt_pid;
+  const std::span<std::uint8_t> all(ts);
+  for (size_t at = 0; at + kPacket <= all.size(); at += kPacket) {
+    const std::span<std::uint8_t> packet = all.subspan(at, kPacket);
+    const auto pid =
+        static_cast<std::uint16_t>(((packet[1] & 0x1f) << 8) | packet[2]);
+    if ((packet[1] & 0x40) == 0 || (packet[3] & 0x10) == 0) {
+      continue;
+    }
+    size_t start = 4;
+    if ((packet[3] & 0x20) != 0) {
+      start += 1 + packet[4];
+    }
+    start += 1 + packet[start];
+    const std::span<std::uint8_t> section = packet.subspan(start);
+    const size_t length =
+        static_cast<size_t>(((section[1] & 0x0f) << 8) | section[2]) + 3;
+    if (pid == 0 && section[0] == 0x00) {
+      pmt_pid =
+          static_cast<std::uint16_t>(((section[10] & 0x1f) << 8) | section[11]);
+      continue;
+    }
+    if (!pmt_pid.has_value() || pid != *pmt_pid || section[0] != 0x02) {
+      continue;
+    }
+    const size_t program_info =
+        static_cast<size_t>(((section[10] & 0x0f) << 8) | section[11]);
+    for (size_t es = 12 + program_info; es + 5 <= length - 4;) {
+      if (section[es] == 0x1b) {
+        section[es] = 0xdb;
+      } else if (section[es] == 0x0f) {
+        section[es] = 0xcf;
+      }
+      es += 5 + static_cast<size_t>(((section[es + 3] & 0x0f) << 8) |
+                                    section[es + 4]);
+    }
+    const std::uint32_t crc = demux::ts::Crc32Mpeg(section.first(length - 4));
+    section[length - 4] = static_cast<std::uint8_t>(crc >> 24);
+    section[length - 3] = static_cast<std::uint8_t>(crc >> 16);
+    section[length - 2] = static_cast<std::uint8_t>(crc >> 8);
+    section[length - 1] = static_cast<std::uint8_t>(crc);
+  }
+  return ts;
+}
+
+struct SampleAesPlayback {
+  std::shared_ptr<RecordingCryptoProvider> crypto;
+  std::shared_ptr<RecordingSink> sink;
+};
+
+SampleAesPlayback PlaySampleAesHls(bool ciphers) {
+  base::TestTaskEnvironment environment;
+  AdaptiveSourceConfig config = MakeConfig(environment);
+  manifest::HlsParserOptions options;
+  options.base_uri = "https://cdn.example/index.m3u8";
+  auto parsed = manifest::ParseHlsPlaylist(
+      "#EXTM3U\n#EXT-X-VERSION:5\n#EXT-X-TARGETDURATION:2\n"
+      "#EXT-X-MEDIA-SEQUENCE:7\n"
+      "#EXT-X-KEY:METHOD=SAMPLE-AES,URI=\"media.key\"\n"
+      "#EXTINF:2,\npart0.ts\n#EXT-X-ENDLIST\n",
+      options);
+  EXPECT_TRUE(parsed.ok()) << parsed.status();
+  config.presentation =
+      std::make_shared<const manifest::Presentation>(*std::move(parsed));
+  auto transport = std::make_shared<SegmentBodyTransport>();
+  transport->bodies["https://cdn.example/media.key"] =
+      std::vector<std::uint8_t>(16, 0x5a);
+  transport->bodies["https://cdn.example/part0.ts"] =
+      MarkSampleAes(ReadFixture("h264_aac.ts"));
+  config.transport = transport;
+  SampleAesPlayback played{
+      .crypto = std::make_shared<RecordingCryptoProvider>(),
+      .sink = std::make_shared<RecordingSink>()};
+  played.crypto->ciphers = ciphers;
+  config.crypto = played.crypto;
+  auto runner = config.runner;
+  auto created = AdaptiveSource::Create(std::move(config));
+  EXPECT_TRUE(created.ok()) << created.status();
+  if (!created.ok()) {
+    return played;
+  }
+  auto source = std::move(*created);
+  runner->PostTask([&source, &played] { source->Open(played.sink); });
+  environment.RunUntilIdle();
+  for (int round = 0; round < 8; ++round) {
+    transport->Pump();
+    environment.RunUntilIdle();
+    runner->PostTask([&source] {
+      source->RequestSamples(1, 1, std::numeric_limits<size_t>::max());
+    });
+    environment.RunUntilIdle();
+  }
+  runner->PostTask([&source] { source->Close(); });
+  environment.RunUntilIdle();
+  return played;
+}
+
+TEST(AdaptiveSourceTest, HlsSampleAesTransportStreamsAreDecryptedPerSample) {
+  const SampleAesPlayback played = PlaySampleAesHls(true);
+  EXPECT_TRUE(played.sink->opened);
+  EXPECT_FALSE(played.sink->error.has_value());
+  EXPECT_EQ(played.sink->samples.size(), 50U);
+  EXPECT_TRUE(played.crypto->keys.empty());
+  ASSERT_FALSE(played.crypto->cipher_keys.empty());
+  EXPECT_EQ(played.crypto->cipher_keys[0], std::vector<std::uint8_t>(16, 0x5a));
+  EXPECT_GT(played.crypto->cbc_blocks, 0U);
+}
+
+TEST(AdaptiveSourceTest, HlsSampleAesFailsWithoutACipher) {
+  const SampleAesPlayback played = PlaySampleAesHls(false);
+  EXPECT_TRUE(played.sink->samples.empty());
+  EXPECT_TRUE(played.sink->error.has_value());
+  EXPECT_FALSE(played.crypto->cipher_keys.empty());
+}
 
 TEST(AdaptiveSourceTest, HlsAes128SegmentsUseTheConfiguredCryptoProvider) {
   base::TestTaskEnvironment environment;

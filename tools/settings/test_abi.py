@@ -47,7 +47,17 @@ class AbiGeneratorTest(unittest.TestCase):
                 "LOADSTART PROGRESS SUSPEND ABORT ERROR EMPTIED STALLED "
                 "LOADEDMETADATA LOADEDDATA CANPLAY CANPLAYTHROUGH PLAYING "
                 "WAITING SEEKING SEEKED ENDED DURATIONCHANGE TIMEUPDATE PLAY "
-                "PAUSE RATECHANGE RESIZE VOLUMECHANGE WARNING LIVEEDGECHANGE")),
+                "PAUSE RATECHANGE RESIZE VOLUMECHANGE WARNING LIVEEDGECHANGE "
+                "AUDIOTRACKADD AUDIOTRACKREMOVE AUDIOTRACKSCHANGE "
+                "VIDEOTRACKADD VIDEOTRACKREMOVE VIDEOTRACKSCHANGE "
+                "TEXTTRACKADD TEXTTRACKREMOVE TEXTTRACKSCHANGE")),
+            ("LUX_AUDIO_TRACK_", (
+                "MAIN ALTERNATIVE DESCRIPTIONS COMMENTARY DUB SIGN EMERGENCY "
+                "CAPTIONS SUBTITLES METADATA")),
+            ("LUX_VIDEO_TRACK_", (
+                "MAIN ALTERNATIVE DESCRIPTIONS COMMENTARY EMERGENCY CAPTIONS "
+                "SUBTITLES SIGN METADATA")),
+            ("LUX_ASS_CUE_PLACEMENT_", "NOT_ASS ALIGNED POSITIONED"),
             ("LUX_TEXT_TRACK_",
              "SUBTITLES CAPTIONS DESCRIPTIONS CHAPTERS METADATA"),
             ("LUX_TEXT_TRACK_", "DISABLED HIDDEN SHOWING"),
@@ -86,6 +96,18 @@ class AbiGeneratorTest(unittest.TestCase):
         ]
         for prefix, names in groups:
             expected.update({prefix + name: str(index)
+                             for index, name in enumerate(names.split())})
+        flag_groups = [
+            ("LUX_STYLED_CUE_", (
+                "SNAP_TO_LINES LINE_AUTO VERTICAL SIZE_IS_REGION_EXTENT "
+                "RIGHT_TO_LEFT CONSTRAIN_SIZE_TO_ANCHOR ASSIGN_ID")),
+            ("LUX_STYLED_RUN_", (
+                "HAS_TIMESTAMP BOLD ITALIC UNDERLINE HAS_FOREGROUND_COLOR "
+                "HAS_BACKGROUND_COLOR")),
+            ("LUX_BITMAP_CUE_", "HAS_REGION ASSIGN_ID"),
+        ]
+        for prefix, names in flag_groups:
+            expected.update({prefix + name: str(1 << index)
                              for index, name in enumerate(names.split())})
         c_header = self.outputs[abi.OUTPUTS["c"]]
         actual = {

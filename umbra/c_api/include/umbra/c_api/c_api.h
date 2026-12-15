@@ -42,6 +42,78 @@ typedef struct lux_text_cue {
   double end_time;
 } lux_text_cue;
 
+typedef struct lux_audio_track {
+  uint32_t struct_size;
+  uint32_t kind;
+  uint32_t enabled;
+  uint32_t id_size;
+  uint32_t label_size;
+  uint32_t language_size;
+} lux_audio_track;
+
+typedef struct lux_video_track {
+  uint32_t struct_size;
+  uint32_t kind;
+  uint32_t selected;
+  int32_t height;
+  int64_t bitrate_bps;
+  uint32_t id_size;
+  uint32_t label_size;
+  uint32_t language_size;
+  uint32_t codec_size;
+} lux_video_track;
+
+typedef struct lux_styled_run {
+  uint32_t flags;
+  uint32_t foreground_argb;
+  double timestamp;
+  double font_size;
+  uint32_t text_size;
+  uint32_t voice_size;
+  uint32_t language_size;
+  uint32_t font_family_size;
+  uint32_t color_size;
+  uint32_t class_count;
+  uint32_t background_argb;
+  uint32_t reserved;
+} lux_styled_run;
+
+typedef struct lux_styled_cue {
+  uint32_t struct_size;
+  uint32_t flags;
+  uint64_t id;
+  double start_time;
+  double end_time;
+  double line;
+  double position;
+  double size;
+  double fade_in_seconds;
+  double fade_out_seconds;
+  double ass_script_height;
+  uint32_t ass_placement;
+  uint32_t run_struct_size;
+  uint32_t run_count;
+  uint32_t region_size;
+  uint32_t alignment_size;
+  uint32_t position_alignment_size;
+  uint32_t line_alignment_size;
+  uint32_t ruby_annotation_size;
+} lux_styled_cue;
+
+typedef struct lux_bitmap_cue {
+  uint32_t struct_size;
+  uint32_t flags;
+  uint64_t id;
+  double start_time;
+  double end_time;
+  double region_x_percent;
+  double region_y_percent;
+  double region_width_percent;
+  double region_height_percent;
+  uint32_t width;
+  uint32_t height;
+} lux_bitmap_cue;
+
 typedef struct lux_version_info {
   uint32_t struct_size;
   uint32_t requested_version;
@@ -220,6 +292,35 @@ lux_status lux_text_track_active_cue_count(lux_track_handle track,
 lux_status lux_text_track_active_cue_at(lux_track_handle track, size_t index,
                                         lux_text_cue* cue, char* text,
                                         size_t* text_size);
+lux_status lux_text_track_cue_count(lux_track_handle track, size_t* count);
+lux_status lux_text_track_cue_at(lux_track_handle track, size_t index,
+                                 lux_styled_cue* cue, lux_styled_run* runs,
+                                 size_t* run_capacity, uint8_t* data,
+                                 size_t* data_size);
+lux_status lux_text_track_add_cue(lux_track_handle track,
+                                  const lux_styled_cue* cue,
+                                  const lux_styled_run* runs,
+                                  const uint8_t* data, size_t data_size,
+                                  uint64_t* id, uint8_t* added);
+lux_status lux_text_track_add_bitmap_cue(lux_track_handle track,
+                                         const lux_bitmap_cue* cue,
+                                         const uint8_t* rgba, size_t rgba_size,
+                                         uint64_t* id, uint8_t* added);
+lux_status lux_text_track_remove_cue(lux_track_handle track, uint64_t id);
+lux_status lux_player_audio_track_count(lux_handle player, size_t* count);
+lux_status lux_player_audio_track_at(lux_handle player, size_t index,
+                                     lux_audio_track* track, char* strings,
+                                     size_t* strings_size);
+lux_status lux_player_select_audio_track(lux_handle player, const char* id,
+                                         size_t id_size, uint8_t* selected);
+lux_status lux_player_video_track_count(lux_handle player, size_t* count);
+lux_status lux_player_video_track_at(lux_handle player, size_t index,
+                                     lux_video_track* track, char* strings,
+                                     size_t* strings_size);
+lux_status lux_player_select_video_track(lux_handle player, const char* id,
+                                         size_t id_size, uint8_t* selected);
+lux_status lux_player_clear_video_track_selection(lux_handle player,
+                                                  uint8_t* cleared);
 lux_status lux_ui_create(lux_handle player, const lux_ui_config* config,
                          lux_ui_handle* ui);
 lux_status lux_ui_destroy(lux_ui_handle ui);

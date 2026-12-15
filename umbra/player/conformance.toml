@@ -484,6 +484,7 @@ tests = [
   "TrackListConformance.AddAndRemoveTrackEventsUsePlayerDispatch",
   "TrackListConformance.AudioAndVideoListsExposeTypedTracks",
   "PlayerTest.TrackListsExposeTypedInfoAndDispatchListEvents",
+  "CApiTextCueTest.EnumeratesAudioAndVideoTracksWithTheirStrings",
 ]
 
 [[row]]
@@ -497,6 +498,7 @@ tests = [
   "TrackListConformance.AudioAndVideoListsExposeTypedTracks",
   "PlayerTest.TrackListsExposeTypedInfoAndDispatchListEvents",
   "PlayerTest.TrackSelectionQueuesOneChangeAndQualityCanBeCleared",
+  "CApiTextCueTest.EnumeratesAudioAndVideoTracksWithTheirStrings",
 ]
 
 [[row]]
@@ -819,7 +821,10 @@ tests = [
   "TrackListConformance.AudioAndVideoListsExposeTypedTracks",
   "PlayerTest.TextTrackListEventsUseThePlayerEventQueue",
   "PlayerTest.TrackListsExposeTypedInfoAndDispatchListEvents",
+  "CApiTextCueTest.TrackListEventsCarryTheTrackIdentifierAsDetail",
+  "CApiTextCueTest.TextTrackListEventsReachThePlainEventPoll",
 ]
+note = "The C ABI delivers it as `LUX_EVENT_AUDIOTRACKADD`, `LUX_EVENT_VIDEOTRACKADD` or `LUX_EVENT_TEXTTRACKADD`."
 
 [[row]]
 name = "removetrack"
@@ -831,7 +836,10 @@ tests = [
   "TrackListConformance.AddAndRemoveTrackEventsUsePlayerDispatch",
   "PlayerTest.TextTrackListEventsUseThePlayerEventQueue",
   "PlayerTest.TrackListsExposeTypedInfoAndDispatchListEvents",
+  "CApiTextCueTest.TrackListEventsCarryTheTrackIdentifierAsDetail",
+  "CApiTextCueTest.TextTrackListEventsReachThePlainEventPoll",
 ]
+note = "The C ABI delivers it as `LUX_EVENT_AUDIOTRACKREMOVE`, `LUX_EVENT_VIDEOTRACKREMOVE` or `LUX_EVENT_TEXTTRACKREMOVE`."
 
 [[row]]
 name = "change"
@@ -844,7 +852,10 @@ tests = [
   "PlayerTest.TextTrackListEventsUseThePlayerEventQueue",
   "PlayerTest.TrackListsExposeTypedInfoAndDispatchListEvents",
   "PlayerTest.TrackSelectionQueuesOneChangeAndQualityCanBeCleared",
+  "CApiTextCueTest.SelectsAudioAndVideoTracksAndClearsThePin",
+  "CApiTextCueTest.TextTrackListEventsReachThePlainEventPoll",
 ]
+note = "The C ABI delivers it as `LUX_EVENT_AUDIOTRACKSCHANGE`, `LUX_EVENT_VIDEOTRACKSCHANGE` or `LUX_EVENT_TEXTTRACKSCHANGE`."
 
 [[row]]
 name = "DateAt"
@@ -974,6 +985,7 @@ tests = [
   "PlayerTest.TrackSelectionQueuesOneChangeAndQualityCanBeCleared",
   "PlayerTest.AdaptiveAudioSwitchKeepsTheVideoPipelineRunning",
   "AdaptiveSourceTest.AudioSelectionLeavesTheVideoRenditionSelected",
+  "CApiTextCueTest.SelectsAudioAndVideoTracksAndClearsThePin",
 ]
 
 [[row]]
@@ -986,6 +998,7 @@ stability = "experimental"
 tests = [
   "TrackListConformance.TrackSelectionDispatchesListChangeEvents",
   "PlayerTest.TrackSelectionQueuesOneChangeAndQualityCanBeCleared",
+  "CApiTextCueTest.SelectsAudioAndVideoTracksAndClearsThePin",
 ]
 
 [[row]]
@@ -999,6 +1012,7 @@ tests = [
   "TrackListConformance.TrackSelectionDispatchesListChangeEvents",
   "PlayerTest.TrackSelectionQueuesOneChangeAndQualityCanBeCleared",
   "AbrPolicyTest.ManualRenditionPinHoldsUntilClearedThenAbrResumes",
+  "CApiTextCueTest.SelectsAudioAndVideoTracksAndClearsThePin",
 ]
 
 [[row]]

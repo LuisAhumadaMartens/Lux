@@ -35,6 +35,15 @@ enum class LuxEventType(val value: UInt) {
   VolumeChange(22u),
   Warning(23u),
   LiveEdgeChange(24u),
+  AudioTrackAdd(25u),
+  AudioTrackRemove(26u),
+  AudioTracksChange(27u),
+  VideoTrackAdd(28u),
+  VideoTrackRemove(29u),
+  VideoTracksChange(30u),
+  TextTrackAdd(31u),
+  TextTrackRemove(32u),
+  TextTracksChange(33u),
 }
 
 enum class LuxTextTrackKind(val value: UInt) {
@@ -49,6 +58,61 @@ enum class LuxTextTrackMode(val value: UInt) {
   Disabled(0u),
   Hidden(1u),
   Showing(2u),
+}
+
+enum class LuxAudioTrackKind(val value: UInt) {
+  Main(0u),
+  Alternative(1u),
+  Descriptions(2u),
+  Commentary(3u),
+  Dub(4u),
+  Sign(5u),
+  Emergency(6u),
+  Captions(7u),
+  Subtitles(8u),
+  Metadata(9u),
+}
+
+enum class LuxVideoTrackKind(val value: UInt) {
+  Main(0u),
+  Alternative(1u),
+  Descriptions(2u),
+  Commentary(3u),
+  Emergency(4u),
+  Captions(5u),
+  Subtitles(6u),
+  Sign(7u),
+  Metadata(8u),
+}
+
+enum class LuxStyledCueFlag(val value: UInt) {
+  SnapToLines(1u),
+  LineAuto(2u),
+  Vertical(4u),
+  SizeIsRegionExtent(8u),
+  RightToLeft(16u),
+  ConstrainSizeToAnchor(32u),
+  AssignId(64u),
+}
+
+enum class LuxStyledRunFlag(val value: UInt) {
+  HasTimestamp(1u),
+  Bold(2u),
+  Italic(4u),
+  Underline(8u),
+  HasForegroundColor(16u),
+  HasBackgroundColor(32u),
+}
+
+enum class LuxBitmapCueFlag(val value: UInt) {
+  HasRegion(1u),
+  AssignId(2u),
+}
+
+enum class LuxAssCuePlacement(val value: UInt) {
+  NotAss(0u),
+  Aligned(1u),
+  Positioned(2u),
 }
 
 enum class LuxPreload(val value: UInt) {
@@ -396,4 +460,76 @@ data class LuxLiveEdgeChangeEvent(
   override val duration: Double
 ) : LuxEvent {
   override val type = LuxEventType.LiveEdgeChange
+}
+
+data class LuxAudioTrackAddEvent(
+  override val sequence: ULong,
+  override val currentTime: Double,
+  override val duration: Double
+) : LuxEvent {
+  override val type = LuxEventType.AudioTrackAdd
+}
+
+data class LuxAudioTrackRemoveEvent(
+  override val sequence: ULong,
+  override val currentTime: Double,
+  override val duration: Double
+) : LuxEvent {
+  override val type = LuxEventType.AudioTrackRemove
+}
+
+data class LuxAudioTracksChangeEvent(
+  override val sequence: ULong,
+  override val currentTime: Double,
+  override val duration: Double
+) : LuxEvent {
+  override val type = LuxEventType.AudioTracksChange
+}
+
+data class LuxVideoTrackAddEvent(
+  override val sequence: ULong,
+  override val currentTime: Double,
+  override val duration: Double
+) : LuxEvent {
+  override val type = LuxEventType.VideoTrackAdd
+}
+
+data class LuxVideoTrackRemoveEvent(
+  override val sequence: ULong,
+  override val currentTime: Double,
+  override val duration: Double
+) : LuxEvent {
+  override val type = LuxEventType.VideoTrackRemove
+}
+
+data class LuxVideoTracksChangeEvent(
+  override val sequence: ULong,
+  override val currentTime: Double,
+  override val duration: Double
+) : LuxEvent {
+  override val type = LuxEventType.VideoTracksChange
+}
+
+data class LuxTextTrackAddEvent(
+  override val sequence: ULong,
+  override val currentTime: Double,
+  override val duration: Double
+) : LuxEvent {
+  override val type = LuxEventType.TextTrackAdd
+}
+
+data class LuxTextTrackRemoveEvent(
+  override val sequence: ULong,
+  override val currentTime: Double,
+  override val duration: Double
+) : LuxEvent {
+  override val type = LuxEventType.TextTrackRemove
+}
+
+data class LuxTextTracksChangeEvent(
+  override val sequence: ULong,
+  override val currentTime: Double,
+  override val duration: Double
+) : LuxEvent {
+  override val type = LuxEventType.TextTracksChange
 }

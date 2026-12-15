@@ -229,7 +229,10 @@ function createModule() {
     },
     _lux_player_poll_entry_with_detail(handle, entry, detail, detailSize, available) {
       const snapshot = this.entries[0]?.detail;
-      const bytes = snapshot === undefined ? null : new TextEncoder().encode(JSON.stringify(snapshot));
+      const trackId = this.entries[0]?.trackId;
+      const bytes = trackId !== undefined
+        ? new TextEncoder().encode(trackId)
+        : snapshot === undefined ? null : new TextEncoder().encode(JSON.stringify(snapshot));
       const capacity = this.HEAPU32[detailSize >>> 2];
       this.HEAPU32[detailSize >>> 2] = bytes?.length ?? 0;
       if (bytes !== null && capacity < bytes.length) {
@@ -324,6 +327,153 @@ function createModule() {
       this.HEAPF64[(output + 16) >>> 3] = cue.startTime;
       this.HEAPF64[(output + 24) >>> 3] = cue.endTime;
       return this.writeString(cue.text, text, sizePointer);
+    },
+    audioTracks: [],
+    videoTracks: [],
+    selections: [],
+    cueCalls: [],
+    writeStrings(parts, output, sizePointer) {
+      const bytes = new TextEncoder().encode(parts.join(""));
+      const capacity = this.HEAPU32[sizePointer >>> 2];
+      this.HEAPU32[sizePointer >>> 2] = bytes.length;
+      if (bytes.length === 0) return 0;
+      if (output === 0 || capacity < bytes.length) return 4;
+      this.HEAPU8.set(bytes, output);
+      return 0;
+    },
+    byteLength(text) { return new TextEncoder().encode(text).length; },
+    _lux_player_audio_track_count(handle, count) {
+      if (this.trackStatus) return this.trackStatus;
+      this.HEAPU32[count >>> 2] = this.audioTracks.length;
+      return 0;
+    },
+    _lux_player_audio_track_at(handle, index, record, strings, sizePointer) {
+      const track = this.audioTracks[index];
+      if (track === undefined || this.HEAPU32[record >>> 2] !== 24) return 1;
+      if (this.trackLookupStatus && strings !== 0) return this.trackLookupStatus;
+      const view = new DataView(this.HEAPU8.buffer, record, 24);
+      view.setUint32(4, track.kind, true);
+      view.setUint32(8, track.enabled ? 1 : 0, true);
+      view.setUint32(12, this.byteLength(track.id), true);
+      view.setUint32(16, this.byteLength(track.label), true);
+      view.setUint32(20, this.byteLength(track.language), true);
+      return this.writeStrings([track.id, track.label, track.language], strings, sizePointer);
+    },
+    _lux_player_video_track_count(handle, count) {
+      this.HEAPU32[count >>> 2] = this.videoTracks.length;
+      return 0;
+    },
+    _lux_player_video_track_at(handle, index, record, strings, sizePointer) {
+      const track = this.videoTracks[index];
+      if (track === undefined || this.HEAPU32[record >>> 2] !== 40) return 1;
+      const view = new DataView(this.HEAPU8.buffer, record, 40);
+      view.setUint32(4, track.kind, true);
+      view.setUint32(8, track.selected ? 1 : 0, true);
+      view.setInt32(12, track.height, true);
+      view.setBigInt64(16, BigInt(track.bitrateBps), true);
+      view.setUint32(24, this.byteLength(track.id), true);
+      view.setUint32(28, this.byteLength(track.label), true);
+      view.setUint32(32, this.byteLength(track.language), true);
+      view.setUint32(36, this.byteLength(track.codec), true);
+      return this.writeStrings([track.id, track.label, track.language, track.codec], strings, sizePointer);
+    },
+    selectTrack(list, flag, kind, id, idSize, output) {
+      const name = this.UTF8ToString(id, idSize);
+      this.selections.push([kind, name]);
+      const found = list.find((track) => track.id === name);
+      if (found !== undefined) {
+        for (const track of list) track[flag] = track === found;
+      }
+      this.HEAPU8[output] = found === undefined ? 0 : 1;
+      return 0;
+    },
+    _lux_player_select_audio_track(handle, id, idSize, output) {
+      return this.selectTrack(this.audioTracks, "enabled", "audio", id, idSize, output);
+    },
+    _lux_player_select_video_track(handle, id, idSize, output) {
+      return this.selectTrack(this.videoTracks, "selected", "video", id, idSize, output);
+    },
+    _lux_player_clear_video_track_selection(handle, output) {
+      this.selections.push(["video", null]);
+      this.HEAPU8[output] = this.videoTracks.length === 0 ? 0 : 1;
+      return 0;
+    },
+    _lux_text_track_cue_count(track, output) {
+      const value = this.tracks.get(track);
+      if (value === undefined) return 2;
+      this.HEAPU32[output >>> 2] = (value.stored ?? []).length;
+      return 0;
+    },
+    _lux_text_track_cue_at(track, index, cue, runs, runCapacity, data, dataSize) {
+      const stored = this.tracks.get(track)?.stored?.[index];
+      if (stored === undefined || this.HEAPU32[cue >>> 2] !== 112) return 1;
+      const runsAvailable = this.HEAPU32[runCapacity >>> 2];
+      const dataAvailable = this.HEAPU32[dataSize >>> 2];
+      this.HEAPU32[runCapacity >>> 2] = stored.runs.length / 56;
+      this.HEAPU32[dataSize >>> 2] = stored.data.length;
+      const stride = this.HEAPU32[(cue + 84) >>> 2];
+      this.HEAPU8.set(stored.header, cue);
+      this.HEAPU32[(cue + 84) >>> 2] = stride;
+      if (runsAvailable < stored.runs.length / 56 || dataAvailable < stored.data.length) return 4;
+      if (this.cueLookupStatus) return this.cueLookupStatus;
+      assert.equal(stride, 56);
+      this.HEAPU8.set(stored.runs, runs);
+      this.HEAPU8.set(stored.data, data);
+      return 0;
+    },
+    _lux_text_track_add_cue(track, cue, runs, data, dataSize, id, added) {
+      const value = this.tracks.get(track);
+      if (value === undefined) return 2;
+      if (this.cueStatus) return this.cueStatus;
+      const view = new DataView(this.HEAPU8.buffer);
+      const runCount = view.getUint32(cue + 88, true);
+      const header = this.HEAPU8.slice(cue, cue + 112);
+      const flags = view.getUint32(cue + 4, true);
+      value.stored ??= [];
+      const assigned = (flags & 64) !== 0 ? BigInt(value.stored.length + 1) : view.getBigUint64(cue + 8, true);
+      const duplicate = value.stored.some((entry) => entry.id === assigned);
+      this.HEAPU8[added] = duplicate ? 0 : 1;
+      this.HEAPU64[id >>> 3] = duplicate ? 0n : assigned;
+      if (!duplicate) {
+        new DataView(header.buffer).setBigUint64(8, assigned, true);
+        new DataView(header.buffer).setUint32(4, flags & ~64, true);
+        value.stored.push({
+          id: assigned,
+          header,
+          runs: this.HEAPU8.slice(runs, runs + (runCount * view.getUint32(cue + 84, true))),
+          data: this.HEAPU8.slice(data, data + dataSize)
+        });
+      }
+      return 0;
+    },
+    _lux_text_track_add_bitmap_cue(track, cue, rgba, rgbaSize, id, added) {
+      const value = this.tracks.get(track);
+      if (value === undefined) return 2;
+      const view = new DataView(this.HEAPU8.buffer, cue, 72);
+      if (view.getUint32(0, true) !== 72 || rgbaSize !== view.getUint32(64, true) * view.getUint32(68, true) * 4) {
+        return 1;
+      }
+      value.bitmaps ??= [];
+      const flags = view.getUint32(4, true);
+      const assigned = (flags & 2) !== 0 ? 77n : view.getBigUint64(8, true);
+      value.bitmaps.push({
+        id: assigned,
+        hasRegion: (flags & 1) !== 0,
+        numbers: [16, 24, 32, 40, 48, 56].map((offset) => view.getFloat64(offset, true)),
+        width: view.getUint32(64, true),
+        height: view.getUint32(68, true),
+        rgba: this.HEAPU8.slice(rgba, rgba + rgbaSize)
+      });
+      this.HEAPU8[added] = 1;
+      this.HEAPU64[id >>> 3] = assigned;
+      return 0;
+    },
+    _lux_text_track_remove_cue(track, id) {
+      const value = this.tracks.get(track);
+      if (value === undefined) return 2;
+      value.stored = (value.stored ?? []).filter((entry) => entry.id !== id);
+      this.cueCalls.push(["remove", id]);
+      return 0;
     },
     _lux_settings_get() { return 1; },
     _lux_settings_set() { return 0; },
@@ -1155,6 +1305,321 @@ function configureFailingTrackEnumeration(module, existingHandle, failedReleaseH
   };
   return { trackStorage, acquiredHandles, releasedHandles };
 }
+
+test("audio and video tracks are read as frozen typed records", () => {
+  const module = createModule();
+  const player = LuxPlayer.create(module);
+  assert.deepEqual(player.audioTracks, []);
+  assert.deepEqual(player.getVideoTracks(), []);
+  module.audioTracks = [
+    { id: "audio-en", kind: 0, label: "English", language: "en", enabled: true },
+    { id: "audio-es", kind: 4, label: "Español 🎧", language: "es", enabled: false },
+    { id: "", kind: 9, label: "", language: "", enabled: false }
+  ];
+  module.videoTracks = [
+    { id: "video-low", kind: 0, label: "", language: "", selected: true, height: 360, bitrateBps: 800000, codec: "avc1.64001e" },
+    { id: "video-high", kind: 1, label: "HD", language: "en", selected: false, height: 2160, bitrateBps: 5000000000, codec: "hvc1.1.6.L150.90" }
+  ];
+  assert.deepEqual(player.getAudioTracks(), module.audioTracks);
+  assert.deepEqual(player.audioTracks, module.audioTracks);
+  assert.deepEqual(player.videoTracks, module.videoTracks);
+  assert.ok(Object.isFrozen(player.audioTracks));
+  assert.ok(Object.isFrozen(player.videoTracks[1]));
+  assert.equal(module.allocations.size, 0);
+  player.dispose();
+});
+
+test("track selection reports whether the engine accepted the identifier", () => {
+  const module = createModule();
+  const player = LuxPlayer.create(module);
+  module.audioTracks = [
+    { id: "audio-en", kind: 0, label: "", language: "en", enabled: true },
+    { id: "audio-ñ", kind: 4, label: "", language: "es", enabled: false }
+  ];
+  module.videoTracks = [
+    { id: "low", kind: 0, label: "", language: "", selected: true, height: 360, bitrateBps: 1, codec: "" },
+    { id: "high", kind: 0, label: "", language: "", selected: false, height: 720, bitrateBps: 2, codec: "" }
+  ];
+  assert.equal(player.selectAudioTrack("audio-ñ"), true);
+  assert.equal(player.selectAudioTrack("missing"), false);
+  assert.equal(player.selectVideoTrack("high"), true);
+  assert.equal(player.clearVideoTrackSelection(), true);
+  assert.deepEqual(module.selections, [
+    ["audio", "audio-ñ"], ["audio", "missing"], ["video", "high"], ["video", null]
+  ]);
+  assert.equal(player.audioTracks[1].enabled, true);
+  assert.equal(player.videoTracks[1].selected, true);
+  assert.throws(() => player.selectAudioTrack(7), TypeError);
+  assert.throws(() => player.selectVideoTrack(undefined), TypeError);
+  assert.equal(module.selections.length, 4);
+  assert.equal(player.faulted, false);
+  assert.equal(module.allocations.size, 0);
+  player.dispose();
+  assert.throws(() => player.getAudioTracks(), (error) => error.status === 2);
+  assert.throws(() => player.selectVideoTrack("high"), (error) => error.status === 2);
+});
+
+test("track enumeration failures surface the status and release scratch memory", () => {
+  const module = createModule();
+  const player = LuxPlayer.create(module);
+  module.audioTracks = [{ id: "a", kind: 0, label: "A", language: "", enabled: true }];
+  module.trackStatus = 5;
+  assert.throws(() => player.getAudioTracks(), (error) => error.status === 5);
+  assert.equal(module.allocations.size, 0);
+  module.trackStatus = 0;
+  module.trackLookupStatus = 3;
+  assert.throws(() => player.getAudioTracks(), (error) => error.status === 3);
+  assert.equal(module.allocations.size, 0);
+  const malloc = module._malloc;
+  for (let failAt = 1; failAt <= 4; failAt += 1) {
+    let calls = 0;
+    module.trackLookupStatus = 0;
+    module._malloc = function (size) {
+      calls += 1;
+      return calls === failAt ? 0 : malloc.call(this, size);
+    };
+    assert.throws(() => player.getAudioTracks(), RangeError);
+    assert.equal(module.allocations.size, 0);
+  }
+  module._malloc = malloc;
+  assert.equal(player.getAudioTracks().length, 1);
+  player.dispose();
+});
+
+test("track list events carry the track identifier from the entry detail", async () => {
+  const module = createModule();
+  const player = LuxPlayer.create(module);
+  const seen = [];
+  for (const name of [
+    "audiotrackadd", "audiotrackremove", "audiotrackschange", "videotrackadd", "videotrackremove",
+    "videotrackschange", "texttrackadd", "texttrackremove", "texttrackschange"
+  ]) {
+    player.addEventListener(name, (event) => seen.push([event.type, event.detail.type, event.detail.trackId]));
+  }
+  module.entries.push(
+    { kind: 0, type: 25, trackId: "audio-ñ" },
+    { kind: 0, type: 26, trackId: "" },
+    { kind: 0, type: 27 },
+    { kind: 0, type: 28, trackId: "video-high" },
+    { kind: 0, type: 29, trackId: "video-low" },
+    { kind: 0, type: 30 },
+    { kind: 0, type: 31 },
+    { kind: 0, type: 32 },
+    { kind: 0, type: 33 }
+  );
+  module.callbacks.get(player.notifyPointer)(player.token);
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.deepEqual(seen, [
+    ["audiotrackadd", "audiotrackadd", "audio-ñ"],
+    ["audiotrackremove", "audiotrackremove", ""],
+    ["audiotrackschange", "audiotrackschange", undefined],
+    ["videotrackadd", "videotrackadd", "video-high"],
+    ["videotrackremove", "videotrackremove", "video-low"],
+    ["videotrackschange", "videotrackschange", undefined],
+    ["texttrackadd", "texttrackadd", undefined],
+    ["texttrackremove", "texttrackremove", undefined],
+    ["texttrackschange", "texttrackschange", undefined]
+  ]);
+  assert.equal(module.allocations.size, 0);
+  player.dispose();
+});
+
+const richCue = Object.freeze({
+  id: 9223372036854775813n,
+  startTime: 0.1,
+  endTime: 4.75,
+  runs: [
+    {
+      text: "Hé\0llo 🎬", voice: "Ada", language: "fr", classes: ["loud", "", "a.b"], timestamp: 1.5,
+      hasTimestamp: true, bold: true, italic: false, underline: true, fontFamily: "Lux Sans", fontSize: 1.25,
+      foregroundArgb: 0x80ff0001, hasForegroundColor: true, backgroundArgb: 0x40102030,
+      hasBackgroundColor: true, color: "#ff0001"
+    },
+    {
+      text: "", voice: "", language: "", classes: [], timestamp: 0, hasTimestamp: false, bold: false,
+      italic: true, underline: false, fontFamily: "", fontSize: 0, foregroundArgb: 0xffffffff,
+      hasForegroundColor: false, backgroundArgb: 0, hasBackgroundColor: false, color: ""
+    }
+  ],
+  region: "bottom",
+  line: -2.5,
+  position: 12.5,
+  size: 80.25,
+  alignment: "end",
+  positionAlignment: "line-left",
+  lineAlignment: "center",
+  snapToLines: false,
+  lineAuto: false,
+  fadeInSeconds: 0.2,
+  fadeOutSeconds: 0.3,
+  vertical: true,
+  sizeIsRegionExtent: true,
+  rightToLeft: true,
+  rubyAnnotation: "ふりがな",
+  assPlacement: 2,
+  assScriptHeight: 288,
+  constrainSizeToAnchor: true
+});
+
+test("styled cues round trip every field through the flat record", () => {
+  const module = createModule();
+  const player = LuxPlayer.create(module);
+  const track = player.addTextTrack(0, "English", "en");
+  assert.deepEqual(track.cues, []);
+  assert.equal(track.addCue(richCue), richCue.id);
+  assert.equal(track.addCue(richCue), null);
+  const [stored] = track.getCues();
+  assert.deepEqual(stored, richCue);
+  assert.ok(Object.isFrozen(stored));
+  assert.ok(Object.isFrozen(stored.runs[0].classes));
+  const header = new DataView(module.tracks.get(track.handle).stored[0].header.buffer);
+  assert.equal(header.getUint32(0, true), 112);
+  assert.equal(header.getUint32(4, true), 4 | 8 | 16 | 32);
+  assert.equal(header.getUint32(84, true), 56);
+  assert.equal(header.getUint32(88, true), 2);
+  assert.equal(module.allocations.size, 0);
+  track.removeCue(richCue.id);
+  assert.deepEqual(module.cueCalls, [["remove", richCue.id]]);
+  assert.deepEqual(track.cues, []);
+  player.dispose();
+});
+
+test("omitted cue fields take the native defaults and an omitted id is assigned by the track", () => {
+  const module = createModule();
+  const player = LuxPlayer.create(module);
+  const track = player.addTextTrack(0, "English", "en");
+  assert.equal(track.addCue({ startTime: 1, endTime: 2, runs: [{ text: "plain" }] }), 1n);
+  assert.equal(track.addCue({ startTime: 3, endTime: 4 }), 2n);
+  assert.deepEqual(track.cues[0], {
+    id: 1n,
+    startTime: 1,
+    endTime: 2,
+    runs: [{
+      text: "plain", voice: "", language: "", classes: [], timestamp: 0, hasTimestamp: false, bold: false,
+      italic: false, underline: false, fontFamily: "", fontSize: 0, foregroundArgb: 0xffffffff,
+      hasForegroundColor: false, backgroundArgb: 0, hasBackgroundColor: false, color: ""
+    }],
+    region: "",
+    line: 0,
+    position: 50,
+    size: 100,
+    alignment: "center",
+    positionAlignment: "auto",
+    lineAlignment: "start",
+    snapToLines: true,
+    lineAuto: true,
+    fadeInSeconds: 0,
+    fadeOutSeconds: 0,
+    vertical: false,
+    sizeIsRegionExtent: false,
+    rightToLeft: false,
+    rubyAnnotation: "",
+    assPlacement: 0,
+    assScriptHeight: 0,
+    constrainSizeToAnchor: false
+  });
+  assert.deepEqual(track.cues[1].runs, []);
+  player.dispose();
+});
+
+test("malformed cue values are rejected before the module is called", () => {
+  const module = createModule();
+  const player = LuxPlayer.create(module);
+  const track = player.addTextTrack(0, "English", "en");
+  const cases = [
+    [null, TypeError],
+    ["cue", TypeError],
+    [{ startTime: 0, endTime: 1, id: 5 }, TypeError],
+    [{ startTime: 0, endTime: 1, id: -1n }, RangeError],
+    [{ startTime: 0, endTime: 1, id: 1n << 64n }, RangeError],
+    [{ startTime: 0, endTime: 1, runs: "text" }, TypeError],
+    [{ startTime: 0, endTime: 1, runs: [null] }, TypeError],
+    [{ startTime: 0, endTime: 1, runs: [{ text: 7 }] }, TypeError],
+    [{ startTime: 0, endTime: 1, runs: [{ classes: "loud" }] }, TypeError],
+    [{ startTime: 0, endTime: 1, runs: [{ classes: [7] }] }, TypeError],
+    [{ startTime: 0, endTime: 1, runs: new Array(2) }, TypeError],
+    [{ startTime: 0, endTime: 1, runs: [{ classes: new Array(2) }] }, TypeError],
+    [{ startTime: 0, endTime: 1, runs: [{ classes: [undefined] }] }, TypeError],
+    [{ startTime: 0, endTime: 1, region: 3 }, TypeError]
+  ];
+  for (const [cue, type] of cases) {
+    assert.throws(() => track.addCue(cue), type);
+  }
+  assert.throws(() => track.removeCue(1), TypeError);
+  assert.throws(() => track.removeCue(-1n), RangeError);
+  assert.throws(() => track.addBitmapCue(null), TypeError);
+  assert.throws(() => track.addBitmapCue({ startTime: 0, endTime: 1, width: 1, height: 1, rgba: [0, 0, 0, 0] }), TypeError);
+  assert.throws(() => track.addBitmapCue({
+    id: "1", startTime: 0, endTime: 1, width: 1, height: 1, rgba: new Uint8Array(4)
+  }), TypeError);
+  assert.equal(module.tracks.get(track.handle).stored, undefined);
+  assert.deepEqual(module.cueCalls, []);
+  assert.equal(module.allocations.size, 0);
+  assert.equal(player.faulted, false);
+  player.dispose();
+});
+
+test("bitmap cues copy their pixels and placement into the module", () => {
+  const module = createModule();
+  const player = LuxPlayer.create(module);
+  const track = player.addTextTrack(1, "Images", "en");
+  const rgba = new Uint8ClampedArray([1, 2, 3, 4, 5, 6, 7, 8]);
+  assert.equal(track.addBitmapCue({
+    id: 18446744073709551615n, startTime: 0.5, endTime: 3.25, rgba, width: 2, height: 1, hasRegion: true,
+    regionXPercent: 10, regionYPercent: 80.5, regionWidthPercent: 60, regionHeightPercent: 12.25
+  }), 18446744073709551615n);
+  assert.equal(track.addBitmapCue({ startTime: 1, endTime: 2, rgba: new Uint8Array(4), width: 1, height: 1 }), 77n);
+  rgba.fill(0);
+  assert.deepEqual(module.tracks.get(track.handle).bitmaps, [
+    {
+      id: 18446744073709551615n, hasRegion: true, numbers: [0.5, 3.25, 10, 80.5, 60, 12.25], width: 2, height: 1,
+      rgba: new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8])
+    },
+    { id: 77n, hasRegion: false, numbers: [1, 2, 0, 0, 100, 100], width: 1, height: 1, rgba: new Uint8Array(4) }
+  ]);
+  assert.throws(
+    () => track.addBitmapCue({ startTime: 0, endTime: 1, rgba: new Uint8Array(3), width: 1, height: 1 }),
+    (error) => error.status === 1);
+  assert.equal(module.allocations.size, 0);
+  player.dispose();
+});
+
+test("cue calls release scratch memory at every allocation and lookup failure", () => {
+  const module = createModule();
+  const player = LuxPlayer.create(module);
+  const track = player.addTextTrack(0, "English", "en");
+  assert.equal(track.addCue(richCue), richCue.id);
+  const malloc = module._malloc;
+  const failing = (operation, attempts) => {
+    for (let failAt = 1; failAt <= attempts; failAt += 1) {
+      let calls = 0;
+      module._malloc = function (size) {
+        calls += 1;
+        return calls === failAt ? 0 : malloc.call(this, size);
+      };
+      assert.throws(operation, RangeError);
+      assert.equal(module.allocations.size, 0);
+    }
+    module._malloc = malloc;
+  };
+  failing(() => track.getCues(), 6);
+  failing(() => track.addCue({ startTime: 0, endTime: 1 }), 5);
+  failing(() => track.addBitmapCue({ startTime: 0, endTime: 1, rgba: new Uint8Array(4), width: 1, height: 1 }), 4);
+  module.cueLookupStatus = 3;
+  assert.throws(() => track.getCues(), (error) => error.status === 3);
+  assert.equal(module.allocations.size, 0);
+  module.cueLookupStatus = 0;
+  module.cueStatus = 5;
+  assert.throws(() => track.addCue({ startTime: 0, endTime: 1 }), (error) => error.status === 5);
+  assert.equal(module.allocations.size, 0);
+  assert.equal(track.getCues().length, 1);
+  track.dispose();
+  assert.throws(() => track.getCues(), (error) => error.status === 2);
+  assert.throws(() => track.addCue(richCue), (error) => error.status === 2);
+  assert.throws(() => track.removeCue(1n), (error) => error.status === 2);
+  player.dispose();
+});
 
 test("failed text track enumeration releases handles without masking lookup errors", () => {
   const module = createModule();
