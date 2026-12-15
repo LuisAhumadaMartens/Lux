@@ -15,14 +15,19 @@ BACKOFF_FLOOR_SECONDS = 0.45
 MINIMUM_BLOCKING_REQUESTS = 6
 BASE_OPTIONS = ("--set", "hls.live.start_offset_ms=1500")
 LIVE_SEGMENTS = ("/seg.7.ts", "/seg.8.ts", "/seg.9.ts")
+FINAL_SEGMENT = 9
+MINIMUM_PARTS = 3
+PART_ORIGIN = {"part_hold_back_seconds": 4.0, "hold_hinted_parts": True}
+FAILING_HINT_ORIGIN = {"part_hold_back_seconds": 4.0}
 
 
 class Scenario:
-    def __init__(self, name, faults=(), options=(), check=None):
+    def __init__(self, name, faults=(), options=(), check=None, origin=None):
         self.name = name
         self.faults = faults
         self.options = options
         self.check = check
+        self.origin = origin or {}
 
 
 def first_blocking_index(playlist):
@@ -141,6 +146,68 @@ def check_unavailable(origin):
     return problems + fetched_once(origin)
 
 
+def part_requests(origin):
+    with origin.condition:
+        return [(origin.part_of(request.path), request)
+                for request in origin.requests
+                if origin.part_of(request.path) is not None]
+
+
+def check_part_delivery(origin):
+    parts = part_requests(origin)
+    delivered = [part for part, request in parts if request.status == 200]
+    problems = []
+    if len(delivered) < MINIMUM_PARTS:
+        problems.append(f"only {len(delivered)} partial segments were fetched")
+    if len(delivered) != len(set(delivered)):
+        problems.append(f"a partial segment was fetched twice: {delivered}")
+    media = origin.media_requests()
+    whole = sorted({msn for msn, part in delivered
+                    if part > 0 and msn != FINAL_SEGMENT
+                    and origin.segment_uri(msn) in
+                    [path.lstrip("/") for path in media]})
+    if whole:
+        problems.append(
+            f"segments {whole} were fetched whole after their partial segments")
+    return problems
+
+
+def check_parts(origin):
+    parts = part_requests(origin)
+    problems = check_part_delivery(origin)
+    if not any(request.early for _, request in parts):
+        problems.append("no hinted partial segment was requested ahead of the "
+                        "playlist")
+    failed = [request.path for _, request in parts if request.status != 200]
+    if failed:
+        problems.append(f"partial segment requests failed: {failed}")
+    return problems
+
+
+def check_failing_hints(origin):
+    parts = part_requests(origin)
+    problems = check_part_delivery(origin)
+    refused = {part for part, request in parts if request.status == 404}
+    if not refused:
+        problems.append("no hinted request was refused")
+    delivered = {part for part, request in parts if request.status == 200}
+    lost = sorted(part for part in refused - delivered
+                  if part != (FINAL_SEGMENT, 3))
+    if lost:
+        problems.append(f"refused partial segments were never fetched: {lost}")
+    return problems
+
+
+def check_no_hints(origin):
+    parts = part_requests(origin)
+    problems = check_part_delivery(origin)
+    early = [request.path for _, request in parts if request.early]
+    if early:
+        problems.append(f"hinted requests were sent with preload hints off: "
+                        f"{early}")
+    return problems
+
+
 SCENARIOS = {scenario.name: scenario for scenario in (
     Scenario("blocking-reload", check=check_blocking),
     Scenario("polling", options=("--set", "hls.ll.blocking_reload=false"),
@@ -155,12 +222,19 @@ SCENARIOS = {scenario.name: scenario for scenario in (
              check=check_bad_request),
     Scenario("unavailable", faults=(ll_hls_origin.Fault("blocking", 3, status=503),),
              check=check_unavailable),
+    Scenario("parts", origin=PART_ORIGIN, check=check_parts),
+    Scenario("failing-hints", origin=FAILING_HINT_ORIGIN,
+             check=check_failing_hints),
+    Scenario("no-preload-hints", origin=PART_ORIGIN,
+             options=("--set", "hls.ll.preload_hints=false"),
+             check=check_no_hints),
 )}
 
 
 def run_scenario(executable, fixtures, scenario):
     segments = [(fixtures / name).read_bytes() for name in SEGMENT_NAMES]
-    with ll_hls_origin.LowLatencyOrigin(segments, faults=scenario.faults) as origin:
+    with ll_hls_origin.LowLatencyOrigin(
+            segments, faults=scenario.faults, **scenario.origin) as origin:
         origin.publish(INITIAL_PARTS)
         origin.start_pacing(PART_INTERVAL_SECONDS)
         try:

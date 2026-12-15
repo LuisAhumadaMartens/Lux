@@ -329,6 +329,16 @@ std::vector<HttpRequest> FakeHttpTransport::Requests() const {
   return requests_;
 }
 
+std::vector<bool> FakeHttpTransport::CancelledRequests() const {
+  std::scoped_lock const lock(mutex_);
+  std::vector<bool> cancelled;
+  cancelled.reserve(deliveries_.size());
+  for (const auto& delivery : deliveries_) {
+    cancelled.push_back(delivery->Cancelled());
+  }
+  return cancelled;
+}
+
 FakeByteStreamProvider::FakeByteStreamProvider(std::vector<std::string> schemes)
     : schemes_(std::move(schemes)) {}
 

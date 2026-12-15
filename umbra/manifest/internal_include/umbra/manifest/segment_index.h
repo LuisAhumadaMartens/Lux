@@ -38,6 +38,9 @@ class SegmentIndex {
       std::size_t position) const = 0;
   [[nodiscard]] virtual bool Equals(const SegmentIndex& other) const = 0;
   [[nodiscard]] virtual std::size_t ApproximateBytes() const = 0;
+  [[nodiscard]] virtual const HlsOpenSegment* OpenSegment() const {
+    return nullptr;
+  }
 
   [[nodiscard]] std::size_t size() const { return count_; }
   [[nodiscard]] bool empty() const { return count_ == 0; }
@@ -80,6 +83,7 @@ struct ExplicitSegmentIndexParameters {
   std::int64_t first_sequence_number = 0;
   std::vector<InitSection> init_sections;
   std::vector<KeyReference> key_references;
+  std::optional<HlsOpenSegment> open_segment;
 };
 
 class ExplicitSegmentIndex final : public SegmentIndex {
@@ -94,6 +98,9 @@ class ExplicitSegmentIndex final : public SegmentIndex {
   [[nodiscard]] penumbra::MediaTime EndOf(std::size_t position) const override;
   [[nodiscard]] bool Equals(const SegmentIndex& other) const override;
   [[nodiscard]] std::size_t ApproximateBytes() const override;
+  [[nodiscard]] const HlsOpenSegment* OpenSegment() const override {
+    return open_segment_.has_value() ? &*open_segment_ : nullptr;
+  }
 
   [[nodiscard]] const std::vector<Segment>& Segments() const {
     return segments_;
@@ -103,6 +110,7 @@ class ExplicitSegmentIndex final : public SegmentIndex {
   explicit ExplicitSegmentIndex(ExplicitSegmentIndexParameters parameters);
 
   std::vector<Segment> segments_;
+  std::optional<HlsOpenSegment> open_segment_;
 };
 
 struct TimelineRun {
@@ -233,6 +241,8 @@ class SegmentIndexProvider {
   std::shared_ptr<const SegmentIndex> index_;
   std::optional<IndexLocation> location_;
 };
+
+[[nodiscard]] penumbra::MediaTime OpenSegmentEnd(const SegmentIndex& index);
 
 [[nodiscard]] std::optional<std::int64_t> SequenceForStart(
     const SegmentIndex& previous, penumbra::MediaTime start);

@@ -83,6 +83,7 @@ class FakeHttpTransport final : public HttpTransport {
   void SetSerialTimeline(bool enabled);
   size_t Pump(size_t max_events = static_cast<size_t>(-1));
   [[nodiscard]] std::vector<HttpRequest> Requests() const;
+  [[nodiscard]] std::vector<bool> CancelledRequests() const;
   [[nodiscard]] TlsPostQuantumMode GetTlsPostQuantumMode() const {
     const std::scoped_lock lock(mutex_);
     return tls_post_quantum_mode_;

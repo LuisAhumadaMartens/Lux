@@ -1,0 +1,8 @@
+at 0.000000
+paragraph "center" h ltr
+align center
+origin 45.000000 85.000000
+block center
+inline-size 10.000000
+text --- size 5.333333 "Region padding, two values."
+at 10.000000

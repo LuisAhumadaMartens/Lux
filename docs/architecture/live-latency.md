@@ -113,9 +113,9 @@ app setting that differs from the schema default still wins, and the manifest ma
 
 The parser also keeps the `Resync` elements of a Representation, or of its Adaptation Set when the Representation has
 none, as `DashTrackExtension::resyncs`: the SAP type (0 to 6), the interval `dT` converted with the `timescale` of the
-`SegmentTemplate` or `SegmentBase` and the `marker` flag. Nothing consumes them yet. Starting decode at the closest
-resync point after a join belongs to chunked CMAF fetching (#226), and the resync on large drift needs the live
-timeline of #218.
+`SegmentTemplate` or `SegmentBase` and the `marker` flag. The adaptive source uses them to start decoding at the
+closest resync point before the start or seek position, as [live DASH](dash-live.md#resync-points) describes, unless
+`dash.ll.resync.enabled` is false. The resync on large drift is not implemented yet and needs the live timeline of #218.
 
 ## Statistics
 

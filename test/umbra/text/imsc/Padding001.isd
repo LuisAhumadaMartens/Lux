@@ -1,0 +1,9 @@
+at 0.000000
+paragraph "r1" h ltr
+align start
+origin 6.250000 8.333333
+inline-size 50.000000
+text --- bg ff008000 size 4.666667 "All the edges are padded"
+break
+text --- bg ff008000 size 4.666667 "by 20 pixels."
+at 10.000000

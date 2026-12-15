@@ -1,0 +1,7 @@
+at 0.000000
+paragraph "r1" h ltr
+align start
+text --- "This text is aligned with"
+break
+text --- "the before edge of the region."
+at 10.000000

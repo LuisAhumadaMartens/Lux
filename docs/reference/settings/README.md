@@ -12,12 +12,12 @@ The same keys are available to tools as `index.json` in this directory.
 | [ads](ads.md) | 29 | 0 |
 | [audio](audio.md) | 10 | 0 |
 | [buffer](buffer.md) | 6 | 0 |
-| [dash](dash.md) | 6 | 0 |
+| [dash](dash.md) | 7 | 0 |
 | [decode](decode.md) | 15 | 0 |
 | [demux](demux.md) | 3 | 0 |
 | [drm](drm.md) | 17 | 0 |
 | [engine](engine.md) | 8 | 0 |
-| [hls](hls.md) | 9 | 0 |
+| [hls](hls.md) | 10 | 0 |
 | [live](live.md) | 10 | 0 |
 | [network](network.md) | 34 | 0 |
 | [observability](observability.md) | 3 | 0 |

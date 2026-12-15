@@ -171,6 +171,19 @@ public final class LuxPlayer {
     private let notification = NotificationReference()
     private var notificationID: UInt?
     private var eventContinuations: [UUID: AsyncStream<LuxEvent>.Continuation] = [:]
+    private var drainObservers: [UUID: @MainActor () -> Void] = [:]
+
+    package var rawHandle: lux_handle { handle }
+
+    package func addDrainObserver(_ observer: @escaping @MainActor () -> Void) -> UUID {
+        let id = UUID()
+        drainObservers[id] = observer
+        return id
+    }
+
+    package func removeDrainObserver(_ id: UUID) {
+        drainObservers[id] = nil
+    }
 
     public var events: AsyncStream<LuxEvent> {
         let id = UUID()
@@ -546,6 +559,13 @@ public final class LuxPlayer {
     }
 
     public func drainEvents() {
+        deliverPolledEvents()
+        for observer in drainObservers.values {
+            observer()
+        }
+    }
+
+    private func deliverPolledEvents() {
         var event = lux_event()
         event.struct_size = UInt32(MemoryLayout<lux_event>.size)
         while true {
