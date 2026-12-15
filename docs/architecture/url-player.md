@@ -100,12 +100,20 @@ and the declared capabilities, so a gap is never decided by the platform's name.
 
 ## Build order
 
-The contract, the fake URL player, the conformance suite, path selection, the gap policy and the emulation table are
-in place. Two parts remain on [#364](https://github.com/LuisAhumadaMartens/lux/issues/364):
+The contract, the fake URL player, the conformance suite, path selection, the gap policy, the emulation table, and the
+binding are in place. The binding is `PlaybackStateMachine::LoadUrl`: the machine creates the port's `UrlPlayer`,
+drives it through `PlaybackControl` and maps its states as in the preceding table, so seeking, rate, pitch, volume, the
+clock, end of stream and error recovery take the same code as on the pipeline path. `kReady` is the only readiness
+signal, so the machine reports `HAVE_ENOUGH_DATA` there and never `HAVE_FUTURE_DATA`. A recoverable port error creates
+a new URL player that starts at the playhead. The machine raises the gaps of `SelectVideoTrack`, `SelectAudioTrack`,
+`SelectTextTrack`, `preservesPitch` and `playbackRate`; a rate outside the declared range that arrives through the
+default rate is clamped to the range with the same warning. Two parts remain on
+[#364](https://github.com/LuisAhumadaMartens/lux/issues/364):
 
-1. **Binding.** The playback state machine drives a `UrlPlayer` through `PlaybackControl` when the decision is the
-   URL player, with the state mapping above, and raises the gaps at the API. Its tests run against the fake URL
-   player.
+1. **Player wiring.** `umbra::player::Player` calls `SelectPlaybackPath` when a source loads and then `LoadUrl` or
+   the pipeline, forwards punch-out bounds to `UrlPlayer::SetBounds`, applies `CheckUrlPlayerSetting` to explicitly set
+   settings, exposes the in-stream text tracks of the description and fires `suspend` and `stalled` from the loaded
+   range as the emulation table lists.
 2. **Apple implementation.** `penumbra/apple` implements `UrlPlayer` with `AVPlayer` and passes
    `UrlPlayerConformance` on a simulator and a device. It needs the Apple port of #204 and #205.
 
