@@ -1101,6 +1101,26 @@ export const settingsPanelDescriptors = [
     "replacement": ""
   },
   {
+    "key": "dash.ll.resync.enabled",
+    "group": "dash",
+    "kind": "boolean",
+    "control": "switch",
+    "default": true,
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [],
+    "description": "Whether a DASH track that signals Resync points starts decoding at the resync point nearest before the start or seek position, instead of at the beginning of the segment that holds it. When false, the first segment after a join or a seek is decoded from its first sample.",
+    "apply": "next_load",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": ""
+  },
+  {
     "key": "dash.ll.use_service_description",
     "group": "dash",
     "kind": "boolean",

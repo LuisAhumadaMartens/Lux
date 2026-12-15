@@ -5,6 +5,14 @@ lux_target_options(penumbra_desktop_video_test)
 gtest_discover_tests(penumbra_desktop_video_test
   TEST_PREFIX "penumbra_desktop_video_test.")
 
+add_executable(colour_conversion_benchmark colour_conversion_benchmark.cc)
+target_link_libraries(colour_conversion_benchmark PRIVATE
+  penumbra::desktop benchmark::benchmark_main)
+lux_target_options(colour_conversion_benchmark)
+add_test(NAME colour_conversion_benchmark
+  COMMAND colour_conversion_benchmark --benchmark_min_time=0.01s)
+set_tests_properties(colour_conversion_benchmark PROPERTIES LABELS benchmark)
+
 add_executable(penumbra_desktop_tone_mapping_test tone_mapping_test.cc)
 target_link_libraries(penumbra_desktop_tone_mapping_test PRIVATE
   penumbra::desktop GTest::gtest_main)

@@ -108,6 +108,10 @@ ExtendDashLiveIndexes(std::shared_ptr<const Presentation> presentation,
                       absl::Time utc_now,
                       absl::Duration utc_offset = absl::ZeroDuration());
 
+[[nodiscard]] std::optional<penumbra::MediaTime> DashResyncPoint(
+    const DashTrackExtension& extension, penumbra::MediaTime segment_start,
+    penumbra::MediaTime position);
+
 [[nodiscard]] absl::StatusOr<penumbra::MediaTime> DashLiveStartPosition(
     const Presentation& presentation, absl::Time utc_now,
     absl::Duration utc_offset = absl::ZeroDuration(),

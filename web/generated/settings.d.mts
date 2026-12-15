@@ -51,6 +51,7 @@ export interface LuxSettingValues {
   "dash.live.start_delay_ms": number;
   "dash.ll.chunked_append": boolean;
   "dash.ll.enabled": boolean;
+  "dash.ll.resync.enabled": boolean;
   "dash.ll.use_service_description": boolean;
   "dash.mpd.max_bytes": number;
   "decode.addon_enabled": boolean;
