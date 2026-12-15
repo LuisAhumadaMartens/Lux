@@ -50,6 +50,7 @@ export const settingKinds = Object.freeze({
   "dash.live.default_utc_timing_url": "string",
   "dash.live.start_delay_ms": "integer",
   "dash.ll.chunked_append": "boolean",
+  "dash.ll.enabled": "boolean",
   "dash.ll.use_service_description": "boolean",
   "dash.mpd.max_bytes": "byte_size",
   "decode.addon_enabled": "boolean",
