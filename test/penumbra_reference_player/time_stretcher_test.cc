@@ -139,6 +139,47 @@ TEST(TimeStretcherTest, PreservesPitchWhenBuffersAreSmallerThanTheWindow) {
   }
 }
 
+TEST(TimeStretcherTest, CatchUpBandKeepsTheFundamentalOfAPureTone) {
+  for (const double rate : {0.97, 0.985, 1.015, 1.03}) {
+    for (const size_t chunk : {size_t{1024}, size_t{480}}) {
+      const Stretched run = StretchChunks(rate, chunk, 192000);
+      EXPECT_NEAR(EstimateFrequency(run.samples, 2, 4800, 4800), 1000.0, 2.0)
+          << rate << " " << chunk;
+    }
+  }
+}
+
+TEST(TimeStretcherTest, SlowCatchUpRampKeepsTheFundamentalOfAPureTone) {
+  constexpr size_t kChunk = 960;
+  constexpr size_t kChunksPerStep = 50;
+  constexpr size_t kChannels = 1;
+  TimeStretcher stretcher(kSampleRate, static_cast<int32_t>(kChannels));
+  const std::array<double, 9> ramp = {1.0,  1.005, 1.01,  1.02, 1.03,
+                                      1.02, 1.01,  1.005, 1.0};
+  const std::vector<float> input =
+      Tone(kChunk * kChunksPerStep * ramp.size(), kChannels, 1000.0);
+  size_t frame = 0;
+  for (const double rate : ramp) {
+    stretcher.SetRate(rate);
+    std::vector<float> step_output;
+    for (size_t chunk = 0; chunk < kChunksPerStep; ++chunk) {
+      stretcher.Push(
+          std::span<const float>(input).subspan(frame * kChannels,
+                                                kChunk * kChannels),
+          MediaTime::FromMicroseconds(static_cast<int64_t>(
+              std::llround(static_cast<double>(frame) * 1e6 / kSampleRate))));
+      frame += kChunk;
+      const StretchedBlock block = stretcher.Pull();
+      step_output.insert(step_output.end(), block.samples.begin(),
+                         block.samples.end());
+    }
+    ASSERT_GT(step_output.size(), 24000U) << rate;
+    EXPECT_NEAR(EstimateFrequency(step_output, kChannels, 4800, 4800), 1000.0,
+                3.0)
+        << rate;
+  }
+}
+
 TEST(TimeStretcherTest, OutputDoesNotDependOnHowTheInputWasChunked) {
   const Stretched small = StretchChunks(0.5, 256, 24000);
   const Stretched medium = StretchChunks(0.5, 1024, 24000);

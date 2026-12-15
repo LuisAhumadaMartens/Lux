@@ -2187,6 +2187,59 @@ TEST(DashMpdParserTest, ReadsServiceDescriptionLatencyAndPlaybackRate) {
             7'000'000);
 }
 
+TEST(DashMpdParserTest, RegularLatencyIgnoresTheServiceDescription) {
+  const std::string xml = LiveMpd(
+      "<ServiceDescription id='0'><Latency target='3500' min='2000' "
+      "max='10000'/><PlaybackRate min='0.96' max='1.04'/>"
+      "</ServiceDescription>",
+      "");
+  const auto low =
+      ParseDashMpd(xml, {},
+                   DashParseOptions{.max_bytes = kDefaultDashMpdMaxBytes,
+                                    .low_latency = true});
+  ASSERT_TRUE(low.ok()) << low.status();
+  EXPECT_TRUE(low->live->service_description.has_value());
+  const auto regular =
+      ParseDashMpd(xml, {},
+                   DashParseOptions{.max_bytes = kDefaultDashMpdMaxBytes,
+                                    .low_latency = false});
+  ASSERT_TRUE(regular.ok()) << regular.status();
+  EXPECT_FALSE(regular->live->service_description.has_value());
+  EXPECT_EQ(regular->live->suggested_presentation_delay->InMicroseconds(),
+            7'000'000);
+}
+
+TEST(DashMpdParserTest, RegularLatencyDropsTheAvailabilityTimeOffset) {
+  const std::string xml = absl::StrCat(
+      "<MPD type='dynamic' availabilityStartTime='2024-01-01T00:00:00Z' "
+      "publishTime='2024-01-01T00:00:04Z'>"
+      "<Period id='p' start='PT0S'><AdaptationSet id='a' "
+      "mimeType='video/mp4'><SegmentTemplate media='$Number$.m4s' "
+      "duration='2' availabilityTimeOffset='1.5' "
+      "availabilityTimeComplete='false'/>"
+      "<Representation id='r' "
+      "bandwidth='100'/></AdaptationSet></Period></MPD>");
+  const auto low =
+      ParseDashMpd(xml, {},
+                   DashParseOptions{.max_bytes = kDefaultDashMpdMaxBytes,
+                                    .low_latency = true});
+  ASSERT_TRUE(low.ok()) << low.status();
+  const auto* low_extension = std::get_if<DashTrackExtension>(
+      &low->periods[0]->switching_sets[0]->tracks[0]->extension);
+  ASSERT_NE(low_extension, nullptr);
+  EXPECT_TRUE(low_extension->availability_time_offset.has_value());
+  const auto regular =
+      ParseDashMpd(xml, {},
+                   DashParseOptions{.max_bytes = kDefaultDashMpdMaxBytes,
+                                    .low_latency = false});
+  ASSERT_TRUE(regular.ok()) << regular.status();
+  const auto* regular_extension = std::get_if<DashTrackExtension>(
+      &regular->periods[0]->switching_sets[0]->tracks[0]->extension);
+  ASSERT_NE(regular_extension, nullptr);
+  EXPECT_FALSE(regular_extension->availability_time_offset.has_value());
+  EXPECT_FALSE(regular_extension->availability_time_offset_infinite);
+}
+
 TEST(DashMpdParserTest, ReadsPartialServiceDescription) {
   const auto result = ParseDashMpd(LiveMpd(
       "<ServiceDescription><Latency target='4000'/></ServiceDescription>", ""));

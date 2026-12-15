@@ -12,8 +12,15 @@
 | [lux-cli](guides/lux-cli.md) | Build the command-line player, play a stream and read the result |
 | [HLS, DASH and live](guides/live-streaming.md) | Load a stream, hold a live latency and use low-latency mode |
 | [Text and captions](guides/text-and-captions.md) | Add and show text tracks and apply caption preferences |
+| [Quality, tracks and buffering](guides/quality-tracks-and-buffering.md) | Steer rendition selection, pick audio and video tracks, tune the buffer and read the statistics |
+| [HDR and colour](guides/hdr.md) | How PQ and HLG video is shown or tone-mapped, and the settings that steer it |
+| [Accessibility](guides/accessibility.md) | Captions, audio description, keyboard, screen readers and reduced motion, by platform |
 | [Troubleshooting](guides/troubleshooting.md) | Read an error, turn on logs, record evidence and narrow a failure down |
 | [IMA DAI on the web](guides/ima-dai-web.md) | Play an IMA DAI stitched stream with snapback through `@lux.cat/player/ima` |
+| [Network protocols](guides/network-protocols.md) | Play RTMP, RTSP, SRT, UDP and RTP sources, with their addresses, credentials and settings |
+| [DRM and encrypted streams](guides/drm.md) | Play encrypted HLS and ClearKey content, choose a key system and fetch licences |
+| [Ads](guides/ads.md) | The ad models, what works today, the ad settings and the controls rules during an ad |
+| [Performance](guides/performance.md) | Measure a session, choose decoders, size memory and the web bundle, and see what is not measured yet |
 | [Roadmap](roadmap.md) | Milestones M0–M11, their exit criteria and where things stand |
 | [What works today](https://github.com/LuisAhumadaMartens/lux#what-works-today) | The verified state of playback, by area |
 | [Compatibility](compatibility.md) | Target support matrix per platform |

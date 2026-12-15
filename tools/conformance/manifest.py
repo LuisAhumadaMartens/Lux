@@ -51,8 +51,9 @@ TEXT_GOLDEN_SOURCES = {
 }
 TEXT_STYLE_KEYS = {
     "text.background_colour", "text.background_opacity_percent",
-    "text.edge", "text.font_size_percent", "text.position_offset_percent",
-    "text.text_colour", "text.text_opacity_percent", "text.window_colour",
+    "text.edge", "text.font_family", "text.font_size_percent",
+    "text.position_offset_percent", "text.style_source", "text.text_colour",
+    "text.text_opacity_percent", "text.window_colour",
     "text.window_opacity_percent", "text.layout.avoid_controls",
     "text.layout.safe_area_percent", "text.webvtt.enable_style_blocks", "bidi",
 }
