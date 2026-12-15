@@ -40,6 +40,7 @@ namespace {
 
 using ::testing::Contains;
 using ::testing::ElementsAre;
+using ::testing::ElementsAreArray;
 using ::testing::IsEmpty;
 using ::testing::Not;
 using ::testing::SizeIs;
@@ -1022,6 +1023,61 @@ TEST(SegmentFetcherTest, SampleAesSegmentsArriveWithTheirKeyAndIv) {
   std::vector<std::uint8_t> iv(16, 0);
   iv[15] = 3;
   EXPECT_EQ(key.iv, iv);
+}
+
+TEST(SegmentFetcherTest, SampleAesCtrSegmentsArriveWithTheirKey) {
+  Fixture fixture;
+  ASSERT_TRUE(fixture.transport->SetScript(EncryptedBodyScript()).ok());
+  fixture.Create();
+  fixture.Select(
+      StreamKind::kVideo,
+      MakeTrack("video", StreamKind::kVideo,
+                MakeEncryptedIndex(2, "video", "https://cdn.test/shared.key",
+                                   manifest::KeyMethod::kSampleAesCtr)));
+  fixture.Settle();
+  EXPECT_THAT(fixture.sink->MediaSequences(StreamKind::kVideo), ElementsAre(2));
+  EXPECT_THAT(fixture.sink->errors, IsEmpty());
+  ASSERT_THAT(fixture.sink->sample_aes, SizeIs(1));
+  ASSERT_TRUE(fixture.sink->sample_aes[0].has_value());
+  EXPECT_EQ(fixture.sink->sample_aes[0]->method,
+            manifest::KeyMethod::kSampleAesCtr);
+  EXPECT_THAT(fixture.sink->sample_aes[0]->key.span(),
+              ElementsAreArray(std::vector<std::uint8_t>(16, 7)));
+}
+
+TEST(SegmentFetcherTest, SampleAesInitSectionsArriveClear) {
+  manifest::ExplicitSegmentIndexParameters parameters;
+  parameters.first_sequence_number = 1;
+  manifest::KeyReference key;
+  key.method = manifest::KeyMethod::kSampleAes;
+  key.uri = "https://cdn.test/shared.key";
+  key.key_format = "identity";
+  parameters.key_references.push_back(key);
+  parameters.init_sections.push_back(manifest::InitSection{
+      .uri = "https://cdn.test/init.mp4", .key_index = 0});
+  manifest::Segment segment;
+  segment.sequence_number = 1;
+  segment.start = Seconds(1);
+  segment.duration = penumbra::TimeDelta::FromSeconds(1);
+  segment.uri = "https://cdn.test/video.m4s";
+  segment.init_index = 0;
+  segment.key_index = 0;
+  parameters.segments.push_back(segment);
+  auto index = manifest::ExplicitSegmentIndex::Create(std::move(parameters));
+  ASSERT_TRUE(index.ok()) << index.status();
+  Fixture fixture;
+  ASSERT_TRUE(fixture.transport->SetScript(EncryptedBodyScript()).ok());
+  fixture.Create();
+  fixture.Select(StreamKind::kVideo,
+                 MakeTrack("video", StreamKind::kVideo, *index));
+  fixture.Settle();
+  EXPECT_THAT(fixture.sink->errors, IsEmpty());
+  ASSERT_THAT(fixture.sink->init_bytes, SizeIs(1));
+  EXPECT_THAT(fixture.sink->init_bytes[0].span(),
+              ElementsAreArray(std::vector<std::uint8_t>(16, 7)));
+  EXPECT_THAT(fixture.sink->MediaSequences(StreamKind::kVideo), ElementsAre(1));
+  ASSERT_THAT(fixture.sink->sample_aes, SizeIs(1));
+  EXPECT_TRUE(fixture.sink->sample_aes[0].has_value());
 }
 
 TEST(SegmentFetcherTest, ClearSegmentsCarryNoSampleAesKey) {
