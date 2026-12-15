@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools" / "conformance"))
 
 import playback_profile
+import seek_latency
 import yaml_subset
 
 DEFAULT_BUDGETS = ROOT / "perf" / "budgets.yaml"
@@ -45,6 +46,7 @@ SOURCE_KINDS = {
     "report": 1,
     "first-frame": 2,
     "playback-profile": 2,
+    "seek-latency": 2,
 }
 START_MODES = ("cold", "warm")
 CLI_EXECUTABLE = "antumbra/apps/lux-cli/lux-cli"
@@ -155,6 +157,14 @@ def check_measured(entry, label, root, problems):
               or entry.get("unit") != playback_profile.MEASURES[measure]):
             problems.append(f"{label}: a {measure} playback-profile budget is a {measure} budget "
                             f"in {playback_profile.MEASURES[measure]} on the device gate")
+    if kind == "seek-latency" and parts is not None:
+        if parts[0] not in playback_profile.PROFILES or parts[1] not in seek_latency.STATISTICS:
+            problems.append(f"{label}: seek-latency takes one of "
+                            f"{', '.join(playback_profile.PROFILES)} and one of "
+                            f"{', '.join(seek_latency.STATISTICS)}")
+        if gate != "device" or entry.get("unit") != "ms" or entry.get("metric") != "seek-latency":
+            problems.append(f"{label}: seek-latency budgets are seek-latency budgets in ms on "
+                            f"the device gate")
     if kind in ("wasm-size", "wasm-memory", "js-heap") and parts is not None:
         if kind == "wasm-size" and (parts[1] not in ARTIFACTS or parts[2] not in ENCODINGS):
             problems.append(f"{label}: wasm-size takes a variant, wasm or mjs, and raw, gzip or brotli")
@@ -418,6 +428,38 @@ def collect_playback_profiles(document, build_dir, fixture_dir=None, runs=PROFIL
     return values
 
 
+def seek_requests(document):
+    requests = {}
+    for entry in document["budgets"]:
+        if entry["status"] != "measured":
+            continue
+        kind, parts = split_source(entry["source"])
+        if kind == "seek-latency":
+            requests.setdefault(parts[0], {})[parts[1]] = entry
+    return requests
+
+
+def collect_seek_latency(document, build_dir, fixture_dir=None, runs=PROFILE_RUNS,
+                         ffmpeg=None, runner=seek_latency.run_seeks):
+    values = {}
+    requests = seek_requests(document)
+    if not requests:
+        return values
+    executable = Path(build_dir) / CLI_EXECUTABLE
+    if not executable.is_file():
+        raise BudgetError(f"{executable} does not exist")
+    directory = Path(fixture_dir) if fixture_dir else Path(build_dir) / "perf-fixtures"
+    try:
+        for profile, wanted in sorted(requests.items()):
+            fixture = playback_profile.generate_fixture(profile, directory, ffmpeg)
+            medians = seek_latency.measure(executable, fixture, profile, runs, runner)
+            for statistic, entry in wanted.items():
+                values[entry["id"]] = max(1, round(medians[statistic]))
+    except (playback_profile.ProfileError, seek_latency.SeekError) as error:
+        raise BudgetError(str(error)) from error
+    return values
+
+
 def read_values(path):
     document = json.loads(Path(path).read_text(encoding="utf-8"))
     values = document.get("values") if isinstance(document, dict) else None
@@ -472,6 +514,9 @@ def command_collect(arguments):
     if arguments.kind in ("playback-profile", "all"):
         values.update(collect_playback_profiles(document, arguments.build_dir,
                                                 arguments.fixture_dir, arguments.profile_runs))
+    if arguments.kind in ("seek-latency", "all"):
+        values.update(collect_seek_latency(document, arguments.build_dir,
+                                           arguments.fixture_dir, arguments.profile_runs))
     write_values(arguments.output, values)
     print(f"wrote {len(values)} measurements to {arguments.output}")
     return 0
@@ -498,7 +543,8 @@ def build_parser():
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("validate").set_defaults(handler=command_validate)
     collect = commands.add_parser("collect")
-    collect.add_argument("kind", choices=("benchmarks", "sizes", "first-frame", "playback-profile", "all"))
+    collect.add_argument("kind", choices=("benchmarks", "sizes", "first-frame", "playback-profile", "seek-latency",
+                                         "all"))
     collect.add_argument("--build-dir", required=True)
     collect.add_argument("--output", required=True)
     collect.add_argument("--repetitions", type=int, default=DEFAULT_REPETITIONS)

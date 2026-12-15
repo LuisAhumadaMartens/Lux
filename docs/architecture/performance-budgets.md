@@ -34,6 +34,7 @@ at all, so a metric cannot silently drop out of the file.
 | Size of the `lux-cli` executable on macOS | one | `device` |
 | Time from `load()` to the first presented frame of a VOD clip on the reference Mac, cold and warm | two | `device` |
 | Dropped frames per minute, steady-state CPU and resident memory, and peak memory while playing the generated 1080p60 and 2160p30 profiles on the reference Mac | five | `device` |
+| Average time from `seeking` to `seeked` over ten seeks of the generated 1080p60 profile on the reference Mac | one | `device` |
 
 The limits of the WASM budgets are the checked-in values in `tools/wasm/size-budgets.json` and
 `tools/site/scripts/wasm-startup-report-budgets.json`. The validator fails when the two disagree, so there is one
@@ -41,7 +42,7 @@ number to change and the budget file cannot drift from what CI enforces. The mic
 baseline, because the baselines come from a shared machine whose load was above ten; the dedicated device runs of D-31
 will tighten them once a quiet baseline exists.
 
-Everything else is `pending`: time to first frame of a live stream, seek latency, rebuffer ratio, dropped frames, CPU,
+Everything else is `pending`: time to first frame of a live stream, rebuffer ratio, dropped frames, CPU,
 GPU and memory on the desktop, the same three device metrics on Android, Google TV, iOS, tvOS and Windows, and the package sizes of the
 Linux install tree, the npm tarball, the AAR and the XCFramework. Each pending budget states what is missing. None of
 them has a baseline yet, and none is gated.
@@ -66,7 +67,7 @@ python3 tools/perf/budgets.py check --gate device --results build/release/perf-v
 
 `collect benchmarks` runs each benchmark executable with five repetitions and records the median CPU time in
 nanoseconds, so a noisy repetition does not decide the result. `collect sizes` records the size of each named file in
-the build directory. `collect first-frame` and `collect playback-profile` run the release `lux-cli` (see below). `check` prints every budget whose
+the build directory. `collect first-frame`, `collect playback-profile` and `collect seek-latency` run the release `lux-cli` (see below). `check` prints every budget whose
 measurement exceeds its limit and exits with 1; it exits with 2 when a file cannot be read.
 A measurement that is missing fails the check unless `--allow-missing` is given.
 
@@ -118,6 +119,20 @@ file, so they say nothing about rebuffering; that budget still waits for a shape
 The clips use the headless null video output, as the first-frame budgets do, so the numbers cover demuxing, decoding and
 the player pipeline but not the window, the presenter or the compositor. Decoding is in software until desktop hardware
 decoding (#341) lands, so the CPU and memory baselines will fall when it does; lower the limits then.
+
+### Seek latency
+
+A `seek-latency:<profile>:<average|max>` source seeks through a generated profile clip with
+`lux-cli --headless --stats --scenario` and reports `average_seek_latency_ms` or `max_seek_latency_ms`, the wall-clock
+time from the `seeking` event to the matching `seeked` event. The scenario comes from
+`tools/evidence/make_seek_scenario.py` with seed 1: ten accurate seeks to pseudo-random positions in the first 15
+seconds of the clip, 500 ms apart, then `quit`. The same seed gives the same positions on every device, and the 500 ms
+wait leaves each seek time to finish before the next one starts, so no seek is merged into a pending one. The run fails
+if `seek_count` is not ten. The clip is the one the playback profiles use, built by `tools/perf/playback_profile.py`, and
+`collect seek-latency` runs each profile three times (`--profile-runs`) and records the median. The clip has 2 second
+groups of pictures, so a seek decodes from the previous keyframe. The null video output is used, so the
+statistic covers the player pipeline up to the point where the data at the new position can be shown, not the
+presenter or the display. The limit is twice the baseline.
 
 ## Changing a budget
 

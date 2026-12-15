@@ -390,15 +390,18 @@ budgets:
     gate: device
     reason: No live fixture is checked in, so a live start cannot be run on the reference device yet.
   - id: seek-latency-desktop
-    title: Time from a seek to the first frame at the new position
+    title: Average time from seeking to seeked over ten seeks of the generated 1080p60 H.264 profile fixture
     platform: desktop
     device_class: reference-desktop-mac
     metric: seek-latency
     unit: ms
-    status: pending
+    status: measured
     owner: LuisAhumadaMartens
     gate: device
-    reason: lux-cli --stats prints average_seek_latency_ms and max_seek_latency_ms for the seeks of a scenario, but no run records them on the reference device yet.
+    source: seek-latency:1080p60:average
+    baseline: 31
+    baselined: "2026-12-15"
+    limit: 62
   - id: rebuffer-ratio-desktop
     title: Stalled time as a share of playing time over the shaped-network reference run
     platform: desktop

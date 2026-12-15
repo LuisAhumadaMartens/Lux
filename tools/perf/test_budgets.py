@@ -10,6 +10,7 @@ from pathlib import Path
 
 import budgets
 import playback_profile
+import seek_latency
 
 CODEOWNERS_TEXT = "* @maintainer\n"
 
@@ -219,6 +220,19 @@ class ValidateTest(unittest.TestCase):
                 del candidate["limit"]
             problems = self.problems(document(candidate))
             self.assertTrue(any("playback-profile" in problem for problem in problems), overrides)
+
+    def test_a_seek_latency_budget_names_a_profile_and_a_statistic(self):
+        good = entry(metric="seek-latency", unit="ms", source="seek-latency:1080p60:average")
+        self.assertEqual(self.problems(document(good)), [])
+        for overrides in ({"source": "seek-latency:480p24:average"},
+                          {"source": "seek-latency:1080p60:median"},
+                          {"unit": "ns"}, {"metric": "ttff"}, {"gate": "report", "limit": None}):
+            candidate = copy.deepcopy(good)
+            candidate.update(overrides)
+            if candidate.get("limit", 1) is None:
+                del candidate["limit"]
+            problems = self.problems(document(candidate))
+            self.assertTrue(any("seek-latency" in problem for problem in problems), overrides)
 
     def test_only_a_dropped_frames_baseline_may_be_zero(self):
         dropped = entry(metric="dropped-frames", unit="count", baseline=0, limit=5,
@@ -473,6 +487,71 @@ class CollectPlaybackProfilesTest(unittest.TestCase):
 
     def test_a_document_without_profile_budgets_needs_no_player(self):
         self.assertEqual(budgets.collect_playback_profiles(document(entry()), self.build), {})
+
+
+class CollectSeekLatencyTest(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        self.build = self.root / "build"
+        (self.build / "antumbra" / "apps" / "lux-cli").mkdir(parents=True)
+        self.fixtures = self.root / "fixtures"
+        self.fixtures.mkdir()
+        for profile in playback_profile.PROFILES:
+            (self.fixtures / playback_profile.fixture_name(profile)).write_bytes(b"x")
+        self.runs = []
+
+    def runner(self, executable, fixture, profile):
+        self.runs.append((Path(executable), Path(fixture).name, profile))
+        count = len(self.runs)
+        return {"seek_count": str(seek_latency.SEEK_COUNT),
+                "average_seek_latency_ms": str(10.4 * count),
+                "max_seek_latency_ms": str(20.6 * count)}
+
+    @staticmethod
+    def budgets(*sources):
+        return document(*[
+            entry(id=source.replace(":", "-"), metric="seek-latency", unit="ms", baseline=1,
+                  limit=10, source=f"seek-latency:{source}") for source in sources])
+
+    def collect(self, *sources, runs=1, runner=None):
+        (self.build / budgets.CLI_EXECUTABLE).write_text("", encoding="utf-8")
+        return budgets.collect_seek_latency(
+            self.budgets(*sources), self.build, self.fixtures, runs, runner=runner or self.runner)
+
+    def test_each_requested_statistic_is_rounded_for_its_profile(self):
+        values = self.collect("1080p60:average", "1080p60:max", "2160p30:average")
+        self.assertEqual(values, {"1080p60-average": 10, "1080p60-max": 21, "2160p30-average": 21})
+        self.assertEqual([name for _, name, _ in self.runs],
+                         ["profile-1080p60.mp4", "profile-2160p30.mp4"])
+        self.assertEqual([profile for _, _, profile in self.runs], ["1080p60", "2160p30"])
+
+    def test_the_median_of_the_runs_is_reported(self):
+        self.assertEqual(self.collect("1080p60:average", runs=3), {"1080p60-average": 21})
+        self.assertEqual(len(self.runs), 3)
+
+    def test_a_latency_below_a_millisecond_is_reported_as_one(self):
+        def instant(executable, fixture, profile):
+            return {"seek_count": str(seek_latency.SEEK_COUNT),
+                    "average_seek_latency_ms": "0.2", "max_seek_latency_ms": "0.4"}
+
+        self.assertEqual(self.collect("1080p60:average", runner=instant), {"1080p60-average": 1})
+
+    def test_a_missing_player_is_an_error(self):
+        with self.assertRaisesRegex(budgets.BudgetError, "does not exist"):
+            budgets.collect_seek_latency(self.budgets("1080p60:average"), self.build,
+                                         self.fixtures, 1, runner=self.runner)
+
+    def test_a_seek_error_becomes_a_budget_error(self):
+        def incomplete(executable, fixture, profile):
+            return {"seek_count": "3", "average_seek_latency_ms": "1", "max_seek_latency_ms": "1"}
+
+        with self.assertRaisesRegex(budgets.BudgetError, "3 seeks"):
+            self.collect("1080p60:average", runner=incomplete)
+
+    def test_a_document_without_seek_budgets_needs_no_player(self):
+        self.assertEqual(budgets.collect_seek_latency(document(entry()), self.build), {})
 
 
 class CommandLineTest(unittest.TestCase):
