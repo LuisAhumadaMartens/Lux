@@ -209,6 +209,7 @@ struct PortLimits {
   int api_version = kApiVersion;
   size_t max_players = 1;
   std::optional<TimeDelta> truncation_guard;
+  bool may_refuse_start = false;
 };
 
 struct FrameCounters {

@@ -404,6 +404,28 @@ TEST_F(WebAudioSinkTest, ANotAllowedResumeReachesTheObserverAndALaterOneRuns) {
   EXPECT_EQ(errors_.size(), 1U);
 }
 
+TEST_F(WebAudioSinkTest, OnlyAnAudibleNotAllowedResumeIsARefusedStart) {
+  EXPECT_FALSE(sink_->StartRefused());
+  StartSink();
+  EXPECT_FALSE(sink_->StartRefused());
+  state_->allow_resume = false;
+  sink_->Resume();
+  EXPECT_TRUE(sink_->StartRefused());
+  sink_->Pause();
+  EXPECT_FALSE(sink_->StartRefused());
+  sink_->Resume();
+  EXPECT_TRUE(sink_->StartRefused());
+  sink_->SetMuted(true);
+  EXPECT_FALSE(sink_->StartRefused());
+  sink_->SetMuted(false);
+  EXPECT_FALSE(sink_->StartRefused());
+  sink_->Pause();
+  state_->allow_resume = true;
+  sink_->Resume();
+  EXPECT_EQ(state_->state, AudioOutputState::kRunning);
+  EXPECT_FALSE(sink_->StartRefused());
+}
+
 TEST_F(WebAudioSinkTest, ANotAllowedStateWithoutAMessageStillSaysWhy) {
   StartSink();
   state_->sink->OnStateChanged(AudioOutputState::kNotAllowed, "");

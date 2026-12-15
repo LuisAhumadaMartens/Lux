@@ -289,7 +289,7 @@ lux_add_fuzz_target(
   NAME hls_sample_aes_fuzzer
   SOURCES hls_sample_aes_fuzzer/hls_sample_aes_fuzzer.cc
   CORPUS hls_sample_aes_fuzzer/corpus
-  LIBRARIES umbra::drm_license)
+  LIBRARIES umbra::drm_license umbra::demux)
 
 lux_add_fuzz_target(
   NAME hls_delta_playlist_fuzzer

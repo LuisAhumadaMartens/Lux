@@ -167,15 +167,20 @@ class LeasedPlayer final : public Player {
     return player_->TruncateTrack(ticket, track_id, from);
   }
   absl::Status SetPlaybackRate(double rate) override {
+    if (session_ == nullptr) {
+      return player_->SetPlaybackRate(rate);
+    }
+    if (rate > 0.0 && session_->audio != nullptr) {
+      session_->audio->Resume();
+      if (session_->audio->StartRefused()) {
+        return absl::OkStatus();
+      }
+    }
     const absl::Status status = player_->SetPlaybackRate(rate);
-    if (status.ok() && session_ != nullptr) {
+    if (status.ok()) {
       session_->rate = rate;
-      if (session_->audio != nullptr) {
-        if (rate > 0.0) {
-          session_->audio->Resume();
-        } else {
-          session_->audio->Pause();
-        }
+      if (rate <= 0.0 && session_->audio != nullptr) {
+        session_->audio->Pause();
       }
     }
     return status;
@@ -247,7 +252,8 @@ class WebPort final : public Port, public PortableAudioConverterProvider {
   absl::StatusOr<PortLimits> GetLimits() const override {
     return PortLimits{.api_version = kApiVersion,
                       .max_players = 1,
-                      .truncation_guard = options_.mse.truncation_guard};
+                      .truncation_guard = options_.mse.truncation_guard,
+                      .may_refuse_start = true};
   }
 
   absl::StatusOr<std::unique_ptr<Player>> CreatePlayer(

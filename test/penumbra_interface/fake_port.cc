@@ -1280,7 +1280,8 @@ absl::StatusOr<PortLimits> FakePort::GetLimits() const {
   PortCallScope const scope;
   return PortLimits{.api_version = kApiVersion,
                     .max_players = 1,
-                    .truncation_guard = truncation_guard_};
+                    .truncation_guard = truncation_guard_,
+                    .may_refuse_start = may_refuse_start_};
 }
 
 BufferBudgets FakePort::GetBufferBudgets() const {

@@ -193,9 +193,10 @@ Starts or resumes playback and reports the outcome through `done`.
 HTML counterpart: `play()`. The callback replaces the returned promise and runs exactly once, from
 DispatchEvents(), ordered against the `play`, `playing` and `pause` events as HTML orders the promise. Results:
 PlayResultCode::kOk when playback has started, PlayResultCode::kAbort when `Pause()` or `Load()` interrupted it,
-PlayResultCode::kNotAllowed when platform policy refuses and PlayResultCode::kNotSupported, with the detail of the
-media error, after a fatal error before metadata. If the player is destroyed first, the callback is destroyed
-without running. Calling `Play()` at the end of the media seeks to the start.
+PlayResultCode::kNotAllowed when platform policy refuses, before the start or in answer to it, and
+PlayResultCode::kNotSupported, with the detail of the media error, after a fatal error before metadata. If the
+player is destroyed first, the callback is destroyed without running. Calling `Play()` at the end of the media
+seeks to the start.
 
 \fn void umbra::player::Player::Pause()
 Pauses playback.

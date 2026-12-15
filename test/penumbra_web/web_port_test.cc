@@ -209,6 +209,7 @@ TEST_F(WebPortTest, ReportsOneMediaElement) {
   EXPECT_EQ(limits->api_version, kApiVersion);
   EXPECT_EQ(limits->max_players, 1U);
   EXPECT_EQ(limits->truncation_guard, TimeDelta::FromSeconds(1));
+  EXPECT_TRUE(limits->may_refuse_start);
 }
 
 TEST_F(WebPortTest, ReportsTheBrowserMemoryEstimate) {

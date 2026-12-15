@@ -376,11 +376,28 @@ Stopping the sink detaches the demand handler before closing the driver and rele
 `Resume` is called when the port's rate first becomes positive, inside the call that carries the user's gesture.
 `navigator.userActivation.hasBeenActive` decides synchronously where it exists; elsewhere the state follows the
 `resume()` promise. Not allowed reaches Umbra as `PortError{PermissionDenied, kPlatform, kTransient}`, and the next
-`Resume` tries again. The context stays running when the player pauses. The port sends pause and resume messages to
+`Resume` tries again. A `Resume` that the browser accepts after a refusal returns the driver to suspended until the
+context runs. The context stays running when the player pauses. The port sends pause and resume messages to
 the worklet on playback rate changes.
 The browser starts the context during the resume call and reports it as running once the worklet node connects.
 If worklet setup fails, the driver reports an output error that requires recreating the output. The demo packages
 the worklet at the module-relative URL used by the controller.
+
+### A refused start
+
+The web port declares that it can refuse to start (`PortLimits::may_refuse_start`,
+[port contract](port-contract.md#refused-starts)). When Umbra sets a positive rate, the port asks the sink to resume
+before it tells the reference player, and reads `StartRefused` from the sink:
+
+| The sink says | The port |
+|---------------|----------|
+| Refused: `Resume` was called, the sink is audible and the driver is not allowed | Leaves the reference player at a rate of zero and returns OK. The clock stays where it is, no `kPresenting` follows, and the sink has reported the `PortError` |
+| Anything else: running, suspended with a `resume()` under way, muted, or no audio stream | Passes the rate to the reference player, which reports `kPresenting` |
+
+Umbra answers a refusal by pausing, which rejects the promise of `play()` with `NotAllowedError`
+([refused starts](playback-state-machine.md#refused-starts)), and sets the rate to zero. The next `play()` is a new
+start. Where the browser has no `navigator.userActivation`, a refusal arrives with the `resume()` promise, after the
+reference player has started: Umbra still pauses, but a promise that `kPresenting` already resolved stays resolved.
 
 ### Muted playback without a started context
 
@@ -395,7 +412,7 @@ context. A player with no audio stream has no audio sink, and its clock runs on 
 | Rule | Behaviour |
 |------|-----------|
 | Not allowed while silent | Not reported. The muted `play()` succeeds. |
-| Not allowed while audible | `PortError{PermissionDenied, kPlatform, kTransient}`, as before. |
+| Not allowed while audible | `PortError{PermissionDenied, kPlatform, kTransient}`, as before. The sink reports a refused start (`StartRefused`) until it is paused, muted or allowed. |
 | Draining | Once #1073 wires the port, the frame loop calls `Drain` with each tick's timestamp. The sink reads the frames that the elapsed time holds at the output sample rate, which the ring maps to the media rate, and discards them. Fractions of a frame carry over to the next tick. |
 | First tick, or a timestamp that runs backwards | Starts the drain again from that timestamp and reads nothing. |
 | A long gap | Counts as 250 ms at most, the frame loop's own lead cap. A hidden page has no ticks, so the drain waits for it. |
@@ -436,7 +453,7 @@ playback, muted or not, does not move the clock by more than the resynchronisati
 | The clock follows the audio heard, within the D-02 threshold | the evidence play-through test on the WebCodecs path (video only for now: the stamped clip has no audio, and the VP8 and Vorbis and MP3 runs end at the media duration) |
 | A tick draws at most one frame and never a frame that is not due | `CanvasVideoSinkTest` |
 | A context loss and restore resumes drawing without a reload | `web/canvas_presenter.test.mjs`; the browser context-loss test |
-| A play without user activation is rejected with `NotAllowedError` and a later one with activation plays | `WebAudioSinkTest`; `web/audio_output.test.mjs` |
+| A play without user activation is rejected with `NotAllowedError`, holds the clock, and a later one with activation plays | `WebAudioSinkTest`; `WebCodecsPortTest`; `RefusedStartTest`; `web/audio_output.test.mjs`; the browser refused-play tests of `player-element-engine.browser.test.mjs` on both paths |
 | A muted play without user activation advances the clock at rate 1 and draws frames; an unmute and a later gesture play sound with no jump at the switch | `MutedAutoplayTest`; `WebAudioSinkTest`; the browser muted autoplay test, once #1073 wires the port |
 | Audio and video take the same path | `OutputPathTest`; `WebPortTest` |
 

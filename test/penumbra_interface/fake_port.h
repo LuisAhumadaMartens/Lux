@@ -326,6 +326,9 @@ class FakePort final : public Port {
   void SetTruncationGuard(std::optional<TimeDelta> guard) {
     truncation_guard_ = guard;
   }
+  void SetMayRefuseStart(bool may_refuse_start) {
+    may_refuse_start_ = may_refuse_start;
+  }
   absl::StatusOr<std::unique_ptr<Player>> CreatePlayer(
       PlayerConfig config, std::shared_ptr<PlayerCallbacks> callbacks) override;
   FakePlayer* LatestPlayer() const { return budget_->latest; }
@@ -406,6 +409,7 @@ class FakePort final : public Port {
   BufferBudgets buffer_budgets_;
   DeviceMemorySignals device_memory_;
   std::optional<TimeDelta> truncation_guard_;
+  bool may_refuse_start_ = false;
   bool deferred_end_reports_ = false;
   FakeUrlPlayerHost url_players_;
   mutable std::mutex hooks_mutex_;
