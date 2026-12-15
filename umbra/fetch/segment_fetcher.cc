@@ -152,6 +152,7 @@ struct Item {
   bool streamed = false;
   bool end_pending = false;
   uint64_t emitted_bytes = 0;
+  uint64_t emit_generation = 0;
   std::vector<penumbra::SharedBytes> held_chunks;
   std::optional<PartRef> part;
 };
@@ -700,6 +701,12 @@ void RecomputeFrontier(Stream& stream) {
   stream.frontier = frontier;
 }
 
+bool HasEmittedMedia(const Stream& stream) {
+  return std::ranges::any_of(stream.queue, [](const Item& item) {
+    return item.kind == ItemKind::kMedia && item.emitted_bytes > 0;
+  });
+}
+
 penumbra::SharedBytes AssembleBody(Request& request) {
   if (request.parts.size() == 1) {
     return std::move(request.parts.front());
@@ -876,6 +883,7 @@ class SegmentFetcher::Impl : public std::enable_shared_from_this<Impl> {
   void FlushHeldChunks(StreamKind kind);
   static void ResetStreamedState(Item& item);
   void FinishHeldSegment(StreamKind kind, Item& item);
+  void DiscardForSwitch(Stream& stream, SwitchMode mode);
   void EndStreamedSegment(StreamKind kind, const Item& item);
   void RecordTransferSample(uint64_t id, StreamKind kind, Request& request,
                             const penumbra::HttpMetrics& metrics);
@@ -966,6 +974,37 @@ class SegmentFetcher::Impl::Callbacks final
   uint64_t id_;
 };
 
+void SegmentFetcher::Impl::DiscardForSwitch(Stream& stream, SwitchMode mode) {
+  const bool cancel = mode == SwitchMode::kCancelInFlight;
+  if (cancel && !HasEmittedMedia(stream)) {
+    CancelAll(stream);
+    stream.frontier = stream.delivered_until;
+    return;
+  }
+  size_t committed = 0;
+  for (size_t i = 0; i < stream.queue.size(); ++i) {
+    const Item& queued = stream.queue.at(i);
+    if (cancel ? queued.emitted_bytes > 0
+               : queued.kind != ItemKind::kIndex &&
+                     queued.state != ItemState::kQueued) {
+      committed = i + 1;
+    }
+  }
+  std::deque<Item> kept;
+  for (size_t i = 0; i < stream.queue.size(); ++i) {
+    Item& queued = stream.queue.at(i);
+    if (queued.kind == ItemKind::kIndex ||
+        ((cancel || queued.state == ItemState::kQueued) && i >= committed)) {
+      CancelItem(queued);
+    } else {
+      kept.push_back(std::move(queued));
+    }
+  }
+  stream.queue = std::move(kept);
+  stream.cursor.reset();
+  RecomputeFrontier(stream);
+}
+
 absl::Status SegmentFetcher::Impl::SelectTrack(StreamKind kind,
                                                StreamSelection selection,
                                                SwitchMode mode) {
@@ -996,31 +1035,8 @@ absl::Status SegmentFetcher::Impl::SelectTrack(StreamKind kind,
     stream.delivered_until = position_;
     stream.frontier = position_;
     CancelAll(stream);
-  } else if (mode == SwitchMode::kCancelInFlight) {
-    CancelAll(stream);
-    stream.frontier = stream.delivered_until;
   } else {
-    size_t committed = 0;
-    for (size_t i = 0; i < stream.queue.size(); ++i) {
-      const Item& queued = stream.queue.at(i);
-      if (queued.kind != ItemKind::kIndex &&
-          queued.state != ItemState::kQueued) {
-        committed = i + 1;
-      }
-    }
-    std::deque<Item> kept;
-    for (size_t i = 0; i < stream.queue.size(); ++i) {
-      Item& queued = stream.queue.at(i);
-      if (queued.kind == ItemKind::kIndex ||
-          (queued.state == ItemState::kQueued && i >= committed)) {
-        CancelItem(queued);
-      } else {
-        kept.push_back(std::move(queued));
-      }
-    }
-    stream.queue = std::move(kept);
-    stream.cursor.reset();
-    RecomputeFrontier(stream);
+    DiscardForSwitch(stream, mode);
   }
   stream.generation = ++generation_;
   stream.restart.reset();
@@ -2384,6 +2400,7 @@ void SegmentFetcher::Impl::ReleaseRequest(uint64_t id, bool cancel) {
 
 void SegmentFetcher::Impl::ResetStreamedState(Item& item) {
   item.emitted_bytes = 0;
+  item.emit_generation = 0;
   item.held_chunks.clear();
   item.end_pending = false;
 }
@@ -2558,12 +2575,15 @@ void SegmentFetcher::Impl::EmitMediaChunk(StreamKind kind, Item& item,
     EmitPartChunk(kind, item, std::move(bytes));
     return;
   }
+  if (item.emitted_bytes == 0) {
+    item.emit_generation = StreamOf(kind).generation;
+  }
   const uint64_t offset =
       std::exchange(item.emitted_bytes, item.emitted_bytes + bytes.size());
   deps_.sink->OnMediaChunk(
       MediaSegmentChunkData{.kind = kind,
                             .track = item.track,
-                            .generation = StreamOf(kind).generation,
+                            .generation = item.emit_generation,
                             .segment = item.segment,
                             .offset = offset,
                             .bytes = std::move(bytes)});
@@ -2615,11 +2635,12 @@ void SegmentFetcher::Impl::FinishHeldSegment(StreamKind kind, Item& item) {
 
 void SegmentFetcher::Impl::EndStreamedSegment(StreamKind kind,
                                               const Item& item) {
-  deps_.sink->OnMediaSegmentEnd(
-      MediaSegmentEndData{.kind = kind,
-                          .track = item.track,
-                          .generation = StreamOf(kind).generation,
-                          .segment = item.segment});
+  deps_.sink->OnMediaSegmentEnd(MediaSegmentEndData{
+      .kind = kind,
+      .track = item.track,
+      .generation = item.emitted_bytes > 0 ? item.emit_generation
+                                           : StreamOf(kind).generation,
+      .segment = item.segment});
 }
 
 void SegmentFetcher::Impl::ReportResponseHints(StreamKind kind,

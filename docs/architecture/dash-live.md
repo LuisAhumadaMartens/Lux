@@ -118,11 +118,35 @@ seek carry the new seek ticket only. `AdaptiveSourceTest` covers this with a
 scripted transport that records which requests were cancelled.
 
 The ABR policy can ask to abandon the segment in flight when it switches
-rendition (`AbrDecision::abandon_in_flight_segment`), and the fetcher has a
-`kCancelInFlight` switch mode for it. The adaptive source does not act on the
-decision yet: an automatic switch always waits for the segment in flight, so a
-chunked segment is never abandoned for a rendition change. Abandoning one needs
-a splice rule for the samples of the old rendition that are already queued.
+rendition (`AbrDecision::abandon_in_flight_segment`). The adaptive source passes
+the request to the fetcher as the `kCancelInFlight` switch mode, and the fetcher
+applies this splice rule:
+
+- A request that has not delivered a chunk to the source is cancelled, and the
+  segment is requested again from the new rendition. This covers a request that
+  is still waiting for its response, a response whose chunks are held behind an
+  earlier request, and a whole-segment request. The source never saw a sample of
+  it, so nothing has to be taken back.
+- A segment that has delivered a chunk is not abandoned. The fetcher lets it end
+  and switches at the next segment boundary, as it does for an ordinary switch.
+  The samples already queued belong to the old rendition and the rest of the
+  segment follows them, so no sample is dropped or repeated, the join with the
+  new rendition is at a segment start, which is a key frame in an aligned
+  switching set, and the audio queue is not touched, so audio and video stay in
+  step.
+
+A cancel in the middle of a segment is not possible without decode-only
+samples. The new rendition begins its segment at a key frame before the samples
+already queued, the overlap trimming would drop that key frame, and the video
+would wait for the next key frame with a hole in between. Replacing the queued
+samples of the segment goes through the `RestartTrack` splice of ADR-0053 and is
+a separate piece of work.
+
+Chunks and the end of a segment carry the generation that was current when the
+segment delivered its first chunk. A switch in the middle of a segment advances
+the generation of the stream, and the source ignores a chunk whose generation
+differs from that of the open segment, so the rest of the segment would be lost
+without this rule.
 
 ## Resync points
 
