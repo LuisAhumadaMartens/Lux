@@ -3277,22 +3277,25 @@ class RecordingCryptoProvider final : public penumbra::CryptoProvider {
     if (!ciphers) {
       return nullptr;
     }
-    return std::make_unique<PassThroughCipher>(&cbc_blocks);
+    return std::make_unique<PassThroughCipher>(&cbc_blocks, &ctr_bytes);
   }
   std::vector<std::vector<std::uint8_t>> keys;
   std::vector<std::vector<std::uint8_t>> ivs;
   std::vector<std::vector<std::uint8_t>> cipher_keys;
   size_t cbc_blocks = 0;
+  size_t ctr_bytes = 0;
   bool ciphers = true;
 
  private:
   class PassThroughCipher final : public penumbra::Aes128Cipher {
    public:
-    explicit PassThroughCipher(size_t* blocks) : blocks_(blocks) {}
+    PassThroughCipher(size_t* blocks, size_t* ctr_bytes)
+        : blocks_(blocks), ctr_bytes_(ctr_bytes) {}
     bool DecryptCtr(std::span<const std::uint8_t> counter,
                     std::span<const std::uint8_t> input,
                     std::span<std::uint8_t> output) override {
       static_cast<void>(counter);
+      *ctr_bytes_ += input.size();
       std::ranges::copy(input, output.begin());
       return true;
     }
@@ -3307,6 +3310,7 @@ class RecordingCryptoProvider final : public penumbra::CryptoProvider {
 
    private:
     size_t* blocks_;
+    size_t* ctr_bytes_;
   };
 };
 
@@ -3362,20 +3366,27 @@ struct SampleAesPlayback {
   std::shared_ptr<RecordingSink> sink;
 };
 
-SampleAesPlayback PlaySampleAesHls(bool ciphers,
-                                   const std::string& segment = "part0.ts",
-                                   std::vector<std::uint8_t> body = {},
-                                   uint32_t track_id = 1) {
+struct SampleAesHls {
+  bool ciphers = true;
+  std::string method = "SAMPLE-AES";
+  std::string segment = "part0.ts";
+  std::vector<std::uint8_t> body;
+  std::vector<std::uint8_t> init;
+  uint32_t track_id = 1;
+};
+
+SampleAesPlayback PlaySampleAesHls(SampleAesHls hls) {
   base::TestTaskEnvironment environment;
   AdaptiveSourceConfig config = MakeConfig(environment);
   manifest::HlsParserOptions options;
   options.base_uri = "https://cdn.example/index.m3u8";
+  const std::string map =
+      hls.init.empty() ? "" : "#EXT-X-MAP:URI=\"init.mp4\"\n";
   auto parsed = manifest::ParseHlsPlaylist(
-      "#EXTM3U\n#EXT-X-VERSION:5\n#EXT-X-TARGETDURATION:2\n"
-      "#EXT-X-MEDIA-SEQUENCE:7\n"
-      "#EXT-X-KEY:METHOD=SAMPLE-AES,URI=\"media.key\"\n"
-      "#EXTINF:2,\n" +
-          segment + "\n#EXT-X-ENDLIST\n",
+      "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:2\n"
+      "#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-KEY:METHOD=" +
+          hls.method + ",URI=\"media.key\"\n" + map + "#EXTINF:2,\n" +
+          hls.segment + "\n#EXT-X-ENDLIST\n",
       options);
   EXPECT_TRUE(parsed.ok()) << parsed.status();
   config.presentation =
@@ -3383,14 +3394,17 @@ SampleAesPlayback PlaySampleAesHls(bool ciphers,
   auto transport = std::make_shared<SegmentBodyTransport>();
   transport->bodies["https://cdn.example/media.key"] =
       std::vector<std::uint8_t>(16, 0x5a);
-  transport->bodies["https://cdn.example/" + segment] =
-      body.empty() ? MarkSampleAes(ReadFixture("h264_aac.ts"))
-                   : std::move(body);
+  transport->bodies["https://cdn.example/" + hls.segment] =
+      hls.body.empty() ? MarkSampleAes(ReadFixture("h264_aac.ts"))
+                       : std::move(hls.body);
+  if (!hls.init.empty()) {
+    transport->bodies["https://cdn.example/init.mp4"] = std::move(hls.init);
+  }
   config.transport = transport;
   SampleAesPlayback played{
       .crypto = std::make_shared<RecordingCryptoProvider>(),
       .sink = std::make_shared<RecordingSink>()};
-  played.crypto->ciphers = ciphers;
+  played.crypto->ciphers = hls.ciphers;
   config.crypto = played.crypto;
   auto runner = config.runner;
   auto created = AdaptiveSource::Create(std::move(config));
@@ -3404,7 +3418,7 @@ SampleAesPlayback PlaySampleAesHls(bool ciphers,
   for (int round = 0; round < 8; ++round) {
     transport->Pump();
     environment.RunUntilIdle();
-    runner->PostTask([&source, track_id] {
+    runner->PostTask([&source, track_id = hls.track_id] {
       source->RequestSamples(1, track_id, std::numeric_limits<size_t>::max());
     });
     environment.RunUntilIdle();
@@ -3415,7 +3429,7 @@ SampleAesPlayback PlaySampleAesHls(bool ciphers,
 }
 
 TEST(AdaptiveSourceTest, HlsSampleAesTransportStreamsAreDecryptedPerSample) {
-  const SampleAesPlayback played = PlaySampleAesHls(true);
+  const SampleAesPlayback played = PlaySampleAesHls(SampleAesHls{});
   EXPECT_TRUE(played.sink->opened);
   EXPECT_FALSE(played.sink->error.has_value());
   EXPECT_EQ(played.sink->samples.size(), 50U);
@@ -3426,7 +3440,9 @@ TEST(AdaptiveSourceTest, HlsSampleAesTransportStreamsAreDecryptedPerSample) {
 }
 
 TEST(AdaptiveSourceTest, HlsSampleAesFailsWithoutACipher) {
-  const SampleAesPlayback played = PlaySampleAesHls(false);
+  SampleAesHls hls;
+  hls.ciphers = false;
+  const SampleAesPlayback played = PlaySampleAesHls(std::move(hls));
   EXPECT_TRUE(played.sink->samples.empty());
   EXPECT_TRUE(played.sink->error.has_value());
   EXPECT_FALSE(played.crypto->cipher_keys.empty());
@@ -3437,8 +3453,11 @@ TEST(AdaptiveSourceTest, HlsSampleAesPackedAudioIsDecryptedPerFrame) {
   for (int frame = 0; frame < 3; ++frame) {
     Append(body, Ac3Frame());
   }
-  const SampleAesPlayback played =
-      PlaySampleAesHls(true, "audio0.ac3", std::move(body), 2);
+  SampleAesHls hls;
+  hls.segment = "audio0.ac3";
+  hls.body = std::move(body);
+  hls.track_id = 2;
+  const SampleAesPlayback played = PlaySampleAesHls(std::move(hls));
   EXPECT_TRUE(played.sink->opened);
   EXPECT_FALSE(played.sink->error.has_value());
   EXPECT_EQ(played.sink->samples.size(), 3U);
@@ -3449,8 +3468,89 @@ TEST(AdaptiveSourceTest, HlsSampleAesPackedAudioIsDecryptedPerFrame) {
 TEST(AdaptiveSourceTest, HlsSampleAesPackedMp3IsUnsupported) {
   std::vector<std::uint8_t> body = PackedTimestampTag(900000);
   Append(body, Mp3Frame());
+  SampleAesHls hls;
+  hls.segment = "audio0.mp3";
+  hls.body = std::move(body);
+  hls.track_id = 2;
+  const SampleAesPlayback played = PlaySampleAesHls(std::move(hls));
+  EXPECT_TRUE(played.sink->samples.empty());
+  EXPECT_TRUE(played.sink->error.has_value());
+  EXPECT_TRUE(played.crypto->cipher_keys.empty());
+}
+
+std::pair<std::vector<std::uint8_t>, std::vector<std::uint8_t>>
+SplitFragmentedFixture(const std::string& name) {
+  const std::vector<std::uint8_t> file = ReadFixture(name);
+  size_t at = 0;
+  while (at + 8 <= file.size()) {
+    const auto size =
+        static_cast<size_t>((file[at] << 24) | (file[at + 1] << 16) |
+                            (file[at + 2] << 8) | file[at + 3]);
+    if (std::string(file.begin() + static_cast<std::ptrdiff_t>(at) + 4,
+                    file.begin() + static_cast<std::ptrdiff_t>(at) + 8) ==
+        "moof") {
+      break;
+    }
+    at += size;
+  }
+  const auto split = file.begin() + static_cast<std::ptrdiff_t>(at);
+  return {std::vector<std::uint8_t>(file.begin(), split),
+          std::vector<std::uint8_t>(split, file.end())};
+}
+
+SampleAesPlayback PlayFragmentedSampleAes(const std::string& method,
+                                          const std::string& fixture,
+                                          bool ciphers = true) {
+  auto [init, fragments] = SplitFragmentedFixture(fixture);
+  SampleAesHls hls;
+  hls.ciphers = ciphers;
+  hls.method = method;
+  hls.segment = "part0.m4s";
+  hls.body = std::move(fragments);
+  hls.init = std::move(init);
+  return PlaySampleAesHls(std::move(hls));
+}
+
+TEST(AdaptiveSourceTest, HlsSampleAesFragmentedMp4IsDecryptedAsCbcs) {
   const SampleAesPlayback played =
-      PlaySampleAesHls(true, "audio0.mp3", std::move(body), 2);
+      PlayFragmentedSampleAes("SAMPLE-AES", "cbcs_video.mp4");
+  EXPECT_TRUE(played.sink->opened);
+  EXPECT_FALSE(played.sink->error.has_value());
+  EXPECT_EQ(played.sink->samples.size(), 100U);
+  for (const penumbra::EncodedSample& sample : played.sink->samples) {
+    EXPECT_FALSE(sample.encryption.has_value());
+  }
+  ASSERT_EQ(played.crypto->cipher_keys.size(), 1U);
+  EXPECT_EQ(played.crypto->cipher_keys[0], std::vector<std::uint8_t>(16, 0x5a));
+  EXPECT_GT(played.crypto->cbc_blocks, 0U);
+  EXPECT_EQ(played.crypto->ctr_bytes, 0U);
+}
+
+TEST(AdaptiveSourceTest, HlsSampleAesCtrFragmentedMp4IsDecryptedAsCenc) {
+  const SampleAesPlayback played =
+      PlayFragmentedSampleAes("SAMPLE-AES-CTR", "cenc_video.mp4");
+  EXPECT_TRUE(played.sink->opened);
+  EXPECT_FALSE(played.sink->error.has_value());
+  EXPECT_EQ(played.sink->samples.size(), 100U);
+  for (const penumbra::EncodedSample& sample : played.sink->samples) {
+    EXPECT_FALSE(sample.encryption.has_value());
+  }
+  EXPECT_EQ(played.crypto->cipher_keys.size(), 1U);
+  EXPECT_GT(played.crypto->ctr_bytes, 0U);
+  EXPECT_EQ(played.crypto->cbc_blocks, 0U);
+}
+
+TEST(AdaptiveSourceTest, HlsSampleAesFragmentedMp4FailsWithoutACipher) {
+  const SampleAesPlayback played =
+      PlayFragmentedSampleAes("SAMPLE-AES", "cbcs_video.mp4", false);
+  EXPECT_TRUE(played.sink->samples.empty());
+  EXPECT_TRUE(played.sink->error.has_value());
+}
+
+TEST(AdaptiveSourceTest, HlsSampleAesCtrTransportStreamsAreUnsupported) {
+  SampleAesHls hls;
+  hls.method = "SAMPLE-AES-CTR";
+  const SampleAesPlayback played = PlaySampleAesHls(std::move(hls));
   EXPECT_TRUE(played.sink->samples.empty());
   EXPECT_TRUE(played.sink->error.has_value());
   EXPECT_TRUE(played.crypto->cipher_keys.empty());

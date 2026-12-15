@@ -39,10 +39,11 @@ bool IndexHasProgramDateTime(const SegmentIndex& index) {
 }
 
 bool IndexUsesSampleAes(const SegmentIndex& index) {
-  return std::ranges::any_of(index.KeyReferences(),
-                             [](const KeyReference& reference) {
-                               return reference.method == KeyMethod::kSampleAes;
-                             });
+  return std::ranges::any_of(
+      index.KeyReferences(), [](const KeyReference& reference) {
+        return reference.method == KeyMethod::kSampleAes ||
+               reference.method == KeyMethod::kSampleAesCtr;
+      });
 }
 
 using IndexPredicate = bool (*)(const SegmentIndex&);

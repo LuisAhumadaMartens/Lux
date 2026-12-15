@@ -1,6 +1,7 @@
 #ifndef PENUMBRA_APPLE_SAMPLE_BUFFER_AUDIO_OUTPUT_H_
 #define PENUMBRA_APPLE_SAMPLE_BUFFER_AUDIO_OUTPUT_H_
 
+#include <CoreFoundation/CoreFoundation.h>
 #include <CoreMedia/CoreMedia.h>
 
 #include <memory>
@@ -33,6 +34,7 @@ class SampleBufferAudioOutput {
   [[nodiscard]] double Rate() const;
   [[nodiscard]] bool PreservesPitch() const;
   [[nodiscard]] MediaTime CurrentTime() const;
+  [[nodiscard]] CFTypeRef Synchronizer() const;
 
  private:
   class Impl;

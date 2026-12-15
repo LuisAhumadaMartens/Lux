@@ -7,6 +7,17 @@ PACKET_BYTES = 188
 SEGMENT_SECONDS = 2
 HISTORY_URI = "history.ts"
 PLAYLIST_PATH = "/index.m3u8"
+MULTIVARIANT_PATH = "/master.m3u8"
+RENDITION_PLAYLIST = "index.m3u8"
+RENDITION_BANDWIDTHS = (800000, 1600000, 3200000, 6400000)
+
+
+def split_rendition(path):
+    pieces = path.lstrip("/").split("/", 1)
+    if (len(pieces) == 2 and pieces[0].startswith("r")
+            and pieces[0][1:].isdigit()):
+        return int(pieces[0][1:]), "/" + pieces[1]
+    return 0, path
 
 
 class Fault:
@@ -24,13 +35,17 @@ class Request:
         self.status = None
         self.early = False
         self.at = time.monotonic()
+        self.rendition, self.local = split_rendition(path)
 
     def directives(self):
         return {name: value for name, value in self.query.items()
                 if name.startswith("_HLS_")}
 
     def is_playlist(self):
-        return self.path == PLAYLIST_PATH
+        return self.local in (PLAYLIST_PATH, MULTIVARIANT_PATH)
+
+    def is_multivariant(self):
+        return self.path == MULTIVARIANT_PATH
 
 
 class LowLatencyOrigin(http.server.ThreadingHTTPServer):
@@ -40,9 +55,16 @@ class LowLatencyOrigin(http.server.ThreadingHTTPServer):
                  part_seconds=0.5, skip_boundary_seconds=12.0,
                  can_block_reload=True, can_skip=True, faults=(),
                  block_timeout_seconds=6.0, part_hold_back_seconds=None,
-                 hold_hinted_parts=False):
+                 hold_hinted_parts=False, renditions=None,
+                 rendition_reports=True):
         super().__init__(("127.0.0.1", 0), _Handler)
-        self.segments = [bytes(segment) for segment in segments]
+        self.renditions = [
+            [bytes(segment) for segment in rendition]
+            for rendition in (renditions if renditions is not None
+                              else [segments])]
+        self.multivariant = renditions is not None
+        self.rendition_reports = rendition_reports
+        self.segments = self.renditions[0]
         self.history_segments = history_segments
         self.parts_per_segment = parts_per_segment
         self.part_seconds = part_seconds
@@ -128,7 +150,17 @@ class LowLatencyOrigin(http.server.ThreadingHTTPServer):
         window = int(self.skip_boundary_seconds // SEGMENT_SECONDS)
         return max(0, self.history_segments + self.complete_segments() - window)
 
-    def render_playlist(self, skip=False, extra_skipped=0):
+    def render_multivariant(self):
+        lines = ["#EXTM3U", "#EXT-X-VERSION:9"]
+        for index in range(len(self.renditions)):
+            bandwidth = RENDITION_BANDWIDTHS[index % len(RENDITION_BANDWIDTHS)]
+            lines.append(f"#EXT-X-STREAM-INF:BANDWIDTH={bandwidth},"
+                         f"RESOLUTION={160 * (index + 1)}x{90 * (index + 1)}")
+            lines.append(f"r{index}/{RENDITION_PLAYLIST}")
+        return "\n".join(lines) + "\n"
+
+    def render_playlist(self, skip=False, extra_skipped=0, rendition=0):
+        segments = self.renditions[rendition]
         complete = self.complete_segments()
         skipped = self.skippable_segments() if skip else 0
         lines = ["#EXTM3U", "#EXT-X-VERSION:9",
@@ -147,7 +179,7 @@ class LowLatencyOrigin(http.server.ThreadingHTTPServer):
         for msn in range(skipped, self.history_segments):
             lines.append(f"#EXTINF:{SEGMENT_SECONDS:.1f},")
             lines.append(HISTORY_URI)
-        for index in range(len(self.segments)):
+        for index in range(len(segments)):
             msn = self.history_segments + index
             first = index * self.parts_per_segment
             if index == 0:
@@ -172,6 +204,15 @@ class LowLatencyOrigin(http.server.ThreadingHTTPServer):
             lines.append(
                 "#EXT-X-PRELOAD-HINT:TYPE=PART,"
                 f"URI=\"{self.part_uri(msn, part)}\"")
+        if self.multivariant and self.rendition_reports and self.published > 0:
+            last = self.published - 1
+            for other in range(len(self.renditions)):
+                if other != rendition:
+                    lines.append(
+                        "#EXT-X-RENDITION-REPORT:"
+                        f"URI=\"../r{other}/{RENDITION_PLAYLIST}\","
+                        f"LAST-MSN={self.history_segments + last // self.parts_per_segment},"
+                        f"LAST-PART={last % self.parts_per_segment}")
         return "\n".join(lines) + "\n"
 
     def part_reached(self, msn, part):
@@ -189,7 +230,7 @@ class LowLatencyOrigin(http.server.ThreadingHTTPServer):
                 self.published % self.parts_per_segment)
 
     def part_of(self, path):
-        pieces = path.lstrip("/").split(".")
+        pieces = split_rendition(path)[1].lstrip("/").split(".")
         if (len(pieces) != 4 or pieces[0] != "part" or pieces[3] != "ts"
                 or not pieces[1].isdigit() or not pieces[2].isdigit()):
             return None
@@ -207,21 +248,25 @@ class LowLatencyOrigin(http.server.ThreadingHTTPServer):
         return None
 
     def media_body(self, path):
-        name = path.lstrip("/")
+        rendition, local = split_rendition(path)
+        if rendition >= len(self.renditions):
+            return None
+        name = local.lstrip("/")
         if name == HISTORY_URI:
-            return self.segments[0]
+            return self.renditions[rendition][0]
         pieces = name.split(".")
         if len(pieces) == 3 and pieces[0] == "seg" and pieces[2] == "ts":
-            return self._segment_body(int(pieces[1]), None)
+            return self._segment_body(rendition, int(pieces[1]), None)
         if len(pieces) == 4 and pieces[0] == "part" and pieces[3] == "ts":
-            return self._segment_body(int(pieces[1]), int(pieces[2]))
+            return self._segment_body(rendition, int(pieces[1]), int(pieces[2]))
         return None
 
-    def _segment_body(self, msn, part):
+    def _segment_body(self, rendition, msn, part):
         index = msn - self.history_segments
-        if not 0 <= index < len(self.segments) or not self.part_reached(msn, part):
+        segments = self.renditions[rendition]
+        if not 0 <= index < len(segments) or not self.part_reached(msn, part):
             return None
-        content = self.segments[index]
+        content = segments[index]
         if part is None:
             return content
         packets = len(content) // PACKET_BYTES
@@ -252,7 +297,10 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         with server.condition:
             server.requests.append(request)
         self.record = request
-        if request.is_playlist():
+        if request.is_multivariant():
+            self._reply(200, server.render_multivariant().encode(),
+                        "application/vnd.apple.mpegurl")
+        elif request.is_playlist():
             self._playlist(request)
         else:
             self._media(request)
@@ -278,7 +326,8 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             if delta and server.skippable_segments() > 0:
                 delta_fault = server.take_fault("delta")
             extra = delta_fault.extra_skipped if delta_fault is not None else 0
-            body = server.render_playlist(skip=delta, extra_skipped=extra)
+            body = server.render_playlist(
+                skip=delta, extra_skipped=extra, rendition=request.rendition)
         self._reply(200, body.encode(), "application/vnd.apple.mpegurl")
 
     def _wait_for(self, query):

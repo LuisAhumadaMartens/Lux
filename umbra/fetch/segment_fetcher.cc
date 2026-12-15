@@ -250,6 +250,11 @@ struct KeyTarget {
   std::string cache_key;
 };
 
+bool IsSampleEncryption(manifest::KeyMethod method) {
+  return method == manifest::KeyMethod::kSampleAes ||
+         method == manifest::KeyMethod::kSampleAesCtr;
+}
+
 bool ValidRange(const manifest::ByteRange& range) {
   return range.offset >= 0 && range.length > 0 &&
          range.offset <=
@@ -1485,8 +1490,7 @@ bool SegmentFetcher::Impl::PartsEnabled(
   return stream.selection.dynamic && stream.selection.track != nullptr &&
          !std::ranges::any_of(index.KeyReferences(),
                               [](const manifest::KeyReference& reference) {
-                                return reference.method ==
-                                       manifest::KeyMethod::kSampleAes;
+                                return IsSampleEncryption(reference.method);
                               }) &&
          deps_.sink->SupportsPartialSegments(kind, stream.selection.track->id);
 }
@@ -1936,9 +1940,7 @@ absl::StatusOr<KeyTarget> SegmentFetcher::Impl::QueueKey(
     return absl::InvalidArgumentError("segment key index is out of range");
   }
   const manifest::KeyReference& reference = index.KeyReferences()[*key_index];
-  if ((reference.method != manifest::KeyMethod::kAes128 &&
-       reference.method != manifest::KeyMethod::kSampleAes) ||
-      reference.key_format != "identity") {
+  if (reference.key_format != "identity") {
     return absl::UnimplementedError("HLS key format is unsupported");
   }
   auto key_url = ResolveUrl(stream.media_base_url, reference.uri);
@@ -2192,10 +2194,12 @@ std::optional<SampleAesKey> SegmentFetcher::Impl::SampleAesKeyFor(
   const manifest::KeyReference* reference = KeyReferenceFor(kind, item);
   const auto key = key_cache_.find(item.required_key_cache_key);
   if (reference == nullptr || key == key_cache_.end() ||
-      reference->method != manifest::KeyMethod::kSampleAes) {
+      !IsSampleEncryption(reference->method)) {
     return std::nullopt;
   }
-  return SampleAesKey{.key = key->second.bytes, .iv = KeyIv(*reference, item)};
+  return SampleAesKey{.key = key->second.bytes,
+                      .iv = KeyIv(*reference, item),
+                      .method = reference->method};
 }
 
 absl::Status SegmentFetcher::Impl::PrepareDecryption(StreamKind kind,
@@ -2210,11 +2214,7 @@ absl::Status SegmentFetcher::Impl::PrepareDecryption(StreamKind kind,
   if (key == key_cache_.end() || reference == nullptr) {
     return absl::FailedPreconditionError("the HLS key is unavailable");
   }
-  if (reference->method == manifest::KeyMethod::kSampleAes) {
-    if (item.kind == ItemKind::kInit) {
-      return absl::UnimplementedError(
-          "SAMPLE-AES is only supported in MPEG-TS segments");
-    }
+  if (IsSampleEncryption(reference->method)) {
     return absl::OkStatus();
   }
   if (deps_.crypto == nullptr) {
@@ -2265,7 +2265,7 @@ absl::Status SegmentFetcher::Impl::StartItem(StreamKind kind, Item& item,
       item.kind == ItemKind::kMedia &&
       (item.part.has_value() ||
        ((key_reference == nullptr ||
-         key_reference->method != manifest::KeyMethod::kSampleAes) &&
+         !IsSampleEncryption(key_reference->method)) &&
         deps_.sink->SupportsStreamingMedia(kind, item.track)));
   if (item.part.has_value() && item.part->open_range_from.has_value()) {
     request.range = penumbra::ByteRange{
