@@ -20,6 +20,8 @@
 #include "penumbra/interface/port_types.h"
 #include "penumbra/interface/stream_info.h"
 #include "penumbra/interface/task_runner.h"
+#include "penumbra/interface/url_player.h"
+#include "penumbra/interface/url_player_types.h"
 #include "umbra/base/error_detail.h"
 #include "umbra/base/sequence_checker.h"
 #include "umbra/base/tick_clock.h"
@@ -107,7 +109,16 @@ class PlaybackStateMachine {
 
   using SourceFactory = std::function<std::unique_ptr<SampleSource>()>;
 
+  struct UrlSource {
+    std::string url;
+    penumbra::UrlPlayerCapabilities capabilities;
+    std::optional<penumbra::VideoCeiling> video_ceiling;
+    bool allow_external_playback = false;
+  };
+
   void Load(SourceFactory resolve_source);
+  void LoadUrl(UrlSource source);
+  [[nodiscard]] bool SelectTextTrack(std::string_view id);
   [[nodiscard]] bool SelectAudioTrack(std::string_view id);
   [[nodiscard]] bool SelectVideoTrack(std::string_view id);
   [[nodiscard]] bool ClearVideoTrackSelection();
@@ -184,6 +195,11 @@ class PlaybackStateMachine {
   [[nodiscard]] const SourceDescription& GetSourceDescription() const {
     return description_;
   }
+  [[nodiscard]] bool IsUrlPlayback() const { return url_source_.has_value(); }
+  [[nodiscard]] const std::optional<penumbra::UrlMediaDescription>&
+  GetUrlMediaDescription() const {
+    return url_description_;
+  }
   [[nodiscard]] const penumbra::DisplaySettings& GetDisplaySettings() const {
     return display_settings_;
   }
@@ -232,6 +248,21 @@ class PlaybackStateMachine {
 
   void Fire(MediaEventType type,
             std::optional<base::ErrorDetail> detail = std::nullopt);
+  void BeginLoad();
+  void ScheduleSelection(std::function<void(PlaybackStateMachine&)> select);
+  void SelectUrlResource();
+  void OpenUrlPlayer();
+  [[nodiscard]] absl::Status CreateUrlPort(penumbra::MediaTime start);
+  void OnUrlMediaChanged();
+  void ApplyUrlDescription(penumbra::UrlMediaDescription next);
+  absl::Status IssueUrlSeek(penumbra::MediaTime position, SeekMode mode);
+  void RebuildUrlPlayer();
+  void RestoreUrlSelections();
+  void RaiseUrlGap(base::ErrorDetail detail);
+  [[nodiscard]] double UrlAdjustedRate(double desired);
+  [[nodiscard]] bool UrlAtLiveEdge() const;
+  [[nodiscard]] std::optional<penumbra::TimeRange> UrlSeekableRange() const;
+  [[nodiscard]] penumbra::PlaybackControl* Control() const;
   void ArmTimer(TimerKind kind, absl::Duration delay);
   void OnTimer(TimerKind kind, uint64_t epoch);
   void UpdateTimers();
@@ -365,6 +396,13 @@ class PlaybackStateMachine {
   uint64_t source_generation_ = 0;
   uint64_t no_source_generation_ = 0;
   std::unique_ptr<penumbra::Player> player_;
+  std::unique_ptr<penumbra::UrlPlayer> url_player_;
+  penumbra::UrlPlayerProvider* url_provider_ = nullptr;
+  std::optional<UrlSource> url_source_;
+  std::optional<penumbra::UrlMediaDescription> url_description_;
+  std::optional<std::string> url_audio_choice_;
+  std::optional<std::string> url_text_choice_;
+  std::optional<double> url_rate_gap_;
   std::shared_ptr<penumbra::CallbackDispatcher> dispatcher_;
   uint64_t port_generation_ = 0;
   uint64_t port_dropped_frames_ = 0;
