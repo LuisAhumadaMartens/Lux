@@ -36,11 +36,19 @@ struct DashListMpd {
   std::vector<std::string> warnings;
 };
 
+struct DashParseOptions {
+  std::size_t max_bytes = kDefaultDashMpdMaxBytes;
+  bool low_latency = true;
+};
+
 [[nodiscard]] absl::StatusOr<Presentation> ParseDashMpd(
     std::string_view xml, std::size_t max_bytes = kDefaultDashMpdMaxBytes);
 [[nodiscard]] absl::StatusOr<Presentation> ParseDashMpd(
     std::string_view xml, std::string_view manifest_url,
     std::size_t max_bytes = kDefaultDashMpdMaxBytes);
+[[nodiscard]] absl::StatusOr<Presentation> ParseDashMpd(
+    std::string_view xml, std::string_view manifest_url,
+    const DashParseOptions& options);
 [[nodiscard]] absl::StatusOr<DashListMpd> ParseDashListMpd(
     std::string_view xml, std::string_view list_url,
     std::size_t max_bytes = kDefaultDashListMpdMaxBytes);
