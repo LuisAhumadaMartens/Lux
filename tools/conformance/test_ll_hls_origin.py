@@ -260,6 +260,70 @@ class MediaTest(unittest.TestCase):
         self.assertEqual(origin.media_requests(), ["/part.6.0.ts"])
 
 
+class RenditionTest(unittest.TestCase):
+    def make(self, **keywords):
+        return ll_hls_origin.LowLatencyOrigin(
+            None, renditions=[[segment(1), segment(2)], [segment(3), segment(4)]],
+            **keywords)
+
+    def test_the_multivariant_playlist_lists_every_rendition(self):
+        with self.make() as origin:
+            status, body = fetch(origin, "/master.m3u8")
+        lines = body.decode().splitlines()
+        self.assertEqual(status, 200)
+        self.assertEqual(
+            [line for line in lines if not line.startswith("#")],
+            ["r0/index.m3u8", "r1/index.m3u8"])
+        self.assertEqual(
+            sum(line.startswith("#EXT-X-STREAM-INF:") for line in lines), 2)
+
+    def test_each_rendition_serves_its_own_media(self):
+        with self.make() as origin:
+            origin.publish(8)
+            _, first = fetch(origin, "/r0/part.6.0.ts")
+            _, second = fetch(origin, "/r1/part.6.0.ts")
+            _, history = fetch(origin, "/r1/history.ts")
+        self.assertEqual(first[1], 1)
+        self.assertEqual(second[1], 3)
+        self.assertEqual(history[1], 3)
+
+    def test_a_playlist_reports_the_other_renditions(self):
+        with self.make() as origin:
+            origin.publish(5)
+            _, body = fetch(origin, "/r0/index.m3u8")
+        reports = [line for line in body.decode().splitlines()
+                   if line.startswith("#EXT-X-RENDITION-REPORT:")]
+        self.assertEqual(reports, [
+            '#EXT-X-RENDITION-REPORT:URI="../r1/index.m3u8",'
+            "LAST-MSN=7,LAST-PART=0"])
+
+    def test_reports_can_be_left_out(self):
+        with self.make(rendition_reports=False) as origin:
+            origin.publish(5)
+            _, body = fetch(origin, "/r0/index.m3u8")
+        self.assertNotIn("RENDITION-REPORT", body.decode())
+
+    def test_a_blocking_request_waits_for_the_shared_timeline(self):
+        with self.make() as origin:
+            origin.publish(4)
+            blocked = Blocked(origin, "/r1/index.m3u8?_HLS_msn=7&_HLS_part=0")
+            blocked.start()
+            blocked.wait_until_blocked()
+            origin.publish()
+            blocked.join(10)
+        self.assertEqual(blocked.result[0], 200)
+
+    def test_requests_record_their_rendition(self):
+        with self.make() as origin:
+            origin.publish(4)
+            fetch(origin, "/r1/index.m3u8")
+            fetch(origin, "/master.m3u8")
+        self.assertEqual(
+            [(request.rendition, request.is_multivariant())
+             for request in origin.playlist_requests()],
+            [(1, False), (0, True)])
+
+
 class PacingTest(unittest.TestCase):
     def test_paced_publication_runs_to_the_end(self):
         with make_origin() as origin:
