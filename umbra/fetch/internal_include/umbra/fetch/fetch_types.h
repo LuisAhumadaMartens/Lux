@@ -109,12 +109,18 @@ struct InitSegmentData {
   bool from_cache = false;
 };
 
+struct SampleAesKey {
+  penumbra::SharedBytes key;
+  std::vector<uint8_t> iv;
+};
+
 struct MediaSegmentData {
   StreamKind kind = StreamKind::kVideo;
   manifest::TrackId track;
   uint64_t generation = 0;
   manifest::Segment segment;
   penumbra::SharedBytes bytes;
+  std::optional<SampleAesKey> sample_aes;
 };
 
 struct MediaSegmentChunkData {
