@@ -3,8 +3,10 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
+#include <span>
 #include <vector>
 
 #include "absl/status/status.h"
@@ -16,6 +18,9 @@ namespace umbra::demux {
 
 enum class PackedAudioKind : uint8_t { kAdts, kMp3, kAc3, kEac3 };
 
+using FrameDecryptor = std::function<absl::StatusOr<std::vector<uint8_t>>(
+    std::span<const uint8_t> frame)>;
+
 class PackedAudioDemuxer : public Demuxer {
  public:
   void SetSourceInfo(std::optional<uint64_t> size, bool seekable) override;
@@ -26,6 +31,8 @@ class PackedAudioDemuxer : public Demuxer {
   [[nodiscard]] absl::StatusOr<StepResult> Step() override;
   [[nodiscard]] absl::StatusOr<uint64_t> Seek(const SeekPoint& point) override;
   void Reset(uint64_t offset) override;
+  [[nodiscard]] PackedAudioKind kind() const { return kind_; }
+  void SetFrameDecryptor(FrameDecryptor decryptor);
 
  protected:
   PackedAudioDemuxer(DemuxerOutput& output, PackedAudioKind kind);
@@ -60,7 +67,7 @@ class PackedAudioDemuxer : public Demuxer {
   [[nodiscard]] absl::StatusOr<StepResult> StepAudioFrame();
   [[nodiscard]] absl::StatusOr<StepResult> ProcessFrame(
       FrameHeader& header, uint64_t frame_offset,
-      const penumbra::SharedBytes& frame);
+      const penumbra::SharedBytes& encrypted);
   [[nodiscard]] absl::Status EmitFrame(const FrameHeader& header,
                                        uint64_t frame_offset,
                                        penumbra::SharedBytes frame);
@@ -94,6 +101,7 @@ class PackedAudioDemuxer : public Demuxer {
   std::optional<int64_t> timestamp_reference_90khz_;
   std::vector<SeekPoint> points_;
   absl::Status failure_;
+  FrameDecryptor frame_decryptor_;
 };
 
 class AdtsDemuxer final : public PackedAudioDemuxer {
