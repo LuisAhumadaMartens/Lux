@@ -311,6 +311,24 @@ foreach(_scenario IN LISTS _http_fault_scenarios)
     TIMEOUT 150)
 endforeach()
 
+foreach(_scenario IN ITEMS
+    blocking-reload
+    polling
+    delta-updates
+    no-delta-updates
+    missing-history
+    bad-request
+    unavailable)
+  add_test(NAME "lux_cli_ll_hls_${_scenario}"
+    COMMAND "${Python3_EXECUTABLE}"
+      "${CMAKE_CURRENT_SOURCE_DIR}/cli_ll_hls_test.py"
+      "$<TARGET_FILE:lux-cli>"
+      "${PROJECT_SOURCE_DIR}/test/umbra/demux/fixtures" "${_scenario}")
+  set_tests_properties("lux_cli_ll_hls_${_scenario}" PROPERTIES
+    LABELS "cli_integration"
+    TIMEOUT 150)
+endforeach()
+
 add_test(NAME cli_http_fault_unittests
   COMMAND "${Python3_EXECUTABLE}" -m unittest discover
     -s "${CMAKE_CURRENT_SOURCE_DIR}" -p "test_cli_http_fault.py")

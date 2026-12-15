@@ -1997,6 +1997,11 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     ResumeAwaitingPeriods();
   }
 
+  [[nodiscard]] bool LowLatencyEnabled() const {
+    return !config_.settings.has_value() ||
+           config_.settings->Get(settings::kDashLlEnabled);
+  }
+
   void StartDashRefresher() {
     if (closed_ ||
         config_.presentation->type != manifest::PresentationType::kDynamic ||
@@ -2011,6 +2016,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
          .transport = config_.transport,
          .runner = config_.runner,
          .max_mpd_bytes = config_.max_mpd_bytes,
+         .low_latency = LowLatencyEnabled(),
          .connect_timeout = config_.fetch.connect_timeout,
          .cmcd = config_.fetch.cmcd.has_value()
                      ? std::make_optional(manifest::DashRefreshCmcd{

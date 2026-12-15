@@ -40,6 +40,18 @@ since = "0.1.0"
 description = "Distance in milliseconds behind the DASH live edge at start. The default -1 uses suggestedPresentationDelay, or three target segment durations when it is absent."
 
 [[settings]]
+key = "dash.ll.enabled"
+type = "boolean"
+default = true
+unit = ""
+platforms = ["linux", "macos", "windows", "android", "google_tv", "ios", "ipados", "tvos", "web"]
+audience = "integrator"
+stability = "experimental"
+apply = "next_load"
+since = "0.1.0"
+description = "Whether a DASH presentation plays with low latency. When false, the parser ignores availabilityTimeOffset, availabilityTimeComplete and every ServiceDescription, so segments are requested once complete, are never demuxed chunk by chunk and the latency target comes from suggestedPresentationDelay and the live.* settings."
+
+[[settings]]
 key = "dash.ll.use_service_description"
 type = "boolean"
 default = true

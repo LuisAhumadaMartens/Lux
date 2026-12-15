@@ -167,6 +167,9 @@ locally with `cmake --workflow --preset asan` or `--preset tsan`. Every suppress
 Benchmarks use Google Benchmark and register as tests labelled `benchmark`, so a regression in a measured overhead
 fails the suite. Do not invent thresholds: a budget needs a measured baseline ([ADR-0021](adr/0021-testing-strategy.md)).
 
+The disabled-tracing and enabled-tracing overheads have a report script. See
+[observability](architecture/observability.md#overhead-report).
+
 ## Deterministic time
 
 Components read time through an injected `TickClock`, never the system clock. Tests use `FakeTickClock` and

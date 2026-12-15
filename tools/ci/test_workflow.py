@@ -183,6 +183,15 @@ class WorkflowTest(unittest.TestCase):
                 self.assertNotIn("continue-on-error", jobs[name])
                 self.assertIn(name, jobs["ci-ok"]["needs"])
 
+    def test_attribution_check_reads_the_whole_history_without_a_token(self):
+        job = self.workflow["jobs"]["attribution"]
+        self.assertNotIn("permissions", job)
+        checkout = job["steps"][0]
+        self.assertEqual(checkout["with"]["fetch-depth"], "0")
+        step = job["steps"][-1]
+        self.assertEqual(step["run"], "python3 tools/ci/check_ai_attribution.py")
+        self.assertNotIn("env", step)
+
     def test_compatibility_matrix_validation_is_mandatory(self):
         job = self.workflow["jobs"]["compatibility"]
         self.assertNotIn("if", job)

@@ -99,6 +99,8 @@ the platform accessibility preferences are consulted (`platform`, the default) o
 These cover the display features of 47 CFR 79.103(c); [text styling](../architecture/text-styling.md) maps each one to
 its key and platform field. Colours are `#RRGGBB` strings.
 
+The [accessibility guide](accessibility.md) puts these preferences next to the other things a viewer may need.
+
 ## How captions are drawn
 
 Each renderer draws the laid-out cues in its own surface, so the look matches the platform:
