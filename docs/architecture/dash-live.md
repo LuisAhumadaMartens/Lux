@@ -111,6 +111,35 @@ overlap trimming drops the samples already queued and keeps the rest. A stale
 chunk, one whose generation, track, sequence number or offset does not match
 the open segment, is ignored.
 
+## Resync points
+
+A `Resync` element declares that a segment of the track has a random access
+point at every multiple of its `dT` after the segment start. The parser keeps
+the elements on `DashTrackExtension::resyncs`. `DashResyncPoint` returns the
+latest point at or before a position, counted from the segment start, among the
+elements whose SAP type is 1 or 2. A point at the segment start is not a
+point, because decoding starts there anyway. Type 0 (unknown), type 3 (open
+GOP) and an interval of zero are ignored.
+
+When the source starts or seeks, the first video segment that holds the
+position is decoded from the resync point instead of from its first sample.
+The source holds the video samples that precede the point and decides on the
+first key frame whose presentation time lies between the point and the
+position:
+
+- A key frame in that range releases the point. The source discards the held
+  samples and queues the key frame and everything after it. The audio queue is
+  not changed, so audio can start earlier than video.
+- A key frame after the position, a sample after the position that is not a
+  key frame, a sample without a presentation time, or the end of the segment
+  means that the declaration did not hold for this segment. The source queues
+  the held samples in order and carries on, so a wrong `Resync` costs nothing.
+
+Only the first video segment after a start or a seek is affected, and only when
+the track declares a usable point before the position. The setting
+`dash.ll.resync.enabled` (default on) turns the behaviour off for one load.
+The held samples never exceed the part of the segment before the position.
+
 ## Producer reference times
 
 A `prft` box ties a track's media time to the wall-clock time at which the
