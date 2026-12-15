@@ -106,6 +106,8 @@ not a number, longer than 24 hours (latency) or outside 0.25 to 4 (rate), and lo
 `suggestedPresentationDelay`, and passes its bounds on as the manifest minimum and maximum latency and the manifest rate band. The setting
 `dash.ll.use_service_description` (default on) turns this off. The configuration precedence stays as described earlier, so an
 app setting that differs from the schema default still wins, and the manifest may only narrow the catch-up rate band.
+`dash.ll.enabled` set to false removes the `ServiceDescription` before parsing, so the target then comes from
+`suggestedPresentationDelay`.
 
 ### DASH `Resync`
 

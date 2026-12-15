@@ -61,7 +61,8 @@ whole policy. The `live.*` defaults are provisional until the latency measuremen
 Low-latency HLS is on by default (`hls.ll.enabled`): the player plays a low-latency playlist at the latency its server
 asks for, reloads with blocking directives (`hls.ll.blocking_reload`), asks for delta updates
 (`hls.ll.delta_updates`) and starts a newly selected playlist from the rendition report
-(`hls.ll.use_rendition_reports`). `dash.ll.chunked_append` lets a DASH segment reach the demuxer chunk by chunk as it
+(`hls.ll.use_rendition_reports`). `dash.ll.enabled` turns the low-latency signals of a DASH manifest off for one load, so
+the presentation plays at regular latency. `dash.ll.chunked_append` lets a DASH segment reach the demuxer chunk by chunk as it
 arrives. `live.low_latency.enabled`, which defaults to off, is the switch for low-latency mode where a server profile
 qualifies. [HLS delivery directives](../architecture/hls-delivery-directives.md) and
 [live DASH](../architecture/dash-live.md) describe the wire behaviour.

@@ -846,6 +846,60 @@ TEST(DashTimeTemplateRefreshTest, RefresherPublishesSlidingWindow) {
   (*refresher)->Stop();
 }
 
+TEST(DashTimeTemplateRefreshTest, RefresherAppliesTheLowLatencySetting) {
+  std::string xml = SlidingTimelineMpd("$Time$.m4s", 0, 2, 2, 1);
+  const std::string marker = "timescale='1'";
+  xml.replace(xml.find(marker), marker.size(),
+              "timescale='1' availabilityTimeOffset='1'");
+  for (const bool low_latency : {true, false}) {
+    SCOPED_TRACE(low_latency);
+    auto initial =
+        ParseDashMpd(xml, {},
+                     DashParseOptions{.max_bytes = kDefaultDashMpdMaxBytes,
+                                      .low_latency = low_latency});
+    ASSERT_TRUE(initial.ok()) << initial.status();
+    base::TestTaskEnvironment environment;
+    auto transport = std::make_shared<FakeHttpTransport>();
+    std::optional<DashMpdRefreshUpdate> update;
+    std::optional<absl::Status> error;
+    auto refresher = DashMpdRefresher::Create(
+        {.presentation =
+             std::make_shared<const Presentation>(std::move(*initial)),
+         .manifest_url = "https://example.test/live.mpd",
+         .transport = transport,
+         .runner = environment.CreateSequencedTaskRunner(
+             base::TaskPriority::kControl),
+         .low_latency = low_latency,
+         .cmcd = std::nullopt,
+         .on_update = [&update,
+                       &error](absl::StatusOr<DashMpdRefreshUpdate> result) {
+           if (result.ok()) {
+             update = std::move(*result);
+           } else {
+             error = result.status();
+           }
+         }});
+    ASSERT_TRUE(refresher.ok()) << refresher.status();
+    (*refresher)->Start();
+    environment.FastForwardBy(absl::Seconds(1));
+    ASSERT_EQ(transport->Requests().size(), 1U);
+    transport->Respond(0, 200, {});
+    transport->Chunk(0, std::vector<std::uint8_t>(xml.begin(), xml.end()));
+    transport->Complete(0, 200, xml.size());
+    environment.RunUntilIdle();
+    ASSERT_TRUE(update.has_value())
+        << (error.has_value() ? error->ToString() : "no update");
+    const auto* extension =
+        std::get_if<DashTrackExtension>(&update->presentation->periods[0]
+                                             ->switching_sets[0]
+                                             ->tracks[0]
+                                             ->extension);
+    ASSERT_NE(extension, nullptr);
+    EXPECT_EQ(extension->availability_time_offset.has_value(), low_latency);
+    (*refresher)->Stop();
+  }
+}
+
 TEST(DashMpdRefresherTest, QueryRedirectsDoNotPolluteRepeatedRefreshes) {
   const std::string xml = SlidingTimelineMpd("$Time$.m4s", 0, 2, 2, 1);
   auto initial = ParseDashMpd(xml);
@@ -1286,6 +1340,28 @@ TEST(DashOpenSeriesTest, AvailabilityTimeOffsetExposesTheNextSegmentEarly) {
       raw, absl::UnixEpoch() + absl::Seconds(1'000) + absl::Milliseconds(499));
   ASSERT_TRUE(before.ok()) << before.status();
   EXPECT_EQ(FirstTrack(**before).segments.Index()->End(),
+            penumbra::MediaTime::FromSeconds(1'000));
+}
+
+TEST(DashOpenSeriesTest, RegularLatencyWaitsForTheCompleteSegment) {
+  std::string xml = ReadFixture("livesim2-testpic-2s.mpd");
+  const std::string marker = R"(duration="2" startNumber="0")";
+  for (std::size_t at = xml.find(marker); at != std::string::npos;
+       at = xml.find(marker, at)) {
+    xml.replace(at, marker.size(),
+                R"(duration="2" startNumber="0" availabilityTimeOffset="1.5")");
+    at += marker.size();
+  }
+  const auto parsed =
+      ParseDashMpd(xml, {},
+                   DashParseOptions{.max_bytes = kDefaultDashMpdMaxBytes,
+                                    .low_latency = false});
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  const auto extended = ExtendDashLiveIndexes(
+      std::make_shared<const Presentation>(*parsed),
+      absl::UnixEpoch() + absl::Seconds(1'000) + absl::Milliseconds(500));
+  ASSERT_TRUE(extended.ok()) << extended.status();
+  EXPECT_EQ(FirstTrack(**extended).segments.Index()->End(),
             penumbra::MediaTime::FromSeconds(1'000));
 }
 

@@ -76,6 +76,16 @@ the availability window. The adaptive source also clamps live seeks to that
 window and publishes it in the live timeline after each refresh and once per
 segment duration.
 
+## Regular latency
+
+`dash.ll.enabled` (default on) switches the low-latency signals of an MPD off for one load. When it is false,
+`ParseDashMpd` takes a `DashParseOptions` with `low_latency` set to false, and the parser removes every
+`availabilityTimeOffset` and `availabilityTimeComplete` attribute and every `ServiceDescription` element before it reads
+the manifest. The refresher gets the same option, so a refreshed MPD is read the same way. Segments then become
+available only when they are complete, no track qualifies for chunked appends, and the live latency target comes from
+`suggestedPresentationDelay` and the `live.*` settings. The value is read when a presentation loads, so changing it
+applies to the next load.
+
 ## Chunked media segments
 
 The segment fetcher streams the body of a media request to its sink as the
