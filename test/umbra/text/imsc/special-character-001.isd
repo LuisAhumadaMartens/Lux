@@ -1,7 +1,8 @@
 at 0.000000
 paragraph "bottom" h ltr
 align center
-origin 10.000000 10.000000
+origin 10.000000 90.000000
+block end
 inline-size 80.000000
 text --- bg ff000000 size 5.333333 "Ç ü é â ä à å ç ê ë è ï î ì Ä Å æ Æ ô ö ò"
 break

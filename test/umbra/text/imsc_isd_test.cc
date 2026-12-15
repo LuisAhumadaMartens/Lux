@@ -167,6 +167,9 @@ void WriteParagraph(const player::TextCue& cue, const std::string& default_size,
     output << "origin " << std::fixed << std::setprecision(6) << x << ' ' << y
            << '\n';
   }
+  if (cue.line_alignment != "start") {
+    output << "block " << cue.line_alignment << '\n';
+  }
   if (cue.size != 100.0) {
     output << "inline-size " << std::fixed << std::setprecision(6) << cue.size
            << '\n';
@@ -232,15 +235,17 @@ INSTANTIATE_TEST_SUITE_P(
         "cumulative-rows-001", "cumulative-rows-002", "cumulative-words-001",
         "cumulative-words-002", "Direction001", "Direction002", "Direction003",
         "Direction004", "Direction005", "Direction006", "Display001",
-        "Display002", "Display004", "Div001", "Div002", "Div003",
-        "DocumentExample120", "DocumentExample822", "DocumentExample823",
-        "DocumentExample824", "Extent001", "Extent002", "font-style-normal-001",
-        "FontFamily001", "FontFamily002", "FontFamily003", "FontFamily004",
-        "FontFamily005", "FontFamily006", "FontFamily007", "FontFamily008",
-        "FontFamily009", "BackgroundColor001", "BackgroundColor002",
-        "BackgroundColor003", "BackgroundColor004", "BackgroundColor005",
-        "BackgroundColor006", "BackgroundColor007", "BackgroundColor008",
-        "BackgroundColor009", "BackgroundColor010",
+        "Display002", "Display004", "DisplayAlign001", "DisplayAlign002",
+        "DisplayAlign003", "DisplayAlign004", "displayalign-after-001",
+        "displayalign-before-001", "displayalign-center-001", "Div001",
+        "Div002", "Div003", "DocumentExample120", "DocumentExample822",
+        "DocumentExample823", "DocumentExample824", "Extent001", "Extent002",
+        "font-style-normal-001", "FontFamily001", "FontFamily002",
+        "FontFamily003", "FontFamily004", "FontFamily005", "FontFamily006",
+        "FontFamily007", "FontFamily008", "FontFamily009", "BackgroundColor001",
+        "BackgroundColor002", "BackgroundColor003", "BackgroundColor004",
+        "BackgroundColor005", "BackgroundColor006", "BackgroundColor007",
+        "BackgroundColor008", "BackgroundColor009", "BackgroundColor010",
         "backgroundColor-region-p-span-001",
         "backgroundColor-region-p-span-002", "backgroundcolor-rgba-001",
         "font-weight-001", "font-weight-normal-001", "FontStyle001",

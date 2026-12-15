@@ -53,6 +53,21 @@ add_test(NAME trace_enabled_benchmark
   COMMAND trace_enabled_benchmark --benchmark_min_time=0.01s)
 set_tests_properties(trace_enabled_benchmark PROPERTIES LABELS benchmark)
 
+add_test(NAME observability_overhead_report_unit
+  COMMAND "${Python3_EXECUTABLE}" -m unittest discover
+    -s "${PROJECT_SOURCE_DIR}/tools/perf" -p "test_*.py")
+set_tests_properties(observability_overhead_report_unit PROPERTIES
+  LABELS unit)
+
+add_custom_target(observability_overhead_report
+  COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tools/perf/observability_overhead.py"
+    --build-dir "${CMAKE_BINARY_DIR}"
+    --output-dir "${CMAKE_BINARY_DIR}/perf/observability"
+  DEPENDS trace_disabled_benchmark trace_enabled_benchmark
+  USES_TERMINAL
+  VERBATIM)
+
 add_executable(trace_strings_probe_off trace_strings_probe.cc)
 target_include_directories(trace_strings_probe_off PRIVATE
   "${PROJECT_SOURCE_DIR}/umbra/observability/internal_include")
