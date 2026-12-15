@@ -35,6 +35,7 @@ class WebAudioSink final : public AudioSink {
   absl::Status Stop() override;
 
   void Resume();
+  [[nodiscard]] bool StartRefused() const;
   void Pause();
   void Flush();
   [[nodiscard]] bool HasPendingFrames() const;

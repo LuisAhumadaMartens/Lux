@@ -946,7 +946,8 @@ class DesktopPort final : public Port,
     const PortCallScope scope;
     return PortLimits{.api_version = kApiVersion,
                       .max_players = 1,
-                      .truncation_guard = std::nullopt};
+                      .truncation_guard = std::nullopt,
+                      .may_refuse_start = false};
   }
 
   absl::StatusOr<std::unique_ptr<Player>> CreatePlayer(

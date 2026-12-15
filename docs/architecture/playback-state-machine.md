@@ -346,19 +346,21 @@ algorithms give.
 | Degraded source error | `warning` with the `ErrorDetail`. Playback continues |
 | End of playback | `timeupdate`, `pause` and `kAbort` rejections (only if not paused), `ended`. With `loop` it seeks to 0 instead |
 | Fatal error | `error`. Before metadata the pending promises then reject with `kNotSupported` |
+| The port refuses the start | `timeupdate`, `pause` and `kNotAllowed` rejections (only if not paused) |
 | Rate, volume | `ratechange`, `volumechange` |
 
-`PlayResult` has the codes of ADR-0023: `kOk`, `kNotAllowed` (the `Config::allow_playback` hook refuses),
-`kNotSupported` (the element failed with `MEDIA_ERR_SRC_NOT_SUPPORTED`) and `kAbort`. A completion is always queued,
-never run inline. `ratechange` follows a new value of `playbackRate` or `defaultPlaybackRate`, and `load()` resets
-`playbackRate` to `defaultPlaybackRate`.
+`PlayResult` has the codes of ADR-0023: `kOk`, `kNotAllowed` (the `Config::allow_playback` hook refuses, or the port
+[refuses the start](#refused-starts)), `kNotSupported` (the element failed with `MEDIA_ERR_SRC_NOT_SUPPORTED`) and
+`kAbort`. A completion is always queued, never run inline. `ratechange` follows a new value of `playbackRate` or
+`defaultPlaybackRate`, and `load()` resets `playbackRate` to `defaultPlaybackRate`.
 
 ## Errors and recovery
 
 The machine owns the part of the recovery ladder of [ADR-0018](../adr/0018-error-model-and-recovery.md) that concerns
 the port. Retries, failover and rendition exclusion belong to the sources (#127).
 
-- A port error with `kTransient` is telemetry only. #50 will receive it.
+- A port error with `kTransient` is telemetry only. #50 will receive it. The one exception is a
+  [refused start](#refused-starts).
 - A port error with `kRecreate`, or a failed port `Seek` or an unsupported in-band configuration change, enters the
   ladder at step 4: the machine stops and releases the player, creates a new one with a larger ticket, and seeks to
   the last position. `readyState` drops, so `waiting` fires if the element was playing. After
@@ -379,7 +381,38 @@ the port. Retries, failover and rendition exclusion belong to the sources (#127)
   is an Lux extension and not an HTML event. Recoverable errors are not application events. They are ignored
   here and will reach telemetry when #50 lands.
 
+### Refused starts
+
+A platform can refuse to start playback, as a browser does for audible playback that no user gesture asked for. The
+port reports it as a transient `kPermissionDenied` error of the `kPlatform` category
+([port contract](port-contract.md#refused-starts),
+[ADR-0064](../adr/0064-hold-play-promises-until-a-port-that-can-refuse-to-start-presents.md)).
+
+The port's answer comes after the request, so the machine works with two facts:
+
+- **A confirmed start.** The port reported `kPresenting` or `kEndOfStream` for the whole player while the applied
+  rate was positive. The confirmation ends when the applied rate returns to zero (a pause, a seek, `waiting`) and
+  when the port is created again.
+- **A port that can refuse.** `PortLimits::may_refuse_start`, read when the player is created. A URL player never
+  refuses.
+
+| Situation | What the machine does |
+|-----------|-----------------------|
+| The promises of `play()` are due on a port that can refuse, and no start is confirmed | They stay pending. `play`, `waiting` and `playing` fire as on any port |
+| The port confirms the start | The pending promises resolve with `kOk` |
+| `play()` while a start is confirmed | Resolves at once, as on any port |
+| The port refuses and `paused` is false | The pause steps run: `paused` becomes true, `timeupdate` and `pause` fire, the pending promises reject with `kNotAllowed`, and the port's rate returns to zero. No error is set. The position, the buffers and the port stay, and the next `play()` starts again |
+| The port refuses and `paused` is true | Nothing. The pause that came first rejected the promises with `kAbort` |
+| The port refuses an autoplay | The same pause, with no promise to reject. Autoplay does not try again |
+| A port that cannot refuse | Promises resolve at `HAVE_FUTURE_DATA`. A refusal from such a port still pauses the machine |
+
+`paused` is false between the `play()` and the refusal, so the application sees `play` and, when data was buffered,
+`playing` before the `pause`. A media element fires none of them for a refused `play()`.
+
 ## Deliberate differences from the HTML algorithms
+
+- On a port that can refuse to start, the promise of `play()` settles when the port answers, after `playing`, and a
+  refused `play()` fires `play` and `pause` (see [refused starts](#refused-starts)).
 
 - `load()` resets `readyState` to `HAVE_NOTHING` without firing the ready state change events, as browsers do.
 - Every seek drops `readyState` to `HAVE_METADATA` until the flushed port is ready again, even when the sample store
