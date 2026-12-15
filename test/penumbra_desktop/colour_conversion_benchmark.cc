@@ -33,6 +33,10 @@ void ConversionParamsPerFrame(benchmark::State& state) {
     index = (index + 1) % kMatrices.size();
     std::optional<ConversionParams> params =
         ComputeConversionParams(format, color, width, height);
+    if (!params.has_value()) {
+      state.SkipWithError("conversion parameters unavailable");
+      return;
+    }
     benchmark::DoNotOptimize(params);
   }
   state.SetItemsProcessed(state.iterations());
@@ -48,6 +52,10 @@ void DescribePlanesPerFrame(benchmark::State& state) {
   for (auto _ : state) {
     static_cast<void>(_);
     std::optional<PlaneLayout> layout = DescribePlanes(format, 3840, 2160);
+    if (!layout.has_value()) {
+      state.SkipWithError("plane layout unavailable");
+      return;
+    }
     benchmark::DoNotOptimize(layout);
   }
   state.SetItemsProcessed(state.iterations());
