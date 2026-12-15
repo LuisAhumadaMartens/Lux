@@ -154,9 +154,18 @@ without a root pixel extent use the default cue size.
 The cue model retains the inline dimension, width for horizontal text and height for vertical text, as a
 percentage clamped to 0–100. The web caption frame uses that dimension along the cue's inline axis.
 TTML cues set `size_is_region_extent`. Desktop renders vertical cues with that flag horizontally using the default cue
-width, while WebVTT vertical cues keep their authored size as the wrap width. Block extent, display alignment,
-padding, and the complete region rectangle remain open. Referenced styles do not yet apply to ruby or other
-unsupported properties.
+width, while WebVTT vertical cues keep their authored size as the wrap width. Block extent, padding, and the complete region
+rectangle remain open. Referenced styles do not yet apply to ruby or other unsupported properties.
+[`tts:displayAlign`](https://www.w3.org/TR/ttml1/#style-attribute-displayAlign) places a horizontal cue against the
+region's block edges. It is a region property, resolved through the region's style references and child styles, and a
+value on a paragraph or other content element is ignored. For `after` the parser anchors the cue's block end to the
+bottom of the region (the region's origin plus its block extent, at most 100%), and for `center` it anchors the block
+centre to the region's middle, using `line_alignment` `end` or `center` with line snapping off. The inline position is the
+region's origin, or `0` when there is none, so a region with only a `displayAlign` is anchored to the frame. The
+default `before` keeps the start anchor at the origin. The paragraph's own `tts:origin` replaces the region origin but
+the region's extent still applies. Vertical writing modes ignore `displayAlign`, because their block axis is horizontal
+and the cue model cannot tell the two block directions apart. Both caption renderers already honour block anchors, so
+nothing outside the parser changes.
 Style animations remain unsupported.
 Inherited `xml:space` controls paragraph whitespace: `default` collapses XML whitespace across inline spans and
 removes it at paragraph and explicit line boundaries, while `preserve` retains it, including line feeds. A nested
@@ -203,7 +212,7 @@ The native text tests compare the cue timeline with projected intermediate synch
 [imscJS 1.1.5](https://github.com/sandflow/imscJS/tree/1.1.5). Each snapshot records active paragraphs
 grouped by region ID, with their order within each region, orientation, direction, alignment, nonzero region
 origins and inline extents in root-relative percentages, line breaks, text, bold, italic, underline,
-foreground colour, composited background colour, a font size other than the document's default `1c` (as a percentage of the root height), and a font family other than the default.
+block anchor for a non-default `displayAlign`, foreground colour, composited background colour, a font size other than the document's default `1c` (as a percentage of the root height), and a font family other than the default.
 Both projections merge adjacent text runs with equal styling and record each change in the resulting structure.
 The projection removes spaces at the end of a line and prints times to six decimal places.
 The tests cover frame and duration timing, `par` and `seq` containment, timed spans, overlapping paragraphs, style
@@ -213,7 +222,7 @@ colour syntax and inheritance, background colours on spans, paragraphs, division
 
 The upstream inputs under `test/umbra/text/imsc` are
 [W3C IMSC1 vectors](https://github.com/w3c/imsc-tests/tree/b7f88fee6a181126931a254408440f38d8985224/imsc1/ttml)
-from the `backgroundColor`, `br`, `color`, `direction`, `display`, `div`, `document`, `extent`, `fontFamily`, `fontSize`, `fontStyle`, `fontWeight`, `misc`,
+from the `backgroundColor`, `br`, `color`, `direction`, `display`, `displayAlign`, `div`, `document`, `extent`, `fontFamily`, `fontSize`, `fontStyle`, `fontWeight`, `misc`,
 `origin`, `p`, `region`, `space`, `span`, `structure`, `styling`, `textAlign`, `textDecoration`, `timing`, `tt`,
 `visibility` and `writingMode` directories. The adjacent W3C licence and original notices accompany the fixtures. The vectors whose
 headers carry Apache 2.0 notices keep them. The
@@ -235,4 +244,4 @@ rejects them without one. Vectors that rely on `set` animation (`DocumentExample
 `MediaSeqTiming007`) and on regions assigned to spans (`nested-region-001`) are not part of the corpus because the
 parser supports neither.
 
-Full IMSC structure, `set` animation, and region geometry beyond origins and extents remain open.
+Full IMSC structure, `set` animation, and region geometry beyond origins, extents, and display alignment remain open.

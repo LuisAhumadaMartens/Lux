@@ -1037,7 +1037,10 @@ class DashMpdRefresher::Impl final
     }
     handle_.reset();
     const std::string xml(body_.begin(), body_.end());
-    auto parsed = ParseDashMpd(xml, config_.max_mpd_bytes);
+    auto parsed =
+        ParseDashMpd(xml, {},
+                     DashParseOptions{.max_bytes = config_.max_mpd_bytes,
+                                      .low_latency = config_.low_latency});
     if (!parsed.ok()) {
       Notify(parsed.status());
       ScheduleRetry();

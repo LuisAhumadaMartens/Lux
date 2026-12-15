@@ -2521,6 +2521,73 @@ TEST(AdaptiveSourceTest, DashRetryAfterAPartialSegmentDoesNotRepeatSamples) {
   EXPECT_EQ(sink->samples.size(), whole.samples.size());
 }
 
+TEST(AdaptiveSourceTest, DashSeekDuringAChunkedSegmentCancelsItAndRestarts) {
+  base::TestTaskEnvironment environment;
+  AdaptiveSourceConfig config = MakeLowLatencyConfig(environment);
+  const std::vector<uint8_t> fixture = ReadFixture("fragmented_sidx.mp4");
+  ASSERT_FALSE(fixture.empty());
+  auto transport = std::make_shared<penumbra::test::FakeHttpTransport>();
+  ASSERT_TRUE(transport->SetScript(ChunkedFixtureScript(fixture, 1000)).ok());
+  config.transport = transport;
+  auto runner = config.runner;
+  auto created = AdaptiveSource::Create(std::move(config));
+  ASSERT_TRUE(created.ok()) << created.status();
+  auto source = std::move(*created);
+  auto sink = std::make_shared<RecordingSink>();
+  sink->position = penumbra::MediaTime::Zero();
+  runner->PostTask([&source, sink] { source->Open(sink); });
+  environment.RunUntilIdle();
+  runner->PostTask([&source] {
+    source->RequestSamples(1, 1, std::numeric_limits<size_t>::max());
+  });
+  environment.RunUntilIdle();
+  for (int round = 0; round < 6; ++round) {
+    transport->Pump(1);
+    environment.RunUntilIdle();
+    runner->PostTask([&source] {
+      source->RequestSamples(1, 1, std::numeric_limits<size_t>::max());
+    });
+    environment.RunUntilIdle();
+  }
+  ASSERT_EQ(transport->Requests().size(), 1U);
+  const size_t samples_before_seek = sink->samples.size();
+  const size_t batches_before_seek = sink->sample_tickets.size();
+  ASSERT_GT(samples_before_seek, 0U);
+  ASSERT_FALSE(sink->ended);
+
+  sink->position_ticket = 2;
+  sink->position = penumbra::MediaTime::FromSeconds(8);
+  runner->PostTask([&source] {
+    source->Seek(2, penumbra::MediaTime::FromSeconds(8));
+    source->RequestSamples(2, 1, std::numeric_limits<size_t>::max());
+  });
+  environment.RunUntilIdle();
+  const std::vector<bool> cancelled = transport->CancelledRequests();
+  ASSERT_GE(cancelled.size(), 1U);
+  EXPECT_TRUE(cancelled.front());
+  const std::vector<penumbra::HttpRequest> requests = transport->Requests();
+  ASSERT_EQ(requests.size(), 2U);
+  EXPECT_EQ(requests.front().url, "https://cdn.example/segment0.m4s");
+  EXPECT_EQ(requests.back().url, "https://cdn.example/segment2.m4s");
+
+  while (transport->Pump(1) > 0) {
+    environment.RunUntilIdle();
+    runner->PostTask([&source] {
+      source->RequestSamples(2, 1, std::numeric_limits<size_t>::max());
+    });
+    environment.RunUntilIdle();
+  }
+  EXPECT_FALSE(sink->error.has_value());
+  ASSERT_GT(sink->sample_tickets.size(), batches_before_seek);
+  for (size_t index = batches_before_seek; index < sink->sample_tickets.size();
+       ++index) {
+    EXPECT_EQ(sink->sample_tickets.at(index), penumbra::SeekTicket{2});
+  }
+  EXPECT_GT(sink->samples.size(), samples_before_seek);
+  runner->PostTask([&source] { source->Close(); });
+  environment.RunUntilIdle();
+}
+
 TEST(AdaptiveSourceTest, ReportsASegmentWhenItsFirstSampleIsGranted) {
   base::TestTaskEnvironment environment;
   AdaptiveSourceConfig config = MakeConfig(environment);
@@ -2898,7 +2965,7 @@ std::vector<std::uint8_t> MarkSampleAes(std::vector<std::uint8_t> ts) {
     if (!pmt_pid.has_value() || pid != *pmt_pid || section[0] != 0x02) {
       continue;
     }
-    const size_t program_info =
+    const auto program_info =
         static_cast<size_t>(((section[10] & 0x0f) << 8) | section[11]);
     for (size_t es = 12 + program_info; es + 5 <= length - 4;) {
       if (section[es] == 0x1b) {

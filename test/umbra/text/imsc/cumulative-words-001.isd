@@ -1,25 +1,29 @@
 at 0.000000
 paragraph "bottom" h ltr
 align start
-origin 10.000000 10.000000
+origin 10.000000 90.000000
+block end
 inline-size 80.000000
 text --- bg ff000000 size 5.333333 "These"
 at 2.000000
 paragraph "bottom" h ltr
 align start
-origin 10.000000 10.000000
+origin 10.000000 90.000000
+block end
 inline-size 80.000000
 text --- bg ff000000 size 5.333333 "These words"
 at 4.000000
 paragraph "bottom" h ltr
 align start
-origin 10.000000 10.000000
+origin 10.000000 90.000000
+block end
 inline-size 80.000000
 text --- bg ff000000 size 5.333333 "These words appear"
 at 6.000000
 paragraph "bottom" h ltr
 align start
-origin 10.000000 10.000000
+origin 10.000000 90.000000
+block end
 inline-size 80.000000
 text --- bg ff000000 size 5.333333 "These words appear step-by-step."
 at 10.000000

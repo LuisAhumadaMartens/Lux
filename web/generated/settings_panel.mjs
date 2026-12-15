@@ -1081,6 +1081,26 @@ export const settingsPanelDescriptors = [
     "replacement": ""
   },
   {
+    "key": "dash.ll.enabled",
+    "group": "dash",
+    "kind": "boolean",
+    "control": "switch",
+    "default": true,
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [],
+    "description": "Whether a DASH presentation plays with low latency. When false, the parser ignores availabilityTimeOffset, availabilityTimeComplete and every ServiceDescription, so segments are requested once complete, are never demuxed chunk by chunk and the latency target comes from suggestedPresentationDelay and the live.* settings.",
+    "apply": "next_load",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": ""
+  },
+  {
     "key": "dash.ll.use_service_description",
     "group": "dash",
     "kind": "boolean",

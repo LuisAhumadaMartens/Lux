@@ -1,456 +1,634 @@
 at 0.000000
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "0"
 at 1.000000
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "0"
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "1"
 at 2.000000
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "0"
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "1"
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "2"
 at 3.000000
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "0"
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "1"
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "2"
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "3"
 at 4.000000
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "0"
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "1"
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "2"
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "3"
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "4"
 at 5.000000
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "0"
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "1"
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "2"
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "3"
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "4"
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "5"
 at 6.000000
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "0"
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "1"
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "2"
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "3"
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "4"
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "5"
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "6"
 at 7.000000
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "0"
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "1"
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "2"
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "3"
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "4"
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "5"
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "6"
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "7"
 at 8.000000
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "0"
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "1"
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "2"
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "3"
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "4"
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "5"
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "6"
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "7"
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "8"
 at 9.000000
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "0"
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "1"
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "2"
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "3"
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "4"
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "5"
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "6"
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "7"
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "8"
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "9"
 at 10.000000
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "0"
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "1"
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "2"
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "3"
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "4"
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "5"
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "6"
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "7"
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "8"
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "9"
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "10"
 at 11.000000
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "0"
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "1"
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "2"
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "3"
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "4"
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "5"
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "6"
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "7"
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "8"
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "9"
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "10"
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test is over."
 at 20.000000
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "0"
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "1"
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "2"
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "3"
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "4"
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "5"
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "6"
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "7"
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "8"
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "9"
 paragraph "r1" h ltr
 align start
+origin 0.000000 100.000000
+block end
 text --- "This test counts from 0 to 10 in 10 seconds."
 break
 text --- "10"

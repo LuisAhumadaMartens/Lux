@@ -76,6 +76,7 @@ struct DashMpdRefresherConfig {
   std::shared_ptr<penumbra::HttpTransport> transport;
   std::shared_ptr<base::SequencedTaskRunner> runner;
   std::size_t max_mpd_bytes = kDefaultDashMpdMaxBytes;
+  bool low_latency = true;
   absl::Duration connect_timeout = absl::Seconds(10);
   std::optional<DashRefreshCmcd> cmcd;
   std::function<void(absl::StatusOr<DashMpdRefreshUpdate>)> on_update;
