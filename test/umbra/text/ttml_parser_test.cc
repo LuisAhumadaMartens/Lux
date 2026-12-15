@@ -1132,6 +1132,58 @@ TEST(TtmlParserTest, AppliesOnlyTheRegionsInlineExtent) {
   }
 }
 
+TEST(TtmlParserTest, AnchorsTheBlockToTheRegionsDisplayAlign) {
+  const auto parsed = ParseTtml(
+      "<tt tts:extent='400px 200px'><head><styling>"
+      "<style xml:id='after' tts:displayAlign='after'/></styling><layout>"
+      "<region xml:id='before' tts:origin='10% 20%' tts:extent='80% 50%'/>"
+      "<region xml:id='middle' tts:origin='10% 20%' tts:extent='80% 50%' "
+      "tts:displayAlign='center'/>"
+      "<region xml:id='bottom' style='after' tts:origin='100px 40px' "
+      "tts:extent='50% 25%'/>"
+      "<region xml:id='bare' tts:displayAlign='after'/>"
+      "<region xml:id='deep' tts:origin='0% 80%' tts:extent='100% 100%' "
+      "tts:displayAlign='after'/>"
+      "<region xml:id='upright' tts:origin='10% 10%' tts:extent='20% 80%' "
+      "tts:writingMode='tbrl' tts:displayAlign='after'/>"
+      "</layout></head><body><div>"
+      "<p dur='1s' region='before'>before</p>"
+      "<p dur='1s' region='middle'>middle</p>"
+      "<p dur='1s' region='bottom'>bottom</p>"
+      "<p dur='1s' region='bare'>bare</p>"
+      "<p dur='1s' region='deep'>deep</p>"
+      "<p dur='1s' region='upright'>upright</p>"
+      "<p dur='1s' region='middle' tts:displayAlign='after'>content</p>"
+      "<p dur='1s' region='bottom' tts:origin='0% 0%'>moved</p>"
+      "</div></body></tt>");
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_EQ(parsed->text_cues.size(), 8U);
+  const auto& cues = parsed->text_cues;
+  EXPECT_EQ(cues[0].line_alignment, "start");
+  EXPECT_DOUBLE_EQ(cues[0].line, 20);
+  EXPECT_EQ(cues[1].line_alignment, "center");
+  EXPECT_DOUBLE_EQ(cues[1].line, 45);
+  EXPECT_DOUBLE_EQ(cues[1].position, 10);
+  EXPECT_FALSE(cues[1].snap_to_lines);
+  EXPECT_EQ(cues[2].line_alignment, "end");
+  EXPECT_DOUBLE_EQ(cues[2].line, 45);
+  EXPECT_DOUBLE_EQ(cues[2].position, 25);
+  EXPECT_EQ(cues[3].line_alignment, "end");
+  EXPECT_DOUBLE_EQ(cues[3].line, 100);
+  EXPECT_DOUBLE_EQ(cues[3].position, 0);
+  EXPECT_FALSE(cues[3].snap_to_lines);
+  EXPECT_EQ(cues[4].line_alignment, "end");
+  EXPECT_DOUBLE_EQ(cues[4].line, 100);
+  EXPECT_TRUE(cues[5].vertical);
+  EXPECT_EQ(cues[5].line_alignment, "start");
+  EXPECT_DOUBLE_EQ(cues[5].line, 10);
+  EXPECT_EQ(cues[6].line_alignment, "center");
+  EXPECT_DOUBLE_EQ(cues[6].line, 45);
+  EXPECT_EQ(cues[7].line_alignment, "end");
+  EXPECT_DOUBLE_EQ(cues[7].line, 25);
+  EXPECT_DOUBLE_EQ(cues[7].position, 0);
+}
+
 TEST(TtmlParserTest, RequiresPositivePixelExtentForPixelOrigins) {
   for (const std::string_view extent :
        {"auto", "400px 0px", "-400px 200px", "400px 100%", "400px 200px 1px"}) {
