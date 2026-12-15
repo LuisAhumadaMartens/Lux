@@ -102,4 +102,8 @@ MediaTime SampleBufferAudioOutput::CurrentTime() const {
   return FromCoreMediaTime(impl_->synchronizer.currentTime);
 }
 
+CFTypeRef SampleBufferAudioOutput::Synchronizer() const {
+  return (__bridge CFTypeRef)impl_->synchronizer;
+}
+
 }

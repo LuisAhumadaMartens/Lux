@@ -67,6 +67,20 @@ lux_target_options(penumbra_apple_audio)
 target_compile_options(penumbra_apple_audio PRIVATE
   "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")
 
+add_library(penumbra_apple_video STATIC
+  sample_buffer_video_feed.cc
+  sample_buffer_video_output.mm)
+add_library(penumbra::apple_video ALIAS penumbra_apple_video)
+target_include_directories(penumbra_apple_video PUBLIC
+  "${CMAKE_CURRENT_SOURCE_DIR}/internal_include")
+target_link_libraries(penumbra_apple_video
+  PUBLIC penumbra::interface penumbra::apple_core_media absl::status
+  PRIVATE absl::strings "-framework Foundation" "-framework AVFoundation"
+  "-framework CoreFoundation" "-framework CoreMedia" "-framework QuartzCore")
+lux_target_options(penumbra_apple_video)
+target_compile_options(penumbra_apple_video PRIVATE
+  "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")
+
 add_library(penumbra_apple_now_playing STATIC
   now_playing_controller.cc
   picture_in_picture_model.cc
@@ -161,6 +175,27 @@ if(LUX_BUILD_TESTS)
     "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")
   gtest_discover_tests(penumbra_apple_now_playing_test
     TEST_PREFIX "penumbra_apple_now_playing_test."
+    DISCOVERY_TIMEOUT 60
+    PROPERTIES TIMEOUT 300)
+
+  add_executable(penumbra_apple_video_test
+    sample_buffer_video_feed_test.cc
+    sample_buffer_video_output_test.mm
+    "${PROJECT_SOURCE_DIR}/test/umbra/demux/mp4_builder.cc"
+    "${PROJECT_SOURCE_DIR}/test/umbra/demux/test_support.cc")
+  target_include_directories(penumbra_apple_video_test PRIVATE
+    "${PROJECT_SOURCE_DIR}/test/umbra/demux")
+  target_compile_definitions(penumbra_apple_video_test PRIVATE
+    "LUX_DECODE_FIXTURE_DIR=\"${PROJECT_SOURCE_DIR}/test/fixtures/decode\"")
+  target_link_libraries(penumbra_apple_video_test PRIVATE
+    penumbra::apple_video umbra::demux GTest::gtest_main Threads::Threads
+    "-framework Foundation" "-framework CoreFoundation" "-framework CoreMedia"
+    "-framework AVFoundation")
+  lux_target_options(penumbra_apple_video_test)
+  target_compile_options(penumbra_apple_video_test PRIVATE
+    "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")
+  gtest_discover_tests(penumbra_apple_video_test
+    TEST_PREFIX "penumbra_apple_video_test."
     DISCOVERY_TIMEOUT 60
     PROPERTIES TIMEOUT 300)
 endif()
