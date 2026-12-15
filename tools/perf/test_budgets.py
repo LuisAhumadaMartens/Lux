@@ -10,6 +10,7 @@ from pathlib import Path
 
 import budgets
 import playback_profile
+import rebuffer
 import seek_latency
 
 CODEOWNERS_TEXT = "* @maintainer\n"
@@ -233,6 +234,20 @@ class ValidateTest(unittest.TestCase):
                 del candidate["limit"]
             problems = self.problems(document(candidate))
             self.assertTrue(any("seek-latency" in problem for problem in problems), overrides)
+
+    def test_a_rebuffer_budget_names_a_profile_and_a_link_rate(self):
+        good = entry(metric="rebuffer-ratio", unit="permille", source="rebuffer:1080p60:80")
+        self.assertEqual(self.problems(document(good)), [])
+        for overrides in ({"source": "rebuffer:480p24:80"}, {"source": "rebuffer:1080p60:eighty"},
+                          {"source": "rebuffer:1080p60:5"}, {"source": "rebuffer:1080p60:100"},
+                          {"source": "rebuffer:1080p60:8.5"}, {"unit": "percent"}, {"metric": "ttff"},
+                          {"gate": "report", "limit": None}):
+            candidate = copy.deepcopy(good)
+            candidate.update(overrides)
+            if candidate.get("limit", 1) is None:
+                del candidate["limit"]
+            problems = self.problems(document(candidate))
+            self.assertTrue(any("rebuffer" in problem for problem in problems), overrides)
 
     def test_only_a_dropped_frames_baseline_may_be_zero(self):
         dropped = entry(metric="dropped-frames", unit="count", baseline=0, limit=5,
@@ -552,6 +567,71 @@ class CollectSeekLatencyTest(unittest.TestCase):
 
     def test_a_document_without_seek_budgets_needs_no_player(self):
         self.assertEqual(budgets.collect_seek_latency(document(entry()), self.build), {})
+
+
+class CollectRebufferTest(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        self.build = self.root / "build"
+        (self.build / "antumbra" / "apps" / "lux-cli").mkdir(parents=True)
+        self.fixtures = self.root / "fixtures"
+        self.fixtures.mkdir()
+        for profile in playback_profile.PROFILES:
+            (self.fixtures / playback_profile.fixture_name(profile)).write_bytes(b"x")
+        self.runs = []
+
+    def runner(self, executable, fixture, profile, link_percent):
+        self.runs.append((Path(executable), Path(fixture).name, profile, link_percent))
+        return {"average_stalled_time_percentage": str(10.4 * len(self.runs)),
+                "average_playback_stalled_count": "2", "duration_seconds": "20.000",
+                "timeupdate_last_seconds": "20.000"}
+
+    @staticmethod
+    def budgets(*sources):
+        return document(*[
+            entry(id=source.replace(":", "-"), metric="rebuffer-ratio", unit="permille", baseline=1,
+                  limit=10, source=f"rebuffer:{source}") for source in sources])
+
+    def collect(self, *sources, runs=1, runner=None):
+        (self.build / budgets.CLI_EXECUTABLE).write_text("", encoding="utf-8")
+        return budgets.collect_rebuffer(
+            self.budgets(*sources), self.build, self.fixtures, runs, runner=runner or self.runner)
+
+    def test_each_request_is_run_at_its_link_rate_and_reported_in_permille(self):
+        values = self.collect("1080p60:80", "1080p60:60", "2160p30:80")
+        self.assertEqual(values, {"1080p60-60": 104, "1080p60-80": 208, "2160p30-80": 312})
+        self.assertEqual([run[1:] for run in self.runs],
+                         [("profile-1080p60.mp4", "1080p60", 60), ("profile-1080p60.mp4", "1080p60", 80),
+                          ("profile-2160p30.mp4", "2160p30", 80)])
+
+    def test_the_median_of_the_runs_is_reported(self):
+        self.assertEqual(self.collect("1080p60:80", runs=3), {"1080p60-80": 208})
+        self.assertEqual(len(self.runs), 3)
+
+    def test_a_ratio_below_a_permille_is_reported_as_one(self):
+        def nearly_none(executable, fixture, profile, link_percent):
+            return {"average_stalled_time_percentage": "0.01", "average_playback_stalled_count": "1",
+                    "duration_seconds": "20.000", "timeupdate_last_seconds": "20.000"}
+
+        self.assertEqual(self.collect("1080p60:80", runner=nearly_none), {"1080p60-80": 1})
+
+    def test_a_missing_player_is_an_error(self):
+        with self.assertRaisesRegex(budgets.BudgetError, "does not exist"):
+            budgets.collect_rebuffer(self.budgets("1080p60:80"), self.build, self.fixtures, 1,
+                                     runner=self.runner)
+
+    def test_a_rebuffer_error_becomes_a_budget_error(self):
+        def unshaped(executable, fixture, profile, link_percent):
+            return {"average_stalled_time_percentage": "0", "average_playback_stalled_count": "0",
+                    "duration_seconds": "20.000", "timeupdate_last_seconds": "20.000"}
+
+        with self.assertRaisesRegex(budgets.BudgetError, "never stalled"):
+            self.collect("1080p60:80", runner=unshaped)
+
+    def test_a_document_without_rebuffer_budgets_needs_no_player(self):
+        self.assertEqual(budgets.collect_rebuffer(document(entry()), self.build), {})
 
 
 class CommandLineTest(unittest.TestCase):

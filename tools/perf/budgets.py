@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools" / "conformance"))
 
 import playback_profile
+import rebuffer
 import seek_latency
 import yaml_subset
 
@@ -47,6 +48,7 @@ SOURCE_KINDS = {
     "first-frame": 2,
     "playback-profile": 2,
     "seek-latency": 2,
+    "rebuffer": 2,
 }
 START_MODES = ("cold", "warm")
 CLI_EXECUTABLE = "antumbra/apps/lux-cli/lux-cli"
@@ -164,6 +166,16 @@ def check_measured(entry, label, root, problems):
                             f"{', '.join(seek_latency.STATISTICS)}")
         if gate != "device" or entry.get("unit") != "ms" or entry.get("metric") != "seek-latency":
             problems.append(f"{label}: seek-latency budgets are seek-latency budgets in ms on "
+                            f"the device gate")
+    if kind == "rebuffer" and parts is not None:
+        profile, percent = parts
+        if (profile not in playback_profile.PROFILES or not re.fullmatch("[0-9]+", percent)
+                or not rebuffer.MIN_LINK_PERCENT <= int(percent) <= rebuffer.MAX_LINK_PERCENT):
+            problems.append(f"{label}: rebuffer takes one of {', '.join(playback_profile.PROFILES)} "
+                            f"and a link rate of {rebuffer.MIN_LINK_PERCENT} to "
+                            f"{rebuffer.MAX_LINK_PERCENT} percent of the clip bitrate")
+        if gate != "device" or entry.get("unit") != "permille" or entry.get("metric") != "rebuffer-ratio":
+            problems.append(f"{label}: rebuffer budgets are rebuffer-ratio budgets in permille on "
                             f"the device gate")
     if kind in ("wasm-size", "wasm-memory", "js-heap") and parts is not None:
         if kind == "wasm-size" and (parts[1] not in ARTIFACTS or parts[2] not in ENCODINGS):
@@ -460,6 +472,37 @@ def collect_seek_latency(document, build_dir, fixture_dir=None, runs=PROFILE_RUN
     return values
 
 
+def rebuffer_requests(document):
+    requests = []
+    for entry in document["budgets"]:
+        if entry["status"] != "measured":
+            continue
+        kind, parts = split_source(entry["source"])
+        if kind == "rebuffer":
+            requests.append((parts[0], int(parts[1]), entry))
+    return requests
+
+
+def collect_rebuffer(document, build_dir, fixture_dir=None, runs=PROFILE_RUNS,
+                     ffmpeg=None, runner=rebuffer.run_shaped):
+    values = {}
+    requests = rebuffer_requests(document)
+    if not requests:
+        return values
+    executable = Path(build_dir) / CLI_EXECUTABLE
+    if not executable.is_file():
+        raise BudgetError(f"{executable} does not exist")
+    directory = Path(fixture_dir) if fixture_dir else Path(build_dir) / "perf-fixtures"
+    try:
+        for profile, percent, entry in sorted(requests, key=lambda request: request[:2]):
+            fixture = playback_profile.generate_fixture(profile, directory, ffmpeg)
+            ratio = rebuffer.measure(executable, fixture, profile, percent, runs, runner)
+            values[entry["id"]] = max(1, round(ratio))
+    except (playback_profile.ProfileError, rebuffer.RebufferError) as error:
+        raise BudgetError(str(error)) from error
+    return values
+
+
 def read_values(path):
     document = json.loads(Path(path).read_text(encoding="utf-8"))
     values = document.get("values") if isinstance(document, dict) else None
@@ -517,6 +560,9 @@ def command_collect(arguments):
     if arguments.kind in ("seek-latency", "all"):
         values.update(collect_seek_latency(document, arguments.build_dir,
                                            arguments.fixture_dir, arguments.profile_runs))
+    if arguments.kind in ("rebuffer", "all"):
+        values.update(collect_rebuffer(document, arguments.build_dir,
+                                       arguments.fixture_dir, arguments.profile_runs))
     write_values(arguments.output, values)
     print(f"wrote {len(values)} measurements to {arguments.output}")
     return 0
@@ -544,7 +590,7 @@ def build_parser():
     commands.add_parser("validate").set_defaults(handler=command_validate)
     collect = commands.add_parser("collect")
     collect.add_argument("kind", choices=("benchmarks", "sizes", "first-frame", "playback-profile", "seek-latency",
-                                         "all"))
+                                         "rebuffer", "all"))
     collect.add_argument("--build-dir", required=True)
     collect.add_argument("--output", required=True)
     collect.add_argument("--repetitions", type=int, default=DEFAULT_REPETITIONS)
