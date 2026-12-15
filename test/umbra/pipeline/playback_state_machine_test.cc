@@ -5966,6 +5966,156 @@ TEST_F(LiveCatchUpTest, EachTickReportsTheDistanceToTheLiveEdge) {
   EXPECT_NEAR(static_cast<double>(latencies.back()), 6000.0, 600.0);
 }
 
+class QoeTest : public MachineTest {
+ protected:
+  QoeTest() {
+    config_.clock = &env_.clock();
+    config_.on_metric = [this](const observability::MetricsEvent& event) {
+      if (const auto* start =
+              std::get_if<observability::PlaybackStart>(&event)) {
+        starts_.push_back(start->initial_startup_time_ms);
+      } else if (const auto* stall =
+                     std::get_if<observability::PlaybackStall>(&event)) {
+        stalls_.push_back(stall->stall_duration_ms);
+      } else if (const auto* failed =
+                     std::get_if<observability::PlaybackFailed>(&event)) {
+        failures_.push_back(failed->during_startup);
+      } else if (const auto* ended =
+                     std::get_if<observability::PlaybackSessionEnded>(&event)) {
+        sessions_.push_back(ended->watched_time_ms);
+      }
+    };
+  }
+
+  std::vector<std::int64_t> starts_;
+  std::vector<std::int64_t> stalls_;
+  std::vector<bool> failures_;
+  std::vector<std::int64_t> sessions_;
+};
+
+TEST_F(QoeTest, StartupRunsFromThePlayRequestToTheFirstPlayingState) {
+  Create();
+  Load();
+  env_.FastForwardBy(absl::Milliseconds(900));
+  Open();
+  StartPlayback();
+  env_.FastForwardBy(absl::Milliseconds(400));
+  EXPECT_TRUE(starts_.empty());
+  Preroll();
+  EXPECT_EQ(starts_, (std::vector<std::int64_t>{400}));
+  PortState(PlayerState::kPresenting);
+  EXPECT_EQ(starts_.size(), 1U);
+  EXPECT_TRUE(sessions_.empty());
+}
+
+TEST_F(QoeTest, LoadingWithoutPlayingReportsNothing) {
+  ToReady();
+  env_.FastForwardBy(absl::Seconds(2));
+  Load();
+  EXPECT_TRUE(starts_.empty());
+  EXPECT_TRUE(sessions_.empty());
+  EXPECT_TRUE(failures_.empty());
+}
+
+TEST_F(QoeTest, AStarvedPortIsAStallThatEndsWhenPlaybackResumes) {
+  ToPlaying();
+  env_.FastForwardBy(absl::Milliseconds(1500));
+  PortState(PlayerState::kStarved);
+  ASSERT_EQ(machine_->GetState(), S::kBuffering);
+  env_.FastForwardBy(absl::Milliseconds(700));
+  Feed(1);
+  PortState(PlayerState::kReady);
+  ASSERT_EQ(machine_->GetState(), S::kPlaying);
+  EXPECT_EQ(stalls_, (std::vector<std::int64_t>{700}));
+  env_.FastForwardBy(absl::Milliseconds(300));
+  Load();
+  EXPECT_EQ(sessions_, (std::vector<std::int64_t>{1800}));
+}
+
+TEST_F(QoeTest, ASeekDuringPlaybackIsNotAStall) {
+  ToPlaying();
+  env_.FastForwardBy(absl::Milliseconds(500));
+  Seek(100);
+  ASSERT_EQ(machine_->GetState(), S::kSeeking);
+  env_.FastForwardBy(absl::Milliseconds(600));
+  Preroll();
+  ASSERT_EQ(machine_->GetState(), S::kPlaying);
+  EXPECT_TRUE(stalls_.empty());
+  Load();
+  EXPECT_EQ(sessions_, (std::vector<std::int64_t>{500}));
+}
+
+TEST_F(QoeTest, SeekingOutOfAStallAbandonsIt) {
+  ToPlaying();
+  PortState(PlayerState::kStarved);
+  env_.FastForwardBy(absl::Milliseconds(800));
+  Seek(100);
+  Preroll();
+  ASSERT_EQ(machine_->GetState(), S::kPlaying);
+  EXPECT_TRUE(stalls_.empty());
+}
+
+TEST_F(QoeTest, PausingDuringAStallReportsTheStallSoFar) {
+  ToPlaying();
+  PortState(PlayerState::kStarved);
+  env_.FastForwardBy(absl::Milliseconds(250));
+  Pause();
+  Pull();
+  PortState(PlayerState::kReady);
+  ASSERT_EQ(machine_->GetState(), S::kPaused);
+  EXPECT_EQ(stalls_, (std::vector<std::int64_t>{250}));
+}
+
+TEST_F(QoeTest, PausedTimeIsNotWatchedTime) {
+  ToPlaying();
+  env_.FastForwardBy(absl::Milliseconds(400));
+  Pause();
+  env_.FastForwardBy(absl::Seconds(5));
+  StartPlayback();
+  env_.FastForwardBy(absl::Milliseconds(600));
+  Load();
+  EXPECT_EQ(sessions_, (std::vector<std::int64_t>{1000}));
+  EXPECT_EQ(starts_.size(), 1U);
+}
+
+TEST_F(QoeTest, ReachingTheEndClosesTheSessionAndAReplayOpensAnother) {
+  ToEnded();
+  ASSERT_EQ(machine_->GetState(), S::kEnded);
+  ASSERT_EQ(sessions_.size(), 1U);
+  ASSERT_EQ(starts_.size(), 1U);
+  StartPlayback();
+  Preroll();
+  Feed(1);
+  PortState(PlayerState::kPresenting);
+  EXPECT_EQ(starts_.size(), 2U);
+}
+
+TEST_F(QoeTest, AFailureBeforePlaybackStartsIsAStartupFailure) {
+  Create();
+  Load();
+  StartPlayback();
+  env_.FastForwardBy(absl::Milliseconds(120));
+  Do([this] {
+    source_->FailOpen(Detail(base::ErrorCode::kNetworkRequestFailed));
+  });
+  EXPECT_EQ(failures_, (std::vector<bool>{true}));
+  EXPECT_EQ(sessions_, (std::vector<std::int64_t>{0}));
+  EXPECT_TRUE(starts_.empty());
+}
+
+TEST_F(QoeTest, AFailureWithoutAPlayRequestStillCountsAsAFailedSession) {
+  Reach(S::kError);
+  EXPECT_EQ(failures_, (std::vector<bool>{true}));
+  EXPECT_EQ(sessions_, (std::vector<std::int64_t>{0}));
+}
+
+TEST_F(QoeTest, ShuttingDownClosesTheOpenSession) {
+  ToPlaying();
+  env_.FastForwardBy(absl::Milliseconds(350));
+  Do([this] { machine_->Shutdown(); });
+  EXPECT_EQ(sessions_, (std::vector<std::int64_t>{350}));
+}
+
 TEST(TrackSwitchConfigTest, TheVideoLeadIsValidated) {
   PlaybackStateMachine::Config config;
   EXPECT_TRUE(PlaybackStateMachine::ValidateConfig(config).ok());

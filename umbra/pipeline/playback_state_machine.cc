@@ -37,6 +37,7 @@
 #include "umbra/base/error_catalogue.h"
 #include "umbra/base/error_detail.h"
 #include "umbra/base/status.h"
+#include "umbra/base/time_ticks.h"
 #include "umbra/demux/demuxer.h"
 #include "umbra/observability/category.h"
 #include "umbra/observability/evidence_format.h"
@@ -521,6 +522,7 @@ void PlaybackStateMachine::Shutdown() {
   if (shut_down_) {
     return;
   }
+  EndQoeSession();
   shut_down_ = true;
   if (port_ != nullptr && pressure_receiver_ != nullptr) {
     static_cast<void>(port_->SetMemoryPressureObserver(nullptr));
@@ -1075,6 +1077,7 @@ std::optional<absl::Time> PlaybackStateMachine::TimelineStartDate() const {
 }
 
 void PlaybackStateMachine::AbortAndReset() {
+  EndQoeSession();
   events_.DropEvents();
   ResetTimers();
   deferred_open_ = false;
@@ -1189,6 +1192,7 @@ void PlaybackStateMachine::InternalPlay() {
   }
   if (paused_) {
     paused_ = false;
+    OpenQoeSession();
     Fire(MediaEventType::kPlay);
     if (ready_ <= ReadyState::kHaveCurrentData) {
       Fire(MediaEventType::kWaiting);
@@ -1589,6 +1593,7 @@ void PlaybackStateMachine::SetReadyState(ReadyState next) {
     Fire(MediaEventType::kCanPlayThrough);
     if (paused_ && can_autoplay_ && autoplay_ && PlaybackAllowed()) {
       paused_ = false;
+      OpenQoeSession();
       Fire(MediaEventType::kPlay);
       NotifyAboutPlaying();
     }
@@ -1766,11 +1771,87 @@ PlaybackState PlaybackStateMachine::DeriveState() const {
 }
 
 void PlaybackStateMachine::UpdateState() {
+  const PlaybackState previous = tracker_.GetState();
   const PlaybackState next = DeriveState();
-  if (next != tracker_.GetState()) {
+  if (next != previous) {
     tracker_.Transition(next);
+    TrackQoe(previous, next);
   }
   UpdateTimers();
+}
+
+void PlaybackStateMachine::ReportQoe(
+    const observability::MetricsEvent& event) const {
+  if (config_.on_metric) {
+    config_.on_metric(event);
+  }
+}
+
+void PlaybackStateMachine::OpenQoeSession() {
+  if (qoe_.open || config_.clock == nullptr) {
+    return;
+  }
+  qoe_ = QoeSession{.open = true,
+                    .startup_pending = true,
+                    .begin = config_.clock->NowTicks(),
+                    .playing_since = std::nullopt,
+                    .stall_since = std::nullopt,
+                    .watched_ms = 0};
+}
+
+void PlaybackStateMachine::TrackQoe(PlaybackState previous,
+                                    PlaybackState next) {
+  if (!qoe_.open || config_.clock == nullptr) {
+    return;
+  }
+  const base::TimeTicks now = config_.clock->NowTicks();
+  const auto elapsed_ms = [now](base::TimeTicks since) {
+    return absl::ToInt64Milliseconds(now - since);
+  };
+  if (previous == PlaybackState::kPlaying) {
+    if (const auto since = std::exchange(qoe_.playing_since, std::nullopt);
+        since.has_value()) {
+      qoe_.watched_ms += elapsed_ms(*since);
+      if (next == PlaybackState::kBuffering) {
+        qoe_.stall_since = now;
+      }
+    }
+  } else if (previous == PlaybackState::kBuffering &&
+             next != PlaybackState::kPlaying) {
+    if (const auto since = std::exchange(qoe_.stall_since, std::nullopt);
+        since.has_value() && next == PlaybackState::kPaused) {
+      ReportQoe(observability::PlaybackStall{.stall_duration_ms =
+                                                 elapsed_ms(*since)});
+    }
+  }
+  if (next == PlaybackState::kPlaying) {
+    if (qoe_.startup_pending) {
+      qoe_.startup_pending = false;
+      ReportQoe(observability::PlaybackStart{.initial_startup_time_ms =
+                                                 elapsed_ms(qoe_.begin)});
+    } else if (const auto since = std::exchange(qoe_.stall_since, std::nullopt);
+               since.has_value()) {
+      ReportQoe(observability::PlaybackStall{.stall_duration_ms =
+                                                 elapsed_ms(*since)});
+    }
+    qoe_.playing_since = now;
+  } else if (next == PlaybackState::kEnded) {
+    EndQoeSession();
+  }
+}
+
+void PlaybackStateMachine::EndQoeSession() {
+  if (!qoe_.open) {
+    return;
+  }
+  if (const auto since = qoe_.playing_since;
+      since.has_value() && config_.clock != nullptr) {
+    qoe_.watched_ms +=
+        absl::ToInt64Milliseconds(config_.clock->NowTicks() - *since);
+  }
+  const std::int64_t watched_ms = qoe_.watched_ms;
+  qoe_ = QoeSession{};
+  ReportQoe(observability::PlaybackSessionEnded{.watched_time_ms = watched_ms});
 }
 
 double PlaybackStateMachine::DesiredPortRate() const {
@@ -3365,6 +3446,13 @@ void PlaybackStateMachine::HandlePortFailure(const penumbra::PortError& error) {
 void PlaybackStateMachine::FailFatal(base::ErrorDetail detail) {
   if (shut_down_ || error_.has_value()) {
     return;
+  }
+  OpenQoeSession();
+  if (qoe_.open) {
+    ReportQoe(observability::PlaybackFailed{
+        .error_code = static_cast<std::int32_t>(detail.code),
+        .during_startup = qoe_.startup_pending});
+    EndQoeSession();
   }
   const bool before_metadata = ready_ == ReadyState::kHaveNothing;
   const MediaErrorCode code = before_metadata ? MediaErrorCode::kSrcNotSupported

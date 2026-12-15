@@ -184,6 +184,20 @@ a startup or buffering stall. Rendition switches count only updates that change 
 renderer-reported frame drops, and live latency is the latest live-edge-to-playhead distance. These Lux-
 specific metrics do not claim CTA-2066 status.
 
+The playback state machine produces `PlaybackStart`, `PlaybackStall`, `PlaybackFailed` and `PlaybackSessionEnded`
+from its state transitions, read against the tick clock of its configuration (a machine without a clock reports
+none of them). A session opens at the first play request after a load, whether from `play()` or from autoplay,
+and closes when playback ends, when playback fails, when another source loads or when the machine shuts down.
+`PlaybackStart` is sent the first time the state becomes Playing in a session, and its time runs from the play
+request, not from `load()`, so a page that loads a source and waits before pressing play does not count the wait.
+Playing is the `playing` event: enough data is buffered and the port was told to run, which is not yet a proof
+that the first frame reached the display. `PlaybackStall` covers a Playing state that falls back to Buffering
+and returns to Playing; its duration runs to that return, or to a pause during the stall. A seek ends the stall
+without a report, because seeking is not a buffering stall. `PlaybackFailed` is sent from the fatal-error path,
+with `during_startup` set while the session has not yet started, and a failure with no play request opens a
+session of its own so that it counts. `PlaybackSessionEnded` carries the time spent in Playing, which is the
+watched time of the stalled-time percentage.
+
 ## Playback evidence
 
 The presentation log of [ADR-0052](../adr/0052-record-what-a-player-presents-in-one-log-and-check-it-with-one-tool.md)

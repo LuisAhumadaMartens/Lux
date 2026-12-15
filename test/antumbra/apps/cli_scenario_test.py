@@ -55,6 +55,14 @@ def main():
         expect(float(stats(result)["timeupdate_last_seconds"]) > 1.9,
                "the scenario did not play to the end", result)
 
+        values = stats(result)
+        expect(0.0 < float(values["average_initial_startup_time_s"]) < 5.0,
+               "the startup time was not reported", result)
+        expect(values["startup_failures"] == "0"
+               and values["playback_failure_percentage"] == "0.000"
+               and values["average_stalled_time_percentage"] == "0.000",
+               "a clean run reported failures or stalls", result)
+
         backwards = write(directory, "backwards.json", """{"schema":1,"steps":[
   {"do":"play"},
   {"after":{"position_us":1000000},"do":"seek","target_us":100000}
