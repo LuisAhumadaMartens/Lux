@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <deque>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <span>
@@ -47,6 +48,14 @@ struct TsSampleParts {
   penumbra::SharedBytes hdr_dynamic_metadata;
 };
 
+enum class SampleAesStream : uint8_t { kH264, kAac, kAc3, kEac3 };
+
+using PesDecryptor = std::function<absl::StatusOr<std::vector<uint8_t>>(
+    SampleAesStream stream, std::span<const uint8_t> payload)>;
+
+[[nodiscard]] std::optional<SampleAesStream> SampleAesStreamForType(
+    uint8_t stream_type);
+
 struct TsDemuxerOptions {
   uint32_t program_number = 0;
   bool extract_captions = true;
@@ -82,6 +91,8 @@ class TsDemuxer final : public Demuxer {
   void Reset(uint64_t offset) override;
 
   [[nodiscard]] const TsDemuxerStats& Stats() const { return stats_; }
+
+  void SetPesDecryptor(PesDecryptor decryptor);
 
  private:
   enum class Mode : uint8_t { kStream, kTail, kBisect };
@@ -212,10 +223,14 @@ class TsDemuxer final : public Demuxer {
   void ResetStreamsForRestart(bool discontinuity);
   void PrepareStreaming(int64_t target);
   void RecordFailure(const absl::Status& status);
+  [[nodiscard]] bool DecryptPayload(const Stream& stream,
+                                    std::span<const uint8_t>& payload,
+                                    std::vector<uint8_t>& clear);
 
   DemuxerOutput& output_;
   TsDemuxerOptions options_;
   TsDemuxerStats stats_;
+  PesDecryptor pes_decryptor_;
   ByteQueue queue_;
   std::optional<uint64_t> source_size_;
   bool seekable_ = true;

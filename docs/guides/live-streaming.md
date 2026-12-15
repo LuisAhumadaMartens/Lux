@@ -14,7 +14,8 @@ detected from the content, so the file extension and the `Content-Type` do not h
 lux-cli https://example.test/live/master.m3u8
 ```
 
-Adaptive bitrate selection, buffering and failover work as for video on demand; see the
+Adaptive bitrate selection, buffering and failover work as for video on demand; the
+[quality, tracks and buffering guide](quality-tracks-and-buffering.md) shows how to steer them, and see the
 [adaptive source](../architecture/adaptive-source.md) and [error recovery](../architecture/error-recovery.md)
 designs. The `streaming.failover.enabled` and `streaming.content_steering.enabled` settings, both on by default,
 control redundant-variant failover and HLS and DASH Content Steering.
