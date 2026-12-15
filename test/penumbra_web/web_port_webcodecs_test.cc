@@ -105,6 +105,15 @@ class Recorder final : public PlayerCallbacks {
     return errors;
   }
 
+  [[nodiscard]] size_t Count(PlayerState state) const {
+    return static_cast<size_t>(
+        std::ranges::count_if(events, [state](const PlayerEvent& event) {
+          const auto* changed = std::get_if<StateChanged>(&event.detail);
+          return changed != nullptr && !changed->track_id.has_value() &&
+                 changed->state == state;
+        }));
+  }
+
   [[nodiscard]] bool Ended() const {
     return std::ranges::any_of(events, [](const PlayerEvent& event) {
       const auto* changed = std::get_if<StateChanged>(&event.detail);
@@ -239,11 +248,13 @@ class WebCodecsPortTest : public ::testing::Test {
 
   absl::StatusOr<std::unique_ptr<Player>> CreatePlayer(
       std::vector<StreamConfig> streams,
-      std::optional<OutputMode> output_mode = std::nullopt) {
+      std::optional<OutputMode> output_mode = std::nullopt,
+      bool allow_preroll = false) {
     PlayerConfig config;
     config.streams = std::move(streams);
     config.output_mode = output_mode;
     config.initial_ticket = kTicket;
+    config.allow_preroll = allow_preroll;
     absl::StatusOr<std::unique_ptr<Player>> result =
         absl::InternalError("the creation task did not run");
     Run([&] { result = port_->CreatePlayer(config, recorder_); });
@@ -712,6 +723,108 @@ TEST_F(WebCodecsPortTest, ReportsARefusedAudioStartWithTheCurrentTicket) {
   Run([&] { EXPECT_TRUE((*player)->SetPlaybackRate(1.0).ok()); });
   EXPECT_EQ(audio->state, AudioOutputState::kRunning);
   EXPECT_EQ(audio->resumes, 2U);
+}
+
+TEST_F(WebCodecsPortTest, ARefusedAudibleStartHoldsTheClockUntilOneIsAllowed) {
+  auto player = CreatePlayer({Vp8Video(), VorbisAudio()}, std::nullopt, true);
+  ASSERT_TRUE(player.ok()) << player.status();
+  const auto video_codec = Codec(StreamType::kVideo);
+  const auto audio_codec = Codec(StreamType::kAudio);
+  const auto canvas = frame_output_->Canvases().front();
+  const auto audio = frame_output_->Audio().front();
+  Run([&] {
+    video_codec->sink->OnConfigured(video_codec->configuration);
+    audio_codec->sink->OnConfigured(audio_codec->configuration);
+    EXPECT_TRUE((*player)->SetPlaybackRate(0.0).ok());
+  });
+
+  constexpr int kPackets = 16;
+  const std::vector<float> pcm(static_cast<size_t>(kAudioPacketFrames) * 2,
+                               0.25F);
+  for (int i = 0; i < kPackets; ++i) {
+    const int64_t timestamp = i * kPacketMicros;
+    const auto packet = Packet(kAudioTrack, timestamp);
+    Run([&] {
+      ASSERT_TRUE(
+          (*player)
+              ->WriteSamples(kTicket, kAudioTrack, std::span(&packet, 1))
+              .ok());
+    });
+    Run([&] {
+      audio_codec->sink->OnAudioData({
+          .configuration = audio_codec->configuration,
+          .timestamp_us = timestamp,
+          .frame_count = kAudioPacketFrames,
+          .sample_rate = kSampleRate,
+          .channel_count = 2,
+          .planes = pcm,
+      });
+      audio_codec->decode_queue_size = 0;
+      audio_codec->sink->OnDequeue(audio_codec->configuration, 0);
+    });
+  }
+  constexpr int kFrames = 6;
+  for (int i = 0; i < kFrames; ++i) {
+    const int64_t timestamp = i * kPacketMicros;
+    const auto packet = Packet(kVideoTrack, timestamp);
+    const uint32_t frame = frame_output_->AddFrame();
+    Run([&] {
+      ASSERT_TRUE(
+          (*player)
+              ->WriteSamples(kTicket, kVideoTrack, std::span(&packet, 1))
+              .ok());
+    });
+    Run([&] {
+      video_codec->sink->OnVideoFrame({
+          .configuration = video_codec->configuration,
+          .frame = frame,
+          .timestamp_us = timestamp,
+          .duration_us = kPacketMicros,
+          .coded_width = 640,
+          .coded_height = 360,
+          .display_width = 640,
+          .display_height = 360,
+      });
+      video_codec->decode_queue_size = 0;
+      video_codec->sink->OnDequeue(video_codec->configuration, 0);
+    });
+  }
+
+  const auto advance = [&] {
+    Run([&] {
+      canvas->sink->OnTick({.timestamp_ms = absl::ToDoubleMilliseconds(clock_),
+                            .interval_ms = 0});
+    });
+    clock_ += absl::Microseconds(kPacketMicros);
+    environment_.FastForwardBy(absl::Microseconds(kPacketMicros));
+  };
+  advance();
+  ASSERT_EQ(recorder_->Count(PlayerState::kReady), 1U);
+  audio->allow_resume = false;
+  Run([&] { EXPECT_TRUE((*player)->SetPlaybackRate(1.0).ok()); });
+  EXPECT_EQ(audio->state, AudioOutputState::kNotAllowed);
+  audio->sink->OnStateChanged(AudioOutputState::kNotAllowed, "needs a gesture");
+  ASSERT_EQ(recorder_->Errors().size(), 1U);
+  for (int i = 0; i < 4; ++i) {
+    advance();
+  }
+  EXPECT_EQ(recorder_->Count(PlayerState::kReady), 1U);
+  EXPECT_EQ(recorder_->Count(PlayerState::kPresenting), 0U);
+  EXPECT_TRUE(audio->writes.empty());
+  Run([&] {
+    const auto snapshot = (*player)->GetSnapshot();
+    ASSERT_TRUE(snapshot.ok()) << snapshot.status();
+    EXPECT_EQ(snapshot->media_time, MediaTime::Zero());
+  });
+
+  Run([&] { EXPECT_TRUE((*player)->SetPlaybackRate(0.0).ok()); });
+  EXPECT_TRUE(audio->paused);
+  audio->allow_resume = true;
+  Run([&] { EXPECT_TRUE((*player)->SetPlaybackRate(1.0).ok()); });
+  EXPECT_EQ(audio->state, AudioOutputState::kRunning);
+  advance();
+  EXPECT_EQ(recorder_->Count(PlayerState::kPresenting), 1U);
+  EXPECT_EQ(recorder_->Errors().size(), 1U);
 }
 
 TEST_F(WebCodecsPortTest, ASeekAndAFlushDiscardTheWorkletQueue) {

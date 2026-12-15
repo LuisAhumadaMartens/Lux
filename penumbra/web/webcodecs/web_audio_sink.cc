@@ -161,6 +161,11 @@ void WebAudioSink::Resume() {
   driver_->Resume();
 }
 
+bool WebAudioSink::StartRefused() const {
+  return source_ != nullptr && resume_requested_ && !paused_ && !Silent() &&
+         driver_->State() == AudioOutputState::kNotAllowed;
+}
+
 void WebAudioSink::Pause() {
   if (source_ == nullptr || paused_) {
     return;

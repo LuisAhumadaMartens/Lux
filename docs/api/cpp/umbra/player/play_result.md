@@ -13,7 +13,8 @@ HTML counterpart: how the promise of `play()` settles.
 The promise resolved: playback has started.
 
 \var umbra::player::PlayResultCode::kNotAllowed
-`NotAllowedError`: platform policy refuses playback, as a browser's autoplay rules do.
+`NotAllowedError`: platform policy refuses playback, as a browser's autoplay rules do. Either
+PlayerOptions::allow_playback returned false, or the platform refused the start and the player paused.
 
 \var umbra::player::PlayResultCode::kNotSupported
 `NotSupportedError`: the element failed with `MEDIA_ERR_SRC_NOT_SUPPORTED`. PlayResult::detail carries the cause.
