@@ -1,0 +1,9 @@
+at 0.000000
+paragraph "r1" h ltr
+align start
+origin 0.000000 100.000000
+block end
+text --- "This text is aligned with"
+break
+text --- "the after edge of the region."
+at 10.000000

@@ -2,21 +2,29 @@ at 0.000000
 at 0.187500
 paragraph "rollup" h ltr
 align start
+origin 0.000000 40.000000
+block end
 inline-size 90.000000
 text --- "This"
 at 0.375000
 paragraph "rollup" h ltr
 align start
+origin 0.000000 40.000000
+block end
 inline-size 90.000000
 text --- "This text"
 at 0.562500
 paragraph "rollup" h ltr
 align start
+origin 0.000000 40.000000
+block end
 inline-size 90.000000
 text --- "This text should"
 at 0.750000
 paragraph "rollup" h ltr
 align start
+origin 0.000000 40.000000
+block end
 inline-size 90.000000
 text --- "This text should"
 break
@@ -24,6 +32,8 @@ text --- "appear"
 at 0.937500
 paragraph "rollup" h ltr
 align start
+origin 0.000000 40.000000
+block end
 inline-size 90.000000
 text --- "This text should"
 break
@@ -31,6 +41,8 @@ text --- "appear one"
 at 1.125000
 paragraph "rollup" h ltr
 align start
+origin 0.000000 40.000000
+block end
 inline-size 90.000000
 text --- "This text should"
 break
@@ -38,6 +50,8 @@ text --- "appear one word"
 at 1.312500
 paragraph "rollup" h ltr
 align start
+origin 0.000000 40.000000
+block end
 inline-size 90.000000
 text --- "This text should"
 break
@@ -47,6 +61,8 @@ text --- "At"
 at 1.500000
 paragraph "rollup" h ltr
 align start
+origin 0.000000 40.000000
+block end
 inline-size 90.000000
 text --- "This text should"
 break
@@ -56,6 +72,8 @@ text --- "At a"
 at 1.687500
 paragraph "rollup" h ltr
 align start
+origin 0.000000 40.000000
+block end
 inline-size 90.000000
 text --- "This text should"
 break
@@ -65,6 +83,8 @@ text --- "At a time"
 at 1.875000
 paragraph "rollup" h ltr
 align start
+origin 0.000000 40.000000
+block end
 inline-size 90.000000
 text --- "This text should"
 break
@@ -76,6 +96,8 @@ text --- "spread"
 at 2.062500
 paragraph "rollup" h ltr
 align start
+origin 0.000000 40.000000
+block end
 inline-size 90.000000
 text --- "This text should"
 break
@@ -87,6 +109,8 @@ text --- "spread over"
 at 2.250000
 paragraph "rollup" h ltr
 align start
+origin 0.000000 40.000000
+block end
 inline-size 90.000000
 text --- "This text should"
 break
@@ -98,6 +122,8 @@ text --- "spread over four"
 at 2.437500
 paragraph "rollup" h ltr
 align start
+origin 0.000000 40.000000
+block end
 inline-size 90.000000
 text --- "This text should"
 break
@@ -110,6 +136,8 @@ break
 at 2.625000
 paragraph "rollup" h ltr
 align start
+origin 0.000000 40.000000
+block end
 inline-size 90.000000
 text --- "This text should"
 break
@@ -123,6 +151,8 @@ break
 at 2.812500
 paragraph "rollup" h ltr
 align start
+origin 0.000000 40.000000
+block end
 inline-size 90.000000
 text --- "This text should"
 break
@@ -137,6 +167,8 @@ break
 at 3.000000
 paragraph "rollup" h ltr
 align start
+origin 0.000000 40.000000
+block end
 inline-size 90.000000
 text --- "This text should"
 break
