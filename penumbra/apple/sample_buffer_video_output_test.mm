@@ -9,8 +9,10 @@
 #include <cstdint>
 #include <fstream>
 #include <iterator>
+#include <memory>
 #include <random>
 #include <string>
+#include <thread>
 #include <variant>
 #include <vector>
 
@@ -87,8 +89,8 @@ MediaTime PresentationOf(const EncodedSample& sample) {
 absl::Status FeedAll(SampleBufferVideoOutput& output, SampleBufferVideoFeed& feed,
                      const std::vector<SampleBuffer>& buffers, size_t first, size_t last,
                      uint64_t ticket, MediaTime now) {
-  Signal ready;
-  output.SetReadyCallback([&ready] { ready.Raise(); });
+  const auto ready = std::make_shared<Signal>();
+  output.SetReadyCallback([ready] { ready->Raise(); });
   absl::Status result = absl::OkStatus();
   for (size_t i = first; i < last; ++i) {
     for (;;) {
@@ -96,7 +98,7 @@ absl::Status FeedAll(SampleBufferVideoOutput& output, SampleBufferVideoFeed& fee
       if (result.code() != absl::StatusCode::kResourceExhausted) {
         break;
       }
-      if (!ready.Wait()) {
+      if (!ready->Wait()) {
         result = absl::DeadlineExceededError("The renderer never became ready");
         break;
       }
@@ -124,10 +126,10 @@ TEST_P(SampleBufferVideoOutputTest, PlaysTheClipToTheEndWithoutErrors) {
   for (const EncodedSample& sample : clip.samples) {
     last = std::max(last, PresentationOf(sample));
   }
-  Signal reached;
-  output.NotifyWhenReached(last, [&reached] { reached.Raise(); });
+  const auto reached = std::make_shared<Signal>();
+  output.NotifyWhenReached(last, [reached] { reached->Raise(); });
   ASSERT_TRUE(output.Play(MediaTime::Zero(), 4.0).ok());
-  EXPECT_TRUE(reached.Wait());
+  EXPECT_TRUE(reached->Wait());
   output.Pause();
   EXPECT_TRUE(output.Status().ok()) << output.Status();
   EXPECT_GE(output.CurrentTime(), last);
@@ -211,6 +213,10 @@ TEST(SampleBufferVideoOutputSharedClockTest, FollowsAnExternalSynchroniser) {
   EXPECT_GE(output.CurrentTime(), MediaTime::FromSeconds(5));
   EXPECT_LT(output.CurrentTime(), MediaTime::FromSeconds(6));
   output.Pause();
+  const auto deadline = std::chrono::steady_clock::now() + kWait;
+  while (clock.rate != 0.0F && std::chrono::steady_clock::now() < deadline) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+  }
   EXPECT_EQ(clock.rate, 0.0F);
 }
 
