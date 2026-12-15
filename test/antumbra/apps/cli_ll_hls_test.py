@@ -1,6 +1,8 @@
+import json
 import pathlib
 import subprocess
 import sys
+import tempfile
 
 sys.path.insert(
     0, str(pathlib.Path(__file__).resolve().parents[3] / "tools" / "conformance"))
@@ -8,6 +10,11 @@ sys.path.insert(
 import ll_hls_origin
 
 SEGMENT_NAMES = tuple(f"abr_ts_baseline_160x90_{index}.ts" for index in range(4))
+RENDITION_SEGMENT_NAMES = (
+    SEGMENT_NAMES,
+    tuple(f"abr_ts_high_320x180_{index}.ts" for index in range(4)))
+SWITCH_AFTER_MS = 2000
+FRAME_US = 40000
 INITIAL_PARTS = 8
 PART_INTERVAL_SECONDS = 0.5
 RUN_TIMEOUT_SECONDS = 90
@@ -22,8 +29,10 @@ FAILING_HINT_ORIGIN = {"part_hold_back_seconds": 4.0}
 
 
 class Scenario:
-    def __init__(self, name, faults=(), options=(), check=None, origin=None):
+    def __init__(self, name, faults=(), options=(), check=None, origin=None,
+                 renditions=False):
         self.name = name
+        self.renditions = renditions
         self.faults = faults
         self.options = options
         self.check = check
@@ -208,6 +217,51 @@ def check_no_hints(origin):
     return problems
 
 
+def playlist_requests_of(origin, rendition):
+    return [request for request in origin.playlist_requests()
+            if request.rendition == rendition and not request.is_multivariant()]
+
+
+def read_evidence(path):
+    return [json.loads(line) for line in path.read_text().splitlines() if line]
+
+
+def check_rendition_switch(origin, evidence):
+    problems = []
+    switched = playlist_requests_of(origin, 1)
+    if not switched:
+        problems.append("the second rendition was never requested")
+    elif "_HLS_msn" not in switched[0].query:
+        problems.append("the first request for the second rendition was a "
+                        f"tune-in request: {switched[0].path} "
+                        f"{switched[0].query}")
+    plain = [request.query for request in switched
+             if "_HLS_msn" not in request.query]
+    if plain:
+        problems.append(f"plain playlist requests for the second rendition: "
+                        f"{plain}")
+    renditions = [event["index"] for event in evidence
+                  if event["kind"] == "rendition"]
+    if renditions != [0, 1]:
+        problems.append(f"expected renditions [0, 1] on screen, saw "
+                        f"{renditions}")
+    playing = next((position for position, event in enumerate(evidence)
+                    if event.get("event") == "playing"), None)
+    if playing is None:
+        problems.append("playback never started")
+    elif any(event.get("event") == "waiting" for event in evidence[playing:]):
+        problems.append("playback stalled after it started")
+    pts = [event["pts_us"] for event in evidence
+           if event["kind"] == "video_presented"]
+    gaps = [(before, after) for before, after in zip(pts, pts[1:])
+            if after - before != FRAME_US]
+    if gaps:
+        problems.append(f"presented frames are not contiguous: {gaps[:3]}")
+    if not any(event.get("event") == "ended" for event in evidence):
+        problems.append("playback did not end")
+    return problems
+
+
 SCENARIOS = {scenario.name: scenario for scenario in (
     Scenario("blocking-reload", check=check_blocking),
     Scenario("polling", options=("--set", "hls.ll.blocking_reload=false"),
@@ -225,6 +279,8 @@ SCENARIOS = {scenario.name: scenario for scenario in (
     Scenario("parts", origin=PART_ORIGIN, check=check_parts),
     Scenario("failing-hints", origin=FAILING_HINT_ORIGIN,
              check=check_failing_hints),
+    Scenario("rendition-switch", origin=PART_ORIGIN, renditions=True,
+             check=check_rendition_switch),
     Scenario("no-preload-hints", origin=PART_ORIGIN,
              options=("--set", "hls.ll.preload_hints=false"),
              check=check_no_hints),
@@ -233,14 +289,31 @@ SCENARIOS = {scenario.name: scenario for scenario in (
 
 def run_scenario(executable, fixtures, scenario):
     segments = [(fixtures / name).read_bytes() for name in SEGMENT_NAMES]
+    origin_options = dict(scenario.origin)
+    if scenario.renditions:
+        origin_options["renditions"] = [
+            [(fixtures / name).read_bytes() for name in names]
+            for names in RENDITION_SEGMENT_NAMES]
     with ll_hls_origin.LowLatencyOrigin(
-            segments, faults=scenario.faults, **scenario.origin) as origin:
+            segments, faults=scenario.faults, **origin_options) as origin, \
+            tempfile.TemporaryDirectory() as scratch:
+        scratch = pathlib.Path(scratch)
+        options = list(scenario.options)
+        entry = origin.url()
+        evidence = scratch / "evidence.log"
+        if scenario.renditions:
+            steps = scratch / "steps.json"
+            steps.write_text(json.dumps({"schema": 1, "steps": [
+                {"do": "play"},
+                {"after": {"ms": SWITCH_AFTER_MS}, "do": "select_quality",
+                 "index": 1}]}))
+            options += ["--scenario", str(steps), "--evidence", str(evidence)]
+            entry = origin.url(ll_hls_origin.MULTIVARIANT_PATH)
         origin.publish(INITIAL_PARTS)
         origin.start_pacing(PART_INTERVAL_SECONDS)
         try:
             result = subprocess.run(
-                [executable, "--headless", *BASE_OPTIONS, *scenario.options,
-                 origin.url()],
+                [executable, "--headless", *BASE_OPTIONS, *options, entry],
                 capture_output=True, check=False, timeout=RUN_TIMEOUT_SECONDS)
         except subprocess.TimeoutExpired:
             return [f"{scenario.name}: lux-cli did not finish within "
@@ -249,7 +322,10 @@ def run_scenario(executable, fixtures, scenario):
         if result.returncode != 0:
             problems.append(f"expected exit 0, got {result.returncode}\n"
                             + result.stderr.decode(errors="replace"))
-        problems += scenario.check(origin)
+        if scenario.renditions:
+            problems += scenario.check(origin, read_evidence(evidence))
+        else:
+            problems += scenario.check(origin)
         log = "\n".join(
             f"  {request.path} {request.query} -> {request.status}"
             for request in origin.requests)

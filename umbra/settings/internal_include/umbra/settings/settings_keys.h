@@ -558,8 +558,9 @@ inline constexpr Key<bool> kUiPipEnabled{231};
 inline constexpr Key<bool> kUiPipMirrorCaptions{232};
 inline constexpr Key<UiSpatialNavigation> kUiSpatialNavigation{233};
 inline constexpr Key<absl::Duration> kUiSpinnerDelayMs{234};
-inline constexpr Key<VideoHdrMode> kVideoHdrMode{235};
-inline constexpr Key<VideoToneMappingAlgorithm> kVideoToneMappingAlgorithm{236};
+inline constexpr Key<absl::Duration> kUiTvSeekStepMs{235};
+inline constexpr Key<VideoHdrMode> kVideoHdrMode{236};
+inline constexpr Key<VideoToneMappingAlgorithm> kVideoToneMappingAlgorithm{237};
 
 [[nodiscard]] Registry GetRegistry();
 

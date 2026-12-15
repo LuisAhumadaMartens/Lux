@@ -1490,8 +1490,7 @@ bool SegmentFetcher::Impl::PartsEnabled(
   return stream.selection.dynamic && stream.selection.track != nullptr &&
          !std::ranges::any_of(index.KeyReferences(),
                               [](const manifest::KeyReference& reference) {
-                                return reference.method ==
-                                       manifest::KeyMethod::kSampleAes;
+                                return IsSampleEncryption(reference.method);
                               }) &&
          deps_.sink->SupportsPartialSegments(kind, stream.selection.track->id);
 }

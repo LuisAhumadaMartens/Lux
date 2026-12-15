@@ -321,6 +321,7 @@ foreach(_scenario IN ITEMS
     unavailable
     parts
     failing-hints
+    rendition-switch
     no-preload-hints)
   add_test(NAME "lux_cli_ll_hls_${_scenario}"
     COMMAND "${Python3_EXECUTABLE}"
