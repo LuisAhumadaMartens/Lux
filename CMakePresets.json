@@ -53,7 +53,7 @@
       "cacheVariables": {
         "LUX_BUILD_TESTS": false,
         "LUX_PORT": "none",
-        "LUX_BUILD_UI": false,
+        "LUX_BUILD_UI": true,
         "LUX_WARNINGS_AS_ERRORS": true,
         "CMAKE_BUILD_TYPE": "Release",
         "CMAKE_INSTALL_PREFIX": "${sourceDir}/build/apple/${presetName}/install",
@@ -112,7 +112,7 @@
       "cacheVariables": {
         "LUX_BUILD_TESTS": false,
         "LUX_PORT": "none",
-        "LUX_BUILD_UI": false,
+        "LUX_BUILD_UI": true,
         "LUX_BUILD_APPLE_XCFRAMEWORK": true,
         "CMAKE_BUILD_TYPE": "Release"
       }
