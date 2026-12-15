@@ -21,3 +21,11 @@ gtest_discover_tests(umbra_settings_unittests
   TEST_PREFIX "umbra_settings_unittests."
   DISCOVERY_TIMEOUT 60
   PROPERTIES TIMEOUT 300)
+
+add_executable(settings_lookup_benchmark settings_lookup_benchmark.cc)
+target_link_libraries(settings_lookup_benchmark PRIVATE
+  umbra::settings benchmark::benchmark_main)
+lux_target_options(settings_lookup_benchmark)
+add_test(NAME settings_lookup_benchmark
+  COMMAND settings_lookup_benchmark --benchmark_min_time=0.01s)
+set_tests_properties(settings_lookup_benchmark PROPERTIES LABELS benchmark)

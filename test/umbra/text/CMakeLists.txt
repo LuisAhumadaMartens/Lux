@@ -7,3 +7,11 @@ target_compile_definitions(umbra_text_unittests PRIVATE
 lux_target_options(umbra_text_unittests)
 gtest_discover_tests(umbra_text_unittests
   TEST_PREFIX "umbra_text_unittests.")
+
+add_executable(text_parser_benchmark text_parser_benchmark.cc)
+target_link_libraries(text_parser_benchmark PRIVATE
+  umbra::text benchmark::benchmark_main)
+lux_target_options(text_parser_benchmark)
+add_test(NAME text_parser_benchmark
+  COMMAND text_parser_benchmark --benchmark_min_time=0.01s)
+set_tests_properties(text_parser_benchmark PROPERTIES LABELS benchmark)
