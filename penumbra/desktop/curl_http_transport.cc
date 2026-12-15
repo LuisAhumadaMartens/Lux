@@ -540,14 +540,13 @@ class CurlHttpTransport::Core {
   }
 
   static bool IsFollowedRedirect(const Transfer& transfer) {
-    if (transfer.status < 300 || transfer.status >= 400 ||
-        transfer.status == 304) {
+    if (transfer.status < 300 || transfer.status >= 400) {
       return false;
     }
-    return std::ranges::any_of(transfer.response_headers,
-                               [](const HttpHeader& header) {
-                                 return Lower(header.name) == "location";
-                               });
+    return std::ranges::any_of(
+        transfer.response_headers, [](const HttpHeader& header) {
+          return Lower(header.name) == "location" && !header.value.empty();
+        });
   }
 
   static absl::Status RequiredGroupStatus(const Transfer& t) {

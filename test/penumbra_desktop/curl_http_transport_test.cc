@@ -378,9 +378,10 @@ class Gate {
     open_ = true;
     wake_.notify_all();
   }
-  void Wait() {
+  bool Wait() {
     std::unique_lock lock(mutex_);
-    wake_.wait_for(lock, std::chrono::seconds(30), [this] { return open_; });
+    return wake_.wait_for(lock, std::chrono::seconds(30),
+                          [this] { return open_; });
   }
 
  private:
@@ -393,8 +394,9 @@ TEST_F(CurlTransportTest, TheHeadIsReportedBeforeAnyBodyByte) {
   const auto gate = std::make_shared<Gate>();
   StartServer([gate](ServerConnection& connection, const ServerRequest&) {
     test::SendHead(connection, 200, {{.name = "Content-Length", .value = "5"}});
-    gate->Wait();
-    connection.Write("hello");
+    if (gate->Wait()) {
+      connection.Write("hello");
+    }
   });
   auto collector = std::make_shared<Collector>();
   auto handle = transport_->Start(Get(server_->BaseUrl() + "/slow"), collector);
@@ -414,6 +416,51 @@ TEST_F(CurlTransportTest, TheHeadIsReportedBeforeAnyBodyByte) {
   EXPECT_EQ(collector->body, "hello");
   EXPECT_EQ(collector->events,
             (std::vector<std::string>{"head", "chunk", "complete"}));
+}
+
+TEST_F(CurlTransportTest, AnEmptyLocationDoesNotHoldBackTheHead) {
+  const auto gate = std::make_shared<Gate>();
+  StartServer([gate](ServerConnection& connection, const ServerRequest&) {
+    test::SendHead(connection, 302,
+                   {{.name = "Location", .value = ""},
+                    {.name = "Content-Length", .value = "5"}});
+    if (gate->Wait()) {
+      connection.Write("hello");
+    }
+  });
+  HttpRequest request = Get(server_->BaseUrl() + "/empty-location");
+  request.redirects = {.max_redirects = 5, .allow_https_downgrade = false};
+  auto collector = std::make_shared<Collector>();
+  auto handle = transport_->Start(std::move(request), collector);
+  ASSERT_TRUE(handle.ok());
+  const bool head_seen =
+      collector->WaitFor([&] { return collector->head.has_value(); });
+  gate->Open();
+  ASSERT_TRUE(head_seen);
+  EXPECT_EQ(collector->head->status, 302);
+  ASSERT_TRUE(collector->WaitTerminal());
+  EXPECT_EQ(collector->body, "hello");
+}
+
+TEST_F(CurlTransportTest, ANotModifiedResponseWithLocationReportsTheFinalHead) {
+  StartServer([](ServerConnection& connection, const ServerRequest& request) {
+    if (request.target == "/final") {
+      test::SendResponse(connection, 200, {}, "arrived");
+      return;
+    }
+    test::SendResponse(connection, 304,
+                       {{.name = "Location", .value = "/final"}}, "");
+  });
+  HttpRequest request = Get(server_->BaseUrl() + "/start");
+  request.redirects = {.max_redirects = 5, .allow_https_downgrade = false};
+  const auto collector = Fetch(std::move(request));
+  ASSERT_TRUE(collector->head.has_value());
+  EXPECT_EQ(collector->head->status, 200);
+  EXPECT_EQ(collector->head->final_url, server_->BaseUrl() + "/final");
+  EXPECT_EQ(collector->body, "arrived");
+  EXPECT_EQ(
+      std::count(collector->events.begin(), collector->events.end(), "head"),
+      1);
 }
 
 TEST_F(CurlTransportTest, AnInterimResponseIsNotTheHead) {
