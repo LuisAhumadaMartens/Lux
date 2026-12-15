@@ -2,6 +2,7 @@
 
 #include <cassert>
 #include <map>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -10,6 +11,7 @@
 #include "umbra/base/error_detail.h"
 #include "umbra/settings/settings_keys.h"
 #include "umbra/source/source_type.h"
+#include "umbra/source/url.h"
 
 namespace umbra::pipeline {
 namespace {
@@ -80,6 +82,27 @@ PlaybackPathResult SelectPlaybackPath(const PlaybackPathRequest& request) {
       .reason = external && serves_external
                     ? PlaybackPathReason::kExternalPlayback
                     : PlaybackPathReason::kInterstitials};
+}
+
+std::optional<source::SourceType> ClassifyPlaybackSource(
+    std::string_view url, std::string_view type_hint) {
+  const std::optional<source::SourceType> hinted =
+      source::ParseSourceType(type_hint);
+  if (hinted.has_value()) {
+    return hinted;
+  }
+  const auto parsed = source::UrlReference::Parse(url);
+  if (!parsed.ok()) {
+    return std::nullopt;
+  }
+  const std::string extension = parsed->PathExtension();
+  if (extension == "m3u8" || extension == "m3u") {
+    return source::SourceType::kHls;
+  }
+  if (extension == "mpd") {
+    return source::SourceType::kDash;
+  }
+  return std::nullopt;
 }
 
 std::string_view PlaybackPathName(PlaybackPathChoice path) {

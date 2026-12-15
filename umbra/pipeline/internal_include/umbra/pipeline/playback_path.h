@@ -2,6 +2,7 @@
 #define UMBRA_PIPELINE_PLAYBACK_PATH_H_
 
 #include <cstdint>
+#include <optional>
 #include <string_view>
 #include <variant>
 
@@ -51,6 +52,8 @@ using PlaybackPathResult =
 
 [[nodiscard]] PlaybackPathResult SelectPlaybackPath(
     const PlaybackPathRequest& request);
+[[nodiscard]] std::optional<source::SourceType> ClassifyPlaybackSource(
+    std::string_view url, std::string_view type_hint);
 [[nodiscard]] std::string_view PlaybackPathName(PlaybackPathChoice path);
 [[nodiscard]] std::string_view PlaybackPathReasonName(
     PlaybackPathReason reason);

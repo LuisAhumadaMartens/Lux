@@ -32,6 +32,8 @@
 #include "penumbra/interface/port.h"
 #include "penumbra/interface/port_types.h"
 #include "penumbra/interface/task_runner.h"
+#include "penumbra/interface/url_player.h"
+#include "penumbra/interface/url_player_types.h"
 #include "umbra/base/error_catalogue.h"
 #include "umbra/base/error_detail.h"
 #include "umbra/base/tick_clock.h"
@@ -46,8 +48,10 @@
 #include "umbra/pipeline/event_queue.h"
 #include "umbra/pipeline/live_timeline_builder.h"
 #include "umbra/pipeline/media_events.h"
+#include "umbra/pipeline/playback_path.h"
 #include "umbra/pipeline/playback_state_machine.h"
 #include "umbra/pipeline/sample_source.h"
+#include "umbra/pipeline/url_player_emulation.h"
 #include "umbra/player/can_play_type.h"
 #include "umbra/player/caption_fonts.h"
 #include "umbra/player/events.h"
@@ -70,6 +74,7 @@
 #include "umbra/settings/setting_value.h"
 #include "umbra/settings/settings_keys.h"
 #include "umbra/settings/store.h"
+#include "umbra/source/source_type.h"
 
 namespace umbra::player {
 namespace {
@@ -820,10 +825,65 @@ class Player::Impl {
       machine_.Load(nullptr);
       return;
     }
+    if (LoadThroughUrlPlayer(settings)) {
+      return;
+    }
     const auto max_mpd_bytes =
         static_cast<std::size_t>(settings.Get(settings::kDashMpdMaxBytes));
     machine_.Load(
         [this, max_mpd_bytes] { return ResolveSource(max_mpd_bytes); });
+  }
+
+  bool LoadThroughUrlPlayer(const settings::Snapshot& snapshot) {
+    if (src_.empty()) {
+      return false;
+    }
+    auto* provider = dynamic_cast<penumbra::UrlPlayerProvider*>(factory_.get());
+    penumbra::UrlPlayerCapabilities capabilities;
+    if (provider != nullptr) {
+      auto reported = provider->GetUrlPlayerCapabilities();
+      if (reported.ok()) {
+        capabilities = *std::move(reported);
+      }
+    }
+    const std::optional<source::SourceType> type =
+        pipeline::ClassifyPlaybackSource(
+            src_, snapshot.Get(settings::kSourceTypeHint));
+    const pipeline::PlaybackPathResult result =
+        pipeline::SelectPlaybackPath(pipeline::PlaybackPathRequest{
+            .preference = snapshot.Get(settings::kPlaybackPath),
+            .source_type = type.value_or(source::SourceType::kMp4),
+            .capabilities = capabilities,
+            .needs = pipeline::PlaybackPathNeeds{}});
+    if (const auto* failure = std::get_if<base::ErrorDetail>(&result)) {
+      Log(TraceCategory::kPlayer, LogLevel::kWarning,
+          "playback path unavailable");
+      machine_.FailLoad(*failure);
+      return true;
+    }
+    const auto& decision = std::get<pipeline::PlaybackPathDecision>(result);
+    if (decision.path != pipeline::PlaybackPathChoice::kUrlPlayer) {
+      return false;
+    }
+    pipeline::PlaybackStateMachine::UrlSource source;
+    source.url = src_;
+    source.capabilities = capabilities;
+    source.allow_external_playback = false;
+    source.setting_gaps = UnhonouredSettingGaps();
+    machine_.LoadUrl(std::move(source));
+    return true;
+  }
+
+  std::vector<base::ErrorDetail> UnhonouredSettingGaps() const {
+    std::vector<base::ErrorDetail> gaps;
+    const settings::Store& store = settings_.impl_->Store();
+    for (const std::size_t index : store.OverriddenIndices()) {
+      if (auto gap = pipeline::CheckUrlPlayerSetting(
+              store.Schema().settings[index].name)) {
+        gaps.push_back(*std::move(gap));
+      }
+    }
+    return gaps;
   }
 
   std::unique_ptr<pipeline::SampleSource> ResolveSource(
