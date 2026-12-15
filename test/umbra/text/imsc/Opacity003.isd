@@ -1,0 +1,5 @@
+at 0.000000
+paragraph "r1" h ltr
+align start
+text --- 1affffff "This region and text have an opacity of 0.10 (10% opaque)."
+at 10.000000

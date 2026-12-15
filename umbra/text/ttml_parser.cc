@@ -963,6 +963,7 @@ struct RunStyle {
   std::optional<std::string_view> text_align;
   std::optional<std::string_view> display_align;
   std::optional<PaddingSpec> padding;
+  std::optional<double> opacity;
 };
 
 void MergeStyle(const RunStyle& source, RunStyle* target) {
@@ -1016,6 +1017,9 @@ void MergeStyle(const RunStyle& source, RunStyle* target) {
   }
   if (source.display_align.has_value()) {
     target->display_align = source.display_align;
+  }
+  if (source.opacity.has_value()) {
+    target->opacity = source.opacity;
   }
 }
 
@@ -1301,6 +1305,17 @@ void ApplyBackgroundAttribute(const Node& node, RunStyle* style) {
   }
 }
 
+void ApplyOpacityAttribute(const Node& node, RunStyle* style) {
+  const auto found = node.attributes.find("opacity");
+  if (found == node.attributes.end()) {
+    return;
+  }
+  if (const auto value = Number(absl::StripAsciiWhitespace(found->second));
+      value.has_value()) {
+    style->opacity = std::clamp(*value, 0.0, 1.0);
+  }
+}
+
 void ApplyDisplayAlignAttribute(const Node& node, RunStyle* style) {
   if (const auto align = ParseDisplayAlign(Attribute(node, "displayAlign"));
       align.has_value()) {
@@ -1368,6 +1383,7 @@ void ApplyInlineStyle(const Node& node, RunStyle* style) {
     }
   }
   ApplyBackgroundAttribute(node, style);
+  ApplyOpacityAttribute(node, style);
   ApplyFontFamilyAttribute(node, style);
   if (const auto size = ParseFontSize(Attribute(node, "fontSize"));
       size.has_value()) {
@@ -1747,6 +1763,17 @@ std::optional<std::array<double, 4>> ResolveRegionPadding(
       region.style.font_size.value_or(100.0 / styles.CellRows()));
 }
 
+void DropAnimatedOpacity(const Node& region, RunStyle* style) {
+  const bool animated =
+      std::ranges::any_of(region.children, [](const Node& child) {
+        return LocalName(child.name) == "set" &&
+               child.attributes.contains("opacity");
+      });
+  if (animated) {
+    style->opacity.reset();
+  }
+}
+
 absl::Status IndexRegions(const Node& root, const StyleResolver& styles,
                           const Timing& document_timing, RegionMap* regions) {
   std::vector<std::pair<const Node*, bool>> nodes{{&root, false}};
@@ -1765,6 +1792,7 @@ absl::Status IndexRegions(const Node& root, const StyleResolver& styles,
           resolved.extent = styles.ResolvePercentages(*resolved.style.extent);
         }
         resolved.padding = ResolveRegionPadding(styles, resolved);
+        DropAnimatedOpacity(*node, &resolved.style);
         if (!ResolveTiming(*node, document_timing, &resolved.timing)) {
           return Invalid("invalid TTML region timing expression");
         }
@@ -2169,6 +2197,33 @@ struct ParagraphWindow {
   }
 };
 
+std::uint32_t ScaleAlpha(std::uint32_t argb, double opacity) {
+  constexpr std::uint32_t kAlphaShift = 24;
+  constexpr std::uint32_t kColourMask = 0x00FFFFFFU;
+  const double alpha = static_cast<double>(argb >> kAlphaShift) * opacity;
+  return (static_cast<std::uint32_t>(std::lround(alpha)) << kAlphaShift) |
+         (argb & kColourMask);
+}
+
+void ApplyRegionOpacity(double opacity, std::vector<TextFragment>* fragments) {
+  constexpr std::uint32_t kOpaqueWhite = 0xFFFFFFFFU;
+  if (opacity >= 1.0) {
+    return;
+  }
+  for (TextFragment& fragment : *fragments) {
+    if (fragment.line_break) {
+      continue;
+    }
+    player::StyledTextRun& run = fragment.run;
+    run.foreground_argb = ScaleAlpha(
+        run.has_foreground_color ? run.foreground_argb : kOpaqueWhite, opacity);
+    run.has_foreground_color = true;
+    if (run.has_background_color) {
+      run.background_argb = ScaleAlpha(run.background_argb, opacity);
+    }
+  }
+}
+
 absl::Status EmitParagraph(const Node& node, const Timing& timing,
                            TtmlDocument* document,
                            const TtmlParserOptions& options,
@@ -2198,6 +2253,7 @@ absl::Status EmitParagraph(const Node& node, const Timing& timing,
       end = region_timing.end;
     }
   }
+  const double region_opacity = layout.opacity.value_or(1.0);
   const bool region_hidden = layout.display_none == true;
   const bool region_writes_right_to_left =
       layout.writing_mode == "rltb" || layout.writing_mode == "rl";
@@ -2237,6 +2293,7 @@ absl::Status EmitParagraph(const Node& node, const Timing& timing,
   if (!status.ok()) {
     return status;
   }
+  ApplyRegionOpacity(region_opacity, &fragments);
   if (!end.has_value()) {
     end = ContentEnd(fragments);
     if (!end.has_value()) {
