@@ -33,6 +33,11 @@ a timeline. It also reports where it starts delivering in `SourceDescription::st
 `HlsLiveTimeline` reads the playlist window of the presentation: `window_start` and `window_end` of `LiveInfo`, with
 the target duration as the edge step. The source publishes it after each playlist reload that changes it.
 
+While an LL-HLS playlist plays at low latency, the edge is `LiveInfo::partial_window_end` instead: the earliest end
+among the selected media playlists counting the parts listed for the segment still being written
+([ADR-0062](../adr/0062-deliver-ll-hls-parts-as-chunks-of-their-parent-segment.md)). `window_end` stays the end of
+complete segments, and a playlist played at regular latency keeps it as its edge.
+
 `DashLiveTimeline` calls `DashAvailableWindow` with the wall clock and the UTC offset, so the window is the
 availability window bounded by `timeShiftBufferDepth`. The edge step is `maxSegmentDuration`, or the duration of the
 longest last segment among the resolved tracks when the MPD omits it. The source publishes after each MPD refresh

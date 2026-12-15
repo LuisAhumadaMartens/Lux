@@ -413,57 +413,213 @@ TEST(WebCodecsDecoderTest, LeavesTheDurationOutWhenTheSampleHasNone) {
   EXPECT_EQ(harness.codec->chunks[0].duration_us, std::nullopt);
 }
 
-TEST(WebCodecsDecoderTest, GrantsNeverLetMoreThanFourChunksBeInFlight) {
-  const Harness harness;
-  harness.Configured();
-  size_t written = 0;
-  size_t max_in_flight = 0;
-  constexpr std::array<size_t, 6> kDequeues = {1, 3, 2, 4, 1, 2};
-  for (size_t round = 0; round < 24; ++round) {
-    const size_t grant = harness.callbacks->LastGrant();
-    ASSERT_GT(grant, 0U);
-    ASSERT_LE(harness.codec->decode_queue_size + grant, kMaxChunksInFlight);
-    std::vector<EncodedSample> samples;
-    samples.reserve(grant);
-    for (size_t index = 0; index < grant; ++index) {
-      samples.push_back(Sample(kVideoTrack,
-                               static_cast<int64_t>(written + index) * 1000,
-                               written + index == 0));
-    }
-    const size_t grants_before = harness.callbacks->Grants();
-    ASSERT_TRUE(harness.Write(samples).ok());
-    written += grant;
-    max_in_flight = std::max(max_in_flight, harness.codec->decode_queue_size);
-    if (harness.codec->decode_queue_size >= kMaxChunksInFlight) {
-      EXPECT_EQ(harness.callbacks->Grants(), grants_before);
-    }
-    const size_t drained = std::min(kDequeues.at(round % kDequeues.size()),
-                                    harness.codec->decode_queue_size);
-    harness.Dequeue(harness.codec->decode_queue_size - drained);
-    EXPECT_GT(harness.callbacks->Grants(), grants_before);
-  }
-  EXPECT_EQ(max_in_flight, kMaxChunksInFlight);
-  EXPECT_EQ(harness.codec->chunks.size(), written);
+std::vector<EncodedSample> FourSamples() {
+  return {Sample(kVideoTrack, 0, true), Sample(kVideoTrack, 1000, false),
+          Sample(kVideoTrack, 2000, false), Sample(kVideoTrack, 3000, false)};
 }
 
-TEST(WebCodecsDecoderTest, GrantsOnlyWhatTheQueueHasRoomFor) {
+struct SerialCodecRun {
+  size_t written = 0;
+  size_t max_in_flight = 0;
+  size_t flushed_frames = 0;
+};
+
+SerialCodecRun RunSerialCodec(const Harness& harness, size_t withheld,
+                              size_t sample_count) {
+  SerialCodecRun run;
+  size_t taken = 0;
+  size_t frames = 0;
+  const auto write_granted = [&] {
+    const size_t grants = harness.callbacks->Grants();
+    const size_t grant = harness.callbacks->LastGrant();
+    if (grants == 0 || run.written == sample_count ||
+        harness.codec->chunks.size() != run.written) {
+      return;
+    }
+    std::vector<EncodedSample> samples;
+    for (size_t index = 0; index < grant && run.written + index < sample_count;
+         ++index) {
+      samples.push_back(Sample(kVideoTrack,
+                               static_cast<int64_t>(run.written + index) * 1000,
+                               run.written + index == 0));
+    }
+    harness.callbacks->events.clear();
+    EXPECT_TRUE(harness.Write(samples).ok());
+    run.written += samples.size();
+    run.max_in_flight = std::max(run.max_in_flight, run.written - frames);
+  };
+  write_granted();
+  while (taken < run.written) {
+    ++taken;
+    harness.Dequeue(run.written - taken);
+    write_granted();
+    if (taken - frames > withheld) {
+      harness.Output(static_cast<int64_t>(frames) * 1000);
+      ++frames;
+      write_granted();
+    }
+  }
+  run.flushed_frames = run.written - frames;
+  return run;
+}
+
+TEST(WebCodecsDecoderTest, AChunkStaysInFlightUntilItsFrameComesOut) {
+  const Harness harness;
+  harness.Configured();
+  ASSERT_TRUE(harness.Write(FourSamples()).ok());
+  EXPECT_EQ(harness.callbacks->Grants(), 1U);
+  harness.Dequeue(3);
+  harness.Dequeue(2);
+  harness.Dequeue(1);
+  EXPECT_EQ(harness.callbacks->Grants(), 1U);
+  harness.Output(0);
+  ASSERT_EQ(harness.callbacks->Grants(), 2U);
+  EXPECT_EQ(harness.callbacks->LastGrant(), 1U);
+  ASSERT_TRUE(harness.Write({Sample(kVideoTrack, 4000, false)}).ok());
+  EXPECT_EQ(harness.callbacks->Grants(), 2U);
+  harness.Output(1000);
+  harness.Output(2000);
+  ASSERT_EQ(harness.callbacks->Grants(), 3U);
+  EXPECT_EQ(harness.callbacks->LastGrant(), 1U);
+}
+
+TEST(WebCodecsDecoderTest, AFrameIsDeliveredBeforeTheGrantItMakesRoomFor) {
+  const Harness harness;
+  harness.Configured();
+  ASSERT_TRUE(harness.Write(FourSamples()).ok());
+  harness.Dequeue(3);
+  harness.callbacks->events.clear();
+  harness.Output(0);
+  ASSERT_EQ(harness.callbacks->events.size(), 2U);
+  EXPECT_TRUE(std::holds_alternative<DecodedVideoFrame>(
+      harness.callbacks->events[0].detail));
+  EXPECT_TRUE(
+      std::holds_alternative<NeedsData>(harness.callbacks->events[1].detail));
+}
+
+TEST(WebCodecsDecoderTest, GrantsOnlyWhatTheWindowHasRoomFor) {
   const Harness harness;
   harness.Configured();
   ASSERT_TRUE(harness
                   .Write({Sample(kVideoTrack, 0, true),
-                          Sample(kVideoTrack, 1000, false),
-                          Sample(kVideoTrack, 2000, false),
+                          Sample(kVideoTrack, 1000, false)})
+                  .ok());
+  ASSERT_EQ(harness.callbacks->Grants(), 2U);
+  EXPECT_EQ(harness.callbacks->LastGrant(), 2U);
+  ASSERT_TRUE(harness
+                  .Write({Sample(kVideoTrack, 2000, false),
                           Sample(kVideoTrack, 3000, false)})
+                  .ok());
+  EXPECT_EQ(harness.callbacks->Grants(), 2U);
+  harness.Dequeue(0);
+  harness.Output(0);
+  harness.Output(1000);
+  harness.Output(2000);
+  EXPECT_EQ(harness.callbacks->Grants(), 3U);
+  EXPECT_EQ(harness.callbacks->LastGrant(), 1U);
+}
+
+TEST(WebCodecsDecoderTest, GrantsOneSampleWhenTheCodecEmptiesAFullWindow) {
+  const Harness harness;
+  harness.Configured();
+  ASSERT_TRUE(harness.Write(FourSamples()).ok());
+  harness.Dequeue(1);
+  EXPECT_EQ(harness.callbacks->Grants(), 1U);
+  harness.Dequeue(0);
+  ASSERT_EQ(harness.callbacks->Grants(), 2U);
+  EXPECT_EQ(harness.callbacks->LastGrant(), 1U);
+  ASSERT_TRUE(harness.Write({Sample(kVideoTrack, 4000, false)}).ok());
+  EXPECT_EQ(harness.callbacks->Grants(), 2U);
+  harness.Dequeue(0);
+  ASSERT_EQ(harness.callbacks->Grants(), 3U);
+  EXPECT_EQ(harness.callbacks->LastGrant(), 1U);
+}
+
+TEST(WebCodecsDecoderTest, AFullWindowWaitsForADequeueThatEmptiesTheQueue) {
+  const Harness harness;
+  harness.Configured();
+  ASSERT_TRUE(harness.Write(FourSamples()).ok());
+  harness.Dequeue(0);
+  ASSERT_TRUE(harness.Write({Sample(kVideoTrack, 4000, false)}).ok());
+  harness.codec->decode_queue_size = 0;
+  harness.Output(0);
+  EXPECT_EQ(harness.callbacks->Grants(), 2U);
+  harness.Output(1000);
+  ASSERT_EQ(harness.callbacks->Grants(), 3U);
+  EXPECT_EQ(harness.callbacks->LastGrant(), 1U);
+}
+
+TEST(WebCodecsDecoderTest, KeepsAtMostTwoChunksBeyondWhatTheCodecWithholds) {
+  constexpr size_t kSamples = 60;
+  constexpr std::array<size_t, 7> kWithheld = {0, 1, 2, 3, 4, 7, 15};
+  for (const size_t withheld : kWithheld) {
+    SCOPED_TRACE(withheld);
+    const Harness harness;
+    harness.Configured();
+    const SerialCodecRun run = RunSerialCodec(harness, withheld, kSamples);
+    const size_t window = std::max(kMaxChunksInFlight, withheld + 2);
+    EXPECT_EQ(run.written, kSamples);
+    EXPECT_EQ(run.max_in_flight, window);
+    EXPECT_LE(run.flushed_frames, window);
+    EXPECT_GT(harness.callbacks->LastGrant(), 0U);
+    EXPECT_TRUE(harness.decoder->EndOfStream(kFirstTicket).ok());
+  }
+}
+
+TEST(WebCodecsDecoderTest, AChunkWithoutAFrameLeavesTheWindowWithALaterFrame) {
+  const Harness harness;
+  harness.Configured();
+  ASSERT_TRUE(harness.Write(FourSamples()).ok());
+  harness.Dequeue(0);
+  ASSERT_TRUE(harness.Write({Sample(kVideoTrack, 4000, false)}).ok());
+  harness.Output(3000);
+  ASSERT_EQ(harness.callbacks->Grants(), 3U);
+  EXPECT_EQ(harness.callbacks->LastGrant(), 3U);
+}
+
+TEST(WebCodecsDecoderTest, AReorderedChunkStaysInFlightPastAnEarlierFrame) {
+  const Harness harness;
+  harness.Configured();
+  ASSERT_TRUE(harness
+                  .Write({Sample(kVideoTrack, 0, true),
+                          Sample(kVideoTrack, 3000, false),
+                          Sample(kVideoTrack, 1000, false),
+                          Sample(kVideoTrack, 2000, false)})
+                  .ok());
+  harness.Dequeue(1);
+  harness.Output(0);
+  harness.Output(1000);
+  ASSERT_EQ(harness.callbacks->Grants(), 2U);
+  EXPECT_EQ(harness.callbacks->LastGrant(), 1U);
+  ASSERT_TRUE(harness.Write({Sample(kVideoTrack, 4000, false)}).ok());
+  EXPECT_EQ(harness.callbacks->Grants(), 3U);
+  EXPECT_EQ(harness.callbacks->LastGrant(), 1U);
+}
+
+TEST(WebCodecsDecoderTest, ASeekEmptiesTheWindow) {
+  Harness harness;
+  harness.Configured();
+  ASSERT_TRUE(harness.Write(FourSamples()).ok());
+  const size_t grants = harness.callbacks->Grants();
+  ASSERT_TRUE(harness.decoder->Flush(2).ok());
+  harness.Configured();
+  ASSERT_EQ(harness.callbacks->Grants(), grants + 1);
+  EXPECT_EQ(harness.callbacks->LastGrant(), kMaxChunksInFlight);
+}
+
+TEST(WebCodecsDecoderTest, AudioGrantsFollowTheDecodeQueueAlone) {
+  const Harness harness(AudioStream());
+  harness.Configured();
+  ASSERT_TRUE(harness
+                  .Write({Sample(kAudioTrack, 0, true),
+                          Sample(kAudioTrack, 21333, true),
+                          Sample(kAudioTrack, 42667, true),
+                          Sample(kAudioTrack, 64000, true)})
                   .ok());
   EXPECT_EQ(harness.callbacks->Grants(), 1U);
   harness.Dequeue(3);
   ASSERT_EQ(harness.callbacks->Grants(), 2U);
   EXPECT_EQ(harness.callbacks->LastGrant(), 1U);
-  harness.Dequeue(1);
-  EXPECT_EQ(harness.callbacks->Grants(), 2U);
-  ASSERT_TRUE(harness.Write({Sample(kVideoTrack, 4000, false)}).ok());
-  EXPECT_EQ(harness.callbacks->Grants(), 3U);
-  EXPECT_EQ(harness.callbacks->LastGrant(), 2U);
 }
 
 TEST(WebCodecsDecoderTest, DoesNotGrantAgainWhileAGrantIsOutstanding) {

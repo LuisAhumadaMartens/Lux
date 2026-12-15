@@ -35,3 +35,11 @@ lux_target_options(hls_parser_benchmark)
 add_test(NAME hls_parser_benchmark
   COMMAND hls_parser_benchmark --benchmark_min_time=0.01s)
 set_tests_properties(hls_parser_benchmark PROPERTIES LABELS benchmark)
+
+add_executable(dash_mpd_parser_benchmark dash_mpd_parser_benchmark.cc)
+target_link_libraries(dash_mpd_parser_benchmark PRIVATE
+  umbra::manifest benchmark::benchmark_main)
+lux_target_options(dash_mpd_parser_benchmark)
+add_test(NAME dash_mpd_parser_benchmark
+  COMMAND dash_mpd_parser_benchmark --benchmark_min_time=0.01s)
+set_tests_properties(dash_mpd_parser_benchmark PROPERTIES LABELS benchmark)

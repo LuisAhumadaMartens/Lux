@@ -117,5 +117,34 @@ class ArchiveClosureTest(unittest.TestCase):
             build_xcframework.archive_closure(self.build_dir)
 
 
+class SwiftUiPackageTest(unittest.TestCase):
+    source = pathlib.Path(__file__).resolve().parents[2]
+
+    def test_generated_sources_for_the_swiftui_target_exist(self):
+        for name in build_xcframework.GENERATED_SWIFT:
+            self.assertTrue((self.source / "antumbra/generated" / name).is_file(), name)
+
+    def test_package_declares_the_swiftui_product_and_target(self):
+        package = (self.source / "tools/apple/swiftpm-consumer/Package.swift").read_text(encoding="utf-8")
+        self.assertIn('.library(name: "LuxPlayerUI", targets: ["LuxPlayerUI"])', package)
+        self.assertIn('.target(name: "LuxPlayerUI"', package)
+        sources = self.source / "tools/apple/swiftpm-consumer/Sources/LuxPlayerUI"
+        self.assertTrue(any(sources.glob("*.swift")))
+
+    def test_swiftui_sources_carry_no_comments(self):
+        sources = self.source / "tools/apple/swiftpm-consumer/Sources/LuxPlayerUI"
+        for path in sources.glob("*.swift"):
+            for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+                self.assertNotIn("//", line.replace("://", ""), f"{path.name}:{number}")
+
+    def test_apple_slices_build_the_headless_ui(self):
+        presets = json.loads((self.source / "CMakePresets.json").read_text(encoding="utf-8"))
+        configure = {entry["name"]: entry for entry in presets["configurePresets"]}
+        self.assertIs(configure["apple-xcframework"]["cacheVariables"]["LUX_BUILD_UI"], True)
+        for name, entry in configure.items():
+            if name.startswith("apple-") and "LUX_BUILD_UI" in entry.get("cacheVariables", {}):
+                self.assertIs(entry["cacheVariables"]["LUX_BUILD_UI"], True, name)
+
+
 if __name__ == "__main__":
     unittest.main()

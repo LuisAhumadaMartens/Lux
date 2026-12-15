@@ -208,7 +208,7 @@ jobs:
           fi
           mkdir -p "$GITHUB_WORKSPACE/build/apple/results"
           cd build/apple/swiftpm-consumer
-          xcodebuild test -scheme LuxConsumer -destination "platform=${{ matrix.platform }},id=$udid" \
+          xcodebuild test -scheme LuxConsumer-Package -destination "platform=${{ matrix.platform }},id=$udid" \
             -resultBundlePath "$GITHUB_WORKSPACE/build/apple/results/Tests.xcresult" \
             -derivedDataPath "$GITHUB_WORKSPACE/build/apple/DerivedData" \
             -test-timeouts-enabled YES -default-test-execution-time-allowance 120 \

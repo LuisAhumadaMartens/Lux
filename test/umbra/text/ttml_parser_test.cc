@@ -1132,6 +1132,173 @@ TEST(TtmlParserTest, AppliesOnlyTheRegionsInlineExtent) {
   }
 }
 
+player::TextCue PaddedCue(const std::string& root_attributes,
+                          const std::string& region_attributes) {
+  const auto parsed = ParseTtml(
+      "<tt " + root_attributes + "><head><layout><region xml:id='r' " +
+      region_attributes +
+      "/></layout></head><body><div><p dur='1s' region='r'>text</p></div>"
+      "</body></tt>");
+  EXPECT_TRUE(parsed.ok()) << parsed.status();
+  EXPECT_EQ(parsed->text_cues.size(), 1U);
+  return parsed->text_cues.empty() ? player::TextCue{}
+                                   : parsed->text_cues.front();
+}
+
+TEST(TtmlParserTest, InsetsTheCueByPixelPaddingInTheRegion) {
+  const auto cue = PaddedCue("tts:extent='400px 200px'",
+                             "tts:origin='10% 20%' tts:extent='50% 50%' "
+                             "tts:padding='20px 40px'");
+  EXPECT_DOUBLE_EQ(cue.position, 20);
+  EXPECT_DOUBLE_EQ(cue.line, 30);
+  EXPECT_DOUBLE_EQ(cue.size, 30);
+  EXPECT_EQ(cue.line_alignment, "start");
+  EXPECT_EQ(cue.position_alignment, "line-left");
+  EXPECT_FALSE(cue.snap_to_lines);
+}
+
+TEST(TtmlParserTest, InsetsTheCueByCellPaddingAtTheCellResolution) {
+  const auto cue = PaddedCue("ttp:cellResolution='20 10'",
+                             "tts:origin='0% 0%' tts:padding='1c 2c'");
+  EXPECT_DOUBLE_EQ(cue.line, 10);
+  EXPECT_DOUBLE_EQ(cue.position, 10);
+  EXPECT_DOUBLE_EQ(cue.size, 80);
+}
+
+TEST(TtmlParserTest, InsetsTheCueByPercentagesOfTheRegionExtent) {
+  const auto cue = PaddedCue(
+      "", "tts:origin='10% 10%' tts:extent='50% 40%' tts:padding='10% 20%'");
+  EXPECT_DOUBLE_EQ(cue.line, 14);
+  EXPECT_DOUBLE_EQ(cue.position, 20);
+  EXPECT_DOUBLE_EQ(cue.size, 30);
+}
+
+TEST(TtmlParserTest, ScalesEmPaddingByTheRegionFontSizeAndAspectRatio) {
+  const auto cue =
+      PaddedCue("tts:extent='400px 200px' ttp:cellResolution='40 20'",
+                "tts:origin='0% 0%' tts:fontSize='2c' tts:padding='1em'");
+  EXPECT_DOUBLE_EQ(cue.line, 10);
+  EXPECT_DOUBLE_EQ(cue.position, 5);
+  EXPECT_DOUBLE_EQ(cue.size, 90);
+}
+
+TEST(TtmlParserTest, MapsPaddingEdgesThroughTheInlineDirection) {
+  const auto left_to_right =
+      PaddedCue("", "tts:origin='0% 0%' tts:padding='1% 2% 3% 4%'");
+  EXPECT_DOUBLE_EQ(left_to_right.line, 1);
+  EXPECT_DOUBLE_EQ(left_to_right.position, 4);
+  EXPECT_DOUBLE_EQ(left_to_right.size, 94);
+  const auto right_to_left = PaddedCue(
+      "",
+      "tts:origin='0% 0%' tts:writingMode='rltb' tts:padding='1% 2% 3% 4%'");
+  EXPECT_DOUBLE_EQ(right_to_left.line, 1);
+  EXPECT_DOUBLE_EQ(right_to_left.position, 2);
+  EXPECT_DOUBLE_EQ(right_to_left.size, 94);
+}
+
+TEST(TtmlParserTest, ExpandsOneTwoAndThreeValuePadding) {
+  const auto one = PaddedCue("", "tts:origin='0% 0%' tts:padding='5%'");
+  EXPECT_DOUBLE_EQ(one.position, 5);
+  EXPECT_DOUBLE_EQ(one.size, 90);
+  const auto two = PaddedCue("", "tts:origin='0% 0%' tts:padding='1% 6%'");
+  EXPECT_DOUBLE_EQ(two.line, 1);
+  EXPECT_DOUBLE_EQ(two.position, 6);
+  EXPECT_DOUBLE_EQ(two.size, 88);
+  const auto three = PaddedCue("", "tts:origin='0% 0%' tts:padding='1% 6% 2%'");
+  EXPECT_DOUBLE_EQ(three.position, 6);
+  EXPECT_DOUBLE_EQ(three.size, 88);
+}
+
+TEST(TtmlParserTest, KeepsPaddingInsideTheDisplayAlignedBlock) {
+  const std::string region =
+      "tts:origin='0% 50%' tts:extent='100% 50%' tts:padding='10%' ";
+  const auto after = PaddedCue("", region + "tts:displayAlign='after'");
+  EXPECT_EQ(after.line_alignment, "end");
+  EXPECT_DOUBLE_EQ(after.line, 95);
+  EXPECT_DOUBLE_EQ(after.position, 10);
+  const auto middle = PaddedCue("", region + "tts:displayAlign='center'");
+  EXPECT_EQ(middle.line_alignment, "center");
+  EXPECT_DOUBLE_EQ(middle.line, 75);
+}
+
+TEST(TtmlParserTest, IgnoresPaddingItCannotResolve) {
+  for (const char* region : {
+           "tts:origin='5% 5%' tts:padding='1% 2% 3% 4% 5%'",
+           "tts:origin='5% 5%' tts:padding='wide'",
+           "tts:origin='5% 5%' tts:padding='-1%'",
+           "tts:origin='5% 5%' tts:padding='10px'",
+           "tts:origin='5% 5%' tts:padding='1em'",
+           "tts:origin='5% 5%' tts:padding='0% 0px'",
+           "tts:origin='5% 5%' tts:padding='1%' tts:writingMode='tbrl'",
+       }) {
+    const auto cue = PaddedCue("", region);
+    EXPECT_DOUBLE_EQ(cue.position, 5) << region;
+    EXPECT_DOUBLE_EQ(cue.line, 5) << region;
+    EXPECT_DOUBLE_EQ(cue.size, 100) << region;
+    EXPECT_EQ(cue.position_alignment, "line-left") << region;
+  }
+}
+
+TEST(TtmlParserTest, ClampsPaddingThatLeavesNoContentBox) {
+  const auto cue = PaddedCue(
+      "", "tts:origin='0% 0%' tts:padding='60%' tts:extent='100% 50%'");
+  EXPECT_DOUBLE_EQ(cue.size, 0);
+  EXPECT_DOUBLE_EQ(cue.position, 60);
+  EXPECT_DOUBLE_EQ(cue.line, 30);
+}
+
+TEST(TtmlParserTest, AnchorsTheBlockToTheRegionsDisplayAlign) {
+  const auto parsed = ParseTtml(
+      "<tt tts:extent='400px 200px'><head><styling>"
+      "<style xml:id='after' tts:displayAlign='after'/></styling><layout>"
+      "<region xml:id='before' tts:origin='10% 20%' tts:extent='80% 50%'/>"
+      "<region xml:id='middle' tts:origin='10% 20%' tts:extent='80% 50%' "
+      "tts:displayAlign='center'/>"
+      "<region xml:id='bottom' style='after' tts:origin='100px 40px' "
+      "tts:extent='50% 25%'/>"
+      "<region xml:id='bare' tts:displayAlign='after'/>"
+      "<region xml:id='deep' tts:origin='0% 80%' tts:extent='100% 100%' "
+      "tts:displayAlign='after'/>"
+      "<region xml:id='upright' tts:origin='10% 10%' tts:extent='20% 80%' "
+      "tts:writingMode='tbrl' tts:displayAlign='after'/>"
+      "</layout></head><body><div>"
+      "<p dur='1s' region='before'>before</p>"
+      "<p dur='1s' region='middle'>middle</p>"
+      "<p dur='1s' region='bottom'>bottom</p>"
+      "<p dur='1s' region='bare'>bare</p>"
+      "<p dur='1s' region='deep'>deep</p>"
+      "<p dur='1s' region='upright'>upright</p>"
+      "<p dur='1s' region='middle' tts:displayAlign='after'>content</p>"
+      "<p dur='1s' region='bottom' tts:origin='0% 0%'>moved</p>"
+      "</div></body></tt>");
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_EQ(parsed->text_cues.size(), 8U);
+  const auto& cues = parsed->text_cues;
+  EXPECT_EQ(cues[0].line_alignment, "start");
+  EXPECT_DOUBLE_EQ(cues[0].line, 20);
+  EXPECT_EQ(cues[1].line_alignment, "center");
+  EXPECT_DOUBLE_EQ(cues[1].line, 45);
+  EXPECT_DOUBLE_EQ(cues[1].position, 10);
+  EXPECT_FALSE(cues[1].snap_to_lines);
+  EXPECT_EQ(cues[2].line_alignment, "end");
+  EXPECT_DOUBLE_EQ(cues[2].line, 45);
+  EXPECT_DOUBLE_EQ(cues[2].position, 25);
+  EXPECT_EQ(cues[3].line_alignment, "end");
+  EXPECT_DOUBLE_EQ(cues[3].line, 100);
+  EXPECT_DOUBLE_EQ(cues[3].position, 0);
+  EXPECT_FALSE(cues[3].snap_to_lines);
+  EXPECT_EQ(cues[4].line_alignment, "end");
+  EXPECT_DOUBLE_EQ(cues[4].line, 100);
+  EXPECT_TRUE(cues[5].vertical);
+  EXPECT_EQ(cues[5].line_alignment, "start");
+  EXPECT_DOUBLE_EQ(cues[5].line, 10);
+  EXPECT_EQ(cues[6].line_alignment, "center");
+  EXPECT_DOUBLE_EQ(cues[6].line, 45);
+  EXPECT_EQ(cues[7].line_alignment, "end");
+  EXPECT_DOUBLE_EQ(cues[7].line, 25);
+  EXPECT_DOUBLE_EQ(cues[7].position, 0);
+}
+
 TEST(TtmlParserTest, RequiresPositivePixelExtentForPixelOrigins) {
   for (const std::string_view extent :
        {"auto", "400px 0px", "-400px 200px", "400px 100%", "400px 200px 1px"}) {

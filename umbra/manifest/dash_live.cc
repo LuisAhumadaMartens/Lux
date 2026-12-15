@@ -803,6 +803,32 @@ absl::StatusOr<penumbra::MediaTime> DashLiveStartPosition(
   return std::clamp(position, window->start, window->available_end);
 }
 
+std::optional<penumbra::MediaTime> DashResyncPoint(
+    const DashTrackExtension& extension, penumbra::MediaTime segment_start,
+    penumbra::MediaTime position) {
+  if (!segment_start.is_finite() || !position.is_finite() ||
+      position <= segment_start) {
+    return std::nullopt;
+  }
+  const std::int64_t elapsed_us =
+      position.InMicroseconds() - segment_start.InMicroseconds();
+  std::optional<std::int64_t> best_us;
+  for (const DashResync& resync : extension.resyncs) {
+    const std::int64_t interval_us = resync.interval.InMicroseconds();
+    if ((resync.sap_type != 1 && resync.sap_type != 2) || interval_us <= 0) {
+      continue;
+    }
+    const std::int64_t offset_us = elapsed_us / interval_us * interval_us;
+    if (offset_us > 0 && (!best_us.has_value() || offset_us > *best_us)) {
+      best_us = offset_us;
+    }
+  }
+  if (!best_us.has_value()) {
+    return std::nullopt;
+  }
+  return segment_start + penumbra::TimeDelta::FromMicroseconds(*best_us);
+}
+
 DashRefreshPlan PlanDashRefresh(const Presentation& presentation,
                                 std::string_view manifest_url) {
   DashRefreshPlan plan;

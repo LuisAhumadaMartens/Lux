@@ -45,3 +45,16 @@ gtest_discover_tests(umbra_demux_unittests
   TEST_PREFIX "umbra_demux_unittests."
   DISCOVERY_TIMEOUT 60
   PROPERTIES TIMEOUT 300)
+
+add_executable(demux_benchmark
+  demux_benchmark.cc
+  mp4_builder.cc
+  ts_builder.cc
+  test_support.cc)
+target_link_libraries(demux_benchmark PRIVATE
+  umbra::demux penumbra::protocol benchmark::benchmark_main)
+lux_target_options(demux_benchmark)
+lux_disable_exceptions(demux_benchmark)
+add_test(NAME demux_benchmark
+  COMMAND demux_benchmark --benchmark_min_time=0.01s)
+set_tests_properties(demux_benchmark PROPERTIES LABELS benchmark)

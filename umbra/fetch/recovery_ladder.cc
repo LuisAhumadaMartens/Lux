@@ -254,6 +254,11 @@ bool RecoveryLadder::SupportsStreamingMedia(
   return deps_.downstream->SupportsStreamingMedia(kind, track);
 }
 
+bool RecoveryLadder::SupportsPartialSegments(
+    StreamKind kind, const manifest::TrackId& track) const {
+  return deps_.downstream->SupportsPartialSegments(kind, track);
+}
+
 void RecoveryLadder::OnMediaChunk(const MediaSegmentChunkData& data) {
   deps_.downstream->OnMediaChunk(data);
 }

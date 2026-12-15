@@ -2036,10 +2036,10 @@ test("a stamped clip played on the WebCodecs path through two seeks leaves a log
       await new Promise((resolve) => setTimeout(resolve, 100));
       const lines = globalThis.recorder.lines();
       globalThis.recorder.stop();
-      return { lines, open };
+      return { lines, open, openMaximum: globalThis.openFramesMaximum };
     }, untilInPage);
     assert.deepEqual(failures, []);
-    assert.ok(run.open.every(({ open }) => open <= openFrameBound), JSON.stringify(run.open));
+    assert.ok(run.openMaximum <= openFrameBound, JSON.stringify({ maximum: run.openMaximum, phases: run.open }));
     const output = await judgeEvidence(run.lines, {
       schema: 1,
       require: ["C0", "C3", "C4", "C5", "C12"],
@@ -2102,14 +2102,14 @@ test("a lost and restored WebGL context resumes drawing on the WebCodecs path wi
         events, lostAt, drawnAtLoss, drawnWhileLost, drawnAtRestore, drawnAfter: globalThis.drawnFrames,
         endedTime: player.currentTime, error: player.error?.message ?? null,
         marker: globalThis.marker, errors: globalThis.fixture.errors,
-        open: globalThis.openFrames(),
+        openMaximum: globalThis.openFramesMaximum,
       };
     }, untilInPage);
     assert.deepEqual(result.events, ["lost", "restored"]);
     assert.equal(result.drawnWhileLost, result.drawnAtLoss, JSON.stringify(result));
     assert.ok(result.drawnAfter >= result.drawnAtRestore + 5, JSON.stringify(result));
     assert.ok(result.endedTime > result.lostAt, JSON.stringify(result));
-    assert.ok(result.open <= openFrameBound, JSON.stringify(result));
+    assert.ok(result.openMaximum <= openFrameBound, JSON.stringify(result));
     assert.deepEqual([result.error, result.errors, result.marker], [null, [], "no reload"]);
     assert.deepEqual(failures, []);
   } finally {

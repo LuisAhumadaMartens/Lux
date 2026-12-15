@@ -137,6 +137,76 @@ TEST(ExplicitSegmentIndexTest, RejectsBrokenShapes) {
   EXPECT_FALSE(create([](auto& p) { p.init_sections[0].uri.clear(); }).ok());
 }
 
+HlsOpenSegment OpenAfter(std::int64_t sequence, std::int64_t start_s) {
+  HlsOpenSegment open;
+  open.segment.sequence_number = sequence;
+  open.segment.start = Seconds(start_s);
+  open.segment.duration = TimeDelta::FromSeconds(1);
+  HlsPart part;
+  part.uri = "part.m4s";
+  part.duration = TimeDelta::FromSeconds(1);
+  open.segment.hls_parts.push_back(part);
+  return open;
+}
+
+ExplicitSegmentIndexParameters TwoSegmentsWith(HlsOpenSegment open) {
+  ExplicitSegmentIndexParameters parameters;
+  parameters.first_sequence_number = 5;
+  for (std::int64_t i = 0; i < 2; ++i) {
+    Segment segment;
+    segment.sequence_number = 5 + i;
+    segment.start = Seconds(i * 4);
+    segment.duration = TimeDelta::FromSeconds(4);
+    segment.uri = "segment.m4s";
+    parameters.segments.push_back(segment);
+  }
+  parameters.open_segment = std::move(open);
+  return parameters;
+}
+
+TEST(ExplicitSegmentIndexTest, CarriesTheOpenSegmentOutsideTheSegmentList) {
+  const auto index =
+      ExplicitSegmentIndex::Create(TwoSegmentsWith(OpenAfter(7, 8)));
+  ASSERT_TRUE(index.ok()) << index.status();
+  EXPECT_EQ((*index)->size(), 2U);
+  EXPECT_EQ((*index)->End(), Seconds(8));
+  EXPECT_EQ(OpenSegmentEnd(**index), Seconds(9));
+  ASSERT_NE((*index)->OpenSegment(), nullptr);
+  EXPECT_FALSE((*index)->FindBySequence(7).has_value());
+  const auto without = ExplicitSegmentIndex::Create([] {
+    ExplicitSegmentIndexParameters parameters =
+        TwoSegmentsWith(OpenAfter(7, 8));
+    parameters.open_segment.reset();
+    return parameters;
+  }());
+  ASSERT_TRUE(without.ok()) << without.status();
+  EXPECT_EQ(OpenSegmentEnd(**without), Seconds(8));
+  EXPECT_FALSE((*index)->Equals(**without));
+}
+
+TEST(ExplicitSegmentIndexTest, RejectsABrokenOpenSegment) {
+  EXPECT_FALSE(
+      ExplicitSegmentIndex::Create(TwoSegmentsWith(OpenAfter(8, 8))).ok());
+  EXPECT_FALSE(
+      ExplicitSegmentIndex::Create(TwoSegmentsWith(OpenAfter(7, 7))).ok());
+  HlsOpenSegment wrong_span = OpenAfter(7, 8);
+  wrong_span.segment.duration = TimeDelta::FromSeconds(2);
+  EXPECT_FALSE(ExplicitSegmentIndex::Create(TwoSegmentsWith(wrong_span)).ok());
+  HlsOpenSegment empty_part = OpenAfter(7, 8);
+  empty_part.segment.hls_parts[0].uri.clear();
+  EXPECT_FALSE(ExplicitSegmentIndex::Create(TwoSegmentsWith(empty_part)).ok());
+  HlsOpenSegment missing_init = OpenAfter(7, 8);
+  missing_init.segment.init_index = 3;
+  EXPECT_FALSE(
+      ExplicitSegmentIndex::Create(TwoSegmentsWith(missing_init)).ok());
+  HlsOpenSegment bad_hint = OpenAfter(7, 8);
+  bad_hint.part_hint = HlsPreloadHint{.type = "PART",
+                                      .uri = "",
+                                      .byte_range_start = std::nullopt,
+                                      .byte_range_length = std::nullopt};
+  EXPECT_FALSE(ExplicitSegmentIndex::Create(TwoSegmentsWith(bad_hint)).ok());
+}
+
 TEST(ExplicitSegmentIndexTest, ErrorsUseTheManifestInvalidCatalogueEntry) {
   ExplicitSegmentIndexParameters parameters;
   parameters.segments = {MakeSegment(0, 0, 4), MakeSegment(2, 4, 4)};

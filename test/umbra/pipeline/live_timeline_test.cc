@@ -109,6 +109,24 @@ TEST(LiveTimelineTest, LowLatencyHlsTargetsThePartHoldBack) {
   EXPECT_EQ(timeline->target_latency, TimeDelta::FromMilliseconds(1500));
 }
 
+TEST(LiveTimelineTest, LowLatencyHlsCountsListedPartsInTheEdge) {
+  manifest::Presentation presentation = LowLatencyHls();
+  ASSERT_TRUE(presentation.live.has_value());
+  const MediaTime complete_end = presentation.live->window_end;
+  ASSERT_TRUE(presentation.live->partial_window_end.has_value());
+  const MediaTime partial_end = *presentation.live->partial_window_end;
+  EXPECT_GT(partial_end, complete_end);
+  const std::optional<LiveTimeline> timeline =
+      HlsLiveTimeline(presentation, Defaults());
+  ASSERT_TRUE(timeline.has_value());
+  EXPECT_EQ(timeline->edge, partial_end);
+  presentation.hls->can_block_reload = false;
+  const std::optional<LiveTimeline> regular =
+      HlsLiveTimeline(presentation, Defaults());
+  ASSERT_TRUE(regular.has_value());
+  EXPECT_EQ(regular->edge, complete_end);
+}
+
 TEST(LiveTimelineTest, DisablingLowLatencyTargetsTheHoldBack) {
   const settings::Snapshot regular = SnapshotWith([](settings::Store& store) {
     EXPECT_TRUE(

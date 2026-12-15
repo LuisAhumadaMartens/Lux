@@ -167,6 +167,9 @@ void WriteParagraph(const player::TextCue& cue, const std::string& default_size,
     output << "origin " << std::fixed << std::setprecision(6) << x << ' ' << y
            << '\n';
   }
+  if (cue.line_alignment != "start") {
+    output << "block " << cue.line_alignment << '\n';
+  }
   if (cue.size != 100.0) {
     output << "inline-size " << std::fixed << std::setprecision(6) << cue.size
            << '\n';
@@ -232,15 +235,17 @@ INSTANTIATE_TEST_SUITE_P(
         "cumulative-rows-001", "cumulative-rows-002", "cumulative-words-001",
         "cumulative-words-002", "Direction001", "Direction002", "Direction003",
         "Direction004", "Direction005", "Direction006", "Display001",
-        "Display002", "Display004", "Div001", "Div002", "Div003",
-        "DocumentExample120", "DocumentExample822", "DocumentExample823",
-        "DocumentExample824", "Extent001", "Extent002", "font-style-normal-001",
-        "FontFamily001", "FontFamily002", "FontFamily003", "FontFamily004",
-        "FontFamily005", "FontFamily006", "FontFamily007", "FontFamily008",
-        "FontFamily009", "BackgroundColor001", "BackgroundColor002",
-        "BackgroundColor003", "BackgroundColor004", "BackgroundColor005",
-        "BackgroundColor006", "BackgroundColor007", "BackgroundColor008",
-        "BackgroundColor009", "BackgroundColor010",
+        "Display002", "Display004", "DisplayAlign001", "DisplayAlign002",
+        "DisplayAlign003", "DisplayAlign004", "displayalign-after-001",
+        "displayalign-before-001", "displayalign-center-001", "Div001",
+        "Div002", "Div003", "DocumentExample120", "DocumentExample822",
+        "DocumentExample823", "DocumentExample824", "Extent001", "Extent002",
+        "font-style-normal-001", "FontFamily001", "FontFamily002",
+        "FontFamily003", "FontFamily004", "FontFamily005", "FontFamily006",
+        "FontFamily007", "FontFamily008", "FontFamily009", "BackgroundColor001",
+        "BackgroundColor002", "BackgroundColor003", "BackgroundColor004",
+        "BackgroundColor005", "BackgroundColor006", "BackgroundColor007",
+        "BackgroundColor008", "BackgroundColor009", "BackgroundColor010",
         "backgroundColor-region-p-span-001",
         "backgroundColor-region-p-span-002", "backgroundcolor-rgba-001",
         "font-weight-001", "font-weight-normal-001", "FontStyle001",
@@ -249,11 +254,13 @@ INSTANTIATE_TEST_SUITE_P(
         "MediaParTiming003", "MediaSeqTiming001", "MediaSeqTiming002",
         "MediaSeqTiming003", "MediaSeqTiming004", "MediaSeqTiming005",
         "MediaSeqTiming006", "mutiple-regions-sequence-001", "Origin001",
-        "Origin002", "Paragraph001", "Paragraph003", "Paragraph004",
-        "Paragraph005", "region-run-style", "region-timing",
-        "space-preserve-001", "Span001", "Span002", "Span003", "Span004",
-        "Span005", "special-character-001", "Structure001", "Structure002",
-        "Style001", "styleInheritance-001", "Styling001",
+        "Origin002", "Padding001", "Padding002", "Padding003", "Padding004",
+        "Padding007", "padding-one-value-001", "padding-two-values-001",
+        "padding-three-values-001", "padding-four-values-001", "Paragraph001",
+        "Paragraph003", "Paragraph004", "Paragraph005", "region-run-style",
+        "region-timing", "space-preserve-001", "Span001", "Span002", "Span003",
+        "Span004", "Span005", "special-character-001", "Structure001",
+        "Structure002", "Style001", "styleInheritance-001", "Styling001",
         "text-decoration-none-001", "textalign-center-001", "textalign-end-001",
         "textalign-left-001", "textalign-right-001", "textalign-start-001",
         "TextAlign001", "TextAlign002", "TextAlign003", "TextAlign004",

@@ -65,6 +65,12 @@ class PlaylistTest(unittest.TestCase):
         self.assertNotIn("PRELOAD-HINT", text)
         self.assertEqual(text.count("#EXTINF"), 6 + 2)
 
+    def test_advertises_the_requested_part_hold_back(self):
+        with make_origin() as origin:
+            self.assertIn("PART-HOLD-BACK=1.5", origin.render_playlist())
+        with make_origin(part_hold_back_seconds=4.0) as origin:
+            self.assertIn("PART-HOLD-BACK=4.0", origin.render_playlist())
+
     def test_omits_blocking_and_skip_advertisements_on_request(self):
         with make_origin(can_block_reload=False, can_skip=False) as origin:
             _, body = fetch(origin, "/index.m3u8")
@@ -199,6 +205,36 @@ class MediaTest(unittest.TestCase):
             incomplete, _ = fetch(origin, "/seg.7.ts")
             unknown, _ = fetch(origin, "/other.ts")
         self.assertEqual((part, incomplete, unknown), (404, 404, 404))
+
+    def test_marks_a_request_for_the_hinted_part_as_early(self):
+        with make_origin() as origin:
+            origin.publish(5)
+            hinted, _ = fetch(origin, "/part.7.1.ts")
+            listed, _ = fetch(origin, "/part.7.0.ts")
+            later, _ = fetch(origin, "/part.7.2.ts")
+            early = [request.early for request in origin.requests]
+        self.assertEqual((hinted, listed, later), (404, 200, 404))
+        self.assertEqual(early, [True, False, False])
+
+    def test_holds_the_hinted_part_until_it_is_published(self):
+        with make_origin(hold_hinted_parts=True) as origin:
+            origin.publish(5)
+            blocked = Blocked(origin, "/part.7.1.ts")
+            blocked.start()
+            blocked.wait_until_blocked()
+            self.assertIsNone(blocked.result)
+            origin.publish(1)
+            blocked.join(10)
+            _, whole = fetch(origin, "/part.7.1.ts")
+        self.assertEqual(blocked.result, (200, whole))
+        self.assertTrue(origin.requests[0].early)
+
+    def test_a_held_part_is_missing_after_the_block_timeout(self):
+        with make_origin(hold_hinted_parts=True,
+                         block_timeout_seconds=0.05) as origin:
+            origin.publish(5)
+            status, _ = fetch(origin, "/part.7.1.ts")
+        self.assertEqual(status, 404)
 
     def test_history_segments_repeat_the_first_segment(self):
         with make_origin() as origin:

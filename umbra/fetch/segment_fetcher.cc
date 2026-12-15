@@ -120,6 +120,13 @@ constexpr std::array<StreamKind, kStreamKindCount> kAllKinds = {
 enum class ItemKind : uint8_t { kIndex, kKey, kInit, kMedia };
 enum class ItemState : uint8_t { kQueued, kInFlight, kDone };
 
+struct PartRef {
+  uint64_t parent = 0;
+  manifest::Segment descriptor;
+  uint64_t hint = 0;
+  std::optional<std::int64_t> open_range_from;
+};
+
 struct Item {
   ItemKind kind = ItemKind::kMedia;
   ItemState state = ItemState::kQueued;
@@ -146,6 +153,39 @@ struct Item {
   bool end_pending = false;
   uint64_t emitted_bytes = 0;
   std::vector<penumbra::SharedBytes> held_chunks;
+  std::optional<PartRef> part;
+};
+
+struct HintState {
+  uint64_t id = 0;
+  std::string uri;
+  std::int64_t start = 0;
+  std::optional<std::int64_t> length;
+  std::optional<std::int64_t> received_end;
+  bool confirmed = false;
+};
+
+struct PartCursor {
+  uint64_t parent = 0;
+  std::int64_t sequence_number = 0;
+  MediaTime parent_start;
+  size_t next_part = 0;
+  manifest::Segment descriptor;
+  std::optional<HintState> hint;
+};
+
+struct ParentDelivery {
+  uint64_t parent = 0;
+  uint64_t generation = 0;
+  manifest::TrackId track;
+  manifest::Segment descriptor;
+  uint64_t emitted_bytes = 0;
+};
+
+struct ParentView {
+  manifest::Segment segment;
+  bool open = false;
+  std::optional<manifest::HlsPreloadHint> hint;
 };
 
 struct Stream {
@@ -166,6 +206,9 @@ struct Stream {
   bool waiting = false;
   bool awaiting_decision = false;
   std::optional<StreamRestart> restart;
+  std::optional<PartCursor> cursor;
+  std::optional<ParentDelivery> parent;
+  std::optional<std::pair<std::string, std::int64_t>> refused_hint;
 };
 
 struct Request {
@@ -572,6 +615,81 @@ uint64_t EstimateBytes(const manifest::Track& track,
   return static_cast<uint64_t>(static_cast<double>(bandwidth) * seconds / 8.0);
 }
 
+std::optional<ParentView> FindParent(const manifest::SegmentIndex& index,
+                                     std::int64_t sequence_number) {
+  if (const manifest::HlsOpenSegment* open = index.OpenSegment();
+      open != nullptr && open->segment.sequence_number == sequence_number) {
+    return ParentView{
+        .segment = open->segment, .open = true, .hint = open->part_hint};
+  }
+  if (const auto position = index.FindBySequence(sequence_number)) {
+    return ParentView{
+        .segment = index.At(*position), .open = false, .hint = std::nullopt};
+  }
+  return std::nullopt;
+}
+
+MediaTime PartStart(const manifest::Segment& parent, size_t part) {
+  MediaTime start = parent.start;
+  for (size_t i = 0; i < part && i < parent.hls_parts.size(); ++i) {
+    start = start + parent.hls_parts[i].duration;
+  }
+  return start;
+}
+
+size_t LatestIndependentPart(const manifest::Segment& parent, MediaTime time) {
+  size_t chosen = 0;
+  MediaTime start = parent.start;
+  for (size_t i = 0; i < parent.hls_parts.size(); ++i) {
+    if (start > time) {
+      break;
+    }
+    if (parent.hls_parts[i].independent && !parent.hls_parts[i].gap) {
+      chosen = i;
+    }
+    start = start + parent.hls_parts[i].duration;
+  }
+  return chosen;
+}
+
+bool HintCovers(const HintState& hint, const manifest::HlsPart& part) {
+  if (hint.uri != part.uri) {
+    return false;
+  }
+  if (hint.length.has_value()) {
+    return !hint.confirmed && part.byte_range.has_value() &&
+           part.byte_range->offset == hint.start &&
+           part.byte_range->length == *hint.length;
+  }
+  if (!part.byte_range.has_value()) {
+    return !hint.confirmed && hint.start == 0;
+  }
+  if (part.byte_range->offset < hint.start ||
+      (!hint.confirmed && part.byte_range->offset != hint.start)) {
+    return false;
+  }
+  return !hint.received_end.has_value() ||
+         part.byte_range->offset + part.byte_range->length <=
+             *hint.received_end;
+}
+
+bool SameHint(const HintState& state, const manifest::HlsPreloadHint& hint) {
+  return state.uri == hint.uri &&
+         state.start == hint.byte_range_start.value_or(0) &&
+         state.length == hint.byte_range_length;
+}
+
+manifest::Segment PartUnit(const manifest::Segment& parent, MediaTime start) {
+  manifest::Segment unit;
+  unit.sequence_number = parent.sequence_number;
+  unit.start = start;
+  unit.duration = penumbra::TimeDelta::Zero();
+  unit.init_index = parent.init_index;
+  unit.key_index = parent.key_index;
+  unit.discontinuity_sequence = parent.discontinuity_sequence;
+  return unit;
+}
+
 void RecomputeFrontier(Stream& stream) {
   MediaTime frontier = stream.delivered_until;
   for (const Item& item : stream.queue) {
@@ -711,6 +829,23 @@ class SegmentFetcher::Impl : public std::enable_shared_from_this<Impl> {
   bool CheckEnd(StreamKind kind);
   bool PlanStream(StreamKind kind);
   bool PlanIndexFetch(StreamKind kind, Stream& stream);
+  enum class PartStep : uint8_t { kNone, kProgress, kWait, kBlocked, kFailed };
+  [[nodiscard]] bool PartsEnabled(StreamKind kind, const Stream& stream,
+                                  const manifest::SegmentIndex& index) const;
+  static bool BeginParent(Stream& stream, const manifest::SegmentIndex& index,
+                          uint64_t parent);
+  PartStep PlanPart(StreamKind kind, Stream& stream,
+                    const manifest::SegmentIndex& index,
+                    const LoadWindow& window, const QueueTotals& totals);
+  PartStep PlanSegment(StreamKind kind, Stream& stream,
+                       const manifest::SegmentIndex& index,
+                       const LoadWindow& window, const QueueTotals& totals);
+  bool ReconcileHint(Stream& stream, PartCursor& cursor,
+                     const ParentView& parent);
+  void WithdrawHint(Stream& stream);
+  void EndFinishedParent(StreamKind kind);
+  void EmitPartChunk(StreamKind kind, Item& item, penumbra::SharedBytes bytes);
+  bool DropFailedHint(uint64_t id, StreamKind kind);
   bool PlanMedia(StreamKind kind, Stream& stream,
                  const manifest::SegmentIndex& index);
   bool QueueSuccessorInit(Stream& stream);
@@ -768,6 +903,8 @@ class SegmentFetcher::Impl : public std::enable_shared_from_this<Impl> {
   std::array<int, 5> class_counts_{};
   abr::LinkMeter link_meter_;
   uint64_t next_request_id_ = 0;
+  uint64_t next_parent_id_ = 0;
+  uint64_t next_hint_id_ = 0;
   uint64_t generation_ = 0;
   MediaTime position_;
   bool scheduling_ = false;
@@ -882,6 +1019,7 @@ absl::Status SegmentFetcher::Impl::SelectTrack(StreamKind kind,
       }
     }
     stream.queue = std::move(kept);
+    stream.cursor.reset();
     RecomputeFrontier(stream);
   }
   stream.generation = ++generation_;
@@ -1060,6 +1198,7 @@ void SegmentFetcher::Impl::Retry(StreamKind kind) {
   stream.error = absl::OkStatus();
   stream.frontier = stream.delivered_until;
   stream.last_init_key.reset();
+  stream.cursor.reset();
   Schedule();
 }
 
@@ -1149,6 +1288,7 @@ bool SegmentFetcher::Impl::DeliverStream(StreamKind kind) {
   LUX_TRACE(kNet, "deliver_stream");
   bool delivered = false;
   for (;;) {
+    EndFinishedParent(kind);
     FlushHeldChunks(kind);
     Stream& stream = StreamOf(kind);
     if (stream.queue.empty() ||
@@ -1344,6 +1484,355 @@ bool SegmentFetcher::Impl::PlanIndexFetch(StreamKind kind, Stream& stream) {
   return true;
 }
 
+bool SegmentFetcher::Impl::PartsEnabled(
+    StreamKind kind, const Stream& stream,
+    const manifest::SegmentIndex& index) const {
+  return stream.selection.dynamic && stream.selection.track != nullptr &&
+         !std::ranges::any_of(index.KeyReferences(),
+                              [](const manifest::KeyReference& reference) {
+                                return reference.method ==
+                                       manifest::KeyMethod::kSampleAes;
+                              }) &&
+         deps_.sink->SupportsPartialSegments(kind, stream.selection.track->id);
+}
+
+bool SegmentFetcher::Impl::BeginParent(Stream& stream,
+                                       const manifest::SegmentIndex& index,
+                                       uint64_t parent) {
+  manifest::Segment chosen;
+  size_t first_part = 0;
+  std::optional<manifest::HlsPreloadHint> hint;
+  if (const auto position = LocateNext(index, stream.frontier)) {
+    chosen = index.At(*position);
+    if (chosen.End() <= stream.frontier || chosen.gap ||
+        chosen.hls_parts.empty() || stream.frontier <= chosen.start) {
+      return false;
+    }
+    first_part = LatestIndependentPart(chosen, stream.frontier);
+    if (first_part == 0) {
+      return false;
+    }
+  } else {
+    const manifest::HlsOpenSegment* open = index.OpenSegment();
+    if (open == nullptr) {
+      return false;
+    }
+    chosen = open->segment;
+    hint = open->part_hint;
+    first_part = stream.frontier > chosen.start
+                     ? LatestIndependentPart(chosen, stream.frontier)
+                     : 0;
+  }
+  PartCursor cursor;
+  cursor.parent = parent;
+  cursor.sequence_number = chosen.sequence_number;
+  cursor.parent_start = chosen.start;
+  cursor.next_part = first_part;
+  stream.frontier = PartStart(chosen, first_part);
+  cursor.descriptor = PartUnit(chosen, stream.frontier);
+  cursor.descriptor.duration = chosen.End() - stream.frontier;
+  cursor.descriptor.program_date_time = chosen.program_date_time;
+  if (first_part < chosen.hls_parts.size()) {
+    cursor.descriptor.uri = chosen.hls_parts[first_part].uri;
+  } else if (hint.has_value()) {
+    cursor.descriptor.uri = hint->uri;
+  }
+  stream.cursor = std::move(cursor);
+  return true;
+}
+
+void SegmentFetcher::Impl::WithdrawHint(Stream& stream) {
+  if (!stream.cursor.has_value()) {
+    return;
+  }
+  std::optional<HintState> taken = std::exchange(stream.cursor->hint, {});
+  if (!taken.has_value()) {
+    return;
+  }
+  const HintState hint = *std::move(taken);
+  bool emitted = true;
+  for (auto it = stream.queue.begin(); it != stream.queue.end(); ++it) {
+    if (it->kind == ItemKind::kMedia && it->part.has_value() &&
+        it->part->hint == hint.id) {
+      emitted = hint.confirmed || it->emitted_bytes > 0 ||
+                !it->held_chunks.empty() || it->state == ItemState::kDone;
+      CancelItem(*it);
+      stream.queue.erase(it);
+      break;
+    }
+  }
+  stream.refused_hint = std::make_pair(hint.uri, hint.start);
+  if (emitted) {
+    stream.cursor.reset();
+    stream.parent.reset();
+    stream.frontier = stream.delivered_until;
+  }
+}
+
+bool SegmentFetcher::Impl::ReconcileHint(Stream& stream, PartCursor& cursor,
+                                         const ParentView& parent) {
+  if (!cursor.hint.has_value()) {
+    return false;
+  }
+  HintState& hint = *cursor.hint;
+  const std::vector<manifest::HlsPart>& parts = parent.segment.hls_parts;
+  bool in_queue = false;
+  for (const Item& item : stream.queue) {
+    in_queue =
+        in_queue || (item.kind == ItemKind::kMedia && item.part.has_value() &&
+                     item.part->hint == hint.id);
+  }
+  if (cursor.next_part >= parts.size()) {
+    const bool still_hinted =
+        parent.open && parent.hint.has_value() && SameHint(hint, *parent.hint);
+    if (hint.confirmed) {
+      if (!in_queue) {
+        cursor.hint.reset();
+      }
+      return false;
+    }
+    if (still_hinted) {
+      return false;
+    }
+    WithdrawHint(stream);
+    return true;
+  }
+  const manifest::HlsPart& part = parts[cursor.next_part];
+  if (!HintCovers(hint, part)) {
+    if (hint.confirmed) {
+      cursor.hint.reset();
+    } else {
+      WithdrawHint(stream);
+    }
+    return true;
+  }
+  hint.confirmed = true;
+  ++cursor.next_part;
+  stream.frontier = stream.frontier + part.duration;
+  for (Item& item : stream.queue) {
+    if (item.kind == ItemKind::kMedia && item.part.has_value() &&
+        item.part->hint == hint.id) {
+      item.segment.duration = item.segment.duration + part.duration;
+    }
+  }
+  if (!in_queue) {
+    stream.delivered_until = std::max(stream.delivered_until, stream.frontier);
+  }
+  return true;
+}
+
+SegmentFetcher::Impl::PartStep SegmentFetcher::Impl::PlanPart(
+    StreamKind kind, Stream& stream, const manifest::SegmentIndex& index,
+    const LoadWindow& window, const QueueTotals& totals) {
+  if (!stream.cursor.has_value() &&
+      !BeginParent(stream, index, ++next_parent_id_)) {
+    return PartStep::kNone;
+  }
+  if (!stream.cursor.has_value()) {
+    return PartStep::kNone;
+  }
+  PartCursor& cursor = *stream.cursor;
+  const std::optional<ParentView> found =
+      FindParent(index, cursor.sequence_number);
+  if (!found.has_value() || found->segment.start != cursor.parent_start) {
+    stream.cursor.reset();
+    return PartStep::kProgress;
+  }
+  const ParentView& view = *found;
+  if (ReconcileHint(stream, cursor, view)) {
+    return PartStep::kProgress;
+  }
+  const std::vector<manifest::HlsPart>& parts = view.segment.hls_parts;
+  if (cursor.next_part < parts.size()) {
+    const manifest::HlsPart& part = parts[cursor.next_part];
+    if (part.gap) {
+      ++cursor.next_part;
+      stream.frontier = stream.frontier + part.duration;
+      return PartStep::kProgress;
+    }
+    if (stream.frontier >= window.prefetch_until) {
+      return PartStep::kBlocked;
+    }
+    manifest::Segment unit = PartUnit(view.segment, stream.frontier);
+    unit.duration = part.duration;
+    unit.uri = part.uri;
+    unit.byte_range = part.byte_range;
+    const uint64_t estimate = EstimateBytes(*stream.selection.track, unit);
+    if (totals.bytes > 0 && totals.bytes + estimate > window.byte_budget) {
+      return PartStep::kBlocked;
+    }
+    const absl::Status queued = QueueMedia(stream, index, unit, estimate);
+    if (!queued.ok()) {
+      Fail(kind, queued);
+      return PartStep::kFailed;
+    }
+    stream.queue.back().part = PartRef{.parent = cursor.parent,
+                                       .descriptor = cursor.descriptor,
+                                       .hint = 0,
+                                       .open_range_from = std::nullopt};
+    ++cursor.next_part;
+    return PartStep::kProgress;
+  }
+  if (!view.open) {
+    stream.frontier = view.segment.End();
+    stream.cursor.reset();
+    return PartStep::kProgress;
+  }
+  if (cursor.hint.has_value() || !config_.hls_preload_hints ||
+      !view.hint.has_value() || stream.frontier >= window.prefetch_until) {
+    return PartStep::kWait;
+  }
+  const manifest::HlsPreloadHint& hint = *view.hint;
+  const std::int64_t start = hint.byte_range_start.value_or(0);
+  if (stream.refused_hint.has_value() &&
+      stream.refused_hint->first == hint.uri &&
+      stream.refused_hint->second == start) {
+    return PartStep::kWait;
+  }
+  manifest::Segment unit = PartUnit(view.segment, stream.frontier);
+  unit.uri = hint.uri;
+  if (hint.byte_range_length.has_value()) {
+    unit.byte_range =
+        manifest::ByteRange{.offset = start, .length = *hint.byte_range_length};
+  }
+  const absl::Status queued = QueueMedia(stream, index, unit, 0);
+  if (!queued.ok()) {
+    Fail(kind, queued);
+    return PartStep::kFailed;
+  }
+  const uint64_t id = ++next_hint_id_;
+  stream.queue.back().part = PartRef{
+      .parent = cursor.parent,
+      .descriptor = cursor.descriptor,
+      .hint = id,
+      .open_range_from = !hint.byte_range_length.has_value() && start > 0
+                             ? std::optional<std::int64_t>(start)
+                             : std::nullopt};
+  cursor.hint = HintState{.id = id,
+                          .uri = hint.uri,
+                          .start = start,
+                          .length = hint.byte_range_length,
+                          .received_end = std::nullopt,
+                          .confirmed = false};
+  return PartStep::kProgress;
+}
+
+void SegmentFetcher::Impl::EndFinishedParent(StreamKind kind) {
+  Stream& stream = StreamOf(kind);
+  if (!stream.parent.has_value() ||
+      (stream.cursor.has_value() &&
+       stream.cursor->parent == stream.parent->parent)) {
+    return;
+  }
+  for (const Item& item : stream.queue) {
+    if (item.kind == ItemKind::kMedia && item.part.has_value() &&
+        item.part->parent == stream.parent->parent) {
+      return;
+    }
+  }
+  const ParentDelivery finished = *std::move(stream.parent);
+  stream.parent.reset();
+  deps_.sink->OnMediaSegmentEnd(
+      MediaSegmentEndData{.kind = kind,
+                          .track = finished.track,
+                          .generation = finished.generation,
+                          .segment = finished.descriptor});
+}
+
+void SegmentFetcher::Impl::EmitPartChunk(StreamKind kind, Item& item,
+                                         penumbra::SharedBytes bytes) {
+  if (!item.part.has_value()) {
+    return;
+  }
+  const PartRef part = *item.part;
+  const manifest::TrackId track = item.track;
+  item.emitted_bytes += bytes.size();
+  Stream& stream = StreamOf(kind);
+  const uint64_t generation = stream.generation;
+  if (stream.parent.has_value() && stream.parent->parent != part.parent) {
+    const ParentDelivery finished = *stream.parent;
+    stream.parent.reset();
+    deps_.sink->OnMediaSegmentEnd(
+        MediaSegmentEndData{.kind = kind,
+                            .track = finished.track,
+                            .generation = finished.generation,
+                            .segment = finished.descriptor});
+    if (stream.generation != generation) {
+      return;
+    }
+  }
+  if (!stream.parent.has_value()) {
+    stream.parent = ParentDelivery{.parent = part.parent,
+                                   .generation = generation,
+                                   .track = track,
+                                   .descriptor = part.descriptor,
+                                   .emitted_bytes = 0};
+  }
+  ParentDelivery& delivery = *stream.parent;
+  const uint64_t offset = std::exchange(delivery.emitted_bytes,
+                                        delivery.emitted_bytes + bytes.size());
+  deps_.sink->OnMediaChunk(
+      MediaSegmentChunkData{.kind = kind,
+                            .track = delivery.track,
+                            .generation = delivery.generation,
+                            .segment = delivery.descriptor,
+                            .offset = offset,
+                            .bytes = std::move(bytes)});
+}
+
+bool SegmentFetcher::Impl::DropFailedHint(uint64_t id, StreamKind kind) {
+  Stream& stream = StreamOf(kind);
+  Item* failed = FindItem(kind, id);
+  if (failed == nullptr || !failed->part.has_value() ||
+      failed->part->hint == 0) {
+    return false;
+  }
+  if (stream.cursor.has_value() && stream.cursor->hint.has_value() &&
+      stream.cursor->hint->id == failed->part->hint) {
+    WithdrawHint(stream);
+  } else {
+    const uint64_t hint = failed->part->hint;
+    CancelItem(*failed);
+    std::erase_if(stream.queue, [hint](const Item& item) {
+      return item.kind == ItemKind::kMedia && item.part.has_value() &&
+             item.part->hint == hint;
+    });
+  }
+  Schedule();
+  return true;
+}
+
+SegmentFetcher::Impl::PartStep SegmentFetcher::Impl::PlanSegment(
+    StreamKind kind, Stream& stream, const manifest::SegmentIndex& index,
+    const LoadWindow& window, const QueueTotals& totals) {
+  const auto position = LocateNext(index, stream.frontier);
+  if (!position.has_value()) {
+    return PartStep::kWait;
+  }
+  const manifest::Segment segment = index.At(*position);
+  if (segment.End() <= stream.frontier) {
+    return PartStep::kBlocked;
+  }
+  if (segment.start >= window.prefetch_until &&
+      (!segment.gap || stream.selection.dynamic)) {
+    return PartStep::kBlocked;
+  }
+  if (segment.gap) {
+    stream.frontier = segment.End();
+    return PartStep::kProgress;
+  }
+  const uint64_t estimate = EstimateBytes(*stream.selection.track, segment);
+  if (totals.bytes > 0 && totals.bytes + estimate > window.byte_budget) {
+    return PartStep::kBlocked;
+  }
+  const absl::Status queued = QueueMedia(stream, index, segment, estimate);
+  if (!queued.ok()) {
+    Fail(kind, queued);
+    return PartStep::kFailed;
+  }
+  return PartStep::kProgress;
+}
+
 bool SegmentFetcher::Impl::PlanMedia(StreamKind kind, Stream& stream,
                                      const manifest::SegmentIndex& index) {
   stream.waiting = false;
@@ -1354,6 +1843,10 @@ bool SegmentFetcher::Impl::PlanMedia(StreamKind kind, Stream& stream,
   }
   bool changed = false;
   const LoadWindow window = deps_.policy->WindowFor(kind);
+  const bool parts = PartsEnabled(kind, stream, index);
+  if (!parts) {
+    stream.cursor.reset();
+  }
   for (;;) {
     const QueueTotals totals = TotalsOf(stream);
     if (totals.media_items >=
@@ -1361,35 +1854,23 @@ bool SegmentFetcher::Impl::PlanMedia(StreamKind kind, Stream& stream,
                  config_.max_queued_segments_per_stream)) {
       break;
     }
-    const auto position = LocateNext(index, stream.frontier);
-    if (!position.has_value()) {
-      stream.waiting = stream.selection.dynamic;
-      changed = QueueSuccessorInit(stream) || changed;
-      break;
+    PartStep step =
+        parts ? PlanPart(kind, stream, index, window, totals) : PartStep::kNone;
+    if (step == PartStep::kNone) {
+      step = PlanSegment(kind, stream, index, window, totals);
     }
-    const manifest::Segment segment = index.At(*position);
-    if (segment.End() <= stream.frontier) {
-      break;
-    }
-    if (segment.start >= window.prefetch_until &&
-        (!segment.gap || stream.selection.dynamic)) {
-      break;
-    }
-    if (segment.gap) {
-      stream.frontier = segment.End();
+    if (step == PartStep::kProgress) {
       changed = true;
       continue;
     }
-    const uint64_t estimate = EstimateBytes(*stream.selection.track, segment);
-    if (totals.bytes > 0 && totals.bytes + estimate > window.byte_budget) {
-      break;
-    }
-    const absl::Status queued = QueueMedia(stream, index, segment, estimate);
-    if (!queued.ok()) {
-      Fail(kind, queued);
+    if (step == PartStep::kFailed) {
       return true;
     }
-    changed = true;
+    if (step == PartStep::kWait) {
+      stream.waiting = stream.selection.dynamic;
+      changed = QueueSuccessorInit(stream) || changed;
+    }
+    break;
   }
   return changed;
 }
@@ -1781,10 +2262,18 @@ absl::Status SegmentFetcher::Impl::StartItem(StreamKind kind, Item& item,
   }
   ResetStreamedState(item);
   const manifest::KeyReference* key_reference = KeyReferenceFor(kind, item);
-  tracked.stream_media = item.kind == ItemKind::kMedia &&
-                         (key_reference == nullptr ||
-                          !IsSampleEncryption(key_reference->method)) &&
-                         deps_.sink->SupportsStreamingMedia(kind, item.track);
+  tracked.stream_media =
+      item.kind == ItemKind::kMedia &&
+      (item.part.has_value() ||
+       ((key_reference == nullptr ||
+         !IsSampleEncryption(key_reference->method)) &&
+        deps_.sink->SupportsStreamingMedia(kind, item.track)));
+  if (item.part.has_value() && item.part->open_range_from.has_value()) {
+    request.range = penumbra::ByteRange{
+        .offset = static_cast<uint64_t>(*item.part->open_range_from),
+        .length = std::nullopt};
+    tracked.expect_partial = true;
+  }
   if (item.range.has_value()) {
     if (!ValidRange(*item.range)) {
       return absl::InvalidArgumentError("invalid byte range");
@@ -1913,6 +2402,9 @@ void SegmentFetcher::Impl::CancelAll(Stream& stream) {
     CancelItem(item);
   }
   stream.queue.clear();
+  stream.cursor.reset();
+  stream.parent.reset();
+  stream.refused_hint.reset();
 }
 
 void SegmentFetcher::Impl::Fail(StreamKind kind, absl::Status status) {
@@ -1936,6 +2428,9 @@ void SegmentFetcher::Impl::FailRequest(uint64_t id, absl::Status status) {
   }
   const StreamKind request_kind = found->second.kind;
   const std::string key_cache_key = found->second.key_uri;
+  if (DropFailedHint(id, request_kind)) {
+    return;
+  }
   if (Item* failed_item = FindItem(request_kind, id);
       failed_item != nullptr && failed_item->prefetch) {
     failed_item->state = ItemState::kDone;
@@ -2060,6 +2555,10 @@ void SegmentFetcher::Impl::HandleChunk(uint64_t id, penumbra::HttpChunk chunk) {
 
 void SegmentFetcher::Impl::EmitMediaChunk(StreamKind kind, Item& item,
                                           penumbra::SharedBytes bytes) {
+  if (item.part.has_value()) {
+    EmitPartChunk(kind, item, std::move(bytes));
+    return;
+  }
   const uint64_t offset =
       std::exchange(item.emitted_bytes, item.emitted_bytes + bytes.size());
   deps_.sink->OnMediaChunk(
@@ -2110,7 +2609,9 @@ void SegmentFetcher::Impl::FinishHeldSegment(StreamKind kind, Item& item) {
     EmitMediaChunk(kind, item, std::move(bytes));
   }
   item.held_chunks.clear();
-  EndStreamedSegment(kind, item);
+  if (!item.part.has_value()) {
+    EndStreamedSegment(kind, item);
+  }
 }
 
 void SegmentFetcher::Impl::EndStreamedSegment(StreamKind kind,
@@ -2348,10 +2849,17 @@ void SegmentFetcher::Impl::HandleComplete(
   if (request.stream_media) {
     item->streamed = true;
     FlushHeldChunks(kind);
-    if (item->held_chunks.empty() && &StreamOf(kind).queue.front() == item) {
-      EndStreamedSegment(kind, *item);
-    } else {
+    if (!item->held_chunks.empty() || &StreamOf(kind).queue.front() != item) {
       item->end_pending = true;
+    } else if (!item->part.has_value()) {
+      EndStreamedSegment(kind, *item);
+    }
+    Stream& owner = StreamOf(kind);
+    if (item->part.has_value() && item->part->hint != 0 &&
+        owner.cursor.has_value() && owner.cursor->hint.has_value() &&
+        owner.cursor->hint->id == item->part->hint) {
+      owner.cursor->hint->received_end =
+          owner.cursor->hint->start + static_cast<std::int64_t>(request.bytes);
     }
   }
   item->state = ItemState::kDone;

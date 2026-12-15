@@ -21,6 +21,7 @@
 | [DRM and encrypted streams](guides/drm.md) | Play encrypted HLS and ClearKey content, choose a key system and fetch licences |
 | [Ads](guides/ads.md) | The ad models, what works today, the ad settings and the controls rules during an ad |
 | [Performance](guides/performance.md) | Measure a session, choose decoders, size memory and the web bundle, and see what is not measured yet |
+| [Versioning and migration](guides/versioning-and-migration.md) | What each surface promises, how a name is retired and what to check when you upgrade |
 | [Roadmap](roadmap.md) | Milestones M0–M11, their exit criteria and where things stand |
 | [What works today](https://github.com/LuisAhumadaMartens/lux#what-works-today) | The verified state of playback, by area |
 | [Compatibility](compatibility.md) | Target support matrix per platform |

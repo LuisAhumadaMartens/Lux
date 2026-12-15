@@ -182,7 +182,13 @@ published parts, the preload hint for the next one and, once every part is publi
   `CAN-SKIP-UNTIL`.
 - **Faults.** A `Fault` answers the nth blocking request with a chosen status, or inflates the skipped count of the
   nth delta reply so that the merge needs history the player does not hold.
-- **Request log.** Every request is recorded with its query, the status it received and its arrival time.
+- **Parts.** `part_hold_back_seconds` sets the advertised `PART-HOLD-BACK`. The default, three part durations, is
+  closer to the edge than two target durations, which a player may only use against a server that meets the
+  low-latency profile; the origin speaks HTTP/1.1 and does not. Four seconds or more lets a player fetch parts from
+  it. A request for the hinted part is answered 404 until the part is published, or held until then when
+  `hold_hinted_parts` is set.
+- **Request log.** Every request is recorded with its query, the status it received, its arrival time and whether it
+  asked for the part that was only hinted at that moment.
 
 `test/antumbra/apps/cli_ll_hls_test.py` plays the origin through `lux-cli --headless` and checks the log. The
 CTest names are `lux_cli_ll_hls_<scenario>`:
@@ -196,14 +202,23 @@ CTest names are `lux_cli_ll_hls_<scenario>`:
 | `missing-history` | A delta reply that skips unknown history causes exactly one request without directives, after which blocking requests resume. |
 | `bad-request` | A 400 reply causes exactly one request without directives. |
 | `unavailable` | A 503 reply is retried for the same part after at least the 500 ms back-off. |
+| `parts` | With a four-second part hold back and held hints, parts are fetched once each, at least one is requested while it is only hinted, none fails, and no segment is fetched whole after its parts. |
+| `failing-hints` | When the origin refuses hinted requests, playback goes on and every refused part is fetched once the playlist lists it. |
+| `no-preload-hints` | With `hls.ll.preload_hints` off, parts are still fetched but none is requested while it is only hinted. |
 
-Every scenario must end with exit status zero and fetch each live segment exactly once. The recovery cases do not
+Every scenario must end with exit status zero. The first seven play at regular latency and must fetch each live
+segment exactly once. The three part scenarios instead require that no segment is fetched whole after its parts,
+except the final one, which is fetched whole again when `EXT-X-ENDLIST` arrives
+([ADR-0062](../adr/0062-deliver-ll-hls-parts-as-chunks-of-their-parent-segment.md)). The recovery cases do not
 assert a stall length, because the stall threshold of D-13 is not defined yet. The origin itself is covered by
 `tools/conformance/test_ll_hls_origin.py`.
 
 ## Not yet covered
 
-Nothing fetches a part, or a preload hint, before its parent segment is
-complete, and the setting `hls.ll.preload_hints` is not defined yet. That
-is the rest of #222. It needs a design for how parts reach the segment fetcher,
-and a port contract field for the response protocol version.
+Parts and hinted parts are fetched as
+[ADR-0062](../adr/0062-deliver-ll-hls-parts-as-chunks-of-their-parent-segment.md) describes. Still open on #222:
+
+- `TYPE=MAP` preload hints are parsed but not requested ahead;
+- no run plays closer to the edge than two target durations, because that needs an origin that speaks HTTP/2 or
+  HTTP/3, such as mediamtx;
+- the latency reached against a real origin is not measured.
