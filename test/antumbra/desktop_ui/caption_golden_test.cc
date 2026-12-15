@@ -24,6 +24,10 @@
 #include "umbra/player/ass_parser.h"
 #include "umbra/player/text_track.h"
 #include "umbra/player/text_track_routing.h"
+#include "umbra/settings/platform.h"
+#include "umbra/settings/settings_keys.h"
+#include "umbra/settings/store.h"
+#include "umbra/text/caption_preferences.h"
 #include "umbra/text/cea_decoder.h"
 
 namespace lux::desktop_ui {
@@ -763,6 +767,37 @@ TEST_P(CaptionGoldenTest, PositionOffsetPreference) {
   penumbra::CaptionPreferences preferences;
   preferences.position_offset_percent = -20;
   StyleGolden("caption_style_position_offset", preferences);
+}
+
+penumbra::CaptionPreferences ResolvedStylePreferences(
+    umbra::settings::TextStyleSource source) {
+  umbra::settings::Store store(umbra::settings::GetRegistry(),
+                               umbra::settings::Platform::kMacos);
+  EXPECT_TRUE(store
+                  .Set(umbra::settings::Layer::kUser,
+                       umbra::settings::kTextStyleSource, source)
+                  .ok());
+  EXPECT_TRUE(store
+                  .Set(umbra::settings::Layer::kUser,
+                       umbra::settings::kTextTextColour, std::string("#40C0FF"))
+                  .ok());
+  penumbra::CaptionPreferences platform;
+  platform.font_size_scale = 1.5;
+  platform.text_color =
+      penumbra::CaptionColor{.red = 255, .green = 208, .blue = 96};
+  return umbra::text::ResolveCaptionPreferences(store.TakeSnapshot(), platform);
+}
+
+TEST_P(CaptionGoldenTest, PlatformStyleSourceFillsUnsetPreferences) {
+  StyleGolden(
+      "caption_style_source_platform",
+      ResolvedStylePreferences(umbra::settings::TextStyleSource::kPlatform));
+}
+
+TEST_P(CaptionGoldenTest, SettingsStyleSourceIgnoresPlatformPreferences) {
+  StyleGolden(
+      "caption_style_source_settings",
+      ResolvedStylePreferences(umbra::settings::TextStyleSource::kSettings));
 }
 
 TEST_P(CaptionGoldenTest, ControlsAvoidanceKeepsCaptionsAboveTheControls) {

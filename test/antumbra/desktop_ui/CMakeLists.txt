@@ -32,7 +32,8 @@ target_compile_definitions(desktop_ui_golden_test PRIVATE
   LUX_UI_FONT_COLLECTION="${PROJECT_SOURCE_DIR}/test/fuzz/caption_font_fuzzer/corpus/mixed_collection"
   LUX_UI_ACTUAL_DIR="${CMAKE_CURRENT_BINARY_DIR}/actual")
 target_link_libraries(desktop_ui_golden_test PRIVATE
-  lux::desktop_ui umbra::observability umbra::pipeline umbra::text
+  lux::desktop_ui umbra::caption_preferences umbra::observability
+  umbra::pipeline umbra::settings umbra::text
   umbra::ui_test_support lux_test::fake_port lux_test::player_fixture
   umbra_caption_conformance_fixture GTest::gtest_main ZLIB::ZLIB)
 if(APPLE)
