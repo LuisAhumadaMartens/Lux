@@ -78,6 +78,14 @@ disabled. The edge goldens enlarge the text to 2.5 times and clear the
 background so that the edge is several pixels wide and visible against the
 frame. A right-to-left cue covers direction handling.
 
+Two style-source goldens resolve preferences through `ResolveCaptionPreferences`
+with a platform text colour and size scale and an explicit user text colour.
+With `text.style_source` set to `platform`, the platform size scale applies. With
+`settings`, the platform values are ignored. Both keep the explicit colour. A
+font-family golden loads the Matroska ASS fixture with an attached font, sets
+`text.font_family`, and shows that the preference replaces the author's attached
+face with the bundled one while keeping the author's colour.
+
 Layout goldens draw one bottom-placed cue under each caption layout setting.
 With controls avoidance on and the controls visible, the cue sits above the
 control band. With avoidance off, the same cue is drawn behind the controls. A
@@ -139,7 +147,8 @@ them afterwards so CI artefacts only contain real failures.
 
 The following cases remain outside the golden corpus.
 
-- Caption font family preference: the renderer paints one font.
+- Caption font family preference beyond replacing the author's face: only
+  Inter Regular is bundled, so every family value paints the same bundled face.
 - CJK and vertical text: only Inter Regular is bundled, so a CJK image would show
   missing-glyph boxes, and the renderer lays out horizontally. Unit tests cover
   the wrapping of CJK text at character boundaries.
