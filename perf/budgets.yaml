@@ -392,7 +392,7 @@ budgets:
     status: pending
     owner: LuisAhumadaMartens
     gate: device
-    reason: StatisticsSnapshot has no seek-latency statistic; one must be added before a run can record it.
+    reason: lux-cli --stats prints average_seek_latency_ms and max_seek_latency_ms for the seeks of a scenario, but no run records them on the reference device yet.
   - id: rebuffer-ratio-desktop
     title: Stalled time as a share of playing time over the shaped-network reference run
     platform: desktop

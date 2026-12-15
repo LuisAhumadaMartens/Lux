@@ -63,7 +63,7 @@ which kind of failure it was.
 | 3 | A `--scenario` did not complete |
 | 11 to 14 | The four `MediaError` codes: aborted, network, decode and source not supported |
 
-`--stats` prints the dropped-frame count, the startup, failure and stall statistics and the `timeupdate` summary when playback ends. `--log-level` and `--trace`
+`--stats` prints the dropped-frame count, the startup, failure and stall statistics, the latency of each seek and the `timeupdate` summary when playback ends. `--log-level` and `--trace`
 turn on diagnostics; the [troubleshooting guide](troubleshooting.md) shows how to use them together with the
 evidence log.
 
