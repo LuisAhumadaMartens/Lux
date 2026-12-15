@@ -40,8 +40,8 @@ number to change and the budget file cannot drift from what CI enforces. The mic
 baseline, because the baselines come from a shared machine whose load was above ten; the dedicated device runs of D-31
 will tighten them once a quiet baseline exists.
 
-Everything else is `pending`: time to first frame of a live stream, seek latency, rebuffer ratio, dropped frames, CPU, GPU and memory on
-the desktop, the same three device metrics on Android, Google TV, iOS, tvOS and Windows, and the package sizes of the
+Everything else is `pending`: time to first frame of a live stream, seek latency, rebuffer ratio, dropped frames, CPU,
+GPU and memory on the desktop, the same three device metrics on Android, Google TV, iOS, tvOS and Windows, and the package sizes of the
 Linux install tree, the npm tarball, the AAR and the XCFramework. Each pending budget states what is missing. None of
 them has a baseline yet, and none is gated.
 
@@ -65,8 +65,9 @@ python3 tools/perf/budgets.py check --gate device --results build/release/perf-v
 
 `collect benchmarks` runs each benchmark executable with five repetitions and records the median CPU time in
 nanoseconds, so a noisy repetition does not decide the result. `collect sizes` records the size of each named file in
-the build directory. `collect first-frame` runs the release `lux-cli` (see below). `check` prints every budget whose measurement exceeds its limit and exits with 1; it exits with 2
-when a file cannot be read. A measurement that is missing fails the check unless `--allow-missing` is given.
+the build directory. `collect first-frame` runs the release `lux-cli` (see below). `check` prints every budget whose
+measurement exceeds its limit and exits with 1; it exits with 2 when a file cannot be read.
+A measurement that is missing fails the check unless `--allow-missing` is given.
 
 ### Time to first frame
 
