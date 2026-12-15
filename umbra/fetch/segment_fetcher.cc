@@ -837,8 +837,7 @@ class SegmentFetcher::Impl : public std::enable_shared_from_this<Impl> {
   bool PlanStream(StreamKind kind);
   bool PlanIndexFetch(StreamKind kind, Stream& stream);
   enum class PartStep : uint8_t { kNone, kProgress, kWait, kBlocked, kFailed };
-  [[nodiscard]] bool PartsEnabled(StreamKind kind, const Stream& stream,
-                                  const manifest::SegmentIndex& index) const;
+  [[nodiscard]] bool PartsEnabled(StreamKind kind, const Stream& stream) const;
   static bool BeginParent(Stream& stream, const manifest::SegmentIndex& index,
                           uint64_t parent);
   PartStep PlanPart(StreamKind kind, Stream& stream,
@@ -1500,14 +1499,9 @@ bool SegmentFetcher::Impl::PlanIndexFetch(StreamKind kind, Stream& stream) {
   return true;
 }
 
-bool SegmentFetcher::Impl::PartsEnabled(
-    StreamKind kind, const Stream& stream,
-    const manifest::SegmentIndex& index) const {
+bool SegmentFetcher::Impl::PartsEnabled(StreamKind kind,
+                                        const Stream& stream) const {
   return stream.selection.dynamic && stream.selection.track != nullptr &&
-         !std::ranges::any_of(index.KeyReferences(),
-                              [](const manifest::KeyReference& reference) {
-                                return IsSampleEncryption(reference.method);
-                              }) &&
          deps_.sink->SupportsPartialSegments(kind, stream.selection.track->id);
 }
 
@@ -1672,6 +1666,7 @@ SegmentFetcher::Impl::PartStep SegmentFetcher::Impl::PlanPart(
     unit.duration = part.duration;
     unit.uri = part.uri;
     unit.byte_range = part.byte_range;
+    unit.key_index = part.key_index;
     const uint64_t estimate = EstimateBytes(*stream.selection.track, unit);
     if (totals.bytes > 0 && totals.bytes + estimate > window.byte_budget) {
       return PartStep::kBlocked;
@@ -1792,7 +1787,8 @@ void SegmentFetcher::Impl::EmitPartChunk(StreamKind kind, Item& item,
                             .generation = delivery.generation,
                             .segment = delivery.descriptor,
                             .offset = offset,
-                            .bytes = std::move(bytes)});
+                            .bytes = std::move(bytes),
+                            .sample_aes = SampleAesKeyFor(kind, item)});
 }
 
 bool SegmentFetcher::Impl::DropFailedHint(uint64_t id, StreamKind kind) {
@@ -1858,7 +1854,7 @@ bool SegmentFetcher::Impl::PlanMedia(StreamKind kind, Stream& stream,
   }
   bool changed = false;
   const LoadWindow window = deps_.policy->WindowFor(kind);
-  const bool parts = PartsEnabled(kind, stream, index);
+  const bool parts = PartsEnabled(kind, stream);
   if (!parts) {
     stream.cursor.reset();
   }
@@ -2586,7 +2582,8 @@ void SegmentFetcher::Impl::EmitMediaChunk(StreamKind kind, Item& item,
                             .generation = item.emit_generation,
                             .segment = item.segment,
                             .offset = offset,
-                            .bytes = std::move(bytes)});
+                            .bytes = std::move(bytes),
+                            .sample_aes = std::nullopt});
 }
 
 void SegmentFetcher::Impl::StreamMediaChunk(StreamKind kind, Item& item,

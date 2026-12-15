@@ -387,8 +387,10 @@ listed so far and the `TYPE=PART` preload hint. It is not an entry of the index,
 describe complete segments.
 
 A loader fetches parts only for a dynamic stream whose sink returns true from `SupportsPartialSegments`. The adaptive
-source does so while an HLS presentation plays at low latency. An index with a `SAMPLE-AES` key never has its parts
-fetched, because that key travels with a whole segment; such a stream plays at regular latency. The loader then
+source does so while an HLS presentation plays at low latency. A part requires the key it was listed under
+(`HlsPart::key_index`), and a preload hint the key of the open segment, which is the key active at the end of the
+playlist. Every `MediaSegmentChunkData` of a `SAMPLE-AES` or `SAMPLE-AES-CTR` part carries that key and its IV, so a
+key that changes between two parts of one segment reaches the demuxer with the first chunk it applies to. The loader then
 keeps a part cursor, the parent's sequence number and the next part, and plans as follows:
 
 | Position of the stream | What is requested |

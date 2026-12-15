@@ -96,17 +96,16 @@ TEST(HlsLowLatencyTest, AnHttp1ServerMayStillPlayTwoTargetDurationsBack) {
             (HlsLowLatencyDecision{.low_latency = true, .reason = ""}));
 }
 
-TEST(HlsLowLatencyTest, SampleAesPlaysAtRegularLatencyWithAReason) {
+TEST(HlsLowLatencyTest, SampleAesPlaysAtLowLatency) {
   for (const std::string method : {"SAMPLE-AES", "SAMPLE-AES-CTR"}) {
     std::string text = Playlist("4", kBlocking, kPartInf, true);
     const std::size_t first_segment = text.find("#EXTINF");
     ASSERT_NE(first_segment, std::string::npos);
     text.insert(first_segment, "#EXT-X-KEY:METHOD=" + method +
                                    ",URI=\"https://cdn.test/key.bin\"\n");
-    const HlsLowLatencyDecision decision =
-        DecideHlsLowLatency(Parse(text), true);
-    EXPECT_FALSE(decision.low_latency) << method;
-    EXPECT_NE(decision.reason.find("SAMPLE-AES"), std::string::npos) << method;
+    EXPECT_EQ(DecideHlsLowLatency(Parse(text), true),
+              (HlsLowLatencyDecision{.low_latency = true, .reason = ""}))
+        << method;
   }
 }
 

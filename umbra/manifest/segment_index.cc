@@ -110,6 +110,10 @@ absl::Status CheckOpenSegment(
     if (absl::Status status = CheckByteRange(part.byte_range); !status.ok()) {
       return status;
     }
+    if (part.key_index.has_value() &&
+        *part.key_index >= parameters.key_references.size()) {
+      return InvalidManifest("a partial segment refers to a missing key");
+    }
   }
   if (total != open.duration.InMicroseconds()) {
     return InvalidManifest(
@@ -199,6 +203,12 @@ class Remapper {
       segment.key_index =
           Map(*segment.key_index, key_map_, source_->KeyReferences(),
               target_->key_references);
+    }
+    for (HlsPart& part : segment.hls_parts) {
+      if (part.key_index.has_value()) {
+        part.key_index = Map(*part.key_index, key_map_,
+                             source_->KeyReferences(), target_->key_references);
+      }
     }
     return segment;
   }
@@ -334,6 +344,14 @@ ExplicitSegmentIndex::Create(ExplicitSegmentIndexParameters parameters) {
         *segment.key_index >= parameters.key_references.size()) {
       return InvalidManifest(absl::StrCat("segment ", segment.sequence_number,
                                           " refers to a missing key"));
+    }
+    for (const HlsPart& part : segment.hls_parts) {
+      if (part.key_index.has_value() &&
+          *part.key_index >= parameters.key_references.size()) {
+        return InvalidManifest(absl::StrCat("a partial segment of segment ",
+                                            segment.sequence_number,
+                                            " refers to a missing key"));
+      }
     }
     previous = &segment;
   }

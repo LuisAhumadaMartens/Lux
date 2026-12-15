@@ -38,14 +38,6 @@ bool IndexHasProgramDateTime(const SegmentIndex& index) {
   return false;
 }
 
-bool IndexUsesSampleAes(const SegmentIndex& index) {
-  return std::ranges::any_of(
-      index.KeyReferences(), [](const KeyReference& reference) {
-        return reference.method == KeyMethod::kSampleAes ||
-               reference.method == KeyMethod::kSampleAesCtr;
-      });
-}
-
 using IndexPredicate = bool (*)(const SegmentIndex&);
 
 bool AnyIndexInSet(const SwitchingSet* set, IndexPredicate matches) {
@@ -93,11 +85,6 @@ HlsLowLatencyDecision DecideHlsLowLatency(const Presentation& presentation,
   }
   if (!enabled) {
     return Regular("hls.ll.enabled is false");
-  }
-  if (AnyIndex(presentation, IndexUsesSampleAes)) {
-    return Regular(
-        "SAMPLE-AES segments are decrypted whole and cannot arrive as partial "
-        "segments");
   }
   const std::int64_t hold_back_us = PositiveMicroseconds(live->part_hold_back);
   if (hold_back_us == 0) {

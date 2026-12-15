@@ -1648,6 +1648,7 @@ class HlsParser {
         MicrosecondsFromSeconds(*seconds));
     part.independent = IsYes(*parsed, "INDEPENDENT");
     part.gap = IsYes(*parsed, "GAP");
+    part.key_index = active_key_index_;
     const auto range = Get(*parsed, "BYTERANGE");
     if (range) {
       const std::size_t at = range->find('@');

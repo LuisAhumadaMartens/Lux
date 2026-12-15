@@ -3549,6 +3549,244 @@ TEST(AdaptiveSourceTest, HlsSampleAesFragmentedMp4FailsWithoutACipher) {
   EXPECT_TRUE(played.sink->error.has_value());
 }
 
+struct LowLatencySampleAes {
+  std::string method = "SAMPLE-AES";
+  std::string extension = ".ts";
+  int segment_seconds = 4;
+  int part_seconds = 2;
+  std::vector<std::uint8_t> init;
+  std::vector<std::uint8_t> complete;
+  std::vector<std::vector<std::uint8_t>> parts;
+  std::optional<size_t> rotate_at;
+};
+
+struct LowLatencySampleAesRun {
+  std::shared_ptr<RecordingCryptoProvider> crypto =
+      std::make_shared<RecordingCryptoProvider>();
+  std::shared_ptr<RecordingSink> sink = std::make_shared<RecordingSink>();
+  std::vector<std::string> video_pts;
+  std::vector<std::string> urls;
+};
+
+std::vector<std::uint8_t> KeyBytes(std::uint8_t value) {
+  return std::vector<std::uint8_t>(16, value);
+}
+
+LowLatencySampleAesRun PlayLowLatencySampleAes(LowLatencySampleAes hls) {
+  LowLatencySampleAesRun run;
+  base::TestTaskEnvironment environment;
+  settings::Store store(settings::GetRegistry(), settings::Platform::kLinux);
+  EXPECT_TRUE(store
+                  .Set(settings::Layer::kIntegrator,
+                       settings::kHlsLlBlockingReload, false)
+                  .ok());
+  AdaptiveSourceConfig config = MakeConfig(environment);
+  config.settings = store.TakeSnapshot();
+  const std::string uri = "https://cdn.example/live";
+  std::string playlist = absl::StrCat(
+      "#EXTM3U\n#EXT-X-VERSION:9\n#EXT-X-TARGETDURATION:", hls.segment_seconds,
+      "\n#EXT-X-MEDIA-SEQUENCE:0\n"
+      "#EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=YES,PART-HOLD-BACK=",
+      hls.part_seconds * 3, "\n#EXT-X-PART-INF:PART-TARGET=", hls.part_seconds,
+      "\n#EXT-X-PROGRAM-DATE-TIME:2026-01-01T00:00:00.000Z\n");
+  if (!hls.init.empty()) {
+    playlist.append("#EXT-X-MAP:URI=\"init.mp4\"\n");
+  }
+  absl::StrAppend(&playlist, "#EXT-X-KEY:METHOD=", hls.method,
+                  ",URI=\"a.key\"\n#EXTINF:", hls.segment_seconds,
+                  ",\nsegment0", hls.extension, "\n");
+  auto transport = std::make_shared<SegmentBodyTransport>();
+  for (size_t part = 0; part < hls.parts.size(); ++part) {
+    if (hls.rotate_at == part) {
+      absl::StrAppend(&playlist, "#EXT-X-KEY:METHOD=", hls.method,
+                      ",URI=\"b.key\"\n");
+    }
+    const std::string name = absl::StrCat("segment1.", part, hls.extension);
+    absl::StrAppend(&playlist, "#EXT-X-PART:DURATION=", hls.part_seconds,
+                    ",URI=\"", name, "\"", part == 0 ? ",INDEPENDENT=YES" : "",
+                    "\n");
+    transport->bodies["https://cdn.example/" + name] =
+        std::move(hls.parts[part]);
+  }
+  manifest::HlsParserOptions options;
+  options.base_uri = uri;
+  auto parsed = manifest::ParseHlsPlaylist(playlist, options);
+  EXPECT_TRUE(parsed.ok()) << parsed.status();
+  if (!parsed.ok()) {
+    return run;
+  }
+  config.presentation =
+      std::make_shared<const manifest::Presentation>(*std::move(parsed));
+  config.manifest_url = uri;
+  config.initial_position = penumbra::MediaTime::FromMilliseconds(100);
+  transport->bodies[uri] =
+      std::vector<std::uint8_t>(playlist.begin(), playlist.end());
+  transport->bodies["https://cdn.example/a.key"] = KeyBytes(0x5a);
+  transport->bodies["https://cdn.example/b.key"] = KeyBytes(0x6b);
+  transport->bodies["https://cdn.example/segment0" + hls.extension] =
+      std::move(hls.complete);
+  if (!hls.init.empty()) {
+    transport->bodies["https://cdn.example/init.mp4"] = std::move(hls.init);
+  }
+  config.transport = transport;
+  config.crypto = run.crypto;
+  auto runner = config.runner;
+  auto created = AdaptiveSource::Create(std::move(config));
+  EXPECT_TRUE(created.ok()) << created.status();
+  if (!created.ok()) {
+    return run;
+  }
+  auto source = std::move(*created);
+  runner->PostTask([&source, sink = run.sink] { source->Open(sink); });
+  environment.RunUntilIdle();
+  const auto pump = [&] {
+    for (int round = 0; round < 6; ++round) {
+      transport->Pump();
+      environment.RunUntilIdle();
+      runner->PostTask([&source] {
+        source->RequestSamples(1, 1, std::numeric_limits<size_t>::max());
+      });
+      environment.RunUntilIdle();
+    }
+  };
+  pump();
+  absl::StrAppend(&playlist, "#EXTINF:", hls.segment_seconds, ",\nsegment1",
+                  hls.extension, "\n");
+  transport->bodies[uri] =
+      std::vector<std::uint8_t>(playlist.begin(), playlist.end());
+  environment.FastForwardBy(absl::Seconds(hls.segment_seconds));
+  pump();
+  for (const penumbra::EncodedSample& sample : run.sink->samples) {
+    if (sample.track_id == 1U) {
+      run.video_pts.push_back(sample.pts.ToString());
+    }
+  }
+  run.urls = transport->urls;
+  runner->PostTask([&source] { source->Close(); });
+  environment.RunUntilIdle();
+  return run;
+}
+
+std::vector<std::vector<std::uint8_t>> SplitTransportStream(
+    const std::vector<std::uint8_t>& stream) {
+  const size_t half = (stream.size() / 376) * 188;
+  return {
+      std::vector<std::uint8_t>(
+          stream.begin(), stream.begin() + static_cast<std::ptrdiff_t>(half)),
+      std::vector<std::uint8_t>(
+          stream.begin() + static_cast<std::ptrdiff_t>(half), stream.end())};
+}
+
+std::vector<std::vector<std::uint8_t>> SplitFragments(
+    const std::vector<std::uint8_t>& fragments) {
+  std::vector<std::vector<std::uint8_t>> split;
+  size_t at = 0;
+  size_t begin = 0;
+  while (at + 8 <= fragments.size()) {
+    const auto size =
+        static_cast<size_t>((fragments[at] << 24) | (fragments[at + 1] << 16) |
+                            (fragments[at + 2] << 8) | fragments[at + 3]);
+    if (at > begin &&
+        std::string(fragments.begin() + static_cast<std::ptrdiff_t>(at) + 4,
+                    fragments.begin() + static_cast<std::ptrdiff_t>(at) + 8) ==
+            "moof") {
+      split.emplace_back(fragments.begin() + static_cast<std::ptrdiff_t>(begin),
+                         fragments.begin() + static_cast<std::ptrdiff_t>(at));
+      begin = at;
+    }
+    at += size;
+  }
+  split.emplace_back(fragments.begin() + static_cast<std::ptrdiff_t>(begin),
+                     fragments.end());
+  return split;
+}
+
+LowLatencySampleAes TransportStreamParts(std::optional<size_t> rotate_at) {
+  LowLatencySampleAes hls;
+  hls.complete = MarkSampleAes(ReadFixture("hls_sliding_0.ts"));
+  hls.parts =
+      SplitTransportStream(MarkSampleAes(ReadFixture("hls_sliding_1.ts")));
+  hls.rotate_at = rotate_at;
+  return hls;
+}
+
+LowLatencySampleAes FragmentedParts(const std::string& method,
+                                    const std::string& fixture,
+                                    std::optional<size_t> rotate_at) {
+  auto [init, fragments] = SplitFragmentedFixture(fixture);
+  std::vector<std::vector<std::uint8_t>> split = SplitFragments(fragments);
+  EXPECT_EQ(split.size(), 4U);
+  LowLatencySampleAes hls;
+  hls.method = method;
+  hls.extension = ".m4s";
+  hls.segment_seconds = 2;
+  hls.part_seconds = 1;
+  hls.init = std::move(init);
+  if (split.size() == 4) {
+    hls.complete = split[0];
+    hls.complete.insert(hls.complete.end(), split[1].begin(), split[1].end());
+    hls.parts = {split[2], split[3]};
+  }
+  hls.rotate_at = rotate_at;
+  return hls;
+}
+
+bool Requested(const LowLatencySampleAesRun& run, const std::string& url) {
+  return std::ranges::count(run.urls, "https://cdn.example/" + url) > 0;
+}
+
+TEST(AdaptiveSourceTest, LowLatencySampleAesTransportStreamPartsAreDecrypted) {
+  const LowLatencyHlsRun clear = RunLowLatencyHls(true);
+  const LowLatencySampleAesRun run =
+      PlayLowLatencySampleAes(TransportStreamParts(std::nullopt));
+  ASSERT_FALSE(clear.failed);
+  EXPECT_FALSE(run.sink->error.has_value());
+  EXPECT_TRUE(Requested(run, "segment1.0.ts"));
+  EXPECT_TRUE(Requested(run, "segment1.1.ts"));
+  EXPECT_FALSE(Requested(run, "segment1.ts"));
+  EXPECT_EQ(run.video_pts, clear.video_pts);
+  EXPECT_EQ(run.crypto->cipher_keys, (std::vector<std::vector<std::uint8_t>>{
+                                         KeyBytes(0x5a), KeyBytes(0x5a)}));
+  EXPECT_GT(run.crypto->cbc_blocks, 0U);
+}
+
+TEST(AdaptiveSourceTest, LowLatencySampleAesKeyRotationMidSegmentSwapsTheKey) {
+  const LowLatencySampleAesRun steady =
+      PlayLowLatencySampleAes(TransportStreamParts(std::nullopt));
+  const LowLatencySampleAesRun rotated =
+      PlayLowLatencySampleAes(TransportStreamParts(1));
+  EXPECT_FALSE(rotated.sink->error.has_value());
+  EXPECT_TRUE(Requested(rotated, "b.key"));
+  EXPECT_EQ(rotated.video_pts, steady.video_pts);
+  EXPECT_EQ(rotated.crypto->cipher_keys,
+            (std::vector<std::vector<std::uint8_t>>{
+                KeyBytes(0x5a), KeyBytes(0x5a), KeyBytes(0x6b)}));
+}
+
+TEST(AdaptiveSourceTest, LowLatencySampleAesFragmentedPartsAreDecrypted) {
+  for (const auto& [method, fixture] :
+       std::vector<std::pair<std::string, std::string>>{
+           {"SAMPLE-AES", "cbcs_video.mp4"},
+           {"SAMPLE-AES-CTR", "cenc_video.mp4"}}) {
+    const LowLatencySampleAesRun run =
+        PlayLowLatencySampleAes(FragmentedParts(method, fixture, 1));
+    EXPECT_FALSE(run.sink->error.has_value()) << method;
+    EXPECT_TRUE(Requested(run, "segment1.1.m4s")) << method;
+    EXPECT_EQ(run.sink->samples.size(), 100U) << method;
+    for (const penumbra::EncodedSample& sample : run.sink->samples) {
+      EXPECT_FALSE(sample.encryption.has_value()) << method;
+    }
+    EXPECT_EQ(run.crypto->cipher_keys,
+              (std::vector<std::vector<std::uint8_t>>{
+                  KeyBytes(0x5a), KeyBytes(0x5a), KeyBytes(0x6b)}))
+        << method;
+    EXPECT_GT(
+        method == "SAMPLE-AES" ? run.crypto->cbc_blocks : run.crypto->ctr_bytes,
+        0U)
+        << method;
+  }
+}
+
 TEST(AdaptiveSourceTest, HlsSampleAesCtrTransportStreamsAreUnsupported) {
   SampleAesHls hls;
   hls.method = "SAMPLE-AES-CTR";
