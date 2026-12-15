@@ -688,10 +688,17 @@ void PlaybackStateMachine::UpdateTimers() {
     progress_armed_ = true;
     ArmTimer(TimerKind::kProgress, absl::Milliseconds(kProgressIntervalMs));
   }
-  if (!stall_armed_ && Fetching()) {
+  if (!stall_armed_ && (Fetching() || UrlLoadIdle())) {
     stall_armed_ = true;
     ArmTimer(TimerKind::kStalled, absl::Milliseconds(kStalledAfterMs));
   }
+}
+
+bool PlaybackStateMachine::UrlLoadIdle() const {
+  return url_source_.has_value() && opened_ &&
+         network_ == NetworkState::kLoading && !fetch_complete_ &&
+         !deferred_open_ && !error_.has_value() &&
+         port_state_ != PortState::kStarved;
 }
 
 void PlaybackStateMachine::OnTimer(TimerKind kind, uint64_t epoch) {
@@ -730,6 +737,10 @@ void PlaybackStateMachine::OnTimer(TimerKind kind, uint64_t epoch) {
             Fire(MediaEventType::kStalled);
           }
         }
+      } else if (UrlLoadIdle() && !data_since_stall_check_) {
+        network_ = NetworkState::kIdle;
+        Fire(MediaEventType::kSuspend);
+        UpdateState();
       }
       data_since_stall_check_ = false;
       break;
@@ -879,6 +890,36 @@ void PlaybackStateMachine::LoadUrl(UrlSource source) {
   url_source_ = std::move(source);
   ScheduleSelection(
       [](PlaybackStateMachine& machine) { machine.SelectUrlResource(); });
+}
+
+void PlaybackStateMachine::FailLoad(base::ErrorDetail detail) {
+  assert(sequence_.CalledOnValidSequence());
+  if (shut_down_) {
+    return;
+  }
+  BeginLoad();
+  ScheduleSelection(
+      [detail = std::move(detail)](PlaybackStateMachine& machine) mutable {
+        machine.events_.SetDeliveryPaused(false);
+        machine.network_ = NetworkState::kLoading;
+        machine.Fire(MediaEventType::kLoadStart);
+        machine.FailFatal(std::move(detail));
+      });
+}
+
+absl::Status PlaybackStateMachine::SetBounds(penumbra::OutputBounds bounds) {
+  assert(sequence_.CalledOnValidSequence());
+  if (shut_down_) {
+    return absl::FailedPreconditionError("player is shut down");
+  }
+  if (bounds.width < 0 || bounds.height < 0) {
+    return absl::InvalidArgumentError("bounds extent must not be negative");
+  }
+  url_bounds_ = bounds;
+  if (url_player_ == nullptr) {
+    return absl::OkStatus();
+  }
+  return url_player_->SetBounds(bounds);
 }
 
 void PlaybackStateMachine::SetNoSourceForCurrentTask() {
@@ -1874,6 +1915,13 @@ void PlaybackStateMachine::SelectUrlResource() {
   events_.SetDeliveryPaused(false);
   network_ = NetworkState::kLoading;
   Fire(MediaEventType::kLoadStart);
+  if (url_source_.has_value()) {
+    std::vector<base::ErrorDetail> gaps = std::move(url_source_->setting_gaps);
+    url_source_->setting_gaps.clear();
+    for (base::ErrorDetail& gap : gaps) {
+      RaiseUrlGap(std::move(gap));
+    }
+  }
   if (preload_ == player::Preload::kNone && !autoplay_ && paused_) {
     deferred_open_ = true;
     network_ = NetworkState::kIdle;
@@ -1931,7 +1979,10 @@ absl::Status PlaybackStateMachine::CreateUrlPort(penumbra::MediaTime start) {
   port_may_refuse_start_ = false;
   port_start_confirmed_ = false;
   port_state_ = PortState::kNone;
-  const absl::Status status = url_player_->SetVolume(EffectiveVolume());
+  absl::Status status = url_player_->SetVolume(EffectiveVolume());
+  if (status.ok() && url_bounds_.has_value()) {
+    status = url_player_->SetBounds(*url_bounds_);
+  }
   if (!status.ok()) {
     StopPort();
   }
@@ -2060,6 +2111,11 @@ void PlaybackStateMachine::ApplyUrlDescription(
   if (!previous.has_value() || gained_coverage(*previous, current)) {
     data_since_progress_ = true;
     data_since_stall_check_ = true;
+    stalled_fired_ = false;
+    if (previous.has_value() && network_ == NetworkState::kIdle &&
+        !fetch_complete_ && !deferred_open_) {
+      network_ = NetworkState::kLoading;
+    }
   }
   const bool resized = !previous.has_value()
                            ? current.video_width > 0
@@ -2083,13 +2139,35 @@ void PlaybackStateMachine::ApplyUrlDescription(
       default_start_position_seconds_.reset();
       default_start_mode_ = SeekMode::kAccurate;
       RunSeek(start, mode);
+      CheckUrlLoadComplete();
       return;
     }
   } else if (duration_.is_finite() && position_ > duration_) {
     RunSeek(duration_);
+    CheckUrlLoadComplete();
     return;
   }
+  CheckUrlLoadComplete();
   Reevaluate();
+}
+
+void PlaybackStateMachine::CheckUrlLoadComplete() {
+  if (!url_description_.has_value() || fetch_complete_ ||
+      url_description_->live || !duration_.is_finite()) {
+    return;
+  }
+  const bool covered = std::ranges::any_of(
+      url_description_->buffered, [this](const penumbra::TimeRange& range) {
+        return range.start <= penumbra::MediaTime::Zero() &&
+               range.end >= duration_;
+      });
+  if (!covered) {
+    return;
+  }
+  fetch_complete_ = true;
+  network_ = NetworkState::kIdle;
+  Fire(MediaEventType::kProgress);
+  Fire(MediaEventType::kSuspend);
 }
 
 bool PlaybackStateMachine::BeginSeekResolution(

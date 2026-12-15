@@ -114,10 +114,13 @@ class PlaybackStateMachine {
     penumbra::UrlPlayerCapabilities capabilities;
     std::optional<penumbra::VideoCeiling> video_ceiling;
     bool allow_external_playback = false;
+    std::vector<base::ErrorDetail> setting_gaps;
   };
 
   void Load(SourceFactory resolve_source);
   void LoadUrl(UrlSource source);
+  void FailLoad(base::ErrorDetail detail);
+  absl::Status SetBounds(penumbra::OutputBounds bounds);
   [[nodiscard]] bool SelectTextTrack(std::string_view id);
   [[nodiscard]] bool SelectAudioTrack(std::string_view id);
   [[nodiscard]] bool SelectVideoTrack(std::string_view id);
@@ -257,6 +260,8 @@ class PlaybackStateMachine {
   void ApplyUrlDescription(penumbra::UrlMediaDescription next);
   absl::Status IssueUrlSeek(penumbra::MediaTime position, SeekMode mode);
   void RebuildUrlPlayer();
+  void CheckUrlLoadComplete();
+  [[nodiscard]] bool UrlLoadIdle() const;
   void RestoreUrlSelections();
   void RaiseUrlGap(base::ErrorDetail detail);
   [[nodiscard]] double UrlAdjustedRate(double desired);
@@ -405,6 +410,7 @@ class PlaybackStateMachine {
   std::optional<std::string> url_audio_choice_;
   std::optional<std::string> url_text_choice_;
   std::optional<double> url_rate_gap_;
+  std::optional<penumbra::OutputBounds> url_bounds_;
   std::shared_ptr<penumbra::CallbackDispatcher> dispatcher_;
   uint64_t port_generation_ = 0;
   uint64_t port_dropped_frames_ = 0;

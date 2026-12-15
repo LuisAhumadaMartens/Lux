@@ -116,7 +116,14 @@ independently of its position anchor. See [TTML1 text alignment](https://www.w3.
 the content ancestors and falls back to the region, and `visible` on a descendant overrides `hidden` above it. Hidden text
 is dropped from the cue after whitespace collapsing, so it neither shows nor leaves a gap that a viewer could see, but
 explicit line breaks stay. The cue model has no way to reserve the hidden text's layout space. A paragraph whose text is
-all hidden produces no cue. `tts:opacity` is not applied.
+all hidden produces no cue.
+[`tts:opacity`](https://www.w3.org/TR/ttml1/#style-attribute-opacity) applies to regions only, as in imscJS, and is
+not inherited. A value outside 0 to 1 is clamped, and one that is not a number is ignored. The parser folds the opacity
+of a paragraph's region into the alpha of every run in it: the foreground, with the document default white when no
+colour was authored, and the authored background. Line breaks are left alone and a region with no opacity changes nothing.
+Opacity on a body, division, paragraph or span has no effect. A region that animates its opacity with a `set` element
+keeps its text unfaded, because `set` animation is unsupported and a static zero would hide the text for ever. The cue
+model has no region rectangle, so the region's own background fades with nothing to fade.
 The same style precedence applies to static [`tts:display`](https://www.w3.org/TR/ttml1/#style-attribute-display).
 `display="none"` suppresses text and line breaks in bodies, divisions, paragraphs and spans. It also suppresses
 paragraphs and spans assigned to a hidden region. An explicit `auto` can override a style reference on the same element.
@@ -224,7 +231,7 @@ The native text tests compare the cue timeline with projected intermediate synch
 [imscJS 1.1.5](https://github.com/sandflow/imscJS/tree/1.1.5). Each snapshot records active paragraphs
 grouped by region ID, with their order within each region, orientation, direction, alignment, nonzero region
 origins and inline extents in root-relative percentages, line breaks, text, bold, italic, underline,
-block anchor for a non-default `displayAlign`, region padding folded into those origins and inline extents, foreground colour, composited background colour, a font size other than the document's default `1c` (as a percentage of the root height), and a font family other than the default.
+block anchor for a non-default `displayAlign`, region padding folded into those origins and inline extents, foreground colour, composited background colour (both scaled by the region opacity), a font size other than the document's default `1c` (as a percentage of the root height), and a font family other than the default.
 Both projections merge adjacent text runs with equal styling and record each change in the resulting structure.
 The projection removes spaces at the end of a line and prints times to six decimal places.
 The tests cover frame and duration timing, `par` and `seq` containment, timed spans, overlapping paragraphs, style
@@ -235,7 +242,7 @@ colour syntax and inheritance, background colours on spans, paragraphs, division
 The upstream inputs under `test/umbra/text/imsc` are
 [W3C IMSC1 vectors](https://github.com/w3c/imsc-tests/tree/b7f88fee6a181126931a254408440f38d8985224/imsc1/ttml)
 from the `backgroundColor`, `br`, `color`, `direction`, `display`, `displayAlign`, `div`, `document`, `extent`, `fontFamily`, `fontSize`, `fontStyle`, `fontWeight`, `misc`,
-`origin`, `p`, `padding`, `region`, `space`, `span`, `structure`, `styling`, `textAlign`, `textDecoration`, `timing`, `tt`,
+`opacity`, `origin`, `p`, `padding`, `region`, `space`, `span`, `structure`, `styling`, `textAlign`, `textDecoration`, `timing`, `tt`,
 `visibility` and `writingMode` directories. The adjacent W3C licence and original notices accompany the fixtures. The vectors whose
 headers carry Apache 2.0 notices keep them. The
 [repository licence](../../LICENSE) includes the full Apache 2.0 text. Lux's `font-size-body.ttml` and `font-size-cells.ttml` cover chained sizes and cell resolution, `region-run-style.ttml` covers

@@ -97,6 +97,51 @@ TEST(TtmlParserTest, KeepsAnAuthoredTransparentBackground) {
   EXPECT_EQ(parsed->text_cues[0].runs[0].background_argb, 0U);
 }
 
+TEST(TtmlParserTest, ScalesRunAlphaByTheRegionOpacity) {
+  const auto parsed = ParseTtml(
+      "<tt><head><styling><style id='dim' opacity='0.5'/></styling><layout>"
+      "<region id='half' style='dim'/><region id='clamped' opacity='3'/>"
+      "<region id='gone' opacity='-1'/><region id='bad' opacity='faint'/>"
+      "</layout></head><body><div>"
+      "<p region='half' dur='1s' color='#FF8040' backgroundColor='#0000FF'>"
+      "Tint<span color='#00FF0080' backgroundColor='transparent'>Span</span>"
+      "<br/>Plain</p>"
+      "<p region='half' dur='1s'>Default</p>"
+      "<p region='clamped' dur='1s'>Full</p>"
+      "<p region='gone' dur='1s' color='red'>None</p>"
+      "<p region='bad' dur='1s' opacity='0.1'>Ignored</p>"
+      "</div></body></tt>");
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_EQ(parsed->text_cues.size(), 5U);
+  const auto& half = parsed->text_cues[0].runs;
+  ASSERT_EQ(half.size(), 4U);
+  EXPECT_EQ(half[0].foreground_argb, 0x80FF8040U);
+  EXPECT_EQ(half[0].background_argb, 0x800000FFU);
+  EXPECT_EQ(half[1].foreground_argb, 0x4000FF00U);
+  EXPECT_EQ(half[1].background_argb, 0x800000FFU);
+  EXPECT_EQ(half[2].text, "\n");
+  EXPECT_EQ(half[2].foreground_argb, 0xFFFF8040U);
+  EXPECT_EQ(half[3].foreground_argb, 0x80FF8040U);
+  const auto& plain = parsed->text_cues[1].runs;
+  ASSERT_EQ(plain.size(), 1U);
+  EXPECT_TRUE(plain[0].has_foreground_color);
+  EXPECT_EQ(plain[0].foreground_argb, 0x80FFFFFFU);
+  EXPECT_FALSE(plain[0].has_background_color);
+  EXPECT_FALSE(parsed->text_cues[2].runs[0].has_foreground_color);
+  EXPECT_EQ(parsed->text_cues[3].runs[0].foreground_argb, 0x00FF0000U);
+  EXPECT_FALSE(parsed->text_cues[4].runs[0].has_foreground_color);
+}
+
+TEST(TtmlParserTest, IgnoresOpacityThatAnAnimationControls) {
+  const auto parsed = ParseTtml(
+      "<tt><head><layout><region id='fade' opacity='0'>"
+      "<set begin='1s' opacity='1'/></region></layout></head>"
+      "<body><div region='fade'><p dur='2s'>Visible</p></div></body></tt>");
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_EQ(parsed->text_cues.size(), 1U);
+  EXPECT_FALSE(parsed->text_cues[0].runs[0].has_foreground_color);
+}
+
 TEST(TtmlParserTest, LeavesRunsWithoutAuthoredBackgroundUnset) {
   const auto parsed = ParseTtml(
       "<tt><head><layout><region id='main' backgroundColor='red'/></layout>"

@@ -2,7 +2,7 @@
 
 > **Generated file. Do not edit.** This page is generated from `settings/schema/*.toml` by `tools/settings/generate.py`. Change the schema and run `python3 tools/settings/generate.py`; hand edits are overwritten and fail the drift check.
 
-16 settings in the `ui` namespace. See the [settings reference index](README.md).
+17 settings in the `ui` namespace. See the [settings reference index](README.md).
 
 <a id="ui.controls.auto_hide_ms"></a>
 
@@ -286,6 +286,24 @@ Delay before the buffering spinner appears. The default of 500 ms follows #97.
 | Range | `0` to `9223372036854775807` |
 | Unit | `ms` |
 | Platforms | Linux, macOS, Windows, Android, Google TV, iOS, iPadOS, tvOS, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+
+<a id="ui.tv.seek_step_ms"></a>
+
+## `ui.tv.seek_step_ms`
+
+Seek step for one left or right press on a television remote while the scrubber is focused. Holding the button repeats the step before the seek commits. Shared with the Google TV D-pad.
+
+| Field | Value |
+|-------|-------|
+| Type | `duration` |
+| Default | `10000` |
+| Range | `1000` to `60000` |
+| Unit | `ms` |
+| Platforms | Google TV, tvOS |
 | Mutability | Live |
 | Audience | Integrator |
 | Stability | Experimental |
