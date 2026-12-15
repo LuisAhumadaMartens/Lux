@@ -1,9 +1,11 @@
 #include "umbra/manifest/hls_low_latency.h"
 
+#include <cstddef>
 #include <string>
 #include <string_view>
 
 #include "gtest/gtest.h"
+#include "penumbra/interface/http_transport.h"
 #include "umbra/manifest/hls_parser.h"
 #include "umbra/manifest/presentation.h"
 
@@ -55,6 +57,57 @@ TEST(HlsLowLatencyTest, AProfileServerPlaysAtLowLatency) {
       Parse(Playlist("4", kBlocking, kPartInf, true));
   EXPECT_EQ(DecideHlsLowLatency(presentation, true),
             (HlsLowLatencyDecision{.low_latency = true, .reason = ""}));
+}
+
+TEST(HlsLowLatencyTest, AnHttp1ServerPlaysAtRegularLatencyWithAReason) {
+  Presentation presentation = Parse(Playlist("4", kBlocking, kPartInf, true));
+  ASSERT_TRUE(presentation.hls.has_value());
+  for (const penumbra::HttpProtocol protocol :
+       {penumbra::HttpProtocol::kHttp1_0, penumbra::HttpProtocol::kHttp1_1}) {
+    presentation.hls->playlist_protocol = protocol;
+    const HlsLowLatencyDecision decision =
+        DecideHlsLowLatency(presentation, true);
+    EXPECT_FALSE(decision.low_latency);
+    EXPECT_EQ(decision.reason,
+              "the server profile needs HTTP/2 or HTTP/3 to play within two "
+              "target durations of the live edge");
+  }
+}
+
+TEST(HlsLowLatencyTest, AMultiplexedOrUnreportedTransportPassesTheProfile) {
+  Presentation presentation = Parse(Playlist("4", kBlocking, kPartInf, true));
+  ASSERT_TRUE(presentation.hls.has_value());
+  for (const penumbra::HttpProtocol protocol :
+       {penumbra::HttpProtocol::kUnknown, penumbra::HttpProtocol::kHttp2,
+        penumbra::HttpProtocol::kHttp3}) {
+    presentation.hls->playlist_protocol = protocol;
+    EXPECT_EQ(DecideHlsLowLatency(presentation, true),
+              (HlsLowLatencyDecision{.low_latency = true, .reason = ""}));
+  }
+}
+
+TEST(HlsLowLatencyTest, AnHttp1ServerMayStillPlayTwoTargetDurationsBack) {
+  Presentation presentation = Parse(Playlist(
+      "1", "#EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=YES,PART-HOLD-BACK=2.0\n",
+      kPartInf, true));
+  ASSERT_TRUE(presentation.hls.has_value());
+  presentation.hls->playlist_protocol = penumbra::HttpProtocol::kHttp1_1;
+  EXPECT_EQ(DecideHlsLowLatency(presentation, true),
+            (HlsLowLatencyDecision{.low_latency = true, .reason = ""}));
+}
+
+TEST(HlsLowLatencyTest, SampleAesPlaysAtRegularLatencyWithAReason) {
+  for (const std::string method : {"SAMPLE-AES", "SAMPLE-AES-CTR"}) {
+    std::string text = Playlist("4", kBlocking, kPartInf, true);
+    const std::size_t first_segment = text.find("#EXTINF");
+    ASSERT_NE(first_segment, std::string::npos);
+    text.insert(first_segment, "#EXT-X-KEY:METHOD=" + method +
+                                   ",URI=\"https://cdn.test/key.bin\"\n");
+    const HlsLowLatencyDecision decision =
+        DecideHlsLowLatency(Parse(text), true);
+    EXPECT_FALSE(decision.low_latency) << method;
+    EXPECT_NE(decision.reason.find("SAMPLE-AES"), std::string::npos) << method;
+  }
 }
 
 TEST(HlsLowLatencyTest, DisablingTheSettingPlaysAtRegularLatencyWithAReason) {

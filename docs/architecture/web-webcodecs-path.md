@@ -96,21 +96,44 @@ VideoDecoder output ──▶ registry.add(frame) = id ──▶ DecodedVideoFra
 
 ### The bound on open frames
 
-For one video track, the open frames never exceed:
+A chunk is **in flight** from `Decode` until its frame comes out. `decodeQueueSize` cannot stand in for that count:
+the browser takes a chunk off its queue when it hands the chunk to the codec, and the codec keeps frames back. Some
+wait for reordering and some belong to its frame threads. In Chromium 159 the AV1 decoder kept three frames back on
+an 18-core machine. The frames a codec has kept back all come out together when the end of the stream flushes it
+([ADR-0063](../adr/0063-count-a-webcodecs-chunk-as-in-flight-until-its-frame-comes-out.md)).
+
+`WebCodecsDecoder` therefore keeps the presentation time of every video chunk it has submitted:
+
+- An output retires its own chunk and every chunk with an earlier presentation time. WebCodecs emits frames in
+  presentation order, so those earlier chunks produced no frame and cannot produce one later.
+- The decoder asks for samples only while fewer than 4 chunks are in flight (`kMaxChunksInFlight`), and for no more
+  than the window has room for.
+- A `dequeue` that leaves the browser's queue empty while the window is full asks for one sample. The codec has
+  taken everything and still holds a full window, so it needs input before it gives a frame. Without this rule a
+  codec that keeps four frames back would never produce one.
+- A seek empties the window, because `Reset` discards every chunk.
+
+Let `withheld` be the frames the codec keeps back while it decodes the next chunk. At most `max(4, withheld + 2)`
+chunks are then in flight: the frames kept back, the chunk being decoded and the one sample the last rule admitted.
+The reference player grants a write only while the track's staged and queued frames are below `max_units`. It
+receives a decoder's frames and requests in the order they were sent, so every frame delivered before a request is
+counted when that request is granted. For one video track, the open frames never exceed:
 
 ```text
-decoder in flight (4) + staged and queued (max_units, 6 on the web) + current frame (1) + frame on screen (1) = 12
+staged and queued when the write was granted (max_units − 1, 5 on the web)
+  + in flight after the write (max(4, withheld + 2))
+  + current frame (1) + frame on screen (1)
+  = 11 when the codec keeps back at most two frames, 12 for three, withheld + 9 beyond
 ```
 
-That holds only if the reference player releases a frame the moment it leaves its queue. Today a consumed slot of
-`FrameQueue` and the scratch list that `TakeDueFrame` selects from keep their copies until they are overwritten. The
-reference player follow-up makes release on consumption an invariant for every port and lets a port set its stream
-flow limits through `ReferencePlayerOptions`. `FrameOutput::OpenFrames` reports the count, and a browser test reads
-it after every phase of a play-seek-play run.
+The count is exact for a codec that decodes one chunk at a time. A codec that works on several chunks at once, as a
+hardware decoder may, has them counted as kept back, so `withheld` is then its depth less the chunk it took last.
+The bound relies on the reference player releasing a frame the moment it leaves the queue
+([presentation flow](presentation-flow.md)). `FrameOutput::OpenFrames` reports the count, and the browser tests
+sample it at every animation frame of each run with video against a bound of 12.
 
-A browser run that samples the count at every animation frame has seen 13 open frames on a stamped AV1 clip about half
-a second after a forward seek (issue #1414). The tests therefore read the count after each phase of that run, as above,
-and sample every frame only on the VP8 and Vorbis run.
+Audio keeps the simpler rule of 4 less `decodeQueueSize`: `AudioData` is copied into module memory and closed at
+once, so audio holds no browser object open.
 
 ### Timestamps
 
@@ -162,8 +185,8 @@ controller holds chunks while it probes. A key frame must follow `Configure` and
 |--------------------------|-------------|-----------------------------------|
 | creation | `Configure` with the codec string, `description` from the stream's codec configuration and `hardwareAcceleration` from the candidate | `NeedsData` once the probe succeeds |
 | `WriteSamples` | `Decode` for each sample | none |
-| driver `OnDequeue` | none | `NeedsData` for `4 − decodeQueueSize` samples, when positive and no grant is outstanding |
-| driver output | none | `DecodedVideoFrame` or `DecodedAudioBuffer` |
+| driver `OnDequeue` | none | `NeedsData` for the room in the window of 4 chunks in flight, or for one sample when the window is full and the queue is empty (see [the bound on open frames](#the-bound-on-open-frames)); only when no grant is outstanding |
+| driver output | none | `DecodedVideoFrame` or `DecodedAudioBuffer`; after a video frame, `NeedsData` for the room it made |
 | `EndOfStream` | `Flush` once the current configuration is ready | `StateChanged{kEndOfStream, track}` after `OnFlushed` |
 | `Flush` (a seek) | `Reset`, then `Configure` with the same configuration | `NeedsData` once configured |
 | `Stop` | `Close` | none |
@@ -407,7 +430,7 @@ playback, muted or not, does not move the clock by more than the resynchronisati
 |-----------|------|
 | `SelectOutputPath` applies the hard rules before the preference and never mixes paths | `OutputPathTest` (this design) |
 | A frame is closed exactly once, by its last reference | `WebCodecsDecoderTest` with the fake `FrameOutput`; `web/webcodecs_decoder.test.mjs` |
-| Open frames of a track stay within the bound | `ReferencePlayerTest` with a counting fake decoder; the browser frame-count tests of `player-element-engine.browser.test.mjs`, which read the count after each phase of the stamped run and at every animation frame of the VP8 and Vorbis run |
+| Open frames of a track stay within the bound | `ReferencePlayerTest` with a counting fake decoder; `WebCodecsDecoderTest` with a codec that keeps 0 to 15 frames back; the browser frame-count tests of `player-element-engine.browser.test.mjs`, which sample the count at every animation frame of the VP8 and Vorbis run, the stamped AV1 run through two seeks and the context-loss run |
 | Outputs of an old configuration never reach C++ | `web/webcodecs_decoder.test.mjs` |
 | A seek discards every queued chunk and output, and the next output follows a key frame | `WebCodecsDecoderTest` |
 | The clock follows the audio heard, within the D-02 threshold | the evidence play-through test on the WebCodecs path (video only for now: the stamped clip has no audio, and the VP8 and Vorbis and MP3 runs end at the media duration) |

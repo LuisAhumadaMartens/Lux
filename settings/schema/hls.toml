@@ -110,3 +110,15 @@ stability = "experimental"
 apply = "next_load"
 since = "0.1.0"
 description = "Starts a newly selected live media playlist with a blocking reload built from the EXT-X-RENDITION-REPORT of a playlist already polled, so a low-latency rendition switch needs no tune-in request. Needs hls.ll.blocking_reload and a server that advertises CAN-BLOCK-RELOAD. The default is true."
+
+[[settings]]
+key = "hls.ll.preload_hints"
+type = "boolean"
+default = true
+unit = ""
+platforms = ["linux", "macos", "windows", "android", "google_tv", "ios", "ipados", "tvos", "web"]
+audience = "integrator"
+stability = "experimental"
+apply = "next_load"
+since = "0.1.0"
+description = "Requests the partial segment named by EXT-X-PRELOAD-HINT before the playlist lists it, so its bytes arrive as the server produces them. When false, the player requests a partial segment only after a playlist lists it. Applies only while a low-latency HLS playlist plays at low latency. The default is true."

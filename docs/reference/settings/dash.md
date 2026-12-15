@@ -2,7 +2,7 @@
 
 > **Generated file. Do not edit.** This page is generated from `settings/schema/*.toml` by `tools/settings/generate.py`. Change the schema and run `python3 tools/settings/generate.py`; hand edits are overwritten and fail the drift check.
 
-6 settings in the `dash` namespace. See the [settings reference index](README.md).
+7 settings in the `dash` namespace. See the [settings reference index](README.md).
 
 <a id="dash.live.default_utc_timing_url"></a>
 
@@ -59,6 +59,22 @@ Whether a DASH media segment is demuxed as its response body arrives, one chunk 
 ## `dash.ll.enabled`
 
 Whether a DASH presentation plays with low latency. When false, the parser ignores availabilityTimeOffset, availabilityTimeComplete and every ServiceDescription, so segments are requested once complete, are never demuxed chunk by chunk and the latency target comes from suggestedPresentationDelay and the live.* settings.
+
+| Field | Value |
+|-------|-------|
+| Type | `boolean` |
+| Default | `true` |
+| Platforms | Linux, macOS, Windows, Android, Google TV, iOS, iPadOS, tvOS, Web |
+| Mutability | Next load |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+
+<a id="dash.ll.resync.enabled"></a>
+
+## `dash.ll.resync.enabled`
+
+Whether a DASH track that signals Resync points starts decoding at the resync point nearest before the start or seek position, instead of at the beginning of the segment that holds it. When false, the first segment after a join or a seek is decoded from its first sample.
 
 | Field | Value |
 |-------|-------|

@@ -145,6 +145,10 @@ std::shared_ptr<const SegmentIndex> ShiftedIndex(
     segment.start = segment.start + offset;
     parameters.segments.push_back(std::move(segment));
   }
+  if (const HlsOpenSegment* open = incoming->OpenSegment(); open != nullptr) {
+    parameters.open_segment = *open;
+    parameters.open_segment->segment.start = open->segment.start + offset;
+  }
   auto shifted = ExplicitSegmentIndex::Create(std::move(parameters));
   if (!shifted.ok()) {
     status = shifted.status();
@@ -325,6 +329,9 @@ void UpdateHlsExtension(Presentation& next, const Presentation& media_playlist,
   if (!final_url.empty()) {
     next.hls->media_playlist_uri = final_url;
   }
+  next.hls->part_target_duration = media_playlist.hls->part_target_duration;
+  next.hls->can_block_reload = media_playlist.hls->can_block_reload;
+  next.hls->playlist_protocol = media_playlist.hls->playlist_protocol;
   for (const HlsDateRange& date_range : media_playlist.hls->date_ranges) {
     const auto existing = std::ranges::find_if(
         next.hls->date_ranges, [&date_range](const HlsDateRange& value) {
@@ -384,9 +391,42 @@ bool UsableWindow(const LiveInfo& live) {
          live.window_end > live.window_start;
 }
 
+void PlacePlaylist(Presentation& media_playlist, TimeDelta offset,
+                   penumbra::HttpProtocol protocol) {
+  if (media_playlist.hls.has_value()) {
+    media_playlist.hls->playlist_protocol = protocol;
+  }
+  if (!media_playlist.live.has_value()) {
+    return;
+  }
+  LiveInfo& live = *media_playlist.live;
+  live.window_start = live.window_start + offset;
+  live.window_end = live.window_end + offset;
+  if (live.partial_window_end.has_value()) {
+    live.partial_window_end = *live.partial_window_end + offset;
+  }
+}
+
+void NarrowPartialEnd(LiveInfo& live, const SegmentIndex& index) {
+  const penumbra::MediaTime partial_end = OpenSegmentEnd(index);
+  if (!live.partial_window_end.has_value() ||
+      partial_end < *live.partial_window_end) {
+    live.partial_window_end = partial_end;
+  }
+}
+
+void DropPartialEndWithinTheWindow(LiveInfo& live) {
+  if (live.partial_window_end.has_value() &&
+      (!live.window_end.is_finite() ||
+       *live.partial_window_end <= live.window_end)) {
+    live.partial_window_end.reset();
+  }
+}
+
 bool IntersectLiveWindows(LiveInfo& live, const Presentation& presentation,
                           const std::vector<PlaylistJobSnapshot>& jobs) {
   bool found_index = false;
+  live.partial_window_end.reset();
   for (const PlaylistJobSnapshot& job : jobs) {
     for (const HlsMediaPlaylistTarget& target : job.targets) {
       const std::shared_ptr<const Track> track =
@@ -406,9 +446,11 @@ bool IntersectLiveWindows(LiveInfo& live, const Presentation& presentation,
       if (!live.window_end.is_finite() || index->End() < live.window_end) {
         live.window_end = index->End();
       }
+      NarrowPartialEnd(live, *index);
       found_index = true;
     }
   }
+  DropPartialEndWithinTheWindow(live);
   return found_index;
 }
 
@@ -427,6 +469,7 @@ absl::StatusOr<bool> UpdateLiveWindow(
   }
   live.window_start = previous_live->window_start;
   live.window_end = previous_live->window_end;
+  live.partial_window_end = previous_live->partial_window_end;
   return true;
 }
 
@@ -531,6 +574,7 @@ class HlsMediaPlaylistRefresher::Impl final
         return absl::OkStatus();
       }
       response_url_ = std::move(head.final_url);
+      protocol_ = head.protocol;
       return absl::OkStatus();
     }
 
@@ -617,12 +661,7 @@ class HlsMediaPlaylistRefresher::Impl final
         PostFailure(aligned.status());
         return absl::OkStatus();
       }
-      if (media_playlist.live.has_value()) {
-        media_playlist.live->window_start =
-            media_playlist.live->window_start + aligned->second;
-        media_playlist.live->window_end =
-            media_playlist.live->window_end + aligned->second;
-      }
+      PlacePlaylist(media_playlist, aligned->second, protocol_);
       jobs_.back().live = media_playlist.live;
       const std::shared_ptr<const Track> before =
           FindTrack(*previous_, *identity);
@@ -725,6 +764,7 @@ class HlsMediaPlaylistRefresher::Impl final
     std::uint64_t generation_ = 0;
     std::string requested_url_;
     std::string response_url_;
+    penumbra::HttpProtocol protocol_ = penumbra::HttpProtocol::kUnknown;
     std::string wire_url_;
     std::string injected_cmcd_;
     std::size_t max_bytes_ = 0;

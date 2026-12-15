@@ -28,3 +28,11 @@ add_test(NAME abr_simulator_synthetic_suite
     --baseline "${CMAKE_CURRENT_SOURCE_DIR}/baseline.csv")
 set_tests_properties(abr_simulator_synthetic_suite PROPERTIES
   WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}")
+
+add_executable(abr_policy_benchmark abr_policy_benchmark.cc)
+target_link_libraries(abr_policy_benchmark PRIVATE
+  umbra::abr benchmark::benchmark_main)
+lux_target_options(abr_policy_benchmark)
+add_test(NAME abr_policy_benchmark
+  COMMAND abr_policy_benchmark --benchmark_min_time=0.01s)
+set_tests_properties(abr_policy_benchmark PROPERTIES LABELS benchmark)
