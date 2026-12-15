@@ -23,6 +23,7 @@ add_executable(umbra_pipeline_unittests
   output_conditions_tracker_test.cc
   playback_path_test.cc
   playback_state_machine_test.cc
+  playback_state_machine_url_test.cc
   playback_state_test.cc
   progressive_source_test.cc
   sample_store_splice_test.cc
