@@ -575,7 +575,7 @@ std::vector<BitmapCue> TextTrack::bitmap_cues() const {
   }
   return copies;
 }
-std::vector<std::shared_ptr<const BitmapCue>> TextTrack::active_bitmap_cues(
+std::vector<std::shared_ptr<const BitmapCue>> TextTrack::ActiveBitmapCues(
     double media_time) const {
   std::vector<BitmapPtr> active;
   for (const BitmapPtr& cue : impl_->bitmaps) {

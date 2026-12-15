@@ -409,7 +409,7 @@ TEST_P(CaptionGoldenTest, ImscImageSidecar) {
   ASSERT_EQ(track->bitmap_cues().size(), 1U);
   constexpr double kShownSeconds = 2.0;
   track->Update(kShownSeconds);
-  auto bitmaps = track->active_bitmap_cues(kShownSeconds);
+  auto bitmaps = track->ActiveBitmapCues(kShownSeconds);
   ASSERT_EQ(bitmaps.size(), 1U);
   std::unique_ptr<Rig> rig = CaptionRig({}, kShownSeconds);
   if (rig == nullptr) {
@@ -418,7 +418,7 @@ TEST_P(CaptionGoldenTest, ImscImageSidecar) {
   rig->ui->SetCaptionBitmaps(bitmaps);
   testing::ExpectGolden("caption_imsc_image", rig->Render());
   constexpr double kEndedSeconds = 3.5;
-  rig->ui->SetCaptionBitmaps(track->active_bitmap_cues(kEndedSeconds));
+  rig->ui->SetCaptionBitmaps(track->ActiveBitmapCues(kEndedSeconds));
   rig->ui->SetCaptionCues({}, static_cast<std::int64_t>(kEndedSeconds * 1.0e6));
   const auto after = rig->Render();
   rig->ui->SetCaptionBitmaps({});

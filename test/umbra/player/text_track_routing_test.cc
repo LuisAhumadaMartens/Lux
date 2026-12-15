@@ -808,16 +808,16 @@ TEST(TextTrackRoutingTest, SharesActiveBitmapCuesWithoutCopyingPixels) {
     bitmap.rgba = {1, 2, 3, 255};
     ASSERT_TRUE(track.AddBitmapCue(std::move(bitmap)));
   }
-  EXPECT_TRUE(track.active_bitmap_cues(-0.5).empty());
-  const auto first = track.active_bitmap_cues(1.0);
+  EXPECT_TRUE(track.ActiveBitmapCues(-0.5).empty());
+  const auto first = track.ActiveBitmapCues(1.0);
   ASSERT_EQ(first.size(), 1U);
   EXPECT_EQ(first.front()->id, 1U);
-  EXPECT_EQ(track.active_bitmap_cues(1.0).front().get(), first.front().get());
-  EXPECT_TRUE(track.active_bitmap_cues(2.0).empty());
-  ASSERT_EQ(track.active_bitmap_cues(5.5).size(), 1U);
+  EXPECT_EQ(track.ActiveBitmapCues(1.0).front().get(), first.front().get());
+  EXPECT_TRUE(track.ActiveBitmapCues(2.0).empty());
+  ASSERT_EQ(track.ActiveBitmapCues(5.5).size(), 1U);
   track.RemoveCue(1);
   EXPECT_EQ(first.front()->rgba.size(), 4U);
-  EXPECT_TRUE(track.active_bitmap_cues(1.0).empty());
+  EXPECT_TRUE(track.ActiveBitmapCues(1.0).empty());
   EXPECT_EQ(track.bitmap_cues().size(), 1U);
 }
 

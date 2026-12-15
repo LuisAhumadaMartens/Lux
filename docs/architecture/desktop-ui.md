@@ -307,7 +307,7 @@ Two integrator settings shape it, and `RefreshCaptionFrame` reads both on every 
   new glyph when the controls appear or hide.
 
 Bitmap cues (the IMSC image profile and any later bitmap subtitle source) take a separate path from text cues.
-`RefreshCaptionFrame` asks each showing caption or subtitle track for `active_bitmap_cues`, which shares the immutable
+`RefreshCaptionFrame` asks each showing caption or subtitle track for `ActiveBitmapCues`, which shares the immutable
 pixels instead of copying them, keeps at most eight and passes them to `DesktopUi::SetCaptionBitmaps`. The compositor
 draws them before the text cues:
 

@@ -970,17 +970,13 @@ Rect BitmapRegionOf(const umbra::player::BitmapCue& cue, const Rect& area,
 Rect KeepInside(Rect rect, const Rect& safe, float bottom_limit) {
   const float limit = std::max(safe.y, std::min(safe.Bottom(), bottom_limit));
   if (rect.Bottom() > limit) {
-    rect.y = std::max(safe.y, limit - rect.height);
+    rect.y = limit - rect.height;
   }
-  if (rect.y < safe.y) {
-    rect.y = safe.y;
-  }
+  rect.y = std::max(rect.y, safe.y);
   if (rect.Right() > safe.Right()) {
-    rect.x = std::max(safe.x, safe.Right() - rect.width);
+    rect.x = safe.Right() - rect.width;
   }
-  if (rect.x < safe.x) {
-    rect.x = safe.x;
-  }
+  rect.x = std::max(rect.x, safe.x);
   return rect;
 }
 
@@ -1005,7 +1001,7 @@ void PaintBitmapCaptions(DrawList* list, const FrameInput& input) {
       placements;
   for (const auto& cue : *input.caption_bitmaps) {
     if (cue == nullptr || cue->width == 0 || cue->height == 0 ||
-        !(cue->start_time <= media_time && media_time < cue->end_time) ||
+        media_time < cue->start_time || media_time >= cue->end_time ||
         safe.Empty()) {
       continue;
     }

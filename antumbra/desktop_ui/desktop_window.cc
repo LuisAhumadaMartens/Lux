@@ -138,7 +138,7 @@ void RefreshCaptionFrame(umbra::player::Player& player, penumbra::Port& port,
     auto active = track->active_cues();
     cues.insert(cues.end(), std::make_move_iterator(active.begin()),
                 std::make_move_iterator(active.end()));
-    for (auto& bitmap : track->active_bitmap_cues(media_time)) {
+    for (auto& bitmap : track->ActiveBitmapCues(media_time)) {
       if (bitmaps.size() < kMaxCaptionBitmaps) {
         bitmaps.push_back(std::move(bitmap));
       }

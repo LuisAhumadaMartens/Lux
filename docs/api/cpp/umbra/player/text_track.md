@@ -304,7 +304,7 @@ The track retains ownership. The pointer must not be retained across track mutat
 \fn std::vector<BitmapCue> umbra::player::TextTrack::bitmap_cues() const
 Returns copies of the bitmap cues in start-time order.
 
-\fn std::vector<std::shared_ptr<const BitmapCue>> umbra::player::TextTrack::active_bitmap_cues(double media_time) const
+\fn std::vector<std::shared_ptr<const BitmapCue>> umbra::player::TextTrack::ActiveBitmapCues(double media_time) const
 Returns the bitmap cues whose interval contains `media_time`, in start-time order, without copying their pixels.
 
 The returned cues are immutable and stay valid after the track drops or replaces them.
