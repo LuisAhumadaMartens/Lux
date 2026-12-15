@@ -43,6 +43,13 @@ struct Describer {
                         command.style.bold ? " bold" : "",
                         command.style.italic ? " italic" : "");
   }
+  std::string operator()(const ImageCommand& command) const {
+    return absl::StrCat("image ", Format(command.rect), " ",
+                        command.image == nullptr ? 0 : command.image->width,
+                        "x",
+                        command.image == nullptr ? 0 : command.image->height,
+                        " opacity=", command.opacity);
+  }
   std::string operator()(const PushClipCommand& command) const {
     return absl::StrCat("clip ", Format(command.rect));
   }
@@ -100,6 +107,13 @@ void DrawList::DrawGlyph(std::uint32_t glyph, Point origin, float font_size,
                                       .color = color,
                                       .face_id = face_id,
                                       .style = style});
+}
+
+void DrawList::DrawImage(const Rect& rect,
+                         std::shared_ptr<const umbra::player::BitmapCue> image,
+                         float opacity) {
+  commands_.emplace_back(ImageCommand{
+      .rect = rect, .image = std::move(image), .opacity = opacity});
 }
 
 void DrawList::PushClip(const Rect& rect) {

@@ -92,7 +92,8 @@ class CountingOverlay final : public OverlaySource {
     batches_.push_back(OverlayBatch{
         .scissor = PixelRect{.x = 0, .y = 0, .width = 1, .height = 1},
         .first_vertex = 0,
-        .vertex_count = valid ? kTriangleVertices : kTriangleVertices * 2});
+        .vertex_count = valid ? kTriangleVertices : kTriangleVertices * 2,
+        .image = kNoOverlayImage});
     coverage_.assign(static_cast<std::size_t>(kAtlasSide) * kAtlasSide, 0xFF);
     for (const OverlayAtlas atlas :
          {OverlayAtlas::kGlyphs, OverlayAtlas::kIcons}) {
@@ -113,8 +114,11 @@ class CountingOverlay final : public OverlaySource {
     if (calls > 1) {
       updates_.clear();
     }
-    return OverlayFrame{
-        .vertices = vertices_, .batches = batches_, .atlas_updates = updates_};
+    return OverlayFrame{.vertices = vertices_,
+                        .batches = batches_,
+                        .atlas_updates = updates_,
+                        .image_updates = {},
+                        .released_images = {}};
   }
 
   int calls = 0;
@@ -128,6 +132,62 @@ class CountingOverlay final : public OverlaySource {
   std::vector<OverlayBatch> batches_;
   std::vector<uint8_t> coverage_;
   std::vector<OverlayAtlasUpdate> updates_;
+};
+
+class ImageOverlay final : public OverlaySource {
+ public:
+  enum class Step { kUpload, kReuse, kRelease };
+
+  ImageOverlay() {
+    for (uint32_t index = 0; index < kTriangleVertices; ++index) {
+      OverlayVertex vertex;
+      vertex.kind = 3.0F;
+      vertex.alpha = 1.0F;
+      vertices_.push_back(vertex);
+    }
+    pixels_.assign(static_cast<std::size_t>(kSide) * kSide * 4, 0x80);
+  }
+
+  absl::StatusOr<OverlayFrame> BuildOverlay(
+      const OverlayTargetInfo& target) override {
+    static_cast<void>(target);
+    batches_.clear();
+    uploads_.clear();
+    released_.clear();
+    if (step == Step::kUpload) {
+      uploads_.push_back(
+          OverlayImageUpdate{.id = kImageId,
+                             .size = PixelSize{.width = kSide, .height = kSide},
+                             .rgba = pixels_});
+    } else if (step == Step::kRelease) {
+      released_.push_back(kImageId);
+    }
+    if (step != Step::kRelease) {
+      batches_.push_back(OverlayBatch{
+          .scissor = PixelRect{.x = 0, .y = 0, .width = 1, .height = 1},
+          .first_vertex = 0,
+          .vertex_count = kTriangleVertices,
+          .image = kImageId});
+    }
+    return OverlayFrame{.vertices = vertices_,
+                        .batches = batches_,
+                        .atlas_updates = {},
+                        .image_updates = uploads_,
+                        .released_images = released_};
+  }
+
+  Step step = Step::kUpload;
+
+ private:
+  static constexpr uint32_t kTriangleVertices = 3;
+  static constexpr int32_t kSide = 2;
+  static constexpr uint64_t kImageId = 7;
+
+  std::vector<OverlayVertex> vertices_;
+  std::vector<OverlayBatch> batches_;
+  std::vector<OverlayImageUpdate> uploads_;
+  std::vector<uint64_t> released_;
+  std::vector<uint8_t> pixels_;
 };
 
 PresentRequest RequestFor(const DecodedVideoFrame& frame) {
@@ -352,6 +412,21 @@ TEST_P(PresenterConformanceTest, AsksTheOverlaySourceOncePerPresentedRefresh) {
   harness_->GetPresenter().SetOverlaySource(nullptr);
   ASSERT_TRUE(harness_->Refresh(PresentRequest{}).ok());
   EXPECT_EQ(overlay->calls, 3);
+}
+
+TEST_P(PresenterConformanceTest, DrawsKeepsAndReleasesAnOverlayImage) {
+  auto overlay = std::make_shared<ImageOverlay>();
+  harness_->GetPresenter().SetOverlaySource(overlay);
+  const DecodedVideoFrame frame =
+      harness_->MakeCpuFrame(MediaTime::FromMilliseconds(0));
+  ASSERT_TRUE(harness_->Refresh(RequestFor(frame)).ok());
+  overlay->step = ImageOverlay::Step::kReuse;
+  ASSERT_TRUE(harness_->Refresh(PresentRequest{}).ok());
+  ASSERT_TRUE(harness_->Refresh(PresentRequest{}).ok());
+  overlay->step = ImageOverlay::Step::kRelease;
+  ASSERT_TRUE(harness_->Refresh(PresentRequest{}).ok());
+  harness_->GetPresenter().SetOverlaySource(nullptr);
+  ASSERT_TRUE(harness_->Refresh(PresentRequest{}).ok());
 }
 
 TEST_P(PresenterConformanceTest, InvalidOverlayFailsThePresent) {

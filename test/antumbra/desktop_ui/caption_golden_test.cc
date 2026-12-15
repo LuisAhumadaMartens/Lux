@@ -402,6 +402,29 @@ TEST_P(CaptionGoldenTest, ImscTextSidecar) {
   PayloadGolden("caption_imsc_text", "imsc_text.ttml");
 }
 
+TEST_P(CaptionGoldenTest, ImscImageSidecar) {
+  auto track = NewTrack(TextTrackKind::kSubtitles);
+  ASSERT_TRUE(umbra::player::internal::LoadTextTrackPayload(
+      *track, Fixture("imsc_image.ttml"), "", false));
+  ASSERT_EQ(track->bitmap_cues().size(), 1U);
+  constexpr double kShownSeconds = 2.0;
+  track->Update(kShownSeconds);
+  auto bitmaps = track->active_bitmap_cues(kShownSeconds);
+  ASSERT_EQ(bitmaps.size(), 1U);
+  std::unique_ptr<Rig> rig = CaptionRig({}, kShownSeconds);
+  if (rig == nullptr) {
+    return;
+  }
+  rig->ui->SetCaptionBitmaps(bitmaps);
+  testing::ExpectGolden("caption_imsc_image", rig->Render());
+  constexpr double kEndedSeconds = 3.5;
+  rig->ui->SetCaptionBitmaps(track->active_bitmap_cues(kEndedSeconds));
+  rig->ui->SetCaptionCues({}, static_cast<std::int64_t>(kEndedSeconds * 1.0e6));
+  const auto after = rig->Render();
+  rig->ui->SetCaptionBitmaps({});
+  EXPECT_EQ(rig->Render().pixels, after.pixels);
+}
+
 TEST_P(CaptionGoldenTest, ImscTextRegionsAtFixedTimes) {
   auto track = NewTrack(TextTrackKind::kSubtitles);
   ASSERT_TRUE(umbra::player::internal::LoadTextTrackPayload(

@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <unordered_map>
 #include <vector>
 
 #include "absl/status/status.h"
@@ -75,7 +76,11 @@ class GpuOverlayRenderer {
   absl::StatusOr<SDL_GPUGraphicsPipeline*> PipelineFor(
       SDL_GPUTextureFormat format);
   absl::Status EnsureAtlasTextures(const OverlayFrame& frame);
-  absl::StatusOr<TexturePtr> CreateAtlasTexture(PixelSize size);
+  absl::StatusOr<TexturePtr> CreateAtlasTexture(PixelSize size,
+                                                SDL_GPUTextureFormat format);
+  absl::Status EnsureImageTextures(const OverlayFrame& frame);
+  absl::Status CheckBatchImages(const OverlayFrame& frame) const;
+  [[nodiscard]] SDL_GPUTexture* ImageTextureFor(uint64_t image) const;
   absl::StatusOr<TransferPtr> CreateTransfer(std::size_t size);
   absl::Status EnsureTransfer(TransferPtr& transfer, std::size_t& capacity,
                               std::size_t bytes);
@@ -91,6 +96,8 @@ class GpuOverlayRenderer {
   SamplerPtr sampler_;
   std::array<AtlasTexture, 2> atlases_;
   std::vector<std::size_t> update_offsets_;
+  std::vector<std::size_t> image_offsets_;
+  std::unordered_map<uint64_t, AtlasTexture> images_;
   TransferPtr atlas_transfer_;
   std::size_t atlas_transfer_capacity_ = 0;
   TransferPtr vertex_transfer_;

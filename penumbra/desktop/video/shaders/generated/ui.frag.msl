@@ -22,7 +22,7 @@ struct main0_in
     float3 in_var_TEXCOORD4 [[user(locn4)]];
 };
 
-fragment main0_out main0(main0_in in [[stage_in]], constant type_OutputParams& OutputParams [[buffer(0)]], texture2d<float> glyph_atlas [[texture(0)]], texture2d<float> icon_atlas [[texture(1)]], sampler glyph_sampler [[sampler(0)]], sampler icon_sampler [[sampler(1)]])
+fragment main0_out main0(main0_in in [[stage_in]], constant type_OutputParams& OutputParams [[buffer(0)]], texture2d<float> glyph_atlas [[texture(0)]], texture2d<float> icon_atlas [[texture(1)]], texture2d<float> bitmap_image [[texture(2)]], sampler glyph_sampler [[sampler(0)]], sampler icon_sampler [[sampler(1)]], sampler bitmap_sampler [[sampler(2)]])
 {
     main0_out out = {};
     float4 _336;
@@ -89,6 +89,34 @@ fragment main0_out main0(main0_in in [[stage_in]], constant type_OutputParams& O
             _225 = powr((float3(0.8359375) + (_218 * 18.8515625)) / (float3(1.0) + (_218 * 18.6875)), float3(78.84375));
             break;
         } while(false);
+        if (in.in_var_TEXCOORD4.z > 2.5)
+        {
+            float4 _bt = bitmap_image.sample(bitmap_sampler, in.in_var_TEXCOORD0);
+            float3 _bs = (_bt.w > 0.0) ? (_bt.xyz / float3(_bt.w)) : float3(0.0);
+            float3 _be;
+            do
+            {
+                if (_138)
+                {
+                    _be = _bs;
+                    break;
+                }
+                float3 _b1 = fast::clamp(_bs, float3(0.0), float3(1.0));
+                float3 _bl = mix(powr((_b1 + float3(0.055)) * float3(0.947867333889007568359375), float3(2.4)), _b1 * float3(0.0773993805), step(_b1, float3(0.04045)));
+                if (_137 > 1.5)
+                {
+                    _be = _bl * OutputParams.output_encoding.y;
+                    break;
+                }
+                float3 _bw = precise::max(_bl * float3x3(float3(0.627403914928436279296875, 0.3292830288410186767578125, 0.04331307113170623779296875), float3(0.069097287952899932861328125, 0.9195404052734375, 0.01136231981217861175537109375), float3(0.01639143936336040496826171875, 0.088013313710689544677734375, 0.895595252513885498046875)), float3(0.0));
+                float3 _bp = powr(fast::clamp((_bw * OutputParams.output_encoding.y) * float3(9.9999997473787516355514526367188e-05), float3(0.0), float3(1.0)), float3(0.1593017578125));
+                _be = powr((float3(0.8359375) + (_bp * 18.8515625)) / (float3(1.0) + (_bp * 18.6875)), float3(78.84375));
+                break;
+            } while(false);
+            float _ba = _bt.w * in.in_var_TEXCOORD1.w;
+            _336 = float4(_be * _ba, _ba);
+            break;
+        }
         if (in.in_var_TEXCOORD4.z > 1.5)
         {
             float3 _279;

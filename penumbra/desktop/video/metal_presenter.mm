@@ -27,6 +27,7 @@
 #include <mutex>
 #include <optional>
 #include <string>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -79,6 +80,7 @@ constexpr NSUInteger kOverlayUniformSlot = 0;
 constexpr NSUInteger kOverlayAtlasCount = 2;
 constexpr size_t kGlyphSlot = 0;
 constexpr size_t kIconSlot = 1;
+constexpr NSUInteger kOverlayImageSlot = 2;
 
 static_assert(sizeof(OverlayVertex) == kOverlayVertexFloats * sizeof(float));
 constexpr size_t kRgbaBytesPerPixel = 4;
@@ -386,6 +388,9 @@ class MetalOverlay {
     if (absl::Status status = UpdateAtlases(frame); !status.ok()) {
       return status;
     }
+    if (absl::Status status = UpdateImages(frame); !status.ok()) {
+      return status;
+    }
     if (!frame.batches.empty() &&
         (atlases_.at(kGlyphSlot).texture == nullptr || atlases_.at(kIconSlot).texture == nullptr)) {
       return absl::FailedPreconditionError("The overlay never supplied both atlases it draws from");
@@ -417,11 +422,21 @@ class MetalOverlay {
       [encoder setFragmentTexture:atlases_.at(index).texture->Get() atIndex:index];
       [encoder setFragmentSamplerState:sampler_->Get() atIndex:index];
     }
+    [encoder setFragmentTexture:atlases_.at(kGlyphSlot).texture->Get() atIndex:kOverlayImageSlot];
+    [encoder setFragmentSamplerState:sampler_->Get() atIndex:kOverlayImageSlot];
+    uint64_t bound_image = kNoOverlayImage;
     const std::array<float, 4> output_encoding = {0.0F, 0.0F, 0.0F, 0.0F};
     [encoder setFragmentBytes:output_encoding.data()
                        length:sizeof(output_encoding)
                       atIndex:kFragmentUniformSlot];
     for (const OverlayBatch& batch : frame.batches) {
+      if (batch.image != bound_image) {
+        const auto found = images_.find(batch.image);
+        [encoder setFragmentTexture:(found == images_.end() ? atlases_.at(kGlyphSlot).texture->Get()
+                                                            : found->second.texture->Get())
+                            atIndex:kOverlayImageSlot];
+        bound_image = batch.image;
+      }
       const int32_t left = std::max(batch.scissor.x, 0);
       const int32_t top = std::max(batch.scissor.y, 0);
       const int32_t right = std::min(batch.scissor.x + batch.scissor.width, target.width);
@@ -569,6 +584,42 @@ class MetalOverlay {
     return absl::OkStatus();
   }
 
+  absl::Status UpdateImages(const OverlayFrame& frame) {
+    for (const uint64_t released : frame.released_images) {
+      images_.erase(released);
+    }
+    for (const OverlayImageUpdate& update : frame.image_updates) {
+      MTLTextureDescriptor* const descriptor = [MTLTextureDescriptor
+          texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm
+                                       width:static_cast<NSUInteger>(update.size.width)
+                                      height:static_cast<NSUInteger>(update.size.height)
+                                   mipmapped:NO];
+      descriptor.usage = MTLTextureUsageShaderRead;
+      descriptor.storageMode = MTLStorageModeShared;
+      id<MTLTexture> const texture = [device_ newTextureWithDescriptor:descriptor];
+      if (texture == nil) {
+        return absl::UnavailableError("newTextureWithDescriptor failed (overlay image)");
+      }
+      const MTLRegion region = MTLRegionMake2D(0, 0, static_cast<NSUInteger>(update.size.width),
+                                               static_cast<NSUInteger>(update.size.height));
+      [texture replaceRegion:region
+                 mipmapLevel:0
+                   withBytes:update.rgba.data()
+                 bytesPerRow:static_cast<NSUInteger>(update.size.width) * kRgbaBytesPerPixel];
+      AtlasTexture& image = images_[update.id];
+      image.texture =
+          std::make_shared<TextureRef>(texture, counters_, &MetalResourceCounters::textures);
+      image.size = update.size;
+    }
+    for (const OverlayBatch& batch : frame.batches) {
+      if (batch.image != kNoOverlayImage && !images_.contains(batch.image)) {
+        return absl::FailedPreconditionError(
+            "An overlay batch draws an image that was never supplied");
+      }
+    }
+    return absl::OkStatus();
+  }
+
   absl::Status UploadVertices(const OverlayFrame& frame) {
     if (frame.vertices.empty()) {
       return absl::OkStatus();
@@ -597,6 +648,7 @@ class MetalOverlay {
   std::shared_ptr<PipelineRef> pipeline_;
   std::shared_ptr<SamplerRef> sampler_;
   std::array<AtlasTexture, kOverlayAtlasCount> atlases_;
+  std::unordered_map<uint64_t, AtlasTexture> images_;
   std::array<VertexSlot, kVertexRingSize> vertex_ring_;
   size_t current_slot_ = 0;
 };
@@ -1223,7 +1275,8 @@ void MetalPresenter::Impl::SetOverlaySource(std::shared_ptr<OverlaySource> sourc
 }
 
 absl::Status MetalPresenter::Impl::PrepareOverlay(const OverlayFrame& frame) {
-  if (frame.vertices.empty() && frame.atlas_updates.empty()) {
+  if (frame.vertices.empty() && frame.atlas_updates.empty() && frame.image_updates.empty() &&
+      frame.released_images.empty()) {
     return absl::OkStatus();
   }
   if (overlay_ == nullptr) {

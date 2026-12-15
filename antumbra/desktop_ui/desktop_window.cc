@@ -68,6 +68,7 @@ std::int64_t ToMicros(double seconds) {
 }
 
 constexpr std::int64_t kMaxPresentLeadNs = 100'000'000;
+constexpr std::size_t kMaxCaptionBitmaps = 8;
 
 class RefreshObserver final : public penumbra::desktop::PresenterObserver {
  public:
@@ -124,6 +125,7 @@ void RefreshCaptionFrame(umbra::player::Player& player, penumbra::Port& port,
       .safe_area_percent = static_cast<int>(
           settings.Get(umbra::settings::kTextLayoutSafeAreaPercent))});
   std::vector<umbra::player::TextCue> cues;
+  std::vector<std::shared_ptr<const umbra::player::BitmapCue>> bitmaps;
   auto& tracks = player.text_tracks();
   for (std::size_t index = 0; index < tracks.length(); ++index) {
     const auto track = tracks.item(index);
@@ -136,7 +138,13 @@ void RefreshCaptionFrame(umbra::player::Player& player, penumbra::Port& port,
     auto active = track->active_cues();
     cues.insert(cues.end(), std::make_move_iterator(active.begin()),
                 std::make_move_iterator(active.end()));
+    for (auto& bitmap : track->active_bitmap_cues(media_time)) {
+      if (bitmaps.size() < kMaxCaptionBitmaps) {
+        bitmaps.push_back(std::move(bitmap));
+      }
+    }
   }
+  ui.SetCaptionBitmaps(std::move(bitmaps));
   ui.SetCaptionCues(std::move(cues), ToMicros(media_time));
 }
 

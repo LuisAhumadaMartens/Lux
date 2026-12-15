@@ -451,10 +451,12 @@ struct OverlayFixture {
   std::vector<OverlayBatch> batches = {
       OverlayBatch{.scissor = {.x = 0, .y = 0, .width = 64, .height = 32},
                    .first_vertex = 0,
-                   .vertex_count = 6},
+                   .vertex_count = 6,
+                   .image = kNoOverlayImage},
       OverlayBatch{.scissor = {.x = 8, .y = 8, .width = 56, .height = 24},
                    .first_vertex = 6,
-                   .vertex_count = 6}};
+                   .vertex_count = 6,
+                   .image = kNoOverlayImage}};
   std::vector<uint8_t> coverage = std::vector<uint8_t>(12, 255);
   std::vector<OverlayAtlasUpdate> updates = {
       OverlayAtlasUpdate{.atlas = OverlayAtlas::kGlyphs,
@@ -466,8 +468,11 @@ struct OverlayFixture {
 
   [[nodiscard]] OverlayFrame Frame() {
     updates.front().coverage = coverage;
-    return OverlayFrame{
-        .vertices = vertices, .batches = batches, .atlas_updates = updates};
+    return OverlayFrame{.vertices = vertices,
+                        .batches = batches,
+                        .atlas_updates = updates,
+                        .image_updates = {},
+                        .released_images = {}};
   }
 };
 
@@ -475,6 +480,46 @@ TEST(OverlayFrameTest, AcceptsBatchesAndAtlasUpdatesInsideTheirBounds) {
   OverlayFixture fixture;
   EXPECT_TRUE(ValidateOverlayFrame(fixture.Frame(), fixture.target).ok());
   EXPECT_TRUE(ValidateOverlayFrame(OverlayFrame{}, fixture.target).ok());
+}
+
+TEST(OverlayFrameTest, ValidatesImageUpdatesAndReleases) {
+  OverlayFixture fixture;
+  const std::vector<uint8_t> pixels(2 * 3 * 4, 255);
+  const auto validate = [&fixture](std::vector<OverlayImageUpdate> images,
+                                   std::vector<uint64_t> released) {
+    OverlayFrame frame = fixture.Frame();
+    frame.image_updates = images;
+    frame.released_images = released;
+    return ValidateOverlayFrame(frame, fixture.target);
+  };
+  EXPECT_TRUE(
+      validate({OverlayImageUpdate{
+                   .id = 5, .size = {.width = 2, .height = 3}, .rgba = pixels}},
+               {9})
+          .ok());
+  EXPECT_FALSE(validate({OverlayImageUpdate{.id = kNoOverlayImage,
+                                            .size = {.width = 2, .height = 3},
+                                            .rgba = pixels}},
+                        {})
+                   .ok());
+  EXPECT_FALSE(
+      validate({OverlayImageUpdate{
+                   .id = 5, .size = {.width = 3, .height = 3}, .rgba = pixels}},
+               {})
+          .ok());
+  EXPECT_FALSE(
+      validate({OverlayImageUpdate{
+                   .id = 5, .size = {.width = 0, .height = 3}, .rgba = {}}},
+               {})
+          .ok());
+  EXPECT_FALSE(validate({OverlayImageUpdate{
+                            .id = 5,
+                            .size = {.width = kMaxOverlayImageDimension + 1,
+                                     .height = 1},
+                            .rgba = pixels}},
+                        {})
+                   .ok());
+  EXPECT_FALSE(validate({}, {kNoOverlayImage}).ok());
 }
 
 TEST(OverlayFrameTest, RejectsGeometryABackendCouldNotDrawSafely) {

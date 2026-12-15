@@ -796,6 +796,31 @@ TEST(TextTrackRoutingTest, RoutesWvttSampleToTimedCue) {
   EXPECT_EQ(track.cues().front().runs.front().text, "wvtt");
 }
 
+TEST(TextTrackRoutingTest, SharesActiveBitmapCuesWithoutCopyingPixels) {
+  TextTrack track(TextTrackKind::kSubtitles, "bitmaps", "en", 4096);
+  for (const uint64_t id : {1U, 2U}) {
+    BitmapCue bitmap;
+    bitmap.id = id;
+    bitmap.start_time = id == 1 ? 0.0 : 5.0;
+    bitmap.end_time = id == 1 ? 2.0 : 6.0;
+    bitmap.width = 1;
+    bitmap.height = 1;
+    bitmap.rgba = {1, 2, 3, 255};
+    ASSERT_TRUE(track.AddBitmapCue(std::move(bitmap)));
+  }
+  EXPECT_TRUE(track.active_bitmap_cues(-0.5).empty());
+  const auto first = track.active_bitmap_cues(1.0);
+  ASSERT_EQ(first.size(), 1U);
+  EXPECT_EQ(first.front()->id, 1U);
+  EXPECT_EQ(track.active_bitmap_cues(1.0).front().get(), first.front().get());
+  EXPECT_TRUE(track.active_bitmap_cues(2.0).empty());
+  ASSERT_EQ(track.active_bitmap_cues(5.5).size(), 1U);
+  track.RemoveCue(1);
+  EXPECT_EQ(first.front()->rgba.size(), 4U);
+  EXPECT_TRUE(track.active_bitmap_cues(1.0).empty());
+  EXPECT_EQ(track.bitmap_cues().size(), 1U);
+}
+
 TEST(TextTrackRoutingTest, RoutesStppDocumentsWithUniqueCueIds) {
   TextTrack track(TextTrackKind::kSubtitles, "stpp", "en", 4096);
   BitmapCue bitmap;

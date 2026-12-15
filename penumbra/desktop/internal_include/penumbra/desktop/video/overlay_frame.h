@@ -1,6 +1,7 @@
 #ifndef PENUMBRA_DESKTOP_VIDEO_OVERLAY_FRAME_H_
 #define PENUMBRA_DESKTOP_VIDEO_OVERLAY_FRAME_H_
 
+#include <cstddef>
 #include <cstdint>
 #include <span>
 
@@ -32,10 +33,15 @@ struct OverlayVertex {
   float kind = 0;
 };
 
+inline constexpr uint64_t kNoOverlayImage = 0;
+inline constexpr int kMaxOverlayImageDimension = 8192;
+inline constexpr size_t kOverlayImageBytesPerPixel = 4;
+
 struct OverlayBatch {
   PixelRect scissor;
   uint32_t first_vertex = 0;
   uint32_t vertex_count = 0;
+  uint64_t image = kNoOverlayImage;
 };
 
 enum class OverlayAtlas : uint8_t {
@@ -50,10 +56,18 @@ struct OverlayAtlasUpdate {
   std::span<const uint8_t> coverage;
 };
 
+struct OverlayImageUpdate {
+  uint64_t id = kNoOverlayImage;
+  PixelSize size;
+  std::span<const uint8_t> rgba;
+};
+
 struct OverlayFrame {
   std::span<const OverlayVertex> vertices;
   std::span<const OverlayBatch> batches;
   std::span<const OverlayAtlasUpdate> atlas_updates;
+  std::span<const OverlayImageUpdate> image_updates;
+  std::span<const uint64_t> released_images;
 };
 
 struct OverlayTargetInfo {

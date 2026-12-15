@@ -44,7 +44,8 @@ DECODER_VECTOR_FIELDS = {
 }
 TEXT_GOLDEN_CASE_FIELDS = {"id", "format", "source", "golden", "style_keys"}
 TEXT_GOLDEN_FORMATS = {
-    "webvtt", "subrip", "imsc-text", "ass", "cea-608", "cea-708", "cue"
+    "webvtt", "subrip", "imsc-text", "imsc-image", "ass", "cea-608",
+    "cea-708", "cue"
 }
 TEXT_GOLDEN_SOURCES = {
     "sidecar", "hls", "dash", "mp4", "fmp4", "mkv", "ts", "elementary", "api"

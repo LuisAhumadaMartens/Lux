@@ -932,6 +932,98 @@ void PaintCaptions(DrawList* list, const FrameInput& input,
   }
 }
 
+Rect FitInside(const Rect& region, float aspect) {
+  float width = region.width;
+  float height = width / aspect;
+  if (height > region.height) {
+    height = region.height;
+    width = height * aspect;
+  }
+  return Rect{region.x + ((region.width - width) / 2),
+              region.y + ((region.height - height) / 2), width, height};
+}
+
+Rect BitmapRegionOf(const umbra::player::BitmapCue& cue, const Rect& area,
+                    const Rect& safe, float density) {
+  const float aspect =
+      static_cast<float>(cue.width) / static_cast<float>(cue.height);
+  if (cue.has_region) {
+    const auto fraction = [](double percent) {
+      return static_cast<float>(percent / static_cast<double>(std::centi::den));
+    };
+    const Rect region{area.x + (area.width * fraction(cue.region_x_percent)),
+                      area.y + (area.height * fraction(cue.region_y_percent)),
+                      area.width * fraction(cue.region_width_percent),
+                      area.height * fraction(cue.region_height_percent)};
+    return region.Empty() ? region : FitInside(region, aspect);
+  }
+  const float natural_width = static_cast<float>(cue.width) / density;
+  const float natural_height = static_cast<float>(cue.height) / density;
+  const float scale = std::min(
+      {1.0F, safe.width / natural_width, safe.height / natural_height});
+  const float width = natural_width * scale;
+  const float height = natural_height * scale;
+  return Rect{safe.x + ((safe.width - width) / 2), safe.Bottom() - height,
+              width, height};
+}
+
+Rect KeepInside(Rect rect, const Rect& safe, float bottom_limit) {
+  const float limit = std::max(safe.y, std::min(safe.Bottom(), bottom_limit));
+  if (rect.Bottom() > limit) {
+    rect.y = std::max(safe.y, limit - rect.height);
+  }
+  if (rect.y < safe.y) {
+    rect.y = safe.y;
+  }
+  if (rect.Right() > safe.Right()) {
+    rect.x = std::max(safe.x, safe.Right() - rect.width);
+  }
+  if (rect.x < safe.x) {
+    rect.x = safe.x;
+  }
+  return rect;
+}
+
+void PaintBitmapCaptions(DrawList* list, const FrameInput& input) {
+  if (!input.caption_preferences.enabled.value_or(true) ||
+      input.caption_bitmaps == nullptr || input.caption_bitmaps->empty()) {
+    return;
+  }
+  const float density =
+      std::isfinite(input.pixel_density) && input.pixel_density > 0
+          ? input.pixel_density
+          : 1.0F;
+  const Rect viewport{0, 0, input.viewport.width, input.viewport.height};
+  const Rect area = input.video_rect.Empty() ? viewport : input.video_rect;
+  const umbra::text::CaptionInsets insets = CaptionInsetsOf(input, area);
+  const Rect safe{area.x + insets.left, area.y + insets.top,
+                  std::max(0.0F, area.width - insets.left - insets.right),
+                  std::max(0.0F, area.height - insets.top - insets.bottom)};
+  const float bottom_limit = area.Bottom() - ControlsInset(input, area);
+  const double media_time = static_cast<double>(input.media_time_us) / 1.0e6;
+  std::vector<std::pair<Rect, std::shared_ptr<const umbra::player::BitmapCue>>>
+      placements;
+  for (const auto& cue : *input.caption_bitmaps) {
+    if (cue == nullptr || cue->width == 0 || cue->height == 0 ||
+        !(cue->start_time <= media_time && media_time < cue->end_time) ||
+        safe.Empty()) {
+      continue;
+    }
+    const Rect placed = BitmapRegionOf(*cue, area, safe, density);
+    if (!placed.Empty()) {
+      placements.emplace_back(KeepInside(placed, safe, bottom_limit), cue);
+    }
+  }
+  if (placements.empty()) {
+    return;
+  }
+  list->PushClip(viewport);
+  for (const auto& [rect, cue] : placements) {
+    list->DrawImage(rect, cue);
+  }
+  list->PopClip();
+}
+
 Window WindowOf(const umbra::ui::SeekBarSection& seek_bar) {
   if (seek_bar.window_end_us > seek_bar.window_start_us) {
     return Window{.start = seek_bar.window_start_us,
@@ -962,6 +1054,7 @@ class Painter {
                   : input.caption_fonts->Attachments()) {}
 
   DrawList Run() {
+    PaintBitmapCaptions(&list_, input_);
     PaintCaptions(&list_, input_, style_);
     if (layout_->error.has_value()) {
       PaintError(*layout_->error);
