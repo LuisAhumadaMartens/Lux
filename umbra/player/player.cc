@@ -12,6 +12,7 @@
 #include <cstdlib>
 #include <functional>
 #include <limits>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -822,6 +823,7 @@ class Player::Impl {
         settings.Get(settings::kDrmClearkeyKeys),
         port_ != nullptr ? port_->GetCryptoProvider() : nullptr));
     if (!src_set_) {
+      ReportPlaybackPath(std::nullopt);
       machine_.Load(nullptr);
       return;
     }
@@ -836,6 +838,7 @@ class Player::Impl {
 
   bool LoadThroughUrlPlayer(const settings::Snapshot& snapshot) {
     if (src_.empty()) {
+      ReportPlaybackPath(std::nullopt);
       return false;
     }
     auto* provider = dynamic_cast<penumbra::UrlPlayerProvider*>(factory_.get());
@@ -858,10 +861,12 @@ class Player::Impl {
     if (const auto* failure = std::get_if<base::ErrorDetail>(&result)) {
       Log(TraceCategory::kPlayer, LogLevel::kWarning,
           "playback path unavailable");
+      ReportPlaybackPath(std::nullopt);
       machine_.FailLoad(*failure);
       return true;
     }
     const auto& decision = std::get<pipeline::PlaybackPathDecision>(result);
+    ReportPlaybackPath(decision);
     if (decision.path != pipeline::PlaybackPathChoice::kUrlPlayer) {
       return false;
     }
@@ -872,6 +877,51 @@ class Player::Impl {
     source.setting_gaps = UnhonouredSettingGaps();
     machine_.LoadUrl(std::move(source));
     return true;
+  }
+
+  void ReportPlaybackPath(
+      const std::optional<pipeline::PlaybackPathDecision>& decision) {
+    if (!decision.has_value()) {
+      ReportMetric(observability::PlaybackPathDecided{
+          .decided = false,
+          .path = PlaybackPathKind::kPipeline,
+          .reason = PlaybackPathReason::kDefault});
+      return;
+    }
+    ReportMetric(observability::PlaybackPathDecided{
+        .decided = true,
+        .path = ToPlaybackPathKind(decision->path),
+        .reason = ToPlaybackPathReason(decision->reason)});
+    Log(TraceCategory::kPlayer, LogLevel::kInfo, "playback path selected",
+        {{"path", std::string(pipeline::PlaybackPathName(decision->path))},
+         {"reason",
+          std::string(pipeline::PlaybackPathReasonName(decision->reason))}});
+  }
+
+  static PlaybackPathKind ToPlaybackPathKind(
+      pipeline::PlaybackPathChoice path) {
+    return path == pipeline::PlaybackPathChoice::kUrlPlayer
+               ? PlaybackPathKind::kUrlPlayer
+               : PlaybackPathKind::kPipeline;
+  }
+
+  static PlaybackPathReason ToPlaybackPathReason(
+      pipeline::PlaybackPathReason reason) {
+    switch (reason) {
+      case pipeline::PlaybackPathReason::kDefault:
+        return PlaybackPathReason::kDefault;
+      case pipeline::PlaybackPathReason::kRequested:
+        return PlaybackPathReason::kRequested;
+      case pipeline::PlaybackPathReason::kExternalPlayback:
+        return PlaybackPathReason::kExternalPlayback;
+      case pipeline::PlaybackPathReason::kInterstitials:
+        return PlaybackPathReason::kInterstitials;
+      case pipeline::PlaybackPathReason::kNoUrlPlayer:
+        return PlaybackPathReason::kNoUrlPlayer;
+      case pipeline::PlaybackPathReason::kUnsupportedSource:
+        return PlaybackPathReason::kUnsupportedSource;
+    }
+    return PlaybackPathReason::kDefault;
   }
 
   std::vector<base::ErrorDetail> UnhonouredSettingGaps() const {
@@ -1282,7 +1332,8 @@ class Player::Impl {
            control_->PostTask(std::move(task), delay).ok();
   }
 
-  void Log(TraceCategory category, LogLevel level, std::string message) const {
+  void Log(TraceCategory category, LogLevel level, std::string message,
+           std::map<std::string, std::string> fields = {}) const {
     if (!log_sink_ ||
         static_cast<unsigned>(level) <
             static_cast<unsigned>(log_level_.load(std::memory_order_relaxed)) ||
@@ -1293,7 +1344,7 @@ class Player::Impl {
     log_sink_({.category = category,
                .level = level,
                .message = std::move(message),
-               .fields = {}});
+               .fields = std::move(fields)});
   }
 
   void Trace(TraceCategory category, std::string name) const {

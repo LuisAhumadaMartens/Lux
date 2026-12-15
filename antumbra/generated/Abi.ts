@@ -146,12 +146,28 @@ export enum LuxStatistic {
   OverloadHeight = 12,
   RenditionCapHeight = 13,
   RenditionCapReason = 14,
+  PlaybackPath = 15,
+  PlaybackPathReason = 16,
 }
 
 export enum LuxRenditionCapReason {
   Display = 0,
   Decode = 1,
   Setting = 2,
+}
+
+export enum LuxPlaybackPath {
+  Pipeline = 0,
+  UrlPlayer = 1,
+}
+
+export enum LuxPlaybackPathReason {
+  Default = 0,
+  Requested = 1,
+  ExternalPlayback = 2,
+  Interstitials = 3,
+  NoUrlPlayer = 4,
+  UnsupportedSource = 5,
 }
 
 export enum LuxUiLayout {

@@ -153,6 +153,8 @@ typedef struct lux_statistics {
   uint32_t rendition_cap_height;
   uint32_t rendition_cap_reason;
   uint32_t reserved_limits;
+  uint32_t playback_path;
+  uint32_t playback_path_reason;
 } lux_statistics;
 
 typedef struct lux_ui_config {

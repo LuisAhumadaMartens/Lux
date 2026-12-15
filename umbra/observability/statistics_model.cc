@@ -76,6 +76,12 @@ class StatisticsModel::Impl {
     live_max_ms_ = event.max_ms;
   }
 
+  void ApplyEvent(const PlaybackPathDecided& event) {
+    has_playback_path_ = event.decided;
+    playback_path_ = event.path;
+    playback_path_reason_ = event.reason;
+  }
+
   void ApplyEvent(const BitrateSample& event) {
     if (event.bits_played >= 0 && event.media_time_ms > 0) {
       bits_played_ += event.bits_played;
@@ -166,6 +172,10 @@ class StatisticsModel::Impl {
         debug.live_min_latency_ms.value = live_min_ms_;
         debug.live_max_latency_ms.value = live_max_ms_;
       }
+      if (has_playback_path_) {
+        debug.playback_path.value = playback_path_;
+        debug.playback_path_reason.value = playback_path_reason_;
+      }
     }
     return result;
   }
@@ -198,6 +208,7 @@ class StatisticsModel::Impl {
       overload_height_ = 0;
       cap_height_ = 0;
       has_live_bounds_ = false;
+      has_playback_path_ = false;
     }
   }
 
@@ -234,6 +245,10 @@ class StatisticsModel::Impl {
   std::int32_t overload_height_ = 0;
   std::int32_t cap_height_ = 0;
   player::RenditionCapReason cap_reason_ = player::RenditionCapReason::kDisplay;
+  bool has_playback_path_ = false;
+  player::PlaybackPathKind playback_path_ = player::PlaybackPathKind::kPipeline;
+  player::PlaybackPathReason playback_path_reason_ =
+      player::PlaybackPathReason::kDefault;
   double segment_bitrate_sum_ = 0;
   bool has_live_latency_ = false;
   bool session_failed_ = false;

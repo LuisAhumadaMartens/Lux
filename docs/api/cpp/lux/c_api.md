@@ -451,6 +451,12 @@ The `LUX_RENDITION_CAP_REASON_*` value naming the limit behind `rendition_cap_he
 \var lux_statistics::reserved_limits
 Reserved. Always zero.
 
+\var lux_statistics::playback_path
+The `LUX_PLAYBACK_PATH_*` value of the path that the last load took. Unstable diagnostic value, present only after a load that selected a path.
+
+\var lux_statistics::playback_path_reason
+The `LUX_PLAYBACK_PATH_REASON_*` value that explains `playback_path`. Unstable diagnostic value, present with it.
+
 \struct lux_ui_config
 UI creation options.
 
@@ -744,6 +750,36 @@ A decoder overload caps the rendition height.
 
 \def LUX_RENDITION_CAP_REASON_SETTING
 The `abr.max_height` setting caps the rendition height.
+
+\def LUX_STATISTIC_PLAYBACK_PATH
+Select playback path in the statistics presence mask.
+
+\def LUX_STATISTIC_PLAYBACK_PATH_REASON
+Select playback path reason in the statistics presence mask.
+
+\def LUX_PLAYBACK_PATH_PIPELINE
+The sample-buffer pipeline took the load.
+
+\def LUX_PLAYBACK_PATH_URL_PLAYER
+The platform URL player took the load.
+
+\def LUX_PLAYBACK_PATH_REASON_DEFAULT
+`playback.path` is `auto` and nothing required the URL player.
+
+\def LUX_PLAYBACK_PATH_REASON_REQUESTED
+`playback.path` named the path.
+
+\def LUX_PLAYBACK_PATH_REASON_EXTERNAL_PLAYBACK
+The load needed external playback.
+
+\def LUX_PLAYBACK_PATH_REASON_INTERSTITIALS
+The load needed HLS interstitials.
+
+\def LUX_PLAYBACK_PATH_REASON_NO_URL_PLAYER
+The port declares no URL player.
+
+\def LUX_PLAYBACK_PATH_REASON_UNSUPPORTED_SOURCE
+The URL player cannot play the source type.
 
 \def LUX_UI_SECTION_COUNT
 The number of UI sections, which is the length of `lux_ui_frame::section_versions`.

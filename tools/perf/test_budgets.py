@@ -1,0 +1,329 @@
+import contextlib
+import copy
+import io
+import json
+import stat
+import tempfile
+import unittest
+from pathlib import Path
+
+import budgets
+
+CODEOWNERS_TEXT = "* @maintainer\n"
+
+
+def entry(**overrides):
+    result = {
+        "id": "bench-parse", "title": "Parse a playlist of 100 segments", "platform": "desktop",
+        "device_class": "mac", "metric": "microbenchmark", "unit": "ns", "status": "measured",
+        "owner": "maintainer", "gate": "device", "source": "benchmark:parser_benchmark:Parse/100",
+        "baseline": 100, "baselined": "2026-12-15", "limit": 200,
+    }
+    result.update(overrides)
+    return result
+
+
+def pending(identifier, metric, **overrides):
+    result = {
+        "id": identifier, "title": f"Pending budget for {metric}", "platform": "android",
+        "device_class": "mac", "metric": metric, "unit": "ms", "status": "pending",
+        "owner": "maintainer", "gate": "device",
+        "reason": "Needs the reference device, which is not provisioned yet.",
+    }
+    result.update(overrides)
+    return result
+
+
+def document(*entries):
+    covered = {item["metric"] for item in entries}
+    filler = [pending(f"pending-{metric}", metric)
+              for metric in budgets.METRICS if metric not in covered]
+    return {
+        "schema": 1,
+        "device_classes": {"mac": "A reference Mac used by the unit tests."},
+        "budgets": list(entries) + filler,
+    }
+
+
+def make_root(root, codeowners=CODEOWNERS_TEXT):
+    (root / ".github").mkdir()
+    (root / ".github" / "CODEOWNERS").write_text(codeowners, encoding="utf-8")
+    (root / "tools" / "wasm").mkdir(parents=True)
+    (root / "tools" / "site" / "scripts").mkdir(parents=True)
+    (root / "tools" / "wasm" / "size-budgets.json").write_text(
+        json.dumps({"wasm-release": {"wasm": {"raw": 900, "gzip": 400, "brotli": 300},
+                                     "mjs": {"raw": 90, "gzip": 40, "brotli": 30}}}),
+        encoding="utf-8")
+    (root / "tools" / "site" / "scripts" / "wasm-startup-report-budgets.json").write_text(
+        json.dumps({"wasmHeapBudgets": {"wasm-release": 5000},
+                    "jsHeapBudgets": {"wasm-release": 700}}), encoding="utf-8")
+    (root / "check.mjs").write_text("", encoding="utf-8")
+
+
+class RepositoryBudgetsTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.document = budgets.load_budgets(budgets.DEFAULT_BUDGETS)
+
+    def test_checked_in_budgets_are_valid(self):
+        self.assertEqual(budgets.validate(self.document), [])
+
+    def test_every_measured_budget_has_a_baseline_owner_and_date(self):
+        measured = [item for item in self.document["budgets"] if item["status"] == "measured"]
+        self.assertGreater(len(measured), 20)
+        for item in measured:
+            self.assertGreater(item["baseline"], 0, item["id"])
+            self.assertTrue(item["owner"], item["id"])
+            self.assertTrue(item["baselined"], item["id"])
+
+    def test_every_pending_budget_says_why(self):
+        pending_entries = [item for item in self.document["budgets"] if item["status"] == "pending"]
+        self.assertTrue(pending_entries)
+        for item in pending_entries:
+            self.assertNotIn("baseline", item)
+            self.assertGreaterEqual(len(item["reason"]), 20, item["id"])
+
+    def test_baselines_pass_their_own_gates(self):
+        values = {item["id"]: item["baseline"] for item in budgets.gated(self.document, budgets.GATES)}
+        self.assertEqual(budgets.compare(self.document, values), [])
+
+    def test_a_seeded_regression_fails_every_gated_metric(self):
+        gated = budgets.gated(self.document, ("ci", "device"))
+        self.assertGreater(len(gated), 20)
+        kinds = set()
+        for item in gated:
+            kinds.add(budgets.split_source(item["source"])[0])
+            values = {other["id"]: other["baseline"] for other in gated}
+            values[item["id"]] = item["limit"] + 1
+            failures = budgets.compare(self.document, values)
+            self.assertEqual(len(failures), 1, item["id"])
+            self.assertIn(item["id"], failures[0])
+        self.assertTrue({"benchmark", "file-size", "wasm-size", "wasm-memory", "js-heap"} <= kinds)
+
+    def test_the_microbenchmark_sources_name_real_benchmarks(self):
+        root = budgets.ROOT
+        for executable, wanted in budgets.benchmark_requests(self.document).items():
+            sources = list(root.rglob(f"{executable}.cc"))
+            self.assertEqual(len(sources), 1, executable)
+            text = sources[0].read_text(encoding="utf-8")
+            for name in wanted:
+                self.assertIn(name.partition("/")[0], text, f"{executable}: {name}")
+
+
+class ValidateTest(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        make_root(self.root)
+
+    def problems(self, doc):
+        return budgets.validate(doc, self.root)
+
+    def test_a_complete_document_is_valid(self):
+        self.assertEqual(self.problems(document(entry())), [])
+
+    def test_rejects_a_missing_baseline(self):
+        item = entry()
+        del item["baseline"]
+        self.assertIn("bench-parse: missing field 'baseline'", self.problems(document(item)))
+
+    def test_rejects_a_limit_below_the_baseline(self):
+        self.assertTrue(any("below the baseline" in problem
+                            for problem in self.problems(document(entry(limit=50)))))
+
+    def test_rejects_a_gate_without_a_limit(self):
+        item = entry()
+        del item["limit"]
+        self.assertTrue(any("needs a positive integer limit" in problem
+                            for problem in self.problems(document(item))))
+
+    def test_a_report_gate_has_no_limit(self):
+        self.assertTrue(any("report gate has no limit" in problem
+                            for problem in self.problems(document(entry(gate="report")))))
+
+    def test_rejects_an_owner_outside_codeowners(self):
+        problems = self.problems(document(entry(owner="stranger")))
+        self.assertTrue(any("not in .github/CODEOWNERS" in problem for problem in problems))
+
+    def test_rejects_a_duplicate_id(self):
+        problems = self.problems(document(entry(), entry()))
+        self.assertIn("bench-parse: duplicate id", problems)
+
+    def test_rejects_an_unknown_device_class(self):
+        problems = self.problems(document(entry(device_class="phone")))
+        self.assertTrue(any("device_class 'phone' is not defined" in problem for problem in problems))
+
+    def test_rejects_an_unused_device_class(self):
+        doc = document(entry())
+        doc["device_classes"]["spare"] = "A device class that no budget refers to."
+        self.assertIn("device class 'spare' is used by no budget", self.problems(doc))
+
+    def test_requires_every_metric_to_be_covered(self):
+        doc = document(entry())
+        doc["budgets"] = [item for item in doc["budgets"] if item["metric"] != "seek-latency"]
+        self.assertIn("no budget covers the metric 'seek-latency'", self.problems(doc))
+
+    def test_a_pending_budget_needs_a_reason_and_no_baseline(self):
+        item = pending("pending-ttff", "ttff", baseline=5)
+        problems = self.problems(document(entry(), item))
+        self.assertTrue(any("unexpected field 'baseline'" in problem for problem in problems))
+        short = pending("pending-ttff", "ttff", reason="later")
+        self.assertTrue(any("reason of at least 20" in problem
+                            for problem in self.problems(document(entry(), short))))
+
+    def test_a_ci_gate_names_an_existing_file(self):
+        good = entry(gate="ci", enforced_by="check.mjs")
+        self.assertEqual(self.problems(document(good)), [])
+        bad = entry(gate="ci", enforced_by="missing.mjs")
+        self.assertTrue(any("enforced_by must name an existing file" in problem
+                            for problem in self.problems(document(bad))))
+
+    def test_rejects_a_bad_source(self):
+        for source in ("benchmark:only", "nothing", "file-size:", "wasm-size:a:b"):
+            problems = self.problems(document(entry(source=source)))
+            self.assertTrue(any("source" in problem for problem in problems), source)
+
+    def test_wasm_limits_follow_the_checked_in_budgets(self):
+        good = entry(source="wasm-size:wasm-release:wasm:brotli", gate="ci", baseline=250,
+                     limit=300, enforced_by="check.mjs", metric="package-size", unit="bytes")
+        self.assertEqual(self.problems(document(good)), [])
+        drifted = copy.deepcopy(good)
+        drifted["limit"] = 310
+        self.assertTrue(any("differs from the checked-in budget 300" in problem
+                            for problem in self.problems(document(drifted))))
+
+    def test_memory_limits_follow_the_startup_budgets(self):
+        base = {"gate": "ci", "enforced_by": "check.mjs", "unit": "bytes", "baseline": 600}
+        heap = entry(source="js-heap:wasm-release", limit=700, metric="memory", **base)
+        self.assertEqual(self.problems(document(heap)), [])
+        wrong = entry(source="wasm-memory:wasm-release", limit=700, metric="peak-memory", **base)
+        self.assertTrue(any("differs from the checked-in budget 5000" in problem
+                            for problem in self.problems(document(wrong))))
+
+
+class CompareTest(unittest.TestCase):
+    def setUp(self):
+        self.doc = document(entry(), entry(id="bench-other", gate="report", limit=None))
+        del self.doc["budgets"][1]["limit"]
+
+    def test_within_the_limit_passes_and_the_limit_itself_passes(self):
+        self.assertEqual(budgets.compare(self.doc, {"bench-parse": 200}), [])
+
+    def test_above_the_limit_fails_with_the_baseline_in_the_message(self):
+        failures = budgets.compare(self.doc, {"bench-parse": 201})
+        self.assertEqual(len(failures), 1)
+        self.assertIn("exceeds the limit 200 (baseline 100)", failures[0])
+
+    def test_a_missing_measurement_fails_unless_allowed(self):
+        self.assertEqual(budgets.compare(self.doc, {}), ["bench-parse: no measurement"])
+        self.assertEqual(budgets.compare(self.doc, {}, allow_missing=True), [])
+
+    def test_invalid_measurements_fail(self):
+        for value in (-1, "fast", True):
+            self.assertIn("invalid measurement", budgets.compare(self.doc, {"bench-parse": value})[0])
+
+    def test_report_gates_are_never_compared(self):
+        self.assertEqual(budgets.compare(self.doc, {"bench-parse": 1, "bench-other": 10 ** 9}), [])
+
+    def test_the_gate_selection_filters_entries(self):
+        self.assertEqual(budgets.compare(self.doc, {}, gates=("ci",)), [])
+
+
+class CollectTest(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        self.build = self.root / "build" / "test"
+        self.build.mkdir(parents=True)
+
+    def fake_benchmark(self, runs):
+        script = self.build / "parser_benchmark"
+        payload = json.dumps({"benchmarks": runs})
+        script.write_text(
+            "#!/bin/sh\n"
+            "for argument in \"$@\"; do\n"
+            "  case \"$argument\" in --benchmark_out=*) out=\"${argument#--benchmark_out=}\";; esac\n"
+            "done\n"
+            f"cat > \"$out\" <<'JSON'\n{payload}\nJSON\n", encoding="utf-8")
+        script.chmod(script.stat().st_mode | stat.S_IXUSR)
+
+    @staticmethod
+    def runs(name, times, unit="ns"):
+        return [{"name": name, "run_type": "iteration", "cpu_time": value, "time_unit": unit}
+                for value in times] + [{"name": name + "_mean", "run_type": "aggregate",
+                                        "cpu_time": 1e9, "time_unit": unit}]
+
+    def test_collects_the_median_cpu_time_in_nanoseconds(self):
+        self.fake_benchmark(self.runs("Parse/100", [100, 900, 120, 130, 110], unit="ns"))
+        values = budgets.collect_benchmarks(document(entry()), self.root / "build")
+        self.assertEqual(values, {"bench-parse": 120})
+
+    def test_converts_other_time_units(self):
+        self.fake_benchmark(self.runs("Parse/100", [1, 1, 1], unit="us"))
+        values = budgets.collect_benchmarks(document(entry()), self.root / "build")
+        self.assertEqual(values, {"bench-parse": 1000})
+
+    def test_a_missing_benchmark_is_an_error(self):
+        self.fake_benchmark(self.runs("Other/1", [1, 2, 3]))
+        with self.assertRaisesRegex(budgets.BudgetError, "did not report 'Parse/100'"):
+            budgets.collect_benchmarks(document(entry()), self.root / "build")
+
+    def test_a_missing_executable_is_an_error(self):
+        with self.assertRaisesRegex(budgets.BudgetError, "no executable 'parser_benchmark'"):
+            budgets.collect_benchmarks(document(entry()), self.root / "build")
+
+    def test_collects_file_sizes(self):
+        (self.build / "tool").write_bytes(b"x" * 1234)
+        item = entry(id="size-tool", metric="package-size", unit="bytes",
+                     source="file-size:test/tool", baseline=1000, limit=2000)
+        self.assertEqual(budgets.collect_file_sizes(document(item), self.root / "build"),
+                         {"size-tool": 1234})
+
+    def test_a_missing_file_is_an_error(self):
+        item = entry(id="size-tool", source="file-size:test/absent")
+        with self.assertRaisesRegex(budgets.BudgetError, "does not exist"):
+            budgets.collect_file_sizes(document(item), self.root / "build")
+
+
+class CommandLineTest(unittest.TestCase):
+    def run_main(self, *arguments):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = budgets.main(list(arguments))
+        return code, out.getvalue(), err.getvalue()
+
+    def test_validate_prints_a_summary_for_the_checked_in_file(self):
+        code, out, _ = self.run_main("validate")
+        self.assertEqual(code, 0)
+        self.assertIn("| desktop |", out)
+
+    def test_check_exits_one_for_a_regression_and_zero_otherwise(self):
+        with tempfile.TemporaryDirectory() as directory:
+            results = Path(directory) / "values.json"
+            gated = budgets.gated(budgets.load_budgets(budgets.DEFAULT_BUDGETS), ("device",))
+            budgets.write_values(results, {item["id"]: item["baseline"] for item in gated})
+            self.assertEqual(self.run_main("check", "--gate", "device", "--results", str(results))[0], 0)
+            values = budgets.read_values(results)
+            values[gated[0]["id"]] = gated[0]["limit"] + 1
+            budgets.write_values(results, values)
+            code, _, err = self.run_main("check", "--gate", "device", "--results", str(results))
+            self.assertEqual(code, 1)
+            self.assertIn(gated[0]["id"], err)
+
+    def test_check_rejects_a_malformed_results_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            results = Path(directory) / "values.json"
+            results.write_text("[]", encoding="utf-8")
+            self.assertEqual(self.run_main("check", "--results", str(results))[0], 2)
+
+    def test_a_broken_budgets_file_is_reported(self):
+        with tempfile.TemporaryDirectory() as directory:
+            broken = Path(directory) / "budgets.yaml"
+            broken.write_text("schema: 2\nbudgets: []\n", encoding="utf-8")
+            self.assertEqual(self.run_main("--budgets", str(broken), "validate")[0], 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

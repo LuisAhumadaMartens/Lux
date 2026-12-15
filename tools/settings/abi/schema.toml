@@ -218,6 +218,8 @@ values = [
   { name = "OverloadHeight", c_name = "OVERLOAD_HEIGHT", value = 12 },
   { name = "RenditionCapHeight", c_name = "RENDITION_CAP_HEIGHT", value = 13 },
   { name = "RenditionCapReason", c_name = "RENDITION_CAP_REASON", value = 14 },
+  { name = "PlaybackPath", c_name = "PLAYBACK_PATH", value = 15 },
+  { name = "PlaybackPathReason", c_name = "PLAYBACK_PATH_REASON", value = 16 },
 ]
 
 [[enums]]
@@ -229,6 +231,30 @@ values = [
   { name = "Display", c_name = "DISPLAY", value = 0 },
   { name = "Decode", c_name = "DECODE", value = 1 },
   { name = "Setting", c_name = "SETTING", value = 2 },
+]
+
+[[enums]]
+name = "LuxPlaybackPath"
+c_prefix = "LUX_PLAYBACK_PATH_"
+c_type = ""
+swift_type = "UInt32"
+values = [
+  { name = "Pipeline", c_name = "PIPELINE", value = 0 },
+  { name = "UrlPlayer", c_name = "URL_PLAYER", value = 1 },
+]
+
+[[enums]]
+name = "LuxPlaybackPathReason"
+c_prefix = "LUX_PLAYBACK_PATH_REASON_"
+c_type = ""
+swift_type = "UInt32"
+values = [
+  { name = "Default", c_name = "DEFAULT", value = 0 },
+  { name = "Requested", c_name = "REQUESTED", value = 1 },
+  { name = "ExternalPlayback", c_name = "EXTERNAL_PLAYBACK", value = 2 },
+  { name = "Interstitials", c_name = "INTERSTITIALS", value = 3 },
+  { name = "NoUrlPlayer", c_name = "NO_URL_PLAYER", value = 4 },
+  { name = "UnsupportedSource", c_name = "UNSUPPORTED_SOURCE", value = 5 },
 ]
 
 [[enums]]
