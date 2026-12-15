@@ -33,6 +33,7 @@ at all, so a metric cannot silently drop out of the file.
 | Microbenchmarks for HLS and DASH parsing, demuxing, WebVTT and TTML, ABR and settings | ten | `device` |
 | Size of the `lux-cli` executable on macOS | one | `device` |
 | Time from `load()` to the first presented frame of a VOD clip on the reference Mac, cold and warm | two | `device` |
+| Dropped frames per minute, steady-state CPU and resident memory, and peak memory while playing the generated 1080p60 and 2160p30 profiles on the reference Mac | five | `device` |
 
 The limits of the WASM budgets are the checked-in values in `tools/wasm/size-budgets.json` and
 `tools/site/scripts/wasm-startup-report-budgets.json`. The validator fails when the two disagree, so there is one
@@ -65,7 +66,7 @@ python3 tools/perf/budgets.py check --gate device --results build/release/perf-v
 
 `collect benchmarks` runs each benchmark executable with five repetitions and records the median CPU time in
 nanoseconds, so a noisy repetition does not decide the result. `collect sizes` records the size of each named file in
-the build directory. `collect first-frame` runs the release `lux-cli` (see below). `check` prints every budget whose
+the build directory. `collect first-frame` and `collect playback-profile` run the release `lux-cli` (see below). `check` prints every budget whose
 measurement exceeds its limit and exits with 1; it exits with 2 when a file cannot be read.
 A measurement that is missing fails the check unless `--allow-missing` is given.
 
@@ -89,6 +90,34 @@ loaded, so the value leaves out opening and probing the source and a local clip 
 The unit tests seed a regression of one unit above the limit into every gated budget of the checked-in file in turn and
 require that exactly that budget fails. This covers each source kind: benchmark time, file size, WASM size, WASM linear
 memory and JavaScript heap.
+
+### Playback profiles
+
+A `playback-profile:<profile>:<measure>` source plays a generated clip to the end with
+`lux-cli --headless --stats` and reports one measure of that run. The profiles are `1080p60` and `2160p30`. Each is a
+20 second H.264 High clip that `ffmpeg` generates from `testsrc2` with seeded temporal noise, at 8 Mbit/s and 25 Mbit/s
+respectively. `tools/perf/playback_profile.py` builds the clip once into the fixture directory (`--fixture-dir`, by
+default `perf-fixtures` in the build directory) and reuses it, so the device needs `ffmpeg` with `libx264` for the first
+run only. The repository does not carry the clips because they are 20 MB and 57 MB.
+
+The measures are:
+
+| Measure | Unit | How it is taken |
+|---|---|---|
+| `dropped-frames` | `count` | `dropped_frames` from `--stats`, scaled to one minute of media and rounded up |
+| `cpu` | `percent` | user plus system CPU seconds of the process from `wait4`, divided by the clip duration; 100 is one core |
+| `memory` | `bytes` | median resident set size, polled with `ps` every 250 ms, after the first quarter of the run |
+| `peak-memory` | `bytes` | `ru_maxrss` of the process from `wait4` |
+
+`collect playback-profile` runs each profile three times (`--profile-runs`) and records the median of each measure, so
+one disturbed run does not decide the result. A dropped-frames baseline may be zero, which every other metric forbids,
+because a clean run drops nothing; its limit is a positive rate. GPU use is not measured because macOS offers no
+per-process counter without administrator rights, so the GPU budget stays `pending`. The profiles play from a local
+file, so they say nothing about rebuffering; that budget still waits for a shaped-network run.
+
+The clips use the headless null video output, as the first-frame budgets do, so the numbers cover demuxing, decoding and
+the player pipeline but not the window, the presenter or the compositor. Decoding is in software until desktop hardware
+decoding (#341) lands, so the CPU and memory baselines will fall when it does; lower the limits then.
 
 ## Changing a budget
 

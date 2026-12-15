@@ -9,6 +9,7 @@ import unittest
 from pathlib import Path
 
 import budgets
+import playback_profile
 
 CODEOWNERS_TEXT = "* @maintainer\n"
 
@@ -73,7 +74,9 @@ class RepositoryBudgetsTest(unittest.TestCase):
         measured = [item for item in self.document["budgets"] if item["status"] == "measured"]
         self.assertGreater(len(measured), 20)
         for item in measured:
-            self.assertGreater(item["baseline"], 0, item["id"])
+            self.assertGreaterEqual(item["baseline"], 0, item["id"])
+            if item["metric"] != "dropped-frames":
+                self.assertGreater(item["baseline"], 0, item["id"])
             self.assertTrue(item["owner"], item["id"])
             self.assertTrue(item["baselined"], item["id"])
 
@@ -202,6 +205,28 @@ class ValidateTest(unittest.TestCase):
             problems = self.problems(document(entry(source="first-frame:warm:clip.mp4",
                                                     **overrides)))
             self.assertTrue(any("ttff budgets in ms" in problem for problem in problems))
+
+    def test_a_playback_profile_budget_names_a_profile_and_a_matching_measure(self):
+        good = entry(metric="cpu", unit="percent", source="playback-profile:1080p60:cpu")
+        self.assertEqual(self.problems(document(good)), [])
+        for overrides in ({"source": "playback-profile:480p24:cpu"},
+                          {"source": "playback-profile:1080p60:gpu"},
+                          {"source": "playback-profile:1080p60:memory"},
+                          {"unit": "bytes"}, {"gate": "report", "limit": None}):
+            candidate = copy.deepcopy(good)
+            candidate.update(overrides)
+            if candidate.get("limit", 1) is None:
+                del candidate["limit"]
+            problems = self.problems(document(candidate))
+            self.assertTrue(any("playback-profile" in problem for problem in problems), overrides)
+
+    def test_only_a_dropped_frames_baseline_may_be_zero(self):
+        dropped = entry(metric="dropped-frames", unit="count", baseline=0, limit=5,
+                        source="playback-profile:1080p60:dropped-frames")
+        self.assertEqual(self.problems(document(dropped)), [])
+        problems = self.problems(document(entry(baseline=0)))
+        self.assertTrue(any("baseline must be an integer of at least 1" in problem
+                            for problem in problems))
 
     def test_wasm_limits_follow_the_checked_in_budgets(self):
         good = entry(source="wasm-size:wasm-release:wasm:brotli", gate="ci", baseline=250,
@@ -380,6 +405,74 @@ class CollectFirstFrameTest(unittest.TestCase):
 
     def test_a_document_without_first_frame_budgets_needs_no_player(self):
         self.assertEqual(budgets.collect_first_frame(document(entry()), self.build), {})
+
+
+class CollectPlaybackProfilesTest(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        self.build = self.root / "build"
+        (self.build / "antumbra" / "apps" / "lux-cli").mkdir(parents=True)
+        self.fixtures = self.root / "fixtures"
+        self.fixtures.mkdir()
+        for profile in playback_profile.PROFILES:
+            (self.fixtures / playback_profile.fixture_name(profile)).write_bytes(b"x")
+        self.runs = []
+
+    def runner(self, executable, fixture):
+        self.runs.append((Path(executable), Path(fixture).name))
+        count = len(self.runs)
+        usage = type("Usage", (), {"ru_utime": 3.0 * count, "ru_stime": 1.0, "ru_maxrss": 1000})()
+        return {"elapsed": 20.0, "usage": usage,
+                "samples": [(10.0, 4096 * count), (15.0, 8192 * count)],
+                "stats": {"dropped_frames": str(count), "duration_seconds": "20.0"}}
+
+    @staticmethod
+    def budgets(*sources):
+        metrics = {"dropped-frames": "count", "cpu": "percent", "memory": "bytes",
+                   "peak-memory": "bytes"}
+        return document(*[
+            entry(id=f"{source.replace(':', '-')}", metric=source.split(":")[1],
+                  unit=metrics[source.split(":")[1]], baseline=1, limit=10,
+                  source=f"playback-profile:{source}") for source in sources])
+
+    def collect(self, *sources, runs=1):
+        (self.build / budgets.CLI_EXECUTABLE).write_text("", encoding="utf-8")
+        return budgets.collect_playback_profiles(
+            self.budgets(*sources), self.build, self.fixtures, runs, runner=self.runner)
+
+    def test_each_requested_measure_is_reported_for_its_profile(self):
+        values = self.collect("1080p60:cpu", "1080p60:dropped-frames", "2160p30:peak-memory")
+        self.assertEqual(values["1080p60-cpu"], 20)
+        self.assertEqual(values["1080p60-dropped-frames"], 3)
+        self.assertEqual(values["2160p30-peak-memory"], playback_profile.peak_resident_bytes(
+            type("Usage", (), {"ru_maxrss": 1000})()))
+        self.assertEqual([name for _, name in self.runs],
+                         ["profile-1080p60.mp4", "profile-2160p30.mp4"])
+
+    def test_the_median_of_the_runs_is_reported(self):
+        values = self.collect("1080p60:cpu", runs=3)
+        self.assertEqual(values, {"1080p60-cpu": 35})
+        self.assertEqual(len(self.runs), 3)
+
+    def test_a_missing_player_is_an_error(self):
+        with self.assertRaisesRegex(budgets.BudgetError, "does not exist"):
+            budgets.collect_playback_profiles(self.budgets("1080p60:cpu"), self.build,
+                                              self.fixtures, 1, runner=self.runner)
+
+    def test_a_profile_error_becomes_a_budget_error(self):
+        (self.build / budgets.CLI_EXECUTABLE).write_text("", encoding="utf-8")
+
+        def failing(executable, fixture):
+            raise playback_profile.ProfileError("lux-cli failed")
+
+        with self.assertRaisesRegex(budgets.BudgetError, "lux-cli failed"):
+            budgets.collect_playback_profiles(self.budgets("1080p60:cpu"), self.build,
+                                              self.fixtures, 1, runner=failing)
+
+    def test_a_document_without_profile_budgets_needs_no_player(self):
+        self.assertEqual(budgets.collect_playback_profiles(document(entry()), self.build), {})
 
 
 class CommandLineTest(unittest.TestCase):

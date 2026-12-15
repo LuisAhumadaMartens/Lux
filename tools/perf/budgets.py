@@ -10,6 +10,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools" / "conformance"))
 
+import playback_profile
 import yaml_subset
 
 DEFAULT_BUDGETS = ROOT / "perf" / "budgets.yaml"
@@ -43,10 +44,12 @@ SOURCE_KINDS = {
     "js-heap": 1,
     "report": 1,
     "first-frame": 2,
+    "playback-profile": 2,
 }
 START_MODES = ("cold", "warm")
 CLI_EXECUTABLE = "antumbra/apps/lux-cli/lux-cli"
 WARM_RUNS = 5
+PROFILE_RUNS = 3
 ARTIFACTS = ("wasm", "mjs")
 ENCODINGS = ("raw", "gzip", "brotli")
 NS_PER_UNIT = {"ns": 1.0, "us": 1e3, "ms": 1e6, "s": 1e9}
@@ -115,8 +118,9 @@ def check_measured(entry, label, root, problems):
         problems.append(f"{label}: source {source!r} is not one of "
                         f"{', '.join(sorted(SOURCE_KINDS))} with the right arguments")
     baseline = entry.get("baseline")
-    if not is_count(baseline) or baseline <= 0:
-        problems.append(f"{label}: baseline must be a positive integer")
+    lowest = 0 if entry.get("metric") == "dropped-frames" else 1
+    if not is_count(baseline) or baseline < lowest:
+        problems.append(f"{label}: baseline must be an integer of at least {lowest}")
     if not isinstance(entry.get("baselined"), str) or not DATE.fullmatch(entry["baselined"]):
         problems.append(f"{label}: baselined must be a quoted YYYY-MM-DD date")
     gate = entry.get("gate")
@@ -141,6 +145,16 @@ def check_measured(entry, label, root, problems):
             problems.append(f"{label}: first-frame fixture {parts[1]!r} does not exist")
         if gate != "device" or entry.get("unit") != "ms" or entry.get("metric") != "ttff":
             problems.append(f"{label}: first-frame budgets are ttff budgets in ms on the device gate")
+    if kind == "playback-profile" and parts is not None:
+        profile, measure = parts
+        if profile not in playback_profile.PROFILES or measure not in playback_profile.MEASURES:
+            problems.append(f"{label}: playback-profile takes one of "
+                            f"{', '.join(playback_profile.PROFILES)} and one of "
+                            f"{', '.join(playback_profile.MEASURES)}")
+        elif (entry.get("metric") != measure or gate != "device"
+              or entry.get("unit") != playback_profile.MEASURES[measure]):
+            problems.append(f"{label}: a {measure} playback-profile budget is a {measure} budget "
+                            f"in {playback_profile.MEASURES[measure]} on the device gate")
     if kind in ("wasm-size", "wasm-memory", "js-heap") and parts is not None:
         if kind == "wasm-size" and (parts[1] not in ARTIFACTS or parts[2] not in ENCODINGS):
             problems.append(f"{label}: wasm-size takes a variant, wasm or mjs, and raw, gzip or brotli")
@@ -372,6 +386,38 @@ def collect_first_frame(document, build_dir, root=ROOT, warm_runs=WARM_RUNS):
     return values
 
 
+def profile_requests(document):
+    requests = {}
+    for entry in document["budgets"]:
+        if entry["status"] != "measured":
+            continue
+        kind, parts = split_source(entry["source"])
+        if kind == "playback-profile":
+            requests.setdefault(parts[0], {})[parts[1]] = entry
+    return requests
+
+
+def collect_playback_profiles(document, build_dir, fixture_dir=None, runs=PROFILE_RUNS,
+                              ffmpeg=None, runner=playback_profile.run_player):
+    values = {}
+    requests = profile_requests(document)
+    if not requests:
+        return values
+    executable = Path(build_dir) / CLI_EXECUTABLE
+    if not executable.is_file():
+        raise BudgetError(f"{executable} does not exist")
+    directory = Path(fixture_dir) if fixture_dir else Path(build_dir) / "perf-fixtures"
+    try:
+        for profile, wanted in sorted(requests.items()):
+            fixture = playback_profile.generate_fixture(profile, directory, ffmpeg)
+            medians = playback_profile.measure(executable, fixture, runs, runner)
+            for measure, entry in wanted.items():
+                values[entry["id"]] = round(medians[measure])
+    except playback_profile.ProfileError as error:
+        raise BudgetError(str(error)) from error
+    return values
+
+
 def read_values(path):
     document = json.loads(Path(path).read_text(encoding="utf-8"))
     values = document.get("values") if isinstance(document, dict) else None
@@ -423,6 +469,9 @@ def command_collect(arguments):
         values.update(collect_file_sizes(document, arguments.build_dir))
     if arguments.kind in ("first-frame", "all"):
         values.update(collect_first_frame(document, arguments.build_dir))
+    if arguments.kind in ("playback-profile", "all"):
+        values.update(collect_playback_profiles(document, arguments.build_dir,
+                                                arguments.fixture_dir, arguments.profile_runs))
     write_values(arguments.output, values)
     print(f"wrote {len(values)} measurements to {arguments.output}")
     return 0
@@ -449,11 +498,13 @@ def build_parser():
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("validate").set_defaults(handler=command_validate)
     collect = commands.add_parser("collect")
-    collect.add_argument("kind", choices=("benchmarks", "sizes", "first-frame", "all"))
+    collect.add_argument("kind", choices=("benchmarks", "sizes", "first-frame", "playback-profile", "all"))
     collect.add_argument("--build-dir", required=True)
     collect.add_argument("--output", required=True)
     collect.add_argument("--repetitions", type=int, default=DEFAULT_REPETITIONS)
     collect.add_argument("--min-time", default=DEFAULT_MIN_TIME)
+    collect.add_argument("--fixture-dir")
+    collect.add_argument("--profile-runs", type=int, default=PROFILE_RUNS)
     collect.set_defaults(handler=command_collect)
     check = commands.add_parser("check")
     check.add_argument("--results", required=True)
