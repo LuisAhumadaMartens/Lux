@@ -111,6 +111,19 @@ overlap trimming drops the samples already queued and keeps the rest. A stale
 chunk, one whose generation, track, sequence number or offset does not match
 the open segment, is ignored.
 
+A seek cancels the open chunked request. The transport stops delivering, the new
+generation makes any chunk that was already in flight stale, and the fetcher
+requests the segment of the destination from byte zero. Samples queued after the
+seek carry the new seek ticket only. `AdaptiveSourceTest` covers this with a
+scripted transport that records which requests were cancelled.
+
+The ABR policy can ask to abandon the segment in flight when it switches
+rendition (`AbrDecision::abandon_in_flight_segment`), and the fetcher has a
+`kCancelInFlight` switch mode for it. The adaptive source does not act on the
+decision yet: an automatic switch always waits for the segment in flight, so a
+chunked segment is never abandoned for a rendition change. Abandoning one needs
+a splice rule for the samples of the old rendition that are already queued.
+
 ## Producer reference times
 
 A `prft` box ties a track's media time to the wall-clock time at which the
