@@ -44,6 +44,7 @@ target_link_libraries(umbra_pipeline
     absl::statusor
     umbra::observability
   PRIVATE
+    umbra::drm_license
     absl::strings)
 lux_target_options(umbra_pipeline)
 lux_disable_exceptions(umbra_pipeline)

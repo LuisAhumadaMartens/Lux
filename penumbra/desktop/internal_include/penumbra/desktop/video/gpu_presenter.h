@@ -196,6 +196,7 @@ class GpuPresenter final : public WindowPresenter {
     PixelFormat format = PixelFormat::kUnknown;
     PixelSize size;
     ColorSpace color;
+    HdrStaticMetadata hdr_static_metadata;
     SurfaceTextures textures{};
     std::shared_ptr<const void> keep_alive;
   };
