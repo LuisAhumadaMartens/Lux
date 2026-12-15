@@ -90,6 +90,8 @@ class CheckingOutput final : public umbra::demux::DemuxerOutput {
 void DemuxPacked(std::uint8_t selector, std::span<const std::uint8_t> iv,
                  std::span<const std::uint8_t> bytes) {
   CheckingOutput output;
+  XorCipher cipher;
+  const std::vector<std::uint8_t> iv_copy(iv.begin(), iv.end());
   std::unique_ptr<umbra::demux::PackedAudioDemuxer> demuxer;
   umbra::drm::HlsSampleAesCodec codec = umbra::drm::HlsSampleAesCodec::kAac;
   switch (selector % 3U) {
@@ -105,11 +107,9 @@ void DemuxPacked(std::uint8_t selector, std::span<const std::uint8_t> iv,
       codec = umbra::drm::HlsSampleAesCodec::kEac3;
       break;
   }
-  auto cipher = std::make_shared<XorCipher>();
-  const std::vector<std::uint8_t> iv_copy(iv.begin(), iv.end());
   demuxer->SetFrameDecryptor(
-      [cipher, codec, iv_copy](std::span<const std::uint8_t> frame) {
-        return umbra::drm::DecryptHlsSampleAes(codec, *cipher, iv_copy, frame);
+      [&cipher, &iv_copy, codec](std::span<const std::uint8_t> frame) {
+        return umbra::drm::DecryptHlsSampleAes(codec, cipher, iv_copy, frame);
       });
   demuxer->SetSourceInfo(bytes.size(), true);
   std::size_t offset = 0;
