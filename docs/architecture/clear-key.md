@@ -98,4 +98,9 @@ SAMPLE-AES stream without a key, a port without a cipher, or a decryption failur
 Packed audio segments (AAC in ADTS, AC-3 and Enhanced AC-3) work the same way: the adaptive source gives the
 `PackedAudioDemuxer` a frame decryptor, and the demuxer decrypts each frame, or each Enhanced AC-3 access unit, before it
 parses it. A decrypted frame must keep its size. Packed MP3 has no SAMPLE-AES format and fails as unsupported.
-SAMPLE-AES in fragmented MP4 and `SAMPLE-AES-CTR` are still to do (#1421).
+
+In fragmented MP4 segments, `SAMPLE-AES` is Common Encryption `cbcs` and `SAMPLE-AES-CTR` is `cenc`. The segments
+describe their own sample encryption (`tenc`, `senc` and the subsample map), so only the key comes from the playlist
+and its IV is not used. The initialisation section is clear. The adaptive source decrypts each encrypted sample with
+`umbra::drm::DecryptSample` and the segment's key before it queues it, so the samples leave the source clear.
+`SAMPLE-AES-CTR` in MPEG-TS or packed audio fails as unsupported.

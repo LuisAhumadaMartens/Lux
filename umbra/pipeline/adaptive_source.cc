@@ -55,6 +55,7 @@
 #include "umbra/demux/ts_demuxer.h"
 #include "umbra/demux/ts_framing.h"
 #include "umbra/drm/hls_sample_aes.h"
+#include "umbra/drm/sample_decryption.h"
 #include "umbra/fetch/backoff.h"
 #include "umbra/fetch/content_steering.h"
 #include "umbra/fetch/fetch_failure.h"
@@ -3574,22 +3575,30 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     if (packed != &demuxer) {
       packed = nullptr;
     }
+    const bool mp4 = mp4_demuxers_.at(index) == &demuxer;
+    if (ts != nullptr) {
+      ts->SetPesDecryptor({});
+    }
+    if (packed != nullptr) {
+      packed->SetFrameDecryptor({});
+    }
+    sample_ciphers_.at(index).reset();
     if (!key.has_value()) {
-      if (ts != nullptr) {
-        ts->SetPesDecryptor({});
-      }
-      if (packed != nullptr) {
-        packed->SetFrameDecryptor({});
-      }
       return absl::OkStatus();
     }
     std::optional<drm::HlsSampleAesCodec> packed_codec;
     if (packed != nullptr) {
       packed_codec = PackedSampleAesCodec(packed->kind());
     }
-    if (ts == nullptr && !packed_codec.has_value()) {
+    const bool counter = key->method == manifest::KeyMethod::kSampleAesCtr;
+    if (!mp4 && counter) {
       return absl::UnimplementedError(
-          "SAMPLE-AES is only supported in MPEG-TS and packed audio segments");
+          "SAMPLE-AES-CTR is only supported in fragmented MP4 segments");
+    }
+    if (!mp4 && ts == nullptr && !packed_codec.has_value()) {
+      return absl::UnimplementedError(
+          "SAMPLE-AES is only supported in MPEG-TS, packed audio and "
+          "fragmented MP4 segments");
     }
     std::shared_ptr<penumbra::Aes128Cipher> cipher =
         config_.crypto == nullptr
@@ -3598,6 +3607,10 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     if (cipher == nullptr) {
       return absl::FailedPreconditionError(
           "the port has no AES-128 cipher for SAMPLE-AES");
+    }
+    if (mp4) {
+      sample_ciphers_.at(index) = std::move(cipher);
+      return absl::OkStatus();
     }
     if (ts != nullptr) {
       ts->SetPesDecryptor(
@@ -3615,6 +3628,22 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
             return drm::DecryptHlsSampleAes(codec, *cipher, iv, frame);
           });
     }
+    return absl::OkStatus();
+  }
+
+  static absl::Status DecryptFragmentSample(penumbra::Aes128Cipher& cipher,
+                                            penumbra::EncodedSample& sample) {
+    if (!sample.encryption.has_value()) {
+      return absl::OkStatus();
+    }
+    std::vector<uint8_t> clear(sample.data.span().begin(),
+                               sample.data.span().end());
+    absl::Status status = drm::DecryptSample(*sample.encryption, cipher, clear);
+    if (!status.ok()) {
+      return status;
+    }
+    sample.data = penumbra::SharedBytes::Adopt(std::move(clear));
+    sample.encryption.reset();
     return absl::OkStatus();
   }
 
@@ -3695,9 +3724,16 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
                       .next_offset = 0,
                       .carried_bytes = 0};
       queue.streamed_end = penumbra::MediaTime::Unknown();
-      if (BeginMediaSegment(chunk.kind, chunk.track, chunk.segment, chunk.bytes,
-                            std::nullopt) == nullptr) {
+      demux::Demuxer* begun = BeginMediaSegment(
+          chunk.kind, chunk.track, chunk.segment, chunk.bytes, std::nullopt);
+      if (begun == nullptr) {
         open_segments_.at(slot).reset();
+        return;
+      }
+      const absl::Status cleared =
+          ApplySampleAes(chunk.kind, *begun, std::nullopt);
+      if (!cleared.ok()) {
+        Fail(cleared);
         return;
       }
     }
@@ -4210,6 +4246,15 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
         config_.text_observer->OnTextSample(stream->second, std::move(sample));
       }
       return;
+    }
+    const std::shared_ptr<penumbra::Aes128Cipher>& cipher =
+        sample_ciphers_.at(static_cast<size_t>(kind));
+    if (cipher != nullptr && sample.encryption.has_value()) {
+      const absl::Status decrypted = DecryptFragmentSample(*cipher, sample);
+      if (!decrypted.ok()) {
+        Fail(decrypted);
+        return;
+      }
     }
     const bool muxed =
         embedded_audio && PipelineTrack(kind) == kVideoPipelineTrack;
@@ -5022,6 +5067,8 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     }
     ts_demuxers_.at(index) = nullptr;
     packed_demuxers_.at(index) = nullptr;
+    mp4_demuxers_.at(index) = nullptr;
+    sample_ciphers_.at(index).reset();
     if (ExtensionIs(extension, "ts") || IsTransportStream(bytes)) {
       outputs_.at(index) = std::make_unique<OutputAdapter>(this, kind);
       auto ts = std::make_unique<demux::TsDemuxer>(
@@ -5074,8 +5121,9 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
         ExtensionIs(extension, "cmfv") || ExtensionIs(extension, "cmfa") ||
         extension.empty()) {
       outputs_.at(index) = std::make_unique<OutputAdapter>(this, kind);
-      demuxers_.at(index) =
-          std::make_unique<demux::Mp4Demuxer>(*outputs_.at(index));
+      auto mp4 = std::make_unique<demux::Mp4Demuxer>(*outputs_.at(index));
+      mp4_demuxers_.at(index) = mp4.get();
+      demuxers_.at(index) = std::move(mp4);
       return demuxers_.at(index).get();
     }
     return nullptr;
@@ -5771,6 +5819,9 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
   std::array<demux::TsDemuxer*, fetch::kStreamKindCount> ts_demuxers_{};
   std::array<demux::PackedAudioDemuxer*, fetch::kStreamKindCount>
       packed_demuxers_{};
+  std::array<demux::Mp4Demuxer*, fetch::kStreamKindCount> mp4_demuxers_{};
+  std::array<std::shared_ptr<penumbra::Aes128Cipher>, fetch::kStreamKindCount>
+      sample_ciphers_{};
   std::array<std::unique_ptr<OutputAdapter>, fetch::kStreamKindCount> outputs_;
   std::array<std::optional<OpenSegment>, fetch::kStreamKindCount>
       open_segments_;
