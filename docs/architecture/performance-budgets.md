@@ -35,6 +35,7 @@ at all, so a metric cannot silently drop out of the file.
 | Time from `load()` to the first presented frame of a VOD clip on the reference Mac, cold and warm | two | `device` |
 | Dropped frames per minute, steady-state CPU and resident memory, and peak memory while playing the generated 1080p60 and 2160p30 profiles on the reference Mac | five | `device` |
 | Average time from `seeking` to `seeked` over ten seeks of the generated 1080p60 profile on the reference Mac | one | `device` |
+| Stalled time as a share of playing time while the generated 1080p60 profile streams over a shaped local link on the reference Mac | one | `device` |
 
 The limits of the WASM budgets are the checked-in values in `tools/wasm/size-budgets.json` and
 `tools/site/scripts/wasm-startup-report-budgets.json`. The validator fails when the two disagree, so there is one
@@ -42,9 +43,9 @@ number to change and the budget file cannot drift from what CI enforces. The mic
 baseline, because the baselines come from a shared machine whose load was above ten; the dedicated device runs of D-31
 will tighten them once a quiet baseline exists.
 
-Everything else is `pending`: time to first frame of a live stream, rebuffer ratio, dropped frames, CPU,
-GPU and memory on the desktop, the same three device metrics on Android, Google TV, iOS, tvOS and Windows, and the package sizes of the
-Linux install tree, the npm tarball, the AAR and the XCFramework. Each pending budget states what is missing. None of
+Everything else is `pending`: time to first frame of a live stream, GPU use on the desktop, the same device metrics on
+Android, Google TV, iOS, tvOS and Windows, and the package sizes of the Linux install tree, the npm tarball, the AAR and
+the XCFramework. Each pending budget states what is missing. None of
 them has a baseline yet, and none is gated.
 
 ## Running the checks
@@ -67,7 +68,7 @@ python3 tools/perf/budgets.py check --gate device --results build/release/perf-v
 
 `collect benchmarks` runs each benchmark executable with five repetitions and records the median CPU time in
 nanoseconds, so a noisy repetition does not decide the result. `collect sizes` records the size of each named file in
-the build directory. `collect first-frame`, `collect playback-profile` and `collect seek-latency` run the release `lux-cli` (see below). `check` prints every budget whose
+the build directory. `collect first-frame`, `collect playback-profile`, `collect seek-latency` and `collect rebuffer` run the release `lux-cli` (see below). `check` prints every budget whose
 measurement exceeds its limit and exits with 1; it exits with 2 when a file cannot be read.
 A measurement that is missing fails the check unless `--allow-missing` is given.
 
@@ -114,7 +115,7 @@ The measures are:
 one disturbed run does not decide the result. A dropped-frames baseline may be zero, which every other metric forbids,
 because a clean run drops nothing; its limit is a positive rate. GPU use is not measured because macOS offers no
 per-process counter without administrator rights, so the GPU budget stays `pending`. The profiles play from a local
-file, so they say nothing about rebuffering; that budget still waits for a shaped-network run.
+file, so they say nothing about rebuffering; the [rebuffer ratio](#rebuffer-ratio) run covers that.
 
 The clips use the headless null video output, as the first-frame budgets do, so the numbers cover demuxing, decoding and
 the player pipeline but not the window, the presenter or the compositor. Decoding is in software until desktop hardware
@@ -133,6 +134,23 @@ if `seek_count` is not ten. The clip is the one the playback profiles use, built
 groups of pictures, so a seek decodes from the previous keyframe. The null video output is used, so the
 statistic covers the player pipeline up to the point where the data at the new position can be shown, not the
 presenter or the display. The limit is twice the baseline.
+
+### Rebuffer ratio
+
+A `rebuffer:<profile>:<percent>` source streams the generated profile clip to `lux-cli --headless --stats` over HTTP from
+a local server whose link is slower than the clip, and reports `average_stalled_time_percentage` in permille. The
+percentage in the source is the link rate as a share of the clip's average bitrate, so `rebuffer:1080p60:80` serves the
+8 Mbit/s clip at 6.4 Mbit/s. The server is `tools/perf/shaped_network.py`: it answers byte-range requests like an
+ordinary origin and sends every response chunk through one shared pacer, so concurrent requests divide the link between
+them and an idle link banks no credit. The run fails if the clip did not play to its end, if a statistic is missing, or if
+the player never stalled, because a run that never stalled was not limited by the link. `collect rebuffer` runs three
+times (`--profile-runs`) and records the median, rounded and never below one permille.
+
+The ratio is stalled time over playing time, not over the whole session, so a link at 80 percent of the bitrate reads
+well above 500 permille: the player waits for its restart threshold on every stall. The budget catches a change in how
+the player buffers, restarts or reports stalls; it is not a quality score. The loopback link has no latency and no loss,
+and the clip is a single progressive file with no ladder to step down, so adaptive behaviour is not covered.
+The limit is twice the baseline.
 
 ## Changing a budget
 

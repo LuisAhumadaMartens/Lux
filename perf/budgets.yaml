@@ -403,15 +403,18 @@ budgets:
     baselined: "2026-12-15"
     limit: 62
   - id: rebuffer-ratio-desktop
-    title: Stalled time as a share of playing time over the shaped-network reference run
+    title: Stalled time as a share of playing time while the generated 1080p60 clip streams over a link at 80 percent of its bitrate
     platform: desktop
     device_class: reference-desktop-mac
     metric: rebuffer-ratio
     unit: permille
-    status: pending
+    status: measured
     owner: LuisAhumadaMartens
     gate: device
-    reason: lux-cli --stats prints average_stalled_time_percentage, but no shaped-network reference run records it yet.
+    source: rebuffer:1080p60:80
+    baseline: 616
+    baselined: "2026-12-15"
+    limit: 1232
   - id: dropped-frames-1080p60-desktop
     title: Frames dropped per minute while playing the generated 1080p60 H.264 profile fixture
     platform: desktop
