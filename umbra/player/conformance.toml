@@ -899,6 +899,74 @@ tests = [
 note = "Seeks to the live edge minus the target latency (ADR-0060). The C ABI, JavaScript and Swift bindings return false when the presentation is not live."
 
 [[row]]
+name = "contentTime"
+kind = "extension"
+cpp = ["content_time"]
+status = "implemented"
+since = "M10"
+stability = "experimental"
+tests = [
+  "PlayerTest.StitchedAdBreaksMapContentTimeAndTheCurrentBreak",
+  "PlayerTest.ContentTimeEqualsCurrentTimeWithoutAdBreaks",
+  "PlayerTest.StitchedLiveContentTimeIsTheCurrentTime",
+]
+note = "Content time beside currentTime (ADR-0048). For stitched breaks it is the stream time minus the ad time before it; for a live stitched stream it is the stream time, as in IMA. Without breaks it equals currentTime. No binding yet."
+
+[[row]]
+name = "setStitchedAdBreaks"
+kind = "extension"
+cpp = ["SetStitchedAdBreaks"]
+status = "implemented"
+since = "M10"
+stability = "experimental"
+tests = [
+  "PlayerTest.StitchedAdBreaksMapContentTimeAndTheCurrentBreak",
+  "PlayerTest.InvalidStitchedAdBreaksAreRejectedAndKeepTheOldOnes",
+  "PlayerTest.LoadingANewSourceClearsStitchedAdBreaks",
+]
+note = "Sets the ad breaks stitched into the stream, in stream time, from a DAI provider or the app's cue points (ADR-0048). Rejects overlapping, negative or non-finite breaks and keeps the previous table. Load clears it. No binding yet."
+
+[[row]]
+name = "adBreaks"
+kind = "extension"
+cpp = ["ad_breaks"]
+status = "implemented"
+since = "M10"
+stability = "experimental"
+tests = [
+  "PlayerTest.StitchedAdBreaksMapContentTimeAndTheCurrentBreak",
+  "PlayerTest.ContentTimeEqualsCurrentTimeWithoutAdBreaks",
+]
+note = "Lists the ad breaks on the presentation timeline with their content start and resume (ADR-0048). No binding yet."
+
+[[row]]
+name = "currentAdBreak"
+kind = "extension"
+cpp = ["current_ad_break"]
+status = "implemented"
+since = "M10"
+stability = "experimental"
+tests = [
+  "PlayerTest.StitchedAdBreaksMapContentTimeAndTheCurrentBreak",
+  "PlayerTest.StitchedLiveContentTimeIsTheCurrentTime",
+]
+note = "The ad break under the playhead (id, start and end, content start and resume), empty outside a break (ADR-0048). No binding yet."
+
+[[row]]
+name = "currentAdBreakTime"
+kind = "extension"
+cpp = ["current_ad_break_time"]
+status = "implemented"
+since = "M10"
+stability = "experimental"
+tests = [
+  "PlayerTest.StitchedAdBreaksMapContentTimeAndTheCurrentBreak",
+  "PlayerTest.ContentTimeEqualsCurrentTimeWithoutAdBreaks",
+  "PlayerTest.StitchedLiveContentTimeIsTheCurrentTime",
+]
+note = "Seconds since the start of the ad break under the playhead, or NaN outside a break (ADR-0048). No binding yet."
+
+[[row]]
 name = "isAtLiveEdge"
 kind = "extension"
 cpp = ["is_at_live_edge"]

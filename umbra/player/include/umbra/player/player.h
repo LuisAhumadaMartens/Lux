@@ -12,6 +12,7 @@
 #include <utility>
 #include <vector>
 
+#include "umbra/player/ad_breaks.h"
 #include "umbra/player/events.h"
 #include "umbra/player/media_error.h"
 #include "umbra/player/media_state.h"
@@ -88,6 +89,11 @@ class Player {
   [[nodiscard]] std::optional<std::chrono::system_clock::time_point> DateAt(
       double seconds) const;
   bool SeekToLive();
+  [[nodiscard]] double content_time() const;
+  bool SetStitchedAdBreaks(const std::vector<StitchedAdBreak>& breaks);
+  [[nodiscard]] std::vector<AdBreakInfo> ad_breaks() const;
+  [[nodiscard]] std::optional<AdBreakInfo> current_ad_break() const;
+  [[nodiscard]] double current_ad_break_time() const;
   [[nodiscard]] bool is_at_live_edge() const;
   [[nodiscard]] std::optional<double> live_latency() const;
   [[nodiscard]] std::optional<double> target_latency() const;

@@ -35,6 +35,8 @@
 #include "penumbra/interface/task_runner.h"
 #include "penumbra/interface/url_player.h"
 #include "penumbra/interface/url_player_types.h"
+#include "umbra/ads/ad_clock.h"
+#include "umbra/ads/ad_timeline.h"
 #include "umbra/base/error_catalogue.h"
 #include "umbra/base/error_detail.h"
 #include "umbra/base/tick_clock.h"
@@ -53,6 +55,7 @@
 #include "umbra/pipeline/playback_state_machine.h"
 #include "umbra/pipeline/sample_source.h"
 #include "umbra/pipeline/url_player_emulation.h"
+#include "umbra/player/ad_breaks.h"
 #include "umbra/player/can_play_type.h"
 #include "umbra/player/caption_fonts.h"
 #include "umbra/player/events.h"
@@ -807,6 +810,7 @@ class Player::Impl {
   }
 
   void Load() {
+    stitched_breaks_.clear();
     caption_fonts_ = std::make_shared<internal::CaptionFontResources>();
     Log(TraceCategory::kPlayer, LogLevel::kInfo, "load requested");
     Trace(TraceCategory::kPlayer, "player.load");
@@ -1060,6 +1064,101 @@ class Player::Impl {
       return *default_start_position;
     }
     return ToSeconds(machine_.CurrentTime());
+  }
+
+  bool SetStitchedAdBreaks(const std::vector<StitchedAdBreak>& breaks) {
+    std::vector<ads::StreamBreak> converted;
+    converted.reserve(breaks.size());
+    for (const StitchedAdBreak& ad_break : breaks) {
+      if (!std::isfinite(ad_break.start) || !std::isfinite(ad_break.duration)) {
+        return false;
+      }
+      converted.push_back(ads::StreamBreak{
+          .id = ad_break.id,
+          .stream_start = FromSeconds(ad_break.start),
+          .ad_duration = penumbra::TimeDelta::FromMicroseconds(
+              FromSeconds(ad_break.duration).InMicroseconds())});
+    }
+    if (!ads::AdTimeline::FromStreamBreaks(converted).ok()) {
+      return false;
+    }
+    stitched_breaks_ = std::move(converted);
+    return true;
+  }
+
+  std::optional<ads::AdTimeline> StitchedTimeline() const {
+    if (stitched_breaks_.empty()) {
+      return std::nullopt;
+    }
+    auto timeline =
+        machine_.GetDuration().is_infinite()
+            ? ads::AdTimeline::FromLiveStreamBreaks(stitched_breaks_)
+            : ads::AdTimeline::FromStreamBreaks(stitched_breaks_);
+    if (!timeline.ok()) {
+      return std::nullopt;
+    }
+    return *std::move(timeline);
+  }
+
+  ads::AdClock StitchedClock() const {
+    std::optional<ads::AdTimeline> timeline = StitchedTimeline();
+    if (!timeline.has_value()) {
+      return {};
+    }
+    return {ads::AdModel::kStitched, *std::move(timeline)};
+  }
+
+  static AdBreakInfo PublicBreak(const ads::TimelineBreak& ad_break) {
+    return AdBreakInfo{.id = ad_break.id,
+                       .start = ToSeconds(ad_break.stream_start),
+                       .end = ToSeconds(ad_break.stream_end),
+                       .content_start = ToSeconds(ad_break.content_start),
+                       .content_resume = ToSeconds(ad_break.content_resume)};
+  }
+
+  double ContentTime() {
+    const double current = CurrentTime();
+    if (!std::isfinite(current)) {
+      return current;
+    }
+    return ToSeconds(
+        StitchedClock().ContentTimeForStreamTime(FromSeconds(current)));
+  }
+
+  std::vector<AdBreakInfo> AdBreaks() const {
+    std::vector<AdBreakInfo> result;
+    const std::optional<ads::AdTimeline> timeline = StitchedTimeline();
+    if (timeline.has_value()) {
+      for (const ads::TimelineBreak& ad_break : timeline->Breaks()) {
+        result.push_back(PublicBreak(ad_break));
+      }
+    }
+    return result;
+  }
+
+  std::optional<ads::BreakPosition> CurrentBreakPosition() {
+    const double current = CurrentTime();
+    if (!std::isfinite(current)) {
+      return std::nullopt;
+    }
+    return StitchedClock().BreakAtStreamTime(FromSeconds(current));
+  }
+
+  std::optional<AdBreakInfo> CurrentAdBreak() {
+    const std::optional<ads::BreakPosition> position = CurrentBreakPosition();
+    if (!position.has_value()) {
+      return std::nullopt;
+    }
+    return PublicBreak(position->ad_break);
+  }
+
+  double CurrentAdBreakTime() {
+    const std::optional<ads::BreakPosition> position = CurrentBreakPosition();
+    if (!position.has_value()) {
+      return std::numeric_limits<double>::quiet_NaN();
+    }
+    return static_cast<double>(position->offset.InMicroseconds()) /
+           kMicrosecondsPerSecond;
   }
 
   void UpdateTracks() {
@@ -1680,6 +1779,7 @@ class Player::Impl {
   std::shared_ptr<int> alive_ = std::make_shared<int>(0);
   std::string src_;
   bool src_set_ = false;
+  std::vector<ads::StreamBreak> stitched_breaks_;
   std::shared_ptr<Registry> registry_ = std::make_shared<Registry>();
   std::shared_ptr<SettingsListeners> settings_listeners_ =
       std::make_shared<SettingsListeners>();
@@ -1817,6 +1917,22 @@ TimeRanges Player::buffered() const { return impl_->Buffered(); }
 TimeRanges Player::seekable() const { return impl_->Seekable(); }
 
 bool Player::SeekToLive() { return impl_->Machine().SeekToLive().ok(); }
+
+double Player::content_time() const { return impl_->ContentTime(); }
+
+bool Player::SetStitchedAdBreaks(const std::vector<StitchedAdBreak>& breaks) {
+  return impl_->SetStitchedAdBreaks(breaks);
+}
+
+std::vector<AdBreakInfo> Player::ad_breaks() const { return impl_->AdBreaks(); }
+
+std::optional<AdBreakInfo> Player::current_ad_break() const {
+  return impl_->CurrentAdBreak();
+}
+
+double Player::current_ad_break_time() const {
+  return impl_->CurrentAdBreakTime();
+}
 
 bool Player::is_at_live_edge() const { return impl_->Machine().IsAtLiveEdge(); }
 
