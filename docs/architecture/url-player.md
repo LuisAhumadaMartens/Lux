@@ -54,8 +54,20 @@ setting value keeps the name `avplayer` that ADR-0045 gave it; the code calls th
 
 `auto` never fails a load: when the URL player cannot serve the session it keeps the pipeline and says why. A
 requested URL player that cannot play the source fails the load visibly instead of falling back, because the caller
-asked for that path. The decision carries its reason so that the event and the statistics of
-[#366](https://github.com/LuisAhumadaMartens/lux/issues/366) can report both.
+asked for that path. The decision carries its reason, and the player reports both.
+
+### Reporting the decision
+
+`Player::Load` reports every decision as a `PlaybackPathDecided` metrics event and writes an info log record, "playback
+path selected", with the fields `path` (`pipeline` or `url_player`) and `reason`. The statistics model keeps the
+event, so `Player::Statistics(true)` returns `playback_path` and `playback_path_reason` in its unstable debug
+extension, and `lux_player_get_statistics` returns them as `playback_path` and `playback_path_reason` with presence
+bits 15 and 16. A metrics sink installed with `SetMetricsSink` receives the same event, so QoE pipelines can split their
+numbers by path.
+
+A load that has no decision clears both values: a player without a source, an empty source and a load that failed with
+`PlaybackPathUnavailable`. Each later load replaces the previous decision, so the values always describe the load in
+force.
 
 ## What the API does on the URL-player path
 

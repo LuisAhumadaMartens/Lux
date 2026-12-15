@@ -148,12 +148,28 @@ enum class LuxStatistic(val value: UInt) {
   OverloadHeight(12u),
   RenditionCapHeight(13u),
   RenditionCapReason(14u),
+  PlaybackPath(15u),
+  PlaybackPathReason(16u),
 }
 
 enum class LuxRenditionCapReason(val value: UInt) {
   Display(0u),
   Decode(1u),
   Setting(2u),
+}
+
+enum class LuxPlaybackPath(val value: UInt) {
+  Pipeline(0u),
+  UrlPlayer(1u),
+}
+
+enum class LuxPlaybackPathReason(val value: UInt) {
+  Default(0u),
+  Requested(1u),
+  ExternalPlayback(2u),
+  Interstitials(3u),
+  NoUrlPlayer(4u),
+  UnsupportedSource(5u),
 }
 
 enum class LuxUiLayout(val value: UInt) {

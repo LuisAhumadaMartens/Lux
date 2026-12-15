@@ -157,6 +157,9 @@ machine reports the output conditions of its tracker whenever they change and wh
 reports the cap that the source passes with `SampleSink::OnRenditionCap` when the cap differs from the one it reported
 last. A report for a stale ticket is dropped.
 
+The player itself reports `PlaybackPathDecided` for every load, with the playback path and its reason, as described in
+the [URL player](url-player.md#reporting-the-decision) design.
+
 The playback state machine also produces `RenditionUpdate` and `BitrateSample`. An adaptive source reports each
 media segment to the machine when its first sample reaches the sink, and the machine turns the reports into metrics
 with one `DeliveryAccounting` per load (see [ABR decisions](abr-decisions.md)). The "bits played" of a bitrate sample

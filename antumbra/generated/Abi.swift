@@ -146,12 +146,28 @@ public enum LuxStatistic: UInt32 {
   case overloadHeight = 12
   case renditionCapHeight = 13
   case renditionCapReason = 14
+  case playbackPath = 15
+  case playbackPathReason = 16
 }
 
 public enum LuxRenditionCapReason: UInt32 {
   case display = 0
   case decode = 1
   case setting = 2
+}
+
+public enum LuxPlaybackPath: UInt32 {
+  case pipeline = 0
+  case urlPlayer = 1
+}
+
+public enum LuxPlaybackPathReason: UInt32 {
+  case default = 0
+  case requested = 1
+  case externalPlayback = 2
+  case interstitials = 3
+  case noUrlPlayer = 4
+  case unsupportedSource = 5
 }
 
 public enum LuxUiLayout: UInt32 {
