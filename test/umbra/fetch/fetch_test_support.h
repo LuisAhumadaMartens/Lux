@@ -67,6 +67,7 @@ class RecordingSink final : public SegmentSink {
     }
   }
   void OnMediaSegment(MediaSegmentData media) override {
+    sample_aes.push_back(media.sample_aes);
     events.push_back({.kind = Event::Kind::kMedia,
                       .stream = media.kind,
                       .generation = media.generation,
@@ -152,6 +153,7 @@ class RecordingSink final : public SegmentSink {
   std::vector<Event> events;
   std::vector<penumbra::SharedBytes> init_bytes;
   std::vector<absl::Status> errors;
+  std::vector<std::optional<SampleAesKey>> sample_aes;
   std::vector<size_t> media_chunk_sizes;
   std::vector<uint64_t> media_chunk_offsets;
   std::vector<size_t> inits_before_chunk;

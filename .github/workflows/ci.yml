@@ -524,6 +524,18 @@ jobs:
         run: python3 tools/compatibility/generate.py --check
       - name: Test matrix validation and generated tables
         run: python3 -m unittest discover -s tools/compatibility -p 'test_*.py'
+  attribution:
+    name: Check AI attribution
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Reject AI attribution in commits and the pull request text
+        run: python3 tools/ci/check_ai_attribution.py
   conformance:
     name: Validate conformance manifest
     runs-on: ubuntu-26.04
@@ -1665,6 +1677,7 @@ jobs:
     needs:
       - changes
       - actionlint
+      - attribution
       - settings
       - licence
       - conformance
