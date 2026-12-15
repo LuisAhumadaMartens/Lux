@@ -66,6 +66,75 @@ std::int64_t FirstSequenceOf(const ExplicitSegmentIndexParameters& parameters) {
              : parameters.segments.front().sequence_number;
 }
 
+absl::Status CheckOpenSegment(
+    const ExplicitSegmentIndexParameters& parameters) {
+  if (!parameters.open_segment.has_value()) {
+    return absl::OkStatus();
+  }
+  const Segment& open = parameters.open_segment->segment;
+  std::int64_t next = 0;
+  if (__builtin_add_overflow(
+          FirstSequenceOf(parameters),
+          static_cast<std::int64_t>(parameters.segments.size()), &next) ||
+      open.sequence_number != next) {
+    return InvalidManifest(
+        "the open segment does not follow the last complete segment");
+  }
+  if (!open.start.is_finite() || !open.duration.is_finite() ||
+      open.duration.InMicroseconds() < 0 || !open.End().is_finite()) {
+    return InvalidManifest("the open segment has an unknown time range");
+  }
+  if (!parameters.segments.empty() &&
+      (open.start < parameters.segments.back().End() ||
+       open.discontinuity_sequence <
+           parameters.segments.back().discontinuity_sequence)) {
+    return InvalidManifest(
+        "the open segment overlaps or precedes the segment before it");
+  }
+  if ((open.init_index.has_value() &&
+       *open.init_index >= parameters.init_sections.size()) ||
+      (open.key_index.has_value() &&
+       *open.key_index >= parameters.key_references.size())) {
+    return InvalidManifest(
+        "the open segment refers to a missing initialisation section or key");
+  }
+  std::int64_t total = 0;
+  for (const HlsPart& part : open.hls_parts) {
+    if (!part.duration.is_finite() || part.duration.InMicroseconds() <= 0 ||
+        __builtin_add_overflow(total, part.duration.InMicroseconds(), &total)) {
+      return InvalidManifest("a partial segment has no usable duration");
+    }
+    if (part.uri.empty()) {
+      return InvalidManifest("a partial segment has no URI");
+    }
+    if (absl::Status status = CheckByteRange(part.byte_range); !status.ok()) {
+      return status;
+    }
+  }
+  if (total != open.duration.InMicroseconds()) {
+    return InvalidManifest(
+        "the open segment does not span its partial segments");
+  }
+  const std::optional<HlsPreloadHint>& hint =
+      parameters.open_segment->part_hint;
+  if (hint.has_value() &&
+      (hint->uri.empty() || hint->byte_range_start.value_or(0) < 0 ||
+       hint->byte_range_length.value_or(1) <= 0)) {
+    return InvalidManifest("a partial segment hint is malformed");
+  }
+  return absl::OkStatus();
+}
+
+absl::Status CheckTablesAndOpenSegment(
+    const ExplicitSegmentIndexParameters& parameters) {
+  if (absl::Status status =
+          CheckTables(parameters.init_sections, parameters.key_references);
+      !status.ok()) {
+    return status;
+  }
+  return CheckOpenSegment(parameters);
+}
+
 bool SameIdentity(const Segment& a, const Segment& b) {
   return a.sequence_number == b.sequence_number && a.start == b.start &&
          a.duration == b.duration && a.uri == b.uri &&
@@ -205,7 +274,8 @@ ExplicitSegmentIndex::ExplicitSegmentIndex(
     : SegmentIndex(parameters.segments.size(), FirstSequenceOf(parameters),
                    std::move(parameters.init_sections),
                    std::move(parameters.key_references)),
-      segments_(std::move(parameters.segments)) {}
+      segments_(std::move(parameters.segments)),
+      open_segment_(std::move(parameters.open_segment)) {}
 
 absl::StatusOr<std::shared_ptr<const ExplicitSegmentIndex>>
 ExplicitSegmentIndex::Create(ExplicitSegmentIndexParameters parameters) {
@@ -213,8 +283,7 @@ ExplicitSegmentIndex::Create(ExplicitSegmentIndexParameters parameters) {
       static_cast<std::size_t>(kMaxSegmentsPerIndex)) {
     return InvalidManifest("a segment index has too many segments");
   }
-  if (absl::Status status =
-          CheckTables(parameters.init_sections, parameters.key_references);
+  if (absl::Status status = CheckTablesAndOpenSegment(parameters);
       !status.ok()) {
     return status;
   }
@@ -290,13 +359,22 @@ bool ExplicitSegmentIndex::Equals(const SegmentIndex& other) const {
          FirstSequenceNumber() == that->FirstSequenceNumber() &&
          InitSections() == that->InitSections() &&
          KeyReferences() == that->KeyReferences() &&
-         segments_ == that->segments_;
+         segments_ == that->segments_ && open_segment_ == that->open_segment_;
 }
 
 std::size_t ExplicitSegmentIndex::ApproximateBytes() const {
   std::size_t bytes = sizeof(*this) + (segments_.capacity() * sizeof(Segment));
   for (const Segment& segment : segments_) {
     bytes += segment.uri.capacity();
+  }
+  if (open_segment_.has_value()) {
+    bytes += open_segment_->segment.hls_parts.capacity() * sizeof(HlsPart);
+    for (const HlsPart& part : open_segment_->segment.hls_parts) {
+      bytes += part.uri.capacity();
+    }
+    if (open_segment_->part_hint.has_value()) {
+      bytes += open_segment_->part_hint->uri.capacity();
+    }
   }
   return bytes;
 }
@@ -556,6 +634,14 @@ bool operator==(const SegmentIndexProvider& a, const SegmentIndexProvider& b) {
          a.index_->Equals(*b.index_);
 }
 
+MediaTime OpenSegmentEnd(const SegmentIndex& index) {
+  const HlsOpenSegment* open = index.OpenSegment();
+  if (open == nullptr) {
+    return index.End();
+  }
+  return open->segment.End();
+}
+
 std::optional<std::int64_t> SequenceForStart(const SegmentIndex& previous,
                                              MediaTime start) {
   const std::optional<std::size_t> position = previous.FindByTime(start);
@@ -619,6 +705,11 @@ absl::StatusOr<std::shared_ptr<const SegmentIndex>> MergeSegmentIndexes(
       ExtendProgramDateTime(segment, merged.segments);
     }
     merged.segments.push_back(std::move(segment));
+  }
+  if (const HlsOpenSegment* open = next->OpenSegment(); open != nullptr) {
+    merged.open_segment =
+        HlsOpenSegment{.segment = from_next.Apply(open->segment),
+                       .part_hint = open->part_hint};
   }
   absl::StatusOr<std::shared_ptr<const ExplicitSegmentIndex>> created =
       ExplicitSegmentIndex::Create(std::move(merged));

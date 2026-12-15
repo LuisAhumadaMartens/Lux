@@ -2,7 +2,7 @@
 
 > **Generated file. Do not edit.** This page is generated from `settings/schema/*.toml` by `tools/settings/generate.py`. Change the schema and run `python3 tools/settings/generate.py`; hand edits are overwritten and fail the drift check.
 
-9 settings in the `hls` namespace. See the [settings reference index](README.md).
+10 settings in the `hls` namespace. See the [settings reference index](README.md).
 
 <a id="hls.keys.allow_insecure_key_uri"></a>
 
@@ -108,6 +108,22 @@ Asks for playlist delta updates with _HLS_skip when the server advertises CAN-SK
 ## `hls.ll.enabled`
 
 Plays a low-latency HLS playlist at the latency its server asks for: a target of PART-HOLD-BACK, and blocking reloads when hls.ll.blocking_reload is on. When false, the player treats the playlist as a regular live playlist and targets HOLD-BACK. A playlist that fails the server profile check is also played at regular latency. The default is true.
+
+| Field | Value |
+|-------|-------|
+| Type | `boolean` |
+| Default | `true` |
+| Platforms | Linux, macOS, Windows, Android, Google TV, iOS, iPadOS, tvOS, Web |
+| Mutability | Next load |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+
+<a id="hls.ll.preload_hints"></a>
+
+## `hls.ll.preload_hints`
+
+Requests the partial segment named by EXT-X-PRELOAD-HINT before the playlist lists it, so its bytes arrive as the server produces them. When false, the player requests a partial segment only after a playlist lists it. Applies only while a low-latency HLS playlist plays at low latency. The default is true.
 
 | Field | Value |
 |-------|-------|

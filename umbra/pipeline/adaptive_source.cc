@@ -673,6 +673,17 @@ std::shared_ptr<const manifest::Track> CloneTrack(
     }
     parameters.segments.push_back(std::move(segment));
   }
+  if (const manifest::HlsOpenSegment* open = index->OpenSegment();
+      open != nullptr) {
+    parameters.open_segment = *open;
+    for (manifest::HlsPart& part : parameters.open_segment->segment.hls_parts) {
+      part.uri = CloneUri(std::move(part.uri), clone);
+    }
+    if (parameters.open_segment->part_hint.has_value()) {
+      parameters.open_segment->part_hint->uri =
+          CloneUri(std::move(parameters.open_segment->part_hint->uri), clone);
+    }
+  }
   auto cloned_index =
       manifest::ExplicitSegmentIndex::Create(std::move(parameters));
   if (!cloned_index.ok()) {
@@ -1198,6 +1209,27 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     return HlsLiveTimeline(*config_.presentation, config_.settings);
   }
 
+  [[nodiscard]] bool HlsLowLatency() const {
+    if (config_.presentation->protocol != manifest::Protocol::kHls) {
+      return false;
+    }
+    if (low_latency_presentation_ != config_.presentation) {
+      const bool enabled = !config_.settings.has_value() ||
+                           config_.settings->Get(settings::kHlsLlEnabled);
+      low_latency_presentation_ = config_.presentation;
+      low_latency_ =
+          manifest::DecideHlsLowLatency(*config_.presentation, enabled)
+              .low_latency;
+    }
+    return low_latency_;
+  }
+
+  [[nodiscard]] penumbra::MediaTime LiveWindowEnd() const {
+    const std::optional<manifest::LiveInfo>& live = config_.presentation->live;
+    return live.has_value() ? HlsLiveWindowEnd(*live, HlsLowLatency())
+                            : penumbra::MediaTime::Unknown();
+  }
+
   void LogHlsLowLatencyDecision() {
     if (config_.presentation->protocol != manifest::Protocol::kHls) {
       return;
@@ -1363,9 +1395,9 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
         config_.presentation->live->window_end.is_finite() &&
         config_.presentation->live->window_end >=
             config_.presentation->live->window_start) {
-      config_.initial_position = std::clamp(
-          config_.initial_position, config_.presentation->live->window_start,
-          config_.presentation->live->window_end);
+      config_.initial_position =
+          std::clamp(config_.initial_position,
+                     config_.presentation->live->window_start, LiveWindowEnd());
     }
   }
 
@@ -2932,7 +2964,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
                    manifest::PresentationType::kDynamic &&
                config_.presentation->live.has_value()) {
       position = std::clamp(position, config_.presentation->live->window_start,
-                            config_.presentation->live->window_end);
+                            LiveWindowEnd());
     }
     penumbra::MediaTime decode = position;
     if (mode == SeekMode::kFast) {
@@ -3594,6 +3626,13 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
              extension->availability_time_offset->InMicroseconds() > 0));
   }
 
+  [[nodiscard]] bool SupportsPartialSegments(
+      fetch::StreamKind kind, const manifest::TrackId& id) const override {
+    static_cast<void>(kind);
+    static_cast<void>(id);
+    return HlsLowLatency();
+  }
+
   void OnMediaChunk(const fetch::MediaSegmentChunkData& chunk) override {
     if (closed_ || pending_seek_.has_value() ||
         chunk.generation < GenerationFloor(chunk.kind) || chunk.bytes.empty()) {
@@ -3687,6 +3726,12 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     PumpStreamed(*demuxer, queue, finished, true);
     if (closed_) {
       return;
+    }
+    if (queue.streamed_end.is_finite() &&
+        (!queue.segment_end.is_finite() ||
+         queue.streamed_end > queue.segment_end) &&
+        (!queue.clip_end.is_finite() || queue.streamed_end <= queue.clip_end)) {
+      queue.segment_end = queue.streamed_end;
     }
     Deliver(PipelineTrack(data.kind), queue);
     if (!closed_) {
@@ -5752,6 +5797,9 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
   bool deliver_rendition_provenance_ = false;
   std::optional<LiveTimeline> published_live_;
   std::string logged_low_latency_reason_;
+  mutable std::shared_ptr<const manifest::Presentation>
+      low_latency_presentation_;
+  mutable bool low_latency_ = false;
   bool live_tick_armed_ = false;
   bool video_kind_audio_only_ = false;
   bool published_video_ = false;
@@ -5814,6 +5862,7 @@ absl::StatusOr<std::unique_ptr<AdaptiveSource>> AdaptiveSource::Create(
     config.fetch.chunk_min_burst_bytes =
         snapshot.Get(settings::kAbrLlMinBurstBytes);
     config.fetch.chunk_burst_gap = snapshot.Get(settings::kAbrLlBurstGapMs);
+    config.fetch.hls_preload_hints = snapshot.Get(settings::kHlsLlPreloadHints);
     config.fetch.connect_timeout =
         snapshot.Get(settings::kNetworkHttpConnectTimeoutMs);
     config.fetch.read_timeout =
