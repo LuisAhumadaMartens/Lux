@@ -42,7 +42,11 @@ SOURCE_KINDS = {
     "wasm-memory": 1,
     "js-heap": 1,
     "report": 1,
+    "first-frame": 2,
 }
+START_MODES = ("cold", "warm")
+CLI_EXECUTABLE = "antumbra/apps/lux-cli/lux-cli"
+WARM_RUNS = 5
 ARTIFACTS = ("wasm", "mjs")
 ENCODINGS = ("raw", "gzip", "brotli")
 NS_PER_UNIT = {"ns": 1.0, "us": 1e3, "ms": 1e6, "s": 1e9}
@@ -130,6 +134,13 @@ def check_measured(entry, label, root, problems):
             problems.append(f"{label}: enforced_by must name an existing file")
     elif "enforced_by" in entry:
         problems.append(f"{label}: only a ci gate names enforced_by")
+    if kind == "first-frame" and parts is not None:
+        if parts[0] not in START_MODES:
+            problems.append(f"{label}: first-frame takes cold or warm and a fixture path")
+        elif not (root / parts[1]).is_file():
+            problems.append(f"{label}: first-frame fixture {parts[1]!r} does not exist")
+        if gate != "device" or entry.get("unit") != "ms" or entry.get("metric") != "ttff":
+            problems.append(f"{label}: first-frame budgets are ttff budgets in ms on the device gate")
     if kind in ("wasm-size", "wasm-memory", "js-heap") and parts is not None:
         if kind == "wasm-size" and (parts[1] not in ARTIFACTS or parts[2] not in ENCODINGS):
             problems.append(f"{label}: wasm-size takes a variant, wasm or mjs, and raw, gzip or brotli")
@@ -306,6 +317,61 @@ def collect_file_sizes(document, build_dir):
     return values
 
 
+def first_frame_requests(document):
+    requests = {}
+    for entry in document["budgets"]:
+        if entry["status"] != "measured":
+            continue
+        kind, parts = split_source(entry["source"])
+        if kind == "first-frame":
+            requests.setdefault(parts[1], {})[parts[0]] = entry
+    return requests
+
+
+def time_to_first_frame_ns(evidence_path):
+    loadstart = None
+    for line in Path(evidence_path).read_text(encoding="utf-8").splitlines():
+        record = json.loads(line)
+        if loadstart is None:
+            if record.get("kind") == "media_event" and record.get("event") == "loadstart":
+                loadstart = record["t"]
+        elif record.get("kind") == "video_presented":
+            return record["t"] - loadstart
+    raise BudgetError(f"{evidence_path}: no video_presented record after loadstart")
+
+
+def run_first_frame(executable, fixture):
+    with tempfile.TemporaryDirectory() as scratch:
+        evidence = Path(scratch) / "evidence.jsonl"
+        result = subprocess.run(
+            [str(executable), "--headless", "--evidence", str(evidence), str(fixture)],
+            capture_output=True, text=True, check=False)
+        if result.returncode != 0:
+            raise BudgetError(f"lux-cli failed on {fixture}: {result.stderr.strip()[-400:]}")
+        return time_to_first_frame_ns(evidence)
+
+
+def to_milliseconds(nanoseconds):
+    return max(1, round(nanoseconds / 1e6))
+
+
+def collect_first_frame(document, build_dir, root=ROOT, warm_runs=WARM_RUNS):
+    values = {}
+    requests = first_frame_requests(document)
+    if not requests:
+        return values
+    executable = Path(build_dir) / CLI_EXECUTABLE
+    if not executable.is_file():
+        raise BudgetError(f"{executable} does not exist")
+    for fixture, wanted in sorted(requests.items()):
+        samples = [run_first_frame(executable, root / fixture) for _ in range(1 + warm_runs)]
+        if "cold" in wanted:
+            values[wanted["cold"]["id"]] = to_milliseconds(samples[0])
+        if "warm" in wanted:
+            values[wanted["warm"]["id"]] = to_milliseconds(statistics.median(samples[1:]))
+    return values
+
+
 def read_values(path):
     document = json.loads(Path(path).read_text(encoding="utf-8"))
     values = document.get("values") if isinstance(document, dict) else None
@@ -355,6 +421,8 @@ def command_collect(arguments):
                                          arguments.min_time))
     if arguments.kind in ("sizes", "all"):
         values.update(collect_file_sizes(document, arguments.build_dir))
+    if arguments.kind in ("first-frame", "all"):
+        values.update(collect_first_frame(document, arguments.build_dir))
     write_values(arguments.output, values)
     print(f"wrote {len(values)} measurements to {arguments.output}")
     return 0
@@ -381,7 +449,7 @@ def build_parser():
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("validate").set_defaults(handler=command_validate)
     collect = commands.add_parser("collect")
-    collect.add_argument("kind", choices=("benchmarks", "sizes", "all"))
+    collect.add_argument("kind", choices=("benchmarks", "sizes", "first-frame", "all"))
     collect.add_argument("--build-dir", required=True)
     collect.add_argument("--output", required=True)
     collect.add_argument("--repetitions", type=int, default=DEFAULT_REPETITIONS)
