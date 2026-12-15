@@ -1692,6 +1692,47 @@ lux_status lux_settings_set(lux_handle player, const char* key, size_t key_size,
   return status;
 }
 
+lux_status lux_settings_set_app(lux_handle player, const char* key,
+                                size_t key_size, const char* value,
+                                size_t value_size) {
+  const auto context = FindPlayer(player);
+  if (context == nullptr) {
+    return LUX_STATUS_INVALID_HANDLE;
+  }
+  if (key == nullptr || key_size == 0 ||
+      ValidateBytes(value, value_size) != 0) {
+    return LUX_STATUS_INVALID_ARGUMENT;
+  }
+  if (const lux_status status = CheckOwner(context); status != 0) {
+    return status;
+  }
+  const lux_status status =
+      ToCStatus(umbra::player::internal::SettingsAccess::SetAppFromString(
+          context->player->settings(), std::string_view(key, key_size),
+          std::string_view(value == nullptr ? "" : value, value_size)));
+  PumpTasks(context);
+  return status;
+}
+
+lux_status lux_settings_reset_user(lux_handle player, const char* key,
+                                   size_t key_size) {
+  const auto context = FindPlayer(player);
+  if (context == nullptr) {
+    return LUX_STATUS_INVALID_HANDLE;
+  }
+  if (key == nullptr || key_size == 0) {
+    return LUX_STATUS_INVALID_ARGUMENT;
+  }
+  if (const lux_status status = CheckOwner(context); status != 0) {
+    return status;
+  }
+  const bool rejected = context->player->settings()
+                            .ResetUser(std::string_view(key, key_size))
+                            .has_value();
+  PumpTasks(context);
+  return rejected ? LUX_STATUS_INVALID_ARGUMENT : LUX_STATUS_OK;
+}
+
 lux_status lux_player_text_track_count(lux_handle player, size_t* count) {
   const auto context = FindPlayer(player);
   if (context == nullptr) {

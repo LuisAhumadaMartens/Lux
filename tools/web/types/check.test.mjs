@@ -24,6 +24,8 @@ const rejected = [
   ["string-for-integer-setting.ts", "TS2345"],
   ["number-for-boolean-setting.ts", "TS2345"],
   ["string-for-list-setting.ts", "TS2345"],
+  ["string-for-app-setting.ts", "TS2345"],
+  ["misspelt-reset-user-setting-key.ts", "TS2345"],
   ["unknown-enum-value.ts", "TS2345"],
   ["boolean-setting-read-as-string.ts", "TS2322"],
   ["can-play-type-compared-with-a-number.ts", "TS2367"],

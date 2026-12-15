@@ -83,6 +83,12 @@ class BindingsGeneratorTest(unittest.TestCase):
         self.assertIn("setSetting<K extends LuxSettingKey>(key: K, value: "
                       "LuxSettingValues[K]): void;", output)
 
+    def test_layered_settings_accessors_are_typed_by_the_generated_values(self):
+        output = generate_bindings.render()
+        self.assertIn("setAppSetting<K extends LuxSettingKey>(key: K, value: "
+                      "LuxSettingValues[K]): void;", output)
+        self.assertIn("resetUserSetting(key: LuxSettingKey): void;", output)
+
     def test_declarations_contain_no_any(self):
         self.assertIsNone(re.search(r"\bany\b", generate_bindings.render()))
 

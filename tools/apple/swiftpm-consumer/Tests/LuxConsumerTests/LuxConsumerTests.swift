@@ -135,6 +135,27 @@ final class LuxConsumerTests: XCTestCase {
     }
 
     @MainActor
+    func testAppSettingsSitBelowUserSettingsUntilTheUserSettingIsReset() throws {
+        let player = try LuxPlayer()
+        let key = "text.font_size_percent"
+
+        try player.setAppSetting("150", for: key)
+        XCTAssertEqual(try player.setting(for: key), "150")
+        try player.setSetting("200", for: key)
+        try player.setAppSetting("120", for: key)
+        XCTAssertEqual(try player.setting(for: key), "200")
+        try player.resetUserSetting(for: key)
+        XCTAssertEqual(try player.setting(for: key), "120")
+
+        XCTAssertThrowsError(try player.setAppSetting("10", for: key)) {
+            XCTAssertEqual($0 as? LuxError, .invalidArgument)
+        }
+        XCTAssertThrowsError(try player.resetUserSetting(for: "missing.key")) {
+            XCTAssertEqual($0 as? LuxError, .invalidArgument)
+        }
+    }
+
+    @MainActor
     func testCloseDestroysPlayerAndIsIdempotent() throws {
         let player = try LuxPlayer()
         try player.close()

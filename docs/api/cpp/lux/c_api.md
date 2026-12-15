@@ -1186,6 +1186,22 @@ Reads an effective setting into a caller-supplied buffer.
 \fn lux_status lux_settings_set(lux_handle player, const char* key, size_t key_size, const char* value, size_t value_size)
 Sets a user-layer setting from a pointer and byte count.
 
+The value is parsed as text in the type of the key. A user value outranks the app value for the same key and persists until
+`lux_settings_reset_user` clears it. The app owns persistence: the engine only receives values.
+
+\fn lux_status lux_settings_set_app(lux_handle player, const char* key, size_t key_size, const char* value, size_t value_size)
+Sets an app-layer setting, the integrator configuration, from a pointer and byte count.
+
+The value follows the text rules of `lux_settings_set`. It applies when no user value is set for the key and stays below
+a user value when one is, so a later `lux_settings_reset_user` reveals the latest app value. Observers are told about
+every accepted write with the effective value. An unknown key or an invalid value returns `LUX_STATUS_INVALID_ARGUMENT`.
+
+\fn lux_status lux_settings_reset_user(lux_handle player, const char* key, size_t key_size)
+Clears the user-layer value of a setting so that the app value, the port default or the compiled default applies again.
+
+An explicit user value that equals the default is cleared too, and caption styling then falls back to the lower layers.
+Clearing a key that has no user value succeeds. An unknown key returns `LUX_STATUS_INVALID_ARGUMENT`.
+
 \fn lux_status lux_player_text_track_count(lux_handle player, size_t* count)
 Returns the number of text tracks on a player.
 

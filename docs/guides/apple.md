@@ -65,8 +65,9 @@ requires.
 `LuxPlayer` is a `@MainActor` class over the [C ABI](../adr/0038-sdk-bindings-through-a-public-c-abi.md). It mirrors the
 `HTMLMediaElement` contract: `setSource`, `load`, `play`, `pause`, `currentTime`, `duration`, `buffered`, `seekable`,
 `volume`, `playbackRate` and the live accessors `isAtLiveEdge`, `liveLatency` and `seekToLive`. Events arrive as an
-`AsyncStream<LuxEvent>`, one case per `HTMLMediaElement` event name. Settings go through `setSetting(_:for:)` with the
-keys of the [settings reference](../reference/settings/README.md).
+`AsyncStream<LuxEvent>`, one case per `HTMLMediaElement` event name. Settings go through `setSetting(_:for:)`, which
+writes the user layer, `setAppSetting(_:for:)`, which writes the app layer, and `resetUserSetting(for:)`, with the keys
+of the [settings reference](../reference/settings/README.md).
 
 The following function sets a setting, subscribes before it requests playback so that no event is missed, and returns
 the observation task. Cancel the task when you stop observing, and keep the player alive until then. `load()` and

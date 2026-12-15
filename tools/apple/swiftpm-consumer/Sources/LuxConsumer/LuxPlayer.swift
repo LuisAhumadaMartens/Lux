@@ -542,6 +542,23 @@ public final class LuxPlayer {
         }
     }
 
+    public func setAppSetting(_ value: String, for key: String) throws {
+        let keyBytes = Array(key.utf8)
+        let valueBytes = Array(value.utf8)
+        try keyBytes.withUnsafeBufferPointer { keyBuffer in
+            try valueBytes.withUnsafeBufferPointer { valueBuffer in
+                try Self.check(lux_settings_set_app(handle, keyBuffer.baseAddress, keyBuffer.count, valueBuffer.baseAddress, valueBuffer.count))
+            }
+        }
+    }
+
+    public func resetUserSetting(for key: String) throws {
+        let keyBytes = Array(key.utf8)
+        try keyBytes.withUnsafeBufferPointer { keyBuffer in
+            try Self.check(lux_settings_reset_user(handle, keyBuffer.baseAddress, keyBuffer.count))
+        }
+    }
+
     public func mediaError() throws -> LuxMediaError? {
         var info = lux_error_info()
         info.struct_size = UInt32(MemoryLayout<lux_error_info>.size)

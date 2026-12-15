@@ -17,6 +17,8 @@ class SettingsAccess {
   static absl::Status SetUserFromString(Settings& settings,
                                         std::string_view key,
                                         std::string_view value);
+  static absl::Status SetAppFromString(Settings& settings, std::string_view key,
+                                       std::string_view value);
   [[nodiscard]] static settings::Snapshot Snapshot(const Settings& settings);
 };
 
