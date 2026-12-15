@@ -45,7 +45,7 @@ static_assert(!std::is_abstract_v<FakePlayer>);
 static_assert(!std::is_abstract_v<FakeDecoder>);
 static_assert(!std::is_abstract_v<FakeAudioSink>);
 static_assert(!std::is_abstract_v<FakeVideoSink>);
-static_assert(kApiVersion == 24);
+static_assert(kApiVersion == 25);
 StreamConfig Video(uint32_t track = 7) {
   StreamConfig config;
   config.info.track_id = track;
@@ -360,6 +360,9 @@ TEST_F(PortTest, APortWithoutATruncationGuardCannotTruncate) {
   Run([this] {
     ASSERT_TRUE(port_.GetLimits().ok());
     EXPECT_FALSE(port_.GetLimits()->truncation_guard.has_value());
+    EXPECT_FALSE(port_.GetLimits()->may_refuse_start);
+    port_.SetMayRefuseStart(true);
+    EXPECT_TRUE(port_.GetLimits()->may_refuse_start);
     Create();
     EXPECT_TRUE(fake_->RequestData(7, 2).ok());
     const std::vector<EncodedSample> samples{SampleAt(7, 0), SampleAt(7, 2000)};

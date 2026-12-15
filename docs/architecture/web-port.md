@@ -97,7 +97,9 @@ One `MediaSourceController` serves one engine player.
   ([MSE player](web-mse-player.md#output-conditions)).
 - **Playback.** A rate of zero pauses the element. A positive rate is clamped to 0.0625 to 16, which is what
   browsers accept, and starts the element. A rejected `play()` is reported as not allowed for `NotAllowedError`, is
-  ignored for `AbortError` and is an unsupported error otherwise.
+  ignored for `AbortError` and is an unsupported error otherwise. Not allowed is a
+  [refused start](port-contract.md#refused-starts): the element does not advance, so the player reports no
+  `kPresenting`, and Umbra pauses and rejects its own `play()` with `NotAllowedError`.
 - **End of stream.** `endOfStream` waits until no source buffer is updating.
 - **Errors.** An element error maps to decode (`MEDIA_ERR_DECODE`), unsupported (`MEDIA_ERR_SRC_NOT_SUPPORTED`) or
   source closed. A `sourceclose` while buffers exist is a source-closed error.

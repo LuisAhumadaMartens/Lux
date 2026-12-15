@@ -517,6 +517,13 @@ Maximum number of concurrent players, at least 1.
 Shortest distance ahead of the media time from which a player of the port can discard one track's samples.
 Unset when the port cannot give samples back, which is the default.
 
+\var bool penumbra::PortLimits::may_refuse_start
+Whether the platform can refuse to start playback, as a browser does for audible playback that no user gesture
+asked for. A port that sets it reports a refused start as a PortError with `kPermissionDenied`,
+PortErrorCategory::kPlatform and RecoveryHint::kTransient, holds the clock and does not report
+PlayerState::kPresenting for that start. Umbra then holds the completions of `Play()` until the port presents.
+False by default.
+
 \struct penumbra::FrameCounters
 Video frame counters of a player, reset with each generation.
 
