@@ -69,11 +69,18 @@ struct RenditionCapUpdate {
   player::RenditionCapReason reason;
 };
 
+struct PlaybackPathDecided {
+  bool decided;
+  player::PlaybackPathKind path;
+  player::PlaybackPathReason reason;
+};
+
 using MetricsEvent =
     std::variant<PlaybackStart, PlaybackStall, RenditionUpdate, FramesDropped,
                  PlaybackFailed, BitrateSample, LiveLatencySample,
                  PlaybackSessionEnded, BandwidthEstimateMetric,
-                 OutputConditionsUpdate, RenditionCapUpdate, LiveLatencyBounds>;
+                 OutputConditionsUpdate, RenditionCapUpdate, LiveLatencyBounds,
+                 PlaybackPathDecided>;
 
 struct MetricsRecord {
   MetricsEvent event;

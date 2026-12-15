@@ -67,6 +67,30 @@ uint32_t CapReasonValue(umbra::player::RenditionCapReason reason) {
   return LUX_RENDITION_CAP_REASON_DISPLAY;
 }
 
+uint32_t PlaybackPathValue(umbra::player::PlaybackPathKind path) {
+  return path == umbra::player::PlaybackPathKind::kUrlPlayer
+             ? LUX_PLAYBACK_PATH_URL_PLAYER
+             : LUX_PLAYBACK_PATH_PIPELINE;
+}
+
+uint32_t PlaybackPathReasonValue(umbra::player::PlaybackPathReason reason) {
+  switch (reason) {
+    case umbra::player::PlaybackPathReason::kRequested:
+      return LUX_PLAYBACK_PATH_REASON_REQUESTED;
+    case umbra::player::PlaybackPathReason::kExternalPlayback:
+      return LUX_PLAYBACK_PATH_REASON_EXTERNAL_PLAYBACK;
+    case umbra::player::PlaybackPathReason::kInterstitials:
+      return LUX_PLAYBACK_PATH_REASON_INTERSTITIALS;
+    case umbra::player::PlaybackPathReason::kNoUrlPlayer:
+      return LUX_PLAYBACK_PATH_REASON_NO_URL_PLAYER;
+    case umbra::player::PlaybackPathReason::kUnsupportedSource:
+      return LUX_PLAYBACK_PATH_REASON_UNSUPPORTED_SOURCE;
+    case umbra::player::PlaybackPathReason::kDefault:
+      break;
+  }
+  return LUX_PLAYBACK_PATH_REASON_DEFAULT;
+}
+
 uint32_t CanPlayTypeValue(umbra::player::CanPlayTypeResult result) {
   switch (result) {
     case umbra::player::CanPlayTypeResult::kMaybe:
@@ -1451,6 +1475,15 @@ lux_status lux_player_get_statistics(lux_handle player,
       result.present_mask |= uint64_t{1} << LUX_STATISTIC_RENDITION_CAP_REASON;
       result.rendition_cap_reason =
           CapReasonValue(*debug.rendition_cap_reason.value);
+    }
+    if (debug.playback_path.value.has_value()) {
+      result.present_mask |= uint64_t{1} << LUX_STATISTIC_PLAYBACK_PATH;
+      result.playback_path = PlaybackPathValue(*debug.playback_path.value);
+    }
+    if (debug.playback_path_reason.value.has_value()) {
+      result.present_mask |= uint64_t{1} << LUX_STATISTIC_PLAYBACK_PATH_REASON;
+      result.playback_path_reason =
+          PlaybackPathReasonValue(*debug.playback_path_reason.value);
     }
   }
   const uint32_t written = std::min<uint32_t>(

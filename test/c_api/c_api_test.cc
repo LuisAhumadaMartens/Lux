@@ -825,6 +825,28 @@ void DescribeLiveSource(umbra::pipeline::test::SourceControl& source) {
   source.first_sample_ms = 14000;
 }
 
+TEST_F(CApiTextCueTest, StatisticsReportThePlaybackPathOfTheLoad) {
+  lux_statistics statistics{};
+  statistics.struct_size = sizeof(statistics);
+  ASSERT_EQ(lux_player_get_statistics(handle_, &statistics), LUX_STATUS_OK);
+  EXPECT_EQ(
+      statistics.present_mask & (uint64_t{1} << LUX_STATISTIC_PLAYBACK_PATH),
+      0U);
+  const std::string url = "https://example.test/a.mp4";
+  ASSERT_EQ(lux_player_set_source(handle_, url.data(), url.size()),
+            LUX_STATUS_OK);
+  statistics = {};
+  statistics.struct_size = sizeof(statistics);
+  ASSERT_EQ(lux_player_get_statistics(handle_, &statistics), LUX_STATUS_OK);
+  const uint64_t path_bits =
+      (uint64_t{1} << LUX_STATISTIC_PLAYBACK_PATH) |
+      (uint64_t{1} << LUX_STATISTIC_PLAYBACK_PATH_REASON);
+  EXPECT_EQ(statistics.present_mask & path_bits, path_bits);
+  EXPECT_EQ(statistics.playback_path, uint32_t{LUX_PLAYBACK_PATH_PIPELINE});
+  EXPECT_EQ(statistics.playback_path_reason,
+            uint32_t{LUX_PLAYBACK_PATH_REASON_DEFAULT});
+}
+
 TEST_F(CApiTextCueTest, LiveAttributesFollowALiveSource) {
   DescribeLiveSource(*source_);
   const std::string url = "https://example.test/live.m3u8";

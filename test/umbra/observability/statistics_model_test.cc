@@ -124,6 +124,35 @@ TEST(StatisticsModelTest, LiveLatencyBoundsAreUnstableDebugStatistics) {
       model.GetSnapshot(true).unstable_debug->live_max_latency_ms.value);
 }
 
+TEST(StatisticsModelTest, PlaybackPathIsAnUnstableDebugStatistic) {
+  StatisticsModel model(true);
+  EXPECT_FALSE(model.GetSnapshot(true).unstable_debug->playback_path.value);
+  model.OnMetricsEvent(
+      At(PlaybackPathDecided{.decided = true,
+                             .path = player::PlaybackPathKind::kUrlPlayer,
+                             .reason = player::PlaybackPathReason::kRequested},
+         100));
+  const player::StatisticsSnapshot snapshot = model.GetSnapshot(true);
+  ASSERT_TRUE(snapshot.unstable_debug.has_value());
+  EXPECT_EQ(snapshot.unstable_debug->playback_path.value,
+            player::PlaybackPathKind::kUrlPlayer);
+  EXPECT_EQ(snapshot.unstable_debug->playback_path_reason.value,
+            player::PlaybackPathReason::kRequested);
+  EXPECT_EQ(snapshot.unstable_debug->playback_path.stability,
+            player::MetricStability::kUnstable);
+  EXPECT_EQ(snapshot.unstable_debug->playback_path_reason.stability,
+            player::MetricStability::kUnstable);
+  EXPECT_FALSE(model.GetSnapshot(false).unstable_debug.has_value());
+  model.OnMetricsEvent(
+      At(PlaybackPathDecided{.decided = false,
+                             .path = player::PlaybackPathKind::kPipeline,
+                             .reason = player::PlaybackPathReason::kDefault},
+         200));
+  EXPECT_FALSE(model.GetSnapshot(true).unstable_debug->playback_path.value);
+  EXPECT_FALSE(
+      model.GetSnapshot(true).unstable_debug->playback_path_reason.value);
+}
+
 TEST(StatisticsModelTest, DisabledCollectionDoesNotUpdateSnapshot) {
   StatisticsModel model(false);
   model.OnMetricsEvent(At(PlaybackStart{100}, 100));

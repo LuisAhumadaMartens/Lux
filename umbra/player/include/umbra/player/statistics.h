@@ -23,6 +23,20 @@ enum class RenditionCapReason {
   kSetting,
 };
 
+enum class PlaybackPathKind {
+  kPipeline,
+  kUrlPlayer,
+};
+
+enum class PlaybackPathReason {
+  kDefault,
+  kRequested,
+  kExternalPlayback,
+  kInterstitials,
+  kNoUrlPlayer,
+  kUnsupportedSource,
+};
+
 struct UnstableDebugStatistics {
   Statistic<std::uint64_t> events_received{
       .value = std::nullopt, .stability = MetricStability::kUnstable};
@@ -43,6 +57,10 @@ struct UnstableDebugStatistics {
   Statistic<std::int64_t> live_min_latency_ms{
       .value = std::nullopt, .stability = MetricStability::kUnstable};
   Statistic<std::int64_t> live_max_latency_ms{
+      .value = std::nullopt, .stability = MetricStability::kUnstable};
+  Statistic<PlaybackPathKind> playback_path{
+      .value = std::nullopt, .stability = MetricStability::kUnstable};
+  Statistic<PlaybackPathReason> playback_path_reason{
       .value = std::nullopt, .stability = MetricStability::kUnstable};
 };
 
