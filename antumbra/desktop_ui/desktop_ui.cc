@@ -99,6 +99,11 @@ void DesktopUi::SetCaptionCues(std::vector<umbra::player::TextCue> cues,
   caption_media_time_us_ = media_time_us;
 }
 
+void DesktopUi::SetCaptionBitmaps(
+    std::vector<std::shared_ptr<const umbra::player::BitmapCue>> bitmaps) {
+  caption_bitmaps_ = std::move(bitmaps);
+}
+
 void DesktopUi::SetCaptionPreferences(
     penumbra::CaptionPreferences preferences) {
   caption_preferences_ = preferences;
@@ -180,6 +185,7 @@ bool DesktopUi::ComposeFrame(const PresentationGeometry& geometry) {
   input.pixel_density = density;
   input.caption_fonts = caption_fonts_.get();
   input.captions = &caption_cues_;
+  input.caption_bitmaps = &caption_bitmaps_;
   input.media_time_us = caption_media_time_us_;
   input.caption_preferences = caption_preferences_;
   input.caption_layout = caption_layout_;

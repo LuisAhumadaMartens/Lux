@@ -23,6 +23,7 @@
 #include "penumbra/desktop/video/overlay_frame.h"
 #include "penumbra/desktop/video/video_geometry.h"
 #include "umbra/observability/log.h"
+#include "umbra/player/text_track.h"
 
 namespace lux::desktop_ui {
 namespace {
@@ -31,6 +32,7 @@ using penumbra::desktop::OverlayAtlas;
 using penumbra::desktop::OverlayAtlasUpdate;
 using penumbra::desktop::OverlayBatch;
 using penumbra::desktop::OverlayFrame;
+using penumbra::desktop::OverlayImageUpdate;
 using penumbra::desktop::OverlayTargetInfo;
 using penumbra::desktop::OverlayVertex;
 using penumbra::desktop::PixelRect;
@@ -41,6 +43,9 @@ constexpr float kFringe = 1.0F;
 constexpr float kKindBox = 0.0F;
 constexpr float kKindGlyph = 1.0F;
 constexpr float kKindIcon = 2.0F;
+constexpr float kKindImage = 3.0F;
+constexpr std::uint32_t kPremultiplyRound = 127;
+constexpr std::uint32_t kMaxChannel = 255;
 
 PixelRect DeviceClip(const Rect& rect, float density) {
   const int left = static_cast<int>(std::floor(rect.x * density));
@@ -119,6 +124,7 @@ void UiOverlayBuilder::CloseBatch(const PixelRect& scissor) {
     return;
   }
   OverlayBatch batch;
+  batch.image = batch_image_;
   batch.scissor = scissor;
   batch.first_vertex = batch_start_;
   batch.vertex_count = end - batch_start_;
@@ -184,6 +190,97 @@ void UiOverlayBuilder::AppendIcon(const IconCommand& icon, float density) {
   AppendQuad(quad, prototype);
 }
 
+void UiOverlayBuilder::SelectImage(std::uint64_t key,
+                                   const PixelRect& scissor) {
+  if (key != batch_image_) {
+    CloseBatch(scissor);
+    batch_image_ = key;
+  }
+}
+
+std::uint64_t UiOverlayBuilder::ImageKeyFor(
+    const std::shared_ptr<const umbra::player::BitmapCue>& image) {
+  if (image == nullptr || image->width == 0 || image->height == 0 ||
+      image->width > static_cast<std::uint32_t>(
+                         penumbra::desktop::kMaxOverlayImageDimension) ||
+      image->height > static_cast<std::uint32_t>(
+                          penumbra::desktop::kMaxOverlayImageDimension) ||
+      image->rgba.size() != static_cast<std::size_t>(image->width) *
+                                image->height *
+                                penumbra::desktop::kOverlayImageBytesPerPixel) {
+    return penumbra::desktop::kNoOverlayImage;
+  }
+  ResidentImage& resident = images_[image.get()];
+  if (resident.cue == nullptr) {
+    resident.cue = image;
+    resident.key = next_image_key_++;
+  }
+  resident.used = true;
+  return resident.key;
+}
+
+void UiOverlayBuilder::AppendImage(const ImageCommand& image, float density) {
+  const float width = image.rect.width * density;
+  const float height = image.rect.height * density;
+  if (width <= 0 || height <= 0) {
+    return;
+  }
+  OverlayVertex prototype;
+  prototype.red = 1.0F;
+  prototype.green = 1.0F;
+  prototype.blue = 1.0F;
+  prototype.alpha = std::clamp(image.opacity, 0.0F, 1.0F);
+  prototype.kind = kKindImage;
+  Quad quad;
+  quad.left = image.rect.x * density;
+  quad.top = image.rect.y * density;
+  quad.right = quad.left + width;
+  quad.bottom = quad.top + height;
+  quad.centre_x = quad.left + (width / 2);
+  quad.centre_y = quad.top + (height / 2);
+  quad.u0 = 0.0F;
+  quad.v0 = 0.0F;
+  quad.u1 = 1.0F;
+  quad.v1 = 1.0F;
+  AppendQuad(quad, prototype);
+}
+
+void UiOverlayBuilder::CollectImageUpdates() {
+  image_updates_.clear();
+  image_pixels_.clear();
+  released_images_.clear();
+  for (auto it = images_.begin(); it != images_.end();) {
+    ResidentImage& resident = it->second;
+    if (!resident.used) {
+      if (resident.sent) {
+        released_images_.push_back(resident.key);
+      }
+      it = images_.erase(it);
+      continue;
+    }
+    if (!resident.sent) {
+      const umbra::player::BitmapCue& cue = *resident.cue;
+      std::vector<std::uint8_t>& pixels = image_pixels_.emplace_back(cue.rgba);
+      for (std::size_t offset = 0; offset + 3 < pixels.size(); offset += 4) {
+        const std::uint32_t alpha = pixels[offset + 3];
+        for (std::size_t channel = 0; channel < 3; ++channel) {
+          pixels[offset + channel] = static_cast<std::uint8_t>(
+              ((pixels[offset + channel] * alpha) + kPremultiplyRound) /
+              kMaxChannel);
+        }
+      }
+      OverlayImageUpdate update;
+      update.id = resident.key;
+      update.size = PixelSize{.width = static_cast<int>(cue.width),
+                              .height = static_cast<int>(cue.height)};
+      update.rgba = pixels;
+      image_updates_.push_back(update);
+      resident.sent = true;
+    }
+    ++it;
+  }
+}
+
 void UiOverlayBuilder::SetDrawList(DrawList list,
                                    std::shared_ptr<const CaptionFonts> fonts) {
   draw_list_ = std::move(list);
@@ -246,6 +343,10 @@ bool UiOverlayBuilder::Build(const OverlayTargetInfo& target,
   vertices_.clear();
   batches_.clear();
   batch_start_ = 0;
+  batch_image_ = 0;
+  for (auto& [pointer, resident] : images_) {
+    resident.used = false;
+  }
   const float density = target.pixel_density;
   const PixelRect full{.x = 0,
                        .y = 0,
@@ -257,10 +358,19 @@ bool UiOverlayBuilder::Build(const OverlayTargetInfo& target,
   };
   for (const DrawCommand& command : draw_list_.Commands()) {
     if (const auto* box = std::get_if<RoundedRectCommand>(&command)) {
+      SelectImage(0, current());
       AppendBox(*box, density);
     } else if (const auto* icon = std::get_if<IconCommand>(&command)) {
+      SelectImage(0, current());
       AppendIcon(*icon, density);
+    } else if (const auto* image = std::get_if<ImageCommand>(&command)) {
+      const std::uint64_t key = ImageKeyFor(image->image);
+      if (key != penumbra::desktop::kNoOverlayImage) {
+        SelectImage(key, current());
+        AppendImage(*image, density);
+      }
     } else if (const auto* glyph = std::get_if<GlyphCommand>(&command)) {
+      SelectImage(0, current());
       if (!AppendGlyph(*glyph, density, allow_failure)) {
         return false;
       }
@@ -339,8 +449,12 @@ absl::StatusOr<OverlayFrame> UiOverlayBuilder::BuildOverlay(
     Build(target, true);
   }
   CollectAtlasUpdates();
-  return OverlayFrame{
-      .vertices = vertices_, .batches = batches_, .atlas_updates = updates_};
+  CollectImageUpdates();
+  return OverlayFrame{.vertices = vertices_,
+                      .batches = batches_,
+                      .atlas_updates = updates_,
+                      .image_updates = image_updates_,
+                      .released_images = released_images_};
 }
 
 }

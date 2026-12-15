@@ -1114,6 +1114,29 @@ class ComposeTest : public LayoutTest {
     return Compose(input);
   }
 
+  DrawList RunBitmaps(
+      const std::vector<std::shared_ptr<const umbra::player::BitmapCue>>&
+          bitmaps,
+      std::int64_t media_time_us, Size viewport, Rect video_rect = {},
+      float chrome_alpha = 0, CaptionLayoutOptions caption_layout = {},
+      penumbra::CaptionPreferences preferences = {}) {
+    layout_ = Compute(testing::Playing, viewport);
+    FrameInput input;
+    input.view_model = snapshot_.get();
+    input.layout = &layout_;
+    input.tokens = &tokens_;
+    input.shaper = &Shaper();
+    input.catalogue = &catalogue_;
+    input.chrome_alpha = chrome_alpha;
+    input.viewport = viewport;
+    input.video_rect = video_rect;
+    input.caption_bitmaps = &bitmaps;
+    input.media_time_us = media_time_us;
+    input.caption_preferences = preferences;
+    input.caption_layout = caption_layout;
+    return Compose(input);
+  }
+
   Layout layout_;
 };
 
@@ -1286,6 +1309,143 @@ TEST_F(ComposeTest, ChecksAttachedRunLengthBeforeSplittingCaptionLines) {
     }
   }
   EXPECT_EQ(glyphs, 4096U);
+}
+
+std::shared_ptr<const umbra::player::BitmapCue> TestBitmap(
+    std::uint32_t width, std::uint32_t height, bool has_region = false,
+    double x = 0, double y = 0, double region_width = 100,
+    double region_height = 100) {
+  auto cue = std::make_shared<umbra::player::BitmapCue>();
+  cue->id = 1;
+  cue->start_time = 0;
+  cue->end_time = 1;
+  cue->width = width;
+  cue->height = height;
+  cue->rgba.assign(static_cast<std::size_t>(width) * height * 4, 200);
+  cue->has_region = has_region;
+  cue->region_x_percent = x;
+  cue->region_y_percent = y;
+  cue->region_width_percent = region_width;
+  cue->region_height_percent = region_height;
+  return cue;
+}
+
+std::vector<ImageCommand> ImagesOf(const DrawList& list) {
+  std::vector<ImageCommand> images;
+  for (const DrawCommand& command : list.Commands()) {
+    if (const auto* image = std::get_if<ImageCommand>(&command)) {
+      images.push_back(*image);
+    }
+  }
+  return images;
+}
+
+TEST_F(ComposeTest, ScalesABitmapCueIntoItsRegionKeepingTheAspectRatio) {
+  const std::vector<std::shared_ptr<const umbra::player::BitmapCue>> bitmaps = {
+      TestBitmap(160, 48, true, 25, 62, 50, 20)};
+  const DrawList list = RunBitmaps(bitmaps, 500000, Size{480, 270});
+  const auto images = ImagesOf(list);
+  ASSERT_EQ(images.size(), 1U);
+  EXPECT_NEAR(images[0].rect.x, 150.0F, 0.01F);
+  EXPECT_NEAR(images[0].rect.y, 167.4F, 0.01F);
+  EXPECT_NEAR(images[0].rect.width, 180.0F, 0.01F);
+  EXPECT_NEAR(images[0].rect.height, 54.0F, 0.01F);
+  EXPECT_EQ(images[0].image, bitmaps[0]);
+}
+
+TEST_F(ComposeTest, PlacesARegionlessBitmapCueAtTheBottomCentre) {
+  const std::vector<std::shared_ptr<const umbra::player::BitmapCue>> bitmaps = {
+      TestBitmap(160, 48)};
+  const auto images = ImagesOf(RunBitmaps(bitmaps, 500000, Size{480, 270}));
+  ASSERT_EQ(images.size(), 1U);
+  EXPECT_NEAR(images[0].rect.x, 160.0F, 0.01F);
+  EXPECT_NEAR(images[0].rect.y, 222.0F, 0.01F);
+  EXPECT_NEAR(images[0].rect.width, 160.0F, 0.01F);
+  EXPECT_NEAR(images[0].rect.height, 48.0F, 0.01F);
+}
+
+TEST_F(ComposeTest, ScalesAWideRegionlessBitmapCueDownToTheSafeArea) {
+  const std::vector<std::shared_ptr<const umbra::player::BitmapCue>> bitmaps = {
+      TestBitmap(1000, 100)};
+  CaptionLayoutOptions layout;
+  layout.safe_area_percent = 80;
+  const auto images =
+      ImagesOf(RunBitmaps(bitmaps, 500000, Size{480, 270}, Rect{}, 0, layout));
+  ASSERT_EQ(images.size(), 1U);
+  EXPECT_NEAR(images[0].rect.width, 384.0F, 0.01F);
+  EXPECT_NEAR(images[0].rect.height, 38.4F, 0.01F);
+  EXPECT_NEAR(images[0].rect.x, 48.0F, 0.01F);
+  EXPECT_NEAR(images[0].rect.Bottom(), 270.0F - 27.0F, 0.01F);
+}
+
+TEST_F(ComposeTest, KeepsABitmapCueInsideTheSafeArea) {
+  const std::vector<std::shared_ptr<const umbra::player::BitmapCue>> bitmaps = {
+      TestBitmap(100, 50, true, 90, 92, 10, 8)};
+  CaptionLayoutOptions layout;
+  layout.safe_area_percent = 80;
+  const auto images =
+      ImagesOf(RunBitmaps(bitmaps, 500000, Size{480, 270}, Rect{}, 0, layout));
+  ASSERT_EQ(images.size(), 1U);
+  EXPECT_LE(images[0].rect.Right(), 480.0F - 48.0F + 0.01F);
+  EXPECT_LE(images[0].rect.Bottom(), 270.0F - 27.0F + 0.01F);
+}
+
+TEST_F(ComposeTest, LiftsABitmapCueAboveTheControlsWhileTheyAreVisible) {
+  const std::vector<std::shared_ptr<const umbra::player::BitmapCue>> bitmaps = {
+      TestBitmap(160, 48)};
+  const auto hidden = ImagesOf(RunBitmaps(bitmaps, 500000, Size{480, 270}));
+  const auto shown =
+      ImagesOf(RunBitmaps(bitmaps, 500000, Size{480, 270}, Rect{}, 1.0F));
+  ASSERT_EQ(hidden.size(), 1U);
+  ASSERT_EQ(shown.size(), 1U);
+  EXPECT_GT(hidden[0].rect.Bottom(), layout_.band.y);
+  EXPECT_LE(shown[0].rect.Bottom(), layout_.band.y + 0.01F);
+  CaptionLayoutOptions ignore;
+  ignore.avoid_controls = false;
+  const auto unavoided = ImagesOf(
+      RunBitmaps(bitmaps, 500000, Size{480, 270}, Rect{}, 1.0F, ignore));
+  ASSERT_EQ(unavoided.size(), 1U);
+  EXPECT_NEAR(unavoided[0].rect.Bottom(), hidden[0].rect.Bottom(), 0.01F);
+}
+
+TEST_F(ComposeTest, UsesTheVideoRectangleAsTheRegionContainer) {
+  const std::vector<std::shared_ptr<const umbra::player::BitmapCue>> bitmaps = {
+      TestBitmap(100, 50, true, 0, 0, 50, 50)};
+  const auto images = ImagesOf(
+      RunBitmaps(bitmaps, 500000, Size{480, 270}, Rect{40, 30, 400, 200}));
+  ASSERT_EQ(images.size(), 1U);
+  EXPECT_NEAR(images[0].rect.x, 40.0F, 0.01F);
+  EXPECT_NEAR(images[0].rect.width, 200.0F, 0.01F);
+  EXPECT_NEAR(images[0].rect.height, 100.0F, 0.01F);
+}
+
+TEST_F(ComposeTest, ClipsBitmapCuesToTheViewportAndDropsThemAfterTheyEnd) {
+  const std::vector<std::shared_ptr<const umbra::player::BitmapCue>> bitmaps = {
+      TestBitmap(160, 48, true, 80, 90, 40, 20)};
+  const DrawList active = RunBitmaps(bitmaps, 500000, Size{480, 270});
+  ASSERT_EQ(active.Size(), 3U);
+  const auto* push = std::get_if<PushClipCommand>(&active.Commands().front());
+  ASSERT_NE(push, nullptr);
+  EXPECT_EQ(push->rect, (Rect{0, 0, 480, 270}));
+  EXPECT_TRUE(std::holds_alternative<PopClipCommand>(active.Commands()[2]));
+  EXPECT_TRUE(RunBitmaps(bitmaps, 1000000, Size{480, 270}).Empty());
+  EXPECT_TRUE(RunBitmaps(bitmaps, -1, Size{480, 270}).Empty());
+}
+
+TEST_F(ComposeTest, HidesBitmapCuesWhenCaptionsAreDisabled) {
+  const std::vector<std::shared_ptr<const umbra::player::BitmapCue>> bitmaps = {
+      TestBitmap(160, 48)};
+  penumbra::CaptionPreferences preferences;
+  preferences.enabled = false;
+  EXPECT_TRUE(
+      RunBitmaps(bitmaps, 500000, Size{480, 270}, Rect{}, 0, {}, preferences)
+          .Empty());
+}
+
+TEST_F(ComposeTest, SkipsBitmapCuesThatCannotBeDrawn) {
+  const std::vector<std::shared_ptr<const umbra::player::BitmapCue>> bitmaps = {
+      nullptr, TestBitmap(0, 0)};
+  EXPECT_TRUE(RunBitmaps(bitmaps, 500000, Size{480, 270}).Empty());
 }
 
 TEST_F(ComposeTest, RendersParsedAssPositionAndFade) {
@@ -3566,6 +3726,117 @@ TEST_F(OverlayBuilderTest, ResendsTheWholeGlyphAtlasAfterAReset) {
   EXPECT_EQ(glyphs->region.height, 32);
   EXPECT_EQ(Find(*frame, penumbra::desktop::OverlayAtlas::kIcons), nullptr);
   EXPECT_TRUE(penumbra::desktop::ValidateOverlayFrame(*frame, Target()).ok());
+}
+
+TEST_F(OverlayBuilderTest, UploadsABitmapOnceAndPremultipliesItsAlpha) {
+  auto builder = MakeBuilder();
+  auto bitmap = std::make_shared<umbra::player::BitmapCue>();
+  bitmap->width = 2;
+  bitmap->height = 1;
+  bitmap->rgba = {200, 100, 50, 128, 10, 20, 30, 0};
+  DrawList list;
+  list.DrawImage(Rect{10, 10, 40, 20}, bitmap, 0.5F);
+  builder->SetDrawList(list);
+  const auto first = builder->BuildOverlay(Target());
+  ASSERT_TRUE(first.ok());
+  ASSERT_EQ(first->image_updates.size(), 1U);
+  const auto& update = first->image_updates.front();
+  EXPECT_EQ(update.size.width, 2);
+  EXPECT_EQ(update.size.height, 1);
+  ASSERT_EQ(update.rgba.size(), 8U);
+  EXPECT_EQ(update.rgba[0], 100);
+  EXPECT_EQ(update.rgba[1], 50);
+  EXPECT_EQ(update.rgba[2], 25);
+  EXPECT_EQ(update.rgba[3], 128);
+  EXPECT_EQ(update.rgba[4], 0);
+  EXPECT_EQ(update.rgba[7], 0);
+  ASSERT_EQ(first->batches.size(), 1U);
+  EXPECT_EQ(first->batches[0].image, update.id);
+  EXPECT_EQ(first->vertices.size(), 6U);
+  EXPECT_FLOAT_EQ(first->vertices[0].kind, 3.0F);
+  EXPECT_FLOAT_EQ(first->vertices[0].alpha, 0.5F);
+  EXPECT_FLOAT_EQ(first->vertices[0].x, 10.0F);
+  EXPECT_FLOAT_EQ(first->vertices[5].y, 30.0F);
+  EXPECT_TRUE(penumbra::desktop::ValidateOverlayFrame(*first, Target()).ok());
+  EXPECT_EQ(builder->ResidentImageCount(), 1U);
+  const std::uint64_t id = update.id;
+  const auto second = builder->BuildOverlay(Target());
+  ASSERT_TRUE(second.ok());
+  EXPECT_TRUE(second->image_updates.empty());
+  EXPECT_TRUE(second->released_images.empty());
+  ASSERT_EQ(second->batches.size(), 1U);
+  EXPECT_EQ(second->batches[0].image, id);
+  EXPECT_EQ(Find(*second, penumbra::desktop::OverlayAtlas::kGlyphs), nullptr);
+}
+
+TEST_F(OverlayBuilderTest, ReleasesABitmapWhenItLeavesTheDrawList) {
+  auto builder = MakeBuilder();
+  auto bitmap = std::make_shared<umbra::player::BitmapCue>();
+  bitmap->width = 1;
+  bitmap->height = 1;
+  bitmap->rgba = {1, 2, 3, 255};
+  DrawList list;
+  list.DrawImage(Rect{0, 0, 10, 10}, bitmap);
+  builder->SetDrawList(list);
+  const auto shown = builder->BuildOverlay(Target());
+  ASSERT_TRUE(shown.ok());
+  const std::uint64_t id = shown->image_updates.front().id;
+  builder->SetDrawList(DrawList());
+  const auto hidden = builder->BuildOverlay(Target());
+  ASSERT_TRUE(hidden.ok());
+  ASSERT_EQ(hidden->released_images.size(), 1U);
+  EXPECT_EQ(hidden->released_images.front(), id);
+  EXPECT_TRUE(hidden->image_updates.empty());
+  EXPECT_EQ(builder->ResidentImageCount(), 0U);
+  builder->SetDrawList(list);
+  const auto again = builder->BuildOverlay(Target());
+  ASSERT_TRUE(again.ok());
+  ASSERT_EQ(again->image_updates.size(), 1U);
+  EXPECT_NE(again->image_updates.front().id, id);
+}
+
+TEST_F(OverlayBuilderTest, SplitsBatchesWhereTheBoundImageChanges) {
+  auto builder = MakeBuilder();
+  auto first = std::make_shared<umbra::player::BitmapCue>();
+  first->width = 1;
+  first->height = 1;
+  first->rgba = {255, 255, 255, 255};
+  auto second = std::make_shared<umbra::player::BitmapCue>(*first);
+  DrawList list;
+  list.FillRoundedRect(Rect{0, 0, 20, 20}, 0, Rgba{1, 0, 0, 1});
+  list.DrawImage(Rect{0, 0, 10, 10}, first);
+  list.DrawImage(Rect{20, 0, 10, 10}, first);
+  list.DrawImage(Rect{40, 0, 10, 10}, second);
+  list.FillRoundedRect(Rect{0, 40, 20, 20}, 0, Rgba{0, 1, 0, 1});
+  builder->SetDrawList(std::move(list));
+  const auto frame = builder->BuildOverlay(Target());
+  ASSERT_TRUE(frame.ok());
+  ASSERT_EQ(frame->batches.size(), 4U);
+  EXPECT_EQ(frame->batches[0].image, 0U);
+  EXPECT_NE(frame->batches[1].image, 0U);
+  EXPECT_EQ(frame->batches[1].vertex_count, 12U);
+  EXPECT_NE(frame->batches[2].image, 0U);
+  EXPECT_NE(frame->batches[2].image, frame->batches[1].image);
+  EXPECT_EQ(frame->batches[3].image, 0U);
+  EXPECT_EQ(frame->image_updates.size(), 2U);
+  EXPECT_TRUE(penumbra::desktop::ValidateOverlayFrame(*frame, Target()).ok());
+}
+
+TEST_F(OverlayBuilderTest, IgnoresBitmapsThatDoNotMatchTheirSize) {
+  auto builder = MakeBuilder();
+  auto broken = std::make_shared<umbra::player::BitmapCue>();
+  broken->width = 4;
+  broken->height = 4;
+  broken->rgba.assign(8, 0);
+  DrawList list;
+  list.DrawImage(Rect{0, 0, 10, 10}, broken);
+  list.DrawImage(Rect{0, 0, 10, 10}, nullptr);
+  builder->SetDrawList(std::move(list));
+  const auto frame = builder->BuildOverlay(Target());
+  ASSERT_TRUE(frame.ok());
+  EXPECT_TRUE(frame->vertices.empty());
+  EXPECT_TRUE(frame->image_updates.empty());
+  EXPECT_EQ(builder->ResidentImageCount(), 0U);
 }
 
 TEST_F(OverlayBuilderTest, CallsTheHookBeforeEachBuild) {

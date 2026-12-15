@@ -3,6 +3,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <variant>
 #include <vector>
@@ -11,6 +12,7 @@
 #include "lux/desktop_ui/font_face.h"
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/icons.h"
+#include "umbra/player/text_track.h"
 
 namespace lux::desktop_ui {
 
@@ -41,6 +43,13 @@ struct GlyphCommand {
   friend bool operator==(const GlyphCommand&, const GlyphCommand&) = default;
 };
 
+struct ImageCommand {
+  Rect rect;
+  std::shared_ptr<const umbra::player::BitmapCue> image;
+  float opacity = 1.0F;
+  friend bool operator==(const ImageCommand&, const ImageCommand&) = default;
+};
+
 struct PushClipCommand {
   Rect rect;
   friend bool operator==(const PushClipCommand&,
@@ -53,7 +62,7 @@ struct PopClipCommand {
 };
 
 using DrawCommand = std::variant<RoundedRectCommand, IconCommand, GlyphCommand,
-                                 PushClipCommand, PopClipCommand>;
+                                 ImageCommand, PushClipCommand, PopClipCommand>;
 
 class DrawList {
  public:
@@ -70,6 +79,9 @@ class DrawList {
   void DrawGlyph(std::uint32_t glyph, Point origin, float font_size,
                  const Rgba& color, std::size_t face_id = 0,
                  GlyphStyle style = {});
+  void DrawImage(const Rect& rect,
+                 std::shared_ptr<const umbra::player::BitmapCue> image,
+                 float opacity = 1.0F);
   void PushClip(const Rect& rect);
   void PopClip();
 

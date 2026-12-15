@@ -22,125 +22,161 @@ struct main0_in
     float3 in_var_TEXCOORD4 [[user(locn4)]];
 };
 
-fragment main0_out main0(main0_in in [[stage_in]], constant type_OutputParams& OutputParams [[buffer(0)]], texture2d<float> glyph_atlas [[texture(0)]], texture2d<float> icon_atlas [[texture(1)]], sampler glyph_sampler [[sampler(0)]], sampler icon_sampler [[sampler(1)]])
+fragment main0_out main0(main0_in in [[stage_in]], constant type_OutputParams& OutputParams [[buffer(0)]], texture2d<float> glyph_atlas [[texture(0)]], texture2d<float> icon_atlas [[texture(1)]], texture2d<float> bitmap_image [[texture(2)]], sampler glyph_sampler [[sampler(0)]], sampler icon_sampler [[sampler(1)]], sampler bitmap_sampler [[sampler(2)]])
 {
     main0_out out = {};
-    float4 _336;
+    float4 _400;
     do
     {
-        float4 _93 = glyph_atlas.sample(glyph_sampler, in.in_var_TEXCOORD0);
-        float _94 = _93.x;
-        float4 _98 = icon_atlas.sample(icon_sampler, in.in_var_TEXCOORD0);
-        float _99 = _98.x;
-        float _100 = fwidth(_99);
-        float _105 = fast::clamp(((_99 - 0.5) / precise::max(_100, 9.9999997473787516355514526367188e-05)) + 0.5, 0.0, 1.0);
-        float2 _113 = (abs(in.in_var_TEXCOORD4.xy) - in.in_var_TEXCOORD2.xy) + float2(in.in_var_TEXCOORD2.z);
-        float _121 = (length(precise::max(_113, float2(0.0))) + precise::min(precise::max(_113.x, _113.y), 0.0)) - in.in_var_TEXCOORD2.z;
-        float _123 = fast::clamp(0.5 - _121, 0.0, 1.0);
-        float _132;
+        float4 _96 = bitmap_image.sample(bitmap_sampler, in.in_var_TEXCOORD0);
+        float4 _100 = glyph_atlas.sample(glyph_sampler, in.in_var_TEXCOORD0);
+        float _101 = _100.x;
+        float4 _105 = icon_atlas.sample(icon_sampler, in.in_var_TEXCOORD0);
+        float _106 = _105.x;
+        float _107 = fwidth(_106);
+        float _112 = fast::clamp(((_106 - 0.5) / precise::max(_107, 9.9999997473787516355514526367188e-05)) + 0.5, 0.0, 1.0);
+        float2 _120 = (abs(in.in_var_TEXCOORD4.xy) - in.in_var_TEXCOORD2.xy) + float2(in.in_var_TEXCOORD2.z);
+        float _128 = (length(precise::max(_120, float2(0.0))) + precise::min(precise::max(_120.x, _120.y), 0.0)) - in.in_var_TEXCOORD2.z;
+        float _130 = fast::clamp(0.5 - _128, 0.0, 1.0);
+        float _139;
         if (in.in_var_TEXCOORD2.w > 0.0)
         {
-            _132 = fast::clamp(0.5 - (_121 + in.in_var_TEXCOORD2.w), 0.0, 1.0);
+            _139 = fast::clamp(0.5 - (_128 + in.in_var_TEXCOORD2.w), 0.0, 1.0);
         }
         else
         {
-            _132 = _123;
+            _139 = _130;
         }
-        float _137;
-        bool _138;
-        float3 _175;
+        float _144;
+        bool _145;
+        float3 _182;
         do
         {
-            _137 = OutputParams.output_encoding.x;
-            _138 = _137 < 0.5;
-            if (_138)
+            _144 = OutputParams.output_encoding.x;
+            _145 = _144 < 0.5;
+            if (_145)
             {
-                _175 = in.in_var_TEXCOORD1.xyz;
+                _182 = in.in_var_TEXCOORD1.xyz;
                 break;
             }
-            if (_137 > 1.5)
+            if (_144 > 1.5)
             {
-                float3 _144 = fast::clamp(in.in_var_TEXCOORD1.xyz, float3(0.0), float3(1.0));
-                _175 = mix(powr((_144 + float3(0.054999999701976776123046875)) * float3(0.947867333889007568359375), float3(2.400000095367431640625)), _144 * float3(0.077399380505084991455078125), step(_144, float3(0.040449999272823333740234375))) * OutputParams.output_encoding.y;
+                float3 _151 = fast::clamp(in.in_var_TEXCOORD1.xyz, float3(0.0), float3(1.0));
+                _182 = mix(powr((_151 + float3(0.054999999701976776123046875)) * float3(0.947867333889007568359375), float3(2.400000095367431640625)), _151 * float3(0.077399380505084991455078125), step(_151, float3(0.040449999272823333740234375))) * OutputParams.output_encoding.y;
                 break;
             }
-            float3 _154 = fast::clamp(in.in_var_TEXCOORD1.xyz, float3(0.0), float3(1.0));
-            float3 _168 = powr(fast::clamp((precise::max(mix(powr((_154 + float3(0.054999999701976776123046875)) * float3(0.947867333889007568359375), float3(2.400000095367431640625)), _154 * float3(0.077399380505084991455078125), step(_154, float3(0.040449999272823333740234375))) * float3x3(float3(0.627403914928436279296875, 0.3292830288410186767578125, 0.04331307113170623779296875), float3(0.069097287952899932861328125, 0.9195404052734375, 0.01136231981217861175537109375), float3(0.01639143936336040496826171875, 0.088013313710689544677734375, 0.895595252513885498046875)), float3(0.0)) * OutputParams.output_encoding.y) * float3(9.9999997473787516355514526367188e-05), float3(0.0), float3(1.0)), float3(0.1593017578125));
-            _175 = powr((float3(0.8359375) + (_168 * 18.8515625)) / (float3(1.0) + (_168 * 18.6875)), float3(78.84375));
+            float3 _161 = fast::clamp(in.in_var_TEXCOORD1.xyz, float3(0.0), float3(1.0));
+            float3 _175 = powr(fast::clamp((precise::max(mix(powr((_161 + float3(0.054999999701976776123046875)) * float3(0.947867333889007568359375), float3(2.400000095367431640625)), _161 * float3(0.077399380505084991455078125), step(_161, float3(0.040449999272823333740234375))) * float3x3(float3(0.627403914928436279296875, 0.3292830288410186767578125, 0.04331307113170623779296875), float3(0.069097287952899932861328125, 0.9195404052734375, 0.01136231981217861175537109375), float3(0.01639143936336040496826171875, 0.088013313710689544677734375, 0.895595252513885498046875)), float3(0.0)) * OutputParams.output_encoding.y) * float3(9.9999997473787516355514526367188e-05), float3(0.0), float3(1.0)), float3(0.1593017578125));
+            _182 = powr((float3(0.8359375) + (_175 * 18.8515625)) / (float3(1.0) + (_175 * 18.6875)), float3(78.84375));
             break;
         } while(false);
-        float _185 = _123 - _132;
-        float3 _225;
+        float _192 = _130 - _139;
+        float3 _232;
         do
         {
-            if (_138)
+            if (_145)
             {
-                _225 = in.in_var_TEXCOORD3.xyz;
+                _232 = in.in_var_TEXCOORD3.xyz;
                 break;
             }
-            if (_137 > 1.5)
+            if (_144 > 1.5)
             {
-                float3 _194 = fast::clamp(in.in_var_TEXCOORD3.xyz, float3(0.0), float3(1.0));
-                _225 = mix(powr((_194 + float3(0.054999999701976776123046875)) * float3(0.947867333889007568359375), float3(2.400000095367431640625)), _194 * float3(0.077399380505084991455078125), step(_194, float3(0.040449999272823333740234375))) * OutputParams.output_encoding.y;
+                float3 _201 = fast::clamp(in.in_var_TEXCOORD3.xyz, float3(0.0), float3(1.0));
+                _232 = mix(powr((_201 + float3(0.054999999701976776123046875)) * float3(0.947867333889007568359375), float3(2.400000095367431640625)), _201 * float3(0.077399380505084991455078125), step(_201, float3(0.040449999272823333740234375))) * OutputParams.output_encoding.y;
                 break;
             }
-            float3 _204 = fast::clamp(in.in_var_TEXCOORD3.xyz, float3(0.0), float3(1.0));
-            float3 _218 = powr(fast::clamp((precise::max(mix(powr((_204 + float3(0.054999999701976776123046875)) * float3(0.947867333889007568359375), float3(2.400000095367431640625)), _204 * float3(0.077399380505084991455078125), step(_204, float3(0.040449999272823333740234375))) * float3x3(float3(0.627403914928436279296875, 0.3292830288410186767578125, 0.04331307113170623779296875), float3(0.069097287952899932861328125, 0.9195404052734375, 0.01136231981217861175537109375), float3(0.01639143936336040496826171875, 0.088013313710689544677734375, 0.895595252513885498046875)), float3(0.0)) * OutputParams.output_encoding.y) * float3(9.9999997473787516355514526367188e-05), float3(0.0), float3(1.0)), float3(0.1593017578125));
-            _225 = powr((float3(0.8359375) + (_218 * 18.8515625)) / (float3(1.0) + (_218 * 18.6875)), float3(78.84375));
+            float3 _211 = fast::clamp(in.in_var_TEXCOORD3.xyz, float3(0.0), float3(1.0));
+            float3 _225 = powr(fast::clamp((precise::max(mix(powr((_211 + float3(0.054999999701976776123046875)) * float3(0.947867333889007568359375), float3(2.400000095367431640625)), _211 * float3(0.077399380505084991455078125), step(_211, float3(0.040449999272823333740234375))) * float3x3(float3(0.627403914928436279296875, 0.3292830288410186767578125, 0.04331307113170623779296875), float3(0.069097287952899932861328125, 0.9195404052734375, 0.01136231981217861175537109375), float3(0.01639143936336040496826171875, 0.088013313710689544677734375, 0.895595252513885498046875)), float3(0.0)) * OutputParams.output_encoding.y) * float3(9.9999997473787516355514526367188e-05), float3(0.0), float3(1.0)), float3(0.1593017578125));
+            _232 = powr((float3(0.8359375) + (_225 * 18.8515625)) / (float3(1.0) + (_225 * 18.6875)), float3(78.84375));
             break;
         } while(false);
-        if (in.in_var_TEXCOORD4.z > 1.5)
+        if (in.in_var_TEXCOORD4.z > 2.5)
         {
-            float3 _279;
+            float _248 = _96.w;
+            float3 _256;
+            if (_248 > 0.0)
+            {
+                _256 = _96.xyz / float3(_248);
+            }
+            else
+            {
+                _256 = float3(0.0);
+            }
+            float _257 = _248 * in.in_var_TEXCOORD1.w;
+            float3 _296;
             do
             {
-                if (_138)
+                if (_145)
                 {
-                    _279 = in.in_var_TEXCOORD1.xyz;
+                    _296 = _256;
                     break;
                 }
-                if (_137 > 1.5)
+                if (_144 > 1.5)
                 {
-                    float3 _248 = fast::clamp(in.in_var_TEXCOORD1.xyz, float3(0.0), float3(1.0));
-                    _279 = mix(powr((_248 + float3(0.054999999701976776123046875)) * float3(0.947867333889007568359375), float3(2.400000095367431640625)), _248 * float3(0.077399380505084991455078125), step(_248, float3(0.040449999272823333740234375))) * OutputParams.output_encoding.y;
+                    float3 _265 = fast::clamp(_256, float3(0.0), float3(1.0));
+                    _296 = mix(powr((_265 + float3(0.054999999701976776123046875)) * float3(0.947867333889007568359375), float3(2.400000095367431640625)), _265 * float3(0.077399380505084991455078125), step(_265, float3(0.040449999272823333740234375))) * OutputParams.output_encoding.y;
                     break;
                 }
-                float3 _258 = fast::clamp(in.in_var_TEXCOORD1.xyz, float3(0.0), float3(1.0));
-                float3 _272 = powr(fast::clamp((precise::max(mix(powr((_258 + float3(0.054999999701976776123046875)) * float3(0.947867333889007568359375), float3(2.400000095367431640625)), _258 * float3(0.077399380505084991455078125), step(_258, float3(0.040449999272823333740234375))) * float3x3(float3(0.627403914928436279296875, 0.3292830288410186767578125, 0.04331307113170623779296875), float3(0.069097287952899932861328125, 0.9195404052734375, 0.01136231981217861175537109375), float3(0.01639143936336040496826171875, 0.088013313710689544677734375, 0.895595252513885498046875)), float3(0.0)) * OutputParams.output_encoding.y) * float3(9.9999997473787516355514526367188e-05), float3(0.0), float3(1.0)), float3(0.1593017578125));
-                _279 = powr((float3(0.8359375) + (_272 * 18.8515625)) / (float3(1.0) + (_272 * 18.6875)), float3(78.84375));
+                float3 _275 = fast::clamp(_256, float3(0.0), float3(1.0));
+                float3 _289 = powr(fast::clamp((precise::max(mix(powr((_275 + float3(0.054999999701976776123046875)) * float3(0.947867333889007568359375), float3(2.400000095367431640625)), _275 * float3(0.077399380505084991455078125), step(_275, float3(0.040449999272823333740234375))) * float3x3(float3(0.627403914928436279296875, 0.3292830288410186767578125, 0.04331307113170623779296875), float3(0.069097287952899932861328125, 0.9195404052734375, 0.01136231981217861175537109375), float3(0.01639143936336040496826171875, 0.088013313710689544677734375, 0.895595252513885498046875)), float3(0.0)) * OutputParams.output_encoding.y) * float3(9.9999997473787516355514526367188e-05), float3(0.0), float3(1.0)), float3(0.1593017578125));
+                _296 = powr((float3(0.8359375) + (_289 * 18.8515625)) / (float3(1.0) + (_289 * 18.6875)), float3(78.84375));
                 break;
             } while(false);
-            _336 = float4((_279 * in.in_var_TEXCOORD1.w) * _105, in.in_var_TEXCOORD1.w * _105);
+            _400 = float4(_296 * _257, _257);
+            break;
+        }
+        if (in.in_var_TEXCOORD4.z > 1.5)
+        {
+            float3 _343;
+            do
+            {
+                if (_145)
+                {
+                    _343 = in.in_var_TEXCOORD1.xyz;
+                    break;
+                }
+                if (_144 > 1.5)
+                {
+                    float3 _312 = fast::clamp(in.in_var_TEXCOORD1.xyz, float3(0.0), float3(1.0));
+                    _343 = mix(powr((_312 + float3(0.054999999701976776123046875)) * float3(0.947867333889007568359375), float3(2.400000095367431640625)), _312 * float3(0.077399380505084991455078125), step(_312, float3(0.040449999272823333740234375))) * OutputParams.output_encoding.y;
+                    break;
+                }
+                float3 _322 = fast::clamp(in.in_var_TEXCOORD1.xyz, float3(0.0), float3(1.0));
+                float3 _336 = powr(fast::clamp((precise::max(mix(powr((_322 + float3(0.054999999701976776123046875)) * float3(0.947867333889007568359375), float3(2.400000095367431640625)), _322 * float3(0.077399380505084991455078125), step(_322, float3(0.040449999272823333740234375))) * float3x3(float3(0.627403914928436279296875, 0.3292830288410186767578125, 0.04331307113170623779296875), float3(0.069097287952899932861328125, 0.9195404052734375, 0.01136231981217861175537109375), float3(0.01639143936336040496826171875, 0.088013313710689544677734375, 0.895595252513885498046875)), float3(0.0)) * OutputParams.output_encoding.y) * float3(9.9999997473787516355514526367188e-05), float3(0.0), float3(1.0)), float3(0.1593017578125));
+                _343 = powr((float3(0.8359375) + (_336 * 18.8515625)) / (float3(1.0) + (_336 * 18.6875)), float3(78.84375));
+                break;
+            } while(false);
+            _400 = float4((_343 * in.in_var_TEXCOORD1.w) * _112, in.in_var_TEXCOORD1.w * _112);
             break;
         }
         if (in.in_var_TEXCOORD4.z > 0.5)
         {
-            float3 _328;
+            float3 _392;
             do
             {
-                if (_138)
+                if (_145)
                 {
-                    _328 = in.in_var_TEXCOORD1.xyz;
+                    _392 = in.in_var_TEXCOORD1.xyz;
                     break;
                 }
-                if (_137 > 1.5)
+                if (_144 > 1.5)
                 {
-                    float3 _297 = fast::clamp(in.in_var_TEXCOORD1.xyz, float3(0.0), float3(1.0));
-                    _328 = mix(powr((_297 + float3(0.054999999701976776123046875)) * float3(0.947867333889007568359375), float3(2.400000095367431640625)), _297 * float3(0.077399380505084991455078125), step(_297, float3(0.040449999272823333740234375))) * OutputParams.output_encoding.y;
+                    float3 _361 = fast::clamp(in.in_var_TEXCOORD1.xyz, float3(0.0), float3(1.0));
+                    _392 = mix(powr((_361 + float3(0.054999999701976776123046875)) * float3(0.947867333889007568359375), float3(2.400000095367431640625)), _361 * float3(0.077399380505084991455078125), step(_361, float3(0.040449999272823333740234375))) * OutputParams.output_encoding.y;
                     break;
                 }
-                float3 _307 = fast::clamp(in.in_var_TEXCOORD1.xyz, float3(0.0), float3(1.0));
-                float3 _321 = powr(fast::clamp((precise::max(mix(powr((_307 + float3(0.054999999701976776123046875)) * float3(0.947867333889007568359375), float3(2.400000095367431640625)), _307 * float3(0.077399380505084991455078125), step(_307, float3(0.040449999272823333740234375))) * float3x3(float3(0.627403914928436279296875, 0.3292830288410186767578125, 0.04331307113170623779296875), float3(0.069097287952899932861328125, 0.9195404052734375, 0.01136231981217861175537109375), float3(0.01639143936336040496826171875, 0.088013313710689544677734375, 0.895595252513885498046875)), float3(0.0)) * OutputParams.output_encoding.y) * float3(9.9999997473787516355514526367188e-05), float3(0.0), float3(1.0)), float3(0.1593017578125));
-                _328 = powr((float3(0.8359375) + (_321 * 18.8515625)) / (float3(1.0) + (_321 * 18.6875)), float3(78.84375));
+                float3 _371 = fast::clamp(in.in_var_TEXCOORD1.xyz, float3(0.0), float3(1.0));
+                float3 _385 = powr(fast::clamp((precise::max(mix(powr((_371 + float3(0.054999999701976776123046875)) * float3(0.947867333889007568359375), float3(2.400000095367431640625)), _371 * float3(0.077399380505084991455078125), step(_371, float3(0.040449999272823333740234375))) * float3x3(float3(0.627403914928436279296875, 0.3292830288410186767578125, 0.04331307113170623779296875), float3(0.069097287952899932861328125, 0.9195404052734375, 0.01136231981217861175537109375), float3(0.01639143936336040496826171875, 0.088013313710689544677734375, 0.895595252513885498046875)), float3(0.0)) * OutputParams.output_encoding.y) * float3(9.9999997473787516355514526367188e-05), float3(0.0), float3(1.0)), float3(0.1593017578125));
+                _392 = powr((float3(0.8359375) + (_385 * 18.8515625)) / (float3(1.0) + (_385 * 18.6875)), float3(78.84375));
                 break;
             } while(false);
-            _336 = float4((_328 * in.in_var_TEXCOORD1.w) * _94, in.in_var_TEXCOORD1.w * _94);
+            _400 = float4((_392 * in.in_var_TEXCOORD1.w) * _101, in.in_var_TEXCOORD1.w * _101);
             break;
         }
-        _336 = float4((_175 * in.in_var_TEXCOORD1.w) * _132, in.in_var_TEXCOORD1.w * _132) + float4((_225 * in.in_var_TEXCOORD3.w) * _185, in.in_var_TEXCOORD3.w * _185);
+        _400 = float4((_182 * in.in_var_TEXCOORD1.w) * _139, in.in_var_TEXCOORD1.w * _139) + float4((_232 * in.in_var_TEXCOORD3.w) * _192, in.in_var_TEXCOORD3.w * _192);
         break;
     } while(false);
-    out.out_var_SV_Target0 = _336;
+    out.out_var_SV_Target0 = _400;
     return out;
 }
 

@@ -29,7 +29,10 @@ namespace {
 constexpr std::size_t kMinimumVertexBytes = 65536;
 constexpr std::size_t kTransferAlignment = 16;
 constexpr SDL_GPUTextureFormat kAtlasFormat = SDL_GPU_TEXTUREFORMAT_R8_UNORM;
-constexpr Uint32 kFragmentSamplerCount = 2;
+constexpr SDL_GPUTextureFormat kImageFormat =
+    SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+constexpr Uint32 kFragmentSamplerCount = 3;
+constexpr Uint32 kImageSamplerSlot = 2;
 constexpr float kHdr10Encoding = 1.0F;
 constexpr float kExtendedLinearEncoding = 2.0F;
 constexpr std::size_t kGlyphSlot = 0;
@@ -214,10 +217,11 @@ absl::StatusOr<SDL_GPUGraphicsPipeline*> GpuOverlayRenderer::PipelineFor(
 }
 
 absl::StatusOr<GpuOverlayRenderer::TexturePtr>
-GpuOverlayRenderer::CreateAtlasTexture(PixelSize size) {
+GpuOverlayRenderer::CreateAtlasTexture(PixelSize size,
+                                       SDL_GPUTextureFormat format) {
   SDL_GPUTextureCreateInfo info{};
   info.type = SDL_GPU_TEXTURETYPE_2D;
-  info.format = kAtlasFormat;
+  info.format = format;
   info.usage = SDL_GPU_TEXTUREUSAGE_SAMPLER;
   info.width = static_cast<Uint32>(size.width);
   info.height = static_cast<Uint32>(size.height);
@@ -304,7 +308,8 @@ absl::Status GpuOverlayRenderer::EnsureAtlasTextures(
       return absl::FailedPreconditionError(
           "An overlay atlas needs a whole-atlas update before a partial one");
     }
-    absl::StatusOr<TexturePtr> texture = CreateAtlasTexture(update.atlas_size);
+    absl::StatusOr<TexturePtr> texture =
+        CreateAtlasTexture(update.atlas_size, kAtlasFormat);
     if (!texture.ok()) {
       return texture.status();
     }
@@ -314,12 +319,52 @@ absl::Status GpuOverlayRenderer::EnsureAtlasTextures(
   return absl::OkStatus();
 }
 
+absl::Status GpuOverlayRenderer::EnsureImageTextures(
+    const OverlayFrame& frame) {
+  for (const uint64_t released : frame.released_images) {
+    images_.erase(released);
+  }
+  for (const OverlayImageUpdate& update : frame.image_updates) {
+    absl::StatusOr<TexturePtr> texture =
+        CreateAtlasTexture(update.size, kImageFormat);
+    if (!texture.ok()) {
+      return texture.status();
+    }
+    AtlasTexture& image = images_[update.id];
+    image.texture = *std::move(texture);
+    image.size = update.size;
+  }
+  return absl::OkStatus();
+}
+
+SDL_GPUTexture* GpuOverlayRenderer::ImageTextureFor(uint64_t image) const {
+  const auto found = images_.find(image);
+  return found == images_.end() ? nullptr : found->second.texture.get();
+}
+
+absl::Status GpuOverlayRenderer::CheckBatchImages(
+    const OverlayFrame& frame) const {
+  for (const OverlayBatch& batch : frame.batches) {
+    if (batch.image != kNoOverlayImage &&
+        ImageTextureFor(batch.image) == nullptr) {
+      return absl::FailedPreconditionError(
+          "An overlay batch draws an image that was never supplied");
+    }
+  }
+  return absl::OkStatus();
+}
+
 absl::Status GpuOverlayRenderer::StageAtlasUpdates(const OverlayFrame& frame) {
   update_offsets_.clear();
+  image_offsets_.clear();
   std::size_t total = 0;
   for (const OverlayAtlasUpdate& update : frame.atlas_updates) {
     update_offsets_.push_back(total);
     total += AlignUp(update.coverage.size());
+  }
+  for (const OverlayImageUpdate& update : frame.image_updates) {
+    image_offsets_.push_back(total);
+    total += AlignUp(update.rgba.size());
   }
   if (total == 0) {
     return absl::OkStatus();
@@ -340,6 +385,12 @@ absl::Status GpuOverlayRenderer::StageAtlasUpdates(const OverlayFrame& frame) {
   for (const OverlayAtlasUpdate& update : frame.atlas_updates) {
     std::ranges::copy(update.coverage,
                       bytes.subspan(update_offsets_.at(index)).begin());
+    ++index;
+  }
+  index = 0;
+  for (const OverlayImageUpdate& update : frame.image_updates) {
+    std::ranges::copy(update.rgba,
+                      bytes.subspan(image_offsets_.at(index)).begin());
     ++index;
   }
   SDL_UnmapGPUTransferBuffer(context_->device, atlas_transfer_.get());
@@ -391,6 +442,21 @@ void GpuOverlayRenderer::RecordCopies(SDL_GPUCopyPass* copy,
                            CoversWholeAtlas(update));
     ++index;
   }
+  index = 0;
+  for (const OverlayImageUpdate& update : frame.image_updates) {
+    SDL_GPUTextureTransferInfo source{};
+    source.transfer_buffer = atlas_transfer_.get();
+    source.offset = static_cast<Uint32>(image_offsets_.at(index));
+    source.pixels_per_row = static_cast<Uint32>(update.size.width);
+    source.rows_per_layer = static_cast<Uint32>(update.size.height);
+    SDL_GPUTextureRegion destination{};
+    destination.texture = ImageTextureFor(update.id);
+    destination.w = static_cast<Uint32>(update.size.width);
+    destination.h = static_cast<Uint32>(update.size.height);
+    destination.d = 1;
+    SDL_UploadToGPUTexture(copy, &source, &destination, true);
+    ++index;
+  }
   if (!frame.vertices.empty()) {
     SDL_GPUTransferBufferLocation source{};
     source.transfer_buffer = vertex_transfer_.get();
@@ -405,13 +471,20 @@ absl::Status GpuOverlayRenderer::Prepare(SDL_GPUCommandBuffer* commands,
                                          const OverlayFrame& frame,
                                          SDL_GPUTextureFormat target_format) {
   current_pipeline_ = nullptr;
-  if (frame.vertices.empty() && frame.atlas_updates.empty()) {
+  if (frame.vertices.empty() && frame.atlas_updates.empty() &&
+      frame.image_updates.empty() && frame.released_images.empty()) {
     return absl::OkStatus();
   }
   if (absl::Status status = EnsureShadersAndSampler(); !status.ok()) {
     return status;
   }
   if (absl::Status status = EnsureAtlasTextures(frame); !status.ok()) {
+    return status;
+  }
+  if (absl::Status status = EnsureImageTextures(frame); !status.ok()) {
+    return status;
+  }
+  if (absl::Status status = CheckBatchImages(frame); !status.ok()) {
     return status;
   }
   if (!frame.batches.empty()) {
@@ -435,7 +508,8 @@ absl::Status GpuOverlayRenderer::Prepare(SDL_GPUCommandBuffer* commands,
     current_pipeline_ = nullptr;
     return status;
   }
-  if (frame.atlas_updates.empty() && frame.vertices.empty()) {
+  if (frame.atlas_updates.empty() && frame.image_updates.empty() &&
+      frame.vertices.empty()) {
     return absl::OkStatus();
   }
   SDL_GPUCopyPass* copy = SDL_BeginGPUCopyPass(commands);
@@ -469,6 +543,9 @@ void GpuOverlayRenderer::Draw(SDL_GPUCommandBuffer* commands,
   samplers.at(0).sampler = sampler_.get();
   samplers.at(1).texture = atlases_.at(kIconSlot).texture.get();
   samplers.at(1).sampler = sampler_.get();
+  samplers.at(kImageSamplerSlot).texture =
+      atlases_.at(kGlyphSlot).texture.get();
+  samplers.at(kImageSamplerSlot).sampler = sampler_.get();
   SDL_BindGPUFragmentSamplers(pass, 0, samplers.data(), kFragmentSamplerCount);
   const std::array<float, 4> uniform = {viewport.w, viewport.h, 0.0F, 0.0F};
   SDL_PushGPUVertexUniformData(commands, 0, uniform.data(), sizeof(uniform));
@@ -481,7 +558,17 @@ void GpuOverlayRenderer::Draw(SDL_GPUCommandBuffer* commands,
   }
   SDL_PushGPUFragmentUniformData(commands, 0, encoding.data(),
                                  sizeof(encoding));
+  uint64_t bound_image = kNoOverlayImage;
   for (const OverlayBatch& batch : frame.batches) {
+    if (batch.image != bound_image) {
+      SDL_GPUTextureSamplerBinding binding{};
+      binding.texture = batch.image == kNoOverlayImage
+                            ? atlases_.at(kGlyphSlot).texture.get()
+                            : ImageTextureFor(batch.image);
+      binding.sampler = sampler_.get();
+      SDL_BindGPUFragmentSamplers(pass, kImageSamplerSlot, &binding, 1);
+      bound_image = batch.image;
+    }
     const SDL_Rect scissor{.x = batch.scissor.x,
                            .y = batch.scissor.y,
                            .w = batch.scissor.width,

@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <memory>
 #include <utility>
 #include <vector>
@@ -16,6 +17,7 @@
 #include "lux/desktop_ui/icons.h"
 #include "lux/desktop_ui/structure.h"
 #include "penumbra/desktop/video/overlay_frame.h"
+#include "umbra/player/text_track.h"
 
 namespace lux::desktop_ui {
 
@@ -43,6 +45,9 @@ class UiOverlayBuilder final : public penumbra::desktop::OverlaySource {
   [[nodiscard]] std::size_t AtlasGlyphCount() const {
     return atlas_.GlyphCount();
   }
+  [[nodiscard]] std::size_t ResidentImageCount() const {
+    return images_.size();
+  }
 
  private:
   struct Quad {
@@ -58,6 +63,13 @@ class UiOverlayBuilder final : public penumbra::desktop::OverlaySource {
     float v1 = 0;
   };
 
+  struct ResidentImage {
+    std::shared_ptr<const umbra::player::BitmapCue> cue;
+    std::uint64_t key = 0;
+    bool sent = false;
+    bool used = false;
+  };
+
   UiOverlayBuilder(std::shared_ptr<const FontFace> font, int glyph_atlas_size);
 
   bool Build(const penumbra::desktop::OverlayTargetInfo& target,
@@ -69,6 +81,12 @@ class UiOverlayBuilder final : public penumbra::desktop::OverlaySource {
   void AppendQuad(const Quad& quad,
                   const penumbra::desktop::OverlayVertex& prototype);
   void CloseBatch(const penumbra::desktop::PixelRect& scissor);
+  void SelectImage(std::uint64_t key,
+                   const penumbra::desktop::PixelRect& scissor);
+  std::uint64_t ImageKeyFor(
+      const std::shared_ptr<const umbra::player::BitmapCue>& image);
+  void AppendImage(const ImageCommand& image, float density);
+  void CollectImageUpdates();
   void CollectAtlasUpdates();
 
   std::shared_ptr<const FontFace> font_;
@@ -81,6 +99,12 @@ class UiOverlayBuilder final : public penumbra::desktop::OverlaySource {
   std::vector<penumbra::desktop::OverlayBatch> batches_;
   std::vector<penumbra::desktop::OverlayAtlasUpdate> updates_;
   std::vector<std::uint8_t> glyph_region_;
+  std::map<const umbra::player::BitmapCue*, ResidentImage> images_;
+  std::vector<std::vector<std::uint8_t>> image_pixels_;
+  std::vector<penumbra::desktop::OverlayImageUpdate> image_updates_;
+  std::vector<std::uint64_t> released_images_;
+  std::uint64_t next_image_key_ = 1;
+  std::uint64_t batch_image_ = 0;
   std::uint32_t batch_start_ = 0;
   bool icons_sent_ = false;
   bool glyphs_sent_ = false;

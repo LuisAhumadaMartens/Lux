@@ -55,6 +55,8 @@ class DesktopUi {
   void SetCaptionFonts(CaptionFontAttachments attachments);
   void SetCaptionCues(std::vector<umbra::player::TextCue> cues,
                       std::int64_t media_time_us);
+  void SetCaptionBitmaps(
+      std::vector<std::shared_ptr<const umbra::player::BitmapCue>> bitmaps);
   void SetCaptionPreferences(penumbra::CaptionPreferences preferences);
   void SetCaptionLayout(const CaptionLayoutOptions& options);
 
@@ -92,6 +94,7 @@ class DesktopUi {
   std::shared_ptr<CaptionFonts> caption_fonts_ =
       std::make_shared<CaptionFonts>(nullptr);
   std::vector<umbra::player::TextCue> caption_cues_;
+  std::vector<std::shared_ptr<const umbra::player::BitmapCue>> caption_bitmaps_;
   std::int64_t caption_media_time_us_ = 0;
   penumbra::CaptionPreferences caption_preferences_;
   CaptionLayoutOptions caption_layout_;
