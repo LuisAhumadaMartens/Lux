@@ -154,7 +154,7 @@ without a root pixel extent use the default cue size.
 The cue model retains the inline dimension, width for horizontal text and height for vertical text, as a
 percentage clamped to 0–100. The web caption frame uses that dimension along the cue's inline axis.
 TTML cues set `size_is_region_extent`. Desktop renders vertical cues with that flag horizontally using the default cue
-width, while WebVTT vertical cues keep their authored size as the wrap width. Block extent, padding, and the complete region
+width, while WebVTT vertical cues keep their authored size as the wrap width. Block extent and the complete region
 rectangle remain open. Referenced styles do not yet apply to ruby or other unsupported properties.
 [`tts:displayAlign`](https://www.w3.org/TR/ttml1/#style-attribute-displayAlign) places a horizontal cue against the
 region's block edges. It is a region property, resolved through the region's style references and child styles, and a
@@ -166,6 +166,18 @@ default `before` keeps the start anchor at the origin. The paragraph's own `tts:
 the region's extent still applies. Vertical writing modes ignore `displayAlign`, because their block axis is horizontal
 and the cue model cannot tell the two block directions apart. Both caption renderers already honour block anchors, so
 nothing outside the parser changes.
+[`tts:padding`](https://www.w3.org/TR/ttml1/#style-attribute-padding) insets the cue's content box inside the region. It is a
+region property, resolved like the origin and extent, and takes one to four lengths in the order before, end, after, start
+(one value pads every edge, two set before and after, then end and start, and three reuse the end value for the start). The
+parser accepts `px` (against the root's pixel extent), `c` (against `ttp:cellResolution`, 32 by 15 by default), `%` (of the
+region's own extent along that axis) and `em` (of the region's font size, with horizontal edges scaled by the root's pixel aspect
+ratio). It maps start and end to the physical edges through the region's `lrtb` or `rltb` writing mode, so `rltb` pads its
+right edge by the start value. The cue's `position` moves to the origin plus the left padding, its inline `size` shrinks by the
+horizontal padding (never below `0`), and `line` starts below the top padding, with `displayAlign` `after` and `center`
+measured against the content box instead of the whole region. A region with padding and no origin starts at the frame's top
+left. Lengths the parser cannot resolve (a pixel or `em` length without a root pixel extent, a negative or malformed value, more
+than four values) leave the region unpadded, and vertical writing modes ignore padding because their block axis is horizontal.
+A paragraph's own `tts:origin` replaces the region origin before the padding applies, and padding on a content element is ignored.
 Style animations remain unsupported.
 Inherited `xml:space` controls paragraph whitespace: `default` collapses XML whitespace across inline spans and
 removes it at paragraph and explicit line boundaries, while `preserve` retains it, including line feeds. A nested
@@ -212,7 +224,7 @@ The native text tests compare the cue timeline with projected intermediate synch
 [imscJS 1.1.5](https://github.com/sandflow/imscJS/tree/1.1.5). Each snapshot records active paragraphs
 grouped by region ID, with their order within each region, orientation, direction, alignment, nonzero region
 origins and inline extents in root-relative percentages, line breaks, text, bold, italic, underline,
-block anchor for a non-default `displayAlign`, foreground colour, composited background colour, a font size other than the document's default `1c` (as a percentage of the root height), and a font family other than the default.
+block anchor for a non-default `displayAlign`, region padding folded into those origins and inline extents, foreground colour, composited background colour, a font size other than the document's default `1c` (as a percentage of the root height), and a font family other than the default.
 Both projections merge adjacent text runs with equal styling and record each change in the resulting structure.
 The projection removes spaces at the end of a line and prints times to six decimal places.
 The tests cover frame and duration timing, `par` and `seq` containment, timed spans, overlapping paragraphs, style
@@ -223,7 +235,7 @@ colour syntax and inheritance, background colours on spans, paragraphs, division
 The upstream inputs under `test/umbra/text/imsc` are
 [W3C IMSC1 vectors](https://github.com/w3c/imsc-tests/tree/b7f88fee6a181126931a254408440f38d8985224/imsc1/ttml)
 from the `backgroundColor`, `br`, `color`, `direction`, `display`, `displayAlign`, `div`, `document`, `extent`, `fontFamily`, `fontSize`, `fontStyle`, `fontWeight`, `misc`,
-`origin`, `p`, `region`, `space`, `span`, `structure`, `styling`, `textAlign`, `textDecoration`, `timing`, `tt`,
+`origin`, `p`, `padding`, `region`, `space`, `span`, `structure`, `styling`, `textAlign`, `textDecoration`, `timing`, `tt`,
 `visibility` and `writingMode` directories. The adjacent W3C licence and original notices accompany the fixtures. The vectors whose
 headers carry Apache 2.0 notices keep them. The
 [repository licence](../../LICENSE) includes the full Apache 2.0 text. Lux's `font-size-body.ttml` and `font-size-cells.ttml` cover chained sizes and cell resolution, `region-run-style.ttml` covers
@@ -244,4 +256,6 @@ rejects them without one. Vectors that rely on `set` animation (`DocumentExample
 `MediaSeqTiming007`) and on regions assigned to spans (`nested-region-001`) are not part of the corpus because the
 parser supports neither.
 
-Full IMSC structure, `set` animation, and region geometry beyond origins, extents, and display alignment remain open.
+The `padding` vectors that use `em` (`Padding006`) are not part of the corpus: imscJS converts an `em` length with its height-relative font size on both axes, which gives the wrong width. `TtmlParserTest.ScalesEmPaddingByTheRegionFontSizeAndAspectRatio` covers `em` with hand-computed values.
+
+Full IMSC structure, `set` animation, and region geometry beyond origins, extents, padding and display alignment remain open.
