@@ -87,5 +87,11 @@ and returns the clear bytes.
   passed in.
 
 `test/umbra/drm/hls_sample_aes_test.cc` encrypts generated access units with a toy block cipher and checks that they
-decrypt back to their clear bytes. Fetching `SAMPLE-AES` identity keys and calling the decryptor from the MPEG-TS and
-packed audio demuxers are still to do (#1421).
+decrypt back to their clear bytes.
+
+In MPEG-TS segments the fetcher fetches the identity key and hands it, with the segment's IV, to the adaptive source
+alongside the segment bytes. The adaptive source creates an `Aes128Cipher` from the port's crypto provider and gives the
+`TsDemuxer` a PES decryptor for that segment. The demuxer recognises the SAMPLE-AES stream types (0xDB for H.264, 0xCF
+for AAC in ADTS, 0xC1 for AC-3 and 0xC2 for Enhanced AC-3) and decrypts each PES payload before it parses it. A
+SAMPLE-AES stream without a key, a port without a cipher, or a decryption failure stops playback with an error. Packed
+audio, SAMPLE-AES in fragmented MP4 and `SAMPLE-AES-CTR` are still to do (#1421).
