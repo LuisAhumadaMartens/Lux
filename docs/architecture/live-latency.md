@@ -28,7 +28,7 @@ playhead) and the forward buffer, all in milliseconds. `Update` returns a `LiveL
 Every decision carries a reason that the caller can log or report in the statistics.
 
 Pitch preservation is the port's job under [ADR-0024](../adr/0024-media-clock-and-av-sync.md). The controller only
-chooses the rate.
+chooses the rate. The reference player's time-stretcher tests hold a 1 kHz tone within 2 Hz at fixed rates across the default catch-up band (0.97 to 1.03) and within 3 Hz while the rate ramps up and back down in small steps.
 
 ## Wiring
 
