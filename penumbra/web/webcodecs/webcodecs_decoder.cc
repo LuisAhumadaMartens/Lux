@@ -8,6 +8,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <span>
 #include <string>
 #include <string_view>
@@ -405,10 +406,19 @@ class WebCodecsDecoder final : public Decoder {
       timing_.erase(timing_.begin());
     }
     timing_.emplace(pending.chunk.timestamp_us, pending.timing);
+    if (in_flight_.size() >= kMaxTimingEntries) {
+      in_flight_.erase(in_flight_.begin());
+    }
+    in_flight_.insert(pending.chunk.timestamp_us);
+  }
+
+  void Retire(int64_t timestamp_us) {
+    in_flight_.erase(in_flight_.begin(), in_flight_.upper_bound(timestamp_us));
   }
 
   void ForgetTiming() {
     timing_.clear();
+    in_flight_.clear();
     audio_timing_.clear();
     audio_offset_.reset();
     audio_next_output_.reset();
@@ -509,15 +519,26 @@ class WebCodecsDecoder final : public Decoder {
                       .recovery = recovery});
   }
 
-  void MaybeGrant() {
+  enum class GrantCause : uint8_t { kProgress, kDequeue };
+
+  [[nodiscard]] size_t Room(GrantCause cause) const {
+    const size_t queued = driver_->DecodeQueueSize();
+    const size_t held = std::max(queued, in_flight_.size());
+    if (held < kMaxChunksInFlight) {
+      return kMaxChunksInFlight - held;
+    }
+    return cause == GrantCause::kDequeue && queued == 0 ? 1 : 0;
+  }
+
+  void MaybeGrant(GrantCause cause = GrantCause::kProgress) {
     if (stopped_ || failed_ || !configured_ || eos_requested_ || grant_ != 0) {
       return;
     }
-    const size_t queued = driver_->DecodeQueueSize();
-    if (queued >= kMaxChunksInFlight) {
+    const size_t room = Room(cause);
+    if (room == 0) {
       return;
     }
-    grant_ = kMaxChunksInFlight - queued;
+    grant_ = room;
     Deliver(NeedsData{.track_id = track_id_, .max_samples = grant_});
   }
 
@@ -539,7 +560,7 @@ class WebCodecsDecoder final : public Decoder {
 
   void OnDequeue(uint64_t configuration) {
     if (Accepts(configuration)) {
-      MaybeGrant();
+      MaybeGrant(GrantCause::kDequeue);
     }
   }
 
@@ -560,6 +581,7 @@ class WebCodecsDecoder final : public Decoder {
     }
     const SampleTiming timing =
         TakeTiming(frame.timestamp_us, frame.duration_us);
+    Retire(frame.timestamp_us);
     DecodedVideoFrame decoded;
     decoded.presentation_time = timing.presentation;
     decoded.duration = timing.duration;
@@ -574,6 +596,7 @@ class WebCodecsDecoder final : public Decoder {
     decoded.storage = std::move(storage);
     has_output_ = true;
     Deliver(std::move(decoded));
+    MaybeGrant();
   }
 
   void OnAudioData(const AudioDataOutput& data) {
@@ -692,6 +715,7 @@ class WebCodecsDecoder final : public Decoder {
   bool stopped_ = false;
   absl::Status delivery_;
   std::multimap<int64_t, SampleTiming> timing_;
+  std::multiset<int64_t> in_flight_;
   std::deque<SampleTiming> audio_timing_;
   std::optional<TimeDelta> audio_offset_;
   std::optional<MediaTime> audio_next_output_;

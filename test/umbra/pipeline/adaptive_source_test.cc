@@ -1661,6 +1661,147 @@ TEST(AdaptiveSourceTest, HlsLiveRefreshPublishesTheSlidingLiveTimeline) {
   scenario.Close();
 }
 
+std::string LowLatencyPlaylist(bool parts, bool completed) {
+  std::string body =
+      "#EXTM3U\n#EXT-X-VERSION:9\n#EXT-X-TARGETDURATION:4\n"
+      "#EXT-X-MEDIA-SEQUENCE:0\n"
+      "#EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=YES,PART-HOLD-BACK=6\n"
+      "#EXT-X-PART-INF:PART-TARGET=2\n"
+      "#EXT-X-PROGRAM-DATE-TIME:2026-01-01T00:00:00.000Z\n"
+      "#EXTINF:4,\nsegment0.ts\n";
+  if (parts) {
+    body.append(
+        "#EXT-X-PART:DURATION=2,URI=\"segment1.0.ts\",INDEPENDENT=YES\n"
+        "#EXT-X-PART:DURATION=2,URI=\"segment1.1.ts\"\n");
+  }
+  if (completed) {
+    body.append("#EXTINF:4,\nsegment1.ts\n");
+  }
+  return body;
+}
+
+struct LowLatencyHlsRun {
+  std::vector<std::string> video_pts;
+  penumbra::MediaTime last_video = penumbra::MediaTime::Zero();
+  std::string requests;
+  std::optional<LiveTimeline> opened;
+  bool failed = false;
+};
+
+LowLatencyHlsRun RunLowLatencyHls(bool parts) {
+  LowLatencyHlsRun run;
+  base::TestTaskEnvironment environment;
+  settings::Store store(settings::GetRegistry(), settings::Platform::kLinux);
+  EXPECT_TRUE(store
+                  .Set(settings::Layer::kIntegrator,
+                       settings::kHlsLlBlockingReload, false)
+                  .ok());
+  AdaptiveSourceConfig config = MakeConfig(environment);
+  config.settings = store.TakeSnapshot();
+  const std::string uri = "https://cdn.example/live";
+  manifest::HlsParserOptions options;
+  options.base_uri = uri;
+  const std::string playlist = LowLatencyPlaylist(parts, !parts);
+  const auto parsed = manifest::ParseHlsPlaylist(playlist, options);
+  EXPECT_TRUE(parsed.ok()) << parsed.status();
+  if (!parsed.ok()) {
+    run.failed = true;
+    return run;
+  }
+  config.presentation = std::make_shared<const manifest::Presentation>(*parsed);
+  config.manifest_url = uri;
+  config.initial_position = penumbra::MediaTime::FromMilliseconds(100);
+  auto transport = std::make_shared<penumbra::test::FakeHttpTransport>();
+  EXPECT_TRUE(transport->SetScript(BodyScript(playlist)).ok());
+  config.transport = transport;
+  auto runner = config.runner;
+  auto created = AdaptiveSource::Create(std::move(config));
+  EXPECT_TRUE(created.ok()) << created.status();
+  if (!created.ok()) {
+    run.failed = true;
+    return run;
+  }
+  auto source = std::move(*created);
+  auto sink = std::make_shared<RecordingSink>();
+  const std::vector<uint8_t> first = ReadFixture("hls_sliding_0.ts");
+  const std::vector<uint8_t> second = ReadFixture("hls_sliding_1.ts");
+  const size_t half = (second.size() / 376) * 188;
+  const auto body = [](const std::vector<uint8_t>& bytes, size_t begin,
+                       size_t end) {
+    return BodyScript(
+        std::string(bytes.begin() + static_cast<std::ptrdiff_t>(begin),
+                    bytes.begin() + static_cast<std::ptrdiff_t>(end)));
+  };
+  const auto step = [&environment,
+                     &transport](penumbra::test::HttpScript next) {
+    EXPECT_TRUE(transport->SetScript(std::move(next)).ok());
+    transport->Pump();
+    environment.RunUntilIdle();
+  };
+  runner->PostTask([&source, sink] { source->Open(sink); });
+  environment.RunUntilIdle();
+  step(body(first, 0, first.size()));
+  if (parts) {
+    step(body(second, 0, half));
+    step(body(second, half, second.size()));
+    step(BodyScript(LowLatencyPlaylist(true, true)));
+    transport->Pump();
+    environment.RunUntilIdle();
+    environment.FastForwardBy(absl::Seconds(4));
+    transport->Pump();
+    environment.RunUntilIdle();
+  } else {
+    step(body(second, 0, second.size()));
+    transport->Pump();
+    environment.RunUntilIdle();
+  }
+  run.opened = sink->description.live;
+  for (int round = 0; round < 8; ++round) {
+    runner->PostTask([&source] {
+      source->RequestSamples(1, 1, std::numeric_limits<size_t>::max());
+    });
+    environment.RunUntilIdle();
+  }
+  for (const auto& sample : sink->samples) {
+    if (sample.track_id == 1U) {
+      run.video_pts.push_back(sample.pts.ToString());
+      run.last_video =
+          std::max(run.last_video,
+                   penumbra::ToMediaTime(sample.pts, penumbra::Rounding::kDown)
+                       .value_or(penumbra::MediaTime::Zero()));
+    }
+  }
+  for (const penumbra::HttpRequest& request : transport->Requests()) {
+    run.requests.append(request.url).push_back('\n');
+  }
+  run.failed = run.failed || sink->error.has_value();
+  runner->PostTask([&source] { source->Close(); });
+  environment.RunUntilIdle();
+  return run;
+}
+
+TEST(AdaptiveSourceTest, LowLatencyHlsPartsDemuxLikeTheirWholeSegment) {
+  const LowLatencyHlsRun whole = RunLowLatencyHls(false);
+  const LowLatencyHlsRun parts = RunLowLatencyHls(true);
+  ASSERT_FALSE(whole.failed);
+  ASSERT_FALSE(parts.failed);
+  for (const char* expected :
+       {"/segment0.ts\n", "/segment1.0.ts\n", "/segment1.1.ts\n"}) {
+    EXPECT_NE(parts.requests.find(expected), std::string::npos)
+        << parts.requests;
+  }
+  EXPECT_EQ(parts.requests.find("/segment1.ts\n"), std::string::npos)
+      << parts.requests;
+  EXPECT_NE(whole.requests.find("/segment1.ts\n"), std::string::npos)
+      << whole.requests;
+  ASSERT_FALSE(whole.video_pts.empty());
+  EXPECT_GT(whole.last_video, penumbra::MediaTime::FromSeconds(6));
+  EXPECT_EQ(parts.video_pts, whole.video_pts);
+  ASSERT_TRUE(parts.opened.has_value());
+  EXPECT_EQ(parts.opened->edge, penumbra::MediaTime::FromSeconds(8));
+  EXPECT_EQ(parts.opened->target_latency, penumbra::TimeDelta::FromSeconds(6));
+}
+
 TEST(AdaptiveSourceTest, HlsLiveEndPublishesDurationThenRangeThenNoTimeline) {
   SlidingLiveScenario scenario;
   scenario.Start("hls_sliding_0.ts", false);
@@ -2254,7 +2395,8 @@ TEST(AdaptiveSourceTest, ReportsEachFetchedSegmentBeforeItsFirstSample) {
 }
 
 AdaptiveSourceConfig MakeLowLatencyConfig(
-    base::TestTaskEnvironment& environment) {
+    base::TestTaskEnvironment& environment,
+    std::vector<manifest::DashResync> resyncs = {}) {
   AdaptiveSourceConfig config = MakeConfig(environment);
   manifest::Presentation presentation = *config.presentation;
   manifest::Period period = *presentation.periods.front();
@@ -2262,6 +2404,7 @@ AdaptiveSourceConfig MakeLowLatencyConfig(
   manifest::Track track = *set.tracks.front();
   manifest::DashTrackExtension extension;
   extension.availability_time_offset = penumbra::TimeDelta::FromSeconds(1);
+  extension.resyncs = std::move(resyncs);
   track.extension = std::move(extension);
   set.tracks.front() = manifest::Freeze(std::move(track));
   period.switching_sets.front() = manifest::Freeze(std::move(set));
@@ -2394,6 +2537,235 @@ TEST(AdaptiveSourceTest, DashChunksDemuxToTheSamplesOfTheWholeSegment) {
     const ChunkedDashRun chunked = RunChunkedDash(chunk_size, true);
     EXPECT_FALSE(chunked.failed);
     ExpectSameSamples(chunked, whole);
+  }
+}
+
+struct ResyncRunOptions {
+  std::vector<manifest::DashResync> resyncs;
+  penumbra::MediaTime position = penumbra::MediaTime::Zero();
+  bool enabled = true;
+  bool chunked = true;
+  size_t chunk_size = std::numeric_limits<size_t>::max();
+  bool seek = false;
+};
+
+manifest::DashResync ResyncEvery(int64_t milliseconds, int32_t sap_type = 1) {
+  return manifest::DashResync{
+      .sap_type = sap_type,
+      .interval = penumbra::TimeDelta::FromMilliseconds(milliseconds),
+      .marker = false};
+}
+
+ChunkedDashRun RunResyncDash(const ResyncRunOptions& options) {
+  ChunkedDashRun run;
+  base::TestTaskEnvironment environment;
+  settings::Store store(settings::GetRegistry(), settings::Platform::kLinux);
+  EXPECT_TRUE(store
+                  .Set(settings::Layer::kIntegrator,
+                       settings::kDashLlChunkedAppend, options.chunked)
+                  .ok());
+  EXPECT_TRUE(store
+                  .Set(settings::Layer::kIntegrator,
+                       settings::kDashLlResyncEnabled, options.enabled)
+                  .ok());
+  AdaptiveSourceConfig config =
+      MakeLowLatencyConfig(environment, options.resyncs);
+  config.settings = store.TakeSnapshot();
+  if (!options.seek) {
+    config.initial_position = options.position;
+  }
+  const std::vector<uint8_t> fixture = ReadFixture("fragmented_sidx.mp4");
+  EXPECT_FALSE(fixture.empty());
+  auto transport = std::make_shared<penumbra::test::FakeHttpTransport>();
+  EXPECT_TRUE(
+      transport->SetScript(ChunkedFixtureScript(fixture, options.chunk_size))
+          .ok());
+  config.transport = transport;
+  auto runner = config.runner;
+  auto created = AdaptiveSource::Create(std::move(config));
+  EXPECT_TRUE(created.ok()) << created.status();
+  if (!created.ok()) {
+    return run;
+  }
+  auto source = std::move(*created);
+  auto sink = std::make_shared<RecordingSink>();
+  sink->position =
+      options.seek ? penumbra::MediaTime::Zero() : options.position;
+  runner->PostTask([&source, sink] { source->Open(sink); });
+  environment.RunUntilIdle();
+  penumbra::SeekTicket ticket = 1;
+  const auto request = [&] {
+    runner->PostTask([&source, ticket] {
+      source->RequestSamples(ticket, 1, std::numeric_limits<size_t>::max());
+    });
+    environment.RunUntilIdle();
+  };
+  request();
+  if (options.seek) {
+    while (transport->Pump(1) > 0) {
+      environment.RunUntilIdle();
+      request();
+    }
+    sink->samples.clear();
+    sink->position = options.position;
+    ticket = 2;
+    sink->position_ticket = ticket;
+    runner->PostTask([&source, ticket, &options] {
+      source->Seek(ticket, options.position);
+    });
+    environment.RunUntilIdle();
+    request();
+  }
+  while (transport->Pump(1) > 0) {
+    environment.RunUntilIdle();
+    request();
+  }
+  run.failed = sink->error.has_value();
+  run.samples = sink->samples;
+  runner->PostTask([&source] { source->Close(); });
+  environment.RunUntilIdle();
+  return run;
+}
+
+int64_t PtsMilliseconds(const penumbra::EncodedSample& sample) {
+  const std::optional<penumbra::MediaTime> time =
+      penumbra::ToMediaTime(sample.pts, penumbra::Rounding::kNearest);
+  EXPECT_TRUE(time.has_value());
+  return time.has_value() ? time->InMicroseconds() / 1000 : -1;
+}
+
+void ExpectSamplesFrom(const ChunkedDashRun& actual,
+                       const ChunkedDashRun& whole, size_t first) {
+  ASSERT_LT(first, whole.samples.size());
+  ChunkedDashRun tail;
+  tail.samples.assign(
+      whole.samples.begin() + static_cast<std::ptrdiff_t>(first),
+      whole.samples.end());
+  ExpectSameSamples(actual, tail);
+}
+
+size_t IndexOfKeyFrameAt(const ChunkedDashRun& run, int64_t milliseconds) {
+  for (size_t index = 0; index < run.samples.size(); ++index) {
+    if (run.samples.at(index).key_frame &&
+        PtsMilliseconds(run.samples.at(index)) == milliseconds) {
+      return index;
+    }
+  }
+  ADD_FAILURE() << "no key frame at " << milliseconds;
+  return 0;
+}
+
+TEST(AdaptiveSourceResyncTest, ADecodeStartsAtTheResyncPointBeforeTheJoin) {
+  const ChunkedDashRun whole = RunResyncDash({.resyncs = {}});
+  ASSERT_FALSE(whole.failed);
+  ASSERT_EQ(PtsMilliseconds(whole.samples.front()), 80);
+  const size_t key = IndexOfKeyFrameAt(whole, 1080);
+  ASSERT_GT(key, 0U);
+  for (const bool chunked : {true, false}) {
+    for (const size_t chunk_size :
+         {std::numeric_limits<size_t>::max(), size_t{1000}, size_t{7}}) {
+      SCOPED_TRACE(chunked);
+      SCOPED_TRACE(chunk_size);
+      const ChunkedDashRun run = RunResyncDash(
+          {.resyncs = {ResyncEvery(1000)},
+           .position = penumbra::MediaTime::FromMilliseconds(1500),
+           .chunked = chunked,
+           .chunk_size = chunk_size});
+      EXPECT_FALSE(run.failed);
+      ASSERT_FALSE(run.samples.empty());
+      EXPECT_TRUE(run.samples.front().key_frame);
+      EXPECT_EQ(PtsMilliseconds(run.samples.front()), 1080);
+      ExpectSamplesFrom(run, whole, key);
+    }
+  }
+}
+
+TEST(AdaptiveSourceResyncTest, ASeekStartsAtTheResyncPointBeforeTheTarget) {
+  const ChunkedDashRun whole = RunResyncDash({.resyncs = {}});
+  const size_t key = IndexOfKeyFrameAt(whole, 1080);
+  const ChunkedDashRun run =
+      RunResyncDash({.resyncs = {ResyncEvery(1000)},
+                     .position = penumbra::MediaTime::FromMilliseconds(1500),
+                     .seek = true});
+  EXPECT_FALSE(run.failed);
+  ASSERT_FALSE(run.samples.empty());
+  EXPECT_EQ(PtsMilliseconds(run.samples.front()), 1080);
+  EXPECT_TRUE(run.samples.front().key_frame);
+  ExpectSamplesFrom(run, whole, key);
+}
+
+TEST(AdaptiveSourceResyncTest, TheSettingTurnsTheResyncStartOff) {
+  const ChunkedDashRun whole = RunResyncDash({.resyncs = {}});
+  const ChunkedDashRun run =
+      RunResyncDash({.resyncs = {ResyncEvery(1000)},
+                     .position = penumbra::MediaTime::FromMilliseconds(1500),
+                     .enabled = false});
+  EXPECT_FALSE(run.failed);
+  ExpectSameSamples(run, whole);
+}
+
+TEST(AdaptiveSourceResyncTest, ATrackWithoutResyncPointsKeepsTheWholeSegment) {
+  const ChunkedDashRun whole = RunResyncDash({.resyncs = {}});
+  const penumbra::MediaTime position =
+      penumbra::MediaTime::FromMilliseconds(1500);
+  for (const std::vector<manifest::DashResync>& resyncs :
+       {std::vector<manifest::DashResync>{},
+        std::vector<manifest::DashResync>{ResyncEvery(1000, 0)},
+        std::vector<manifest::DashResync>{ResyncEvery(1000, 3)}}) {
+    const ChunkedDashRun run =
+        RunResyncDash({.resyncs = resyncs, .position = position});
+    EXPECT_FALSE(run.failed);
+    ExpectSameSamples(run, whole);
+  }
+}
+
+TEST(AdaptiveSourceResyncTest, AJoinBeforeTheFirstResyncPointKeepsTheSegment) {
+  const ChunkedDashRun whole = RunResyncDash({.resyncs = {}});
+  const ChunkedDashRun run =
+      RunResyncDash({.resyncs = {ResyncEvery(1000)},
+                     .position = penumbra::MediaTime::FromMilliseconds(900)});
+  EXPECT_FALSE(run.failed);
+  ExpectSameSamples(run, whole);
+}
+
+TEST(AdaptiveSourceResyncTest, ARandomAccessPointAfterTheJoinIsNotUsed) {
+  const ChunkedDashRun whole = RunResyncDash({.resyncs = {}});
+  for (const size_t chunk_size :
+       {std::numeric_limits<size_t>::max(), size_t{1000}}) {
+    const ChunkedDashRun run =
+        RunResyncDash({.resyncs = {ResyncEvery(1000)},
+                       .position = penumbra::MediaTime::FromMilliseconds(1050),
+                       .chunk_size = chunk_size});
+    EXPECT_FALSE(run.failed);
+    ExpectSameSamples(run, whole);
+  }
+}
+
+TEST(AdaptiveSourceResyncTest, AResyncPointWithoutAKeyFrameKeepsTheSegment) {
+  const ChunkedDashRun whole = RunResyncDash({.resyncs = {}});
+  const ChunkedDashRun run =
+      RunResyncDash({.resyncs = {ResyncEvery(500)},
+                     .position = penumbra::MediaTime::FromMilliseconds(750)});
+  EXPECT_FALSE(run.failed);
+  ExpectSameSamples(run, whole);
+}
+
+TEST(AdaptiveSourceResyncTest,
+     ASegmentThatEndsBeforeTheKeyFrameIsDeliveredWhole) {
+  const ChunkedDashRun whole = RunResyncDash({.resyncs = {}});
+  for (const bool chunked : {true, false}) {
+    for (const size_t chunk_size :
+         {std::numeric_limits<size_t>::max(), size_t{1000}}) {
+      SCOPED_TRACE(chunked);
+      SCOPED_TRACE(chunk_size);
+      const ChunkedDashRun run = RunResyncDash(
+          {.resyncs = {ResyncEvery(1000)},
+           .position = penumbra::MediaTime::FromMilliseconds(3500),
+           .chunked = chunked,
+           .chunk_size = chunk_size});
+      EXPECT_FALSE(run.failed);
+      ExpectSameSamples(run, whole);
+    }
   }
 }
 

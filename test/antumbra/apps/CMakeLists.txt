@@ -318,7 +318,10 @@ foreach(_scenario IN ITEMS
     no-delta-updates
     missing-history
     bad-request
-    unavailable)
+    unavailable
+    parts
+    failing-hints
+    no-preload-hints)
   add_test(NAME "lux_cli_ll_hls_${_scenario}"
     COMMAND "${Python3_EXECUTABLE}"
       "${CMAKE_CURRENT_SOURCE_DIR}/cli_ll_hls_test.py"

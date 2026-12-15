@@ -14,6 +14,9 @@ namespace umbra::pipeline {
 [[nodiscard]] LivePolicy ReadLivePolicy(
     const settings::Snapshot& load_settings);
 
+[[nodiscard]] penumbra::MediaTime HlsLiveWindowEnd(
+    const manifest::LiveInfo& live, bool low_latency);
+
 [[nodiscard]] penumbra::TimeDelta ResolveLiveTargetLatency(
     const manifest::LiveInfo& live,
     const std::optional<settings::Snapshot>& load_settings,

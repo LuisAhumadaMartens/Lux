@@ -26,6 +26,8 @@ SLICES = {
     ),
 }
 
+GENERATED_SWIFT = ("DesignTokens.swift", "UiStringCatalogue.swift")
+
 
 def run(command, cwd, environment=None):
     subprocess.run(command, cwd=cwd, env=environment, check=True)
@@ -145,6 +147,10 @@ def main():
     if consumer.exists():
         shutil.rmtree(consumer)
     shutil.copytree(args.source / "tools/apple/swiftpm-consumer", consumer)
+    generated = consumer / "Sources/LuxPlayerUI/Generated"
+    generated.mkdir(parents=True)
+    for name in GENERATED_SWIFT:
+        shutil.copy2(args.source / "antumbra/generated" / name, generated / name)
     shutil.copytree(xcframework, consumer / "Frameworks/Lux.xcframework")
     swift_cache = args.build_root / "swiftpm-cache"
     swift_config = args.build_root / "swiftpm-config"

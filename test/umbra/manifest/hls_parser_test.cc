@@ -2367,3 +2367,120 @@ TEST(HlsInterstitialTest, IgnoresNestedInterstitialsInAnInterstitialAsset) {
 
 }
 }
+
+namespace umbra::manifest {
+namespace {
+
+constexpr std::string_view kOpenSegmentHead =
+    "#EXTM3U\n#EXT-X-VERSION:9\n#EXT-X-TARGETDURATION:4\n"
+    "#EXT-X-MEDIA-SEQUENCE:10\n"
+    "#EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=YES,PART-HOLD-BACK=1.5\n"
+    "#EXT-X-PART-INF:PART-TARGET=0.5\n#EXT-X-MAP:URI=\"init.mp4\"\n"
+    "#EXTINF:4,\nsegment10.m4s\n#EXTINF:4,\nsegment11.m4s\n";
+
+TEST(HlsOpenSegmentTest, TrailingPartsAndTheHintFormTheOpenSegment) {
+  std::string text(kOpenSegmentHead);
+  text.append(
+      "#EXT-X-PART:DURATION=0.5,URI=\"segment12.m4s\",BYTERANGE=\"900@0\","
+      "INDEPENDENT=YES\n"
+      "#EXT-X-PART:DURATION=0.25,URI=\"segment12.m4s\",BYTERANGE=\"400@900\","
+      "GAP=YES\n"
+      "#EXT-X-PRELOAD-HINT:TYPE=PART,URI=\"segment12.m4s\","
+      "BYTERANGE-START=1300\n"
+      "#EXT-X-PRELOAD-HINT:TYPE=PART,URI=\"ignored.m4s\"\n");
+  HlsParserOptions options;
+  options.base_uri = "https://example.test/live/media.m3u8";
+  const auto parsed = ParseHlsMediaPlaylistWithPresentation(text, options);
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  const HlsOpenSegment* open = parsed->index->OpenSegment();
+  ASSERT_NE(open, nullptr);
+  EXPECT_EQ(open->segment.sequence_number, 12);
+  EXPECT_EQ(open->segment.start, penumbra::MediaTime::FromSeconds(8));
+  EXPECT_EQ(open->segment.duration,
+            penumbra::TimeDelta::FromMicroseconds(750'000));
+  EXPECT_TRUE(open->segment.uri.empty());
+  EXPECT_EQ(open->segment.init_index, 0U);
+  ASSERT_EQ(open->segment.hls_parts.size(), 2U);
+  EXPECT_TRUE(open->segment.hls_parts[0].independent);
+  EXPECT_TRUE(open->segment.hls_parts[1].gap);
+  EXPECT_EQ(open->segment.hls_parts[1].byte_range,
+            (ByteRange{.offset = 900, .length = 400}));
+  ASSERT_TRUE(open->part_hint.has_value());
+  EXPECT_EQ(open->part_hint->uri, "https://example.test/live/segment12.m4s");
+  EXPECT_EQ(open->part_hint->byte_range_start, 1300);
+  EXPECT_FALSE(open->part_hint->byte_range_length.has_value());
+  EXPECT_EQ(parsed->index->End(), penumbra::MediaTime::FromSeconds(8));
+  EXPECT_EQ(OpenSegmentEnd(*parsed->index),
+            penumbra::MediaTime::FromMicroseconds(8'750'000));
+  ASSERT_TRUE(parsed->presentation.live.has_value());
+  EXPECT_EQ(parsed->presentation.live->window_end,
+            penumbra::MediaTime::FromSeconds(8));
+  EXPECT_EQ(parsed->presentation.live->partial_window_end,
+            penumbra::MediaTime::FromMicroseconds(8'750'000));
+}
+
+TEST(HlsOpenSegmentTest, AHintAloneOpensAnEmptySegment) {
+  std::string text(kOpenSegmentHead);
+  text.append("#EXT-X-PRELOAD-HINT:TYPE=PART,URI=\"segment12.0.m4s\"\n");
+  const auto parsed = ParseHlsMediaPlaylistWithPresentation(text);
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  const HlsOpenSegment* open = parsed->index->OpenSegment();
+  ASSERT_NE(open, nullptr);
+  EXPECT_EQ(open->segment.sequence_number, 12);
+  EXPECT_TRUE(open->segment.hls_parts.empty());
+  EXPECT_EQ(open->segment.duration, penumbra::TimeDelta::Zero());
+  ASSERT_TRUE(open->part_hint.has_value());
+}
+
+TEST(HlsOpenSegmentTest, APlaylistWithoutPartsOrAnEndedOneHasNoOpenSegment) {
+  const auto regular =
+      ParseHlsMediaPlaylistWithPresentation(std::string(kOpenSegmentHead));
+  ASSERT_TRUE(regular.ok()) << regular.status();
+  EXPECT_EQ(regular->index->OpenSegment(), nullptr);
+  EXPECT_FALSE(regular->presentation.live->partial_window_end.has_value());
+  std::string ended(kOpenSegmentHead);
+  ended.append(
+      "#EXT-X-PART:DURATION=0.5,URI=\"segment12.0.m4s\"\n#EXT-X-ENDLIST\n");
+  const auto parsed = ParseHlsMediaPlaylistWithPresentation(ended);
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  EXPECT_EQ(parsed->index->OpenSegment(), nullptr);
+}
+
+TEST(HlsOpenSegmentTest, ARefreshKeepsThePartsOfSegmentsItNoLongerDetails) {
+  std::string first(kOpenSegmentHead);
+  first.append("#EXT-X-PART:DURATION=0.5,URI=\"segment12.0.m4s\"\n");
+  std::string second(kOpenSegmentHead);
+  for (int part = 0; part < 8; ++part) {
+    second.append("#EXT-X-PART:DURATION=0.5,URI=\"segment12.");
+    second.append(std::to_string(part));
+    second.append(".m4s\"\n");
+  }
+  second.append(
+      "#EXTINF:4,\nsegment12.m4s\n"
+      "#EXT-X-PART:DURATION=0.5,URI=\"segment13.0.m4s\"\n");
+  std::string third(kOpenSegmentHead);
+  third.append(
+      "#EXTINF:4,\nsegment12.m4s\n#EXTINF:4,\nsegment13.m4s\n"
+      "#EXT-X-PRELOAD-HINT:TYPE=PART,URI=\"segment14.0.m4s\"\n");
+  const auto one = ParseHlsMediaPlaylistWithPresentation(first);
+  const auto two = ParseHlsMediaPlaylistWithPresentation(second);
+  const auto three = ParseHlsMediaPlaylistWithPresentation(third);
+  ASSERT_TRUE(one.ok() && two.ok() && three.ok());
+  const auto merged = MergeSegmentIndexes(one->index, two->index);
+  ASSERT_TRUE(merged.ok()) << merged.status();
+  ASSERT_NE((*merged)->OpenSegment(), nullptr);
+  EXPECT_EQ((*merged)->OpenSegment()->segment.sequence_number, 13);
+  EXPECT_FALSE((*merged)->Equals(*one->index));
+  const auto later = MergeSegmentIndexes(*merged, three->index);
+  ASSERT_TRUE(later.ok()) << later.status();
+  const auto position = (*later)->FindBySequence(12);
+  ASSERT_TRUE(position.has_value());
+  EXPECT_EQ((*later)->At(*position).hls_parts.size(), 8U);
+  ASSERT_NE((*later)->OpenSegment(), nullptr);
+  EXPECT_EQ((*later)->OpenSegment()->segment.sequence_number, 14);
+  EXPECT_EQ((*later)->OpenSegment()->segment.init_index, 0U);
+  EXPECT_TRUE((*later)->OpenSegment()->segment.hls_parts.empty());
+}
+
+}
+}

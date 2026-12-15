@@ -143,6 +143,16 @@ LivePolicy ReadLivePolicy(const settings::Snapshot& load_settings) {
               load_settings.Get(settings::kLiveBehindWindowRecovery))};
 }
 
+penumbra::MediaTime HlsLiveWindowEnd(const manifest::LiveInfo& live,
+                                     bool low_latency) {
+  if (low_latency && live.partial_window_end.has_value() &&
+      live.window_end.is_finite() &&
+      *live.partial_window_end > live.window_end) {
+    return *live.partial_window_end;
+  }
+  return live.window_end;
+}
+
 penumbra::TimeDelta ResolveLiveTargetLatency(
     const manifest::LiveInfo& live,
     const std::optional<settings::Snapshot>& load_settings, bool low_latency) {
@@ -165,9 +175,11 @@ std::optional<LiveTimeline> HlsLiveTimeline(
   }
   const bool enabled =
       !load_settings.has_value() || load_settings->Get(settings::kHlsLlEnabled);
-  return MakeTimeline(
-      live, live.window_start, live.window_end, load_settings,
-      manifest::DecideHlsLowLatency(presentation, enabled).low_latency);
+  const bool low_latency =
+      manifest::DecideHlsLowLatency(presentation, enabled).low_latency;
+  return MakeTimeline(live, live.window_start,
+                      HlsLiveWindowEnd(live, low_latency), load_settings,
+                      low_latency);
 }
 
 std::optional<LiveTimeline> DashLiveTimeline(

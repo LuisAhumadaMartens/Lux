@@ -673,6 +673,17 @@ std::shared_ptr<const manifest::Track> CloneTrack(
     }
     parameters.segments.push_back(std::move(segment));
   }
+  if (const manifest::HlsOpenSegment* open = index->OpenSegment();
+      open != nullptr) {
+    parameters.open_segment = *open;
+    for (manifest::HlsPart& part : parameters.open_segment->segment.hls_parts) {
+      part.uri = CloneUri(std::move(part.uri), clone);
+    }
+    if (parameters.open_segment->part_hint.has_value()) {
+      parameters.open_segment->part_hint->uri =
+          CloneUri(std::move(parameters.open_segment->part_hint->uri), clone);
+    }
+  }
   auto cloned_index =
       manifest::ExplicitSegmentIndex::Create(std::move(parameters));
   if (!cloned_index.ok()) {
@@ -1198,6 +1209,27 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     return HlsLiveTimeline(*config_.presentation, config_.settings);
   }
 
+  [[nodiscard]] bool HlsLowLatency() const {
+    if (config_.presentation->protocol != manifest::Protocol::kHls) {
+      return false;
+    }
+    if (low_latency_presentation_ != config_.presentation) {
+      const bool enabled = !config_.settings.has_value() ||
+                           config_.settings->Get(settings::kHlsLlEnabled);
+      low_latency_presentation_ = config_.presentation;
+      low_latency_ =
+          manifest::DecideHlsLowLatency(*config_.presentation, enabled)
+              .low_latency;
+    }
+    return low_latency_;
+  }
+
+  [[nodiscard]] penumbra::MediaTime LiveWindowEnd() const {
+    const std::optional<manifest::LiveInfo>& live = config_.presentation->live;
+    return live.has_value() ? HlsLiveWindowEnd(*live, HlsLowLatency())
+                            : penumbra::MediaTime::Unknown();
+  }
+
   void LogHlsLowLatencyDecision() {
     if (config_.presentation->protocol != manifest::Protocol::kHls) {
       return;
@@ -1363,9 +1395,9 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
         config_.presentation->live->window_end.is_finite() &&
         config_.presentation->live->window_end >=
             config_.presentation->live->window_start) {
-      config_.initial_position = std::clamp(
-          config_.initial_position, config_.presentation->live->window_start,
-          config_.presentation->live->window_end);
+      config_.initial_position =
+          std::clamp(config_.initial_position,
+                     config_.presentation->live->window_start, LiveWindowEnd());
     }
   }
 
@@ -1593,6 +1625,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     penumbra::MediaTime fetch_position = config_.initial_position;
     dash_at_end_ = IsDashEnd(fetch_position);
     active_position_ = config_.initial_position;
+    resync_target_ = config_.initial_position;
     recovery_provider_ = std::make_shared<PresentationRecovery>(
         config_.presentation, config_.manifest_url);
     if (config_.presentation->protocol == manifest::Protocol::kDash) {
@@ -2931,7 +2964,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
                    manifest::PresentationType::kDynamic &&
                config_.presentation->live.has_value()) {
       position = std::clamp(position, config_.presentation->live->window_start,
-                            config_.presentation->live->window_end);
+                            LiveWindowEnd());
     }
     penumbra::MediaTime decode = position;
     if (mode == SeekMode::kFast) {
@@ -3312,6 +3345,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     static_cast<void>(fixed_policy_->FinishVideoDiscovery());
     fixed_policy_->Reset(decode_position);
     active_position_ = decode_position;
+    resync_target_ = decode_position;
     reported_position_.reset();
     opened_ = dash_at_end_ && (published_video_ || published_audio_);
     for (const fetch::StreamKind kind :
@@ -3522,6 +3556,9 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     demuxer->EndOfInput();
     Pump(*demuxer, true);
     if (!closed_) {
+      FlushResync(QueueFor(media.kind));
+    }
+    if (!closed_) {
       SchedulePlayheadPoll();
     }
   }
@@ -3589,6 +3626,13 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
              extension->availability_time_offset->InMicroseconds() > 0));
   }
 
+  [[nodiscard]] bool SupportsPartialSegments(
+      fetch::StreamKind kind, const manifest::TrackId& id) const override {
+    static_cast<void>(kind);
+    static_cast<void>(id);
+    return HlsLowLatency();
+  }
+
   void OnMediaChunk(const fetch::MediaSegmentChunkData& chunk) override {
     if (closed_ || pending_seek_.has_value() ||
         chunk.generation < GenerationFloor(chunk.kind) || chunk.bytes.empty()) {
@@ -3646,6 +3690,9 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     queue.streamed_duration = penumbra::TimeDelta::Zero();
     queue.hold_delivery = true;
     Pump(demuxer, ending);
+    if (ending && !closed_) {
+      FlushResync(queue);
+    }
     queue.hold_delivery = false;
     if (closed_ || queue.queued_samples == first_sample ||
         !queue.delivery_media.has_value()) {
@@ -3679,6 +3726,12 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     PumpStreamed(*demuxer, queue, finished, true);
     if (closed_) {
       return;
+    }
+    if (queue.streamed_end.is_finite() &&
+        (!queue.segment_end.is_finite() ||
+         queue.streamed_end > queue.segment_end) &&
+        (!queue.clip_end.is_finite() || queue.streamed_end <= queue.clip_end)) {
+      queue.segment_end = queue.streamed_end;
     }
     Deliver(PipelineTrack(data.kind), queue);
     if (!closed_) {
@@ -3727,6 +3780,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     queue.has_segment = true;
     queue.segment_media.reset();
     queue.delivery_media.reset();
+    BeginResync(kind, queue, media_track.get(), segment);
     if (media_track != nullptr) {
       timelines_.at(static_cast<size_t>(kind)) = media_track->timeline;
       const penumbra::TimeDelta duration =
@@ -4146,6 +4200,11 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
         !AcceptVideoSample(queue, sample, trimmed)) {
       return;
     }
+    if (type == penumbra::StreamType::kVideo && !trimmed &&
+        queue.resync.has_value() &&
+        HoldForResync(queue, kind, demux_track_id, announced, sample)) {
+      return;
+    }
     if (muxed && retain_muxed_audio_) {
       PrepareMuxedAudio(sample, announced, trimmed);
       if (!muxed_audio_) {
@@ -4166,6 +4225,94 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     }
     Enqueue(queue, std::move(sample), kind);
     Deliver(id, queue);
+  }
+
+  void BeginResync(fetch::StreamKind kind, Queue& queue,
+                   const manifest::Track* track,
+                   const manifest::Segment& segment) {
+    queue.resync.reset();
+    if (kind != fetch::StreamKind::kVideo) {
+      return;
+    }
+    const std::optional<penumbra::MediaTime> joined =
+        std::exchange(resync_target_, std::nullopt);
+    if (!joined.has_value()) {
+      return;
+    }
+    const penumbra::MediaTime target = *joined;
+    const auto* extension =
+        track == nullptr
+            ? nullptr
+            : std::get_if<manifest::DashTrackExtension>(&track->extension);
+    if (extension == nullptr || extension->resyncs.empty() ||
+        target < segment.start || target >= segment.End() ||
+        (config_.settings.has_value() &&
+         !config_.settings->Get(settings::kDashLlResyncEnabled))) {
+      return;
+    }
+    const std::optional<penumbra::MediaTime> point =
+        manifest::DashResyncPoint(*extension, segment.start, target);
+    if (point.has_value()) {
+      queue.resync = ResyncHold{.point = *point,
+                                .position = target,
+                                .kind = kind,
+                                .demux_track_id = 0,
+                                .announced = nullptr,
+                                .samples = {}};
+    }
+  }
+
+  bool HoldForResync(
+      Queue& queue, fetch::StreamKind kind, uint32_t demux_track_id,
+      const std::shared_ptr<const penumbra::StreamInfo>& announced,
+      penumbra::EncodedSample& sample) {
+    if (!queue.resync.has_value()) {
+      return false;
+    }
+    ResyncHold& hold = *queue.resync;
+    const std::optional<penumbra::MediaTime> time =
+        sample.pts.is_known()
+            ? penumbra::ToMediaTime(sample.pts, penumbra::Rounding::kNearest)
+            : std::nullopt;
+    if (!time.has_value() || !time->is_finite()) {
+      FlushResync(queue);
+      return false;
+    }
+    if (sample.key_frame && *time >= hold.point && *time <= hold.position) {
+      for (const penumbra::EncodedSample& dropped : hold.samples) {
+        sample.discontinuity = sample.discontinuity || dropped.discontinuity;
+      }
+      queue.resync.reset();
+      return false;
+    }
+    if (*time > hold.position) {
+      FlushResync(queue);
+      return false;
+    }
+    hold.kind = kind;
+    hold.demux_track_id = demux_track_id;
+    hold.announced = announced;
+    hold.samples.push_back(std::move(sample));
+    return true;
+  }
+
+  void FlushResync(Queue& queue) {
+    if (!queue.resync.has_value()) {
+      return;
+    }
+    ResyncHold hold = *std::move(queue.resync);
+    queue.resync.reset();
+    const uint32_t id = PipelineTrack(penumbra::StreamType::kVideo);
+    for (penumbra::EncodedSample& sample : hold.samples) {
+      sample.config_change =
+          ConfigurationInEffect(hold.kind, penumbra::StreamType::kVideo,
+                                hold.demux_track_id, id, hold.announced);
+      continuous_handover_.at(static_cast<size_t>(hold.kind)) = false;
+      Enqueue(queue, std::move(sample), hold.kind);
+    }
+    if (!hold.samples.empty()) {
+      Deliver(id, queue);
+    }
   }
 
   void PrepareMuxedAudio(
@@ -4494,8 +4641,18 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     std::map<std::int64_t, penumbra::TimeDelta> shifts;
   };
 
+  struct ResyncHold {
+    penumbra::MediaTime point;
+    penumbra::MediaTime position;
+    fetch::StreamKind kind = fetch::StreamKind::kVideo;
+    uint32_t demux_track_id = 0;
+    std::shared_ptr<const penumbra::StreamInfo> announced;
+    std::vector<penumbra::EncodedSample> samples;
+  };
+
   struct Queue {
     std::deque<penumbra::EncodedSample> samples;
+    std::optional<ResyncHold> resync;
     penumbra::SeekTicket ticket = 0;
     size_t grant = 0;
     bool delivering = false;
@@ -5522,6 +5679,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     queue.runs.clear();
     queue.awaiting_key = false;
     queue.dropped_discontinuity = false;
+    queue.resync.reset();
     queue.segment_media.reset();
     queue.delivery_media.reset();
     queue.streamed_end = penumbra::MediaTime::Unknown();
@@ -5627,6 +5785,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
   std::array<std::optional<size_t>, 2> pending_grants_;
   bool pending_seek_posted_ = false;
   penumbra::MediaTime active_position_ = penumbra::MediaTime::Zero();
+  std::optional<penumbra::MediaTime> resync_target_;
   std::optional<penumbra::MediaTime> reported_position_;
   std::array<bool, 2> awaiting_period_ = {false, false};
   std::array<bool, 2> continuous_handover_ = {false, false};
@@ -5638,6 +5797,9 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
   bool deliver_rendition_provenance_ = false;
   std::optional<LiveTimeline> published_live_;
   std::string logged_low_latency_reason_;
+  mutable std::shared_ptr<const manifest::Presentation>
+      low_latency_presentation_;
+  mutable bool low_latency_ = false;
   bool live_tick_armed_ = false;
   bool video_kind_audio_only_ = false;
   bool published_video_ = false;
@@ -5700,6 +5862,7 @@ absl::StatusOr<std::unique_ptr<AdaptiveSource>> AdaptiveSource::Create(
     config.fetch.chunk_min_burst_bytes =
         snapshot.Get(settings::kAbrLlMinBurstBytes);
     config.fetch.chunk_burst_gap = snapshot.Get(settings::kAbrLlBurstGapMs);
+    config.fetch.hls_preload_hints = snapshot.Get(settings::kHlsLlPreloadHints);
     config.fetch.connect_timeout =
         snapshot.Get(settings::kNetworkHttpConnectTimeoutMs);
     config.fetch.read_timeout =
