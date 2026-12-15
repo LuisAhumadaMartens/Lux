@@ -2874,9 +2874,10 @@ class RecordingCryptoProvider final : public penumbra::CryptoProvider {
 std::vector<std::uint8_t> MarkSampleAes(std::vector<std::uint8_t> ts) {
   constexpr size_t kPacket = 188;
   std::optional<std::uint16_t> pmt_pid;
-  for (size_t at = 0; at + kPacket <= ts.size(); at += kPacket) {
-    std::uint8_t* packet = ts.data() + at;
-    const std::uint16_t pid =
+  const std::span<std::uint8_t> all(ts);
+  for (size_t at = 0; at + kPacket <= all.size(); at += kPacket) {
+    const std::span<std::uint8_t> packet = all.subspan(at, kPacket);
+    const auto pid =
         static_cast<std::uint16_t>(((packet[1] & 0x1f) << 8) | packet[2]);
     if ((packet[1] & 0x40) == 0 || (packet[3] & 0x10) == 0) {
       continue;
@@ -2886,7 +2887,7 @@ std::vector<std::uint8_t> MarkSampleAes(std::vector<std::uint8_t> ts) {
       start += 1 + packet[4];
     }
     start += 1 + packet[start];
-    std::uint8_t* section = packet + start;
+    const std::span<std::uint8_t> section = packet.subspan(start);
     const size_t length =
         static_cast<size_t>(((section[1] & 0x0f) << 8) | section[2]) + 3;
     if (pid == 0 && section[0] == 0x00) {
@@ -2908,8 +2909,7 @@ std::vector<std::uint8_t> MarkSampleAes(std::vector<std::uint8_t> ts) {
       es += 5 + static_cast<size_t>(((section[es + 3] & 0x0f) << 8) |
                                     section[es + 4]);
     }
-    const std::uint32_t crc = demux::ts::Crc32Mpeg(
-        std::span<const std::uint8_t>(section, length - 4));
+    const std::uint32_t crc = demux::ts::Crc32Mpeg(section.first(length - 4));
     section[length - 4] = static_cast<std::uint8_t>(crc >> 24);
     section[length - 3] = static_cast<std::uint8_t>(crc >> 16);
     section[length - 2] = static_cast<std::uint8_t>(crc >> 8);
