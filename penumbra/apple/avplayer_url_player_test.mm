@@ -433,4 +433,11 @@ TEST(AvPlayerUrlPlayerProviderTest, AnUnparsableUrlIsRejected) {
 
 namespace penumbra::conformance {
 LUX_PORT_CONFORMANCE_INSTANTIATE_ONE(UrlPlayerConformance, AvPlayer, penumbra::apple::Cases());
+
+#define LUX_ALLOW_UNINSTANTIATED_SUITE(suite, ...) \
+  GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(suite);
+
+LUX_PORT_CONFORMANCE_SUITES(LUX_ALLOW_UNINSTANTIATED_SUITE)
+
+#undef LUX_ALLOW_UNINSTANTIATED_SUITE
 }
