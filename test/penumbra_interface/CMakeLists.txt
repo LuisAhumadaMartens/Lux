@@ -19,7 +19,8 @@ lux_target_options(penumbra_interface_test)
 gtest_discover_tests(penumbra_interface_test
   TEST_PREFIX "penumbra_interface_test.")
 
-add_library(penumbra_fake_port STATIC fake_network.cc fake_port.cc)
+add_library(penumbra_fake_port STATIC
+  fake_network.cc fake_port.cc fake_url_player.cc)
 add_library(lux_test::fake_port ALIAS penumbra_fake_port)
 target_include_directories(penumbra_fake_port PUBLIC
   "${CMAKE_CURRENT_SOURCE_DIR}")
@@ -59,6 +60,9 @@ add_test(NAME penumbra_conformance_report
     --skipped fake:EvidenceConformance:AfterASeekNoControlRecordCarriesTheOldTicket
     --skipped fake:EvidenceConformance:ARecreatedPlayerContinuesTheTicketSequence
     --ran fake:EvidenceConformance:NothingIsRecordedWithoutARecorder
+    --ran fake:UrlPlayerConformance:TheDescriptionPrecedesReadiness
+    --ran fake:UrlPlayerConformance:PlaybackEndsOnceAndASeekStartsAgain
+    --skipped fake:UrlPlayerConformance:APortWithoutAUrlPlayerAnswersUnimplemented
     --ran fake_modelled:PresentationConformance
     --ran fake_modelled:EvidenceConformance)
 
@@ -90,7 +94,11 @@ set(_broken_port_expectations
   "broken_truncation_keeps_grant|TruncationConformance|TruncationReplacesATracksMediaFromAnAccessPoint"
   "broken_truncation_reports_state|TruncationConformance|TruncationReportsNoStateAndLeavesTheOtherTrack"
   "broken_truncation_discards_other_track|TruncationConformance|TruncationReportsNoStateAndLeavesTheOtherTrack"
-  "broken_half_known_display|OutputConformance|OutputConditionsAreWellFormedAndStartWithoutOverload")
+  "broken_half_known_display|OutputConformance|OutputConditionsAreWellFormedAndStartWithoutOverload"
+  "broken_url_ready_before_description|UrlPlayerConformance|TheDescriptionPrecedesReadiness"
+  "broken_url_presents_after_end|UrlPlayerConformance|PlaybackEndsOnceAndASeekStartsAgain"
+  "broken_url_stale_ticket_after_seek|UrlPlayerConformance|SeekMovesTheClockAndPrerollsUnderTheNewTicket"
+  "broken_url_selects_without_feature|UrlPlayerConformance|OptionalCallsMatchTheDeclaredFeatures")
 foreach(_expectation IN LISTS _broken_port_expectations)
   string(REPLACE "|" ";" _fields "${_expectation}")
   list(GET _fields 0 _port)

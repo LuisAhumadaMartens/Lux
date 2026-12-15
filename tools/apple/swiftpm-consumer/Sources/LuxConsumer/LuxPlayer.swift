@@ -154,6 +154,15 @@ public enum LuxEvent: Sendable, Equatable {
     case volumeChange(sequence: UInt64, currentTime: Double, duration: Double)
     case warning(sequence: UInt64, currentTime: Double, duration: Double)
     case liveEdgeChange(sequence: UInt64, currentTime: Double, duration: Double)
+    case audioTrackAdd(sequence: UInt64, currentTime: Double, duration: Double)
+    case audioTrackRemove(sequence: UInt64, currentTime: Double, duration: Double)
+    case audioTracksChange(sequence: UInt64, currentTime: Double, duration: Double)
+    case videoTrackAdd(sequence: UInt64, currentTime: Double, duration: Double)
+    case videoTrackRemove(sequence: UInt64, currentTime: Double, duration: Double)
+    case videoTracksChange(sequence: UInt64, currentTime: Double, duration: Double)
+    case textTrackAdd(sequence: UInt64, currentTime: Double, duration: Double)
+    case textTrackRemove(sequence: UInt64, currentTime: Double, duration: Double)
+    case textTracksChange(sequence: UInt64, currentTime: Double, duration: Double)
 }
 
 @MainActor
@@ -613,6 +622,15 @@ public final class LuxPlayer {
         case LUX_EVENT_VOLUMECHANGE: .volumeChange(sequence: event.sequence, currentTime: event.current_time, duration: event.duration)
         case LUX_EVENT_WARNING: .warning(sequence: event.sequence, currentTime: event.current_time, duration: event.duration)
         case LUX_EVENT_LIVEEDGECHANGE: .liveEdgeChange(sequence: event.sequence, currentTime: event.current_time, duration: event.duration)
+        case LUX_EVENT_AUDIOTRACKADD: .audioTrackAdd(sequence: event.sequence, currentTime: event.current_time, duration: event.duration)
+        case LUX_EVENT_AUDIOTRACKREMOVE: .audioTrackRemove(sequence: event.sequence, currentTime: event.current_time, duration: event.duration)
+        case LUX_EVENT_AUDIOTRACKSCHANGE: .audioTracksChange(sequence: event.sequence, currentTime: event.current_time, duration: event.duration)
+        case LUX_EVENT_VIDEOTRACKADD: .videoTrackAdd(sequence: event.sequence, currentTime: event.current_time, duration: event.duration)
+        case LUX_EVENT_VIDEOTRACKREMOVE: .videoTrackRemove(sequence: event.sequence, currentTime: event.current_time, duration: event.duration)
+        case LUX_EVENT_VIDEOTRACKSCHANGE: .videoTracksChange(sequence: event.sequence, currentTime: event.current_time, duration: event.duration)
+        case LUX_EVENT_TEXTTRACKADD: .textTrackAdd(sequence: event.sequence, currentTime: event.current_time, duration: event.duration)
+        case LUX_EVENT_TEXTTRACKREMOVE: .textTrackRemove(sequence: event.sequence, currentTime: event.current_time, duration: event.duration)
+        case LUX_EVENT_TEXTTRACKSCHANGE: .textTracksChange(sequence: event.sequence, currentTime: event.current_time, duration: event.duration)
         default: nil
         }
     }

@@ -62,6 +62,8 @@ decision, not a guarantee.
 | Kotlin compiler | Android binding checks | JetBrains, continuously released | Pinned release archive | Keep |
 | pnpm | Site package manager | Continuously released | Pinned release archive | Keep |
 | OSV-Scanner | Dependency vulnerability scans | Google, continuously released | Pinned release archive | Keep |
+| livesim2 (BSD-3-Clause) | Live DASH origin with a moving window for the [live acceptance](testing.md#live-acceptance) job | DASH Industry Forum, regular releases (v1.15.3 from October 2026 pinned) | A Go module graph of 249 modules, built from source on the CI runner only | Keep: a DASH-IF reference origin whose window, clocks and URL options Lux would otherwise have to write and keep conformant |
+| mediamtx (MIT) | Live HLS origin fed by FFmpeg for the [live acceptance](testing.md#live-acceptance) job | Continuously released (v1.22.1 from December 2026 pinned) | A Go module graph of 153 modules, built from source on the CI runner only | Keep: continuously improved, and a real segmenting origin is the point of the test |
 | actionlint, typos, lychee, Vale with the Google style | Workflow, spelling, link and prose checks | Continuously released | Pinned release archives | Keep: each is clearly better than an internal checker |
 | Homebrew and Ubuntu packages (CMake, Ninja, NASM, pkg-config, Autotools, X11, Wayland, Vulkan, FFmpeg command-line tools) | Build hosts and test media tools | Distribution maintained | Runner packages | Keep |
 | `actions/*` (checkout, cache, artefacts, setup-node, setup-java, Pages) and `github/codeql-action` | Workflow plumbing and code scanning | GitHub, continuously released | Pinned by commit | Keep |

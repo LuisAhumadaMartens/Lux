@@ -1,0 +1,23 @@
+at 0.000000
+paragraph "r0" h ltr
+align start
+text --- "Default "
+text --- size 15.000000 "three cells"
+text --- " and "
+text --- size 10.000000 "forty-eight pixels"
+at 2.000000
+paragraph "r0" h ltr
+align start
+text --- size 10.000000 "Paragraph "
+text --- "half"
+text --- size 10.000000 " then double end"
+at 4.000000
+paragraph "r0" h ltr
+align start
+text --- "Ignored pair"
+at 6.000000
+paragraph "r1" h ltr
+align start
+text --- size 10.000000 "Region "
+text --- "one cell"
+at 8.000000

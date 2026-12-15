@@ -65,6 +65,7 @@ export interface LuxSettingValues {
   "demux.mp4.edit_lists.enabled": boolean;
   "demux.ts.program_number": number;
   "drm.distinctive_identifier": "optional" | "required" | "not_allowed";
+  "drm.eme.init_data_source": "auto" | "manifest" | "media_element";
   "drm.hdcp.minimum_version": "none" | "hdcp_1_0" | "hdcp_1_1" | "hdcp_1_2" | "hdcp_1_3" | "hdcp_1_4" | "hdcp_2_0" | "hdcp_2_1" | "hdcp_2_2" | "hdcp_2_3";
   "drm.key_system.preference": readonly string[];
   "drm.license.body_template": string;

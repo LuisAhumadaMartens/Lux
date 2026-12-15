@@ -124,7 +124,8 @@ base::ErrorDetail DetailForStatus(const absl::Status& status,
       {{"port_status", std::string(absl::StatusCodeToString(status.code()))}});
 }
 
-base::ErrorCode CodeForCategory(penumbra::PortErrorCategory category) {
+base::ErrorCode CodeForCategory(penumbra::PortErrorCategory category,
+                                absl::StatusCode status) {
   switch (category) {
     case penumbra::PortErrorCategory::kDecode:
       return base::ErrorCode::kMediaCorrupt;
@@ -133,6 +134,27 @@ base::ErrorCode CodeForCategory(penumbra::PortErrorCategory category) {
     case penumbra::PortErrorCategory::kOutput:
     case penumbra::PortErrorCategory::kPlatform:
       return base::ErrorCode::kPlayerInternal;
+    case penumbra::PortErrorCategory::kNetwork:
+      switch (status) {
+        case absl::StatusCode::kDeadlineExceeded:
+          return base::ErrorCode::kNetworkTimeout;
+        case absl::StatusCode::kPermissionDenied:
+        case absl::StatusCode::kUnauthenticated:
+          return base::ErrorCode::kNetworkAccessDenied;
+        case absl::StatusCode::kNotFound:
+          return base::ErrorCode::kSourceNotFound;
+        default:
+          return base::ErrorCode::kNetworkRequestFailed;
+      }
+    case penumbra::PortErrorCategory::kSource:
+      switch (status) {
+        case absl::StatusCode::kUnimplemented:
+          return base::ErrorCode::kSourceTypeUnsupported;
+        case absl::StatusCode::kDataLoss:
+          return base::ErrorCode::kMediaCorrupt;
+        default:
+          return base::ErrorCode::kManifestInvalid;
+      }
   }
   return base::ErrorCode::kPlayerInternal;
 }
@@ -890,6 +912,7 @@ void PlaybackStateMachine::AbortAndReset() {
   output_conditions_.Reset();
   ReportOutputConditions();
   ReportRenditionCap(std::nullopt);
+  ReportLiveBounds(std::nullopt);
   error_.reset();
   ready_ = ReadyState::kHaveNothing;
   opened_ = false;
@@ -1998,6 +2021,7 @@ void PlaybackStateMachine::OnSourceOpened(SourceDescription description) {
   description_.seekable_range = description.seekable_range;
   duration_ = description.duration;
   live_ = description.live;
+  ReportLiveBounds(live_);
   live_catchup_.following =
       live_.has_value() && !default_start_position_.has_value();
   live_catchup_.edge_seen_at =
@@ -2093,6 +2117,7 @@ void PlaybackStateMachine::OnSourceLiveTimeline(
   const bool edge_moved = !live_.has_value() || !timeline.has_value() ||
                           live_->edge != timeline->edge;
   live_ = timeline;
+  ReportLiveBounds(live_);
   if (edge_moved && config_.clock != nullptr) {
     live_catchup_.edge_seen_at = config_.clock->NowTicks();
   }
@@ -2165,9 +2190,48 @@ void PlaybackStateMachine::ApplyLiveCatchUpRate(double rate) {
   SyncPortRateOrFail();
 }
 
+std::int64_t PlaybackStateMachine::LiveLatencyMs(
+    const LiveTimeline& timeline) const {
+  const absl::Duration since_edge =
+      std::clamp(config_.clock->NowTicks() - live_catchup_.edge_seen_at,
+                 absl::ZeroDuration(),
+                 absl::Microseconds(timeline.edge_step.InMicroseconds()));
+  return (pipeline::LiveLatency(timeline, position_).InMicroseconds() / 1000) +
+         absl::ToInt64Milliseconds(since_edge);
+}
+
+void PlaybackStateMachine::ReportLiveBounds(
+    const std::optional<LiveTimeline>& timeline) {
+  observability::LiveLatencyBounds bounds{
+      .target_ms = 0, .min_ms = 0, .max_ms = 0};
+  if (timeline.has_value()) {
+    bounds.target_ms = timeline->target_latency.InMicroseconds() / 1000;
+    bounds.min_ms = timeline->min_latency.InMicroseconds() / 1000;
+    bounds.max_ms = timeline->max_latency.InMicroseconds() / 1000;
+  }
+  const bool unchanged =
+      reported_live_bounds_.has_value()
+          ? reported_live_bounds_->target_ms == bounds.target_ms &&
+                reported_live_bounds_->min_ms == bounds.min_ms &&
+                reported_live_bounds_->max_ms == bounds.max_ms
+          : bounds.target_ms == 0 && bounds.min_ms == 0 && bounds.max_ms == 0;
+  if (unchanged) {
+    return;
+  }
+  reported_live_bounds_ = bounds;
+  if (config_.on_metric) {
+    config_.on_metric(bounds);
+  }
+}
+
 void PlaybackStateMachine::UpdateLiveCatchUp() {
   if (config_.clock == nullptr || shut_down_) {
     return;
+  }
+  if (opened_ && live_.has_value() && !error_.has_value() &&
+      config_.on_metric) {
+    config_.on_metric(
+        observability::LiveLatencySample{.latency_ms = LiveLatencyMs(*live_)});
   }
   if (!opened_ || !live_.has_value() || error_.has_value() || playback_ended_ ||
       !SameRate(playback_rate_, 1.0)) {
@@ -2218,12 +2282,7 @@ void PlaybackStateMachine::UpdateLiveCatchUp() {
     }
   }
   const base::TimeTicks now = config_.clock->NowTicks();
-  const absl::Duration since_edge =
-      std::clamp(now - live_catchup_.edge_seen_at, absl::ZeroDuration(),
-                 absl::Microseconds(timeline.edge_step.InMicroseconds()));
-  const std::int64_t latency_ms =
-      (pipeline::LiveLatency(timeline, position_).InMicroseconds() / 1000) +
-      absl::ToInt64Milliseconds(since_edge);
+  const std::int64_t latency_ms = LiveLatencyMs(timeline);
   const std::int64_t buffer_ms = std::max<std::int64_t>(
       0, (buffered->end - position_).InMicroseconds() / 1000);
   const LiveLatencyDecision decision = live_catchup_.controller->Update(
@@ -2719,14 +2778,15 @@ void PlaybackStateMachine::HandlePortFailure(const penumbra::PortError& error) {
         const auto fallback =
             error.category == penumbra::PortErrorCategory::kCapability
                 ? base::ErrorCode::kCapabilityChanged
-                : CodeForCategory(error.category);
+                : CodeForCategory(error.category, error.status.code());
         FailFatal(DetailForStatus(error.status, fallback));
         return;
       }
       RebuildPort();
       return;
     case penumbra::RecoveryHint::kFatal:
-      FailFatal(DetailForStatus(error.status, CodeForCategory(error.category)));
+      FailFatal(DetailForStatus(
+          error.status, CodeForCategory(error.category, error.status.code())));
       return;
   }
 }
