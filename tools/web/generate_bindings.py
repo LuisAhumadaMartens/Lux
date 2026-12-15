@@ -232,6 +232,8 @@ export interface LuxModule {
   readonly _lux_player_poll_entry_with_detail: (handle: bigint, entry: number, detail: number, detailSize: number, available: number) => number;
   readonly _lux_settings_get: (handle: bigint, key: number, keySize: number, value: number, valueSize: number) => number;
   readonly _lux_settings_set: (handle: bigint, key: number, keySize: number, value: number, valueSize: number) => number;
+  readonly _lux_settings_set_app: (handle: bigint, key: number, keySize: number, value: number, valueSize: number) => number;
+  readonly _lux_settings_reset_user: (handle: bigint, key: number, keySize: number) => number;
   readonly _lux_player_text_track_count: (handle: bigint, count: number) => number;
   readonly _lux_player_text_track_at: (handle: bigint, index: number, track: number) => number;
   readonly _lux_player_add_text_track: (handle: bigint, kind: number, label: number, labelSize: number, language: number, languageSize: number, track: number) => number;

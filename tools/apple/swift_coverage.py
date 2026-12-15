@@ -63,7 +63,7 @@ PLAYER_BINDINGS = {
     "live_latency": ("LuxPlayer.liveLatency", "Bound as an optional Double that is absent when the presentation is not live."),
     "target_latency": ("LuxPlayer.targetLatency", "Bound as an optional Double that is absent when the presentation is not live."),
     "Statistics": (None, "Excluded because the C ABI has no statistics entry point."),
-    "settings": ("LuxPlayer.setting/setSetting", "Bound through the C ABI settings getters and setters."),
+    "settings": ("LuxPlayer.setting/setSetting/setAppSetting/resetUserSetting", "Bound through the C ABI settings getters, setters and user reset."),
     "DispatchEvents": ("LuxPlayer.drainEvents", "Bound as main-actor event draining."),
     "AddEventListener": ("LuxPlayer.events", "Bound as a main-actor AsyncStream."),
 }
@@ -182,7 +182,8 @@ def report():
         "",
         "## Settings and Penumbra registration",
         "",
-        "Settings get and set are bound through `lux_settings_get` and `lux_settings_set`.",
+        "Settings get and set are bound through `lux_settings_get` and `lux_settings_set`. The app layer and the user reset",
+        "are bound through `lux_settings_set_app` and `lux_settings_reset_user`.",
         "Penumbra registration is excluded: the current C ABI creates the reference player with an unavailable",
         "factory, and no Apple port registration entry point exists in the dependency branch. The Swift wrapper",
         "exposes player creation and reports unsupported operations through `LuxError.unsupported`.",

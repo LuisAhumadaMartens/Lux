@@ -997,11 +997,19 @@ Adds a text track and loads its cues from the supplied URL.
 
 ## `LuxPlayer.getSetting`
 
-Reads a setting. The key determines the type of the returned value.
+Reads the effective value of a setting. The key determines the type of the returned value.
 
 ## `LuxPlayer.setSetting`
 
-Sets a value in this player's settings. The key determines the required type of the value.
+Sets the user-layer value of a setting. The key determines the required type of the value. A user value outranks the app value until `resetUserSetting` clears it.
+
+## `LuxPlayer.setAppSetting`
+
+Sets the app-layer value of a setting. The key determines the required type of the value. It applies while the key has no user value and stays below a user value when one is set.
+
+## `LuxPlayer.resetUserSetting`
+
+Clears the user-layer value of a setting, so that the latest app value, the port default or the compiled default applies again.
 
 ## `LuxSettingValues`
 

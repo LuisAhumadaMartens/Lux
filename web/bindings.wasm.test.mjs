@@ -48,6 +48,25 @@ const boxedDoubleBytesPerCall = 16;
 }
 
 {
+  const layered = LuxPlayer.create(module);
+  const other = LuxPlayer.create(module);
+  layered.setAppSetting("abr.max_height", 1080);
+  assert.equal(layered.getSetting("abr.max_height"), 1080);
+  layered.setSetting("abr.max_height", 480);
+  layered.setAppSetting("abr.max_height", 720);
+  assert.equal(layered.getSetting("abr.max_height"), 480);
+  layered.resetUserSetting("abr.max_height");
+  assert.equal(layered.getSetting("abr.max_height"), 720);
+  layered.resetUserSetting("abr.max_height");
+  assert.equal(layered.getSetting("abr.max_height"), 720);
+  assert.notEqual(other.getSetting("abr.max_height"), 720);
+  assert.throws(() => layered.setAppSetting("abr.max_height", -1), { status: 1 });
+  assert.throws(() => layered.resetUserSetting("missing.key"), { status: 1 });
+  layered.dispose();
+  other.dispose();
+}
+
+{
   const player = LuxPlayer.create(module);
   const other = LuxPlayer.create(module);
   const added = player.addTextTrack(0, "English", "en");

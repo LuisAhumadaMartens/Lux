@@ -523,6 +523,16 @@ class Settings::Impl {
     return FinishChange(key, store_.SetTyped(layer, key, value));
   }
 
+  absl::Status SetFromString(settings::Layer layer, std::string_view key,
+                             std::string_view value) {
+    absl::Status status = store_.SetFromString(layer, key, value);
+    if (!status.ok()) {
+      return status;
+    }
+    NotifyChange(key);
+    return absl::OkStatus();
+  }
+
   std::optional<base::ErrorDetail> ResetUser(std::string_view key) {
     return FinishChange(key, store_.Reset(settings::Layer::kUser, key));
   }
@@ -537,14 +547,19 @@ class Settings::Impl {
                                 {"reason", std::string(status.message())}},
                                nullptr);
     }
-    if (change_handler_) {
-      const auto found = settings::FindSetting(store_.Schema(), key);
-      if (found.has_value()) {
-        change_handler_(store_.Schema().settings[found->index].name,
-                        store_.TakeSnapshot().GetValue(found->index));
-      }
-    }
+    NotifyChange(key);
     return std::nullopt;
+  }
+
+  void NotifyChange(std::string_view key) {
+    if (!change_handler_) {
+      return;
+    }
+    const auto found = settings::FindSetting(store_.Schema(), key);
+    if (found.has_value()) {
+      change_handler_(store_.Schema().settings[found->index].name,
+                      store_.TakeSnapshot().GetValue(found->index));
+    }
   }
 
   std::function<void(std::string_view, const SettingValue&)> change_handler_;
@@ -660,18 +675,13 @@ void Settings::SetChangeHandler(
 
 absl::Status internal::SettingsAccess::SetUserFromString(
     Settings& settings, std::string_view key, std::string_view value) {
-  auto& store = settings.impl_->Store();
-  absl::Status status = store.SetFromString(settings::Layer::kUser, key, value);
-  if (!status.ok()) {
-    return status;
-  }
-  const auto found = settings::FindSetting(store.Schema(), key);
-  if (found.has_value() && settings.impl_->change_handler_) {
-    settings.impl_->change_handler_(
-        store.Schema().settings[found->index].name,
-        store.TakeSnapshot().GetValue(found->index));
-  }
-  return absl::OkStatus();
+  return settings.impl_->SetFromString(settings::Layer::kUser, key, value);
+}
+
+absl::Status internal::SettingsAccess::SetAppFromString(
+    Settings& settings, std::string_view key, std::string_view value) {
+  return settings.impl_->SetFromString(settings::Layer::kIntegrator, key,
+                                       value);
 }
 
 settings::Snapshot internal::SettingsAccess::Snapshot(

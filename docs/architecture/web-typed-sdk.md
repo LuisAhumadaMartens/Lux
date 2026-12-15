@@ -51,6 +51,24 @@ SDK encodes the value to the text form of the C ABI and decodes the result by th
 the wrong type throws `TypeError` before the module is called. A key outside the generated table is passed through
 as text for the native registry to accept or reject, so a newer module can still be driven by an older SDK.
 
+### Layered settings
+
+A setting resolves from layers ([ADR-0017](../adr/0017-settings-schema-and-configuration.md)): the compiled default, the port
+default, the app (integrator) value, the user preference and the per-source override. The SDK exposes the two layers an
+app writes:
+
+- `setSetting(key, value)` writes the user layer, as it always has.
+- `setAppSetting(key, value)` writes the app layer. It takes effect while the key has no user value.
+- `resetUserSetting(key)` clears the user layer, so the latest app value applies again. An explicit user value that
+  equals the default is cleared as well, and caption styling then falls back to the lower layers.
+- `getSetting(key)` reads the effective value.
+
+A user value masks a later app value until it is reset. The app owns persistence: it stores the user preferences,
+replays them with `setSetting` when it creates a player, and calls `resetUserSetting` when the user restores a default.
+The engine only receives values. The calls map to `lux_settings_set`, `lux_settings_set_app` and
+`lux_settings_reset_user` in the C ABI, so Umbra applies precedence, validation and change notification for every
+binding. Output-path preferences follow the effective value after each call.
+
 ## Media type support
 
 `LuxPlayer.canPlayType()` returns `""`, `"maybe"` or `"probably"`, the same union as

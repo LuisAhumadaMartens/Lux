@@ -1,3 +1,3 @@
 # ``LuxConsumer/LuxPlayer/setSetting(_:for:)``
 
-Sets a setting by its key from a string value. Throws when the key or the value is not valid.
+Sets the user-layer value of a setting by its key from a string value. A user value outranks the app value for the same key until ``LuxPlayer/resetUserSetting(for:)`` clears it. Throws when the key or the value is not valid.

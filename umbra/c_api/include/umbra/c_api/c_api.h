@@ -268,6 +268,11 @@ lux_status lux_settings_get(lux_handle player, const char* key, size_t key_size,
                             char* value, size_t* value_size);
 lux_status lux_settings_set(lux_handle player, const char* key, size_t key_size,
                             const char* value, size_t value_size);
+lux_status lux_settings_set_app(lux_handle player, const char* key,
+                                size_t key_size, const char* value,
+                                size_t value_size);
+lux_status lux_settings_reset_user(lux_handle player, const char* key,
+                                   size_t key_size);
 lux_status lux_player_text_track_count(lux_handle player, size_t* count);
 lux_status lux_player_text_track_at(lux_handle player, size_t index,
                                     lux_track_handle* track);

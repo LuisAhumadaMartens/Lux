@@ -791,6 +791,8 @@ test("binding calls release scratch allocations after allocation failures", () =
   const cases = [
     ["canPlayType", (player) => player.canPlayType("video/mp4"), 2],
     ["setSetting", (player) => player.setSetting("key", "value"), 2],
+    ["setAppSetting", (player) => player.setAppSetting("key", "value"), 2],
+    ["resetUserSetting", (player) => player.resetUserSetting("key"), 1],
     ["getSetting", (player) => player.getSetting("key"), 2],
     ["getSource", (player) => player.getSource(), 2],
     ["getError", (player) => player.getError(), 2],
@@ -1752,6 +1754,86 @@ test("typed settings are encoded to and decoded from the C text form", () => {
     assert.equal(module.stored.get(key), text);
     assert.deepEqual(player.getSetting(key), value);
   }
+  player.dispose();
+});
+
+function layerSettings(module) {
+  const layers = { app: new Map(), user: new Map() };
+  const store = (layer) => function (handle, key, keySize, value, valueSize) {
+    layers[layer].set(this.UTF8ToString(key, keySize), this.UTF8ToString(value, valueSize));
+    return 0;
+  };
+  module._lux_settings_set = store("user");
+  module._lux_settings_set_app = store("app");
+  module._lux_settings_reset_user = function (handle, key, keySize) {
+    layers.user.delete(this.UTF8ToString(key, keySize));
+    return 0;
+  };
+  module._lux_settings_get = function (handle, key, keySize, output, sizePointer) {
+    const name = this.UTF8ToString(key, keySize);
+    const text = layers.user.get(name) ?? layers.app.get(name);
+    if (text === undefined) return 1;
+    const bytes = new TextEncoder().encode(text);
+    const capacity = this.HEAPU32[sizePointer >>> 2];
+    this.HEAPU32[sizePointer >>> 2] = bytes.length;
+    if (output === 0 || capacity < bytes.length) return bytes.length === 0 ? 0 : 4;
+    this.HEAPU8.set(bytes, output);
+    return 0;
+  };
+  return layers;
+}
+
+test("app values sit below user values until the user preference is reset", () => {
+  const module = createSettingsModule();
+  const layers = layerSettings(module);
+  const player = LuxPlayer.create(module);
+  player.setAppSetting("abr.max_height", 1080);
+  assert.equal(layers.app.get("abr.max_height"), "1080");
+  assert.equal(layers.user.size, 0);
+  assert.equal(player.getSetting("abr.max_height"), 1080);
+  player.setSetting("abr.max_height", 480);
+  assert.equal(layers.user.get("abr.max_height"), "480");
+  player.setAppSetting("abr.max_height", 720);
+  assert.equal(player.getSetting("abr.max_height"), 480);
+  player.resetUserSetting("abr.max_height");
+  assert.equal(layers.user.size, 0);
+  assert.equal(player.getSetting("abr.max_height"), 720);
+  player.dispose();
+});
+
+test("app settings and resets are typed and report module failures", () => {
+  const module = createSettingsModule();
+  const layers = layerSettings(module);
+  const player = LuxPlayer.create(module);
+  assert.throws(() => player.setAppSetting("abr.max_height", "720"), TypeError);
+  assert.throws(() => player.setAppSetting("network.cmcd.enabled", 1), TypeError);
+  assert.equal(layers.app.size, 0);
+  module._lux_settings_set_app = () => 1;
+  assert.throws(() => player.setAppSetting("abr.max_height", 720), { status: 1 });
+  module._lux_settings_reset_user = () => 1;
+  assert.throws(() => player.resetUserSetting("missing.key"), { status: 1 });
+  player.dispose();
+});
+
+test("output path preferences follow the effective value across layers", () => {
+  const module = createSettingsModule();
+  layerSettings(module);
+  const create = module._lux_player_create;
+  const outputs = [];
+  module._lux_player_create = function (config, output) {
+    outputs.push(this.LuxMediaOutputs.claim());
+    return create.call(this, config, output);
+  };
+  const player = LuxPlayer.create(module, { video: new EventTarget() });
+  const path = () => module.LuxMediaOutputs.preferredOutputPath(outputs[0]);
+  player.setAppSetting("engine.output_path", "mse");
+  assert.equal(path(), 1);
+  player.setSetting("engine.output_path", "webcodecs");
+  assert.equal(path(), 2);
+  player.setAppSetting("engine.output_path", "auto");
+  assert.equal(path(), 2);
+  player.resetUserSetting("engine.output_path");
+  assert.equal(path(), 0);
   player.dispose();
 });
 

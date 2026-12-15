@@ -824,20 +824,41 @@ export class LuxPlayer extends EventTarget {
   getNetworkState() { return this.readInteger("_lux_player_get_network_state", "network state"); }
   getSetting(key) { return decodeSetting(key, readString(this.module, this.handle, "_lux_settings_get", key)); }
   setSetting(key, value) {
+    this.writeSetting("_lux_settings_set", key, value);
+    if (this.mediaOutput !== null) {
+      applyMediaOutputSetting(this.mediaOutput, key, value);
+    }
+  }
+  setAppSetting(key, value) {
+    this.writeSetting("_lux_settings_set_app", key, value);
+    this.applyEffectiveSetting(key);
+  }
+  resetUserSetting(key) {
+    const keyBytes = writeString(this.module, key);
+    try {
+      check(this.module, this.module._lux_settings_reset_user(this.handle, keyBytes.pointer, keyBytes.size), "setting reset");
+    } finally {
+      this.module._free(keyBytes.pointer);
+    }
+    this.applyEffectiveSetting(key);
+  }
+  writeSetting(name, key, value) {
     const text = encodeSetting(key, value);
     const keyBytes = writeString(this.module, key);
     let valueBytes = null;
     try {
       valueBytes = writeString(this.module, text);
-      check(this.module, this.module._lux_settings_set(this.handle, keyBytes.pointer, keyBytes.size, valueBytes.pointer, valueBytes.size), "setting update");
-      if (this.mediaOutput !== null) {
-        applyMediaOutputSetting(this.mediaOutput, key, value);
-      }
+      check(this.module, this.module[name](this.handle, keyBytes.pointer, keyBytes.size, valueBytes.pointer, valueBytes.size), "setting update");
     } finally {
       this.module._free(keyBytes.pointer);
       if (valueBytes !== null) {
         this.module._free(valueBytes.pointer);
       }
+    }
+  }
+  applyEffectiveSetting(key) {
+    if (this.mediaOutput !== null) {
+      applyMediaOutputSetting(this.mediaOutput, key, this.getSetting(key));
     }
   }
 

@@ -103,6 +103,33 @@ class CApiCaptionTest : public ::testing::Test {
     return track;
   }
 
+  [[nodiscard]] std::string Setting(std::string_view key) const {
+    size_t size = 0;
+    EXPECT_EQ(lux_settings_get(handle_, key.data(), key.size(), nullptr, &size),
+              LUX_STATUS_BUFFER_TOO_SMALL);
+    std::string text(size, '\0');
+    EXPECT_EQ(
+        lux_settings_get(handle_, key.data(), key.size(), text.data(), &size),
+        LUX_STATUS_OK);
+    return text;
+  }
+
+  [[nodiscard]] lux_status SetApp(std::string_view key,
+                                  std::string_view value) const {
+    return lux_settings_set_app(handle_, key.data(), key.size(), value.data(),
+                                value.size());
+  }
+
+  [[nodiscard]] lux_status SetUser(std::string_view key,
+                                   std::string_view value) const {
+    return lux_settings_set(handle_, key.data(), key.size(), value.data(),
+                            value.size());
+  }
+
+  [[nodiscard]] lux_status ResetUser(std::string_view key) const {
+    return lux_settings_reset_user(handle_, key.data(), key.size());
+  }
+
   std::vector<std::shared_ptr<penumbra::test::FakePort>> ports_;
   umbra::player::Player* player_ = nullptr;
   lux_handle handle_ = 0;
@@ -189,6 +216,88 @@ TEST_F(CApiCaptionTest, ASettingChangeReachesThePreferences) {
   const lux_caption_frame frame = Take();
   EXPECT_EQ(frame.changed, 1U);
   EXPECT_TRUE(Has(Read(), R"("font_size_scale":1.5)"));
+}
+
+TEST_F(CApiCaptionTest, UserValuesMaskAppValuesUntilTheyAreReset) {
+  constexpr std::string_view kKey = "text.font_size_percent";
+  static_cast<void>(Take());
+  EXPECT_EQ(Setting(kKey), "100");
+  ASSERT_EQ(SetApp(kKey, "150"), LUX_STATUS_OK);
+  EXPECT_EQ(Setting(kKey), "150");
+  ASSERT_EQ(SetUser(kKey, "200"), LUX_STATUS_OK);
+  EXPECT_EQ(Setting(kKey), "200");
+  ASSERT_EQ(SetApp(kKey, "120"), LUX_STATUS_OK);
+  EXPECT_EQ(Setting(kKey), "200");
+  ASSERT_EQ(ResetUser(kKey), LUX_STATUS_OK);
+  EXPECT_EQ(Setting(kKey), "120");
+  ASSERT_EQ(ResetUser(kKey), LUX_STATUS_OK);
+  EXPECT_EQ(Setting(kKey), "120");
+}
+
+TEST_F(CApiCaptionTest, ResettingAnExplicitDefaultRestoresLowerLayerStyling) {
+  constexpr std::string_view kKey = "text.font_size_percent";
+  static_cast<void>(Take());
+  ASSERT_EQ(SetApp(kKey, "150"), LUX_STATUS_OK);
+  const lux_caption_frame applied = Take();
+  EXPECT_EQ(applied.changed, 0U);
+  EXPECT_TRUE(Has(Read(), R"("font_size_scale":null)"));
+  ASSERT_EQ(SetUser(kKey, "100"), LUX_STATUS_OK);
+  EXPECT_EQ(Setting(kKey), "100");
+  EXPECT_EQ(Take().changed, 1U);
+  EXPECT_TRUE(Has(Read(), R"("font_size_scale":1)"));
+  ASSERT_EQ(ResetUser(kKey), LUX_STATUS_OK);
+  EXPECT_EQ(Setting(kKey), "150");
+  EXPECT_EQ(Take().changed, 1U);
+  EXPECT_TRUE(Has(Read(), R"("font_size_scale":null)"));
+}
+
+TEST_F(CApiCaptionTest, ALayeredSettingChangeReachesTheCaptionPreferences) {
+  static_cast<void>(Take());
+  ASSERT_EQ(SetUser("text.font_size_percent", "200"), LUX_STATUS_OK);
+  EXPECT_EQ(Take().changed, 1U);
+  ASSERT_EQ(SetApp("text.font_size_percent", "120"), LUX_STATUS_OK);
+  EXPECT_TRUE(Has(Read(), R"("font_size_scale":2)"));
+  ASSERT_EQ(ResetUser("text.font_size_percent"), LUX_STATUS_OK);
+  EXPECT_EQ(Take().changed, 1U);
+  EXPECT_TRUE(Has(Read(), R"("font_size_scale":null)"));
+}
+
+TEST_F(CApiCaptionTest, LayeredSettingCallsRejectBadInput) {
+  EXPECT_EQ(SetApp("missing.key", "1"), LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(SetApp("text.font_size_percent", "10"),
+            LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(SetApp("text.font_size_percent", "wide"),
+            LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(ResetUser("missing.key"), LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(lux_settings_set_app(handle_, nullptr, 3, "1", 1),
+            LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(lux_settings_set_app(handle_, "text.font_size_percent", 0, "1", 1),
+            LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(
+      lux_settings_set_app(handle_, "text.font_size_percent", 22, nullptr, 1),
+      LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(lux_settings_reset_user(handle_, nullptr, 3),
+            LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(lux_settings_reset_user(handle_, "text.font_size_percent", 0),
+            LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(lux_settings_set_app(0, "text.font_size_percent", 22, "150", 3),
+            LUX_STATUS_INVALID_HANDLE);
+  EXPECT_EQ(lux_settings_reset_user(0, "text.font_size_percent", 22),
+            LUX_STATUS_INVALID_HANDLE);
+  EXPECT_EQ(Setting("text.font_size_percent"), "100");
+}
+
+TEST_F(CApiCaptionTest, LayeredSettingCallsFromAnotherThreadAreRefused) {
+  lux_status app = LUX_STATUS_OK;
+  lux_status reset = LUX_STATUS_OK;
+  std::thread other([&] {
+    app = SetApp("text.font_size_percent", "150");
+    reset = ResetUser("text.font_size_percent");
+  });
+  other.join();
+  EXPECT_EQ(app, LUX_STATUS_WRONG_THREAD);
+  EXPECT_EQ(reset, LUX_STATUS_WRONG_THREAD);
+  EXPECT_EQ(Setting("text.font_size_percent"), "100");
 }
 
 TEST_F(CApiCaptionTest, TheSizeProtocolMatchesTheSections) {
