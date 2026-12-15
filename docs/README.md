@@ -20,6 +20,7 @@
 | [Network protocols](guides/network-protocols.md) | Play RTMP, RTSP, SRT, UDP and RTP sources, with their addresses, credentials and settings |
 | [DRM and encrypted streams](guides/drm.md) | Play encrypted HLS and ClearKey content, choose a key system and fetch licences |
 | [Ads](guides/ads.md) | The ad models, what works today, the ad settings and the controls rules during an ad |
+| [Performance](guides/performance.md) | Measure a session, choose decoders, size memory and the web bundle, and see what is not measured yet |
 | [Roadmap](roadmap.md) | Milestones M0–M11, their exit criteria and where things stand |
 | [What works today](https://github.com/LuisAhumadaMartens/lux#what-works-today) | The verified state of playback, by area |
 | [Compatibility](compatibility.md) | Target support matrix per platform |
