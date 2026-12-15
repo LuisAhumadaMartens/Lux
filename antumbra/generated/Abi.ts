@@ -201,6 +201,7 @@ export enum LuxUiEffect {
   MenuChoice = 3,
   SkipAd = 4,
   SetCaptionMirroring = 5,
+  AdClickThrough = 6,
 }
 
 export enum LuxUiIntent {
@@ -247,6 +248,7 @@ export enum LuxUiIntent {
   AppForegrounded = 40,
   ToggleCaptions = 41,
   SeekToLive = 42,
+  AdClickThrough = 43,
 }
 
 export interface LuxLoadStartEvent {

@@ -678,6 +678,74 @@ TEST_F(LayoutTest, AdControlsDoNotIntersectTheProviderReservedRegion) {
   }
 }
 
+TEST_F(LayoutTest, LearnMoreIsALabelledBandControlClearOfItsNeighbours) {
+  harness_ = std::make_unique<umbra::ui::Harness>();
+  harness_->Prepare(true);
+  harness_->Send(
+      umbra::ui::AdBreakStarted{.owner = umbra::ui::AdInputOwner::kUi,
+                                .skippable = true,
+                                .countdown_seconds = 7,
+                                .pod_index = 1,
+                                .pod_size = 3,
+                                .click_through = true});
+  harness_->Send(umbra::ui::AdSkipAvailable{});
+  snapshot_ = harness_->Snapshot();
+  tokens_ = design_tokens::Resolve({});
+  for (const Locale locale :
+       {Locale::kEnglish, Locale::kRussian, Locale::kPseudoAccented,
+        Locale::kPseudoMirrored}) {
+    catalogue_ = StringCatalogue{locale};
+    LayoutInput input;
+    input.viewport = Size{480, 270};
+    input.view_model = snapshot_.get();
+    input.tokens = &tokens_;
+    input.shaper = &Shaper();
+    input.catalogue = &catalogue_;
+    const Layout layout = ComputeLayout(input);
+    const ControlLayout* learn_more =
+        layout.Find(umbra::ui::ControlId::kAdLearnMore);
+    ASSERT_NE(learn_more, nullptr);
+    ASSERT_TRUE(learn_more->label.has_value());
+    EXPECT_EQ(learn_more->label->text,
+              catalogue_.Resolve("control.ad_learn_more", {}));
+    EXPECT_EQ(learn_more->icon_id, IconId::kOpenExternal);
+    EXPECT_GE(learn_more->hit.x, layout.band.x);
+    EXPECT_LE(learn_more->hit.Right(), layout.band.Right());
+    EXPECT_FALSE(layout.IntersectsProviderReserved(learn_more->hit));
+    const float label_width =
+        learn_more->label->shaped.advance * learn_more->label->font_size;
+    EXPECT_GE(learn_more->label->origin.x, learn_more->icon.Right());
+    EXPECT_LE(learn_more->label->origin.x + label_width,
+              learn_more->hit.Right());
+    for (const ControlLayout& other : layout.controls) {
+      if (other.id == umbra::ui::ControlId::kAdLearnMore) {
+        continue;
+      }
+      EXPECT_FALSE(learn_more->hit.Intersected(other.hit).width > 0 &&
+                   learn_more->hit.Intersected(other.hit).height > 0)
+          << static_cast<int>(other.id);
+    }
+  }
+}
+
+TEST_F(LayoutTest, LearnMoreIsAbsentWithoutAClickThrough) {
+  harness_ = std::make_unique<umbra::ui::Harness>();
+  harness_->Prepare(true);
+  harness_->Send(
+      umbra::ui::AdBreakStarted{.owner = umbra::ui::AdInputOwner::kUi});
+  snapshot_ = harness_->Snapshot();
+  tokens_ = design_tokens::Resolve({});
+  catalogue_ = StringCatalogue{};
+  LayoutInput input;
+  input.viewport = Size{480, 270};
+  input.view_model = snapshot_.get();
+  input.tokens = &tokens_;
+  input.shaper = &Shaper();
+  input.catalogue = &catalogue_;
+  const Layout layout = ComputeLayout(input);
+  EXPECT_EQ(layout.Find(umbra::ui::ControlId::kAdLearnMore), nullptr);
+}
+
 TEST_F(LayoutTest, AdBandUsesTokenGeometryAcrossFullscreenViewports) {
   harness_ = std::make_unique<umbra::ui::Harness>();
   harness_->Prepare(true);

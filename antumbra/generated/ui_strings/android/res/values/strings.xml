@@ -9,6 +9,7 @@
   <string name="announce_pause" formatted="false">Paused</string>
   <string name="announce_play" formatted="false">Playing</string>
   <string name="announce_seeked" formatted="false">Playback position changed to {position_s, plural, one {# second} other {# seconds}}</string>
+  <string name="control_ad_learn_more" formatted="false">Learn more</string>
   <string name="control_fullscreen" formatted="false">Full screen</string>
   <string name="control_go_live" formatted="false">Go to live</string>
   <string name="control_live" formatted="false">LIVE</string>

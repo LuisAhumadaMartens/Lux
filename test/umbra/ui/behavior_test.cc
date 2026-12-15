@@ -807,6 +807,127 @@ TEST(AdMode, FocusMovesToTheSkipControlWhenItBecomesAvailable) {
   EXPECT_EQ(harness.Snapshot()->focus.target, ControlId::kFullscreen);
 }
 
+TEST(AdMode, LearnMoreIsOfferedOnlyWhenTheUiOwnsAnAdWithAClickThrough) {
+  Harness harness;
+  harness.Prepare(true);
+  EXPECT_FALSE(Find(*harness.Snapshot(), ControlId::kAdLearnMore)->visible);
+  harness.Send(OpenAdClickThrough{});
+  harness.Send(Activate{.id = ControlId::kAdLearnMore});
+  EXPECT_EQ(Count<AdClickThroughRequested>(harness), 0U);
+
+  harness.Send(
+      AdBreakStarted{.owner = AdInputOwner::kUi, .click_through = true});
+  const ControlView* learn_more =
+      Find(*harness.Snapshot(), ControlId::kAdLearnMore);
+  EXPECT_TRUE(learn_more->visible);
+  EXPECT_TRUE(learn_more->enabled);
+  EXPECT_TRUE(learn_more->focusable);
+  EXPECT_EQ(learn_more->slot, Slot::kLeading);
+  EXPECT_EQ(learn_more->label_key, "control.ad_learn_more");
+  EXPECT_EQ(learn_more->icon_token, "icon.open_external");
+  harness.Send(Activate{.id = ControlId::kAdLearnMore});
+  EXPECT_EQ(Count<AdClickThroughRequested>(harness), 1U);
+  harness.Send(OpenAdClickThrough{});
+  EXPECT_EQ(Count<AdClickThroughRequested>(harness), 2U);
+  EXPECT_TRUE(harness.Snapshot()->modes.ad_active);
+
+  harness.ClearEffects();
+  harness.Send(
+      AdBreakStarted{.owner = AdInputOwner::kUi, .click_through = false});
+  EXPECT_FALSE(Find(*harness.Snapshot(), ControlId::kAdLearnMore)->visible);
+  harness.Send(
+      AdBreakStarted{.owner = AdInputOwner::kProvider, .click_through = true});
+  EXPECT_FALSE(Find(*harness.Snapshot(), ControlId::kAdLearnMore)->visible);
+  harness.Send(OpenAdClickThrough{});
+  harness.Send(Activate{.id = ControlId::kAdLearnMore});
+  EXPECT_EQ(Count<AdClickThroughRequested>(harness), 0U);
+
+  harness.Send(
+      AdBreakStarted{.owner = AdInputOwner::kUi, .click_through = true});
+  harness.Send(AdBreakEnded{});
+  EXPECT_FALSE(Find(*harness.Snapshot(), ControlId::kAdLearnMore)->visible);
+  harness.Send(OpenAdClickThrough{});
+  EXPECT_EQ(Count<AdClickThroughRequested>(harness), 0U);
+}
+
+TEST(AdMode, LearnMoreSurvivesEveryUpdateWithinTheAd) {
+  Harness harness;
+  harness.Prepare(true);
+  harness.Send(AdBreakStarted{
+      .owner = AdInputOwner::kUi, .skippable = true, .click_through = true});
+  harness.Send(AdPlaybackStarted{});
+  harness.Send(AdCountdownChanged{.remaining_seconds = 3});
+  harness.Send(AdBufferingStarted{});
+  harness.Send(AdBufferingEnded{});
+  harness.Send(AdPlaybackPaused{});
+  harness.Send(AdPlaybackResumed{});
+  harness.Send(AdSkipAvailable{});
+  const auto snapshot = harness.Snapshot();
+  EXPECT_TRUE(Find(*snapshot, ControlId::kAdLearnMore)->enabled);
+  EXPECT_TRUE(Find(*snapshot, ControlId::kSkipAd)->enabled);
+  EXPECT_EQ(snapshot->modes.ad_phase, AdPhase::kPlaying);
+  EXPECT_EQ(snapshot->modes.ad_countdown_seconds, 3);
+}
+
+TEST(AdMode, KeyboardReachesLearnMoreUnderEveryShortcutSetting) {
+  for (const AdKeyboardShortcuts shortcuts :
+       {AdKeyboardShortcuts::kNone, AdKeyboardShortcuts::kMediaKeysOnly,
+        AdKeyboardShortcuts::kAll}) {
+    UiConfig config;
+    config.ads_keyboard_shortcuts = shortcuts;
+    Harness harness(config);
+    harness.Prepare(true);
+    harness.Send(
+        AdBreakStarted{.owner = AdInputOwner::kUi, .click_through = true});
+    harness.ClearEffects();
+    for (int presses = 0; presses < 8 && harness.Snapshot()->focus.target !=
+                                             ControlId::kAdLearnMore;
+         ++presses) {
+      harness.Send(KeyboardInput{FocusTraverse{.backward = false}});
+    }
+    ASSERT_EQ(harness.Snapshot()->focus.target, ControlId::kAdLearnMore);
+    harness.Send(KeyboardInput{.intent = *KeyToIntent("Escape")});
+    EXPECT_EQ(Count<AdClickThroughRequested>(harness), 0U);
+    harness.Send(KeyboardInput{ActivateFocused{}});
+    EXPECT_EQ(Count<AdClickThroughRequested>(harness), 1U);
+    EXPECT_TRUE(harness.Snapshot()->modes.ad_active);
+  }
+}
+
+TEST(AdMode, FocusLeavesLearnMoreWhenTheNextAdHasNoClickThrough) {
+  Harness harness(TvConfig());
+  harness.Prepare(true);
+  harness.Send(Navigate{.direction = Direction::kRight});
+  harness.Send(AdBreakStarted{.owner = AdInputOwner::kUi,
+                              .pod_index = 1,
+                              .pod_size = 2,
+                              .click_through = true});
+  harness.Send(FocusControl{.id = ControlId::kAdLearnMore});
+  ASSERT_EQ(harness.Snapshot()->focus.target, ControlId::kAdLearnMore);
+  harness.Send(AdBreakStarted{.owner = AdInputOwner::kUi,
+                              .pod_index = 2,
+                              .pod_size = 2,
+                              .click_through = false});
+  const auto snapshot = harness.Snapshot();
+  ASSERT_TRUE(snapshot->focus.target.has_value());
+  EXPECT_NE(snapshot->focus.target, ControlId::kAdLearnMore);
+  EXPECT_TRUE(Find(*snapshot, *snapshot->focus.target)->focusable);
+  EXPECT_TRUE(CheckInvariants(harness.State(), TvConfig()).empty());
+}
+
+TEST(AdMode, HidingLearnMoreByNameRemovesItAndItsIntent) {
+  UiConfig config;
+  config.hidden_controls = {"ad_learn_more"};
+  Harness harness(config);
+  harness.Prepare(true);
+  harness.Send(
+      AdBreakStarted{.owner = AdInputOwner::kUi, .click_through = true});
+  EXPECT_EQ(Find(*harness.Snapshot(), ControlId::kAdLearnMore), nullptr);
+  harness.Send(OpenAdClickThrough{});
+  harness.Send(Activate{.id = ControlId::kAdLearnMore});
+  EXPECT_EQ(Count<AdClickThroughRequested>(harness), 0U);
+}
+
 TEST(AdMode, ProviderOwnsAdAreaWhileTheBandRemainsInteractive) {
   Harness harness;
   harness.Prepare(true);
@@ -999,7 +1120,7 @@ TEST(CustomControls, ABuiltInNameIsNotRegistered) {
   Harness harness;
   for (const std::string_view name :
        {"seek_bar", "play_pause", "mute", "volume", "settings", "fullscreen",
-        "skip_ad"}) {
+        "skip_ad", "live", "ad_learn_more"}) {
     EXPECT_TRUE(IsBuiltInControlName(name)) << name;
     harness.Send(RegisterControl{.name = std::string(name),
                                  .label_key = "app.label",
@@ -1011,7 +1132,7 @@ TEST(CustomControls, ABuiltInNameIsNotRegistered) {
   harness.Prepare(true);
   const auto snapshot = harness.Snapshot();
   EXPECT_EQ(Find(*snapshot, ControlId::kFirstCustom), nullptr);
-  EXPECT_EQ(snapshot->controls.controls.size(), 8U);
+  EXPECT_EQ(snapshot->controls.controls.size(), 9U);
 }
 
 TEST(CustomControls, RegistrationStopsAtTheLimit) {
@@ -1024,7 +1145,7 @@ TEST(CustomControls, RegistrationStopsAtTheLimit) {
   }
   harness.Prepare(true);
   const auto snapshot = harness.Snapshot();
-  EXPECT_EQ(snapshot->controls.controls.size(), 8U + kMaxCustomControls);
+  EXPECT_EQ(snapshot->controls.controls.size(), 9U + kMaxCustomControls);
   const auto last = static_cast<ControlId>(
       static_cast<std::uint16_t>(ControlId::kFirstCustom) + kMaxCustomControls -
       1U);
@@ -1054,7 +1175,7 @@ TEST(CustomControls, JoinTheModelAndEmitCustomActions) {
   EXPECT_EQ(cast->kind, ControlKind::kCustom);
   EXPECT_EQ(cast->label_key, "app.cast");
   EXPECT_TRUE(cast->focusable);
-  EXPECT_EQ(snapshot->controls.controls.size(), 9U);
+  EXPECT_EQ(snapshot->controls.controls.size(), 10U);
   harness.Send(Activate{.id = ControlId::kFirstCustom});
   ASSERT_EQ(Count<CustomAction>(harness), 1U);
   EXPECT_EQ(LastOf<CustomAction>(harness)->name, "cast");
@@ -1082,8 +1203,8 @@ TEST(Settings, HiddenControlsLeaveTheModelAndOrderIsApplied) {
       leading.push_back(control.name);
     }
   }
-  EXPECT_EQ(leading,
-            (std::vector<std::string>{"volume", "play_pause", "live"}));
+  EXPECT_EQ(leading, (std::vector<std::string>{"volume", "play_pause", "live",
+                                               "ad_learn_more"}));
   harness.ClearEffects();
   harness.Send(Activate{.id = ControlId::kMute});
   EXPECT_TRUE(harness.Effects().empty());

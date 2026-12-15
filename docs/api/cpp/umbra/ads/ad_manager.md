@@ -49,6 +49,10 @@ The elapsed creative time at which skip becomes available.
 \var umbra::ads::Ad::played
 Whether this creative has completed or was ended by a provider failure.
 
+\var umbra::ads::Ad::click_through_url
+The advertiser's page that Learn more opens, or empty when the creative has none. Schedules built from VAST keep
+only an absolute `http` or `https` URL here.
+
 \struct umbra::ads::AdPod
 A sequence of creatives scheduled as one break.
 

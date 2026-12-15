@@ -72,6 +72,7 @@ struct MenuPick {
   std::uint32_t index = 0;
 };
 struct SkipAd {};
+struct OpenAdClickThrough {};
 struct ActivateCustom {
   ControlId id = ControlId::kFirstCustom;
 };
@@ -85,16 +86,15 @@ struct AppForegrounded {};
 struct ToggleCaptions {};
 struct SeekToLive {};
 
-using Intent =
-    std::variant<TogglePlay, Play, Pause, SeekSteps, SeekToFraction, ScrubBegin,
-                 ScrubMove, ScrubEnd, ScrubCancel, SetVolume, VolumeSteps,
-                 ToggleMute, ToggleFullscreen, ShowControls, HideControls,
-                 ToggleControls, PointerActivity, PointerEntered, PointerLeft,
-                 Navigate, Back, ActivateFocused, Activate, FocusControl,
-                 FocusTraverse, FocusChrome, MoveFocus, OpenMenu, MenuNavigate,
-                 MenuBack, MenuActivate, MenuPick, SkipAd, ActivateCustom,
-                 PassBack, EnterPip, ExitPip, TogglePip, CancelPip,
-                 AppBackgrounded, AppForegrounded, ToggleCaptions, SeekToLive>;
+using Intent = std::variant<
+    TogglePlay, Play, Pause, SeekSteps, SeekToFraction, ScrubBegin, ScrubMove,
+    ScrubEnd, ScrubCancel, SetVolume, VolumeSteps, ToggleMute, ToggleFullscreen,
+    ShowControls, HideControls, ToggleControls, PointerActivity, PointerEntered,
+    PointerLeft, Navigate, Back, ActivateFocused, Activate, FocusControl,
+    FocusTraverse, FocusChrome, MoveFocus, OpenMenu, MenuNavigate, MenuBack,
+    MenuActivate, MenuPick, SkipAd, ActivateCustom, PassBack, EnterPip, ExitPip,
+    TogglePip, CancelPip, AppBackgrounded, AppForegrounded, ToggleCaptions,
+    SeekToLive, OpenAdClickThrough>;
 
 struct KeyboardInput {
   Intent intent;
@@ -151,6 +151,7 @@ struct AdBreakStarted {
   std::int64_t countdown_seconds = 0;
   std::uint32_t pod_index = 0;
   std::uint32_t pod_size = 0;
+  bool click_through = false;
 };
 struct AdPlaybackStarted {};
 struct AdPlaybackPaused {};

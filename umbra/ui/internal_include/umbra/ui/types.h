@@ -24,6 +24,7 @@ enum class ControlId : std::uint16_t {
   kFullscreen = 6,
   kSkipAd = 7,
   kLive = 8,
+  kAdLearnMore = 9,
   kFirstCustom = 64,
 };
 

@@ -2,8 +2,10 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <initializer_list>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -104,9 +106,14 @@ float WidestLine(const std::vector<TextBlock>& blocks) {
   return widest;
 }
 
-float LiveBadgeWidth(const LayoutInput& input, const Style& style) {
+bool ShowsLabel(ControlId id) {
+  return id == ControlId::kLive || id == ControlId::kAdLearnMore;
+}
+
+float LabelledWidth(const LayoutInput& input, const Style& style,
+                    std::initializer_list<std::string_view> keys) {
   float widest = 0;
-  for (const char* key : {"control.live", "control.go_live"}) {
+  for (const std::string_view key : keys) {
     const TextBlock block =
         MakeBlock(*input.shaper, *input.catalogue,
                   input.catalogue->Resolve(key, {}), style.font_body);
@@ -118,7 +125,10 @@ float LiveBadgeWidth(const LayoutInput& input, const Style& style) {
 float ControlWidth(const ControlView& control, const LayoutInput& input,
                    const Style& style) {
   if (control.id == ControlId::kLive) {
-    return LiveBadgeWidth(input, style);
+    return LabelledWidth(input, style, {"control.live", "control.go_live"});
+  }
+  if (ShowsLabel(control.id)) {
+    return LabelledWidth(input, style, {control.label_key});
   }
   return control.kind == ControlKind::kSlider
              ? style.target * kVolumeSliderTargets
@@ -129,7 +139,7 @@ ControlLayout PlaceAny(const ControlView& control, const Rect& hit,
                        const LayoutInput& input, const Style& style,
                        const FontMetrics& metrics) {
   ControlLayout placed = PlaceControl(control, hit, style);
-  if (control.id != ControlId::kLive) {
+  if (!ShowsLabel(control.id)) {
     return placed;
   }
   placed.icon = Rect{hit.x + style.medium, hit.Centre().y - (style.large / 2),

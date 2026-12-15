@@ -12,6 +12,7 @@ internal object UiStringCatalogue {
     "announce.pause" to mapOf("en" to "Paused", "ru" to "Пауза", "en-XA" to "[Páúséd ~~~]", "ar-XB" to "[Paused]"),
     "announce.play" to mapOf("en" to "Playing", "ru" to "Воспроизведение", "en-XA" to "[Pláýíñg ~~~]", "ar-XB" to "[Playing]"),
     "announce.seeked" to mapOf("en" to "Playback position changed to {position_s, plural, one {# second} other {# seconds}}", "ru" to "Позиция воспроизведения изменена на {position_s, plural, one {# секунду} few {# секунды} many {# секунд} other {# секунды}}", "en-XA" to "[Pláýbáçk pósítíóñ çháñgéd tó {position_s, plural, one {# séçóñd} other {# séçóñds}} ~~~]", "ar-XB" to "[Playback position changed to {position_s, plural, one {# second} other {# seconds}}]"),
+    "control.ad_learn_more" to mapOf("en" to "Learn more", "ru" to "Подробнее", "en-XA" to "[Léárñ móré ~~~]", "ar-XB" to "[Learn more]"),
     "control.fullscreen" to mapOf("en" to "Full screen", "ru" to "На весь экран", "en-XA" to "[Fúll sçrééñ ~~~]", "ar-XB" to "[Full screen]"),
     "control.go_live" to mapOf("en" to "Go to live", "ru" to "Перейти в эфир", "en-XA" to "[Gó tó lívé ~~~]", "ar-XB" to "[Go to live]"),
     "control.live" to mapOf("en" to "LIVE", "ru" to "В ЭФИРЕ", "en-XA" to "[LÍVÉ ~~~]", "ar-XB" to "[LIVE]"),

@@ -165,6 +165,7 @@ typedef int32_t lux_status;
 #define LUX_UI_EFFECT_MENU_CHOICE 3
 #define LUX_UI_EFFECT_SKIP_AD 4
 #define LUX_UI_EFFECT_SET_CAPTION_MIRRORING 5
+#define LUX_UI_EFFECT_AD_CLICK_THROUGH 6
 
 #define LUX_UI_INTENT_TOGGLE_PLAY 0
 #define LUX_UI_INTENT_PLAY 1
@@ -209,6 +210,7 @@ typedef int32_t lux_status;
 #define LUX_UI_INTENT_APP_FOREGROUNDED 40
 #define LUX_UI_INTENT_TOGGLE_CAPTIONS 41
 #define LUX_UI_INTENT_SEEK_TO_LIVE 42
+#define LUX_UI_INTENT_AD_CLICK_THROUGH 43
 
 typedef struct lux_event {
   uint32_t struct_size;

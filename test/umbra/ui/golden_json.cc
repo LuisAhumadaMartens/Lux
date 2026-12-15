@@ -107,6 +107,10 @@ void WriteEffect(JsonWriter& out, const SequencedEffect& sequenced) {
                    out.String("set_caption_mirroring");
                    out.Key("enabled");
                    out.Bool(mirroring.enabled);
+                 },
+                 [&out](const AdClickThroughRequested&) {
+                   out.Key("effect");
+                   out.String("ad_click_through");
                  }},
       sequenced.effect);
   out.End('}');

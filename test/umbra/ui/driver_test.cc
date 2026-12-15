@@ -830,13 +830,18 @@ TEST_F(UiDriverTest, ForeignInputsReachTheMachineUnchanged) {
                                                .provider_owns_skip = false,
                                                .countdown_seconds = 5,
                                                .pod_index = 1,
-                                               .pod_size = 2}});
+                                               .pod_size = 2,
+                                               .click_through = true}});
   EXPECT_TRUE(driver_->TakeSnapshot()->modes.ad_active);
   driver_->Dispatch(EngineEvent{AdSkipAvailable{}});
   driver_->Dispatch(Intent{SkipAd{}});
-  const std::vector<Effect> effects = DrainHostEffects();
+  std::vector<Effect> effects = DrainHostEffects();
   ASSERT_FALSE(effects.empty());
   EXPECT_TRUE(std::holds_alternative<SkipAdRequested>(effects.back()));
+  driver_->Dispatch(Intent{OpenAdClickThrough{}});
+  effects = DrainHostEffects();
+  ASSERT_EQ(effects.size(), 1U);
+  EXPECT_TRUE(std::holds_alternative<AdClickThroughRequested>(effects.back()));
 }
 
 TEST(HostEffectTest, SplitsEffectsBetweenThePlayerAndTheHost) {
@@ -853,6 +858,7 @@ TEST(HostEffectTest, SplitsEffectsBetweenThePlayerAndTheHost) {
   EXPECT_TRUE(IsHostEffect(MenuChoice{}));
   EXPECT_TRUE(IsHostEffect(SkipAdRequested{}));
   EXPECT_TRUE(IsHostEffect(SetCaptionMirroring{}));
+  EXPECT_TRUE(IsHostEffect(AdClickThroughRequested{}));
 }
 
 }

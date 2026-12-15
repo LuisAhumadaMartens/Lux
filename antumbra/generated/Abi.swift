@@ -201,6 +201,7 @@ public enum LuxUiEffect: UInt32 {
   case menuChoice = 3
   case skipAd = 4
   case setCaptionMirroring = 5
+  case adClickThrough = 6
 }
 
 public enum LuxUiIntent: UInt32 {
@@ -247,6 +248,7 @@ public enum LuxUiIntent: UInt32 {
   case appForegrounded = 40
   case toggleCaptions = 41
   case seekToLive = 42
+  case adClickThrough = 43
 }
 
 public enum LuxEvent {

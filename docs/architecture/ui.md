@@ -31,7 +31,7 @@ are described in [UI projection](ui-projection.md)
   values. `UiMachine` reads the injected `TickClock`, sequences the effects and publishes the snapshot.
 - Effects are values: `PlayerPlay`, `PlayerPause`, `PlayerSeek{position, precise}`, `PlayerSetVolume`,
   `PlayerSetMuted`, `PlayerToggleCaptions`, `PlayerSeekToLive`, `RequestPresentation`, `StartTimer`, `BackToApp`, `CustomAction`, `MenuChoice`,
-  `SkipAdRequested` and `SetCaptionMirroring{enabled}`. A thin driver applies them to the player (ADR-0023) and to the embedder's runner.
+  `SkipAdRequested`, `SetCaptionMirroring{enabled}` and `AdClickThroughRequested`. A thin driver applies them to the player (ADR-0023) and to the embedder's runner.
 - The machine reads no system clock and uses no randomness.
 
 ## Regions
@@ -43,7 +43,7 @@ Each region is a `std::variant`, so it is never in two states at once and a stat
 | Playback | `Idle`, `Loading{spinner}`, `Playing`, `Paused`, `Buffering{spinner}`, `Ended`, `Error{code}` |
 | Chrome | `Shown`, `AutoHiding{deadline}`, `Pinned{menu, pointer, scrub}`, `Hidden` |
 | Menu | `Closed`, `Open{path, highlighted}` |
-| Ad | `Content`, `Break{owner, skip}` |
+| Ad | `Content`, `Break{owner, skip, click_through}` |
 | Presentation | `Inline`, `Fullscreen`, `PictureInPicture{restore, captions_mirrored, menu, focus}` |
 | PiP request | `None`, `Held{automatic}` |
 | Scrub | `Idle`, `Scrubbing{fraction}` |
@@ -263,6 +263,21 @@ zero duration. A new source clears them. The web component and the desktop rende
 track, as a point or a range, in a muted colour once played, and draw nothing for `primary` breaks, which the HLS
 specification shows as part of the content. Seeks during a break stay disabled by the ad mode, and the AdManager
 applies `ads.seek.play_skipped_breaks` and the `X-RESTRICT` rules to the seeks that reach it.
+
+## Learn more
+
+`ad_learn_more` is the built-in control that opens the advertiser's page during an ad break
+([ADR-0065](../adr/0065-draw-learn-more-in-the-ad-band-and-keep-the-click-through-url-with-the-provider.md)). It sits
+in the leading slot after the live badge and is visible only while the break's input owner is the UI and
+`AdBreakStarted{click_through}` said the current ad has a click-through. Activating it, or dispatching
+`OpenAdClickThrough` while it is enabled, emits `AdClickThroughRequested`. The effect carries no URL: the machine
+never sees one. `umbra::ads_ui::AdUiBridge` turns the effect into `ProviderLifecycle::ClickAd()`, and opens the page
+the provider's click event names once that URL has passed the click-through check.
+
+`AdBreakStarted` is sent again for each ad of a pod, so the control follows the ad that is playing. It has no
+keyboard shortcut: Tab and Enter, or focus navigation on a remote, reach it under every value of
+`ads.ui.keyboard_shortcuts_during_ads`, and Escape never activates it. The desktop renderer draws it as an icon with
+its label, like the live badge, and the web component gives it the part `ad-learn-more-button`.
 
 ## Input
 

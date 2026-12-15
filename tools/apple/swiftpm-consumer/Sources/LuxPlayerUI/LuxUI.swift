@@ -160,6 +160,7 @@ public struct LuxUIIntent: Sendable, Equatable {
     public static let appForegrounded = LuxUIIntent(LUX_UI_INTENT_APP_FOREGROUNDED)
     public static let toggleCaptions = LuxUIIntent(LUX_UI_INTENT_TOGGLE_CAPTIONS)
     public static let seekToLive = LuxUIIntent(LUX_UI_INTENT_SEEK_TO_LIVE)
+    public static let adClickThrough = LuxUIIntent(LUX_UI_INTENT_AD_CLICK_THROUGH)
 }
 
 public enum LuxUIEffect: Sendable, Equatable {
@@ -169,6 +170,7 @@ public enum LuxUIEffect: Sendable, Equatable {
     case menuChoice(itemID: String)
     case skipAd
     case setCaptionMirroring(enabled: Bool)
+    case adClickThrough
 }
 
 public struct LuxUIFrame: Sendable, Equatable {
@@ -333,6 +335,7 @@ public final class LuxUI {
         case LUX_UI_EFFECT_MENU_CHOICE: return .menuChoice(itemID: text)
         case LUX_UI_EFFECT_SKIP_AD: return .skipAd
         case LUX_UI_EFFECT_SET_CAPTION_MIRRORING: return .setCaptionMirroring(enabled: native.enabled != 0)
+        case LUX_UI_EFFECT_AD_CLICK_THROUGH: return .adClickThrough
         default: return nil
         }
     }

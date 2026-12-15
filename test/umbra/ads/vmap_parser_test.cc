@@ -174,6 +174,49 @@ TEST(VmapParserTest, ParsesInlineVastAndUsesSingleVastAsPreroll) {
   ASSERT_EQ(fallback->breaks[0].pod.ads.size(), 1U);
 }
 
+TEST(VmapParserTest, CarriesOnlyOpenableClickThroughsIntoTheSchedule) {
+  constexpr std::string_view vast = R"xml(
+<VAST version="4.2"><Ad id="ad"><InLine><Creatives>
+<Creative><Linear><Duration>00:00:10</Duration><VideoClicks>
+<ClickThrough><![CDATA[https://advertiser.example/landing?a=1&b=2]]></ClickThrough>
+<ClickTracking>https://track.example/click</ClickTracking></VideoClicks><MediaFiles/></Linear></Creative>
+<Creative><Linear><Duration>00:00:10</Duration><VideoClicks>
+<ClickTracking>https://track.example/click</ClickTracking></VideoClicks><MediaFiles/></Linear></Creative>
+<Creative><Linear><Duration>00:00:10</Duration><VideoClicks>
+<ClickThrough>javascript:alert(1)</ClickThrough></VideoClicks><MediaFiles/></Linear></Creative>
+<Creative><Linear><Duration>00:00:10</Duration><VideoClicks>
+<ClickThrough>file:///Applications/Calculator.app</ClickThrough></VideoClicks><MediaFiles/></Linear></Creative>
+<Creative><Linear><Duration>00:00:10</Duration><MediaFiles/></Linear></Creative>
+</Creatives></InLine></Ad></VAST>)xml";
+  auto result = ParseAdSchedule(vast, penumbra::TimeDelta::FromSeconds(60));
+  ASSERT_TRUE(result.ok()) << result.status();
+  const auto& ads = result->breaks.at(0).pod.ads;
+  ASSERT_EQ(ads.size(), 5U);
+  EXPECT_EQ(ads[0].click_through_url,
+            "https://advertiser.example/landing?a=1&b=2");
+  EXPECT_EQ(ads[1].click_through_url, "");
+  EXPECT_EQ(ads[2].click_through_url, "");
+  EXPECT_EQ(ads[3].click_through_url, "");
+  EXPECT_EQ(ads[4].click_through_url, "");
+}
+
+TEST(VmapParserTest, CarriesClickThroughsFromInlineVastInsideVmap) {
+  constexpr std::string_view xml = R"xml(
+<vmap:VMAP xmlns:vmap="http://www.iab.net/videosuite/vmap" version="1.0">
+<vmap:AdBreak timeOffset="start" breakType="linear" breakId="pre"><vmap:AdSource>
+<vmap:VASTAdData><VAST version="4.2"><Ad id="ad"><InLine><Creatives>
+<Creative><Linear><Duration>00:00:10</Duration><VideoClicks>
+<ClickThrough>https://advertiser.example/</ClickThrough></VideoClicks><MediaFiles/></Linear></Creative>
+</Creatives></InLine></Ad></VAST></vmap:VASTAdData></vmap:AdSource></vmap:AdBreak>
+</vmap:VMAP>)xml";
+  auto result = ParseVmap(xml, penumbra::TimeDelta::FromSeconds(60));
+  ASSERT_TRUE(result.ok()) << result.status();
+  ASSERT_EQ(result->breaks.size(), 1U);
+  ASSERT_EQ(result->breaks[0].pod.ads.size(), 1U);
+  EXPECT_EQ(result->breaks[0].pod.ads[0].click_through_url,
+            "https://advertiser.example/");
+}
+
 TEST(VmapParserTest, ResolvesLinearDurationAndSkipOffsets) {
   constexpr std::string_view vast = R"xml(
 <VAST version="4.2"><Ad id="ad"><InLine><Creatives>

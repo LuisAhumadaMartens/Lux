@@ -1,0 +1,298 @@
+{
+  "effects": [
+    {
+      "sequence": 1,
+      "effect": "start_timer",
+      "kind": "spinner",
+      "generation": 1,
+      "delay_us": 500000
+    },
+    {
+      "sequence": 2,
+      "effect": "player_play"
+    },
+    {
+      "sequence": 3,
+      "effect": "start_timer",
+      "kind": "auto_hide",
+      "generation": 2,
+      "delay_us": 3000000
+    },
+    {
+      "sequence": 4,
+      "effect": "start_timer",
+      "kind": "value_text",
+      "generation": 3,
+      "delay_us": 5000000
+    },
+    {
+      "sequence": 5,
+      "effect": "ad_click_through"
+    }
+  ],
+  "view_model": {
+    "controls": {
+      "version": 6,
+      "items": [
+        {
+          "control_id": 2,
+          "name": "seek_bar",
+          "kind": "slider",
+          "role": "slider",
+          "slot": "progress",
+          "visible": false,
+          "enabled": false,
+          "focusable": false,
+          "pressed": null,
+          "expanded": null,
+          "label_key": "control.seek",
+          "icon_token": "icon.seek",
+          "value_min": 0,
+          "value_max": 1,
+          "value_now": 0,
+          "value_text": {
+            "key": "value.time_of_total",
+            "args": {
+              "elapsed_s": 0,
+              "total_s": 600
+            }
+          }
+        },
+        {
+          "control_id": 1,
+          "name": "play_pause",
+          "kind": "button",
+          "role": "button",
+          "slot": "leading",
+          "visible": true,
+          "enabled": true,
+          "focusable": true,
+          "pressed": null,
+          "expanded": null,
+          "label_key": "control.pause",
+          "icon_token": "icon.pause"
+        },
+        {
+          "control_id": 3,
+          "name": "mute",
+          "kind": "toggle_button",
+          "role": "button",
+          "slot": "leading",
+          "visible": true,
+          "enabled": true,
+          "focusable": true,
+          "pressed": false,
+          "expanded": null,
+          "label_key": "control.mute",
+          "icon_token": "icon.volume_on"
+        },
+        {
+          "control_id": 4,
+          "name": "volume",
+          "kind": "slider",
+          "role": "slider",
+          "slot": "leading",
+          "visible": true,
+          "enabled": true,
+          "focusable": true,
+          "pressed": null,
+          "expanded": null,
+          "label_key": "control.volume",
+          "icon_token": "icon.volume",
+          "value_min": 0,
+          "value_max": 1,
+          "value_now": 1,
+          "value_text": {
+            "key": "value.percent",
+            "args": {
+              "percent": 100
+            }
+          }
+        },
+        {
+          "control_id": 8,
+          "name": "live",
+          "kind": "button",
+          "role": "button",
+          "slot": "leading",
+          "visible": false,
+          "enabled": false,
+          "focusable": false,
+          "pressed": null,
+          "expanded": null,
+          "label_key": "control.go_live",
+          "icon_token": "icon.dot"
+        },
+        {
+          "control_id": 9,
+          "name": "ad_learn_more",
+          "kind": "button",
+          "role": "button",
+          "slot": "leading",
+          "visible": true,
+          "enabled": true,
+          "focusable": true,
+          "pressed": null,
+          "expanded": null,
+          "label_key": "control.ad_learn_more",
+          "icon_token": "icon.open_external"
+        },
+        {
+          "control_id": 5,
+          "name": "settings",
+          "kind": "menu_button",
+          "role": "button",
+          "slot": "trailing",
+          "visible": false,
+          "enabled": true,
+          "focusable": false,
+          "pressed": null,
+          "expanded": false,
+          "label_key": "control.settings",
+          "icon_token": "icon.settings"
+        },
+        {
+          "control_id": 6,
+          "name": "fullscreen",
+          "kind": "toggle_button",
+          "role": "button",
+          "slot": "trailing",
+          "visible": true,
+          "enabled": true,
+          "focusable": true,
+          "pressed": false,
+          "expanded": null,
+          "label_key": "control.fullscreen",
+          "icon_token": "icon.fullscreen_enter"
+        },
+        {
+          "control_id": 7,
+          "name": "skip_ad",
+          "kind": "button",
+          "role": "button",
+          "slot": "trailing",
+          "visible": true,
+          "enabled": false,
+          "focusable": false,
+          "pressed": null,
+          "expanded": null,
+          "label_key": "control.skip_ad",
+          "icon_token": "icon.skip_ad"
+        }
+      ]
+    },
+    "menu": {
+      "version": 0,
+      "open": false,
+      "path": [],
+      "highlighted": 0,
+      "root": null
+    },
+    "seek_bar": {
+      "version": 2,
+      "playhead": {
+        "position_us": 0,
+        "rate": 1,
+        "anchor_us": 0
+      },
+      "duration_us": 600000000,
+      "duration_known": true,
+      "live": false,
+      "at_live_edge": false,
+      "window_us": [
+        0,
+        600000000
+      ],
+      "buffered_us": [],
+      "ad_markers": [],
+      "scrub": null
+    },
+    "focus": {
+      "version": 4,
+      "target": null,
+      "restore": "play_pause",
+      "edges": [
+        {
+          "id": "play_pause",
+          "up": null,
+          "down": null,
+          "left": null,
+          "right": "mute"
+        },
+        {
+          "id": "mute",
+          "up": null,
+          "down": null,
+          "left": "play_pause",
+          "right": "volume"
+        },
+        {
+          "id": "volume",
+          "up": null,
+          "down": null,
+          "left": "mute",
+          "right": "ad_learn_more"
+        },
+        {
+          "id": "ad_learn_more",
+          "up": null,
+          "down": null,
+          "left": "volume",
+          "right": "fullscreen"
+        },
+        {
+          "id": "fullscreen",
+          "up": null,
+          "down": null,
+          "left": "ad_learn_more",
+          "right": null
+        }
+      ]
+    },
+    "announcements": {
+      "version": 2,
+      "queue": [
+        {
+          "sequence": 1,
+          "key": "announce.play",
+          "args": {},
+          "politeness": "polite"
+        },
+        {
+          "sequence": 2,
+          "key": "announce.ad_started",
+          "args": {},
+          "politeness": "polite"
+        }
+      ]
+    },
+    "modes": {
+      "version": 6,
+      "phase": "playing",
+      "spinner": false,
+      "error": null,
+      "chrome_visible": true,
+      "ad": {
+        "active": true,
+        "owner": "ui",
+        "skip": "waiting",
+        "phase": "playing",
+        "provider_owns_skip": false,
+        "show_countdown": true,
+        "show_pod_position": true,
+        "countdown_seconds": 5,
+        "pod_index": 1,
+        "pod_size": 2
+      },
+      "presentation": "inline",
+      "pip": {
+        "suspended": false,
+        "held": false,
+        "restore": "inline",
+        "captions_mirrored": false
+      },
+      "layout": "desktop",
+      "rtl": false
+    }
+  }
+}

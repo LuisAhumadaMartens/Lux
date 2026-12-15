@@ -135,6 +135,20 @@
           "icon_token": "icon.dot"
         },
         {
+          "control_id": 9,
+          "name": "ad_learn_more",
+          "kind": "button",
+          "role": "button",
+          "slot": "leading",
+          "visible": false,
+          "enabled": false,
+          "focusable": false,
+          "pressed": null,
+          "expanded": null,
+          "label_key": "control.ad_learn_more",
+          "icon_token": "icon.open_external"
+        },
+        {
           "control_id": 5,
           "name": "settings",
           "kind": "menu_button",

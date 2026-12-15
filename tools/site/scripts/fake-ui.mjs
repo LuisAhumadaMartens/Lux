@@ -48,6 +48,10 @@ export function controlsSection(overrides = {}) {
         control_id: 7, name: "skip_ad", kind: "button", role: "button", slot: "trailing", visible: false, enabled: false,
         focusable: false, label_key: "control.skip_ad", icon_token: "icon.skip_ad",
       }),
+      item({
+        control_id: 9, name: "ad_learn_more", kind: "button", role: "button", slot: "leading", visible: false, enabled: false,
+        focusable: false, label_key: "control.ad_learn_more", icon_token: "icon.open_external",
+      }),
     ],
   };
 }

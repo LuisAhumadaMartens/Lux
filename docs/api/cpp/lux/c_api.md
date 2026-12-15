@@ -834,6 +834,10 @@ Asks the host to have the ad provider skip the ad.
 \def LUX_UI_EFFECT_SET_CAPTION_MIRRORING
 Asks the host to mirror captions to native text tracks when `lux_ui_effect::enabled` is 1, or to stop when it is 0.
 
+\def LUX_UI_EFFECT_AD_CLICK_THROUGH
+Asks the host to have the ad provider register a click on the ad. The effect carries no URL: the provider's click
+event names the page to open.
+
 \def LUX_UI_INTENT_TOGGLE_PLAY
 Asks to play when paused, or to pause when playing. It uses no operand.
 
@@ -977,6 +981,10 @@ nothing when the player has no such track. It uses no operand.
 \def LUX_UI_INTENT_SEEK_TO_LIVE
 Asks the player to seek to the live edge of a live presentation. The `live` control sends it when it is visible and
 enabled. It uses no operand.
+
+\def LUX_UI_INTENT_AD_CLICK_THROUGH
+Asks to open the advertiser's page for the ad; the UI emits `LUX_UI_EFFECT_AD_CLICK_THROUGH` when its
+`ad_learn_more` control is enabled. It uses no operand.
 
 \fn uint32_t lux_c_api_version(void)
 Returns the ABI version implemented by the library.

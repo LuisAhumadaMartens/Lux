@@ -18,3 +18,4 @@
     {.token = "icon.pip", .icon = IconId::kPip},
     {.token = "icon.captions", .icon = IconId::kCaptions},
     {.token = "icon.spinner", .icon = IconId::kSpinner},
+    {.token = "icon.open_external", .icon = IconId::kOpenExternal},

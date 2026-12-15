@@ -14,7 +14,7 @@ struct Message {
   std::string_view pseudo_mirrored;
 };
 
-inline constexpr std::array<Message, 34> kMessages{{
+inline constexpr std::array<Message, 35> kMessages{{
     {.key = "ad.countdown",
      .english = "{seconds, plural, one {Skip in # second} other {Skip in # seconds}}",
      .russian = "{seconds, plural, one {\u041f\u0440\u043e\u043f\u0443\u0441\u0442\u0438\u0442\u044c \u0447\u0435\u0440\u0435\u0437 # \u0441\u0435\u043a\u0443\u043d\u0434\u0443} few {\u041f\u0440\u043e\u043f\u0443\u0441\u0442\u0438\u0442\u044c \u0447\u0435\u0440\u0435\u0437 # \u0441\u0435\u043a\u0443\u043d\u0434\u044b} many {\u041f\u0440\u043e\u043f\u0443\u0441\u0442\u0438\u0442\u044c \u0447\u0435\u0440\u0435\u0437 # \u0441\u0435\u043a\u0443\u043d\u0434} other {\u041f\u0440\u043e\u043f\u0443\u0441\u0442\u0438\u0442\u044c \u0447\u0435\u0440\u0435\u0437 # \u0441\u0435\u043a\u0443\u043d\u0434\u044b}}",
@@ -60,6 +60,11 @@ inline constexpr std::array<Message, 34> kMessages{{
      .russian = "\u041f\u043e\u0437\u0438\u0446\u0438\u044f \u0432\u043e\u0441\u043f\u0440\u043e\u0438\u0437\u0432\u0435\u0434\u0435\u043d\u0438\u044f \u0438\u0437\u043c\u0435\u043d\u0435\u043d\u0430 \u043d\u0430 {position_s, plural, one {# \u0441\u0435\u043a\u0443\u043d\u0434\u0443} few {# \u0441\u0435\u043a\u0443\u043d\u0434\u044b} many {# \u0441\u0435\u043a\u0443\u043d\u0434} other {# \u0441\u0435\u043a\u0443\u043d\u0434\u044b}}",
      .pseudo_accented = "[Pl\u00e1\u00fdb\u00e1\u00e7k p\u00f3s\u00edt\u00ed\u00f3\u00f1 \u00e7h\u00e1\u00f1g\u00e9d t\u00f3 {position_s, plural, one {# s\u00e9\u00e7\u00f3\u00f1d} other {# s\u00e9\u00e7\u00f3\u00f1ds}} ~~~]",
      .pseudo_mirrored = "[Playback position changed to {position_s, plural, one {# second} other {# seconds}}]"},
+    {.key = "control.ad_learn_more",
+     .english = "Learn more",
+     .russian = "\u041f\u043e\u0434\u0440\u043e\u0431\u043d\u0435\u0435",
+     .pseudo_accented = "[L\u00e9\u00e1r\u00f1 m\u00f3r\u00e9 ~~~]",
+     .pseudo_mirrored = "[Learn more]"},
     {.key = "control.fullscreen",
      .english = "Full screen",
      .russian = "\u041d\u0430 \u0432\u0435\u0441\u044c \u044d\u043a\u0440\u0430\u043d",

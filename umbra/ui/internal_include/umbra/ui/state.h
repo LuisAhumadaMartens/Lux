@@ -90,6 +90,7 @@ struct Break {
   std::int64_t countdown_seconds = 0;
   std::uint32_t pod_index = 0;
   std::uint32_t pod_size = 0;
+  bool click_through = false;
 };
 }
 

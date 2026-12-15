@@ -130,8 +130,8 @@ class IconGoldenTest(unittest.TestCase):
                     self.assertEqual(value > 128, any(inside(shape, x, y) for shape in shapes), (icon['name'], col, row))
 
     def test_golden_sheet_and_atlas(self):
-        self.assertEqual(hashlib.sha256((ROOT / generate.WEB / 'sheet.svg').read_bytes()).hexdigest(), '323f17ed249dfa04537c4f4118d258a3be0ceb148b259414be2fcd367be0b14d')
-        self.assertEqual(hashlib.sha256((ROOT / generate.DESKTOP / 'icon_atlas.bin').read_bytes()).hexdigest(), '7451b95696ae6b49d94637ceae91ca1dbb9111ac54028d05d5328e3d8ce64884')
+        self.assertEqual(hashlib.sha256((ROOT / generate.WEB / 'sheet.svg').read_bytes()).hexdigest(), '2c6a1dcbf470fd141b368ad7798827732a15c7a568e4d7e65fb02b78a3cb5b5d')
+        self.assertEqual(hashlib.sha256((ROOT / generate.DESKTOP / 'icon_atlas.bin').read_bytes()).hexdigest(), '77d97a75337765dce3a79525da96ef3c2cf10cf29205a2499d8d8de663fa9336')
 
     def test_visual_sheet(self):
         image = (ROOT / 'tools/icons/golden/icon_sheet.png').read_bytes()

@@ -101,7 +101,7 @@ loading until its `playing` event arrives.
 | `PlayerToggleCaptions` | The driver hides the showing caption track, or shows the one shown last, or the first; then the menu is rebuilt |
 | `StartTimer{kind, generation, delay}` | Posted as a delayed task that dispatches `TimerFired{kind, generation}` |
 | `MenuChoice` with `audio:<id>`, `quality:track:<id>`, `quality:auto`, `captions:track:<id>`, `captions:off` or `speed:<rate>` | Called on the `UiPlayer`, then the menu is rebuilt |
-| Any other `MenuChoice`, `RequestPresentation`, `BackToApp`, `CustomAction`, `SkipAdRequested`, `SetCaptionMirroring` | Appended to the host-effect queue |
+| Any other `MenuChoice`, `RequestPresentation`, `BackToApp`, `CustomAction`, `SkipAdRequested`, `SetCaptionMirroring`, `AdClickThroughRequested` | Appended to the host-effect queue |
 
 The menu lists, in order, `audio` and `quality` when there is more than one choice, `captions` when the player has a
 subtitle or caption track (`captions:off`, then one `captions:track:<id>` per track; the chosen track is selected,
@@ -242,7 +242,7 @@ value that is not finite or an unknown kind returns `LUX_STATUS_INVALID_ARGUMENT
 | `OPEN_MENU`, `MENU_BACK`, `MENU_ACTIVATE` | — | — |
 | `MENU_PICK` | Index in the open menu level, 0 or more | — |
 | `SKIP_AD` | — | — |
-| `ENTER_PIP`, `EXIT_PIP`, `TOGGLE_PIP`, `CANCEL_PIP`, `APP_BACKGROUNDED`, `APP_FOREGROUNDED`, `TOGGLE_CAPTIONS`, `SEEK_TO_LIVE` | — | — |
+| `ENTER_PIP`, `EXIT_PIP`, `TOGGLE_PIP`, `CANCEL_PIP`, `APP_BACKGROUNDED`, `APP_FOREGROUNDED`, `TOGGLE_CAPTIONS`, `SEEK_TO_LIVE`, `AD_CLICK_THROUGH` | — | — |
 
 The kinds are numbered in the order of the `Intent` variant, and a static assertion ties the last one to the
 variant's size. The machine clamps fractions and volumes and ignores an intent its state does not allow, so a
@@ -266,7 +266,7 @@ the controls section reports every custom control as hidden, whatever its own vi
 with the visibility it was last given when the break ends.
 
 Both calls return `LUX_STATUS_INVALID_ARGUMENT` and change nothing for an empty name, a name already registered, the
-name of a built-in control (`seek_bar`, `play_pause`, `mute`, `volume`, `settings`, `fullscreen` or `skip_ad`), an
+name of a built-in control (`seek_bar`, `play_pause`, `mute`, `volume`, `live`, `settings`, `fullscreen`, `skip_ad` or `ad_learn_more`), an
 unknown slot, a registration after 64 controls, an update of a name that was never registered, or a field outside
 its range. The machine itself ignores such changes silently, so the projection checks them and reports them. A
 refused registration leaves `control_id` as it was.
@@ -320,6 +320,7 @@ the difference. On the web both are `performance.now()` underneath, and the diff
 | `MENU_CHOICE` | text: the item identifier | Handle a menu item the driver does not own |
 | `SKIP_AD` | — | Ask the ad provider to skip |
 | `SET_CAPTION_MIRRORING` | `enabled` | Mirror captions to native text tracks, or stop |
+| `AD_CLICK_THROUGH` | — | Ask the ad provider to register a click on the ad; the provider's click event names the page to open ([ADR-0065](../adr/0065-draw-learn-more-in-the-ad-band-and-keep-the-click-through-url-with-the-provider.md)) |
 
 When `available` is 0 there is no effect and the text size is 0. An effect without text needs no buffer. When an
 effect has text and the buffer is too small, the call sets `available` to 1, writes the needed size, returns
@@ -346,7 +347,7 @@ whitespace.
 | Member | Value |
 | --- | --- |
 | `control_id` | Number to pass in `ACTIVATE`, `FOCUS_CONTROL` and `ACTIVATE_CUSTOM`. Built-in controls use 1 to 7; custom controls start at 64. |
-| `name` | Stable name, such as `play_pause`, `seek_bar`, `mute`, `volume`, `settings`, `fullscreen`, `skip_ad`, or the name a custom control was registered with. The focus section refers to controls by name. |
+| `name` | Stable name, such as `play_pause`, `seek_bar`, `mute`, `volume`, `settings`, `fullscreen`, `skip_ad`, `ad_learn_more`, or the name a custom control was registered with. The focus section refers to controls by name. |
 | `kind` | `button`, `toggle_button`, `slider`, `menu_button` or `custom` |
 | `role` | `button`, `slider`, `menu`, `menuitem`, `menuitemradio` or `menuitemcheckbox` |
 | `slot` | `progress`, `leading` or `trailing` |

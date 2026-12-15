@@ -53,6 +53,12 @@ export const uiStrings = {
     "en-XA": "[Pláýbáçk pósítíóñ çháñgéd tó {position_s, plural, one {# séçóñd} other {# séçóñds}} ~~~]",
     "ru": "Позиция воспроизведения изменена на {position_s, plural, one {# секунду} few {# секунды} many {# секунд} other {# секунды}}"
   },
+  "control.ad_learn_more": {
+    "ar-XB": "[Learn more]",
+    "en": "Learn more",
+    "en-XA": "[Léárñ móré ~~~]",
+    "ru": "Подробнее"
+  },
   "control.fullscreen": {
     "ar-XB": "[Full screen]",
     "en": "Full screen",

@@ -142,6 +142,9 @@ The elapsed time at which skipping becomes available, or unknown when unavailabl
 \var umbra::ads::AdProviderEvent::provider_code
 The provider-specific error code, when supplied.
 
+\var umbra::ads::AdProviderEvent::click_through_url
+The advertiser's page for the active creative, or empty when it has none. A click event names the page to open.
+
 \typedef umbra::ads::AdProviderEventCallback
 Receives one normalised ad event.
 
@@ -205,6 +208,10 @@ Resumes the active creative.
 \fn virtual ProviderResult umbra::ads::ProviderLifecycle::SkipAd()
 Skips the active creative when allowed.
 
+\fn virtual ProviderResult umbra::ads::ProviderLifecycle::ClickAd()
+Registers a click on the active creative for a provider whose UI Lux draws, which then emits a click event. The
+default refuses with `click_unsupported`, for providers that draw their own UI and handle their own clicks.
+
 \fn virtual ProviderResult umbra::ads::ProviderLifecycle::Resize(AdSize size)
 Updates the provider viewport size.
 
@@ -249,6 +256,10 @@ Resumes the active creative.
 
 \fn ProviderResult umbra::ads::BuiltInAdProvider::SkipAd()
 Emits `adskip` only when the active creative is currently skippable; otherwise returns an error.
+
+\fn ProviderResult umbra::ads::BuiltInAdProvider::ClickAd()
+Emits a click event for the active creative when it has a click-through that may be opened. Refuses with
+`no_active_ad`, `no_click_through` or `destroyed`.
 
 \fn ProviderResult umbra::ads::BuiltInAdProvider::Resize(AdSize size)
 Validates a non-negative viewport size.

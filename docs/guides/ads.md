@@ -132,8 +132,10 @@ create the provider. [Troubleshooting](troubleshooting.md) shows how to record a
 - The player driving the ad manager, and the `contentTime` and current-break extensions
   ([#248](https://github.com/LuisAhumadaMartens/lux/issues/248) and
   [#374](https://github.com/LuisAhumadaMartens/lux/issues/374)).
-- The built-in desktop provider with linear ad playback and a skip control
-  ([#169](https://github.com/LuisAhumadaMartens/lux/issues/169)).
+- The built-in desktop provider with linear ad playback, a skip control and Learn more
+  ([#169](https://github.com/LuisAhumadaMartens/lux/issues/169)). The controls and the click-through path are in
+  place ([ADR-0065](../adr/0065-draw-learn-more-in-the-ad-band-and-keep-the-click-through-url-with-the-provider.md));
+  the player does not yet drive them.
 - The layering and input-ownership contract on every platform
   ([#177](https://github.com/LuisAhumadaMartens/lux/issues/177)).
 - Interstitial playback, `X-SNAP` and DASH SGAI ([#256](https://github.com/LuisAhumadaMartens/lux/issues/256) and
