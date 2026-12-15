@@ -8,7 +8,8 @@ break
 text --- size 5.333333 "こんにちは"
 paragraph "top" h rtl
 align start
-origin 10.000000 10.000000
+origin 10.000000 15.000000
+block center
 inline-size 55.000000
 text --- size 5.333333 "نشاط التدويل، W3C"
 at 1.000000

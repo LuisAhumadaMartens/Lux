@@ -915,6 +915,7 @@ struct RunStyle {
   std::optional<std::array<Length, 2>> extent;
   std::optional<std::string_view> writing_mode;
   std::optional<std::string_view> text_align;
+  std::optional<std::string_view> display_align;
 };
 
 void MergeStyle(const RunStyle& source, RunStyle* target) {
@@ -962,6 +963,9 @@ void MergeStyle(const RunStyle& source, RunStyle* target) {
   }
   if (source.text_align.has_value()) {
     target->text_align = source.text_align;
+  }
+  if (source.display_align.has_value()) {
+    target->display_align = source.display_align;
   }
 }
 
@@ -1201,6 +1205,19 @@ std::optional<std::string_view> ParseTextAlign(std::string_view value) {
   return std::nullopt;
 }
 
+std::optional<std::string_view> ParseDisplayAlign(std::string_view value) {
+  if (value == "before") {
+    return "before";
+  }
+  if (value == "center") {
+    return "center";
+  }
+  if (value == "after") {
+    return "after";
+  }
+  return std::nullopt;
+}
+
 std::optional<bool> Keyword(std::string_view value, std::string_view on,
                             std::string_view off) {
   if (value == on) {
@@ -1233,7 +1250,15 @@ void ApplyBackgroundAttribute(const Node& node, RunStyle* style) {
   }
 }
 
+void ApplyDisplayAlignAttribute(const Node& node, RunStyle* style) {
+  if (const auto align = ParseDisplayAlign(Attribute(node, "displayAlign"));
+      align.has_value()) {
+    style->display_align = align;
+  }
+}
+
 void ApplyInlineStyle(const Node& node, RunStyle* style) {
+  ApplyDisplayAlignAttribute(node, style);
   if (const auto origin = node.attributes.find("origin");
       origin != node.attributes.end()) {
     style->origin = origin->second;
@@ -1751,6 +1776,29 @@ void ApplyCueOrigin(const StyleResolver& styles,
   cue->snap_to_lines = false;
 }
 
+void ApplyDisplayAlign(const StyleResolver& styles,
+                       const std::optional<std::string_view>& origin,
+                       const std::optional<std::string_view>& display_align,
+                       double block_extent, player::TextCue* cue) {
+  if (cue->vertical || !display_align.has_value() ||
+      *display_align == "before") {
+    return;
+  }
+  std::array<double, 2> start{0.0, 0.0};
+  if (origin.has_value()) {
+    if (const auto parsed = styles.ResolveOrigin(*origin); parsed.has_value()) {
+      start = *parsed;
+    }
+  }
+  const bool after = *display_align == "after";
+  const double share = after ? 1.0 : 0.5;
+  cue->position = start[0];
+  cue->line = std::min(start[1] + (block_extent * share), 100.0);
+  cue->position_alignment = "line-left";
+  cue->line_alignment = after ? "end" : "center";
+  cue->snap_to_lines = false;
+}
+
 bool CarriesContent(const TextFragment& fragment) {
   if (fragment.line_break) {
     return false;
@@ -1921,6 +1969,7 @@ player::TextCue MakeCue(const std::string& region, const RunStyle& layout,
                         const std::array<double, 2>& extent,
                         bool region_writes_right_to_left,
                         const std::optional<std::string_view>& origin,
+                        const std::optional<std::string_view>& display_align,
                         const StyleResolver& styles) {
   player::TextCue cue;
   cue.region = region;
@@ -1934,6 +1983,7 @@ player::TextCue MakeCue(const std::string& region, const RunStyle& layout,
   cue.alignment = layout.text_align.value_or("start");
   cue.position_alignment = "center";
   ApplyCueOrigin(styles, origin, &cue);
+  ApplyDisplayAlign(styles, origin, display_align, extent[1], &cue);
   return cue;
 }
 
@@ -1982,6 +2032,7 @@ absl::Status EmitParagraph(const Node& node, const Timing& timing,
       layout.writing_mode == "rltb" || layout.writing_mode == "rl";
   const auto cue_origin = origin.has_value() ? origin : layout.origin;
   layout.background.reset();
+  const auto display_align = layout.display_align;
   MergeStyle(content_style, &layout);
   const bool hidden = layout.hidden == true;
   player::StyledTextRun style;
@@ -2004,8 +2055,9 @@ absl::Status EmitParagraph(const Node& node, const Timing& timing,
     return CollectText(node, nullptr, styles, regions, std::move(style),
                        preserve, false, hidden, node.begin, node.end);
   }
-  const player::TextCue cue = MakeCue(
-      region, layout, extent, region_writes_right_to_left, cue_origin, styles);
+  const player::TextCue cue =
+      MakeCue(region, layout, extent, region_writes_right_to_left, cue_origin,
+              display_align, styles);
   style.language = language;
   std::vector<TextFragment> fragments;
   absl::Status status =

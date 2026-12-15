@@ -156,12 +156,17 @@ function snapshot(isd, defaultFontSize) {
       lines.push(`paragraph ${quote(region.id ?? "")} ${orientation} ${direction}\n`);
       lines.push(`align ${style(paragraph, "textAlign")}\n`);
       const origin = style(region, "origin");
+      const extent = style(region, "extent");
+      const displayAlign = orientation === "h" ? style(region, "displayAlign") : "before";
+      const share = { before: 0, center: 0.5, after: 1 }[displayAlign];
       const x = (origin.w.rw + origin.w.rh) * 100;
-      const y = (origin.h.rw + origin.h.rh) * 100;
+      const y = Math.min(100, (origin.h.rw + origin.h.rh + (extent.h.rw + extent.h.rh) * share) * 100);
       if (x !== 0 || y !== 0) {
         lines.push(`origin ${x.toFixed(6)} ${y.toFixed(6)}\n`);
       }
-      const extent = style(region, "extent");
+      if (share !== 0) {
+        lines.push(`block ${displayAlign === "after" ? "end" : "center"}\n`);
+      }
       const dimension = orientation === "v" ? extent.h : extent.w;
       const inlineSize = Math.min(100, (dimension.rw + dimension.rh) * 100);
       if (inlineSize !== 100) {
