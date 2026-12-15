@@ -430,10 +430,12 @@ class ScriptedAbrPolicy final : public abr::AbrPolicy {
     abr::AbrDecision decision;
     decision.rendition_id = choice;
     decision.reason = abr::AbrReason::kThroughput;
+    decision.abandon_in_flight_segment = abandon && choice != 1;
     return decision;
   }
 
   std::uint64_t choice = 1;
+  bool abandon = false;
   mutable std::vector<abr::AbrSnapshot> snapshots;
   mutable std::optional<penumbra::MediaTime> decided_at;
 
@@ -5612,6 +5614,100 @@ TEST(AdaptiveSourceTest, PolicySeesTheSegmentBaseSegmentDuration) {
   EXPECT_EQ(policy->snapshots.front().segment_duration_ms, 1000);
   runner->PostTask([&source] { source->Close(); });
   environment.RunUntilIdle();
+}
+
+struct DownSwitchRun {
+  std::vector<penumbra::EncodedSample> samples;
+  bool ended = false;
+  bool failed = false;
+};
+
+DownSwitchRun RunDownSwitch(bool abandon) {
+  constexpr int64_t kSegmentCount = 40;
+  constexpr int64_t kSegmentSeconds = 2;
+  constexpr int64_t kGoalSeconds = 10;
+  constexpr int64_t kDecisionSeconds = 20;
+  DownSwitchRun run;
+  base::TestTaskEnvironment environment;
+  AdaptiveSourceConfig config = MakeConfig(environment);
+  const std::vector<SegmentSpan> spans =
+      UniformSpans(kSegmentCount, kSegmentSeconds);
+  UseHlsTracks(config, kSegmentCount * kSegmentSeconds,
+               {MakeSpanTrack("high", "high", spans, 1'000'000),
+                MakeSpanTrack("low", "low", spans, 100'000)});
+  config.buffer.forward_goal_ms = kGoalSeconds * 1000;
+  config.fetch.link_min_sample_bytes = 1;
+  auto sink = std::make_shared<RecordingSink>();
+  auto policy = std::make_shared<ScriptedAbrPolicy>(sink.get());
+  policy->abandon = abandon;
+  config.abr_policy = policy;
+  auto transport = std::make_shared<SegmentBodyTransport>();
+  AddTsBodies(*transport, "high", spans, 1500);
+  AddTsBodies(*transport, "low", spans, 700);
+  config.transport = transport;
+  auto runner = config.runner;
+  auto created = AdaptiveSource::Create(std::move(config));
+  EXPECT_TRUE(created.ok()) << created.status();
+  if (!created.ok()) {
+    return run;
+  }
+  auto source = std::move(*created);
+  runner->PostTask([&source, sink] { source->Open(sink); });
+  environment.RunUntilIdle();
+  transport->Pump();
+  environment.RunUntilIdle();
+  penumbra::MediaTime delivered_end = penumbra::MediaTime::Zero();
+  size_t counted = 0;
+  for (int rounds = 0; rounds < 2000 && !sink->ended; ++rounds) {
+    runner->PostTask([&source] { source->RequestSamples(1, 1, 25); });
+    environment.RunUntilIdle();
+    transport->Pump();
+    environment.RunUntilIdle();
+    for (; counted < sink->samples.size(); ++counted) {
+      const auto start = penumbra::ToMediaTime(sink->samples[counted].pts,
+                                               penumbra::Rounding::kNearest);
+      if (start.has_value()) {
+        delivered_end = std::max(delivered_end, *start);
+      }
+    }
+    sink->position = std::max(
+        penumbra::MediaTime::Zero(),
+        delivered_end - penumbra::TimeDelta::FromSeconds(kGoalSeconds));
+    if (*sink->position >= penumbra::MediaTime::FromSeconds(kDecisionSeconds)) {
+      policy->choice = 2;
+    }
+  }
+  run.ended = sink->ended;
+  run.failed = sink->error.has_value();
+  run.samples = sink->samples;
+  runner->PostTask([&source] { source->Close(); });
+  environment.RunUntilIdle();
+  return run;
+}
+
+TEST(AdaptiveSourceTest, AnAbandoningDownSwitchKeepsTheTimelineWhole) {
+  const DownSwitchRun kept = RunDownSwitch(false);
+  const DownSwitchRun abandoned = RunDownSwitch(true);
+  ASSERT_TRUE(kept.ended);
+  ASSERT_TRUE(abandoned.ended);
+  EXPECT_FALSE(kept.failed);
+  EXPECT_FALSE(abandoned.failed);
+  ASSERT_EQ(abandoned.samples.size(), kept.samples.size());
+  for (size_t index = 0; index < kept.samples.size(); ++index) {
+    SCOPED_TRACE(index);
+    EXPECT_EQ(abandoned.samples[index].pts.value,
+              kept.samples[index].pts.value);
+  }
+  const auto is_low = [](const penumbra::EncodedSample& sample) {
+    return sample.data.size() < 1100;
+  };
+  const auto first_low = std::ranges::find_if(abandoned.samples, is_low);
+  ASSERT_NE(first_low, abandoned.samples.end());
+  EXPECT_TRUE(std::ranges::all_of(
+      std::ranges::subrange(first_low, abandoned.samples.end()), is_low));
+  const auto kept_first_low = std::ranges::find_if(kept.samples, is_low);
+  EXPECT_LE(first_low - abandoned.samples.begin(),
+            kept_first_low - kept.samples.begin());
 }
 
 TEST(AdaptiveSourceTest, AutomaticDownSwitchReachesTheSinkWithinTheGoal) {
@@ -12415,7 +12511,6 @@ TEST(AdaptiveSourceStartupTest, SecondVideoRequestWaitsForThePortDisplay) {
   const std::string audio_url = "https://cdn.example/segment0.m4s";
   transport->Add(audio_url, ReadFixture("abr_audio_en.m4a"));
   config.transport = transport;
-  config.fetch.max_media_requests_per_stream = 3;
   config.fetch.link_min_sample_bytes = 1'048'576;
   StartOnTheFirstRendition(config);
   const auto runner = config.runner;
@@ -12502,9 +12597,11 @@ void ExpectAutomaticSwitchPreservesSampleTimeline(
   auto remaining = transport->PendingUrls();
   std::erase_if(remaining,
                 [](const std::string& url) { return !url.ends_with(".m4s"); });
-  EXPECT_EQ(remaining, (std::vector<std::string>{
-                           initial_requests.at(1), initial_requests.at(2),
-                           initial_requests.at(3), SwitchMediaUrl("high", 2)}));
+  EXPECT_TRUE(std::ranges::all_of(remaining, [](const std::string& url) {
+    return url.find("/low/") != std::string::npos;
+  }));
+  const std::vector<std::string> abandoned = {
+      initial_requests.at(1), initial_requests.at(2), initial_requests.at(3)};
 
   for (size_t attempt = 0; attempt < kAutomaticSwitchSegments + 2; ++attempt) {
     if (transport->ReleaseNext().empty()) {
@@ -12514,7 +12611,10 @@ void ExpectAutomaticSwitchPreservesSampleTimeline(
   }
   runner->PostTask([&] { (*source)->Close(); });
   environment.RunUntilIdle();
-  EXPECT_TRUE(transport->Cancelled().empty());
+  auto cancelled = transport->Cancelled();
+  std::erase_if(cancelled,
+                [](const std::string& url) { return !url.ends_with(".m4s"); });
+  EXPECT_EQ(cancelled, abandoned);
   EXPECT_FALSE(sink->error.has_value());
   EXPECT_TRUE(sink->opened);
   EXPECT_TRUE(sink->ended);
@@ -12526,7 +12626,7 @@ void ExpectAutomaticSwitchPreservesSampleTimeline(
   std::vector<std::string> expected;
   expected.reserve(kAutomaticSwitchSegments);
   for (size_t segment = 0; segment < kAutomaticSwitchSegments; ++segment) {
-    expected.push_back(SwitchMediaUrl(segment < 6 ? "high" : "low", segment));
+    expected.push_back(SwitchMediaUrl(segment < 1 ? "high" : "low", segment));
   }
   EXPECT_EQ(delivered, expected);
 
@@ -12544,7 +12644,7 @@ void ExpectAutomaticSwitchPreservesSampleTimeline(
         penumbra::ToTimeDelta(sample.duration, penumbra::Rounding::kNearest),
         penumbra::TimeDelta::FromSeconds(4));
     EXPECT_EQ(sample.data.size(),
-              segment < 6 ? kHighSampleBytes : kLowSampleBytes);
+              segment < 1 ? kHighSampleBytes : kLowSampleBytes);
   }
 }
 

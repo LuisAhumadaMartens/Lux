@@ -39,8 +39,10 @@ namespace umbra::fetch::test {
 namespace {
 
 using ::testing::Contains;
+using ::testing::Each;
 using ::testing::ElementsAre;
 using ::testing::ElementsAreArray;
+using ::testing::Eq;
 using ::testing::IsEmpty;
 using ::testing::Not;
 using ::testing::SizeIs;
@@ -2712,6 +2714,105 @@ TEST(SegmentFetcherTest, EmergencySwitchCancelsInFlightRequests) {
   }
   EXPECT_FALSE(fixture.sink->events.empty());
   EXPECT_EQ(fixture.sink->events.front().kind, Event::Kind::kInit);
+}
+
+penumbra::test::HttpScript PacedChunkScript(size_t chunks) {
+  penumbra::test::HttpScript script;
+  script.request_start = absl::ZeroDuration();
+  script.response_start = absl::ZeroDuration();
+  absl::Duration arrival = absl::ZeroDuration();
+  for (size_t index = 0; index < chunks; ++index) {
+    arrival += absl::Milliseconds(10);
+    penumbra::HttpChunk chunk;
+    chunk.data = penumbra::SharedBytes::Adopt(std::vector<uint8_t>(100, 1));
+    chunk.arrival_time = arrival;
+    script.chunks.push_back(std::move(chunk));
+  }
+  script.completion = arrival;
+  return script;
+}
+
+std::shared_ptr<const manifest::Track> ChunkedTrack(const std::string& id) {
+  return MakeTrack(
+      id, StreamKind::kVideo,
+      MakeIndex(
+          IndexOptions().Base("https://cdn.test/" + id).Count(3).NoInit()));
+}
+
+void PumpUntilChunks(Fixture& fixture, size_t count) {
+  while (fixture.sink->media_chunk_sizes.size() < count &&
+         fixture.transport->Pump(1) > 0) {
+    fixture.env.RunUntilIdle();
+  }
+}
+
+TEST(SegmentFetcherTest, AbandoningBeforeAnyChunkRequestsTheSegmentAgain) {
+  Fixture fixture;
+  fixture.sink->stream_media = true;
+  ASSERT_TRUE(fixture.transport->SetScript(PacedChunkScript(3)).ok());
+  fixture.Create(FetchConfig{});
+  fixture.Select(StreamKind::kVideo, ChunkedTrack("v1"));
+  fixture.Select(StreamKind::kVideo, ChunkedTrack("v2"),
+                 SwitchMode::kCancelInFlight);
+  fixture.Settle();
+  EXPECT_THAT(fixture.sink->media_chunk_tracks, Each(std::string("v2")));
+  const std::vector<int64_t> sequences =
+      fixture.sink->MediaSequences(StreamKind::kVideo);
+  EXPECT_THAT(sequences, ElementsAre(0, 1, 2));
+}
+
+TEST(SegmentFetcherTest,
+     AbandoningAfterAChunkFinishesTheSegmentBeforeSwitching) {
+  Fixture fixture;
+  fixture.sink->stream_media = true;
+  ASSERT_TRUE(fixture.transport->SetScript(PacedChunkScript(3)).ok());
+  fixture.Create(FetchConfig{});
+  fixture.Select(StreamKind::kVideo, ChunkedTrack("v1"));
+  PumpUntilChunks(fixture, 1);
+  ASSERT_THAT(fixture.sink->media_chunk_sizes, SizeIs(1));
+  fixture.Select(StreamKind::kVideo, ChunkedTrack("v2"),
+                 SwitchMode::kCancelInFlight);
+  fixture.Settle();
+  EXPECT_THAT(fixture.sink->MediaSequences(StreamKind::kVideo),
+              ElementsAre(0, 1, 2));
+  std::vector<std::string> first_segment_tracks;
+  std::vector<uint64_t> first_segment_offsets;
+  std::vector<uint64_t> first_segment_generations;
+  for (size_t index = 0; index < fixture.sink->media_chunk_segments.size();
+       ++index) {
+    if (fixture.sink->media_chunk_segments[index].sequence_number == 0) {
+      first_segment_tracks.push_back(fixture.sink->media_chunk_tracks[index]);
+      first_segment_offsets.push_back(fixture.sink->media_chunk_offsets[index]);
+      first_segment_generations.push_back(
+          fixture.sink->media_chunk_generations[index]);
+    }
+  }
+  EXPECT_THAT(first_segment_tracks, Each(std::string("v1")));
+  EXPECT_THAT(first_segment_offsets, ElementsAre(0, 100, 200));
+  EXPECT_THAT(first_segment_generations,
+              Each(first_segment_generations.front()));
+  EXPECT_THAT(fixture.sink->media_chunk_tracks.back(), Eq("v2"));
+}
+
+TEST(SegmentFetcherTest, ASwitchAfterInFlightKeepsAStreamedSegmentWhole) {
+  Fixture fixture;
+  fixture.sink->stream_media = true;
+  ASSERT_TRUE(fixture.transport->SetScript(PacedChunkScript(3)).ok());
+  fixture.Create(FetchConfig{});
+  fixture.Select(StreamKind::kVideo, ChunkedTrack("v1"));
+  PumpUntilChunks(fixture, 1);
+  fixture.Select(StreamKind::kVideo, ChunkedTrack("v2"),
+                 SwitchMode::kAfterInFlight);
+  fixture.Settle();
+  std::vector<uint64_t> generations;
+  for (size_t index = 0; index < fixture.sink->media_chunk_segments.size();
+       ++index) {
+    if (fixture.sink->media_chunk_segments[index].sequence_number == 0) {
+      generations.push_back(fixture.sink->media_chunk_generations[index]);
+    }
+  }
+  ASSERT_THAT(generations, SizeIs(3));
+  EXPECT_THAT(generations, Each(generations.front()));
 }
 
 TEST(SegmentFetcherTest, SelectingMismatchedTrackFails) {

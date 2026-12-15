@@ -2643,6 +2643,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     ChoiceKind kind = ChoiceKind::kKeepCurrent;
     std::shared_ptr<const manifest::Track> track;
     std::int64_t now_ms = 0;
+    bool abandon_in_flight = false;
   };
 
   AutomaticChoice ChooseAutomaticRendition(
@@ -2701,7 +2702,8 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     }
     return {.kind = ChoiceKind::kChosen,
             .track = candidates[selected_index],
-            .now_ms = snapshot.now_ms};
+            .now_ms = snapshot.now_ms,
+            .abandon_in_flight = decision.abandon_in_flight_segment};
   }
 
   void ApplyAutomaticRendition(
@@ -2712,7 +2714,10 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
       return;
     }
     const uint64_t epoch = seek_epoch_;
-    const absl::Status status = Select(fetch::StreamKind::kVideo, choice.track);
+    const absl::Status status =
+        Select(fetch::StreamKind::kVideo, choice.track, std::nullopt,
+               choice.abandon_in_flight ? fetch::SwitchMode::kCancelInFlight
+                                        : fetch::SwitchMode::kAfterInFlight);
     if (status.ok() && !closed_ && seek_epoch_ == epoch) {
       automatic_video_track_ = video_track_;
       last_video_switch_ms_ = choice.now_ms;
@@ -4991,7 +4996,8 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
   absl::Status Select(
       fetch::StreamKind kind,
       const std::shared_ptr<const manifest::Track>& track,
-      std::optional<penumbra::MediaTime> period_start = std::nullopt) {
+      std::optional<penumbra::MediaTime> period_start = std::nullopt,
+      fetch::SwitchMode mode = fetch::SwitchMode::kAfterInFlight) {
     if (const absl::Status plays = CheckOutputMode(kind, track); !plays.ok()) {
       return plays;
     }
@@ -5012,10 +5018,8 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     selection.period_start = period_start;
     absl::Status status =
         recovery == nullptr
-            ? fetcher->SelectTrack(kind, std::move(selection),
-                                   fetch::SwitchMode::kAfterInFlight)
-            : recovery->SelectTrack(kind, selection,
-                                    fetch::SwitchMode::kAfterInFlight);
+            ? fetcher->SelectTrack(kind, std::move(selection), mode)
+            : recovery->SelectTrack(kind, selection, mode);
     if (status.ok() && !closed_ && fetcher_ == fetcher) {
       PublishSuccessor(kind, track);
     }
