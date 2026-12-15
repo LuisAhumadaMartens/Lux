@@ -410,35 +410,44 @@ budgets:
     gate: device
     reason: lux-cli --stats prints average_stalled_time_percentage, but no shaped-network reference run records it yet.
   - id: dropped-frames-1080p60-desktop
-    title: Frames dropped per minute at 1080p60
+    title: Frames dropped per minute while playing the generated 1080p60 H.264 profile fixture
     platform: desktop
     device_class: reference-desktop-mac
     metric: dropped-frames
     unit: count
-    status: pending
+    status: measured
     owner: LuisAhumadaMartens
     gate: device
-    reason: The reference 1080p60 fixture is not in the repository and the 2 s fixtures are too short to give a rate.
+    source: playback-profile:1080p60:dropped-frames
+    baseline: 0
+    baselined: "2026-12-15"
+    limit: 10
   - id: dropped-frames-2160p-desktop
-    title: Frames dropped per minute at 2160p
+    title: Frames dropped per minute while playing the generated 2160p30 H.264 profile fixture
     platform: desktop
     device_class: reference-desktop-mac
     metric: dropped-frames
     unit: count
-    status: pending
+    status: measured
     owner: LuisAhumadaMartens
     gate: device
-    reason: The reference 2160p fixture is not in the repository and the 2 s fixtures are too short to give a rate.
+    source: playback-profile:2160p30:dropped-frames
+    baseline: 0
+    baselined: "2026-12-15"
+    limit: 10
   - id: cpu-desktop-1080p60
     title: Steady-state CPU use while playing 1080p60
     platform: desktop
     device_class: reference-desktop-mac
     metric: cpu
     unit: percent
-    status: pending
+    status: measured
     owner: LuisAhumadaMartens
     gate: device
-    reason: Needs a process sampler on the dedicated device (D-31); no sampler exists in lux-cli or tools yet.
+    source: playback-profile:1080p60:cpu
+    baseline: 15
+    baselined: "2026-12-15"
+    limit: 30
   - id: gpu-desktop-1080p60
     title: Steady-state GPU use while playing 1080p60
     platform: desktop
@@ -455,20 +464,26 @@ budgets:
     device_class: reference-desktop-mac
     metric: memory
     unit: bytes
-    status: pending
+    status: measured
     owner: LuisAhumadaMartens
     gate: device
-    reason: Needs a process sampler on the dedicated device (D-31); no sampler exists in lux-cli or tools yet.
+    source: playback-profile:1080p60:memory
+    baseline: 217000000
+    baselined: "2026-12-15"
+    limit: 330000000
   - id: peak-memory-desktop-2160p
     title: Peak resident memory while playing 2160p
     platform: desktop
     device_class: reference-desktop-mac
     metric: peak-memory
     unit: bytes
-    status: pending
+    status: measured
     owner: LuisAhumadaMartens
     gate: device
-    reason: Needs a process sampler on the dedicated device (D-31) and the reference 2160p fixture.
+    source: playback-profile:2160p30:peak-memory
+    baseline: 719000000
+    baselined: "2026-12-15"
+    limit: 1100000000
   - id: size-desktop-install-linux
     title: Installed C++ libraries and headers on Linux x64
     platform: desktop
