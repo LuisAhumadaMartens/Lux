@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <iomanip>
 #include <iostream>
 #include <memory>
 #include <optional>
@@ -34,6 +35,40 @@
 namespace {
 
 using lux::cli::TaskQueue;
+
+void PrintStatistic(std::string_view name,
+                    const umbra::player::Statistic<double>& statistic) {
+  if (!statistic.value.has_value()) {
+    return;
+  }
+  const auto flags = std::cout.flags();
+  const auto precision = std::cout.precision();
+  std::cout << name << '=' << std::fixed << std::setprecision(3)
+            << *statistic.value << '\n';
+  std::cout.flags(flags);
+  std::cout.precision(precision);
+}
+
+void PrintStatistics(const umbra::player::StatisticsSnapshot& stats) {
+  if (stats.average_playback_bitrate_kbps.value) {
+    std::cout << "average_playback_bitrate_kbps="
+              << *stats.average_playback_bitrate_kbps.value << '\n';
+  }
+  if (stats.dropped_frames.value) {
+    std::cout << "dropped_frames=" << *stats.dropped_frames.value << '\n';
+  }
+  PrintStatistic("average_initial_startup_time_s",
+                 stats.average_initial_startup_time_s);
+  if (stats.startup_failures.value) {
+    std::cout << "startup_failures=" << *stats.startup_failures.value << '\n';
+  }
+  PrintStatistic("playback_failure_percentage",
+                 stats.playback_failure_percentage);
+  PrintStatistic("average_playback_stalled_count",
+                 stats.average_playback_stalled_count);
+  PrintStatistic("average_stalled_time_percentage",
+                 stats.average_stalled_time_percentage);
+}
 
 class EvidenceOutput {
  public:
@@ -401,14 +436,7 @@ int Run(const lux::cli::Options& options) {
   const int exit_code = RunPlayback(*player, queue, options, scenario.Runner());
 #endif
   if (options.stats) {
-    const auto stats = player->Statistics();
-    if (stats.average_playback_bitrate_kbps.value) {
-      std::cout << "average_playback_bitrate_kbps="
-                << *stats.average_playback_bitrate_kbps.value << '\n';
-    }
-    if (stats.dropped_frames.value) {
-      std::cout << "dropped_frames=" << *stats.dropped_frames.value << '\n';
-    }
+    PrintStatistics(player->Statistics());
     progress.Print(std::cout);
   }
   progress_listener.Cancel();

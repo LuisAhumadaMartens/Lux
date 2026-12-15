@@ -301,6 +301,10 @@ class PlaybackStateMachine {
   void FlushDroppedFrames();
   [[nodiscard]] AdaptationLimits CurrentAdaptationLimits();
   void UpdateState();
+  void OpenQoeSession();
+  void TrackQoe(PlaybackState previous, PlaybackState next);
+  void EndQoeSession();
+  void ReportQoe(const observability::MetricsEvent& event) const;
   [[nodiscard]] PlaybackState DeriveState() const;
   absl::Status SyncPortRate();
   void SyncPortRateOrFail();
@@ -433,6 +437,16 @@ class PlaybackStateMachine {
   NetworkState network_ = NetworkState::kEmpty;
   ReadyState ready_ = ReadyState::kHaveNothing;
   PortState port_state_ = PortState::kNone;
+  struct QoeSession {
+    bool open = false;
+    bool startup_pending = false;
+    base::TimeTicks begin;
+    std::optional<base::TimeTicks> playing_since;
+    std::optional<base::TimeTicks> stall_since;
+    std::int64_t watched_ms = 0;
+  };
+
+  QoeSession qoe_;
   bool paused_ = true;
   bool seeking_ = false;
   bool resolving_seek_ = false;

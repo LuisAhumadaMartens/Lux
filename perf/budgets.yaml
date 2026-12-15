@@ -352,7 +352,7 @@ budgets:
     status: pending
     owner: LuisAhumadaMartens
     gate: device
-    reason: StatisticsSnapshot::average_initial_startup_time_s exists but lux-cli --stats does not print it, and no run records it on the reference device yet.
+    reason: lux-cli --stats prints average_initial_startup_time_s, but no run records it on the reference device yet and the cold and warm start procedures are not defined.
   - id: ttff-desktop-vod-warm
     title: Time from load() to the first presented frame, VOD, warm start
     platform: desktop
@@ -362,7 +362,7 @@ budgets:
     status: pending
     owner: LuisAhumadaMartens
     gate: device
-    reason: StatisticsSnapshot::average_initial_startup_time_s exists but lux-cli --stats does not print it, and no run records it on the reference device yet.
+    reason: lux-cli --stats prints average_initial_startup_time_s, but no run records it on the reference device yet and the cold and warm start procedures are not defined.
   - id: ttff-desktop-live-cold
     title: Time from load() to the first presented frame, live, cold start
     platform: desktop
@@ -372,7 +372,7 @@ budgets:
     status: pending
     owner: LuisAhumadaMartens
     gate: device
-    reason: StatisticsSnapshot::average_initial_startup_time_s exists but lux-cli --stats does not print it, and no run records it on the reference device yet.
+    reason: lux-cli --stats prints average_initial_startup_time_s, but no run records it on the reference device yet and the cold and warm start procedures are not defined.
   - id: ttff-desktop-live-warm
     title: Time from load() to the first presented frame, live, warm start
     platform: desktop
@@ -382,7 +382,7 @@ budgets:
     status: pending
     owner: LuisAhumadaMartens
     gate: device
-    reason: StatisticsSnapshot::average_initial_startup_time_s exists but lux-cli --stats does not print it, and no run records it on the reference device yet.
+    reason: lux-cli --stats prints average_initial_startup_time_s, but no run records it on the reference device yet and the cold and warm start procedures are not defined.
   - id: seek-latency-desktop
     title: Time from a seek to the first frame at the new position
     platform: desktop
@@ -402,7 +402,7 @@ budgets:
     status: pending
     owner: LuisAhumadaMartens
     gate: device
-    reason: StatisticsSnapshot::average_stalled_time_percentage exists but lux-cli --stats does not print it and no shaped-network reference run records it yet.
+    reason: lux-cli --stats prints average_stalled_time_percentage, but no shaped-network reference run records it yet.
   - id: dropped-frames-1080p60-desktop
     title: Frames dropped per minute at 1080p60
     platform: desktop
