@@ -67,6 +67,18 @@ function compositeOver(top, bottom) {
   return result >>> 0;
 }
 
+function scaleAlpha(argb, opacity) {
+  return (((Math.round((argb >>> 24) * opacity) << 24) | (argb & 0xffffff)) >>> 0);
+}
+
+function regionOpacity(region, animated) {
+  if (animated) {
+    return 1;
+  }
+  const value = style(region, "opacity");
+  return Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 1;
+}
+
 function* paragraphs(element, backdrop = 0) {
   if (element.kind === "p") {
     yield { paragraph: element, backdrop: compositeOver(argbOf(style(element, "backgroundColor")), backdrop) };
@@ -78,7 +90,7 @@ function* paragraphs(element, backdrop = 0) {
   }
 }
 
-function appendRuns(element, runs, backdrop, defaultFontSize) {
+function appendRuns(element, runs, backdrop, defaultFontSize, opacity) {
   if (element.kind === "br") {
     runs.push({ key: "break", text: "" });
   } else if (element.text && style(element, "visibility") !== "hidden") {
@@ -88,10 +100,10 @@ function appendRuns(element, runs, backdrop, defaultFontSize) {
       style(element, "textDecoration")?.includes("underline") ? "u" : "-",
     ].join("");
     const [r, g, b, a] = style(element, "color") ?? [255, 255, 255, 255];
-    const argb = [a, r, g, b].map((channel) => channel.toString(16).padStart(2, "0")).join("");
+    const argb = scaleAlpha(argbOf([r, g, b, a]), opacity).toString(16).padStart(8, "0");
     const families = fontFamilies(element);
     const font = families === monospaceSerif.join(", ") ? "" : ` font ${quote(families)}`;
-    const fill = compositeOver(argbOf(style(element, "backgroundColor")), backdrop) >>> 0;
+    const fill = scaleAlpha(compositeOver(argbOf(style(element, "backgroundColor")), backdrop) >>> 0, opacity);
     const background = fill >>> 24 === 0 ? "" : ` bg ${fill.toString(16).padStart(8, "0")}`;
     const fontSize = style(element, "fontSize");
     const sizeText = (fontSize.rh * 100).toFixed(6);
@@ -105,7 +117,7 @@ function appendRuns(element, runs, backdrop, defaultFontSize) {
   }
   const inner = element.kind === "span" ? compositeOver(argbOf(style(element, "backgroundColor")), backdrop) : backdrop;
   for (const child of element.contents ?? []) {
-    appendRuns(child, runs, inner, defaultFontSize);
+    appendRuns(child, runs, inner, defaultFontSize, opacity);
   }
 }
 
@@ -137,7 +149,7 @@ function quote(text) {
   return `"${text.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`;
 }
 
-function snapshot(isd, defaultFontSize) {
+function snapshot(isd, defaultFontSize, animated) {
   const regions = [...isd.contents].sort((a, b) =>
     Buffer.compare(Buffer.from(a.id ?? ""), Buffer.from(b.id ?? "")),
   );
@@ -147,7 +159,7 @@ function snapshot(isd, defaultFontSize) {
     const orientation = ["tb", "tblr", "tbrl"].includes(mode) ? "v" : "h";
     for (const { paragraph, backdrop } of paragraphs(region)) {
       const runs = [];
-      appendRuns(paragraph, runs, backdrop, defaultFontSize);
+      appendRuns(paragraph, runs, backdrop, defaultFontSize, regionOpacity(region, animated));
       const content = trimLineEnds(runs);
       if (content.length === 0) {
         continue;
@@ -189,11 +201,12 @@ function snapshot(isd, defaultFontSize) {
 for (const name of fs.readdirSync(__dirname).filter((name) => name.endsWith(".ttml"))) {
   const input = fs.readFileSync(path.join(__dirname, name), "utf8");
   const doc = fromXML(input);
+  const animated = /<(?:\w+:)?set\b[^>]*opacity/.test(input);
   const events = new Set([0, ...doc.getMediaTimeEvents().filter(Number.isFinite)]);
   let previous;
   let result = "";
   for (const time of [...events].sort((a, b) => a - b)) {
-    const active = snapshot(generateISD(doc, time), (doc.cellLength.h.rh * 100).toFixed(6));
+    const active = snapshot(generateISD(doc, time), (doc.cellLength.h.rh * 100).toFixed(6), animated);
     if (active !== previous) {
       result += `at ${time.toFixed(6)}\n${active}`;
       previous = active;
