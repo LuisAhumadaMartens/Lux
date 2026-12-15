@@ -737,13 +737,8 @@ absl::StatusOr<StepResult> PackedAudioDemuxer::StepAudioFrame() {
   return *stepped;
 }
 
-absl::Status PackedAudioDemuxer::SetFrameDecryptor(FrameDecryptor decryptor) {
-  if (decryptor && kind_ == PackedAudioKind::kMp3) {
-    return absl::UnimplementedError(
-        "SAMPLE-AES does not define MP3 packed audio");
-  }
+void PackedAudioDemuxer::SetFrameDecryptor(FrameDecryptor decryptor) {
   frame_decryptor_ = std::move(decryptor);
-  return absl::OkStatus();
 }
 
 absl::StatusOr<StepResult> PackedAudioDemuxer::ProcessFrame(
@@ -757,7 +752,7 @@ absl::StatusOr<StepResult> PackedAudioDemuxer::ProcessFrame(
       return clear.status();
     }
     if (clear->size() != encrypted.size()) {
-      return Corrupt("SAMPLE-AES changed the size of a packed audio frame");
+      return Corrupt("a decrypted packed audio frame changed size");
     }
     frame = penumbra::SharedBytes::Adopt(*std::move(clear));
   }

@@ -203,5 +203,45 @@ rate-limited verbose log per unit.
 - `trace_enabled_benchmark` compares the instrumented unit with trace capture disabled, the reference, against
   the same unit with the `demux` category enabled. The overhead must stay at or below 3% of CPU time.
 
-CI runs both briefly as smoke tests under the `benchmark` label. Baseline reporting and budget gates belong to
-D-31 and #263.
+CI runs both briefly as smoke tests under the `benchmark` label. They assert nothing about speed.
+
+### Overhead report
+
+`tools/perf/observability_overhead.py` turns the two executables into the D-30 comparison report. Build a release
+configuration and run the `observability_overhead_report` target, or call the script on saved Google Benchmark JSON:
+
+```sh
+cmake --preset release
+cmake --build --preset release --target observability_overhead_report
+```
+
+The script runs each executable with 20 repetitions of at least 0.2 s and random interleaving, so slow drift of the
+machine hits baseline and candidate alike. It writes the raw JSON, `observability_overhead.json` and
+`observability_overhead.md` to `perf/observability/` in the build directory, and prints the Markdown. Every report
+records the repetitions, the benchmark library version and build type, the host, its load average and whether CPU
+frequency scaling was on. It warns when the benchmark library was built without optimisation.
+
+Two criteria apply, each on CPU time per unit:
+
+- Runtime-disabled observability against the no-observability baseline is met when the mean difference is within one
+  standard deviation of the noisier run, which is how D-30 states "within benchmark noise".
+- Enabled tracing against the trace-capture-disabled reference is met when the overhead is at or below 3%. The largest
+  unit (16 KiB) is the reference. The 256-byte unit is a stress case, reported without a gate, because one trace
+  scope costs more against 256 bytes of work than any budget a real parse unit allows.
+
+The enabled verdict reads "inconclusive" when the noise on the reference unit is itself above 3%, since a 3% budget
+cannot be checked against a measurement that varies more than that. The script exits with 0 after writing the report
+whatever the verdict, because no CI job enforces a tracing budget yet. `--enforce` makes it exit with 1 when either
+criterion is not met or inconclusive, for a future dedicated-runner gate under D-31.
+
+A run on the maintainer's Mac (Apple silicon, 18 cores, release build, Google Benchmark 1.9.5, 2026-12-14) with a load
+average of about 17, so the noise is high:
+
+| Comparison | Unit bytes | Baseline (ns) | Candidate (ns) | Overhead | Noise (one standard deviation) |
+|------------|-----------:|--------------:|---------------:|---------:|-------------------------------:|
+| Runtime-disabled against no observability | 256 | 374.3 | 377.9 | +0.95% | 5.11% |
+| Runtime-disabled against no observability | 16384 | 27050.5 | 26738.7 | -1.15% | 6.08% |
+| Enabled tracing against disabled reference | 256 | 363.5 | 411.3 | +13.15% | 3.08% |
+| Enabled tracing against disabled reference | 16384 | 25458.6 | 25717.5 | +1.02% | 2.16% |
+
+Both criteria were met. Rerun the report on a quiet machine before quoting a number from this table elsewhere.

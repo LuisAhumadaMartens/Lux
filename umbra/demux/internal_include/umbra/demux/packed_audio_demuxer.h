@@ -31,8 +31,8 @@ class PackedAudioDemuxer : public Demuxer {
   [[nodiscard]] absl::StatusOr<StepResult> Step() override;
   [[nodiscard]] absl::StatusOr<uint64_t> Seek(const SeekPoint& point) override;
   void Reset(uint64_t offset) override;
-
-  [[nodiscard]] absl::Status SetFrameDecryptor(FrameDecryptor decryptor);
+  [[nodiscard]] PackedAudioKind kind() const { return kind_; }
+  void SetFrameDecryptor(FrameDecryptor decryptor);
 
  protected:
   PackedAudioDemuxer(DemuxerOutput& output, PackedAudioKind kind);
@@ -79,7 +79,6 @@ class PackedAudioDemuxer : public Demuxer {
                                const FrameHeader& header);
 
   DemuxerOutput& output_;
-  FrameDecryptor frame_decryptor_;
   PackedAudioKind kind_ = PackedAudioKind::kAdts;
   ByteQueue queue_;
   std::optional<uint64_t> source_size_;
@@ -102,6 +101,7 @@ class PackedAudioDemuxer : public Demuxer {
   std::optional<int64_t> timestamp_reference_90khz_;
   std::vector<SeekPoint> points_;
   absl::Status failure_;
+  FrameDecryptor frame_decryptor_;
 };
 
 class AdtsDemuxer final : public PackedAudioDemuxer {
