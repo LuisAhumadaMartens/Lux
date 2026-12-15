@@ -1891,6 +1891,44 @@ TEST(HlsParserTest, RejectsMalformedPartAndServerControlTags) {
   }
 }
 
+TEST(HlsParserTest, RejectsMalformedRenditionReports) {
+  for (const std::string_view tag : {
+           "#EXT-X-RENDITION-REPORT:LAST-MSN=4\n",
+           "#EXT-X-RENDITION-REPORT:URI=\"a.m3u8\",LAST-MSN=-1\n",
+           "#EXT-X-RENDITION-REPORT:URI=\"a.m3u8\",LAST-MSN=soon\n",
+           "#EXT-X-RENDITION-REPORT:URI=\"a.m3u8\",LAST-PART=1.5\n",
+           "#EXT-X-RENDITION-REPORT:URI=\"a.m3u8\",LAST-PART=-2\n",
+       }) {
+    const auto parsed =
+        ParseHlsPlaylist(std::string("#EXTM3U\n#EXT-X-TARGETDURATION:4\n") +
+                         std::string(tag) + "#EXTINF:1,\na\n");
+    EXPECT_EQ(parsed.status().code(), absl::StatusCode::kInvalidArgument)
+        << tag;
+  }
+}
+
+TEST(HlsParserTest, IgnoresUnknownLowLatencyAttributesAndFlagValues) {
+  const auto parsed = ParseHlsPlaylist(
+      "#EXTM3U\n#EXT-X-TARGETDURATION:4\n"
+      "#EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=MAYBE,X-FUTURE=1,"
+      "PART-HOLD-BACK=1.5\n"
+      "#EXT-X-PART-INF:PART-TARGET=0.5,X-FUTURE=\"v\"\n"
+      "#EXT-X-PART:DURATION=0.5,URI=\"a.m4s\",INDEPENDENT=maybe,GAP=1\n"
+      "#EXT-X-PRELOAD-HINT:TYPE=PART,URI=\"b.m4s\",X-FUTURE=2\n"
+      "#EXT-X-RENDITION-REPORT:URI=\"r.m3u8\",X-FUTURE=3\n"
+      "#EXTINF:1,\na\n");
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_TRUE(parsed->hls.has_value());
+  EXPECT_FALSE(parsed->hls->can_block_reload);
+  const Segment segment =
+      parsed->periods[0]->switching_sets[0]->tracks[0]->segments.Index()->At(0);
+  ASSERT_EQ(segment.hls_parts.size(), 1U);
+  EXPECT_FALSE(segment.hls_parts[0].independent);
+  EXPECT_FALSE(segment.hls_parts[0].gap);
+  EXPECT_TRUE(parsed->hls->part_preload_hint.has_value());
+  EXPECT_EQ(parsed->hls->rendition_reports.size(), 1U);
+}
+
 TEST(HlsParserTest, ParsesLegacyProgrammeId) {
   const auto parsed = ParseHlsPlaylist(
       "#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXT-X-PROGRAM-ID:42\n"
