@@ -3565,16 +3565,31 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
 
   absl::Status ApplySampleAes(fetch::StreamKind kind, demux::Demuxer& demuxer,
                               const std::optional<fetch::SampleAesKey>& key) {
-    demux::TsDemuxer* ts = ts_demuxers_.at(static_cast<size_t>(kind));
-    if (ts == nullptr || ts != &demuxer) {
-      return key.has_value()
-                 ? absl::UnimplementedError(
-                       "SAMPLE-AES is only supported in MPEG-TS segments")
-                 : absl::OkStatus();
+    const auto index = static_cast<size_t>(kind);
+    demux::TsDemuxer* ts = ts_demuxers_.at(index);
+    demux::PackedAudioDemuxer* packed = packed_demuxers_.at(index);
+    if (ts != &demuxer) {
+      ts = nullptr;
+    }
+    if (packed != &demuxer) {
+      packed = nullptr;
     }
     if (!key.has_value()) {
-      ts->SetPesDecryptor({});
+      if (ts != nullptr) {
+        ts->SetPesDecryptor({});
+      }
+      if (packed != nullptr) {
+        packed->SetFrameDecryptor({});
+      }
       return absl::OkStatus();
+    }
+    std::optional<drm::HlsSampleAesCodec> packed_codec;
+    if (packed != nullptr) {
+      packed_codec = PackedSampleAesCodec(packed->kind());
+    }
+    if (ts == nullptr && !packed_codec.has_value()) {
+      return absl::UnimplementedError(
+          "SAMPLE-AES is only supported in MPEG-TS and packed audio segments");
     }
     std::shared_ptr<penumbra::Aes128Cipher> cipher =
         config_.crypto == nullptr
@@ -3584,13 +3599,38 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
       return absl::FailedPreconditionError(
           "the port has no AES-128 cipher for SAMPLE-AES");
     }
-    ts->SetPesDecryptor(
-        [cipher = std::move(cipher), iv = key->iv](
-            demux::SampleAesStream stream, std::span<const uint8_t> payload) {
-          return drm::DecryptHlsSampleAes(SampleAesCodec(stream), *cipher, iv,
-                                          payload);
-        });
+    if (ts != nullptr) {
+      ts->SetPesDecryptor(
+          [cipher = std::move(cipher), iv = key->iv](
+              demux::SampleAesStream stream, std::span<const uint8_t> payload) {
+            return drm::DecryptHlsSampleAes(SampleAesCodec(stream), *cipher, iv,
+                                            payload);
+          });
+      return absl::OkStatus();
+    }
+    if (packed != nullptr && packed_codec.has_value()) {
+      packed->SetFrameDecryptor(
+          [cipher = std::move(cipher), iv = key->iv,
+           codec = *packed_codec](std::span<const uint8_t> frame) {
+            return drm::DecryptHlsSampleAes(codec, *cipher, iv, frame);
+          });
+    }
     return absl::OkStatus();
+  }
+
+  static std::optional<drm::HlsSampleAesCodec> PackedSampleAesCodec(
+      demux::PackedAudioKind kind) {
+    switch (kind) {
+      case demux::PackedAudioKind::kAdts:
+        return drm::HlsSampleAesCodec::kAac;
+      case demux::PackedAudioKind::kAc3:
+        return drm::HlsSampleAesCodec::kAc3;
+      case demux::PackedAudioKind::kEac3:
+        return drm::HlsSampleAesCodec::kEac3;
+      case demux::PackedAudioKind::kMp3:
+        return std::nullopt;
+    }
+    return std::nullopt;
   }
 
   static drm::HlsSampleAesCodec SampleAesCodec(demux::SampleAesStream stream) {
@@ -4981,6 +5021,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
       return demuxers_.at(index).get();
     }
     ts_demuxers_.at(index) = nullptr;
+    packed_demuxers_.at(index) = nullptr;
     if (ExtensionIs(extension, "ts") || IsTransportStream(bytes)) {
       outputs_.at(index) = std::make_unique<OutputAdapter>(this, kind);
       auto ts = std::make_unique<demux::TsDemuxer>(
@@ -5009,24 +5050,23 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     }
     if (packed_audio_kind.has_value()) {
       outputs_.at(index) = std::make_unique<OutputAdapter>(this, kind);
+      std::unique_ptr<demux::PackedAudioDemuxer> packed;
       switch (*packed_audio_kind) {
         case demux::PackedAudioKind::kAdts:
-          demuxers_.at(index) =
-              std::make_unique<demux::AdtsDemuxer>(*outputs_.at(index));
+          packed = std::make_unique<demux::AdtsDemuxer>(*outputs_.at(index));
           break;
         case demux::PackedAudioKind::kMp3:
-          demuxers_.at(index) =
-              std::make_unique<demux::Mp3Demuxer>(*outputs_.at(index));
+          packed = std::make_unique<demux::Mp3Demuxer>(*outputs_.at(index));
           break;
         case demux::PackedAudioKind::kAc3:
-          demuxers_.at(index) =
-              std::make_unique<demux::Ac3Demuxer>(*outputs_.at(index));
+          packed = std::make_unique<demux::Ac3Demuxer>(*outputs_.at(index));
           break;
         case demux::PackedAudioKind::kEac3:
-          demuxers_.at(index) =
-              std::make_unique<demux::Eac3Demuxer>(*outputs_.at(index));
+          packed = std::make_unique<demux::Eac3Demuxer>(*outputs_.at(index));
           break;
       }
+      packed_demuxers_.at(index) = packed.get();
+      demuxers_.at(index) = std::move(packed);
       return demuxers_.at(index).get();
     }
     if (ExtensionIs(extension, "mp4") || ExtensionIs(extension, "m4s") ||
@@ -5729,6 +5769,8 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
   std::array<std::unique_ptr<demux::Demuxer>, fetch::kStreamKindCount>
       demuxers_;
   std::array<demux::TsDemuxer*, fetch::kStreamKindCount> ts_demuxers_{};
+  std::array<demux::PackedAudioDemuxer*, fetch::kStreamKindCount>
+      packed_demuxers_{};
   std::array<std::unique_ptr<OutputAdapter>, fetch::kStreamKindCount> outputs_;
   std::array<std::optional<OpenSegment>, fetch::kStreamKindCount>
       open_segments_;
