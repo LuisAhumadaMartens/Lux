@@ -166,5 +166,27 @@ TEST(PlaybackPathTest, NamesAreStable) {
             "unsupported_source");
 }
 
+TEST(ClassifyPlaybackSourceTest, AHintWinsOverTheExtension) {
+  EXPECT_EQ(ClassifyPlaybackSource("https://h.test/a.mpd", "hls"),
+            SourceType::kHls);
+  EXPECT_EQ(ClassifyPlaybackSource("https://h.test/a", "dash"),
+            SourceType::kDash);
+}
+
+TEST(ClassifyPlaybackSourceTest, ManifestExtensionsAreRecognisedWithoutAHint) {
+  EXPECT_EQ(ClassifyPlaybackSource("https://h.test/v/master.m3u8?t=1", ""),
+            SourceType::kHls);
+  EXPECT_EQ(ClassifyPlaybackSource("https://h.test/v/LIST.M3U", "auto"),
+            SourceType::kHls);
+  EXPECT_EQ(ClassifyPlaybackSource("https://h.test/v/manifest.mpd", ""),
+            SourceType::kDash);
+}
+
+TEST(ClassifyPlaybackSourceTest, OtherSourcesAreUnclassified) {
+  EXPECT_FALSE(ClassifyPlaybackSource("https://h.test/v/movie.mp4", ""));
+  EXPECT_FALSE(ClassifyPlaybackSource("https://h.test/v/stream", ""));
+  EXPECT_FALSE(ClassifyPlaybackSource("", ""));
+}
+
 }
 }

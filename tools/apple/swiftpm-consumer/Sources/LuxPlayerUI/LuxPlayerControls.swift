@@ -7,6 +7,9 @@ public struct LuxPlayerControls: View {
     private let overrides: DesignTokens.Overrides
     private let density: DesignTokens.Density
 
+    @State private var ownedRemote: LuxRemoteController
+    @FocusState private var focused: String?
+
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -15,9 +18,11 @@ public struct LuxPlayerControls: View {
         model: LuxUIModel,
         icons: LuxUIIcons? = nil,
         density: DesignTokens.Density = .phone,
-        overrides: DesignTokens.Overrides = DesignTokens.Overrides()
+        overrides: DesignTokens.Overrides = DesignTokens.Overrides(),
+        remote: LuxRemoteController? = nil
     ) {
         self.model = model
+        _ownedRemote = State(initialValue: remote ?? LuxRemoteController(target: model))
         self.icons = icons
         self.density = density
         self.overrides = overrides
@@ -33,7 +38,11 @@ public struct LuxPlayerControls: View {
     public var body: some View {
         let theme = theme
         let modes = model.viewModel.modes
+        let remote = ownedRemote
         ZStack {
+            if !modes.chromeVisible, !model.viewModel.menu.open, modes.error == nil {
+                LuxUIRemoteSurface(remote: remote)
+            }
             if modes.spinner {
                 ProgressView()
                     .progressViewStyle(.circular)
@@ -46,7 +55,7 @@ public struct LuxPlayerControls: View {
             if modes.chromeVisible {
                 VStack(spacing: 0) {
                     Spacer(minLength: 0)
-                    LuxUIControlBar(model: model, icons: icons, theme: theme.onScrim)
+                    LuxUIControlBar(model: model, icons: icons, theme: theme.onScrim, remote: remote, focus: $focused)
                 }
             }
             if model.viewModel.menu.open {
@@ -54,9 +63,30 @@ public struct LuxPlayerControls: View {
             }
         }
         .environment(\.layoutDirection, modes.rtl ? .rightToLeft : .leftToRight)
+        .modifier(LuxUIRemoteCommands(remote: remote))
         .onChange(of: model.viewModel.announcements.queue.last?.sequence) {
             announceLatest()
         }
+        .onChange(of: model.viewModel.focus.target) {
+            if focused != model.viewModel.focus.target {
+                focused = model.viewModel.focus.target
+            }
+        }
+        .onChange(of: focused) {
+            mirrorFocus()
+        }
+        .onChange(of: modes.chromeVisible) {
+            if modes.chromeVisible, model.viewModel.focus.target == nil {
+                model.send(.focusChrome)
+            }
+        }
+    }
+
+    private func mirrorFocus() {
+        guard let name = focused, name != model.viewModel.focus.target,
+              let control = model.viewModel.control(named: name), control.isFocusTarget
+        else { return }
+        model.send(.focus(controlID: Int32(control.controlID)))
     }
 
     private func announceLatest() {
@@ -72,6 +102,8 @@ struct LuxUIControlBar: View {
     let model: LuxUIModel
     let icons: LuxUIIcons?
     let theme: LuxUITheme
+    let remote: LuxRemoteController
+    let focus: FocusState<String?>.Binding
 
     var body: some View {
         let controls = model.viewModel.controls.items.filter(\.visible)
@@ -81,20 +113,21 @@ struct LuxUIControlBar: View {
         let tokens = theme.tokens
         VStack(spacing: tokens.lux_token_spacing_ssmall) {
             ForEach(progress) { control in
-                LuxUIControlView(control: control, model: model, icons: icons, theme: theme)
+                LuxUIControlView(control: control, model: model, icons: icons, theme: theme, remote: remote, focus: focus)
             }
             HStack(spacing: tokens.lux_token_spacing_smedium) {
                 ForEach(leading) { control in
-                    LuxUIControlView(control: control, model: model, icons: icons, theme: theme)
+                    LuxUIControlView(control: control, model: model, icons: icons, theme: theme, remote: remote, focus: focus)
                 }
                 Spacer(minLength: 0)
                 ForEach(trailing) { control in
-                    LuxUIControlView(control: control, model: model, icons: icons, theme: theme)
+                    LuxUIControlView(control: control, model: model, icons: icons, theme: theme, remote: remote, focus: focus)
                 }
             }
         }
         .padding(tokens.lux_token_spacing_smedium)
         .background(tokens.lux_token_color_ssurface_sscrim.luxColor)
+        .modifier(LuxUIFocusSection())
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("lux.controls")
     }
@@ -105,6 +138,8 @@ struct LuxUIControlView: View {
     let model: LuxUIModel
     let icons: LuxUIIcons?
     let theme: LuxUITheme
+    let remote: LuxRemoteController
+    let focus: FocusState<String?>.Binding
 
     @ScaledMetric private var minimumTarget: CGFloat = 44
 
@@ -112,7 +147,7 @@ struct LuxUIControlView: View {
         let tokens = theme.tokens
         let label = model.messages.string(for: control.labelKey)
         if control.role == "slider" {
-            LuxUISlider(control: control, model: model, theme: theme, label: label)
+            LuxUISlider(control: control, model: model, theme: theme, label: label, remote: remote, focus: focus)
         } else {
             Button {
                 model.send(control.kind == "custom" ? .activateCustom(controlID: Int32(control.controlID))
@@ -127,6 +162,7 @@ struct LuxUIControlView: View {
             }
             .buttonStyle(.plain)
             .disabled(!control.enabled)
+            .modifier(LuxUIFocusBinding(focus: focus, name: control.isFocusTarget ? control.name : nil))
             .accessibilityLabel(label)
             .accessibilityAddTraits(control.pressed == true ? [.isButton, .isSelected] : .isButton)
             .accessibilityIdentifier("lux.control.\(control.name)")
@@ -149,6 +185,8 @@ struct LuxUISlider: View {
     let model: LuxUIModel
     let theme: LuxUITheme
     let label: String
+    let remote: LuxRemoteController
+    let focus: FocusState<String?>.Binding
 
     @State private var scrubbing = false
 
@@ -174,6 +212,8 @@ struct LuxUISlider: View {
         .frame(height: max(tokens.lux_token_spacing_smedium, 8))
         .padding(.vertical, tokens.lux_token_spacing_ssmall)
         .disabled(!control.enabled)
+        .modifier(LuxUISliderRemote(remote: remote, enabled: control.isFocusTarget))
+        .modifier(LuxUIFocusBinding(focus: focus, name: control.isFocusTarget ? control.name : nil))
         .accessibilityElement()
         .accessibilityLabel(label)
         .accessibilityValue(accessibilityValue)
@@ -302,5 +342,95 @@ struct LuxUIScrubGesture: ViewModifier {
                     onEnd()
                 })
         #endif
+    }
+}
+
+extension LuxUIControl {
+    public var isFocusTarget: Bool { visible && enabled && focusable }
+}
+
+extension LuxUIDirection {
+    #if os(tvOS)
+    init(_ direction: MoveCommandDirection) {
+        switch direction {
+        case .up: self = .up
+        case .down: self = .down
+        case .left: self = .left
+        case .right: self = .right
+        @unknown default: self = .down
+        }
+    }
+    #endif
+}
+
+struct LuxUIFocusSection: ViewModifier {
+    func body(content: Content) -> some View {
+        #if os(tvOS)
+        content.focusSection()
+        #else
+        content
+        #endif
+    }
+}
+
+struct LuxUIRemoteCommands: ViewModifier {
+    let remote: LuxRemoteController
+
+    func body(content: Content) -> some View {
+        #if os(tvOS)
+        content
+            .onPlayPauseCommand { remote.handle(.playPause) }
+            .onExitCommand { remote.handle(.exit) }
+        #else
+        content
+        #endif
+    }
+}
+
+struct LuxUISliderRemote: ViewModifier {
+    let remote: LuxRemoteController
+    let enabled: Bool
+
+    func body(content: Content) -> some View {
+        #if os(tvOS)
+        content
+            .focusable(enabled)
+            .onMoveCommand { direction in
+                if direction == .left || direction == .right {
+                    remote.handle(.move(LuxUIDirection(direction)))
+                }
+            }
+            .onTapGesture { remote.handle(.select) }
+        #else
+        content
+        #endif
+    }
+}
+
+struct LuxUIRemoteSurface: View {
+    let remote: LuxRemoteController
+
+    var body: some View {
+        #if os(tvOS)
+        Button { remote.handle(.select) } label: { Color.clear }
+            .buttonStyle(.plain)
+            .onMoveCommand { remote.handle(.move(LuxUIDirection($0))) }
+            .accessibilityIdentifier("lux.remote.surface")
+        #else
+        EmptyView()
+        #endif
+    }
+}
+
+struct LuxUIFocusBinding: ViewModifier {
+    let focus: FocusState<String?>.Binding
+    let name: String?
+
+    func body(content: Content) -> some View {
+        if let name {
+            content.focused(focus, equals: name)
+        } else {
+            content
+        }
     }
 }
