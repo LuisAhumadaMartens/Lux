@@ -176,6 +176,8 @@ class Store {
 
   [[nodiscard]] Snapshot TakeSnapshot() const;
 
+  [[nodiscard]] std::vector<std::size_t> OverriddenIndices() const;
+
   [[nodiscard]] const Registry& Schema() const { return registry_; }
 
  private:
