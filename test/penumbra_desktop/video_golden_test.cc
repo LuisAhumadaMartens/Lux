@@ -772,6 +772,33 @@ TEST_F(SdlGpuTest, ContentLightLevelChangesTheToneMap) {
   EXPECT_LT(content_peak, default_peak);
 }
 
+TEST_F(SdlGpuTest, ARepeatedFrameKeepsTheMetadataItWasPresentedWith) {
+  auto presenter = CreateSized(testing::Size(128, 32));
+  if (presenter == nullptr) {
+    GTEST_SKIP() << "The presenter is unavailable";
+  }
+  std::array<testing::Rgb, 8> bars{};
+  const double signal = NitsToPq(800.0);
+  bars.fill(testing::Rgb{.red = signal, .green = signal, .blue = signal});
+  const TestFrame frame = MakeHdrBarFrame(kPqCode, bars);
+  const auto read = [&] {
+    const absl::StatusOr<RgbaImage> image = presenter->ReadbackTarget();
+    EXPECT_TRUE(image.ok());
+    return image.ok() ? PixelAt(*image, 64, 16).green : -1;
+  };
+  HdrStaticMetadata bright;
+  bright.max_content_light_level = 4000;
+  PresentRequest first;
+  first.frame = &frame.Frame();
+  first.hdr_static_metadata = bright;
+  ASSERT_TRUE(presenter->Present(first).ok());
+  const int presented = read();
+  PresentRequest repeat;
+  repeat.hdr_static_metadata = {};
+  ASSERT_TRUE(presenter->Present(repeat).ok());
+  EXPECT_EQ(read(), presented);
+}
+
 TEST_F(SdlGpuTest, SdrFramesKeepTheSdrConversion) {
   auto presenter = CreateSized(testing::Size(128, 32));
   if (presenter == nullptr) {

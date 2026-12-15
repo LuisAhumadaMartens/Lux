@@ -11,7 +11,7 @@ audience = "end_user"
 stability = "experimental"
 apply = "next_load"
 since = "0.1.0"
-description = "Whether PQ and HLG video may be shown as HDR. With `auto` the port uses the display's HDR output where it has one and tone-maps to SDR otherwise. With `sdr` the port always tone-maps PQ and HLG to SDR. SDR video is unaffected. Each platform adds itself to this key when its HDR path lands (#261). On the desktop port only the SDL_GPU presenter applies it; the Metal presenter, the macOS default, shows PQ and HLG without HDR handling until its own HDR path lands."
+description = "Whether PQ and HLG video may be shown as HDR. With `auto` the port uses the display's HDR output where it has one and tone-maps to SDR otherwise. With `sdr` the port always tone-maps PQ and HLG to SDR. SDR video is unaffected. Each platform adds itself to this key when its HDR path lands (#261). On the desktop port only the SDL_GPU presenter honours it; the Metal presenter, the macOS default, has no HDR output yet and always tone-maps PQ and HLG to SDR, so `auto` and `sdr` behave alike there."
 values = [
   { value = "auto", description = "Show HDR where the display supports it, otherwise tone-map to SDR." },
   { value = "sdr", description = "Always tone-map PQ and HLG video to SDR." },
@@ -27,7 +27,7 @@ audience = "integrator"
 stability = "experimental"
 apply = "next_load"
 since = "0.1.0"
-description = "How the desktop port tone-maps PQ and HLG video to SDR. The brightest channel of each pixel is mapped and the others are scaled with it, so hue is kept. The SDR peak is the BT.2408 reference white of 203 cd/m². Only the SDL_GPU presenter applies it; the Metal presenter, the macOS default, does not yet."
+description = "How the desktop port tone-maps PQ and HLG video to SDR. The brightest channel of each pixel is mapped and the others are scaled with it, so hue is kept. The SDR peak is the BT.2408 reference white of 203 cd/m². Both the SDL_GPU and the Metal presenter apply it."
 values = [
   { value = "bt2390", description = "The ITU-R BT.2390 EETF: highlights roll off smoothly towards the SDR peak and shadows keep their detail." },
   { value = "clip", description = "Light above the SDR peak is clipped. Useful for comparing against the BT.2390 curve." },
