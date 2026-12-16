@@ -1,7 +1,6 @@
 #include "flv_builder.h"
 
 #include <bit>
-#include <cstddef>
 #include <cstdint>
 #include <string_view>
 #include <utility>
