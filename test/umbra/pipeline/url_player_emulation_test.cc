@@ -73,7 +73,7 @@ TEST(UrlPlayerEmulationTest, EveryGapBelongsToAMemberOfTheTable) {
   for (const UrlPlayerGapRow& row : kUrlPlayerGaps) {
     EXPECT_TRUE(identifiers.insert(row.id).second) << row.id;
     EXPECT_EQ(&UrlPlayerGapInfo(row.gap), &row);
-    const auto* member = std::ranges::find_if(
+    const auto member = std::ranges::find_if(
         kUrlPlayerMembers, [&row](const UrlPlayerMemberRow& candidate) {
           return candidate.kind == row.kind && candidate.name == row.member;
         });
