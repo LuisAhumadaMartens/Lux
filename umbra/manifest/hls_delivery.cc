@@ -266,6 +266,7 @@ std::optional<CarriedState> CollectState(
 struct BlockDeclarations {
   bool map = false;
   std::set<std::string> key_formats;
+  std::map<std::string, std::string_view> first_keys;
 };
 
 std::optional<BlockDeclarations> Declarations(
@@ -279,7 +280,9 @@ std::optional<BlockDeclarations> Declarations(
       if (!attributes.ok()) {
         return std::nullopt;
       }
-      declarations.key_formats.insert(KeyFormat(*attributes));
+      const std::string format = KeyFormat(*attributes);
+      declarations.key_formats.insert(format);
+      declarations.first_keys.try_emplace(format, line);
     }
   }
   return declarations;
@@ -448,6 +451,7 @@ struct Splice {
   std::vector<std::string> keys;
   std::vector<std::string> map_keys;
   std::vector<std::string> keys_after_map;
+  std::set<std::string_view> repeated_map_keys;
   std::string map;
   std::string byte_range;
   bool carry_map = false;
@@ -500,6 +504,11 @@ std::optional<Splice> PlanSplice(const DecomposedPlaylist& held,
     splice.map = *state->map;
     for (const auto& entry : state->map_keys) {
       splice.map_keys.push_back(entry.second);
+      const auto declared_key = declared->first_keys.find(entry.first);
+      if (declared_key != declared->first_keys.end() &&
+          declared_key->second == entry.second) {
+        splice.repeated_map_keys.insert(declared_key->second);
+      }
     }
     for (const auto& [format, line] : state->keys) {
       if (declared->key_formats.contains(format)) {
@@ -529,8 +538,12 @@ void AppendSplice(const DecomposedPlaylist& held, std::size_t first,
     }
   }
   bool map_pending = splice.carry_map;
+  std::set<std::string_view> repeated = splice.repeated_map_keys;
   for (std::size_t index = first; index < first + count; ++index) {
     for (const std::string_view line : held.blocks[index]) {
+      if (index == first && repeated.erase(line) > 0) {
+        continue;
+      }
       if (map_pending && line != "#EXT-X-DISCONTINUITY") {
         for (const std::string& key : splice.map_keys) {
           merged.emplace_back(key);
