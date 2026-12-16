@@ -104,6 +104,19 @@ cancelled and passes when the gate skipped the macOS jobs; helper tests require 
 `pull_request` to declare this policy. The dependency scan runs on a pull request only with `full-ci`, and
 workflow edits start it only when they change `dependency-scan.yml`; the daily and weekly schedules remain.
 
+The main health workflow ([`main-health.yml`](../.github/workflows/main-health.yml)) keeps one issue labelled
+`ci-health` in step with `main`. It runs when a main workflow finishes, daily at 05:41 UTC and on manual
+dispatch, and waits two minutes first so that a burst of merges updates the issue once. Its script,
+[`main_health.py`](../tools/ci/main_health.py), takes the latest completed success or failure of every active workflow
+on `main`, ignoring cancelled and superseded runs. For each failure it lists the failing jobs and, from the job logs,
+the failing CTest and GoogleTest names. It also counts open code-scanning and Dependabot alerts. The script rewrites
+only the section between `<!-- health:start -->` and `<!-- health:end -->` in the issue body, creates the issue
+when `main` fails and none exists, reopens a closed one, and closes it with a comment once every workflow passes and no
+alert is open. The workflow uses GitHub's own API and no AI. The default workflow token cannot read Dependabot
+alerts, so the report says they could not be read until the repository secret `MAIN_HEALTH_TOKEN` holds a token with
+read access to Dependabot alerts. Run `python3 tools/ci/main_health.py --repository <owner>/<name> --dry-run` to print
+the report without touching the issue.
+
 The Web MSE conformance workflow ([`web-conformance.yml`](../.github/workflows/web-conformance.yml)) builds the
 WebAssembly engine on macOS and plays the [MSE conformance streams](architecture/web-port.md#tests) in Chromium,
 Google Chrome, Microsoft Edge, Firefox, and WebKit. The desktop job logs the browser versions and uploads
