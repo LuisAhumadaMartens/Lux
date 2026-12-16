@@ -118,28 +118,11 @@ jobs:
       - name: Install the locked Playwright dependency
         working-directory: tools/site
         run: pnpm install --frozen-lockfile
-      - name: Enable KVM and install the emulator image
+      - name: Install Firefox
+        working-directory: tools/site
+        run: pnpm exec playwright install --with-deps firefox
+      - name: Revalidation probe
+        working-directory: tools/site
         env:
-          SYSTEM_IMAGE: system-images;android-36;google_apis;x86_64
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' |
-            sudo tee /etc/udev/rules.d/99-kvm.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-          sudo udevadm settle
-          test -w /dev/kvm
-          tools="$ANDROID_HOME/cmdline-tools/latest/bin"
-          if [[ ! -x "$tools/sdkmanager" || ! -x "$tools/avdmanager" ]]; then
-            echo "::error::The Android command-line tools are not in $tools on this runner image"
-            exit 1
-          fi
-          "$tools/sdkmanager" emulator platform-tools "$SYSTEM_IMAGE"
-          "$tools/avdmanager" create avd --name lux-mse --package "$SYSTEM_IMAGE" --device pixel_6 <<< no
-          echo "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
-          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
-      - name: Diagnose the AVD
-        run: |
-          env | grep -i -E 'android|^HOME|XDG' || true
-          "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" list avd || true
-          find / -name 'lux-mse*' -not -path '*/proc/*' 2>/dev/null | head
-          emulator -list-avds || true
+          LUX_BROWSER: firefox
+        run: node --test --test-name-pattern="revalidated" scripts/fetch-transport.browser.test.mjs

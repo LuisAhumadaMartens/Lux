@@ -429,6 +429,7 @@ test("a revalidated body is a cache hit and a downloaded body is not", { timeout
   assert.equal(first.bodyBytes, 64 * 1024);
   assert.equal(first.cacheHit, false, JSON.stringify(first));
   const second = await completed();
+  console.log("PROBE", JSON.stringify(await page.evaluate(() => performance.getEntriesByType("resource").map((entry) => entry.toJSON()))), JSON.stringify(revalidations));
   assert.equal(second.bodyBytes, 64 * 1024);
   assert.equal(second.cacheHit, revalidations.count === 1, JSON.stringify({ second, revalidations }));
 });
