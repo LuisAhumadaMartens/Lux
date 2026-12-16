@@ -1912,6 +1912,7 @@ function trackOpenFrames() {
 
 async function openWebCodecs(source, { evidence = false } = {}) {
   const opened = await openEngine(webCodecsSettings, source, tapDrawnFrames);
+  opened.page.on("console", (m) => console.log("PAGE", m.type(), m.text().slice(0, 300)));
   await opened.page.evaluate(trackOpenFrames);
   await opened.page.evaluate(async (record) => {
     if (record) {
@@ -2152,6 +2153,9 @@ test("a stamped clip played on the WebCodecs path through two seeks leaves a log
       }
     }
     assert.ok(skipped <= maximumSkippedFrames, JSON.stringify({ skipped }));
+  } catch (error) {
+    console.log("PROBE stamped", JSON.stringify(await webCodecsState(page).catch((e) => String(e))));
+    throw error;
   } finally {
     await context.close();
   }
@@ -2198,6 +2202,9 @@ test("a lost and restored WebGL context resumes drawing on the WebCodecs path wi
     assert.ok(result.openMaximum <= openFrameBound, JSON.stringify(result));
     assert.deepEqual([result.error, result.errors, result.marker], [null, [], "no reload"]);
     assert.deepEqual(failures, []);
+  } catch (error) {
+    console.log("PROBE loss", JSON.stringify(await webCodecsState(page).catch((e) => String(e))));
+    throw error;
   } finally {
     await context.close();
   }
