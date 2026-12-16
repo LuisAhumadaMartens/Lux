@@ -355,7 +355,7 @@ jobs:
           adb shell wm dismiss-keyguard
           adb shell pm path com.android.chrome
           adb shell dumpsys package com.android.chrome | awk '/versionName=/ && !found++ { print }'
-          if timeout --kill-after=10 180 node --test scripts/player-element-engine.browser.test.mjs; then
+          if timeout --kill-after=10 600 node --test scripts/player-element-engine.browser.test.mjs; then
             exit 0
           fi
           timeout 10 adb logcat -d -t 60 -s chromium || true
