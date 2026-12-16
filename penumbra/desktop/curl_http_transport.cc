@@ -336,6 +336,27 @@ struct TransferControl {
   std::atomic<bool> finished{false};
 };
 
+class MultiWaker {
+ public:
+  explicit MultiWaker(CURLM* multi) : multi_(multi) {}
+
+  void Wake() {
+    const std::scoped_lock lock(mutex_);
+    if (multi_ != nullptr) {
+      curl_multi_wakeup(multi_);
+    }
+  }
+
+  void Close() {
+    const std::scoped_lock lock(mutex_);
+    multi_ = nullptr;
+  }
+
+ private:
+  std::mutex mutex_;
+  CURLM* multi_;
+};
+
 class CurlHttpTransport::Core {
  public:
   explicit Core(CurlTransportOptions options)
@@ -343,6 +364,7 @@ class CurlHttpTransport::Core {
         ca_bundle_(options_.ca_bundle_path.has_value() ? options_.ca_bundle_path
                                                        : FindSystemCaBundle()),
         multi_(curl_multi_init()),
+        waker_(std::make_shared<MultiWaker>(multi_)),
         tls_group_support_(DetectTlsGroupSupport()) {
     if (!tls_group_support_.hybrid_group) {
       LogTlsFallback(tls_group_support_.reason);
@@ -363,12 +385,12 @@ class CurlHttpTransport::Core {
     for (const std::shared_ptr<Transfer>& transfer : active_) {
       Release(*transfer);
     }
+    waker_->Close();
     curl_multi_cleanup(multi_);
   }
 
   absl::StatusOr<std::unique_ptr<HttpRequestHandle>> Submit(
-      HttpRequest request, std::shared_ptr<HttpTransportCallbacks> callbacks,
-      const std::shared_ptr<Core>& self) {
+      HttpRequest request, std::shared_ptr<HttpTransportCallbacks> callbacks) {
     if (callbacks == nullptr || request.url.empty() ||
         request.connect_timeout <= absl::ZeroDuration() ||
         request.redirects.max_redirects < 0 ||
@@ -391,7 +413,7 @@ class CurlHttpTransport::Core {
       pending_.push_back(transfer);
     }
     Wake();
-    return std::make_unique<Handle>(self, transfer->control);
+    return std::make_unique<Handle>(waker_, transfer->control);
   }
 
   absl::Status Stop() {
@@ -414,7 +436,7 @@ class CurlHttpTransport::Core {
     return absl::OkStatus();
   }
 
-  void Wake() { curl_multi_wakeup(multi_); }
+  void Wake() { waker_->Wake(); }
 
   void SetTlsPostQuantumMode(TlsPostQuantumMode mode) {
     tls_post_quantum_mode_.store(mode, std::memory_order_relaxed);
@@ -466,15 +488,16 @@ class CurlHttpTransport::Core {
 
   class Handle final : public HttpRequestHandle {
    public:
-    Handle(std::shared_ptr<Core> core, std::shared_ptr<TransferControl> control)
-        : core_(std::move(core)), control_(std::move(control)) {}
+    Handle(std::shared_ptr<MultiWaker> waker,
+           std::shared_ptr<TransferControl> control)
+        : waker_(std::move(waker)), control_(std::move(control)) {}
     Handle(const Handle&) = delete;
     Handle& operator=(const Handle&) = delete;
     ~Handle() override { Cancel(); }
 
     void Cancel() override {
       control_->cancelled = true;
-      core_->Wake();
+      waker_->Wake();
     }
 
     absl::Status Pause() override {
@@ -482,7 +505,7 @@ class CurlHttpTransport::Core {
         return absl::FailedPreconditionError("the request is not active");
       }
       control_->paused = true;
-      core_->Wake();
+      waker_->Wake();
       return absl::OkStatus();
     }
 
@@ -491,12 +514,12 @@ class CurlHttpTransport::Core {
         return absl::FailedPreconditionError("the request is not active");
       }
       control_->paused = false;
-      core_->Wake();
+      waker_->Wake();
       return absl::OkStatus();
     }
 
    private:
-    std::shared_ptr<Core> core_;
+    std::shared_ptr<MultiWaker> waker_;
     std::shared_ptr<TransferControl> control_;
   };
 
@@ -999,6 +1022,7 @@ class CurlHttpTransport::Core {
   CurlTransportOptions options_;
   std::optional<std::string> ca_bundle_;
   CURLM* multi_;
+  std::shared_ptr<MultiWaker> waker_;
   std::mutex mutex_;
   std::vector<std::shared_ptr<Transfer>> pending_;
   std::vector<std::shared_ptr<TransferControl>> controls_;
@@ -1027,7 +1051,7 @@ CurlHttpTransport::~CurlHttpTransport() { static_cast<void>(core_->Stop()); }
 
 absl::StatusOr<std::unique_ptr<HttpRequestHandle>> CurlHttpTransport::Start(
     HttpRequest request, std::shared_ptr<HttpTransportCallbacks> callbacks) {
-  return core_->Submit(std::move(request), std::move(callbacks), core_);
+  return core_->Submit(std::move(request), std::move(callbacks));
 }
 
 void CurlHttpTransport::SetTlsPostQuantumMode(TlsPostQuantumMode mode) {
