@@ -48,6 +48,13 @@ def path_key(entry):
     return entry.strip().rstrip("\\/").casefold()
 
 
+BUNDLED_CMAKE = path_key(r"CommonExtensions\Microsoft\CMake\CMake\bin")
+
+
+def bundled_cmake(entry):
+    return path_key(entry).replace("/", "\\").endswith(BUNDLED_CMAKE)
+
+
 def split_path(value):
     return [entry for entry in value.split(";") if entry.strip()]
 
@@ -58,7 +65,7 @@ def new_path_entries(before, after):
     entries = []
     for entry in split_path(by_upper_name(after).get("PATH", ("", ""))[1]):
         key = path_key(entry)
-        if key not in old:
+        if key not in old and not bundled_cmake(entry):
             old.add(key)
             entries.append(entry.strip())
     return entries
