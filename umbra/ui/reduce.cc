@@ -807,6 +807,51 @@ MenuRegion NavigateMenu(const menu::Open& open, const View& view,
   return moved;
 }
 
+std::optional<std::uint32_t> IndexOfItem(const std::vector<MenuNode>& items,
+                                         const std::string& id) {
+  const auto found = std::ranges::find(items, id, &MenuNode::id);
+  if (found == items.end()) {
+    return std::nullopt;
+  }
+  return static_cast<std::uint32_t>(found - items.begin());
+}
+
+MenuRegion FollowMenuItems(const MenuRegion& region, const UiState& previous,
+                           const UiState& next) {
+  const auto* open = std::get_if<menu::Open>(&region);
+  if (open == nullptr || previous.menu_root == next.menu_root ||
+      previous.menu_root == nullptr || next.menu_root == nullptr) {
+    return region;
+  }
+  const MenuNode* before = previous.menu_root.get();
+  const MenuNode* after = next.menu_root.get();
+  menu::Open followed;
+  for (const std::uint32_t index : open->path) {
+    if (index >= before->children.size()) {
+      return region;
+    }
+    const MenuNode& entered = before->children[index];
+    const std::optional<std::uint32_t> moved =
+        IndexOfItem(after->children, entered.id);
+    if (!moved.has_value() ||
+        after->children[*moved].kind != MenuItemKind::kSubmenu) {
+      return menu::Closed{};
+    }
+    followed.path.push_back(*moved);
+    before = &entered;
+    after = &after->children[*moved];
+  }
+  followed.highlighted = open->highlighted;
+  if (open->highlighted < before->children.size()) {
+    const std::optional<std::uint32_t> moved =
+        IndexOfItem(after->children, before->children[open->highlighted].id);
+    if (moved.has_value()) {
+      followed.highlighted = *moved;
+    }
+  }
+  return followed;
+}
+
 MenuRegion ReduceMenu(const MenuRegion& region, const View& view,
                       const Input& input, Fx& fx) {
   const auto* open = std::get_if<menu::Open>(&region);
@@ -1291,7 +1336,8 @@ Step Reduce(const UiState& previous, const UiConfig& config, Micros now_us,
   next.playback = ReducePlayback(previous.playback, view, in, fx);
   next.ad = ReduceAd(previous.ad, in);
   next.scrub = ReduceScrub(previous.scrub, view, in, fx);
-  next.menu = ReduceMenu(previous.menu, view, in, fx);
+  next.menu =
+      ReduceMenu(FollowMenuItems(previous.menu, previous, next), view, in, fx);
   next.presentation = ReducePresentationMode(view, in, fx);
   next.pip_request = ReducePipRequest(view, in, fx);
   ApplyPipRules(next, previous);

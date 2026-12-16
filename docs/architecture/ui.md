@@ -132,7 +132,10 @@ already reduced state of the regions before it, and returns only its own region.
    control cannot be activated by input or through the API. Pointer input in the provider-reserved ad rectangle is
    left to the provider by each renderer; the reduced band remains interactive.
 2. **Catalogue:** custom controls and the menu tree.
-3. **Media**, then **Playback**, **Ad**, **Scrub** and **Menu**.
+3. **Media**, then **Playback**, **Ad**, **Scrub** and **Menu**. When the menu tree changes under an open menu, the
+   path and the highlight follow their items by id, so a row that arrives above them, such as Audio or Quality once
+   the tracks are known, does not move the highlight to another item. A submenu on the path that no longer exists
+   closes the menu.
 4. **Ad rule.** An ad break closes the menu and ends a scrub.
 5. **Menu rule.** A menu whose path or highlight no longer exists closes.
 6. **Presentation and PiP request.** See [Picture-in-picture](#picture-in-picture).
