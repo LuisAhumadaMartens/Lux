@@ -1,7 +1,5 @@
-#include <CoreMedia/CMFormatDescription.h>
 #include <CoreVideo/CVPixelBuffer.h>
 #include <CoreVideo/CVPixelBufferIOSurface.h>
-#include <VideoToolbox/VTDecompressionSession.h>
 
 #include <algorithm>
 #include <array>
@@ -534,24 +532,13 @@ TEST(VideoToolboxCapabilityTest,
   struct Case {
     CodecId codec;
     const char* codec_string;
-    CMVideoCodecType type;
   };
   const std::array<Case, 5> cases = {{
-      {.codec = CodecId::kH264,
-       .codec_string = "avc1.640033",
-       .type = kCMVideoCodecType_H264},
-      {.codec = CodecId::kHevc,
-       .codec_string = "hvc1.1.6.L153.B0",
-       .type = kCMVideoCodecType_HEVC},
-      {.codec = CodecId::kHevc,
-       .codec_string = "hvc1.2.4.L153.B0",
-       .type = kCMVideoCodecType_HEVC},
-      {.codec = CodecId::kAv1,
-       .codec_string = "av01.0.08M.08",
-       .type = kCMVideoCodecType_AV1},
-      {.codec = CodecId::kAv1,
-       .codec_string = "av01.0.08M.10",
-       .type = kCMVideoCodecType_AV1},
+      {.codec = CodecId::kH264, .codec_string = "avc1.640033"},
+      {.codec = CodecId::kHevc, .codec_string = "hvc1.1.6.L153.B0"},
+      {.codec = CodecId::kHevc, .codec_string = "hvc1.2.4.L153.B0"},
+      {.codec = CodecId::kAv1, .codec_string = "av01.0.08M.08"},
+      {.codec = CodecId::kAv1, .codec_string = "av01.0.08M.10"},
   }};
   for (const Case& test : cases) {
     SCOPED_TRACE(test.codec_string);
@@ -572,7 +559,8 @@ TEST(VideoToolboxCapabilityTest,
     EXPECT_EQ(capability->supported,
               kHasVideoToolbox || test.codec == CodecId::kAv1);
     const bool hardware =
-        kHasVideoToolbox && VTIsHardwareDecodeSupported(test.type) != 0;
+        kHasVideoToolbox &&
+        VideoToolboxProbe().IsHardwareDecodeSupported(test.codec);
     EXPECT_EQ(capability->power_efficient, hardware);
     EXPECT_EQ(capability->smooth, hardware);
   }
