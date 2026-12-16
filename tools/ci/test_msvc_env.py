@@ -76,6 +76,13 @@ class MsvcEnvTest(unittest.TestCase):
             r"C:\Kits\10\bin\x64",
         ])
 
+    def test_leaves_out_the_cmake_bundled_with_visual_studio(self):
+        bundled = (r"C:\VS\Common7\IDE\CommonExtensions\Microsoft\CMake"
+                   r"\CMake\bin")
+        after = {"PATH": bundled + r";C:\Kits\10\bin\x64;" + BEFORE["Path"]}
+        self.assertEqual(msvc_env.new_path_entries(BEFORE, after),
+                         [r"C:\Kits\10\bin\x64"])
+
     def test_path_file_lines_are_reversed_so_the_runner_keeps_the_order(self):
         self.assertEqual(msvc_env.github_path_lines(["a", "b", "c"]),
                          ["c", "b", "a"])
