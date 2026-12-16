@@ -194,7 +194,8 @@ function createFetchTransport(fetchFunction = globalThis.fetch, options = {}) {
         bodyBytes: transfer.bodyBytes,
         protocol: timing?.nextHopProtocol ? protocolFromName(timing.nextHopProtocol) : "unknown",
         coarseTiming: true,
-        cacheHit: Boolean(timing) && (timing.transferSize < timing.encodedBodySize ||
+        cacheHit: Boolean(timing) && (timing.deliveryType === "cache" ||
+                                      timing.transferSize < timing.encodedBodySize ||
                                       (timing.transferSize === 0 && timing.decodedBodySize > 0)),
         networkStart: timing ? timing.responseStart || timing.startTime : null,
         networkEnd: timing?.responseEnd ?? null
