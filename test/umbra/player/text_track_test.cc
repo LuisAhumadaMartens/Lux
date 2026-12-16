@@ -140,15 +140,18 @@ TEST(TextTrackListTest, AddsAndRemovesTracksAndSignalsChanges) {
 }
 
 TEST(TextTrackTest, EvictsExpiredCuesBeforeRejectingNewStorage) {
-  TextTrack track(TextTrackKind::kSubtitles, "", "", 1200);
   TextCue first = Cue(1, 0.0, 1.0);
   first.runs.front().text.assign(400, 'a');
+  TextTrack measure(TextTrackKind::kSubtitles, "", "", 1U << 20U);
+  ASSERT_TRUE(measure.AddCue(first));
+  const std::size_t budget = measure.memory_usage_bytes() * 3U / 2U;
+  TextTrack track(TextTrackKind::kSubtitles, "", "", budget);
   ASSERT_TRUE(track.AddCue(std::move(first)));
   track.Update(1.0);
   TextCue second = Cue(2, 1.0, 2.0);
   second.runs.front().text.assign(400, 'b');
   ASSERT_TRUE(track.AddCue(std::move(second)));
-  EXPECT_LE(track.memory_usage_bytes(), 1200U);
+  EXPECT_LE(track.memory_usage_bytes(), budget);
   ASSERT_EQ(track.cues().size(), 1U);
   EXPECT_EQ(track.cues().front().id, 2U);
 }
