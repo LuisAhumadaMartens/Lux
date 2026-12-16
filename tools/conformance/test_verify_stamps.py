@@ -139,20 +139,24 @@ while True:
         path.chmod(path.stat().st_mode | stat.S_IXUSR)
         return str(path)
 
+    @unittest.skipIf(sys.platform == "win32", "fake decoders use a POSIX shebang")
     def test_reading_back_collects_the_stamps_of_every_frame_the_decoder_wrote(self):
         stamps = verify_stamps.read_back([self.decoder, "-map", "0:v:0"], self.reader, (64, 64))
         self.assertEqual(sorted(stamps), [0, 2])
 
+    @unittest.skipIf(sys.platform == "win32", "fake decoders use a POSIX shebang")
     def test_a_decoder_that_fails_is_an_error_with_its_message(self):
         failing = self.script("failing", "import sys\nsys.stderr.write('no such stream')\nsys.exit(8)\n")
         with self.assertRaisesRegex(verify_stamps.VerifyError, "exited with 8: no such stream"):
             verify_stamps.read_back([failing], self.reader, (64, 64))
 
+    @unittest.skipIf(sys.platform == "win32", "fake decoders use a POSIX shebang")
     def test_a_reader_that_cannot_read_its_input_is_an_error(self):
         broken = self.script("broken", "import sys\nsys.stderr.write('bad size')\nsys.exit(2)\n")
         with self.assertRaisesRegex(verify_stamps.VerifyError, "stamp tool exited with 2"):
             verify_stamps.read_back([self.decoder, "-map", "0:v:0"], broken, (64, 64))
 
+    @unittest.skipIf(sys.platform == "win32", "fake decoders use a POSIX shebang")
     def test_a_clip_whose_frames_do_not_all_read_fails_verification(self):
         entry = {"id": "clip", "protocol": "progressive", "expected": {"tracks": [
             {"type": "video", "codec": "avc1.64001e", "width": 64, "height": 64,
@@ -160,6 +164,7 @@ while True:
         problems = verify_stamps.verify_entry(entry, "clip.mp4", self.decoder, self.reader)
         self.assertEqual(problems, ["video track 0: frame 1 carries no readable stamp"])
 
+    @unittest.skipIf(sys.platform == "win32", "fake decoders use a POSIX shebang")
     def test_every_video_track_is_decoded_and_numbered_by_its_position(self):
         entry = {"id": "ladder", "protocol": "hls", "expected": {"tracks": [
             {"type": "video", "codec": "avc1.64001e", "width": 64, "height": 64,
