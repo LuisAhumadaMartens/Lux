@@ -188,8 +188,10 @@ class PlayingVariants(unittest.TestCase):
 class ExitStatus(unittest.TestCase):
     def run_main(self, environ, network=None):
         arguments = ["apple_hls_playback.py", "lux-cli", "apple-bipbop-advanced-ts-hls"]
+        environment = {key: value for key, value in os.environ.items() if key != "LUX_ASSET_OFFLINE"}
+        environment.update(environ)
         with mock.patch.object(sys, "argv", arguments), \
-                mock.patch.dict(os.environ, environ, clear=True), \
+                mock.patch.dict(os.environ, environment, clear=True), \
                 mock.patch.object(assets.Network, "prefix", side_effect=network), \
                 contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(errors := io.StringIO()):
             status = apple_hls_playback.main()
