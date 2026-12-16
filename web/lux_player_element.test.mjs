@@ -84,6 +84,13 @@ test("the element exposes the live attributes of the player", () => {
   assert.match(source, /  seekToLive\(\) \{/);
 });
 
+test("the element exposes the ad timeline of the player", () => {
+  for (const member of ["contentTime", "adBreaks", "currentAdBreak", "currentAdBreakTime"]) {
+    assert.match(source, new RegExp(`  get ${member}\\(\\) \\{`), member);
+  }
+  assert.match(source, /  setStitchedAdBreaks\(breaks\) \{/);
+});
+
 test("the motion preference maps to the design token motion context", async () => {
   globalThis.HTMLElement ??= class {};
   const { motionContext } = await import("./lux_player_element.mjs");

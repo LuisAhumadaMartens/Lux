@@ -372,6 +372,46 @@ Language tag of the track.
 
 Whether the track is the one being played.
 
+## `LuxStitchedAdBreak`
+
+One server-stitched ad break passed to `setStitchedAdBreaks`.
+
+## `LuxStitchedAdBreak.id`
+
+Identifier of the break.
+
+## `LuxStitchedAdBreak.start`
+
+Start of the break in seconds on the stream timeline.
+
+## `LuxStitchedAdBreak.duration`
+
+Duration of the break in seconds.
+
+## `LuxAdBreak`
+
+Snapshot of one ad break on the player's timeline.
+
+## `LuxAdBreak.id`
+
+Identifier of the break.
+
+## `LuxAdBreak.start`
+
+Start of the break in seconds on the stream timeline.
+
+## `LuxAdBreak.end`
+
+End of the break in seconds on the stream timeline.
+
+## `LuxAdBreak.contentStart`
+
+Content position in seconds where the break is inserted.
+
+## `LuxAdBreak.contentResume`
+
+Content position in seconds where playback resumes after the break.
+
 ## `LuxVideoTrack`
 
 Snapshot of one video track in the player's list.
@@ -748,6 +788,23 @@ Distance in seconds from the playhead to the live edge. `NaN` when the presentat
 Distance in seconds from the live position to the live edge. `NaN` when the presentation is not live. Read-only; the
 `live.target_latency_ms` setting changes it for the next load.
 
+## `LuxPlayer.contentTime`
+
+Position in seconds on the content timeline, without inserted ad time. Equal to `currentTime` without stitched ad
+breaks; inside a break it is the content position where the break starts.
+
+## `LuxPlayer.adBreaks`
+
+Snapshot of the ad breaks on the timeline of the current media.
+
+## `LuxPlayer.currentAdBreak`
+
+Snapshot of the ad break that contains the playhead, or `null` outside a break.
+
+## `LuxPlayer.currentAdBreakTime`
+
+Seconds since the current ad break started. `NaN` outside a break.
+
 ## `LuxPlayer.buffered`
 
 Snapshot of buffered time ranges.
@@ -971,6 +1028,20 @@ Reads the audio tracks of the current media as independent snapshots.
 ## `LuxPlayer.getVideoTracks`
 
 Reads the video tracks of the current media as independent snapshots.
+
+## `LuxPlayer.getAdBreaks`
+
+Reads the ad breaks of the current media as independent snapshots.
+
+## `LuxPlayer.getCurrentAdBreak`
+
+Reads the ad break that contains the playhead, or `null` outside a break.
+
+## `LuxPlayer.setStitchedAdBreaks`
+
+Replaces the server-stitched ad breaks of the current source. Returns false, and keeps the previous breaks, when the
+player rejects the list, for example for overlapping breaks or non-finite times. An empty list clears the breaks, and
+loading a new source clears them too.
 
 ## `LuxPlayer.selectAudioTrack`
 
