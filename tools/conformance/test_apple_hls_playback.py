@@ -158,6 +158,7 @@ pathlib.Path(arguments["--evidence"]).write_text({log!r}, encoding="utf-8")
 """
 
 
+@unittest.skipIf(sys.platform == "win32", "fake players use a POSIX shebang")
 class PlayingVariants(unittest.TestCase):
     def play(self, variants):
         with tempfile.TemporaryDirectory() as directory:
@@ -190,14 +191,16 @@ class ExitStatus(unittest.TestCase):
         with mock.patch.object(sys, "argv", arguments), \
                 mock.patch.dict(os.environ, environ, clear=True), \
                 mock.patch.object(assets.Network, "prefix", side_effect=network), \
-                contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
-            return apple_hls_playback.main()
+                contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(errors := io.StringIO()):
+            status = apple_hls_playback.main()
+        self.errors = errors.getvalue()
+        return status
 
     def test_offline_mode_skips(self):
         self.assertEqual(self.run_main({"LUX_ASSET_OFFLINE": "1"}), assets.UNAVAILABLE)
 
     def test_an_unreachable_publisher_skips(self):
-        self.assertEqual(self.run_main({}, assets.Unavailable("down")), assets.UNAVAILABLE)
+        self.assertEqual(self.run_main({}, assets.Unavailable("down")), assets.UNAVAILABLE, self.errors)
 
     def test_a_publisher_error_status_fails(self):
         self.assertEqual(self.run_main({}, assets.AssetError("404")), 1)
