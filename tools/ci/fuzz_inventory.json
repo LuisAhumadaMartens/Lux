@@ -338,7 +338,8 @@
       ],
       "targets": [
         "caption_font_fuzzer"
-      ]
+      ],
+      "fuzz_build_gap": "The fuzz build has no desktop UI dependencies (SDL3, FreeType and HarfBuzz), so caption_font_fuzzer runs only as corpus replay in the desktop builds."
     },
     {
       "name": "IMSC image-profile PNG bitmaps",
@@ -365,7 +366,8 @@
       ],
       "targets": [
         "srt_url_fuzzer"
-      ]
+      ],
+      "fuzz_build_gap": "libsrt is only in the desktop vcpkg feature, so srt_url_fuzzer runs only as corpus replay in the desktop builds."
     },
     {
       "name": "ClearKey init data, licences, CENC sample layouts and HLS SAMPLE-AES",
