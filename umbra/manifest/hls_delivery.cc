@@ -480,6 +480,35 @@ std::optional<std::string> ResolveFirstByteRange(
   return std::string();
 }
 
+void PlanCarriedMap(const CarriedState& state, std::string map,
+                    const BlockDeclarations& declared, Splice& splice) {
+  splice.carry_map = true;
+  splice.map = std::move(map);
+  for (const auto& entry : state.map_keys) {
+    splice.map_keys.push_back(entry.second);
+    const auto declared_key = declared.first_keys.find(entry.first);
+    if (declared_key != declared.first_keys.end() &&
+        declared_key->second == entry.second) {
+      splice.repeated_map_keys.insert(declared_key->second);
+    }
+  }
+  for (const auto& [format, line] : state.keys) {
+    if (declared.key_formats.contains(format)) {
+      continue;
+    }
+    const auto at_map = state.map_keys.find(format);
+    if (at_map == state.map_keys.end() || at_map->second != line) {
+      splice.keys_after_map.push_back(line);
+    }
+  }
+  for (const auto& entry : state.map_keys) {
+    if (!state.keys.contains(entry.first) &&
+        !declared.key_formats.contains(entry.first)) {
+      splice.keys_after_map.push_back(ClearKeyLine(entry.first));
+    }
+  }
+}
+
 std::optional<Splice> PlanSplice(const DecomposedPlaylist& held,
                                  std::size_t first) {
   const auto state = CollectState(held.blocks, first);
@@ -500,33 +529,40 @@ std::optional<Splice> PlanSplice(const DecomposedPlaylist& held,
     }
   }
   if (state->map.has_value() && !declared->map) {
-    splice.carry_map = true;
-    splice.map = *state->map;
-    for (const auto& entry : state->map_keys) {
-      splice.map_keys.push_back(entry.second);
-      const auto declared_key = declared->first_keys.find(entry.first);
-      if (declared_key != declared->first_keys.end() &&
-          declared_key->second == entry.second) {
-        splice.repeated_map_keys.insert(declared_key->second);
-      }
-    }
-    for (const auto& [format, line] : state->keys) {
-      if (declared->key_formats.contains(format)) {
-        continue;
-      }
-      const auto at_map = state->map_keys.find(format);
-      if (at_map == state->map_keys.end() || at_map->second != line) {
-        splice.keys_after_map.push_back(line);
-      }
-    }
-    for (const auto& entry : state->map_keys) {
-      if (!state->keys.contains(entry.first) &&
-          !declared->key_formats.contains(entry.first)) {
-        splice.keys_after_map.push_back(ClearKeyLine(entry.first));
-      }
-    }
+    PlanCarriedMap(*state, *state->map, *declared, splice);
   }
   return splice;
+}
+
+void AppendCarriedMap(const Splice& splice,
+                      std::vector<std::string_view>& merged) {
+  for (const std::string& key : splice.map_keys) {
+    merged.emplace_back(key);
+  }
+  merged.emplace_back(splice.map);
+  for (const std::string& key : splice.keys_after_map) {
+    merged.emplace_back(key);
+  }
+}
+
+void AppendFirstBlock(const std::vector<std::string_view>& block,
+                      const Splice& splice, bool& map_pending,
+                      std::vector<std::string_view>& merged) {
+  std::set<std::string_view> repeated = splice.repeated_map_keys;
+  for (const std::string_view line : block) {
+    if (repeated.erase(line) > 0) {
+      continue;
+    }
+    if (map_pending && line != "#EXT-X-DISCONTINUITY") {
+      AppendCarriedMap(splice, merged);
+      map_pending = false;
+    }
+    if (!splice.byte_range.empty() && StartsWith(line, kByteRangeTag)) {
+      merged.emplace_back(splice.byte_range);
+    } else {
+      merged.push_back(line);
+    }
+  }
 }
 
 void AppendSplice(const DecomposedPlaylist& held, std::size_t first,
@@ -538,28 +574,16 @@ void AppendSplice(const DecomposedPlaylist& held, std::size_t first,
     }
   }
   bool map_pending = splice.carry_map;
-  std::set<std::string_view> repeated = splice.repeated_map_keys;
-  for (std::size_t index = first; index < first + count; ++index) {
+  if (count > 0) {
+    AppendFirstBlock(held.blocks[first], splice, map_pending, merged);
+  }
+  for (std::size_t index = first + 1; index < first + count; ++index) {
     for (const std::string_view line : held.blocks[index]) {
-      if (index == first && repeated.erase(line) > 0) {
-        continue;
-      }
       if (map_pending && line != "#EXT-X-DISCONTINUITY") {
-        for (const std::string& key : splice.map_keys) {
-          merged.emplace_back(key);
-        }
-        merged.emplace_back(splice.map);
-        for (const std::string& key : splice.keys_after_map) {
-          merged.emplace_back(key);
-        }
+        AppendCarriedMap(splice, merged);
         map_pending = false;
       }
-      if (index == first && !splice.byte_range.empty() &&
-          StartsWith(line, kByteRangeTag)) {
-        merged.emplace_back(splice.byte_range);
-      } else {
-        merged.push_back(line);
-      }
+      merged.push_back(line);
     }
   }
 }
