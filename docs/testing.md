@@ -271,6 +271,45 @@ lux_add_test(NAME example_tool_check
 `TARGET`. Configuration fails when `LABELS` holds no kind, two kinds, or a label that is not registered in
 `cmake/LuxTesting.cmake`. Register a new label there and in the tables above in the same change.
 
+## Code coverage
+
+Coverage is informational. It shows where tests are thin; it is not a gate, and a high figure is not evidence that a
+platform works (ADR-0021 asks for conformance runs for that).
+
+CI measures it on the Linux Clang build job, which is the `debug` preset configured with `-DLUX_COVERAGE=ON`. The option
+adds LLVM source-based instrumentation (`-fprofile-instr-generate -fcoverage-mapping`) to every Lux target, so the build
+that runs the full CTest suite also records coverage and no extra build is needed. Dependencies from vcpkg are not
+instrumented. The option needs Clang and `LUX_BUILD_TESTS=ON`, and it conflicts with `LUX_FUZZING`, whose build is
+already instrumented.
+
+- **C++.** CTest runs with `LLVM_PROFILE_FILE` set to a merge pool, so every test process adds to one profile per
+  executable. `tools/ci/export_coverage.py` merges the profiles with `llvm-profdata`, finds the test executables from
+  `ctest --show-only=json-v1`, runs `llvm-cov export -format=lcov` and rewrites the paths relative to the repository root.
+  It drops `test/`, `perf/`, `tools/`, `third_party/`, vcpkg and build output, generated sources, and test, benchmark
+  and fuzzer sources, so the figure covers `umbra/`, `penumbra/`, `antumbra/` and `decoders/` only.
+- **Web.** The Node test runner produces lcov for `web/*.mjs` while it runs the `web/*.test.mjs` suites that need no
+  WebAssembly build: `node --test --experimental-test-coverage --test-reporter=lcov`. The browser and WebAssembly suites
+  are not part of this figure.
+- **Publishing.** The `coverage` job downloads both lcov files and uploads them to Codecov with the `cpp` and `web`
+  flags. It runs no pull request code, it is the only job that reads `CODECOV_TOKEN`, and it is skipped for pull
+  requests from forks. An upload failure does not fail CI. It is not part of `ci-ok`.
+- **Configuration.** `codecov.yml` makes the project and patch statuses informational and repeats the exclusions above.
+  Codecov carries the last `cpp` and `web` figures forward when a run does not upload them.
+
+The build job runs on pushes to `main` and on pull requests that carry the `full-ci` label, so only those pull requests
+receive a Codecov comment and status. Codecov is a maintained hosted service used only by CI, so it adds no dependency
+under ADR-0014.
+
+To reproduce the C++ figure locally with a Clang that ships `llvm-cov`:
+
+```sh
+cmake --preset debug -B build/coverage -DLUX_COVERAGE=ON
+cmake --build build/coverage
+LLVM_PROFILE_FILE="$PWD/build/coverage-raw/%m.profraw" ctest --test-dir build/coverage
+python3 tools/ci/export_coverage.py --build-dir build/coverage --profile-dir build/coverage-raw \
+  --output build/coverage-cpp.lcov --llvm-profdata llvm-profdata --llvm-cov llvm-cov
+```
+
 ## Flaky tests
 
 A flaky test is a defect, not noise. ADR-0021 allows no tolerated flake rate for blocking checks: preserve the first

@@ -5,6 +5,8 @@ option(LUX_FFMPEG_PATENT_DECODERS
   "Build FFmpeg patent-pool-covered software decoders" ON)
 option(LUX_FUZZING
   "Build libFuzzer executables and fuzz smoke tests (upstream Clang)" OFF)
+option(LUX_COVERAGE
+  "Instrument Lux targets for LLVM source-based code coverage (Clang)" OFF)
 set(LUX_PORT desktop CACHE STRING
   "Selected Penumbra port: desktop, apple, or none for the portable core only")
 set_property(CACHE LUX_PORT PROPERTY STRINGS desktop apple none)
@@ -111,6 +113,13 @@ if(LUX_FUZZING AND NOT LUX_BUILD_TESTS)
 endif()
 if(LUX_FUZZING AND NOT LUX_SANITIZER STREQUAL "address")
   message(FATAL_ERROR "LUX_FUZZING requires LUX_SANITIZER=address.")
+endif()
+if(LUX_COVERAGE AND LUX_FUZZING)
+  message(FATAL_ERROR
+    "LUX_COVERAGE is for the regular test suites; the fuzz build is already instrumented.")
+endif()
+if(LUX_COVERAGE AND NOT LUX_BUILD_TESTS)
+  message(FATAL_ERROR "LUX_COVERAGE requires LUX_BUILD_TESTS=ON.")
 endif()
 if(LUX_FUZZ_CANARIES AND NOT LUX_FUZZING)
   message(FATAL_ERROR "LUX_FUZZ_CANARIES requires LUX_FUZZING=ON.")

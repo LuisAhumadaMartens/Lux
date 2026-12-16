@@ -307,6 +307,11 @@ class WorkflowTrustBoundaryTest(unittest.TestCase):
                 "always() && github.event_name == 'schedule' && "
                 "needs.fuzz.outputs.findings == 'true'",
         }
+        secret_jobs = {
+            ("ci.yml", "coverage"):
+                "always() && needs.build.result == 'success' && "
+                "github.event.pull_request.head.repo.fork != true",
+        }
         for name in self.workflows:
             workflow = load(f".github/workflows/{name}")
             self.assertEqual(workflow["permissions"], {"contents": "read"})
@@ -315,7 +320,11 @@ class WorkflowTrustBoundaryTest(unittest.TestCase):
                     has_write = "write" in job.get("permissions", {}).values()
                     self.assertEqual(has_write, (name, job_name) in privileged)
                     for step in job.get("steps", []):
-                        self.assertNotIn("secrets.", str(step))
+                        if "secrets." in str(step):
+                            self.assertIn((name, job_name), secret_jobs)
+                            self.assertTrue(
+                                step["uses"].startswith("codecov/codecov-action@"))
+                            self.assertEqual(job["if"], secret_jobs[(name, job_name)])
                         if "github.token" in str(step).replace(PUBLIC_TOKEN, ""):
                             self.assertIn((name, job_name), token_jobs)
                             self.assertEqual(job["if"], token_jobs[(name, job_name)])
