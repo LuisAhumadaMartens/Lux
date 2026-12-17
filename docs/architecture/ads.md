@@ -25,6 +25,8 @@ The registry exposes rectangles for declared views and the active ad container
 through `DebugRegions()`. A renderer can use those values to outline registered
 and forbidden regions in its debug overlay.
 
-The module is enabled with `LUX_BUILD_ADS`; it defaults to the UI build
-setting. The provider interface is a small seam for the Android and Apple IMA
-ports. Mapping from these purposes to each SDK's enum belongs in those ports.
+The module is enabled with `LUX_BUILD_ADS`; it defaults to the UI build setting.
+The time mapping in [ad-timeline.md](ad-timeline.md) is the exception: it is
+built as `umbra::ad_timeline` in every build, because the player needs it. The
+provider interface is a small seam for the Android and Apple IMA ports. Mapping
+from these purposes to each SDK's enum belongs in those ports.

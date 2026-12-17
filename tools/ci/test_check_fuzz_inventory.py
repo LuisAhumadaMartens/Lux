@@ -130,6 +130,33 @@ class CheckFuzzInventoryTest(unittest.TestCase):
         self.assertTrue(any("stale_fuzzer, which is not registered" in p
                             for p in problems))
 
+    def test_an_empty_fuzz_build_gap_is_reported(self):
+        inv = inventory()
+        inv["modules"][0]["fuzz_build_gap"] = " "
+        problems = self.run_check(inv, files=["umbra/manifest/hls_parser.cc"])
+        self.assertEqual(problems, ["module 'HLS' has an empty fuzz_build_gap"])
+
+    def test_corpus_directories_are_collected_from_each_call(self):
+        text = ("lux_add_fuzz_target(\n  NAME a_fuzzer\n  SOURCES a.cc\n"
+                "  CORPUS a_fuzzer/corpus a_fuzzer/regressions/\n"
+                "  LIBRARIES x)\n"
+                "lux_add_fuzz_target(\n  NAME b_fuzzer\n"
+                "  CORPUS b_fuzzer/corpus\n  DICT b.dict)\n")
+        self.assertEqual(check_fuzz_inventory.replayed_corpora(text),
+                         {"a_fuzzer/corpus", "a_fuzzer/regressions",
+                          "b_fuzzer/corpus"})
+
+    def test_a_regressions_directory_outside_every_corpus_is_reported(self):
+        files = ["test/fuzz/a_fuzzer/regressions/one",
+                 "test/fuzz/a_fuzzer/regressions/two",
+                 "test/fuzz/b_fuzzer/regressions/nested/three",
+                 "test/fuzz/c_fuzzer/corpus/seed"]
+        problems = check_fuzz_inventory.regression_problems(
+            files, {"a_fuzzer/regressions", "c_fuzzer/corpus"})
+        self.assertEqual(len(problems), 1)
+        self.assertIn("test/fuzz/b_fuzzer/regressions is not a CORPUS",
+                      problems[0])
+
     def test_repository_inventory_is_complete(self):
         err = io.StringIO()
         out = io.StringIO()

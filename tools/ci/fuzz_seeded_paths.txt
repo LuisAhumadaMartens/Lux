@@ -1,0 +1,8 @@
+^test/fuzz/seeded/
+^tools/ci/fuzz_batch\.py$
+^tools/ci/fuzz_seeded_proof\.py$
+^tools/ci/fuzz_seeded_paths\.txt$
+^tools/ci/run_fuzz_target\.py$
+^tools/ci/fuzz_inventory\.json$
+^cmake/LuxFuzz\.cmake$
+^\.github/workflows/fuzz-continuous\.yml$

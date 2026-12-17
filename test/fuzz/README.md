@@ -306,10 +306,19 @@ exercise it. `python3 tools/ci/check_fuzz_inventory.py` runs in CI and fails whe
   sniffs or decodes untrusted bytes, is in no module and has no exemption;
 - a module names a target that `test/fuzz/CMakeLists.txt` does not register, or a pattern that matches no file;
 - a registered target belongs to no module or has no row in the table above;
-- an exemption has no reason.
+- an exemption has no reason, or a module has an empty `fuzz_build_gap`;
+- a `<target>/regressions/` directory holds inputs but no `lux_add_fuzz_target` call lists it as a `CORPUS`, so CI would
+  never replay them.
 
 Adding a parser therefore means adding a target, a table row and a module entry in the same change. An exemption
 states why the source reads no untrusted bytes, or names the upstream project that fuzzes the code it wraps.
+
+The `fuzz` preset builds no port, so the parsers that live in the desktop port and in `lux-cli` are built for it
+separately: [`penumbra/desktop/parser_fuzz`](../../penumbra/desktop/parser_fuzz/CMakeLists.txt) builds the HTTP
+`Content-Range` parser and the UDP and RTP source, and
+[`antumbra/apps/lux-cli/scenario_fuzz`](../../antumbra/apps/lux-cli/scenario_fuzz/CMakeLists.txt) builds the scenario
+reader. A module whose targets still cannot be built there carries a `fuzz_build_gap` that says why; today those are
+the desktop caption fonts, which need SDL3, FreeType and HarfBuzz, and the SRT source, which needs libsrt.
 
 ## Continuous fuzzing
 
@@ -327,10 +336,23 @@ The time for each target is an initial value to calibrate against the runner cos
 and corpus size of every target and a coverage table: for each parser module, how many of its files the run reached and
 the share of their lines covered. A module with no linked file reads "not linked".
 
+A scheduled or manual run of every target also checks that each parser module was fuzzed. The job fails, and the summary
+lists the module, when none of its targets is in the build, when no target links its sources or when no run reached
+them. Modules with a `fuzz_build_gap` are listed as known gaps instead of failing the run.
+
+[`test/fuzz/seeded`](seeded/proofs.json) holds patches that plant a known bug in a parser, each with the target that must
+find it. [`tools/ci/fuzz_seeded_proof.py`](../../tools/ci/fuzz_seeded_proof.py) applies each patch, selects targets
+from the patched files exactly as a pull request run does, rebuilds them, fuzzes for 120 s from an empty corpus and then
+reverts the patch. The job fails when the selection misses the target or the run does not report the expected finding.
+The proof runs on the daily schedule, on manual dispatch and on any change to the paths in
+[`fuzz_seeded_paths.txt`](../../tools/ci/fuzz_seeded_paths.txt). A seeded patch must not need more than a few seconds of
+fuzzing, so that a pass shows that code-change selection and reporting work rather than depending on luck.
+
 Findings follow [SECURITY.md](../../SECURITY.md) and [ADR-0021](../../docs/adr/0021-testing-strategy.md). A scheduled
 run opens an issue labelled `fuzz-crash` with the target, the kind of finding and the SHA-256 of the reproducer, but no
 stack trace or input. Reproducers from scheduled runs upload only when the repository variable
 `LUX_FUZZ_UPLOAD_REPRODUCERS` is `true`; otherwise a maintainer dispatches the workflow with the target and a longer time
 to rediscover the input. Once fixed, copy the minimised input to `test/fuzz/<target>/regressions/` and list that directory
-as a `CORPUS` of the target so every CI run replays it. The OSS-Fuzz application waits until the project meets its
-eligibility rules ([ADR-0021](../../docs/adr/0021-testing-strategy.md)).
+as a `CORPUS` of the target so every CI run replays it; the inventory check fails if the directory is not listed. The
+OSS-Fuzz application waits until the project meets its eligibility rules
+([ADR-0021](../../docs/adr/0021-testing-strategy.md)).

@@ -43,7 +43,7 @@ foreach(_target IN ITEMS umbra::base umbra::drm umbra::player umbra::ads umbra::
         continue()
       endif()
       if(NOT _dependency MATCHES
-          "^(penumbra::interface|umbra::base|\\$<LINK_ONLY:(absl::[a-z0-9_]+|Threads::Threads|penumbra::reference_player|umbra::(abr|base|codec|drm|drm_license|fetch|manifest|observability|pipeline|settings|source))>)$")
+          "^(penumbra::interface|umbra::base|\\$<LINK_ONLY:(absl::[a-z0-9_]+|Threads::Threads|penumbra::reference_player|umbra::(abr|ad_timeline|base|codec|drm|drm_license|fetch|manifest|observability|pipeline|settings|source))>)$")
         message(FATAL_ERROR
           "${_target} must link only penumbra::interface and umbra::base, "
           "plus approved link-only libraries, not ${_dependency}")
