@@ -116,6 +116,23 @@ TEST_F(SampleStoreTest, StartsEmpty) {
   EXPECT_FALSE(store_.Level(99).has_value());
 }
 
+TEST_F(SampleStoreTest, ReadStopsAtTheFirstSampleTheGateHolds) {
+  AppendSeconds(1);
+  std::int64_t held_ms = 500;
+  const SampleStore::SampleGate gate =
+      [&held_ms](const penumbra::EncodedSample& sample) {
+        return sample.pts.value < held_ms;
+      };
+  EXPECT_EQ(StartsMs(store_.Read(kVideo, 4, nullptr, gate)),
+            (std::vector<std::int64_t>{0, 250}));
+  EXPECT_TRUE(store_.Read(kVideo, 4, nullptr, gate).empty());
+  EXPECT_TRUE(store_.HasUnread(kVideo));
+  held_ms = 1000;
+  EXPECT_EQ(StartsMs(store_.Read(kVideo, 4, nullptr, gate)),
+            (std::vector<std::int64_t>{500, 750}));
+  EXPECT_FALSE(store_.HasUnread(kVideo));
+}
+
 TEST_F(SampleStoreTest, AppendExtendsTheRangeAndCountsBytes) {
   AppendSeconds(2);
   const SampleStore::TrackLevel video = *store_.Level(kVideo);
