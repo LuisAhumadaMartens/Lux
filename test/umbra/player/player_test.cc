@@ -66,6 +66,12 @@ namespace {
 using penumbra::PlayerState;
 using test::PlayerFixture;
 
+#if defined(__linux__) || defined(__APPLE__)
+constexpr bool kTlsPostQuantumApplies = true;
+#else
+constexpr bool kTlsPostQuantumApplies = false;
+#endif
+
 class PlayerTest : public PlayerFixture {};
 
 TEST_F(PlayerTest, PostControlTaskRunsOnTheControlSequenceAfterItsDelay) {
@@ -1814,6 +1820,9 @@ TEST_F(PlayerTest, SettingsRejectUnknownWrongTypeAndOutOfRangeValues) {
 }
 
 TEST_F(PlayerTest, TlsPostQuantumSettingDefaultsToPreferAndAcceptsEachMode) {
+  if (!kTlsPostQuantumApplies) {
+    GTEST_SKIP() << "network.tls.post_quantum applies on Linux and macOS";
+  }
   Create();
   ASSERT_NE(player_, nullptr);
   const auto initial = player_->settings().Get("network.tls.post_quantum");

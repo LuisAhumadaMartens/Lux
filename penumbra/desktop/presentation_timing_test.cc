@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "gtest/gtest.h"
+#include "penumbra/interface/port_types.h"
 #include "penumbra/interface/rational.h"
 
 namespace penumbra::desktop {

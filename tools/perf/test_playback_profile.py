@@ -97,6 +97,7 @@ class ScriptedTest(unittest.TestCase):
         self.assertIn(f"all_seed={playback_profile.NOISE_SEED}", joined)
         self.assertEqual(command[-1], "out.mp4")
 
+    @unittest.skipIf(sys.platform == "win32", "fake encoders use a POSIX shebang")
     def test_a_fixture_is_generated_once_and_reused(self):
         counter = self.root / "count"
         ffmpeg = self.script("ffmpeg", (
@@ -112,6 +113,7 @@ class ScriptedTest(unittest.TestCase):
         self.assertEqual(counter.read_text(), "1")
         self.assertEqual([path.name for path in target.iterdir()], [first.name])
 
+    @unittest.skipIf(sys.platform == "win32", "fake encoders use a POSIX shebang")
     def test_a_failing_encoder_is_an_error_and_leaves_no_fixture(self):
         ffmpeg = self.script("ffmpeg", "import sys\nsys.stderr.write('no libx264')\nsys.exit(1)\n")
         with self.assertRaisesRegex(playback_profile.ProfileError, "no libx264"):
@@ -125,6 +127,7 @@ class ScriptedTest(unittest.TestCase):
         with self.assertRaisesRegex(playback_profile.ProfileError, "ffmpeg is needed"):
             playback_profile.generate_fixture("1080p60", self.root / "fixtures")
 
+    @unittest.skipIf(sys.platform == "win32", "playback profiling waits with os.wait4, which Windows lacks")
     def test_run_player_reports_statistics_samples_and_resource_usage(self):
         player = self.script("lux-cli", (
             "import time\nbusy = time.process_time()\n"
@@ -139,12 +142,14 @@ class ScriptedTest(unittest.TestCase):
         self.assertGreater(result["usage"].ru_maxrss, 0)
         self.assertTrue(all(sample == 4096 for _, sample in result["samples"]))
 
+    @unittest.skipIf(sys.platform == "win32", "playback profiling waits with os.wait4, which Windows lacks")
     def test_run_player_rejects_a_failing_player(self):
         player = self.script("lux-cli", "import sys\nsys.exit(3)\n")
         with self.assertRaisesRegex(playback_profile.ProfileError, "status 3"):
             playback_profile.run_player(player, "clip.mp4", sampler=lambda pid: 1,
                                         pause=lambda seconds: None)
 
+    @unittest.skipIf(sys.platform == "win32", "the sampler reads resident memory with ps, which Windows lacks")
     def test_the_sampler_reads_this_process(self):
         self.assertGreater(playback_profile.resident_bytes(os.getpid()), 0)
 

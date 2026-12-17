@@ -1223,6 +1223,7 @@ void PlaybackStateMachine::InternalPause(PlayResultCode pending_plays) {
   can_autoplay_ = false;
   if (!paused_) {
     paused_ = true;
+    live_join_played_ = true;
     Fire(MediaEventType::kTimeUpdate);
     Fire(MediaEventType::kPause);
     CompletePendingPlays(pending_plays, std::nullopt);
@@ -2663,6 +2664,7 @@ void PlaybackStateMachine::OnSourceOpened(SourceDescription description) {
       !default_start_position_.has_value()) {
     const penumbra::TimeRange range = LiveSeekableRange(*live_, live_policy_);
     position_ = std::clamp(*description.start_position, range.start, range.end);
+    live_join_played_ = false;
     live_join_floor_ =
         std::max(live_->window_start,
                  position_ - live_->segment_duration - live_->segment_duration);
@@ -2942,7 +2944,7 @@ void PlaybackStateMachine::RecoverBehindWindow() {
     return;
   }
   const LiveTimeline timeline = *live_;
-  if (live_join_floor_.has_value()) {
+  if (live_join_floor_.has_value() && !live_join_played_) {
     RunSeek(LivePosition(timeline));
     return;
   }

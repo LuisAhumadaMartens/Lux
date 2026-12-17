@@ -27,3 +27,5 @@ commit-pinned actions; each goes through the full CI and licence review before m
 [code scanning and dependency updates](docs/process.md#code-scanning), the
 [dependency security process](docs/dependency-security.md) and the
 [cryptography inventory](docs/architecture/cryptography.md) for algorithm use and migration status.
+The [OpenSSF Scorecard](docs/security/scorecard.md) workflow grades the supply-chain posture weekly, and the
+[Best Practices answers](docs/security/best-practices.md) record the evidence for the OpenSSF badge.

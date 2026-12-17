@@ -1,0 +1,37 @@
+codecov:
+  require_ci_to_pass: false
+coverage:
+  status:
+    project:
+      default:
+        informational: true
+    patch:
+      default:
+        informational: true
+comment:
+  layout: "condensed_header, diff, flags, files"
+  require_changes: false
+flags:
+  cpp:
+    paths:
+      - umbra
+      - penumbra
+      - antumbra
+      - decoders
+    carryforward: true
+  web:
+    paths:
+      - web
+    carryforward: true
+ignore:
+  - "test"
+  - "perf"
+  - "tools"
+  - "third_party"
+  - "vcpkg*"
+  - "build*"
+  - "**/generated"
+  - "**/*_test.*"
+  - "**/*_benchmark.*"
+  - "**/*_fuzzer.*"
+  - "web/*.test.mjs"

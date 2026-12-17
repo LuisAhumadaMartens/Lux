@@ -14,8 +14,8 @@ struct LiveTimeline {
   penumbra::TimeDelta target_latency;
   penumbra::TimeDelta min_latency;
   penumbra::TimeDelta max_latency;
-  double min_rate;
-  double max_rate;
+  double min_rate = 1.0;
+  double max_rate = 1.0;
   penumbra::TimeDelta edge_step;
   penumbra::TimeDelta segment_duration;
 

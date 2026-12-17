@@ -104,6 +104,19 @@ cancelled and passes when the gate skipped the macOS jobs; helper tests require 
 `pull_request` to declare this policy. The dependency scan runs on a pull request only with `full-ci`, and
 workflow edits start it only when they change `dependency-scan.yml`; the daily and weekly schedules remain.
 
+The main health workflow ([`main-health.yml`](../.github/workflows/main-health.yml)) keeps one issue labelled
+`ci-health` in step with `main`. It runs when a main workflow finishes, daily at 05:41 UTC and on manual
+dispatch, and waits two minutes first so that a burst of merges updates the issue once. Its script,
+[`main_health.py`](../tools/ci/main_health.py), takes the latest completed success or failure of every active workflow
+on `main`, ignoring cancelled and superseded runs. For each failure it lists the failing jobs and, from the job logs,
+the failing CTest and GoogleTest names. It also counts open code-scanning and Dependabot alerts. The script rewrites
+only the section between `<!-- health:start -->` and `<!-- health:end -->` in the issue body, creates the issue
+when `main` fails and none exists, reopens a closed one, and closes it with a comment once every workflow passes and no
+alert is open. The workflow uses GitHub's own API and no AI. The default workflow token cannot read Dependabot
+alerts, so the report says they could not be read until the repository secret `MAIN_HEALTH_TOKEN` holds a token with
+read access to Dependabot alerts. Run `python3 tools/ci/main_health.py --repository <owner>/<name> --dry-run` to print
+the report without touching the issue.
+
 The Web MSE conformance workflow ([`web-conformance.yml`](../.github/workflows/web-conformance.yml)) builds the
 WebAssembly engine on macOS and plays the [MSE conformance streams](architecture/web-port.md#tests) in Chromium,
 Google Chrome, Microsoft Edge, Firefox, and WebKit. The desktop job logs the browser versions and uploads
@@ -133,7 +146,7 @@ calibrated thresholds or real-device/output results remain explicit evidence gap
 | **Apple HLS playback** | In `apple-hls.yml`, runs weekly and on manual dispatch: a Linux job builds the headless player and plays every variant of Apple's advanced MPEG-TS and fragmented MP4 examples for 7 s, checking the evidence log. It is not part of `ci-ok`. See [`test/conformance/README.md`](../test/conformance/README.md#apple-hls-examples). |
 | **Apple C++ probes** | In `apple-cxx-probe.yml`, runs weekly, on manual dispatch and for changes to the probes, `docs/cpp-features.md` or the checker (on pull requests only with the `full-ci` label): a macOS job runs `tools/cxx-probe` at the Apple deployment floors (iOS 17.0 and tvOS 17.0 compile-link, macOS 14.0 run) and fails if `std::print` or floating-point `std::format` stops passing there. It is not part of `ci-ok`. |
 | **Probe remote conformance vectors** | Probes the remote HLS/DASH vectors and every download source, then fetches and verifies the small downloads. A failed or cancelled probe fails `ci-ok` on a full run. |
-| **Linux x64 GCC 15**, **Linux x64 Clang 21**, **macOS arm64 Xcode 26.6** | Configure, build and test the `debug` and `release` presets, including the layering, C++ feature probe, installed-consumer, vcpkg manifest and fuzz corpus replay tests. |
+| **Linux x64 GCC 15**, **Linux x64 Clang 21**, **macOS arm64 Xcode 26.6** | Configure, build and test the `debug` and `release` presets, including the layering, C++ feature probe, installed-consumer, vcpkg manifest and fuzz corpus replay tests. The Clang job is instrumented for coverage and the `Publish coverage` job uploads its C++ and web lcov to Codecov (informational; see the [testing guide](testing.md#code-coverage)). |
 | **Linux x64 Clang 21 ASan/UBSan**, **Linux x64 Clang 21 TSan**, **macOS arm64 Xcode 26.6 ASan/UBSan** | Run the complete CTest suite under each applicable sanitizer, verify instrumentation in Lux compile commands and dependency archives, and preserve the output of deliberately failing opt-in canaries. |
 | **Linux x64 Clang 21 libFuzzer smoke** | Builds the `fuzz` preset with the pinned Clang, libFuzzer and ASan/UBSan-instrumented dependencies, replays every corpus and runs every registered fuzz target with the fixed `-runs`, `-seed`, `-rss_limit_mb` and `-timeout` budget. It publishes per-target text-parser coverage reports and container-parser coverage, then proves with opt-in canaries that a crash, a leak, running out of memory and a timeout each fail the run and keep a reproducer. The `fuzz-reports` artefact contains logs, statistics, reproducers and coverage reports. See [fuzz targets](../test/fuzz/README.md). |
 | **Windows x64 clang-cl 22 MSVC STL** | Installs the manifest's desktop and test dependencies for the `x64-windows-clang` overlay triplet, then configures, builds and tests the engine (Umbra and the Penumbra interface, no port) with the `windows-debug` and `windows-release` presets, including the layering, C++ feature probe, installed-consumer and vcpkg manifest tests. Target dependencies and `tools/cxx-probe` use clang-cl with the MSVC STL. The job publishes the probe matrix and JUnit reports as `reports-windows-clang-cl`. Sanitizers are not run on Windows yet. |
@@ -223,7 +236,8 @@ Doxygen is likewise a release binary: its version and SHA-256 are set in
 [`tools/cpp-reference/doxygen.py`](../tools/cpp-reference/doxygen.py), and Dependabot does not update it.
 
 The pin checker parses YAML mapping keys with PyYAML 6.0.3 (MIT, CI-only), pinned in
-[`tools/ci/requirements.txt`](../tools/ci/requirements.txt). It ignores names, comments and script scalar
+[`tools/ci/requirements.txt`](../tools/ci/requirements.txt), which lists the SHA-256 hash of every release file and is
+installed with `--require-hashes`. It ignores names, comments and script scalar
 text and unrelated `env`/`with` keys. It checks job and step action references (including composite action
 steps), quoted/flow mappings, multiline values, anchors and merge keys, and fails on invalid YAML or
 non-string action references. Remote actions and reusable workflows require a full commit SHA; Docker
@@ -234,7 +248,7 @@ Run the focused checks locally in an isolated environment:
 
 ```sh
 python3 -m venv .venv-ci
-.venv-ci/bin/python -m pip install -r tools/ci/requirements.txt
+.venv-ci/bin/python -m pip install --require-hashes -r tools/ci/requirements.txt
 .venv-ci/bin/python -m unittest discover -s tools/ci -p 'test_*.py'
 .venv-ci/bin/python tools/ci/check_action_pins.py .github/workflows
 actionlint
@@ -295,6 +309,15 @@ request run can never create or overwrite an entry that `main` restores. Workflo
 cannot be redirected through a pull request's manifest, and cache keys use only static values, matrix values
 and file hashes. The setup-node automatic package-manager cache is disabled.
 CodeQL's TRAP and dependency caches are disabled as well.
+
+### Supply-chain scorecard
+
+[`.github/workflows/scorecard.yml`](../.github/workflows/scorecard.yml) runs OpenSSF Scorecard on every push to
+`main`, weekly on Tuesday at 04:23 UTC, when the branch protection rules change and on demand from `main`. It
+uploads SARIF to code scanning and publishes the results. The workflow keeps read-only permissions at the top level and
+adds `security-events: write` and `id-token: write` to its single job. [OpenSSF Scorecard](security/scorecard.md)
+records every check with its state, and the [Best Practices answers](security/best-practices.md) record the
+evidence for the OpenSSF Best Practices badge.
 
 ### Dependency updates
 

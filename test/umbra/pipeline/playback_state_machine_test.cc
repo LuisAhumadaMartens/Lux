@@ -5484,6 +5484,24 @@ TEST_F(MachineTest, ThePortTimelineFollowsTheLiveWindow) {
                                     .end = MediaTime::FromSeconds(24)}}));
 }
 
+TEST_F(MachineTest, ResumingBehindTheWindowAfterAnImmediatePauseWarns) {
+  ToLiveReady();
+  StartPlayback();
+  PortState(PlayerState::kPresenting);
+  Pause();
+  PublishLive(Window(40, 60));
+  Pull();
+  ASSERT_TRUE(Fake()->Seeks().empty());
+  StartPlayback();
+  ASSERT_EQ(Fake()->Seeks().size(), 1U);
+  EXPECT_EQ(Fake()->Seeks().back(), MediaTime::FromSeconds(42));
+  Pull();
+  const MediaEvent& event = PulledEvent("warning");
+  ASSERT_TRUE(event.detail.has_value());
+  EXPECT_EQ(event.detail->code, base::ErrorCode::kLiveBehindWindow);
+  EXPECT_EQ(event.detail->context.at("position_ms"), "14000");
+}
+
 TEST_F(MachineTest, ResumingBehindTheWindowSeeksPastItsStartAndWarns) {
   ToLivePlaying();
   Pause();

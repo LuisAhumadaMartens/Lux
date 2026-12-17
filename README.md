@@ -12,6 +12,8 @@ Lux is **a player, not a platform**: no CMS, no backend, no accounts. Paste a UR
 see [ADR-0041](docs/adr/0041-releases-and-package-publication.md).
 
 [![CI](https://github.com/LuisAhumadaMartens/lux/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/LuisAhumadaMartens/lux/actions/workflows/ci.yml?query=branch%3Amain)
+[![Coverage](https://codecov.io/gh/LuisAhumadaMartens/lux/graph/badge.svg)](https://codecov.io/gh/LuisAhumadaMartens/lux)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/LuisAhumadaMartens/lux/badge)](https://scorecard.dev/viewer/?uri=github.com/LuisAhumadaMartens/lux)
 [Documentation](https://lux.cat/) · [Roadmap](docs/roadmap.md) · [Milestone progress](https://github.com/LuisAhumadaMartens/lux/milestones)
 
 > **Status: early development. Desktop playback of local and HTTP files exists but is not yet reliable, and
