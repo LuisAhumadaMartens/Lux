@@ -18,10 +18,21 @@ The lockfile scan covers the design npm lockfile, the site pnpm lockfile, and
 the CI Python requirements. The registry-backed licence inventory retains
 its evidence and an enriched CycloneDX file; missing or inconsistent metadata
 fails the job rather than implying a known licence. A separate coverage job
-inventories action pins, selected tool versions, and the Swift manifest, and
-attempts an OSV scan of action commits and six tools: typos, lychee, Vale,
-pnpm, OSV-Scanner and actionlint. It lists every coverage gap in the inventory
-and names the pinned tools that still have no OSV mapping. A gap listed in
+inventories action pins, pinned tools, and the Swift manifest, and
+attempts an OSV scan of action commits and of the tools that have an OSV
+package: typos, lychee, Vale, pnpm, OSV-Scanner, actionlint, the Kotlin
+compiler and the Emscripten SDK manager commit. It lists every coverage gap in
+the inventory.
+
+`tools/ci/dependency_tools.json` holds one policy for every pinned tool, whether
+the pin sits in a workflow or in a version file. Its advisory entry lists the
+OSV packages to match, or names a reason why no advisory source exists. Its
+provenance entry names the SHA-256 digests that the workflow or the download
+script must declare beside the version, or names a reason why the download has
+no digest in this repository. The inventory fails on a pinned tool without a
+policy, on a policy for a tool that is no longer pinned, and on a missing or
+malformed digest. A tool with no advisory source or no verified download is
+reported as a notice that carries its reason. A gap listed in
 `tools/ci/dependency_coverage_gaps.json` with the open issue that closes it is
 reported as a warning naming that issue; any other gap fails the job, and so does
 an entry for a gap the job no longer reports. When the work closes a gap, remove

@@ -18,6 +18,7 @@ on:
       - tools/ci/dependency_exemptions.json
       - tools/ci/dependency_native_exemptions.json
       - tools/ci/dependency_inventory.py
+      - tools/ci/dependency_tools.json
       - tools/ci/dependency_vcpkg_plan.py
       - tools/ci/dependency_scan_matrix.py
       - tools/ci/dependency_lock_licenses.py
@@ -50,6 +51,7 @@ on:
       - tools/ci/dependency_exemptions.json
       - tools/ci/dependency_native_exemptions.json
       - tools/ci/dependency_inventory.py
+      - tools/ci/dependency_tools.json
       - tools/ci/dependency_vcpkg_plan.py
       - tools/ci/dependency_scan_matrix.py
       - tools/ci/dependency_lock_licenses.py
@@ -384,19 +386,23 @@ jobs:
         id: scanner
         env:
           OSV_VERSION: 2.7.1
+          OSV_SHA256_DARWIN_AMD64: b8420d5485ba792626315f1bf9a5a2046e971d38eea75bf9090c38852dbc3b1b
+          OSV_SHA256_DARWIN_ARM64: b22c02877a811c8f78956e8643efa554932b7378f590d13f8e97d4e9448a29f3
+          OSV_SHA256_LINUX_ARM64: 983d22fbad9724514e3fcc6acc83b5fa64c5ffa6b0d9f510028f22c1b223ff81
+          OSV_SHA256_LINUX_AMD64: fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8
         run: |
           if [ "$RUNNER_OS" = macOS ] && [ "$RUNNER_ARCH" = X64 ]; then
             asset=osv-scanner_darwin_amd64
-            checksum=b8420d5485ba792626315f1bf9a5a2046e971d38eea75bf9090c38852dbc3b1b
+            checksum="$OSV_SHA256_DARWIN_AMD64"
           elif [ "$RUNNER_OS" = macOS ]; then
             asset=osv-scanner_darwin_arm64
-            checksum=b22c02877a811c8f78956e8643efa554932b7378f590d13f8e97d4e9448a29f3
+            checksum="$OSV_SHA256_DARWIN_ARM64"
           elif [ "$RUNNER_ARCH" = ARM64 ]; then
             asset=osv-scanner_linux_arm64
-            checksum=983d22fbad9724514e3fcc6acc83b5fa64c5ffa6b0d9f510028f22c1b223ff81
+            checksum="$OSV_SHA256_LINUX_ARM64"
           else
             asset=osv-scanner_linux_amd64
-            checksum=fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8
+            checksum="$OSV_SHA256_LINUX_AMD64"
           fi
           curl -fsSL --retry 3 -o build/dependency-tools/osv-scanner "https://github.com/google/osv-scanner/releases/download/v${OSV_VERSION}/${asset}"
           echo "${checksum}  build/dependency-tools/osv-scanner" | shasum -a 256 -c
