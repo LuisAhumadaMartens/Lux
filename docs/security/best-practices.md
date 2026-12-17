@@ -97,10 +97,10 @@ Evidence links use the `main` branch of
 
 | Criterion | Answer | Justification and evidence |
 |-----------|--------|----------------------------|
-| `static_analysis` | Met | CodeQL analyses the C++ code and the workflows, and clang-tidy runs with every warning treated as an error. `repo/.github/workflows/codeql.yml`, `repo/docs/process.md`. |
+| `static_analysis` | Met | CodeQL analyses the C++, JavaScript, TypeScript and Python code and the workflows, and clang-tidy runs with every warning treated as an error. `repo/.github/workflows/codeql.yml`, `repo/docs/process.md`. |
 | `static_analysis_common_vulnerabilities` | Met | CodeQL runs the `security-extended` query suite. |
 | `static_analysis_fixed` | Met | Open code scanning alerts are at zero, and a new alert is fixed before feature work. https://github.com/LuisAhumadaMartens/lux/security/code-scanning. |
-| `static_analysis_often` | Met | CodeQL runs on every push to `main` and weekly, and clang-tidy runs on pull requests that change C++. |
+| `static_analysis_often` | Met | CodeQL runs on every pull request, every push to `main` and weekly, and clang-tidy runs on pull requests that change C++. |
 | `dynamic_analysis` | Met | libFuzzer targets for every parser of untrusted input and ASan, UBSan and TSan test runs. `repo/.github/workflows/fuzz-continuous.yml`, `repo/test/fuzz/README.md`. |
 | `dynamic_analysis_unsafe` | Met | The C++ code runs under ASan, UBSan, TSan and the libFuzzer targets in CI. `repo/.github/workflows/ci.yml`. |
 | `dynamic_analysis_enable_assertions` | Met | The sanitizer and fuzz presets inherit the Debug build type, which leaves `assert` enabled. `repo/CMakePresets.json`. |
