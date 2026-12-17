@@ -536,8 +536,11 @@ tests = [
   "AdRestrictionPlayerTest.ServerGuidedBreaksCarryTheirRestrictions",
   "AdRestrictionPlayerTest.CancelledListenersReceiveNothing",
   "AdRestrictionPlayerTest.NewBreaksReplaceTheRestrictions",
+  "LiveCatchUpTest.AHeldCatchUpKeepsNormalSpeedUntilReleased",
+  "LiveCatchUpTest.AHeldCatchUpDoesNotSeekToTheLivePosition",
+  "LiveCatchUpTest.ANewLoadReleasesTheHold",
 ]
-note = "Tells listeners on the dispatching thread when the player rejects a forward seek or a rate above 1 because the current break restricts skipping (#249). A break that restricts jumping plays before a seek past it, whatever ads.seek.play_skipped_breaks says. A faster rate drops to 1 for a break that restricts skipping and comes back after it. The bindings do not expose it yet."
+note = "Tells listeners on the dispatching thread when the player rejects a forward seek or a rate above 1 because the current break restricts skipping (#249). A break that restricts jumping plays before a seek past it, whatever ads.seek.play_skipped_breaks says. A faster rate drops to 1 for a break that restricts skipping and comes back after it, and live catch-up waits until the break ends. The bindings do not expose it yet."
 
 [[row]]
 name = "audioTracks"

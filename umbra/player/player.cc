@@ -958,6 +958,7 @@ class Player::Impl {
     server_guided_restrictions_.clear();
     pending_restrictions_.clear();
     RestoreRestrictedRate();
+    machine_.HoldLiveCatchUp(false);
     played_breaks_.clear();
     snapback_.reset();
     observed_break_.reset();
@@ -1404,7 +1405,9 @@ class Player::Impl {
   }
 
   void LimitRateDuringRestrictedBreak() {
-    if (SkipRestrictedBreak().has_value()) {
+    const bool restricted = SkipRestrictedBreak().has_value();
+    machine_.HoldLiveCatchUp(restricted);
+    if (restricted) {
       const double rate = machine_.GetPlaybackRate();
       if (rate > 1.0 && machine_.SetPlaybackRate(1.0).ok()) {
         rate_before_restriction_ = rate;

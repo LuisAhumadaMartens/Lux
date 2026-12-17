@@ -418,6 +418,8 @@ While a break that restricts skipping plays, the player rejects a forward seek a
 AdRestriction that names the break and what was asked for. Listeners receive it from Player::DispatchEvents(), on the
 sequence that owns the player, so an app can show why the control did nothing. A rate above 1 that was set before
 the break drops to 1 while it plays and comes back after it, unless the app picks another rate during the break.
+Live catch-up also waits while such a break plays, so it neither speeds the ad up nor seeks past it to the live
+position.
 Cancelling the returned Subscription removes the listener. Restrictions come from the break tables set with
 Player::SetStitchedAdBreaks() and Player::SetServerGuidedAdBreaks(); a provider mapping does not set them. It is an
 experimental extension with no HTML counterpart.
