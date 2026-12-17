@@ -1,0 +1,4 @@
+[
+  {"gap": "vcpkg-closures", "issue": 1566},
+  {"gap": "tool-advisories", "issue": 1568}
+]

@@ -157,7 +157,26 @@ def installed_inventory(root):
     return list(packages.values())
 
 
-def make_inventory(workflows, emsdk, swift, installed, root=None):
+def load_known_gaps(path):
+    entries = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(entries, list):
+        raise ValueError("known coverage gaps must be a list")
+    known = {}
+    for entry in entries:
+        if not isinstance(entry, dict) or set(entry) != {"gap", "issue"}:
+            raise ValueError("each known coverage gap needs exactly a gap and an issue")
+        gap, issue = entry["gap"], entry["issue"]
+        if not isinstance(gap, str) or not re.fullmatch(r"[a-z][a-z0-9-]*", gap):
+            raise ValueError(f"invalid coverage gap name: {gap!r}")
+        if not isinstance(issue, int) or isinstance(issue, bool) or issue <= 0:
+            raise ValueError(f"invalid issue for coverage gap {gap}")
+        if gap in known:
+            raise ValueError(f"duplicate coverage gap: {gap}")
+        known[gap] = issue
+    return known
+
+
+def make_inventory(workflows, emsdk, swift, installed, root=None, known_gaps=None):
     actions, tools = workflow_inventory(workflows)
     if root is not None:
         tools.extend(pinned_tool_inventory(root))
@@ -178,15 +197,22 @@ def make_inventory(workflows, emsdk, swift, installed, root=None):
     tool_gap = "pinned tool advisory matching and complete tool provenance"
     if unmapped:
         tool_gap += " (no OSV mapping for " + ", ".join(unmapped) + ")"
-    missing = [
-        "vcpkg dependency closures and advisory matching for every host and target triplet",
-        tool_gap,
-        "lockfile package licences and complete SBOM",
+    gaps = [
+        ("vcpkg-closures",
+         "vcpkg dependency closures and advisory matching for every host and target triplet"),
+        ("tool-advisories", tool_gap),
     ]
     if dependencies:
-        missing.append("Swift external dependencies and advisory matching")
+        gaps.append(("swift-dependencies", "Swift external dependencies and advisory matching"))
+    known_gaps = known_gaps or {}
+    stale = sorted(set(known_gaps) - {gap for gap, _ in gaps})
+    if stale:
+        raise ValueError("known coverage gaps no longer reported: " + ", ".join(
+            f"{gap} (#{known_gaps[gap]})" for gap in stale))
+    missing = [{"gap": gap, "scope": scope, "issue": known_gaps.get(gap)} for gap, scope in gaps]
     return {
         "actions": actions, "tools": tools, "vcpkg_installed": installed_packages,
+        "swift_package_name": swift_data.get("name"),
         "swift_dependencies": dependencies, "unscanned": missing
     }
 
@@ -232,20 +258,28 @@ def main():
     parser.add_argument("--installed", type=pathlib.Path)
     parser.add_argument("--output", type=pathlib.Path, required=True)
     parser.add_argument("--custom-output", type=pathlib.Path)
+    parser.add_argument("--known-gaps", type=pathlib.Path,
+                        default=pathlib.Path("tools/ci/dependency_coverage_gaps.json"))
     args = parser.parse_args()
     try:
         args.output.unlink(missing_ok=True)
         if args.custom_output:
             args.custom_output.unlink(missing_ok=True)
         inventory = make_inventory(args.workflows, args.emsdk, args.swift, args.installed,
-                                   pathlib.Path("."))
+                                   pathlib.Path("."), load_known_gaps(args.known_gaps))
         args.output.write_text(json.dumps(inventory, indent=2) + "\n", encoding="utf-8")
         if args.custom_output:
             custom = custom_scan_input(inventory)
             args.custom_output.write_text(json.dumps(custom, indent=2) + "\n", encoding="utf-8")
-        for scope in inventory["unscanned"]:
-            print(f"unscanned: {scope}", file=sys.stderr)
-        return 1 if inventory["unscanned"] else 0
+        untracked = 0
+        for gap in inventory["unscanned"]:
+            if gap["issue"] is None:
+                untracked += 1
+                print(f"unscanned: {gap['scope']} (no tracking issue)", file=sys.stderr)
+            else:
+                print(f"::warning title=Dependency scan coverage::unscanned: {gap['scope']} "
+                      f"(tracked by #{gap['issue']})")
+        return 1 if untracked else 0
     except (OSError, ValueError, SyntaxError, TypeError, AttributeError, yaml.YAMLError,
             third_party.InventoryError) as error:
         print(f"inventory failed: {error}", file=sys.stderr)

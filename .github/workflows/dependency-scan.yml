@@ -14,12 +14,14 @@ on:
       - tools/ci/requirements.txt
       - tools/ci/dependency_scan.py
       - tools/ci/dependency_native_scan.py
+      - tools/ci/dependency_coverage_gaps.json
       - tools/ci/dependency_exemptions.json
       - tools/ci/dependency_native_exemptions.json
       - tools/ci/dependency_inventory.py
       - tools/ci/dependency_vcpkg_plan.py
       - tools/ci/dependency_scan_matrix.py
       - tools/ci/dependency_lock_licenses.py
+      - tools/ci/dependency_sbom.py
       - tools/ci/dependency_ghsa_matches.py
       - tools/ci/test_dependency*.py
       - tools/ci/llvm-major
@@ -44,12 +46,14 @@ on:
       - tools/ci/requirements.txt
       - tools/ci/dependency_scan.py
       - tools/ci/dependency_native_scan.py
+      - tools/ci/dependency_coverage_gaps.json
       - tools/ci/dependency_exemptions.json
       - tools/ci/dependency_native_exemptions.json
       - tools/ci/dependency_inventory.py
       - tools/ci/dependency_vcpkg_plan.py
       - tools/ci/dependency_scan_matrix.py
       - tools/ci/dependency_lock_licenses.py
+      - tools/ci/dependency_sbom.py
       - tools/ci/dependency_ghsa_matches.py
       - tools/ci/test_dependency*.py
       - tools/ci/llvm-major
@@ -564,4 +568,41 @@ jobs:
         with:
           name: dependency-cross-${{ matrix.id }}
           path: src/build/dependency-cross
+          if-no-files-found: warn
+
+  project-sbom:
+    needs: [lockfiles, coverage, native, cross-triplet, windows-dependencies]
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || ((github.event.action != 'labeled' || github.event.label.name == 'full-ci') && contains(github.event.pull_request.labels.*.name, 'full-ci'))) }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Download the scan inventories
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: dependency-*
+          path: build/dependency-artifacts
+      - name: Join the inventories into one project SBOM
+        env:
+          COMMIT: ${{ github.sha }}
+        run: |
+          inventories=()
+          for path in build/dependency-artifacts/dependency-native-*/inventory.json build/dependency-artifacts/dependency-cross-*/inventory.json; do
+            if [ -f "$path" ]; then
+              inventories+=(--native-inventory "$path")
+            fi
+          done
+          python3 tools/ci/dependency_sbom.py \
+            --lockfile-sbom build/dependency-artifacts/dependency-lockfile-scan/licenses.cdx.json \
+            --coverage-inventory build/dependency-artifacts/dependency-coverage-inventory/inventory.json \
+            "${inventories[@]}" --version "$COMMIT" \
+            --output build/dependency-sbom/lux-project.cdx.json
+      - name: Upload the project SBOM
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: dependency-project-sbom
+          path: build/dependency-sbom
           if-no-files-found: warn

@@ -601,6 +601,7 @@ void MediaKeySession::Close(CompletionCallback done) {
       return;
     }
     result = Normalize(std::move(result));
+    KeyStatusesHandler statuses_handler;
     {
       std::scoped_lock const lock(current_state->mutex);
       if (current_state->operation_serial == operation_serial) {
@@ -608,8 +609,13 @@ void MediaKeySession::Close(CompletionCallback done) {
         current_state->close_in_flight = false;
         if (result.Succeeded()) {
           current_state->session_state = SessionState::kClosed;
+          current_state->statuses.clear();
+          statuses_handler = current_state->statuses_handler;
         }
       }
+    }
+    if (statuses_handler) {
+      statuses_handler({});
     }
     Complete(completion, std::move(result));
   });

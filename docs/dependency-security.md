@@ -20,8 +20,12 @@ its evidence and an enriched CycloneDX file; missing or inconsistent metadata
 fails the job rather than implying a known licence. A separate coverage job
 inventories action pins, selected tool versions, and the Swift manifest, and
 attempts an OSV scan of action commits and six tools: typos, lychee, Vale,
-pnpm, OSV-Scanner and actionlint. It reports incomplete coverage as a failure
-and names the pinned tools that still have no OSV mapping. The native job installs the macOS arm64 desktop and
+pnpm, OSV-Scanner and actionlint. It lists every coverage gap in the inventory
+and names the pinned tools that still have no OSV mapping. A gap listed in
+`tools/ci/dependency_coverage_gaps.json` with the open issue that closes it is
+reported as a warning naming that issue; any other gap fails the job, and so does
+an entry for a gap the job no longer reports. When the work closes a gap, remove
+its entry in the same change. The native job installs the macOS arm64 desktop and
 test dependencies, checks source archives against the vcpkg SPDX checksums,
 and scans verified upstream commits. It fails on unresolved provenance as well
 as findings. For the vcpkg Make helper, the scan checks the GNU release
@@ -65,8 +69,22 @@ same sources or licences. Ordinary pull requests do not run these jobs.
 Pull request provenance checks use unauthenticated APIs and can fail visibly
 on rate limits. Not every feature combination or host/target pairing is covered:
 for example, Windows clang desktop, Linux x64 non-sanitised decoder fuzzing and
-Linux patent-free desktop are not scanned. Review the gaps separately; the
-inventory is not a complete project SBOM.
+Linux patent-free desktop are not scanned. Review the gaps separately.
+
+The `project-sbom` job joins the inventories into one CycloneDX 1.6 file,
+`lux-project.cdx.json`, in the `dependency-project-sbom` artefact. It combines
+the licence-enriched lockfile components, the installed vcpkg ports of every
+triplet whose inventory the run produced, the pinned GitHub Actions, the pinned
+tools and the Swift consumer package. Each vcpkg port is a separate component
+per triplet and carries its triplet, features and licence expression; the
+`lux:vcpkg-inventory` metadata properties list the closures the file covers, so
+a triplet that did not run is visible as absent. The job fails when a lockfile
+package has no licence, when two inventories disagree about one port's licence,
+when a component reference repeats, or when the Swift package declares an
+external dependency, because those are not yet inventoried. Pinned tools and
+actions record `NOASSERTION` as their licence. This is a CI inventory of the
+build inputs. It is not the per-artefact SPDX SBOM that ADR-0014 assigns to the
+release pipeline (D-34), and it is only as complete as the triplets in the run.
 
 The WebAssembly workflow pins the Emscripten SDK manager to a release commit
 and verifies its archive checksum. Update both manager pins when changing the
