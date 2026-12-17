@@ -3,11 +3,14 @@
 
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "absl/status/statusor.h"
+#include "penumbra/interface/stream_provider.h"
 #include "umbra/base/url_redactor.h"
 #include "umbra/settings/setting_types.h"
+#include "umbra/settings/store.h"
 #include "umbra/source/url.h"
 
 namespace umbra::source {
@@ -31,6 +34,11 @@ struct ProtocolUrlOptions {
 
 [[nodiscard]] std::vector<SourceOption> CombineSourceOptions(
     std::vector<SourceOption> from_url, std::vector<SourceOption> structured);
+
+[[nodiscard]] std::vector<penumbra::ProtocolOption> ProtocolRequestOptions(
+    std::string_view scheme, const settings::Registry& registry,
+    const settings::Snapshot* settings,
+    const std::vector<SourceOption>& source_options);
 
 }
 

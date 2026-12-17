@@ -37,7 +37,8 @@ struct UdpEndpoint {
 };
 
 [[nodiscard]] absl::StatusOr<UdpEndpoint> ParseUdpUrl(
-    std::string_view url, const UdpProviderOptions& defaults);
+    std::string_view url, const UdpProviderOptions& base,
+    const std::vector<ProtocolOption>& options = {});
 
 struct UdpStreamStatistics {
   uint64_t datagrams_received = 0;

@@ -44,7 +44,8 @@ struct SrtEndpoint {
 };
 
 [[nodiscard]] absl::StatusOr<SrtEndpoint> ParseSrtUrl(
-    std::string_view url, const SrtProviderOptions& defaults);
+    std::string_view url, const SrtProviderOptions& defaults,
+    const std::vector<ProtocolOption>& options = {});
 
 [[nodiscard]] absl::Status SrtRejectStatus(int reason);
 

@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <deque>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <vector>
@@ -20,6 +21,8 @@ namespace umbra::pipeline {
 
 class SampleStore {
  public:
+  using SampleGate = std::function<bool(const penumbra::EncodedSample&)>;
+
   struct TrackLevel {
     penumbra::MediaTime buffered_start = penumbra::MediaTime::Unknown();
     penumbra::MediaTime buffered_end = penumbra::MediaTime::Unknown();
@@ -57,7 +60,8 @@ class SampleStore {
   absl::Status MarkEnded(std::uint32_t track_id);
   [[nodiscard]] std::vector<penumbra::EncodedSample> Read(
       std::uint32_t track_id, std::size_t max_samples,
-      std::vector<SampleRenditionChange>* changes = nullptr);
+      std::vector<SampleRenditionChange>* changes = nullptr,
+      const SampleGate& ready = {});
 
   absl::Status BeginReplacement(std::uint32_t track_id);
   [[nodiscard]] bool Replacing(std::uint32_t track_id) const;

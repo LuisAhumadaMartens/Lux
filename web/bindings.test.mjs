@@ -127,6 +127,7 @@ function createModule() {
     },
     adBreaks: [],
     currentAdBreakIndex: -1,
+    currentAdBreakSequence: [],
     stitchedCalls: [],
     acceptStitched: true,
     serverGuidedCalls: [],
@@ -166,6 +167,7 @@ function createModule() {
     },
     _lux_player_get_current_ad_break(handle, record, id, sizePointer, available) {
       if (!this.handles.has(handle)) return 2;
+      if (this.currentAdBreakSequence.length > 0) this.currentAdBreakIndex = this.currentAdBreakSequence.shift();
       const adBreak = this.adBreaks[this.currentAdBreakIndex];
       this.HEAPU8[available] = adBreak === undefined ? 0 : 1;
       if (adBreak === undefined) {
@@ -1531,6 +1533,24 @@ test("ad breaks, the current break and content time are read as frozen records",
   assert.throws(() => player.currentAdBreak, (error) => error.status === 2);
 });
 
+test("the current ad break is read again when playback moves into a break with a longer identifier", () => {
+  const module = createModule();
+  const player = LuxPlayer.create(module);
+  module.adBreaks = [
+    { id: "a", start: 0, end: 10, contentStart: 0, contentResume: 0 },
+    { id: "long-id", start: 10, end: 20, contentStart: 0, contentResume: 0 }
+  ];
+  module.currentAdBreakSequence = [0, 1, 1, 1];
+  assert.deepEqual(player.currentAdBreak, module.adBreaks[1]);
+  module.adBreaks = ["a", "bb", "ccc", "dddd", "eeeee"].map((id, index) => ({ id, start: index * 10, end: index * 10 + 10, contentStart: 0, contentResume: 0 }));
+  module.currentAdBreakSequence = [0, 1, 2, 3, 4];
+  assert.throws(() => player.currentAdBreak, (error) => error.status === 4);
+  module.currentAdBreakSequence = [0, -1];
+  assert.equal(player.currentAdBreak, null);
+  assert.equal(module.allocations.size, 0);
+  player.dispose();
+});
+
 test("stitched ad breaks are packed into records with one identifier buffer", () => {
   const module = createModule();
   const player = LuxPlayer.create(module);
@@ -1547,6 +1567,7 @@ test("stitched ad breaks are packed into records with one identifier buffer", ()
   assert.throws(() => player.setStitchedAdBreaks("pre"), TypeError);
   assert.throws(() => player.setStitchedAdBreaks([{ id: 1, start: 0, duration: 1 }]), TypeError);
   assert.throws(() => player.setStitchedAdBreaks([{ id: "a", start: "0", duration: 1 }]), TypeError);
+  assert.throws(() => player.setStitchedAdBreaks(new Array(1)), TypeError);
   assert.equal(module.stitchedCalls.length, 3);
   assert.equal(module.allocations.size, 0);
   player.dispose();

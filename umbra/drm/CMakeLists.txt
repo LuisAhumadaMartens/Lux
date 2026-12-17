@@ -13,6 +13,7 @@ install(DIRECTORY include/ DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")
 
 add_library(umbra_drm_license STATIC
   clear_key.cc encrypted_events.cc license_exchange.cc license_wrapping.cc
+  managed_clear_key.cc
   hls_sample_aes.cc sample_decryption.cc)
 add_library(umbra::drm_license ALIAS umbra_drm_license)
 set_target_properties(umbra_drm_license PROPERTIES
