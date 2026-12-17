@@ -559,9 +559,13 @@ lux_status ReadAdBreakRecords(const Record* records, size_t count,
   if (count == 0) {
     return LUX_STATUS_OK;
   }
-  const std::size_t stride = records->struct_size;
-  if (stride < base_size || stride % alignof(Record) != 0 ||
-      count > std::numeric_limits<std::size_t>::max() / stride) {
+  const std::size_t declared = records->struct_size;
+  if (declared < base_size) {
+    return LUX_STATUS_INVALID_ARGUMENT;
+  }
+  const std::size_t stride =
+      (declared + alignof(Record) - 1) / alignof(Record) * alignof(Record);
+  if (count > std::numeric_limits<std::size_t>::max() / stride) {
     return LUX_STATUS_INVALID_ARGUMENT;
   }
   const std::span<const std::byte> bytes(
@@ -570,8 +574,8 @@ lux_status ReadAdBreakRecords(const Record* records, size_t count,
   for (size_t index = 0; index < count; ++index) {
     Record record{};
     std::memcpy(&record, bytes.subspan(index * stride).data(),
-                std::min(stride, sizeof(Record)));
-    if (record.struct_size != stride || record.has_skip_control_offset > 1 ||
+                std::min(declared, sizeof(Record)));
+    if (record.struct_size != declared || record.has_skip_control_offset > 1 ||
         record.has_skip_control_duration > 1 || record.restrict_skip > 1 ||
         record.restrict_jump > 1) {
       return LUX_STATUS_INVALID_ARGUMENT;

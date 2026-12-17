@@ -1343,6 +1343,34 @@ TEST_F(CApiTextCueTest, AdBreakRecordsFromOlderCallersStillWork) {
   EXPECT_EQ(full.restrict_jump, 0xAB);
 }
 
+TEST_F(CApiTextCueTest, AdBreakRecordsWithoutTailPaddingAreReadAtTheirStride) {
+  source_->description.streams = {VideoStreamConfig()};
+  source_->description.duration = penumbra::MediaTime::FromSeconds(60);
+  const std::string url = "https://example.test/stitched.m3u8";
+  ASSERT_EQ(lux_player_set_source(handle_, url.data(), url.size()),
+            LUX_STATUS_OK);
+  source_->CompleteOpen();
+  DrainEventTypes(handle_);
+
+  std::array<lux_stitched_ad_break, 2> breaks{StitchedBreak(1, 0.0, 10.0),
+                                              StitchedBreak(1, 30.0, 15.0)};
+  for (lux_stitched_ad_break& record : breaks) {
+    record.struct_size =
+        static_cast<uint32_t>(offsetof(lux_stitched_ad_break, restrict_jump) +
+                              sizeof(record.restrict_jump));
+  }
+  breaks[1].restrict_jump = 1;
+  uint8_t accepted = 7;
+  ASSERT_EQ(lux_player_set_stitched_ad_breaks(
+                handle_, breaks.data(), breaks.size(), "ab", 2, &accepted),
+            LUX_STATUS_OK);
+  ASSERT_EQ(accepted, 1);
+  const ReadAdBreak second = ReadBreakAt(handle_, 1);
+  EXPECT_EQ(second.id, "b");
+  EXPECT_DOUBLE_EQ(second.record.start, 30.0);
+  EXPECT_EQ(second.record.restrict_jump, 1);
+}
+
 TEST_F(CApiTextCueTest, AdRuleEntryPointsRejectInvalidArgumentsAndThreads) {
   uint8_t accepted = 9;
   std::array<lux_stitched_ad_break, 2> breaks{StitchedBreak(1, 0.0, 5.0),
@@ -1356,7 +1384,7 @@ TEST_F(CApiTextCueTest, AdRuleEntryPointsRejectInvalidArgumentsAndThreads) {
   EXPECT_EQ(lux_player_set_stitched_ad_breaks(handle_, breaks.data(), 2, "ab",
                                               2, &accepted),
             LUX_STATUS_INVALID_ARGUMENT);
-  breaks[0].struct_size = sizeof(LegacyStitchedAdBreak) + 4;
+  breaks[0].struct_size = sizeof(LegacyStitchedAdBreak) - 8;
   EXPECT_EQ(lux_player_set_stitched_ad_breaks(handle_, breaks.data(), 1, "a", 1,
                                               &accepted),
             LUX_STATUS_INVALID_ARGUMENT);

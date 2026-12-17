@@ -1160,9 +1160,10 @@ on-demand stream, inside a break it is the content position where the break star
 Replaces the server-stitched ad breaks of the current source.
 
 `breaks` holds `count` records whose identifiers are stored in `ids` back to back, without terminators; the `id_size`
-fields must add up to `ids_size`. Every record must have the same `struct_size`, which is also the distance between
-records, so a caller built against an older header that ends the record after `duration` still works, and then the
-break has no skip control or restrictions. A zero count clears the breaks. `accepted` receives 1 when the player took the list
+fields must add up to `ids_size`. Every record must have the same `struct_size`; the distance between records is that
+size rounded up to the record's alignment, so a size without tail padding also works. A caller built against an older
+header that ends the record after `duration` still works, and then the break has no skip control or restrictions. A
+zero count clears the breaks. `accepted` receives 1 when the player took the list
 and 0 when it rejected it, for example for overlapping breaks or non-finite times, and then the previous breaks stay.
 Loading a new source clears the breaks.
 
