@@ -15,6 +15,7 @@ the fake clock, so no test sleeps or reads a real clock.
 | `event_trace.h`, `event_trace.cc` | The trace parser and the sequence comparator. |
 | `element_harness.h`, `element_harness.cc` | `ElementHarness`: the fake-port fixture plus an event log and the trace step interpreter. |
 | `event_trace_test.cc` | Replays every trace, and tests the parser and the comparator. |
+| `ad_model_conformance_test.cc` | `AdModelConformance`: `currentTime`, `contentTime`, the ad break accessors and the events per ad model (ADR-0048). Only the stitched model exists so far. |
 
 `umbra_api_conformance` (alias `lux_test::api_conformance`) is the reusable library: the trace format, the comparator
 and the harness. The SDK suites (#153, #191, #209) read the same `traces/` files and the same `wpt-index.md`, and drive
