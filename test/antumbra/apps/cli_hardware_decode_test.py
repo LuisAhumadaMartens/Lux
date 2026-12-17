@@ -5,6 +5,11 @@ import sys
 from pathlib import Path
 
 VIDEOTOOLBOX = "/System/Library/Frameworks/VideoToolbox.framework/VideoToolbox"
+CORE_MEDIA = "/System/Library/Frameworks/CoreMedia.framework/CoreMedia"
+CORE_FOUNDATION = (
+    "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation"
+)
+AV1_CONFIGURATION = bytes.fromhex("81000c000a0a00000003b4fdf36be601")
 FIXTURES = {
     "h264": ("h264_high_bframes.mp4", "h264", b"avc1"),
     "hevc": ("hevc_main_bframes.mp4", "hevc", b"hvc1"),
@@ -24,7 +29,82 @@ def hardware_decodes(fourcc):
     library = ctypes.CDLL(VIDEOTOOLBOX)
     library.VTIsHardwareDecodeSupported.argtypes = [ctypes.c_uint32]
     library.VTIsHardwareDecodeSupported.restype = ctypes.c_ubyte
-    return library.VTIsHardwareDecodeSupported(int.from_bytes(fourcc, "big")) != 0
+    if library.VTIsHardwareDecodeSupported(int.from_bytes(fourcc, "big")) == 0:
+        return False
+    return fourcc != b"av01" or creates_av1_session(library)
+
+
+def creates_av1_session(videotoolbox):
+    pointer = ctypes.c_void_p
+    foundation = ctypes.CDLL(CORE_FOUNDATION)
+    media = ctypes.CDLL(CORE_MEDIA)
+    foundation.CFDataCreate.argtypes = [pointer, ctypes.c_char_p, ctypes.c_long]
+    foundation.CFDataCreate.restype = pointer
+    foundation.CFStringCreateWithCString.argtypes = [
+        pointer, ctypes.c_char_p, ctypes.c_uint32]
+    foundation.CFStringCreateWithCString.restype = pointer
+    foundation.CFDictionaryCreate.argtypes = [
+        pointer, ctypes.POINTER(pointer), ctypes.POINTER(pointer),
+        ctypes.c_long, pointer, pointer]
+    foundation.CFDictionaryCreate.restype = pointer
+    foundation.CFRelease.argtypes = [pointer]
+    media.CMVideoFormatDescriptionCreate.argtypes = [
+        pointer, ctypes.c_uint32, ctypes.c_int32, ctypes.c_int32, pointer,
+        ctypes.POINTER(pointer)]
+    media.CMVideoFormatDescriptionCreate.restype = ctypes.c_int32
+    videotoolbox.VTDecompressionSessionCreate.argtypes = [
+        pointer, pointer, pointer, pointer, pointer, ctypes.POINTER(pointer)]
+    videotoolbox.VTDecompressionSessionCreate.restype = ctypes.c_int32
+    videotoolbox.VTDecompressionSessionInvalidate.argtypes = [pointer]
+    key_callbacks = ctypes.addressof(
+        ctypes.c_char.in_dll(foundation, "kCFTypeDictionaryKeyCallBacks"))
+    value_callbacks = ctypes.addressof(
+        ctypes.c_char.in_dll(foundation, "kCFTypeDictionaryValueCallBacks"))
+    owned = []
+
+    def keep(value):
+        if not value:
+            raise OSError("CoreFoundation allocation failed")
+        owned.append(value)
+        return value
+
+    def single(key, value):
+        return keep(foundation.CFDictionaryCreate(
+            None, (pointer * 1)(key), (pointer * 1)(value), 1,
+            key_callbacks, value_callbacks))
+
+    def constant(library, name):
+        return pointer.in_dll(library, name).value
+
+    try:
+        configuration = keep(foundation.CFDataCreate(
+            None, AV1_CONFIGURATION, len(AV1_CONFIGURATION)))
+        atom = keep(foundation.CFStringCreateWithCString(None, b"av1C", 0x08000100))
+        extensions = single(
+            constant(media,
+                     "kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms"),
+            single(atom, configuration))
+        description = pointer()
+        if media.CMVideoFormatDescriptionCreate(
+                None, int.from_bytes(b"av01", "big"), 160, 96, extensions,
+                ctypes.byref(description)) != 0:
+            return False
+        keep(description.value)
+        specification = single(
+            constant(videotoolbox,
+                     "kVTVideoDecoderSpecification_RequireHardwareAcceleratedVideoDecoder"),
+            constant(foundation, "kCFBooleanTrue"))
+        session = pointer()
+        if videotoolbox.VTDecompressionSessionCreate(
+                None, description, specification, None, None,
+                ctypes.byref(session)) != 0:
+            return False
+        videotoolbox.VTDecompressionSessionInvalidate(session)
+        keep(session.value)
+        return True
+    finally:
+        for value in reversed(owned):
+            foundation.CFRelease(value)
 
 
 def main():

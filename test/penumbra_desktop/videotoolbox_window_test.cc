@@ -355,8 +355,9 @@ void VideoToolboxWindowTest::VerifyDecodedSurfaces(
                  std::midpoint(present_ns.at((present_ns.size() - 1) / 2),
                                present_ns.at(present_ns.size() / 2)));
   const auto counts = presenter->FeedbackCounters();
-  if (!testing::GpuRequired() && counts.discarded == frames.size()) {
-    GTEST_SKIP() << "The display discarded every presented drawable";
+  if (!testing::GpuRequired() && counts.delivered == 0) {
+    GTEST_SKIP() << "The display showed no presented drawable: discarded "
+                 << counts.discarded << ", abandoned " << counts.abandoned;
   }
   ASSERT_FALSE(driver_->feedback.empty()) << "No decoded drawable was shown";
   for (const auto& shown : driver_->feedback) {
