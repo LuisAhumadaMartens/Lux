@@ -480,6 +480,16 @@ class FirstFrameAfterSeekTest(unittest.TestCase):
                       "is 150", outcome.message)
         self.assertEqual(outcome.lines, (3, 7))
 
+    def test_a_later_frame_without_a_stamp_fails(self):
+        lines = self.browser_seek(
+            event(2020, "seeked", 5_000_000),
+            presented(2030, 2, 150, counted=11),
+            presented(2040, 2, 151, counted=12, stamped=False))
+        outcome = self.check(lines, video={"frames": 300})
+        self.assertEqual(outcome.status, evidence.FAILED)
+        self.assertIn("has no stamp", outcome.message)
+        self.assertEqual(outcome.lines, (3, 7))
+
     def test_a_last_seek_that_paints_only_before_seeked_fails(self):
         lines = self.browser_seek(
             presented(2010, 2, 41, counted=11), event(2020, "seeked", 5_000_000))

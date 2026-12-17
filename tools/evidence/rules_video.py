@@ -242,7 +242,8 @@ def _before_target(video, seek, later):
         return None
     for frame in later:
         if frame.stamp is None:
-            continue
+            return (f"a frame presented after the seek of ticket "
+                    f"{seek.ticket} has no stamp", (seek.line,) + frame.lines)
         wanted = _expected_index(video, frame.stream, target)
         if frame.index < wanted:
             return (f"after the accurate seek of ticket {seek.ticket} to "
