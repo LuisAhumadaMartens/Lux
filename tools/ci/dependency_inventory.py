@@ -202,7 +202,6 @@ def make_inventory(workflows, emsdk, swift, installed, root=None, known_gaps=Non
          "vcpkg dependency closures and advisory matching for every host and target triplet"),
         ("action-advisories", "GitHub Actions advisory matching for pinned commits"),
         ("tool-advisories", tool_gap),
-        ("licences-sbom", "lockfile package licences and complete SBOM"),
     ]
     if dependencies:
         gaps.append(("swift-dependencies", "Swift external dependencies and advisory matching"))
@@ -214,6 +213,7 @@ def make_inventory(workflows, emsdk, swift, installed, root=None, known_gaps=Non
     missing = [{"gap": gap, "scope": scope, "issue": known_gaps.get(gap)} for gap, scope in gaps]
     return {
         "actions": actions, "tools": tools, "vcpkg_installed": installed_packages,
+        "swift_package_name": swift_data.get("name"),
         "swift_dependencies": dependencies, "unscanned": missing
     }
 

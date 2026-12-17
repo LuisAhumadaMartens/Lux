@@ -26,7 +26,7 @@ class DependencyInventoryTest(unittest.TestCase):
         self.emsdk = self.root / "emsdk-version.txt"
         self.emsdk.write_text("6.0.13\n", encoding="utf-8")
         self.swift = self.root / "swift.json"
-        self.swift.write_text('{"dependencies": []}', encoding="utf-8")
+        self.swift.write_text('{"name": "consumer", "dependencies": []}', encoding="utf-8")
 
     def test_inventory_exposes_unscanned_scope(self):
         inventory = dependency_inventory.make_inventory(self.workflows, self.emsdk, self.swift, None)
@@ -40,13 +40,15 @@ class DependencyInventoryTest(unittest.TestCase):
                          "https://github.com/example/action/tree/" + "a" * 40 + "/sub")
         self.assertEqual(inventory["tools"][0]["version"], "1.2.3")
         self.assertEqual(inventory["swift_dependencies"], [])
+        self.assertEqual(inventory["swift_package_name"], "consumer")
+        self.assertNotIn("licences-sbom", {gap["gap"] for gap in inventory["unscanned"]})
         self.swift.write_text('{"dependencies": [{"sourceControl": {}}]}', encoding="utf-8")
         inventory = dependency_inventory.make_inventory(self.workflows, self.emsdk, self.swift, None)
         self.assertIn({"gap": "swift-dependencies", "issue": None,
                        "scope": "Swift external dependencies and advisory matching"}, inventory["unscanned"])
 
     def test_known_gaps_carry_their_issue(self):
-        known = {"vcpkg-closures": 11, "action-advisories": 12, "tool-advisories": 13, "licences-sbom": 14}
+        known = {"vcpkg-closures": 11, "action-advisories": 12, "tool-advisories": 13}
         inventory = dependency_inventory.make_inventory(self.workflows, self.emsdk, self.swift, None,
                                                         known_gaps=known)
         self.assertEqual({gap["gap"]: gap["issue"] for gap in inventory["unscanned"]}, known)
@@ -84,22 +86,23 @@ class DependencyInventoryTest(unittest.TestCase):
         return status, stdout.getvalue(), stderr.getvalue()
 
     def test_tracked_gaps_warn_and_untracked_gaps_fail(self):
-        tracked = {"vcpkg-closures": 11, "action-advisories": 12, "tool-advisories": 13, "licences-sbom": 14}
+        tracked = {"vcpkg-closures": 11, "action-advisories": 12, "tool-advisories": 13}
         status, stdout, stderr = self.run_main(tracked)
         self.assertEqual(status, 0, stderr)
-        self.assertEqual(stdout.count("::warning title=Dependency scan coverage::unscanned: "), 4)
+        self.assertEqual(stdout.count("::warning title=Dependency scan coverage::unscanned: "), 3)
         self.assertIn("(tracked by #12)", stdout)
         self.assertEqual(stderr, "")
-        del tracked["licences-sbom"]
+        del tracked["tool-advisories"]
         status, stdout, stderr = self.run_main(tracked)
         self.assertEqual(status, 1)
-        self.assertEqual(stdout.count("::warning"), 3)
-        self.assertIn("unscanned: lockfile package licences and complete SBOM (no tracking issue)", stderr)
+        self.assertEqual(stdout.count("::warning"), 2)
+        self.assertIn("unscanned: pinned tool advisory matching and complete tool provenance", stderr)
+        self.assertIn("(no tracking issue)", stderr)
 
     def test_the_repository_tracks_every_current_gap(self):
         known = dependency_inventory.load_known_gaps(
             pathlib.Path(__file__).parent / "dependency_coverage_gaps.json")
-        self.assertEqual(set(known), {"vcpkg-closures", "action-advisories", "tool-advisories", "licences-sbom"})
+        self.assertEqual(set(known), {"vcpkg-closures", "action-advisories", "tool-advisories"})
 
     def test_unpinned_actions_are_rejected(self):
         self.workflow.write_text("jobs:\n  build:\n    steps:\n      - uses: example/action@main\n",
