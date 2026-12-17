@@ -102,6 +102,10 @@ class RecoveryTest(unittest.TestCase):
         live_acceptance.check_recovery(self.records("seek_to_window_start", 42000, 42000),
                                        "seek_to_window_start")
 
+    def test_window_start_recovery_allows_the_origin_segment_to_run_a_few_milliseconds_long(self):
+        live_acceptance.check_recovery(self.records("seek_to_window_start", 42006, 42006),
+                                       "seek_to_window_start")
+
     def test_window_start_recovery_beyond_one_segment_fails(self):
         records = self.records("seek_to_window_start", 42500, 42500)
         self.assertIn("2500 ms", fails(live_acceptance.check_recovery, records,
@@ -218,6 +222,26 @@ class RtmpTest(unittest.TestCase):
     def test_silence_fails(self):
         self.assertIn("audio", fails(live_acceptance.check_rtmp_play,
                                      rtmp_records(audio=False)))
+
+
+class OriginUrlTest(unittest.TestCase):
+    def test_the_rtmp_url_names_an_application_and_a_stream(self):
+        path = live_acceptance.RTMP_URL.split("://", 1)[1].split("/", 1)[1]
+        self.assertEqual(len(path.split("/")), 2)
+        self.assertTrue(all(path.split("/")))
+
+    def test_the_hls_and_rtmp_urls_name_the_same_mediamtx_path(self):
+        hls = live_acceptance.HLS_URL.split("://", 1)[1].split("/", 1)[1]
+        rtmp = live_acceptance.RTMP_URL.split("://", 1)[1].split("/", 1)[1]
+        self.assertEqual(hls, rtmp + "/index.m3u8")
+
+    def test_the_mediamtx_configuration_serves_that_path(self):
+        directory = pathlib.Path(live_acceptance.__file__).parent
+        configuration = (directory / "mediamtx.yml").read_text(encoding="utf-8")
+        rtmp = live_acceptance.RTMP_URL.split("/", 3)[3]
+        self.assertIn(f"\n  {rtmp}:\n", configuration)
+        serve = (directory / "serve.sh").read_text(encoding="utf-8")
+        self.assertIn(live_acceptance.HLS_URL, serve)
 
 
 class CaseTest(unittest.TestCase):

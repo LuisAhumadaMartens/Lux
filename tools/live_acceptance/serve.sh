@@ -10,7 +10,7 @@ servers=$(cd "$1" && pwd)
 logs=$(mkdir -p "$2" && cd "$2" && pwd)
 config=$(cd "$(dirname "$0")" && pwd)/mediamtx.yml
 dash=http://127.0.0.1:8888/livesim2/tsbd_30/utc_direct-head/testpic_2s/Manifest.mpd
-hls=http://127.0.0.1:8889/live/index.m3u8
+hls=http://127.0.0.1:8889/live/main/index.m3u8
 
 nohup "$servers/livesim2" --port 8888 --vodroot "$servers/livesim2-assets" \
   > "$logs/livesim2.log" 2>&1 &

@@ -149,10 +149,10 @@ and `--evidence` for each case and checks the `live` and `warning` records that 
 | `dash-seek` | Seek to the window start plus one segment, then seek to live | The first seek lands within two segments of the window start; the seek to live lands within `live.seek_to_live_threshold_ms` (5 s) of the live position and is at the live edge |
 | `dash-pause-<policy>`, once per `live.behind_window.recovery` | Pause for 40 s, longer than the window, then play | `seek_to_window_start` and `seek_to_live` log one `warning` with `LiveBehindWindow` from a playhead behind the window; the destination is within one segment after the window start, or within one segment of the live position, and the seek lands within one segment of it. `error` ends with exit 12 and neither warns nor seeks |
 | `hls-hold` | Join and play for 65 s | The target latency and the join latency are the hold-back of three target durations (6 s) within one target duration, and every sample for at least 60 s is at the live edge and playing |
-| `rtmp-play` | Play `rtmp://127.0.0.1:1935/live` for 10 s | The stream reaches `playing`, never waits again, moves the playhead past 5 s, presents at least 100 frames and renders audio. The FLV from the RTMP provider goes through the own FLV demuxer |
+| `rtmp-play` | Play `rtmp://127.0.0.1:1935/live/main` for 10 s | The stream reaches `playing`, never waits again, moves the playhead past 5 s, presents at least 100 frames and renders audio. The FLV from the RTMP provider goes through the own FLV demuxer |
 
 The tolerances are one segment because the live edge moves in whole segments and a sample can be taken on either
-side of a step. The job uploads each case's scenario, evidence and `stderr` with a `report.json`, and
+side of a step. The recovery checks add 100 ms, because livesim2 audio segments last 2.006 s, and the policy seeks one manifest segment past the window start. The job uploads each case's scenario, evidence and `stderr` with a `report.json`, and
 `python3 -m unittest discover -s tools/live_acceptance` tests the checks themselves.
 
 ## Sanitizers
