@@ -867,6 +867,8 @@ class Player::Impl {
   void Load() {
     stitched_breaks_.clear();
     server_guided_breaks_.clear();
+    client_side_breaks_.clear();
+    playing_client_side_break_.reset();
     provider_mapping_.reset();
     played_breaks_.clear();
     snapback_.reset();
@@ -1289,6 +1291,7 @@ class Player::Impl {
     stitched_breaks_ = std::move(converted);
     if (!stitched_breaks_.empty()) {
       server_guided_breaks_.clear();
+      ClearClientSideBreaks();
     }
     NotifyDurationChange(before);
     return true;
@@ -1319,9 +1322,61 @@ class Player::Impl {
     server_guided_breaks_ = std::move(converted);
     if (!server_guided_breaks_.empty()) {
       stitched_breaks_.clear();
+      ClearClientSideBreaks();
     }
     NotifyDurationChange(before);
     return true;
+  }
+
+  bool SetClientSideAdBreaks(const std::vector<ClientSideAdBreak>& breaks) {
+    std::set<std::string_view> ids;
+    for (const ClientSideAdBreak& ad_break : breaks) {
+      if (std::isnan(ad_break.content_start) || ad_break.content_start < 0.0 ||
+          !ids.insert(ad_break.id).second) {
+        return false;
+      }
+    }
+    std::vector<ClientSideAdBreak> sorted = breaks;
+    std::ranges::stable_sort(sorted, {}, &ClientSideAdBreak::content_start);
+    const double before = Duration();
+    client_side_breaks_ = std::move(sorted);
+    playing_client_side_break_.reset();
+    if (!client_side_breaks_.empty()) {
+      stitched_breaks_.clear();
+      server_guided_breaks_.clear();
+    }
+    NotifyDurationChange(before);
+    return true;
+  }
+
+  bool ReportClientSideAdBreak(std::string_view id, double time) {
+    if (!std::isfinite(time) || time < 0.0) {
+      return false;
+    }
+    const auto found =
+        std::ranges::find(client_side_breaks_, id, &ClientSideAdBreak::id);
+    if (found == client_side_breaks_.end()) {
+      return false;
+    }
+    playing_client_side_break_ = PlayingClientSideBreak{
+        .index = static_cast<std::size_t>(found - client_side_breaks_.begin()),
+        .time = time};
+    return true;
+  }
+
+  void EndClientSideAdBreak() { playing_client_side_break_.reset(); }
+
+  void ClearClientSideBreaks() {
+    client_side_breaks_.clear();
+    playing_client_side_break_.reset();
+  }
+
+  static AdBreakInfo PublicBreak(const ClientSideAdBreak& ad_break) {
+    return AdBreakInfo{.id = ad_break.id,
+                       .start = ad_break.content_start,
+                       .end = ad_break.content_start,
+                       .content_start = ad_break.content_start,
+                       .content_resume = ad_break.content_start};
   }
 
   void NotifyDurationChange(double before) {
@@ -1367,6 +1422,8 @@ class Player::Impl {
                            *std::move(timeline));
     } else if (provider_mapping_.has_value()) {
       clock = ads::AdClock(ads::AdModel::kStitched, ads::AdTimeline());
+    } else if (!client_side_breaks_.empty()) {
+      clock = ads::AdClock(ads::AdModel::kClientSide, ads::AdTimeline());
     }
     if (provider_mapping_.has_value()) {
       clock.SetProviderMapping(&*provider_mapping_);
@@ -1407,6 +1464,9 @@ class Player::Impl {
         result.push_back(PublicBreak(ad_break));
       }
     }
+    for (const ClientSideAdBreak& ad_break : client_side_breaks_) {
+      result.push_back(PublicBreak(ad_break));
+    }
     return result;
   }
 
@@ -1419,6 +1479,10 @@ class Player::Impl {
   }
 
   std::optional<AdBreakInfo> CurrentAdBreak() {
+    if (playing_client_side_break_.has_value()) {
+      return PublicBreak(
+          client_side_breaks_[playing_client_side_break_->index]);
+    }
     const std::optional<ads::BreakPosition> position = CurrentBreakPosition();
     if (!position.has_value()) {
       return std::nullopt;
@@ -1427,6 +1491,9 @@ class Player::Impl {
   }
 
   double CurrentAdBreakTime() {
+    if (playing_client_side_break_.has_value()) {
+      return playing_client_side_break_->time;
+    }
     const std::optional<ads::BreakPosition> position = CurrentBreakPosition();
     if (!position.has_value()) {
       return std::numeric_limits<double>::quiet_NaN();
@@ -2068,6 +2135,12 @@ class Player::Impl {
   bool src_set_ = false;
   std::vector<ads::StreamBreak> stitched_breaks_;
   std::vector<ads::ContentBreak> server_guided_breaks_;
+  std::vector<ClientSideAdBreak> client_side_breaks_;
+  struct PlayingClientSideBreak {
+    std::size_t index = 0;
+    double time = 0.0;
+  };
+  std::optional<PlayingClientSideBreak> playing_client_side_break_;
   std::optional<PublicTimeMapping> provider_mapping_;
   struct Snapback {
     std::vector<ads::TimelineBreak> breaks;
@@ -2224,6 +2297,17 @@ bool Player::SetServerGuidedAdBreaks(
     const std::vector<InterstitialAdBreak>& breaks) {
   return impl_->SetServerGuidedAdBreaks(breaks);
 }
+
+bool Player::SetClientSideAdBreaks(
+    const std::vector<ClientSideAdBreak>& breaks) {
+  return impl_->SetClientSideAdBreaks(breaks);
+}
+
+bool Player::ReportClientSideAdBreak(std::string_view id, double time) {
+  return impl_->ReportClientSideAdBreak(id, time);
+}
+
+void Player::EndClientSideAdBreak() { impl_->EndClientSideAdBreak(); }
 
 std::vector<AdBreakInfo> Player::ad_breaks() const { return impl_->AdBreaks(); }
 

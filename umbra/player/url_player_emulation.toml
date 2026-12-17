@@ -336,6 +336,24 @@ note = "Umbra keeps the break table and maps the URL player's time through it; t
 
 [[member]]
 kind = "extension"
+name = "setClientSideAdBreaks"
+support = "full"
+note = "Umbra keeps the break table; the URL player is not involved."
+
+[[member]]
+kind = "extension"
+name = "reportClientSideAdBreak"
+support = "full"
+note = "Umbra keeps the reported break; the URL player is not involved."
+
+[[member]]
+kind = "extension"
+name = "endClientSideAdBreak"
+support = "full"
+note = "Umbra clears the reported break; the URL player is not involved."
+
+[[member]]
+kind = "extension"
 name = "setAdTimeMapping"
 support = "full"
 note = "Umbra asks the provider's mapping; the URL player is not involved."

@@ -175,7 +175,17 @@ of content, and 0 inserts it). The player builds the table with
 seek converts the content target to stream time with `kAfterBreak`. Setting
 breaks of one model replaces those of the other, and the player fires
 `durationchange` when the content duration changes. Only C++ has it so far.
-Client-side breaks are still open on #248.
+Client-side breaks reach the player through `SetClientSideAdBreaks()`, each
+with its content time and infinity for a post-roll. They take no stream time,
+so the player keeps `kClientSide` with an empty table: `currentTime`,
+`duration`, `seekable` and seeks stay as they are, and `ad_breaks()` lists the
+breaks for the seek bar markers. The ad integration, such as the `AdManager`
+through its `ContentController`, pauses and resumes the content and applies the
+seek policy. While it plays a break it calls `ReportClientSideAdBreak()` with
+the break and the time into it, and `EndClientSideAdBreak()` when it finishes,
+so `current_ad_break()` and `current_ad_break_time()` answer for every ad model.
+Setting breaks of one model replaces those of the others. Only C++ has it so
+far.
 
 The mapping lives in the `umbra::ad_timeline` library. It is built whatever
 `LUX_BUILD_ADS` says, because the player always needs it, while the rest of
@@ -227,9 +237,9 @@ to stitched or server-guided breaks yet; they belong to #249.
 
 The player uses `AdClock` for stitched and server-guided breaks and for provider
 mappings, but it does not yet drive the rest of the ads module.
-`TimedMetadataRouter` is not wired to `umbra::player::Player`, client-side
-breaks do not reach the player's clock, and neither server-guided breaks nor
-the provider mapping have a C ABI, JavaScript or Swift binding. Asset lists,
-the second pipeline and the interstitial events are #256's. Stitched and
-server-guided breaks have element-level conformance cases that also assert the
-events; the client-side case waits for client-side breaks on the player clock.
+`TimedMetadataRouter` is not wired to `umbra::player::Player`, the `AdManager`
+does not report its breaks to the player yet, and neither server-guided nor
+client-side breaks nor the provider mapping have a C ABI, JavaScript or Swift
+binding. Asset lists, the second pipeline and the interstitial events are
+#256's. Stitched and server-guided breaks have element-level conformance cases
+that also assert the events; client-side breaks do not have one yet.

@@ -326,7 +326,8 @@ with no HTML counterpart.
 Returns the content time of the playhead in seconds.
 
 Content time is the position in the programme with ad time left out. When a provider mapping set with Player::SetAdTimeMapping() has a mapping, the
-provider gives it. For breaks set with Player::SetServerGuidedAdBreaks() it equals `currentTime`. For breaks set with
+provider gives it. For breaks set with Player::SetServerGuidedAdBreaks() or Player::SetClientSideAdBreaks() it
+equals `currentTime`. For breaks set with
 Player::SetStitchedAdBreaks(), it is `currentTime` minus the length of the breaks before it, and a position inside a
 break maps to the content time at which the break sits. For a live stitched stream it equals `currentTime`, as IMA
 defines it. Without ad breaks it equals `currentTime`. `currentTime` itself is unchanged
@@ -352,6 +353,31 @@ and keeps the previous breaks, when a time is negative or not finite, or when a 
 an earlier one replaces. An empty list clears the breaks. Setting breaks of one kind replaces breaks of the other
 kind, and loading a new source clears them. It is an experimental extension with no HTML counterpart.
 
+\fn bool umbra::player::Player::SetClientSideAdBreaks(const std::vector<ClientSideAdBreak>& breaks)
+Sets the client-side breaks of the current source, such as the breaks of a VMAP schedule.
+
+The breaks are in content time, in any order, with infinity for a post-roll. Client-side ads play outside the content,
+so `currentTime`, `duration`, `seekable` and seeks are unchanged, and the ad integration pauses and resumes the
+content and applies the seek policy itself
+([ADR-0048](../../../../adr/0048-map-ad-timelines-explicitly-and-split-current-time-by-ad-model.md)). The breaks
+give Player::ad_breaks() for the seek bar markers. Returns false, and keeps the previous breaks, when a time is
+negative or NaN or when two breaks share an identifier. An empty list clears the breaks. Setting breaks ends the
+break that Player::ReportClientSideAdBreak() reported, setting them replaces stitched and server-guided breaks, and
+loading a new source clears them. It is an experimental extension with no HTML counterpart.
+
+\fn bool umbra::player::Player::ReportClientSideAdBreak(std::string_view id, double time)
+Reports the client-side break that the ad integration plays and the seconds since its start.
+
+Until Player::EndClientSideAdBreak(), Player::current_ad_break() returns that break and
+Player::current_ad_break_time() returns `time`, so ad UI and ad analytics read one surface for every ad model. Call it
+when the break starts and again as it plays. Returns false, and changes nothing, when no break set with
+Player::SetClientSideAdBreaks() has the identifier, or when `time` is negative or not finite. It is an experimental
+extension with no HTML counterpart.
+
+\fn void umbra::player::Player::EndClientSideAdBreak()
+Reports that the client-side break has finished, so Player::current_ad_break() is empty again. It is an experimental
+extension with no HTML counterpart.
+
 \fn std::vector<AdBreakInfo> umbra::player::Player::ad_breaks() const
 Returns the ad breaks on the presentation timeline, ordered by start.
 
@@ -361,13 +387,15 @@ extension with no HTML counterpart.
 \fn std::optional<AdBreakInfo> umbra::player::Player::current_ad_break() const
 Returns the ad break under the playhead.
 
-Empty when the playhead is outside every break or no breaks are set. Ad analytics and ad UI read this and
+Empty when the playhead is outside every break or no breaks are set. For client-side breaks it is the break that
+Player::ReportClientSideAdBreak() reported. Ad analytics and ad UI read this and
 Player::current_ad_break_time(), never `currentTime`. It is an experimental extension with no HTML counterpart.
 
 \fn double umbra::player::Player::current_ad_break_time() const
 Returns the seconds since the start of the ad break under the playhead.
 
-NaN when the playhead is outside every break or no breaks are set. It is an experimental extension with no HTML
+NaN when the playhead is outside every break or no breaks are set. For client-side breaks it is the time that
+Player::ReportClientSideAdBreak() reported. It is an experimental extension with no HTML
 counterpart.
 
 \fn void umbra::player::Player::SetAdTimeMapping(std::shared_ptr<const AdTimeMapping> mapping)

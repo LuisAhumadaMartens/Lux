@@ -33,6 +33,15 @@ The length of the ad media the stream plays for the break, in seconds.
 How far content moves on while the break plays, in seconds, as `X-RESUME-OFFSET` gives it. Empty means the break
 replaces its own duration of content, and 0 means it is inserted without replacing any.
 
+\struct umbra::player::ClientSideAdBreak
+A client-side break, such as a VMAP break, which the ad integration plays outside the content, placed by content time.
+
+\var umbra::player::ClientSideAdBreak::id
+The identifier of the break, as the ad schedule names it.
+
+\var umbra::player::ClientSideAdBreak::content_start
+The content time at which the break plays. 0 is a pre-roll and infinity is a post-roll.
+
 \struct umbra::player::AdBreakInfo
 An ad break as Player::ad_breaks() and Player::current_ad_break() report it.
 
@@ -41,7 +50,8 @@ The identifier of the break.
 
 \var umbra::player::AdBreakInfo::start
 The start of the break in presentation time. For server-guided breaks that is the stream's time, not `currentTime`,
-which reports content time.
+which reports content time. A client-side break takes no presentation time, so its start, end, content start and
+content resume are all the content time at which it plays.
 
 \var umbra::player::AdBreakInfo::end
 The end of the break in presentation time.

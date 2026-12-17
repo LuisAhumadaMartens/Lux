@@ -19,6 +19,11 @@ struct InterstitialAdBreak {
   std::optional<double> resume_offset;
 };
 
+struct ClientSideAdBreak {
+  std::string id;
+  double content_start = 0.0;
+};
+
 struct AdBreakInfo {
   std::string id;
   double start = 0.0;

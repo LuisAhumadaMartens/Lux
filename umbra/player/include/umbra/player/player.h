@@ -92,6 +92,9 @@ class Player {
   [[nodiscard]] double content_time() const;
   bool SetStitchedAdBreaks(const std::vector<StitchedAdBreak>& breaks);
   bool SetServerGuidedAdBreaks(const std::vector<InterstitialAdBreak>& breaks);
+  bool SetClientSideAdBreaks(const std::vector<ClientSideAdBreak>& breaks);
+  bool ReportClientSideAdBreak(std::string_view id, double time);
+  void EndClientSideAdBreak();
   [[nodiscard]] std::vector<AdBreakInfo> ad_breaks() const;
   [[nodiscard]] std::optional<AdBreakInfo> current_ad_break() const;
   [[nodiscard]] double current_ad_break_time() const;

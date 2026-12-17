@@ -5,7 +5,7 @@ Never edit this page by hand ([ADR-0022](../adr/0022-documentation-site-and-api-
 
 A session on the URL-player path ([ADR-0045](../adr/0045-render-apple-playback-from-sample-buffers-with-an-avplayer-capability-in-m7.md), [URL player](../architecture/url-player.md)) hands the stream URL to the platform's own player, `AVPlayer` on Apple platforms. This page lists what each implemented member of the [HTMLMediaElement-shaped API](html-media-element-conformance.md) does on that path. The generator fails when an implemented conformance row has no row here, so the table cannot drift from the API.
 
-Of 83 implemented members, 55 behave as on the pipeline path, 27 are emulated with the deviation in the Notes column and 1 cannot be honoured.
+Of 86 implemented members, 58 behave as on the pipeline path, 27 are emulated with the deviation in the Notes column and 1 cannot be honoured.
 
 - **full**: the member behaves as on the pipeline path.
 - **emulated**: the member works with the stated deviation.
@@ -93,6 +93,9 @@ A member can also carry a conditional gap: one that applies only on a port that 
 | `contentTime` | full | - | Umbra maps the URL player's currentTime through the stitched break table, as on the pipeline path. |
 | `setStitchedAdBreaks` | full | - | Umbra keeps the break table; the URL player is not involved. |
 | `setServerGuidedAdBreaks` | full | - | Umbra keeps the break table and maps the URL player's time through it; the URL player is not involved. |
+| `setClientSideAdBreaks` | full | - | Umbra keeps the break table; the URL player is not involved. |
+| `reportClientSideAdBreak` | full | - | Umbra keeps the reported break; the URL player is not involved. |
+| `endClientSideAdBreak` | full | - | Umbra clears the reported break; the URL player is not involved. |
 | `setAdTimeMapping` | full | - | Umbra asks the provider's mapping; the URL player is not involved. |
 | `adBreaks` | full | - | Umbra keeps the break table; the URL player is not involved. |
 | `currentAdBreak` | full | - | Umbra maps the URL player's currentTime through the stitched break table, as on the pipeline path. |
