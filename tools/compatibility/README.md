@@ -81,3 +81,15 @@ cell claims support (`●` or `◐`) and a case failed on a tier 1 or tier 2 pla
 no support and every measured case passed, or when a result names a source the table does not have. A claimed cell
 with no results is listed as unmeasured and does not fail. The conformance dashboard job runs it on every push to
 `main`.
+
+## Wasm build parity summary
+
+`parity.py` reads the `mse-desktop-wasm-parity` or `mse-android-wasm-parity` reports and prints a Markdown summary.
+It shows each browser and loader configuration with its build and fixture counts, and the pass rate of the
+single-threaded and threaded builds. It also lists every fixture whose outcome differs between the two builds. The web
+conformance workflow adds this summary to each job's summary page. It reports and does not fail the job: the playback
+tests already fail when a build cannot play a fixture.
+
+```sh
+python3 tools/compatibility/parity.py --results mse-parity-results
+```
