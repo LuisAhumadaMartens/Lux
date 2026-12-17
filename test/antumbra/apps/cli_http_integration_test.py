@@ -3,6 +3,7 @@ import http.server
 import os
 import pathlib
 import shutil
+import socketserver
 import ssl
 import subprocess
 import sys
@@ -17,6 +18,12 @@ MEDIA_FILES = (
     "webm_vp8_vorbis.webm",
     "cli_h264_aac.mkv",
 )
+
+
+class LoopbackServer(http.server.ThreadingHTTPServer):
+    def server_bind(self):
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
 
 
 class RangeHandler(http.server.SimpleHTTPRequestHandler):
@@ -102,7 +109,7 @@ def conformance_play(executable, media, mode):
         return play(executable, (media.as_uri(),))
     if mode == "conformance-http":
         handler = functools.partial(RangeHandler, directory=str(media.parent))
-        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        server = LoopbackServer(("127.0.0.1", 0), handler)
         server.requests = 0
         server.request_paths = []
         server_thread = threading.Thread(target=server.serve_forever)
@@ -168,7 +175,7 @@ def https_test(executable, fixtures, conformance_media=None):
             timeout=15,
         )
         handler = functools.partial(RangeHandler, directory=str(fixtures))
-        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        server = LoopbackServer(("127.0.0.1", 0), handler)
         server.requests = 0
         server.request_paths = []
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
@@ -222,7 +229,7 @@ def hls_gap_test(executable, fixtures):
             encoding="utf-8",
         )
         handler = functools.partial(RangeHandler, directory=directory)
-        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        server = LoopbackServer(("127.0.0.1", 0), handler)
         server.daemon_threads = False
         server.requests = 0
         server.request_paths = []
@@ -249,7 +256,7 @@ def hls_gap_test(executable, fixtures):
 
 def plain_manifest_test(executable, fixtures, manifest, media):
     handler = functools.partial(RangeHandler, directory=str(fixtures))
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    server = LoopbackServer(("127.0.0.1", 0), handler)
     server.requests = 0
     server.request_paths = []
     server.request_ranges = []
@@ -458,7 +465,7 @@ def hls_paced_test(executable, fixtures, kind):
             )
         (root / "index.m3u8").write_text(playlist, encoding="utf-8")
         handler = functools.partial(RangeHandler, directory=directory)
-        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        server = LoopbackServer(("127.0.0.1", 0), handler)
         server.daemon_threads = False
         server.requests = 0
         server.request_paths = []
@@ -505,7 +512,7 @@ def hls_master_test(executable, fixtures):
             encoding="utf-8",
         )
         handler = functools.partial(RangeHandler, directory=directory)
-        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        server = LoopbackServer(("127.0.0.1", 0), handler)
         server.daemon_threads = False
         server.requests = 0
         server.request_paths = []
@@ -543,7 +550,7 @@ def hls_master_invalid_test(executable, fixtures):
             encoding="utf-8",
         )
         handler = functools.partial(RangeHandler, directory=directory)
-        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        server = LoopbackServer(("127.0.0.1", 0), handler)
         server.daemon_threads = False
         server.requests = 0
         server.request_paths = []
@@ -594,7 +601,7 @@ def dash_split_paced_test(executable, fixtures):
         )
         (root / "manifest").write_text(manifest, encoding="utf-8")
         handler = functools.partial(RangeHandler, directory=directory)
-        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        server = LoopbackServer(("127.0.0.1", 0), handler)
         server.daemon_threads = False
         server.requests = 0
         server.request_paths = []
@@ -658,7 +665,7 @@ def adaptive_plain_test(executable, fixtures, kind, windowed=False):
             expected = {"/manifest", "/init.mp4", "/segment.m4s"}
         (root / "manifest").write_text(manifest, encoding="utf-8")
         handler = functools.partial(RangeHandler, directory=directory)
-        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        server = LoopbackServer(("127.0.0.1", 0), handler)
         server.daemon_threads = False
         server.requests = 0
         server.request_paths = []
@@ -728,7 +735,7 @@ def main():
     if mode != "http":
         raise SystemExit(f"Unknown test mode: {mode}")
     handler = functools.partial(RangeHandler, directory=str(fixtures))
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    server = LoopbackServer(("127.0.0.1", 0), handler)
     server.requests = 0
     server.request_paths = []
     server_thread = threading.Thread(target=server.serve_forever)
