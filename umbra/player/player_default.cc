@@ -61,7 +61,7 @@ class PostedRunner final : public penumbra::ControlTaskRunner,
                         absl::Duration delay) override {
     auto shared =
         std::make_shared<penumbra::ControlTaskRunner::Task>(std::move(task));
-    post_([shared] { std::move (*shared)(); },
+    post_([shared = std::move(shared)] { std::move (*shared)(); },
           absl::ToChronoMicroseconds(delay));
     return absl::OkStatus();
   }
@@ -70,7 +70,7 @@ class PostedRunner final : public penumbra::ControlTaskRunner,
   bool DoPostTask(base::TaskRunner::Task task, absl::Duration delay,
                   [[maybe_unused]] std::source_location posted_from) override {
     auto shared = std::make_shared<base::TaskRunner::Task>(std::move(task));
-    post_([shared] { std::move (*shared)(); },
+    post_([shared = std::move(shared)] { std::move (*shared)(); },
           absl::ToChronoMicroseconds(delay));
     return true;
   }

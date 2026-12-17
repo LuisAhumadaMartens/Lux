@@ -318,6 +318,36 @@ note = "Seeks to the end of the platform's seekable range. The platform holds it
 
 [[member]]
 kind = "extension"
+name = "contentTime"
+support = "full"
+note = "Umbra maps the URL player's currentTime through the stitched break table, as on the pipeline path."
+
+[[member]]
+kind = "extension"
+name = "setStitchedAdBreaks"
+support = "full"
+note = "Umbra keeps the break table; the URL player is not involved."
+
+[[member]]
+kind = "extension"
+name = "adBreaks"
+support = "full"
+note = "Umbra keeps the break table; the URL player is not involved."
+
+[[member]]
+kind = "extension"
+name = "currentAdBreak"
+support = "full"
+note = "Umbra maps the URL player's currentTime through the stitched break table, as on the pipeline path."
+
+[[member]]
+kind = "extension"
+name = "currentAdBreakTime"
+support = "full"
+note = "Umbra maps the URL player's currentTime through the stitched break table, as on the pipeline path."
+
+[[member]]
+kind = "extension"
 name = "isAtLiveEdge"
 support = "emulated"
 note = "Compared with the end of the platform's seekable range."

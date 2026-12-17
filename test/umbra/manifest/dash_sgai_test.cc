@@ -1,4 +1,3 @@
-#include <cstddef>
 #include <fstream>
 #include <iterator>
 #include <optional>

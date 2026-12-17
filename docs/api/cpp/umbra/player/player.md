@@ -311,6 +311,42 @@ nothing, when the presentation is not live, has not opened or has failed. It is 
 ([ADR-0060](../../../../adr/0060-publish-one-live-timeline-from-the-source-and-decide-live-state-in-the-state-machine.md))
 with no HTML counterpart.
 
+\fn double umbra::player::Player::content_time() const
+Returns the content time of the playhead in seconds.
+
+Content time is the position in the programme with ad time left out. For breaks set with
+Player::SetStitchedAdBreaks(), it is `currentTime` minus the length of the breaks before it, and a position inside a
+break maps to the content time at which the break sits. For a live stitched stream it equals `currentTime`, as IMA
+defines it. Without ad breaks it equals `currentTime`. `currentTime` itself is unchanged
+([ADR-0048](../../../../adr/0048-map-ad-timelines-explicitly-and-split-current-time-by-ad-model.md)). It is an
+experimental extension with no HTML counterpart.
+
+\fn bool umbra::player::Player::SetStitchedAdBreaks(const std::vector<StitchedAdBreak>& breaks)
+Sets the ad breaks stitched into the current stream.
+
+The breaks are in stream time, from a DAI provider or the app's own cue points, in any order. Returns false, and
+keeps the previous breaks, when a break has a negative or non-finite start or duration, or when two breaks overlap.
+An empty list clears the breaks. Loading a new source clears them too. It is an experimental extension with no HTML
+counterpart.
+
+\fn std::vector<AdBreakInfo> umbra::player::Player::ad_breaks() const
+Returns the ad breaks on the presentation timeline, ordered by start.
+
+Each break carries its content start and resume. The list is empty when no breaks are set. It is an experimental
+extension with no HTML counterpart.
+
+\fn std::optional<AdBreakInfo> umbra::player::Player::current_ad_break() const
+Returns the ad break under the playhead.
+
+Empty when the playhead is outside every break or no breaks are set. Ad analytics and ad UI read this and
+Player::current_ad_break_time(), never `currentTime`. It is an experimental extension with no HTML counterpart.
+
+\fn double umbra::player::Player::current_ad_break_time() const
+Returns the seconds since the start of the ad break under the playhead.
+
+NaN when the playhead is outside every break or no breaks are set. It is an experimental extension with no HTML
+counterpart.
+
 \fn bool umbra::player::Player::is_at_live_edge() const
 Returns whether the playhead is at the live edge.
 

@@ -1,6 +1,5 @@
 #include "umbra/ads/interstitial_session.h"
 
-#include <cstddef>
 #include <optional>
 #include <string>
 #include <utility>
