@@ -171,6 +171,34 @@ TEST_F(ProgressiveSourceTest, PlaysFlvToEndOfStream) {
   PlayFixture("h264_aac.flv", true);
 }
 
+TEST_F(ProgressiveSourceTest, PlaysAnFlvStreamThatCannotSeekFromTheStart) {
+  source_data_ = std::make_shared<source::test::FakeDataSource>(
+      Fixture("h264_aac.flv"), false, false, runner_);
+  auto created = ProgressiveSource::Create(source_data_, runner_, redactor_);
+  ASSERT_TRUE(created.ok());
+  auto source = std::move(*created);
+  auto sink = std::make_shared<RecordingSink>();
+  ASSERT_TRUE(
+      runner_->PostTask([source = source.get(), sink] { source->Open(sink); }));
+  Run();
+  ASSERT_TRUE(sink->description.has_value());
+  EXPECT_EQ(sink->description->streams.size(), 2U);
+  EXPECT_FALSE(sink->description->seekable_range.has_value());
+  for (const penumbra::StreamConfig& stream : sink->description->streams) {
+    ASSERT_TRUE(
+        runner_->PostTask([source = source.get(), id = stream.info.track_id] {
+          source->RequestSamples(1, id, 1000);
+        }));
+    Run();
+  }
+  EXPECT_EQ(sink->samples, 58U);
+  EXPECT_EQ(sink->eos, 2U);
+  EXPECT_FALSE(sink->error.has_value());
+  EXPECT_TRUE(std::ranges::all_of(
+      source_data_->Log(),
+      [](const source::test::ReadLogEntry& read) { return read.offset == 0; }));
+}
+
 TEST_F(ProgressiveSourceTest, PlaysMp3ToEndOfStream) {
   PlayFixture("packed_mp3.mp3", false);
 }
@@ -749,7 +777,8 @@ class ProgressivePlaybackTest : public ProgressiveSourceTest {
     environment_.RunUntilIdle();
   }
 
-  void PlayAndCount(std::string name, int video_count, int audio_count);
+  void PlayAndCount(std::string name, int video_count, int audio_count,
+                    bool seekable = true);
 
   std::shared_ptr<penumbra::ControlTaskRunner> control_;
   ProgressivePortFactory factory_;
@@ -757,11 +786,11 @@ class ProgressivePlaybackTest : public ProgressiveSourceTest {
 };
 
 void ProgressivePlaybackTest::PlayAndCount(std::string name, int video_count,
-                                           int audio_count) {
+                                           int audio_count, bool seekable) {
   const auto bytes = Fixture(std::move(name));
   ASSERT_FALSE(bytes.empty());
-  source_data_ = std::make_shared<source::test::FakeDataSource>(bytes, true,
-                                                                true, runner_);
+  source_data_ = std::make_shared<source::test::FakeDataSource>(
+      bytes, seekable, seekable, runner_);
   auto created = ProgressiveSource::Create(source_data_, runner_, redactor_);
   ASSERT_TRUE(created.ok());
   auto source = std::move(*created);
@@ -895,6 +924,15 @@ TEST_F(ProgressivePlaybackTest, DeliversEveryTransportStreamSampleToPort) {
 
 TEST_F(ProgressivePlaybackTest, DeliversEveryMp3SampleToPort) {
   PlayAndCount("packed_mp3.mp3", 0, 13);
+}
+
+TEST_F(ProgressivePlaybackTest, DeliversEveryFlvSampleToPort) {
+  PlayAndCount("h264_aac.flv", 10, 48);
+}
+
+TEST_F(ProgressivePlaybackTest,
+       DeliversEveryFlvSampleFromAStreamThatCannotSeek) {
+  PlayAndCount("h264_aac.flv", 10, 48, false);
 }
 
 }

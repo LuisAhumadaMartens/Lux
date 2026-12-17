@@ -309,6 +309,8 @@ instantiated Wasm heap uses shared memory. Both builds must pass the same playba
 `mse-desktop-wasm-parity` and `mse-android-wasm-parity` artefacts record each fixture's outcome by browser
 and configuration, including failures. The unisolated `auto` configuration supplies the existing
 compatibility reports.
+Each job's summary page shows the pass rate of each build and lists any fixture whose outcome differs between the
+single-threaded and threaded builds, from `tools/compatibility/parity.py`.
 
 To reproduce locally, build `lux_web_bindings` in the `wasm-release` and `wasm-threaded` presets and run
 `player-element-engine.browser.test.mjs` with `LUX_TEST_WASM_BINDINGS=1`, `LUX_MSE_WASM_PARITY=1` and

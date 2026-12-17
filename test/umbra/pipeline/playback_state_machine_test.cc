@@ -6127,6 +6127,24 @@ TEST_F(QoeTest, AFailureWithoutAPlayRequestStillCountsAsAFailedSession) {
   EXPECT_EQ(sessions_, (std::vector<std::int64_t>{0}));
 }
 
+TEST_F(QoeTest, PlayingAfterAFatalErrorDoesNotOpenAnotherSession) {
+  ToReady();
+  Do([this] {
+    ASSERT_TRUE(
+        Fake()
+            ->ReportError({.status = absl::InternalError("decoder"),
+                           .category = penumbra::PortErrorCategory::kDecode,
+                           .recovery = penumbra::RecoveryHint::kFatal})
+            .ok());
+  });
+  ASSERT_EQ(machine_->GetState(), S::kError);
+  ASSERT_EQ(sessions_.size(), 1U);
+  StartPlayback();
+  Load();
+  EXPECT_EQ(sessions_.size(), 1U);
+  EXPECT_EQ(failures_.size(), 1U);
+}
+
 TEST_F(QoeTest, ShuttingDownClosesTheOpenSession) {
   ToPlaying();
   env_.FastForwardBy(absl::Milliseconds(350));
