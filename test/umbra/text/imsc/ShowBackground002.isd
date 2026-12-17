@@ -1,0 +1,12 @@
+at 0.000000
+paragraph "r1" h ltr
+align start
+region-background ffff00ff 0.000000 0.000000 100.000000 100.000000
+text --- size 10.000000 "The magenta background is only visible"
+at 5.000000
+at 7.000000
+paragraph "r1" h ltr
+align start
+region-background ffff00ff 0.000000 0.000000 100.000000 100.000000
+text --- size 10.000000 "when you see this text."
+at 12.000000

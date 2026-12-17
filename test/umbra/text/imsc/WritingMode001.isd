@@ -1,6 +1,7 @@
 at 0.000000
 paragraph "r1" h ltr
 align start
+region-background ff000000 0.000000 0.000000 100.000000 100.000000
 text --- "This text is displayed left to right"
 break
 text --- "and top to bottom."

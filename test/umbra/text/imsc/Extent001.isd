@@ -1,6 +1,7 @@
 at 0.000000
 paragraph "r1" h ltr
 align start
+region-background ff0000ff 0.000000 0.000000 100.000000 100.000000
 text --- "The extent of this region has"
 break
 text --- "the same dimensions as the root container."

@@ -1,5 +1,6 @@
 at 0.000000
 paragraph "r1" h ltr
 align start
+region-background ff000000 0.000000 0.000000 100.000000 100.000000
 text --- "This region originates at the same X and Y coordinates as the root container."
 at 10.000000

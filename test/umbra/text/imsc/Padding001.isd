@@ -1,6 +1,7 @@
 at 0.000000
 paragraph "r1" h ltr
 align start
+region-background ff0000ff 0.000000 0.000000 62.500000 41.666667
 origin 6.250000 8.333333
 inline-size 50.000000
 text --- bg ff008000 size 4.666667 "All the edges are padded"

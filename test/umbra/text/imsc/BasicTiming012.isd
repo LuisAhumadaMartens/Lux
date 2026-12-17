@@ -2,72 +2,84 @@ at 0.000000
 at 0.187500
 paragraph "crawl" h ltr
 align end
+region-background ff000000 10.000000 4.000000 80.000000 20.000000
 origin 10.000000 4.000000
 inline-size 80.000000
 text --- "This"
 at 0.375000
 paragraph "crawl" h ltr
 align end
+region-background ff000000 10.000000 4.000000 80.000000 20.000000
 origin 10.000000 4.000000
 inline-size 80.000000
 text --- "This text"
 at 0.562500
 paragraph "crawl" h ltr
 align end
+region-background ff000000 10.000000 4.000000 80.000000 20.000000
 origin 10.000000 4.000000
 inline-size 80.000000
 text --- "This text should"
 at 0.750000
 paragraph "crawl" h ltr
 align end
+region-background ff000000 10.000000 4.000000 80.000000 20.000000
 origin 10.000000 4.000000
 inline-size 80.000000
 text --- "This text should appear"
 at 0.937500
 paragraph "crawl" h ltr
 align end
+region-background ff000000 10.000000 4.000000 80.000000 20.000000
 origin 10.000000 4.000000
 inline-size 80.000000
 text --- "This text should appear on"
 at 1.125000
 paragraph "crawl" h ltr
 align end
+region-background ff000000 10.000000 4.000000 80.000000 20.000000
 origin 10.000000 4.000000
 inline-size 80.000000
 text --- "This text should appear on one"
 at 1.312500
 paragraph "crawl" h ltr
 align end
+region-background ff000000 10.000000 4.000000 80.000000 20.000000
 origin 10.000000 4.000000
 inline-size 80.000000
 text --- "This text should appear on one line"
 at 1.500000
 paragraph "crawl" h ltr
 align end
+region-background ff000000 10.000000 4.000000 80.000000 20.000000
 origin 10.000000 4.000000
 inline-size 80.000000
 text --- "This text should appear on one line scrolling"
 at 1.687500
 paragraph "crawl" h ltr
 align end
+region-background ff000000 10.000000 4.000000 80.000000 20.000000
 origin 10.000000 4.000000
 inline-size 80.000000
 text --- "This text should appear on one line scrolling from"
 at 1.875000
 paragraph "crawl" h ltr
 align end
+region-background ff000000 10.000000 4.000000 80.000000 20.000000
 origin 10.000000 4.000000
 inline-size 80.000000
 text --- "This text should appear on one line scrolling from right"
 at 2.062500
 paragraph "crawl" h ltr
 align end
+region-background ff000000 10.000000 4.000000 80.000000 20.000000
 origin 10.000000 4.000000
 inline-size 80.000000
 text --- "This text should appear on one line scrolling from right to"
 at 2.250000
 paragraph "crawl" h ltr
 align end
+region-background ff000000 10.000000 4.000000 80.000000 20.000000
 origin 10.000000 4.000000
 inline-size 80.000000
 text --- "This text should appear on one line scrolling from right to left"

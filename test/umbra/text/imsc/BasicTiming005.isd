@@ -1,6 +1,7 @@
 at 0.000000
 paragraph "r1" h ltr
 align start
+region-background ff000000 0.000000 0.000000 100.000000 100.000000
 text --- size 5.000000 "This text must start to appear at 1 seconds"
 break
 text --- size 5.000000 "and fade in to 10 seconds then fade out to 15 seconds"

@@ -1,0 +1,8 @@
+at 0.000000
+paragraph "" h ltr
+align start
+line-height 6.250000
+text --- "The line height of this"
+break
+text --- "two-row caption is 30 pixels."
+at 10.000000

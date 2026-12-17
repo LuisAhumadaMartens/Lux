@@ -415,6 +415,10 @@ void WriteCue(ui::JsonWriter& out, const CollectedCue& collected) {
   out.Int(Micros(std::max(0.0, cue.fade_in_seconds)));
   out.Key("fade_out_us");
   out.Int(Micros(std::max(0.0, cue.fade_out_seconds)));
+  out.Key("line_height");
+  out.Double(std::isfinite(cue.line_height) && cue.line_height > 0
+                 ? cue.line_height
+                 : 0.0);
   out.Key("font_size_basis_height");
   out.Double(std::isfinite(cue.font_size_basis_height) &&
                      cue.font_size_basis_height > 0
@@ -433,6 +437,58 @@ void WriteCue(ui::JsonWriter& out, const CollectedCue& collected) {
     out.String(cue.ruby_annotation);
   }
   out.End('}');
+}
+
+bool HasRegionBackground(const player::TextCue& cue) {
+  return cue.has_region_box && cue.has_region_background &&
+         !cue.region.empty() && (cue.region_background_argb >> 24U) != 0U &&
+         std::isfinite(cue.region_x_percent) &&
+         std::isfinite(cue.region_y_percent) &&
+         std::isfinite(cue.region_width_percent) &&
+         std::isfinite(cue.region_height_percent);
+}
+
+void WriteRegionBackground(ui::JsonWriter& out, const CollectedCue& collected) {
+  const player::TextCue& cue = collected.cue;
+  const double x = Clamped(cue.region_x_percent, 0.0);
+  const double y = Clamped(cue.region_y_percent, 0.0);
+  out.Begin('{');
+  out.Key("track");
+  out.Int(static_cast<std::int64_t>(collected.track));
+  out.Key("region");
+  out.String(cue.region);
+  out.Key("x");
+  out.Double(x);
+  out.Key("y");
+  out.Double(y);
+  out.Key("width");
+  out.Double(
+      std::min(Clamped(cue.region_width_percent, 0.0), kFullPercent - x));
+  out.Key("height");
+  out.Double(
+      std::min(Clamped(cue.region_height_percent, 0.0), kFullPercent - y));
+  out.Key("colour");
+  const std::uint32_t argb = cue.region_background_argb;
+  out.String("#" + Hex(argb & 0xFFFFFFU, 6) + Hex(argb >> 24U, 2));
+  out.End('}');
+}
+
+void WriteRegionBackgrounds(ui::JsonWriter& out,
+                            const std::vector<CollectedCue>& cues) {
+  std::vector<const CollectedCue*> written;
+  out.Begin('[');
+  for (const CollectedCue& collected : cues) {
+    if (!HasRegionBackground(collected.cue) ||
+        std::ranges::any_of(written, [&](const CollectedCue* earlier) {
+          return earlier->track == collected.track &&
+                 earlier->cue.region == collected.cue.region;
+        })) {
+      continue;
+    }
+    written.push_back(&collected);
+    WriteRegionBackground(out, collected);
+  }
+  out.End(']');
 }
 
 struct Collected {
@@ -516,6 +572,8 @@ std::string WriteDocument(const Collected& collected,
     WriteCue(out, cue);
   }
   out.End(']');
+  out.Key("region_backgrounds");
+  WriteRegionBackgrounds(out, collected.cues);
   out.Key("bitmap_cues");
   out.Begin('[');
   for (const player::BitmapCue& bitmap : collected.bitmaps) {

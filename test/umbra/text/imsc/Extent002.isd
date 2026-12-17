@@ -1,6 +1,7 @@
 at 0.000000
 paragraph "r1" h ltr
 align start
+region-background ff0000ff 0.000000 0.000000 46.875000 31.250000
 inline-size 46.875000
 text --- "The extent of this region is"
 break

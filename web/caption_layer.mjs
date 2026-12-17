@@ -32,6 +32,12 @@ function runColour(hex) {
   return colourText(hex.slice(0, 7), alpha);
 }
 
+function resolveRegionColour(preferenceColour, preferenceOpacity, authored) {
+  const rgb = preferenceColour ?? authored.slice(0, 7);
+  const alpha = preferenceOpacity ?? Number.parseInt(authored.slice(7, 9), 16) / 255;
+  return colourText(rgb, alpha);
+}
+
 function resolveColour(preferenceColour, preferenceOpacity, authorColour, token) {
   if (preferenceColour !== null && preferenceColour !== undefined) {
     return colourText(preferenceColour, preferenceOpacity ?? 1);
@@ -102,8 +108,15 @@ export class CaptionLayer {
     this.safe.style.setProperty("position", "absolute");
     this.safe.style.setProperty("pointer-events", "none");
     this.safe.style.setProperty("box-sizing", "border-box");
+    this.regionLayer = this.document.createElement("div");
+    this.regionLayer.setAttribute("data-caption-regions", "");
+    this.regionLayer.style.setProperty("position", "absolute");
+    this.regionLayer.style.setProperty("pointer-events", "none");
+    this.regionLayer.style.setProperty("box-sizing", "border-box");
+    container.appendChild(this.regionLayer);
     container.appendChild(this.safe);
     this.cues = new Map();
+    this.regions = new Map();
     this.painted = null;
     this.paintedVersion = null;
     this.controlsTop = null;
@@ -188,6 +201,10 @@ export class CaptionLayer {
       entry.node.remove();
     }
     this.cues.clear();
+    for (const node of this.regions.values()) {
+      node.remove();
+    }
+    this.regions.clear();
     this.painted = null;
   }
 
@@ -201,6 +218,7 @@ export class CaptionLayer {
     const inset = document.safe_area.inset_percent;
     for (const edge of ["top", "right", "bottom", "left"]) {
       this.safe.style.setProperty(edge, `${inset}%`);
+      this.regionLayer.style.setProperty(edge, `${inset}%`);
     }
     const lineNodes = new Map();
     const keep = new Set(cues.map(cueKey));
@@ -231,6 +249,7 @@ export class CaptionLayer {
       }
     }
     this.cues = next;
+    this.paintRegions(preferences.enabled === false ? [] : document.region_backgrounds ?? [], preferences);
     let previous = null;
     for (const entry of next.values()) {
       if (previous === null) {
@@ -243,6 +262,39 @@ export class CaptionLayer {
       previous = entry.node;
     }
     this.relayout();
+  }
+
+  paintRegions(backgrounds, preferences) {
+    const next = new Map();
+    for (const background of backgrounds) {
+      const key = `${background.track}:${background.region}`;
+      const node = this.regions.get(key) ?? this.document.createElement("div");
+      node.setAttribute("data-caption-region-background", background.region);
+      const style = node.style;
+      style.setProperty("position", "absolute");
+      style.setProperty("box-sizing", "border-box");
+      style.setProperty("left", `${background.x}%`);
+      style.setProperty("top", `${background.y}%`);
+      style.setProperty("width", `${background.width}%`);
+      style.setProperty("height", `${background.height}%`);
+      style.setProperty("background-color", resolveRegionColour(
+        preferences.window_color, preferences.window_opacity, background.colour));
+      next.set(key, node);
+    }
+    for (const [key, node] of this.regions) {
+      if (!next.has(key)) {
+        node.remove();
+      }
+    }
+    let previousNode = null;
+    for (const node of next.values()) {
+      const expected = previousNode === null ? this.regionLayer.firstChild : previousNode.nextSibling;
+      if (node.parentNode !== this.regionLayer || expected !== node) {
+        this.regionLayer.insertBefore(node, expected);
+      }
+      previousNode = node;
+    }
+    this.regions = next;
   }
 
   buildCue(cue, preferences, signature, existing, lineNodes) {
@@ -316,10 +368,11 @@ export class CaptionLayer {
     }
     for (const parts of splitLines(cue.runs)) {
       const basis = cue.font_size_basis_height > 0 ? cue.font_size_basis_height : 0;
-      const signature = lineSignature([parts, preferences, cue.ruby, basis]);
+      const pitch = basis > 0 && cue.line_height > 0 ? cue.line_height : 0;
+      const signature = lineSignature([parts, preferences, cue.ruby, basis, pitch]);
       let lineNode = reusable.get(signature)?.shift() ?? lineNodes.get(signature)?.shift();
       if (lineNode === undefined) {
-        lineNode = this.buildLine(parts, preferences, cue.ruby, basis);
+        lineNode = this.buildLine(parts, preferences, cue.ruby, basis, pitch);
       }
       node.appendChild(lineNode);
       lines.push({ signature, node: lineNode });
@@ -330,11 +383,18 @@ export class CaptionLayer {
     return { node, signature, lines, cue };
   }
 
-  buildLine(parts, preferences, ruby, basis) {
+  buildLine(parts, preferences, ruby, basis, pitch) {
     const line = this.document.createElement("div");
     line.style.setProperty("display", "block");
+    if (pitch > 0) {
+      const scale = preferences.font_size_scale ?? 1;
+      line.style.setProperty(
+        "line-height",
+        `calc(var(${frameHeightVariable}, 0px) * ${(pitch * scale) / basis})`,
+      );
+    }
     if (parts.length === 0) {
-      line.style.setProperty("min-height", "1.3em");
+      line.style.setProperty("min-height", pitch > 0 ? line.style.getPropertyValue("line-height") : "1.3em");
     }
     const scale = preferences.font_size_scale ?? 1;
     for (const run of parts) {
@@ -423,7 +483,7 @@ export class CaptionLayer {
       };
       rect.x = Math.min(Math.max(rect.x, 0), Math.max(0, area.width - rect.width));
       rect.y = Math.min(Math.max(rect.y, 0), Math.max(0, area.height - rect.height));
-      const item = { entry, cue, rect };
+      const item = { entry, cue, rect, home: { x: rect.x, y: rect.y } };
       if (cue.placement === "flow") {
         if (limit !== null && rect.y + rect.height > limit) {
           rect.y = Math.max(0, limit - rect.height);
@@ -435,11 +495,18 @@ export class CaptionLayer {
     }
     const offset = document.preferences?.position_offset_percent ?? 0;
     const delta = this.offsetDelta(items, offset, area, limit);
-    for (const { entry, rect, cue } of items) {
+    const shifted = new Set();
+    for (const { entry, rect, cue, home } of items) {
       const y = cue.placement === "flow" ? rect.y + delta : rect.y;
       entry.node.style.setProperty("left", `${rect.x}px`);
       entry.node.style.setProperty("top", `${y}px`);
       entry.node.style.setProperty("visibility", "visible");
+      const key = `${cue.track}:${cue.region}`;
+      const background = cue.region === null ? undefined : this.regions.get(key);
+      if (background !== undefined && !shifted.has(key)) {
+        shifted.add(key);
+        background.style.setProperty("transform", `translate(${rect.x - home.x}px, ${y - home.y}px)`);
+      }
     }
   }
 
@@ -539,6 +606,7 @@ export class CaptionLayer {
     this.setShowing(false);
     this.disposed = true;
     this.resizeObserver?.disconnect();
+    this.regionLayer.remove();
     this.safe.remove();
     this.source = null;
   }

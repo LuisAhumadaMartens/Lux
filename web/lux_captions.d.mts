@@ -45,6 +45,7 @@ export interface LuxCaptionCue {
   readonly fade_in_us: number;
   readonly fade_out_us: number;
   readonly font_size_basis_height: number;
+  readonly line_height: number;
   readonly runs: readonly LuxCaptionRun[];
   readonly ruby: string | null;
 }
@@ -65,6 +66,16 @@ export interface LuxCaptionPreferences {
   readonly position_offset_percent: number | null;
 }
 
+export interface LuxCaptionRegionBackground {
+  readonly track: number;
+  readonly region: string;
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+  readonly colour: string;
+}
+
 export interface LuxCaptionBitmapCue {
   readonly id: string;
   readonly start_us: number;
@@ -80,6 +91,7 @@ export interface LuxCaptionDocument {
   readonly avoid_controls: boolean;
   readonly preferences: LuxCaptionPreferences;
   readonly cues: readonly LuxCaptionCue[];
+  readonly region_backgrounds: readonly LuxCaptionRegionBackground[];
   readonly bitmap_cues: readonly LuxCaptionBitmapCue[];
 }
 

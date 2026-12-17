@@ -1292,6 +1292,152 @@ TEST(TtmlParserTest, ClampsPaddingThatLeavesNoContentBox) {
   EXPECT_DOUBLE_EQ(cue.line, 30);
 }
 
+TEST(TtmlParserTest, ReportsTheRegionRectangleAndItsBackground) {
+  const auto cue = PaddedCue("tts:extent='400px 200px'",
+                             "tts:origin='40px 20px' tts:extent='50% 25%' "
+                             "tts:backgroundColor='#ff0000' tts:padding='5%'");
+  EXPECT_TRUE(cue.has_region_box);
+  EXPECT_DOUBLE_EQ(cue.region_x_percent, 10);
+  EXPECT_DOUBLE_EQ(cue.region_y_percent, 10);
+  EXPECT_DOUBLE_EQ(cue.region_width_percent, 50);
+  EXPECT_DOUBLE_EQ(cue.region_height_percent, 25);
+  EXPECT_TRUE(cue.has_region_background);
+  EXPECT_EQ(cue.region_background_argb, 0xFFFF0000U);
+}
+
+TEST(TtmlParserTest, DefaultsTheRegionRectangleToTheWholeFrame) {
+  const auto cue = PaddedCue("", "tts:backgroundColor='#00ff0080'");
+  EXPECT_TRUE(cue.has_region_box);
+  EXPECT_DOUBLE_EQ(cue.region_x_percent, 0);
+  EXPECT_DOUBLE_EQ(cue.region_y_percent, 0);
+  EXPECT_DOUBLE_EQ(cue.region_width_percent, 100);
+  EXPECT_DOUBLE_EQ(cue.region_height_percent, 100);
+  EXPECT_EQ(cue.region_background_argb, 0x8000FF00U);
+}
+
+TEST(TtmlParserTest, ClipsTheRegionRectangleToTheFrame) {
+  const auto cue = PaddedCue("",
+                             "tts:origin='80% 90%' tts:extent='60% 50%' "
+                             "tts:backgroundColor='white'");
+  EXPECT_DOUBLE_EQ(cue.region_width_percent, 20);
+  EXPECT_DOUBLE_EQ(cue.region_height_percent, 10);
+}
+
+TEST(TtmlParserTest, ScalesTheRegionBackgroundByTheRegionOpacity) {
+  const auto cue =
+      PaddedCue("", "tts:backgroundColor='#ff000080' tts:opacity='0.5'");
+  EXPECT_TRUE(cue.has_region_background);
+  EXPECT_EQ(cue.region_background_argb, 0x40FF0000U);
+}
+
+TEST(TtmlParserTest, SkipsRegionBackgroundsThatPaintNothing) {
+  EXPECT_FALSE(
+      PaddedCue("", "tts:backgroundColor='transparent'").has_region_background);
+  EXPECT_FALSE(PaddedCue("", "tts:backgroundColor='red' tts:opacity='0'")
+                   .has_region_background);
+  EXPECT_FALSE(PaddedCue("", "tts:extent='50% 50%'").has_region_background);
+}
+
+TEST(TtmlParserTest, DropsTheBackgroundOfAHiddenRegion) {
+  const auto parsed = ParseTtml(
+      "<tt><head><layout><region xml:id='r' tts:backgroundColor='red' "
+      "tts:visibility='hidden'/></layout></head><body><div>"
+      "<p dur='1s' region='r'><span tts:visibility='visible'>shown</span></p>"
+      "</div></body></tt>");
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_EQ(parsed->text_cues.size(), 1U);
+  EXPECT_TRUE(parsed->text_cues.front().has_region_box);
+  EXPECT_FALSE(parsed->text_cues.front().has_region_background);
+}
+
+TEST(TtmlParserTest, KeepsTheRegionBackgroundOffTheRunsAndOutOfOtherRegions) {
+  const auto parsed = ParseTtml(
+      "<tt><head><layout>"
+      "<region xml:id='a' tts:backgroundColor='red'/>"
+      "<region xml:id='b'/></layout></head><body><div>"
+      "<p dur='1s' region='a'>one</p><p dur='1s' region='b'>two</p>"
+      "<p dur='1s' region='missing'>three</p></div></body></tt>");
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_EQ(parsed->text_cues.size(), 3U);
+  EXPECT_TRUE(parsed->text_cues[0].has_region_background);
+  EXPECT_FALSE(parsed->text_cues[0].runs.front().has_background_color);
+  EXPECT_TRUE(parsed->text_cues[1].has_region_box);
+  EXPECT_FALSE(parsed->text_cues[1].has_region_background);
+  EXPECT_FALSE(parsed->text_cues[2].has_region_box);
+  EXPECT_FALSE(parsed->text_cues[2].has_region_background);
+}
+
+player::TextCue LineHeightCue(const std::string& root_attributes,
+                              const std::string& styling,
+                              const std::string& paragraph_attributes,
+                              const std::string& text = "text") {
+  const auto parsed = ParseTtml(
+      "<tt " + root_attributes + "><head><styling>" + styling +
+      "</styling><layout><region xml:id='r' tts:fontSize='1c'/></layout>"
+      "</head><body><div><p dur='1s' region='r' " +
+      paragraph_attributes + ">" + text + "</p></div></body></tt>");
+  EXPECT_TRUE(parsed.ok()) << parsed.status();
+  EXPECT_EQ(parsed->text_cues.size(), 1U);
+  return parsed->text_cues.empty() ? player::TextCue{}
+                                   : parsed->text_cues.front();
+}
+
+TEST(TtmlParserTest, ResolvesLineHeightAgainstTheFrameHeight) {
+  const auto pixels =
+      LineHeightCue("tts:extent='640px 480px'", "", "tts:lineHeight='30px'");
+  EXPECT_DOUBLE_EQ(pixels.line_height, 6.25);
+  EXPECT_DOUBLE_EQ(pixels.font_size_basis_height, 100);
+  const auto cells =
+      LineHeightCue("ttp:cellResolution='32 20'", "", "tts:lineHeight='2c'");
+  EXPECT_DOUBLE_EQ(cells.line_height, 10);
+}
+
+TEST(TtmlParserTest, ResolvesRelativeLineHeightAgainstTheParagraphFontSize) {
+  const auto percent = LineHeightCue("ttp:cellResolution='32 20'", "",
+                                     "tts:fontSize='2c' tts:lineHeight='125%'");
+  EXPECT_DOUBLE_EQ(percent.line_height, 12.5);
+  const auto em = LineHeightCue("ttp:cellResolution='32 20'", "",
+                                "tts:fontSize='2c' tts:lineHeight='1.5em'");
+  EXPECT_DOUBLE_EQ(em.line_height, 15);
+  const auto default_size =
+      LineHeightCue("ttp:cellResolution='32 20'", "", "tts:lineHeight='200%'");
+  EXPECT_DOUBLE_EQ(default_size.line_height, 10);
+}
+
+TEST(TtmlParserTest, InheritsAndResetsLineHeight) {
+  const std::string styling =
+      "<style xml:id='tall' tts:lineHeight='10%'/>"
+      "<style xml:id='plain' tts:lineHeight='normal'/>";
+  const auto parsed = ParseTtml(
+      "<tt><head><styling>" + styling +
+      "</styling><layout><region xml:id='r' style='tall'/></layout></head>"
+      "<body style='tall'><div><p dur='1s'>body</p>"
+      "<p dur='1s' style='plain'>plain</p>"
+      "<p dur='1s' region='r'>region</p>"
+      "<p dur='1s' region='r' style='plain'>region "
+      "plain</p></div></body></tt>");
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_EQ(parsed->text_cues.size(), 4U);
+  EXPECT_NEAR(parsed->text_cues[0].line_height, 0.6666666667, 1e-9);
+  EXPECT_DOUBLE_EQ(parsed->text_cues[1].line_height, 0);
+  EXPECT_NEAR(parsed->text_cues[2].line_height, 0.6666666667, 1e-9);
+  EXPECT_DOUBLE_EQ(parsed->text_cues[3].line_height, 0);
+}
+
+TEST(TtmlParserTest, IgnoresLineHeightItCannotResolve) {
+  for (const char* value : {"normal", "bad", "-5%", "0%", "30px", "1 2"}) {
+    const auto cue =
+        LineHeightCue("", "", std::string("tts:lineHeight='") + value + "'");
+    EXPECT_DOUBLE_EQ(cue.line_height, 0) << value;
+  }
+}
+
+TEST(TtmlParserTest, IgnoresLineHeightOnSpans) {
+  const auto cue =
+      LineHeightCue("", "", "", "<span tts:lineHeight='20%'>spanned</span>");
+  EXPECT_DOUBLE_EQ(cue.line_height, 0);
+}
+
 TEST(TtmlParserTest, AnchorsTheBlockToTheRegionsDisplayAlign) {
   const auto parsed = ParseTtml(
       "<tt tts:extent='400px 200px'><head><styling>"
