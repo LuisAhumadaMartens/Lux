@@ -59,6 +59,7 @@ struct HlsPart {
   std::optional<ByteRange> byte_range;
   bool independent = false;
   bool gap = false;
+  std::optional<std::uint32_t> key_index;
 
   friend bool operator==(const HlsPart&, const HlsPart&) = default;
 };

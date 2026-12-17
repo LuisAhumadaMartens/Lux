@@ -66,6 +66,17 @@ std::int64_t FirstSequenceOf(const ExplicitSegmentIndexParameters& parameters) {
              : parameters.segments.front().sequence_number;
 }
 
+bool HasMissingKey(const Segment& segment, std::size_t key_count) {
+  const auto missing = [key_count](const std::optional<std::uint32_t>& index) {
+    return index.has_value() && *index >= key_count;
+  };
+  return missing(segment.key_index) ||
+         std::ranges::any_of(segment.hls_parts,
+                             [&missing](const HlsPart& part) {
+                               return missing(part.key_index);
+                             });
+}
+
 absl::Status CheckOpenSegment(
     const ExplicitSegmentIndexParameters& parameters) {
   if (!parameters.open_segment.has_value()) {
@@ -93,8 +104,7 @@ absl::Status CheckOpenSegment(
   }
   if ((open.init_index.has_value() &&
        *open.init_index >= parameters.init_sections.size()) ||
-      (open.key_index.has_value() &&
-       *open.key_index >= parameters.key_references.size())) {
+      HasMissingKey(open, parameters.key_references.size())) {
     return InvalidManifest(
         "the open segment refers to a missing initialisation section or key");
   }
@@ -199,6 +209,12 @@ class Remapper {
       segment.key_index =
           Map(*segment.key_index, key_map_, source_->KeyReferences(),
               target_->key_references);
+    }
+    for (HlsPart& part : segment.hls_parts) {
+      if (part.key_index.has_value()) {
+        part.key_index = Map(*part.key_index, key_map_,
+                             source_->KeyReferences(), target_->key_references);
+      }
     }
     return segment;
   }
@@ -330,10 +346,10 @@ ExplicitSegmentIndex::Create(ExplicitSegmentIndexParameters parameters) {
           absl::StrCat("segment ", segment.sequence_number,
                        " refers to a missing initialisation section"));
     }
-    if (segment.key_index.has_value() &&
-        *segment.key_index >= parameters.key_references.size()) {
+    if (HasMissingKey(segment, parameters.key_references.size())) {
       return InvalidManifest(absl::StrCat("segment ", segment.sequence_number,
-                                          " refers to a missing key"));
+                                          " or one of its parts refers to a "
+                                          "missing key"));
     }
     previous = &segment;
   }

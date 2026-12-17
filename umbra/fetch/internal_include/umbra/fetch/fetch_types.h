@@ -132,6 +132,7 @@ struct MediaSegmentChunkData {
   manifest::Segment segment;
   uint64_t offset = 0;
   penumbra::SharedBytes bytes;
+  std::optional<SampleAesKey> sample_aes;
 };
 
 struct MediaSegmentEndData {

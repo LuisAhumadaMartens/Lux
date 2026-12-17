@@ -3533,6 +3533,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     int64_t sequence_number;
     uint64_t next_offset;
     uint64_t carried_bytes;
+    std::optional<fetch::SampleAesKey> sample_aes;
   };
 
   void OnMediaSegment(fetch::MediaSegmentData media) override {
@@ -3636,6 +3637,15 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     return absl::OkStatus();
   }
 
+  static bool SameSampleAesKey(const std::optional<fetch::SampleAesKey>& a,
+                               const std::optional<fetch::SampleAesKey>& b) {
+    if (!a.has_value() || !b.has_value()) {
+      return a.has_value() == b.has_value();
+    }
+    return a->method == b->method && a->iv == b->iv &&
+           std::ranges::equal(a->key.span(), b->key.span());
+  }
+
   static absl::Status DecryptFragmentSample(penumbra::Aes128Cipher& cipher,
                                             penumbra::EncodedSample& sample) {
     if (!sample.encryption.has_value()) {
@@ -3727,7 +3737,8 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
                       .track = chunk.track,
                       .sequence_number = chunk.segment.sequence_number,
                       .next_offset = 0,
-                      .carried_bytes = 0};
+                      .carried_bytes = 0,
+                      .sample_aes = chunk.sample_aes};
       queue.streamed_end = penumbra::MediaTime::Unknown();
       demux::Demuxer* begun = BeginMediaSegment(
           chunk.kind, chunk.track, chunk.segment, chunk.bytes, std::nullopt);
@@ -3735,10 +3746,10 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
         open_segments_.at(slot).reset();
         return;
       }
-      const absl::Status cleared =
-          ApplySampleAes(chunk.kind, *begun, std::nullopt);
-      if (!cleared.ok()) {
-        Fail(cleared);
+      const absl::Status applied =
+          ApplySampleAes(chunk.kind, *begun, chunk.sample_aes);
+      if (!applied.ok()) {
+        Fail(applied);
         return;
       }
     }
@@ -3751,6 +3762,15 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     demux::Demuxer* demuxer = demuxers_.at(slot).get();
     if (demuxer == nullptr) {
       return;
+    }
+    if (!SameSampleAesKey(open->sample_aes, chunk.sample_aes)) {
+      const absl::Status applied =
+          ApplySampleAes(chunk.kind, *demuxer, chunk.sample_aes);
+      if (!applied.ok()) {
+        Fail(applied);
+        return;
+      }
+      open->sample_aes = chunk.sample_aes;
     }
     open->next_offset += chunk.bytes.size();
     open->carried_bytes += chunk.bytes.size();

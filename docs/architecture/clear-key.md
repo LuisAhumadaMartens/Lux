@@ -104,3 +104,13 @@ describe their own sample encryption (`tenc`, `senc` and the subsample map), so 
 and its IV is not used. The initialisation section is clear. The adaptive source decrypts each encrypted sample with
 `umbra::drm::DecryptSample` and the segment's key before it queues it, so the samples leave the source clear.
 `SAMPLE-AES-CTR` in MPEG-TS or packed audio fails as unsupported.
+
+Low-latency HLS parts of all three formats are decrypted the same way. A part takes the key that was active when the
+playlist listed it, so `EXT-X-KEY` may change between two parts of one segment, and a preload hint takes the key active
+at the end of the playlist. Each chunk the fetcher delivers carries its part's key, and the adaptive source gives the
+demuxer a new decryptor or cipher when a chunk's key differs from the one in use. An MPEG-TS PES keeps the
+decryptor that was in use when its first packet arrived, so a PES without a length that the next PES completes, or one
+that straddles a key change, still decrypts with the key it started under. The fetcher also keeps each queued
+item's key reference, so a playlist refresh that renumbers the key table cannot change the key of a part already
+queued. A complete segment fetched whole uses the key active at its `EXTINF`, which is also the key of
+its last part.

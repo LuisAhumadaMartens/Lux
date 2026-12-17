@@ -12,7 +12,7 @@ what works today, how to configure it and what is still to come. The
 
 | Platform | Key systems and encryption |
 |---|---|
-| Desktop | ClearKey with `cenc` and `cbcs` samples, from keys you supply. HLS `AES-128` and `SAMPLE-AES` in MPEG-TS |
+| Desktop | ClearKey with `cenc` and `cbcs` samples, from keys you supply. HLS `AES-128`, and `SAMPLE-AES` in MPEG-TS, packed audio and fragmented MP4, also in low-latency parts |
 | Web | The EME bridge in `web/eme_bridge.mjs` runs the browser side. It is not connected to the engine yet, so encrypted web playback is still to come |
 | Android and Google TV | Widevine and PlayReady, planned for milestone M9 |
 | iOS, iPadOS and tvOS | FairPlay, planned for milestone M9 |
@@ -31,8 +31,9 @@ way: the fetcher hands the key and the segment's initialisation vector to the tr
 each elementary stream before it parses it. A stream that needs a key it cannot fetch, a port without a cipher or a
 failed decryption stops playback with an error.
 
-Packed audio, `SAMPLE-AES` in fragmented MP4 and `SAMPLE-AES-CTR` are not covered yet
-([#1421](https://github.com/LuisAhumadaMartens/lux/issues/1421)).
+Packed audio (AAC, AC-3 and Enhanced AC-3) plays the same way. In fragmented MP4, `SAMPLE-AES` is decrypted as `cbcs`
+and `SAMPLE-AES-CTR` as `cenc`. Low-latency HLS keeps its low latency with all of these: each part is decrypted with the
+key that was active when the playlist listed it, including a key that changes in the middle of a segment.
 
 ## Play ClearKey content on the desktop
 

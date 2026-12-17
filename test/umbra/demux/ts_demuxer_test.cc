@@ -1151,7 +1151,7 @@ struct SampleAesStreamData {
   Bytes audio;
 };
 
-SampleAesStreamData BuildSampleAesStream() {
+SampleAesStreamData BuildSampleAesStream(size_t frames = 6) {
   SampleAesStreamData result;
   TsWriter writer;
   std::vector<Bytes> packets;
@@ -1161,7 +1161,7 @@ SampleAesStreamData BuildSampleAesStream() {
   append(writer.Pat({{1, 0x100}}));
   append(writer.Pmt(0x100, 1, kVideoPid,
                     {{0xDB, kVideoPid, {}}, {0xCF, kAudioPid, {}}}));
-  for (size_t frame = 0; frame < 6; ++frame) {
+  for (size_t frame = 0; frame < frames; ++frame) {
     result.video.push_back(H264AccessUnit(frame % 3 == 0, 200 + (frame * 11)));
     const uint64_t dts = 900000 + (frame * static_cast<uint64_t>(kFrameTicks));
     PesOptions video;
@@ -1208,6 +1208,76 @@ TEST(TsDemuxerTest, DecryptsSampleAesStreamsWithThePesDecryptor) {
   EXPECT_EQ(audio, stream.audio);
   EXPECT_EQ(std::ranges::count(kinds, SampleAesStream::kH264), 6);
   EXPECT_EQ(std::ranges::count(kinds, SampleAesStream::kAac), 6);
+}
+
+TEST(TsDemuxerTest, APesCompletedByTheNextPesUsesTheDecryptorItStartedWith) {
+  const SampleAesStreamData stream = BuildSampleAesStream(60);
+  size_t boundary = 0;
+  size_t video_starts = 0;
+  for (size_t offset = 0; offset + 188 <= stream.bytes.size(); offset += 188) {
+    const auto pid = static_cast<uint16_t>(
+        ((stream.bytes[offset + 1] & 0x1FU) << 8U) | stream.bytes[offset + 2]);
+    const bool start = (stream.bytes[offset + 1] & 0x40U) != 0;
+    if (pid == kVideoPid && start && ++video_starts == 50) {
+      boundary = offset;
+      break;
+    }
+  }
+  ASSERT_GT(boundary, 0U);
+  RecordingOutput output;
+  TsDemuxerOptions options;
+  options.probe_duration = false;
+  TsDemuxer demuxer(output, options);
+  size_t first_video = 0;
+  size_t second_video = 0;
+  const auto decryptor = [](size_t& video) {
+    return [&video](SampleAesStream kind, std::span<const uint8_t> payload)
+               -> absl::StatusOr<std::vector<uint8_t>> {
+      video += kind == SampleAesStream::kH264 ? 1U : 0U;
+      return Scramble(Bytes(payload.begin(), payload.end()));
+    };
+  };
+  demuxer.SetPesDecryptor(decryptor(first_video));
+  demuxer.SetSourceInfo(stream.bytes.size(), true);
+  bool swapped = false;
+  for (size_t step = 0; step < 100000; ++step) {
+    const absl::StatusOr<StepResult> result = demuxer.Step();
+    ASSERT_TRUE(result.ok()) << result.status();
+    if (result->kind == StepKind::kEndOfStream) {
+      break;
+    }
+    if (result->kind != StepKind::kNeedMoreData) {
+      continue;
+    }
+    const uint64_t offset = demuxer.NextOffset();
+    if (offset >= stream.bytes.size()) {
+      demuxer.EndOfInput();
+      continue;
+    }
+    if (offset >= boundary && !swapped) {
+      demuxer.SetPesDecryptor(decryptor(second_video));
+      swapped = true;
+    }
+    const size_t limit = offset < boundary ? boundary : stream.bytes.size();
+    const size_t count = std::min<size_t>(4096, limit - offset);
+    const auto begin =
+        stream.bytes.begin() + static_cast<std::ptrdiff_t>(offset);
+    ASSERT_TRUE(
+        demuxer
+            .Append(offset,
+                    penumbra::SharedBytes::Copy(Bytes(
+                        begin, begin + static_cast<std::ptrdiff_t>(count))))
+            .ok());
+  }
+  EXPECT_TRUE(swapped);
+  EXPECT_EQ(first_video, 49U);
+  EXPECT_EQ(second_video, 11U);
+  const auto frames = output.SamplesOf(kVideoPid);
+  ASSERT_EQ(frames.size(), stream.video.size());
+  for (size_t index = 0; index < frames.size(); ++index) {
+    const auto bytes = frames[index].data.span();
+    EXPECT_EQ(Bytes(bytes.begin(), bytes.end()), stream.video[index]) << index;
+  }
 }
 
 TEST(TsDemuxerTest, SampleAesStreamsWithoutAKeyFail) {

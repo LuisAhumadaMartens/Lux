@@ -137,6 +137,7 @@ struct Item {
   std::string key_cache_key;
   std::string required_key_uri;
   std::string required_key_cache_key;
+  std::optional<manifest::KeyReference> key_reference;
   std::int64_t sequence_number = 0;
   manifest::IndexLocation location;
   std::string url;
@@ -837,8 +838,7 @@ class SegmentFetcher::Impl : public std::enable_shared_from_this<Impl> {
   bool PlanStream(StreamKind kind);
   bool PlanIndexFetch(StreamKind kind, Stream& stream);
   enum class PartStep : uint8_t { kNone, kProgress, kWait, kBlocked, kFailed };
-  [[nodiscard]] bool PartsEnabled(StreamKind kind, const Stream& stream,
-                                  const manifest::SegmentIndex& index) const;
+  [[nodiscard]] bool PartsEnabled(StreamKind kind, const Stream& stream) const;
   static bool BeginParent(Stream& stream, const manifest::SegmentIndex& index,
                           uint64_t parent);
   PartStep PlanPart(StreamKind kind, Stream& stream,
@@ -1500,14 +1500,9 @@ bool SegmentFetcher::Impl::PlanIndexFetch(StreamKind kind, Stream& stream) {
   return true;
 }
 
-bool SegmentFetcher::Impl::PartsEnabled(
-    StreamKind kind, const Stream& stream,
-    const manifest::SegmentIndex& index) const {
+bool SegmentFetcher::Impl::PartsEnabled(StreamKind kind,
+                                        const Stream& stream) const {
   return stream.selection.dynamic && stream.selection.track != nullptr &&
-         !std::ranges::any_of(index.KeyReferences(),
-                              [](const manifest::KeyReference& reference) {
-                                return IsSampleEncryption(reference.method);
-                              }) &&
          deps_.sink->SupportsPartialSegments(kind, stream.selection.track->id);
 }
 
@@ -1672,6 +1667,7 @@ SegmentFetcher::Impl::PartStep SegmentFetcher::Impl::PlanPart(
     unit.duration = part.duration;
     unit.uri = part.uri;
     unit.byte_range = part.byte_range;
+    unit.key_index = part.key_index;
     const uint64_t estimate = EstimateBytes(*stream.selection.track, unit);
     if (totals.bytes > 0 && totals.bytes + estimate > window.byte_budget) {
       return PartStep::kBlocked;
@@ -1792,7 +1788,8 @@ void SegmentFetcher::Impl::EmitPartChunk(StreamKind kind, Item& item,
                             .generation = delivery.generation,
                             .segment = delivery.descriptor,
                             .offset = offset,
-                            .bytes = std::move(bytes)});
+                            .bytes = std::move(bytes),
+                            .sample_aes = SampleAesKeyFor(kind, item)});
 }
 
 bool SegmentFetcher::Impl::DropFailedHint(uint64_t id, StreamKind kind) {
@@ -1858,7 +1855,7 @@ bool SegmentFetcher::Impl::PlanMedia(StreamKind kind, Stream& stream,
   }
   bool changed = false;
   const LoadWindow window = deps_.policy->WindowFor(kind);
-  const bool parts = PartsEnabled(kind, stream, index);
+  const bool parts = PartsEnabled(kind, stream);
   if (!parts) {
     stream.cursor.reset();
   }
@@ -2033,6 +2030,9 @@ absl::Status SegmentFetcher::Impl::QueueMedia(
       init.sequence_number = segment.sequence_number;
       init.required_key_uri = init_key.uri;
       init.required_key_cache_key = init_key.cache_key;
+      if (section.key_index.has_value()) {
+        init.key_reference = index.KeyReferences()[*section.key_index];
+      }
       init.url = *std::move(url);
       init.range = section.byte_range;
       init.cache_key = key;
@@ -2060,6 +2060,9 @@ absl::Status SegmentFetcher::Impl::QueueMedia(
   media.segment = segment;
   media.required_key_uri = media_target->uri;
   media.required_key_cache_key = media_target->cache_key;
+  if (segment.key_index.has_value()) {
+    media.key_reference = index.KeyReferences()[*segment.key_index];
+  }
   media.url = *std::move(url);
   media.range = segment.byte_range;
   media.estimated_bytes = estimate;
@@ -2181,6 +2184,9 @@ bool SegmentFetcher::Impl::CanStart(RequestClass request_class,
 
 const manifest::KeyReference* SegmentFetcher::Impl::KeyReferenceFor(
     StreamKind kind, const Item& item) {
+  if (item.key_reference.has_value()) {
+    return &*item.key_reference;
+  }
   const manifest::SegmentIndex* index = StreamOf(kind).provider.Index();
   const std::optional<std::uint32_t> key_index = item.kind == ItemKind::kInit
                                                      ? item.init.key_index
@@ -2586,7 +2592,8 @@ void SegmentFetcher::Impl::EmitMediaChunk(StreamKind kind, Item& item,
                             .generation = item.emit_generation,
                             .segment = item.segment,
                             .offset = offset,
-                            .bytes = std::move(bytes)});
+                            .bytes = std::move(bytes),
+                            .sample_aes = std::nullopt});
 }
 
 void SegmentFetcher::Impl::StreamMediaChunk(StreamKind kind, Item& item,
