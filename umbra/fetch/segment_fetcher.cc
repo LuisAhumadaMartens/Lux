@@ -702,10 +702,16 @@ void RecomputeFrontier(Stream& stream) {
   stream.frontier = frontier;
 }
 
+bool BelongsToOpenParent(const Stream& stream, const Item& item) {
+  return stream.parent.has_value() && item.part.has_value() &&
+         item.part->parent == stream.parent->parent;
+}
+
 bool HasEmittedMedia(const Stream& stream) {
-  return std::ranges::any_of(stream.queue, [](const Item& item) {
-    return item.kind == ItemKind::kMedia && item.emitted_bytes > 0;
-  });
+  return stream.parent.has_value() ||
+         std::ranges::any_of(stream.queue, [](const Item& item) {
+           return item.kind == ItemKind::kMedia && item.emitted_bytes > 0;
+         });
 }
 
 penumbra::SharedBytes AssembleBody(Request& request) {
@@ -984,7 +990,7 @@ void SegmentFetcher::Impl::DiscardForSwitch(Stream& stream, SwitchMode mode) {
   size_t committed = 0;
   for (size_t i = 0; i < stream.queue.size(); ++i) {
     const Item& queued = stream.queue.at(i);
-    if (cancel ? queued.emitted_bytes > 0
+    if (cancel ? queued.emitted_bytes > 0 || BelongsToOpenParent(stream, queued)
                : queued.kind != ItemKind::kIndex &&
                      queued.state != ItemState::kQueued) {
       committed = i + 1;

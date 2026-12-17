@@ -1789,7 +1789,7 @@ void PlaybackStateMachine::ReportQoe(
 }
 
 void PlaybackStateMachine::OpenQoeSession() {
-  if (qoe_.open || config_.clock == nullptr) {
+  if (qoe_.open || config_.clock == nullptr || error_.has_value()) {
     return;
   }
   qoe_ = QoeSession{.open = true,
