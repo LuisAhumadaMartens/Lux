@@ -103,9 +103,9 @@ budget.
 | A response over 1 MiB, a bad path or bad base64 | 5008 `DrmLicenseResponseInvalid` | No |
 
 Requests to individualise a device are not sent to a licence server, and a key system without a server URL fails with
-5002 `DrmConfigurationUnsupported` without touching the network. The managed exchange exists in Umbra and has tests
-against a local licence server. It is not connected to the player yet, so a licence server only helps once the platform
-key systems arrive.
+5002 `DrmConfigurationUnsupported` without touching the network. The player uses the managed exchange for ClearKey: set
+`drm.servers.org_w3_clearkey` and leave `drm.clearkey.keys` empty, and each new key ID in the stream is requested once,
+with playback of that track waiting for the licence. The platform key systems use it once they arrive.
 
 ## DRM on the web
 
@@ -122,6 +122,8 @@ The browser plays protected content through EME, and `web/eme_bridge.mjs` is the
 - FairPlay needs a server certificate; without one the bridge fails with `certificate_required`.
 - `drm.eme.init_data_source` chooses where key sessions take their initialisation data: `auto` uses the manifest and falls
   back to the media element's `encrypted` events, `manifest` and `media_element` use one source only.
+- The page asks the browser once for each key system and configuration list, and `selection` reports the key system and
+  robustness that were granted. On Edge, `com.microsoft.playready.recommendation.3000` means SL3000.
 - An `output-restricted` key status reaches the player as a status, so it can drop the restricted renditions. An
   expired key is a fatal 5009 `DrmKeyExpired`.
 

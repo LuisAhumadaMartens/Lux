@@ -27,6 +27,7 @@ const interstitialAdBreakSize = 40;
 const clientSideAdBreakSize = 16;
 const timedMetadataSize = 40;
 const adBreakSize = 40;
+const currentAdBreakAttempts = 4;
 const maximumCueId = 0xffffffffffffffffn;
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder("utf-8", { ignoreBOM: true });
@@ -838,17 +839,22 @@ export class LuxPlayer extends EventTarget {
       if (status !== 0 && status !== 4) {
         check(this.module, status, "current ad break");
       }
-      if (this.module.HEAPU8[availablePointer] === 0) {
-        return null;
+      for (let attempt = 1; ; attempt += 1) {
+        if (this.module.HEAPU8[availablePointer] === 0) {
+          return null;
+        }
+        const size = this.module.HEAPU32[sizePointer >>> 2];
+        const id = take(size);
+        this.module.HEAPU32[sizePointer >>> 2] = size;
+        const filled = this.module._lux_player_get_current_ad_break(this.handle, record, id, sizePointer, availablePointer);
+        if (filled !== 4 || attempt === currentAdBreakAttempts) {
+          check(this.module, filled, "current ad break");
+          if (this.module.HEAPU8[availablePointer] === 0) {
+            return null;
+          }
+          return readAdBreak(this.module, record, id);
+        }
       }
-      const size = this.module.HEAPU32[sizePointer >>> 2];
-      const id = take(size);
-      this.module.HEAPU32[sizePointer >>> 2] = size;
-      check(this.module, this.module._lux_player_get_current_ad_break(this.handle, record, id, sizePointer, availablePointer), "current ad break");
-      if (this.module.HEAPU8[availablePointer] === 0) {
-        return null;
-      }
-      return readAdBreak(this.module, record, id);
     });
   }
   setStitchedAdBreaks(breaks) {
@@ -856,7 +862,7 @@ export class LuxPlayer extends EventTarget {
     if (!Array.isArray(breaks)) {
       throw new TypeError("ad breaks must be an array");
     }
-    const encoded = breaks.map((entry) => {
+    const encoded = Array.from(breaks, (entry) => {
       if (entry === null || typeof entry !== "object" || typeof entry.id !== "string") {
         throw new TypeError("each ad break needs a string id");
       }
