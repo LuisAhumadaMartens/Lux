@@ -175,7 +175,7 @@ Whether the player's controls fade, slide and animate, or change state at once. 
 |-------|-------|
 | Type | `enum` |
 | Default | `"platform"` |
-| Platforms | Web |
+| Platforms | Linux, macOS, Web |
 | Mutability | Live |
 | Audience | End user |
 | Stability | Experimental |

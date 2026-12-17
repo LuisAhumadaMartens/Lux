@@ -30,6 +30,7 @@ add_library(antumbra_desktop_ui STATIC
   layout.cc
   menu_layout.cc
   menu_paint.cc
+  motion.cc
   overlay_builder.cc
   strings.cc
   style.cc
@@ -65,6 +66,11 @@ target_link_libraries(antumbra_desktop_ui
     SheenBidi::SheenBidi
     harfbuzz::harfbuzz
     absl::strings)
+if(APPLE)
+  target_sources(antumbra_desktop_ui PRIVATE motion_mac.mm)
+  set_source_files_properties(motion_mac.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+  target_link_libraries(antumbra_desktop_ui PRIVATE "-framework AppKit")
+endif()
 lux_target_options(antumbra_desktop_ui)
 install(TARGETS antumbra_desktop_ui EXPORT LuxTargets
   ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")

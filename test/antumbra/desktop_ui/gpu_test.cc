@@ -32,6 +32,7 @@
 #include "lux/desktop_ui/layout.h"
 #include "lux/desktop_ui/overlay_builder.h"
 #include "lux/desktop_ui/strings.h"
+#include "lux/desktop_ui/style.h"
 #include "lux/desktop_ui/text_shaper.h"
 #include "offscreen_presenter.h"
 #include "penumbra/desktop/desktop_port.h"
@@ -102,6 +103,19 @@ umbra::player::TextCue CaptionCue(std::string text) {
   run.text = std::move(text);
   cue.runs.push_back(std::move(run));
   return cue;
+}
+
+TEST_P(DesktopUiGoldenTest, ReducedMotionStopsTheChromeFade) {
+  std::unique_ptr<Rig> rig = MakeRig(Options());
+  if (rig == nullptr) {
+    return;
+  }
+  EXPECT_GT(StyleOf(rig->ui->Tokens()).fade_us, 0);
+  rig->ui->SetMotion(design_tokens::Motion::kReduced);
+  EXPECT_EQ(StyleOf(rig->ui->Tokens()).fade_us, 0);
+  EXPECT_EQ(StyleOf(rig->ui->Tokens()).spinner_period_us, 0);
+  rig->ui->SetMotion(design_tokens::Motion::kFull);
+  EXPECT_GT(StyleOf(rig->ui->Tokens()).fade_us, 0);
 }
 
 TEST_P(DesktopUiGoldenTest, CaptionPreferencesApplyOnTheNextFrame) {
