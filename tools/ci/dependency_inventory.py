@@ -198,7 +198,6 @@ def make_inventory(workflows, emsdk, swift, installed, root=None, known_gaps=Non
     if unmapped:
         tool_gap += " (no OSV mapping for " + ", ".join(unmapped) + ")"
     gaps = [
-        ("action-advisories", "GitHub Actions advisory matching for pinned commits"),
         ("tool-advisories", tool_gap),
     ]
     if dependencies:
