@@ -30,6 +30,7 @@
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "absl/strings/match.h"
+#include "absl/strings/numbers.h"
 #include "absl/strings/str_cat.h"
 #include "absl/time/time.h"
 #include "penumbra/interface/shared_bytes.h"
@@ -618,6 +619,25 @@ class RtmpStream final : public RtmpByteStream {
 
 }
 
+absl::StatusOr<RtmpProviderOptions> ApplyRtmpOptions(
+    RtmpProviderOptions defaults, const std::vector<ProtocolOption>& options) {
+  for (const ProtocolOption& option : options) {
+    if (option.key != "network.rtmp.connect_timeout_ms") {
+      continue;
+    }
+    int64_t parsed = 0;
+    if (!absl::SimpleAtoi(option.value, &parsed) ||
+        parsed < kMinRtmpConnectTimeoutMs ||
+        parsed > kMaxRtmpConnectTimeoutMs) {
+      return absl::InvalidArgumentError(absl::StrCat(
+          "the RTMP connection timeout must be between ",
+          kMinRtmpConnectTimeoutMs, " and ", kMaxRtmpConnectTimeoutMs, " ms"));
+    }
+    defaults.connect_timeout_ms = parsed;
+  }
+  return defaults;
+}
+
 RtmpByteStreamProvider::RtmpByteStreamProvider(RtmpProviderOptions options)
     : options_(std::move(options)) {
   options_.connect_timeout_ms =
@@ -646,6 +666,11 @@ absl::StatusOr<std::unique_ptr<ByteStream>> RtmpByteStreamProvider::Open(
     return absl::InvalidArgumentError(
         "an RTMP URL needs a host, an application and a stream name");
   }
+  absl::StatusOr<RtmpProviderOptions> options =
+      ApplyRtmpOptions(options_, request.options);
+  if (!options.ok()) {
+    return options.status();
+  }
   std::array<int, 2> pipe_fds{-1, -1};
   if (socketpair(AF_UNIX, SOCK_STREAM, 0, pipe_fds.data()) != 0) {
     return absl::UnavailableError("cannot create the wake-up channel");
@@ -653,8 +678,8 @@ absl::StatusOr<std::unique_ptr<ByteStream>> RtmpByteStreamProvider::Open(
   FileDescriptor wake_read(pipe_fds[0]);
   FileDescriptor wake_write(pipe_fds[1]);
   return std::make_unique<RtmpStream>(
-      *std::move(url), options_, std::move(wake_read), std::move(wake_write),
-      std::move(callbacks));
+      *std::move(url), *std::move(options), std::move(wake_read),
+      std::move(wake_write), std::move(callbacks));
 }
 
 }

@@ -719,6 +719,34 @@ absl::Status ApplyOption(const std::string& key, const std::string& value,
       absl::StrCat("the UDP URL option '", key, "' is not supported"));
 }
 
+absl::Status ParseOptionInteger(const ProtocolOption& option, int64_t& out) {
+  if (!absl::SimpleAtoi(option.value, &out)) {
+    return absl::InvalidArgumentError(
+        absl::StrCat("the ", option.key, " setting is not a whole number"));
+  }
+  return absl::OkStatus();
+}
+
+absl::Status ApplyOptions(const std::vector<ProtocolOption>& options,
+                          UdpProviderOptions& settings) {
+  for (const ProtocolOption& option : options) {
+    absl::Status status;
+    if (option.key == "network.udp.multicast_interface") {
+      settings.multicast_interface = option.value;
+    } else if (option.key == "network.udp.multicast.source_filter") {
+      settings.source_filter = option.value;
+    } else if (option.key == "network.udp.receive_buffer_bytes") {
+      status = ParseOptionInteger(option, settings.receive_buffer_bytes);
+    } else if (option.key == "network.protocol.jitter_buffer_ms") {
+      status = ParseOptionInteger(option, settings.jitter_buffer_ms);
+    }
+    if (!status.ok()) {
+      return status;
+    }
+  }
+  return absl::OkStatus();
+}
+
 absl::Status ParseQuery(std::string_view query, UdpEndpoint& endpoint) {
   bool source_overridden = false;
   for (const std::string_view pair : absl::StrSplit(query, '&')) {
@@ -741,8 +769,13 @@ absl::Status ParseQuery(std::string_view query, UdpEndpoint& endpoint) {
 
 }
 
-absl::StatusOr<UdpEndpoint> ParseUdpUrl(std::string_view url,
-                                        const UdpProviderOptions& defaults) {
+absl::StatusOr<UdpEndpoint> ParseUdpUrl(
+    std::string_view url, const UdpProviderOptions& base,
+    const std::vector<ProtocolOption>& options) {
+  UdpProviderOptions defaults = base;
+  if (absl::Status status = ApplyOptions(options, defaults); !status.ok()) {
+    return status;
+  }
   UdpEndpoint endpoint;
   endpoint.multicast_interface = defaults.multicast_interface;
   endpoint.receive_buffer_bytes = defaults.receive_buffer_bytes;
@@ -806,7 +839,8 @@ absl::StatusOr<std::unique_ptr<ByteStream>> UdpByteStreamProvider::Open(
   if (request.offset != 0 || request.length.has_value()) {
     return absl::InvalidArgumentError("a UDP stream cannot be ranged");
   }
-  absl::StatusOr<UdpEndpoint> endpoint = ParseUdpUrl(request.url, options_);
+  absl::StatusOr<UdpEndpoint> endpoint =
+      ParseUdpUrl(request.url, options_, request.options);
   if (!endpoint.ok()) {
     return endpoint.status();
   }

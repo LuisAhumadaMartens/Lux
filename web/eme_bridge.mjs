@@ -95,6 +95,30 @@ export function KeyIdsFromInitData(initDataType, initData) {
   return [...ids].sort();
 }
 
+const accessCaches = new WeakMap();
+
+const RequestAccess = (navigator, request, keySystem, configurations) => {
+  let cache = accessCaches.get(navigator);
+  if (!cache) {
+    cache = new Map();
+    accessCaches.set(navigator, cache);
+  }
+  const key = `${keySystem}\n${JSON.stringify(configurations)}`;
+  let pending = cache.get(key);
+  if (!pending) {
+    pending = Promise.resolve().then(() => request.call(navigator, keySystem, configurations));
+    cache.set(key, pending);
+  }
+  return pending;
+};
+
+const firstCapability = (capabilities) =>
+  Array.isArray(capabilities) && capabilities.length > 0 ? capabilities[0] : undefined;
+
+const defined = (object) => Object.fromEntries(Object.entries(object).filter(([, value]) => value !== undefined));
+
+const mediaKinds = new Set(["video", "audio"]);
+
 const statusNames = Object.freeze({
   usable: "usable",
   expired: "expired",
@@ -114,7 +138,10 @@ export class EmeBridge {
   #initDataSource;
   #onKeyStatuses;
   #onError;
+  #onSelection;
   #access;
+  #configuration;
+  #selection;
   #mediaKeys;
   #entry;
   #sessions = new Map();
@@ -123,7 +150,7 @@ export class EmeBridge {
   #listener;
 
   constructor({ element, api = globalThis, keySystems, requestLicence, initDataSource = InitDataSource.auto,
-    onKeyStatuses = () => {}, onError = () => {} }) {
+    onKeyStatuses = () => {}, onError = () => {}, onSelection = () => {} }) {
     if (!element || typeof element.addEventListener !== "function") {
       throw new TypeError("A media element is required");
     }
@@ -143,10 +170,15 @@ export class EmeBridge {
     this.#initDataSource = initDataSource;
     this.#onKeyStatuses = onKeyStatuses;
     this.#onError = onError;
+    this.#onSelection = onSelection;
   }
 
   get keySystem() {
     return this.#access?.keySystem;
+  }
+
+  get selection() {
+    return this.#selection;
   }
 
   get sessionCount() {
@@ -164,7 +196,7 @@ export class EmeBridge {
     let lastError;
     for (const entry of this.#keySystems) {
       try {
-        this.#access = await request.call(this.#api.navigator, entry.keySystem, entry.configurations);
+        this.#access = await RequestAccess(this.#api.navigator, request, entry.keySystem, entry.configurations);
         this.#entry = entry;
         break;
       } catch (error) {
@@ -178,6 +210,7 @@ export class EmeBridge {
       }
       throw new EmeError(EmeErrorKind.notSupported, "No requested key system is available", lastError);
     }
+    this.#Select();
     const entry = this.#entry;
     try {
       this.#mediaKeys = await this.#access.createMediaKeys();
@@ -203,7 +236,69 @@ export class EmeBridge {
       };
       this.#element.addEventListener("encrypted", this.#listener);
     }
+    this.#onSelection(this.#selection);
     return this.#access.keySystem;
+  }
+
+  #Select() {
+    const configuration = typeof this.#access.getConfiguration === "function"
+      ? this.#access.getConfiguration()
+      : undefined;
+    this.#configuration = configuration ?? {};
+    const video = firstCapability(configuration?.videoCapabilities);
+    const audio = firstCapability(configuration?.audioCapabilities);
+    this.#selection = Object.freeze({
+      keySystem: this.#access.keySystem,
+      label: configuration?.label ?? "",
+      videoRobustness: video?.robustness ?? "",
+      audioRobustness: audio?.robustness ?? "",
+      encryptionScheme: video?.encryptionScheme ?? audio?.encryptionScheme ?? "",
+    });
+  }
+
+  async FilterDecodable(candidates) {
+    for (const { kind } of candidates) {
+      if (!mediaKinds.has(kind)) {
+        throw new TypeError(`Unknown media kind ${kind}`);
+      }
+    }
+    const capabilities = this.#api.navigator?.mediaCapabilities;
+    if (!this.#access || typeof capabilities?.decodingInfo !== "function") {
+      return [...candidates];
+    }
+    const decodable = await Promise.all(candidates.map(async (candidate) => {
+      try {
+        const info = await capabilities.decodingInfo(this.#DecodingConfiguration(candidate));
+        return info?.supported !== false;
+      } catch {
+        return true;
+      }
+    }));
+    return candidates.filter((_, index) => decodable[index]);
+  }
+
+  #DecodingConfiguration({ kind, contentType, width, height, bitrate, framerate, channels, samplerate }) {
+    const configuration = this.#configuration;
+    const capability = firstCapability(kind === "audio" ? configuration.audioCapabilities
+      : configuration.videoCapabilities);
+    const media = kind === "audio"
+      ? defined({ contentType, channels, bitrate, samplerate })
+      : defined({ contentType, width, height, bitrate, framerate });
+    return {
+      type: "media-source",
+      [kind]: media,
+      keySystemConfiguration: {
+        keySystem: this.#access.keySystem,
+        initDataType: configuration.initDataTypes?.[0] ?? "cenc",
+        distinctiveIdentifier: configuration.distinctiveIdentifier ?? "optional",
+        persistentState: configuration.persistentState ?? "optional",
+        sessionTypes: configuration.sessionTypes ?? ["temporary"],
+        [kind]: defined({
+          robustness: capability?.robustness ?? "",
+          encryptionScheme: capability?.encryptionScheme ?? undefined,
+        }),
+      },
+    };
   }
 
   async AddManifestInitData(initDataType, initData) {

@@ -266,6 +266,6 @@ that output is strictly ordered, that each `lost_before` equals the gap, and tha
 
 ## Open work
 
-The RTMP provider is documented under [data sources](data-sources.md#rtmp-sources). The SRT and UDP providers, the wiring of
-`network.protocol.*` and `network.rtmp.*` settings into the providers, and the log-redaction test for credentials and passphrases
+The RTMP, SRT and UDP providers are documented under [data sources](data-sources.md), including how a live stream reconnects.
+A player event for each reconnect, reconnecting RTMP, the RTSP options and the log-redaction test for credentials and passphrases
 remain under [#229](https://github.com/LuisAhumadaMartens/lux/issues/229) and its follow-ups.

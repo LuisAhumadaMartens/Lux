@@ -11,6 +11,7 @@ libFuzzer executable that CI runs with a fixed budget on every C++ pull request.
 | `clear_key_fuzzer` | The [ClearKey backend](../../docs/architecture/clear-key.md): `keyids` and `cenc` init data, JWK-set licences, and CENC `cenc` and `cbcs` sample layouts with arbitrary IVs, subsamples and patterns decrypted in place |
 | `codec_config_fuzzer` | Every [codec configuration parser](../../docs/architecture/codec-config.md): `avcC`, SPS, `hvcC`, VPS, `vpcC`, `av1C`, AV1 sequence headers, `AudioSpecificConfig`, `OpusHead`, `dOps`, `dac3`, `dec3`, FLAC, Annex B conversion, emulation-prevention removal and codec strings, checked for round trips and for the error codes |
 | `mp4_demuxer_fuzzer` | The [ISO-BMFF demuxer](../../docs/architecture/demuxers.md): progressive and fragmented MP4 files run through `Mp4Demuxer` to the end, followed by seek operations decoded from the fuzz input |
+| `mp4_protection_fuzzer` | The CENC and PIFF protection boxes on their own: `pssh`, `sinf`, `seig` sample groups, `senc` with its entries turned into `EncryptionInfo`, `saiz`, `saio`, auxiliary sample information, and the `pssh` and PlayReady Object readers used for manifests. Seeds are boxes from the Shaka Packager fixtures, plus hand-built PIFF `senc` and PlayReady Object examples |
 | `fmp4_fragment_fuzzer` | Fragmented MP4 boxes, samples and seek-map operations through the full read loop |
 | `ts_demuxer_fuzzer` | MPEG-TS streams run through the full demuxer read loop, followed by seek operations decoded from the fuzz input |
 | `ts_psi_fuzzer` | MPEG-TS packet framing, section assembly, PAT and PMT parsing, CRC handling and PES headers |
@@ -84,7 +85,9 @@ the target; give hand-written seeds descriptive names. Never commit real stream 
 licence data.
 
 Regenerate the demux seeds with `python3 test/fuzz/generate_demux_corpora.py`. The script builds small
-PAT, PMT and EBML examples directly and wraps generated MP4, MPEG-TS and WebM fixtures. Wrapped
+PAT, PMT and EBML examples directly and wraps generated MP4, MPEG-TS and WebM fixtures. It also cuts the
+protection boxes out of the encrypted Shaka Packager fixtures for `mp4_protection_fuzzer`, prefixed with the
+parser selector and the IV size choice. Wrapped
 demux inputs contain a selector, the `AL82` marker, a little-endian file-byte count, file bytes and
 seek-operation bytes. The fuzz input provider separates those byte ranges; each seek byte selects a
 time in the parsed seek map.

@@ -62,6 +62,7 @@
 #include "umbra/source/byte_stream_data_source.h"
 #include "umbra/source/cmcd.h"
 #include "umbra/source/data_source.h"
+#include "umbra/source/protocol_options.h"
 #include "umbra/source/read_request.h"
 #include "umbra/source/scheme_registry.h"
 #include "umbra/source/source_resolver.h"
@@ -303,18 +304,38 @@ class RoutedSource final : public pipeline::SampleSource {
       if (resolved_.credential.has_value()) {
         request.credential = resolved_.credential->credential;
       }
+      if (resolved_.url.scheme.has_value()) {
+        request.options = source::ProtocolRequestOptions(
+            *resolved_.url.scheme, settings::GetRegistry(),
+            load_settings_.has_value() ? &*load_settings_ : nullptr,
+            resolved_.options);
+      }
       if (const absl::Status status = AddManifestCmcd(request); !status.ok()) {
         Fail(status);
         return;
       }
       const std::weak_ptr<Impl> weak = shared_from_this();
       open_request_ = source::ByteStreamDataSource::Open(
-          resolved_.byte_stream, std::move(request), runner_, redactor_, {},
+          resolved_.byte_stream, std::move(request), runner_, redactor_,
+          ByteStreamOptions(),
           [weak](absl::StatusOr<std::shared_ptr<source::DataSource>> result) {
             if (const auto self = weak.lock()) {
               self->OnDataSource(std::move(result));
             }
           });
+    }
+
+    source::ByteStreamDataSourceOptions ByteStreamOptions() const {
+      source::ByteStreamDataSourceOptions options;
+      if (!load_settings_.has_value() || !resolved_.url.scheme.has_value() ||
+          !source::ReconnectsLiveStream(*resolved_.url.scheme)) {
+        return options;
+      }
+      options.reconnect.max_attempts = static_cast<int>(
+          load_settings_->Get(settings::kNetworkProtocolReconnectMaxAttempts));
+      options.reconnect.initial_backoff =
+          load_settings_->Get(settings::kNetworkProtocolReconnectBackoffMs);
+      return options;
     }
 
     bool ScheduleOpenRetry(const absl::Status& status) {
