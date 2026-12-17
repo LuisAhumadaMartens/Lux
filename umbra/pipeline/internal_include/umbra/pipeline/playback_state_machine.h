@@ -153,6 +153,9 @@ class PlaybackStateMachine {
   void SetSyncSettings(const penumbra::SyncSettings& sync);
   void SetDisplaySettings(const penumbra::DisplaySettings& display);
   void SetSampleDecryptor(SampleDecryptor decryptor);
+  void SetSampleKeyGate(SampleStore::SampleGate gate);
+  void OnDecryptionKeysChanged();
+  void FailDecryption(base::ErrorDetail detail);
   [[nodiscard]] absl::Status SetBufferConfig(BufferManager::Config config);
   [[nodiscard]] BufferManager::Config GetBufferConfig() const;
   [[nodiscard]] absl::Status SetTimeUpdateInterval(int interval_ms);
@@ -475,6 +478,7 @@ class PlaybackStateMachine {
   bool preserves_pitch_ = true;
   penumbra::DisplaySettings display_settings_;
   SampleDecryptor decryptor_;
+  SampleStore::SampleGate key_gate_;
   double default_rate_ = 1.0;
   double applied_rate_ = 0.0;
   bool port_may_refuse_start_ = false;

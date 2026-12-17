@@ -173,6 +173,7 @@ error, once.
 | Size | `DataSourceInfo::size` is the size that the most recent stream reported. When a reopened stream reports another size than the stream before it, the new size replaces the old one, because the bytes that follow come from the new response. A reopened stream that reports no size leaves the size as it was. A first response that declares a `Content-Length` shorter than its body therefore stops limiting the source as soon as a later request reports the real size. The seekability, the content type and the final URL stay those of the first stream. |
 | Flow control | When the queue holds `pause_threshold_bytes` (256 KiB) and no read waits, the source calls `Pause` on the stream. It calls `Resume` when a read waits or the queue drops below half the threshold. Because the buffered reader stops reading once its window is full, a progressive download pauses at the read-ahead limit. |
 | Errors | A stream error fails the waiting read once. The next read that needs data beyond the queue reopens the stream at that offset on a seekable source. An error without an ErrorDetail is mapped by its canonical code: `kNotFound` to `SourceNotFound` (1006), `kPermissionDenied` to `SourceAccessDenied` (1007), `kInvalidArgument` and `kFailedPrecondition` to `SourceNotReadable` (1008), `kDeadlineExceeded` to `NetworkTimeout` (1001) and anything else to `SourceReadFailed` (1009). An error that already carries an ErrorDetail passes through unchanged. |
+| Reconnect | A source that is not seekable can reconnect instead of failing. `ByteStreamDataSourceOptions::reconnect` sets the number of attempts, which is 0 by default, and the first backoff, which doubles after every attempt up to 60 seconds. When the stream fails with `kUnavailable`, `kDeadlineExceeded`, `kDataLoss` or `kAborted` after it opened, the source opens the provider again at offset 0 after the backoff and appends what the new stream sends to the queue, so a waiting read carries on. An open that fails during a reconnect counts as an attempt, and the first data from a new stream resets the count. Once the attempts are used up, the error fails the waiting read as above. `SourceRouter` turns reconnect on for `srt`, `udp` and `rtp` addresses from `network.protocol.reconnect.max_attempts` and `network.protocol.reconnect.backoff_ms`. MPEG-TS lets the demuxer pick up the new stream at the next packet; RTMP is left out because a new connection starts a new FLV header. |
 
 ## File sources
 
@@ -355,8 +356,9 @@ holds), `source` (comma-separated addresses, repeatable) and `buffer_size` (byte
 option fails the open with `kInvalidArgument`. The defaults come from `DesktopPortOptions::udp_multicast_interface`,
 `udp_multicast_source_filter`, `udp_receive_buffer_bytes` and `udp_jitter_buffer_ms`, which mirror
 `network.udp.multicast_interface`, `network.udp.multicast.source_filter`, `network.udp.receive_buffer_bytes` and
-`network.protocol.jitter_buffer_ms`. The Umbra settings store does not yet
-feed those port options, exactly as for the HTTP options.
+`network.protocol.jitter_buffer_ms`. When an integrator, the user or the source sets one of those settings above the
+port defaults, Umbra passes it in `ByteStreamRequest::options` and it replaces the port option for that open; the URL
+options above still win over it.
 
 - **Joins** use the protocol-independent `MCAST_JOIN_GROUP` and, with a source filter, one
   `MCAST_JOIN_SOURCE_GROUP` per source (RFC 3376 and RFC 4607). Every datagram is also checked against the source list
@@ -403,9 +405,10 @@ The provider reads the same parameters as the resolver, in milliseconds as [SRT 
 parameter fails the open with `kInvalidArgument`: the passphrase is the request's credential (its password), 10 to 79
 bytes, which the resolver fills from the URL or the credential callback. The defaults come from
 `DesktopPortOptions::srt`, which mirrors `network.srt.mode`, `network.srt.latency_ms` (120 ms),
-`network.srt.connect_timeout_ms` (3 s), `network.srt.pbkeylen` and `network.srt.streamid`. As for HTTP, UDP and RTMP,
-the Umbra settings store does not yet feed that port option, and the resolver's per-source options do not yet reach the
-provider.
+`network.srt.connect_timeout_ms` (3 s), `network.srt.pbkeylen` and `network.srt.streamid`. Umbra passes the
+`network.srt.*` settings that are set above the port defaults, and the resolver's per-source options, in
+`ByteStreamRequest::options`; a per-source option replaces the setting with the same key. The provider applies them over
+`DesktopPortOptions::srt`, checks them against the same ranges as the URL parameters and ignores keys it does not own.
 
 `Open` validates the URL and the passphrase and returns at once. The connection, the handshake and the wait for a caller
 run on the worker, with libsrt's non-blocking calls polled every 100 ms so a cancel takes effect at once and makes no
@@ -450,7 +453,8 @@ server confirms `NetStream.Play.Start`, which is also the end of the connect tim
 - **Timeout.** `DesktopPortOptions::rtmp_connect_timeout_ms` mirrors `network.rtmp.connect_timeout_ms` (default
   10 s). One budget covers address lookup, the TCP connect, the TLS handshake, the RTMP handshake, `connect`,
   `createStream` and `play`; it expires with `kDeadlineExceeded`. Once playback has started there is no timeout, because
-  a live stream can be silent. The Umbra settings store does not yet feed that port option, as for HTTP and UDP.
+  a live stream can be silent. A `network.rtmp.connect_timeout_ms` set above the port default reaches the provider in
+  `ByteStreamRequest::options` and replaces the port option for that open.
 - **Errors** map to status codes without echoing the URL: an unreachable host or a connection that closes before playback
   is `kUnavailable`, `NetStream.Play.StreamNotFound` and `BadName` are `kNotFound`, `NetConnection.Connect.Rejected`
   and `InvalidApp` are `kPermissionDenied`, and malformed server data is `kDataLoss`.

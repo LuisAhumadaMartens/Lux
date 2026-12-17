@@ -126,6 +126,26 @@ TEST_F(StoreTest, OverriddenIndicesListSettingsSetAboveThePortDefaults) {
   EXPECT_TRUE(store_.OverriddenIndices().empty());
 }
 
+TEST_F(StoreTest, SnapshotsRecordWhichSettingsAreOverridden) {
+  ASSERT_TRUE(
+      store_.Set(Layer::kPortDefault, kNetworkRetryMaxAttempts, 5).ok());
+  ASSERT_TRUE(store_.Set(Layer::kIntegrator, kEngineThreadsMaxWorkers, 2).ok());
+  ASSERT_TRUE(store_.Set(Layer::kUser, kTextFontSizePercent, 120).ok());
+  ASSERT_TRUE(store_.Set(Layer::kSource, kQoeSnapshotIntervalMs, 500).ok());
+  const Snapshot snapshot = store_.TakeSnapshot();
+  EXPECT_FALSE(snapshot.IsOverridden(kNetworkRetryMaxAttempts.Index()));
+  EXPECT_TRUE(snapshot.IsOverridden(kQoeSnapshotIntervalMs.Index()));
+  EXPECT_TRUE(snapshot.IsOverridden(kTextFontSizePercent.Index()));
+  EXPECT_TRUE(snapshot.IsOverridden(kEngineThreadsMaxWorkers.Index()));
+  EXPECT_FALSE(snapshot.IsOverridden(GetRegistry().settings.size()));
+
+  store_.SetUserLocked(kTextFontSizePercent, true);
+  EXPECT_FALSE(
+      store_.TakeSnapshot().IsOverridden(kTextFontSizePercent.Index()));
+  EXPECT_TRUE(snapshot.IsOverridden(kTextFontSizePercent.Index()));
+  EXPECT_FALSE(Snapshot().IsOverridden(kQoeSnapshotIntervalMs.Index()));
+}
+
 TEST_F(StoreTest, HigherLayersWinRegardlessOfWriteOrder) {
   const Key<std::int64_t> key = kNetworkRetryMaxAttempts;
   ASSERT_TRUE(store_.Set(Layer::kSource, key, 8).ok());

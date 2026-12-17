@@ -52,13 +52,33 @@ port without a cipher stops playback with `kDrmConfigurationUnsupported` on the 
 key is not in the list fails with `kDrmBackendOperationFailed`. The desktop port provides the OpenSSL cipher, so this
 works on Linux, macOS and Windows.
 
+## Keys from a licence server
+
+When `drm.clearkey.keys` is empty and `drm.servers.org_w3_clearkey` names a licence server, the player fetches ClearKey
+keys itself at load. `MakeManagedClearKeyDecryptor` pairs a `ClearKeyBackend` with a `LicenseExchange` configured from
+the `drm.license.*` and `network.retry.*` settings, and gives the sample store a key gate.
+
+The gate lets an encrypted sample out of the store only once its key is in the backend. The first sample with an unknown
+key opens a temporary session for that key ID, posts the `keyids` request to the server and holds the track. Later
+samples with the same key wait without a second request. When the licence is applied, the player serves the waiting
+grants again and the samples are decrypted as with keys set in the player. Clear samples are never held.
+
+A refused or failed request stops playback with the licence error from the exchange, such as 5001 `DrmLicenseDenied`
+or 5006 `DrmLicenseRequestFailed`. A licence that lacks the requested key fails with 5008 `DrmLicenseResponseInvalid`,
+and a stream naming more than 256 key IDs with `kDrmConfigurationUnsupported`. Only the first failure is reported.
+Keys set in `drm.clearkey.keys` take precedence, so no request is made when that setting holds keys.
+
 ## Tests
 
 - `test/umbra/drm/clear_key_test.cc` checks the formats, the session lifecycle and the counter, pattern and IV rules
   against a toy cipher. It also checks the `drm.clearkey.keys` format, that set keys outlive licence sessions, and the
   sample decryptor the player uses.
 - `test/umbra/pipeline/playback_state_machine_test.cc` checks that encrypted samples are decrypted before they are
-  written to the port, and that a decryption failure is a fatal DRM error.
+  written to the port, that a decryption failure is a fatal DRM error, and that the key gate holds samples until a key
+  arrives.
+- `test/umbra/drm/managed_clear_key_test.cc` checks that each key is requested once, that a licence releases the held
+  samples, and that a refused licence or one without the requested key is reported once.
+- `test/umbra/pipeline/sample_store_test.cc` checks that a gated read stops at the first held sample and resumes there.
 - `penumbra/desktop/openssl_crypto_provider_test.cc` checks the desktop cipher against the NIST SP 800-38A CTR and CBC
   vectors.
 - `test/penumbra_desktop/clear_key_decryption_test.cc` decrypts the `cenc_video.mp4`, `cbcs_video.mp4` and
@@ -67,9 +87,9 @@ works on Linux, macOS and Windows.
 
 ## Not yet done
 
-Keys from a licence server are not yet used by the player: `LicenseExchange` is not attached to it, so only keys set in
-`drm.clearkey.keys` decrypt samples. The Android and Apple ports, which have no cipher yet, and the web build through
-EME (#239) are also still to do.
+Licence requests are made per key ID as samples need them, not from `pssh` boxes or `encrypted` events ahead of time,
+so the first sample of each key waits for one round trip. There is no C ABI surface for licence hooks or manual
+licence handling yet (#235). The Android and Apple ports, which have no cipher yet, are also still to do.
 
 ## HLS SAMPLE-AES elementary streams
 
