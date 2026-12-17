@@ -5,7 +5,7 @@ on:
     workflows:
       - A/V synchronisation full matrix
       - Ad response drift
-      - Apple C++ probes
+      - Apple C\+\+ probes
       - Apple HLS playback
       - Apple packages
       - CI
