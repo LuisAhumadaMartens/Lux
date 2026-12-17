@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { boundedText, browserVersion, maxEvidenceText, plainValue, pngFromBase64, writeEvidence } from "./browser-evidence.mjs";
+import { browserVersion, maxEvidenceText, plainValue, pngFromBase64, writeJsonEvidence, writePngEvidence } from "./browser-evidence.mjs";
 
 const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
 
@@ -13,12 +13,6 @@ test("a screenshot must be base64 text that decodes to a PNG image", () => {
   for (const refused of ["", "not base64!", "<html>", Buffer.from("GIF89a-not-png").toString("base64"), 42, null]) {
     assert.throws(() => pngFromBase64(refused), /screenshot/, String(refused));
   }
-});
-
-test("page source is cut to a bounded size and must be text", () => {
-  assert.equal(boundedText("<html></html>"), "<html></html>");
-  assert.equal(boundedText("x".repeat(maxEvidenceText + 10)).length, maxEvidenceText);
-  assert.throws(() => boundedText({ html: true }), TypeError);
 });
 
 test("a browser version is kept only when it looks like one", () => {
@@ -38,18 +32,41 @@ test("page state is reduced to bounded plain JSON values", () => {
   assert.equal(plainValue(deep).a.b.c.d.e.f, null);
 });
 
+test("page strings can use a larger limit than the default", () => {
+  assert.equal(plainValue({ text: "x".repeat(5000) }, 0, 4000).text.length, 4000);
+  assert.equal(plainValue({ text: ["x".repeat(5000)] }).text[0].length, 2000);
+});
+
 test("evidence is written only under fixed names in the chosen directory", async () => {
   const root = mkdtempSync(join(tmpdir(), "lux-evidence-"));
   try {
     const directory = join(root, "nested", "traces");
-    await writeEvidence(directory, "safari-clip.mp4", "json", "{}\n");
-    await writeEvidence(directory, "safari-clip.mp4", "png", png);
+    await writeJsonEvidence(directory, "safari-clip.mp4", { ok: true, extra: () => 1 });
+    await writePngEvidence(directory, "safari-clip.mp4", png.toString("base64"));
     assert.deepEqual(readdirSync(directory).sort(), ["safari-clip.mp4.json", "safari-clip.mp4.png"]);
-    assert.equal(readFileSync(join(directory, "safari-clip.mp4.json"), "utf8"), "{}\n");
-    for (const [stem, extension] of [["../escape", "json"], ["a/b", "json"], ["", "json"], ["ok", "sh"], ["ok", "../x"]]) {
-      await assert.rejects(writeEvidence(directory, stem, extension, "x"), /evidence file name/, `${stem}.${extension}`);
+    assert.deepEqual(JSON.parse(readFileSync(join(directory, "safari-clip.mp4.json"), "utf8")), { ok: true, extra: null });
+    assert.deepEqual(readFileSync(join(directory, "safari-clip.mp4.png")), png);
+    for (const stem of ["../escape", "a/b", "", "a\\b", null]) {
+      await assert.rejects(writeJsonEvidence(directory, stem, {}), /evidence file name/, String(stem));
+      await assert.rejects(writePngEvidence(directory, stem, png.toString("base64")), /evidence file name/, String(stem));
     }
     assert.deepEqual(readdirSync(root), ["nested"]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("page data is serialised by the writer and bounded in size", async () => {
+  const root = mkdtempSync(join(tmpdir(), "lux-evidence-"));
+  try {
+    await writeJsonEvidence(root, "state", { html: "<script>alert(1)</script>", nested: { list: [1, 2] } });
+    assert.deepEqual(JSON.parse(readFileSync(join(root, "state.json"), "utf8")), {
+      html: "<script>alert(1)</script>", nested: { list: [1, 2] },
+    });
+    const wide = Object.fromEntries(Array.from({ length: 400 }, (_, index) => [`key${index}`, "y".repeat(maxEvidenceText / 100)]));
+    await assert.rejects(writeJsonEvidence(root, "wide", wide, maxEvidenceText), /size limit/);
+    await assert.rejects(writePngEvidence(root, "bad", Buffer.from("GIF89a").toString("base64")), /screenshot/);
+    assert.deepEqual(readdirSync(root).sort(), ["state.json"]);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
