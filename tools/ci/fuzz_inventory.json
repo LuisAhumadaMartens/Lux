@@ -75,7 +75,8 @@
       ],
       "targets": [
         "mp4_demuxer_fuzzer",
-        "fmp4_fragment_fuzzer"
+        "fmp4_fragment_fuzzer",
+        "mp4_protection_fuzzer"
       ]
     },
     {
