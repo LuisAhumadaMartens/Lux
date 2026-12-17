@@ -386,6 +386,7 @@ class SendTest(unittest.TestCase):
     def test_http_errors_become_send_errors_without_the_response_body(self):
         error = urllib.error.HTTPError("https://api.resend.com/emails", 422, "bad", {},
                                        io.BytesIO(RECIPIENT.encode()))
+        self.addCleanup(error.close)
         with self.assertRaises(daily_report.SendError) as caught:
             daily_report.send(self.report, API_KEY, [RECIPIENT], RecordedOpener(error=error))
         self.assertEqual(str(caught.exception), "the mail service answered HTTP 422")
