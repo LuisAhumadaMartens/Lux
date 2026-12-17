@@ -59,6 +59,16 @@ lux_target_options(penumbra_desktop_clear_key_test)
 gtest_discover_tests(penumbra_desktop_clear_key_test
   TEST_PREFIX "penumbra_desktop_clear_key_test.")
 
+add_executable(clear_key_decryption_benchmark
+  clear_key_decryption_benchmark.cc)
+target_link_libraries(clear_key_decryption_benchmark PRIVATE
+  penumbra::desktop_crypto umbra::drm_license benchmark::benchmark_main)
+lux_target_options(clear_key_decryption_benchmark)
+add_test(NAME clear_key_decryption_benchmark
+  COMMAND clear_key_decryption_benchmark --benchmark_min_time=0.01s)
+set_tests_properties(clear_key_decryption_benchmark PROPERTIES
+  LABELS benchmark)
+
 find_package(OpenSSL REQUIRED)
 add_executable(penumbra_desktop_port_test
   audio_preferences_test.cc

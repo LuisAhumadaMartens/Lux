@@ -43,7 +43,8 @@ number to change and the budget file cannot drift from what CI enforces. The mic
 baseline, because the baselines come from a shared machine whose load was above ten; the dedicated device runs of D-31
 will tighten them once a quiet baseline exists.
 
-Everything else is `pending`: time to first frame of a live stream, GPU use on the desktop, the same device metrics on
+Everything else is `pending`: time to first frame of a live stream, GPU use on the desktop, ClearKey decryption
+throughput for `cenc` and `cbcs` samples on the desktop, the same device metrics on
 Android, Google TV, iOS, tvOS and Windows, and the package sizes of the Linux install tree, the npm tarball, the AAR and
 the XCFramework. Each pending budget states what is missing. None of
 them has a baseline yet, and none is gated.
