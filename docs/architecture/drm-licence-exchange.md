@@ -65,5 +65,6 @@ a DRM `MediaError` with its retry behaviour over real HTTP.
 
 ## Not yet done
 
-The ClearKey backend (#237), the key system selection in the player, dispatching `encrypted` events from the player and
-the `drm.server_certificates` setting are not part of this component. The same exchange serves them once they exist.
+The player attaches the exchange to ClearKey sessions when `drm.servers.org_w3_clearkey` is set; see
+[ClearKey](clear-key.md). The key system selection in the player, dispatching `encrypted` events from the player and the
+`drm.server_certificates` setting are not part of this component. The same exchange serves them once they exist.
