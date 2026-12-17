@@ -286,6 +286,18 @@ lux_add_fuzz_target(
   LIBRARIES umbra::manifest)
 
 lux_add_fuzz_target(
+  NAME mp4_protection_fuzzer
+  SOURCES mp4_protection_fuzzer/mp4_protection_fuzzer.cc
+  CORPUS mp4_protection_fuzzer/corpus
+  LIBRARIES umbra::demux umbra::manifest)
+target_include_directories(mp4_protection_fuzzer_replay PRIVATE
+  "${PROJECT_SOURCE_DIR}/umbra/manifest/internal_include")
+if(LUX_FUZZING)
+  target_include_directories(mp4_protection_fuzzer PRIVATE
+    "${PROJECT_SOURCE_DIR}/umbra/manifest/internal_include")
+endif()
+
+lux_add_fuzz_target(
   NAME hls_sample_aes_fuzzer
   SOURCES hls_sample_aes_fuzzer/hls_sample_aes_fuzzer.cc
   CORPUS hls_sample_aes_fuzzer/corpus
