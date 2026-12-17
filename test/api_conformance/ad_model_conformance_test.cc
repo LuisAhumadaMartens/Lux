@@ -10,6 +10,7 @@
 #include "element_harness.h"
 #include "gtest/gtest.h"
 #include "penumbra/interface/media_time.h"
+#include "penumbra/interface/port_types.h"
 #include "umbra/player/ad_breaks.h"
 #include "umbra/player/events.h"
 #include "umbra/player/player.h"
@@ -21,6 +22,7 @@ using AdModelConformance = ElementHarness;
 using Names = std::vector<std::string>;
 
 constexpr double kNoBreakTime = std::numeric_limits<double>::quiet_NaN();
+constexpr double kPostRoll = std::numeric_limits<double>::infinity();
 
 struct StitchedPoint {
   int64_t presentation_seconds;
@@ -43,6 +45,12 @@ std::vector<InterstitialAdBreak> ServerGuidedBreaks() {
            .content_start = 20.0,
            .duration = 15.0,
            .resume_offset = 0.0}};
+}
+
+std::vector<ClientSideAdBreak> ClientSideBreaks() {
+  return {{.id = "pre", .content_start = 0.0},
+          {.id = "mid", .content_start = 20.0},
+          {.id = "post", .content_start = kPostRoll}};
 }
 
 bool HasAny(const Names& names, const Names& unwanted) {
@@ -242,6 +250,63 @@ TEST_F(AdModelConformance, SeekingWithServerGuidedBreaksUsesContentTime) {
       EXPECT_DOUBLE_EQ(event.state.duration, 35.0);
     }
   }
+}
+
+TEST_F(AdModelConformance, ClientSideBreaksLeaveTheContentClockAlone) {
+  ReachPlaying(60000);
+  Pull();
+  Do([this] {
+    EXPECT_TRUE(player_->SetClientSideAdBreaks(ClientSideBreaks()));
+    EXPECT_EQ(player_->ad_breaks().size(), 3U);
+    EXPECT_DOUBLE_EQ(player_->duration(), 60.0);
+  });
+  EXPECT_FALSE(HasAny(NamesOf(PullEvents()), {"durationchange"}));
+  Do([this] { Fake()->SetMediaTime(penumbra::MediaTime::FromSeconds(20)); });
+  env_.FastForwardBy(absl::Milliseconds(250));
+  Pull();
+  Do([this] { player_->Pause(); });
+  const Names paused = NamesOf(PullEvents());
+  EXPECT_TRUE(HasAny(paused, {"pause"}));
+  for (const double offset : {0.0, 4.0, 9.5}) {
+    SCOPED_TRACE(offset);
+    Do([this, offset] {
+      EXPECT_TRUE(player_->ReportClientSideAdBreak("mid", offset));
+    });
+    env_.FastForwardBy(absl::Milliseconds(250));
+    const Names names = NamesOf(PullEvents());
+    EXPECT_FALSE(
+        HasAny(names, {"seeking", "seeked", "waiting", "play", "playing",
+                       "durationchange", "emptied", "ended"}));
+    Do([this, offset] {
+      EXPECT_DOUBLE_EQ(player_->current_time(), 20.0);
+      EXPECT_DOUBLE_EQ(player_->content_time(), 20.0);
+      EXPECT_DOUBLE_EQ(player_->duration(), 60.0);
+      const std::optional<AdBreakInfo> current = player_->current_ad_break();
+      ASSERT_TRUE(current.has_value());
+      EXPECT_EQ(current->id, "mid");
+      EXPECT_DOUBLE_EQ(current->content_start, 20.0);
+      EXPECT_DOUBLE_EQ(current->content_resume, 20.0);
+      ExpectAdBreakTime(player_->current_ad_break_time(), offset);
+    });
+  }
+  Do([this] { player_->EndClientSideAdBreak(); });
+  PlayWithMarkers();
+  PortState(penumbra::PlayerState::kPresenting);
+  EXPECT_TRUE(HasAny(NamesOf(PullEvents()), {"play"}));
+  Do([this] { Fake()->SetMediaTime(penumbra::MediaTime::FromSeconds(30)); });
+  env_.FastForwardBy(absl::Milliseconds(250));
+  const std::vector<ObservedEvent> resumed = PullEvents();
+  const auto update =
+      std::ranges::find(resumed.rbegin(), resumed.rend(),
+                        std::string("timeupdate"), &ObservedEvent::name);
+  ASSERT_NE(update, resumed.rend());
+  EXPECT_DOUBLE_EQ(update->state.current_time, 30.0);
+  EXPECT_DOUBLE_EQ(update->state.duration, 60.0);
+  Do([this] {
+    EXPECT_DOUBLE_EQ(player_->content_time(), 30.0);
+    EXPECT_FALSE(player_->current_ad_break().has_value());
+    ExpectAdBreakTime(player_->current_ad_break_time(), kNoBreakTime);
+  });
 }
 
 }
