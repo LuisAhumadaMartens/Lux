@@ -76,6 +76,9 @@ std::vector<std::string_view> ProtocolSettingPrefixes(std::string_view scheme) {
   if (scheme == "rtmp" || scheme == "rtmps") {
     return {"network.rtmp."};
   }
+  if (scheme == "rtsp" || scheme == "rtsps") {
+    return {"network.rtsp.", kJitterBufferKey};
+  }
   return {};
 }
 
