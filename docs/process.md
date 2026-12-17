@@ -108,9 +108,8 @@ cancelled and passes when the gate skipped the macOS jobs; helper tests require 
 workflow edits start it only when they change `dependency-scan.yml`; the daily and weekly schedules remain.
 
 The main health workflow ([`main-health.yml`](../.github/workflows/main-health.yml)) keeps one issue labelled
-`ci-health` in step with `main`. It runs hourly and on manual
-dispatch. A `workflow_run` trigger ended in `startup_failure` with no jobs on every run, so the report is polled
-instead. Its script,
+`ci-health` in step with `main`. It runs hourly and on manual dispatch. A `workflow_run` trigger ended in
+`startup_failure` with no jobs on every run, so the report is polled instead. Its script,
 [`main_health.py`](../tools/ci/main_health.py), takes the latest completed success or failure of every active workflow
 on `main`, ignoring cancelled and superseded runs. For each failure it lists the failing jobs and, from the job logs,
 the failing CTest and GoogleTest names. It also counts open code-scanning and Dependabot alerts. The script rewrites
