@@ -16,6 +16,7 @@ jobs:
   report:
     name: Email the daily report
     if: github.ref == 'refs/heads/main'
+    environment: report
     permissions:
       actions: read
       contents: read
