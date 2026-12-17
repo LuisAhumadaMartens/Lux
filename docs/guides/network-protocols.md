@@ -89,7 +89,9 @@ desktop port.
 | `network.protocol.jitter_buffer_ms` | 200 | How long to wait for a missing RTP packet before declaring it lost |
 | `network.protocol.clock_recovery` | `auto` | Choose RTCP sender reports, then MPEG-TS programme clock references, or force one |
 
-`network.protocol.reconnect.max_attempts` and `network.protocol.reconnect.backoff_ms` also exist for live providers.
+`network.protocol.reconnect.max_attempts` (5) and `network.protocol.reconnect.backoff_ms` (1000) set how often an `srt://`,
+`udp://` or `rtp://` source reconnects after its stream fails, and how long it waits before the first attempt. The wait
+doubles after every attempt, up to 60 seconds, and data from the new stream resets the count.
 The defaults of the jitter buffer and the UDP receive buffer are provisional until the live-source measurements settle
 them.
 

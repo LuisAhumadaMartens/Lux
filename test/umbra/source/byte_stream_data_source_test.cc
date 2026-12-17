@@ -11,6 +11,7 @@
 #include "absl/functional/any_invocable.h"
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
+#include "absl/time/time.h"
 #include "fake_stream_provider.h"
 #include "gtest/gtest.h"
 #include "penumbra/interface/shared_bytes.h"
@@ -50,6 +51,13 @@ std::vector<uint8_t> ToVector(const penumbra::SharedBytes& bytes) {
 ByteStreamDataSourceOptions Threshold(size_t bytes) {
   ByteStreamDataSourceOptions options;
   options.pause_threshold_bytes = bytes;
+  return options;
+}
+
+ByteStreamDataSourceOptions Reconnecting(int max_attempts) {
+  ByteStreamDataSourceOptions options = Threshold(1000);
+  options.reconnect.max_attempts = max_attempts;
+  options.reconnect.initial_backoff = absl::Milliseconds(100);
   return options;
 }
 
@@ -389,6 +397,96 @@ TEST_F(ByteStreamDataSourceTest,
   ASSERT_TRUE(retry.ok());
   EXPECT_EQ(ToVector(*retry), Slice(content_, 0, 2000));
   EXPECT_EQ(provider_->Streams().size(), 2U);
+}
+
+TEST_F(ByteStreamDataSourceTest, ALiveStreamReconnectsAfterABackoff) {
+  Make(5000, false, false, Reconnecting(3));
+  ASSERT_NE(source_, nullptr);
+  provider_->FailStreamAfterOpen(0, absl::UnavailableError("peer went away"));
+  environment_.RunUntilIdle();
+  EXPECT_EQ(provider_->Streams().size(), 1U);
+  environment_.FastForwardBy(absl::Milliseconds(99));
+  EXPECT_EQ(provider_->Streams().size(), 1U);
+  environment_.FastForwardBy(absl::Milliseconds(1));
+  ASSERT_EQ(provider_->Streams().size(), 2U);
+  EXPECT_EQ(provider_->Streams()[1]->request.offset, 0U);
+  EXPECT_EQ(source_->Reconnects(), 1);
+
+  const auto first = ReadAndWait(0, 1000);
+  ASSERT_TRUE(first.ok());
+  EXPECT_EQ(ToVector(*first), Slice(content_, 0, 1000));
+  const auto second = ReadAndWait(1000, 1000);
+  ASSERT_TRUE(second.ok());
+  EXPECT_EQ(ToVector(*second), Slice(content_, 0, 1000));
+}
+
+TEST_F(ByteStreamDataSourceTest, ALiveStreamGivesUpAfterTheLastAttempt) {
+  Make(5000, false, false, Reconnecting(2));
+  ASSERT_NE(source_, nullptr);
+  StartRead(0, 2000);
+  provider_->FailOpenWith(absl::UnavailableError("no listener"));
+  provider_->FailStreamAfterOpen(0, absl::UnavailableError("peer went away"));
+  environment_.FastForwardBy(absl::Milliseconds(100));
+  Pump();
+  ASSERT_EQ(provider_->Streams().size(), 2U);
+  EXPECT_TRUE(results_.empty());
+  environment_.FastForwardBy(absl::Milliseconds(199));
+  EXPECT_EQ(provider_->Streams().size(), 2U);
+  environment_.FastForwardBy(absl::Milliseconds(1));
+  Pump();
+  ASSERT_EQ(provider_->Streams().size(), 3U);
+  ASSERT_EQ(results_.size(), 1U);
+  ASSERT_FALSE(results_[0].ok());
+  EXPECT_EQ(CodeOf(results_[0].status()), base::ErrorCode::kSourceReadFailed);
+  environment_.FastForwardBy(absl::Seconds(10));
+  EXPECT_EQ(provider_->Streams().size(), 3U);
+}
+
+TEST_F(ByteStreamDataSourceTest, DataAfterAReconnectResetsTheAttempts) {
+  Make(5000, false, false, Reconnecting(1));
+  ASSERT_NE(source_, nullptr);
+  provider_->FailStreamAfterOpen(0, absl::UnavailableError("peer went away"));
+  environment_.FastForwardBy(absl::Milliseconds(100));
+  ASSERT_TRUE(ReadAndWait(0, 1000).ok());
+  ASSERT_EQ(provider_->Streams().size(), 2U);
+  provider_->FailStreamAfterOpen(1, absl::UnavailableError("peer went away"));
+  environment_.FastForwardBy(absl::Milliseconds(100));
+  EXPECT_EQ(provider_->Streams().size(), 3U);
+  EXPECT_EQ(source_->Reconnects(), 2);
+}
+
+TEST_F(ByteStreamDataSourceTest, SeekableStreamsDoNotReconnect) {
+  Make(5000, true, false, Reconnecting(3));
+  provider_->FailStreamAfterOpen(0, absl::UnavailableError("disk went away"));
+  environment_.FastForwardBy(absl::Seconds(1));
+  EXPECT_EQ(provider_->Streams().size(), 1U);
+}
+
+TEST_F(ByteStreamDataSourceTest, RejectedLiveStreamsDoNotReconnect) {
+  Make(5000, false, false, Reconnecting(3));
+  provider_->FailStreamAfterOpen(0, absl::PermissionDeniedError("bad key"));
+  environment_.FastForwardBy(absl::Seconds(1));
+  EXPECT_EQ(provider_->Streams().size(), 1U);
+}
+
+TEST(LiveReconnectTest, TheBackoffDoublesUpToTheCap) {
+  LiveReconnectPolicy policy;
+  policy.initial_backoff = absl::Milliseconds(500);
+  policy.max_backoff = absl::Seconds(3);
+  EXPECT_EQ(LiveReconnectDelay(policy, 0), absl::Milliseconds(500));
+  EXPECT_EQ(LiveReconnectDelay(policy, 1), absl::Seconds(1));
+  EXPECT_EQ(LiveReconnectDelay(policy, 2), absl::Seconds(2));
+  EXPECT_EQ(LiveReconnectDelay(policy, 3), absl::Seconds(3));
+  EXPECT_EQ(LiveReconnectDelay(policy, 40), absl::Seconds(3));
+}
+
+TEST(LiveReconnectTest, OnlyLiveProtocolSchemesReconnect) {
+  EXPECT_TRUE(ReconnectsLiveStream("srt"));
+  EXPECT_TRUE(ReconnectsLiveStream("UDP"));
+  EXPECT_TRUE(ReconnectsLiveStream("rtp"));
+  EXPECT_FALSE(ReconnectsLiveStream("rtmp"));
+  EXPECT_FALSE(ReconnectsLiveStream("https"));
+  EXPECT_FALSE(ReconnectsLiveStream("file"));
 }
 
 TEST_F(ByteStreamDataSourceTest, CloseCancelsTheStreamAndDropsLateCallbacks) {
