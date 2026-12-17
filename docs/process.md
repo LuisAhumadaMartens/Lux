@@ -89,7 +89,9 @@ pull request and ignores labels. Editing a pull request description does not res
 select the full suite. Each workflow except CodeQL lets its active `main` run finish and keeps only the newest push pending. CodeQL
 gives every push to `main` its own group and never cancels it, so every merge commit receives a completed analysis.
 Weekly and manual runs select the full suite and have separate groups for each run. The CI schedule runs on
-Thursdays at 02:13 UTC. See the [CI workflow](../.github/workflows/ci.yml).
+Thursdays at 02:13 UTC. A scheduled CI, CodeQL or Apple packages run cancels itself when a push run for the same
+commit is queued or running. CodeQL is the exception to the newest-only queue on `main`: each merge commit has its
+own group, so every merge gets a completed analysis. See the [CI workflow](../.github/workflows/ci.yml).
 
 The Apple packages workflow ([`apple.yml`](../.github/workflows/apple.yml)) and the dependency security scan
 ([`dependency-scan.yml`](../.github/workflows/dependency-scan.yml)) follow the same queue policy as CI and CodeQL:
@@ -210,6 +212,12 @@ each other; their cache keys cannot reuse unsanitized or differently instrumente
 remain scoped to the same sanitizer leg, and vcpkg reuses or rebuilds packages by ABI hash. The fuzz smoke
 uses the `x64-linux-asan` triplet without the desktop port, under its own `vcpkg-v2-fuzz-` cache key. The cache is saved
 right after the first configure, so a later test failure does not discard a cold build.
+
+**Closed pull requests.** The [cancel workflow](../.github/workflows/cancel-closed-pr.yml) runs when a pull request
+is merged or closed. It checks out `tools/ci/cancel_runs.py` from the base commit and cancels every queued or running
+`pull_request` run for the head commit, so merged branches stop competing with `main` for runners. Its job
+never runs code from the pull request. The same script backs the scheduled duplicate check, which runs only on the
+schedule. These jobs are the only ones with `actions: write`, and `test_security_automation.py` lists them as trusted.
 
 **Other rules.** Default token permissions are `contents: read`, checkouts do not persist credentials, superseded
 pull request runs are cancelled, and every job has a timeout. Only the main-only deploy jobs in CI and the

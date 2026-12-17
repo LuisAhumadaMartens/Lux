@@ -63,7 +63,8 @@ class WorkflowTest(unittest.TestCase):
         gate = jobs["ci-ok"]
         self.assertEqual(gate["if"], "always()")
         self.assertEqual(set(gate["needs"]),
-                         set(jobs) - {"ci-ok", "conformance-dashboard", "coverage", "deploy", "demo-smoke"})
+                         set(jobs) - {"ci-ok", "conformance-dashboard", "coverage", "deploy", "demo-smoke",
+                                      "duplicate-schedule"})
         step = gate["steps"][-1]
         self.assertEqual(step["env"], {"CI_NEEDS": "${{ toJSON(needs) }}"})
         self.assertEqual(step["run"], "python3 tools/ci/require_ci_jobs.py")
@@ -815,11 +816,11 @@ class AppleWorkflowTest(unittest.TestCase):
         jobs = self.workflow["jobs"]
         summary = jobs["apple-ok"]
         self.assertEqual(summary["if"], "always()")
-        self.assertEqual(set(summary["needs"]), set(jobs) - {"apple-ok"})
+        self.assertEqual(set(summary["needs"]), set(jobs) - {"apple-ok", "duplicate-schedule"})
         step = summary["steps"][-1]
         self.assertEqual(step["env"], {"APPLE_NEEDS": "${{ toJSON(needs) }}"})
         self.assertEqual(step["run"], "python3 tools/ci/require_apple_jobs.py")
-        self.assertEqual(set(ALWAYS_JOBS + MACOS_JOBS), set(jobs) - {"apple-ok"})
+        self.assertEqual(set(ALWAYS_JOBS + MACOS_JOBS), set(jobs) - {"apple-ok", "duplicate-schedule"})
 
 
 class WorkflowQueuePolicyTest(unittest.TestCase):
@@ -830,10 +831,13 @@ class WorkflowQueuePolicyTest(unittest.TestCase):
     exempt_macos_jobs = frozenset({("ci.yml", "tokens_swift"),
                                   ("web-conformance.yml", "browsers")})
     label_aware_workflows = frozenset({"web-conformance.yml", "live-acceptance.yml"})
-    commit_queued_workflows = frozenset({"codeql.yml"})
+    per_commit_workflows = frozenset({"codeql.yml"})
+    pull_request_only_workflows = frozenset({"cancel-closed-pr.yml"})
 
     def triggered_workflows(self):
         for name in self.workflows:
+            if name in self.pull_request_only_workflows:
+                continue
             _, workflow = load(name)
             if {"push", "pull_request"} & set(workflow["on"]):
                 yield name, workflow
@@ -866,7 +870,7 @@ class WorkflowQueuePolicyTest(unittest.TestCase):
                 if name in self.label_aware_workflows:
                     concurrency_group = concurrency_group.replace(
                         "(github.event.action != 'labeled' || github.event.label.name == 'full-ci') && ", "")
-                if name in self.commit_queued_workflows:
+                if name in self.per_commit_workflows:
                     concurrency_group = concurrency_group.replace(
                         "format('main-{0}', github.sha)", "'main'")
                 self.assertIsNotNone(group.fullmatch(concurrency_group))
@@ -875,11 +879,54 @@ class WorkflowQueuePolicyTest(unittest.TestCase):
                 self.assertEqual(workflow["on"]["push"]["branches"], ["main"])
                 self.assertNotIn("pull_request_target", workflow["on"])
                 if "pull_request" in workflow["on"]:
-                    if name in self.commit_queued_workflows:
+                    if name in self.per_commit_workflows:
                         self.assertNotIn("labeled", workflow["on"]["pull_request"]["types"])
                     else:
                         self.assertIn("labeled", workflow["on"]["pull_request"]["types"])
                     self.assertNotIn("branches", workflow["on"]["pull_request"])
+
+    def test_main_runs_queue_only_the_newest_commit_except_codeql(self):
+        for name, workflow in self.triggered_workflows():
+            group = workflow["concurrency"]["group"]
+            with self.subTest(workflow=name):
+                if name in self.per_commit_workflows:
+                    self.assertIn("format('main-{0}', github.sha)", group)
+                else:
+                    self.assertIn("github.event_name == 'push' && 'main'", group)
+                self.assertEqual(workflow["concurrency"]["cancel-in-progress"],
+                                 "${{ github.event_name == 'pull_request' }}")
+
+    def test_closing_a_pull_request_cancels_its_runs(self):
+        _, workflow = load("cancel-closed-pr.yml")
+        self.assertEqual(workflow["on"], {"pull_request": {"types": ["closed"]}})
+        self.assertEqual(workflow["permissions"], {"contents": "read"})
+        job = workflow["jobs"]["cancel"]
+        self.assertEqual(job["if"], "github.event.action == 'closed'")
+        self.assertEqual(job["permissions"], {"actions": "write", "contents": "read"})
+        checkout, cancel = job["steps"]
+        self.assertEqual(checkout["with"]["ref"], "${{ github.event.pull_request.base.sha }}")
+        self.assertEqual(checkout["with"]["sparse-checkout"], "tools/ci/cancel_runs.py")
+        self.assertEqual(cancel["run"], "python3 tools/ci/cancel_runs.py pull-request")
+        self.assertEqual(cancel["env"]["HEAD_REF"], "${{ github.event.pull_request.head.ref }}")
+        self.assertEqual(cancel["env"]["HEAD_SHA"], "${{ github.event.pull_request.head.sha }}")
+        self.assertNotIn("github.event.pull_request.head.ref", cancel["run"])
+
+    def test_scheduled_runs_skip_commits_a_push_run_already_covers(self):
+        for name in ("ci.yml", "codeql.yml", "apple.yml"):
+            _, workflow = load(name)
+            job = workflow["jobs"]["duplicate-schedule"]
+            with self.subTest(workflow=name):
+                self.assertTrue(workflow["on"]["schedule"])
+                self.assertEqual(job["if"], "github.event_name == 'schedule'")
+                self.assertEqual(job["permissions"], {"actions": "write", "contents": "read"})
+                self.assertNotIn("needs", job)
+                checkout, cancel = job["steps"]
+                self.assertEqual(checkout["with"]["sparse-checkout"], "tools/ci/cancel_runs.py")
+                self.assertNotIn("ref", checkout["with"])
+                self.assertEqual(cancel["run"], "python3 tools/ci/cancel_runs.py duplicate-schedule")
+                self.assertEqual(cancel["env"], {"GH_TOKEN": "${{ github.token }}"})
+                for other, other_job in workflow["jobs"].items():
+                    self.assertNotIn("duplicate-schedule", other_job.get("needs", []), other)
 
     def test_concurrency_groups_are_unique_per_workflow(self):
         prefixes = [workflow["concurrency"]["group"].split("-${{")[0]
