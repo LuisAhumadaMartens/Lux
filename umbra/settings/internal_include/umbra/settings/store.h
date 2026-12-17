@@ -64,9 +64,11 @@ class Snapshot {
  public:
   Snapshot() = default;
   Snapshot(std::shared_ptr<const std::vector<Value>> values,
-           std::shared_ptr<const std::vector<bool>> explicitly_set)
+           std::shared_ptr<const std::vector<bool>> explicitly_set,
+           std::shared_ptr<const std::vector<bool>> overridden = nullptr)
       : values_(std::move(values)),
-        explicitly_set_(std::move(explicitly_set)) {}
+        explicitly_set_(std::move(explicitly_set)),
+        overridden_(std::move(overridden)) {}
 
   template <typename T>
   [[nodiscard]] T Get(Key<T> key) const {
@@ -87,9 +89,15 @@ class Snapshot {
     return IsExplicitlySet(key) ? Get(key) : std::move(authored);
   }
 
+  [[nodiscard]] bool IsOverridden(std::size_t index) const {
+    return overridden_ != nullptr && index < overridden_->size() &&
+           (*overridden_)[index];
+  }
+
  private:
   std::shared_ptr<const std::vector<Value>> values_;
   std::shared_ptr<const std::vector<bool>> explicitly_set_;
+  std::shared_ptr<const std::vector<bool>> overridden_;
 };
 
 class Store {
@@ -186,6 +194,8 @@ class Store {
   [[nodiscard]] bool ExplicitValue(std::size_t index) const
       ABSL_EXCLUSIVE_LOCKS_REQUIRED(lock_);
   [[nodiscard]] std::vector<bool> ExplicitValues() const
+      ABSL_EXCLUSIVE_LOCKS_REQUIRED(lock_);
+  [[nodiscard]] bool Overridden(std::size_t index) const
       ABSL_EXCLUSIVE_LOCKS_REQUIRED(lock_);
   [[nodiscard]] absl::Status SetValue(Layer layer, std::size_t index,
                                       ValueType type,

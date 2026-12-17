@@ -302,7 +302,7 @@ absl::Status SampleStore::MarkEnded(std::uint32_t track_id) {
 
 std::vector<penumbra::EncodedSample> SampleStore::Read(
     std::uint32_t track_id, std::size_t max_samples,
-    std::vector<SampleRenditionChange>* changes) {
+    std::vector<SampleRenditionChange>* changes, const SampleGate& ready) {
   std::vector<penumbra::EncodedSample> samples;
   Track* track = Find(track_id);
   if (track == nullptr) {
@@ -311,8 +311,12 @@ std::vector<penumbra::EncodedSample> SampleStore::Read(
   const std::size_t count =
       std::min(max_samples, track->entries.size() - track->cursor);
   samples.reserve(count);
-  for (std::size_t index = 0; index < count; ++index) {
-    const Entry& entry = track->entries[track->cursor + index];
+  std::size_t read = 0;
+  for (; read < count; ++read) {
+    const Entry& entry = track->entries[track->cursor + read];
+    if (ready && !ready(entry.sample)) {
+      break;
+    }
     penumbra::EncodedSample sample = entry.sample;
     const bool reconfigure =
         track->delivered == nullptr ||
@@ -339,7 +343,7 @@ std::vector<penumbra::EncodedSample> SampleStore::Read(
     }
     samples.push_back(std::move(sample));
   }
-  track->cursor += count;
+  track->cursor += read;
   return samples;
 }
 

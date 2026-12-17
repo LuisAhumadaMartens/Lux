@@ -507,6 +507,25 @@ RtmpProviderOptions FastOptions() {
   return options;
 }
 
+TEST(RtmpOptionsTest, TheConnectTimeoutOptionReplacesTheDefault) {
+  const absl::StatusOr<RtmpProviderOptions> applied = ApplyRtmpOptions(
+      {.connect_timeout_ms = 10000, .ca_bundle_path = "/ca.pem"},
+      {{.key = "network.srt.latency_ms", .value = "250"},
+       {.key = "network.rtmp.connect_timeout_ms", .value = "2500"}});
+  ASSERT_TRUE(applied.ok()) << applied.status();
+  EXPECT_EQ(applied->connect_timeout_ms, 2500);
+  EXPECT_EQ(applied->ca_bundle_path, "/ca.pem");
+
+  for (const std::string value : {"0", "600001", "fast"}) {
+    EXPECT_EQ(ApplyRtmpOptions({}, {{.key = "network.rtmp.connect_timeout_ms",
+                                     .value = value}})
+                  .status()
+                  .code(),
+              absl::StatusCode::kInvalidArgument)
+        << value;
+  }
+}
+
 TEST(RtmpProviderTest, DeclaresItsSchemesAndResolvesThroughTheRegistry) {
   const RtmpByteStreamProvider provider;
   EXPECT_EQ(provider.Schemes(), (std::vector<std::string>{"rtmp", "rtmps"}));

@@ -72,6 +72,7 @@ system IDs.
 
 ## Not yet covered
 
-The web bridge that calls `requestMediaKeySystemAccess` with these requests and caches the result per page is #239.
-Media Capabilities `decodingInfo` checks, filtering representations by the access that was granted, and showing the
-chosen key system and robustness in the stats overlay come with #240 on top of that bridge.
+The [web EME bridge](web-eme.md) takes these requests as they are, caches the access per page, reports the granted key
+system and robustness, and filters representations with Media Capabilities `decodingInfo`. Its tests use the golden
+files above as the requests. Connecting the bridge to the engine, so that the stats overlay shows the selection and the
+filtered representations reach the engine's selection, waits on the EME-shaped key system API (#235).

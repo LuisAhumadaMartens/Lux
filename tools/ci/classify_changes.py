@@ -137,6 +137,7 @@ def main():
                    or (not is_docs_only(path) or path.startswith(("tools/site/scripts/wasm-loader",
                                                                "tools/site/scripts/wasm-startup-report",
                                                                "tools/site/scripts/fetch-transport",
+                                                               "tools/site/scripts/eme-bridge",
                                                                "tools/site/scripts/demo.browser",
                                                                "tools/site/demo/"))) and
                    (path in {"CMakeLists.txt", "CMakePresets.json", "vcpkg.json",
@@ -150,6 +151,7 @@ def main():
                                         "tools/site/scripts/wasm-startup-report", "umbra/",
                                         "penumbra/interface/", "penumbra/web/", "errors/",
                                         "tools/site/scripts/fetch-transport",
+                                        "tools/site/scripts/eme-bridge",
                                         "tools/site/scripts/demo.browser",
                                         "tools/site/demo/")))
                    for path in files)

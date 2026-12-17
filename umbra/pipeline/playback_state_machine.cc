@@ -840,6 +840,33 @@ void PlaybackStateMachine::SetSampleDecryptor(SampleDecryptor decryptor) {
   decryptor_ = std::move(decryptor);
 }
 
+void PlaybackStateMachine::SetSampleKeyGate(SampleStore::SampleGate gate) {
+  assert(sequence_.CalledOnValidSequence());
+  key_gate_ = std::move(gate);
+}
+
+void PlaybackStateMachine::OnDecryptionKeysChanged() {
+  assert(sequence_.CalledOnValidSequence());
+  if (shut_down_ || resolving_seek_ || player_ == nullptr) {
+    return;
+  }
+  for (TrackState& track : tracks_) {
+    if (!ServeGrant(track)) {
+      return;
+    }
+  }
+  FillTracks();
+  Reevaluate();
+}
+
+void PlaybackStateMachine::FailDecryption(base::ErrorDetail detail) {
+  assert(sequence_.CalledOnValidSequence());
+  if (shut_down_) {
+    return;
+  }
+  FailFatal(std::move(detail));
+}
+
 void PlaybackStateMachine::BeginLoad() {
   AbortAndReset();
   can_autoplay_ = true;
@@ -3156,9 +3183,12 @@ bool PlaybackStateMachine::ServeGrant(TrackState& track) {
   }
   if (store_.HasUnread(track.track_id)) {
     std::vector<SampleRenditionChange> changes;
-    std::vector<penumbra::EncodedSample> samples =
-        store_.Read(track.track_id, track.grant,
-                    config_.evidence != nullptr ? &changes : nullptr);
+    std::vector<penumbra::EncodedSample> samples = store_.Read(
+        track.track_id, track.grant,
+        config_.evidence != nullptr ? &changes : nullptr, key_gate_);
+    if (samples.empty()) {
+      return true;
+    }
     if (!DecryptSamples(track.track_id, samples)) {
       return false;
     }

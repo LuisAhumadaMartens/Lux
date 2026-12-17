@@ -1141,8 +1141,8 @@ it for the next load.
 \fn lux_status lux_player_get_content_time(lux_handle player, double* seconds)
 Reads the position in seconds on the content timeline, without inserted ad time.
 
-Without stitched ad breaks the value equals the current time. Inside a break it is the content position where the break
-starts.
+Without stitched ad breaks, and on a live stream, the value equals the current time, also inside a break. On an
+on-demand stream, inside a break it is the content position where the break starts.
 
 \fn lux_status lux_player_set_stitched_ad_breaks(lux_handle player, const lux_stitched_ad_break* breaks, size_t count, const char* ids, size_t ids_size, uint8_t* accepted)
 Replaces the server-stitched ad breaks of the current source.

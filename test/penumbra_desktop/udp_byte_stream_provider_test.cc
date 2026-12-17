@@ -253,6 +253,40 @@ TEST(UdpUrlTest, UrlOptionsOverrideTheSettings) {
   EXPECT_EQ(overridden->receive_buffer_bytes, 262144);
 }
 
+TEST(UdpUrlTest, SettingsOptionsSitBetweenTheDefaultsAndTheUrl) {
+  const std::vector<ProtocolOption> options = {
+      {.key = "network.udp.multicast_interface", .value = "eth1"},
+      {.key = "network.udp.multicast.source_filter", .value = "192.0.2.9"},
+      {.key = "network.udp.receive_buffer_bytes", .value = "131072"},
+      {.key = "network.protocol.jitter_buffer_ms", .value = "400"},
+      {.key = "network.srt.latency_ms", .value = "250"},
+  };
+  UdpProviderOptions defaults;
+  defaults.multicast_interface = "en0";
+  auto from_options = ParseUdpUrl("rtp://@239.0.0.1:1234", defaults, options);
+  ASSERT_TRUE(from_options.ok()) << from_options.status();
+  EXPECT_EQ(from_options->multicast_interface, "eth1");
+  EXPECT_EQ(from_options->sources, (std::vector<std::string>{"192.0.2.9"}));
+  EXPECT_EQ(from_options->receive_buffer_bytes, 131072);
+  EXPECT_EQ(from_options->jitter_buffer_ms, 400);
+
+  auto from_url =
+      ParseUdpUrl("udp://@239.0.0.1:1234?interface=lo0", {}, options);
+  ASSERT_TRUE(from_url.ok()) << from_url.status();
+  EXPECT_EQ(from_url->multicast_interface, "lo0");
+}
+
+TEST(UdpUrlTest, RejectsOptionsThatAreNotNumbersOrInRange) {
+  for (const ProtocolOption& option : std::vector<ProtocolOption>{
+           {.key = "network.udp.receive_buffer_bytes", .value = "lots"},
+           {.key = "network.udp.receive_buffer_bytes", .value = "1"},
+           {.key = "network.protocol.jitter_buffer_ms", .value = "-5"},
+       }) {
+    EXPECT_FALSE(ParseUdpUrl("udp://@239.0.0.1:1234", {}, {option}).ok())
+        << option.key << "=" << option.value;
+  }
+}
+
 TEST(UdpUrlTest, TheJitterBufferComesFromTheSettingsAndIsBounded) {
   UdpProviderOptions options;
   options.jitter_buffer_ms = 350;
