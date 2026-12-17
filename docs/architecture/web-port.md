@@ -175,8 +175,10 @@ posts.
   through the engine's own demuxers and fragmented MP4 muxer, and the audio cases buffer one audio track and no video.
   The MP3, AC-3 and E-AC-3 cases are skipped in a browser whose `MediaSource` does not accept their fragmented MP4
   type. Each checks that the unmuted element calls `play()` during the trusted click, plays multiple
-  frames, buffers the expected tracks and reaches `ended` in both the element and Lux. The HLS TS case also checks
-  that the browser's audio and video buffers retain the transport stream's relative timing. The adaptive clips are
+  frames, buffers the expected tracks and reaches `ended` in both the element and Lux. The HLS TS and Matroska cases also
+  compare where the browser's audio and video buffers start and end, so a remux that moved audio against video would
+  fail. The buffered ranges begin at the append window, so they do not show audio that the file places before zero,
+  such as the Matroska clip's AAC priming frame. The adaptive clips are
   synthetic test patterns and a tone, with B-frames and the AAC priming frame ahead of the first picture. To
   regenerate them, run
   `bash test/fixtures/web/mse_conformance/generate.sh test/fixtures/web/mse_conformance` from the repository root.
@@ -190,8 +192,14 @@ posts.
   assertions in `mse-conformance.mjs` with the Playwright test. Enable automation once with
   `sudo safaridriver --enable`, then run
   `LUX_TEST_WASM_BINDINGS=1 LUX_TEST_SAFARI=1 node --test scripts/mse-playback.safari.test.mjs` in `tools/site`.
-  Safari has no Playwright trace, so a failing case writes a screenshot, the page source and the player state to
-  `LUX_MSE_TRACE_DIR` as `safari-<fixture>.png`, `.html` and `.json`. Set `LUX_SAFARIDRIVER_URL` to use a driver
+  Safari has no Playwright trace, so a failing case writes a screenshot to
+  `LUX_MSE_TRACE_DIR` as `safari-<fixture>.png` and a summary of the player state as `safari-<fixture>.json`.
+  The page source (cut to 64 KiB), the page errors and the player state go to the test log as printable ASCII,
+  because the evidence writer never puts page text in a file. The script builds both files itself: a PNG is
+  written only after its signature and size check, and each JSON record is rebuilt from an explicit schema in
+  `browser-evidence.mjs`. The schema coerces every field with `Number()` or `Boolean()` or maps it onto a fixed
+  set of known values, and it drops everything else, so the file holds counts, flags and fixture names but no
+  text from the page. Set `LUX_SAFARIDRIVER_URL` to use a driver
   that is already running. The pointer click comes from a WebDriver action, so the browser reports it as trusted.
   The WebDriver client has its own test against a fake driver (`node --test scripts/webdriver.test.mjs`). The
   macOS runner installed on GitHub carries the Safari it ships with, and the report names that version. Safari on

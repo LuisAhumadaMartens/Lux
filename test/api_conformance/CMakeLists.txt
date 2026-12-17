@@ -13,6 +13,7 @@ lux_target_options(umbra_api_conformance)
 lux_disable_exceptions(umbra_api_conformance)
 
 add_executable(umbra_api_conformance_tests
+  ad_model_conformance_test.cc
   event_trace_test.cc
   wpt_media_elements_test.cc)
 target_compile_definitions(umbra_api_conformance_tests PRIVATE

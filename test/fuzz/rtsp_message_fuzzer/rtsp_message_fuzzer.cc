@@ -1,8 +1,11 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
+#include <optional>
 #include <span>
 #include <string_view>
+#include <vector>
 
 #include "fuzz_target.h"
 #include "penumbra/protocol/rtp_depacketiser.h"
@@ -10,6 +13,24 @@
 #include "penumbra/protocol/rtsp_client.h"
 #include "penumbra/protocol/rtsp_message.h"
 #include "penumbra/protocol/sdp.h"
+
+namespace {
+
+class FuzzDigestHasher final : public penumbra::protocol::DigestHasher {
+ public:
+  std::optional<std::vector<std::uint8_t>> Hash(
+      penumbra::protocol::DigestHashFunction function,
+      std::span<const std::uint8_t> data) override {
+    std::vector<std::uint8_t> bytes(
+        function == penumbra::protocol::DigestHashFunction::kMd5 ? 16 : 32);
+    for (std::size_t i = 0; i < data.size(); ++i) {
+      bytes[i % bytes.size()] ^= data[i];
+    }
+    return bytes;
+  }
+};
+
+}
 
 extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data,
                                       std::size_t size) {
@@ -39,6 +60,7 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data,
   config.client_port_base = 40000;
   config.credentials = penumbra::protocol::RtspCredentials("user", "pass");
   config.client_nonce = "nonce";
+  config.digest_hasher = std::make_shared<FuzzDigestHasher>();
   penumbra::protocol::RtspClient client(config);
   client.Start(0);
   static_cast<void>(client.TakeActions());

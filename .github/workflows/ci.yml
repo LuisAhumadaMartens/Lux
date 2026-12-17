@@ -14,16 +14,35 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'push' && 'main' || format('run-{0}', github.run_id) }}
+  group: ci-${{ github.event.pull_request.number && (github.event.action != 'labeled' || github.event.label.name == 'full-ci') && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'push' && 'main' || format('run-{0}', github.run_id) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  duplicate-schedule:
+    name: Skip a duplicate scheduled run
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - name: Check out the script
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          sparse-checkout: tools/ci/cancel_runs.py
+          persist-credentials: false
+      - name: Cancel this run when a push run covers the commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/ci/cancel_runs.py duplicate-schedule
+
   changes:
     name: Classify changes
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     outputs:
-      full_ci: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci') }}
+      full_ci: ${{ github.event_name != 'pull_request' || ((github.event.action != 'labeled' || github.event.label.name == 'full-ci') && contains(github.event.pull_request.labels.*.name, 'full-ci')) }}
       cxx: ${{ steps.classify.outputs.cxx }}
       site: ${{ steps.classify.outputs.site }}
       tokens: ${{ steps.classify.outputs.tokens }}

@@ -443,6 +443,80 @@ class FirstFrameAfterSeekTest(unittest.TestCase):
         self.assertEqual(outcome.status, evidence.FAILED)
         self.assertIn("ticket 2", outcome.message)
 
+    def browser_seek(self, *after, target=5_000_000):
+        return ([presented(1500, 1, 40, counted=10), seek(2000, 2, target),
+                 event(2000, "seeking", target)] + list(after))
+
+    def test_a_frame_painted_before_seeked_is_ignored(self):
+        lines = self.browser_seek(
+            presented(2010, 2, 41, counted=11), event(2020, "seeked", 5_000_000),
+            presented(2030, 2, 150, counted=12),
+            presented(2040, 2, 151, counted=13))
+        outcome = self.check(lines, video={"frames": 300})
+        self.assertEqual(outcome.status, evidence.PASSED)
+
+    def test_the_first_frame_painted_after_seeked_is_checked(self):
+        lines = self.browser_seek(
+            presented(2010, 2, 150, counted=11), event(2020, "seeked", 5_000_000),
+            presented(2030, 2, 149, counted=12))
+        outcome = self.check(lines, video={"frames": 300})
+        self.assertEqual(outcome.status, evidence.FAILED)
+        self.assertIn("the first frame is 149", outcome.message)
+
+    def test_a_frame_painted_with_seeked_counts(self):
+        lines = self.browser_seek(
+            event(2020, "seeked", 5_000_000), presented(2020, 2, 149, counted=11))
+        outcome = self.check(lines, video={"frames": 300})
+        self.assertEqual(outcome.status, evidence.FAILED)
+
+    def test_a_later_frame_before_the_target_fails(self):
+        lines = self.browser_seek(
+            event(2020, "seeked", 5_000_000),
+            presented(2030, 2, 150, counted=11),
+            presented(2040, 2, 120, counted=12))
+        outcome = self.check(lines, video={"frames": 300})
+        self.assertEqual(outcome.status, evidence.FAILED)
+        self.assertIn("frame 120 was presented and the frame at the target "
+                      "is 150", outcome.message)
+        self.assertEqual(outcome.lines, (3, 7))
+
+    def test_a_later_frame_without_a_stamp_fails(self):
+        lines = self.browser_seek(
+            event(2020, "seeked", 5_000_000),
+            presented(2030, 2, 150, counted=11),
+            presented(2040, 2, 151, counted=12, stamped=False))
+        outcome = self.check(lines, video={"frames": 300})
+        self.assertEqual(outcome.status, evidence.FAILED)
+        self.assertIn("has no stamp", outcome.message)
+        self.assertEqual(outcome.lines, (3, 7))
+
+    def test_a_last_seek_that_paints_only_before_seeked_fails(self):
+        lines = self.browser_seek(
+            presented(2010, 2, 41, counted=11), event(2020, "seeked", 5_000_000))
+        outcome = self.check(lines, video={"frames": 300})
+        self.assertEqual(outcome.status, evidence.FAILED)
+        self.assertIn("presented no frame", outcome.message)
+
+    def test_a_seek_without_seeked_is_a_replaced_seek(self):
+        lines = (self.browser_seek(presented(2010, 2, 41, counted=11))
+                 + [seek(2100, 3, 6_000_000), event(2100, "seeking", 6_000_000),
+                    event(2120, "seeked", 6_000_000),
+                    presented(2130, 3, 180, counted=12)])
+        self.assertEqual(self.check(lines, video={"frames": 300}).status,
+                         evidence.PASSED)
+        outcome = self.check(lines, video={"frames": 300},
+                             allow={"replaced_seeks": 0})
+        self.assertEqual(outcome.status, evidence.FAILED)
+
+    def test_seeked_of_a_later_seek_does_not_count_for_an_earlier_one(self):
+        lines = (self.browser_seek(presented(2010, 2, 150, counted=11))
+                 + [seek(2100, 3, 6_000_000), event(2100, "seeking", 6_000_000),
+                    event(2120, "seeked", 6_000_000),
+                    presented(2130, 3, 180, counted=12)])
+        outcome = self.check(lines, video={"frames": 300},
+                             allow={"replaced_seeks": 0})
+        self.assertIn("1 of 2 seeks were replaced", outcome.message)
+
     def storm(self, **allow):
         lines = ([seek(2000 + number, number, number * 1_000_000)
                   for number in range(2, 6)]

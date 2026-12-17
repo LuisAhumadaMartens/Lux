@@ -3,7 +3,26 @@ import "lux/fetch-transport";
 import { defineLuxPlayer } from "lux/player-element";
 import { loadWasm } from "lux/wasm-loader";
 
+const localHosts = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+export function playableAddress(value, base) {
+  let url;
+  try {
+    url = new URL(value, base);
+  } catch {
+    return null;
+  }
+  if (url.protocol === "https:" || (url.protocol === "http:" && localHosts.has(url.hostname))) {
+    return url.href;
+  }
+  return null;
+}
+
 export async function embed({ element, source, engineUrl }) {
+  const address = playableAddress(source, location.href);
+  if (address === null) {
+    throw new Error("Lux plays https addresses, and http addresses only on localhost");
+  }
   defineLuxPlayer();
   const loaded = await loadWasm({
     artifacts: { "lux-single.js": engineUrl },
@@ -15,7 +34,7 @@ export async function embed({ element, source, engineUrl }) {
   });
   const player = LuxPlayer.create(loaded.module, { video: element.videoElement });
   element.attachPlayer(player);
-  element.src = source;
+  element.src = address;
   return player;
 }
 

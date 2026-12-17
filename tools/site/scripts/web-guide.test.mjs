@@ -69,3 +69,27 @@ test("the web guide sample loads the engine and attaches a player to the element
   assert.deepEqual(calls.attached, [player]);
   assert.equal(element.src, "https://media.test/a.m3u8");
 });
+
+test("the web guide sample plays only https addresses and http addresses on localhost", async () => {
+  const { embed, playableAddress } = await import(pathToFileURL(join(examples, "embed.mjs")).href);
+  const base = "https://example.test/embed.html";
+  assert.equal(playableAddress("https://media.test/a.m3u8", base), "https://media.test/a.m3u8");
+  assert.equal(playableAddress("http://localhost:8080/a.m3u8", base), "http://localhost:8080/a.m3u8");
+  assert.equal(playableAddress("http://127.0.0.1/a.mpd", base), "http://127.0.0.1/a.mpd");
+  assert.equal(playableAddress("http://[::1]/a.mpd", base), "http://[::1]/a.mpd");
+  assert.equal(playableAddress("/media/a.m3u8", base), "https://example.test/media/a.m3u8");
+  for (const refused of [
+    "javascript:alert(1)",
+    "data:text/html,<script>alert(1)</script>",
+    "http://media.test/a.m3u8",
+    "http://localhost.evil.test/a.m3u8",
+    "file:///etc/passwd",
+    "https://",
+  ]) {
+    assert.equal(playableAddress(refused, base), null, refused);
+  }
+  assert.equal(playableAddress("http://[::", undefined), null);
+  const element = { src: "", videoElement: {}, attachPlayer() {} };
+  await assert.rejects(embed({ element, source: "javascript:alert(1)", engineUrl: "unused" }), /https addresses/);
+  assert.equal(element.src, "");
+});

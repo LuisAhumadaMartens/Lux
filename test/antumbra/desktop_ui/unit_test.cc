@@ -32,6 +32,7 @@
 #include "lux/desktop_ui/icons.h"
 #include "lux/desktop_ui/input_translator.h"
 #include "lux/desktop_ui/layout.h"
+#include "lux/desktop_ui/motion.h"
 #include "lux/desktop_ui/overlay_builder.h"
 #include "lux/desktop_ui/strings.h"
 #include "lux/desktop_ui/style.h"
@@ -609,6 +610,36 @@ TEST(AnimationTest, ReducedMotionTurnsFadesAndSpinnersOff) {
   EXPECT_FLOAT_EQ(fade.Advance(true, 0, style), 1.0F);
   EXPECT_FLOAT_EQ(fade.Advance(false, 1, style), 0.0F);
   EXPECT_FLOAT_EQ(SpinnerPhase(123456, style.spinner_period_us), 0.0F);
+}
+
+TEST(MotionTest, TheSettingDecidesUnlessItFollowsThePlatform) {
+  using umbra::settings::UiMotionReduce;
+  EXPECT_EQ(ResolveMotion(UiMotionReduce::kAlways, false),
+            design_tokens::Motion::kReduced);
+  EXPECT_EQ(ResolveMotion(UiMotionReduce::kNever, true),
+            design_tokens::Motion::kFull);
+  EXPECT_EQ(ResolveMotion(UiMotionReduce::kPlatform, true),
+            design_tokens::Motion::kReduced);
+  EXPECT_EQ(ResolveMotion(UiMotionReduce::kPlatform, false),
+            design_tokens::Motion::kFull);
+}
+
+TEST(MotionTest, TheSystemPreferenceIsReadAtMostOncePerInterval) {
+  int reads = 0;
+  bool reduced = false;
+  SystemMotionPreference preference([&] {
+    ++reads;
+    return reduced;
+  });
+  EXPECT_FALSE(preference.Reduced(0));
+  reduced = true;
+  EXPECT_FALSE(preference.Reduced(kSystemMotionRefreshUs - 1));
+  EXPECT_EQ(reads, 1);
+  EXPECT_TRUE(preference.Reduced(kSystemMotionRefreshUs));
+  EXPECT_EQ(reads, 2);
+  reduced = false;
+  EXPECT_FALSE(preference.Reduced(10));
+  EXPECT_EQ(reads, 3);
 }
 
 class LayoutTest : public ::testing::Test {

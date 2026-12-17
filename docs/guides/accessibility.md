@@ -12,7 +12,7 @@ there yet. Nothing here replaces testing with the assistive technology that your
 | Audio description track | Yes | Yes | Same selection rules, ports not built yet |
 | Keyboard and remote control | Yes | Yes | Not built yet |
 | Screen reader | Native buttons, ranges, ARIA and live regions | Not yet: the accessibility tree exists, no platform bridge reads it | Not built yet |
-| Reduced motion | `prefers-reduced-motion` and `ui.motion.reduce` | The app sets the token context | Not built yet |
+| Reduced motion | `prefers-reduced-motion` and `ui.motion.reduce` | `ui.motion.reduce`, and the macOS Reduce motion setting | Not built yet |
 
 The [compatibility matrix](../compatibility.md) is the authority for platform support.
 
@@ -86,8 +86,10 @@ drive the player through the C++ API. The [desktop UI](../architecture/desktop-u
 | `always` | Reduce motion whatever the system says |
 | `never` | Keep the motion whatever the system says |
 
-The setting is read by the web element only. On the desktop the application sets the token context itself, because SDL3
-reports no motion preference. Reduced motion sets every motion duration token to zero.
+The web element reads `prefers-reduced-motion`. The desktop player reads the macOS Reduce motion setting in
+Accessibility > Display, at most once a second, so a change takes effect within a second. On Linux it reads no system
+preference yet, so `platform` keeps the motion there and `always` is the way to reduce it. Reduced motion sets every
+motion duration token to zero.
 
 ## Your part
 

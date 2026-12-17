@@ -1,0 +1,41 @@
+name: Daily report
+
+on:
+  schedule:
+    - cron: "17 14 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: daily-report-${{ github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  report:
+    name: Email the daily report
+    if: github.ref == 'refs/heads/main'
+    environment: report
+    permissions:
+      actions: read
+      contents: read
+      issues: read
+      pull-requests: read
+      security-events: read
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out the report scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          sparse-checkout: |
+            tools/ci/daily_report.py
+            tools/ci/main_health.py
+          persist-credentials: false
+      - name: Build and send the report
+        env:
+          GH_TOKEN: ${{ secrets.MAIN_HEALTH_TOKEN || github.token }}
+          REPORT_API_KEY: ${{ secrets.REPORT_API_KEY }}
+          REPORT_TO: ${{ secrets.REPORT_TO }}
+        run: python3 tools/ci/daily_report.py --repository "$GITHUB_REPOSITORY"

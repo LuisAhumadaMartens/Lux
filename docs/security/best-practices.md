@@ -79,7 +79,7 @@ Evidence links use the `main` branch of
 | `know_secure_design` | Maintainer | Needs the maintainer's own attestation. The design records show the principles in use: Umbra cannot include platform headers (least privilege and economy of mechanism, enforced by the [layering checks](https://github.com/LuisAhumadaMartens/lux/blob/main/docs/architecture/layering.md)), the error model fails to a defined state ([ADR-0018](https://github.com/LuisAhumadaMartens/lux/blob/main/docs/adr/0018-error-model-and-recovery.md)), every network size is bounded by a setting, and parsers reject what they do not understand. |
 | `know_common_errors` | Maintainer | Needs the maintainer's own attestation. The hardening practices in SECURITY.md address the errors this software is exposed to: memory corruption and out-of-bounds access (libFuzzer targets for every parser of untrusted input, ASan, UBSan and TSan in CI), unbounded resource use (size limits from settings), XML entity expansion (the MPD and VAST parsers reject DOCTYPE and ENTITY declarations in `umbra/manifest/dash_mpd_parser.cc` and `umbra/ads/vast_parser.cc`), and unexpected URL schemes (the source router accepts only `http`, `https` and `file`). |
 | `crypto_published` | Met | Lux uses TLS 1.3 through OpenSSL and the platform stacks, AES-128-CBC for HLS and SHA-256, all published and reviewed. `repo/docs/architecture/cryptography.md`. |
-| `crypto_call` | Unmet | HTTP and TLS use libcurl and OpenSSL, and AES uses OpenSSL's `EVP_aes_128_cbc`, but RTSP Digest authentication hashes with MD5 and SHA-256 implementations in `penumbra/protocol/digest_hash.cc`. [#1506](https://github.com/LuisAhumadaMartens/lux/issues/1506) replaces them with the platform crypto provider. |
+| `crypto_call` | Met | HTTP and TLS use libcurl and OpenSSL, AES uses OpenSSL's `EVP_aes_128_cbc`, and RTSP Digest authentication gets its MD5 and SHA-256 digests from `CryptoProvider::ComputeHash`, which the desktop port serves with OpenSSL's `EVP_Digest`. No hand-written hash remains in Penumbra or Umbra. `repo/docs/architecture/cryptography.md`. |
 | `crypto_floss` | Met | Everything that depends on cryptography runs with FLOSS libraries (OpenSSL, libcurl). |
 | `crypto_keylength` | Met | AES uses 128-bit keys, TLS uses the OpenSSL defaults and Lux has no setting that enables shorter keys. `repo/docs/architecture/cryptography.md`. |
 | `crypto_working` | Met | Default mechanisms use TLS 1.3 and AES. MD5 appears only in RTSP Digest authentication, where the server picks the algorithm and the protocol requires it for interoperability, and AES-CBC only in HLS, where the protocol requires it. |
@@ -97,10 +97,10 @@ Evidence links use the `main` branch of
 
 | Criterion | Answer | Justification and evidence |
 |-----------|--------|----------------------------|
-| `static_analysis` | Met | CodeQL analyses the C++ code and the workflows, and clang-tidy runs with every warning treated as an error. `repo/.github/workflows/codeql.yml`, `repo/docs/process.md`. |
+| `static_analysis` | Met | CodeQL analyses the C++, JavaScript, TypeScript and Python code and the workflows, and clang-tidy runs with every warning treated as an error. `repo/.github/workflows/codeql.yml`, `repo/docs/process.md`. |
 | `static_analysis_common_vulnerabilities` | Met | CodeQL runs the `security-extended` query suite. |
 | `static_analysis_fixed` | Met | Open code scanning alerts are at zero, and a new alert is fixed before feature work. https://github.com/LuisAhumadaMartens/lux/security/code-scanning. |
-| `static_analysis_often` | Met | CodeQL runs on every push to `main` and weekly, and clang-tidy runs on pull requests that change C++. |
+| `static_analysis_often` | Met | CodeQL runs on every pull request, every push to `main` and weekly, and clang-tidy runs on pull requests that change C++. |
 | `dynamic_analysis` | Met | libFuzzer targets for every parser of untrusted input and ASan, UBSan and TSan test runs. `repo/.github/workflows/fuzz-continuous.yml`, `repo/test/fuzz/README.md`. |
 | `dynamic_analysis_unsafe` | Met | The C++ code runs under ASan, UBSan, TSan and the libFuzzer targets in CI. `repo/.github/workflows/ci.yml`. |
 | `dynamic_analysis_enable_assertions` | Met | The sanitizer and fuzz presets inherit the Debug build type, which leaves `assert` enabled. `repo/CMakePresets.json`. |
@@ -110,5 +110,5 @@ Evidence links use the `main` branch of
 
 The entries marked **Maintainer** need the maintainer's own statement of knowledge, so they stay "?" on the site
 until the maintainer confirms them. Among the MUST criteria only `release_notes` is Unmet, because no release exists
-before 1.0.0. The passing badge therefore waits for those three items. The SHOULD and SUGGESTED criteria `crypto_call`,
-`test_most` and `version_tags` do not block the badge, and each has an open follow-up.
+before 1.0.0. The passing badge therefore waits for those three items. The SHOULD and SUGGESTED criteria `test_most` and
+`version_tags` do not block the badge, and each has an open follow-up.

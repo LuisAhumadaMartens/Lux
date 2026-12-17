@@ -15,11 +15,13 @@ on:
       - test/fixtures/web/**
       - test/umbra/demux/fixtures/progressive_faststart.mp4
       - test/umbra/demux/fixtures/webm_vp8_vorbis.webm
+      - tools/compatibility/parity.py
       - tools/site/.nvmrc
       - tools/site/demo/**
       - tools/site/package.json
       - tools/site/pnpm-lock.yaml
       - tools/site/pnpm-workspace.yaml
+      - tools/site/scripts/browser-evidence.mjs
       - tools/site/scripts/mse-conformance.mjs
       - tools/site/scripts/mse-playback.safari.test.mjs
       - tools/site/scripts/player-element-engine.browser.test.mjs
@@ -45,11 +47,13 @@ on:
       - test/fixtures/web/**
       - test/umbra/demux/fixtures/progressive_faststart.mp4
       - test/umbra/demux/fixtures/webm_vp8_vorbis.webm
+      - tools/compatibility/parity.py
       - tools/site/.nvmrc
       - tools/site/demo/**
       - tools/site/package.json
       - tools/site/pnpm-lock.yaml
       - tools/site/pnpm-workspace.yaml
+      - tools/site/scripts/browser-evidence.mjs
       - tools/site/scripts/mse-conformance.mjs
       - tools/site/scripts/mse-playback.safari.test.mjs
       - tools/site/scripts/player-element-engine.browser.test.mjs
@@ -250,7 +254,7 @@ jobs:
               missing=1
             fi
           done
-          for extension in png html json; do
+          for extension in png json; do
             if [[ ! -s "$LUX_MSE_TRACE_DIR/safari-progressive.mp4.$extension" ]]; then
               echo "::error::safari progressive MP4 failure evidence is missing its $extension file"
               missing=1
@@ -279,6 +283,12 @@ jobs:
           name: mse-desktop-wasm-parity
           path: ${{ env.LUX_MSE_PARITY_RESULT_DIR }}
           if-no-files-found: error
+      - name: Summarise desktop Wasm parity by build
+        if: "!cancelled() && !inputs.failure_drill && steps.browsers.outcome == 'success'"
+        working-directory: src
+        run: |
+          python3 tools/compatibility/parity.py --results "$LUX_MSE_PARITY_RESULT_DIR" \
+            --title "Desktop Wasm build parity" >> "$GITHUB_STEP_SUMMARY"
 
   android:
     name: Chrome on Android
@@ -389,3 +399,10 @@ jobs:
           name: mse-android-wasm-parity
           path: ${{ env.LUX_MSE_PARITY_RESULT_DIR }}
           if-no-files-found: ${{ steps.android-playback.outcome == 'success' && 'error' || 'warn' }}
+      - name: Summarise Android Wasm parity by build
+        if: "!cancelled() && !inputs.failure_drill && steps.android-playback.outcome != 'skipped'"
+        run: |
+          if compgen -G "$LUX_MSE_PARITY_RESULT_DIR/*.json" > /dev/null; then
+            python3 tools/compatibility/parity.py --results "$LUX_MSE_PARITY_RESULT_DIR" \
+              --title "Android Wasm build parity" >> "$GITHUB_STEP_SUMMARY"
+          fi

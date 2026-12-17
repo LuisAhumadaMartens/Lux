@@ -25,6 +25,7 @@
 #include "lux/desktop_ui/compose.h"
 #include "lux/desktop_ui/desktop_ui.h"
 #include "lux/desktop_ui/desktop_window_access.h"
+#include "lux/desktop_ui/motion.h"
 #include "lux/desktop_ui/structure.h"
 #include "penumbra/desktop/desktop_port.h"
 #include "penumbra/desktop/desktop_window_control.h"
@@ -302,6 +303,7 @@ class DesktopWindow::Impl final
     }
     RefreshCaptionFrame(player_, *port_, *ui_, media_time,
                         platform_preferences_);
+    RefreshMotion();
     const bool animated = ui_->Frame();
     if (alive.expired()) {
       return std::nullopt;
@@ -314,6 +316,16 @@ class DesktopWindow::Impl final
         .animated = animated,
         .presentable = ui_generation_ == generation && ui_ != nullptr,
         .media_time = media_time};
+  }
+
+  void RefreshMotion() {
+    const auto preference =
+        umbra::player::internal::SettingsAccess::Snapshot(player_.settings())
+            .Get(umbra::settings::kUiMotionReduce);
+    const bool system_reduced =
+        preference == umbra::settings::UiMotionReduce::kPlatform &&
+        system_motion_.Reduced(driver_->NowMicros());
+    ui_->SetMotion(ResolveMotion(preference, system_reduced));
   }
 
   void PresentPrepared(const PreparedFrame& prepared, std::int64_t lead_us) {
@@ -481,6 +493,7 @@ class DesktopWindow::Impl final
   std::shared_ptr<WindowLifetime> window_;
   std::shared_ptr<penumbra::Port> port_;
   penumbra::CaptionPreferences platform_preferences_;
+  SystemMotionPreference system_motion_;
   penumbra::desktop::DesktopWindowControl* control_ = nullptr;
   penumbra::desktop::WindowPresenter* presenter_ = nullptr;
   umbra::player_ui::PlayerUiAdapter adapter_;

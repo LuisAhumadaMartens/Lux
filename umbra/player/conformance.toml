@@ -906,6 +906,8 @@ status = "implemented"
 since = "M10"
 stability = "experimental"
 tests = [
+  "AdModelConformance.StitchedBreaksPlayThroughOnThePresentationTimeline",
+  "AdModelConformance.SeekingIntoAStitchedBreakUsesPresentationTime",
   "PlayerTest.StitchedAdBreaksMapContentTimeAndTheCurrentBreak",
   "PlayerTest.ContentTimeEqualsCurrentTimeWithoutAdBreaks",
   "PlayerTest.StitchedLiveContentTimeIsTheCurrentTime",
@@ -920,6 +922,7 @@ status = "implemented"
 since = "M10"
 stability = "experimental"
 tests = [
+  "AdModelConformance.StitchedBreaksPlayThroughOnThePresentationTimeline",
   "PlayerTest.StitchedAdBreaksMapContentTimeAndTheCurrentBreak",
   "PlayerTest.InvalidStitchedAdBreaksAreRejectedAndKeepTheOldOnes",
   "PlayerTest.LoadingANewSourceClearsStitchedAdBreaks",
@@ -947,6 +950,8 @@ status = "implemented"
 since = "M10"
 stability = "experimental"
 tests = [
+  "AdModelConformance.StitchedBreaksPlayThroughOnThePresentationTimeline",
+  "AdModelConformance.SeekingIntoAStitchedBreakUsesPresentationTime",
   "PlayerTest.StitchedAdBreaksMapContentTimeAndTheCurrentBreak",
   "PlayerTest.StitchedLiveContentTimeIsTheCurrentTime",
 ]
@@ -960,6 +965,8 @@ status = "implemented"
 since = "M10"
 stability = "experimental"
 tests = [
+  "AdModelConformance.StitchedBreaksPlayThroughOnThePresentationTimeline",
+  "AdModelConformance.SeekingIntoAStitchedBreakUsesPresentationTime",
   "PlayerTest.StitchedAdBreaksMapContentTimeAndTheCurrentBreak",
   "PlayerTest.ContentTimeEqualsCurrentTimeWithoutAdBreaks",
   "PlayerTest.StitchedLiveContentTimeIsTheCurrentTime",

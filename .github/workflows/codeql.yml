@@ -2,7 +2,7 @@ name: CodeQL
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, labeled]
+    types: [opened, synchronize, reopened]
   push:
     branches:
       - main
@@ -14,37 +14,72 @@ permissions:
   contents: read
 
 concurrency:
-  group: codeql-${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'push' && 'main' || format('run-{0}', github.run_id) }}
+  group: codeql-${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'push' && format('main-{0}', github.sha) || format('run-{0}', github.run_id) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  changes:
-    name: Classify changes
+  duplicate-schedule:
+    name: Skip a duplicate scheduled run
+    if: github.event_name == 'schedule'
     runs-on: ubuntu-26.04
-    timeout-minutes: 10
-    outputs:
-      cxx: ${{ steps.classify.outputs.cxx }}
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - name: Check out the script
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          sparse-checkout: tools/ci/cancel_runs.py
+          persist-credentials: false
+      - name: Cancel this run when a push run covers the commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/ci/cancel_runs.py duplicate-schedule
+
+  scripts:
+    name: Analyze ${{ matrix.name }}
+    if: >-
+      (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) ||
+      (github.event_name != 'pull_request' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: workflows
+            language: actions
+          - name: JavaScript and TypeScript
+            language: javascript-typescript
+          - name: Python
+            language: python
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          fetch-depth: 0
           persist-credentials: false
-      - name: Classify changed paths
-        id: classify
-        env:
-          EVENT: ${{ github.event_name }}
-          BASE: ${{ github.event.pull_request.base.sha }}
-          HEAD: ${{ github.event.pull_request.head.sha }}
-          BEFORE: ${{ github.event.before }}
-          SHA: ${{ github.sha }}
-        run: python3 tools/ci/classify_changes.py >> "$GITHUB_OUTPUT"
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+          queries: security-extended
+          trap-caching: false
+          dependency-caching: false
+      - name: Analyze
+        uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934
+        with:
+          category: /language:${{ matrix.language }}
 
-  workflows:
-    name: Analyze workflows
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+  cxx-pull-request:
+    name: Analyze C++ without a build
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-26.04
-    timeout-minutes: 30
+    timeout-minutes: 60
     permissions:
       contents: read
       security-events: write
@@ -56,7 +91,7 @@ jobs:
       - name: Initialize CodeQL
         uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934
         with:
-          languages: actions
+          languages: c-cpp
           build-mode: none
           queries: security-extended
           trap-caching: false
@@ -64,11 +99,10 @@ jobs:
       - name: Analyze
         uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934
         with:
-          category: /language:actions
+          category: /language:c-cpp
 
   cxx:
     name: Analyze C++
-    needs: changes
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-26.04
     timeout-minutes: 120

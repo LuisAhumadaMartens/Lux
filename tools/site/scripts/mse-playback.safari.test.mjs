@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { createServer as createNetServer } from "node:net";
 import { basename, extname, resolve, sep } from "node:path";
 import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { evidence, trustedText, writeJsonEvidence, writePngEvidence } from "./browser-evidence.mjs";
 import {
   assertMsePlayback, h264Clips, loadFixture, mediaSourceSupports, observeMsePlayback, progressiveSource,
 } from "./mse-conformance.mjs";
@@ -16,6 +17,7 @@ const repositoryRoot = resolve(fileURLToPath(new URL("../../..", import.meta.url
 const bindingsDirectory = resolve(repositoryRoot, process.env.LUX_WASM_BINDINGS_DIR ?? "build/wasm-release/web");
 const traceOutput = process.env.LUX_MSE_TRACE_DIR;
 const resultOutput = process.env.LUX_MSE_RESULT_DIR;
+const pageSourceLimit = 64 * 1024;
 const failureDrill = process.env.LUX_MSE_FAILURE_DRILL === "1";
 const external = process.env.LUX_SAFARIDRIVER_URL;
 const skip = process.env.LUX_TEST_SAFARI !== "1" && "needs Safari automation; set LUX_TEST_SAFARI=1";
@@ -50,6 +52,30 @@ const pageHtml = `<!doctype html><html lang="en"><head><meta name="viewport" con
 }</script></head><body><lux-player controls></lux-player></body></html>`;
 
 const results = new Map();
+const reportedClips = h264Clips.filter(({ reported = true }) => reported);
+const resultSchema = evidence.record({
+  schema: evidence.constant(1),
+  browser: evidence.constant("safari"),
+  version: evidence.version,
+  platform: evidence.oneOf(["darwin", "linux", "win32"]),
+  commit: evidence.hexadecimal,
+  runId: evidence.digits,
+  runAttempt: evidence.digits,
+  fixtures: evidence.list(evidence.record({
+    source: evidence.oneOf(reportedClips.map(({ source }) => source)),
+    format: evidence.oneOf(reportedClips.map(({ format }) => format)),
+    status: evidence.oneOf(["passed", "failed", "unsupported", "not-run"]),
+  })),
+});
+const failureSchema = evidence.record({
+  source: evidence.oneOf(h264Clips.map(({ source }) => source)),
+  errorCount: evidence.number,
+  playerErrorReported: evidence.boolean,
+  videoErrorReported: evidence.boolean,
+  readyState: evidence.number,
+  eventCount: evidence.number,
+  pageSourceLength: evidence.number,
+});
 let server;
 let origin;
 let driver;
@@ -175,16 +201,15 @@ after(async () => {
   const result = {
     schema: 1,
     browser: "safari",
-    version: session?.browserVersion ?? null,
+    version: session?.browserVersion,
     platform: process.platform,
     commit: process.env.GITHUB_SHA ?? null,
     runId: process.env.GITHUB_RUN_ID ?? null,
     runAttempt: process.env.GITHUB_RUN_ATTEMPT ?? null,
-    fixtures: h264Clips.filter(({ reported = true }) => reported).map(({ source, format }) => ({ source, format, status: results.get(source) ?? "not-run" })),
+    fixtures: reportedClips.map(({ source, format }) => ({ source, format, status: results.get(source) ?? "not-run" })),
   };
   if (resultOutput) {
-    await mkdir(resultOutput, { recursive: true });
-    await writeFile(resolve(resultOutput, "safari.json"), `${JSON.stringify(result, null, 2)}\n`);
+    await writeJsonEvidence(resultOutput, "safari", result, resultSchema);
   }
 });
 
@@ -192,24 +217,33 @@ async function keepFailureEvidence(source) {
   if (!traceOutput) {
     return;
   }
-  await mkdir(traceOutput, { recursive: true });
-  const stem = resolve(traceOutput, `safari-${basename(source)}`);
-  await writeFile(`${stem}.png`, Buffer.from(await session.screenshot(), "base64"));
-  await writeFile(`${stem}.html`, await session.source());
-  await writeFile(`${stem}.json`, `${JSON.stringify({
+  const stem = `safari-${basename(source)}`;
+  await writePngEvidence(traceOutput, stem, await session.screenshot());
+  const pageSource = String(await session.source());
+  const errors = await page.pageErrors().catch((error) => [String(error)]);
+  const state = await page.evaluate(() => {
+    const fixture = globalThis.fixture;
+    const video = fixture?.element?.videoElement;
+    return {
+      playerError: fixture?.player?.error?.message ?? null,
+      videoError: video?.error?.message ?? null,
+      readyState: video?.readyState ?? null,
+      events: fixture?.playbackEvents ?? null,
+    };
+  }).catch((error) => String(error));
+  const observed = typeof state === "object" && state !== null ? state : {};
+  console.log(`safari failure details for ${trustedText(basename(source), 128)}`);
+  console.log(trustedText(JSON.stringify({ errors, state }) ?? "", pageSourceLimit));
+  console.log(trustedText(pageSource, pageSourceLimit));
+  await writeJsonEvidence(traceOutput, stem, {
     source,
-    errors: await page.pageErrors().catch((error) => [String(error)]),
-    state: await page.evaluate(() => {
-      const fixture = globalThis.fixture;
-      const video = fixture?.element?.videoElement;
-      return {
-        playerError: fixture?.player?.error?.message ?? null,
-        videoError: video?.error?.message ?? null,
-        readyState: video?.readyState ?? null,
-        events: fixture?.playbackEvents ?? null,
-      };
-    }).catch((error) => String(error)),
-  }, null, 2)}\n`);
+    errorCount: Array.isArray(errors) ? errors.length : null,
+    playerErrorReported: typeof observed.playerError === "string",
+    videoErrorReported: typeof observed.videoError === "string",
+    readyState: observed.readyState,
+    eventCount: Array.isArray(observed.events) ? observed.events.length : null,
+    pageSourceLength: pageSource.length,
+  }, failureSchema);
 }
 
 for (const clip of h264Clips) {

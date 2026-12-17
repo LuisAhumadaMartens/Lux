@@ -70,12 +70,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: dependency-scan-${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'push' && 'main' || format('run-{0}', github.run_id) }}
+  group: dependency-scan-${{ github.event.pull_request.number && (github.event.action != 'labeled' || github.event.label.name == 'full-ci') && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'push' && 'main' || format('run-{0}', github.run_id) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   lockfiles:
-    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci')
+    if: github.event_name != 'pull_request' || ((github.event.action != 'labeled' || github.event.label.name == 'full-ci') && contains(github.event.pull_request.labels.*.name, 'full-ci'))
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
@@ -154,7 +154,7 @@ jobs:
           if-no-files-found: warn
 
   coverage:
-    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci')
+    if: github.event_name != 'pull_request' || ((github.event.action != 'labeled' || github.event.label.name == 'full-ci') && contains(github.event.pull_request.labels.*.name, 'full-ci'))
     runs-on: macos-26
     timeout-minutes: 15
     steps:
@@ -200,7 +200,7 @@ jobs:
           if-no-files-found: warn
 
   native:
-    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci')
+    if: github.event_name != 'pull_request' || ((github.event.action != 'labeled' || github.event.label.name == 'full-ci') && contains(github.event.pull_request.labels.*.name, 'full-ci'))
     runs-on: macos-26
     timeout-minutes: 180
     env:
@@ -275,7 +275,7 @@ jobs:
           if-no-files-found: warn
 
   scan-matrix:
-    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci')
+    if: github.event_name != 'pull_request' || ((github.event.action != 'labeled' || github.event.label.name == 'full-ci') && contains(github.event.pull_request.labels.*.name, 'full-ci'))
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     outputs:
@@ -300,7 +300,7 @@ jobs:
   cross-triplet:
     name: Dependency scan ${{ matrix.id }}
     needs: scan-matrix
-    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci')
+    if: github.event_name != 'pull_request' || ((github.event.action != 'labeled' || github.event.label.name == 'full-ci') && contains(github.event.pull_request.labels.*.name, 'full-ci'))
     strategy:
       fail-fast: false
       max-parallel: 3
@@ -450,7 +450,7 @@ jobs:
   windows-dependencies:
     name: Dependency scan ${{ matrix.id }}
     needs: scan-matrix
-    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci')
+    if: github.event_name != 'pull_request' || ((github.event.action != 'labeled' || github.event.label.name == 'full-ci') && contains(github.event.pull_request.labels.*.name, 'full-ci'))
     runs-on: windows-2025-vs2026
     timeout-minutes: 180
     strategy:

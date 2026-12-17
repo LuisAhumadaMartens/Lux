@@ -7955,6 +7955,8 @@ constexpr std::array<SettingInfo, 238> kSettings{
             .stability = Stability::kExperimental,
             .platforms =
                 PlatformSet{
+                    Platform::kLinux,
+                    Platform::kMacos,
                     Platform::kWeb,
                 },
             .deprecated = false,

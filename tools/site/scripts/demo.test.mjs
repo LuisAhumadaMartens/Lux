@@ -6,7 +6,7 @@ import { createServer } from "node:http";
 import { after, before, test } from "node:test";
 
 import { buildDemo, collectSdkFiles, demoFiles, demoMedia, engineFiles, importSpecifiers, repositoryRoot } from "../demo/build.mjs";
-import { checkPreset, checkPresets } from "../demo/check-presets.mjs";
+import { checkPreset, checkPresets, probeAddress } from "../demo/check-presets.mjs";
 import { contextOptions, profiles } from "../demo/profiles.mjs";
 import { findPreset, presetKinds, presetOutputPaths, validatePresets } from "../demo/presets.mjs";
 import {
@@ -454,6 +454,22 @@ test("checkPreset reports a refused connection and a timeout", async () => {
   const slow = await checkPreset(preset("/hang.m3u8", "hls"), { timeoutMs: 200 });
   assert.equal(slow.ok, false);
   assert.match(slow.problems[0], /^the request failed: /);
+});
+
+test("checkPreset refuses an address that is not https, or has credentials, before it connects", async () => {
+  let requests = 0;
+  const fetchFunction = async () => {
+    requests += 1;
+    return new Response("#EXTM3U\n", { status: 200, headers: { "access-control-allow-origin": "*" } });
+  };
+  for (const url of ["http://media.example/a.m3u8", "file:///etc/passwd", "javascript:alert(1)", "https://user:secret@media.example/a.m3u8", "not a url"]) {
+    const result = await checkPreset({ ...preset("/ok.m3u8", "hls"), url }, { fetchFunction });
+    assert.equal(result.ok, false, url);
+    assert.match(result.problems[0], /^the request failed: /, url);
+  }
+  assert.equal(requests, 0);
+  assert.equal(probeAddress("https://media.example/a.m3u8?x=1"), "https://media.example/a.m3u8?x=1");
+  assert.equal(probeAddress("http://localhost:8080/a.m3u8"), "http://localhost:8080/a.m3u8");
 });
 
 test("checkPresets validates the list before it touches the network", async () => {

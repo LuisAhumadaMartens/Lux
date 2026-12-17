@@ -39,6 +39,13 @@ each requested target triple. The consumer uses a local-path binary target so de
 publishing an archive. Release automation creates the URL-and-checksum manifest in the distribution repository,
 as required by [ADR-0012](../adr/0012-repository-topology-and-packaging.md).
 
+Each Apple workflow run also packages the built XCFramework as a release dry run. `tools/apple/package_xcframework.py`
+writes `Lux.xcframework.zip` with `LICENSE` and `THIRD_PARTY.md` at its root, checks that every slice named in
+`Info.plist` is present, that both notices are there and that the archive holds no symbolic links, then writes the
+SHA-256 checksum that a SwiftPM binary target needs to `Lux.xcframework.zip.sha256`. The entries have fixed
+timestamps and modes, so the same framework always gives the same checksum. The workflow uploads both files as
+the `xcframework-package` artefact and publishes nothing.
+
 ## Simulator CI
 
 The path-filtered Apple workflow shares the built XCFramework and SwiftPM consumer with simulator jobs. The

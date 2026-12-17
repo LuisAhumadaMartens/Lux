@@ -33,6 +33,7 @@
 #include "lux/desktop_ui/desktop_window_access.h"
 #include "lux/desktop_ui/draw_list.h"
 #include "lux/desktop_ui/layout.h"
+#include "lux/desktop_ui/style.h"
 #include "penumbra/desktop/caption_preferences.h"
 #include "penumbra/desktop/desktop_port.h"
 #include "penumbra/desktop/desktop_window_control.h"
@@ -522,6 +523,28 @@ TEST_F(DesktopWindowLifetimeTest,
   PressRight();
   EXPECT_EQ(std::count(traces_.begin(), traces_.end(), "player.seek"), 1);
   EXPECT_EQ(std::count(traces_.begin(), traces_.end(), "player.fast_seek"), 0);
+}
+
+TEST_F(DesktopWindowLifetimeTest, TheMotionSettingReachesTheNextFrame) {
+  auto sink = CreateSink();
+  if (sink == nullptr) {
+    GTEST_SKIP() << "Windowed GPU presenter unavailable";
+  }
+  const auto fade_us = [this] {
+    const DesktopUi* ui = internal::DesktopWindowAccess::Ui(*window_);
+    return ui == nullptr ? -1 : StyleOf(ui->Tokens()).fade_us;
+  };
+  ASSERT_FALSE(
+      player_->settings().Set("ui.motion.reduce", std::string("always")));
+  RunPendingTasks();
+  static_cast<void>(window_->RenderFrame());
+  EXPECT_EQ(fade_us(), 0);
+
+  ASSERT_FALSE(
+      player_->settings().Set("ui.motion.reduce", std::string("never")));
+  RunPendingTasks();
+  static_cast<void>(window_->RenderFrame());
+  EXPECT_GT(fade_us(), 0);
 }
 
 SDL_Event MouseButton(SDL_EventType type, float x, float y) {

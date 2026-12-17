@@ -52,6 +52,7 @@ class DesktopUi {
   [[nodiscard]] const design_tokens::Tokens& Tokens() const { return tokens_; }
   void SetTokens(const design_tokens::Context& context,
                  const design_tokens::Overrides& overrides);
+  void SetMotion(design_tokens::Motion motion);
   void SetCaptionFonts(CaptionFontAttachments attachments);
   void SetCaptionCues(std::vector<umbra::player::TextCue> cues,
                       std::int64_t media_time_us);

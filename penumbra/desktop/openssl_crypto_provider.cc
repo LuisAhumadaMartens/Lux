@@ -170,4 +170,28 @@ std::unique_ptr<Aes128Cipher> OpenSslCryptoProvider::CreateAes128Cipher(
   return std::make_unique<OpenSslAes128Cipher>(ctr, cbc);
 }
 
+CryptoResult OpenSslCryptoProvider::ComputeHash(
+    HashAlgorithm algorithm, std::span<const std::uint8_t> data) {
+  const EVP_MD* digest = nullptr;
+  switch (algorithm) {
+    case HashAlgorithm::kMd5:
+      digest = EVP_md5();
+      break;
+    case HashAlgorithm::kSha256:
+      digest = EVP_sha256();
+      break;
+  }
+  if (digest == nullptr) {
+    return {};
+  }
+  std::vector<std::uint8_t> output(EVP_MAX_MD_SIZE);
+  unsigned int output_size = 0;
+  if (EVP_Digest(data.data(), data.size(), output.data(), &output_size, digest,
+                 nullptr) != 1) {
+    return {};
+  }
+  output.resize(output_size);
+  return CryptoResult{.bytes = std::move(output), .ok = true};
+}
+
 }
