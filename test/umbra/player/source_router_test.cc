@@ -46,6 +46,9 @@
 #include "umbra/player/text_track.h"
 #include "umbra/player/text_track_routing.h"
 #include "umbra/player/tracks.h"
+#include "umbra/settings/platform.h"
+#include "umbra/settings/settings_keys.h"
+#include "umbra/settings/store.h"
 #include "umbra/source/http_byte_stream_provider.h"
 #include "umbra/source/scheme_registry.h"
 #include "umbra/source/source_resolver.h"
@@ -366,6 +369,40 @@ TEST_F(SourceRouterTest, ASrtPassphraseNeverReachesTheProviderUrl) {
   EXPECT_EQ(request.url, "srt://media.test:9000");
   ASSERT_TRUE(request.credential.has_value());
   EXPECT_EQ(request.credential->password, "correct-horse-battery");
+  ASSERT_TRUE(runner_->PostTask([&] { routed->Close(); }));
+  environment_.RunUntilIdle();
+}
+
+TEST_F(SourceRouterTest, ProtocolSettingsAndUrlOptionsReachTheProvider) {
+  provider_ = std::make_shared<source::test::FakeStreamProvider>(
+      std::vector<uint8_t>(8, 0), false, false, 4096);
+  provider_->SetSchemes({"srt"});
+  transport_ = std::make_shared<source::test::FakeHttpTransport>();
+  auto registry = std::make_shared<source::SchemeRegistry>();
+  ASSERT_TRUE(registry->RegisterByteStream(provider_).ok());
+  auto resolver = std::make_shared<source::SourceResolver>(registry, redactor_);
+  settings::Store store(settings::GetRegistry(), settings::Platform::kLinux);
+  ASSERT_TRUE(store
+                  .Set(settings::Layer::kIntegrator, settings::kNetworkSrtMode,
+                       settings::NetworkSrtMode::kListener)
+                  .ok());
+  ASSERT_TRUE(store
+                  .Set(settings::Layer::kUser, settings::kNetworkSrtLatencyMs,
+                       absl::Milliseconds(400))
+                  .ok());
+  auto create = CreateSourceResolver(resolver, runner_, transport_, redactor_);
+  auto routed = create("srt://media.test:9000?latency=250", nullptr,
+                       DefaultTextOptions(), {}, false, {},
+                       manifest::kDefaultDashMpdMaxBytes, store.TakeSnapshot());
+  ASSERT_NE(routed, nullptr);
+  auto sink = std::make_shared<RecordingSink>();
+  ASSERT_TRUE(runner_->PostTask([&] { routed->Open(sink); }));
+  environment_.RunUntilIdle();
+  ASSERT_EQ(provider_->Streams().size(), 1U);
+  EXPECT_EQ(provider_->Streams().front()->request.options,
+            (std::vector<penumbra::ProtocolOption>{
+                {.key = "network.srt.latency_ms", .value = "250"},
+                {.key = "network.srt.mode", .value = "listener"}}));
   ASSERT_TRUE(runner_->PostTask([&] { routed->Close(); }));
   environment_.RunUntilIdle();
 }

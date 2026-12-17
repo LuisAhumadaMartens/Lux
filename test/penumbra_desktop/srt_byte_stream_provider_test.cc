@@ -325,6 +325,45 @@ TEST(SrtUrlTest, ReadsLibsrtParametersInMilliseconds) {
   EXPECT_EQ(endpoint->stream_id, "#!::r=cam");
 }
 
+TEST(SrtUrlTest, SettingsOptionsSitBetweenTheDefaultsAndTheUrl) {
+  const std::vector<ProtocolOption> options = {
+      {.key = "network.srt.mode", .value = "rendezvous"},
+      {.key = "network.srt.latency_ms", .value = "250"},
+      {.key = "network.srt.connect_timeout_ms", .value = "4500"},
+      {.key = "network.srt.pbkeylen", .value = "16"},
+      {.key = "network.srt.streamid", .value = "#!::r=settings"},
+      {.key = "network.udp.receive_buffer_bytes", .value = "1"},
+  };
+  const absl::StatusOr<SrtEndpoint> from_options = ParseSrtUrl(
+      "srt://origin.example:9000",
+      ProviderOptions(SrtMode::kCaller, 300, "#!::r=live"), options);
+  ASSERT_TRUE(from_options.ok()) << from_options.status();
+  EXPECT_EQ(from_options->mode, SrtMode::kRendezvous);
+  EXPECT_EQ(from_options->latency_ms, 250);
+  EXPECT_EQ(from_options->connect_timeout_ms, 4500);
+  EXPECT_EQ(from_options->pbkeylen, 16);
+  EXPECT_EQ(from_options->stream_id, "#!::r=settings");
+
+  const absl::StatusOr<SrtEndpoint> from_url =
+      ParseSrtUrl("srt://origin.example:9000?latency=600", {}, options);
+  ASSERT_TRUE(from_url.ok()) << from_url.status();
+  EXPECT_EQ(from_url->latency_ms, 600);
+}
+
+TEST(SrtUrlTest, RejectsOptionsOutsideTheirRange) {
+  for (const ProtocolOption& option : std::vector<ProtocolOption>{
+           {.key = "network.srt.mode", .value = "broadcast"},
+           {.key = "network.srt.latency_ms", .value = "19"},
+           {.key = "network.srt.connect_timeout_ms", .value = "soon"},
+           {.key = "network.srt.pbkeylen", .value = "20"},
+       }) {
+    EXPECT_EQ(
+        ParseSrtUrl("srt://origin.example:9000", {}, {option}).status().code(),
+        absl::StatusCode::kInvalidArgument)
+        << option.key;
+  }
+}
+
 TEST(SrtUrlTest, ListenerMayOmitTheHost) {
   const absl::StatusOr<SrtEndpoint> endpoint =
       ParseSrtUrl("srt://:9000?mode=listener", {});
