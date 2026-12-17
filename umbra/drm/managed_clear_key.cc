@@ -1,6 +1,7 @@
 #include "umbra/drm/managed_clear_key.h"
 
 #include <array>
+#include <cstdint>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -9,7 +10,16 @@
 #include <utility>
 #include <vector>
 
+#include "penumbra/interface/crypto_provider.h"
+#include "penumbra/interface/encoded_sample.h"
+#include "penumbra/interface/http_transport.h"
 #include "umbra/base/error_catalogue.h"
+#include "umbra/base/error_detail.h"
+#include "umbra/base/task_runner.h"
+#include "umbra/drm/clear_key.h"
+#include "umbra/drm/drm.h"
+#include "umbra/drm/license_exchange.h"
+#include "umbra/fetch/backoff.h"
 
 namespace umbra::drm {
 namespace {
@@ -44,10 +54,18 @@ void Fail(const std::shared_ptr<ManagedState>& state, base::ErrorDetail error) {
 
 void Request(const std::shared_ptr<ManagedState>& state,
              const ClearKeyId& key_id) {
+  if (!state->keys.has_value()) {
+    Fail(state, ManagedError(base::ErrorCode::kDrmBackendOperationFailed,
+                             "the ClearKey media keys were not created"));
+    return;
+  }
   SessionCreateResult created =
       state->keys->CreateSession(SessionType::kTemporary);
-  if (!created.Succeeded()) {
-    Fail(state, *std::move(created.error));
+  if (!created.session.has_value()) {
+    Fail(state, created.error.has_value()
+                    ? *std::move(created.error)
+                    : ManagedError(base::ErrorCode::kDrmBackendOperationFailed,
+                                   "the ClearKey session was not created"));
     return;
   }
   MediaKeySession session = *std::move(created.session);
@@ -107,13 +125,13 @@ ManagedClearKeyDecryptor MakeManagedClearKeyDecryptor(
                                 .session_types = {SessionType::kTemporary},
                                 .content_types = {}},
                                state->backend);
-  if (access.Succeeded()) {
+  if (access.access.has_value()) {
     state->keys = access.access->CreateMediaKeys();
   }
   state->exchange =
       std::make_unique<LicenseExchange>(std::move(transport), std::move(runner),
                                         std::move(config), std::move(jitter));
-  std::optional<base::ErrorDetail> setup_error =
+  const std::optional<base::ErrorDetail> setup_error =
       access.Succeeded() ? std::nullopt : std::move(access.error);
   ManagedClearKeyDecryptor result;
   result.decrypt = [state](penumbra::EncodedSample& sample) {

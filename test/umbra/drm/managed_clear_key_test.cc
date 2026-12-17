@@ -1,7 +1,6 @@
 #include "umbra/drm/managed_clear_key.h"
 
 #include <algorithm>
-#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
