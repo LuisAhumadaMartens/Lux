@@ -1,26 +1,8 @@
 name: Main health
 
 on:
-  workflow_run:
-    workflows:
-      - A/V synchronisation full matrix
-      - Ad response drift
-      - Apple C++ probes
-      - Apple HLS playback
-      - Apple packages
-      - CI
-      - CodeQL
-      - Continuous fuzzing
-      - Demo smoke
-      - Dependency security scan
-      - Live acceptance
-      - Pages
-      - Scorecard
-      - Web MSE conformance
-    types: [completed]
-    branches: [main]
   schedule:
-    - cron: "41 5 * * *"
+    - cron: "17 * * * *"
   workflow_dispatch:
 
 permissions:
@@ -47,9 +29,6 @@ jobs:
         with:
           sparse-checkout: tools/ci/main_health.py
           persist-credentials: false
-      - name: Let a burst of finished runs settle
-        if: github.event_name == 'workflow_run'
-        run: sleep 120
       - name: Update the ci-health issue
         env:
           GH_TOKEN: ${{ secrets.MAIN_HEALTH_TOKEN || github.token }}

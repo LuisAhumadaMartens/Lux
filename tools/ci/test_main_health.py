@@ -388,31 +388,13 @@ class WorkflowTest(unittest.TestCase):
         cls.text = text
         cls.workflow = yaml.load(text, Loader=yaml.BaseLoader)
 
-    @staticmethod
-    def triggers(path):
-        document = yaml.load(path.read_text(), Loader=yaml.BaseLoader)
-        return document["name"], document["on"]
-
-    def test_names_every_workflow_that_runs_on_main_or_on_a_schedule(self):
-        expected = set()
-        for path in WORKFLOWS.glob("*.yml"):
-            name, on = self.triggers(path)
-            if path.name == "main-health.yml":
-                continue
-            pushes_to_main = "main" in (on.get("push") or {}).get("branches", [])
-            if pushes_to_main or "schedule" in on:
-                expected.add(name)
-        self.assertEqual(set(self.workflow["on"]["workflow_run"]["workflows"]), expected)
-
-    def test_triggers_are_completed_main_runs_a_schedule_and_manual_dispatch(self):
+    def test_triggers_are_an_hourly_schedule_and_manual_dispatch(self):
         triggers = self.workflow["on"]
-        self.assertEqual(triggers["workflow_run"]["types"], ["completed"])
-        self.assertEqual(triggers["workflow_run"]["branches"], ["main"])
+        self.assertEqual(set(triggers), {"schedule", "workflow_dispatch"})
         self.assertEqual(len(triggers["schedule"]), 1)
-        self.assertEqual(len(triggers["schedule"][0]["cron"].split()), 5)
-        self.assertIn("workflow_dispatch", triggers)
-        self.assertNotIn("pull_request", triggers)
-        self.assertNotIn("pull_request_target", triggers)
+        fields = triggers["schedule"][0]["cron"].split()
+        self.assertEqual(len(fields), 5)
+        self.assertEqual(fields[1:], ["*", "*", "*", "*"])
 
     def test_permissions_are_read_only_except_for_issues(self):
         self.assertEqual(self.workflow["permissions"], {"contents": "read"})
@@ -420,13 +402,10 @@ class WorkflowTest(unittest.TestCase):
             "actions": "read", "contents": "read", "issues": "write",
             "security-events": "read"})
 
-    def test_debounces_bursts_with_one_cancelling_group(self):
+    def test_overlapping_runs_cancel_each_other(self):
         self.assertEqual(self.workflow["concurrency"],
                          {"group": "main-health", "cancel-in-progress": "true"})
-        steps = self.workflow["jobs"]["report"]["steps"]
-        wait = next(step for step in steps if step.get("run", "").startswith("sleep"))
-        self.assertEqual(wait["if"], "github.event_name == 'workflow_run'")
-        self.assertLess(steps.index(wait), len(steps) - 1)
+        self.assertNotIn("sleep", self.text)
 
     def test_checkout_is_pinned_sparse_and_keeps_no_credentials(self):
         step = self.workflow["jobs"]["report"]["steps"][0]

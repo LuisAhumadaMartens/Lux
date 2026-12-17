@@ -178,11 +178,7 @@ class WorkflowTrustBoundaryTest(unittest.TestCase):
             with self.subTest(workflow=name):
                 triggers = load(f".github/workflows/{name}")["on"]
                 self.assertNotIn("pull_request_target", triggers)
-                if name == HEALTH_JOB[0]:
-                    self.assertEqual(triggers["workflow_run"]["branches"], ["main"])
-                    self.assertEqual(triggers["workflow_run"]["types"], ["completed"])
-                else:
-                    self.assertNotIn("workflow_run", triggers)
+                self.assertNotIn("workflow_run", triggers)
 
     def test_pull_request_and_push_workflows_declare_the_queue_policy(self):
         for name in self.workflows:
