@@ -1,0 +1,20 @@
+scenario: invalid-state-calls
+provenance: eme-spec 6.6.2 generateRequest, 6.6.4 update and 6.6.3 close, which reject with InvalidStateError when the session is closed, already has a request or has no message to answer
+step: request_access keyids video/mp4
+expect: result:ok
+step: create_session
+expect: result:ok
+step: update licence A
+expect: result:invalid-state
+step: generate_request keyids A
+expect: result:ok message:license-request
+step: generate_request keyids A
+expect: result:invalid-state
+step: close
+expect: keystatuseschange:none result:ok
+step: generate_request keyids A
+expect: result:invalid-state
+step: update licence A
+expect: result:invalid-state
+step: close
+expect: result:invalid-state

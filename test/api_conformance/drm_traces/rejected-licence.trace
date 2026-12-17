@@ -1,0 +1,14 @@
+scenario: rejected-licence
+provenance: eme-spec 6.6.4 update, where a response the CDM cannot use rejects and leaves the session open for another update
+step: request_access keyids video/mp4
+expect: result:ok
+step: create_session
+expect: result:ok
+step: generate_request keyids A
+expect: result:ok message:license-request
+step: update malformed
+expect: result:licence-invalid
+step: inspect
+expect: state:open statuses:none
+step: update licence A
+expect: keystatuseschange:usable result:ok
