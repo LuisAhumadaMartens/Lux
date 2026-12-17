@@ -25,6 +25,7 @@ const bitmapCueSize = 72;
 const stitchedAdBreakSize = 24;
 const interstitialAdBreakSize = 40;
 const clientSideAdBreakSize = 16;
+const timedMetadataSize = 40;
 const adBreakSize = 40;
 const maximumCueId = 0xffffffffffffffffn;
 const textEncoder = new TextEncoder();
@@ -623,6 +624,7 @@ export class LuxPlayer extends EventTarget {
     this.draining = false;
     this.yielding = false;
     this.deferredEvent = null;
+    this.timedMetadataListener = null;
     this.mediaOutput = null;
     this.pumpTimer = null;
     this.ui = null;
@@ -962,6 +964,71 @@ export class LuxPlayer extends EventTarget {
     });
   }
   endClientSideAdBreak() { this.call("_lux_player_end_client_side_ad_break", "end client-side ad break"); }
+  setTimedMetadataListener(listener) {
+    this.ensureLive();
+    if (listener !== null && typeof listener !== "function") {
+      throw new TypeError("timed metadata listener must be a function or null");
+    }
+    check(this.module, this.module._lux_player_set_timed_metadata_enabled(this.handle, listener === null ? 0 : 1), "set timed metadata listener");
+    this.timedMetadataListener = listener;
+    if (listener !== null) {
+      this.scheduleDrain();
+    }
+  }
+  pollTimedMetadata() {
+    return withScratch(this.module, (take) => {
+      const record = take(timedMetadataSize);
+      const sizePointer = take(4);
+      const availablePointer = take(4);
+      this.module.HEAPU8.fill(0, record, record + timedMetadataSize);
+      this.module.HEAPU32[record >>> 2] = timedMetadataSize;
+      this.module.HEAPU32[sizePointer >>> 2] = 0;
+      let data = 0;
+      let status = this.module._lux_player_poll_timed_metadata(this.handle, record, 0, sizePointer, availablePointer);
+      if (status === 4) {
+        data = take(this.module.HEAPU32[sizePointer >>> 2]);
+        status = this.module._lux_player_poll_timed_metadata(this.handle, record, data, sizePointer, availablePointer);
+      }
+      check(this.module, status, "timed metadata polling");
+      if (this.module.HEAPU8[availablePointer] === 0) {
+        return null;
+      }
+      const view = new DataView(this.module.HEAPU8.buffer, record, timedMetadataSize);
+      const schemeSize = view.getUint32(12, true);
+      const valueSize = view.getUint32(16, true);
+      const payloadSize = view.getUint32(20, true);
+      const bytes = this.module.HEAPU8.slice(data, data + schemeSize + valueSize + payloadSize);
+      return {
+        kind: view.getUint32(4, true) === 1 ? "id3" : "emsg",
+        schemeIdUri: textDecoder.decode(bytes.subarray(0, schemeSize)),
+        value: textDecoder.decode(bytes.subarray(schemeSize, schemeSize + valueSize)),
+        id: view.getUint32(8, true),
+        startTime: view.getFloat64(24, true),
+        duration: view.getFloat64(32, true),
+        payload: bytes.slice(schemeSize + valueSize)
+      };
+    });
+  }
+  drainTimedMetadata() {
+    while (this.timedMetadataListener !== null && !this.disposed && this.fault === null) {
+      const metadata = this.pollTimedMetadata();
+      if (metadata === null) {
+        return;
+      }
+      const listener = this.timedMetadataListener;
+      try {
+        listener(metadata);
+      } catch (error) {
+        if (typeof globalThis.reportError === "function") {
+          globalThis.reportError(error);
+        } else {
+          queueMicrotask(() => {
+            throw error;
+          });
+        }
+      }
+    }
+  }
   selectAudioTrack(id) { return this.selectMediaTrack("_lux_player_select_audio_track", id, "select audio track"); }
   selectVideoTrack(id) { return this.selectMediaTrack("_lux_player_select_video_track", id, "select video track"); }
   clearVideoTrackSelection() {
@@ -1416,6 +1483,7 @@ export class LuxPlayer extends EventTarget {
         }
         check(this.module, status, "event polling");
         if (this.module.HEAPU8[availablePointer] === 0) {
+          this.drainTimedMetadata();
           if (completed) {
             this.yieldDrain();
           }

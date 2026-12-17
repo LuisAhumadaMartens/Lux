@@ -8,6 +8,7 @@ import type {
   LuxSettingValues,
   LuxStyledCue,
   LuxTextTrack,
+  LuxTimedMetadata,
   LuxVideoTrack
 } from "../../../web/lux.d.ts";
 import { SettingsModel, renderSettingsPanel } from "../../../web/settings_panel.mjs";
@@ -64,6 +65,13 @@ const guidedAccepted: boolean = player.setServerGuidedAdBreaks([{ id: "insert", 
 const clientSideAccepted: boolean = player.setClientSideAdBreaks([{ id: "post", contentStart: Number.POSITIVE_INFINITY }]);
 const reported: boolean = player.reportClientSideAdBreak("post", 1.5);
 player.endClientSideAdBreak();
+player.setTimedMetadataListener((metadata: LuxTimedMetadata) => {
+  const kind: "emsg" | "id3" = metadata.kind;
+  const payload: Uint8Array = metadata.payload;
+  void kind;
+  void payload;
+});
+player.setTimedMetadataListener(null);
 void adBreaks[0]?.contentResume;
 void currentAdBreak?.id;
 void contentTime;

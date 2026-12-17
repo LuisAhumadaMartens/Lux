@@ -252,6 +252,8 @@ function exercisePlayer() {
   player.endClientSideAdBreak();
   assert.equal(player.currentAdBreak, null);
   assert.equal(player.setClientSideAdBreaks([]), true);
+  player.setTimedMetadataListener(() => {});
+  player.setTimedMetadataListener(null);
   assert.equal(player.getStatistics().startupFailures, 0n);
   const track = player.addTextTrack(0, "English", "en");
   assert.equal(track.label, "English");

@@ -21,6 +21,8 @@ extern "C" {
 #define LUX_PLAY_ABORT 3
 
 #define LUX_UI_SECTION_COUNT 6U
+#define LUX_TIMED_METADATA_EMSG 0U
+#define LUX_TIMED_METADATA_ID3 1U
 
 typedef uint64_t lux_handle;
 typedef uint64_t lux_track_handle;
@@ -41,6 +43,17 @@ typedef struct lux_text_cue {
   double start_time;
   double end_time;
 } lux_text_cue;
+
+typedef struct lux_timed_metadata {
+  uint32_t struct_size;
+  uint32_t kind;
+  uint32_t id;
+  uint32_t scheme_size;
+  uint32_t value_size;
+  uint32_t payload_size;
+  double start_time;
+  double duration;
+} lux_timed_metadata;
 
 typedef struct lux_audio_track {
   uint32_t struct_size;
@@ -319,6 +332,12 @@ lux_status lux_player_poll_entry_with_detail(lux_handle player,
                                              lux_queue_entry* entry,
                                              char* detail, size_t* detail_size,
                                              uint8_t* available);
+lux_status lux_player_set_timed_metadata_enabled(lux_handle player,
+                                                 uint8_t enabled);
+lux_status lux_player_poll_timed_metadata(lux_handle player,
+                                          lux_timed_metadata* metadata,
+                                          uint8_t* data, size_t* data_size,
+                                          uint8_t* available);
 lux_status lux_settings_get(lux_handle player, const char* key, size_t key_size,
                             char* value, size_t* value_size);
 lux_status lux_settings_set(lux_handle player, const char* key, size_t key_size,

@@ -93,6 +93,7 @@ test("the element exposes the ad timeline of the player", () => {
   assert.match(source, /  setClientSideAdBreaks\(breaks\) \{/);
   assert.match(source, /  reportClientSideAdBreak\(id, time\) \{/);
   assert.match(source, /  endClientSideAdBreak\(\) \{/);
+  assert.match(source, /  setTimedMetadataListener\(listener\) \{/);
 });
 
 test("the motion preference maps to the design token motion context", async () => {

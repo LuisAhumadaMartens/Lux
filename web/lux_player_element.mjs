@@ -906,6 +906,10 @@ export class LuxPlayerElement extends HTMLElement {
     this.#player?.endClientSideAdBreak?.();
   }
 
+  setTimedMetadataListener(listener) {
+    this.#player?.setTimedMetadataListener?.(listener);
+  }
+
   get volume() {
     return this.#player === null ? 1 : this.#player.volume;
   }

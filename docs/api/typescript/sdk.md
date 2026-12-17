@@ -421,6 +421,38 @@ Identifier of the break.
 
 Content position in seconds where the break plays, or `Infinity` for a post-roll.
 
+## `LuxTimedMetadata`
+
+One `emsg` box or ID3 tag from the media, passed to the listener given to `setTimedMetadataListener`.
+
+## `LuxTimedMetadata.kind`
+
+`"emsg"` for an `emsg` box from fragmented MP4 or DASH, or `"id3"` for an ID3 tag.
+
+## `LuxTimedMetadata.schemeIdUri`
+
+Scheme URI of an `emsg` box, or an empty string for an ID3 tag from MPEG-TS or packed audio.
+
+## `LuxTimedMetadata.value`
+
+Value of an `emsg` box, or an empty string.
+
+## `LuxTimedMetadata.id`
+
+Event identifier of an `emsg` box, or 0 for an ID3 tag.
+
+## `LuxTimedMetadata.startTime`
+
+Stream time in seconds at which the item applies, or `NaN` when the media gives none.
+
+## `LuxTimedMetadata.duration`
+
+Duration in seconds, or `NaN` when the media gives none.
+
+## `LuxTimedMetadata.payload`
+
+Message data of an `emsg` box, or the whole ID3 tag.
+
 ## `LuxAdBreak`
 
 Snapshot of one ad break on the player's timeline.
@@ -1099,6 +1131,13 @@ non-finite time.
 ## `LuxPlayer.endClientSideAdBreak`
 
 Reports that the playing client-side break has finished, so `getCurrentAdBreak` returns `null` again.
+
+## `LuxPlayer.setTimedMetadataListener`
+
+Sets the function that receives the media's `emsg` boxes and ID3 tags once playback reaches their stream time, or
+`null` to stop receiving them. The listener runs after the events of the same drain. An `emsg` event that repeats goes
+out once, a seek drops the items it skips, and loading a new source drops the old source's items. An exception thrown
+by the listener is reported and does not stop the drain.
 
 ## `LuxPlayer.selectAudioTrack`
 

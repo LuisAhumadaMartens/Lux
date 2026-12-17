@@ -10,6 +10,7 @@
 #include <cstring>
 #include <filesystem>
 #include <functional>
+#include <iterator>
 #include <limits>
 #include <map>
 #include <memory>
@@ -50,6 +51,7 @@
 #include "umbra/player/player_access.h"
 #include "umbra/player/source_router.h"
 #include "umbra/player/text_track.h"
+#include "umbra/player/timed_metadata.h"
 #include "umbra/player/tracks.h"
 #ifdef LUX_C_API_DESKTOP_PLAYBACK
 #include "umbra/settings/store.h"
@@ -271,11 +273,13 @@ class CApiTextCueTest : public ::testing::Test {
             };
       }
       dependencies.resolve_source =
-          [this](std::string_view, umbra::player::TextTrackList*,
-                 const umbra::player::internal::TextTrackRoutingOptions&,
-                 const std::vector<std::string>&, bool,
-                 const umbra::pipeline::CmcdOptions&, std::size_t,
-                 const std::optional<umbra::settings::Snapshot>&) {
+          [this](
+              std::string_view, umbra::player::TextTrackList*,
+              const umbra::player::internal::TextTrackRoutingOptions& routing,
+              const std::vector<std::string>&, bool,
+              const umbra::pipeline::CmcdOptions&, std::size_t,
+              const std::optional<umbra::settings::Snapshot>&) {
+            timed_metadata_ = routing.timed_metadata;
             return std::make_unique<umbra::pipeline::test::FakeSampleSource>(
                 source_);
           };
@@ -321,6 +325,7 @@ class CApiTextCueTest : public ::testing::Test {
   lux_track_handle track_ = 0;
   bool allow_playback_ = true;
   int notifications_ = 0;
+  std::function<void(umbra::player::TimedMetadata)> timed_metadata_;
   std::shared_ptr<umbra::pipeline::test::SourceControl> source_ =
       std::make_shared<umbra::pipeline::test::SourceControl>();
 };
@@ -1396,6 +1401,133 @@ TEST_F(CApiTextCueTest, DatesReportWallClockMappingInMilliseconds) {
   ASSERT_EQ(lux_player_get_start_date(handle_, &milliseconds, &available),
             LUX_STATUS_OK);
   EXPECT_EQ(available, 0);
+}
+
+TEST_F(CApiTextCueTest, TimedMetadataReachesTheCallerOnceEnabled) {
+  source_->description.streams = {VideoStreamConfig()};
+  source_->description.duration = penumbra::MediaTime::FromSeconds(10);
+  const std::string url = "https://example.test/live.m3u8";
+  ASSERT_EQ(lux_player_set_source(handle_, url.data(), url.size()),
+            LUX_STATUS_OK);
+  source_->CompleteOpen();
+  DrainEntries(handle_);
+  ASSERT_TRUE(static_cast<bool>(timed_metadata_));
+  umbra::player::TimedMetadata emsg;
+  emsg.kind = umbra::player::TimedMetadataKind::kEmsg;
+  emsg.scheme = "urn:example:ads";
+  emsg.value = "7";
+  emsg.id = 98;
+  emsg.start_time = 0.0;
+  emsg.duration = 2.0;
+  emsg.payload = {1, 2, 3};
+  timed_metadata_(emsg);
+  lux_timed_metadata metadata{};
+  metadata.struct_size = sizeof(metadata);
+  std::array<uint8_t, 64> data{};
+  size_t data_size = data.size();
+  uint8_t available = 9;
+  ASSERT_EQ(lux_player_poll_timed_metadata(handle_, &metadata, data.data(),
+                                           &data_size, &available),
+            LUX_STATUS_OK);
+  EXPECT_EQ(available, 0);
+  ASSERT_EQ(lux_player_set_timed_metadata_enabled(handle_, 1), LUX_STATUS_OK);
+  ASSERT_EQ(lux_player_set_timed_metadata_enabled(handle_, 1), LUX_STATUS_OK);
+  emsg.id = 99;
+  timed_metadata_(emsg);
+  umbra::player::TimedMetadata id3;
+  id3.kind = umbra::player::TimedMetadataKind::kId3;
+  id3.start_time = std::nan("");
+  id3.payload = {'I', 'D', '3'};
+  timed_metadata_(id3);
+  data_size = 0;
+  ASSERT_EQ(lux_player_poll_timed_metadata(handle_, &metadata, nullptr,
+                                           &data_size, &available),
+            LUX_STATUS_BUFFER_TOO_SMALL);
+  EXPECT_EQ(available, 1);
+  EXPECT_EQ(data_size, 3U);
+  data_size = data.size();
+  ASSERT_EQ(lux_player_poll_timed_metadata(handle_, &metadata, data.data(),
+                                           &data_size, &available),
+            LUX_STATUS_OK);
+  ASSERT_EQ(available, 1);
+  EXPECT_EQ(metadata.struct_size, sizeof(metadata));
+  EXPECT_EQ(metadata.kind, LUX_TIMED_METADATA_ID3);
+  EXPECT_EQ(metadata.scheme_size, 0U);
+  EXPECT_EQ(metadata.value_size, 0U);
+  EXPECT_EQ(metadata.payload_size, 3U);
+  EXPECT_TRUE(std::isnan(metadata.start_time));
+  EXPECT_TRUE(std::isnan(metadata.duration));
+  EXPECT_EQ(std::string(data.begin(), std::next(data.begin(), 3)), "ID3");
+  data_size = data.size();
+  ASSERT_EQ(lux_player_poll_timed_metadata(handle_, &metadata, data.data(),
+                                           &data_size, &available),
+            LUX_STATUS_OK);
+  ASSERT_EQ(available, 1);
+  EXPECT_EQ(metadata.kind, LUX_TIMED_METADATA_EMSG);
+  EXPECT_EQ(metadata.id, 99U);
+  EXPECT_EQ(metadata.scheme_size, 15U);
+  EXPECT_EQ(metadata.value_size, 1U);
+  EXPECT_EQ(metadata.payload_size, 3U);
+  EXPECT_EQ(metadata.start_time, 0.0);
+  EXPECT_EQ(metadata.duration, 2.0);
+  EXPECT_EQ(data_size, 19U);
+  EXPECT_EQ(std::string(data.begin(), std::next(data.begin(), 16)),
+            "urn:example:ads7");
+  EXPECT_EQ(data[16], 1);
+  EXPECT_EQ(data[18], 3);
+  data_size = data.size();
+  ASSERT_EQ(lux_player_poll_timed_metadata(handle_, &metadata, data.data(),
+                                           &data_size, &available),
+            LUX_STATUS_OK);
+  EXPECT_EQ(available, 0);
+  EXPECT_EQ(data_size, 0U);
+  ASSERT_EQ(lux_player_set_timed_metadata_enabled(handle_, 0), LUX_STATUS_OK);
+  id3.start_time = 0.0;
+  timed_metadata_(id3);
+  data_size = data.size();
+  ASSERT_EQ(lux_player_poll_timed_metadata(handle_, &metadata, data.data(),
+                                           &data_size, &available),
+            LUX_STATUS_OK);
+  EXPECT_EQ(available, 0);
+}
+
+TEST_F(CApiTextCueTest, TimedMetadataEntryPointsRejectInvalidArguments) {
+  lux_timed_metadata metadata{};
+  metadata.struct_size = sizeof(metadata);
+  std::array<uint8_t, 4> data{};
+  size_t data_size = data.size();
+  uint8_t available = 0;
+  EXPECT_EQ(lux_player_set_timed_metadata_enabled(0, 1),
+            LUX_STATUS_INVALID_HANDLE);
+  EXPECT_EQ(lux_player_poll_timed_metadata(0, &metadata, data.data(),
+                                           &data_size, &available),
+            LUX_STATUS_INVALID_HANDLE);
+  EXPECT_EQ(lux_player_poll_timed_metadata(handle_, nullptr, data.data(),
+                                           &data_size, &available),
+            LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(lux_player_poll_timed_metadata(handle_, &metadata, nullptr,
+                                           &data_size, &available),
+            LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(lux_player_poll_timed_metadata(handle_, &metadata, data.data(),
+                                           nullptr, &available),
+            LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(lux_player_poll_timed_metadata(handle_, &metadata, data.data(),
+                                           &data_size, nullptr),
+            LUX_STATUS_INVALID_ARGUMENT);
+  metadata.struct_size = sizeof(metadata) - 1;
+  EXPECT_EQ(lux_player_poll_timed_metadata(handle_, &metadata, data.data(),
+                                           &data_size, &available),
+            LUX_STATUS_INVALID_ARGUMENT);
+  metadata.struct_size = sizeof(metadata);
+  lux_status enable_status = LUX_STATUS_OK;
+  lux_status poll_status = LUX_STATUS_OK;
+  std::thread([&] {
+    enable_status = lux_player_set_timed_metadata_enabled(handle_, 1);
+    poll_status = lux_player_poll_timed_metadata(
+        handle_, &metadata, data.data(), &data_size, &available);
+  }).join();
+  EXPECT_EQ(enable_status, LUX_STATUS_WRONG_THREAD);
+  EXPECT_EQ(poll_status, LUX_STATUS_WRONG_THREAD);
 }
 
 TEST_F(CApiTextCueTest, DatesRoundTowardsEarlierMilliseconds) {

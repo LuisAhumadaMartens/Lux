@@ -222,6 +222,10 @@ adaptive sources with their timeline time, and
 checked in `DispatchEvents()` reaches it, so an app or an ad integration on top
 of the player sees the same timing without its own router. Delivery waits while
 a seek is in progress, and loading a new source drops what the old one left.
+The C ABI collects the delivered items once
+`lux_player_set_timed_metadata_enabled` turns collection on, and
+`LuxPlayer.setTimedMetadataListener` on the web reads them after each event
+drain.
 
 ## Seeking over stitched breaks
 
@@ -254,7 +258,8 @@ mappings, but it does not yet drive the rest of the ads module.
 The player delivers timed metadata to its own listeners but does not feed the
 `TimedMetadataRouter` of an `AdManager`, the `AdManager`
 does not report its breaks to the player yet, server-guided and client-side
-breaks have no Swift binding, and the provider mapping has no binding at all.
+breaks and timed metadata have no Swift binding, and the provider mapping has
+no binding at all.
 Asset lists, the second pipeline and the interstitial events are
 #256's. Stitched, server-guided and client-side breaks each have an
 element-level conformance case that also asserts the events.

@@ -71,7 +71,7 @@ PLAYER_BINDINGS = {
     "SetClientSideAdBreaks": (None, "Excluded because the Swift wrapper does not yet bind lux_player_set_client_side_ad_breaks."),
     "ReportClientSideAdBreak": (None, "Excluded because the Swift wrapper does not yet bind lux_player_report_client_side_ad_break."),
     "EndClientSideAdBreak": (None, "Excluded because the Swift wrapper does not yet bind lux_player_end_client_side_ad_break."),
-    "AddTimedMetadataListener": (None, "Excluded because the C ABI has no timed metadata entry point yet."),
+    "AddTimedMetadataListener": (None, "Excluded because the Swift wrapper does not yet bind lux_player_poll_timed_metadata."),
     "SetAdTimeMapping": (None, "Excluded because the C ABI has no ad time mapping entry point; a native DAI provider sets it in C++."),
     "Statistics": (None, "Excluded because the C ABI has no statistics entry point."),
     "settings": ("LuxPlayer.setting/setSetting/setAppSetting/resetUserSetting", "Bound through the C ABI settings getters, setters and user reset."),
