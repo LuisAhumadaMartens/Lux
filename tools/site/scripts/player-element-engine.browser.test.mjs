@@ -1888,6 +1888,7 @@ function tapDrawnFrames() {
     }
   };
   globalThis.decoderTrace = [];
+  globalThis.decoderOutputs = 0;
   const trace = (entry) => {
     if (globalThis.decoderTrace.length < 40) {
       globalThis.decoderTrace.push({ at: Math.round(performance.now()), ...entry });
@@ -1907,6 +1908,7 @@ function tapDrawnFrames() {
         super({
           output: (frame) => {
             this.#outputs += 1;
+            globalThis.decoderOutputs += 1;
             if (this.#outputs <= 3) {
               trace({ output: this.#outputs, timestamp: frame.timestamp });
             }
@@ -1949,7 +1951,9 @@ function trackOpenFrames() {
     return open;
   };
   globalThis.openFramesMaximum = 0;
+  globalThis.animationFrames = 0;
   const sample = () => {
+    globalThis.animationFrames += 1;
     globalThis.openFramesMaximum = Math.max(globalThis.openFramesMaximum, globalThis.openFrames());
     requestAnimationFrame(sample);
   };
@@ -1980,6 +1984,9 @@ const webCodecsDiagnostics = (page) => page.evaluate(() => {
     ended: player.ended,
     error: player.error?.message ?? null,
     errors,
+    playButton: globalThis.fixture.element.shadowRoot.querySelector("[data-control=play_pause]")?.disabled ?? null,
+    decoderOutputs: globalThis.decoderOutputs,
+    animationFrames: globalThis.animationFrames ?? null,
     decoderTrace: globalThis.decoderTrace,
   };
 });
@@ -2149,6 +2156,12 @@ test("a play() that the media element refuses rejects with NotAllowedError on th
   }
 });
 
+const waitForPlayButton = (page) => page.waitForFunction(
+  () => globalThis.fixture.element.shadowRoot.querySelector("[data-control=play_pause]")?.disabled === false,
+  undefined,
+  { timeout: 20000 },
+);
+
 const untilInPage = `(predicate, label, timeout = 20000) => new Promise((resolve, reject) => {
   const started = performance.now();
   const poll = () => {
@@ -2164,6 +2177,7 @@ test("a stamped clip played on the WebCodecs path through two seeks leaves a log
 }, async () => {
   const { context, page, failures } = await openWebCodecs("/stamped.mp4", { evidence: true });
   try {
+    await waitForPlayButton(page);
     const run = await page.evaluate(async (untilSource) => {
       const until = (0, eval)(untilSource);
       const { element, player } = globalThis.fixture;
@@ -2207,7 +2221,7 @@ test("a stamped clip played on the WebCodecs path through two seeks leaves a log
     const records = run.lines.slice(1).map((line) => JSON.parse(line));
     assert.deepEqual(records.filter(({ kind }) => kind === "seek").map(({ ticket }) => ticket), [2, 3]);
     const frames = records.filter(({ kind, stream }) => kind === "video_presented" && stream === 3);
-    assert.ok(frames.length > 30, JSON.stringify(frames.length));
+    assert.ok(frames.length > 30, JSON.stringify(frames.map(({ ticket, frame }) => [ticket, frame])));
     assert.ok(frames.at(-1).frame >= 45);
     let skipped = 0;
     for (const [index, record] of frames.entries()) {
@@ -2230,6 +2244,7 @@ test("a lost and restored WebGL context resumes drawing on the WebCodecs path wi
 }, async () => {
   const { context, page, failures } = await openWebCodecs("/stamped.mp4");
   try {
+    await waitForPlayButton(page);
     const result = await page.evaluate(async (untilSource) => {
       const until = (0, eval)(untilSource);
       const { element, player } = globalThis.fixture;
