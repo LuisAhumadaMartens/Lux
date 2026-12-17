@@ -34,3 +34,6 @@ The content time reported while the break plays. Content time stays there until 
 
 \var umbra::player::AdBreakInfo::content_resume
 The content time at which content continues after the break. It equals `content_start` for a stitched break.
+
+\fn bool umbra::player::AdBreakInfo::operator==(const AdBreakInfo&, const AdBreakInfo&)
+Compares every member.
