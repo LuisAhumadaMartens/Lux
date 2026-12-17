@@ -791,7 +791,8 @@ Distance in seconds from the live position to the live edge. `NaN` when the pres
 ## `LuxPlayer.contentTime`
 
 Position in seconds on the content timeline, without inserted ad time. Equal to `currentTime` without stitched ad
-breaks; inside a break it is the content position where the break starts.
+breaks and on live streams, also inside a break. On on-demand streams, inside a break it is the content position where
+the break starts.
 
 ## `LuxPlayer.adBreaks`
 
