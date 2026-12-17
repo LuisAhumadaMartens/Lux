@@ -477,6 +477,15 @@ class FirstFrameAfterSeekTest(unittest.TestCase):
         outcome = self.check(lines, video={"frames": 300})
         self.assertEqual(outcome.status, evidence.PASSED)
 
+    def test_a_frame_past_the_target_before_seeked_does_not_hide_it(self):
+        lines = self.browser_seek(
+            presented(2005, 2, 151, counted=11),
+            presented(2010, 2, 150, counted=12), event(2020, "seeked", 5_000_000),
+            presented(2030, 2, 151, counted=13),
+            presented(2040, 2, 152, counted=14))
+        outcome = self.check(lines, video={"frames": 300})
+        self.assertEqual(outcome.status, evidence.PASSED)
+
     def test_an_old_frame_before_seeked_does_not_excuse_a_late_frame(self):
         lines = self.browser_seek(
             presented(2010, 2, 41, counted=11), event(2020, "seeked", 5_000_000),

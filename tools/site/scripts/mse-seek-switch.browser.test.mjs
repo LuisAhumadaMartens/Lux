@@ -91,9 +91,15 @@ for (const browserType of browserTypes) {
         const { player, video, recorder, errors, seeked, postSeekLines } = globalThis.fixture;
         postSeekLines.push(...recorder.lines());
         if (errors.length > 0 || player.error || video.error) return true;
-        const frames = postSeekLines.map((line) => JSON.parse(line)).filter((record) =>
-          record.kind === "video_presented");
-        return seeked.length > 0 && frames.length >= 3 && frames.at(-1).pts_us >= (time + 0.4) * 1e6;
+        const records = postSeekLines.map((line) => JSON.parse(line));
+        const seek = records.find((record) => record.kind === "seek");
+        const seekedEvent = seek && records.find((record) =>
+          record.kind === "media_event" && record.event === "seeked" && record.t >= seek.t);
+        if (seeked.length === 0 || !seekedEvent) return false;
+        const frames = records.filter((record) =>
+          record.kind === "video_presented" && record.ticket === seek.ticket && record.t >= seekedEvent.t &&
+          record.frame !== undefined);
+        return frames.length >= 3 && frames.at(-1).pts_us >= (time + 0.4) * 1e6;
       }, target, { timeout: 10000 });
       const result = await page.evaluate(() => {
         const { player, video, recorder, errors, seeked, postSeekLines } = globalThis.fixture;
