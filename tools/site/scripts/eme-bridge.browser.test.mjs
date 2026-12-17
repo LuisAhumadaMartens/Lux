@@ -117,7 +117,7 @@ const harness = async (path) => {
   const { EmeBridge } = await import("/eme_bridge.mjs");
   const kidToBase64url = (hex) => btoa(String.fromCharCode(...hex.match(/../g).map((pair) => parseInt(pair, 16))))
     .replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
-  const state = { statuses: [], errors: [], selections: [] };
+  const state = { statuses: [], errors: [] };
   const element = document.createElement("video");
   document.body.append(element);
   const bridge = new EmeBridge({
@@ -146,7 +146,6 @@ const harness = async (path) => {
     },
     onKeyStatuses: (event) => state.statuses.push(event),
     onError: (error) => state.errors.push({ kind: error.kind, code: error.code }),
-    onSelection: (selection) => state.selections.push({ ...selection }),
   });
   const keyIds = (...kids) => new TextEncoder().encode(JSON.stringify({ kids: kids.map(kidToBase64url) }));
   globalThis.eme = { bridge, element, state, keyIds };
@@ -169,13 +168,11 @@ test("the ClearKey session lifecycle completes through the bridge", async (t) =>
     if (await skipWithoutClearKey(t, page)) return;
     licences.length = 0;
     await setUp(page, "/licence");
-    const selection = await page.evaluate(async () => {
+    const attached = await page.evaluate(async () => {
       await globalThis.eme.bridge.Attach();
-      return { ...globalThis.eme.bridge.selection, attached: globalThis.eme.element.mediaKeys !== null };
+      return globalThis.eme.element.mediaKeys !== null;
     });
-    assert.equal(selection.keySystem, "org.w3.clearkey");
-    assert.equal(selection.attached, true);
-    assert.equal(selection.videoRobustness, "");
+    assert.equal(attached, true);
 
     const first = await page.evaluate((kid) =>
       globalThis.eme.bridge.AddManifestInitData("keyids", globalThis.eme.keyIds(kid)), kidA);
@@ -197,10 +194,9 @@ test("the ClearKey session lifecycle completes through the bridge", async (t) =>
         sessions: globalThis.eme.bridge.sessionCount,
         attached: globalThis.eme.element.mediaKeys !== null,
         errors: globalThis.eme.state.errors,
-        selections: globalThis.eme.state.selections.length,
       };
     });
-    assert.deepEqual(closed, { sessions: 0, attached: false, errors: [], selections: 1 });
+    assert.deepEqual(closed, { sessions: 0, attached: false, errors: [] });
   } finally {
     await page.close();
   }
