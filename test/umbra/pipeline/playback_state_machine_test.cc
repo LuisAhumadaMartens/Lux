@@ -1097,6 +1097,58 @@ TEST_F(MachineTest, EncryptedSamplesAreDecryptedBeforeTheyReachThePort) {
   EXPECT_FALSE(machine_->GetError().has_value());
 }
 
+TEST_F(MachineTest, KeyGateHoldsEncryptedSamplesUntilTheKeyArrives) {
+  Create();
+  Load();
+  source_->Hold();
+  Open();
+  bool has_key = false;
+  Do([this, &has_key] {
+    machine_->SetSampleDecryptor([](penumbra::EncodedSample& sample) {
+      sample.encryption.reset();
+      return absl::OkStatus();
+    });
+    machine_->SetSampleKeyGate(
+        [&has_key](const penumbra::EncodedSample& sample) {
+          return has_key || !sample.encryption.has_value();
+        });
+    std::vector<penumbra::EncodedSample> samples;
+    samples.push_back(EncryptedVideoSample(0, 1));
+    samples.push_back(EncryptedVideoSample(100, 2));
+    source_->sink->OnSamples(source_->seek_ticket, kVideoTrack,
+                             std::move(samples));
+  });
+  Grant(kVideoTrack, 3);
+  EXPECT_TRUE(Fake()->Samples().empty());
+  EXPECT_FALSE(machine_->GetError().has_value());
+  Do([this, &has_key] {
+    has_key = true;
+    machine_->OnDecryptionKeysChanged();
+  });
+  ASSERT_EQ(Fake()->Samples().size(), 2);
+  EXPECT_FALSE(Fake()->Samples()[0].encryption.has_value());
+  EXPECT_EQ(Fake()->Samples()[1].pts.value, 100);
+  EXPECT_FALSE(machine_->GetError().has_value());
+}
+
+TEST_F(MachineTest, LicenceFailuresAreFatal) {
+  Create();
+  Load();
+  Open();
+  Do([this] {
+    machine_->FailDecryption({base::ErrorCode::kDrmLicenseDenied,
+                              base::ErrorCategory::kDrm,
+                              base::ErrorSeverity::kFatal,
+                              false,
+                              {{"reason", "denied"}},
+                              nullptr});
+  });
+  ASSERT_TRUE(machine_->GetError().has_value());
+  EXPECT_EQ(machine_->GetError()->detail.code,
+            base::ErrorCode::kDrmLicenseDenied);
+  EXPECT_EQ(machine_->GetState(), S::kError);
+}
+
 TEST_F(MachineTest, WithoutADecryptorThePortSeesTheEncryptedSample) {
   Create();
   Load();
