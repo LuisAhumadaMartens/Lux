@@ -358,6 +358,22 @@ TEST_F(RtspClientTest, FailsADigestChallengeWhenThePortCannotHash) {
   EXPECT_EQ(actions_.back().status, 401);
 }
 
+TEST_F(RtspClientTest, SendsNothingWhenADigestHashFailsAfterTheProbe) {
+  RtspClientConfig config = Config(RtspTransportMode::kTcp);
+  config.credentials = RtspCredentials("u", "p");
+  const auto hasher = std::make_shared<FakeDigestHasher>();
+  hasher->FailAfter(1);
+  config.digest_hasher = hasher;
+  RtspClient client(config);
+  client.Start(0);
+  Run(client);
+  const std::size_t requests = sent_.size();
+  Reply(client, 401, "WWW-Authenticate: Digest realm=\"r\", nonce=\"n\"\r\n");
+  EXPECT_EQ(client.State(), RtspClientState::kFailed);
+  EXPECT_EQ(sent_.size(), requests);
+  EXPECT_EQ(actions_.back().error, RtspErrorKind::kUnauthorized);
+}
+
 TEST_F(RtspClientTest, FailsADigestChallengeWithoutADigestHasher) {
   RtspClientConfig config = Config(RtspTransportMode::kTcp);
   config.credentials = RtspCredentials("u", "p");

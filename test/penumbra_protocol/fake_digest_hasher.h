@@ -24,6 +24,12 @@ class FakeDigestHasher final : public DigestHasher {
     if (!can_hash_) {
       return std::nullopt;
     }
+    if (hashes_before_failure_ == 0) {
+      return std::nullopt;
+    }
+    if (hashes_before_failure_ > 0) {
+      --hashes_before_failure_;
+    }
     const std::size_t size = function == DigestHashFunction::kMd5 ? 16 : 32;
     std::uint32_t state = 2166136261U ^ static_cast<std::uint32_t>(size);
     for (const std::uint8_t byte : data) {
@@ -36,6 +42,8 @@ class FakeDigestHasher final : public DigestHasher {
     }
     return bytes;
   }
+
+  void FailAfter(int hashes) { hashes_before_failure_ = hashes; }
 
   [[nodiscard]] std::string Hex(DigestHashFunction function,
                                 std::string_view text) {
@@ -53,6 +61,7 @@ class FakeDigestHasher final : public DigestHasher {
 
  private:
   bool can_hash_;
+  int hashes_before_failure_ = -1;
 };
 
 }

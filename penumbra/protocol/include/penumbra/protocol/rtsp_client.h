@@ -136,7 +136,7 @@ class RtspClient {
 
   void SendRequest(std::string method, std::string uri, RtspHeaders headers,
                    int64_t now_us);
-  void Transmit(PendingRequest& request, int64_t now_us);
+  bool Transmit(PendingRequest& request, int64_t now_us);
   void HandleResponse(const RtspResponse& response, int64_t now_us);
   void HandleServerRequest(const RtspServerRequest& request, int64_t now_us);
   void HandleUnauthorized(const RtspResponse& response, int64_t now_us);
