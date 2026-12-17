@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { browserVersion, maxEvidenceText, plainValue, pngFromBase64, writeJsonEvidence, writePngEvidence } from "./browser-evidence.mjs";
+import { browserVersion, maxEvidenceText, plainValue, pngFromBase64, trustedText, writeJsonEvidence, writePngEvidence } from "./browser-evidence.mjs";
 
 const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
 
@@ -30,6 +30,11 @@ test("page state is reduced to bounded plain JSON values", () => {
   assert.equal(plainValue("x".repeat(5000)).length, 2000);
   assert.equal(plainValue(Array.from({ length: 900 }, (_, index) => index)).length, 500);
   assert.equal(plainValue(deep).a.b.c.d.e.f, null);
+});
+
+test("page text keeps only printable ASCII and everything else becomes a question mark", () => {
+  assert.equal(trustedText("a\tb\nc <é\u0000>\u{1f600}"), "a\tb\nc <??>?");
+  assert.deepEqual(plainValue({ "k\u00e9y": "v\u00e9" }), { "k?y": "v?" });
 });
 
 test("page strings can use a larger limit than the default", () => {

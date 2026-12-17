@@ -158,6 +158,22 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
+      - name: Check the XCFramework release archive tooling
+        run: python3 -m unittest discover -s tools/apple -p 'test_package_xcframework.py'
+
+      - name: Package the XCFramework as a release dry run
+        run: python3 tools/apple/package_xcframework.py build/apple/Lux.xcframework build/apple/package
+
+      - name: Upload the XCFramework release dry run
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: xcframework-package
+          path: |
+            build/apple/package/Lux.xcframework.zip
+            build/apple/package/Lux.xcframework.zip.sha256
+          retention-days: 7
+          if-no-files-found: error
+
       - name: Package the simulator consumer
         run: tar -cf build/apple/consumer.tar -C build/apple/swiftpm-consumer Package.swift Sources Tests Frameworks
 

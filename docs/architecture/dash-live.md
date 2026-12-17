@@ -131,9 +131,9 @@ applies this splice rule:
   and switches at the next segment boundary, as it does for an ordinary switch.
   The samples already queued belong to the old rendition and the rest of the
   segment follows them, so no sample is dropped or repeated, the join with the
-  new rendition is at a segment start, which is a key frame in an aligned
-  switching set, and the audio queue is not touched, so audio and video stay in
-  step.
+  new rendition is at a segment start, which is a key frame when the segments
+  are independently decodable, and the audio queue is not touched, so audio and
+  video stay in step.
 
 A cancel in the middle of a segment is not possible without decode-only
 samples. The new rendition begins its segment at a key frame before the samples

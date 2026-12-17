@@ -31,6 +31,7 @@ ignore:
   - "vcpkg*"
   - "build*"
   - "**/generated"
+  - "**/test_support"
   - "**/*_test.*"
   - "**/*_benchmark.*"
   - "**/*_fuzzer.*"

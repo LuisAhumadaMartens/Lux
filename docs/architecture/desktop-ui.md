@@ -227,9 +227,9 @@ right phase for a player that was already loading or playing when the window was
 - Every control is operable from the keyboard through the shared map.
 - High contrast and reduced motion are token contexts. SDL3 exposes only the system theme, so the port reads no
   contrast or motion preference yet: the app sets the context.
-- `BuildAccessibilityTree` turns the ViewModel and the layout into a platform-neutral accessibility tree, the first
-  part of #375. No platform bridge consumes it yet, so desktop still has no screen-reader support and the desktop
-  compatibility matrix must keep saying so.
+- `BuildAccessibilityTree` turns the ViewModel and the layout into a platform-neutral accessibility tree, and
+  `DiffAccessibilityTrees` turns two trees into the update a platform bridge posts (#375). No platform bridge consumes
+  them yet, so desktop still has no screen-reader support and the desktop compatibility matrix must keep saying so.
 
 ### Accessibility tree
 
@@ -259,6 +259,22 @@ tree on every snapshot and compare it with the last one.
   value becomes `SeekToFraction` or `SetVolume`, clamped to the slider's range. A disabled control and an unknown
   identifier give no intent.
 
+### Accessibility updates
+
+`accessibility_update.h` compares the tree a bridge last published with the next one, so every bridge posts the same
+events for the same change. `DiffAccessibilityTrees` takes no previous tree for the first build.
+
+- A node in the next tree only is added, and a node in the previous tree only is removed. A node whose role changed is
+  both removed and added, because platform accessibility objects keep their role for their whole life. Added and
+  changed nodes are listed in tree order, removed nodes in the previous tree's order.
+- A node in both trees is changed when its name, description, value (text, range or current value), state, bounds,
+  children or supported actions differ. Each change carries one flag per kind, so a bridge can post a value change
+  for the seek bar without a name change. The `focused` flag on a node is left out, because focus is reported once
+  for the tree.
+- Focus has changed when the focused node differs, when focus is lost, or when the focused node was added.
+- Announcements are posted once, in sequence order: only those newer than the newest in the previous tree are in the
+  update, and `announced_through` is the sequence to pass to the next `BuildAccessibilityTree`.
+
 ## Strings and pseudo-locales
 
 `StringCatalogue` uses the generated table from the shared [UI string catalogue](../reference/ui-strings.md) (#335).
@@ -272,7 +288,7 @@ to right. Non-desktop outputs are catalogue data only; their runtime formatting 
 
 | Target | Covers |
 |--------|--------|
-| `desktop_ui_unit_test` | The accessibility tree (roles, names, values, stable identifiers, hidden chrome, the menu, the error panel, announcements and the action mapping), shaping (kerning, tabular digits, right-to-left order), the glyph atlas, icons, strings, easing and fades, layout invariants (minimum targets, no overlap, the clock and volume dropping, no mirroring, token density), the settings menu (track and quality lists, panel placement, scrolling, mirroring, pointer picks, dismissal, hover and wheel), the draw list's determinism and the extrapolated playhead at 144 Hz. No GPU |
+| `desktop_ui_unit_test` | The accessibility tree (roles, names, values, stable identifiers, hidden chrome, the menu, the error panel, announcements and the action mapping), the updates between two trees (added, removed and changed nodes, focus and announcements posted once), shaping (kerning, tabular digits, right-to-left order), the glyph atlas, icons, strings, easing and fades, layout invariants (minimum targets, no overlap, the clock and volume dropping, no mirroring, token density), the settings menu (track and quality lists, panel placement, scrolling, mirroring, pointer picks, dismissal, hover and wheel), the draw list's determinism and the extrapolated playhead at 144 Hz. No GPU |
 | `desktop_ui_golden_test` (label `golden`) | Golden screenshots through the real SDL_GPU path (Metal on macOS, lavapipe on Linux CI) for playing with controls, paused, buffering, error, controls hidden, the focus ring, high contrast, both pseudo-locales and the settings menu at its top level, scrolled in a submenu and mirrored; a token override; reduced motion; HiDPI; resource leak counters; and injected SDL keyboard and mouse events that drive play, pause, seek and volume |
 | `desktop_ui_literal_lint`, `desktop_ui_literal_lint.unit` | The literal-value lint and its tests |
 

@@ -35,6 +35,10 @@ SF:{root}/penumbra/desktop/stub_test.cc
 DA:1,5
 end_of_record
 TN:
+SF:{root}/umbra/base/test_support/fake_tick_clock.cc
+DA:1,5
+end_of_record
+TN:
 SF:{root}/antumbra/desktop_ui/compose.cc
 DA:4,0
 DA:5,2
@@ -59,7 +63,8 @@ class FilterLcovTest(unittest.TestCase):
 
     def test_drops_tests_third_party_generated_and_build_output(self):
         text = self.filtered()
-        for excluded in ("player_test", "/usr/", "build/", "generated", "stub_test"):
+        for excluded in ("player_test", "/usr/", "build/", "generated", "stub_test",
+                         "test_support"):
             self.assertNotIn(excluded, text)
 
     def test_every_kept_record_is_terminated(self):

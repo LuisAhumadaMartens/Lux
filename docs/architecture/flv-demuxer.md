@@ -84,7 +84,7 @@ fallback policy retry it with libavformat. Damaged data fails with `DataLoss`.
 
 | Source | Seek map |
 |--------|----------|
-| Not seekable (live, RTMP) | Not seekable, duration unknown. |
+| Not seekable (live, RTMP) | Not seekable. The duration is the `onMetaData` duration when it is above zero, and unknown otherwise, as for a live RTMP stream that sends 0. |
 | Seekable, `onMetaData` has `keyframes` | The index (`times` and `filepositions`) gives the seek points. An index with unequal arrays, decreasing times or positions, or positions inside the header is discarded. |
 | Seekable, no index | Key frames (or audio frames at least a second apart in an audio-only file) become seek points as the demuxer reads them, and the seek map is refreshed every eight points and at the end of the input. A seek to a time past the scanned part lands on the last known point and plays forward. |
 
@@ -109,4 +109,5 @@ None. The demuxer has no tunable limits: tag size, script nesting depth and inde
 | `flv_demuxer_test` | The conformance sample `h264_aac.flv` (counts, timestamps, key frames, durations, one-byte to whole-file chunks), composition time, key frame gating, 32-bit wrap, timeline reset, live and seekable sources, the key frame index, tail probing, lazy seek points, audio-only seeking, configuration changes, Enhanced RTMP HEVC, AV1, VP9 and AAC, MPEG audio, unsupported codecs, encryption, truncation and damaged input, `Reset`. |
 | `flv_parsers_test` | The `onMetaData` parser (values, bounds, malformed and hostile input), the MPEG audio header parser and the VP9 key frame size reader. |
 | `progressive_demuxer_registry_test` | The registry returns the FLV demuxer. |
+| `umbra_pipeline_unittests` | `ProgressiveSource` plays the conformance sample to the end, from a seekable file and from a source that cannot seek, as the RTMP provider delivers it, and every sample reaches the port. |
 | `flv_demuxer_fuzzer` | The demuxer read loop with seeks, the script parser, the MPEG audio header and the VP9 size reader, seeded from the conformance sample plus synthetic files. |
