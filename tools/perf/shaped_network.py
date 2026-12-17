@@ -48,10 +48,10 @@ def make_handler(directory, pacer, pause):
     class Handler(http.server.BaseHTTPRequestHandler):
         def target(self):
             name = self.path.split("?", 1)[0].lstrip("/")
-            path = (root / name).resolve()
-            if path.parent != root or not path.is_file():
-                return None
-            return path
+            served = {
+                entry.name: entry for entry in root.iterdir() if entry.is_file()
+            }
+            return served.get(name)
 
         def reply(self, code, headers, body=b""):
             self.send_response(code)

@@ -895,6 +895,10 @@ test(`${browserName} dismisses settings menus when tabbing to another control`, 
       await expectFocused(menu.getByRole("menuitem").first());
     };
 
+    await settings.click();
+    await menu.getByRole("menuitem", { name: "Quality" }).waitFor();
+    await page.keyboard.press("Escape");
+    await menu.waitFor({ state: "detached" });
     const next = await nativeDestination("Tab");
     const previous = await nativeDestination("Shift+Tab");
     await openSettings();

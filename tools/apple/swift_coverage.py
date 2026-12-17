@@ -123,7 +123,7 @@ def declarations(header):
     return set(re.findall(
         r"\b(?:void|bool|char|short|int|long|float|double|size_t|"
         r"u?int(?:8|16|32|64)_t|std::\w+(?:<[^;{}]+>)?|[A-Z]\w+)"
-        r"(?:(?:\s*[*&]\s*)+|\s+)(\w+)\s*\(", content))
+        r"(?:\s*[*&][\s*&]*|\s+)(\w+)\s*\(", content))
 
 
 def report():

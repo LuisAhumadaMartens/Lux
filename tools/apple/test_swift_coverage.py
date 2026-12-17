@@ -1,3 +1,4 @@
+import time
 import unittest
 from unittest import mock
 
@@ -39,6 +40,13 @@ class SwiftCoverageTest(unittest.TestCase):
             self.assertEqual(swift_coverage.declarations(header),
                              {"source", "tracks", "item", "widgets",
                               "data", "slots", "movable"})
+
+    def test_declarations_scan_long_qualifier_runs_in_linear_time(self):
+        header = mock.Mock()
+        header.read_text.return_value = "int" + " *" * 50000 + " ;"
+        started = time.monotonic()
+        self.assertEqual(swift_coverage.declarations(header), set())
+        self.assertLess(time.monotonic() - started, 5.0)
 
     def test_report_rejects_stale_player_classifications(self):
         declarations = swift_coverage.declarations(swift_coverage.PLAYER_HEADER)
