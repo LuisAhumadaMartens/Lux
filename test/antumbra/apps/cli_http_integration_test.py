@@ -32,17 +32,19 @@ class RangeHandler(http.server.SimpleHTTPRequestHandler):
     def do_GET(self):
         self.server.requests += 1
         self.server.request_paths.append(self.path)
-        filename = pathlib.Path(self.path.lstrip("/"))
-        if filename.name != self.path.lstrip("/"):
-            self.send_error(404)
-            return
+        name = self.path.lstrip("/")
         is_plain_manifest = (
             self.path == "/manifest" and hasattr(self.server, "manifest_fixture")
         )
         if is_plain_manifest:
-            filename = pathlib.Path(self.server.manifest_fixture)
-        media = pathlib.Path(self.directory) / filename
-        if not media.is_file():
+            name = self.server.manifest_fixture
+        served = {
+            entry.name: entry
+            for entry in pathlib.Path(self.directory).iterdir()
+            if entry.is_file()
+        }
+        media = served.get(name)
+        if media is None:
             self.send_error(404)
             return
         content = media.read_bytes()
@@ -170,6 +172,7 @@ def https_test(executable, fixtures, conformance_media=None):
         server.requests = 0
         server.request_paths = []
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.minimum_version = ssl.TLSVersion.TLSv1_2
         context.load_cert_chain(certificate, key)
         server.socket = context.wrap_socket(server.socket, server_side=True)
         server_thread = threading.Thread(target=server.serve_forever)
