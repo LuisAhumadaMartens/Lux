@@ -21,6 +21,19 @@ in an `iframe` also needs the `encrypted-media` permission from the embedding pa
 `Attach()` fails with an `insecure_context` error outside a secure context, and with a `permissions_policy` error when
 the permissions policy blocks `encrypted-media` or the browser rejects the request with a `SecurityError`.
 
+## Browser tests
+
+`tools/site/scripts/eme-bridge.browser.test.mjs` runs the bridge in Chromium, Firefox and WebKit with the browser's own
+ClearKey key system and a local licence server. It covers the session lifecycle from `Attach()` to `Close()`, a second
+key set opening its own session while a repeated key set reuses the first, and a refused licence request reported as a
+5006 `licence_request` error. In Chromium it also checks that a cross-origin `iframe` without `encrypted-media` fails
+with a 5002 `permissions_policy` error; Firefox and WebKit do not enforce that policy. A WebKit build without a ClearKey
+key system skips the ClearKey cases and says so. CI runs the test in the web job when WebAssembly conformance runs:
+
+```sh
+LUX_BROWSER=chromium node --test tools/site/scripts/eme-bridge.browser.test.mjs
+```
+
 ## Key systems
 
 `Attach()` tries each key system in the given order with `requestMediaKeySystemAccess` and keeps the first one that the

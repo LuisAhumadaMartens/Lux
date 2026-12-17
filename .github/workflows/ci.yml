@@ -425,6 +425,17 @@ jobs:
             echo "::endgroup::"
           done
           exit "$status"
+      - name: Test the EME bridge with ClearKey in Chromium, Firefox and WebKit
+        if: env.WASM_CONFORMANCE == 'true'
+        working-directory: src/tools/site
+        run: |
+          status=0
+          for browser in chromium firefox webkit; do
+            echo "::group::EME bridge in $browser"
+            LUX_BROWSER="$browser" node --test scripts/eme-bridge.browser.test.mjs || status=1
+            echo "::endgroup::"
+          done
+          exit "$status"
       - name: Test MSE playback and DASH seeks in Chromium and WebKit
         if: env.WASM_CONFORMANCE == 'true'
         working-directory: src/tools/site
