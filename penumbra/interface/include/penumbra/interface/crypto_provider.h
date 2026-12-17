@@ -13,6 +13,11 @@ struct CryptoResult {
   bool ok = false;
 };
 
+enum class HashAlgorithm {
+  kMd5,
+  kSha256,
+};
+
 class Aes128CbcDecryptor {
  public:
   virtual ~Aes128CbcDecryptor() = default;
@@ -40,6 +45,12 @@ class CryptoProvider {
       std::span<const std::uint8_t> key) {
     static_cast<void>(key);
     return nullptr;
+  }
+  virtual CryptoResult ComputeHash(HashAlgorithm algorithm,
+                                   std::span<const std::uint8_t> data) {
+    static_cast<void>(algorithm);
+    static_cast<void>(data);
+    return {};
   }
 };
 

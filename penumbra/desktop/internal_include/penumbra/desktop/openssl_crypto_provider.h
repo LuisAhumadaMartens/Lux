@@ -12,6 +12,8 @@ class OpenSslCryptoProvider final : public CryptoProvider {
       std::span<const std::uint8_t> iv) override;
   std::unique_ptr<Aes128Cipher> CreateAes128Cipher(
       std::span<const std::uint8_t> key) override;
+  CryptoResult ComputeHash(HashAlgorithm algorithm,
+                           std::span<const std::uint8_t> data) override;
 };
 
 }

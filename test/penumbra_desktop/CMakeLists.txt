@@ -193,6 +193,14 @@ gtest_discover_tests(penumbra_desktop_rtmp_test
   DISCOVERY_TIMEOUT 60
   PROPERTIES TIMEOUT 300)
 
+add_executable(penumbra_desktop_rtsp_digest_test
+  rtsp_digest_auth_test.cc)
+target_link_libraries(penumbra_desktop_rtsp_digest_test PRIVATE
+  penumbra::desktop_crypto penumbra::protocol GTest::gtest_main)
+lux_target_options(penumbra_desktop_rtsp_digest_test)
+gtest_discover_tests(penumbra_desktop_rtsp_digest_test
+  TEST_PREFIX "penumbra_desktop_rtsp_digest_test.")
+
 add_executable(penumbra_desktop_rtsp_test
   rtsp_elementary_stream_provider_test.cc)
 target_link_libraries(penumbra_desktop_rtsp_test PRIVATE

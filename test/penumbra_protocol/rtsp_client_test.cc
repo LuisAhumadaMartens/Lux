@@ -3,13 +3,14 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
 
+#include "fake_digest_hasher.h"
 #include "gtest/gtest.h"
-#include "penumbra/protocol/digest_hash.h"
 #include "penumbra/protocol/rtp_depacketiser.h"
 #include "penumbra/protocol/rtsp_auth.h"
 #include "penumbra/protocol/rtsp_message.h"
@@ -43,8 +44,9 @@ std::string Response(int status, uint32_t cseq, const std::string& headers = "",
 
 class RtspClientTest : public testing::Test {
  protected:
-  static RtspClientConfig Config(RtspTransportMode mode) {
+  [[nodiscard]] RtspClientConfig Config(RtspTransportMode mode) const {
     RtspClientConfig config;
+    config.digest_hasher = hasher_;
     config.url = std::string(kUrl);
     config.transport = mode;
     config.client_port_base = 40000;
@@ -52,6 +54,9 @@ class RtspClientTest : public testing::Test {
     config.udp_fallback_timeout_us = 3000000;
     return config;
   }
+
+  std::shared_ptr<FakeDigestHasher> hasher_ =
+      std::make_shared<FakeDigestHasher>();
 
   void Run(RtspClient& client) {
     for (RtspAction& action : client.TakeActions()) {
@@ -283,9 +288,12 @@ TEST_F(RtspClientTest, AnswersWithDigestAuthentication) {
   ASSERT_EQ(Method(), "OPTIONS");
   EXPECT_NE(sent_.back().find("Authorization: Digest username=\"admin\""),
             std::string::npos);
-  const std::string ha1 = Md5Hex("admin:cam:secret");
-  const std::string ha2 = Md5Hex(std::string("OPTIONS:") + std::string(kUrl));
-  const std::string expected = Md5Hex(ha1 + ":abc:00000001:cnonce:auth:" + ha2);
+  const auto md5 = [this](const std::string& text) {
+    return hasher_->Hex(DigestHashFunction::kMd5, text);
+  };
+  const std::string ha1 = md5("admin:cam:secret");
+  const std::string ha2 = md5(std::string("OPTIONS:") + std::string(kUrl));
+  const std::string expected = md5(ha1 + ":abc:00000001:cnonce:auth:" + ha2);
   EXPECT_NE(sent_.back().find("response=\"" + expected + "\""),
             std::string::npos);
   Reply(client, 200);
@@ -332,6 +340,62 @@ TEST_F(RtspClientTest, AcceptsAStaleNonceOnce) {
         "WWW-Authenticate: Digest realm=\"r\", nonce=\"two\", stale=true\r\n");
   EXPECT_EQ(client.State(), RtspClientState::kOptions);
   EXPECT_NE(sent_.back().find("nonce=\"two\""), std::string::npos);
+}
+
+TEST_F(RtspClientTest, FailsADigestChallengeWhenThePortCannotHash) {
+  RtspClientConfig config = Config(RtspTransportMode::kTcp);
+  config.credentials = RtspCredentials("u", "p");
+  config.digest_hasher = std::make_shared<FakeDigestHasher>(false);
+  RtspClient client(config);
+  client.Start(0);
+  Run(client);
+  const std::size_t requests = sent_.size();
+  Reply(client, 401, "WWW-Authenticate: Digest realm=\"r\", nonce=\"n\"\r\n");
+  EXPECT_EQ(client.State(), RtspClientState::kFailed);
+  EXPECT_EQ(sent_.size(), requests);
+  ASSERT_FALSE(actions_.empty());
+  EXPECT_EQ(actions_.back().error, RtspErrorKind::kUnauthorized);
+  EXPECT_EQ(actions_.back().status, 401);
+}
+
+TEST_F(RtspClientTest, SendsNothingWhenADigestHashFailsAfterTheProbe) {
+  RtspClientConfig config = Config(RtspTransportMode::kTcp);
+  config.credentials = RtspCredentials("u", "p");
+  const auto hasher = std::make_shared<FakeDigestHasher>();
+  hasher->FailAfter(1);
+  config.digest_hasher = hasher;
+  RtspClient client(config);
+  client.Start(0);
+  Run(client);
+  const std::size_t requests = sent_.size();
+  Reply(client, 401, "WWW-Authenticate: Digest realm=\"r\", nonce=\"n\"\r\n");
+  EXPECT_EQ(client.State(), RtspClientState::kFailed);
+  EXPECT_EQ(sent_.size(), requests);
+  EXPECT_EQ(actions_.back().error, RtspErrorKind::kUnauthorized);
+}
+
+TEST_F(RtspClientTest, FailsADigestChallengeWithoutADigestHasher) {
+  RtspClientConfig config = Config(RtspTransportMode::kTcp);
+  config.credentials = RtspCredentials("u", "p");
+  config.digest_hasher = nullptr;
+  RtspClient client(config);
+  client.Start(0);
+  Run(client);
+  Reply(client, 401, "WWW-Authenticate: Digest realm=\"r\", nonce=\"n\"\r\n");
+  EXPECT_EQ(client.State(), RtspClientState::kFailed);
+  EXPECT_EQ(actions_.back().error, RtspErrorKind::kUnauthorized);
+}
+
+TEST_F(RtspClientTest, BasicAuthenticationNeedsNoDigestHasher) {
+  RtspClientConfig config = Config(RtspTransportMode::kTcp);
+  config.credentials = RtspCredentials("u", "p");
+  config.digest_hasher = nullptr;
+  RtspClient client(config);
+  client.Start(0);
+  Run(client);
+  Reply(client, 401, "WWW-Authenticate: Basic realm=\"r\"\r\n");
+  EXPECT_EQ(client.State(), RtspClientState::kOptions);
+  EXPECT_NE(sent_.back().find("Authorization: Basic"), std::string::npos);
 }
 
 TEST_F(RtspClientTest, MapsDescribeErrors) {
