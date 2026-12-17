@@ -1723,7 +1723,7 @@ jobs:
           name: coverage-lcov
           path: ${{ runner.temp }}/coverage-lcov
       - name: Upload C++ coverage to Codecov
-        uses: codecov/codecov-action@2320916714171c258d01dbd81040d64d798c6f8e
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
           files: ${{ runner.temp }}/coverage-lcov/cpp.lcov
@@ -1732,7 +1732,7 @@ jobs:
           name: cpp
           fail_ci_if_error: false
       - name: Upload web coverage to Codecov
-        uses: codecov/codecov-action@2320916714171c258d01dbd81040d64d798c6f8e
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
           files: ${{ runner.temp }}/coverage-lcov/web.lcov
