@@ -830,6 +830,7 @@ class WorkflowQueuePolicyTest(unittest.TestCase):
     exempt_macos_jobs = frozenset({("ci.yml", "tokens_swift"),
                                   ("web-conformance.yml", "browsers")})
     label_aware_workflows = frozenset({"web-conformance.yml", "live-acceptance.yml"})
+    commit_queued_workflows = frozenset({"codeql.yml"})
 
     def triggered_workflows(self):
         for name in self.workflows:
@@ -865,13 +866,19 @@ class WorkflowQueuePolicyTest(unittest.TestCase):
                 if name in self.label_aware_workflows:
                     concurrency_group = concurrency_group.replace(
                         "(github.event.action != 'labeled' || github.event.label.name == 'full-ci') && ", "")
+                if name in self.commit_queued_workflows:
+                    concurrency_group = concurrency_group.replace(
+                        "format('main-{0}', github.sha)", "'main'")
                 self.assertIsNotNone(group.fullmatch(concurrency_group))
                 self.assertEqual(workflow["concurrency"]["cancel-in-progress"],
                                  "${{ github.event_name == 'pull_request' }}")
                 self.assertEqual(workflow["on"]["push"]["branches"], ["main"])
                 self.assertNotIn("pull_request_target", workflow["on"])
                 if "pull_request" in workflow["on"]:
-                    self.assertIn("labeled", workflow["on"]["pull_request"]["types"])
+                    if name in self.commit_queued_workflows:
+                        self.assertNotIn("labeled", workflow["on"]["pull_request"]["types"])
+                    else:
+                        self.assertIn("labeled", workflow["on"]["pull_request"]["types"])
                     self.assertNotIn("branches", workflow["on"]["pull_request"])
 
     def test_concurrency_groups_are_unique_per_workflow(self):
