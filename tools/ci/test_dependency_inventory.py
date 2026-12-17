@@ -10,6 +10,9 @@ from unittest import mock
 import dependency_inventory
 
 
+REPOSITORY_POLICY = pathlib.Path(__file__).parent / "dependency_tools.json"
+
+
 class DependencyInventoryTest(unittest.TestCase):
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory(dir=".")
@@ -30,11 +33,7 @@ class DependencyInventoryTest(unittest.TestCase):
 
     def test_inventory_exposes_unscanned_scope(self):
         inventory = dependency_inventory.make_inventory(self.workflows, self.emsdk, self.swift, None)
-        self.assertNotIn("vcpkg-closures", {gap["gap"] for gap in inventory["unscanned"]})
-        self.assertIn({"gap": "tool-advisories", "issue": None,
-                       "scope": "pinned tool advisory matching and complete tool provenance "
-                                "(no OSV mapping for TOOL_VERSION, emsdk)"}, inventory["unscanned"])
-        self.assertNotIn("action-advisories", {gap["gap"] for gap in inventory["unscanned"]})
+        self.assertEqual(inventory["unscanned"], [])
         self.assertEqual(inventory["actions"][0]["source"],
                          "https://github.com/example/action/tree/" + "a" * 40 + "/sub")
         self.assertEqual(inventory["tools"][0]["version"], "1.2.3")
@@ -47,15 +46,17 @@ class DependencyInventoryTest(unittest.TestCase):
                        "scope": "Swift external dependencies and advisory matching"}, inventory["unscanned"])
 
     def test_known_gaps_carry_their_issue(self):
-        known = {"tool-advisories": 13}
+        self.with_swift_dependency()
+        known = {"swift-dependencies": 13}
         inventory = dependency_inventory.make_inventory(self.workflows, self.emsdk, self.swift, None,
                                                         known_gaps=known)
         self.assertEqual({gap["gap"]: gap["issue"] for gap in inventory["unscanned"]}, known)
 
     def test_a_known_gap_that_is_no_longer_reported_is_rejected(self):
-        with self.assertRaisesRegex(ValueError, r"swift-dependencies \(#7\)"):
-            dependency_inventory.make_inventory(self.workflows, self.emsdk, self.swift, None,
-                                                known_gaps={"swift-dependencies": 7})
+        for gap in ("swift-dependencies", "tool-advisories"):
+            with self.subTest(gap=gap), self.assertRaisesRegex(ValueError, gap + r" \(#7\)"):
+                dependency_inventory.make_inventory(self.workflows, self.emsdk, self.swift, None,
+                                                    known_gaps={gap: 7})
 
     def test_known_gaps_file_is_validated(self):
         path = self.root / "gaps.json"
@@ -70,13 +71,27 @@ class DependencyInventoryTest(unittest.TestCase):
         path.write_text('[{"gap": "example-gap", "issue": 7}]', encoding="utf-8")
         self.assertEqual(dependency_inventory.load_known_gaps(path), {"example-gap": 7})
 
+    def fixture_policy(self, extra=()):
+        real = json.loads(REPOSITORY_POLICY.read_text(encoding="utf-8"))
+        kept = [entry for entry in real if entry["tool"] in ("doxygen", "nodejs", "emsdk")]
+        kept.append({"tool": "TOOL_VERSION", "advisories": {"none": "A fixture tool without advisories."},
+                     "provenance": {"none": "A fixture tool without a download."}})
+        path = self.root / "tools.json"
+        path.write_text(json.dumps(kept + list(extra)), encoding="utf-8")
+        return path
+
+    def with_swift_dependency(self):
+        self.swift.write_text('{"name": "consumer", "dependencies": [{"identity": "example"}]}',
+                              encoding="utf-8")
+
     def run_main(self, known):
         gaps = self.root / "gaps.json"
         gaps.write_text(json.dumps([{"gap": gap, "issue": issue} for gap, issue in known.items()]),
                         encoding="utf-8")
         argv = ["dependency_inventory.py"]
         for option, path in (("--workflows", self.workflows), ("--emsdk", self.emsdk), ("--swift", self.swift),
-                             ("--output", self.root / "inventory.json"), ("--known-gaps", gaps)):
+                             ("--output", self.root / "inventory.json"), ("--known-gaps", gaps),
+                             ("--tool-policy", self.fixture_policy())):
             argv += [option, str(path.resolve())]
         stdout, stderr = io.StringIO(), io.StringIO()
         with mock.patch.object(sys, "argv", argv), contextlib.chdir(pathlib.Path(__file__).parents[2]), \
@@ -85,23 +100,33 @@ class DependencyInventoryTest(unittest.TestCase):
         return status, stdout.getvalue(), stderr.getvalue()
 
     def test_tracked_gaps_warn_and_untracked_gaps_fail(self):
-        tracked = {"tool-advisories": 13}
+        self.with_swift_dependency()
+        tracked = {"swift-dependencies": 13}
         status, stdout, stderr = self.run_main(tracked)
         self.assertEqual(status, 0, stderr)
         self.assertEqual(stdout.count("::warning title=Dependency scan coverage::unscanned: "), 1)
         self.assertIn("(tracked by #13)", stdout)
         self.assertEqual(stderr, "")
-        del tracked["tool-advisories"]
+        del tracked["swift-dependencies"]
         status, stdout, stderr = self.run_main(tracked)
         self.assertEqual(status, 1)
         self.assertEqual(stdout.count("::warning"), 0)
-        self.assertIn("unscanned: pinned tool advisory matching and complete tool provenance", stderr)
+        self.assertIn("unscanned: Swift external dependencies and advisory matching", stderr)
         self.assertIn("(no tracking issue)", stderr)
+
+    def test_tools_without_an_advisory_source_or_download_are_named_with_their_reason(self):
+        status, stdout, stderr = self.run_main({})
+        self.assertEqual(status, 0, stderr)
+        self.assertIn("::notice title=Dependency scan coverage::TOOL_VERSION has no advisory source: "
+                      "A fixture tool without advisories.", stdout)
+        self.assertIn("::notice title=Dependency scan coverage::TOOL_VERSION has no verified download: "
+                      "A fixture tool without a download.", stdout)
+        self.assertIn("nodejs has no verified download", stdout)
 
     def test_the_repository_tracks_every_current_gap(self):
         known = dependency_inventory.load_known_gaps(
             pathlib.Path(__file__).parent / "dependency_coverage_gaps.json")
-        self.assertEqual(set(known), {"tool-advisories"})
+        self.assertEqual(known, {})
 
     def test_unpinned_actions_are_rejected(self):
         self.workflow.write_text("jobs:\n  build:\n    steps:\n      - uses: example/action@main\n",
@@ -155,11 +180,17 @@ class DependencyInventoryTest(unittest.TestCase):
                 {"name": "PNPM_VERSION", "version": "4.0.0"},
                 {"name": "OSV_VERSION", "version": "5.0.0"},
                 {"name": "ACTIONLINT_VERSION", "version": "6.0.0"},
+                {"name": "KOTLIN_VERSION", "version": "7.0.0"},
                 {"name": "EMSDK_MANAGER_COMMIT", "version": "b" * 40}
             ]
         }
-        entries = dependency_inventory.custom_scan_input(inventory)["results"][0]["packages"]
-        self.assertEqual(len(entries), 8)
+        policy = dependency_inventory.load_tool_policy(REPOSITORY_POLICY)
+        entries = dependency_inventory.custom_scan_input(inventory, policy)["results"][0]["packages"]
+        self.assertEqual(len(entries), 10)
+        self.assertIn({"package": {"name": "org.jetbrains.kotlin:kotlin-compiler",
+                                   "ecosystem": "Maven", "version": "7.0.0"}}, entries)
+        self.assertIn({"package": {"name": "org.jetbrains.kotlin:kotlin-stdlib",
+                                   "ecosystem": "Maven", "version": "7.0.0"}}, entries)
         self.assertIn({"package": {"name": "github.com/actions/cache", "commit": "a" * 40}}, entries)
         self.assertIn({"package": {"name": "github.com/emscripten-core/emsdk",
                                    "commit": "b" * 40}}, entries)
@@ -172,7 +203,84 @@ class DependencyInventoryTest(unittest.TestCase):
                                    "ecosystem": "Go", "version": "v6.0.0"}}, entries)
         inventory["tools"] = [t for t in inventory["tools"] if t["name"] != "VALE_VERSION"]
         with self.assertRaises(ValueError):
-            dependency_inventory.custom_scan_input(inventory)
+            dependency_inventory.custom_scan_input(inventory, policy)
+
+    def test_tool_policy_file_is_validated(self):
+        path = self.root / "policy.json"
+        valid = {"tool": "A_VERSION", "advisories": {"none": "No advisory source exists."},
+                 "provenance": {"sha256": ["A_SHA256"]}}
+        bad = [
+            {}, [[]], [{**valid, "extra": 1}], [{**valid, "tool": "bad name"}], [valid, valid],
+            [{**valid, "advisories": {"none": "short"}}],
+            [{**valid, "advisories": {"none": "A reason that is long enough.", "osv": []}}],
+            [{**valid, "advisories": {"osv": []}}],
+            [{**valid, "advisories": {"osv": [{"name": "x"}]}}],
+            [{**valid, "advisories": {"osv": [{"name": "x", "commit": False}]}}],
+            [{**valid, "advisories": {"osv": [{"name": "x", "ecosystem": "", "prefix": ""}]}}],
+            [{**valid, "provenance": {"sha256": []}}], [{**valid, "provenance": {"sha256": [1]}}],
+            [{**valid, "provenance": {"none": "x"}}], [{**valid, "provenance": {}}],
+        ]
+        for entries in bad:
+            with self.subTest(entries=entries):
+                path.write_text(json.dumps(entries), encoding="utf-8")
+                with self.assertRaises(ValueError):
+                    dependency_inventory.load_tool_policy(path)
+        path.write_text(json.dumps([valid]), encoding="utf-8")
+        self.assertEqual(set(dependency_inventory.load_tool_policy(path)), {"A_VERSION"})
+
+    def test_tool_policy_must_match_the_pinned_tools_and_their_digests(self):
+        digest = "d" * 64
+        tool = {"name": "A_VERSION", "version": "1.0.0", "source": "ci.yml",
+                "digests": {"A_SHA256_LINUX": digest, "A_SHA256_MAC": digest}}
+        policy = {"A_VERSION": {"advisories": {"none": "No advisory source exists."},
+                                "provenance": {"sha256": ["A_SHA256"]}}}
+        self.assertEqual(dependency_inventory.apply_tool_policy([tool], policy),
+                         [{"tool": "A_VERSION", "kind": "advisories",
+                           "reason": "No advisory source exists."}])
+        with self.assertRaisesRegex(ValueError, "without a tool policy: A_VERSION"):
+            dependency_inventory.apply_tool_policy([tool], {})
+        with self.assertRaisesRegex(ValueError, "no longer pinned: B_VERSION"):
+            dependency_inventory.apply_tool_policy(
+                [tool], {**policy, "B_VERSION": policy["A_VERSION"]})
+        for digests in ({}, {"A_SHA256": "nothex"}, {"A_SHA256": digest, "A_SHA256_X": digest.upper()},
+                        {"OTHER_SHA256": digest}):
+            with self.subTest(digests=digests), self.assertRaisesRegex(ValueError, "lacks a valid SHA-256"):
+                dependency_inventory.apply_tool_policy([{**tool, "digests": digests}], policy)
+
+    def test_workflow_tools_record_the_digests_beside_their_version(self):
+        self.workflow.write_text(
+            "jobs:\n  build:\n    env:\n      TOOL_VERSION: '1.2.3'\n      TOOL_SHA256: " + "e" * 64
+            + "\n      TOOL_SHA256_ARM: " + "f" * 64 + "\n      OTHER: x\n"
+            "    steps:\n      - uses: example/action@" + "a" * 40 + "\n", encoding="utf-8")
+        _, tools = dependency_inventory.workflow_inventory(self.workflows)
+        self.assertEqual(tools[0]["digests"], {"TOOL_SHA256": "e" * 64, "TOOL_SHA256_ARM": "f" * 64})
+
+    def test_doxygen_digests_come_from_the_archive_table(self):
+        doxygen = self.root / "tools/cpp-reference/doxygen.py"
+        node = self.root / "tools/site/.nvmrc"
+        doxygen.parent.mkdir(parents=True)
+        node.parent.mkdir(parents=True)
+        node.write_text("26.13.0\n", encoding="utf-8")
+        doxygen.write_text(
+            'VERSION = "1.18.0"\nARCHIVES = {("Linux", "x86_64"): (f"{VERSION}.tgz", "' + "a" * 64
+            + '", "bin")}\n', encoding="utf-8")
+        tools = dependency_inventory.pinned_tool_inventory(self.root)
+        self.assertEqual(tools[0]["digests"], {"Linux-x86_64": "a" * 64})
+        doxygen.write_text('VERSION = "1.18.0"\nARCHIVES = {"Linux": "x"}\n', encoding="utf-8")
+        with self.assertRaises(ValueError):
+            dependency_inventory.pinned_tool_inventory(self.root)
+
+    def test_the_repository_policy_covers_every_pinned_tool(self):
+        root = pathlib.Path(__file__).parents[2]
+        policy = dependency_inventory.load_tool_policy(REPOSITORY_POLICY)
+        inventory = dependency_inventory.make_inventory(
+            root / ".github/workflows", root / "cmake/emsdk-version.txt", self.swift, None, root,
+            tool_policy=policy)
+        self.assertEqual({tool["name"] for tool in inventory["tools"]}, set(policy))
+        named = {(entry["tool"], entry["kind"]) for entry in inventory["tool_exceptions"]}
+        self.assertIn(("nodejs", "provenance"), named)
+        self.assertNotIn(("KOTLIN_VERSION", "advisories"), named)
+        self.assertNotIn(("KOTLIN_VERSION", "provenance"), named)
 
     def test_installed_ports_include_host_target_and_spdx_licences(self):
         installed = self.root / "installed"

@@ -13,18 +13,18 @@ import third_party
 
 VERSION_KEY = re.compile(r"^[A-Z][A-Z0-9_]*_VERSION$")
 TRIPLET = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
-OSV_TOOL_MAPPINGS = {
-    "TYPOS_VERSION": ("typos-cli", "crates.io", ""),
-    "LYCHEE_VERSION": ("lychee", "crates.io", ""),
-    "VALE_VERSION": ("github.com/errata-ai/vale", "Go", "v"),
-    "PNPM_VERSION": ("pnpm", "npm", ""),
-    "OSV_VERSION": ("github.com/google/osv-scanner", "Go", "v"),
-    "ACTIONLINT_VERSION": ("github.com/rhysd/actionlint", "Go", "v"),
-}
+SHA256 = re.compile(r"[0-9a-f]{64}")
+COMMIT = re.compile(r"[0-9a-f]{40}")
+TOOL_KEY = re.compile(r"[A-Za-z][A-Za-z0-9_-]*")
+DIGEST_KEY = re.compile(r"[A-Za-z][A-Za-z0-9_.-]*")
 
 
-def yaml_versions(node):
+def yaml_version_entries(node):
     if isinstance(node, yaml.MappingNode):
+        siblings = {
+            key.value: value.value for key, value in node.value
+            if isinstance(key, yaml.ScalarNode) and isinstance(value, yaml.ScalarNode)
+        }
         for key, value in node.value:
             if isinstance(key, yaml.ScalarNode) and (
                     VERSION_KEY.fullmatch(key.value)
@@ -34,13 +34,37 @@ def yaml_versions(node):
                 if key.value in ("node-version", "java-version") and not re.fullmatch(
                         r"\d+(?:\.\d+)+(?:\+\d+)?", value.value):
                     raise ValueError(f"unresolved version for {key.value}")
-                if key.value == "EMSDK_MANAGER_COMMIT" and not re.fullmatch(r"[0-9a-f]{40}", value.value):
+                if key.value == "EMSDK_MANAGER_COMMIT" and not COMMIT.fullmatch(value.value):
                     raise ValueError("invalid Emscripten SDK manager commit")
-                yield key.value, value.value
-            yield from yaml_versions(value)
+                yield key.value, value.value, siblings
+            yield from yaml_version_entries(value)
     elif isinstance(node, yaml.SequenceNode):
         for child in node.value:
-            yield from yaml_versions(child)
+            yield from yaml_version_entries(child)
+
+
+def yaml_versions(node):
+    for key, value, _ in yaml_version_entries(node):
+        yield key, value
+
+
+def doxygen_digests(tree):
+    digests = {}
+    for node in tree.body:
+        if not (isinstance(node, ast.Assign) and len(node.targets) == 1
+                and isinstance(node.targets[0], ast.Name) and node.targets[0].id == "ARCHIVES"
+                and isinstance(node.value, ast.Dict)):
+            continue
+        for key, value in zip(node.value.keys, node.value.values):
+            if not (isinstance(key, ast.Tuple) and len(key.elts) == 2
+                    and all(isinstance(item, ast.Constant) and isinstance(item.value, str)
+                            for item in key.elts)
+                    and isinstance(value, ast.Tuple) and len(value.elts) >= 2
+                    and isinstance(value.elts[1], ast.Constant)
+                    and isinstance(value.elts[1].value, str)):
+                raise ValueError("unsupported Doxygen archive table")
+            digests["-".join(item.value for item in key.elts)] = value.elts[1].value
+    return digests
 
 
 def pinned_tool_inventory(root):
@@ -63,9 +87,9 @@ def pinned_tool_inventory(root):
         raise ValueError(f"invalid Node.js version in {nvmrc}")
     return [
         {"name": "doxygen", "version": values[0], "source": str(doxygen),
-         "license": "NOASSERTION"},
+         "license": "NOASSERTION", "digests": doxygen_digests(tree)},
         {"name": "nodejs", "version": node_version, "source": str(nvmrc),
-         "license": "NOASSERTION"},
+         "license": "NOASSERTION", "digests": {}},
     ]
 
 
@@ -93,9 +117,12 @@ def workflow_inventory(root):
                 "license": "NOASSERTION", "used_by": []
             })
             action["used_by"].append(f"{path}:{line}")
-        for key, version in yaml_versions(tree):
-            tools.append({"name": key, "version": version, "source": str(path),
-                          "license": "NOASSERTION"})
+        for key, version, siblings in yaml_version_entries(tree):
+            tools.append({
+                "name": key, "version": version, "source": str(path), "license": "NOASSERTION",
+                "digests": {name: value for name, value in sorted(siblings.items())
+                            if "_SHA256" in name}
+            })
     if not actions:
         raise ValueError("no remote actions found")
     return list(actions.values()), tools
@@ -176,7 +203,83 @@ def load_known_gaps(path):
     return known
 
 
-def make_inventory(workflows, emsdk, swift, installed, root=None, known_gaps=None):
+def reason_of(entry, what, tool):
+    reason = entry.get("none")
+    if not isinstance(reason, str) or len(reason.split()) < 3 or set(entry) != {"none"}:
+        raise ValueError(f"{what} for {tool} needs a reason of at least three words under 'none'")
+    return reason
+
+
+def load_tool_policy(path):
+    entries = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(entries, list):
+        raise ValueError("tool policy must be a list")
+    policy = {}
+    for entry in entries:
+        if not isinstance(entry, dict) or set(entry) != {"tool", "advisories", "provenance"}:
+            raise ValueError("each tool policy needs exactly a tool, advisories and provenance")
+        tool, advisories, provenance = entry["tool"], entry["advisories"], entry["provenance"]
+        if not isinstance(tool, str) or not TOOL_KEY.fullmatch(tool):
+            raise ValueError(f"invalid tool name in the tool policy: {tool!r}")
+        if tool in policy:
+            raise ValueError(f"duplicate tool policy: {tool}")
+        if not isinstance(advisories, dict) or not isinstance(provenance, dict):
+            raise ValueError(f"invalid tool policy for {tool}")
+        if set(advisories) == {"osv"}:
+            packages = advisories["osv"]
+            if not isinstance(packages, list) or not packages:
+                raise ValueError(f"OSV packages for {tool} must be a non-empty list")
+            for package in packages:
+                if not isinstance(package, dict) or not isinstance(package.get("name"), str) \
+                        or not package["name"]:
+                    raise ValueError(f"OSV package for {tool} needs a name")
+                if set(package) == {"name", "commit"} and package["commit"] is True:
+                    continue
+                if set(package) != {"name", "ecosystem", "prefix"} or not all(
+                        isinstance(package[key], str) for key in ("ecosystem", "prefix")) \
+                        or not package["ecosystem"]:
+                    raise ValueError(f"invalid OSV package for {tool}")
+        else:
+            reason_of(advisories, "advisories", tool)
+        if set(provenance) == {"sha256"}:
+            keys = provenance["sha256"]
+            if not isinstance(keys, list) or not keys or not all(
+                    isinstance(key, str) and DIGEST_KEY.fullmatch(key) for key in keys):
+                raise ValueError(f"provenance digests for {tool} must be a non-empty list of names")
+        else:
+            reason_of(provenance, "provenance", tool)
+        policy[tool] = {"advisories": advisories, "provenance": provenance}
+    return policy
+
+
+def apply_tool_policy(tools, policy):
+    names = {tool["name"] for tool in tools}
+    if names - set(policy):
+        raise ValueError("pinned tools without a tool policy: " + ", ".join(sorted(names - set(policy))))
+    if set(policy) - names:
+        raise ValueError("tool policies for tools that are no longer pinned: "
+                         + ", ".join(sorted(set(policy) - names)))
+    exceptions = {}
+    for tool in tools:
+        entry = policy[tool["name"]]
+        provenance = entry["provenance"]
+        if "sha256" in provenance:
+            for key in provenance["sha256"]:
+                matching = [digest for name, digest in tool.get("digests", {}).items()
+                            if name == key or name.startswith(key + "_")]
+                if not matching or not all(
+                        isinstance(digest, str) and SHA256.fullmatch(digest) for digest in matching):
+                    raise ValueError(
+                        f"{tool['name']} in {tool['source']} lacks a valid SHA-256 under {key}")
+        else:
+            exceptions[(tool["name"], "provenance")] = provenance["none"]
+        if "none" in entry["advisories"]:
+            exceptions[(tool["name"], "advisories")] = entry["advisories"]["none"]
+    return [{"tool": name, "kind": kind, "reason": reason}
+            for (name, kind), reason in sorted(exceptions.items())]
+
+
+def make_inventory(workflows, emsdk, swift, installed, root=None, known_gaps=None, tool_policy=None):
     actions, tools = workflow_inventory(workflows)
     if root is not None:
         tools.extend(pinned_tool_inventory(root))
@@ -190,16 +293,8 @@ def make_inventory(workflows, emsdk, swift, installed, root=None, known_gaps=Non
     if not isinstance(dependencies, list):
         raise ValueError("Swift manifest dump lacks dependencies")
     installed_packages = installed_inventory(installed) if installed else []
-    unmapped = sorted({
-        tool["name"] for tool in tools
-        if tool["name"] not in OSV_TOOL_MAPPINGS and tool["name"] != "EMSDK_MANAGER_COMMIT"
-    })
-    tool_gap = "pinned tool advisory matching and complete tool provenance"
-    if unmapped:
-        tool_gap += " (no OSV mapping for " + ", ".join(unmapped) + ")"
-    gaps = [
-        ("tool-advisories", tool_gap),
-    ]
+    tool_exceptions = apply_tool_policy(tools, tool_policy) if tool_policy is not None else []
+    gaps = []
     if dependencies:
         gaps.append(("swift-dependencies", "Swift external dependencies and advisory matching"))
     known_gaps = known_gaps or {}
@@ -209,42 +304,42 @@ def make_inventory(workflows, emsdk, swift, installed, root=None, known_gaps=Non
             f"{gap} (#{known_gaps[gap]})" for gap in stale))
     missing = [{"gap": gap, "scope": scope, "issue": known_gaps.get(gap)} for gap, scope in gaps]
     return {
-        "actions": actions, "tools": tools, "vcpkg_installed": installed_packages,
+        "actions": actions, "tools": tools, "tool_exceptions": tool_exceptions,
+        "vcpkg_installed": installed_packages,
         "swift_package_name": swift_data.get("name"),
         "swift_dependencies": dependencies, "unscanned": missing
     }
 
 
-def custom_scan_input(inventory):
+def custom_scan_input(inventory, policy):
     packages = {}
     for action in inventory["actions"]:
         owner, repository, *_ = action["name"].split("/")
         name = f"github.com/{owner}/{repository}"
         commit = action["version"]
         packages[(name, commit)] = {"package": {"name": name, "commit": commit}}
-    mappings = OSV_TOOL_MAPPINGS
+    mapped = {tool for tool, entry in policy.items() if "osv" in entry["advisories"]}
     found = set()
     for tool in inventory["tools"]:
-        if tool["name"] == "EMSDK_MANAGER_COMMIT":
-            commit = tool["version"]
-            if not re.fullmatch(r"[0-9a-f]{40}", commit):
-                raise ValueError("invalid Emscripten SDK manager commit")
-            name = "github.com/emscripten-core/emsdk"
-            packages[(name, commit)] = {"package": {"name": name, "commit": commit}}
+        if tool["name"] not in mapped:
             continue
-        if tool["name"] not in mappings:
-            continue
-        name, ecosystem, prefix = mappings[tool["name"]]
         version = tool["version"]
-        if not re.fullmatch(r"\d+(?:\.\d+)+", version):
-            raise ValueError(f"unresolved version for {tool['name']}")
-        version = prefix + version
+        for package in policy[tool["name"]]["advisories"]["osv"]:
+            if package.get("commit"):
+                if not COMMIT.fullmatch(version):
+                    raise ValueError(f"invalid commit for {tool['name']}")
+                packages[(package["name"], version)] = {
+                    "package": {"name": package["name"], "commit": version}}
+                continue
+            if not re.fullmatch(r"\d+(?:\.\d+)+", version):
+                raise ValueError(f"unresolved version for {tool['name']}")
+            versioned = package["prefix"] + version
+            packages[(package["name"], versioned)] = {
+                "package": {"name": package["name"], "ecosystem": package["ecosystem"],
+                            "version": versioned}}
         found.add(tool["name"])
-        packages[(name, version)] = {
-            "package": {"name": name, "ecosystem": ecosystem, "version": version}
-        }
-    if found != set(mappings):
-        raise ValueError(f"missing mapped tool versions: {', '.join(sorted(set(mappings) - found))}")
+    if found != mapped:
+        raise ValueError(f"missing mapped tool versions: {', '.join(sorted(mapped - found))}")
     return {"results": [{"packages": list(packages.values())}]}
 
 
@@ -258,17 +353,24 @@ def main():
     parser.add_argument("--custom-output", type=pathlib.Path)
     parser.add_argument("--known-gaps", type=pathlib.Path,
                         default=pathlib.Path("tools/ci/dependency_coverage_gaps.json"))
+    parser.add_argument("--tool-policy", type=pathlib.Path,
+                        default=pathlib.Path("tools/ci/dependency_tools.json"))
     args = parser.parse_args()
     try:
         args.output.unlink(missing_ok=True)
         if args.custom_output:
             args.custom_output.unlink(missing_ok=True)
+        policy = load_tool_policy(args.tool_policy)
         inventory = make_inventory(args.workflows, args.emsdk, args.swift, args.installed,
-                                   pathlib.Path("."), load_known_gaps(args.known_gaps))
+                                   pathlib.Path("."), load_known_gaps(args.known_gaps), policy)
         args.output.write_text(json.dumps(inventory, indent=2) + "\n", encoding="utf-8")
         if args.custom_output:
-            custom = custom_scan_input(inventory)
+            custom = custom_scan_input(inventory, policy)
             args.custom_output.write_text(json.dumps(custom, indent=2) + "\n", encoding="utf-8")
+        for exception in inventory["tool_exceptions"]:
+            print(f"::notice title=Dependency scan coverage::{exception['tool']} has no "
+                  f"{'advisory source' if exception['kind'] == 'advisories' else 'verified download'}: "
+                  f"{exception['reason']}")
         untracked = 0
         for gap in inventory["unscanned"]:
             if gap["issue"] is None:
