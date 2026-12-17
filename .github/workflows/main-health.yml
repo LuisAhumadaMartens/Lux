@@ -15,6 +15,7 @@ on:
       - Dependency security scan
       - Live acceptance
       - Pages
+      - Scorecard
       - Web MSE conformance
     types: [completed]
     branches: [main]
