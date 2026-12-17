@@ -408,7 +408,7 @@
         "The pinned port's patches (fix-static.patch, pkgconfig.diff, fix-tool.patch) change only the top-level CMakeLists.txt, so no MPL-2.0 covered source file is modified; the port builds with ENABLE_CXX11, without apps, bonding or unit tests, against the vcpkg OpenSSL.",
         "ADR-0014 and ADR-0027 select libsrt for srt:// under MPL-2.0 conditions: covered files unmodified and notices kept."
       ],
-      "expression": "MPL-2.0 AND BSD-3-Clause AND Zlib AND Unlicense",
+      "expression": "BSD-3-Clause AND MPL-2.0 AND Unlicense AND Zlib",
       "expression_present": true,
       "linkage": "static",
       "owner_features": [
