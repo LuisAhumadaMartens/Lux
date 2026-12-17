@@ -330,6 +330,26 @@ budgets:
     baseline: 1167
     baselined: "2026-12-15"
     limit: 2334
+  - id: bench-clear-key-cenc-1mib
+    title: Decrypt a 1 MiB cenc sample with the ClearKey backend and the desktop AES cipher
+    platform: desktop
+    device_class: reference-desktop-mac
+    metric: microbenchmark
+    unit: ns
+    status: pending
+    owner: LuisAhumadaMartens
+    gate: device
+    reason: Needs a baseline of clear_key_decryption_benchmark DecryptCencSample/1048576 from the reference Mac.
+  - id: bench-clear-key-cbcs-pattern-1mib
+    title: Decrypt a 1 MiB cbcs sample with a 1:9 pattern with the ClearKey backend and the desktop AES cipher
+    platform: desktop
+    device_class: reference-desktop-mac
+    metric: microbenchmark
+    unit: ns
+    status: pending
+    owner: LuisAhumadaMartens
+    gate: device
+    reason: Needs a baseline of clear_key_decryption_benchmark DecryptCbcsPatternSample/1048576 from the reference Mac.
   - id: size-lux-cli-macos
     title: lux-cli executable, release preset, macOS arm64
     platform: desktop
