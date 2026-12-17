@@ -976,9 +976,10 @@ class FixedOffsetMapping final : public AdTimeMapping {
  public:
   bool has_mapping = true;
 
-  bool HasMapping() const override { return has_mapping; }
+  [[nodiscard]] bool HasMapping() const override { return has_mapping; }
 
-  double ContentTimeForStreamTime(double stream_time) const override {
+  [[nodiscard]] double ContentTimeForStreamTime(
+      double stream_time) const override {
     if (stream_time < 100.0) {
       return stream_time;
     }
@@ -988,11 +989,12 @@ class FixedOffsetMapping final : public AdTimeMapping {
     return stream_time - 30.0;
   }
 
-  double StreamTimeForContentTime(double content_time) const override {
+  [[nodiscard]] double StreamTimeForContentTime(
+      double content_time) const override {
     return content_time < 100.0 ? content_time : content_time + 30.0;
   }
 
-  std::optional<AdBreakInfo> PreviousBreakForStreamTime(
+  [[nodiscard]] std::optional<AdBreakInfo> PreviousBreakForStreamTime(
       double stream_time) const override {
     if (stream_time < 100.0) {
       return std::nullopt;
@@ -1007,14 +1009,17 @@ class FixedOffsetMapping final : public AdTimeMapping {
 
 class BrokenBreakMapping final : public AdTimeMapping {
  public:
-  bool HasMapping() const override { return true; }
-  double ContentTimeForStreamTime(double) const override {
+  [[nodiscard]] bool HasMapping() const override { return true; }
+  [[nodiscard]] double ContentTimeForStreamTime(
+      [[maybe_unused]] double stream_time) const override {
     return std::numeric_limits<double>::quiet_NaN();
   }
-  double StreamTimeForContentTime(double content_time) const override {
+  [[nodiscard]] double StreamTimeForContentTime(
+      double content_time) const override {
     return content_time;
   }
-  std::optional<AdBreakInfo> PreviousBreakForStreamTime(double) const override {
+  [[nodiscard]] std::optional<AdBreakInfo> PreviousBreakForStreamTime(
+      [[maybe_unused]] double stream_time) const override {
     return AdBreakInfo{.id = "broken",
                        .start = 20.0,
                        .end = std::numeric_limits<double>::infinity()};
