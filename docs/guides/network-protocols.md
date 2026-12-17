@@ -76,7 +76,7 @@ desktop port.
 | Setting | Default | Meaning |
 |---|---|---|
 | `network.rtmp.connect_timeout_ms` | 10000 | One budget for lookup, connect, TLS, handshake and `play` |
-| `network.rtsp.transport` | `auto` | `auto`, `udp` or `tcp`. The desktop provider plays over TCP only for now |
+| `network.rtsp.transport` | `auto` | `auto`, `udp` or `tcp`. The desktop provider plays over TCP only for now, so `udp` fails the open |
 | `network.rtsp.udp_fallback_timeout_ms` | 3000 | How long to wait for UDP media before falling back to TCP |
 | `network.srt.mode` | `caller` | `caller`, `listener` or `rendezvous` |
 | `network.srt.latency_ms` | 120 | Receive latency, in milliseconds and never microseconds |

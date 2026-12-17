@@ -286,6 +286,10 @@ TEST(ProtocolRequestOptionsTest, OnlyOverriddenSettingsForTheSchemeArePassed) {
       ProtocolRequestOptions("rtp", settings::GetRegistry(), &snapshot, {}),
       (std::vector<penumbra::ProtocolOption>{
           {.key = "network.protocol.jitter_buffer_ms", .value = "300"}}));
+  EXPECT_EQ(
+      ProtocolRequestOptions("rtsp", settings::GetRegistry(), &snapshot, {}),
+      (std::vector<penumbra::ProtocolOption>{
+          {.key = "network.protocol.jitter_buffer_ms", .value = "300"}}));
   EXPECT_TRUE(
       ProtocolRequestOptions("https", settings::GetRegistry(), &snapshot, {})
           .empty());

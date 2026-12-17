@@ -95,6 +95,7 @@ class ByteStreamProvider {
 struct ElementaryStreamRequest {
   std::string url;
   std::optional<Credential> credential = std::nullopt;
+  std::vector<ProtocolOption> options;
 };
 
 class ElementaryStreamCallbacks {
