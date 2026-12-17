@@ -294,11 +294,14 @@ void RtspClient::SendRequest(std::string method, std::string uri,
   request.method = std::move(method);
   request.uri = std::move(uri);
   request.headers = std::move(headers);
-  Transmit(request, now_us);
+  if (!Transmit(request, now_us)) {
+    Fail(RtspErrorKind::kUnauthorized, 0);
+    return;
+  }
   pending_ = std::move(request);
 }
 
-void RtspClient::Transmit(PendingRequest& request, int64_t now_us) {
+bool RtspClient::Transmit(PendingRequest& request, int64_t now_us) {
   request.cseq = next_cseq_++;
   request.sent_us = now_us;
   RtspRequest message;
@@ -313,14 +316,18 @@ void RtspClient::Transmit(PendingRequest& request, int64_t now_us) {
     message.headers.emplace_back("Session", session_id_);
   }
   if (authenticator_.has_value()) {
-    message.headers.emplace_back(
-        "Authorization",
-        authenticator_->Authorize(request.method, request.uri));
+    std::optional<std::string> authorization =
+        authenticator_->Authorize(request.method, request.uri);
+    if (!authorization.has_value()) {
+      return false;
+    }
+    message.headers.emplace_back("Authorization", std::move(*authorization));
   }
   RtspAction action;
   action.kind = RtspAction::Kind::kSendControl;
   action.control_bytes = FormatRtspRequest(message);
   actions_.push_back(std::move(action));
+  return true;
 }
 
 void RtspClient::HandleResponse(const RtspResponse& response, int64_t now_us) {
@@ -397,12 +404,20 @@ void RtspClient::HandleUnauthorized(const RtspResponse& response,
     Fail(RtspErrorKind::kUnauthorized, response.status);
     return;
   }
-  authenticator_.emplace(*challenge, config_.credentials, config_.client_nonce);
+  authenticator_.emplace(*challenge, config_.credentials, config_.client_nonce,
+                         config_.digest_hasher);
+  if (!authenticator_->CanAuthorize()) {
+    Fail(RtspErrorKind::kUnauthorized, response.status);
+    return;
+  }
   if (!pending_.has_value()) {
     return;
   }
   PendingRequest request = std::move(*pending_);
-  Transmit(request, now_us);
+  if (!Transmit(request, now_us)) {
+    Fail(RtspErrorKind::kUnauthorized, response.status);
+    return;
+  }
   pending_ = std::move(request);
 }
 

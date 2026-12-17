@@ -2,13 +2,14 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
 
-#include "penumbra/protocol/digest_hash.h"
 #include "penumbra/protocol/sdp.h"
 
 namespace penumbra::protocol {
@@ -181,6 +182,31 @@ std::string_view AlgorithmName(DigestAlgorithm algorithm) {
   return "MD5";
 }
 
+std::optional<std::string> HashHex(DigestHasher* hasher,
+                                   DigestAlgorithm algorithm,
+                                   std::string_view data) {
+  if (hasher == nullptr) {
+    return std::nullopt;
+  }
+  const std::span<const uint8_t> bytes(
+      reinterpret_cast<const uint8_t*>(data.data()), data.size());
+  const std::optional<std::vector<uint8_t>> digest =
+      hasher->Hash(IsSha256(algorithm) ? DigestHashFunction::kSha256
+                                       : DigestHashFunction::kMd5,
+                   bytes);
+  if (!digest.has_value()) {
+    return std::nullopt;
+  }
+  constexpr std::string_view kHexDigits = "0123456789abcdef";
+  std::string hex;
+  hex.reserve(digest->size() * 2);
+  for (const uint8_t byte : *digest) {
+    hex.push_back(kHexDigits[byte >> 4]);
+    hex.push_back(kHexDigits[byte & 0xF]);
+  }
+  return hex;
+}
+
 std::string Quote(std::string_view value) {
   std::string quoted = "\"";
   for (const char c : value) {
@@ -248,27 +274,39 @@ std::optional<RtspAuthChallenge> ChooseAuthChallenge(
 
 RtspAuthenticator::RtspAuthenticator(RtspAuthChallenge challenge,
                                      RtspCredentials credentials,
-                                     std::string client_nonce)
+                                     std::string client_nonce,
+                                     std::shared_ptr<DigestHasher> hasher)
     : challenge_(std::move(challenge)),
       credentials_(std::move(credentials)),
-      client_nonce_(std::move(client_nonce)) {}
+      client_nonce_(std::move(client_nonce)),
+      hasher_(std::move(hasher)) {}
 
-std::string RtspAuthenticator::Authorize(std::string_view method,
-                                         std::string_view uri) {
+bool RtspAuthenticator::CanAuthorize() const {
+  return challenge_.scheme == RtspAuthScheme::kBasic ||
+         HashHex(hasher_.get(), challenge_.algorithm, "").has_value();
+}
+
+std::optional<std::string> RtspAuthenticator::Authorize(std::string_view method,
+                                                        std::string_view uri) {
   if (challenge_.scheme == RtspAuthScheme::kBasic) {
     return "Basic " + EncodeBase64(credentials_.Username() + ":" +
                                    credentials_.Password());
   }
   const auto hash = [this](std::string_view data) {
-    return IsSha256(challenge_.algorithm) ? Sha256Hex(data) : Md5Hex(data);
+    return HashHex(hasher_.get(), challenge_.algorithm, data);
   };
-  std::string ha1 = hash(credentials_.Username() + ":" + challenge_.realm +
-                         ":" + credentials_.Password());
-  if (IsSession(challenge_.algorithm)) {
-    ha1 = hash(ha1 + ":" + challenge_.nonce + ":" + client_nonce_);
+  std::optional<std::string> ha1 =
+      hash(credentials_.Username() + ":" + challenge_.realm + ":" +
+           credentials_.Password());
+  if (ha1.has_value() && IsSession(challenge_.algorithm)) {
+    ha1 = hash(*ha1 + ":" + challenge_.nonce + ":" + client_nonce_);
   }
-  const std::string ha2 = hash(std::string(method) + ":" + std::string(uri));
-  std::string response;
+  const std::optional<std::string> ha2 =
+      hash(std::string(method) + ":" + std::string(uri));
+  if (!ha1.has_value() || !ha2.has_value()) {
+    return std::nullopt;
+  }
+  std::optional<std::string> response;
   std::string count;
   if (challenge_.qop_auth) {
     ++nonce_count_;
@@ -276,16 +314,19 @@ std::string RtspAuthenticator::Authorize(std::string_view method,
     for (int shift = 28; shift >= 0; shift -= 4) {
       count.push_back(kDigits[(nonce_count_ >> shift) & 0xF]);
     }
-    response = hash(ha1 + ":" + challenge_.nonce + ":" + count + ":" +
-                    client_nonce_ + ":auth:" + ha2);
+    response = hash(*ha1 + ":" + challenge_.nonce + ":" + count + ":" +
+                    client_nonce_ + ":auth:" + *ha2);
   } else {
-    response = hash(ha1 + ":" + challenge_.nonce + ":" + ha2);
+    response = hash(*ha1 + ":" + challenge_.nonce + ":" + *ha2);
+  }
+  if (!response.has_value()) {
+    return std::nullopt;
   }
   std::string header =
       "Digest username=" + Quote(credentials_.Username()) +
       ", realm=" + Quote(challenge_.realm) +
       ", nonce=" + Quote(challenge_.nonce) + ", uri=" + Quote(uri) +
-      ", response=" + Quote(response) +
+      ", response=" + Quote(*response) +
       ", algorithm=" + std::string(AlgorithmName(challenge_.algorithm));
   if (!challenge_.opaque.empty()) {
     header += ", opaque=" + Quote(challenge_.opaque);

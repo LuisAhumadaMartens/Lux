@@ -153,5 +153,66 @@ TEST(OpenSslCryptoProviderTest, CipherRejectsInvalidSizes) {
   EXPECT_TRUE(cipher->DecryptCtr(full_value, {}, {}));
 }
 
+std::vector<std::uint8_t> Text(std::string_view value) {
+  return {value.begin(), value.end()};
+}
+
+TEST(OpenSslCryptoProviderTest, ComputesMd5OfTheRfc1321Vectors) {
+  OpenSslCryptoProvider provider;
+  const auto hash = [&provider](std::string_view input) {
+    const std::vector<std::uint8_t> bytes = Text(input);
+    return provider.ComputeHash(HashAlgorithm::kMd5, bytes);
+  };
+  const CryptoResult result = hash("");
+  ASSERT_TRUE(result.ok);
+  EXPECT_EQ(result.bytes, Hex("d41d8cd98f00b204e9800998ecf8427e"));
+  EXPECT_EQ(hash("abc").bytes, Hex("900150983cd24fb0d6963f7d28e17f72"));
+  EXPECT_EQ(hash("message digest").bytes,
+            Hex("f96b697d7cb7938d525a2f31aaf161d0"));
+  EXPECT_EQ(hash("1234567890123456789012345678901234567890123456789012345678"
+                 "9012345678901234567890")
+                .bytes,
+            Hex("57edf4a22be3c955ac49da2e2107b67a"));
+}
+
+TEST(OpenSslCryptoProviderTest, ComputesSha256OfTheFips180Vectors) {
+  OpenSslCryptoProvider provider;
+  const auto hash = [&provider](std::string_view input) {
+    const std::vector<std::uint8_t> bytes = Text(input);
+    return provider.ComputeHash(HashAlgorithm::kSha256, bytes);
+  };
+  const CryptoResult result = hash("");
+  ASSERT_TRUE(result.ok);
+  EXPECT_EQ(result.bytes,
+            Hex("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b8"
+                "55"));
+  EXPECT_EQ(hash("abc").bytes,
+            Hex("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015"
+                "ad"));
+  EXPECT_EQ(
+      hash("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq").bytes,
+      Hex("248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06"
+          "c1"));
+}
+
+TEST(OpenSslCryptoProviderTest, ProviderDefaultReportsNoHashCapability) {
+  class NoHashProvider final : public CryptoProvider {
+   public:
+    std::unique_ptr<Aes128CbcDecryptor> CreateAes128CbcDecryptor(
+        std::span<const std::uint8_t> key,
+        std::span<const std::uint8_t> iv) override {
+      static_cast<void>(key);
+      static_cast<void>(iv);
+      return nullptr;
+    }
+  };
+  NoHashProvider provider;
+  const std::vector<std::uint8_t> bytes = Text("abc");
+  const CryptoResult result =
+      provider.ComputeHash(HashAlgorithm::kSha256, bytes);
+  EXPECT_FALSE(result.ok);
+  EXPECT_TRUE(result.bytes.empty());
+}
+
 }
 }

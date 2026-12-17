@@ -33,6 +33,7 @@
 #include "absl/strings/numbers.h"
 #include "absl/strings/str_cat.h"
 #include "absl/time/time.h"
+#include "penumbra/desktop/crypto_digest_hasher.h"
 #include "penumbra/interface/encoded_sample.h"
 #include "penumbra/interface/media_time.h"
 #include "penumbra/interface/shared_bytes.h"
@@ -467,7 +468,7 @@ class RtspStream final : public RtspElementaryStream {
              FileDescriptor wake_write,
              std::shared_ptr<ElementaryStreamCallbacks> callbacks)
       : url_(std::move(url)),
-        options_(options),
+        options_(std::move(options)),
         wake_read_(std::move(wake_read)),
         wake_write_(std::move(wake_write)),
         callbacks_(std::move(callbacks)),
@@ -532,6 +533,7 @@ class RtspStream final : public RtspElementaryStream {
     config.transport = protocol::RtspTransportMode::kTcp;
     config.request_timeout_us = options.connect_timeout_ms * 1000;
     config.user_agent = std::string(kUserAgent);
+    config.digest_hasher = std::make_shared<CryptoDigestHasher>(options.crypto);
     std::random_device device;
     config.client_nonce = absl::StrCat(absl::Hex(device(), absl::kZeroPad8),
                                        absl::Hex(device(), absl::kZeroPad8));
@@ -1053,7 +1055,7 @@ absl::Status RtspFailureStatus(protocol::RtspErrorKind error, int status) {
 
 RtspElementaryStreamProvider::RtspElementaryStreamProvider(
     RtspProviderOptions options)
-    : options_(options) {
+    : options_(std::move(options)) {
   options_.connect_timeout_ms =
       std::clamp(options_.connect_timeout_ms, kMinRtspConnectTimeoutMs,
                  kMaxRtspConnectTimeoutMs);

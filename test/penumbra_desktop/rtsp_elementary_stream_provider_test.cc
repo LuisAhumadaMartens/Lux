@@ -792,8 +792,8 @@ TEST(RtspProviderTest, TimesOutWhenTheServerStaysSilent) {
   script.silent = true;
   FakeRtspServer const server(std::move(script));
   auto collector = std::make_shared<Collector>();
-  RtspElementaryStreamProvider provider(
-      RtspProviderOptions{.connect_timeout_ms = 300, .jitter_buffer_ms = 0});
+  RtspElementaryStreamProvider provider(RtspProviderOptions{
+      .connect_timeout_ms = 300, .jitter_buffer_ms = 0, .crypto = nullptr});
   absl::StatusOr<std::unique_ptr<ElementaryStream>> const stream =
       provider.Open({.url = server.Url(), .credential = std::nullopt},
                     collector);

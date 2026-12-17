@@ -10,6 +10,7 @@
 
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
+#include "penumbra/interface/crypto_provider.h"
 #include "penumbra/interface/encoded_sample.h"
 #include "penumbra/interface/stream_info.h"
 #include "penumbra/interface/stream_provider.h"
@@ -28,6 +29,7 @@ inline constexpr uint16_t kDefaultRtspPort = 554;
 struct RtspProviderOptions {
   int64_t connect_timeout_ms = kDefaultRtspConnectTimeoutMs;
   int64_t jitter_buffer_ms = kDefaultRtspJitterBufferMs;
+  std::shared_ptr<CryptoProvider> crypto;
 };
 
 struct RtspUrl {
