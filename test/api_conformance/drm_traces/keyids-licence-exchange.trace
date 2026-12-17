@@ -1,0 +1,16 @@
+scenario: keyids-licence-exchange
+provenance: eme-spec 6.6.2 generateRequest, 6.6.4 update and 6.6.3 close with the keyids init data of the EME initialization data registry
+step: request_access keyids video/mp4
+expect: result:ok
+step: create_session
+expect: result:ok
+step: generate_request keyids A
+expect: result:ok message:license-request
+step: update licence A
+expect: keystatuseschange:usable result:ok
+step: inspect
+expect: state:open statuses:usable
+step: close
+expect: keystatuseschange:none result:ok
+step: inspect
+expect: state:closed statuses:none
