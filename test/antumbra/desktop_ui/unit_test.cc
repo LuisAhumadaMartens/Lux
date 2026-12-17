@@ -1263,6 +1263,19 @@ TEST_F(ComposeTest, PaintsOneBackgroundForEveryCueInARegion) {
   EXPECT_EQ(fills, 1);
 }
 
+TEST_F(ComposeTest, PaintsTheBackgroundOfEachTrackThatNamesTheSameRegion) {
+  auto first = RegionCue("First");
+  auto second = RegionCue("Second");
+  second.region_x_percent = 40;
+  second.region_background_argb = 0xFF996633U;
+  const DrawList list = Captions({first, second}, 500000);
+  int fills = 0;
+  for (const Rect& box : CaptionBoxes(list)) {
+    fills += box.width == 240.0F && box.height == 67.5F ? 1 : 0;
+  }
+  EXPECT_EQ(fills, 2);
+}
+
 TEST_F(ComposeTest, LetsTheViewerWindowPreferenceReplaceTheRegionBackground) {
   penumbra::CaptionPreferences preferences;
   preferences.window_opacity = 0.25;
@@ -1335,6 +1348,19 @@ TEST_F(ComposeTest, SpacesLinesByTheAuthoredLineHeight) {
   cue.line_height = 0.0;
   EXPECT_FLOAT_EQ(ignored, CaptionBoxHeight(RunCaptions(
                                {cue}, 500000, Size{480, 270}, {}, video)));
+}
+
+TEST_F(ComposeTest, UnderlineClearanceDoesNotWidenTheAuthoredLineHeight) {
+  auto cue = CaptionCue("One\nTwo");
+  cue.font_size_basis_height = 100.0;
+  cue.line_height = 10.0;
+  const Rect video{0, 0, 480, 200};
+  const float plain =
+      CaptionBoxHeight(RunCaptions({cue}, 500000, Size{480, 270}, {}, video));
+  cue.runs[0].underline = true;
+  EXPECT_FLOAT_EQ(
+      CaptionBoxHeight(RunCaptions({cue}, 500000, Size{480, 270}, {}, video)),
+      plain);
 }
 
 TEST_F(ComposeTest, VerticalImscExtentPreservesHorizontalFallback) {

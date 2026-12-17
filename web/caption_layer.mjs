@@ -32,6 +32,12 @@ function runColour(hex) {
   return colourText(hex.slice(0, 7), alpha);
 }
 
+function resolveRegionColour(preferenceColour, preferenceOpacity, authored) {
+  const rgb = preferenceColour ?? authored.slice(0, 7);
+  const alpha = preferenceOpacity ?? Number.parseInt(authored.slice(7, 9), 16) / 255;
+  return colourText(rgb, alpha);
+}
+
 function resolveColour(preferenceColour, preferenceOpacity, authorColour, token) {
   if (preferenceColour !== null && preferenceColour !== undefined) {
     return colourText(preferenceColour, preferenceOpacity ?? 1);
@@ -271,18 +277,22 @@ export class CaptionLayer {
       style.setProperty("top", `${background.y}%`);
       style.setProperty("width", `${background.width}%`);
       style.setProperty("height", `${background.height}%`);
-      style.setProperty("background-color", resolveColour(
-        preferences.window_color, preferences.window_opacity,
-        runColour(background.colour), "--lux-player-captions-window"));
-      if (node.parentNode !== this.regionLayer) {
-        this.regionLayer.appendChild(node);
-      }
+      style.setProperty("background-color", resolveRegionColour(
+        preferences.window_color, preferences.window_opacity, background.colour));
       next.set(key, node);
     }
     for (const [key, node] of this.regions) {
       if (!next.has(key)) {
         node.remove();
       }
+    }
+    let previousNode = null;
+    for (const node of next.values()) {
+      const expected = previousNode === null ? this.regionLayer.firstChild : previousNode.nextSibling;
+      if (node.parentNode !== this.regionLayer || expected !== node) {
+        this.regionLayer.insertBefore(node, expected);
+      }
+      previousNode = node;
     }
     this.regions = next;
   }
@@ -384,7 +394,7 @@ export class CaptionLayer {
       );
     }
     if (parts.length === 0) {
-      line.style.setProperty("min-height", "1.3em");
+      line.style.setProperty("min-height", pitch > 0 ? line.style.getPropertyValue("line-height") : "1.3em");
     }
     const scale = preferences.font_size_scale ?? 1;
     for (const run of parts) {
@@ -492,7 +502,7 @@ export class CaptionLayer {
       entry.node.style.setProperty("top", `${y}px`);
       entry.node.style.setProperty("visibility", "visible");
       const key = `${cue.track}:${cue.region}`;
-      const background = this.regions.get(key);
+      const background = cue.region === null ? undefined : this.regions.get(key);
       if (background !== undefined && !shifted.has(key)) {
         shifted.add(key);
         background.style.setProperty("transform", `translate(${rect.x - home.x}px, ${y - home.y}px)`);

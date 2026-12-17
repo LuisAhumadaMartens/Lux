@@ -40,6 +40,10 @@ class FakeNode {
     return this.children[0] ?? null;
   }
 
+  get parentNode() {
+    return this.parent;
+  }
+
   get nextSibling() {
     if (this.parent === null) {
       return null;
@@ -494,6 +498,35 @@ test("viewer window preferences override a region background and disabled captio
   assert.equal(regionNodes(layer).length, 0);
 });
 
+test("a window colour keeps the authored opacity and a window opacity keeps the authored colour", () => {
+  const { layer } = makeLayer();
+  const document = (preferences) => documentOf([cue("1", "Caption", { region: "r" })], {
+    preferences, region_backgrounds: [regionBackground()],
+  });
+  layer.paint(document({ ...noPreferences, window_color: "#102030" }));
+  assert.equal(regionNodes(layer)[0].style.getPropertyValue("background-color"), "rgb(16 32 48 / 0.5019607843137255)");
+  layer.paint(document({ ...noPreferences, window_opacity: 1 }));
+  assert.equal(regionNodes(layer)[0].style.getPropertyValue("background-color"), "rgb(51 102 153 / 1)");
+});
+
+test("region backgrounds follow the order of the document when it changes", () => {
+  const { layer } = makeLayer();
+  const cues = [cue("1", "One", { region: "r" }), cue("2", "Two", { track: 1, region: "r" })];
+  const first = regionBackground();
+  const second = regionBackground({ track: 1 });
+  layer.paint(documentOf(cues, { region_backgrounds: [first, second] }));
+  const [one, two] = regionNodes(layer);
+  layer.paint(documentOf(cues, { version: 2, region_backgrounds: [second, first] }));
+  assert.deepEqual(regionNodes(layer), [two, one]);
+});
+
+test("a cue without a region never moves a background of a region named null", () => {
+  const { layer } = makeLayer();
+  layer.paint(documentOf([cue("1", "Caption")], { region_backgrounds: [regionBackground({ region: "null" })] }));
+  layer.setControlsTop(420);
+  assert.equal(regionNodes(layer)[0].style.getPropertyValue("transform"), "");
+});
+
 test("a region background follows its cue when the controls or the offset preference move it", () => {
   const { layer } = makeLayer();
   const document = (preferences = noPreferences) => documentOf([
@@ -525,6 +558,15 @@ test("an authored line height scales with the frame height and the size preferen
     cueNodes(layer)[0].children[0].style.getPropertyValue("line-height"),
     "calc(var(--lux-caption-frame-height, 0px) * 0.16)",
   );
+});
+
+test("an empty row takes the authored line height as its minimum", () => {
+  const { layer } = makeLayer();
+  layer.paint(documentOf([cue("1", "One\n\nTwo", { font_size_basis_height: 100, line_height: 8 })]));
+  const rows = cueNodes(layer)[0].children;
+  const pitch = "calc(var(--lux-caption-frame-height, 0px) * 0.08)";
+  assert.equal(rows[1].style.getPropertyValue("min-height"), pitch);
+  assert.equal(rows[1].style.getPropertyValue("line-height"), pitch);
 });
 
 test("a line height without a size basis or a positive value leaves the line height alone", () => {

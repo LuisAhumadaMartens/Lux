@@ -189,8 +189,9 @@ Style animations remain unsupported.
 applies to paragraphs, as in imscJS, and inherits from the body, division and region, so a value on a span has no effect and an
 explicit `normal` resets an inherited length. The parser resolves a length to a percentage of the frame height and stores it in
 `TextCue::line_height`, in the units of `font_size_basis_height`, which it sets to 100. `c` uses `ttp:cellResolution`, `px` the
-root's pixel height, and `%` and `em` the paragraph's own font size, or one cell when the paragraph sets none. A length that is zero,
-negative or malformed, or a `px` length without a root pixel extent, leaves `line_height` at 0, the renderer's normal pitch. The
+root's pixel height, and `%` and `em` the paragraph's own font size, or one cell when the paragraph sets none. A declaration that is zero,
+negative or malformed is ignored, so an inherited length stays in force; only an explicit `normal` resets it. `line_height` stays 0, the
+renderer's normal pitch, when no length is in force or when a `px` length has no root pixel extent. The
 web caption layer sets the line's `line-height` from the frame height, and the desktop renderer uses the pitch as the height of each
 line box, both scaled by the viewer's size preference.
 

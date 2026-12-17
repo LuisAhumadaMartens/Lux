@@ -504,7 +504,9 @@ CaptionPaint ShapeCaption(const umbra::player::TextCue& cue,
   for (CaptionLine& line : paint.lines) {
     line.height = authored_pitch > 0 ? authored_pitch
                                      : std::max(line.height, minimum_height);
-    if (line.extra_depth > 0) {
+    if (authored_pitch > 0) {
+      line.extra_depth = 0;
+    } else if (line.extra_depth > 0) {
       const float baseline =
           line.height * context.input->shaper->Metrics().ascent;
       line.extra_depth =
@@ -911,20 +913,32 @@ Rgba RegionFillColour(const umbra::player::TextCue& cue,
       preferences.window_color, preferences.window_opacity);
 }
 
+bool SameRegionFill(const umbra::player::TextCue& left,
+                    const umbra::player::TextCue& right) {
+  return left.region == right.region &&
+         left.region_x_percent == right.region_x_percent &&
+         left.region_y_percent == right.region_y_percent &&
+         left.region_width_percent == right.region_width_percent &&
+         left.region_height_percent == right.region_height_percent &&
+         left.region_background_argb == right.region_background_argb;
+}
+
 void PaintRegionBackgrounds(DrawList* list, const FrameInput& input,
                             const std::vector<const CaptionItem*>& to_paint,
                             const std::vector<std::optional<Rect>>& homes,
                             const std::vector<CaptionItem>& items,
                             const Rect& safe) {
-  std::vector<std::string_view> painted;
+  std::vector<const umbra::player::TextCue*> painted;
   for (const CaptionItem* item : to_paint) {
     const umbra::player::TextCue& cue = *item->cue;
     if (!HasRegionFill(cue) ||
-        std::ranges::find(painted, std::string_view(cue.region)) !=
-            painted.end()) {
+        std::ranges::any_of(painted,
+                            [&cue](const umbra::player::TextCue* seen) {
+                              return SameRegionFill(*seen, cue);
+                            })) {
       continue;
     }
-    painted.emplace_back(cue.region);
+    painted.push_back(&cue);
     const auto index = static_cast<std::size_t>(item - items.data());
     const Rect home = homes[index].value_or(item->box);
     const auto full = static_cast<float>(std::centi::den);
