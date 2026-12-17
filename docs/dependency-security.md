@@ -46,13 +46,21 @@ For immutable GitHub release assets, it checks both the recipe checksum and the
 publisher's asset digest before scanning the release tag's commit.
 
 On pushes, schedules and manual runs, a separate authenticated GHSA audit
-reports version-range matches for supported action and tool mappings. Action
-versions are inferred from currently matching tags, not proved by the commit
-alone; unmapped commits and unsupported ranges remain unassessed. The audit
-reports findings and gaps rather than gating on severity. Emscripten and
-Doxygen have no supported GHSA ecosystem mapping; LLVM, Kotlin, Google style,
-Node.js and Java inventory entries are also not mapped by this audit. Consult
-the audit artefact and other advisory sources; this is not complete coverage.
+matches every pinned action against the GitHub advisories for its repository.
+For an advisory with a first patched version, the audit resolves that release
+tag and asks GitHub whether the pinned commit is identical to it or ahead of
+it, so the answer follows the commit rather than the tags that exist today.
+Where the history cannot decide (for example a fix released on another
+branch), the audit falls back to the version of the unique stable tag at the
+pinned commit, a time-bound observation that the report labels as such. A
+commit that matches an advisory, an advisory that neither method decides, and
+a version range that disagrees with the commit ancestry each fail the audit
+and appear in the audit artefact. Tool versions are matched by version range
+for supported mappings and are reported without gating on severity. Emscripten
+and Doxygen have no supported GHSA ecosystem mapping; LLVM, Kotlin, Google
+style, Node.js and Java inventory entries are also not mapped by this audit.
+Consult the audit artefact and other advisory sources; this is not complete
+tool coverage.
 
 The cross-triplet jobs install the core Apple iOS and tvOS device and simulator
 slices, Linux x64 desktop with tests, Windows x64 clang-cl with tests, and both
@@ -70,9 +78,16 @@ unscanned. Git commit scan inputs are deduplicated within each installed
 closure, but independently installed triplets are not presumed to have the
 same sources or licences. Ordinary pull requests do not run these jobs.
 Pull request provenance checks use unauthenticated APIs and can fail visibly
-on rate limits. Not every feature combination or host/target pairing is covered:
-for example, Windows clang desktop, Linux x64 non-sanitised decoder fuzzing and
-Linux patent-free desktop are not scanned. Review the gaps separately.
+on rate limits. Every triplet, host triplet and manifest feature set that CI
+builds has a row in the scan matrix, or a row whose feature set contains it. The
+patent-free FFmpeg variant is the exception to containment, because it changes
+the FFmpeg closure, so it has its own rows on Linux x64 and macOS x64.
+`tools/ci/test_dependency_scan_matrix.py` lists the configurations that CI builds
+and fails when a workflow names a triplet that the list lacks, when a CMake
+preset needs features that no listed configuration has, or when a listed
+configuration has no matching scan row. Add the configuration and its scan row
+together. Configurations that no workflow builds, for example non-sanitised
+decoder fuzzing, are not scanned.
 
 The `project-sbom` job joins the inventories into one CycloneDX 1.6 file,
 `lux-project.cdx.json`, in the `dependency-project-sbom` artefact. It combines

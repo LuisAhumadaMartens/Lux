@@ -294,11 +294,7 @@ def make_inventory(workflows, emsdk, swift, installed, root=None, known_gaps=Non
         raise ValueError("Swift manifest dump lacks dependencies")
     installed_packages = installed_inventory(installed) if installed else []
     tool_exceptions = apply_tool_policy(tools, tool_policy) if tool_policy is not None else []
-    gaps = [
-        ("vcpkg-closures",
-         "vcpkg dependency closures and advisory matching for every host and target triplet"),
-        ("action-advisories", "GitHub Actions advisory matching for pinned commits"),
-    ]
+    gaps = []
     if dependencies:
         gaps.append(("swift-dependencies", "Swift external dependencies and advisory matching"))
     known_gaps = known_gaps or {}
