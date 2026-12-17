@@ -41,6 +41,9 @@ struct RtspUrl {
 
 [[nodiscard]] absl::StatusOr<RtspUrl> ParseRtspUrl(std::string_view url);
 
+[[nodiscard]] absl::StatusOr<RtspProviderOptions> ApplyRtspOptions(
+    RtspProviderOptions defaults, const std::vector<ProtocolOption>& options);
+
 [[nodiscard]] absl::StatusOr<StreamInfo> RtspTrackStreamInfo(
     const protocol::RtspTrack& track);
 
