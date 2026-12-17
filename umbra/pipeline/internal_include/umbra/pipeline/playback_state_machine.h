@@ -482,6 +482,7 @@ class PlaybackStateMachine {
   double volume_ = 1.0;
   bool muted_ = false;
   bool at_live_edge_ = false;
+  bool live_join_played_ = false;
   int recreate_attempts_ = 0;
   std::optional<penumbra::MediaTime> recreated_at_;
   penumbra::MediaTime position_ = penumbra::MediaTime::Zero();
@@ -490,7 +491,6 @@ class PlaybackStateMachine {
   ProducerClock producer_clock_;
   LivePolicy live_policy_;
   std::optional<penumbra::MediaTime> live_join_floor_;
-  bool live_join_played_ = false;
   LiveCatchUp live_catchup_;
   std::optional<penumbra::MediaTime> default_start_position_;
   std::optional<double> default_start_position_seconds_;
