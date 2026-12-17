@@ -188,6 +188,29 @@ time, and items that arrive after their time, go out on the next frame.
 - At most 256 items wait. Past that, the item with the latest time is dropped
   and counted.
 
+## Seeking over stitched breaks
+
+The player applies `ads.seek.play_skipped_breaks` to the stitched clock, so a
+stream without the `AdManager` still gets the shared seek policy of ADR-0043.
+`set_current_time()` and `FastSeek()` look for the breaks between the playhead
+and the target with `PreviousBreakForStreamTime`, so a provider mapping decides
+them as well as the table. A seek from inside a break, a backward seek and a
+seek to the same time are not held.
+
+- `last` (the default) seeks to the start of the last crossed break, `all` to
+  the first, and `none` straight to the target.
+- When `DispatchEvents()` sees that the playing break has ended, the player
+  seeks to the next selected break, or to the target, or to the end of the last
+  break when the target lies inside it.
+- A break is watched once playback runs past its end. Watched breaks are not
+  played again, and the crossed breaks that the policy skips count as watched,
+  as the `AdManager` does.
+- Another seek cancels the pending move. Loading a new source forgets the
+  watched breaks.
+
+`X-RESTRICT`, the skip control and the typed restriction event are not applied
+to stitched breaks yet; they belong to #249.
+
 ## Not yet built
 
 The player uses `AdClock` for stitched breaks and provider mappings, but it does
