@@ -235,7 +235,7 @@ stream without the `AdManager` still gets the shared seek policy of ADR-0043.
 `set_current_time()` and `FastSeek()` look for the breaks between the playhead
 and the target with `PreviousBreakForStreamTime`, so a provider mapping decides
 them as well as the table. A seek from inside a break, a backward seek and a
-seek to the same time are not held.
+seek to the same time are not held, except by a break that restricts jumping.
 
 - `last` (the default) seeks to the start of the last crossed break, `all` to
   the first, and `none` straight to the target.
@@ -248,8 +248,21 @@ seek to the same time are not held.
 - Another seek cancels the pending move. Loading a new source forgets the
   watched breaks.
 
-`X-RESTRICT`, the skip control and the typed restriction event are not applied
-to stitched or server-guided breaks yet; they belong to #249.
+The break tables carry the `X-RESTRICT` values of each break (#249), and the
+player applies them on top of the policy:
+
+- A break with `restrict_jump` that was not watched plays before any forward
+  seek past it, whatever the policy says and also when the seek starts inside
+  another break.
+- While a break with `restrict_skip` plays, `set_current_time()` and
+  `FastSeek()` reject a forward seek and `set_playback_rate()` rejects a rate
+  above 1. Each rejection reaches the listeners of `AddAdRestrictionListener()`
+  as an `AdRestriction` from `DispatchEvents()`, so the controls can say why
+  nothing happened.
+- A rate above 1 chosen before such a break drops to 1 while it plays and comes
+  back after it, unless the app picks another rate during the break.
+
+A provider mapping carries no restrictions, so its breaks are not restricted.
 
 ## Not yet built
 
@@ -258,8 +271,8 @@ mappings, but it does not yet drive the rest of the ads module.
 The player delivers timed metadata to its own listeners but does not feed the
 `TimedMetadataRouter` of an `AdManager`, the `AdManager`
 does not report its breaks to the player yet, server-guided and client-side
-breaks and timed metadata have no Swift binding, and the provider mapping has
-no binding at all.
+breaks and timed metadata have no Swift binding, the provider mapping has
+no binding at all, and the break restrictions and their listener are C++ only.
 Asset lists, the second pipeline and the interstitial events are
 #256's. Stitched, server-guided and client-side breaks each have an
 element-level conformance case that also asserts the events.

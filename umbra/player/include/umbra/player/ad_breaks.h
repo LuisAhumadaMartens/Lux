@@ -1,6 +1,7 @@
 #ifndef UMBRA_PLAYER_AD_BREAKS_H_
 #define UMBRA_PLAYER_AD_BREAKS_H_
 
+#include <cstdint>
 #include <optional>
 #include <string>
 
@@ -10,6 +11,8 @@ struct StitchedAdBreak {
   std::string id;
   double start = 0.0;
   double duration = 0.0;
+  bool restrict_skip = false;
+  bool restrict_jump = false;
 };
 
 struct InterstitialAdBreak {
@@ -17,6 +20,8 @@ struct InterstitialAdBreak {
   double content_start = 0.0;
   double duration = 0.0;
   std::optional<double> resume_offset;
+  bool restrict_skip = false;
+  bool restrict_jump = false;
 };
 
 struct ClientSideAdBreak {
@@ -30,8 +35,18 @@ struct AdBreakInfo {
   double end = 0.0;
   double content_start = 0.0;
   double content_resume = 0.0;
+  bool restrict_skip = false;
+  bool restrict_jump = false;
 
   friend bool operator==(const AdBreakInfo&, const AdBreakInfo&) = default;
+};
+
+enum class AdRestrictionKind : std::uint8_t { kSeek, kPlaybackRate };
+
+struct AdRestriction {
+  AdRestrictionKind kind = AdRestrictionKind::kSeek;
+  std::string break_id;
+  double requested = 0.0;
 };
 
 class AdTimeMapping {

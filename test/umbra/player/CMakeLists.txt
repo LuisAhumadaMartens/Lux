@@ -30,6 +30,7 @@ lux_target_options(umbra_caption_conformance_fixture)
 lux_disable_exceptions(umbra_caption_conformance_fixture)
 
 add_executable(umbra_player_unittests
+  ad_restriction_player_test.cc
   ad_seek_player_test.cc
   server_guided_player_test.cc
   client_side_player_test.cc
