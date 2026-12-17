@@ -636,7 +636,8 @@ TEST_F(NetworkTest,
   auto recorder = std::make_shared<ElementaryRecorder>();
   auto stream = port_.ElementaryStreams().Open(
       {.url = "fakeelem://cam/live",
-       .credential = Credential{.username = "admin", .password = "pw"}},
+       .credential = Credential{.username = "admin", .password = "pw"},
+       .options = {}},
       recorder);
   ASSERT_TRUE(stream.ok());
   EXPECT_EQ(port_.ElementaryStreams().Pump(), 4U);
@@ -653,21 +654,21 @@ TEST_F(NetworkTest, ElementaryStreamFailureAndCancelFollowTheTransportRules) {
   script.failure = absl::UnavailableError("camera offline");
   port_.ElementaryStreams().SetScript(script);
   auto recorder = std::make_shared<ElementaryRecorder>();
-  auto stream =
-      port_.ElementaryStreams().Open({.url = "fakeelem://cam/x"}, recorder);
+  auto stream = port_.ElementaryStreams().Open(
+      {.url = "fakeelem://cam/x", .options = {}}, recorder);
   ASSERT_TRUE(stream.ok());
   EXPECT_EQ(port_.ElementaryStreams().Pump(1), 1U);
   (*stream)->Cancel();
   EXPECT_EQ(port_.ElementaryStreams().Pump(), 0U);
   EXPECT_EQ(recorder->order, "S");
-  auto second =
-      port_.ElementaryStreams().Open({.url = "fakeelem://cam/y"}, recorder);
+  auto second = port_.ElementaryStreams().Open(
+      {.url = "fakeelem://cam/y", .options = {}}, recorder);
   ASSERT_TRUE(second.ok());
   port_.ElementaryStreams().Pump();
   EXPECT_EQ(recorder->order, "SSX");
   EXPECT_EQ(recorder->failure.code(), absl::StatusCode::kUnavailable);
   EXPECT_EQ(port_.ElementaryStreams()
-                .Open({.url = "rtsp://cam/x"}, recorder)
+                .Open({.url = "rtsp://cam/x", .options = {}}, recorder)
                 .status()
                 .code(),
             absl::StatusCode::kInvalidArgument);
