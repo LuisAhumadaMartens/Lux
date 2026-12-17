@@ -102,6 +102,20 @@ export interface LuxVideoTrack {
   readonly codec: string;
 }
 
+export interface LuxStitchedAdBreak {
+  readonly id: string;
+  readonly start: number;
+  readonly duration: number;
+}
+
+export interface LuxAdBreak {
+  readonly id: string;
+  readonly start: number;
+  readonly end: number;
+  readonly contentStart: number;
+  readonly contentResume: number;
+}
+
 export interface LuxTimeRange {
   readonly start: number;
   readonly end: number;
@@ -195,6 +209,12 @@ export interface LuxModule {
   readonly _lux_player_is_at_live_edge: (handle: bigint, value: number) => number;
   readonly _lux_player_get_live_latency: (handle: bigint, seconds: number, available: number) => number;
   readonly _lux_player_get_target_latency: (handle: bigint, seconds: number, available: number) => number;
+  readonly _lux_player_get_content_time: (handle: bigint, seconds: number) => number;
+  readonly _lux_player_set_stitched_ad_breaks: (handle: bigint, breaks: number, count: number, ids: number, idsSize: number, accepted: number) => number;
+  readonly _lux_player_ad_break_count: (handle: bigint, count: number) => number;
+  readonly _lux_player_ad_break_at: (handle: bigint, index: number, adBreak: number, id: number, idSize: number) => number;
+  readonly _lux_player_get_current_ad_break: (handle: bigint, adBreak: number, id: number, idSize: number, available: number) => number;
+  readonly _lux_player_get_current_ad_break_time: (handle: bigint, seconds: number) => number;
   readonly _lux_player_get_start_date: (handle: bigint, milliseconds: number, available: number) => number;
   readonly _lux_player_date_at: (handle: bigint, seconds: number, milliseconds: number, available: number) => number;
   readonly _lux_player_get_preload: (handle: bigint, value: number) => number;
@@ -367,6 +387,10 @@ export class LuxPlayer extends EventTarget {
   get isAtLiveEdge(): boolean;
   get liveLatency(): number;
   get targetLatency(): number;
+  get contentTime(): number;
+  get adBreaks(): readonly LuxAdBreak[];
+  get currentAdBreak(): LuxAdBreak | null;
+  get currentAdBreakTime(): number;
   get buffered(): readonly LuxTimeRange[];
   get seekable(): readonly LuxTimeRange[];
   get audioTracks(): readonly LuxAudioTrack[];
@@ -428,6 +452,9 @@ export class LuxPlayer extends EventTarget {
   getStatistics(): LuxStatistics;
   getAudioTracks(): readonly LuxAudioTrack[];
   getVideoTracks(): readonly LuxVideoTrack[];
+  getAdBreaks(): readonly LuxAdBreak[];
+  getCurrentAdBreak(): LuxAdBreak | null;
+  setStitchedAdBreaks(breaks: readonly LuxStitchedAdBreak[]): boolean;
   selectAudioTrack(id: string): boolean;
   selectVideoTrack(id: string): boolean;
   clearVideoTrackSelection(): boolean;

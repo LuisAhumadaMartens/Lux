@@ -63,6 +63,22 @@ typedef struct lux_video_track {
   uint32_t codec_size;
 } lux_video_track;
 
+typedef struct lux_stitched_ad_break {
+  uint32_t struct_size;
+  uint32_t id_size;
+  double start;
+  double duration;
+} lux_stitched_ad_break;
+
+typedef struct lux_ad_break {
+  uint32_t struct_size;
+  uint32_t id_size;
+  double start;
+  double end;
+  double content_start;
+  double content_resume;
+} lux_ad_break;
+
 typedef struct lux_styled_run {
   uint32_t flags;
   uint32_t foreground_argb;
@@ -241,6 +257,19 @@ lux_status lux_player_get_live_latency(lux_handle player, double* seconds,
                                        uint8_t* available);
 lux_status lux_player_get_target_latency(lux_handle player, double* seconds,
                                          uint8_t* available);
+lux_status lux_player_get_content_time(lux_handle player, double* seconds);
+lux_status lux_player_set_stitched_ad_breaks(
+    lux_handle player, const lux_stitched_ad_break* breaks, size_t count,
+    const char* ids, size_t ids_size, uint8_t* accepted);
+lux_status lux_player_ad_break_count(lux_handle player, size_t* count);
+lux_status lux_player_ad_break_at(lux_handle player, size_t index,
+                                  lux_ad_break* ad_break, char* id,
+                                  size_t* id_size);
+lux_status lux_player_get_current_ad_break(lux_handle player,
+                                           lux_ad_break* ad_break, char* id,
+                                           size_t* id_size, uint8_t* available);
+lux_status lux_player_get_current_ad_break_time(lux_handle player,
+                                                double* seconds);
 lux_status lux_player_get_current_time(lux_handle player, double* seconds);
 lux_status lux_player_set_current_time(lux_handle player, double seconds);
 lux_status lux_player_get_seeking(lux_handle player, uint8_t* seeking);

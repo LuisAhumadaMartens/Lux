@@ -128,6 +128,34 @@ public struct LuxTimeRange: Sendable, Equatable {
     }
 }
 
+public struct LuxStitchedAdBreak: Sendable, Equatable {
+    public let id: String
+    public let start: Double
+    public let duration: Double
+
+    public init(id: String, start: Double, duration: Double) {
+        self.id = id
+        self.start = start
+        self.duration = duration
+    }
+}
+
+public struct LuxAdBreak: Sendable, Equatable {
+    public let id: String
+    public let start: Double
+    public let end: Double
+    public let contentStart: Double
+    public let contentResume: Double
+
+    public init(id: String, start: Double, end: Double, contentStart: Double, contentResume: Double) {
+        self.id = id
+        self.start = start
+        self.end = end
+        self.contentStart = contentStart
+        self.contentResume = contentResume
+    }
+}
+
 public enum LuxEvent: Sendable, Equatable {
     case loadStart(sequence: UInt64, currentTime: Double, duration: Double)
     case progress(sequence: UInt64, currentTime: Double, duration: Double)
@@ -389,6 +417,105 @@ public final class LuxPlayer {
         var seeked: UInt8 = 0
         try Self.check(lux_player_seek_to_live(handle, &seeked))
         return seeked != 0
+    }
+
+    public var contentTime: Double {
+        get throws {
+            var seconds = 0.0
+            try Self.check(lux_player_get_content_time(handle, &seconds))
+            return seconds
+        }
+    }
+
+    public var adBreaks: [LuxAdBreak] {
+        get throws {
+            var count = 0
+            try Self.check(lux_player_ad_break_count(handle, &count))
+            var breaks: [LuxAdBreak] = []
+            breaks.reserveCapacity(count)
+            for index in 0..<count {
+                var record = Self.emptyAdBreak()
+                var size = 0
+                let first = lux_player_ad_break_at(handle, index, &record, nil, &size)
+                if first != LUX_STATUS_OK && first != LUX_STATUS_BUFFER_TOO_SMALL {
+                    try Self.check(first)
+                }
+                var bytes = [CChar](repeating: 0, count: size)
+                try Self.check(lux_player_ad_break_at(handle, index, &record, &bytes, &size))
+                breaks.append(Self.adBreak(record, bytes))
+            }
+            return breaks
+        }
+    }
+
+    public var currentAdBreak: LuxAdBreak? {
+        get throws {
+            var record = Self.emptyAdBreak()
+            var size = 0
+            var available: UInt8 = 0
+            let first = lux_player_get_current_ad_break(handle, &record, nil, &size, &available)
+            if first != LUX_STATUS_OK && first != LUX_STATUS_BUFFER_TOO_SMALL {
+                try Self.check(first)
+            }
+            if available == 0 {
+                return nil
+            }
+            var bytes = [CChar](repeating: 0, count: size)
+            try Self.check(lux_player_get_current_ad_break(handle, &record, &bytes, &size, &available))
+            return available == 0 ? nil : Self.adBreak(record, bytes)
+        }
+    }
+
+    public var currentAdBreakTime: Double {
+        get throws {
+            var seconds = 0.0
+            try Self.check(lux_player_get_current_ad_break_time(handle, &seconds))
+            return seconds
+        }
+    }
+
+    @discardableResult
+    public func setStitchedAdBreaks(_ breaks: [LuxStitchedAdBreak]) throws -> Bool {
+        var records: [lux_stitched_ad_break] = []
+        var ids: [CChar] = []
+        records.reserveCapacity(breaks.count)
+        for adBreak in breaks {
+            let bytes = Array(adBreak.id.utf8)
+            guard let size = UInt32(exactly: bytes.count) else {
+                throw LuxError.invalidArgument
+            }
+            var record = lux_stitched_ad_break()
+            record.struct_size = UInt32(MemoryLayout<lux_stitched_ad_break>.size)
+            record.id_size = size
+            record.start = adBreak.start
+            record.duration = adBreak.duration
+            records.append(record)
+            ids.append(contentsOf: bytes.map { CChar(bitPattern: $0) })
+        }
+        var accepted: UInt8 = 0
+        try records.withUnsafeBufferPointer { recordBuffer in
+            try ids.withUnsafeBufferPointer { idBuffer in
+                try Self.check(lux_player_set_stitched_ad_breaks(
+                    handle, recordBuffer.baseAddress, recordBuffer.count,
+                    idBuffer.baseAddress, idBuffer.count, &accepted))
+            }
+        }
+        return accepted != 0
+    }
+
+    private static func emptyAdBreak() -> lux_ad_break {
+        var record = lux_ad_break()
+        record.struct_size = UInt32(MemoryLayout<lux_ad_break>.size)
+        return record
+    }
+
+    private static func adBreak(_ record: lux_ad_break, _ id: [CChar]) -> LuxAdBreak {
+        LuxAdBreak(
+            id: String(decoding: id.map { UInt8(bitPattern: $0) }, as: UTF8.self),
+            start: record.start,
+            end: record.end,
+            contentStart: record.content_start,
+            contentResume: record.content_resume)
     }
 
     private static func date(milliseconds: Int64, available: UInt8) -> Date? {

@@ -124,6 +124,24 @@ final class LuxConsumerTests: XCTestCase {
         XCTAssertNil(try player.liveLatency)
         XCTAssertNil(try player.targetLatency)
         XCTAssertFalse(try player.seekToLive())
+        XCTAssertEqual(try player.contentTime, 0)
+        XCTAssertTrue(try player.adBreaks.isEmpty)
+        XCTAssertNil(try player.currentAdBreak)
+        XCTAssertTrue(try player.currentAdBreakTime.isNaN)
+        XCTAssertTrue(try player.setStitchedAdBreaks([
+            LuxStitchedAdBreak(id: "pre", start: 0, duration: 5),
+            LuxStitchedAdBreak(id: "mid", start: 20, duration: 10),
+        ]))
+        XCTAssertEqual(try player.adBreaks.last, LuxAdBreak(id: "mid", start: 20, end: 30, contentStart: 15, contentResume: 15))
+        XCTAssertEqual(try player.currentAdBreak?.id, "pre")
+        XCTAssertEqual(try player.currentAdBreakTime, 0)
+        XCTAssertFalse(try player.setStitchedAdBreaks([
+            LuxStitchedAdBreak(id: "a", start: 0, duration: 10),
+            LuxStitchedAdBreak(id: "b", start: 5, duration: 10),
+        ]))
+        XCTAssertEqual(try player.adBreaks.count, 2)
+        XCTAssertTrue(try player.setStitchedAdBreaks([]))
+        XCTAssertNil(try player.currentAdBreak)
         XCTAssertEqual(try player.canPlayType("text/plain"), .none)
 
         XCTAssertThrowsError(try player.fastSeek(to: .nan)) {
