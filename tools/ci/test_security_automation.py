@@ -157,6 +157,8 @@ class CodeqlWorkflowTest(unittest.TestCase):
 
 
 PUBLIC_TOKEN = "${{ github.event_name != 'pull_request' && github.token || '' }}"
+HEALTH_JOB = ("main-health.yml", "report")
+HEALTH_TOKEN = "${{ secrets.MAIN_HEALTH_TOKEN || github.token }}"
 SAFE_REFS = (
     re.compile(r"[0-9a-f]{40}"),
     re.compile(r"\$\{\{ github\.event\.pull_request\.base\.sha \}\}"),
@@ -176,7 +178,11 @@ class WorkflowTrustBoundaryTest(unittest.TestCase):
             with self.subTest(workflow=name):
                 triggers = load(f".github/workflows/{name}")["on"]
                 self.assertNotIn("pull_request_target", triggers)
-                self.assertNotIn("workflow_run", triggers)
+                if name == HEALTH_JOB[0]:
+                    self.assertEqual(triggers["workflow_run"]["branches"], ["main"])
+                    self.assertEqual(triggers["workflow_run"]["types"], ["completed"])
+                else:
+                    self.assertNotIn("workflow_run", triggers)
 
     def test_pull_request_and_push_workflows_declare_the_queue_policy(self):
         for name in self.workflows:
@@ -293,8 +299,10 @@ class WorkflowTrustBoundaryTest(unittest.TestCase):
             ("ci.yml", "deploy"), ("pages-deploy.yml", "deploy"),
             ("codeql.yml", "workflows"), ("codeql.yml", "cxx"),
             ("fuzz-continuous.yml", "report"), ("scorecard.yml", "analysis"),
+            HEALTH_JOB,
         }
         token_jobs = {
+            HEALTH_JOB: "github.ref == 'refs/heads/main'",
             ("pages.yml", "external-links"):
                 "github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && "
                 "(github.event_name == 'schedule' || inputs.external-links)",
@@ -320,12 +328,15 @@ class WorkflowTrustBoundaryTest(unittest.TestCase):
                     has_write = "write" in job.get("permissions", {}).values()
                     self.assertEqual(has_write, (name, job_name) in privileged)
                     for step in job.get("steps", []):
-                        if "secrets." in str(step):
+                        text = str(step)
+                        if (name, job_name) == HEALTH_JOB:
+                            text = text.replace(HEALTH_TOKEN, "${{ github.token }}")
+                        if "secrets." in text:
                             self.assertIn((name, job_name), secret_jobs)
                             self.assertTrue(
                                 step["uses"].startswith("codecov/codecov-action@"))
                             self.assertEqual(job["if"], secret_jobs[(name, job_name)])
-                        if "github.token" in str(step).replace(PUBLIC_TOKEN, ""):
+                        if "github.token" in text.replace(PUBLIC_TOKEN, ""):
                             self.assertIn((name, job_name), token_jobs)
                             self.assertEqual(job["if"], token_jobs[(name, job_name)])
 

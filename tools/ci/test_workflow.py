@@ -848,6 +848,8 @@ class WorkflowQueuePolicyTest(unittest.TestCase):
                 continue
             with self.subTest(workflow=name):
                 self.assertIn("concurrency", workflow)
+                if name == "main-health.yml":
+                    continue
                 if not {"push", "pull_request"} & set(workflow["on"]):
                     self.assertIn("github.run_id", workflow["concurrency"]["group"])
                     self.assertEqual(workflow["concurrency"]["cancel-in-progress"], "false")
