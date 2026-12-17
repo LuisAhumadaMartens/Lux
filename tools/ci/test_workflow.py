@@ -1062,7 +1062,7 @@ class WebConformanceWorkflowTest(unittest.TestCase):
         self.assertEqual(safari["if"], "!cancelled() && steps.browsers.outcome == 'success'")
         self.assertNotIn("LUX_BROWSER", safari["env"])
         evidence = next(step for step in steps if step["name"] == "Check the progressive fixture trace for each desktop browser")
-        self.assertIn("for extension in png html json", evidence["run"])
+        self.assertIn("for extension in png json", evidence["run"])
         self.assertIn("safari-progressive.mp4.$extension", evidence["run"])
         upload = next(step for step in steps if step.get("with", {}).get("name") == "mse-desktop-results")
         self.assertLess(steps.index(safari), steps.index(upload))
