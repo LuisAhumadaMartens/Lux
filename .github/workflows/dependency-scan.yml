@@ -14,6 +14,7 @@ on:
       - tools/ci/requirements.txt
       - tools/ci/dependency_scan.py
       - tools/ci/dependency_native_scan.py
+      - tools/ci/dependency_coverage_gaps.json
       - tools/ci/dependency_exemptions.json
       - tools/ci/dependency_native_exemptions.json
       - tools/ci/dependency_inventory.py
@@ -44,6 +45,7 @@ on:
       - tools/ci/requirements.txt
       - tools/ci/dependency_scan.py
       - tools/ci/dependency_native_scan.py
+      - tools/ci/dependency_coverage_gaps.json
       - tools/ci/dependency_exemptions.json
       - tools/ci/dependency_native_exemptions.json
       - tools/ci/dependency_inventory.py
