@@ -62,6 +62,7 @@
 #include "umbra/source/byte_stream_data_source.h"
 #include "umbra/source/cmcd.h"
 #include "umbra/source/data_source.h"
+#include "umbra/source/protocol_options.h"
 #include "umbra/source/read_request.h"
 #include "umbra/source/scheme_registry.h"
 #include "umbra/source/source_resolver.h"
@@ -302,6 +303,12 @@ class RoutedSource final : public pipeline::SampleSource {
       request.url = resolved_.url.ToString();
       if (resolved_.credential.has_value()) {
         request.credential = resolved_.credential->credential;
+      }
+      if (resolved_.url.scheme.has_value()) {
+        request.options = source::ProtocolRequestOptions(
+            *resolved_.url.scheme, settings::GetRegistry(),
+            load_settings_.has_value() ? &*load_settings_ : nullptr,
+            resolved_.options);
       }
       if (const absl::Status status = AddManifestCmcd(request); !status.ok()) {
         Fail(status);

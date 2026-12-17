@@ -20,6 +20,7 @@
 #include "umbra/base/url_redactor.h"
 #include "umbra/settings/setting_types.h"
 #include "umbra/settings/settings_keys.h"
+#include "umbra/settings/store.h"
 #include "umbra/source/scheme_registry.h"
 #include "umbra/source/source_resolver.h"
 #include "umbra/source/url.h"
@@ -256,6 +257,57 @@ TEST(SourceResolverProtocolOptionsTest, HttpQueriesAreNeverParsedAsOptions) {
   EXPECT_TRUE(resolved->options.empty());
   EXPECT_EQ(resolved->url.ToString(),
             "http://media.test/a.ts?latency=abc&mode=x");
+}
+
+TEST(ProtocolRequestOptionsTest, OnlyOverriddenSettingsForTheSchemeArePassed) {
+  settings::Store store(settings::GetRegistry(), settings::Platform::kLinux);
+  ASSERT_TRUE(store
+                  .Set(settings::Layer::kPortDefault,
+                       settings::kNetworkSrtLatencyMs, absl::Milliseconds(500))
+                  .ok());
+  ASSERT_TRUE(store
+                  .Set(settings::Layer::kIntegrator, settings::kNetworkSrtMode,
+                       settings::NetworkSrtMode::kListener)
+                  .ok());
+  ASSERT_TRUE(store
+                  .Set(settings::Layer::kUser,
+                       settings::kNetworkProtocolJitterBufferMs,
+                       absl::Milliseconds(300))
+                  .ok());
+  const settings::Snapshot snapshot = store.TakeSnapshot();
+
+  EXPECT_EQ(
+      ProtocolRequestOptions("srt", settings::GetRegistry(), &snapshot, {}),
+      (std::vector<penumbra::ProtocolOption>{
+          {.key = "network.srt.mode", .value = "listener"}}));
+  EXPECT_EQ(
+      ProtocolRequestOptions("rtp", settings::GetRegistry(), &snapshot, {}),
+      (std::vector<penumbra::ProtocolOption>{
+          {.key = "network.protocol.jitter_buffer_ms", .value = "300"}}));
+  EXPECT_TRUE(
+      ProtocolRequestOptions("https", settings::GetRegistry(), &snapshot, {})
+          .empty());
+  EXPECT_TRUE(
+      ProtocolRequestOptions("srt", settings::GetRegistry(), nullptr, {})
+          .empty());
+}
+
+TEST(ProtocolRequestOptionsTest, UrlOptionsOverrideTheSettings) {
+  settings::Store store(settings::GetRegistry(), settings::Platform::kLinux);
+  ASSERT_TRUE(store
+                  .Set(settings::Layer::kUser, settings::kNetworkSrtLatencyMs,
+                       absl::Milliseconds(400))
+                  .ok());
+  const settings::Snapshot snapshot = store.TakeSnapshot();
+  const auto extracted =
+      Extract("srt://media.test:9000?latency=250&mode=caller");
+  ASSERT_TRUE(extracted.ok()) << extracted.status();
+
+  EXPECT_EQ(ProtocolRequestOptions("srt", settings::GetRegistry(), &snapshot,
+                                   extracted->options),
+            (std::vector<penumbra::ProtocolOption>{
+                {.key = "network.srt.latency_ms", .value = "250"},
+                {.key = "network.srt.mode", .value = "caller"}}));
 }
 
 }

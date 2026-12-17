@@ -99,16 +99,18 @@ bool Store::ExplicitValue(std::size_t index) const {
          layers_.at(LayerIndex(Layer::kUser))[index].has_value();
 }
 
+bool Store::Overridden(std::size_t index) const {
+  return layers_.at(LayerIndex(Layer::kIntegrator))[index].has_value() ||
+         (!user_locked_[index] &&
+          layers_.at(LayerIndex(Layer::kUser))[index].has_value()) ||
+         layers_.at(LayerIndex(Layer::kSource))[index].has_value();
+}
+
 std::vector<std::size_t> Store::OverriddenIndices() const {
   const base::AutoLock lock(lock_);
   std::vector<std::size_t> indices;
   for (std::size_t index = 0; index < registry_.settings.size(); ++index) {
-    const bool overridden =
-        layers_.at(LayerIndex(Layer::kIntegrator))[index].has_value() ||
-        (!user_locked_[index] &&
-         layers_.at(LayerIndex(Layer::kUser))[index].has_value()) ||
-        layers_.at(LayerIndex(Layer::kSource))[index].has_value();
-    if (overridden) {
+    if (Overridden(index)) {
       indices.push_back(index);
     }
   }
@@ -117,8 +119,14 @@ std::vector<std::size_t> Store::OverriddenIndices() const {
 
 Snapshot Store::TakeSnapshot() const {
   const base::AutoLock lock(lock_);
+  std::vector<bool> overridden;
+  overridden.reserve(registry_.settings.size());
+  for (std::size_t index = 0; index < registry_.settings.size(); ++index) {
+    overridden.push_back(Overridden(index));
+  }
   return {std::make_shared<const std::vector<Value>>(effective_),
-          std::make_shared<const std::vector<bool>>(ExplicitValues())};
+          std::make_shared<const std::vector<bool>>(ExplicitValues()),
+          std::make_shared<const std::vector<bool>>(std::move(overridden))};
 }
 
 std::vector<bool> Store::ExplicitValues() const {
