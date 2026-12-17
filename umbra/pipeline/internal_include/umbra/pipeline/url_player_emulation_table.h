@@ -51,7 +51,7 @@ struct UrlPlayerGapRow {
   UrlPlayerFeature feature;
 };
 
-inline constexpr std::array<UrlPlayerMemberRow, 76> kUrlPlayerMembers{{
+inline constexpr std::array<UrlPlayerMemberRow, 81> kUrlPlayerMembers{{
     {.kind = "attribute", .name = "src", .support = UrlPlayerSupport::kFull},
     {.kind = "method", .name = "load", .support = UrlPlayerSupport::kFull},
     {.kind = "method",
@@ -174,6 +174,21 @@ inline constexpr std::array<UrlPlayerMemberRow, 76> kUrlPlayerMembers{{
     {.kind = "extension",
      .name = "seekToLive",
      .support = UrlPlayerSupport::kEmulated},
+    {.kind = "extension",
+     .name = "contentTime",
+     .support = UrlPlayerSupport::kFull},
+    {.kind = "extension",
+     .name = "setStitchedAdBreaks",
+     .support = UrlPlayerSupport::kFull},
+    {.kind = "extension",
+     .name = "adBreaks",
+     .support = UrlPlayerSupport::kFull},
+    {.kind = "extension",
+     .name = "currentAdBreak",
+     .support = UrlPlayerSupport::kFull},
+    {.kind = "extension",
+     .name = "currentAdBreakTime",
+     .support = UrlPlayerSupport::kFull},
     {.kind = "extension",
      .name = "isAtLiveEdge",
      .support = UrlPlayerSupport::kEmulated},

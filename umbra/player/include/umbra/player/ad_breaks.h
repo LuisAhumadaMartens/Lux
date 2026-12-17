@@ -1,0 +1,26 @@
+#ifndef UMBRA_PLAYER_AD_BREAKS_H_
+#define UMBRA_PLAYER_AD_BREAKS_H_
+
+#include <string>
+
+namespace umbra::player {
+
+struct StitchedAdBreak {
+  std::string id;
+  double start = 0.0;
+  double duration = 0.0;
+};
+
+struct AdBreakInfo {
+  std::string id;
+  double start = 0.0;
+  double end = 0.0;
+  double content_start = 0.0;
+  double content_resume = 0.0;
+
+  friend bool operator==(const AdBreakInfo&, const AdBreakInfo&) = default;
+};
+
+}
+
+#endif
