@@ -473,13 +473,13 @@ TEST_F(ByteStreamDataSourceTest, TransportStatisticsComeFromTheOpenStream) {
   Make(5000, false, false);
   ASSERT_NE(source_, nullptr);
   EXPECT_FALSE(source_->GetTransportStatistics().has_value());
-  provider_->Streams()[0]->transport_statistics = penumbra::TransportStatistics{
-      .packets_received = 40,
-      .packets_lost = 2,
-      .packets_dropped = 1,
-      .packets_retransmitted = 3,
-      .round_trip_ms = 8.5,
-      .latency_ms = 120};
+  provider_->Streams()[0]->transport_statistics =
+      penumbra::TransportStatistics{.packets_received = 40,
+                                    .packets_lost = 2,
+                                    .packets_dropped = 1,
+                                    .packets_retransmitted = 3,
+                                    .round_trip_ms = 8.5,
+                                    .latency_ms = 120};
   const auto statistics = source_->GetTransportStatistics();
   ASSERT_TRUE(statistics.has_value());
   EXPECT_EQ(statistics->packets_lost, 2);

@@ -5,8 +5,8 @@
 
 #include "absl/time/time.h"
 #include "gtest/gtest.h"
-#include "umbra/base/test_support/fake_tick_clock.h"
 #include "penumbra/interface/stream_provider.h"
+#include "umbra/base/test_support/fake_tick_clock.h"
 #include "umbra/observability/metrics.h"
 #include "umbra/player/statistics.h"
 
