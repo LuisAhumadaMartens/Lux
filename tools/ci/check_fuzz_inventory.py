@@ -11,6 +11,9 @@ SOURCE_ROOTS = ("umbra/", "penumbra/", "antumbra/")
 TARGET_REGISTRATION = re.compile(r"^\s*NAME\s+([a-z][a-z0-9_]*_fuzzer)\s*$",
                                  re.MULTILINE)
 README_ROW = re.compile(r"^\|\s*`([a-z][a-z0-9_]*_fuzzer)`", re.MULTILINE)
+TARGET_CALL = re.compile(r"lux_add_fuzz_target\((.*?)\)", re.DOTALL)
+KEYWORDS = {"NAME", "SOURCES", "CORPUS", "LIBRARIES", "DICT"}
+REGRESSIONS = re.compile(r"^test/fuzz/(.+/regressions)/")
 
 
 def tracked_files(root):
@@ -21,6 +24,29 @@ def tracked_files(root):
 
 def registered_targets(cmake_text):
     return sorted(set(TARGET_REGISTRATION.findall(cmake_text)))
+
+
+def replayed_corpora(cmake_text):
+    corpora = set()
+    for call in TARGET_CALL.findall(cmake_text):
+        keyword = None
+        for token in call.split():
+            if token in KEYWORDS:
+                keyword = token
+            elif keyword == "CORPUS":
+                corpora.add(token.rstrip("/"))
+    return corpora
+
+
+def regression_problems(files, corpora):
+    problems = []
+    for directory in sorted({match.group(1) for match in
+                             map(REGRESSIONS.match, files) if match}):
+        if directory not in corpora:
+            problems.append(
+                f"test/fuzz/{directory} is not a CORPUS of any target in "
+                "test/fuzz/CMakeLists.txt, so CI never replays it")
+    return problems
 
 
 def documented_targets(readme_text):
@@ -58,6 +84,9 @@ def check(inventory, files, targets, documented):
         label = f"module {module['name']!r}"
         if not module["targets"]:
             problems.append(f"{label} lists no fuzz target")
+        if "fuzz_build_gap" in module and not str(
+                module["fuzz_build_gap"]).strip():
+            problems.append(f"{label} has an empty fuzz_build_gap")
         for target in module["targets"]:
             claimed.add(target)
             if target not in target_set:
@@ -109,9 +138,10 @@ def main(argv=None):
         encoding="utf-8")
     readme_text = (root / "test/fuzz/README.md").read_text(encoding="utf-8")
     targets = registered_targets(cmake_text)
-    problems = check(
-        inventory, tracked_files(root), targets,
-        documented_targets(readme_text))
+    files = tracked_files(root)
+    problems = check(inventory, files, targets,
+                     documented_targets(readme_text))
+    problems += regression_problems(files, replayed_corpora(cmake_text))
     for problem in problems:
         print(problem, file=sys.stderr)
     modules = len(inventory["modules"])

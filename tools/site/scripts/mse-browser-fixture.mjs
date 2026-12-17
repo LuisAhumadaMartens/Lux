@@ -17,6 +17,22 @@ const bindingsDirectory = resolve(
   process.env.LUX_WASM_BINDINGS_DIR ?? "build/wasm-release/web",
 );
 
+function quoteReferencedLines(report, lines) {
+  const wanted = new Set();
+  for (const [, list] of report.matchAll(/\[lines ([\d, ]+)\]/g)) {
+    for (const text of list.split(",")) {
+      const number = Number.parseInt(text, 10);
+      for (let near = number - 3; near <= number + 3; near += 1) {
+        if (near >= 1 && near <= lines.length) {
+          wanted.add(near);
+        }
+      }
+    }
+  }
+  const quoted = [...wanted].sort((a, b) => a - b).map((number) => `${number}: ${lines[number - 1]}`);
+  return quoted.length === 0 ? "" : `\nlog lines around those cited:\n${quoted.join("\n")}`;
+}
+
 export async function checkDashSeekEvidence(lines) {
   const directory = await mkdtemp(join(tmpdir(), "lux-seek-evidence-"));
   try {
@@ -37,7 +53,7 @@ export async function checkDashSeekEvidence(lines) {
       join(repositoryRoot, "tools/evidence/check.py"), "--log", log, "--expect", expectation,
     ], { encoding: "utf8" });
     assert.ifError(checked.error);
-    assert.equal(checked.status, 0, `${checked.stdout}${checked.stderr}`);
+    assert.equal(checked.status, 0, `${checked.stdout}${checked.stderr}${quoteReferencedLines(checked.stdout, lines)}`);
     assert.match(checked.stdout, /C3 passed/);
   } finally {
     await rm(directory, { recursive: true, force: true });

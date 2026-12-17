@@ -136,8 +136,8 @@ cue points, and after it is removed, the table answers.
 
 ### Public names
 
-These are the names of the read-only extensions when the player exposes them.
-They are labelled `experimental` under ADR-0023's stability rule:
+These are the names of the read-only extensions. They are labelled
+`experimental` under ADR-0023's stability rule:
 
 | Name | Value |
 |---|---|
@@ -146,7 +146,19 @@ They are labelled `experimental` under ADR-0023's stability rule:
 | `currentAdBreakTime` | Seconds since the start of the playing break, or NaN outside a break. |
 
 The C++ player names are `content_time()`, `current_ad_break()` and
-`current_ad_break_time()`.
+`current_ad_break_time()`. `ad_breaks()` lists every break in the table, which
+a seek bar needs for its markers.
+
+The player has these for stitched streams today. The app, or the DAI provider,
+passes the breaks in stream time with `SetStitchedAdBreaks()`, and loading a new
+source clears them. `currentTime` stays stream time, as the table above gives
+for stitched streams. When the duration is infinite the player builds the table
+with `FromLiveStreamBreaks`. Client-side and server-guided breaks, the provider
+mapping and the bindings are still open on #248.
+
+The mapping lives in the `umbra::ad_timeline` library. It is built whatever
+`LUX_BUILD_ADS` says, because the player always needs it, while the rest of
+`umbra::ads` stays opt-in.
 
 ## Timed metadata
 

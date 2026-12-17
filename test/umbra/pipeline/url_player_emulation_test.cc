@@ -68,16 +68,22 @@ void ExpectGap(const base::ErrorDetail& detail, const UrlPlayerGapRow& row) {
   EXPECT_EQ(detail.context.at("member"), row.member);
 }
 
+const UrlPlayerMemberRow* FindMember(const UrlPlayerGapRow& row) {
+  for (const UrlPlayerMemberRow& candidate : kUrlPlayerMembers) {
+    if (candidate.kind == row.kind && candidate.name == row.member) {
+      return &candidate;
+    }
+  }
+  return nullptr;
+}
+
 TEST(UrlPlayerEmulationTest, EveryGapBelongsToAMemberOfTheTable) {
   std::set<std::string_view> identifiers;
   for (const UrlPlayerGapRow& row : kUrlPlayerGaps) {
     EXPECT_TRUE(identifiers.insert(row.id).second) << row.id;
     EXPECT_EQ(&UrlPlayerGapInfo(row.gap), &row);
-    const auto* member = std::ranges::find_if(
-        kUrlPlayerMembers, [&row](const UrlPlayerMemberRow& candidate) {
-          return candidate.kind == row.kind && candidate.name == row.member;
-        });
-    ASSERT_NE(member, kUrlPlayerMembers.end()) << row.id;
+    const UrlPlayerMemberRow* const member = FindMember(row);
+    ASSERT_NE(member, nullptr) << row.id;
     EXPECT_EQ(member->support == UrlPlayerSupport::kGap,
               row.rule == UrlPlayerGapRule::kAlways)
         << row.id;

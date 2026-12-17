@@ -27,6 +27,7 @@ target_include_directories(umbra_player PUBLIC
   "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/internal_include>"
   "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>")
 target_include_directories(umbra_player PRIVATE
+  "${PROJECT_SOURCE_DIR}/umbra/ads/internal_include"
   "${PROJECT_SOURCE_DIR}/umbra/text/internal_include")
 if(CMAKE_SYSTEM_NAME STREQUAL "Emscripten")
   set(_lux_settings_platform 8)
@@ -53,6 +54,7 @@ target_link_libraries(umbra_player
     penumbra::interface
   PRIVATE
     umbra::abr
+    umbra::ad_timeline
     umbra::observability
     umbra::settings
     umbra::pipeline

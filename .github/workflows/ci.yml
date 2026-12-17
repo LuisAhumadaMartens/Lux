@@ -163,7 +163,7 @@ jobs:
       - name: Install CI Python dependencies
         run: |
           python3 -m venv "$RUNNER_TEMP/ci-venv"
-          "$RUNNER_TEMP/ci-venv/bin/python" -m pip install -r tools/ci/requirements.txt
+          "$RUNNER_TEMP/ci-venv/bin/python" -m pip install --require-hashes -r tools/ci/requirements.txt
       - name: Test CI helpers
         run: '"$RUNNER_TEMP/ci-venv/bin/python" -m unittest discover -s tools/ci -p ''test_*.py'''
       - name: Require full-SHA action pins
@@ -552,7 +552,7 @@ jobs:
       - name: Install CI Python dependencies
         run: |
           python3 -m venv "$RUNNER_TEMP/ci-venv"
-          "$RUNNER_TEMP/ci-venv/bin/python" -m pip install -r tools/ci/requirements.txt
+          "$RUNNER_TEMP/ci-venv/bin/python" -m pip install --require-hashes -r tools/ci/requirements.txt
       - name: Test the manifest tools
         env:
           LUX_REQUIRE_PYYAML: "1"

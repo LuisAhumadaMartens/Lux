@@ -39,6 +39,7 @@
 #include "umbra/observability/metrics.h"
 #include "umbra/observability/trace.h"
 #include "umbra/pipeline/live_timeline.h"
+#include "umbra/player/ad_breaks.h"
 #include "umbra/player/events.h"
 #include "umbra/player/media_error.h"
 #include "umbra/player/media_state.h"
@@ -64,6 +65,12 @@ namespace {
 
 using penumbra::PlayerState;
 using test::PlayerFixture;
+
+#if defined(__linux__) || defined(__APPLE__)
+constexpr bool kTlsPostQuantumApplies = true;
+#else
+constexpr bool kTlsPostQuantumApplies = false;
+#endif
 
 class PlayerTest : public PlayerFixture {};
 
@@ -860,6 +867,127 @@ TEST_F(PlayerTest, LiveAttributesAreAbsentForOnDemandMedia) {
   });
   EXPECT_EQ(changes, 0U);
   EXPECT_TRUE(Fake()->Seeks().empty());
+}
+
+TEST_F(PlayerTest, StitchedAdBreaksMapContentTimeAndTheCurrentBreak) {
+  Create();
+  SetSrc("https://example.test/stitched.m3u8", 60000);
+  Open();
+  Do([&] {
+    EXPECT_TRUE(player_->SetStitchedAdBreaks(
+        {{.id = "mid", .start = 30.0, .duration = 15.0},
+         {.id = "pre", .start = 0.0, .duration = 10.0}}));
+    EXPECT_EQ(player_->ad_breaks(),
+              (std::vector<AdBreakInfo>{AdBreakInfo{.id = "pre",
+                                                    .start = 0.0,
+                                                    .end = 10.0,
+                                                    .content_start = 0.0,
+                                                    .content_resume = 0.0},
+                                        AdBreakInfo{.id = "mid",
+                                                    .start = 30.0,
+                                                    .end = 45.0,
+                                                    .content_start = 20.0,
+                                                    .content_resume = 20.0}}));
+
+    EXPECT_TRUE(player_->set_current_time(5.0));
+    EXPECT_DOUBLE_EQ(player_->current_time(), 5.0);
+    EXPECT_DOUBLE_EQ(player_->content_time(), 0.0);
+    const std::optional<AdBreakInfo> pre = player_->current_ad_break();
+    ASSERT_TRUE(pre.has_value());
+    EXPECT_EQ(pre->id, "pre");
+    EXPECT_DOUBLE_EQ(player_->current_ad_break_time(), 5.0);
+
+    EXPECT_TRUE(player_->set_current_time(40.0));
+    EXPECT_DOUBLE_EQ(player_->current_time(), 40.0);
+    EXPECT_DOUBLE_EQ(player_->content_time(), 20.0);
+    const std::optional<AdBreakInfo> mid = player_->current_ad_break();
+    ASSERT_TRUE(mid.has_value());
+    EXPECT_EQ(mid->id, "mid");
+    EXPECT_DOUBLE_EQ(player_->current_ad_break_time(), 10.0);
+
+    EXPECT_TRUE(player_->set_current_time(50.0));
+    EXPECT_DOUBLE_EQ(player_->current_time(), 50.0);
+    EXPECT_DOUBLE_EQ(player_->content_time(), 25.0);
+    EXPECT_FALSE(player_->current_ad_break().has_value());
+    EXPECT_TRUE(std::isnan(player_->current_ad_break_time()));
+    EXPECT_DOUBLE_EQ(player_->duration(), 60.0);
+  });
+}
+
+TEST_F(PlayerTest, ContentTimeEqualsCurrentTimeWithoutAdBreaks) {
+  Create();
+  Do([&] {
+    EXPECT_DOUBLE_EQ(player_->content_time(), player_->current_time());
+    EXPECT_TRUE(player_->ad_breaks().empty());
+    EXPECT_FALSE(player_->current_ad_break().has_value());
+    EXPECT_TRUE(std::isnan(player_->current_ad_break_time()));
+  });
+  SetSrc("https://example.test/a.mp4");
+  Open();
+  Do([&] {
+    EXPECT_TRUE(player_->set_current_time(2.0));
+    EXPECT_DOUBLE_EQ(player_->content_time(), 2.0);
+    EXPECT_TRUE(player_->ad_breaks().empty());
+    EXPECT_FALSE(player_->current_ad_break().has_value());
+  });
+}
+
+TEST_F(PlayerTest, InvalidStitchedAdBreaksAreRejectedAndKeepTheOldOnes) {
+  Create();
+  SetSrc("https://example.test/stitched.m3u8", 60000);
+  Open();
+  Do([&] {
+    ASSERT_TRUE(player_->SetStitchedAdBreaks(
+        {{.id = "pre", .start = 0.0, .duration = 10.0}}));
+    EXPECT_FALSE(player_->SetStitchedAdBreaks(
+        {{.id = "a", .start = 5.0, .duration = 10.0},
+         {.id = "b", .start = 10.0, .duration = 10.0}}));
+    EXPECT_FALSE(player_->SetStitchedAdBreaks(
+        {{.id = "negative", .start = -1.0, .duration = 10.0}}));
+    EXPECT_FALSE(player_->SetStitchedAdBreaks(
+        {{.id = "nan",
+          .start = std::numeric_limits<double>::quiet_NaN(),
+          .duration = 10.0}}));
+    EXPECT_FALSE(player_->SetStitchedAdBreaks(
+        {{.id = "endless",
+          .start = 0.0,
+          .duration = std::numeric_limits<double>::infinity()}}));
+    ASSERT_EQ(player_->ad_breaks().size(), 1U);
+    EXPECT_EQ(player_->ad_breaks().front().id, "pre");
+    EXPECT_TRUE(player_->SetStitchedAdBreaks({}));
+    EXPECT_TRUE(player_->ad_breaks().empty());
+  });
+}
+
+TEST_F(PlayerTest, LoadingANewSourceClearsStitchedAdBreaks) {
+  Create();
+  SetSrc("https://example.test/stitched.m3u8", 60000);
+  Open();
+  Do([&] {
+    ASSERT_TRUE(player_->SetStitchedAdBreaks(
+        {{.id = "pre", .start = 0.0, .duration = 10.0}}));
+  });
+  SetSrc("https://example.test/a.mp4");
+  Open();
+  Do([&] { EXPECT_TRUE(player_->ad_breaks().empty()); });
+}
+
+TEST_F(PlayerTest, StitchedLiveContentTimeIsTheCurrentTime) {
+  Create();
+  SetSrc("https://example.test/live.m3u8");
+  DescribeLive(*source_);
+  Open();
+  Do([&] {
+    ASSERT_TRUE(player_->SetStitchedAdBreaks(
+        {{.id = "live", .start = 10.0, .duration = 6.0}}));
+    EXPECT_DOUBLE_EQ(player_->current_time(), 14.0);
+    EXPECT_DOUBLE_EQ(player_->content_time(), 14.0);
+    const std::optional<AdBreakInfo> live = player_->current_ad_break();
+    ASSERT_TRUE(live.has_value());
+    EXPECT_EQ(live->id, "live");
+    EXPECT_DOUBLE_EQ(live->content_start, 10.0);
+    EXPECT_DOUBLE_EQ(player_->current_ad_break_time(), 4.0);
+  });
 }
 
 TEST_F(PlayerTest, LiveSettingsApplyOnNextLoad) {
@@ -1692,6 +1820,9 @@ TEST_F(PlayerTest, SettingsRejectUnknownWrongTypeAndOutOfRangeValues) {
 }
 
 TEST_F(PlayerTest, TlsPostQuantumSettingDefaultsToPreferAndAcceptsEachMode) {
+  if (!kTlsPostQuantumApplies) {
+    GTEST_SKIP() << "network.tls.post_quantum applies on Linux and macOS";
+  }
   Create();
   ASSERT_NE(player_, nullptr);
   const auto initial = player_->settings().Get("network.tls.post_quantum");

@@ -47,11 +47,15 @@ meter measures bandwidth over the interval, so time spent waiting for the page
 to read buffered bytes is not charged to the link.
 
 A body that did not cross the network is a cache hit, which the meter excludes.
-The entry shows this in two ways: a zero `transferSize` with a positive
-`decodedBodySize` is a response served from the cache, and a `transferSize`
+The entry shows this in three ways: a zero `transferSize` with a positive
+`decodedBodySize` is a response served from the cache, a `transferSize`
 below `encodedBodySize` is a cached body that the server revalidated with a
-`304`, where only headers were transferred. An entry without sizes gives no
-cache signal, and the meter treats the transfer as one that crossed the network.
+`304`, where only headers were transferred, and a `deliveryType` of `cache`
+marks either. Firefox needs the last: it reports a revalidated body with a
+`transferSize` of the encoded body size plus 300 bytes, the same as a download,
+but gives it the `cache` delivery type. An entry without sizes or a delivery
+type gives no cache signal, and the meter treats the transfer as one that
+crossed the network.
 Cross-origin responses without `Timing-Allow-Origin` are of this kind in every
 engine, and WebKit reported no sizes for the cross-origin test responses even
 with that header.

@@ -1,7 +1,6 @@
 #include "umbra/ads/timed_metadata_router.h"
 
 #include <algorithm>
-#include <cstddef>
 #include <iterator>
 #include <utility>
 #include <vector>

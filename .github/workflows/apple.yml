@@ -128,11 +128,14 @@ jobs:
       - name: Check the Swift SDK API against the committed baseline
         run: python3 tools/apple/swift_api_digester.py check --consumer build/apple/swiftpm-consumer
 
+      - name: Package the Swift SDK DocC archive
+        run: tar -cf build/apple/swift-sdk-docc.tar -C build/apple docc
+
       - name: Upload the Swift SDK DocC archive
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: swift-sdk-docc
-          path: build/apple/docc
+          path: build/apple/swift-sdk-docc.tar
           retention-days: 7
           if-no-files-found: error
 

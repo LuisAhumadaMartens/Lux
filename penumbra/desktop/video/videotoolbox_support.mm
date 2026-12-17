@@ -1,11 +1,16 @@
 #include "penumbra/desktop/video/videotoolbox_support.h"
 
+#import <CoreFoundation/CoreFoundation.h>
 #import <CoreMedia/CMFormatDescription.h>
+#import <VideoToolbox/VTDecompressionProperties.h>
 #import <VideoToolbox/VTDecompressionSession.h>
 
+#include <array>
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <utility>
 
 #include "absl/status/statusor.h"
@@ -58,6 +63,71 @@ bool FfmpegOffersVideoToolbox(std::string_view name) {
   }
 }
 
+template <typename T>
+struct CfReleaser {
+  void operator()(T value) const {
+    if (value != nullptr) {
+      CFRelease(value);
+    }
+  }
+};
+
+template <typename T>
+using CfOwned = std::unique_ptr<std::remove_pointer_t<T>, CfReleaser<T>>;
+
+CfOwned<CFDictionaryRef> SingleEntry(const void* key, const void* value) {
+  return CfOwned<CFDictionaryRef>(CFDictionaryCreate(kCFAllocatorDefault, &key, &value, 1,
+                                                     &kCFTypeDictionaryKeyCallBacks,
+                                                     &kCFTypeDictionaryValueCallBacks));
+}
+
+bool CreatesAv1HardwareSession() {
+  static constexpr std::array<uint8_t, 16> kConfiguration = {0x81, 0x00, 0x0c, 0x00, 0x0a, 0x0a,
+                                                             0x00, 0x00, 0x00, 0x03, 0xb4, 0xfd,
+                                                             0xf3, 0x6b, 0xe6, 0x01};
+  const CfOwned<CFDataRef> configuration(
+      CFDataCreate(kCFAllocatorDefault, kConfiguration.data(), kConfiguration.size()));
+  if (configuration == nullptr) {
+    return false;
+  }
+  const CfOwned<CFDictionaryRef> atoms = SingleEntry(CFSTR("av1C"), configuration.get());
+  if (atoms == nullptr) {
+    return false;
+  }
+  const CfOwned<CFDictionaryRef> extensions =
+      SingleEntry(kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms, atoms.get());
+  if (extensions == nullptr) {
+    return false;
+  }
+  CMVideoFormatDescriptionRef format = nullptr;
+  if (CMVideoFormatDescriptionCreate(kCFAllocatorDefault, kCMVideoCodecType_AV1, 160, 96,
+                                     extensions.get(), &format) != noErr) {
+    return false;
+  }
+  const CfOwned<CMVideoFormatDescriptionRef> owned_format(format);
+  const CfOwned<CFDictionaryRef> specification = SingleEntry(
+      kVTVideoDecoderSpecification_RequireHardwareAcceleratedVideoDecoder, kCFBooleanTrue);
+  if (specification == nullptr) {
+    return false;
+  }
+  VTDecompressionSessionRef session = nullptr;
+  if (VTDecompressionSessionCreate(kCFAllocatorDefault, format, specification.get(), nullptr,
+                                   nullptr, &session) != noErr) {
+    return false;
+  }
+  VTDecompressionSessionInvalidate(session);
+  CFRelease(session);
+  return true;
+}
+
+bool CreatesHardwareSession(CMVideoCodecType type) {
+  if (type != kCMVideoCodecType_AV1) {
+    return true;
+  }
+  static const bool kAv1 = CreatesAv1HardwareSession();
+  return kAv1;
+}
+
 }
 
 absl::StatusOr<bool> VideoToolboxProbe::IsCompiledIn(std::string_view decoder_name) const {
@@ -71,7 +141,7 @@ bool VideoToolboxProbe::IsHardwareDecodeSupported(CodecId codec) const {
   }
   const DecoderEntry* entry = FindDecoderEntry(codec);
   return entry != nullptr && FfmpegOffersVideoToolbox(entry->settings_name) &&
-         VTIsHardwareDecodeSupported(type) != 0;
+         VTIsHardwareDecodeSupported(type) != 0 && CreatesHardwareSession(type);
 }
 
 HardwareFrameWrapper CoreVideoFrameWrapper() {

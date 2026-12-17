@@ -223,7 +223,8 @@ Doxygen is likewise a release binary: its version and SHA-256 are set in
 [`tools/cpp-reference/doxygen.py`](../tools/cpp-reference/doxygen.py), and Dependabot does not update it.
 
 The pin checker parses YAML mapping keys with PyYAML 6.0.3 (MIT, CI-only), pinned in
-[`tools/ci/requirements.txt`](../tools/ci/requirements.txt). It ignores names, comments and script scalar
+[`tools/ci/requirements.txt`](../tools/ci/requirements.txt), which lists the SHA-256 hash of every release file and is
+installed with `--require-hashes`. It ignores names, comments and script scalar
 text and unrelated `env`/`with` keys. It checks job and step action references (including composite action
 steps), quoted/flow mappings, multiline values, anchors and merge keys, and fails on invalid YAML or
 non-string action references. Remote actions and reusable workflows require a full commit SHA; Docker
@@ -234,7 +235,7 @@ Run the focused checks locally in an isolated environment:
 
 ```sh
 python3 -m venv .venv-ci
-.venv-ci/bin/python -m pip install -r tools/ci/requirements.txt
+.venv-ci/bin/python -m pip install --require-hashes -r tools/ci/requirements.txt
 .venv-ci/bin/python -m unittest discover -s tools/ci -p 'test_*.py'
 .venv-ci/bin/python tools/ci/check_action_pins.py .github/workflows
 actionlint
@@ -295,6 +296,15 @@ request run can never create or overwrite an entry that `main` restores. Workflo
 cannot be redirected through a pull request's manifest, and cache keys use only static values, matrix values
 and file hashes. The setup-node automatic package-manager cache is disabled.
 CodeQL's TRAP and dependency caches are disabled as well.
+
+### Supply-chain scorecard
+
+[`.github/workflows/scorecard.yml`](../.github/workflows/scorecard.yml) runs OpenSSF Scorecard on every push to
+`main`, weekly on Tuesday at 04:23 UTC, when the branch protection rules change and on demand from `main`. It
+uploads SARIF to code scanning and publishes the results. The workflow keeps read-only permissions at the top level and
+adds `security-events: write` and `id-token: write` to its single job. [OpenSSF Scorecard](security/scorecard.md)
+records every check with its state, and the [Best Practices answers](security/best-practices.md) record the
+evidence for the OpenSSF Best Practices badge.
 
 ### Dependency updates
 

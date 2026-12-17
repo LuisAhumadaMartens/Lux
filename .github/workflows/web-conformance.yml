@@ -333,6 +333,9 @@ jobs:
             exit 1
           fi
           "$tools/sdkmanager" emulator platform-tools "$SYSTEM_IMAGE"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/android-avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
           "$tools/avdmanager" create avd --name lux-mse --package "$SYSTEM_IMAGE" --device pixel_6 <<< no
           echo "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
@@ -352,7 +355,7 @@ jobs:
           adb shell wm dismiss-keyguard
           adb shell pm path com.android.chrome
           adb shell dumpsys package com.android.chrome | awk '/versionName=/ && !found++ { print }'
-          if timeout --kill-after=10 180 node --test scripts/player-element-engine.browser.test.mjs; then
+          if timeout --kill-after=10 600 node --test scripts/player-element-engine.browser.test.mjs; then
             exit 0
           fi
           timeout 10 adb logcat -d -t 60 -s chromium || true

@@ -490,6 +490,7 @@ class PlaybackStateMachine {
   ProducerClock producer_clock_;
   LivePolicy live_policy_;
   std::optional<penumbra::MediaTime> live_join_floor_;
+  bool live_join_played_ = false;
   LiveCatchUp live_catchup_;
   std::optional<penumbra::MediaTime> default_start_position_;
   std::optional<double> default_start_position_seconds_;

@@ -91,7 +91,9 @@ lists a candidate only when all of these hold:
   `decode.prefer_hardware` from its settings; an `auto` preference there keeps the port's own option)
   ([desktop presenters](desktop-presenters.md#one-path-per-frame));
 - `DecoderProbe::IsHardwareDecodeSupported` answers true, which `VideoToolboxProbe` does when FFmpeg offers a
-  VideoToolbox device configuration for the codec and `VTIsHardwareDecodeSupported` is true for it;
+  VideoToolbox device configuration for the codec and `VTIsHardwareDecodeSupported` is true for it. For AV1 it
+  must also create a hardware decompression session once, because a virtualised Mac can report AV1 support that
+  no session can provide;
 - the candidate passes the decoder selection of ADR-0029 for the stream, so the blocklist of #334 and the
   `decode.blocklist.*` keys remove it exactly as they do in the player.
 

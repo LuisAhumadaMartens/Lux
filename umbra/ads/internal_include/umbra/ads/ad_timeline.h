@@ -9,7 +9,6 @@
 
 #include "absl/status/statusor.h"
 #include "penumbra/interface/media_time.h"
-#include "umbra/ads/interstitial_schedule.h"
 
 namespace umbra::ads {
 
@@ -108,14 +107,6 @@ struct ElementTimes {
 [[nodiscard]] penumbra::TimeDelta ElementDuration(
     AdModel model, const AdTimeline& timeline,
     penumbra::TimeDelta stream_duration);
-
-struct InterstitialContentBreaks {
-  std::vector<ContentBreak> breaks;
-  std::vector<std::string> warnings;
-};
-
-[[nodiscard]] InterstitialContentBreaks ContentBreaksFromInterstitials(
-    const InterstitialSchedule& schedule);
 
 }
 
