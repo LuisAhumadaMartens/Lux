@@ -121,8 +121,11 @@ for (const browserType of browserTypes) {
       const seeks = records.filter((record) => record.kind === "seek");
       assert.equal(seeks.length, 1);
       assert.ok(Math.abs(seeks[0].target_us - target * 1e6) <= 1e6 / 25);
+      const seekedEvent = records.find((record) =>
+        record.kind === "media_event" && record.event === "seeked" && record.t >= seeks[0].t);
+      assert.ok(seekedEvent, JSON.stringify(records));
       const frames = records.filter((record) =>
-        record.kind === "video_presented" && record.ticket === seeks[0].ticket);
+        record.kind === "video_presented" && record.ticket === seeks[0].ticket && record.t >= seekedEvent.t);
       const stamped = frames.filter((frame) => frame.frame !== undefined);
       assert.ok(stamped.length >= 3, JSON.stringify(frames));
       for (const frame of stamped) {
