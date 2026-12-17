@@ -658,6 +658,7 @@ export class LuxPlayerElement extends HTMLElement {
   #menuHighlight = -1;
   #swallowSpaceKeyUp = false;
   #menuWasOpen = false;
+  #menuOpener = null;
   #frameListener = (event) => this.#applyFrame(event.detail);
   #effectListener = (event) => this.#onEffect(event.detail);
   #tick = () => {
@@ -1190,6 +1191,7 @@ export class LuxPlayerElement extends HTMLElement {
     this.#menuKey = "";
     this.#menuHighlight = -1;
     this.#menuWasOpen = false;
+    this.#menuOpener = null;
     this.#root.removeAttribute("data-layout");
     this.#root.removeAttribute("data-phase");
     this.#root.removeAttribute("data-pip-suspended");
@@ -1696,8 +1698,10 @@ export class LuxPlayerElement extends HTMLElement {
       this.#menuHighlight = -1;
       if (this.#menuWasOpen) {
         this.#menuWasOpen = false;
+        const opener = this.#menuOpener;
+        this.#menuOpener = null;
         if (!container.inert) {
-          this.#restoreFocusAfterMenu();
+          this.#restoreFocusAfterMenu(opener);
         }
       }
       container.inert = false;
@@ -1744,6 +1748,11 @@ export class LuxPlayerElement extends HTMLElement {
       item.toggleAttribute("data-highlighted", index === level.highlighted);
       item.setAttribute("tabindex", index === level.highlighted ? "0" : "-1");
     });
+    if (!this.#menuWasOpen) {
+      const active = this.#root.getRootNode().activeElement;
+      const inside = active !== null && active !== undefined && active !== this.#root && this.#root.contains(active);
+      this.#menuOpener = inside && !container.contains(active) ? active : null;
+    }
     const moved = !this.#menuWasOpen || this.#menuHighlight !== level.highlighted || rebuilt;
     this.#menuWasOpen = true;
     if (moved || !this.#menuContainsFocus()) {
@@ -1763,9 +1772,13 @@ export class LuxPlayerElement extends HTMLElement {
     return active !== null && active !== undefined && this.#parts.menu.contains(active);
   }
 
-  #restoreFocusAfterMenu() {
+  #restoreFocusAfterMenu(opener) {
     const active = this.#root.getRootNode().activeElement;
     if (active !== null && active !== undefined && active !== this.#root && this.#root.contains(active)) {
+      return;
+    }
+    if (opener !== null && opener.isConnected && !opener.disabled && opener.checkVisibility?.() !== false) {
+      opener.focus({ preventScroll: true });
       return;
     }
     const target = this.#sections.focus?.target;
