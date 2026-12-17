@@ -48,6 +48,7 @@ void Decrypt(benchmark::State& state, const penumbra::EncryptionInfo& info) {
   }
   std::vector<uint8_t> sample = Sample(static_cast<size_t>(state.range(0)));
   for (auto _ : state) {
+    static_cast<void>(_);
     if (!umbra::drm::DecryptSample(info, *cipher, sample).ok()) {
       state.SkipWithError("decryption failed");
       return;
