@@ -176,8 +176,9 @@ posts.
   The MP3, AC-3 and E-AC-3 cases are skipped in a browser whose `MediaSource` does not accept their fragmented MP4
   type. Each checks that the unmuted element calls `play()` during the trusted click, plays multiple
   frames, buffers the expected tracks and reaches `ended` in both the element and Lux. The HLS TS and Matroska cases also
-  check that the browser's audio and video buffers retain the source's relative timing, so the remux to fMP4 adds no
-  offset between audio and video. The adaptive clips are
+  compare where the browser's audio and video buffers start and end, so a remux that moved audio against video would
+  fail. The buffered ranges begin at the append window, so they do not show audio that the file places before zero,
+  such as the Matroska clip's AAC priming frame. The adaptive clips are
   synthetic test patterns and a tone, with B-frames and the AAC priming frame ahead of the first picture. To
   regenerate them, run
   `bash test/fixtures/web/mse_conformance/generate.sh test/fixtures/web/mse_conformance` from the repository root.
