@@ -1454,15 +1454,23 @@ test("phone touch targets stay inside the player and operate the playback contro
     const panelBottom = panelBox.y + panelBox.height;
     assert.ok(initialBox.y >= panelBottom);
     const distance = await menuPanel.evaluate((node) => node.scrollHeight - node.clientHeight);
+    await menuPanel.evaluate((node) => {
+      globalThis.fixture.menuScrolls = 0;
+      node.addEventListener("scroll", () => { globalThis.fixture.menuScrolls += 1; });
+    });
     const cdp = await context.newCDPSession(page);
+    const touch = (type, y) => cdp.send("Input.dispatchTouchEvent", {
+      type, touchPoints: type === "touchEnd" ? [] : [{ id: 1, x: Math.floor(panelBox.x + panelBox.width / 2), y: Math.round(y) }],
+    });
+    const startY = panelBottom - 24;
+    const endY = Math.max(panelBox.y + 8, startY - distance - 48);
     try {
-      await cdp.send("Input.synthesizeScrollGesture", {
-        x: Math.floor(panelBox.x + panelBox.width / 2),
-        y: Math.floor(panelBottom - 24),
-        yDistance: -distance,
-        gestureSourceType: "touch",
-        preventFling: true,
-      });
+      await touch("touchStart", startY);
+      for (let step = 1; step <= 12; step += 1) {
+        await touch("touchMove", startY + (endY - startY) * step / 12);
+        await page.evaluate(() => new Promise((resolveFrame) => requestAnimationFrame(resolveFrame)));
+      }
+      await touch("touchEnd");
     } finally {
       await cdp.detach();
     }
@@ -1474,8 +1482,14 @@ test("phone touch targets stay inside the player and operate the playback contro
       return middle > panelRect.top && middle < panelRect.bottom;
     }, handles)
       .catch(async (error) => {
-        const scrollTop = await menuPanel.evaluate((node) => node.scrollTop);
-        throw new Error(`The menu did not scroll: ${JSON.stringify({ distance, scrollTop, initialBox, panelBox })}`,
+        const state = await menuPanel.evaluate((node) => ({
+          scrollTop: node.scrollTop,
+          scrolls: globalThis.fixture.menuScrolls,
+          pageY: window.scrollY,
+          visualTop: globalThis.visualViewport?.offsetTop,
+          scale: globalThis.visualViewport?.scale,
+        }));
+        throw new Error(`The menu did not scroll: ${JSON.stringify({ distance, ...state, initialBox, panelBox })}`,
           { cause: error });
       });
     const choiceBox = await fastest.boundingBox();
