@@ -24,7 +24,7 @@ ALL_TARGET_INPUTS = (
 )
 FUZZ_TARGET_DIR = re.compile(r"^test/fuzz/([a-z][a-z0-9_]*_fuzzer)/")
 CACHE_VALUE = re.compile(r"^(LUX_FUZZ_[A-Z_]+):[A-Z]+=(.*)$", re.MULTILINE)
-IGNORED_COVERAGE = r"(/vcpkg|/build/|/test/|_test\.|/usr/|/Applications/)"
+IGNORED_COVERAGE = r"(/vcpkg|/build/|/test/fuzz/|_test\.|/usr/|/Applications/)"
 
 
 def parse_arguments(argv):
@@ -43,6 +43,7 @@ def parse_arguments(argv):
     parser.add_argument("--prune", action="store_true")
     parser.add_argument("--llvm-profdata")
     parser.add_argument("--llvm-cov")
+    parser.add_argument("--require-module-coverage", action="store_true")
     return parser.parse_args(argv)
 
 
@@ -231,7 +232,7 @@ def run_target(name, spec, arguments, budget):
 def module_coverage(export, inventory, root):
     files = {}
     for entry in export["data"][0]["files"]:
-        path = pathlib.PurePath(entry["filename"])
+        path = pathlib.PurePath(os.path.normpath(entry["filename"]))
         try:
             relative = path.relative_to(root).as_posix()
         except ValueError:
@@ -271,6 +272,37 @@ def coverage_table(rows):
     return "\n".join(lines) + "\n"
 
 
+def unfuzzed_modules(rows, inventory, built):
+    problems = []
+    gaps = []
+    for row, module in zip(rows, inventory["modules"]):
+        if not any(target in built for target in module["targets"]):
+            reason = "none of its fuzz targets is in this build"
+        elif not row["lines"]:
+            reason = "no fuzz target links its sources"
+        elif not row["reached"]:
+            reason = "no run reached its sources"
+        else:
+            continue
+        gap = module.get("fuzz_build_gap")
+        if gap:
+            gaps.append(f"- {module['name']}: {reason}. {gap}")
+        else:
+            problems.append(f"- {module['name']}: {reason}.")
+    return problems, gaps
+
+
+def module_report(problems, gaps):
+    text = ""
+    if problems:
+        text += ("\n### Parser modules that this run did not fuzz\n\n"
+                 + "\n".join(problems) + "\n")
+    if gaps:
+        text += ("\n### Known gaps in the fuzz build\n\n"
+                 + "\n".join(gaps) + "\n")
+    return text
+
+
 def write_coverage(arguments, targets, inventory):
     profiles = sorted((arguments.report_dir / "profraw").rglob("*.profraw"))
     if not profiles or not arguments.llvm_profdata or not arguments.llvm_cov:
@@ -291,7 +323,7 @@ def write_coverage(arguments, targets, inventory):
     rows = module_coverage(export, inventory, arguments.root.resolve())
     table = coverage_table(rows)
     (arguments.report_dir / "coverage.md").write_text(table, encoding="utf-8")
-    return table
+    return table, rows
 
 
 def summary_table(results):
@@ -350,15 +382,26 @@ def main(argv=None):
     (arguments.report_dir / "findings.json").write_text(
         json.dumps(findings, indent=2) + "\n", encoding="utf-8")
     table = summary_table(results)
-    coverage = write_coverage(arguments, targets, inventory)
+    written = write_coverage(arguments, targets, inventory)
+    coverage = "\n" + written[0] if written else ""
+    problems = []
+    if arguments.require_module_coverage:
+        if written:
+            problems, gaps = unfuzzed_modules(written[1], inventory,
+                                              set(targets))
+            coverage += module_report(problems, gaps)
+        else:
+            problems = ["- no coverage profile was written, so module "
+                        "coverage cannot be checked."]
+            coverage += module_report(problems, [])
     (arguments.report_dir / "summary.md").write_text(
-        table + ("\n" + coverage if coverage else ""), encoding="utf-8")
-    sys.stdout.write(table)
-    if coverage:
-        sys.stdout.write("\n" + coverage)
+        table + coverage, encoding="utf-8")
+    sys.stdout.write(table + coverage)
     for finding in findings:
         print(f"{finding['target']}: {finding['kind']}", file=sys.stderr)
-    return 1 if findings else 0
+    for problem in problems:
+        print(f"parser module not fuzzed {problem[2:]}", file=sys.stderr)
+    return 1 if findings or problems else 0
 
 
 if __name__ == "__main__":

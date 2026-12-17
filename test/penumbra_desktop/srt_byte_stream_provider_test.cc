@@ -1,6 +1,5 @@
 #include "penumbra/desktop/srt_byte_stream_provider.h"
 
-#include <arpa/inet.h>
 #include <netinet/in.h>
 #include <srt/access_control.h>
 #include <srt/srt.h>

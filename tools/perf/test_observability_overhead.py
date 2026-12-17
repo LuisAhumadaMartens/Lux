@@ -273,6 +273,7 @@ class CommandLineTest(unittest.TestCase):
             encoding="utf-8")
         path.chmod(path.stat().st_mode | stat.S_IXUSR)
 
+    @unittest.skipIf(sys.platform == "win32", "fake benchmarks use a POSIX shebang")
     def test_build_directory_runs_both_executables(self):
         self.install_fake(report.DISABLED_EXECUTABLE, disabled_document())
         self.install_fake(report.ENABLED_EXECUTABLE, enabled_document())
@@ -285,6 +286,7 @@ class CommandLineTest(unittest.TestCase):
         self.assertTrue((self.root / "out" / "trace_disabled.json").exists())
         self.assertTrue((self.root / "out" / "trace_enabled.json").exists())
 
+    @unittest.skipIf(sys.platform == "win32", "fake benchmarks use a POSIX shebang")
     def test_a_failing_executable_is_reported(self):
         directory = self.root / "build" / report.BENCHMARK_DIRECTORY
         directory.mkdir(parents=True)

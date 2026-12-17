@@ -328,16 +328,19 @@ class CollectTest(unittest.TestCase):
                 for value in times] + [{"name": name + "_mean", "run_type": "aggregate",
                                         "cpu_time": 1e9, "time_unit": unit}]
 
+    @unittest.skipIf(sys.platform == "win32", "fake benchmarks use a POSIX shebang")
     def test_collects_the_median_cpu_time_in_nanoseconds(self):
         self.fake_benchmark(self.runs("Parse/100", [100, 900, 120, 130, 110], unit="ns"))
         values = budgets.collect_benchmarks(document(entry()), self.root / "build")
         self.assertEqual(values, {"bench-parse": 120})
 
+    @unittest.skipIf(sys.platform == "win32", "fake benchmarks use a POSIX shebang")
     def test_converts_other_time_units(self):
         self.fake_benchmark(self.runs("Parse/100", [1, 1, 1], unit="us"))
         values = budgets.collect_benchmarks(document(entry()), self.root / "build")
         self.assertEqual(values, {"bench-parse": 1000})
 
+    @unittest.skipIf(sys.platform == "win32", "fake benchmarks use a POSIX shebang")
     def test_a_missing_benchmark_is_an_error(self):
         self.fake_benchmark(self.runs("Other/1", [1, 2, 3]))
         with self.assertRaisesRegex(budgets.BudgetError, "did not report 'Parse/100'"):
@@ -398,30 +401,35 @@ class CollectFirstFrameTest(unittest.TestCase):
             entry(id=f"ttff-{mode}", metric="ttff", unit="ms", baseline=10, limit=100,
                   source=f"first-frame:{mode}:clip.mp4") for mode in modes])
 
+    @unittest.skipIf(sys.platform == "win32", "fake players use a POSIX shebang")
     def test_the_first_run_is_cold_and_the_median_of_the_rest_is_warm(self):
         self.fake_cli([40, 20, 90, 22, 21, 23])
         values = budgets.collect_first_frame(self.budgets("cold", "warm"), self.build,
                                              root=self.root, warm_runs=5)
         self.assertEqual(values, {"ttff-cold": 40, "ttff-warm": 22})
 
+    @unittest.skipIf(sys.platform == "win32", "fake players use a POSIX shebang")
     def test_only_the_requested_modes_are_reported(self):
         self.fake_cli([40, 20, 24])
         values = budgets.collect_first_frame(self.budgets("warm"), self.build,
                                              root=self.root, warm_runs=2)
         self.assertEqual(values, {"ttff-warm": 22})
 
+    @unittest.skipIf(sys.platform == "win32", "fake players use a POSIX shebang")
     def test_a_sub_millisecond_start_rounds_up_to_one_millisecond(self):
         self.fake_cli([0.1, 0.1])
         values = budgets.collect_first_frame(self.budgets("cold"), self.build,
                                              root=self.root, warm_runs=1)
         self.assertEqual(values, {"ttff-cold": 1})
 
+    @unittest.skipIf(sys.platform == "win32", "fake players use a POSIX shebang")
     def test_a_run_without_a_presented_frame_is_an_error(self):
         self.fake_cli([1, 1], presented=False)
         with self.assertRaisesRegex(budgets.BudgetError, "no video_presented record"):
             budgets.collect_first_frame(self.budgets("cold"), self.build, root=self.root,
                                         warm_runs=1)
 
+    @unittest.skipIf(sys.platform == "win32", "fake players use a POSIX shebang")
     def test_a_failing_player_is_an_error(self):
         self.fake_cli([1, 1], status=3)
         with self.assertRaisesRegex(budgets.BudgetError, "lux-cli failed"):

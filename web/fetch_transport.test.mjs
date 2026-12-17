@@ -394,6 +394,21 @@ test("a revalidated response whose body never crossed the network is a cache hit
   assert.equal(downloaded.metrics.cacheHit, false);
 });
 
+test("a revalidated response that the entry delivered from the cache is a cache hit", async () => {
+  const entry = { name: SEGMENT, startTime: 101, responseStart: 140, responseEnd: 142, transferSize: 3300,
+                  encodedBodySize: 3000, decodedBodySize: 3000, nextHopProtocol: "http/1.1" };
+  const revalidated = await timedTransfer({
+    clock: [100, 100, 150, 160, 160],
+    entries: [{ ...entry, deliveryType: "cache" }]
+  });
+  assert.equal(revalidated.metrics.cacheHit, true);
+  const downloaded = await timedTransfer({
+    clock: [100, 100, 150, 160, 160],
+    entries: [{ ...entry, deliveryType: "" }]
+  });
+  assert.equal(downloaded.metrics.cacheHit, false);
+});
+
 test("keeps the stream timestamps when no entry exists or the entry is older than the request", async () => {
   const stale = { name: SEGMENT, startTime: 10, responseStart: 11, responseEnd: 20, transferSize: 5,
                   decodedBodySize: 5, nextHopProtocol: "h2" };

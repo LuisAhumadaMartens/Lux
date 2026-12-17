@@ -52,7 +52,7 @@ CheckOptions:
   - key: readability-identifier-naming.ConstantMemberSuffix
     value: _
   - key: readability-identifier-naming.FunctionIgnoredRegexp
-    value: '^(is_.*|has_.*|empty|size|data|begin|end|numerator|denominator|span|type|worker_count|clock|executor|priority|get|reset|received|entries|names|count|position|remaining|set_.*|src|network_state|paused|ended|autoplay|loop|current_time|seeking|duration|buffered|seekable|live_latency|target_latency|ready_state|preload|playback_rate|default_playback_rate|preserves_pitch|volume|muted|error|length|start|code|message|detail|category|platform_code|http_status|active|settings|text_tracks|audio_tracks|video_tracks|kind|label|language|id|mode|cues|active_cues|bitmap_cues|memory_usage_bytes|item)$'
+    value: '^(is_.*|has_.*|empty|size|data|begin|end|numerator|denominator|span|type|worker_count|clock|executor|priority|get|reset|received|entries|names|count|position|remaining|set_.*|src|network_state|paused|ended|autoplay|loop|current_time|seeking|duration|buffered|seekable|live_latency|target_latency|content_time|ad_breaks|current_ad_break|current_ad_break_time|ready_state|preload|playback_rate|default_playback_rate|preserves_pitch|volume|muted|error|length|start|code|message|detail|category|platform_code|http_status|active|settings|text_tracks|audio_tracks|video_tracks|kind|label|language|id|mode|cues|active_cues|bitmap_cues|memory_usage_bytes|item)$'
   - key: readability-identifier-naming.ClassCase
     value: CamelCase
   - key: readability-identifier-naming.FunctionCase

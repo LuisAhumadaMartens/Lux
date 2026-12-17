@@ -63,7 +63,7 @@ class WorkflowTest(unittest.TestCase):
         gate = jobs["ci-ok"]
         self.assertEqual(gate["if"], "always()")
         self.assertEqual(set(gate["needs"]),
-                         set(jobs) - {"ci-ok", "conformance-dashboard", "deploy", "demo-smoke"})
+                         set(jobs) - {"ci-ok", "conformance-dashboard", "coverage", "deploy", "demo-smoke"})
         step = gate["steps"][-1]
         self.assertEqual(step["env"], {"CI_NEEDS": "${{ toJSON(needs) }}"})
         self.assertEqual(step["run"], "python3 tools/ci/require_ci_jobs.py")
@@ -113,7 +113,7 @@ class WorkflowTest(unittest.TestCase):
         commands = [step.get("run", "") for step in steps]
         install = commands.index(
             'python3 -m venv "$RUNNER_TEMP/ci-venv"\n'
-            '"$RUNNER_TEMP/ci-venv/bin/python" -m pip install -r tools/ci/requirements.txt\n')
+            '"$RUNNER_TEMP/ci-venv/bin/python" -m pip install --require-hashes -r tools/ci/requirements.txt\n')
         tests = commands.index(
             '"$RUNNER_TEMP/ci-venv/bin/python" -m unittest discover -s tools/ci -p \'test_*.py\'')
         checker = commands.index(
@@ -327,6 +327,36 @@ class WorkflowTest(unittest.TestCase):
                       if step.get("uses", "").startswith("actions/upload-artifact"))
         self.assertEqual(upload["if"], "always()")
         self.assertEqual(upload["with"]["path"], "${{ runner.temp }}/reports")
+
+    def test_only_the_pinned_clang_build_is_instrumented_for_coverage(self):
+        build = self.workflow["jobs"]["build"]
+        coverage = {entry["id"]: entry["coverage"]
+                    for entry in build["strategy"]["matrix"]["include"]}
+        self.assertEqual(coverage, {"linux-gcc": "OFF", "linux-clang": "ON",
+                                    "macos-xcode": "OFF"})
+        steps = {step["name"]: step for step in build["steps"]}
+        self.assertIn("-DLUX_COVERAGE=${{ matrix.coverage }}",
+                      steps["Configure debug"]["run"])
+        self.assertEqual(steps["Test debug"]["env"]["LLVM_PROFILE_FILE"],
+                         "${{ runner.temp }}/coverage-raw/%m.profraw")
+        for name in ("Export C++ coverage", "Export web coverage",
+                     "Upload coverage for publishing"):
+            self.assertEqual(steps[name]["if"], "matrix.coverage == 'ON'")
+
+    def test_coverage_publishing_runs_no_pull_request_code(self):
+        job = self.workflow["jobs"]["coverage"]
+        self.assertEqual(job["needs"], "build")
+        self.assertNotIn("permissions", job)
+        flags = {}
+        for step in job["steps"]:
+            self.assertNotIn("run", step)
+            if step["uses"].startswith("codecov/codecov-action@"):
+                self.assertEqual(step["with"]["fail_ci_if_error"], "false")
+                self.assertEqual(step["with"]["disable_search"], "true")
+                flags[step["with"]["flags"]] = step["with"]["files"]
+        self.assertEqual(flags, {
+            "cpp": "${{ runner.temp }}/coverage-lcov/cpp.lcov",
+            "web": "${{ runner.temp }}/coverage-lcov/web.lcov"})
 
     def test_remote_probe_reports_its_result_to_ci_ok(self):
         jobs = self.workflow["jobs"]
@@ -1307,6 +1337,60 @@ class LiveAcceptanceWorkflowTest(unittest.TestCase):
         upload = self.steps["Upload live evidence"]
         self.assertEqual(upload["if"], "always()")
         self.assertEqual(upload["with"]["path"], "${{ runner.temp }}/live-acceptance")
+
+
+class ScorecardWorkflowTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.text, cls.workflow = load("scorecard.yml")
+        cls.job = cls.workflow["jobs"]["analysis"]
+        cls.steps = {step["name"]: step for step in cls.job["steps"]}
+
+    def test_runs_on_main_pushes_weekly_branch_rule_changes_and_on_demand(self):
+        triggers = self.workflow["on"]
+        self.assertEqual(set(triggers), {"branch_protection_rule", "push", "schedule", "workflow_dispatch"})
+        self.assertEqual(triggers["push"]["branches"], ["main"])
+        self.assertEqual(len(triggers["schedule"]), 1)
+        self.assertEqual(self.job["if"], "github.ref == 'refs/heads/main'")
+
+    def test_permissions_are_read_only_except_for_the_two_upload_scopes(self):
+        self.assertEqual(self.workflow["permissions"], {"contents": "read"})
+        self.assertEqual(self.job["permissions"],
+                         {"contents": "read", "security-events": "write", "id-token": "write"})
+        self.assertNotIn("env", self.workflow)
+        self.assertNotIn("env", self.job)
+
+    def test_publication_runs_only_pinned_actions_and_no_shell(self):
+        for step in self.job["steps"]:
+            self.assertNotIn("run", step)
+            self.assertRegex(step["uses"], r"@[0-9a-f]{40}$")
+        self.assertEqual(self.steps["Check out"]["with"]["persist-credentials"], "false")
+        analysis = self.steps["Run the analysis"]
+        self.assertTrue(analysis["uses"].startswith("ossf/scorecard-action@"))
+        self.assertEqual(analysis["with"]["publish_results"], "true")
+        self.assertEqual(analysis["with"]["results_format"], "sarif")
+        upload = self.steps["Upload the results to code scanning"]
+        self.assertTrue(upload["uses"].startswith("github/codeql-action/upload-sarif@"))
+        self.assertEqual(upload["with"]["sarif_file"], analysis["with"]["results_file"])
+
+
+class PipRequirementsTest(unittest.TestCase):
+    root = WORKFLOWS.parents[1]
+
+    def test_requirements_pin_every_package_by_hash(self):
+        lines = [line for line in (self.root / "tools/ci/requirements.txt").read_text().splitlines()
+                 if line.strip() and not line.startswith("#")]
+        self.assertTrue(lines)
+        for line in lines:
+            with self.subTest(line=line[:40]):
+                self.assertRegex(line, r"^[A-Za-z0-9._-]+==[^\s;]+( --hash=sha256:[0-9a-f]{64})+$")
+
+    def test_workflows_install_requirements_only_with_hash_checking(self):
+        for path in sorted(WORKFLOWS.glob("*.yml")):
+            for number, line in enumerate(path.read_text().splitlines(), 1):
+                if "pip install" in line:
+                    with self.subTest(workflow=path.name, line=number):
+                        self.assertIn("pip install --require-hashes -r tools/ci/requirements.txt", line)
 
 
 if __name__ == "__main__":

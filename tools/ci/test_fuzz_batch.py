@@ -301,6 +301,52 @@ class CoverageTest(unittest.TestCase):
         self.assertIn("| HLS | 2 | 1 of 2 | 53.3% |", table)
         self.assertIn("| MP4 | 1 | 1 of 1 | 100.0% |", table)
 
+    def test_relative_segments_in_coverage_paths_are_normalised(self):
+        export = {"data": [{"files": [
+            {"filename": "/repo/umbra/demux/fuzz/../mp4_box.cc",
+             "summary": {"lines": {"count": 10, "covered": 4}}},
+        ]}]}
+        rows = fuzz_batch.module_coverage(
+            export, INVENTORY, pathlib.PurePath("/repo"))
+        self.assertEqual(rows[1]["files"], 1)
+
+    def test_unfuzzed_modules_fail_unless_they_are_known_gaps(self):
+        inventory = {"modules": [
+            dict(INVENTORY["modules"][0]),
+            dict(INVENTORY["modules"][1]),
+            {"name": "Fonts", "sources": ["antumbra/font.cc"],
+             "targets": ["font_fuzzer"],
+             "fuzz_build_gap": "Needs FreeType."},
+            {"name": "Scenario", "sources": ["antumbra/scenario.cc"],
+             "targets": ["scenario_fuzzer"]},
+        ]}
+        rows = [
+            {"module": "HLS", "lines": 150, "reached": 1},
+            {"module": "MP4", "lines": 10, "reached": 0},
+            {"module": "Fonts", "lines": 0, "reached": 0},
+            {"module": "Scenario", "lines": 0, "reached": 0},
+        ]
+        problems, gaps = fuzz_batch.unfuzzed_modules(
+            rows, inventory, set(TARGETS))
+        self.assertEqual(problems, [
+            "- MP4: no run reached its sources.",
+            "- Scenario: no fuzz target links its sources.",
+        ])
+        self.assertEqual(gaps, [
+            "- Fonts: none of its fuzz targets is in this build. "
+            "Needs FreeType."])
+        report = fuzz_batch.module_report(problems, gaps)
+        self.assertIn("### Parser modules that this run did not fuzz", report)
+        self.assertIn("### Known gaps in the fuzz build", report)
+
+    def test_a_module_whose_targets_are_missing_is_not_fuzzed(self):
+        problems, gaps = fuzz_batch.unfuzzed_modules(
+            [{"module": "HLS", "lines": 0, "reached": 0}],
+            {"modules": [INVENTORY["modules"][0]]}, {"mp4_demuxer_fuzzer"})
+        self.assertEqual(problems,
+                         ["- HLS: none of its fuzz targets is in this build."])
+        self.assertEqual(gaps, [])
+
     def test_a_module_with_no_linked_file_is_reported(self):
         rows = fuzz_batch.module_coverage(
             {"data": [{"files": []}]}, INVENTORY, pathlib.PurePath("/repo"))

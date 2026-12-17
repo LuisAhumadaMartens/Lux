@@ -9,6 +9,7 @@
 
 #include "gtest/gtest.h"
 #include "penumbra/interface/media_time.h"
+#include "umbra/ads/interstitial_content_breaks.h"
 #include "umbra/ads/interstitial_schedule.h"
 #include "umbra/manifest/presentation.h"
 

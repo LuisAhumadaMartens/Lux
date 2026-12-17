@@ -298,7 +298,8 @@ class WorkflowTrustBoundaryTest(unittest.TestCase):
         privileged = {
             ("ci.yml", "deploy"), ("pages-deploy.yml", "deploy"),
             ("codeql.yml", "workflows"), ("codeql.yml", "cxx"),
-            ("fuzz-continuous.yml", "report"), HEALTH_JOB,
+            ("fuzz-continuous.yml", "report"), ("scorecard.yml", "analysis"),
+            HEALTH_JOB,
         }
         token_jobs = {
             HEALTH_JOB: "github.ref == 'refs/heads/main'",
@@ -314,6 +315,11 @@ class WorkflowTrustBoundaryTest(unittest.TestCase):
                 "always() && github.event_name == 'schedule' && "
                 "needs.fuzz.outputs.findings == 'true'",
         }
+        secret_jobs = {
+            ("ci.yml", "coverage"):
+                "always() && needs.build.result == 'success' && "
+                "github.event.pull_request.head.repo.fork != true",
+        }
         for name in self.workflows:
             workflow = load(f".github/workflows/{name}")
             self.assertEqual(workflow["permissions"], {"contents": "read"})
@@ -325,7 +331,11 @@ class WorkflowTrustBoundaryTest(unittest.TestCase):
                         text = str(step)
                         if (name, job_name) == HEALTH_JOB:
                             text = text.replace(HEALTH_TOKEN, "${{ github.token }}")
-                        self.assertNotIn("secrets.", text)
+                        if "secrets." in text:
+                            self.assertIn((name, job_name), secret_jobs)
+                            self.assertTrue(
+                                step["uses"].startswith("codecov/codecov-action@"))
+                            self.assertEqual(job["if"], secret_jobs[(name, job_name)])
                         if "github.token" in text.replace(PUBLIC_TOKEN, ""):
                             self.assertIn((name, job_name), token_jobs)
                             self.assertEqual(job["if"], token_jobs[(name, job_name)])
