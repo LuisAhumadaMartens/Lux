@@ -23,6 +23,9 @@ struct RtmpProviderOptions {
   std::optional<std::string> ca_bundle_path;
 };
 
+[[nodiscard]] absl::StatusOr<RtmpProviderOptions> ApplyRtmpOptions(
+    RtmpProviderOptions defaults, const std::vector<ProtocolOption>& options);
+
 struct RtmpStreamStatistics {
   protocol::RtmpStats protocol;
   bool playing = false;

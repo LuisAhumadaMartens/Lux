@@ -6,10 +6,12 @@
 #include <deque>
 #include <memory>
 #include <optional>
+#include <string_view>
 
 #include "absl/functional/any_invocable.h"
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
+#include "absl/time/time.h"
 #include "penumbra/interface/shared_bytes.h"
 #include "penumbra/interface/stream_provider.h"
 #include "umbra/base/sequence_checker.h"
@@ -24,9 +26,21 @@ namespace umbra::source {
 inline constexpr size_t kDefaultPauseThresholdBytes = 262144;
 inline constexpr size_t kDefaultSkipForwardBytes = 65536;
 
+struct LiveReconnectPolicy {
+  int max_attempts = 0;
+  absl::Duration initial_backoff = absl::Seconds(1);
+  absl::Duration max_backoff = absl::Seconds(60);
+};
+
+[[nodiscard]] bool ReconnectsLiveStream(std::string_view scheme);
+
+[[nodiscard]] absl::Duration LiveReconnectDelay(
+    const LiveReconnectPolicy& policy, int attempt);
+
 struct ByteStreamDataSourceOptions {
   size_t pause_threshold_bytes = kDefaultPauseThresholdBytes;
   size_t skip_forward_bytes = kDefaultSkipForwardBytes;
+  LiveReconnectPolicy reconnect;
 };
 
 class OpenRequest {
@@ -79,6 +93,7 @@ class ByteStreamDataSource final
 
   [[nodiscard]] size_t QueuedBytes() const;
   [[nodiscard]] bool Paused() const;
+  [[nodiscard]] int Reconnects() const { return reconnects_; }
 
   void HandleOpen(penumbra::ByteStreamInfo info);
   void HandleData(penumbra::SharedBytes data);
@@ -100,6 +115,8 @@ class ByteStreamDataSource final
 
   void StartStream(uint64_t offset);
   void StopStream();
+  bool ScheduleReconnect(const absl::Status& error);
+  void Reconnect();
   void FailOpen(absl::Status error);
   void Deliver(const std::shared_ptr<ReadRequest>& request,
                absl::StatusOr<penumbra::SharedBytes> result);
@@ -134,6 +151,8 @@ class ByteStreamDataSource final
   bool dead_ = false;
   bool paused_ = false;
   bool closed_ = false;
+  int reconnect_attempts_ = 0;
+  int reconnects_ = 0;
   base::SequenceChecker sequence_;
 };
 

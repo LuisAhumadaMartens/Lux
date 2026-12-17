@@ -503,7 +503,8 @@ TEST_F(NetworkTest, ByteStreamReportsSeekabilityAndSizeThenDeliversBytes) {
        .length = 3,
        .credential = Credential{.username = "u", .password = "p"},
        .request_class = RequestClass::kInit,
-       .headers = {}},
+       .headers = {},
+       .options = {}},
       recorder);
   ASSERT_TRUE(stream.ok());
   EXPECT_EQ(port_.ByteStreams().Pump(), 3U);
@@ -526,13 +527,16 @@ TEST_F(NetworkTest, LiveByteStreamsAreNeitherSeekableNorSized) {
   port_.ByteStreams().SetScript({});
   auto recorder = std::make_shared<ByteRecorder>();
   EXPECT_EQ(port_.ByteStreams()
-                .Open({.url = "fake://host/live", .offset = 10, .headers = {}},
+                .Open({.url = "fake://host/live",
+                       .offset = 10,
+                       .headers = {},
+                       .options = {}},
                       recorder)
                 .status()
                 .code(),
             absl::StatusCode::kInvalidArgument);
   auto stream = port_.ByteStreams().Open(
-      {.url = "fake://host/live", .headers = {}}, recorder);
+      {.url = "fake://host/live", .headers = {}, .options = {}}, recorder);
   ASSERT_TRUE(stream.ok());
   port_.ByteStreams().Pump();
   EXPECT_FALSE(recorder->events.front().info->seekable);
@@ -548,7 +552,7 @@ TEST_F(NetworkTest, ByteStreamCancelPauseAndFailureFollowTheTransportRules) {
   port_.ByteStreams().SetScript(script);
   auto recorder = std::make_shared<ByteRecorder>();
   auto stream = port_.ByteStreams().Open(
-      {.url = "fake://host/media", .headers = {}}, recorder);
+      {.url = "fake://host/media", .headers = {}, .options = {}}, recorder);
   ASSERT_TRUE(stream.ok());
   EXPECT_EQ(port_.ByteStreams().Pump(2), 2U);
   EXPECT_TRUE((*stream)->Pause().ok());
@@ -561,7 +565,7 @@ TEST_F(NetworkTest, ByteStreamCancelPauseAndFailureFollowTheTransportRules) {
   EXPECT_EQ(recorder->events.size(), 3U);
 
   auto failing = port_.ByteStreams().Open(
-      {.url = "fake://host/media", .headers = {}}, recorder);
+      {.url = "fake://host/media", .headers = {}, .options = {}}, recorder);
   ASSERT_TRUE(failing.ok());
   port_.ByteStreams().Pump();
   EXPECT_EQ(recorder->events.back().kind, ByteEvent::Kind::kError);
@@ -571,12 +575,14 @@ TEST_F(NetworkTest, ByteStreamCancelPauseAndFailureFollowTheTransportRules) {
 TEST_F(NetworkTest, ByteStreamRejectsForeignSchemesAndMissingCallbacks) {
   auto recorder = std::make_shared<ByteRecorder>();
   EXPECT_EQ(port_.ByteStreams()
-                .Open({.url = "rtmp://host/app", .headers = {}}, recorder)
+                .Open({.url = "rtmp://host/app", .headers = {}, .options = {}},
+                      recorder)
                 .status()
                 .code(),
             absl::StatusCode::kInvalidArgument);
   EXPECT_EQ(port_.ByteStreams()
-                .Open({.url = "fake://host/app", .headers = {}}, nullptr)
+                .Open({.url = "fake://host/app", .headers = {}, .options = {}},
+                      nullptr)
                 .status()
                 .code(),
             absl::StatusCode::kInvalidArgument);
