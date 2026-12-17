@@ -1,4 +1,4 @@
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { closeSync, cpSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -49,6 +49,27 @@ export function importMapOf(root = repositoryRoot) {
   return JSON.parse(found[1]).imports;
 }
 
+function readSdkFile(webRoot, path, file) {
+  const missing = new Error(`The SDK module ${file} does not exist under web/`);
+  if (relative(webRoot, path).startsWith("..")) {
+    throw missing;
+  }
+  let descriptor;
+  try {
+    descriptor = openSync(path, "r");
+  } catch {
+    throw missing;
+  }
+  try {
+    if (!fstatSync(descriptor).isFile()) {
+      throw missing;
+    }
+    return file.endsWith(".mjs") ? readFileSync(descriptor, "utf8") : null;
+  } finally {
+    closeSync(descriptor);
+  }
+}
+
 export function collectSdkFiles(root = repositoryRoot) {
   const webRoot = join(root, "web");
   const queue = [];
@@ -65,14 +86,12 @@ export function collectSdkFiles(root = repositoryRoot) {
       continue;
     }
     const path = resolve(webRoot, file);
-    if (relative(webRoot, path).startsWith("..") || !existsSync(path) || !statSync(path).isFile()) {
-      throw new Error(`The SDK module ${file} does not exist under web/`);
-    }
+    const text = readSdkFile(webRoot, path, file);
     files.add(file);
-    if (!file.endsWith(".mjs")) {
+    if (text === null) {
       continue;
     }
-    for (const specifier of importSpecifiers(readFileSync(path, "utf8"), { includeAssets: true })) {
+    for (const specifier of importSpecifiers(text, { includeAssets: true })) {
       if (specifier.startsWith(".")) {
         queue.push(relative(webRoot, resolve(dirname(path), specifier)));
       }

@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { createServer as createNetServer } from "node:net";
 import { basename, extname, resolve, sep } from "node:path";
 import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { boundedText, browserVersion, plainValue, pngFromBase64, writeEvidence } from "./browser-evidence.mjs";
 import {
   assertMsePlayback, h264Clips, loadFixture, mediaSourceSupports, observeMsePlayback, progressiveSource,
 } from "./mse-conformance.mjs";
@@ -175,7 +176,7 @@ after(async () => {
   const result = {
     schema: 1,
     browser: "safari",
-    version: session?.browserVersion ?? null,
+    version: browserVersion(session?.browserVersion),
     platform: process.platform,
     commit: process.env.GITHUB_SHA ?? null,
     runId: process.env.GITHUB_RUN_ID ?? null,
@@ -183,8 +184,7 @@ after(async () => {
     fixtures: h264Clips.filter(({ reported = true }) => reported).map(({ source, format }) => ({ source, format, status: results.get(source) ?? "not-run" })),
   };
   if (resultOutput) {
-    await mkdir(resultOutput, { recursive: true });
-    await writeFile(resolve(resultOutput, "safari.json"), `${JSON.stringify(result, null, 2)}\n`);
+    await writeEvidence(resultOutput, "safari", "json", `${JSON.stringify(result, null, 2)}\n`);
   }
 });
 
@@ -192,23 +192,24 @@ async function keepFailureEvidence(source) {
   if (!traceOutput) {
     return;
   }
-  await mkdir(traceOutput, { recursive: true });
-  const stem = resolve(traceOutput, `safari-${basename(source)}`);
-  await writeFile(`${stem}.png`, Buffer.from(await session.screenshot(), "base64"));
-  await writeFile(`${stem}.html`, await session.source());
-  await writeFile(`${stem}.json`, `${JSON.stringify({
+  const stem = `safari-${basename(source)}`;
+  await writeEvidence(traceOutput, stem, "png", pngFromBase64(await session.screenshot()));
+  await writeEvidence(traceOutput, stem, "html", boundedText(await session.source()));
+  const errors = await page.pageErrors().catch((error) => [String(error)]);
+  const state = await page.evaluate(() => {
+    const fixture = globalThis.fixture;
+    const video = fixture?.element?.videoElement;
+    return {
+      playerError: fixture?.player?.error?.message ?? null,
+      videoError: video?.error?.message ?? null,
+      readyState: video?.readyState ?? null,
+      events: fixture?.playbackEvents ?? null,
+    };
+  }).catch((error) => String(error));
+  await writeEvidence(traceOutput, stem, "json", `${JSON.stringify({
     source,
-    errors: await page.pageErrors().catch((error) => [String(error)]),
-    state: await page.evaluate(() => {
-      const fixture = globalThis.fixture;
-      const video = fixture?.element?.videoElement;
-      return {
-        playerError: fixture?.player?.error?.message ?? null,
-        videoError: video?.error?.message ?? null,
-        readyState: video?.readyState ?? null,
-        events: fixture?.playbackEvents ?? null,
-      };
-    }).catch((error) => String(error)),
+    errors: plainValue(errors),
+    state: plainValue(state),
   }, null, 2)}\n`);
 }
 

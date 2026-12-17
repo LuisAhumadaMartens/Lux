@@ -1067,8 +1067,8 @@ class WebConformanceWorkflowTest(unittest.TestCase):
         upload = next(step for step in steps if step.get("with", {}).get("name") == "mse-desktop-results")
         self.assertLess(steps.index(safari), steps.index(upload))
         paths = workflow["on"]["pull_request"]["paths"]
-        for path in ("tools/site/scripts/mse-conformance.mjs", "tools/site/scripts/mse-playback.safari.test.mjs",
-                     "tools/site/scripts/webdriver.mjs"):
+        for path in ("tools/site/scripts/browser-evidence.mjs", "tools/site/scripts/mse-conformance.mjs",
+                     "tools/site/scripts/mse-playback.safari.test.mjs", "tools/site/scripts/webdriver.mjs"):
             self.assertIn(path, paths)
             self.assertIn(path, workflow["on"]["push"]["paths"])
 

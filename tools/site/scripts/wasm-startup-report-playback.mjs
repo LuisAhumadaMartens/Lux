@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
-import { extname, resolve } from "node:path";
+import { extname, isAbsolute, relative, resolve } from "node:path";
 import { setInterval } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
 
 export const fixture = "/hls/master.m3u8";
 export const heapSampleIntervalMs = 100;
@@ -10,13 +11,25 @@ export const profiles = {
   tv: { cpuThrottleRate: 6, viewport: { width: 1920, height: 1080 } },
 };
 
+const hlsFixtures = fileURLToPath(new URL("../../../test/fixtures/web/hls_menu/", import.meta.url));
+
+function contained(root, name) {
+  const base = resolve(root);
+  const file = resolve(base, name);
+  const path = relative(base, file);
+  return path !== "" && !path.startsWith("..") && !isAbsolute(path) ? file : null;
+}
+
 export async function playbackFile(path, sourceRoot) {
   let file;
   if (/^\/web\/(?:generated\/)?[a-z_]+\.mjs$/.test(path)) {
-    file = resolve(sourceRoot, path.slice(1));
+    file = contained(sourceRoot, path.slice(1));
   } else if (/^\/hls\/(?:master\.m3u8|(?:audio_en|video_low)\/(?:index\.m3u8|init\.mp4|seg_0\.m4s))$/.test(path)) {
-    file = new URL(`../../../test/fixtures/web/hls_menu/${path.slice("/hls/".length)}`, import.meta.url);
+    file = contained(hlsFixtures, path.slice("/hls/".length));
   } else {
+    return null;
+  }
+  if (file === null) {
     return null;
   }
   const types = {
