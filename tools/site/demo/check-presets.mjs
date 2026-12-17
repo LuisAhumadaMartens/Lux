@@ -5,6 +5,17 @@ import { validatePresets } from "./presets.mjs";
 
 export const probeBytes = 4096;
 
+const loopbackHosts = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+export function probeAddress(value) {
+  const url = new URL(value);
+  const secure = url.protocol === "https:" || (url.protocol === "http:" && loopbackHosts.has(url.hostname));
+  if (!secure || url.username !== "" || url.password !== "") {
+    throw new Error("the address must be https without credentials");
+  }
+  return url.href;
+}
+
 function sniff(kind, bytes) {
   const text = new TextDecoder("utf-8", { fatal: false }).decode(bytes);
   if (kind === "hls") {
@@ -44,7 +55,7 @@ async function readPrefix(response, limit) {
 export async function checkPreset(preset, { fetchFunction = fetch, origin = "https://lux.cat", timeoutMs = 20000 } = {}) {
   const problems = [];
   try {
-    const response = await fetchFunction(preset.url, {
+    const response = await fetchFunction(probeAddress(preset.url), {
       method: "GET",
       headers: { Range: `bytes=0-${probeBytes - 1}`, Origin: origin },
       redirect: "follow",

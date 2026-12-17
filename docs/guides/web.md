@@ -74,7 +74,26 @@ import "lux/fetch-transport";
 import { defineLuxPlayer } from "lux/player-element";
 import { loadWasm } from "lux/wasm-loader";
 
+const localHosts = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+export function playableAddress(value, base) {
+  let url;
+  try {
+    url = new URL(value, base);
+  } catch {
+    return null;
+  }
+  if (url.protocol === "https:" || (url.protocol === "http:" && localHosts.has(url.hostname))) {
+    return url.href;
+  }
+  return null;
+}
+
 export async function embed({ element, source, engineUrl }) {
+  const address = playableAddress(source, location.href);
+  if (address === null) {
+    throw new Error("Lux plays https addresses, and http addresses only on localhost");
+  }
   defineLuxPlayer();
   const loaded = await loadWasm({
     artifacts: { "lux-single.js": engineUrl },
@@ -86,7 +105,7 @@ export async function embed({ element, source, engineUrl }) {
   });
   const player = LuxPlayer.create(loaded.module, { video: element.videoElement });
   element.attachPlayer(player);
-  element.src = source;
+  element.src = address;
   return player;
 }
 
@@ -108,12 +127,14 @@ load `http` media; see the [web demo](../apps/web-demo.md) for the details.
 
 The steps in the script are the whole integration:
 
-1. `defineLuxPlayer()` registers `<lux-player>`. It is idempotent and does not run on import.
-2. `loadWasm` chooses the engine variant. With `threading: "single"` it loads the single-threaded build, which needs no
+1. `playableAddress` checks the address first, because a page that takes `src` from its own address would otherwise
+   let a link choose any scheme. It accepts `https` addresses, and `http` only for `localhost`, and refuses the rest.
+2. `defineLuxPlayer()` registers `<lux-player>`. It is idempotent and does not run on import.
+3. `loadWasm` chooses the engine variant. With `threading: "single"` it loads the single-threaded build, which needs no
    special response headers. The threaded build needs a cross-origin isolated page; see
    [ADR-0037](../adr/0037-wasm-threading-and-cross-origin-isolation.md).
-3. `LuxPlayer.create` makes the player over the engine module.
-4. `attachPlayer` hands the player to the element, which creates its controls and listens to the player's events.
+4. `LuxPlayer.create` makes the player over the engine module.
+5. `attachPlayer` hands the player to the element, which creates its controls and listens to the player's events.
    `src` then starts the load. The element never creates or disposes a player.
 
 ## Next
