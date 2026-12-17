@@ -19,12 +19,14 @@ UNIX = [
 EXTENDED_UNIX = [
     {"id": "x64-osx-patent-free", "triplet": "x64-osx", "host": "x64-osx",
      "runner": "macos-26-intel", "features": "desktop tests patent-free-ffmpeg"},
+    {"id": "x64-linux-patent-free", "triplet": "x64-linux", "host": "x64-linux",
+     "runner": "ubuntu-26.04", "features": "desktop tests patent-free-ffmpeg"},
     {"id": "arm64-osx-asan", "triplet": "arm64-osx-asan", "host": "arm64-osx",
      "runner": "macos-26", "features": "desktop tests"},
     {"id": "arm64-linux", "triplet": "arm64-linux", "host": "arm64-linux",
      "runner": "ubuntu-26.04-arm", "features": "desktop tests"},
     {"id": "x64-linux-asan-fuzz", "triplet": "x64-linux-asan", "host": "x64-linux",
-     "runner": "ubuntu-26.04", "features": "tests decoder-fuzz", "clang": True},
+     "runner": "ubuntu-26.04", "features": "desktop tests decoder-fuzz", "clang": True},
     {"id": "x64-linux-tsan", "triplet": "x64-linux-tsan", "host": "x64-linux",
      "runner": "ubuntu-26.04", "features": "desktop tests", "clang": True},
 ]

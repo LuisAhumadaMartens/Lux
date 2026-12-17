@@ -198,8 +198,6 @@ def make_inventory(workflows, emsdk, swift, installed, root=None, known_gaps=Non
     if unmapped:
         tool_gap += " (no OSV mapping for " + ", ".join(unmapped) + ")"
     gaps = [
-        ("vcpkg-closures",
-         "vcpkg dependency closures and advisory matching for every host and target triplet"),
         ("tool-advisories", tool_gap),
     ]
     if dependencies:

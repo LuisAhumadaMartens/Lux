@@ -67,9 +67,16 @@ unscanned. Git commit scan inputs are deduplicated within each installed
 closure, but independently installed triplets are not presumed to have the
 same sources or licences. Ordinary pull requests do not run these jobs.
 Pull request provenance checks use unauthenticated APIs and can fail visibly
-on rate limits. Not every feature combination or host/target pairing is covered:
-for example, Windows clang desktop, Linux x64 non-sanitised decoder fuzzing and
-Linux patent-free desktop are not scanned. Review the gaps separately.
+on rate limits. Every triplet, host triplet and manifest feature set that CI
+builds has a row in the scan matrix, or a row whose feature set contains it. The
+patent-free FFmpeg variant is the exception to containment, because it changes
+the FFmpeg closure, so it has its own rows on Linux x64 and macOS x64.
+`tools/ci/test_dependency_scan_matrix.py` lists the configurations that CI builds
+and fails when a workflow names a triplet that the list lacks, when a CMake
+preset needs features that no listed configuration has, or when a listed
+configuration has no matching scan row. Add the configuration and its scan row
+together. Configurations that no workflow builds, for example non-sanitised
+decoder fuzzing, are not scanned.
 
 The `project-sbom` job joins the inventories into one CycloneDX 1.6 file,
 `lux-project.cdx.json`, in the `dependency-project-sbom` artefact. It combines
