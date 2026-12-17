@@ -1,4 +1,5 @@
 import http.server
+import socketserver
 import threading
 import time
 import urllib.parse
@@ -50,6 +51,10 @@ class Request:
 
 class LowLatencyOrigin(http.server.ThreadingHTTPServer):
     daemon_threads = True
+
+    def server_bind(self):
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
 
     def __init__(self, segments, history_segments=6, parts_per_segment=4,
                  part_seconds=0.5, skip_boundary_seconds=12.0,

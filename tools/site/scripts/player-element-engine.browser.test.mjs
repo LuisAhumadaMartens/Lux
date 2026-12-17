@@ -1466,6 +1466,18 @@ test("phone touch targets stay inside the player and operate the playback contro
     } finally {
       await cdp.detach();
     }
+    const handles = [await menuPanel.elementHandle(), await fastest.elementHandle()];
+    await page.waitForFunction(([panel, item]) => {
+      const panelRect = panel.getBoundingClientRect();
+      const itemRect = item.getBoundingClientRect();
+      const middle = itemRect.top + itemRect.height / 2;
+      return middle > panelRect.top && middle < panelRect.bottom;
+    }, handles)
+      .catch(async (error) => {
+        const scrollTop = await menuPanel.evaluate((node) => node.scrollTop);
+        throw new Error(`The menu did not scroll: ${JSON.stringify({ distance, scrollTop, initialBox, panelBox })}`,
+          { cause: error });
+      });
     const choiceBox = await fastest.boundingBox();
     const tapY = choiceBox.y + choiceBox.height / 2;
     assert.ok(tapY > panelBox.y && tapY < panelBottom, JSON.stringify({ choiceBox, panelBox }));

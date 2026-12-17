@@ -469,6 +469,40 @@ class FirstFrameAfterSeekTest(unittest.TestCase):
         outcome = self.check(lines, video={"frames": 300})
         self.assertEqual(outcome.status, evidence.FAILED)
 
+    def test_the_target_frame_painted_before_seeked_counts(self):
+        lines = self.browser_seek(
+            presented(2010, 2, 150, counted=11), event(2020, "seeked", 5_000_000),
+            presented(2030, 2, 151, counted=12),
+            presented(2040, 2, 152, counted=13))
+        outcome = self.check(lines, video={"frames": 300})
+        self.assertEqual(outcome.status, evidence.PASSED)
+
+    def test_a_frame_past_the_target_before_seeked_does_not_hide_it(self):
+        lines = self.browser_seek(
+            presented(2005, 2, 151, counted=11),
+            presented(2010, 2, 150, counted=12), event(2020, "seeked", 5_000_000),
+            presented(2030, 2, 151, counted=13),
+            presented(2040, 2, 152, counted=14))
+        outcome = self.check(lines, video={"frames": 300})
+        self.assertEqual(outcome.status, evidence.PASSED)
+
+    def test_an_old_frame_before_seeked_does_not_excuse_a_late_frame(self):
+        lines = self.browser_seek(
+            presented(2010, 2, 41, counted=11), event(2020, "seeked", 5_000_000),
+            presented(2030, 2, 151, counted=12))
+        outcome = self.check(lines, video={"frames": 300})
+        self.assertEqual(outcome.status, evidence.FAILED)
+        self.assertIn("the first frame is 151", outcome.message)
+
+    def test_a_frame_after_seeked_before_the_target_still_fails(self):
+        lines = self.browser_seek(
+            presented(2010, 2, 150, counted=11), event(2020, "seeked", 5_000_000),
+            presented(2030, 2, 151, counted=12),
+            presented(2040, 2, 120, counted=13))
+        outcome = self.check(lines, video={"frames": 300})
+        self.assertEqual(outcome.status, evidence.FAILED)
+        self.assertIn("frame 120 was presented", outcome.message)
+
     def test_a_later_frame_before_the_target_fails(self):
         lines = self.browser_seek(
             event(2020, "seeked", 5_000_000),

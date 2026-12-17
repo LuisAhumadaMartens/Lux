@@ -2,6 +2,7 @@ import http.server
 import pathlib
 import shutil
 import socket
+import socketserver
 import struct
 import subprocess
 import sys
@@ -187,6 +188,10 @@ class FaultServer(http.server.ThreadingHTTPServer):
         self.released = threading.Event()
         self._lock = threading.Lock()
         self._thread = threading.Thread(target=self.serve_forever)
+
+    def server_bind(self):
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
 
     def __enter__(self):
         self._thread.start()

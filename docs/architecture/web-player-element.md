@@ -122,8 +122,9 @@ also handles Page Up, Page Down, Home and End.
 
 When the setting is off, Space and Enter still activate buttons. The arrow keys send `SEEK_STEPS` on the seek bar
 and `VOLUME_STEPS` on the volume slider. Use the arrow keys to navigate inside the settings menu. Escape returns to the
-parent level or closes the menu at its root. Closing a menu opened from the keyboard restores focus to the settings
-control. Tab and Shift+Tab dismiss the entire menu and continue in the browser's tab order from the settings control.
+parent level or closes the menu at its root. Closing a menu opened from the keyboard returns focus to the control
+that had it when the menu opened, normally the settings control. Tab and Shift+Tab dismiss the entire menu and
+continue in the browser's tab order from the settings control.
 On the `tv` layout the arrow keys and Enter still send `NAVIGATE` and `ACTIVATE_FOCUSED`, so a remote works whatever
 the setting says. When fullscreen is unavailable, arrow navigation follows the shared focus edges past its hidden
 button. At the end of the row, focus stays on the current control.
