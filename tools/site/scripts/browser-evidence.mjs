@@ -1,9 +1,9 @@
 import { mkdir, writeFile } from "node:fs/promises";
-import { resolve } from "node:path";
+import { resolve, sep } from "node:path";
 
 const pngSignature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const stemPattern = /^[A-Za-z0-9._-]{1,128}$/;
-const extensions = new Set(["png", "html", "json"]);
+const extensions = new Set(["png", "json"]);
 const versionPattern = /^[0-9A-Za-z .()_+-]{1,64}$/;
 
 export const maxEvidenceBytes = 16 * 1024 * 1024;
@@ -23,18 +23,11 @@ export function pngFromBase64(text) {
   return bytes;
 }
 
-export function boundedText(value, limit = maxEvidenceText) {
-  if (typeof value !== "string") {
-    throw new TypeError("The page source is not text");
-  }
-  return value.length > limit ? value.slice(0, limit) : value;
-}
-
 export function browserVersion(value) {
   return typeof value === "string" && versionPattern.test(value) ? value : null;
 }
 
-export function plainValue(value, depth = 0) {
+export function plainValue(value, depth = 0, textLimit = maxString) {
   if (value === null || typeof value === "boolean") {
     return value;
   }
@@ -42,28 +35,48 @@ export function plainValue(value, depth = 0) {
     return Number.isFinite(value) ? value : null;
   }
   if (typeof value === "string") {
-    return value.length > maxString ? value.slice(0, maxString) : value;
+    return value.length > textLimit ? value.slice(0, textLimit) : value;
   }
   if (depth >= maxDepth) {
     return null;
   }
   if (Array.isArray(value)) {
-    return value.slice(0, maxItems).map((item) => plainValue(item, depth + 1));
+    return value.slice(0, maxItems).map((item) => plainValue(item, depth + 1, textLimit));
   }
   if (typeof value === "object") {
     const plain = {};
     for (const key of Object.keys(value).slice(0, maxItems)) {
-      plain[key.slice(0, maxString)] = plainValue(value[key], depth + 1);
+      plain[key.slice(0, maxString)] = plainValue(value[key], depth + 1, textLimit);
     }
     return plain;
   }
   return null;
 }
 
-export async function writeEvidence(directory, stem, extension, content) {
-  if (!stemPattern.test(stem) || !extensions.has(extension)) {
+async function evidencePath(directory, stem, extension) {
+  if (typeof stem !== "string" || !stemPattern.test(stem) || !extensions.has(extension)) {
     throw new Error(`${stem}.${extension} is not an evidence file name`);
   }
-  await mkdir(directory, { recursive: true });
-  await writeFile(resolve(directory, `${stem}.${extension}`), content);
+  const root = resolve(directory);
+  const target = resolve(root, `${stem}.${extension}`);
+  if (!target.startsWith(`${root}${sep}`)) {
+    throw new Error(`${stem}.${extension} is outside the evidence directory`);
+  }
+  await mkdir(root, { recursive: true });
+  return target;
+}
+
+export async function writeJsonEvidence(directory, stem, value, textLimit = maxString) {
+  const target = await evidencePath(directory, stem, "json");
+  const text = `${JSON.stringify(plainValue(value, 0, textLimit), null, 2)}\n`;
+  if (text.length > maxEvidenceText) {
+    throw new Error("The evidence record is larger than the size limit");
+  }
+  await writeFile(target, text, "utf8");
+}
+
+export async function writePngEvidence(directory, stem, base64) {
+  const bytes = pngFromBase64(base64);
+  const target = await evidencePath(directory, stem, "png");
+  await writeFile(target, bytes);
 }
