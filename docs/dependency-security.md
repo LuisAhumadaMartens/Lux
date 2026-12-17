@@ -31,13 +31,21 @@ For immutable GitHub release assets, it checks both the recipe checksum and the
 publisher's asset digest before scanning the release tag's commit.
 
 On pushes, schedules and manual runs, a separate authenticated GHSA audit
-reports version-range matches for supported action and tool mappings. Action
-versions are inferred from currently matching tags, not proved by the commit
-alone; unmapped commits and unsupported ranges remain unassessed. The audit
-reports findings and gaps rather than gating on severity. Emscripten and
-Doxygen have no supported GHSA ecosystem mapping; LLVM, Kotlin, Google style,
-Node.js and Java inventory entries are also not mapped by this audit. Consult
-the audit artefact and other advisory sources; this is not complete coverage.
+matches every pinned action against the GitHub advisories for its repository.
+For an advisory with a first patched version, the audit resolves that release
+tag and asks GitHub whether the pinned commit is identical to it or ahead of
+it, so the answer follows the commit rather than the tags that exist today.
+Where the history cannot decide (for example a fix released on another
+branch), the audit falls back to the version of the unique stable tag at the
+pinned commit, a time-bound observation that the report labels as such. A
+commit that matches an advisory, an advisory that neither method decides, and
+a version range that disagrees with the commit ancestry each fail the audit
+and appear in the audit artefact. Tool versions are matched by version range
+for supported mappings and are reported without gating on severity. Emscripten
+and Doxygen have no supported GHSA ecosystem mapping; LLVM, Kotlin, Google
+style, Node.js and Java inventory entries are also not mapped by this audit.
+Consult the audit artefact and other advisory sources; this is not complete
+tool coverage.
 
 The cross-triplet jobs install the core Apple iOS and tvOS device and simulator
 slices, Linux x64 desktop with tests, Windows x64 clang-cl with tests, and both

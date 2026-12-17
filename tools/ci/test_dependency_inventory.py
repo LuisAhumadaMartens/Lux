@@ -30,6 +30,7 @@ class DependencyInventoryTest(unittest.TestCase):
                       inventory["unscanned"])
         self.assertIn("pinned tool advisory matching and complete tool provenance "
                       "(no OSV mapping for TOOL_VERSION, emsdk)", inventory["unscanned"])
+        self.assertFalse([scope for scope in inventory["unscanned"] if "Actions advisory" in scope])
         self.assertEqual(inventory["actions"][0]["source"],
                          "https://github.com/example/action/tree/" + "a" * 40 + "/sub")
         self.assertEqual(inventory["tools"][0]["version"], "1.2.3")

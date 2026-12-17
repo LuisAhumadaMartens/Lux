@@ -180,7 +180,6 @@ def make_inventory(workflows, emsdk, swift, installed, root=None):
         tool_gap += " (no OSV mapping for " + ", ".join(unmapped) + ")"
     missing = [
         "vcpkg dependency closures and advisory matching for every host and target triplet",
-        "GitHub Actions advisory matching for pinned commits",
         tool_gap,
         "lockfile package licences and complete SBOM",
     ]
