@@ -577,5 +577,40 @@ TEST(SegmentFetcherPartsTest, SwitchContinuesAtAnIndependentPartOfTheNewTrack) {
               ElementsAre(0, 500, 1000, 1500, 0, 500));
 }
 
+TEST(SegmentFetcherPartsTest, EmergencySwitchLetsAStartedParentFinish) {
+  FetchConfig config;
+  config.max_media_requests_per_stream = 2;
+  PartFixture test(config);
+  const PartOptions options{
+      .byte_ranges = false, .independent = {0}, .gaps = {}};
+  test.fixture.Run([&test] { test.fixture.fetcher->Seek(Seconds(4)); });
+  test.fixture.Select(StreamKind::kVideo,
+                      MakeTrack("video", StreamKind::kVideo,
+                                MakePartIndex({.complete = 1,
+                                               .open_parts = 2,
+                                               .hint = std::nullopt,
+                                               .parts = options})),
+                      SwitchMode::kAfterInFlight, true);
+  while (test.fixture.sink->media_chunk_sizes.size() < 2 &&
+         test.fixture.transport->Pump(1) > 0) {
+    test.fixture.env.RunUntilIdle();
+  }
+  ASSERT_THAT(test.fixture.sink->media_chunk_sizes, SizeIs(2));
+  test.fixture.Select(StreamKind::kVideo,
+                      MakeTrack("video-high", StreamKind::kVideo,
+                                MakePartIndex({.complete = 1,
+                                               .open_parts = 2,
+                                               .hint = std::nullopt,
+                                               .parts = options})),
+                      SwitchMode::kCancelInFlight, true);
+  test.fixture.Settle();
+  EXPECT_THAT(test.Requests(), ElementsAre("seg1.part0.m4s", "seg1.part1.m4s",
+                                           "seg1.part0.m4s", "seg1.part1.m4s"));
+  EXPECT_THAT(test.fixture.sink->media_chunk_tracks,
+              ElementsAre("video", "video", "video", "video", "video-high",
+                          "video-high", "video-high", "video-high"));
+  EXPECT_THAT(test.fixture.sink->errors, IsEmpty());
+}
+
 }
 }
