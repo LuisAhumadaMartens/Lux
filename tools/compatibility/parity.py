@@ -23,7 +23,9 @@ def load(directory):
         if not isinstance(modes, list) or not modes:
             raise ParityError(f"{path.name}: no modes")
         for mode in modes:
-            fixtures = mode.get("fixtures") if isinstance(mode, dict) else None
+            if not isinstance(mode, dict):
+                raise ParityError(f"{path.name}: a mode must be an object")
+            fixtures = mode.get("fixtures")
             if (not isinstance(mode.get("name"), str) or not isinstance(mode.get("threaded"), bool)
                     or not isinstance(fixtures, list)):
                 raise ParityError(f"{path.name}: a mode needs a name, threaded and fixtures")

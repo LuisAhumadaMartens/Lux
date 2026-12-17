@@ -70,6 +70,7 @@ class ParityTest(unittest.TestCase):
             self.assertTrue(output.getvalue().startswith("### Wasm build parity\n"))
         for bad in ("{", json.dumps({"schema": 2, "modes": []}),
                     json.dumps(report("chromium", [])),
+                    json.dumps(report("chromium", ["not an object"])),
                     json.dumps(report("chromium", [mode("m", False, "auto", False, {"/a.mp4": "odd"})]))):
             with self.subTest(bad=bad), tempfile.TemporaryDirectory() as directory:
                 self.write(directory, [bad])
