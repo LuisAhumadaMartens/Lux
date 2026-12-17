@@ -11,6 +11,8 @@ struct StitchedAdBreak {
   std::string id;
   double start = 0.0;
   double duration = 0.0;
+  std::optional<double> skip_control_offset;
+  std::optional<double> skip_control_duration;
   bool restrict_skip = false;
   bool restrict_jump = false;
 };
@@ -20,6 +22,8 @@ struct InterstitialAdBreak {
   double content_start = 0.0;
   double duration = 0.0;
   std::optional<double> resume_offset;
+  std::optional<double> skip_control_offset;
+  std::optional<double> skip_control_duration;
   bool restrict_skip = false;
   bool restrict_jump = false;
 };
@@ -35,6 +39,8 @@ struct AdBreakInfo {
   double end = 0.0;
   double content_start = 0.0;
   double content_resume = 0.0;
+  std::optional<double> skip_control_offset;
+  std::optional<double> skip_control_duration;
   bool restrict_skip = false;
   bool restrict_jump = false;
 

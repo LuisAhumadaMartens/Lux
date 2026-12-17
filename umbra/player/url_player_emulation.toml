@@ -168,6 +168,12 @@ support = "full"
 note = "Umbra keeps the break table and checks seeks and rates against it; the URL player is not involved."
 
 [[member]]
+kind = "extension"
+name = "skipAdBreak"
+support = "full"
+note = "Umbra keeps the break table and seeks the URL player to the end of the break."
+
+[[member]]
 kind = "attribute"
 name = "audioTracks"
 support = "emulated"

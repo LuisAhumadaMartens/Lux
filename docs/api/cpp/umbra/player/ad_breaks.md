@@ -17,6 +17,14 @@ The start of the break in stream time, which is the time `currentTime` reports f
 \var umbra::player::StitchedAdBreak::duration
 The length of the break in seconds.
 
+\var umbra::player::StitchedAdBreak::skip_control_offset
+How far into the break, in seconds, the skip control opens, as the HLS `X-SKIP-CONTROL-OFFSET` attribute gives it. Empty means the break has no skip
+control. Negative or non-finite values are rejected.
+
+\var umbra::player::StitchedAdBreak::skip_control_duration
+How long the skip control stays open, in seconds, as the HLS `X-SKIP-CONTROL-DURATION` attribute gives it. Empty means it stays open to the end of the
+break. It needs an offset and must be positive.
+
 \var umbra::player::StitchedAdBreak::restrict_skip
 Whether the break may not be skipped, as the HLS `X-RESTRICT` attribute's `SKIP` value says. While it plays, forward
 seeks and rates above 1 are rejected.
@@ -40,6 +48,14 @@ The length of the ad media the stream plays for the break, in seconds.
 \var umbra::player::InterstitialAdBreak::resume_offset
 How far content moves on while the break plays, in seconds, as `X-RESUME-OFFSET` gives it. Empty means the break
 replaces its own duration of content, and 0 means it is inserted without replacing any.
+
+\var umbra::player::InterstitialAdBreak::skip_control_offset
+How far into the break, in seconds, the skip control opens, as the `X-SKIP-CONTROL-OFFSET` attribute gives it. Empty means the break has no skip
+control. Negative or non-finite values are rejected.
+
+\var umbra::player::InterstitialAdBreak::skip_control_duration
+How long the skip control stays open, in seconds, as the `X-SKIP-CONTROL-DURATION` attribute gives it. Empty means it stays open to the end of the
+break. It needs an offset and must be positive.
 
 \var umbra::player::InterstitialAdBreak::restrict_skip
 Whether the break may not be skipped, as the `X-RESTRICT` attribute's `SKIP` value says. While it plays, forward seeks
@@ -77,6 +93,12 @@ The content time reported while the break plays. Content time stays there until 
 \var umbra::player::AdBreakInfo::content_resume
 The content time at which content continues after the break. It equals `content_start` for a stitched break and for an
 inserted server-guided break.
+
+\var umbra::player::AdBreakInfo::skip_control_offset
+How far into the break the skip control opens, in seconds, or empty when the break has none.
+
+\var umbra::player::AdBreakInfo::skip_control_duration
+How long the skip control stays open, in seconds, or empty when it stays open to the end of the break.
 
 \var umbra::player::AdBreakInfo::restrict_skip
 Whether the break may not be skipped. A client-side break and a break from a provider mapping report false.

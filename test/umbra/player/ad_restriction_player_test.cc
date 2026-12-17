@@ -338,5 +338,141 @@ TEST_F(AdRestrictionPlayerTest, NewBreaksReplaceTheRestrictions) {
   EXPECT_TRUE(received_.empty());
 }
 
+TEST_F(AdRestrictionPlayerTest, TheSkipControlOpensAtItsOffsetForItsDuration) {
+  StartStitched({{.id = "a",
+                  .start = 20.0,
+                  .duration = 10.0,
+                  .skip_control_offset = 5.0,
+                  .skip_control_duration = 3.0,
+                  .restrict_skip = false,
+                  .restrict_jump = false}});
+  PlayTo(22);
+  Do([&] {
+    EXPECT_FALSE(player_->CanSkipAdBreak());
+    EXPECT_FALSE(player_->SkipAdBreak());
+  });
+  PlayTo(25);
+  Do([&] { EXPECT_TRUE(player_->CanSkipAdBreak()); });
+  PlayTo(28);
+  Do([&] { EXPECT_FALSE(player_->CanSkipAdBreak()); });
+  EXPECT_TRUE(SeekSeconds().empty());
+}
+
+TEST_F(AdRestrictionPlayerTest, SkippingABreakEndsItAndCountsItAsWatched) {
+  StartStitched({{.id = "a",
+                  .start = 20.0,
+                  .duration = 10.0,
+                  .skip_control_offset = 5.0,
+                  .skip_control_duration = std::nullopt,
+                  .restrict_skip = false,
+                  .restrict_jump = false}},
+                "all");
+  PlayTo(26);
+  Do([&] { EXPECT_TRUE(player_->SkipAdBreak()); });
+  EXPECT_DOUBLE_EQ(Now(), 30.0);
+  FinishSeek();
+  EXPECT_TRUE(Seek(10.0));
+  FinishSeek();
+  EXPECT_TRUE(Seek(80.0));
+  EXPECT_DOUBLE_EQ(Now(), 80.0);
+  EXPECT_EQ(SeekSeconds(), (std::vector<int64_t>{30, 10, 80}));
+}
+
+TEST_F(AdRestrictionPlayerTest, TheSkipControlWorksInASkipRestrictedBreak) {
+  StartStitched({{.id = "a",
+                  .start = 20.0,
+                  .duration = 10.0,
+                  .skip_control_offset = 0.0,
+                  .skip_control_duration = std::nullopt,
+                  .restrict_skip = true,
+                  .restrict_jump = false}});
+  PlayTo(21);
+  EXPECT_FALSE(Seek(29.0));
+  Do([&] { EXPECT_TRUE(player_->SkipAdBreak()); });
+  EXPECT_DOUBLE_EQ(Now(), 30.0);
+}
+
+TEST_F(AdRestrictionPlayerTest, SkippingDuringASnapbackContinuesToTheTarget) {
+  StartStitched({{.id = "a",
+                  .start = 20.0,
+                  .duration = 10.0,
+                  .skip_control_offset = 2.0,
+                  .skip_control_duration = std::nullopt,
+                  .restrict_skip = false,
+                  .restrict_jump = false}});
+  EXPECT_TRUE(Seek(80.0));
+  EXPECT_DOUBLE_EQ(Now(), 20.0);
+  FinishSeek();
+  PlayTo(23);
+  Do([&] { EXPECT_TRUE(player_->SkipAdBreak()); });
+  FinishSeek();
+  EXPECT_DOUBLE_EQ(Now(), 80.0);
+  EXPECT_EQ(SeekSeconds(), (std::vector<int64_t>{20, 30, 80}));
+}
+
+TEST_F(AdRestrictionPlayerTest, BreaksWithoutASkipControlCannotBeSkipped) {
+  StartStitched(SkipRestricted());
+  PlayTo(25);
+  Do([&] {
+    EXPECT_FALSE(player_->CanSkipAdBreak());
+    EXPECT_FALSE(player_->SkipAdBreak());
+  });
+  PlayTo(40);
+  Do([&] { EXPECT_FALSE(player_->SkipAdBreak()); });
+}
+
+TEST_F(AdRestrictionPlayerTest, InvalidSkipControlsAreRejected) {
+  Start();
+  Do([&] {
+    EXPECT_FALSE(
+        player_->SetStitchedAdBreaks({{.id = "a",
+                                       .start = 20.0,
+                                       .duration = 10.0,
+                                       .skip_control_offset = -1.0,
+                                       .skip_control_duration = std::nullopt,
+                                       .restrict_skip = false,
+                                       .restrict_jump = false}}));
+    EXPECT_FALSE(
+        player_->SetStitchedAdBreaks({{.id = "a",
+                                       .start = 20.0,
+                                       .duration = 10.0,
+                                       .skip_control_offset = std::nullopt,
+                                       .skip_control_duration = 3.0,
+                                       .restrict_skip = false,
+                                       .restrict_jump = false}}));
+    EXPECT_FALSE(
+        player_->SetServerGuidedAdBreaks({{.id = "b",
+                                           .content_start = 30.0,
+                                           .duration = 15.0,
+                                           .resume_offset = std::nullopt,
+                                           .skip_control_offset = 1.0,
+                                           .skip_control_duration = 0.0,
+                                           .restrict_skip = false,
+                                           .restrict_jump = false}}));
+  });
+}
+
+TEST_F(AdRestrictionPlayerTest, AdBreaksReportTheirSkipControl) {
+  Start();
+  Do([&] {
+    ASSERT_TRUE(
+        player_->SetServerGuidedAdBreaks({{.id = "b",
+                                           .content_start = 30.0,
+                                           .duration = 15.0,
+                                           .resume_offset = std::nullopt,
+                                           .skip_control_offset = 5.0,
+                                           .skip_control_duration = 4.0,
+                                           .restrict_skip = false,
+                                           .restrict_jump = false}}));
+    const std::vector<AdBreakInfo> breaks = player_->ad_breaks();
+    ASSERT_EQ(breaks.size(), 1U);
+    EXPECT_EQ(breaks[0].skip_control_offset, 5.0);
+    EXPECT_EQ(breaks[0].skip_control_duration, 4.0);
+  });
+  PlayTo(36);
+  Do([&] { EXPECT_TRUE(player_->SkipAdBreak()); });
+  EXPECT_DOUBLE_EQ(Now(), 45.0);
+}
+
 }
 }

@@ -403,6 +403,22 @@ NaN when the playhead is outside every break or no breaks are set. For client-si
 Player::ReportClientSideAdBreak() reported. It is an experimental extension with no HTML
 counterpart.
 
+\fn bool umbra::player::Player::CanSkipAdBreak() const
+Returns whether the skip control of the break under the playhead is open.
+
+It opens once Player::current_ad_break_time() reaches the break's `skip_control_offset` and closes when
+`skip_control_duration` has passed, or stays open to the end of the break when there is no duration. A break without
+a skip control, a client-side break and a position outside every break return false. A UI shows its skip button while
+this is true. It is an experimental extension with no HTML counterpart.
+
+\fn bool umbra::player::Player::SkipAdBreak()
+Skips the rest of the break under the playhead.
+
+While Player::CanSkipAdBreak() is true, the player seeks to the end of the break, counts the break as watched and
+returns true. A pending move from a forward seek over breaks carries on from there, as if the break had played to its
+end. The skip control is the author's own permission, so it works in a break that restricts skipping too. Otherwise it
+returns false and does nothing. It is an experimental extension with no HTML counterpart.
+
 \fn void umbra::player::Player::SetAdTimeMapping(std::shared_ptr<const AdTimeMapping> mapping)
 Sets the time mapping of a provider that maps the stream itself.
 

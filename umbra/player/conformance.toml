@@ -542,6 +542,24 @@ tests = [
 ]
 note = "Tells listeners on the dispatching thread when the player rejects a forward seek or a rate above 1 because the current break restricts skipping (#249). A break that restricts jumping plays before a seek past it, whatever ads.seek.play_skipped_breaks says. A faster rate drops to 1 for a break that restricts skipping and comes back after it, and live catch-up waits until the break ends. The bindings do not expose it yet."
 
+
+[[row]]
+name = "skipAdBreak"
+kind = "extension"
+cpp = ["CanSkipAdBreak", "SkipAdBreak"]
+status = "implemented"
+since = "M10"
+stability = "experimental"
+tests = [
+  "AdRestrictionPlayerTest.TheSkipControlOpensAtItsOffsetForItsDuration",
+  "AdRestrictionPlayerTest.SkippingABreakEndsItAndCountsItAsWatched",
+  "AdRestrictionPlayerTest.TheSkipControlWorksInASkipRestrictedBreak",
+  "AdRestrictionPlayerTest.SkippingDuringASnapbackContinuesToTheTarget",
+  "AdRestrictionPlayerTest.BreaksWithoutASkipControlCannotBeSkipped",
+  "AdRestrictionPlayerTest.InvalidSkipControlsAreRejected",
+  "AdRestrictionPlayerTest.AdBreaksReportTheirSkipControl",
+]
+note = "Times the skip control from each break's skip_control_offset and skip_control_duration, as the HLS X-SKIP-CONTROL-OFFSET and X-SKIP-CONTROL-DURATION attributes give them (#249). While it is open, SkipAdBreak() ends the break, counts it as watched and lets a pending snapback carry on, also in a break that restricts skipping. The bindings do not expose it yet."
 [[row]]
 name = "audioTracks"
 kind = "attribute"
