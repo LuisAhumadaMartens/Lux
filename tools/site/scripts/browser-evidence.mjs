@@ -11,6 +11,7 @@ export const maxEvidenceText = 1024 * 1024;
 const maxString = 2000;
 const maxItems = 500;
 const maxDepth = 6;
+const trustedCharacters = Array.from({ length: 0x7f - 0x20 }, (_, index) => String.fromCharCode(0x20 + index)).concat(["\n", "\t"]);
 
 export function pngFromBase64(text) {
   if (typeof text !== "string" || text.length > maxEvidenceBytes * 2 || !/^[A-Za-z0-9+/]+={0,2}$/.test(text)) {
@@ -27,15 +28,27 @@ export function browserVersion(value) {
   return typeof value === "string" && versionPattern.test(value) ? value : null;
 }
 
+export function trustedText(text, limit = maxString) {
+  let result = "";
+  for (const character of text.slice(0, limit)) {
+    const index = trustedCharacters.indexOf(character);
+    result += index < 0 ? "?" : trustedCharacters[index];
+  }
+  return result;
+}
+
 export function plainValue(value, depth = 0, textLimit = maxString) {
-  if (value === null || typeof value === "boolean") {
-    return value;
+  if (value === null) {
+    return null;
+  }
+  if (typeof value === "boolean") {
+    return value ? true : false;
   }
   if (typeof value === "number") {
-    return Number.isFinite(value) ? value : null;
+    return Number.isFinite(value) ? Number(value) : null;
   }
   if (typeof value === "string") {
-    return value.length > textLimit ? value.slice(0, textLimit) : value;
+    return trustedText(value, textLimit);
   }
   if (depth >= maxDepth) {
     return null;
@@ -46,7 +59,7 @@ export function plainValue(value, depth = 0, textLimit = maxString) {
   if (typeof value === "object") {
     const plain = {};
     for (const key of Object.keys(value).slice(0, maxItems)) {
-      plain[key.slice(0, maxString)] = plainValue(value[key], depth + 1, textLimit);
+      plain[trustedText(key)] = plainValue(value[key], depth + 1, textLimit);
     }
     return plain;
   }
