@@ -200,7 +200,6 @@ def make_inventory(workflows, emsdk, swift, installed, root=None, known_gaps=Non
     gaps = [
         ("vcpkg-closures",
          "vcpkg dependency closures and advisory matching for every host and target triplet"),
-        ("action-advisories", "GitHub Actions advisory matching for pinned commits"),
         ("tool-advisories", tool_gap),
     ]
     if dependencies:

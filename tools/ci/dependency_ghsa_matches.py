@@ -132,7 +132,7 @@ def pinned_actions(inventory, tag_fetcher):
             "tag_ref_target_sha_verified": bool(tags),
             "version_mapping": version_mapping,
             "ecosystem": "ACTIONS",
-            "status": "version-unmapped" if version is None else "pending",
+            "status": "pending",
         })
     return result
 
@@ -148,6 +148,90 @@ def action_tag_fetcher(repo, commit):
     if result.returncode:
         raise AuditError(f"cannot resolve tags for {repo}@{commit}: {result.stderr.strip()}")
     return [line for line in result.stdout.splitlines() if line]
+
+
+def release_commit(repo, version):
+    for tag in (f"v{version}", version):
+        result = subprocess.run(
+            ["gh", "api", f"repos/{repo}/commits/refs/tags/{tag}", "--jq", ".sha"],
+            check=False, capture_output=True, text=True)
+        if result.returncode == 0:
+            commit = result.stdout.strip()
+            if not COMMIT.fullmatch(commit):
+                raise AuditError(f"invalid commit for {repo} tag {tag}")
+            return commit
+        if "No commit found" not in result.stderr + result.stdout:
+            raise AuditError(
+                f"cannot resolve tag {tag} of {repo}: {result.stderr.strip()}")
+    return None
+
+
+def compare_commits(repo, base, head):
+    result = subprocess.run(
+        ["gh", "api", f"repos/{repo}/compare/{base}...{head}", "--jq", ".status"],
+        check=False, capture_output=True, text=True)
+    if result.returncode:
+        raise AuditError(f"cannot compare {base}...{head} in {repo}: {result.stderr.strip()}")
+    return result.stdout.strip()
+
+
+COMMIT_CONTAINS_FIX = {"identical": True, "ahead": True, "behind": False}
+
+
+def assess_action(action, records, release_resolver, comparer):
+    matches = []
+    unresolved = []
+    bases = set()
+    for record in records:
+        advisory = record.get("advisory", {})
+        vulnerable_range = record.get("vulnerableVersionRange")
+        patched = (record.get("firstPatchedVersion") or {}).get("identifier")
+        by_version = None
+        if action.get("version"):
+            try:
+                by_version = version_matches_range(action["version"], vulnerable_range)
+            except (AuditError, TypeError):
+                by_version = None
+        by_commit = None
+        if patched:
+            fix = release_resolver(action["name"], patched)
+            if fix:
+                by_commit = COMMIT_CONTAINS_FIX.get(
+                    comparer(action["name"], fix, action["commit"]))
+        reason = None
+        if by_commit is True:
+            affected = False
+            if by_version is True:
+                affected = None
+                reason = "version range and commit ancestry disagree"
+            else:
+                bases.add("commit")
+        else:
+            affected = by_version
+            if affected is None:
+                reason = "no commit ancestry proof and no usable version range"
+            else:
+                bases.add("version")
+        if affected:
+            matches.append({
+                "ghsa": advisory.get("ghsaId"),
+                "cve": advisory.get("cveId"),
+                "severity": record.get("severity"),
+                "range": vulnerable_range,
+                "first_patched_version": patched,
+                "summary": advisory.get("summary"),
+                "source": advisory.get("permalink"),
+            })
+        elif affected is None:
+            unresolved.append({
+                "ghsa": advisory.get("ghsaId"),
+                "range": vulnerable_range,
+                "reason": reason,
+            })
+    status = "matched" if matches else ("inconclusive" if unresolved else "no-match")
+    basis = "+".join(sorted(bases)) if bases else "no-advisories"
+    return {"status": status, "advisories": matches, "unresolved_ranges": unresolved,
+            "assessment_basis": basis}
 
 
 def inventory_tool_targets(inventory):
@@ -424,7 +508,8 @@ def match_vulnerabilities(target, records):
 
 
 def scan_inventory(inventory, tag_fetcher=action_tag_fetcher, query_runner=run_graphql,
-                   doxygen_script=pathlib.Path("tools/cpp-reference/doxygen.py")):
+                   doxygen_script=pathlib.Path("tools/cpp-reference/doxygen.py"),
+                   release_resolver=release_commit, comparer=compare_commits):
     actions = pinned_actions(inventory, tag_fetcher)
     tools, unsupported = inventory_tool_targets(inventory)
     if doxygen_script.is_file():
@@ -441,29 +526,15 @@ def scan_inventory(inventory, tag_fetcher=action_tag_fetcher, query_runner=run_g
                 "reason": "GitHub Security Vulnerabilities has no C/C++ toolchain ecosystem",
                 "source": str(doxygen_script),
             })
-    targets = [
-        {"name": action["name"], "ecosystem": "ACTIONS", "version": action["version"]}
-        for action in actions if action.get("version")
-    ] + tools
+    action_targets = {}
+    for action in actions:
+        action_targets.setdefault(
+            action["name"], {"name": action["name"], "ecosystem": "ACTIONS", "version": None})
+    targets = list(action_targets.values()) + tools
     records = vulnerabilities_for(targets, query_runner)
     for target in actions:
-        if target.get("version"):
-            result = match_vulnerabilities(
-                target, records[("ACTIONS", target["name"])])
-            target.update(result)
-            target["assessment_basis"] = (
-                "GitHub advisory version ranges applied to the unique stable "
-                "version tag currently resolving to the pinned commit"
-            )
-        else:
-            target["assessment_basis"] = "not-assessed"
-            target["assessment_gap"] = (
-                "GitHub securityVulnerabilities matches semantic-version ranges, "
-                "not commit SHAs; no unique stable version tag currently resolves "
-                "to this pinned commit"
-            )
-            target["advisories"] = None
-            target["unresolved_ranges"] = None
+        target.update(assess_action(
+            target, records[("ACTIONS", target["name"])], release_resolver, comparer))
     for target in tools:
         target.update(match_vulnerabilities(
             target, records[(target["ecosystem"], target["name"])]))
@@ -475,10 +546,13 @@ def scan_inventory(inventory, tag_fetcher=action_tag_fetcher, query_runner=run_g
             "authentication aborts the scan. Do not expose credentials to "
             "repository-code PR steps."
         ),
-        "action_version_matching": (
-            "Advisories are checked against a version inferred from a stable tag "
-            "that currently resolves to the pinned SHA, not against the SHA itself. "
-            "Tags can move; this is a time-bound tag observation."
+        "action_matching": (
+            "An advisory with a first patched version is decided by the pinned "
+            "commit: the patched release tag is resolved and the commit is compared "
+            "with it, so a commit at or after the fix is not affected whatever tags "
+            "say now. Other advisories use the version of the unique stable tag "
+            "currently at the pinned commit, which is a time-bound observation. "
+            "An advisory neither method can decide is inconclusive and fails the audit."
         ),
         "exact_versions_checked": len(targets),
         "action_pins": len(actions),
@@ -486,6 +560,10 @@ def scan_inventory(inventory, tag_fetcher=action_tag_fetcher, query_runner=run_g
             1 for action in actions if action.get("version")),
         "actions_without_version_assessment": sum(
             1 for action in actions if not action.get("version")),
+        "actions_decided_by_commit": sum(
+            1 for action in actions if "commit" in action["assessment_basis"]),
+        "actions_with_findings": sum(
+            1 for action in actions if action["status"] != "no-match"),
         "generated_at_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(),
         "actions": actions,
         "tools": tools,
@@ -523,13 +601,14 @@ def main():
         args.output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
         for group in ("actions", "tools"):
             for item in report[group]:
-                if item.get("status") in ("matched", "inconclusive", "version-unmapped"):
+                if item.get("status") in ("matched", "inconclusive"):
                     print(
                         f"{item['status']}: {item['ecosystem']} {item['name']}@"
                         f"{item.get('version') or item.get('commit')}",
                         file=sys.stderr,
                     )
-        return 0
+        return 1 if any(
+            action["status"] != "no-match" for action in report["actions"]) else 0
     except (OSError, ValueError, TypeError, json.JSONDecodeError, AuditError,
             yaml.YAMLError) as error:
         print(f"GHSA matching failed: {error}", file=sys.stderr)

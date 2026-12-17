@@ -77,40 +77,145 @@ class DependencyGhsaMatchesTest(unittest.TestCase):
         self.assertEqual(result["advisories"][0]["severity"], "HIGH")
         self.assertEqual(result["advisories"][0]["first_patched_version"], "4.1.3")
 
-    def test_action_sha_with_multiple_release_tags_is_not_given_a_version(self):
+    def scan_action(self, tags, records, releases=None, statuses=None):
         inventory = {
-            "actions": [{
-                "name": "actions/checkout",
-                "version": "a" * 40,
-            }],
+            "actions": [{"name": "actions/checkout", "version": "a" * 40}],
             "tools": [],
         }
-        calls = []
+        queries = []
 
         def query_runner(query):
-            calls.append(query)
-            return {}
+            queries.append(query)
+            return {"p0": {"totalCount": len(records), "pageInfo": {"hasNextPage": False},
+                           "nodes": records}}
+
+        compared = []
+
+        def comparer(repo, base, head):
+            compared.append((repo, base, head))
+            return (statuses or {}).get(base, "diverged")
 
         report = ghsa.scan_inventory(
             inventory,
-            tag_fetcher=lambda repo, commit: ["v5.0.0", "v5.1.0"],
+            tag_fetcher=lambda repo, commit: tags,
             query_runner=query_runner,
             doxygen_script=pathlib.Path("missing-doxygen.py"),
+            release_resolver=lambda repo, version: (releases or {}).get(version),
+            comparer=comparer,
         )
-        action = report["actions"][0]
+        return report, report["actions"][0], queries, compared
 
-        self.assertEqual(action["status"], "version-unmapped")
-        self.assertEqual(action["version"], None)
-        self.assertTrue(action["tag_ref_target_sha_verified"])
+    @staticmethod
+    def record(vulnerable_range, patched, ghsa_id="GHSA-test"):
+        return {
+            "vulnerableVersionRange": vulnerable_range,
+            "firstPatchedVersion": {"identifier": patched} if patched else None,
+            "severity": "HIGH",
+            "advisory": {"ghsaId": ghsa_id, "cveId": None, "summary": "s",
+                         "permalink": "https://github.com/advisories/" + ghsa_id},
+        }
+
+    def test_action_without_a_unique_version_is_decided_by_commit_ancestry(self):
+        fix = "b" * 40
+        report, action, queries, compared = self.scan_action(
+            ["v5.0.0", "v5.1.0"], [self.record("< 4.1.3", "4.1.3")],
+            releases={"4.1.3": fix}, statuses={fix: "ahead"})
+
+        self.assertEqual(action["status"], "no-match")
+        self.assertIsNone(action["version"])
         self.assertEqual(action["version_mapping"], "unresolved-current-tags")
-        self.assertEqual(action["tag_refs_at_pinned_commit"], ["v5.0.0", "v5.1.0"])
-        self.assertEqual(action["assessment_basis"], "not-assessed")
-        self.assertIsNone(action["advisories"])
-        self.assertIn("not commit SHAs", action["assessment_gap"])
-        self.assertEqual(calls, [])
-        self.assertIn("authenticated GitHub CLI credentials", report["authentication"])
+        self.assertEqual(action["assessment_basis"], "commit")
+        self.assertEqual(compared, [("actions/checkout", fix, "a" * 40)])
+        self.assertEqual(len(queries), 1)
+        self.assertEqual(report["actions_decided_by_commit"], 1)
         self.assertEqual(report["actions_without_version_assessment"], 1)
-        self.assertIn("Tags can move", report["action_version_matching"])
+        self.assertIn("authenticated GitHub CLI credentials", report["authentication"])
+
+    def test_action_without_a_unique_version_and_without_proof_is_inconclusive(self):
+        _, action, _, _ = self.scan_action(
+            ["v5"], [self.record("< 4.1.3", "4.1.3"), self.record(">= 1.0.0", None, "GHSA-open")],
+            releases={"4.1.3": "b" * 40})
+
+        self.assertEqual(action["status"], "inconclusive")
+        self.assertEqual({item["ghsa"] for item in action["unresolved_ranges"]},
+                         {"GHSA-test", "GHSA-open"})
+        self.assertIn("no commit ancestry proof", action["unresolved_ranges"][0]["reason"])
+
+    def test_commit_before_the_fix_is_affected_when_the_version_is_in_range(self):
+        fix = "b" * 40
+        _, action, _, _ = self.scan_action(
+            ["v4.1.2"], [self.record(">= 4.0.0, < 4.1.3", "4.1.3")],
+            releases={"4.1.3": fix}, statuses={fix: "behind"})
+
+        self.assertEqual(action["status"], "matched")
+        self.assertEqual(action["assessment_basis"], "version")
+        self.assertEqual(action["advisories"][0]["first_patched_version"], "4.1.3")
+
+    def test_a_version_range_that_disagrees_with_commit_ancestry_is_inconclusive(self):
+        fix = "b" * 40
+        _, action, _, _ = self.scan_action(
+            ["v4.1.2"], [self.record("< 4.1.3", "4.1.3")],
+            releases={"4.1.3": fix}, statuses={fix: "identical"})
+
+        self.assertEqual(action["status"], "inconclusive")
+        self.assertEqual(action["advisories"], [])
+        self.assertIn("disagree", action["unresolved_ranges"][0]["reason"])
+
+    def test_diverged_commit_falls_back_to_the_version_range(self):
+        fix = "b" * 40
+        _, action, _, _ = self.scan_action(
+            ["v7.0.1"], [self.record("< 2.7.0", "2.7.0")],
+            releases={"2.7.0": fix}, statuses={fix: "diverged"})
+
+        self.assertEqual(action["status"], "no-match")
+        self.assertEqual(action["assessment_basis"], "version")
+
+    def test_repository_without_advisories_has_no_findings(self):
+        report, action, _, compared = self.scan_action(["v5"], [])
+
+        self.assertEqual(action["status"], "no-match")
+        self.assertEqual(action["assessment_basis"], "no-advisories")
+        self.assertEqual(compared, [])
+        self.assertEqual(report["actions_with_findings"], 0)
+
+    def test_audit_exits_non_zero_for_an_unassessed_or_affected_action(self):
+        for status, expected in (("no-match", 0), ("matched", 1), ("inconclusive", 1)):
+            with self.subTest(status=status), tempfile.TemporaryDirectory(dir=".") as directory:
+                root = pathlib.Path(directory)
+                inventory_path = root / "inventory.json"
+                inventory_path.write_text("{}", encoding="utf-8")
+                report = {"actions": [{"name": "a/b", "version": None, "status": status,
+                                       "commit": "a" * 40, "ecosystem": "ACTIONS"}], "tools": []}
+                with mock.patch.object(
+                        sys, "argv", ["dependency_ghsa_matches.py", "--inventory",
+                                      str(inventory_path), "--output", str(root / "r.json"),
+                                      "--no-emsdk"]), \
+                        mock.patch.object(ghsa, "scan_inventory", return_value=report):
+                    self.assertEqual(ghsa.main(), expected)
+
+    def test_release_commit_tries_both_tag_spellings_and_reports_a_missing_tag(self):
+        missing = mock.Mock(returncode=1, stdout="", stderr="No commit found for SHA")
+        found = mock.Mock(returncode=0, stdout="c" * 40 + "\n", stderr="")
+        with mock.patch.object(ghsa.subprocess, "run", side_effect=[missing, found]) as run:
+            self.assertEqual(ghsa.release_commit("a/b", "1.2.3"), "c" * 40)
+        self.assertIn("repos/a/b/commits/refs/tags/v1.2.3", run.call_args_list[0].args[0])
+        self.assertIn("repos/a/b/commits/refs/tags/1.2.3", run.call_args_list[1].args[0])
+        with mock.patch.object(ghsa.subprocess, "run", return_value=missing):
+            self.assertIsNone(ghsa.release_commit("a/b", "1.2.3"))
+        failed = mock.Mock(returncode=1, stdout="", stderr="rate limited")
+        with mock.patch.object(ghsa.subprocess, "run", return_value=failed):
+            with self.assertRaises(ghsa.AuditError):
+                ghsa.release_commit("a/b", "1.2.3")
+
+    def test_compare_commits_reports_the_ancestry_status(self):
+        done = mock.Mock(returncode=0, stdout="ahead\n", stderr="")
+        with mock.patch.object(ghsa.subprocess, "run", return_value=done) as run:
+            self.assertEqual(ghsa.compare_commits("a/b", "1" * 40, "2" * 40), "ahead")
+        self.assertIn(f"repos/a/b/compare/{'1' * 40}...{'2' * 40}", run.call_args.args[0])
+        failed = mock.Mock(returncode=1, stdout="", stderr="boom")
+        with mock.patch.object(ghsa.subprocess, "run", return_value=failed):
+            with self.assertRaises(ghsa.AuditError):
+                ghsa.compare_commits("a/b", "1" * 40, "2" * 40)
 
     def test_failed_tag_lookup_removes_stale_report_and_fails(self):
         with tempfile.TemporaryDirectory(dir=".") as directory:
