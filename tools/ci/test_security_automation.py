@@ -292,7 +292,7 @@ class WorkflowTrustBoundaryTest(unittest.TestCase):
         privileged = {
             ("ci.yml", "deploy"), ("pages-deploy.yml", "deploy"),
             ("codeql.yml", "workflows"), ("codeql.yml", "cxx"),
-            ("fuzz-continuous.yml", "report"),
+            ("fuzz-continuous.yml", "report"), ("scorecard.yml", "analysis"),
         }
         token_jobs = {
             ("pages.yml", "external-links"):
