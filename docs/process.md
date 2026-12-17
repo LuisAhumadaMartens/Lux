@@ -119,6 +119,20 @@ alerts, so the report says they could not be read until the repository secret `M
 read access to Dependabot alerts. Run `python3 tools/ci/main_health.py --repository <owner>/<name> --dry-run` to print
 the report without touching the issue.
 
+The daily report workflow ([`daily-report.yml`](../.github/workflows/daily-report.yml)) emails the maintainer a digest
+of the previous 24 hours at 14:17 UTC, which is early morning in Pacific time, and on manual dispatch. Its script,
+[`daily_report.py`](../tools/ci/daily_report.py), uses only the Python standard library and the `gh` command. It
+puts anything needing attention first (a failing `main`, new security alerts, issues opened by automation or agents,
+such as bug, security, `ci-health` and follow-up issues) and then totals, the health of `main`, open alert counts,
+pull requests grouped by milestone, issues, milestone progress with the change over the window, and the open pull
+request queue with anything waiting more than 48 hours. The message has plain-text and HTML parts and is sent
+through the Resend HTTP API from `reports@mail.lux.cat`. The workflow reads the repository token and, optionally,
+`MAIN_HEALTH_TOKEN` for alerts the default token cannot read. The maintainer sets two repository secrets:
+`REPORT_API_KEY`, a send-only Resend key scoped to `mail.lux.cat`, and `REPORT_TO`, one or more recipients separated
+by commas. The recipient and the key never appear in the repository, the logs or the job summary. When either secret
+is missing, the job writes the report to the job summary and succeeds. Run
+`python3 tools/ci/daily_report.py --repository <owner>/<name> --dry-run` to print the report without sending it.
+
 The Web MSE conformance workflow ([`web-conformance.yml`](../.github/workflows/web-conformance.yml)) builds the
 WebAssembly engine on macOS and plays the [MSE conformance streams](architecture/web-port.md#tests) in Chromium,
 Google Chrome, Microsoft Edge, Firefox, and WebKit. The desktop job logs the browser versions and uploads
