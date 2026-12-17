@@ -1,4 +1,5 @@
 import type {
+  LuxAdBreak,
   LuxAudioTrack,
   LuxEventData,
   LuxPlayer,
@@ -54,6 +55,16 @@ const firstAudioKind: 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | undefined = audioT
 const firstBitrate: number | undefined = videoTracks[0]?.bitrateBps;
 void firstAudioKind;
 void firstBitrate;
+const adBreaks: readonly LuxAdBreak[] = player.adBreaks;
+const currentAdBreak: LuxAdBreak | null = player.getCurrentAdBreak();
+const contentTime: number = player.contentTime;
+const adBreakTime: number = player.currentAdBreakTime;
+const stitchedAccepted: boolean = player.setStitchedAdBreaks([{ id: "pre", start: 0, duration: 15 }]);
+void adBreaks[0]?.contentResume;
+void currentAdBreak?.id;
+void contentTime;
+void adBreakTime;
+void stitchedAccepted;
 const audioSelected: boolean = player.selectAudioTrack("audio-en");
 const videoSelected: boolean = player.selectVideoTrack("video-high");
 const selectionCleared: boolean = player.clearVideoTrackSelection();

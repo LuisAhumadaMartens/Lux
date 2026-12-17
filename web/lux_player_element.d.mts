@@ -1,4 +1,4 @@
-import type { LuxPlayer, LuxPlayerEventMap, LuxTimeRange } from "./lux.d.ts";
+import type { LuxAdBreak, LuxPlayer, LuxPlayerEventMap, LuxStitchedAdBreak, LuxTimeRange } from "./lux.d.ts";
 import type { CaptionLayer } from "./caption_layer.d.mts";
 import type { LuxCaptionSource } from "./lux_captions.d.mts";
 import type { LuxUi, LuxUiControlChanges, LuxUiCreateOptions, LuxUiCustomControl, LuxUiEffectDetail } from "./lux_ui.d.mts";
@@ -21,6 +21,11 @@ export interface LuxPlayerLike extends EventTarget {
   readonly liveLatency?: number;
   readonly targetLatency?: number;
   seekToLive?(): boolean;
+  readonly contentTime?: number;
+  readonly adBreaks?: readonly LuxAdBreak[];
+  readonly currentAdBreak?: LuxAdBreak | null;
+  readonly currentAdBreakTime?: number;
+  setStitchedAdBreaks?(breaks: readonly LuxStitchedAdBreak[]): boolean;
   readonly error: { readonly code: number } | null;
   play(): Promise<void>;
   pause(): void;
@@ -92,6 +97,10 @@ export declare class LuxPlayerElement extends HTMLElement {
   readonly isAtLiveEdge: boolean;
   readonly liveLatency: number;
   readonly targetLatency: number;
+  readonly contentTime: number;
+  readonly adBreaks: readonly LuxAdBreak[];
+  readonly currentAdBreak: LuxAdBreak | null;
+  readonly currentAdBreakTime: number;
   volume: number;
   cueMarkers: readonly number[];
   statsExtras: Readonly<Record<string, string | number>>;
@@ -100,6 +109,7 @@ export declare class LuxPlayerElement extends HTMLElement {
   play(): Promise<void>;
   pause(): void;
   seekToLive(): boolean;
+  setStitchedAdBreaks(breaks: readonly LuxStitchedAdBreak[]): boolean;
   attachPlayer(player: LuxPlayerLike | null): void;
   detachPlayer(): void;
   showControls(): void;

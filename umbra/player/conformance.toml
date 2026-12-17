@@ -911,8 +911,10 @@ tests = [
   "PlayerTest.StitchedAdBreaksMapContentTimeAndTheCurrentBreak",
   "PlayerTest.ContentTimeEqualsCurrentTimeWithoutAdBreaks",
   "PlayerTest.StitchedLiveContentTimeIsTheCurrentTime",
+  "CApiTextCueTest.StitchedAdBreaksReportContentTimeAndTheCurrentBreak",
+  "CApiTextCueTest.AdBreakEntryPointsRejectInvalidArgumentsAndThreads",
 ]
-note = "Content time beside currentTime (ADR-0048). For stitched breaks it is the stream time minus the ad time before it; for a live stitched stream it is the stream time, as in IMA. Without breaks it equals currentTime. No binding yet."
+note = "Content time beside currentTime (ADR-0048). For stitched breaks it is the stream time minus the ad time before it; for a live stitched stream it is the stream time, as in IMA. Without breaks it equals currentTime. The C ABI, JavaScript and Swift bindings expose it."
 
 [[row]]
 name = "setStitchedAdBreaks"
@@ -926,8 +928,10 @@ tests = [
   "PlayerTest.StitchedAdBreaksMapContentTimeAndTheCurrentBreak",
   "PlayerTest.InvalidStitchedAdBreaksAreRejectedAndKeepTheOldOnes",
   "PlayerTest.LoadingANewSourceClearsStitchedAdBreaks",
+  "CApiTextCueTest.StitchedAdBreaksReportContentTimeAndTheCurrentBreak",
+  "CApiTextCueTest.AdBreakEntryPointsRejectInvalidArgumentsAndThreads",
 ]
-note = "Sets the ad breaks stitched into the stream, in stream time, from a DAI provider or the app's cue points (ADR-0048). Rejects overlapping, negative or non-finite breaks and keeps the previous table. Load clears it. No binding yet."
+note = "Sets the ad breaks stitched into the stream, in stream time, from a DAI provider or the app's cue points (ADR-0048). Rejects overlapping, negative or non-finite breaks and keeps the previous table. Load clears it. The C ABI, JavaScript and Swift bindings expose it."
 
 [[row]]
 name = "adBreaks"
@@ -939,8 +943,10 @@ stability = "experimental"
 tests = [
   "PlayerTest.StitchedAdBreaksMapContentTimeAndTheCurrentBreak",
   "PlayerTest.ContentTimeEqualsCurrentTimeWithoutAdBreaks",
+  "CApiTextCueTest.StitchedAdBreaksReportContentTimeAndTheCurrentBreak",
+  "CApiTextCueTest.AdBreakEntryPointsRejectInvalidArgumentsAndThreads",
 ]
-note = "Lists the ad breaks on the presentation timeline with their content start and resume (ADR-0048). No binding yet."
+note = "Lists the ad breaks on the presentation timeline with their content start and resume (ADR-0048). The C ABI, JavaScript and Swift bindings expose it."
 
 [[row]]
 name = "currentAdBreak"
@@ -954,8 +960,10 @@ tests = [
   "AdModelConformance.SeekingIntoAStitchedBreakUsesPresentationTime",
   "PlayerTest.StitchedAdBreaksMapContentTimeAndTheCurrentBreak",
   "PlayerTest.StitchedLiveContentTimeIsTheCurrentTime",
+  "CApiTextCueTest.StitchedAdBreaksReportContentTimeAndTheCurrentBreak",
+  "CApiTextCueTest.AdBreakEntryPointsRejectInvalidArgumentsAndThreads",
 ]
-note = "The ad break under the playhead (id, start and end, content start and resume), empty outside a break (ADR-0048). No binding yet."
+note = "The ad break under the playhead (id, start and end, content start and resume), empty outside a break (ADR-0048). The C ABI, JavaScript and Swift bindings expose it."
 
 [[row]]
 name = "currentAdBreakTime"
@@ -970,8 +978,10 @@ tests = [
   "PlayerTest.StitchedAdBreaksMapContentTimeAndTheCurrentBreak",
   "PlayerTest.ContentTimeEqualsCurrentTimeWithoutAdBreaks",
   "PlayerTest.StitchedLiveContentTimeIsTheCurrentTime",
+  "CApiTextCueTest.StitchedAdBreaksReportContentTimeAndTheCurrentBreak",
+  "CApiTextCueTest.AdBreakEntryPointsRejectInvalidArgumentsAndThreads",
 ]
-note = "Seconds since the start of the ad break under the playhead, or NaN outside a break (ADR-0048). No binding yet."
+note = "Seconds since the start of the ad break under the playhead, or NaN outside a break (ADR-0048). The C ABI, JavaScript and Swift bindings expose it."
 
 [[row]]
 name = "isAtLiveEdge"
