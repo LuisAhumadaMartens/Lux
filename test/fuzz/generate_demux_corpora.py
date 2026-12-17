@@ -117,6 +117,61 @@ def wrapped_demux(file_bytes, selector):
     return header + file_bytes + bytes((0, 1, 2, 3))
 
 
+PROTECTION_SELECTORS = {
+    b"pssh": 0,
+    b"sinf": 1,
+    b"sgpd": 2,
+    b"sbgp": 3,
+    b"senc": 4,
+    b"saiz": 6,
+    b"saio": 7,
+}
+PIFF_SENC = bytes.fromhex("a2394f525a9b4f14a2446c427c648df4")
+
+
+def box_payloads(content, fourcc):
+    payloads = []
+    start = 0
+    while (index := content.find(fourcc, start)) >= 4:
+        start = index + 4
+        size = struct.unpack(">I", content[index - 4:index])[0]
+        if size < 8 or index - 4 + size > len(content):
+            continue
+        payload = content[index + 4:index - 4 + size]
+        if fourcc in (b"sgpd", b"sbgp") and payload[4:8] != b"seig":
+            continue
+        payloads.append(payload)
+    return payloads
+
+
+def playready_object(header_xml):
+    record = header_xml.encode("utf-16-le")
+    body = struct.pack("<HHH", 1, 1, len(record)) + record
+    return struct.pack("<I", len(body) + 4) + body
+
+
+def protection_seeds():
+    seeds = {}
+    for fixture in ("cenc_video.mp4", "cbcs_video.mp4", "cbcs_audio.m4a", "key_rotation_video.mp4"):
+        content = (FIXTURES / fixture).read_bytes()
+        stem = fixture.split(".")[0]
+        for fourcc, selector in PROTECTION_SELECTORS.items():
+            for index, payload in enumerate(box_payloads(content, fourcc)[:2]):
+                name = f"{stem}_{fourcc.decode()}_{index}"
+                iv_choice = 0 if stem.startswith("cbcs") else 1
+                seeds[name] = bytes((selector, iv_choice)) + payload
+        for index, payload in enumerate(box_payloads(content, b"pssh")[:1]):
+            box = struct.pack(">I", len(payload) + 8) + b"pssh" + payload
+            seeds[f"{stem}_pssh_box_{index}"] = bytes((9, 0)) + box
+    piff = bytes.fromhex("00000002") + struct.pack(">I", 1) + bytes(8) + struct.pack(">H", 1) + struct.pack(">HI", 16, 64)
+    seeds["piff_senc_subsamples"] = bytes((5, 1)) + PIFF_SENC + piff
+    seeds["playready_object"] = bytes((9, 0)) + playready_object(
+        '<WRMHEADER xmlns="http://schemas.microsoft.com/DRM/2007/03/PlayReadyHeader" version="4.0.0.0">'
+        "<DATA><KID>AAECAwQFBgcICQoLDA0ODw==</KID></DATA></WRMHEADER>")
+    seeds["aux_info_iv8_subsamples"] = bytes((8, 8)) + bytes(range(8)) + struct.pack(">HHI", 1, 16, 32)
+    return seeds
+
+
 def write(path, data):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(data)
@@ -175,6 +230,9 @@ def main():
     write(output / "ebml_fuzzer" / "corpus" / "ebml_header", ebml_header)
     write(output / "ebml_fuzzer" / "corpus" / "info_tracks_cues", info + tracks + cues)
     write(output / "ebml_fuzzer" / "corpus" / "block_group", block_group)
+
+    for name, content in protection_seeds().items():
+        write(output / "mp4_protection_fuzzer" / "corpus" / name, content)
 
 
 if __name__ == "__main__":
