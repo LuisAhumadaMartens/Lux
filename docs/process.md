@@ -83,10 +83,11 @@ three design token checks, documentation prose and the site build. Apply `full-c
 inventories and the remote conformance probe, and to enable the builds, clang-tidy, sanitizers, libFuzzer,
 A/V smoke and the C++ API reference for the affected paths.
 
-Opening, reopening, labelling or pushing commits to a pull request starts CI and CodeQL change classification.
-CodeQL analysis runs only on trusted `main` revisions. Editing a pull request description does not restart
-either workflow. Each workflow cancels superseded runs for the same pull request. Pushes to `main` always
-select the full suite. Each workflow lets its active `main` run finish and keeps only the newest push pending.
+Opening, reopening, labelling or pushing commits to a pull request starts CI and change classification.
+Opening, reopening or pushing commits to a pull request starts CodeQL, which analyses every language on every
+pull request and ignores labels. Editing a pull request description does not restart either workflow. Each workflow cancels superseded runs for the same pull request. Pushes to `main` always
+select the full suite. Each workflow except CodeQL lets its active `main` run finish and keeps only the newest push pending. CodeQL
+gives every push to `main` its own group and never cancels it, so every merge commit receives a completed analysis.
 Weekly and manual runs select the full suite and have separate groups for each run. The CI schedule runs on
 Thursdays at 02:13 UTC. A scheduled CI, CodeQL or Apple packages run cancels itself when a push run for the same
 commit is queued or running. CodeQL is the exception to the newest-only queue on `main`: each merge commit has its
@@ -118,6 +119,20 @@ alert is open. The workflow uses GitHub's own API and no AI. The default workflo
 alerts, so the report says they could not be read until the repository secret `MAIN_HEALTH_TOKEN` holds a token with
 read access to Dependabot alerts. Run `python3 tools/ci/main_health.py --repository <owner>/<name> --dry-run` to print
 the report without touching the issue.
+
+The daily report workflow ([`daily-report.yml`](../.github/workflows/daily-report.yml)) emails the maintainer a digest
+of the previous 24 hours at 14:17 UTC, which is early morning in Pacific time, and on manual dispatch. Its script,
+[`daily_report.py`](../tools/ci/daily_report.py), uses only the Python standard library and the `gh` command. It
+puts anything needing attention first (a failing `main`, new security alerts, issues opened by automation or agents,
+such as bug, security, `ci-health` and follow-up issues) and then totals, the health of `main`, open alert counts,
+pull requests grouped by milestone, issues, milestone progress with the change over the window, and the open pull
+request queue with anything waiting more than 48 hours. The message has plain-text and HTML parts and is sent
+through the Resend HTTP API from `reports@mail.lux.cat`. The workflow reads the repository token and, optionally,
+`MAIN_HEALTH_TOKEN` for alerts the default token cannot read. The maintainer sets two repository secrets:
+`REPORT_API_KEY`, a send-only Resend key scoped to `mail.lux.cat`, and `REPORT_TO`, one or more recipients separated
+by commas. The recipient and the key never appear in the repository, the logs or the job summary. When either secret
+is missing, the job writes the report to the job summary and succeeds. Run
+`python3 tools/ci/daily_report.py --repository <owner>/<name> --dry-run` to print the report without sending it.
 
 The Web MSE conformance workflow ([`web-conformance.yml`](../.github/workflows/web-conformance.yml)) builds the
 WebAssembly engine on macOS and plays the [MSE conformance streams](architecture/web-port.md#tests) in Chromium,
@@ -282,14 +297,22 @@ actionlint
 ### Code scanning
 
 [`.github/workflows/codeql.yml`](../.github/workflows/codeql.yml) runs CodeQL's advanced setup with the
-`security-extended` query suite on every push to `main`, weekly on Monday at 03:41 UTC
-and on demand from `main`. Pull requests do not run the privileged analysis jobs. Results appear under the repository's code scanning alerts. Default token
-permissions are `contents: read`; only the two analysis jobs add `security-events: write` to upload results.
+`security-extended` query suite on every pull request from a branch of this repository, on every push to
+`main`, weekly on Monday at 03:41 UTC and on demand from `main`. Pull requests from forks run no analysis, because
+their token cannot upload results. Results appear under the repository's code scanning alerts and, for a pull
+request, in its CodeQL check. Default token permissions are `contents: read`; only the analysis jobs add
+`security-events: write` to upload results.
 
-| Job | What it analyses |
-|-----|------------------|
-| **Analyze workflows** | The `actions` language: every workflow under `.github/workflows`, without a build. |
-| **Analyze C++** | The `c-cpp` language, built manually on `ubuntu-26.04` with GCC 15. |
+| Job | What it analyses | When |
+|-----|------------------|------|
+| **Analyze workflows**, **Analyze JavaScript and TypeScript**, **Analyze Python** | The `actions`, `javascript-typescript` and `python` languages, each without a build. | Pull requests, `main`, weekly and manual runs |
+| **Analyze C++ without a build** | The `c-cpp` language with `build-mode: none`, so a pull request needs no vcpkg install or compile. | Pull requests |
+| **Analyze C++** | The `c-cpp` language, built manually on `ubuntu-26.04` with GCC 15. | `main`, weekly and manual runs |
+
+Both C++ jobs upload under the category `/language:c-cpp`, so a pull request is compared with the build-traced
+analysis of `main`. The build-free extraction resolves fewer types than the traced build, so a pull request can
+show an alert that the next `main` run does not confirm. Treat such an alert as a lead, and check it against
+the `main` result once the pull request merges.
 
 The C++ job configures the `debug` preset with `LUX_BUILD_UI=ON` before CodeQL starts tracing, so vcpkg
 dependencies are installed (or built) untraced. It also sets `CMAKE_CXX_SCAN_FOR_MODULES=OFF`: CMake's C++20
@@ -305,7 +328,7 @@ either.
 
 The job restores, but never saves, the **Linux x64 GCC 15** leg's vcpkg binary cache, computing the same key from
 the same triplet, baseline and manifest. A cold cache only makes the job slower. Pushes to `main`, scheduled runs and
-manual runs from `main` analyse C++.
+manual runs from `main` run it.
 
 #### Cache and checkout hardening
 

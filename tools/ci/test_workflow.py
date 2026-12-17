@@ -885,7 +885,10 @@ class WorkflowQueuePolicyTest(unittest.TestCase):
                 self.assertEqual(workflow["on"]["push"]["branches"], ["main"])
                 self.assertNotIn("pull_request_target", workflow["on"])
                 if "pull_request" in workflow["on"]:
-                    self.assertIn("labeled", workflow["on"]["pull_request"]["types"])
+                    if name in self.per_commit_workflows:
+                        self.assertNotIn("labeled", workflow["on"]["pull_request"]["types"])
+                    else:
+                        self.assertIn("labeled", workflow["on"]["pull_request"]["types"])
                     self.assertNotIn("branches", workflow["on"]["pull_request"])
 
     def test_a_label_other_than_full_ci_cancels_nothing_and_adds_no_heavy_run(self):
