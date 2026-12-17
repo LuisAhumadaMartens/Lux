@@ -1156,6 +1156,51 @@ Returns `LUX_STATUS_INVALID_ARGUMENT` for a null output, a null array with a non
 identifier sizes that do not add up to `ids_size` or a null buffer with a non-zero size. Returns
 `LUX_STATUS_INVALID_HANDLE` for an unknown or released handle and `LUX_STATUS_WRONG_THREAD` off the owner thread.
 
+\fn lux_status lux_player_set_server_guided_ad_breaks(lux_handle player, const lux_interstitial_ad_break* breaks, size_t count, const char* ids, size_t ids_size, uint8_t* accepted)
+Replaces the server-guided breaks that the current stream plays in place.
+
+The records and identifiers follow the layout of lux_player_set_stitched_ad_breaks(). While breaks are set, the
+current time, duration, seekable range and event state report content time, and a seek takes content time
+([ADR-0048](../../../adr/0048-map-ad-timelines-explicitly-and-split-current-time-by-ad-model.md)). `accepted`
+receives 1 when the player took the list and 0 when it rejected it, for example for a negative or non-finite time or a
+break inside content an earlier one replaces, and then the previous breaks stay. A zero count clears the breaks.
+Setting breaks of one ad model replaces those of the others, and loading a new source clears them.
+
+Returns `LUX_STATUS_INVALID_ARGUMENT` for a null output, a null array with a non-zero count, an undersized record, a
+`has_resume_offset` other than 0 or 1, identifier sizes that do not add up to `ids_size` or a null buffer with a
+non-zero size. Returns `LUX_STATUS_INVALID_HANDLE` for an unknown or released handle and `LUX_STATUS_WRONG_THREAD` off
+the owner thread.
+
+\fn lux_status lux_player_set_client_side_ad_breaks(lux_handle player, const lux_client_side_ad_break* breaks, size_t count, const char* ids, size_t ids_size, uint8_t* accepted)
+Replaces the client-side breaks of the current source, such as the breaks of a VMAP schedule.
+
+The records and identifiers follow the layout of lux_player_set_stitched_ad_breaks(). The breaks appear in
+lux_player_ad_break_at() for seek bar markers, and the current time, duration and seeks are unchanged, because
+client-side ads play outside the content. `accepted` receives 1 when the player took the list and 0 when it rejected
+it, for a negative or NaN time or a repeated identifier, and then the previous breaks stay. A zero count clears the
+breaks. Setting breaks ends the reported break, replaces the breaks of the other ad models, and loading a new source
+clears them.
+
+Returns `LUX_STATUS_INVALID_ARGUMENT` for a null output, a null array with a non-zero count, an undersized record,
+identifier sizes that do not add up to `ids_size` or a null buffer with a non-zero size. Returns
+`LUX_STATUS_INVALID_HANDLE` for an unknown or released handle and `LUX_STATUS_WRONG_THREAD` off the owner thread.
+
+\fn lux_status lux_player_report_client_side_ad_break(lux_handle player, const char* id, size_t id_size, double time, uint8_t* accepted)
+Reports the client-side break that the ad integration plays and the seconds since its start.
+
+Until lux_player_end_client_side_ad_break(), lux_player_get_current_ad_break() returns that break and
+lux_player_get_current_ad_break_time() returns `time`. `accepted` receives 1 when the player took the report and 0
+when no client-side break has the identifier or `time` is negative or not finite.
+
+Returns `LUX_STATUS_INVALID_ARGUMENT` for a null output or a null identifier with a non-zero size. Returns
+`LUX_STATUS_INVALID_HANDLE` for an unknown or released handle and `LUX_STATUS_WRONG_THREAD` off the owner thread.
+
+\fn lux_status lux_player_end_client_side_ad_break(lux_handle player)
+Reports that the client-side break has finished, so lux_player_get_current_ad_break() reports no break again.
+
+Returns `LUX_STATUS_INVALID_HANDLE` for an unknown or released handle and `LUX_STATUS_WRONG_THREAD` off the owner
+thread.
+
 \fn lux_status lux_player_ad_break_count(lux_handle player, size_t* count)
 Returns the number of ad breaks on the timeline through a non-null output pointer.
 
@@ -1682,6 +1727,47 @@ The break's start in seconds on the stream timeline.
 
 \var lux_stitched_ad_break::duration
 The break's duration in seconds.
+
+\struct lux_interstitial_ad_break
+Caller-owned description of one server-guided break, such as an HLS interstitial that plays in place. Its identifier
+is stored in a separate byte buffer.
+
+\typedef lux_interstitial_ad_break
+The server-guided ad break record structure.
+
+\var lux_interstitial_ad_break::struct_size
+The caller-supplied structure size in bytes, at least `sizeof(lux_interstitial_ad_break)`.
+
+\var lux_interstitial_ad_break::id_size
+The identifier's size in bytes.
+
+\var lux_interstitial_ad_break::content_start
+The content time in seconds at which the break starts.
+
+\var lux_interstitial_ad_break::duration
+The length in seconds of the ad media the stream plays for the break.
+
+\var lux_interstitial_ad_break::resume_offset
+How far content moves on while the break plays, in seconds. Read only when `has_resume_offset` is 1.
+
+\var lux_interstitial_ad_break::has_resume_offset
+1 when `resume_offset` is set, 0 when the break replaces its own duration of content. Any other value is invalid.
+
+\struct lux_client_side_ad_break
+Caller-owned description of one client-side break, which the ad integration plays outside the content. Its identifier
+is stored in a separate byte buffer.
+
+\typedef lux_client_side_ad_break
+The client-side ad break record structure.
+
+\var lux_client_side_ad_break::struct_size
+The caller-supplied structure size in bytes, at least `sizeof(lux_client_side_ad_break)`.
+
+\var lux_client_side_ad_break::id_size
+The identifier's size in bytes.
+
+\var lux_client_side_ad_break::content_start
+The content time in seconds at which the break plays. 0 is a pre-roll and infinity is a post-roll.
 
 \struct lux_ad_break
 Caller-owned description of one ad break on the player's timeline.

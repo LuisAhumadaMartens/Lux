@@ -129,6 +129,10 @@ function createModule() {
     currentAdBreakIndex: -1,
     stitchedCalls: [],
     acceptStitched: true,
+    serverGuidedCalls: [],
+    clientSideCalls: [],
+    clientSideReports: [],
+    clientSideEnds: 0,
     _lux_player_get_content_time(handle, seconds) {
       if (!this.handles.has(handle)) return 2;
       const current = this.adBreaks[this.currentAdBreakIndex];
@@ -185,6 +189,51 @@ function createModule() {
       if (offset !== idsSize) return 1;
       this.stitchedCalls.push(call);
       this.HEAPU8[accepted] = this.acceptStitched ? 1 : 0;
+      return 0;
+    },
+    readAdBreakRecords(breaks, count, ids, idsSize, recordSize, read) {
+      if ((breaks === 0 && count !== 0) || (ids === 0 && idsSize !== 0)) return null;
+      const call = [];
+      let offset = 0;
+      for (let index = 0; index < count; index += 1) {
+        const view = new DataView(this.HEAPU8.buffer, breaks + index * recordSize, recordSize);
+        if (view.getUint32(0, true) !== recordSize) return null;
+        const size = view.getUint32(4, true);
+        call.push({ id: this.UTF8ToString(ids + offset, size), ...read(view) });
+        offset += size;
+      }
+      return offset === idsSize ? call : null;
+    },
+    _lux_player_set_server_guided_ad_breaks(handle, breaks, count, ids, idsSize, accepted) {
+      if (!this.handles.has(handle)) return 2;
+      const call = this.readAdBreakRecords(breaks, count, ids, idsSize, 40, (view) => {
+        const entry = { contentStart: view.getFloat64(8, true), duration: view.getFloat64(16, true) };
+        if (view.getUint8(32) === 1) entry.resumeOffset = view.getFloat64(24, true);
+        return entry;
+      });
+      if (call === null) return 1;
+      this.serverGuidedCalls.push(call);
+      this.HEAPU8[accepted] = this.acceptStitched ? 1 : 0;
+      return 0;
+    },
+    _lux_player_set_client_side_ad_breaks(handle, breaks, count, ids, idsSize, accepted) {
+      if (!this.handles.has(handle)) return 2;
+      const call = this.readAdBreakRecords(breaks, count, ids, idsSize, 16, (view) => ({ contentStart: view.getFloat64(8, true) }));
+      if (call === null) return 1;
+      this.clientSideCalls.push(call);
+      this.HEAPU8[accepted] = this.acceptStitched ? 1 : 0;
+      return 0;
+    },
+    _lux_player_report_client_side_ad_break(handle, id, idSize, time, accepted) {
+      if (!this.handles.has(handle)) return 2;
+      if (id === 0 && idSize !== 0) return 1;
+      this.clientSideReports.push([this.UTF8ToString(id, idSize), time]);
+      this.HEAPU8[accepted] = this.acceptStitched ? 1 : 0;
+      return 0;
+    },
+    _lux_player_end_client_side_ad_break(handle) {
+      if (!this.handles.has(handle)) return 2;
+      this.clientSideEnds += 1;
       return 0;
     },
     _lux_player_get_preload(handle, output) { this.HEAPU32[output >>> 2] = 2; return 0; },
@@ -873,6 +922,9 @@ test("binding calls release scratch allocations after allocation failures", () =
     ["adBreaks", (player) => player.adBreaks, 1],
     ["currentAdBreak", (player) => player.currentAdBreak, 3],
     ["setStitchedAdBreaks", (player) => player.setStitchedAdBreaks([{ id: "pre", start: 0, duration: 5 }]), 3],
+    ["setServerGuidedAdBreaks", (player) => player.setServerGuidedAdBreaks([{ id: "pre", contentStart: 0, duration: 5 }]), 3],
+    ["setClientSideAdBreaks", (player) => player.setClientSideAdBreaks([{ id: "pre", contentStart: 0 }]), 3],
+    ["reportClientSideAdBreak", (player) => player.reportClientSideAdBreak("pre", 1), 2],
     ["drainEvents", (player) => player.drainEvents(), 2]
   ];
   for (const [name, invoke, count] of cases) {
@@ -1499,6 +1551,56 @@ test("stitched ad breaks are packed into records with one identifier buffer", ()
   assert.equal(module.allocations.size, 0);
   player.dispose();
   assert.throws(() => player.setStitchedAdBreaks([]), (error) => error.status === 2);
+});
+
+test("server-guided ad breaks carry an optional resume offset", () => {
+  const module = createModule();
+  const player = LuxPlayer.create(module);
+  const breaks = [
+    { id: "replace", contentStart: 30, duration: 15 },
+    { id: "insert-ñ", contentStart: 60, duration: 20, resumeOffset: 0 }
+  ];
+  assert.equal(player.setServerGuidedAdBreaks(breaks), true);
+  assert.equal(player.setServerGuidedAdBreaks([]), true);
+  module.acceptStitched = false;
+  assert.equal(player.setServerGuidedAdBreaks(breaks.slice(1)), false);
+  assert.deepEqual(module.serverGuidedCalls, [breaks, [], breaks.slice(1)]);
+  assert.throws(() => player.setServerGuidedAdBreaks("pre"), TypeError);
+  assert.throws(() => player.setServerGuidedAdBreaks(new Array(1)), TypeError);
+  assert.throws(() => player.setServerGuidedAdBreaks([{ id: "a", start: 0, duration: 1 }]), TypeError);
+  assert.throws(() => player.setServerGuidedAdBreaks([{ id: "a", contentStart: 0, duration: 1, resumeOffset: "0" }]), TypeError);
+  assert.equal(module.serverGuidedCalls.length, 3);
+  assert.equal(module.allocations.size, 0);
+  player.dispose();
+  assert.throws(() => player.setServerGuidedAdBreaks([]), (error) => error.status === 2);
+});
+
+test("client-side ad breaks and the reported break reach the native player", () => {
+  const module = createModule();
+  const player = LuxPlayer.create(module);
+  const breaks = [
+    { id: "pre", contentStart: 0 },
+    { id: "post", contentStart: Number.POSITIVE_INFINITY }
+  ];
+  assert.equal(player.setClientSideAdBreaks(breaks), true);
+  assert.equal(player.reportClientSideAdBreak("pre", 2.5), true);
+  assert.equal(player.reportClientSideAdBreak("", 0), true);
+  player.endClientSideAdBreak();
+  module.acceptStitched = false;
+  assert.equal(player.setClientSideAdBreaks([]), false);
+  assert.equal(player.reportClientSideAdBreak("post", 1), false);
+  assert.deepEqual(module.clientSideCalls, [breaks, []]);
+  assert.deepEqual(module.clientSideReports, [["pre", 2.5], ["", 0], ["post", 1]]);
+  assert.equal(module.clientSideEnds, 1);
+  assert.throws(() => player.setClientSideAdBreaks([{ id: "a", contentStart: "0" }]), TypeError);
+  assert.throws(() => player.setClientSideAdBreaks(new Array(1)), TypeError);
+  assert.throws(() => player.reportClientSideAdBreak(1, 0), TypeError);
+  assert.throws(() => player.reportClientSideAdBreak("pre", "0"), TypeError);
+  assert.equal(module.allocations.size, 0);
+  player.dispose();
+  assert.throws(() => player.setClientSideAdBreaks([]), (error) => error.status === 2);
+  assert.throws(() => player.reportClientSideAdBreak("pre", 0), (error) => error.status === 2);
+  assert.throws(() => player.endClientSideAdBreak(), (error) => error.status === 2);
 });
 
 test("track list events carry the track identifier from the entry detail", async () => {

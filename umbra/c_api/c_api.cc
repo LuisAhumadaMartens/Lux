@@ -1288,6 +1288,117 @@ lux_status lux_player_set_stitched_ad_breaks(
   return LUX_STATUS_OK;
 }
 
+lux_status lux_player_set_server_guided_ad_breaks(
+    lux_handle player, const lux_interstitial_ad_break* breaks, size_t count,
+    const char* ids, size_t ids_size, uint8_t* accepted) {
+  const auto context = FindPlayer(player);
+  if (context == nullptr) {
+    return LUX_STATUS_INVALID_HANDLE;
+  }
+  if (accepted == nullptr || (breaks == nullptr && count != 0) ||
+      ValidateBytes(ids, ids_size) != 0) {
+    return LUX_STATUS_INVALID_ARGUMENT;
+  }
+  const std::span<const lux_interstitial_ad_break> records(breaks, count);
+  std::vector<umbra::player::InterstitialAdBreak> converted;
+  converted.reserve(count);
+  size_t offset = 0;
+  for (const lux_interstitial_ad_break& record : records) {
+    if (record.struct_size < sizeof(lux_interstitial_ad_break) ||
+        record.id_size > ids_size - offset || record.has_resume_offset > 1) {
+      return LUX_STATUS_INVALID_ARGUMENT;
+    }
+    converted.push_back(umbra::player::InterstitialAdBreak{
+        .id = std::string(
+            std::string_view(ids, ids_size).substr(offset, record.id_size)),
+        .content_start = record.content_start,
+        .duration = record.duration,
+        .resume_offset = record.has_resume_offset != 0
+                             ? std::optional<double>(record.resume_offset)
+                             : std::nullopt});
+    offset += record.id_size;
+  }
+  if (offset != ids_size) {
+    return LUX_STATUS_INVALID_ARGUMENT;
+  }
+  if (const lux_status status = CheckOwner(context); status != 0) {
+    return status;
+  }
+  *accepted = context->player->SetServerGuidedAdBreaks(converted) ? 1 : 0;
+  return LUX_STATUS_OK;
+}
+
+lux_status lux_player_set_client_side_ad_breaks(
+    lux_handle player, const lux_client_side_ad_break* breaks, size_t count,
+    const char* ids, size_t ids_size, uint8_t* accepted) {
+  const auto context = FindPlayer(player);
+  if (context == nullptr) {
+    return LUX_STATUS_INVALID_HANDLE;
+  }
+  if (accepted == nullptr || (breaks == nullptr && count != 0) ||
+      ValidateBytes(ids, ids_size) != 0) {
+    return LUX_STATUS_INVALID_ARGUMENT;
+  }
+  const std::span<const lux_client_side_ad_break> records(breaks, count);
+  std::vector<umbra::player::ClientSideAdBreak> converted;
+  converted.reserve(count);
+  size_t offset = 0;
+  for (const lux_client_side_ad_break& record : records) {
+    if (record.struct_size < sizeof(lux_client_side_ad_break) ||
+        record.id_size > ids_size - offset) {
+      return LUX_STATUS_INVALID_ARGUMENT;
+    }
+    converted.push_back(umbra::player::ClientSideAdBreak{
+        .id = std::string(
+            std::string_view(ids, ids_size).substr(offset, record.id_size)),
+        .content_start = record.content_start});
+    offset += record.id_size;
+  }
+  if (offset != ids_size) {
+    return LUX_STATUS_INVALID_ARGUMENT;
+  }
+  if (const lux_status status = CheckOwner(context); status != 0) {
+    return status;
+  }
+  *accepted = context->player->SetClientSideAdBreaks(converted) ? 1 : 0;
+  return LUX_STATUS_OK;
+}
+
+lux_status lux_player_report_client_side_ad_break(lux_handle player,
+                                                  const char* id,
+                                                  size_t id_size, double time,
+                                                  uint8_t* accepted) {
+  const auto context = FindPlayer(player);
+  if (context == nullptr) {
+    return LUX_STATUS_INVALID_HANDLE;
+  }
+  if (accepted == nullptr || ValidateBytes(id, id_size) != 0) {
+    return LUX_STATUS_INVALID_ARGUMENT;
+  }
+  if (const lux_status status = CheckOwner(context); status != 0) {
+    return status;
+  }
+  *accepted =
+      context->player->ReportClientSideAdBreak(
+          id_size == 0 ? std::string_view() : std::string_view(id, id_size),
+          time)
+          ? 1
+          : 0;
+  return LUX_STATUS_OK;
+}
+
+lux_status lux_player_end_client_side_ad_break(lux_handle player) {
+  const auto context = FindPlayer(player);
+  if (context == nullptr) {
+    return LUX_STATUS_INVALID_HANDLE;
+  }
+  if (const lux_status status = CheckOwner(context); status != 0) {
+    return status;
+  }
+  context->player->EndClientSideAdBreak();
+  return LUX_STATUS_OK;
+}
+
 lux_status lux_player_ad_break_count(lux_handle player, size_t* count) {
   const auto context = FindPlayer(player);
   if (context == nullptr) {

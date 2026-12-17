@@ -388,6 +388,39 @@ Start of the break in seconds on the stream timeline.
 
 Duration of the break in seconds.
 
+## `LuxInterstitialAdBreak`
+
+One server-guided ad break passed to `setServerGuidedAdBreaks`, which plays in place of or between content.
+
+## `LuxInterstitialAdBreak.id`
+
+Identifier of the break.
+
+## `LuxInterstitialAdBreak.contentStart`
+
+Content position in seconds where the break starts.
+
+## `LuxInterstitialAdBreak.duration`
+
+Duration of the ad media in seconds.
+
+## `LuxInterstitialAdBreak.resumeOffset`
+
+Seconds of content that the break replaces. When absent, the break replaces its own duration of content, and 0
+inserts it without replacing any.
+
+## `LuxClientSideAdBreak`
+
+One client-side ad break passed to `setClientSideAdBreaks`, which the ad integration plays outside the content.
+
+## `LuxClientSideAdBreak.id`
+
+Identifier of the break.
+
+## `LuxClientSideAdBreak.contentStart`
+
+Content position in seconds where the break plays, or `Infinity` for a post-roll.
+
 ## `LuxAdBreak`
 
 Snapshot of one ad break on the player's timeline.
@@ -1042,6 +1075,30 @@ Reads the ad break that contains the playhead, or `null` outside a break.
 Replaces the server-stitched ad breaks of the current source. Returns false, and keeps the previous breaks, when the
 player rejects the list, for example for overlapping breaks or non-finite times. An empty list clears the breaks, and
 loading a new source clears them too.
+
+## `LuxPlayer.setServerGuidedAdBreaks`
+
+Replaces the server-guided ad breaks of the current source, given in content time. `currentTime`, `duration`,
+`seekable` and seeks then use content time. Returns false, and keeps the previous breaks, when the player rejects the
+list, for example for overlapping breaks or non-finite times. A non-empty list replaces stitched and client-side
+breaks, an empty list clears the breaks, and loading a new source clears them too.
+
+## `LuxPlayer.setClientSideAdBreaks`
+
+Replaces the client-side ad breaks of the current source, given in content time, so `getAdBreaks` lists them for seek
+bar markers. The content clock is unchanged. Returns false, and keeps the previous breaks, for a negative or NaN time
+or a repeated identifier. A non-empty list replaces stitched and server-guided breaks, an empty list clears the
+breaks, and loading a new source clears them too.
+
+## `LuxPlayer.reportClientSideAdBreak`
+
+Reports the client-side break that the ad integration is playing and the seconds played into it, so
+`getCurrentAdBreak` and `currentAdBreakTime` describe it. Returns false for an unknown identifier or a negative or
+non-finite time.
+
+## `LuxPlayer.endClientSideAdBreak`
+
+Reports that the playing client-side break has finished, so `getCurrentAdBreak` returns `null` again.
 
 ## `LuxPlayer.selectAudioTrack`
 

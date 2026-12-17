@@ -117,6 +117,18 @@ export interface LuxStitchedAdBreak {
   readonly duration: number;
 }
 
+export interface LuxInterstitialAdBreak {
+  readonly id: string;
+  readonly contentStart: number;
+  readonly duration: number;
+  readonly resumeOffset?: number;
+}
+
+export interface LuxClientSideAdBreak {
+  readonly id: string;
+  readonly contentStart: number;
+}
+
 export interface LuxAdBreak {
   readonly id: string;
   readonly start: number;
@@ -220,6 +232,10 @@ export interface LuxModule {
   readonly _lux_player_get_target_latency: (handle: bigint, seconds: number, available: number) => number;
   readonly _lux_player_get_content_time: (handle: bigint, seconds: number) => number;
   readonly _lux_player_set_stitched_ad_breaks: (handle: bigint, breaks: number, count: number, ids: number, idsSize: number, accepted: number) => number;
+  readonly _lux_player_set_server_guided_ad_breaks: (handle: bigint, breaks: number, count: number, ids: number, idsSize: number, accepted: number) => number;
+  readonly _lux_player_set_client_side_ad_breaks: (handle: bigint, breaks: number, count: number, ids: number, idsSize: number, accepted: number) => number;
+  readonly _lux_player_report_client_side_ad_break: (handle: bigint, id: number, idSize: number, time: number, accepted: number) => number;
+  readonly _lux_player_end_client_side_ad_break: (handle: bigint) => number;
   readonly _lux_player_ad_break_count: (handle: bigint, count: number) => number;
   readonly _lux_player_ad_break_at: (handle: bigint, index: number, adBreak: number, id: number, idSize: number) => number;
   readonly _lux_player_get_current_ad_break: (handle: bigint, adBreak: number, id: number, idSize: number, available: number) => number;

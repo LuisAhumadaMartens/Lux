@@ -980,6 +980,25 @@ lux_stitched_ad_break StitchedBreak(size_t id_size, double start,
           .duration = duration};
 }
 
+lux_interstitial_ad_break InterstitialBreak(size_t id_size,
+                                            double content_start,
+                                            double duration,
+                                            std::optional<double> resume) {
+  return {
+      .struct_size = sizeof(lux_interstitial_ad_break),
+      .id_size = static_cast<uint32_t>(id_size),
+      .content_start = content_start,
+      .duration = duration,
+      .resume_offset = resume.value_or(0.0),
+      .has_resume_offset = static_cast<uint8_t>(resume.has_value() ? 1 : 0)};
+}
+
+lux_client_side_ad_break ClientSideBreak(size_t id_size, double content_start) {
+  return {.struct_size = sizeof(lux_client_side_ad_break),
+          .id_size = static_cast<uint32_t>(id_size),
+          .content_start = content_start};
+}
+
 struct ReadAdBreak {
   lux_ad_break record{};
   std::string id;
@@ -1143,6 +1162,198 @@ TEST_F(CApiTextCueTest, AdBreakEntryPointsRejectInvalidArgumentsAndThreads) {
   EXPECT_EQ(count, 9U);
   EXPECT_EQ(accepted, 9);
   EXPECT_EQ(available, 9);
+}
+
+TEST_F(CApiTextCueTest, ServerGuidedAdBreaksReportContentTime) {
+  source_->description.streams = {VideoStreamConfig()};
+  source_->description.duration = penumbra::MediaTime::FromSeconds(60);
+  const std::string url = "https://example.test/interstitials.m3u8";
+  ASSERT_EQ(lux_player_set_source(handle_, url.data(), url.size()),
+            LUX_STATUS_OK);
+  source_->CompleteOpen();
+  DrainEventTypes(handle_);
+
+  const std::string ids = "premid";
+  const std::array<lux_interstitial_ad_break, 2> breaks{
+      InterstitialBreak(3, 0.0, 10.0, 0.0),
+      InterstitialBreak(3, 20.0, 15.0, std::nullopt)};
+  uint8_t accepted = 7;
+  ASSERT_EQ(lux_player_set_server_guided_ad_breaks(handle_, breaks.data(),
+                                                   breaks.size(), ids.data(),
+                                                   ids.size(), &accepted),
+            LUX_STATUS_OK);
+  EXPECT_EQ(accepted, 1);
+
+  double seconds = 0.0;
+  ASSERT_EQ(lux_player_get_duration(handle_, &seconds), LUX_STATUS_OK);
+  EXPECT_DOUBLE_EQ(seconds, 50.0);
+  size_t count = 0;
+  ASSERT_EQ(lux_player_ad_break_count(handle_, &count), LUX_STATUS_OK);
+  ASSERT_EQ(count, 2U);
+  const ReadAdBreak mid = ReadBreakAt(handle_, 1);
+  EXPECT_EQ(mid.id, "mid");
+  EXPECT_DOUBLE_EQ(mid.record.start, 30.0);
+  EXPECT_DOUBLE_EQ(mid.record.end, 45.0);
+  EXPECT_DOUBLE_EQ(mid.record.content_start, 20.0);
+  EXPECT_DOUBLE_EQ(mid.record.content_resume, 35.0);
+
+  ASSERT_EQ(lux_player_set_current_time(handle_, 40.0), LUX_STATUS_OK);
+  ASSERT_EQ(lux_player_get_current_time(handle_, &seconds), LUX_STATUS_OK);
+  EXPECT_DOUBLE_EQ(seconds, 40.0);
+  ASSERT_EQ(lux_player_get_content_time(handle_, &seconds), LUX_STATUS_OK);
+  EXPECT_DOUBLE_EQ(seconds, 40.0);
+
+  const std::array<lux_interstitial_ad_break, 1> backwards{
+      InterstitialBreak(1, 5.0, 5.0, -1.0)};
+  accepted = 7;
+  ASSERT_EQ(lux_player_set_server_guided_ad_breaks(
+                handle_, backwards.data(), backwards.size(), "a", 1, &accepted),
+            LUX_STATUS_OK);
+  EXPECT_EQ(accepted, 0);
+  ASSERT_EQ(lux_player_ad_break_count(handle_, &count), LUX_STATUS_OK);
+  EXPECT_EQ(count, 2U);
+
+  ASSERT_EQ(lux_player_set_server_guided_ad_breaks(handle_, nullptr, 0, nullptr,
+                                                   0, &accepted),
+            LUX_STATUS_OK);
+  EXPECT_EQ(accepted, 1);
+  ASSERT_EQ(lux_player_get_duration(handle_, &seconds), LUX_STATUS_OK);
+  EXPECT_DOUBLE_EQ(seconds, 60.0);
+}
+
+TEST_F(CApiTextCueTest, ClientSideAdBreaksReportTheBreakThatPlays) {
+  source_->description.streams = {VideoStreamConfig()};
+  source_->description.duration = penumbra::MediaTime::FromSeconds(60);
+  const std::string url = "https://example.test/content.m3u8";
+  ASSERT_EQ(lux_player_set_source(handle_, url.data(), url.size()),
+            LUX_STATUS_OK);
+  source_->CompleteOpen();
+  DrainEventTypes(handle_);
+
+  const std::string ids = "postpre";
+  const std::array<lux_client_side_ad_break, 2> breaks{
+      ClientSideBreak(4, std::numeric_limits<double>::infinity()),
+      ClientSideBreak(3, 0.0)};
+  uint8_t accepted = 7;
+  ASSERT_EQ(lux_player_set_client_side_ad_breaks(handle_, breaks.data(),
+                                                 breaks.size(), ids.data(),
+                                                 ids.size(), &accepted),
+            LUX_STATUS_OK);
+  EXPECT_EQ(accepted, 1);
+  size_t count = 0;
+  ASSERT_EQ(lux_player_ad_break_count(handle_, &count), LUX_STATUS_OK);
+  ASSERT_EQ(count, 2U);
+  EXPECT_EQ(ReadBreakAt(handle_, 0).id, "pre");
+  const ReadAdBreak post = ReadBreakAt(handle_, 1);
+  EXPECT_EQ(post.id, "post");
+  EXPECT_TRUE(std::isinf(post.record.content_start));
+  double seconds = 0.0;
+  ASSERT_EQ(lux_player_get_duration(handle_, &seconds), LUX_STATUS_OK);
+  EXPECT_DOUBLE_EQ(seconds, 60.0);
+
+  ASSERT_EQ(
+      lux_player_report_client_side_ad_break(handle_, "pre", 3, 2.5, &accepted),
+      LUX_STATUS_OK);
+  EXPECT_EQ(accepted, 1);
+  ASSERT_EQ(lux_player_get_current_ad_break_time(handle_, &seconds),
+            LUX_STATUS_OK);
+  EXPECT_DOUBLE_EQ(seconds, 2.5);
+  lux_ad_break current{};
+  current.struct_size = sizeof(lux_ad_break);
+  std::string id(8, '\0');
+  size_t id_size = id.size();
+  uint8_t available = 7;
+  ASSERT_EQ(lux_player_get_current_ad_break(handle_, &current, id.data(),
+                                            &id_size, &available),
+            LUX_STATUS_OK);
+  EXPECT_EQ(available, 1);
+  EXPECT_EQ(id.substr(0, id_size), "pre");
+
+  ASSERT_EQ(
+      lux_player_report_client_side_ad_break(handle_, "mid", 3, 1.0, &accepted),
+      LUX_STATUS_OK);
+  EXPECT_EQ(accepted, 0);
+  ASSERT_EQ(lux_player_end_client_side_ad_break(handle_), LUX_STATUS_OK);
+  id_size = id.size();
+  ASSERT_EQ(lux_player_get_current_ad_break(handle_, &current, id.data(),
+                                            &id_size, &available),
+            LUX_STATUS_OK);
+  EXPECT_EQ(available, 0);
+
+  const std::array<lux_client_side_ad_break, 2> repeated{
+      ClientSideBreak(1, 5.0), ClientSideBreak(1, 10.0)};
+  ASSERT_EQ(lux_player_set_client_side_ad_breaks(
+                handle_, repeated.data(), repeated.size(), "aa", 2, &accepted),
+            LUX_STATUS_OK);
+  EXPECT_EQ(accepted, 0);
+  ASSERT_EQ(lux_player_ad_break_count(handle_, &count), LUX_STATUS_OK);
+  EXPECT_EQ(count, 2U);
+}
+
+TEST_F(CApiTextCueTest, AdModelEntryPointsRejectInvalidArgumentsAndThreads) {
+  uint8_t accepted = 9;
+  const lux_interstitial_ad_break guided =
+      InterstitialBreak(2, 0.0, 5.0, std::nullopt);
+  const lux_client_side_ad_break client = ClientSideBreak(2, 0.0);
+  EXPECT_EQ(
+      lux_player_set_server_guided_ad_breaks(0, &guided, 1, "ab", 2, &accepted),
+      LUX_STATUS_INVALID_HANDLE);
+  EXPECT_EQ(
+      lux_player_set_client_side_ad_breaks(0, &client, 1, "ab", 2, &accepted),
+      LUX_STATUS_INVALID_HANDLE);
+  EXPECT_EQ(lux_player_report_client_side_ad_break(0, "ab", 2, 0.0, &accepted),
+            LUX_STATUS_INVALID_HANDLE);
+  EXPECT_EQ(lux_player_end_client_side_ad_break(0), LUX_STATUS_INVALID_HANDLE);
+  EXPECT_EQ(lux_player_set_server_guided_ad_breaks(handle_, &guided, 1, "ab", 2,
+                                                   nullptr),
+            LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(lux_player_set_server_guided_ad_breaks(handle_, nullptr, 1, "ab", 2,
+                                                   &accepted),
+            LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(lux_player_set_server_guided_ad_breaks(handle_, &guided, 1, "abc",
+                                                   3, &accepted),
+            LUX_STATUS_INVALID_ARGUMENT);
+  lux_interstitial_ad_break flagged = guided;
+  flagged.has_resume_offset = 2;
+  EXPECT_EQ(lux_player_set_server_guided_ad_breaks(handle_, &flagged, 1, "ab",
+                                                   2, &accepted),
+            LUX_STATUS_INVALID_ARGUMENT);
+  lux_interstitial_ad_break small_guided = guided;
+  small_guided.struct_size = 4;
+  EXPECT_EQ(lux_player_set_server_guided_ad_breaks(handle_, &small_guided, 1,
+                                                   "ab", 2, &accepted),
+            LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(lux_player_set_client_side_ad_breaks(handle_, &client, 1, "ab", 2,
+                                                 nullptr),
+            LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(lux_player_set_client_side_ad_breaks(handle_, &client, 1, "a", 1,
+                                                 &accepted),
+            LUX_STATUS_INVALID_ARGUMENT);
+  lux_client_side_ad_break small_client = client;
+  small_client.struct_size = 4;
+  EXPECT_EQ(lux_player_set_client_side_ad_breaks(handle_, &small_client, 1,
+                                                 "ab", 2, &accepted),
+            LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(lux_player_report_client_side_ad_break(handle_, nullptr, 2, 0.0,
+                                                   &accepted),
+            LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(
+      lux_player_report_client_side_ad_break(handle_, "ab", 2, 0.0, nullptr),
+      LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(accepted, 9);
+  std::vector<lux_status> statuses;
+  std::thread other([&] {
+    statuses.push_back(lux_player_set_server_guided_ad_breaks(
+        handle_, &guided, 1, "ab", 2, &accepted));
+    statuses.push_back(lux_player_set_client_side_ad_breaks(
+        handle_, &client, 1, "ab", 2, &accepted));
+    statuses.push_back(lux_player_report_client_side_ad_break(handle_, "ab", 2,
+                                                              0.0, &accepted));
+    statuses.push_back(lux_player_end_client_side_ad_break(handle_));
+  });
+  other.join();
+  EXPECT_EQ(statuses, std::vector<lux_status>(4, LUX_STATUS_WRONG_THREAD));
+  EXPECT_EQ(accepted, 9);
 }
 
 TEST_F(CApiTextCueTest, DatesReportWallClockMappingInMilliseconds) {
