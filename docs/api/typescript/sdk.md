@@ -372,9 +372,31 @@ Language tag of the track.
 
 Whether the track is the one being played.
 
+## `LuxAdBreakRules`
+
+Skip control and restrictions that a stitched or server-guided ad break can carry, from the stream's
+`X-SKIP-CONTROL-OFFSET`, `X-SKIP-CONTROL-DURATION` and `X-RESTRICT` attributes or from the ad provider.
+
+## `LuxAdBreakRules.skipControlOffset`
+
+Seconds into the break at which the skip control opens. When absent, the break has no skip control.
+
+## `LuxAdBreakRules.skipControlDuration`
+
+How many seconds the skip control stays open. When absent, it stays open until the break ends. It needs
+`skipControlOffset`.
+
+## `LuxAdBreakRules.restrictSkip`
+
+Whether the viewer may not seek forward or play faster than normal speed inside the break.
+
+## `LuxAdBreakRules.restrictJump`
+
+Whether the break plays even when a seek would jump over it.
+
 ## `LuxStitchedAdBreak`
 
-One server-stitched ad break passed to `setStitchedAdBreaks`.
+One server-stitched ad break passed to `setStitchedAdBreaks`, with the optional fields of `LuxAdBreakRules`.
 
 ## `LuxStitchedAdBreak.id`
 
@@ -390,7 +412,8 @@ Duration of the break in seconds.
 
 ## `LuxInterstitialAdBreak`
 
-One server-guided ad break passed to `setServerGuidedAdBreaks`, which plays in place of or between content.
+One server-guided ad break passed to `setServerGuidedAdBreaks`, which plays in place of or between content, with the
+optional fields of `LuxAdBreakRules`.
 
 ## `LuxInterstitialAdBreak.id`
 
@@ -476,6 +499,38 @@ Content position in seconds where the break is inserted.
 ## `LuxAdBreak.contentResume`
 
 Content position in seconds where playback resumes after the break.
+
+## `LuxAdBreak.skipControlOffset`
+
+Seconds into the break at which the skip control opens, or `undefined` when the break has none.
+
+## `LuxAdBreak.skipControlDuration`
+
+How many seconds the skip control stays open, or `undefined` when it stays open until the break ends.
+
+## `LuxAdBreak.restrictSkip`
+
+Whether the break refuses forward seeks and playback rates above 1.
+
+## `LuxAdBreak.restrictJump`
+
+Whether the break plays even when a seek would jump over it.
+
+## `LuxAdRestriction`
+
+One request that a skip-restricted ad break refused, passed to the listener given to `setAdRestrictionListener`.
+
+## `LuxAdRestriction.kind`
+
+`"seek"` for a forward seek, or `"playbackRate"` for a playback rate above 1.
+
+## `LuxAdRestriction.breakId`
+
+Identifier of the break that refused the request.
+
+## `LuxAdRestriction.requested`
+
+The seek target in seconds or the playback rate that was asked for.
 
 ## `LuxVideoTrack`
 
@@ -957,7 +1012,8 @@ Reads the playback position in seconds.
 
 ## `LuxPlayer.setCurrentTime`
 
-Seeks to the specified playback position in seconds.
+Seeks to the specified playback position in seconds. A seek that the player refuses, such as a forward seek inside a
+break with `restrictSkip`, throws a `LuxBindingError` with status 1.
 
 ## `LuxPlayer.isSeeking`
 
@@ -1041,7 +1097,8 @@ Reads the current playback speed.
 
 ## `LuxPlayer.setPlaybackRate`
 
-Sets the current playback speed.
+Sets the current playback speed. Inside a break with `restrictSkip` a rate above 1 is refused and throws a
+`LuxBindingError` with status 1.
 
 ## `LuxPlayer.getDefaultPlaybackRate`
 
@@ -1132,6 +1189,21 @@ non-finite time.
 ## `LuxPlayer.endClientSideAdBreak`
 
 Reports that the playing client-side break has finished, so `getCurrentAdBreak` returns `null` again.
+
+## `LuxPlayer.canSkipAdBreak`
+
+Whether the skip control of the current stitched or server-guided break is open.
+
+## `LuxPlayer.skipAdBreak`
+
+Skips the current break when its skip control is open: the break counts as watched and playback moves to its end.
+Returns false when the control is closed.
+
+## `LuxPlayer.setAdRestrictionListener`
+
+Sets the function that receives each seek or playback rate that a break with `restrictSkip` refused, or `null` to
+stop receiving them. The listener runs after the events of the same drain, and an exception it throws is reported and
+does not stop the drain.
 
 ## `LuxPlayer.setTimedMetadataListener`
 

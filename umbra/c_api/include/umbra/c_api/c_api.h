@@ -23,6 +23,8 @@ extern "C" {
 #define LUX_UI_SECTION_COUNT 6U
 #define LUX_TIMED_METADATA_EMSG 0U
 #define LUX_TIMED_METADATA_ID3 1U
+#define LUX_AD_RESTRICTION_SEEK 0U
+#define LUX_AD_RESTRICTION_PLAYBACK_RATE 1U
 
 typedef uint64_t lux_handle;
 typedef uint64_t lux_track_handle;
@@ -81,6 +83,12 @@ typedef struct lux_stitched_ad_break {
   uint32_t id_size;
   double start;
   double duration;
+  double skip_control_offset;
+  double skip_control_duration;
+  uint8_t has_skip_control_offset;
+  uint8_t has_skip_control_duration;
+  uint8_t restrict_skip;
+  uint8_t restrict_jump;
 } lux_stitched_ad_break;
 
 typedef struct lux_interstitial_ad_break {
@@ -90,6 +98,12 @@ typedef struct lux_interstitial_ad_break {
   double duration;
   double resume_offset;
   uint8_t has_resume_offset;
+  double skip_control_offset;
+  double skip_control_duration;
+  uint8_t has_skip_control_offset;
+  uint8_t has_skip_control_duration;
+  uint8_t restrict_skip;
+  uint8_t restrict_jump;
 } lux_interstitial_ad_break;
 
 typedef struct lux_client_side_ad_break {
@@ -105,7 +119,20 @@ typedef struct lux_ad_break {
   double end;
   double content_start;
   double content_resume;
+  double skip_control_offset;
+  double skip_control_duration;
+  uint8_t has_skip_control_offset;
+  uint8_t has_skip_control_duration;
+  uint8_t restrict_skip;
+  uint8_t restrict_jump;
 } lux_ad_break;
+
+typedef struct lux_ad_restriction {
+  uint32_t struct_size;
+  uint32_t kind;
+  uint32_t break_id_size;
+  double requested;
+} lux_ad_restriction;
 
 typedef struct lux_styled_run {
   uint32_t flags;
@@ -309,6 +336,14 @@ lux_status lux_player_get_current_ad_break(lux_handle player,
                                            size_t* id_size, uint8_t* available);
 lux_status lux_player_get_current_ad_break_time(lux_handle player,
                                                 double* seconds);
+lux_status lux_player_can_skip_ad_break(lux_handle player, uint8_t* can_skip);
+lux_status lux_player_skip_ad_break(lux_handle player, uint8_t* skipped);
+lux_status lux_player_set_ad_restrictions_enabled(lux_handle player,
+                                                  uint8_t enabled);
+lux_status lux_player_poll_ad_restriction(lux_handle player,
+                                          lux_ad_restriction* restriction,
+                                          char* break_id, size_t* break_id_size,
+                                          uint8_t* available);
 lux_status lux_player_get_current_time(lux_handle player, double* seconds);
 lux_status lux_player_set_current_time(lux_handle player, double seconds);
 lux_status lux_player_get_seeking(lux_handle player, uint8_t* seeking);

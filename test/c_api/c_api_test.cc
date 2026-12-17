@@ -982,20 +982,31 @@ lux_stitched_ad_break StitchedBreak(size_t id_size, double start,
   return {.struct_size = sizeof(lux_stitched_ad_break),
           .id_size = static_cast<uint32_t>(id_size),
           .start = start,
-          .duration = duration};
+          .duration = duration,
+          .skip_control_offset = 0.0,
+          .skip_control_duration = 0.0,
+          .has_skip_control_offset = 0,
+          .has_skip_control_duration = 0,
+          .restrict_skip = 0,
+          .restrict_jump = 0};
 }
 
 lux_interstitial_ad_break InterstitialBreak(size_t id_size,
                                             double content_start,
                                             double duration,
                                             std::optional<double> resume) {
-  return {
-      .struct_size = sizeof(lux_interstitial_ad_break),
-      .id_size = static_cast<uint32_t>(id_size),
-      .content_start = content_start,
-      .duration = duration,
-      .resume_offset = resume.value_or(0.0),
-      .has_resume_offset = static_cast<uint8_t>(resume.has_value() ? 1 : 0)};
+  return {.struct_size = sizeof(lux_interstitial_ad_break),
+          .id_size = static_cast<uint32_t>(id_size),
+          .content_start = content_start,
+          .duration = duration,
+          .resume_offset = resume.value_or(0.0),
+          .has_resume_offset = static_cast<uint8_t>(resume.has_value() ? 1 : 0),
+          .skip_control_offset = 0.0,
+          .skip_control_duration = 0.0,
+          .has_skip_control_offset = 0,
+          .has_skip_control_duration = 0,
+          .restrict_skip = 0,
+          .restrict_jump = 0};
 }
 
 lux_client_side_ad_break ClientSideBreak(size_t id_size, double content_start) {
@@ -1166,6 +1177,242 @@ TEST_F(CApiTextCueTest, AdBreakEntryPointsRejectInvalidArgumentsAndThreads) {
   EXPECT_EQ(seconds, 5.0);
   EXPECT_EQ(count, 9U);
   EXPECT_EQ(accepted, 9);
+  EXPECT_EQ(available, 9);
+}
+
+struct LegacyStitchedAdBreak {
+  uint32_t struct_size;
+  uint32_t id_size;
+  double start;
+  double duration;
+};
+
+struct LegacyAdBreak {
+  uint32_t struct_size;
+  uint32_t id_size;
+  double start;
+  double end;
+  double content_start;
+  double content_resume;
+};
+
+struct PolledRestriction {
+  lux_ad_restriction record{};
+  std::string id;
+  uint8_t available = 0;
+};
+
+PolledRestriction PollRestriction(lux_handle handle) {
+  PolledRestriction result;
+  result.record.struct_size = sizeof(lux_ad_restriction);
+  std::array<char, 16> id{};
+  size_t id_size = id.size();
+  EXPECT_EQ(lux_player_poll_ad_restriction(handle, &result.record, id.data(),
+                                           &id_size, &result.available),
+            LUX_STATUS_OK);
+  result.id.assign(id.data(), id_size);
+  return result;
+}
+
+TEST_F(CApiTextCueTest, StitchedBreaksCarryTheirRulesAndSkipControl) {
+  source_->description.streams = {VideoStreamConfig()};
+  source_->description.duration = penumbra::MediaTime::FromSeconds(60);
+  const std::string url = "https://example.test/stitched.m3u8";
+  ASSERT_EQ(lux_player_set_source(handle_, url.data(), url.size()),
+            LUX_STATUS_OK);
+  source_->CompleteOpen();
+  DrainEventTypes(handle_);
+
+  std::array<lux_stitched_ad_break, 2> breaks{StitchedBreak(1, 30.0, 15.0),
+                                              StitchedBreak(1, 50.0, 5.0)};
+  breaks[0].skip_control_offset = 5.0;
+  breaks[0].has_skip_control_offset = 1;
+  breaks[0].restrict_jump = 1;
+  breaks[1].restrict_skip = 1;
+  uint8_t accepted = 7;
+  ASSERT_EQ(lux_player_set_stitched_ad_breaks(
+                handle_, breaks.data(), breaks.size(), "ab", 2, &accepted),
+            LUX_STATUS_OK);
+  ASSERT_EQ(accepted, 1);
+  const ReadAdBreak first = ReadBreakAt(handle_, 0);
+  EXPECT_EQ(first.record.struct_size, sizeof(lux_ad_break));
+  EXPECT_EQ(first.record.has_skip_control_offset, 1);
+  EXPECT_DOUBLE_EQ(first.record.skip_control_offset, 5.0);
+  EXPECT_EQ(first.record.has_skip_control_duration, 0);
+  EXPECT_EQ(first.record.restrict_skip, 0);
+  EXPECT_EQ(first.record.restrict_jump, 1);
+  const ReadAdBreak second = ReadBreakAt(handle_, 1);
+  EXPECT_EQ(second.record.has_skip_control_offset, 0);
+  EXPECT_EQ(second.record.restrict_skip, 1);
+  EXPECT_EQ(second.record.restrict_jump, 0);
+
+  ASSERT_EQ(lux_player_set_ad_restrictions_enabled(handle_, 1), LUX_STATUS_OK);
+  ASSERT_EQ(lux_player_set_current_time(handle_, 30.0), LUX_STATUS_OK);
+  uint8_t can_skip = 7;
+  ASSERT_EQ(lux_player_can_skip_ad_break(handle_, &can_skip), LUX_STATUS_OK);
+  EXPECT_EQ(can_skip, 0);
+  uint8_t skipped = 7;
+  ASSERT_EQ(lux_player_skip_ad_break(handle_, &skipped), LUX_STATUS_OK);
+  EXPECT_EQ(skipped, 0);
+  ASSERT_EQ(lux_player_set_current_time(handle_, 36.0), LUX_STATUS_OK);
+  ASSERT_EQ(lux_player_can_skip_ad_break(handle_, &can_skip), LUX_STATUS_OK);
+  EXPECT_EQ(can_skip, 1);
+  ASSERT_EQ(lux_player_skip_ad_break(handle_, &skipped), LUX_STATUS_OK);
+  EXPECT_EQ(skipped, 1);
+  double seconds = 0.0;
+  ASSERT_EQ(lux_player_get_current_time(handle_, &seconds), LUX_STATUS_OK);
+  EXPECT_DOUBLE_EQ(seconds, 45.0);
+
+  ASSERT_EQ(lux_player_set_current_time(handle_, 50.0), LUX_STATUS_OK);
+  EXPECT_EQ(lux_player_set_current_time(handle_, 54.0),
+            LUX_STATUS_INVALID_ARGUMENT);
+  ASSERT_EQ(lux_player_get_current_time(handle_, &seconds), LUX_STATUS_OK);
+  EXPECT_DOUBLE_EQ(seconds, 50.0);
+  EXPECT_EQ(lux_player_set_playback_rate(handle_, 2.0),
+            LUX_STATUS_INVALID_ARGUMENT);
+  ASSERT_EQ(lux_player_get_playback_rate(handle_, &seconds), LUX_STATUS_OK);
+  EXPECT_DOUBLE_EQ(seconds, 1.0);
+
+  std::array<char, 1> tiny{};
+  size_t id_size = 0;
+  lux_ad_restriction record{};
+  record.struct_size = sizeof(record);
+  uint8_t available = 7;
+  ASSERT_EQ(lux_player_poll_ad_restriction(handle_, &record, tiny.data(),
+                                           &id_size, &available),
+            LUX_STATUS_BUFFER_TOO_SMALL);
+  EXPECT_EQ(available, 1);
+  EXPECT_EQ(id_size, 1U);
+  const PolledRestriction seek = PollRestriction(handle_);
+  ASSERT_EQ(seek.available, 1);
+  EXPECT_EQ(seek.record.kind, LUX_AD_RESTRICTION_SEEK);
+  EXPECT_EQ(seek.id, "b");
+  EXPECT_EQ(seek.record.break_id_size, 1U);
+  EXPECT_DOUBLE_EQ(seek.record.requested, 54.0);
+  const PolledRestriction rate = PollRestriction(handle_);
+  ASSERT_EQ(rate.available, 1);
+  EXPECT_EQ(rate.record.kind, LUX_AD_RESTRICTION_PLAYBACK_RATE);
+  EXPECT_DOUBLE_EQ(rate.record.requested, 2.0);
+  EXPECT_EQ(PollRestriction(handle_).available, 0);
+
+  ASSERT_EQ(lux_player_set_ad_restrictions_enabled(handle_, 0), LUX_STATUS_OK);
+  EXPECT_EQ(lux_player_set_current_time(handle_, 54.0),
+            LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(PollRestriction(handle_).available, 0);
+}
+
+TEST_F(CApiTextCueTest, AdBreakRecordsFromOlderCallersStillWork) {
+  source_->description.streams = {VideoStreamConfig()};
+  source_->description.duration = penumbra::MediaTime::FromSeconds(60);
+  const std::string url = "https://example.test/stitched.m3u8";
+  ASSERT_EQ(lux_player_set_source(handle_, url.data(), url.size()),
+            LUX_STATUS_OK);
+  source_->CompleteOpen();
+  DrainEventTypes(handle_);
+
+  const std::array<LegacyStitchedAdBreak, 2> legacy{
+      LegacyStitchedAdBreak{.struct_size = sizeof(LegacyStitchedAdBreak),
+                            .id_size = 1,
+                            .start = 0.0,
+                            .duration = 10.0},
+      LegacyStitchedAdBreak{.struct_size = sizeof(LegacyStitchedAdBreak),
+                            .id_size = 1,
+                            .start = 30.0,
+                            .duration = 15.0}};
+  uint8_t accepted = 7;
+  ASSERT_EQ(lux_player_set_stitched_ad_breaks(
+                handle_,
+                reinterpret_cast<const lux_stitched_ad_break*>(legacy.data()),
+                legacy.size(), "ab", 2, &accepted),
+            LUX_STATUS_OK);
+  ASSERT_EQ(accepted, 1);
+
+  lux_ad_break full{};
+  std::memset(&full, 0xAB, sizeof(full));
+  full.struct_size = sizeof(LegacyAdBreak);
+  std::array<char, 4> id{};
+  size_t id_size = id.size();
+  ASSERT_EQ(lux_player_ad_break_at(handle_, 1, &full, id.data(), &id_size),
+            LUX_STATUS_OK);
+  EXPECT_EQ(full.struct_size, sizeof(LegacyAdBreak));
+  EXPECT_EQ(std::string(id.data(), id_size), "b");
+  EXPECT_DOUBLE_EQ(full.start, 30.0);
+  EXPECT_DOUBLE_EQ(full.end, 45.0);
+  EXPECT_DOUBLE_EQ(full.content_start, 20.0);
+  EXPECT_EQ(full.has_skip_control_offset, 0xAB);
+  EXPECT_EQ(full.restrict_jump, 0xAB);
+}
+
+TEST_F(CApiTextCueTest, AdRuleEntryPointsRejectInvalidArgumentsAndThreads) {
+  uint8_t accepted = 9;
+  std::array<lux_stitched_ad_break, 2> breaks{StitchedBreak(1, 0.0, 5.0),
+                                              StitchedBreak(1, 10.0, 5.0)};
+  breaks[1].restrict_skip = 2;
+  EXPECT_EQ(lux_player_set_stitched_ad_breaks(handle_, breaks.data(), 2, "ab",
+                                              2, &accepted),
+            LUX_STATUS_INVALID_ARGUMENT);
+  breaks[1].restrict_skip = 0;
+  breaks[1].struct_size = sizeof(LegacyStitchedAdBreak);
+  EXPECT_EQ(lux_player_set_stitched_ad_breaks(handle_, breaks.data(), 2, "ab",
+                                              2, &accepted),
+            LUX_STATUS_INVALID_ARGUMENT);
+  breaks[0].struct_size = sizeof(LegacyStitchedAdBreak) + 4;
+  EXPECT_EQ(lux_player_set_stitched_ad_breaks(handle_, breaks.data(), 1, "a", 1,
+                                              &accepted),
+            LUX_STATUS_INVALID_ARGUMENT);
+  lux_interstitial_ad_break interstitial =
+      InterstitialBreak(1, 0.0, 5.0, std::nullopt);
+  interstitial.has_skip_control_duration = 3;
+  EXPECT_EQ(lux_player_set_server_guided_ad_breaks(handle_, &interstitial, 1,
+                                                   "a", 1, &accepted),
+            LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(accepted, 9);
+
+  uint8_t flag = 9;
+  lux_ad_restriction record{};
+  record.struct_size = sizeof(record);
+  size_t id_size = 0;
+  uint8_t available = 9;
+  EXPECT_EQ(lux_player_can_skip_ad_break(0, &flag), LUX_STATUS_INVALID_HANDLE);
+  EXPECT_EQ(lux_player_skip_ad_break(0, &flag), LUX_STATUS_INVALID_HANDLE);
+  EXPECT_EQ(lux_player_set_ad_restrictions_enabled(0, 1),
+            LUX_STATUS_INVALID_HANDLE);
+  EXPECT_EQ(
+      lux_player_poll_ad_restriction(0, &record, nullptr, &id_size, &available),
+      LUX_STATUS_INVALID_HANDLE);
+  EXPECT_EQ(lux_player_can_skip_ad_break(handle_, nullptr),
+            LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(lux_player_skip_ad_break(handle_, nullptr),
+            LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(lux_player_poll_ad_restriction(handle_, nullptr, nullptr, &id_size,
+                                           &available),
+            LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(lux_player_poll_ad_restriction(handle_, &record, nullptr, nullptr,
+                                           &available),
+            LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(lux_player_poll_ad_restriction(handle_, &record, nullptr, &id_size,
+                                           nullptr),
+            LUX_STATUS_INVALID_ARGUMENT);
+  id_size = 1;
+  EXPECT_EQ(lux_player_poll_ad_restriction(handle_, &record, nullptr, &id_size,
+                                           &available),
+            LUX_STATUS_INVALID_ARGUMENT);
+  id_size = 0;
+  record.struct_size = sizeof(record) - 1;
+  EXPECT_EQ(lux_player_poll_ad_restriction(handle_, &record, nullptr, &id_size,
+                                           &available),
+            LUX_STATUS_INVALID_ARGUMENT);
+  record.struct_size = sizeof(record);
+  std::vector<lux_status> statuses;
+  std::thread([&] {
+    statuses.push_back(lux_player_can_skip_ad_break(handle_, &flag));
+    statuses.push_back(lux_player_skip_ad_break(handle_, &flag));
+    statuses.push_back(lux_player_set_ad_restrictions_enabled(handle_, 1));
+    statuses.push_back(lux_player_poll_ad_restriction(handle_, &record, nullptr,
+                                                      &id_size, &available));
+  }).join();
+  EXPECT_EQ(statuses, std::vector<lux_status>(4, LUX_STATUS_WRONG_THREAD));
+  EXPECT_EQ(flag, 9);
   EXPECT_EQ(available, 9);
 }
 

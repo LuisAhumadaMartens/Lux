@@ -910,6 +910,18 @@ export class LuxPlayerElement extends HTMLElement {
     this.#player?.setTimedMetadataListener?.(listener);
   }
 
+  canSkipAdBreak() {
+    return this.#player === null ? false : this.#player.canSkipAdBreak?.() === true;
+  }
+
+  skipAdBreak() {
+    return this.#player === null ? false : this.#player.skipAdBreak?.() === true;
+  }
+
+  setAdRestrictionListener(listener) {
+    this.#player?.setAdRestrictionListener?.(listener);
+  }
+
   get volume() {
     return this.#player === null ? 1 : this.#player.volume;
   }
