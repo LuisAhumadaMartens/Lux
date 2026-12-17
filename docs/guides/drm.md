@@ -122,6 +122,8 @@ The browser plays protected content through EME, and `web/eme_bridge.mjs` is the
 - FairPlay needs a server certificate; without one the bridge fails with `certificate_required`.
 - `drm.eme.init_data_source` chooses where key sessions take their initialisation data: `auto` uses the manifest and falls
   back to the media element's `encrypted` events, `manifest` and `media_element` use one source only.
+- The page asks the browser once for each key system and configuration list, and `selection` reports the key system and
+  robustness that were granted. On Edge, `com.microsoft.playready.recommendation.3000` means SL3000.
 - An `output-restricted` key status reaches the player as a status, so it can drop the restricted renditions. An
   expired key is a fatal 5009 `DrmKeyExpired`.
 
