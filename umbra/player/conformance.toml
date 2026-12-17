@@ -934,6 +934,22 @@ tests = [
 note = "Sets the ad breaks stitched into the stream, in stream time, from a DAI provider or the app's cue points (ADR-0048). Rejects overlapping, negative or non-finite breaks and keeps the previous table. Load clears it. The C ABI, JavaScript and Swift bindings expose it."
 
 [[row]]
+name = "setAdTimeMapping"
+kind = "extension"
+cpp = ["SetAdTimeMapping"]
+status = "implemented"
+since = "M10"
+stability = "experimental"
+tests = [
+  "PlayerTest.ProviderAdTimeMappingWinsOverStitchedBreaks",
+  "PlayerTest.StitchedBreaksAnswerUntilTheProviderHasAMapping",
+  "PlayerTest.ProviderAdTimeMappingWithoutStitchedBreaks",
+  "PlayerTest.InvalidProviderBreaksAndTimesAreIgnored",
+  "PlayerTest.LoadingANewSourceClearsTheAdTimeMapping",
+]
+note = "Sets the time mapping of a provider that maps the stream itself, such as the IMA DAI stream manager (D-25, ADR-0048). While it reports a mapping, its content time and previous break win over the stitched break table for contentTime, currentAdBreak and currentAdBreakTime. Null removes it, and load clears it. C++ only; no binding yet."
+
+[[row]]
 name = "adBreaks"
 kind = "extension"
 cpp = ["ad_breaks"]

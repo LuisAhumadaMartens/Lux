@@ -67,6 +67,7 @@ PLAYER_BINDINGS = {
     "ad_breaks": ("LuxPlayer.adBreaks", "Bound as an array of LuxAdBreak values."),
     "current_ad_break": ("LuxPlayer.currentAdBreak", "Bound as an optional LuxAdBreak that is absent outside a break."),
     "current_ad_break_time": ("LuxPlayer.currentAdBreakTime", "Bound; NaN outside a break."),
+    "SetAdTimeMapping": (None, "Excluded because the C ABI has no ad time mapping entry point; a native DAI provider sets it in C++."),
     "Statistics": (None, "Excluded because the C ABI has no statistics entry point."),
     "settings": ("LuxPlayer.setting/setSetting/setAppSetting/resetUserSetting", "Bound through the C ABI settings getters, setters and user reset."),
     "DispatchEvents": ("LuxPlayer.drainEvents", "Bound as main-actor event draining."),

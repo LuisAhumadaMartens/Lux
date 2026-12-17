@@ -37,3 +37,26 @@ The content time at which content continues after the break. It equals `content_
 
 \fn bool umbra::player::AdBreakInfo::operator==(const AdBreakInfo&, const AdBreakInfo&)
 Compares every member.
+
+\class umbra::player::AdTimeMapping
+The time mapping of a provider that maps the stream itself, such as the IMA DAI stream manager.
+
+Under D-25 the provider owns the mapping, so while HasMapping() is true its answers win over the stitched break table.
+Set it with Player::SetAdTimeMapping(). The player calls it on the thread that reads the player, and expects each call
+to return at once.
+
+\fn umbra::player::AdTimeMapping::~AdTimeMapping()
+Destroys the mapping.
+
+\fn bool umbra::player::AdTimeMapping::HasMapping() const
+Returns whether the provider can map times yet. Before it has its cue points, the break table answers.
+
+\fn double umbra::player::AdTimeMapping::ContentTimeForStreamTime(double stream_time) const
+Returns the content time for a stream time, in seconds. NaN means the time is unknown.
+
+\fn double umbra::player::AdTimeMapping::StreamTimeForContentTime(double content_time) const
+Returns the stream time for a content time, in seconds. NaN means the time is unknown.
+
+\fn std::optional<AdBreakInfo> umbra::player::AdTimeMapping::PreviousBreakForStreamTime(double stream_time) const
+Returns the last break that starts at or before a stream time, or nothing. A break with a non-finite time, or one
+that ends before it starts, is ignored.

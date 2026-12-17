@@ -109,6 +109,60 @@ penumbra::MediaTime FromSeconds(double seconds) {
       static_cast<int64_t>(std::llround(micros)));
 }
 
+penumbra::MediaTime FromProviderSeconds(double seconds) {
+  if (std::isnan(seconds)) {
+    return penumbra::MediaTime::Unknown();
+  }
+  if (std::isinf(seconds)) {
+    return seconds > 0.0 ? penumbra::MediaTime::Infinite()
+                         : penumbra::MediaTime::NegativeInfinite();
+  }
+  return FromSeconds(seconds);
+}
+
+class PublicTimeMapping final : public ads::ProviderTimeMapping {
+ public:
+  explicit PublicTimeMapping(std::shared_ptr<const AdTimeMapping> mapping)
+      : mapping_(std::move(mapping)) {}
+
+  [[nodiscard]] bool HasMapping() const override {
+    return mapping_ != nullptr && mapping_->HasMapping();
+  }
+
+  [[nodiscard]] penumbra::MediaTime ContentTimeForStreamTime(
+      penumbra::MediaTime stream_time) const override {
+    return FromProviderSeconds(
+        mapping_->ContentTimeForStreamTime(ToSeconds(stream_time)));
+  }
+
+  [[nodiscard]] penumbra::MediaTime StreamTimeForContentTime(
+      penumbra::MediaTime content_time) const override {
+    return FromProviderSeconds(
+        mapping_->StreamTimeForContentTime(ToSeconds(content_time)));
+  }
+
+  [[nodiscard]] std::optional<ads::TimelineBreak> PreviousBreakForStreamTime(
+      penumbra::MediaTime stream_time) const override {
+    const std::optional<AdBreakInfo> previous =
+        mapping_->PreviousBreakForStreamTime(ToSeconds(stream_time));
+    if (!previous.has_value() || !std::isfinite(previous->start) ||
+        !std::isfinite(previous->end) || previous->end < previous->start ||
+        !std::isfinite(previous->content_start) ||
+        !std::isfinite(previous->content_resume)) {
+      return std::nullopt;
+    }
+    return ads::TimelineBreak{
+        .id = previous->id,
+        .stream_start = FromSeconds(previous->start),
+        .stream_end = FromSeconds(previous->end),
+        .content_start = FromSeconds(previous->content_start),
+        .content_resume = FromSeconds(previous->content_resume)};
+  }
+
+ private:
+  std::shared_ptr<const AdTimeMapping> mapping_;
+};
+
 std::optional<std::chrono::system_clock::time_point> ToPublicDate(
     std::optional<absl::Time> date) {
   using TimePoint = std::chrono::system_clock::time_point;
@@ -811,6 +865,7 @@ class Player::Impl {
 
   void Load() {
     stitched_breaks_.clear();
+    provider_mapping_.reset();
     caption_fonts_ = std::make_shared<internal::CaptionFontResources>();
     Log(TraceCategory::kPlayer, LogLevel::kInfo, "load requested");
     Trace(TraceCategory::kPlayer, "player.load");
@@ -1102,10 +1157,24 @@ class Player::Impl {
 
   ads::AdClock StitchedClock() const {
     std::optional<ads::AdTimeline> timeline = StitchedTimeline();
-    if (!timeline.has_value()) {
-      return {};
+    ads::AdClock clock;
+    if (timeline.has_value()) {
+      clock = ads::AdClock(ads::AdModel::kStitched, *std::move(timeline));
+    } else if (provider_mapping_.has_value()) {
+      clock = ads::AdClock(ads::AdModel::kStitched, ads::AdTimeline());
     }
-    return {ads::AdModel::kStitched, *std::move(timeline)};
+    if (provider_mapping_.has_value()) {
+      clock.SetProviderMapping(&*provider_mapping_);
+    }
+    return clock;
+  }
+
+  void SetAdTimeMapping(std::shared_ptr<const AdTimeMapping> mapping) {
+    if (mapping == nullptr) {
+      provider_mapping_.reset();
+      return;
+    }
+    provider_mapping_.emplace(std::move(mapping));
   }
 
   static AdBreakInfo PublicBreak(const ads::TimelineBreak& ad_break) {
@@ -1780,6 +1849,7 @@ class Player::Impl {
   std::string src_;
   bool src_set_ = false;
   std::vector<ads::StreamBreak> stitched_breaks_;
+  std::optional<PublicTimeMapping> provider_mapping_;
   std::shared_ptr<Registry> registry_ = std::make_shared<Registry>();
   std::shared_ptr<SettingsListeners> settings_listeners_ =
       std::make_shared<SettingsListeners>();
@@ -1932,6 +2002,10 @@ std::optional<AdBreakInfo> Player::current_ad_break() const {
 
 double Player::current_ad_break_time() const {
   return impl_->CurrentAdBreakTime();
+}
+
+void Player::SetAdTimeMapping(std::shared_ptr<const AdTimeMapping> mapping) {
+  impl_->SetAdTimeMapping(std::move(mapping));
 }
 
 bool Player::is_at_live_edge() const { return impl_->Machine().IsAtLiveEdge(); }

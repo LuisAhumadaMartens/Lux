@@ -314,8 +314,8 @@ with no HTML counterpart.
 \fn double umbra::player::Player::content_time() const
 Returns the content time of the playhead in seconds.
 
-Content time is the position in the programme with ad time left out. For breaks set with
-Player::SetStitchedAdBreaks(), it is `currentTime` minus the length of the breaks before it, and a position inside a
+Content time is the position in the programme with ad time left out. When a provider mapping set with Player::SetAdTimeMapping() has a mapping, the
+provider gives it. For breaks set with Player::SetStitchedAdBreaks(), it is `currentTime` minus the length of the breaks before it, and a position inside a
 break maps to the content time at which the break sits. For a live stitched stream it equals `currentTime`, as IMA
 defines it. Without ad breaks it equals `currentTime`. `currentTime` itself is unchanged
 ([ADR-0048](../../../../adr/0048-map-ad-timelines-explicitly-and-split-current-time-by-ad-model.md)). It is an
@@ -346,6 +346,14 @@ Returns the seconds since the start of the ad break under the playhead.
 
 NaN when the playhead is outside every break or no breaks are set. It is an experimental extension with no HTML
 counterpart.
+
+\fn void umbra::player::Player::SetAdTimeMapping(std::shared_ptr<const AdTimeMapping> mapping)
+Sets the time mapping of a provider that maps the stream itself.
+
+While the mapping reports that it has one, Player::content_time(), Player::current_ad_break() and
+Player::current_ad_break_time() use its answers instead of the breaks set with Player::SetStitchedAdBreaks(), which
+still give Player::ad_breaks() for the seek bar markers. `currentTime` stays stream time. Null removes the mapping,
+and loading a new source clears it. It is an experimental extension with no HTML counterpart.
 
 \fn bool umbra::player::Player::is_at_live_edge() const
 Returns whether the playhead is at the live edge.
