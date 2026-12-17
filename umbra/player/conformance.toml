@@ -190,7 +190,11 @@ tests = [
   "WptOffsetsCurrentTime.SettingItAfterMetadataStartsSeeking",
   "WptSeekingSeekToMaxValue.ClampsToTheEndOfTheSeekableRange",
   "WptSeekingSeekToNegativeTime.ClampsToTheStartOfTheSeekableRange",
+  "AdSeekPlayerTest.ForwardSeekPlaysTheLastCrossedBreakThenTheTarget",
+  "AdSeekPlayerTest.AllPolicyPlaysEveryCrossedBreakInOrder",
+  "AdSeekPlayerTest.NonePolicySeeksStraightToTheTarget",
 ]
+note = "With stitched ad breaks or a provider time mapping, a forward seek that crosses unwatched breaks plays them first under ads.seek.play_skipped_breaks, then continues to the target (ADR-0043, ADR-0048). The same applies to fastSeek."
 
 [[row]]
 name = "fastSeek"

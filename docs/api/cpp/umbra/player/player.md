@@ -256,6 +256,14 @@ HTML counterpart: setting `currentTime`. Before metadata the value becomes the d
 playback seeks to it when the metadata arrives. Returns false, and does nothing, for NaN and infinite values, where
 HTML throws a `TypeError`. The position is clamped to the media, and `seeking` and `current_time()` change at once.
 
+With breaks set by Player::SetStitchedAdBreaks() or a provider mapping set by Player::SetAdTimeMapping(), a forward
+seek from outside a break that crosses breaks not yet watched follows `ads.seek.play_skipped_breaks`. Under `last`,
+the default, the player seeks to the start of the last crossed break instead, and under `all` to the first. When the
+break ends, playback moves to the next selected break or to the target, or to the end of the last break if the target
+lies inside it. A break counts as watched once playback runs past its end, and the breaks that the policy skips count
+as watched too. Another seek cancels the pending move, and loading a new source forgets which breaks were watched.
+Player::FastSeek() follows the same rule. The move happens in Player::DispatchEvents() after the break ends.
+
 \fn bool umbra::player::Player::FastSeek(double seconds)
 Seeks to a position in seconds, favouring speed over accuracy.
 

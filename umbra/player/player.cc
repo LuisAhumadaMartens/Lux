@@ -15,6 +15,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -866,6 +867,9 @@ class Player::Impl {
   void Load() {
     stitched_breaks_.clear();
     provider_mapping_.reset();
+    played_breaks_.clear();
+    snapback_.reset();
+    observed_break_.reset();
     caption_fonts_ = std::make_shared<internal::CaptionFontResources>();
     Log(TraceCategory::kPlayer, LogLevel::kInfo, "load requested");
     Trace(TraceCategory::kPlayer, "player.load");
@@ -1091,6 +1095,118 @@ class Player::Impl {
               snapshot.Get(settings::kTextAutoSelect) !=
                   settings::TextAutoSelect::kNone);
     }
+  }
+
+  bool UserSeek(double seconds, bool fast) {
+    if (!std::isfinite(seconds)) {
+      return false;
+    }
+    snapback_.reset();
+    observed_break_.reset();
+    std::vector<ads::TimelineBreak> crossed =
+        CrossedBreaks(machine_.CurrentTime(), FromSeconds(seconds));
+    if (crossed.empty()) {
+      return SeekTo(seconds, fast);
+    }
+    const penumbra::MediaTime resume =
+        std::max(FromSeconds(seconds), crossed.back().stream_end);
+    const double first = ToSeconds(crossed.front().stream_start);
+    snapback_ = Snapback{.breaks = std::move(crossed), .resume = resume};
+    Trace(TraceCategory::kPlayer, "player.ad_snapback");
+    return SeekTo(first);
+  }
+
+  std::vector<ads::TimelineBreak> CrossedBreaks(penumbra::MediaTime from,
+                                                penumbra::MediaTime to) {
+    std::vector<ads::TimelineBreak> crossed;
+    const ads::AdClock clock = StitchedClock();
+    if (clock.Model() != ads::AdModel::kStitched || !from.is_finite() ||
+        !to.is_finite() || to <= from ||
+        clock.BreakAtStreamTime(from).has_value()) {
+      return crossed;
+    }
+    const settings::AdsSeekPlaySkippedBreaks policy =
+        settings_.impl_->Store().Get(settings::kAdsSeekPlaySkippedBreaks);
+    const std::optional<ads::TimelineBreak> nearest =
+        clock.PreviousBreakForStreamTime(to);
+    std::optional<ads::TimelineBreak> candidate = nearest;
+    while (candidate.has_value() && candidate->stream_start > from) {
+      if (!Played(*candidate)) {
+        crossed.insert(crossed.begin(), *candidate);
+      }
+      const penumbra::MediaTime before =
+          candidate->stream_start - penumbra::TimeDelta::FromMicroseconds(1);
+      if (before < penumbra::MediaTime::Zero()) {
+        break;
+      }
+      std::optional<ads::TimelineBreak> earlier =
+          clock.PreviousBreakForStreamTime(before);
+      if (earlier.has_value() &&
+          earlier->stream_start >= candidate->stream_start) {
+        break;
+      }
+      candidate = std::move(earlier);
+    }
+    if (policy == settings::AdsSeekPlaySkippedBreaks::kAll) {
+      return crossed;
+    }
+    const bool keep_last =
+        policy == settings::AdsSeekPlaySkippedBreaks::kLast &&
+        !crossed.empty() && nearest.has_value() &&
+        nearest->stream_start == crossed.back().stream_start;
+    for (std::size_t index = 0; index + (keep_last ? 1 : 0) < crossed.size();
+         ++index) {
+      played_breaks_.insert(crossed[index].stream_start.InMicroseconds());
+    }
+    if (keep_last) {
+      crossed.erase(crossed.begin(), crossed.end() - 1);
+    } else {
+      crossed.clear();
+    }
+    return crossed;
+  }
+
+  bool Played(const ads::TimelineBreak& ad_break) const {
+    return played_breaks_.contains(ad_break.stream_start.InMicroseconds());
+  }
+
+  void AdvanceAdBreaks() {
+    if (machine_.IsSeeking()) {
+      return;
+    }
+    const penumbra::MediaTime now = machine_.CurrentTime();
+    if (!now.is_finite()) {
+      return;
+    }
+    const ads::AdClock clock = StitchedClock();
+    const std::optional<ads::BreakPosition> position =
+        clock.BreakAtStreamTime(now);
+    std::optional<ads::TimelineBreak> finished;
+    if (observed_break_.has_value() && now >= observed_break_->stream_end &&
+        (!position.has_value() ||
+         position->ad_break.stream_start != observed_break_->stream_start)) {
+      finished = observed_break_;
+      played_breaks_.insert(observed_break_->stream_start.InMicroseconds());
+    }
+    observed_break_.reset();
+    if (position.has_value()) {
+      observed_break_ = position->ad_break;
+    }
+    if (!finished.has_value() || !snapback_.has_value() ||
+        snapback_->breaks.empty() ||
+        snapback_->breaks.front().stream_start != finished->stream_start) {
+      return;
+    }
+    snapback_->breaks.erase(snapback_->breaks.begin());
+    observed_break_.reset();
+    if (!snapback_->breaks.empty()) {
+      static_cast<void>(
+          SeekTo(ToSeconds(snapback_->breaks.front().stream_start)));
+      return;
+    }
+    const double resume = ToSeconds(snapback_->resume);
+    snapback_.reset();
+    static_cast<void>(SeekTo(resume));
   }
 
   bool SeekTo(double seconds, bool fast = false) {
@@ -1416,6 +1532,7 @@ class Player::Impl {
   }
 
   void Dispatch() {
+    AdvanceAdBreaks();
     UpdateTracks();
     RefreshTrackLists();
     const std::weak_ptr<int> alive = alive_;
@@ -1850,6 +1967,13 @@ class Player::Impl {
   bool src_set_ = false;
   std::vector<ads::StreamBreak> stitched_breaks_;
   std::optional<PublicTimeMapping> provider_mapping_;
+  struct Snapback {
+    std::vector<ads::TimelineBreak> breaks;
+    penumbra::MediaTime resume;
+  };
+  std::set<std::int64_t> played_breaks_;
+  std::optional<Snapback> snapback_;
+  std::optional<ads::TimelineBreak> observed_break_;
   std::shared_ptr<Registry> registry_ = std::make_shared<Registry>();
   std::shared_ptr<SettingsListeners> settings_listeners_ =
       std::make_shared<SettingsListeners>();
@@ -1972,9 +2096,11 @@ void Player::set_loop(bool loop) { impl_->Machine().SetLoop(loop); }
 
 double Player::current_time() const { return impl_->CurrentTime(); }
 
-bool Player::set_current_time(double seconds) { return impl_->SeekTo(seconds); }
+bool Player::set_current_time(double seconds) {
+  return impl_->UserSeek(seconds, false);
+}
 
-bool Player::FastSeek(double seconds) { return impl_->SeekTo(seconds, true); }
+bool Player::FastSeek(double seconds) { return impl_->UserSeek(seconds, true); }
 
 bool Player::seeking() const { return impl_->Machine().IsSeeking(); }
 
