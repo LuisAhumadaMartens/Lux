@@ -184,6 +184,7 @@ class CodeqlWorkflowTest(unittest.TestCase):
 
 PUBLIC_TOKEN = "${{ github.event_name != 'pull_request' && github.token || '' }}"
 HEALTH_JOB = ("main-health.yml", "report")
+REPORT_JOB = ("daily-report.yml", "report")
 HEALTH_TOKEN = "${{ secrets.MAIN_HEALTH_TOKEN || github.token }}"
 SAFE_REFS = (
     re.compile(r"[0-9a-f]{40}"),
@@ -332,6 +333,7 @@ class WorkflowTrustBoundaryTest(unittest.TestCase):
         }
         token_jobs = {
             HEALTH_JOB: "github.ref == 'refs/heads/main'",
+            REPORT_JOB: "github.ref == 'refs/heads/main'",
             ("pages.yml", "external-links"):
                 "github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && "
                 "(github.event_name == 'schedule' || inputs.external-links)",
@@ -352,6 +354,7 @@ class WorkflowTrustBoundaryTest(unittest.TestCase):
             ("ci.yml", "coverage"):
                 "always() && needs.build.result == 'success' && "
                 "github.event.pull_request.head.repo.fork != true",
+            REPORT_JOB: "github.ref == 'refs/heads/main'",
         }
         for name in self.workflows:
             workflow = load(f".github/workflows/{name}")
@@ -362,12 +365,18 @@ class WorkflowTrustBoundaryTest(unittest.TestCase):
                     self.assertEqual(has_write, (name, job_name) in privileged)
                     for step in job.get("steps", []):
                         text = str(step)
-                        if (name, job_name) == HEALTH_JOB:
+                        if (name, job_name) in (HEALTH_JOB, REPORT_JOB):
                             text = text.replace(HEALTH_TOKEN, "${{ github.token }}")
                         if "secrets." in text:
                             self.assertIn((name, job_name), secret_jobs)
-                            self.assertTrue(
-                                step["uses"].startswith("codecov/codecov-action@"))
+                            if (name, job_name) == REPORT_JOB:
+                                self.assertEqual(
+                                    step["run"], "python3 tools/ci/daily_report.py "
+                                                 "--repository \"$GITHUB_REPOSITORY\"")
+                                self.assertNotIn("uses", step)
+                            else:
+                                self.assertTrue(
+                                    step["uses"].startswith("codecov/codecov-action@"))
                             self.assertEqual(job["if"], secret_jobs[(name, job_name)])
                         if "github.token" in text.replace(PUBLIC_TOKEN, ""):
                             self.assertIn((name, job_name), token_jobs)
