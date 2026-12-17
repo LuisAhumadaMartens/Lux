@@ -8,6 +8,7 @@ import sys
 EXCLUDED = re.compile(
     r"^(?:(?:test|perf|tools|third_party|vcpkg[^/]*|build[^/]*)/"
     r"|.*/generated/"
+    r"|.*/test_support/"
     r"|.*_(?:test|benchmark|fuzzer)\.(?:cc|h|mm)$)")
 
 BINARY_MAGICS = (

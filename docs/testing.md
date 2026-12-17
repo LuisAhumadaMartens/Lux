@@ -285,8 +285,8 @@ already instrumented.
 - **C++.** CTest runs with `LLVM_PROFILE_FILE` set to a merge pool, so every test process adds to one profile per
   executable. `tools/ci/export_coverage.py` merges the profiles with `llvm-profdata`, finds the test executables from
   `ctest --show-only=json-v1`, runs `llvm-cov export -format=lcov` and rewrites the paths relative to the repository root.
-  It drops `test/`, `perf/`, `tools/`, `third_party/`, vcpkg and build output, generated sources, and test, benchmark
-  and fuzzer sources, so the figure covers `umbra/`, `penumbra/`, `antumbra/` and `decoders/` only.
+  It drops `test/`, `perf/`, `tools/`, `third_party/`, vcpkg and build output, generated sources, test-support libraries, and
+  test, benchmark and fuzzer sources, so the figure covers `umbra/`, `penumbra/`, `antumbra/` and `decoders/` only.
 - **Web.** The Node test runner produces lcov for `web/*.mjs` while it runs the `web/*.test.mjs` suites that need no
   WebAssembly build: `node --test --experimental-test-coverage --test-reporter=lcov`. The browser and WebAssembly suites
   are not part of this figure.
@@ -303,8 +303,10 @@ under ADR-0014.
 To reproduce the C++ figure locally with a Clang that ships `llvm-cov`:
 
 ```sh
+export CC=clang CXX=clang++
 cmake --preset debug -B build/coverage -DLUX_COVERAGE=ON
 cmake --build build/coverage
+rm -rf build/coverage-raw
 LLVM_PROFILE_FILE="$PWD/build/coverage-raw/%m.profraw" ctest --test-dir build/coverage
 python3 tools/ci/export_coverage.py --build-dir build/coverage --profile-dir build/coverage-raw \
   --output build/coverage-cpp.lcov --llvm-profdata llvm-profdata --llvm-cov llvm-cov
