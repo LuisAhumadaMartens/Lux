@@ -1,7 +1,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
-#include <utility>
 #include <vector>
 
 #include "fuzz_target.h"
@@ -14,10 +13,11 @@ namespace {
 constexpr std::size_t kMaxSamples = 4096;
 
 std::vector<std::uint8_t> IvSizes(std::uint8_t pattern, std::uint32_t count) {
-  constexpr std::uint8_t kSizes[] = {0, 8, 16};
-  std::vector<std::uint8_t> sizes(count);
-  for (std::size_t index = 0; index < sizes.size(); ++index) {
-    sizes[index] = pattern % 4 == 3 ? kSizes[index % 3] : kSizes[pattern % 4];
+  std::vector<std::uint8_t> sizes;
+  sizes.reserve(count);
+  for (std::size_t index = 0; index < count; ++index) {
+    const std::size_t choice = pattern % 4 == 3 ? index % 3 : pattern % 4;
+    sizes.push_back(static_cast<std::uint8_t>(choice * 8));
   }
   return sizes;
 }
@@ -48,9 +48,10 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data,
   if (size < 2) {
     return 0;
   }
-  const std::uint8_t selector = data[0];
-  const std::uint8_t pattern = data[1];
-  const std::span<const std::uint8_t> payload(data + 2, size - 2);
+  const std::span<const std::uint8_t> input(data, size);
+  const std::uint8_t selector = input.front();
+  const std::uint8_t pattern = input.subspan(1).front();
+  const std::span<const std::uint8_t> payload = input.subspan(2);
   switch (selector % 10) {
     case 0:
       static_cast<void>(umbra::codec::ParseProtectionSystemHeader(payload));
