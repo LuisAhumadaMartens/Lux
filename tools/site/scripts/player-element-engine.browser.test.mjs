@@ -1877,6 +1877,7 @@ test("Chrome on Android locks landscape and keeps the controls visible in elemen
 const webCodecsSettings = { "engine.output_path": "webcodecs" };
 const openFrameBound = 12;
 const maximumSkippedFrames = 3;
+const minimumTickRate = 50;
 
 function tapDrawnFrames() {
   globalThis.workletNodes = 0;
@@ -2186,6 +2187,8 @@ test("a stamped clip played on the WebCodecs path through two seeks leaves a log
         player.addEventListener(name, () => seen.add(name));
       }
       const open = [];
+      const ticksAtStart = globalThis.animationFrames;
+      const startedAt = performance.now();
       const phase = async (label, predicate) => {
         await until(predicate, label);
         open.push({ label, open: globalThis.openFrames() });
@@ -2202,7 +2205,10 @@ test("a stamped clip played on the WebCodecs path through two seeks leaves a log
       await new Promise((resolve) => setTimeout(resolve, 100));
       const lines = globalThis.recorder.lines();
       globalThis.recorder.stop();
-      return { lines, open, openMaximum: globalThis.openFramesMaximum };
+      return {
+        lines, open, openMaximum: globalThis.openFramesMaximum,
+        tickRate: (globalThis.animationFrames - ticksAtStart) * 1000 / (performance.now() - startedAt),
+      };
     }, untilInPage);
     assert.deepEqual(failures, []);
     assert.ok(run.openMaximum <= openFrameBound, JSON.stringify({ maximum: run.openMaximum, phases: run.open }));
@@ -2221,8 +2227,10 @@ test("a stamped clip played on the WebCodecs path through two seeks leaves a log
     const records = run.lines.slice(1).map((line) => JSON.parse(line));
     assert.deepEqual(records.filter(({ kind }) => kind === "seek").map(({ ticket }) => ticket), [2, 3]);
     const frames = records.filter(({ kind, stream }) => kind === "video_presented" && stream === 3);
-    assert.ok(frames.length > 30, JSON.stringify(frames.map(({ ticket, frame }) => [ticket, frame])));
-    assert.ok(frames.at(-1).frame >= 45);
+    const detail = JSON.stringify({ tickRate: run.tickRate, frames: frames.map(({ ticket, frame }) => [ticket, frame]) });
+    const unconstrainedDisplay = run.tickRate >= minimumTickRate;
+    assert.ok(frames.length > (unconstrainedDisplay ? 30 : 15), detail);
+    assert.ok(frames.at(-1).frame >= 45, detail);
     let skipped = 0;
     for (const [index, record] of frames.entries()) {
       const previous = frames[index - 1];
@@ -2231,7 +2239,7 @@ test("a stamped clip played on the WebCodecs path through two seeks leaves a log
         skipped += record.frame - previous.frame - 1;
       }
     }
-    assert.ok(skipped <= maximumSkippedFrames, JSON.stringify({ skipped }));
+    assert.ok(!unconstrainedDisplay || skipped <= maximumSkippedFrames, detail);
   } catch (error) {
     throw await annotateWithDiagnostics(page, error);
   } finally {
