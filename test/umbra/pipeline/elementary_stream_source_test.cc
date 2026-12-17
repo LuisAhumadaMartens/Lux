@@ -162,7 +162,8 @@ class ElementaryStreamSourceTest : public ::testing::Test {
 
   void CreateSource(ElementaryStreamSourceOptions options = {}) {
     auto created = ElementaryStreamSource::Create(
-        provider_, {.url = "rtsp://camera.example/live", .credential = {}},
+        provider_,
+        {.url = "rtsp://camera.example/live", .credential = {}, .options = {}},
         runner_, redactor_, options);
     ASSERT_TRUE(created.ok()) << created.status();
     source_ = std::move(*created);

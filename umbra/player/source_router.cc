@@ -274,9 +274,16 @@ class RoutedSource final : public pipeline::SampleSource {
 
     void StartElementaryOpen() {
       penumbra::ElementaryStreamRequest request{.url = resolved_.url.ToString(),
-                                                .credential = std::nullopt};
+                                                .credential = std::nullopt,
+                                                .options = {}};
       if (resolved_.credential.has_value()) {
         request.credential = resolved_.credential->credential;
+      }
+      if (resolved_.url.scheme.has_value()) {
+        request.options = source::ProtocolRequestOptions(
+            *resolved_.url.scheme, settings::GetRegistry(),
+            load_settings_.has_value() ? &*load_settings_ : nullptr,
+            resolved_.options);
       }
       auto created = pipeline::ElementaryStreamSource::Create(
           resolved_.elementary_stream, std::move(request), runner_, redactor_);

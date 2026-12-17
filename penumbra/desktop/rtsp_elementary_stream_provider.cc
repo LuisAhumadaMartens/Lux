@@ -1063,6 +1063,33 @@ RtspElementaryStreamProvider::RtspElementaryStreamProvider(
       std::clamp<int64_t>(options_.jitter_buffer_ms, 0, kMaxRtspJitterBufferMs);
 }
 
+absl::StatusOr<RtspProviderOptions> ApplyRtspOptions(
+    RtspProviderOptions defaults, const std::vector<ProtocolOption>& options) {
+  for (const ProtocolOption& option : options) {
+    if (option.key == "network.rtsp.transport") {
+      if (option.value == "udp") {
+        return absl::UnimplementedError(
+            "network.rtsp.transport udp is not supported on this platform; "
+            "use tcp or auto");
+      }
+      if (option.value != "tcp" && option.value != "auto") {
+        return absl::InvalidArgumentError(
+            "network.rtsp.transport must be auto, udp or tcp");
+      }
+    } else if (option.key == "network.protocol.jitter_buffer_ms") {
+      int64_t parsed = 0;
+      if (!absl::SimpleAtoi(option.value, &parsed) || parsed < 0 ||
+          parsed > kMaxRtspJitterBufferMs) {
+        return absl::InvalidArgumentError(
+            absl::StrCat("the RTSP jitter buffer must be between 0 and ",
+                         kMaxRtspJitterBufferMs, " ms"));
+      }
+      defaults.jitter_buffer_ms = parsed;
+    }
+  }
+  return defaults;
+}
+
 std::vector<std::string> RtspElementaryStreamProvider::Schemes() const {
   return {"rtsp"};
 }
@@ -1081,6 +1108,11 @@ RtspElementaryStreamProvider::Open(
   if (request.credential.has_value()) {
     url->credential = std::move(request.credential);
   }
+  absl::StatusOr<RtspProviderOptions> options =
+      ApplyRtspOptions(options_, request.options);
+  if (!options.ok()) {
+    return options.status();
+  }
   std::array<int, 2> pipe_fds{-1, -1};
   if (socketpair(AF_UNIX, SOCK_STREAM, 0, pipe_fds.data()) != 0) {
     return absl::UnavailableError("cannot create the wake-up channel");
@@ -1088,8 +1120,8 @@ RtspElementaryStreamProvider::Open(
   FileDescriptor wake_read(pipe_fds[0]);
   FileDescriptor wake_write(pipe_fds[1]);
   return std::make_unique<RtspStream>(
-      *std::move(url), options_, std::move(wake_read), std::move(wake_write),
-      std::move(callbacks));
+      *std::move(url), *std::move(options), std::move(wake_read),
+      std::move(wake_write), std::move(callbacks));
 }
 
 }
