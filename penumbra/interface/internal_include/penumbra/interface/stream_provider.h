@@ -72,7 +72,22 @@ class StreamControl {
   virtual absl::Status Resume() = 0;
 };
 
-class ByteStream : public StreamControl {};
+struct TransportStatistics {
+  int64_t packets_received = 0;
+  int64_t packets_lost = 0;
+  int64_t packets_dropped = 0;
+  int64_t packets_retransmitted = 0;
+  double round_trip_ms = 0;
+  int64_t latency_ms = 0;
+};
+
+class ByteStream : public StreamControl {
+ public:
+  [[nodiscard]] virtual std::optional<TransportStatistics>
+  GetTransportStatistics() const {
+    return std::nullopt;
+  }
+};
 
 class ByteStreamProvider {
  public:

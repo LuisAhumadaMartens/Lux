@@ -600,6 +600,7 @@ lowercase `Schemes()`.
 | `ElementaryStreamCallbacks::OnStreams` | Any platform thread; first callback, with each stream's configuration as `StreamInfo` (#51). |
 | `ElementaryStreamCallbacks::OnSample`, `OnEnd`, `OnError` | Any platform thread; each `EncodedSample` shares its bytes and has an arrival time. Samples join the pipeline where demuxed ones do. |
 | `ByteStream`, `ElementaryStream` `Cancel`, `Pause`, `Resume` | As for `HttpRequestHandle`. Destroying the stream cancels it. |
+| `ByteStream::GetTransportStatistics` | Control; Umbra asks on every time update while playing. Returns the packets received, lost, dropped and retransmitted since the stream connected, the round-trip time and the negotiated latency, or none. The default returns none, and a transport returns none until it connects. The call must not block, so a provider that samples on its own thread copies the figures under a lock. The method is additive and leaves `kApiVersion` unchanged. |
 
 A seek on a byte stream is a new `Open` at the new offset. Providers deliver errors as ADR-0018 statuses and
 make no callback after cancellation completes. Blocking socket or library calls run as `MayBlock` work on

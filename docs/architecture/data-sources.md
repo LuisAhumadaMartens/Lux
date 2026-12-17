@@ -426,10 +426,11 @@ callback. `OnOpen` fires when the connection is established.
   as live mode intends, so memory stays bounded.
 - **Statistics.** `SrtByteStream::Statistics` reports whether the connection is up, the bytes delivered, and libsrt's
   received, lost, dropped and retransmitted packets, round-trip time, receive rate and the negotiated latency, sampled
-  every half second.
+  every half second. `GetTransportStatistics` hands the packet counts, round-trip time and latency to the player, which
+  reports them in its unstable debug statistics.
 
 Not covered yet: CI against `srt-live-transmit` and mediamtx, the 5% loss acceptance run under `netem`, the statistics
-in the overlay, and the Android and Apple ports.
+in the C ABI and the overlay, and the Android and Apple ports.
 
 ## RTMP sources
 

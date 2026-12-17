@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "absl/time/time.h"
+#include "penumbra/interface/stream_provider.h"
 #include "penumbra/interface/encoded_sample.h"
 #include "penumbra/interface/media_time.h"
 #include "penumbra/interface/port_types.h"
@@ -287,6 +288,11 @@ std::string FakeSampleSource::SelectedVideoTrackId() const {
       [](const umbra::player::VideoTrack& track) { return track.selected; });
   return selected == control_->description.video_tracks.end() ? std::string{}
                                                               : selected->id;
+}
+
+std::optional<penumbra::TransportStatistics>
+FakeSampleSource::GetTransportStatistics() const {
+  return control_->transport_statistics;
 }
 
 std::optional<absl::Time> FakeSampleSource::DateAt(

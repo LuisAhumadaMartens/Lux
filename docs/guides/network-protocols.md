@@ -126,13 +126,16 @@ server and is never read.
   [troubleshooting guide](troubleshooting.md) shows how to read them.
 - **Back-pressure.** `Pause` stops reading. RTMP and RTSP rely on TCP to slow the server, UDP and SRT drop what arrives
   while paused, and memory stays bounded in every case.
+- **Link health.** For SRT, `Statistics(true)` reports the round-trip time, the negotiated latency and the packets
+  received, lost, retransmitted and dropped since the stream connected, as the `transport_*` unstable debug values.
+  Other schemes report none yet.
 
 ## Not ready yet
 
 - The settings store does not feed the provider options on the desktop port, as above.
 - RTSP over UDP and the fallback from UDP to TCP, RTSP 2.0 and multicast `SETUP` answers.
-- Acceptance runs of SRT against `srt-live-transmit` and mediamtx under packet loss, and the SRT figures in the
-  statistics overlay.
+- Acceptance runs of SRT against `srt-live-transmit` and mediamtx under packet loss, and the SRT figures in the C ABI
+  and the statistics overlay. The C++ player already reports them through `Statistics(true)`.
 - The Android and Apple providers, and the Windows desktop port.
 
 Issues [#230](https://github.com/LuisAhumadaMartens/lux/issues/230) (SRT),
