@@ -237,7 +237,7 @@ not evaluated fails.
 | C0 | The log has a header with a known schema, no `lost` record, and `port_attached` when port records are required. A log whose producer is `web` writes no `port_attached` and is not held to it | | Every run |
 | C1 | In a generation, the stamps of presented frames increase, and presented and dropped frames together cover every frame from the first to the last exactly once. A refused frame counts once, as dropped | Stamps | #104, #99 |
 | C2 | The frame count from the first generation to `ended` equals the expectation, less the allowed drops | Stamps or `pts_us` | #99 |
-| C3 | After an accurate seek, the first presented frame of the new ticket is the frame whose interval contains `target_us`. After a fast seek it is the frame at `resolved_us`, which is a key frame at most one group of pictures from `target_us`. A seek that a later seek replaced before any frame may present none; the last seek of a run must present one | Stamps, `seek` | #91 |
+| C3 | After an accurate seek, the first presented frame of the new ticket is the frame whose interval contains `target_us`. After a fast seek it is the frame at `resolved_us`, which is a key frame at most one group of pictures from `target_us`. A seek that a later seek replaced before any frame may present none; the last seek of a run must present one. In a browser log, frames painted before `seeked` do not count, and every frame painted after it must be at or after the target | Stamps, `seek`, `media_event` | #91 |
 | C4 | Among the records of one kind, of `video_presented` and of `audio_rendered`, the ticket never decreases. No frame or span of a ticket below `K` has a time after the first `player_state` record of ticket `K` | | #91 (no stale frame) |
 | C5 | The presentation time of a frame agrees with its stamp: `pts_us` is the frame index times the frame duration plus the stream's offset, within half a frame | Stamps | #110, #115 |
 | C6 | Each frame was taken while the clock was inside its interval, within the lateness that the expectation allows | `clock_us` | #90 |
@@ -292,7 +292,11 @@ The video rules live in `tools/evidence/rules_video.py` and share the reader of 
   presented record before it and the frame itself, less one: a browser can composite a frame that its callback never
   reports. The allowance never admits a frame before the target, and a fast seek has none. `allow.replaced_seeks`
   bounds the seeks that a later seek replaced before they presented, and the message counts the seeks that did, so
-  that a test of 200 seeks which waits too little cannot pass with a handful of them checked.
+  that a test of 200 seeks which waits too little cannot pass with a handful of them checked. In a log with
+  `seeking` media events, which a browser recorder writes, C3 counts only the frames of the ticket painted at or
+  after the first `seeked` event between the seek and the next one, because WebKit keeps compositing the old frame
+  while it seeks. The first of those frames is checked as above, and after an accurate seek every later one must also
+  be at or after the frame at the target. A seek with no `seeked` before the next seek counts as replaced.
 - **C4** reports an old ticket after a newer one among the records of one kind, and a `video_presented` or
   `audio_rendered` record that comes strictly after the first `player_state` record of a newer ticket.
 - **C5** compares `pts_us` with `first_pts_us` plus the frame index times the frame duration, with exact fractions.

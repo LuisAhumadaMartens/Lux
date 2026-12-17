@@ -162,11 +162,25 @@ def _expected_index(video, stream, time_us):
     return min(max(index, 0), video.frames - 1)
 
 
-def _first_presented(frames, ticket):
-    for frame in frames:
-        if frame.ticket == ticket and frame.presented is not None:
-            return frame
-    return None
+def _presented_after(frames, ticket, since):
+    return [
+        frame for frame in frames
+        if frame.ticket == ticket and frame.presented is not None
+        and (since is None or frame.presented.time >= since)]
+
+
+def _seeked_times(log, seeks):
+    events = sorted(log.of_kind("media_event"), key=lambda record: record.time)
+    if not any(record.get("event") == "seeking" for record in events):
+        return None
+    times = {}
+    for position, seek in enumerate(seeks):
+        end = seeks[position + 1].time if position + 1 < len(seeks) else None
+        times[seek.line] = next(
+            (record.time for record in events
+             if record.get("event") == "seeked" and record.time >= seek.time
+             and (end is None or record.time < end)), None)
+    return times
 
 
 def _unobserved_before(frames, first):
@@ -222,6 +236,23 @@ def _check_seek(video, seek, first, frames):
     return None
 
 
+def _before_target(video, seek, later):
+    target = seek.get("target_us")
+    if seek.get("mode") != ACCURATE or target is None:
+        return None
+    for frame in later:
+        if frame.stamp is None:
+            return (f"a frame presented after the seek of ticket "
+                    f"{seek.ticket} has no stamp", (seek.line,) + frame.lines)
+        wanted = _expected_index(video, frame.stream, target)
+        if frame.index < wanted:
+            return (f"after the accurate seek of ticket {seek.ticket} to "
+                    f"{target} us frame {frame.index} was presented and the "
+                    f"frame at the target is {wanted}",
+                    (seek.line,) + frame.lines)
+    return None
+
+
 def first_frame_after_seek(log, expectation):
     seeks = sorted(log.of_kind("seek"), key=lambda record: record.time)
     if not seeks:
@@ -234,6 +265,7 @@ def first_frame_after_seek(log, expectation):
     if FAST in modes and video.key_frame_interval is None:
         return evidence.not_evaluated(
             "a fast seek needs video.key_frame_interval")
+    seeked = _seeked_times(log, seeks)
     problems = []
     unpresented = []
     for position, seek in enumerate(seeks):
@@ -242,7 +274,13 @@ def first_frame_after_seek(log, expectation):
                 f"the seek of ticket {seek.ticket} has the unknown mode "
                 f"{seek.get('mode')}", (seek.line,)))
             continue
-        first = _first_presented(frames, seek.ticket)
+        if seeked is None:
+            counted = _presented_after(frames, seek.ticket, None)
+        elif seeked[seek.line] is None:
+            counted = []
+        else:
+            counted = _presented_after(frames, seek.ticket, seeked[seek.line])
+        first = counted[0] if counted else None
         if first is None:
             if position == len(seeks) - 1:
                 problems.append((
@@ -252,6 +290,8 @@ def first_frame_after_seek(log, expectation):
                 unpresented.append(seek)
             continue
         problem = _check_seek(video, seek, first, frames)
+        if problem is None:
+            problem = _before_target(video, seek, counted[1:])
         if problem is not None:
             problems.append(problem)
     allowed = expectation.allow.replaced_seeks
