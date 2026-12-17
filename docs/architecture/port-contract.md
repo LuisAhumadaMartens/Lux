@@ -596,7 +596,7 @@ lowercase `Schemes()`.
 | `ByteStreamProvider::ListSiblingFileUrls` | Network; optionally enumerates sibling file URLs and reports the result from any platform thread. The default reports `kUnimplemented`; the caller posts results back to its sequence. |
 | `ByteStreamCallbacks::OnOpen` | Any platform thread; first callback. Reports `seekable`, the `size` if known, the content type and the final URL. Live transports are neither seekable nor sized. |
 | `ByteStreamCallbacks::OnData`, `OnEnd`, `OnError` | Any platform thread; each chunk is `SharedBytes` with its arrival time. `OnEnd` and `OnError` are terminal and exclusive. |
-| `ElementaryStreamProvider::Open` | Network; the same request rules without a byte offset. The credential carries an RTSP user name and password. |
+| `ElementaryStreamProvider::Open` | Network; the same request rules without a byte offset. The credential carries an RTSP user name and password, and `ElementaryStreamRequest::options` carries the protocol settings as for a byte stream. |
 | `ElementaryStreamCallbacks::OnStreams` | Any platform thread; first callback, with each stream's configuration as `StreamInfo` (#51). |
 | `ElementaryStreamCallbacks::OnSample`, `OnEnd`, `OnError` | Any platform thread; each `EncodedSample` shares its bytes and has an arrival time. Samples join the pipeline where demuxed ones do. |
 | `ByteStream`, `ElementaryStream` `Cancel`, `Pause`, `Resume` | As for `HttpRequestHandle`. Destroying the stream cancels it. |

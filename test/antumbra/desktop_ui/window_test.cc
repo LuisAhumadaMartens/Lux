@@ -75,6 +75,7 @@
 #include <atomic>
 #include <mutex>
 
+#include "absl/strings/str_cat.h"
 #include "penumbra/desktop/caption_preferences_mac.h"
 #include "penumbra/desktop/video/presenter.h"
 #endif
@@ -1114,15 +1115,37 @@ class DesktopWindowDisplayLinkTest : public DesktopWindowLifetimeTest {
     return sink_->Start(frames_).ok();
   }
 
+  struct LoopStatistics {
+    int passes = 0;
+    std::uint64_t longest_pump_ns = 0;
+    std::uint64_t longest_render_ns = 0;
+  };
+
   bool Loop(std::uint64_t duration_ns, const std::function<bool()>& done) {
+    loop_ = {};
     const std::uint64_t deadline = SDL_GetTicksNS() + duration_ns;
     while (SDL_GetTicksNS() < deadline && !done()) {
+      const std::uint64_t pump_start = SDL_GetTicksNS();
       EXPECT_TRUE(window_->PumpEvents());
+      const std::uint64_t render_start = SDL_GetTicksNS();
       clock_.Advance(absl::Milliseconds(kClockStepMs));
       static_cast<void>(window_->RenderFrame());
+      const std::uint64_t render_end = SDL_GetTicksNS();
+      ++loop_.passes;
+      loop_.longest_pump_ns =
+          std::max(loop_.longest_pump_ns, render_start - pump_start);
+      loop_.longest_render_ns =
+          std::max(loop_.longest_render_ns, render_end - render_start);
       SDL_Delay(1);
     }
     return done();
+  }
+
+  std::string DescribeLoop(std::uint64_t refreshes) const {
+    return absl::StrCat(
+        refreshes, " refreshes in ", loop_.passes,
+        " passes, longest event pump ", loop_.longest_pump_ns / 1'000'000,
+        " ms, longest frame ", loop_.longest_render_ns / 1'000'000, " ms");
   }
 
   std::uint64_t Refreshes() const {
@@ -1148,6 +1171,7 @@ class DesktopWindowDisplayLinkTest : public DesktopWindowLifetimeTest {
 
   std::unique_ptr<penumbra::VideoSink> sink_;
   std::shared_ptr<CountingFrames> frames_;
+  LoopStatistics loop_;
 };
 
 TEST_F(DesktopWindowDisplayLinkTest, AStillWindowDrawsOnceAndThenSleeps) {
@@ -1207,7 +1231,8 @@ TEST_F(DesktopWindowDisplayLinkTest, PlayingKeepsTheLinkRunningUntilItPauses) {
     GTEST_SKIP() << "The player did not start without a source";
   }
   const std::uint64_t before = Refreshes();
-  EXPECT_TRUE(Loop(kLinkWaitNs, [&] { return Refreshes() >= before + 20; }));
+  EXPECT_TRUE(Loop(kLinkWaitNs, [&] { return Refreshes() >= before + 20; }))
+      << DescribeLoop(Refreshes() - before);
   player_->Pause();
   static_cast<void>(Loop(kSettleNs, [] { return false; }));
   const std::uint64_t paused = Refreshes();
