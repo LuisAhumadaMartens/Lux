@@ -1,0 +1,12 @@
+scenario: cenc-licence-exchange
+provenance: eme-spec 6.6.2 generateRequest with cenc init data (eme-initdata-cenc, common system ID PSSH) and 6.6.4 update
+step: request_access cenc video/mp4
+expect: result:ok
+step: create_session
+expect: result:ok
+step: generate_request cenc A B
+expect: result:ok message:license-request
+step: update licence A B
+expect: keystatuseschange:usable,usable result:ok
+step: close
+expect: keystatuseschange:none result:ok

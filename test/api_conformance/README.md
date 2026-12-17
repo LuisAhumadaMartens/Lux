@@ -15,6 +15,9 @@ the fake clock, so no test sleeps or reads a real clock.
 | `event_trace.h`, `event_trace.cc` | The trace parser and the sequence comparator. |
 | `element_harness.h`, `element_harness.cc` | `ElementHarness`: the fake-port fixture plus an event log and the trace step interpreter. |
 | `event_trace_test.cc` | Replays every trace, and tests the parser and the comparator. |
+| `drm_traces/*.trace` | Expected EME session lifecycle sequences as data, replayed by `drm_trace_test.cc` against the ClearKey backend. |
+| `drm_session_harness.h`, `drm_session_harness.cc` | `DrmSessionHarness`: the DRM step interpreter over `KeySystemAccess`, `MediaKeys` and `MediaKeySession` with the ClearKey backend. |
+| `drm_trace_test.cc` | Replays every DRM trace and tests the DRM step interpreter. |
 | `ad_model_conformance_test.cc` | `AdModelConformance`: `currentTime`, `contentTime`, the ad break accessors and the events per ad model (ADR-0048). Only the stitched model exists so far. |
 
 `umbra_api_conformance` (alias `lux_test::api_conformance`) is the reusable library: the trace format, the comparator
@@ -73,6 +76,28 @@ expect: seeking timeupdate waiting
 - Steps: `set_src <duration_ms>`, `set_src_empty`, `open`, `fail_open`, `preroll`, `presenting`, `play`, `pause`,
   `seek <seconds>`, `complete_seek`, `finish_playback`, `load`, `set_rate <x>`, `set_volume <x>`, `set_muted <0|1>`,
   `set_loop <0|1>`, `set_autoplay <0|1>`, `advance <ms>`.
+
+### DRM session traces
+
+The files in `drm_traces/` use the same format for the EME-shaped key-system API (#235, ADR-0005). Their `provenance`
+starts with `eme-spec`, followed by the sections of the
+[Encrypted Media Extensions](https://www.w3.org/TR/encrypted-media-2/) specification they follow.
+
+- Steps: `request_access <init data types> <content type>`, `create_session`,
+  `generate_request <keyids|cenc> <keys>`, `update licence <keys>`, `update malformed`, `close` and `inspect`. Init
+  data types are a comma-separated list of `keyids`, `cenc` and `skd`. Keys are named `A` and `B`, and each SDK suite
+  uses the same key IDs and keys as `drm_session_harness.cc`. `cenc` init data is a version 1 PSSH box with the common
+  system ID.
+- Events: `message:<type>` (`license-request`, `license-renewal`, `individualization-request`),
+  `keystatuseschange:<statuses>` with the status of each key in order, or `none`, and the result of the step:
+  `result:ok`, `result:invalid-state`, `result:not-supported`, `result:licence-invalid` or `result:failed`. `inspect`
+  reports `state:<open|closed>` and `statuses:<statuses>`.
+- The order is the order in which the session delivers them: a generated request completes before its message, and an
+  update or a close reports its key statuses before it completes. A browser resolves the promise first and fires
+  `keystatuseschange` after it, so a binding over EME compares the events and the results separately.
+
+The C++ suite replays them with a crypto provider that grants a cipher but never decrypts, because no step decrypts a
+sample. The SDK suites replay the same files once their bindings expose key-system access.
 
 ### Provenance
 
