@@ -465,6 +465,37 @@ TEST(RtspUrlTest, MovesUserInformationIntoACredential) {
   EXPECT_EQ(url->credential->password, "p:ss");
 }
 
+TEST(RtspOptionsTest, AppliesTheJitterBufferAndAcceptsTcp) {
+  const absl::StatusOr<RtspProviderOptions> options = ApplyRtspOptions(
+      {}, {{.key = "network.protocol.jitter_buffer_ms", .value = "450"},
+           {.key = "network.rtsp.transport", .value = "tcp"},
+           {.key = "network.rtsp.udp_fallback_timeout_ms", .value = "2000"}});
+  ASSERT_TRUE(options.ok()) << options.status();
+  EXPECT_EQ(options->jitter_buffer_ms, 450);
+  EXPECT_EQ(options->connect_timeout_ms, kDefaultRtspConnectTimeoutMs);
+  EXPECT_TRUE(
+      ApplyRtspOptions({}, {{.key = "network.rtsp.transport", .value = "auto"}})
+          .ok());
+}
+
+TEST(RtspOptionsTest, RejectsUdpAndOutOfRangeValues) {
+  EXPECT_EQ(
+      ApplyRtspOptions({}, {{.key = "network.rtsp.transport", .value = "udp"}})
+          .status()
+          .code(),
+      absl::StatusCode::kUnimplemented);
+  EXPECT_EQ(ApplyRtspOptions({}, {{.key = "network.protocol.jitter_buffer_ms",
+                                   .value = "5001"}})
+                .status()
+                .code(),
+            absl::StatusCode::kInvalidArgument);
+  EXPECT_EQ(ApplyRtspOptions({}, {{.key = "network.protocol.jitter_buffer_ms",
+                                   .value = "soon"}})
+                .status()
+                .code(),
+            absl::StatusCode::kInvalidArgument);
+}
+
 TEST(RtspUrlTest, RejectsInvalidUrls) {
   for (const std::string_view text :
        {"http://camera.example/", "rtsp://", "rtsp://:554/stream",
@@ -606,18 +637,21 @@ TEST(RtspProviderTest, DeclaresTheRtspScheme) {
 
 TEST(RtspProviderTest, RejectsInvalidRequests) {
   RtspElementaryStreamProvider provider;
-  EXPECT_EQ(
-      provider
-          .Open({.url = "rtsp://camera.example/", .credential = {}}, nullptr)
-          .status()
-          .code(),
-      absl::StatusCode::kInvalidArgument);
   EXPECT_EQ(provider
-                .Open({.url = "rtsp:///stream", .credential = {}},
-                      std::make_shared<Collector>())
+                .Open({.url = "rtsp://camera.example/",
+                       .credential = {},
+                       .options = {}},
+                      nullptr)
                 .status()
                 .code(),
             absl::StatusCode::kInvalidArgument);
+  EXPECT_EQ(
+      provider
+          .Open({.url = "rtsp:///stream", .credential = {}, .options = {}},
+                std::make_shared<Collector>())
+          .status()
+          .code(),
+      absl::StatusCode::kInvalidArgument);
 }
 
 TEST(RtspProviderTest, PlaysVideoAndAudioOverTcp) {
@@ -625,8 +659,9 @@ TEST(RtspProviderTest, PlaysVideoAndAudioOverTcp) {
   auto collector = std::make_shared<Collector>();
   RtspElementaryStreamProvider provider;
   absl::StatusOr<std::unique_ptr<ElementaryStream>> const stream =
-      provider.Open({.url = server.Url(), .credential = std::nullopt},
-                    collector);
+      provider.Open(
+          {.url = server.Url(), .credential = std::nullopt, .options = {}},
+          collector);
   ASSERT_TRUE(stream.ok()) << stream.status();
   ASSERT_TRUE(collector->WaitFinished());
   EXPECT_FALSE(collector->Error().has_value()) << *collector->Error();
@@ -672,9 +707,10 @@ TEST(RtspProviderTest, AuthenticatesWithUserInformationFromTheUrl) {
   auto collector = std::make_shared<Collector>();
   RtspElementaryStreamProvider provider;
   absl::StatusOr<std::unique_ptr<ElementaryStream>> const stream =
-      provider.Open(
-          {.url = server.Url("admin:secret@"), .credential = std::nullopt},
-          collector);
+      provider.Open({.url = server.Url("admin:secret@"),
+                     .credential = std::nullopt,
+                     .options = {}},
+                    collector);
   ASSERT_TRUE(stream.ok()) << stream.status();
   ASSERT_TRUE(collector->WaitFinished());
   EXPECT_FALSE(collector->Error().has_value()) << *collector->Error();
@@ -694,7 +730,8 @@ TEST(RtspProviderTest, PrefersTheRequestCredential) {
   absl::StatusOr<std::unique_ptr<ElementaryStream>> const stream =
       provider.Open(
           {.url = server.Url("viewer:wrong@"),
-           .credential = Credential{.username = "viewer", .password = "right"}},
+           .credential = Credential{.username = "viewer", .password = "right"},
+           .options = {}},
           collector);
   ASSERT_TRUE(stream.ok()) << stream.status();
   ASSERT_TRUE(collector->WaitFinished());
@@ -711,7 +748,8 @@ TEST(RtspProviderTest, ReportsWrongCredentials) {
   absl::StatusOr<std::unique_ptr<ElementaryStream>> const stream =
       provider.Open(
           {.url = server.Url(),
-           .credential = Credential{.username = "admin", .password = "nope"}},
+           .credential = Credential{.username = "admin", .password = "nope"},
+           .options = {}},
           collector);
   ASSERT_TRUE(stream.ok()) << stream.status();
   ASSERT_TRUE(collector->WaitFinished());
@@ -727,8 +765,9 @@ TEST(RtspProviderTest, ReportsAMissingStream) {
   auto collector = std::make_shared<Collector>();
   RtspElementaryStreamProvider provider;
   absl::StatusOr<std::unique_ptr<ElementaryStream>> const stream =
-      provider.Open({.url = server.Url(), .credential = std::nullopt},
-                    collector);
+      provider.Open(
+          {.url = server.Url(), .credential = std::nullopt, .options = {}},
+          collector);
   ASSERT_TRUE(stream.ok());
   ASSERT_TRUE(collector->WaitFinished());
   ASSERT_TRUE(collector->Error().has_value());
@@ -743,8 +782,9 @@ TEST(RtspProviderTest, ReportsASessionWithNoPlayableTrack) {
   auto collector = std::make_shared<Collector>();
   RtspElementaryStreamProvider provider;
   absl::StatusOr<std::unique_ptr<ElementaryStream>> const stream =
-      provider.Open({.url = server.Url(), .credential = std::nullopt},
-                    collector);
+      provider.Open(
+          {.url = server.Url(), .credential = std::nullopt, .options = {}},
+          collector);
   ASSERT_TRUE(stream.ok());
   ASSERT_TRUE(collector->WaitFinished());
   ASSERT_TRUE(collector->Error().has_value());
@@ -759,8 +799,9 @@ TEST(RtspProviderTest, DescribesH264WithoutParameterSetsForInBandDecoding) {
   auto collector = std::make_shared<Collector>();
   RtspElementaryStreamProvider provider;
   absl::StatusOr<std::unique_ptr<ElementaryStream>> const stream =
-      provider.Open({.url = server.Url(), .credential = std::nullopt},
-                    collector);
+      provider.Open(
+          {.url = server.Url(), .credential = std::nullopt, .options = {}},
+          collector);
   ASSERT_TRUE(stream.ok());
   ASSERT_TRUE(collector->WaitFinished());
   ASSERT_EQ(collector->Streams().size(), 2U);
@@ -779,7 +820,8 @@ TEST(RtspProviderTest, ReportsARefusedConnection) {
   absl::StatusOr<std::unique_ptr<ElementaryStream>> const stream =
       provider.Open(
           {.url = "rtsp://127.0.0.1:" + std::to_string(port) + "/stream",
-           .credential = std::nullopt},
+           .credential = std::nullopt,
+           .options = {}},
           collector);
   ASSERT_TRUE(stream.ok());
   ASSERT_TRUE(collector->WaitFinished());
@@ -795,8 +837,9 @@ TEST(RtspProviderTest, TimesOutWhenTheServerStaysSilent) {
   RtspElementaryStreamProvider provider(RtspProviderOptions{
       .connect_timeout_ms = 300, .jitter_buffer_ms = 0, .crypto = nullptr});
   absl::StatusOr<std::unique_ptr<ElementaryStream>> const stream =
-      provider.Open({.url = server.Url(), .credential = std::nullopt},
-                    collector);
+      provider.Open(
+          {.url = server.Url(), .credential = std::nullopt, .options = {}},
+          collector);
   ASSERT_TRUE(stream.ok());
   ASSERT_TRUE(collector->WaitFinished());
   ASSERT_TRUE(collector->Error().has_value());
@@ -810,7 +853,8 @@ TEST(RtspProviderTest, CancelTearsDownAndStopsCallbacks) {
   auto collector = std::make_shared<Collector>();
   RtspElementaryStreamProvider provider;
   absl::StatusOr<std::unique_ptr<ElementaryStream>> stream = provider.Open(
-      {.url = server.Url(), .credential = std::nullopt}, collector);
+      {.url = server.Url(), .credential = std::nullopt, .options = {}},
+      collector);
   ASSERT_TRUE(stream.ok());
   ASSERT_TRUE(collector->WaitForStreams());
   (*stream)->Cancel();
@@ -828,7 +872,8 @@ TEST(RtspProviderTest, SendsReceiverReportsOnEachRtcpChannel) {
   auto collector = std::make_shared<Collector>();
   RtspElementaryStreamProvider provider;
   absl::StatusOr<std::unique_ptr<ElementaryStream>> stream = provider.Open(
-      {.url = server.Url(), .credential = std::nullopt}, collector);
+      {.url = server.Url(), .credential = std::nullopt, .options = {}},
+      collector);
   ASSERT_TRUE(stream.ok());
   ASSERT_TRUE(server.WaitForReports(2));
   std::vector<uint8_t> channels = server.ReportChannels();
@@ -846,7 +891,8 @@ TEST(RtspProviderTest, PauseAndResumeKeepTheStreamOpen) {
   auto collector = std::make_shared<Collector>();
   RtspElementaryStreamProvider provider;
   absl::StatusOr<std::unique_ptr<ElementaryStream>> stream = provider.Open(
-      {.url = server.Url(), .credential = std::nullopt}, collector);
+      {.url = server.Url(), .credential = std::nullopt, .options = {}},
+      collector);
   ASSERT_TRUE(stream.ok());
   ASSERT_TRUE(collector->WaitForStreams());
   EXPECT_TRUE((*stream)->Pause().ok());
