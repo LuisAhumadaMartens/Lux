@@ -106,8 +106,11 @@ class VcpkgPlanTest(unittest.TestCase):
                 "contains(github.event.pull_request.labels.*.name, 'full-ci'))")
         self.assertEqual(workflow["permissions"], {"contents": "read"})
         for job_name, job in workflow["jobs"].items():
-            self.assertEqual(job["if"], "github.event_name != 'pull_request'"
-                             if job_name == "ghsa-audit" else gate)
+            expected = {
+                "ghsa-audit": "github.event_name != 'pull_request'",
+                "project-sbom": "${{ !cancelled() && (" + gate + ") }}",
+            }.get(job_name, gate)
+            self.assertEqual(job["if"], expected)
             for step in job.get("steps", []):
                 self.assertNotIn("secrets.", str(step))
                 self.assertNotIn("actions/cache", step.get("uses", ""))
