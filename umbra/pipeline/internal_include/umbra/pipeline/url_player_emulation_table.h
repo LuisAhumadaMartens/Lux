@@ -51,7 +51,7 @@ struct UrlPlayerGapRow {
   UrlPlayerFeature feature;
 };
 
-inline constexpr std::array<UrlPlayerMemberRow, 86> kUrlPlayerMembers{{
+inline constexpr std::array<UrlPlayerMemberRow, 87> kUrlPlayerMembers{{
     {.kind = "attribute", .name = "src", .support = UrlPlayerSupport::kFull},
     {.kind = "method", .name = "load", .support = UrlPlayerSupport::kFull},
     {.kind = "method",
@@ -115,6 +115,9 @@ inline constexpr std::array<UrlPlayerMemberRow, 86> kUrlPlayerMembers{{
      .support = UrlPlayerSupport::kEmulated},
     {.kind = "method",
      .name = "addTextTrackFromUrl",
+     .support = UrlPlayerSupport::kEmulated},
+    {.kind = "extension",
+     .name = "addTimedMetadataListener",
      .support = UrlPlayerSupport::kEmulated},
     {.kind = "attribute",
      .name = "audioTracks",

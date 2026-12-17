@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <fstream>
@@ -45,6 +46,7 @@
 #include "umbra/player/events.h"
 #include "umbra/player/text_track.h"
 #include "umbra/player/text_track_routing.h"
+#include "umbra/player/timed_metadata.h"
 #include "umbra/player/tracks.h"
 #include "umbra/source/http_byte_stream_provider.h"
 #include "umbra/source/scheme_registry.h"
@@ -1776,6 +1778,124 @@ TEST_F(SourceRouterTest, ExposesInBandCeaCaptionsAsCaptionTracks) {
   EXPECT_TRUE(reentered_close);
   EXPECT_TRUE(caption_track->active_cues().empty());
   EXPECT_TRUE(caption_track->cues().empty());
+}
+
+TEST_F(SourceRouterTest, ForwardsInBandId3TagsWithTheirStreamTime) {
+  demux::test::SyntheticSpec spec;
+  spec.frames = 30;
+  spec.audio = false;
+  spec.id3 = true;
+  const demux::test::Synthetic synthetic = demux::test::BuildSynthetic(spec);
+  const std::vector<uint8_t> bytes = demux::test::Flatten(synthetic.packets);
+  provider_ = std::make_shared<source::test::FakeStreamProvider>(bytes, true,
+                                                                 true, 4096);
+  transport_ = std::make_shared<source::test::FakeHttpTransport>();
+  auto registry = std::make_shared<source::SchemeRegistry>();
+  ASSERT_TRUE(registry->RegisterByteStream(provider_).ok());
+  auto resolver = std::make_shared<source::SourceResolver>(registry, redactor_);
+  auto create = CreateSourceResolver(
+      resolver, runner_,
+      std::static_pointer_cast<penumbra::HttpTransport>(transport_), redactor_);
+  auto received = std::make_shared<std::vector<TimedMetadata>>();
+  TextTrackRoutingOptions options = DefaultTextOptions();
+  options.timed_metadata = [received](TimedMetadata metadata) {
+    received->push_back(std::move(metadata));
+  };
+  TextTrackList tracks;
+  auto routed = create("fake://example.test/tagged.ts", &tracks, options, {},
+                       false, {}, manifest::kDefaultDashMpdMaxBytes, {});
+  ASSERT_NE(routed, nullptr);
+  auto sink = std::make_shared<RecordingSink>();
+  ASSERT_TRUE(
+      runner_->PostTask([source = routed.get(), sink] { source->Open(sink); }));
+  for (size_t attempt = 0; attempt < 30 && !sink->description.has_value();
+       ++attempt) {
+    provider_->StepAll();
+    environment_.RunUntilIdle();
+  }
+  ASSERT_TRUE(sink->description.has_value());
+  ASSERT_TRUE(runner_->PostTask(
+      [source = routed.get()] { source->RequestSamples(1, 0x101, 100); }));
+  for (size_t attempt = 0; attempt < 30 && received->size() < 2; ++attempt) {
+    provider_->StepAll();
+    environment_.RunUntilIdle();
+  }
+  ASSERT_EQ(received->size(), 2U);
+  EXPECT_EQ(tracks.length(), 0U);
+  for (const TimedMetadata& metadata : *received) {
+    EXPECT_EQ(metadata.kind, TimedMetadataKind::kId3);
+    EXPECT_TRUE(metadata.scheme.empty());
+    EXPECT_TRUE(std::isnan(metadata.duration));
+    ASSERT_EQ(metadata.payload.size(), 30U);
+    EXPECT_EQ(metadata.payload[0], 'I');
+    EXPECT_EQ(metadata.payload[1], 'D');
+    EXPECT_EQ(metadata.payload[2], '3');
+  }
+  EXPECT_DOUBLE_EQ((*received)[0].start_time, 10.0);
+  EXPECT_DOUBLE_EQ((*received)[1].start_time, 11.0);
+  ASSERT_TRUE(runner_->PostTask([source = routed.get()] { source->Close(); }));
+  environment_.RunUntilIdle();
+}
+
+TEST_F(SourceRouterTest, ForwardsEmsgEventsWithTheirSchemeAndTiming) {
+  demux::test::TrackSpec audio;
+  audio.id = 1;
+  audio.timescale = 44100;
+  audio.codec = demux::test::TestCodec::kAac;
+  for (size_t index = 0; index < 12; ++index) {
+    demux::test::SampleSpec sample;
+    sample.size = 80 + static_cast<uint32_t>(index);
+    sample.duration = 1024;
+    audio.samples.push_back(sample);
+  }
+  demux::test::FragmentedSpec spec;
+  spec.tracks = {audio};
+  spec.boxes_before_fragment[1] = demux::test::EmsgV1(
+      "urn:example:ads", "7", 1000, 5000, 2000, 99, {1, 2, 3, 4});
+  const std::vector<uint8_t> bytes = demux::test::BuildFragmented(spec).bytes;
+  provider_ = std::make_shared<source::test::FakeStreamProvider>(bytes, true,
+                                                                 true, 4096);
+  transport_ = std::make_shared<source::test::FakeHttpTransport>();
+  auto registry = std::make_shared<source::SchemeRegistry>();
+  ASSERT_TRUE(registry->RegisterByteStream(provider_).ok());
+  auto resolver = std::make_shared<source::SourceResolver>(registry, redactor_);
+  auto create = CreateSourceResolver(
+      resolver, runner_,
+      std::static_pointer_cast<penumbra::HttpTransport>(transport_), redactor_);
+  auto received = std::make_shared<std::vector<TimedMetadata>>();
+  TextTrackRoutingOptions options = DefaultTextOptions();
+  options.timed_metadata = [received](TimedMetadata metadata) {
+    received->push_back(std::move(metadata));
+  };
+  auto routed = create("fake://example.test/events.mp4", nullptr, options, {},
+                       false, {}, manifest::kDefaultDashMpdMaxBytes, {});
+  ASSERT_NE(routed, nullptr);
+  auto sink = std::make_shared<RecordingSink>();
+  ASSERT_TRUE(
+      runner_->PostTask([source = routed.get(), sink] { source->Open(sink); }));
+  for (size_t attempt = 0; attempt < 30 && !sink->description.has_value();
+       ++attempt) {
+    provider_->StepAll();
+    environment_.RunUntilIdle();
+  }
+  ASSERT_TRUE(sink->description.has_value());
+  ASSERT_TRUE(runner_->PostTask(
+      [source = routed.get()] { source->RequestSamples(1, 1, 100); }));
+  for (size_t attempt = 0; attempt < 30 && received->empty(); ++attempt) {
+    provider_->StepAll();
+    environment_.RunUntilIdle();
+  }
+  ASSERT_EQ(received->size(), 1U);
+  const TimedMetadata& event = received->front();
+  EXPECT_EQ(event.kind, TimedMetadataKind::kEmsg);
+  EXPECT_EQ(event.scheme, "urn:example:ads");
+  EXPECT_EQ(event.value, "7");
+  EXPECT_EQ(event.id, 99U);
+  EXPECT_DOUBLE_EQ(event.start_time, 5.0);
+  EXPECT_DOUBLE_EQ(event.duration, 2.0);
+  EXPECT_EQ(event.payload, (std::vector<uint8_t>{1, 2, 3, 4}));
+  ASSERT_TRUE(runner_->PostTask([source = routed.get()] { source->Close(); }));
+  environment_.RunUntilIdle();
 }
 
 TEST_F(SourceRouterTest, PreviousSourceCaptionDoesNotBlockNewDefault) {

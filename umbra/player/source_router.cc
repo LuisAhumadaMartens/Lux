@@ -56,6 +56,7 @@
 #include "umbra/player/language_preferences.h"
 #include "umbra/player/text_track.h"
 #include "umbra/player/text_track_routing.h"
+#include "umbra/player/timed_metadata.h"
 #include "umbra/settings/settings_keys.h"
 #include "umbra/settings/store.h"
 #include "umbra/source/buffered_reader.h"
@@ -542,8 +543,16 @@ class RoutedSource final : public pipeline::SampleSource {
     }
 
     void OnMetadataStream(const demux::MetadataStreamInfo& stream) override {
-      if (closed_ || stream.kind != demux::MetadataKind::kCaptions ||
-          text_tracks_ == nullptr) {
+      if (closed_) {
+        return;
+      }
+      if (stream.kind != demux::MetadataKind::kCaptions) {
+        if (text_options_.timed_metadata) {
+          metadata_streams_[stream.stream_id] = stream;
+        }
+        return;
+      }
+      if (text_tracks_ == nullptr) {
         return;
       }
       caption_streams_[stream.stream_id] = stream.source_track_id;
@@ -554,6 +563,14 @@ class RoutedSource final : public pipeline::SampleSource {
     }
 
     void OnTimedMetadata(demux::TimedMetadataItem item) override {
+      if (closed_) {
+        return;
+      }
+      const auto metadata_stream = metadata_streams_.find(item.stream_id);
+      if (metadata_stream != metadata_streams_.end()) {
+        ForwardTimedMetadata(metadata_stream->second, item);
+        return;
+      }
       const auto source_track = caption_streams_.find(item.stream_id);
       if (closed_ || source_track == caption_streams_.end() ||
           text_tracks_ == nullptr) {
@@ -610,6 +627,27 @@ class RoutedSource final : public pipeline::SampleSource {
       }
       caption_timelines_[key].Apply(*track->second, snapshot);
       return true;
+    }
+
+    void ForwardTimedMetadata(const demux::MetadataStreamInfo& stream,
+                              const demux::TimedMetadataItem& item) const {
+      if (!text_options_.timed_metadata || !item.time.is_known()) {
+        return;
+      }
+      TimedMetadata metadata;
+      metadata.kind = stream.kind == demux::MetadataKind::kId3
+                          ? TimedMetadataKind::kId3
+                          : TimedMetadataKind::kEmsg;
+      metadata.scheme = stream.scheme;
+      metadata.value = stream.value;
+      metadata.id = item.event_id;
+      metadata.start_time = TimestampSeconds(item.time);
+      if (item.duration.is_known()) {
+        metadata.duration = TimestampSeconds(item.duration);
+      }
+      const std::span<const uint8_t> payload = item.payload.span();
+      metadata.payload.assign(payload.begin(), payload.end());
+      text_options_.timed_metadata(std::move(metadata));
     }
 
     static double TimestampSeconds(const penumbra::Timestamp& timestamp) {
@@ -1609,6 +1647,7 @@ class RoutedSource final : public pipeline::SampleSource {
     std::set<std::string> warned_text_tracks_;
     std::map<uint32_t, std::string> source_languages_;
     std::map<uint32_t, uint32_t> caption_streams_;
+    std::map<uint32_t, demux::MetadataStreamInfo> metadata_streams_;
     std::map<uint32_t, std::unique_ptr<text::CeaDecoder>> caption_decoders_;
     std::vector<std::shared_ptr<TextTrack>> source_text_tracks_;
     std::map<uint64_t, std::shared_ptr<TextTrack>> caption_tracks_;

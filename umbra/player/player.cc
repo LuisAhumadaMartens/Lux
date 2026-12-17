@@ -10,10 +10,13 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <deque>
 #include <functional>
+#include <iterator>
 #include <limits>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <set>
 #include <string>
@@ -73,6 +76,7 @@
 #include "umbra/player/text_track.h"
 #include "umbra/player/text_track_routing.h"
 #include "umbra/player/time_ranges.h"
+#include "umbra/player/timed_metadata.h"
 #include "umbra/player/tracks.h"
 #include "umbra/settings/platform.h"
 #include "umbra/settings/setting_types.h"
@@ -244,6 +248,36 @@ struct Listener {
 
 struct Registry {
   std::vector<std::shared_ptr<Listener>> listeners;
+};
+
+struct TimedMetadataQueue {
+  std::mutex mutex;
+  std::uint64_t generation = 0;
+  std::vector<TimedMetadata> items;
+};
+
+constexpr std::size_t kMaxRememberedEmsg = 1024;
+
+struct EmsgKey {
+  std::string scheme;
+  std::string value;
+  std::uint32_t id = 0;
+
+  friend bool operator==(const EmsgKey&, const EmsgKey&) = default;
+};
+
+EmsgKey KeyOf(const TimedMetadata& metadata) {
+  return {
+      .scheme = metadata.scheme, .value = metadata.value, .id = metadata.id};
+}
+
+struct TimedMetadataListener {
+  std::function<void(const TimedMetadata&)> callback;
+  bool active = true;
+};
+
+struct TimedMetadataListeners {
+  std::vector<std::shared_ptr<TimedMetadataListener>> listeners;
 };
 
 struct SettingsListener {
@@ -865,6 +899,14 @@ class Player::Impl {
   }
 
   void Load() {
+    ++load_generation_;
+    {
+      const std::scoped_lock lock(timed_metadata_->mutex);
+      timed_metadata_->generation = load_generation_;
+      timed_metadata_->items.clear();
+    }
+    pending_metadata_.clear();
+    dispatched_emsg_.clear();
     stitched_breaks_.clear();
     server_guided_breaks_.clear();
     client_side_breaks_.clear();
@@ -1084,6 +1126,26 @@ class Player::Impl {
       options.auto_discover_siblings = std::get<bool>(*auto_discover);
     }
     options.cea_selection = cea_selection_;
+    std::uint64_t generation = 0;
+    {
+      const std::scoped_lock lock(timed_metadata_->mutex);
+      generation = timed_metadata_->generation;
+    }
+    options.timed_metadata =
+        [queue = std::weak_ptr<TimedMetadataQueue>(timed_metadata_),
+         generation](TimedMetadata metadata) {
+          const std::shared_ptr<TimedMetadataQueue> locked = queue.lock();
+          if (locked == nullptr) {
+            return;
+          }
+          const std::scoped_lock lock(locked->mutex);
+          if (locked->generation != generation) {
+            return;
+          }
+          if (locked->items.size() < kMaxPendingTimedMetadata) {
+            locked->items.push_back(std::move(metadata));
+          }
+        };
     return options;
   }
 
@@ -1234,6 +1296,7 @@ class Player::Impl {
     } else {
       static_cast<void>(machine_.Seek(FromSeconds(seconds), reported));
     }
+    SeekTimedMetadata(seconds);
     UpdateTracks();
     return true;
   }
@@ -1703,6 +1766,10 @@ class Player::Impl {
     UpdateTracks();
     RefreshTrackLists();
     const std::weak_ptr<int> alive = alive_;
+    DeliverTimedMetadata(alive);
+    if (alive.expired()) {
+      return;
+    }
     const std::shared_ptr<Registry> registry = registry_;
     pipeline::EventQueue& queue = machine_.Events();
     std::vector<pipeline::QueueEntry> entries = queue.Drain();
@@ -1741,6 +1808,113 @@ class Player::Impl {
         std::erase(locked->listeners, listener);
       }
     });
+  }
+
+  Subscription AddTimedMetadataListener(
+      std::function<void(const TimedMetadata&)> callback) {
+    auto listener = std::make_shared<TimedMetadataListener>();
+    listener->callback = std::move(callback);
+    timed_metadata_listeners_->listeners.push_back(listener);
+    return Subscription([registry = std::weak_ptr<TimedMetadataListeners>(
+                             timed_metadata_listeners_),
+                         listener = std::move(listener)] {
+      listener->active = false;
+      if (const std::shared_ptr<TimedMetadataListeners> locked =
+              registry.lock()) {
+        std::erase(locked->listeners, listener);
+      }
+    });
+  }
+
+  static double TimedMetadataDue(const TimedMetadata& metadata) {
+    return std::isnan(metadata.start_time)
+               ? -std::numeric_limits<double>::infinity()
+               : metadata.start_time;
+  }
+
+  static bool SameEmsg(const TimedMetadata& a, const TimedMetadata& b) {
+    return a.kind == TimedMetadataKind::kEmsg &&
+           b.kind == TimedMetadataKind::kEmsg && a.scheme == b.scheme &&
+           a.value == b.value && a.id == b.id;
+  }
+
+  [[nodiscard]] bool EmsgDispatched(const TimedMetadata& metadata) const {
+    return metadata.kind == TimedMetadataKind::kEmsg &&
+           std::ranges::find(dispatched_emsg_, KeyOf(metadata)) !=
+               dispatched_emsg_.end();
+  }
+
+  void TakeArrivedTimedMetadata() {
+    std::vector<TimedMetadata> arrived;
+    {
+      const std::scoped_lock lock(timed_metadata_->mutex);
+      arrived.swap(timed_metadata_->items);
+    }
+    for (TimedMetadata& metadata : arrived) {
+      const bool duplicate =
+          EmsgDispatched(metadata) ||
+          std::ranges::any_of(pending_metadata_,
+                              [&metadata](const TimedMetadata& waiting) {
+                                return SameEmsg(waiting, metadata);
+                              });
+      if (duplicate) {
+        continue;
+      }
+      const double due = TimedMetadataDue(metadata);
+      const auto at = std::ranges::upper_bound(pending_metadata_, due, {},
+                                               TimedMetadataDue);
+      pending_metadata_.insert(at, std::move(metadata));
+      if (pending_metadata_.size() > kMaxPendingTimedMetadata) {
+        pending_metadata_.pop_back();
+      }
+    }
+  }
+
+  void SeekTimedMetadata(double target) {
+    TakeArrivedTimedMetadata();
+    dispatched_emsg_.clear();
+    const auto keep = std::ranges::lower_bound(pending_metadata_, target, {},
+                                               TimedMetadataDue);
+    pending_metadata_.erase(pending_metadata_.begin(), keep);
+  }
+
+  void DeliverTimedMetadata(const std::weak_ptr<int>& alive) {
+    TakeArrivedTimedMetadata();
+    if (pending_metadata_.empty() || machine_.IsSeeking()) {
+      return;
+    }
+    const penumbra::MediaTime now = machine_.CurrentTime();
+    if (!now.is_finite()) {
+      return;
+    }
+    const auto end = std::ranges::upper_bound(pending_metadata_, ToSeconds(now),
+                                              {}, TimedMetadataDue);
+    const std::vector<TimedMetadata> due(
+        std::make_move_iterator(pending_metadata_.begin()),
+        std::make_move_iterator(end));
+    pending_metadata_.erase(pending_metadata_.begin(), end);
+    const std::uint64_t generation = load_generation_;
+    for (const TimedMetadata& metadata : due) {
+      if (metadata.kind == TimedMetadataKind::kEmsg) {
+        if (EmsgDispatched(metadata)) {
+          continue;
+        }
+        dispatched_emsg_.push_back(KeyOf(metadata));
+        if (dispatched_emsg_.size() > kMaxRememberedEmsg) {
+          dispatched_emsg_.pop_front();
+        }
+      }
+      const std::vector<std::shared_ptr<TimedMetadataListener>> listeners =
+          timed_metadata_listeners_->listeners;
+      for (const std::shared_ptr<TimedMetadataListener>& listener : listeners) {
+        if (alive.expired() || generation != load_generation_) {
+          return;
+        }
+        if (listener->active && listener->callback) {
+          listener->callback(metadata);
+        }
+      }
+    }
   }
 
   Subscription AddSettingsListener(
@@ -2152,6 +2326,13 @@ class Player::Impl {
   std::shared_ptr<Registry> registry_ = std::make_shared<Registry>();
   std::shared_ptr<SettingsListeners> settings_listeners_ =
       std::make_shared<SettingsListeners>();
+  std::shared_ptr<TimedMetadataQueue> timed_metadata_ =
+      std::make_shared<TimedMetadataQueue>();
+  std::shared_ptr<TimedMetadataListeners> timed_metadata_listeners_ =
+      std::make_shared<TimedMetadataListeners>();
+  std::uint64_t load_generation_ = 0;
+  std::vector<TimedMetadata> pending_metadata_;
+  std::deque<EmsgKey> dispatched_emsg_;
   std::shared_ptr<internal::CaptionFontResources> caption_fonts_;
   std::shared_ptr<internal::CeaCaptionSelection> cea_selection_;
   Subscription text_track_events_;
@@ -2445,6 +2626,11 @@ std::shared_ptr<TextTrack> Player::AddTextTrackFromUrl(std::string url,
                                                        TextTrackKind kind) {
   return impl_->AddTextTrackFromUrl(std::move(url), std::move(label),
                                     std::move(language), kind);
+}
+
+Subscription Player::AddTimedMetadataListener(
+    std::function<void(const TimedMetadata&)> listener) {
+  return impl_->AddTimedMetadataListener(std::move(listener));
 }
 
 void Player::DispatchEvents() { impl_->Dispatch(); }
