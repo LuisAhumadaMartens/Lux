@@ -1879,6 +1879,44 @@ function tapDrawnFrames() {
       globalThis.workletNodes += 1;
     }
   };
+  globalThis.decoderTrace = [];
+  const trace = (entry) => {
+    if (globalThis.decoderTrace.length < 40) {
+      globalThis.decoderTrace.push({ at: Math.round(performance.now()), ...entry });
+    }
+  };
+  const VideoDecoderConstructor = globalThis.VideoDecoder;
+  if (typeof VideoDecoderConstructor === "function") {
+    const isConfigSupported = VideoDecoderConstructor.isConfigSupported.bind(VideoDecoderConstructor);
+    VideoDecoderConstructor.isConfigSupported = async (config) => {
+      const result = await isConfigSupported(config);
+      trace({ probe: config.codec, acceleration: config.hardwareAcceleration, supported: result.supported });
+      return result;
+    };
+    globalThis.VideoDecoder = class extends VideoDecoderConstructor {
+      #outputs = 0;
+      constructor(init) {
+        super({
+          output: (frame) => {
+            this.#outputs += 1;
+            if (this.#outputs <= 3) {
+              trace({ output: this.#outputs, timestamp: frame.timestamp });
+            }
+            init.output(frame);
+          },
+          error: (error) => {
+            trace({ decoderError: error.message });
+            init.error(error);
+          },
+        });
+      }
+
+      configure(config) {
+        trace({ configure: config.codec, acceleration: config.hardwareAcceleration });
+        super.configure(config);
+      }
+    };
+  }
   const texImage2D = WebGL2RenderingContext.prototype.texImage2D;
   globalThis.drawnFrames = 0;
   globalThis.frameTap = null;
@@ -1921,6 +1959,26 @@ async function openWebCodecs(source, { evidence = false } = {}) {
     }
   }, evidence);
   return opened;
+}
+
+const webCodecsDiagnostics = (page) => page.evaluate(() => {
+  const { player, errors } = globalThis.fixture;
+  return {
+    userAgent: navigator.userAgent,
+    cores: navigator.hardwareConcurrency,
+    drawn: globalThis.drawnFrames,
+    time: player.currentTime,
+    paused: player.paused,
+    ended: player.ended,
+    error: player.error?.message ?? null,
+    errors,
+    decoderTrace: globalThis.decoderTrace,
+  };
+});
+
+async function annotateWithDiagnostics(page, error) {
+  const diagnostics = await webCodecsDiagnostics(page).catch((reason) => ({ unavailable: String(reason) }));
+  return new Error(`${error.message}\n${JSON.stringify(diagnostics)}`, { cause: error });
 }
 
 const webCodecsState = (page) => page.evaluate(() => {
@@ -2152,6 +2210,8 @@ test("a stamped clip played on the WebCodecs path through two seeks leaves a log
       }
     }
     assert.ok(skipped <= maximumSkippedFrames, JSON.stringify({ skipped }));
+  } catch (error) {
+    throw await annotateWithDiagnostics(page, error);
   } finally {
     await context.close();
   }
@@ -2198,6 +2258,8 @@ test("a lost and restored WebGL context resumes drawing on the WebCodecs path wi
     assert.ok(result.openMaximum <= openFrameBound, JSON.stringify(result));
     assert.deepEqual([result.error, result.errors, result.marker], [null, [], "no reload"]);
     assert.deepEqual(failures, []);
+  } catch (error) {
+    throw await annotateWithDiagnostics(page, error);
   } finally {
     await context.close();
   }
