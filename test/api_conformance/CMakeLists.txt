@@ -12,14 +12,27 @@ target_link_libraries(umbra_api_conformance PUBLIC
 lux_target_options(umbra_api_conformance)
 lux_disable_exceptions(umbra_api_conformance)
 
+add_library(umbra_api_conformance_drm STATIC
+  drm_session_harness.cc)
+add_library(lux_test::api_conformance_drm ALIAS umbra_api_conformance_drm)
+target_include_directories(umbra_api_conformance_drm PUBLIC
+  "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(umbra_api_conformance_drm PUBLIC
+  umbra::drm_license
+  absl::strings)
+lux_target_options(umbra_api_conformance_drm)
+lux_disable_exceptions(umbra_api_conformance_drm)
+
 add_executable(umbra_api_conformance_tests
   ad_model_conformance_test.cc
+  drm_trace_test.cc
   event_trace_test.cc
   wpt_media_elements_test.cc)
 target_compile_definitions(umbra_api_conformance_tests PRIVATE
-  "LUX_TRACE_DIRECTORY=\"${CMAKE_CURRENT_SOURCE_DIR}/traces\"")
+  "LUX_TRACE_DIRECTORY=\"${CMAKE_CURRENT_SOURCE_DIR}/traces\""
+  "LUX_DRM_TRACE_DIRECTORY=\"${CMAKE_CURRENT_SOURCE_DIR}/drm_traces\"")
 target_link_libraries(umbra_api_conformance_tests PRIVATE
-  lux_test::api_conformance GTest::gtest_main)
+  lux_test::api_conformance lux_test::api_conformance_drm GTest::gtest_main)
 if(LUX_PORT STREQUAL "desktop")
   target_compile_definitions(umbra_api_conformance_tests PRIVATE
     LUX_API_CONFORMANCE_DEFAULT_PORT=1)

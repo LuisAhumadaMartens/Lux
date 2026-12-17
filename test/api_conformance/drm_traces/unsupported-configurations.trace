@@ -1,0 +1,14 @@
+scenario: unsupported-configurations
+provenance: eme-spec 3.1.1 requestMediaKeySystemAccess and 6.6.2 generateRequest, which reject a configuration or init data type the key system does not support with NotSupportedError
+step: request_access skd video/mp4
+expect: result:not-supported
+step: request_access keyids video/webm
+expect: result:not-supported
+step: request_access keyids video/mp4
+expect: result:ok
+step: create_session
+expect: result:ok
+step: generate_request cenc A
+expect: result:not-supported
+step: generate_request keyids A
+expect: result:ok message:license-request

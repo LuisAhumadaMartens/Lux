@@ -11,6 +11,7 @@
 #include <utility>
 #include <vector>
 
+#include "absl/strings/str_cat.h"
 #include "gtest/gtest.h"
 #include "umbra/base/error_catalogue.h"
 #include "umbra/base/error_detail.h"
@@ -756,6 +757,49 @@ TEST(DrmSessionTest, FailedCloseDoesNotReviveBufferedMessages) {
     backend->EmitMessage();
     EXPECT_EQ(messages, expected + 1);
   }
+}
+
+TEST(DrmSessionTest, ClosingEmptiesTheKeyStatusesBeforeTheCloseCompletes) {
+  const auto backend = std::make_shared<FakeBackend>();
+  const AccessResult access = RequestAccess(backend);
+  ASSERT_TRUE(access.Succeeded());
+  const SessionCreateResult created =
+      access.access->CreateMediaKeys().CreateSession(SessionType::kTemporary);
+  ASSERT_TRUE(created.Succeeded());
+  MediaKeySession session = *created.session;
+  std::vector<std::string> events;
+  session.SetKeyStatusesHandler(
+      [&events](const std::vector<KeyInformation>& statuses) {
+        events.push_back(absl::StrCat("statuses:", statuses.size()));
+      });
+  session.GenerateRequest(InitDataType::kCenc, {1, 2, 3},
+                          [](const OperationResult&) {});
+  backend->EmitGenerateStatuses({{{7, 6}, KeyStatus::kUsable}});
+  backend->FinishGenerate();
+  ASSERT_EQ(session.GetKeyStatuses().size(), 1U);
+
+  session.Close([&events, &session](const OperationResult& result) {
+    events.emplace_back(result.Succeeded() ? "closed" : "close-failed");
+    EXPECT_EQ(session.GetKeyStatuses().empty(), result.Succeeded());
+  });
+  backend->FinishClose(
+      OperationResult::Failure({base::ErrorCode::kDrmBackendFailure,
+                                base::ErrorCategory::kDrm,
+                                base::ErrorSeverity::kFatal,
+                                false,
+                                {},
+                                nullptr}));
+  EXPECT_EQ(events, (std::vector<std::string>{"statuses:1", "close-failed"}));
+  events.clear();
+  ASSERT_EQ(session.GetKeyStatuses().size(), 1U);
+
+  session.Close([&events, &session](const OperationResult& result) {
+    events.emplace_back(result.Succeeded() ? "closed" : "close-failed");
+    EXPECT_EQ(session.GetKeyStatuses().empty(), result.Succeeded());
+  });
+  backend->FinishClose();
+  EXPECT_EQ(events, (std::vector<std::string>{"statuses:0", "closed"}));
+  EXPECT_EQ(session.GetState(), SessionState::kClosed);
 }
 
 }
