@@ -199,12 +199,34 @@ TEST(ExplicitSegmentIndexTest, RejectsABrokenOpenSegment) {
   missing_init.segment.init_index = 3;
   EXPECT_FALSE(
       ExplicitSegmentIndex::Create(TwoSegmentsWith(missing_init)).ok());
+  HlsOpenSegment missing_part_key = OpenAfter(7, 8);
+  missing_part_key.segment.hls_parts[0].key_index = 0;
+  EXPECT_FALSE(
+      ExplicitSegmentIndex::Create(TwoSegmentsWith(missing_part_key)).ok());
   HlsOpenSegment bad_hint = OpenAfter(7, 8);
   bad_hint.part_hint = HlsPreloadHint{.type = "PART",
                                       .uri = "",
                                       .byte_range_start = std::nullopt,
                                       .byte_range_length = std::nullopt};
   EXPECT_FALSE(ExplicitSegmentIndex::Create(TwoSegmentsWith(bad_hint)).ok());
+}
+
+TEST(ExplicitSegmentIndexTest, RejectsAPartThatRefersToAMissingKey) {
+  ExplicitSegmentIndexParameters parameters = TwoSegmentsWith(OpenAfter(7, 8));
+  KeyReference key;
+  key.uri = "media.key";
+  parameters.key_references.push_back(key);
+  HlsPart part;
+  part.uri = "part.m4s";
+  part.duration = TimeDelta::FromSeconds(4);
+  part.key_index = 0;
+  parameters.segments[1].hls_parts.push_back(part);
+  EXPECT_TRUE(ExplicitSegmentIndex::Create(parameters).ok());
+  parameters.segments[1].hls_parts[0].key_index = 1;
+  const auto index = ExplicitSegmentIndex::Create(std::move(parameters));
+  ASSERT_FALSE(index.ok());
+  EXPECT_NE(index.status().message().find("refers to a missing key"),
+            std::string::npos);
 }
 
 TEST(ExplicitSegmentIndexTest, ErrorsUseTheManifestInvalidCatalogueEntry) {
@@ -660,6 +682,61 @@ TEST(MergeSegmentIndexesTest, TablesAreRemappedAndDoNotAccumulate) {
   for (std::size_t i = 0; i < (*merged)->size(); ++i) {
     EXPECT_EQ((*merged)->At(i).init_index, 0U);
   }
+}
+
+TEST(MergeSegmentIndexesTest, PartKeysAreRemappedWithTheirTables) {
+  const auto key = [](std::string uri) {
+    KeyReference reference;
+    reference.method = KeyMethod::kSampleAes;
+    reference.uri = std::move(uri);
+    return reference;
+  };
+  const auto make = [](std::int64_t first, std::vector<KeyReference> keys,
+                       std::uint32_t first_key, std::uint32_t second_key) {
+    ExplicitSegmentIndexParameters parameters;
+    parameters.first_sequence_number = first;
+    parameters.key_references = std::move(keys);
+    for (std::int64_t i = 0; i < 2; ++i) {
+      Segment segment = MakeSegment(first + i, (first + i) * 4, 4);
+      segment.key_index = second_key;
+      for (const std::uint32_t part_key : {first_key, second_key}) {
+        HlsPart part;
+        part.uri = "part.m4s";
+        part.duration = TimeDelta::FromSeconds(2);
+        part.key_index = part_key;
+        segment.hls_parts.push_back(part);
+      }
+      parameters.segments.push_back(std::move(segment));
+    }
+    HlsOpenSegment open = OpenAfter(first + 2, (first + 2) * 4);
+    open.segment.key_index = second_key;
+    open.segment.hls_parts[0].key_index = second_key;
+    parameters.open_segment = std::move(open);
+    return ExplicitSegmentIndex::Create(std::move(parameters));
+  };
+  const auto previous = make(0, {key("a.key"), key("b.key")}, 0, 1);
+  const auto next = make(1, {key("b.key"), key("a.key")}, 1, 0);
+  ASSERT_TRUE(previous.ok()) << previous.status();
+  ASSERT_TRUE(next.ok()) << next.status();
+  const auto merged = MergeSegmentIndexes(*previous, *next);
+  ASSERT_TRUE(merged.ok()) << merged.status();
+  const SegmentIndex& index = **merged;
+  const auto uri_of = [&index](std::optional<std::uint32_t> key_index) {
+    return key_index.has_value() && *key_index < index.KeyReferences().size()
+               ? index.KeyReferences()[*key_index].uri
+               : std::string();
+  };
+  ASSERT_EQ(index.size(), 2U);
+  for (std::size_t position = 0; position < index.size(); ++position) {
+    const Segment segment = index.At(position);
+    ASSERT_EQ(segment.hls_parts.size(), 2U);
+    EXPECT_EQ(uri_of(segment.hls_parts[0].key_index), "a.key");
+    EXPECT_EQ(uri_of(segment.hls_parts[1].key_index), "b.key");
+    EXPECT_EQ(uri_of(segment.key_index), "b.key");
+  }
+  ASSERT_NE(index.OpenSegment(), nullptr);
+  EXPECT_EQ(uri_of(index.OpenSegment()->segment.hls_parts[0].key_index),
+            "b.key");
 }
 
 TEST(MergeSegmentIndexesTest, RandomSlidingWindowsNeverRenumber) {

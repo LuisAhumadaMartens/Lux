@@ -2477,6 +2477,43 @@ TEST(HlsOpenSegmentTest, AHintAloneOpensAnEmptySegment) {
   ASSERT_TRUE(open->part_hint.has_value());
 }
 
+TEST(HlsOpenSegmentTest, PartsTakeTheKeyThatIsActiveWhenTheyAreListed) {
+  std::string text(kOpenSegmentHead);
+  text.append(
+      "#EXT-X-KEY:METHOD=SAMPLE-AES,URI=\"first.key\"\n"
+      "#EXT-X-PART:DURATION=0.5,URI=\"segment12.0.m4s\",INDEPENDENT=YES\n"
+      "#EXT-X-KEY:METHOD=SAMPLE-AES,URI=\"second.key\"\n"
+      "#EXT-X-PART:DURATION=0.5,URI=\"segment12.1.m4s\"\n"
+      "#EXTINF:1,\nsegment12.m4s\n"
+      "#EXT-X-PART:DURATION=0.5,URI=\"segment13.0.m4s\",INDEPENDENT=YES\n"
+      "#EXT-X-KEY:METHOD=NONE\n"
+      "#EXT-X-PART:DURATION=0.5,URI=\"segment13.1.m4s\"\n"
+      "#EXT-X-KEY:METHOD=SAMPLE-AES-CTR,URI=\"third.key\"\n"
+      "#EXT-X-PRELOAD-HINT:TYPE=PART,URI=\"segment13.2.m4s\"\n");
+  const auto parsed = ParseHlsMediaPlaylistWithPresentation(text);
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  const SegmentIndex& index = *parsed->index;
+  ASSERT_EQ(index.KeyReferences().size(), 3U);
+  const Segment& closed = index.At(index.size() - 1);
+  ASSERT_EQ(closed.hls_parts.size(), 2U);
+  ASSERT_TRUE(closed.hls_parts[0].key_index.has_value());
+  ASSERT_TRUE(closed.hls_parts[1].key_index.has_value());
+  EXPECT_EQ(index.KeyReferences()[*closed.hls_parts[0].key_index].uri,
+            "first.key");
+  EXPECT_EQ(index.KeyReferences()[*closed.hls_parts[1].key_index].uri,
+            "second.key");
+  EXPECT_EQ(closed.key_index, closed.hls_parts[1].key_index);
+  const HlsOpenSegment* open = index.OpenSegment();
+  ASSERT_NE(open, nullptr);
+  ASSERT_EQ(open->segment.hls_parts.size(), 2U);
+  EXPECT_EQ(open->segment.hls_parts[0].key_index,
+            closed.hls_parts[1].key_index);
+  EXPECT_FALSE(open->segment.hls_parts[1].key_index.has_value());
+  ASSERT_TRUE(open->segment.key_index.has_value());
+  EXPECT_EQ(index.KeyReferences()[*open->segment.key_index].method,
+            KeyMethod::kSampleAesCtr);
+}
+
 TEST(HlsOpenSegmentTest, APlaylistWithoutPartsOrAnEndedOneHasNoOpenSegment) {
   const auto regular =
       ParseHlsMediaPlaylistWithPresentation(std::string(kOpenSegmentHead));

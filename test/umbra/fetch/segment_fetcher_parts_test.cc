@@ -153,10 +153,14 @@ class PartFixture {
 
   void Start(const Playlist& playlist, MediaTime position,
              bool sample_aes = false) {
+    StartIndex(MakePartIndex(playlist, sample_aes), position);
+  }
+
+  void StartIndex(std::shared_ptr<const manifest::SegmentIndex> index,
+                  MediaTime position) {
     fixture.Run([this, position] { fixture.fetcher->Seek(position); });
     fixture.Select(StreamKind::kVideo,
-                   MakeTrack("video", StreamKind::kVideo,
-                             MakePartIndex(playlist, sample_aes)),
+                   MakeTrack("video", StreamKind::kVideo, std::move(index)),
                    SwitchMode::kAfterInFlight, true);
     fixture.Settle();
   }
@@ -242,14 +246,115 @@ TEST(SegmentFetcherPartsTest, SinkWithoutPartSupportWaitsForWholeSegments) {
             LoaderState::kWaitingForAvailability);
 }
 
-TEST(SegmentFetcherPartsTest, SampleAesStreamsWaitForWholeSegments) {
+penumbra::test::HttpScript KeySizedScript() {
+  penumbra::test::HttpScript script = PartScript();
+  for (penumbra::HttpChunk& chunk : script.chunks) {
+    chunk.data = penumbra::SharedBytes::Adopt(std::vector<uint8_t>(8, 7));
+  }
+  return script;
+}
+
+std::vector<uint8_t> FilledIv(uint8_t value) {
+  std::vector<uint8_t> iv(16, value);
+  return iv;
+}
+
+std::shared_ptr<const manifest::SegmentIndex> SampleAesPartIndex(
+    const std::vector<uint32_t>& open_part_keys,
+    std::optional<manifest::HlsPreloadHint> hint) {
+  manifest::ExplicitSegmentIndexParameters parameters;
+  parameters.first_sequence_number = 0;
+  for (uint8_t key = 0; key < 2; ++key) {
+    manifest::KeyReference reference;
+    reference.method = manifest::KeyMethod::kSampleAes;
+    reference.uri = absl::StrCat("https://cdn.test/key", key, ".bin");
+    reference.key_format = "identity";
+    reference.iv = FilledIv(static_cast<uint8_t>(key + 1));
+    parameters.key_references.push_back(std::move(reference));
+  }
+  manifest::Segment complete;
+  complete.sequence_number = 0;
+  complete.start = Seconds(0);
+  complete.duration = penumbra::TimeDelta::FromSeconds(kSegmentSeconds);
+  complete.uri = SegmentUri(0);
+  complete.key_index = 0;
+  complete.hls_parts = MakeParts(0, kPartsPerSegment, PartOptions());
+  for (manifest::HlsPart& part : complete.hls_parts) {
+    part.key_index = 0;
+  }
+  parameters.segments.push_back(std::move(complete));
+  manifest::HlsOpenSegment open;
+  open.segment.sequence_number = 1;
+  open.segment.start = Seconds(kSegmentSeconds);
+  open.segment.duration = penumbra::TimeDelta::FromSeconds(
+      static_cast<int64_t>(open_part_keys.size()));
+  open.segment.hls_parts = MakeParts(1, open_part_keys.size(), PartOptions());
+  for (size_t part = 0; part < open_part_keys.size(); ++part) {
+    open.segment.hls_parts[part].key_index = open_part_keys[part];
+  }
+  open.segment.key_index = open_part_keys.empty() ? 0U : open_part_keys.back();
+  open.part_hint = std::move(hint);
+  parameters.open_segment = std::move(open);
+  auto index = manifest::ExplicitSegmentIndex::Create(std::move(parameters));
+  EXPECT_TRUE(index.ok()) << index.status();
+  return index.ok() ? *index : nullptr;
+}
+
+std::vector<std::string> RequestedUrls(const Fixture& fixture) {
+  std::vector<std::string> urls;
+  for (const penumbra::HttpRequest& request : fixture.transport->Requests()) {
+    urls.push_back(request.url.substr(std::string("https://cdn.test/").size()));
+  }
+  return urls;
+}
+
+std::vector<std::vector<uint8_t>> ChunkIvs(const RecordingSink& sink) {
+  std::vector<std::vector<uint8_t>> ivs;
+  ivs.reserve(sink.media_chunk_sample_aes.size());
+  for (const std::optional<SampleAesKey>& key : sink.media_chunk_sample_aes) {
+    ivs.push_back(key.has_value() ? key->iv : std::vector<uint8_t>());
+  }
+  return ivs;
+}
+
+TEST(SegmentFetcherPartsTest, SampleAesPartsArriveAsChunksCarryingTheirKey) {
   PartFixture test;
-  test.Start({.complete = 1, .open_parts = 3, .hint = Hint(1, 3), .parts = {}},
-             Seconds(0), true);
-  EXPECT_THAT(test.Requests(), ElementsAre("seg0.m4s"));
-  EXPECT_THAT(test.fixture.sink->media_chunk_offsets, IsEmpty());
-  EXPECT_EQ(test.fixture.State(StreamKind::kVideo),
-            LoaderState::kWaitingForAvailability);
+  ASSERT_TRUE(test.fixture.transport->SetScript(KeySizedScript()).ok());
+  test.StartIndex(SampleAesPartIndex({0, 0}, Hint(1, 2)), Seconds(4));
+  EXPECT_THAT(RequestedUrls(test.fixture),
+              ElementsAre("key0.bin", "seg1.part0.m4s", "seg1.part1.m4s",
+                          "seg1.part2.m4s"));
+  EXPECT_THAT(test.fixture.sink->media_chunk_offsets,
+              ElementsAre(0, 8, 16, 24, 32, 40));
+  ASSERT_THAT(test.fixture.sink->media_chunk_sample_aes, SizeIs(6));
+  for (const std::optional<SampleAesKey>& key :
+       test.fixture.sink->media_chunk_sample_aes) {
+    ASSERT_TRUE(key.has_value());
+    EXPECT_EQ(key->method, manifest::KeyMethod::kSampleAes);
+    EXPECT_EQ(key->iv, FilledIv(1));
+    EXPECT_EQ(
+        std::vector<uint8_t>(key->key.span().begin(), key->key.span().end()),
+        std::vector<uint8_t>(16, 7));
+  }
+  EXPECT_THAT(test.fixture.sink->errors, IsEmpty());
+}
+
+TEST(SegmentFetcherPartsTest, AKeyChangeBetweenPartsReachesTheSinkMidSegment) {
+  PartFixture test;
+  ASSERT_TRUE(test.fixture.transport->SetScript(KeySizedScript()).ok());
+  test.StartIndex(SampleAesPartIndex({0, 1}, Hint(1, 2)), Seconds(4));
+  EXPECT_THAT(RequestedUrls(test.fixture),
+              ElementsAre("key0.bin", "key1.bin", "seg1.part0.m4s",
+                          "seg1.part1.m4s", "seg1.part2.m4s"));
+  ASSERT_THAT(test.fixture.sink->media_chunk_segments, SizeIs(6));
+  for (const manifest::Segment& segment :
+       test.fixture.sink->media_chunk_segments) {
+    EXPECT_EQ(segment.sequence_number, 1);
+  }
+  EXPECT_THAT(ChunkIvs(*test.fixture.sink),
+              ElementsAre(FilledIv(1), FilledIv(1), FilledIv(2), FilledIv(2),
+                          FilledIv(2), FilledIv(2)));
+  EXPECT_THAT(test.fixture.sink->errors, IsEmpty());
 }
 
 TEST(SegmentFetcherPartsTest, HintedPartIsRequestedBeforeThePlaylistListsIt) {

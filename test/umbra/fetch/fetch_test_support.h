@@ -93,6 +93,7 @@ class RecordingSink final : public SegmentSink {
     media_chunk_segments.push_back(chunk.segment);
     media_chunk_tracks.push_back(chunk.track.Value());
     media_chunk_generations.push_back(chunk.generation);
+    media_chunk_sample_aes.push_back(chunk.sample_aes);
     inits_before_chunk.push_back(Count(Event::Kind::kInit));
   }
   void OnMediaSegmentEnd(const MediaSegmentEndData& segment) override {
@@ -168,6 +169,7 @@ class RecordingSink final : public SegmentSink {
   std::vector<manifest::Segment> media_chunk_segments;
   std::vector<std::string> media_chunk_tracks;
   std::vector<uint64_t> media_chunk_generations;
+  std::vector<std::optional<SampleAesKey>> media_chunk_sample_aes;
   bool stream_media = false;
   bool partial_segments = false;
   std::function<void(StreamKind)> on_init_segment;
