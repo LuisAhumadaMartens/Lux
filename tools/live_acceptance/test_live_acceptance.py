@@ -111,6 +111,43 @@ class RecoveryTest(unittest.TestCase):
         self.assertIn("2500 ms", fails(live_acceptance.check_recovery, records,
                                        "seek_to_window_start"))
 
+    def test_window_start_recovery_allows_a_second_warning_after_the_window_slid_during_the_seek(
+            self):
+        records = self.records("seek_to_window_start", 42006, 42006)
+        records += [warning(42200, "seek_to_window_start", 43998, 44000, 46006),
+                    sample(42300, trigger="seeked", current_ms=46006)]
+        live_acceptance.check_recovery(records, "seek_to_window_start")
+
+    def test_window_start_recovery_with_three_warnings_fails(self):
+        records = self.records("seek_to_window_start", 42006, 42006)
+        for index in range(2):
+            start = 44000 + 2000 * index
+            records += [warning(42200 + 100 * index, "seek_to_window_start", start - 2, start,
+                                start + 2006),
+                        sample(42250 + 100 * index, trigger="seeked", current_ms=start + 2006)]
+        self.assertIn("one to 2", fails(live_acceptance.check_recovery, records,
+                                        "seek_to_window_start"))
+
+    def test_a_second_warning_without_a_following_seek_fails(self):
+        records = self.records("seek_to_window_start", 42006, 42006)
+        records.append(warning(42200, "seek_to_window_start", 43998, 44000, 46006))
+        self.assertIn("no seek", fails(live_acceptance.check_recovery, records,
+                                       "seek_to_window_start"))
+
+    def test_a_second_warning_that_is_not_behind_the_window_fails(self):
+        records = self.records("seek_to_window_start", 42006, 42006)
+        records += [warning(42200, "seek_to_window_start", 44500, 44000, 46006),
+                    sample(42300, trigger="seeked", current_ms=46006)]
+        self.assertIn("not behind", fails(live_acceptance.check_recovery, records,
+                                          "seek_to_window_start"))
+
+    def test_live_recovery_allows_only_one_warning(self):
+        records = self.records("seek_to_live", 64000, 64100)
+        records += [warning(42200, "seek_to_live", 43998, 44000, 64000),
+                    sample(42300, trigger="seeked", current_ms=64000)]
+        self.assertIn("expected one LiveBehindWindow", fails(live_acceptance.check_recovery,
+                                                              records, "seek_to_live"))
+
     def test_live_recovery_lands_at_the_live_position(self):
         live_acceptance.check_recovery(self.records("seek_to_live", 64000, 64100),
                                        "seek_to_live")

@@ -116,16 +116,18 @@ def check_seek_to_live(samples, threshold_ms=SEEK_TO_LIVE_THRESHOLD_MS,
     require(live.get("at_live_edge") is True, "the seek to live is not at the live edge")
 
 
-def behind_window_warning(records, policy):
+def behind_window_warnings(records, policy, limit):
     found = [record for record in warnings(records) if record.get("name") == "LiveBehindWindow"]
-    require(len(found) == 1, f"expected one LiveBehindWindow warning, found {len(found)}")
-    warning = found[0]
-    require(warning.get("code") == 8004, f"the warning code is {warning.get('code')}")
-    require(warning.get("policy") == policy,
-            f"the warning names policy {warning.get('policy')}, not {policy}")
-    for key in ("position_ms", "window_start_ms", "destination_ms"):
-        require(key in warning, f"the warning has no {key}")
-    return warning
+    expected = "one" if limit == 1 else f"one to {limit}"
+    require(1 <= len(found) <= limit,
+            f"expected {expected} LiveBehindWindow warning, found {len(found)}")
+    for warning in found:
+        require(warning.get("code") == 8004, f"the warning code is {warning.get('code')}")
+        require(warning.get("policy") == policy,
+                f"the warning names policy {warning.get('policy')}, not {policy}")
+        for key in ("position_ms", "window_start_ms", "destination_ms"):
+            require(key in warning, f"the warning has no {key}")
+    return found
 
 
 def recovery_seek(records, warning):
@@ -136,8 +138,7 @@ def recovery_seek(records, warning):
     return seeked[0]
 
 
-def check_recovery(records, policy, segment_ms=SEGMENT_MS + SEGMENT_SLACK_MS):
-    warning = behind_window_warning(records, policy)
+def check_recovery_warning(records, warning, policy, segment_ms):
     position = float(warning["position_ms"])
     window_start = float(warning["window_start_ms"])
     destination = float(warning["destination_ms"])
@@ -158,6 +159,17 @@ def check_recovery(records, policy, segment_ms=SEGMENT_MS + SEGMENT_SLACK_MS):
     require(landed <= segment_ms,
             f"the recovery seek landed {landed:.0f} ms from its destination")
     require(seeked.get("paused") is False, "the player is paused after the recovery")
+
+
+def check_recovery(records, policy, segment_ms=SEGMENT_MS + SEGMENT_SLACK_MS):
+    limit = 2 if policy == "seek_to_window_start" else 1
+    found = behind_window_warnings(records, policy, limit)
+    for warning in found:
+        check_recovery_warning(records, warning, policy, segment_ms)
+    if len(found) == 2:
+        first_seek = recovery_seek(records, found[0])
+        require(found[1]["elapsed_ms"] > first_seek["elapsed_ms"],
+                "the second warning came before the first recovery seek")
 
 
 def check_recovery_error(records):
