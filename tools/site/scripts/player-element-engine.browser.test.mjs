@@ -810,9 +810,13 @@ test(`${browserName} operates the settings menu with keyboard shortcuts disabled
     await ready(page);
     const settings = page.getByRole("button", { name: "Settings" });
     const waitForFocus = (control) => control.and(page.locator(":focus")).waitFor({ timeout: 3000 });
+    const rootMenu = page.getByRole("menu", { name: "Settings" });
+    await openSettings(page);
+    await rootMenu.getByRole("menuitem", { name: "Quality" }).waitFor();
+    await page.keyboard.press("Escape");
+    await rootMenu.waitFor({ state: "detached" });
     await settings.focus();
     await page.keyboard.press("Enter");
-    const rootMenu = page.getByRole("menu", { name: "Settings" });
     const speed = rootMenu.getByRole("menuitem", { name: "Speed" });
     await speed.waitFor();
     await page.keyboard.press("ArrowUp");
