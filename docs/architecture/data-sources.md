@@ -480,7 +480,11 @@ server confirms `NetStream.Play.Start`, which is also the end of the connect tim
 per track from `penumbra/protocol` (see [live protocol components](live-protocol-sources.md#rtsp)) on one worker
 thread, with RTP interleaved on the RTSP connection, and delivers each depacketised unit as an `EncodedSample`.
 The desktop port registers it as its only elementary-stream provider. `DesktopPortOptions::rtsp_connect_timeout_ms`
-and `rtsp_jitter_buffer_ms` set `RtspProviderOptions`.
+and `rtsp_jitter_buffer_ms` set `RtspProviderOptions`. `SourceRouter` passes `network.protocol.jitter_buffer_ms` and the
+`network.rtsp.*` settings in `ElementaryStreamRequest::options` when the player's settings set them, and
+`ApplyRtspOptions` applies them to that stream. The jitter buffer must be between 0 and 5000 ms. `network.rtsp.transport`
+`tcp` and `auto` play over TCP; `udp` fails the open with `kUnimplemented`, because the provider does not yet receive RTP
+over UDP.
 
 | URL | Meaning |
 | --- | --- |

@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "absl/status/status.h"
+#include "absl/time/time.h"
 #include "fake_http_transport.h"
 #include "fake_network.h"
 #include "gtest/gtest.h"
@@ -26,6 +27,9 @@
 #include "umbra/manifest/dash_mpd_parser.h"
 #include "umbra/pipeline/sample_source.h"
 #include "umbra/player/source_router.h"
+#include "umbra/settings/platform.h"
+#include "umbra/settings/settings_keys.h"
+#include "umbra/settings/store.h"
 #include "umbra/source/scheme_registry.h"
 #include "umbra/source/source_resolver.h"
 
@@ -105,7 +109,8 @@ class SourceRouterElementaryTest : public ::testing::Test {
                 std::vector<std::string>{"rtsp"})),
         sink_(std::make_shared<ElementarySink>()) {}
 
-  void Start(const std::string& url) {
+  void Start(const std::string& url,
+             const std::optional<settings::Snapshot>& settings = std::nullopt) {
     auto registry = std::make_shared<source::SchemeRegistry>();
     ASSERT_TRUE(registry->RegisterElementaryStream(provider_).ok());
     auto resolver =
@@ -114,7 +119,7 @@ class SourceRouterElementaryTest : public ::testing::Test {
         resolver, runner_, std::make_shared<source::test::FakeHttpTransport>(),
         redactor_);
     routed_ = create(url, nullptr, {}, {}, false, {},
-                     manifest::kDefaultDashMpdMaxBytes, std::nullopt);
+                     manifest::kDefaultDashMpdMaxBytes, settings);
     ASSERT_NE(routed_, nullptr);
     ASSERT_TRUE(runner_->PostTask([this] { routed_->Open(sink_); }));
     environment_.RunUntilIdle();
@@ -219,6 +224,29 @@ TEST_F(SourceRouterElementaryTest, AFailureAfterTheOpenIsASourceError) {
   ASSERT_TRUE(sink_->source_error.has_value());
   EXPECT_EQ(sink_->source_error->code, base::ErrorCode::kSourceReadFailed);
   EXPECT_FALSE(sink_->open_error.has_value());
+}
+
+TEST_F(SourceRouterElementaryTest, ProtocolSettingsReachTheProvider) {
+  settings::Store store(settings::GetRegistry(), settings::Platform::kLinux);
+  ASSERT_TRUE(store
+                  .Set(settings::Layer::kIntegrator,
+                       settings::kNetworkRtspTransport,
+                       settings::NetworkRtspTransport::kTcp)
+                  .ok());
+  ASSERT_TRUE(store
+                  .Set(settings::Layer::kUser,
+                       settings::kNetworkProtocolJitterBufferMs,
+                       absl::Milliseconds(300))
+                  .ok());
+  Start("rtsp://cam.test/live", store.TakeSnapshot());
+  const std::vector<penumbra::ElementaryStreamRequest> requests =
+      provider_->Requests();
+  ASSERT_EQ(requests.size(), 1U);
+  EXPECT_EQ(requests.front().options,
+            (std::vector<penumbra::ProtocolOption>{
+                {.key = "network.protocol.jitter_buffer_ms", .value = "300"},
+                {.key = "network.rtsp.transport", .value = "tcp"}}));
+  Close();
 }
 
 }
