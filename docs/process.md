@@ -127,11 +127,13 @@ puts anything needing attention first (a failing `main`, new security alerts, is
 such as bug, security, `ci-health` and follow-up issues) and then totals, the health of `main`, open alert counts,
 pull requests grouped by milestone, issues, milestone progress with the change over the window, and the open pull
 request queue with anything waiting more than 48 hours. The message has plain-text and HTML parts and is sent
-through the Resend HTTP API from `reports@mail.lux.cat`. The workflow reads the repository token and, optionally,
-`MAIN_HEALTH_TOKEN` for alerts the default token cannot read. The maintainer sets two repository secrets:
-`REPORT_API_KEY`, a send-only Resend key scoped to `mail.lux.cat`, and `REPORT_TO`, one or more recipients separated
-by commas. The recipient and the key never appear in the repository, the logs or the job summary. When either secret
-is missing, the job writes the report to the job summary and succeeds. Run
+through the Resend HTTP API from `dev@mail.lux.cat` with the recipients as the reply-to address, because
+`mail.lux.cat` has no inbox. The workflow reads the repository token and, optionally, `MAIN_HEALTH_TOKEN` for alerts
+the default token cannot read. The job runs in the `report` environment, which only `main` can use. The maintainer
+sets two secrets in that environment: `REPORT_API_KEY`, a send-only Resend key scoped to `mail.lux.cat`, and
+`REPORT_TO`, one or more recipients separated by commas. The recipient and the key never appear in the repository, the
+logs or the job summary. When either secret is missing, the job writes the report to the job summary and succeeds.
+Run
 `python3 tools/ci/daily_report.py --repository <owner>/<name> --dry-run` to print the report without sending it.
 
 The Web MSE conformance workflow ([`web-conformance.yml`](../.github/workflows/web-conformance.yml)) builds the
