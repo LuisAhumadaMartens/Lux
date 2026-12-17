@@ -1,7 +1,6 @@
 #include "drm_session_harness.h"
 
 #include <array>
-#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <span>
