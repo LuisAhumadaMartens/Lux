@@ -185,6 +185,45 @@ final class LuxConsumerTests: XCTestCase {
     }
 
     @MainActor
+    func testStitchedAdBreakRulesAndSkipControl() throws {
+        let player = try LuxPlayer()
+        XCTAssertTrue(try player.setStitchedAdBreaks([
+            LuxStitchedAdBreak(
+                id: "pre", start: 0, duration: 15,
+                skipControlOffset: 5, skipControlDuration: 8, restrictSkip: true),
+            LuxStitchedAdBreak(id: "mid", start: 40, duration: 10, restrictJump: true),
+        ]))
+        XCTAssertEqual(try player.adBreaks, [
+            LuxAdBreak(
+                id: "pre", start: 0, end: 15, contentStart: 0, contentResume: 0,
+                skipControlOffset: 5, skipControlDuration: 8, restrictSkip: true),
+            LuxAdBreak(id: "mid", start: 40, end: 50, contentStart: 25, contentResume: 25, restrictJump: true),
+        ])
+        XCTAssertEqual(try player.currentAdBreak?.skipControlOffset, 5)
+        XCTAssertFalse(try player.canSkipAdBreak)
+        XCTAssertFalse(try player.skipAdBreak())
+    }
+
+    @MainActor
+    func testRefusedPlaybackRateReachesAdRestrictionSubscribers() async throws {
+        let player = try LuxPlayer()
+        XCTAssertTrue(try player.setStitchedAdBreaks([
+            LuxStitchedAdBreak(id: "pre", start: 0, duration: 15, restrictSkip: true),
+        ]))
+        var iterator = player.adRestrictions.makeAsyncIterator()
+        XCTAssertThrowsError(try player.setPlaybackRate(2)) {
+            XCTAssertEqual($0 as? LuxError, .invalidArgument)
+        }
+        XCTAssertEqual(try player.playbackRate, 1)
+        player.drainEvents()
+        let restriction = await iterator.next()
+        XCTAssertEqual(restriction, LuxAdRestriction(kind: .playbackRate, breakId: "pre", requested: 2))
+        try player.close()
+        let finished = await iterator.next()
+        XCTAssertNil(finished)
+    }
+
+    @MainActor
     func testEventsFinishOnCloseAndAfterDestruction() async throws {
         var player: LuxPlayer? = try LuxPlayer()
         let stream = try XCTUnwrap(player).events
