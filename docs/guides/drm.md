@@ -103,9 +103,9 @@ budget.
 | A response over 1 MiB, a bad path or bad base64 | 5008 `DrmLicenseResponseInvalid` | No |
 
 Requests to individualise a device are not sent to a licence server, and a key system without a server URL fails with
-5002 `DrmConfigurationUnsupported` without touching the network. The managed exchange exists in Umbra and has tests
-against a local licence server. It is not connected to the player yet, so a licence server only helps once the platform
-key systems arrive.
+5002 `DrmConfigurationUnsupported` without touching the network. The player uses the managed exchange for ClearKey: set
+`drm.servers.org_w3_clearkey` and leave `drm.clearkey.keys` empty, and each new key ID in the stream is requested once,
+with playback of that track waiting for the licence. The platform key systems use it once they arrive.
 
 ## DRM on the web
 

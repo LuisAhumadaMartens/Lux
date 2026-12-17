@@ -11,7 +11,7 @@ gtest_discover_tests(umbra_drm_unittests
 add_executable(umbra_drm_license_unittests
   clear_key_test.cc encrypted_events_test.cc hls_sample_aes_test.cc
   license_wrapping_test.cc
-  license_exchange_test.cc)
+  license_exchange_test.cc managed_clear_key_test.cc)
 target_link_libraries(umbra_drm_license_unittests PRIVATE
   umbra::drm_license umbra::base_test_support GTest::gtest_main Threads::Threads)
 target_include_directories(umbra_drm_license_unittests PRIVATE
