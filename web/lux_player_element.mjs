@@ -656,6 +656,7 @@ export class LuxPlayerElement extends HTMLElement {
   #presentationController = null;
   #menuKey = "";
   #menuHighlight = -1;
+  #swallowSpaceKeyUp = false;
   #menuWasOpen = false;
   #frameListener = (event) => this.#applyFrame(event.detail);
   #effectListener = (event) => this.#onEffect(event.detail);
@@ -1297,6 +1298,7 @@ export class LuxPlayerElement extends HTMLElement {
     controls.addEventListener("pointerenter", (event) => this.#onPointerEnter(event, "POINTER_ENTERED"));
     controls.addEventListener("pointerleave", (event) => this.#onPointerEnter(event, "POINTER_LEFT"));
     root.addEventListener("keydown", (event) => this.#onKeyDown(event));
+    root.addEventListener("keyup", (event) => this.#onKeyUp(event));
     root.addEventListener("focusin", (event) => this.#onFocusIn(event));
     surface.addEventListener("click", () => this.#onSurfaceClick());
     seekbar.addEventListener("pointerdown", (event) => this.#onSeekPointerDown(event));
@@ -2015,7 +2017,15 @@ export class LuxPlayerElement extends HTMLElement {
     return true;
   }
 
+  #onKeyUp(event) {
+    if (event.key === " " && this.#swallowSpaceKeyUp) {
+      this.#swallowSpaceKeyUp = false;
+      event.preventDefault();
+    }
+  }
+
   #onKeyDown(event) {
+    this.#swallowSpaceKeyUp = false;
     if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || this.#ui === null) {
       return;
     }
@@ -2027,6 +2037,7 @@ export class LuxPlayerElement extends HTMLElement {
       }
       if (target?.matches?.("[role^=menuitem]") && this.#parts.menuList.contains(target)) {
         this.#send("MENU_PICK", { argument: Number(target.getAttribute("data-index")) });
+        this.#swallowSpaceKeyUp = key === " ";
         event.preventDefault();
         return;
       }
