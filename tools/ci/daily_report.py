@@ -13,7 +13,7 @@ import zoneinfo
 import main_health
 
 ENDPOINT = "https://api.resend.com/emails"
-SENDER = "Lux daily report <reports@mail.lux.cat>"
+SENDER = "Lux Dev <dev@mail.lux.cat>"
 USER_AGENT = "lux-daily-report"
 TIMEOUT_SECONDS = 30
 TESTS_REPORTED = 5
@@ -399,6 +399,7 @@ def send(report, api_key, recipients, opener=urllib.request.urlopen):
     payload = json.dumps({
         "from": SENDER,
         "to": recipients,
+        "reply_to": recipients,
         "subject": report["subject"],
         "text": render_text(report),
         "html": render_html(report),
