@@ -313,9 +313,11 @@ void RtspClient::Transmit(PendingRequest& request, int64_t now_us) {
     message.headers.emplace_back("Session", session_id_);
   }
   if (authenticator_.has_value()) {
-    message.headers.emplace_back(
-        "Authorization",
-        authenticator_->Authorize(request.method, request.uri));
+    std::optional<std::string> authorization =
+        authenticator_->Authorize(request.method, request.uri);
+    if (authorization.has_value()) {
+      message.headers.emplace_back("Authorization", std::move(*authorization));
+    }
   }
   RtspAction action;
   action.kind = RtspAction::Kind::kSendControl;
@@ -397,7 +399,12 @@ void RtspClient::HandleUnauthorized(const RtspResponse& response,
     Fail(RtspErrorKind::kUnauthorized, response.status);
     return;
   }
-  authenticator_.emplace(*challenge, config_.credentials, config_.client_nonce);
+  authenticator_.emplace(*challenge, config_.credentials, config_.client_nonce,
+                         config_.digest_hasher);
+  if (!authenticator_->CanAuthorize()) {
+    Fail(RtspErrorKind::kUnauthorized, response.status);
+    return;
+  }
   if (!pending_.has_value()) {
     return;
   }

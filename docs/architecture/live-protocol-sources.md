@@ -157,9 +157,11 @@ sockets and tests drive every transition without a network.
 
 `ChooseAuthChallenge` picks the strongest challenge from the `WWW-Authenticate` headers: Digest with SHA-256, then
 Digest with MD5, then Basic. `RtspAuthenticator` answers with `Basic`, `MD5`, `MD5-sess`, `SHA-256` or `SHA-256-sess`
-Digest (RFC 7616), including `qop=auth` with an incrementing nonce count. The hash functions are small, dependency-free
-implementations that the tests check against the RFC and FIPS vectors, so the component keeps depending on the
-standard library only. `RtspCredentials` has no printing or formatting members, and the client never copies the
+Digest (RFC 7616), including `qop=auth` with an incrementing nonce count. The hashes come from a `DigestHasher` that the port
+sets in `RtspClientConfig::digest_hasher`; the component implements no hash itself and keeps depending on the standard
+library only. The desktop port adapts its `CryptoProvider::ComputeHash` to it. The OpenSSL provider is tested against
+the RFC and FIPS vectors, and the protocol tests use a fake hasher. A Digest challenge fails with
+`RtspErrorKind::kUnauthorized` when the port sets no hasher or the hasher reports no hash, while Basic needs none. `RtspCredentials` has no printing or formatting members, and the client never copies the
 password into an action, an error or a log line; only the computed `Authorization` header leaves it, as part of the
 bytes to send. Integrators must not log those bytes. A `401` with a stale nonce is answered once more with the new
 nonce. A second `401` with the same challenge fails with `RtspErrorKind::kUnauthorized`, as does a `401` with no

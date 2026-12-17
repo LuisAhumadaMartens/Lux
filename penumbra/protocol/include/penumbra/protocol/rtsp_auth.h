@@ -2,9 +2,12 @@
 #define PENUMBRA_PROTOCOL_RTSP_AUTH_H_
 
 #include <cstdint>
+#include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace penumbra::protocol {
@@ -12,6 +15,18 @@ namespace penumbra::protocol {
 enum class RtspAuthScheme {
   kBasic,
   kDigest,
+};
+
+enum class DigestHashFunction {
+  kMd5,
+  kSha256,
+};
+
+class DigestHasher {
+ public:
+  virtual ~DigestHasher() = default;
+  [[nodiscard]] virtual std::optional<std::vector<uint8_t>> Hash(
+      DigestHashFunction function, std::span<const uint8_t> data) = 0;
 };
 
 enum class DigestAlgorithm {
@@ -54,10 +69,13 @@ class RtspCredentials {
 class RtspAuthenticator {
  public:
   RtspAuthenticator(RtspAuthChallenge challenge, RtspCredentials credentials,
-                    std::string client_nonce);
+                    std::string client_nonce,
+                    std::shared_ptr<DigestHasher> hasher);
 
-  [[nodiscard]] std::string Authorize(std::string_view method,
-                                      std::string_view uri);
+  [[nodiscard]] bool CanAuthorize() const;
+
+  [[nodiscard]] std::optional<std::string> Authorize(std::string_view method,
+                                                     std::string_view uri);
 
   [[nodiscard]] const RtspAuthChallenge& Challenge() const {
     return challenge_;
@@ -67,6 +85,7 @@ class RtspAuthenticator {
   RtspAuthChallenge challenge_;
   RtspCredentials credentials_;
   std::string client_nonce_;
+  std::shared_ptr<DigestHasher> hasher_;
   uint32_t nonce_count_ = 0;
 };
 

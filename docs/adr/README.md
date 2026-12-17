@@ -71,5 +71,6 @@ Settled decisions. Open questions live in
 | [0063](0063-count-a-webcodecs-chunk-as-in-flight-until-its-frame-comes-out.md) | Count a WebCodecs chunk as in flight until its frame comes out | Accepted |
 | [0064](0064-hold-play-promises-until-a-port-that-can-refuse-to-start-presents.md) | Hold play promises until a port that can refuse to start presents | Accepted |
 | [0065](0065-draw-learn-more-in-the-ad-band-and-keep-the-click-through-url-with-the-provider.md) | Draw Learn more in the ad band and keep the click-through URL with the provider | Accepted |
+| [0066](0066-compute-rtsp-digest-hashes-through-the-crypto-provider.md) | Compute RTSP Digest hashes through the crypto provider | Accepted |
 
 New ADRs start from [0000-template.md](0000-template.md).

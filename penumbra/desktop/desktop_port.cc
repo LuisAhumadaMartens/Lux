@@ -1443,7 +1443,8 @@ class DesktopPort final : public Port,
         rtsp_provider_(
             std::make_shared<RtspElementaryStreamProvider>(RtspProviderOptions{
                 .connect_timeout_ms = options_.rtsp_connect_timeout_ms,
-                .jitter_buffer_ms = options_.rtsp_jitter_buffer_ms})),
+                .jitter_buffer_ms = options_.rtsp_jitter_buffer_ms,
+                .crypto = crypto_})),
         srt_provider_(std::make_shared<SrtByteStreamProvider>(options_.srt)),
         capabilities_({.disabled_decoders = options_.disabled_decoders,
                        .max_video_height = options_.max_video_height,
@@ -1477,14 +1478,14 @@ class DesktopPort final : public Port,
   bool presenter_warning_logged_ = false;
   std::shared_ptr<CurlHttpTransport> transport_;
   std::shared_ptr<StderrLogSink> log_sink_;
+  std::shared_ptr<CryptoProvider> crypto_ =
+      std::make_shared<OpenSslCryptoProvider>();
   std::shared_ptr<FileByteStreamProvider> file_provider_;
   std::shared_ptr<HttpByteStreamProvider> http_provider_;
   std::shared_ptr<UdpByteStreamProvider> udp_provider_;
   std::shared_ptr<RtmpByteStreamProvider> rtmp_provider_;
   std::shared_ptr<RtspElementaryStreamProvider> rtsp_provider_;
   std::shared_ptr<SrtByteStreamProvider> srt_provider_;
-  std::shared_ptr<CryptoProvider> crypto_ =
-      std::make_shared<OpenSslCryptoProvider>();
   DesktopCapabilityProvider capabilities_;
   DesktopComponentFactory components_;
   DecoderSettings decoder_settings_;

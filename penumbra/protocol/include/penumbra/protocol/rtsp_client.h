@@ -3,6 +3,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -48,6 +49,7 @@ enum class RtspClientState {
 struct RtspClientConfig {
   std::string url;
   RtspCredentials credentials;
+  std::shared_ptr<DigestHasher> digest_hasher;
   RtspTransportMode transport = RtspTransportMode::kAuto;
   int64_t udp_fallback_timeout_us = 3000000;
   int64_t request_timeout_us = 10000000;
