@@ -66,7 +66,7 @@ export const h264Clips = [
   { format: "H.264/AAC DASH", source: "/mse/dash.mpd", height: 90, audio: true, probe: adaptiveProbe },
   {
     format: "H.264/AAC Matroska remuxed to fMP4", source: "/mse/matroska.mkv", height: 90, audio: true,
-    sync: { videoStartsLater: 0.021, audioEndsLater: 0.04 },
+    sync: { videoStartsLater: 0, audioEndsLater: -0.001 },
     probe: { ...adaptiveProbe, inputMimeType: "video/x-matroska" },
   },
   {
