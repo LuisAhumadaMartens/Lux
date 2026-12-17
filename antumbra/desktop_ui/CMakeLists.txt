@@ -15,6 +15,7 @@ lux_embed_blob("${_icon_source}" "lux/desktop_ui/embedded_icons.h"
 
 add_library(antumbra_desktop_ui STATIC
   accessibility_tree.cc
+  accessibility_update.cc
   animation.cc
   caption_fonts.cc
   compose.cc
