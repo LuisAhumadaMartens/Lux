@@ -253,6 +253,23 @@ def _before_target(video, seek, later):
     return None
 
 
+def _target_painted_before_seeked(video, seek, frames, first):
+    target = seek.get("target_us")
+    if seek.get("mode") != ACCURATE or target is None or first.stamp is None:
+        return None
+    if first.index <= _expected_index(video, first.stream, target):
+        return None
+    for frame in _presented_after(frames, seek.ticket, None):
+        if frame is first:
+            return None
+        if frame.stamp is None:
+            continue
+        if (frame.index >= _expected_index(video, frame.stream, target)
+                and _check_seek(video, seek, frame, frames) is None):
+            return frame
+    return None
+
+
 def first_frame_after_seek(log, expectation):
     seeks = sorted(log.of_kind("seek"), key=lambda record: record.time)
     if not seeks:
@@ -290,6 +307,10 @@ def first_frame_after_seek(log, expectation):
                 unpresented.append(seek)
             continue
         problem = _check_seek(video, seek, first, frames)
+        if problem is not None and seeked is not None:
+            if _target_painted_before_seeked(video, seek, frames,
+                                             first) is not None:
+                problem = None
         if problem is None:
             problem = _before_target(video, seek, counted[1:])
         if problem is not None:

@@ -4,6 +4,7 @@ import io
 import json
 import os
 import pathlib
+import re
 import subprocess
 import unittest
 import urllib.parse
@@ -402,7 +403,13 @@ class WorkflowTest(unittest.TestCase):
             pushes_to_main = "main" in (on.get("push") or {}).get("branches", [])
             if pushes_to_main or "schedule" in on:
                 expected.add(name)
-        self.assertEqual(set(self.workflow["on"]["workflow_run"]["workflows"]), expected)
+        patterns = self.workflow["on"]["workflow_run"]["workflows"]
+        self.assertEqual({re.sub(r"\\(.)", r"\1", pattern) for pattern in patterns}, expected)
+
+    def test_escapes_filter_pattern_characters_in_workflow_names(self):
+        for pattern in self.workflow["on"]["workflow_run"]["workflows"]:
+            with self.subTest(pattern=pattern):
+                self.assertIsNone(re.search(r"(?<!\\)[*+?!\[\]]", pattern))
 
     def test_triggers_are_completed_main_runs_a_schedule_and_manual_dispatch(self):
         triggers = self.workflow["on"]
