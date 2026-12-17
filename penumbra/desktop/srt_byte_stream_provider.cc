@@ -210,7 +210,7 @@ constexpr std::array<OptionParameter, 5> kOptionParameters = {{
 absl::Status ApplyOptions(const std::vector<ProtocolOption>& options,
                           SrtEndpoint& endpoint) {
   for (const ProtocolOption& option : options) {
-    const auto mapping =
+    const auto* const mapping =
         std::ranges::find(kOptionParameters, option.key, &OptionParameter::key);
     if (mapping == kOptionParameters.end()) {
       continue;

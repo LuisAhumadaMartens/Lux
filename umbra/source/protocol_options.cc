@@ -14,6 +14,7 @@
 #include "absl/status/statusor.h"
 #include "absl/strings/str_cat.h"
 #include "absl/strings/str_split.h"
+#include "penumbra/interface/stream_provider.h"
 #include "umbra/base/error_catalogue.h"
 #include "umbra/base/url_redactor.h"
 #include "umbra/settings/setting_parser.h"
