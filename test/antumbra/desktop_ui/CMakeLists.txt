@@ -1,7 +1,8 @@
 find_package(ZLIB REQUIRED)
 find_package(Freetype REQUIRED)
 
-add_executable(desktop_ui_unit_test accessibility_tree_test.cc font_memory_test.cc
+add_executable(desktop_ui_unit_test accessibility_tree_test.cc
+  accessibility_update_test.cc font_memory_test.cc
   unit_test.cc)
 target_include_directories(desktop_ui_unit_test PRIVATE
   "${CMAKE_CURRENT_SOURCE_DIR}"
