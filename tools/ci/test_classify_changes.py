@@ -173,6 +173,12 @@ class ClassifyChangesTest(unittest.TestCase):
                     classify_changes, "changed_files", return_value=[path]):
                 self.assertEqual(self.decisions()["wasm"], "true")
 
+    def test_wasm_classifier_selects_eme_bridge_inputs(self):
+        for path in ("web/eme_bridge.mjs", "tools/site/scripts/eme-bridge.browser.test.mjs"):
+            with self.subTest(path=path), mock.patch.object(
+                    classify_changes, "changed_files", return_value=[path]):
+                self.assertEqual(self.decisions()["wasm"], "true")
+
     def test_wasm_classifier_selects_startup_report_inputs(self):
         for path in ("tools/site/scripts/wasm-startup-report.mjs",
                      "tools/site/scripts/wasm-startup-report.test.mjs",
