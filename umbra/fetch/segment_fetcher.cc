@@ -137,6 +137,7 @@ struct Item {
   std::string key_cache_key;
   std::string required_key_uri;
   std::string required_key_cache_key;
+  std::optional<manifest::KeyReference> key_reference;
   std::int64_t sequence_number = 0;
   manifest::IndexLocation location;
   std::string url;
@@ -2029,6 +2030,9 @@ absl::Status SegmentFetcher::Impl::QueueMedia(
       init.sequence_number = segment.sequence_number;
       init.required_key_uri = init_key.uri;
       init.required_key_cache_key = init_key.cache_key;
+      if (section.key_index.has_value()) {
+        init.key_reference = index.KeyReferences()[*section.key_index];
+      }
       init.url = *std::move(url);
       init.range = section.byte_range;
       init.cache_key = key;
@@ -2056,6 +2060,9 @@ absl::Status SegmentFetcher::Impl::QueueMedia(
   media.segment = segment;
   media.required_key_uri = media_target->uri;
   media.required_key_cache_key = media_target->cache_key;
+  if (segment.key_index.has_value()) {
+    media.key_reference = index.KeyReferences()[*segment.key_index];
+  }
   media.url = *std::move(url);
   media.range = segment.byte_range;
   media.estimated_bytes = estimate;
@@ -2177,6 +2184,9 @@ bool SegmentFetcher::Impl::CanStart(RequestClass request_class,
 
 const manifest::KeyReference* SegmentFetcher::Impl::KeyReferenceFor(
     StreamKind kind, const Item& item) {
+  if (item.key_reference.has_value()) {
+    return &*item.key_reference;
+  }
   const manifest::SegmentIndex* index = StreamOf(kind).provider.Index();
   const std::optional<std::uint32_t> key_index = item.kind == ItemKind::kInit
                                                      ? item.init.key_index

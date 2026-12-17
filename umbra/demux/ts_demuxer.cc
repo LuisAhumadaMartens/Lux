@@ -144,7 +144,9 @@ std::optional<SampleAesStream> SampleAesStreamForType(uint8_t stream_type) {
 }
 
 void TsDemuxer::SetPesDecryptor(PesDecryptor decryptor) {
-  pes_decryptor_ = std::move(decryptor);
+  pes_decryptor_ =
+      decryptor ? std::make_shared<const PesDecryptor>(std::move(decryptor))
+                : nullptr;
 }
 
 bool TsDemuxer::DecryptPayload(const Stream& stream,
@@ -155,13 +157,13 @@ bool TsDemuxer::DecryptPayload(const Stream& stream,
   if (!sample_aes.has_value() || payload.empty()) {
     return true;
   }
-  if (!pes_decryptor_) {
+  if (stream.pes_decryptor == nullptr) {
     RecordFailure(absl::FailedPreconditionError(
         "a SAMPLE-AES elementary stream has no key"));
     return false;
   }
   absl::StatusOr<std::vector<uint8_t>> decrypted =
-      pes_decryptor_(*sample_aes, payload);
+      (*stream.pes_decryptor)(*sample_aes, payload);
   if (!decrypted.ok()) {
     RecordFailure(decrypted.status());
     return false;
@@ -712,6 +714,7 @@ void TsDemuxer::HandleEsPacket(Stream& stream, const ts::PacketHeader& header,
     stream.pes.clear();
     stream.pes_expected = 0;
     stream.pes_active = true;
+    stream.pes_decryptor = pes_decryptor_;
     stream.pes_offset = offset;
     stream.pes_random_access = header.adaptation.random_access;
   } else if (!stream.pes_active) {

@@ -112,6 +112,7 @@ class TsDemuxer final : public Demuxer {
     std::optional<penumbra::StreamInfo> info;
     std::optional<TsSampleParts> held;
     std::vector<uint8_t> pes;
+    std::shared_ptr<const PesDecryptor> pes_decryptor;
     AccessUnit unit;
     CaptionReorderQueue caption_reorder;
     size_t pes_expected = 0;
@@ -230,7 +231,7 @@ class TsDemuxer final : public Demuxer {
   DemuxerOutput& output_;
   TsDemuxerOptions options_;
   TsDemuxerStats stats_;
-  PesDecryptor pes_decryptor_;
+  std::shared_ptr<const PesDecryptor> pes_decryptor_;
   ByteQueue queue_;
   std::optional<uint64_t> source_size_;
   bool seekable_ = true;

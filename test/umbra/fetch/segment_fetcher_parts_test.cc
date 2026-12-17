@@ -255,7 +255,8 @@ penumbra::test::HttpScript KeySizedScript() {
 }
 
 std::vector<uint8_t> FilledIv(uint8_t value) {
-  return std::vector<uint8_t>(16, value);
+  std::vector<uint8_t> iv(16, value);
+  return iv;
 }
 
 std::shared_ptr<const manifest::SegmentIndex> SampleAesPartIndex(
@@ -309,6 +310,7 @@ std::vector<std::string> RequestedUrls(const Fixture& fixture) {
 
 std::vector<std::vector<uint8_t>> ChunkIvs(const RecordingSink& sink) {
   std::vector<std::vector<uint8_t>> ivs;
+  ivs.reserve(sink.media_chunk_sample_aes.size());
   for (const std::optional<SampleAesKey>& key : sink.media_chunk_sample_aes) {
     ivs.push_back(key.has_value() ? key->iv : std::vector<uint8_t>());
   }

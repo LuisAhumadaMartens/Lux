@@ -3738,7 +3738,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
                       .sequence_number = chunk.segment.sequence_number,
                       .next_offset = 0,
                       .carried_bytes = 0,
-                      .sample_aes = std::nullopt};
+                      .sample_aes = chunk.sample_aes};
       queue.streamed_end = penumbra::MediaTime::Unknown();
       demux::Demuxer* begun = BeginMediaSegment(
           chunk.kind, chunk.track, chunk.segment, chunk.bytes, std::nullopt);
@@ -3752,7 +3752,6 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
         Fail(applied);
         return;
       }
-      open_segments_.at(slot)->sample_aes = chunk.sample_aes;
     }
     std::optional<OpenSegment>& open = open_segments_.at(slot);
     if (!open.has_value() || open->generation != chunk.generation ||

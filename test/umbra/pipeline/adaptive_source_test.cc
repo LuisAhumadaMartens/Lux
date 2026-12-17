@@ -3569,7 +3569,8 @@ struct LowLatencySampleAesRun {
 };
 
 std::vector<std::uint8_t> KeyBytes(std::uint8_t value) {
-  return std::vector<std::uint8_t>(16, value);
+  std::vector<std::uint8_t> bytes(16, value);
+  return bytes;
 }
 
 LowLatencySampleAesRun PlayLowLatencySampleAes(LowLatencySampleAes hls) {
