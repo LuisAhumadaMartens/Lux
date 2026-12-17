@@ -8,6 +8,9 @@ import yaml
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 CODEQL = "github/codeql-action/"
 ANALYSIS_PERMISSIONS = {"contents": "read", "security-events": "write"}
+MAIN_GROUPS = {
+    "codeql.yml": "github.event_name == 'push' && format('main-{0}', github.sha)",
+}
 
 
 def load(path):
@@ -40,7 +43,7 @@ class CodeqlWorkflowTest(unittest.TestCase):
     def test_runs_on_pull_requests_main_schedule_and_demand(self):
         triggers = self.workflow["on"]
         self.assertCountEqual(triggers["pull_request"]["types"],
-                              ["opened", "synchronize", "reopened", "labeled"])
+                              ["opened", "synchronize", "reopened"])
         self.assertNotIn("pull_request_target", triggers)
         self.assertEqual(triggers["push"], {"branches": ["main"]})
         self.assertEqual(len(triggers["schedule"]), 1)
@@ -74,14 +77,18 @@ class CodeqlWorkflowTest(unittest.TestCase):
     def test_codeql_actions_share_one_full_commit_pin(self):
         references = [step["uses"] for job in self.jobs.values()
                       for step in steps_using(job, CODEQL)]
-        self.assertEqual(len(references), 4)
+        self.assertEqual(len(references), 6)
         for reference in references:
             self.assertRegex(
                 reference, r"\Agithub/codeql-action/(init|analyze)@[0-9a-f]{40}\Z")
         self.assertEqual(len({reference.split("@")[1] for reference in references}), 1)
 
     def test_languages_build_modes_suite_and_categories(self):
-        expected = {"workflows": ("actions", "none"), "cxx": ("c-cpp", "manual")}
+        expected = {
+            "scripts": ("${{ matrix.language }}", "none"),
+            "cxx-pull-request": ("c-cpp", "none"),
+            "cxx": ("c-cpp", "manual"),
+        }
         for name, (language, mode) in expected.items():
             with self.subTest(job=name):
                 job = self.jobs[name]
@@ -143,20 +150,36 @@ class CodeqlWorkflowTest(unittest.TestCase):
             with self.subTest(variable=variable):
                 self.assertEqual(job["env"][variable], build["env"][variable])
 
-    def test_only_trusted_main_runs_write_analysis_results(self):
-        job = self.jobs["cxx"]
-        self.assertEqual(job["needs"], "changes")
-        for name in ("workflows", "cxx"):
-            self.assertEqual(
-                self.jobs[name]["if"],
-                "github.event_name != 'pull_request' && github.ref == 'refs/heads/main'")
-        self.assertNotIn("if", self.jobs["changes"])
-        classify = step_named(self.jobs["changes"], "Classify changed paths")
-        reference = step_named(self.ci["changes"], "Classify changed paths")
-        self.assertEqual(classify["run"], reference["run"])
-        self.assertEqual(classify["env"], reference["env"])
-        (checkout,) = steps_using(self.jobs["changes"], "actions/checkout@")
-        self.assertEqual(checkout["with"]["fetch-depth"], "0")
+    def test_main_runs_the_build_and_pull_requests_run_every_language_without_one(self):
+        main_only = "github.event_name != 'pull_request' && github.ref == 'refs/heads/main'"
+        same_repository = ("github.event_name == 'pull_request' && "
+                           "github.event.pull_request.head.repo.full_name == github.repository")
+        self.assertEqual(self.jobs["cxx"]["if"], main_only)
+        self.assertEqual(self.jobs["cxx-pull-request"]["if"], same_repository)
+        self.assertEqual(" ".join(self.jobs["scripts"]["if"].split()),
+                         f"({same_repository}) || ({main_only})")
+        self.assertNotIn("changes", self.jobs)
+        for name, job in self.jobs.items():
+            with self.subTest(job=name):
+                self.assertNotIn("needs", job)
+
+    def test_script_languages_are_analysed_on_every_event(self):
+        job = self.jobs["scripts"]
+        languages = [entry["language"] for entry in job["strategy"]["matrix"]["include"]]
+        self.assertEqual(languages, ["actions", "javascript-typescript", "python"])
+        self.assertEqual(job["strategy"]["fail-fast"], "false")
+
+    def test_pull_requests_analyse_cpp_without_a_build_under_the_main_category(self):
+        job = self.jobs["cxx-pull-request"]
+        (init,) = steps_using(job, CODEQL + "init@")
+        (analyze,) = steps_using(job, CODEQL + "analyze@")
+        self.assertEqual(init["with"]["languages"], "c-cpp")
+        self.assertEqual(init["with"]["build-mode"], "none")
+        self.assertEqual(init["with"]["queries"], "security-extended")
+        self.assertEqual(analyze["with"]["category"], self.jobs["cxx"]["steps"][-1]["with"]["category"])
+        self.assertEqual(steps_using(job, "actions/cache"), [])
+        for step in job["steps"]:
+            self.assertNotIn("cmake", step.get("run", ""))
 
 
 PUBLIC_TOKEN = "${{ github.event_name != 'pull_request' && github.token || '' }}"
@@ -196,8 +219,8 @@ class WorkflowTrustBoundaryTest(unittest.TestCase):
             concurrency = load(f".github/workflows/{name}").get("concurrency", {})
             with self.subTest(workflow=name):
                 self.assertIn("github.event.pull_request.number", concurrency.get("group", ""))
-                main_group = "format('main-{0}', github.sha)" if name == "codeql.yml" else "'main'"
-                self.assertIn(f"github.event_name == 'push' && {main_group}", concurrency["group"])
+                self.assertIn(MAIN_GROUPS.get(name, "github.event_name == 'push' && 'main'"),
+                              concurrency["group"])
                 self.assertIn("github.run_id", concurrency["group"])
                 self.assertEqual(concurrency["cancel-in-progress"],
                                  "${{ github.event_name == 'pull_request' }}")
@@ -302,7 +325,7 @@ class WorkflowTrustBoundaryTest(unittest.TestCase):
     def test_write_permissions_and_tokens_are_limited_to_trusted_jobs(self):
         privileged = {
             ("ci.yml", "deploy"), ("pages-deploy.yml", "deploy"),
-            ("codeql.yml", "workflows"), ("codeql.yml", "cxx"),
+            ("codeql.yml", "scripts"), ("codeql.yml", "cxx"), ("codeql.yml", "cxx-pull-request"),
             ("fuzz-continuous.yml", "report"), ("scorecard.yml", "analysis"),
             ("cancel-closed-pr.yml", "cancel"), ("ci.yml", "duplicate-schedule"),
             ("codeql.yml", "duplicate-schedule"), ("apple.yml", "duplicate-schedule"),

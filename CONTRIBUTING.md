@@ -55,7 +55,7 @@ Editing the pull request description does not restart CI.
 Apply the `full-ci` label to run the native licence inventories and remote conformance probe. It also enables
 clang-tidy, the platform builds, sanitizers, libFuzzer, WebAssembly conformance, A/V synchronisation, the C++ API reference
 for the affected paths. Every push to `main` selects the full suite and CodeQL analysis, including for
-documentation changes. See the [CI job descriptions](docs/process.md#continuous-integration).
+documentation changes, and every pull request from a branch of this repository runs CodeQL on all its languages. See the [CI job descriptions](docs/process.md#continuous-integration).
 
 The Apple packages workflow and the dependency security scan use the scarce macOS runners, so a pull request
 starts their macOS jobs only with the `full-ci` label. The Apple packages workflow also starts them when the
