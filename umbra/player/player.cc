@@ -23,10 +23,12 @@
 #include <variant>
 #include <vector>
 
+#include "absl/functional/any_invocable.h"
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "absl/strings/str_cat.h"
 #include "absl/time/time.h"
+#include "penumbra/interface/crypto_provider.h"
 #include "penumbra/interface/decoder_types.h"
 #include "penumbra/interface/evidence.h"
 #include "penumbra/interface/http_transport.h"
