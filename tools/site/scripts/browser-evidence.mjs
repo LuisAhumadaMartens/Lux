@@ -11,6 +11,8 @@ export const maxEvidenceText = 1024 * 1024;
 const maxString = 2000;
 const maxItems = 500;
 const maxDepth = 6;
+const maxVersionParts = 8;
+const hexDigits = Array.from("0123456789abcdef");
 const trustedCharacters = Array.from({ length: 0x7f - 0x20 }, (_, index) => String.fromCharCode(0x20 + index)).concat(["\n", "\t"]);
 
 export function pngFromBase64(text) {
@@ -37,34 +39,91 @@ export function trustedText(text, limit = maxString) {
   return result;
 }
 
-export function plainValue(value, depth = 0, textLimit = maxString) {
-  if (value === null) {
-    return null;
-  }
-  if (typeof value === "boolean") {
-    return value ? true : false;
-  }
-  if (typeof value === "number") {
-    return Number.isFinite(value) ? Number(value) : null;
-  }
-  if (typeof value === "string") {
-    return trustedText(value, textLimit);
-  }
-  if (depth >= maxDepth) {
-    return null;
-  }
-  if (Array.isArray(value)) {
-    return value.slice(0, maxItems).map((item) => plainValue(item, depth + 1, textLimit));
-  }
-  if (typeof value === "object") {
-    const plain = {};
-    for (const key of Object.keys(value).slice(0, maxItems)) {
-      plain[trustedText(key)] = plainValue(value[key], depth + 1, textLimit);
-    }
-    return plain;
-  }
-  return null;
+function number(value) {
+  return typeof value === "number" && Number.isFinite(value) ? Number(value) : null;
 }
+
+function boolean(value) {
+  return value === true ? true : value === false ? false : null;
+}
+
+function digits(value) {
+  if (typeof value !== "string" || !/^[0-9]{1,15}$/.test(value)) {
+    return null;
+  }
+  return String(Number(value));
+}
+
+function hexadecimal(value) {
+  if (typeof value !== "string" || !/^[0-9a-f]{1,64}$/.test(value)) {
+    return null;
+  }
+  let result = "";
+  for (let index = 0; index < value.length; index += 1) {
+    result += hexDigits.find((digit) => digit === value.charAt(index)) ?? "0";
+  }
+  return result;
+}
+
+function version(value) {
+  const text = browserVersion(value);
+  if (text === null) {
+    return null;
+  }
+  return (text.match(/[0-9]+/g) ?? []).slice(0, maxVersionParts).map((part) => String(Number(part))).join(".");
+}
+
+function member(value, allowed) {
+  return allowed.find((candidate) => candidate === value) ?? null;
+}
+
+function build(value, rule, depth) {
+  if (depth > maxDepth) {
+    throw new Error("The evidence schema is nested too deeply");
+  }
+  switch (rule.kind) {
+    case "number":
+      return number(value);
+    case "boolean":
+      return boolean(value);
+    case "digits":
+      return digits(value);
+    case "hexadecimal":
+      return hexadecimal(value);
+    case "version":
+      return version(value);
+    case "one-of":
+      return member(value, rule.values);
+    case "list": {
+      const items = Array.isArray(value) ? value.slice(0, maxItems) : [];
+      return items.map((item) => build(item, rule.item, depth + 1));
+    }
+    case "record": {
+      const source = typeof value === "object" && value !== null ? value : {};
+      const record = {};
+      for (const key of Object.keys(rule.fields)) {
+        record[key] = build(source[key], rule.fields[key], depth + 1);
+      }
+      return record;
+    }
+    case "constant":
+      return rule.value;
+    default:
+      throw new Error("The evidence schema has an unknown rule");
+  }
+}
+
+export const evidence = {
+  number: { kind: "number" },
+  boolean: { kind: "boolean" },
+  digits: { kind: "digits" },
+  hexadecimal: { kind: "hexadecimal" },
+  version: { kind: "version" },
+  oneOf: (values) => ({ kind: "one-of", values: Array.from(values) }),
+  list: (item) => ({ kind: "list", item }),
+  record: (fields) => ({ kind: "record", fields }),
+  constant: (value) => ({ kind: "constant", value }),
+};
 
 async function evidencePath(directory, stem, extension) {
   if (typeof stem !== "string" || !stemPattern.test(stem) || !extensions.has(extension)) {
@@ -79,9 +138,9 @@ async function evidencePath(directory, stem, extension) {
   return target;
 }
 
-export async function writeJsonEvidence(directory, stem, value, textLimit = maxString) {
+export async function writeJsonEvidence(directory, stem, value, schema) {
   const target = await evidencePath(directory, stem, "json");
-  const text = `${JSON.stringify(plainValue(value, 0, textLimit), null, 2)}\n`;
+  const text = `${JSON.stringify(build(value, schema, 0), null, 2)}\n`;
   if (text.length > maxEvidenceText) {
     throw new Error("The evidence record is larger than the size limit");
   }
