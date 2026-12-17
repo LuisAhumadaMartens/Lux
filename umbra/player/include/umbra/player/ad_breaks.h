@@ -1,6 +1,7 @@
 #ifndef UMBRA_PLAYER_AD_BREAKS_H_
 #define UMBRA_PLAYER_AD_BREAKS_H_
 
+#include <optional>
 #include <string>
 
 namespace umbra::player {
@@ -19,6 +20,18 @@ struct AdBreakInfo {
   double content_resume = 0.0;
 
   friend bool operator==(const AdBreakInfo&, const AdBreakInfo&) = default;
+};
+
+class AdTimeMapping {
+ public:
+  virtual ~AdTimeMapping() = default;
+  [[nodiscard]] virtual bool HasMapping() const = 0;
+  [[nodiscard]] virtual double ContentTimeForStreamTime(
+      double stream_time) const = 0;
+  [[nodiscard]] virtual double StreamTimeForContentTime(
+      double content_time) const = 0;
+  [[nodiscard]] virtual std::optional<AdBreakInfo> PreviousBreakForStreamTime(
+      double stream_time) const = 0;
 };
 
 }

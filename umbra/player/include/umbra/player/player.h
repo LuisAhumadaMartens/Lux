@@ -94,6 +94,7 @@ class Player {
   [[nodiscard]] std::vector<AdBreakInfo> ad_breaks() const;
   [[nodiscard]] std::optional<AdBreakInfo> current_ad_break() const;
   [[nodiscard]] double current_ad_break_time() const;
+  void SetAdTimeMapping(std::shared_ptr<const AdTimeMapping> mapping);
   [[nodiscard]] bool is_at_live_edge() const;
   [[nodiscard]] std::optional<double> live_latency() const;
   [[nodiscard]] std::optional<double> target_latency() const;

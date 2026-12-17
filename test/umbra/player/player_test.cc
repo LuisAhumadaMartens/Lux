@@ -972,6 +972,158 @@ TEST_F(PlayerTest, LoadingANewSourceClearsStitchedAdBreaks) {
   Do([&] { EXPECT_TRUE(player_->ad_breaks().empty()); });
 }
 
+class FixedOffsetMapping final : public AdTimeMapping {
+ public:
+  bool has_mapping = true;
+
+  [[nodiscard]] bool HasMapping() const override { return has_mapping; }
+
+  [[nodiscard]] double ContentTimeForStreamTime(
+      double stream_time) const override {
+    if (stream_time < 100.0) {
+      return stream_time;
+    }
+    if (stream_time < 130.0) {
+      return 100.0;
+    }
+    return stream_time - 30.0;
+  }
+
+  [[nodiscard]] double StreamTimeForContentTime(
+      double content_time) const override {
+    return content_time < 100.0 ? content_time : content_time + 30.0;
+  }
+
+  [[nodiscard]] std::optional<AdBreakInfo> PreviousBreakForStreamTime(
+      double stream_time) const override {
+    if (stream_time < 100.0) {
+      return std::nullopt;
+    }
+    return AdBreakInfo{.id = "provider",
+                       .start = 100.0,
+                       .end = 130.0,
+                       .content_start = 100.0,
+                       .content_resume = 100.0};
+  }
+};
+
+class BrokenBreakMapping final : public AdTimeMapping {
+ public:
+  [[nodiscard]] bool HasMapping() const override { return true; }
+  [[nodiscard]] double ContentTimeForStreamTime(
+      [[maybe_unused]] double stream_time) const override {
+    return std::numeric_limits<double>::quiet_NaN();
+  }
+  [[nodiscard]] double StreamTimeForContentTime(
+      double content_time) const override {
+    return content_time;
+  }
+  [[nodiscard]] std::optional<AdBreakInfo> PreviousBreakForStreamTime(
+      [[maybe_unused]] double stream_time) const override {
+    return AdBreakInfo{.id = "broken",
+                       .start = 20.0,
+                       .end = std::numeric_limits<double>::infinity()};
+  }
+};
+
+TEST_F(PlayerTest, ProviderAdTimeMappingWinsOverStitchedBreaks) {
+  Create();
+  SetSrc("https://example.test/stitched.m3u8", 200000);
+  Open();
+  auto mapping = std::make_shared<FixedOffsetMapping>();
+  Do([&] {
+    ASSERT_TRUE(player_->SetStitchedAdBreaks(
+        {{.id = "table", .start = 10.0, .duration = 5.0}}));
+    player_->SetAdTimeMapping(mapping);
+
+    EXPECT_TRUE(player_->set_current_time(12.0));
+    EXPECT_DOUBLE_EQ(player_->content_time(), 12.0);
+    EXPECT_FALSE(player_->current_ad_break().has_value());
+
+    EXPECT_TRUE(player_->set_current_time(110.0));
+    EXPECT_DOUBLE_EQ(player_->current_time(), 110.0);
+    EXPECT_DOUBLE_EQ(player_->content_time(), 100.0);
+    const std::optional<AdBreakInfo> provider = player_->current_ad_break();
+    ASSERT_TRUE(provider.has_value());
+    EXPECT_EQ(provider->id, "provider");
+    EXPECT_DOUBLE_EQ(player_->current_ad_break_time(), 10.0);
+
+    EXPECT_TRUE(player_->set_current_time(150.0));
+    EXPECT_DOUBLE_EQ(player_->content_time(), 120.0);
+    EXPECT_FALSE(player_->current_ad_break().has_value());
+
+    ASSERT_EQ(player_->ad_breaks().size(), 1U);
+    EXPECT_EQ(player_->ad_breaks().front().id, "table");
+  });
+}
+
+TEST_F(PlayerTest, StitchedBreaksAnswerUntilTheProviderHasAMapping) {
+  Create();
+  SetSrc("https://example.test/stitched.m3u8", 200000);
+  Open();
+  auto mapping = std::make_shared<FixedOffsetMapping>();
+  mapping->has_mapping = false;
+  Do([&] {
+    ASSERT_TRUE(player_->SetStitchedAdBreaks(
+        {{.id = "table", .start = 10.0, .duration = 5.0}}));
+    player_->SetAdTimeMapping(mapping);
+    EXPECT_TRUE(player_->set_current_time(12.0));
+    EXPECT_DOUBLE_EQ(player_->content_time(), 10.0);
+    ASSERT_TRUE(player_->current_ad_break().has_value());
+    EXPECT_EQ(player_->current_ad_break()->id, "table");
+
+    mapping->has_mapping = true;
+    EXPECT_DOUBLE_EQ(player_->content_time(), 12.0);
+    EXPECT_FALSE(player_->current_ad_break().has_value());
+
+    player_->SetAdTimeMapping(nullptr);
+    EXPECT_DOUBLE_EQ(player_->content_time(), 10.0);
+    ASSERT_TRUE(player_->current_ad_break().has_value());
+    EXPECT_EQ(player_->current_ad_break()->id, "table");
+  });
+}
+
+TEST_F(PlayerTest, ProviderAdTimeMappingWithoutStitchedBreaks) {
+  Create();
+  SetSrc("https://example.test/stitched.m3u8", 200000);
+  Open();
+  Do([&] {
+    player_->SetAdTimeMapping(std::make_shared<FixedOffsetMapping>());
+    EXPECT_TRUE(player_->set_current_time(140.0));
+    EXPECT_DOUBLE_EQ(player_->content_time(), 110.0);
+    EXPECT_TRUE(player_->ad_breaks().empty());
+  });
+}
+
+TEST_F(PlayerTest, InvalidProviderBreaksAndTimesAreIgnored) {
+  Create();
+  SetSrc("https://example.test/stitched.m3u8", 200000);
+  Open();
+  Do([&] {
+    player_->SetAdTimeMapping(std::make_shared<BrokenBreakMapping>());
+    EXPECT_TRUE(player_->set_current_time(30.0));
+    EXPECT_TRUE(std::isnan(player_->content_time()));
+    EXPECT_FALSE(player_->current_ad_break().has_value());
+    EXPECT_TRUE(std::isnan(player_->current_ad_break_time()));
+  });
+}
+
+TEST_F(PlayerTest, LoadingANewSourceClearsTheAdTimeMapping) {
+  Create();
+  SetSrc("https://example.test/stitched.m3u8", 200000);
+  Open();
+  Do([&] {
+    player_->SetAdTimeMapping(std::make_shared<FixedOffsetMapping>());
+  });
+  SetSrc("https://example.test/a.mp4", 200000);
+  Open();
+  Do([&] {
+    EXPECT_TRUE(player_->set_current_time(140.0));
+    EXPECT_DOUBLE_EQ(player_->content_time(), 140.0);
+    EXPECT_FALSE(player_->current_ad_break().has_value());
+  });
+}
+
 TEST_F(PlayerTest, StitchedLiveContentTimeIsTheCurrentTime) {
   Create();
   SetSrc("https://example.test/live.m3u8");
