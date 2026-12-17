@@ -3,4 +3,4 @@ export const sitePath = siteUrl.pathname;
 export const siteLanguage = 'en-GB';
 export const repository = 'https://github.com/LuisAhumadaMartens/lux';
 export const repositoryBranch = 'main';
-export const reservedSubtrees = ['demo', 'playground', 'api/cpp', 'api/typescript', 'api/kotlin', 'api/swift'];
+export const reservedSubtrees = ['demo', 'playground', 'api/cpp', 'api/typescript', 'api/kotlin', 'api/swift', 'conformance'];
