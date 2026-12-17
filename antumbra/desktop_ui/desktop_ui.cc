@@ -87,6 +87,15 @@ void DesktopUi::SetTokens(const design_tokens::Context& context,
   tokens_ = design_tokens::Resolve(context, overrides);
 }
 
+void DesktopUi::SetMotion(design_tokens::Motion motion) {
+  if (options_.context.motion == motion) {
+    return;
+  }
+  design_tokens::Context context = options_.context;
+  context.motion = motion;
+  SetTokens(context, options_.overrides);
+}
+
 void DesktopUi::SetCaptionFonts(CaptionFontAttachments attachments) {
   if (caption_fonts_->Attachments() != attachments) {
     caption_fonts_ = std::make_shared<CaptionFonts>(std::move(attachments));

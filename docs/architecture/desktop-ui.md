@@ -226,7 +226,11 @@ right phase for a player that was already loading or playing when the window was
 - A visible focus ring is drawn around the focused control with `player.focus.ring`, offset from it by a gap.
 - Every control is operable from the keyboard through the shared map.
 - High contrast and reduced motion are token contexts. SDL3 exposes only the system theme, so the port reads no
-  contrast or motion preference yet: the app sets the context.
+  contrast preference yet and the app sets that context. `DesktopWindow` sets the motion context on every frame from
+  `ui.motion.reduce`: `always` and `never` decide it, and `platform` follows the system. On macOS that is the
+  Universal Access `reduceMotion` preference, which `SystemMotionPreference` reads at most once a second; Linux has
+  no reader yet, so `platform` means full motion there. `DesktopUi::SetMotion` resolves the tokens again only when
+  the context changes.
 - `BuildAccessibilityTree` turns the ViewModel and the layout into a platform-neutral accessibility tree, the first
   part of #375. No platform bridge consumes it yet, so desktop still has no screen-reader support and the desktop
   compatibility matrix must keep saying so.
@@ -378,6 +382,6 @@ modes are not drawn yet; those cues lay out horizontally.
   #140. The settings panel for caption styles (#160) and ad chrome (#164) are not drawn. The settings menu lists audio tracks and video quality only; text tracks and playback rate are not in it.
 - The Dear ImGui developer overlay is out of scope here; it needs a vcpkg review of its own and a place in the
   composition order after the UI.
-- Reading the operating system's contrast and motion preferences, a variable font for the weight tokens, and a
+- Reading the operating system's contrast preference and the Linux motion preference, a variable font for the weight tokens, and a
   tooltip layer for the control labels.
 - The frame loop that owns the window thread (#90).

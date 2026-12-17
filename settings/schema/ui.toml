@@ -223,7 +223,7 @@ values = [
   { value = "never", description = "Never reduce motion, whatever the system preference." },
 ]
 unit = ""
-platforms = ["web"]
+platforms = ["linux", "macos", "web"]
 audience = "end_user"
 stability = "experimental"
 apply = "live"
