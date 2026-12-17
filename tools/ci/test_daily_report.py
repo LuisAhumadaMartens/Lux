@@ -376,8 +376,9 @@ class SendTest(unittest.TestCase):
         self.assertEqual(request.get_header("User-agent"), "lux-daily-report")
         self.assertEqual(timeout, daily_report.TIMEOUT_SECONDS)
         payload = json.loads(request.data)
-        self.assertEqual(payload["from"], "Lux daily report <reports@mail.lux.cat>")
+        self.assertEqual(payload["from"], "Lux Dev <dev@mail.lux.cat>")
         self.assertEqual(payload["to"], [RECIPIENT, "second@example.test"])
+        self.assertEqual(payload["reply_to"], payload["to"])
         self.assertEqual(payload["subject"], self.report["subject"])
         self.assertEqual(payload["text"], daily_report.render_text(self.report))
         self.assertEqual(payload["html"], daily_report.render_html(self.report))
@@ -502,6 +503,9 @@ class WorkflowTest(unittest.TestCase):
 
     def test_runs_only_on_main(self):
         self.assertEqual(self.job["if"], "github.ref == 'refs/heads/main'")
+
+    def test_secrets_come_from_the_report_environment(self):
+        self.assertEqual(self.job["environment"], "report")
 
     def test_checks_out_only_the_scripts_without_credentials(self):
         (checkout,) = [step for step in self.job["steps"]

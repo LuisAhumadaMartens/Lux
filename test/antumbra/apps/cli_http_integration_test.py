@@ -71,7 +71,7 @@ class RangeHandler(http.server.SimpleHTTPRequestHandler):
             self.send_response(200)
         content_type = (
             "text/plain"
-            if is_plain_manifest or filename.name == "manifest"
+            if is_plain_manifest or media.name == "manifest"
             else "application/octet-stream"
         )
         self.send_header("Content-Type", content_type)

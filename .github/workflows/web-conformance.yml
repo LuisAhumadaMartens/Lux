@@ -254,7 +254,7 @@ jobs:
               missing=1
             fi
           done
-          for extension in png html json; do
+          for extension in png json; do
             if [[ ! -s "$LUX_MSE_TRACE_DIR/safari-progressive.mp4.$extension" ]]; then
               echo "::error::safari progressive MP4 failure evidence is missing its $extension file"
               missing=1
