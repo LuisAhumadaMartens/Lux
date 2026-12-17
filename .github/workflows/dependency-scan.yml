@@ -86,7 +86,7 @@ jobs:
         id: python
         run: |
           python3 -m venv build/dependency-tools/ci-venv
-          build/dependency-tools/ci-venv/bin/python -m pip install -r tools/ci/requirements.txt
+          build/dependency-tools/ci-venv/bin/python -m pip install --require-hashes -r tools/ci/requirements.txt
       - name: Install verified OSV-Scanner
         env:
           OSV_VERSION: 2.7.1
@@ -133,7 +133,7 @@ jobs:
       - name: Install existing CI dependencies
         run: |
           python3 -m venv build/dependency-tools/ci-venv
-          build/dependency-tools/ci-venv/bin/python -m pip install -r tools/ci/requirements.txt
+          build/dependency-tools/ci-venv/bin/python -m pip install --require-hashes -r tools/ci/requirements.txt
       - name: Inventory pinned actions and tools
         run: |
           mkdir -p build/dependency-ghsa
@@ -164,7 +164,7 @@ jobs:
       - name: Install existing CI dependencies
         run: |
           python3 -m venv build/dependency-tools/ci-venv
-          build/dependency-tools/ci-venv/bin/python -m pip install -r tools/ci/requirements.txt
+          build/dependency-tools/ci-venv/bin/python -m pip install --require-hashes -r tools/ci/requirements.txt
       - name: Install verified OSV-Scanner
         id: scanner
         env:
@@ -229,7 +229,7 @@ jobs:
       - name: Install existing CI dependencies
         run: |
           python3 -m venv build/dependency-tools/ci-venv
-          build/dependency-tools/ci-venv/bin/python -m pip install -r tools/ci/requirements.txt
+          build/dependency-tools/ci-venv/bin/python -m pip install --require-hashes -r tools/ci/requirements.txt
       - name: Install verified OSV-Scanner
         id: scanner
         env:
@@ -375,7 +375,7 @@ jobs:
       - name: Install existing CI dependencies
         run: |
           python3 -m venv build/dependency-tools/ci-venv
-          build/dependency-tools/ci-venv/bin/python -m pip install -r tools/ci/requirements.txt
+          build/dependency-tools/ci-venv/bin/python -m pip install --require-hashes -r tools/ci/requirements.txt
       - name: Install verified OSV-Scanner
         id: scanner
         env:
@@ -508,7 +508,7 @@ jobs:
       - name: Install existing CI dependencies
         run: |
           python -m venv build/dependency-tools/ci-venv
-          build/dependency-tools/ci-venv/Scripts/python.exe -m pip install -r tools/ci/requirements.txt
+          build/dependency-tools/ci-venv/Scripts/python.exe -m pip install --require-hashes -r tools/ci/requirements.txt
       - name: Install verified OSV-Scanner
         id: scanner
         env:
