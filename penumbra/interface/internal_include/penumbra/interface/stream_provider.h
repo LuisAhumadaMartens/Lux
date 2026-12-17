@@ -24,6 +24,14 @@ struct Credential {
   std::string password;
 };
 
+struct ProtocolOption {
+  std::string key;
+  std::string value;
+
+  friend bool operator==(const ProtocolOption&,
+                         const ProtocolOption&) = default;
+};
+
 struct ByteStreamInfo {
   bool seekable = false;
   std::optional<uint64_t> size = std::nullopt;
@@ -39,6 +47,7 @@ struct ByteStreamRequest {
   RequestClass request_class = RequestClass::kMedia;
   std::vector<HttpHeader> headers;
   absl::Duration connect_timeout = absl::ZeroDuration();
+  std::vector<ProtocolOption> options;
 };
 
 struct ByteStreamChunk {

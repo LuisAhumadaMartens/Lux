@@ -15,17 +15,21 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <random>
 #include <set>
+#include <source_location>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <variant>
 #include <vector>
 
+#include "absl/functional/any_invocable.h"
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "absl/strings/str_cat.h"
 #include "absl/time/time.h"
+#include "penumbra/interface/crypto_provider.h"
 #include "penumbra/interface/decoder_types.h"
 #include "penumbra/interface/evidence.h"
 #include "penumbra/interface/http_transport.h"
@@ -40,8 +44,12 @@
 #include "umbra/ads/ad_timeline.h"
 #include "umbra/base/error_catalogue.h"
 #include "umbra/base/error_detail.h"
+#include "umbra/base/task_runner.h"
 #include "umbra/base/tick_clock.h"
 #include "umbra/drm/clear_key.h"
+#include "umbra/drm/license_exchange.h"
+#include "umbra/drm/managed_clear_key.h"
+#include "umbra/fetch/backoff.h"
 #include "umbra/observability/evidence_format.h"
 #include "umbra/observability/evidence_log.h"
 #include "umbra/observability/metrics.h"
@@ -628,6 +636,26 @@ class Settings::Impl {
 
 namespace {
 
+class ControlSequence final : public base::SequencedTaskRunner {
+ public:
+  explicit ControlSequence(std::shared_ptr<penumbra::ControlTaskRunner> control)
+      : control_(std::move(control)) {}
+
+  [[nodiscard]] bool RunsTasksInCurrentSequence() const override {
+    return control_->RunsTasksInCurrentSequence();
+  }
+
+ protected:
+  bool DoPostTask(Task task, absl::Duration delay,
+                  std::source_location posted_from) override {
+    static_cast<void>(posted_from);
+    return control_->PostTask(std::move(task), delay).ok();
+  }
+
+ private:
+  std::shared_ptr<penumbra::ControlTaskRunner> control_;
+};
+
 std::optional<TraceCategory> ToTraceCategory(std::string_view name) {
   const std::array<std::pair<std::string_view, TraceCategory>, 14> categories{{
       {"net", TraceCategory::kNet},
@@ -892,9 +920,7 @@ class Player::Impl {
          .hdr_output = ToHdrOutputMode(settings.Get(settings::kVideoHdrMode)),
          .tone_mapping = ToToneMappingAlgorithm(
              settings.Get(settings::kVideoToneMappingAlgorithm))});
-    machine_.SetSampleDecryptor(drm::MakeLocalClearKeyDecryptor(
-        settings.Get(settings::kDrmClearkeyKeys),
-        port_ != nullptr ? port_->GetCryptoProvider() : nullptr));
+    ConfigureDecryption(settings);
     if (!src_set_) {
       ReportPlaybackPath(std::nullopt);
       machine_.Load(nullptr);
@@ -907,6 +933,63 @@ class Player::Impl {
         static_cast<std::size_t>(settings.Get(settings::kDashMpdMaxBytes));
     machine_.Load(
         [this, max_mpd_bytes] { return ResolveSource(max_mpd_bytes); });
+  }
+
+  void ConfigureDecryption(const settings::Snapshot& settings) {
+    const std::uint64_t generation = ++decryption_generation_;
+    std::shared_ptr<penumbra::CryptoProvider> crypto =
+        port_ != nullptr ? port_->GetCryptoProvider() : nullptr;
+    const std::vector<std::string> local_keys =
+        settings.Get(settings::kDrmClearkeyKeys);
+    drm::LicenseExchangeConfig config =
+        drm::ResolveLicenseExchangeConfig(settings, drm::kClearKeySystem);
+    machine_.SetSampleKeyGate({});
+    if (!local_keys.empty() || config.server_url.empty() ||
+        control_ == nullptr || port_ == nullptr) {
+      machine_.SetSampleDecryptor(
+          drm::MakeLocalClearKeyDecryptor(local_keys, std::move(crypto)));
+      return;
+    }
+    auto transport = port_->GetHttpTransport();
+    if (!transport.ok()) {
+      machine_.SetSampleDecryptor(nullptr);
+      return;
+    }
+    const std::weak_ptr<int> alive = alive_;
+    drm::ManagedClearKeyDecryptor managed = drm::MakeManagedClearKeyDecryptor(
+        std::move(crypto), *std::move(transport),
+        std::make_shared<ControlSequence>(control_), std::move(config),
+        std::make_shared<fetch::SeededJitter>(std::random_device{}()),
+        {.keys_changed =
+             [this, alive, generation] {
+               PostDecryptionTask(alive, generation, [this] {
+                 machine_.OnDecryptionKeysChanged();
+               });
+             },
+         .failed =
+             [this, alive, generation](base::ErrorDetail error) {
+               PostDecryptionTask(alive, generation,
+                                  [this, error = std::move(error)]() mutable {
+                                    machine_.FailDecryption(std::move(error));
+                                  });
+             }});
+    machine_.SetSampleDecryptor(std::move(managed.decrypt));
+    machine_.SetSampleKeyGate(std::move(managed.ready));
+  }
+
+  void PostDecryptionTask(std::weak_ptr<int> alive, std::uint64_t generation,
+                          absl::AnyInvocable<void() &&> task) {
+    if (alive.expired() || control_ == nullptr) {
+      return;
+    }
+    static_cast<void>(control_->PostTask(
+        [this, alive = std::move(alive), generation,
+         task = std::move(task)]() mutable {
+          if (!alive.expired() && generation == decryption_generation_) {
+            std::move(task)();
+          }
+        },
+        absl::ZeroDuration()));
   }
 
   bool LoadThroughUrlPlayer(const settings::Snapshot& snapshot) {
@@ -1954,6 +2037,7 @@ class Player::Impl {
   observability::StatisticsModel statistics_;
   Settings settings_;
   std::shared_ptr<penumbra::ControlTaskRunner> control_;
+  std::uint64_t decryption_generation_ = 0;
   std::unique_ptr<EvidenceStream> evidence_;
   TextTrackList tracks_;
   pipeline::PlaybackStateMachine machine_;
