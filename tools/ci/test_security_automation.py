@@ -49,7 +49,8 @@ class CodeqlWorkflowTest(unittest.TestCase):
         self.assertEqual(self.workflow["concurrency"]["group"],
                          "codeql-${{ github.event.pull_request.number && "
                          "format('pr-{0}', github.event.pull_request.number) || "
-                         "github.event_name == 'push' && 'main' || format('run-{0}', github.run_id) }}")
+                         "github.event_name == 'push' && format('main-{0}', github.sha) || "
+                         "format('run-{0}', github.run_id) }}")
         self.assertEqual(self.workflow["concurrency"]["cancel-in-progress"],
                          "${{ github.event_name == 'pull_request' }}")
 
@@ -59,6 +60,8 @@ class CodeqlWorkflowTest(unittest.TestCase):
             with self.subTest(job=name):
                 if steps_using(job, CODEQL):
                     self.assertEqual(job["permissions"], ANALYSIS_PERMISSIONS)
+                elif name == "duplicate-schedule":
+                    self.assertEqual(job["permissions"], {"actions": "write", "contents": "read"})
                 else:
                     self.assertNotIn("permissions", job)
 
@@ -187,12 +190,13 @@ class WorkflowTrustBoundaryTest(unittest.TestCase):
     def test_pull_request_and_push_workflows_declare_the_queue_policy(self):
         for name in self.workflows:
             triggers = load(f".github/workflows/{name}")["on"]
-            if not {"push", "pull_request"} & set(triggers):
+            if not {"push", "pull_request"} & set(triggers) or name == "cancel-closed-pr.yml":
                 continue
             concurrency = load(f".github/workflows/{name}").get("concurrency", {})
             with self.subTest(workflow=name):
                 self.assertIn("github.event.pull_request.number", concurrency.get("group", ""))
-                self.assertIn("github.event_name == 'push' && 'main'", concurrency["group"])
+                main_group = "format('main-{0}', github.sha)" if name == "codeql.yml" else "'main'"
+                self.assertIn(f"github.event_name == 'push' && {main_group}", concurrency["group"])
                 self.assertIn("github.run_id", concurrency["group"])
                 self.assertEqual(concurrency["cancel-in-progress"],
                                  "${{ github.event_name == 'pull_request' }}")
@@ -299,6 +303,8 @@ class WorkflowTrustBoundaryTest(unittest.TestCase):
             ("ci.yml", "deploy"), ("pages-deploy.yml", "deploy"),
             ("codeql.yml", "workflows"), ("codeql.yml", "cxx"),
             ("fuzz-continuous.yml", "report"), ("scorecard.yml", "analysis"),
+            ("cancel-closed-pr.yml", "cancel"), ("ci.yml", "duplicate-schedule"),
+            ("codeql.yml", "duplicate-schedule"), ("apple.yml", "duplicate-schedule"),
             HEALTH_JOB,
         }
         token_jobs = {
@@ -314,6 +320,10 @@ class WorkflowTrustBoundaryTest(unittest.TestCase):
             ("fuzz-continuous.yml", "report"):
                 "always() && github.event_name == 'schedule' && "
                 "needs.fuzz.outputs.findings == 'true'",
+            ("cancel-closed-pr.yml", "cancel"): "github.event.action == 'closed'",
+            ("ci.yml", "duplicate-schedule"): "github.event_name == 'schedule'",
+            ("codeql.yml", "duplicate-schedule"): "github.event_name == 'schedule'",
+            ("apple.yml", "duplicate-schedule"): "github.event_name == 'schedule'",
         }
         secret_jobs = {
             ("ci.yml", "coverage"):
