@@ -161,8 +161,9 @@ def assess(report, paths, exemptions, native=None):
                 if not isinstance(commit, str) or not re.fullmatch(r"[0-9a-f]{40}", commit):
                     raise ScanError("invalid Git package commit")
                 version = commit
-                purl = (f"pkg:github/{name.removeprefix('github.com/')}@{commit}"
-                        if name.startswith("github.com/")
+                host, _, repository = name.partition("/")
+                purl = (f"pkg:github/{repository}@{commit}"
+                        if host == "github.com"
                         else f"pkg:generic/{name}@{commit}")
             if not all(isinstance(value, str) and value for value in (name, version, ecosystem, purl)):
                 raise ScanError(f"incomplete package in {source}")

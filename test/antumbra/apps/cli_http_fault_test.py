@@ -92,7 +92,12 @@ class FaultHandler(http.server.BaseHTTPRequestHandler):
     def _serve(self, with_body):
         server = self.server
         path = self.path.split("?", 1)[0]
-        file = pathlib.Path(server.root) / path.lstrip("/")
+        served = {
+            entry.name: entry
+            for entry in pathlib.Path(server.root).iterdir()
+            if entry.is_file()
+        }
+        file = served.get(path.lstrip("/"))
         fault = None
         if with_body:
             fault = server.next_fault(path)
@@ -102,7 +107,7 @@ class FaultHandler(http.server.BaseHTTPRequestHandler):
         if fault is not None and fault.kind == "hang_up":
             self.close_connection = True
             return
-        if file.parent != pathlib.Path(server.root) or not file.is_file():
+        if file is None:
             self._reply_status(404)
             return
         content = file.read_bytes()
