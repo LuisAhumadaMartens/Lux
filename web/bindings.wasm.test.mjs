@@ -220,6 +220,22 @@ function exercisePlayer() {
   assert.equal(player.seekToLive(), false);
   assert.ok(Number.isNaN(player.liveLatency));
   assert.ok(Number.isNaN(player.targetLatency));
+  assert.equal(player.contentTime, 0);
+  assert.deepEqual(player.adBreaks, []);
+  assert.equal(player.currentAdBreak, null);
+  assert.ok(Number.isNaN(player.currentAdBreakTime));
+  assert.equal(player.setStitchedAdBreaks([
+    { id: "pre", start: 0, duration: 5 }, { id: "mid", start: 20, duration: 10 }
+  ]), true);
+  assert.deepEqual(player.adBreaks[1], { id: "mid", start: 20, end: 30, contentStart: 15, contentResume: 15 });
+  assert.equal(player.currentAdBreak.id, "pre");
+  assert.equal(player.currentAdBreakTime, 0);
+  assert.equal(player.setStitchedAdBreaks([
+    { id: "a", start: 0, duration: 10 }, { id: "b", start: 5, duration: 10 }
+  ]), false);
+  assert.equal(player.adBreaks.length, 2);
+  assert.equal(player.setStitchedAdBreaks([]), true);
+  assert.equal(player.currentAdBreak, null);
   assert.equal(player.getStatistics().startupFailures, 0n);
   const track = player.addTextTrack(0, "English", "en");
   assert.equal(track.label, "English");
