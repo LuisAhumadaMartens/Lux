@@ -736,6 +736,65 @@ TEST(Menu, PickingOutsideTheRowsOrWithTheMenuClosedDoesNothing) {
   EXPECT_EQ(Count<MenuChoice>(harness), 0U);
 }
 
+std::shared_ptr<const MenuNode> MenuWithAudioFirst() {
+  MenuNode root = *SampleMenu();
+  MenuNode audio{.id = "audio",
+                 .label_key = "menu.audio",
+                 .kind = MenuItemKind::kSubmenu,
+                 .selected = false,
+                 .children = {},
+                 .label_args = {}};
+  audio.children.push_back(MenuNode{.id = "audio.en",
+                                    .label_key = "menu.literal",
+                                    .kind = MenuItemKind::kChoice,
+                                    .selected = true,
+                                    .children = {},
+                                    .label_args = {}});
+  root.children.insert(root.children.begin(), std::move(audio));
+  return std::make_shared<const MenuNode>(std::move(root));
+}
+
+TEST(Menu, TheHighlightStaysOnItsItemWhenItemsArriveBeforeIt) {
+  Harness harness;
+  harness.Send(SetMenu{.root = SampleMenu()});
+  harness.Prepare(true);
+  harness.Send(Activate{.id = ControlId::kSettings});
+  harness.Send(Navigate{.direction = Direction::kUp});
+  ASSERT_EQ(harness.Snapshot()->menu.highlighted, 1U);
+  harness.Send(SetMenu{.root = MenuWithAudioFirst()});
+  EXPECT_TRUE(harness.Snapshot()->menu.open);
+  EXPECT_EQ(harness.Snapshot()->menu.highlighted, 2U);
+  harness.Send(ActivateFocused{});
+  ASSERT_EQ(Count<MenuChoice>(harness), 1U);
+  EXPECT_EQ(LastOf<MenuChoice>(harness)->item_id, "captions");
+}
+
+TEST(Menu, AnOpenSubmenuStaysOpenWhenItemsArriveBeforeIt) {
+  Harness harness;
+  harness.Send(SetMenu{.root = SampleMenu()});
+  harness.Prepare(true);
+  harness.Send(Activate{.id = ControlId::kSettings});
+  harness.Send(Navigate{.direction = Direction::kRight});
+  harness.Send(Navigate{.direction = Direction::kDown});
+  harness.Send(SetMenu{.root = MenuWithAudioFirst()});
+  EXPECT_EQ(harness.Snapshot()->menu.path, std::vector<std::uint32_t>{1});
+  EXPECT_EQ(harness.Snapshot()->menu.highlighted, 1U);
+  harness.Send(ActivateFocused{});
+  ASSERT_EQ(Count<MenuChoice>(harness), 1U);
+  EXPECT_EQ(LastOf<MenuChoice>(harness)->item_id, "quality.1080");
+}
+
+TEST(Menu, AnOpenSubmenuClosesWhenItsItemGoes) {
+  Harness harness;
+  harness.Send(SetMenu{.root = MenuWithAudioFirst()});
+  harness.Prepare(true);
+  harness.Send(Activate{.id = ControlId::kSettings});
+  harness.Send(Navigate{.direction = Direction::kRight});
+  ASSERT_EQ(harness.Snapshot()->menu.path, std::vector<std::uint32_t>{0});
+  harness.Send(SetMenu{.root = SampleMenu()});
+  EXPECT_FALSE(harness.Snapshot()->menu.open);
+}
+
 TEST(Menu, RightToLeftMirrorsSubmenuNavigation) {
   UiConfig config;
   config.rtl = true;
