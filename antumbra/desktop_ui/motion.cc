@@ -7,22 +7,9 @@
 #include "lux/design_tokens/design_tokens.h"
 #include "umbra/settings/settings_keys.h"
 
-#ifdef __APPLE__
-#include <CoreFoundation/CoreFoundation.h>
-#endif
-
 namespace lux::desktop_ui {
 
-#ifdef __APPLE__
-bool SystemPrefersReducedMotion() {
-  const CFStringRef domain = CFSTR("com.apple.universalaccess");
-  CFPreferencesAppSynchronize(domain);
-  Boolean valid = 0;
-  const Boolean reduced =
-      CFPreferencesGetAppBooleanValue(CFSTR("reduceMotion"), domain, &valid);
-  return valid != 0 && reduced != 0;
-}
-#else
+#ifndef __APPLE__
 bool SystemPrefersReducedMotion() { return false; }
 #endif
 

@@ -66,7 +66,9 @@ target_link_libraries(antumbra_desktop_ui
     harfbuzz::harfbuzz
     absl::strings)
 if(APPLE)
-  target_link_libraries(antumbra_desktop_ui PRIVATE "-framework CoreFoundation")
+  target_sources(antumbra_desktop_ui PRIVATE motion_mac.mm)
+  set_source_files_properties(motion_mac.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+  target_link_libraries(antumbra_desktop_ui PRIVATE "-framework AppKit")
 endif()
 lux_target_options(antumbra_desktop_ui)
 install(TARGETS antumbra_desktop_ui EXPORT LuxTargets

@@ -227,8 +227,9 @@ right phase for a player that was already loading or playing when the window was
 - Every control is operable from the keyboard through the shared map.
 - High contrast and reduced motion are token contexts. SDL3 exposes only the system theme, so the port reads no
   contrast preference yet and the app sets that context. `DesktopWindow` sets the motion context on every frame from
-  `ui.motion.reduce`: `always` and `never` decide it, and `platform` follows the system. On macOS that is the
-  Universal Access `reduceMotion` preference, which `SystemMotionPreference` reads at most once a second; Linux has
+  `ui.motion.reduce`: `always` and `never` decide it, and `platform` follows the system. On macOS that is
+  `NSWorkspace`'s `accessibilityDisplayShouldReduceMotion`, which `SystemMotionPreference` reads at most once a
+  second; Linux has
   no reader yet, so `platform` means full motion there. `DesktopUi::SetMotion` resolves the tokens again only when
   the context changes.
 - `BuildAccessibilityTree` turns the ViewModel and the layout into a platform-neutral accessibility tree, the first
