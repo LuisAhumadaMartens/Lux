@@ -1,5 +1,6 @@
 at 0.000000
 paragraph "r1" h ltr
 align start
+region-background ffff0000 0.000000 0.000000 100.000000 100.000000
 text --- "This region and text have an opacity of 1.00 (100% opaque)."
 at 10.000000

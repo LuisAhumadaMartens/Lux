@@ -964,6 +964,7 @@ struct RunStyle {
   std::optional<std::string_view> display_align;
   std::optional<PaddingSpec> padding;
   std::optional<double> opacity;
+  std::optional<FontSizeSpec> line_height_spec;
 };
 
 void MergeStyle(const RunStyle& source, RunStyle* target) {
@@ -1020,6 +1021,9 @@ void MergeStyle(const RunStyle& source, RunStyle* target) {
   }
   if (source.opacity.has_value()) {
     target->opacity = source.opacity;
+  }
+  if (source.line_height_spec.has_value()) {
+    target->line_height_spec = source.line_height_spec;
   }
 }
 
@@ -1330,8 +1334,19 @@ void ApplyPaddingAttribute(const Node& node, RunStyle* style) {
   }
 }
 
+void ApplyLineHeightAttribute(const Node& node, RunStyle* style) {
+  const std::string value = Attribute(node, "lineHeight");
+  if (absl::StripAsciiWhitespace(value) == "normal") {
+    style->line_height_spec =
+        FontSizeSpec{.value = 0.0, .unit = FontSizeUnit::kCell};
+  } else if (const auto parsed = ParseFontSize(value); parsed.has_value()) {
+    style->line_height_spec = parsed;
+  }
+}
+
 void ApplyInlineStyle(const Node& node, RunStyle* style) {
   ApplyDisplayAlignAttribute(node, style);
+  ApplyLineHeightAttribute(node, style);
   ApplyPaddingAttribute(node, style);
   if (const auto origin = node.attributes.find("origin");
       origin != node.attributes.end()) {
@@ -1576,6 +1591,33 @@ class StyleResolver {
     if (std::isfinite(percent) && percent > 0.0) {
       style->font_size = std::min(percent, kMaxFontSizePercent);
     }
+  }
+
+  [[nodiscard]] double ResolveLineHeight(const FontSizeSpec& spec,
+                                         double font_size_percent) const {
+    const double font_size =
+        font_size_percent > 0.0 ? font_size_percent : 100.0 / cell_rows_;
+    double percent = 0.0;
+    switch (spec.unit) {
+      case FontSizeUnit::kCell:
+        percent = spec.value * 100.0 / cell_rows_;
+        break;
+      case FontSizeUnit::kPercent:
+        percent = font_size * spec.value / 100.0;
+        break;
+      case FontSizeUnit::kEm:
+        percent = font_size * spec.value;
+        break;
+      case FontSizeUnit::kPixel:
+        if (!pixel_extent_.has_value()) {
+          return 0.0;
+        }
+        percent = spec.value * 100.0 / (*pixel_extent_)[1];
+        break;
+    }
+    return std::isfinite(percent) && percent > 0.0
+               ? std::min(percent, kMaxFontSizePercent)
+               : 0.0;
   }
 
   absl::Status Resolve(const Node& node, RunStyle* resolved) const {
@@ -2184,6 +2226,37 @@ player::TextCue MakeCue(const std::string& region, const RunStyle& layout,
   return cue;
 }
 
+struct RegionPaint {
+  std::optional<std::array<double, 4>> box;
+  std::optional<std::uint32_t> background;
+};
+
+void ApplyRegionPaint(const RegionPaint& paint, player::TextCue* cue) {
+  if (paint.box.has_value()) {
+    cue->has_region_box = true;
+    cue->region_x_percent = (*paint.box)[0];
+    cue->region_y_percent = (*paint.box)[1];
+    cue->region_width_percent = (*paint.box)[2];
+    cue->region_height_percent = (*paint.box)[3];
+  }
+  if (paint.background.has_value()) {
+    cue->has_region_background = true;
+    cue->region_background_argb = *paint.background;
+  }
+}
+
+void ApplyLineHeight(const StyleResolver& styles,
+                     const std::optional<FontSizeSpec>& spec,
+                     double font_size_percent, player::TextCue* cue) {
+  if (!spec.has_value()) {
+    return;
+  }
+  cue->line_height = styles.ResolveLineHeight(*spec, font_size_percent);
+  if (cue->line_height > 0.0) {
+    cue->font_size_basis_height = kFontSizeBasisHeight;
+  }
+}
+
 struct ParagraphWindow {
   double begin;
   double sample_time_offset;
@@ -2224,6 +2297,31 @@ void ApplyRegionOpacity(double opacity, std::vector<TextFragment>* fragments) {
   }
 }
 
+RegionPaint ResolveRegionPaint(const StyleResolver& styles,
+                               const Region& region) {
+  RegionPaint paint;
+  const std::array<double, 2> extent =
+      region.extent.value_or(std::array{100.0, 100.0});
+  std::array<double, 2> origin{0.0, 0.0};
+  if (region.style.origin.has_value()) {
+    if (const auto parsed = styles.ResolveOrigin(*region.style.origin);
+        parsed.has_value()) {
+      origin = *parsed;
+    }
+  }
+  paint.box =
+      std::array{origin[0], origin[1], std::min(extent[0], 100.0 - origin[0]),
+                 std::min(extent[1], 100.0 - origin[1])};
+  if (region.style.background.has_value() && region.style.hidden != true) {
+    const std::uint32_t colour = ScaleAlpha(*region.style.background,
+                                            region.style.opacity.value_or(1.0));
+    if ((colour >> 24U) != 0U) {
+      paint.background = colour;
+    }
+  }
+  return paint;
+}
+
 absl::Status EmitParagraph(const Node& node, const Timing& timing,
                            TtmlDocument* document,
                            const TtmlParserOptions& options,
@@ -2241,8 +2339,10 @@ absl::Status EmitParagraph(const Node& node, const Timing& timing,
   RunStyle layout;
   std::array extent{100.0, 100.0};
   std::optional<std::array<double, 4>> padding;
+  RegionPaint region_paint;
   const auto found = regions.find(region);
   if (found != regions.end()) {
+    region_paint = ResolveRegionPaint(styles, found->second);
     layout = found->second.style;
     padding = found->second.padding;
     extent = found->second.extent.value_or(extent);
@@ -2282,9 +2382,11 @@ absl::Status EmitParagraph(const Node& node, const Timing& timing,
     return CollectText(node, nullptr, styles, regions, std::move(style),
                        preserve, false, hidden, node.begin, node.end);
   }
-  const player::TextCue cue =
+  player::TextCue cue =
       MakeCue(region, layout, extent, region_writes_right_to_left, cue_origin,
               display_align, padding, styles);
+  ApplyRegionPaint(region_paint, &cue);
+  ApplyLineHeight(styles, layout.line_height_spec, style.font_size, &cue);
   style.language = language;
   std::vector<TextFragment> fragments;
   absl::Status status =

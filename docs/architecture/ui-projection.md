@@ -425,6 +425,7 @@ the sections.
 | `avoid_controls` | The `text.layout.avoid_controls` setting |
 | `preferences` | The resolved style, below |
 | `cues` | The showing text cues of every showing track, in track order and then cue order |
+| `region_backgrounds` | The background of every region that has showing cues and an authored background, one per track and region, each `{track, region, x, y, width, height, colour}`: the region rectangle in percent of the safe rectangle, clipped to it, and `colour` as `#rrggbbaa` with the region's opacity applied. A renderer paints each one beneath every cue, so cues of one region never stack their backgrounds. It follows the first cue of its region when the renderer moves that cue, and the viewer's window colour or opacity preference replaces it |
 | `bitmap_cues` | The bitmap cues of those tracks that are active at the current time, each `{id, start_us, end_us, width, height}` with `id` a string; pixels do not cross the ABI |
 
 `preferences` is the result of `ResolveCaptionPreferences`: the field-by-field merge of the user's `text.*` settings
@@ -447,6 +448,7 @@ Each cue has:
 | `placement` | `flow` for cues that avoid each other, or `fixed` for a positioned ASS cue that stays where its author put it |
 | `box` | `{horizontal, vertical}`, two axis placements, below |
 | `fade_in_us`, `fade_out_us` | Fade durations, 0 when none |
+| `line_height` | 0 for the renderer's normal line height. Otherwise the line pitch in the units of `font_size_basis_height`, which is then not 0, so a renderer scales it as it scales run sizes. TTML cues take it from `tts:lineHeight` |
 | `font_size_basis_height` | 0 when every run `font_size` is in CSS pixels. Otherwise the height of the video rectangle, in the units of `font_size`, so a renderer scales each run size by the height of the video rectangle divided by this value. TTML cues use 100 (percentages of the frame height) |
 | `runs` | The styled runs: `{text, voice, language, classes, bold, italic, underline, font_family, font_size, colour, background}`, where `font_size` is in CSS pixels, or in the cue's `font_size_basis_height` units when that is not 0, or 0 for the default, `colour` is `#rrggbbaa` or `null`, and `background` is the author's `#rrggbbaa` run background or `null` when the author set none |
 | `ruby` | The ruby annotation or `null` |

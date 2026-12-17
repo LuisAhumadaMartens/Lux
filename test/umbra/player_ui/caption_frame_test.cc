@@ -4,10 +4,12 @@
 #include <cstdint>
 #include <fstream>
 #include <ios>
+#include <limits>
 #include <memory>
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "gtest/gtest.h"
@@ -293,6 +295,84 @@ TEST_F(CaptionFrameTest, FontSizeBasisHeightIsProjectedPerCue) {
   EXPECT_TRUE(Contains(json, R"("font_size_basis_height":100,"runs")")) << json;
   EXPECT_TRUE(Contains(json, R"("font_size_basis_height":0,"runs")")) << json;
   EXPECT_TRUE(Contains(json, R"("font_size":6.5)")) << json;
+}
+
+TEST_F(CaptionFrameTest, LineHeightIsProjectedPerCue) {
+  const auto track = AddTrack();
+  player::TextCue tall;
+  tall.id = 1;
+  tall.start_time = 0;
+  tall.end_time = 10;
+  tall.line_height = 7.5;
+  tall.font_size_basis_height = 100.0;
+  player::TextCue normal;
+  normal.id = 2;
+  normal.start_time = 0;
+  normal.end_time = 10;
+  normal.line_height = -2.0;
+  ASSERT_TRUE(track->AddCue(tall));
+  ASSERT_TRUE(track->AddCue(normal));
+  track->Update(1.0);
+  Take();
+  const std::string json = Json();
+  EXPECT_TRUE(
+      Contains(json, R"("line_height":7.5,"font_size_basis_height":100)"))
+      << json;
+  EXPECT_TRUE(Contains(json, R"("line_height":0,"font_size_basis_height":0)"))
+      << json;
+}
+
+player::TextCue RegionBackgroundCue(uint64_t id, std::string region) {
+  player::TextCue cue;
+  cue.id = id;
+  cue.start_time = 0;
+  cue.end_time = 10;
+  cue.region = std::move(region);
+  cue.has_region_box = true;
+  cue.region_x_percent = 10;
+  cue.region_y_percent = 20;
+  cue.region_width_percent = 95;
+  cue.region_height_percent = 25;
+  cue.has_region_background = true;
+  cue.region_background_argb = 0x80336699U;
+  player::StyledTextRun run;
+  run.text = "text";
+  cue.runs.push_back(run);
+  return cue;
+}
+
+TEST_F(CaptionFrameTest, RegionBackgroundsAreProjectedOncePerRegion) {
+  const auto track = AddTrack();
+  ASSERT_TRUE(track->AddCue(RegionBackgroundCue(1, "r")));
+  ASSERT_TRUE(track->AddCue(RegionBackgroundCue(2, "r")));
+  ASSERT_TRUE(track->AddCue(RegionBackgroundCue(3, "s")));
+  track->Update(1.0);
+  Take();
+  const std::string json = Json();
+  EXPECT_TRUE(Contains(
+      json, R"("region_backgrounds":[{"track":0,"region":"r","x":10,"y":20,)"
+            R"("width":90,"height":25,"colour":"#33669980"},{"track":0,)"
+            R"("region":"s","x":10,"y":20,"width":90,"height":25,)"
+            R"("colour":"#33669980"}],"bitmap_cues")"))
+      << json;
+}
+
+TEST_F(CaptionFrameTest, SkipsBackgroundsThatPaintNothingOrHaveNoRegion) {
+  const auto track = AddTrack();
+  auto transparent = RegionBackgroundCue(1, "a");
+  transparent.region_background_argb = 0x00336699U;
+  auto unboxed = RegionBackgroundCue(2, "b");
+  unboxed.has_region_box = false;
+  auto unnamed = RegionBackgroundCue(3, "");
+  auto infinite = RegionBackgroundCue(4, "d");
+  infinite.region_width_percent = std::numeric_limits<double>::infinity();
+  for (auto* cue : {&transparent, &unboxed, &unnamed, &infinite}) {
+    ASSERT_TRUE(track->AddCue(*cue));
+  }
+  track->Update(1.0);
+  Take();
+  EXPECT_TRUE(Contains(Json(), R"("region_backgrounds":[],"bitmap_cues")"))
+      << Json();
 }
 
 TEST_F(CaptionFrameTest, TextIsEscaped) {

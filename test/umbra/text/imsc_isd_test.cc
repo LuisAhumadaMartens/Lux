@@ -161,6 +161,17 @@ void WriteParagraph(const player::TextCue& cue, const std::string& default_size,
          << (cue.vertical ? 'v' : 'h') << ' '
          << (cue.right_to_left ? "rtl" : "ltr") << '\n';
   output << "align " << cue.alignment << '\n';
+  if (cue.line_height > 0.0) {
+    output << "line-height " << std::fixed << std::setprecision(6)
+           << cue.line_height << '\n';
+  }
+  if (cue.has_region_background) {
+    output << "region-background ";
+    WriteHex(cue.region_background_argb, output);
+    output << std::fixed << std::setprecision(6) << ' ' << cue.region_x_percent
+           << ' ' << cue.region_y_percent << ' ' << cue.region_width_percent
+           << ' ' << cue.region_height_percent << '\n';
+  }
   if (!cue.snap_to_lines && (cue.position != 0.0 || cue.line != 0.0)) {
     const double x = cue.vertical ? cue.line : cue.position;
     const double y = cue.vertical ? cue.position : cue.line;
@@ -278,7 +289,9 @@ INSTANTIATE_TEST_SUITE_P(
         "writing-mode-rltb-001", "writing-mode-tb-001", "writing-mode-tbrl-001",
         "WritingMode001", "WritingMode002", "WritingMode003", "WritingMode004",
         "WritingMode005", "WritingMode006", "WritingMode007", "WritingMode008",
-        "WritingMode009", "WritingMode010"),
+        "WritingMode009", "WritingMode010", "ShowBackground002",
+        "LineHeight001", "LineHeight002", "LineHeight003", "LineHeight006",
+        "lineheight-001"),
     [](const testing::TestParamInfo<std::string>& info) {
       std::string name = info.param;
       std::ranges::replace(name, '-', '_');

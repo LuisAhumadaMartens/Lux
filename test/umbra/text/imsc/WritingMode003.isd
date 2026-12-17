@@ -1,12 +1,14 @@
 at 0.000000
 paragraph "r1" h rtl
 align start
+region-background ff000000 0.000000 0.000000 100.000000 100.000000
 text --- "This text is displayed right to left"
 break
 text --- "and top to bottom,"
 at 5.000000
 paragraph "r1" h rtl
 align start
+region-background ff000000 0.000000 0.000000 100.000000 100.000000
 text --- "with the words displayed"
 break
 text --- "in the right-to-left direction."

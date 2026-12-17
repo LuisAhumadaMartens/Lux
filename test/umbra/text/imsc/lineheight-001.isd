@@ -1,0 +1,10 @@
+at 0.000000
+paragraph "bottom" h ltr
+align center
+origin 10.000000 90.000000
+block end
+inline-size 80.000000
+text --- bg ff000000 size 5.333333 "A subtitles with a lineheight of 125%."
+break
+text --- bg ff000000 size 5.333333 "The subtitle has two lines."
+at 10.000000

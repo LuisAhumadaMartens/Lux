@@ -1,0 +1,7 @@
+at 0.000000
+paragraph "" h ltr
+align start
+text --- "The line height of this"
+break
+text --- "two-row caption is normal."
+at 10.000000

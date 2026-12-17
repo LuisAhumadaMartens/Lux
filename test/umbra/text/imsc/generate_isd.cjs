@@ -167,8 +167,23 @@ function snapshot(isd, defaultFontSize, animated) {
       const direction = style(paragraph, "direction") === "rtl" ? "rtl" : "ltr";
       lines.push(`paragraph ${quote(region.id ?? "")} ${orientation} ${direction}\n`);
       lines.push(`align ${style(paragraph, "textAlign")}\n`);
+      const lineHeight = style(paragraph, "lineHeight");
+      if (lineHeight !== "normal") {
+        lines.push(`line-height ${(lineHeight.rh * 100).toFixed(6)}\n`);
+      }
       const origin = style(region, "origin");
       const extent = style(region, "extent");
+      const fill = scaleAlpha(argbOf(style(region, "backgroundColor")), regionOpacity(region, animated));
+      if (fill >>> 24 !== 0 && style(region, "visibility") !== "hidden") {
+        const left = Math.min(100, Math.max(0, (origin.w.rw + origin.w.rh) * 100));
+        const top = Math.min(100, Math.max(0, (origin.h.rw + origin.h.rh) * 100));
+        const width = Math.min(100 - left, Math.max(0, (extent.w.rw + extent.w.rh) * 100));
+        const height = Math.min(100 - top, Math.max(0, (extent.h.rw + extent.h.rh) * 100));
+        lines.push(
+          `region-background ${fill.toString(16).padStart(8, "0")} ` +
+            `${left.toFixed(6)} ${top.toFixed(6)} ${width.toFixed(6)} ${height.toFixed(6)}\n`,
+        );
+      }
       const displayAlign = orientation === "h" ? style(region, "displayAlign") : "before";
       const share = { before: 0, center: 0.5, after: 1 }[displayAlign];
       const [top, left, bottom, right] =

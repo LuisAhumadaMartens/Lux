@@ -1223,6 +1223,120 @@ TEST_F(ComposeTest, SkipsTransparentAuthoredBackgrounds) {
   EXPECT_TRUE(CaptionBoxes(list).empty());
 }
 
+umbra::player::TextCue RegionCue(std::string text) {
+  auto cue = CaptionCue(std::move(text));
+  cue.region = "r";
+  cue.has_region_box = true;
+  cue.region_x_percent = 10;
+  cue.region_y_percent = 20;
+  cue.region_width_percent = 50;
+  cue.region_height_percent = 25;
+  cue.has_region_background = true;
+  cue.region_background_argb = 0xFF336699U;
+  return cue;
+}
+
+TEST_F(ComposeTest, PaintsTheRegionBackgroundBeneathTheCaption) {
+  const DrawList list = Captions({RegionCue("Region")}, 500000);
+  const auto* fill = std::get_if<RoundedRectCommand>(list.Commands().data());
+  ASSERT_NE(fill, nullptr);
+  EXPECT_FLOAT_EQ(fill->rect.x, 48.0F);
+  EXPECT_FLOAT_EQ(fill->rect.y, 54.0F);
+  EXPECT_FLOAT_EQ(fill->rect.width, 240.0F);
+  EXPECT_FLOAT_EQ(fill->rect.height, 67.5F);
+  EXPECT_FLOAT_EQ(fill->radius, 0.0F);
+  EXPECT_NEAR(fill->fill.red, 0x33 / 255.0F, 0.001F);
+  EXPECT_NEAR(fill->fill.blue, 0x99 / 255.0F, 0.001F);
+  EXPECT_FLOAT_EQ(fill->fill.alpha, 1.0F);
+}
+
+TEST_F(ComposeTest, PaintsOneBackgroundForEveryCueInARegion) {
+  auto first = RegionCue("First");
+  first.region_background_argb = 0x80336699U;
+  auto second = RegionCue("Second");
+  second.region_background_argb = 0x80336699U;
+  const DrawList list = Captions({first, second}, 500000);
+  int fills = 0;
+  for (const Rect& box : CaptionBoxes(list)) {
+    fills += box.width == 240.0F && box.height == 67.5F ? 1 : 0;
+  }
+  EXPECT_EQ(fills, 1);
+}
+
+TEST_F(ComposeTest, LetsTheViewerWindowPreferenceReplaceTheRegionBackground) {
+  penumbra::CaptionPreferences preferences;
+  preferences.window_opacity = 0.25;
+  const DrawList list =
+      RunCaptions({RegionCue("Region")}, 500000, Size{480, 270}, preferences);
+  const auto* fill = std::get_if<RoundedRectCommand>(list.Commands().data());
+  ASSERT_NE(fill, nullptr);
+  EXPECT_FLOAT_EQ(fill->rect.width, 240.0F);
+  EXPECT_NEAR(fill->fill.alpha, 0.25F, 0.001F);
+}
+
+TEST_F(ComposeTest, SkipsRegionBackgroundsWithoutARegionRectangle) {
+  auto cue = RegionCue("Region");
+  cue.has_region_box = false;
+  EXPECT_TRUE(CaptionBoxes(Captions({cue}, 500000)).size() <= 1U);
+  auto clear = RegionCue("Region");
+  clear.has_region_background = false;
+  const auto boxes = CaptionBoxes(Captions({clear}, 500000));
+  for (const Rect& box : boxes) {
+    EXPECT_NE(box.width, 240.0F);
+  }
+}
+
+TEST_F(ComposeTest, KeepsTheRegionBackgroundWithItsCueWhenTheControlsMoveIt) {
+  auto cue = RegionCue("Region");
+  cue.snap_to_lines = false;
+  cue.line_auto = false;
+  cue.line = 95;
+  cue.line_alignment = "end";
+  const Rect video{0, 0, 480, 270};
+  const auto quiet = RunCaptions({cue}, 500000, Size{480, 270}, {}, video, 0);
+  CaptionLayoutOptions layout;
+  layout.avoid_controls = true;
+  const auto busy =
+      RunCaptions({cue}, 500000, Size{480, 270}, {}, video, 1.0F, layout);
+  const auto* quiet_fill =
+      std::get_if<RoundedRectCommand>(quiet.Commands().data());
+  const auto* busy_fill =
+      std::get_if<RoundedRectCommand>(busy.Commands().data());
+  ASSERT_NE(quiet_fill, nullptr);
+  ASSERT_NE(busy_fill, nullptr);
+  const auto quiet_boxes = CaptionBoxes(quiet);
+  const auto busy_boxes = CaptionBoxes(busy);
+  ASSERT_GE(quiet_boxes.size(), 2U);
+  ASSERT_GE(busy_boxes.size(), 2U);
+  EXPECT_LT(busy_boxes[1].y, quiet_boxes[1].y);
+  EXPECT_FLOAT_EQ(busy_fill->rect.y - quiet_fill->rect.y,
+                  busy_boxes[1].y - quiet_boxes[1].y);
+}
+
+float CaptionBoxHeight(const DrawList& list) {
+  const auto boxes = CaptionBoxes(list);
+  return boxes.empty() ? 0.0F : boxes.front().height;
+}
+
+TEST_F(ComposeTest, SpacesLinesByTheAuthoredLineHeight) {
+  auto cue = CaptionCue("One\nTwo");
+  cue.font_size_basis_height = 100.0;
+  const Rect video{0, 0, 480, 200};
+  cue.line_height = 10.0;
+  const float short_pitch =
+      CaptionBoxHeight(RunCaptions({cue}, 500000, Size{480, 270}, {}, video));
+  cue.line_height = 20.0;
+  const float long_pitch =
+      CaptionBoxHeight(RunCaptions({cue}, 500000, Size{480, 270}, {}, video));
+  EXPECT_FLOAT_EQ(long_pitch - short_pitch, 40.0F);
+  cue.font_size_basis_height = 0.0;
+  const float ignored =
+      CaptionBoxHeight(RunCaptions({cue}, 500000, Size{480, 270}, {}, video));
+  cue.line_height = 0.0;
+  EXPECT_FLOAT_EQ(ignored, CaptionBoxHeight(RunCaptions(
+                               {cue}, 500000, Size{480, 270}, {}, video)));
+}
+
 TEST_F(ComposeTest, VerticalImscExtentPreservesHorizontalFallback) {
   auto document = umbra::text::ParseTtml(
       "<tt><head><layout><region xml:id='r' tts:origin='5% 5%' "

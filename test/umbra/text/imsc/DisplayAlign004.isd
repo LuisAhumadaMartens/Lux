@@ -1,6 +1,7 @@
 at 0.000000
 paragraph "tbrlCenter" v ltr
 align start
+region-background ff000000 35.000000 10.000000 30.000000 80.000000
 origin 35.000000 10.000000
 inline-size 80.000000
 text --- "あいAB34三四"

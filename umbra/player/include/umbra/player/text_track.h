@@ -76,6 +76,14 @@ struct TextCue {
   double ass_script_height = 0.0;
   double font_size_basis_height = 0.0;
   bool constrain_size_to_anchor = false;
+  bool has_region_box = false;
+  bool has_region_background = false;
+  uint32_t region_background_argb = 0x00000000;
+  double line_height = 0.0;
+  double region_x_percent = 0.0;
+  double region_y_percent = 0.0;
+  double region_width_percent = 100.0;
+  double region_height_percent = 100.0;
 };
 
 struct BitmapCue {

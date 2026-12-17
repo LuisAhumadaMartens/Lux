@@ -195,6 +195,30 @@ percentage-line cues retain their placement. Snapped cues always fit the anchor.
 \var umbra::player::TextCue::ruby_annotation
 Ruby annotation associated with the cue.
 
+\var umbra::player::TextCue::line_height
+Author line pitch of the cue in the units of `font_size_basis_height`, so a renderer scales it by the height of the video rectangle divided by that value. Zero means the renderer's normal line height. The TTML parser sets it from `tts:lineHeight` and sets `font_size_basis_height` to 100 when it does.
+
+\var umbra::player::TextCue::has_region_box
+Whether the cue's region is a rectangle the source defined. The four `region_*_percent` members are meaningful only when this is set. The TTML parser sets it for every cue assigned to a region that the document declares.
+
+\var umbra::player::TextCue::region_x_percent
+Left edge of the region rectangle as a percentage of the video rectangle width.
+
+\var umbra::player::TextCue::region_y_percent
+Top edge of the region rectangle as a percentage of the video rectangle height.
+
+\var umbra::player::TextCue::region_width_percent
+Width of the region rectangle as a percentage of the video rectangle width, clipped to the video rectangle.
+
+\var umbra::player::TextCue::region_height_percent
+Height of the region rectangle as a percentage of the video rectangle height, clipped to the video rectangle.
+
+\var umbra::player::TextCue::has_region_background
+Whether the region paints a background behind its cues. It is never set for a fully transparent background.
+
+\var umbra::player::TextCue::region_background_argb
+Region background colour in ARGB order, with the region's opacity already applied to its alpha. A renderer paints it over the region rectangle, beneath the cue text and run backgrounds.
+
 \struct umbra::player::BitmapCue
 An RGBA bitmap cue with timed interval and dimensions.
 

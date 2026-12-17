@@ -1,6 +1,7 @@
 at 0.000000
 paragraph "r1" h ltr
 align start
+region-background ff0000ff 0.000000 0.000000 62.500000 41.666667
 origin 6.250000 4.166667
 inline-size 50.000000
 text --- bg ff008000 size 4.666667 "The before edge"
@@ -9,6 +10,7 @@ text --- bg ff008000 size 4.666667 "is padded by 10 pixels."
 at 5.000000
 paragraph "r1" h ltr
 align end
+region-background ff0000ff 0.000000 0.000000 62.500000 41.666667
 origin 6.250000 4.166667
 inline-size 50.000000
 text --- bg ff008000 size 4.666667 "The start and end edges"
@@ -17,6 +19,7 @@ text --- bg ff008000 size 4.666667 "are padded by 20 pixels."
 at 10.000000
 paragraph "r1" h ltr
 align end
+region-background ff0000ff 0.000000 0.000000 62.500000 41.666667
 origin 6.250000 4.166667
 inline-size 50.000000
 text --- bg ff008000 size 4.666667 "The after edge"

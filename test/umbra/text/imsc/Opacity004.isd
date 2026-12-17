@@ -1,6 +1,7 @@
 at 0.000000
 paragraph "r2" h ltr
 align start
+region-background 99ff0000 10.000000 10.000000 80.000000 80.000000
 origin 10.000000 10.000000
 inline-size 80.000000
 text --- 99ffffff "The red region and text have an opacity of 0.60 (60% opaque)."

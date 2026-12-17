@@ -1,6 +1,7 @@
 at 0.000000
 paragraph "after" h ltr
 align center
+region-background ff000000 25.000000 80.000000 60.000000 10.000000
 origin 31.000000 87.000000
 block center
 inline-size 48.000000
