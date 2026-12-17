@@ -135,7 +135,7 @@ def check(root):
             if any(part in EXCLUDED for part in relative.parts) or name == 'tools/site/public/favicon.svg' or name.startswith(GENERATED):
                 continue
             if path.is_file() and path.suffix in SUFFIXES:
-                found.extend(violations(path.read_text(encoding='utf-8'), relative))
+                found.extend(violations(path.read_text(encoding='utf-8'), name))
     return found
 
 
