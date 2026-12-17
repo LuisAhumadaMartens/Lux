@@ -63,7 +63,7 @@ class WorkflowTest(unittest.TestCase):
         gate = jobs["ci-ok"]
         self.assertEqual(gate["if"], "always()")
         self.assertEqual(set(gate["needs"]),
-                         set(jobs) - {"ci-ok", "conformance-dashboard", "deploy", "demo-smoke"})
+                         set(jobs) - {"ci-ok", "conformance-dashboard", "coverage", "deploy", "demo-smoke"})
         step = gate["steps"][-1]
         self.assertEqual(step["env"], {"CI_NEEDS": "${{ toJSON(needs) }}"})
         self.assertEqual(step["run"], "python3 tools/ci/require_ci_jobs.py")
@@ -327,6 +327,36 @@ class WorkflowTest(unittest.TestCase):
                       if step.get("uses", "").startswith("actions/upload-artifact"))
         self.assertEqual(upload["if"], "always()")
         self.assertEqual(upload["with"]["path"], "${{ runner.temp }}/reports")
+
+    def test_only_the_pinned_clang_build_is_instrumented_for_coverage(self):
+        build = self.workflow["jobs"]["build"]
+        coverage = {entry["id"]: entry["coverage"]
+                    for entry in build["strategy"]["matrix"]["include"]}
+        self.assertEqual(coverage, {"linux-gcc": "OFF", "linux-clang": "ON",
+                                    "macos-xcode": "OFF"})
+        steps = {step["name"]: step for step in build["steps"]}
+        self.assertIn("-DLUX_COVERAGE=${{ matrix.coverage }}",
+                      steps["Configure debug"]["run"])
+        self.assertEqual(steps["Test debug"]["env"]["LLVM_PROFILE_FILE"],
+                         "${{ runner.temp }}/coverage-raw/%m.profraw")
+        for name in ("Export C++ coverage", "Export web coverage",
+                     "Upload coverage for publishing"):
+            self.assertEqual(steps[name]["if"], "matrix.coverage == 'ON'")
+
+    def test_coverage_publishing_runs_no_pull_request_code(self):
+        job = self.workflow["jobs"]["coverage"]
+        self.assertEqual(job["needs"], "build")
+        self.assertNotIn("permissions", job)
+        flags = {}
+        for step in job["steps"]:
+            self.assertNotIn("run", step)
+            if step["uses"].startswith("codecov/codecov-action@"):
+                self.assertEqual(step["with"]["fail_ci_if_error"], "false")
+                self.assertEqual(step["with"]["disable_search"], "true")
+                flags[step["with"]["flags"]] = step["with"]["files"]
+        self.assertEqual(flags, {
+            "cpp": "${{ runner.temp }}/coverage-lcov/cpp.lcov",
+            "web": "${{ runner.temp }}/coverage-lcov/web.lcov"})
 
     def test_remote_probe_reports_its_result_to_ci_ok(self):
         jobs = self.workflow["jobs"]
