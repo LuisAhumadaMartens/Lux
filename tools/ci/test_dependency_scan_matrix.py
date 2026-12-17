@@ -1,4 +1,6 @@
+import json
 import pathlib
+import re
 import unittest
 
 import yaml
@@ -6,7 +8,101 @@ import yaml
 import dependency_scan_matrix
 
 
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+
+CI_CONFIGURATIONS = [
+    ("linux-debug", "x64-linux", "x64-linux", {"desktop", "tests"}, "ci.yml", "id: linux-gcc"),
+    ("linux-patent-free", "x64-linux", "x64-linux", {"desktop", "tests", "patent-free-ffmpeg"},
+     "ci.yml", "LUX_FFMPEG_PATENT_DECODERS=OFF"),
+    ("macos-debug", "arm64-osx", "arm64-osx", {"desktop", "tests"}, "ci.yml", "id: macos-xcode"),
+    ("windows", "x64-windows-clang", "x64-windows", {"desktop", "tests"}, "ci.yml",
+     "--x-feature=desktop --x-feature=tests"),
+    ("windows-core", "x64-windows-clang", "x64-windows", {"tests"}, "ci.yml", "cmake --preset windows-debug"),
+    ("asan-linux", "x64-linux-asan", "x64-linux", {"desktop", "tests"}, "ci.yml", "triplet: x64-linux-asan"),
+    ("tsan-linux", "x64-linux-tsan", "x64-linux", {"desktop", "tests"}, "ci.yml", "triplet: x64-linux-tsan"),
+    ("asan-macos", "arm64-osx-asan", "arm64-osx", {"desktop", "tests"}, "ci.yml", "triplet: arm64-osx-asan"),
+    ("fuzz", "x64-linux-asan", "x64-linux", {"tests", "decoder-fuzz"}, "fuzz-continuous.yml",
+     "cmake --preset fuzz"),
+    ("web", "wasm32-emscripten", "x64-linux", {"tests"}, "web-conformance.yml", "wasm-release"),
+    ("web-threaded", "wasm32-emscripten-threaded", "x64-linux", {"tests"}, "web-conformance.yml",
+     "wasm-threaded"),
+    ("apple-ios", "arm64-ios-lux", "arm64-osx", set(), "apple.yml", "apple-xcframework"),
+    ("apple-ios-simulator", "arm64-ios-simulator-lux", "arm64-osx", set(), "apple.yml",
+     "apple-xcframework"),
+    ("apple-tvos", "arm64-tvos-lux", "arm64-osx", set(), "apple.yml", "apple-xcframework"),
+    ("apple-tvos-simulator", "arm64-tvos-simulator-lux", "arm64-osx", set(), "apple.yml",
+     "apple-xcframework"),
+]
+
+
+def scanned_rows():
+    rows = [row for matrix in dependency_scan_matrix.matrices(True) for row in matrix["include"]]
+    rows.append({"id": "arm64-osx", "triplet": "arm64-osx", "host": "arm64-osx",
+                 "features": "desktop tests"})
+    return [dict(row, host=row.get("host", "x64-windows"), features=set(row["features"].split()))
+            for row in rows]
+
+
+def is_scanned(triplet, host, features, rows):
+    return any(
+        row["triplet"] == triplet and row["host"] == host and features <= row["features"]
+        and ("patent-free-ffmpeg" in features) == ("patent-free-ffmpeg" in row["features"])
+        for row in rows)
+
+
+def preset_features(presets, name):
+    variables = {}
+    def collect(preset_name):
+        preset = presets[preset_name]
+        parents = preset.get("inherits", [])
+        for parent in [parents] if isinstance(parents, str) else parents:
+            collect(parent)
+        variables.update(preset.get("cacheVariables", {}))
+    collect(name)
+    features = set()
+    if variables.get("LUX_BUILD_TESTS"):
+        features.add("tests")
+        if variables.get("LUX_FUZZING"):
+            features.add("decoder-fuzz")
+    if variables.get("LUX_PORT", "desktop") == "desktop":
+        features.add("desktop")
+    return features
+
+
 class DependencyScanMatrixTest(unittest.TestCase):
+    def test_every_configuration_that_ci_builds_has_a_scanned_vcpkg_closure(self):
+        rows = scanned_rows()
+        for name, triplet, host, features, workflow, marker in CI_CONFIGURATIONS:
+            with self.subTest(name=name):
+                text = (ROOT / ".github/workflows" / workflow).read_text(encoding="utf-8")
+                self.assertIn(marker, text)
+                self.assertTrue(is_scanned(triplet, host, features, rows),
+                                f"{name}: {triplet} with {sorted(features)} is not scanned")
+
+    def test_the_scan_matrix_names_a_closure_for_each_ci_triplet_and_preset(self):
+        listed = {row[1] for row in CI_CONFIGURATIONS}
+        workflows = (ROOT / ".github/workflows").glob("*.yml")
+        pattern = re.compile(r"(?:VCPKG_TARGET_TRIPLET=|triplet:\s*)([a-z0-9-]+)")
+        for workflow in workflows:
+            if workflow.name == "dependency-scan.yml":
+                continue
+            with self.subTest(workflow=workflow.name):
+                found = set(pattern.findall(workflow.read_text(encoding="utf-8")))
+                self.assertFalse(found - listed, f"triplets without a scan row: {found - listed}")
+        presets = {preset["name"]: preset
+                   for preset in json.loads((ROOT / "CMakePresets.json").read_text(
+                       encoding="utf-8"))["configurePresets"]}
+        built = [row[3] for row in CI_CONFIGURATIONS]
+        for name in presets:
+            with self.subTest(preset=name):
+                self.assertTrue(any(preset_features(presets, name) <= features for features in built))
+
+    def test_the_patent_free_desktop_closure_is_scanned_on_linux_and_macos(self):
+        rows = {row["id"]: row for row in scanned_rows()}
+        for identifier in ("x64-linux-patent-free", "x64-osx-patent-free"):
+            self.assertIn("patent-free-ffmpeg", rows[identifier]["features"])
+            self.assertIn("desktop", rows[identifier]["features"])
+
     def test_extended_matrix_adds_distinct_target_configurations(self):
         baseline = dependency_scan_matrix.matrices(False)
         extended = dependency_scan_matrix.matrices(True)

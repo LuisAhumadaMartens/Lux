@@ -1,5 +1,4 @@
 [
-  {"gap": "vcpkg-closures", "issue": 1566},
   {"gap": "action-advisories", "issue": 1567},
   {"gap": "tool-advisories", "issue": 1568}
 ]

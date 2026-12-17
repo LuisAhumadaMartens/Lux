@@ -30,9 +30,10 @@ class DependencyInventoryTest(unittest.TestCase):
 
     def test_inventory_exposes_unscanned_scope(self):
         inventory = dependency_inventory.make_inventory(self.workflows, self.emsdk, self.swift, None)
-        self.assertIn({"gap": "vcpkg-closures", "issue": None,
-                       "scope": "vcpkg dependency closures and advisory matching for every host and target triplet"},
+        self.assertIn({"gap": "action-advisories", "issue": None,
+                       "scope": "GitHub Actions advisory matching for pinned commits"},
                       inventory["unscanned"])
+        self.assertNotIn("vcpkg-closures", {gap["gap"] for gap in inventory["unscanned"]})
         self.assertIn({"gap": "tool-advisories", "issue": None,
                        "scope": "pinned tool advisory matching and complete tool provenance "
                                 "(no OSV mapping for TOOL_VERSION, emsdk)"}, inventory["unscanned"])
@@ -48,7 +49,7 @@ class DependencyInventoryTest(unittest.TestCase):
                        "scope": "Swift external dependencies and advisory matching"}, inventory["unscanned"])
 
     def test_known_gaps_carry_their_issue(self):
-        known = {"vcpkg-closures": 11, "action-advisories": 12, "tool-advisories": 13}
+        known = {"action-advisories": 12, "tool-advisories": 13}
         inventory = dependency_inventory.make_inventory(self.workflows, self.emsdk, self.swift, None,
                                                         known_gaps=known)
         self.assertEqual({gap["gap"]: gap["issue"] for gap in inventory["unscanned"]}, known)
@@ -60,16 +61,16 @@ class DependencyInventoryTest(unittest.TestCase):
 
     def test_known_gaps_file_is_validated(self):
         path = self.root / "gaps.json"
-        for text in ('{}', '[{"gap": "vcpkg-closures"}]', '[{"gap": "Bad Name", "issue": 1}]',
-                     '[{"gap": "vcpkg-closures", "issue": 0}]', '[{"gap": "vcpkg-closures", "issue": true}]',
-                     '[{"gap": "vcpkg-closures", "issue": 1}, {"gap": "vcpkg-closures", "issue": 2}]',
-                     '[{"gap": "vcpkg-closures", "issue": 1, "note": "x"}]'):
+        for text in ('{}', '[{"gap": "example-gap"}]', '[{"gap": "Bad Name", "issue": 1}]',
+                     '[{"gap": "example-gap", "issue": 0}]', '[{"gap": "example-gap", "issue": true}]',
+                     '[{"gap": "example-gap", "issue": 1}, {"gap": "example-gap", "issue": 2}]',
+                     '[{"gap": "example-gap", "issue": 1, "note": "x"}]'):
             with self.subTest(text=text):
                 path.write_text(text, encoding="utf-8")
                 with self.assertRaises(ValueError):
                     dependency_inventory.load_known_gaps(path)
-        path.write_text('[{"gap": "vcpkg-closures", "issue": 1566}]', encoding="utf-8")
-        self.assertEqual(dependency_inventory.load_known_gaps(path), {"vcpkg-closures": 1566})
+        path.write_text('[{"gap": "example-gap", "issue": 7}]', encoding="utf-8")
+        self.assertEqual(dependency_inventory.load_known_gaps(path), {"example-gap": 7})
 
     def run_main(self, known):
         gaps = self.root / "gaps.json"
@@ -86,23 +87,23 @@ class DependencyInventoryTest(unittest.TestCase):
         return status, stdout.getvalue(), stderr.getvalue()
 
     def test_tracked_gaps_warn_and_untracked_gaps_fail(self):
-        tracked = {"vcpkg-closures": 11, "action-advisories": 12, "tool-advisories": 13}
+        tracked = {"action-advisories": 12, "tool-advisories": 13}
         status, stdout, stderr = self.run_main(tracked)
         self.assertEqual(status, 0, stderr)
-        self.assertEqual(stdout.count("::warning title=Dependency scan coverage::unscanned: "), 3)
+        self.assertEqual(stdout.count("::warning title=Dependency scan coverage::unscanned: "), 2)
         self.assertIn("(tracked by #12)", stdout)
         self.assertEqual(stderr, "")
         del tracked["tool-advisories"]
         status, stdout, stderr = self.run_main(tracked)
         self.assertEqual(status, 1)
-        self.assertEqual(stdout.count("::warning"), 2)
+        self.assertEqual(stdout.count("::warning"), 1)
         self.assertIn("unscanned: pinned tool advisory matching and complete tool provenance", stderr)
         self.assertIn("(no tracking issue)", stderr)
 
     def test_the_repository_tracks_every_current_gap(self):
         known = dependency_inventory.load_known_gaps(
             pathlib.Path(__file__).parent / "dependency_coverage_gaps.json")
-        self.assertEqual(set(known), {"vcpkg-closures", "action-advisories", "tool-advisories"})
+        self.assertEqual(set(known), {"action-advisories", "tool-advisories"})
 
     def test_unpinned_actions_are_rejected(self):
         self.workflow.write_text("jobs:\n  build:\n    steps:\n      - uses: example/action@main\n",
