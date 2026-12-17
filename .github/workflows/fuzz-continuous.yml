@@ -44,11 +44,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: fuzz-continuous-${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'push' && 'main' || format('run-{0}', github.run_id) }}
+  group: fuzz-continuous-${{ github.event.pull_request.number && (github.event.action != 'labeled' || github.event.label.name == 'full-ci') && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'push' && 'main' || format('run-{0}', github.run_id) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   fuzz:
+    if: github.event.action != 'labeled' || github.event.label.name == 'full-ci'
     name: Linux x64 libFuzzer ${{ github.event_name == 'schedule' && 'batch' || github.event_name == 'workflow_dispatch' && 'batch' || 'code-change' }} run
     runs-on: ubuntu-26.04
     timeout-minutes: 300

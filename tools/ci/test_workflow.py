@@ -53,6 +53,7 @@ class WorkflowTest(unittest.TestCase):
         self.assertEqual(
             self.workflow["concurrency"]["group"],
             "ci-${{ github.event.pull_request.number && "
+            "(github.event.action != 'labeled' || github.event.label.name == 'full-ci') && "
             "format('pr-{0}', github.event.pull_request.number) || "
             "github.event_name == 'push' && 'main' || format('run-{0}', github.run_id) }}")
         self.assertEqual(self.workflow["concurrency"]["cancel-in-progress"],
@@ -72,7 +73,9 @@ class WorkflowTest(unittest.TestCase):
         full = "needs.changes.outputs.full_ci == 'true'"
         self.assertEqual(jobs["changes"]["outputs"]["full_ci"],
                          "${{ github.event_name != 'pull_request' || "
-                         "contains(github.event.pull_request.labels.*.name, 'full-ci') }}")
+                         "((github.event.action != 'labeled' || "
+                         "github.event.label.name == 'full-ci') && "
+                         "contains(github.event.pull_request.labels.*.name, 'full-ci')) }}")
         conditions = dict.fromkeys(FOUNDATION_JOBS)
         conditions.update(dict.fromkeys(FULL_JOBS, full))
         for flags, prefix in ((PATH_JOBS, ""), (FULL_PATH_JOBS, full + " && ")):
@@ -794,8 +797,9 @@ class AppleWorkflowTest(unittest.TestCase):
         self.assertEqual(
             gate["outputs"]["run"],
             "${{ github.event_name != 'pull_request' || "
-            "contains(github.event.pull_request.labels.*.name, 'full-ci') || "
-            "steps.classify.outputs.apple == 'true' }}")
+            "((github.event.action != 'labeled' || github.event.label.name == 'full-ci') && "
+            "(contains(github.event.pull_request.labels.*.name, 'full-ci') || "
+            "steps.classify.outputs.apple == 'true')) }}")
         classify = next(step for step in gate["steps"] if step.get("id") == "classify")
         self.assertEqual(classify["run"],
                          'python3 tools/ci/classify_apple.py >> "$GITHUB_OUTPUT"')
@@ -830,7 +834,9 @@ class WorkflowQueuePolicyTest(unittest.TestCase):
               "contains(github.event.pull_request.labels.*.name, 'full-ci')")
     exempt_macos_jobs = frozenset({("ci.yml", "tokens_swift"),
                                   ("web-conformance.yml", "browsers")})
-    label_aware_workflows = frozenset({"web-conformance.yml", "live-acceptance.yml"})
+    label_aware_workflows = frozenset({
+        "apple-cxx-probe.yml", "apple.yml", "ci.yml", "dependency-scan.yml",
+        "fuzz-continuous.yml", "live-acceptance.yml", "web-conformance.yml"})
     per_commit_workflows = frozenset({"codeql.yml"})
     pull_request_only_workflows = frozenset({"cancel-closed-pr.yml"})
 
@@ -884,6 +890,33 @@ class WorkflowQueuePolicyTest(unittest.TestCase):
                     else:
                         self.assertIn("labeled", workflow["on"]["pull_request"]["types"])
                     self.assertNotIn("branches", workflow["on"]["pull_request"])
+
+    def test_a_label_other_than_full_ci_cancels_nothing_and_adds_no_heavy_run(self):
+        label_filter = "github.event.action != 'labeled' || github.event.label.name == 'full-ci'"
+        for name in sorted(self.label_aware_workflows):
+            text, workflow = load(name)
+            with self.subTest(workflow=name):
+                self.assertIn(f"({label_filter}) && format('pr-{{0}}', github.event.pull_request.number)",
+                              workflow["concurrency"]["group"])
+                self.assertIn(label_filter, text.replace(workflow["concurrency"]["group"], ""))
+
+    def test_the_full_run_decisions_ignore_a_label_other_than_full_ci(self):
+        label_filter = "github.event.action != 'labeled' || github.event.label.name == 'full-ci'"
+        _, ci = load("ci.yml")
+        self.assertEqual(ci["jobs"]["changes"]["outputs"]["full_ci"],
+                         f"${{{{ github.event_name != 'pull_request' || (({label_filter}) && "
+                         "contains(github.event.pull_request.labels.*.name, 'full-ci')) }}")
+        _, apple = load("apple.yml")
+        self.assertIn(label_filter, apple["jobs"]["gate"]["outputs"]["run"])
+        _, fuzz = load("fuzz-continuous.yml")
+        self.assertEqual(fuzz["jobs"]["fuzz"]["if"], label_filter)
+        for name in ("apple-cxx-probe.yml", "dependency-scan.yml"):
+            _, workflow = load(name)
+            for job_name, job in workflow["jobs"].items():
+                condition = job.get("if", "")
+                if "full-ci" in condition:
+                    with self.subTest(workflow=name, job=job_name):
+                        self.assertIn(label_filter, condition)
 
     def test_main_runs_queue_only_the_newest_commit_except_codeql(self):
         for name, workflow in self.triggered_workflows():

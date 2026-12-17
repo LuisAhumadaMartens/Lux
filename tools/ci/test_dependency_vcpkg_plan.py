@@ -101,7 +101,9 @@ class VcpkgPlanTest(unittest.TestCase):
         self.assertIn("labeled", pull["types"])
         self.assertIn("synchronize", pull["types"])
         self.assertIn("vcpkg.json", pull["paths"])
-        gate = "github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci')"
+        gate = ("github.event_name != 'pull_request' || "
+                "((github.event.action != 'labeled' || github.event.label.name == 'full-ci') && "
+                "contains(github.event.pull_request.labels.*.name, 'full-ci'))")
         self.assertEqual(workflow["permissions"], {"contents": "read"})
         for job_name, job in workflow["jobs"].items():
             self.assertEqual(job["if"], "github.event_name != 'pull_request'"
