@@ -264,6 +264,8 @@ TEST(DashUtcTimingTest, RequestsCarryTheConfiguredConnectTimeout) {
   ASSERT_EQ(transport->Requests().size(), 1U);
   EXPECT_EQ(transport->Requests()[0]->request.connect_timeout,
             absl::Milliseconds(2500));
+  transport->Fail(0, absl::UnavailableError("offline"));
+  RunUntilIdle(environment);
 }
 
 TEST(DashUtcTimingTest, ANonPositiveConnectTimeoutIsRejected) {
