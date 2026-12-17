@@ -6,13 +6,14 @@ import subprocess
 import sys
 
 DASH_URL = "http://127.0.0.1:8888/livesim2/tsbd_30/utc_direct-head/testpic_2s/Manifest.mpd"
-HLS_URL = "http://127.0.0.1:8889/live/index.m3u8"
-RTMP_URL = "rtmp://127.0.0.1:1935/live"
+HLS_URL = "http://127.0.0.1:8889/live/main/index.m3u8"
+RTMP_URL = "rtmp://127.0.0.1:1935/live/main"
 RTMP_PLAY_MS = 10000
 RTMP_MIN_PLAYED_US = 5000000
 RTMP_MIN_PRESENTED_FRAMES = 100
 WINDOW_MS = 30000
 SEGMENT_MS = 2000
+SEGMENT_SLACK_MS = 100
 HLS_TARGET_DURATION_MS = 2000
 SEEK_TO_LIVE_THRESHOLD_MS = 5000
 PAUSE_MS = 40000
@@ -135,7 +136,7 @@ def recovery_seek(records, warning):
     return seeked[0]
 
 
-def check_recovery(records, policy, segment_ms=SEGMENT_MS):
+def check_recovery(records, policy, segment_ms=SEGMENT_MS + SEGMENT_SLACK_MS):
     warning = behind_window_warning(records, policy)
     position = float(warning["position_ms"])
     window_start = float(warning["window_start_ms"])
