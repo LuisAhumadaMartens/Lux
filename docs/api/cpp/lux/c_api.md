@@ -258,6 +258,15 @@ the player as `audiotrackadd`, `audiotrackremove`, `audiotrackschange`,
 `texttrackremove` and `texttrackschange`, and the identifier is the `trackId`
 of the event detail.
 
+`LUX_EVENT_KEYSTATUSCHANGE` and `LUX_EVENT_DRMSESSIONUPDATE` report a DRM
+session. Their entry detail is a UTF-8 JSON object with `keySystem`,
+`sessionId` and `keyStatuses`, an array of objects with `keyId`, the key
+identifier in lowercase hexadecimal, and `status`, one of the EME key status
+names `usable`, `expired`, `released`, `output-restricted`,
+`output-downscaled`, `status-pending` and `internal-error`. In JavaScript the
+events are `keystatuschange` and `drmsessionupdate`, with `keySystem`,
+`sessionId` and `keyStatuses` on the event detail.
+
 \struct lux_text_cue
 Caller-owned metadata for one active text cue.
 
@@ -1631,6 +1640,12 @@ A text track was removed from the player's list.
 
 \def LUX_EVENT_TEXTTRACKSCHANGE
 A text track's mode changed, or the list's membership changed.
+
+\def LUX_EVENT_KEYSTATUSCHANGE
+The status of a key in a DRM session changed. The entry detail is the session as JSON.
+
+\def LUX_EVENT_DRMSESSIONUPDATE
+A DRM session was created or updated with a licence. The entry detail is the session as JSON.
 
 \def LUX_AUDIO_TRACK_MAIN
 Main audio track kind.

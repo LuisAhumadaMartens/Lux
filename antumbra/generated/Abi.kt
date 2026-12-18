@@ -44,6 +44,8 @@ enum class LuxEventType(val value: UInt) {
   TextTrackAdd(31u),
   TextTrackRemove(32u),
   TextTracksChange(33u),
+  KeyStatusChange(34u),
+  DrmSessionUpdate(35u),
 }
 
 enum class LuxTextTrackKind(val value: UInt) {
@@ -550,4 +552,20 @@ data class LuxTextTracksChangeEvent(
   override val duration: Double
 ) : LuxEvent {
   override val type = LuxEventType.TextTracksChange
+}
+
+data class LuxKeyStatusChangeEvent(
+  override val sequence: ULong,
+  override val currentTime: Double,
+  override val duration: Double
+) : LuxEvent {
+  override val type = LuxEventType.KeyStatusChange
+}
+
+data class LuxDrmSessionUpdateEvent(
+  override val sequence: ULong,
+  override val currentTime: Double,
+  override val duration: Double
+) : LuxEvent {
+  override val type = LuxEventType.DrmSessionUpdate
 }

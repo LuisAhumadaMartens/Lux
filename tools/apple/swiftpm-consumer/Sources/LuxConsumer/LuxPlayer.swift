@@ -334,6 +334,8 @@ public enum LuxEvent: Sendable, Equatable {
     case textTrackAdd(sequence: UInt64, currentTime: Double, duration: Double)
     case textTrackRemove(sequence: UInt64, currentTime: Double, duration: Double)
     case textTracksChange(sequence: UInt64, currentTime: Double, duration: Double)
+    case keyStatusChange(sequence: UInt64, currentTime: Double, duration: Double)
+    case drmSessionUpdate(sequence: UInt64, currentTime: Double, duration: Double)
 }
 
 @MainActor
@@ -1208,6 +1210,8 @@ public final class LuxPlayer {
         case LUX_EVENT_TEXTTRACKADD: .textTrackAdd(sequence: event.sequence, currentTime: event.current_time, duration: event.duration)
         case LUX_EVENT_TEXTTRACKREMOVE: .textTrackRemove(sequence: event.sequence, currentTime: event.current_time, duration: event.duration)
         case LUX_EVENT_TEXTTRACKSCHANGE: .textTracksChange(sequence: event.sequence, currentTime: event.current_time, duration: event.duration)
+        case LUX_EVENT_KEYSTATUSCHANGE: .keyStatusChange(sequence: event.sequence, currentTime: event.current_time, duration: event.duration)
+        case LUX_EVENT_DRMSESSIONUPDATE: .drmSessionUpdate(sequence: event.sequence, currentTime: event.current_time, duration: event.duration)
         default: nil
         }
     }

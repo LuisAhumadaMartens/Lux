@@ -588,7 +588,8 @@ void PlaybackStateMachine::Fire(MediaEventType type,
   events_.Push(MediaEvent{.type = type,
                           .state = Snapshot(),
                           .detail = std::move(detail),
-                          .track_id = {}});
+                          .track_id = {},
+                          .drm_session = std::nullopt});
 }
 
 void PlaybackStateMachine::SetPreload(player::Preload preload) {

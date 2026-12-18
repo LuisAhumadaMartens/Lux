@@ -392,6 +392,10 @@ constexpr uint32_t AbiEventType(umbra::player::EventType type) {
     return LUX_EVENT_LIVEEDGECHANGE;
   }
   const auto value = static_cast<uint32_t>(type);
+  if (value >
+      static_cast<uint32_t>(umbra::player::EventType::kLiveEdgeChange)) {
+    return value;
+  }
   return value >=
                  static_cast<uint32_t>(umbra::player::EventType::kAudioTrackAdd)
              ? value + 1U
@@ -406,6 +410,36 @@ static_assert(AbiEventType(umbra::player::EventType::kVideoTracksChange) ==
               LUX_EVENT_VIDEOTRACKSCHANGE);
 static_assert(AbiEventType(umbra::player::EventType::kTextTracksChange) ==
               LUX_EVENT_TEXTTRACKSCHANGE);
+static_assert(AbiEventType(umbra::player::EventType::kKeyStatusChange) ==
+              LUX_EVENT_KEYSTATUSCHANGE);
+static_assert(AbiEventType(umbra::player::EventType::kDrmSessionUpdate) ==
+              LUX_EVENT_DRMSESSIONUPDATE);
+
+std::string DrmSessionJson(const umbra::player::DrmSessionInfo& session) {
+  constexpr std::string_view kHex = "0123456789abcdef";
+  std::string output = "{\"keySystem\":";
+  AppendJsonString(session.key_system, output);
+  output += ",\"sessionId\":";
+  AppendJsonString(session.session_id, output);
+  output += ",\"keyStatuses\":[";
+  bool first = true;
+  for (const umbra::player::KeyStatusEntry& entry : session.key_statuses) {
+    if (!first) {
+      output.push_back(',');
+    }
+    first = false;
+    output += "{\"keyId\":\"";
+    for (const uint8_t byte : entry.key_id) {
+      output.push_back(kHex[byte >> 4U]);
+      output.push_back(kHex[byte & 0x0FU]);
+    }
+    output += "\",\"status\":";
+    AppendJsonString(umbra::player::KeyStatusName(entry.status), output);
+    output.push_back('}');
+  }
+  output += "]}";
+  return output;
+}
 
 template <typename Event>
 void PushEvent(const std::weak_ptr<PlayerContext>& weak, const Event& event) {
@@ -427,6 +461,8 @@ void PushEvent(const std::weak_ptr<PlayerContext>& weak, const Event& event) {
   std::string detail;
   if constexpr (requires { event.track_id; }) {
     detail = event.track_id;
+  } else if constexpr (requires { event.session; }) {
+    detail = DrmSessionJson(event.session);
   }
   {
     const std::scoped_lock lock(context->event_mutex);
@@ -482,6 +518,8 @@ void SubscribeAll(const std::shared_ptr<PlayerContext>& context) {
   AddSubscription<umbra::player::TextTrackAddEvent>(context);
   AddSubscription<umbra::player::TextTrackRemoveEvent>(context);
   AddSubscription<umbra::player::TextTracksChangeEvent>(context);
+  AddSubscription<umbra::player::KeyStatusChangeEvent>(context);
+  AddSubscription<umbra::player::DrmSessionUpdateEvent>(context);
 }
 
 lux_status ValidateBytes(const char* bytes, size_t size) {
