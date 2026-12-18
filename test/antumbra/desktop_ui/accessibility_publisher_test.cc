@@ -7,7 +7,6 @@
 #include <optional>
 #include <string>
 #include <utility>
-#include <variant>
 #include <vector>
 
 #include "lux/desktop_ui/accessibility_bridge.h"
@@ -189,7 +188,7 @@ TEST(AccessibilityPublisherTest, RequestsBecomeIntentsForThePublishedTree) {
 }
 
 TEST(AccessibilityPublisherTest, WithoutABridgeTheTreeIsStillKept) {
-  Fixture fixture;
+  const Fixture fixture;
   AccessibilityPublisher bare(nullptr);
   EXPECT_FALSE(
       bare.Publish(fixture.view_model, fixture.layout, fixture.catalogue));

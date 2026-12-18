@@ -82,9 +82,9 @@ class AccessibilityBridgeMacTest : public testing::Test {
     previous_ = tree;
   }
 
-  id Root() const { return view_.accessibilityChildren.lastObject; }
+  [[nodiscard]] id Root() const { return view_.accessibilityChildren.lastObject; }
 
-  id Child(NSUInteger index) const {
+  [[nodiscard]] id Child(NSUInteger index) const {
     NSArray* const children = [Root() accessibilityChildren];
     return index < children.count ? children[index] : nil;
   }

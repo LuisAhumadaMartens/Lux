@@ -1,7 +1,5 @@
 #include "lux/desktop_ui/accessibility_publisher.h"
 
-#include <SDL3/SDL_video.h>
-
 #include <algorithm>
 #include <memory>
 #include <optional>

@@ -172,7 +172,7 @@ class ViewAccessibilityBridge final : public AccessibilityBridge {
   }
 
  private:
-  LuxAccessibilityElement* Element(std::uint32_t id) const {
+  [[nodiscard]] LuxAccessibilityElement* Element(std::uint32_t id) const {
     const auto found = elements_.find(id);
     return found == elements_.end() ? nil : found->second;
   }
@@ -319,9 +319,9 @@ std::unique_ptr<AccessibilityBridge> CreatePlatformAccessibilityBridge(
   const CGFloat y =
       view.isFlipped ? NSMinY(area) + _bounds.y : NSMaxY(area) - _bounds.y - _bounds.height;
   const NSRect local = NSMakeRect(NSMinX(area) + _bounds.x, y, _bounds.width, _bounds.height);
-  const NSRect inWindow = [view convertRect:local toView:nil];
+  const NSRect in_window = [view convertRect:local toView:nil];
   NSWindow* const window = view.window;
-  return window == nil ? inWindow : [window convertRectToScreen:inWindow];
+  return window == nil ? in_window : [window convertRectToScreen:in_window];
 }
 
 - (BOOL)isAccessibilitySelectorAllowed:(SEL)selector {
