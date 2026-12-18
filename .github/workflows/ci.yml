@@ -478,7 +478,7 @@ jobs:
           LUX_TEST_WASM_BINDINGS: "1"
         run: node scripts/player-element-engine.browser.test.mjs
       - name: Test the demo with the built engine in headless Chromium
-        if: env.WASM_CONFORMANCE == 'true'
+        if: ${{ !cancelled() && env.WASM_CONFORMANCE == 'true' }}
         working-directory: src/tools/site
         env:
           LUX_TEST_WASM_BINDINGS: "1"
