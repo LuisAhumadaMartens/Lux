@@ -4,6 +4,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
+#include <memory>
+#include <utility>
 
 #include "absl/status/status.h"
 #include "absl/strings/str_cat.h"
@@ -18,10 +21,28 @@ class SampleBufferAudioOutput::Impl {
     renderer = [[AVSampleBufferAudioRenderer alloc] init];
     renderer.audioTimePitchAlgorithm = AVAudioTimePitchAlgorithmSpectral;
     [synchronizer addRenderer:renderer];
+    queue = dispatch_queue_create("lux.apple.audio_output", DISPATCH_QUEUE_SERIAL);
+  }
+
+  Impl(const Impl&) = delete;
+  Impl& operator=(const Impl&) = delete;
+
+  void DropObserver() {
+    if (observer != nil) {
+      [synchronizer removeTimeObserver:observer];
+      observer = nil;
+    }
+  }
+
+  ~Impl() {
+    DropObserver();
+    [renderer stopRequestingMediaData];
   }
 
   AVSampleBufferRenderSynchronizer* synchronizer;
   AVSampleBufferAudioRenderer* renderer;
+  dispatch_queue_t queue;
+  id observer = nil;
 };
 
 SampleBufferAudioOutput::SampleBufferAudioOutput() : impl_(std::make_unique<Impl>()) {}
@@ -88,6 +109,39 @@ absl::Status SampleBufferAudioOutput::Play(MediaTime at, double rate, bool prese
 }
 
 void SampleBufferAudioOutput::Pause() { impl_->synchronizer.rate = 0.0F; }
+
+void SampleBufferAudioOutput::Hold(MediaTime at) {
+  [impl_->synchronizer setRate:0.0F time:ToCoreMediaTime(at)];
+}
+
+void SampleBufferAudioOutput::NotifyWhenReady(std::function<void()> callback) {
+  AVSampleBufferAudioRenderer* const renderer = impl_->renderer;
+  [renderer stopRequestingMediaData];
+  if (!callback) {
+    return;
+  }
+  auto shared = std::make_shared<std::function<void()>>(std::move(callback));
+  __weak AVSampleBufferAudioRenderer* const weak_renderer = renderer;
+  [renderer requestMediaDataWhenReadyOnQueue:impl_->queue
+                                  usingBlock:^{
+                                    [weak_renderer stopRequestingMediaData];
+                                    (*shared)();
+                                  }];
+}
+
+void SampleBufferAudioOutput::NotifyWhenReached(MediaTime time, std::function<void()> callback) {
+  impl_->DropObserver();
+  if (!callback || !time.is_finite()) {
+    return;
+  }
+  auto shared = std::make_shared<std::function<void()>>(std::move(callback));
+  NSValue* const boundary = [NSValue valueWithCMTime:ToCoreMediaTime(time)];
+  impl_->observer = [impl_->synchronizer addBoundaryTimeObserverForTimes:@[ boundary ]
+                                                                   queue:impl_->queue
+                                                              usingBlock:^{
+                                                                (*shared)();
+                                                              }];
+}
 
 double SampleBufferAudioOutput::Rate() const {
   return CMTimebaseGetRate(impl_->synchronizer.timebase);

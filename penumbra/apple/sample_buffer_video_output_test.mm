@@ -220,6 +220,13 @@ TEST(SampleBufferVideoOutputSharedClockTest, FollowsAnExternalSynchroniser) {
   EXPECT_EQ(clock.rate, 0.0F);
 }
 
+TEST(SampleBufferVideoOutputHoldTest, SetsTheTimeWithoutStartingTheClock) {
+  SampleBufferVideoOutput output;
+  ASSERT_TRUE(output.Play(MediaTime::Zero(), 1.0).ok());
+  output.Hold(MediaTime::FromSeconds(12));
+  EXPECT_EQ(output.CurrentTime(), MediaTime::FromSeconds(12));
+}
+
 TEST(SampleBufferVideoOutputRejectTest, RefusesRatesAndTimesItCannotUse) {
   SampleBufferVideoOutput output;
   EXPECT_EQ(output.Play(MediaTime::Zero(), 0.0).code(), absl::StatusCode::kInvalidArgument);

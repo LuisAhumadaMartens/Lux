@@ -107,6 +107,21 @@ void SampleBufferVideoOutput::SetReadyCallback(std::function<void()> callback) {
                                   }];
 }
 
+void SampleBufferVideoOutput::NotifyWhenReady(std::function<void()> callback) {
+  AVSampleBufferVideoRenderer* const renderer = impl_->layer.sampleBufferRenderer;
+  [renderer stopRequestingMediaData];
+  if (!callback) {
+    return;
+  }
+  auto shared = std::make_shared<std::function<void()>>(std::move(callback));
+  __weak AVSampleBufferVideoRenderer* const weak_renderer = renderer;
+  [renderer requestMediaDataWhenReadyOnQueue:impl_->queue
+                                  usingBlock:^{
+                                    [weak_renderer stopRequestingMediaData];
+                                    (*shared)();
+                                  }];
+}
+
 void SampleBufferVideoOutput::ClearReadyCallback() {
   [impl_->layer.sampleBufferRenderer stopRequestingMediaData];
 }
@@ -139,6 +154,10 @@ absl::Status SampleBufferVideoOutput::Play(MediaTime at, double rate) {
 }
 
 void SampleBufferVideoOutput::Pause() { impl_->synchronizer.rate = 0.0F; }
+
+void SampleBufferVideoOutput::Hold(MediaTime at) {
+  [impl_->synchronizer setRate:0.0F time:ToCoreMediaTime(at)];
+}
 
 MediaTime SampleBufferVideoOutput::CurrentTime() const {
   return FromCoreMediaTime(impl_->synchronizer.currentTime);

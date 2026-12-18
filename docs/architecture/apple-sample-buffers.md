@@ -79,6 +79,34 @@ against a fake renderer without a decoder:
 `SampleBufferVideoFeedStats` counts enqueued, late, stale, recovered, re-fed and unrecoverable samples for the QoE
 metrics.
 
+## Player
+
+[ADR-0067](../adr/0067-play-apple-sample-buffers-through-a-port-owned-player-that-reuses-the-presentation-controller.md)
+decides how the building blocks become a `penumbra::Player`. The `penumbra::apple_player` library
+(`penumbra/apple/sample_buffer_player.*` and `penumbra/apple/sample_buffer_session.*`) holds the result.
+
+`CreateSampleBufferPlayer(config, callbacks, dependencies)` returns the player, as `CreateMsePlayer` does for the web
+port. The dependencies are a `SampleBufferSession`, the control task runner and `SampleBufferPlayerOptions`. The player
+runs only on the control sequence, and a platform callback only posts a task to it.
+
+| Piece | Behaviour |
+|-------|-----------|
+| Streams | One video stream in punch-out mode and one audio stream at most. H.264, HEVC and AV1 video and AAC, AC-3 and E-AC-3 audio, as far as the conversions go. Text streams, fragments, encrypted streams and a committed texture mode return `Unimplemented` at creation or write. |
+| Clock | The synchroniser. `GetSnapshot` reads it, `Seek` and `Flush` set it with `Hold`, and the controller decides when it runs. |
+| States | `PresentationController` with a video preroll of one sample, an audio preroll of 200 ms and a high watermark of `enqueue_ahead`. The events are those of the reference player. |
+| Grants | Sized from the missing time and the duration of the last sample, at most 30 video or 48 audio samples, and withheld while a full grant waits in the staging list. |
+| Back-pressure | A renderer that is not ready leaves samples in a staging list. A one-shot ready request wakes the player, and only while the list is not empty. |
+| Ticks | Every quarter of `enqueue_ahead` (at least 10 ms) while the clock runs, plus a boundary observer at the last presentation time for the end of the stream. |
+| Seeks | A new ticket flushes both renderers and the feed, drops staged samples, grants and wake-ups, and holds the clock at the target. Samples before the target are not shown and not counted as drops. |
+| Failures | One `PortError` per generation: `DataLoss` is decode and recreate, `Unavailable` is platform and transient, anything else is output and fatal. A renderer that needs a flush after the background is re-fed without an error. |
+| Counters | Enqueued samples are decoded, `DoNotDisplay` samples are dropped, and delta frames before the first key frame are corrupted. |
+
+`SampleBufferPlayerOptions` holds `enqueue_ahead` (500 ms by default, 100 to 5000 ms), the audio preroll, and the grant
+sizes. The `enqueue_ahead` setting key waits for the maintainer to name it (decision 120).
+
+`CreateSystemSampleBufferSession(has_video, has_audio)` builds the real session. It joins the display layer to the audio
+output's synchroniser, or creates its own for a video-only stream, and exposes `DisplayLayer` for the UI to host.
+
 ## Audio
 
 [Apple audio](apple-audio.md) describes the audio conversions, the renderer output, and the audio session.
@@ -104,9 +132,15 @@ let a stale sample through. It also plays the H.264, HEVC Main and HEVC Main10 c
 real display layer, runs 100 random seeks against it and expects no renderer failure, and checks the shared
 clock. Build and run it as above with the target `penumbra_apple_video_test`.
 
+`penumbra_apple_player_test` drives the player with a fake session and the H.264 B-frame and AAC clips: creation rules,
+grant and ticket rules, the presentation grammar (ready, presenting, starved, end of stream), back-pressure on both
+renderers, seeks and 100 random seeks, failure mapping, the background re-feed, and `Stop`. Three cases play the
+H.264, HEVC Main and HEVC Main10 clips to the end through the real display layer at four times the speed and expect no
+error and every sample enqueued. Build and run it the same way with the target `penumbra_apple_player_test`.
+
 ## Not covered yet
 
-The frame-accurate drop and late-frame reports from the renderer itself, the software fallback for AV1, the
-enqueue-ahead scheduling, the Penumbra port that owns the output, and the device, background and
-foreground runs remain in [#204](https://github.com/LuisAhumadaMartens/lux/issues/204). The audio path
-is [#205](https://github.com/LuisAhumadaMartens/lux/issues/205), described in [Apple audio](apple-audio.md).
+The Apple `Port` class that builds one session per player, the software fallback for AV1, the settings key for
+`enqueue_ahead`, the port conformance kit on a simulator and the device, background and foreground runs remain in
+[#204](https://github.com/LuisAhumadaMartens/lux/issues/204). The audio path is
+[#205](https://github.com/LuisAhumadaMartens/lux/issues/205), described in [Apple audio](apple-audio.md).

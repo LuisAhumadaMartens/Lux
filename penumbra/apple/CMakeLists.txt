@@ -81,6 +81,21 @@ lux_target_options(penumbra_apple_video)
 target_compile_options(penumbra_apple_video PRIVATE
   "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")
 
+add_library(penumbra_apple_player STATIC
+  sample_buffer_player.cc
+  sample_buffer_session.mm)
+add_library(penumbra::apple_player ALIAS penumbra_apple_player)
+target_include_directories(penumbra_apple_player PUBLIC
+  "${CMAKE_CURRENT_SOURCE_DIR}/internal_include")
+target_link_libraries(penumbra_apple_player
+  PUBLIC penumbra::interface penumbra::apple_core_media penumbra::apple_video
+  penumbra::apple_audio penumbra::reference_player absl::status absl::statusor
+  absl::time
+  PRIVATE "-framework Foundation" "-framework CoreMedia")
+lux_target_options(penumbra_apple_player)
+target_compile_options(penumbra_apple_player PRIVATE
+  "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")
+
 add_library(penumbra_apple_now_playing STATIC
   now_playing_controller.cc
   picture_in_picture_model.cc
@@ -228,6 +243,26 @@ if(LUX_BUILD_TESTS)
     "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")
   gtest_discover_tests(penumbra_apple_video_test
     TEST_PREFIX "penumbra_apple_video_test."
+    DISCOVERY_TIMEOUT 60
+    PROPERTIES TIMEOUT 300)
+
+  add_executable(penumbra_apple_player_test
+    sample_buffer_player_test.cc
+    "${PROJECT_SOURCE_DIR}/test/umbra/demux/mp4_builder.cc"
+    "${PROJECT_SOURCE_DIR}/test/umbra/demux/test_support.cc")
+  target_include_directories(penumbra_apple_player_test PRIVATE
+    "${PROJECT_SOURCE_DIR}/test/umbra/demux")
+  target_compile_definitions(penumbra_apple_player_test PRIVATE
+    "LUX_DECODE_FIXTURE_DIR=\"${PROJECT_SOURCE_DIR}/test/fixtures/decode\"")
+  target_link_libraries(penumbra_apple_player_test PRIVATE
+    penumbra::apple_player umbra::demux GTest::gtest_main Threads::Threads
+    "-framework Foundation" "-framework CoreFoundation" "-framework CoreMedia"
+    "-framework AVFoundation")
+  lux_target_options(penumbra_apple_player_test)
+  target_compile_options(penumbra_apple_player_test PRIVATE
+    "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")
+  gtest_discover_tests(penumbra_apple_player_test
+    TEST_PREFIX "penumbra_apple_player_test."
     DISCOVERY_TIMEOUT 60
     PROPERTIES TIMEOUT 300)
 endif()
