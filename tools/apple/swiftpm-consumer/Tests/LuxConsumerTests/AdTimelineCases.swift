@@ -53,14 +53,16 @@ enum AdTimelineCases {
                 LuxAdBreak(id: "second", start: 60, end: 90, contentStart: 50, contentResume: 50),
             ]),
         AdTimelineCase(
-            name: "stitched-pre-and-mid",
+            name: "stitched-pre-mid-and-post",
             breaks: .stitched([
                 LuxStitchedAdBreak(id: "pre", start: 0, duration: 10),
                 LuxStitchedAdBreak(id: "mid", start: 30, duration: 15),
+                LuxStitchedAdBreak(id: "post", start: 110, duration: 10),
             ]),
             expected: [
                 LuxAdBreak(id: "pre", start: 0, end: 10, contentStart: 0, contentResume: 0),
                 LuxAdBreak(id: "mid", start: 30, end: 45, contentStart: 20, contentResume: 20),
+                LuxAdBreak(id: "post", start: 110, end: 120, contentStart: 85, contentResume: 85),
             ]),
     ]
 }

@@ -9,6 +9,7 @@ FIXTURES = ROOT / "test/api_conformance/ad_timelines"
 OUTPUT = ROOT / "tools/apple/swiftpm-consumer/Tests/LuxConsumerTests/AdTimelineCases.swift"
 BREAK_FIELDS = {
     "stitched": (("start", "duration"), ()),
+    "stitched-live": (("start", "duration"), ()),
     "server-guided": (("content_start", "duration"), ("resume_offset",)),
     "client-side": (("content_start",), ()),
 }
@@ -80,26 +81,31 @@ def parse(path):
     return fixture
 
 
+def swift_string(text):
+    escaped = text.replace("\\", "\\\\").replace('"', '\\"')
+    return f'"{escaped}"'
+
+
 def number(value):
     return str(int(value)) if value == int(value) else repr(value)
 
 
 def swift_break(model, identifier, fields):
     if model == "stitched":
-        return (f'LuxStitchedAdBreak(id: "{identifier}", start: {number(fields["start"])}, '
+        return (f'LuxStitchedAdBreak(id: {swift_string(identifier)}, start: {number(fields["start"])}, '
                 f'duration: {number(fields["duration"])})')
     if model == "server-guided":
         resume = ""
         if "resume_offset" in fields:
             resume = f', resumeOffset: {number(fields["resume_offset"])}'
-        return (f'LuxServerGuidedAdBreak(id: "{identifier}", '
+        return (f'LuxServerGuidedAdBreak(id: {swift_string(identifier)}, '
                 f'contentStart: {number(fields["content_start"])}, '
                 f'duration: {number(fields["duration"])}{resume})')
-    return f'LuxClientSideAdBreak(id: "{identifier}", contentStart: {number(fields["content_start"])})'
+    return f'LuxClientSideAdBreak(id: {swift_string(identifier)}, contentStart: {number(fields["content_start"])})'
 
 
 def swift_expected(identifier, fields):
-    return (f'LuxAdBreak(id: "{identifier}", start: {number(fields["start"])}, '
+    return (f'LuxAdBreak(id: {swift_string(identifier)}, start: {number(fields["start"])}, '
             f'end: {number(fields["end"])}, contentStart: {number(fields["content_start"])}, '
             f'contentResume: {number(fields["content_resume"])})')
 
@@ -129,7 +135,7 @@ def render(fixtures):
     for fixture in fixtures:
         model = fixture["model"]
         lines.append("        AdTimelineCase(")
-        lines.append(f'            name: "{fixture["name"]}",')
+        lines.append(f'            name: {swift_string(fixture["name"])},')
         lines.append(f"            breaks: .{CASE_NAMES[model]}([")
         for identifier, fields in fixture["breaks"]:
             lines.append(f"                {swift_break(model, identifier, fields)},")
@@ -147,7 +153,8 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--check", action="store_true")
     arguments = parser.parse_args()
-    fixtures = [parse(path) for path in sorted(FIXTURES.glob("*.timeline"))]
+    parsed = [parse(path) for path in sorted(FIXTURES.glob("*.timeline"))]
+    fixtures = [fixture for fixture in parsed if fixture["model"] != "stitched-live"]
     if not fixtures:
         raise SystemExit("no ad timelines found")
     result = render(fixtures)

@@ -1271,7 +1271,8 @@ uint8_t SetFixtureBreaks(
   uint8_t accepted = 0;
   lux_status status = LUX_STATUS_INVALID_ARGUMENT;
   switch (fixture.model) {
-    case AdTimelineModel::kStitched: {
+    case AdTimelineModel::kStitched:
+    case AdTimelineModel::kStitchedLive: {
       std::vector<lux_stitched_ad_break> breaks;
       breaks.reserve(fixture.breaks.size());
       for (const AdTimelineBreak& ad_break : fixture.breaks) {
@@ -1328,6 +1329,21 @@ TEST_P(CApiAdTimelineTest, ReportsTheSharedFixtureTimeline) {
       << error;
   source_->description.streams = {VideoStreamConfig()};
   source_->description.duration = penumbra::MediaTime::FromSeconds(120);
+  if (fixture.model ==
+      umbra::player::conformance::AdTimelineModel::kStitchedLive) {
+    source_->description.duration = penumbra::MediaTime::Infinite();
+    source_->description.live = umbra::pipeline::LiveTimeline{
+        .window_start = penumbra::MediaTime::FromSeconds(0),
+        .edge = penumbra::MediaTime::FromSeconds(120),
+        .target_latency = penumbra::TimeDelta::FromSeconds(6),
+        .min_latency = penumbra::TimeDelta::FromSeconds(3),
+        .max_latency = penumbra::TimeDelta::FromSeconds(12),
+        .min_rate = 1.0,
+        .max_rate = 1.0,
+        .edge_step = penumbra::TimeDelta::FromSeconds(2),
+        .segment_duration = penumbra::TimeDelta::FromSeconds(2)};
+    source_->description.start_position = penumbra::MediaTime::FromSeconds(0);
+  }
   const std::string url = "https://example.test/timeline.m3u8";
   ASSERT_EQ(lux_player_set_source(handle_, url.data(), url.size()),
             LUX_STATUS_OK);

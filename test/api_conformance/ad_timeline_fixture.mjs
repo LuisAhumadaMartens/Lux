@@ -3,6 +3,7 @@ import { join } from "node:path";
 
 const breakFields = {
   stitched: { required: ["start", "duration"], optional: [] },
+  "stitched-live": { required: ["start", "duration"], optional: [] },
   "server-guided": { required: ["content_start", "duration"], optional: ["resume_offset"] },
   "client-side": { required: ["content_start"], optional: [] }
 };

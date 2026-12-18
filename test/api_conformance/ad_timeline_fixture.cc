@@ -132,6 +132,8 @@ class FixtureBuilder {
     }
     if (value == "stitched") {
       fixture_.model = AdTimelineModel::kStitched;
+    } else if (value == "stitched-live") {
+      fixture_.model = AdTimelineModel::kStitchedLive;
     } else if (value == "server-guided") {
       fixture_.model = AdTimelineModel::kServerGuided;
     } else if (value == "client-side") {
@@ -157,6 +159,7 @@ class FixtureBuilder {
     AdTimelineBreak ad_break{.id = record.id, .resume_offset = std::nullopt};
     switch (fixture_.model) {
       case AdTimelineModel::kStitched:
+      case AdTimelineModel::kStitchedLive:
         if (!TakeFields(record, {"start", "duration"}, {}, line, fields,
                         error)) {
           return false;
