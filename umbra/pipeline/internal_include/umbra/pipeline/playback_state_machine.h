@@ -179,6 +179,7 @@ class PlaybackStateMachine {
   [[nodiscard]] bool PreservesPitch() const { return preserves_pitch_; }
   [[nodiscard]] double GetDefaultPlaybackRate() const { return default_rate_; }
   [[nodiscard]] double GetLiveCatchUpRate() const { return live_catchup_.rate; }
+  void HoldLiveCatchUp(bool held);
   [[nodiscard]] double GetVolume() const { return volume_; }
   [[nodiscard]] bool IsMuted() const { return muted_; }
   [[nodiscard]] penumbra::MediaTime GetDuration() const { return duration_; }
@@ -238,6 +239,7 @@ class PlaybackStateMachine {
     int rebuffers = 0;
     bool following = false;
     bool supported = true;
+    bool held = false;
   };
 
   struct Anchor {

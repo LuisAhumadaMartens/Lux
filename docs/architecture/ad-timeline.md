@@ -261,6 +261,8 @@ player applies them on top of the policy:
   nothing happened.
 - A rate above 1 chosen before such a break drops to 1 while it plays and comes
   back after it, unless the app picks another rate during the break.
+- Live catch-up waits while such a break plays: it does not change the rate or
+  seek to the live position until the break ends.
 
 A provider mapping carries no restrictions, so its breaks are not restricted.
 
