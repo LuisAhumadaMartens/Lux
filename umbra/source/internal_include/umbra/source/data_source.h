@@ -7,6 +7,7 @@
 #include <optional>
 #include <string>
 
+#include "penumbra/interface/stream_provider.h"
 #include "umbra/source/read_request.h"
 
 namespace umbra::source {
@@ -28,6 +29,10 @@ class DataSource {
   [[nodiscard]] virtual const DataSourceInfo& Info() const = 0;
   virtual std::shared_ptr<ReadRequest> Read(uint64_t offset, size_t size,
                                             ReadRequest::Callback callback) = 0;
+  [[nodiscard]] virtual std::optional<penumbra::TransportStatistics>
+  GetTransportStatistics() const {
+    return std::nullopt;
+  }
   virtual void Close() = 0;
 };
 

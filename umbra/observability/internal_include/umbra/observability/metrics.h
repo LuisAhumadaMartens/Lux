@@ -3,8 +3,10 @@
 
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <variant>
 
+#include "penumbra/interface/stream_provider.h"
 #include "umbra/player/statistics.h"
 
 namespace umbra::observability {
@@ -69,6 +71,10 @@ struct RenditionCapUpdate {
   player::RenditionCapReason reason;
 };
 
+struct TransportStatisticsSample {
+  std::optional<penumbra::TransportStatistics> statistics;
+};
+
 struct PlaybackPathDecided {
   bool decided;
   player::PlaybackPathKind path;
@@ -80,7 +86,7 @@ using MetricsEvent =
                  PlaybackFailed, BitrateSample, LiveLatencySample,
                  PlaybackSessionEnded, BandwidthEstimateMetric,
                  OutputConditionsUpdate, RenditionCapUpdate, LiveLatencyBounds,
-                 PlaybackPathDecided>;
+                 PlaybackPathDecided, TransportStatisticsSample>;
 
 struct MetricsRecord {
   MetricsEvent event;
