@@ -2560,9 +2560,16 @@ test("a flash and beep clip on the WebCodecs path passes the A/V sync analyser w
       capture.active = false;
       sampling = false;
       offsets.sort((left, right) => left - right);
+      const presented = capture.frames;
+      const videoRate = presented.length > 1
+        ? (presented.at(-1).media_time_ms - presented[0].media_time_ms) / (presented.at(-1).present_ms - presented[0].present_ms)
+        : null;
       return {
         frames: capture.frames,
         windows: capture.windows,
+        videoRate,
+        outputLatency: capture.context?.outputLatency ?? null,
+        baseLatency: capture.context?.baseLatency ?? null,
         sampleRate: capture.context?.sampleRate ?? null,
         offset: offsets[Math.floor(offsets.length / 2)] ?? null,
         offsetSpread: offsets.length > 0 ? offsets.at(-1) - offsets[0] : null,
@@ -2573,6 +2580,7 @@ test("a flash and beep clip on the WebCodecs path passes the A/V sync analyser w
     const summary = JSON.stringify({
       frames: run.frames.length, windows: run.windows.length, sampleRate: run.sampleRate,
       offset: run.offset, offsetSpread: run.offsetSpread, tickRate: run.tickRate, error: run.error,
+      videoRate: run.videoRate, outputLatency: run.outputLatency, baseLatency: run.baseLatency,
     });
     assert.equal(run.error, null, summary);
     assert.deepEqual(failures, []);
