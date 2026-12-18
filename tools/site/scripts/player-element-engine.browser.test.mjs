@@ -1163,10 +1163,14 @@ test(`${browserName} moves keyboard focus past reordered unavailable fullscreen`
     await volume.and(focus).waitFor({ timeout: 3000 });
 
     await fixture(page, 'player.setSetting("ui.controls.hidden", ["play_pause", "mute", "volume"])');
-    const seek = page.getByRole("slider", { name: "Seek" });
-    await seek.focus();
+    await settings.and(focus).waitFor({ timeout: 3000 });
     await page.waitForFunction(() => {
+      const player = document.querySelector("lux-player");
+      const seek = player.shadowRoot.querySelector("[data-control=seek_bar]");
       const focusSection = globalThis.fixture.element.ui.section("focus");
+      if (focusSection.target !== "seek_bar") {
+        seek.focus();
+      }
       return focusSection.target === "seek_bar"
         && focusSection.edges.some(({ id, down }) => id === "seek_bar" && down === "fullscreen");
     });
