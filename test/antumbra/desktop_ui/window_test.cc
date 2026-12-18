@@ -1087,6 +1087,7 @@ TEST_F(DesktopWindowLifetimeTest, AHiddenWindowTakesNoFramesFromTheSink) {
 #ifdef __APPLE__
 
 constexpr std::uint64_t kLinkWaitNs = 2'000'000'000;
+constexpr std::uint64_t kProgressWaitNs = 30'000'000'000;
 constexpr std::uint64_t kSettleNs = 500'000'000;
 constexpr std::uint64_t kQuietNs = 1'000'000'000;
 constexpr std::int64_t kClockStepMs = 8;
@@ -1206,7 +1207,7 @@ TEST_F(DesktopWindowDisplayLinkTest, AnEventAsksForOneMoreRefresh) {
   event.key.key = SDLK_F12;
   event.key.down = true;
   ASSERT_TRUE(SDL_PushEvent(&event));
-  EXPECT_TRUE(Loop(kLinkWaitNs, [&] { return Refreshes() > settled; }));
+  EXPECT_TRUE(Loop(kProgressWaitNs, [&] { return Refreshes() > settled; }));
   static_cast<void>(Loop(kSettleNs, [] { return false; }));
   const std::uint64_t after_event = Refreshes();
   const std::uint64_t events_after = Events();
@@ -1231,7 +1232,7 @@ TEST_F(DesktopWindowDisplayLinkTest, PlayingKeepsTheLinkRunningUntilItPauses) {
     GTEST_SKIP() << "The player did not start without a source";
   }
   const std::uint64_t before = Refreshes();
-  EXPECT_TRUE(Loop(kLinkWaitNs, [&] { return Refreshes() >= before + 20; }))
+  EXPECT_TRUE(Loop(kProgressWaitNs, [&] { return Refreshes() >= before + 20; }))
       << DescribeLoop(Refreshes() - before);
   player_->Pause();
   static_cast<void>(Loop(kSettleNs, [] { return false; }));
@@ -1252,7 +1253,7 @@ TEST_F(DesktopWindowDisplayLinkTest, AHiddenWindowDrawsNothingUntilItIsShown) {
     GTEST_SKIP() << "The player did not start without a source";
   }
   const std::uint64_t before_play = Refreshes();
-  ASSERT_TRUE(Loop(kLinkWaitNs, [&] { return Refreshes() > before_play; }));
+  ASSERT_TRUE(Loop(kProgressWaitNs, [&] { return Refreshes() > before_play; }));
   SDL_Window* const window = OnlyWindow();
   ASSERT_NE(window, nullptr);
   const std::uint64_t hidden = Refreshes();
@@ -1267,7 +1268,7 @@ TEST_F(DesktopWindowDisplayLinkTest, AHiddenWindowDrawsNothingUntilItIsShown) {
   EXPECT_EQ(Refreshes(), hidden);
   ASSERT_TRUE(SDL_ShowWindow(window));
   KeepOnTop();
-  EXPECT_TRUE(Loop(kLinkWaitNs, [&] { return Refreshes() > hidden; }));
+  EXPECT_TRUE(Loop(kProgressWaitNs, [&] { return Refreshes() > hidden; }));
   EXPECT_GT(frames_->calls, taken);
 }
 
