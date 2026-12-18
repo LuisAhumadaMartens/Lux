@@ -352,7 +352,8 @@ class WorkflowTrustBoundaryTest(unittest.TestCase):
         }
         secret_jobs = {
             ("ci.yml", "coverage"):
-                "always() && needs.build.result == 'success' && "
+                "always() && needs.build.result != 'skipped' && "
+                "needs.build.result != 'cancelled' && "
                 "github.event.pull_request.head.repo.fork != true",
             REPORT_JOB: "github.ref == 'refs/heads/main'",
         }
