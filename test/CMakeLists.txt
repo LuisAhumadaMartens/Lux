@@ -30,6 +30,10 @@ if(LUX_NODE_EXECUTABLE)
     COMMAND "${LUX_NODE_EXECUTABLE}" --test
       "${PROJECT_SOURCE_DIR}/web/bindings.test.mjs"
     LABELS unit)
+  lux_add_test(NAME ad_timeline_fixture_test
+    COMMAND "${LUX_NODE_EXECUTABLE}" --test
+      "${PROJECT_SOURCE_DIR}/test/api_conformance/ad_timeline_fixture.test.mjs"
+    LABELS unit)
   lux_add_test(NAME web_ui_test
     COMMAND "${LUX_NODE_EXECUTABLE}" --test
       "${PROJECT_SOURCE_DIR}/web/lux_ui.test.mjs"

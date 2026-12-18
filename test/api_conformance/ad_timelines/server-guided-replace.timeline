@@ -1,0 +1,7 @@
+scenario: server-guided-replace
+provenance: ADR-0048 server-guided model; with no resume offset the break replaces content as long as itself; with ads.seek.play_skipped_breaks at its default, last, a seek past breaks that have not played lands on the start of the last of them
+model: server-guided
+break: mid content_start=20 duration=15
+expect_break: mid start=20 end=35 content_start=20 content_resume=35
+expect_seek: to=10 current=10 content=10
+expect_seek: to=40 current=20 content=20

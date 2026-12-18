@@ -19,6 +19,9 @@ the fake clock, so no test sleeps or reads a real clock.
 | `drm_session_harness.h`, `drm_session_harness.cc` | `DrmSessionHarness`: the DRM step interpreter over `KeySystemAccess`, `MediaKeys` and `MediaKeySession` with the ClearKey backend. |
 | `drm_trace_test.cc` | Replays every DRM trace and tests the DRM step interpreter. |
 | `ad_model_conformance_test.cc` | `AdModelConformance`: `currentTime`, `contentTime`, the ad break accessors and the events per ad model (ADR-0048). Only the stitched model exists so far. |
+| `ad_timelines/*.timeline` | Break layouts as data, with the break table and the content time after a seek that every platform reports for them (#248). |
+| `ad_timeline_fixture.h`, `ad_timeline_fixture.cc`, `ad_timeline_fixture.mjs` | The timeline parser in C++ and in JavaScript. |
+| `ad_timeline_conformance_test.cc` | `AdTimelineConformance`: replays every timeline on the C++ player. |
 
 `umbra_api_conformance` (alias `lux_test::api_conformance`) is the reusable library: the trace format, the comparator
 and the harness. The SDK suites (#153, #191, #209) read the same `traces/` files and the same `wpt-index.md`, and drive
@@ -115,6 +118,35 @@ disagree the recording wins.
 
 The comparator checks event order only. ADR-0023 also asks for the attribute values seen at each event; the harness
 already keeps them (`ObservedEvent::state`), and adding them to the trace format is a follow-up on #100.
+
+## Ad timelines
+
+A timeline is a text file of `key: value` lines, like a trace:
+
+```
+scenario: stitched-pre-and-mid
+provenance: ADR-0048 stitched model; content time is presentation time minus the ad time before it
+model: stitched
+break: pre start=0 duration=10
+break: mid start=30 duration=15
+expect_break: pre start=0 end=10 content_start=0 content_resume=0
+expect_break: mid start=30 end=45 content_start=20 content_resume=20
+expect_seek: to=40 current=30 content=20
+```
+
+- `scenario` equals the file name without `.timeline`, and `provenance` starts with `ADR-0048`, followed by the rule
+  the expectations come from.
+- `model` is `stitched`, `server-guided` or `client-side`, and comes before the breaks.
+- Each `break` names its id and the fields of its model: `start` and `duration` for stitched breaks, `content_start`,
+  `duration` and an optional `resume_offset` for server-guided breaks, and `content_start` for client-side breaks.
+- Each `expect_break` is one entry of the break table the player reports, in order, with every time in seconds.
+- Each `expect_seek` sets `currentTime` to `to` and expects `currentTime` and `contentTime` straight after. A seek past
+  breaks that have not played lands on the start of the last of them, because `ads.seek.play_skipped_breaks` defaults
+  to `last`.
+
+The C++ suite (`AdTimelineConformance`) and the C ABI suite (`CApiAdTimelineTest`) replay every line on the fake port.
+The web suite (`web/ad_timeline.wasm.test.mjs`) runs the built WebAssembly bindings with no source, so it checks the
+break table and leaves the seeks out.
 
 ## Desktop port
 

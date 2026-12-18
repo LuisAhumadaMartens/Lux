@@ -1,0 +1,9 @@
+scenario: client-side
+provenance: ADR-0048 client-side model; breaks play outside the player, so they take no time on its timeline
+model: client-side
+break: pre content_start=0
+break: mid content_start=20
+expect_break: pre start=0 end=0 content_start=0 content_resume=0
+expect_break: mid start=20 end=20 content_start=20 content_resume=20
+expect_seek: to=10 current=10 content=10
+expect_seek: to=30 current=30 content=30
