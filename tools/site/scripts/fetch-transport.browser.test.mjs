@@ -227,8 +227,9 @@ test("delivers response bytes before the server finishes the body", { timeout: 1
     const resource = performance.getEntriesByName(url, "resource").at(-1);
     return { startTime: resource.startTime, responseStart: resource.responseStart, responseEnd: resource.responseEnd };
   }, `${mediaOrigin}/stream`);
-  const hiddenStart = metrics.responseStart < entry.responseEnd ? Math.max(metrics.responseStart, entry.startTime) : entry.startTime;
-  assert.equal(metrics.networkStart, entry.responseStart || hiddenStart, JSON.stringify({ metrics, entry }));
+  assert.ok(metrics.responseStart < entry.responseEnd, JSON.stringify({ metrics, entry }));
+  assert.equal(metrics.networkStart, entry.responseStart || Math.max(metrics.responseStart, entry.startTime),
+               JSON.stringify({ metrics, entry }));
   assert.equal(metrics.networkEnd, entry.responseEnd);
   assert.ok(metrics.requestStart <= metrics.networkStart && metrics.networkStart <= metrics.responseStart &&
             metrics.responseStart <= chunks[0][2] && chunks.at(-1)[2] <= metrics.completion &&
