@@ -288,7 +288,6 @@ class CapturingVideoSink final : public VideoSink {
   }
 
   void Run() {
-    RequestPreciseThreadTiming();
     constexpr auto kInterval = std::chrono::milliseconds(2);
     auto deadline = std::chrono::steady_clock::now();
     auto playback_anchor = deadline;
@@ -312,7 +311,7 @@ class CapturingVideoSink final : public VideoSink {
       deadline += kInterval;
       const auto before_sleep = std::chrono::steady_clock::now();
       if (before_sleep < deadline) {
-        std::this_thread::sleep_until(deadline);
+        SleepUntilPrecisely(deadline);
         capture_->RecordPresenterIteration(
             std::chrono::duration<double, std::milli>(
                 std::chrono::steady_clock::now() - deadline)
@@ -372,7 +371,6 @@ class CapturingAudioSink final : public AudioSink {
 
  private:
   void Run() {
-    RequestPreciseThreadTiming();
     const auto channels = static_cast<size_t>(format_.channel_count);
     const size_t window_frames =
         std::max(static_cast<size_t>(format_.sample_rate / 100), size_t{1});
@@ -397,7 +395,7 @@ class CapturingAudioSink final : public AudioSink {
             std::chrono::duration_cast<std::chrono::steady_clock::duration>(
                 std::chrono::duration<double>(static_cast<double>(frames) /
                                               format_.sample_rate));
-        std::this_thread::sleep_until(deadline);
+        SleepUntilPrecisely(deadline);
       } else {
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
         deadline = std::chrono::steady_clock::now();

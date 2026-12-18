@@ -37,7 +37,7 @@ struct AvSyncPresenterTiming {
   double present_cost_max_ms = 0;
 };
 
-bool RequestPreciseThreadTiming();
+void SleepUntilPrecisely(std::chrono::steady_clock::time_point deadline);
 
 class AvSyncCapture final {
  public:

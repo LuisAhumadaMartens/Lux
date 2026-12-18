@@ -790,15 +790,14 @@ TEST(DesktopPortTest, CaptureClockStartsWhenTheFirstAudioWindowIsRead) {
             MediaTime::FromMilliseconds(100));
 }
 
-TEST(DesktopPortTest, CaptureThreadsRequestPreciseTimingWhereTheOsSupportsIt) {
-  bool granted = false;
-  std::thread worker([&granted] { granted = RequestPreciseThreadTiming(); });
-  worker.join();
-#ifdef __APPLE__
-  EXPECT_TRUE(granted);
-#else
-  EXPECT_FALSE(granted);
-#endif
+TEST(DesktopPortTest, CapturePreciseSleepNeverReturnsBeforeTheDeadline) {
+  const auto deadline =
+      std::chrono::steady_clock::now() + std::chrono::milliseconds(30);
+  SleepUntilPrecisely(deadline);
+  EXPECT_GE(std::chrono::steady_clock::now(), deadline);
+  const auto past =
+      std::chrono::steady_clock::now() - std::chrono::milliseconds(5);
+  SleepUntilPrecisely(past);
 }
 
 TEST(DesktopPortTest, CapturePresenterTimingSummarisesIterationsAndCosts) {
