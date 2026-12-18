@@ -11,7 +11,7 @@ there yet. Nothing here replaces testing with the assistive technology that your
 | Captions and subtitles with the viewer's style | Yes | Yes, with the macOS caption preferences | Adapters designed; the ports are not built yet |
 | Audio description track | Yes | Yes | Same selection rules, ports not built yet |
 | Keyboard and remote control | Yes | Yes | Not built yet |
-| Screen reader | Native buttons, ranges, ARIA and live regions | Not yet: the accessibility tree exists, no platform bridge reads it | Not built yet |
+| Screen reader | Native buttons, ranges, ARIA and live regions | Not yet: macOS exposes the controls to VoiceOver, untested by hand; Linux and Windows have no bridge | Not built yet |
 | Reduced motion | `prefers-reduced-motion` and `ui.motion.reduce` | `ui.motion.reduce`, and the macOS Reduce motion setting | Not built yet |
 
 The [compatibility matrix](../compatibility.md) is the authority for platform support.
@@ -72,7 +72,8 @@ and in an assertive one for an error. A browser test runs axe-core over every st
 TV layouts; see the [web player element](../architecture/web-player-element.md#accessibility).
 
 The desktop UI builds a platform-neutral accessibility tree for the same controls, with roles, names, values, stable
-identifiers and the announcements. No bridge to NSAccessibility, AT-SPI or UI Automation consumes it yet, so a desktop
+identifiers and the announcements. On macOS a bridge publishes it to NSAccessibility, so VoiceOver can find, read and
+operate the controls, but nobody has checked that by hand yet. Linux and Windows have no bridge, so a desktop
 application that needs screen-reader support today has to provide its own controls through the platform toolkit and
 drive the player through the C++ API. The [desktop UI](../architecture/desktop-ui.md#accessibility) page tracks this.
 
