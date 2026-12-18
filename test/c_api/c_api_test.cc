@@ -1680,7 +1680,7 @@ lux_ad_time_mapping ProviderMappingRecord(ProviderMapping& state) {
       return 0;
     }
     ad_break->id_size = static_cast<uint32_t>(break_id.size());
-    std::memcpy(id, break_id.data(), std::min(break_id.size(), id_capacity));
+    std::copy_n(break_id.data(), std::min(break_id.size(), id_capacity), id);
     ad_break->start = 20.0;
     ad_break->end = 30.0;
     ad_break->content_start = 20.0;

@@ -34,7 +34,7 @@ const rejected = [
   ["misspelt-ui-intent.ts", "TS2345"],
   ["misspelt-ui-section.ts", "TS2769"],
   ["misspelt-ad-restriction-kind.ts", "TS2367"],
-  ["ad-time-mapping-without-previous-break.ts", "TS2345"]
+  ["ad-time-mapping-without-previous-break.ts", "TS2741"]
 ];
 
 function compile(arguments_) {
