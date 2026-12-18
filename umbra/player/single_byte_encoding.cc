@@ -35,6 +35,7 @@ constexpr double kMidWordFinalPenalty = 3.0;
 constexpr double kWordFinalBonus = 1.0;
 constexpr double kRareLetterPenalty = 1.0;
 constexpr double kPunctuationBonus = 1.5;
+constexpr double kIsolatedLetterScore = 0.5;
 
 void AppendUtf8(uint32_t code_point, std::string* output) {
   if (code_point <= 0x7fU) {
@@ -149,7 +150,7 @@ double ScoreLetter(const ByteView& current, const ByteView& previous,
   if (current.kind == SingleByteClass::kUppercase) {
     return ScoreUppercase(previous, after);
   }
-  return before || after ? 2.0 : 1.0;
+  return before || after ? 2.0 : kIsolatedLetterScore;
 }
 
 double ScoreKind(const ByteView& current, const ByteView& previous,

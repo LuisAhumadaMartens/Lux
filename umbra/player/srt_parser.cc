@@ -185,7 +185,9 @@ bool Decode(std::string_view input, const SrtParseOptions& options,
   const std::string_view selected =
       overridden ? options.encoding_override : options.fallback_encoding;
   const std::string requested = CanonicalEncoding(selected);
-  if (!overridden && options.auto_detect) {
+  const bool utf16_fallback =
+      requested == "utf-16le" || requested == "utf-16be";
+  if (!overridden && options.auto_detect && !utf16_fallback) {
     const SingleByteDetection detection =
         DetectSingleByteEncoding(input, FindSingleByteEncoding(requested));
     if (detection.encoding != nullptr) {

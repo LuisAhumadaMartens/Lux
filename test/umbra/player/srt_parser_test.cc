@@ -213,6 +213,24 @@ TEST(SrtParserTest, DetectsLegacySingleByteEncodingsWhenAutoDetectIsOn) {
   EXPECT_DOUBLE_EQ(overridden.encoding_confidence, 1.0);
 }
 
+TEST(SrtParserTest, AUtf16FallbackSkipsSingleByteDetection) {
+  const std::string head = "1\n00:00:00,000 --> 00:00:01,000\n";
+  SrtParseOptions options;
+  options.auto_detect = true;
+  for (const bool little_endian : {true, false}) {
+    SCOPED_TRACE(little_endian);
+    options.fallback_encoding = little_endian ? "utf-16le" : "utf-16be";
+    std::string bare = EncodeUtf16(head, little_endian);
+    bare.erase(0, 2U);
+    for (int index = 0; index < 6; ++index) {
+      bare += little_endian ? "\x9e\x8a" : "\x8a\x9e";
+    }
+    const SrtParseResult result = ParseSubRip(bare, options);
+    ASSERT_EQ(result.cues.size(), 1U);
+    EXPECT_EQ(result.detected_encoding, options.fallback_encoding);
+  }
+}
+
 TEST(SrtParserTest,
      DetectsCyrillicSubtitlesAndKeepsTheFallbackForUnclearBytes) {
   const std::string header = "1\n00:00:00,000 --> 00:00:01,000\n";

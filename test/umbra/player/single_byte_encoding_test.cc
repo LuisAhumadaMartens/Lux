@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <span>
 #include <string>
 #include <string_view>
@@ -19,6 +20,41 @@ std::string FromHex(std::string_view hex) {
         std::stoi(std::string(hex.substr(index, 2U)), nullptr, 16)));
   }
   return bytes;
+}
+
+bool IsStrictUtf8(std::string_view text) {
+  size_t index = 0;
+  while (index < text.size()) {
+    const auto lead = static_cast<unsigned char>(text[index]);
+    size_t length = 1;
+    uint32_t code_point = lead;
+    if (lead >= 0xc2U && lead <= 0xdfU) {
+      length = 2;
+      code_point = lead & 0x1fU;
+    } else if (lead >= 0xe0U && lead <= 0xefU) {
+      length = 3;
+      code_point = lead & 0x0fU;
+    } else if (lead >= 0x80U) {
+      return false;
+    }
+    if (index + length > text.size()) {
+      return false;
+    }
+    for (size_t offset = 1; offset < length; ++offset) {
+      const auto next = static_cast<unsigned char>(text[index + offset]);
+      if ((next & 0xc0U) != 0x80U) {
+        return false;
+      }
+      code_point = (code_point << 6U) | (next & 0x3fU);
+    }
+    if ((length == 2 && code_point < 0x80U) ||
+        (length == 3 && (code_point < 0x800U ||
+                         (code_point >= 0xd800U && code_point <= 0xdfffU)))) {
+      return false;
+    }
+    index += length;
+  }
+  return true;
 }
 
 struct Sample {
@@ -247,6 +283,7 @@ TEST(SingleByteEncodingTest, EveryTableDecodesAllHighBytesToValidText) {
     }
     const std::string text = DecodeSingleByte(encoding, bytes);
     EXPECT_GE(text.size(), bytes.size());
+    EXPECT_TRUE(IsStrictUtf8(text));
     EXPECT_EQ(FindSingleByteEncoding(encoding.name), &encoding);
   }
 }
@@ -298,6 +335,23 @@ TEST(SingleByteEncodingTest, TheConfiguredFallbackWinsAnAmbiguousChoice) {
   const SingleByteDetection none = DetectSingleByteEncoding(bytes, nullptr);
   ASSERT_NE(none.encoding, nullptr);
   EXPECT_EQ(none.encoding->name, "windows-1252");
+}
+
+TEST(SingleByteEncodingTest, IsolatedSymbolsDoNotMoveTextOffTheFallback) {
+  const SingleByteEncoding* preferred = FindSingleByteEncoding("windows-1252");
+  for (const std::string_view bytes :
+       {"It was 30\xb0 outside today.", "\xa9 2024 Studio Archive",
+        "Mix 2 \xbd cups of flour", "5 \xd7 3 equals fifteen",
+        "Price: \xa3 20 or \x80 25",
+        "It is 30\xb0 now, 20\xb0 later and 10\xb0 at night.",
+        "\xa9 2024 and \xa9 2025 Studio Archive",
+        "5 \xd7 3, 6 \xd7 7, 8 \xd7 9"}) {
+    SCOPED_TRACE(bytes);
+    const SingleByteDetection detection =
+        DetectSingleByteEncoding(bytes, preferred);
+    EXPECT_TRUE(detection.encoding == nullptr ||
+                detection.encoding->name == "windows-1252");
+  }
 }
 
 TEST(SingleByteEncodingTest, ReportsNothingForBytesNoEncodingExplains) {
