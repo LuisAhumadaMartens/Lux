@@ -1739,7 +1739,7 @@ jobs:
   coverage:
     name: Publish coverage
     needs: build
-    if: always() && needs.build.result == 'success' && github.event.pull_request.head.repo.fork != true
+    if: always() && needs.build.result != 'skipped' && needs.build.result != 'cancelled' && github.event.pull_request.head.repo.fork != true
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
@@ -1748,11 +1748,14 @@ jobs:
         with:
           persist-credentials: false
       - name: Download the coverage reports
+        id: download
+        continue-on-error: true
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: coverage-lcov
           path: ${{ runner.temp }}/coverage-lcov
       - name: Upload C++ coverage to Codecov
+        if: steps.download.outcome == 'success'
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -1762,6 +1765,7 @@ jobs:
           name: cpp
           fail_ci_if_error: false
       - name: Upload web coverage to Codecov
+        if: steps.download.outcome == 'success'
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
