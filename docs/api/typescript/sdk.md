@@ -476,6 +476,52 @@ Duration in seconds, or `NaN` when the media gives none.
 
 Message data of an `emsg` box, or the whole ID3 tag.
 
+## `LuxMappedAdBreak`
+
+One break as an ad provider's time mapping reports it to `LuxAdTimeMapping.previousBreakForStreamTime`.
+
+## `LuxMappedAdBreak.id`
+
+Identifier of the break, at most 256 bytes as UTF-8.
+
+## `LuxMappedAdBreak.start`
+
+Start of the break in seconds on the stream timeline.
+
+## `LuxMappedAdBreak.end`
+
+End of the break in seconds on the stream timeline.
+
+## `LuxMappedAdBreak.contentStart`
+
+Content position in seconds where the break is inserted.
+
+## `LuxMappedAdBreak.contentResume`
+
+Content position in seconds where playback resumes after the break.
+
+## `LuxAdTimeMapping`
+
+Time mapping of an ad provider that maps the stream itself, such as an IMA DAI stream, passed to
+`LuxPlayer.setAdTimeMapping`. The player calls its methods while it works out times; they must return at once and
+must not call the player.
+
+## `LuxAdTimeMapping.hasMapping`
+
+Whether the provider maps the stream now. When the method is absent, the mapping always applies.
+
+## `LuxAdTimeMapping.contentTimeForStreamTime`
+
+Content time in seconds for a stream time, or `NaN` when it is unknown.
+
+## `LuxAdTimeMapping.streamTimeForContentTime`
+
+Stream time in seconds for a content time, or `NaN` when it is unknown.
+
+## `LuxAdTimeMapping.previousBreakForStreamTime`
+
+The last break that starts at or before a stream time, or `null` when there is none.
+
 ## `LuxAdBreak`
 
 Snapshot of one ad break on the player's timeline.
@@ -1196,6 +1242,13 @@ non-finite time.
 ## `LuxPlayer.endClientSideAdBreak`
 
 Reports that the playing client-side break has finished, so `getCurrentAdBreak` returns `null` again.
+
+## `LuxPlayer.setAdTimeMapping`
+
+Sets the time mapping of an ad provider that maps the stream itself, or `null` to remove it. While it reports a
+mapping, its content times and previous break win over the stitched break table for `contentTime`,
+`getCurrentAdBreak` and `currentAdBreakTime`. Loading a new source removes it. An exception that a method throws is
+reported and counts as no answer.
 
 ## `LuxPlayer.canSkipAdBreak`
 

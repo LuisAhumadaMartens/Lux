@@ -64,6 +64,65 @@ constexpr std::size_t kAdBreakBaseSize =
     offsetof(lux_ad_break, skip_control_offset);
 constexpr std::size_t kMaxPendingAdRestrictions = 64;
 
+constexpr std::size_t kMaxMappedBreakIdSize = 256;
+
+class CAdTimeMapping final : public umbra::player::AdTimeMapping {
+ public:
+  explicit CAdTimeMapping(const lux_ad_time_mapping& mapping)
+      : mapping_(mapping) {}
+  CAdTimeMapping(const CAdTimeMapping&) = delete;
+  CAdTimeMapping& operator=(const CAdTimeMapping&) = delete;
+  CAdTimeMapping(CAdTimeMapping&&) = delete;
+  CAdTimeMapping& operator=(CAdTimeMapping&&) = delete;
+  ~CAdTimeMapping() override {
+    if (mapping_.release != nullptr) {
+      mapping_.release(mapping_.user_data);
+    }
+  }
+
+  [[nodiscard]] bool HasMapping() const override {
+    return mapping_.has_mapping(mapping_.user_data) != 0;
+  }
+
+  [[nodiscard]] double ContentTimeForStreamTime(
+      double stream_time) const override {
+    return mapping_.content_time_for_stream_time(mapping_.user_data,
+                                                 stream_time);
+  }
+
+  [[nodiscard]] double StreamTimeForContentTime(
+      double content_time) const override {
+    return mapping_.stream_time_for_content_time(mapping_.user_data,
+                                                 content_time);
+  }
+
+  [[nodiscard]] std::optional<umbra::player::AdBreakInfo>
+  PreviousBreakForStreamTime(double stream_time) const override {
+    lux_ad_break record{};
+    record.struct_size = sizeof(lux_ad_break);
+    std::array<char, kMaxMappedBreakIdSize> id{};
+    if (mapping_.previous_break_for_stream_time(mapping_.user_data, stream_time,
+                                                &record, id.data(),
+                                                id.size()) == 0 ||
+        record.id_size > id.size()) {
+      return std::nullopt;
+    }
+    return umbra::player::AdBreakInfo{
+        .id = std::string(id.data(), record.id_size),
+        .start = record.start,
+        .end = record.end,
+        .content_start = record.content_start,
+        .content_resume = record.content_resume,
+        .skip_control_offset = std::nullopt,
+        .skip_control_duration = std::nullopt,
+        .restrict_skip = false,
+        .restrict_jump = false};
+  }
+
+ private:
+  lux_ad_time_mapping mapping_;
+};
+
 uint32_t CapReasonValue(umbra::player::RenditionCapReason reason) {
   switch (reason) {
     case umbra::player::RenditionCapReason::kDecode:
@@ -1495,6 +1554,29 @@ lux_status lux_player_end_client_side_ad_break(lux_handle player) {
     return status;
   }
   context->player->EndClientSideAdBreak();
+  return LUX_STATUS_OK;
+}
+
+lux_status lux_player_set_ad_time_mapping(lux_handle player,
+                                          const lux_ad_time_mapping* mapping) {
+  const auto context = FindPlayer(player);
+  if (context == nullptr) {
+    return LUX_STATUS_INVALID_HANDLE;
+  }
+  if (mapping != nullptr &&
+      (mapping->struct_size < sizeof(lux_ad_time_mapping) ||
+       mapping->has_mapping == nullptr ||
+       mapping->content_time_for_stream_time == nullptr ||
+       mapping->stream_time_for_content_time == nullptr ||
+       mapping->previous_break_for_stream_time == nullptr)) {
+    return LUX_STATUS_INVALID_ARGUMENT;
+  }
+  if (const lux_status status = CheckOwner(context); status != 0) {
+    return status;
+  }
+  context->player->SetAdTimeMapping(
+      mapping == nullptr ? nullptr
+                         : std::make_shared<CAdTimeMapping>(*mapping));
   return LUX_STATUS_OK;
 }
 

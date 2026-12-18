@@ -1139,8 +1139,10 @@ tests = [
   "PlayerTest.ProviderAdTimeMappingWithoutStitchedBreaks",
   "PlayerTest.InvalidProviderBreaksAndTimesAreIgnored",
   "PlayerTest.LoadingANewSourceClearsTheAdTimeMapping",
+  "CApiTextCueTest.AProviderTimeMappingAnswersContentTimeAndSnapsBack",
+  "CApiTextCueTest.AdTimeMappingRejectsInvalidRecordsAndThreads",
 ]
-note = "Sets the time mapping of a provider that maps the stream itself, such as the IMA DAI stream manager (D-25, ADR-0048). While it reports a mapping, its content time and previous break win over the stitched break table for contentTime, currentAdBreak and currentAdBreakTime. Null removes it, and load clears it. C++ only; no binding yet."
+note = "Sets the time mapping of a provider that maps the stream itself, such as the IMA DAI stream manager (D-25, ADR-0048). While it reports a mapping, its content time and previous break win over the stitched break table for contentTime, currentAdBreak and currentAdBreakTime. Null removes it, and load clears it. The C ABI and the JavaScript bindings expose it; Swift does not yet."
 
 [[row]]
 name = "adBreaks"

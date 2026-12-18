@@ -28,6 +28,8 @@ const clientSideAdBreakSize = 16;
 const timedMetadataSize = 40;
 const adBreakSize = 64;
 const adRestrictionSize = 24;
+const adTimeMappingSize = 28;
+const mappedBreakIdCapacity = 256;
 const currentAdBreakAttempts = 4;
 const maximumCueId = 0xffffffffffffffffn;
 const textEncoder = new TextEncoder();
@@ -438,6 +440,78 @@ function readVideoTrack(module, record, strings) {
   });
 }
 
+function reportCallbackError(error) {
+  if (typeof globalThis.reportError === "function") {
+    globalThis.reportError(error);
+  } else {
+    queueMicrotask(() => {
+      throw error;
+    });
+  }
+}
+
+function adTimeMappingOf(userData) {
+  const player = LuxPlayer.instances.get(userData)?.deref();
+  return player === undefined || player.disposed ? null : player.adTimeMapping;
+}
+
+function mappedTime(userData, method, seconds) {
+  const mapping = adTimeMappingOf(userData);
+  if (mapping === null) {
+    return Number.NaN;
+  }
+  try {
+    const result = mapping[method](seconds);
+    return typeof result === "number" ? result : Number.NaN;
+  } catch (error) {
+    reportCallbackError(error);
+    return Number.NaN;
+  }
+}
+
+function hasMappedTimeline(userData) {
+  const mapping = adTimeMappingOf(userData);
+  if (mapping === null) {
+    return 0;
+  }
+  try {
+    return mapping.hasMapping === undefined || mapping.hasMapping() === true ? 1 : 0;
+  } catch (error) {
+    reportCallbackError(error);
+    return 0;
+  }
+}
+
+function writeMappedBreak(module, userData, streamTime, record, id, capacity) {
+  const mapping = adTimeMappingOf(userData);
+  if (mapping === null) {
+    return 0;
+  }
+  let previous;
+  try {
+    previous = mapping.previousBreakForStreamTime(streamTime);
+  } catch (error) {
+    reportCallbackError(error);
+    return 0;
+  }
+  if (previous === null || previous === undefined || typeof previous.id !== "string") {
+    return 0;
+  }
+  const times = [previous.start, previous.end, previous.contentStart, previous.contentResume];
+  if (times.some((time) => typeof time !== "number")) {
+    return 0;
+  }
+  const bytes = textEncoder.encode(previous.id);
+  if (bytes.length > capacity) {
+    return 0;
+  }
+  module.HEAPU8.set(bytes, id);
+  const view = new DataView(module.HEAPU8.buffer, record, adBreakSize);
+  view.setUint32(4, bytes.length, true);
+  times.forEach((time, index) => view.setFloat64(8 + index * 8, time, true));
+  return 1;
+}
+
 function readAdBreak(module, record, id) {
   const view = new DataView(module.HEAPU8.buffer, record, adBreakSize);
   const reader = createByteReader(module, id);
@@ -660,6 +734,8 @@ export class LuxPlayer extends EventTarget {
     this.deferredEvent = null;
     this.timedMetadataListener = null;
     this.adRestrictionListener = null;
+    this.adTimeMapping = null;
+    this.adTimeMappingPointers = [];
     this.mediaOutput = null;
     this.pumpTimer = null;
     this.ui = null;
@@ -745,6 +821,11 @@ export class LuxPlayer extends EventTarget {
     LuxPlayer.instances.delete(this.token);
     livePlayers.unregister(this);
     this.module.removeFunction(this.notifyPointer);
+    for (const pointer of this.adTimeMappingPointers) {
+      this.module.removeFunction(pointer);
+    }
+    this.adTimeMappingPointers = [];
+    this.adTimeMapping = null;
   }
 
   load() {
@@ -993,6 +1074,53 @@ export class LuxPlayer extends EventTarget {
     });
   }
   endClientSideAdBreak() { this.call("_lux_player_end_client_side_ad_break", "end client-side ad break"); }
+  setAdTimeMapping(mapping) {
+    this.ensureLive();
+    if (mapping !== null) {
+      if (typeof mapping !== "object") {
+        throw new TypeError("ad time mapping must be an object or null");
+      }
+      for (const name of ["contentTimeForStreamTime", "streamTimeForContentTime", "previousBreakForStreamTime"]) {
+        if (typeof mapping[name] !== "function") {
+          throw new TypeError(`ad time mapping must have a ${name} function`);
+        }
+      }
+      if (mapping.hasMapping !== undefined && typeof mapping.hasMapping !== "function") {
+        throw new TypeError("ad time mapping's hasMapping must be a function when present");
+      }
+    }
+    if (mapping !== null && this.adTimeMappingPointers.length === 0) {
+      const module = this.rawModule;
+      this.adTimeMappingPointers = [
+        this.module.addFunction((userData) => hasMappedTimeline(userData), "ii"),
+        this.module.addFunction((userData, seconds) => mappedTime(userData, "contentTimeForStreamTime", seconds), "did"),
+        this.module.addFunction((userData, seconds) => mappedTime(userData, "streamTimeForContentTime", seconds), "did"),
+        this.module.addFunction((userData, seconds, record, id, capacity) =>
+          writeMappedBreak(module, userData, seconds, record, id, Math.min(capacity, mappedBreakIdCapacity)), "iidiii")
+      ];
+    }
+    withScratch(this.module, (take) => {
+      let pointer = 0;
+      if (mapping !== null) {
+        pointer = take(adTimeMappingSize);
+        this.module.HEAPU8.fill(0, pointer, pointer + adTimeMappingSize);
+        const words = pointer >>> 2;
+        this.module.HEAPU32[words] = adTimeMappingSize;
+        this.module.HEAPU32[words + 1] = this.token;
+        this.adTimeMappingPointers.forEach((callback, index) => {
+          this.module.HEAPU32[words + 2 + index] = callback;
+        });
+      }
+      const previous = this.adTimeMapping;
+      this.adTimeMapping = mapping;
+      try {
+        check(this.module, this.module._lux_player_set_ad_time_mapping(this.handle, pointer), "set ad time mapping");
+      } catch (error) {
+        this.adTimeMapping = previous;
+        throw error;
+      }
+    });
+  }
   canSkipAdBreak() { return this.readBoolean("_lux_player_can_skip_ad_break", "can skip ad break"); }
   skipAdBreak() { return this.readBoolean("_lux_player_skip_ad_break", "skip ad break"); }
   setAdRestrictionListener(listener) {
