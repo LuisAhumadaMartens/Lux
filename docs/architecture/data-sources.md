@@ -478,13 +478,13 @@ server confirms `NetStream.Play.Start`, which is also the end of the connect tim
 `RtspElementaryStreamProvider` in `penumbra/desktop` (target `penumbra::desktop_rtsp`) is the desktop
 `ElementaryStreamProvider` for `rtsp://`, playback only. It runs the sans-I/O RTSP client and one RTP track receiver
 per track from `penumbra/protocol` (see [live protocol components](live-protocol-sources.md#rtsp)) on one worker
-thread, with RTP interleaved on the RTSP connection, and delivers each depacketised unit as an `EncodedSample`.
+thread, with RTP over UDP or interleaved on the RTSP connection, and delivers each depacketised unit as an
+`EncodedSample`.
 The desktop port registers it as its only elementary-stream provider. `DesktopPortOptions::rtsp_connect_timeout_ms`
 and `rtsp_jitter_buffer_ms` set `RtspProviderOptions`. `SourceRouter` passes `network.protocol.jitter_buffer_ms` and the
 `network.rtsp.*` settings in `ElementaryStreamRequest::options` when the player's settings set them, and
-`ApplyRtspOptions` applies them to that stream. The jitter buffer must be between 0 and 5000 ms. `network.rtsp.transport`
-`tcp` and `auto` play over TCP; `udp` fails the open with `kUnimplemented`, because the provider does not yet receive RTP
-over UDP.
+`ApplyRtspOptions` applies them to that stream. The jitter buffer must be between 0 and 5000 ms, and
+`network.rtsp.udp_fallback_timeout_ms` between 500 and 30000 ms.
 
 | URL | Meaning |
 | --- | --- |
@@ -518,16 +518,26 @@ connects but sends nothing; the RTSP client writes every byte. A libcurl built w
   live stream may stay silent.
 - **Errors** map to status codes without echoing the URL or the credential: `401` after the credential is
   `kUnauthenticated`, `403` is `kPermissionDenied`, `404` is `kNotFound`, a server error or a connection that closes
-  before `PLAY` is `kUnavailable`, malformed server data is `kDataLoss`, and a server that offers no interleaved
-  transport is `kUnimplemented`. A connection that closes while playing ends the stream with `OnEnd`.
+  before `PLAY` is `kUnavailable`, malformed server data is `kDataLoss`, and a server that offers none of the allowed
+  transports is `kUnimplemented`. A connection that closes while playing ends the stream with `OnEnd`.
+- **Transport.** `RtspProviderOptions::transport` follows `network.rtsp.transport`, `auto` by default. `udp` and
+  `auto` reserve four consecutive local ports from the dynamic range, starting on an even port, and ask for RTP on the
+  even port and RTCP on the odd one; a track beyond the second binds its pair when it is set up. Datagrams from any
+  host other than the RTSP server are dropped. `auto` falls back to TCP interleaving when the ports cannot be bound,
+  when the server answers `461 Unsupported Transport`, or when no RTP arrives within
+  `RtspProviderOptions::udp_fallback_timeout_ms` (default 3 s) of `PLAY`; the session is torn down and set up again,
+  the tracks keep their `StreamInfo` without a second `OnStreams`, and the next sample of each track is a
+  discontinuity. `udp` fails the open instead of falling back, and `tcp` never binds a port. Multicast `SETUP`
+  answers are not supported; multicast goes through the UDP provider.
 - **Authentication.** Basic and Digest come from the client. `ElementaryStreamRequest::credential` wins over user
   information in the URL.
 - **Receiver reports.** Each track sends an RTCP receiver report with its reception statistics on its RTCP channel,
-  at the RFC 3550 receiver interval.
-- **Flow control.** `Pause` stops reading, so TCP back-pressure slows the server. Keep-alives still go out.
+  or to the server's RTCP port over UDP, at the RFC 3550 receiver interval.
+- **Flow control.** `Pause` stops reading, so TCP back-pressure slows the server; over UDP the socket buffers fill and
+  the kernel drops what does not fit. Keep-alives still go out.
   `Cancel` sends `TEARDOWN` and makes no further callback.
-- **Statistics.** `RtspElementaryStream::Statistics` reports whether playback started, delivered samples and bytes,
-  RTP and RTCP packets, lost packets and damaged units.
+- **Statistics.** `RtspElementaryStream::Statistics` reports whether playback started, whether RTP arrives over UDP,
+  delivered samples and bytes, RTP and RTCP packets, lost packets and damaged units.
 
 ## Elementary-stream sources in Umbra
 
