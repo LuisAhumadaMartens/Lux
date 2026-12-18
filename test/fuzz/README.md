@@ -94,8 +94,8 @@ seek-operation bytes. The fuzz input provider separates those byte ranges; each 
 time in the parsed seek map.
 
 The HLS playlist seeds are small, synthetic reductions of Apple HLS example playlist structures. They retain
-multivariant, audio-group, variable, encryption, date-range and sliding-window syntax without copying stream URLs
-or media. The source examples are linked from [Apple's HLS streaming examples](https://developer.apple.com/streaming/examples/)
+multivariant, audio-group, variable, encryption, date-range, sliding-window and low-latency part syntax without
+copying stream URLs or media. The source examples are linked from [Apple's HLS streaming examples](https://developer.apple.com/streaming/examples/)
 and the [Apple HLS authoring specification](https://developer.apple.com/streaming/hls-authoring-specification-for-apple-devices.html).
 
 ## Registering a target
