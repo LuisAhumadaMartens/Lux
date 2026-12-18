@@ -155,6 +155,9 @@ The key identifier, 16 bytes for CENC content.
 \var umbra::player::KeyStatusEntry::status
 The status of the key.
 
+\fn bool umbra::player::KeyStatusEntry::operator==(const KeyStatusEntry&, const KeyStatusEntry&)
+Whether two entries name the same key with the same status.
+
 \struct umbra::player::DrmSessionInfo
 The DRM session that a DRM event reports on.
 
@@ -166,6 +169,9 @@ The session identifier, unique among the sessions of the player.
 
 \var umbra::player::DrmSessionInfo::key_statuses
 The keys of the session and their statuses, in the order the licence listed them.
+
+\fn bool umbra::player::DrmSessionInfo::operator==(const DrmSessionInfo&, const DrmSessionInfo&)
+Whether two records name the same session of the same key system with the same keys and statuses, in the same order.
 
 \struct umbra::player::ElementState
 The attribute values of the element at the moment an event was queued.
