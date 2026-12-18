@@ -62,6 +62,18 @@ struct UnstableDebugStatistics {
       .value = std::nullopt, .stability = MetricStability::kUnstable};
   Statistic<PlaybackPathReason> playback_path_reason{
       .value = std::nullopt, .stability = MetricStability::kUnstable};
+  Statistic<double> transport_round_trip_ms{
+      .value = std::nullopt, .stability = MetricStability::kUnstable};
+  Statistic<std::int64_t> transport_latency_ms{
+      .value = std::nullopt, .stability = MetricStability::kUnstable};
+  Statistic<std::uint64_t> transport_packets_received{
+      .value = std::nullopt, .stability = MetricStability::kUnstable};
+  Statistic<std::uint64_t> transport_packets_lost{
+      .value = std::nullopt, .stability = MetricStability::kUnstable};
+  Statistic<std::uint64_t> transport_packets_retransmitted{
+      .value = std::nullopt, .stability = MetricStability::kUnstable};
+  Statistic<std::uint64_t> transport_packets_dropped{
+      .value = std::nullopt, .stability = MetricStability::kUnstable};
 };
 
 struct StatisticsSnapshot {

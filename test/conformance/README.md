@@ -529,6 +529,11 @@ rules that read seeks.
   4 % slow against the monotonic clock on macOS (-13 800 to -37 600 ppm per presenting stretch measured on arm64),
   so the allowance leaves room for a slower machine. A windowed run with real audio keeps the clock within 300 ppm
   over a long clip, so a windowed test would keep the default.
+- The sink gives the dummy device a buffer of rate / 50 frames (20 ms). The driver sleeps for `frames * 1000 / rate`
+  truncated to whole milliseconds, so the earlier 1024 frame buffer was consumed every 21 ms instead of 21.33 ms.
+  The device ran 1.2 % fast on Linux, beyond the 0.25 % the media clock corrects, and the clock lagged the heard audio
+  by up to 40 ms before each resync. That put C9 outside its bounds in the Apple HLS quality switch test (+26 ms
+  median). The hosted Linux run now measures +13 to +29 ms.
 - `clock_rate_ppm=100000` (10 %) for C13 in the ten-minute rate tests. Over ten minutes under load the dummy driver
   had a stretch 7.0 % slow at half speed (-70 018 ppm), 18 ppm outside the allowance for the short clips.
 - `lateness_us=33333` for the 60 frames per second clip. The headless sink takes due frames on a 60 Hz timer, so a
