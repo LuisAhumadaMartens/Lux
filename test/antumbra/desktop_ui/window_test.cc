@@ -1093,6 +1093,7 @@ constexpr std::uint64_t kSettleNs = 500'000'000;
 constexpr std::uint64_t kQuietNs = 1'000'000'000;
 constexpr std::int64_t kClockStepMs = 8;
 constexpr int kSettleRounds = 10;
+constexpr std::uint64_t kDrawableCount = 3;
 
 class DesktopWindowDisplayLinkTest : public DesktopWindowLifetimeTest {
  protected:
@@ -1171,10 +1172,14 @@ class DesktopWindowDisplayLinkTest : public DesktopWindowLifetimeTest {
         stats.refresh_link_running ? "running" : "paused");
   }
 
-  bool WindowServerHoldsTheDrawables() const {
-    const penumbra::desktop::PresenterStats stats = Stats();
-    return stats.refresh_link_running &&
-           stats.shown_refreshes < stats.submitted_refreshes;
+  bool WindowServerHoldsTheDrawables() {
+    const penumbra::desktop::PresenterStats before = Stats();
+    static_cast<void>(Loop(kQuietNs, [] { return false; }));
+    const penumbra::desktop::PresenterStats after = Stats();
+    return after.refresh_link_running &&
+           after.submitted_refreshes >= kDrawableCount &&
+           after.shown_refreshes == before.shown_refreshes &&
+           after.shown_refreshes < after.submitted_refreshes;
   }
 
   std::uint64_t Refreshes() const {
