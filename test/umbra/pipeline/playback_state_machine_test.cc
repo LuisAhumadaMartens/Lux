@@ -28,6 +28,7 @@
 #include "penumbra/interface/rational.h"
 #include "penumbra/interface/shared_bytes.h"
 #include "penumbra/interface/stream_info.h"
+#include "penumbra/interface/stream_provider.h"
 #include "penumbra/interface/task_runner.h"
 #include "umbra/base/error_catalogue.h"
 #include "umbra/base/error_detail.h"
@@ -6069,6 +6070,60 @@ TEST_F(LiveCatchUpTest, EachTickReportsTheDistanceToTheLiveEdge) {
   Advance(250);
   ASSERT_FALSE(latencies.empty());
   EXPECT_NEAR(static_cast<double>(latencies.back()), 6000.0, 600.0);
+}
+
+class TransportStatisticsTest : public LiveCatchUpTest {
+ protected:
+  TransportStatisticsTest() {
+    config_.on_metric = [this](const observability::MetricsEvent& event) {
+      if (const auto* sample =
+              std::get_if<observability::TransportStatisticsSample>(&event)) {
+        samples_.push_back(sample->statistics);
+      }
+    };
+  }
+
+  static penumbra::TransportStatistics Figures(int64_t lost) {
+    return {.packets_received = 900,
+            .packets_lost = lost,
+            .packets_dropped = 1,
+            .packets_retransmitted = 6,
+            .round_trip_ms = 18.5,
+            .latency_ms = 120};
+  }
+
+  std::vector<std::optional<penumbra::TransportStatistics>> samples_;
+};
+
+TEST_F(TransportStatisticsTest, EachTickReportsTheSourceTransportFigures) {
+  ToLivePlayingAt(14000);
+  Do([this] { source_->transport_statistics = Figures(4); });
+  Advance(250);
+  ASSERT_FALSE(samples_.empty());
+  ASSERT_TRUE(samples_.back().has_value());
+  EXPECT_EQ(samples_.back()->packets_lost, 4);
+  EXPECT_EQ(samples_.back()->round_trip_ms, 18.5);
+  Do([this] { source_->transport_statistics = Figures(9); });
+  Advance(250);
+  ASSERT_TRUE(samples_.back().has_value());
+  EXPECT_EQ(samples_.back()->packets_lost, 9);
+}
+
+TEST_F(TransportStatisticsTest, SourcesWithoutTransportFiguresReportNothing) {
+  ToLivePlayingAt(14000);
+  Advance(250);
+  Advance(250);
+  EXPECT_TRUE(samples_.empty());
+}
+
+TEST_F(TransportStatisticsTest, TheFiguresAreClearedWhenAnotherSourceLoads) {
+  ToLivePlayingAt(14000);
+  Do([this] { source_->transport_statistics = Figures(4); });
+  Advance(250);
+  ASSERT_FALSE(samples_.empty());
+  Load();
+  ASSERT_FALSE(samples_.empty());
+  EXPECT_FALSE(samples_.back().has_value());
 }
 
 class QoeTest : public MachineTest {
