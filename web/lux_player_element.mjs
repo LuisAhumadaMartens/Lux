@@ -890,6 +890,22 @@ export class LuxPlayerElement extends HTMLElement {
     return this.#player === null ? false : this.#player.setStitchedAdBreaks?.(breaks) === true;
   }
 
+  setServerGuidedAdBreaks(breaks) {
+    return this.#player === null ? false : this.#player.setServerGuidedAdBreaks?.(breaks) === true;
+  }
+
+  setClientSideAdBreaks(breaks) {
+    return this.#player === null ? false : this.#player.setClientSideAdBreaks?.(breaks) === true;
+  }
+
+  reportClientSideAdBreak(id, time) {
+    return this.#player === null ? false : this.#player.reportClientSideAdBreak?.(id, time) === true;
+  }
+
+  endClientSideAdBreak() {
+    this.#player?.endClientSideAdBreak?.();
+  }
+
   get volume() {
     return this.#player === null ? 1 : this.#player.volume;
   }

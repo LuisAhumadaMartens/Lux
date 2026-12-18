@@ -70,6 +70,21 @@ typedef struct lux_stitched_ad_break {
   double duration;
 } lux_stitched_ad_break;
 
+typedef struct lux_interstitial_ad_break {
+  uint32_t struct_size;
+  uint32_t id_size;
+  double content_start;
+  double duration;
+  double resume_offset;
+  uint8_t has_resume_offset;
+} lux_interstitial_ad_break;
+
+typedef struct lux_client_side_ad_break {
+  uint32_t struct_size;
+  uint32_t id_size;
+  double content_start;
+} lux_client_side_ad_break;
+
 typedef struct lux_ad_break {
   uint32_t struct_size;
   uint32_t id_size;
@@ -261,6 +276,17 @@ lux_status lux_player_get_content_time(lux_handle player, double* seconds);
 lux_status lux_player_set_stitched_ad_breaks(
     lux_handle player, const lux_stitched_ad_break* breaks, size_t count,
     const char* ids, size_t ids_size, uint8_t* accepted);
+lux_status lux_player_set_server_guided_ad_breaks(
+    lux_handle player, const lux_interstitial_ad_break* breaks, size_t count,
+    const char* ids, size_t ids_size, uint8_t* accepted);
+lux_status lux_player_set_client_side_ad_breaks(
+    lux_handle player, const lux_client_side_ad_break* breaks, size_t count,
+    const char* ids, size_t ids_size, uint8_t* accepted);
+lux_status lux_player_report_client_side_ad_break(lux_handle player,
+                                                  const char* id,
+                                                  size_t id_size, double time,
+                                                  uint8_t* accepted);
+lux_status lux_player_end_client_side_ad_break(lux_handle player);
 lux_status lux_player_ad_break_count(lux_handle player, size_t* count);
 lux_status lux_player_ad_break_at(lux_handle player, size_t index,
                                   lux_ad_break* ad_break, char* id,

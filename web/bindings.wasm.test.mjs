@@ -236,6 +236,22 @@ function exercisePlayer() {
   assert.equal(player.adBreaks.length, 2);
   assert.equal(player.setStitchedAdBreaks([]), true);
   assert.equal(player.currentAdBreak, null);
+  assert.equal(player.setServerGuidedAdBreaks([
+    { id: "insert", contentStart: 0, duration: 5, resumeOffset: 0 }
+  ]), true);
+  assert.deepEqual(player.adBreaks[0], { id: "insert", start: 0, end: 5, contentStart: 0, contentResume: 0 });
+  assert.equal(player.setServerGuidedAdBreaks([{ id: "bad", contentStart: -1, duration: 5 }]), false);
+  assert.equal(player.setClientSideAdBreaks([
+    { id: "post", contentStart: Number.POSITIVE_INFINITY }, { id: "pre", contentStart: 0 }
+  ]), true);
+  assert.deepEqual(player.adBreaks.map((entry) => entry.id), ["pre", "post"]);
+  assert.equal(player.reportClientSideAdBreak("pre", 1.5), true);
+  assert.equal(player.currentAdBreak.id, "pre");
+  assert.equal(player.currentAdBreakTime, 1.5);
+  assert.equal(player.reportClientSideAdBreak("missing", 0), false);
+  player.endClientSideAdBreak();
+  assert.equal(player.currentAdBreak, null);
+  assert.equal(player.setClientSideAdBreaks([]), true);
   assert.equal(player.getStatistics().startupFailures, 0n);
   const track = player.addTextTrack(0, "English", "en");
   assert.equal(track.label, "English");

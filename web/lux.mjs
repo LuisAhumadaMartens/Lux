@@ -23,6 +23,8 @@ const styledRunSize = 56;
 const styledCueSize = 112;
 const bitmapCueSize = 72;
 const stitchedAdBreakSize = 24;
+const interstitialAdBreakSize = 40;
+const clientSideAdBreakSize = 16;
 const adBreakSize = 40;
 const currentAdBreakAttempts = 4;
 const maximumCueId = 0xffffffffffffffffn;
@@ -886,6 +888,86 @@ export class LuxPlayer extends EventTarget {
       return this.module.HEAPU8[acceptedPointer] !== 0;
     });
   }
+  setServerGuidedAdBreaks(breaks) {
+    this.ensureLive();
+    if (!Array.isArray(breaks)) {
+      throw new TypeError("ad breaks must be an array");
+    }
+    const encoded = Array.from(breaks, (entry) => {
+      if (entry === null || typeof entry !== "object" || typeof entry.id !== "string") {
+        throw new TypeError("each ad break needs a string id");
+      }
+      if (typeof entry.contentStart !== "number" || typeof entry.duration !== "number") {
+        throw new TypeError("each ad break needs a numeric contentStart and duration");
+      }
+      if (entry.resumeOffset !== undefined && typeof entry.resumeOffset !== "number") {
+        throw new TypeError("an ad break's resumeOffset must be a number when present");
+      }
+      return { id: textEncoder.encode(entry.id), contentStart: entry.contentStart, duration: entry.duration, resumeOffset: entry.resumeOffset };
+    });
+    return this.writeAdBreaks("_lux_player_set_server_guided_ad_breaks", "set server-guided ad breaks", interstitialAdBreakSize, encoded, (view, entry) => {
+      view.setFloat64(8, entry.contentStart, true);
+      view.setFloat64(16, entry.duration, true);
+      view.setFloat64(24, entry.resumeOffset ?? 0, true);
+      view.setUint8(32, entry.resumeOffset === undefined ? 0 : 1);
+    });
+  }
+  setClientSideAdBreaks(breaks) {
+    this.ensureLive();
+    if (!Array.isArray(breaks)) {
+      throw new TypeError("ad breaks must be an array");
+    }
+    const encoded = Array.from(breaks, (entry) => {
+      if (entry === null || typeof entry !== "object" || typeof entry.id !== "string") {
+        throw new TypeError("each ad break needs a string id");
+      }
+      if (typeof entry.contentStart !== "number") {
+        throw new TypeError("each ad break needs a numeric contentStart");
+      }
+      return { id: textEncoder.encode(entry.id), contentStart: entry.contentStart };
+    });
+    return this.writeAdBreaks("_lux_player_set_client_side_ad_breaks", "set client-side ad breaks", clientSideAdBreakSize, encoded, (view, entry) => {
+      view.setFloat64(8, entry.contentStart, true);
+    });
+  }
+  writeAdBreaks(name, operation, recordSize, encoded, write) {
+    const idsSize = encoded.reduce((total, entry) => total + entry.id.length, 0);
+    return withScratch(this.module, (take) => {
+      const records = take(recordSize * encoded.length);
+      const ids = take(idsSize);
+      const acceptedPointer = take(4);
+      let offset = 0;
+      encoded.forEach((entry, index) => {
+        this.module.HEAPU8.fill(0, records + index * recordSize, records + (index + 1) * recordSize);
+        const view = new DataView(this.module.HEAPU8.buffer, records + index * recordSize, recordSize);
+        view.setUint32(0, recordSize, true);
+        view.setUint32(4, entry.id.length, true);
+        write(view, entry);
+        this.module.HEAPU8.set(entry.id, ids + offset);
+        offset += entry.id.length;
+      });
+      check(this.module, this.module[name](this.handle, encoded.length === 0 ? 0 : records, encoded.length, idsSize === 0 ? 0 : ids, idsSize, acceptedPointer), operation);
+      return this.module.HEAPU8[acceptedPointer] !== 0;
+    });
+  }
+  reportClientSideAdBreak(id, time) {
+    this.ensureLive();
+    if (typeof id !== "string") {
+      throw new TypeError("ad break id must be a string");
+    }
+    if (typeof time !== "number") {
+      throw new TypeError("ad break time must be a number");
+    }
+    const bytes = textEncoder.encode(id);
+    return withScratch(this.module, (take) => {
+      const pointer = take(bytes.length);
+      const acceptedPointer = take(4);
+      this.module.HEAPU8.set(bytes, pointer);
+      check(this.module, this.module._lux_player_report_client_side_ad_break(this.handle, bytes.length === 0 ? 0 : pointer, bytes.length, time, acceptedPointer), "report client-side ad break");
+      return this.module.HEAPU8[acceptedPointer] !== 0;
+    });
+  }
+  endClientSideAdBreak() { this.call("_lux_player_end_client_side_ad_break", "end client-side ad break"); }
   selectAudioTrack(id) { return this.selectMediaTrack("_lux_player_select_audio_track", id, "select audio track"); }
   selectVideoTrack(id) { return this.selectMediaTrack("_lux_player_select_video_track", id, "select video track"); }
   clearVideoTrackSelection() {
