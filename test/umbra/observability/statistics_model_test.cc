@@ -1,9 +1,11 @@
 #include "umbra/observability/statistics_model.h"
 
 #include <cstdint>
+#include <optional>
 
 #include "absl/time/time.h"
 #include "gtest/gtest.h"
+#include "penumbra/interface/stream_provider.h"
 #include "umbra/base/test_support/fake_tick_clock.h"
 #include "umbra/observability/metrics.h"
 #include "umbra/player/statistics.h"
@@ -122,6 +124,38 @@ TEST(StatisticsModelTest, LiveLatencyBoundsAreUnstableDebugStatistics) {
       At(LiveLatencyBounds{.target_ms = 0, .min_ms = 0, .max_ms = 0}, 200));
   EXPECT_FALSE(
       model.GetSnapshot(true).unstable_debug->live_max_latency_ms.value);
+}
+
+TEST(StatisticsModelTest, TransportFiguresAreUnstableDebugStatistics) {
+  StatisticsModel model(true);
+  EXPECT_FALSE(
+      model.GetSnapshot(true).unstable_debug->transport_round_trip_ms.value);
+  model.OnMetricsEvent(
+      At(TransportStatisticsSample{.statistics =
+                                       penumbra::TransportStatistics{
+                                           .packets_received = 900,
+                                           .packets_lost = 12,
+                                           .packets_dropped = 2,
+                                           .packets_retransmitted = 10,
+                                           .round_trip_ms = 24.5,
+                                           .latency_ms = 120}},
+         100));
+  const player::StatisticsSnapshot snapshot = model.GetSnapshot(true);
+  ASSERT_TRUE(snapshot.unstable_debug.has_value());
+  const player::UnstableDebugStatistics& debug = *snapshot.unstable_debug;
+  EXPECT_DOUBLE_EQ(*debug.transport_round_trip_ms.value, 24.5);
+  EXPECT_EQ(*debug.transport_latency_ms.value, 120);
+  EXPECT_EQ(*debug.transport_packets_received.value, 900U);
+  EXPECT_EQ(*debug.transport_packets_lost.value, 12U);
+  EXPECT_EQ(*debug.transport_packets_retransmitted.value, 10U);
+  EXPECT_EQ(*debug.transport_packets_dropped.value, 2U);
+  EXPECT_EQ(debug.transport_packets_lost.stability,
+            player::MetricStability::kUnstable);
+  EXPECT_FALSE(model.GetSnapshot(false).unstable_debug.has_value());
+  model.OnMetricsEvent(
+      At(TransportStatisticsSample{.statistics = std::nullopt}, 200));
+  EXPECT_FALSE(
+      model.GetSnapshot(true).unstable_debug->transport_packets_lost.value);
 }
 
 TEST(StatisticsModelTest, PlaybackPathIsAnUnstableDebugStatistic) {
