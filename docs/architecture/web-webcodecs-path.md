@@ -450,10 +450,12 @@ playback, muted or not, does not move the clock by more than the resynchronisati
 | Open frames of a track stay within the bound | `ReferencePlayerTest` with a counting fake decoder; `WebCodecsDecoderTest` with a codec that keeps 0 to 15 frames back; the browser frame-count tests of `player-element-engine.browser.test.mjs`, which sample the count at every animation frame of the VP8 and Vorbis run, the stamped AV1 run through two seeks and the context-loss run |
 | Outputs of an old configuration never reach C++ | `web/webcodecs_decoder.test.mjs` |
 | A seek discards every queued chunk and output, and the next output follows a key frame | `WebCodecsDecoderTest` |
-| The clock follows the audio heard, within the D-02 threshold | the evidence play-through test on the WebCodecs path (video only for now: the stamped clip has no audio, and the VP8 and Vorbis and MP3 runs end at the media duration) |
+| The clock follows the audio heard, within the D-02 threshold | the evidence play-through test on the WebCodecs path; the browser A/V sync test, which plays a twelve-second flash and beep clip, records the luminance and upload time of each `VideoFrame` and the level of each worklet render quantum against the context's output timestamp, and passes the capture to `tools/av_sync/av_sync.py` with `--enforce` |
 | A tick draws at most one frame and never a frame that is not due | `CanvasVideoSinkTest` |
 | A context loss and restore resumes drawing without a reload | `web/canvas_presenter.test.mjs`; the browser context-loss test |
 | A play without user activation is rejected with `NotAllowedError`, holds the clock, and a later one with activation plays | `WebAudioSinkTest`; `WebCodecsPortTest`; `RefusedStartTest`; `web/audio_output.test.mjs`; the browser refused-play tests of `player-element-engine.browser.test.mjs` on both paths |
+| A whole AAC or Opus conformance stream plays with no worklet underrun between its first and last quarter second | the browser underrun tests of `player-element-engine.browser.test.mjs`, which read the cumulative underrun count from each worklet demand |
+| A rate of 0.5x or 2x keeps the pitch of the audio heard | `PortableAudioConverterTest`; the browser pitch test, which reads the loudest bin of an analyser on the worklet output for a 440 Hz Opus tone at 1x, 0.5x and 2x, which must stay within 15 percent of 440 Hz (a pitch that followed the rate would sit at 220 Hz or 880 Hz) |
 | A muted play without user activation advances the clock at rate 1 and draws frames; an unmute and a later gesture play sound with no jump at the switch | `MutedAutoplayTest`; `WebAudioSinkTest`; the browser muted autoplay test, once #1073 wires the port |
 | Audio and video take the same path | `OutputPathTest`; `WebPortTest` |
 

@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "absl/status/status.h"
+#include "absl/strings/str_cat.h"
 #include "absl/time/time.h"
 #include "gtest/gtest.h"
 #include "penumbra/interface/media_time.h"
@@ -1831,6 +1832,8 @@ TEST(HlsParserTest, RejectsMalformedPreloadHints) {
            "#EXT-X-PRELOAD-HINT:TYPE=PART,URI=\"p\",BYTERANGE-START=x\n",
            "#EXT-X-PRELOAD-HINT:TYPE=MAP,URI=\"p\",BYTERANGE-LENGTH=0\n",
            "#EXT-X-PRELOAD-HINT:TYPE=MAP,URI=\"p\",BYTERANGE-LENGTH=1.5\n",
+           "#EXT-X-PRELOAD-HINT:TYPE=PART,URI=\"p\",BYTERANGE-LENGTH=-4\n",
+           "#EXT-X-PRELOAD-HINT:TYPE=PART,URI=\"p\",BYTERANGE-LENGTH=x\n",
        }) {
     const auto parsed =
         ParseHlsPlaylist(std::string("#EXTM3U\n#EXT-X-TARGETDURATION:4\n") +
@@ -1882,6 +1885,16 @@ TEST(HlsParserTest, RejectsMalformedPartAndServerControlTags) {
            "#EXT-X-SERVER-CONTROL:PART-HOLD-BACK=0\n",
            "#EXT-X-SERVER-CONTROL:PART-HOLD-BACK=near\n",
            "#EXT-X-SERVER-CONTROL:CAN-SKIP-UNTIL=-3\n",
+           "#EXT-X-SERVER-CONTROL:CAN-SKIP-UNTIL=later\n",
+           "#EXT-X-SERVER-CONTROL:CAN-SKIP-UNTIL=0\n",
+           "#EXT-X-SERVER-CONTROL:HOLD-BACK=0\n",
+           "#EXT-X-SERVER-CONTROL:HOLD-BACK=-12\n",
+           "#EXT-X-SERVER-CONTROL:HOLD-BACK=behind\n",
+           "#EXT-X-SERVER-CONTROL:PART-HOLD-BACK=-1.5\n",
+           "#EXT-X-PART-INF:PART-TARGET=-0.5\n",
+           "#EXT-X-PART:DURATION=0.5,URI=\"a\",BYTERANGE=\"many\"\n",
+           "#EXT-X-PART:DURATION=0.5,URI=\"a\",BYTERANGE=\"10@x\"\n",
+           "#EXT-X-PART:DURATION=0.5,URI=\"a\",BYTERANGE=\"-10@0\"\n",
        }) {
     const auto parsed =
         ParseHlsPlaylist(std::string("#EXTM3U\n#EXT-X-TARGETDURATION:4\n") +
@@ -1889,6 +1902,67 @@ TEST(HlsParserTest, RejectsMalformedPartAndServerControlTags) {
     EXPECT_EQ(parsed.status().code(), absl::StatusCode::kInvalidArgument)
         << tag;
   }
+}
+
+TEST(HlsParserTest, ReadsEveryServerControlAttribute) {
+  const auto parsed = ParseHlsPlaylist(
+      "#EXTM3U\n#EXT-X-TARGETDURATION:4\n"
+      "#EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=YES,CAN-SKIP-UNTIL=24.5,"
+      "CAN-SKIP-DATERANGES=YES,HOLD-BACK=12.25,PART-HOLD-BACK=1.75\n"
+      "#EXTINF:1,\na\n");
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_TRUE(parsed->hls.has_value());
+  EXPECT_TRUE(parsed->hls->can_block_reload);
+  EXPECT_TRUE(parsed->hls->can_skip_date_ranges);
+  EXPECT_EQ(parsed->hls->can_skip_until,
+            penumbra::TimeDelta::FromMicroseconds(24'500'000));
+  ASSERT_TRUE(parsed->live.has_value());
+  EXPECT_EQ(parsed->live->hold_back,
+            penumbra::TimeDelta::FromMicroseconds(12'250'000));
+  EXPECT_EQ(parsed->live->part_hold_back,
+            penumbra::TimeDelta::FromMicroseconds(1'750'000));
+}
+
+TEST(HlsParserTest, ServerControlFlagsNeedAnExactYes) {
+  for (const std::string_view value : {"NO", "yes", "1"}) {
+    const auto parsed =
+        ParseHlsPlaylist(absl::StrCat("#EXTM3U\n#EXT-X-TARGETDURATION:4\n"
+                                      "#EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=",
+                                      value, ",CAN-SKIP-DATERANGES=", value,
+                                      ",CAN-SKIP-UNTIL=24\n#EXTINF:1,\na\n"));
+    ASSERT_TRUE(parsed.ok()) << value << ": " << parsed.status();
+    ASSERT_TRUE(parsed->hls.has_value());
+    EXPECT_FALSE(parsed->hls->can_block_reload) << value;
+    EXPECT_FALSE(parsed->hls->can_skip_date_ranges) << value;
+  }
+}
+
+TEST(HlsParserTest, PartFlagsNeedAnExactYes) {
+  const auto parsed = ParseHlsPlaylist(
+      "#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXT-X-PART-INF:PART-TARGET=0.5\n"
+      "#EXT-X-PART:DURATION=0.5,URI=\"a.m4s\",INDEPENDENT=yes,GAP=NO\n"
+      "#EXT-X-PART:DURATION=0.5,URI=\"b.m4s\",INDEPENDENT=NO,GAP=1\n"
+      "#EXTINF:1,\na\n");
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  const Segment segment =
+      parsed->periods[0]->switching_sets[0]->tracks[0]->segments.Index()->At(0);
+  ASSERT_EQ(segment.hls_parts.size(), 2U);
+  for (const HlsPart& part : segment.hls_parts) {
+    EXPECT_FALSE(part.independent) << part.uri;
+    EXPECT_FALSE(part.gap) << part.uri;
+  }
+}
+
+TEST(HlsParserTest, ReadsAPreloadHintWithOnlyALength) {
+  const auto parsed = ParseHlsPlaylist(
+      "#EXTM3U\n#EXT-X-TARGETDURATION:4\n"
+      "#EXT-X-PRELOAD-HINT:TYPE=MAP,URI=\"init.mp4\",BYTERANGE-LENGTH=640\n"
+      "#EXTINF:1,\na\n");
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_TRUE(parsed->hls.has_value());
+  ASSERT_TRUE(parsed->hls->map_preload_hint.has_value());
+  EXPECT_EQ(parsed->hls->map_preload_hint->uri, "init.mp4");
+  EXPECT_EQ(parsed->hls->map_preload_hint->byte_range_length, 640);
 }
 
 TEST(HlsParserTest, RejectsMalformedRenditionReports) {

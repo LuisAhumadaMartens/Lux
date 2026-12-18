@@ -9,6 +9,8 @@
 
 #include "absl/status/statusor.h"
 #include "lux/design_tokens/design_tokens.h"
+#include "lux/desktop_ui/accessibility_bridge.h"
+#include "lux/desktop_ui/accessibility_publisher.h"
 #include "lux/desktop_ui/animation.h"
 #include "lux/desktop_ui/caption_fonts.h"
 #include "lux/desktop_ui/compose.h"
@@ -60,6 +62,8 @@ class DesktopUi {
       std::vector<std::shared_ptr<const umbra::player::BitmapCue>> bitmaps);
   void SetCaptionPreferences(penumbra::CaptionPreferences preferences);
   void SetCaptionLayout(const CaptionLayoutOptions& options);
+  void SetAccessibilityBridge(std::unique_ptr<AccessibilityBridge> bridge);
+  bool HandleAccessibilityRequest(const AccessibilityRequest& request);
 
  private:
   struct PresentationGeometry {
@@ -99,6 +103,7 @@ class DesktopUi {
   std::int64_t caption_media_time_us_ = 0;
   penumbra::CaptionPreferences caption_preferences_;
   CaptionLayoutOptions caption_layout_;
+  std::unique_ptr<AccessibilityPublisher> accessibility_;
   bool animating_ = false;
 };
 
