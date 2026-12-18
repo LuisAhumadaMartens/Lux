@@ -122,6 +122,10 @@ struct ServerScript {
 
 int BoundUdpSocket() {
   const int fd = socket(AF_INET, SOCK_DGRAM, 0);
+  if (fd < 0) {
+    ADD_FAILURE() << "socket failed";
+    return fd;
+  }
   sockaddr_in address{};
   address.sin_family = AF_INET;
   address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
