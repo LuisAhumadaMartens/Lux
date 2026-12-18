@@ -32,7 +32,8 @@ const rejected = [
   ["number-for-cue-id.ts", "TS2322"],
   ["track-id-read-as-number.ts", "TS2322"],
   ["misspelt-ui-intent.ts", "TS2345"],
-  ["misspelt-ui-section.ts", "TS2769"]
+  ["misspelt-ui-section.ts", "TS2769"],
+  ["misspelt-ad-restriction-kind.ts", "TS2367"]
 ];
 
 function compile(arguments_) {

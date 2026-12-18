@@ -1149,6 +1149,7 @@ void PlaybackStateMachine::AbortAndReset() {
   live_catchup_.controller.reset();
   live_catchup_.config.reset();
   live_catchup_.rebuffers = 0;
+  live_catchup_.held = false;
   description_ = {};
   default_start_position_.reset();
   default_start_position_seconds_.reset();
@@ -2844,6 +2845,13 @@ void PlaybackStateMachine::ClearLiveCatchUp() {
   SyncPortRateOrFail();
 }
 
+void PlaybackStateMachine::HoldLiveCatchUp(bool held) {
+  live_catchup_.held = held;
+  if (held) {
+    ClearLiveCatchUp();
+  }
+}
+
 void PlaybackStateMachine::ApplyLiveCatchUpRate(double rate) {
   live_catchup_.rate = rate;
   if (SyncPortRate().ok()) {
@@ -2916,7 +2924,7 @@ void PlaybackStateMachine::UpdateLiveCatchUp() {
         observability::LiveLatencySample{.latency_ms = LiveLatencyMs(*live_)});
   }
   if (!opened_ || !live_.has_value() || error_.has_value() || playback_ended_ ||
-      !SameRate(playback_rate_, 1.0)) {
+      !SameRate(playback_rate_, 1.0) || live_catchup_.held) {
     ClearLiveCatchUp();
     return;
   }

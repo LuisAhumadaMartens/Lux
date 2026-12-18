@@ -5834,6 +5834,41 @@ TEST_F(LiveCatchUpTest, TheCatchUpRateMultipliesTheAppRateOnlyAtNormalSpeed) {
   EXPECT_NEAR(PortRate(), 1.03, 1e-9);
 }
 
+TEST_F(LiveCatchUpTest, AHeldCatchUpKeepsNormalSpeedUntilReleased) {
+  ToLivePlayingAt(10000);
+  Advance(250);
+  ASSERT_NEAR(PortRate(), 1.03, 1e-9);
+  Do([this] { machine_->HoldLiveCatchUp(true); });
+  EXPECT_EQ(PortRate(), 1.0);
+  EXPECT_EQ(CatchUpRate(), 1.0);
+  Advance(250);
+  Advance(250);
+  EXPECT_EQ(PortRate(), 1.0);
+  Do([this] { machine_->HoldLiveCatchUp(false); });
+  Advance(250);
+  EXPECT_NEAR(PortRate(), 1.03, 1e-9);
+}
+
+TEST_F(LiveCatchUpTest, AHeldCatchUpDoesNotSeekToTheLivePosition) {
+  ToLivePlayingAt(14000);
+  Do([this] { machine_->HoldLiveCatchUp(true); });
+  SetMediaTime(6000);
+  Advance(250);
+  Advance(250);
+  EXPECT_TRUE(Fake()->Seeks().empty());
+  Do([this] { machine_->HoldLiveCatchUp(false); });
+  Advance(250);
+  ASSERT_FALSE(Fake()->Seeks().empty());
+}
+
+TEST_F(LiveCatchUpTest, ANewLoadReleasesTheHold) {
+  ToLivePlayingAt(10000);
+  Do([this] { machine_->HoldLiveCatchUp(true); });
+  ToLivePlayingAt(10000);
+  Advance(250);
+  EXPECT_NEAR(PortRate(), 1.03, 1e-9);
+}
+
 TEST_F(LiveCatchUpTest, ADriftBeyondTheMaximumSeeksToTheLivePosition) {
   ToLivePlayingAt(6000);
   Advance(250);

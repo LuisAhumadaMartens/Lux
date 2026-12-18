@@ -513,6 +513,58 @@ tests = [
 note = "Hands the emsg boxes and ID3 tags in the media, with their stream time, to listeners on the dispatching thread, so an ad integration can route them to its provider (#248). The C ABI and JavaScript bindings expose it; Swift does not yet."
 
 [[row]]
+name = "addAdRestrictionListener"
+kind = "extension"
+cpp = ["AddAdRestrictionListener"]
+status = "implemented"
+since = "M10"
+stability = "experimental"
+tests = [
+  "AdRestrictionPlayerTest.ASkipRestrictedBreakRejectsForwardSeeks",
+  "AdRestrictionPlayerTest.AFastSeekForwardIsRejectedToo",
+  "AdRestrictionPlayerTest.BackwardSeeksStayAllowedDuringTheBreak",
+  "AdRestrictionPlayerTest.SeeksOutsideTheBreakAreNotRestricted",
+  "AdRestrictionPlayerTest.ASkipRestrictedBreakRejectsRatesAboveOne",
+  "AdRestrictionPlayerTest.AFasterRateDropsToOneForTheBreakAndReturns",
+  "AdRestrictionPlayerTest.ARateChosenDuringTheBreakIsKeptAfterIt",
+  "AdRestrictionPlayerTest.UnrestrictedBreaksAllowSeeksAndRates",
+  "AdRestrictionPlayerTest.AJumpRestrictedBreakPlaysWhenThePolicySkipsIt",
+  "AdRestrictionPlayerTest.TheLastPolicyAlsoPlaysEarlierJumpRestrictions",
+  "AdRestrictionPlayerTest.AJumpRestrictionHoldsForASeekFromInsideABreak",
+  "AdRestrictionPlayerTest.AWatchedJumpRestrictedBreakCanBeSkipped",
+  "AdRestrictionPlayerTest.AdBreaksReportTheirRestrictions",
+  "AdRestrictionPlayerTest.ServerGuidedBreaksCarryTheirRestrictions",
+  "AdRestrictionPlayerTest.CancelledListenersReceiveNothing",
+  "AdRestrictionPlayerTest.NewBreaksReplaceTheRestrictions",
+  "LiveCatchUpTest.AHeldCatchUpKeepsNormalSpeedUntilReleased",
+  "LiveCatchUpTest.AHeldCatchUpDoesNotSeekToTheLivePosition",
+  "LiveCatchUpTest.ANewLoadReleasesTheHold",
+  "CApiTextCueTest.StitchedBreaksCarryTheirRulesAndSkipControl",
+  "CApiTextCueTest.AdRuleEntryPointsRejectInvalidArgumentsAndThreads",
+]
+note = "Tells listeners on the dispatching thread when the player rejects a forward seek or a rate above 1 because the current break restricts skipping (#249). A break that restricts jumping plays before a seek past it, whatever ads.seek.play_skipped_breaks says. A faster rate drops to 1 for a break that restricts skipping and comes back after it, and live catch-up waits until the break ends. The C ABI and the JavaScript bindings report the refusals and the break flags; Swift does not yet."
+
+
+[[row]]
+name = "skipAdBreak"
+kind = "extension"
+cpp = ["CanSkipAdBreak", "SkipAdBreak"]
+status = "implemented"
+since = "M10"
+stability = "experimental"
+tests = [
+  "AdRestrictionPlayerTest.TheSkipControlOpensAtItsOffsetForItsDuration",
+  "AdRestrictionPlayerTest.SkippingABreakEndsItAndCountsItAsWatched",
+  "AdRestrictionPlayerTest.TheSkipControlWorksInASkipRestrictedBreak",
+  "AdRestrictionPlayerTest.SkippingDuringASnapbackContinuesToTheTarget",
+  "AdRestrictionPlayerTest.BreaksWithoutASkipControlCannotBeSkipped",
+  "AdRestrictionPlayerTest.InvalidSkipControlsAreRejected",
+  "AdRestrictionPlayerTest.AdBreaksReportTheirSkipControl",
+  "CApiTextCueTest.StitchedBreaksCarryTheirRulesAndSkipControl",
+  "CApiTextCueTest.AdRuleEntryPointsRejectInvalidArgumentsAndThreads",
+]
+note = "Times the skip control from each break's skip_control_offset and skip_control_duration, as the HLS X-SKIP-CONTROL-OFFSET and X-SKIP-CONTROL-DURATION attributes give them (#249). While it is open, SkipAdBreak() ends the break, counts it as watched and lets a pending snapback carry on, also in a break that restricts skipping. The C ABI and the JavaScript bindings expose it; Swift does not yet."
+[[row]]
 name = "audioTracks"
 kind = "attribute"
 cpp = ["audio_tracks"]
