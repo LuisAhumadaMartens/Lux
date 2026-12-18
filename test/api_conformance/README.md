@@ -145,8 +145,10 @@ expect_seek: to=40 current=30 content=20
   to `last`.
 
 The C++ suite (`AdTimelineConformance`) and the C ABI suite (`CApiAdTimelineTest`) replay every line on the fake port.
-The web suite (`web/ad_timeline.wasm.test.mjs`) runs the built WebAssembly bindings with no source, so it checks the
-break table and leaves the seeks out.
+The web suite (`web/ad_timeline.wasm.test.mjs`) and the Swift wrapper's `testSharedAdTimelinesReportTheirBreakTables`
+run with no source, so they check the break table and leave the seeks out. The Swift cases are generated into
+`AdTimelineCases.swift`, because the Apple test run has no checkout to read the files from: after changing a timeline,
+run `python3 tools/apple/ad_timeline_cases.py`, and the `swift_ad_timeline_cases` test fails until you do.
 
 ## Desktop port
 

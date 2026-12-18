@@ -20,6 +20,9 @@ add_test(NAME shared_icons_golden
 add_test(NAME shared_icons_literal_lint
   COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/icons/check_literals.py")
 
+add_test(NAME swift_ad_timeline_cases
+  COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/apple/ad_timeline_cases.py" --check)
+
 find_program(LUX_NODE_EXECUTABLE NAMES node)
 if(LUX_NODE_EXECUTABLE)
   lux_add_test(NAME web_output_selection_test
