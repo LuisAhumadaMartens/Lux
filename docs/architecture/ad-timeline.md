@@ -182,7 +182,8 @@ seek converts the content target to stream time with `kAfterBreak`. Setting
 breaks of one model replaces those of the other, and the player fires
 `durationchange` when the content duration changes. The C ABI exposes it as
 `lux_player_set_server_guided_ad_breaks()` and JavaScript as
-`setServerGuidedAdBreaks()`; Swift has no binding yet.
+`setServerGuidedAdBreaks()`, and Swift as `setServerGuidedAdBreaks(_:)` with
+`LuxServerGuidedAdBreak` values.
 Client-side breaks reach the player through `SetClientSideAdBreaks()`, each
 with its content time and infinity for a post-roll. They take no stream time,
 so the player keeps `kClientSide` with an empty table: `currentTime`,
@@ -197,7 +198,9 @@ the three calls as `lux_player_set_client_side_ad_breaks()`,
 `lux_player_report_client_side_ad_break()` and
 `lux_player_end_client_side_ad_break()`, and JavaScript as
 `setClientSideAdBreaks()`, `reportClientSideAdBreak()` and
-`endClientSideAdBreak()`; Swift has no binding yet.
+`endClientSideAdBreak()`, and Swift as `setClientSideAdBreaks(_:)` with
+`LuxClientSideAdBreak` values, `reportClientSideAdBreak(_:at:)` and
+`endClientSideAdBreak()`.
 
 The `AdManager` reports its breaks through two options:
 `on_break_progress` with the break and the time into it, when the break starts
@@ -240,7 +243,8 @@ a seek is in progress, and loading a new source drops what the old one left.
 The C ABI collects the delivered items once
 `lux_player_set_timed_metadata_enabled` turns collection on, and
 `LuxPlayer.setTimedMetadataListener` on the web reads them after each event
-drain.
+drain. In Swift, `LuxPlayer.timedMetadata` is an `AsyncStream` of
+`LuxTimedMetadata` values, and collection runs while a stream is open.
 
 `umbra::ads_player::TimedMetadataFeed` joins the two. It listens to the
 player's timed metadata, turns each item into the provider's
@@ -309,8 +313,7 @@ not restricted.
 
 The player uses `AdClock` for stitched and server-guided breaks and for provider
 mappings, but it does not yet drive the rest of the ads module.
-Server-guided and client-side breaks and timed metadata have no Swift binding,
-and the provider mapping has no binding at all.
+The provider mapping has no binding at all.
 Asset lists, the second pipeline and the interstitial events are
 #256's. Stitched, server-guided and client-side breaks each have an
 element-level conformance case that also asserts the events.
