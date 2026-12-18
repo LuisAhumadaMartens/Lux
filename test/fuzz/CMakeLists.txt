@@ -19,6 +19,12 @@ lux_add_fuzz_target(
   LIBRARIES umbra::drm_license)
 
 lux_add_fuzz_target(
+  NAME license_response_fuzzer
+  SOURCES license_response_fuzzer/license_response_fuzzer.cc
+  CORPUS license_response_fuzzer/corpus
+  LIBRARIES umbra::drm_license umbra::fetch)
+
+lux_add_fuzz_target(
   NAME codec_config_fuzzer
   SOURCES codec_config_fuzzer/codec_config_fuzzer.cc
   CORPUS codec_config_fuzzer/corpus
