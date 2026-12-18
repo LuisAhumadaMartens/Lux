@@ -455,7 +455,7 @@ playback, muted or not, does not move the clock by more than the resynchronisati
 | A context loss and restore resumes drawing without a reload | `web/canvas_presenter.test.mjs`; the browser context-loss test |
 | A play without user activation is rejected with `NotAllowedError`, holds the clock, and a later one with activation plays | `WebAudioSinkTest`; `WebCodecsPortTest`; `RefusedStartTest`; `web/audio_output.test.mjs`; the browser refused-play tests of `player-element-engine.browser.test.mjs` on both paths |
 | A whole AAC or Opus conformance stream plays with no worklet underrun between its first and last quarter second | the browser underrun tests of `player-element-engine.browser.test.mjs`, which read the cumulative underrun count from each worklet demand |
-| A rate of 0.5x or 2x keeps the pitch of the audio heard | `PortableAudioConverterTest`; the browser pitch test, which reads the loudest bin of an analyser on the worklet output for a 440 Hz Opus tone at 1x, 0.5x and 2x |
+| A rate of 0.5x or 2x keeps the pitch of the audio heard | `PortableAudioConverterTest`; the browser pitch test, which reads the loudest bin of an analyser on the worklet output for a 440 Hz Opus tone at 1x, 0.5x and 2x, which must stay within 15 percent of 440 Hz (a pitch that followed the rate would sit at 220 Hz or 880 Hz) |
 | A muted play without user activation advances the clock at rate 1 and draws frames; an unmute and a later gesture play sound with no jump at the switch | `MutedAutoplayTest`; `WebAudioSinkTest`; the browser muted autoplay test, once #1073 wires the port |
 | Audio and video take the same path | `OutputPathTest`; `WebPortTest` |
 

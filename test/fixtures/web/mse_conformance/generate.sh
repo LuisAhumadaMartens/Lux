@@ -30,5 +30,7 @@ tone=(-f lavfi -i 'sine=frequency=440:sample_rate=48000:duration=2' -ac 2 -fflag
 "${ffmpeg[@]}" "${tone[@]}" -c:a libmp3lame -b:a 64k -id3v2_version 0 -write_xing 0 -f mp3 "$output/audio.mp3"
 "${ffmpeg[@]}" "${tone[@]}" -c:a ac3 -b:a 96k -f ac3 "$output/audio.ac3"
 "${ffmpeg[@]}" "${tone[@]}" -c:a eac3 -b:a 96k -f eac3 "$output/audio.eac3"
-"${ffmpeg[@]}" -f lavfi -i 'sine=frequency=440:sample_rate=48000:duration=4' -ac 2 -fflags +bitexact \
+"${ffmpeg[@]}" -f lavfi -i 'sine=frequency=440:sample_rate=48000:duration=10' -ac 2 -fflags +bitexact \
   -flags:a +bitexact -map_metadata -1 -c:a libopus -b:a 64k -f webm "$output/audio-opus.webm"
+"${ffmpeg[@]}" -f lavfi -i 'sine=frequency=440:sample_rate=48000:duration=4' -ac 2 -fflags +bitexact \
+  -flags:a +bitexact -map_metadata -1 -c:a aac -b:a 48k -movflags +faststart -f mp4 "$output/audio-aac.mp4"

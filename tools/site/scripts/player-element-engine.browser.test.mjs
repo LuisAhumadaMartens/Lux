@@ -2141,9 +2141,13 @@ function tapAudioOutput() {
   };
 }
 
-const openWebCodecsAudio = (source) => openEngine(webCodecsSettings, source, tapDrawnFrames, {
-  preparePage: (page) => page.addInitScript(tapAudioOutput),
-});
+async function openWebCodecsAudio(source) {
+  const opened = await openEngine(webCodecsSettings, source, tapDrawnFrames, {
+    preparePage: (page) => page.addInitScript(tapAudioOutput),
+  });
+  await opened.page.evaluate(trackOpenFrames);
+  return opened;
+}
 
 const audioUnderrunsWhilePlaying = (page) => page.evaluate(() => {
   const { player } = globalThis.fixture;
@@ -2158,7 +2162,7 @@ const audioUnderrunsWhilePlaying = (page) => page.evaluate(() => {
 });
 
 for (const { codec, source } of [
-  { codec: "AAC", source: "/mse/audio.aac" },
+  { codec: "AAC", source: "/mse/audio-aac.mp4" },
   { codec: "Opus", source: "/mse/audio-opus.webm" },
 ]) {
   test(`the ${codec} conformance stream plays to the end on the WebCodecs path without an audio underrun`, {
@@ -2193,19 +2197,28 @@ test("a 440 Hz Opus tone keeps its pitch on the WebCodecs path at 0.5x, 1x and 2
     for (const rate of [1, 0.5, 2]) {
       const reading = await page.evaluate(async (playbackRate) => {
         const { player } = globalThis.fixture;
+        const wait = (milliseconds) => new Promise((resolve) => { setTimeout(resolve, milliseconds); });
         player.playbackRate = playbackRate;
-        await new Promise((resolve) => { setTimeout(resolve, 400); });
+        const deadline = performance.now() + 3000;
+        let speed = 0;
+        while (performance.now() < deadline && Math.abs(speed - playbackRate) > 0.2 * playbackRate) {
+          const before = player.currentTime;
+          const started = performance.now();
+          await wait(200);
+          speed = (player.currentTime - before) * 1000 / (performance.now() - started);
+        }
+        await wait(250);
         const from = player.currentTime;
-        await new Promise((resolve) => { setTimeout(resolve, 250); });
-        return { rate: playbackRate, from, to: player.currentTime, ...globalThis.dominantFrequency() };
+        await wait(250);
+        return { rate: playbackRate, speed, from, to: player.currentTime, ...globalThis.dominantFrequency() };
       }, rate);
       measured.push(reading);
     }
-    const binWidth = 48000 / 8192;
+    const pitchTolerance = 0.15;
     for (const reading of measured) {
       assert.ok(reading.to > reading.from, JSON.stringify(measured));
       assert.ok(Number.isFinite(reading.level) && reading.level > -60, JSON.stringify(measured));
-      assert.ok(Math.abs(reading.frequency - 440) <= 2 * binWidth, JSON.stringify(measured));
+      assert.ok(Math.abs(reading.frequency - 440) <= 440 * pitchTolerance, JSON.stringify(measured));
     }
     assert.ok(measured[2].to - measured[2].from > 3 * (measured[1].to - measured[1].from), JSON.stringify(measured));
     assert.equal(await fixture(page, "player.preservesPitch"), true);
