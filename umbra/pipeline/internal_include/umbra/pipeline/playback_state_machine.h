@@ -19,6 +19,7 @@
 #include "penumbra/interface/player.h"
 #include "penumbra/interface/port_types.h"
 #include "penumbra/interface/stream_info.h"
+#include "penumbra/interface/stream_provider.h"
 #include "penumbra/interface/task_runner.h"
 #include "penumbra/interface/url_player.h"
 #include "penumbra/interface/url_player_types.h"
@@ -153,6 +154,9 @@ class PlaybackStateMachine {
   void SetSyncSettings(const penumbra::SyncSettings& sync);
   void SetDisplaySettings(const penumbra::DisplaySettings& display);
   void SetSampleDecryptor(SampleDecryptor decryptor);
+  void SetSampleKeyGate(SampleStore::SampleGate gate);
+  void OnDecryptionKeysChanged();
+  void FailDecryption(base::ErrorDetail detail);
   [[nodiscard]] absl::Status SetBufferConfig(BufferManager::Config config);
   [[nodiscard]] BufferManager::Config GetBufferConfig() const;
   [[nodiscard]] absl::Status SetTimeUpdateInterval(int interval_ms);
@@ -351,6 +355,9 @@ class PlaybackStateMachine {
   void UpdateLiveCatchUp();
   [[nodiscard]] std::int64_t LiveLatencyMs(const LiveTimeline& timeline) const;
   void ReportLiveBounds(const std::optional<LiveTimeline>& timeline);
+  void ReportTransportStatistics();
+  void ReportTransportStatistics(
+      const std::optional<penumbra::TransportStatistics>& statistics);
   void ClearLiveCatchUp();
   void SetLiveFollowing(bool following);
   void ApplyLiveCatchUpRate(double rate);
@@ -432,6 +439,7 @@ class PlaybackStateMachine {
   SampleStore store_;
   bool filling_ = false;
   bool fill_again_ = false;
+  bool reported_transport_ = false;
   bool finishing_video_group_ = false;
 
   NetworkState network_ = NetworkState::kEmpty;
@@ -475,6 +483,7 @@ class PlaybackStateMachine {
   bool preserves_pitch_ = true;
   penumbra::DisplaySettings display_settings_;
   SampleDecryptor decryptor_;
+  SampleStore::SampleGate key_gate_;
   double default_rate_ = 1.0;
   double applied_rate_ = 0.0;
   bool port_may_refuse_start_ = false;

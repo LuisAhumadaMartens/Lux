@@ -1138,6 +1138,46 @@ Reads the distance in seconds from the live position to the live edge.
 The outputs follow `lux_player_get_live_latency`. The value is read-only; the `live.target_latency_ms` setting changes
 it for the next load.
 
+\fn lux_status lux_player_get_content_time(lux_handle player, double* seconds)
+Reads the position in seconds on the content timeline, without inserted ad time.
+
+Without stitched ad breaks, and on a live stream, the value equals the current time, also inside a break. On an
+on-demand stream, inside a break it is the content position where the break starts.
+
+\fn lux_status lux_player_set_stitched_ad_breaks(lux_handle player, const lux_stitched_ad_break* breaks, size_t count, const char* ids, size_t ids_size, uint8_t* accepted)
+Replaces the server-stitched ad breaks of the current source.
+
+`breaks` holds `count` records whose identifiers are stored in `ids` back to back, without terminators; the `id_size`
+fields must add up to `ids_size`. A zero count clears the breaks. `accepted` receives 1 when the player took the list
+and 0 when it rejected it, for example for overlapping breaks or non-finite times, and then the previous breaks stay.
+Loading a new source clears the breaks.
+
+Returns `LUX_STATUS_INVALID_ARGUMENT` for a null output, a null array with a non-zero count, an undersized record,
+identifier sizes that do not add up to `ids_size` or a null buffer with a non-zero size. Returns
+`LUX_STATUS_INVALID_HANDLE` for an unknown or released handle and `LUX_STATUS_WRONG_THREAD` off the owner thread.
+
+\fn lux_status lux_player_ad_break_count(lux_handle player, size_t* count)
+Returns the number of ad breaks on the timeline through a non-null output pointer.
+
+\fn lux_status lux_player_ad_break_at(lux_handle player, size_t index, lux_ad_break* ad_break, char* id, size_t* id_size)
+Copies an indexed ad break's record and identifier.
+
+`*id_size` holds the capacity of `id`; a null buffer requires zero capacity. The call writes the record and the
+required byte count. When the capacity is too small it returns `LUX_STATUS_BUFFER_TOO_SMALL` without writing `id`.
+
+Returns `LUX_STATUS_INVALID_ARGUMENT` for a null or undersized structure, a null size pointer, a null buffer with a
+non-zero capacity or an index past the end. Returns `LUX_STATUS_INVALID_HANDLE` for an unknown or released handle and
+`LUX_STATUS_WRONG_THREAD` off the owner thread.
+
+\fn lux_status lux_player_get_current_ad_break(lux_handle player, lux_ad_break* ad_break, char* id, size_t* id_size, uint8_t* available)
+Copies the ad break that contains the playhead.
+
+The buffers behave as for `lux_player_ad_break_at`. `available` is 1 inside a break and 0 otherwise, and then the
+record is left unchanged and `*id_size` is 0.
+
+\fn lux_status lux_player_get_current_ad_break_time(lux_handle player, double* seconds)
+Reads the time in seconds since the current ad break started, or NaN outside a break.
+
 \fn lux_status lux_player_get_current_time(lux_handle player, double* seconds)
 Reads the current playback time in seconds.
 
@@ -1624,6 +1664,48 @@ The language tag's size in bytes.
 
 \var lux_video_track::codec_size
 The codec string's size in bytes.
+
+\struct lux_stitched_ad_break
+Caller-owned description of one server-stitched ad break. Its identifier is stored in a separate byte buffer.
+
+\typedef lux_stitched_ad_break
+The stitched ad break record structure.
+
+\var lux_stitched_ad_break::struct_size
+The caller-supplied structure size in bytes, at least `sizeof(lux_stitched_ad_break)`.
+
+\var lux_stitched_ad_break::id_size
+The identifier's size in bytes.
+
+\var lux_stitched_ad_break::start
+The break's start in seconds on the stream timeline.
+
+\var lux_stitched_ad_break::duration
+The break's duration in seconds.
+
+\struct lux_ad_break
+Caller-owned description of one ad break on the player's timeline.
+
+\typedef lux_ad_break
+The ad break record structure.
+
+\var lux_ad_break::struct_size
+The caller-supplied structure size in bytes, at least `sizeof(lux_ad_break)`.
+
+\var lux_ad_break::id_size
+The identifier's size in bytes.
+
+\var lux_ad_break::start
+The break's start in seconds on the stream timeline.
+
+\var lux_ad_break::end
+The break's end in seconds on the stream timeline.
+
+\var lux_ad_break::content_start
+The content position in seconds where the break is inserted.
+
+\var lux_ad_break::content_resume
+The content position in seconds where playback resumes after the break.
 
 \struct lux_styled_run
 One run of a styled cue. Its strings are stored in the cue's byte buffer.

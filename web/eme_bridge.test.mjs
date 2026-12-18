@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import { EmeBridge, EmeError, EmeErrorKind, InitDataSource, KeyIdsFromInitData } from "./eme_bridge.mjs";
@@ -106,6 +107,7 @@ const bridge = (overrides = {}) => {
   const licences = [];
   const statuses = [];
   const errors = [];
+  const selections = [];
   const instance = new EmeBridge({
     element,
     api: overrides.api ?? browser(),
@@ -117,8 +119,9 @@ const bridge = (overrides = {}) => {
     }),
     onKeyStatuses: (event) => statuses.push(event),
     onError: (error) => errors.push(error),
+    onSelection: (selection) => selections.push(selection),
   });
-  return { instance, element, licences, statuses, errors };
+  return { instance, element, licences, statuses, errors, selections };
 };
 
 test("reads key IDs from cenc pssh boxes and keyids JSON", () => {
@@ -274,4 +277,159 @@ test("close releases sessions and detaches the media keys", async () => {
   assert.equal(instance.sessionCount, 0);
   await assert.rejects(instance.AddManifestInitData("cenc", psshV1(kidB)),
     (error) => error.kind === EmeErrorKind.session);
+});
+
+const golden = (name) =>
+  JSON.parse(readFileSync(new URL(`../test/umbra/drm/fixtures/${name}.golden.json`, import.meta.url), "utf8"));
+
+const capabilitiesOf = (configuration) => [...configuration.videoCapabilities, ...configuration.audioCapabilities];
+
+const platform = (levels, decodingInfo) => {
+  const requested = [];
+  const navigator = {
+    async requestMediaKeySystemAccess(keySystem, configurations) {
+      requested.push(keySystem);
+      const offered = levels[keySystem];
+      const configuration = offered && configurations.find((candidate) =>
+        capabilitiesOf(candidate).every(({ robustness }) => offered.includes(robustness)));
+      if (!configuration) {
+        throw new DOMException("unsupported", "NotSupportedError");
+      }
+      return {
+        keySystem,
+        getConfiguration: () => structuredClone(configuration),
+        createMediaKeys: async () => new FakeMediaKeys(),
+      };
+    },
+  };
+  if (decodingInfo) {
+    navigator.mediaCapabilities = { decodingInfo };
+  }
+  return { requested, isSecureContext: true, document: {}, navigator };
+};
+
+const chromeWithoutHardware = { "com.widevine.alpha": ["", "SW_SECURE_CRYPTO", "SW_SECURE_DECODE"] };
+
+test("a hardware request falls back as configured and reports the selected robustness", async () => {
+  const api = platform(chromeWithoutHardware);
+  const { instance, selections } = bridge({ api, keySystems: golden("multi_drm_hardware_all_with_fallback") });
+  assert.equal(await instance.Attach(), "com.widevine.alpha");
+  assert.deepEqual(api.requested, [
+    "com.microsoft.playready.recommendation.3000",
+    "com.microsoft.playready.recommendation",
+    "com.widevine.alpha",
+  ]);
+  const expected = {
+    keySystem: "com.widevine.alpha",
+    label: "video:software_decode audio:software_crypto",
+    videoRobustness: "SW_SECURE_DECODE",
+    audioRobustness: "SW_SECURE_CRYPTO",
+    encryptionScheme: "cenc",
+  };
+  assert.deepEqual({ ...instance.selection }, expected);
+  assert.deepEqual(selections.map((selection) => ({ ...selection })), [expected]);
+
+  const strict = platform(chromeWithoutHardware);
+  await assert.rejects(bridge({ api: strict, keySystems: golden("multi_drm_hardware_all") }).instance.Attach(),
+    (error) => error.kind === EmeErrorKind.notSupported);
+  assert.deepEqual(strict.requested, ["com.widevine.alpha", "com.microsoft.playready.recommendation.3000"]);
+});
+
+test("PlayReady selects SL3000 where the hardware offers it and SL2000 otherwise", async () => {
+  const keySystems = golden("multi_drm_hardware_all_with_fallback");
+  const sl3000 = bridge({
+    api: platform({
+      "com.microsoft.playready.recommendation.3000": [""],
+      "com.microsoft.playready.recommendation": [""],
+    }),
+    keySystems,
+  });
+  assert.equal(await sl3000.instance.Attach(), "com.microsoft.playready.recommendation.3000");
+  assert.equal(sl3000.instance.selection.label, "video:hardware_all audio:software_crypto");
+
+  const sl2000 = bridge({ api: platform({ "com.microsoft.playready.recommendation": [""] }), keySystems });
+  assert.equal(await sl2000.instance.Attach(), "com.microsoft.playready.recommendation");
+  assert.equal(sl2000.instance.selection.label, "video:software_decode audio:software_crypto");
+});
+
+test("the default configurations select the first key system the browser offers", async () => {
+  const api = platform({ "com.microsoft.playready.recommendation": [""] });
+  const { instance } = bridge({ api, keySystems: golden("multi_drm_defaults") });
+  assert.equal(await instance.Attach(), "com.microsoft.playready.recommendation");
+  assert.deepEqual({ ...instance.selection }, {
+    keySystem: "com.microsoft.playready.recommendation",
+    label: "video:none audio:none",
+    videoRobustness: "",
+    audioRobustness: "",
+    encryptionScheme: "cenc",
+  });
+});
+
+test("the page asks for each key system and configuration list once", async () => {
+  const api = platform(chromeWithoutHardware);
+  const keySystems = golden("multi_drm_hardware_all_with_fallback");
+  await bridge({ api, keySystems }).instance.Attach();
+  const second = bridge({ api, keySystems });
+  assert.equal(await second.instance.Attach(), "com.widevine.alpha");
+  assert.equal(second.instance.selection.videoRobustness, "SW_SECURE_DECODE");
+  assert.equal(api.requested.length, 3);
+
+  await bridge({ api, keySystems: golden("multi_drm_defaults") }).instance.Attach();
+  assert.equal(api.requested.length, 4);
+  assert.equal(platform(chromeWithoutHardware).requested.length, 0);
+});
+
+const candidates = [
+  { id: "uhd", kind: "video", contentType: "video/mp4; codecs=\"avc1.640033\"", width: 3840, height: 2160,
+    bitrate: 16000000, framerate: 30 },
+  { id: "hd", kind: "video", contentType: "video/mp4; codecs=\"avc1.640028\"", width: 1920, height: 1080,
+    bitrate: 6000000, framerate: 30 },
+  { id: "audio", kind: "audio", contentType: "audio/mp4; codecs=\"mp4a.40.2\"", channels: "2", bitrate: 128000,
+    samplerate: 48000 },
+];
+
+test("drops the representations the selected configuration cannot decode", async () => {
+  const asked = [];
+  const api = platform(chromeWithoutHardware, async (configuration) => {
+    asked.push(configuration);
+    const secure = configuration.keySystemConfiguration.video?.robustness?.startsWith("HW_") ?? true;
+    return { supported: secure || (configuration.video?.height ?? 0) <= 1080 };
+  });
+  const { instance } = bridge({ api, keySystems: golden("multi_drm_hardware_all_with_fallback") });
+  await instance.Attach();
+  const decodable = await instance.FilterDecodable(candidates);
+  assert.deepEqual(decodable.map(({ id }) => id), ["hd", "audio"]);
+  assert.deepEqual(asked[0], {
+    type: "media-source",
+    video: { contentType: candidates[0].contentType, width: 3840, height: 2160, bitrate: 16000000, framerate: 30 },
+    keySystemConfiguration: {
+      keySystem: "com.widevine.alpha",
+      initDataType: "cenc",
+      distinctiveIdentifier: "required",
+      persistentState: "not-allowed",
+      sessionTypes: ["temporary"],
+      video: { robustness: "SW_SECURE_DECODE", encryptionScheme: "cenc" },
+    },
+  });
+  assert.deepEqual(asked[2].audio, { contentType: candidates[2].contentType, channels: "2", bitrate: 128000,
+    samplerate: 48000 });
+  assert.deepEqual(asked[2].keySystemConfiguration.audio, { robustness: "SW_SECURE_CRYPTO", encryptionScheme: "cenc" });
+});
+
+test("keeps every representation when the browser cannot answer", async () => {
+  const keySystems = golden("multi_drm_defaults");
+  const unanswered = bridge({ api: platform({ "com.widevine.alpha": [""] }), keySystems });
+  assert.deepEqual(await unanswered.instance.FilterDecodable(candidates), candidates);
+  await unanswered.instance.Attach();
+  assert.deepEqual(await unanswered.instance.FilterDecodable(candidates), candidates);
+
+  const rejecting = bridge({
+    api: platform({ "com.widevine.alpha": [""] }, async () => {
+      throw new TypeError("keySystemConfiguration is not supported");
+    }),
+    keySystems,
+  });
+  await rejecting.instance.Attach();
+  assert.deepEqual(await rejecting.instance.FilterDecodable(candidates), candidates);
+  await assert.rejects(rejecting.instance.FilterDecodable([{ kind: "text" }]), TypeError);
 });

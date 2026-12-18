@@ -18,6 +18,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -114,8 +115,52 @@ struct ServerScript {
   int describe_status = 200;
   bool silent = false;
   bool close_after_media = true;
+  int udp_setup_status = 200;
+  bool udp_media = true;
   std::vector<std::vector<uint8_t>> media = DefaultMedia();
 };
+
+int BoundUdpSocket() {
+  const int fd = socket(AF_INET, SOCK_DGRAM, 0);
+  sockaddr_in address{};
+  address.sin_family = AF_INET;
+  address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  address.sin_port = 0;
+  EXPECT_EQ(bind(fd, reinterpret_cast<sockaddr*>(&address), sizeof(address)),
+            0);
+  return fd;
+}
+
+int LocalPort(int fd) {
+  sockaddr_in address{};
+  socklen_t length = sizeof(address);
+  EXPECT_EQ(getsockname(fd, reinterpret_cast<sockaddr*>(&address), &length), 0);
+  return ntohs(address.sin_port);
+}
+
+std::optional<int> ClientRtpPort(std::string_view transport) {
+  constexpr std::string_view kClientPort = "client_port=";
+  const std::size_t start = transport.find(kClientPort);
+  if (start == std::string_view::npos) {
+    return std::nullopt;
+  }
+  const std::size_t end = transport.find('-', start);
+  return std::stoi(std::string(transport.substr(
+      start + kClientPort.size(), end - start - kClientPort.size())));
+}
+
+RtspProviderOptions Tcp() {
+  RtspProviderOptions options;
+  options.transport = protocol::RtspTransportMode::kTcp;
+  return options;
+}
+
+RtspProviderOptions Transport(protocol::RtspTransportMode transport) {
+  RtspProviderOptions options;
+  options.transport = transport;
+  options.udp_fallback_timeout_ms = kMinRtspUdpFallbackTimeoutMs;
+  return options;
+}
 
 std::optional<std::string> HeaderValue(std::string_view request,
                                        std::string_view name) {
@@ -139,7 +184,10 @@ std::optional<std::string> HeaderValue(std::string_view request,
 class FakeRtspServer {
  public:
   explicit FakeRtspServer(ServerScript script)
-      : script_(std::move(script)), listener_(socket(AF_INET, SOCK_STREAM, 0)) {
+      : script_(std::move(script)),
+        listener_(socket(AF_INET, SOCK_STREAM, 0)),
+        rtp_(BoundUdpSocket()),
+        rtcp_(BoundUdpSocket()) {
     constexpr int kSigPipe = 13;
     static_cast<void>(std::signal(kSigPipe, SIG_IGN));
     sockaddr_in address{};
@@ -165,6 +213,8 @@ class FakeRtspServer {
     stop_ = true;
     thread_.join();
     close(listener_);
+    close(rtp_);
+    close(rtcp_);
   }
 
   [[nodiscard]] std::string Url(std::string_view user_info = "") const {
@@ -192,6 +242,23 @@ class FakeRtspServer {
   [[nodiscard]] std::vector<uint8_t> ReportChannels() const {
     const std::scoped_lock lock(mutex_);
     return report_channels_;
+  }
+
+  bool WaitForUdpReports(std::size_t count) const {
+    const auto deadline = std::chrono::steady_clock::now() + kWait;
+    std::size_t seen = 0;
+    std::array<uint8_t, 2048> datagram{};
+    while (seen < count && std::chrono::steady_clock::now() < deadline) {
+      pollfd descriptor{.fd = rtcp_, .events = POLLIN, .revents = 0};
+      if (poll(&descriptor, 1, 100) <= 0) {
+        continue;
+      }
+      const ssize_t received = recv(rtcp_, datagram.data(), datagram.size(), 0);
+      if (received > 1 && datagram[1] == 201) {
+        ++seen;
+      }
+    }
+    return seen >= count;
   }
 
   bool WaitForMethod(std::string_view method) {
@@ -264,9 +331,28 @@ class FakeRtspServer {
     if (method == "SETUP") {
       const std::string transport =
           HeaderValue(request, "Transport").value_or("");
+      if (const std::optional<int> port = ClientRtpPort(transport)) {
+        if (script_.udp_setup_status != 200) {
+          return response(script_.udp_setup_status, "", "");
+        }
+        client_rtp_ports_.push_back(*port);
+        return response(
+            200,
+            "Session: ABC123;timeout=60\r\nTransport: " + transport +
+                ";server_port=" + std::to_string(LocalPort(rtp_)) + "-" +
+                std::to_string(LocalPort(rtcp_)) + "\r\n",
+            "");
+      }
       return response(
           200, "Session: ABC123;timeout=60\r\nTransport: " + transport + "\r\n",
           "");
+    }
+    if (method == "PLAY" && !client_rtp_ports_.empty()) {
+      udp_pending_ = script_.udp_media;
+      return response(200, "Session: ABC123\r\n", "");
+    }
+    if (method == "TEARDOWN") {
+      client_rtp_ports_.clear();
     }
     if (method == "PLAY") {
       std::string text = response(200, "Session: ABC123\r\n", "");
@@ -277,6 +363,26 @@ class FakeRtspServer {
       return text;
     }
     return response(200, "Session: ABC123\r\n", "");
+  }
+
+  void SendUdpMedia() {
+    constexpr auto kSettle = std::chrono::milliseconds(100);
+    std::this_thread::sleep_for(kSettle);
+    for (const std::vector<uint8_t>& frame : script_.media) {
+      const std::size_t track = frame[1] / 2U;
+      if (track >= client_rtp_ports_.size()) {
+        continue;
+      }
+      sockaddr_in target{};
+      target.sin_family = AF_INET;
+      target.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+      target.sin_port = htons(static_cast<uint16_t>(client_rtp_ports_[track]));
+      const std::span<const uint8_t> payload =
+          std::span<const uint8_t>(frame).subspan(4);
+      static_cast<void>(sendto(rtp_, payload.data(), payload.size(), 0,
+                               reinterpret_cast<sockaddr*>(&target),
+                               sizeof(target)));
+    }
   }
 
   void TakeInterleaved(std::string& buffer) {
@@ -330,6 +436,9 @@ class FakeRtspServer {
           seen_.notify_all();
         } else {
           SendAll(client, Respond(request));
+          if (std::exchange(udp_pending_, false)) {
+            SendUdpMedia();
+          }
         }
         TakeInterleaved(buffer);
         end = buffer.find("\r\n\r\n");
@@ -343,8 +452,12 @@ class FakeRtspServer {
 
   ServerScript script_;
   int listener_ = -1;
+  int rtp_ = -1;
+  int rtcp_ = -1;
   uint16_t port_ = 0;
   bool play_sent_ = false;
+  bool udp_pending_ = false;
+  std::vector<int> client_rtp_ports_;
   std::atomic<bool> stop_{false};
   mutable std::mutex mutex_;
   std::condition_variable seen_;
@@ -358,6 +471,7 @@ class Collector final : public ElementaryStreamCallbacks {
  public:
   absl::Status OnStreams(std::vector<StreamInfo> streams) override {
     const std::scoped_lock lock(mutex_);
+    ++stream_announcements_;
     streams_ = std::move(streams);
     wake_.notify_all();
     return absl::OkStatus();
@@ -392,6 +506,17 @@ class Collector final : public ElementaryStreamCallbacks {
                           [this] { return ended_ || error_.has_value(); });
   }
 
+  bool WaitForSamples(std::size_t count) {
+    std::unique_lock lock(mutex_);
+    return wake_.wait_for(lock, kWait,
+                          [this, count] { return samples_.size() >= count; });
+  }
+
+  [[nodiscard]] int StreamAnnouncements() const {
+    const std::scoped_lock lock(mutex_);
+    return stream_announcements_;
+  }
+
   bool WaitForStreams() {
     std::unique_lock lock(mutex_);
     return wake_.wait_for(lock, kWait, [this] { return !streams_.empty(); });
@@ -423,6 +548,7 @@ class Collector final : public ElementaryStreamCallbacks {
   std::condition_variable wake_;
   std::vector<StreamInfo> streams_;
   std::vector<EncodedSample> samples_;
+  int stream_announcements_ = 0;
   bool ended_ = false;
   bool late_callback_ = false;
   std::optional<absl::Status> error_;
@@ -463,6 +589,54 @@ TEST(RtspUrlTest, MovesUserInformationIntoACredential) {
   ASSERT_TRUE(url->credential.has_value());
   EXPECT_EQ(url->credential->username, "ad@min");
   EXPECT_EQ(url->credential->password, "p:ss");
+}
+
+TEST(RtspOptionsTest, AppliesTheJitterBufferAndAcceptsTcp) {
+  const absl::StatusOr<RtspProviderOptions> options = ApplyRtspOptions(
+      {}, {{.key = "network.protocol.jitter_buffer_ms", .value = "450"},
+           {.key = "network.rtsp.transport", .value = "tcp"},
+           {.key = "network.rtsp.udp_fallback_timeout_ms", .value = "2000"}});
+  ASSERT_TRUE(options.ok()) << options.status();
+  EXPECT_EQ(options->jitter_buffer_ms, 450);
+  EXPECT_EQ(options->transport, protocol::RtspTransportMode::kTcp);
+  EXPECT_EQ(options->udp_fallback_timeout_ms, 2000);
+  EXPECT_EQ(options->connect_timeout_ms, kDefaultRtspConnectTimeoutMs);
+  EXPECT_TRUE(
+      ApplyRtspOptions({}, {{.key = "network.rtsp.transport", .value = "auto"}})
+          .ok());
+}
+
+TEST(RtspOptionsTest, DefaultsToAutoAndAcceptsUdp) {
+  EXPECT_EQ(RtspProviderOptions{}.transport,
+            protocol::RtspTransportMode::kAuto);
+  const absl::StatusOr<RtspProviderOptions> options =
+      ApplyRtspOptions({}, {{.key = "network.rtsp.transport", .value = "udp"}});
+  ASSERT_TRUE(options.ok()) << options.status();
+  EXPECT_EQ(options->transport, protocol::RtspTransportMode::kUdp);
+}
+
+TEST(RtspOptionsTest, RejectsUnknownAndOutOfRangeValues) {
+  EXPECT_EQ(ApplyRtspOptions(
+                {}, {{.key = "network.rtsp.transport", .value = "multicast"}})
+                .status()
+                .code(),
+            absl::StatusCode::kInvalidArgument);
+  EXPECT_EQ(
+      ApplyRtspOptions(
+          {}, {{.key = "network.rtsp.udp_fallback_timeout_ms", .value = "499"}})
+          .status()
+          .code(),
+      absl::StatusCode::kInvalidArgument);
+  EXPECT_EQ(ApplyRtspOptions({}, {{.key = "network.protocol.jitter_buffer_ms",
+                                   .value = "5001"}})
+                .status()
+                .code(),
+            absl::StatusCode::kInvalidArgument);
+  EXPECT_EQ(ApplyRtspOptions({}, {{.key = "network.protocol.jitter_buffer_ms",
+                                   .value = "soon"}})
+                .status()
+                .code(),
+            absl::StatusCode::kInvalidArgument);
 }
 
 TEST(RtspUrlTest, RejectsInvalidUrls) {
@@ -606,27 +780,31 @@ TEST(RtspProviderTest, DeclaresTheRtspScheme) {
 
 TEST(RtspProviderTest, RejectsInvalidRequests) {
   RtspElementaryStreamProvider provider;
-  EXPECT_EQ(
-      provider
-          .Open({.url = "rtsp://camera.example/", .credential = {}}, nullptr)
-          .status()
-          .code(),
-      absl::StatusCode::kInvalidArgument);
   EXPECT_EQ(provider
-                .Open({.url = "rtsp:///stream", .credential = {}},
-                      std::make_shared<Collector>())
+                .Open({.url = "rtsp://camera.example/",
+                       .credential = {},
+                       .options = {}},
+                      nullptr)
                 .status()
                 .code(),
             absl::StatusCode::kInvalidArgument);
+  EXPECT_EQ(
+      provider
+          .Open({.url = "rtsp:///stream", .credential = {}, .options = {}},
+                std::make_shared<Collector>())
+          .status()
+          .code(),
+      absl::StatusCode::kInvalidArgument);
 }
 
 TEST(RtspProviderTest, PlaysVideoAndAudioOverTcp) {
   FakeRtspServer const server{ServerScript{}};
   auto collector = std::make_shared<Collector>();
-  RtspElementaryStreamProvider provider;
+  RtspElementaryStreamProvider provider(Tcp());
   absl::StatusOr<std::unique_ptr<ElementaryStream>> const stream =
-      provider.Open({.url = server.Url(), .credential = std::nullopt},
-                    collector);
+      provider.Open(
+          {.url = server.Url(), .credential = std::nullopt, .options = {}},
+          collector);
   ASSERT_TRUE(stream.ok()) << stream.status();
   ASSERT_TRUE(collector->WaitFinished());
   EXPECT_FALSE(collector->Error().has_value()) << *collector->Error();
@@ -670,11 +848,12 @@ TEST(RtspProviderTest, AuthenticatesWithUserInformationFromTheUrl) {
       "Basic " + protocol::EncodeBase64("admin:secret");
   FakeRtspServer const server(std::move(script));
   auto collector = std::make_shared<Collector>();
-  RtspElementaryStreamProvider provider;
+  RtspElementaryStreamProvider provider(Tcp());
   absl::StatusOr<std::unique_ptr<ElementaryStream>> const stream =
-      provider.Open(
-          {.url = server.Url("admin:secret@"), .credential = std::nullopt},
-          collector);
+      provider.Open({.url = server.Url("admin:secret@"),
+                     .credential = std::nullopt,
+                     .options = {}},
+                    collector);
   ASSERT_TRUE(stream.ok()) << stream.status();
   ASSERT_TRUE(collector->WaitFinished());
   EXPECT_FALSE(collector->Error().has_value()) << *collector->Error();
@@ -690,11 +869,12 @@ TEST(RtspProviderTest, PrefersTheRequestCredential) {
       "Basic " + protocol::EncodeBase64("viewer:right");
   FakeRtspServer const server(std::move(script));
   auto collector = std::make_shared<Collector>();
-  RtspElementaryStreamProvider provider;
+  RtspElementaryStreamProvider provider(Tcp());
   absl::StatusOr<std::unique_ptr<ElementaryStream>> const stream =
       provider.Open(
           {.url = server.Url("viewer:wrong@"),
-           .credential = Credential{.username = "viewer", .password = "right"}},
+           .credential = Credential{.username = "viewer", .password = "right"},
+           .options = {}},
           collector);
   ASSERT_TRUE(stream.ok()) << stream.status();
   ASSERT_TRUE(collector->WaitFinished());
@@ -707,11 +887,12 @@ TEST(RtspProviderTest, ReportsWrongCredentials) {
       "Basic " + protocol::EncodeBase64("admin:secret");
   FakeRtspServer const server(std::move(script));
   auto collector = std::make_shared<Collector>();
-  RtspElementaryStreamProvider provider;
+  RtspElementaryStreamProvider provider(Tcp());
   absl::StatusOr<std::unique_ptr<ElementaryStream>> const stream =
       provider.Open(
           {.url = server.Url(),
-           .credential = Credential{.username = "admin", .password = "nope"}},
+           .credential = Credential{.username = "admin", .password = "nope"},
+           .options = {}},
           collector);
   ASSERT_TRUE(stream.ok()) << stream.status();
   ASSERT_TRUE(collector->WaitFinished());
@@ -725,10 +906,11 @@ TEST(RtspProviderTest, ReportsAMissingStream) {
   script.describe_status = 404;
   FakeRtspServer const server(std::move(script));
   auto collector = std::make_shared<Collector>();
-  RtspElementaryStreamProvider provider;
+  RtspElementaryStreamProvider provider(Tcp());
   absl::StatusOr<std::unique_ptr<ElementaryStream>> const stream =
-      provider.Open({.url = server.Url(), .credential = std::nullopt},
-                    collector);
+      provider.Open(
+          {.url = server.Url(), .credential = std::nullopt, .options = {}},
+          collector);
   ASSERT_TRUE(stream.ok());
   ASSERT_TRUE(collector->WaitFinished());
   ASSERT_TRUE(collector->Error().has_value());
@@ -741,10 +923,11 @@ TEST(RtspProviderTest, ReportsASessionWithNoPlayableTrack) {
       "v=0\r\ns=TS\r\nt=0 0\r\nm=video 0 RTP/AVP 33\r\na=control:track1\r\n";
   FakeRtspServer const server(std::move(script));
   auto collector = std::make_shared<Collector>();
-  RtspElementaryStreamProvider provider;
+  RtspElementaryStreamProvider provider(Tcp());
   absl::StatusOr<std::unique_ptr<ElementaryStream>> const stream =
-      provider.Open({.url = server.Url(), .credential = std::nullopt},
-                    collector);
+      provider.Open(
+          {.url = server.Url(), .credential = std::nullopt, .options = {}},
+          collector);
   ASSERT_TRUE(stream.ok());
   ASSERT_TRUE(collector->WaitFinished());
   ASSERT_TRUE(collector->Error().has_value());
@@ -757,10 +940,11 @@ TEST(RtspProviderTest, DescribesH264WithoutParameterSetsForInBandDecoding) {
   script.sdp = Sdp(false);
   FakeRtspServer const server(std::move(script));
   auto collector = std::make_shared<Collector>();
-  RtspElementaryStreamProvider provider;
+  RtspElementaryStreamProvider provider(Tcp());
   absl::StatusOr<std::unique_ptr<ElementaryStream>> const stream =
-      provider.Open({.url = server.Url(), .credential = std::nullopt},
-                    collector);
+      provider.Open(
+          {.url = server.Url(), .credential = std::nullopt, .options = {}},
+          collector);
   ASSERT_TRUE(stream.ok());
   ASSERT_TRUE(collector->WaitFinished());
   ASSERT_EQ(collector->Streams().size(), 2U);
@@ -775,11 +959,12 @@ TEST(RtspProviderTest, ReportsARefusedConnection) {
     port = std::stoi(url.substr(url.rfind(':') + 1));
   }
   auto collector = std::make_shared<Collector>();
-  RtspElementaryStreamProvider provider;
+  RtspElementaryStreamProvider provider(Tcp());
   absl::StatusOr<std::unique_ptr<ElementaryStream>> const stream =
       provider.Open(
           {.url = "rtsp://127.0.0.1:" + std::to_string(port) + "/stream",
-           .credential = std::nullopt},
+           .credential = std::nullopt,
+           .options = {}},
           collector);
   ASSERT_TRUE(stream.ok());
   ASSERT_TRUE(collector->WaitFinished());
@@ -792,11 +977,15 @@ TEST(RtspProviderTest, TimesOutWhenTheServerStaysSilent) {
   script.silent = true;
   FakeRtspServer const server(std::move(script));
   auto collector = std::make_shared<Collector>();
-  RtspElementaryStreamProvider provider(RtspProviderOptions{
-      .connect_timeout_ms = 300, .jitter_buffer_ms = 0, .crypto = nullptr});
+  RtspElementaryStreamProvider provider(
+      RtspProviderOptions{.connect_timeout_ms = 300,
+                          .jitter_buffer_ms = 0,
+                          .transport = protocol::RtspTransportMode::kTcp,
+                          .crypto = nullptr});
   absl::StatusOr<std::unique_ptr<ElementaryStream>> const stream =
-      provider.Open({.url = server.Url(), .credential = std::nullopt},
-                    collector);
+      provider.Open(
+          {.url = server.Url(), .credential = std::nullopt, .options = {}},
+          collector);
   ASSERT_TRUE(stream.ok());
   ASSERT_TRUE(collector->WaitFinished());
   ASSERT_TRUE(collector->Error().has_value());
@@ -808,9 +997,10 @@ TEST(RtspProviderTest, CancelTearsDownAndStopsCallbacks) {
   script.close_after_media = false;
   FakeRtspServer server(std::move(script));
   auto collector = std::make_shared<Collector>();
-  RtspElementaryStreamProvider provider;
+  RtspElementaryStreamProvider provider(Tcp());
   absl::StatusOr<std::unique_ptr<ElementaryStream>> stream = provider.Open(
-      {.url = server.Url(), .credential = std::nullopt}, collector);
+      {.url = server.Url(), .credential = std::nullopt, .options = {}},
+      collector);
   ASSERT_TRUE(stream.ok());
   ASSERT_TRUE(collector->WaitForStreams());
   (*stream)->Cancel();
@@ -826,9 +1016,10 @@ TEST(RtspProviderTest, SendsReceiverReportsOnEachRtcpChannel) {
   script.close_after_media = false;
   FakeRtspServer server(std::move(script));
   auto collector = std::make_shared<Collector>();
-  RtspElementaryStreamProvider provider;
+  RtspElementaryStreamProvider provider(Tcp());
   absl::StatusOr<std::unique_ptr<ElementaryStream>> stream = provider.Open(
-      {.url = server.Url(), .credential = std::nullopt}, collector);
+      {.url = server.Url(), .credential = std::nullopt, .options = {}},
+      collector);
   ASSERT_TRUE(stream.ok());
   ASSERT_TRUE(server.WaitForReports(2));
   std::vector<uint8_t> channels = server.ReportChannels();
@@ -844,9 +1035,10 @@ TEST(RtspProviderTest, PauseAndResumeKeepTheStreamOpen) {
   script.close_after_media = false;
   FakeRtspServer const server(std::move(script));
   auto collector = std::make_shared<Collector>();
-  RtspElementaryStreamProvider provider;
+  RtspElementaryStreamProvider provider(Tcp());
   absl::StatusOr<std::unique_ptr<ElementaryStream>> stream = provider.Open(
-      {.url = server.Url(), .credential = std::nullopt}, collector);
+      {.url = server.Url(), .credential = std::nullopt, .options = {}},
+      collector);
   ASSERT_TRUE(stream.ok());
   ASSERT_TRUE(collector->WaitForStreams());
   EXPECT_TRUE((*stream)->Pause().ok());
@@ -856,6 +1048,106 @@ TEST(RtspProviderTest, PauseAndResumeKeepTheStreamOpen) {
   EXPECT_TRUE(rtsp->Statistics().playing);
   stream->reset();
   EXPECT_FALSE(collector->Error().has_value());
+}
+
+TEST(RtspProviderTest, PlaysOverUdpAndReportsOnTheRtcpPort) {
+  ServerScript script;
+  script.close_after_media = false;
+  FakeRtspServer const server(std::move(script));
+  auto collector = std::make_shared<Collector>();
+  RtspElementaryStreamProvider provider(
+      Transport(protocol::RtspTransportMode::kUdp));
+  absl::StatusOr<std::unique_ptr<ElementaryStream>> stream = provider.Open(
+      {.url = server.Url(), .credential = std::nullopt, .options = {}},
+      collector);
+  ASSERT_TRUE(stream.ok()) << stream.status();
+  ASSERT_TRUE(collector->WaitForSamples(4));
+  const std::vector<EncodedSample> samples = collector->Samples();
+  std::vector<EncodedSample> video;
+  for (const EncodedSample& sample : samples) {
+    if (sample.track_id == 1) {
+      video.push_back(sample);
+    }
+  }
+  ASSERT_EQ(video.size(), 2U);
+  EXPECT_EQ(View(video[0]), Bytes({0, 0, 0, 1, 0x65, 0x88, 0x84, 0x21}));
+  EXPECT_EQ(video[1].pts.value, 33333);
+  const std::vector<std::string> requests = server.Requests();
+  ASSERT_GE(requests.size(), 4U);
+  EXPECT_NE(requests[2].find("RTP/AVP;unicast;client_port="),
+            std::string::npos);
+  auto* rtsp = dynamic_cast<RtspElementaryStream*>(stream->get());
+  ASSERT_NE(rtsp, nullptr);
+  EXPECT_TRUE(rtsp->Statistics().udp);
+  EXPECT_GE(rtsp->Statistics().rtp_packets, 4U);
+  EXPECT_TRUE(server.WaitForUdpReports(2));
+  stream->reset();
+  EXPECT_FALSE(collector->Error().has_value()) << *collector->Error();
+}
+
+TEST(RtspProviderTest, AutoFallsBackToTcpWhenNoUdpMediaArrives) {
+  ServerScript script;
+  script.udp_media = false;
+  FakeRtspServer const server(std::move(script));
+  auto collector = std::make_shared<Collector>();
+  RtspElementaryStreamProvider provider(
+      Transport(protocol::RtspTransportMode::kAuto));
+  absl::StatusOr<std::unique_ptr<ElementaryStream>> const stream =
+      provider.Open(
+          {.url = server.Url(), .credential = std::nullopt, .options = {}},
+          collector);
+  ASSERT_TRUE(stream.ok()) << stream.status();
+  ASSERT_TRUE(collector->WaitFinished());
+  EXPECT_FALSE(collector->Error().has_value()) << *collector->Error();
+  EXPECT_EQ(collector->Samples().size(), 4U);
+  EXPECT_EQ(collector->StreamAnnouncements(), 1);
+  const std::vector<std::string> methods = server.Methods();
+  const auto teardown = std::ranges::find(methods, "TEARDOWN");
+  ASSERT_NE(teardown, methods.end());
+  EXPECT_NE(std::find(teardown, methods.end(), "PLAY"), methods.end());
+  const std::vector<std::string> requests = server.Requests();
+  EXPECT_TRUE(std::ranges::any_of(requests, [](const std::string& request) {
+    return request.find("RTP/AVP/TCP;unicast;interleaved=0-1") !=
+           std::string::npos;
+  }));
+  auto* rtsp = dynamic_cast<RtspElementaryStream*>(stream->get());
+  ASSERT_NE(rtsp, nullptr);
+  EXPECT_FALSE(rtsp->Statistics().udp);
+}
+
+TEST(RtspProviderTest, AutoUsesTcpWhenTheServerRefusesUdp) {
+  ServerScript script;
+  script.udp_setup_status = 461;
+  FakeRtspServer const server(std::move(script));
+  auto collector = std::make_shared<Collector>();
+  RtspElementaryStreamProvider provider(
+      Transport(protocol::RtspTransportMode::kAuto));
+  absl::StatusOr<std::unique_ptr<ElementaryStream>> const stream =
+      provider.Open(
+          {.url = server.Url(), .credential = std::nullopt, .options = {}},
+          collector);
+  ASSERT_TRUE(stream.ok()) << stream.status();
+  ASSERT_TRUE(collector->WaitFinished());
+  EXPECT_FALSE(collector->Error().has_value()) << *collector->Error();
+  EXPECT_EQ(collector->Samples().size(), 4U);
+}
+
+TEST(RtspProviderTest, UdpFailsWhenTheServerRefusesUdp) {
+  ServerScript script;
+  script.udp_setup_status = 461;
+  FakeRtspServer const server(std::move(script));
+  auto collector = std::make_shared<Collector>();
+  RtspElementaryStreamProvider provider(
+      Transport(protocol::RtspTransportMode::kUdp));
+  absl::StatusOr<std::unique_ptr<ElementaryStream>> const stream =
+      provider.Open(
+          {.url = server.Url(), .credential = std::nullopt, .options = {}},
+          collector);
+  ASSERT_TRUE(stream.ok()) << stream.status();
+  ASSERT_TRUE(collector->WaitFinished());
+  ASSERT_TRUE(collector->Error().has_value());
+  EXPECT_NE(collector->Error()->code(), absl::StatusCode::kOk);
+  EXPECT_TRUE(collector->Samples().empty());
 }
 
 }

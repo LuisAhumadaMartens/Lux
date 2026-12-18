@@ -194,6 +194,36 @@ absl::Status ParseParameter(std::string_view name, std::string_view value,
       "setting instead");
 }
 
+struct OptionParameter {
+  std::string_view key;
+  std::string_view parameter;
+};
+
+constexpr std::array<OptionParameter, 5> kOptionParameters = {{
+    {.key = "network.srt.mode", .parameter = "mode"},
+    {.key = "network.srt.latency_ms", .parameter = "latency"},
+    {.key = "network.srt.connect_timeout_ms", .parameter = "conntimeo"},
+    {.key = "network.srt.pbkeylen", .parameter = "pbkeylen"},
+    {.key = "network.srt.streamid", .parameter = "streamid"},
+}};
+
+absl::Status ApplyOptions(const std::vector<ProtocolOption>& options,
+                          SrtEndpoint& endpoint) {
+  for (const ProtocolOption& option : options) {
+    const auto* const mapping =
+        std::ranges::find(kOptionParameters, option.key, &OptionParameter::key);
+    if (mapping == kOptionParameters.end()) {
+      continue;
+    }
+    if (absl::Status status =
+            ParseParameter(mapping->parameter, option.value, endpoint);
+        !status.ok()) {
+      return status;
+    }
+  }
+  return absl::OkStatus();
+}
+
 absl::Status ParseQuery(std::string_view query, SrtEndpoint& endpoint) {
   std::vector<std::string> seen;
   for (const std::string_view pair : absl::StrSplit(query, '&')) {
@@ -423,6 +453,21 @@ class SrtStream final : public SrtByteStream {
   [[nodiscard]] SrtStreamStatistics Statistics() const override {
     const std::scoped_lock lock(mutex_);
     return statistics_;
+  }
+
+  [[nodiscard]] std::optional<TransportStatistics> GetTransportStatistics()
+      const override {
+    const std::scoped_lock lock(mutex_);
+    if (!statistics_.connected) {
+      return std::nullopt;
+    }
+    return TransportStatistics{
+        .packets_received = statistics_.packets_received,
+        .packets_lost = statistics_.packets_lost,
+        .packets_dropped = statistics_.packets_dropped,
+        .packets_retransmitted = statistics_.packets_retransmitted,
+        .round_trip_ms = statistics_.round_trip_ms,
+        .latency_ms = statistics_.negotiated_latency_ms};
   }
 
  private:
@@ -685,8 +730,9 @@ class SrtStream final : public SrtByteStream {
 
 }
 
-absl::StatusOr<SrtEndpoint> ParseSrtUrl(std::string_view url,
-                                        const SrtProviderOptions& defaults) {
+absl::StatusOr<SrtEndpoint> ParseSrtUrl(
+    std::string_view url, const SrtProviderOptions& defaults,
+    const std::vector<ProtocolOption>& options) {
   if (url.size() < kScheme.size() ||
       !absl::EqualsIgnoreCase(url.substr(0, kScheme.size()), kScheme)) {
     return absl::InvalidArgumentError("an SRT URL starts with srt://");
@@ -701,6 +747,9 @@ absl::StatusOr<SrtEndpoint> ParseSrtUrl(std::string_view url,
                        .connect_timeout_ms = defaults.connect_timeout_ms,
                        .pbkeylen = defaults.pbkeylen,
                        .stream_id = defaults.stream_id};
+  if (absl::Status status = ApplyOptions(options, endpoint); !status.ok()) {
+    return status;
+  }
   std::string_view rest = url.substr(kScheme.size());
   if (const size_t hash = rest.find('#'); hash != std::string_view::npos) {
     rest = rest.substr(0, hash);
@@ -779,7 +828,8 @@ absl::StatusOr<std::unique_ptr<ByteStream>> SrtByteStreamProvider::Open(
   if (!library_->Started()) {
     return absl::UnavailableError("the SRT library did not start");
   }
-  absl::StatusOr<SrtEndpoint> endpoint = ParseSrtUrl(request.url, options_);
+  absl::StatusOr<SrtEndpoint> endpoint =
+      ParseSrtUrl(request.url, options_, request.options);
   if (!endpoint.ok()) {
     return endpoint.status();
   }

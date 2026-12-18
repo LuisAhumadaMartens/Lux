@@ -972,6 +972,179 @@ TEST_F(CApiTextCueTest, LiveEntryPointsRejectInvalidArgumentsAndThreads) {
   EXPECT_EQ(available, 9);
 }
 
+lux_stitched_ad_break StitchedBreak(size_t id_size, double start,
+                                    double duration) {
+  return {.struct_size = sizeof(lux_stitched_ad_break),
+          .id_size = static_cast<uint32_t>(id_size),
+          .start = start,
+          .duration = duration};
+}
+
+struct ReadAdBreak {
+  lux_ad_break record{};
+  std::string id;
+};
+
+ReadAdBreak ReadBreakAt(lux_handle handle, size_t index) {
+  ReadAdBreak result;
+  result.record.struct_size = sizeof(lux_ad_break);
+  size_t size = 0;
+  const lux_status probe =
+      lux_player_ad_break_at(handle, index, &result.record, nullptr, &size);
+  EXPECT_TRUE(probe == LUX_STATUS_OK || probe == LUX_STATUS_BUFFER_TOO_SMALL);
+  result.id.resize(size);
+  EXPECT_EQ(lux_player_ad_break_at(handle, index, &result.record,
+                                   result.id.data(), &size),
+            LUX_STATUS_OK);
+  return result;
+}
+
+TEST_F(CApiTextCueTest, StitchedAdBreaksReportContentTimeAndTheCurrentBreak) {
+  source_->description.streams = {VideoStreamConfig()};
+  source_->description.duration = penumbra::MediaTime::FromSeconds(60);
+  const std::string url = "https://example.test/stitched.m3u8";
+  ASSERT_EQ(lux_player_set_source(handle_, url.data(), url.size()),
+            LUX_STATUS_OK);
+  source_->CompleteOpen();
+  DrainEventTypes(handle_);
+
+  const std::string ids = "premid";
+  const std::array<lux_stitched_ad_break, 2> breaks{
+      StitchedBreak(3, 0.0, 10.0), StitchedBreak(3, 30.0, 15.0)};
+  uint8_t accepted = 7;
+  ASSERT_EQ(
+      lux_player_set_stitched_ad_breaks(handle_, breaks.data(), breaks.size(),
+                                        ids.data(), ids.size(), &accepted),
+      LUX_STATUS_OK);
+  EXPECT_EQ(accepted, 1);
+
+  size_t count = 0;
+  ASSERT_EQ(lux_player_ad_break_count(handle_, &count), LUX_STATUS_OK);
+  ASSERT_EQ(count, 2U);
+  const ReadAdBreak mid = ReadBreakAt(handle_, 1);
+  EXPECT_EQ(mid.id, "mid");
+  EXPECT_DOUBLE_EQ(mid.record.start, 30.0);
+  EXPECT_DOUBLE_EQ(mid.record.end, 45.0);
+  EXPECT_DOUBLE_EQ(mid.record.content_start, 20.0);
+  EXPECT_DOUBLE_EQ(mid.record.content_resume, 20.0);
+  EXPECT_EQ(mid.record.id_size, 3U);
+
+  ASSERT_EQ(lux_player_set_current_time(handle_, 40.0), LUX_STATUS_OK);
+  double seconds = 0.0;
+  ASSERT_EQ(lux_player_get_content_time(handle_, &seconds), LUX_STATUS_OK);
+  EXPECT_DOUBLE_EQ(seconds, 20.0);
+  ASSERT_EQ(lux_player_get_current_ad_break_time(handle_, &seconds),
+            LUX_STATUS_OK);
+  EXPECT_DOUBLE_EQ(seconds, 10.0);
+  lux_ad_break current{};
+  current.struct_size = sizeof(lux_ad_break);
+  std::string id(8, '\0');
+  size_t id_size = id.size();
+  uint8_t available = 7;
+  ASSERT_EQ(lux_player_get_current_ad_break(handle_, &current, id.data(),
+                                            &id_size, &available),
+            LUX_STATUS_OK);
+  EXPECT_EQ(available, 1);
+  EXPECT_EQ(id.substr(0, id_size), "mid");
+  EXPECT_DOUBLE_EQ(current.start, 30.0);
+
+  ASSERT_EQ(lux_player_set_current_time(handle_, 50.0), LUX_STATUS_OK);
+  ASSERT_EQ(lux_player_get_content_time(handle_, &seconds), LUX_STATUS_OK);
+  EXPECT_DOUBLE_EQ(seconds, 25.0);
+  ASSERT_EQ(lux_player_get_current_ad_break_time(handle_, &seconds),
+            LUX_STATUS_OK);
+  EXPECT_TRUE(std::isnan(seconds));
+  id_size = id.size();
+  available = 7;
+  ASSERT_EQ(lux_player_get_current_ad_break(handle_, &current, id.data(),
+                                            &id_size, &available),
+            LUX_STATUS_OK);
+  EXPECT_EQ(available, 0);
+  EXPECT_EQ(id_size, 0U);
+
+  const std::array<lux_stitched_ad_break, 2> overlapping{
+      StitchedBreak(1, 5.0, 10.0), StitchedBreak(1, 10.0, 10.0)};
+  accepted = 7;
+  ASSERT_EQ(
+      lux_player_set_stitched_ad_breaks(handle_, overlapping.data(),
+                                        overlapping.size(), "ab", 2, &accepted),
+      LUX_STATUS_OK);
+  EXPECT_EQ(accepted, 0);
+  ASSERT_EQ(lux_player_ad_break_count(handle_, &count), LUX_STATUS_OK);
+  EXPECT_EQ(count, 2U);
+
+  ASSERT_EQ(lux_player_set_stitched_ad_breaks(handle_, nullptr, 0, nullptr, 0,
+                                              &accepted),
+            LUX_STATUS_OK);
+  EXPECT_EQ(accepted, 1);
+  ASSERT_EQ(lux_player_ad_break_count(handle_, &count), LUX_STATUS_OK);
+  EXPECT_EQ(count, 0U);
+}
+
+TEST_F(CApiTextCueTest, AdBreakEntryPointsRejectInvalidArgumentsAndThreads) {
+  double seconds = 5.0;
+  size_t count = 9;
+  uint8_t accepted = 9;
+  lux_ad_break record{};
+  record.struct_size = sizeof(lux_ad_break);
+  size_t id_size = 0;
+  uint8_t available = 9;
+  const lux_stitched_ad_break one = StitchedBreak(2, 0.0, 5.0);
+  EXPECT_EQ(lux_player_get_content_time(0, &seconds),
+            LUX_STATUS_INVALID_HANDLE);
+  EXPECT_EQ(lux_player_ad_break_count(0, &count), LUX_STATUS_INVALID_HANDLE);
+  EXPECT_EQ(lux_player_get_content_time(handle_, nullptr),
+            LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(lux_player_get_current_ad_break_time(handle_, nullptr),
+            LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(lux_player_ad_break_count(handle_, nullptr),
+            LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(
+      lux_player_set_stitched_ad_breaks(handle_, &one, 1, "ab", 2, nullptr),
+      LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(lux_player_set_stitched_ad_breaks(handle_, nullptr, 1, "ab", 2,
+                                              &accepted),
+            LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(
+      lux_player_set_stitched_ad_breaks(handle_, &one, 1, "a", 1, &accepted),
+      LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(
+      lux_player_set_stitched_ad_breaks(handle_, &one, 1, "abc", 3, &accepted),
+      LUX_STATUS_INVALID_ARGUMENT);
+  lux_stitched_ad_break small = one;
+  small.struct_size = 4;
+  EXPECT_EQ(
+      lux_player_set_stitched_ad_breaks(handle_, &small, 1, "ab", 2, &accepted),
+      LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(accepted, 9);
+  EXPECT_EQ(lux_player_ad_break_at(handle_, 0, &record, nullptr, &id_size),
+            LUX_STATUS_INVALID_ARGUMENT);
+  record.struct_size = 4;
+  EXPECT_EQ(lux_player_get_current_ad_break(handle_, &record, nullptr, &id_size,
+                                            &available),
+            LUX_STATUS_INVALID_ARGUMENT);
+  record.struct_size = sizeof(lux_ad_break);
+  EXPECT_EQ(lux_player_get_current_ad_break(handle_, &record, nullptr, &id_size,
+                                            nullptr),
+            LUX_STATUS_INVALID_ARGUMENT);
+  std::vector<lux_status> statuses;
+  std::thread other([&] {
+    statuses.push_back(lux_player_get_content_time(handle_, &seconds));
+    statuses.push_back(lux_player_get_current_ad_break_time(handle_, &seconds));
+    statuses.push_back(lux_player_ad_break_count(handle_, &count));
+    statuses.push_back(lux_player_set_stitched_ad_breaks(handle_, &one, 1, "ab",
+                                                         2, &accepted));
+    statuses.push_back(lux_player_get_current_ad_break(
+        handle_, &record, nullptr, &id_size, &available));
+  });
+  other.join();
+  EXPECT_EQ(statuses, std::vector<lux_status>(5, LUX_STATUS_WRONG_THREAD));
+  EXPECT_EQ(seconds, 5.0);
+  EXPECT_EQ(count, 9U);
+  EXPECT_EQ(accepted, 9);
+  EXPECT_EQ(available, 9);
+}
+
 TEST_F(CApiTextCueTest, DatesReportWallClockMappingInMilliseconds) {
   int64_t milliseconds = 123;
   uint8_t available = 7;

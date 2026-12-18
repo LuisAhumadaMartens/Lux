@@ -125,6 +125,70 @@ function createModule() {
       this.HEAPU8[available] = this.live === undefined ? 0 : 1;
       return 0;
     },
+    adBreaks: [],
+    currentAdBreakIndex: -1,
+    currentAdBreakSequence: [],
+    stitchedCalls: [],
+    acceptStitched: true,
+    _lux_player_get_content_time(handle, seconds) {
+      if (!this.handles.has(handle)) return 2;
+      const current = this.adBreaks[this.currentAdBreakIndex];
+      this.HEAPF64[seconds >>> 3] = current === undefined ? 12 : current.contentStart;
+      return 0;
+    },
+    _lux_player_get_current_ad_break_time(handle, seconds) {
+      if (!this.handles.has(handle)) return 2;
+      this.HEAPF64[seconds >>> 3] = this.adBreaks[this.currentAdBreakIndex] === undefined ? Number.NaN : 3.5;
+      return 0;
+    },
+    writeAdBreak(adBreak, record, id, sizePointer) {
+      if (this.HEAPU32[record >>> 2] !== 40) return 1;
+      const view = new DataView(this.HEAPU8.buffer, record, 40);
+      view.setUint32(4, this.byteLength(adBreak.id), true);
+      view.setFloat64(8, adBreak.start, true);
+      view.setFloat64(16, adBreak.end, true);
+      view.setFloat64(24, adBreak.contentStart, true);
+      view.setFloat64(32, adBreak.contentResume, true);
+      return this.writeStrings([adBreak.id], id, sizePointer);
+    },
+    _lux_player_ad_break_count(handle, count) {
+      if (!this.handles.has(handle)) return 2;
+      this.HEAPU32[count >>> 2] = this.adBreaks.length;
+      return 0;
+    },
+    _lux_player_ad_break_at(handle, index, record, id, sizePointer) {
+      const adBreak = this.adBreaks[index];
+      if (adBreak === undefined) return 1;
+      return this.writeAdBreak(adBreak, record, id, sizePointer);
+    },
+    _lux_player_get_current_ad_break(handle, record, id, sizePointer, available) {
+      if (!this.handles.has(handle)) return 2;
+      if (this.currentAdBreakSequence.length > 0) this.currentAdBreakIndex = this.currentAdBreakSequence.shift();
+      const adBreak = this.adBreaks[this.currentAdBreakIndex];
+      this.HEAPU8[available] = adBreak === undefined ? 0 : 1;
+      if (adBreak === undefined) {
+        this.HEAPU32[sizePointer >>> 2] = 0;
+        return 0;
+      }
+      return this.writeAdBreak(adBreak, record, id, sizePointer);
+    },
+    _lux_player_set_stitched_ad_breaks(handle, breaks, count, ids, idsSize, accepted) {
+      if (!this.handles.has(handle)) return 2;
+      if ((breaks === 0 && count !== 0) || (ids === 0 && idsSize !== 0)) return 1;
+      const call = [];
+      let offset = 0;
+      for (let index = 0; index < count; index += 1) {
+        const view = new DataView(this.HEAPU8.buffer, breaks + index * 24, 24);
+        if (view.getUint32(0, true) !== 24) return 1;
+        const size = view.getUint32(4, true);
+        call.push({ id: this.UTF8ToString(ids + offset, size), start: view.getFloat64(8, true), duration: view.getFloat64(16, true) });
+        offset += size;
+      }
+      if (offset !== idsSize) return 1;
+      this.stitchedCalls.push(call);
+      this.HEAPU8[accepted] = this.acceptStitched ? 1 : 0;
+      return 0;
+    },
     _lux_player_get_preload(handle, output) { this.HEAPU32[output >>> 2] = 2; return 0; },
     _lux_player_set_preload() { return 0; },
     _lux_player_get_default_playback_rate(handle, output) { this.HEAPF64[output >>> 3] = 1; return 0; },
@@ -806,6 +870,11 @@ test("binding calls release scratch allocations after allocation failures", () =
     ["isAtLiveEdge", (player) => player.isAtLiveEdge, 1],
     ["liveLatency", (player) => player.liveLatency, 2],
     ["targetLatency", (player) => player.targetLatency, 2],
+    ["contentTime", (player) => player.contentTime, 1],
+    ["currentAdBreakTime", (player) => player.currentAdBreakTime, 1],
+    ["adBreaks", (player) => player.adBreaks, 1],
+    ["currentAdBreak", (player) => player.currentAdBreak, 3],
+    ["setStitchedAdBreaks", (player) => player.setStitchedAdBreaks([{ id: "pre", start: 0, duration: 5 }]), 3],
     ["drainEvents", (player) => player.drainEvents(), 2]
   ];
   for (const [name, invoke, count] of cases) {
@@ -1386,6 +1455,71 @@ test("track enumeration failures surface the status and release scratch memory",
   module._malloc = malloc;
   assert.equal(player.getAudioTracks().length, 1);
   player.dispose();
+});
+
+test("ad breaks, the current break and content time are read as frozen records", () => {
+  const module = createModule();
+  const player = LuxPlayer.create(module);
+  assert.deepEqual(player.adBreaks, []);
+  assert.equal(player.currentAdBreak, null);
+  assert.ok(Number.isNaN(player.currentAdBreakTime));
+  assert.equal(player.contentTime, 12);
+  module.adBreaks = [
+    { id: "pre", start: 0, end: 15, contentStart: 0, contentResume: 0 },
+    { id: "mid-ñ", start: 75, end: 105, contentStart: 60, contentResume: 60 }
+  ];
+  module.currentAdBreakIndex = 1;
+  assert.deepEqual(player.getAdBreaks(), module.adBreaks);
+  assert.deepEqual(player.currentAdBreak, module.adBreaks[1]);
+  assert.equal(player.currentAdBreakTime, 3.5);
+  assert.equal(player.contentTime, 60);
+  assert.ok(Object.isFrozen(player.adBreaks));
+  assert.ok(Object.isFrozen(player.getCurrentAdBreak()));
+  assert.equal(module.allocations.size, 0);
+  player.dispose();
+  assert.throws(() => player.adBreaks, (error) => error.status === 2);
+  assert.throws(() => player.currentAdBreak, (error) => error.status === 2);
+});
+
+test("the current ad break is read again when playback moves into a break with a longer identifier", () => {
+  const module = createModule();
+  const player = LuxPlayer.create(module);
+  module.adBreaks = [
+    { id: "a", start: 0, end: 10, contentStart: 0, contentResume: 0 },
+    { id: "long-id", start: 10, end: 20, contentStart: 0, contentResume: 0 }
+  ];
+  module.currentAdBreakSequence = [0, 1, 1, 1];
+  assert.deepEqual(player.currentAdBreak, module.adBreaks[1]);
+  module.adBreaks = ["a", "bb", "ccc", "dddd", "eeeee"].map((id, index) => ({ id, start: index * 10, end: index * 10 + 10, contentStart: 0, contentResume: 0 }));
+  module.currentAdBreakSequence = [0, 1, 2, 3, 4];
+  assert.throws(() => player.currentAdBreak, (error) => error.status === 4);
+  module.currentAdBreakSequence = [0, -1];
+  assert.equal(player.currentAdBreak, null);
+  assert.equal(module.allocations.size, 0);
+  player.dispose();
+});
+
+test("stitched ad breaks are packed into records with one identifier buffer", () => {
+  const module = createModule();
+  const player = LuxPlayer.create(module);
+  const breaks = [
+    { id: "pre", start: 0, duration: 15 },
+    { id: "", start: 40, duration: 5 },
+    { id: "mid-ñ", start: 75, duration: 30 }
+  ];
+  assert.equal(player.setStitchedAdBreaks(breaks), true);
+  assert.equal(player.setStitchedAdBreaks([]), true);
+  module.acceptStitched = false;
+  assert.equal(player.setStitchedAdBreaks(breaks.slice(0, 1)), false);
+  assert.deepEqual(module.stitchedCalls, [breaks, [], breaks.slice(0, 1)]);
+  assert.throws(() => player.setStitchedAdBreaks("pre"), TypeError);
+  assert.throws(() => player.setStitchedAdBreaks([{ id: 1, start: 0, duration: 1 }]), TypeError);
+  assert.throws(() => player.setStitchedAdBreaks([{ id: "a", start: "0", duration: 1 }]), TypeError);
+  assert.throws(() => player.setStitchedAdBreaks(new Array(1)), TypeError);
+  assert.equal(module.stitchedCalls.length, 3);
+  assert.equal(module.allocations.size, 0);
+  player.dispose();
+  assert.throws(() => player.setStitchedAdBreaks([]), (error) => error.status === 2);
 });
 
 test("track list events carry the track identifier from the entry detail", async () => {

@@ -15,16 +15,21 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <random>
+#include <set>
+#include <source_location>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <variant>
 #include <vector>
 
+#include "absl/functional/any_invocable.h"
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "absl/strings/str_cat.h"
 #include "absl/time/time.h"
+#include "penumbra/interface/crypto_provider.h"
 #include "penumbra/interface/decoder_types.h"
 #include "penumbra/interface/evidence.h"
 #include "penumbra/interface/http_transport.h"
@@ -39,8 +44,12 @@
 #include "umbra/ads/ad_timeline.h"
 #include "umbra/base/error_catalogue.h"
 #include "umbra/base/error_detail.h"
+#include "umbra/base/task_runner.h"
 #include "umbra/base/tick_clock.h"
 #include "umbra/drm/clear_key.h"
+#include "umbra/drm/license_exchange.h"
+#include "umbra/drm/managed_clear_key.h"
+#include "umbra/fetch/backoff.h"
 #include "umbra/observability/evidence_format.h"
 #include "umbra/observability/evidence_log.h"
 #include "umbra/observability/metrics.h"
@@ -108,6 +117,60 @@ penumbra::MediaTime FromSeconds(double seconds) {
   return penumbra::MediaTime::FromMicroseconds(
       static_cast<int64_t>(std::llround(micros)));
 }
+
+penumbra::MediaTime FromProviderSeconds(double seconds) {
+  if (std::isnan(seconds)) {
+    return penumbra::MediaTime::Unknown();
+  }
+  if (std::isinf(seconds)) {
+    return seconds > 0.0 ? penumbra::MediaTime::Infinite()
+                         : penumbra::MediaTime::NegativeInfinite();
+  }
+  return FromSeconds(seconds);
+}
+
+class PublicTimeMapping final : public ads::ProviderTimeMapping {
+ public:
+  explicit PublicTimeMapping(std::shared_ptr<const AdTimeMapping> mapping)
+      : mapping_(std::move(mapping)) {}
+
+  [[nodiscard]] bool HasMapping() const override {
+    return mapping_ != nullptr && mapping_->HasMapping();
+  }
+
+  [[nodiscard]] penumbra::MediaTime ContentTimeForStreamTime(
+      penumbra::MediaTime stream_time) const override {
+    return FromProviderSeconds(
+        mapping_->ContentTimeForStreamTime(ToSeconds(stream_time)));
+  }
+
+  [[nodiscard]] penumbra::MediaTime StreamTimeForContentTime(
+      penumbra::MediaTime content_time) const override {
+    return FromProviderSeconds(
+        mapping_->StreamTimeForContentTime(ToSeconds(content_time)));
+  }
+
+  [[nodiscard]] std::optional<ads::TimelineBreak> PreviousBreakForStreamTime(
+      penumbra::MediaTime stream_time) const override {
+    const std::optional<AdBreakInfo> previous =
+        mapping_->PreviousBreakForStreamTime(ToSeconds(stream_time));
+    if (!previous.has_value() || !std::isfinite(previous->start) ||
+        !std::isfinite(previous->end) || previous->end < previous->start ||
+        !std::isfinite(previous->content_start) ||
+        !std::isfinite(previous->content_resume)) {
+      return std::nullopt;
+    }
+    return ads::TimelineBreak{
+        .id = previous->id,
+        .stream_start = FromSeconds(previous->start),
+        .stream_end = FromSeconds(previous->end),
+        .content_start = FromSeconds(previous->content_start),
+        .content_resume = FromSeconds(previous->content_resume)};
+  }
+
+ private:
+  std::shared_ptr<const AdTimeMapping> mapping_;
+};
 
 std::optional<std::chrono::system_clock::time_point> ToPublicDate(
     std::optional<absl::Time> date) {
@@ -573,6 +636,26 @@ class Settings::Impl {
 
 namespace {
 
+class ControlSequence final : public base::SequencedTaskRunner {
+ public:
+  explicit ControlSequence(std::shared_ptr<penumbra::ControlTaskRunner> control)
+      : control_(std::move(control)) {}
+
+  [[nodiscard]] bool RunsTasksInCurrentSequence() const override {
+    return control_->RunsTasksInCurrentSequence();
+  }
+
+ protected:
+  bool DoPostTask(Task task, absl::Duration delay,
+                  std::source_location posted_from) override {
+    static_cast<void>(posted_from);
+    return control_->PostTask(std::move(task), delay).ok();
+  }
+
+ private:
+  std::shared_ptr<penumbra::ControlTaskRunner> control_;
+};
+
 std::optional<TraceCategory> ToTraceCategory(std::string_view name) {
   const std::array<std::pair<std::string_view, TraceCategory>, 14> categories{{
       {"net", TraceCategory::kNet},
@@ -811,6 +894,10 @@ class Player::Impl {
 
   void Load() {
     stitched_breaks_.clear();
+    provider_mapping_.reset();
+    played_breaks_.clear();
+    snapback_.reset();
+    observed_break_.reset();
     caption_fonts_ = std::make_shared<internal::CaptionFontResources>();
     Log(TraceCategory::kPlayer, LogLevel::kInfo, "load requested");
     Trace(TraceCategory::kPlayer, "player.load");
@@ -833,9 +920,7 @@ class Player::Impl {
          .hdr_output = ToHdrOutputMode(settings.Get(settings::kVideoHdrMode)),
          .tone_mapping = ToToneMappingAlgorithm(
              settings.Get(settings::kVideoToneMappingAlgorithm))});
-    machine_.SetSampleDecryptor(drm::MakeLocalClearKeyDecryptor(
-        settings.Get(settings::kDrmClearkeyKeys),
-        port_ != nullptr ? port_->GetCryptoProvider() : nullptr));
+    ConfigureDecryption(settings);
     if (!src_set_) {
       ReportPlaybackPath(std::nullopt);
       machine_.Load(nullptr);
@@ -848,6 +933,63 @@ class Player::Impl {
         static_cast<std::size_t>(settings.Get(settings::kDashMpdMaxBytes));
     machine_.Load(
         [this, max_mpd_bytes] { return ResolveSource(max_mpd_bytes); });
+  }
+
+  void ConfigureDecryption(const settings::Snapshot& settings) {
+    const std::uint64_t generation = ++decryption_generation_;
+    std::shared_ptr<penumbra::CryptoProvider> crypto =
+        port_ != nullptr ? port_->GetCryptoProvider() : nullptr;
+    const std::vector<std::string> local_keys =
+        settings.Get(settings::kDrmClearkeyKeys);
+    drm::LicenseExchangeConfig config =
+        drm::ResolveLicenseExchangeConfig(settings, drm::kClearKeySystem);
+    machine_.SetSampleKeyGate({});
+    if (!local_keys.empty() || config.server_url.empty() ||
+        control_ == nullptr || port_ == nullptr) {
+      machine_.SetSampleDecryptor(
+          drm::MakeLocalClearKeyDecryptor(local_keys, std::move(crypto)));
+      return;
+    }
+    auto transport = port_->GetHttpTransport();
+    if (!transport.ok()) {
+      machine_.SetSampleDecryptor(nullptr);
+      return;
+    }
+    const std::weak_ptr<int> alive = alive_;
+    drm::ManagedClearKeyDecryptor managed = drm::MakeManagedClearKeyDecryptor(
+        std::move(crypto), *std::move(transport),
+        std::make_shared<ControlSequence>(control_), std::move(config),
+        std::make_shared<fetch::SeededJitter>(std::random_device{}()),
+        {.keys_changed =
+             [this, alive, generation] {
+               PostDecryptionTask(alive, generation, [this] {
+                 machine_.OnDecryptionKeysChanged();
+               });
+             },
+         .failed =
+             [this, alive, generation](base::ErrorDetail error) {
+               PostDecryptionTask(alive, generation,
+                                  [this, error = std::move(error)]() mutable {
+                                    machine_.FailDecryption(std::move(error));
+                                  });
+             }});
+    machine_.SetSampleDecryptor(std::move(managed.decrypt));
+    machine_.SetSampleKeyGate(std::move(managed.ready));
+  }
+
+  void PostDecryptionTask(std::weak_ptr<int> alive, std::uint64_t generation,
+                          absl::AnyInvocable<void() &&> task) {
+    if (alive.expired() || control_ == nullptr) {
+      return;
+    }
+    static_cast<void>(control_->PostTask(
+        [this, alive = std::move(alive), generation,
+         task = std::move(task)]() mutable {
+          if (!alive.expired() && generation == decryption_generation_) {
+            std::move(task)();
+          }
+        },
+        absl::ZeroDuration()));
   }
 
   bool LoadThroughUrlPlayer(const settings::Snapshot& snapshot) {
@@ -1038,6 +1180,118 @@ class Player::Impl {
     }
   }
 
+  bool UserSeek(double seconds, bool fast) {
+    if (!std::isfinite(seconds)) {
+      return false;
+    }
+    snapback_.reset();
+    observed_break_.reset();
+    std::vector<ads::TimelineBreak> crossed =
+        CrossedBreaks(machine_.CurrentTime(), FromSeconds(seconds));
+    if (crossed.empty()) {
+      return SeekTo(seconds, fast);
+    }
+    const penumbra::MediaTime resume =
+        std::max(FromSeconds(seconds), crossed.back().stream_end);
+    const double first = ToSeconds(crossed.front().stream_start);
+    snapback_ = Snapback{.breaks = std::move(crossed), .resume = resume};
+    Trace(TraceCategory::kPlayer, "player.ad_snapback");
+    return SeekTo(first);
+  }
+
+  std::vector<ads::TimelineBreak> CrossedBreaks(penumbra::MediaTime from,
+                                                penumbra::MediaTime to) {
+    std::vector<ads::TimelineBreak> crossed;
+    const ads::AdClock clock = StitchedClock();
+    if (clock.Model() != ads::AdModel::kStitched || !from.is_finite() ||
+        !to.is_finite() || to <= from ||
+        clock.BreakAtStreamTime(from).has_value()) {
+      return crossed;
+    }
+    const settings::AdsSeekPlaySkippedBreaks policy =
+        settings_.impl_->Store().Get(settings::kAdsSeekPlaySkippedBreaks);
+    const std::optional<ads::TimelineBreak> nearest =
+        clock.PreviousBreakForStreamTime(to);
+    std::optional<ads::TimelineBreak> candidate = nearest;
+    while (candidate.has_value() && candidate->stream_start > from) {
+      if (!Played(*candidate)) {
+        crossed.insert(crossed.begin(), *candidate);
+      }
+      const penumbra::MediaTime before =
+          candidate->stream_start - penumbra::TimeDelta::FromMicroseconds(1);
+      if (before < penumbra::MediaTime::Zero()) {
+        break;
+      }
+      std::optional<ads::TimelineBreak> earlier =
+          clock.PreviousBreakForStreamTime(before);
+      if (earlier.has_value() &&
+          earlier->stream_start >= candidate->stream_start) {
+        break;
+      }
+      candidate = std::move(earlier);
+    }
+    if (policy == settings::AdsSeekPlaySkippedBreaks::kAll) {
+      return crossed;
+    }
+    const bool keep_last =
+        policy == settings::AdsSeekPlaySkippedBreaks::kLast &&
+        !crossed.empty() && nearest.has_value() &&
+        nearest->stream_start == crossed.back().stream_start;
+    for (std::size_t index = 0; index + (keep_last ? 1 : 0) < crossed.size();
+         ++index) {
+      played_breaks_.insert(crossed[index].stream_start.InMicroseconds());
+    }
+    if (keep_last) {
+      crossed.erase(crossed.begin(), crossed.end() - 1);
+    } else {
+      crossed.clear();
+    }
+    return crossed;
+  }
+
+  bool Played(const ads::TimelineBreak& ad_break) const {
+    return played_breaks_.contains(ad_break.stream_start.InMicroseconds());
+  }
+
+  void AdvanceAdBreaks() {
+    if (machine_.IsSeeking()) {
+      return;
+    }
+    const penumbra::MediaTime now = machine_.CurrentTime();
+    if (!now.is_finite()) {
+      return;
+    }
+    const ads::AdClock clock = StitchedClock();
+    const std::optional<ads::BreakPosition> position =
+        clock.BreakAtStreamTime(now);
+    std::optional<ads::TimelineBreak> finished;
+    if (observed_break_.has_value() && now >= observed_break_->stream_end &&
+        (!position.has_value() ||
+         position->ad_break.stream_start != observed_break_->stream_start)) {
+      finished = observed_break_;
+      played_breaks_.insert(observed_break_->stream_start.InMicroseconds());
+    }
+    observed_break_.reset();
+    if (position.has_value()) {
+      observed_break_ = position->ad_break;
+    }
+    if (!finished.has_value() || !snapback_.has_value() ||
+        snapback_->breaks.empty() ||
+        snapback_->breaks.front().stream_start != finished->stream_start) {
+      return;
+    }
+    snapback_->breaks.erase(snapback_->breaks.begin());
+    observed_break_.reset();
+    if (!snapback_->breaks.empty()) {
+      static_cast<void>(
+          SeekTo(ToSeconds(snapback_->breaks.front().stream_start)));
+      return;
+    }
+    const double resume = ToSeconds(snapback_->resume);
+    snapback_.reset();
+    static_cast<void>(SeekTo(resume));
+  }
+
   bool SeekTo(double seconds, bool fast = false) {
     if (!std::isfinite(seconds)) {
       return false;
@@ -1102,10 +1356,24 @@ class Player::Impl {
 
   ads::AdClock StitchedClock() const {
     std::optional<ads::AdTimeline> timeline = StitchedTimeline();
-    if (!timeline.has_value()) {
-      return {};
+    ads::AdClock clock;
+    if (timeline.has_value()) {
+      clock = ads::AdClock(ads::AdModel::kStitched, *std::move(timeline));
+    } else if (provider_mapping_.has_value()) {
+      clock = ads::AdClock(ads::AdModel::kStitched, ads::AdTimeline());
     }
-    return {ads::AdModel::kStitched, *std::move(timeline)};
+    if (provider_mapping_.has_value()) {
+      clock.SetProviderMapping(&*provider_mapping_);
+    }
+    return clock;
+  }
+
+  void SetAdTimeMapping(std::shared_ptr<const AdTimeMapping> mapping) {
+    if (mapping == nullptr) {
+      provider_mapping_.reset();
+      return;
+    }
+    provider_mapping_.emplace(std::move(mapping));
   }
 
   static AdBreakInfo PublicBreak(const ads::TimelineBreak& ad_break) {
@@ -1347,6 +1615,7 @@ class Player::Impl {
   }
 
   void Dispatch() {
+    AdvanceAdBreaks();
     UpdateTracks();
     RefreshTrackLists();
     const std::weak_ptr<int> alive = alive_;
@@ -1768,6 +2037,7 @@ class Player::Impl {
   observability::StatisticsModel statistics_;
   Settings settings_;
   std::shared_ptr<penumbra::ControlTaskRunner> control_;
+  std::uint64_t decryption_generation_ = 0;
   std::unique_ptr<EvidenceStream> evidence_;
   TextTrackList tracks_;
   pipeline::PlaybackStateMachine machine_;
@@ -1780,6 +2050,14 @@ class Player::Impl {
   std::string src_;
   bool src_set_ = false;
   std::vector<ads::StreamBreak> stitched_breaks_;
+  std::optional<PublicTimeMapping> provider_mapping_;
+  struct Snapback {
+    std::vector<ads::TimelineBreak> breaks;
+    penumbra::MediaTime resume;
+  };
+  std::set<std::int64_t> played_breaks_;
+  std::optional<Snapback> snapback_;
+  std::optional<ads::TimelineBreak> observed_break_;
   std::shared_ptr<Registry> registry_ = std::make_shared<Registry>();
   std::shared_ptr<SettingsListeners> settings_listeners_ =
       std::make_shared<SettingsListeners>();
@@ -1902,9 +2180,11 @@ void Player::set_loop(bool loop) { impl_->Machine().SetLoop(loop); }
 
 double Player::current_time() const { return impl_->CurrentTime(); }
 
-bool Player::set_current_time(double seconds) { return impl_->SeekTo(seconds); }
+bool Player::set_current_time(double seconds) {
+  return impl_->UserSeek(seconds, false);
+}
 
-bool Player::FastSeek(double seconds) { return impl_->SeekTo(seconds, true); }
+bool Player::FastSeek(double seconds) { return impl_->UserSeek(seconds, true); }
 
 bool Player::seeking() const { return impl_->Machine().IsSeeking(); }
 
@@ -1932,6 +2212,10 @@ std::optional<AdBreakInfo> Player::current_ad_break() const {
 
 double Player::current_ad_break_time() const {
   return impl_->CurrentAdBreakTime();
+}
+
+void Player::SetAdTimeMapping(std::shared_ptr<const AdTimeMapping> mapping) {
+  impl_->SetAdTimeMapping(std::move(mapping));
 }
 
 bool Player::is_at_live_edge() const { return impl_->Machine().IsAtLiveEdge(); }

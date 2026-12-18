@@ -282,6 +282,7 @@ unknown.
 | `mp4_golden_test` | Generated clips (`test/umbra/demux/fixtures/generate.sh`, FFmpeg `lavfi`, bit-exact) compared with `ffprobe -show_packets`: `pts`, `dts`, duration, size and key flag of every packet of a progressive file with `moov` last, a fast-start file, a fragmented file with `sidx`, an AAC file with priming and a six-codec file. |
 | `mp4_protection_test`, `mp4_protection_golden_test` | `sinf`, `tenc`, `senc`, PIFF, `saiz`, `saio` and `seig` parsing on synthetic boxes, and the per-sample encryption of Shaka Packager clips (`cenc`, `cbcs` with a clear lead for video and audio, and key rotation) compared with `*.protection.json` golden files. |
 | `mp4_demuxer_fuzzer` | The whole demuxer under libFuzzer, with seeds from the clips. |
+| `mp4_protection_fuzzer` | Each protection box parser on its own under libFuzzer, with `pssh`, `sinf`, `seig`, `senc`, `saiz` and `saio` seeds cut from the Shaka Packager clips. |
 
 The golden files are the `ffprobe` output formatted by `fixtures/make_golden.py`, with two exceptions that are
 documented in the file: the last AC-3 and E-AC-3 packet durations, which `ffprobe` takes from its parser (1536)

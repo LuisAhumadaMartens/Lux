@@ -9,8 +9,10 @@ libFuzzer executable that CI runs with a fixed budget on every C++ pull request.
 |--------|-----------|
 | `byte_reader_fuzzer` | [`ByteReader` and `BitReader`](../../docs/architecture/byte-readers.md): every read, skip and Exp-Golomb decode, checked against a bit-by-bit reference model, including error codes and the unchanged cursor after a failure |
 | `clear_key_fuzzer` | The [ClearKey backend](../../docs/architecture/clear-key.md): `keyids` and `cenc` init data, JWK-set licences, and CENC `cenc` and `cbcs` sample layouts with arbitrary IVs, subsamples and patterns decrypted in place |
+| `license_response_fuzzer` | [Licence server](../../docs/architecture/drm-licence-exchange.md) responses and requests: the JSON path that unwraps a base64 licence, with arbitrary paths, nesting, escapes and byte order marks, checked against `ReadJsonString` and the base64 decode; the configured licence request headers and the `Retry-After` value read from them; and the request body template |
 | `codec_config_fuzzer` | Every [codec configuration parser](../../docs/architecture/codec-config.md): `avcC`, SPS, `hvcC`, VPS, `vpcC`, `av1C`, AV1 sequence headers, `AudioSpecificConfig`, `OpusHead`, `dOps`, `dac3`, `dec3`, FLAC, Annex B conversion, emulation-prevention removal and codec strings, checked for round trips and for the error codes |
 | `mp4_demuxer_fuzzer` | The [ISO-BMFF demuxer](../../docs/architecture/demuxers.md): progressive and fragmented MP4 files run through `Mp4Demuxer` to the end, followed by seek operations decoded from the fuzz input |
+| `mp4_protection_fuzzer` | The CENC and PIFF protection boxes on their own: `pssh`, `sinf`, `seig` sample groups, `senc` with its entries turned into `EncryptionInfo`, `saiz`, `saio`, auxiliary sample information, and the `pssh` and PlayReady Object readers used for manifests. Seeds are boxes from the Shaka Packager fixtures, plus hand-built PIFF `senc` and PlayReady Object examples |
 | `fmp4_fragment_fuzzer` | Fragmented MP4 boxes, samples and seek-map operations through the full read loop |
 | `ts_demuxer_fuzzer` | MPEG-TS streams run through the full demuxer read loop, followed by seek operations decoded from the fuzz input |
 | `ts_psi_fuzzer` | MPEG-TS packet framing, section assembly, PAT and PMT parsing, CRC handling and PES headers |
@@ -84,7 +86,9 @@ the target; give hand-written seeds descriptive names. Never commit real stream 
 licence data.
 
 Regenerate the demux seeds with `python3 test/fuzz/generate_demux_corpora.py`. The script builds small
-PAT, PMT and EBML examples directly and wraps generated MP4, MPEG-TS and WebM fixtures. Wrapped
+PAT, PMT and EBML examples directly and wraps generated MP4, MPEG-TS and WebM fixtures. It also cuts the
+protection boxes out of the encrypted Shaka Packager fixtures for `mp4_protection_fuzzer`, prefixed with the
+parser selector and the IV size choice. Wrapped
 demux inputs contain a selector, the `AL82` marker, a little-endian file-byte count, file bytes and
 seek-operation bytes. The fuzz input provider separates those byte ranges; each seek byte selects a
 time in the parsed seek map.
@@ -302,8 +306,8 @@ crash triage are [#267](https://github.com/LuisAhumadaMartens/lux/issues/267).
 [`tools/ci/fuzz_inventory.json`](../../tools/ci/fuzz_inventory.json) maps every parser module to the targets that
 exercise it. `python3 tools/ci/check_fuzz_inventory.py` runs in CI and fails when:
 
-- a source under `umbra/demux`, `umbra/manifest` or `umbra/codec`, or any source whose name says it parses, reads,
-  sniffs or decodes untrusted bytes, is in no module and has no exemption;
+- a source under `umbra/demux`, `umbra/manifest`, `umbra/codec` or `umbra/drm`, or any source whose name says it parses,
+  reads, sniffs or decodes untrusted bytes, is in no module and has no exemption;
 - a module names a target that `test/fuzz/CMakeLists.txt` does not register, or a pattern that matches no file;
 - a registered target belongs to no module or has no row in the table above;
 - an exemption has no reason, or a module has an empty `fuzz_build_gap`;

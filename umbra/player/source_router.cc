@@ -62,6 +62,7 @@
 #include "umbra/source/byte_stream_data_source.h"
 #include "umbra/source/cmcd.h"
 #include "umbra/source/data_source.h"
+#include "umbra/source/protocol_options.h"
 #include "umbra/source/read_request.h"
 #include "umbra/source/scheme_registry.h"
 #include "umbra/source/source_resolver.h"
@@ -194,6 +195,10 @@ class RoutedSource final : public pipeline::SampleSource {
   [[nodiscard]] std::string SelectedVideoTrackId() const override {
     return impl_->SelectedVideoTrackId();
   }
+  [[nodiscard]] std::optional<penumbra::TransportStatistics>
+  GetTransportStatistics() const override {
+    return impl_->GetTransportStatistics();
+  }
   [[nodiscard]] std::optional<absl::Time> DateAt(
       penumbra::MediaTime position) const override {
     return impl_->DateAt(position);
@@ -272,9 +277,16 @@ class RoutedSource final : public pipeline::SampleSource {
 
     void StartElementaryOpen() {
       penumbra::ElementaryStreamRequest request{.url = resolved_.url.ToString(),
-                                                .credential = std::nullopt};
+                                                .credential = std::nullopt,
+                                                .options = {}};
       if (resolved_.credential.has_value()) {
         request.credential = resolved_.credential->credential;
+      }
+      if (resolved_.url.scheme.has_value()) {
+        request.options = source::ProtocolRequestOptions(
+            *resolved_.url.scheme, settings::GetRegistry(),
+            load_settings_.has_value() ? &*load_settings_ : nullptr,
+            resolved_.options);
       }
       auto created = pipeline::ElementaryStreamSource::Create(
           resolved_.elementary_stream, std::move(request), runner_, redactor_);
@@ -303,18 +315,38 @@ class RoutedSource final : public pipeline::SampleSource {
       if (resolved_.credential.has_value()) {
         request.credential = resolved_.credential->credential;
       }
+      if (resolved_.url.scheme.has_value()) {
+        request.options = source::ProtocolRequestOptions(
+            *resolved_.url.scheme, settings::GetRegistry(),
+            load_settings_.has_value() ? &*load_settings_ : nullptr,
+            resolved_.options);
+      }
       if (const absl::Status status = AddManifestCmcd(request); !status.ok()) {
         Fail(status);
         return;
       }
       const std::weak_ptr<Impl> weak = shared_from_this();
       open_request_ = source::ByteStreamDataSource::Open(
-          resolved_.byte_stream, std::move(request), runner_, redactor_, {},
+          resolved_.byte_stream, std::move(request), runner_, redactor_,
+          ByteStreamOptions(),
           [weak](absl::StatusOr<std::shared_ptr<source::DataSource>> result) {
             if (const auto self = weak.lock()) {
               self->OnDataSource(std::move(result));
             }
           });
+    }
+
+    source::ByteStreamDataSourceOptions ByteStreamOptions() const {
+      source::ByteStreamDataSourceOptions options;
+      if (!load_settings_.has_value() || !resolved_.url.scheme.has_value() ||
+          !source::ReconnectsLiveStream(*resolved_.url.scheme)) {
+        return options;
+      }
+      options.reconnect.max_attempts = static_cast<int>(
+          load_settings_->Get(settings::kNetworkProtocolReconnectMaxAttempts));
+      options.reconnect.initial_backoff =
+          load_settings_->Get(settings::kNetworkProtocolReconnectBackoffMs);
+      return options;
     }
 
     bool ScheduleOpenRetry(const absl::Status& status) {
@@ -1471,6 +1503,12 @@ class RoutedSource final : public pipeline::SampleSource {
     std::string SelectedVideoTrackId() const {
       return active_ == nullptr ? std::string{}
                                 : active_->SelectedVideoTrackId();
+    }
+
+    std::optional<penumbra::TransportStatistics> GetTransportStatistics()
+        const {
+      return data_source_ == nullptr ? std::nullopt
+                                     : data_source_->GetTransportStatistics();
     }
 
     std::optional<absl::Time> DateAt(penumbra::MediaTime position) const {

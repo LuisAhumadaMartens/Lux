@@ -153,8 +153,18 @@ The player has these for stitched streams today. The app, or the DAI provider,
 passes the breaks in stream time with `SetStitchedAdBreaks()`, and loading a new
 source clears them. `currentTime` stays stream time, as the table above gives
 for stitched streams. When the duration is infinite the player builds the table
-with `FromLiveStreamBreaks`. Client-side and server-guided breaks, the provider
-mapping and the bindings are still open on #248.
+with `FromLiveStreamBreaks`. The C ABI, JavaScript and Swift bindings expose
+them.
+
+A provider that owns the mapping implements the public
+`umbra::player::AdTimeMapping`, in seconds, and the app passes it to
+`Player::SetAdTimeMapping()`. The player wraps it as the clock's
+`ProviderTimeMapping`, so its content time and previous break win over the
+table while it has a mapping. The table still gives `ad_breaks()` for the seek
+bar. A break from the provider with a non-finite time, or one that ends before
+it starts, is ignored. Loading a new source clears the mapping, as it clears
+the table. The provider mapping has no binding yet. Client-side and
+server-guided breaks are still open on #248.
 
 The mapping lives in the `umbra::ad_timeline` library. It is built whatever
 `LUX_BUILD_ADS` says, because the player always needs it, while the rest of
@@ -178,10 +188,34 @@ time, and items that arrive after their time, go out on the next frame.
 - At most 256 items wait. Past that, the item with the latest time is dropped
   and counted.
 
+## Seeking over stitched breaks
+
+The player applies `ads.seek.play_skipped_breaks` to the stitched clock, so a
+stream without the `AdManager` still gets the shared seek policy of ADR-0043.
+`set_current_time()` and `FastSeek()` look for the breaks between the playhead
+and the target with `PreviousBreakForStreamTime`, so a provider mapping decides
+them as well as the table. A seek from inside a break, a backward seek and a
+seek to the same time are not held.
+
+- `last` (the default) seeks to the start of the last crossed break, `all` to
+  the first, and `none` straight to the target.
+- When `DispatchEvents()` sees that the playing break has ended, the player
+  seeks to the next selected break, or to the target, or to the end of the last
+  break when the target lies inside it.
+- A break is watched once playback runs past its end. Watched breaks are not
+  played again, and the crossed breaks that the policy skips count as watched,
+  as the `AdManager` does.
+- Another seek cancels the pending move. Loading a new source forgets the
+  watched breaks.
+
+`X-RESTRICT`, the skip control and the typed restriction event are not applied
+to stitched breaks yet; they belong to #249.
+
 ## Not yet built
 
-The player does not yet drive the ads module, so `AdClock` and
-`TimedMetadataRouter` are not wired to `umbra::player::Player`, the C ABI or the
-web element, and the extensions above are not exposed yet. The member table
-entries, the element-level conformance cases that also assert the events and the
-cross-platform API conformance belong to #374 and #248.
+The player uses `AdClock` for stitched breaks and provider mappings, but it does
+not yet drive the rest of the ads module. `TimedMetadataRouter` is not wired to
+`umbra::player::Player`, client-side and server-guided breaks do not reach the
+player's clock, and the provider mapping has no C ABI, JavaScript or Swift
+binding. The element-level conformance cases that also assert the events belong
+to #374, and the rest to #248.

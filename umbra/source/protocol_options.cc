@@ -14,10 +14,13 @@
 #include "absl/status/statusor.h"
 #include "absl/strings/str_cat.h"
 #include "absl/strings/str_split.h"
+#include "penumbra/interface/stream_provider.h"
 #include "umbra/base/error_catalogue.h"
 #include "umbra/base/url_redactor.h"
 #include "umbra/settings/setting_parser.h"
 #include "umbra/settings/setting_types.h"
+#include "umbra/settings/setting_value.h"
+#include "umbra/settings/store.h"
 #include "umbra/source/credentials.h"
 #include "umbra/source/source_error.h"
 #include "umbra/source/url.h"
@@ -40,6 +43,8 @@ constexpr std::array<ParameterMapping, 6> kSrtParameters = {{
 }};
 
 constexpr std::string_view kPassphraseParameter = "passphrase";
+constexpr std::string_view kJitterBufferKey =
+    "network.protocol.jitter_buffer_ms";
 constexpr std::size_t kMinPassphraseBytes = 10;
 constexpr std::size_t kMaxPassphraseBytes = 79;
 
@@ -51,14 +56,37 @@ absl::Status Invalid(std::string_view message,
                          std::move(context), redactor);
 }
 
-const settings::SettingInfo* FindSetting(const settings::Registry& registry,
-                                         std::string_view key) {
+const settings::SettingInfo* FindProtocolSetting(
+    const settings::Registry& registry, std::string_view key) {
   for (const settings::SettingInfo& info : registry.settings) {
     if (info.name == key) {
       return &info;
     }
   }
   return nullptr;
+}
+
+std::vector<std::string_view> ProtocolSettingPrefixes(std::string_view scheme) {
+  if (scheme == "srt") {
+    return {"network.srt."};
+  }
+  if (scheme == "udp" || scheme == "rtp") {
+    return {"network.udp.", kJitterBufferKey};
+  }
+  if (scheme == "rtmp" || scheme == "rtmps") {
+    return {"network.rtmp."};
+  }
+  if (scheme == "rtsp" || scheme == "rtsps") {
+    return {"network.rtsp.", kJitterBufferKey};
+  }
+  return {};
+}
+
+bool MatchesPrefix(std::string_view name,
+                   const std::vector<std::string_view>& prefixes) {
+  return std::ranges::any_of(prefixes, [name](std::string_view prefix) {
+    return prefix.ends_with('.') ? name.starts_with(prefix) : name == prefix;
+  });
 }
 
 const ParameterMapping* FindSrtParameter(std::string_view name) {
@@ -75,7 +103,8 @@ absl::Status AddOption(ProtocolUrlOptions& result,
                        const ParameterMapping& mapping, std::string_view name,
                        std::string_view text,
                        const base::UrlRedactor& redactor) {
-  const settings::SettingInfo* info = FindSetting(registry, mapping.key);
+  const settings::SettingInfo* info =
+      FindProtocolSetting(registry, mapping.key);
   if (info == nullptr) {
     return absl::InternalError(
         absl::StrCat("settings schema lacks ", mapping.key));
@@ -178,6 +207,35 @@ std::vector<SourceOption> CombineSourceOptions(
     }
   }
   return combined;
+}
+
+std::vector<penumbra::ProtocolOption> ProtocolRequestOptions(
+    std::string_view scheme, const settings::Registry& registry,
+    const settings::Snapshot* settings,
+    const std::vector<SourceOption>& source_options) {
+  const std::vector<std::string_view> prefixes =
+      ProtocolSettingPrefixes(scheme);
+  std::vector<penumbra::ProtocolOption> options;
+  if (prefixes.empty()) {
+    return options;
+  }
+  for (std::size_t index = 0; index < registry.settings.size(); ++index) {
+    const std::string_view name = registry.settings[index].name;
+    if (!MatchesPrefix(name, prefixes)) {
+      continue;
+    }
+    const auto source =
+        std::ranges::find(source_options, name, &SourceOption::key);
+    if (source != source_options.end()) {
+      options.push_back({.key = std::string(name),
+                         .value = settings::FormatValue(source->value)});
+    } else if (settings != nullptr && settings->IsOverridden(index)) {
+      options.push_back(
+          {.key = std::string(name),
+           .value = settings::FormatValue(settings->GetValue(index))});
+    }
+  }
+  return options;
 }
 
 }

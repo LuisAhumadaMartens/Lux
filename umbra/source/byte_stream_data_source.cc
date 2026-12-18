@@ -8,11 +8,14 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
+#include "absl/strings/match.h"
+#include "absl/time/time.h"
 #include "penumbra/interface/http_transport.h"
 #include "penumbra/interface/shared_bytes.h"
 #include "penumbra/interface/stream_provider.h"
@@ -28,6 +31,18 @@
 
 namespace umbra::source {
 namespace {
+
+bool IsReconnectable(const absl::Status& error) {
+  switch (error.code()) {
+    case absl::StatusCode::kUnavailable:
+    case absl::StatusCode::kDeadlineExceeded:
+    case absl::StatusCode::kDataLoss:
+    case absl::StatusCode::kAborted:
+      return true;
+    default:
+      return false;
+  }
+}
 
 class StreamReceiver final : public penumbra::ByteStreamCallbacks {
  public:
@@ -158,6 +173,14 @@ ByteStreamDataSource::~ByteStreamDataSource() { Close(); }
 
 const DataSourceInfo& ByteStreamDataSource::Info() const { return info_; }
 
+std::optional<penumbra::TransportStatistics>
+ByteStreamDataSource::GetTransportStatistics() const {
+  if (stream_ == nullptr) {
+    return std::nullopt;
+  }
+  return stream_->GetTransportStatistics();
+}
+
 size_t ByteStreamDataSource::QueuedBytes() const { return queued_; }
 
 bool ByteStreamDataSource::Paused() const { return paused_; }
@@ -196,6 +219,48 @@ void ByteStreamDataSource::StartStream(uint64_t offset) {
     return;
   }
   stream_ = *std::move(stream);
+}
+
+bool ByteStreamDataSource::ScheduleReconnect(const absl::Status& error) {
+  if (info_.seekable ||
+      reconnect_attempts_ >= options_.reconnect.max_attempts ||
+      !IsReconnectable(error)) {
+    return false;
+  }
+  const absl::Duration delay =
+      LiveReconnectDelay(options_.reconnect, reconnect_attempts_);
+  ++reconnect_attempts_;
+  StopStream();
+  const std::weak_ptr<ByteStreamDataSource> weak = weak_from_this();
+  return runner_->PostDelayedTask(
+      [weak]() {
+        if (const auto self = weak.lock()) {
+          self->Reconnect();
+        }
+      },
+      delay);
+}
+
+void ByteStreamDataSource::Reconnect() {
+  assert(sequence_.CalledOnValidSequence());
+  if (closed_ || dead_) {
+    return;
+  }
+  ++reconnects_;
+  receiver_ = SequencedReceiver<ByteStreamDataSource>::Create(runner_, this);
+  penumbra::ByteStreamRequest request = request_;
+  request.offset = 0;
+  absl::StatusOr<std::unique_ptr<penumbra::ByteStream>> stream =
+      provider_->Open(std::move(request),
+                      std::make_shared<StreamReceiver>(receiver_));
+  if (!stream.ok()) {
+    receiver_->Cancel();
+    receiver_.reset();
+    HandleError(stream.status());
+    return;
+  }
+  stream_ = *std::move(stream);
+  UpdateFlow();
 }
 
 void ByteStreamDataSource::HandleOpen(penumbra::ByteStreamInfo info) {
@@ -303,6 +368,7 @@ void ByteStreamDataSource::HandleData(penumbra::SharedBytes data) {
   if (closed_ || data.empty()) {
     return;
   }
+  reconnect_attempts_ = 0;
   Append(std::move(data));
   ServePending();
   UpdateFlow();
@@ -328,6 +394,9 @@ void ByteStreamDataSource::HandleError(const absl::Status& error) {
   absl::Status mapped = MapError(error);
   if (open_pending_) {
     FailOpen(std::move(mapped));
+    return;
+  }
+  if (ScheduleReconnect(error)) {
     return;
   }
   stream_error_ = std::move(mapped);
@@ -444,6 +513,21 @@ std::shared_ptr<ReadRequest> ByteStreamDataSource::Read(
   ServePending();
   UpdateFlow();
   return request;
+}
+
+bool ReconnectsLiveStream(std::string_view scheme) {
+  return absl::EqualsIgnoreCase(scheme, "srt") ||
+         absl::EqualsIgnoreCase(scheme, "udp") ||
+         absl::EqualsIgnoreCase(scheme, "rtp");
+}
+
+absl::Duration LiveReconnectDelay(const LiveReconnectPolicy& policy,
+                                  int attempt) {
+  absl::Duration delay = policy.initial_backoff;
+  for (int i = 0; i < attempt && delay < policy.max_backoff; ++i) {
+    delay *= 2;
+  }
+  return std::min(delay, policy.max_backoff);
 }
 
 void ByteStreamDataSource::Close() {

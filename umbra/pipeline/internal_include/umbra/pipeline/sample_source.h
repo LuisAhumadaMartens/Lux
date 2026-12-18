@@ -15,6 +15,7 @@
 #include "penumbra/interface/encoded_sample.h"
 #include "penumbra/interface/media_time.h"
 #include "penumbra/interface/port_types.h"
+#include "penumbra/interface/stream_provider.h"
 #include "umbra/base/error_detail.h"
 #include "umbra/pipeline/live_timeline.h"
 #include "umbra/pipeline/producer_clock.h"
@@ -198,6 +199,10 @@ class SampleSource {
   }
   [[nodiscard]] virtual std::string SelectedAudioTrackId() const { return {}; }
   [[nodiscard]] virtual std::string SelectedVideoTrackId() const { return {}; }
+  [[nodiscard]] virtual std::optional<penumbra::TransportStatistics>
+  GetTransportStatistics() const {
+    return std::nullopt;
+  }
   [[nodiscard]] virtual std::optional<absl::Time> DateAt(
       penumbra::MediaTime position) const {
     static_cast<void>(position);

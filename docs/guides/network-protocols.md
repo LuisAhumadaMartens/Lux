@@ -12,7 +12,7 @@ is not ready yet. HLS and DASH are covered in [HLS, DASH and live](live-streamin
 | `http`, `https` | Files, HLS and DASH | Yes | Yes |
 | `file` | A local file | Yes | No |
 | `rtmp`, `rtmps` | FLV, play only | Yes | No |
-| `rtsp` | H.264, HEVC and AAC over RTP | Yes, interleaved over TCP | No |
+| `rtsp` | H.264, HEVC and AAC over RTP | Yes, over UDP or interleaved over TCP | No |
 | `srt` | MPEG-TS | Yes, in a build that links libsrt | No |
 | `udp`, `rtp` | MPEG-TS, unicast or multicast | Yes | No |
 
@@ -76,7 +76,7 @@ desktop port.
 | Setting | Default | Meaning |
 |---|---|---|
 | `network.rtmp.connect_timeout_ms` | 10000 | One budget for lookup, connect, TLS, handshake and `play` |
-| `network.rtsp.transport` | `auto` | `auto`, `udp` or `tcp`. The desktop provider plays over TCP only for now |
+| `network.rtsp.transport` | `auto` | `auto` tries UDP and falls back to TCP, `udp` fails instead of falling back, `tcp` interleaves RTP on the RTSP connection |
 | `network.rtsp.udp_fallback_timeout_ms` | 3000 | How long to wait for UDP media before falling back to TCP |
 | `network.srt.mode` | `caller` | `caller`, `listener` or `rendezvous` |
 | `network.srt.latency_ms` | 120 | Receive latency, in milliseconds and never microseconds |
@@ -89,7 +89,9 @@ desktop port.
 | `network.protocol.jitter_buffer_ms` | 200 | How long to wait for a missing RTP packet before declaring it lost |
 | `network.protocol.clock_recovery` | `auto` | Choose RTCP sender reports, then MPEG-TS programme clock references, or force one |
 
-`network.protocol.reconnect.max_attempts` and `network.protocol.reconnect.backoff_ms` also exist for live providers.
+`network.protocol.reconnect.max_attempts` (5) and `network.protocol.reconnect.backoff_ms` (1000) set how often an `srt://`,
+`udp://` or `rtp://` source reconnects after its stream fails, and how long it waits before the first attempt. The wait
+doubles after every attempt, up to 60 seconds, and data from the new stream resets the count.
 The defaults of the jitter buffer and the UDP receive buffer are provisional until the live-source measurements settle
 them.
 
@@ -122,15 +124,18 @@ server and is never read.
   [error catalogue](../reference/error-catalogue.md): `SourceNotFound` for a missing stream, `SourceAccessDenied` for a
   refused credential, `NetworkTimeout` for a deadline and `SourceReadFailed` for the rest. The
   [troubleshooting guide](troubleshooting.md) shows how to read them.
-- **Back-pressure.** `Pause` stops reading. RTMP and RTSP rely on TCP to slow the server, UDP and SRT drop what arrives
-  while paused, and memory stays bounded in every case.
+- **Back-pressure.** `Pause` stops reading. RTMP and RTSP over TCP rely on TCP to slow the server, UDP, SRT and RTSP over
+  UDP drop what arrives while paused, and memory stays bounded in every case.
+- **Link health.** For SRT, `Statistics(true)` reports the round-trip time, the negotiated latency and the packets
+  received, lost, retransmitted and dropped since the stream connected, as the `transport_*` unstable debug values.
+  Other schemes report none yet.
 
 ## Not ready yet
 
 - The settings store does not feed the provider options on the desktop port, as above.
-- RTSP over UDP and the fallback from UDP to TCP, RTSP 2.0 and multicast `SETUP` answers.
-- Acceptance runs of SRT against `srt-live-transmit` and mediamtx under packet loss, and the SRT figures in the
-  statistics overlay.
+- RTSP 2.0 and multicast `SETUP` answers, and an acceptance run of RTSP against mediamtx.
+- Acceptance runs of SRT against `srt-live-transmit` and mediamtx under packet loss, and the SRT figures in the C ABI
+  and the statistics overlay. The C++ player already reports them through `Statistics(true)`.
 - The Android and Apple providers, and the Windows desktop port.
 
 Issues [#230](https://github.com/LuisAhumadaMartens/lux/issues/230) (SRT),

@@ -76,7 +76,9 @@ error 302, a failed fetch with 301 and an empty response with 303.
 
 A forward seek can cross one or more breaks. `ads.seek.play_skipped_breaks` decides what happens: `last` plays the last
 break crossed and is the default, `all` plays every break and `none` skips them all. The seek then continues to its
-target. Breaks that the policy skips are marked as played so playback does not return to them. HLS Interstitials add two
+target. Breaks that the policy skips are marked as played so playback does not return to them. The player applies the
+same policy to stitched breaks set with `SetStitchedAdBreaks()` or a provider mapping; see
+[Ad timeline](../architecture/ad-timeline.md#seeking-over-stitched-breaks). HLS Interstitials add two
 rules that override the policy:
 
 - A break marked `restrict_jump` must play before a seek can pass it, even under `none`.

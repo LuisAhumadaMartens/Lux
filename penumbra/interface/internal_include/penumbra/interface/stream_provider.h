@@ -24,6 +24,14 @@ struct Credential {
   std::string password;
 };
 
+struct ProtocolOption {
+  std::string key;
+  std::string value;
+
+  friend bool operator==(const ProtocolOption&,
+                         const ProtocolOption&) = default;
+};
+
 struct ByteStreamInfo {
   bool seekable = false;
   std::optional<uint64_t> size = std::nullopt;
@@ -39,6 +47,7 @@ struct ByteStreamRequest {
   RequestClass request_class = RequestClass::kMedia;
   std::vector<HttpHeader> headers;
   absl::Duration connect_timeout = absl::ZeroDuration();
+  std::vector<ProtocolOption> options;
 };
 
 struct ByteStreamChunk {
@@ -63,7 +72,22 @@ class StreamControl {
   virtual absl::Status Resume() = 0;
 };
 
-class ByteStream : public StreamControl {};
+struct TransportStatistics {
+  int64_t packets_received = 0;
+  int64_t packets_lost = 0;
+  int64_t packets_dropped = 0;
+  int64_t packets_retransmitted = 0;
+  double round_trip_ms = 0;
+  int64_t latency_ms = 0;
+};
+
+class ByteStream : public StreamControl {
+ public:
+  [[nodiscard]] virtual std::optional<TransportStatistics>
+  GetTransportStatistics() const {
+    return std::nullopt;
+  }
+};
 
 class ByteStreamProvider {
  public:
@@ -86,6 +110,7 @@ class ByteStreamProvider {
 struct ElementaryStreamRequest {
   std::string url;
   std::optional<Credential> credential = std::nullopt;
+  std::vector<ProtocolOption> options;
 };
 
 class ElementaryStreamCallbacks {

@@ -24,11 +24,16 @@ inline constexpr int64_t kMaxRtspConnectTimeoutMs = 600000;
 inline constexpr int64_t kDefaultRtspConnectTimeoutMs = 10000;
 inline constexpr int64_t kMaxRtspJitterBufferMs = 5000;
 inline constexpr int64_t kDefaultRtspJitterBufferMs = 200;
+inline constexpr int64_t kMinRtspUdpFallbackTimeoutMs = 500;
+inline constexpr int64_t kMaxRtspUdpFallbackTimeoutMs = 30000;
+inline constexpr int64_t kDefaultRtspUdpFallbackTimeoutMs = 3000;
 inline constexpr uint16_t kDefaultRtspPort = 554;
 
 struct RtspProviderOptions {
   int64_t connect_timeout_ms = kDefaultRtspConnectTimeoutMs;
   int64_t jitter_buffer_ms = kDefaultRtspJitterBufferMs;
+  protocol::RtspTransportMode transport = protocol::RtspTransportMode::kAuto;
+  int64_t udp_fallback_timeout_ms = kDefaultRtspUdpFallbackTimeoutMs;
   std::shared_ptr<CryptoProvider> crypto;
 };
 
@@ -40,6 +45,9 @@ struct RtspUrl {
 };
 
 [[nodiscard]] absl::StatusOr<RtspUrl> ParseRtspUrl(std::string_view url);
+
+[[nodiscard]] absl::StatusOr<RtspProviderOptions> ApplyRtspOptions(
+    RtspProviderOptions defaults, const std::vector<ProtocolOption>& options);
 
 [[nodiscard]] absl::StatusOr<StreamInfo> RtspTrackStreamInfo(
     const protocol::RtspTrack& track);
@@ -53,6 +61,7 @@ struct RtspUrl {
 
 struct RtspStreamStatistics {
   bool playing = false;
+  bool udp = false;
   uint64_t samples_delivered = 0;
   uint64_t bytes_delivered = 0;
   uint64_t rtp_packets = 0;

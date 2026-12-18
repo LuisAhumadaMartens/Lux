@@ -31,6 +31,7 @@
 #include "penumbra/interface/port_types.h"
 #include "penumbra/interface/rational.h"
 #include "penumbra/interface/stream_info.h"
+#include "penumbra/interface/stream_provider.h"
 #include "penumbra/interface/task_runner.h"
 #include "penumbra/interface/url_player.h"
 #include "penumbra/interface/url_player_types.h"
@@ -720,6 +721,7 @@ void PlaybackStateMachine::OnTimer(TimerKind kind, uint64_t epoch) {
         FillTracks();
         EvaluateLive();
         UpdateLiveCatchUp();
+        ReportTransportStatistics();
       }
       break;
     case TimerKind::kProgress:
@@ -838,6 +840,33 @@ void PlaybackStateMachine::SetDisplaySettings(
 void PlaybackStateMachine::SetSampleDecryptor(SampleDecryptor decryptor) {
   assert(sequence_.CalledOnValidSequence());
   decryptor_ = std::move(decryptor);
+}
+
+void PlaybackStateMachine::SetSampleKeyGate(SampleStore::SampleGate gate) {
+  assert(sequence_.CalledOnValidSequence());
+  key_gate_ = std::move(gate);
+}
+
+void PlaybackStateMachine::OnDecryptionKeysChanged() {
+  assert(sequence_.CalledOnValidSequence());
+  if (shut_down_ || resolving_seek_ || player_ == nullptr) {
+    return;
+  }
+  for (TrackState& track : tracks_) {
+    if (!ServeGrant(track)) {
+      return;
+    }
+  }
+  FillTracks();
+  Reevaluate();
+}
+
+void PlaybackStateMachine::FailDecryption(base::ErrorDetail detail) {
+  assert(sequence_.CalledOnValidSequence());
+  if (shut_down_) {
+    return;
+  }
+  FailFatal(std::move(detail));
 }
 
 void PlaybackStateMachine::BeginLoad() {
@@ -1094,6 +1123,7 @@ void PlaybackStateMachine::AbortAndReset() {
   ReportOutputConditions();
   ReportRenditionCap(std::nullopt);
   ReportLiveBounds(std::nullopt);
+  ReportTransportStatistics(std::nullopt);
   error_.reset();
   ready_ = ReadyState::kHaveNothing;
   opened_ = false;
@@ -2836,6 +2866,22 @@ std::int64_t PlaybackStateMachine::LiveLatencyMs(
          absl::ToInt64Milliseconds(since_edge);
 }
 
+void PlaybackStateMachine::ReportTransportStatistics() {
+  if (source_ != nullptr) {
+    ReportTransportStatistics(source_->GetTransportStatistics());
+  }
+}
+
+void PlaybackStateMachine::ReportTransportStatistics(
+    const std::optional<penumbra::TransportStatistics>& statistics) {
+  if (!config_.on_metric || (!statistics.has_value() && !reported_transport_)) {
+    return;
+  }
+  reported_transport_ = statistics.has_value();
+  config_.on_metric(
+      observability::TransportStatisticsSample{.statistics = statistics});
+}
+
 void PlaybackStateMachine::ReportLiveBounds(
     const std::optional<LiveTimeline>& timeline) {
   observability::LiveLatencyBounds bounds{
@@ -3156,9 +3202,12 @@ bool PlaybackStateMachine::ServeGrant(TrackState& track) {
   }
   if (store_.HasUnread(track.track_id)) {
     std::vector<SampleRenditionChange> changes;
-    std::vector<penumbra::EncodedSample> samples =
-        store_.Read(track.track_id, track.grant,
-                    config_.evidence != nullptr ? &changes : nullptr);
+    std::vector<penumbra::EncodedSample> samples = store_.Read(
+        track.track_id, track.grant,
+        config_.evidence != nullptr ? &changes : nullptr, key_gate_);
+    if (samples.empty()) {
+      return true;
+    }
     if (!DecryptSamples(track.track_id, samples)) {
       return false;
     }

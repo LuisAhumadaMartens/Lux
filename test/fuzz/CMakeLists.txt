@@ -19,6 +19,12 @@ lux_add_fuzz_target(
   LIBRARIES umbra::drm_license)
 
 lux_add_fuzz_target(
+  NAME license_response_fuzzer
+  SOURCES license_response_fuzzer/license_response_fuzzer.cc
+  CORPUS license_response_fuzzer/corpus
+  LIBRARIES umbra::drm_license umbra::fetch)
+
+lux_add_fuzz_target(
   NAME codec_config_fuzzer
   SOURCES codec_config_fuzzer/codec_config_fuzzer.cc
   CORPUS codec_config_fuzzer/corpus
@@ -284,6 +290,18 @@ lux_add_fuzz_target(
   SOURCES hls_aes128_decrypt_fuzzer/hls_aes128_decrypt_fuzzer.cc
   CORPUS hls_aes128_decrypt_fuzzer/corpus
   LIBRARIES umbra::manifest)
+
+lux_add_fuzz_target(
+  NAME mp4_protection_fuzzer
+  SOURCES mp4_protection_fuzzer/mp4_protection_fuzzer.cc
+  CORPUS mp4_protection_fuzzer/corpus
+  LIBRARIES umbra::demux umbra::manifest)
+target_include_directories(mp4_protection_fuzzer_replay PRIVATE
+  "${PROJECT_SOURCE_DIR}/umbra/manifest/internal_include")
+if(LUX_FUZZING)
+  target_include_directories(mp4_protection_fuzzer PRIVATE
+    "${PROJECT_SOURCE_DIR}/umbra/manifest/internal_include")
+endif()
 
 lux_add_fuzz_target(
   NAME hls_sample_aes_fuzzer

@@ -3,7 +3,8 @@
     "roots": [
       "umbra/demux",
       "umbra/manifest",
-      "umbra/codec"
+      "umbra/codec",
+      "umbra/drm"
     ],
     "name_pattern": "parser|demuxer|reader|sniff|detector|ebml|extractor|webvtt|cea_decoder|_decode|decoder_config|content_range|vast|vmap|scte|id3|emsg",
     "excluded_pattern": "(_test|_bench|_benchmark)\\.(cc|mm)$|/(test|tests|testing|fake|fakes)/|^umbra/.*/testing/"
@@ -75,7 +76,8 @@
       ],
       "targets": [
         "mp4_demuxer_fuzzer",
-        "fmp4_fragment_fuzzer"
+        "fmp4_fragment_fuzzer",
+        "mp4_protection_fuzzer"
       ]
     },
     {
@@ -380,6 +382,16 @@
         "clear_key_fuzzer",
         "hls_sample_aes_fuzzer"
       ]
+    },
+    {
+      "name": "Licence server responses, licence request headers and Retry-After",
+      "sources": [
+        "umbra/drm/license_wrapping.cc",
+        "umbra/fetch/fetch_failure.cc"
+      ],
+      "targets": [
+        "license_response_fuzzer"
+      ]
     }
   ],
   "exemptions": [
@@ -454,6 +466,36 @@
         "umbra/source/buffered_reader.cc"
       ],
       "reason": "Buffers ranged reads from a data source and interprets no bytes; the parsers above it are fuzzed."
+    },
+    {
+      "sources": [
+        "umbra/drm/drm.cc"
+      ],
+      "reason": "Checks EME-shaped calls and hands init data and licences to a backend; the ClearKey backend's parsing runs in clear_key_fuzzer."
+    },
+    {
+      "sources": [
+        "umbra/drm/encrypted_events.cc"
+      ],
+      "reason": "Turns protection boxes that the MP4 demuxer already parsed into encrypted events; mp4_protection_fuzzer drives the box parsing."
+    },
+    {
+      "sources": [
+        "umbra/drm/key_system_selection.cc"
+      ],
+      "reason": "Chooses a key system from settings, capabilities and the system IDs of already parsed pssh boxes, and reads no untrusted bytes."
+    },
+    {
+      "sources": [
+        "umbra/drm/license_exchange.cc"
+      ],
+      "reason": "Sends licence requests and hands response bodies and headers to UnwrapLicenseResponse and ParseRetryAfter, which license_response_fuzzer covers."
+    },
+    {
+      "sources": [
+        "umbra/drm/managed_clear_key.cc"
+      ],
+      "reason": "Connects the ClearKey backend to the licence exchange and reads no untrusted bytes itself."
     }
   ]
 }

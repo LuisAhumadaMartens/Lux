@@ -22,6 +22,9 @@ const videoTrackSize = 40;
 const styledRunSize = 56;
 const styledCueSize = 112;
 const bitmapCueSize = 72;
+const stitchedAdBreakSize = 24;
+const adBreakSize = 40;
+const currentAdBreakAttempts = 4;
 const maximumCueId = 0xffffffffffffffffn;
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder("utf-8", { ignoreBOM: true });
@@ -431,6 +434,18 @@ function readVideoTrack(module, record, strings) {
   });
 }
 
+function readAdBreak(module, record, id) {
+  const view = new DataView(module.HEAPU8.buffer, record, adBreakSize);
+  const reader = createByteReader(module, id);
+  return Object.freeze({
+    id: reader.readText(view.getUint32(4, true)),
+    start: view.getFloat64(8, true),
+    end: view.getFloat64(16, true),
+    contentStart: view.getFloat64(24, true),
+    contentResume: view.getFloat64(32, true)
+  });
+}
+
 function settingKind(key) {
   return typeof key === "string" && Object.hasOwn(settingKinds, key) ? settingKinds[key] : undefined;
 }
@@ -735,6 +750,10 @@ export class LuxPlayer extends EventTarget {
   get isAtLiveEdge() { return this.readBoolean("_lux_player_is_at_live_edge", "live edge"); }
   get liveLatency() { return this.readOptionalNumber("_lux_player_get_live_latency", "live latency"); }
   get targetLatency() { return this.readOptionalNumber("_lux_player_get_target_latency", "target latency"); }
+  get contentTime() { return this.readNumber("_lux_player_get_content_time", "content time"); }
+  get adBreaks() { return this.getAdBreaks(); }
+  get currentAdBreak() { return this.getCurrentAdBreak(); }
+  get currentAdBreakTime() { return this.readNumber("_lux_player_get_current_ad_break_time", "current ad break time"); }
   get buffered() { return this.getBuffered(); }
   get audioTracks() { return this.getAudioTracks(); }
   get videoTracks() { return this.getVideoTracks(); }
@@ -800,6 +819,72 @@ export class LuxPlayer extends EventTarget {
   }
   getVideoTracks() {
     return this.readMediaTracks("_lux_player_video_track_count", "_lux_player_video_track_at", videoTrackSize, readVideoTrack, "video track");
+  }
+  getAdBreaks() {
+    return this.readMediaTracks("_lux_player_ad_break_count", "_lux_player_ad_break_at", adBreakSize, readAdBreak, "ad break");
+  }
+  getCurrentAdBreak() {
+    this.ensureLive();
+    return withScratch(this.module, (take) => {
+      const record = take(adBreakSize);
+      const sizePointer = take(4);
+      const availablePointer = take(4);
+      this.module.HEAPU32[record >>> 2] = adBreakSize;
+      this.module.HEAPU32[sizePointer >>> 2] = 0;
+      const status = this.module._lux_player_get_current_ad_break(this.handle, record, 0, sizePointer, availablePointer);
+      if (status !== 0 && status !== 4) {
+        check(this.module, status, "current ad break");
+      }
+      for (let attempt = 1; ; attempt += 1) {
+        if (this.module.HEAPU8[availablePointer] === 0) {
+          return null;
+        }
+        const size = this.module.HEAPU32[sizePointer >>> 2];
+        const id = take(size);
+        this.module.HEAPU32[sizePointer >>> 2] = size;
+        const filled = this.module._lux_player_get_current_ad_break(this.handle, record, id, sizePointer, availablePointer);
+        if (filled !== 4 || attempt === currentAdBreakAttempts) {
+          check(this.module, filled, "current ad break");
+          if (this.module.HEAPU8[availablePointer] === 0) {
+            return null;
+          }
+          return readAdBreak(this.module, record, id);
+        }
+      }
+    });
+  }
+  setStitchedAdBreaks(breaks) {
+    this.ensureLive();
+    if (!Array.isArray(breaks)) {
+      throw new TypeError("ad breaks must be an array");
+    }
+    const encoded = Array.from(breaks, (entry) => {
+      if (entry === null || typeof entry !== "object" || typeof entry.id !== "string") {
+        throw new TypeError("each ad break needs a string id");
+      }
+      if (typeof entry.start !== "number" || typeof entry.duration !== "number") {
+        throw new TypeError("each ad break needs a numeric start and duration");
+      }
+      return { id: textEncoder.encode(entry.id), start: entry.start, duration: entry.duration };
+    });
+    const idsSize = encoded.reduce((total, entry) => total + entry.id.length, 0);
+    return withScratch(this.module, (take) => {
+      const records = take(stitchedAdBreakSize * encoded.length);
+      const ids = take(idsSize);
+      const acceptedPointer = take(4);
+      let offset = 0;
+      encoded.forEach((entry, index) => {
+        const view = new DataView(this.module.HEAPU8.buffer, records + index * stitchedAdBreakSize, stitchedAdBreakSize);
+        view.setUint32(0, stitchedAdBreakSize, true);
+        view.setUint32(4, entry.id.length, true);
+        view.setFloat64(8, entry.start, true);
+        view.setFloat64(16, entry.duration, true);
+        this.module.HEAPU8.set(entry.id, ids + offset);
+        offset += entry.id.length;
+      });
+      check(this.module, this.module._lux_player_set_stitched_ad_breaks(this.handle, encoded.length === 0 ? 0 : records, encoded.length, idsSize === 0 ? 0 : ids, idsSize, acceptedPointer), "set stitched ad breaks");
+      return this.module.HEAPU8[acceptedPointer] !== 0;
+    });
   }
   selectAudioTrack(id) { return this.selectMediaTrack("_lux_player_select_audio_track", id, "select audio track"); }
   selectVideoTrack(id) { return this.selectMediaTrack("_lux_player_select_video_track", id, "select video track"); }
