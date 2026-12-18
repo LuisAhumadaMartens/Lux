@@ -15,6 +15,7 @@
 #include "penumbra/interface/media_time.h"
 #include "penumbra/interface/port_types.h"
 #include "penumbra/interface/stream_info.h"
+#include "penumbra/interface/stream_provider.h"
 #include "umbra/base/error_detail.h"
 #include "umbra/pipeline/sample_source.h"
 
@@ -31,6 +32,7 @@ struct SourceControl {
   int64_t sample_ms = 100;
   int64_t first_sample_ms = 0;
   int64_t keyframe_interval_ms = 0;
+  std::optional<penumbra::TransportStatistics> transport_statistics;
   bool opened = false;
   bool closed = false;
   bool held = false;
@@ -105,6 +107,8 @@ class FakeSampleSource final : public SampleSource {
   [[nodiscard]] VideoReplacement VideoReplacementBelow(int32_t height) override;
   [[nodiscard]] std::string SelectedAudioTrackId() const override;
   [[nodiscard]] std::string SelectedVideoTrackId() const override;
+  [[nodiscard]] std::optional<penumbra::TransportStatistics>
+  GetTransportStatistics() const override;
   [[nodiscard]] std::optional<absl::Time> DateAt(
       penumbra::MediaTime position) const override;
   [[nodiscard]] std::optional<absl::Time> TimelineStartDate() const override;

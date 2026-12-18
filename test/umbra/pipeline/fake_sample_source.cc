@@ -18,6 +18,7 @@
 #include "penumbra/interface/rational.h"
 #include "penumbra/interface/shared_bytes.h"
 #include "penumbra/interface/stream_info.h"
+#include "penumbra/interface/stream_provider.h"
 #include "umbra/base/error_detail.h"
 #include "umbra/pipeline/sample_source.h"
 #include "umbra/player/tracks.h"
@@ -287,6 +288,11 @@ std::string FakeSampleSource::SelectedVideoTrackId() const {
       [](const umbra::player::VideoTrack& track) { return track.selected; });
   return selected == control_->description.video_tracks.end() ? std::string{}
                                                               : selected->id;
+}
+
+std::optional<penumbra::TransportStatistics>
+FakeSampleSource::GetTransportStatistics() const {
+  return control_->transport_statistics;
 }
 
 std::optional<absl::Time> FakeSampleSource::DateAt(

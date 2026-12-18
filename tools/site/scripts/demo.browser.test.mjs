@@ -524,10 +524,43 @@ test("with the built engine Big Buck Bunny over DASH plays for a minute without 
   });
 });
 
+function recordTransfers(page, host) {
+  const pending = [];
+  page.on("requestfinished", (request) => {
+    if (new URL(request.url()).host !== host) {
+      return;
+    }
+    pending.push((async () => {
+      const response = await request.response();
+      const headers = response ? await response.allHeaders() : {};
+      const sizes = await request.sizes().catch(() => null);
+      return { timing: request.timing(), bytes: sizes?.responseBodySize ?? 0, timingAllowed: "timing-allow-origin" in headers };
+    })().catch(() => null));
+  });
+  return { settle: async () => (await Promise.all(pending)).filter((entry) => entry !== null) };
+}
+
+function median(values) {
+  const sorted = values.filter(Number.isFinite).sort((left, right) => left - right);
+  return sorted.length === 0 ? NaN : sorted[Math.floor(sorted.length / 2)];
+}
+
+function describeTransfers(transfers) {
+  const media = transfers.filter(({ bytes, timing }) => bytes >= 16384 && timing.responseStart >= 0 && timing.responseEnd > 0);
+  const firstByte = media.map(({ timing }) => timing.responseStart);
+  const body = media.map(({ timing }) => timing.responseEnd - timing.responseStart);
+  const rate = media.map(({ bytes, timing }) => (bytes * 8) / Math.max(timing.responseEnd - timing.responseStart, 1) / 1000);
+  const allowed = media.filter(({ timingAllowed }) => timingAllowed).length;
+  return `${media.length} media responses, ${allowed} with Timing-Allow-Origin, median ${Math.round(median(media.map(({ bytes }) => bytes)) / 1024)} KiB, ` +
+    `median time to first byte ${Math.round(median(firstByte))} ms, median body ${Math.round(median(body))} ms, median body rate ${median(rate).toFixed(1)} Mbit/s`;
+}
+
 for (const preset of ["big-buck-bunny-dash", "tears-of-steel-dash"]) {
-  test(`with the built engine ${preset} in a 1280 by 720 element climbs and never presents a lower height`, { skip: !withWasm, timeout: 240000 }, async () => {
+  test(`with the built engine ${preset} in a 1280 by 720 element climbs and never presents a lower height`, { skip: !withWasm, timeout: 240000 }, async (t) => {
     await withDemo("", { engine: "real", options: { viewport: { width: 1280, height: 900 } } }, async ({ page }) => {
       assert.equal(await page.locator("html").getAttribute("data-engine"), "ready");
+      const presets = JSON.parse(await readFile(join(output, "demo/presets.json"), "utf8"));
+      const transfers = recordTransfers(page, new URL(presets.find((entry) => entry.id === preset).url).host);
       await page.evaluate(() => {
         const element = document.getElementById("player");
         element.style.width = "1280px";
@@ -547,19 +580,21 @@ for (const preset of ["big-buck-bunny-dash", "tears-of-steel-dash"]) {
         clearInterval(globalThis.heightTimer);
         return globalThis.heights;
       });
+      const link = describeTransfers(await transfers.settle());
+      t.diagnostic(link);
       let highest = 0;
       let settledSamples = 0;
       for (const { time, height } of heights) {
         if (time >= 15) {
           settledSamples += 1;
-          assert.ok(height >= highest, `the height fell from ${highest} to ${height} at ${time} s: ${JSON.stringify(heights)}`);
+          assert.ok(height >= highest, `the height fell from ${highest} to ${height} at ${time} s (${link}): ${JSON.stringify(heights)}`);
         }
         highest = Math.max(highest, height);
       }
       assert.ok(settledSamples >= 30, `only ${settledSamples} samples after 15 s`);
       assert.ok(
         heights.some((sample) => sample.time <= 30 && sample.height >= 720),
-        `no sample reached 720 within 30 s: ${JSON.stringify(heights)}`,
+        `no sample reached 720 within 30 s (${link}): ${JSON.stringify(heights)}`,
       );
     });
   });
