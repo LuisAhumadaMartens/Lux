@@ -193,6 +193,15 @@ the three calls as `lux_player_set_client_side_ad_breaks()`,
 `setClientSideAdBreaks()`, `reportClientSideAdBreak()` and
 `endClientSideAdBreak()`; Swift has no binding yet.
 
+The `AdManager` reports its breaks through two options:
+`on_break_progress` with the break and the time into it, when the break starts
+and on each `Tick()` while it plays, and `on_break_end` when it finishes or
+fails, before the content resumes. `umbra::ads_player::AdBreakReport` joins
+them to the player: `Attach()` sets both options, keeping any callbacks
+already there, so they call `ReportClientSideAdBreak()` and
+`EndClientSideAdBreak()`, and `Publish()` hands the `AdManager`'s schedule to
+`SetClientSideAdBreaks()` with each break at its content time.
+
 The mapping lives in the `umbra::ad_timeline` library. It is built whatever
 `LUX_BUILD_ADS` says, because the player always needs it, while the rest of
 `umbra::ads` stays opt-in.
@@ -294,9 +303,8 @@ not restricted.
 
 The player uses `AdClock` for stitched and server-guided breaks and for provider
 mappings, but it does not yet drive the rest of the ads module.
-The `AdManager` does not report its breaks to the player yet, server-guided
-and client-side breaks and timed metadata have no Swift binding, and the provider mapping has
-no binding at all.
+Server-guided and client-side breaks and timed metadata have no Swift binding,
+and the provider mapping has no binding at all.
 Asset lists, the second pipeline and the interstitial events are
 #256's. Stitched, server-guided and client-side breaks each have an
 element-level conformance case that also asserts the events.
