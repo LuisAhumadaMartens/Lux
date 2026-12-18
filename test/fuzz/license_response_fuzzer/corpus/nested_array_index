@@ -1,0 +1,2 @@
+data.items.1.license
+ {"skip": [1, {"a": "x"}, null], "data": {"items": [{"license": "wrong"}, {"license": "bGljZW5zZQ=="}], "z": true}} 
