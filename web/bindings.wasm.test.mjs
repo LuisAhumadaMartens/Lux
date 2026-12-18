@@ -227,7 +227,10 @@ function exercisePlayer() {
   assert.equal(player.setStitchedAdBreaks([
     { id: "pre", start: 0, duration: 5 }, { id: "mid", start: 20, duration: 10 }
   ]), true);
-  assert.deepEqual(player.adBreaks[1], { id: "mid", start: 20, end: 30, contentStart: 15, contentResume: 15 });
+  assert.deepEqual(player.adBreaks[1], {
+    id: "mid", start: 20, end: 30, contentStart: 15, contentResume: 15,
+    restrictSkip: false, restrictJump: false, skipControlOffset: undefined, skipControlDuration: undefined
+  });
   assert.equal(player.currentAdBreak.id, "pre");
   assert.equal(player.currentAdBreakTime, 0);
   assert.equal(player.setStitchedAdBreaks([
