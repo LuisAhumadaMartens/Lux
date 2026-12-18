@@ -15,6 +15,12 @@ PASSES = 40
 PREBUFFER_BYTES = 262144
 PRESENTED_FRAMES = 10
 MULTICAST_GROUP = "239.255.42.97"
+LOSS_PREBUFFER_BYTES = 65536
+LOSS_FIRST_DATAGRAM = 100
+LOSS_LAST_DATAGRAM = 160
+LOSS_EVERY = 15
+LOSS_PLAYED_US = 12000000
+LOSS_PRESENTED_FRAMES = 200
 
 
 def free_port():
@@ -141,7 +147,29 @@ def presented_frames(records):
     return sum(1 for r in records if r.get("kind") == "video_presented")
 
 
-def play(executable, url, send, log):
+def media_events(records):
+    return [r for r in records if r.get("kind") == "media_event"]
+
+
+def played_us(records):
+    events = media_events(records)
+    starts = [i for i, r in enumerate(events) if r["event"] == "playing"]
+    if not starts:
+        return 0
+    times = [r.get("current_time_us", 0) for r in events[starts[0]:]
+             if r["event"] == "timeupdate"]
+    return times[-1] - times[0] if times else 0
+
+
+def enough_frames(records):
+    return presented_frames(records) >= PRESENTED_FRAMES
+
+
+def played_past_the_loss(records):
+    return played_us(records) >= LOSS_PLAYED_US
+
+
+def play(executable, url, send, log, done=enough_frames):
     process = subprocess.Popen(
         [executable, "--headless", "--evidence", str(log), url],
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
@@ -151,7 +179,7 @@ def play(executable, url, send, log):
             if process.poll() is not None:
                 break
             send()
-            if presented_frames(read_records(log)) >= PRESENTED_FRAMES:
+            if done(read_records(log)):
                 break
             time.sleep(0.02)
     finally:
@@ -178,16 +206,33 @@ def check(name, log, output):
             raise SystemExit(f"{name}: the log contains {text}")
 
 
+def check_loss(name, log, output, dropped):
+    check(name, log, output)
+    records = read_records(log)
+    if dropped < 2:
+        raise SystemExit(f"{name}: only {dropped} datagrams were dropped\n{output}")
+    if played_us(records) < LOSS_PLAYED_US:
+        raise SystemExit(f"{name}: playback stopped {played_us(records)} us after playing, "
+                         f"before {LOSS_PLAYED_US} us\n{output}")
+    events = [r["event"] for r in media_events(records)]
+    if "waiting" in events[events.index("playing"):]:
+        raise SystemExit(f"{name}: playback stalled after the loss: {events}\n{output}")
+    if presented_frames(records) < LOSS_PRESENTED_FRAMES:
+        raise SystemExit(f"{name}: {presented_frames(records)} frames were presented, "
+                         f"not {LOSS_PRESENTED_FRAMES}\n{output}")
+
+
 class Pacer:
-    def __init__(self, datagrams, bytes_per_second):
+    def __init__(self, datagrams, bytes_per_second, prebuffer=PREBUFFER_BYTES):
         self.datagrams = datagrams
         self.bytes_per_second = bytes_per_second
+        self.prebuffer = prebuffer
         self.started = time.monotonic()
         self.sent = 0
         self.sent_bytes = 0
 
     def due(self):
-        allowed = PREBUFFER_BYTES + (
+        allowed = self.prebuffer + (
             time.monotonic() - self.started) * self.bytes_per_second
         batch = []
         while self.sent_bytes < allowed and self.sent < len(self.datagrams):
@@ -196,6 +241,24 @@ class Pacer:
             self.sent += 1
             self.sent_bytes += len(datagram)
         return batch
+
+
+class LossyPacer(Pacer):
+    def __init__(self, datagrams, bytes_per_second):
+        super().__init__(datagrams, bytes_per_second, LOSS_PREBUFFER_BYTES)
+        self.dropped = 0
+
+    def due(self):
+        start = self.sent
+        batch = super().due()
+        kept = []
+        for index, datagram in enumerate(batch, start):
+            if (LOSS_FIRST_DATAGRAM <= index <= LOSS_LAST_DATAGRAM and
+                    (index - LOSS_FIRST_DATAGRAM) % LOSS_EVERY == 0):
+                self.dropped += 1
+            else:
+                kept.append(datagram)
+        return kept
 
 
 def sender(batches, destination, interface=None):
@@ -235,6 +298,14 @@ def main():
                    ("127.0.0.1", port)),
             log)
         check("rtp", log, output)
+
+        port = free_port()
+        log = root / "loss.jsonl"
+        lossy = LossyPacer(payloads, rate)
+        output = play(executable, f"udp://@127.0.0.1:{port}",
+                      sender(lossy.due, ("127.0.0.1", port)), log,
+                      played_past_the_loss)
+        check_loss("loss", log, output, lossy.dropped)
 
         port = free_port()
         log = root / "multicast.jsonl"
