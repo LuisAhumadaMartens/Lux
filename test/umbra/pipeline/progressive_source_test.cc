@@ -61,6 +61,9 @@ class RecordingSink final : public SampleSink {
     static_cast<void>(track_id);
     samples += values.size();
     for (const penumbra::EncodedSample& sample : values) {
+      if (sample.config_change == nullptr) {
+        ++unstated;
+      }
       const auto time =
           penumbra::ToMediaTime(sample.pts, penumbra::Rounding::kUp);
       if (sample.key_frame && time.has_value()) {
@@ -86,6 +89,7 @@ class RecordingSink final : public SampleSink {
   penumbra::MediaTime duration = penumbra::MediaTime::Unknown();
   std::map<uint32_t, std::vector<penumbra::MediaTime>> key_times;
   size_t samples = 0;
+  size_t unstated = 0;
   size_t eos = 0;
 };
 
@@ -128,6 +132,7 @@ class ProgressiveSourceTest : public ::testing::Test {
       Run();
     }
     EXPECT_GT(sink->samples, 0U);
+    EXPECT_EQ(sink->unstated, 0U);
     EXPECT_GT(sink->eos, 0U);
     EXPECT_FALSE(sink->error.has_value());
     if (expects_range_seek) {
@@ -384,6 +389,8 @@ TEST_F(ProgressiveSeekResolutionTest,
   const auto& first = *sink_->first_sample;
   EXPECT_TRUE(first.key_frame);
   EXPECT_TRUE(first.discontinuity);
+  EXPECT_NE(first.config_change, nullptr);
+  EXPECT_EQ(sink_->unstated, 0U);
   const auto pts = penumbra::ToMediaTime(first.pts, penumbra::Rounding::kDown);
   ASSERT_TRUE(pts.has_value());
   EXPECT_LE(*pts, target);
@@ -539,6 +546,8 @@ TEST_F(TransportStreamScanTest, ASeekAfterAScanStillDeliversFromTheKeyFrame) {
   ASSERT_TRUE(pts.has_value());
   EXPECT_LE(*pts, key);
   EXPECT_GE(sink_->samples, samples_before_ + 1);
+  EXPECT_NE(sink_->first_sample->config_change, nullptr);
+  EXPECT_EQ(sink_->unstated, 0U);
 }
 
 TEST_F(TransportStreamScanTest, ASeekCancelsAScanInFlight) {
@@ -645,6 +654,36 @@ TEST_F(ProgressiveSeekResolutionTest, AWebmWithOnlyAudioCuesSeeksExactly) {
     EXPECT_EQ(point.presentation_time, Millis(1500));
     EXPECT_EQ(point.decode_time, Millis(1500));
   }
+}
+
+TEST_F(ProgressiveSeekResolutionTest,
+       EverySampleAfterASeekStatesTheConfigurationInEffect) {
+  auto source =
+      OpenBytes(demux::test::BuildMkv(Webm({Video(), Opus()}, true)).bytes);
+  ASSERT_NE(source, nullptr);
+  ASSERT_GT(sink_->samples, 0U);
+  ASSERT_EQ(sink_->unstated, 0U);
+
+  sink_->samples = 0;
+  sink_->first_sample.reset();
+  ASSERT_TRUE(runner_->PostTask([raw = source.get(), sink = sink_] {
+    raw->Seek(2, Millis(2000));
+    for (const penumbra::StreamConfig& stream : sink->description->streams) {
+      raw->RequestSamples(2, stream.info.track_id, 1000);
+    }
+  }));
+  Run(200);
+  ASSERT_TRUE(runner_->PostTask([raw = source.get()] { raw->Close(); }));
+  Run();
+
+  ASSERT_FALSE(sink_->error.has_value());
+  ASSERT_GT(sink_->samples, 0U);
+  EXPECT_EQ(sink_->unstated, 0U);
+  ASSERT_TRUE(sink_->first_sample.has_value());
+  const auto& first = *sink_->first_sample;
+  ASSERT_NE(first.config_change, nullptr);
+  EXPECT_EQ(first.config_change->track_id, first.track_id);
+  EXPECT_NE(first.config_change->codec, penumbra::CodecId::kUnknown);
 }
 
 TEST_F(ProgressiveSeekResolutionTest, AnAccurateSeekIsNeverSnapped) {
