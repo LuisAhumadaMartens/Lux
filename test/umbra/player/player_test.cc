@@ -1032,6 +1032,9 @@ TEST_F(PlayerTest, ProviderAdTimeMappingWinsOverStitchedBreaks) {
   Open();
   auto mapping = std::make_shared<FixedOffsetMapping>();
   Do([&] {
+    ASSERT_FALSE(player_->settings()
+                     .Set("ads.seek.play_skipped_breaks", std::string("none"))
+                     .has_value());
     ASSERT_TRUE(player_->SetStitchedAdBreaks(
         {{.id = "table", .start = 10.0, .duration = 5.0}}));
     player_->SetAdTimeMapping(mapping);
@@ -1064,6 +1067,9 @@ TEST_F(PlayerTest, StitchedBreaksAnswerUntilTheProviderHasAMapping) {
   auto mapping = std::make_shared<FixedOffsetMapping>();
   mapping->has_mapping = false;
   Do([&] {
+    ASSERT_FALSE(player_->settings()
+                     .Set("ads.seek.play_skipped_breaks", std::string("none"))
+                     .has_value());
     ASSERT_TRUE(player_->SetStitchedAdBreaks(
         {{.id = "table", .start = 10.0, .duration = 5.0}}));
     player_->SetAdTimeMapping(mapping);
@@ -1088,6 +1094,9 @@ TEST_F(PlayerTest, ProviderAdTimeMappingWithoutStitchedBreaks) {
   SetSrc("https://example.test/stitched.m3u8", 200000);
   Open();
   Do([&] {
+    ASSERT_FALSE(player_->settings()
+                     .Set("ads.seek.play_skipped_breaks", std::string("none"))
+                     .has_value());
     player_->SetAdTimeMapping(std::make_shared<FixedOffsetMapping>());
     EXPECT_TRUE(player_->set_current_time(140.0));
     EXPECT_DOUBLE_EQ(player_->content_time(), 110.0);
