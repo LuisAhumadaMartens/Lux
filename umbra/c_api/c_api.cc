@@ -428,12 +428,12 @@ std::string DrmSessionJson(const umbra::player::DrmSessionInfo& session) {
       output.push_back(',');
     }
     first = false;
-    output += "{\"keyId\":\"";
+    output += R"({"keyId":")";
     for (const uint8_t byte : entry.key_id) {
       output.push_back(kHex[byte >> 4U]);
       output.push_back(kHex[byte & 0x0FU]);
     }
-    output += "\",\"status\":";
+    output += R"(","status":)";
     AppendJsonString(umbra::player::KeyStatusName(entry.status), output);
     output.push_back('}');
   }

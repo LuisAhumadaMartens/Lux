@@ -52,6 +52,30 @@ void Fail(const std::shared_ptr<ManagedState>& state, base::ErrorDetail error) {
   }
 }
 
+void LicenceApplied(const std::shared_ptr<ManagedState>& owner,
+                    const ClearKeyId& key_id, const MediaKeySession& session,
+                    OperationResult result) {
+  if (!result.Succeeded()) {
+    Fail(owner, result.error.has_value()
+                    ? *std::move(result.error)
+                    : ManagedError(base::ErrorCode::kDrmLicenseRequestFailed,
+                                   "the ClearKey licence was not applied"));
+    return;
+  }
+  if (owner->callbacks.session_updated) {
+    owner->callbacks.session_updated(session.GetSessionId(),
+                                     session.GetKeyStatuses());
+  }
+  if (!owner->backend->HasKey(key_id)) {
+    Fail(owner, ManagedError(base::ErrorCode::kDrmLicenseResponseInvalid,
+                             "the ClearKey licence lacks the requested key"));
+    return;
+  }
+  if (owner->callbacks.keys_changed) {
+    owner->callbacks.keys_changed();
+  }
+}
+
 void Request(const std::shared_ptr<ManagedState>& state,
              const ClearKeyId& key_id) {
   if (!state->keys.has_value()) {
@@ -78,32 +102,13 @@ void Request(const std::shared_ptr<ManagedState>& state,
           owner->callbacks.key_statuses_changed(session_id, statuses);
         }
       });
-  state->exchange->Attach(session, [weak, key_id,
-                                    session](OperationResult result) {
-    const std::shared_ptr<ManagedState> owner = weak.lock();
-    if (owner == nullptr) {
-      return;
-    }
-    if (!result.Succeeded()) {
-      Fail(owner, result.error.has_value()
-                      ? *std::move(result.error)
-                      : ManagedError(base::ErrorCode::kDrmLicenseRequestFailed,
-                                     "the ClearKey licence was not applied"));
-      return;
-    }
-    if (owner->callbacks.session_updated) {
-      owner->callbacks.session_updated(session.GetSessionId(),
-                                       session.GetKeyStatuses());
-    }
-    if (!owner->backend->HasKey(key_id)) {
-      Fail(owner, ManagedError(base::ErrorCode::kDrmLicenseResponseInvalid,
-                               "the ClearKey licence lacks the requested key"));
-      return;
-    }
-    if (owner->callbacks.keys_changed) {
-      owner->callbacks.keys_changed();
-    }
-  });
+  state->exchange->Attach(
+      session, [weak, key_id, session](OperationResult result) {
+        const std::shared_ptr<ManagedState> owner = weak.lock();
+        if (owner != nullptr) {
+          LicenceApplied(owner, key_id, session, std::move(result));
+        }
+      });
   const std::array<ClearKeyId, 1> ids{key_id};
   const std::string init_data = ClearKeyLicenseRequest(ids);
   session.GenerateRequest(
