@@ -264,5 +264,66 @@ TEST_F(AdSeekPlayerTest, ProviderMappingDecidesTheCrossedBreak) {
   EXPECT_DOUBLE_EQ(Now(), 80.0);
 }
 
+TEST_F(AdSeekPlayerTest, TheLastPolicyPlaysTheLastUnwatchedCrossedBreak) {
+  StartStitched(TwoBreaks());
+  PlayTo(55);
+  PlayTo(61);
+  Seek(10.0);
+  FinishSeek();
+  Seek(80.0);
+  EXPECT_DOUBLE_EQ(Now(), 20.0);
+  FinishSeek();
+  PlayTo(30);
+  EXPECT_DOUBLE_EQ(Now(), 80.0);
+  EXPECT_EQ(SeekSeconds(), (std::vector<int64_t>{10, 20, 80}));
+}
+
+TEST_F(AdSeekPlayerTest, ABreakFinishedJustBeforeASeekCountsAsWatched) {
+  StartStitched(TwoBreaks());
+  PlayTo(25);
+  Do([&] { Fake()->SetMediaTime(MediaTime::FromSeconds(31)); });
+  Seek(10.0);
+  FinishSeek();
+  Seek(40.0);
+  EXPECT_DOUBLE_EQ(Now(), 40.0);
+  EXPECT_EQ(SeekSeconds(), (std::vector<int64_t>{10, 40}));
+}
+
+TEST_F(AdSeekPlayerTest, PlaybackPastAHeldBreakBeforeItIsSeenStillResumes) {
+  StartStitched(TwoBreaks());
+  Seek(80.0);
+  Do([&] { Fake()->SetMediaTime(MediaTime::FromSeconds(61)); });
+  FinishSeek();
+  EXPECT_DOUBLE_EQ(Now(), 80.0);
+  EXPECT_EQ(SeekSeconds(), (std::vector<int64_t>{50, 80}));
+}
+
+TEST_F(AdSeekPlayerTest, NewBreaksWithoutTheHeldBreakSeekToTheResumePoint) {
+  StartStitched(TwoBreaks());
+  Seek(80.0);
+  FinishSeek();
+  Do([&] {
+    ASSERT_TRUE(player_->SetStitchedAdBreaks(
+        {{.id = "a", .start = 20.0, .duration = 10.0}}));
+  });
+  EXPECT_DOUBLE_EQ(Now(), 80.0);
+  EXPECT_EQ(SeekSeconds(), (std::vector<int64_t>{50, 80}));
+}
+
+TEST_F(AdSeekPlayerTest, NewBreaksThatKeepTheHeldBreakKeepTheSnapback) {
+  StartStitched(TwoBreaks());
+  Seek(80.0);
+  FinishSeek();
+  Do([&] {
+    std::vector<StitchedAdBreak> breaks = TwoBreaks();
+    breaks.push_back({.id = "c", .start = 100.0, .duration = 10.0});
+    ASSERT_TRUE(player_->SetStitchedAdBreaks(breaks));
+  });
+  EXPECT_DOUBLE_EQ(Now(), 50.0);
+  PlayTo(60);
+  EXPECT_DOUBLE_EQ(Now(), 80.0);
+  EXPECT_EQ(SeekSeconds(), (std::vector<int64_t>{50, 80}));
+}
+
 }
 }

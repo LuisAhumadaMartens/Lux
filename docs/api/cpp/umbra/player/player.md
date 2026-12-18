@@ -259,11 +259,14 @@ HTML throws a `TypeError`. The position is clamped to the media, and `seeking` a
 With breaks set by Player::SetServerGuidedAdBreaks() the value is content time, and the player seeks to the stream
 time after any break at that point. With those breaks, with breaks set by Player::SetStitchedAdBreaks() or with a
 provider mapping set by Player::SetAdTimeMapping(), a forward seek from outside a break that crosses breaks not yet watched follows `ads.seek.play_skipped_breaks`. Under `last`,
-the default, the player seeks to the start of the last crossed break instead, and under `all` to the first. When the
-break ends, playback moves to the next selected break or to the target, or to the end of the last break if the target
-lies inside it. A break counts as watched once playback runs past its end, and the breaks that the policy skips count
-as watched too. Another seek cancels the pending move, and loading a new source forgets which breaks were watched.
-Player::FastSeek() follows the same rule. The move happens in Player::DispatchEvents() after the break ends.
+the default, the player seeks to the start of the last crossed break not yet watched instead, and under `all` to the
+first. When the break ends, playback moves to the next selected break or to the target, or to the end of the last break
+if the target lies inside it. A break counts as watched once playback runs past its end, also when a seek follows before
+Player::DispatchEvents() runs, and the breaks that the policy skips count as watched too. Another seek or
+Player::SeekToLive() cancels the pending move, and loading a new source forgets which breaks were watched. New breaks or
+a new provider mapping keep the breaks of a pending move that still exist; if none is left, playback goes on to the
+target. Player::FastSeek() follows the same rule. The move happens in Player::DispatchEvents() once playback is past
+the end of the break, even if it never stopped inside it.
 
 A break that restricts jumping, as `restrict_jump` marks it, plays before a forward seek past it unless it was
 watched, whatever the setting says and also when the seek starts inside another break. While a break that restricts
