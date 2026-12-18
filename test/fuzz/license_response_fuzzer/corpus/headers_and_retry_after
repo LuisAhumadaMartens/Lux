@@ -1,0 +1,7 @@
+
+Authorization: Bearer token
+X-Empty:
+no colon here
+Bad Name: value
+Retry-After: 120
+  X-Padded  :  spaced value  
