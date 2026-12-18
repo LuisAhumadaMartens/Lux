@@ -156,6 +156,47 @@ public struct LuxStitchedAdBreak: Sendable, Equatable {
     }
 }
 
+public struct LuxServerGuidedAdBreak: Sendable, Equatable {
+    public let id: String
+    public let contentStart: Double
+    public let duration: Double
+    public let resumeOffset: Double?
+    public let skipControlOffset: Double?
+    public let skipControlDuration: Double?
+    public let restrictSkip: Bool
+    public let restrictJump: Bool
+
+    public init(
+        id: String,
+        contentStart: Double,
+        duration: Double,
+        resumeOffset: Double? = nil,
+        skipControlOffset: Double? = nil,
+        skipControlDuration: Double? = nil,
+        restrictSkip: Bool = false,
+        restrictJump: Bool = false
+    ) {
+        self.id = id
+        self.contentStart = contentStart
+        self.duration = duration
+        self.resumeOffset = resumeOffset
+        self.skipControlOffset = skipControlOffset
+        self.skipControlDuration = skipControlDuration
+        self.restrictSkip = restrictSkip
+        self.restrictJump = restrictJump
+    }
+}
+
+public struct LuxClientSideAdBreak: Sendable, Equatable {
+    public let id: String
+    public let contentStart: Double
+
+    public init(id: String, contentStart: Double) {
+        self.id = id
+        self.contentStart = contentStart
+    }
+}
+
 public struct LuxAdBreak: Sendable, Equatable {
     public let id: String
     public let start: Double
@@ -616,6 +657,89 @@ public final class LuxPlayer {
             }
         }
         return accepted != 0
+    }
+
+    public func setServerGuidedAdBreaks(_ breaks: [LuxServerGuidedAdBreak]) throws -> Bool {
+        var records: [lux_interstitial_ad_break] = []
+        var ids: [CChar] = []
+        records.reserveCapacity(breaks.count)
+        for adBreak in breaks {
+            let bytes = Array(adBreak.id.utf8)
+            guard let size = UInt32(exactly: bytes.count) else {
+                throw LuxError.invalidArgument
+            }
+            var record = lux_interstitial_ad_break()
+            record.struct_size = UInt32(MemoryLayout<lux_interstitial_ad_break>.size)
+            record.id_size = size
+            record.content_start = adBreak.contentStart
+            record.duration = adBreak.duration
+            if let offset = adBreak.resumeOffset {
+                record.resume_offset = offset
+                record.has_resume_offset = 1
+            }
+            if let offset = adBreak.skipControlOffset {
+                record.skip_control_offset = offset
+                record.has_skip_control_offset = 1
+            }
+            if let duration = adBreak.skipControlDuration {
+                record.skip_control_duration = duration
+                record.has_skip_control_duration = 1
+            }
+            record.restrict_skip = adBreak.restrictSkip ? 1 : 0
+            record.restrict_jump = adBreak.restrictJump ? 1 : 0
+            records.append(record)
+            ids.append(contentsOf: bytes.map { CChar(bitPattern: $0) })
+        }
+        var accepted: UInt8 = 0
+        try records.withUnsafeBufferPointer { recordBuffer in
+            try ids.withUnsafeBufferPointer { idBuffer in
+                try Self.check(lux_player_set_server_guided_ad_breaks(
+                    handle, recordBuffer.baseAddress, recordBuffer.count,
+                    idBuffer.baseAddress, idBuffer.count, &accepted))
+            }
+        }
+        return accepted != 0
+    }
+
+    public func setClientSideAdBreaks(_ breaks: [LuxClientSideAdBreak]) throws -> Bool {
+        var records: [lux_client_side_ad_break] = []
+        var ids: [CChar] = []
+        records.reserveCapacity(breaks.count)
+        for adBreak in breaks {
+            let bytes = Array(adBreak.id.utf8)
+            guard let size = UInt32(exactly: bytes.count) else {
+                throw LuxError.invalidArgument
+            }
+            var record = lux_client_side_ad_break()
+            record.struct_size = UInt32(MemoryLayout<lux_client_side_ad_break>.size)
+            record.id_size = size
+            record.content_start = adBreak.contentStart
+            records.append(record)
+            ids.append(contentsOf: bytes.map { CChar(bitPattern: $0) })
+        }
+        var accepted: UInt8 = 0
+        try records.withUnsafeBufferPointer { recordBuffer in
+            try ids.withUnsafeBufferPointer { idBuffer in
+                try Self.check(lux_player_set_client_side_ad_breaks(
+                    handle, recordBuffer.baseAddress, recordBuffer.count,
+                    idBuffer.baseAddress, idBuffer.count, &accepted))
+            }
+        }
+        return accepted != 0
+    }
+
+    public func reportClientSideAdBreak(_ id: String, at time: Double) throws -> Bool {
+        let bytes = Array(id.utf8).map { CChar(bitPattern: $0) }
+        var accepted: UInt8 = 0
+        try bytes.withUnsafeBufferPointer { buffer in
+            try Self.check(lux_player_report_client_side_ad_break(
+                handle, buffer.baseAddress, buffer.count, time, &accepted))
+        }
+        return accepted != 0
+    }
+
+    public func endClientSideAdBreak() throws {
+        try Self.check(lux_player_end_client_side_ad_break(handle))
     }
 
     private static func emptyAdBreak() -> lux_ad_break {
