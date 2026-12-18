@@ -99,6 +99,8 @@ class Player {
   [[nodiscard]] std::vector<AdBreakInfo> ad_breaks() const;
   [[nodiscard]] std::optional<AdBreakInfo> current_ad_break() const;
   [[nodiscard]] double current_ad_break_time() const;
+  [[nodiscard]] bool CanSkipAdBreak() const;
+  bool SkipAdBreak();
   void SetAdTimeMapping(std::shared_ptr<const AdTimeMapping> mapping);
   [[nodiscard]] Subscription AddAdRestrictionListener(
       std::function<void(const AdRestriction&)> listener);

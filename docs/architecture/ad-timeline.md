@@ -264,7 +264,14 @@ player applies them on top of the policy:
 - Live catch-up waits while such a break plays: it does not change the rate or
   seek to the live position until the break ends.
 
-A provider mapping carries no restrictions, so its breaks are not restricted.
+Each break can also carry a skip control, from `X-SKIP-CONTROL-OFFSET` and
+`X-SKIP-CONTROL-DURATION`. `CanSkipAdBreak()` says whether it is open at the
+playhead, and `SkipAdBreak()` then seeks to the end of the break and counts it
+as watched, so a pending snapback carries on. The skip control works in a break
+that restricts skipping, because it is the author's own permission.
+
+A provider mapping carries no restrictions or skip control, so its breaks are
+not restricted.
 
 ## Not yet built
 
