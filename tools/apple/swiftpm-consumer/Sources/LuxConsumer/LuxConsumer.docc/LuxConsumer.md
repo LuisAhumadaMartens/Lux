@@ -16,6 +16,8 @@ Swift access to the Lux player on iOS and tvOS.
 - ``LuxCanPlayTypeResult``
 - ``LuxTimeRange``
 - ``LuxStitchedAdBreak``
+- ``LuxServerGuidedAdBreak``
+- ``LuxClientSideAdBreak``
 - ``LuxAdBreak``
 - ``LuxAdRestriction``
 - ``LuxAdRestrictionKind``

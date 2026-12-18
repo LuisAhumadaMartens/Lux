@@ -207,6 +207,48 @@ final class LuxConsumerTests: XCTestCase {
     }
 
     @MainActor
+    func testServerGuidedAdBreaksPlaceTheBreaksOnTheContent() throws {
+        let player = try LuxPlayer()
+        XCTAssertTrue(try player.setServerGuidedAdBreaks([
+            LuxServerGuidedAdBreak(id: "pre", contentStart: 0, duration: 10, resumeOffset: 0),
+            LuxServerGuidedAdBreak(
+                id: "mid", contentStart: 20, duration: 15,
+                skipControlOffset: 5, restrictJump: true),
+        ]))
+        XCTAssertEqual(try player.adBreaks.last, LuxAdBreak(
+            id: "mid", start: 30, end: 45, contentStart: 20, contentResume: 35,
+            skipControlOffset: 5, restrictJump: true))
+        XCTAssertFalse(try player.setServerGuidedAdBreaks([
+            LuxServerGuidedAdBreak(id: "back", contentStart: 5, duration: 5, resumeOffset: -1),
+        ]))
+        XCTAssertEqual(try player.adBreaks.count, 2)
+        XCTAssertTrue(try player.setServerGuidedAdBreaks([]))
+        XCTAssertTrue(try player.adBreaks.isEmpty)
+    }
+
+    @MainActor
+    func testClientSideAdBreaksReportTheBreakThatPlays() throws {
+        let player = try LuxPlayer()
+        XCTAssertTrue(try player.setClientSideAdBreaks([
+            LuxClientSideAdBreak(id: "post", contentStart: .infinity),
+            LuxClientSideAdBreak(id: "pre", contentStart: 0),
+        ]))
+        XCTAssertEqual(try player.adBreaks.map(\.id), ["pre", "post"])
+        XCTAssertNil(try player.currentAdBreak)
+        XCTAssertTrue(try player.reportClientSideAdBreak("pre", at: 2.5))
+        XCTAssertEqual(try player.currentAdBreak?.id, "pre")
+        XCTAssertEqual(try player.currentAdBreakTime, 2.5)
+        XCTAssertFalse(try player.reportClientSideAdBreak("mid", at: 1))
+        try player.endClientSideAdBreak()
+        XCTAssertNil(try player.currentAdBreak)
+        XCTAssertFalse(try player.setClientSideAdBreaks([
+            LuxClientSideAdBreak(id: "a", contentStart: 5),
+            LuxClientSideAdBreak(id: "a", contentStart: 10),
+        ]))
+        XCTAssertEqual(try player.adBreaks.count, 2)
+    }
+
+    @MainActor
     func testRefusedPlaybackRateReachesAdRestrictionSubscribers() async throws {
         let player = try LuxPlayer()
         XCTAssertTrue(try player.setStitchedAdBreaks([

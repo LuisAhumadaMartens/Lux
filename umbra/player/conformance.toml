@@ -1070,7 +1070,7 @@ tests = [
   "CApiTextCueTest.ServerGuidedAdBreaksReportContentTime",
   "CApiTextCueTest.AdModelEntryPointsRejectInvalidArgumentsAndThreads",
 ]
-note = "Sets the server-guided breaks that play in place, in content time with an optional resume offset (ADR-0048). currentTime, duration, seekable and event state then report content time, and seeks take content time. Rejects negative, non-finite or overlapping breaks and keeps the previous table. Replaces stitched breaks, and load clears it. The C ABI and JavaScript bindings expose it; Swift does not yet."
+note = "Sets the server-guided breaks that play in place, in content time with an optional resume offset (ADR-0048). currentTime, duration, seekable and event state then report content time, and seeks take content time. Rejects negative, non-finite or overlapping breaks and keeps the previous table. Replaces stitched breaks, and load clears it. The C ABI, the JavaScript bindings and the Swift wrapper expose it."
 
 [[row]]
 name = "setClientSideAdBreaks"
@@ -1091,7 +1091,7 @@ tests = [
   "CApiTextCueTest.ClientSideAdBreaksReportTheBreakThatPlays",
   "CApiTextCueTest.AdModelEntryPointsRejectInvalidArgumentsAndThreads",
 ]
-note = "Sets the client-side breaks by content time, with infinity for a post-roll, so adBreaks lists them for seek bar markers (ADR-0048). currentTime, duration and seeks are unchanged, because client-side ads play outside the content. Rejects negative or NaN times and repeated identifiers and keeps the previous table. Replaces stitched and server-guided breaks, and load clears it. The C ABI and JavaScript bindings expose it; Swift does not yet."
+note = "Sets the client-side breaks by content time, with infinity for a post-roll, so adBreaks lists them for seek bar markers (ADR-0048). currentTime, duration and seeks are unchanged, because client-side ads play outside the content. Rejects negative or NaN times and repeated identifiers and keeps the previous table. Replaces stitched and server-guided breaks, and load clears it. The C ABI, the JavaScript bindings and the Swift wrapper expose it."
 
 [[row]]
 name = "reportClientSideAdBreak"
@@ -1107,7 +1107,7 @@ tests = [
   "CApiTextCueTest.ClientSideAdBreaksReportTheBreakThatPlays",
   "CApiTextCueTest.AdModelEntryPointsRejectInvalidArgumentsAndThreads",
 ]
-note = "Reports which client-side break the ad integration plays and how far into it, so currentAdBreak and currentAdBreakTime give one surface for every ad model (ADR-0048). Rejects an unknown identifier and a negative or non-finite time. The C ABI and JavaScript bindings expose it; Swift does not yet."
+note = "Reports which client-side break the ad integration plays and how far into it, so currentAdBreak and currentAdBreakTime give one surface for every ad model (ADR-0048). Rejects an unknown identifier and a negative or non-finite time. The C ABI, the JavaScript bindings and the Swift wrapper expose it."
 
 [[row]]
 name = "endClientSideAdBreak"
@@ -1122,7 +1122,7 @@ tests = [
   "CApiTextCueTest.ClientSideAdBreaksReportTheBreakThatPlays",
   "CApiTextCueTest.AdModelEntryPointsRejectInvalidArgumentsAndThreads",
 ]
-note = "Reports that the client-side break has finished, so currentAdBreak is empty again (ADR-0048). The C ABI and JavaScript bindings expose it; Swift does not yet."
+note = "Reports that the client-side break has finished, so currentAdBreak is empty again (ADR-0048). The C ABI, the JavaScript bindings and the Swift wrapper expose it."
 
 [[row]]
 name = "setAdTimeMapping"
