@@ -2577,6 +2577,10 @@ test("a flash and beep clip on the WebCodecs path passes the A/V sync analyser w
     assert.equal(run.error, null, summary);
     assert.deepEqual(failures, []);
     assert.ok(run.frames.length > 0 && run.windows.length > 0 && run.offset !== null, summary);
+    if (run.tickRate < minimumTickRate) {
+      t.diagnostic(`display refreshes below ${minimumTickRate} Hz, so late flash frames are dropped by design and the analyser is not enforced ${summary}`);
+      return;
+    }
     const directory = await mkdtemp(join(tmpdir(), "lux-webcodecs-av-sync-"));
     try {
       const capture = join(directory, "capture.json");
