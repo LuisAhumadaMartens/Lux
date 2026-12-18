@@ -301,6 +301,25 @@ function createModule() {
       this.clientSideEnds += 1;
       return 0;
     },
+    _lux_player_set_ad_time_mapping(handle, mapping) {
+      if (!this.handles.has(handle)) return 2;
+      if (this.adTimeMappingStatus !== undefined) return this.adTimeMappingStatus;
+      if (mapping === 0) {
+        this.adTimeMapping = null;
+        return 0;
+      }
+      const words = this.HEAPU32.slice(mapping >>> 2, (mapping >>> 2) + 7);
+      this.adTimeMapping = {
+        size: words[0],
+        userData: words[1],
+        hasMapping: this.callbacks.get(words[2]),
+        contentTimeForStreamTime: this.callbacks.get(words[3]),
+        streamTimeForContentTime: this.callbacks.get(words[4]),
+        previousBreakForStreamTime: this.callbacks.get(words[5]),
+        release: words[6]
+      };
+      return 0;
+    },
     _lux_player_set_timed_metadata_enabled(handle, enabled) {
       if (!this.handles.has(handle)) return 2;
       this.timedMetadataEnabled.push(enabled);
@@ -1744,6 +1763,73 @@ test("client-side ad breaks and the reported break reach the native player", () 
   assert.throws(() => player.setClientSideAdBreaks([]), (error) => error.status === 2);
   assert.throws(() => player.reportClientSideAdBreak("pre", 0), (error) => error.status === 2);
   assert.throws(() => player.endClientSideAdBreak(), (error) => error.status === 2);
+});
+
+test("an ad time mapping answers the engine through the Wasm function table", () => {
+  const module = createModule();
+  const callbacksBefore = module.callbacks.size;
+  const player = LuxPlayer.create(module);
+  const mapping = {
+    contentTimeForStreamTime: (time) => (time < 30 ? Math.min(time, 20) : time - 10),
+    streamTimeForContentTime: (time) => (time < 20 ? time : time + 10),
+    previousBreakForStreamTime: (time) => (time < 20
+      ? null
+      : { id: "dai-ñ", start: 20, end: 30, contentStart: 20, contentResume: 20 })
+  };
+  player.setAdTimeMapping(mapping);
+  const record = module.adTimeMapping;
+  assert.equal(record.size, 28);
+  assert.equal(record.release, 0);
+  assert.equal(record.hasMapping(record.userData), 1);
+  assert.equal(record.contentTimeForStreamTime(record.userData, 40), 30);
+  assert.equal(record.streamTimeForContentTime(record.userData, 25), 35);
+  const adBreak = module._malloc(64);
+  const id = module._malloc(256);
+  assert.equal(record.previousBreakForStreamTime(record.userData, 10, adBreak, id, 256), 0);
+  assert.equal(record.previousBreakForStreamTime(record.userData, 25, adBreak, id, 256), 1);
+  const view = new DataView(module.HEAPU8.buffer, adBreak, 64);
+  assert.equal(module.UTF8ToString(id, view.getUint32(4, true)), "dai-ñ");
+  assert.deepEqual([8, 16, 24, 32].map((offset) => view.getFloat64(offset, true)), [20, 30, 20, 20]);
+  assert.equal(record.previousBreakForStreamTime(record.userData, 25, adBreak, id, 4), 0);
+
+  const failures = [];
+  const previousReportError = globalThis.reportError;
+  globalThis.reportError = (error) => failures.push(error.message);
+  player.setAdTimeMapping({
+    hasMapping: () => false,
+    contentTimeForStreamTime: () => {
+      throw new Error("mapping failure");
+    },
+    streamTimeForContentTime: () => "late",
+    previousBreakForStreamTime: () => ({ id: "x", start: 1, end: "2", contentStart: 1, contentResume: 1 })
+  });
+  globalThis.reportError = previousReportError;
+  const replaced = module.adTimeMapping;
+  assert.equal(replaced.contentTimeForStreamTime, record.contentTimeForStreamTime);
+  assert.equal(replaced.hasMapping(replaced.userData), 0);
+  globalThis.reportError = (error) => failures.push(error.message);
+  assert.ok(Number.isNaN(replaced.contentTimeForStreamTime(replaced.userData, 1)));
+  globalThis.reportError = previousReportError;
+  assert.ok(Number.isNaN(replaced.streamTimeForContentTime(replaced.userData, 1)));
+  assert.equal(replaced.previousBreakForStreamTime(replaced.userData, 1, adBreak, id, 256), 0);
+  assert.deepEqual(failures, ["mapping failure"]);
+
+  assert.throws(() => player.setAdTimeMapping({ contentTimeForStreamTime() {} }), TypeError);
+  assert.throws(() => player.setAdTimeMapping({ ...mapping, hasMapping: true }), TypeError);
+  assert.throws(() => player.setAdTimeMapping("mapping"), TypeError);
+  module.adTimeMappingStatus = 5;
+  assert.throws(() => player.setAdTimeMapping(null), { status: 5 });
+  assert.equal(replaced.hasMapping(replaced.userData), 0);
+  delete module.adTimeMappingStatus;
+  player.setAdTimeMapping(null);
+  assert.equal(module.adTimeMapping, null);
+  assert.equal(record.hasMapping(record.userData), 0);
+  module._free(adBreak);
+  module._free(id);
+  assert.equal(module.allocations.size, 0);
+  player.dispose();
+  assert.equal(module.callbacks.size, callbacksBefore);
+  assert.throws(() => player.setAdTimeMapping(mapping), /disposed/i);
 });
 
 test("the skip control and ad restrictions reach the caller", async () => {

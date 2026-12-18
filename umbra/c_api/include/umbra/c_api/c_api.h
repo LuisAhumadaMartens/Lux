@@ -127,6 +127,18 @@ typedef struct lux_ad_break {
   uint8_t restrict_jump;
 } lux_ad_break;
 
+typedef struct lux_ad_time_mapping {
+  uint32_t struct_size;
+  void* user_data;
+  uint8_t (*has_mapping)(void* user_data);
+  double (*content_time_for_stream_time)(void* user_data, double stream_time);
+  double (*stream_time_for_content_time)(void* user_data, double content_time);
+  uint8_t (*previous_break_for_stream_time)(void* user_data, double stream_time,
+                                            lux_ad_break* ad_break, char* id,
+                                            size_t id_capacity);
+  void (*release)(void* user_data);
+} lux_ad_time_mapping;
+
 typedef struct lux_ad_restriction {
   uint32_t struct_size;
   uint32_t kind;
@@ -329,6 +341,8 @@ lux_status lux_player_report_client_side_ad_break(lux_handle player,
                                                   size_t id_size, double time,
                                                   uint8_t* accepted);
 lux_status lux_player_end_client_side_ad_break(lux_handle player);
+lux_status lux_player_set_ad_time_mapping(lux_handle player,
+                                          const lux_ad_time_mapping* mapping);
 lux_status lux_player_ad_break_count(lux_handle player, size_t* count);
 lux_status lux_player_ad_break_at(lux_handle player, size_t index,
                                   lux_ad_break* ad_break, char* id,

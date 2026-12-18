@@ -98,6 +98,7 @@ test("the element exposes the ad timeline of the player", () => {
   assert.match(source, /  canSkipAdBreak\(\) \{/);
   assert.match(source, /  skipAdBreak\(\) \{/);
   assert.match(source, /  setAdRestrictionListener\(listener\) \{/);
+  assert.match(source, /  setAdTimeMapping\(mapping\) \{/);
 });
 
 test("the motion preference maps to the design token motion context", async () => {

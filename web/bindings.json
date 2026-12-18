@@ -99,6 +99,7 @@
     ["setClientSideAdBreaks", "(breaks: readonly LuxClientSideAdBreak[]): boolean"],
     ["reportClientSideAdBreak", "(id: string, time: number): boolean"],
     ["endClientSideAdBreak", "(): void"],
+    ["setAdTimeMapping", "(mapping: LuxAdTimeMapping | null): void"],
     ["setTimedMetadataListener", "(listener: ((metadata: LuxTimedMetadata) => void) | null): void"],
     ["canSkipAdBreak", "(): boolean"],
     ["skipAdBreak", "(): boolean"],

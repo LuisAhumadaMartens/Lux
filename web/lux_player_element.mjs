@@ -911,6 +911,10 @@ export class LuxPlayerElement extends HTMLElement {
     this.#player?.endClientSideAdBreak?.();
   }
 
+  setAdTimeMapping(mapping) {
+    this.#player?.setAdTimeMapping?.(mapping);
+  }
+
   setTimedMetadataListener(listener) {
     this.#player?.setTimedMetadataListener?.(listener);
   }

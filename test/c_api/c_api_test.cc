@@ -1655,6 +1655,150 @@ TEST_F(CApiTextCueTest, AdRuleEntryPointsRejectInvalidArgumentsAndThreads) {
   EXPECT_EQ(available, 9);
 }
 
+struct ProviderMapping {
+  uint8_t has_mapping = 1;
+  std::string break_id = "dai";
+  int releases = 0;
+};
+
+ProviderMapping* MappingOf(void* user_data) {
+  return static_cast<ProviderMapping*>(user_data);
+}
+
+lux_ad_time_mapping ProviderMappingRecord(ProviderMapping& state) {
+  lux_ad_time_mapping mapping{};
+  mapping.struct_size = sizeof(lux_ad_time_mapping);
+  mapping.user_data = &state;
+  mapping.has_mapping = [](void* user_data) -> uint8_t {
+    return MappingOf(user_data)->has_mapping;
+  };
+  mapping.content_time_for_stream_time = [](void*, double stream_time) {
+    if (stream_time < 20.0) {
+      return stream_time;
+    }
+    return stream_time < 30.0 ? 20.0 : stream_time - 10.0;
+  };
+  mapping.stream_time_for_content_time = [](void*, double content_time) {
+    return content_time < 20.0 ? content_time : content_time + 10.0;
+  };
+  mapping.previous_break_for_stream_time =
+      [](void* user_data, double stream_time, lux_ad_break* ad_break, char* id,
+         size_t id_capacity) -> uint8_t {
+    const std::string& break_id = MappingOf(user_data)->break_id;
+    if (stream_time < 20.0) {
+      return 0;
+    }
+    ad_break->id_size = static_cast<uint32_t>(break_id.size());
+    std::copy_n(break_id.data(), std::min(break_id.size(), id_capacity), id);
+    ad_break->start = 20.0;
+    ad_break->end = 30.0;
+    ad_break->content_start = 20.0;
+    ad_break->content_resume = 20.0;
+    return 1;
+  };
+  mapping.release = [](void* user_data) { ++MappingOf(user_data)->releases; };
+  return mapping;
+}
+
+std::optional<std::string> CurrentBreakId(lux_handle handle) {
+  lux_ad_break current{};
+  current.struct_size = sizeof(lux_ad_break);
+  std::string id(16, '\0');
+  size_t id_size = id.size();
+  uint8_t available = 7;
+  EXPECT_EQ(lux_player_get_current_ad_break(handle, &current, id.data(),
+                                            &id_size, &available),
+            LUX_STATUS_OK);
+  if (available == 0) {
+    return std::nullopt;
+  }
+  return id.substr(0, id_size);
+}
+
+double ContentTime(lux_handle handle) {
+  double seconds = -1.0;
+  EXPECT_EQ(lux_player_get_content_time(handle, &seconds), LUX_STATUS_OK);
+  return seconds;
+}
+
+TEST_F(CApiTextCueTest, AProviderTimeMappingAnswersContentTimeAndSnapsBack) {
+  source_->description.streams = {VideoStreamConfig()};
+  source_->description.duration = penumbra::MediaTime::FromSeconds(60);
+  const std::string url = "https://example.test/dai.m3u8";
+  ASSERT_EQ(lux_player_set_source(handle_, url.data(), url.size()),
+            LUX_STATUS_OK);
+  source_->CompleteOpen();
+  DrainEventTypes(handle_);
+
+  ProviderMapping state;
+  const lux_ad_time_mapping mapping = ProviderMappingRecord(state);
+  ASSERT_EQ(lux_player_set_ad_time_mapping(handle_, &mapping), LUX_STATUS_OK);
+  ASSERT_EQ(lux_player_set_current_time(handle_, 25.0), LUX_STATUS_OK);
+  EXPECT_DOUBLE_EQ(ContentTime(handle_), 20.0);
+  EXPECT_EQ(CurrentBreakId(handle_), "dai");
+  double break_time = 0.0;
+  ASSERT_EQ(lux_player_get_current_ad_break_time(handle_, &break_time),
+            LUX_STATUS_OK);
+  EXPECT_DOUBLE_EQ(break_time, 0.0);
+  double current_time = 0.0;
+  ASSERT_EQ(lux_player_get_current_time(handle_, &current_time), LUX_STATUS_OK);
+  EXPECT_DOUBLE_EQ(current_time, 20.0);
+
+  ASSERT_EQ(lux_player_set_current_time(handle_, 40.0), LUX_STATUS_OK);
+  EXPECT_DOUBLE_EQ(ContentTime(handle_), 30.0);
+  EXPECT_EQ(CurrentBreakId(handle_), std::nullopt);
+
+  state.has_mapping = 0;
+  EXPECT_DOUBLE_EQ(ContentTime(handle_), 40.0);
+  state.has_mapping = 1;
+  state.break_id = std::string(300, 'x');
+  ASSERT_EQ(lux_player_set_current_time(handle_, 25.0), LUX_STATUS_OK);
+  EXPECT_EQ(CurrentBreakId(handle_), std::nullopt);
+  EXPECT_EQ(state.releases, 0);
+
+  ASSERT_EQ(lux_player_set_ad_time_mapping(handle_, nullptr), LUX_STATUS_OK);
+  EXPECT_EQ(state.releases, 1);
+  EXPECT_DOUBLE_EQ(ContentTime(handle_), 25.0);
+
+  ProviderMapping replaced;
+  const lux_ad_time_mapping second = ProviderMappingRecord(replaced);
+  ASSERT_EQ(lux_player_set_ad_time_mapping(handle_, &second), LUX_STATUS_OK);
+  ASSERT_EQ(lux_player_set_ad_time_mapping(handle_, &mapping), LUX_STATUS_OK);
+  EXPECT_EQ(replaced.releases, 1);
+  ASSERT_EQ(lux_player_destroy(handle_), LUX_STATUS_OK);
+  handle_ = 0;
+  EXPECT_EQ(state.releases, 2);
+}
+
+TEST_F(CApiTextCueTest, AdTimeMappingRejectsInvalidRecordsAndThreads) {
+  ProviderMapping state;
+  lux_ad_time_mapping mapping = ProviderMappingRecord(state);
+  EXPECT_EQ(lux_player_set_ad_time_mapping(0, &mapping),
+            LUX_STATUS_INVALID_HANDLE);
+  mapping.struct_size = sizeof(lux_ad_time_mapping) - 1;
+  EXPECT_EQ(lux_player_set_ad_time_mapping(handle_, &mapping),
+            LUX_STATUS_INVALID_ARGUMENT);
+  mapping = ProviderMappingRecord(state);
+  mapping.previous_break_for_stream_time = nullptr;
+  EXPECT_EQ(lux_player_set_ad_time_mapping(handle_, &mapping),
+            LUX_STATUS_INVALID_ARGUMENT);
+  mapping = ProviderMappingRecord(state);
+  mapping.has_mapping = nullptr;
+  EXPECT_EQ(lux_player_set_ad_time_mapping(handle_, &mapping),
+            LUX_STATUS_INVALID_ARGUMENT);
+  mapping = ProviderMappingRecord(state);
+  lux_status status = LUX_STATUS_OK;
+  std::thread([&] {
+    status = lux_player_set_ad_time_mapping(handle_, &mapping);
+  }).join();
+  EXPECT_EQ(status, LUX_STATUS_WRONG_THREAD);
+  EXPECT_EQ(state.releases, 0);
+  mapping.release = nullptr;
+  ASSERT_EQ(lux_player_set_ad_time_mapping(handle_, &mapping), LUX_STATUS_OK);
+  ASSERT_EQ(lux_player_set_ad_time_mapping(handle_, nullptr), LUX_STATUS_OK);
+  EXPECT_EQ(state.releases, 0);
+}
+
 TEST_F(CApiTextCueTest, ServerGuidedAdBreaksReportContentTime) {
   source_->description.streams = {VideoStreamConfig()};
   source_->description.duration = penumbra::MediaTime::FromSeconds(60);
