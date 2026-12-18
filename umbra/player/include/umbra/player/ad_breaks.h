@@ -12,6 +12,13 @@ struct StitchedAdBreak {
   double duration = 0.0;
 };
 
+struct InterstitialAdBreak {
+  std::string id;
+  double content_start = 0.0;
+  double duration = 0.0;
+  std::optional<double> resume_offset;
+};
+
 struct AdBreakInfo {
   std::string id;
   double start = 0.0;

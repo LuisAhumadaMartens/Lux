@@ -17,6 +17,22 @@ The start of the break in stream time, which is the time `currentTime` reports f
 \var umbra::player::StitchedAdBreak::duration
 The length of the break in seconds.
 
+\struct umbra::player::InterstitialAdBreak
+A server-guided break, such as an HLS interstitial that plays in place on the same pipeline, placed by content time.
+
+\var umbra::player::InterstitialAdBreak::id
+The identifier of the break, as the `ID` attribute of the interstitial names it.
+
+\var umbra::player::InterstitialAdBreak::content_start
+The content time at which the break starts, which is the time `currentTime` reports for server-guided breaks.
+
+\var umbra::player::InterstitialAdBreak::duration
+The length of the ad media the stream plays for the break, in seconds.
+
+\var umbra::player::InterstitialAdBreak::resume_offset
+How far content moves on while the break plays, in seconds, as `X-RESUME-OFFSET` gives it. Empty means the break
+replaces its own duration of content, and 0 means it is inserted without replacing any.
+
 \struct umbra::player::AdBreakInfo
 An ad break as Player::ad_breaks() and Player::current_ad_break() report it.
 
@@ -24,7 +40,8 @@ An ad break as Player::ad_breaks() and Player::current_ad_break() report it.
 The identifier of the break.
 
 \var umbra::player::AdBreakInfo::start
-The start of the break in presentation time.
+The start of the break in presentation time. For server-guided breaks that is the stream's time, not `currentTime`,
+which reports content time.
 
 \var umbra::player::AdBreakInfo::end
 The end of the break in presentation time.
@@ -33,7 +50,8 @@ The end of the break in presentation time.
 The content time reported while the break plays. Content time stays there until the break ends.
 
 \var umbra::player::AdBreakInfo::content_resume
-The content time at which content continues after the break. It equals `content_start` for a stitched break.
+The content time at which content continues after the break. It equals `content_start` for a stitched break and for an
+inserted server-guided break.
 
 \fn bool umbra::player::AdBreakInfo::operator==(const AdBreakInfo&, const AdBreakInfo&)
 Compares every member.

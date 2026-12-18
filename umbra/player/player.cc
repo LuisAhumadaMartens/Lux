@@ -894,6 +894,7 @@ class Player::Impl {
 
   void Load() {
     stitched_breaks_.clear();
+    server_guided_breaks_.clear();
     provider_mapping_.reset();
     played_breaks_.clear();
     snapback_.reset();
@@ -1186,13 +1187,18 @@ class Player::Impl {
     }
     snapback_.reset();
     observed_break_.reset();
+    const ads::AdClock clock = AdClockNow();
+    const penumbra::MediaTime target =
+        clock.Model() == ads::AdModel::kServerGuided
+            ? clock.StreamTimeForCurrentTime(FromSeconds(seconds))
+            : FromSeconds(seconds);
     std::vector<ads::TimelineBreak> crossed =
-        CrossedBreaks(machine_.CurrentTime(), FromSeconds(seconds));
+        CrossedBreaks(machine_.CurrentTime(), target);
     if (crossed.empty()) {
-      return SeekTo(seconds, fast);
+      return SeekTo(ToSeconds(target), fast, seconds);
     }
     const penumbra::MediaTime resume =
-        std::max(FromSeconds(seconds), crossed.back().stream_end);
+        std::max(target, crossed.back().stream_end);
     const double first = ToSeconds(crossed.front().stream_start);
     snapback_ = Snapback{.breaks = std::move(crossed), .resume = resume};
     Trace(TraceCategory::kPlayer, "player.ad_snapback");
@@ -1202,9 +1208,10 @@ class Player::Impl {
   std::vector<ads::TimelineBreak> CrossedBreaks(penumbra::MediaTime from,
                                                 penumbra::MediaTime to) {
     std::vector<ads::TimelineBreak> crossed;
-    const ads::AdClock clock = StitchedClock();
-    if (clock.Model() != ads::AdModel::kStitched || !from.is_finite() ||
-        !to.is_finite() || to <= from ||
+    const ads::AdClock clock = AdClockNow();
+    if ((clock.Model() != ads::AdModel::kStitched &&
+         clock.Model() != ads::AdModel::kServerGuided) ||
+        !from.is_finite() || !to.is_finite() || to <= from ||
         clock.BreakAtStreamTime(from).has_value()) {
       return crossed;
     }
@@ -1261,7 +1268,7 @@ class Player::Impl {
     if (!now.is_finite()) {
       return;
     }
-    const ads::AdClock clock = StitchedClock();
+    const ads::AdClock clock = AdClockNow();
     const std::optional<ads::BreakPosition> position =
         clock.BreakAtStreamTime(now);
     std::optional<ads::TimelineBreak> finished;
@@ -1292,25 +1299,27 @@ class Player::Impl {
     static_cast<void>(SeekTo(resume));
   }
 
-  bool SeekTo(double seconds, bool fast = false) {
+  bool SeekTo(double seconds, bool fast = false,
+              std::optional<double> requested = std::nullopt) {
     if (!std::isfinite(seconds)) {
       return false;
     }
+    const double reported = requested.value_or(seconds);
     Trace(TraceCategory::kPlayer, fast ? "player.fast_seek" : "player.seek");
     if (fast) {
       if (const auto snap = settings_.Get("playback.seek.fast_mode_snap");
           snap.has_value()) {
         machine_.SetFastSeekSnap(FastSeekSnapFrom(*snap));
       }
-      static_cast<void>(machine_.FastSeek(FromSeconds(seconds), seconds));
+      static_cast<void>(machine_.FastSeek(FromSeconds(seconds), reported));
     } else {
-      static_cast<void>(machine_.Seek(FromSeconds(seconds), seconds));
+      static_cast<void>(machine_.Seek(FromSeconds(seconds), reported));
     }
     UpdateTracks();
     return true;
   }
 
-  double CurrentTime() {
+  double StreamTime() {
     UpdateTracks();
     const std::optional<double> default_start_position =
         machine_.DefaultStartPositionSeconds();
@@ -1318,6 +1327,29 @@ class Player::Impl {
       return *default_start_position;
     }
     return ToSeconds(machine_.CurrentTime());
+  }
+
+  double CurrentTime() {
+    const ads::AdClock clock = AdClockNow();
+    if (clock.Model() != ads::AdModel::kServerGuided ||
+        machine_.DefaultStartPositionSeconds().has_value()) {
+      return StreamTime();
+    }
+    UpdateTracks();
+    return ToSeconds(clock.CurrentTimeForStreamTime(machine_.CurrentTime()));
+  }
+
+  static penumbra::MediaTime ElementTime(penumbra::MediaTime stream_time,
+                                         const ads::AdClock& clock) {
+    if (clock.Model() != ads::AdModel::kServerGuided ||
+        !stream_time.is_finite()) {
+      return stream_time;
+    }
+    return clock.ContentTimeForStreamTime(stream_time);
+  }
+
+  double Duration() const {
+    return ToSeconds(ElementTime(machine_.GetDuration(), AdClockNow()));
   }
 
   bool SetStitchedAdBreaks(const std::vector<StitchedAdBreak>& breaks) {
@@ -1336,11 +1368,65 @@ class Player::Impl {
     if (!ads::AdTimeline::FromStreamBreaks(converted).ok()) {
       return false;
     }
+    const double before = Duration();
     stitched_breaks_ = std::move(converted);
+    if (!stitched_breaks_.empty()) {
+      server_guided_breaks_.clear();
+    }
+    NotifyDurationChange(before);
     return true;
   }
 
-  std::optional<ads::AdTimeline> StitchedTimeline() const {
+  bool SetServerGuidedAdBreaks(const std::vector<InterstitialAdBreak>& breaks) {
+    std::vector<ads::ContentBreak> converted;
+    converted.reserve(breaks.size());
+    for (const InterstitialAdBreak& ad_break : breaks) {
+      const double advance = ad_break.resume_offset.value_or(ad_break.duration);
+      if (!std::isfinite(ad_break.content_start) ||
+          !std::isfinite(ad_break.duration) || !std::isfinite(advance) ||
+          advance < 0.0) {
+        return false;
+      }
+      converted.push_back(ads::ContentBreak{
+          .id = ad_break.id,
+          .content_start = FromSeconds(ad_break.content_start),
+          .ad_duration = penumbra::TimeDelta::FromMicroseconds(
+              FromSeconds(ad_break.duration).InMicroseconds()),
+          .content_advance = penumbra::TimeDelta::FromMicroseconds(
+              FromSeconds(advance).InMicroseconds())});
+    }
+    if (!ads::AdTimeline::FromContentBreaks(converted).ok()) {
+      return false;
+    }
+    const double before = Duration();
+    server_guided_breaks_ = std::move(converted);
+    if (!server_guided_breaks_.empty()) {
+      stitched_breaks_.clear();
+    }
+    NotifyDurationChange(before);
+    return true;
+  }
+
+  void NotifyDurationChange(double before) {
+    const double after = Duration();
+    if (machine_.GetReadyState() == ReadyState::kHaveNothing ||
+        (std::isnan(before) && std::isnan(after)) || before == after) {
+      return;
+    }
+    pipeline::MediaEvent event;
+    event.type = pipeline::MediaEventType::kDurationChange;
+    event.state = machine_.Snapshot();
+    machine_.Events().Push(std::move(event));
+  }
+
+  std::optional<ads::AdTimeline> AdTimelineNow() const {
+    if (!server_guided_breaks_.empty()) {
+      auto timeline = ads::AdTimeline::FromContentBreaks(server_guided_breaks_);
+      if (!timeline.ok()) {
+        return std::nullopt;
+      }
+      return *std::move(timeline);
+    }
     if (stitched_breaks_.empty()) {
       return std::nullopt;
     }
@@ -1354,11 +1440,14 @@ class Player::Impl {
     return *std::move(timeline);
   }
 
-  ads::AdClock StitchedClock() const {
-    std::optional<ads::AdTimeline> timeline = StitchedTimeline();
+  ads::AdClock AdClockNow() const {
+    std::optional<ads::AdTimeline> timeline = AdTimelineNow();
     ads::AdClock clock;
     if (timeline.has_value()) {
-      clock = ads::AdClock(ads::AdModel::kStitched, *std::move(timeline));
+      clock = ads::AdClock(server_guided_breaks_.empty()
+                               ? ads::AdModel::kStitched
+                               : ads::AdModel::kServerGuided,
+                           *std::move(timeline));
     } else if (provider_mapping_.has_value()) {
       clock = ads::AdClock(ads::AdModel::kStitched, ads::AdTimeline());
     }
@@ -1385,17 +1474,17 @@ class Player::Impl {
   }
 
   double ContentTime() {
-    const double current = CurrentTime();
+    const double current = StreamTime();
     if (!std::isfinite(current)) {
       return current;
     }
     return ToSeconds(
-        StitchedClock().ContentTimeForStreamTime(FromSeconds(current)));
+        AdClockNow().ContentTimeForStreamTime(FromSeconds(current)));
   }
 
   std::vector<AdBreakInfo> AdBreaks() const {
     std::vector<AdBreakInfo> result;
-    const std::optional<ads::AdTimeline> timeline = StitchedTimeline();
+    const std::optional<ads::AdTimeline> timeline = AdTimelineNow();
     if (timeline.has_value()) {
       for (const ads::TimelineBreak& ad_break : timeline->Breaks()) {
         result.push_back(PublicBreak(ad_break));
@@ -1405,11 +1494,11 @@ class Player::Impl {
   }
 
   std::optional<ads::BreakPosition> CurrentBreakPosition() {
-    const double current = CurrentTime();
+    const double current = StreamTime();
     if (!std::isfinite(current)) {
       return std::nullopt;
     }
-    return StitchedClock().BreakAtStreamTime(FromSeconds(current));
+    return AdClockNow().BreakAtStreamTime(FromSeconds(current));
   }
 
   std::optional<AdBreakInfo> CurrentAdBreak() {
@@ -1451,16 +1540,18 @@ class Player::Impl {
     if (machine_.GetReadyState() == ReadyState::kHaveNothing) {
       return {};
     }
+    const ads::AdClock clock = AdClockNow();
     const auto range = machine_.GetSeekableRange();
     if (range.has_value()) {
-      return TimeRanges(
-          {{.start = ToSeconds(range->start), .end = ToSeconds(range->end)}});
+      return TimeRanges({{.start = ToSeconds(ElementTime(range->start, clock)),
+                          .end = ToSeconds(ElementTime(range->end, clock))}});
     }
     if (!machine_.GetDuration().is_finite()) {
       return {};
     }
     return TimeRanges(
-        {{.start = 0.0, .end = ToSeconds(machine_.GetDuration())}});
+        {{.start = 0.0,
+          .end = ToSeconds(ElementTime(machine_.GetDuration(), clock))}});
   }
 
   std::optional<MediaError> Error() const {
@@ -1614,6 +1705,15 @@ class Player::Impl {
     return track;
   }
 
+  void ToElementClock(pipeline::MediaElementState& state) const {
+    const ads::AdClock clock = AdClockNow();
+    if (clock.Model() != ads::AdModel::kServerGuided) {
+      return;
+    }
+    state.current_time = clock.CurrentTimeForStreamTime(state.current_time);
+    state.duration = ElementTime(state.duration, clock);
+  }
+
   void Dispatch() {
     AdvanceAdBreaks();
     UpdateTracks();
@@ -1632,12 +1732,13 @@ class Player::Impl {
           completion->callback(std::move(completion->result));
         }
       } else if (queue.DropCount() == drop_count) {
-        const auto& event = std::get<pipeline::MediaEvent>(entry);
+        auto& event = std::get<pipeline::MediaEvent>(entry);
         if (evidence_ != nullptr) {
           evidence_->Log()->Record(observability::MediaEventEvidence(
               ToEventType(event.type),
               event.state.current_time.InMicroseconds()));
         }
+        ToElementClock(event.state);
         Deliver(event, *registry, alive);
       }
     }
@@ -2050,6 +2151,7 @@ class Player::Impl {
   std::string src_;
   bool src_set_ = false;
   std::vector<ads::StreamBreak> stitched_breaks_;
+  std::vector<ads::ContentBreak> server_guided_breaks_;
   std::optional<PublicTimeMapping> provider_mapping_;
   struct Snapback {
     std::vector<ads::TimelineBreak> breaks;
@@ -2188,9 +2290,7 @@ bool Player::FastSeek(double seconds) { return impl_->UserSeek(seconds, true); }
 
 bool Player::seeking() const { return impl_->Machine().IsSeeking(); }
 
-double Player::duration() const {
-  return ToSeconds(impl_->Machine().GetDuration());
-}
+double Player::duration() const { return impl_->Duration(); }
 
 TimeRanges Player::buffered() const { return impl_->Buffered(); }
 
@@ -2202,6 +2302,11 @@ double Player::content_time() const { return impl_->ContentTime(); }
 
 bool Player::SetStitchedAdBreaks(const std::vector<StitchedAdBreak>& breaks) {
   return impl_->SetStitchedAdBreaks(breaks);
+}
+
+bool Player::SetServerGuidedAdBreaks(
+    const std::vector<InterstitialAdBreak>& breaks) {
+  return impl_->SetServerGuidedAdBreaks(breaks);
 }
 
 std::vector<AdBreakInfo> Player::ad_breaks() const { return impl_->AdBreaks(); }

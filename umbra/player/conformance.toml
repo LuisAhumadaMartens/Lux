@@ -193,8 +193,11 @@ tests = [
   "AdSeekPlayerTest.ForwardSeekPlaysTheLastCrossedBreakThenTheTarget",
   "AdSeekPlayerTest.AllPolicyPlaysEveryCrossedBreakInOrder",
   "AdSeekPlayerTest.NonePolicySeeksStraightToTheTarget",
+  "ServerGuidedPlayerTest.CurrentTimeReportsContentTimeAroundBreaks",
+  "ServerGuidedPlayerTest.SeeksTakeContentTime",
+  "ServerGuidedPlayerTest.ForwardSeekPlaysTheCrossedBreakFirst",
 ]
-note = "With stitched ad breaks or a provider time mapping, a forward seek that crosses unwatched breaks plays them first under ads.seek.play_skipped_breaks, then continues to the target (ADR-0043, ADR-0048). The same applies to fastSeek."
+note = "With server-guided breaks it reports and takes content time, so it holds while a break plays (ADR-0048). With those, with stitched ad breaks or with a provider time mapping, a forward seek that crosses unwatched breaks plays them first under ads.seek.play_skipped_breaks, then continues to the target (ADR-0043, ADR-0048). The same applies to fastSeek."
 
 [[row]]
 name = "fastSeek"
@@ -236,7 +239,10 @@ tests = [
   "PlayerTest.DurationIsNanBeforeMetadata",
   "PlayerTest.DurationIsInfinityWhenTheStreamIsUnbounded",
   "WptOffsetsDuration.InitialValueIsNan",
+  "ServerGuidedPlayerTest.DurationAndSeekableExcludeInsertedAdTime",
+  "ServerGuidedPlayerTest.SettingBreaksFiresDurationChangeInContentTime",
 ]
+note = "With server-guided breaks it is the content duration, without the ad time (ADR-0048)."
 
 [[row]]
 name = "buffered"
@@ -264,8 +270,9 @@ tests = [
   "WptSeekingSeekToNegativeTime.ClampsToTheStartOfTheSeekableRange",
   "PlayerTest.LiveAttributesFollowTheSourceTimeline",
   "PlayerTest.LiveSettingsApplyOnNextLoad",
+  "ServerGuidedPlayerTest.DurationAndSeekableExcludeInsertedAdTime",
 ]
-note = "Live sources report their DVR window, or only the live region when `live.dvr.enabled` is off (ADR-0060)."
+note = "Live sources report their DVR window, or only the live region when `live.dvr.enabled` is off (ADR-0060). With server-guided breaks the range is in content time (ADR-0048)."
 
 [[row]]
 name = "readyState"
@@ -936,6 +943,26 @@ tests = [
   "CApiTextCueTest.AdBreakEntryPointsRejectInvalidArgumentsAndThreads",
 ]
 note = "Sets the ad breaks stitched into the stream, in stream time, from a DAI provider or the app's cue points (ADR-0048). Rejects overlapping, negative or non-finite breaks and keeps the previous table. Load clears it. The C ABI, JavaScript and Swift bindings expose it."
+
+[[row]]
+name = "setServerGuidedAdBreaks"
+kind = "extension"
+cpp = ["SetServerGuidedAdBreaks"]
+status = "implemented"
+since = "M10"
+stability = "experimental"
+tests = [
+  "ServerGuidedPlayerTest.CurrentTimeReportsContentTimeAroundBreaks",
+  "ServerGuidedPlayerTest.ReplacedContentDoesNotMoveTheCurrentTimeBack",
+  "ServerGuidedPlayerTest.DurationAndSeekableExcludeInsertedAdTime",
+  "ServerGuidedPlayerTest.SettingBreaksFiresDurationChangeInContentTime",
+  "ServerGuidedPlayerTest.SeeksTakeContentTime",
+  "ServerGuidedPlayerTest.ForwardSeekPlaysTheCrossedBreakFirst",
+  "ServerGuidedPlayerTest.InvalidBreaksAreRejected",
+  "ServerGuidedPlayerTest.StitchedAndServerGuidedBreaksReplaceEachOther",
+  "ServerGuidedPlayerTest.LoadingANewSourceClearsTheBreaks",
+]
+note = "Sets the server-guided breaks that play in place, in content time with an optional resume offset (ADR-0048). currentTime, duration, seekable and event state then report content time, and seeks take content time. Rejects negative, non-finite or overlapping breaks and keeps the previous table. Replaces stitched breaks, and load clears it. C++ only; no binding yet."
 
 [[row]]
 name = "setAdTimeMapping"

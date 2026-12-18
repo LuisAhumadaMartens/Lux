@@ -256,8 +256,9 @@ HTML counterpart: setting `currentTime`. Before metadata the value becomes the d
 playback seeks to it when the metadata arrives. Returns false, and does nothing, for NaN and infinite values, where
 HTML throws a `TypeError`. The position is clamped to the media, and `seeking` and `current_time()` change at once.
 
-With breaks set by Player::SetStitchedAdBreaks() or a provider mapping set by Player::SetAdTimeMapping(), a forward
-seek from outside a break that crosses breaks not yet watched follows `ads.seek.play_skipped_breaks`. Under `last`,
+With breaks set by Player::SetServerGuidedAdBreaks() the value is content time, and the player seeks to the stream
+time after any break at that point. With those breaks, with breaks set by Player::SetStitchedAdBreaks() or with a
+provider mapping set by Player::SetAdTimeMapping(), a forward seek from outside a break that crosses breaks not yet watched follows `ads.seek.play_skipped_breaks`. Under `last`,
 the default, the player seeks to the start of the last crossed break instead, and under `all` to the first. When the
 break ends, playback moves to the next selected break or to the target, or to the end of the last break if the target
 lies inside it. A break counts as watched once playback runs past its end, and the breaks that the policy skips count
@@ -283,7 +284,8 @@ HTML counterpart: `seeking`.
 Returns the length of the media in seconds.
 
 HTML counterpart: `duration`. It is NaN before the metadata is known and +Infinity for a stream with no announced
-end.
+end. With breaks set by Player::SetServerGuidedAdBreaks() it is the content duration, which leaves out the ad time,
+and setting or clearing such breaks fires `durationchange` when the value changes.
 
 \fn TimeRanges umbra::player::Player::buffered() const
 Returns the range of media that is buffered.
@@ -299,7 +301,8 @@ HTML counterpart: `seekable`. It is empty before metadata. A live presentation r
 earliest position that can still be fetched to the live edge, and the range moves as the window slides. With the
 `live.dvr.enabled` setting off it is limited to the region that counts as the live edge. A live presentation that
 has ended reports the window its final manifest still lists. Other media covers 0 to `duration`, and an unbounded
-stream without a live window reports an empty range.
+stream without a live window reports an empty range. With breaks set by Player::SetServerGuidedAdBreaks() the range
+is in content time, like `currentTime`.
 
 \fn std::optional<std::chrono::system_clock::time_point> umbra::player::Player::GetStartDate() const
 Returns the wall-clock date of the start of the media timeline.
@@ -323,7 +326,8 @@ with no HTML counterpart.
 Returns the content time of the playhead in seconds.
 
 Content time is the position in the programme with ad time left out. When a provider mapping set with Player::SetAdTimeMapping() has a mapping, the
-provider gives it. For breaks set with Player::SetStitchedAdBreaks(), it is `currentTime` minus the length of the breaks before it, and a position inside a
+provider gives it. For breaks set with Player::SetServerGuidedAdBreaks() it equals `currentTime`. For breaks set with
+Player::SetStitchedAdBreaks(), it is `currentTime` minus the length of the breaks before it, and a position inside a
 break maps to the content time at which the break sits. For a live stitched stream it equals `currentTime`, as IMA
 defines it. Without ad breaks it equals `currentTime`. `currentTime` itself is unchanged
 ([ADR-0048](../../../../adr/0048-map-ad-timelines-explicitly-and-split-current-time-by-ad-model.md)). It is an
@@ -336,6 +340,17 @@ The breaks are in stream time, from a DAI provider or the app's own cue points, 
 keeps the previous breaks, when a break has a negative or non-finite start or duration, or when two breaks overlap.
 An empty list clears the breaks. Loading a new source clears them too. It is an experimental extension with no HTML
 counterpart.
+
+\fn bool umbra::player::Player::SetServerGuidedAdBreaks(const std::vector<InterstitialAdBreak>& breaks)
+Sets the server-guided breaks that the current stream plays in place.
+
+The breaks are in content time, as the interstitials of an HLS playlist place them, in any order. While they are set,
+`currentTime`, `duration`, `seekable` and the state that events carry report content time, so the position holds
+while a break plays
+([ADR-0048](../../../../adr/0048-map-ad-timelines-explicitly-and-split-current-time-by-ad-model.md)). Returns false,
+and keeps the previous breaks, when a time is negative or not finite, or when a break starts inside the content that
+an earlier one replaces. An empty list clears the breaks. Setting breaks of one kind replaces breaks of the other
+kind, and loading a new source clears them. It is an experimental extension with no HTML counterpart.
 
 \fn std::vector<AdBreakInfo> umbra::player::Player::ad_breaks() const
 Returns the ad breaks on the presentation timeline, ordered by start.

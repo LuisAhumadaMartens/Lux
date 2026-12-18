@@ -163,8 +163,19 @@ A provider that owns the mapping implements the public
 table while it has a mapping. The table still gives `ad_breaks()` for the seek
 bar. A break from the provider with a non-finite time, or one that ends before
 it starts, is ignored. Loading a new source clears the mapping, as it clears
-the table. The provider mapping has no binding yet. Client-side and
-server-guided breaks are still open on #248.
+the table. The provider mapping has no binding yet.
+
+Server-guided breaks that play in place reach the player through
+`SetServerGuidedAdBreaks()`. Each `InterstitialAdBreak` gives its content start,
+the length of its ad media and an optional resume offset, which the player
+turns into a `ContentBreak` (an absent offset replaces the break's own length
+of content, and 0 inserts it). The player builds the table with
+`FromContentBreaks` and an `AdClock` with `kServerGuided`, so `currentTime`,
+`duration`, `seekable` and the state on each event are content time, and a
+seek converts the content target to stream time with `kAfterBreak`. Setting
+breaks of one model replaces those of the other, and the player fires
+`durationchange` when the content duration changes. Only C++ has it so far.
+Client-side breaks are still open on #248.
 
 The mapping lives in the `umbra::ad_timeline` library. It is built whatever
 `LUX_BUILD_ADS` says, because the player always needs it, while the rest of
@@ -190,7 +201,8 @@ time, and items that arrive after their time, go out on the next frame.
 
 ## Seeking over stitched breaks
 
-The player applies `ads.seek.play_skipped_breaks` to the stitched clock, so a
+The player applies `ads.seek.play_skipped_breaks` to the stitched and
+server-guided clocks, so a
 stream without the `AdManager` still gets the shared seek policy of ADR-0043.
 `set_current_time()` and `FastSeek()` look for the breaks between the playhead
 and the target with `PreviousBreakForStreamTime`, so a provider mapping decides
@@ -209,13 +221,14 @@ seek to the same time are not held.
   watched breaks.
 
 `X-RESTRICT`, the skip control and the typed restriction event are not applied
-to stitched breaks yet; they belong to #249.
+to stitched or server-guided breaks yet; they belong to #249.
 
 ## Not yet built
 
-The player uses `AdClock` for stitched breaks and provider mappings, but it does
-not yet drive the rest of the ads module. `TimedMetadataRouter` is not wired to
-`umbra::player::Player`, client-side and server-guided breaks do not reach the
-player's clock, and the provider mapping has no C ABI, JavaScript or Swift
-binding. The element-level conformance cases that also assert the events belong
+The player uses `AdClock` for stitched and server-guided breaks and for provider
+mappings, but it does not yet drive the rest of the ads module.
+`TimedMetadataRouter` is not wired to `umbra::player::Player`, client-side
+breaks do not reach the player's clock, and neither server-guided breaks nor
+the provider mapping have a C ABI, JavaScript or Swift binding. Asset lists,
+the second pipeline and the interstitial events are #256's. The element-level conformance cases that also assert the events belong
 to #374, and the rest to #248.

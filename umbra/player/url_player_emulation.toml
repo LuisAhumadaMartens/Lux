@@ -330,6 +330,12 @@ note = "Umbra keeps the break table; the URL player is not involved."
 
 [[member]]
 kind = "extension"
+name = "setServerGuidedAdBreaks"
+support = "full"
+note = "Umbra keeps the break table and maps the URL player's time through it; the URL player is not involved."
+
+[[member]]
+kind = "extension"
 name = "setAdTimeMapping"
 support = "full"
 note = "Umbra asks the provider's mapping; the URL player is not involved."
