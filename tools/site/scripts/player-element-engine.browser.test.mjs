@@ -2572,6 +2572,7 @@ test("a flash and beep clip on the WebCodecs path passes the A/V sync analyser w
       return {
         frames: capture.frames,
         windows: capture.windows,
+        series: clockSamples.filter((_, i) => i % 30 === 0).map(([w, c, x]) => [Math.round(w), Math.round((c - x) * 1000)]),
         clockRate: rate(1),
         contextRate: rate(2),
         videoRate,
@@ -2591,7 +2592,7 @@ test("a flash and beep clip on the WebCodecs path passes the A/V sync analyser w
     const reversed = run.windows.flatMap((window, index) => index > 0 && window.sample_position <= run.windows[index - 1].sample_position
       ? [[index, run.windows[index - 1].sample_position, window.sample_position]] : []);
     const summary = JSON.stringify({
-      clockRate: run.clockRate, contextRate: run.contextRate,
+      series: run.series, clockRate: run.clockRate, contextRate: run.contextRate,
       audioSpacing: spacing(audioOnsets), videoSpacing: spacing(videoOnsets),
       reversedWindows: reversed.length, firstReversed: reversed.slice(0, 4),
       frames: run.frames.length, windows: run.windows.length, sampleRate: run.sampleRate,
