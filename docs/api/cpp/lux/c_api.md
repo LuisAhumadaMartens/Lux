@@ -784,6 +784,18 @@ The URL player cannot play the source type.
 \def LUX_UI_SECTION_COUNT
 The number of UI sections, which is the length of `lux_ui_frame::section_versions`.
 
+\def LUX_TIMED_METADATA_EMSG
+The `lux_timed_metadata::kind` of an `emsg` box from fragmented MP4 or DASH.
+
+\def LUX_TIMED_METADATA_ID3
+The `lux_timed_metadata::kind` of an ID3 tag from MPEG-TS, packed audio or an `emsg` box that carries ID3.
+
+\def LUX_AD_RESTRICTION_SEEK
+The `lux_ad_restriction::kind` of a forward seek that a skip-restricted break refused.
+
+\def LUX_AD_RESTRICTION_PLAYBACK_RATE
+The `lux_ad_restriction::kind` of a playback rate above 1 that a skip-restricted break refused.
+
 \def LUX_UI_LAYOUT_DESKTOP
 Desktop UI layout. A direction seeks or changes the volume while no control is focused.
 
@@ -1148,13 +1160,17 @@ on-demand stream, inside a break it is the content position where the break star
 Replaces the server-stitched ad breaks of the current source.
 
 `breaks` holds `count` records whose identifiers are stored in `ids` back to back, without terminators; the `id_size`
-fields must add up to `ids_size`. A zero count clears the breaks. `accepted` receives 1 when the player took the list
+fields must add up to `ids_size`. Every record must have the same `struct_size`; the distance between records is that
+size rounded up to the record's alignment, so a size without tail padding also works. A caller built against an older
+header that ends the record after `duration` still works, and then the break has no skip control or restrictions. A
+zero count clears the breaks. `accepted` receives 1 when the player took the list
 and 0 when it rejected it, for example for overlapping breaks or non-finite times, and then the previous breaks stay.
 Loading a new source clears the breaks.
 
 Returns `LUX_STATUS_INVALID_ARGUMENT` for a null output, a null array with a non-zero count, an undersized record,
-identifier sizes that do not add up to `ids_size` or a null buffer with a non-zero size. Returns
-`LUX_STATUS_INVALID_HANDLE` for an unknown or released handle and `LUX_STATUS_WRONG_THREAD` off the owner thread.
+records of different sizes, a flag other than 0 or 1, identifier sizes that do not add up to `ids_size` or a null
+buffer with a non-zero size. Returns `LUX_STATUS_INVALID_HANDLE` for an unknown or released handle and
+`LUX_STATUS_WRONG_THREAD` off the owner thread.
 
 \fn lux_status lux_player_set_server_guided_ad_breaks(lux_handle player, const lux_interstitial_ad_break* breaks, size_t count, const char* ids, size_t ids_size, uint8_t* accepted)
 Replaces the server-guided breaks that the current stream plays in place.
@@ -1166,8 +1182,8 @@ receives 1 when the player took the list and 0 when it rejected it, for example 
 break inside content an earlier one replaces, and then the previous breaks stay. A zero count clears the breaks.
 Setting breaks of one ad model replaces those of the others, and loading a new source clears them.
 
-Returns `LUX_STATUS_INVALID_ARGUMENT` for a null output, a null array with a non-zero count, an undersized record, a
-`has_resume_offset` other than 0 or 1, identifier sizes that do not add up to `ids_size` or a null buffer with a
+Returns `LUX_STATUS_INVALID_ARGUMENT` for a null output, a null array with a non-zero count, an undersized record,
+records of different sizes, a flag other than 0 or 1, identifier sizes that do not add up to `ids_size` or a null buffer with a
 non-zero size. Returns `LUX_STATUS_INVALID_HANDLE` for an unknown or released handle and `LUX_STATUS_WRONG_THREAD` off
 the owner thread.
 
@@ -1201,6 +1217,50 @@ Reports that the client-side break has finished, so lux_player_get_current_ad_br
 Returns `LUX_STATUS_INVALID_HANDLE` for an unknown or released handle and `LUX_STATUS_WRONG_THREAD` off the owner
 thread.
 
+\fn lux_status lux_player_set_timed_metadata_enabled(lux_handle player, uint8_t enabled)
+Starts or stops collecting the `emsg` boxes and ID3 tags that the player delivers when playback reaches their stream
+time, for lux_player_poll_timed_metadata().
+
+Items that the player delivers while collection is off are not kept, and turning it off drops the items not yet
+polled. At most 256 items wait; past that, the oldest is dropped. Enabling it twice has no further effect.
+
+Returns `LUX_STATUS_INVALID_HANDLE` for an unknown or released handle and `LUX_STATUS_WRONG_THREAD` off the owner
+thread.
+
+\fn lux_status lux_player_poll_timed_metadata(lux_handle player, lux_timed_metadata* metadata, uint8_t* data, size_t* data_size, uint8_t* available)
+Delivers the queued events as lux_player_poll_entry() does, then takes the oldest collected timed metadata item.
+
+`*data_size` holds the capacity of `data`; a null buffer requires zero capacity. The call writes the item's scheme,
+value and payload one after another into `data`, their sizes into the record, and the total size into `*data_size`.
+When the capacity is too small it returns `LUX_STATUS_BUFFER_TOO_SMALL`, sets `available` to 1 and keeps the item for
+the next call. When nothing waits, `available` is 0 and `*data_size` is 0.
+
+Returns `LUX_STATUS_INVALID_ARGUMENT` for a null or undersized record, a null size or availability pointer, or a null
+buffer with a non-zero capacity. Returns `LUX_STATUS_INVALID_HANDLE` for an unknown or released handle and
+`LUX_STATUS_WRONG_THREAD` off the owner thread.
+
+\fn lux_status lux_player_set_ad_restrictions_enabled(lux_handle player, uint8_t enabled)
+Starts or stops collecting the seeks and playback rate changes that a skip-restricted ad break refused, for
+lux_player_poll_ad_restriction().
+
+Refusals while collection is off are not kept, and turning it off drops the refusals not yet polled. At most 64
+refusals wait; past that, the oldest is dropped. Enabling it twice has no further effect.
+
+Returns `LUX_STATUS_INVALID_HANDLE` for an unknown or released handle and `LUX_STATUS_WRONG_THREAD` off the owner
+thread.
+
+\fn lux_status lux_player_poll_ad_restriction(lux_handle player, lux_ad_restriction* restriction, char* break_id, size_t* break_id_size, uint8_t* available)
+Delivers the queued events as lux_player_poll_entry() does, then takes the oldest collected refusal.
+
+`*break_id_size` holds the capacity of `break_id`; a null buffer requires zero capacity. The call writes the
+identifier of the break that refused the request into `break_id` and its size into `*break_id_size`. When the capacity
+is too small it returns `LUX_STATUS_BUFFER_TOO_SMALL`, sets `available` to 1 and keeps the refusal for the next call.
+When nothing waits, `available` is 0 and `*break_id_size` is 0.
+
+Returns `LUX_STATUS_INVALID_ARGUMENT` for a null or undersized record, a null size or availability pointer, or a null
+buffer with a non-zero capacity. Returns `LUX_STATUS_INVALID_HANDLE` for an unknown or released handle and
+`LUX_STATUS_WRONG_THREAD` off the owner thread.
+
 \fn lux_status lux_player_ad_break_count(lux_handle player, size_t* count)
 Returns the number of ad breaks on the timeline through a non-null output pointer.
 
@@ -1209,6 +1269,8 @@ Copies an indexed ad break's record and identifier.
 
 `*id_size` holds the capacity of `id`; a null buffer requires zero capacity. The call writes the record and the
 required byte count. When the capacity is too small it returns `LUX_STATUS_BUFFER_TOO_SMALL` without writing `id`.
+A record whose `struct_size` ends after `content_resume`, from a caller built against an older header, receives the
+fields up to there and keeps its `struct_size`.
 
 Returns `LUX_STATUS_INVALID_ARGUMENT` for a null or undersized structure, a null size pointer, a null buffer with a
 non-zero capacity or an index past the end. Returns `LUX_STATUS_INVALID_HANDLE` for an unknown or released handle and
@@ -1223,11 +1285,28 @@ record is left unchanged and `*id_size` is 0.
 \fn lux_status lux_player_get_current_ad_break_time(lux_handle player, double* seconds)
 Reads the time in seconds since the current ad break started, or NaN outside a break.
 
+\fn lux_status lux_player_can_skip_ad_break(lux_handle player, uint8_t* can_skip)
+Reads 1 while the skip control of the current stitched or server-guided break is open and 0 otherwise, including
+outside a break and for a client-side break.
+
+Returns `LUX_STATUS_INVALID_ARGUMENT` for a null output, `LUX_STATUS_INVALID_HANDLE` for an unknown or released handle
+and `LUX_STATUS_WRONG_THREAD` off the owner thread.
+
+\fn lux_status lux_player_skip_ad_break(lux_handle player, uint8_t* skipped)
+Skips the current break when its skip control is open: the break counts as watched and playback moves to its end.
+`skipped` receives 1 when the player skipped the break and 0 when the control was closed.
+
+Returns `LUX_STATUS_INVALID_ARGUMENT` for a null output, `LUX_STATUS_INVALID_HANDLE` for an unknown or released handle
+and `LUX_STATUS_WRONG_THREAD` off the owner thread.
+
 \fn lux_status lux_player_get_current_time(lux_handle player, double* seconds)
 Reads the current playback time in seconds.
 
 \fn lux_status lux_player_set_current_time(lux_handle player, double seconds)
 Requests a seek to the specified time in seconds.
+
+Returns `LUX_STATUS_INVALID_ARGUMENT` when the player refuses the seek, which includes a forward seek inside a
+skip-restricted ad break; lux_player_poll_ad_restriction() then reports the refusal.
 
 \fn lux_status lux_player_get_seeking(lux_handle player, uint8_t* seeking)
 Reads whether the player is seeking as zero or one.
@@ -1249,6 +1328,9 @@ Reads the playback rate.
 
 \fn lux_status lux_player_set_playback_rate(lux_handle player, double rate)
 Sets a finite, non-negative playback rate.
+
+Inside a skip-restricted ad break a rate above 1 is refused with `LUX_STATUS_INVALID_ARGUMENT`, and
+lux_player_poll_ad_restriction() reports it.
 
 \fn lux_status lux_player_get_ready_state(lux_handle player, uint32_t* state)
 Reads the HTML ready state value from zero to four.
@@ -1717,7 +1799,7 @@ Caller-owned description of one server-stitched ad break. Its identifier is stor
 The stitched ad break record structure.
 
 \var lux_stitched_ad_break::struct_size
-The caller-supplied structure size in bytes, at least `sizeof(lux_stitched_ad_break)`.
+The caller-supplied structure size in bytes, at least `offsetof(lux_stitched_ad_break, skip_control_offset)`.
 
 \var lux_stitched_ad_break::id_size
 The identifier's size in bytes.
@@ -1728,6 +1810,25 @@ The break's start in seconds on the stream timeline.
 \var lux_stitched_ad_break::duration
 The break's duration in seconds.
 
+\var lux_stitched_ad_break::skip_control_offset
+Seconds into the break at which the skip control opens. Read only when `has_skip_control_offset` is 1.
+
+\var lux_stitched_ad_break::skip_control_duration
+How many seconds the skip control stays open. Read only when `has_skip_control_duration` is 1; without it the control
+stays open until the break ends.
+
+\var lux_stitched_ad_break::has_skip_control_offset
+1 when the break has a skip control, 0 otherwise. Any other value is invalid.
+
+\var lux_stitched_ad_break::has_skip_control_duration
+1 when `skip_control_duration` is set, 0 otherwise. Any other value is invalid.
+
+\var lux_stitched_ad_break::restrict_skip
+1 when the viewer may not seek forward or play faster than normal speed inside the break, 0 otherwise.
+
+\var lux_stitched_ad_break::restrict_jump
+1 when the break plays even when a seek would jump over it, 0 otherwise.
+
 \struct lux_interstitial_ad_break
 Caller-owned description of one server-guided break, such as an HLS interstitial that plays in place. Its identifier
 is stored in a separate byte buffer.
@@ -1736,7 +1837,7 @@ is stored in a separate byte buffer.
 The server-guided ad break record structure.
 
 \var lux_interstitial_ad_break::struct_size
-The caller-supplied structure size in bytes, at least `sizeof(lux_interstitial_ad_break)`.
+The caller-supplied structure size in bytes, at least `offsetof(lux_interstitial_ad_break, skip_control_offset)`.
 
 \var lux_interstitial_ad_break::id_size
 The identifier's size in bytes.
@@ -1752,6 +1853,25 @@ How far content moves on while the break plays, in seconds. Read only when `has_
 
 \var lux_interstitial_ad_break::has_resume_offset
 1 when `resume_offset` is set, 0 when the break replaces its own duration of content. Any other value is invalid.
+
+\var lux_interstitial_ad_break::skip_control_offset
+Seconds into the break at which the skip control opens. Read only when `has_skip_control_offset` is 1.
+
+\var lux_interstitial_ad_break::skip_control_duration
+How many seconds the skip control stays open. Read only when `has_skip_control_duration` is 1; without it the control
+stays open until the break ends.
+
+\var lux_interstitial_ad_break::has_skip_control_offset
+1 when the break has a skip control, 0 otherwise. Any other value is invalid.
+
+\var lux_interstitial_ad_break::has_skip_control_duration
+1 when `skip_control_duration` is set, 0 otherwise. Any other value is invalid.
+
+\var lux_interstitial_ad_break::restrict_skip
+1 when the viewer may not seek forward or play faster than normal speed inside the break, 0 otherwise.
+
+\var lux_interstitial_ad_break::restrict_jump
+1 when the break plays even when a seek would jump over it, 0 otherwise.
 
 \struct lux_client_side_ad_break
 Caller-owned description of one client-side break, which the ad integration plays outside the content. Its identifier
@@ -1769,6 +1889,36 @@ The identifier's size in bytes.
 \var lux_client_side_ad_break::content_start
 The content time in seconds at which the break plays. 0 is a pre-roll and infinity is a post-roll.
 
+\struct lux_timed_metadata
+Caller-owned record of one `emsg` box or ID3 tag. Its scheme, value and payload are written to a separate byte buffer.
+
+\typedef lux_timed_metadata
+The timed metadata record structure.
+
+\var lux_timed_metadata::struct_size
+The caller-supplied structure size in bytes, at least `sizeof(lux_timed_metadata)`.
+
+\var lux_timed_metadata::kind
+`LUX_TIMED_METADATA_EMSG` or `LUX_TIMED_METADATA_ID3`.
+
+\var lux_timed_metadata::id
+The `emsg` event identifier, or 0 for an ID3 tag.
+
+\var lux_timed_metadata::scheme_size
+The size in bytes of the `emsg` scheme URI at the start of the buffer. 0 for an ID3 tag from MPEG-TS or packed audio.
+
+\var lux_timed_metadata::value_size
+The size in bytes of the `emsg` value, which follows the scheme.
+
+\var lux_timed_metadata::payload_size
+The size in bytes of the message data or ID3 tag, which follows the value.
+
+\var lux_timed_metadata::start_time
+The stream time in seconds at which the item applies, or NaN when the media gives none.
+
+\var lux_timed_metadata::duration
+The item's duration in seconds, or NaN when the media gives none.
+
 \struct lux_ad_break
 Caller-owned description of one ad break on the player's timeline.
 
@@ -1776,7 +1926,7 @@ Caller-owned description of one ad break on the player's timeline.
 The ad break record structure.
 
 \var lux_ad_break::struct_size
-The caller-supplied structure size in bytes, at least `sizeof(lux_ad_break)`.
+The caller-supplied structure size in bytes, at least `offsetof(lux_ad_break, skip_control_offset)`.
 
 \var lux_ad_break::id_size
 The identifier's size in bytes.
@@ -1792,6 +1942,43 @@ The content position in seconds where the break is inserted.
 
 \var lux_ad_break::content_resume
 The content position in seconds where playback resumes after the break.
+
+\var lux_ad_break::skip_control_offset
+Seconds into the break at which the skip control opens, or 0 when `has_skip_control_offset` is 0.
+
+\var lux_ad_break::skip_control_duration
+How many seconds the skip control stays open, or 0 when `has_skip_control_duration` is 0.
+
+\var lux_ad_break::has_skip_control_offset
+1 when the break has a skip control, 0 otherwise.
+
+\var lux_ad_break::has_skip_control_duration
+1 when the skip control closes before the break ends, 0 otherwise.
+
+\var lux_ad_break::restrict_skip
+1 when the break refuses forward seeks and playback rates above 1, 0 otherwise.
+
+\var lux_ad_break::restrict_jump
+1 when the break plays even when a seek would jump over it, 0 otherwise.
+
+\struct lux_ad_restriction
+Caller-owned record of one request that a skip-restricted ad break refused. The break's identifier is written to a
+separate byte buffer.
+
+\typedef lux_ad_restriction
+The ad restriction record structure.
+
+\var lux_ad_restriction::struct_size
+The caller-supplied structure size in bytes, at least `sizeof(lux_ad_restriction)`.
+
+\var lux_ad_restriction::kind
+`LUX_AD_RESTRICTION_SEEK` or `LUX_AD_RESTRICTION_PLAYBACK_RATE`.
+
+\var lux_ad_restriction::break_id_size
+The size in bytes of the identifier of the break that refused the request.
+
+\var lux_ad_restriction::requested
+The seek target in seconds or the playback rate that was asked for.
 
 \struct lux_styled_run
 One run of a styled cue. Its strings are stored in the cue's byte buffer.

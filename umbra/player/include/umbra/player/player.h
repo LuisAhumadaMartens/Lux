@@ -22,6 +22,7 @@
 #include "umbra/player/statistics.h"
 #include "umbra/player/text_track.h"
 #include "umbra/player/time_ranges.h"
+#include "umbra/player/timed_metadata.h"
 #include "umbra/player/tracks.h"
 
 namespace umbra::player {
@@ -98,7 +99,11 @@ class Player {
   [[nodiscard]] std::vector<AdBreakInfo> ad_breaks() const;
   [[nodiscard]] std::optional<AdBreakInfo> current_ad_break() const;
   [[nodiscard]] double current_ad_break_time() const;
+  [[nodiscard]] bool CanSkipAdBreak() const;
+  bool SkipAdBreak();
   void SetAdTimeMapping(std::shared_ptr<const AdTimeMapping> mapping);
+  [[nodiscard]] Subscription AddAdRestrictionListener(
+      std::function<void(const AdRestriction&)> listener);
   [[nodiscard]] bool is_at_live_edge() const;
   [[nodiscard]] std::optional<double> live_latency() const;
   [[nodiscard]] std::optional<double> target_latency() const;
@@ -130,6 +135,8 @@ class Player {
   std::shared_ptr<TextTrack> AddTextTrackFromUrl(
       std::string url, std::string label, std::string language,
       TextTrackKind kind = TextTrackKind::kSubtitles);
+  [[nodiscard]] Subscription AddTimedMetadataListener(
+      std::function<void(const TimedMetadata&)> listener);
 
   [[nodiscard]] StatisticsSnapshot Statistics(
       bool include_unstable_debug = false) const;

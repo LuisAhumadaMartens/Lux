@@ -10,10 +10,13 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <deque>
 #include <functional>
+#include <iterator>
 #include <limits>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <random>
 #include <set>
@@ -81,6 +84,7 @@
 #include "umbra/player/text_track.h"
 #include "umbra/player/text_track_routing.h"
 #include "umbra/player/time_ranges.h"
+#include "umbra/player/timed_metadata.h"
 #include "umbra/player/tracks.h"
 #include "umbra/settings/platform.h"
 #include "umbra/settings/setting_types.h"
@@ -253,6 +257,61 @@ struct Listener {
 struct Registry {
   std::vector<std::shared_ptr<Listener>> listeners;
 };
+
+struct TimedMetadataQueue {
+  std::mutex mutex;
+  std::uint64_t generation = 0;
+  std::vector<TimedMetadata> items;
+};
+
+constexpr std::size_t kMaxRememberedEmsg = 1024;
+
+struct EmsgKey {
+  std::string scheme;
+  std::string value;
+  std::uint32_t id = 0;
+
+  friend bool operator==(const EmsgKey&, const EmsgKey&) = default;
+};
+
+EmsgKey KeyOf(const TimedMetadata& metadata) {
+  return {
+      .scheme = metadata.scheme, .value = metadata.value, .id = metadata.id};
+}
+
+struct TimedMetadataListener {
+  std::function<void(const TimedMetadata&)> callback;
+  bool active = true;
+};
+
+struct TimedMetadataListeners {
+  std::vector<std::shared_ptr<TimedMetadataListener>> listeners;
+};
+
+struct AdRestrictionListener {
+  std::function<void(const AdRestriction&)> callback;
+  bool active = true;
+};
+
+struct AdRestrictionListeners {
+  std::vector<std::shared_ptr<AdRestrictionListener>> listeners;
+};
+
+struct BreakRules {
+  std::optional<double> skip_control_offset;
+  std::optional<double> skip_control_duration;
+  bool skip = false;
+  bool jump = false;
+};
+
+bool ValidSkipControl(std::optional<double> offset,
+                      std::optional<double> duration) {
+  if (offset.has_value() && (!std::isfinite(*offset) || *offset < 0.0)) {
+    return false;
+  }
+  return !duration.has_value() ||
+         (offset.has_value() && std::isfinite(*duration) && *duration > 0.0);
+}
 
 struct SettingsListener {
   std::function<void(std::string_view)> callback;
@@ -824,9 +883,9 @@ class Player::Impl {
                                             (std::uint32_t{1} << 14) - 1)),
         trace_category_mask_(
             ReadCategoryMask(settings_, "observability.trace.categories", 0)),
+        cue_budget_kb_(options.text_cue_memory_budget_kb),
         log_sink_(std::move(options.log_sink)),
-        trace_sink_(std::move(options.trace_sink)),
-        cue_budget_kb_(options.text_cue_memory_budget_kb) {
+        trace_sink_(std::move(options.trace_sink)) {
     if (options.on_events_available) {
       machine_.Events().SetNotifyHook(std::move(options.on_events_available));
     }
@@ -893,11 +952,24 @@ class Player::Impl {
   }
 
   void Load() {
+    ++load_generation_;
+    {
+      const std::scoped_lock lock(timed_metadata_->mutex);
+      timed_metadata_->generation = load_generation_;
+      timed_metadata_->items.clear();
+    }
+    pending_metadata_.clear();
+    dispatched_emsg_.clear();
     stitched_breaks_.clear();
     server_guided_breaks_.clear();
     client_side_breaks_.clear();
     playing_client_side_break_.reset();
     provider_mapping_.reset();
+    stitched_restrictions_.clear();
+    server_guided_restrictions_.clear();
+    pending_restrictions_.clear();
+    RestoreRestrictedRate();
+    machine_.HoldLiveCatchUp(false);
     played_breaks_.clear();
     snapback_.reset();
     observed_break_.reset();
@@ -1167,6 +1239,26 @@ class Player::Impl {
       options.auto_discover_siblings = std::get<bool>(*auto_discover);
     }
     options.cea_selection = cea_selection_;
+    std::uint64_t generation = 0;
+    {
+      const std::scoped_lock lock(timed_metadata_->mutex);
+      generation = timed_metadata_->generation;
+    }
+    options.timed_metadata =
+        [queue = std::weak_ptr<TimedMetadataQueue>(timed_metadata_),
+         generation](TimedMetadata metadata) {
+          const std::shared_ptr<TimedMetadataQueue> locked = queue.lock();
+          if (locked == nullptr) {
+            return;
+          }
+          const std::scoped_lock lock(locked->mutex);
+          if (locked->generation != generation) {
+            return;
+          }
+          if (locked->items.size() < kMaxPendingTimedMetadata) {
+            locked->items.push_back(std::move(metadata));
+          }
+        };
     return options;
   }
 
@@ -1187,13 +1279,19 @@ class Player::Impl {
     if (!std::isfinite(seconds)) {
       return false;
     }
-    snapback_.reset();
-    observed_break_.reset();
     const ads::AdClock clock = AdClockNow();
     const penumbra::MediaTime target =
         clock.Model() == ads::AdModel::kServerGuided
             ? clock.StreamTimeForCurrentTime(FromSeconds(seconds))
             : FromSeconds(seconds);
+    if (const std::optional<ads::TimelineBreak> restricted =
+            SkipRestrictedBreak();
+        restricted.has_value() && target > machine_.CurrentTime()) {
+      Restrict(AdRestrictionKind::kSeek, *restricted, seconds);
+      return false;
+    }
+    snapback_.reset();
+    RecordFinishedObservedBreak();
     std::vector<ads::TimelineBreak> crossed =
         CrossedBreaks(machine_.CurrentTime(), target);
     if (crossed.empty()) {
@@ -1213,12 +1311,9 @@ class Player::Impl {
     const ads::AdClock clock = AdClockNow();
     if ((clock.Model() != ads::AdModel::kStitched &&
          clock.Model() != ads::AdModel::kServerGuided) ||
-        !from.is_finite() || !to.is_finite() || to <= from ||
-        clock.BreakAtStreamTime(from).has_value()) {
+        !from.is_finite() || !to.is_finite() || to <= from) {
       return crossed;
     }
-    const settings::AdsSeekPlaySkippedBreaks policy =
-        settings_.impl_->Store().Get(settings::kAdsSeekPlaySkippedBreaks);
     const std::optional<ads::TimelineBreak> nearest =
         clock.PreviousBreakForStreamTime(to);
     std::optional<ads::TimelineBreak> candidate = nearest;
@@ -1239,23 +1334,128 @@ class Player::Impl {
       }
       candidate = std::move(earlier);
     }
+    if (clock.BreakAtStreamTime(from).has_value()) {
+      std::erase_if(crossed, [this](const ads::TimelineBreak& ad_break) {
+        return !RestrictionsFor(ad_break).jump;
+      });
+      return crossed;
+    }
+    const settings::AdsSeekPlaySkippedBreaks policy =
+        settings_.impl_->Store().Get(settings::kAdsSeekPlaySkippedBreaks);
     if (policy == settings::AdsSeekPlaySkippedBreaks::kAll) {
       return crossed;
     }
-    const bool keep_last =
-        policy == settings::AdsSeekPlaySkippedBreaks::kLast &&
-        !crossed.empty() && nearest.has_value() &&
-        nearest->stream_start == crossed.back().stream_start;
-    for (std::size_t index = 0; index + (keep_last ? 1 : 0) < crossed.size();
-         ++index) {
-      played_breaks_.insert(crossed[index].stream_start.InMicroseconds());
+    const bool keep_last = policy == settings::AdsSeekPlaySkippedBreaks::kLast;
+    std::vector<ads::TimelineBreak> kept;
+    for (std::size_t index = 0; index < crossed.size(); ++index) {
+      if ((keep_last && index + 1 == crossed.size()) ||
+          RestrictionsFor(crossed[index]).jump) {
+        kept.push_back(std::move(crossed[index]));
+      } else {
+        played_breaks_.insert(crossed[index].stream_start.InMicroseconds());
+      }
     }
-    if (keep_last) {
-      crossed.erase(crossed.begin(), crossed.end() - 1);
-    } else {
-      crossed.clear();
+    return kept;
+  }
+
+  BreakRules RestrictionsFor(const ads::TimelineBreak& ad_break) const {
+    const bool server_guided = !server_guided_breaks_.empty();
+    const std::map<std::int64_t, BreakRules>& table =
+        server_guided ? server_guided_restrictions_ : stitched_restrictions_;
+    const std::int64_t key = server_guided
+                                 ? ad_break.content_start.InMicroseconds()
+                                 : ad_break.stream_start.InMicroseconds();
+    const auto found = table.find(key);
+    return found == table.end() ? BreakRules{} : found->second;
+  }
+
+  std::optional<ads::TimelineBreak> SkipRestrictedBreak() {
+    const penumbra::MediaTime now = machine_.CurrentTime();
+    if (!now.is_finite()) {
+      return std::nullopt;
     }
-    return crossed;
+    const std::optional<ads::BreakPosition> position =
+        AdClockNow().BreakAtStreamTime(now);
+    if (!position.has_value() || !RestrictionsFor(position->ad_break).skip) {
+      return std::nullopt;
+    }
+    return position->ad_break;
+  }
+
+  void Restrict(AdRestrictionKind kind, const ads::TimelineBreak& ad_break,
+                double requested) {
+    Trace(TraceCategory::kPlayer, "player.ad_restriction");
+    pending_restrictions_.push_back(AdRestriction{
+        .kind = kind, .break_id = ad_break.id, .requested = requested});
+  }
+
+  bool SetPlaybackRate(double rate) {
+    if (const std::optional<ads::TimelineBreak> restricted =
+            SkipRestrictedBreak();
+        restricted.has_value() && rate > 1.0) {
+      Restrict(AdRestrictionKind::kPlaybackRate, *restricted, rate);
+      return false;
+    }
+    if (!machine_.SetPlaybackRate(rate).ok()) {
+      return false;
+    }
+    rate_before_restriction_ = 0.0;
+    return true;
+  }
+
+  void RestoreRestrictedRate() {
+    if (rate_before_restriction_ <= 1.0) {
+      return;
+    }
+    const double rate = rate_before_restriction_;
+    rate_before_restriction_ = 0.0;
+    static_cast<void>(machine_.SetPlaybackRate(rate));
+  }
+
+  void LimitRateDuringRestrictedBreak() {
+    const bool restricted = SkipRestrictedBreak().has_value();
+    machine_.HoldLiveCatchUp(restricted);
+    if (restricted) {
+      const double rate = machine_.GetPlaybackRate();
+      if (rate > 1.0 && machine_.SetPlaybackRate(1.0).ok()) {
+        rate_before_restriction_ = rate;
+      }
+      return;
+    }
+    RestoreRestrictedRate();
+  }
+
+  Subscription AddAdRestrictionListener(
+      std::function<void(const AdRestriction&)> callback) {
+    auto listener = std::make_shared<AdRestrictionListener>();
+    listener->callback = std::move(callback);
+    restriction_listeners_->listeners.push_back(listener);
+    return Subscription([registry = std::weak_ptr<AdRestrictionListeners>(
+                             restriction_listeners_),
+                         listener = std::move(listener)] {
+      listener->active = false;
+      if (const std::shared_ptr<AdRestrictionListeners> locked =
+              registry.lock()) {
+        std::erase(locked->listeners, listener);
+      }
+    });
+  }
+
+  void DeliverRestrictions(const std::weak_ptr<int>& alive) {
+    std::vector<AdRestriction> pending;
+    pending.swap(pending_restrictions_);
+    for (const AdRestriction& restriction : pending) {
+      const std::vector<std::shared_ptr<AdRestrictionListener>> listeners =
+          restriction_listeners_->listeners;
+      for (const std::shared_ptr<AdRestrictionListener>& listener : listeners) {
+        if (alive.expired()) {
+          return;
+        }
+        if (listener->active && listener->callback) {
+          listener->callback(restriction);
+        }
+      }
+    }
   }
 
   bool Played(const ads::TimelineBreak& ad_break) const {
@@ -1280,10 +1480,19 @@ class Player::Impl {
       finished = observed_break_;
       played_breaks_.insert(observed_break_->stream_start.InMicroseconds());
     }
+    if (!finished.has_value() && snapback_.has_value() &&
+        !snapback_->breaks.empty() &&
+        now >= snapback_->breaks.front().stream_end &&
+        (!position.has_value() || position->ad_break.stream_start !=
+                                      snapback_->breaks.front().stream_start)) {
+      finished = snapback_->breaks.front();
+      played_breaks_.insert(finished->stream_start.InMicroseconds());
+    }
     observed_break_.reset();
     if (position.has_value()) {
       observed_break_ = position->ad_break;
     }
+    LimitRateDuringRestrictedBreak();
     if (!finished.has_value() || !snapback_.has_value() ||
         snapback_->breaks.empty() ||
         snapback_->breaks.front().stream_start != finished->stream_start) {
@@ -1294,6 +1503,67 @@ class Player::Impl {
     if (!snapback_->breaks.empty()) {
       static_cast<void>(
           SeekTo(ToSeconds(snapback_->breaks.front().stream_start)));
+      return;
+    }
+    const double resume = ToSeconds(snapback_->resume);
+    snapback_.reset();
+    static_cast<void>(SeekTo(resume));
+  }
+
+  void RecordFinishedObservedBreak() {
+    const penumbra::MediaTime now = machine_.CurrentTime();
+    if (observed_break_.has_value() && now.is_finite() &&
+        now >= observed_break_->stream_end) {
+      played_breaks_.insert(observed_break_->stream_start.InMicroseconds());
+    }
+    observed_break_.reset();
+  }
+
+  bool SeekToLive() {
+    if (!machine_.SeekToLive().ok()) {
+      return false;
+    }
+    snapback_.reset();
+    RecordFinishedObservedBreak();
+    return true;
+  }
+
+  void ReconcileAdBreakState() {
+    const ads::AdClock clock = AdClockNow();
+    const auto current = [&clock](const ads::TimelineBreak& ad_break)
+        -> std::optional<ads::TimelineBreak> {
+      const std::optional<ads::BreakPosition> position =
+          clock.BreakAtStreamTime(ad_break.stream_start);
+      if (!position.has_value() ||
+          position->ad_break.stream_start != ad_break.stream_start) {
+        return std::nullopt;
+      }
+      return position->ad_break;
+    };
+    if (observed_break_.has_value()) {
+      observed_break_ = current(*observed_break_);
+    }
+    if (!snapback_.has_value()) {
+      return;
+    }
+    std::optional<penumbra::MediaTime> held;
+    if (!snapback_->breaks.empty()) {
+      held = snapback_->breaks.front().stream_start;
+    }
+    std::vector<ads::TimelineBreak> kept;
+    for (const ads::TimelineBreak& ad_break : snapback_->breaks) {
+      if (std::optional<ads::TimelineBreak> found = current(ad_break)) {
+        kept.push_back(*std::move(found));
+      }
+    }
+    snapback_->breaks = std::move(kept);
+    if (!snapback_->breaks.empty()) {
+      snapback_->resume =
+          std::max(snapback_->resume, snapback_->breaks.back().stream_end);
+      if (snapback_->breaks.front().stream_start != held) {
+        static_cast<void>(
+            SeekTo(ToSeconds(snapback_->breaks.front().stream_start)));
+      }
       return;
     }
     const double resume = ToSeconds(snapback_->resume);
@@ -1317,6 +1587,7 @@ class Player::Impl {
     } else {
       static_cast<void>(machine_.Seek(FromSeconds(seconds), reported));
     }
+    SeekTimedMetadata(seconds);
     UpdateTracks();
     return true;
   }
@@ -1357,8 +1628,11 @@ class Player::Impl {
   bool SetStitchedAdBreaks(const std::vector<StitchedAdBreak>& breaks) {
     std::vector<ads::StreamBreak> converted;
     converted.reserve(breaks.size());
+    std::map<std::int64_t, BreakRules> restrictions;
     for (const StitchedAdBreak& ad_break : breaks) {
-      if (!std::isfinite(ad_break.start) || !std::isfinite(ad_break.duration)) {
+      if (!std::isfinite(ad_break.start) || !std::isfinite(ad_break.duration) ||
+          !ValidSkipControl(ad_break.skip_control_offset,
+                            ad_break.skip_control_duration)) {
         return false;
       }
       converted.push_back(ads::StreamBreak{
@@ -1366,16 +1640,24 @@ class Player::Impl {
           .stream_start = FromSeconds(ad_break.start),
           .ad_duration = penumbra::TimeDelta::FromMicroseconds(
               FromSeconds(ad_break.duration).InMicroseconds())});
+      restrictions[converted.back().stream_start.InMicroseconds()] =
+          BreakRules{.skip_control_offset = ad_break.skip_control_offset,
+                     .skip_control_duration = ad_break.skip_control_duration,
+                     .skip = ad_break.restrict_skip,
+                     .jump = ad_break.restrict_jump};
     }
     if (!ads::AdTimeline::FromStreamBreaks(converted).ok()) {
       return false;
     }
     const double before = Duration();
     stitched_breaks_ = std::move(converted);
+    stitched_restrictions_ = std::move(restrictions);
     if (!stitched_breaks_.empty()) {
       server_guided_breaks_.clear();
+      server_guided_restrictions_.clear();
       ClearClientSideBreaks();
     }
+    ReconcileAdBreakState();
     NotifyDurationChange(before);
     return true;
   }
@@ -1383,11 +1665,14 @@ class Player::Impl {
   bool SetServerGuidedAdBreaks(const std::vector<InterstitialAdBreak>& breaks) {
     std::vector<ads::ContentBreak> converted;
     converted.reserve(breaks.size());
+    std::map<std::int64_t, BreakRules> restrictions;
     for (const InterstitialAdBreak& ad_break : breaks) {
       const double advance = ad_break.resume_offset.value_or(ad_break.duration);
       if (!std::isfinite(ad_break.content_start) ||
           !std::isfinite(ad_break.duration) || !std::isfinite(advance) ||
-          advance < 0.0) {
+          advance < 0.0 ||
+          !ValidSkipControl(ad_break.skip_control_offset,
+                            ad_break.skip_control_duration)) {
         return false;
       }
       converted.push_back(ads::ContentBreak{
@@ -1397,16 +1682,24 @@ class Player::Impl {
               FromSeconds(ad_break.duration).InMicroseconds()),
           .content_advance = penumbra::TimeDelta::FromMicroseconds(
               FromSeconds(advance).InMicroseconds())});
+      restrictions[converted.back().content_start.InMicroseconds()] =
+          BreakRules{.skip_control_offset = ad_break.skip_control_offset,
+                     .skip_control_duration = ad_break.skip_control_duration,
+                     .skip = ad_break.restrict_skip,
+                     .jump = ad_break.restrict_jump};
     }
     if (!ads::AdTimeline::FromContentBreaks(converted).ok()) {
       return false;
     }
     const double before = Duration();
     server_guided_breaks_ = std::move(converted);
+    server_guided_restrictions_ = std::move(restrictions);
     if (!server_guided_breaks_.empty()) {
       stitched_breaks_.clear();
+      stitched_restrictions_.clear();
       ClearClientSideBreaks();
     }
+    ReconcileAdBreakState();
     NotifyDurationChange(before);
     return true;
   }
@@ -1427,6 +1720,8 @@ class Player::Impl {
     if (!client_side_breaks_.empty()) {
       stitched_breaks_.clear();
       server_guided_breaks_.clear();
+      stitched_restrictions_.clear();
+      server_guided_restrictions_.clear();
     }
     NotifyDurationChange(before);
     return true;
@@ -1517,17 +1812,24 @@ class Player::Impl {
   void SetAdTimeMapping(std::shared_ptr<const AdTimeMapping> mapping) {
     if (mapping == nullptr) {
       provider_mapping_.reset();
-      return;
+    } else {
+      provider_mapping_.emplace(std::move(mapping));
     }
-    provider_mapping_.emplace(std::move(mapping));
+    ReconcileAdBreakState();
   }
 
-  static AdBreakInfo PublicBreak(const ads::TimelineBreak& ad_break) {
-    return AdBreakInfo{.id = ad_break.id,
-                       .start = ToSeconds(ad_break.stream_start),
-                       .end = ToSeconds(ad_break.stream_end),
-                       .content_start = ToSeconds(ad_break.content_start),
-                       .content_resume = ToSeconds(ad_break.content_resume)};
+  AdBreakInfo PublicBreak(const ads::TimelineBreak& ad_break) const {
+    const BreakRules restrictions = RestrictionsFor(ad_break);
+    return AdBreakInfo{
+        .id = ad_break.id,
+        .start = ToSeconds(ad_break.stream_start),
+        .end = ToSeconds(ad_break.stream_end),
+        .content_start = ToSeconds(ad_break.content_start),
+        .content_resume = ToSeconds(ad_break.content_resume),
+        .skip_control_offset = restrictions.skip_control_offset,
+        .skip_control_duration = restrictions.skip_control_duration,
+        .restrict_skip = restrictions.skip,
+        .restrict_jump = restrictions.jump};
   }
 
   double ContentTime() {
@@ -1571,6 +1873,39 @@ class Player::Impl {
       return std::nullopt;
     }
     return PublicBreak(position->ad_break);
+  }
+
+  std::optional<ads::TimelineBreak> SkippableBreak() {
+    if (playing_client_side_break_.has_value()) {
+      return std::nullopt;
+    }
+    const std::optional<ads::BreakPosition> position = CurrentBreakPosition();
+    if (!position.has_value()) {
+      return std::nullopt;
+    }
+    const BreakRules rules = RestrictionsFor(position->ad_break);
+    if (!rules.skip_control_offset.has_value()) {
+      return std::nullopt;
+    }
+    const double elapsed =
+        static_cast<double>(position->offset.InMicroseconds()) /
+        kMicrosecondsPerSecond;
+    const double opens = *rules.skip_control_offset;
+    if (elapsed < opens || (rules.skip_control_duration.has_value() &&
+                            elapsed >= opens + *rules.skip_control_duration)) {
+      return std::nullopt;
+    }
+    return position->ad_break;
+  }
+
+  bool SkipAdBreak() {
+    const std::optional<ads::TimelineBreak> skippable = SkippableBreak();
+    if (!skippable.has_value()) {
+      return false;
+    }
+    played_breaks_.insert(skippable->stream_start.InMicroseconds());
+    Trace(TraceCategory::kPlayer, "player.ad_skip");
+    return SeekTo(ToSeconds(skippable->stream_end));
   }
 
   double CurrentAdBreakTime() {
@@ -1786,6 +2121,14 @@ class Player::Impl {
     UpdateTracks();
     RefreshTrackLists();
     const std::weak_ptr<int> alive = alive_;
+    DeliverTimedMetadata(alive);
+    if (alive.expired()) {
+      return;
+    }
+    DeliverRestrictions(alive);
+    if (alive.expired()) {
+      return;
+    }
     const std::shared_ptr<Registry> registry = registry_;
     pipeline::EventQueue& queue = machine_.Events();
     std::vector<pipeline::QueueEntry> entries = queue.Drain();
@@ -1824,6 +2167,113 @@ class Player::Impl {
         std::erase(locked->listeners, listener);
       }
     });
+  }
+
+  Subscription AddTimedMetadataListener(
+      std::function<void(const TimedMetadata&)> callback) {
+    auto listener = std::make_shared<TimedMetadataListener>();
+    listener->callback = std::move(callback);
+    timed_metadata_listeners_->listeners.push_back(listener);
+    return Subscription([registry = std::weak_ptr<TimedMetadataListeners>(
+                             timed_metadata_listeners_),
+                         listener = std::move(listener)] {
+      listener->active = false;
+      if (const std::shared_ptr<TimedMetadataListeners> locked =
+              registry.lock()) {
+        std::erase(locked->listeners, listener);
+      }
+    });
+  }
+
+  static double TimedMetadataDue(const TimedMetadata& metadata) {
+    return std::isnan(metadata.start_time)
+               ? -std::numeric_limits<double>::infinity()
+               : metadata.start_time;
+  }
+
+  static bool SameEmsg(const TimedMetadata& a, const TimedMetadata& b) {
+    return a.kind == TimedMetadataKind::kEmsg &&
+           b.kind == TimedMetadataKind::kEmsg && a.scheme == b.scheme &&
+           a.value == b.value && a.id == b.id;
+  }
+
+  [[nodiscard]] bool EmsgDispatched(const TimedMetadata& metadata) const {
+    return metadata.kind == TimedMetadataKind::kEmsg &&
+           std::ranges::find(dispatched_emsg_, KeyOf(metadata)) !=
+               dispatched_emsg_.end();
+  }
+
+  void TakeArrivedTimedMetadata() {
+    std::vector<TimedMetadata> arrived;
+    {
+      const std::scoped_lock lock(timed_metadata_->mutex);
+      arrived.swap(timed_metadata_->items);
+    }
+    for (TimedMetadata& metadata : arrived) {
+      const bool duplicate =
+          EmsgDispatched(metadata) ||
+          std::ranges::any_of(pending_metadata_,
+                              [&metadata](const TimedMetadata& waiting) {
+                                return SameEmsg(waiting, metadata);
+                              });
+      if (duplicate) {
+        continue;
+      }
+      const double due = TimedMetadataDue(metadata);
+      const auto at = std::ranges::upper_bound(pending_metadata_, due, {},
+                                               TimedMetadataDue);
+      pending_metadata_.insert(at, std::move(metadata));
+      if (pending_metadata_.size() > kMaxPendingTimedMetadata) {
+        pending_metadata_.pop_back();
+      }
+    }
+  }
+
+  void SeekTimedMetadata(double target) {
+    TakeArrivedTimedMetadata();
+    dispatched_emsg_.clear();
+    const auto keep = std::ranges::lower_bound(pending_metadata_, target, {},
+                                               TimedMetadataDue);
+    pending_metadata_.erase(pending_metadata_.begin(), keep);
+  }
+
+  void DeliverTimedMetadata(const std::weak_ptr<int>& alive) {
+    TakeArrivedTimedMetadata();
+    if (pending_metadata_.empty() || machine_.IsSeeking()) {
+      return;
+    }
+    const penumbra::MediaTime now = machine_.CurrentTime();
+    if (!now.is_finite()) {
+      return;
+    }
+    const auto end = std::ranges::upper_bound(pending_metadata_, ToSeconds(now),
+                                              {}, TimedMetadataDue);
+    const std::vector<TimedMetadata> due(
+        std::make_move_iterator(pending_metadata_.begin()),
+        std::make_move_iterator(end));
+    pending_metadata_.erase(pending_metadata_.begin(), end);
+    const std::uint64_t generation = load_generation_;
+    for (const TimedMetadata& metadata : due) {
+      if (metadata.kind == TimedMetadataKind::kEmsg) {
+        if (EmsgDispatched(metadata)) {
+          continue;
+        }
+        dispatched_emsg_.push_back(KeyOf(metadata));
+        if (dispatched_emsg_.size() > kMaxRememberedEmsg) {
+          dispatched_emsg_.pop_front();
+        }
+      }
+      const std::vector<std::shared_ptr<TimedMetadataListener>> listeners =
+          timed_metadata_listeners_->listeners;
+      for (const std::shared_ptr<TimedMetadataListener>& listener : listeners) {
+        if (alive.expired() || generation != load_generation_) {
+          return;
+        }
+        if (listener->active && listener->callback) {
+          listener->callback(metadata);
+        }
+      }
+    }
   }
 
   Subscription AddSettingsListener(
@@ -2210,13 +2660,14 @@ class Player::Impl {
   TextTrackList tracks_;
   pipeline::PlaybackStateMachine machine_;
   std::atomic<LogLevel> log_level_;
+  bool src_set_ = false;
   std::atomic<std::uint32_t> log_category_mask_;
   std::atomic<std::uint32_t> trace_category_mask_;
+  int cue_budget_kb_;
   LogSink log_sink_;
   TraceSink trace_sink_;
   std::shared_ptr<int> alive_ = std::make_shared<int>(0);
   std::string src_;
-  bool src_set_ = false;
   std::vector<ads::StreamBreak> stitched_breaks_;
   std::vector<ads::ContentBreak> server_guided_breaks_;
   std::vector<ClientSideAdBreak> client_side_breaks_;
@@ -2230,18 +2681,30 @@ class Player::Impl {
     std::vector<ads::TimelineBreak> breaks;
     penumbra::MediaTime resume;
   };
+  std::map<std::int64_t, BreakRules> stitched_restrictions_;
+  std::map<std::int64_t, BreakRules> server_guided_restrictions_;
+  std::vector<AdRestriction> pending_restrictions_;
+  std::shared_ptr<AdRestrictionListeners> restriction_listeners_ =
+      std::make_shared<AdRestrictionListeners>();
+  double rate_before_restriction_ = 0.0;
   std::set<std::int64_t> played_breaks_;
   std::optional<Snapback> snapback_;
   std::optional<ads::TimelineBreak> observed_break_;
   std::shared_ptr<Registry> registry_ = std::make_shared<Registry>();
   std::shared_ptr<SettingsListeners> settings_listeners_ =
       std::make_shared<SettingsListeners>();
+  std::shared_ptr<TimedMetadataQueue> timed_metadata_ =
+      std::make_shared<TimedMetadataQueue>();
+  std::shared_ptr<TimedMetadataListeners> timed_metadata_listeners_ =
+      std::make_shared<TimedMetadataListeners>();
+  std::uint64_t load_generation_ = 0;
+  std::vector<TimedMetadata> pending_metadata_;
+  std::deque<EmsgKey> dispatched_emsg_;
   std::shared_ptr<internal::CaptionFontResources> caption_fonts_;
   std::shared_ptr<internal::CeaCaptionSelection> cea_selection_;
   Subscription text_track_events_;
   std::vector<AudioTrack> audio_tracks_;
   std::vector<VideoTrack> video_tracks_;
-  int cue_budget_kb_;
 };
 
 namespace internal {
@@ -2369,7 +2832,7 @@ TimeRanges Player::buffered() const { return impl_->Buffered(); }
 
 TimeRanges Player::seekable() const { return impl_->Seekable(); }
 
-bool Player::SeekToLive() { return impl_->Machine().SeekToLive().ok(); }
+bool Player::SeekToLive() { return impl_->SeekToLive(); }
 
 double Player::content_time() const { return impl_->ContentTime(); }
 
@@ -2402,6 +2865,12 @@ std::optional<AdBreakInfo> Player::current_ad_break() const {
 double Player::current_ad_break_time() const {
   return impl_->CurrentAdBreakTime();
 }
+
+bool Player::CanSkipAdBreak() const {
+  return impl_->SkippableBreak().has_value();
+}
+
+bool Player::SkipAdBreak() { return impl_->SkipAdBreak(); }
 
 void Player::SetAdTimeMapping(std::shared_ptr<const AdTimeMapping> mapping) {
   impl_->SetAdTimeMapping(std::move(mapping));
@@ -2456,7 +2925,7 @@ double Player::playback_rate() const {
 }
 
 bool Player::set_playback_rate(double rate) {
-  return impl_->Machine().SetPlaybackRate(rate).ok();
+  return impl_->SetPlaybackRate(rate);
 }
 
 double Player::default_playback_rate() const {
@@ -2529,6 +2998,16 @@ std::shared_ptr<TextTrack> Player::AddTextTrackFromUrl(std::string url,
                                                        TextTrackKind kind) {
   return impl_->AddTextTrackFromUrl(std::move(url), std::move(label),
                                     std::move(language), kind);
+}
+
+Subscription Player::AddAdRestrictionListener(
+    std::function<void(const AdRestriction&)> listener) {
+  return impl_->AddAdRestrictionListener(std::move(listener));
+}
+
+Subscription Player::AddTimedMetadataListener(
+    std::function<void(const TimedMetadata&)> listener) {
+  return impl_->AddTimedMetadataListener(std::move(listener));
 }
 
 void Player::DispatchEvents() { impl_->Dispatch(); }

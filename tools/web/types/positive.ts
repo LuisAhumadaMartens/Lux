@@ -1,5 +1,6 @@
 import type {
   LuxAdBreak,
+  LuxAdRestriction,
   LuxAudioTrack,
   LuxEventData,
   LuxPlayer,
@@ -8,6 +9,7 @@ import type {
   LuxSettingValues,
   LuxStyledCue,
   LuxTextTrack,
+  LuxTimedMetadata,
   LuxVideoTrack
 } from "../../../web/lux.d.ts";
 import { SettingsModel, renderSettingsPanel } from "../../../web/settings_panel.mjs";
@@ -64,6 +66,31 @@ const guidedAccepted: boolean = player.setServerGuidedAdBreaks([{ id: "insert", 
 const clientSideAccepted: boolean = player.setClientSideAdBreaks([{ id: "post", contentStart: Number.POSITIVE_INFINITY }]);
 const reported: boolean = player.reportClientSideAdBreak("post", 1.5);
 player.endClientSideAdBreak();
+player.setTimedMetadataListener((metadata: LuxTimedMetadata) => {
+  const kind: "emsg" | "id3" = metadata.kind;
+  const payload: Uint8Array = metadata.payload;
+  void kind;
+  void payload;
+});
+player.setTimedMetadataListener(null);
+const ruledAccepted: boolean = player.setStitchedAdBreaks([{ id: "mid", start: 30, duration: 15, skipControlOffset: 5, restrictSkip: true, restrictJump: false }]);
+const canSkip: boolean = player.canSkipAdBreak();
+const skipped: boolean = player.skipAdBreak();
+player.setAdRestrictionListener((restriction: LuxAdRestriction) => {
+  const restrictionKind: "seek" | "playbackRate" = restriction.kind;
+  const requested: number = restriction.requested;
+  void restrictionKind;
+  void requested;
+  void restriction.breakId;
+});
+player.setAdRestrictionListener(null);
+const skipOffset: number | undefined = adBreaks[0]?.skipControlOffset;
+const restrictJump: boolean | undefined = currentAdBreak?.restrictJump;
+void ruledAccepted;
+void canSkip;
+void skipped;
+void skipOffset;
+void restrictJump;
 void adBreaks[0]?.contentResume;
 void currentAdBreak?.id;
 void contentTime;

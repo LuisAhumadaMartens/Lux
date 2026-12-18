@@ -111,13 +111,20 @@ export interface LuxVideoTrack {
   readonly codec: string;
 }
 
-export interface LuxStitchedAdBreak {
+export interface LuxAdBreakRules {
+  readonly skipControlOffset?: number;
+  readonly skipControlDuration?: number;
+  readonly restrictSkip?: boolean;
+  readonly restrictJump?: boolean;
+}
+
+export interface LuxStitchedAdBreak extends LuxAdBreakRules {
   readonly id: string;
   readonly start: number;
   readonly duration: number;
 }
 
-export interface LuxInterstitialAdBreak {
+export interface LuxInterstitialAdBreak extends LuxAdBreakRules {
   readonly id: string;
   readonly contentStart: number;
   readonly duration: number;
@@ -129,12 +136,32 @@ export interface LuxClientSideAdBreak {
   readonly contentStart: number;
 }
 
+export interface LuxTimedMetadata {
+  readonly kind: "emsg" | "id3";
+  readonly schemeIdUri: string;
+  readonly value: string;
+  readonly id: number;
+  readonly startTime: number;
+  readonly duration: number;
+  readonly payload: Uint8Array;
+}
+
+export interface LuxAdRestriction {
+  readonly kind: "seek" | "playbackRate";
+  readonly breakId: string;
+  readonly requested: number;
+}
+
 export interface LuxAdBreak {
   readonly id: string;
   readonly start: number;
   readonly end: number;
   readonly contentStart: number;
   readonly contentResume: number;
+  readonly skipControlOffset: number | undefined;
+  readonly skipControlDuration: number | undefined;
+  readonly restrictSkip: boolean;
+  readonly restrictJump: boolean;
 }
 
 export interface LuxTimeRange {
@@ -236,10 +263,16 @@ export interface LuxModule {
   readonly _lux_player_set_client_side_ad_breaks: (handle: bigint, breaks: number, count: number, ids: number, idsSize: number, accepted: number) => number;
   readonly _lux_player_report_client_side_ad_break: (handle: bigint, id: number, idSize: number, time: number, accepted: number) => number;
   readonly _lux_player_end_client_side_ad_break: (handle: bigint) => number;
+  readonly _lux_player_set_timed_metadata_enabled: (handle: bigint, enabled: number) => number;
+  readonly _lux_player_poll_timed_metadata: (handle: bigint, metadata: number, data: number, dataSize: number, available: number) => number;
   readonly _lux_player_ad_break_count: (handle: bigint, count: number) => number;
   readonly _lux_player_ad_break_at: (handle: bigint, index: number, adBreak: number, id: number, idSize: number) => number;
   readonly _lux_player_get_current_ad_break: (handle: bigint, adBreak: number, id: number, idSize: number, available: number) => number;
   readonly _lux_player_get_current_ad_break_time: (handle: bigint, seconds: number) => number;
+  readonly _lux_player_can_skip_ad_break: (handle: bigint, canSkip: number) => number;
+  readonly _lux_player_skip_ad_break: (handle: bigint, skipped: number) => number;
+  readonly _lux_player_set_ad_restrictions_enabled: (handle: bigint, enabled: number) => number;
+  readonly _lux_player_poll_ad_restriction: (handle: bigint, restriction: number, breakId: number, breakIdSize: number, available: number) => number;
   readonly _lux_player_get_start_date: (handle: bigint, milliseconds: number, available: number) => number;
   readonly _lux_player_date_at: (handle: bigint, seconds: number, milliseconds: number, available: number) => number;
   readonly _lux_player_get_preload: (handle: bigint, value: number) => number;

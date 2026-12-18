@@ -35,6 +35,7 @@
 #include "umbra/player/settings_access.h"
 #include "umbra/player/statistics.h"
 #include "umbra/player/text_track.h"
+#include "umbra/player/timed_metadata.h"
 #include "umbra/player/tracks.h"
 #include "umbra/settings/setting_value.h"
 
@@ -55,6 +56,13 @@ constexpr std::array<ErrorCodeMap, 4> kErrorCodeMap{{
 
 constexpr uint32_t kStatisticsBaseSize =
     static_cast<uint32_t>(offsetof(lux_statistics, display_width));
+constexpr std::size_t kStitchedAdBreakBaseSize =
+    offsetof(lux_stitched_ad_break, skip_control_offset);
+constexpr std::size_t kInterstitialAdBreakBaseSize =
+    offsetof(lux_interstitial_ad_break, skip_control_offset);
+constexpr std::size_t kAdBreakBaseSize =
+    offsetof(lux_ad_break, skip_control_offset);
+constexpr std::size_t kMaxPendingAdRestrictions = 64;
 
 uint32_t CapReasonValue(umbra::player::RenditionCapReason reason) {
   switch (reason) {
@@ -141,8 +149,12 @@ struct PlayerContext {
   std::function<void(std::function<void()>, std::chrono::microseconds)>
       post_task;
   std::vector<umbra::player::Subscription> subscriptions;
+  umbra::player::Subscription timed_metadata_subscription;
+  umbra::player::Subscription ad_restriction_subscription;
   std::mutex event_mutex;
   std::deque<QueuedEntry> events;
+  std::deque<umbra::player::TimedMetadata> timed_metadata;
+  std::deque<umbra::player::AdRestriction> ad_restrictions;
   std::thread::id owner = std::this_thread::get_id();
   void (*notify)(void*) = nullptr;
   void* user_data = nullptr;
@@ -539,16 +551,67 @@ lux_status WriteDate(
   return LUX_STATUS_OK;
 }
 
+template <typename Record>
+lux_status ReadAdBreakRecords(const Record* records, size_t count,
+                              std::size_t base_size,
+                              std::vector<Record>* output) {
+  output->clear();
+  if (count == 0) {
+    return LUX_STATUS_OK;
+  }
+  const std::size_t declared = records->struct_size;
+  if (declared < base_size) {
+    return LUX_STATUS_INVALID_ARGUMENT;
+  }
+  const std::size_t stride =
+      (declared + alignof(Record) - 1) / alignof(Record) * alignof(Record);
+  if (count > std::numeric_limits<std::size_t>::max() / stride) {
+    return LUX_STATUS_INVALID_ARGUMENT;
+  }
+  const std::span<const std::byte> bytes(
+      reinterpret_cast<const std::byte*>(records), count * stride);
+  output->reserve(count);
+  for (size_t index = 0; index < count; ++index) {
+    Record record{};
+    std::memcpy(&record, bytes.subspan(index * stride).data(),
+                std::min(declared, sizeof(Record)));
+    if (record.struct_size != declared || record.has_skip_control_offset > 1 ||
+        record.has_skip_control_duration > 1 || record.restrict_skip > 1 ||
+        record.restrict_jump > 1) {
+      return LUX_STATUS_INVALID_ARGUMENT;
+    }
+    output->push_back(record);
+  }
+  return LUX_STATUS_OK;
+}
+
+std::optional<double> OptionalSeconds(uint8_t present, double seconds) {
+  return present != 0 ? std::optional<double>(seconds) : std::nullopt;
+}
+
 lux_status WriteAdBreak(const umbra::player::AdBreakInfo& value,
                         lux_ad_break* ad_break, char* id, size_t* id_size) {
   if (value.id.size() > std::numeric_limits<uint32_t>::max()) {
     return LUX_STATUS_UNSUPPORTED;
   }
-  ad_break->id_size = static_cast<uint32_t>(value.id.size());
-  ad_break->start = value.start;
-  ad_break->end = value.end;
-  ad_break->content_start = value.content_start;
-  ad_break->content_resume = value.content_resume;
+  lux_ad_break output{};
+  output.id_size = static_cast<uint32_t>(value.id.size());
+  output.start = value.start;
+  output.end = value.end;
+  output.content_start = value.content_start;
+  output.content_resume = value.content_resume;
+  output.skip_control_offset = value.skip_control_offset.value_or(0.0);
+  output.skip_control_duration = value.skip_control_duration.value_or(0.0);
+  output.has_skip_control_offset =
+      value.skip_control_offset.has_value() ? 1 : 0;
+  output.has_skip_control_duration =
+      value.skip_control_duration.has_value() ? 1 : 0;
+  output.restrict_skip = value.restrict_skip ? 1 : 0;
+  output.restrict_jump = value.restrict_jump ? 1 : 0;
+  const uint32_t struct_size = ad_break->struct_size;
+  std::memcpy(ad_break, &output,
+              std::min<std::size_t>(struct_size, sizeof(output)));
+  ad_break->struct_size = struct_size;
   return CopyString(value.id, id, id_size);
 }
 
@@ -1262,20 +1325,30 @@ lux_status lux_player_set_stitched_ad_breaks(
       ValidateBytes(ids, ids_size) != 0) {
     return LUX_STATUS_INVALID_ARGUMENT;
   }
-  const std::span<const lux_stitched_ad_break> records(breaks, count);
+  std::vector<lux_stitched_ad_break> records;
+  if (const lux_status status =
+          ReadAdBreakRecords(breaks, count, kStitchedAdBreakBaseSize, &records);
+      status != 0) {
+    return status;
+  }
   std::vector<umbra::player::StitchedAdBreak> converted;
   converted.reserve(count);
   size_t offset = 0;
   for (const lux_stitched_ad_break& record : records) {
-    if (record.struct_size < sizeof(lux_stitched_ad_break) ||
-        record.id_size > ids_size - offset) {
+    if (record.id_size > ids_size - offset) {
       return LUX_STATUS_INVALID_ARGUMENT;
     }
     converted.push_back(umbra::player::StitchedAdBreak{
         .id = std::string(
             std::string_view(ids, ids_size).substr(offset, record.id_size)),
         .start = record.start,
-        .duration = record.duration});
+        .duration = record.duration,
+        .skip_control_offset = OptionalSeconds(record.has_skip_control_offset,
+                                               record.skip_control_offset),
+        .skip_control_duration = OptionalSeconds(
+            record.has_skip_control_duration, record.skip_control_duration),
+        .restrict_skip = record.restrict_skip != 0,
+        .restrict_jump = record.restrict_jump != 0});
     offset += record.id_size;
   }
   if (offset != ids_size) {
@@ -1299,13 +1372,17 @@ lux_status lux_player_set_server_guided_ad_breaks(
       ValidateBytes(ids, ids_size) != 0) {
     return LUX_STATUS_INVALID_ARGUMENT;
   }
-  const std::span<const lux_interstitial_ad_break> records(breaks, count);
+  std::vector<lux_interstitial_ad_break> records;
+  if (const lux_status status = ReadAdBreakRecords(
+          breaks, count, kInterstitialAdBreakBaseSize, &records);
+      status != 0) {
+    return status;
+  }
   std::vector<umbra::player::InterstitialAdBreak> converted;
   converted.reserve(count);
   size_t offset = 0;
   for (const lux_interstitial_ad_break& record : records) {
-    if (record.struct_size < sizeof(lux_interstitial_ad_break) ||
-        record.id_size > ids_size - offset || record.has_resume_offset > 1) {
+    if (record.id_size > ids_size - offset || record.has_resume_offset > 1) {
       return LUX_STATUS_INVALID_ARGUMENT;
     }
     converted.push_back(umbra::player::InterstitialAdBreak{
@@ -1313,9 +1390,14 @@ lux_status lux_player_set_server_guided_ad_breaks(
             std::string_view(ids, ids_size).substr(offset, record.id_size)),
         .content_start = record.content_start,
         .duration = record.duration,
-        .resume_offset = record.has_resume_offset != 0
-                             ? std::optional<double>(record.resume_offset)
-                             : std::nullopt});
+        .resume_offset =
+            OptionalSeconds(record.has_resume_offset, record.resume_offset),
+        .skip_control_offset = OptionalSeconds(record.has_skip_control_offset,
+                                               record.skip_control_offset),
+        .skip_control_duration = OptionalSeconds(
+            record.has_skip_control_duration, record.skip_control_duration),
+        .restrict_skip = record.restrict_skip != 0,
+        .restrict_jump = record.restrict_jump != 0});
     offset += record.id_size;
   }
   if (offset != ids_size) {
@@ -1421,7 +1503,7 @@ lux_status lux_player_ad_break_at(lux_handle player, size_t index,
   if (context == nullptr) {
     return LUX_STATUS_INVALID_HANDLE;
   }
-  if (ad_break == nullptr || ad_break->struct_size < sizeof(lux_ad_break) ||
+  if (ad_break == nullptr || ad_break->struct_size < kAdBreakBaseSize ||
       id_size == nullptr || ValidateBytes(id, *id_size) != 0) {
     return LUX_STATUS_INVALID_ARGUMENT;
   }
@@ -1444,7 +1526,7 @@ lux_status lux_player_get_current_ad_break(lux_handle player,
   if (context == nullptr) {
     return LUX_STATUS_INVALID_HANDLE;
   }
-  if (ad_break == nullptr || ad_break->struct_size < sizeof(lux_ad_break) ||
+  if (ad_break == nullptr || ad_break->struct_size < kAdBreakBaseSize ||
       id_size == nullptr || ValidateBytes(id, *id_size) != 0 ||
       available == nullptr) {
     return LUX_STATUS_INVALID_ARGUMENT;
@@ -1475,6 +1557,36 @@ lux_status lux_player_get_current_ad_break_time(lux_handle player,
     return status;
   }
   *seconds = context->player->current_ad_break_time();
+  return LUX_STATUS_OK;
+}
+
+lux_status lux_player_can_skip_ad_break(lux_handle player, uint8_t* can_skip) {
+  const auto context = FindPlayer(player);
+  if (context == nullptr) {
+    return LUX_STATUS_INVALID_HANDLE;
+  }
+  if (can_skip == nullptr) {
+    return LUX_STATUS_INVALID_ARGUMENT;
+  }
+  if (const lux_status status = CheckOwner(context); status != 0) {
+    return status;
+  }
+  *can_skip = context->player->CanSkipAdBreak() ? 1 : 0;
+  return LUX_STATUS_OK;
+}
+
+lux_status lux_player_skip_ad_break(lux_handle player, uint8_t* skipped) {
+  const auto context = FindPlayer(player);
+  if (context == nullptr) {
+    return LUX_STATUS_INVALID_HANDLE;
+  }
+  if (skipped == nullptr) {
+    return LUX_STATUS_INVALID_ARGUMENT;
+  }
+  if (const lux_status status = CheckOwner(context); status != 0) {
+    return status;
+  }
+  *skipped = context->player->SkipAdBreak() ? 1 : 0;
   return LUX_STATUS_OK;
 }
 
@@ -1896,6 +2008,189 @@ lux_status lux_player_poll_entry_with_detail(lux_handle player,
     std::ranges::copy(front.detail, detail);
   }
   context->events.pop_front();
+  return LUX_STATUS_OK;
+}
+
+lux_status lux_player_set_timed_metadata_enabled(lux_handle player,
+                                                 uint8_t enabled) {
+  const auto context = FindPlayer(player);
+  if (context == nullptr) {
+    return LUX_STATUS_INVALID_HANDLE;
+  }
+  if (const lux_status status = CheckOwner(context); status != 0) {
+    return status;
+  }
+  if (enabled == 0) {
+    context->timed_metadata_subscription.Cancel();
+    const std::scoped_lock lock(context->event_mutex);
+    context->timed_metadata.clear();
+    return LUX_STATUS_OK;
+  }
+  if (context->timed_metadata_subscription.active()) {
+    return LUX_STATUS_OK;
+  }
+  context->timed_metadata_subscription =
+      context->player->AddTimedMetadataListener(
+          [weak = std::weak_ptr<PlayerContext>(context)](
+              const umbra::player::TimedMetadata& metadata) {
+            const std::shared_ptr<PlayerContext> locked = weak.lock();
+            if (locked == nullptr) {
+              return;
+            }
+            const std::scoped_lock lock(locked->event_mutex);
+            if (locked->timed_metadata.size() >=
+                umbra::player::kMaxPendingTimedMetadata) {
+              locked->timed_metadata.pop_front();
+            }
+            locked->timed_metadata.push_back(metadata);
+          });
+  return LUX_STATUS_OK;
+}
+
+lux_status lux_player_poll_timed_metadata(lux_handle player,
+                                          lux_timed_metadata* metadata,
+                                          uint8_t* data, size_t* data_size,
+                                          uint8_t* available) {
+  const auto context = FindPlayer(player);
+  if (context == nullptr) {
+    return LUX_STATUS_INVALID_HANDLE;
+  }
+  if (metadata == nullptr ||
+      metadata->struct_size < sizeof(lux_timed_metadata) ||
+      data_size == nullptr || available == nullptr ||
+      (data == nullptr && *data_size != 0)) {
+    return LUX_STATUS_INVALID_ARGUMENT;
+  }
+  if (const lux_status status = CheckOwner(context); status != 0) {
+    return status;
+  }
+  PumpTasks(context);
+  if (!context->dispatching) {
+    context->dispatching = true;
+    context->player->DispatchEvents();
+    context->dispatching = false;
+  }
+  const std::scoped_lock lock(context->event_mutex);
+  if (context->timed_metadata.empty()) {
+    *available = 0;
+    *data_size = 0;
+    return LUX_STATUS_OK;
+  }
+  const umbra::player::TimedMetadata& front = context->timed_metadata.front();
+  const size_t needed =
+      front.scheme.size() + front.value.size() + front.payload.size();
+  const size_t capacity = *data_size;
+  *data_size = needed;
+  *available = 1;
+  if (capacity < needed) {
+    return LUX_STATUS_BUFFER_TOO_SMALL;
+  }
+  const uint32_t size = metadata->struct_size;
+  *metadata = lux_timed_metadata{};
+  metadata->struct_size = size;
+  metadata->kind = front.kind == umbra::player::TimedMetadataKind::kId3
+                       ? LUX_TIMED_METADATA_ID3
+                       : LUX_TIMED_METADATA_EMSG;
+  metadata->id = front.id;
+  metadata->scheme_size = static_cast<uint32_t>(front.scheme.size());
+  metadata->value_size = static_cast<uint32_t>(front.value.size());
+  metadata->payload_size = static_cast<uint32_t>(front.payload.size());
+  metadata->start_time = front.start_time;
+  metadata->duration = front.duration;
+  if (needed != 0) {
+    uint8_t* out = data;
+    out = std::ranges::copy(front.scheme, out).out;
+    out = std::ranges::copy(front.value, out).out;
+    std::ranges::copy(front.payload, out);
+  }
+  context->timed_metadata.pop_front();
+  return LUX_STATUS_OK;
+}
+
+lux_status lux_player_set_ad_restrictions_enabled(lux_handle player,
+                                                  uint8_t enabled) {
+  const auto context = FindPlayer(player);
+  if (context == nullptr) {
+    return LUX_STATUS_INVALID_HANDLE;
+  }
+  if (const lux_status status = CheckOwner(context); status != 0) {
+    return status;
+  }
+  if (enabled == 0) {
+    context->ad_restriction_subscription.Cancel();
+    const std::scoped_lock lock(context->event_mutex);
+    context->ad_restrictions.clear();
+    return LUX_STATUS_OK;
+  }
+  if (context->ad_restriction_subscription.active()) {
+    return LUX_STATUS_OK;
+  }
+  context->ad_restriction_subscription =
+      context->player->AddAdRestrictionListener(
+          [weak = std::weak_ptr<PlayerContext>(context)](
+              const umbra::player::AdRestriction& restriction) {
+            const std::shared_ptr<PlayerContext> locked = weak.lock();
+            if (locked == nullptr) {
+              return;
+            }
+            const std::scoped_lock lock(locked->event_mutex);
+            if (locked->ad_restrictions.size() >= kMaxPendingAdRestrictions) {
+              locked->ad_restrictions.pop_front();
+            }
+            locked->ad_restrictions.push_back(restriction);
+          });
+  return LUX_STATUS_OK;
+}
+
+lux_status lux_player_poll_ad_restriction(lux_handle player,
+                                          lux_ad_restriction* restriction,
+                                          char* break_id, size_t* break_id_size,
+                                          uint8_t* available) {
+  const auto context = FindPlayer(player);
+  if (context == nullptr) {
+    return LUX_STATUS_INVALID_HANDLE;
+  }
+  if (restriction == nullptr ||
+      restriction->struct_size < sizeof(lux_ad_restriction) ||
+      break_id_size == nullptr || available == nullptr ||
+      ValidateBytes(break_id, *break_id_size) != 0) {
+    return LUX_STATUS_INVALID_ARGUMENT;
+  }
+  if (const lux_status status = CheckOwner(context); status != 0) {
+    return status;
+  }
+  PumpTasks(context);
+  if (!context->dispatching) {
+    context->dispatching = true;
+    context->player->DispatchEvents();
+    context->dispatching = false;
+  }
+  const std::scoped_lock lock(context->event_mutex);
+  if (context->ad_restrictions.empty()) {
+    *available = 0;
+    *break_id_size = 0;
+    return LUX_STATUS_OK;
+  }
+  const umbra::player::AdRestriction& front = context->ad_restrictions.front();
+  if (front.break_id.size() > std::numeric_limits<uint32_t>::max()) {
+    return LUX_STATUS_UNSUPPORTED;
+  }
+  *available = 1;
+  if (const lux_status status =
+          CopyString(front.break_id, break_id, break_id_size);
+      status != 0) {
+    return status;
+  }
+  const uint32_t size = restriction->struct_size;
+  *restriction = lux_ad_restriction{};
+  restriction->struct_size = size;
+  restriction->kind =
+      front.kind == umbra::player::AdRestrictionKind::kPlaybackRate
+          ? LUX_AD_RESTRICTION_PLAYBACK_RATE
+          : LUX_AD_RESTRICTION_SEEK;
+  restriction->break_id_size = static_cast<uint32_t>(front.break_id.size());
+  restriction->requested = front.requested;
+  context->ad_restrictions.pop_front();
   return LUX_STATUS_OK;
 }
 

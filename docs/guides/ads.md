@@ -85,6 +85,10 @@ rules that override the policy:
 - A break marked `restrict_skip` rejects forward seeks and rates above 1 while it plays. The manager reports the
   rejection through `AdManagerOptions::on_restriction`, so a renderer can disable the controls.
 
+The player applies the same two rules to the `restrict_jump` and `restrict_skip` fields of the breaks set with
+`SetStitchedAdBreaks()` and `SetServerGuidedAdBreaks()`, and reports a rejected seek or rate through
+`AddAdRestrictionListener()`.
+
 The manager gives the seek bar one marker per break, as a point or, when the break has a known duration and occupies the
 timeline, as a range.
 

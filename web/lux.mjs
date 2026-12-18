@@ -22,10 +22,12 @@ const videoTrackSize = 40;
 const styledRunSize = 56;
 const styledCueSize = 112;
 const bitmapCueSize = 72;
-const stitchedAdBreakSize = 24;
-const interstitialAdBreakSize = 40;
+const stitchedAdBreakSize = 48;
+const interstitialAdBreakSize = 64;
 const clientSideAdBreakSize = 16;
-const adBreakSize = 40;
+const timedMetadataSize = 40;
+const adBreakSize = 64;
+const adRestrictionSize = 24;
 const currentAdBreakAttempts = 4;
 const maximumCueId = 0xffffffffffffffffn;
 const textEncoder = new TextEncoder();
@@ -444,8 +446,40 @@ function readAdBreak(module, record, id) {
     start: view.getFloat64(8, true),
     end: view.getFloat64(16, true),
     contentStart: view.getFloat64(24, true),
-    contentResume: view.getFloat64(32, true)
+    contentResume: view.getFloat64(32, true),
+    skipControlOffset: view.getUint8(56) === 0 ? undefined : view.getFloat64(40, true),
+    skipControlDuration: view.getUint8(57) === 0 ? undefined : view.getFloat64(48, true),
+    restrictSkip: view.getUint8(58) !== 0,
+    restrictJump: view.getUint8(59) !== 0
   });
+}
+
+function encodeAdBreakRules(entry) {
+  for (const name of ["skipControlOffset", "skipControlDuration"]) {
+    if (entry[name] !== undefined && typeof entry[name] !== "number") {
+      throw new TypeError(`an ad break's ${name} must be a number when present`);
+    }
+  }
+  for (const name of ["restrictSkip", "restrictJump"]) {
+    if (entry[name] !== undefined && typeof entry[name] !== "boolean") {
+      throw new TypeError(`an ad break's ${name} must be a boolean when present`);
+    }
+  }
+  return {
+    skipControlOffset: entry.skipControlOffset,
+    skipControlDuration: entry.skipControlDuration,
+    restrictSkip: entry.restrictSkip === true,
+    restrictJump: entry.restrictJump === true
+  };
+}
+
+function writeAdBreakRules(view, offset, rules) {
+  view.setFloat64(offset, rules.skipControlOffset ?? 0, true);
+  view.setFloat64(offset + 8, rules.skipControlDuration ?? 0, true);
+  view.setUint8(offset + 16, rules.skipControlOffset === undefined ? 0 : 1);
+  view.setUint8(offset + 17, rules.skipControlDuration === undefined ? 0 : 1);
+  view.setUint8(offset + 18, rules.restrictSkip ? 1 : 0);
+  view.setUint8(offset + 19, rules.restrictJump ? 1 : 0);
 }
 
 function settingKind(key) {
@@ -624,6 +658,8 @@ export class LuxPlayer extends EventTarget {
     this.draining = false;
     this.yielding = false;
     this.deferredEvent = null;
+    this.timedMetadataListener = null;
+    this.adRestrictionListener = null;
     this.mediaOutput = null;
     this.pumpTimer = null;
     this.ui = null;
@@ -867,25 +903,12 @@ export class LuxPlayer extends EventTarget {
       if (typeof entry.start !== "number" || typeof entry.duration !== "number") {
         throw new TypeError("each ad break needs a numeric start and duration");
       }
-      return { id: textEncoder.encode(entry.id), start: entry.start, duration: entry.duration };
+      return { id: textEncoder.encode(entry.id), start: entry.start, duration: entry.duration, rules: encodeAdBreakRules(entry) };
     });
-    const idsSize = encoded.reduce((total, entry) => total + entry.id.length, 0);
-    return withScratch(this.module, (take) => {
-      const records = take(stitchedAdBreakSize * encoded.length);
-      const ids = take(idsSize);
-      const acceptedPointer = take(4);
-      let offset = 0;
-      encoded.forEach((entry, index) => {
-        const view = new DataView(this.module.HEAPU8.buffer, records + index * stitchedAdBreakSize, stitchedAdBreakSize);
-        view.setUint32(0, stitchedAdBreakSize, true);
-        view.setUint32(4, entry.id.length, true);
-        view.setFloat64(8, entry.start, true);
-        view.setFloat64(16, entry.duration, true);
-        this.module.HEAPU8.set(entry.id, ids + offset);
-        offset += entry.id.length;
-      });
-      check(this.module, this.module._lux_player_set_stitched_ad_breaks(this.handle, encoded.length === 0 ? 0 : records, encoded.length, idsSize === 0 ? 0 : ids, idsSize, acceptedPointer), "set stitched ad breaks");
-      return this.module.HEAPU8[acceptedPointer] !== 0;
+    return this.writeAdBreaks("_lux_player_set_stitched_ad_breaks", "set stitched ad breaks", stitchedAdBreakSize, encoded, (view, entry) => {
+      view.setFloat64(8, entry.start, true);
+      view.setFloat64(16, entry.duration, true);
+      writeAdBreakRules(view, 24, entry.rules);
     });
   }
   setServerGuidedAdBreaks(breaks) {
@@ -903,13 +926,14 @@ export class LuxPlayer extends EventTarget {
       if (entry.resumeOffset !== undefined && typeof entry.resumeOffset !== "number") {
         throw new TypeError("an ad break's resumeOffset must be a number when present");
       }
-      return { id: textEncoder.encode(entry.id), contentStart: entry.contentStart, duration: entry.duration, resumeOffset: entry.resumeOffset };
+      return { id: textEncoder.encode(entry.id), contentStart: entry.contentStart, duration: entry.duration, resumeOffset: entry.resumeOffset, rules: encodeAdBreakRules(entry) };
     });
     return this.writeAdBreaks("_lux_player_set_server_guided_ad_breaks", "set server-guided ad breaks", interstitialAdBreakSize, encoded, (view, entry) => {
       view.setFloat64(8, entry.contentStart, true);
       view.setFloat64(16, entry.duration, true);
       view.setFloat64(24, entry.resumeOffset ?? 0, true);
       view.setUint8(32, entry.resumeOffset === undefined ? 0 : 1);
+      writeAdBreakRules(view, 40, entry.rules);
     });
   }
   setClientSideAdBreaks(breaks) {
@@ -968,6 +992,133 @@ export class LuxPlayer extends EventTarget {
     });
   }
   endClientSideAdBreak() { this.call("_lux_player_end_client_side_ad_break", "end client-side ad break"); }
+  canSkipAdBreak() { return this.readBoolean("_lux_player_can_skip_ad_break", "can skip ad break"); }
+  skipAdBreak() { return this.readBoolean("_lux_player_skip_ad_break", "skip ad break"); }
+  setAdRestrictionListener(listener) {
+    this.ensureLive();
+    if (listener !== null && typeof listener !== "function") {
+      throw new TypeError("ad restriction listener must be a function or null");
+    }
+    check(this.module, this.module._lux_player_set_ad_restrictions_enabled(this.handle, listener === null ? 0 : 1), "set ad restriction listener");
+    this.adRestrictionListener = listener;
+    if (listener !== null) {
+      this.scheduleDrain();
+    }
+  }
+  pollAdRestriction() {
+    return withScratch(this.module, (take) => {
+      const record = take(adRestrictionSize);
+      const sizePointer = take(4);
+      const availablePointer = take(4);
+      this.module.HEAPU8.fill(0, record, record + adRestrictionSize);
+      this.module.HEAPU32[record >>> 2] = adRestrictionSize;
+      this.module.HEAPU32[sizePointer >>> 2] = 0;
+      let id = 0;
+      let status = this.module._lux_player_poll_ad_restriction(this.handle, record, 0, sizePointer, availablePointer);
+      if (status === 4) {
+        const size = this.module.HEAPU32[sizePointer >>> 2];
+        id = take(size);
+        this.module.HEAPU32[sizePointer >>> 2] = size;
+        status = this.module._lux_player_poll_ad_restriction(this.handle, record, id, sizePointer, availablePointer);
+      }
+      check(this.module, status, "ad restriction polling");
+      if (this.module.HEAPU8[availablePointer] === 0) {
+        return null;
+      }
+      const view = new DataView(this.module.HEAPU8.buffer, record, adRestrictionSize);
+      const idSize = this.module.HEAPU32[sizePointer >>> 2];
+      return {
+        kind: view.getUint32(4, true) === 1 ? "playbackRate" : "seek",
+        breakId: textDecoder.decode(this.module.HEAPU8.slice(id, id + idSize)),
+        requested: view.getFloat64(16, true)
+      };
+    });
+  }
+  drainAdRestrictions() {
+    while (this.adRestrictionListener !== null && !this.disposed && this.fault === null) {
+      const restriction = this.pollAdRestriction();
+      if (restriction === null) {
+        return;
+      }
+      const listener = this.adRestrictionListener;
+      try {
+        listener(restriction);
+      } catch (error) {
+        if (typeof globalThis.reportError === "function") {
+          globalThis.reportError(error);
+        } else {
+          queueMicrotask(() => {
+            throw error;
+          });
+        }
+      }
+    }
+  }
+  setTimedMetadataListener(listener) {
+    this.ensureLive();
+    if (listener !== null && typeof listener !== "function") {
+      throw new TypeError("timed metadata listener must be a function or null");
+    }
+    check(this.module, this.module._lux_player_set_timed_metadata_enabled(this.handle, listener === null ? 0 : 1), "set timed metadata listener");
+    this.timedMetadataListener = listener;
+    if (listener !== null) {
+      this.scheduleDrain();
+    }
+  }
+  pollTimedMetadata() {
+    return withScratch(this.module, (take) => {
+      const record = take(timedMetadataSize);
+      const sizePointer = take(4);
+      const availablePointer = take(4);
+      this.module.HEAPU8.fill(0, record, record + timedMetadataSize);
+      this.module.HEAPU32[record >>> 2] = timedMetadataSize;
+      this.module.HEAPU32[sizePointer >>> 2] = 0;
+      let data = 0;
+      let status = this.module._lux_player_poll_timed_metadata(this.handle, record, 0, sizePointer, availablePointer);
+      if (status === 4) {
+        data = take(this.module.HEAPU32[sizePointer >>> 2]);
+        status = this.module._lux_player_poll_timed_metadata(this.handle, record, data, sizePointer, availablePointer);
+      }
+      check(this.module, status, "timed metadata polling");
+      if (this.module.HEAPU8[availablePointer] === 0) {
+        return null;
+      }
+      const view = new DataView(this.module.HEAPU8.buffer, record, timedMetadataSize);
+      const schemeSize = view.getUint32(12, true);
+      const valueSize = view.getUint32(16, true);
+      const payloadSize = view.getUint32(20, true);
+      const bytes = this.module.HEAPU8.slice(data, data + schemeSize + valueSize + payloadSize);
+      return {
+        kind: view.getUint32(4, true) === 1 ? "id3" : "emsg",
+        schemeIdUri: textDecoder.decode(bytes.subarray(0, schemeSize)),
+        value: textDecoder.decode(bytes.subarray(schemeSize, schemeSize + valueSize)),
+        id: view.getUint32(8, true),
+        startTime: view.getFloat64(24, true),
+        duration: view.getFloat64(32, true),
+        payload: bytes.slice(schemeSize + valueSize)
+      };
+    });
+  }
+  drainTimedMetadata() {
+    while (this.timedMetadataListener !== null && !this.disposed && this.fault === null) {
+      const metadata = this.pollTimedMetadata();
+      if (metadata === null) {
+        return;
+      }
+      const listener = this.timedMetadataListener;
+      try {
+        listener(metadata);
+      } catch (error) {
+        if (typeof globalThis.reportError === "function") {
+          globalThis.reportError(error);
+        } else {
+          queueMicrotask(() => {
+            throw error;
+          });
+        }
+      }
+    }
+  }
   selectAudioTrack(id) { return this.selectMediaTrack("_lux_player_select_audio_track", id, "select audio track"); }
   selectVideoTrack(id) { return this.selectMediaTrack("_lux_player_select_video_track", id, "select video track"); }
   clearVideoTrackSelection() {
@@ -1422,6 +1573,8 @@ export class LuxPlayer extends EventTarget {
         }
         check(this.module, status, "event polling");
         if (this.module.HEAPU8[availablePointer] === 0) {
+          this.drainTimedMetadata();
+          this.drainAdRestrictions();
           if (completed) {
             this.yieldDrain();
           }

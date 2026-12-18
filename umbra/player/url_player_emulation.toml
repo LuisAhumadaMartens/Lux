@@ -156,6 +156,24 @@ support = "emulated"
 note = "Umbra fetches, parses and renders the track against the URL player's clock. It is not shown on an external display."
 
 [[member]]
+kind = "extension"
+name = "addTimedMetadataListener"
+support = "emulated"
+note = "Listeners are accepted but receive nothing, because the platform player demuxes the media and Umbra does not see its emsg boxes or ID3 tags."
+
+[[member]]
+kind = "extension"
+name = "addAdRestrictionListener"
+support = "full"
+note = "Umbra keeps the break table and checks seeks and rates against it; the URL player is not involved."
+
+[[member]]
+kind = "extension"
+name = "skipAdBreak"
+support = "full"
+note = "Umbra keeps the break table and seeks the URL player to the end of the break."
+
+[[member]]
 kind = "attribute"
 name = "audioTracks"
 support = "emulated"

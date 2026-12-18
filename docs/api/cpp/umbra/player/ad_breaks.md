@@ -17,6 +17,22 @@ The start of the break in stream time, which is the time `currentTime` reports f
 \var umbra::player::StitchedAdBreak::duration
 The length of the break in seconds.
 
+\var umbra::player::StitchedAdBreak::skip_control_offset
+How far into the break, in seconds, the skip control opens, as the HLS `X-SKIP-CONTROL-OFFSET` attribute gives it. Empty means the break has no skip
+control. Negative or non-finite values are rejected.
+
+\var umbra::player::StitchedAdBreak::skip_control_duration
+How long the skip control stays open, in seconds, as the HLS `X-SKIP-CONTROL-DURATION` attribute gives it. Empty means it stays open to the end of the
+break. It needs an offset and must be positive.
+
+\var umbra::player::StitchedAdBreak::restrict_skip
+Whether the break may not be skipped, as the HLS `X-RESTRICT` attribute's `SKIP` value says. While it plays, forward
+seeks and rates above 1 are rejected.
+
+\var umbra::player::StitchedAdBreak::restrict_jump
+Whether a seek may not pass the break without playing it, as the HLS `X-RESTRICT` attribute's `JUMP` value or DASH
+`noJump` says.
+
 \struct umbra::player::InterstitialAdBreak
 A server-guided break, such as an HLS interstitial that plays in place on the same pipeline, placed by content time.
 
@@ -32,6 +48,21 @@ The length of the ad media the stream plays for the break, in seconds.
 \var umbra::player::InterstitialAdBreak::resume_offset
 How far content moves on while the break plays, in seconds, as `X-RESUME-OFFSET` gives it. Empty means the break
 replaces its own duration of content, and 0 means it is inserted without replacing any.
+
+\var umbra::player::InterstitialAdBreak::skip_control_offset
+How far into the break, in seconds, the skip control opens, as the `X-SKIP-CONTROL-OFFSET` attribute gives it. Empty means the break has no skip
+control. Negative or non-finite values are rejected.
+
+\var umbra::player::InterstitialAdBreak::skip_control_duration
+How long the skip control stays open, in seconds, as the `X-SKIP-CONTROL-DURATION` attribute gives it. Empty means it stays open to the end of the
+break. It needs an offset and must be positive.
+
+\var umbra::player::InterstitialAdBreak::restrict_skip
+Whether the break may not be skipped, as the `X-RESTRICT` attribute's `SKIP` value says. While it plays, forward seeks
+and rates above 1 are rejected.
+
+\var umbra::player::InterstitialAdBreak::restrict_jump
+Whether a seek may not pass the break without playing it, as the `X-RESTRICT` attribute's `JUMP` value says.
 
 \struct umbra::player::ClientSideAdBreak
 A client-side break, such as a VMAP break, which the ad integration plays outside the content, placed by content time.
@@ -63,8 +94,42 @@ The content time reported while the break plays. Content time stays there until 
 The content time at which content continues after the break. It equals `content_start` for a stitched break and for an
 inserted server-guided break.
 
+\var umbra::player::AdBreakInfo::skip_control_offset
+How far into the break the skip control opens, in seconds, or empty when the break has none.
+
+\var umbra::player::AdBreakInfo::skip_control_duration
+How long the skip control stays open, in seconds, or empty when it stays open to the end of the break.
+
+\var umbra::player::AdBreakInfo::restrict_skip
+Whether the break may not be skipped. A client-side break and a break from a provider mapping report false.
+
+\var umbra::player::AdBreakInfo::restrict_jump
+Whether a seek may not pass the break without playing it. A client-side break and a break from a provider mapping
+report false.
+
 \fn bool umbra::player::AdBreakInfo::operator==(const AdBreakInfo&, const AdBreakInfo&)
 Compares every member.
+
+\enum umbra::player::AdRestrictionKind
+What an ad break that restricts skipping stopped.
+
+\var umbra::player::AdRestrictionKind::kSeek
+A forward seek, through Player::set_current_time() or Player::FastSeek().
+
+\var umbra::player::AdRestrictionKind::kPlaybackRate
+A playback rate above 1, through Player::set_playback_rate().
+
+\struct umbra::player::AdRestriction
+A seek or rate change that an ad break stopped, as Player::AddAdRestrictionListener() reports it.
+
+\var umbra::player::AdRestriction::kind
+What was stopped.
+
+\var umbra::player::AdRestriction::break_id
+The identifier of the break that stopped it.
+
+\var umbra::player::AdRestriction::requested
+The position in seconds, as the seek asked for it, or the rate that was asked for.
 
 \class umbra::player::AdTimeMapping
 The time mapping of a provider that maps the stream itself, such as the IMA DAI stream manager.

@@ -259,11 +259,19 @@ HTML throws a `TypeError`. The position is clamped to the media, and `seeking` a
 With breaks set by Player::SetServerGuidedAdBreaks() the value is content time, and the player seeks to the stream
 time after any break at that point. With those breaks, with breaks set by Player::SetStitchedAdBreaks() or with a
 provider mapping set by Player::SetAdTimeMapping(), a forward seek from outside a break that crosses breaks not yet watched follows `ads.seek.play_skipped_breaks`. Under `last`,
-the default, the player seeks to the start of the last crossed break instead, and under `all` to the first. When the
-break ends, playback moves to the next selected break or to the target, or to the end of the last break if the target
-lies inside it. A break counts as watched once playback runs past its end, and the breaks that the policy skips count
-as watched too. Another seek cancels the pending move, and loading a new source forgets which breaks were watched.
-Player::FastSeek() follows the same rule. The move happens in Player::DispatchEvents() after the break ends.
+the default, the player seeks to the start of the last crossed break not yet watched instead, and under `all` to the
+first. When the break ends, playback moves to the next selected break or to the target, or to the end of the last break
+if the target lies inside it. A break counts as watched once playback runs past its end, also when a seek follows before
+Player::DispatchEvents() runs, and the breaks that the policy skips count as watched too. Another seek or
+Player::SeekToLive() cancels the pending move, and loading a new source forgets which breaks were watched. New breaks or
+a new provider mapping keep the breaks of a pending move that still exist; if none is left, playback goes on to the
+target. Player::FastSeek() follows the same rule. The move happens in Player::DispatchEvents() once playback is past
+the end of the break, even if it never stopped inside it.
+
+A break that restricts jumping, as `restrict_jump` marks it, plays before a forward seek past it unless it was
+watched, whatever the setting says and also when the seek starts inside another break. While a break that restricts
+skipping plays, as `restrict_skip` marks it, a forward seek returns false and does nothing, and a listener added with
+Player::AddAdRestrictionListener() hears about it. A backward seek still works.
 
 \fn bool umbra::player::Player::FastSeek(double seconds)
 Seeks to a position in seconds, favouring speed over accuracy.
@@ -398,6 +406,22 @@ NaN when the playhead is outside every break or no breaks are set. For client-si
 Player::ReportClientSideAdBreak() reported. It is an experimental extension with no HTML
 counterpart.
 
+\fn bool umbra::player::Player::CanSkipAdBreak() const
+Returns whether the skip control of the break under the playhead is open.
+
+It opens once Player::current_ad_break_time() reaches the break's `skip_control_offset` and closes when
+`skip_control_duration` has passed, or stays open to the end of the break when there is no duration. A break without
+a skip control, a client-side break and a position outside every break return false. A UI shows its skip button while
+this is true. It is an experimental extension with no HTML counterpart.
+
+\fn bool umbra::player::Player::SkipAdBreak()
+Skips the rest of the break under the playhead.
+
+While Player::CanSkipAdBreak() is true, the player seeks to the end of the break, counts the break as watched and
+returns true. A pending move from a forward seek over breaks carries on from there, as if the break had played to its
+end. The skip control is the author's own permission, so it works in a break that restricts skipping too. Otherwise it
+returns false and does nothing. It is an experimental extension with no HTML counterpart.
+
 \fn void umbra::player::Player::SetAdTimeMapping(std::shared_ptr<const AdTimeMapping> mapping)
 Sets the time mapping of a provider that maps the stream itself.
 
@@ -405,6 +429,19 @@ While the mapping reports that it has one, Player::content_time(), Player::curre
 Player::current_ad_break_time() use its answers instead of the breaks set with Player::SetStitchedAdBreaks(), which
 still give Player::ad_breaks() for the seek bar markers. `currentTime` stays stream time. Null removes the mapping,
 and loading a new source clears it. It is an experimental extension with no HTML counterpart.
+
+\fn Subscription umbra::player::Player::AddAdRestrictionListener(std::function<void(const AdRestriction&)> listener)
+Adds a listener that hears when an ad break stops a seek or a rate change.
+
+While a break that restricts skipping plays, the player rejects a forward seek and a rate above 1, and queues an
+AdRestriction that names the break and what was asked for. Listeners receive it from Player::DispatchEvents(), on the
+sequence that owns the player, so an app can show why the control did nothing. A rate above 1 that was set before
+the break drops to 1 while it plays and comes back after it, unless the app picks another rate during the break.
+Live catch-up also waits while such a break plays, so it neither speeds the ad up nor seeks past it to the live
+position.
+Cancelling the returned Subscription removes the listener. Restrictions come from the break tables set with
+Player::SetStitchedAdBreaks() and Player::SetServerGuidedAdBreaks(); a provider mapping does not set them. It is an
+experimental extension with no HTML counterpart.
 
 \fn bool umbra::player::Player::is_at_live_edge() const
 Returns whether the playhead is at the live edge.
@@ -463,6 +500,8 @@ Sets the current playback rate.
 
 HTML counterpart: setting `playbackRate`. Deviation, from ADR-0024: only finite, non-negative rates are accepted,
 because reverse playback is out of scope. Other values return false and change nothing. A change fires `ratechange`.
+While an ad break that restricts skipping plays, a rate above 1 returns false and changes nothing, as
+Player::AddAdRestrictionListener() describes.
 
 \fn double umbra::player::Player::default_playback_rate() const
 Returns the rate that the next load starts with.
@@ -560,6 +599,16 @@ HTML counterpart: `addTextTrack()`.
 Creates a text track and loads its payload from a `file:`, `http:` or `https:` URL. The parser is selected from the payload signature, independently of the URL extension and content type. The configured `text.sideload.max_bytes` setting bounds the read. The track is returned immediately; a failed read or parse removes it.
 
 Lux extension for side-loaded text tracks. The track's kind, label and language are supplied by the caller.
+
+\fn Subscription umbra::player::Player::AddTimedMetadataListener(std::function<void(const TimedMetadata&)> listener)
+Adds a listener for the `emsg` boxes and ID3 tags that the demuxers find in the media. The demuxers usually find each
+item ahead of playback, so the player holds it until playback reaches its stream time, and Player::DispatchEvents()
+then hands it to every listener on the thread that calls it, in stream-time order. An item with no known time goes out
+on the next dispatch. An `emsg` event that repeats with the same scheme, value and id goes out once; ID3 tags are not
+deduplicated. Seeking drops the items before the seek target and forgets which `emsg` events went out, and loading a new
+source drops every item of the old one. Cancelling the returned subscription removes the listener.
+
+Lux extension with no HTML counterpart, for ad integrations such as IMA DAI that read timed metadata (#248).
 
 \fn void umbra::player::Player::DispatchEvents()
 Delivers the queued events to their listeners and the queued play results to their callbacks, in the order they
