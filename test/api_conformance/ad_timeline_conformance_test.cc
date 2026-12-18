@@ -11,6 +11,9 @@
 #include "ad_timeline_fixture.h"
 #include "element_harness.h"
 #include "gtest/gtest.h"
+#include "penumbra/interface/media_time.h"
+#include "penumbra/interface/port_types.h"
+#include "umbra/pipeline/live_timeline.h"
 #include "umbra/player/ad_breaks.h"
 #include "umbra/player/player.h"
 
@@ -44,7 +47,8 @@ std::string ParameterName(
 
 bool SetBreaks(Player& player, const AdTimelineFixture& fixture) {
   switch (fixture.model) {
-    case AdTimelineModel::kStitched: {
+    case AdTimelineModel::kStitched:
+    case AdTimelineModel::kStitchedLive: {
       std::vector<StitchedAdBreak> breaks;
       breaks.reserve(fixture.breaks.size());
       for (const AdTimelineBreak& ad_break : fixture.breaks) {
@@ -80,7 +84,23 @@ bool SetBreaks(Player& player, const AdTimelineFixture& fixture) {
 
 class AdTimelineConformance
     : public ElementHarness,
-      public ::testing::WithParamInterface<std::filesystem::path> {};
+      public ::testing::WithParamInterface<std::filesystem::path> {
+ protected:
+  void DescribeLiveWindow() {
+    source_->description.duration = penumbra::MediaTime::Infinite();
+    source_->description.live = pipeline::LiveTimeline{
+        .window_start = penumbra::MediaTime::FromSeconds(0),
+        .edge = penumbra::MediaTime::FromSeconds(120),
+        .target_latency = penumbra::TimeDelta::FromSeconds(6),
+        .min_latency = penumbra::TimeDelta::FromSeconds(3),
+        .max_latency = penumbra::TimeDelta::FromSeconds(12),
+        .min_rate = 1.0,
+        .max_rate = 1.0,
+        .edge_step = penumbra::TimeDelta::FromSeconds(2),
+        .segment_duration = penumbra::TimeDelta::FromSeconds(2)};
+    source_->description.start_position = penumbra::MediaTime::FromSeconds(0);
+  }
+};
 
 TEST_P(AdTimelineConformance, ReportsTheFixtureTimeline) {
   AdTimelineFixture fixture;
@@ -89,7 +109,17 @@ TEST_P(AdTimelineConformance, ReportsTheFixtureTimeline) {
       << error;
   EXPECT_EQ(fixture.name, GetParam().stem().string());
   EXPECT_TRUE(fixture.provenance.starts_with("ADR-0048 "));
-  ReachPlaying(120000);
+  StartElement();
+  BeginLoad(120000);
+  if (fixture.model == AdTimelineModel::kStitchedLive) {
+    DescribeLiveWindow();
+  }
+  Open();
+  Preroll();
+  Pull();
+  PlayWithMarkers();
+  PortState(penumbra::PlayerState::kPresenting);
+  Pull();
   Do([this, &fixture] { EXPECT_TRUE(SetBreaks(*player_, fixture)); });
   Pull();
   Do([this, &fixture] {
@@ -146,6 +176,30 @@ TEST(AdTimelineFixtureTest, ParsesEveryKey) {
   EXPECT_DOUBLE_EQ(fixture.expected_seeks[0].target, 8.0);
   EXPECT_DOUBLE_EQ(fixture.expected_seeks[0].current_time, 7.0);
   EXPECT_DOUBLE_EQ(fixture.expected_seeks[0].content_time, 7.0);
+}
+
+TEST(AdTimelineFixtureTest, LiveStitchedTakesTheStitchedBreakFields) {
+  AdTimelineFixture fixture;
+  std::string error;
+  ASSERT_TRUE(ParseAdTimelineFixture(
+      "scenario: live\n"
+      "provenance: written for this test\n"
+      "model: stitched-live\n"
+      "break: one start=20 duration=10\n"
+      "expect_break: one start=20 end=30 content_start=20 content_resume=30\n",
+      fixture, error))
+      << error;
+  EXPECT_EQ(fixture.model, AdTimelineModel::kStitchedLive);
+  ASSERT_EQ(fixture.breaks.size(), 1U);
+  EXPECT_DOUBLE_EQ(fixture.breaks[0].start, 20.0);
+  EXPECT_DOUBLE_EQ(fixture.breaks[0].duration, 10.0);
+  EXPECT_FALSE(ParseAdTimelineFixture(
+      "scenario: live\n"
+      "provenance: written for this test\n"
+      "model: stitched-live\n"
+      "break: one content_start=20 duration=10\n"
+      "expect_break: one start=20 end=30 content_start=20 content_resume=30\n",
+      fixture, error));
 }
 
 TEST(AdTimelineFixtureTest, RejectsMalformedFixtures) {

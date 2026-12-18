@@ -8,7 +8,12 @@
 
 namespace umbra::player::conformance {
 
-enum class AdTimelineModel { kStitched, kServerGuided, kClientSide };
+enum class AdTimelineModel {
+  kStitched,
+  kStitchedLive,
+  kServerGuided,
+  kClientSide
+};
 
 struct AdTimelineBreak {
   std::string id;

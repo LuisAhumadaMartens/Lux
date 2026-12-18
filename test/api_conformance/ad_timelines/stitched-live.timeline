@@ -1,0 +1,12 @@
+scenario: stitched-live
+provenance: ADR-0048 stitched model on a live stream; content time is presentation time because the live edge has no content duration to subtract ads from, and a seek past a break that has not played still lands on its start
+model: stitched-live
+break: first start=20 duration=10
+break: second start=60 duration=30
+expect_break: first start=20 end=30 content_start=20 content_resume=30
+expect_break: second start=60 end=90 content_start=60 content_resume=90
+expect_seek: to=10 current=10 content=10
+expect_seek: to=25 current=20 content=20
+expect_seek: to=45 current=45 content=45
+expect_seek: to=75 current=60 content=60
+expect_seek: to=100 current=100 content=100

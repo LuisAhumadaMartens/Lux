@@ -9,7 +9,8 @@ class ClassifyAppleTest(unittest.TestCase):
                      "penumbra/apple/Sources/Player.swift",
                      "antumbra/generated/apple/icon_tokens.json",
                      "antumbra/generated/Strings.swift", "docs/api/swift/bindings.md",
-                     "docs/architecture/apple-packaging.md"):
+                     "docs/architecture/apple-packaging.md",
+                     "test/api_conformance/ad_timelines/client-side.timeline"):
             with self.subTest(path=path):
                 self.assertTrue(is_apple_input(path))
 
@@ -19,7 +20,8 @@ class ClassifyAppleTest(unittest.TestCase):
                      "CMakePresets.json", "vcpkg.json", "docs/process.md",
                      "antumbra/generated/web/strings.mjs",
                      "antumbra/generated/nested/Strings.swift",
-                     ".github/workflows/ci.yml", "tools/applesauce/run.py"):
+                     ".github/workflows/ci.yml", "tools/applesauce/run.py",
+                     "test/api_conformance/ad_timeline_fixture.cc"):
             with self.subTest(path=path):
                 self.assertFalse(is_apple_input(path))
 
