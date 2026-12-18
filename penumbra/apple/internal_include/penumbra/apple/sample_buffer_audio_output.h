@@ -4,6 +4,7 @@
 #include <CoreFoundation/CoreFoundation.h>
 #include <CoreMedia/CoreMedia.h>
 
+#include <functional>
 #include <memory>
 
 #include "absl/status/status.h"
@@ -31,6 +32,9 @@ class SampleBufferAudioOutput {
   absl::Status SetRate(double rate, bool preserve_pitch);
   absl::Status Play(MediaTime at, double rate, bool preserve_pitch);
   void Pause();
+  void Hold(MediaTime at);
+  void NotifyWhenReady(std::function<void()> callback);
+  void NotifyWhenReached(MediaTime time, std::function<void()> callback);
   [[nodiscard]] double Rate() const;
   [[nodiscard]] bool PreservesPitch() const;
   [[nodiscard]] MediaTime CurrentTime() const;

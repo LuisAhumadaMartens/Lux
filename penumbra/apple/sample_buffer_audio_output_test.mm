@@ -1,6 +1,10 @@
 #include "penumbra/apple/sample_buffer_audio_output.h"
 
+#include <atomic>
+#include <chrono>
 #include <cmath>
+#include <memory>
+#include <thread>
 
 #include "gtest/gtest.h"
 #include "penumbra/interface/media_time.h"
@@ -63,6 +67,41 @@ TEST(SampleBufferAudioOutputTest, PlayStartsFromTheRequestedTime) {
   output.Pause();
   EXPECT_GE(output.CurrentTime(), MediaTime::FromSeconds(10));
   EXPECT_LT(output.CurrentTime(), MediaTime::FromSeconds(11));
+}
+
+TEST(SampleBufferAudioOutputTest, HoldSetsTheTimeWithoutStartingTheClock) {
+  SampleBufferAudioOutput output;
+  ASSERT_TRUE(output.Play(MediaTime::Zero(), 1.0, true).ok());
+  output.Hold(MediaTime::FromSeconds(30));
+  EXPECT_EQ(output.Rate(), 0.0);
+  EXPECT_EQ(output.CurrentTime(), MediaTime::FromSeconds(30));
+}
+
+TEST(SampleBufferAudioOutputTest, NotifiesOnceTheRendererIsReady) {
+  SampleBufferAudioOutput output;
+  const auto fired = std::make_shared<std::atomic<int>>(0);
+  output.NotifyWhenReady([fired] { fired->fetch_add(1); });
+  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+  while (fired->load() == 0 && std::chrono::steady_clock::now() < deadline) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+  }
+  std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  EXPECT_EQ(fired->load(), 1);
+  output.NotifyWhenReady({});
+}
+
+TEST(SampleBufferAudioOutputTest, NotifiesWhenTheClockReachesATime) {
+  SampleBufferAudioOutput output;
+  const auto reached = std::make_shared<std::atomic<int>>(0);
+  output.NotifyWhenReached(MediaTime::FromMilliseconds(200), [reached] { reached->fetch_add(1); });
+  ASSERT_TRUE(output.Play(MediaTime::Zero(), 4.0, true).ok());
+  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+  while (reached->load() == 0 && std::chrono::steady_clock::now() < deadline) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+  }
+  output.Pause();
+  EXPECT_GE(reached->load(), 1);
+  output.NotifyWhenReached(MediaTime::Unknown(), {});
 }
 
 TEST(SampleBufferAudioOutputTest, RejectsRatesTheSynchroniserCannotUse) {

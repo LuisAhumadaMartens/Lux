@@ -1,0 +1,1245 @@
+#include "penumbra/apple/sample_buffer_player.h"
+
+#include <CoreFoundation/CFBase.h>
+#include <CoreMedia/CMSampleBuffer.h>
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <condition_variable>
+#include <cstddef>
+#include <cstdint>
+#include <deque>
+#include <fstream>
+#include <functional>
+#include <ios>
+#include <iterator>
+#include <memory>
+#include <mutex>
+#include <optional>
+#include <queue>
+#include <random>
+#include <span>
+#include <string>
+#include <thread>
+#include <utility>
+#include <variant>
+#include <vector>
+
+#include "absl/status/status.h"
+#include "absl/status/statusor.h"
+#include "absl/time/time.h"
+#include "gtest/gtest.h"
+#include "penumbra/apple/core_media_convert.h"
+#include "penumbra/apple/sample_buffer_session.h"
+#include "penumbra/apple/sample_buffer_video_feed.h"
+#include "penumbra/interface/callback_dispatcher.h"
+#include "penumbra/interface/encoded_sample.h"
+#include "penumbra/interface/encryption_info.h"
+#include "penumbra/interface/interface.h"
+#include "penumbra/interface/media_time.h"
+#include "penumbra/interface/player.h"
+#include "penumbra/interface/port_types.h"
+#include "penumbra/interface/rational.h"
+#include "penumbra/interface/stream_info.h"
+#include "penumbra/interface/task_runner.h"
+#include "test_support.h"
+#include "umbra/demux/mp4_demuxer.h"
+
+namespace penumbra::apple {
+namespace {
+
+constexpr uint32_t kVideo = 1;
+constexpr uint32_t kAudio = 2;
+
+struct Clip {
+  StreamInfo info;
+  std::vector<EncodedSample> samples;
+};
+
+Clip LoadClip(const std::string& name, StreamType type) {
+  std::ifstream file(std::string(LUX_DECODE_FIXTURE_DIR) + "/" + name,
+                     std::ios::binary);
+  EXPECT_TRUE(file.is_open()) << name;
+  const std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(file)),
+                                   std::istreambuf_iterator<char>());
+  umbra::demux::test::RecordingOutput output;
+  umbra::demux::Mp4Demuxer demuxer(output);
+  const auto result = umbra::demux::test::DriveBytes(demuxer, bytes, 4096);
+  EXPECT_TRUE(result.status.ok()) << result.status;
+  Clip clip;
+  for (const StreamInfo& stream : output.streams) {
+    if (stream.type() == type) {
+      clip.info = stream;
+      clip.samples = output.SamplesOf(stream.track_id);
+      break;
+    }
+  }
+  EXPECT_FALSE(clip.samples.empty()) << name;
+  return clip;
+}
+
+MediaTime StartOf(const EncodedSample& sample) {
+  return ToMediaTime(sample.pts, Rounding::kNearest)
+      .value_or(MediaTime::Unknown());
+}
+
+MediaTime EndOf(const EncodedSample& sample) {
+  return StartOf(sample) + ToTimeDelta(sample.duration, Rounding::kNearest)
+                               .value_or(TimeDelta::Zero());
+}
+
+MediaTime LastEnd(const Clip& clip) {
+  MediaTime last = MediaTime::Zero();
+  for (const EncodedSample& sample : clip.samples) {
+    last = std::max(last, EndOf(sample));
+  }
+  return last;
+}
+
+class ManualRunner final : public ControlTaskRunner {
+ public:
+  absl::Status PostTask(Task task, absl::Duration delay) override {
+    if (reject) {
+      return absl::UnavailableError("runner is stopped");
+    }
+    if (delay > absl::ZeroDuration()) {
+      delayed_.push_back(std::move(task));
+    } else {
+      tasks_.push_back(std::move(task));
+    }
+    return absl::OkStatus();
+  }
+  [[nodiscard]] bool RunsTasksInCurrentSequence() const override {
+    return true;
+  }
+  void RunPending() {
+    while (!tasks_.empty()) {
+      Task task = std::move(tasks_.front());
+      tasks_.pop_front();
+      std::move(task)();
+    }
+  }
+  void FireDelayed() {
+    std::deque<Task> due = std::move(delayed_);
+    delayed_.clear();
+    for (Task& task : due) {
+      std::move(task)();
+    }
+    RunPending();
+  }
+
+  bool reject = false;
+
+ private:
+  std::deque<Task> tasks_;
+  std::deque<Task> delayed_;
+};
+
+class Recorder final : public PlayerCallbacks {
+ public:
+  absl::Status OnEvent(PlayerEvent event) override {
+    outside_scope = outside_scope || !CallbackScope::IsActive();
+    events.push_back(std::move(event));
+    return absl::OkStatus();
+  }
+
+  [[nodiscard]] std::vector<PlayerState> States(
+      std::optional<uint32_t> track = std::nullopt) const {
+    std::vector<PlayerState> states;
+    for (const PlayerEvent& event : events) {
+      if (const auto* state = std::get_if<StateChanged>(&event.detail);
+          state != nullptr && state->track_id == track) {
+        states.push_back(state->state);
+      }
+    }
+    return states;
+  }
+
+  [[nodiscard]] std::vector<NeedsData> Grants(uint32_t track) const {
+    std::vector<NeedsData> grants;
+    for (const PlayerEvent& event : events) {
+      if (const auto* needs = std::get_if<NeedsData>(&event.detail);
+          needs != nullptr && needs->track_id == track) {
+        grants.push_back(*needs);
+      }
+    }
+    return grants;
+  }
+
+  [[nodiscard]] std::vector<PortError> Errors() const {
+    std::vector<PortError> errors;
+    for (const PlayerEvent& event : events) {
+      if (const auto* error = std::get_if<PortError>(&event.detail)) {
+        errors.push_back(*error);
+      }
+    }
+    return errors;
+  }
+
+  std::vector<PlayerEvent> events;
+  bool outside_scope = false;
+};
+
+class FakeVideo final : public SampleBufferVideoRenderer {
+ public:
+  void Enqueue(CMSampleBufferRef buffer) override {
+    CFRetain(buffer);
+    enqueued.emplace_back(buffer);
+    if (capacity > 0) {
+      --capacity;
+    }
+  }
+  [[nodiscard]] bool ReadyForMoreMediaData() const override {
+    return capacity != 0;
+  }
+  [[nodiscard]] absl::Status Status() const override { return status; }
+  [[nodiscard]] bool RequiresFlushToResumeDecoding() const override {
+    return requires_flush;
+  }
+  void Flush() override {
+    ++flushes;
+    enqueued.clear();
+    requires_flush = false;
+  }
+
+  std::vector<SampleBuffer> enqueued;
+  int64_t capacity = -1;
+  bool requires_flush = false;
+  absl::Status status;
+  int flushes = 0;
+};
+
+class FakeAudio final : public SampleBufferAudioRenderer {
+ public:
+  absl::Status Enqueue(CMSampleBufferRef buffer) override {
+    CFRetain(buffer);
+    enqueued.emplace_back(buffer);
+    if (capacity > 0) {
+      --capacity;
+    }
+    return absl::OkStatus();
+  }
+  [[nodiscard]] bool ReadyForMoreMediaData() const override {
+    return capacity != 0;
+  }
+  [[nodiscard]] absl::Status Status() const override { return status; }
+  void Flush() override {
+    ++flushes;
+    enqueued.clear();
+  }
+  void SetVolume(double value) override { volume = value; }
+  void SetMuted(bool value) override { muted = value; }
+
+  std::vector<SampleBuffer> enqueued;
+  int64_t capacity = -1;
+  absl::Status status;
+  int flushes = 0;
+  double volume = 1.0;
+  bool muted = false;
+};
+
+class FakeSession final : public SampleBufferSession {
+ public:
+  FakeSession(bool has_video, bool has_audio)
+      : has_video_(has_video), has_audio_(has_audio) {}
+
+  SampleBufferVideoRenderer* Video() override {
+    return has_video_ ? &video : nullptr;
+  }
+  SampleBufferAudioRenderer* Audio() override {
+    return has_audio_ ? &audio : nullptr;
+  }
+  absl::Status Start(MediaTime at, double new_rate, bool pitch) override {
+    running = true;
+    now = at;
+    rate = new_rate;
+    preserves_pitch = pitch;
+    ++starts;
+    return start_status;
+  }
+  absl::Status SetRate(double new_rate, bool pitch) override {
+    rate = new_rate;
+    preserves_pitch = pitch;
+    ++rate_changes;
+    return absl::OkStatus();
+  }
+  void Hold(MediaTime at) override {
+    running = false;
+    now = at;
+    rate = 0.0;
+    holds.push_back(at);
+  }
+  [[nodiscard]] MediaTime Now() const override { return now; }
+  void WakeWhenReady(StreamType type, std::function<void()> wake) override {
+    (type == StreamType::kAudio ? audio_wake : video_wake) = std::move(wake);
+  }
+  void WakeAt(MediaTime time, std::function<void()> wake) override {
+    end_time = time;
+    end_wake = std::move(wake);
+  }
+  void CancelWakes() override {
+    audio_wake = nullptr;
+    video_wake = nullptr;
+    end_wake = nullptr;
+    ++cancels;
+  }
+  [[nodiscard]] CFTypeRef DisplayLayer() const override { return nullptr; }
+
+  static void Fire(std::function<void()>& wake) {
+    const std::function<void()> taken = std::move(wake);
+    wake = nullptr;
+    if (taken) {
+      taken();
+    }
+  }
+
+  FakeVideo video;
+  FakeAudio audio;
+  MediaTime now = MediaTime::Zero();
+  double rate = 0.0;
+  bool running = false;
+  bool preserves_pitch = true;
+  int starts = 0;
+  int rate_changes = 0;
+  int cancels = 0;
+  absl::Status start_status;
+  std::vector<MediaTime> holds;
+  std::function<void()> video_wake;
+  std::function<void()> audio_wake;
+  std::function<void()> end_wake;
+  MediaTime end_time = MediaTime::Unknown();
+
+ private:
+  bool has_video_;
+  bool has_audio_;
+};
+
+OutputBounds Bounds(int32_t x, int32_t y, int32_t width, int32_t height,
+                    int32_t z_order) {
+  return {.x = x, .y = y, .width = width, .height = height, .z_order = z_order};
+}
+
+struct Fixture {
+  explicit Fixture(bool with_audio = false, bool allow_preroll = false,
+                   SampleBufferPlayerOptions options = {},
+                   bool with_video = true)
+      : video(LoadClip("h264_high_bframes.mp4", StreamType::kVideo)),
+        audio(with_audio ? LoadClip("aac_lc.m4a", StreamType::kAudio)
+                         : Clip{}) {
+    video.info.track_id = kVideo;
+    audio.info.track_id = kAudio;
+    for (EncodedSample& sample : video.samples) {
+      sample.track_id = kVideo;
+    }
+    for (EncodedSample& sample : audio.samples) {
+      sample.track_id = kAudio;
+    }
+    PlayerConfig config;
+    config.allow_preroll = allow_preroll;
+    if (with_video) {
+      config.streams.push_back({.info = video.info,
+                                .encryption_scheme = std::nullopt,
+                                .output_mode = OutputMode::kPunchOut});
+    }
+    if (with_audio) {
+      config.streams.push_back({.info = audio.info,
+                                .encryption_scheme = std::nullopt,
+                                .output_mode = OutputMode::kPunchOut});
+    }
+    auto owned = std::make_unique<FakeSession>(with_video, with_audio);
+    session = owned.get();
+    auto created = CreateSampleBufferPlayer(
+        config, recorder,
+        {.session = std::move(owned), .control = runner, .options = options});
+    EXPECT_TRUE(created.ok()) << created.status();
+    if (created.ok()) {
+      player = *std::move(created);
+    }
+    runner->RunPending();
+  }
+
+  void Run() const { runner->RunPending(); }
+
+  [[nodiscard]] size_t GrantMax(uint32_t track) const {
+    const auto grants = recorder->Grants(track);
+    return grants.empty() ? 0 : grants.back().max_samples;
+  }
+
+  absl::Status Write(uint32_t track, size_t from, size_t count,
+                     SeekTicket ticket = 0) {
+    const Clip& clip = track == kVideo ? video : audio;
+    const size_t end = std::min(clip.samples.size(), from + count);
+    absl::Status status = player->WriteSamples(
+        ticket == 0 ? ticket_ : ticket, track,
+        std::span<const EncodedSample>(clip.samples).subspan(from, end - from));
+    Run();
+    return status;
+  }
+
+  void Seek(MediaTime position) {
+    ASSERT_TRUE(player->Seek(++ticket_, position).ok());
+    Run();
+  }
+
+  std::shared_ptr<ManualRunner> runner = std::make_shared<ManualRunner>();
+  std::shared_ptr<Recorder> recorder = std::make_shared<Recorder>();
+  Clip video;
+  Clip audio;
+  FakeSession* session = nullptr;
+  std::unique_ptr<Player> player;
+  SeekTicket ticket_ = 1;
+};
+
+struct CreateHarness {
+  CreateHarness()
+      : video(LoadClip("h264_high_bframes.mp4", StreamType::kVideo)) {
+    config.streams.push_back({.info = video.info,
+                              .encryption_scheme = std::nullopt,
+                              .output_mode = OutputMode::kPunchOut});
+  }
+
+  [[nodiscard]] absl::StatusOr<std::unique_ptr<Player>> Create(
+      const PlayerConfig& candidate, std::shared_ptr<PlayerCallbacks> callbacks,
+      bool with_audio_session = false) const {
+    return CreateSampleBufferPlayer(
+        candidate, std::move(callbacks),
+        {.session = std::make_unique<FakeSession>(true, with_audio_session),
+         .control = runner,
+         .options = {}});
+  }
+
+  [[nodiscard]] absl::StatusCode Code(const PlayerConfig& candidate) const {
+    return Create(candidate, recorder).status().code();
+  }
+
+  Clip video;
+  PlayerConfig config;
+  std::shared_ptr<ManualRunner> runner = std::make_shared<ManualRunner>();
+  std::shared_ptr<Recorder> recorder = std::make_shared<Recorder>();
+};
+
+TEST(SampleBufferPlayerCreateTest, AcceptsAVideoStreamInPunchOutMode) {
+  const CreateHarness harness;
+  EXPECT_TRUE(harness.Create(harness.config, harness.recorder).ok());
+}
+
+TEST(SampleBufferPlayerCreateTest,
+     RejectsAMissingDependencyOrASessionMismatch) {
+  const CreateHarness harness;
+  EXPECT_EQ(harness.Create(harness.config, nullptr).status().code(),
+            absl::StatusCode::kInvalidArgument);
+  EXPECT_EQ(
+      harness.Create(harness.config, harness.recorder, true).status().code(),
+      absl::StatusCode::kInvalidArgument);
+}
+
+TEST(SampleBufferPlayerCreateTest, RejectsABadContractValue) {
+  const CreateHarness harness;
+  PlayerConfig version = harness.config;
+  version.api_version = kApiVersion + 1;
+  EXPECT_EQ(harness.Code(version), absl::StatusCode::kInvalidArgument);
+  PlayerConfig ticket = harness.config;
+  ticket.initial_ticket = 0;
+  EXPECT_EQ(harness.Code(ticket), absl::StatusCode::kInvalidArgument);
+  const PlayerConfig empty;
+  EXPECT_EQ(harness.Code(empty), absl::StatusCode::kInvalidArgument);
+  PlayerConfig duplicate = harness.config;
+  duplicate.streams.push_back(harness.config.streams[0]);
+  EXPECT_EQ(harness.Code(duplicate), absl::StatusCode::kInvalidArgument);
+}
+
+TEST(SampleBufferPlayerCreateTest, RefusesWhatThePathCannotPresent) {
+  const CreateHarness harness;
+  PlayerConfig texture = harness.config;
+  texture.streams[0].output_mode = OutputMode::kTexture;
+  EXPECT_EQ(harness.Code(texture), absl::StatusCode::kUnimplemented);
+  PlayerConfig committed = harness.config;
+  committed.output_mode = OutputMode::kTexture;
+  EXPECT_EQ(harness.Code(committed), absl::StatusCode::kUnimplemented);
+  PlayerConfig encrypted = harness.config;
+  encrypted.streams[0].encryption_scheme = EncryptionScheme::kCenc;
+  EXPECT_EQ(harness.Code(encrypted), absl::StatusCode::kUnimplemented);
+  PlayerConfig fragments = harness.config;
+  fragments.input_mode = InputMode::kFragments;
+  EXPECT_EQ(harness.Code(fragments), absl::StatusCode::kUnimplemented);
+  PlayerConfig unsupported = harness.config;
+  unsupported.streams[0].info.codec = CodecId::kVp8;
+  EXPECT_FALSE(harness.Create(unsupported, harness.recorder).ok());
+}
+
+TEST(SampleBufferPlayerCreateTest, RejectsInvalidOptions) {
+  const CreateHarness harness;
+  const auto create = [&harness](const SampleBufferPlayerOptions& options) {
+    return CreateSampleBufferPlayer(
+        harness.config, harness.recorder,
+        {.session = std::make_unique<FakeSession>(true, false),
+         .control = harness.runner,
+         .options = options});
+  };
+  SampleBufferPlayerOptions options;
+  EXPECT_TRUE(create(options).ok());
+  options.enqueue_ahead = TimeDelta::FromMilliseconds(99);
+  EXPECT_EQ(create(options).status().code(),
+            absl::StatusCode::kInvalidArgument);
+  options.enqueue_ahead = TimeDelta::FromMilliseconds(5001);
+  EXPECT_EQ(create(options).status().code(),
+            absl::StatusCode::kInvalidArgument);
+  options = {};
+  options.audio_preroll = TimeDelta::FromMilliseconds(-1);
+  EXPECT_EQ(create(options).status().code(),
+            absl::StatusCode::kInvalidArgument);
+  options = {};
+  options.video_samples_per_grant = 0;
+  EXPECT_EQ(create(options).status().code(),
+            absl::StatusCode::kInvalidArgument);
+}
+
+TEST(SampleBufferPlayerFlowTest, AsksForNothingBeforeThePlayerRuns) {
+  const Fixture fixture;
+  EXPECT_TRUE(fixture.recorder->events.empty());
+  EXPECT_TRUE(fixture.session->holds.size() == 1);
+}
+
+TEST(SampleBufferPlayerFlowTest, PrerollingPlayerAsksForDataAtRateZero) {
+  const Fixture fixture(false, true);
+  EXPECT_GT(fixture.GrantMax(kVideo), 0U);
+  EXPECT_TRUE(fixture.recorder->States().empty());
+}
+
+TEST(SampleBufferPlayerFlowTest, GrantsFollowTheRate) {
+  Fixture fixture;
+  ASSERT_TRUE(fixture.player->SetPlaybackRate(1.0).ok());
+  fixture.Run();
+  const std::vector<NeedsData> grants = fixture.recorder->Grants(kVideo);
+  ASSERT_EQ(grants.size(), 1U);
+  EXPECT_GE(grants[0].max_samples, 1U);
+  EXPECT_LE(grants[0].max_samples,
+            SampleBufferPlayerOptions{}.video_samples_per_grant);
+}
+
+TEST(SampleBufferPlayerFlowTest, WritesFollowTheGrantRules) {
+  Fixture fixture;
+  EXPECT_EQ(fixture.Write(kVideo, 0, 1).code(),
+            absl::StatusCode::kFailedPrecondition);
+  ASSERT_TRUE(fixture.player->SetPlaybackRate(1.0).ok());
+  fixture.Run();
+  const size_t grant = fixture.GrantMax(kVideo);
+  EXPECT_EQ(fixture.Write(kVideo, 0, grant + 1).code(),
+            absl::StatusCode::kInvalidArgument);
+  EXPECT_EQ(
+      fixture.player->WriteSamples(fixture.ticket_ + 1, kVideo, {}).code(),
+      absl::StatusCode::kInvalidArgument);
+  EXPECT_EQ(
+      fixture.player
+          ->WriteSamples(
+              fixture.ticket_, 99,
+              std::span<const EncodedSample>(fixture.video.samples).first(1))
+          .code(),
+      absl::StatusCode::kInvalidArgument);
+  EXPECT_EQ(fixture.player->WriteSamples(fixture.ticket_, kVideo, {}).code(),
+            absl::StatusCode::kInvalidArgument);
+  EncodedSample encrypted = fixture.video.samples[0];
+  encrypted.encryption = EncryptionInfo{};
+  EXPECT_EQ(fixture.player
+                ->WriteSamples(fixture.ticket_, kVideo,
+                               std::span<const EncodedSample>(&encrypted, 1))
+                .code(),
+            absl::StatusCode::kUnimplemented);
+  const size_t grants = fixture.recorder->Grants(kVideo).size();
+  ASSERT_TRUE(fixture.Write(kVideo, 0, 1).ok());
+  EXPECT_EQ(fixture.session->video.enqueued.size(), 1U);
+  EXPECT_EQ(fixture.recorder->Grants(kVideo).size(), grants + 1);
+  ASSERT_TRUE(fixture.player->EndOfStream(fixture.ticket_, kVideo).ok());
+  EXPECT_EQ(fixture.Write(kVideo, 1, 1).code(),
+            absl::StatusCode::kFailedPrecondition);
+  EXPECT_EQ(fixture.player->EndOfStream(fixture.ticket_, kVideo).code(),
+            absl::StatusCode::kFailedPrecondition);
+}
+
+TEST(SampleBufferPlayerFlowTest, AStaleWriteIsDroppedWithoutConsumingTheGrant) {
+  Fixture fixture;
+  ASSERT_TRUE(fixture.player->SetPlaybackRate(1.0).ok());
+  fixture.Run();
+  fixture.Seek(MediaTime::Zero());
+  fixture.Run();
+  ASSERT_GT(fixture.GrantMax(kVideo), 0U);
+  EXPECT_TRUE(fixture.Write(kVideo, 0, 1, 1).ok());
+  EXPECT_TRUE(fixture.session->video.enqueued.empty());
+  EXPECT_TRUE(fixture.Write(kVideo, 0, 1).ok());
+  EXPECT_EQ(fixture.session->video.enqueued.size(), 1U);
+}
+
+TEST(SampleBufferPlayerFlowTest, ReadyThenPresentingOnceThePrerollIsIn) {
+  Fixture fixture;
+  ASSERT_TRUE(fixture.player->SetPlaybackRate(1.0).ok());
+  fixture.Run();
+  EXPECT_TRUE(fixture.recorder->States().empty());
+  ASSERT_TRUE(fixture.Write(kVideo, 0, 3).ok());
+  EXPECT_EQ(fixture.recorder->States(),
+            (std::vector<PlayerState>{PlayerState::kReady,
+                                      PlayerState::kPresenting}));
+  EXPECT_TRUE(fixture.session->running);
+  EXPECT_EQ(fixture.session->rate, 1.0);
+  EXPECT_FALSE(fixture.recorder->outside_scope);
+  for (const PlayerEvent& event : fixture.recorder->events) {
+    EXPECT_EQ(event.ticket, fixture.ticket_);
+  }
+}
+
+TEST(SampleBufferPlayerFlowTest, ARateOfZeroHoldsTheClockAndReportsReady) {
+  Fixture fixture;
+  ASSERT_TRUE(fixture.player->SetPlaybackRate(1.0).ok());
+  fixture.Run();
+  ASSERT_TRUE(fixture.Write(kVideo, 0, 3).ok());
+  fixture.session->now = MediaTime::FromMilliseconds(40);
+  ASSERT_TRUE(fixture.player->SetPlaybackRate(0.0).ok());
+  fixture.Run();
+  EXPECT_FALSE(fixture.session->running);
+  EXPECT_EQ(fixture.session->holds.back(), MediaTime::FromMilliseconds(40));
+  EXPECT_EQ(fixture.recorder->States().back(), PlayerState::kReady);
+  ASSERT_TRUE(fixture.player->SetPlaybackRate(2.0).ok());
+  fixture.Run();
+  EXPECT_TRUE(fixture.session->running);
+  EXPECT_EQ(fixture.session->rate, 2.0);
+  EXPECT_EQ(fixture.recorder->States().back(), PlayerState::kPresenting);
+}
+
+TEST(SampleBufferPlayerFlowTest, ARateChangeWhilePresentingReachesTheClock) {
+  Fixture fixture;
+  ASSERT_TRUE(fixture.player->SetPlaybackRate(1.0).ok());
+  fixture.Run();
+  ASSERT_TRUE(fixture.Write(kVideo, 0, 3).ok());
+  ASSERT_TRUE(fixture.player->SetPlaybackRate(1.5).ok());
+  fixture.Run();
+  EXPECT_EQ(fixture.session->rate, 1.5);
+  ASSERT_TRUE(fixture.player->SetPreservesPitch(false).ok());
+  EXPECT_FALSE(fixture.session->preserves_pitch);
+  EXPECT_EQ(fixture.session->starts, 1);
+}
+
+TEST(SampleBufferPlayerFlowTest, GrantsStopAtTheEnqueueAheadLimit) {
+  SampleBufferPlayerOptions options;
+  options.enqueue_ahead = TimeDelta::FromMilliseconds(100);
+  Fixture fixture(false, false, options);
+  ASSERT_TRUE(fixture.player->SetPlaybackRate(1.0).ok());
+  fixture.Run();
+  size_t next = 0;
+  for (int i = 0; i < 100 && next < fixture.video.samples.size(); ++i) {
+    const size_t before = fixture.recorder->Grants(kVideo).size();
+    const size_t grant = fixture.GrantMax(kVideo);
+    ASSERT_GT(grant, 0U);
+    ASSERT_TRUE(fixture.Write(kVideo, next, grant).ok());
+    next += grant;
+    if (fixture.recorder->Grants(kVideo).size() == before) {
+      break;
+    }
+  }
+  ASSERT_LT(next, fixture.video.samples.size());
+  MediaTime end = MediaTime::Zero();
+  for (size_t i = 0; i < next; ++i) {
+    end = std::max(end, EndOf(fixture.video.samples[i]));
+  }
+  EXPECT_GE(end, fixture.session->now + options.enqueue_ahead);
+  const size_t before = fixture.recorder->Grants(kVideo).size();
+  fixture.session->now = fixture.session->now + TimeDelta::FromSeconds(1);
+  fixture.runner->FireDelayed();
+  EXPECT_GT(fixture.recorder->Grants(kVideo).size(), before);
+}
+
+TEST(SampleBufferPlayerFlowTest, ABusyRendererHoldsSamplesUntilItIsReady) {
+  Fixture fixture;
+  fixture.session->video.capacity = 2;
+  ASSERT_TRUE(fixture.player->SetPlaybackRate(1.0).ok());
+  fixture.Run();
+  ASSERT_TRUE(fixture.Write(kVideo, 0, 5).ok());
+  EXPECT_EQ(fixture.session->video.enqueued.size(), 2U);
+  ASSERT_TRUE(static_cast<bool>(fixture.session->video_wake));
+  const size_t grants = fixture.recorder->Grants(kVideo).size();
+  fixture.session->video.capacity = -1;
+  FakeSession::Fire(fixture.session->video_wake);
+  fixture.Run();
+  EXPECT_EQ(fixture.session->video.enqueued.size(), 5U);
+  EXPECT_GE(fixture.recorder->Grants(kVideo).size(), grants);
+  EXPECT_FALSE(static_cast<bool>(fixture.session->video_wake));
+}
+
+TEST(SampleBufferPlayerFlowTest, ABusyRendererWithdrawsGrants) {
+  Fixture fixture;
+  fixture.session->video.capacity = 0;
+  ASSERT_TRUE(fixture.player->SetPlaybackRate(1.0).ok());
+  fixture.Run();
+  const size_t grant = fixture.GrantMax(kVideo);
+  ASSERT_TRUE(fixture.Write(kVideo, 0, grant).ok());
+  EXPECT_TRUE(fixture.session->video.enqueued.empty());
+  EXPECT_EQ(fixture.recorder->Grants(kVideo).size(), 1U);
+}
+
+TEST(SampleBufferPlayerFlowTest, ReportsStarvationOfTheClockMaster) {
+  Fixture fixture;
+  ASSERT_TRUE(fixture.player->SetPlaybackRate(1.0).ok());
+  fixture.Run();
+  ASSERT_TRUE(fixture.Write(kVideo, 0, 3).ok());
+  fixture.session->now = fixture.session->now + TimeDelta::FromSeconds(30);
+  fixture.runner->FireDelayed();
+  EXPECT_EQ(fixture.recorder->States().back(), PlayerState::kStarved);
+  EXPECT_FALSE(fixture.session->running);
+}
+
+TEST(SampleBufferPlayerFlowTest, ReportsTheEndOfTheStreamOnceItHasPlayed) {
+  Fixture fixture;
+  ASSERT_TRUE(fixture.player->SetPlaybackRate(1.0).ok());
+  fixture.Run();
+  ASSERT_TRUE(fixture.Write(kVideo, 0, 3).ok());
+  ASSERT_GT(fixture.GrantMax(kVideo), 0U);
+  ASSERT_TRUE(fixture.player->EndOfStream(fixture.ticket_, kVideo).ok());
+  fixture.Run();
+  EXPECT_EQ(fixture.recorder->States(kVideo), std::vector<PlayerState>{});
+  ASSERT_TRUE(static_cast<bool>(fixture.session->end_wake));
+  MediaTime expected = MediaTime::Zero();
+  for (size_t i = 0; i < 3; ++i) {
+    expected = std::max(expected, EndOf(fixture.video.samples[i]));
+  }
+  EXPECT_EQ(fixture.session->end_time, expected);
+  fixture.session->now = fixture.session->end_time;
+  FakeSession::Fire(fixture.session->end_wake);
+  fixture.Run();
+  EXPECT_EQ(fixture.recorder->States(kVideo),
+            std::vector<PlayerState>{PlayerState::kEndOfStream});
+  EXPECT_EQ(fixture.recorder->States().back(), PlayerState::kEndOfStream);
+  EXPECT_FALSE(fixture.session->running);
+  EXPECT_EQ(fixture.player->EndOfStream(fixture.ticket_, kVideo).code(),
+            absl::StatusCode::kFailedPrecondition);
+}
+
+TEST(SampleBufferPlayerSeekTest, ASeekResetsTheGenerationAndHoldsTheClock) {
+  Fixture fixture;
+  ASSERT_TRUE(fixture.player->SetPlaybackRate(1.0).ok());
+  fixture.Run();
+  ASSERT_TRUE(fixture.Write(kVideo, 0, 3).ok());
+  const int flushes = fixture.session->video.flushes;
+  const size_t events = fixture.recorder->events.size();
+  fixture.Seek(MediaTime::FromSeconds(1));
+  EXPECT_GT(fixture.session->video.flushes, flushes);
+  EXPECT_TRUE(fixture.session->video.enqueued.empty());
+  EXPECT_EQ(fixture.session->holds.back(), MediaTime::FromSeconds(1));
+  EXPECT_FALSE(fixture.session->running);
+  EXPECT_GT(fixture.session->cancels, 0);
+  const std::vector<NeedsData> grants = fixture.recorder->Grants(kVideo);
+  ASSERT_GT(grants.size(), 1U);
+  EXPECT_EQ(fixture.recorder->events.size(), events + 1);
+  const auto snapshot = fixture.player->GetSnapshot();
+  ASSERT_TRUE(snapshot.ok());
+  EXPECT_EQ(snapshot->media_time, MediaTime::FromSeconds(1));
+  EXPECT_EQ(snapshot->frames.decoded, 0U);
+}
+
+TEST(SampleBufferPlayerSeekTest, TicketsMustIncreaseAndPositionsBeFinite) {
+  Fixture fixture;
+  EXPECT_EQ(fixture.player->Seek(1, MediaTime::Zero()).code(),
+            absl::StatusCode::kInvalidArgument);
+  EXPECT_EQ(fixture.player->Seek(2, MediaTime::Unknown()).code(),
+            absl::StatusCode::kInvalidArgument);
+  EXPECT_EQ(fixture.player->Seek(2, MediaTime::Infinite()).code(),
+            absl::StatusCode::kInvalidArgument);
+  EXPECT_TRUE(fixture.player->Seek(2, MediaTime::Zero()).ok());
+  EXPECT_EQ(fixture.player->Flush(2).code(),
+            absl::StatusCode::kInvalidArgument);
+  EXPECT_TRUE(fixture.player->Flush(3).ok());
+}
+
+TEST(SampleBufferPlayerSeekTest, AFlushKeepsThePosition) {
+  Fixture fixture;
+  ASSERT_TRUE(fixture.player->SetPlaybackRate(1.0).ok());
+  fixture.Run();
+  ASSERT_TRUE(fixture.Write(kVideo, 0, 3).ok());
+  fixture.session->now = MediaTime::FromMilliseconds(120);
+  ASSERT_TRUE(fixture.player->Flush(2).ok());
+  fixture.ticket_ = 2;
+  fixture.Run();
+  EXPECT_EQ(fixture.session->holds.back(), MediaTime::FromMilliseconds(120));
+  EXPECT_TRUE(fixture.session->video.enqueued.empty());
+}
+
+TEST(SampleBufferPlayerSeekTest, EventsOfAnOlderGenerationAreNotDelivered) {
+  Fixture fixture;
+  ASSERT_TRUE(fixture.player->SetPlaybackRate(1.0).ok());
+  ASSERT_TRUE(fixture.player->Seek(2, MediaTime::Zero()).ok());
+  fixture.ticket_ = 2;
+  fixture.Run();
+  for (const PlayerEvent& event : fixture.recorder->events) {
+    EXPECT_EQ(event.ticket, 2U);
+  }
+}
+
+TEST(SampleBufferPlayerSeekTest,
+     SamplesBeforeTheTargetAreNotShownOrCountedAsDrops) {
+  Fixture fixture;
+  const MediaTime target = StartOf(fixture.video.samples[10]);
+  fixture.Seek(target);
+  ASSERT_TRUE(fixture.player->SetPlaybackRate(1.0).ok());
+  fixture.Run();
+  const size_t grant = fixture.GrantMax(kVideo);
+  ASSERT_GT(grant, 0U);
+  ASSERT_TRUE(fixture.Write(kVideo, 0, grant).ok());
+  const auto snapshot = fixture.player->GetSnapshot();
+  ASSERT_TRUE(snapshot.ok());
+  EXPECT_EQ(snapshot->frames.decoded,
+            std::min(grant, fixture.video.samples.size()));
+  EXPECT_EQ(snapshot->frames.dropped, 0U);
+}
+
+uint32_t SeekSeed() { return 7; }
+
+TEST(SampleBufferPlayerSeekTest, HundredRandomSeeksKeepThePlayerAlive) {
+  Fixture fixture;
+  ASSERT_TRUE(fixture.player->SetPlaybackRate(1.0).ok());
+  fixture.Run();
+  std::mt19937 random(SeekSeed());
+  for (int i = 0; i < 100; ++i) {
+    const size_t target = random() % fixture.video.samples.size();
+    fixture.Seek(StartOf(fixture.video.samples[target]));
+    const size_t grant = fixture.GrantMax(kVideo);
+    ASSERT_GT(grant, 0U);
+    ASSERT_TRUE(fixture.Write(kVideo, 0, std::min<size_t>(grant, 4)).ok()) << i;
+    EXPECT_LE(fixture.session->video.enqueued.size(), 4U);
+  }
+  EXPECT_TRUE(fixture.recorder->Errors().empty());
+}
+
+TEST(SampleBufferPlayerErrorTest,
+     ADecodeFailureIsReportedOnceAndStopsTheClock) {
+  Fixture fixture;
+  ASSERT_TRUE(fixture.player->SetPlaybackRate(1.0).ok());
+  fixture.Run();
+  ASSERT_TRUE(fixture.Write(kVideo, 0, 3).ok());
+  fixture.session->video.status = absl::DataLossError("decode failed");
+  fixture.runner->FireDelayed();
+  fixture.runner->FireDelayed();
+  const std::vector<PortError> errors = fixture.recorder->Errors();
+  ASSERT_EQ(errors.size(), 1U);
+  EXPECT_EQ(errors[0].category, PortErrorCategory::kDecode);
+  EXPECT_EQ(errors[0].recovery, RecoveryHint::kRecreate);
+  EXPECT_EQ(errors[0].status.code(), absl::StatusCode::kDataLoss);
+  EXPECT_FALSE(fixture.session->running);
+}
+
+TEST(SampleBufferPlayerErrorTest,
+     AnInterruptedSessionIsATransientPlatformError) {
+  Fixture fixture;
+  ASSERT_TRUE(fixture.player->SetPlaybackRate(1.0).ok());
+  fixture.Run();
+  ASSERT_TRUE(fixture.Write(kVideo, 0, 3).ok());
+  fixture.session->video.status = absl::UnavailableError("interrupted");
+  fixture.runner->FireDelayed();
+  const std::vector<PortError> errors = fixture.recorder->Errors();
+  ASSERT_EQ(errors.size(), 1U);
+  EXPECT_EQ(errors[0].category, PortErrorCategory::kPlatform);
+  EXPECT_EQ(errors[0].recovery, RecoveryHint::kTransient);
+}
+
+TEST(SampleBufferPlayerErrorTest, ASeekClearsAFailureAndTheNextOneIsReported) {
+  Fixture fixture;
+  ASSERT_TRUE(fixture.player->SetPlaybackRate(1.0).ok());
+  fixture.Run();
+  ASSERT_TRUE(fixture.Write(kVideo, 0, 3).ok());
+  fixture.session->video.status = absl::InternalError("broken");
+  fixture.runner->FireDelayed();
+  ASSERT_EQ(fixture.recorder->Errors().size(), 1U);
+  EXPECT_EQ(fixture.recorder->Errors()[0].recovery, RecoveryHint::kFatal);
+  fixture.session->video.status = absl::OkStatus();
+  fixture.Seek(MediaTime::Zero());
+  ASSERT_TRUE(fixture.Write(kVideo, 0, 3).ok());
+  EXPECT_EQ(fixture.recorder->Errors().size(), 1U);
+  fixture.session->video.status = absl::InternalError("broken again");
+  fixture.runner->FireDelayed();
+  EXPECT_EQ(fixture.recorder->Errors().size(), 2U);
+}
+
+TEST(SampleBufferPlayerErrorTest,
+     ABackgroundedRendererIsFedAgainWithoutAnError) {
+  SampleBufferPlayerOptions options;
+  options.enqueue_ahead = TimeDelta::FromSeconds(5);
+  Fixture fixture(false, false, options);
+  ASSERT_TRUE(fixture.player->SetPlaybackRate(1.0).ok());
+  fixture.Run();
+  ASSERT_TRUE(fixture.Write(kVideo, 0, 5).ok());
+  ASSERT_EQ(fixture.session->video.enqueued.size(), 5U);
+  fixture.session->video.requires_flush = true;
+  fixture.session->now = MediaTime::FromMilliseconds(1);
+  const size_t next = 5;
+  const size_t grant = fixture.GrantMax(kVideo);
+  ASSERT_GT(grant, 0U);
+  ASSERT_TRUE(fixture.Write(kVideo, next, 1).ok());
+  EXPECT_TRUE(fixture.recorder->Errors().empty());
+  EXPECT_FALSE(fixture.session->video.requires_flush);
+  EXPECT_EQ(fixture.session->video.enqueued.size(), 6U);
+}
+
+TEST(SampleBufferPlayerControlTest, ValidatesItsArguments) {
+  Fixture fixture;
+  EXPECT_EQ(fixture.player->SetPlaybackRate(-1.0).code(),
+            absl::StatusCode::kInvalidArgument);
+  EXPECT_EQ(fixture.player->SetPlaybackRate(std::nan("")).code(),
+            absl::StatusCode::kInvalidArgument);
+  EXPECT_EQ(fixture.player->SetVolume(1.5).code(),
+            absl::StatusCode::kInvalidArgument);
+  EXPECT_TRUE(fixture.player->SetVolume(0.5).ok());
+  EXPECT_EQ(fixture.player->SetBounds(kAudio, Bounds(0, 0, 0, 0, 0)).code(),
+            absl::StatusCode::kInvalidArgument);
+  EXPECT_EQ(fixture.player->SetBounds(kVideo, Bounds(0, 0, -1, 0, 0)).code(),
+            absl::StatusCode::kInvalidArgument);
+  EXPECT_TRUE(fixture.player->SetBounds(kVideo, Bounds(1, 2, 3, 4, 5)).ok());
+  EXPECT_TRUE(fixture.player->SetBounds(kVideo, Bounds(0, 0, 0, 0, 0)).ok());
+  EXPECT_EQ(fixture.player->GetCurrentFrame(kVideo).status().code(),
+            absl::StatusCode::kInvalidArgument);
+  const MediaFragment fragment;
+  EXPECT_EQ(fixture.player->WriteFragment(1, kVideo, fragment).code(),
+            absl::StatusCode::kUnimplemented);
+  EXPECT_EQ(fixture.player->TruncateTrack(1, kVideo, MediaTime::Zero()).code(),
+            absl::StatusCode::kUnimplemented);
+}
+
+TEST(SampleBufferPlayerControlTest, StopIsTerminalAndIdempotent) {
+  Fixture fixture;
+  ASSERT_TRUE(fixture.player->SetPlaybackRate(1.0).ok());
+  fixture.Run();
+  ASSERT_TRUE(fixture.Write(kVideo, 0, 3).ok());
+  const size_t events = fixture.recorder->events.size();
+  ASSERT_TRUE(fixture.player->Stop().ok());
+  EXPECT_TRUE(fixture.player->Stop().ok());
+  EXPECT_FALSE(fixture.session->running);
+  EXPECT_EQ(fixture.player->SetPlaybackRate(1.0).code(),
+            absl::StatusCode::kFailedPrecondition);
+  EXPECT_EQ(fixture.player->Seek(9, MediaTime::Zero()).code(),
+            absl::StatusCode::kFailedPrecondition);
+  EXPECT_EQ(fixture.player->GetSnapshot().status().code(),
+            absl::StatusCode::kFailedPrecondition);
+  fixture.runner->FireDelayed();
+  fixture.Run();
+  EXPECT_EQ(fixture.recorder->events.size(), events);
+}
+
+TEST(SampleBufferPlayerControlTest, TasksOutliveThePlayer) {
+  auto fixture = std::make_unique<Fixture>();
+  ASSERT_TRUE(fixture->player->SetPlaybackRate(1.0).ok());
+  ASSERT_TRUE(fixture->Write(kVideo, 0, 3).ok());
+  const auto runner = fixture->runner;
+  fixture->player.reset();
+  runner->FireDelayed();
+  runner->RunPending();
+  SUCCEED();
+}
+
+TEST(SampleBufferPlayerAudioTest, AudioIsTheClockMasterAndStarvesPlayback) {
+  Fixture fixture(true);
+  ASSERT_TRUE(fixture.player->SetPlaybackRate(1.0).ok());
+  fixture.Run();
+  ASSERT_GT(fixture.GrantMax(kVideo), 0U);
+  ASSERT_GT(fixture.GrantMax(kAudio), 0U);
+  ASSERT_TRUE(fixture.Write(kVideo, 0, 3).ok());
+  EXPECT_TRUE(fixture.recorder->States().empty());
+  ASSERT_TRUE(fixture.Write(kAudio, 0, 12).ok());
+  EXPECT_EQ(fixture.recorder->States(),
+            (std::vector<PlayerState>{PlayerState::kReady,
+                                      PlayerState::kPresenting}));
+  EXPECT_FALSE(fixture.session->audio.enqueued.empty());
+  fixture.session->now = fixture.session->now + TimeDelta::FromSeconds(10);
+  fixture.runner->FireDelayed();
+  EXPECT_EQ(fixture.recorder->States().back(), PlayerState::kStarved);
+}
+
+TEST(SampleBufferPlayerAudioTest, VolumeAndAudibleRangeReachTheRenderer) {
+  Fixture fixture(true);
+  ASSERT_TRUE(fixture.player->SetVolume(0.25).ok());
+  EXPECT_EQ(fixture.session->audio.volume, 0.25);
+  ASSERT_TRUE(fixture.player->SetPlaybackRate(8.0).ok());
+  EXPECT_TRUE(fixture.session->audio.muted);
+  ASSERT_TRUE(fixture.player->SetPlaybackRate(1.0).ok());
+  EXPECT_FALSE(fixture.session->audio.muted);
+}
+
+TEST(SampleBufferPlayerAudioTest, AudioBeforeTheSeekTargetIsNotEnqueued) {
+  Fixture fixture(true);
+  fixture.Seek(MediaTime::FromMilliseconds(500));
+  ASSERT_TRUE(fixture.player->SetPlaybackRate(1.0).ok());
+  fixture.Run();
+  const size_t grant = fixture.GrantMax(kAudio);
+  ASSERT_GT(grant, 0U);
+  ASSERT_TRUE(fixture.Write(kAudio, 0, std::min<size_t>(grant, 10)).ok());
+  EXPECT_TRUE(fixture.session->audio.enqueued.empty());
+}
+
+TEST(SampleBufferPlayerAudioTest, ABusyAudioRendererHoldsItsSamples) {
+  Fixture fixture(true);
+  fixture.session->audio.capacity = 1;
+  ASSERT_TRUE(fixture.player->SetPlaybackRate(1.0).ok());
+  fixture.Run();
+  size_t audible = 0;
+  for (size_t i = 0; i < 4; ++i) {
+    audible += EndOf(fixture.audio.samples[i]) > MediaTime::Zero() ? 1 : 0;
+  }
+  ASSERT_GT(audible, 1U);
+  ASSERT_TRUE(fixture.Write(kAudio, 0, 4).ok());
+  EXPECT_EQ(fixture.session->audio.enqueued.size(), 1U);
+  ASSERT_TRUE(static_cast<bool>(fixture.session->audio_wake));
+  fixture.session->audio.capacity = -1;
+  FakeSession::Fire(fixture.session->audio_wake);
+  fixture.Run();
+  EXPECT_EQ(fixture.session->audio.enqueued.size(), audible);
+}
+
+TEST(SampleBufferPlayerAudioTest, AnAudioOnlyPlayerPlaysToTheEnd) {
+  Fixture fixture(true, false, {}, false);
+  ASSERT_TRUE(fixture.player->SetPlaybackRate(1.0).ok());
+  fixture.Run();
+  EXPECT_TRUE(fixture.recorder->Grants(kVideo).empty());
+  ASSERT_GT(fixture.GrantMax(kAudio), 0U);
+  ASSERT_TRUE(fixture.Write(kAudio, 0, 12).ok());
+  EXPECT_EQ(fixture.recorder->States(),
+            (std::vector<PlayerState>{PlayerState::kReady,
+                                      PlayerState::kPresenting}));
+  ASSERT_TRUE(fixture.player->EndOfStream(fixture.ticket_, kAudio).ok());
+  fixture.Run();
+  ASSERT_TRUE(static_cast<bool>(fixture.session->end_wake));
+  fixture.session->now = fixture.session->end_time;
+  FakeSession::Fire(fixture.session->end_wake);
+  fixture.Run();
+  EXPECT_EQ(fixture.recorder->States(kAudio),
+            std::vector<PlayerState>{PlayerState::kEndOfStream});
+  EXPECT_EQ(fixture.recorder->States().back(), PlayerState::kEndOfStream);
+  EXPECT_FALSE(fixture.session->running);
+  EXPECT_TRUE(fixture.player->SetBounds(kAudio, Bounds(0, 0, 0, 0, 0)).code() ==
+              absl::StatusCode::kInvalidArgument);
+}
+
+TEST(SampleBufferPlayerAudioTest, AFailedStartIsReportedAsAnOutputError) {
+  Fixture fixture;
+  fixture.session->start_status = absl::InternalError("cannot start");
+  ASSERT_TRUE(fixture.player->SetPlaybackRate(1.0).ok());
+  fixture.Run();
+  ASSERT_TRUE(fixture.Write(kVideo, 0, 3).ok());
+  const std::vector<PortError> errors = fixture.recorder->Errors();
+  ASSERT_EQ(errors.size(), 1U);
+  EXPECT_EQ(errors[0].category, PortErrorCategory::kOutput);
+}
+
+class RealRunner final : public ControlTaskRunner {
+ public:
+  RealRunner() : thread_([this] { Loop(); }) {}
+  RealRunner(const RealRunner&) = delete;
+  RealRunner& operator=(const RealRunner&) = delete;
+  ~RealRunner() override {
+    {
+      const std::scoped_lock lock(mutex_);
+      done_ = true;
+    }
+    wake_.notify_all();
+    thread_.join();
+  }
+
+  absl::Status PostTask(Task task, absl::Duration delay) override {
+    {
+      const std::scoped_lock lock(mutex_);
+      queue_.push(
+          {std::chrono::steady_clock::now() +
+               std::chrono::microseconds(absl::ToInt64Microseconds(delay)),
+           serial_++, std::make_shared<Task>(std::move(task))});
+    }
+    wake_.notify_all();
+    return absl::OkStatus();
+  }
+  [[nodiscard]] bool RunsTasksInCurrentSequence() const override {
+    return std::this_thread::get_id() == thread_.get_id();
+  }
+
+  void RunAndWait(std::function<void()> task) {
+    std::mutex mutex;
+    std::condition_variable done;
+    bool finished = false;
+    static_cast<void>(PostTask(
+        [&] {
+          task();
+          const std::scoped_lock lock(mutex);
+          finished = true;
+          done.notify_all();
+        },
+        absl::ZeroDuration()));
+    std::unique_lock lock(mutex);
+    done.wait(lock, [&] { return finished; });
+  }
+
+ private:
+  struct Item {
+    std::chrono::steady_clock::time_point due;
+    uint64_t serial;
+    std::shared_ptr<Task> task;
+    bool operator>(const Item& other) const {
+      return due != other.due ? due > other.due : serial > other.serial;
+    }
+  };
+
+  void Loop() {
+    std::unique_lock lock(mutex_);
+    while (!done_) {
+      if (queue_.empty()) {
+        wake_.wait(lock);
+        continue;
+      }
+      const auto due = queue_.top().due;
+      if (due > std::chrono::steady_clock::now()) {
+        wake_.wait_until(lock, due);
+        continue;
+      }
+      const std::shared_ptr<Task> task = queue_.top().task;
+      queue_.pop();
+      lock.unlock();
+      std::move (*task)();
+      lock.lock();
+    }
+  }
+
+  std::mutex mutex_;
+  std::condition_variable wake_;
+  std::priority_queue<Item, std::vector<Item>, std::greater<>> queue_;
+  uint64_t serial_ = 0;
+  bool done_ = false;
+  std::thread thread_;
+};
+
+class LiveReceiver final : public PlayerCallbacks {
+ public:
+  absl::Status OnEvent(PlayerEvent event) override {
+    const std::scoped_lock lock(mutex);
+    events.push_back(std::move(event));
+    changed.notify_all();
+    return absl::OkStatus();
+  }
+
+  template <typename Predicate>
+  bool WaitFor(Predicate predicate) {
+    std::unique_lock lock(mutex);
+    return changed.wait_for(lock, std::chrono::seconds(20),
+                            [&] { return predicate(events); });
+  }
+
+  std::mutex mutex;
+  std::condition_variable changed;
+  std::vector<PlayerEvent> events;
+};
+
+class LiveFeeder {
+ public:
+  LiveFeeder(RealRunner& runner, Player& player, const Clip& clip,
+             std::shared_ptr<LiveReceiver> receiver)
+      : runner_(&runner),
+        player_(&player),
+        clip_(&clip),
+        receiver_(std::move(receiver)) {}
+
+  void Pump() {
+    std::vector<NeedsData> grants;
+    {
+      const std::scoped_lock lock(receiver_->mutex);
+      for (size_t i = seen_; i < receiver_->events.size(); ++i) {
+        if (const auto* needs =
+                std::get_if<NeedsData>(&receiver_->events[i].detail)) {
+          grants.push_back(*needs);
+        }
+      }
+      seen_ = receiver_->events.size();
+    }
+    for (const NeedsData& needs : grants) {
+      runner_->RunAndWait([&] {
+        if (next_ >= clip_->samples.size()) {
+          EXPECT_TRUE(player_->EndOfStream(1, needs.track_id).ok());
+          return;
+        }
+        const size_t count =
+            std::min(needs.max_samples, clip_->samples.size() - next_);
+        EXPECT_TRUE(
+            player_
+                ->WriteSamples(1, needs.track_id,
+                               std::span<const EncodedSample>(clip_->samples)
+                                   .subspan(next_, count))
+                .ok());
+        next_ += count;
+      });
+    }
+  }
+
+ private:
+  RealRunner* runner_;
+  Player* player_;
+  const Clip* clip_;
+  std::shared_ptr<LiveReceiver> receiver_;
+  size_t seen_ = 0;
+  size_t next_ = 0;
+};
+
+class SampleBufferPlayerSystemTest
+    : public ::testing::TestWithParam<const char*> {};
+
+TEST_P(SampleBufferPlayerSystemTest, PlaysTheClipToTheEndThroughTheRenderers) {
+  Clip clip = LoadClip(GetParam(), StreamType::kVideo);
+  clip.info.track_id = kVideo;
+  auto session = CreateSystemSampleBufferSession(true, false);
+  ASSERT_TRUE(session.ok()) << session.status();
+  const auto runner = std::make_shared<RealRunner>();
+  const auto receiver = std::make_shared<LiveReceiver>();
+  PlayerConfig config;
+  config.streams.push_back({.info = clip.info,
+                            .encryption_scheme = std::nullopt,
+                            .output_mode = OutputMode::kPunchOut});
+  std::unique_ptr<Player> player;
+  runner->RunAndWait([&] {
+    auto created = CreateSampleBufferPlayer(
+        config, receiver,
+        {.session = *std::move(session), .control = runner, .options = {}});
+    ASSERT_TRUE(created.ok()) << created.status();
+    player = *std::move(created);
+    ASSERT_TRUE(player->SetPlaybackRate(4.0).ok());
+  });
+  LiveFeeder feeder(*runner, *player, clip, receiver);
+  const MediaTime last = LastEnd(clip);
+  const auto finished = [](const std::vector<PlayerEvent>& events) {
+    return std::ranges::any_of(events, [](const PlayerEvent& event) {
+      const auto* state = std::get_if<StateChanged>(&event.detail);
+      return state != nullptr && state->state == PlayerState::kEndOfStream &&
+             !state->track_id.has_value();
+    });
+  };
+  const auto deadline =
+      std::chrono::steady_clock::now() + std::chrono::seconds(20);
+  bool done = false;
+  while (!done && std::chrono::steady_clock::now() < deadline) {
+    feeder.Pump();
+    {
+      const std::scoped_lock lock(receiver->mutex);
+      done = finished(receiver->events);
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+  }
+  EXPECT_TRUE(done);
+  {
+    const std::scoped_lock lock(receiver->mutex);
+    for (const PlayerEvent& event : receiver->events) {
+      EXPECT_FALSE(std::holds_alternative<PortError>(event.detail));
+    }
+  }
+  runner->RunAndWait([&] {
+    const auto snapshot = player->GetSnapshot();
+    ASSERT_TRUE(snapshot.ok());
+    EXPECT_GE(snapshot->media_time, last);
+    EXPECT_EQ(snapshot->frames.decoded, clip.samples.size());
+    EXPECT_TRUE(player->Stop().ok());
+  });
+}
+
+INSTANTIATE_TEST_SUITE_P(Codecs, SampleBufferPlayerSystemTest,
+                         ::testing::Values("h264_high_bframes.mp4",
+                                           "hevc_main_bframes.mp4",
+                                           "hevc_main10_bframes.mp4"));
+
+}
+}
