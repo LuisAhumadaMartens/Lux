@@ -21,6 +21,7 @@
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "absl/time/time.h"
+#include "lux/desktop_ui/accessibility_bridge.h"
 #include "lux/desktop_ui/caption_frame.h"
 #include "lux/desktop_ui/compose.h"
 #include "lux/desktop_ui/desktop_ui.h"
@@ -454,6 +455,11 @@ class DesktopWindow::Impl final
       return;
     }
     ui_ = std::move(*created);
+    DesktopUi* const ui = ui_.get();
+    ui_->SetAccessibilityBridge(CreatePlatformAccessibilityBridge(
+        window_->window->get(), [ui](const AccessibilityRequest& request) {
+          static_cast<void>(ui->HandleAccessibilityRequest(request));
+        }));
   }
 
   void DrainHostEffects() {
