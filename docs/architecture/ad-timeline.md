@@ -243,7 +243,8 @@ a seek is in progress, and loading a new source drops what the old one left.
 The C ABI collects the delivered items once
 `lux_player_set_timed_metadata_enabled` turns collection on, and
 `LuxPlayer.setTimedMetadataListener` on the web reads them after each event
-drain.
+drain. In Swift, `LuxPlayer.timedMetadata` is an `AsyncStream` of
+`LuxTimedMetadata` values, and collection runs while a stream is open.
 
 `umbra::ads_player::TimedMetadataFeed` joins the two. It listens to the
 player's timed metadata, turns each item into the provider's
@@ -312,8 +313,7 @@ not restricted.
 
 The player uses `AdClock` for stitched and server-guided breaks and for provider
 mappings, but it does not yet drive the rest of the ads module.
-Timed metadata has no Swift binding, and the provider mapping has no binding at
-all.
+The provider mapping has no binding at all.
 Asset lists, the second pipeline and the interstitial events are
 #256's. Stitched, server-guided and client-side breaks each have an
 element-level conformance case that also asserts the events.

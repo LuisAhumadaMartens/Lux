@@ -510,7 +510,7 @@ tests = [
   "CApiTextCueTest.TimedMetadataReachesTheCallerOnceEnabled",
   "CApiTextCueTest.TimedMetadataEntryPointsRejectInvalidArguments",
 ]
-note = "Hands the emsg boxes and ID3 tags in the media, with their stream time, to listeners on the dispatching thread, so an ad integration can route them to its provider (#248). The C ABI and JavaScript bindings expose it; Swift does not yet."
+note = "Hands the emsg boxes and ID3 tags in the media, with their stream time, to listeners on the dispatching thread, so an ad integration can route them to its provider (#248). The C ABI, the JavaScript bindings and the Swift wrapper expose it."
 
 [[row]]
 name = "addAdRestrictionListener"

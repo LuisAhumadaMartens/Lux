@@ -257,6 +257,48 @@ public struct LuxAdRestriction: Sendable, Equatable {
     }
 }
 
+public enum LuxTimedMetadataKind: Sendable, Equatable {
+    case emsg
+    case id3
+    case unknown(UInt32)
+
+    init(rawValue: UInt32) {
+        switch rawValue {
+        case UInt32(LUX_TIMED_METADATA_EMSG): self = .emsg
+        case UInt32(LUX_TIMED_METADATA_ID3): self = .id3
+        default: self = .unknown(rawValue)
+        }
+    }
+}
+
+public struct LuxTimedMetadata: Sendable, Equatable {
+    public let kind: LuxTimedMetadataKind
+    public let scheme: String
+    public let value: String
+    public let id: UInt32
+    public let startTime: Double
+    public let duration: Double
+    public let payload: [UInt8]
+
+    public init(
+        kind: LuxTimedMetadataKind,
+        scheme: String,
+        value: String,
+        id: UInt32,
+        startTime: Double,
+        duration: Double,
+        payload: [UInt8]
+    ) {
+        self.kind = kind
+        self.scheme = scheme
+        self.value = value
+        self.id = id
+        self.startTime = startTime
+        self.duration = duration
+        self.payload = payload
+    }
+}
+
 public enum LuxEvent: Sendable, Equatable {
     case loadStart(sequence: UInt64, currentTime: Double, duration: Double)
     case progress(sequence: UInt64, currentTime: Double, duration: Double)
@@ -301,6 +343,7 @@ public final class LuxPlayer {
     private var notificationID: UInt?
     private var eventContinuations: [UUID: AsyncStream<LuxEvent>.Continuation] = [:]
     private var restrictionContinuations: [UUID: AsyncStream<LuxAdRestriction>.Continuation] = [:]
+    private var metadataContinuations: [UUID: AsyncStream<LuxTimedMetadata>.Continuation] = [:]
     private var drainObservers: [UUID: @MainActor () -> Void] = [:]
 
     package var rawHandle: lux_handle { handle }
@@ -362,6 +405,37 @@ public final class LuxPlayer {
         _ = lux_player_set_ad_restrictions_enabled(handle, 0)
     }
 
+    public var timedMetadata: AsyncStream<LuxTimedMetadata> {
+        let id = UUID()
+        return AsyncStream { continuation in
+            guard handle != 0 else {
+                continuation.finish()
+                return
+            }
+            if metadataContinuations.isEmpty {
+                guard lux_player_set_timed_metadata_enabled(handle, 1) == LUX_STATUS_OK else {
+                    continuation.finish()
+                    return
+                }
+            }
+            metadataContinuations[id] = continuation
+            continuation.onTermination = { @Sendable [weak self] _ in
+                Task { @MainActor [weak self] in
+                    self?.removeMetadataContinuation(id)
+                }
+            }
+        }
+    }
+
+    private func removeMetadataContinuation(_ id: UUID) {
+        guard metadataContinuations.removeValue(forKey: id) != nil,
+              metadataContinuations.isEmpty,
+              handle != 0 else {
+            return
+        }
+        _ = lux_player_set_timed_metadata_enabled(handle, 0)
+    }
+
     public init() throws {
         var config = lux_player_config()
         config.struct_size = UInt32(MemoryLayout<lux_player_config>.size)
@@ -384,6 +458,9 @@ public final class LuxPlayer {
             continuation.finish()
         }
         for continuation in restrictionContinuations.values {
+            continuation.finish()
+        }
+        for continuation in metadataContinuations.values {
             continuation.finish()
         }
         if handle != 0 {
@@ -416,6 +493,10 @@ public final class LuxPlayer {
             continuation.finish()
         }
         restrictionContinuations.removeAll()
+        for continuation in metadataContinuations.values {
+            continuation.finish()
+        }
+        metadataContinuations.removeAll()
     }
 
     public var source: String {
@@ -963,6 +1044,7 @@ public final class LuxPlayer {
     public func drainEvents() {
         deliverPolledEvents()
         deliverAdRestrictions()
+        deliverTimedMetadata()
         for observer in drainObservers.values {
             observer()
         }
@@ -1012,6 +1094,47 @@ public final class LuxPlayer {
                 requested: record.requested)
             for continuation in restrictionContinuations.values {
                 continuation.yield(restriction)
+            }
+        }
+    }
+
+    private func deliverTimedMetadata() {
+        guard !metadataContinuations.isEmpty else {
+            return
+        }
+        while true {
+            var record = lux_timed_metadata()
+            record.struct_size = UInt32(MemoryLayout<lux_timed_metadata>.size)
+            var size = 0
+            var available: UInt8 = 0
+            let first = lux_player_poll_timed_metadata(handle, &record, nil, &size, &available)
+            guard first == LUX_STATUS_OK || first == LUX_STATUS_BUFFER_TOO_SMALL,
+                  available != 0 else {
+                return
+            }
+            var bytes = [UInt8](repeating: 0, count: size)
+            if first == LUX_STATUS_BUFFER_TOO_SMALL {
+                guard lux_player_poll_timed_metadata(handle, &record, &bytes, &size, &available) == LUX_STATUS_OK,
+                      available != 0 else {
+                    return
+                }
+            }
+            let schemeEnd = Int(record.scheme_size)
+            let valueEnd = schemeEnd + Int(record.value_size)
+            let payloadEnd = valueEnd + Int(record.payload_size)
+            guard payloadEnd <= bytes.count else {
+                return
+            }
+            let metadata = LuxTimedMetadata(
+                kind: LuxTimedMetadataKind(rawValue: record.kind),
+                scheme: String(decoding: bytes[0..<schemeEnd], as: UTF8.self),
+                value: String(decoding: bytes[schemeEnd..<valueEnd], as: UTF8.self),
+                id: record.id,
+                startTime: record.start_time,
+                duration: record.duration,
+                payload: Array(bytes[valueEnd..<payloadEnd]))
+            for continuation in metadataContinuations.values {
+                continuation.yield(metadata)
             }
         }
     }
