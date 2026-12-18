@@ -313,6 +313,8 @@ lux_status lux_player_get_live_latency(lux_handle player, double* seconds,
 lux_status lux_player_get_target_latency(lux_handle player, double* seconds,
                                          uint8_t* available);
 lux_status lux_player_get_content_time(lux_handle player, double* seconds);
+lux_status lux_player_seek_to_content_time(lux_handle player, double seconds,
+                                           uint8_t* seeked);
 lux_status lux_player_set_stitched_ad_breaks(
     lux_handle player, const lux_stitched_ad_break* breaks, size_t count,
     const char* ids, size_t ids_size, uint8_t* accepted);

@@ -63,6 +63,7 @@ PLAYER_BINDINGS = {
     "live_latency": ("LuxPlayer.liveLatency", "Bound as an optional Double that is absent when the presentation is not live."),
     "target_latency": ("LuxPlayer.targetLatency", "Bound as an optional Double that is absent when the presentation is not live."),
     "content_time": ("LuxPlayer.contentTime", "Bound."),
+    "SeekToContentTime": ("LuxPlayer.seekToContentTime", "Bound; the result is false when the player refuses the seek."),
     "SetStitchedAdBreaks": ("LuxPlayer.setStitchedAdBreaks", "Bound with LuxStitchedAdBreak values, including the skip control and restrictions."),
     "ad_breaks": ("LuxPlayer.adBreaks", "Bound as an array of LuxAdBreak values with the skip control and restrictions."),
     "current_ad_break": ("LuxPlayer.currentAdBreak", "Bound as an optional LuxAdBreak that is absent outside a break."),

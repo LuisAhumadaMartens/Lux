@@ -914,6 +914,13 @@ Position in seconds on the content timeline, without inserted ad time. Equal to 
 breaks and on live streams, also inside a break. On on-demand streams, inside a break it is the content position where
 the break starts.
 
+## `LuxPlayer.seekToContentTime`
+
+Seeks to a position in seconds on the content timeline, such as a stored resume position. The player maps it through
+the ad breaks, landing after a break that sits at that position, and then seeks as an assignment to `currentTime` does,
+so a crossed break can play first. Returns false when the player refused the seek, for example during a break that
+restricts skipping. A time that is not finite throws.
+
 ## `LuxPlayer.adBreaks`
 
 Snapshot of the ad breaks on the timeline of the current media.

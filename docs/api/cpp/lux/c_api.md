@@ -1156,6 +1156,14 @@ Reads the position in seconds on the content timeline, without inserted ad time.
 Without stitched ad breaks, and on a live stream, the value equals the current time, also inside a break. On an
 on-demand stream, inside a break it is the content position where the break starts.
 
+\fn lux_status lux_player_seek_to_content_time(lux_handle player, double seconds, uint8_t* seeked)
+Seeks to a position on the content timeline, such as a stored resume position.
+
+`seconds` must be finite and `seeked` is required. The player maps the content time to the current time through the
+ad breaks, landing after a break that sits at that content time, and then seeks as for `lux_player_set_current_time`,
+so a crossed break can play first. `seeked` is 1 when the seek started and 0 when the player refused it, for example
+during a break that restricts skipping, and the call succeeds in both cases.
+
 \fn lux_status lux_player_set_stitched_ad_breaks(lux_handle player, const lux_stitched_ad_break* breaks, size_t count, const char* ids, size_t ids_size, uint8_t* accepted)
 Replaces the server-stitched ad breaks of the current source.
 

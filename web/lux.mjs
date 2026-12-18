@@ -789,6 +789,7 @@ export class LuxPlayer extends EventTarget {
   get liveLatency() { return this.readOptionalNumber("_lux_player_get_live_latency", "live latency"); }
   get targetLatency() { return this.readOptionalNumber("_lux_player_get_target_latency", "target latency"); }
   get contentTime() { return this.readNumber("_lux_player_get_content_time", "content time"); }
+  seekToContentTime(seconds) { return this.readBoolean("_lux_player_seek_to_content_time", "seek to content time", seconds); }
   get adBreaks() { return this.getAdBreaks(); }
   get currentAdBreak() { return this.getCurrentAdBreak(); }
   get currentAdBreakTime() { return this.readNumber("_lux_player_get_current_ad_break_time", "current ad break time"); }
@@ -1391,11 +1392,11 @@ export class LuxPlayer extends EventTarget {
     }
   }
 
-  readBoolean(name, operation) {
+  readBoolean(name, operation, ...args) {
     this.ensureLive();
     const output = allocate(this.module, 4);
     try {
-      check(this.module, this.module[name](this.handle, output), operation);
+      check(this.module, this.module[name](this.handle, ...args, output), operation);
       return this.module.HEAPU8[output] !== 0;
     } finally {
       this.module._free(output);

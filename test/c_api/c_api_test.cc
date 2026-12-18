@@ -1180,6 +1180,64 @@ TEST_F(CApiTextCueTest, AdBreakEntryPointsRejectInvalidArgumentsAndThreads) {
   EXPECT_EQ(available, 9);
 }
 
+TEST_F(CApiTextCueTest, ContentTimeSeeksMapThroughTheStitchedBreaks) {
+  source_->description.streams = {VideoStreamConfig()};
+  source_->description.duration = penumbra::MediaTime::FromSeconds(60);
+  const std::string url = "https://example.test/stitched.m3u8";
+  ASSERT_EQ(lux_player_set_source(handle_, url.data(), url.size()),
+            LUX_STATUS_OK);
+  source_->CompleteOpen();
+  DrainEventTypes(handle_);
+  const std::string ids = "premid";
+  const std::array<lux_stitched_ad_break, 2> breaks{
+      StitchedBreak(3, 0.0, 10.0), StitchedBreak(3, 30.0, 15.0)};
+  uint8_t accepted = 0;
+  ASSERT_EQ(
+      lux_player_set_stitched_ad_breaks(handle_, breaks.data(), breaks.size(),
+                                        ids.data(), ids.size(), &accepted),
+      LUX_STATUS_OK);
+  ASSERT_EQ(accepted, 1);
+
+  uint8_t seeked = 7;
+  ASSERT_EQ(lux_player_seek_to_content_time(handle_, 25.0, &seeked),
+            LUX_STATUS_OK);
+  EXPECT_EQ(seeked, 1);
+  double seconds = 0.0;
+  ASSERT_EQ(lux_player_get_current_time(handle_, &seconds), LUX_STATUS_OK);
+  EXPECT_DOUBLE_EQ(seconds, 50.0);
+  ASSERT_EQ(lux_player_get_content_time(handle_, &seconds), LUX_STATUS_OK);
+  EXPECT_DOUBLE_EQ(seconds, 25.0);
+
+  seeked = 7;
+  ASSERT_EQ(lux_player_seek_to_content_time(handle_, 5.0, &seeked),
+            LUX_STATUS_OK);
+  EXPECT_EQ(seeked, 1);
+  ASSERT_EQ(lux_player_get_current_time(handle_, &seconds), LUX_STATUS_OK);
+  EXPECT_DOUBLE_EQ(seconds, 15.0);
+  ASSERT_EQ(lux_player_get_content_time(handle_, &seconds), LUX_STATUS_OK);
+  EXPECT_DOUBLE_EQ(seconds, 5.0);
+}
+
+TEST_F(CApiTextCueTest, ContentTimeSeeksRejectInvalidArgumentsAndThreads) {
+  uint8_t seeked = 9;
+  EXPECT_EQ(lux_player_seek_to_content_time(0, 1.0, &seeked),
+            LUX_STATUS_INVALID_HANDLE);
+  EXPECT_EQ(lux_player_seek_to_content_time(handle_, 1.0, nullptr),
+            LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(lux_player_seek_to_content_time(
+                handle_, std::numeric_limits<double>::quiet_NaN(), &seeked),
+            LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(lux_player_seek_to_content_time(
+                handle_, std::numeric_limits<double>::infinity(), &seeked),
+            LUX_STATUS_INVALID_ARGUMENT);
+  lux_status status = LUX_STATUS_OK;
+  std::thread other(
+      [&] { status = lux_player_seek_to_content_time(handle_, 1.0, &seeked); });
+  other.join();
+  EXPECT_EQ(status, LUX_STATUS_WRONG_THREAD);
+  EXPECT_EQ(seeked, 9);
+}
+
 struct LegacyStitchedAdBreak {
   uint32_t struct_size;
   uint32_t id_size;

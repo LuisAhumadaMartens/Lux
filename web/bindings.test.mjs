@@ -142,6 +142,14 @@ function createModule() {
       this.HEAPF64[seconds >>> 3] = current === undefined ? 12 : current.contentStart;
       return 0;
     },
+    contentSeeks: [],
+    _lux_player_seek_to_content_time(handle, seconds, output) {
+      if (!this.handles.has(handle)) return 2;
+      if (!Number.isFinite(seconds)) return 1;
+      this.contentSeeks.push(seconds);
+      this.HEAPU8[output] = seconds < 100 ? 1 : 0;
+      return 0;
+    },
     _lux_player_get_current_ad_break_time(handle, seconds) {
       if (!this.handles.has(handle)) return 2;
       this.HEAPF64[seconds >>> 3] = this.adBreaks[this.currentAdBreakIndex] === undefined ? Number.NaN : 3.5;
@@ -924,6 +932,21 @@ test("live attributes report NaN and false for on-demand media and follow a live
   assert.equal(module.allocations.size, baseline);
 });
 
+test("seekToContentTime passes the content time and reports whether the seek started", () => {
+  const module = createModule();
+  const baseline = module.allocations.size;
+  const player = LuxPlayer.create(module);
+  assert.equal(player.seekToContentTime(42.5), true);
+  assert.equal(player.seekToContentTime(120), false);
+  assert.deepEqual(module.contentSeeks, [42.5, 120]);
+  assert.throws(() => player.seekToContentTime(Number.NaN), { status: 1 });
+  module._lux_player_seek_to_content_time = () => 5;
+  assert.throws(() => player.seekToContentTime(1), { status: 5 });
+  player.dispose();
+  assert.throws(() => player.seekToContentTime(1), /disposed/i);
+  assert.equal(module.allocations.size, baseline);
+});
+
 test("the liveedgechange event is delivered by name", async () => {
   const module = createModule();
   const player = LuxPlayer.create(module);
@@ -1010,6 +1033,7 @@ test("binding calls release scratch allocations after allocation failures", () =
     ["liveLatency", (player) => player.liveLatency, 2],
     ["targetLatency", (player) => player.targetLatency, 2],
     ["contentTime", (player) => player.contentTime, 1],
+    ["seekToContentTime", (player) => player.seekToContentTime(5), 1],
     ["currentAdBreakTime", (player) => player.currentAdBreakTime, 1],
     ["adBreaks", (player) => player.adBreaks, 1],
     ["currentAdBreak", (player) => player.currentAdBreak, 3],

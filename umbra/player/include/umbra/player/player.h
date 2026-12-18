@@ -91,6 +91,7 @@ class Player {
       double seconds) const;
   bool SeekToLive();
   [[nodiscard]] double content_time() const;
+  bool SeekToContentTime(double seconds);
   bool SetStitchedAdBreaks(const std::vector<StitchedAdBreak>& breaks);
   bool SetServerGuidedAdBreaks(const std::vector<InterstitialAdBreak>& breaks);
   bool SetClientSideAdBreaks(const std::vector<ClientSideAdBreak>& breaks);

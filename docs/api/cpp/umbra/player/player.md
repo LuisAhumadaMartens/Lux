@@ -342,6 +342,18 @@ defines it. Without ad breaks it equals `currentTime`. `currentTime` itself is u
 ([ADR-0048](../../../../adr/0048-map-ad-timelines-explicitly-and-split-current-time-by-ad-model.md)). It is an
 experimental extension with no HTML counterpart.
 
+\fn bool umbra::player::Player::SeekToContentTime(double seconds)
+Seeks to a content time in seconds, such as a stored resume position.
+
+Content time does not move when the break layout changes, so it is the value to store for resume positions and
+analytics positions ([ADR-0048](../../../../adr/0048-map-ad-timelines-explicitly-and-split-current-time-by-ad-model.md)).
+The player maps it to stream time with the same rule as Player::content_time(): the provider mapping set with
+Player::SetAdTimeMapping() when it has one, otherwise the ad breaks. A content time at which a break sits lands after
+the break. The seek then follows the same rules as an assignment to `currentTime`, so crossed breaks play first as
+`ads.seek.play_skipped_breaks` decides and a break that restricts skipping stops it. Returns false, and does nothing,
+when the time is not finite or the seek is refused. Without ad breaks it is the same as an assignment to
+`currentTime`. It is an experimental extension with no HTML counterpart.
+
 \fn bool umbra::player::Player::SetStitchedAdBreaks(const std::vector<StitchedAdBreak>& breaks)
 Sets the ad breaks stitched into the current stream.
 

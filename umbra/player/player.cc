@@ -1284,6 +1284,25 @@ class Player::Impl {
         clock.Model() == ads::AdModel::kServerGuided
             ? clock.StreamTimeForCurrentTime(FromSeconds(seconds))
             : FromSeconds(seconds);
+    return UserSeekToStreamTime(target, seconds, fast);
+  }
+
+  bool SeekToContentTime(double seconds) {
+    if (!std::isfinite(seconds)) {
+      return false;
+    }
+    const ads::AdClock clock = AdClockNow();
+    const penumbra::MediaTime target =
+        clock.StreamTimeForContentTime(FromSeconds(seconds));
+    if (!target.is_finite()) {
+      return false;
+    }
+    return UserSeekToStreamTime(
+        target, ToSeconds(clock.CurrentTimeForStreamTime(target)), false);
+  }
+
+  bool UserSeekToStreamTime(penumbra::MediaTime target, double seconds,
+                            bool fast) {
     if (const std::optional<ads::TimelineBreak> restricted =
             SkipRestrictedBreak();
         restricted.has_value() && target > machine_.CurrentTime()) {
@@ -2835,6 +2854,10 @@ TimeRanges Player::seekable() const { return impl_->Seekable(); }
 bool Player::SeekToLive() { return impl_->SeekToLive(); }
 
 double Player::content_time() const { return impl_->ContentTime(); }
+
+bool Player::SeekToContentTime(double seconds) {
+  return impl_->SeekToContentTime(seconds);
+}
 
 bool Player::SetStitchedAdBreaks(const std::vector<StitchedAdBreak>& breaks) {
   return impl_->SetStitchedAdBreaks(breaks);

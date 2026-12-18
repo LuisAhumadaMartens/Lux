@@ -156,6 +156,12 @@ for stitched streams. When the duration is infinite the player builds the table
 with `FromLiveStreamBreaks`. The C ABI, JavaScript and Swift bindings expose
 them.
 
+`SeekToContentTime()`, `seekToContentTime` in JavaScript and Swift, seeks back
+to a stored content time. It maps the time to stream time with the same clock,
+landing after a break that sits there, and then seeks as an assignment to
+`currentTime` does, so the seek policy of #249 and the break restrictions still
+apply.
+
 A provider that owns the mapping implements the public
 `umbra::player::AdTimeMapping`, in seconds, and the app passes it to
 `Player::SetAdTimeMapping()`. The player wraps it as the clock's

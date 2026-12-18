@@ -342,6 +342,12 @@ note = "Umbra maps the URL player's currentTime through the stitched break table
 
 [[member]]
 kind = "extension"
+name = "seekToContentTime"
+support = "full"
+note = "Umbra maps the content time through the stitched break table and seeks the URL player to the stream time."
+
+[[member]]
+kind = "extension"
 name = "setStitchedAdBreaks"
 support = "full"
 note = "Umbra keeps the break table; the URL player is not involved."

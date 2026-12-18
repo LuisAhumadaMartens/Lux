@@ -1,4 +1,5 @@
 #include <cstdint>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <string>
@@ -50,6 +51,12 @@ class AdSeekPlayerTest : public PlayerFixture {
 
   void Seek(double seconds) {
     Do([&] { EXPECT_TRUE(player_->set_current_time(seconds)); });
+  }
+
+  bool SeekToContent(double seconds) {
+    bool result = false;
+    Do([&] { result = player_->SeekToContentTime(seconds); });
+    return result;
   }
 
   double Now() {
@@ -323,6 +330,91 @@ TEST_F(AdSeekPlayerTest, NewBreaksThatKeepTheHeldBreakKeepTheSnapback) {
   PlayTo(60);
   EXPECT_DOUBLE_EQ(Now(), 80.0);
   EXPECT_EQ(SeekSeconds(), (std::vector<int64_t>{50, 80}));
+}
+
+TEST_F(AdSeekPlayerTest, AContentTimeSeekLandsAfterTheBreaksBeforeIt) {
+  StartStitched(TwoBreaks(), "none");
+  EXPECT_TRUE(SeekToContent(45.0));
+  EXPECT_DOUBLE_EQ(Now(), 65.0);
+  EXPECT_EQ(SeekSeconds(), (std::vector<int64_t>{65}));
+}
+
+TEST_F(AdSeekPlayerTest, AContentTimeSeekPlaysTheCrossedBreakFirst) {
+  StartStitched(TwoBreaks());
+  EXPECT_TRUE(SeekToContent(45.0));
+  EXPECT_DOUBLE_EQ(Now(), 50.0);
+  FinishSeek();
+  PlayTo(60);
+  EXPECT_DOUBLE_EQ(Now(), 65.0);
+  EXPECT_EQ(SeekSeconds(), (std::vector<int64_t>{50, 65}));
+}
+
+TEST_F(AdSeekPlayerTest, AContentTimeAtABreakLandsAfterTheBreak) {
+  StartStitched(TwoBreaks(), "none");
+  EXPECT_TRUE(SeekToContent(40.0));
+  EXPECT_DOUBLE_EQ(Now(), 60.0);
+  EXPECT_EQ(SeekSeconds(), (std::vector<int64_t>{60}));
+}
+
+TEST_F(AdSeekPlayerTest, AContentTimeSeekWithoutBreaksIsAPlainSeek) {
+  StartStitched({}, "none");
+  EXPECT_TRUE(SeekToContent(12.0));
+  EXPECT_DOUBLE_EQ(Now(), 12.0);
+  EXPECT_EQ(SeekSeconds(), (std::vector<int64_t>{12}));
+}
+
+TEST_F(AdSeekPlayerTest, AContentTimeSeekRejectsATimeThatIsNotFinite) {
+  StartStitched(TwoBreaks(), "none");
+  EXPECT_FALSE(SeekToContent(std::numeric_limits<double>::quiet_NaN()));
+  EXPECT_FALSE(SeekToContent(std::numeric_limits<double>::infinity()));
+  EXPECT_TRUE(SeekSeconds().empty());
+}
+
+TEST_F(AdSeekPlayerTest, TheProviderMappingPlacesAContentTimeSeek) {
+  class Offset final : public AdTimeMapping {
+   public:
+    [[nodiscard]] bool HasMapping() const override { return true; }
+    [[nodiscard]] double ContentTimeForStreamTime(
+        double stream_time) const override {
+      return stream_time - 7.0;
+    }
+    [[nodiscard]] double StreamTimeForContentTime(
+        double content_time) const override {
+      return content_time + 7.0;
+    }
+    [[nodiscard]] std::optional<AdBreakInfo> PreviousBreakForStreamTime(
+        [[maybe_unused]] double stream_time) const override {
+      return std::nullopt;
+    }
+  };
+  StartStitched(TwoBreaks(), "none");
+  Do([&] { player_->SetAdTimeMapping(std::make_shared<Offset>()); });
+  EXPECT_TRUE(SeekToContent(10.0));
+  EXPECT_DOUBLE_EQ(Now(), 17.0);
+  EXPECT_EQ(SeekSeconds(), (std::vector<int64_t>{17}));
+}
+
+TEST_F(AdSeekPlayerTest, AServerGuidedContentTimeSeekReportsTheContentTime) {
+  StartStitched({}, "none");
+  Do([&] {
+    ASSERT_TRUE(player_->SetServerGuidedAdBreaks({{.id = "insert",
+                                                   .content_start = 30.0,
+                                                   .duration = 15.0,
+                                                   .resume_offset = 0.0}}));
+  });
+  EXPECT_TRUE(SeekToContent(50.0));
+  EXPECT_DOUBLE_EQ(Now(), 50.0);
+  EXPECT_EQ(SeekSeconds(), (std::vector<int64_t>{65}));
+}
+
+TEST_F(AdSeekPlayerTest, ASkipRestrictedBreakStopsAForwardContentTimeSeek) {
+  StartStitched(
+      {{.id = "a", .start = 20.0, .duration = 10.0, .restrict_skip = true}},
+      "none");
+  PlayTo(25);
+  EXPECT_FALSE(SeekToContent(40.0));
+  EXPECT_TRUE(SeekToContent(5.0));
+  EXPECT_EQ(SeekSeconds(), (std::vector<int64_t>{5}));
 }
 
 }
