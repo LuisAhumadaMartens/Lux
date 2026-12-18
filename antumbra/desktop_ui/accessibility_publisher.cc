@@ -1,5 +1,7 @@
 #include "lux/desktop_ui/accessibility_publisher.h"
 
+#include <SDL3/SDL_video.h>
+
 #include <algorithm>
 #include <memory>
 #include <optional>
@@ -17,7 +19,8 @@ namespace lux::desktop_ui {
 
 #ifndef __APPLE__
 std::unique_ptr<AccessibilityBridge> CreatePlatformAccessibilityBridge(
-    SDL_Window*, AccessibilityRequestSink) {
+    [[maybe_unused]] SDL_Window* window,
+    [[maybe_unused]] const AccessibilityRequestSink& sink) {
   return nullptr;
 }
 #endif

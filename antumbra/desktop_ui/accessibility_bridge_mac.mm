@@ -240,14 +240,14 @@ std::unique_ptr<AccessibilityBridge> CreateViewAccessibilityBridge(NSView* view,
 }
 
 std::unique_ptr<AccessibilityBridge> CreatePlatformAccessibilityBridge(
-    SDL_Window* window, AccessibilityRequestSink sink) {
+    SDL_Window* window, const AccessibilityRequestSink& sink) {
   if (window == nullptr) {
     return nullptr;
   }
   @autoreleasepool {
     auto* const native = (__bridge NSWindow*)SDL_GetPointerProperty(
         SDL_GetWindowProperties(window), SDL_PROP_WINDOW_COCOA_WINDOW_POINTER, nullptr);
-    return CreateViewAccessibilityBridge(native.contentView, std::move(sink));
+    return CreateViewAccessibilityBridge(native.contentView, sink);
   }
 }
 
