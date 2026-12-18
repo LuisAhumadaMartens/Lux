@@ -12,6 +12,7 @@ APPLE_PREFIXES = (
     "penumbra/apple/",
     "antumbra/generated/apple/",
     "docs/api/swift/",
+    "test/api_conformance/ad_timelines/",
 )
 GENERATED_DIRECTORY = "antumbra/generated/"
 
