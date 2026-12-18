@@ -6,6 +6,7 @@ never edit it by hand ([ADR-0022](../adr/0022-documentation-site-and-api-referen
 | Reference | Source | Status |
 |-----------|--------|--------|
 | [Error catalogue](error-catalogue.md) | `errors/catalogue.toml`, through `tools/errors/generate.py` | Published |
+| [Events reference](events.md) | The C ABI schema `tools/settings/abi/schema.toml`, through `tools/settings/generate.py --profile abi` | Published |
 | [UI string catalogue](ui-strings.md) | `ui/strings.json`, through `tools/ui/generate_catalogue.py` | Partial: desktop formatting; native consumers pending |
 | [HTMLMediaElement conformance](html-media-element-conformance.md) | `umbra/player/conformance.toml`, through `tools/api_conformance/generate.py` | Published |
 | [URL-player emulation](url-player-emulation.md) | `umbra/player/url_player_emulation.toml`, through `tools/url_player_emulation/generate.py` | Published |

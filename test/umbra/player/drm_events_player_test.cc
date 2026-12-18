@@ -6,6 +6,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "absl/strings/escaping.h"
@@ -15,7 +16,6 @@
 #include "gtest/gtest.h"
 #include "penumbra/interface/crypto_provider.h"
 #include "penumbra/interface/encryption_info.h"
-#include "penumbra/interface/http_transport.h"
 #include "penumbra/interface/shared_bytes.h"
 #include "player_fixture.h"
 #include "umbra/player/events.h"

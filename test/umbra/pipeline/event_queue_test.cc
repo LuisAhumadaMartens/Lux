@@ -12,7 +12,11 @@ namespace umbra::pipeline {
 namespace {
 
 MediaEvent Event(MediaEventType type) {
-  return {.type = type, .state = {}, .detail = std::nullopt, .track_id = {}};
+  return {.type = type,
+          .state = {},
+          .detail = std::nullopt,
+          .track_id = {},
+          .drm_session = std::nullopt};
 }
 
 TEST(EventQueueTest, NotifiesOnceWhenTheQueueBecomesNonEmpty) {

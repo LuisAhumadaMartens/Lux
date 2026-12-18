@@ -14,6 +14,7 @@ OUTPUTS = {
     "typescript": "antumbra/generated/Abi.ts",
     "kotlin": "antumbra/generated/Abi.kt",
     "swift": "antumbra/generated/Abi.swift",
+    "reference": "docs/reference/events.md",
 }
 IDENTIFIER = re.compile(r"[A-Z][A-Za-z0-9]*")
 MACRO = re.compile(r"[A-Z][A-Z0-9_]*")
@@ -27,6 +28,12 @@ SCALAR_TYPES = {
 def _require(condition, message):
     if not condition:
         raise AbiError(message)
+
+
+def _is_sentence(value):
+    return (isinstance(value, str) and value.strip() == value
+            and value.endswith(".") and "|" not in value
+            and "\n" not in value and len(value) > 1)
 
 
 def load(path):
@@ -108,8 +115,10 @@ def load(path):
         _require(isinstance(field, dict)
                  and set(field) == {"name", "c_type", "ts_name", "ts_type",
                                     "kotlin_name", "kotlin_type",
-                                    "swift_name", "swift_type"},
+                                    "swift_name", "swift_type", "summary"},
                  "event field has missing or unknown fields")
+        _require(_is_sentence(field["summary"]),
+                 f"event field {field['name']} needs a one-line summary")
         name = field["name"]
         _require(isinstance(field["c_type"], str)
                  and field["c_type"] in SCALAR_TYPES
@@ -135,8 +144,17 @@ def load(path):
     event_names = set()
     for event in events:
         _require(isinstance(event, dict)
-                 and set(event) == {"name", "payload_fields"},
+                 and {"name", "payload_fields", "summary"} <= set(event)
+                 <= {"name", "payload_fields", "summary", "detail"},
                  "event payload has missing or unknown fields")
+        _require(_is_sentence(event["summary"]),
+                 f"event {event['name']} needs a one-line summary")
+        _require("detail" not in event
+                 or (isinstance(event["detail"], str)
+                     and bool(event["detail"].strip())
+                     and "|" not in event["detail"]
+                     and "\n" not in event["detail"]),
+                 f"event {event['name']} has an invalid detail")
         name, payload = event["name"], event["payload_fields"]
         _require(name in event_values and name not in event_names,
                  f"event payload references an unknown or duplicate event: {name}")
@@ -255,12 +273,89 @@ def _render_swift(source):
         args = [f"{fields[name]['swift_name']}: "
                 f"{fields[name]['swift_type']}"
                 for name in event["payload_fields"]]
-        case_name = event["name"][0].lower() + event["name"][1:]
+        case_name = _swift_case(event["name"])
         lines.append(f"  case {case_name}(")
         lines.extend(f"    {argument}{',' if index + 1 < len(args) else ''}"
                      for index, argument in enumerate(args))
         lines.append("  )")
     lines.extend(["}", ""])
+    return "\n".join(lines)
+
+
+def _web_name(event):
+    return event["name"].lower()
+
+
+def _swift_case(name):
+    return name[0].lower() + name[1:]
+
+
+def _render_reference(source):
+    fields = {field["name"]: field
+              for field in source["event_struct"]["fields"]}
+    values = {value["name"]: value
+              for enum in source["enums"] if enum["name"] == "LuxEventType"
+              for value in enum["values"]}
+    prefix = next(enum["c_prefix"] for enum in source["enums"]
+                  if enum["name"] == "LuxEventType")
+    lines = [
+        "# Events reference",
+        "",
+        "Generated from `tools/settings/abi/schema.toml` by "
+        "`tools/settings/generate.py --profile abi`.",
+        "Never edit this page by hand ([ADR-0022]"
+        "(../adr/0022-documentation-site-and-api-reference.md)).",
+        "",
+        "The player reports what happens during playback as events, in one "
+        "ordered queue. The C ABI delivers each one as a `lux_event` entry, "
+        "the Swift wrapper as a `LuxEvent` value and the web player as a DOM "
+        "`CustomEvent`, and the generated Kotlin types match the Swift ones. "
+        "The C++ API dispatches them as `umbra::player` event "
+        "structures, and sends the track events to the track lists.",
+        "",
+        "## Payload",
+        "",
+        "| C | TypeScript | Kotlin | Swift | Meaning |",
+        "|---|------------|--------|-------|---------|",
+    ]
+    for field in source["event_struct"]["fields"]:
+        lines.append(
+            f"| `{field['name']}` (`{field['c_type']}`) "
+            f"| `{field['ts_name']}`: `{field['ts_type']}` "
+            f"| `{field['kotlin_name']}`: `{field['kotlin_type']}` "
+            f"| `{field['swift_name']}`: `{field['swift_type']}` "
+            f"| {field['summary']} |")
+    lines.extend([
+        "",
+        "On the web the payload is the event's `detail`. It holds "
+        "`sequence`, `currentTime` and `duration`, and `error` and `warning` "
+        "carry the code as a `LuxMediaError` in `error` in place of "
+        "`errorCode`.",
+        "",
+        "Some events also carry a detail. The C ABI returns it from "
+        "`lux_player_poll_entry_with_detail`.",
+        "",
+        "## Events",
+        "",
+        "| Event | When it fires | C constant | Swift case | Payload | Detail |",
+        "|-------|---------------|------------|------------|---------|--------|",
+    ])
+    for event in source["events"]:
+        name = event["name"]
+        payload = ", ".join(f"`{fields[field]['ts_name']}`"
+                            for field in event["payload_fields"])
+        detail = event.get("detail", "None")
+        lines.append(
+            f"| `{_web_name(event)}` | {event['summary']} "
+            f"| `{prefix}{values[name]['c_name']}` ({values[name]['value']}) "
+            f"| `.{_swift_case(name)}` | {payload} | {detail} |")
+    lines.extend([
+        "",
+        "The Event column is the name JavaScript dispatches. TypeScript and "
+        "Kotlin name the payload type after the event, as in "
+        "`LuxTimeUpdateEvent`.",
+        "",
+    ])
     return "\n".join(lines)
 
 
@@ -270,6 +365,7 @@ def render(source):
         OUTPUTS["typescript"]: _render_typescript(source),
         OUTPUTS["kotlin"]: _render_kotlin(source),
         OUTPUTS["swift"]: _render_swift(source),
+        OUTPUTS["reference"]: _render_reference(source),
     }
 
 

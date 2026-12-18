@@ -2210,8 +2210,11 @@ test("a 440 Hz Opus tone keeps its pitch on the WebCodecs path at 0.5x, 1x and 2
         }
         await wait(250);
         const from = player.currentTime;
+        const windowStarted = performance.now();
         await wait(250);
-        return { rate: playbackRate, speed, from, to: player.currentTime, ...globalThis.dominantFrequency() };
+        const to = player.currentTime;
+        const windowSpeed = (to - from) * 1000 / (performance.now() - windowStarted);
+        return { rate: playbackRate, speed, from, to, windowSpeed, ...globalThis.dominantFrequency() };
       }, rate);
       measured.push(reading);
     }
@@ -2221,7 +2224,7 @@ test("a 440 Hz Opus tone keeps its pitch on the WebCodecs path at 0.5x, 1x and 2
       assert.ok(Number.isFinite(reading.level) && reading.level > -60, JSON.stringify(measured));
       assert.ok(Math.abs(reading.frequency - 440) <= 440 * pitchTolerance, JSON.stringify(measured));
     }
-    assert.ok(measured[2].to - measured[2].from > 3 * (measured[1].to - measured[1].from), JSON.stringify(measured));
+    assert.ok(measured[2].windowSpeed > 3 * measured[1].windowSpeed, JSON.stringify(measured));
     assert.equal(await fixture(page, "player.preservesPitch"), true);
     assert.equal(await fixture(page, "player.error"), null);
     assert.deepEqual(await fixture(page, "globalThis.fixture.errors"), []);
