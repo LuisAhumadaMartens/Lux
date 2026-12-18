@@ -9,6 +9,7 @@
 
 #include "penumbra/interface/media_time.h"
 #include "umbra/base/error_detail.h"
+#include "umbra/player/events.h"
 #include "umbra/player/media_state.h"
 #include "umbra/player/play_result.h"
 
@@ -55,6 +56,8 @@ enum class MediaEventType : uint8_t {
   kTextTrackRemove,
   kTextTracksChange,
   kLiveEdgeChange,
+  kKeyStatusChange,
+  kDrmSessionUpdate,
 };
 
 enum class MediaErrorCode : int {
@@ -84,6 +87,7 @@ struct MediaEvent {
   MediaElementState state;
   std::optional<base::ErrorDetail> detail;
   std::string track_id;
+  std::optional<player::DrmSessionInfo> drm_session;
 };
 
 struct PlayCompletion {

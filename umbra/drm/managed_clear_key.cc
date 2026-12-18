@@ -70,7 +70,16 @@ void Request(const std::shared_ptr<ManagedState>& state,
   }
   MediaKeySession session = *std::move(created.session);
   const std::weak_ptr<ManagedState> weak = state;
-  state->exchange->Attach(session, [weak, key_id](OperationResult result) {
+  session.SetKeyStatusesHandler(
+      [weak, session_id = session.GetSessionId()](
+          const std::vector<KeyInformation>& statuses) {
+        const std::shared_ptr<ManagedState> owner = weak.lock();
+        if (owner != nullptr && owner->callbacks.key_statuses_changed) {
+          owner->callbacks.key_statuses_changed(session_id, statuses);
+        }
+      });
+  state->exchange->Attach(session, [weak, key_id,
+                                    session](OperationResult result) {
     const std::shared_ptr<ManagedState> owner = weak.lock();
     if (owner == nullptr) {
       return;
@@ -81,6 +90,10 @@ void Request(const std::shared_ptr<ManagedState>& state,
                       : ManagedError(base::ErrorCode::kDrmLicenseRequestFailed,
                                      "the ClearKey licence was not applied"));
       return;
+    }
+    if (owner->callbacks.session_updated) {
+      owner->callbacks.session_updated(session.GetSessionId(),
+                                       session.GetKeyStatuses());
     }
     if (!owner->backend->HasKey(key_id)) {
       Fail(owner, ManagedError(base::ErrorCode::kDrmLicenseResponseInvalid,

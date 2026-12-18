@@ -200,6 +200,23 @@ export interface LuxEventData<T extends string = string> {
   readonly duration: number;
   readonly error?: LuxMediaError;
   readonly trackId?: string;
+  readonly keySystem?: string;
+  readonly sessionId?: string;
+  readonly keyStatuses?: readonly LuxKeyStatus[];
+}
+
+export type LuxKeyStatusName =
+  | "usable"
+  | "expired"
+  | "released"
+  | "output-restricted"
+  | "output-downscaled"
+  | "status-pending"
+  | "internal-error";
+
+export interface LuxKeyStatus {
+  readonly keyId: string;
+  readonly status: LuxKeyStatusName;
 }
 
 export interface LuxErrorDetail {
@@ -429,6 +446,8 @@ export interface LuxPlayerEventMap {
   texttrackadd: CustomEvent<LuxEventData<"texttrackadd">>;
   texttrackremove: CustomEvent<LuxEventData<"texttrackremove">>;
   texttrackschange: CustomEvent<LuxEventData<"texttrackschange">>;
+  keystatuschange: CustomEvent<LuxEventData<"keystatuschange">>;
+  drmsessionupdate: CustomEvent<LuxEventData<"drmsessionupdate">>;
 }
 
 export class LuxPlayer extends EventTarget {

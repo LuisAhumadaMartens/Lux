@@ -7,9 +7,11 @@ const eventNames = [
   "waiting", "seeking", "seeked", "ended", "durationchange", "timeupdate",
   "play", "pause", "ratechange", "resize", "volumechange", "warning", "liveedgechange",
   "audiotrackadd", "audiotrackremove", "audiotrackschange", "videotrackadd", "videotrackremove",
-  "videotrackschange", "texttrackadd", "texttrackremove", "texttrackschange"
+  "videotrackschange", "texttrackadd", "texttrackremove", "texttrackschange", "keystatuschange",
+    "drmsessionupdate"
 ];
 const trackIdEvents = new Set(["audiotrackadd", "audiotrackremove", "videotrackadd", "videotrackremove"]);
+const drmSessionEvents = new Set(["keystatuschange", "drmsessionupdate"]);
 
 const capReasonNames = ["display", "decode", "setting"];
 const canPlayTypeResults = ["", "maybe", "probably"];
@@ -1766,6 +1768,12 @@ export class LuxPlayer extends EventTarget {
         };
         if (trackIdEvents.has(data.type)) {
           data.trackId = textDecoder.decode(this.module.HEAPU8.slice(detailPointer, detailPointer + detailSize));
+        }
+        if (drmSessionEvents.has(data.type) && detailSize !== 0) {
+          const session = JSON.parse(textDecoder.decode(this.module.HEAPU8.slice(detailPointer, detailPointer + detailSize)));
+          data.keySystem = session.keySystem;
+          data.sessionId = session.sessionId;
+          data.keyStatuses = Object.freeze(session.keyStatuses.map((entry) => Object.freeze({ keyId: entry.keyId, status: entry.status })));
         }
         const errorCode = view.getUint32(32, true);
         if (errorCode !== 0) {

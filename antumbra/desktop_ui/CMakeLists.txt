@@ -14,6 +14,7 @@ lux_embed_blob("${_icon_source}" "lux/desktop_ui/embedded_icons.h"
   "${CMAKE_CURRENT_SOURCE_DIR}/generated/icon_atlas.bin")
 
 add_library(antumbra_desktop_ui STATIC
+  accessibility_publisher.cc
   accessibility_tree.cc
   accessibility_update.cc
   animation.cc
@@ -67,8 +68,10 @@ target_link_libraries(antumbra_desktop_ui
     harfbuzz::harfbuzz
     absl::strings)
 if(APPLE)
-  target_sources(antumbra_desktop_ui PRIVATE motion_mac.mm)
-  set_source_files_properties(motion_mac.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+  target_sources(antumbra_desktop_ui PRIVATE accessibility_bridge_mac.mm
+    motion_mac.mm)
+  set_source_files_properties(accessibility_bridge_mac.mm motion_mac.mm
+    PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
   target_link_libraries(antumbra_desktop_ui PRIVATE "-framework AppKit")
 endif()
 lux_target_options(antumbra_desktop_ui)

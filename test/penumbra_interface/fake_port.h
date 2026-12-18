@@ -18,6 +18,7 @@
 #include "fake_network.h"
 #include "fake_url_player.h"
 #include "penumbra/interface/callback_dispatcher.h"
+#include "penumbra/interface/crypto_provider.h"
 #include "penumbra/interface/evidence.h"
 #include "penumbra/interface/port.h"
 #include "penumbra_conformance/control_runner_adapter.h"
@@ -314,6 +315,12 @@ class FakePort : public Port {
   [[nodiscard]] absl::StatusOr<PortLimits> GetLimits() const override;
   [[nodiscard]] BufferBudgets GetBufferBudgets() const override;
   void SetBufferBudgets(BufferBudgets budgets) { buffer_budgets_ = budgets; }
+  [[nodiscard]] std::shared_ptr<CryptoProvider> GetCryptoProvider() override {
+    return crypto_;
+  }
+  void SetCryptoProvider(std::shared_ptr<CryptoProvider> crypto) {
+    crypto_ = std::move(crypto);
+  }
   [[nodiscard]] DeviceMemorySignals GetDeviceMemorySignals() const override {
     return device_memory_;
   }
@@ -415,6 +422,7 @@ class FakePort : public Port {
   mutable std::mutex hooks_mutex_;
   size_t memory_callbacks_ = 0;
   size_t caption_callbacks_ = 0;
+  std::shared_ptr<CryptoProvider> crypto_;
   std::shared_ptr<FakeHttpTransport> http_ =
       std::make_shared<FakeHttpTransport>();
   std::shared_ptr<FakeByteStreamProvider> byte_streams_ =

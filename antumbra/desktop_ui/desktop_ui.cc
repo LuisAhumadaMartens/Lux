@@ -5,12 +5,15 @@
 #include <cmath>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <utility>
 #include <variant>
 #include <vector>
 
 #include "absl/status/statusor.h"
 #include "lux/design_tokens/design_tokens.h"
+#include "lux/desktop_ui/accessibility_bridge.h"
+#include "lux/desktop_ui/accessibility_publisher.h"
 #include "lux/desktop_ui/animation.h"
 #include "lux/desktop_ui/caption_fonts.h"
 #include "lux/desktop_ui/compose.h"
@@ -122,6 +125,24 @@ void DesktopUi::SetCaptionLayout(const CaptionLayoutOptions& options) {
   caption_layout_ = options;
 }
 
+void DesktopUi::SetAccessibilityBridge(
+    std::unique_ptr<AccessibilityBridge> bridge) {
+  accessibility_ = std::make_unique<AccessibilityPublisher>(std::move(bridge));
+}
+
+bool DesktopUi::HandleAccessibilityRequest(
+    const AccessibilityRequest& request) {
+  if (accessibility_ == nullptr) {
+    return false;
+  }
+  std::optional<umbra::ui::Intent> intent = accessibility_->Resolve(request);
+  if (!intent.has_value()) {
+    return false;
+  }
+  driver_.Dispatch(umbra::ui::Input{*std::move(intent)});
+  return true;
+}
+
 bool DesktopUi::HandleEvent(const SDL_Event& event) {
   const bool chrome_visible =
       snapshot_ != nullptr && snapshot_->modes.chrome_visible;
@@ -145,6 +166,9 @@ bool DesktopUi::Frame(std::int64_t now_us) {
   frame_time_us_ = now_us;
   if (snapshot_ == nullptr || !ComposeFrame(Geometry())) {
     return false;
+  }
+  if (accessibility_ != nullptr) {
+    accessibility_->Publish(*snapshot_, layout_, catalogue_);
   }
   const umbra::ui::SeekBarSection& seek = snapshot_->seek_bar;
   animating_ = snapshot_->modes.spinner || !fade_.Settled() ||

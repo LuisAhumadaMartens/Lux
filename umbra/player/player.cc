@@ -50,6 +50,7 @@
 #include "umbra/base/task_runner.h"
 #include "umbra/base/tick_clock.h"
 #include "umbra/drm/clear_key.h"
+#include "umbra/drm/drm.h"
 #include "umbra/drm/license_exchange.h"
 #include "umbra/drm/managed_clear_key.h"
 #include "umbra/fetch/backoff.h"
@@ -428,6 +429,10 @@ EventType ToEventType(pipeline::MediaEventType type) {
       return EventType::kTextTracksChange;
     case MediaEventType::kLiveEdgeChange:
       return EventType::kLiveEdgeChange;
+    case MediaEventType::kKeyStatusChange:
+      return EventType::kKeyStatusChange;
+    case MediaEventType::kDrmSessionUpdate:
+      return EventType::kDrmSessionUpdate;
   }
   return EventType::kError;
 }
@@ -469,6 +474,37 @@ void NotifyPlain(const Registry& registry, const pipeline::MediaEvent& event,
                  const std::weak_ptr<int>& alive) {
   Event typed;
   typed.state = ToElementState(event.state);
+  Notify(registry, typed, alive);
+}
+
+KeyStatus ToPublicKeyStatus(drm::KeyStatus status) {
+  switch (status) {
+    case drm::KeyStatus::kUsable:
+      return KeyStatus::kUsable;
+    case drm::KeyStatus::kExpired:
+      return KeyStatus::kExpired;
+    case drm::KeyStatus::kReleased:
+      return KeyStatus::kReleased;
+    case drm::KeyStatus::kOutputRestricted:
+      return KeyStatus::kOutputRestricted;
+    case drm::KeyStatus::kOutputDownscaled:
+      return KeyStatus::kOutputDownscaled;
+    case drm::KeyStatus::kStatusPending:
+      return KeyStatus::kStatusPending;
+    case drm::KeyStatus::kInternalError:
+      return KeyStatus::kInternalError;
+  }
+  return KeyStatus::kInternalError;
+}
+
+template <typename Event>
+void NotifyDrm(const Registry& registry, const pipeline::MediaEvent& event,
+               const std::weak_ptr<int>& alive) {
+  Event typed;
+  typed.state = ToElementState(event.state);
+  if (event.drm_session.has_value()) {
+    typed.session = *event.drm_session;
+  }
   Notify(registry, typed, alive);
 }
 
@@ -604,6 +640,12 @@ void Deliver(const pipeline::MediaEvent& event, const Registry& registry,
       break;
     case MediaEventType::kLiveEdgeChange:
       NotifyPlain<LiveEdgeChangeEvent>(registry, event, alive);
+      break;
+    case MediaEventType::kKeyStatusChange:
+      NotifyDrm<KeyStatusChangeEvent>(registry, event, alive);
+      break;
+    case MediaEventType::kDrmSessionUpdate:
+      NotifyDrm<DrmSessionUpdateEvent>(registry, event, alive);
       break;
   }
 }
@@ -1047,9 +1089,48 @@ class Player::Impl {
                                   [this, error = std::move(error)]() mutable {
                                     machine_.FailDecryption(std::move(error));
                                   });
+             },
+         .key_statuses_changed =
+             [this, alive, generation](
+                 std::string session_id,
+                 std::vector<drm::KeyInformation> statuses) {
+               QueueDrmEvent(alive, generation,
+                             pipeline::MediaEventType::kKeyStatusChange,
+                             std::move(session_id), std::move(statuses));
+             },
+         .session_updated =
+             [this, alive, generation](
+                 std::string session_id,
+                 std::vector<drm::KeyInformation> statuses) {
+               QueueDrmEvent(alive, generation,
+                             pipeline::MediaEventType::kDrmSessionUpdate,
+                             std::move(session_id), std::move(statuses));
              }});
     machine_.SetSampleDecryptor(std::move(managed.decrypt));
     machine_.SetSampleKeyGate(std::move(managed.ready));
+  }
+
+  void QueueDrmEvent(std::weak_ptr<int> alive, std::uint64_t generation,
+                     pipeline::MediaEventType type, std::string session_id,
+                     std::vector<drm::KeyInformation> statuses) {
+    DrmSessionInfo session{.key_system = std::string(drm::kClearKeySystem),
+                           .session_id = std::move(session_id),
+                           .key_statuses = {}};
+    session.key_statuses.reserve(statuses.size());
+    for (drm::KeyInformation& status : statuses) {
+      session.key_statuses.push_back(
+          {.key_id = std::move(status.key_id),
+           .status = ToPublicKeyStatus(status.status)});
+    }
+    PostDecryptionTask(std::move(alive), generation,
+                       [this, type, session = std::move(session)]() mutable {
+                         machine_.Events().Push(pipeline::MediaEvent{
+                             .type = type,
+                             .state = machine_.Snapshot(),
+                             .detail = std::nullopt,
+                             .track_id = std::string(),
+                             .drm_session = std::move(session)});
+                       });
   }
 
   void PostDecryptionTask(std::weak_ptr<int> alive, std::uint64_t generation,
@@ -2118,7 +2199,8 @@ class Player::Impl {
                       .type = pipeline::MediaEventType::kWarning,
                       .state = machine_.Snapshot(),
                       .detail = internal::TextFeatureUnsupportedDetail(*track),
-                      .track_id = std::string()});
+                      .track_id = std::string(),
+                      .drm_session = std::nullopt});
                 }
               },
               absl::ZeroDuration()));
@@ -2578,7 +2660,8 @@ class Player::Impl {
         pipeline::MediaEvent{.type = type,
                              .state = machine_.Snapshot(),
                              .detail = std::nullopt,
-                             .track_id = std::string(track_id)});
+                             .track_id = std::string(track_id),
+                             .drm_session = std::nullopt});
   }
 
   bool MergeAudioTracks(std::vector<AudioTrack>& next_audio) {

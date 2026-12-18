@@ -1964,6 +1964,37 @@ test("track list events carry the track identifier from the entry detail", async
   player.dispose();
 });
 
+test("DRM session events carry the key system, session and key statuses", async () => {
+  const module = createModule();
+  const player = LuxPlayer.create(module);
+  const seen = [];
+  for (const name of ["keystatuschange", "drmsessionupdate"]) {
+    player.addEventListener(name, (event) => seen.push(event.detail));
+  }
+  const session = {
+    keySystem: "org.w3.clearkey",
+    sessionId: "1",
+    keyStatuses: [
+      { keyId: "000102030405060708090a0b0c0d0e0f", status: "usable" },
+      { keyId: "0f0e0d0c0b0a09080706050403020100", status: "output-restricted" }
+    ]
+  };
+  module.entries.push({ kind: 0, type: 35, detail: session }, { kind: 0, type: 34, detail: session });
+  module.callbacks.get(player.notifyPointer)(player.token);
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.deepEqual(seen.map((data) => data.type), ["drmsessionupdate", "keystatuschange"]);
+  for (const data of seen) {
+    assert.equal(data.keySystem, "org.w3.clearkey");
+    assert.equal(data.sessionId, "1");
+    assert.deepEqual(data.keyStatuses, session.keyStatuses);
+    assert.ok(Object.isFrozen(data.keyStatuses));
+    assert.equal(data.trackId, undefined);
+  }
+  assert.equal(module.allocations.size, 0);
+  player.dispose();
+});
+
 const richCue = Object.freeze({
   id: 9223372036854775813n,
   startTime: 0.1,

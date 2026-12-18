@@ -3,7 +3,11 @@ rtsp: true
 rtspAddress: 127.0.0.1:8554
 rtspTransports: [tcp]
 rtmp: true
+rtmpEncryption: optional
 rtmpAddress: 127.0.0.1:1935
+rtmpsAddress: 127.0.0.1:1936
+rtmpServerKey: tls/server.key
+rtmpServerCert: tls/server.crt
 hls: true
 hlsAddress: 127.0.0.1:8889
 hlsVariant: mpegts

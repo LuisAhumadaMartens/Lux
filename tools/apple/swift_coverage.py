@@ -92,6 +92,7 @@ EVENT_TYPES = [
     "AudioTrackAddEvent", "AudioTrackRemoveEvent", "AudioTracksChangeEvent",
     "VideoTrackAddEvent", "VideoTrackRemoveEvent", "VideoTracksChangeEvent",
     "TextTrackAddEvent", "TextTrackRemoveEvent", "TextTracksChangeEvent",
+    "KeyStatusChangeEvent", "DrmSessionUpdateEvent",
 ]
 EXCLUDED_EVENT_TYPES = []
 EXTRA_PUBLIC_TYPES = {
@@ -178,8 +179,9 @@ def report():
         lines.append(f"| `{event}` | — | Excluded |")
     lines.extend([
         "",
-        "Track list events are bound without the track identifier, which the C ABI delivers only as entry",
-        "detail through `lux_player_poll_entry_with_detail`.",
+        "Track list events are bound without the track identifier, and DRM session events without the key system,",
+        "session and key statuses, which the C ABI delivers only as entry detail through",
+        "`lux_player_poll_entry_with_detail`.",
         "Each `events` stream receives subsequent events independently. Cancelling one stream does not cancel",
         "others. `close()` finishes all streams and releases the player; streams created after close finish",
         "immediately. Destruction also finishes streams. Player operations are confined to the main actor.",

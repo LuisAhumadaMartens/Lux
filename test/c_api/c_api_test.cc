@@ -28,12 +28,16 @@
 #include "absl/time/time.h"
 #include "ad_timeline_fixture.h"
 #include "c_api_test_support.h"
+#include "fake_network.h"
 #include "fake_port.h"
 #include "fake_sample_source.h"
 #include "gtest/gtest.h"
 #ifdef LUX_C_API_DESKTOP_PLAYBACK
 #include "penumbra/desktop/desktop_port.h"
 #include "penumbra/interface/components.h"
+#include "penumbra/interface/crypto_provider.h"
+#include "penumbra/interface/encryption_info.h"
+#include "penumbra/interface/shared_bytes.h"
 #include "umbra/base/task_runner.h"
 #include "umbra/base/test_support/test_task_environment.h"
 #endif
@@ -265,6 +269,10 @@ class CApiTextCueTest : public ::testing::Test {
       umbra::player::internal::PlayerDependencies dependencies;
       dependencies.factory = lux::test::BorrowFactory(*port_);
       dependencies.capabilities = lux::test::BorrowCapabilities(*port_);
+      if (crypto_) {
+        port_->SetCryptoProvider(crypto_);
+        dependencies.port = port_;
+      }
       if (install_text_loader_) {
         dependencies.load_text_track =
             [this](std::string url, size_t max_bytes,
@@ -317,6 +325,7 @@ class CApiTextCueTest : public ::testing::Test {
   }
 
   bool install_text_loader_ = true;
+  std::shared_ptr<penumbra::CryptoProvider> crypto_;
   std::vector<std::string> loaded_urls_;
   size_t loaded_max_bytes_ = 0;
   umbra::player::internal::TextPayloadCallback text_done_;
@@ -2365,6 +2374,111 @@ void OpenTwoRenditions(lux_handle player,
   ASSERT_EQ(lux_player_set_source(player, url.data(), url.size()),
             LUX_STATUS_OK);
   source.CompleteOpen();
+}
+
+class CopyCipher final : public penumbra::Aes128Cipher {
+ public:
+  bool DecryptCtr(std::span<const uint8_t> counter,
+                  std::span<const uint8_t> input,
+                  std::span<uint8_t> output) override {
+    static_cast<void>(counter);
+    std::ranges::copy(input, output.begin());
+    return true;
+  }
+  bool DecryptCbc(std::span<const uint8_t> iv, std::span<const uint8_t> input,
+                  std::span<uint8_t> output) override {
+    static_cast<void>(iv);
+    std::ranges::copy(input, output.begin());
+    return true;
+  }
+};
+
+class CopyProvider final : public penumbra::CryptoProvider {
+ public:
+  std::unique_ptr<penumbra::Aes128CbcDecryptor> CreateAes128CbcDecryptor(
+      std::span<const uint8_t> key, std::span<const uint8_t> iv) override {
+    static_cast<void>(key);
+    static_cast<void>(iv);
+    return nullptr;
+  }
+  std::unique_ptr<penumbra::Aes128Cipher> CreateAes128Cipher(
+      std::span<const uint8_t> key) override {
+    return key.size() == 16 ? std::make_unique<CopyCipher>() : nullptr;
+  }
+};
+
+class CApiDrmEventTest : public CApiTextCueTest {
+ protected:
+  CApiDrmEventTest() { crypto_ = std::make_shared<CopyProvider>(); }
+};
+
+TEST_F(CApiDrmEventTest, DrmEventsCarryTheSessionAsJsonDetail) {
+  const std::array<uint8_t, 16> key_id = {0, 1, 2,  3,  4,  5,  6,  7,
+                                          8, 9, 10, 11, 12, 13, 14, 15};
+  const std::string licence =
+      R"({"keys":[{"kty":"oct","kid":"AAECAwQFBgcICQoLDA0ODw",)"
+      R"("k":"CQkJCQkJCQkJCQkJCQkJCQ"}],"type":"temporary"})";
+  penumbra::test::HttpScript script;
+  script.chunks.push_back(
+      {.data = penumbra::SharedBytes::Copy(
+           std::vector<uint8_t>(licence.begin(), licence.end())),
+       .arrival_time = absl::ZeroDuration()});
+  ASSERT_TRUE(port_->Http().SetScript(std::move(script)).ok());
+  const std::string server = "https://license.test/clearkey";
+  ASSERT_EQ(lux_settings_set(handle_, "drm.servers.org_w3_clearkey", 27,
+                             server.data(), server.size()),
+            LUX_STATUS_OK);
+  source_->description.streams = {VideoStreamConfig()};
+  source_->description.duration = penumbra::MediaTime::FromMilliseconds(3000);
+  source_->encryption =
+      penumbra::EncryptionInfo{.scheme = penumbra::EncryptionScheme::kCenc,
+                               .key_id = key_id,
+                               .iv = std::vector<uint8_t>(8, 1),
+                               .subsamples = {},
+                               .pattern = std::nullopt};
+  const std::string url = "https://example.test/encrypted.mp4";
+  ASSERT_EQ(lux_player_set_source(handle_, url.data(), url.size()),
+            LUX_STATUS_OK);
+  source_->CompleteOpen();
+  std::vector<QueuedEvent> events = DrainEventsWithDetail(handle_);
+  ASSERT_NE(port_->LatestPlayer(), nullptr);
+  for (int i = 0; i < 4; ++i) {
+    static_cast<void>(port_->LatestPlayer()->RequestData(7, 1));
+    std::ranges::move(DrainEventsWithDetail(handle_),
+                      std::back_inserter(events));
+  }
+  static_cast<void>(
+      port_->LatestPlayer()->EmitState(penumbra::PlayerState::kReady));
+  std::ranges::move(DrainEventsWithDetail(handle_), std::back_inserter(events));
+  EXPECT_TRUE(EventDetails(events, LUX_EVENT_DRMSESSIONUPDATE).empty());
+  for (int i = 0; i < 8; ++i) {
+    std::ranges::move(DrainEventsWithDetail(handle_),
+                      std::back_inserter(events));
+    static_cast<void>(port_->Http().Pump());
+    std::ranges::move(DrainEventsWithDetail(handle_),
+                      std::back_inserter(events));
+  }
+  const std::vector<std::string> updates =
+      EventDetails(events, LUX_EVENT_DRMSESSIONUPDATE);
+  ASSERT_EQ(updates.size(), 1U);
+  const std::string prefix = R"({"keySystem":"org.w3.clearkey","sessionId":")";
+  const std::string suffix =
+      R"(","keyStatuses":[{"keyId":"000102030405060708090a0b0c0d0e0f",)"
+      R"("status":"usable"}]})";
+  ASSERT_GT(updates[0].size(), prefix.size() + suffix.size());
+  EXPECT_TRUE(updates[0].starts_with(prefix)) << updates[0];
+  EXPECT_TRUE(updates[0].ends_with(suffix)) << updates[0];
+  const std::vector<std::string> statuses =
+      EventDetails(events, LUX_EVENT_KEYSTATUSCHANGE);
+  ASSERT_FALSE(statuses.empty());
+  EXPECT_EQ(statuses.back(), updates[0]);
+}
+
+TEST_F(CApiTextCueTest, ClearStreamsQueueNoDrmEvents) {
+  OpenTwoRenditions(handle_, *source_);
+  const std::vector<QueuedEvent> events = DrainEventsWithDetail(handle_);
+  EXPECT_TRUE(EventDetails(events, LUX_EVENT_DRMSESSIONUPDATE).empty());
+  EXPECT_TRUE(EventDetails(events, LUX_EVENT_KEYSTATUSCHANGE).empty());
 }
 
 TEST_F(CApiTextCueTest, TrackListEventsCarryTheTrackIdentifierAsDetail) {

@@ -6,6 +6,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include "umbra/base/error_detail.h"
 #include "umbra/player/media_error.h"
@@ -48,6 +49,35 @@ enum class EventType : uint8_t {
   kTextTrackRemove,
   kTextTracksChange,
   kLiveEdgeChange,
+  kKeyStatusChange,
+  kDrmSessionUpdate,
+};
+
+enum class KeyStatus : uint8_t {
+  kUsable,
+  kExpired,
+  kReleased,
+  kOutputRestricted,
+  kOutputDownscaled,
+  kStatusPending,
+  kInternalError,
+};
+
+struct KeyStatusEntry {
+  std::vector<uint8_t> key_id;
+  KeyStatus status = KeyStatus::kStatusPending;
+
+  friend bool operator==(const KeyStatusEntry&,
+                         const KeyStatusEntry&) = default;
+};
+
+struct DrmSessionInfo {
+  std::string key_system;
+  std::string session_id;
+  std::vector<KeyStatusEntry> key_statuses;
+
+  friend bool operator==(const DrmSessionInfo&,
+                         const DrmSessionInfo&) = default;
 };
 
 struct ElementState {
@@ -269,6 +299,40 @@ struct LiveEdgeChangeEvent {
   static constexpr std::string_view kName = "liveedgechange";
   ElementState state;
 };
+
+struct KeyStatusChangeEvent {
+  static constexpr EventType kType = EventType::kKeyStatusChange;
+  static constexpr std::string_view kName = "keystatuschange";
+  ElementState state;
+  DrmSessionInfo session;
+};
+
+struct DrmSessionUpdateEvent {
+  static constexpr EventType kType = EventType::kDrmSessionUpdate;
+  static constexpr std::string_view kName = "drmsessionupdate";
+  ElementState state;
+  DrmSessionInfo session;
+};
+
+[[nodiscard]] constexpr std::string_view KeyStatusName(KeyStatus status) {
+  switch (status) {
+    case KeyStatus::kUsable:
+      return "usable";
+    case KeyStatus::kExpired:
+      return "expired";
+    case KeyStatus::kReleased:
+      return "released";
+    case KeyStatus::kOutputRestricted:
+      return "output-restricted";
+    case KeyStatus::kOutputDownscaled:
+      return "output-downscaled";
+    case KeyStatus::kStatusPending:
+      return "status-pending";
+    case KeyStatus::kInternalError:
+      return "internal-error";
+  }
+  return "internal-error";
+}
 
 class Subscription {
  public:

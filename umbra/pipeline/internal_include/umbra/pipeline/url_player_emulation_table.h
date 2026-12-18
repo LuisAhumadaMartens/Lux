@@ -34,6 +34,8 @@ enum class UrlPlayerGap : uint8_t {
   kPreservesPitchOff,
   kPlaybackRateRange,
   kUnhonouredSetting,
+  kKeyStatusChange,
+  kDrmSessionUpdate,
 };
 
 struct UrlPlayerMemberRow {
@@ -51,7 +53,7 @@ struct UrlPlayerGapRow {
   UrlPlayerFeature feature;
 };
 
-inline constexpr std::array<UrlPlayerMemberRow, 90> kUrlPlayerMembers{{
+inline constexpr std::array<UrlPlayerMemberRow, 92> kUrlPlayerMembers{{
     {.kind = "attribute", .name = "src", .support = UrlPlayerSupport::kFull},
     {.kind = "method", .name = "load", .support = UrlPlayerSupport::kFull},
     {.kind = "method",
@@ -229,6 +231,12 @@ inline constexpr std::array<UrlPlayerMemberRow, 90> kUrlPlayerMembers{{
      .name = "liveedgechange",
      .support = UrlPlayerSupport::kEmulated},
     {.kind = "extension",
+     .name = "keystatuschange",
+     .support = UrlPlayerSupport::kGap},
+    {.kind = "extension",
+     .name = "drmsessionupdate",
+     .support = UrlPlayerSupport::kGap},
+    {.kind = "extension",
      .name = "SelectAudioTrack",
      .support = UrlPlayerSupport::kFull},
     {.kind = "extension",
@@ -272,7 +280,7 @@ inline constexpr std::array<UrlPlayerMemberRow, 90> kUrlPlayerMembers{{
      .support = UrlPlayerSupport::kEmulated},
 }};
 
-inline constexpr std::array<UrlPlayerGapRow, 6> kUrlPlayerGaps{{
+inline constexpr std::array<UrlPlayerGapRow, 8> kUrlPlayerGaps{{
     {.gap = UrlPlayerGap::kSelectVideoTrack,
      .id = "select_video_track",
      .kind = "extension",
@@ -308,6 +316,18 @@ inline constexpr std::array<UrlPlayerGapRow, 6> kUrlPlayerGaps{{
      .kind = "extension",
      .member = "settings",
      .rule = UrlPlayerGapRule::kByValue,
+     .feature = UrlPlayerFeature::kNone},
+    {.gap = UrlPlayerGap::kKeyStatusChange,
+     .id = "key_status_change",
+     .kind = "extension",
+     .member = "keystatuschange",
+     .rule = UrlPlayerGapRule::kAlways,
+     .feature = UrlPlayerFeature::kNone},
+    {.gap = UrlPlayerGap::kDrmSessionUpdate,
+     .id = "drm_session_update",
+     .kind = "extension",
+     .member = "drmsessionupdate",
+     .rule = UrlPlayerGapRule::kAlways,
      .feature = UrlPlayerFeature::kNone},
 }};
 
