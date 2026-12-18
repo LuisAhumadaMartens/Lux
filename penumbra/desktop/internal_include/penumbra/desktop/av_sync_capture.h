@@ -37,6 +37,8 @@ struct AvSyncPresenterTiming {
   double present_cost_max_ms = 0;
 };
 
+bool RequestPreciseThreadTiming();
+
 class AvSyncCapture final {
  public:
   explicit AvSyncCapture(double playback_rate = 1.0);

@@ -790,6 +790,17 @@ TEST(DesktopPortTest, CaptureClockStartsWhenTheFirstAudioWindowIsRead) {
             MediaTime::FromMilliseconds(100));
 }
 
+TEST(DesktopPortTest, CaptureThreadsRequestPreciseTimingWhereTheOsSupportsIt) {
+  bool granted = false;
+  std::thread worker([&granted] { granted = RequestPreciseThreadTiming(); });
+  worker.join();
+#ifdef __APPLE__
+  EXPECT_TRUE(granted);
+#else
+  EXPECT_FALSE(granted);
+#endif
+}
+
 TEST(DesktopPortTest, CapturePresenterTimingSummarisesIterationsAndCosts) {
   AvSyncCapture capture;
   EXPECT_EQ(capture.PresenterTiming().iterations, 0U);

@@ -17,7 +17,19 @@
 
 #include "penumbra/interface/media_time.h"
 
+#ifdef __APPLE__
+#include <pthread/qos.h>
+#endif
+
 namespace penumbra::desktop {
+
+bool RequestPreciseThreadTiming() {
+#ifdef __APPLE__
+  return pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0) == 0;
+#else
+  return false;
+#endif
+}
 
 AvSyncCapture::AvSyncCapture(double playback_rate)
     : start_(std::chrono::steady_clock::now()), playback_rate_(playback_rate) {}
