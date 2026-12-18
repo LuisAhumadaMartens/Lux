@@ -34,7 +34,7 @@ class AccessibilityBridge {
 
 [[nodiscard]] std::unique_ptr<AccessibilityBridge>
 CreatePlatformAccessibilityBridge(SDL_Window* window,
-                                  AccessibilityRequestSink sink);
+                                  const AccessibilityRequestSink& sink);
 
 [[nodiscard]] std::optional<umbra::ui::Intent> IntentForRequest(
     const AccessibilityTree& tree, const AccessibilityRequest& request);
