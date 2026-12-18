@@ -1007,8 +1007,10 @@ tests = [
   "CApiTextCueTest.AdBreakEntryPointsRejectInvalidArgumentsAndThreads",
   "AdModelConformance.ServerGuidedBreaksHoldCurrentTimeOnTheContent",
   "AdModelConformance.SeekingWithServerGuidedBreaksUsesContentTime",
+  "AdTimelineConformance.ReportsTheFixtureTimeline",
+  "CApiAdTimelineTest.ReportsTheSharedFixtureTimeline",
 ]
-note = "Content time beside currentTime (ADR-0048). With server-guided breaks it equals currentTime. For stitched breaks it is the stream time minus the ad time before it; for a live stitched stream it is the stream time, as in IMA. Without breaks it equals currentTime. The C ABI, JavaScript and Swift bindings expose it."
+note = "Content time beside currentTime (ADR-0048). With server-guided breaks it equals currentTime. For stitched breaks it is the stream time minus the ad time before it; for a live stitched stream it is the stream time, as in IMA. Without breaks it equals currentTime. The C ABI, JavaScript and Swift bindings expose it. The shared timelines in test/api_conformance/ad_timelines give the break table and the content time after a seek for each ad model, and the C++ player, the C ABI and the web bindings replay them."
 
 [[row]]
 name = "seekToContentTime"

@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <functional>
 #include <iterator>
 #include <limits>
@@ -25,6 +26,7 @@
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "absl/time/time.h"
+#include "ad_timeline_fixture.h"
 #include "c_api_test_support.h"
 #include "fake_port.h"
 #include "fake_sample_source.h"
@@ -1237,6 +1239,132 @@ TEST_F(CApiTextCueTest, ContentTimeSeeksRejectInvalidArgumentsAndThreads) {
   EXPECT_EQ(status, LUX_STATUS_WRONG_THREAD);
   EXPECT_EQ(seeked, 9);
 }
+
+std::vector<std::filesystem::path> AdTimelineFixtureFiles() {
+  std::vector<std::filesystem::path> files;
+  for (const auto& entry :
+       std::filesystem::directory_iterator(LUX_AD_TIMELINE_DIRECTORY)) {
+    if (entry.path().extension() == ".timeline") {
+      files.push_back(entry.path());
+    }
+  }
+  std::ranges::sort(files);
+  return files;
+}
+
+std::string AdTimelineFixtureName(
+    const ::testing::TestParamInfo<std::filesystem::path>& info) {
+  std::string name = info.param.stem().string();
+  std::ranges::replace(name, '-', '_');
+  return name;
+}
+
+uint8_t SetFixtureBreaks(
+    lux_handle handle,
+    const umbra::player::conformance::AdTimelineFixture& fixture) {
+  using umbra::player::conformance::AdTimelineBreak;
+  using umbra::player::conformance::AdTimelineModel;
+  std::string ids;
+  for (const AdTimelineBreak& ad_break : fixture.breaks) {
+    ids += ad_break.id;
+  }
+  uint8_t accepted = 0;
+  lux_status status = LUX_STATUS_INVALID_ARGUMENT;
+  switch (fixture.model) {
+    case AdTimelineModel::kStitched: {
+      std::vector<lux_stitched_ad_break> breaks;
+      breaks.reserve(fixture.breaks.size());
+      for (const AdTimelineBreak& ad_break : fixture.breaks) {
+        breaks.push_back(StitchedBreak(ad_break.id.size(), ad_break.start,
+                                       ad_break.duration));
+      }
+      status = lux_player_set_stitched_ad_breaks(handle, breaks.data(),
+                                                 breaks.size(), ids.data(),
+                                                 ids.size(), &accepted);
+      break;
+    }
+    case AdTimelineModel::kServerGuided: {
+      std::vector<lux_interstitial_ad_break> breaks;
+      breaks.reserve(fixture.breaks.size());
+      for (const AdTimelineBreak& ad_break : fixture.breaks) {
+        breaks.push_back(
+            InterstitialBreak(ad_break.id.size(), ad_break.content_start,
+                              ad_break.duration, ad_break.resume_offset));
+      }
+      status = lux_player_set_server_guided_ad_breaks(handle, breaks.data(),
+                                                      breaks.size(), ids.data(),
+                                                      ids.size(), &accepted);
+      break;
+    }
+    case AdTimelineModel::kClientSide: {
+      std::vector<lux_client_side_ad_break> breaks;
+      breaks.reserve(fixture.breaks.size());
+      for (const AdTimelineBreak& ad_break : fixture.breaks) {
+        breaks.push_back(
+            ClientSideBreak(ad_break.id.size(), ad_break.content_start));
+      }
+      status = lux_player_set_client_side_ad_breaks(handle, breaks.data(),
+                                                    breaks.size(), ids.data(),
+                                                    ids.size(), &accepted);
+      break;
+    }
+  }
+  EXPECT_EQ(status, LUX_STATUS_OK);
+  return accepted;
+}
+
+class CApiAdTimelineTest
+    : public CApiTextCueTest,
+      public ::testing::WithParamInterface<std::filesystem::path> {};
+
+TEST_P(CApiAdTimelineTest, ReportsTheSharedFixtureTimeline) {
+  umbra::player::conformance::AdTimelineFixture fixture;
+  std::string error;
+  std::ifstream stream(GetParam());
+  const std::string text{std::istreambuf_iterator<char>(stream),
+                         std::istreambuf_iterator<char>()};
+  ASSERT_TRUE(
+      umbra::player::conformance::ParseAdTimelineFixture(text, fixture, error))
+      << error;
+  source_->description.streams = {VideoStreamConfig()};
+  source_->description.duration = penumbra::MediaTime::FromSeconds(120);
+  const std::string url = "https://example.test/timeline.m3u8";
+  ASSERT_EQ(lux_player_set_source(handle_, url.data(), url.size()),
+            LUX_STATUS_OK);
+  source_->CompleteOpen();
+  DrainEventTypes(handle_);
+  ASSERT_EQ(SetFixtureBreaks(handle_, fixture), 1);
+
+  size_t count = 0;
+  ASSERT_EQ(lux_player_ad_break_count(handle_, &count), LUX_STATUS_OK);
+  ASSERT_EQ(count, fixture.expected_breaks.size());
+  for (size_t index = 0; index < count; ++index) {
+    const auto& expected = fixture.expected_breaks[index];
+    SCOPED_TRACE(expected.id);
+    const ReadAdBreak actual = ReadBreakAt(handle_, index);
+    EXPECT_EQ(actual.id, expected.id);
+    EXPECT_DOUBLE_EQ(actual.record.start, expected.start);
+    EXPECT_DOUBLE_EQ(actual.record.end, expected.end);
+    EXPECT_DOUBLE_EQ(actual.record.content_start, expected.content_start);
+    EXPECT_DOUBLE_EQ(actual.record.content_resume, expected.content_resume);
+  }
+
+  for (const auto& expected : fixture.expected_seeks) {
+    SCOPED_TRACE(expected.target);
+    ASSERT_EQ(lux_player_set_current_time(handle_, expected.target),
+              LUX_STATUS_OK);
+    double seconds = 0.0;
+    ASSERT_EQ(lux_player_get_current_time(handle_, &seconds), LUX_STATUS_OK);
+    EXPECT_DOUBLE_EQ(seconds, expected.current_time);
+    ASSERT_EQ(lux_player_get_content_time(handle_, &seconds), LUX_STATUS_OK);
+    EXPECT_DOUBLE_EQ(seconds, expected.content_time);
+    DrainEventTypes(handle_);
+  }
+}
+
+INSTANTIATE_TEST_SUITE_P(Fixtures, CApiAdTimelineTest,
+                         ::testing::ValuesIn(AdTimelineFixtureFiles()),
+                         AdTimelineFixtureName);
 
 struct LegacyStitchedAdBreak {
   uint32_t struct_size;

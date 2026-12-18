@@ -1,0 +1,12 @@
+scenario: stitched-mid-rolls
+provenance: ADR-0048 stitched model; content time is presentation time minus the ad time before it; with ads.seek.play_skipped_breaks at its default, last, a seek past breaks that have not played lands on the start of the last of them
+model: stitched
+break: first start=20 duration=10
+break: second start=60 duration=30
+expect_break: first start=20 end=30 content_start=20 content_resume=20
+expect_break: second start=60 end=90 content_start=50 content_resume=50
+expect_seek: to=10 current=10 content=10
+expect_seek: to=25 current=20 content=20
+expect_seek: to=45 current=45 content=35
+expect_seek: to=75 current=60 content=50
+expect_seek: to=100 current=100 content=60

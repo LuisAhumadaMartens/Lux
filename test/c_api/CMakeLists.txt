@@ -7,7 +7,8 @@ lux_target_options(lux_c_api_consumer)
 lux_disable_exceptions(lux_c_api_consumer)
 target_link_libraries(lux_c_api_consumer PRIVATE
   umbra::c_api umbra::manifest umbra::observability lux_test::fake_port
-  lux_test::fake_sample_source GTest::gtest_main)
+  lux_test::fake_sample_source lux_test::api_conformance_ad_timeline
+  GTest::gtest_main)
 if(LUX_PORT STREQUAL "desktop")
   target_sources(lux_c_api_consumer PRIVATE c_api_playback_consumer.c)
   target_link_libraries(lux_c_api_consumer PRIVATE

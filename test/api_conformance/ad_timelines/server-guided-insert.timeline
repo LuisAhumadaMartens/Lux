@@ -1,0 +1,9 @@
+scenario: server-guided-insert
+provenance: ADR-0048 server-guided model; a resume offset of 0 inserts the break and current time stays on the content; with ads.seek.play_skipped_breaks at its default, last, a seek past breaks that have not played lands on the start of the last of them
+model: server-guided
+break: pre content_start=0 duration=10 resume_offset=0
+break: mid content_start=20 duration=15 resume_offset=0
+expect_break: pre start=0 end=10 content_start=0 content_resume=0
+expect_break: mid start=30 end=45 content_start=20 content_resume=20
+expect_seek: to=10 current=10 content=10
+expect_seek: to=25 current=20 content=20

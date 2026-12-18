@@ -23,8 +23,22 @@ target_link_libraries(umbra_api_conformance_drm PUBLIC
 lux_target_options(umbra_api_conformance_drm)
 lux_disable_exceptions(umbra_api_conformance_drm)
 
+add_library(umbra_api_conformance_ad_timeline STATIC
+  ad_timeline_fixture.cc)
+add_library(lux_test::api_conformance_ad_timeline ALIAS
+  umbra_api_conformance_ad_timeline)
+target_include_directories(umbra_api_conformance_ad_timeline PUBLIC
+  "${CMAKE_CURRENT_SOURCE_DIR}")
+target_compile_definitions(umbra_api_conformance_ad_timeline PUBLIC
+  "LUX_AD_TIMELINE_DIRECTORY=\"${CMAKE_CURRENT_SOURCE_DIR}/ad_timelines\"")
+target_link_libraries(umbra_api_conformance_ad_timeline PUBLIC
+  absl::strings)
+lux_target_options(umbra_api_conformance_ad_timeline)
+lux_disable_exceptions(umbra_api_conformance_ad_timeline)
+
 add_executable(umbra_api_conformance_tests
   ad_model_conformance_test.cc
+  ad_timeline_conformance_test.cc
   drm_trace_test.cc
   event_trace_test.cc
   wpt_media_elements_test.cc)
@@ -32,7 +46,8 @@ target_compile_definitions(umbra_api_conformance_tests PRIVATE
   "LUX_TRACE_DIRECTORY=\"${CMAKE_CURRENT_SOURCE_DIR}/traces\""
   "LUX_DRM_TRACE_DIRECTORY=\"${CMAKE_CURRENT_SOURCE_DIR}/drm_traces\"")
 target_link_libraries(umbra_api_conformance_tests PRIVATE
-  lux_test::api_conformance lux_test::api_conformance_drm GTest::gtest_main)
+  lux_test::api_conformance lux_test::api_conformance_drm
+  lux_test::api_conformance_ad_timeline GTest::gtest_main)
 if(LUX_PORT STREQUAL "desktop")
   target_compile_definitions(umbra_api_conformance_tests PRIVATE
     LUX_API_CONFORMANCE_DEFAULT_PORT=1)
