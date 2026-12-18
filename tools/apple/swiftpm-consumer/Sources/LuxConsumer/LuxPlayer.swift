@@ -526,6 +526,12 @@ public final class LuxPlayer {
         }
     }
 
+    public func seekToContentTime(_ seconds: Double) throws -> Bool {
+        var seeked: UInt8 = 0
+        try Self.check(lux_player_seek_to_content_time(handle, seconds, &seeked))
+        return seeked != 0
+    }
+
     public var adBreaks: [LuxAdBreak] {
         get throws {
             var count = 0

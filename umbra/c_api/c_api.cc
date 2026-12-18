@@ -1314,6 +1314,23 @@ lux_status lux_player_get_content_time(lux_handle player, double* seconds) {
   return LUX_STATUS_OK;
 }
 
+lux_status lux_player_seek_to_content_time(lux_handle player, double seconds,
+                                           uint8_t* seeked) {
+  const auto context = FindPlayer(player);
+  if (context == nullptr) {
+    return LUX_STATUS_INVALID_HANDLE;
+  }
+  if (seeked == nullptr || !std::isfinite(seconds)) {
+    return LUX_STATUS_INVALID_ARGUMENT;
+  }
+  if (const lux_status status = CheckOwner(context); status != 0) {
+    return status;
+  }
+  *seeked = context->player->SeekToContentTime(seconds) ? 1 : 0;
+  PumpTasks(context);
+  return LUX_STATUS_OK;
+}
+
 lux_status lux_player_set_stitched_ad_breaks(
     lux_handle player, const lux_stitched_ad_break* breaks, size_t count,
     const char* ids, size_t ids_size, uint8_t* accepted) {

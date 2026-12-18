@@ -22,6 +22,7 @@ export interface LuxPlayerLike extends EventTarget {
   readonly targetLatency?: number;
   seekToLive?(): boolean;
   readonly contentTime?: number;
+  seekToContentTime?(seconds: number): boolean;
   readonly adBreaks?: readonly LuxAdBreak[];
   readonly currentAdBreak?: LuxAdBreak | null;
   readonly currentAdBreakTime?: number;
@@ -117,6 +118,7 @@ export declare class LuxPlayerElement extends HTMLElement {
   play(): Promise<void>;
   pause(): void;
   seekToLive(): boolean;
+  seekToContentTime(seconds: number): boolean;
   setStitchedAdBreaks(breaks: readonly LuxStitchedAdBreak[]): boolean;
   setServerGuidedAdBreaks(breaks: readonly LuxInterstitialAdBreak[]): boolean;
   setClientSideAdBreaks(breaks: readonly LuxClientSideAdBreak[]): boolean;

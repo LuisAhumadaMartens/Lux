@@ -874,6 +874,10 @@ export class LuxPlayerElement extends HTMLElement {
     return this.#player?.contentTime ?? this.currentTime;
   }
 
+  seekToContentTime(seconds) {
+    return this.#player === null ? false : this.#player.seekToContentTime?.(seconds) === true;
+  }
+
   get adBreaks() {
     return this.#player === null ? [] : (this.#player.adBreaks ?? []);
   }

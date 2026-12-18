@@ -125,6 +125,8 @@ final class LuxConsumerTests: XCTestCase {
         XCTAssertNil(try player.targetLatency)
         XCTAssertFalse(try player.seekToLive())
         XCTAssertEqual(try player.contentTime, 0)
+        _ = try player.seekToContentTime(0)
+        XCTAssertThrowsError(try player.seekToContentTime(.nan))
         XCTAssertTrue(try player.adBreaks.isEmpty)
         XCTAssertNil(try player.currentAdBreak)
         XCTAssertTrue(try player.currentAdBreakTime.isNaN)

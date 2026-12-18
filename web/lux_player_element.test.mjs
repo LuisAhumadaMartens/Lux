@@ -88,6 +88,7 @@ test("the element exposes the ad timeline of the player", () => {
   for (const member of ["contentTime", "adBreaks", "currentAdBreak", "currentAdBreakTime"]) {
     assert.match(source, new RegExp(`  get ${member}\\(\\) \\{`), member);
   }
+  assert.match(source, /  seekToContentTime\(seconds\) \{/);
   assert.match(source, /  setStitchedAdBreaks\(breaks\) \{/);
   assert.match(source, /  setServerGuidedAdBreaks\(breaks\) \{/);
   assert.match(source, /  setClientSideAdBreaks\(breaks\) \{/);

@@ -249,6 +249,7 @@ export interface LuxModule {
   readonly _lux_player_get_live_latency: (handle: bigint, seconds: number, available: number) => number;
   readonly _lux_player_get_target_latency: (handle: bigint, seconds: number, available: number) => number;
   readonly _lux_player_get_content_time: (handle: bigint, seconds: number) => number;
+  readonly _lux_player_seek_to_content_time: (handle: bigint, seconds: number, seeked: number) => number;
   readonly _lux_player_set_stitched_ad_breaks: (handle: bigint, breaks: number, count: number, ids: number, idsSize: number, accepted: number) => number;
   readonly _lux_player_set_server_guided_ad_breaks: (handle: bigint, breaks: number, count: number, ids: number, idsSize: number, accepted: number) => number;
   readonly _lux_player_set_client_side_ad_breaks: (handle: bigint, breaks: number, count: number, ids: number, idsSize: number, accepted: number) => number;
@@ -437,6 +438,7 @@ export class LuxPlayer extends EventTarget {
   get liveLatency(): number;
   get targetLatency(): number;
   get contentTime(): number;
+  seekToContentTime(seconds: number): boolean;
   get adBreaks(): readonly LuxAdBreak[];
   get currentAdBreak(): LuxAdBreak | null;
   get currentAdBreakTime(): number;

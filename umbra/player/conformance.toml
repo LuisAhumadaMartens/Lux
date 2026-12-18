@@ -1011,6 +1011,27 @@ tests = [
 note = "Content time beside currentTime (ADR-0048). With server-guided breaks it equals currentTime. For stitched breaks it is the stream time minus the ad time before it; for a live stitched stream it is the stream time, as in IMA. Without breaks it equals currentTime. The C ABI, JavaScript and Swift bindings expose it."
 
 [[row]]
+name = "seekToContentTime"
+kind = "extension"
+cpp = ["SeekToContentTime"]
+status = "implemented"
+since = "M10"
+stability = "experimental"
+tests = [
+  "AdSeekPlayerTest.AContentTimeSeekLandsAfterTheBreaksBeforeIt",
+  "AdSeekPlayerTest.AContentTimeSeekPlaysTheCrossedBreakFirst",
+  "AdSeekPlayerTest.AContentTimeAtABreakLandsAfterTheBreak",
+  "AdSeekPlayerTest.AContentTimeSeekWithoutBreaksIsAPlainSeek",
+  "AdSeekPlayerTest.AContentTimeSeekRejectsATimeThatIsNotFinite",
+  "AdSeekPlayerTest.TheProviderMappingPlacesAContentTimeSeek",
+  "AdSeekPlayerTest.AServerGuidedContentTimeSeekReportsTheContentTime",
+  "AdSeekPlayerTest.ASkipRestrictedBreakStopsAForwardContentTimeSeek",
+  "CApiTextCueTest.ContentTimeSeeksMapThroughTheStitchedBreaks",
+  "CApiTextCueTest.ContentTimeSeeksRejectInvalidArgumentsAndThreads",
+]
+note = "Seeks to a content time, such as a stored resume position (#248, ADR-0048). The player maps it to stream time through the provider mapping or the break table, landing after a break that sits at that content time, and then seeks as an assignment to currentTime does, so ads.seek.play_skipped_breaks and break restrictions apply. The C ABI, the JavaScript bindings, the element and the Swift wrapper expose it."
+
+[[row]]
 name = "setStitchedAdBreaks"
 kind = "extension"
 cpp = ["SetStitchedAdBreaks"]

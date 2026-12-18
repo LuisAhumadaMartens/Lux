@@ -55,6 +55,7 @@
     "lux_player_poll_timed_metadata": "lux_status (lux_handle, lux_timed_metadata *, uint8_t *, size_t *, uint8_t *)",
     "lux_player_read_caption_frame": "lux_status (lux_handle, char *, size_t *)",
     "lux_player_report_client_side_ad_break": "lux_status (lux_handle, const char *, size_t, double, uint8_t *)",
+    "lux_player_seek_to_content_time": "lux_status (lux_handle, double, uint8_t *)",
     "lux_player_seek_to_live": "lux_status (lux_handle, uint8_t *)",
     "lux_player_select_audio_track": "lux_status (lux_handle, const char *, size_t, uint8_t *)",
     "lux_player_select_video_track": "lux_status (lux_handle, const char *, size_t, uint8_t *)",

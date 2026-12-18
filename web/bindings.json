@@ -26,6 +26,7 @@
     ["get liveLatency", "(): number"],
     ["get targetLatency", "(): number"],
     ["get contentTime", "(): number"],
+    ["seekToContentTime", "(seconds: number): boolean"],
     ["get adBreaks", "(): readonly LuxAdBreak[]"],
     ["get currentAdBreak", "(): LuxAdBreak | null"],
     ["get currentAdBreakTime", "(): number"],
