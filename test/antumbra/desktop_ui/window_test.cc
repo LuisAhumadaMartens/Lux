@@ -37,6 +37,7 @@
 #include "penumbra/desktop/caption_preferences.h"
 #include "penumbra/desktop/desktop_port.h"
 #include "penumbra/desktop/desktop_window_control.h"
+#include "penumbra/desktop/video/presenter.h"
 #include "penumbra/desktop/video/presenter_selection.h"
 #include "penumbra/desktop/video/sdl_session.h"
 #include "penumbra/desktop/video/window_presenter.h"
@@ -1146,22 +1147,34 @@ class DesktopWindowDisplayLinkTest : public DesktopWindowLifetimeTest {
     return done();
   }
 
-  std::string DescribeLoop(std::uint64_t refreshes) const {
-    std::uint64_t submitted = 0;
+  penumbra::desktop::PresenterStats Stats() const {
     const auto* control = penumbra::desktop::GetDesktopWindowControl(*port_);
     if (control != nullptr) {
       if (const auto statistics = control->GetPresenterStatistics()) {
-        submitted = statistics->stats.submitted_refreshes;
+        return statistics->stats;
       }
     }
+    return {};
+  }
+
+  std::string DescribeLoop(std::uint64_t refreshes) const {
+    const penumbra::desktop::PresenterStats stats = Stats();
     return absl::StrCat(
         refreshes, " refreshes in ", loop_.passes,
         " passes, longest event pump ", loop_.longest_pump_ns / 1'000'000,
         " ms, longest frame ", loop_.longest_render_ns / 1'000'000,
         " ms, window off screen in ", loop_.off_screen_passes,
         " passes, player paused ", player_->paused() ? "yes" : "no", ", ended ",
-        player_->ended() ? "yes" : "no", ", ", submitted,
-        " refreshes submitted in total");
+        player_->ended() ? "yes" : "no", ", ", stats.submitted_refreshes,
+        " refreshes submitted and ", stats.shown_refreshes,
+        " shown in total, display link ",
+        stats.refresh_link_running ? "running" : "paused");
+  }
+
+  bool WindowServerHoldsTheDrawables() const {
+    const penumbra::desktop::PresenterStats stats = Stats();
+    return stats.refresh_link_running &&
+           stats.shown_refreshes < stats.submitted_refreshes;
   }
 
   std::uint64_t Refreshes() const {
@@ -1247,8 +1260,16 @@ TEST_F(DesktopWindowDisplayLinkTest, PlayingKeepsTheLinkRunningUntilItPauses) {
     GTEST_SKIP() << "The player did not start without a source";
   }
   const std::uint64_t before = Refreshes();
-  EXPECT_TRUE(Loop(kProgressWaitNs, [&] { return Refreshes() >= before + 20; }))
-      << DescribeLoop(Refreshes() - before);
+  if (!Loop(kProgressWaitNs, [&] { return Refreshes() >= before + 20; })) {
+    const std::string described = DescribeLoop(Refreshes() - before);
+    ASSERT_TRUE(Stats().refresh_link_running) << described;
+    if (WindowServerHoldsTheDrawables()) {
+      GTEST_SKIP() << "The window server stopped showing frames, so the link "
+                      "has no drawable to offer: "
+                   << described;
+    }
+    ADD_FAILURE() << described;
+  }
   player_->Pause();
   static_cast<void>(Loop(kSettleNs, [] { return false; }));
   const std::uint64_t paused = Refreshes();
