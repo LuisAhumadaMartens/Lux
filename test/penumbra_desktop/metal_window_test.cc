@@ -408,7 +408,9 @@ TEST_F(MetalWindowTest, ASingleRequestMadeInsideARefreshArmsTheNextOne) {
 }
 
 TEST_F(MetalWindowTest, ContinuousDemandKeepsRefreshesComingUntilItDrops) {
+  EXPECT_FALSE(windowed_->Presenter().Stats().refresh_link_running);
   windowed_->Presenter().RequestRefresh(RefreshDemand::kContinuous);
+  EXPECT_TRUE(windowed_->Presenter().Stats().refresh_link_running);
   if (!PumpUntil([this] { return observer_->deadlines.size() >= 8; },
                  kLinkTimeoutNs)) {
     GTEST_SKIP() << "The display link does not fire here";
@@ -422,6 +424,7 @@ TEST_F(MetalWindowTest, ContinuousDemandKeepsRefreshesComingUntilItDrops) {
       kLinkTimeoutNs));
   PumpFor(kQuietWindowNs);
   EXPECT_EQ(observer_->deadlines.size(), continuous_refreshes + 1);
+  EXPECT_FALSE(windowed_->Presenter().Stats().refresh_link_running);
   for (const RefreshDeadline& deadline : observer_->deadlines) {
     EXPECT_LE(deadline.deadline_ticks_ns, deadline.target_present_ticks_ns);
   }
@@ -492,8 +495,11 @@ TEST_F(MetalWindowTest, PresentedTimesAdvanceInMultiplesOfTheRefreshInterval) {
   EXPECT_EQ(counters.unmatched, 0U);
   EXPECT_EQ(counters.delivered, observer_->feedback.size());
   EXPECT_LE(missing, counters.discarded);
-  const uint64_t submitted = windowed_->Presenter().Stats().submitted_refreshes;
+  const PresenterStats stats = windowed_->Presenter().Stats();
+  const uint64_t submitted = stats.submitted_refreshes;
   EXPECT_LE(counters.delivered + counters.discarded, submitted);
+  EXPECT_GE(stats.shown_refreshes, counters.delivered);
+  EXPECT_LE(stats.shown_refreshes, submitted);
   EXPECT_LE(submitted - counters.delivered - counters.discarded,
             PresentFeedbackQueue::kDefaultCapacity);
 }

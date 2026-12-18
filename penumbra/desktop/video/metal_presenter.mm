@@ -679,7 +679,7 @@ class MetalPresenter::Impl {
   void SetWindowLifetime(std::shared_ptr<void> lifetime) { window_lifetime_ = std::move(lifetime); }
   bool HandleEvent(const SDL_Event& event);
   [[nodiscard]] RefreshRate CurrentRefreshRate() const { return refresh_rate_; }
-  [[nodiscard]] PresenterStats Stats() const { return stats_; }
+  [[nodiscard]] PresenterStats Stats() const;
   [[nodiscard]] PresenterCapabilities Capabilities() const;
 
   absl::Status ResizeOffscreen(PixelSize logical_size, float pixel_density);
@@ -781,6 +781,8 @@ class MetalPresenter::Impl {
   Rational content_frame_rate_;
   DisplayRateMatchPlan rate_match_;
   PresenterStats stats_;
+  std::shared_ptr<std::atomic<uint64_t>> shown_refreshes_ =
+      std::make_shared<std::atomic<uint64_t>>(0);
   std::shared_ptr<PresenterObserver> observer_;
   std::shared_ptr<OverlaySource> overlay_source_;
   uint64_t refresh_sequence_ = 0;
@@ -1188,6 +1190,13 @@ void MetalPresenter::Impl::RequestRefresh(RefreshDemand demand) {
   if (sequencer_ != nullptr) {
     sequencer_->Request(demand);
   }
+}
+
+PresenterStats MetalPresenter::Impl::Stats() const {
+  PresenterStats stats = stats_;
+  stats.shown_refreshes = shown_refreshes_->load();
+  stats.refresh_link_running = sequencer_ != nullptr && sequencer_->State() != RefreshState::kIdle;
+  return stats;
 }
 
 void MetalPresenter::Impl::DeliverFeedback() {
@@ -1628,10 +1637,12 @@ void MetalPresenter::Impl::WatchPresented(id<CAMetalDrawable> drawable) {
     ticket->sequence = refresh_sequence_ + 1;
   }
   static_cast<void>(feedback_->Submitted(ticket->sequence));
+  std::shared_ptr<std::atomic<uint64_t>> shown_count = shown_refreshes_;
   [drawable addPresentedHandler:^(id<MTLDrawable> shown) {
     const CFTimeInterval presented = shown.presentedTime;
     const std::scoped_lock lock(ticket->mutex);
     if (presented > 0.0) {
+      shown_count->fetch_add(1);
       ticket->queue->Presented(ticket->sequence,
                                ticket->bridge.ToTicks(SecondsToNanoseconds(presented)));
     } else {
