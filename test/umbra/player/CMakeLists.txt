@@ -32,6 +32,7 @@ lux_disable_exceptions(umbra_caption_conformance_fixture)
 add_executable(umbra_player_unittests
   ad_seek_player_test.cc
   server_guided_player_test.cc
+  client_side_player_test.cc
   adaptation_limits_player_test.cc
   can_play_type_test.cc
   delivery_statistics_player_test.cc
