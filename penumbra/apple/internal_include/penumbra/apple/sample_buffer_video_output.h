@@ -26,6 +26,7 @@ class SampleBufferVideoOutput final : public SampleBufferVideoRenderer {
 
   void SetReadyCallback(std::function<void()> callback);
   void ClearReadyCallback();
+  void NotifyWhenReady(std::function<void()> callback);
 
   void NotifyWhenReached(MediaTime time, std::function<void()> callback);
 
@@ -33,6 +34,7 @@ class SampleBufferVideoOutput final : public SampleBufferVideoRenderer {
 
   absl::Status Play(MediaTime at, double rate);
   void Pause();
+  void Hold(MediaTime at);
   [[nodiscard]] MediaTime CurrentTime() const;
 
  private:

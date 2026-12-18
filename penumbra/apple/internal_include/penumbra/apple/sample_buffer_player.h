@@ -1,0 +1,37 @@
+#ifndef PENUMBRA_APPLE_SAMPLE_BUFFER_PLAYER_H_
+#define PENUMBRA_APPLE_SAMPLE_BUFFER_PLAYER_H_
+
+#include <cstddef>
+#include <memory>
+
+#include "absl/status/statusor.h"
+#include "penumbra/apple/sample_buffer_session.h"
+#include "penumbra/apple/sample_buffer_video_feed.h"
+#include "penumbra/interface/media_time.h"
+#include "penumbra/interface/player.h"
+#include "penumbra/interface/port_types.h"
+#include "penumbra/interface/task_runner.h"
+
+namespace penumbra::apple {
+
+struct SampleBufferPlayerOptions {
+  TimeDelta enqueue_ahead = TimeDelta::FromMilliseconds(500);
+  TimeDelta audio_preroll = TimeDelta::FromMilliseconds(200);
+  size_t video_samples_per_grant = 30;
+  size_t audio_samples_per_grant = 48;
+  SampleBufferVideoFeedConfig feed;
+};
+
+struct SampleBufferPlayerDependencies {
+  std::unique_ptr<SampleBufferSession> session;
+  std::shared_ptr<ControlTaskRunner> control;
+  SampleBufferPlayerOptions options;
+};
+
+[[nodiscard]] absl::StatusOr<std::unique_ptr<Player>> CreateSampleBufferPlayer(
+    const PlayerConfig& config, std::shared_ptr<PlayerCallbacks> callbacks,
+    SampleBufferPlayerDependencies dependencies);
+
+}
+
+#endif
