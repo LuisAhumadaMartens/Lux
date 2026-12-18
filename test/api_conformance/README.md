@@ -124,7 +124,7 @@ already keeps them (`ObservedEvent::state`), and adding them to the trace format
 A timeline is a text file of `key: value` lines, like a trace:
 
 ```
-scenario: stitched-pre-and-mid
+scenario: stitched-pre-mid-and-post
 provenance: ADR-0048 stitched model; content time is presentation time minus the ad time before it
 model: stitched
 break: pre start=0 duration=10
@@ -136,9 +136,11 @@ expect_seek: to=40 current=30 content=20
 
 - `scenario` equals the file name without `.timeline`, and `provenance` starts with `ADR-0048`, followed by the rule
   the expectations come from.
-- `model` is `stitched`, `server-guided` or `client-side`, and comes before the breaks.
-- Each `break` names its id and the fields of its model: `start` and `duration` for stitched breaks, `content_start`,
-  `duration` and an optional `resume_offset` for server-guided breaks, and `content_start` for client-side breaks.
+- `model` is `stitched`, `stitched-live`, `server-guided` or `client-side`, and comes before the breaks. A
+  `stitched-live` timeline plays on a live source, so content time is presentation time.
+- Each `break` names its id and the fields of its model: `start` and `duration` for stitched breaks, live or not,
+  `content_start`, `duration` and an optional `resume_offset` for server-guided breaks, and `content_start` for
+  client-side breaks.
 - Each `expect_break` is one entry of the break table the player reports, in order, with every time in seconds.
 - Each `expect_seek` sets `currentTime` to `to` and expects `currentTime` and `contentTime` straight after. A seek past
   breaks that have not played lands on the start of the last of them, because `ads.seek.play_skipped_breaks` defaults
@@ -146,7 +148,8 @@ expect_seek: to=40 current=30 content=20
 
 The C++ suite (`AdTimelineConformance`) and the C ABI suite (`CApiAdTimelineTest`) replay every line on the fake port.
 The web suite (`web/ad_timeline.wasm.test.mjs`) and the Swift wrapper's `testSharedAdTimelinesReportTheirBreakTables`
-run with no source, so they check the break table and leave the seeks out. The Swift cases are generated into
+run with no source, so they check the break table and leave the seeks out. With no source there is no live stream
+either, so they also leave out `stitched-live` timelines. The Swift cases are generated into
 `AdTimelineCases.swift`, because the Apple test run has no checkout to read the files from: after changing a timeline,
 run `python3 tools/apple/ad_timeline_cases.py`, and the `swift_ad_timeline_cases` test fails until you do.
 

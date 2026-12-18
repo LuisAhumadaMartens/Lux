@@ -57,3 +57,22 @@ test("a malformed fixture is refused", () => {
     assert.throws(() => parseAdTimelineFixture(text), Error, text);
   }
 });
+
+test("a live stitched fixture takes the stitched break fields", () => {
+  const fixture = parseAdTimelineFixture([
+    "scenario: live",
+    "provenance: written for this test",
+    "model: stitched-live",
+    "break: one start=20 duration=10",
+    "expect_break: one start=20 end=30 content_start=20 content_resume=30"
+  ].join("\n"));
+  assert.equal(fixture.model, "stitched-live");
+  assert.deepEqual(fixture.breaks, [{ id: "one", start: 20, duration: 10 }]);
+  assert.throws(() => parseAdTimelineFixture([
+    "scenario: live",
+    "provenance: written for this test",
+    "model: stitched-live",
+    "break: one content_start=20 duration=10",
+    "expect_break: one start=20 end=30 content_start=20 content_resume=30"
+  ].join("\n")), Error);
+});

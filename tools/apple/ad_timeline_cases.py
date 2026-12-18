@@ -9,6 +9,7 @@ FIXTURES = ROOT / "test/api_conformance/ad_timelines"
 OUTPUT = ROOT / "tools/apple/swiftpm-consumer/Tests/LuxConsumerTests/AdTimelineCases.swift"
 BREAK_FIELDS = {
     "stitched": (("start", "duration"), ()),
+    "stitched-live": (("start", "duration"), ()),
     "server-guided": (("content_start", "duration"), ("resume_offset",)),
     "client-side": (("content_start",), ()),
 }
@@ -147,7 +148,8 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--check", action="store_true")
     arguments = parser.parse_args()
-    fixtures = [parse(path) for path in sorted(FIXTURES.glob("*.timeline"))]
+    parsed = [parse(path) for path in sorted(FIXTURES.glob("*.timeline"))]
+    fixtures = [fixture for fixture in parsed if fixture["model"] != "stitched-live"]
     if not fixtures:
         raise SystemExit("no ad timelines found")
     result = render(fixtures)

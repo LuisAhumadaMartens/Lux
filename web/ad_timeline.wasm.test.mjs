@@ -6,7 +6,8 @@ import { loadAdTimelineFixtures } from "../test/api_conformance/ad_timeline_fixt
 
 const { default: createModule } = await import(pathToFileURL(process.argv[2]));
 const module = await createModule();
-const fixtures = loadAdTimelineFixtures(process.argv[3]);
+const fixtures = loadAdTimelineFixtures(process.argv[3])
+  .filter((fixture) => fixture.model !== "stitched-live");
 assert.ok(fixtures.length > 0);
 
 function setBreaks(player, fixture) {
