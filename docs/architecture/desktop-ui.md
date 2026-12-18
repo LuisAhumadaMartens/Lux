@@ -232,8 +232,10 @@ right phase for a player that was already loading or playing when the window was
   second; Linux has no reader yet, so `platform` means full motion there. `DesktopUi::SetMotion` resolves the tokens
   again only when the context changes.
 - `BuildAccessibilityTree` turns the ViewModel and the layout into a platform-neutral accessibility tree, and
-  `DiffAccessibilityTrees` turns two trees into the update a platform bridge posts (#375). No platform bridge consumes
-  them yet, so desktop still has no screen-reader support and the desktop compatibility matrix must keep saying so.
+  `DiffAccessibilityTrees` turns two trees into the update a platform bridge posts (#375). On macOS `DesktopWindow`
+  gives the UI an NSAccessibility bridge; see [the macOS bridge](#macos-accessibility-bridge). Linux and Windows have
+  no bridge yet, and the macOS bridge has not had a manual VoiceOver pass, so the desktop compatibility matrix must
+  keep saying that desktop has no screen-reader support.
 
 ### Accessibility tree
 
@@ -279,6 +281,34 @@ events for the same change. `DiffAccessibilityTrees` takes no previous tree for 
 - Announcements are posted once, in sequence order: only those newer than the newest in the previous tree are in the
   update, and `announced_through` is the sequence to pass to the next `BuildAccessibilityTree`.
 
+### macOS accessibility bridge
+
+`AccessibilityPublisher` builds the tree after every frame that `DesktopUi::Frame` composes, compares it with the
+last one and hands the update to an `AccessibilityBridge` only when something changed. It keeps the announced
+sequence, so each announcement reaches the bridge once however long the machine keeps it queued. A request from the
+bridge is resolved against the tree the bridge last saw, so a press on a control that has since gone gives no intent,
+and `DesktopUi` dispatches the intent to the driver like any other input.
+
+`CreatePlatformAccessibilityBridge` returns the macOS bridge for the SDL window's content view, and no bridge on
+other platforms. The bridge keeps one `NSAccessibilityElement` per node for as long as the node keeps its identifier
+and role, and appends the root to the view's own accessibility children.
+
+- Roles map to AppKit roles: button, checkbox with the toggle subrole for a toggle button, slider, menu button, menu,
+  menu item, radio button for a choice row, checkbox for a toggle row and static text for the ad status. The root and
+  the error panel are groups.
+- The label is the node's name, the help is its description, and a slider's value text is its value description. The
+  value is the slider's current value, a toggle's pressed state or a row's checked state.
+- Frames are the node's bounds in the view's points, turned the right way up when the view is not flipped and
+  converted to screen coordinates through the window.
+- Press, increment, decrement, setting a value and taking focus are allowed only when the node supports the action,
+  and each one becomes an `AccessibilityRequest` rather than a change to the element. Focus and values change when the
+  next tree arrives.
+- The bridge posts a layout change when nodes come or go, a title change for a new name, a value change for a new
+  value or state, a focus change for the newly focused node and an announcement request for each announcement, at
+  high priority when assertive and medium otherwise.
+- Destroying the bridge detaches every element, so a screen reader holding one gets no response, and restores the
+  view's children.
+
 ## Strings and pseudo-locales
 
 `StringCatalogue` uses the generated table from the shared [UI string catalogue](../reference/ui-strings.md) (#335).
@@ -292,7 +322,7 @@ to right. Non-desktop outputs are catalogue data only; their runtime formatting 
 
 | Target | Covers |
 |--------|--------|
-| `desktop_ui_unit_test` | The accessibility tree (roles, names, values, stable identifiers, hidden chrome, the menu, the error panel, announcements and the action mapping), the updates between two trees (added, removed and changed nodes, focus and announcements posted once), shaping (kerning, tabular digits, right-to-left order), the glyph atlas, icons, strings, easing and fades, layout invariants (minimum targets, no overlap, the clock and volume dropping, no mirroring, token density), the settings menu (track and quality lists, panel placement, scrolling, mirroring, pointer picks, dismissal, hover and wheel), the draw list's determinism and the extrapolated playhead at 144 Hz. No GPU |
+| `desktop_ui_unit_test` | The accessibility tree (roles, names, values, stable identifiers, hidden chrome, the menu, the error panel, announcements and the action mapping), the updates between two trees (added, removed and changed nodes, focus and announcements posted once), the publisher (one update per change, each announcement once, requests resolved against the published tree), on macOS the NSAccessibility elements (roles, values, frames, actions as requests, removal and teardown), shaping (kerning, tabular digits, right-to-left order), the glyph atlas, icons, strings, easing and fades, layout invariants (minimum targets, no overlap, the clock and volume dropping, no mirroring, token density), the settings menu (track and quality lists, panel placement, scrolling, mirroring, pointer picks, dismissal, hover and wheel), the draw list's determinism and the extrapolated playhead at 144 Hz. No GPU |
 | `desktop_ui_golden_test` (label `golden`) | Golden screenshots through the real SDL_GPU path (Metal on macOS, lavapipe on Linux CI) for playing with controls, paused, buffering, error, controls hidden, the focus ring, high contrast, both pseudo-locales and the settings menu at its top level, scrolled in a submenu and mirrored; a token override; reduced motion; HiDPI; resource leak counters; and injected SDL keyboard and mouse events that drive play, pause, seek and volume |
 | `desktop_ui_literal_lint`, `desktop_ui_literal_lint.unit` | The literal-value lint and its tests |
 

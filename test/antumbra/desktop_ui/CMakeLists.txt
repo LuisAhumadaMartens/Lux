@@ -1,8 +1,8 @@
 find_package(ZLIB REQUIRED)
 find_package(Freetype REQUIRED)
 
-add_executable(desktop_ui_unit_test accessibility_tree_test.cc
-  accessibility_update_test.cc font_memory_test.cc
+add_executable(desktop_ui_unit_test accessibility_publisher_test.cc
+  accessibility_tree_test.cc accessibility_update_test.cc font_memory_test.cc
   unit_test.cc)
 target_include_directories(desktop_ui_unit_test PRIVATE
   "${CMAKE_CURRENT_SOURCE_DIR}"
@@ -12,6 +12,12 @@ target_link_libraries(desktop_ui_unit_test PRIVATE
   lux::desktop_ui umbra::caption_preferences umbra::settings
   umbra::observability umbra::text umbra::ui_test_support
   Freetype::Freetype GTest::gtest_main)
+if(APPLE)
+  target_sources(desktop_ui_unit_test PRIVATE accessibility_bridge_mac_test.mm)
+  set_source_files_properties(accessibility_bridge_mac_test.mm
+    PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+  target_link_libraries(desktop_ui_unit_test PRIVATE "-framework AppKit")
+endif()
 lux_target_options(desktop_ui_unit_test)
 gtest_discover_tests(desktop_ui_unit_test
   TEST_PREFIX "desktop_ui_unit_test."
