@@ -132,11 +132,27 @@ public struct LuxStitchedAdBreak: Sendable, Equatable {
     public let id: String
     public let start: Double
     public let duration: Double
+    public let skipControlOffset: Double?
+    public let skipControlDuration: Double?
+    public let restrictSkip: Bool
+    public let restrictJump: Bool
 
-    public init(id: String, start: Double, duration: Double) {
+    public init(
+        id: String,
+        start: Double,
+        duration: Double,
+        skipControlOffset: Double? = nil,
+        skipControlDuration: Double? = nil,
+        restrictSkip: Bool = false,
+        restrictJump: Bool = false
+    ) {
         self.id = id
         self.start = start
         self.duration = duration
+        self.skipControlOffset = skipControlOffset
+        self.skipControlDuration = skipControlDuration
+        self.restrictSkip = restrictSkip
+        self.restrictJump = restrictJump
     }
 }
 
@@ -146,13 +162,57 @@ public struct LuxAdBreak: Sendable, Equatable {
     public let end: Double
     public let contentStart: Double
     public let contentResume: Double
+    public let skipControlOffset: Double?
+    public let skipControlDuration: Double?
+    public let restrictSkip: Bool
+    public let restrictJump: Bool
 
-    public init(id: String, start: Double, end: Double, contentStart: Double, contentResume: Double) {
+    public init(
+        id: String,
+        start: Double,
+        end: Double,
+        contentStart: Double,
+        contentResume: Double,
+        skipControlOffset: Double? = nil,
+        skipControlDuration: Double? = nil,
+        restrictSkip: Bool = false,
+        restrictJump: Bool = false
+    ) {
         self.id = id
         self.start = start
         self.end = end
         self.contentStart = contentStart
         self.contentResume = contentResume
+        self.skipControlOffset = skipControlOffset
+        self.skipControlDuration = skipControlDuration
+        self.restrictSkip = restrictSkip
+        self.restrictJump = restrictJump
+    }
+}
+
+public enum LuxAdRestrictionKind: Sendable, Equatable {
+    case seek
+    case playbackRate
+    case unknown(UInt32)
+
+    init(rawValue: UInt32) {
+        switch rawValue {
+        case UInt32(LUX_AD_RESTRICTION_SEEK): self = .seek
+        case UInt32(LUX_AD_RESTRICTION_PLAYBACK_RATE): self = .playbackRate
+        default: self = .unknown(rawValue)
+        }
+    }
+}
+
+public struct LuxAdRestriction: Sendable, Equatable {
+    public let kind: LuxAdRestrictionKind
+    public let breakId: String
+    public let requested: Double
+
+    public init(kind: LuxAdRestrictionKind, breakId: String, requested: Double) {
+        self.kind = kind
+        self.breakId = breakId
+        self.requested = requested
     }
 }
 
@@ -199,6 +259,7 @@ public final class LuxPlayer {
     private let notification = NotificationReference()
     private var notificationID: UInt?
     private var eventContinuations: [UUID: AsyncStream<LuxEvent>.Continuation] = [:]
+    private var restrictionContinuations: [UUID: AsyncStream<LuxAdRestriction>.Continuation] = [:]
     private var drainObservers: [UUID: @MainActor () -> Void] = [:]
 
     package var rawHandle: lux_handle { handle }
@@ -229,6 +290,37 @@ public final class LuxPlayer {
         }
     }
 
+    public var adRestrictions: AsyncStream<LuxAdRestriction> {
+        let id = UUID()
+        return AsyncStream { continuation in
+            guard handle != 0 else {
+                continuation.finish()
+                return
+            }
+            if restrictionContinuations.isEmpty {
+                guard lux_player_set_ad_restrictions_enabled(handle, 1) == LUX_STATUS_OK else {
+                    continuation.finish()
+                    return
+                }
+            }
+            restrictionContinuations[id] = continuation
+            continuation.onTermination = { @Sendable [weak self] _ in
+                Task { @MainActor [weak self] in
+                    self?.removeRestrictionContinuation(id)
+                }
+            }
+        }
+    }
+
+    private func removeRestrictionContinuation(_ id: UUID) {
+        guard restrictionContinuations.removeValue(forKey: id) != nil,
+              restrictionContinuations.isEmpty,
+              handle != 0 else {
+            return
+        }
+        _ = lux_player_set_ad_restrictions_enabled(handle, 0)
+    }
+
     public init() throws {
         var config = lux_player_config()
         config.struct_size = UInt32(MemoryLayout<lux_player_config>.size)
@@ -248,6 +340,9 @@ public final class LuxPlayer {
 
     deinit {
         for continuation in eventContinuations.values {
+            continuation.finish()
+        }
+        for continuation in restrictionContinuations.values {
             continuation.finish()
         }
         if handle != 0 {
@@ -276,6 +371,10 @@ public final class LuxPlayer {
             continuation.finish()
         }
         eventContinuations.removeAll()
+        for continuation in restrictionContinuations.values {
+            continuation.finish()
+        }
+        restrictionContinuations.removeAll()
     }
 
     public var source: String {
@@ -489,6 +588,16 @@ public final class LuxPlayer {
             record.id_size = size
             record.start = adBreak.start
             record.duration = adBreak.duration
+            if let offset = adBreak.skipControlOffset {
+                record.skip_control_offset = offset
+                record.has_skip_control_offset = 1
+            }
+            if let duration = adBreak.skipControlDuration {
+                record.skip_control_duration = duration
+                record.has_skip_control_duration = 1
+            }
+            record.restrict_skip = adBreak.restrictSkip ? 1 : 0
+            record.restrict_jump = adBreak.restrictJump ? 1 : 0
             records.append(record)
             ids.append(contentsOf: bytes.map { CChar(bitPattern: $0) })
         }
@@ -515,7 +624,26 @@ public final class LuxPlayer {
             start: record.start,
             end: record.end,
             contentStart: record.content_start,
-            contentResume: record.content_resume)
+            contentResume: record.content_resume,
+            skipControlOffset: record.has_skip_control_offset == 0 ? nil : record.skip_control_offset,
+            skipControlDuration: record.has_skip_control_duration == 0 ? nil : record.skip_control_duration,
+            restrictSkip: record.restrict_skip != 0,
+            restrictJump: record.restrict_jump != 0)
+    }
+
+    public var canSkipAdBreak: Bool {
+        get throws {
+            var value: UInt8 = 0
+            try Self.check(lux_player_can_skip_ad_break(handle, &value))
+            return value != 0
+        }
+    }
+
+    @discardableResult
+    public func skipAdBreak() throws -> Bool {
+        var skipped: UInt8 = 0
+        try Self.check(lux_player_skip_ad_break(handle, &skipped))
+        return skipped != 0
     }
 
     private static func date(milliseconds: Int64, available: UInt8) -> Date? {
@@ -704,6 +832,7 @@ public final class LuxPlayer {
 
     public func drainEvents() {
         deliverPolledEvents()
+        deliverAdRestrictions()
         for observer in drainObservers.values {
             observer()
         }
@@ -722,6 +851,37 @@ public final class LuxPlayer {
                 for continuation in eventContinuations.values {
                     continuation.yield(mapped)
                 }
+            }
+        }
+    }
+
+    private func deliverAdRestrictions() {
+        guard !restrictionContinuations.isEmpty else {
+            return
+        }
+        while true {
+            var record = lux_ad_restriction()
+            record.struct_size = UInt32(MemoryLayout<lux_ad_restriction>.size)
+            var size = 0
+            var available: UInt8 = 0
+            let first = lux_player_poll_ad_restriction(handle, &record, nil, &size, &available)
+            guard first == LUX_STATUS_OK || first == LUX_STATUS_BUFFER_TOO_SMALL,
+                  available != 0 else {
+                return
+            }
+            var bytes = [CChar](repeating: 0, count: size)
+            if first == LUX_STATUS_BUFFER_TOO_SMALL {
+                guard lux_player_poll_ad_restriction(handle, &record, &bytes, &size, &available) == LUX_STATUS_OK,
+                      available != 0 else {
+                    return
+                }
+            }
+            let restriction = LuxAdRestriction(
+                kind: LuxAdRestrictionKind(rawValue: record.kind),
+                breakId: String(decoding: bytes.prefix(size).map { UInt8(bitPattern: $0) }, as: UTF8.self),
+                requested: record.requested)
+            for continuation in restrictionContinuations.values {
+                continuation.yield(restriction)
             }
         }
     }

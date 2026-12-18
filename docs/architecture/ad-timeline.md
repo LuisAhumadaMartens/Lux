@@ -274,7 +274,9 @@ The C ABI and the JavaScript bindings carry the restrictions and the skip
 control on each break record in both directions. A refusal reaches a C caller
 through `lux_player_poll_ad_restriction()` and a web page through
 `setAdRestrictionListener()`, and both can ask whether the skip control is open
-and skip the break.
+and skip the break. The Swift wrapper carries them on `LuxStitchedAdBreak` and
+`LuxAdBreak`, delivers refusals through the `adRestrictions` stream and offers
+`canSkipAdBreak` and `skipAdBreak()`.
 
 A provider mapping carries no restrictions or skip control, so its breaks are
 not restricted.
@@ -286,9 +288,8 @@ mappings, but it does not yet drive the rest of the ads module.
 The player delivers timed metadata to its own listeners but does not feed the
 `TimedMetadataRouter` of an `AdManager`, the `AdManager`
 does not report its breaks to the player yet, server-guided and client-side
-breaks and timed metadata have no Swift binding, the provider mapping has
-no binding at all, and the break restrictions, the skip control and the
-restriction listener have no Swift binding.
+breaks and timed metadata have no Swift binding, and the provider mapping has
+no binding at all.
 Asset lists, the second pipeline and the interstitial events are
 #256's. Stitched, server-guided and client-side breaks each have an
 element-level conformance case that also asserts the events.
