@@ -167,6 +167,45 @@ test("forwards ID3 metadata with its stream timestamp", () => {
   ]);
 });
 
+test("forwards the player's ID3 metadata and ignores emsg events", () => {
+  const { stream, manager } = createStream({ videoElement: { currentTime: 7.5 } });
+  const payload = new Uint8Array([0x49, 0x44, 0x33]);
+  const base = { schemeIdUri: "", value: "", id: 0, duration: Number.NaN, payload };
+  stream.processTimedMetadata({ ...base, kind: "id3", startTime: 12.5 });
+  stream.processTimedMetadata({ ...base, kind: "id3", startTime: Number.NaN });
+  stream.processTimedMetadata({ ...base, kind: "emsg", schemeIdUri: "urn:example:ads", startTime: 13 });
+  assert.deepEqual(manager.metadata, [
+    { type: "ID3", data: payload, timestamp: 12.5 },
+    { type: "ID3", data: payload, timestamp: 7.5 },
+  ]);
+});
+
+test("attaches to a player's timed metadata and detaches on destroy", () => {
+  const { stream, manager } = createStream();
+  const calls = [];
+  const player = { disposed: false, setTimedMetadataListener(listener) { calls.push(listener); } };
+  const other = { disposed: false, setTimedMetadataListener(listener) { calls.push(listener); } };
+  stream.attachTimedMetadata(player);
+  assert.equal(typeof calls[0], "function");
+  const payload = new Uint8Array([1]);
+  calls[0]({ kind: "id3", schemeIdUri: "", value: "", id: 0, startTime: 3, duration: Number.NaN, payload });
+  assert.deepEqual(manager.metadata, [{ type: "ID3", data: payload, timestamp: 3 }]);
+  stream.attachTimedMetadata(other);
+  assert.equal(calls[1], null);
+  assert.equal(typeof calls[2], "function");
+  other.disposed = true;
+  stream.destroy();
+  assert.equal(calls.length, 3);
+  assert.throws(() => stream.attachTimedMetadata(player), LuxImaDaiError);
+  const { stream: second } = createStream();
+  assert.throws(() => second.attachTimedMetadata({}), TypeError);
+  second.attachTimedMetadata(player);
+  second.detachTimedMetadata();
+  second.detachTimedMetadata();
+  assert.equal(calls.at(-1), null);
+  assert.equal(calls.length, 5);
+});
+
 test("keeps sorted cue points and content-time markers from CUEPOINTS_CHANGED", () => {
   const { stream, manager } = createStream();
   let changes = 0;

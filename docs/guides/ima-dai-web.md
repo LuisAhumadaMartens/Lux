@@ -38,6 +38,10 @@ to the request when present. `locale` sets the language of IMA's ad UI through `
 
 - `processTimedMetadata({ scheme, data, pts })` passes ID3 payloads to `processMetadata("ID3", data, pts)` with the
   stream time of the sample. Other schemes are ignored.
+- `processTimedMetadata` also takes the `LuxTimedMetadata` items that `LuxPlayer.setTimedMetadataListener` delivers.
+  ID3 tags go to IMA with their stream time, or the video element's current time when the media gives none, and
+  `emsg` events are ignored. `attachTimedMetadata(player)` sets that listener on a Lux player, and
+  `detachTimedMetadata()` or `destroy()` removes it.
 - `contentTimeForStreamTime`, `streamTimeForContentTime` and `previousCuePointForStreamTime` return IMA's answers,
   which win over Umbra's own mapping for IMA streams ([ADR-0048](../adr/0048-map-ad-timelines-explicitly-and-split-current-time-by-ad-model.md)).
 - `CUEPOINTS_CHANGED` updates `cuePoints` and dispatches `cuepointschange`. `cueMarkers` gives each break's start in
@@ -60,4 +64,4 @@ break resumes at the end of that break. After the last break ends, the stream se
 ## Not covered yet
 
 Playwright runs against IMA's sample streams, device runs on iPhone, iPad, Android and the TV browser,
-fullscreen on iPhone (D-24), and the Umbra side of timed metadata and snapback wait for #173 and #248.
+fullscreen on iPhone (D-24), and the Umbra side of snapback wait for #173 and #248.
