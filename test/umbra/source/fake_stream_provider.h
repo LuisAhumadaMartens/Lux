@@ -26,6 +26,7 @@ struct FakeStreamState {
   bool cancelled = false;
   int pauses = 0;
   int resumes = 0;
+  std::optional<penumbra::TransportStatistics> transport_statistics;
 };
 
 class FakeStreamProvider final : public penumbra::ByteStreamProvider {
