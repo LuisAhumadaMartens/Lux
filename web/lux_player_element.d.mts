@@ -1,4 +1,4 @@
-import type { LuxAdBreak, LuxClientSideAdBreak, LuxInterstitialAdBreak, LuxPlayer, LuxPlayerEventMap, LuxStitchedAdBreak, LuxTimeRange, LuxTimedMetadata } from "./lux.d.ts";
+import type { LuxAdBreak, LuxAdRestriction, LuxClientSideAdBreak, LuxInterstitialAdBreak, LuxPlayer, LuxPlayerEventMap, LuxStitchedAdBreak, LuxTimeRange, LuxTimedMetadata } from "./lux.d.ts";
 import type { CaptionLayer } from "./caption_layer.d.mts";
 import type { LuxCaptionSource } from "./lux_captions.d.mts";
 import type { LuxUi, LuxUiControlChanges, LuxUiCreateOptions, LuxUiCustomControl, LuxUiEffectDetail } from "./lux_ui.d.mts";
@@ -31,6 +31,9 @@ export interface LuxPlayerLike extends EventTarget {
   reportClientSideAdBreak?(id: string, time: number): boolean;
   endClientSideAdBreak?(): void;
   setTimedMetadataListener?(listener: ((metadata: LuxTimedMetadata) => void) | null): void;
+  canSkipAdBreak?(): boolean;
+  skipAdBreak?(): boolean;
+  setAdRestrictionListener?(listener: ((restriction: LuxAdRestriction) => void) | null): void;
   readonly error: { readonly code: number } | null;
   play(): Promise<void>;
   pause(): void;
@@ -120,6 +123,9 @@ export declare class LuxPlayerElement extends HTMLElement {
   reportClientSideAdBreak(id: string, time: number): boolean;
   endClientSideAdBreak(): void;
   setTimedMetadataListener(listener: ((metadata: LuxTimedMetadata) => void) | null): void;
+  canSkipAdBreak(): boolean;
+  skipAdBreak(): boolean;
+  setAdRestrictionListener(listener: ((restriction: LuxAdRestriction) => void) | null): void;
   attachPlayer(player: LuxPlayerLike | null): void;
   detachPlayer(): void;
   showControls(): void;

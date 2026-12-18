@@ -148,14 +148,67 @@ function createModule() {
       return 0;
     },
     writeAdBreak(adBreak, record, id, sizePointer) {
-      if (this.HEAPU32[record >>> 2] !== 40) return 1;
-      const view = new DataView(this.HEAPU8.buffer, record, 40);
+      if (this.HEAPU32[record >>> 2] !== 64) return 1;
+      const view = new DataView(this.HEAPU8.buffer, record, 64);
       view.setUint32(4, this.byteLength(adBreak.id), true);
       view.setFloat64(8, adBreak.start, true);
       view.setFloat64(16, adBreak.end, true);
       view.setFloat64(24, adBreak.contentStart, true);
       view.setFloat64(32, adBreak.contentResume, true);
+      view.setFloat64(40, adBreak.skipControlOffset ?? 0, true);
+      view.setFloat64(48, adBreak.skipControlDuration ?? 0, true);
+      view.setUint8(56, adBreak.skipControlOffset === undefined ? 0 : 1);
+      view.setUint8(57, adBreak.skipControlDuration === undefined ? 0 : 1);
+      view.setUint8(58, adBreak.restrictSkip ? 1 : 0);
+      view.setUint8(59, adBreak.restrictJump ? 1 : 0);
       return this.writeStrings([adBreak.id], id, sizePointer);
+    },
+    readAdBreakRules(view, offset) {
+      const rules = {};
+      if (view.getUint8(offset + 16) === 1) rules.skipControlOffset = view.getFloat64(offset, true);
+      if (view.getUint8(offset + 17) === 1) rules.skipControlDuration = view.getFloat64(offset + 8, true);
+      if (view.getUint8(offset + 18) === 1) rules.restrictSkip = true;
+      if (view.getUint8(offset + 19) === 1) rules.restrictJump = true;
+      return rules;
+    },
+    canSkip: false,
+    skips: 0,
+    adRestrictionsEnabled: [],
+    adRestrictions: [],
+    _lux_player_can_skip_ad_break(handle, output) {
+      if (!this.handles.has(handle)) return 2;
+      this.HEAPU8[output] = this.canSkip ? 1 : 0;
+      return 0;
+    },
+    _lux_player_skip_ad_break(handle, output) {
+      if (!this.handles.has(handle)) return 2;
+      this.HEAPU8[output] = this.canSkip ? 1 : 0;
+      if (this.canSkip) this.skips += 1;
+      return 0;
+    },
+    _lux_player_set_ad_restrictions_enabled(handle, enabled) {
+      if (!this.handles.has(handle)) return 2;
+      this.adRestrictionsEnabled.push(enabled);
+      return 0;
+    },
+    _lux_player_poll_ad_restriction(handle, record, id, idSize, available) {
+      if (!this.handles.has(handle)) return 2;
+      const view = new DataView(this.HEAPU8.buffer, record, 24);
+      if (view.getUint32(0, true) !== 24) return 1;
+      const item = this.adRestrictions[0];
+      if (item === undefined) {
+        this.HEAPU8[available] = 0;
+        this.HEAPU32[idSize >>> 2] = 0;
+        return 0;
+      }
+      this.HEAPU8[available] = 1;
+      const status = this.writeStrings([item.breakId], id, idSize);
+      if (status !== 0) return status;
+      view.setUint32(4, item.kind, true);
+      view.setUint32(8, this.byteLength(item.breakId), true);
+      view.setFloat64(16, item.requested, true);
+      this.adRestrictions.shift();
+      return 0;
     },
     _lux_player_ad_break_count(handle, count) {
       if (!this.handles.has(handle)) return 2;
@@ -184,10 +237,10 @@ function createModule() {
       const call = [];
       let offset = 0;
       for (let index = 0; index < count; index += 1) {
-        const view = new DataView(this.HEAPU8.buffer, breaks + index * 24, 24);
-        if (view.getUint32(0, true) !== 24) return 1;
+        const view = new DataView(this.HEAPU8.buffer, breaks + index * 48, 48);
+        if (view.getUint32(0, true) !== 48) return 1;
         const size = view.getUint32(4, true);
-        call.push({ id: this.UTF8ToString(ids + offset, size), start: view.getFloat64(8, true), duration: view.getFloat64(16, true) });
+        call.push({ id: this.UTF8ToString(ids + offset, size), start: view.getFloat64(8, true), duration: view.getFloat64(16, true), ...this.readAdBreakRules(view, 24) });
         offset += size;
       }
       if (offset !== idsSize) return 1;
@@ -210,10 +263,10 @@ function createModule() {
     },
     _lux_player_set_server_guided_ad_breaks(handle, breaks, count, ids, idsSize, accepted) {
       if (!this.handles.has(handle)) return 2;
-      const call = this.readAdBreakRecords(breaks, count, ids, idsSize, 40, (view) => {
+      const call = this.readAdBreakRecords(breaks, count, ids, idsSize, 64, (view) => {
         const entry = { contentStart: view.getFloat64(8, true), duration: view.getFloat64(16, true) };
         if (view.getUint8(32) === 1) entry.resumeOffset = view.getFloat64(24, true);
-        return entry;
+        return { ...entry, ...this.readAdBreakRules(view, 40) };
       });
       if (call === null) return 1;
       this.serverGuidedCalls.push(call);
@@ -1546,6 +1599,10 @@ test("track enumeration failures surface the status and release scratch memory",
   player.dispose();
 });
 
+function adBreakRecord(entry) {
+  return { skipControlOffset: undefined, skipControlDuration: undefined, restrictSkip: false, restrictJump: false, ...entry };
+}
+
 test("ad breaks, the current break and content time are read as frozen records", () => {
   const module = createModule();
   const player = LuxPlayer.create(module);
@@ -1554,8 +1611,8 @@ test("ad breaks, the current break and content time are read as frozen records",
   assert.ok(Number.isNaN(player.currentAdBreakTime));
   assert.equal(player.contentTime, 12);
   module.adBreaks = [
-    { id: "pre", start: 0, end: 15, contentStart: 0, contentResume: 0 },
-    { id: "mid-ñ", start: 75, end: 105, contentStart: 60, contentResume: 60 }
+    adBreakRecord({ id: "pre", start: 0, end: 15, contentStart: 0, contentResume: 0 }),
+    adBreakRecord({ id: "mid-ñ", start: 75, end: 105, contentStart: 60, contentResume: 60, skipControlOffset: 5, skipControlDuration: 10, restrictSkip: true, restrictJump: true })
   ];
   module.currentAdBreakIndex = 1;
   assert.deepEqual(player.getAdBreaks(), module.adBreaks);
@@ -1574,8 +1631,8 @@ test("the current ad break is read again when playback moves into a break with a
   const module = createModule();
   const player = LuxPlayer.create(module);
   module.adBreaks = [
-    { id: "a", start: 0, end: 10, contentStart: 0, contentResume: 0 },
-    { id: "long-id", start: 10, end: 20, contentStart: 0, contentResume: 0 }
+    adBreakRecord({ id: "a", start: 0, end: 10, contentStart: 0, contentResume: 0 }),
+    adBreakRecord({ id: "long-id", start: 10, end: 20, contentStart: 0, contentResume: 0 })
   ];
   module.currentAdBreakSequence = [0, 1, 1, 1];
   assert.deepEqual(player.currentAdBreak, module.adBreaks[1]);
@@ -1594,7 +1651,7 @@ test("stitched ad breaks are packed into records with one identifier buffer", ()
   const breaks = [
     { id: "pre", start: 0, duration: 15 },
     { id: "", start: 40, duration: 5 },
-    { id: "mid-ñ", start: 75, duration: 30 }
+    { id: "mid-ñ", start: 75, duration: 30, skipControlOffset: 5, skipControlDuration: 0.5, restrictSkip: true, restrictJump: true }
   ];
   assert.equal(player.setStitchedAdBreaks(breaks), true);
   assert.equal(player.setStitchedAdBreaks([]), true);
@@ -1605,6 +1662,8 @@ test("stitched ad breaks are packed into records with one identifier buffer", ()
   assert.throws(() => player.setStitchedAdBreaks([{ id: 1, start: 0, duration: 1 }]), TypeError);
   assert.throws(() => player.setStitchedAdBreaks([{ id: "a", start: "0", duration: 1 }]), TypeError);
   assert.throws(() => player.setStitchedAdBreaks(new Array(1)), TypeError);
+  assert.throws(() => player.setStitchedAdBreaks([{ id: "a", start: 0, duration: 1, skipControlOffset: "5" }]), TypeError);
+  assert.throws(() => player.setStitchedAdBreaks([{ id: "a", start: 0, duration: 1, restrictJump: 1 }]), TypeError);
   assert.equal(module.stitchedCalls.length, 3);
   assert.equal(module.allocations.size, 0);
   player.dispose();
@@ -1616,7 +1675,7 @@ test("server-guided ad breaks carry an optional resume offset", () => {
   const player = LuxPlayer.create(module);
   const breaks = [
     { id: "replace", contentStart: 30, duration: 15 },
-    { id: "insert-ñ", contentStart: 60, duration: 20, resumeOffset: 0 }
+    { id: "insert-ñ", contentStart: 60, duration: 20, resumeOffset: 0, skipControlOffset: 0, restrictSkip: true }
   ];
   assert.equal(player.setServerGuidedAdBreaks(breaks), true);
   assert.equal(player.setServerGuidedAdBreaks([]), true);
@@ -1627,6 +1686,8 @@ test("server-guided ad breaks carry an optional resume offset", () => {
   assert.throws(() => player.setServerGuidedAdBreaks(new Array(1)), TypeError);
   assert.throws(() => player.setServerGuidedAdBreaks([{ id: "a", start: 0, duration: 1 }]), TypeError);
   assert.throws(() => player.setServerGuidedAdBreaks([{ id: "a", contentStart: 0, duration: 1, resumeOffset: "0" }]), TypeError);
+  assert.throws(() => player.setServerGuidedAdBreaks([{ id: "a", contentStart: 0, duration: 1, skipControlDuration: null }]), TypeError);
+  assert.throws(() => player.setServerGuidedAdBreaks([{ id: "a", contentStart: 0, duration: 1, restrictSkip: "yes" }]), TypeError);
   assert.equal(module.serverGuidedCalls.length, 3);
   assert.equal(module.allocations.size, 0);
   player.dispose();
@@ -1659,6 +1720,53 @@ test("client-side ad breaks and the reported break reach the native player", () 
   assert.throws(() => player.setClientSideAdBreaks([]), (error) => error.status === 2);
   assert.throws(() => player.reportClientSideAdBreak("pre", 0), (error) => error.status === 2);
   assert.throws(() => player.endClientSideAdBreak(), (error) => error.status === 2);
+});
+
+test("the skip control and ad restrictions reach the caller", async () => {
+  const module = createModule();
+  const player = LuxPlayer.create(module);
+  assert.equal(player.canSkipAdBreak(), false);
+  assert.equal(player.skipAdBreak(), false);
+  module.canSkip = true;
+  assert.equal(player.canSkipAdBreak(), true);
+  assert.equal(player.skipAdBreak(), true);
+  assert.equal(module.skips, 1);
+  const received = [];
+  player.setAdRestrictionListener((restriction) => {
+    received.push(restriction);
+    if (received.length === 1) {
+      throw new Error("listener failure");
+    }
+  });
+  const failures = [];
+  const previousReportError = globalThis.reportError;
+  globalThis.reportError = (error) => failures.push(error.message);
+  module.adRestrictions.push(
+    { kind: 0, breakId: "mid-ñ", requested: 44 },
+    { kind: 1, breakId: "", requested: 2 }
+  );
+  module.pendingEvent = true;
+  module.notify(module.notifyToken);
+  await new Promise((resolve) => setImmediate(resolve));
+  globalThis.reportError = previousReportError;
+  assert.deepEqual(failures, ["listener failure"]);
+  assert.deepEqual(received, [
+    { kind: "seek", breakId: "mid-ñ", requested: 44 },
+    { kind: "playbackRate", breakId: "", requested: 2 }
+  ]);
+  player.setAdRestrictionListener(null);
+  module.adRestrictions.push({ kind: 0, breakId: "a", requested: 1 });
+  module.pendingEvent = true;
+  module.notify(module.notifyToken);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(received.length, 2);
+  assert.deepEqual(module.adRestrictionsEnabled, [1, 0]);
+  assert.throws(() => player.setAdRestrictionListener("listener"), TypeError);
+  assert.equal(module.allocations.size, 0);
+  player.dispose();
+  assert.throws(() => player.canSkipAdBreak(), (error) => error.status === 2);
+  assert.throws(() => player.skipAdBreak(), (error) => error.status === 2);
+  assert.throws(() => player.setAdRestrictionListener(null), (error) => error.status === 2);
 });
 
 test("timed metadata reaches the listener after the queued events", async () => {

@@ -1,5 +1,6 @@
 import type {
   LuxAdBreak,
+  LuxAdRestriction,
   LuxAudioTrack,
   LuxEventData,
   LuxPlayer,
@@ -72,6 +73,24 @@ player.setTimedMetadataListener((metadata: LuxTimedMetadata) => {
   void payload;
 });
 player.setTimedMetadataListener(null);
+const ruledAccepted: boolean = player.setStitchedAdBreaks([{ id: "mid", start: 30, duration: 15, skipControlOffset: 5, restrictSkip: true, restrictJump: false }]);
+const canSkip: boolean = player.canSkipAdBreak();
+const skipped: boolean = player.skipAdBreak();
+player.setAdRestrictionListener((restriction: LuxAdRestriction) => {
+  const restrictionKind: "seek" | "playbackRate" = restriction.kind;
+  const requested: number = restriction.requested;
+  void restrictionKind;
+  void requested;
+  void restriction.breakId;
+});
+player.setAdRestrictionListener(null);
+const skipOffset: number | undefined = adBreaks[0]?.skipControlOffset;
+const restrictJump: boolean | undefined = currentAdBreak?.restrictJump;
+void ruledAccepted;
+void canSkip;
+void skipped;
+void skipOffset;
+void restrictJump;
 void adBreaks[0]?.contentResume;
 void currentAdBreak?.id;
 void contentTime;

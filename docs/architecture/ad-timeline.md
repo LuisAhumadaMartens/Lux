@@ -270,6 +270,12 @@ playhead, and `SkipAdBreak()` then seeks to the end of the break and counts it
 as watched, so a pending snapback carries on. The skip control works in a break
 that restricts skipping, because it is the author's own permission.
 
+The C ABI and the JavaScript bindings carry the restrictions and the skip
+control on each break record in both directions. A refusal reaches a C caller
+through `lux_player_poll_ad_restriction()` and a web page through
+`setAdRestrictionListener()`, and both can ask whether the skip control is open
+and skip the break.
+
 A provider mapping carries no restrictions or skip control, so its breaks are
 not restricted.
 
@@ -281,7 +287,8 @@ The player delivers timed metadata to its own listeners but does not feed the
 `TimedMetadataRouter` of an `AdManager`, the `AdManager`
 does not report its breaks to the player yet, server-guided and client-side
 breaks and timed metadata have no Swift binding, the provider mapping has
-no binding at all, and the break restrictions and their listener are C++ only.
+no binding at all, and the break restrictions, the skip control and the
+restriction listener have no Swift binding.
 Asset lists, the second pipeline and the interstitial events are
 #256's. Stitched, server-guided and client-side breaks each have an
 element-level conformance case that also asserts the events.
