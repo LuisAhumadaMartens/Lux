@@ -151,9 +151,12 @@ after(async () => {
   }
 });
 
-async function open(suffix = "", { options = {}, engine = "fake" } = {}) {
+async function open(suffix = "", { options = {}, engine = "fake", init = null } = {}) {
   mode = engine;
   const context = await browser.newContext(options);
+  if (init) {
+    await context.addInitScript(init);
+  }
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -534,7 +537,7 @@ function recordTransfers(page, host) {
       const response = await request.response();
       const headers = response ? await response.allHeaders() : {};
       const sizes = await request.sizes().catch(() => null);
-      return { timing: request.timing(), bytes: sizes?.responseBodySize ?? 0, timingAllowed: "timing-allow-origin" in headers };
+      return { url: request.url(), timing: request.timing(), bytes: sizes?.responseBodySize ?? 0, timingAllowed: "timing-allow-origin" in headers };
     })().catch(() => null));
   });
   return { settle: async () => (await Promise.all(pending)).filter((entry) => entry !== null) };
@@ -543,6 +546,49 @@ function recordTransfers(page, host) {
 function median(values) {
   const sorted = values.filter(Number.isFinite).sort((left, right) => left - right);
   return sorted.length === 0 ? NaN : sorted[Math.floor(sorted.length / 2)];
+}
+
+function recordFetchHeads() {
+  const original = globalThis.fetch;
+  globalThis.fetchHeads = [];
+  globalThis.fetch = function (input, init) {
+    const url = typeof input === "string" ? input : input.url;
+    const start = performance.now();
+    return original.call(this, input, init).then((response) => {
+      globalThis.fetchHeads.push({ url: response.url || url, start, head: performance.now() });
+      return response;
+    });
+  };
+}
+
+async function describeEngineTiming(page, transfers) {
+  const seen = await page.evaluate(() => ({
+    heads: globalThis.fetchHeads ?? [],
+    entries: performance.getEntriesByType("resource").map(({ name, startTime, responseStart, responseEnd }) => ({ name, startTime, responseStart, responseEnd })),
+  }));
+  const rows = [];
+  for (const { url, bytes, timing } of transfers) {
+    if (bytes < 16384) {
+      continue;
+    }
+    const entry = seen.entries.find(({ name }) => name === url);
+    const head = seen.heads.find((record) => record.url === url);
+    if (!entry || !head) {
+      continue;
+    }
+    const start = entry.responseStart || (head.head < entry.responseEnd ? Math.max(head.head, entry.startTime) : entry.startTime);
+    rows.push({
+      kib: Math.round(bytes / 1024),
+      ttfb: Math.round(timing.responseStart),
+      body: Math.round(timing.responseEnd - timing.responseStart),
+      headAfterEnd: head.head >= entry.responseEnd,
+      lag: Math.round(head.head - entry.responseEnd),
+      engineMbps: Number(((bytes * 8) / Math.max(entry.responseEnd - start, 1) / 1000).toFixed(2)),
+    });
+  }
+  const late = rows.filter(({ headAfterEnd }) => headAfterEnd).length;
+  return `${rows.length} matched, ${late} heads seen after responseEnd, median engine sample ${median(rows.map(({ engineMbps }) => engineMbps))} Mbit/s, ` +
+    `${seen.heads.length} fetch heads, ${seen.entries.length} resource entries: ${JSON.stringify(rows)}`;
 }
 
 function describeTransfers(transfers) {
@@ -557,7 +603,7 @@ function describeTransfers(transfers) {
 
 for (const preset of ["big-buck-bunny-dash", "tears-of-steel-dash"]) {
   test(`with the built engine ${preset} in a 1280 by 720 element climbs and never presents a lower height`, { skip: !withWasm, timeout: 240000 }, async (t) => {
-    await withDemo("", { engine: "real", options: { viewport: { width: 1280, height: 900 } } }, async ({ page }) => {
+    await withDemo("", { engine: "real", init: recordFetchHeads, options: { viewport: { width: 1280, height: 900 } } }, async ({ page }) => {
       assert.equal(await page.locator("html").getAttribute("data-engine"), "ready");
       const presets = JSON.parse(await readFile(join(output, "demo/presets.json"), "utf8"));
       const transfers = recordTransfers(page, new URL(presets.find((entry) => entry.id === preset).url).host);
@@ -580,7 +626,8 @@ for (const preset of ["big-buck-bunny-dash", "tears-of-steel-dash"]) {
         clearInterval(globalThis.heightTimer);
         return globalThis.heights;
       });
-      const link = describeTransfers(await transfers.settle());
+      const settled = await transfers.settle();
+      const link = `${describeTransfers(settled)}; ${await describeEngineTiming(page, settled)}`;
       t.diagnostic(link);
       let highest = 0;
       let settledSamples = 0;
