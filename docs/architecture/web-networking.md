@@ -40,9 +40,11 @@ supplies `HttpMetrics.network_interval`, which ends at `responseEnd`. When the
 browser exposes `responseStart`, the interval starts there and the metrics
 report it as the response start, so time to first byte is the network's and not
 the page's. A cross-origin response without `Timing-Allow-Origin` hides
-`responseStart`. Its interval starts at `startTime`, which adds the request
-latency to the busy time and so errs towards a slower link, and the response
-start stays the time at which the page saw the response head. Umbra's link
+`responseStart`. Its interval then starts when the page saw the response head,
+and the response start stays that time. Starting at `startTime` would charge the
+request latency to the link, so a distant origin that serves short segments
+would look slower than its link and playback would climb late. When the page saw
+the head only after `responseEnd`, the interval starts at `startTime`. Umbra's link
 meter measures bandwidth over the interval, so time spent waiting for the page
 to read buffered bytes is not charged to the link.
 

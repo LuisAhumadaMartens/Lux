@@ -6,10 +6,18 @@
 #include <optional>
 #include <variant>
 
+#include "penumbra/interface/stream_provider.h"
 #include "umbra/observability/metrics.h"
 #include "umbra/player/statistics.h"
 
 namespace umbra::observability {
+namespace {
+
+std::uint64_t Count(std::int64_t value) {
+  return value < 0 ? 0 : static_cast<std::uint64_t>(value);
+}
+
+}
 
 class StatisticsModel::Impl {
  public:
@@ -80,6 +88,10 @@ class StatisticsModel::Impl {
     has_playback_path_ = event.decided;
     playback_path_ = event.path;
     playback_path_reason_ = event.reason;
+  }
+
+  void ApplyEvent(const TransportStatisticsSample& event) {
+    transport_ = event.statistics;
   }
 
   void ApplyEvent(const BitrateSample& event) {
@@ -176,6 +188,17 @@ class StatisticsModel::Impl {
         debug.playback_path.value = playback_path_;
         debug.playback_path_reason.value = playback_path_reason_;
       }
+      if (transport_.has_value()) {
+        debug.transport_round_trip_ms.value = transport_->round_trip_ms;
+        debug.transport_latency_ms.value = transport_->latency_ms;
+        debug.transport_packets_received.value =
+            Count(transport_->packets_received);
+        debug.transport_packets_lost.value = Count(transport_->packets_lost);
+        debug.transport_packets_retransmitted.value =
+            Count(transport_->packets_retransmitted);
+        debug.transport_packets_dropped.value =
+            Count(transport_->packets_dropped);
+      }
     }
     return result;
   }
@@ -209,6 +232,7 @@ class StatisticsModel::Impl {
       cap_height_ = 0;
       has_live_bounds_ = false;
       has_playback_path_ = false;
+      transport_.reset();
     }
   }
 
@@ -246,6 +270,7 @@ class StatisticsModel::Impl {
   std::int32_t cap_height_ = 0;
   player::RenditionCapReason cap_reason_ = player::RenditionCapReason::kDisplay;
   bool has_playback_path_ = false;
+  std::optional<penumbra::TransportStatistics> transport_;
   player::PlaybackPathKind playback_path_ = player::PlaybackPathKind::kPipeline;
   player::PlaybackPathReason playback_path_reason_ =
       player::PlaybackPathReason::kDefault;

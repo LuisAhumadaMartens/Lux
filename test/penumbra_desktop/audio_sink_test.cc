@@ -320,6 +320,17 @@ TEST_F(DesktopAudioSinkTest, DummyDriverRunsWithoutADevice) {
   EXPECT_TRUE(sink_->Stop().ok());
 }
 
+TEST_F(DesktopAudioSinkTest, DummyDriverUsesAWholeMillisecondPeriod) {
+  AudioSinkOptions options = Options("dummy");
+  options.buffer_frames = 0;
+  StartSink(std::move(options));
+  const absl::StatusOr<AudioRoute> route = sink_->GetRoute();
+  ASSERT_TRUE(route.ok()) << route.status();
+  EXPECT_EQ(route->buffer_frames, StereoFloat().sample_rate / 50);
+  EXPECT_EQ(route->buffer_frames * 1000 % route->sample_rate, 0);
+  EXPECT_TRUE(sink_->Stop().ok());
+}
+
 std::vector<SDL_AudioDeviceID> PlaybackDevices() {
   int count = 0;
   SDL_AudioDeviceID* devices = SDL_GetAudioPlaybackDevices(&count);

@@ -54,4 +54,14 @@ jobs:
       - name: Build the command-line player
         run: cmake --build --preset release --target lux-cli
       - name: Play every variant of the Apple examples
+        env:
+          LUX_CONFORMANCE_KEEP: ${{ runner.temp }}/apple-hls-evidence
         run: ctest --preset release -R '^conformance[.]apple_hls[.]' --output-on-failure
+      - name: Upload the evidence logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: apple-hls-evidence
+          path: ${{ runner.temp }}/apple-hls-evidence
+          if-no-files-found: ignore
+          retention-days: 14
