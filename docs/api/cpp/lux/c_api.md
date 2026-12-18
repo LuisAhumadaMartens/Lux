@@ -784,6 +784,12 @@ The URL player cannot play the source type.
 \def LUX_UI_SECTION_COUNT
 The number of UI sections, which is the length of `lux_ui_frame::section_versions`.
 
+\def LUX_TIMED_METADATA_EMSG
+The `lux_timed_metadata::kind` of an `emsg` box from fragmented MP4 or DASH.
+
+\def LUX_TIMED_METADATA_ID3
+The `lux_timed_metadata::kind` of an ID3 tag from MPEG-TS, packed audio or an `emsg` box that carries ID3.
+
 \def LUX_UI_LAYOUT_DESKTOP
 Desktop UI layout. A direction seeks or changes the volume while no control is focused.
 
@@ -1200,6 +1206,28 @@ Reports that the client-side break has finished, so lux_player_get_current_ad_br
 
 Returns `LUX_STATUS_INVALID_HANDLE` for an unknown or released handle and `LUX_STATUS_WRONG_THREAD` off the owner
 thread.
+
+\fn lux_status lux_player_set_timed_metadata_enabled(lux_handle player, uint8_t enabled)
+Starts or stops collecting the `emsg` boxes and ID3 tags that the player delivers when playback reaches their stream
+time, for lux_player_poll_timed_metadata().
+
+Items that the player delivers while collection is off are not kept, and turning it off drops the items not yet
+polled. At most 256 items wait; past that, the oldest is dropped. Enabling it twice has no further effect.
+
+Returns `LUX_STATUS_INVALID_HANDLE` for an unknown or released handle and `LUX_STATUS_WRONG_THREAD` off the owner
+thread.
+
+\fn lux_status lux_player_poll_timed_metadata(lux_handle player, lux_timed_metadata* metadata, uint8_t* data, size_t* data_size, uint8_t* available)
+Delivers the queued events as lux_player_poll_entry() does, then takes the oldest collected timed metadata item.
+
+`*data_size` holds the capacity of `data`; a null buffer requires zero capacity. The call writes the item's scheme,
+value and payload one after another into `data`, their sizes into the record, and the total size into `*data_size`.
+When the capacity is too small it returns `LUX_STATUS_BUFFER_TOO_SMALL`, sets `available` to 1 and keeps the item for
+the next call. When nothing waits, `available` is 0 and `*data_size` is 0.
+
+Returns `LUX_STATUS_INVALID_ARGUMENT` for a null or undersized record, a null size or availability pointer, or a null
+buffer with a non-zero capacity. Returns `LUX_STATUS_INVALID_HANDLE` for an unknown or released handle and
+`LUX_STATUS_WRONG_THREAD` off the owner thread.
 
 \fn lux_status lux_player_ad_break_count(lux_handle player, size_t* count)
 Returns the number of ad breaks on the timeline through a non-null output pointer.
@@ -1768,6 +1796,36 @@ The identifier's size in bytes.
 
 \var lux_client_side_ad_break::content_start
 The content time in seconds at which the break plays. 0 is a pre-roll and infinity is a post-roll.
+
+\struct lux_timed_metadata
+Caller-owned record of one `emsg` box or ID3 tag. Its scheme, value and payload are written to a separate byte buffer.
+
+\typedef lux_timed_metadata
+The timed metadata record structure.
+
+\var lux_timed_metadata::struct_size
+The caller-supplied structure size in bytes, at least `sizeof(lux_timed_metadata)`.
+
+\var lux_timed_metadata::kind
+`LUX_TIMED_METADATA_EMSG` or `LUX_TIMED_METADATA_ID3`.
+
+\var lux_timed_metadata::id
+The `emsg` event identifier, or 0 for an ID3 tag.
+
+\var lux_timed_metadata::scheme_size
+The size in bytes of the `emsg` scheme URI at the start of the buffer. 0 for an ID3 tag from MPEG-TS or packed audio.
+
+\var lux_timed_metadata::value_size
+The size in bytes of the `emsg` value, which follows the scheme.
+
+\var lux_timed_metadata::payload_size
+The size in bytes of the message data or ID3 tag, which follows the value.
+
+\var lux_timed_metadata::start_time
+The stream time in seconds at which the item applies, or NaN when the media gives none.
+
+\var lux_timed_metadata::duration
+The item's duration in seconds, or NaN when the media gives none.
 
 \struct lux_ad_break
 Caller-owned description of one ad break on the player's timeline.

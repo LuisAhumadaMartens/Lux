@@ -120,6 +120,16 @@ export interface LuxClientSideAdBreak {
   readonly contentStart: number;
 }
 
+export interface LuxTimedMetadata {
+  readonly kind: "emsg" | "id3";
+  readonly schemeIdUri: string;
+  readonly value: string;
+  readonly id: number;
+  readonly startTime: number;
+  readonly duration: number;
+  readonly payload: Uint8Array;
+}
+
 export interface LuxAdBreak {
   readonly id: string;
   readonly start: number;
@@ -227,6 +237,8 @@ export interface LuxModule {
   readonly _lux_player_set_client_side_ad_breaks: (handle: bigint, breaks: number, count: number, ids: number, idsSize: number, accepted: number) => number;
   readonly _lux_player_report_client_side_ad_break: (handle: bigint, id: number, idSize: number, time: number, accepted: number) => number;
   readonly _lux_player_end_client_side_ad_break: (handle: bigint) => number;
+  readonly _lux_player_set_timed_metadata_enabled: (handle: bigint, enabled: number) => number;
+  readonly _lux_player_poll_timed_metadata: (handle: bigint, metadata: number, data: number, dataSize: number, available: number) => number;
   readonly _lux_player_ad_break_count: (handle: bigint, count: number) => number;
   readonly _lux_player_ad_break_at: (handle: bigint, index: number, adBreak: number, id: number, idSize: number) => number;
   readonly _lux_player_get_current_ad_break: (handle: bigint, adBreak: number, id: number, idSize: number, available: number) => number;
@@ -475,6 +487,7 @@ export class LuxPlayer extends EventTarget {
   setClientSideAdBreaks(breaks: readonly LuxClientSideAdBreak[]): boolean;
   reportClientSideAdBreak(id: string, time: number): boolean;
   endClientSideAdBreak(): void;
+  setTimedMetadataListener(listener: ((metadata: LuxTimedMetadata) => void) | null): void;
   selectAudioTrack(id: string): boolean;
   selectVideoTrack(id: string): boolean;
   clearVideoTrackSelection(): boolean;

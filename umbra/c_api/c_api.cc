@@ -35,6 +35,7 @@
 #include "umbra/player/settings_access.h"
 #include "umbra/player/statistics.h"
 #include "umbra/player/text_track.h"
+#include "umbra/player/timed_metadata.h"
 #include "umbra/player/tracks.h"
 #include "umbra/settings/setting_value.h"
 
@@ -141,8 +142,10 @@ struct PlayerContext {
   std::function<void(std::function<void()>, std::chrono::microseconds)>
       post_task;
   std::vector<umbra::player::Subscription> subscriptions;
+  umbra::player::Subscription timed_metadata_subscription;
   std::mutex event_mutex;
   std::deque<QueuedEntry> events;
+  std::deque<umbra::player::TimedMetadata> timed_metadata;
   std::thread::id owner = std::this_thread::get_id();
   void (*notify)(void*) = nullptr;
   void* user_data = nullptr;
@@ -1896,6 +1899,102 @@ lux_status lux_player_poll_entry_with_detail(lux_handle player,
     std::ranges::copy(front.detail, detail);
   }
   context->events.pop_front();
+  return LUX_STATUS_OK;
+}
+
+lux_status lux_player_set_timed_metadata_enabled(lux_handle player,
+                                                 uint8_t enabled) {
+  const auto context = FindPlayer(player);
+  if (context == nullptr) {
+    return LUX_STATUS_INVALID_HANDLE;
+  }
+  if (const lux_status status = CheckOwner(context); status != 0) {
+    return status;
+  }
+  if (enabled == 0) {
+    context->timed_metadata_subscription.Cancel();
+    const std::scoped_lock lock(context->event_mutex);
+    context->timed_metadata.clear();
+    return LUX_STATUS_OK;
+  }
+  if (context->timed_metadata_subscription.active()) {
+    return LUX_STATUS_OK;
+  }
+  context->timed_metadata_subscription =
+      context->player->AddTimedMetadataListener(
+          [weak = std::weak_ptr<PlayerContext>(context)](
+              const umbra::player::TimedMetadata& metadata) {
+            const std::shared_ptr<PlayerContext> locked = weak.lock();
+            if (locked == nullptr) {
+              return;
+            }
+            const std::scoped_lock lock(locked->event_mutex);
+            if (locked->timed_metadata.size() >=
+                umbra::player::kMaxPendingTimedMetadata) {
+              locked->timed_metadata.pop_front();
+            }
+            locked->timed_metadata.push_back(metadata);
+          });
+  return LUX_STATUS_OK;
+}
+
+lux_status lux_player_poll_timed_metadata(lux_handle player,
+                                          lux_timed_metadata* metadata,
+                                          uint8_t* data, size_t* data_size,
+                                          uint8_t* available) {
+  const auto context = FindPlayer(player);
+  if (context == nullptr) {
+    return LUX_STATUS_INVALID_HANDLE;
+  }
+  if (metadata == nullptr ||
+      metadata->struct_size < sizeof(lux_timed_metadata) ||
+      data_size == nullptr || available == nullptr ||
+      (data == nullptr && *data_size != 0)) {
+    return LUX_STATUS_INVALID_ARGUMENT;
+  }
+  if (const lux_status status = CheckOwner(context); status != 0) {
+    return status;
+  }
+  PumpTasks(context);
+  if (!context->dispatching) {
+    context->dispatching = true;
+    context->player->DispatchEvents();
+    context->dispatching = false;
+  }
+  const std::scoped_lock lock(context->event_mutex);
+  if (context->timed_metadata.empty()) {
+    *available = 0;
+    *data_size = 0;
+    return LUX_STATUS_OK;
+  }
+  const umbra::player::TimedMetadata& front = context->timed_metadata.front();
+  const size_t needed =
+      front.scheme.size() + front.value.size() + front.payload.size();
+  const size_t capacity = *data_size;
+  *data_size = needed;
+  *available = 1;
+  if (capacity < needed) {
+    return LUX_STATUS_BUFFER_TOO_SMALL;
+  }
+  const uint32_t size = metadata->struct_size;
+  *metadata = lux_timed_metadata{};
+  metadata->struct_size = size;
+  metadata->kind = front.kind == umbra::player::TimedMetadataKind::kId3
+                       ? LUX_TIMED_METADATA_ID3
+                       : LUX_TIMED_METADATA_EMSG;
+  metadata->id = front.id;
+  metadata->scheme_size = static_cast<uint32_t>(front.scheme.size());
+  metadata->value_size = static_cast<uint32_t>(front.value.size());
+  metadata->payload_size = static_cast<uint32_t>(front.payload.size());
+  metadata->start_time = front.start_time;
+  metadata->duration = front.duration;
+  if (needed != 0) {
+    uint8_t* out = data;
+    out = std::ranges::copy(front.scheme, out).out;
+    out = std::ranges::copy(front.value, out).out;
+    std::ranges::copy(front.payload, out);
+  }
+  context->timed_metadata.pop_front();
   return LUX_STATUS_OK;
 }
 

@@ -134,6 +134,8 @@ function createModule() {
     clientSideCalls: [],
     clientSideReports: [],
     clientSideEnds: 0,
+    timedMetadataEnabled: [],
+    timedMetadata: [],
     _lux_player_get_content_time(handle, seconds) {
       if (!this.handles.has(handle)) return 2;
       const current = this.adBreaks[this.currentAdBreakIndex];
@@ -236,6 +238,41 @@ function createModule() {
     _lux_player_end_client_side_ad_break(handle) {
       if (!this.handles.has(handle)) return 2;
       this.clientSideEnds += 1;
+      return 0;
+    },
+    _lux_player_set_timed_metadata_enabled(handle, enabled) {
+      if (!this.handles.has(handle)) return 2;
+      this.timedMetadataEnabled.push(enabled);
+      return 0;
+    },
+    _lux_player_poll_timed_metadata(handle, record, data, dataSize, available) {
+      if (!this.handles.has(handle)) return 2;
+      const view = new DataView(this.HEAPU8.buffer, record, 40);
+      if (view.getUint32(0, true) !== 40) return 1;
+      const item = this.timedMetadata[0];
+      const capacity = this.HEAPU32[dataSize >>> 2];
+      if (item === undefined) {
+        this.HEAPU8[available] = 0;
+        this.HEAPU32[dataSize >>> 2] = 0;
+        return 0;
+      }
+      const scheme = new TextEncoder().encode(item.scheme);
+      const value = new TextEncoder().encode(item.value);
+      const size = scheme.length + value.length + item.payload.length;
+      this.HEAPU8[available] = 1;
+      this.HEAPU32[dataSize >>> 2] = size;
+      if (capacity < size) return 4;
+      view.setUint32(4, item.kind, true);
+      view.setUint32(8, item.id, true);
+      view.setUint32(12, scheme.length, true);
+      view.setUint32(16, value.length, true);
+      view.setUint32(20, item.payload.length, true);
+      view.setFloat64(24, item.startTime, true);
+      view.setFloat64(32, item.duration, true);
+      this.HEAPU8.set(scheme, data);
+      this.HEAPU8.set(value, data + scheme.length);
+      this.HEAPU8.set(item.payload, data + scheme.length + value.length);
+      this.timedMetadata.shift();
       return 0;
     },
     _lux_player_get_preload(handle, output) { this.HEAPU32[output >>> 2] = 2; return 0; },
@@ -1622,6 +1659,52 @@ test("client-side ad breaks and the reported break reach the native player", () 
   assert.throws(() => player.setClientSideAdBreaks([]), (error) => error.status === 2);
   assert.throws(() => player.reportClientSideAdBreak("pre", 0), (error) => error.status === 2);
   assert.throws(() => player.endClientSideAdBreak(), (error) => error.status === 2);
+});
+
+test("timed metadata reaches the listener after the queued events", async () => {
+  const module = createModule();
+  const player = LuxPlayer.create(module);
+  const order = [];
+  const received = [];
+  player.addEventListener("timeupdate", () => order.push("timeupdate"));
+  player.setTimedMetadataListener((metadata) => {
+    order.push("metadata");
+    received.push(metadata);
+    if (received.length === 1) {
+      throw new Error("listener failure");
+    }
+  });
+  const failures = [];
+  const previousReportError = globalThis.reportError;
+  globalThis.reportError = (error) => failures.push(error.message);
+  module.timedMetadata.push(
+    { kind: 0, id: 99, scheme: "urn:example:ads", value: "7", startTime: 5, duration: 2, payload: Uint8Array.of(1, 2, 3) },
+    { kind: 1, id: 0, scheme: "", value: "", startTime: Number.NaN, duration: Number.NaN, payload: Uint8Array.of(0x49, 0x44, 0x33) }
+  );
+  module.pendingEvent = true;
+  module.notify(module.notifyToken);
+  await new Promise((resolve) => setImmediate(resolve));
+  globalThis.reportError = previousReportError;
+  assert.deepEqual(order, ["timeupdate", "metadata", "metadata"]);
+  assert.deepEqual(failures, ["listener failure"]);
+  assert.deepEqual(received[0], {
+    kind: "emsg", schemeIdUri: "urn:example:ads", value: "7", id: 99, startTime: 5, duration: 2, payload: Uint8Array.of(1, 2, 3)
+  });
+  assert.equal(received[1].kind, "id3");
+  assert.equal(received[1].schemeIdUri, "");
+  assert.ok(Number.isNaN(received[1].startTime));
+  assert.deepEqual(received[1].payload, Uint8Array.of(0x49, 0x44, 0x33));
+  player.setTimedMetadataListener(null);
+  module.timedMetadata.push({ kind: 1, id: 0, scheme: "", value: "", startTime: 1, duration: 0, payload: new Uint8Array(0) });
+  module.pendingEvent = true;
+  module.notify(module.notifyToken);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(received.length, 2);
+  assert.deepEqual(module.timedMetadataEnabled, [1, 0]);
+  assert.throws(() => player.setTimedMetadataListener("listener"), TypeError);
+  assert.equal(module.allocations.size, 0);
+  player.dispose();
+  assert.throws(() => player.setTimedMetadataListener(null), (error) => error.status === 2);
 });
 
 test("track list events carry the track identifier from the entry detail", async () => {
