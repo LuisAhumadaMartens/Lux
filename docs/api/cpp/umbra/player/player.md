@@ -561,6 +561,16 @@ Creates a text track and loads its payload from a `file:`, `http:` or `https:` U
 
 Lux extension for side-loaded text tracks. The track's kind, label and language are supplied by the caller.
 
+\fn Subscription umbra::player::Player::AddTimedMetadataListener(std::function<void(const TimedMetadata&)> listener)
+Adds a listener for the `emsg` boxes and ID3 tags that the demuxers find in the media. The demuxers usually find each
+item ahead of playback, so the player holds it until playback reaches its stream time, and Player::DispatchEvents()
+then hands it to every listener on the thread that calls it, in stream-time order. An item with no known time goes out
+on the next dispatch. An `emsg` event that repeats with the same scheme, value and id goes out once; ID3 tags are not
+deduplicated. Seeking drops the items before the seek target and forgets which `emsg` events went out, and loading a new
+source drops every item of the old one. Cancelling the returned subscription removes the listener.
+
+Lux extension with no HTML counterpart, for ad integrations such as IMA DAI that read timed metadata (#248).
+
 \fn void umbra::player::Player::DispatchEvents()
 Delivers the queued events to their listeners and the queued play results to their callbacks, in the order they
 were queued.

@@ -156,6 +156,12 @@ support = "emulated"
 note = "Umbra fetches, parses and renders the track against the URL player's clock. It is not shown on an external display."
 
 [[member]]
+kind = "extension"
+name = "addTimedMetadataListener"
+support = "emulated"
+note = "Listeners are accepted but receive nothing, because the platform player demuxes the media and Umbra does not see its emsg boxes or ID3 tags."
+
+[[member]]
 kind = "attribute"
 name = "audioTracks"
 support = "emulated"

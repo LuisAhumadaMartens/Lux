@@ -5,7 +5,7 @@ Never edit this page by hand ([ADR-0022](../adr/0022-documentation-site-and-api-
 
 A session on the URL-player path ([ADR-0045](../adr/0045-render-apple-playback-from-sample-buffers-with-an-avplayer-capability-in-m7.md), [URL player](../architecture/url-player.md)) hands the stream URL to the platform's own player, `AVPlayer` on Apple platforms. This page lists what each implemented member of the [HTMLMediaElement-shaped API](html-media-element-conformance.md) does on that path. The generator fails when an implemented conformance row has no row here, so the table cannot drift from the API.
 
-Of 86 implemented members, 58 behave as on the pipeline path, 27 are emulated with the deviation in the Notes column and 1 cannot be honoured.
+Of 87 implemented members, 58 behave as on the pipeline path, 28 are emulated with the deviation in the Notes column and 1 cannot be honoured.
 
 - **full**: the member behaves as on the pipeline path.
 - **emulated**: the member works with the stated deviation.
@@ -88,6 +88,7 @@ A member can also carry a conditional gap: one that applies only on a port that 
 
 | Name | Support | Gaps | Notes |
 |------|---------|------|-------|
+| `addTimedMetadataListener` | emulated | - | Listeners are accepted but receive nothing, because the platform player demuxes the media and Umbra does not see its emsg boxes or ID3 tags. |
 | `DateAt` | emulated | - | One wall-clock anchor from the platform, with the `wall_clock` feature. No date without it. |
 | `seekToLive` | emulated | - | Seeks to the end of the platform's seekable range. The platform holds its own latency. |
 | `contentTime` | full | - | Umbra maps the URL player's currentTime through the stitched break table, as on the pipeline path. |

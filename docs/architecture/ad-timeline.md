@@ -215,6 +215,14 @@ time, and items that arrive after their time, go out on the next frame.
 - At most 256 items wait. Past that, the item with the latest time is dropped
   and counted.
 
+The player follows the same rules for its own timed metadata listeners. The
+source router hands it the `emsg` boxes and ID3 tags of progressive and
+adaptive sources with their timeline time, and
+`Player::AddTimedMetadataListener` receives each one when the stream time
+checked in `DispatchEvents()` reaches it, so an app or an ad integration on top
+of the player sees the same timing without its own router. Delivery waits while
+a seek is in progress, and loading a new source drops what the old one left.
+
 ## Seeking over stitched breaks
 
 The player applies `ads.seek.play_skipped_breaks` to the stitched and
@@ -243,7 +251,8 @@ to stitched or server-guided breaks yet; they belong to #249.
 
 The player uses `AdClock` for stitched and server-guided breaks and for provider
 mappings, but it does not yet drive the rest of the ads module.
-`TimedMetadataRouter` is not wired to `umbra::player::Player`, the `AdManager`
+The player delivers timed metadata to its own listeners but does not feed the
+`TimedMetadataRouter` of an `AdManager`, the `AdManager`
 does not report its breaks to the player yet, server-guided and client-side
 breaks have no Swift binding, and the provider mapping has no binding at all.
 Asset lists, the second pipeline and the interstitial events are

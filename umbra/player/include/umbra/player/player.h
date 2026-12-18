@@ -22,6 +22,7 @@
 #include "umbra/player/statistics.h"
 #include "umbra/player/text_track.h"
 #include "umbra/player/time_ranges.h"
+#include "umbra/player/timed_metadata.h"
 #include "umbra/player/tracks.h"
 
 namespace umbra::player {
@@ -130,6 +131,8 @@ class Player {
   std::shared_ptr<TextTrack> AddTextTrackFromUrl(
       std::string url, std::string label, std::string language,
       TextTrackKind kind = TextTrackKind::kSubtitles);
+  [[nodiscard]] Subscription AddTimedMetadataListener(
+      std::function<void(const TimedMetadata&)> listener);
 
   [[nodiscard]] StatisticsSnapshot Statistics(
       bool include_unstable_debug = false) const;
