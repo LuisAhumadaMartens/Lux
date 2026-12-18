@@ -261,6 +261,30 @@ class RtmpTest(unittest.TestCase):
                                      rtmp_records(audio=False)))
 
 
+class Result:
+    def __init__(self, returncode):
+        self.returncode = returncode
+
+
+class RejectedTest(unittest.TestCase):
+    def test_a_tls_failure_before_playing_passes(self):
+        live_acceptance.check_rejected(Result(14), [event("waiting")])
+
+    def test_a_clean_exit_fails(self):
+        self.assertIn("exited 0", fails(live_acceptance.check_rejected, Result(0), []))
+
+    def test_a_crash_fails(self):
+        self.assertIn("exited -11", fails(live_acceptance.check_rejected, Result(-11), []))
+
+    def test_playback_from_the_untrusted_server_fails(self):
+        self.assertIn("played", fails(live_acceptance.check_rejected, Result(12),
+                                      [event("playing")]))
+
+    def test_a_presented_frame_fails(self):
+        self.assertIn("frame", fails(live_acceptance.check_rejected, Result(12),
+                                     [{"kind": "video_presented"}]))
+
+
 class OriginUrlTest(unittest.TestCase):
     def test_the_rtmp_url_names_an_application_and_a_stream(self):
         path = live_acceptance.RTMP_URL.split("://", 1)[1].split("/", 1)[1]
@@ -280,6 +304,20 @@ class OriginUrlTest(unittest.TestCase):
         serve = (directory / "serve.sh").read_text(encoding="utf-8")
         self.assertIn(live_acceptance.HLS_URL, serve)
 
+    def test_the_rtmps_url_plays_the_rtmp_path_on_the_rtmps_listener(self):
+        directory = pathlib.Path(live_acceptance.__file__).parent
+        configuration = (directory / "mediamtx.yml").read_text(encoding="utf-8")
+        address, path = live_acceptance.RTMPS_URL.split("://", 1)[1].split("/", 1)
+        self.assertEqual(path, live_acceptance.RTMP_URL.split("/", 3)[3])
+        self.assertIn(f"\nrtmpsAddress: {address}\n", configuration)
+        self.assertIn("\nrtmpEncryption: optional\n", configuration)
+        serve = (directory / "serve.sh").read_text(encoding="utf-8")
+        self.assertIn(f"/dev/tcp/{address.replace(':', '/')}", serve)
+        for key in ("rtmpServerKey", "rtmpServerCert"):
+            name = next(line.split(": ", 1)[1] for line in configuration.splitlines()
+                        if line.startswith(f"{key}: "))
+            self.assertIn(f'"$logs/{name}"', serve)
+
 
 class CaseTest(unittest.TestCase):
     def test_cases_cover_the_acceptance_scenarios(self):
@@ -287,7 +325,7 @@ class CaseTest(unittest.TestCase):
         self.assertEqual(names, [
             "dash-join-auto", "dash-join-manifest", "dash-join-http_date", "dash-join-device",
             "dash-seek", "dash-pause-seek_to_window_start", "dash-pause-seek_to_live",
-            "dash-pause-error", "hls-hold", "rtmp-play"])
+            "dash-pause-error", "hls-hold", "rtmp-play", "rtmps-play", "rtmps-untrusted"])
 
     def test_the_pause_outlasts_the_window(self):
         case = next(case for case in live_acceptance.cases() if case.name == "dash-pause-error")
@@ -308,6 +346,19 @@ class CaseTest(unittest.TestCase):
                     if case.name == "rtmp-play")
         arguments = live_acceptance.command("lux-cli", case, "s.json", "e.jsonl")
         self.assertEqual(arguments[-1], "rtmp://host/app")
+
+    def test_the_rtmps_case_trusts_the_given_bundle(self):
+        case = next(case for case in live_acceptance.cases(ca_bundle=pathlib.Path("ca.pem"))
+                    if case.name == "rtmps-play")
+        arguments = live_acceptance.command("lux-cli", case, "s.json", "e.jsonl")
+        self.assertEqual(arguments[-3:], ["--ca-bundle", "ca.pem", live_acceptance.RTMPS_URL])
+
+    def test_the_untrusted_case_keeps_the_default_trust(self):
+        case = next(case for case in live_acceptance.cases(ca_bundle=pathlib.Path("ca.pem"))
+                    if case.name == "rtmps-untrusted")
+        arguments = live_acceptance.command("lux-cli", case, "s.json", "e.jsonl")
+        self.assertNotIn("--ca-bundle", arguments)
+        self.assertEqual(arguments[-1], live_acceptance.RTMPS_URL)
 
     def test_the_scenario_text_is_schema_one(self):
         case = live_acceptance.cases()[0]

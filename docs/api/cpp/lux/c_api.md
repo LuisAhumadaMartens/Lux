@@ -1641,6 +1641,12 @@ A text track was removed from the player's list.
 \def LUX_EVENT_TEXTTRACKSCHANGE
 A text track's mode changed, or the list's membership changed.
 
+\def LUX_EVENT_KEYSTATUSCHANGE
+The status of a key in a DRM session changed. The entry detail is the session as JSON.
+
+\def LUX_EVENT_DRMSESSIONUPDATE
+A DRM session was created or updated with a licence. The entry detail is the session as JSON.
+
 \def LUX_AUDIO_TRACK_MAIN
 Main audio track kind.
 
