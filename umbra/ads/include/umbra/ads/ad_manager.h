@@ -154,6 +154,8 @@ struct AdManagerOptions {
   std::function<void(const AdRestrictionEvent&)> on_restriction;
   std::function<void(std::string_view, std::string_view, const AdBreak&)>
       on_tracking_event;
+  std::function<void(const AdBreak&, penumbra::TimeDelta)> on_break_progress;
+  std::function<void(const AdBreak&)> on_break_end;
 };
 
 class AdManager {
@@ -198,6 +200,7 @@ class AdManager {
                                         penumbra::MediaTime target);
   [[nodiscard]] bool ActiveBreakRestrictsSkip() const;
   void ReportRestriction(RestrictionKind kind) const;
+  void ReportProgress(penumbra::MediaTime now) const;
   [[nodiscard]] bool IsPlayed(const ScheduledBreak& scheduled) const;
 
   AdManagerOptions options_;
@@ -210,6 +213,7 @@ class AdManager {
   std::size_t active_ad_ = 0;
   std::optional<ContentSnapshot> snapshot_;
   penumbra::MediaTime stage_started_ = penumbra::MediaTime::Unknown();
+  penumbra::MediaTime break_started_ = penumbra::MediaTime::Unknown();
   penumbra::MediaTime last_now_ = penumbra::MediaTime::Zero();
   penumbra::TimeDelta content_duration_ = penumbra::TimeDelta::Unknown();
   bool content_started_ = false;

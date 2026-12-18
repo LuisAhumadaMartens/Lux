@@ -319,6 +319,7 @@ void AdManager::Tick(penumbra::MediaTime now) {
   if (progress.complete) {
     FinishAd(now);
   }
+  ReportProgress(now);
 }
 
 bool AdManager::InAdBreak() const { return active_break_.has_value(); }
@@ -367,6 +368,8 @@ bool AdManager::BeginBreak(std::size_t index, penumbra::MediaTime now) {
   snapshot_ = content_.Snapshot();
   content_.PauseContent();
   stage_started_ = now;
+  break_started_ = now;
+  ReportProgress(now);
   const AdBreak& ad_break = breaks_[index].ad_break;
   const ProviderResult prepare_status = provider_.Prepare(ad_break);
   if (!prepare_status.ok) {
@@ -388,6 +391,9 @@ void AdManager::FinishBreak() {
   }
   breaks_[*active_break_].ad_break.played = true;
   DispatchTracking("breakEnd", breaks_[*active_break_].ad_break);
+  if (options_.on_break_end) {
+    options_.on_break_end(breaks_[*active_break_].ad_break);
+  }
   if (snapshot_) {
     content_.ResumeContent(*snapshot_);
   }
@@ -409,6 +415,15 @@ void AdManager::FinishBreak() {
   } else {
     PlayQueued(last_now_);
   }
+}
+
+void AdManager::ReportProgress(penumbra::MediaTime now) const {
+  if (!active_break_ || !options_.on_break_progress ||
+      !break_started_.is_finite() || !now.is_finite()) {
+    return;
+  }
+  options_.on_break_progress(breaks_[*active_break_].ad_break,
+                             now - break_started_);
 }
 
 void AdManager::FailBreak(ProviderStage stage, const ProviderResult& status) {

@@ -202,6 +202,15 @@ the three calls as `lux_player_set_client_side_ad_breaks()`,
 `LuxClientSideAdBreak` values, `reportClientSideAdBreak(_:at:)` and
 `endClientSideAdBreak()`.
 
+The `AdManager` reports its breaks through two options:
+`on_break_progress` with the break and the time into it, when the break starts
+and on each `Tick()` while it plays, and `on_break_end` when it finishes or
+fails, before the content resumes. `umbra::ads_player::AdBreakReport` joins
+them to the player: `Attach()` sets both options, keeping any callbacks
+already there, so they call `ReportClientSideAdBreak()` and
+`EndClientSideAdBreak()`, and `Publish()` hands the `AdManager`'s schedule to
+`SetClientSideAdBreaks()` with each break at its content time.
+
 The mapping lives in the `umbra::ad_timeline` library. It is built whatever
 `LUX_BUILD_ADS` says, because the player always needs it, while the rest of
 `umbra::ads` stays opt-in.
@@ -236,6 +245,15 @@ The C ABI collects the delivered items once
 `LuxPlayer.setTimedMetadataListener` on the web reads them after each event
 drain. In Swift, `LuxPlayer.timedMetadata` is an `AsyncStream` of
 `LuxTimedMetadata` values, and collection runs while a stream is open.
+
+`umbra::ads_player::TimedMetadataFeed` joins the two. It listens to the
+player's timed metadata, turns each item into the provider's
+`umbra::ads::TimedMetadata` with its stream time, and pushes it into a
+`TimedMetadataRouter` whose sink is the provider's `OnTimedMetadata`. The
+player already holds each item until its time, so the router sends it on at
+once, on the same frame, and still applies its own `emsg` rule. A seek and a
+new source clear what the router remembers, as they do in the player, so an
+event that plays again after a seek back reaches the provider again.
 
 ## Seeking over stitched breaks
 
@@ -295,10 +313,7 @@ not restricted.
 
 The player uses `AdClock` for stitched and server-guided breaks and for provider
 mappings, but it does not yet drive the rest of the ads module.
-The player delivers timed metadata to its own listeners but does not feed the
-`TimedMetadataRouter` of an `AdManager`, the `AdManager`
-does not report its breaks to the player yet, and the provider mapping has
-no binding at all.
+The provider mapping has no binding at all.
 Asset lists, the second pipeline and the interstitial events are
 #256's. Stitched, server-guided and client-side breaks each have an
 element-level conformance case that also asserts the events.

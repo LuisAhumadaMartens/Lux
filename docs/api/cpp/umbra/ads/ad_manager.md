@@ -358,6 +358,12 @@ The callback that receives the typed event when a restriction refuses a seek or 
 \var umbra::ads::AdManagerOptions::on_tracking_event
 The callback used to dispatch the event name and matching break tracking URI.
 
+\var umbra::ads::AdManagerOptions::on_break_progress
+The callback that receives the playing break and the time into it when the break starts and on each tick while it plays.
+
+\var umbra::ads::AdManagerOptions::on_break_end
+The callback that receives the break when it finishes or fails, before the content resumes.
+
 \class umbra::ads::AdManager
 Schedules pre-roll, mid-roll and post-roll breaks and coordinates content handover.
 

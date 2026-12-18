@@ -383,7 +383,7 @@ TEST_F(AdSeekPlayerTest, TheProviderMappingPlacesAContentTimeSeek) {
       return content_time + 7.0;
     }
     [[nodiscard]] std::optional<AdBreakInfo> PreviousBreakForStreamTime(
-        double) const override {
+        [[maybe_unused]] double stream_time) const override {
       return std::nullopt;
     }
   };
