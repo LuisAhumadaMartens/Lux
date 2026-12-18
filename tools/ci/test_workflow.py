@@ -352,15 +352,27 @@ class WorkflowTest(unittest.TestCase):
         self.assertEqual(job["needs"], "build")
         self.assertNotIn("permissions", job)
         flags = {}
+        download = next(step for step in job["steps"]
+                        if step["uses"].startswith("actions/download-artifact@"))
+        self.assertEqual(download["id"], "download")
+        self.assertEqual(download["continue-on-error"], "true")
         for step in job["steps"]:
             self.assertNotIn("run", step)
             if step["uses"].startswith("codecov/codecov-action@"):
+                self.assertEqual(step["if"], "steps.download.outcome == 'success'")
                 self.assertEqual(step["with"]["fail_ci_if_error"], "false")
                 self.assertEqual(step["with"]["disable_search"], "true")
                 flags[step["with"]["flags"]] = step["with"]["files"]
         self.assertEqual(flags, {
             "cpp": "${{ runner.temp }}/coverage-lcov/cpp.lcov",
             "web": "${{ runner.temp }}/coverage-lcov/web.lcov"})
+
+    def test_coverage_publishes_when_another_build_job_fails(self):
+        condition = self.workflow["jobs"]["coverage"]["if"]
+        self.assertIn("always()", condition)
+        self.assertNotIn("needs.build.result == 'success'", condition)
+        self.assertIn("needs.build.result != 'skipped'", condition)
+        self.assertIn("needs.build.result != 'cancelled'", condition)
 
     def test_remote_probe_reports_its_result_to_ci_ok(self):
         jobs = self.workflow["jobs"]

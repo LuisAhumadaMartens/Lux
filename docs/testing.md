@@ -292,7 +292,9 @@ already instrumented.
   are not part of this figure.
 - **Publishing.** The `coverage` job downloads both lcov files and uploads them to Codecov with the `cpp` and `web`
   flags. It runs no pull request code, it is the only job that reads `CODECOV_TOKEN`, and it is skipped for pull
-  requests from forks. An upload failure does not fail CI. It is not part of `ci-ok`.
+  requests from forks. It publishes whenever the Linux Clang job uploaded its reports, even when another build job
+  failed, and skips the uploads when there are no reports. An upload failure does not fail CI. It is not part of
+  `ci-ok`.
 - **Configuration.** `codecov.yml` makes the project and patch statuses informational and repeats the exclusions above.
   Codecov carries the last `cpp` and `web` figures forward when a run does not upload them.
 

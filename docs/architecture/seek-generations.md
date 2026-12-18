@@ -135,6 +135,11 @@ budget at the new position.
   the configuration of the period sought to.
 - `AdaptiveSourceTest.MixedCodecPeriodsPlayOnOneContinuousTimeline`: all 600 samples of three periods state their
   period's codec, and the statement changes at the two boundaries only.
+- `ProgressiveSourceTest`: every sample of the MP4, WebM, MPEG-TS, FLV, and MP3 fixtures states a configuration.
+  `ProgressiveSeekResolutionTest.EverySampleAfterASeekStatesTheConfigurationInEffect`,
+  `TransportStreamSeekProbesBeforeDeliveringVideo` and
+  `TransportStreamScanTest.ASeekAfterAScanStillDeliversFromTheKeyFrame`: every sample after a seek states the
+  configuration of its own track, though the demuxer announced it only before the seek.
 - `SampleStoreSpliceTest.AStatementOnEverySampleIsAnnouncedOnce`,
   `ALostSampleCannotMislabelTheOnesThatFollow` and `ARepeatedStatementWithAnEqualValueChangesNothing`: the store
   turns statements into one announcement per change, also when the first sample of a rendition never arrived.
