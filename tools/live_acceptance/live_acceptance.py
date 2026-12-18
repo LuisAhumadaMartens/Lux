@@ -8,6 +8,7 @@ import sys
 DASH_URL = "http://127.0.0.1:8888/livesim2/tsbd_30/utc_direct-head/testpic_2s/Manifest.mpd"
 HLS_URL = "http://127.0.0.1:8889/live/main/index.m3u8"
 RTMP_URL = "rtmp://127.0.0.1:1935/live/main"
+RTMPS_URL = "rtmps://127.0.0.1:1936/live/main"
 RTMP_PLAY_MS = 10000
 RTMP_MIN_PLAYED_US = 5000000
 RTMP_MIN_PRESENTED_FRAMES = 100
@@ -21,6 +22,7 @@ HOLD_MS = 60000
 CLOCK_SOURCES = ("auto", "manifest", "http_date", "device")
 RECOVERY_POLICIES = ("seek_to_window_start", "seek_to_live", "error")
 NETWORK_ERROR_EXIT = 12
+PLAYBACK_ERROR_EXITS = range(11, 15)
 
 
 @dataclasses.dataclass
@@ -31,6 +33,7 @@ class Case:
     settings: dict
     check: object
     timeout_s: int
+    arguments: list = dataclasses.field(default_factory=list)
 
 
 class CheckFailed(Exception):
@@ -226,12 +229,22 @@ def check_rtmp_play(records, min_played_us=RTMP_MIN_PLAYED_US,
             "no audio was rendered")
 
 
+def check_rejected(result, records):
+    require(result.returncode in PLAYBACK_ERROR_EXITS,
+            f"lux-cli exited {result.returncode}, not with a playback error from "
+            f"{PLAYBACK_ERROR_EXITS.start} to {PLAYBACK_ERROR_EXITS.stop - 1}")
+    require(not media_events(records, "playing"), "the stream played from an untrusted server")
+    require(not any(record.get("kind") == "video_presented" for record in records),
+            "a frame was presented from an untrusted server")
+
+
 def expect_exit(result, expected):
     require(result.returncode == expected,
             f"lux-cli exited {result.returncode}, not {expected}")
 
 
-def cases(dash_url=DASH_URL, hls_url=HLS_URL, rtmp_url=RTMP_URL):
+def cases(dash_url=DASH_URL, hls_url=HLS_URL, rtmp_url=RTMP_URL, rtmps_url=RTMPS_URL,
+          ca_bundle=None):
     found = []
     join = [{"do": "play"}, {"after": {"ms": 10000}, "do": "quit"}]
     for source in CLOCK_SOURCES:
@@ -281,6 +294,16 @@ def cases(dash_url=DASH_URL, hls_url=HLS_URL, rtmp_url=RTMP_URL):
         settings={},
         check=lambda result, records: (expect_exit(result, 0), check_rtmp_play(records)),
         timeout_s=60))
+    found.append(Case(
+        name="rtmps-play", url=rtmps_url,
+        steps=[{"do": "play"}, {"after": {"ms": RTMP_PLAY_MS}, "do": "quit"}],
+        settings={},
+        check=lambda result, records: (expect_exit(result, 0), check_rtmp_play(records)),
+        timeout_s=60, arguments=["--ca-bundle", str(ca_bundle)] if ca_bundle else []))
+    found.append(Case(
+        name="rtmps-untrusted", url=rtmps_url,
+        steps=[{"do": "play"}, {"after": {"ms": RTMP_PLAY_MS}, "do": "quit"}],
+        settings={}, check=check_rejected, timeout_s=60))
     return found
 
 
@@ -292,7 +315,7 @@ def command(lux_cli, case, scenario, evidence):
     arguments = [lux_cli, "--headless", "--scenario", str(scenario), "--evidence", str(evidence)]
     for key, value in sorted(case.settings.items()):
         arguments += ["--set", f"{key}={value}"]
-    return arguments + [case.url]
+    return arguments + case.arguments + [case.url]
 
 
 def run_case(lux_cli, case, directory):
@@ -323,6 +346,9 @@ def parse_args(argv):
     parser.add_argument("--dash-url", default=DASH_URL)
     parser.add_argument("--hls-url", default=HLS_URL)
     parser.add_argument("--rtmp-url", default=RTMP_URL)
+    parser.add_argument("--rtmps-url", default=RTMPS_URL)
+    parser.add_argument("--ca-bundle", type=pathlib.Path,
+                        help="PEM bundle that trusts the RTMPS origin's certificate")
     parser.add_argument("--only", action="append", default=[],
                         help="run only the named case; repeat for more")
     return parser.parse_args(argv)
@@ -330,7 +356,8 @@ def parse_args(argv):
 
 def main(argv=None):
     args = parse_args(sys.argv[1:] if argv is None else argv)
-    selected = [case for case in cases(args.dash_url, args.hls_url, args.rtmp_url)
+    selected = [case for case in cases(args.dash_url, args.hls_url, args.rtmp_url,
+                                          args.rtmps_url, args.ca_bundle)
                 if not args.only or case.name in args.only]
     if not selected:
         print("no case matches --only", file=sys.stderr)

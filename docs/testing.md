@@ -139,9 +139,11 @@ origins run on the CI runner only; never install or run them on a development ma
 modules, pinned by version and by the `h1:` checksum that the Go checksum database records, and fails when a
 download does not match. [`serve.sh`](../tools/live_acceptance/serve.sh) starts both on loopback: livesim2 serves
 its `testpic_2s` asset at `tsbd_30` (a 30 s window of 2 s segments) with a local `UTCTiming`, and mediamtx serves
-MPEG-TS HLS of 2 s segments and RTMP from a test pattern that FFmpeg publishes over RTSP.
+MPEG-TS HLS of 2 s segments, RTMP and RTMPS from a test pattern that FFmpeg publishes over RTSP. For RTMPS the
+script first creates a one-day self-signed certificate for `127.0.0.1` with `openssl`, and the workflow passes it to the
+checker as `--ca-bundle`.
 [`live_acceptance.py`](../tools/live_acceptance/live_acceptance.py) then runs `lux-cli --headless` with a scenario
-and `--evidence` for each case and checks the `live` and `warning` records that the evidence log holds. The `rtmp-play` case has no manifest and so no `live` records; it checks the media events and the presented frames instead.
+and `--evidence` for each case and checks the `live` and `warning` records that the evidence log holds. The RTMP and RTMPS cases have no manifest and so no `live` records; they check the media events and the presented frames instead.
 
 | Case | Scenario | Assertion and tolerance |
 |------|----------|-------------------------|
@@ -150,6 +152,8 @@ and `--evidence` for each case and checks the `live` and `warning` records that 
 | `dash-pause-<policy>`, once per `live.behind_window.recovery` | Pause for 40 s, longer than the window, then play | `seek_to_live` logs one `warning` with `LiveBehindWindow` and `seek_to_window_start` one or two, each from a playhead behind the window; the destination is within one segment after the window start, or within one segment of the live position, and the seek lands within one segment of it. `error` ends with exit 12 and neither warns nor seeks |
 | `hls-hold` | Join and play for 65 s | The target latency and the join latency are the hold-back of three target durations (6 s) within one target duration, and every sample for at least 60 s is at the live edge and playing |
 | `rtmp-play` | Play `rtmp://127.0.0.1:1935/live/main` for 10 s | The stream reaches `playing`, never waits again, moves the playhead past 5 s, presents at least 100 frames and renders audio. The FLV from the RTMP provider goes through the own FLV demuxer |
+| `rtmps-play` | Play `rtmps://127.0.0.1:1936/live/main` for 10 s with `--ca-bundle` set to that certificate | The same checks as `rtmp-play`. The connection uses TLS, and chain and hostname verification stay on |
+| `rtmps-untrusted` | Play the same URL with the default trust bundle | `lux-cli` ends with a playback error (exit 11 to 14), never reaches `playing` and presents no frame |
 
 The tolerances are one segment because the live edge moves in whole segments and a sample can be taken on either
 side of a step. The recovery checks add 100 ms, because livesim2 audio segments last 2.006 s, and the policy seeks one manifest segment past the window start. `seek_to_window_start` may warn a second time, because the window can slide one step between the decision and the seek and leave the playhead a few milliseconds behind it; the check then holds the second warning to the same rules, after the first recovery seek. The job uploads each case's scenario, evidence and `stderr` with a `report.json`, and
