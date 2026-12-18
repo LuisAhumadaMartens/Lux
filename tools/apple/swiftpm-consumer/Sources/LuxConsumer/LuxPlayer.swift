@@ -156,6 +156,47 @@ public struct LuxStitchedAdBreak: Sendable, Equatable {
     }
 }
 
+public struct LuxServerGuidedAdBreak: Sendable, Equatable {
+    public let id: String
+    public let contentStart: Double
+    public let duration: Double
+    public let resumeOffset: Double?
+    public let skipControlOffset: Double?
+    public let skipControlDuration: Double?
+    public let restrictSkip: Bool
+    public let restrictJump: Bool
+
+    public init(
+        id: String,
+        contentStart: Double,
+        duration: Double,
+        resumeOffset: Double? = nil,
+        skipControlOffset: Double? = nil,
+        skipControlDuration: Double? = nil,
+        restrictSkip: Bool = false,
+        restrictJump: Bool = false
+    ) {
+        self.id = id
+        self.contentStart = contentStart
+        self.duration = duration
+        self.resumeOffset = resumeOffset
+        self.skipControlOffset = skipControlOffset
+        self.skipControlDuration = skipControlDuration
+        self.restrictSkip = restrictSkip
+        self.restrictJump = restrictJump
+    }
+}
+
+public struct LuxClientSideAdBreak: Sendable, Equatable {
+    public let id: String
+    public let contentStart: Double
+
+    public init(id: String, contentStart: Double) {
+        self.id = id
+        self.contentStart = contentStart
+    }
+}
+
 public struct LuxAdBreak: Sendable, Equatable {
     public let id: String
     public let start: Double
@@ -216,6 +257,48 @@ public struct LuxAdRestriction: Sendable, Equatable {
     }
 }
 
+public enum LuxTimedMetadataKind: Sendable, Equatable {
+    case emsg
+    case id3
+    case unknown(UInt32)
+
+    init(rawValue: UInt32) {
+        switch rawValue {
+        case UInt32(LUX_TIMED_METADATA_EMSG): self = .emsg
+        case UInt32(LUX_TIMED_METADATA_ID3): self = .id3
+        default: self = .unknown(rawValue)
+        }
+    }
+}
+
+public struct LuxTimedMetadata: Sendable, Equatable {
+    public let kind: LuxTimedMetadataKind
+    public let scheme: String
+    public let value: String
+    public let id: UInt32
+    public let startTime: Double
+    public let duration: Double
+    public let payload: [UInt8]
+
+    public init(
+        kind: LuxTimedMetadataKind,
+        scheme: String,
+        value: String,
+        id: UInt32,
+        startTime: Double,
+        duration: Double,
+        payload: [UInt8]
+    ) {
+        self.kind = kind
+        self.scheme = scheme
+        self.value = value
+        self.id = id
+        self.startTime = startTime
+        self.duration = duration
+        self.payload = payload
+    }
+}
+
 public enum LuxEvent: Sendable, Equatable {
     case loadStart(sequence: UInt64, currentTime: Double, duration: Double)
     case progress(sequence: UInt64, currentTime: Double, duration: Double)
@@ -260,6 +343,7 @@ public final class LuxPlayer {
     private var notificationID: UInt?
     private var eventContinuations: [UUID: AsyncStream<LuxEvent>.Continuation] = [:]
     private var restrictionContinuations: [UUID: AsyncStream<LuxAdRestriction>.Continuation] = [:]
+    private var metadataContinuations: [UUID: AsyncStream<LuxTimedMetadata>.Continuation] = [:]
     private var drainObservers: [UUID: @MainActor () -> Void] = [:]
 
     package var rawHandle: lux_handle { handle }
@@ -321,6 +405,37 @@ public final class LuxPlayer {
         _ = lux_player_set_ad_restrictions_enabled(handle, 0)
     }
 
+    public var timedMetadata: AsyncStream<LuxTimedMetadata> {
+        let id = UUID()
+        return AsyncStream { continuation in
+            guard handle != 0 else {
+                continuation.finish()
+                return
+            }
+            if metadataContinuations.isEmpty {
+                guard lux_player_set_timed_metadata_enabled(handle, 1) == LUX_STATUS_OK else {
+                    continuation.finish()
+                    return
+                }
+            }
+            metadataContinuations[id] = continuation
+            continuation.onTermination = { @Sendable [weak self] _ in
+                Task { @MainActor [weak self] in
+                    self?.removeMetadataContinuation(id)
+                }
+            }
+        }
+    }
+
+    private func removeMetadataContinuation(_ id: UUID) {
+        guard metadataContinuations.removeValue(forKey: id) != nil,
+              metadataContinuations.isEmpty,
+              handle != 0 else {
+            return
+        }
+        _ = lux_player_set_timed_metadata_enabled(handle, 0)
+    }
+
     public init() throws {
         var config = lux_player_config()
         config.struct_size = UInt32(MemoryLayout<lux_player_config>.size)
@@ -343,6 +458,9 @@ public final class LuxPlayer {
             continuation.finish()
         }
         for continuation in restrictionContinuations.values {
+            continuation.finish()
+        }
+        for continuation in metadataContinuations.values {
             continuation.finish()
         }
         if handle != 0 {
@@ -375,6 +493,10 @@ public final class LuxPlayer {
             continuation.finish()
         }
         restrictionContinuations.removeAll()
+        for continuation in metadataContinuations.values {
+            continuation.finish()
+        }
+        metadataContinuations.removeAll()
     }
 
     public var source: String {
@@ -618,6 +740,89 @@ public final class LuxPlayer {
         return accepted != 0
     }
 
+    public func setServerGuidedAdBreaks(_ breaks: [LuxServerGuidedAdBreak]) throws -> Bool {
+        var records: [lux_interstitial_ad_break] = []
+        var ids: [CChar] = []
+        records.reserveCapacity(breaks.count)
+        for adBreak in breaks {
+            let bytes = Array(adBreak.id.utf8)
+            guard let size = UInt32(exactly: bytes.count) else {
+                throw LuxError.invalidArgument
+            }
+            var record = lux_interstitial_ad_break()
+            record.struct_size = UInt32(MemoryLayout<lux_interstitial_ad_break>.size)
+            record.id_size = size
+            record.content_start = adBreak.contentStart
+            record.duration = adBreak.duration
+            if let offset = adBreak.resumeOffset {
+                record.resume_offset = offset
+                record.has_resume_offset = 1
+            }
+            if let offset = adBreak.skipControlOffset {
+                record.skip_control_offset = offset
+                record.has_skip_control_offset = 1
+            }
+            if let duration = adBreak.skipControlDuration {
+                record.skip_control_duration = duration
+                record.has_skip_control_duration = 1
+            }
+            record.restrict_skip = adBreak.restrictSkip ? 1 : 0
+            record.restrict_jump = adBreak.restrictJump ? 1 : 0
+            records.append(record)
+            ids.append(contentsOf: bytes.map { CChar(bitPattern: $0) })
+        }
+        var accepted: UInt8 = 0
+        try records.withUnsafeBufferPointer { recordBuffer in
+            try ids.withUnsafeBufferPointer { idBuffer in
+                try Self.check(lux_player_set_server_guided_ad_breaks(
+                    handle, recordBuffer.baseAddress, recordBuffer.count,
+                    idBuffer.baseAddress, idBuffer.count, &accepted))
+            }
+        }
+        return accepted != 0
+    }
+
+    public func setClientSideAdBreaks(_ breaks: [LuxClientSideAdBreak]) throws -> Bool {
+        var records: [lux_client_side_ad_break] = []
+        var ids: [CChar] = []
+        records.reserveCapacity(breaks.count)
+        for adBreak in breaks {
+            let bytes = Array(adBreak.id.utf8)
+            guard let size = UInt32(exactly: bytes.count) else {
+                throw LuxError.invalidArgument
+            }
+            var record = lux_client_side_ad_break()
+            record.struct_size = UInt32(MemoryLayout<lux_client_side_ad_break>.size)
+            record.id_size = size
+            record.content_start = adBreak.contentStart
+            records.append(record)
+            ids.append(contentsOf: bytes.map { CChar(bitPattern: $0) })
+        }
+        var accepted: UInt8 = 0
+        try records.withUnsafeBufferPointer { recordBuffer in
+            try ids.withUnsafeBufferPointer { idBuffer in
+                try Self.check(lux_player_set_client_side_ad_breaks(
+                    handle, recordBuffer.baseAddress, recordBuffer.count,
+                    idBuffer.baseAddress, idBuffer.count, &accepted))
+            }
+        }
+        return accepted != 0
+    }
+
+    public func reportClientSideAdBreak(_ id: String, at time: Double) throws -> Bool {
+        let bytes = Array(id.utf8).map { CChar(bitPattern: $0) }
+        var accepted: UInt8 = 0
+        try bytes.withUnsafeBufferPointer { buffer in
+            try Self.check(lux_player_report_client_side_ad_break(
+                handle, buffer.baseAddress, buffer.count, time, &accepted))
+        }
+        return accepted != 0
+    }
+
+    public func endClientSideAdBreak() throws {
+        try Self.check(lux_player_end_client_side_ad_break(handle))
+    }
+
     private static func emptyAdBreak() -> lux_ad_break {
         var record = lux_ad_break()
         record.struct_size = UInt32(MemoryLayout<lux_ad_break>.size)
@@ -839,6 +1044,7 @@ public final class LuxPlayer {
     public func drainEvents() {
         deliverPolledEvents()
         deliverAdRestrictions()
+        deliverTimedMetadata()
         for observer in drainObservers.values {
             observer()
         }
@@ -888,6 +1094,47 @@ public final class LuxPlayer {
                 requested: record.requested)
             for continuation in restrictionContinuations.values {
                 continuation.yield(restriction)
+            }
+        }
+    }
+
+    private func deliverTimedMetadata() {
+        guard !metadataContinuations.isEmpty else {
+            return
+        }
+        while true {
+            var record = lux_timed_metadata()
+            record.struct_size = UInt32(MemoryLayout<lux_timed_metadata>.size)
+            var size = 0
+            var available: UInt8 = 0
+            let first = lux_player_poll_timed_metadata(handle, &record, nil, &size, &available)
+            guard first == LUX_STATUS_OK || first == LUX_STATUS_BUFFER_TOO_SMALL,
+                  available != 0 else {
+                return
+            }
+            var bytes = [UInt8](repeating: 0, count: size)
+            if first == LUX_STATUS_BUFFER_TOO_SMALL {
+                guard lux_player_poll_timed_metadata(handle, &record, &bytes, &size, &available) == LUX_STATUS_OK,
+                      available != 0 else {
+                    return
+                }
+            }
+            let schemeEnd = Int(record.scheme_size)
+            let valueEnd = schemeEnd + Int(record.value_size)
+            let payloadEnd = valueEnd + Int(record.payload_size)
+            guard payloadEnd <= bytes.count else {
+                return
+            }
+            let metadata = LuxTimedMetadata(
+                kind: LuxTimedMetadataKind(rawValue: record.kind),
+                scheme: String(decoding: bytes[0..<schemeEnd], as: UTF8.self),
+                value: String(decoding: bytes[schemeEnd..<valueEnd], as: UTF8.self),
+                id: record.id,
+                startTime: record.start_time,
+                duration: record.duration,
+                payload: Array(bytes[valueEnd..<payloadEnd]))
+            for continuation in metadataContinuations.values {
+                continuation.yield(metadata)
             }
         }
     }
