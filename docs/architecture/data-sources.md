@@ -379,6 +379,10 @@ options above still win over it.
   a restart.
 - **Statistics.** `UdpByteStream::Statistics` reports received, filtered and malformed datagrams, delivered bytes,
   lost, reordered and late packets, resynchronisations and source changes.
+- **Tests.** `lux_cli_udp_playback` plays a paced MPEG-TS stream through `lux-cli` over unicast UDP, RTP with
+  reordered and missing packets, and loopback multicast. A fourth run drops five datagrams of a plain UDP stream once
+  playback has started, and passes only when playback carries on for 12 s of media past the start, with no `waiting`
+  after `playing`, no error and at least 200 presented frames.
 
 Not covered yet: the Android `WifiManager.MulticastLock` and the Apple multicast entitlement (the provider only
 runs in the desktop port), RTCP, FEC, and the Windows desktop port (Windows builds the engine only). iOS and tvOS
