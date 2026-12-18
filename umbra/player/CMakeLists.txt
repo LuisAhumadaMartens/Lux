@@ -13,6 +13,8 @@ add_library(umbra_player STATIC
   player.cc
   player_default.cc
   source_router.cc
+  single_byte_encoding.cc
+  single_byte_encoding_tables.cc
   srt_parser.cc
   ../text/ttml_parser.cc
   text_track_routing.cc
