@@ -230,5 +230,6 @@ mappings, but it does not yet drive the rest of the ads module.
 `TimedMetadataRouter` is not wired to `umbra::player::Player`, client-side
 breaks do not reach the player's clock, and neither server-guided breaks nor
 the provider mapping have a C ABI, JavaScript or Swift binding. Asset lists,
-the second pipeline and the interstitial events are #256's. The element-level conformance cases that also assert the events belong
-to #374, and the rest to #248.
+the second pipeline and the interstitial events are #256's. Stitched and
+server-guided breaks have element-level conformance cases that also assert the
+events; the client-side case waits for client-side breaks on the player clock.
