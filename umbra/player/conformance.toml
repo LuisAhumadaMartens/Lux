@@ -920,6 +920,7 @@ status = "implemented"
 since = "M10"
 stability = "experimental"
 tests = [
+  "AdModelConformance.ClientSideBreaksLeaveTheContentClockAlone",
   "AdModelConformance.StitchedBreaksPlayThroughOnThePresentationTimeline",
   "AdModelConformance.SeekingIntoAStitchedBreakUsesPresentationTime",
   "PlayerTest.StitchedAdBreaksMapContentTimeAndTheCurrentBreak",
@@ -979,6 +980,7 @@ status = "implemented"
 since = "M10"
 stability = "experimental"
 tests = [
+  "AdModelConformance.ClientSideBreaksLeaveTheContentClockAlone",
   "ClientSidePlayerTest.BreaksAreListedInContentTimeOrder",
   "ClientSidePlayerTest.ContentTimeIsCurrentTime",
   "ClientSidePlayerTest.ForwardSeekIsLeftToTheAdManager",
@@ -997,6 +999,7 @@ status = "implemented"
 since = "M10"
 stability = "experimental"
 tests = [
+  "AdModelConformance.ClientSideBreaksLeaveTheContentClockAlone",
   "ClientSidePlayerTest.ReportedBreakIsTheCurrentBreak",
   "ClientSidePlayerTest.InvalidBreaksAndReportsAreRejected",
 ]
@@ -1010,6 +1013,7 @@ status = "implemented"
 since = "M10"
 stability = "experimental"
 tests = [
+  "AdModelConformance.ClientSideBreaksLeaveTheContentClockAlone",
   "ClientSidePlayerTest.ReportedBreakIsTheCurrentBreak",
 ]
 note = "Reports that the client-side break has finished, so currentAdBreak is empty again (ADR-0048). C++ only; no binding yet."
@@ -1038,6 +1042,7 @@ status = "implemented"
 since = "M10"
 stability = "experimental"
 tests = [
+  "AdModelConformance.ClientSideBreaksLeaveTheContentClockAlone",
   "PlayerTest.StitchedAdBreaksMapContentTimeAndTheCurrentBreak",
   "PlayerTest.ContentTimeEqualsCurrentTimeWithoutAdBreaks",
   "CApiTextCueTest.StitchedAdBreaksReportContentTimeAndTheCurrentBreak",
@@ -1054,6 +1059,7 @@ status = "implemented"
 since = "M10"
 stability = "experimental"
 tests = [
+  "AdModelConformance.ClientSideBreaksLeaveTheContentClockAlone",
   "AdModelConformance.StitchedBreaksPlayThroughOnThePresentationTimeline",
   "AdModelConformance.SeekingIntoAStitchedBreakUsesPresentationTime",
   "PlayerTest.StitchedAdBreaksMapContentTimeAndTheCurrentBreak",
@@ -1072,6 +1078,7 @@ status = "implemented"
 since = "M10"
 stability = "experimental"
 tests = [
+  "AdModelConformance.ClientSideBreaksLeaveTheContentClockAlone",
   "AdModelConformance.StitchedBreaksPlayThroughOnThePresentationTimeline",
   "AdModelConformance.SeekingIntoAStitchedBreakUsesPresentationTime",
   "PlayerTest.StitchedAdBreaksMapContentTimeAndTheCurrentBreak",

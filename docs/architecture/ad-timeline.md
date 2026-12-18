@@ -241,5 +241,5 @@ mappings, but it does not yet drive the rest of the ads module.
 does not report its breaks to the player yet, and neither server-guided nor
 client-side breaks nor the provider mapping have a C ABI, JavaScript or Swift
 binding. Asset lists, the second pipeline and the interstitial events are
-#256's. Stitched and server-guided breaks have element-level conformance cases
-that also assert the events; client-side breaks do not have one yet.
+#256's. Stitched, server-guided and client-side breaks each have an
+element-level conformance case that also asserts the events.
