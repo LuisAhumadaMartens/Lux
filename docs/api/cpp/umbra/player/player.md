@@ -265,6 +265,11 @@ lies inside it. A break counts as watched once playback runs past its end, and t
 as watched too. Another seek cancels the pending move, and loading a new source forgets which breaks were watched.
 Player::FastSeek() follows the same rule. The move happens in Player::DispatchEvents() after the break ends.
 
+A break that restricts jumping, as `restrict_jump` marks it, plays before a forward seek past it unless it was
+watched, whatever the setting says and also when the seek starts inside another break. While a break that restricts
+skipping plays, as `restrict_skip` marks it, a forward seek returns false and does nothing, and a listener added with
+Player::AddAdRestrictionListener() hears about it. A backward seek still works.
+
 \fn bool umbra::player::Player::FastSeek(double seconds)
 Seeks to a position in seconds, favouring speed over accuracy.
 
@@ -406,6 +411,17 @@ Player::current_ad_break_time() use its answers instead of the breaks set with P
 still give Player::ad_breaks() for the seek bar markers. `currentTime` stays stream time. Null removes the mapping,
 and loading a new source clears it. It is an experimental extension with no HTML counterpart.
 
+\fn Subscription umbra::player::Player::AddAdRestrictionListener(std::function<void(const AdRestriction&)> listener)
+Adds a listener that hears when an ad break stops a seek or a rate change.
+
+While a break that restricts skipping plays, the player rejects a forward seek and a rate above 1, and queues an
+AdRestriction that names the break and what was asked for. Listeners receive it from Player::DispatchEvents(), on the
+sequence that owns the player, so an app can show why the control did nothing. A rate above 1 that was set before
+the break drops to 1 while it plays and comes back after it, unless the app picks another rate during the break.
+Cancelling the returned Subscription removes the listener. Restrictions come from the break tables set with
+Player::SetStitchedAdBreaks() and Player::SetServerGuidedAdBreaks(); a provider mapping does not set them. It is an
+experimental extension with no HTML counterpart.
+
 \fn bool umbra::player::Player::is_at_live_edge() const
 Returns whether the playhead is at the live edge.
 
@@ -463,6 +479,8 @@ Sets the current playback rate.
 
 HTML counterpart: setting `playbackRate`. Deviation, from ADR-0024: only finite, non-negative rates are accepted,
 because reverse playback is out of scope. Other values return false and change nothing. A change fires `ratechange`.
+While an ad break that restricts skipping plays, a rate above 1 returns false and changes nothing, as
+Player::AddAdRestrictionListener() describes.
 
 \fn double umbra::player::Player::default_playback_rate() const
 Returns the rate that the next load starts with.
