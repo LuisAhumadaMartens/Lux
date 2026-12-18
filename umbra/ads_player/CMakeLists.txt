@@ -1,4 +1,4 @@
-add_library(umbra_ads_player STATIC timed_metadata_feed.cc)
+add_library(umbra_ads_player STATIC ad_break_report.cc timed_metadata_feed.cc)
 add_library(umbra::ads_player ALIAS umbra_ads_player)
 target_include_directories(umbra_ads_player PUBLIC
   "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/internal_include>"

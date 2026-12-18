@@ -1,4 +1,5 @@
-add_executable(umbra_ads_player_unittests timed_metadata_feed_test.cc)
+add_executable(umbra_ads_player_unittests ad_break_report_test.cc
+  timed_metadata_feed_test.cc)
 target_link_libraries(umbra_ads_player_unittests PRIVATE
   umbra::ads_player lux_test::player_fixture GTest::gtest_main)
 lux_target_options(umbra_ads_player_unittests)
