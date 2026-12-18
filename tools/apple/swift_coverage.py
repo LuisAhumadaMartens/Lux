@@ -75,7 +75,7 @@ PLAYER_BINDINGS = {
     "AddAdRestrictionListener": ("LuxPlayer.adRestrictions", "Bound as a main-actor AsyncStream of LuxAdRestriction values; refusals are collected while a stream is open."),
     "SkipAdBreak": ("LuxPlayer.skipAdBreak", "Bound; the result is false while the skip control is closed."),
     "CanSkipAdBreak": ("LuxPlayer.canSkipAdBreak", "Bound."),
-    "AddTimedMetadataListener": (None, "Excluded because the Swift wrapper does not yet bind lux_player_poll_timed_metadata."),
+    "AddTimedMetadataListener": ("LuxPlayer.timedMetadata", "Bound as an AsyncStream of LuxTimedMetadata values; the player collects items only while a stream is open."),
     "SetAdTimeMapping": (None, "Excluded because the C ABI has no ad time mapping entry point; a native DAI provider sets it in C++."),
     "Statistics": (None, "Excluded because the C ABI has no statistics entry point."),
     "settings": ("LuxPlayer.setting/setSetting/setAppSetting/resetUserSetting", "Bound through the C ABI settings getters, setters and user reset."),

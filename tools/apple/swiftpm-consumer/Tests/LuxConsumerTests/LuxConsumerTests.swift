@@ -268,6 +268,22 @@ final class LuxConsumerTests: XCTestCase {
     }
 
     @MainActor
+    func testTimedMetadataStreamsFinishOnClose() async throws {
+        let player = try LuxPlayer()
+        var first = player.timedMetadata.makeAsyncIterator()
+        var second = player.timedMetadata.makeAsyncIterator()
+        player.drainEvents()
+        try player.close()
+        let firstFinished = await first.next()
+        let secondFinished = await second.next()
+        XCTAssertNil(firstFinished)
+        XCTAssertNil(secondFinished)
+        var closed = player.timedMetadata.makeAsyncIterator()
+        let closedFinished = await closed.next()
+        XCTAssertNil(closedFinished)
+    }
+
+    @MainActor
     func testEventsFinishOnCloseAndAfterDestruction() async throws {
         var player: LuxPlayer? = try LuxPlayer()
         let stream = try XCTUnwrap(player).events

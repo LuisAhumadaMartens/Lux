@@ -21,6 +21,8 @@ Swift access to the Lux player on iOS and tvOS.
 - ``LuxAdBreak``
 - ``LuxAdRestriction``
 - ``LuxAdRestrictionKind``
+- ``LuxTimedMetadata``
+- ``LuxTimedMetadataKind``
 
 ### Handling errors
 
