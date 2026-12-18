@@ -227,6 +227,24 @@ final class LuxConsumerTests: XCTestCase {
     }
 
     @MainActor
+    func testSharedAdTimelinesReportTheirBreakTables() throws {
+        for timeline in AdTimelineCases.all {
+            let player = try LuxPlayer()
+            let accepted: Bool
+            switch timeline.breaks {
+            case .stitched(let breaks):
+                accepted = try player.setStitchedAdBreaks(breaks)
+            case .serverGuided(let breaks):
+                accepted = try player.setServerGuidedAdBreaks(breaks)
+            case .clientSide(let breaks):
+                accepted = try player.setClientSideAdBreaks(breaks)
+            }
+            XCTAssertTrue(accepted, timeline.name)
+            XCTAssertEqual(try player.adBreaks, timeline.expected, timeline.name)
+        }
+    }
+
+    @MainActor
     func testClientSideAdBreaksReportTheBreakThatPlays() throws {
         let player = try LuxPlayer()
         XCTAssertTrue(try player.setClientSideAdBreaks([
