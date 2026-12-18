@@ -116,6 +116,12 @@ void BufferedReader::Release() {
   buffer_.shrink_to_fit();
 }
 
+void BufferedReader::DeliverAvailableBytes() {
+  assert(sequence_.CalledOnValidSequence());
+  deliver_available_ = true;
+  Pump();
+}
+
 void BufferedReader::Pump() {
   if (closed_) {
     return;
@@ -149,6 +155,14 @@ void BufferedReader::Pump() {
         cursor_ = limit;
         Deliver(pending.request, penumbra::SharedBytes::Copy(view.subspan(
                                      offset - buffer_start_, limit - offset)));
+        pending_.reset();
+      } else if (deliver_available_ && offset >= buffer_start_ &&
+                 BufferEnd() > offset) {
+        const std::span<const uint8_t> view(buffer_);
+        cursor_ = BufferEnd();
+        Deliver(pending.request,
+                penumbra::SharedBytes::Copy(view.subspan(
+                    offset - buffer_start_, BufferEnd() - offset)));
         pending_.reset();
       } else if (!deferred_error_.ok() && fetch_ == nullptr) {
         Deliver(pending.request,
@@ -203,7 +217,8 @@ void BufferedReader::OnFetched(size_t requested,
   } else {
     const std::span<const uint8_t> bytes = result->span();
     buffer_.insert(buffer_.end(), bytes.begin(), bytes.end());
-    if (bytes.size() < requested) {
+    if (bytes.empty() ||
+        (bytes.size() < requested && !source_->Info().partial_reads)) {
       observed_end_ = BufferEnd();
     }
   }

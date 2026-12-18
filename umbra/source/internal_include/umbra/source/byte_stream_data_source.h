@@ -41,6 +41,7 @@ struct ByteStreamDataSourceOptions {
   size_t pause_threshold_bytes = kDefaultPauseThresholdBytes;
   size_t skip_forward_bytes = kDefaultSkipForwardBytes;
   LiveReconnectPolicy reconnect;
+  bool partial_reads = false;
 };
 
 class OpenRequest {

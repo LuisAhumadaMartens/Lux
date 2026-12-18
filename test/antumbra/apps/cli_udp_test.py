@@ -206,9 +206,35 @@ def check(name, log, output):
             raise SystemExit(f"{name}: the log contains {text}")
 
 
-def check_loss(name, log, output, dropped):
-    check(name, log, output)
+def describe_loss(records, drops):
+    start = next((record["t"] for record in records if "t" in record), 0)
+    lines = [f"{(at - start) // 1000000} ms datagram {index} dropped" for index, at in drops]
+    for record in records:
+        kind = record.get("kind")
+        at = (record.get("t", start) - start) // 1000000
+        if kind == "media_event" and record["event"] in ("playing", "waiting"):
+            lines.append(f"{at} ms {record['event']} at {record.get('current_time_us')} us")
+        elif kind == "player_state" and record.get("state") == "starved":
+            lines.append(f"{at} ms starved track {record.get('track')} "
+                         f"clock {record.get('clock_us')} us")
+        elif kind in ("audio_silence", "video_dropped"):
+            lines.append(f"{at} ms {kind} {record.get('reason')} track "
+                         f"{record.get('track')} pts {record.get('pts_us')} us "
+                         f"{record.get('duration_us', record.get('frames'))}")
+        elif kind == "lost":
+            lines.append(f"{at} ms lost {record.get('count')}")
+    lines.sort(key=lambda line: int(line.split(" ", 1)[0]))
+    return "\n".join(lines[:80])
+
+
+def check_loss(name, log, output, drops):
+    dropped = len(drops)
+    try:
+        check(name, log, output)
+    except SystemExit as failure:
+        raise SystemExit(f"{failure}\n{describe_loss(read_records(log), drops)}") from None
     records = read_records(log)
+    output = f"{describe_loss(records, drops)}\n{output}"
     if dropped < 2:
         raise SystemExit(f"{name}: only {dropped} datagrams were dropped\n{output}")
     if played_us(records) < LOSS_PLAYED_US:
@@ -246,7 +272,7 @@ class Pacer:
 class LossyPacer(Pacer):
     def __init__(self, datagrams, bytes_per_second):
         super().__init__(datagrams, bytes_per_second, LOSS_PREBUFFER_BYTES)
-        self.dropped = 0
+        self.drops = []
 
     def due(self):
         start = self.sent
@@ -255,7 +281,7 @@ class LossyPacer(Pacer):
         for index, datagram in enumerate(batch, start):
             if (LOSS_FIRST_DATAGRAM <= index <= LOSS_LAST_DATAGRAM and
                     (index - LOSS_FIRST_DATAGRAM) % LOSS_EVERY == 0):
-                self.dropped += 1
+                self.drops.append((index, time.monotonic_ns()))
             else:
                 kept.append(datagram)
         return kept
@@ -305,7 +331,7 @@ def main():
         output = play(executable, f"udp://@127.0.0.1:{port}",
                       sender(lossy.due, ("127.0.0.1", port)), log,
                       played_past_the_loss)
-        check_loss("loss", log, output, lossy.dropped)
+        check_loss("loss", log, output, lossy.drops)
 
         port = free_port()
         log = root / "multicast.jsonl"

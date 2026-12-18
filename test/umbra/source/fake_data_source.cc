@@ -58,6 +58,18 @@ void FakeDataSource::DeclareSize(std::optional<uint64_t> size) {
   info_.size = size;
 }
 
+void FakeDataSource::SetPartialReads(bool partial_reads) {
+  info_.partial_reads = partial_reads;
+}
+
+void FakeDataSource::DeliverNextUpTo(size_t limit) {
+  if (inflight_.empty()) {
+    return;
+  }
+  inflight_.front().size = std::min(inflight_.front().size, limit);
+  DeliverNext();
+}
+
 void FakeDataSource::DeliverNext() {
   if (inflight_.empty()) {
     return;
