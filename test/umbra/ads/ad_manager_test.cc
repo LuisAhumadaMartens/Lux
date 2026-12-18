@@ -378,6 +378,58 @@ TEST_F(AdManagerTest, ProviderFailuresAndTimeoutRestoreContentAndEmitAdErrors) {
   }
 }
 
+TEST_F(AdManagerTest, ReportsEachBreakFromItsStartToItsEnd) {
+  std::vector<std::pair<std::string, std::int64_t>> progress;
+  std::vector<std::string> ended;
+  std::vector<std::size_t> resumed_before_end;
+  options.on_break_progress = [&](const AdBreak& ad_break,
+                                  penumbra::TimeDelta elapsed) {
+    progress.emplace_back(ad_break.id, elapsed.InMicroseconds());
+  };
+  options.on_break_end = [&](const AdBreak& ad_break) {
+    ended.push_back(ad_break.id);
+    resumed_before_end.push_back(content.restored.size());
+  };
+  ResetManager();
+  provider.complete_on_advance = false;
+  SetBreaks({Break("pre", {.kind = OffsetKind::kStart, .value = 0.0}),
+             Break("mid", {.kind = OffsetKind::kAbsolute, .value = 5.0})});
+  manager->StartContent(penumbra::MediaTime::FromSeconds(100));
+  manager->Tick(penumbra::MediaTime::FromMicroseconds(101'500'000));
+  provider.complete_on_advance = true;
+  manager->Tick(penumbra::MediaTime::FromSeconds(102));
+  EXPECT_FALSE(manager->InAdBreak());
+  manager->OnContentTime(penumbra::MediaTime::FromSeconds(4),
+                         penumbra::MediaTime::FromSeconds(5),
+                         penumbra::MediaTime::FromSeconds(110));
+  EXPECT_TRUE(manager->InAdBreak());
+  manager->Tick(penumbra::MediaTime::FromSeconds(112));
+  EXPECT_EQ(progress, (std::vector<std::pair<std::string, std::int64_t>>{
+                          {"pre", 0}, {"pre", 1'500'000}, {"mid", 0}}));
+  EXPECT_EQ(ended, (std::vector<std::string>{"pre", "mid"}));
+  EXPECT_EQ(resumed_before_end, (std::vector<std::size_t>{0, 1}));
+}
+
+TEST_F(AdManagerTest, AFailedBreakStillReportsItsEnd) {
+  std::vector<std::string> started;
+  std::vector<std::string> ended;
+  options.on_break_progress = [&](const AdBreak& ad_break,
+                                  penumbra::TimeDelta elapsed) {
+    EXPECT_EQ(elapsed, penumbra::TimeDelta::Zero());
+    started.push_back(ad_break.id);
+  };
+  options.on_break_end = [&](const AdBreak& ad_break) {
+    ended.push_back(ad_break.id);
+  };
+  ResetManager();
+  provider.fail_stage = ProviderStage::kPrepare;
+  SetBreaks({Break("pre", {.kind = OffsetKind::kStart, .value = 0.0})});
+  manager->StartContent(penumbra::MediaTime::Zero());
+  EXPECT_FALSE(manager->InAdBreak());
+  EXPECT_EQ(started, (std::vector<std::string>{"pre"}));
+  EXPECT_EQ(ended, (std::vector<std::string>{"pre"}));
+}
+
 TEST_F(AdManagerTest, RejectsReplacementDuringPrerollAndPreservesQueue) {
   SetBreaks({Break("first", {.kind = OffsetKind::kStart}),
              Break("second", {.kind = OffsetKind::kStart})});
