@@ -311,7 +311,7 @@ class CapturingVideoSink final : public VideoSink {
       deadline += kInterval;
       const auto before_sleep = std::chrono::steady_clock::now();
       if (before_sleep < deadline) {
-        std::this_thread::sleep_until(deadline);
+        SleepUntilPrecisely(deadline);
         capture_->RecordPresenterIteration(
             std::chrono::duration<double, std::milli>(
                 std::chrono::steady_clock::now() - deadline)
@@ -395,7 +395,7 @@ class CapturingAudioSink final : public AudioSink {
             std::chrono::duration_cast<std::chrono::steady_clock::duration>(
                 std::chrono::duration<double>(static_cast<double>(frames) /
                                               format_.sample_rate));
-        std::this_thread::sleep_until(deadline);
+        SleepUntilPrecisely(deadline);
       } else {
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
         deadline = std::chrono::steady_clock::now();

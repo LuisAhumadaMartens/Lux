@@ -790,6 +790,16 @@ TEST(DesktopPortTest, CaptureClockStartsWhenTheFirstAudioWindowIsRead) {
             MediaTime::FromMilliseconds(100));
 }
 
+TEST(DesktopPortTest, CapturePreciseSleepNeverReturnsBeforeTheDeadline) {
+  const auto deadline =
+      std::chrono::steady_clock::now() + std::chrono::milliseconds(30);
+  SleepUntilPrecisely(deadline);
+  EXPECT_GE(std::chrono::steady_clock::now(), deadline);
+  const auto past =
+      std::chrono::steady_clock::now() - std::chrono::milliseconds(5);
+  SleepUntilPrecisely(past);
+}
+
 TEST(DesktopPortTest, CapturePresenterTimingSummarisesIterationsAndCosts) {
   AvSyncCapture capture;
   EXPECT_EQ(capture.PresenterTiming().iterations, 0U);
