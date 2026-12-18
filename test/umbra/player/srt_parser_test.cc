@@ -181,6 +181,60 @@ TEST(SrtParserTest, UsesFallbackEncodingAndSupportsPerParseOverride) {
   EXPECT_EQ(overridden.encoding_confidence, 1.0);
 }
 
+TEST(SrtParserTest, DetectsLegacySingleByteEncodingsWhenAutoDetectIsOn) {
+  const std::string header = "1\n00:00:00,000 --> 00:00:01,000\n";
+  const std::string polish_1250 =
+      header +
+      "Za\xbf\xf3\xb3\xe6 g\xea\x9cl\xb9 ja\x9f\xf1. Chcia\xb3"
+      "bym zobaczy\xe6 ten film.";
+  SrtParseOptions options;
+  options.fallback_encoding = "windows-1252";
+  options.auto_detect = true;
+  const SrtParseResult detected = ParseSubRip(polish_1250, options);
+  ASSERT_EQ(detected.cues.size(), 1U);
+  EXPECT_EQ(detected.detected_encoding, "windows-1250");
+  EXPECT_GT(detected.encoding_confidence, 0.0);
+  EXPECT_LT(detected.encoding_confidence, 1.0);
+  EXPECT_EQ(detected.cues.front().runs.front().text,
+            "Za\xc5\xbc\xc3\xb3\xc5\x82\xc4\x87 g\xc4\x99\xc5\x9bl\xc4\x85 "
+            "ja\xc5\xba\xc5\x84. "
+            "Chcia\xc5\x82"
+            "bym zobaczy\xc4\x87 ten film.");
+
+  options.auto_detect = false;
+  const SrtParseResult fallback = ParseSubRip(polish_1250, options);
+  EXPECT_EQ(fallback.detected_encoding, "windows-1252");
+  EXPECT_DOUBLE_EQ(fallback.encoding_confidence, 1.0);
+
+  options.auto_detect = true;
+  options.encoding_override = "ISO_8859-2";
+  const SrtParseResult overridden = ParseSubRip(polish_1250, options);
+  EXPECT_EQ(overridden.detected_encoding, "iso-8859-2");
+  EXPECT_DOUBLE_EQ(overridden.encoding_confidence, 1.0);
+}
+
+TEST(SrtParserTest,
+     DetectsCyrillicSubtitlesAndKeepsTheFallbackForUnclearBytes) {
+  const std::string header = "1\n00:00:00,000 --> 00:00:01,000\n";
+  const std::string russian_1251 =
+      header +
+      "\xcf\xf0\xe8\xe2\xe5\xf2, \xea\xe0\xea \xe4\xe5\xeb\xe0? "
+      "\xd1\xe5\xe3\xee\xe4\xed\xff \xf5\xee\xf0\xee\xf8\xe0\xff "
+      "\xef\xee\xe3\xee\xe4\xe0.";
+  SrtParseOptions options;
+  options.fallback_encoding = "windows-1252";
+  options.auto_detect = true;
+  const SrtParseResult detected = ParseSubRip(russian_1251, options);
+  ASSERT_EQ(detected.cues.size(), 1U);
+  EXPECT_EQ(detected.detected_encoding, "windows-1251");
+  EXPECT_GT(detected.encoding_confidence, 0.0);
+
+  const SrtParseResult unclear = ParseSubRip(header + "\x80", options);
+  ASSERT_EQ(unclear.cues.size(), 1U);
+  EXPECT_EQ(unclear.detected_encoding, "windows-1252");
+  EXPECT_DOUBLE_EQ(unclear.encoding_confidence, 0.0);
+}
+
 TEST(SrtParserTest, FeedsIncrementallyAndRejectsUnsupportedEncoding) {
   SrtParser parser;
   EXPECT_TRUE(parser.Feed("1\n00:00:00,000 --> "));

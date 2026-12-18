@@ -1,7 +1,6 @@
 #include "umbra/player/srt_parser.h"
 
 #include <algorithm>
-#include <array>
 #include <cctype>
 #include <cstddef>
 #include <cstdint>
@@ -10,6 +9,8 @@
 #include <string_view>
 #include <utility>
 #include <vector>
+
+#include "umbra/player/single_byte_encoding.h"
 
 namespace umbra::player::internal {
 namespace {
@@ -113,25 +114,6 @@ bool DecodeUtf16(std::string_view bytes, bool little_endian,
   return true;
 }
 
-std::string DecodeWindows1252(std::string_view bytes) {
-  constexpr std::array<uint16_t, 32> kWindows1252 = {
-      0x20ac, 0x0081, 0x201a, 0x0192, 0x201e, 0x2026, 0x2020, 0x2021,
-      0x02c6, 0x2030, 0x0160, 0x2039, 0x0152, 0x008d, 0x017d, 0x008f,
-      0x0090, 0x2018, 0x2019, 0x201c, 0x201d, 0x2022, 0x2013, 0x2014,
-      0x02dc, 0x2122, 0x0161, 0x203a, 0x0153, 0x009d, 0x017e, 0x0178};
-  std::string output;
-  output.reserve(bytes.size() * 2U);
-  for (const char byte : bytes) {
-    const auto value = static_cast<uint8_t>(byte);
-    const uint32_t code_point =
-        value >= 0x80U && value <= 0x9fU
-            ? kWindows1252.at(static_cast<size_t>(value - 0x80U))
-            : value;
-    AppendUtf8(code_point, &output);
-  }
-  return output;
-}
-
 std::string CanonicalEncoding(std::string_view encoding) {
   std::string canonical;
   canonical.reserve(encoding.size());
@@ -162,23 +144,13 @@ bool DecodeConfigured(std::string_view input, std::string_view requested,
     *encoding = requested;
     return DecodeUtf16(input, requested == "utf-16le", output);
   }
-  if (requested == "windows-1252" || requested == "windows1252" ||
-      requested == "cp1252") {
-    *encoding = "windows-1252";
-    *output = DecodeWindows1252(input);
-    return true;
+  const SingleByteEncoding* single_byte = FindSingleByteEncoding(requested);
+  if (single_byte == nullptr) {
+    return false;
   }
-  if (requested == "iso-8859-1" || requested == "latin1" ||
-      requested == "latin-1") {
-    *encoding = "iso-8859-1";
-    output->clear();
-    output->reserve(input.size() * 2U);
-    for (const char byte : input) {
-      AppendUtf8(static_cast<uint8_t>(byte), output);
-    }
-    return true;
-  }
-  return false;
+  *encoding = single_byte->name;
+  *output = DecodeSingleByte(*single_byte, input);
+  return true;
 }
 
 bool Decode(std::string_view input, const SrtParseOptions& options,
@@ -213,6 +185,16 @@ bool Decode(std::string_view input, const SrtParseOptions& options,
   const std::string_view selected =
       overridden ? options.encoding_override : options.fallback_encoding;
   const std::string requested = CanonicalEncoding(selected);
+  if (!overridden && options.auto_detect) {
+    const SingleByteDetection detection =
+        DetectSingleByteEncoding(input, FindSingleByteEncoding(requested));
+    if (detection.encoding != nullptr) {
+      *encoding = detection.encoding->name;
+      *confidence = detection.confidence;
+      *output = DecodeSingleByte(*detection.encoding, input);
+      return true;
+    }
+  }
   return DecodeConfigured(input, requested, options, output, encoding,
                           confidence);
 }
