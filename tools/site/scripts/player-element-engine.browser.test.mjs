@@ -2098,6 +2098,139 @@ test("an MP3 file plays to the end on the WebCodecs path", { skip: skipChromium 
   }
 });
 
+function tapAudioOutput() {
+  globalThis.audioDemands = [];
+  globalThis.audioAnalysers = [];
+  const AudioWorkletNodeConstructor = globalThis.AudioWorkletNode;
+  globalThis.AudioWorkletNode = class extends AudioWorkletNodeConstructor {
+    constructor(...args) {
+      super(...args);
+      this.port.addEventListener("message", ({ data }) => {
+        if (data?.type === "demand") {
+          globalThis.audioDemands.push({
+            epoch: data.epoch,
+            underrunFrames: data.underrunFrames,
+            time: globalThis.fixture?.player.currentTime ?? 0,
+          });
+        }
+      });
+    }
+
+    connect(...args) {
+      const analyser = this.context.createAnalyser();
+      analyser.fftSize = 8192;
+      analyser.smoothingTimeConstant = 0;
+      super.connect(analyser);
+      globalThis.audioAnalysers.push(analyser);
+      return super.connect(...args);
+    }
+  };
+  globalThis.dominantFrequency = () => {
+    const analyser = globalThis.audioAnalysers.at(-1);
+    if (!analyser) {
+      return null;
+    }
+    const bins = new Float32Array(analyser.frequencyBinCount);
+    analyser.getFloatFrequencyData(bins);
+    let loudest = 1;
+    for (let bin = 2; bin < bins.length; bin += 1) {
+      if (bins[bin] > bins[loudest]) {
+        loudest = bin;
+      }
+    }
+    return { frequency: loudest * analyser.context.sampleRate / analyser.fftSize, level: bins[loudest] };
+  };
+}
+
+async function openWebCodecsAudio(source) {
+  const opened = await openEngine(webCodecsSettings, source, tapDrawnFrames, {
+    preparePage: (page) => page.addInitScript(tapAudioOutput),
+  });
+  await opened.page.evaluate(trackOpenFrames);
+  return opened;
+}
+
+const audioUnderrunsWhilePlaying = (page) => page.evaluate(() => {
+  const { player } = globalThis.fixture;
+  const margin = 0.25;
+  const playing = globalThis.audioDemands.filter(
+    ({ time }) => time >= margin && time <= player.duration - margin);
+  return {
+    demands: playing.length,
+    epochs: [...new Set(playing.map(({ epoch }) => epoch))],
+    underrunFrames: playing.length === 0 ? null : playing.at(-1).underrunFrames - playing[0].underrunFrames,
+  };
+});
+
+for (const { codec, source } of [
+  { codec: "AAC", source: "/mse/audio-aac.mp4" },
+  { codec: "Opus", source: "/mse/audio-opus.webm" },
+]) {
+  test(`the ${codec} conformance stream plays to the end on the WebCodecs path without an audio underrun`, {
+    skip: skipChromium,
+  }, async () => {
+    const { context, page, failures } = await openWebCodecsAudio(source);
+    try {
+      await page.getByRole("button", { name: "Play", exact: true }).click();
+      await page.waitForFunction(() => globalThis.fixture.player.ended, undefined, { timeout: 30000 });
+      const state = await webCodecsState(page);
+      assert.ok(state.worklets >= 1, JSON.stringify(state));
+      assert.ok(Math.abs(state.time - state.duration) < 0.1, JSON.stringify(state));
+      const underruns = await audioUnderrunsWhilePlaying(page);
+      assert.ok(underruns.demands >= 5, JSON.stringify(underruns));
+      assert.equal(underruns.epochs.length, 1, JSON.stringify(underruns));
+      assert.equal(underruns.underrunFrames, 0, JSON.stringify(underruns));
+      assert.deepEqual([state.error, state.errors], [null, []]);
+      assert.deepEqual(failures, []);
+    } finally {
+      await context.close();
+    }
+  });
+}
+
+test("a 440 Hz Opus tone keeps its pitch on the WebCodecs path at 0.5x, 1x and 2x", {
+  skip: skipChromium,
+}, async () => {
+  const { context, page, failures } = await openWebCodecsAudio("/mse/audio-opus.webm");
+  try {
+    await page.getByRole("button", { name: "Play", exact: true }).click();
+    const measured = [];
+    for (const rate of [1, 0.5, 2]) {
+      const reading = await page.evaluate(async (playbackRate) => {
+        const { player } = globalThis.fixture;
+        const wait = (milliseconds) => new Promise((resolve) => { setTimeout(resolve, milliseconds); });
+        player.playbackRate = playbackRate;
+        const deadline = performance.now() + 3000;
+        let speed = 0;
+        while (performance.now() < deadline && Math.abs(speed - playbackRate) > 0.2 * playbackRate) {
+          const before = player.currentTime;
+          const started = performance.now();
+          await wait(200);
+          speed = (player.currentTime - before) * 1000 / (performance.now() - started);
+        }
+        await wait(250);
+        const from = player.currentTime;
+        await wait(250);
+        return { rate: playbackRate, speed, from, to: player.currentTime, ...globalThis.dominantFrequency() };
+      }, rate);
+      measured.push(reading);
+    }
+    const pitchTolerance = 0.15;
+    for (const reading of measured) {
+      assert.ok(reading.to > reading.from, JSON.stringify(measured));
+      assert.ok(Number.isFinite(reading.level) && reading.level > -60, JSON.stringify(measured));
+      assert.ok(Math.abs(reading.frequency - 440) <= 440 * pitchTolerance, JSON.stringify(measured));
+    }
+    assert.ok(measured[2].to - measured[2].from > 3 * (measured[1].to - measured[1].from), JSON.stringify(measured));
+    assert.equal(await fixture(page, "player.preservesPitch"), true);
+    assert.equal(await fixture(page, "player.error"), null);
+    assert.deepEqual(await fixture(page, "globalThis.fixture.errors"), []);
+    assert.deepEqual(failures, []);
+  } finally {
+    await context.close();
+  }
+});
+
 function withholdActivationUntilPointerDown() {
   let active = false;
   addEventListener("pointerdown", (event) => {
