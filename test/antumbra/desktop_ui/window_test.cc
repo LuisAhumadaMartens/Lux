@@ -37,7 +37,6 @@
 #include "penumbra/desktop/caption_preferences.h"
 #include "penumbra/desktop/desktop_port.h"
 #include "penumbra/desktop/desktop_window_control.h"
-#include "penumbra/desktop/video/presenter.h"
 #include "penumbra/desktop/video/presenter_selection.h"
 #include "penumbra/desktop/video/sdl_session.h"
 #include "penumbra/desktop/video/window_presenter.h"
