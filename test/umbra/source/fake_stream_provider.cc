@@ -47,6 +47,11 @@ class FakeStreamHandle final : public penumbra::ByteStream {
     return absl::OkStatus();
   }
 
+  [[nodiscard]] std::optional<penumbra::TransportStatistics>
+  GetTransportStatistics() const override {
+    return state_->transport_statistics;
+  }
+
  private:
   std::shared_ptr<FakeStreamState> state_;
 };

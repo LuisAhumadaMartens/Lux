@@ -19,6 +19,7 @@
 #include "penumbra/interface/player.h"
 #include "penumbra/interface/port_types.h"
 #include "penumbra/interface/stream_info.h"
+#include "penumbra/interface/stream_provider.h"
 #include "penumbra/interface/task_runner.h"
 #include "penumbra/interface/url_player.h"
 #include "penumbra/interface/url_player_types.h"
@@ -354,6 +355,9 @@ class PlaybackStateMachine {
   void UpdateLiveCatchUp();
   [[nodiscard]] std::int64_t LiveLatencyMs(const LiveTimeline& timeline) const;
   void ReportLiveBounds(const std::optional<LiveTimeline>& timeline);
+  void ReportTransportStatistics();
+  void ReportTransportStatistics(
+      const std::optional<penumbra::TransportStatistics>& statistics);
   void ClearLiveCatchUp();
   void SetLiveFollowing(bool following);
   void ApplyLiveCatchUpRate(double rate);
@@ -435,6 +439,7 @@ class PlaybackStateMachine {
   SampleStore store_;
   bool filling_ = false;
   bool fill_again_ = false;
+  bool reported_transport_ = false;
   bool finishing_video_group_ = false;
 
   NetworkState network_ = NetworkState::kEmpty;

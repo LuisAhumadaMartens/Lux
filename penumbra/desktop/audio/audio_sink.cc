@@ -33,6 +33,19 @@ namespace {
 
 constexpr size_t kChunkFrames = 4096;
 constexpr int32_t kMaxDeviceChannels = 8;
+constexpr int32_t kDummyPeriodsPerSecond = 50;
+
+int32_t DeviceBufferFrames(const AudioSinkOptions& options,
+                           int32_t sample_rate) {
+  if (options.buffer_frames > 0) {
+    return options.buffer_frames;
+  }
+  if (options.driver == "dummy" && sample_rate > 0 &&
+      sample_rate % kDummyPeriodsPerSecond == 0) {
+    return sample_rate / kDummyPeriodsPerSecond;
+  }
+  return 0;
+}
 
 TimeDelta FramesToTime(int64_t frames, int32_t sample_rate) {
   return TimeDelta::FromMicroseconds(frames * 1'000'000 / sample_rate);
@@ -179,9 +192,11 @@ absl::Status DesktopAudioSink::OpenStream(bool use_default_device) {
     }
     events_.physical_device.store(device, std::memory_order_relaxed);
   }
-  if (options_.buffer_frames > 0) {
+  const int32_t buffer_frames =
+      DeviceBufferFrames(options_, format_.sample_rate);
+  if (buffer_frames > 0) {
     SDL_SetHint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES,
-                std::to_string(options_.buffer_frames).c_str());
+                std::to_string(buffer_frames).c_str());
   }
   SDL_AudioSpec spec;
   spec.format = SDL_AUDIO_F32;
@@ -189,6 +204,9 @@ absl::Status DesktopAudioSink::OpenStream(bool use_default_device) {
   spec.freq = format_.sample_rate;
   SDL_AudioStream* stream =
       SDL_OpenAudioDeviceStream(device, &spec, &StreamCallback, &callback_);
+  if (buffer_frames > 0) {
+    SDL_ResetHint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES);
+  }
   if (stream == nullptr) {
     return absl::UnavailableError(
         absl::StrCat("SDL_OpenAudioDeviceStream: ", SDL_GetError()));
