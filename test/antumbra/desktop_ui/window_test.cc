@@ -1118,6 +1118,7 @@ class DesktopWindowDisplayLinkTest : public DesktopWindowLifetimeTest {
 
   struct LoopStatistics {
     int passes = 0;
+    int off_screen_passes = 0;
     std::uint64_t longest_pump_ns = 0;
     std::uint64_t longest_render_ns = 0;
   };
@@ -1128,6 +1129,9 @@ class DesktopWindowDisplayLinkTest : public DesktopWindowLifetimeTest {
     while (SDL_GetTicksNS() < deadline && !done()) {
       const std::uint64_t pump_start = SDL_GetTicksNS();
       EXPECT_TRUE(window_->PumpEvents());
+      if (!penumbra::desktop::IsWindowOnScreen(OnlyWindow())) {
+        ++loop_.off_screen_passes;
+      }
       const std::uint64_t render_start = SDL_GetTicksNS();
       clock_.Advance(absl::Milliseconds(kClockStepMs));
       static_cast<void>(window_->RenderFrame());
@@ -1143,10 +1147,21 @@ class DesktopWindowDisplayLinkTest : public DesktopWindowLifetimeTest {
   }
 
   std::string DescribeLoop(std::uint64_t refreshes) const {
+    std::uint64_t submitted = 0;
+    const auto* control = penumbra::desktop::GetDesktopWindowControl(*port_);
+    if (control != nullptr) {
+      if (const auto statistics = control->GetPresenterStatistics()) {
+        submitted = statistics->stats.submitted_refreshes;
+      }
+    }
     return absl::StrCat(
         refreshes, " refreshes in ", loop_.passes,
         " passes, longest event pump ", loop_.longest_pump_ns / 1'000'000,
-        " ms, longest frame ", loop_.longest_render_ns / 1'000'000, " ms");
+        " ms, longest frame ", loop_.longest_render_ns / 1'000'000,
+        " ms, window off screen in ", loop_.off_screen_passes,
+        " passes, player paused ", player_->paused() ? "yes" : "no", ", ended ",
+        player_->ended() ? "yes" : "no", ", ", submitted,
+        " refreshes submitted in total");
   }
 
   std::uint64_t Refreshes() const {
