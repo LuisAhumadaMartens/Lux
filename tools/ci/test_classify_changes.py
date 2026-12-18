@@ -195,6 +195,13 @@ class ClassifyChangesTest(unittest.TestCase):
                 self.assertEqual(self.decisions()["wasm"], "true")
                 self.assertEqual(self.decisions()["site"], "true")
 
+    def test_wasm_classifier_selects_av_sync_browser_test_inputs(self):
+        for path in ("tools/av_sync/av_sync.py",
+                     "test/fixtures/web/av_sync/flash_beep_vp9_vorbis.webm"):
+            with self.subTest(path=path), mock.patch.object(
+                    classify_changes, "changed_files", return_value=[path]):
+                self.assertEqual(self.decisions()["wasm"], "true")
+
     def test_wasm_classifier_selects_viewport_test_inputs(self):
         for path in ("tools/site/scripts/player-element-engine.browser.test.mjs",
                      "test/fixtures/web/hls_two_heights/master.m3u8"):
