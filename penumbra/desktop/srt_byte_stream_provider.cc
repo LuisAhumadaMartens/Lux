@@ -455,6 +455,21 @@ class SrtStream final : public SrtByteStream {
     return statistics_;
   }
 
+  [[nodiscard]] std::optional<TransportStatistics> GetTransportStatistics()
+      const override {
+    const std::scoped_lock lock(mutex_);
+    if (!statistics_.connected) {
+      return std::nullopt;
+    }
+    return TransportStatistics{
+        .packets_received = statistics_.packets_received,
+        .packets_lost = statistics_.packets_lost,
+        .packets_dropped = statistics_.packets_dropped,
+        .packets_retransmitted = statistics_.packets_retransmitted,
+        .round_trip_ms = statistics_.round_trip_ms,
+        .latency_ms = statistics_.negotiated_latency_ms};
+  }
+
  private:
   void Finish() { finished_ = true; }
 

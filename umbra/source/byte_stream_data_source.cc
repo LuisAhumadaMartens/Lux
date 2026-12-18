@@ -173,6 +173,14 @@ ByteStreamDataSource::~ByteStreamDataSource() { Close(); }
 
 const DataSourceInfo& ByteStreamDataSource::Info() const { return info_; }
 
+std::optional<penumbra::TransportStatistics>
+ByteStreamDataSource::GetTransportStatistics() const {
+  if (stream_ == nullptr) {
+    return std::nullopt;
+  }
+  return stream_->GetTransportStatistics();
+}
+
 size_t ByteStreamDataSource::QueuedBytes() const { return queued_; }
 
 bool ByteStreamDataSource::Paused() const { return paused_; }

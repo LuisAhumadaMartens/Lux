@@ -205,8 +205,9 @@ half-lives and minimum size but keeps the estimate.
 The web transport takes `responseStart` and `responseEnd` from the request's `PerformanceResourceTiming` entry when
 the browser exposes one, since the network stack stamps those regardless of the main thread. It sets
 `cache_hit` when the entry's `transferSize` is 0 and its `decodedBodySize` is not. Without an entry it keeps the
-stream-read timestamps. Cross-origin responses without `Timing-Allow-Origin` still expose `startTime` and
-`responseEnd`, which bound the busy interval.
+stream-read timestamps. Cross-origin responses without `Timing-Allow-Origin` still expose `responseEnd`, and the
+busy interval runs from the response head the page saw to that end, or from `startTime` when the page saw the head
+after it.
 
 ## Consequences
 

@@ -488,6 +488,11 @@ TEST(SrtProviderTest, CallerReceivesTheListenersTransportStream) {
   EXPECT_TRUE(statistics.connected);
   EXPECT_GE(statistics.packets_received, 200);
   EXPECT_GE(statistics.negotiated_latency_ms, 40);
+  const std::optional<TransportStatistics> transport =
+      (*stream)->GetTransportStatistics();
+  ASSERT_TRUE(transport.has_value());
+  EXPECT_GE(transport->packets_received, 200);
+  EXPECT_GE(transport->latency_ms, 40);
 }
 
 TEST(SrtProviderTest, ListenerReceivesTheCallersTransportStream) {
