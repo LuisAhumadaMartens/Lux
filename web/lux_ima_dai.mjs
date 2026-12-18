@@ -119,6 +119,8 @@ export class LuxImaDaiStream extends EventTarget {
   #pendingRequest = null;
   #playSkippedBreaks;
   #seek;
+  #videoElement;
+  #metadataPlayer = null;
 
   constructor({ api, videoElement, adUiElement = null, locale = "", playSkippedBreaks = "last", seek }) {
     super();
@@ -130,6 +132,7 @@ export class LuxImaDaiStream extends EventTarget {
     }
     this.#api = api;
     this.#playSkippedBreaks = playSkippedBreaks;
+    this.#videoElement = videoElement;
     this.#seek = typeof seek === "function" ? seek : (time) => { videoElement.currentTime = time; };
     let uiSettings;
     if (locale && typeof api.UiSettings === "function") {
@@ -179,9 +182,36 @@ export class LuxImaDaiStream extends EventTarget {
     this.#manager?.processMetadata(type, data, timestamp);
   }
 
-  processTimedMetadata({ scheme, data, pts }) {
-    if (scheme === "id3") {
-      this.processMetadata("ID3", data, pts);
+  processTimedMetadata(metadata) {
+    if (metadata.kind !== undefined) {
+      if (metadata.kind === "id3") {
+        const time = Number.isFinite(metadata.startTime) ? metadata.startTime : this.#videoElement?.currentTime ?? 0;
+        this.processMetadata("ID3", metadata.payload, time);
+      }
+      return;
+    }
+    if (metadata.scheme === "id3") {
+      this.processMetadata("ID3", metadata.data, metadata.pts);
+    }
+  }
+
+  attachTimedMetadata(player) {
+    if (!this.#manager) {
+      throw new LuxImaDaiError("create", "The stream has been destroyed");
+    }
+    if (typeof player?.setTimedMetadataListener !== "function") {
+      throw new TypeError("player must support setTimedMetadataListener");
+    }
+    this.detachTimedMetadata();
+    player.setTimedMetadataListener((metadata) => this.processTimedMetadata(metadata));
+    this.#metadataPlayer = player;
+  }
+
+  detachTimedMetadata() {
+    const player = this.#metadataPlayer;
+    this.#metadataPlayer = null;
+    if (player !== null && player.disposed !== true) {
+      player.setTimedMetadataListener(null);
     }
   }
 
@@ -228,6 +258,7 @@ export class LuxImaDaiStream extends EventTarget {
     if (!this.#manager) {
       return;
     }
+    this.detachTimedMetadata();
     this.#manager.removeEventListener?.(this.#events, this.#listener, false);
     this.#manager.reset?.();
     this.#pendingRequest?.reject(new LuxImaDaiError("request", "The stream has been destroyed"));

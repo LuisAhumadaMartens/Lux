@@ -1,3 +1,5 @@
+import type { LuxPlayer, LuxTimedMetadata } from "./lux.d.ts";
+
 export declare const IMA_DAI_SDK_URL: string;
 
 export type LuxImaDaiErrorStage = "load" | "create" | "request" | "stream";
@@ -74,7 +76,9 @@ export declare class LuxImaDaiStream extends EventTarget {
   readonly adBreakActive: boolean;
   requestStream(description: LuxImaDaiStreamRequest): Promise<LuxImaDaiLoadedStream>;
   processMetadata(type: string, data: Uint8Array | Readonly<Record<string, string>>, timestamp: number): void;
-  processTimedMetadata(metadata: { scheme: string; data: Uint8Array; pts: number }): void;
+  processTimedMetadata(metadata: { scheme: string; data: Uint8Array; pts: number } | LuxTimedMetadata): void;
+  attachTimedMetadata(player: Pick<LuxPlayer, "setTimedMetadataListener">): void;
+  detachTimedMetadata(): void;
   contentTimeForStreamTime(streamTime: number): number;
   streamTimeForContentTime(contentTime: number): number;
   previousCuePointForStreamTime(streamTime: number): LuxImaDaiCuePoint | null;
