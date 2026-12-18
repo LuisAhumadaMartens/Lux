@@ -803,6 +803,33 @@ void DescribeLive(pipeline::test::SourceControl& source) {
   source.first_sample_ms = 14000;
 }
 
+TEST_F(PlayerTest, SeekToLiveCancelsAPendingAdSnapback) {
+  Create();
+  SetSrc("https://example.test/live.m3u8");
+  DescribeLive(*source_);
+  Open();
+  Dispatch();
+  Do([&] {
+    ASSERT_TRUE(player_->SetStitchedAdBreaks(
+        {{.id = "a", .start = 5.0, .duration = 2.0}}));
+    EXPECT_TRUE(player_->set_current_time(2.0));
+  });
+  Dispatch();
+  Do([&] {
+    EXPECT_TRUE(player_->set_current_time(10.0));
+    EXPECT_DOUBLE_EQ(player_->current_time(), 5.0);
+    EXPECT_TRUE(player_->SeekToLive());
+  });
+  Do([&] { Fake()->SetMediaTime(penumbra::MediaTime::FromSeconds(15)); });
+  Grant(test::kVideoTrack);
+  Grant(test::kAudioTrack);
+  PortState(penumbra::PlayerState::kReady);
+  PortState(penumbra::PlayerState::kPresenting);
+  Dispatch();
+  ASSERT_FALSE(Fake()->Seeks().empty());
+  EXPECT_EQ(Fake()->Seeks().back(), penumbra::MediaTime::FromSeconds(14));
+}
+
 TEST_F(PlayerTest, LiveAttributesFollowTheSourceTimeline) {
   Create();
   size_t changes = 0;
