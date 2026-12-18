@@ -180,6 +180,23 @@ those polls woke. `presenter_frames` counts completed frame captures.
 submit, read back, and measure a frame. Compare both timings with the clip's
 frame interval when investigating missing flashes or late video.
 
+## Web capture on the WebCodecs path
+
+A browser test in `tools/site/scripts/player-element-engine.browser.test.mjs` plays
+`test/fixtures/web/av_sync/flash_beep_vp9_vorbis.webm`, a twelve-second VP9 and Vorbis
+clip from `generate_clip.py` (regenerate it with `test/fixtures/web/av_sync/generate.sh`),
+on the WebCodecs path in headless Chromium. From half a second to eleven and a half seconds
+of media time it records each `VideoFrame` that the canvas presenter uploads, with its
+average luminance and the upload time, and the RMS level of each render quantum that the
+audio sink's worklet sends to the output, with its context frame. The context's output
+timestamp maps context frames to the same clock as the uploads. The test runs the
+analyser with `--enforce`, `--require-steady-state` and `--expected-markers 11`.
+
+The upload time stands for the frame's presentation and the output timestamp for the
+sound heard, so the measurement leaves out display latency and any latency that the
+browser does not report. Like the offscreen desktop capture, it is evidence for the
+WebCodecs path in CI, not the calibrated measurement on real hardware.
+
 ## Captions over the capture
 
 `av_sync_capture_runner --captions <file.vtt>` loads the WebVTT file, composes

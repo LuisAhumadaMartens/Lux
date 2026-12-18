@@ -132,8 +132,10 @@ def main():
                             "tools/site/scripts/mse-playback.browser.test.mjs",
                             "tools/site/scripts/mse-seek-fault.browser.test.mjs",
                             "tools/site/scripts/mse-seek-switch.browser.test.mjs"}
+                   or path == "tools/av_sync/av_sync.py"
                    or path.startswith(("test/fixtures/web/hls_two_heights/",
-                                       "test/fixtures/web/dash_seek/"))
+                                       "test/fixtures/web/dash_seek/",
+                                       "test/fixtures/web/av_sync/"))
                    or (not is_docs_only(path) or path.startswith(("tools/site/scripts/wasm-loader",
                                                                "tools/site/scripts/wasm-startup-report",
                                                                "tools/site/scripts/fetch-transport",
