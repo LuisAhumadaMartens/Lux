@@ -54,6 +54,8 @@ values = [
   { name = "TextTrackAdd", c_name = "TEXTTRACKADD", value = 31 },
   { name = "TextTrackRemove", c_name = "TEXTTRACKREMOVE", value = 32 },
   { name = "TextTracksChange", c_name = "TEXTTRACKSCHANGE", value = 33 },
+  { name = "KeyStatusChange", c_name = "KEYSTATUSCHANGE", value = 34 },
+  { name = "DrmSessionUpdate", c_name = "DRMSESSIONUPDATE", value = 35 },
 ]
 
 [[enums]]
@@ -578,3 +580,15 @@ summary = "A text track is removed."
 name = "TextTracksChange"
 payload_fields = ["sequence", "current_time", "duration"]
 summary = "The mode of a text track changes."
+
+[[events]]
+name = "KeyStatusChange"
+payload_fields = ["sequence", "current_time", "duration"]
+summary = "The key statuses of a DRM session change."
+detail = "The session as JSON, with `keySystem`, `sessionId` and `keyStatuses` on the event detail on the web."
+
+[[events]]
+name = "DrmSessionUpdate"
+payload_fields = ["sequence", "current_time", "duration"]
+summary = "A DRM session accepts a licence."
+detail = "The session as JSON, with `keySystem`, `sessionId` and `keyStatuses` on the event detail on the web."

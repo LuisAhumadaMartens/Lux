@@ -58,5 +58,7 @@ Some events also carry a detail. The C ABI returns it from `lux_player_poll_entr
 | `texttrackadd` | A text track is added. | `LUX_EVENT_TEXTTRACKADD` (31) | `.textTrackAdd` | `sequence`, `currentTime`, `duration` | None |
 | `texttrackremove` | A text track is removed. | `LUX_EVENT_TEXTTRACKREMOVE` (32) | `.textTrackRemove` | `sequence`, `currentTime`, `duration` | None |
 | `texttrackschange` | The mode of a text track changes. | `LUX_EVENT_TEXTTRACKSCHANGE` (33) | `.textTracksChange` | `sequence`, `currentTime`, `duration` | None |
+| `keystatuschange` | The key statuses of a DRM session change. | `LUX_EVENT_KEYSTATUSCHANGE` (34) | `.keyStatusChange` | `sequence`, `currentTime`, `duration` | The session as JSON, with `keySystem`, `sessionId` and `keyStatuses` on the event detail on the web. |
+| `drmsessionupdate` | A DRM session accepts a licence. | `LUX_EVENT_DRMSESSIONUPDATE` (35) | `.drmSessionUpdate` | `sequence`, `currentTime`, `duration` | The session as JSON, with `keySystem`, `sessionId` and `keyStatuses` on the event detail on the web. |
 
 The Event column is the name JavaScript dispatches. TypeScript and Kotlin name the payload type after the event, as in `LuxTimeUpdateEvent`.

@@ -42,6 +42,8 @@ export enum LuxEventType {
   TextTrackAdd = 31,
   TextTrackRemove = 32,
   TextTracksChange = 33,
+  KeyStatusChange = 34,
+  DrmSessionUpdate = 35,
 }
 
 export enum LuxTextTrackKind {
@@ -507,6 +509,20 @@ export interface LuxTextTracksChangeEvent {
   readonly duration: number;
 }
 
+export interface LuxKeyStatusChangeEvent {
+  readonly type: LuxEventType.KeyStatusChange;
+  readonly sequence: bigint;
+  readonly currentTime: number;
+  readonly duration: number;
+}
+
+export interface LuxDrmSessionUpdateEvent {
+  readonly type: LuxEventType.DrmSessionUpdate;
+  readonly sequence: bigint;
+  readonly currentTime: number;
+  readonly duration: number;
+}
+
 export type LuxEvent =
   | LuxLoadStartEvent
   | LuxProgressEvent
@@ -542,4 +558,6 @@ export type LuxEvent =
   | LuxTextTrackAddEvent
   | LuxTextTrackRemoveEvent
   | LuxTextTracksChangeEvent
+  | LuxKeyStatusChangeEvent
+  | LuxDrmSessionUpdateEvent
 ;

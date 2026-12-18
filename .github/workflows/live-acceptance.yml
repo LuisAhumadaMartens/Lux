@@ -6,6 +6,8 @@ on:
     paths:
       - .github/workflows/live-acceptance.yml
       - antumbra/apps/lux-cli/**
+      - penumbra/desktop/rtmp_byte_stream_provider.cc
+      - penumbra/protocol/rtmp.cc
       - tools/live_acceptance/**
       - umbra/manifest/dash_live.cc
       - umbra/manifest/hls_live.cc
@@ -21,6 +23,8 @@ on:
     paths:
       - .github/workflows/live-acceptance.yml
       - antumbra/apps/lux-cli/**
+      - penumbra/desktop/rtmp_byte_stream_provider.cc
+      - penumbra/protocol/rtmp.cc
       - tools/live_acceptance/**
       - umbra/manifest/dash_live.cc
       - umbra/manifest/hls_live.cc
@@ -92,7 +96,8 @@ jobs:
         run: |
           lux_cli=$(find build/debug -type f -name lux-cli -perm -u+x | head -n 1)
           test -n "$lux_cli"
-          python3 tools/live_acceptance/live_acceptance.py "$lux_cli" "$RUNNER_TEMP/live-acceptance"
+          python3 tools/live_acceptance/live_acceptance.py "$lux_cli" "$RUNNER_TEMP/live-acceptance" \
+            --ca-bundle "$RUNNER_TEMP/live-acceptance/servers/tls/server.crt"
       - name: Upload live evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9

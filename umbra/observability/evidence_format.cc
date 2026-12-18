@@ -40,7 +40,7 @@ constexpr std::array<std::string_view, 2> kAudioSilenceReasonNames = {
 
 constexpr std::array<std::string_view, 2> kSeekModeNames = {"accurate", "fast"};
 
-constexpr std::array<std::string_view, 34> kMediaEventNames = {
+constexpr std::array<std::string_view, 36> kMediaEventNames = {
     "loadstart",
     "progress",
     "suspend",
@@ -74,13 +74,15 @@ constexpr std::array<std::string_view, 34> kMediaEventNames = {
     "texttrackadd",
     "texttrackremove",
     "texttrackschange",
-    "liveedgechange"};
+    "liveedgechange",
+    "keystatuschange",
+    "drmsessionupdate"};
 
 static_assert(static_cast<size_t>(EvidenceKind::kLost) + 1 ==
               kKindNames.size());
 static_assert(static_cast<size_t>(penumbra::PlayerState::kStarved) + 1 ==
               kPlayerStateNames.size());
-static_assert(static_cast<size_t>(player::EventType::kLiveEdgeChange) + 1 ==
+static_assert(static_cast<size_t>(player::EventType::kDrmSessionUpdate) + 1 ==
               kMediaEventNames.size());
 
 template <size_t N>
