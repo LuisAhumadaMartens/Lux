@@ -137,3 +137,21 @@ Optional metric value. An empty value means that no applicable sample exists.
 
 \var umbra::player::Statistic::stability
 Stability contract for the metric value.
+
+\var umbra::player::UnstableDebugStatistics::transport_round_trip_ms
+Round-trip time in milliseconds that the live protocol transport measured at its last report, such as SRT's smoothed RTT. Absent when the source has no transport figures, which is every source other than SRT today, and after a new load; unstable diagnostic value.
+
+\var umbra::player::UnstableDebugStatistics::transport_latency_ms
+Receive latency in milliseconds that the transport negotiated with the sender. Absent with `transport_round_trip_ms`; unstable diagnostic value.
+
+\var umbra::player::UnstableDebugStatistics::transport_packets_received
+Packets that the transport has received since the stream connected. A reconnect starts the count again. Absent with `transport_round_trip_ms`; unstable diagnostic value.
+
+\var umbra::player::UnstableDebugStatistics::transport_packets_lost
+Packets that the transport detected as lost since the stream connected, before any retransmission recovered them. Absent with `transport_round_trip_ms`; unstable diagnostic value.
+
+\var umbra::player::UnstableDebugStatistics::transport_packets_retransmitted
+Retransmitted packets that the transport received since the stream connected. Absent with `transport_round_trip_ms`; unstable diagnostic value.
+
+\var umbra::player::UnstableDebugStatistics::transport_packets_dropped
+Packets that arrived too late for the negotiated latency and were dropped since the stream connected. Absent with `transport_round_trip_ms`; unstable diagnostic value.

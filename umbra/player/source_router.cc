@@ -196,6 +196,10 @@ class RoutedSource final : public pipeline::SampleSource {
   [[nodiscard]] std::string SelectedVideoTrackId() const override {
     return impl_->SelectedVideoTrackId();
   }
+  [[nodiscard]] std::optional<penumbra::TransportStatistics>
+  GetTransportStatistics() const override {
+    return impl_->GetTransportStatistics();
+  }
   [[nodiscard]] std::optional<absl::Time> DateAt(
       penumbra::MediaTime position) const override {
     return impl_->DateAt(position);
@@ -1537,6 +1541,12 @@ class RoutedSource final : public pipeline::SampleSource {
     std::string SelectedVideoTrackId() const {
       return active_ == nullptr ? std::string{}
                                 : active_->SelectedVideoTrackId();
+    }
+
+    std::optional<penumbra::TransportStatistics> GetTransportStatistics()
+        const {
+      return data_source_ == nullptr ? std::nullopt
+                                     : data_source_->GetTransportStatistics();
     }
 
     std::optional<absl::Time> DateAt(penumbra::MediaTime position) const {

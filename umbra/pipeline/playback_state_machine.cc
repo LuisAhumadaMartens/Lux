@@ -31,6 +31,7 @@
 #include "penumbra/interface/port_types.h"
 #include "penumbra/interface/rational.h"
 #include "penumbra/interface/stream_info.h"
+#include "penumbra/interface/stream_provider.h"
 #include "penumbra/interface/task_runner.h"
 #include "penumbra/interface/url_player.h"
 #include "penumbra/interface/url_player_types.h"
@@ -720,6 +721,7 @@ void PlaybackStateMachine::OnTimer(TimerKind kind, uint64_t epoch) {
         FillTracks();
         EvaluateLive();
         UpdateLiveCatchUp();
+        ReportTransportStatistics();
       }
       break;
     case TimerKind::kProgress:
@@ -1121,6 +1123,7 @@ void PlaybackStateMachine::AbortAndReset() {
   ReportOutputConditions();
   ReportRenditionCap(std::nullopt);
   ReportLiveBounds(std::nullopt);
+  ReportTransportStatistics(std::nullopt);
   error_.reset();
   ready_ = ReadyState::kHaveNothing;
   opened_ = false;
@@ -2869,6 +2872,22 @@ std::int64_t PlaybackStateMachine::LiveLatencyMs(
                  absl::Microseconds(timeline.edge_step.InMicroseconds()));
   return (pipeline::LiveLatency(timeline, position_).InMicroseconds() / 1000) +
          absl::ToInt64Milliseconds(since_edge);
+}
+
+void PlaybackStateMachine::ReportTransportStatistics() {
+  if (source_ != nullptr) {
+    ReportTransportStatistics(source_->GetTransportStatistics());
+  }
+}
+
+void PlaybackStateMachine::ReportTransportStatistics(
+    const std::optional<penumbra::TransportStatistics>& statistics) {
+  if (!config_.on_metric || (!statistics.has_value() && !reported_transport_)) {
+    return;
+  }
+  reported_transport_ = statistics.has_value();
+  config_.on_metric(
+      observability::TransportStatisticsSample{.statistics = statistics});
 }
 
 void PlaybackStateMachine::ReportLiveBounds(

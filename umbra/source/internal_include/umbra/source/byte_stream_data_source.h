@@ -87,6 +87,8 @@ class ByteStreamDataSource final
   ~ByteStreamDataSource() override;
 
   [[nodiscard]] const DataSourceInfo& Info() const override;
+  [[nodiscard]] std::optional<penumbra::TransportStatistics>
+  GetTransportStatistics() const override;
   std::shared_ptr<ReadRequest> Read(uint64_t offset, size_t size,
                                     ReadRequest::Callback callback) override;
   void Close() override;

@@ -3,6 +3,7 @@ import contextlib
 import json
 import os
 import pathlib
+import shutil
 import sys
 import tempfile
 
@@ -67,6 +68,13 @@ def play(asset, player, directory):
         console = directory / "player.txt"
         command = player_command(player, log, HERE / "scenarios" / scenario, SETTINGS, source)
         failure = run_player(command, console, 90)
+        keep = os.environ.get("LUX_CONFORMANCE_KEEP")
+        if keep:
+            kept = pathlib.Path(keep) / asset
+            kept.mkdir(parents=True, exist_ok=True)
+            for name in (log, console):
+                if name.exists():
+                    shutil.copy2(name, kept / name.name)
         if failure:
             raise HarnessError(f"{failure}\n{console.read_text(errors='replace')[-2000:]}")
     playback = evidence.read_log(log.read_text(encoding="utf-8"))

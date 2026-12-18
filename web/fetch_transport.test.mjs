@@ -361,16 +361,27 @@ test("reports the browser's responseEnd when the stream read finishes later", as
   assert.equal(metrics.cacheHit, false);
 });
 
-test("a cross-origin entry without Timing-Allow-Origin still bounds the busy interval", async () => {
+test("a cross-origin entry without Timing-Allow-Origin starts the busy interval at the response head", async () => {
   const { metrics } = await timedTransfer({
     clock: [100, 100, 150, 450, 450],
     entries: [{ name: SEGMENT, startTime: 110, responseStart: 0, responseEnd: 260, transferSize: 0,
                 decodedBodySize: 0, nextHopProtocol: "" }]
   });
   assert.equal(metrics.responseStart, 150);
-  assert.equal(metrics.networkStart, 110);
+  assert.equal(metrics.networkStart, 150);
   assert.equal(metrics.networkEnd, 260);
   assert.equal(metrics.cacheHit, false);
+});
+
+test("a cross-origin entry that ends before the page sees the head is timed from the request", async () => {
+  const { metrics } = await timedTransfer({
+    clock: [100, 100, 300, 450, 450],
+    entries: [{ name: SEGMENT, startTime: 110, responseStart: 0, responseEnd: 260, transferSize: 0,
+                decodedBodySize: 0, nextHopProtocol: "" }]
+  });
+  assert.equal(metrics.responseStart, 300);
+  assert.equal(metrics.networkStart, 110);
+  assert.equal(metrics.networkEnd, 260);
 });
 
 test("a response served from the cache is a cache hit", async () => {

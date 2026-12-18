@@ -1291,7 +1291,7 @@ class Player::Impl {
       return false;
     }
     snapback_.reset();
-    observed_break_.reset();
+    RecordFinishedObservedBreak();
     std::vector<ads::TimelineBreak> crossed =
         CrossedBreaks(machine_.CurrentTime(), target);
     if (crossed.empty()) {
@@ -1345,10 +1345,7 @@ class Player::Impl {
     if (policy == settings::AdsSeekPlaySkippedBreaks::kAll) {
       return crossed;
     }
-    const bool keep_last =
-        policy == settings::AdsSeekPlaySkippedBreaks::kLast &&
-        !crossed.empty() && nearest.has_value() &&
-        nearest->stream_start == crossed.back().stream_start;
+    const bool keep_last = policy == settings::AdsSeekPlaySkippedBreaks::kLast;
     std::vector<ads::TimelineBreak> kept;
     for (std::size_t index = 0; index < crossed.size(); ++index) {
       if ((keep_last && index + 1 == crossed.size()) ||
@@ -1483,6 +1480,14 @@ class Player::Impl {
       finished = observed_break_;
       played_breaks_.insert(observed_break_->stream_start.InMicroseconds());
     }
+    if (!finished.has_value() && snapback_.has_value() &&
+        !snapback_->breaks.empty() &&
+        now >= snapback_->breaks.front().stream_end &&
+        (!position.has_value() || position->ad_break.stream_start !=
+                                      snapback_->breaks.front().stream_start)) {
+      finished = snapback_->breaks.front();
+      played_breaks_.insert(finished->stream_start.InMicroseconds());
+    }
     observed_break_.reset();
     if (position.has_value()) {
       observed_break_ = position->ad_break;
@@ -1498,6 +1503,67 @@ class Player::Impl {
     if (!snapback_->breaks.empty()) {
       static_cast<void>(
           SeekTo(ToSeconds(snapback_->breaks.front().stream_start)));
+      return;
+    }
+    const double resume = ToSeconds(snapback_->resume);
+    snapback_.reset();
+    static_cast<void>(SeekTo(resume));
+  }
+
+  void RecordFinishedObservedBreak() {
+    const penumbra::MediaTime now = machine_.CurrentTime();
+    if (observed_break_.has_value() && now.is_finite() &&
+        now >= observed_break_->stream_end) {
+      played_breaks_.insert(observed_break_->stream_start.InMicroseconds());
+    }
+    observed_break_.reset();
+  }
+
+  bool SeekToLive() {
+    if (!machine_.SeekToLive().ok()) {
+      return false;
+    }
+    snapback_.reset();
+    RecordFinishedObservedBreak();
+    return true;
+  }
+
+  void ReconcileAdBreakState() {
+    const ads::AdClock clock = AdClockNow();
+    const auto current = [&clock](const ads::TimelineBreak& ad_break)
+        -> std::optional<ads::TimelineBreak> {
+      const std::optional<ads::BreakPosition> position =
+          clock.BreakAtStreamTime(ad_break.stream_start);
+      if (!position.has_value() ||
+          position->ad_break.stream_start != ad_break.stream_start) {
+        return std::nullopt;
+      }
+      return position->ad_break;
+    };
+    if (observed_break_.has_value()) {
+      observed_break_ = current(*observed_break_);
+    }
+    if (!snapback_.has_value()) {
+      return;
+    }
+    std::optional<penumbra::MediaTime> held;
+    if (!snapback_->breaks.empty()) {
+      held = snapback_->breaks.front().stream_start;
+    }
+    std::vector<ads::TimelineBreak> kept;
+    for (const ads::TimelineBreak& ad_break : snapback_->breaks) {
+      if (std::optional<ads::TimelineBreak> found = current(ad_break)) {
+        kept.push_back(*std::move(found));
+      }
+    }
+    snapback_->breaks = std::move(kept);
+    if (!snapback_->breaks.empty()) {
+      snapback_->resume =
+          std::max(snapback_->resume, snapback_->breaks.back().stream_end);
+      if (snapback_->breaks.front().stream_start != held) {
+        static_cast<void>(
+            SeekTo(ToSeconds(snapback_->breaks.front().stream_start)));
+      }
       return;
     }
     const double resume = ToSeconds(snapback_->resume);
@@ -1591,6 +1657,7 @@ class Player::Impl {
       server_guided_restrictions_.clear();
       ClearClientSideBreaks();
     }
+    ReconcileAdBreakState();
     NotifyDurationChange(before);
     return true;
   }
@@ -1632,6 +1699,7 @@ class Player::Impl {
       stitched_restrictions_.clear();
       ClearClientSideBreaks();
     }
+    ReconcileAdBreakState();
     NotifyDurationChange(before);
     return true;
   }
@@ -1744,9 +1812,10 @@ class Player::Impl {
   void SetAdTimeMapping(std::shared_ptr<const AdTimeMapping> mapping) {
     if (mapping == nullptr) {
       provider_mapping_.reset();
-      return;
+    } else {
+      provider_mapping_.emplace(std::move(mapping));
     }
-    provider_mapping_.emplace(std::move(mapping));
+    ReconcileAdBreakState();
   }
 
   AdBreakInfo PublicBreak(const ads::TimelineBreak& ad_break) const {
@@ -2763,7 +2832,7 @@ TimeRanges Player::buffered() const { return impl_->Buffered(); }
 
 TimeRanges Player::seekable() const { return impl_->Seekable(); }
 
-bool Player::SeekToLive() { return impl_->Machine().SeekToLive().ok(); }
+bool Player::SeekToLive() { return impl_->SeekToLive(); }
 
 double Player::content_time() const { return impl_->ContentTime(); }
 
