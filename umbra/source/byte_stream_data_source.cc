@@ -277,6 +277,7 @@ void ByteStreamDataSource::HandleOpen(penumbra::ByteStreamInfo info) {
   opened_ = true;
   info_.size = info.size;
   info_.seekable = info.seekable;
+  info_.partial_reads = options_.partial_reads && !info.seekable;
   info_.content_type = std::move(info.content_type);
   info_.final_url = std::move(info.final_url);
   if (open_pending_) {
@@ -442,6 +443,9 @@ void ByteStreamDataSource::ServePending() {
   if (Available() >= pending.size) {
     pending_.reset();
     Deliver(pending.request, Take(pending.size));
+  } else if (info_.partial_reads && Available() > 0) {
+    pending_.reset();
+    Deliver(pending.request, Take(static_cast<size_t>(Available())));
   } else if (!stream_error_.ok()) {
     pending_.reset();
     Deliver(pending.request, std::exchange(stream_error_, absl::OkStatus()));
