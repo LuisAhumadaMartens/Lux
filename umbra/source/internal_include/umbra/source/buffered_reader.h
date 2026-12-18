@@ -42,6 +42,7 @@ class BufferedReader {
                                     ReadRequest::Callback callback);
   void Close();
   void Release();
+  void DeliverAvailableBytes();
 
   [[nodiscard]] const DataSourceInfo& Info() const;
   [[nodiscard]] size_t BufferedBytes() const;
@@ -79,6 +80,7 @@ class BufferedReader {
   std::optional<Pending> pending_;
   absl::Status deferred_error_;
   bool closed_ = false;
+  bool deliver_available_ = false;
   base::SequenceChecker sequence_;
 };
 

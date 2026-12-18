@@ -339,8 +339,12 @@ class RoutedSource final : public pipeline::SampleSource {
 
     source::ByteStreamDataSourceOptions ByteStreamOptions() const {
       source::ByteStreamDataSourceOptions options;
-      if (!load_settings_.has_value() || !resolved_.url.scheme.has_value() ||
+      if (!resolved_.url.scheme.has_value() ||
           !source::ReconnectsLiveStream(*resolved_.url.scheme)) {
+        return options;
+      }
+      options.partial_reads = true;
+      if (!load_settings_.has_value()) {
         return options;
       }
       options.reconnect.max_attempts = static_cast<int>(
@@ -516,6 +520,9 @@ class RoutedSource final : public pipeline::SampleSource {
         DiscoverSiblings();
       } else {
         shared_reader = reader_;
+        if (data_source_->Info().partial_reads) {
+          shared_reader->DeliverAvailableBytes();
+        }
       }
       auto created = pipeline::ProgressiveSource::Create(
           data_source_, runner_, redactor_,

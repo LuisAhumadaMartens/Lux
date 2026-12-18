@@ -33,6 +33,8 @@ class FakeDataSource final : public DataSource {
   void Close() override;
 
   void DeliverNext();
+  void DeliverNextUpTo(size_t limit);
+  void SetPartialReads(bool partial_reads);
   void DeliverAll();
   void FailNext(absl::Status status);
   void DeclareSize(std::optional<uint64_t> size);

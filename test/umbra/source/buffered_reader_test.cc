@@ -176,6 +176,35 @@ TEST_F(BufferedReaderTest, ShortReadsMarkTheEndOfAnUnknownSizeSource) {
   EXPECT_EQ(reader_->Info().size, std::nullopt);
 }
 
+TEST_F(BufferedReaderTest, ShortReadsFromAPartialReadSourceAreNotTheEnd) {
+  Make(100000, false, false);
+  source_->SetPartialReads(true);
+  StartRead(0, 30000);
+  source_->DeliverNextUpTo(5000);
+  environment_.RunUntilIdle();
+  EXPECT_TRUE(results_.empty());
+  Pump();
+  ASSERT_EQ(results_.size(), 1U);
+  ASSERT_TRUE(results_[0].ok());
+  EXPECT_EQ(ToVector(*results_[0]), Slice(content_, 0, 30000));
+}
+
+TEST_F(BufferedReaderTest, DeliverAvailableBytesHandsOverWhatIsBuffered) {
+  Make(100000, false, false);
+  source_->SetPartialReads(true);
+  Run([&] { reader_->DeliverAvailableBytes(); });
+  StartRead(0, 30000);
+  source_->DeliverNextUpTo(5000);
+  environment_.RunUntilIdle();
+  ASSERT_EQ(results_.size(), 1U);
+  ASSERT_TRUE(results_[0].ok());
+  EXPECT_EQ(ToVector(*results_[0]), Slice(content_, 0, 5000));
+  const auto next = ReadAndWait(5000, 30000);
+  ASSERT_TRUE(next.ok());
+  EXPECT_FALSE(next->empty());
+  EXPECT_EQ(ToVector(*next), Slice(content_, 5000, next->size()));
+}
+
 TEST_F(BufferedReaderTest, KnownSizeClampsFetchesAndEndsEmpty) {
   Make(20000, true, true);
   const auto tail = ReadAndWait(19990, 100);
