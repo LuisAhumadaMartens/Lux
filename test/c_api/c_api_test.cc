@@ -28,12 +28,16 @@
 #include "absl/time/time.h"
 #include "ad_timeline_fixture.h"
 #include "c_api_test_support.h"
+#include "fake_network.h"
 #include "fake_port.h"
 #include "fake_sample_source.h"
 #include "gtest/gtest.h"
 #ifdef LUX_C_API_DESKTOP_PLAYBACK
 #include "penumbra/desktop/desktop_port.h"
 #include "penumbra/interface/components.h"
+#include "penumbra/interface/crypto_provider.h"
+#include "penumbra/interface/encryption_info.h"
+#include "penumbra/interface/shared_bytes.h"
 #include "umbra/base/task_runner.h"
 #include "umbra/base/test_support/test_task_environment.h"
 #endif
@@ -265,6 +269,10 @@ class CApiTextCueTest : public ::testing::Test {
       umbra::player::internal::PlayerDependencies dependencies;
       dependencies.factory = lux::test::BorrowFactory(*port_);
       dependencies.capabilities = lux::test::BorrowCapabilities(*port_);
+      if (crypto_) {
+        port_->SetCryptoProvider(crypto_);
+        dependencies.port = port_;
+      }
       if (install_text_loader_) {
         dependencies.load_text_track =
             [this](std::string url, size_t max_bytes,
@@ -317,6 +325,7 @@ class CApiTextCueTest : public ::testing::Test {
   }
 
   bool install_text_loader_ = true;
+  std::shared_ptr<penumbra::CryptoProvider> crypto_;
   std::vector<std::string> loaded_urls_;
   size_t loaded_max_bytes_ = 0;
   umbra::player::internal::TextPayloadCallback text_done_;
@@ -1646,6 +1655,150 @@ TEST_F(CApiTextCueTest, AdRuleEntryPointsRejectInvalidArgumentsAndThreads) {
   EXPECT_EQ(available, 9);
 }
 
+struct ProviderMapping {
+  uint8_t has_mapping = 1;
+  std::string break_id = "dai";
+  int releases = 0;
+};
+
+ProviderMapping* MappingOf(void* user_data) {
+  return static_cast<ProviderMapping*>(user_data);
+}
+
+lux_ad_time_mapping ProviderMappingRecord(ProviderMapping& state) {
+  lux_ad_time_mapping mapping{};
+  mapping.struct_size = sizeof(lux_ad_time_mapping);
+  mapping.user_data = &state;
+  mapping.has_mapping = [](void* user_data) -> uint8_t {
+    return MappingOf(user_data)->has_mapping;
+  };
+  mapping.content_time_for_stream_time = [](void*, double stream_time) {
+    if (stream_time < 20.0) {
+      return stream_time;
+    }
+    return stream_time < 30.0 ? 20.0 : stream_time - 10.0;
+  };
+  mapping.stream_time_for_content_time = [](void*, double content_time) {
+    return content_time < 20.0 ? content_time : content_time + 10.0;
+  };
+  mapping.previous_break_for_stream_time =
+      [](void* user_data, double stream_time, lux_ad_break* ad_break, char* id,
+         size_t id_capacity) -> uint8_t {
+    const std::string& break_id = MappingOf(user_data)->break_id;
+    if (stream_time < 20.0) {
+      return 0;
+    }
+    ad_break->id_size = static_cast<uint32_t>(break_id.size());
+    std::copy_n(break_id.data(), std::min(break_id.size(), id_capacity), id);
+    ad_break->start = 20.0;
+    ad_break->end = 30.0;
+    ad_break->content_start = 20.0;
+    ad_break->content_resume = 20.0;
+    return 1;
+  };
+  mapping.release = [](void* user_data) { ++MappingOf(user_data)->releases; };
+  return mapping;
+}
+
+std::optional<std::string> CurrentBreakId(lux_handle handle) {
+  lux_ad_break current{};
+  current.struct_size = sizeof(lux_ad_break);
+  std::string id(16, '\0');
+  size_t id_size = id.size();
+  uint8_t available = 7;
+  EXPECT_EQ(lux_player_get_current_ad_break(handle, &current, id.data(),
+                                            &id_size, &available),
+            LUX_STATUS_OK);
+  if (available == 0) {
+    return std::nullopt;
+  }
+  return id.substr(0, id_size);
+}
+
+double ContentTime(lux_handle handle) {
+  double seconds = -1.0;
+  EXPECT_EQ(lux_player_get_content_time(handle, &seconds), LUX_STATUS_OK);
+  return seconds;
+}
+
+TEST_F(CApiTextCueTest, AProviderTimeMappingAnswersContentTimeAndSnapsBack) {
+  source_->description.streams = {VideoStreamConfig()};
+  source_->description.duration = penumbra::MediaTime::FromSeconds(60);
+  const std::string url = "https://example.test/dai.m3u8";
+  ASSERT_EQ(lux_player_set_source(handle_, url.data(), url.size()),
+            LUX_STATUS_OK);
+  source_->CompleteOpen();
+  DrainEventTypes(handle_);
+
+  ProviderMapping state;
+  const lux_ad_time_mapping mapping = ProviderMappingRecord(state);
+  ASSERT_EQ(lux_player_set_ad_time_mapping(handle_, &mapping), LUX_STATUS_OK);
+  ASSERT_EQ(lux_player_set_current_time(handle_, 25.0), LUX_STATUS_OK);
+  EXPECT_DOUBLE_EQ(ContentTime(handle_), 20.0);
+  EXPECT_EQ(CurrentBreakId(handle_), "dai");
+  double break_time = 0.0;
+  ASSERT_EQ(lux_player_get_current_ad_break_time(handle_, &break_time),
+            LUX_STATUS_OK);
+  EXPECT_DOUBLE_EQ(break_time, 0.0);
+  double current_time = 0.0;
+  ASSERT_EQ(lux_player_get_current_time(handle_, &current_time), LUX_STATUS_OK);
+  EXPECT_DOUBLE_EQ(current_time, 20.0);
+
+  ASSERT_EQ(lux_player_set_current_time(handle_, 40.0), LUX_STATUS_OK);
+  EXPECT_DOUBLE_EQ(ContentTime(handle_), 30.0);
+  EXPECT_EQ(CurrentBreakId(handle_), std::nullopt);
+
+  state.has_mapping = 0;
+  EXPECT_DOUBLE_EQ(ContentTime(handle_), 40.0);
+  state.has_mapping = 1;
+  state.break_id = std::string(300, 'x');
+  ASSERT_EQ(lux_player_set_current_time(handle_, 25.0), LUX_STATUS_OK);
+  EXPECT_EQ(CurrentBreakId(handle_), std::nullopt);
+  EXPECT_EQ(state.releases, 0);
+
+  ASSERT_EQ(lux_player_set_ad_time_mapping(handle_, nullptr), LUX_STATUS_OK);
+  EXPECT_EQ(state.releases, 1);
+  EXPECT_DOUBLE_EQ(ContentTime(handle_), 25.0);
+
+  ProviderMapping replaced;
+  const lux_ad_time_mapping second = ProviderMappingRecord(replaced);
+  ASSERT_EQ(lux_player_set_ad_time_mapping(handle_, &second), LUX_STATUS_OK);
+  ASSERT_EQ(lux_player_set_ad_time_mapping(handle_, &mapping), LUX_STATUS_OK);
+  EXPECT_EQ(replaced.releases, 1);
+  ASSERT_EQ(lux_player_destroy(handle_), LUX_STATUS_OK);
+  handle_ = 0;
+  EXPECT_EQ(state.releases, 2);
+}
+
+TEST_F(CApiTextCueTest, AdTimeMappingRejectsInvalidRecordsAndThreads) {
+  ProviderMapping state;
+  lux_ad_time_mapping mapping = ProviderMappingRecord(state);
+  EXPECT_EQ(lux_player_set_ad_time_mapping(0, &mapping),
+            LUX_STATUS_INVALID_HANDLE);
+  mapping.struct_size = sizeof(lux_ad_time_mapping) - 1;
+  EXPECT_EQ(lux_player_set_ad_time_mapping(handle_, &mapping),
+            LUX_STATUS_INVALID_ARGUMENT);
+  mapping = ProviderMappingRecord(state);
+  mapping.previous_break_for_stream_time = nullptr;
+  EXPECT_EQ(lux_player_set_ad_time_mapping(handle_, &mapping),
+            LUX_STATUS_INVALID_ARGUMENT);
+  mapping = ProviderMappingRecord(state);
+  mapping.has_mapping = nullptr;
+  EXPECT_EQ(lux_player_set_ad_time_mapping(handle_, &mapping),
+            LUX_STATUS_INVALID_ARGUMENT);
+  mapping = ProviderMappingRecord(state);
+  lux_status status = LUX_STATUS_OK;
+  std::thread([&] {
+    status = lux_player_set_ad_time_mapping(handle_, &mapping);
+  }).join();
+  EXPECT_EQ(status, LUX_STATUS_WRONG_THREAD);
+  EXPECT_EQ(state.releases, 0);
+  mapping.release = nullptr;
+  ASSERT_EQ(lux_player_set_ad_time_mapping(handle_, &mapping), LUX_STATUS_OK);
+  ASSERT_EQ(lux_player_set_ad_time_mapping(handle_, nullptr), LUX_STATUS_OK);
+  EXPECT_EQ(state.releases, 0);
+}
+
 TEST_F(CApiTextCueTest, ServerGuidedAdBreaksReportContentTime) {
   source_->description.streams = {VideoStreamConfig()};
   source_->description.duration = penumbra::MediaTime::FromSeconds(60);
@@ -2221,6 +2374,111 @@ void OpenTwoRenditions(lux_handle player,
   ASSERT_EQ(lux_player_set_source(player, url.data(), url.size()),
             LUX_STATUS_OK);
   source.CompleteOpen();
+}
+
+class CopyCipher final : public penumbra::Aes128Cipher {
+ public:
+  bool DecryptCtr(std::span<const uint8_t> counter,
+                  std::span<const uint8_t> input,
+                  std::span<uint8_t> output) override {
+    static_cast<void>(counter);
+    std::ranges::copy(input, output.begin());
+    return true;
+  }
+  bool DecryptCbc(std::span<const uint8_t> iv, std::span<const uint8_t> input,
+                  std::span<uint8_t> output) override {
+    static_cast<void>(iv);
+    std::ranges::copy(input, output.begin());
+    return true;
+  }
+};
+
+class CopyProvider final : public penumbra::CryptoProvider {
+ public:
+  std::unique_ptr<penumbra::Aes128CbcDecryptor> CreateAes128CbcDecryptor(
+      std::span<const uint8_t> key, std::span<const uint8_t> iv) override {
+    static_cast<void>(key);
+    static_cast<void>(iv);
+    return nullptr;
+  }
+  std::unique_ptr<penumbra::Aes128Cipher> CreateAes128Cipher(
+      std::span<const uint8_t> key) override {
+    return key.size() == 16 ? std::make_unique<CopyCipher>() : nullptr;
+  }
+};
+
+class CApiDrmEventTest : public CApiTextCueTest {
+ protected:
+  CApiDrmEventTest() { crypto_ = std::make_shared<CopyProvider>(); }
+};
+
+TEST_F(CApiDrmEventTest, DrmEventsCarryTheSessionAsJsonDetail) {
+  const std::array<uint8_t, 16> key_id = {0, 1, 2,  3,  4,  5,  6,  7,
+                                          8, 9, 10, 11, 12, 13, 14, 15};
+  const std::string licence =
+      R"({"keys":[{"kty":"oct","kid":"AAECAwQFBgcICQoLDA0ODw",)"
+      R"("k":"CQkJCQkJCQkJCQkJCQkJCQ"}],"type":"temporary"})";
+  penumbra::test::HttpScript script;
+  script.chunks.push_back(
+      {.data = penumbra::SharedBytes::Copy(
+           std::vector<uint8_t>(licence.begin(), licence.end())),
+       .arrival_time = absl::ZeroDuration()});
+  ASSERT_TRUE(port_->Http().SetScript(std::move(script)).ok());
+  const std::string server = "https://license.test/clearkey";
+  ASSERT_EQ(lux_settings_set(handle_, "drm.servers.org_w3_clearkey", 27,
+                             server.data(), server.size()),
+            LUX_STATUS_OK);
+  source_->description.streams = {VideoStreamConfig()};
+  source_->description.duration = penumbra::MediaTime::FromMilliseconds(3000);
+  source_->encryption =
+      penumbra::EncryptionInfo{.scheme = penumbra::EncryptionScheme::kCenc,
+                               .key_id = key_id,
+                               .iv = std::vector<uint8_t>(8, 1),
+                               .subsamples = {},
+                               .pattern = std::nullopt};
+  const std::string url = "https://example.test/encrypted.mp4";
+  ASSERT_EQ(lux_player_set_source(handle_, url.data(), url.size()),
+            LUX_STATUS_OK);
+  source_->CompleteOpen();
+  std::vector<QueuedEvent> events = DrainEventsWithDetail(handle_);
+  ASSERT_NE(port_->LatestPlayer(), nullptr);
+  for (int i = 0; i < 4; ++i) {
+    static_cast<void>(port_->LatestPlayer()->RequestData(7, 1));
+    std::ranges::move(DrainEventsWithDetail(handle_),
+                      std::back_inserter(events));
+  }
+  static_cast<void>(
+      port_->LatestPlayer()->EmitState(penumbra::PlayerState::kReady));
+  std::ranges::move(DrainEventsWithDetail(handle_), std::back_inserter(events));
+  EXPECT_TRUE(EventDetails(events, LUX_EVENT_DRMSESSIONUPDATE).empty());
+  for (int i = 0; i < 8; ++i) {
+    std::ranges::move(DrainEventsWithDetail(handle_),
+                      std::back_inserter(events));
+    static_cast<void>(port_->Http().Pump());
+    std::ranges::move(DrainEventsWithDetail(handle_),
+                      std::back_inserter(events));
+  }
+  const std::vector<std::string> updates =
+      EventDetails(events, LUX_EVENT_DRMSESSIONUPDATE);
+  ASSERT_EQ(updates.size(), 1U);
+  const std::string prefix = R"({"keySystem":"org.w3.clearkey","sessionId":")";
+  const std::string suffix =
+      R"(","keyStatuses":[{"keyId":"000102030405060708090a0b0c0d0e0f",)"
+      R"("status":"usable"}]})";
+  ASSERT_GT(updates[0].size(), prefix.size() + suffix.size());
+  EXPECT_TRUE(updates[0].starts_with(prefix)) << updates[0];
+  EXPECT_TRUE(updates[0].ends_with(suffix)) << updates[0];
+  const std::vector<std::string> statuses =
+      EventDetails(events, LUX_EVENT_KEYSTATUSCHANGE);
+  ASSERT_FALSE(statuses.empty());
+  EXPECT_EQ(statuses.back(), updates[0]);
+}
+
+TEST_F(CApiTextCueTest, ClearStreamsQueueNoDrmEvents) {
+  OpenTwoRenditions(handle_, *source_);
+  const std::vector<QueuedEvent> events = DrainEventsWithDetail(handle_);
+  EXPECT_TRUE(EventDetails(events, LUX_EVENT_DRMSESSIONUPDATE).empty());
+  EXPECT_TRUE(EventDetails(events, LUX_EVENT_KEYSTATUSCHANGE).empty());
 }
 
 TEST_F(CApiTextCueTest, TrackListEventsCarryTheTrackIdentifierAsDetail) {

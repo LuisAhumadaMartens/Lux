@@ -49,7 +49,8 @@ The setting is a comma-separated list on the command line and applies at the nex
 whose key ID is not listed, stops playback with a DRM error. The empty default decrypts nothing. Use the setting for
 tests and demonstrations; it is not a way to protect content.
 
-Keys that a licence server sends are not used by the player yet: the licence exchange below is not attached to it.
+To fetch the keys from a licence server instead, leave the setting empty and set the server, as
+[Fetch licences](#fetch-licences) shows.
 
 ## Choose a key system
 
@@ -106,6 +107,31 @@ Requests to individualise a device are not sent to a licence server, and a key s
 5002 `DrmConfigurationUnsupported` without touching the network. The player uses the managed exchange for ClearKey: set
 `drm.servers.org_w3_clearkey` and leave `drm.clearkey.keys` empty, and each new key ID in the stream is requested once,
 with playback of that track waiting for the licence. The platform key systems use it once they arrive.
+
+## Follow DRM sessions
+
+The player reports each licence session through two events, named as in
+[ADR-0047](../adr/0047-shape-drm-like-eme-and-ship-playready-on-edge-and-android-tv.md). Both carry the key system, the
+session identifier and every key of the session with its status.
+
+| Event | When |
+|---|---|
+| `keystatuschange` | The key statuses of a session changed, as the EME `keystatuseschange` event |
+| `drmsessionupdate` | A session accepted a licence. A refused licence fails playback instead |
+
+Key statuses use the EME names: `usable`, `expired`, `released`, `output-restricted`, `output-downscaled`,
+`status-pending` and `internal-error`. In C++ the events are `KeyStatusChangeEvent` and `DrmSessionUpdateEvent`. The C
+ABI queues `LUX_EVENT_KEYSTATUSCHANGE` and `LUX_EVENT_DRMSESSIONUPDATE` with the session as JSON entry detail, and
+JavaScript puts `keySystem`, `sessionId` and `keyStatuses` on the event detail. Swift delivers the events without the
+session. The local keys of `drm.clearkey.keys` open no session and report no events.
+
+```js
+player.addEventListener("keystatuschange", (event) => {
+  for (const { keyId, status } of event.detail.keyStatuses) {
+    console.log(event.detail.sessionId, keyId, status);
+  }
+});
+```
 
 ## DRM on the web
 

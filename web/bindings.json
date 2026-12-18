@@ -6,7 +6,8 @@
     "waiting", "seeking", "seeked", "ended", "durationchange", "timeupdate",
     "play", "pause", "ratechange", "resize", "volumechange", "warning", "liveedgechange",
     "audiotrackadd", "audiotrackremove", "audiotrackschange", "videotrackadd", "videotrackremove",
-    "videotrackschange", "texttrackadd", "texttrackremove", "texttrackschange"
+    "videotrackschange", "texttrackadd", "texttrackremove", "texttrackschange", "keystatuschange",
+    "drmsessionupdate"
   ],
   "methods": [
     ["static create", "(module: LuxModule, options?: LuxPlayerCreateOptions): LuxPlayer"],
@@ -98,6 +99,7 @@
     ["setClientSideAdBreaks", "(breaks: readonly LuxClientSideAdBreak[]): boolean"],
     ["reportClientSideAdBreak", "(id: string, time: number): boolean"],
     ["endClientSideAdBreak", "(): void"],
+    ["setAdTimeMapping", "(mapping: LuxAdTimeMapping | null): void"],
     ["setTimedMetadataListener", "(listener: ((metadata: LuxTimedMetadata) => void) | null): void"],
     ["canSkipAdBreak", "(): boolean"],
     ["skipAdBreak", "(): boolean"],

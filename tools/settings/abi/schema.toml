@@ -54,6 +54,8 @@ values = [
   { name = "TextTrackAdd", c_name = "TEXTTRACKADD", value = 31 },
   { name = "TextTrackRemove", c_name = "TEXTTRACKREMOVE", value = 32 },
   { name = "TextTracksChange", c_name = "TEXTTRACKSCHANGE", value = 33 },
+  { name = "KeyStatusChange", c_name = "KEYSTATUSCHANGE", value = 34 },
+  { name = "DrmSessionUpdate", c_name = "DRMSESSIONUPDATE", value = 35 },
 ]
 
 [[enums]]
@@ -397,146 +399,196 @@ values = [
 [event_struct]
 name = "lux_event"
 fields = [
-  { name = "struct_size", c_type = "uint32_t", ts_name = "structSize", ts_type = "number", kotlin_name = "structSize", kotlin_type = "UInt", swift_name = "structSize", swift_type = "UInt32" },
-  { name = "type", c_type = "uint32_t", ts_name = "type", ts_type = "number", kotlin_name = "type", kotlin_type = "UInt", swift_name = "type", swift_type = "UInt32" },
-  { name = "sequence", c_type = "uint64_t", ts_name = "sequence", ts_type = "bigint", kotlin_name = "sequence", kotlin_type = "ULong", swift_name = "sequence", swift_type = "UInt64" },
-  { name = "current_time", c_type = "double", ts_name = "currentTime", ts_type = "number", kotlin_name = "currentTime", kotlin_type = "Double", swift_name = "currentTime", swift_type = "Double" },
-  { name = "duration", c_type = "double", ts_name = "duration", ts_type = "number", kotlin_name = "duration", kotlin_type = "Double", swift_name = "duration", swift_type = "Double" },
-  { name = "error_code", c_type = "uint32_t", ts_name = "errorCode", ts_type = "number", kotlin_name = "errorCode", kotlin_type = "UInt", swift_name = "errorCode", swift_type = "UInt32" },
+  { name = "struct_size", c_type = "uint32_t", ts_name = "structSize", ts_type = "number", kotlin_name = "structSize", kotlin_type = "UInt", swift_name = "structSize", swift_type = "UInt32", summary = "The size of the structure in bytes." },
+  { name = "type", c_type = "uint32_t", ts_name = "type", ts_type = "number", kotlin_name = "type", kotlin_type = "UInt", swift_name = "type", swift_type = "UInt32", summary = "The event type, one of the constants in the table below." },
+  { name = "sequence", c_type = "uint64_t", ts_name = "sequence", ts_type = "bigint", kotlin_name = "sequence", kotlin_type = "ULong", swift_name = "sequence", swift_type = "UInt64", summary = "The order of the event in the player's queue. Later events have higher numbers." },
+  { name = "current_time", c_type = "double", ts_name = "currentTime", ts_type = "number", kotlin_name = "currentTime", kotlin_type = "Double", swift_name = "currentTime", swift_type = "Double", summary = "The current playback position in seconds when the event was queued." },
+  { name = "duration", c_type = "double", ts_name = "duration", ts_type = "number", kotlin_name = "duration", kotlin_type = "Double", swift_name = "duration", swift_type = "Double", summary = "The duration in seconds when the event was queued." },
+  { name = "error_code", c_type = "uint32_t", ts_name = "errorCode", ts_type = "number", kotlin_name = "errorCode", kotlin_type = "UInt", swift_name = "errorCode", swift_type = "UInt32", summary = "For error and warning, the media error code: 1 aborted, 2 network, 3 decode, 4 source not supported. Zero for other events." },
 ]
 
 [[events]]
 name = "LoadStart"
 payload_fields = ["sequence", "current_time", "duration"]
+summary = "The player starts loading a new source."
 
 [[events]]
 name = "Progress"
 payload_fields = ["sequence", "current_time", "duration"]
+summary = "Media data arrives. It repeats at most every 350 milliseconds while data keeps arriving."
 
 [[events]]
 name = "Suspend"
 payload_fields = ["sequence", "current_time", "duration"]
+summary = "The player stops fetching on purpose, for example because `preload` is `none` or the fetch is complete."
 
 [[events]]
 name = "Abort"
 payload_fields = ["sequence", "current_time", "duration"]
+summary = "A fetch stops before it completes, without an error, for example because a new source replaced it."
 
 [[events]]
 name = "Error"
 payload_fields = ["sequence", "current_time", "duration", "error_code"]
+summary = "Playback stops because of a fatal error. `error_code` holds the media error code."
 
 [[events]]
 name = "Emptied"
 payload_fields = ["sequence", "current_time", "duration"]
+summary = "The player returns to its empty state, for example when a new source replaces the current one."
 
 [[events]]
 name = "Stalled"
 payload_fields = ["sequence", "current_time", "duration"]
+summary = "No media data has arrived for three seconds while the player is fetching."
 
 [[events]]
 name = "LoadedMetadata"
 payload_fields = ["sequence", "current_time", "duration"]
+summary = "The duration and the video dimensions are known."
 
 [[events]]
 name = "LoadedData"
 payload_fields = ["sequence", "current_time", "duration"]
+summary = "Media for the current position is available for the first time."
 
 [[events]]
 name = "CanPlay"
 payload_fields = ["sequence", "current_time", "duration"]
+summary = "Enough data is buffered to start playing, though playback may stop to buffer again."
 
 [[events]]
 name = "CanPlayThrough"
 payload_fields = ["sequence", "current_time", "duration"]
+summary = "The player expects to play to the end without stopping to buffer."
 
 [[events]]
 name = "Playing"
 payload_fields = ["sequence", "current_time", "duration"]
+summary = "Playback starts, or resumes after a pause or a wait for data."
 
 [[events]]
 name = "Waiting"
 payload_fields = ["sequence", "current_time", "duration"]
+summary = "Playback stops because the next frame is not available yet."
 
 [[events]]
 name = "Seeking"
 payload_fields = ["sequence", "current_time", "duration"]
+summary = "A seek starts."
 
 [[events]]
 name = "Seeked"
 payload_fields = ["sequence", "current_time", "duration"]
+summary = "A seek completes."
 
 [[events]]
 name = "Ended"
 payload_fields = ["sequence", "current_time", "duration"]
+summary = "Playback reaches the end of the media."
 
 [[events]]
 name = "DurationChange"
 payload_fields = ["sequence", "current_time", "duration"]
+summary = "The duration changes."
 
 [[events]]
 name = "TimeUpdate"
 payload_fields = ["sequence", "current_time", "duration"]
+summary = "The current position changes. During playback it repeats at the interval that `player.events.timeupdate_interval_ms` sets."
 
 [[events]]
 name = "Play"
 payload_fields = ["sequence", "current_time", "duration"]
+summary = "The player leaves the paused state, after a call to play or through autoplay."
 
 [[events]]
 name = "Pause"
 payload_fields = ["sequence", "current_time", "duration"]
+summary = "The player enters the paused state."
 
 [[events]]
 name = "RateChange"
 payload_fields = ["sequence", "current_time", "duration"]
+summary = "The playback rate or the default playback rate changes."
 
 [[events]]
 name = "Resize"
 payload_fields = ["sequence", "current_time", "duration"]
+summary = "The width or height of the video changes."
 
 [[events]]
 name = "VolumeChange"
 payload_fields = ["sequence", "current_time", "duration"]
+summary = "The volume or the muted state changes."
 
 [[events]]
 name = "Warning"
 payload_fields = ["sequence", "current_time", "duration", "error_code"]
+summary = "The player works around a problem and playback carries on. `error_code` holds the media error code of the problem."
 
 [[events]]
 name = "LiveEdgeChange"
 payload_fields = ["sequence", "current_time", "duration"]
+summary = "The playhead moves onto or off the live edge, including after a seek to live."
 
 [[events]]
 name = "AudioTrackAdd"
 payload_fields = ["sequence", "current_time", "duration"]
+summary = "An audio track is added."
+detail = "The track identifier, as `trackId` on the web."
 
 [[events]]
 name = "AudioTrackRemove"
 payload_fields = ["sequence", "current_time", "duration"]
+summary = "An audio track is removed."
+detail = "The track identifier, as `trackId` on the web."
 
 [[events]]
 name = "AudioTracksChange"
 payload_fields = ["sequence", "current_time", "duration"]
+summary = "An audio track is enabled or disabled."
 
 [[events]]
 name = "VideoTrackAdd"
 payload_fields = ["sequence", "current_time", "duration"]
+summary = "A video track is added."
+detail = "The track identifier, as `trackId` on the web."
 
 [[events]]
 name = "VideoTrackRemove"
 payload_fields = ["sequence", "current_time", "duration"]
+summary = "A video track is removed."
+detail = "The track identifier, as `trackId` on the web."
 
 [[events]]
 name = "VideoTracksChange"
 payload_fields = ["sequence", "current_time", "duration"]
+summary = "The selected video track changes."
 
 [[events]]
 name = "TextTrackAdd"
 payload_fields = ["sequence", "current_time", "duration"]
+summary = "A text track is added."
 
 [[events]]
 name = "TextTrackRemove"
 payload_fields = ["sequence", "current_time", "duration"]
+summary = "A text track is removed."
 
 [[events]]
 name = "TextTracksChange"
 payload_fields = ["sequence", "current_time", "duration"]
+summary = "The mode of a text track changes."
+
+[[events]]
+name = "KeyStatusChange"
+payload_fields = ["sequence", "current_time", "duration"]
+summary = "The key statuses of a DRM session change."
+detail = "The session as JSON, with `keySystem`, `sessionId` and `keyStatuses` on the event detail on the web."
+
+[[events]]
+name = "DrmSessionUpdate"
+payload_fields = ["sequence", "current_time", "duration"]
+summary = "A DRM session accepts a licence."
+detail = "The session as JSON, with `keySystem`, `sessionId` and `keyStatuses` on the event detail on the web."

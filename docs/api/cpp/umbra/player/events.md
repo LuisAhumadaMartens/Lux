@@ -113,6 +113,60 @@ The text list's `change` event.
 \var umbra::player::EventType::kLiveEdgeChange
 The `liveedgechange` extension event.
 
+\var umbra::player::EventType::kKeyStatusChange
+The `keystatuschange` DRM event.
+
+\var umbra::player::EventType::kDrmSessionUpdate
+The `drmsessionupdate` DRM event.
+
+\enum umbra::player::KeyStatus
+The status of one content key in a DRM session, named as the EME `MediaKeyStatus` values.
+
+\var umbra::player::KeyStatus::kUsable
+The key can decrypt, `usable`.
+
+\var umbra::player::KeyStatus::kExpired
+The key's licence has expired, `expired`.
+
+\var umbra::player::KeyStatus::kReleased
+The key was released and can no longer decrypt, `released`.
+
+\var umbra::player::KeyStatus::kOutputRestricted
+The output protection the key requires is not available, `output-restricted`.
+
+\var umbra::player::KeyStatus::kOutputDownscaled
+The key decrypts only at a reduced output quality, `output-downscaled`.
+
+\var umbra::player::KeyStatus::kStatusPending
+The key's status is not known yet, `status-pending`.
+
+\var umbra::player::KeyStatus::kInternalError
+The DRM system failed for this key, `internal-error`.
+
+\fn constexpr std::string_view umbra::player::KeyStatusName(KeyStatus status)
+Returns the EME name of `status`, such as `output-restricted`.
+
+\struct umbra::player::KeyStatusEntry
+One content key of a DRM session and its status.
+
+\var umbra::player::KeyStatusEntry::key_id
+The key identifier, 16 bytes for CENC content.
+
+\var umbra::player::KeyStatusEntry::status
+The status of the key.
+
+\struct umbra::player::DrmSessionInfo
+The DRM session that a DRM event reports on.
+
+\var umbra::player::DrmSessionInfo::key_system
+The key system of the session, such as `org.w3.clearkey`.
+
+\var umbra::player::DrmSessionInfo::session_id
+The session identifier, unique among the sessions of the player.
+
+\var umbra::player::DrmSessionInfo::key_statuses
+The keys of the session and their statuses, in the order the licence listed them.
+
 \struct umbra::player::ElementState
 The attribute values of the element at the moment an event was queued.
 
@@ -571,6 +625,44 @@ The event name, `liveedgechange`.
 
 \var umbra::player::LiveEdgeChangeEvent::state
 The player attributes when the event was queued.
+
+\struct umbra::player::KeyStatusChangeEvent
+The `keystatuschange` DRM event, delivered from Player::DispatchEvents().
+
+It is queued each time the key statuses of a DRM session change, which is the `keystatuseschange` event of an EME
+media key session. It carries the whole session, not only the keys that changed
+([ADR-0047](../../../../adr/0047-shape-drm-like-eme-and-ship-playready-on-edge-and-android-tv.md)).
+
+\var umbra::player::KeyStatusChangeEvent::kType
+The event type registered by Player::AddEventListener().
+
+\var umbra::player::KeyStatusChangeEvent::kName
+The event name, `keystatuschange`.
+
+\var umbra::player::KeyStatusChangeEvent::state
+The player attributes when the event was queued.
+
+\var umbra::player::KeyStatusChangeEvent::session
+The session whose key statuses changed.
+
+\struct umbra::player::DrmSessionUpdateEvent
+The `drmsessionupdate` DRM event, delivered from Player::DispatchEvents().
+
+It is queued each time a DRM session accepts a licence, after its key statuses changed, so a listener sees the keys
+the licence granted. A refused licence queues none and fails playback instead
+([ADR-0047](../../../../adr/0047-shape-drm-like-eme-and-ship-playready-on-edge-and-android-tv.md)).
+
+\var umbra::player::DrmSessionUpdateEvent::kType
+The event type registered by Player::AddEventListener().
+
+\var umbra::player::DrmSessionUpdateEvent::kName
+The event name, `drmsessionupdate`.
+
+\var umbra::player::DrmSessionUpdateEvent::state
+The player attributes when the event was queued.
+
+\var umbra::player::DrmSessionUpdateEvent::session
+The session that accepted the licence.
 
 \class umbra::player::Subscription
 An RAII handle that keeps a listener registered.

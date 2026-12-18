@@ -143,6 +143,21 @@ export interface LuxAdRestriction {
   readonly requested: number;
 }
 
+export interface LuxMappedAdBreak {
+  readonly id: string;
+  readonly start: number;
+  readonly end: number;
+  readonly contentStart: number;
+  readonly contentResume: number;
+}
+
+export interface LuxAdTimeMapping {
+  hasMapping?(): boolean;
+  contentTimeForStreamTime(streamTime: number): number;
+  streamTimeForContentTime(contentTime: number): number;
+  previousBreakForStreamTime(streamTime: number): LuxMappedAdBreak | null;
+}
+
 export interface LuxAdBreak {
   readonly id: string;
   readonly start: number;
@@ -185,6 +200,23 @@ export interface LuxEventData<T extends string = string> {
   readonly duration: number;
   readonly error?: LuxMediaError;
   readonly trackId?: string;
+  readonly keySystem?: string;
+  readonly sessionId?: string;
+  readonly keyStatuses?: readonly LuxKeyStatus[];
+}
+
+export type LuxKeyStatusName =
+  | "usable"
+  | "expired"
+  | "released"
+  | "output-restricted"
+  | "output-downscaled"
+  | "status-pending"
+  | "internal-error";
+
+export interface LuxKeyStatus {
+  readonly keyId: string;
+  readonly status: LuxKeyStatusName;
 }
 
 export interface LuxErrorDetail {
@@ -223,7 +255,7 @@ export interface LuxModule {
   readonly HEAPU64: BigUint64Array;
   readonly _malloc: (size: number) => number;
   readonly _free: (pointer: number) => void;
-  readonly addFunction: (callback: (userData: number) => void, signature: string) => number;
+  readonly addFunction: (callback: (...args: number[]) => number | void, signature: string) => number;
   readonly removeFunction: (pointer: number) => void;
   readonly _lux_c_api_version: () => number;
   readonly _lux_negotiate_version: (info: number) => number;
@@ -255,6 +287,7 @@ export interface LuxModule {
   readonly _lux_player_set_client_side_ad_breaks: (handle: bigint, breaks: number, count: number, ids: number, idsSize: number, accepted: number) => number;
   readonly _lux_player_report_client_side_ad_break: (handle: bigint, id: number, idSize: number, time: number, accepted: number) => number;
   readonly _lux_player_end_client_side_ad_break: (handle: bigint) => number;
+  readonly _lux_player_set_ad_time_mapping: (handle: bigint, mapping: number) => number;
   readonly _lux_player_set_timed_metadata_enabled: (handle: bigint, enabled: number) => number;
   readonly _lux_player_poll_timed_metadata: (handle: bigint, metadata: number, data: number, dataSize: number, available: number) => number;
   readonly _lux_player_ad_break_count: (handle: bigint, count: number) => number;
@@ -413,6 +446,8 @@ export interface LuxPlayerEventMap {
   texttrackadd: CustomEvent<LuxEventData<"texttrackadd">>;
   texttrackremove: CustomEvent<LuxEventData<"texttrackremove">>;
   texttrackschange: CustomEvent<LuxEventData<"texttrackschange">>;
+  keystatuschange: CustomEvent<LuxEventData<"keystatuschange">>;
+  drmsessionupdate: CustomEvent<LuxEventData<"drmsessionupdate">>;
 }
 
 export class LuxPlayer extends EventTarget {
@@ -510,6 +545,7 @@ export class LuxPlayer extends EventTarget {
   setClientSideAdBreaks(breaks: readonly LuxClientSideAdBreak[]): boolean;
   reportClientSideAdBreak(id: string, time: number): boolean;
   endClientSideAdBreak(): void;
+  setAdTimeMapping(mapping: LuxAdTimeMapping | null): void;
   setTimedMetadataListener(listener: ((metadata: LuxTimedMetadata) => void) | null): void;
   canSkipAdBreak(): boolean;
   skipAdBreak(): boolean;

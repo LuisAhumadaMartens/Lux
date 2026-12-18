@@ -1139,8 +1139,10 @@ tests = [
   "PlayerTest.ProviderAdTimeMappingWithoutStitchedBreaks",
   "PlayerTest.InvalidProviderBreaksAndTimesAreIgnored",
   "PlayerTest.LoadingANewSourceClearsTheAdTimeMapping",
+  "CApiTextCueTest.AProviderTimeMappingAnswersContentTimeAndSnapsBack",
+  "CApiTextCueTest.AdTimeMappingRejectsInvalidRecordsAndThreads",
 ]
-note = "Sets the time mapping of a provider that maps the stream itself, such as the IMA DAI stream manager (D-25, ADR-0048). While it reports a mapping, its content time and previous break win over the stitched break table for contentTime, currentAdBreak and currentAdBreakTime. Null removes it, and load clears it. C++ only; no binding yet."
+note = "Sets the time mapping of a provider that maps the stream itself, such as the IMA DAI stream manager (D-25, ADR-0048). While it reports a mapping, its content time and previous break win over the stitched break table for contentTime, currentAdBreak and currentAdBreakTime. Null removes it, and load clears it. The C ABI and the JavaScript bindings expose it; Swift does not yet."
 
 [[row]]
 name = "adBreaks"
@@ -1272,6 +1274,33 @@ tests = [
   "CApiTextCueTest.LiveAttributesAreAbsentForOnDemandSource",
 ]
 note = "Queued when `isAtLiveEdge` changes, also while paused (ADR-0060). The C ABI delivers it as `LUX_EVENT_LIVEEDGECHANGE`."
+
+[[row]]
+name = "keystatuschange"
+kind = "extension"
+status = "implemented"
+since = "M9"
+stability = "experimental"
+tests = [
+  "ManagedClearKeyTest.ReportsTheSessionUpdateAndItsKeyStatuses",
+  "DrmEventsPlayerTest.ReportsTheSessionUpdateAndKeyStatuses",
+  "CApiDrmEventTest.DrmEventsCarryTheSessionAsJsonDetail",
+]
+note = "Queued when a DRM session's key statuses change, with the key system, session and EME key status names (ADR-0047). The C ABI delivers it as `LUX_EVENT_KEYSTATUSCHANGE` with the session as JSON entry detail."
+
+[[row]]
+name = "drmsessionupdate"
+kind = "extension"
+status = "implemented"
+since = "M9"
+stability = "experimental"
+tests = [
+  "ManagedClearKeyTest.ReportsTheSessionUpdateAndItsKeyStatuses",
+  "ManagedClearKeyTest.ARefusedLicenceReportsNoSessionUpdate",
+  "DrmEventsPlayerTest.ReportsTheSessionUpdateAndKeyStatuses",
+  "CApiDrmEventTest.DrmEventsCarryTheSessionAsJsonDetail",
+]
+note = "Queued when a DRM session accepts a licence (ADR-0047). The C ABI delivers it as `LUX_EVENT_DRMSESSIONUPDATE` with the session as JSON entry detail."
 
 [[row]]
 name = "SelectAudioTrack"

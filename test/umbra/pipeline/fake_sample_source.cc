@@ -95,6 +95,7 @@ void SourceControl::Deliver(const Request& request) {
     if (!omit_configuration) {
       sample.config_change = std::move(stated);
     }
+    sample.encryption = encryption;
     samples.push_back(std::move(sample));
     cursor += sample_ms;
   }

@@ -1,4 +1,4 @@
-import type { LuxAdBreak, LuxAdRestriction, LuxClientSideAdBreak, LuxInterstitialAdBreak, LuxPlayer, LuxPlayerEventMap, LuxStitchedAdBreak, LuxTimeRange, LuxTimedMetadata } from "./lux.d.ts";
+import type { LuxAdBreak, LuxAdRestriction, LuxAdTimeMapping, LuxClientSideAdBreak, LuxInterstitialAdBreak, LuxPlayer, LuxPlayerEventMap, LuxStitchedAdBreak, LuxTimeRange, LuxTimedMetadata } from "./lux.d.ts";
 import type { CaptionLayer } from "./caption_layer.d.mts";
 import type { LuxCaptionSource } from "./lux_captions.d.mts";
 import type { LuxUi, LuxUiControlChanges, LuxUiCreateOptions, LuxUiCustomControl, LuxUiEffectDetail } from "./lux_ui.d.mts";
@@ -31,6 +31,7 @@ export interface LuxPlayerLike extends EventTarget {
   setClientSideAdBreaks?(breaks: readonly LuxClientSideAdBreak[]): boolean;
   reportClientSideAdBreak?(id: string, time: number): boolean;
   endClientSideAdBreak?(): void;
+  setAdTimeMapping?(mapping: LuxAdTimeMapping | null): void;
   setTimedMetadataListener?(listener: ((metadata: LuxTimedMetadata) => void) | null): void;
   canSkipAdBreak?(): boolean;
   skipAdBreak?(): boolean;
@@ -124,6 +125,7 @@ export declare class LuxPlayerElement extends HTMLElement {
   setClientSideAdBreaks(breaks: readonly LuxClientSideAdBreak[]): boolean;
   reportClientSideAdBreak(id: string, time: number): boolean;
   endClientSideAdBreak(): void;
+  setAdTimeMapping(mapping: LuxAdTimeMapping | null): void;
   setTimedMetadataListener(listener: ((metadata: LuxTimedMetadata) => void) | null): void;
   canSkipAdBreak(): boolean;
   skipAdBreak(): boolean;

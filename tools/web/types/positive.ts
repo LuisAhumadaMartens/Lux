@@ -1,6 +1,8 @@
 import type {
   LuxAdBreak,
   LuxAdRestriction,
+  LuxAdTimeMapping,
+  LuxMappedAdBreak,
   LuxAudioTrack,
   LuxEventData,
   LuxPlayer,
@@ -85,6 +87,15 @@ player.setAdRestrictionListener((restriction: LuxAdRestriction) => {
   void restriction.breakId;
 });
 player.setAdRestrictionListener(null);
+const mappedBreak: LuxMappedAdBreak = { id: "dai", start: 20, end: 30, contentStart: 20, contentResume: 20 };
+const timeMapping: LuxAdTimeMapping = {
+  hasMapping: () => true,
+  contentTimeForStreamTime: (streamTime: number) => streamTime,
+  streamTimeForContentTime: (contentTime: number) => contentTime,
+  previousBreakForStreamTime: (streamTime: number) => (streamTime < mappedBreak.start ? null : mappedBreak)
+};
+player.setAdTimeMapping(timeMapping);
+player.setAdTimeMapping(null);
 const skipOffset: number | undefined = adBreaks[0]?.skipControlOffset;
 const restrictJump: boolean | undefined = currentAdBreak?.restrictJump;
 void ruledAccepted;

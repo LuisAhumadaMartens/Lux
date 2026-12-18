@@ -60,6 +60,7 @@
     "lux_player_select_audio_track": "lux_status (lux_handle, const char *, size_t, uint8_t *)",
     "lux_player_select_video_track": "lux_status (lux_handle, const char *, size_t, uint8_t *)",
     "lux_player_set_ad_restrictions_enabled": "lux_status (lux_handle, uint8_t)",
+    "lux_player_set_ad_time_mapping": "lux_status (lux_handle, const lux_ad_time_mapping *)",
     "lux_player_set_autoplay": "lux_status (lux_handle, uint8_t)",
     "lux_player_set_client_side_ad_breaks": "lux_status (lux_handle, const lux_client_side_ad_break *, size_t, const char *, size_t, uint8_t *)",
     "lux_player_set_current_time": "lux_status (lux_handle, double)",

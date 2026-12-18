@@ -242,7 +242,10 @@ function exercisePlayer() {
   assert.equal(player.setServerGuidedAdBreaks([
     { id: "insert", contentStart: 0, duration: 5, resumeOffset: 0 }
   ]), true);
-  assert.deepEqual(player.adBreaks[0], { id: "insert", start: 0, end: 5, contentStart: 0, contentResume: 0 });
+  assert.deepEqual(player.adBreaks[0], {
+    id: "insert", start: 0, end: 5, contentStart: 0, contentResume: 0,
+    restrictSkip: false, restrictJump: false, skipControlOffset: undefined, skipControlDuration: undefined
+  });
   assert.equal(player.setServerGuidedAdBreaks([{ id: "bad", contentStart: -1, duration: 5 }]), false);
   assert.equal(player.setClientSideAdBreaks([
     { id: "post", contentStart: Number.POSITIVE_INFINITY }, { id: "pre", contentStart: 0 }

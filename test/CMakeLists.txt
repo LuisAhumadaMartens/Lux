@@ -111,6 +111,17 @@ lux_add_test(NAME web_bindings_codegen_test
     "${PROJECT_SOURCE_DIR}/tools/web/generate_bindings.py" --check
   LABELS unit)
 
+lux_add_test(NAME web_bindings_coverage_test
+  COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tools/web/js_coverage.py" --check
+    "${PROJECT_SOURCE_DIR}/docs/api/typescript/bindings-coverage.md"
+  LABELS unit)
+
+lux_add_test(NAME web_bindings_coverage_tool_test
+  COMMAND "${Python3_EXECUTABLE}" -m unittest discover
+    -s "${PROJECT_SOURCE_DIR}/tools/web" -p "test_js_coverage.py"
+  LABELS unit)
+
 add_executable(umbra_base_smoke_test umbra_base_smoke_test.cc)
 target_link_libraries(umbra_base_smoke_test PRIVATE
   umbra::base GTest::gtest_main)

@@ -1,6 +1,7 @@
 import copy
 import contextlib
 import io
+import json
 import pathlib
 import unittest
 from unittest import mock
@@ -50,7 +51,8 @@ class AbiGeneratorTest(unittest.TestCase):
                 "PAUSE RATECHANGE RESIZE VOLUMECHANGE WARNING LIVEEDGECHANGE "
                 "AUDIOTRACKADD AUDIOTRACKREMOVE AUDIOTRACKSCHANGE "
                 "VIDEOTRACKADD VIDEOTRACKREMOVE VIDEOTRACKSCHANGE "
-                "TEXTTRACKADD TEXTTRACKREMOVE TEXTTRACKSCHANGE")),
+                "TEXTTRACKADD TEXTTRACKREMOVE TEXTTRACKSCHANGE "
+                "KEYSTATUSCHANGE DRMSESSIONUPDATE")),
             ("LUX_AUDIO_TRACK_", (
                 "MAIN ALTERNATIVE DESCRIPTIONS COMMENTARY DUB SIGN EMERGENCY "
                 "CAPTIONS SUBTITLES METADATA")),
@@ -212,6 +214,60 @@ class AbiGeneratorTest(unittest.TestCase):
         with mock.patch.object(abi.tomllib, "load", return_value=source):
             with self.assertRaisesRegex(abi.AbiError, "missing name"):
                 abi.load(ROOT / abi.SCHEMA)
+
+    def test_events_without_a_summary_or_with_a_broken_cell_are_rejected(self):
+        cases = {
+            "missing summary": lambda source: source["events"][0].pop(
+                "summary"),
+            "unfinished summary": lambda source: source["events"][0].update(
+                summary="The player starts loading"),
+            "pipe in summary": lambda source: source["events"][0].update(
+                summary="Loads | plays."),
+            "empty detail": lambda source: source["events"][0].update(
+                detail=" "),
+            "unknown key": lambda source: source["events"][0].update(
+                note="Extra."),
+            "missing field summary": lambda source: (
+                source["event_struct"]["fields"][2].pop("summary")),
+        }
+        for name, change in cases.items():
+            with self.subTest(case=name):
+                source = copy.deepcopy(self.source)
+                change(source)
+                with mock.patch.object(abi.tomllib, "load",
+                                       return_value=source):
+                    with self.assertRaises(abi.AbiError):
+                        abi.load(ROOT / abi.SCHEMA)
+
+    def test_reference_lists_every_event_once_with_its_constant(self):
+        reference = self.outputs[abi.OUTPUTS["reference"]]
+        rows = [line for line in reference.splitlines()
+                if line.startswith("| `") and "LUX_EVENT_" in line]
+        values = next(enum for enum in self.source["enums"]
+                      if enum["name"] == "LuxEventType")["values"]
+        self.assertEqual(len(rows), len(values))
+        for value, row in zip(values, rows):
+            with self.subTest(event=value["name"]):
+                self.assertIn(
+                    f"`LUX_EVENT_{value['c_name']}` ({value['value']})", row)
+                self.assertEqual(row.count("|"), 7)
+
+    def test_reference_uses_the_names_the_web_player_dispatches(self):
+        reference = self.outputs[abi.OUTPUTS["reference"]]
+        names = [line.split("`")[1] for line in reference.splitlines()
+                 if line.startswith("| `") and "LUX_EVENT_" in line]
+        bindings = json.loads(
+            (ROOT / "web/bindings.json").read_text(encoding="utf-8"))
+        self.assertEqual(names, bindings["events"])
+
+    def test_reference_shows_the_detail_only_where_an_event_has_one(self):
+        source = copy.deepcopy(self.source)
+        source["events"][0]["detail"] = "A test detail."
+        reference = abi.render(source)[abi.OUTPUTS["reference"]]
+        rows = {line.split("`")[1]: line for line in reference.splitlines()
+                if line.startswith("| `") and "LUX_EVENT_" in line}
+        self.assertTrue(rows["loadstart"].endswith("| A test detail. |"))
+        self.assertTrue(rows["progress"].endswith("| None |"))
 
 
 if __name__ == "__main__":

@@ -42,6 +42,8 @@ public enum LuxEventType: UInt32 {
   case textTrackAdd = 31
   case textTrackRemove = 32
   case textTracksChange = 33
+  case keyStatusChange = 34
+  case drmSessionUpdate = 35
 }
 
 public enum LuxTextTrackKind: UInt32 {
@@ -436,6 +438,16 @@ public enum LuxEvent {
     duration: Double
   )
   case textTracksChange(
+    sequence: UInt64,
+    currentTime: Double,
+    duration: Double
+  )
+  case keyStatusChange(
+    sequence: UInt64,
+    currentTime: Double,
+    duration: Double
+  )
+  case drmSessionUpdate(
     sequence: UInt64,
     currentTime: Double,
     duration: Double

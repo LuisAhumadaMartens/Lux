@@ -258,6 +258,15 @@ the player as `audiotrackadd`, `audiotrackremove`, `audiotrackschange`,
 `texttrackremove` and `texttrackschange`, and the identifier is the `trackId`
 of the event detail.
 
+`LUX_EVENT_KEYSTATUSCHANGE` and `LUX_EVENT_DRMSESSIONUPDATE` report a DRM
+session. Their entry detail is a UTF-8 JSON object with `keySystem`,
+`sessionId` and `keyStatuses`, an array of objects with `keyId`, the key
+identifier in lowercase hexadecimal, and `status`, one of the EME key status
+names `usable`, `expired`, `released`, `output-restricted`,
+`output-downscaled`, `status-pending` and `internal-error`. In JavaScript the
+events are `keystatuschange` and `drmsessionupdate`, with `keySystem`,
+`sessionId` and `keyStatuses` on the event detail.
+
 \struct lux_text_cue
 Caller-owned metadata for one active text cue.
 
@@ -1225,6 +1234,20 @@ Reports that the client-side break has finished, so lux_player_get_current_ad_br
 Returns `LUX_STATUS_INVALID_HANDLE` for an unknown or released handle and `LUX_STATUS_WRONG_THREAD` off the owner
 thread.
 
+\fn lux_status lux_player_set_ad_time_mapping(lux_handle player, const lux_ad_time_mapping* mapping)
+Sets the time mapping of an ad provider that maps the stream itself, such as the IMA DAI stream manager, or removes
+it when `mapping` is null.
+
+While `has_mapping` returns 1, the mapping's content times and previous break win over the stitched break table for
+lux_player_get_content_time(), lux_player_get_current_ad_break() and lux_player_get_current_ad_break_time(). The
+player copies the record and calls the functions on the owner thread, during the lux_player_* call that needs them.
+They must not call into the player. Replacing the mapping, removing it, loading a new source or destroying the player
+ends its use, and the player then calls `release`, when it is set, once.
+
+Returns `LUX_STATUS_INVALID_ARGUMENT` for an undersized record or a missing function other than `release`, without
+calling `release`. Returns `LUX_STATUS_INVALID_HANDLE` for an unknown or released handle and
+`LUX_STATUS_WRONG_THREAD` off the owner thread.
+
 \fn lux_status lux_player_set_timed_metadata_enabled(lux_handle player, uint8_t enabled)
 Starts or stops collecting the `emsg` boxes and ID3 tags that the player delivers when playback reaches their stream
 time, for lux_player_poll_timed_metadata().
@@ -1632,6 +1655,12 @@ A text track was removed from the player's list.
 \def LUX_EVENT_TEXTTRACKSCHANGE
 A text track's mode changed, or the list's membership changed.
 
+\def LUX_EVENT_KEYSTATUSCHANGE
+The status of a key in a DRM session changed. The entry detail is the session as JSON.
+
+\def LUX_EVENT_DRMSESSIONUPDATE
+A DRM session was created or updated with a licence. The entry detail is the session as JSON.
+
 \def LUX_AUDIO_TRACK_MAIN
 Main audio track kind.
 
@@ -1968,6 +1997,36 @@ How many seconds the skip control stays open, or 0 when `has_skip_control_durati
 
 \var lux_ad_break::restrict_jump
 1 when the break plays even when a seek would jump over it, 0 otherwise.
+
+\struct lux_ad_time_mapping
+Caller-owned functions through which an ad provider maps stream time to content time.
+
+\typedef lux_ad_time_mapping
+The ad time mapping structure.
+
+\var lux_ad_time_mapping::struct_size
+The caller-supplied structure size in bytes, at least `sizeof(lux_ad_time_mapping)`.
+
+\var lux_ad_time_mapping::user_data
+The value passed to each function.
+
+\var lux_ad_time_mapping::has_mapping
+Returns 1 while the provider maps the stream, and 0 while the player keeps its own mapping.
+
+\var lux_ad_time_mapping::content_time_for_stream_time
+Returns the content time in seconds for a stream time, or NaN when it is unknown.
+
+\var lux_ad_time_mapping::stream_time_for_content_time
+Returns the stream time in seconds for a content time, or NaN when it is unknown.
+
+\var lux_ad_time_mapping::previous_break_for_stream_time
+Returns 1 and fills `ad_break` with the last break that starts at or before the stream time, writing at most
+`id_capacity` identifier bytes to `id` and their count to `lux_ad_break::id_size`, or returns 0 when there is none.
+Only the identifier, the start, the end, the content start and the content resume are read. A break with a
+non-finite time, an end before its start or an identifier longer than `id_capacity` counts as none.
+
+\var lux_ad_time_mapping::release
+Called once when the player no longer uses the mapping, or null.
 
 \struct lux_ad_restriction
 Caller-owned record of one request that a skip-restricted ad break refused. The break's identifier is written to a
