@@ -197,7 +197,7 @@ function createFetchTransport(fetchFunction = globalThis.fetch, options = {}) {
         cacheHit: Boolean(timing) && (timing.deliveryType === "cache" ||
                                       timing.transferSize < timing.encodedBodySize ||
                                       (timing.transferSize === 0 && timing.decodedBodySize > 0)),
-        networkStart: timing ? timing.responseStart || timing.startTime : null,
+        networkStart: timing ? networkStart(timing, head) : null,
         networkEnd: timing?.responseEnd ?? null
       });
     };
@@ -353,6 +353,13 @@ function absoluteUrl(url) {
   } catch {
     return url;
   }
+}
+
+function networkStart(timing, head) {
+  if (timing.responseStart) {
+    return timing.responseStart;
+  }
+  return head < timing.responseEnd ? Math.max(head, timing.startTime) : timing.startTime;
 }
 
 const timingStates = new WeakMap();
