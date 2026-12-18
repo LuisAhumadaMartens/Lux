@@ -11,6 +11,7 @@ export const FORWARDED_EVENTS = Object.freeze([
   "durationchange", "timeupdate", "play", "pause", "ratechange", "resize", "volumechange", "warning",
   "liveedgechange", "audiotrackadd", "audiotrackremove", "audiotrackschange", "videotrackadd",
   "videotrackremove", "videotrackschange", "texttrackadd", "texttrackremove", "texttrackschange",
+  "keystatuschange", "drmsessionupdate",
 ]);
 
 export const PLAYBACK_RATES = Object.freeze([0.5, 0.75, 1, 1.25, 1.5, 2]);

@@ -5,7 +5,7 @@ Never edit this page by hand ([ADR-0022](../adr/0022-documentation-site-and-api-
 
 A session on the URL-player path ([ADR-0045](../adr/0045-render-apple-playback-from-sample-buffers-with-an-avplayer-capability-in-m7.md), [URL player](../architecture/url-player.md)) hands the stream URL to the platform's own player, `AVPlayer` on Apple platforms. This page lists what each implemented member of the [HTMLMediaElement-shaped API](html-media-element-conformance.md) does on that path. The generator fails when an implemented conformance row has no row here, so the table cannot drift from the API.
 
-Of 90 implemented members, 61 behave as on the pipeline path, 28 are emulated with the deviation in the Notes column and 1 cannot be honoured.
+Of 92 implemented members, 61 behave as on the pipeline path, 28 are emulated with the deviation in the Notes column and 3 cannot be honoured.
 
 - **full**: the member behaves as on the pipeline path.
 - **emulated**: the member works with the stated deviation.
@@ -108,6 +108,8 @@ A member can also carry a conditional gap: one that applies only on a port that 
 | `liveLatency` | emulated | - | The distance from the playhead to the end of the platform's seekable range. |
 | `targetLatency` | emulated | - | No value. The platform holds its own latency and the `live.*` settings are not honoured. |
 | `liveedgechange` | emulated | - | Follows the emulated `isAtLiveEdge`. |
+| `keystatuschange` | API gap | `key_status_change` (always) | The platform player runs its own DRM sessions. |
+| `drmsessionupdate` | API gap | `drm_session_update` (always) | The platform player runs its own DRM sessions. |
 | `SelectAudioTrack` | full | `select_audio_track` (without `audio_selection`) | Needs the `audio_selection` feature. |
 | `SelectVideoTrack` | API gap | `select_video_track` (always) | The platform player owns adaptation. |
 | `ClearVideoTrackSelection` | full | - | Selection is always automatic. |
@@ -133,6 +135,8 @@ A member can also carry a conditional gap: one that applies only on a port that 
 | `preserves_pitch_off` | `preservesPitch` | Without `pitch_control` | Turning pitch preservation off on a port that always preserves pitch. | `UrlPlayerEmulationTest.AFeatureGapFollowsTheDeclaredFeature` |
 | `playback_rate_range` | `playbackRate` | By value | A playback rate outside the range the port declares. | `UrlPlayerEmulationTest.ARateGapFollowsTheDeclaredRange` |
 | `unhonoured_setting` | `settings` | By value | A setting that steers Umbra's own pipeline and is explicitly set. | `UrlPlayerEmulationTest.UnhonouredSettingsAreGapsByPrefix` |
+| `key_status_change` | `keystatuschange` | Always | DRM key status events. The platform player runs its own DRM sessions and reports none of them. | `UrlPlayerEmulationTest.AnUnconditionalGapIsAGapOnEveryPort` |
+| `drm_session_update` | `drmsessionupdate` | Always | DRM session update events. The platform player runs its own DRM sessions and reports none of them. | `UrlPlayerEmulationTest.AnUnconditionalGapIsAGapOnEveryPort` |
 
 ## Settings that are not honoured
 

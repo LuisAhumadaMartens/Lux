@@ -194,6 +194,23 @@ export interface LuxEventData<T extends string = string> {
   readonly duration: number;
   readonly error?: LuxMediaError;
   readonly trackId?: string;
+  readonly keySystem?: string;
+  readonly sessionId?: string;
+  readonly keyStatuses?: readonly LuxKeyStatus[];
+}
+
+export type LuxKeyStatusName =
+  | "usable"
+  | "expired"
+  | "released"
+  | "output-restricted"
+  | "output-downscaled"
+  | "status-pending"
+  | "internal-error";
+
+export interface LuxKeyStatus {
+  readonly keyId: string;
+  readonly status: LuxKeyStatusName;
 }
 
 export interface LuxErrorDetail {

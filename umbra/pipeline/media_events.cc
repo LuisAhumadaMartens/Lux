@@ -70,6 +70,10 @@ std::string_view MediaEventName(MediaEventType type) {
       return "removetrack";
     case MediaEventType::kLiveEdgeChange:
       return "liveedgechange";
+    case MediaEventType::kKeyStatusChange:
+      return "keystatuschange";
+    case MediaEventType::kDrmSessionUpdate:
+      return "drmsessionupdate";
   }
   return "unknown";
 }

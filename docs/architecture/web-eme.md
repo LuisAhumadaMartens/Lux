@@ -112,6 +112,7 @@ status, so the player can drop the restricted renditions.
 
 The bridge is not yet connected to the Umbra DRM backend over the WASM bindings, which waits on the EME-shaped key
 system API (#235) and the MSE output path (#147). Until then the stats overlay cannot show the selected key system and
-robustness, and the representations that `FilterDecodable` drops do not reach the engine's selection (#240). Browser
-tests for each engine, Widevine in branded Chrome and a stream with key rotation are also still to do (#239), as are the
-Edge SL3000 device runs (#240).
+robustness, and the representations that `FilterDecodable` drops do not reach the engine's selection (#240). The
+ClearKey lifecycle already runs in Chromium, Firefox and WebKit (`tools/site/scripts/eme-bridge.browser.test.mjs`), but
+Widevine in branded Chrome and a stream with key rotation are still to do (#239), as are the Edge SL3000 device runs
+(#240).

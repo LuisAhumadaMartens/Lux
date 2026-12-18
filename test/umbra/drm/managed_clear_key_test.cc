@@ -27,6 +27,7 @@
 #include "umbra/base/task_runner.h"
 #include "umbra/base/test_support/test_task_environment.h"
 #include "umbra/drm/clear_key.h"
+#include "umbra/drm/drm.h"
 #include "umbra/drm/license_exchange.h"
 #include "umbra/fetch/backoff.h"
 
@@ -153,6 +154,19 @@ penumbra::EncodedSample Sample(std::optional<ClearKeyId> key_id) {
   return sample;
 }
 
+struct SessionReport {
+  std::string session_id;
+  std::vector<KeyInformation> statuses;
+};
+
+bool HasUsable(const SessionReport& report, const ClearKeyId& key_id) {
+  return std::ranges::any_of(
+      report.statuses, [&key_id](const KeyInformation& information) {
+        return std::ranges::equal(information.key_id, key_id) &&
+               information.status == KeyStatus::kUsable;
+      });
+}
+
 struct Fixture {
   Fixture() {
     runner =
@@ -170,6 +184,18 @@ struct Fixture {
          .failed =
              [this](base::ErrorDetail error) {
                failures.push_back(std::move(error));
+             },
+         .key_statuses_changed =
+             [this](std::string session_id,
+                    std::vector<KeyInformation> statuses) {
+               status_changes.push_back({.session_id = std::move(session_id),
+                                         .statuses = std::move(statuses)});
+             },
+         .session_updated =
+             [this](std::string session_id,
+                    std::vector<KeyInformation> statuses) {
+               updates.push_back({.session_id = std::move(session_id),
+                                  .statuses = std::move(statuses)});
              }});
   }
 
@@ -180,6 +206,8 @@ struct Fixture {
   ManagedClearKeyDecryptor managed;
   int keys_changed = 0;
   std::vector<base::ErrorDetail> failures;
+  std::vector<SessionReport> status_changes;
+  std::vector<SessionReport> updates;
 };
 
 TEST(ManagedClearKeyTest, ClearSamplesAreReadyWithoutALicence) {
@@ -223,6 +251,41 @@ TEST(ManagedClearKeyTest, ARefusedLicenceIsReportedOnce) {
   EXPECT_EQ(f.transport->requests.size(), 1U);
   EXPECT_EQ(f.failures.size(), 1U);
   EXPECT_EQ(f.keys_changed, 0);
+}
+
+TEST(ManagedClearKeyTest, ReportsTheSessionUpdateAndItsKeyStatuses) {
+  Fixture f;
+  EXPECT_FALSE(f.managed.ready(Sample(kFirstKey)));
+  f.environment.RunUntilIdle();
+  EXPECT_TRUE(f.updates.empty());
+  ASSERT_EQ(f.transport->requests.size(), 1U);
+  f.transport->Respond(0, 200, Licence(kFirstKey));
+  f.environment.RunUntilIdle();
+  ASSERT_EQ(f.updates.size(), 1U);
+  EXPECT_FALSE(f.updates[0].session_id.empty());
+  EXPECT_TRUE(HasUsable(f.updates[0], kFirstKey));
+  ASSERT_FALSE(f.status_changes.empty());
+  EXPECT_EQ(f.status_changes.back().session_id, f.updates[0].session_id);
+  EXPECT_TRUE(HasUsable(f.status_changes.back(), kFirstKey));
+  EXPECT_FALSE(f.managed.ready(Sample(kSecondKey)));
+  f.environment.RunUntilIdle();
+  ASSERT_EQ(f.transport->requests.size(), 2U);
+  f.transport->Respond(1, 200, Licence(kSecondKey));
+  f.environment.RunUntilIdle();
+  ASSERT_EQ(f.updates.size(), 2U);
+  EXPECT_NE(f.updates[1].session_id, f.updates[0].session_id);
+  EXPECT_TRUE(HasUsable(f.updates[1], kSecondKey));
+}
+
+TEST(ManagedClearKeyTest, ARefusedLicenceReportsNoSessionUpdate) {
+  Fixture f;
+  EXPECT_FALSE(f.managed.ready(Sample(kFirstKey)));
+  f.environment.RunUntilIdle();
+  ASSERT_EQ(f.transport->requests.size(), 1U);
+  f.transport->Respond(0, 403, "");
+  f.environment.RunUntilIdle();
+  EXPECT_TRUE(f.updates.empty());
+  EXPECT_TRUE(f.status_changes.empty());
 }
 
 TEST(ManagedClearKeyTest, ALicenceWithoutTheRequestedKeyFails) {

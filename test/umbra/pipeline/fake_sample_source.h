@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "absl/time/time.h"
+#include "penumbra/interface/encryption_info.h"
 #include "penumbra/interface/media_time.h"
 #include "penumbra/interface/port_types.h"
 #include "penumbra/interface/stream_info.h"
@@ -51,6 +52,7 @@ struct SourceControl {
   std::optional<base::ErrorDetail> restart_error;
   bool restartable = false;
   bool mark_access_points = false;
+  std::optional<penumbra::EncryptionInfo> encryption;
   bool omit_configuration = false;
   std::map<uint32_t, bool> announce;
   std::map<uint32_t, std::shared_ptr<const penumbra::StreamInfo>>

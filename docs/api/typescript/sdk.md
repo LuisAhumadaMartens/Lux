@@ -596,6 +596,34 @@ Media error associated with the event, when available.
 
 Identifier of the audio or video track that was added or removed. Other events leave it undefined.
 
+## `LuxEventData.keySystem`
+
+Key system of the DRM session that a `keystatuschange` or `drmsessionupdate` event reports on, such as `org.w3.clearkey`. Other events leave it undefined.
+
+## `LuxEventData.sessionId`
+
+Identifier of the DRM session that a `keystatuschange` or `drmsessionupdate` event reports on. Other events leave it undefined.
+
+## `LuxEventData.keyStatuses`
+
+Frozen list of the keys of the DRM session and their statuses, on `keystatuschange` and `drmsessionupdate` events. Other events leave it undefined.
+
+## `LuxKeyStatusName`
+
+EME name of a key status: `usable`, `expired`, `released`, `output-restricted`, `output-downscaled`, `status-pending` or `internal-error`.
+
+## `LuxKeyStatus`
+
+One key of a DRM session and its status.
+
+## `LuxKeyStatus.keyId`
+
+Key identifier in lowercase hexadecimal.
+
+## `LuxKeyStatus.status`
+
+Status of the key.
+
 ## `LuxErrorDetail`
 
 Structured diagnostic details from the Lux error catalogue.

@@ -426,6 +426,18 @@ note = "Follows the emulated `isAtLiveEdge`."
 
 [[member]]
 kind = "extension"
+name = "keystatuschange"
+support = "gap"
+note = "The platform player runs its own DRM sessions."
+
+[[member]]
+kind = "extension"
+name = "drmsessionupdate"
+support = "gap"
+note = "The platform player runs its own DRM sessions."
+
+[[member]]
+kind = "extension"
 name = "SelectAudioTrack"
 support = "full"
 note = "Needs the `audio_selection` feature."
@@ -551,6 +563,22 @@ member = "settings"
 applies = "by_value"
 description = "A setting that steers Umbra's own pipeline and is explicitly set."
 tests = ["UrlPlayerEmulationTest.UnhonouredSettingsAreGapsByPrefix"]
+
+[[gap]]
+id = "key_status_change"
+kind = "extension"
+member = "keystatuschange"
+applies = "always"
+description = "DRM key status events. The platform player runs its own DRM sessions and reports none of them."
+tests = ["UrlPlayerEmulationTest.AnUnconditionalGapIsAGapOnEveryPort"]
+
+[[gap]]
+id = "drm_session_update"
+kind = "extension"
+member = "drmsessionupdate"
+applies = "always"
+description = "DRM session update events. The platform player runs its own DRM sessions and reports none of them."
+tests = ["UrlPlayerEmulationTest.AnUnconditionalGapIsAGapOnEveryPort"]
 
 [[unhonoured_setting]]
 prefix = "abr."
