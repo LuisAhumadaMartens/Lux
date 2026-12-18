@@ -114,6 +114,58 @@ class BlockingDrainDecoder final : public WorkerDecoder {
   bool released_ = false;
 };
 
+class GatedDecodeDecoder final : public WorkerDecoder {
+ public:
+  explicit GatedDecodeDecoder(std::shared_ptr<DecoderCallbacks> callbacks)
+      : WorkerDecoder(StreamInfo{}, 1, std::move(callbacks), 2) {
+    Start();
+  }
+
+  GatedDecodeDecoder(const GatedDecodeDecoder&) = delete;
+  GatedDecodeDecoder& operator=(const GatedDecodeDecoder&) = delete;
+
+  ~GatedDecodeDecoder() override {
+    ReleaseDecode();
+    (void)Stop();
+  }
+
+  bool WaitForDecode() {
+    std::unique_lock lock(mutex_);
+    return condition_.wait_for(lock, std::chrono::seconds(5),
+                               [this] { return decoding_; });
+  }
+
+  void ReleaseDecode() {
+    const std::scoped_lock lock(mutex_);
+    released_ = true;
+    condition_.notify_all();
+  }
+
+ private:
+  absl::Status Decode([[maybe_unused]] const EncodedSample& sample) override {
+    std::unique_lock lock(mutex_);
+    decoding_ = true;
+    condition_.notify_all();
+    condition_.wait(lock, [this] { return released_; });
+    return absl::OkStatus();
+  }
+
+  absl::Status Drain() override { return absl::OkStatus(); }
+
+  void Reset() override {}
+
+  absl::Status CheckConfigChange(
+      [[maybe_unused]] const StreamInfo& from,
+      [[maybe_unused]] const StreamInfo& to) const override {
+    return absl::OkStatus();
+  }
+
+  std::mutex mutex_;
+  std::condition_variable condition_;
+  bool decoding_ = false;
+  bool released_ = false;
+};
+
 bool NextIsGrant(EventCollector& events, SeekTicket ticket) {
   const auto event = events.Next(std::chrono::seconds(5));
   return event.has_value() && event->ticket == ticket &&
@@ -127,6 +179,22 @@ bool NextIsEndOfStream(EventCollector& events, SeekTicket ticket) {
   }
   const auto* state = std::get_if<StateChanged>(&event->detail);
   return state != nullptr && state->state == PlayerState::kEndOfStream;
+}
+
+TEST(WorkerDecoderTest, RejectsAWriteOnceTheGrantIsConsumed) {
+  auto events = std::make_shared<EventCollector>();
+  GatedDecodeDecoder decoder(events);
+  ASSERT_TRUE(NextIsGrant(*events, 1));
+  const std::vector<EncodedSample> samples(2);
+  ASSERT_TRUE(decoder.WriteSamples(1, samples).ok());
+  ASSERT_TRUE(decoder.WaitForDecode());
+  EXPECT_EQ(decoder.WriteSamples(1, std::span(samples).first(1)).code(),
+            absl::StatusCode::kInvalidArgument);
+  EXPECT_EQ(decoder.EndOfStream(1).code(),
+            absl::StatusCode::kFailedPrecondition);
+  decoder.ReleaseDecode();
+  ASSERT_TRUE(NextIsGrant(*events, 1));
+  EXPECT_TRUE(decoder.WriteSamples(1, std::span(samples).first(1)).ok());
 }
 
 TEST(WorkerDecoderTest, FlushDuringDrainDoesNotSuppressNewEndOfStream) {
@@ -1074,8 +1142,6 @@ TEST(WriteContractTest, RejectsWritesThatBreakTheGrantProtocol) {
   EXPECT_EQ(decoder.WriteSamples(1, all.first(grant->max_samples + 1)).code(),
             absl::StatusCode::kInvalidArgument);
   EXPECT_TRUE(decoder.WriteSamples(1, all.first(1)).ok());
-  EXPECT_EQ(decoder.WriteSamples(1, all.subspan(1, 1)).code(),
-            absl::StatusCode::kInvalidArgument);
   EXPECT_EQ(decoder.Flush(1).code(), absl::StatusCode::kInvalidArgument);
 }
 
