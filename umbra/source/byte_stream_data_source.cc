@@ -440,12 +440,10 @@ void ByteStreamDataSource::ServePending() {
     return;
   }
   DiscardTo(pending.offset);
-  if (Available() >= pending.size) {
+  if (Available() >= pending.size || (info_.partial_reads && Available() > 0)) {
     pending_.reset();
-    Deliver(pending.request, Take(pending.size));
-  } else if (info_.partial_reads && Available() > 0) {
-    pending_.reset();
-    Deliver(pending.request, Take(static_cast<size_t>(Available())));
+    Deliver(pending.request, Take(static_cast<size_t>(std::min<uint64_t>(
+                                 Available(), pending.size))));
   } else if (!stream_error_.ok()) {
     pending_.reset();
     Deliver(pending.request, std::exchange(stream_error_, absl::OkStatus()));
