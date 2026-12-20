@@ -17,7 +17,7 @@ SUITE_PREFIXES = (
     ("umbra_api_conformance_tests.", "api"),
     ("api_conformance", "api"),
 )
-WEB_PLATFORMS = {"darwin": "Web, desktop", "android": "Web, Android"}
+WEB_PLATFORMS = {"darwin": "Web, desktop", "android": "Web, Android", "ios-simulator": "Web, iPhone and iPad"}
 PLAYBACK_RUNNERS = ("desktop_playback", "dash_playback")
 PROGRESSIVE_FEATURES = {
     "mp4": "Progressive MP4 / fMP4",
@@ -136,7 +136,7 @@ def from_web_report(report, created):
     cases = []
     for fixture in report.get("fixtures", []):
         source = fixture.get("source")
-        status = {"passed": "passed", "failed": "failed", "not-run": "unavailable"}.get(fixture.get("status"))
+        status = generate.WEB_STATUSES.get(fixture.get("status"))
         if source not in generate.WEB_FIXTURES or status is None:
             raise ResultError(f"unknown fixture or status for {source!r}")
         cases.append({"id": f"web.mse{source.replace('/', '.')}", "status": status, "evidence": run["url"],

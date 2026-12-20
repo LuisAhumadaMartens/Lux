@@ -19,6 +19,7 @@
 #include "lux/desktop_ui/desktop_ui.h"
 #include "offscreen_presenter.h"
 #include "penumbra/interface/port_types.h"
+#include "penumbra/interface/shared_bytes.h"
 #include "scenarios.h"
 #include "ui_rig.h"
 #include "umbra/player/ass_parser.h"
@@ -538,6 +539,24 @@ TEST_P(CaptionGoldenTest, AssPlacementAndOverrides) {
             "Event margin\nSecond\xC2\xA0line");
   Golden("caption_ass_placement", std::move(active),
          kPresentationOffsetSeconds);
+}
+
+TEST_P(CaptionGoldenTest, AssMixedDirectionStyledRuns) {
+  auto track = NewTrack(TextTrackKind::kSubtitles);
+  ASSERT_TRUE(umbra::player::internal::LoadTextTrackPayload(
+      *track, Fixture("mixed_direction.ass"), "", false));
+  auto active = ActiveAt(*track, kPresentationOffsetSeconds);
+  ASSERT_EQ(active.size(), 2U);
+  auto rig = CaptionRig(std::move(active), kPresentationOffsetSeconds);
+  if (rig == nullptr) {
+    return;
+  }
+  const auto font = testing::ReadFile(LUX_UI_FONT_COLLECTION);
+  ASSERT_TRUE(font.has_value());
+  rig->ui->SetCaptionFonts(
+      std::make_shared<const std::vector<penumbra::SharedBytes>>(std::vector{
+          penumbra::SharedBytes::Adopt({font->begin(), font->end()})}));
+  testing::ExpectGolden("caption_ass_mixed_direction", rig->Render());
 }
 
 TEST_P(CaptionGoldenTest, AssViewerTextColourOverridesAuthorColour) {

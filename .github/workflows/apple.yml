@@ -243,7 +243,7 @@ jobs:
           set -euo pipefail
           udid=$(xcrun simctl create "Lux CI" "$DEVICE_TYPE" "$RUNTIME_ID")
           trap 'xcrun simctl delete "$udid" || true' EXIT
-          args=()
+          args=(-scheme LuxConsumer-Package)
           if [[ "$SANITIZER" == address ]]; then
             args+=(-enableAddressSanitizer YES)
           elif [[ "$SANITIZER" == thread ]]; then
@@ -251,7 +251,7 @@ jobs:
           fi
           mkdir -p "$GITHUB_WORKSPACE/build/apple/results"
           cd build/apple/swiftpm-consumer
-          xcodebuild test -scheme LuxConsumer-Package -destination "platform=${{ matrix.platform }},id=$udid" \
+          xcodebuild test -destination "platform=${{ matrix.platform }},id=$udid" \
             -resultBundlePath "$GITHUB_WORKSPACE/build/apple/results/Tests.xcresult" \
             -derivedDataPath "$GITHUB_WORKSPACE/build/apple/DerivedData" \
             -test-timeouts-enabled YES -default-test-execution-time-allowance 120 \
@@ -275,7 +275,7 @@ jobs:
           path: |
             build/apple/results/*.xcresult
             build/apple/results/junit.xml
-          if-no-files-found: warn
+          if-no-files-found: error
           retention-days: 14
 
   apple-ok:

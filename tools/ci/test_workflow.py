@@ -828,6 +828,14 @@ class AppleWorkflowTest(unittest.TestCase):
                 self.assertIn("gate", jobs[name]["needs"])
         self.assertEqual(jobs["simulator-matrix"]["runs-on"], "ubuntu-26.04")
 
+    def test_simulator_always_requires_a_result_artefact(self):
+        steps = self.workflow["jobs"]["simulator"]["steps"]
+        convert = next(step for step in steps if step.get("name") == "Convert XCTest results to JUnit")
+        upload = next(step for step in steps if step.get("name") == "Upload XCTest results")
+        self.assertEqual(convert["if"], "always()")
+        self.assertEqual(upload["if"], "always()")
+        self.assertEqual(upload["with"]["if-no-files-found"], "error")
+
     def test_summary_job_checks_every_job_against_the_gate(self):
         jobs = self.workflow["jobs"]
         summary = jobs["apple-ok"]
@@ -1073,14 +1081,23 @@ class WebConformanceWorkflowTest(unittest.TestCase):
             "sudo safaridriver --enable", "node --test scripts/mse-playback.safari.test.mjs"])
         self.assertEqual(safari["if"], "!cancelled() && steps.browsers.outcome == 'success'")
         self.assertNotIn("LUX_BROWSER", safari["env"])
-        evidence = next(step for step in steps if step["name"] == "Check the progressive fixture trace for each desktop browser")
+        mobile = next(step for step in steps if step.get("id") == "safari-simulators")
+        self.assertEqual(mobile["env"], safari["env"])
+        self.assertIn("(!inputs.threaded_failure_drill || inputs.failure_drill)", mobile["if"])
+        self.assertIn("for device in iPhone iPad", mobile["run"])
+        self.assertIn('LUX_SAFARI_SIMULATOR="$device" LUX_SAFARI_SIMULATOR_UDID="$udid"', mobile["run"])
+        self.assertIn("node --test scripts/mse-playback.safari.test.mjs || status=1", mobile["run"])
+        evidence = next(step for step in steps if step["name"] == "Check the progressive fixture trace for each macOS job browser")
+        self.assertIn("for browser in safari safari-iphone-simulator safari-ipad-simulator", evidence["run"])
         self.assertIn("for extension in png json", evidence["run"])
-        self.assertIn("safari-progressive.mp4.$extension", evidence["run"])
+        self.assertIn("$browser-progressive.mp4.$extension", evidence["run"])
         upload = next(step for step in steps if step.get("with", {}).get("name") == "mse-desktop-results")
-        self.assertLess(steps.index(safari), steps.index(upload))
+        self.assertLess(steps.index(safari), steps.index(mobile))
+        self.assertLess(steps.index(mobile), steps.index(upload))
         paths = workflow["on"]["pull_request"]["paths"]
         for path in ("tools/site/scripts/browser-evidence.mjs", "tools/site/scripts/mse-conformance.mjs",
-                     "tools/site/scripts/mse-playback.safari.test.mjs", "tools/site/scripts/webdriver.mjs"):
+                     "tools/site/scripts/mse-playback.safari.test.mjs", "tools/site/scripts/webdriver.mjs",
+                     "tools/apple/simulator_ci.py"):
             self.assertIn(path, paths)
             self.assertIn(path, workflow["on"]["push"]["paths"])
 
