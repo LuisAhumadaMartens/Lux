@@ -325,9 +325,9 @@ reports and traces. Its deliberate failure keeps the drill out of the compatibil
 
 Dispatch `web-conformance.yml` with `failure_drill=true` to check trace collection. The fixture server
 returns HTTP 404 for the progressive MP4, and each browser's normal playback test fails. Each job
-checks for the progressive fixture's trace for every browser it runs. The drill uploads traces and
-skips compatibility result uploads. A failed workflow with all six progressive fixture traces is the
-expected outcome.
+checks the progressive fixture's diagnostics for every browser it runs. The expected outcome is a
+failed workflow with six Playwright trace archives and a Safari screenshot and JSON evidence captured
+through WebDriver. The drill skips compatibility result uploads.
 
 ## Binding memory check
 
