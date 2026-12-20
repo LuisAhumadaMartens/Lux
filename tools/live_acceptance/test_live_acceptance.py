@@ -262,6 +262,14 @@ class DashLatencyTest(unittest.TestCase):
         self.assertIn("observation covers", fails(live_acceptance.check_dash_latency,
                                                   self.samples()[:-2]))
 
+    def test_interrupted_playback_fails(self):
+        for trigger in ("pause", "seeked"):
+            with self.subTest(trigger=trigger):
+                samples = self.samples()
+                samples[15]["trigger"] = trigger
+                self.assertIn(f"includes {trigger}",
+                              fails(live_acceptance.check_dash_latency, samples))
+
     def test_frozen_playhead_fails(self):
         samples = self.samples()
         for reading in samples:

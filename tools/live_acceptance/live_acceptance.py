@@ -225,6 +225,12 @@ def check_dash_latency(samples):
     observed_ms = settled[-1]["elapsed_ms"] - settled[0]["elapsed_ms"]
     require(observed_ms >= DASH_LATENCY_OBSERVATION_MS,
             f"the DASH latency observation covers only {observed_ms} ms")
+    for sample in playing:
+        elapsed_ms = sample["elapsed_ms"]
+        if settled[0]["elapsed_ms"] <= elapsed_ms <= settled[-1]["elapsed_ms"]:
+            trigger = sample["trigger"]
+            require(trigger not in ("pause", "seeked"),
+                    f"the DASH latency observation includes {trigger} at {elapsed_ms} ms")
     for sample in settled:
         elapsed_ms = sample["elapsed_ms"]
         require(sample.get("target_latency_us") == DASH_LATENCY_TARGET_MS * 1000,
