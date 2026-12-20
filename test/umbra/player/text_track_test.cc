@@ -34,6 +34,15 @@ TextCue Cue(uint64_t id, double start, double end) {
   return cue;
 }
 
+TEST(TextTrackTest, LegacyPositionalCueKeepsItsRegionExtentAndDirection) {
+  const TextCue cue(1, 0.0, 2.0, {}, "region", 0.0, 50.0, 100.0, "center",
+                    "auto", "start", true, true, 0.0, 0.0, true, true);
+  EXPECT_TRUE(cue.vertical);
+  EXPECT_TRUE(cue.size_is_region_extent);
+  EXPECT_FALSE(cue.right_to_left);
+  EXPECT_FALSE(cue.vertical_growing_right);
+}
+
 TEST(TextTrackTest, MatchesHalfOpenCueIntervalsAndIgnoresZeroLength) {
   TextTrack track(TextTrackKind::kSubtitles, "English", "en", 4096);
   track.set_mode(TextTrackMode::kHidden);

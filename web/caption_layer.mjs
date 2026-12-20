@@ -324,6 +324,7 @@ export class CaptionLayer {
     style.setProperty("width", "max-content");
     const horizontalWriting = !isVertical(cue);
     const extent = horizontalWriting ? cue.box.horizontal.extent : cue.box.vertical.extent;
+    style.removeProperty(horizontalWriting ? "max-height" : "max-width");
     style.setProperty(horizontalWriting ? "max-width" : "max-height", `${extent ?? 100}%`);
     const scale = preferences.font_size_scale ?? 1;
     style.setProperty(

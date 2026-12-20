@@ -275,6 +275,30 @@ test("vertical text that grows right counts its lines from the left edge", () =>
   assert.equal(rectOf(node).x, 20);
 });
 
+test("a reused cue follows the inline extent when its writing axis changes", () => {
+  const { layer } = makeLayer();
+  const horizontal = cue("1", "One", {
+    box: { horizontal: axis({ extent: 40 }), vertical: axis() },
+  });
+  const vertical = cue("1", "One", {
+    writing_mode: "vertical_lr",
+    box: { horizontal: axis(), vertical: axis({ extent: 10 }) },
+  });
+  layer.paint(documentOf([horizontal]));
+  const [node] = cueNodes(layer);
+  assert.equal(node.style.getPropertyValue("max-width"), "40%");
+
+  layer.paint(documentOf([vertical]));
+  assert.equal(cueNodes(layer)[0], node);
+  assert.equal(node.style.getPropertyValue("max-height"), "10%");
+  assert.equal(node.style.getPropertyValue("max-width"), "");
+
+  layer.paint(documentOf([horizontal]));
+  assert.equal(cueNodes(layer)[0], node);
+  assert.equal(node.style.getPropertyValue("max-width"), "40%");
+  assert.equal(node.style.getPropertyValue("max-height"), "");
+});
+
 test("overlapping vertical cues stack in the direction their lines grow", () => {
   const column = (id, mode, horizontal) => cue(id, id, {
     writing_mode: mode,
