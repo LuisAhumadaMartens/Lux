@@ -1156,9 +1156,13 @@ class PagesWorkflowTest(unittest.TestCase):
     def setUpClass(cls):
         cls.text, cls.workflow = load("pages.yml")
 
-    def test_runs_only_when_called_or_scheduled(self):
+    def test_runs_when_called_scheduled_or_dispatched(self):
         self.assertCountEqual(self.workflow["on"],
-                              ["workflow_call", "schedule"])
+                              ["workflow_call", "schedule", "workflow_dispatch"])
+        inputs = self.workflow["on"]["workflow_dispatch"]["inputs"]
+        self.assertEqual(set(inputs), {"external-links"})
+        self.assertEqual(inputs["external-links"]["type"], "boolean")
+        self.assertEqual(inputs["external-links"]["default"], "true")
         self.assertEqual(self.workflow["permissions"], {"contents": "read"})
 
     def test_only_the_deploy_job_can_write_pages(self):

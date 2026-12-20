@@ -20,6 +20,12 @@ on:
         default: false
   schedule:
     - cron: "23 5 * * 1"
+  workflow_dispatch:
+    inputs:
+      external-links:
+        description: Check external links on main
+        type: boolean
+        default: true
 
 permissions:
   contents: read

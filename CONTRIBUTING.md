@@ -638,8 +638,9 @@ the site and fails on any build warning, assembles the artefact and fails on bro
 `main` it deploys the artefact to GitHub Pages; pull requests never deploy. The routes `/demo/`, `/playground/`
 and `/api/<language>/` are reserved for the web demo, the design playground and the API references: the tasks
 that build them pass their HTML trees to the assembly step with `--subtree <route>=<directory>`, which refuses any
-other route or a collision with a documentation page. A weekly scheduled run and the manually dispatched
-`Deploy Pages` workflow check external links with retries; they never block a pull request.
+other route or a collision with a documentation page. The weekly `Pages` run checks external links with retries.
+To run the same checks on demand without deploying, use `gh workflow run pages.yml --ref main`. The separate
+`Deploy Pages` workflow checks external links by default before publishing the site.
 
 The **Check documentation prose** job runs two more checks:
 
