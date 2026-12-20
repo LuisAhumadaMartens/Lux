@@ -538,6 +538,60 @@ test("Chromium enters picture-in-picture by TV remote and restores inline contro
   }
 });
 
+test("Chromium mirrors an active WebVTT cue only during native picture-in-picture", { skip: skipChromium }, async () => {
+  const { page, failures, close } = await openEngine({}, "/mse/hls-fmp4.m3u8");
+  try {
+    await ready(page);
+    await page.evaluate(() => {
+      const { player } = globalThis.fixture;
+      const track = player.addTextTrackFromUrl(new URL("/captions.vtt", location.href).href, 1, "English captions", "en");
+      try {
+        track.mode = 2;
+      } finally {
+        track.dispose();
+      }
+    });
+    await startPlayback(page, 0.1);
+    await page.getByRole("button", { name: "Pause", exact: true }).click();
+    await page.waitForFunction(() => globalThis.fixture.element.videoElement.paused);
+    const cueTime = 0.5;
+    await page.evaluate((time) => { globalThis.fixture.player.currentTime = time; }, cueTime);
+    await page.waitForFunction((time) => {
+      const video = globalThis.fixture.element.videoElement;
+      return !video.seeking && Math.abs(video.currentTime - time) < 0.1;
+    }, cueTime);
+
+    const caption = "WebVTT sidecar caption";
+    const overlay = page.locator("lux-player [data-caption-cue]");
+    await overlay.waitFor({ state: "visible" });
+    assert.deepEqual(await overlay.allTextContents(), [caption]);
+    assert.equal(await fixture(page, "element.videoElement.textTracks.length"), 0);
+
+    await page.getByRole("button", { name: "Picture in picture", exact: true }).click();
+    await page.waitForFunction((caption) => {
+      const { element } = globalThis.fixture;
+      const video = element.videoElement;
+      const [track] = video.textTracks;
+      return element.shadowRoot.pictureInPictureElement === video && video.textTracks.length === 1
+        && track.mode === "showing" && track.activeCues?.length === 1 && track.activeCues[0].text === caption;
+    }, caption);
+    await overlay.waitFor({ state: "hidden" });
+
+    await page.evaluate(() => document.exitPictureInPicture());
+    await page.waitForFunction(() => {
+      const { element } = globalThis.fixture;
+      const tracks = element.videoElement.textTracks;
+      return element.shadowRoot.pictureInPictureElement === null && tracks.length === 1 && tracks[0].mode === "disabled";
+    });
+    await overlay.waitFor({ state: "visible" });
+    assert.deepEqual(await overlay.allTextContents(), [caption]);
+    assert.deepEqual(await fixture(page, "globalThis.fixture.errors"), []);
+    assert.deepEqual(failures, []);
+  } finally {
+    await close();
+  }
+});
+
 test("Chromium enters picture-in-picture by touch in a compact phone player", { skip: skipChromium }, async () => {
   const { page, failures, close } = await openEngine({ "ui.controls.auto_hide_ms": 60000 }, "/switch/master.m3u8", undefined, {
     width: 140,
