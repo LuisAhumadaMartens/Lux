@@ -1,6 +1,7 @@
 # 0019 — Generate design tokens from pure DTCG sources with wide-gamut and HDR support
 
-- **Status:** Accepted
+- **Status:** Accepted; colour authoring and the web wide-gamut rule superseded in part by
+  [ADR-0068](0068-author-token-colours-in-oklch-and-map-gamuts-in-the-generator.md)
 - **Date:** 2026-10-31
 - **Deciders:** @LuisAhumadaMartens
 - **Definition issue:** #29
