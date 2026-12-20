@@ -185,10 +185,9 @@ The classify job also checks the committed error catalogue and its generator
 tests with Python 3.11+, including documentation-only changes. This prevents
 catalogue/SDK/reference drift from escaping the C++ path filter.
 
-**Required check.** `ci-ok` runs even when a dependency fails or is skipped. It requires each selected
+**Aggregate check.** `ci-ok` runs even when a dependency fails or is skipped. It requires each selected
 job to succeed and each unselected job to report a skip. A failure, cancellation or missing classifier
-decision fails the check. The coordinator merge gate must require it. Maintainers can also add it to the
-`main` ruleset.
+decision fails the check.
 
 Linux ASan enables leak detection. Apple's ASan runtime reports that
 `detect_leaks` is unsupported, so that option is omitted on macOS.
@@ -296,6 +295,20 @@ actionlint
 | typos (`x86_64-unknown-linux-musl` release) | 1.51.1 | SHA-256 `93c301fd4120ff076e2cc2a6d6a61cab4a4bdb81899287c0938b452e56d1f454` |
 | Vale (`Linux_64-bit` release) | 3.25.1 | SHA-256 `4bf5c5176b682b1da0830f471584d3494f1c2e27ee3029e1ad6f6661d4962182` |
 | Vale Google style (`Google.zip`) | 0.7.1 | SHA-256 `4b67fca1f2a88595b2a578ab98bbf3017a23af677b04f93e862843f3ea1a9a0b` |
+
+### Protection for `main`
+
+Before applying the **Protect main** ruleset to `main`, verify on a test branch that GitHub Actions
+reports `ci-ok` for pull requests, including docs-only changes. When active on `main`, the ruleset
+requires a pull request and a passing `ci-ok` check. It blocks direct pushes, force pushes and branch
+deletion, requires zero approvals and has an empty bypass list.
+
+For a deliberate history rewrite, the repository administrator adds the **Repository admin** role to the
+ruleset bypass list with **Always allow** for the duration of the operation. Remove that entry immediately
+afterwards and verify that the ruleset is active on `main` and its bypass list is empty.
+
+Use GitHub's **Report a vulnerability** option for private reports. See the
+[security policy](../SECURITY.md#reporting-a-vulnerability) for what to include.
 
 ### Code scanning
 
