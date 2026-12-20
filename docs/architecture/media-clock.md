@@ -66,10 +66,15 @@ resynchronisation branch: the clock is running at an audible rate, no latency sl
 threshold. A difference inside a latency slew, and a continued hold for audio that is still behind, return `false`.
 The player records such a jump as [playback evidence](playback-evidence.md).
 
+The WebCodecs port requests a startup hold when an audible worklet starts with an empty queue. The player holds
+media time until the first demand while leaving the ring ready to serve the read. The presentation state stays
+`kPresenting` during this hold.
+
 - **Start and underrun.** The clock runs only while the presentation controller reports `kPresenting`. While the
   sink reads and finds no audio, the player holds the clock at once and the controller reports `kStarved` on the
   next update. After the preroll completes, the clock resumes when the next read returns audio, so the clock stays
-  at the start position, or after a seek, until the first real sample reaches the sink. A sink that has never called
+  at the start position, or after a seek, until the first real sample reaches the sink.
+  By default, a sink that has never called
   `Read` does not hold the clock.
 - **Latency changes.** A change of more than one millisecond in the reported
   output latency starts a 300 ms slew instead of a jump, unless the new read

@@ -625,6 +625,7 @@ class PlayerCore final : public Player,
   void RecordClock(int64_t now_us) const;
   void RecordState(const StateChanged& state, int64_t now_us) const;
   void RefreshAudioClock() const;
+  [[nodiscard]] bool WaitingForAudioStart(const Track* master) const;
   void RefreshUnderrunRecording() const;
   void ReleaseAudioClock(int64_t now_us, bool resume) const;
   void FeedAudioClock(const Track& master, const AudioReadRecord& record,
@@ -660,6 +661,7 @@ class PlayerCore final : public Player,
   mutable uint64_t audio_record_sequence_ = 0;
   mutable bool audio_engaged_ = false;
   mutable bool audio_stalled_ = false;
+  mutable bool audio_start_held_ = false;
   mutable TimeDelta audio_latency_ = TimeDelta::Unknown();
   mutable TimeDelta recorded_latency_ = TimeDelta::Unknown();
   bool poll_scheduled_ = false;
@@ -924,7 +926,9 @@ void PlayerCore::ApplyDecision(PresentationDecision decision, int64_t now_us) {
     if (!clock_running_) {
       audio_stalled_ = false;
     }
-    clock_->SetPaused(!clock_running_, now_us);
+    audio_start_held_ = clock_running_ && RateIsAudible() &&
+                        WaitingForAudioStart(AudioMaster());
+    clock_->SetPaused(!clock_running_ || audio_start_held_, now_us);
     for (const Track& track : tracks_) {
       if (track.audio != nullptr) {
         track.audio->SetPaused(!clock_running_);
@@ -942,7 +946,7 @@ void PlayerCore::RecordClock(int64_t now_us) const {
   if (config_.evidence == nullptr) {
     return;
   }
-  const bool held = !clock_running_ || audio_stalled_;
+  const bool held = !clock_running_ || audio_stalled_ || audio_start_held_;
   config_.evidence->Record(
       ClockEvidence(ticket_, clock_->Now(now_us), held ? 0.0 : clock_->Rate()));
 }
@@ -1002,6 +1006,12 @@ const PlayerCore::Track* PlayerCore::AudioMaster() const {
   return it == tracks_.end() ? nullptr : &*it;
 }
 
+bool PlayerCore::WaitingForAudioStart(const Track* master) const {
+  return master != nullptr && options_.audio_awaiting_first_demand &&
+         (!master->ended || master->audio->BufferedFrames() != 0) &&
+         options_.audio_awaiting_first_demand();
+}
+
 void PlayerCore::RefreshAudioClock() const {
   const Track* master = AudioMaster();
   if (master == nullptr || master->audio == nullptr) {
@@ -1014,17 +1024,35 @@ void PlayerCore::RefreshAudioClock() const {
     ReleaseAudioClock(now_us, clock_running_);
     return;
   }
+  const bool waiting = WaitingForAudioStart(master);
+  const bool hold_changed = waiting != audio_start_held_;
   const AudioReadRecord record = ring.LatestRead();
-  if (record.sequence != audio_record_sequence_ &&
-      record.media_time.is_finite()) {
-    audio_record_sequence_ = record.sequence;
-    FeedAudioClock(*master, record, now_us);
+  const bool new_read = record.sequence != audio_record_sequence_ &&
+                        record.media_time.is_finite();
+  if (hold_changed) {
+    audio_start_held_ = waiting;
+    const int64_t transition_us = !waiting && new_read && !audio_stalled_
+                                      ? record.observed_at_us
+                                      : now_us;
+    clock_->SetPaused(waiting || audio_stalled_, transition_us);
+  }
+  if (waiting) {
+    if (hold_changed) {
+      RecordClock(now_us);
+    }
     return;
   }
-  if (ring.Starved() && !audio_stalled_) {
+  if (new_read) {
+    audio_record_sequence_ = record.sequence;
+    FeedAudioClock(*master, record, now_us);
+  } else if (ring.Starved() && !audio_stalled_) {
     clock_->SetPaused(true, now_us);
     audio_stalled_ = true;
     RefreshUnderrunRecording();
+    RecordClock(now_us);
+    return;
+  }
+  if (hold_changed) {
     RecordClock(now_us);
   }
 }
@@ -1039,13 +1067,15 @@ void PlayerCore::RefreshUnderrunRecording() const {
 }
 
 void PlayerCore::ReleaseAudioClock(int64_t now_us, bool resume) const {
-  if (resume && audio_stalled_) {
+  if (resume && (audio_stalled_ || audio_start_held_)) {
     clock_->SetPaused(false, now_us);
     audio_stalled_ = false;
+    audio_start_held_ = false;
     RefreshUnderrunRecording();
     RecordClock(now_us);
   }
   audio_stalled_ = false;
+  audio_start_held_ = false;
   if (audio_engaged_) {
     clock_->SetAudioActive(false, now_us);
     audio_engaged_ = false;
@@ -1637,6 +1667,7 @@ void PlayerCore::ResetGeneration(SeekTicket ticket, MediaTime position,
   ticket_ = ticket;
   audio_engaged_ = false;
   audio_stalled_ = false;
+  audio_start_held_ = false;
   clock_running_ = false;
   grantable_.clear();
   snapshot_.frames = {};

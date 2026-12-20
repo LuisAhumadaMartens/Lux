@@ -142,6 +142,7 @@ void WebAudioSink::Release() {
   StopDraining();
   unmuted_without_sound_ = false;
   resume_requested_ = false;
+  awaiting_first_demand_ = false;
   if (driver_ != nullptr) {
     driver_->Close();
     driver_.reset();
@@ -157,6 +158,9 @@ void WebAudioSink::Resume() {
   if (!paused_ && driver_->State() == AudioOutputState::kRunning) {
     return;
   }
+  if (paused_) {
+    awaiting_first_demand_ = !driver_->HasPendingFrames();
+  }
   paused_ = false;
   driver_->Resume();
 }
@@ -164,6 +168,15 @@ void WebAudioSink::Resume() {
 bool WebAudioSink::StartRefused() const {
   return source_ != nullptr && resume_requested_ && !paused_ && !Silent() &&
          driver_->State() == AudioOutputState::kNotAllowed;
+}
+
+bool WebAudioSink::AwaitingFirstDemand() const {
+  if (source_ == nullptr || !awaiting_first_demand_ || paused_ || Silent()) {
+    return false;
+  }
+  const AudioOutputState state = driver_->State();
+  return state == AudioOutputState::kSuspended ||
+         state == AudioOutputState::kRunning;
 }
 
 void WebAudioSink::Pause() {
@@ -183,6 +196,7 @@ void WebAudioSink::Flush() {
     return;
   }
   epoch_ = driver_->Discard();
+  awaiting_first_demand_ = true;
   latency_ = TimeDelta::Unknown();
   drain_remainder_frames_ = 0.0;
 }
@@ -282,6 +296,7 @@ void WebAudioSink::OnDemand(const AudioDemand& demand) {
   if (frames <= 0) {
     return;
   }
+  awaiting_first_demand_ = false;
   scratch_.resize(static_cast<size_t>(frames * channels));
   const std::span<uint8_t> destination(
       reinterpret_cast<uint8_t*>(scratch_.data()),
