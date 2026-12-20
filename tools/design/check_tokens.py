@@ -7,7 +7,14 @@ import pathlib
 import re
 import sys
 
-from color_gamut import COLOR_SPACES, srgb_fallback
+from color_gamut import (
+    COLOR_SPACES,
+    gamut_map,
+    srgb_decode,
+    srgb_fallback,
+    to_xyz,
+    xyz_to_rgb,
+)
 
 NAME = re.compile(r"(?:[a-z][a-z0-9]*(?:_[a-z0-9]+)*|[0-9]+)\Z")
 ALIAS = re.compile(r"\{([^{}]+)\}\Z")
@@ -37,6 +44,7 @@ FILE_TIERS = {
     "semantic.tokens.json": "semantic",
     "components.tokens.json": "component",
 }
+COLOR_FORMS = ("srgb", "display-p3", "authored")
 BUTTON_ENABLED_STATES = ("$root", "hover", "focus", "pressed")
 BUTTON_STATES = BUTTON_ENABLED_STATES + ("disabled",)
 
@@ -68,6 +76,10 @@ def alias(value):
     return isinstance(value, str) and ALIAS.fullmatch(value) is not None
 
 
+def hex_fallback(space, components):
+    return "#" + "".join(f"{round(part * 255):02x}" for part in srgb_fallback(space, components))
+
+
 def validate_value(token_type, value, where):
     if alias(value):
         return
@@ -75,14 +87,22 @@ def validate_value(token_type, value, where):
         if not isinstance(value, dict) or set(value) - {"colorSpace", "components", "alpha", "hex"}:
             fail(f"{where}: expected a DTCG color value object")
         components = value.get("components")
-        if value.get("colorSpace") not in COLOR_SPACES or not isinstance(components, list) \
-                or len(components) != 3:
-            fail(f"{where}: authored colors must be three-component sRGB, Display P3 or Rec. 2020")
+        space = value.get("colorSpace")
+        if space not in COLOR_SPACES or not isinstance(components, list) or len(components) != 3:
+            fail(
+                f"{where}: authored colors must be three-component OKLCH, sRGB, Display P3 or "
+                "Rec. 2020")
         if any(
-            not isinstance(part, (int, float)) or isinstance(part, bool)
-            or not math.isfinite(part) or not 0 <= part <= 1
+            not isinstance(part, (int, float)) or isinstance(part, bool) or not math.isfinite(part)
             for part in components
         ):
+            fail(f"{where}: color components must be finite numbers")
+        if space == "oklch":
+            if not 0 <= components[0] <= 1 or components[1] < 0 or not 0 <= components[2] < 360:
+                fail(
+                    f"{where}: OKLCH components must be a lightness from 0 through 1, a chroma of "
+                    "0 or more and a hue from 0 up to 360")
+        elif any(not 0 <= part <= 1 for part in components):
             fail(f"{where}: color components must be finite numbers from 0 through 1")
         alpha = value.get("alpha", 1)
         if not isinstance(alpha, (int, float)) or isinstance(alpha, bool) \
@@ -93,6 +113,10 @@ def validate_value(token_type, value, where):
             or re.fullmatch(r"#[0-9a-fA-F]{6}", value["hex"]) is None
         ):
             fail(f"{where}: hex fallback must use six-digit CSS syntax")
+        if "hex" in value and value["hex"].lower() != hex_fallback(space, components):
+            fail(
+                f"{where}: hex fallback {value['hex']} must be the sRGB fallback "
+                f"{hex_fallback(space, components)}")
     elif token_type == "dimension":
         if (
             not isinstance(value, dict) or set(value) != {"value", "unit"}
@@ -361,24 +385,29 @@ def composite(foreground, background):
 
 
 def luminance(color):
-    channels = [
-        part / 12.92 if part <= 0.04045 else ((part + 0.055) / 1.055) ** 2.4
-        for part in color["components"]
-    ]
+    channels = [srgb_decode(part) for part in color["components"]]
     return sum(weight * channel for weight, channel in zip((0.2126, 0.7152, 0.0722), channels))
 
 
-def as_srgb(color):
+def displayed(color, form):
+    space, components = color.get("colorSpace", "srgb"), color["components"]
+    xyz = None
+    if space != "srgb" and form != "srgb":
+        if form == "authored" or space == "display-p3":
+            xyz = to_xyz(space, components)
+        elif space == "oklch":
+            xyz = to_xyz("display-p3", gamut_map(to_xyz(space, components), "display-p3"))
     return {
         "colorSpace": "srgb",
-        "components": list(srgb_fallback(color.get("colorSpace", "srgb"), color["components"])),
+        "components": list(
+            srgb_fallback(space, components) if xyz is None else xyz_to_rgb(xyz)),
         "alpha": color.get("alpha", 1),
     }
 
 
-def contrast_ratio(foreground, background, backdrop=None):
-    foreground, background = as_srgb(foreground), as_srgb(background)
-    backdrop = None if backdrop is None else as_srgb(backdrop)
+def form_contrast(foreground, background, backdrop, form):
+    foreground, background = displayed(foreground, form), displayed(background, form)
+    backdrop = None if backdrop is None else displayed(backdrop, form)
     if background.get("alpha", 1) < 1:
         if backdrop is None or backdrop.get("alpha", 1) < 1:
             fail("translucent background requires a declared opaque backdrop")
@@ -388,6 +417,10 @@ def contrast_ratio(foreground, background, backdrop=None):
     foreground = composite(foreground, background)
     first, second = luminance(foreground), luminance(background)
     return (max(first, second) + 0.05) / (min(first, second) + 0.05)
+
+
+def contrast_ratio(foreground, background, backdrop=None):
+    return min(form_contrast(foreground, background, backdrop, form) for form in COLOR_FORMS)
 
 
 def check_contrast(resolved, selection, minimums, pairs=CONTRASTS):
@@ -591,8 +624,8 @@ def run(root):
         f"{len(component_paths)} component tokens across {len(selections)} Resolver inputs"
     )
     print(
-        "contrast assumption: sRGB fallbacks, source-over compositing; "
-        "declared backgrounds are opaque"
+        "contrast assumption: the lowest ratio among sRGB fallbacks, Display P3 forms and "
+        "authored colors, source-over compositing in sRGB encoding; declared backgrounds are opaque"
     )
     print("button contrast: resting, hover, focus and pressed states require 4.5:1; disabled is exempt")
     print("density: phone, tablet, desktop and TV data are authored; renderer support is not asserted")
