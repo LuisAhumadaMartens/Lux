@@ -6,9 +6,12 @@
 #include <span>
 #include <string_view>
 #include <utility>
+#include <variant>
 #include <vector>
 
+#include "absl/status/status.h"
 #include "absl/status/statusor.h"
+#include "absl/strings/str_cat.h"
 #include "penumbra/desktop/decode_errors.h"
 #include "penumbra/interface/stream_info.h"
 #include "umbra/codec/av1.h"
@@ -134,6 +137,18 @@ absl::StatusOr<std::vector<uint8_t>> Av1ConfigObus(const StreamInfo& info) {
     return parsed.status();
   }
   return std::move(parsed->config_obus);
+}
+
+absl::Status CheckVideoPixelLimit(const StreamInfo& info, int64_t max_pixels) {
+  const auto* video = std::get_if<VideoInfo>(&info.format);
+  if (video == nullptr || video->coded_width <= 0 || video->coded_height <= 0 ||
+      int64_t{video->coded_width} * video->coded_height <= max_pixels) {
+    return absl::OkStatus();
+  }
+  return CodecUnsupportedError(absl::StrCat(
+      "the stream declares a ", video->coded_width, " by ", video->coded_height,
+      " picture, more than the decoder limit of ", max_pixels,
+      " luma samples"));
 }
 
 }

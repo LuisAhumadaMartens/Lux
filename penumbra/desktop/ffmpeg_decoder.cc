@@ -128,6 +128,11 @@ absl::StatusOr<std::unique_ptr<Decoder>> FfmpegDecoder::Create(
         absl::StrCat("the video pixel limit must be positive, not ",
                      options.max_video_pixels));
   }
+  absl::Status within_limit =
+      CheckVideoPixelLimit(config.info, options.max_video_pixels);
+  if (!within_limit.ok()) {
+    return within_limit;
+  }
   const size_t grant =
       IsVideo(config.info.codec) ? kVideoGrantSamples : kAudioGrantSamples;
   auto decoder = std::make_unique<FfmpegDecoder>(config.info, ticket,
@@ -352,6 +357,11 @@ absl::Status FfmpegDecoder::Decode(const EncodedSample& sample) {
   AVPacket* packet = packet_.get();
   av_packet_unref(packet);
   if (sample.config_change != nullptr) {
+    absl::Status within_limit =
+        CheckVideoPixelLimit(*sample.config_change, context_->max_pixels);
+    if (!within_limit.ok()) {
+      return within_limit;
+    }
     info_ = *sample.config_change;
     config_pending_ = true;
   }
