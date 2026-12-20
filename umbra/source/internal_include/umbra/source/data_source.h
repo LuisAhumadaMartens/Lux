@@ -17,6 +17,7 @@ struct DataSourceInfo {
   bool seekable = false;
   std::string content_type;
   std::string final_url;
+  bool partial_reads = false;
 };
 
 class DataSource {

@@ -355,6 +355,36 @@ TEST_F(ByteStreamDataSourceTest, PausesWhenTheQueueIsFullAndResumesAsItDrains) {
   EXPECT_EQ(stream.pauses, 2);
 }
 
+TEST_F(ByteStreamDataSourceTest, ALiveStreamWithPartialReadsServesWhatItHas) {
+  ByteStreamDataSourceOptions options = Threshold(1000);
+  options.partial_reads = true;
+  Make(5000, false, false, options);
+  ASSERT_NE(source_, nullptr);
+  EXPECT_TRUE(source_->Info().partial_reads);
+  const size_t queued = source_->QueuedBytes();
+  ASSERT_GT(queued, 0U);
+  ASSERT_LT(queued, 3000U);
+  StartRead(0, 3000);
+  ASSERT_EQ(results_.size(), 1U);
+  ASSERT_TRUE(results_[0].ok());
+  EXPECT_EQ(ToVector(*results_[0]), Slice(content_, 0, queued));
+  const auto rest = ReadAndWait(queued, 5000);
+  ASSERT_TRUE(rest.ok());
+  EXPECT_FALSE(rest->empty());
+  EXPECT_EQ(ToVector(*rest), Slice(content_, queued, rest->size()));
+}
+
+TEST_F(ByteStreamDataSourceTest, SeekableStreamsIgnorePartialReads) {
+  ByteStreamDataSourceOptions options = Threshold(1000);
+  options.partial_reads = true;
+  Make(5000, true, true, options);
+  ASSERT_NE(source_, nullptr);
+  EXPECT_FALSE(source_->Info().partial_reads);
+  const auto whole = ReadAndWait(0, 3000);
+  ASSERT_TRUE(whole.ok());
+  EXPECT_EQ(ToVector(*whole), Slice(content_, 0, 3000));
+}
+
 TEST_F(ByteStreamDataSourceTest, AReadLargerThanTheThresholdResumesTheStream) {
   Make(100000, true, true, Threshold(4000));
   Pump();

@@ -185,6 +185,7 @@ function createFetchTransport(fetchFunction = globalThis.fetch, options = {}) {
       const head = transfer.responseStart ?? completion;
       const timing = await transfer.timing?.complete(head, completion);
       if (transfer.cancelled) return;
+      const busyFrom = timing ? networkStart(timing, head) : null;
       transfer.terminal = true;
       callbacks.complete({
         status: transfer.status ?? 0,
@@ -197,8 +198,8 @@ function createFetchTransport(fetchFunction = globalThis.fetch, options = {}) {
         cacheHit: Boolean(timing) && (timing.deliveryType === "cache" ||
                                       timing.transferSize < timing.encodedBodySize ||
                                       (timing.transferSize === 0 && timing.decodedBodySize > 0)),
-        networkStart: timing ? networkStart(timing, head) : null,
-        networkEnd: timing?.responseEnd ?? null
+        networkStart: busyFrom,
+        networkEnd: busyFrom === null ? null : timing.responseEnd
       });
     };
 
@@ -359,7 +360,7 @@ function networkStart(timing, head) {
   if (timing.responseStart) {
     return timing.responseStart;
   }
-  return head < timing.responseEnd ? Math.max(head, timing.startTime) : timing.startTime;
+  return head < timing.responseEnd ? Math.max(head, timing.startTime) : null;
 }
 
 const timingStates = new WeakMap();
