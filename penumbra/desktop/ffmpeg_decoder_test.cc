@@ -1,3 +1,5 @@
+#include "penumbra/desktop/ffmpeg_decoder.h"
+
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -45,6 +47,8 @@
 #include "umbra/demux/ts_demuxer.h"
 
 extern "C" {
+#include "libavcodec/codec.h"
+#include "libavcodec/codec_id.h"
 #include "libavutil/log.h"
 }
 
@@ -426,6 +430,56 @@ TEST_P(VideoDecodeTest, MatchesTheFramemd5ReferenceForAnyThreadCount) {
       EXPECT_EQ(frame.height, 96);
     }
   }
+}
+
+constexpr int64_t kClipPixels = int64_t{160} * 96;
+
+absl::StatusOr<DecodeOutput> DecodeWithPixelLimit(const ClipStream& stream,
+                                                  int64_t limit) {
+  const AVCodec* codec = avcodec_find_decoder(AV_CODEC_ID_H264);
+  if (codec == nullptr) {
+    return absl::NotFoundError("no H.264 decoder");
+  }
+  FfmpegDecoderOptions options;
+  options.video_threads = 1;
+  options.max_video_pixels = limit;
+  auto events = std::make_shared<EventCollector>();
+  auto created =
+      FfmpegDecoder::Create(*codec, ConfigOf(stream), 1, events, options);
+  if (!created.ok()) {
+    return created.status();
+  }
+  DecodeOutput output = decode_test::RunDecode({.decoder = created->get(),
+                                                .events = events.get(),
+                                                .ticket = 1,
+                                                .samples = stream.samples,
+                                                .end_stream = true,
+                                                .stop_after_writes = 0});
+  EXPECT_TRUE((*created)->Stop().ok());
+  return output;
+}
+
+TEST(VideoPixelLimitTest, RefusesAStreamLargerThanTheLimitBeforeDecodingIt) {
+  const ClipStream stream = Load("h264_baseline.h264", StreamType::kVideo);
+  const auto limited = DecodeWithPixelLimit(stream, kClipPixels - 1);
+  ASSERT_TRUE(limited.ok()) << limited.status();
+  EXPECT_THAT(limited->video, IsEmpty());
+  EXPECT_FALSE(limited->errors.empty());
+}
+
+TEST(VideoPixelLimitTest, DecodesAStreamExactlyAtTheLimit) {
+  const ClipStream stream = Load("h264_baseline.h264", StreamType::kVideo);
+  const auto exact = DecodeWithPixelLimit(stream, kClipPixels);
+  ASSERT_TRUE(exact.ok()) << exact.status();
+  EXPECT_THAT(exact->errors, IsEmpty());
+  EXPECT_FALSE(exact->video.empty());
+}
+
+TEST(VideoPixelLimitTest, RejectsANonPositiveLimit) {
+  const ClipStream stream = Load("h264_baseline.h264", StreamType::kVideo);
+  const auto rejected = DecodeWithPixelLimit(stream, 0);
+  ASSERT_FALSE(rejected.ok());
+  EXPECT_EQ(rejected.status().code(), absl::StatusCode::kInvalidArgument);
 }
 
 TEST_P(VideoDecodeTest, ReordersBFramesIntoPresentationOrder) {

@@ -32,7 +32,10 @@ struct AvPacketDeleter {
 };
 
 struct FfmpegDecoderOptions {
+  static constexpr int64_t kDefaultMaxVideoPixels = 35651584;
+
   int32_t video_threads = 0;
+  int64_t max_video_pixels = kDefaultMaxVideoPixels;
   HardwareFrameWrapper hardware_frame_wrapper;
 };
 

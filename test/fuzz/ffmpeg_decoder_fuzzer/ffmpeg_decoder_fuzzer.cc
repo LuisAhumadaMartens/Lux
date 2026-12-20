@@ -27,6 +27,8 @@ extern "C" {
 
 namespace {
 
+constexpr int64_t kMaxFuzzPixels = 2097152;
+
 class FuzzCallbacks final : public penumbra::DecoderCallbacks {
  public:
   absl::Status OnDecoded(penumbra::DecoderEvent event) override {
@@ -97,8 +99,10 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data,
       .encryption_scheme = std::nullopt,
       .output_mode = penumbra::OutputMode::kTexture};
   const auto callbacks = std::make_shared<FuzzCallbacks>();
+  penumbra::desktop::FfmpegDecoderOptions options;
+  options.max_video_pixels = kMaxFuzzPixels;
   auto created = penumbra::desktop::FfmpegDecoder::Create(*decoder, config, 1,
-                                                          callbacks, {});
+                                                          callbacks, options);
   if (!created.ok()) {
     return 0;
   }

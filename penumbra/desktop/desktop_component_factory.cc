@@ -138,6 +138,7 @@ absl::StatusOr<std::unique_ptr<Decoder>> DesktopComponentFactory::CreateDecoder(
   return FfmpegDecoder::Create(
       *codec, config, ticket, std::move(callbacks),
       {.video_threads = options_.video_threads,
+       .max_video_pixels = FfmpegDecoderOptions::kDefaultMaxVideoPixels,
        .hardware_frame_wrapper = hardware ? options_.videotoolbox_frame_wrapper
                                           : HardwareFrameWrapper()});
 }

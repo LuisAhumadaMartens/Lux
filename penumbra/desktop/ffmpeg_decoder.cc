@@ -123,6 +123,11 @@ absl::StatusOr<std::unique_ptr<Decoder>> FfmpegDecoder::Create(
         absl::StrCat("decode.video.threads must be from 0 to ",
                      kMaxVideoThreads, ", not ", options.video_threads));
   }
+  if (options.max_video_pixels < 1) {
+    return absl::InvalidArgumentError(
+        absl::StrCat("the video pixel limit must be positive, not ",
+                     options.max_video_pixels));
+  }
   const size_t grant =
       IsVideo(config.info.codec) ? kVideoGrantSamples : kAudioGrantSamples;
   auto decoder = std::make_unique<FfmpegDecoder>(config.info, ticket,
@@ -181,6 +186,7 @@ absl::Status FfmpegDecoder::Open(const AVCodec& codec,
     frame_rate_ = video->frame_rate;
     context_->thread_count = options.video_threads;
     context_->thread_type = FF_THREAD_FRAME | FF_THREAD_SLICE;
+    context_->max_pixels = options.max_video_pixels;
     if (options.hardware_frame_wrapper != nullptr) {
       hardware_frame_wrapper_ = options.hardware_frame_wrapper;
       absl::Status hardware = OpenHardware(codec);

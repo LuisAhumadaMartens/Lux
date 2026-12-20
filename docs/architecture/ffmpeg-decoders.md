@@ -182,6 +182,10 @@ Decoded events may therefore arrive on any thread, as the contract allows.
   frames are taken.
 - **Threads.** Video uses frame and slice threading with `decode.video.threads` threads, where 0 lets FFmpeg choose
   (`DesktopDecoderOptions::video_threads`; the settings key arrives with #327). Audio decoders run single threaded.
+- **Frame size.** A stream that declares more than `FfmpegDecoderOptions::max_video_pixels` luma samples per frame is
+  refused when its parameter sets are parsed, before FFmpeg allocates a frame. The default is 35,651,584, the largest
+  frame that H.264 and HEVC level 6.2 allow (8192 by 4352), so a hostile stream cannot make every reference slot and
+  decoder thread hold an enormous picture. The value must be positive.
 - **Time.** Packet timestamps are in the stream's time base, so B-frame reordering produces frames with the
   presentation times of the samples that carried them. Frame times convert to microseconds with rounding to nearest. A
   frame without a duration takes the reciprocal of the stream's frame rate, and an audio buffer without a time follows
@@ -235,9 +239,10 @@ blocking tests need no tool and no network). It covers:
   (single threaded, because FFmpeg's own frame threading reports a data race under ThreadSanitizer on corrupt H.264 input),
   which must neither crash nor stall, and must report only errors of the documented kinds. Under the `asan` preset this
   catches memory errors in the wrapper and in libavcodec. `ffmpeg_decoder_fuzzer` sends one bounded arbitrary H.264 or
-  HEVC sample through `FfmpegDecoder`; the fuzz preset builds only its decoder sources and FFmpeg's `avcodec` feature,
-  without the desktop UI, renderer, HTTP transport or full desktop port. The libFuzzer smoke and corpus replay cover
-  both the decoder's sample-error path and its frame output path.
+  HEVC sample through `FfmpegDecoder` with a two-million-pixel frame limit, so that a parameter set declaring a huge
+  picture is rejected instead of exhausting the fuzzer's memory budget. The fuzz preset builds only its decoder sources
+  and FFmpeg's `avcodec` feature, without the desktop UI, renderer, HTTP transport or full desktop port. The libFuzzer
+  smoke and corpus replay cover both the decoder's sample-error path and its frame output path.
 
 ## ITU-T decoder vectors
 
