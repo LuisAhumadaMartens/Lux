@@ -95,6 +95,15 @@ simulators against the real machine, and the `#if os(tvOS)` modifiers are compil
 build with `LUX_BUILD_UI` on, which compiles the headless UI and the `lux_ui_*` entry points into the XCFramework.
 The simulator workflow runs the `LuxConsumer-Package` scheme because the package now has two products.
 
+## Simulator snapshots
+
+`LuxUIRenderingTests` attaches PNG images for the visible controls, open settings menu, and hidden overlay to the
+simulator XCTest result bundle. Each destination uses a representative iPhone, iPad, or Apple TV viewport and renders
+both appearances at the largest accessibility text size. The tests check that the media scrim keeps the same
+appearance, the menu follows the colour scheme and stays within the viewport, and the hidden overlay leaves
+the frame clear. The controls wrap into two columns when the row is wider than the viewport. The package harness
+uses fallback text labels for icons.
+
 ## Not yet built
 
 - The video host: a `UIViewRepresentable` that hosts the video layer needs the Apple playback port.
@@ -103,5 +112,6 @@ The simulator workflow runs the `LuxConsumer-Package` scheme because the package
 - Captions at the location D-15 chooses, with `MACaptionAppearance`.
 - iPad multitasking behaviour.
 - The `XCUIRemote` pass and the manual Siri Remote checklist from #211: the tvOS simulator runtime is not on the development Mac and the hosted runners need an app target first.
-- Reference snapshots per device, and an XCUITest pass with `performAccessibilityAudit()`; both need an app target.
+- Reference snapshots for the remaining overlay states and the full player, including the icon bundle. The full
+  player and the XCUITest pass with `performAccessibilityAudit()` need an app target.
 - DocC coverage and an API baseline for the `LuxPlayerUI` module.

@@ -223,6 +223,24 @@ final class LuxUIModelTests: XCTestCase {
 }
 
 final class LuxUIRenderingTests: XCTestCase {
+    private struct Destination {
+        let layout: LuxUILayout
+        let density: DesignTokens.Density
+        let size: CGSize
+
+        @MainActor
+        static var current: Destination {
+            switch UIDevice.current.userInterfaceIdiom {
+            case .tv:
+                Destination(layout: .tv, density: .tv, size: CGSize(width: 960, height: 540))
+            case .pad:
+                Destination(layout: .mobile, density: .tablet, size: CGSize(width: 820, height: 620))
+            default:
+                Destination(layout: .mobile, density: .phone, size: CGSize(width: 390, height: 480))
+            }
+        }
+    }
+
     @MainActor
     private func render<Content: View>(_ content: Content, size: CGSize) throws -> UIImage {
         let renderer = ImageRenderer(
@@ -231,8 +249,7 @@ final class LuxUIRenderingTests: XCTestCase {
         return try XCTUnwrap(renderer.uiImage)
     }
 
-    private func distinctColours(_ image: UIImage) -> Int {
-        guard let cgImage = image.cgImage else { return 0 }
+    private func distinctColours(_ cgImage: CGImage) -> Int {
         let width = cgImage.width
         let height = cgImage.height
         var pixels = [UInt8](repeating: 0, count: width * height * 4)
@@ -248,57 +265,92 @@ final class LuxUIRenderingTests: XCTestCase {
         return colours.count
     }
 
+    private func edgeColumns(_ image: UIImage) throws -> [Data] {
+        let pixels = try XCTUnwrap(image.cgImage)
+        return try [0, pixels.width - 1].map { x in
+            let column = try XCTUnwrap(pixels.cropping(to: CGRect(x: x, y: 0, width: 1, height: pixels.height)))
+            return try XCTUnwrap(UIImage(cgImage: column).pngData())
+        }
+    }
+
     @MainActor
-    private func controls() throws -> (LuxPlayer, LuxUIModel) {
+    private func controls(layout: LuxUILayout = .mobile, rightToLeft: Bool = false) throws -> LuxUIModel {
         let player = try LuxPlayer()
-        let ui = try LuxUI(player: player, layout: .mobile)
-        return (player, LuxUIModel(ui: ui, messages: LuxUIMessages(locale: Locale(identifier: "en"))))
+        let ui = try LuxUI(player: player, layout: layout, rightToLeft: rightToLeft)
+        return LuxUIModel(ui: ui, messages: LuxUIMessages(locale: Locale(identifier: "en")))
     }
 
     @MainActor
-    func testPanelsFollowTheAppearanceWhileTheChromeStaysOnItsScrim() throws {
-        let (player, model) = try controls()
-        let chromeLight = try render(
-            LuxPlayerControls(model: model).environment(\.colorScheme, .light), size: CGSize(width: 390, height: 220))
-        let chromeDark = try render(
-            LuxPlayerControls(model: model).environment(\.colorScheme, .dark), size: CGSize(width: 390, height: 220))
-        XCTAssertEqual(chromeLight.pngData(), chromeDark.pngData())
-        model.send(.openMenu)
-        let light = try render(
-            LuxPlayerControls(model: model).environment(\.colorScheme, .light), size: CGSize(width: 390, height: 220))
-        let dark = try render(
-            LuxPlayerControls(model: model).environment(\.colorScheme, .dark), size: CGSize(width: 390, height: 220))
-        XCTAssertGreaterThan(distinctColours(light), 2)
-        XCTAssertGreaterThan(distinctColours(dark), 2)
-        XCTAssertNotEqual(light.pngData(), dark.pngData())
-        withExtendedLifetime(player) {}
-    }
-
-    @MainActor
-    func testTheOverlayLaysOutAtTheLargestAccessibilityTextSize() throws {
-        let (player, model) = try controls()
+    private func snapshot(_ model: LuxUIModel, at destination: Destination, scheme: ColorScheme, name: String) throws -> UIImage {
         let image = try render(
-            LuxPlayerControls(model: model).dynamicTypeSize(.accessibility5),
-            size: CGSize(width: 390, height: 400))
-        XCTAssertGreaterThan(distinctColours(image), 2)
-        withExtendedLifetime(player) {}
+            LuxPlayerControls(model: model, density: destination.density)
+                .environment(\.colorScheme, scheme)
+                .dynamicTypeSize(.accessibility5),
+            size: destination.size)
+        XCTAssertEqual(image.size, destination.size)
+        let attachment = XCTAttachment(data: try XCTUnwrap(image.pngData()), uniformTypeIdentifier: "public.png")
+        attachment.name = "\(destination.density.rawValue)-\(name)-\(scheme == .dark ? "dark" : "light")"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        return image
+    }
+
+    @MainActor
+    func testOverlaySnapshotsAtTheLargestAccessibilityTextSize() throws {
+        let destination = Destination.current
+        let model = try controls(layout: destination.layout)
+        let background = try XCTUnwrap(render(Color.clear, size: destination.size).pngData())
+
+        XCTAssertTrue(model.viewModel.modes.chromeVisible)
+        let chromeLight = try snapshot(model, at: destination, scheme: .light, name: "controls")
+        let chromeDark = try snapshot(model, at: destination, scheme: .dark, name: "controls")
+        let chromePixels = try XCTUnwrap(chromeLight.cgImage)
+        let buttonAreaHeight = chromePixels.height / 4
+        let buttonArea = try XCTUnwrap(chromePixels.cropping(to: CGRect(
+            x: 0, y: chromePixels.height - buttonAreaHeight, width: chromePixels.width, height: buttonAreaHeight)))
+        XCTAssertGreaterThan(distinctColours(buttonArea), 2)
+        XCTAssertEqual(chromeLight.pngData(), chromeDark.pngData())
+
+        model.send(.openMenu)
+        XCTAssertTrue(model.viewModel.menu.open)
+        let menuLight = try snapshot(model, at: destination, scheme: .light, name: "menu")
+        let menuDark = try snapshot(model, at: destination, scheme: .dark, name: "menu")
+        XCTAssertNotEqual(menuLight.pngData(), chromeLight.pngData())
+        XCTAssertNotEqual(menuDark.pngData(), chromeDark.pngData())
+        XCTAssertNotEqual(menuLight.pngData(), menuDark.pngData())
+        XCTAssertEqual(try edgeColumns(menuLight), try edgeColumns(chromeLight))
+        XCTAssertEqual(try edgeColumns(menuDark), try edgeColumns(chromeDark))
+
+        model.send(.menuBack)
+        model.send(.hideControls)
+        XCTAssertFalse(model.viewModel.menu.open)
+        XCTAssertFalse(model.viewModel.modes.chromeVisible)
+        let hiddenLight = try snapshot(model, at: destination, scheme: .light, name: "hidden")
+        let hiddenDark = try snapshot(model, at: destination, scheme: .dark, name: "hidden")
+        XCTAssertEqual(hiddenLight.pngData(), background)
+        XCTAssertEqual(hiddenDark.pngData(), background)
     }
 
     @MainActor
     func testTheMenuAndRightToLeftLayoutRender() throws {
-        let (player, model) = try controls()
-        model.send(.openMenu)
-        XCTAssertTrue(model.viewModel.menu.open)
-        let image = try render(
-            LuxPlayerControls(model: model).environment(\.layoutDirection, .rightToLeft),
-            size: CGSize(width: 390, height: 400))
-        XCTAssertGreaterThan(distinctColours(image), 2)
-        withExtendedLifetime(player) {}
+        let leftToRight = try controls()
+        let rightToLeft = try controls(rightToLeft: true)
+        leftToRight.send(.openMenu)
+        rightToLeft.send(.openMenu)
+        XCTAssertTrue(leftToRight.viewModel.menu.open)
+        XCTAssertTrue(rightToLeft.viewModel.menu.open)
+        XCTAssertFalse(leftToRight.viewModel.modes.rtl)
+        XCTAssertTrue(rightToLeft.viewModel.modes.rtl)
+        let size = CGSize(width: 390, height: 400)
+        let leftImage = try render(LuxPlayerControls(model: leftToRight), size: size)
+        let rightImage = try render(LuxPlayerControls(model: rightToLeft), size: size)
+        XCTAssertGreaterThan(distinctColours(try XCTUnwrap(rightImage.cgImage)), 2)
+        XCTAssertNotEqual(try XCTUnwrap(leftImage.pngData()), try XCTUnwrap(rightImage.pngData()))
     }
 
     @MainActor
     func testATokenOverrideRestylesTheOverlay() throws {
-        let (player, model) = try controls()
+        let model = try controls()
         var overrides = DesignTokens.Overrides()
         overrides.lux_token_color_ssurface_sscrim = DesignTokens.Color(
             colorSpace: .srgb, components: DesignTokens.Rgb(red: 1, green: 0, blue: 0), alpha: 1,
@@ -307,6 +359,5 @@ final class LuxUIRenderingTests: XCTestCase {
         let restyled = try render(
             LuxPlayerControls(model: model, overrides: overrides), size: CGSize(width: 390, height: 220))
         XCTAssertNotEqual(base.pngData(), restyled.pngData())
-        withExtendedLifetime(player) {}
     }
 }
