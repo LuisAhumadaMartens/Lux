@@ -60,11 +60,10 @@ publicly released OS. Runtime availability and successful CI results must be che
 Each available destination runs the package's `LuxConsumer-Package` XCTest scheme, which covers both the `LuxConsumer` and the `LuxPlayerUI` product and uploads its `.xcresult` and a
 JUnit XML conversion, including on test failure. `tools/apple/xcresult_junit.py` converts the test-results JSON
 from `xcresulttool`; the original bundle remains the authoritative diagnostic artefact. Conversion errors fail
-the job without preventing bundle upload. A local deliberately failing XCTest produced a failing test run and
-an `.xcresult`; artefact upload still needs a CI canary verification in a throwaway branch. No XCUITest target
-exists yet. The separate iPhone Address Sanitizer and Thread Sanitizer runs instrument the Swift test
-build; the shared release XCFramework is not sanitizer-instrumented, so these runs do not provide full native
-engine sanitizer coverage. The workflow shares slice build products as an artefact, not a persistent build
+the job without preventing bundle upload. The upload step fails if XCTest produces no result files.
+No XCUITest target exists yet. The separate iPhone Address Sanitizer and Thread Sanitizer runs instrument the
+Swift test build; the shared release XCFramework is not sanitizer-instrumented, so these runs do not provide
+full native engine sanitizer coverage. The workflow shares slice build products as an artefact, not a persistent build
 cache. It restores the vcpkg binary cache but does not save it for the configured events.
 
 Simulators cannot validate hardware decode, Picture in Picture, AirPlay, or FairPlay. Those require the device
@@ -74,6 +73,22 @@ not be made unconditional required checks without a suitable gate.
 The Apple build selects only the manifest's core dependencies: Abseil, SheenBidi and libunibreak. It does not
 select the desktop feature or FFmpeg. Their notices and the applicable licence decisions remain in
 [`THIRD_PARTY.md`](../../THIRD_PARTY.md).
+
+### Verify failure reporting on a throwaway branch
+
+Add a test method that calls `XCTFail` with a distinct message to the SwiftPM consumer tests under
+`tools/apple/swiftpm-consumer/Tests/LuxConsumerTests/`. Push the branch and use
+`gh workflow run apple.yml --ref <branch>` to start the Apple workflow. Verify that the seeded assertion fails
+the **Run XCTest** step, that `apple-ok` fails and that the simulator job still uploads its results.
+
+For the iPhone simulator without a sanitizer, download and inspect the results on a Mac with Xcode:
+
+```sh
+gh run download <run-id> --name apple-results-iPhone-latest-none --dir apple-canary-results
+xcrun xcresulttool get test-results tests --path apple-canary-results/Tests.xcresult
+```
+
+Look for the seeded test and its message in the result bundle and in `apple-canary-results/junit.xml`.
 
 ## Swift SDK documentation and API baseline
 
