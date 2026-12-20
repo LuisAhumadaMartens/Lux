@@ -1640,8 +1640,8 @@ void MetalPresenter::Impl::WatchPresented(id<CAMetalDrawable> drawable) {
     ticket->sequence = refresh_sequence_ + 1;
   }
   static_cast<void>(feedback_->Submitted(ticket->sequence));
-  std::shared_ptr<std::atomic<uint64_t>> shown_count = shown_refreshes_;
-  std::shared_ptr<std::atomic<uint64_t>> discarded_count = discarded_refreshes_;
+  const std::shared_ptr<std::atomic<uint64_t>> shown_count = shown_refreshes_;
+  const std::shared_ptr<std::atomic<uint64_t>> discarded_count = discarded_refreshes_;
   [drawable addPresentedHandler:^(id<MTLDrawable> shown) {
     const CFTimeInterval presented = shown.presentedTime;
     const std::scoped_lock lock(ticket->mutex);
