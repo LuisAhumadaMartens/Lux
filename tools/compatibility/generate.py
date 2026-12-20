@@ -16,6 +16,8 @@ WEB_BROWSERS = {
     ("firefox", "darwin"): "Playwright Firefox on macOS",
     ("webkit", "darwin"): "Playwright WebKit on macOS",
     ("safari", "darwin"): "Safari on macOS",
+    ("safari-iphone-simulator", "ios-simulator"): "Safari on the iPhone simulator",
+    ("safari-ipad-simulator", "ios-simulator"): "Safari on the iPad simulator",
     ("android-chrome", "android"): "Chrome on the Android emulator",
 }
 WEB_FIXTURES = {
@@ -26,6 +28,7 @@ WEB_FIXTURES = {
     "/mse/matroska.mkv": ("H.264/AAC Matroska remuxed to fMP4", "Progressive WebM / MKV"),
 }
 WEB_RUNS = "https://github.com/LuisAhumadaMartens/lux/actions/runs"
+WEB_STATUSES = {"passed": "passed", "failed": "failed", "unsupported": "skipped", "not-run": "unavailable"}
 TIER_RULES = {
     "1": "Verified in CI on every change, or on a named device on a fixed cadence where CI cannot run it.",
     "2": "Verified on a reference device before each release.",
@@ -151,7 +154,7 @@ def load_web_evidence(directory):
             if not isinstance(source, str) or source not in WEB_FIXTURES or source in statuses:
                 raise MatrixError(f"{path}: unknown or duplicate fixture {source!r}")
             status = fixture.get("status")
-            if fixture.get("format") != WEB_FIXTURES[source][0] or status not in ("passed", "failed", "not-run"):
+            if fixture.get("format") != WEB_FIXTURES[source][0] or not isinstance(status, str) or status not in WEB_STATUSES:
                 raise MatrixError(f"{path}: invalid format or status for {source}")
             statuses[source] = status
         missing = WEB_FIXTURES.keys() - statuses.keys()

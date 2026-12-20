@@ -124,6 +124,18 @@ class WebEvidenceTest(unittest.TestCase):
         with self.assertRaisesRegex(generate.MatrixError, "browser and platform"):
             generate.load_web_evidence(self.directory)
 
+    def test_distinguishes_safari_simulators_and_skips_unsupported_fixtures(self):
+        for device in ("iphone", "ipad"):
+            report = self.report()
+            report.update(browser=f"safari-{device}-simulator", platform="ios-simulator", version="26.4")
+            if device == "ipad":
+                report["fixtures"][0]["status"] = "unsupported"
+            self.write(report, f"{device}.json")
+        links = generate.load_web_evidence(self.directory)
+        progressive, = links["Progressive MP4 / fMP4"]
+        self.assertIn("Safari on the iPhone simulator 26.4", progressive)
+        self.assertTrue(any("Safari on the iPad simulator 26.4" in link for link in links["HLS (TS, fMP4/CMAF)"]))
+
     def test_replacing_a_report_removes_a_previous_pass(self):
         report = self.report()
         self.write(report)

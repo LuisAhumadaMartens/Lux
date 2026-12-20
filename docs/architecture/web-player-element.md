@@ -194,8 +194,10 @@ The machine hides the controls and the caption overlay while it is suspended in 
 request made during an ad break until the break ends.
 
 The `SET_CAPTION_MIRRORING` effect, which the machine emits on entry and exit only while `ui.pip.mirror_captions` is
-on, starts and stops a [caption mirror](web-caption-layer.md#picture-in-picture-mirror) over the `<video>`, so
-captions show in the picture-in-picture window. The element still forwards every effect as `uieffect`. A mirror needs
+on, starts and stops a [caption mirror](web-caption-layer.md#picture-in-picture-mirror) over the `<video>`. The
+browser controls whether those cues appear in the floating window and how they are styled. Chromium's native video
+window has an [upstream limitation for closed captions](https://github.com/w3c/picture-in-picture/blob/main/implementation-status.md#notes).
+The element still forwards every effect as `uieffect`. A mirror needs
 a caption source, so an element without `captionsFactory` output mirrors nothing. Detaching the player, replacing the
 caption source and disconnecting the element stop the mirror, and detaching also forgets that mirroring was
 requested, so a new UI never mirrors before the machine asks for it.
@@ -316,7 +318,9 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
   overlay made transparent. On Android, it taps to enter element fullscreen, verifies the landscape lock, and taps
   Play/Pause before checking that exit restores portrait. The Chromium picture-in-picture case uses the TV arrows and
   Enter to enter the browser's picture-in-picture window, where the MSE video keeps playing. The inline controls
-  return on exit.
+  return on exit. A separate case checks that entering PiP with an active WebVTT cue populates one native track and
+  hides the inline caption. On exit Lux turns off the native track and restores one inline caption. The case
+  checks the track and page overlay. Issue #354 tracks visual verification of the floating window.
 - The WebKit engine suite taps the fullscreen control in an iPhone emulation profile and checks the modal frame
   against the viewport. The fixture supplies non-zero values for the four safe-area inputs because the emulator
   reports zero. It then checks the player and control geometry, and verifies that exit restores the inline
