@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 
 export const progressiveSource = "/progressive.mp4";
+export const hlsFmp4Source = "/mse/hls-fmp4.m3u8";
 
-export async function loadFixture(page, settings, source, width, threading) {
-  return page.evaluate(async ({ values, src, size, threading }) => {
+export async function loadFixture(page, settings, source, width, threading, { measurePlayback = false } = {}) {
+  return page.evaluate(async ({ values, src, size, threading, measurePlayback }) => {
+    const start = performance.now();
     const { defineLuxPlayer } = await import("/web/lux_player_element.mjs");
     const { LuxPlayer } = await import("/web/lux.mjs");
     const { loadWasm } = await import("/web/wasm-loader.mjs");
@@ -31,6 +33,18 @@ export async function loadFixture(page, settings, source, width, threading) {
     const errors = [];
     const playbackEvents = [];
     globalThis.fixture = { element, player, errors, playbackEvents };
+    if (measurePlayback) {
+      const initialWasmHeapBytes = module.HEAPU8.byteLength;
+      let firstFrameMs = null;
+      element.videoElement.requestVideoFrameCallback((now) => {
+        firstFrameMs = now - start;
+      });
+      globalThis.fixture.playbackProfile = () => ({
+        firstFrameMs,
+        initialWasmHeapBytes,
+        peakWasmHeapBytes: module.HEAPU8.byteLength,
+      });
+    }
     element.addEventListener("uierror", (event) => errors.push(String(event.detail.error)));
     for (const type of ["playing", "ended"]) {
       element.addEventListener(type, (event) => playbackEvents.push(event.type), { once: true });
@@ -41,7 +55,7 @@ export async function loadFixture(page, settings, source, width, threading) {
       selectedThreaded: variant.threaded,
       sharedHeap: typeof SharedArrayBuffer === "function" && module.HEAPU8.buffer instanceof SharedArrayBuffer,
     };
-  }, { values: settings, src: source, size: width, threading });
+  }, { values: settings, src: source, size: width, threading, measurePlayback });
 }
 
 const adaptiveProbe = {
@@ -62,7 +76,7 @@ export const h264Clips = [
     sync: { videoStartsLater: 1920 / 90000, audioEndsLater: 480 / 90000 },
     probe: { ...adaptiveProbe, inputMimeType: "video/mp2t" },
   },
-  { format: "H.264/AAC HLS fMP4", source: "/mse/hls-fmp4.m3u8", height: 90, audio: true, probe: adaptiveProbe },
+  { format: "H.264/AAC HLS fMP4", source: hlsFmp4Source, height: 90, audio: true, probe: adaptiveProbe },
   { format: "H.264/AAC DASH", source: "/mse/dash.mpd", height: 90, audio: true, probe: adaptiveProbe },
   {
     format: "H.264/AAC Matroska remuxed to fMP4", source: "/mse/matroska.mkv", height: 90, audio: true,

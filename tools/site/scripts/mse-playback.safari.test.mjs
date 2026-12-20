@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 
 import { evidence, trustedText, writeJsonEvidence, writePngEvidence } from "./browser-evidence.mjs";
 import {
-  assertMsePlayback, h264Clips, loadFixture, mediaSourceSupports, observeMsePlayback, progressiveSource,
+  assertMsePlayback, h264Clips, hlsFmp4Source, loadFixture, mediaSourceSupports, observeMsePlayback, progressiveSource,
 } from "./mse-conformance.mjs";
 import { WebDriverPage, WebDriverSession, pageErrorScript } from "./webdriver.mjs";
 
@@ -62,7 +62,13 @@ const pageHtml = `<!doctype html><html lang="en"><head><meta name="viewport" con
 
 const results = new Map();
 const reportedClips = h264Clips.filter(({ reported = true }) => reported);
-const resultSchema = evidence.record({
+const playbackProfileSchema = evidence.record({
+  source: evidence.constant(hlsFmp4Source),
+  firstFrameMs: evidence.number,
+  initialWasmHeapBytes: evidence.number,
+  peakWasmHeapBytes: evidence.number,
+});
+const resultFields = {
   schema: evidence.constant(1),
   browser: evidence.oneOf(["safari", ...simulatorBrowsers.values()]),
   version: evidence.version,
@@ -75,7 +81,7 @@ const resultSchema = evidence.record({
     format: evidence.oneOf(reportedClips.map(({ format }) => format)),
     status: evidence.oneOf(["passed", "failed", "unsupported", "not-run"]),
   })),
-});
+};
 const failureSchema = evidence.record({
   source: evidence.oneOf(h264Clips.map(({ source }) => source)),
   errorCount: evidence.number,
@@ -91,6 +97,7 @@ let driver;
 let session;
 let page;
 let endpoint;
+let playbackProfile;
 
 function freePort() {
   return new Promise((resolvePort, reject) => {
@@ -225,9 +232,14 @@ after(async () => {
     runId: process.env.GITHUB_RUN_ID ?? null,
     runAttempt: process.env.GITHUB_RUN_ATTEMPT ?? null,
     fixtures: reportedClips.map(({ source, format }) => ({ source, format, status: results.get(source) ?? "not-run" })),
+    ...(playbackProfile && { playbackProfile }),
   };
   if (resultOutput) {
-    await writeJsonEvidence(resultOutput, browser, result, resultSchema);
+    const schema = evidence.record({
+      ...resultFields,
+      ...(playbackProfile && { playbackProfile: playbackProfileSchema }),
+    });
+    await writeJsonEvidence(resultOutput, browser, result, schema);
   }
 });
 
@@ -274,13 +286,24 @@ for (const clip of h264Clips) {
       return;
     }
     try {
-      const wasm = await loadFixture(page, {}, clip.source, 640, "single");
+      const measurePlayback = Boolean(simulator) && clip.source === hlsFmp4Source;
+      const wasm = await loadFixture(page, {}, clip.source, 640, "single", { measurePlayback });
       assert.deepEqual(wasm, { isolated: false, selectedThreaded: false, sharedHeap: false });
       await assertMsePlayback(page, clip, context, {
         checkPolicy: true,
         click: () => simulator ? page.pressEnter(playButton) : page.clickCentre(playButton),
       });
       assert.deepEqual(await page.pageErrors(), []);
+      if (measurePlayback) {
+        const profile = await page.evaluate(() => globalThis.fixture.playbackProfile());
+        assert.ok(Number.isFinite(profile.firstFrameMs) && profile.firstFrameMs > 0, "Missing first video frame timing");
+        assert.ok(Number.isSafeInteger(profile.initialWasmHeapBytes) && profile.initialWasmHeapBytes > 0,
+          "Missing initial Wasm linear memory size");
+        assert.ok(Number.isSafeInteger(profile.peakWasmHeapBytes) &&
+          profile.peakWasmHeapBytes >= profile.initialWasmHeapBytes, "Invalid peak Wasm linear memory size");
+        playbackProfile = { source: clip.source, ...profile };
+        context.diagnostic(JSON.stringify(playbackProfile));
+      }
     } catch (error) {
       await keepFailureEvidence(clip.source).catch((evidenceError) => console.error(evidenceError));
       throw error;

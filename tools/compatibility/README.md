@@ -43,6 +43,13 @@ job's `mse-desktop-results` artefact includes one `safaridriver` report each for
 iPad simulators. Playwright's WebKit build keeps its own file.
 Support floors and release-test candidates come from `matrix.json`.
 
+After HLS fMP4 playback passes on either Safari simulator, its report includes a `playbackProfile`. The
+`firstFrameMs` measurement starts before the fixture loads the web engine and ends when
+`requestVideoFrameCallback` reports the first frame. It includes the wait for trusted playback activation if
+the frame arrives after activation. The report gives the Wasm linear memory size before source attachment
+and after playback ends. Linear memory only grows, so the final size is the session peak.
+These measurements describe the simulator run. They exclude JavaScript heap and native media memory.
+
 ## Conformance results
 
 `results.py` defines the result format and converts CTest JUnit reports and the web playback reports above into it.
