@@ -396,6 +396,7 @@ TEST_F(MutedAutoplayTest, AStartThatReachesTheWorkletLateStaysWithTheSound) {
         worst_settled_us = std::max(worst_settled_us, error_us);
       }
     }
+    ASSERT_GT(played_frames_, kRate);
     EXPECT_LE(worst_us, 60'000);
     EXPECT_LE(worst_settled_us, 5'000);
     EXPECT_FALSE(went_backwards_);
