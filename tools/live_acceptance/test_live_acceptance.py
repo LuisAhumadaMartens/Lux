@@ -229,6 +229,46 @@ def rtmp_records(frames=150, stall_after_playing=False, played_ms=9000, audio=Tr
     return records
 
 
+class DashLatencyTest(unittest.TestCase):
+    def samples(self, latency_ms=5000, target_ms=5000):
+        return [sample(0, trigger="playing")] + [
+            sample(elapsed_ms, current_ms=60000 + elapsed_ms,
+                   end_ms=60000 + elapsed_ms + latency_ms, target_ms=target_ms)
+            for elapsed_ms in range(1000, 20000, 1000)
+        ]
+
+    def test_latency_can_converge_during_warmup(self):
+        samples = self.samples()
+        samples[1]["live_latency_us"] = 12000000
+        live_acceptance.check_dash_latency(samples)
+
+    def test_default_target_fails(self):
+        self.assertIn("target", fails(live_acceptance.check_dash_latency,
+                                      self.samples(target_ms=3500)))
+
+    def test_latency_outside_either_bound_fails(self):
+        for latency_ms in (3749, 10001):
+            with self.subTest(latency_ms=latency_ms):
+                samples = self.samples()
+                samples[-2]["live_latency_us"] = latency_ms * 1000
+                self.assertIn("outside", fails(live_acceptance.check_dash_latency, samples))
+
+    def test_missing_latency_fails(self):
+        samples = self.samples()
+        del samples[-1]["live_latency_us"]
+        self.assertIn("no latency", fails(live_acceptance.check_dash_latency, samples))
+
+    def test_short_observation_fails(self):
+        self.assertIn("observation covers", fails(live_acceptance.check_dash_latency,
+                                                  self.samples()[:-2]))
+
+    def test_frozen_playhead_fails(self):
+        samples = self.samples()
+        for reading in samples:
+            reading["current_time_us"] = samples[0]["current_time_us"]
+        self.assertIn("playhead advanced", fails(live_acceptance.check_dash_latency, samples))
+
+
 class RtmpTest(unittest.TestCase):
     def test_a_stream_that_plays_without_stalling_passes(self):
         live_acceptance.check_rtmp_play(rtmp_records())
@@ -324,8 +364,13 @@ class CaseTest(unittest.TestCase):
         names = [case.name for case in live_acceptance.cases()]
         self.assertEqual(names, [
             "dash-join-auto", "dash-join-manifest", "dash-join-http_date", "dash-join-device",
-            "dash-seek", "dash-pause-seek_to_window_start", "dash-pause-seek_to_live",
+            "dash-low-latency", "dash-seek", "dash-pause-seek_to_window_start", "dash-pause-seek_to_live",
             "dash-pause-error", "hls-hold", "rtmp-play", "rtmps-play", "rtmps-untrusted"])
+
+    def test_the_dash_latency_case_uses_the_low_latency_origin(self):
+        case = next(case for case in live_acceptance.cases() if case.name == "dash-low-latency")
+        self.assertIn("/ato_1/chunkdur_0.5/ltgt_5000/", case.url)
+        self.assertEqual(case.settings, {"live.low_latency.enabled": "true"})
 
     def test_the_pause_outlasts_the_window(self):
         case = next(case for case in live_acceptance.cases() if case.name == "dash-pause-error")

@@ -6,6 +6,15 @@ import subprocess
 import sys
 
 DASH_URL = "http://127.0.0.1:8888/livesim2/tsbd_30/utc_direct-head/testpic_2s/Manifest.mpd"
+DASH_LATENCY_TARGET_MS = 5000
+DASH_LATENCY_MIN_MS = 3750
+DASH_LATENCY_MAX_MS = 10000
+DASH_LOW_LATENCY_URL = (
+    "http://127.0.0.1:8888/livesim2/tsbd_30/utc_direct-head/ato_1/chunkdur_0.5/"
+    f"ltgt_{DASH_LATENCY_TARGET_MS}/testpic_2s/Manifest.mpd"
+)
+DASH_LATENCY_WARMUP_MS = 10000
+DASH_LATENCY_OBSERVATION_MS = 8000
 HLS_URL = "http://127.0.0.1:8889/live/main/index.m3u8"
 RTMP_URL = "rtmp://127.0.0.1:1935/live/main"
 RTMPS_URL = "rtmps://127.0.0.1:1936/live/main"
@@ -207,6 +216,31 @@ def check_hold(samples, hold_back_ms, target_duration_ms=HLS_TARGET_DURATION_MS,
         require(sample.get("paused") is False, f"the player paused at {sample['elapsed_ms']} ms")
 
 
+def check_dash_latency(samples):
+    playing = after_playing(samples)
+    warmup_end_ms = playing[0]["elapsed_ms"] + DASH_LATENCY_WARMUP_MS
+    settled = [sample for sample in playing
+               if sample["trigger"] == "timeupdate" and sample["elapsed_ms"] >= warmup_end_ms]
+    require(settled, "no DASH latency samples after warm-up")
+    observed_ms = settled[-1]["elapsed_ms"] - settled[0]["elapsed_ms"]
+    require(observed_ms >= DASH_LATENCY_OBSERVATION_MS,
+            f"the DASH latency observation covers only {observed_ms} ms")
+    for sample in settled:
+        elapsed_ms = sample["elapsed_ms"]
+        require(sample.get("target_latency_us") == DASH_LATENCY_TARGET_MS * 1000,
+                f"the DASH target at {elapsed_ms} ms is {sample.get('target_latency_us')} us, "
+                f"expected {DASH_LATENCY_TARGET_MS * 1000} us")
+        require("live_latency_us" in sample, f"the DASH sample at {elapsed_ms} ms has no latency")
+        latency_ms = milliseconds(sample["live_latency_us"])
+        require(DASH_LATENCY_MIN_MS <= latency_ms <= DASH_LATENCY_MAX_MS,
+                f"the DASH latency at {elapsed_ms} ms is {latency_ms:.1f} ms, "
+                f"outside [{DASH_LATENCY_MIN_MS}, {DASH_LATENCY_MAX_MS}] ms")
+        require(sample.get("paused") is False, f"the DASH player paused at {elapsed_ms} ms")
+    played_ms = milliseconds(settled[-1]["current_time_us"] - settled[0]["current_time_us"])
+    require(played_ms >= DASH_LATENCY_OBSERVATION_MS,
+            f"the DASH playhead advanced only {played_ms:.1f} ms after warm-up")
+
+
 def media_events(records, name):
     return [index for index, record in enumerate(records)
             if record.get("kind") == "media_event" and record.get("event") == name]
@@ -244,7 +278,7 @@ def expect_exit(result, expected):
 
 
 def cases(dash_url=DASH_URL, hls_url=HLS_URL, rtmp_url=RTMP_URL, rtmps_url=RTMPS_URL,
-          ca_bundle=None):
+          ca_bundle=None, dash_low_latency_url=DASH_LOW_LATENCY_URL):
     found = []
     join = [{"do": "play"}, {"after": {"ms": 10000}, "do": "quit"}]
     for source in CLOCK_SOURCES:
@@ -254,6 +288,13 @@ def cases(dash_url=DASH_URL, hls_url=HLS_URL, rtmp_url=RTMP_URL, rtmps_url=RTMPS
             check=lambda result, records: (expect_exit(result, 0),
                                            check_window(live_samples(records))),
             timeout_s=90))
+    found.append(Case(
+        name="dash-low-latency", url=dash_low_latency_url,
+        steps=[{"do": "play"}, {"after": {"ms": 25000}, "do": "quit"}],
+        settings={"live.low_latency.enabled": "true"},
+        check=lambda result, records: (expect_exit(result, 0),
+                                       check_dash_latency(live_samples(records))),
+        timeout_s=90))
     found.append(Case(
         name="dash-seek", url=dash_url,
         steps=[{"do": "play"},
@@ -344,6 +385,8 @@ def parse_args(argv):
     parser.add_argument("lux_cli")
     parser.add_argument("output", type=pathlib.Path)
     parser.add_argument("--dash-url", default=DASH_URL)
+    parser.add_argument("--dash-low-latency-url", default=DASH_LOW_LATENCY_URL,
+                        help="URL of the livesim2 ltgt_5000 fixture")
     parser.add_argument("--hls-url", default=HLS_URL)
     parser.add_argument("--rtmp-url", default=RTMP_URL)
     parser.add_argument("--rtmps-url", default=RTMPS_URL)
@@ -357,7 +400,8 @@ def parse_args(argv):
 def main(argv=None):
     args = parse_args(sys.argv[1:] if argv is None else argv)
     selected = [case for case in cases(args.dash_url, args.hls_url, args.rtmp_url,
-                                          args.rtmps_url, args.ca_bundle)
+                                      args.rtmps_url, args.ca_bundle,
+                                      dash_low_latency_url=args.dash_low_latency_url)
                 if not args.only or case.name in args.only]
     if not selected:
         print("no case matches --only", file=sys.stderr)
