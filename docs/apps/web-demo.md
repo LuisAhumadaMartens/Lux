@@ -96,6 +96,11 @@ tokens from the shipped taxonomy and applies each valid edit to the live player.
 preview captions and use the player's Settings button to open its menu. The error preview requests
 a missing sample so the player displays its playback error panel.
 
+Colour fields show the shipped value as `oklch()` and accept `oklch()` or hexadecimal input, for example
+`oklch(66.2% 0.187 249.8)`, `oklch(0.662 0.187 249.8 / 50%)` or `#0096ff`. Lightness is a percentage or a number
+from 0 to 1, chroma is a number of 0 or more and hue is in degrees. The picker beside a field always writes a
+hexadecimal sRGB colour.
+
 The contrast table updates using the preview's resolved colours. It includes the taxonomy's text
 and focus pairs and the four enabled button states. Text pairs require 4.5:1 and focus indicators
 require 3:1. If an edited background becomes translucent and the pair has no opaque backdrop, the
@@ -123,6 +128,10 @@ value, and a token that a context scales indirectly, such as a density size or a
 following that context after the edit. The validator reports the cases it covers. The page warns when
 the contrast table shows a pair below its minimum, because the validator checks every context and
 rejects such a theme. A shadow of `none` has no DTCG form, so the export reports that instead of a patch.
+
+An `oklch()` edit is exported as a DTCG OKLCH colour without a `hex` member; a hexadecimal edit is exported as
+sRGB with one. The contrast table measures a colour outside sRGB as the browser's canvas draws it, so for such a
+colour the validator's result is the one that counts.
 
 The first export scopes the format to source patches. The versioned runtime theme document that
 [the implementation contract](../architecture/adr-0017-0019-implementation-contract.md) proposes is not

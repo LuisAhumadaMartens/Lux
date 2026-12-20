@@ -55,6 +55,17 @@ function toColour(text) {
       part === undefined ? 1 : Number.parseInt(part, 16) / 255);
     return colourValue(red, green, blue, alpha);
   }
+  const oklch = /^oklch\((\S+)% (\S+) (\S+?)(?: \/ (\S+))?\)$/.exec(text);
+  if (oklch !== null) {
+    const value = {
+      colorSpace: "oklch",
+      components: [round(Number(oklch[1]) / 100), Number(oklch[2]), Number(oklch[3])],
+    };
+    if (oklch[4] !== undefined) {
+      value.alpha = Number(oklch[4]);
+    }
+    return value;
+  }
   const functional = /^rgb\(\s*(\S+)\s+(\S+)\s+(\S+?)(?:\s*\/\s*(\S+))?\s*\)$/i.exec(text);
   if (functional === null) {
     throw new ExportError(`Unsupported colour ${text}`);

@@ -26,15 +26,15 @@ function edits(inputs) {
 
 const validEdits = {
   "color.accent.played": "#ff8800",
-  "player.seekbar.track": "#223344",
-  "player.captions.window": "#000000cc",
+  "player.seekbar.track": "oklch(32% 0.04 250)",
+  "player.captions.window": "oklch(0 0 0 / 80%)",
   "typography.font_family.ui": "Avenir Next, sans-serif",
   "typography.font_weight.medium": "550",
   "typography.line_height.body": "1.4",
   "typography.font_size.body": "1.125rem",
   "radius.small": "6px",
   "motion.easing.standard": "cubic-bezier(0.1, 0, 0.2, 1)",
-  "elevation.raised": "0px 4px 8px 0px #00000080, inset 0px 1px 2px 0px rgb(0 0 0 / 0.5)",
+  "elevation.raised": "0px 4px 8px 0px oklch(0% 0 0 / 0.5), inset 0px 1px 2px 0px rgb(0 0 0 / 0.5)",
 };
 
 function git(directory, ...args) {
@@ -103,12 +103,21 @@ test("every editable type converts to its DTCG value", () => {
   assert.deepEqual(toDtcgValue("color", "#11223380"), {
     colorSpace: "srgb", components: [0.066667, 0.133333, 0.2], alpha: 0.501961, hex: "#112233",
   });
+  assert.deepEqual(toDtcgValue("color", "oklch(66.2% 0.187 249.8)"), {
+    colorSpace: "oklch", components: [0.662, 0.187, 249.8],
+  });
+  assert.deepEqual(toDtcgValue("color", "oklch(70.16% 0.3225 328.363 / 0.5)"), {
+    colorSpace: "oklch", components: [0.7016, 0.3225, 328.363], alpha: 0.5,
+  });
   assert.deepEqual(toDtcgValue("dimension", "-1.5rem"), { value: -1.5, unit: "rem" });
   assert.deepEqual(toDtcgValue("duration", "0.12s"), { value: 0.12, unit: "s" });
   assert.deepEqual(toDtcgValue("cubicBezier", "cubic-bezier(0, -0.6, 1, 1.5)"), [0, -0.6, 1, 1.5]);
   assert.deepEqual(toDtcgValue("fontFamily", '"Avenir Next", sans-serif'), ["Avenir Next", "sans-serif"]);
   assert.equal(toDtcgValue("fontWeight", "650"), 650);
   assert.equal(toDtcgValue("number", "1.4"), 1.4);
+  assert.deepEqual(toDtcgValue("shadow", "0px 1px 2px 0px oklch(0% 0 0 / 0.5)")[0].color, {
+    colorSpace: "oklch", components: [0, 0, 0], alpha: 0.5,
+  });
   assert.deepEqual(toDtcgValue("shadow", "inset 0px 1px 2px -1px rgb(50% 0 255 / 25%)"), [{
     color: { colorSpace: "srgb", components: [0.5, 0, 1], alpha: 0.25, hex: "#8000ff" },
     offsetX: { value: 0, unit: "px" },

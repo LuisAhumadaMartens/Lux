@@ -1,12 +1,12 @@
 export const editHints = Object.freeze({
-  color: "#rrggbb or #rrggbbaa",
+  color: "oklch(70% 0.15 250), #rrggbb or #rrggbbaa",
   dimension: "12px or 1rem",
   fontFamily: "Avenir Next, sans-serif",
   fontWeight: "1 to 1000",
   number: "1.5",
   duration: "120ms or 0.12s",
   cubicBezier: "cubic-bezier(0.2, 0, 0.4, 1)",
-  shadow: "0px 2px 6px 0px #00000080",
+  shadow: "0px 2px 6px 0px oklch(0% 0 0 / 0.5)",
 });
 
 const genericFamilies = new Set([
@@ -90,9 +90,44 @@ function parseRgbChannel(input, maximum) {
     : null;
 }
 
+function trimmed(value) {
+  return Number(value.toFixed(6));
+}
+
+function parseOklch(input) {
+  const match = /^oklch\(\s*([^\s/]+)\s+([^\s/]+)\s+([^\s/]+?)(?:\s*\/\s*([^\s/]+))?\s*\)$/i.exec(input);
+  if (match === null) {
+    return null;
+  }
+  const percentage = match[1].endsWith("%");
+  const lightness = parseNumber(percentage ? match[1].slice(0, -1) : match[1]);
+  const chroma = parseNumber(match[2]);
+  const hue = parseNumber(match[3].replace(/deg$/i, ""));
+  const opacity = match[4] === undefined ? 1 : parseNumber(match[4].replace(/%$/, ""));
+  if (lightness === null || chroma === null || hue === null || opacity === null) {
+    return null;
+  }
+  const alpha = match[4]?.endsWith("%") ? opacity / 100 : opacity;
+  if (lightness < 0 || lightness > (percentage ? 100 : 1) || chroma < 0 || alpha < 0 || alpha > 1) {
+    return null;
+  }
+  const turn = 360;
+  const colour = [
+    `${trimmed(percentage ? lightness : lightness * 100)}%`,
+    trimmed(chroma),
+    trimmed((hue % turn + turn) % turn) % turn,
+  ].join(" ");
+  return `oklch(${colour}${alpha === 1 ? "" : ` / ${trimmed(alpha)}`})`;
+}
+
+function parseColour(input) {
+  return hexColour.test(input) ? input.toLowerCase() : parseOklch(input);
+}
+
 function parseShadowColour(input) {
-  if (hexColour.test(input)) {
-    return input.toLowerCase();
+  const colour = parseColour(input);
+  if (colour !== null) {
+    return colour;
   }
   const match = /^rgb\(\s*([^\s/]+)\s+([^\s/]+)\s+([^\s/]+?)(?:\s*\/\s*([^\s/]+))?\s*\)$/i.exec(input);
   if (match === null) {
@@ -141,7 +176,7 @@ function parseFontFamily(input) {
 function canonicalEdit(token, value) {
   switch (token.type) {
     case "color":
-      return hexColour.test(value) ? value.toLowerCase() : null;
+      return parseColour(value);
     case "dimension":
       return parseMeasurement(value, dimension, -Infinity);
     case "duration":
