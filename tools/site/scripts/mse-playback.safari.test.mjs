@@ -21,6 +21,14 @@ const pageSourceLimit = 64 * 1024;
 const failureDrill = process.env.LUX_MSE_FAILURE_DRILL === "1";
 const external = process.env.LUX_SAFARIDRIVER_URL;
 const skip = process.env.LUX_TEST_SAFARI !== "1" && "needs Safari automation; set LUX_TEST_SAFARI=1";
+const simulator = process.env.LUX_SAFARI_SIMULATOR;
+const simulatorBrowsers = new Map([
+  ["iPhone", "safari-iphone-simulator"],
+  ["iPad", "safari-ipad-simulator"],
+]);
+const browser = simulator === undefined ? "safari" : simulatorBrowsers.get(simulator);
+const platform = simulator ? "ios-simulator" : process.platform;
+const playButton = ["lux-player", "[data-control=play_pause]"];
 
 const types = new Map([
   [".mjs", "text/javascript"],
@@ -55,9 +63,9 @@ const results = new Map();
 const reportedClips = h264Clips.filter(({ reported = true }) => reported);
 const resultSchema = evidence.record({
   schema: evidence.constant(1),
-  browser: evidence.constant("safari"),
+  browser: evidence.oneOf(["safari", ...simulatorBrowsers.values()]),
   version: evidence.version,
-  platform: evidence.oneOf(["darwin", "linux", "win32"]),
+  platform: evidence.oneOf(["darwin", "linux", "win32", "ios-simulator"]),
   commit: evidence.hexadecimal,
   runId: evidence.digits,
   runAttempt: evidence.digits,
@@ -169,6 +177,7 @@ before(async () => {
   if (skip) {
     return;
   }
+  assert.ok(browser, "LUX_SAFARI_SIMULATOR must be iPhone or iPad");
   assert.ok(!failureDrill || traceOutput, "The MSE failure drill requires a trace directory");
   server = createServer(serve);
   await new Promise((resolveListen, reject) => {
@@ -177,10 +186,16 @@ before(async () => {
   });
   origin = `http://127.0.0.1:${server.address().port}`;
   endpoint = external ?? await startDriver();
-  session = await WebDriverSession.create(endpoint, { browserName: "safari", timeouts: { script: 60000 } });
-  await session.setWindowRect({ x: 0, y: 0, width: 900, height: 700 });
+  session = await WebDriverSession.create(endpoint, {
+    browserName: "safari",
+    timeouts: { script: 60000 },
+    ...(simulator && { platformName: "iOS", "safari:useSimulator": true, "safari:deviceType": simulator }),
+  });
+  if (!simulator) {
+    await session.setWindowRect({ x: 0, y: 0, width: 900, height: 700 });
+  }
   page = new WebDriverPage(session);
-  console.log(`safari ${session.browserVersion}`);
+  console.log(`${browser} ${session.browserVersion}`);
 });
 
 after(async () => {
@@ -195,21 +210,21 @@ after(async () => {
       });
     }
   }
-  if (skip) {
+  if (skip || !browser) {
     return;
   }
   const result = {
     schema: 1,
-    browser: "safari",
+    browser,
     version: session?.browserVersion,
-    platform: process.platform,
+    platform,
     commit: process.env.GITHUB_SHA ?? null,
     runId: process.env.GITHUB_RUN_ID ?? null,
     runAttempt: process.env.GITHUB_RUN_ATTEMPT ?? null,
     fixtures: reportedClips.map(({ source, format }) => ({ source, format, status: results.get(source) ?? "not-run" })),
   };
   if (resultOutput) {
-    await writeJsonEvidence(resultOutput, "safari", result, resultSchema);
+    await writeJsonEvidence(resultOutput, browser, result, resultSchema);
   }
 });
 
@@ -217,7 +232,7 @@ async function keepFailureEvidence(source) {
   if (!traceOutput) {
     return;
   }
-  const stem = `safari-${basename(source)}`;
+  const stem = `${browser}-${basename(source)}`;
   await writePngEvidence(traceOutput, stem, await session.screenshot());
   const pageSource = String(await session.source());
   const errors = await page.pageErrors().catch((error) => [String(error)]);
@@ -260,7 +275,7 @@ for (const clip of h264Clips) {
       assert.deepEqual(wasm, { isolated: false, selectedThreaded: false, sharedHeap: false });
       await assertMsePlayback(page, clip, context, {
         checkPolicy: true,
-        click: () => page.clickCentre(["lux-player", "[data-control=play_pause]"]),
+        click: () => simulator ? page.pressEnter(playButton) : page.clickCentre(playButton),
       });
       assert.deepEqual(await page.pageErrors(), []);
     } catch (error) {
