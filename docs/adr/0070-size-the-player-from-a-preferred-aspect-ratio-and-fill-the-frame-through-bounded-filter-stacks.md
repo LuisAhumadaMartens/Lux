@@ -160,8 +160,12 @@ itself, to captions or to controls.
 | `vignette` | 0 to 1 | radial gradient layer | last pass | gradient layer | last pass |
 | `noise` | 0 to 0.2, static and monochrome | tiled texture in the WebGL pass | tiled texture | tiled texture | tiled texture |
 
-Parameters outside their range fail theme validation; nothing is clamped. Adjacent colour operations are folded
-into one matrix, so a stack costs one blur chain and one last pass whatever its length.
+The built-in grammar is one to eight operations. Only the first may be a blur. Reject a second or later blur
+and any parameter outside its range. The renderer runs the optional downsampled blur chain first. All remaining
+operations act on the current pixel, with its position available to vignette and noise. Evaluate them in list
+order in a single final pass. For example, a tint after a vignette also tints the darkened edges. Fold adjacent
+colour operations only when that preserves the result, including intermediate clamps. A backend that cannot
+reproduce the order within this pass budget uses the target's solid fallback.
 
 A **glass surface** names a stack, a tint and a solid fallback colour, and the fallback is mandatory. The web
 uses `backdrop-filter`, which the spike measured as free at dock size. On desktop the presenter has the frame.
@@ -173,9 +177,11 @@ materials are not used, because their radius and tint cannot be set and the resu
 code for that platform: HLSL compiled at build time on desktop, a shader in the app's bundle on Apple platforms,
 AGSL from API 33 on Android, a WebGL program on the web. A theme refers to it as
 `{"op": "effect", "name": "...", "parameters": {...}, "fallback": [...]}`. Parameters are numbers. The fallback is
-a list of built-in operations, it is mandatory, and it is what runs wherever the effect is not registered. A
-theme folder therefore never contains shader code, a downloaded theme can only select effects the app already
-ships, and ADR-0030's rule that nothing compiles shaders at run time holds. The registration interface is
+a mandatory built-in stack with the same grammar, checked even where the effect is registered. An effect
+occupies the whole named stack. Reject siblings and nested effects. Substitution therefore produces at most
+eight built-ins and cannot move a blur behind another operation. A registered implementation receives at most
+the renderer's optional leading blur chain and a single final pass. If it needs extra passes or cannot run on
+the target, use its validated fallback. The app ships the effect code under ADR-0030. The registration interface is
 `experimental` and is built after the built-in operations.
 
 So a theme author adds a custom filter by writing a named stack in `theme.json`, which is a few lines, and an

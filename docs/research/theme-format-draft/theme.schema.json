@@ -5,7 +5,7 @@
   "description": "Draft of theme.json, the manifest at the root of a Lux theme folder. ADR-0069 and ADR-0070 define the format; this draft is not normative until the implementation issues land.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["format", "id", "name", "version", "requires", "schemes", "tokens", "icons", "layouts", "settings"],
+  "required": ["format", "id", "name", "version", "requires", "schemes", "tokens", "icons", "layouts", "layoutDefaults", "settings"],
   "properties": {
     "$schema": { "type": "string" },
     "format": {
@@ -89,6 +89,13 @@
       "maxProperties": 16,
       "propertyNames": { "$ref": "#/$defs/name" },
       "additionalProperties": { "$ref": "#/$defs/surface" }
+    },
+    "layoutDefaults": {
+      "description": "One named default for each class served by layouts. The resolver checks coverage and membership.",
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": { "enum": ["desktop", "mobile", "tv"] },
+      "additionalProperties": { "$ref": "#/$defs/name" }
     },
     "layouts": {
       "description": "Named layouts. The ui.layout.* settings choose one for each layout class.",
@@ -217,19 +224,26 @@
       ]
     },
     "filterStack": {
-      "type": "array",
-      "minItems": 1,
-      "maxItems": 8,
-      "items": { "$ref": "#/$defs/filterOperation" }
+      "oneOf": [
+        { "$ref": "#/$defs/builtInOperationList" },
+        {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1,
+          "items": { "$ref": "#/$defs/registeredEffect" }
+        }
+      ]
     },
     "builtInOperationList": {
+      "description": "Up to eight operations with blur allowed only in the first position.",
       "type": "array",
       "minItems": 1,
       "maxItems": 8,
-      "items": { "$ref": "#/$defs/builtInOperation" }
-    },
-    "filterOperation": {
-      "oneOf": [{ "$ref": "#/$defs/builtInOperation" }, { "$ref": "#/$defs/registeredEffect" }]
+      "prefixItems": [{ "$ref": "#/$defs/builtInOperation" }],
+      "items": {
+        "$ref": "#/$defs/builtInOperation",
+        "properties": { "op": { "not": { "const": "blur" } } }
+      }
     },
     "builtInOperation": {
       "oneOf": [

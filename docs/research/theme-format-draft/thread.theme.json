@@ -71,6 +71,11 @@
       "color": "{color.surface.scrim}"
     }
   },
+  "layoutDefaults": {
+    "desktop": "inline",
+    "mobile": "inline",
+    "tv": "inline"
+  },
   "layouts": {
     "inline": {
       "description": "Buttons, elapsed time, scrubber, remaining time, buttons.",
@@ -122,9 +127,6 @@
     }
   },
   "settings": {
-    "ui.layout.desktop": "inline",
-    "ui.layout.mobile": "inline",
-    "ui.layout.tv": "inline",
     "ui.progress.rest": "hidden",
     "ui.progress.wake": "proximity",
     "ui.progress.proximity_px": 96,

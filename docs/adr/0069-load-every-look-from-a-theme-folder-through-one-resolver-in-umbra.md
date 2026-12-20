@@ -21,8 +21,7 @@ loads with its platform's JSON support. Three things have changed since.
   official theme. If any part is compiled, the build takes one or more theme folders as input and fails without
   one, and a theme behaves identically whether it was compiled in or loaded at run time. Themed controls stay in
   full screen on iOS, iPadOS and tvOS. The website will later switch the demo player between themes live.
-- **Colours are authored in OKLCH** (ADR-0068, in review as #1682). That ADR leaves OKLCH in run-time theme files
-  to this one.
+- **Colours are authored in OKLCH** (#1660). This ADR defines the colour pipeline for theme files.
 
 Three earlier questions are still open and are answered here: the runtime theme document of ADR-0019, which
 the playground export (#159) and the
@@ -97,7 +96,7 @@ themeable settings, and nothing in it is executable.
   (`id` in reverse-DNS form, `name`, `version`), the contract version it was written for, its schemes, its token
   files for the base and for each context of `scheme`, `contrast`, `density`, `motion` and `dynamic-range`, its
   icons, and the sections described below.
-- Token files stay pure DTCG, so DTCG tools read them. Colours are DTCG Color-module values and are authored in
+- Token files stay pure DTCG, so DTCG tools read them. Colours are DTCG colour values and are authored in
   OKLCH: `{"colorSpace": "oklch", "components": [0.662, 0.187, 249.8]}` is the blue the maintainer chose for the
   classic two-row look. sRGB and Display P3 are accepted as inputs. A theme may define private primitives; it
   must give every semantic token a value and may override component tokens.
@@ -138,10 +137,11 @@ focus and a theme cannot produce an unreachable control. The ad band of
 [ADR-0042](0042-keep-player-chrome-off-the-ad-and-reduce-it-to-an-ad-band.md) is not a layout: a theme styles it
 through tokens, and its structure and geometry stay fixed.
 
-The `ui.layout.*` keys choose a layout by name for each class, and an empty value selects the theme's first
-layout that serves the class. A theme need not serve every class. One that has no layout for the active class is
-rejected on that device with a structured error. There is no fallback from `tv` to `desktop`, because the target
-sizes and the focus order differ. Official themes serve all three.
+The manifest's `layoutDefaults` maps every class served by any layout to exactly one layout name. Validation
+rejects a missing or extra class, an unknown name or a layout whose `classes` omit that class. Official themes
+serve all three classes. An empty effective `ui.layout.<class>` selects that class's named default. A non-empty
+value must name a layout serving the active class. An unsupported class or invalid override fails selection.
+For example, Harbour serves mobile with both `edge` and `hybrid` and defaults to `hybrid` in either key order.
 
 ### Themes are a settings layer
 
@@ -178,7 +178,9 @@ Everything a theme chooses, as opposed to defines, is a setting. ADR-0017's prec
 allowed values and a default, and attaches token files or settings to values. The app supplies values through
 `ui.theme.options`, a string list of `name=value` entries. A value for an option the active theme does not declare
 is kept and has no effect, like a setting on a platform where it does nothing, so an app can switch themes
-without clearing its options.
+without clearing its options. For a declared option, omission selects its default. Reject duplicate entries
+for a declared option and values outside its list. Every default and every option overlay key must name a
+declared value.
 
 ### One resolver
 
@@ -188,20 +190,22 @@ without clearing its options.
    tokens, alias chains of 16 and no cycles, 4096 path commands in an icon.
 2. **Validate** against the contract: the manifest, the token types and ranges, that every semantic token, every
    icon and every `required` setting is present, that each layout places `progress` at most once and every slot
-   exactly once, that every name a section refers to exists, and that the declared contrast pairs meet #58's
-   thresholds in every scheme and contrast context after gamut mapping. A theme that fails is rejected whole,
-   with the failing path and rule; nothing is applied in part and nothing is clamped.
-3. **Resolve** for the active contexts and options: aliases, then OKLCH to sRGB and Display P3 with ADR-0068's
-   mapping, so no output colour is one the contrast check did not see.
+   exactly once, and that every cross-reference and default is valid.
+3. **Resolve and check** a candidate in this order. Apply base files, then selected option overlays in ascending
+   ASCII option-name order, then the active scheme, contrast, density, motion and dynamic-range overlays in that
+   order. Within a file list, later files override earlier ones. Apply effective integrator token overrides,
+   resolve aliases, map the resulting colours and check contrast as specified below.
 4. **Publish** an immutable resolved theme. `umbra::ui` takes the layout and the theme's settings layer. The
    renderers receive tokens, icon paths, surfaces and filter stacks as versioned sections beside the ViewModel
    over the C ABI of [ADR-0051](0051-drive-the-headless-ui-from-one-shared-driver-and-project-it-over-the-c-abi.md).
 
-Compiling does steps 1 and 2 and stops. A build embeds the validated bundle, and the player resolves it at load
-with the same code that resolves a runtime theme, on the same device. Identical behaviour is therefore a property
-of the design, not of two implementations agreeing: there is no generated per-platform theme code to drift.
-What compiling buys is that an invalid theme fails the build, the player does no validation or file access for
-embedded themes at start-up, and the release contains exactly the themes it was built with.
+At build and runtime registration, run steps 1 and 2 and check the default option tuple in every supported
+context combination with step 3. Reject the bundle on any failure. Check other tuples on demand to avoid a
+product of up to sixteen values for each of sixteen options. Before every publication, including live changes to
+options, contexts or overrides, step 3 must pass for the effective inputs. An embedded bundle can skip the
+registration checks. It follows the same selection path as a runtime bundle. A failed selection returns the
+option values, contexts, token path and failing rule, leaves the previous snapshot and settings active, and
+fails attachment if there is no previous snapshot.
 
 - The build takes `LUX_THEMES`, a list of theme folders. Configuration fails if a target that contains a renderer
   is built with an empty list. The first folder is the build's default theme, which `ui.theme.id` selects when it
@@ -219,6 +223,39 @@ embedded themes at start-up, and the release contains exactly the themes it was 
   and size limits, which also ends ADR-0019's wait for a JSON library. The SVG subset gets a small reader of its
   own that shares `umbra/base`'s character-reference decoding, as the TTML and MPD parsers do. The
   unpacker, the SVG reader and the resolver each get a fuzz target.
+
+### Colour output and contrast
+
+For format 1, the resolver produces three complete SDR palettes, labelled sRGB, Display P3 and Rec. 2020.
+This also applies to UI colours in the HDR context at reference white. The following rules apply to token
+values and manifest colour literals alike.
+
+1. Read finite DTCG components. RGB inputs and alpha are in [0, 1]. For OKLCH, lightness and chroma are in
+   [0, 1] and hue is in degrees in [0, 360). Alpha defaults to 1. Reject values outside these ranges.
+2. Map the original colour independently to each destination using the D65 conversion matrices and transfer functions in
+   CSS Color Module Level 4 (sRGB transfer for Display P3, exponent 2.4 for Rec. 2020). Use binary64 and
+   the [binary search with local MINDE](https://www.w3.org/TR/css-color-4/#pseudo-binsearch).
+   Lightness endpoints give black and white. In-gamut colours keep their converted components. For an
+   out-of-gamut colour the search reduces chroma at fixed OKLCH lightness and hue with ΔEOK 0.02 and
+   epsilon 0.0001. Test encoded channels against [0, 1] with a tolerance of 0.000075 at each boundary
+   and clip any such overshoot before rounding. Round encoded RGB channels to five decimal places,
+   ties to even, and preserve alpha.
+3. Select one palette for the whole snapshot, including aliases, shadow layers and backdrops. Use the widest
+   destination that both the display and renderer support. On the web use the matching gamut media query
+   and support for the corresponding CSS colour syntax. Emit only resolved RGB values in that palette,
+   as `rgb()`, `color(display-p3 …)` or `color(rec2020 …)`. The sRGB palette is always available. A display
+   or capability change switches the entire palette.
+4. For each palette, check every reviewed #58 pair and its declared backdrop using the final rounded values.
+   Convert to extended encoded sRGB without clipping, composite source-over (translucent background over its
+   required opaque backdrop first, then foreground over background), decode to linear light and compute
+   relative luminance with weights 0.2126, 0.7152 and 0.0722. Compare the unrounded ratio
+   `(lighter + 0.05) / (darker + 0.05)` with the pair's threshold. All three palettes must pass. This covers
+   values published by Lux. Host CSS that restyles a control is outside the resolved snapshot.
+
+For example, an option overlay can change a foreground alias to `oklch(76% 0.27 220)` over opaque
+`#484848`. With a threshold of 4.5 the sRGB and Display P3 palettes pass at about 4.556 and 4.554. The
+Rec. 2020 foreground is `color(rec2020 0.38101 0.78197 1)` and the pair fails at about 4.451. Reject the
+selection even on an sRGB device. The build tool, runtime resolver and playground must agree on this vector.
 
 ### Renderers
 
@@ -300,9 +337,8 @@ mode. `AVPlayerViewController` is never used, so there are no system controls to
 - ADR-0017's precedence list, which gains the theme layer, and its schema, which gains `themeable`.
 - ADR-0030's statement that desktop styling comes only from generated C++ tokens: it comes from the resolved
   theme through generated identifiers.
-- ADR-0068's choice of the generator as the place where gamut mapping runs, once that ADR merges: the algorithm
-  and the rule stay, and the mapping also runs in the resolver. The generator keeps its copy only until token
-  values leave the generated outputs.
+- Theme output follows the colour rules above. The generated-token proposal in #1682 can share mapping test
+  vectors with the resolver independently of its rules for generated style sheets.
 
 ## Consequences
 

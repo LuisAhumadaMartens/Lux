@@ -14,10 +14,21 @@ folder, and the implementation issues that follow it replace this draft with the
 In a real theme each manifest is named `theme.json` and sits beside the `tokens`, `icons` and `decorations`
 folders it refers to. Those files are not part of the draft, and the three names are placeholders.
 
-The schema checks structure only. The rules that need the contract are in ADR-0069 and belong to the validator
+The schema checks the shape of each default and filter stack. A stack is either one to eight built-ins, with
+blur allowed only at the head, or one registered effect whose fallback follows the built-in grammar. The rules that need the contract are in ADR-0069 and belong to the validator
 in `umbra::theme`: that every semantic token, every icon and every required setting is present, that each layout
 places every slot exactly once, that every name a section refers to exists, that settings keys are themeable, and
-that the contrast pairs pass.
+that each served class has a default belonging to it, and that the resolved contrast pairs pass in each output
+gamut. Harbour deliberately serves mobile with both `edge` and `hybrid`. Reversing those two keys or packing
+the folder must still select `hybrid` for an empty mobile override.
+
+| Filter example | Expected result |
+|----------------|-----------------|
+| Blur followed by seven pointwise operations | Accept at the eight-operation limit |
+| One effect with that list as its fallback | Accept with or without a registration |
+| Tint then blur, two blurs, or either sequence inside a fallback | Reject because a blur can occur only at the head |
+| An effect beside any other operation, including a second effect | Reject because substitution replaces a whole stack |
+| An empty fallback, a ninth built-in or an effect inside a fallback | Reject |
 
 [Theming, video sizing and filters](../theming-sizing-and-filters.md) maps each variant of the maintainer's
 prototype to the manifest that expresses it.

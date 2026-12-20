@@ -77,6 +77,11 @@
       "color": "{color.surface.scrim}"
     }
   },
+  "layoutDefaults": {
+    "desktop": "two_row",
+    "mobile": "two_row",
+    "tv": "two_row_tv"
+  },
   "layouts": {
     "two_row": {
       "description": "Scrubber row above one row of buttons.",
@@ -185,9 +190,6 @@
     }
   },
   "settings": {
-    "ui.layout.desktop": "two_row",
-    "ui.layout.mobile": "two_row",
-    "ui.layout.tv": "two_row_tv",
     "ui.progress.rest": "buffered",
     "ui.progress.wake": "always",
     "ui.progress.knob": "awake",

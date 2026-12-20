@@ -176,14 +176,13 @@ manifests under neutral names. Between them they express every variant the proto
 The examples contain only the manifest. Their token files, icons and previews are named but not written, because
 the looks themselves are the maintainer's design work. The names Slate, Thread and Harbour are placeholders.
 
-The three manifests were checked against the schema with a throwaway validator that implements only the keywords
-the schema uses. Six altered manifests were rejected as intended: a blur radius above the limit, a setting outside
-`ui.`, a path that leaves the folder, an operation named `shader`, an item that carries markup, and a glass
-surface without a fallback. A standards-conforming validator has not been run.
+All three manifests pass Ajv's draft 2020-12 validator. Sixteen stack cases cover ordering, fallback substitution
+and the eight-operation limit, including an effect with an eight-operation fallback. The
+[draft format notes](theme-format-draft/README.md) list the boundary cases and the default-layout round trip.
 
 The maintainer's blue for the classic two-row look, `oklch(66.2% 0.187 249.8)`, converts to red −2.4, green 149.9
 and blue 255.0 on a scale of 255. The rounded OKLCH triple is therefore a hair outside sRGB, and the gamut
-mapping of ADR-0068 brings it to `#0096FF`.
+mapping specified in ADR-0069 brings it to `#0096FF`.
 
 ## 5. Store rules for downloaded themes
 

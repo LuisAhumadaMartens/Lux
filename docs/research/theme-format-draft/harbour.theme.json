@@ -167,11 +167,17 @@
       "kind": "none"
     }
   },
+  "layoutDefaults": {
+    "desktop": "edge",
+    "mobile": "hybrid",
+    "tv": "edge"
+  },
   "layouts": {
     "edge": {
       "description": "Buttons in a dock, scrubber flush with the bottom edge.",
       "classes": [
         "desktop",
+        "mobile",
         "tv"
       ],
       "slots": {
@@ -307,9 +313,6 @@
     }
   },
   "settings": {
-    "ui.layout.desktop": "edge",
-    "ui.layout.mobile": "hybrid",
-    "ui.layout.tv": "edge",
     "ui.progress.rest": "line",
     "ui.progress.wake": "hover",
     "ui.progress.knob": "never",
