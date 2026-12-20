@@ -114,8 +114,18 @@ to black, and the colour reaches the fill through the theme like every other col
 **Ambient fill** draws a copy of the current picture scaled to cover the box, behind the picture, through the
 named filter stack. The player, not the theme, controls its cost:
 
-- The copy is taken from a downsampled frame at most 256 pixels wide, on the GPU, and never at output
-  resolution. A blur radius is a percentage of the box's shorter side, so the look is the same at every size.
+- Sample the oriented picture on the GPU, cropping to cover the player box as it is sampled. Size the working
+  image from the box in backing pixels before allocating any ambient texture. For positive box dimensions
+  `W` and `H`, choose an integer long-edge limit `L` from 1 to 256 pixels and set `D = max(W, H, L)`.
+  Each working dimension for a box side `n` is `max(1, floor(n * L / D))`. Use overflow-safe arithmetic.
+  With a limit of 256, a 1920 by 1080 box gives 256 by 144, its portrait equivalent gives 144 by 256, and
+  a 1 by 8192 box gives 1 by 256. Skip the pass when either box dimension is zero.
+- The sampled copy and every ambient intermediate, including those for a registered effect, must fit within
+  that working image (at most 65,536 pixels each). Composite into the existing output in the final pass.
+  Use the solid colour if the renderer cannot sample directly within the bound.
+- Ambient blur accepts only `radius_percent`, from 0 to 25 inclusive. Its radius in backing pixels is
+  `min(W, H) * radius_percent / 100`. To blur in working pixels, scale that radius on each axis by the
+  working dimension divided by the corresponding box dimension.
 - It may update less often than the picture, with a cross-fade between updates.
 - On the web it is drawn through WebGL. A two-dimensional canvas blurred with a CSS filter halved the frame rate
   in WebKit in the spike, and WebGL did not.
@@ -152,7 +162,7 @@ itself, to captions or to controls.
 
 | Operation | Parameter | Web | Apple | Android | Desktop |
 |-----------|-----------|-----|-------|---------|---------|
-| `blur` | radius: up to 64 logical pixels, or up to 25% of the shorter side | `blur()` | Gaussian blur on a downsampled texture | `RenderEffect` blur, API 31 | dual-filter passes in HLSL |
+| `blur` | 0 to 25% of the target's shorter side, or 0 to 64 logical pixels for glass only | `blur()` | Gaussian blur on a downsampled texture | `RenderEffect` blur, API 31 | dual-filter passes in HLSL |
 | `brightness`, `contrast` | 0 to 2 | CSS functions | colour matrix | colour matrix | colour matrix in the last pass |
 | `saturate` | 0 to 3 | `saturate()` | colour matrix | colour matrix | colour matrix |
 | `tint` | a colour or token, and an amount from 0 to 1 | overlay layer | blend in the last pass | colour filter | blend in the last pass |
@@ -161,8 +171,14 @@ itself, to captions or to controls.
 | `noise` | 0 to 0.2, static and monochrome | tiled texture in the WebGL pass | tiled texture | tiled texture | tiled texture |
 
 The built-in grammar is one to eight operations. Only the first may be a blur. Reject a second or later blur
-and any parameter outside its range. The renderer runs the optional downsampled blur chain first. All remaining
-operations act on the current pixel, with its position available to vignette and noise. Evaluate them in list
+and any parameter outside its range. A blur specifies exactly one unit. For glass, a percentage refers to the
+shorter side of the glass surface. Whenever the effective `ui.video.fill.filter` names a stack, the resolver
+checks that stack against `ambientFilterStack` in the [draft schema](../research/theme-format-draft/theme.schema.json)
+before publication. Check the built-in fallback even on a renderer that has the registered effect. A stack
+shared with glass must satisfy both targets.
+
+The renderer runs the optional downsampled blur chain first. All remaining operations act on the current pixel,
+with its position available to vignette and noise. Evaluate them in list
 order in a single final pass. For example, a tint after a vignette also tints the darkened edges. Fold adjacent
 colour operations only when that preserves the result, including intermediate clamps. A backend that cannot
 reproduce the order within this pass budget uses the target's solid fallback.

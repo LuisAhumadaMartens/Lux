@@ -194,7 +194,8 @@ declared value.
 3. **Resolve and check** a candidate in this order. Apply base files, then selected option overlays in ascending
    ASCII option-name order, then the active scheme, contrast, density, motion and dynamic-range overlays in that
    order. Within a file list, later files override earlier ones. Apply effective integrator token overrides,
-   resolve aliases, map the resulting colours and check contrast as specified below.
+   resolve aliases, map the resulting colours and check contrast as specified below. Look up the effective ambient
+   filter by name and check its blur units, including any effect fallback, under ADR-0070.
 4. **Publish** an immutable resolved theme. `umbra::ui` takes the layout and the theme's settings layer. The
    renderers receive tokens, icon paths, surfaces and filter stacks as versioned sections beside the ViewModel
    over the C ABI of [ADR-0051](0051-drive-the-headless-ui-from-one-shared-driver-and-project-it-over-the-c-abi.md).

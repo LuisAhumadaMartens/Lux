@@ -234,6 +234,21 @@
         }
       ]
     },
+    "ambientFilterStack": {
+      "description": "Apply to the named stack after resolving ui.video.fill.filter. A blur on this target uses a percentage of the shorter box side.",
+      "$ref": "#/$defs/filterStack",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "not": { "required": ["radius_px"] },
+        "properties": {
+          "fallback": {
+            "type": "array",
+            "items": { "type": "object", "not": { "required": ["radius_px"] } }
+          }
+        }
+      }
+    },
     "builtInOperationList": {
       "description": "Up to eight operations with blur allowed only in the first position.",
       "type": "array",
