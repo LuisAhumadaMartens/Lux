@@ -22,6 +22,7 @@ const failureDrill = process.env.LUX_MSE_FAILURE_DRILL === "1";
 const external = process.env.LUX_SAFARIDRIVER_URL;
 const skip = process.env.LUX_TEST_SAFARI !== "1" && "needs Safari automation; set LUX_TEST_SAFARI=1";
 const simulator = process.env.LUX_SAFARI_SIMULATOR;
+const simulatorUdid = process.env.LUX_SAFARI_SIMULATOR_UDID;
 const simulatorBrowsers = new Map([
   ["iPhone", "safari-iphone-simulator"],
   ["iPad", "safari-ipad-simulator"],
@@ -178,6 +179,7 @@ before(async () => {
     return;
   }
   assert.ok(browser, "LUX_SAFARI_SIMULATOR must be iPhone or iPad");
+  assert.ok(simulator || !simulatorUdid, "LUX_SAFARI_SIMULATOR_UDID requires LUX_SAFARI_SIMULATOR");
   assert.ok(!failureDrill || traceOutput, "The MSE failure drill requires a trace directory");
   server = createServer(serve);
   await new Promise((resolveListen, reject) => {
@@ -190,6 +192,7 @@ before(async () => {
     browserName: "safari",
     timeouts: { script: 60000 },
     ...(simulator && { platformName: "iOS", "safari:useSimulator": true, "safari:deviceType": simulator }),
+    ...(simulatorUdid && { "safari:deviceUDID": simulatorUdid }),
   });
   if (!simulator) {
     await session.setWindowRect({ x: 0, y: 0, width: 900, height: 700 });

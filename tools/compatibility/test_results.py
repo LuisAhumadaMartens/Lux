@@ -162,6 +162,17 @@ class ConverterTest(unittest.TestCase):
         failed = results.from_web_report(self.web_report("failed"), "2026-12-13T10:00:00Z")
         self.assertTrue(all(c["status"] == "failed" for c in failed["cases"]))
 
+    def test_safari_simulator_reports_convert_to_mobile_stream_results(self):
+        for device in ("iphone", "ipad"):
+            with self.subTest(device=device):
+                report = self.web_report("unsupported")
+                report.update(browser=f"safari-{device}-simulator", platform="ios-simulator")
+                result = results.from_web_report(report, "2026-12-13T10:00:00Z")
+                results.validate(result, results.platform_names(generate.load()))
+                self.assertEqual(result["platform"], "Web, iPhone and iPad")
+                self.assertEqual(result["environment"]["browser"], report["browser"])
+                self.assertTrue(all(c["status"] == "skipped" for c in result["cases"]))
+
     def test_unknown_web_browser_is_rejected(self):
         report = self.web_report()
         report["browser"] = "netscape"
