@@ -1,5 +1,5 @@
 import LuxConsumer
-import LuxPlayerUI
+@testable import LuxPlayerUI
 import SwiftUI
 import XCTest
 
@@ -223,6 +223,18 @@ final class LuxUIModelTests: XCTestCase {
 }
 
 final class LuxUIRenderingTests: XCTestCase {
+    private struct ControlBar: View {
+        let model: LuxUIModel
+        @FocusState private var focus: String?
+
+        var body: some View {
+            let theme = LuxUITheme(context: LuxUITheme.context(
+                colorScheme: .dark, contrast: .standard, reduceMotion: false, density: .phone))
+            LuxUIControlBar(model: model, icons: nil, theme: theme,
+                            remote: LuxRemoteController(target: model), focus: $focus)
+        }
+    }
+
     private struct Destination {
         let layout: LuxUILayout
         let density: DesignTokens.Density
@@ -278,6 +290,19 @@ final class LuxUIRenderingTests: XCTestCase {
         let player = try LuxPlayer()
         let ui = try LuxUI(player: player, layout: layout, rightToLeft: rightToLeft)
         return LuxUIModel(ui: ui, messages: LuxUIMessages(locale: Locale(identifier: "en")))
+    }
+
+    @MainActor
+    func testNarrowControlBarWrapsAtTheLargestAccessibilityTextSize() throws {
+        let bar = ControlBar(model: try controls()).dynamicTypeSize(.accessibility5)
+        let narrowRenderer = ImageRenderer(content: bar)
+        narrowRenderer.proposedSize = ProposedViewSize(width: 390, height: nil)
+        let wideRenderer = ImageRenderer(content: bar)
+        wideRenderer.proposedSize = ProposedViewSize(width: 2_000, height: nil)
+        let narrow = try XCTUnwrap(narrowRenderer.uiImage)
+        let wide = try XCTUnwrap(wideRenderer.uiImage)
+        XCTAssertLessThanOrEqual(narrow.size.width, 390)
+        XCTAssertGreaterThan(narrow.size.height, wide.size.height)
     }
 
     @MainActor
