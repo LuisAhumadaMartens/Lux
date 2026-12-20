@@ -36,13 +36,10 @@ function round(value) {
 }
 
 function colourValue(red, green, blue, alpha) {
-  const hex = [red, green, blue].map((channel) =>
-    Math.round(channel * 255).toString(16).padStart(2, "0")).join("");
   const value = { colorSpace: "srgb", components: [red, green, blue].map(round) };
   if (alpha !== 1) {
     value.alpha = round(alpha);
   }
-  value.hex = `#${hex}`;
   return value;
 }
 
@@ -55,7 +52,7 @@ function toColour(text) {
   if (hexMatch !== null) {
     const [red, green, blue, alpha] = hexMatch.slice(1).map((part) =>
       part === undefined ? 1 : Number.parseInt(part, 16) / 255);
-    return colourValue(red, green, blue, alpha);
+    return { ...colourValue(red, green, blue, alpha), hex: text.slice(0, 7).toLowerCase() };
   }
   const oklch = oklchValue(text);
   if (oklch !== null) {
