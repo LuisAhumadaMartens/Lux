@@ -71,6 +71,12 @@ The player records such a jump as [playback evidence](playback-evidence.md).
   next update. After the preroll completes, the clock resumes when the next read returns audio, so the clock stays
   at the start position, or after a seek, until the first real sample reaches the sink. A sink that has never called
   `Read` does not hold the clock.
+- **First read.** The first read that drives the clock, at the start and after a seek, a pause or an inaudible rate,
+  is heard later than the position the clock has reached: by the output latency, and by any time the clock ran before
+  the sink first read. The clock holds at its position until the sound reaches it and follows the sound from there.
+  It does not run ahead and steer back, which would leave the picture ahead of the sound for seconds. `UpdateAudio`
+  returns `false` for this hold. Audio that starts ahead of the clock inside the resynchronisation bounds is steered
+  to, as any later read is.
 - **Latency changes.** A change of more than one millisecond in the reported
   output latency starts a 300 ms slew instead of a jump, unless the new read
   already agrees with the previous one. `MediaClock::AudioUpdateAgrees` compares
@@ -79,6 +85,13 @@ The player records such a jump as [playback evidence](playback-evidence.md).
   the queue in the sink filling, which a later media time offsets, and the
   update goes through without a slew. A read that disagrees, such as a route
   change that really moves the sound, still slews.
+- **How far a slew moves the clock.** The slew covers the distance the sound moved, not the change in the latency.
+  `MediaClock::SlewAudioLatency` takes the read and starts from the compensation under which that read predicts the
+  position the previous read predicted, then moves to the read's own latency. For a sink that reports the device's
+  latency alone, the starting point is the compensation already in force, so a route change moves the clock by the
+  change in latency. For a sink whose latency includes its own queue, the latency can differ by the whole queue while
+  the sound moved by a few milliseconds, and the clock moves by those few milliseconds. When there is no earlier read
+  to compare with, the slew starts from the compensation in force.
 - **Pause.** The ring starts paused and is paused whenever the clock is held: before the preroll completes, while
   paused and while starved. It fades out over five milliseconds and stops consuming, so buffered audio resumes where
   it stopped. Resuming fades in, which includes the start of playback.

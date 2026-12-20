@@ -2586,7 +2586,13 @@ test("a flash and beep clip on the WebCodecs path passes the A/V sync analyser w
       };
     }, untilInPage);
     const onsets = (values, bright) => values.filter((value, index) => bright(value) && (index === 0 || !bright(values[index - 1])));
-    const audioOnsets = onsets(run.windows, (window) => window.level > 0.25).map((window) => window.sample_position * 1000 / run.sampleRate);
+    const windows = [];
+    for (const window of run.windows) {
+      if (windows.length === 0 || window.sample_position > windows.at(-1).sample_position) {
+        windows.push(window);
+      }
+    }
+    const audioOnsets = onsets(windows, (window) => window.level > 0.25).map((window) => window.sample_position * 1000 / run.sampleRate);
     const videoOnsets = onsets(run.frames, (frame) => frame.luma > 0.8).map((frame) => frame.present_ms);
     const spacing = (times) => times.slice(1).map((time, index) => Math.round(time - times[index]));
     const reversed = run.windows.flatMap((window, index) => index > 0 && window.sample_position <= run.windows[index - 1].sample_position
@@ -2625,7 +2631,7 @@ test("a flash and beep clip on the WebCodecs path passes the A/V sync analyser w
           sample_rate_hz: run.sampleRate,
           first_sample_position: 0,
           first_sample_capture_ms: run.offset,
-          windows: run.windows,
+          windows,
         },
       }));
       const analysed = spawnSync("python3", [

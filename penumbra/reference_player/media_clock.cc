@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <optional>
 
 #include "absl/numeric/int128.h"
 
@@ -97,6 +98,9 @@ struct MediaClock::State {
   [[nodiscard]] int64_t AudiblePosition(absl::int128 read_us) const;
   [[nodiscard]] bool OutsideResyncBounds(int64_t current, int64_t audible,
                                          absl::int128 heard_at) const;
+  [[nodiscard]] std::optional<absl::int128> CompensationPredicting(
+      const AudioClockUpdate& update, int64_t monotonic_us,
+      double media_rate) const;
   [[nodiscard]] int64_t AdvanceAnchor(absl::int128 wall_elapsed_us,
                                       absl::int128 compensation) const;
 
@@ -157,6 +161,37 @@ bool MediaClock::State::OutsideResyncBounds(int64_t current, int64_t audible,
   }
   return current > audible &&
          current > AudiblePosition(heard_at + kMaxAudioLagUs);
+}
+
+std::optional<absl::int128> MediaClock::State::CompensationPredicting(
+    const AudioClockUpdate& update, int64_t monotonic_us,
+    double media_rate) const {
+  if (!update.media_time.is_finite() || !audio_active || paused ||
+      playback_rate <= 0.0 || update.observed_at_us < audio_observed_us) {
+    return std::nullopt;
+  }
+  State next = *this;
+  next.Observe(
+      update.media_time.InMicroseconds(), update.observed_at_us,
+      std::isfinite(media_rate) && media_rate > 0.0 ? media_rate : 0.0);
+  const double rate = next.LatestRate();
+  if (!std::isfinite(rate) || rate <= 0.0) {
+    return std::nullopt;
+  }
+  const int64_t reference_us = std::max(monotonic_us, update.observed_at_us);
+  const absl::int128 target =
+      absl::int128{update.output_latency.InMicroseconds()} +
+      update.audio_offset.InMicroseconds();
+  const int64_t updated =
+      next.AudiblePosition(absl::int128{reference_us} - target);
+  const int64_t earlier = AudiblePosition(absl::int128{reference_us} -
+                                          WallCompensationAt(monotonic_us));
+  const long double moved =
+      static_cast<long double>(absl::int128{updated} - earlier) / rate;
+  if (!(moved > -0x1p63L && moved < 0x1p63L)) {
+    return std::nullopt;
+  }
+  return target + absl::int128{static_cast<int64_t>(moved)};
 }
 
 int64_t MediaClock::State::AdvanceAnchor(absl::int128 wall_elapsed_us,
@@ -407,6 +442,11 @@ bool MediaClock::UpdateAudio(const AudioClockUpdate& update,
       state.holding_for_audio = true;
     }
     state.anchor_monotonic_us = monotonic_us;
+  } else if (advancing && !slewing && !previous.audio_active &&
+             difference < 0) {
+    state.anchor_media_us = current;
+    state.anchor_monotonic_us = monotonic_us;
+    state.holding_for_audio = true;
   } else if (advancing) {
     state.holding_for_audio = false;
     const int64_t correction_limit =
@@ -458,6 +498,18 @@ bool MediaClock::AudioUpdateAgrees(const AudioClockUpdate& update,
 
 void MediaClock::SlewAudioLatency(TimeDelta latency, TimeDelta audio_offset,
                                   int64_t monotonic_us, TimeDelta duration) {
+  SlewAudioLatency({.media_time = MediaTime::Unknown(),
+                    .output_latency = latency,
+                    .audio_offset = audio_offset,
+                    .observed_at_us = monotonic_us},
+                   monotonic_us, 0.0, duration);
+}
+
+void MediaClock::SlewAudioLatency(const AudioClockUpdate& update,
+                                  int64_t monotonic_us, double media_rate,
+                                  TimeDelta duration) {
+  const TimeDelta latency = update.output_latency;
+  const TimeDelta audio_offset = update.audio_offset;
   if (!latency.is_finite() || !audio_offset.is_finite() ||
       !duration.is_finite() || duration <= TimeDelta::Zero()) {
     return;
@@ -465,6 +517,9 @@ void MediaClock::SlewAudioLatency(TimeDelta latency, TimeDelta audio_offset,
   State state = ReadState();
   const int64_t now_us = Now(monotonic_us).InMicroseconds();
   const auto compensation = state.WallCompensationAt(monotonic_us);
+  const absl::int128 slew_from =
+      state.CompensationPredicting(update, monotonic_us, media_rate)
+          .value_or(compensation);
   if (state.audio_active && !state.paused &&
       monotonic_us >= state.audio_observed_us) {
     const absl::int128 heard_at = absl::int128{monotonic_us} - compensation;
@@ -474,7 +529,7 @@ void MediaClock::SlewAudioLatency(TimeDelta latency, TimeDelta audio_offset,
   }
   state.slew_start_us = monotonic_us;
   state.slew_duration_us = duration.InMicroseconds();
-  state.slew_from_us = compensation;
+  state.slew_from_us = slew_from;
   state.latency_us = latency.InMicroseconds();
   state.offset_us = audio_offset.InMicroseconds();
   state.anchor_monotonic_us = monotonic_us;

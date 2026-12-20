@@ -433,6 +433,14 @@ audible position that the second read predicts is within five milliseconds of th
 takes the new latency without a slew. A latency change that does move the sound still slews over 300 ms. Starting
 playback, muted or not, does not move the clock by more than the resynchronisation bounds.
 
+The two reads can disagree at a start. The first write goes to an empty queue, so its sound begins when the write
+reaches the worklet, which is later than the read predicted by the time the message took. On a loaded machine that is
+tens of milliseconds. The slew then covers only that disagreement. It does not cover the change in the latency, which
+is the depth of the queue: a slew of that size would pull the clock about 100 ms behind the sound, and whatever part
+of it stayed inside the resynchronisation bounds would take many seconds to steer out. The clock also holds at the
+start position until the first read is heard, so the picture does not start ahead of the sound by the output latency.
+[The media clock](media-clock.md#audio-master-wiring-in-the-reference-player) describes both rules.
+
 ## Threads and re-entry
 
 - Every driver call and every sink callback runs on the control sequence. In the single-threaded build that is the

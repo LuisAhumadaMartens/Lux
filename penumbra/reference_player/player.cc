@@ -1080,8 +1080,8 @@ void PlayerCore::FeedAudioClock(const Track& master,
           update, now_us, record.media_rate,
           TimeDelta::FromMicroseconds(kLatencyChangeAgreementMicros))) {
     clock_->SlewAudioLatency(
-        latency, TimeDelta::FromMilliseconds(config_.sync.audio_offset_ms),
-        now_us, TimeDelta::FromMicroseconds(kAudioClockSlewMicros));
+        update, now_us, record.media_rate,
+        TimeDelta::FromMicroseconds(kAudioClockSlewMicros));
   }
   if (latency.is_finite()) {
     audio_latency_ = latency;
