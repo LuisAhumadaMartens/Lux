@@ -15,6 +15,7 @@ on:
       - test/fixtures/web/**
       - test/umbra/demux/fixtures/progressive_faststart.mp4
       - test/umbra/demux/fixtures/webm_vp8_vorbis.webm
+      - tools/apple/simulator_ci.py
       - tools/compatibility/parity.py
       - tools/site/.nvmrc
       - tools/site/demo/**
@@ -47,6 +48,7 @@ on:
       - test/fixtures/web/**
       - test/umbra/demux/fixtures/progressive_faststart.mp4
       - test/umbra/demux/fixtures/webm_vp8_vorbis.webm
+      - tools/apple/simulator_ci.py
       - tools/compatibility/parity.py
       - tools/site/.nvmrc
       - tools/site/demo/**
@@ -244,7 +246,32 @@ jobs:
         run: |
           sudo safaridriver --enable
           node --test scripts/mse-playback.safari.test.mjs
-      - name: Check the progressive fixture trace for each desktop browser
+      - name: Play the conformance streams in Safari on iPhone and iPad simulators
+        id: safari-simulators
+        if: "!cancelled() && steps.browsers.outcome == 'success' && (!inputs.threaded_failure_drill || inputs.failure_drill)"
+        timeout-minutes: 12
+        working-directory: src/tools/site
+        env:
+          LUX_TEST_WASM_BINDINGS: "1"
+          LUX_TEST_SAFARI: "1"
+        run: |
+          status=0
+          udid=
+          trap 'if [[ -n "$udid" ]]; then xcrun simctl delete "$udid"; fi' EXIT
+          for device in iPhone iPad; do
+            selection="$(python3 ../apple/simulator_ci.py select "$device" latest)"
+            runtime="$(sed -n 's/^runtime_id=//p' <<< "$selection")"
+            device_type="$(sed -n 's/^device_type=//p' <<< "$selection")"
+            udid="$(xcrun simctl create "Lux Safari $device" "$device_type" "$runtime")"
+            xcrun simctl bootstatus "$udid" -b
+            LUX_SAFARI_SIMULATOR="$device" LUX_SAFARI_SIMULATOR_UDID="$udid" \
+              node --test scripts/mse-playback.safari.test.mjs || status=1
+            xcrun simctl shutdown "$udid"
+            xcrun simctl delete "$udid"
+            udid=
+          done
+          exit "$status"
+      - name: Check the progressive fixture trace for each macOS job browser
         if: "!cancelled() && inputs.failure_drill"
         run: |
           missing=0
@@ -254,11 +281,13 @@ jobs:
               missing=1
             fi
           done
-          for extension in png json; do
-            if [[ ! -s "$LUX_MSE_TRACE_DIR/safari-progressive.mp4.$extension" ]]; then
-              echo "::error::safari progressive MP4 failure evidence is missing its $extension file"
-              missing=1
-            fi
+          for browser in safari safari-iphone-simulator safari-ipad-simulator; do
+            for extension in png json; do
+              if [[ ! -s "$LUX_MSE_TRACE_DIR/$browser-progressive.mp4.$extension" ]]; then
+                echo "::error::$browser progressive MP4 failure evidence is missing its $extension file"
+                missing=1
+              fi
+            done
           done
           exit "$missing"
       - name: Upload failed desktop playback traces
