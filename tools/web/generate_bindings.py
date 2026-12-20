@@ -62,6 +62,7 @@ export interface LuxStyledCue {
   readonly fadeInSeconds: number;
   readonly fadeOutSeconds: number;
   readonly vertical: boolean;
+  readonly verticalGrowingRight: boolean;
   readonly sizeIsRegionExtent: boolean;
   readonly rightToLeft: boolean;
   readonly rubyAnnotation: string;

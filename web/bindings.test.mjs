@@ -2024,6 +2024,7 @@ const richCue = Object.freeze({
   fadeInSeconds: 0.2,
   fadeOutSeconds: 0.3,
   vertical: true,
+  verticalGrowingRight: true,
   sizeIsRegionExtent: true,
   rightToLeft: true,
   rubyAnnotation: "ふりがな",
@@ -2045,7 +2046,7 @@ test("styled cues round trip every field through the flat record", () => {
   assert.ok(Object.isFrozen(stored.runs[0].classes));
   const header = new DataView(module.tracks.get(track.handle).stored[0].header.buffer);
   assert.equal(header.getUint32(0, true), 112);
-  assert.equal(header.getUint32(4, true), 4 | 8 | 16 | 32);
+  assert.equal(header.getUint32(4, true), 4 | 8 | 16 | 32 | 128);
   assert.equal(header.getUint32(84, true), 56);
   assert.equal(header.getUint32(88, true), 2);
   assert.equal(module.allocations.size, 0);
@@ -2082,6 +2083,7 @@ test("omitted cue fields take the native defaults and an omitted id is assigned 
     fadeInSeconds: 0,
     fadeOutSeconds: 0,
     vertical: false,
+    verticalGrowingRight: false,
     sizeIsRegionExtent: false,
     rightToLeft: false,
     rubyAnnotation: "",

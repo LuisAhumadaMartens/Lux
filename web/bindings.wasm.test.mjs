@@ -123,6 +123,7 @@ const boxedDoubleBytesPerCall = 16;
     fadeInSeconds: 0.2,
     fadeOutSeconds: 0.3,
     vertical: true,
+    verticalGrowingRight: true,
     sizeIsRegionExtent: true,
     rightToLeft: true,
     rubyAnnotation: "ふりがな",

@@ -152,8 +152,9 @@ to percentages using the width and height in the root element's explicit pixel e
 must be positive. The parser clamps each normalised coordinate to 0–100 and uses the cue's default position
 for unsupported or malformed origins. Supported vertical writing modes are `tb`, `tbrl`, `tblr`, `tb-rl`
 and `tb-lr`; other values fall back to horizontal. The percentage origin maps to `position` and `line` in the
-cue's inline and block axes respectively. Alignment is at the start and line snapping is off. The model's boolean
-vertical flag cannot distinguish the two vertical block directions.
+cue's inline and block axes respectively. Alignment is at the start and line snapping is off. `tblr` and `tb-lr`
+also set the cue's `vertical_growing_right` member, so the lines progress from left to right. `tb`, `tbrl` and
+`tb-rl` leave it unset and the lines progress from right to left.
 For [region extent](https://www.w3.org/TR/ttml1/#style-attribute-extent), the same style order applies. Percentage
 dimensions are relative to the root container, and pixel dimensions use the root's positive pixel extent.
 An explicit `auto` restores the full size. Malformed values leave earlier styles in effect. Pixel dimensions

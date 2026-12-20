@@ -179,6 +179,10 @@ Fade-out duration in seconds when supplied by the source format.
 \var umbra::player::TextCue::vertical
 Whether the cue uses vertical writing.
 
+\var umbra::player::TextCue::vertical_growing_right
+Whether the lines of a vertical cue progress from left to right, as WebVTT `vertical:lr` and TTML `tblr` ask.
+Lines progress from right to left when it is false. It has no effect unless `vertical` is set.
+
 \var umbra::player::TextCue::size_is_region_extent
 Whether `size` came from a region extent rather than a cue setting. A vertical cue with this flag has its size along
 the vertical inline axis, which a horizontal-only renderer cannot apply as a wrap width.

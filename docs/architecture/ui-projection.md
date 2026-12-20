@@ -442,7 +442,7 @@ Each cue has:
 | `track` | The position of the cue's track in the player's text track list. Cue identifiers are only unique within a track, so a renderer keys a cue by `track` and `id` together |
 | `id`, `start_us`, `end_us` | The cue identifier as a decimal string, because it can exceed 2^53, and the cue's times |
 | `region` | The region identifier or `null` |
-| `writing_mode` | `horizontal` or `vertical_rl` |
+| `writing_mode` | `horizontal`, `vertical_rl` when the lines of a vertical cue progress from right to left, or `vertical_lr` when they progress from left to right |
 | `direction` | `ltr` or `rtl` |
 | `text_align` | `left`, `centre` or `right`, resolved against the direction |
 | `placement` | `flow` for cues that avoid each other, or `fixed` for a positioned ASS cue that stays where its author put it |
@@ -463,7 +463,8 @@ anchor. With `from` `end` the anchor
 is always `end`. The placement follows the desktop compositor: the position and its alignment place the box along the
 inline axis; the line places it across, as a number of lines when the cue snaps to lines (`line_auto` and a missing
 line become the bottom line, and a negative line counts from the bottom) and as a percentage otherwise, with the line
-alignment as the anchor. A renderer keeps the box inside the safe rectangle and moves overlapping `flow` cues apart.
+alignment as the anchor. The lines of a vertical cue run across the horizontal axis. They count from the right
+edge for `vertical_rl` and from the left edge for `vertical_lr`, whatever the sign of the line. A renderer keeps the box inside the safe rectangle and moves overlapping `flow` cues apart.
 
 The document is deterministic for a given cue set and settings, so its serialisation is the golden format of the
 caption suite (`test/umbra/player_ui/golden/`).

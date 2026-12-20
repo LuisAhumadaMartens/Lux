@@ -93,6 +93,7 @@ public enum LuxStyledCueFlag: UInt32 {
   case rightToLeft = 16
   case constrainSizeToAnchor = 32
   case assignId = 64
+  case verticalGrowingRight = 128
 }
 
 public enum LuxStyledRunFlag: UInt32 {
