@@ -36,7 +36,7 @@ export async function loadFixture(page, settings, source, width, threading, { me
     if (measurePlayback) {
       const initialWasmHeapBytes = module.HEAPU8.byteLength;
       let firstFrameMs = null;
-      element.videoElement.requestVideoFrameCallback((now) => {
+      element.videoElement.requestVideoFrameCallback?.((now) => {
         firstFrameMs = now - start;
       });
       globalThis.fixture.playbackProfile = () => ({

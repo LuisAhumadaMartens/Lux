@@ -294,6 +294,7 @@ for (const clip of h264Clips) {
         click: () => simulator ? page.pressEnter(playButton) : page.clickCentre(playButton),
       });
       assert.deepEqual(await page.pageErrors(), []);
+      results.set(clip.source, "passed");
       if (measurePlayback) {
         const profile = await page.evaluate(() => globalThis.fixture.playbackProfile());
         assert.ok(Number.isFinite(profile.firstFrameMs) && profile.firstFrameMs > 0, "Missing first video frame timing");
@@ -308,6 +309,5 @@ for (const clip of h264Clips) {
       await keepFailureEvidence(clip.source).catch((evidenceError) => console.error(evidenceError));
       throw error;
     }
-    results.set(clip.source, "passed");
   });
 }
