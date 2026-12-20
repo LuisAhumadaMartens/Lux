@@ -25,8 +25,8 @@ loads with its platform's JSON support. Three things have changed since.
   to this one.
 
 Three earlier questions are still open and are answered here: the runtime theme document of ADR-0019, which
-decision 87 and the [implementation contract](../architecture/adr-0017-0019-implementation-contract.md) left
-unreviewed; the JSON library that ADR-0019 says a C++ theme loader waits for; and the word *theme*, which
+the playground export (#159) and the
+[implementation contract](../architecture/adr-0017-0019-implementation-contract.md) left unreviewed; the JSON library that ADR-0019 says a C++ theme loader waits for; and the word *theme*, which
 ADR-0019 uses for the dark and light modifier.
 
 The research, the prior art and the measurements are in
@@ -74,8 +74,8 @@ themeable settings, and nothing in it is executable.
 
 - A **theme** is a complete look: a folder in the format below.
 - ADR-0019's `theme` modifier, with the contexts `dark` and `light`, is renamed **`scheme`**. A theme provides
-  one or both schemes. The old modifier name stays as an alias for one minor release, as ADR-0019's deprecation
-  rule requires.
+  one or both schemes. The old modifier name stays as an alias for one minor release, the grace period ADR-0019
+  gives a renamed token.
 - The **theme contract** is everything a theme may refer to: token names and types, icon names, control
   identifiers, layout items, filter operations and themeable settings. It has one integer version.
 
@@ -117,8 +117,9 @@ A theme defines named layouts. Each layout says which layout classes of ADR-0028
 `tv`) and contains:
 
 - **slots**: ordered lists of built-in control identifiers for `leading`, `centre`, `trailing`, `top_leading` and
-  `top_trailing`, and a `rest` slot that receives custom controls and any built-in control the layout does not
-  list, so a control added in a later release always has a place;
+  `top_trailing`, and a `rest` slot that receives custom controls and any placeable built-in control the layout
+  does not list, so a control added in a later release always has a place. Three built-in controls are not
+  placeable: `seek_bar` is the `progress` item, and `skip_ad` and `ad_learn_more` belong to the ad band;
 - **regions**: `top`, `centre`, `bottom` and `edge`, the last flush with the bottom of the player. A region has an
   optional surface and up to three rows. A row is a list of items: `progress`, `time_primary`, `time_secondary`,
   `title`, `spacer` or a slot. At most one item in a row grows.
@@ -137,8 +138,10 @@ focus and a theme cannot produce an unreachable control. The ad band of
 [ADR-0042](0042-keep-player-chrome-off-the-ad-and-reduce-it-to-an-ad-band.md) is not a layout: a theme styles it
 through tokens, and its structure and geometry stay fixed.
 
-A theme that has no layout for the active layout class is rejected for that device with a structured error. There
-is no fallback from `tv` to `desktop`, because the target sizes and the focus order differ.
+The `ui.layout.*` keys choose a layout by name for each class, and an empty value selects the theme's first
+layout that serves the class. A theme need not serve every class. One that has no layout for the active class is
+rejected on that device with a structured error. There is no fallback from `tv` to `desktop`, because the target
+sizes and the focus order differ. Official themes serve all three.
 
 ### Themes are a settings layer
 
@@ -155,8 +158,8 @@ Everything a theme chooses, as opposed to defines, is a setting. ADR-0017's prec
   A theme's `settings` section may set only themeable keys; any other key fails validation. This is the allow
   list the issue asks for: a theme cannot touch networking, DRM, ads or anything else outside `ui.`.
 - A key marked `required` is part of the look, so every theme must set it and its compiled default is never
-  drawn. Layout choice, track style, time display and fill are `required`. Timing parameters such as
-  `ui.controls.auto_hide_ms` are `optional`.
+  drawn. Track style, time display and fill are `required`. The `ui.layout.*` keys and timing parameters such
+  as `ui.controls.auto_hide_ms` are `optional`.
 - Integrator and user layers override a theme key by key, and integrator locks work unchanged. A user's caption
   preferences therefore always outrank a theme's caption tokens.
 - Proposed keys, all `experimental` until the redesign: `ui.theme.id`, `ui.theme.options`, `ui.layout.desktop`,
@@ -214,7 +217,7 @@ embedded themes at start-up, and the release contains exactly the themes it was 
   a structured error; a player without a UI needs no theme.
 - The JSON parser is Lux's own. The one inside `umbra/fetch/content_steering.cc` moves to `umbra/base` with depth
   and size limits, which also ends ADR-0019's wait for a JSON library. The SVG subset gets a small reader of its
-  own that shares `umbra/base`'s character-reference decoding, as the TTML, VAST and MPD parsers do. The
+  own that shares `umbra/base`'s character-reference decoding, as the TTML and MPD parsers do. The
   unpacker, the SVG reader and the resolver each get a fuzz target.
 
 ### Renderers
@@ -280,8 +283,9 @@ mode. `AVPlayerViewController` is never used, so there are no system controls to
   system UI. During AirPlay video through the `AVPlayer` capability of
   [ADR-0045](0045-render-apple-playback-from-sample-buffers-with-an-avplayer-capability-in-m7.md), the device
   keeps the themed controls over a themed placeholder while the picture plays remotely.
-- **tvOS.** The player is always a full window, and the focus engine follows `umbra::ui`'s focus graph, which
-  comes from the theme's `tv` layout.
+- **tvOS.** The player is always a full window, and focus follows `umbra::ui`'s focus graph, which comes from
+  the theme's `tv` layout. If ADR-0028's escape hatch for tvOS is taken, the system focus engine moves focus over
+  the same themed controls and reports each change back.
 - **Safari on iPhone.** ADR-0040's pseudo-fullscreen keeps Lux's controls and therefore the theme. The opt-in
   `native_video` mode is the one presentation where the system draws the controls and the theme does not apply.
 

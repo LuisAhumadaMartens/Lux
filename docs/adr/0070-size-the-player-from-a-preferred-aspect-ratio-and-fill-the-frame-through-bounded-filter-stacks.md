@@ -108,8 +108,8 @@ off screen.
 | `ui.video.fill.color` | string; `required` from the theme | A token reference such as `{player.video.backdrop}`, or a colour, used by `solid` and as the fallback of `ambient` |
 | `ui.video.fill.filter` | string, empty | Name of a filter stack in the theme, applied to the ambient copy |
 
-There is no built-in black: official themes set the backdrop token to black, and the colour reaches the fill
-through the theme like every other colour.
+There is no built-in black. The contract gains a component token, `player.video.backdrop`; official themes set it
+to black, and the colour reaches the fill through the theme like every other colour.
 
 **Ambient fill** draws a copy of the current picture scaled to cover the box, behind the picture, through the
 named filter stack. The player, not the theme, controls its cost:
@@ -184,7 +184,7 @@ app author adds a custom effect in code that goes through the app's own review.
 ### Budget
 
 The ambient pass and any glass backdrop together may take at most 10% of a frame interval of GPU time on each
-platform's reference device, which is 1.6 ms at 60 Hz, and no measurable main-thread time for each frame beyond
+platform's reference device, which is about 1.7 ms at 60 Hz, and no measurable main-thread time for each frame beyond
 one upload. On an Apple M5 Max the chosen approach measured 0.04 ms to 0.22 ms of GPU time against 0.19 ms to
 0.87 ms for a blur at output resolution, and held 60 frames per second in Chromium and WebKit. These are the only
 numbers so far. Power was not measured, and neither were phones, tablets, televisions, Android, Linux or Firefox.
@@ -211,7 +211,8 @@ note has a measurement that meets it.
 - Registered effects need a small interface on four platforms.
 
 **Follow-ups**, filed with milestone M11 after this ADR merges:
-- Add the sizing, fit and fill keys and publish the preferred ratio, the fit and the fill in the ViewModel.
+- Add the sizing, fit and fill keys and the `player.video.backdrop` token, and publish the preferred ratio, the
+  fit and the fill in the ViewModel.
 - Apply sizing in each renderer, with tests for the latching rules.
 - Add frame sampling and the presentation description to the port contract.
 - Implement ambient fill and glass on desktop and on the web, then measure and decide Apple and Android from

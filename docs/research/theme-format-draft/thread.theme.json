@@ -17,11 +17,6 @@
       "tokens/base.tokens.json"
     ],
     "contexts": {
-      "scheme": {
-        "light": [
-          "tokens/scheme-light.tokens.json"
-        ]
-      },
       "contrast": {
         "high": [
           "tokens/contrast-high.tokens.json"
