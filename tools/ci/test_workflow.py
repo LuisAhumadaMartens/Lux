@@ -1168,10 +1168,7 @@ class PagesWorkflowTest(unittest.TestCase):
     def test_runs_when_called_scheduled_or_dispatched(self):
         self.assertCountEqual(self.workflow["on"],
                               ["workflow_call", "schedule", "workflow_dispatch"])
-        inputs = self.workflow["on"]["workflow_dispatch"]["inputs"]
-        self.assertEqual(set(inputs), {"external-links"})
-        self.assertEqual(inputs["external-links"]["type"], "boolean")
-        self.assertEqual(inputs["external-links"]["default"], "true")
+        self.assertFalse(self.workflow["on"]["workflow_dispatch"])
         self.assertEqual(self.workflow["permissions"], {"contents": "read"})
 
     def test_only_the_deploy_job_can_write_pages(self):
@@ -1322,13 +1319,16 @@ class PagesWorkflowTest(unittest.TestCase):
         self.assertLess(names.index("Build the TypeScript API reference"),
                         names.index("Assemble the Pages artefact"))
 
-    def test_external_links_run_on_schedule_or_explicit_request(self):
+    def test_external_links_run_on_schedule_direct_dispatch_or_opt_in(self):
         job = self.workflow["jobs"]["external-links"]
         self.assertEqual(job["needs"], "site")
         self.assertEqual(
             job["if"],
             "github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && "
-            "(github.event_name == 'schedule' || inputs.external-links)")
+            "(github.event_name == 'schedule' || inputs.external-links || "
+            "(github.event_name == 'workflow_dispatch' && "
+            "github.workflow_ref == format('{0}/.github/workflows/pages.yml@{1}', "
+            "github.repository, github.ref)))")
         self.assertEqual(self.workflow["on"]["workflow_call"]["inputs"]
                          ["external-links"]["default"], "false")
         run = job["steps"][-1]["run"]
