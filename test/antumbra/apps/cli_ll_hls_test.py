@@ -30,9 +30,10 @@ FAILING_HINT_ORIGIN = {"part_hold_back_seconds": 4.0}
 
 class Scenario:
     def __init__(self, name, faults=(), options=(), check=None, origin=None,
-                 renditions=False):
+                 renditions=False, capture_evidence=False):
         self.name = name
         self.renditions = renditions
+        self.capture_evidence = capture_evidence or renditions
         self.faults = faults
         self.options = options
         self.check = check
@@ -123,7 +124,36 @@ def check_missing_history(origin):
     return problems + fetched_once(origin)
 
 
-def check_bad_request(origin):
+def check_recovery_playback(origin, evidence, failed, recovered):
+    events = [record for record in evidence if record["kind"] == "media_event"]
+    playing = next((event["t"] for event in events
+                    if event["event"] == "playing"), None)
+    ended = next((event["t"] for event in events
+                  if event["event"] == "ended"), None)
+    if playing is None or ended is None:
+        return ["missing playing or ended event in recovery evidence"]
+    problems = []
+    if not playing <= failed.replied_at_ns <= recovered.replied_at_ns < ended:
+        problems.append("the fault and recovery replies did not occur during playback")
+    if not any(request.status == 200
+               and recovered.replied_at_ns <= request.replied_at_ns < ended
+               for _, request in part_requests(origin)):
+        problems.append("no partial segment was delivered after playlist recovery")
+    if not any(record["kind"] == "video_presented"
+               and recovered.replied_at_ns <= record["t"] < ended
+               for record in evidence):
+        problems.append("no video frame was presented after playlist recovery")
+    waiting = [event for event in events
+               if playing <= event["t"] <= ended and event["event"] == "waiting"]
+    if waiting:
+        positions = [event["current_time_us"] for event in waiting]
+        problems.append(f"playback stalled during the recovery test at {positions} us")
+    if any(record["kind"] == "lost" for record in evidence):
+        problems.append("the recovery evidence lost records")
+    return problems
+
+
+def check_bad_request(origin, evidence):
     playlist = origin.playlist_requests()
     failed = [index for index, request in enumerate(playlist)
               if request.status == 400]
@@ -131,28 +161,34 @@ def check_bad_request(origin):
         return [f"expected one 400 reply, saw {len(failed)}"]
     problems = []
     after = playlist[failed[0] + 1:]
-    if not after or after[0].directives():
-        problems.append("the request after the 400 reply was not a full reload")
+    if not after or after[0].directives() or after[0].status != 200:
+        problems.append("the request after the 400 reply was not a successful full reload")
+    else:
+        problems += check_recovery_playback(origin, evidence, playlist[failed[0]],
+                                            after[0])
     if len(plain_after_first_blocking(playlist)) != 1:
         problems.append("expected exactly one full reload after the 400 reply")
-    return problems + fetched_once(origin)
+    return problems
 
 
-def check_unavailable(origin):
+def check_unavailable(origin, evidence):
     playlist = origin.playlist_requests()
     failed = [index for index, request in enumerate(playlist)
               if request.status == 503]
     if len(failed) != 1:
         return [f"expected one 503 reply, saw {len(failed)}"]
-    problems = []
-    before, after = playlist[failed[0]], playlist[failed[0] + 1]
-    if after.at - before.at < BACKOFF_FLOOR_SECONDS:
-        problems.append(
-            f"retry came {after.at - before.at:.3f} s after the 503 reply")
+    retries = playlist[failed[0] + 1:]
+    if not retries or retries[0].status != 200:
+        return ["no successful retry after the 503 reply"]
+    before, after = playlist[failed[0]], retries[0]
+    problems = check_recovery_playback(origin, evidence, before, after)
+    retry_delay = (after.received_at_ns - before.replied_at_ns) / 1e9
+    if retry_delay < BACKOFF_FLOOR_SECONDS:
+        problems.append(f"retry came {retry_delay:.3f} s after the 503 reply")
     if (after.query.get("_HLS_msn"), after.query.get("_HLS_part")) != (
             before.query.get("_HLS_msn"), before.query.get("_HLS_part")):
         problems.append("the retry did not ask for the same part")
-    return problems + fetched_once(origin)
+    return problems
 
 
 def part_requests(origin):
@@ -272,10 +308,10 @@ SCENARIOS = {scenario.name: scenario for scenario in (
     Scenario("missing-history",
              faults=(ll_hls_origin.Fault("delta", 1, extra_skipped=100),),
              check=check_missing_history),
-    Scenario("bad-request", faults=(ll_hls_origin.Fault("blocking", 3, status=400),),
-             check=check_bad_request),
-    Scenario("unavailable", faults=(ll_hls_origin.Fault("blocking", 3, status=503),),
-             check=check_unavailable),
+    Scenario("bad-request", faults=(ll_hls_origin.Fault("blocking", 5, status=400),),
+             origin=PART_ORIGIN, check=check_bad_request, capture_evidence=True),
+    Scenario("unavailable", faults=(ll_hls_origin.Fault("blocking", 5, status=503),),
+             origin=PART_ORIGIN, check=check_unavailable, capture_evidence=True),
     Scenario("parts", origin=PART_ORIGIN, check=check_parts),
     Scenario("failing-hints", origin=FAILING_HINT_ORIGIN,
              check=check_failing_hints),
@@ -301,13 +337,15 @@ def run_scenario(executable, fixtures, scenario):
         options = list(scenario.options)
         entry = origin.url()
         evidence = scratch / "evidence.log"
+        if scenario.capture_evidence:
+            options += ["--evidence", str(evidence)]
         if scenario.renditions:
             steps = scratch / "steps.json"
             steps.write_text(json.dumps({"schema": 1, "steps": [
                 {"do": "play"},
                 {"after": {"ms": SWITCH_AFTER_MS}, "do": "select_quality",
                  "index": 1}]}))
-            options += ["--scenario", str(steps), "--evidence", str(evidence)]
+            options += ["--scenario", str(steps)]
             entry = origin.url(ll_hls_origin.MULTIVARIANT_PATH)
         origin.publish(INITIAL_PARTS)
         origin.start_pacing(PART_INTERVAL_SECONDS)
@@ -322,8 +360,11 @@ def run_scenario(executable, fixtures, scenario):
         if result.returncode != 0:
             problems.append(f"expected exit 0, got {result.returncode}\n"
                             + result.stderr.decode(errors="replace"))
-        if scenario.renditions:
-            problems += scenario.check(origin, read_evidence(evidence))
+        if scenario.capture_evidence:
+            if evidence.is_file():
+                problems += scenario.check(origin, read_evidence(evidence))
+            else:
+                problems.append("lux-cli did not write playback evidence")
         else:
             problems += scenario.check(origin)
         log = "\n".join(
