@@ -1,0 +1,14 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 480
+PlayResY: 270
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, Alignment, MarginL, MarginR, MarginV
+Style: LeftFirst,Lux Test Squares,38,&H00FFFFFF,8,10,10,24
+Style: RightFirst,Lux Test Squares,38,&H00FFFFFF,5,10,10,24
+
+[Events]
+Format: Start, End, Style, Text
+Dialogue: 0:00:00.00,0:00:02.00,LeftFirst,ABC {\c&H0000FF&}ب{\c&H00FF00&}ب{\c&HFFFFFF&} DEF
+Dialogue: 0:00:00.00,0:00:02.00,RightFirst,{\c&H0000FF&}ب{\c&H00FF00&}ب{\c&HFFFFFF&} ABC
