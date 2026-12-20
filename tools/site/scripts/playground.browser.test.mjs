@@ -91,7 +91,7 @@ test("live edits update aliases, report contrast and round-trip on a prefixed si
     const background = page.getByLabel("color.control.background", { exact: true });
     const buttonContrast = page.getByRole("row").filter({ hasText: "player.button.foreground / player.button.background" });
     assert.equal(await page.locator("#contrast-pairs tr").count(), 11);
-    assert.match(await buttonContrast.innerText(), /Pass/);
+    assert.match(await buttonContrast.innerText(), /Meets 4\.5:1 in preview/);
     await foreground.fill("#ffffff");
     await background.fill("#ffffff");
     assert.equal(await preview.evaluate((element) =>
@@ -112,7 +112,7 @@ test("live edits update aliases, report contrast and round-trip on a prefixed si
     await page.getByRole("button", { name: "Reset overrides", exact: true }).click();
     assert.equal(await background.inputValue(), "");
     assert.equal(await page.getByLabel("Share this preview").inputValue(), url);
-    assert.match(await buttonContrast.innerText(), /Pass/);
+    assert.match(await buttonContrast.innerText(), /Meets 4\.5:1 in preview/);
   } finally {
     await page.close();
   }
@@ -130,7 +130,13 @@ test("shows shipped colours in OKLCH and accepts, previews and exports OKLCH edi
     assert.match(await page.getByLabel("color.accent.played", { exact: true }).getAttribute("placeholder"),
       /^oklch\(68\.48% 0\.1479 237\.32\)$/);
     assert.equal(await page.getByLabel("Pick color.accent.played", { exact: true }).inputValue(), "#0ea5e9");
-    assert.match(await buttonContrast.innerText(), /Pass/);
+    assert.match(await buttonContrast.innerText(), /Meets 4\.5:1 in preview/);
+
+    await foreground.fill("oklch(76% 0.27 220)");
+    await background.fill("#484848");
+    assert.match(await buttonContrast.innerText(), /4\.95:1\s+Meets 4\.5:1 in preview/);
+    assert.equal(await page.getByRole("heading", { name: "sRGB contrast preview" }).isVisible(), true);
+    assert.equal(await page.getByText("on the exported tokens to check the minimum across all gamuts and token contexts.").isVisible(), true);
 
     await foreground.fill("oklch(1 0 0)");
     await background.fill("oklch(100% 0 0)");
@@ -187,7 +193,7 @@ test("exports edits as a patch and changed token files, and rejects an unexporta
     assert.equal(await page.locator("#export-files a").count(), 4);
 
     await page.getByLabel("color.text.primary", { exact: true }).fill("#101010");
-    assert.match(await status.innerText(), /3 overrides ready\. \d+ contrast pairs? (is|are) below the minimum/);
+    assert.match(await status.innerText(), /3 overrides ready\. \d+ contrast pairs? (is|are) below the preview minimum/);
 
     await page.getByText("Semantic · elevation", { exact: true }).click();
     await page.getByLabel("elevation.raised", { exact: true }).fill("none");

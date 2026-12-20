@@ -9,7 +9,7 @@ import sys
 
 from token_languages import override_chain
 from color_gamut import gamut_map, narrowest_gamut, rounded, to_xyz
-from token_model import CSS_PATH, MEDIA, REM_PIXELS, ROOT, SUPPORTS, load
+from token_model import CSS_PATH, MEDIA, REM_PIXELS, ROOT, SUPPORTS, alias_path, load
 
 SENTINELS = {
     "color.control.background": (0.25, 0.5, 0.75, 1.0),
@@ -352,18 +352,46 @@ def supported(syntax, environment):
     return SUPPORTS[syntax] in environment["supports"]
 
 
-def expected_css(kind, value, authored, environment):
-    if kind not in {"color", "shadow"}:
-        return value
-    colors = [(value, authored)] if kind == "color" else [
-        (layer["color"], source) for layer, source in zip(value, authored)]
+def displayed_literals(colors, environment):
     shown = [("srgb", color["srgb"], color["alpha"]) for color, _ in colors]
     for level in LEVELS[:GAMUTS.index(environment["gamut"]) + 1]:
         forms = [displayed(color, source, level) for color, source in colors]
         if all(supported(syntax, environment) for syntax, _ in forms):
             shown = [form for _, form in forms]
-    if kind == "color":
-        return shown[0]
+    return shown
+
+
+def expected_css(token, index, catalogue, environment):
+    value = token.values[index]
+    if token.kind not in {"color", "shadow"}:
+        return value
+    authored = token.authored[index]
+    if token.kind == "color":
+        return displayed_literals([(value, authored)], environment)[0]
+
+    def referenced(path):
+        return expected_css(catalogue.by_path[path], index, catalogue, environment)
+
+    raw = token.raw[index]
+    target = alias_path(raw)
+    if target is not None:
+        return referenced(target)
+    shown = []
+    literals = []
+    for layer in raw if isinstance(raw, list) else [raw]:
+        target = alias_path(layer)
+        if target is not None:
+            shown.extend(item["color"] for item in referenced(target))
+            continue
+        target = alias_path(layer["color"])
+        if target is None:
+            literals.append(len(shown))
+            shown.append(None)
+        else:
+            shown.append(referenced(target))
+    colors = [(value[i]["color"], authored[i]) for i in literals]
+    for i, form in zip(literals, displayed_literals(colors, environment)):
+        shown[i] = form
     return [{**layer, "color": form} for layer, form in zip(value, shown)]
 
 
@@ -425,8 +453,7 @@ def check_css(catalogue, text):
                 except ValueError as error:
                     problems.append(f"{where}: {name}: {error}")
                     continue
-                expected = expected_css(
-                    token.kind, token.values[index], token.authored[index], environment)
+                expected = expected_css(token, index, catalogue, environment)
                 if actual != expected:
                     problems.append(f"{where}: {name} is {actual!r}, expected {expected!r}")
     return problems

@@ -176,7 +176,8 @@ Every generated colour carries a `colorSpace`, `components` and `alpha`, plus `s
   | Rec. 2020 | `color(rec2020 …)` | `@media (color-gamut: rec2020)` and a `color(rec2020 …)` check |
 
   A browser without the syntax keeps the previous declaration. A shadow with several colours is redeclared once
-  per display class and needs every syntax it uses.
+  per display class and needs every syntax its literal colours use. An aliased colour or shadow layer follows
+  the declarations of its own custom property independently.
 - **Swift** exposes `swiftUIColor`, which uses SwiftUI's Display P3 colour space for Display P3 colours, leaving the
   mapping for sRGB displays to the system's colour management. Rec. 2020 colours use the sRGB fallback there until
   the Apple renderer maps them (#210, M11).

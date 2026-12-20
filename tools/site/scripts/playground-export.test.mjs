@@ -196,3 +196,13 @@ test("the token validator still rejects an exported theme that breaks a contrast
   assert.notEqual(verdict.status, 0);
   assert.match(verdict.stderr, /contrast/i);
 });
+
+test("the validator checks an exported pair across gamuts even when the sRGB preview meets its minimum", (t) => {
+  const result = exportOverrides(sources, catalog, edits({
+    "color.control.foreground": "oklch(76% 0.27 220)",
+    "color.control.background": "#484848",
+  }));
+  const verdict = validate(workspace(t, result.files));
+  assert.notEqual(verdict.status, 0);
+  assert.match(verdict.stderr, /4\.451/);
+});

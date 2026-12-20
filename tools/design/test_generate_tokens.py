@@ -304,6 +304,12 @@ class FixtureTest(unittest.TestCase):
                 ]),
             }
 
+            layers = copy.deepcopy(data["shadow"]["mixed"]["$value"])
+            layers[0]["color"] = "{color.oklch.cyan}"
+            layers[1]["color"] = color("oklch", [0.65, 0.15, 270])
+            data["shadow"]["alias_mix"] = documented(layers)
+            data["shadow"]["nested"] = documented(["{shadow.alias_mix}", layers[1]])
+
         def semantic(data):
             data["color"]["vivid"] = {
                 "$type": "color",
@@ -352,6 +358,15 @@ class FixtureTest(unittest.TestCase):
             css.index("--lux-color-oklch-beyond: color(display-p3"),
             css.index("--lux-color-oklch-beyond: color(rec2020"))
         self.assertEqual(golden_tokens.check_css(catalogue, css), [])
+        environment = {"gamut": "p3", "supports": {token_model.SUPPORTS["display-p3"]}}
+        properties = golden_tokens.cascade(golden_tokens.parse_css(css), {
+            **environment, "scope": "root", "attributes": {}, "preferences": set(),
+        })
+        shadow = golden_tokens.substitute(properties["--lux-shadow-nested"], properties)
+        self.assertEqual(shadow,
+                         "0px 1px 2px 0px " + properties["--lux-color-oklch-cyan"] + ", "
+                         + ", ".join(["0px 2px 4px 0px rgb(42.371% 53.214% 91.765%)"] * 2))
+        self.assertTrue(properties["--lux-color-oklch-cyan"].startswith("color(display-p3 "))
         mapped = "--lux-color-oklch-cyan: color(rec2020 0.38101 0.78197 1);"
         self.assertIn(mapped, css)
         swapped = css.replace(mapped, "--lux-color-oklch-cyan: oklch(76% 0.27 220);")

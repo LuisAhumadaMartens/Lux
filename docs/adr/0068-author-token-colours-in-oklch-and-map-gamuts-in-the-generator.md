@@ -94,8 +94,9 @@ Each OKLCH colour is declared in this order:
    Each declaration checks support for its own syntax.
 
 Lightness is written as a percentage, as in `oklch(68.48% 0.1479 237.32)`. A token whose value holds several
-colours, such as a shadow, is declared once per display class and applies only where the browser supports every
-syntax in it. The previous declaration applies when a syntax is unavailable.
+literal colours, such as a shadow, upgrades them together when the browser supports every colour syntax in the
+declaration. Each referenced colour or shadow follows the cascade of its own custom property. For example, a
+referenced colour can take its Display P3 value while a literal in the same shadow keeps its sRGB fallback.
 
 ### Contrast
 
@@ -108,6 +109,8 @@ source-over in sRGB encoding before the WCAG relative luminance is taken.
 
 - The playground shows the shipped colours as `oklch()`, accepts `oklch()` as well as hexadecimal input, and
   exports an OKLCH edit as a DTCG OKLCH colour without a `hex` member.
+- The playground labels each ratio as an sRGB preview estimate and shows whether it meets the pair’s threshold in that preview. The token validator
+  determines whether an export meets the minimum across all gamuts and Resolver contexts.
 - The runtime token-map API keeps taking the generated colour type. Whether a theme file may carry OKLCH to a
   loader that converts it at run time belongs to the theme architecture (#1660). If it may, that loader must
   reproduce this generator's values and prove it against vectors generated from it.
