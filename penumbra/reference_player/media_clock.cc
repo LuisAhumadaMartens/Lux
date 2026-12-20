@@ -84,6 +84,11 @@ int64_t Advance(int64_t position, absl::int128 wall_delta_us, double rate) {
   return Clamp(position + delta);
 }
 
+bool FirstReadTrailsTheClock(bool advancing, bool slewing, bool was_active,
+                             int64_t difference) {
+  return advancing && !slewing && !was_active && difference < 0;
+}
+
 bool SameRate(double a, double b) {
   return std::fabs(a - b) <= 1e-6 * std::max(a, b);
 }
@@ -188,7 +193,7 @@ std::optional<absl::int128> MediaClock::State::CompensationPredicting(
                                           WallCompensationAt(monotonic_us));
   const long double moved =
       static_cast<long double>(absl::int128{updated} - earlier) / rate;
-  if (!(moved > -0x1p63L && moved < 0x1p63L)) {
+  if (moved <= -0x1p63L || moved >= 0x1p63L) {
     return std::nullopt;
   }
   return target + absl::int128{static_cast<int64_t>(moved)};
@@ -427,6 +432,8 @@ bool MediaClock::UpdateAudio(const AudioClockUpdate& update,
   }
   bool jumped = false;
   const bool advancing = !state.paused && state.playback_rate > 0.0;
+  const bool starts_behind = FirstReadTrailsTheClock(
+      advancing, slewing, previous.audio_active, difference);
   if (state.holding_for_audio && difference < 0) {
     state.anchor_media_us = current;
     state.anchor_monotonic_us = monotonic_us;
@@ -442,8 +449,7 @@ bool MediaClock::UpdateAudio(const AudioClockUpdate& update,
       state.holding_for_audio = true;
     }
     state.anchor_monotonic_us = monotonic_us;
-  } else if (advancing && !slewing && !previous.audio_active &&
-             difference < 0) {
+  } else if (starts_behind) {
     state.anchor_media_us = current;
     state.anchor_monotonic_us = monotonic_us;
     state.holding_for_audio = true;

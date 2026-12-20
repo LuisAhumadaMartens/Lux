@@ -782,7 +782,7 @@ TEST(MediaClockTest, HoldsAtTheStartUntilTheFirstSampleIsHeard) {
     clock.Reset(MediaTime::FromSeconds(1), 0);
     clock.SetRate(rate, 0);
     clock.SetPaused(false, 0);
-    const int64_t lead_us = static_cast<int64_t>(10'000 * rate);
+    const auto lead_us = static_cast<int64_t>(10'000 * rate);
     EXPECT_FALSE(
         clock.UpdateAudio({.media_time = MediaTime::FromSeconds(1),
                            .output_latency = TimeDelta::FromMilliseconds(30),
