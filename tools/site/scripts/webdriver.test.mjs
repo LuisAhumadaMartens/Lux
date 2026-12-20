@@ -26,6 +26,10 @@ before(async () => {
       }));
       return;
     }
+    if (request.url === "/session/abc/execute/sync") {
+      reply(200, new Function(body.script)(...body.args));
+      return;
+    }
     if (request.url === "/session/abc/execute/async") {
       const outcome = await new Promise((resolveOutcome) => {
         new Function(body.script)(...body.args, resolveOutcome);
@@ -122,7 +126,10 @@ test("waitForFunction stops at its deadline", async () => {
 });
 
 function fakeDocument(box) {
-  const button = { getBoundingClientRect: () => box };
+  const button = {
+    "element-6066-11e4-a52e-4f735466cecf": "play/button",
+    getBoundingClientRect: () => box,
+  };
   const player = { shadowRoot: { querySelector: (selector) => (selector === "[data-control=play_pause]" ? button : null) } };
   return { querySelector: (selector) => (selector === "lux-player" ? player : null) };
 }
@@ -154,6 +161,20 @@ test("clickCentre refuses a missing or empty element", async () => {
     delete globalThis.document;
   }
   assert.ok(!requests.some(({ path }) => path === "/session/abc/actions"));
+});
+
+test("pressEnter sends the WebDriver Enter key to a shadow element", async () => {
+  const { page } = await open();
+  globalThis.document = fakeDocument();
+  try {
+    await page.pressEnter(["lux-player", "[data-control=play_pause]"]);
+    await assert.rejects(page.pressEnter(["lux-player", "[data-control=missing]"]), /No element/);
+  } finally {
+    delete globalThis.document;
+  }
+  assert.deepEqual(requests.filter(({ path }) => path.endsWith("/value")), [{
+    method: "POST", path: "/session/abc/element/play%2Fbutton/value", body: { text: "\uE007" },
+  }]);
 });
 
 test("the error collector records script errors and unhandled rejections", async () => {
