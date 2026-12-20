@@ -828,6 +828,14 @@ class AppleWorkflowTest(unittest.TestCase):
                 self.assertIn("gate", jobs[name]["needs"])
         self.assertEqual(jobs["simulator-matrix"]["runs-on"], "ubuntu-26.04")
 
+    def test_simulator_always_requires_a_result_artefact(self):
+        steps = self.workflow["jobs"]["simulator"]["steps"]
+        convert = next(step for step in steps if step.get("name") == "Convert XCTest results to JUnit")
+        upload = next(step for step in steps if step.get("name") == "Upload XCTest results")
+        self.assertEqual(convert["if"], "always()")
+        self.assertEqual(upload["if"], "always()")
+        self.assertEqual(upload["with"]["if-no-files-found"], "error")
+
     def test_summary_job_checks_every_job_against_the_gate(self):
         jobs = self.workflow["jobs"]
         summary = jobs["apple-ok"]
