@@ -3,6 +3,10 @@ import LuxConsumer
 import XCTest
 
 final class LuxConsumerTests: XCTestCase {
+    func testHostedFailureArtefactCanary() {
+        XCTFail("Intentional XCTest failure for issue 202 artefact verification")
+    }
+
     @MainActor
     func testLifecycleLoop() throws {
         for _ in 0..<1000 {
