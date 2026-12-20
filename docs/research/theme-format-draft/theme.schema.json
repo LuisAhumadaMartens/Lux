@@ -1,0 +1,452 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://lux.cat/schemas/theme/1/theme.schema.json",
+  "title": "Lux theme manifest (draft)",
+  "description": "Draft of theme.json, the manifest at the root of a Lux theme folder. ADR-0069 and ADR-0070 define the format; this draft is not normative until the implementation issues land.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "id", "name", "version", "requires", "schemes", "tokens", "icons", "layouts", "settings"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "format": {
+      "description": "Major version of the theme format. A player rejects a format it does not know.",
+      "const": 1
+    },
+    "id": {
+      "description": "Reverse-DNS identifier, unique among the themes a player holds.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]*(\\.[a-z][a-z0-9_]*){2,7}$",
+      "maxLength": 128
+    },
+    "name": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "version": {
+      "description": "Semantic version of the theme itself.",
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"
+    },
+    "description": { "type": "string", "maxLength": 512 },
+    "authors": {
+      "type": "array",
+      "maxItems": 16,
+      "items": { "type": "string", "minLength": 1, "maxLength": 128 }
+    },
+    "licence": {
+      "description": "SPDX licence expression for the folder's contents.",
+      "type": "string",
+      "maxLength": 128
+    },
+    "requires": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["contract"],
+      "properties": {
+        "contract": {
+          "description": "Version of the theme contract (token names, icon names, control identifiers and themeable settings) the theme was written against.",
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "schemes": {
+      "description": "Colour schemes the theme provides. The first is its default.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 2,
+      "uniqueItems": true,
+      "items": { "enum": ["dark", "light"] }
+    },
+    "tokens": { "$ref": "#/$defs/tokenSources" },
+    "options": {
+      "description": "Options the theme reads. The app supplies values through ui.theme.options.",
+      "type": "object",
+      "maxProperties": 16,
+      "propertyNames": { "$ref": "#/$defs/name" },
+      "additionalProperties": { "$ref": "#/$defs/option" }
+    },
+    "icons": {
+      "description": "One SVG file for every icon name in the contract.",
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 256,
+      "propertyNames": { "$ref": "#/$defs/name" },
+      "additionalProperties": { "$ref": "#/$defs/svgPath" }
+    },
+    "decorations": {
+      "type": "object",
+      "maxProperties": 32,
+      "propertyNames": { "$ref": "#/$defs/name" },
+      "additionalProperties": { "$ref": "#/$defs/svgPath" }
+    },
+    "filters": {
+      "description": "Named filter stacks. Surfaces and the ambient fill refer to them by name.",
+      "type": "object",
+      "maxProperties": 16,
+      "propertyNames": { "$ref": "#/$defs/name" },
+      "additionalProperties": { "$ref": "#/$defs/filterStack" }
+    },
+    "surfaces": {
+      "type": "object",
+      "maxProperties": 16,
+      "propertyNames": { "$ref": "#/$defs/name" },
+      "additionalProperties": { "$ref": "#/$defs/surface" }
+    },
+    "layouts": {
+      "description": "Named layouts. The ui.layout.* settings choose one for each layout class.",
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 12,
+      "propertyNames": { "$ref": "#/$defs/name" },
+      "additionalProperties": { "$ref": "#/$defs/layout" }
+    },
+    "settings": {
+      "description": "Values for the theme layer of the settings registry. Only keys the schema marks themeable are accepted.",
+      "type": "object",
+      "maxProperties": 128,
+      "propertyNames": { "pattern": "^ui\\.[a-z0-9_]+(\\.[a-z0-9_]+)*$" },
+      "additionalProperties": { "$ref": "#/$defs/settingValue" }
+    },
+    "preview": { "$ref": "#/$defs/svgPath" }
+  },
+  "$defs": {
+    "name": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$" },
+    "relativePath": {
+      "description": "A path inside the theme folder: forward slashes, no empty, dot or dot-dot segments, no leading slash.",
+      "type": "string",
+      "pattern": "^[a-z0-9_-]+(/[a-z0-9_-]+)*\\.[a-z0-9.]+$",
+      "maxLength": 128
+    },
+    "svgPath": {
+      "allOf": [{ "$ref": "#/$defs/relativePath" }, { "pattern": "\\.svg$" }]
+    },
+    "tokenPath": {
+      "allOf": [{ "$ref": "#/$defs/relativePath" }, { "pattern": "\\.tokens\\.json$" }]
+    },
+    "tokenPathList": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 8,
+      "items": { "$ref": "#/$defs/tokenPath" }
+    },
+    "tokenSources": {
+      "description": "DTCG 2025.10 token files. Colours are authored in OKLCH unless a token names another colour space.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["base"],
+      "properties": {
+        "base": { "$ref": "#/$defs/tokenPathList" },
+        "contexts": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "scheme": { "$ref": "#/$defs/contextSources", "propertyNames": { "enum": ["dark", "light"] } },
+            "contrast": { "$ref": "#/$defs/contextSources", "propertyNames": { "enum": ["high"] } },
+            "density": { "$ref": "#/$defs/contextSources", "propertyNames": { "enum": ["phone", "tablet", "desktop", "tv"] } },
+            "motion": { "$ref": "#/$defs/contextSources", "propertyNames": { "enum": ["reduced"] } },
+            "dynamic-range": { "$ref": "#/$defs/contextSources", "propertyNames": { "enum": ["hdr"] } }
+          }
+        }
+      }
+    },
+    "contextSources": {
+      "type": "object",
+      "additionalProperties": { "$ref": "#/$defs/tokenPathList" }
+    },
+    "option": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["values", "default"],
+      "properties": {
+        "description": { "type": "string", "maxLength": 256 },
+        "values": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 16,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/name" }
+        },
+        "default": { "$ref": "#/$defs/name" },
+        "tokens": {
+          "description": "Token files applied over the base while the option has the given value.",
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/name" },
+          "additionalProperties": { "$ref": "#/$defs/tokenPathList" }
+        },
+        "settings": {
+          "description": "Theme-layer settings applied while the option has the given value.",
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/name" },
+          "additionalProperties": {
+            "type": "object",
+            "propertyNames": { "pattern": "^ui\\.[a-z0-9_]+(\\.[a-z0-9_]+)*$" },
+            "additionalProperties": { "$ref": "#/$defs/settingValue" }
+          }
+        }
+      }
+    },
+    "settingValue": {
+      "oneOf": [
+        { "type": "boolean" },
+        { "type": "number" },
+        { "type": "string", "maxLength": 256 },
+        { "type": "array", "maxItems": 64, "items": { "type": "string", "maxLength": 64 } }
+      ]
+    },
+    "tokenReference": {
+      "description": "A DTCG alias to a semantic or component token.",
+      "type": "string",
+      "pattern": "^\\{[a-z][a-z0-9_]*(\\.[a-z0-9_]+)+\\}$"
+    },
+    "colour": {
+      "oneOf": [
+        { "$ref": "#/$defs/tokenReference" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["colorSpace", "components"],
+          "properties": {
+            "colorSpace": { "enum": ["oklch", "srgb", "display-p3"] },
+            "components": {
+              "type": "array",
+              "minItems": 3,
+              "maxItems": 3,
+              "items": { "type": "number" }
+            },
+            "alpha": { "type": "number", "minimum": 0, "maximum": 1 }
+          }
+        }
+      ]
+    },
+    "filterStack": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 8,
+      "items": { "$ref": "#/$defs/filterOperation" }
+    },
+    "builtInOperationList": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 8,
+      "items": { "$ref": "#/$defs/builtInOperation" }
+    },
+    "filterOperation": {
+      "oneOf": [{ "$ref": "#/$defs/builtInOperation" }, { "$ref": "#/$defs/registeredEffect" }]
+    },
+    "builtInOperation": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["op", "radius_px"],
+          "properties": {
+            "op": { "const": "blur" },
+            "radius_px": { "type": "number", "minimum": 0, "maximum": 64 }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["op", "radius_percent"],
+          "properties": {
+            "op": { "const": "blur" },
+            "radius_percent": { "type": "number", "minimum": 0, "maximum": 25 }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["op", "amount"],
+          "properties": {
+            "op": { "enum": ["brightness", "contrast"] },
+            "amount": { "type": "number", "minimum": 0, "maximum": 2 }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["op", "amount"],
+          "properties": {
+            "op": { "const": "saturate" },
+            "amount": { "type": "number", "minimum": 0, "maximum": 3 }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["op", "color", "amount"],
+          "properties": {
+            "op": { "const": "tint" },
+            "color": { "$ref": "#/$defs/colour" },
+            "amount": { "type": "number", "minimum": 0, "maximum": 1 }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["op", "amount"],
+          "properties": {
+            "op": { "enum": ["vignette", "opacity"] },
+            "amount": { "type": "number", "minimum": 0, "maximum": 1 }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["op", "amount"],
+          "properties": {
+            "op": { "const": "noise" },
+            "amount": { "type": "number", "minimum": 0, "maximum": 0.2 }
+          }
+        }
+      ]
+    },
+    "registeredEffect": {
+      "description": "An effect the app registered with its renderer. The folder never carries shader code, so the fallback is what plays wherever the effect is not registered.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op", "name", "fallback"],
+      "properties": {
+        "op": { "const": "effect" },
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9]*(\\.[a-z][a-z0-9_]*){2,7}$",
+          "maxLength": 128
+        },
+        "parameters": {
+          "type": "object",
+          "maxProperties": 16,
+          "propertyNames": { "$ref": "#/$defs/name" },
+          "additionalProperties": { "type": "number" }
+        },
+        "fallback": { "$ref": "#/$defs/builtInOperationList" }
+      }
+    },
+    "surface": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": { "kind": { "const": "none" } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "color"],
+          "properties": {
+            "kind": { "enum": ["solid", "scrim"] },
+            "color": { "$ref": "#/$defs/colour" },
+            "decoration": { "$ref": "#/$defs/name" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "filter", "tint", "fallback"],
+          "properties": {
+            "kind": { "const": "glass" },
+            "filter": { "$ref": "#/$defs/name" },
+            "tint": { "$ref": "#/$defs/colour" },
+            "fallback": { "$ref": "#/$defs/colour" },
+            "decoration": { "$ref": "#/$defs/name" }
+          }
+        }
+      ]
+    },
+    "layout": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["classes", "slots", "rest", "regions"],
+      "properties": {
+        "description": { "type": "string", "maxLength": 256 },
+        "classes": {
+          "description": "Layout classes of ADR-0028 this layout may serve.",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "enum": ["desktop", "mobile", "tv"] }
+        },
+        "slots": {
+          "description": "Built-in controls in each slot, in order. ui.controls.order and ui.controls.hidden still apply.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "leading": { "$ref": "#/$defs/controlList" },
+            "centre": { "$ref": "#/$defs/controlList" },
+            "trailing": { "$ref": "#/$defs/controlList" },
+            "top_leading": { "$ref": "#/$defs/controlList" },
+            "top_trailing": { "$ref": "#/$defs/controlList" }
+          }
+        },
+        "rest": {
+          "description": "Slot that receives custom controls and built-in controls the layout does not list.",
+          "$ref": "#/$defs/slotName"
+        },
+        "regions": {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "properties": {
+            "top": { "$ref": "#/$defs/region" },
+            "centre": { "$ref": "#/$defs/region" },
+            "bottom": { "$ref": "#/$defs/region" },
+            "edge": { "$ref": "#/$defs/region" }
+          }
+        }
+      }
+    },
+    "slotName": { "enum": ["leading", "centre", "trailing", "top_leading", "top_trailing"] },
+    "controlList": {
+      "type": "array",
+      "maxItems": 32,
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/name" }
+    },
+    "region": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rows"],
+      "properties": {
+        "surface": { "$ref": "#/$defs/name" },
+        "rows": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 3,
+          "items": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 8,
+            "items": { "$ref": "#/$defs/item" }
+          }
+        }
+      }
+    },
+    "item": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["item"],
+          "properties": {
+            "item": { "enum": ["progress", "spacer"] },
+            "grow": { "type": "boolean" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["item"],
+          "properties": { "item": { "enum": ["time_primary", "time_secondary", "title"] } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["item", "slot"],
+          "properties": {
+            "item": { "const": "slot" },
+            "slot": { "$ref": "#/$defs/slotName" }
+          }
+        }
+      ]
+    }
+  }
+}
