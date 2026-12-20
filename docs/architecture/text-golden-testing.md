@@ -46,8 +46,12 @@ before the renderer draws it. The text fixtures are in
   positioning, inline colour and size changes, style reset, line breaks, and
   hard spaces. A two-line golden checks style-level underlining and inline
   overrides that turn underlining off and back on. A second placement golden
-  shows the viewer's text colour overriding the author's dialogue colours. An
-  SSA sidecar covers legacy alignment at three points in a fade. A fallback
+  shows the viewer's text colour overriding the author's dialogue colours. A
+  mixed-direction golden checks the visual order of Latin text and two
+  differently coloured Arabic glyphs in left-to-right and right-to-left
+  dialogue. It uses the existing synthetic attachment font for the Arabic
+  glyphs and bundled Inter for the Latin text. An SSA sidecar covers legacy
+  alignment at three points in a fade. A fallback
   case checks that unsupported drawings, karaoke, and transforms produce a
   parser warning and leave only the caption text visible in its original style.
   The Matroska ASS golden captures two overlapping dialogues styled by the codec
@@ -156,7 +160,7 @@ The following cases remain outside the golden corpus.
 - CJK and vertical text: only Inter Regular is bundled, so a CJK image would show
   missing-glyph boxes, and the renderer lays out horizontally. Unit tests cover
   the wrapping of CJK text at character boundaries.
-- Right-to-left text in a multi-run cue: words reorder within one run only.
+- Right-to-left glyph coverage beyond the synthetic Arabic test font.
 - Animated ASS karaoke and transforms.
 
 ## Stability

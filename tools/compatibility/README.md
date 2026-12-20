@@ -38,7 +38,9 @@ report for that browser when reviewing a newer result, including when playback h
 
 Run `python3 tools/compatibility/generate.py` and include the generated matrix in the same pull request. The Web
 column under **Sources and protocols** links each passing H.264/AAC MSE fixture to the exact workflow attempt.
-Failed and unrun fixtures supply no evidence. Each link names the browser, its version, and the test platform. The Safari report (`safari.json`) is the one produced through `safaridriver`; Playwright's WebKit build keeps its own file.
+Only passing fixtures supply evidence. Each link names the browser, its version, and the test platform. The macOS
+job's `mse-desktop-results` artefact includes one `safaridriver` report each for desktop Safari and the iPhone and
+iPad simulators. Playwright's WebKit build keeps its own file.
 Support floors and release-test candidates come from `matrix.json`.
 
 ## Conformance results

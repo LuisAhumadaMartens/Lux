@@ -138,8 +138,9 @@ Run
 
 The Web MSE conformance workflow ([`web-conformance.yml`](../.github/workflows/web-conformance.yml)) builds the
 WebAssembly engine on macOS and plays the [MSE conformance streams](architecture/web-port.md#tests) in Chromium,
-Google Chrome, Microsoft Edge, Firefox, and WebKit. The desktop job logs the browser versions and uploads
-Playwright traces with screenshots and DOM snapshots when a stream fails. The desktop job runs on
+Google Chrome, Microsoft Edge, Firefox, WebKit, and Safari. The macOS job also runs Safari on iPhone and iPad
+simulators, except when only the threaded parity failure drill is selected. The job logs browser versions and uploads
+Playwright traces or Safari WebDriver screenshots and player state when a stream fails. It runs on
 pull requests and pushes to `main` that match the workflow's path filters, nightly at 03:41 UTC, and
 on manual dispatch. A Linux job downloads the engine and plays the same streams in Chrome on an
 Android emulator. On pull requests, the Android job also requires the `full-ci` label.

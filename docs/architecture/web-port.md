@@ -189,7 +189,7 @@ posts.
   server's loopback port through ADB and uses a trusted tap on Play.
   Real Safari runs the same cases through `tools/site/scripts/mse-playback.safari.test.mjs`, which speaks
   the W3C WebDriver protocol to `safaridriver` (`tools/site/scripts/webdriver.mjs`) and shares the fixtures and
-  assertions in `mse-conformance.mjs` with the Playwright test. Enable automation once with
+  assertions in `mse-conformance.mjs` with the Playwright test. For desktop Safari, enable automation once with
   `sudo safaridriver --enable`, then run
   `LUX_TEST_WASM_BINDINGS=1 LUX_TEST_SAFARI=1 node --test scripts/mse-playback.safari.test.mjs` in `tools/site`.
   Safari has no Playwright trace, so a failing case writes a screenshot to
@@ -202,8 +202,15 @@ posts.
   text from the page. Set `LUX_SAFARIDRIVER_URL` to use a driver
   that is already running. The pointer click comes from a WebDriver action, so the browser reports it as trusted.
   The WebDriver client has its own test against a fake driver (`node --test scripts/webdriver.test.mjs`). The
-  macOS runner installed on GitHub carries the Safari it ships with, and the report names that version. Safari on
-  iPhone and iPad needs a device or simulator run recorded under D-22.
+  macOS runner installed on GitHub carries the Safari it ships with, and the report names that version.
+  To run the suite on mobile Safari, boot an iPhone or iPad simulator in Xcode and add
+  `LUX_SAFARI_SIMULATOR=iPhone` or `LUX_SAFARI_SIMULATOR=iPad` to the Safari command. Keep one simulator
+  of the selected type booted, or set `LUX_SAFARI_SIMULATOR_UDID` to select a specific simulator.
+  On the simulator, WebDriver sends Enter to the Play button in the shadow root.
+  The suite still requires a trusted click and verifies the same playback events. Set `LUX_MSE_RESULT_DIR` to
+  save the fixture results. Simulator reports and failure artefacts use the `safari-iphone-simulator` or
+  `safari-ipad-simulator` prefix. The hosted macOS job boots a fresh simulator of each type, in sequence,
+  and includes both reports in its browser results artefact.
   Two more Chromium cases use an HLS stream with twelve one-second segments, two renditions, and two audio languages
   (`test/fixtures/web/hls_switch`, regenerated with its `generate.sh`) with adaptation off. A quality chosen in the
   `<lux-player>` menu while playing reaches the picture within three seconds of media time (the one-second guard, the

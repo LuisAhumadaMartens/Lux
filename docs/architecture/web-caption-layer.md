@@ -89,7 +89,9 @@ and is released with the player.
 
 ## Picture-in-picture mirror
 
-A browser's picture-in-picture window shows only the video's own text tracks, so the overlay cannot appear there.
+The inline overlay stays on the page. Browsers that support captions in the
+[native picture-in-picture window](web-player-element.md#fullscreen-and-picture-in-picture) draw them from the
+video's own text tracks.
 `web/caption_mirror.mjs` (`CaptionMirror`) copies the showing cues into one native `captions` track on the `<video>`
 while the picture-in-picture state machine asks for it (the `SET_CAPTION_MIRRORING` effect, honouring
 `ui.pip.mirror_captions`). It takes the same source as the layer and is in the package's public exports.
@@ -110,4 +112,3 @@ while the picture-in-picture state machine asks for it (the `SET_CAPTION_MIRRORI
 
 - Bitmap cues appear in the document with their geometry only. Pixels do not cross the ABI.
 - Region scroll state has no source in the cue model, so the document carries none.
-- A picture-in-picture window shows the browser's own styling of the mirrored cues only.

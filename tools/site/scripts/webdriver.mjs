@@ -167,6 +167,21 @@ export class WebDriverPage {
     await this.#session.click(rect.x, rect.y);
   }
 
+  async pressEnter(selector) {
+    const find = (path) => path.reduce(
+      (root, part) => (root?.shadowRoot ?? root)?.querySelector(part), document,
+    );
+    const element = await this.#session.command("POST", "/execute/sync", {
+      script: `return (${find})(arguments[0]);`,
+      args: [selector],
+    });
+    const id = element?.["element-6066-11e4-a52e-4f735466cecf"];
+    if (typeof id !== "string" || id.length === 0) {
+      throw new Error(`No element for ${selector.join(" >> ")}`);
+    }
+    await this.#session.command("POST", `/element/${encodeURIComponent(id)}/value`, { text: "\uE007" });
+  }
+
   async pageErrors() {
     return this.evaluate(() => globalThis.luxPageErrors ?? []);
   }
