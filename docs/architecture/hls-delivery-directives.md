@@ -23,8 +23,9 @@ delivered.
 
 ## Request rules
 
-`NextRequest` returns the URI for the next reload. The first request, and any
-request after a resync, has no directives.
+`NextRequest` returns the URI for the next reload. A first request can carry
+directives from a rendition report. A request after a resync uses the plain
+playlist URI.
 
 | Condition | Directive |
 | --- | --- |
@@ -101,13 +102,15 @@ tags, each with the playlist `URI` and the `LAST-MSN` and `LAST-PART` of that
 rendition. The refresher uses them when the player switches rendition, so the
 new playlist starts at the live edge without a tune-in request.
 
-- After every reply the refresher remembers the reports of that playlist, but
-  only when the playlist advertised `CAN-BLOCK-RELOAD`. Video, alternate audio
-  and subtitle playlists all carry reports, and all of them are remembered. A
-  report that names a playlist already remembered replaces the older one.
-- When a selection change adds a playlist the refresher has not polled, and a
-  report for exactly that URI is no older than 10 seconds, the first request
-  of the new playlist carries `_HLS_msn=LAST-MSN` and, when the report has it,
+- After a video or alternate audio playlist reply, the refresher remembers its
+  reports when the playlist advertised `CAN-BLOCK-RELOAD`. A report that
+  names a playlist already remembered replaces the older one. The separate
+  subtitle loader fetches each playlist once, so subtitle selection does not
+  use rendition reports.
+- When a selection change adds a playlist the refresher has not polled, it
+  looks for a report no older than 10 seconds with the same URI after
+  dot-segment normalisation. The first request for the new playlist then
+  carries `_HLS_msn=LAST-MSN` and, when the report has it,
   `_HLS_part=LAST-PART`. The part is a part that already exists, so the server
   answers at once. The request is a normal blocking reload, so the timeout and
   failure rules in the previous sections apply, and a 400 reply falls back to a plain reload.
