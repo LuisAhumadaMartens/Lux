@@ -99,21 +99,23 @@ directive problem.
 
 A low-latency server lists its other renditions in `EXT-X-RENDITION-REPORT`
 tags, each with the playlist `URI` and the `LAST-MSN` and `LAST-PART` of that
-rendition. The refresher uses them when the player switches rendition, so the
-new playlist starts at the live edge without a tune-in request.
+rendition. The refresher can use them when the player switches rendition to
+start the new playlist at the live edge without a tune-in request.
 
-- After a video or alternate audio playlist reply, the refresher remembers its
-  reports when the playlist advertised `CAN-BLOCK-RELOAD`. A report that
-  names a playlist already remembered replaces the older one. The separate
-  subtitle loader fetches each playlist once, so subtitle selection does not
-  use rendition reports.
+- When rendition reports are enabled, the refresher remembers reports with a
+  `LAST-MSN` from video or alternate audio playlists that advertised
+  `CAN-BLOCK-RELOAD`. A new report for the same playlist replaces the older
+  one. The separate subtitle loader fetches each playlist once, so subtitle
+  selection does not use rendition reports.
 - When a selection change adds a playlist the refresher has not polled, it
   looks for a report no older than 10 seconds with the same URI after
-  dot-segment normalisation. The first request for the new playlist then
-  carries `_HLS_msn=LAST-MSN` and, when the report has it,
-  `_HLS_part=LAST-PART`. The part is a part that already exists, so the server
-  answers at once. The request is a normal blocking reload, so the timeout and
-  failure rules in the previous sections apply, and a 400 reply falls back to a plain reload.
+  dot-segment normalisation. If blocking reloads are enabled and no other
+  playlist is due, the first request carries `_HLS_msn=LAST-MSN` and, when the
+  report has it, `_HLS_part=LAST-PART`. The part already exists, so the server
+  can answer at once. This request has no playlist-derived timeout because
+  the refresher has yet to receive the new playlist's target duration. The
+  refresher can yield when another playlist becomes due, and an HTTP 400 reply
+  falls back to a plain reload.
 - Every later request of that playlist follows the ordinary rules, driven by
   the playlist that came back.
 - A report is used once. Reports older than 10 seconds are discarded, and a
