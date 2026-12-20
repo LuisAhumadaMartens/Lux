@@ -187,8 +187,20 @@ catalogue/SDK/reference drift from escaping the C++ path filter.
 
 **Required check.** `ci-ok` runs even when a dependency fails or is skipped. It requires each selected
 job to succeed and each unselected job to report a skip. A failure, cancellation or missing classifier
-decision fails the check. The coordinator merge gate must require it. Maintainers can also add it to the
-`main` ruleset.
+decision fails the check.
+
+### Protection for `main`
+
+The **Protect main** repository ruleset requires a pull request and a passing `ci-ok` check from GitHub
+Actions. It blocks direct pushes, force pushes and deletion of `main`. The ruleset requires zero approvals
+and has an empty bypass list.
+
+For a deliberate history rewrite, the repository administrator adds the **Repository admin** role to the
+ruleset bypass list with **Always allow** for the duration of the operation. Remove that entry immediately
+afterwards and verify that the ruleset is active and its bypass list is empty.
+
+Use GitHub's **Report a vulnerability** option for private reports. See the
+[security policy](../SECURITY.md#reporting-a-vulnerability) for what to include.
 
 Linux ASan enables leak detection. Apple's ASan runtime reports that
 `detect_leaks` is unsupported, so that option is omitted on macOS.
