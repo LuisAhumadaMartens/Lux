@@ -2642,7 +2642,7 @@ test("a flash and beep clip on the WebCodecs path passes the A/V sync analyser w
     const onsets = (values, bright) => values.filter((value, index) => bright(value) && (index === 0 || !bright(values[index - 1])));
     const windows = [];
     for (const window of run.windows) {
-      if (windows.length === 0 || window.sample_position > windows.at(-1).sample_position) {
+      if (windows.length === 0 || window.sample_position !== windows.at(-1).sample_position) {
         windows.push(window);
       }
     }

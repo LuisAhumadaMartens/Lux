@@ -100,6 +100,7 @@ struct MediaClock::State {
   [[nodiscard]] int64_t PositionAt(int64_t monotonic_us) const;
   void Observe(int64_t media_us, int64_t observed_us, double rate);
   [[nodiscard]] double LatestRate() const;
+  [[nodiscard]] bool UsesQueuedRateAt(absl::int128 read_us) const;
   [[nodiscard]] int64_t AudiblePosition(absl::int128 read_us) const;
   [[nodiscard]] bool OutsideResyncBounds(int64_t current, int64_t audible,
                                          absl::int128 heard_at) const;
@@ -152,8 +153,12 @@ double MediaClock::State::LatestRate() const {
   return audio_rate > 0.0 ? audio_rate : playback_rate * resample_ratio;
 }
 
+bool MediaClock::State::UsesQueuedRateAt(absl::int128 read_us) const {
+  return prior_rate > 0.0 && read_us < boundary_us;
+}
+
 int64_t MediaClock::State::AudiblePosition(absl::int128 read_us) const {
-  if (prior_rate > 0.0 && read_us < boundary_us) {
+  if (UsesQueuedRateAt(read_us)) {
     return Advance(prior_media_us, read_us - prior_observed_us, prior_rate);
   }
   return Advance(audio_media_us, read_us - audio_observed_us, LatestRate());
@@ -179,16 +184,17 @@ std::optional<absl::int128> MediaClock::State::CompensationPredicting(
   next.Observe(
       update.media_time.InMicroseconds(), update.observed_at_us,
       std::isfinite(media_rate) && media_rate > 0.0 ? media_rate : 0.0);
-  const double rate = next.LatestRate();
-  if (!std::isfinite(rate) || rate <= 0.0) {
-    return std::nullopt;
-  }
   const int64_t reference_us = std::max(monotonic_us, update.observed_at_us);
   const absl::int128 target =
       absl::int128{update.output_latency.InMicroseconds()} +
       update.audio_offset.InMicroseconds();
-  const int64_t updated =
-      next.AudiblePosition(absl::int128{reference_us} - target);
+  const absl::int128 heard_at = absl::int128{reference_us} - target;
+  const bool queued = next.UsesQueuedRateAt(heard_at);
+  const double rate = queued ? next.prior_rate : next.LatestRate();
+  if (!std::isfinite(rate) || rate <= 0.0) {
+    return std::nullopt;
+  }
+  const int64_t updated = next.AudiblePosition(heard_at);
   const int64_t earlier = AudiblePosition(absl::int128{reference_us} -
                                           WallCompensationAt(monotonic_us));
   const long double moved =
@@ -196,7 +202,11 @@ std::optional<absl::int128> MediaClock::State::CompensationPredicting(
   if (moved <= -0x1p63L || moved >= 0x1p63L) {
     return std::nullopt;
   }
-  return target + absl::int128{static_cast<int64_t>(moved)};
+  const auto start = target + absl::int128{static_cast<int64_t>(moved)};
+  if (next.UsesQueuedRateAt(absl::int128{reference_us} - start) != queued) {
+    return std::nullopt;
+  }
+  return start;
 }
 
 int64_t MediaClock::State::AdvanceAnchor(absl::int128 wall_elapsed_us,

@@ -855,7 +855,10 @@ TEST(MediaClockTest, ALatencyThatGrowsWithTheSinkQueueSlewsOnlyByWhatMoved) {
   EXPECT_NEAR(clock.Now(600'000).InMicroseconds(), 550'000, 100);
 }
 
-TEST(MediaClockTest, AReadSlewMatchesALatencySlewWhenTheReadsAreContinuous) {
+class AudioReadSlewTest : public testing::TestWithParam<double> {};
+
+TEST_P(AudioReadSlewTest, MatchesALatencySlewWhenTheReadsAreContinuous) {
+  const double new_rate = GetParam();
   for (const int64_t target_latency : {100'000, 300'000}) {
     SCOPED_TRACE(target_latency);
     MediaClock by_latency;
@@ -877,15 +880,18 @@ TEST(MediaClockTest, AReadSlewMatchesALatencySlewWhenTheReadsAreContinuous) {
         .observed_at_us = 100'000};
     by_latency.SlewAudioLatency(read.output_latency, TimeDelta::Zero(), 100'000,
                                 TimeDelta::FromMilliseconds(200));
-    by_read.SlewAudioLatency(read, 100'000, 1.0,
+    by_read.SlewAudioLatency(read, 100'000, new_rate,
                              TimeDelta::FromMilliseconds(200));
-    by_latency.UpdateAudio(read, 100'000, 1.0);
-    by_read.UpdateAudio(read, 100'000, 1.0);
+    by_latency.UpdateAudio(read, 100'000, new_rate);
+    by_read.UpdateAudio(read, 100'000, new_rate);
     for (int64_t now = 100'000; now <= 400'000; now += 10'000) {
       EXPECT_EQ(by_read.Now(now), by_latency.Now(now)) << now;
     }
   }
 }
+
+INSTANTIATE_TEST_SUITE_P(DeviceRouteAndQueuedRate, AudioReadSlewTest,
+                         testing::Values(1.0, 2.0));
 
 TEST(MediaClockTest, AReadSlewRetargetsFromTheCompensationInForce) {
   MediaClock clock;
