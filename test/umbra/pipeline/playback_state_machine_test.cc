@@ -5995,6 +5995,71 @@ TEST_F(LiveCatchUpTest, TheEdgeEstimateGrowsBetweenPublishedSteps) {
   EXPECT_TRUE(Fake()->Seeks().empty());
 }
 
+class LiveCatchUpConvergenceTest : public LiveCatchUpTest,
+                                   public testing::WithParamInterface<int64_t> {
+};
+
+TEST_P(LiveCatchUpConvergenceTest, ConvergesWhileTheLiveWindowMoves) {
+  constexpr int64_t kSegmentMs = 2000;
+  constexpr int64_t kTickMs = 250;
+  constexpr int64_t kRunMs = 180000;
+  constexpr int64_t kStableMs = 10000;
+  constexpr int64_t kInitialEdgeSeconds = 20;
+  constexpr int64_t kInitialEdgeMs = kInitialEdgeSeconds * 1000;
+  constexpr int64_t kTargetMs = 6000;
+  constexpr int64_t kToleranceMs = 100;
+  std::optional<int64_t> latency_ms;
+  config_.on_metric = [&latency_ms](const observability::MetricsEvent& event) {
+    if (const auto* sample =
+            std::get_if<observability::LiveLatencySample>(&event)) {
+      latency_ms = sample->latency_ms;
+    }
+  };
+  const int64_t start_ms = GetParam();
+  ToLivePlayingAt(start_ms);
+  const auto samples_per_segment =
+      static_cast<size_t>(kSegmentMs / source_->sample_ms);
+  Feed(1, samples_per_segment + (samples_per_segment / 2));
+  auto playhead_ms = static_cast<double>(start_ms);
+  const auto advance_tick = [&] {
+    playhead_ms += kTickMs * PortRate();
+    SetMediaTime(std::llround(playhead_ms));
+    env_.FastForwardBy(absl::Milliseconds(kTickMs));
+  };
+  advance_tick();
+  if (start_ms < kInitialEdgeMs - kTargetMs) {
+    ASSERT_GT(PortRate(), 1.0);
+  } else {
+    ASSERT_LT(PortRate(), 1.0);
+  }
+
+  for (int64_t elapsed_ms = kTickMs; elapsed_ms < kRunMs;
+       elapsed_ms += kTickMs) {
+    SCOPED_TRACE(elapsed_ms);
+    if (elapsed_ms % kSegmentMs == 0) {
+      const int64_t start_s = elapsed_ms / 1000;
+      PublishLive(Window(start_s, start_s + kInitialEdgeSeconds));
+      Feed(1, samples_per_segment);
+    }
+    latency_ms.reset();
+    advance_tick();
+    EXPECT_GE(PortRate(), 0.97);
+    EXPECT_LE(PortRate(), 1.03);
+    EXPECT_EQ(Count(Pull(), "waiting"), 0U);
+    if (elapsed_ms >= kRunMs - kStableMs) {
+      ASSERT_TRUE(latency_ms.has_value());
+      EXPECT_NEAR(static_cast<double>(*latency_ms), kTargetMs, kToleranceMs);
+      EXPECT_EQ(PortRate(), 1.0);
+    }
+  }
+  EXPECT_TRUE(Fake()->Seeks().empty());
+  const auto final_edge_ms = static_cast<double>(kInitialEdgeMs + kRunMs);
+  EXPECT_NEAR(final_edge_ms - playhead_ms, kTargetMs, kToleranceMs);
+}
+
+INSTANTIATE_TEST_SUITE_P(StartsOffTarget, LiveCatchUpConvergenceTest,
+                         testing::Values(12000, 16000));
+
 TEST_F(LiveCatchUpTest, AMachineWithoutAClockNeverChangesTheRate) {
   config_.clock = nullptr;
   ToLivePlayingAt(10000);
