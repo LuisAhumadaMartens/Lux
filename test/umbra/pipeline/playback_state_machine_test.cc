@@ -5997,6 +5997,8 @@ TEST_F(LiveCatchUpTest, TheEdgeEstimateGrowsBetweenPublishedSteps) {
 
 class LiveCatchUpConvergenceTest : public LiveCatchUpTest,
                                    public testing::WithParamInterface<int64_t> {
+ protected:
+  std::optional<int64_t> latency_ms_;
 };
 
 TEST_P(LiveCatchUpConvergenceTest, ConvergesWhileTheLiveWindowMoves) {
@@ -6008,11 +6010,10 @@ TEST_P(LiveCatchUpConvergenceTest, ConvergesWhileTheLiveWindowMoves) {
   constexpr int64_t kInitialEdgeMs = kInitialEdgeSeconds * 1000;
   constexpr int64_t kTargetMs = 6000;
   constexpr int64_t kToleranceMs = 100;
-  std::optional<int64_t> latency_ms;
-  config_.on_metric = [&latency_ms](const observability::MetricsEvent& event) {
+  config_.on_metric = [this](const observability::MetricsEvent& event) {
     if (const auto* sample =
             std::get_if<observability::LiveLatencySample>(&event)) {
-      latency_ms = sample->latency_ms;
+      latency_ms_ = sample->latency_ms;
     }
   };
   const int64_t start_ms = GetParam();
@@ -6026,29 +6027,28 @@ TEST_P(LiveCatchUpConvergenceTest, ConvergesWhileTheLiveWindowMoves) {
     SetMediaTime(std::llround(playhead_ms));
     env_.FastForwardBy(absl::Milliseconds(kTickMs));
   };
-  advance_tick();
-  if (start_ms < kInitialEdgeMs - kTargetMs) {
-    ASSERT_GT(PortRate(), 1.0);
-  } else {
-    ASSERT_LT(PortRate(), 1.0);
-  }
-
-  for (int64_t elapsed_ms = kTickMs; elapsed_ms < kRunMs;
-       elapsed_ms += kTickMs) {
+  for (int64_t elapsed_ms = 0; elapsed_ms < kRunMs; elapsed_ms += kTickMs) {
     SCOPED_TRACE(elapsed_ms);
-    if (elapsed_ms % kSegmentMs == 0) {
+    if (elapsed_ms > 0 && elapsed_ms % kSegmentMs == 0) {
       const int64_t start_s = elapsed_ms / 1000;
       PublishLive(Window(start_s, start_s + kInitialEdgeSeconds));
       Feed(1, samples_per_segment);
     }
-    latency_ms.reset();
+    latency_ms_.reset();
     advance_tick();
+    if (elapsed_ms == 0) {
+      if (start_ms < kInitialEdgeMs - kTargetMs) {
+        ASSERT_GT(PortRate(), 1.0);
+      } else {
+        ASSERT_LT(PortRate(), 1.0);
+      }
+    }
     EXPECT_GE(PortRate(), 0.97);
     EXPECT_LE(PortRate(), 1.03);
     EXPECT_EQ(Count(Pull(), "waiting"), 0U);
     if (elapsed_ms >= kRunMs - kStableMs) {
-      ASSERT_TRUE(latency_ms.has_value());
-      EXPECT_NEAR(static_cast<double>(*latency_ms), kTargetMs, kToleranceMs);
+      ASSERT_TRUE(latency_ms_.has_value());
+      EXPECT_NEAR(static_cast<double>(*latency_ms_), kTargetMs, kToleranceMs);
       EXPECT_EQ(PortRate(), 1.0);
     }
   }
