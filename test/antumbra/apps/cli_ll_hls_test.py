@@ -133,8 +133,9 @@ def check_recovery_playback(origin, evidence, failed, recovered):
     if playing is None or ended is None:
         return ["missing playing or ended event in recovery evidence"]
     problems = []
-    if not playing <= failed.replied_at_ns <= recovered.replied_at_ns < ended:
-        problems.append("the fault and recovery replies did not occur during playback")
+    if not (playing <= failed.replied_at_ns <= recovered.received_at_ns
+            <= recovered.replied_at_ns < ended):
+        problems.append("the reload did not start after the fault reply and finish during playback")
     if not any(request.status == 200
                and recovered.replied_at_ns <= request.received_at_ns
                <= request.replied_at_ns < ended
