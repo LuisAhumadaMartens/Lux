@@ -136,9 +136,10 @@ def check_recovery_playback(origin, evidence, failed, recovered):
     if not playing <= failed.replied_at_ns <= recovered.replied_at_ns < ended:
         problems.append("the fault and recovery replies did not occur during playback")
     if not any(request.status == 200
-               and recovered.replied_at_ns <= request.replied_at_ns < ended
+               and recovered.replied_at_ns <= request.received_at_ns
+               <= request.replied_at_ns < ended
                for _, request in part_requests(origin)):
-        problems.append("no partial segment was delivered after playlist recovery")
+        problems.append("no partial segment was requested and delivered after playlist recovery")
     if not any(record["kind"] == "video_presented"
                and recovered.replied_at_ns <= record["t"] < ended
                for record in evidence):
@@ -185,8 +186,10 @@ def check_unavailable(origin, evidence):
     retry_delay = (after.received_at_ns - before.replied_at_ns) / 1e9
     if retry_delay < BACKOFF_FLOOR_SECONDS:
         problems.append(f"retry came {retry_delay:.3f} s after the 503 reply")
-    if (after.query.get("_HLS_msn"), after.query.get("_HLS_part")) != (
-            before.query.get("_HLS_msn"), before.query.get("_HLS_part")):
+    keys = ("_HLS_msn", "_HLS_part")
+    requested_part = tuple(before.query.get(key) for key in keys)
+    retried_part = tuple(after.query.get(key) for key in keys)
+    if None in requested_part or requested_part != retried_part:
         problems.append("the retry did not ask for the same part")
     return problems
 

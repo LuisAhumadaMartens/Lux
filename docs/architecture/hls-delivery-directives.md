@@ -208,11 +208,11 @@ CTest names are `lux_cli_ll_hls_<scenario>`:
 | `no-preload-hints` | With `hls.ll.preload_hints` off, parts are still fetched but none is requested while it is only hinted. |
 
 Every scenario must end with exit status zero. The first five play at regular latency and must fetch each live
-segment exactly once. The part-delivery scenarios require the player to fetch a segment whole only if it hasn't
-already fetched its parts. The final segment can be fetched whole again when `EXT-X-ENDLIST` arrives
+segment exactly once. The `parts`, `failing-hints` and `no-preload-hints` scenarios require the player to fetch a
+segment whole only if it hasn't already fetched its parts. The final segment can be fetched whole again when `EXT-X-ENDLIST` arrives
 ([ADR-0062](../adr/0062-deliver-ll-hls-parts-as-chunks-of-their-parent-segment.md)). The recovery tests require the
 fault and successful reload to occur between `playing` and `ended`, with no `waiting` event in that interval.
-After the reload, the player must fetch another part and present another video frame. The tests in
+After the reload, the player must request and receive another part and present another video frame. The tests in
 `tools/conformance/test_ll_hls_origin.py` cover the origin itself.
 
 ## Not yet covered
