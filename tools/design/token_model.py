@@ -3,7 +3,7 @@ import itertools
 import pathlib
 
 import check_tokens as source
-from color_gamut import narrowest_gamut, resolve
+from color_gamut import resolve, web_color
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 CSS_PATH = "antumbra/generated/design-tokens.css"
@@ -378,22 +378,11 @@ def authored_colors(kind, value):
     return None
 
 
-def css_color(authored, fallback, display):
+def css_color(authored, display):
     alpha = "" if authored["alpha"] == 1 else f" / {percent_text(authored['alpha'])}"
-    space, components = authored["colorSpace"], authored["components"]
-    position = None if display is None else list(DISPLAYS).index(display)
-    syntax = None
-    if space == "oklch" and position is not None:
-        fit = narrowest_gamut(space, components)
-        if display == "rec2020" or (fit is not None and position >= list(DISPLAYS).index(fit)):
-            syntax = "oklch"
-        elif display == "display-p3":
-            syntax, components = "display-p3", fallback["components"]
-    elif space in DISPLAYS and space != "srgb" and position is not None \
-            and position >= list(DISPLAYS).index(space):
-        syntax = space
-    if syntax is None:
-        parts = " ".join(percent_text(part) for part in fallback["srgb"])
+    syntax, components = web_color(authored["colorSpace"], tuple(authored["components"]), display)
+    if syntax == "srgb":
+        parts = " ".join(percent_text(part) for part in components)
         return f"rgb({parts}{alpha})", None
     if syntax == "oklch":
         return oklch_text(components, alpha), syntax
@@ -411,7 +400,7 @@ class CssWriter:
     def color(self, raw, display, syntaxes):
         if source.alias(raw):
             return self.reference(raw)
-        text, syntax = css_color(authored_colors("color", raw), canonical("color", raw), display)
+        text, syntax = css_color(authored_colors("color", raw), display)
         if syntax is not None:
             syntaxes.add(syntax)
         return text

@@ -1,5 +1,6 @@
 import argparse
 import copy
+import functools
 import itertools
 import json
 import math
@@ -9,10 +10,13 @@ import sys
 
 from color_gamut import (
     COLOR_SPACES,
-    gamut_map,
+    MAX_OKLCH_CHROMA,
+    RGB_SPACES,
+    resolve,
     srgb_decode,
     srgb_fallback,
     to_xyz,
+    web_color,
     xyz_to_rgb,
 )
 
@@ -44,7 +48,13 @@ FILE_TIERS = {
     "semantic.tokens.json": "semantic",
     "components.tokens.json": "component",
 }
-COLOR_FORMS = ("srgb", "display-p3", "authored")
+CSS_SYNTAX = ("oklch", "display-p3", "rec2020")
+WEB_FORMS = [
+    (display, frozenset(supported))
+    for level, display in enumerate(RGB_SPACES)
+    for count in range(level + 2)
+    for supported in itertools.combinations(CSS_SYNTAX[:level + 1], count)
+]
 BUTTON_ENABLED_STATES = ("$root", "hover", "focus", "pressed")
 BUTTON_STATES = BUTTON_ENABLED_STATES + ("disabled",)
 
@@ -93,20 +103,21 @@ def validate_value(token_type, value, where):
                 f"{where}: authored colors must be three-component OKLCH, sRGB, Display P3 or "
                 "Rec. 2020")
         if any(
-            not isinstance(part, (int, float)) or isinstance(part, bool) or not math.isfinite(part)
+            not isinstance(part, (int, float)) or isinstance(part, bool) or (isinstance(part, float) and not math.isfinite(part))
             for part in components
         ):
             fail(f"{where}: color components must be finite numbers")
         if space == "oklch":
-            if not 0 <= components[0] <= 1 or components[1] < 0 or not 0 <= components[2] < 360:
+            if not (0 <= components[0] <= 1 and 0 <= components[1] <= MAX_OKLCH_CHROMA
+                    and 0 <= components[2] < 360):
                 fail(
                     f"{where}: OKLCH components must be a lightness from 0 through 1, a chroma of "
-                    "0 or more and a hue from 0 up to 360")
+                    f"0 through {MAX_OKLCH_CHROMA} and a hue from 0 up to 360")
         elif any(not 0 <= part <= 1 for part in components):
             fail(f"{where}: color components must be finite numbers from 0 through 1")
         alpha = value.get("alpha", 1)
         if not isinstance(alpha, (int, float)) or isinstance(alpha, bool) \
-                or not math.isfinite(alpha) or not 0 <= alpha <= 1:
+                or not 0 <= alpha <= 1:
             fail(f"{where}: color alpha must be from 0 through 1")
         if "hex" in value and (
             not isinstance(value["hex"], str)
@@ -389,25 +400,38 @@ def luminance(color):
     return sum(weight * channel for weight, channel in zip((0.2126, 0.7152, 0.0722), channels))
 
 
-def displayed(color, form):
-    space, components = color.get("colorSpace", "srgb"), color["components"]
-    xyz = None
-    if space != "srgb" and form != "srgb":
-        if form == "authored" or space == "display-p3":
-            xyz = to_xyz(space, components)
-        elif space == "oklch":
-            xyz = to_xyz("display-p3", gamut_map(to_xyz(space, components), "display-p3"))
-    return {
-        "colorSpace": "srgb",
-        "components": list(
-            srgb_fallback(space, components) if xyz is None else xyz_to_rgb(xyz)),
-        "alpha": color.get("alpha", 1),
-    }
+@functools.lru_cache(maxsize=8192)
+def displayed_channels(space, components, form):
+    if form == "srgb" or (space == "oklch" and components[0] in (0, 1)):
+        return srgb_fallback(space, components)
+    if form in ("native-p3", "native-rec2020"):
+        space, components, fallback = resolve(space, components)
+        if form == "native-p3" and space == "rec2020":
+            return fallback
+    elif form != "authored":
+        display, supported = form
+        for level in reversed(RGB_SPACES[:RGB_SPACES.index(display) + 1]):
+            syntax, values = web_color(space, components, level)
+            if syntax == "srgb" or syntax in supported:
+                space, components = syntax, values
+                break
+        else:
+            return srgb_fallback(space, components)
+    if space == "srgb":
+        return components
+    return xyz_to_rgb(to_xyz(space, components))
 
 
 def form_contrast(foreground, background, backdrop, form):
-    foreground, background = displayed(foreground, form), displayed(background, form)
-    backdrop = None if backdrop is None else displayed(backdrop, form)
+    def displayed(color):
+        return {
+            "components": displayed_channels(
+                color.get("colorSpace", "srgb"), tuple(color["components"]), form),
+            "alpha": color.get("alpha", 1),
+        }
+
+    foreground, background = displayed(foreground), displayed(background)
+    backdrop = None if backdrop is None else displayed(backdrop)
     if background.get("alpha", 1) < 1:
         if backdrop is None or backdrop.get("alpha", 1) < 1:
             fail("translucent background requires a declared opaque backdrop")
@@ -420,7 +444,8 @@ def form_contrast(foreground, background, backdrop, form):
 
 
 def contrast_ratio(foreground, background, backdrop=None):
-    return min(form_contrast(foreground, background, backdrop, form) for form in COLOR_FORMS)
+    forms = ("native-p3", "native-rec2020", "authored", *WEB_FORMS)
+    return min(form_contrast(foreground, background, backdrop, form) for form in forms)
 
 
 def check_contrast(resolved, selection, minimums, pairs=CONTRASTS):
@@ -624,8 +649,8 @@ def run(root):
         f"{len(component_paths)} component tokens across {len(selections)} Resolver inputs"
     )
     print(
-        "contrast assumption: the lowest ratio among sRGB fallbacks, Display P3 forms and "
-        "authored colors, source-over compositing in sRGB encoding; declared backgrounds are opaque"
+        "contrast uses the lowest ratio across authored colors, native outputs and web "
+        "fallbacks through Rec. 2020, with source-over compositing in sRGB encoding"
     )
     print("button contrast: resting, hover, focus and pressed states require 4.5:1; disabled is exempt")
     print("density: phone, tablet, desktop and TV data are authored; renderer support is not asserted")

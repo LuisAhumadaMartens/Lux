@@ -137,7 +137,7 @@ Write a colour as:
 { "colorSpace": "oklch", "components": [0.6848, 0.1479, 237.32], "hex": "#0ea5e9" }
 ```
 
-- `components` are lightness from 0 to 1, chroma of 0 or more and hue in degrees from 0 up to, but not including,
+- `components` are lightness from 0 to 1, chroma from 0 to 1 and hue in degrees from 0 up to, but not including,
   360. Write lightness and chroma to four decimal places and hue to two. An achromatic colour has chroma 0 and
   hue 0; the `none` keyword is rejected.
 - Raise the chroma to make a colour more vivid. A colour may lie outside sRGB or outside Display P3; the generator
@@ -170,7 +170,8 @@ Every generated colour carries a `colorSpace`, `components` and `alpha`, plus `s
   | OKLCH inside sRGB | `oklch(…)` | `@supports (color: oklch(0 0 0))` |
   | OKLCH inside Display P3 | `oklch(…)` | `@media (color-gamut: p3)` and the `oklch()` check |
   | OKLCH outside Display P3 | `color(display-p3 …)`, gamut mapped | `@media (color-gamut: p3)` and a `color(display-p3 …)` check |
-  | OKLCH outside Display P3 | `oklch(…)` | `@media (color-gamut: rec2020)` and the `oklch()` check |
+  | OKLCH inside Rec. 2020 but outside Display P3 | `oklch(…)` | `@media (color-gamut: rec2020)` and the `oklch()` check |
+  | OKLCH outside Rec. 2020 | `color(rec2020 …)`, gamut mapped | `@media (color-gamut: rec2020)` and a `color(rec2020 …)` check |
   | Display P3 | `color(display-p3 …)` | `@media (color-gamut: p3)` and a `color(display-p3 …)` check |
   | Rec. 2020 | `color(rec2020 …)` | `@media (color-gamut: rec2020)` and a `color(rec2020 …)` check |
 
@@ -229,8 +230,9 @@ sources, and calculates every pair declared in semantic token metadata. It also 
 resting, hover, focus and pressed foreground/background pairs in every permutation at 4.5:1 or higher; the
 disabled state is explicitly exempt. The focused button fill uses the accessible control foreground/background
 pair, while the separate `player.focus.ring` token supplies the focus indicator. Focus-ring pairs require 3:1.
-Each pair is measured three times: with every colour as its sRGB fallback, as its Display P3 form and as
-authored, and the lowest ratio must meet the threshold. For colours inside sRGB the three agree. Colours are
+Each pair is measured as authored, with native wide-gamut outputs and with the web outputs for sRGB, Display P3
+and Rec. 2020. Web checks include the fallbacks selected when a browser lacks a colour syntax. The lowest ratio
+must meet the threshold. Colours are
 composited source-over in sRGB encoding before WCAG relative-luminance calculation. Declared backgrounds are opaque, so those checks do not assume a
 video backdrop. The translucent scrim is intentionally not declared as a fixed-background contrast pair; its
 documented backdrop is the changing video frame. The `tokens_validate` CI job runs these checks on every pull request that touches tokens or the generator.

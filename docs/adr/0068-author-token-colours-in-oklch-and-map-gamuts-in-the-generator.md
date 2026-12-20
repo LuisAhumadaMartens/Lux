@@ -45,8 +45,8 @@ which the mapping exists once, is tested once and is covered by the contrast evi
 ### Authoring
 
 - OKLCH is the default authoring space. Every literal colour in `design/tokens/` is written as
-  `"colorSpace": "oklch"` with `components` `[L, C, H]`: lightness from 0 to 1, chroma of 0 or more, and hue in
-  degrees from 0 up to, but not including, 360, as the DTCG Color module defines them.
+  `"colorSpace": "oklch"` with `components` `[L, C, H]`: lightness from 0 to 1, chroma from 0 to 1, and hue in
+  degrees from 0 up to, but not including, 360. Lux bounds chroma before conversion to keep calculations finite.
 - sRGB, Display P3 and Rec. 2020 remain accepted inputs and behave as ADR-0019 describes. The other DTCG colour
   spaces stay rejected.
 - Components are numbers. The DTCG `none` keyword is rejected; an achromatic colour is written with chroma 0 and
@@ -62,7 +62,8 @@ which the mapping exists once, is tested once and is covered by the contrast evi
 - A colour outside a destination gamut is mapped with the CSS Color 4 algorithm for an RGB destination: a binary
   search that reduces OKLCH chroma and returns the clipped colour once it is within one just-noticeable difference
   (ΔEOK 0.02) of the reduced one. A lightness of 1 or more maps to white and of 0 or less to black.
-- The generator maps to two destinations, sRGB and Display P3, and rounds each result to five decimal places.
+- The generator maps to sRGB, Display P3 and Rec. 2020 and rounds each result to five decimal places.
+  CSS Rec. 2020 uses the BT.1886 display transfer function with an exponent of 2.4.
   Alpha is never mapped.
 
 ### Typed outputs: TypeScript, Swift, Kotlin and C++
@@ -88,18 +89,19 @@ Each OKLCH colour is declared in this order:
 3. If it lies inside Display P3 but outside sRGB: the authored `oklch()` inside `@media (color-gamut: p3)` and the
    same `@supports` check.
 4. If it lies outside Display P3: the gamut-mapped `color(display-p3 …)` inside `@media (color-gamut: p3)` and an
-   `@supports` check for that syntax, then the authored `oklch()` inside `@media (color-gamut: rec2020)` and the
-   `oklch()` check.
+   `@supports` check for that syntax, followed by a declaration inside `@media (color-gamut: rec2020)`.
+   If Rec. 2020 holds the colour, use the authored `oklch()`. Otherwise emit the mapped `color(rec2020 …)`.
+   Each declaration checks support for its own syntax.
 
 Lightness is written as a percentage, as in `oklch(68.48% 0.1479 237.32)`. A token whose value holds several
 colours, such as a shadow, is declared once per display class and applies only where the browser supports every
-syntax in it; otherwise the previous declaration stands. A colour beyond Rec. 2020 on a Rec. 2020-class display is
-the one case left to the browser.
+syntax in it. The previous declaration applies when a syntax is unavailable.
 
 ### Contrast
 
-The validator checks every declared pair in three forms: the sRGB fallbacks, the Display P3 forms and the authored
-colours. A pair passes only if the lowest of the three ratios meets its threshold. Colours are composited
+The validator checks each pair using the authored colours, the generated native values for Display P3 and Rec. 2020, and the
+web declarations for all three display classes. For each display it checks the combinations of supported colour
+syntaxes, since one token may fall back while the other uses a wider gamut. The lowest ratio must meet the threshold. Colours are composited
 source-over in sRGB encoding before the WCAG relative luminance is taken.
 
 ### Playground and runtime themes

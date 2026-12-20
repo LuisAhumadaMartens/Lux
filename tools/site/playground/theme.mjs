@@ -90,11 +90,7 @@ function parseRgbChannel(input, maximum) {
     : null;
 }
 
-function trimmed(value) {
-  return Number(value.toFixed(6));
-}
-
-function parseOklch(input) {
+export function oklchValue(input) {
   const match = /^oklch\(\s*([^\s/]+)\s+([^\s/]+)\s+([^\s/]+?)(?:\s*\/\s*([^\s/]+))?\s*\)$/i.exec(input);
   if (match === null) {
     return null;
@@ -108,20 +104,33 @@ function parseOklch(input) {
     return null;
   }
   const alpha = match[4]?.endsWith("%") ? opacity / 100 : opacity;
-  if (lightness < 0 || lightness > (percentage ? 100 : 1) || chroma < 0 || alpha < 0 || alpha > 1) {
+  if (lightness < 0 || lightness > (percentage ? 100 : 1) ||
+      chroma < 0 || chroma > 1 || alpha < 0 || alpha > 1) {
     return null;
   }
-  const turn = 360;
-  const colour = [
-    `${trimmed(percentage ? lightness : lightness * 100)}%`,
-    trimmed(chroma),
-    trimmed((hue % turn + turn) % turn) % turn,
-  ].join(" ");
-  return `oklch(${colour}${alpha === 1 ? "" : ` / ${trimmed(alpha)}`})`;
+  const percent = percentage ? lightness : lightness * 100;
+  const degrees = Number(((hue % 360 + 360) % 360).toFixed(6)) % 360;
+  const value = {
+    colorSpace: "oklch",
+    components: [Number((percent / 100).toFixed(8)), chroma, degrees],
+  };
+  if (alpha !== 1) {
+    value.alpha = alpha;
+  }
+  return value;
 }
 
 function parseColour(input) {
-  return hexColour.test(input) ? input.toLowerCase() : parseOklch(input);
+  if (hexColour.test(input)) {
+    return input.toLowerCase();
+  }
+  const value = oklchValue(input);
+  if (value === null) {
+    return null;
+  }
+  const [lightness, chroma, hue] = value.components;
+  const percent = Number((lightness * 100).toFixed(6));
+  return `oklch(${percent}% ${chroma} ${hue}${value.alpha === undefined ? "" : ` / ${value.alpha}`})`;
 }
 
 function parseShadowColour(input) {

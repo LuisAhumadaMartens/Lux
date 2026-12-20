@@ -281,6 +281,8 @@ class FixtureTest(unittest.TestCase):
                 "narrow": documented(color("oklch", [0.65, 0.15, 270], 0.5)),
                 "p3": documented(color("oklch", [0.65, 0.25, 30])),
                 "beyond": documented(color("oklch", [0.76, 0.27, 60])),
+                "cyan": documented(color("oklch", [0.76, 0.27, 220])),
+                "green": documented(color("oklch", [0.65, 0.27, 150])),
             }
             data["shadow"] = {
                 "$type": "shadow",
@@ -342,17 +344,17 @@ class FixtureTest(unittest.TestCase):
             "      --lux-color-oklch-beyond: color(display-p3 1 0.54579 0);\n", css)
         self.assertIn(
             "@media (color-gamut: rec2020) {\n  @supports (color: oklch(0 0 0)) {\n    :root,\n"
-            "    :host {\n      --lux-color-oklch-beyond: oklch(76% 0.27 60);\n", css)
+            "    :host {\n      --lux-color-oklch-green: oklch(65% 0.27 150);\n", css)
         self.assertIn(
-            "--lux-shadow-mixed: 0px 1px 2px 0px oklch(76% 0.27 60), "
+            "--lux-shadow-mixed: 0px 1px 2px 0px color(rec2020 0.92047 0.59539 0), "
             "0px 2px 4px 0px color(rec2020 0.1 0.8 0.3);", css)
         self.assertLess(
             css.index("--lux-color-oklch-beyond: color(display-p3"),
-            css.index("--lux-color-oklch-beyond: oklch("))
+            css.index("--lux-color-oklch-beyond: color(rec2020"))
         self.assertEqual(golden_tokens.check_css(catalogue, css), [])
-        swapped = css.replace(
-            "--lux-color-oklch-p3: oklch(65% 0.25 30);",
-            "--lux-color-oklch-p3: oklch(65% 0.2 30);")
+        mapped = "--lux-color-oklch-cyan: color(rec2020 0.38101 0.78197 1);"
+        self.assertIn(mapped, css)
+        swapped = css.replace(mapped, "--lux-color-oklch-cyan: oklch(76% 0.27 220);")
         self.assertTrue(golden_tokens.check_css(catalogue, swapped))
         self.assertIn(
             'wide("display-p3", 1.0, 0.54579, 0.0, 1.0, 1.0, 0.54855, 0.0)',
@@ -465,6 +467,11 @@ class OklchTest(unittest.TestCase):
         self.assert_close(color_gamut.xyz_to_rgb(outside), (0.3475, 0.4707, 1.146), 3)
         self.assert_close(
             color_gamut.xyz_to_rgb(outside, "display-p3"), (0.3731, 0.4673, 1.105), 3)
+        rec = color_gamut.to_xyz("rec2020", [0.54, 0.9, 0])
+        lightness, chroma, hue = color_gamut.xyz_to_oklch(rec)
+        self.assert_close((lightness, chroma, math.degrees(hue)), (0.8072, 0.3296, 141.6), 1)
+        self.assert_close((lightness, chroma), (0.8072, 0.3296), 4)
+        self.assert_close(color_gamut.xyz_to_rgb(rec, "rec2020"), (0.54, 0.9, 0), 5)
         yellow = color_gamut.to_xyz("display-p3", [1, 1, 0])
         lightness, chroma, hue = color_gamut.xyz_to_oklch(yellow)
         self.assert_close(

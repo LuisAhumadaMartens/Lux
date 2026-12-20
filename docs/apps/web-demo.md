@@ -98,8 +98,9 @@ a missing sample so the player displays its playback error panel.
 
 Colour fields show the shipped value as `oklch()` and accept `oklch()` or hexadecimal input, for example
 `oklch(66.2% 0.187 249.8)`, `oklch(0.662 0.187 249.8 / 50%)` or `#0096ff`. Lightness is a percentage or a number
-from 0 to 1, chroma is a number of 0 or more and hue is in degrees. The picker beside a field always writes a
-hexadecimal sRGB colour.
+from 0 to 1, chroma ranges from 0 to 1 and hue is in degrees. The picker beside a field always writes a
+hexadecimal sRGB colour. Preview links and exported tokens use the same values. Lightness percentages and
+hue angles are rounded to six decimal places.
 
 The contrast table updates using the preview's resolved colours. It includes the taxonomy's text
 and focus pairs and the four enabled button states. Text pairs require 4.5:1 and focus indicators

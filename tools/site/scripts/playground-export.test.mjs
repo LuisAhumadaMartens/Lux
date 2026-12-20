@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import {
   ExportError, exportOverrides, serialiseTokens, toDtcgValue, unifiedDiff,
 } from "../playground/export.mjs";
-import { editableTokens, parseEdit } from "../playground/theme.mjs";
+import { editableTokens, parseEdit, readEdits, writeEdits } from "../playground/theme.mjs";
 
 const repository = fileURLToPath(new URL("../../../", import.meta.url));
 const sources = Object.fromEntries(["primitives", "semantic", "components"].map((name) =>
@@ -97,6 +97,26 @@ test("root component tokens and their state tokens do not collide", () => {
   const primitives = JSON.parse(result.files[0].text).playground.player.button.background;
   assert.equal(primitives.value.$value.hex, "#101010");
   assert.equal(primitives.hover.value.$value.hex, "#202020");
+});
+
+test("OKLCH preview, permalink and exported components agree at small magnitudes", () => {
+  const name = "player.captions.text";
+  for (const [input, expected] of [
+    ["oklch(0.000049% 0.1 20)", { colorSpace: "oklch", components: [0.00000049, 0.1, 20] }],
+    ["oklch(60% 0.00000009 10 / 0.99999999)",
+      { colorSpace: "oklch", components: [0.6, 9e-8, 10], alpha: 0.99999999 }],
+    ["oklch(50% 1 20)", { colorSpace: "oklch", components: [0.5, 1, 20] }],
+  ]) {
+    const preview = edits({ [name]: input });
+    const restored = readEdits(writeEdits(preview), catalog);
+    assert.deepEqual(restored, preview);
+    const result = exportOverrides(sources, catalog, restored);
+    assert.deepEqual(JSON.parse(result.files[0].text).playground.player.captions.text.value.$value, expected);
+  }
+  for (const input of ["oklch(50% 1e140 20)", "oklch(50% 1.000001 20)"]) {
+    assert.equal(parseEdit(tokens.get(name), input), null);
+    assert.throws(() => toDtcgValue("color", input), ExportError);
+  }
 });
 
 test("every editable type converts to its DTCG value", () => {

@@ -1,5 +1,6 @@
 import argparse
 import decimal
+import itertools
 import json
 import pathlib
 import re
@@ -7,7 +8,7 @@ import subprocess
 import sys
 
 from token_languages import override_chain
-from color_gamut import narrowest_gamut
+from color_gamut import gamut_map, narrowest_gamut, rounded, to_xyz
 from token_model import CSS_PATH, MEDIA, REM_PIXELS, ROOT, SUPPORTS, load
 
 SENTINELS = {
@@ -190,9 +191,7 @@ def media_match(condition, environment):
 def supports_match(condition, environment):
     if condition not in SUPPORTS.values():
         fail(f"unsupported @supports condition {condition}")
-    if condition == SUPPORTS["oklch"]:
-        return environment["oklch"]
-    return environment["gamut"] != "srgb"
+    return condition in environment["supports"]
 
 
 def cascade(rules, environment):
@@ -334,8 +333,11 @@ def displayed(color, authored, level):
     if space == "oklch":
         native = "oklch", ("oklch", authored["components"], alpha)
         fit = narrowest_gamut("oklch", authored["components"])
-        if level == "rec2020" or (fit is not None and LEVELS.index(level) >= LEVELS.index(fit)):
+        if fit is not None and LEVELS.index(level) >= LEVELS.index(fit):
             return native
+        if level == "rec2020":
+            mapped = rounded(gamut_map(to_xyz(space, authored["components"]), level))
+            return level, (level, list(mapped), alpha)
         if level == "display-p3":
             return "display-p3", ("display-p3", color["components"], alpha)
         return fallback
@@ -347,7 +349,7 @@ def displayed(color, authored, level):
 def supported(syntax, environment):
     if syntax is None:
         return True
-    return environment["oklch"] if syntax == "oklch" else environment["gamut"] != "srgb"
+    return SUPPORTS[syntax] in environment["supports"]
 
 
 def expected_css(kind, value, authored, environment):
@@ -377,18 +379,20 @@ def environments(catalogue, index):
                 name == modifier.name for name, _ in MEDIA):
             attributes[modifier.name] = context
     for scope in ("root", "host"):
-        plain = {"scope": scope, "gamut": "srgb", "oklch": False}
+        plain = {"scope": scope, "gamut": "srgb", "supports": set()}
         yield {**plain, "attributes": explicit, "preferences": set()}
         yield {**plain, "attributes": explicit, "preferences": set(MEDIA.values())}
         yield {**plain, "attributes": attributes, "preferences": preferred}
-        yield {**plain, "attributes": attributes, "preferences": preferred, "oklch": True}
-        for gamut in GAMUTS:
-            for oklch in (False, True):
-                if gamut != "srgb" or oklch:
-                    yield {
-                        "scope": scope, "attributes": explicit, "preferences": set(),
-                        "gamut": gamut, "oklch": oklch,
-                    }
+        yield {**plain, "attributes": attributes, "preferences": preferred, "supports": {SUPPORTS["oklch"]}}
+        for level, gamut in enumerate(GAMUTS):
+            syntaxes = ["oklch", *LEVELS[1:level + 1]]
+            for count in range(len(syntaxes) + 1):
+                for features in itertools.combinations(syntaxes, count):
+                    if level or features:
+                        yield {
+                            "scope": scope, "attributes": explicit, "preferences": set(),
+                            "gamut": gamut, "supports": {SUPPORTS[name] for name in features},
+                        }
 
 
 def check_css(catalogue, text):
@@ -407,8 +411,8 @@ def check_css(catalogue, text):
         for environment in environments(catalogue, index):
             properties = cascade(rules, environment)
             where = f"{context_key(catalogue, index)} {environment['scope']} {environment['gamut']}"
-            if environment["oklch"]:
-                where += " oklch"
+            if environment["supports"]:
+                where += " " + ", ".join(sorted(environment["supports"]))
             if environment["preferences"]:
                 where += " " + ",".join(sorted(environment["preferences"]))
             missing = set(expected_names) - set(properties)

@@ -8,6 +8,7 @@ import unittest
 
 from check_tokens import (
     BUTTON_ENABLED_STATES,
+    CSS_SYNTAX,
     check_button_contrast,
     check_contrast,
     contrast_ratio,
@@ -161,17 +162,26 @@ class DesignTokenChecksTest(unittest.TestCase):
         vivid = {"colorSpace": "oklch", "components": [0.76, 0.27, 60]}
         grey = {"colorSpace": "oklch", "components": [0.6, 0, 0]}
         ratios = [form_contrast(vivid, grey, None, form) for form in (
-            "srgb", "display-p3", "authored")]
-        self.assertEqual(len({round(ratio, 3) for ratio in ratios}), 3)
-        self.assertEqual(contrast_ratio(vivid, grey), min(ratios))
+            "srgb", "native-p3", "authored", ("rec2020", frozenset(CSS_SYNTAX)))]
+        self.assertEqual(len({round(ratio, 3) for ratio in ratios}), 4)
+        mixed = form_contrast(vivid, grey, None, ("srgb", frozenset({"oklch"})))
+        self.assertLess(mixed, min(ratios))
+        self.assertEqual(contrast_ratio(vivid, grey), mixed)
         narrow = {"colorSpace": "oklch", "components": [0.65, 0.15, 270]}
         ratios = [form_contrast(narrow, grey, None, form) for form in (
-            "srgb", "display-p3", "authored")]
+            "srgb", "native-p3", "authored", ("rec2020", frozenset(CSS_SYNTAX)))]
         self.assertAlmostEqual(min(ratios), max(ratios), places=3)
 
+    def test_rec2020_mapping_can_fail_an_otherwise_passing_contrast_pair(self):
+        foreground = {"colorSpace": "oklch", "components": [0.76, 0.27, 220]}
+        background = {"colorSpace": "srgb", "components": [72 / 255] * 3}
+        for form in ("srgb", "native-p3", "authored"):
+            self.assertGreater(form_contrast(foreground, background, None, form), 4.5)
+        self.assertAlmostEqual(contrast_ratio(foreground, background), 4.451, places=3)
+
     def test_oklch_black_and_white_reach_the_wcag_maximum(self):
-        black = {"colorSpace": "oklch", "components": [0, 0, 0]}
-        white = {"colorSpace": "oklch", "components": [1, 0, 0]}
+        black = {"colorSpace": "oklch", "components": [0, 1, 220]}
+        white = {"colorSpace": "oklch", "components": [1, 1, 60]}
         self.assertAlmostEqual(contrast_ratio(black, white), 21, places=4)
 
 
@@ -289,7 +299,10 @@ class TokenFailureFixturesTest(unittest.TestCase):
             r"4\.5:1 minimum")
 
     def test_oklch_components_outside_their_ranges_are_rejected(self):
-        for components in ([1.2, 0.1, 200], [0.5, -0.1, 200], [0.5, 0.1, 360], [50, 0.1, 200]):
+        for components in (
+            [1.2, 0.1, 200], [0.5, -0.1, 200], [0.5, 0.1, 360], [50, 0.1, 200],
+            [0.5, 1.000001, 20], [0.5, 1e140, 20], [0.5, 10**400, 20],
+        ):
             with self.subTest(components=components):
                 tree = self.tree()
                 tree.edit("primitives.tokens.json", lambda data: data["color"]["blue"]["500"].update(
