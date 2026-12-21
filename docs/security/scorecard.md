@@ -2,7 +2,7 @@
 
 [OpenSSF Scorecard](https://securityscorecards.dev/) grades a public repository on automated supply-chain checks.
 Lux runs it from [`scorecard.yml`](../../.github/workflows/scorecard.yml) on every push to `main`, weekly on
-Tuesday at 04:23 UTC, on pushes to `main`, when branch protection rules change, and on demand. The workflow uploads the
+Tuesday at 04:23 UTC, whenever the branch protection rules change and on demand from `main`. The workflow uploads the
 SARIF results to code scanning and publishes them to the public viewer at
 [scorecard.dev](https://scorecard.dev/viewer/?uri=github.com/LuisAhumadaMartens/lux), which backs the badge in the
 [README](../../README.md). The [public report](https://api.scorecard.dev/projects/github.com/LuisAhumadaMartens/lux)
