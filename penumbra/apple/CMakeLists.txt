@@ -215,6 +215,7 @@ if(LUX_BUILD_TESTS)
   target_link_libraries(penumbra_apple_url_player_test PRIVATE
     penumbra::apple_url_player penumbra::conformance_kit
     penumbra::conformance_main lux_test::fake_port umbra::base_test_support
+    umbra::player umbra::pipeline
     GTest::gtest Threads::Threads "-framework Foundation"
     "-framework AVFoundation" "-framework CoreMedia")
   lux_target_options(penumbra_apple_url_player_test)
