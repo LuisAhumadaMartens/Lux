@@ -1059,7 +1059,8 @@ Destroys the player and invalidates its handle.
 Reads the source URL into a caller-supplied buffer.
 
 \fn lux_status lux_player_set_source(lux_handle player, const char* source, size_t source_size)
-Sets the source URL from a pointer and byte count.
+Sets the source URL from a pointer and byte count. A zero byte count sets the empty source, with or without a
+pointer, and the player then reports `loadstart` and `error` as a media element does for an empty `src`.
 
 \fn lux_status lux_player_load(lux_handle player)
 Runs the player's load algorithm.
