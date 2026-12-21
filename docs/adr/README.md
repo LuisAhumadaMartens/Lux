@@ -73,5 +73,6 @@ Settled decisions. Open questions live in
 | [0065](0065-draw-learn-more-in-the-ad-band-and-keep-the-click-through-url-with-the-provider.md) | Draw Learn more in the ad band and keep the click-through URL with the provider | Accepted |
 | [0066](0066-compute-rtsp-digest-hashes-through-the-crypto-provider.md) | Compute RTSP Digest hashes through the crypto provider | Accepted |
 | [0067](0067-play-apple-sample-buffers-through-a-port-owned-player-that-reuses-the-presentation-controller.md) | Play Apple sample buffers through a port-owned player that reuses the presentation controller | Accepted |
+| [0071](0071-replay-the-api-conformance-traces-through-each-sdk-with-a-test-only-c-driver.md) | Replay the API conformance traces through each SDK with a test-only C driver | Accepted |
 
 New ADRs start from [0000-template.md](0000-template.md).

@@ -370,6 +370,7 @@ add_subdirectory(umbra/ads_player)
 add_subdirectory(umbra/drm)
 add_subdirectory(c_api)
 add_subdirectory(api_conformance)
+add_subdirectory(conformance_driver)
 
 add_subdirectory(antumbra/design_tokens)
 if(LUX_BUILD_UI AND LUX_PORT STREQUAL "desktop")

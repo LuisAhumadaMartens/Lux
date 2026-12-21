@@ -204,6 +204,13 @@ if(LUX_APPLE_ARCHIVE_PROBE)
   add_executable(lux_apple_archive_probe EXCLUDE_FROM_ALL
     "${CMAKE_BINARY_DIR}/lux_apple_archive_probe.c")
   target_link_libraries(lux_apple_archive_probe PRIVATE umbra::c_api)
+  if(NOT LUX_BUILD_TESTS)
+    add_subdirectory(test/conformance_driver)
+  endif()
+  add_executable(lux_apple_conformance_probe EXCLUDE_FROM_ALL
+    "${CMAKE_BINARY_DIR}/lux_apple_archive_probe.c")
+  target_link_libraries(lux_apple_conformance_probe PRIVATE
+    lux_test::conformance_driver)
 endif()
 if(CMAKE_SYSTEM_NAME STREQUAL "Emscripten")
   add_subdirectory(penumbra/web)
