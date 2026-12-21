@@ -76,7 +76,10 @@ def icon_errors(contract, schema):
     found += sets_differ("route identifiers", icons["route"], enum_of(defs(schema)["routeId"]))
     found += sets_differ(
         "route identifiers and routeControls", icons["route"], contract["routeControls"]["ids"])
-    route_properties = schema["properties"]["routeControls"]["additionalProperties"]["properties"]
+    routes = schema["properties"]["routeControls"]
+    found += value_differs(
+        "routeControls identifier definition", "#/$defs/routeId", routes["propertyNames"]["$ref"])
+    route_properties = routes["additionalProperties"]["properties"]
     found += sets_differ(
         "routeControls properties", contract["routeControls"]["properties"], route_properties)
     overlap = set(icons["replaceable"]) & set(icons["route"])
@@ -180,8 +183,14 @@ def operation_summary(schema):
         names = [member["const"]] if "const" in member else enum_of(member)
         parameters = {}
         for name, node in branch["properties"].items():
-            if name != "op" and "minimum" in node:
+            if name == "op":
+                continue
+            if node.get("type") == "number":
                 parameters[name] = {"minimum": node["minimum"], "maximum": node["maximum"]}
+            elif node.get("$ref") == "#/$defs/colour":
+                parameters[name] = {"type": "colour"}
+            else:
+                parameters[name] = node
         for name in names:
             summary.setdefault(name, {}).update(parameters)
     return summary
@@ -193,17 +202,22 @@ def filter_errors(contract, schema):
     summary = operation_summary(schema)
     found = sets_differ("filter operations", operations, summary)
     for name, operation in operations.items():
-        numeric = {
-            key: value for key, value in operation["parameters"].items() if "minimum" in value}
         if name in summary:
-            found += value_differs(f"filter {name} parameters", numeric, summary[name])
+            found += value_differs(f"filter {name} parameters", operation["parameters"], summary[name])
     stack = defs(schema)["builtInOperationList"]
     first_only = stack["items"]["properties"]["op"]["not"]["const"]
     expected_first = sorted(name for name, value in operations.items() if value["position"] == "first")
     found += value_differs("filter operations limited to the first position", expected_first, [first_only])
     found += value_differs("filter stack limit", filters["limits"]["operations"], stack["maxItems"])
-    effect = defs(schema)["registeredEffect"]["properties"]["fallback"]
-    found += value_differs("effect fallback", "#/$defs/builtInOperationList", effect["$ref"])
+    effect = defs(schema)["registeredEffect"]
+    effect_stack = defs(schema)["filterStack"]["oneOf"][1]
+    whole_stack = (effect_stack["minItems"] == effect_stack["maxItems"] == 1 and
+                   effect_stack["items"]["$ref"] == "#/$defs/registeredEffect")
+    found += value_differs("effect occupies the whole stack", filters["effect"]["wholeStack"], whole_stack)
+    fallback_requirement = "required" if "fallback" in effect["required"] else "optional"
+    found += value_differs("effect fallback requirement", filters["effect"]["fallback"], fallback_requirement)
+    fallback = effect["properties"]["fallback"]
+    found += value_differs("effect fallback", "#/$defs/builtInOperationList", fallback["$ref"])
     found += value_differs("effect fallback limit", filters["limits"]["effectFallbackOperations"], stack["maxItems"])
     return found
 
@@ -294,6 +308,8 @@ def apply_edit(document, edit):
 
 def manifest_errors(manifest, validator):
     found = validator.messages(manifest)
+    if found:
+        return found
     found += [f"{location}: {message}" for location, message in rule_errors(manifest, validator)]
     return found
 

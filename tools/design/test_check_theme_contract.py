@@ -128,6 +128,23 @@ class AcceptanceTest(unittest.TestCase):
         self.assertTrue(problems(
             "harbour", ("set", "/options/dock/settings/bare/ui.video.fill.filter", "frost")))
 
+    def test_ambient_filter_selection_requires_a_string(self):
+        for path in ("/settings/ui.video.fill.filter", "/options/dock/settings/bare/ui.video.fill.filter"):
+            self.assertFalse(problems("harbour", ("set", path, "")))
+            for value in (False, 0, [], ["frost"]):
+                with self.subTest(path=path, value=value):
+                    self.assertTrue(problems("harbour", ("set", path, value)))
+
+    def test_fill_mode_and_colour_have_the_declared_types(self):
+        for path in ("/settings", "/options/dock/settings/bare"):
+            self.assertTrue(problems("harbour", ("set", f"{path}/ui.video.fill.mode", "noise")))
+            self.assertTrue(problems("harbour", ("set", f"{path}/ui.video.fill.color", 42)))
+
+    def test_cross_reference_checks_require_a_structurally_valid_manifest(self):
+        for path, value in (("/settings", False), ("/layoutDefaults", []), ("/layouts", None)):
+            with self.subTest(path=path):
+                self.assertTrue(problems("harbour", ("set", path, value)))
+
 
 class EditTest(unittest.TestCase):
     def test_set_remove_and_append(self):
@@ -201,6 +218,10 @@ class AgreementTest(unittest.TestCase):
         self.expect("icons: only the schema has play", lambda c: c["icons"]["replaceable"].remove("play"))
         self.expect("route identifiers", lambda c: c["icons"]["route"].append("miracast"))
         self.expect("routeControls properties", lambda c: c["routeControls"]["properties"].append("shadow"))
+        self.expect(
+            "routeControls identifier definition",
+            mutate_schema=lambda s: s["properties"]["routeControls"]["propertyNames"].update(
+                {"$ref": "#/$defs/name"}))
         self.expect("both replaceable and a route", lambda c: c["icons"]["replaceable"].append("cast"))
 
     def test_controls(self):
@@ -242,10 +263,15 @@ class AgreementTest(unittest.TestCase):
             "filter noise parameters",
             lambda c: c["filters"]["operations"]["noise"]["parameters"]["amount"].update(maximum=1))
         self.expect(
+            "filter tint parameters",
+            lambda c: c["filters"]["operations"]["tint"]["parameters"]["color"].update(type="number"))
+        self.expect(
             "limited to the first position",
             lambda c: c["filters"]["operations"]["vignette"].update(position="first"))
         self.expect("filter stack limit", lambda c: c["filters"]["limits"].update(operations=9))
         self.expect("effect fallback limit", lambda c: c["filters"]["limits"].update(effectFallbackOperations=4))
+        self.expect("effect occupies the whole stack", lambda c: c["filters"]["effect"].update(wholeStack=False))
+        self.expect("effect fallback requirement", lambda c: c["filters"]["effect"].update(fallback="optional"))
 
     def test_settings(self):
         self.expect(

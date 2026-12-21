@@ -91,7 +91,7 @@ the folder must still select `hybrid` for an empty mobile override.
 | An effect beside any other operation, including a second effect | Reject because substitution replaces a whole stack |
 | An empty fallback, a ninth built-in or an effect inside a fallback | Reject |
 
-[Theming, video sizing and filters](../theming-sizing-and-filters.md) maps each variant of the maintainer's
+[Theming, video sizing and filters](../../docs/research/theming-sizing-and-filters.md) maps each variant of the maintainer's
 prototype to the manifest that expresses it.
 
 The schema accepts all three manifests. The table gives examples of changes to a manifest and their expected results.

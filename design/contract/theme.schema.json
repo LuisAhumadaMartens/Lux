@@ -176,6 +176,7 @@
         "ui.video.fill.color"
       ],
       "propertyNames": { "$ref": "#/$defs/themeableSetting" },
+      "allOf": [{ "$ref": "#/$defs/fillSettings" }],
       "additionalProperties": { "$ref": "#/$defs/settingValue" }
     },
     "preview": { "$ref": "#/$defs/svgPath" }
@@ -580,9 +581,17 @@
             "propertyNames": {
               "anyOf": [{ "$ref": "#/$defs/themeableSetting" }, { "$ref": "#/$defs/memberSetting" }]
             },
+            "allOf": [{ "$ref": "#/$defs/fillSettings" }],
             "additionalProperties": { "$ref": "#/$defs/settingValue" }
           }
         }
+      }
+    },
+    "fillSettings": {
+      "properties": {
+        "ui.video.fill.mode": { "enum": ["solid", "ambient"] },
+        "ui.video.fill.color": { "type": "string" },
+        "ui.video.fill.filter": { "type": "string" }
       }
     },
     "settingValue": {
