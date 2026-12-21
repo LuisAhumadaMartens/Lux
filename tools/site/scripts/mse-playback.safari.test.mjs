@@ -112,15 +112,20 @@ function freePort() {
 
 async function startDriver() {
   const port = await freePort();
-  driver = spawn("safaridriver", ["-p", String(port)], { stdio: ["ignore", "inherit", "inherit"] });
-  const processFailure = new AbortController();
-  driver.once("exit", (code, signal) => {
-    processFailure.abort(new Error(`safaridriver exited with ${signal ?? code}`));
-  });
-  driver.once("error", (error) => processFailure.abort(error));
   const address = `http://127.0.0.1:${port}`;
-  await waitForWebDriver(address, AbortSignal.any([processFailure.signal, AbortSignal.timeout(60000)]));
-  return address;
+  const startup = new AbortController();
+  driver = spawn("safaridriver", ["-p", String(port)], { stdio: ["ignore", "inherit", "inherit"] });
+  const onExit = (code, signal) => startup.abort(new Error(`safaridriver exited with ${signal ?? code}`));
+  const onError = (error) => startup.abort(error);
+  driver.once("exit", onExit);
+  driver.once("error", onError);
+  try {
+    await waitForWebDriver(address, { signal: startup.signal });
+    return address;
+  } finally {
+    driver.off("exit", onExit);
+    driver.off("error", onError);
+  }
 }
 
 function serve(request, response) {
@@ -200,12 +205,15 @@ after(async () => {
   try {
     await session?.end();
   } finally {
-    driver?.kill();
-    if (server?.listening) {
-      await new Promise((resolveClose) => {
-        server.close(resolveClose);
-        server.closeAllConnections();
-      });
+    try {
+      driver?.kill();
+    } finally {
+      if (server?.listening) {
+        await new Promise((resolveClose) => {
+          server.close(resolveClose);
+          server.closeAllConnections();
+        });
+      }
     }
   }
   if (skip || !browser) {

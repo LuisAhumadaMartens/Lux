@@ -1,36 +1,6 @@
-import { setTimeout as delay } from "node:timers/promises";
+import { setTimeout as pause } from "node:timers/promises";
 
 const jsonHeaders = { "content-type": "application/json" };
-
-export async function waitForWebDriver(endpoint, signal) {
-  let lastResult = "no status response";
-  try {
-    while (true) {
-      signal.throwIfAborted();
-      try {
-        const response = await fetch(`${endpoint}/status`, {
-          signal: AbortSignal.any([signal, AbortSignal.timeout(2000)]),
-        });
-        if (response.ok) {
-          const { value } = await response.json();
-          if (value?.ready === true) {
-            return;
-          }
-          lastResult = "driver reported that it was not ready";
-        } else {
-          lastResult = `HTTP ${response.status}`;
-          await response.body?.cancel();
-        }
-      } catch (error) {
-        signal.throwIfAborted();
-        lastResult = error.cause?.code ?? error.name;
-      }
-      await delay(100, undefined, { signal });
-    }
-  } catch (error) {
-    throw new Error(`WebDriver did not become ready (last probe: ${lastResult})`, { cause: signal.reason ?? error });
-  }
-}
 
 export class WebDriverError extends Error {
   constructor(status, value) {
@@ -113,11 +83,42 @@ export class WebDriverSession {
   }
 }
 
-async function request(endpoint, method, path, body) {
+export async function waitForWebDriver(endpoint, { signal, timeout = 60000, sleep = pause } = {}) {
+  const deadline = AbortSignal.timeout(timeout);
+  const startup = signal ? AbortSignal.any([signal, deadline]) : deadline;
+  let lastFailure;
+  try {
+    while (true) {
+      startup.throwIfAborted();
+      try {
+        const probe = AbortSignal.any([startup, AbortSignal.timeout(3000)]);
+        const status = await request(endpoint, "GET", "/status", undefined, probe);
+        if (status?.ready === true) {
+          return;
+        }
+        lastFailure = new Error(status?.message || "WebDriver is not ready");
+      } catch (error) {
+        if (!startup.aborted) {
+          lastFailure = error.cause ?? error;
+        }
+      }
+      await sleep(250, undefined, { signal: startup });
+    }
+  } catch (error) {
+    signal?.throwIfAborted();
+    if (deadline.aborted) {
+      throw new Error(`WebDriver did not become ready within ${timeout} ms`, { cause: lastFailure ?? error });
+    }
+    throw error;
+  }
+}
+
+async function request(endpoint, method, path, body, signal) {
   const response = await fetch(`${endpoint}${path}`, {
     method,
     headers: jsonHeaders,
     body: body === undefined ? undefined : JSON.stringify(body),
+    signal,
   });
   const text = await response.text();
   let payload;
@@ -223,4 +224,8 @@ export function pageErrorScript() {
   globalThis.luxPageErrors = [];
   addEventListener("error", (event) => globalThis.luxPageErrors.push(String(event.message)));
   addEventListener("unhandledrejection", (event) => globalThis.luxPageErrors.push(String(event.reason)));
+}
+
+function delay(milliseconds) {
+  return new Promise((resolveDelay) => setTimeout(resolveDelay, milliseconds));
 }

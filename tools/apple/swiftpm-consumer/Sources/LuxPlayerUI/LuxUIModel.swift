@@ -56,11 +56,15 @@ public final class LuxUIModel {
         (try? ui.nowMicroseconds) ?? 0
     }
 
-    func apply(_ frame: LuxUIFrame) {
+    private func apply(_ frame: LuxUIFrame) {
+        apply(frame, readSection: ui.sectionJSON)
+    }
+
+    func apply(_ frame: LuxUIFrame, readSection: (LuxUISection) throws -> Data) {
         let decoder = JSONDecoder()
         var updated = viewModel
         for section in frame.changedSections {
-            guard let data = try? ui.sectionJSON(section) else { continue }
+            guard let data = try? readSection(section) else { continue }
             switch section {
             case .controls:
                 updated.controls = (try? decoder.decode(LuxUIControls.self, from: data)) ?? updated.controls

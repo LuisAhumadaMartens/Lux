@@ -9,6 +9,7 @@ let server;
 let endpoint;
 let behaviour;
 let statusReplies;
+let onStatusRequest;
 
 before(async () => {
   server = createServer(async (request, response) => {
@@ -21,8 +22,12 @@ before(async () => {
     requests.push({ method: request.method, path: request.url, body });
     const reply = (status, value) => response.writeHead(status, { "content-type": "application/json" })
       .end(JSON.stringify({ value }));
-    if (request.method === "GET" && request.url === "/status") {
-      statusReplies.shift()(reply);
+    if (request.url === "/status") {
+      onStatusRequest?.();
+      const next = statusReplies.shift();
+      if (next) {
+        reply(...next);
+      }
       return;
     }
     if (request.method === "POST" && request.url === "/session") {
@@ -68,28 +73,28 @@ async function open() {
   return { session, page: new WebDriverPage(session) };
 }
 
-test("startup waits through HTTP errors and a driver reporting not ready", async () => {
+test("driver readiness retries HTTP failures and successful replies that report busy", async () => {
   statusReplies = [
-    (reply) => reply(503, null),
-    (reply) => reply(200, { ready: false }),
-    (reply) => reply(200, { ready: true }),
+    [503, { error: "unavailable" }],
+    [200, { ready: false, message: "still starting" }],
+    [200, { ready: true }],
   ];
-  await waitForWebDriver(endpoint, AbortSignal.timeout(5000));
-  assert.deepEqual(statusReplies, []);
+  const waited = [];
+  await waitForWebDriver(endpoint, { sleep: async (milliseconds) => { waited.push(milliseconds); } });
+  assert.deepEqual(waited, [250, 250]);
+  assert.equal(statusReplies.length, 0);
 });
 
-test("startup aborts an unanswered probe and reports the last HTTP status", { timeout: 1500 }, async () => {
-  const controller = new AbortController();
-  const cause = new Error("driver exited");
-  statusReplies = [
-    (reply) => reply(503, null),
-    () => controller.abort(cause),
-  ];
-  await assert.rejects(waitForWebDriver(endpoint, controller.signal), {
-    message: "WebDriver did not become ready (last probe: HTTP 503)",
-    cause,
-  });
-  assert.deepEqual(statusReplies, []);
+test("driver readiness cancels an unanswered status request when the child exits", { timeout: 1500 }, async () => {
+  statusReplies = [];
+  const startup = new AbortController();
+  const exited = new Error("driver exited");
+  onStatusRequest = () => startup.abort(exited);
+  try {
+    await assert.rejects(waitForWebDriver(endpoint, { signal: startup.signal }), (error) => error === exited);
+  } finally {
+    onStatusRequest = undefined;
+  }
 });
 
 test("a session reports the browser the driver started", async () => {
