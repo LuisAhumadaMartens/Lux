@@ -141,6 +141,23 @@ TEST(Dav1dDecodeTest, DecodesAStreamExactlyAtThePixelLimit) {
   EXPECT_EQ(output.video.size(), stream.samples.size());
 }
 
+TEST(Dav1dDecodeTest, RefusesAConfigurationChangeAboveThePixelLimit) {
+  const ClipStream stream = Load("av1_main.mp4", StreamType::kVideo);
+  DesktopDecoderOptions options;
+  options.max_video_pixels = kClipPixels;
+  const Session session("dav1d", stream, options);
+  ASSERT_TRUE(session.Status().ok()) << session.Status();
+  auto changed = std::make_shared<StreamInfo>(stream.info);
+  ++std::get<VideoInfo>(changed->format).coded_width;
+  auto first = stream.samples.front();
+  first.config_change = changed;
+  const DecodeOutput refused = session.Run(std::span(&first, 1), 1, false);
+  EXPECT_THAT(refused.video, IsEmpty());
+  ASSERT_EQ(refused.errors.size(), 1U);
+  EXPECT_EQ(refused.errors.front().status.code(),
+            absl::StatusCode::kUnimplemented);
+}
+
 void ExpectStreamMd5(const ClipStream& stream,
                      const DesktopDecoderOptions& options,
                      const std::string& expected) {

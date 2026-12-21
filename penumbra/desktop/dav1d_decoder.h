@@ -72,6 +72,7 @@ class Dav1dDecoder final : public WorkerDecoder {
   std::unique_ptr<Dav1dContext, Dav1dContextDeleter> context_;
   Rational time_base_;
   Rational frame_rate_;
+  int64_t max_video_pixels_ = kDefaultMaxVideoPixels;
   std::vector<uint8_t> config_obus_;
 };
 
