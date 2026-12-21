@@ -115,13 +115,17 @@ struct LuxUIControlBar: View {
             ForEach(progress) { control in
                 LuxUIControlView(control: control, model: model, icons: icons, theme: theme, remote: remote, focus: focus)
             }
-            HStack(spacing: tokens.lux_token_spacing_smedium) {
-                ForEach(leading) { control in
-                    LuxUIControlView(control: control, model: model, icons: icons, theme: theme, remote: remote, focus: focus)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: tokens.lux_token_spacing_smedium) {
+                    controlViews(leading)
+                    Spacer(minLength: 0)
+                    controlViews(trailing)
                 }
-                Spacer(minLength: 0)
-                ForEach(trailing) { control in
-                    LuxUIControlView(control: control, model: model, icons: icons, theme: theme, remote: remote, focus: focus)
+                LazyVGrid(
+                    columns: Array(repeating: GridItem(.flexible(), spacing: tokens.lux_token_spacing_smedium), count: 2),
+                    spacing: tokens.lux_token_spacing_smedium
+                ) {
+                    controlViews(leading + trailing)
                 }
             }
         }
@@ -130,6 +134,12 @@ struct LuxUIControlBar: View {
         .modifier(LuxUIFocusSection())
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("lux.controls")
+    }
+
+    private func controlViews(_ controls: [LuxUIControl]) -> some View {
+        ForEach(controls) { control in
+            LuxUIControlView(control: control, model: model, icons: icons, theme: theme, remote: remote, focus: focus)
+        }
     }
 }
 
