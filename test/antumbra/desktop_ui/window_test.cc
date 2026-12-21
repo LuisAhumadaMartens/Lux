@@ -27,6 +27,7 @@
 #include "absl/time/time.h"
 #include "fake_port.h"
 #include "fake_sample_source.h"
+#include "fixture_source.h"
 #include "gpu_test_environment.h"
 #include "lux/desktop_ui/desktop_ui.h"
 #include "lux/desktop_ui/desktop_window.h"
