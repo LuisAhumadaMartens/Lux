@@ -132,9 +132,14 @@ class VastWindowConformance : public testing::Test {
              umbra::ui::AdSkip::kAvailable;
     }));
     const double held = player_->current_time();
+    ASSERT_TRUE(PumpUntil([this] { return !AdActive(); }))
+        << "Ad position " << player_->current_ad_break_time()
+        << ", content position " << player_->current_time() << ", held at "
+        << held;
     ASSERT_TRUE(PumpUntil([this, held] {
-      return !AdActive() && player_->current_time() > held + 0.1;
-    }));
+      return player_->current_time() > held + 0.1;
+    })) << "Content position "
+        << player_->current_time() << ", held at " << held;
     EXPECT_EQ(errors_->size(), previous_errors);
     EXPECT_EQ(errors_.use_count(), 1);
     EXPECT_EQ(player_->src(), content_);
