@@ -64,6 +64,9 @@ reusable theme assets. [Remix Icon licence](https://github.com/Remix-Design/Remi
   corresponding parts stable IDs. After normalisation they need the same subpath counts, closure and segment
   counts. Align winding and point order, then check the intermediate frames for folding or disappearances.
   Use an opacity transition when two silhouettes need different topology.
+- The shared fallback generator accepts only closed polygons with absolute `M` and `L` commands. Convert
+  stroked or curved artwork to closed polygons before adding it to that generator, or use the theme asset
+  pipeline for SVGs that need strokes or curves.
 
 ## Canonical catalogue
 
@@ -88,22 +91,30 @@ purpose from the skip-ad action.
 
 ### Platform route controls
 
-- **AirPlay.** Use the system route picker where available, such as `AVRoutePickerView` for native playback.
-  Apple requires its supplied symbols for custom controls that initiate AirPlay. Follow the system's starting,
-  active, and unavailable states. [Apple AirPlay guidance](https://developer.apple.com/design/human-interface-guidelines/airplay)
+- **AirPlay on Apple platforms.** Use `AVRoutePickerView` so the system supplies the audio or video glyph.
+  Themes may set its size, `tintColor` and `activeTintColor`. Apple's identity guidance restricts the use of
+  the AirPlay icon and name in custom interactive elements.
+  [Apple AirPlay guidance](https://developer.apple.com/design/human-interface-guidelines/airplay)
   [AVRoutePickerView](https://developer.apple.com/documentation/avkit/avroutepickerview)
-- **Cast.** Use the SDK button where available, such as `google-cast-launcher` on the web. Use Google's official
-  artwork for a custom Cast control. Follow the prescribed disconnected, connecting, and connected states.
-  The SDK supports surface-appropriate tinting. [Cast terms, section 5](https://developers.google.com/cast/docs/terms#5_icons_and_trademarks)
-  [Cast button states](https://developers.google.com/cast/docs/design_checklist/cast-button)
-  [Official Cast artwork](https://developers.google.com/cast/docs/get-started#download_cast_icons_optional)
+- **AirPlay in Safari.** Follow Apple's custom media-control example for the web picker. Use the official
+  video glyph from Apple Design Resources in black, white, or one custom tint. Show the control when
+  `webkitplaybacktargetavailabilitychanged` reports an available target. Activate it with
+  `webkitShowPlaybackTargetPicker()`. Lux applies the custom media-player guidance to this picker button
+  and the identity restriction to other interactive elements.
+  [Safari media controls](https://developer.apple.com/documentation/webkitjs/adding_an_airplay_button_to_your_safari_media_controls)
+  [Apple Design Resources](https://developer.apple.com/design/resources/)
+- **Cast.** Use the SDK's `google-cast-launcher` on the web, `MediaRouteButton` on Android and Google TV,
+  and `GCKUICastButton` on iOS. The SDK provides the glyph and dialog for connecting, controlling, and
+  disconnecting. Follow the checklist for placement and for disconnected, connecting, and connected states.
+  [Cast button checklist](https://developers.google.com/cast/docs/design_checklist/cast-button)
+  [Cast dialog checklist](https://developers.google.com/cast/docs/design_checklist/cast-dialog)
 - **PiP and full screen.** The table covers Lux-owned controls. System-owned controls retain their platform
   presentation, and AVKit provides images for native PiP controls.
   [Apple PiP guidance](https://developer.apple.com/documentation/avkit/adopting-picture-in-picture-in-a-custom-player)
 
-Keep AirPlay and Cast geometry outside the theme's override and animation maps. Their reserved identifiers
-are for host controls. Apply theme styling to the surrounding control and use only the colour options the
-platform allows for the official glyph.
+Place both route controls at the top level of the control bar. The theme contract reserves `airplay` and `cast`
+for host controls and allows only the tint and size that the platform supports. Keep their geometry outside
+the theme's override and animation maps.
 
 ## Draft layout
 
@@ -123,8 +134,9 @@ snake case for the manifest keys and lower-case kebab case for the SVG files, as
 ```
 
 The embedded contract supplies omitted themeable glyphs with the draft's validation warning. Official themes
-provide all themeable glyphs. The draft JSON Schema validates key and path syntax. The theme contract validator
-would enforce the ID inventory and keep the platform route identifiers outside it.
+provide all themeable glyphs. The draft JSON Schema validates key and path syntax. The schema still needs to
+mark `airplay` and `cast` as reserved IDs with tint and size only. The theme contract validator would enforce
+the ID inventory and keep reserved IDs out of the SVG overrides.
 
 [material]: https://github.com/google/material-design-icons/tree/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/symbols/web
 [lucide]: https://github.com/lucide-icons/lucide/tree/800d7ece06c5849706e449a2de95437cdc769bf8/icons
