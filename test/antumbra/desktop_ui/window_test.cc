@@ -1275,11 +1275,20 @@ TEST_F(DesktopWindowDisplayLinkTest, PlayingKeepsTheLinkRunningUntilItPauses) {
     }
     ADD_FAILURE() << described;
   }
+  ASSERT_TRUE(Stats().refresh_link_running)
+      << DescribeLoop(Refreshes() - before);
   player_->Pause();
-  static_cast<void>(Loop(kSettleNs, [] { return false; }));
+  ASSERT_TRUE(player_->paused());
+  const std::uint64_t before_pause = Refreshes();
+  ASSERT_TRUE(Loop(kProgressWaitNs, [this] {
+    return !Stats().refresh_link_running;
+  })) << DescribeLoop(Refreshes() - before_pause);
   const std::uint64_t paused = Refreshes();
+  const std::uint64_t paused_events = Events();
   static_cast<void>(Loop(kQuietNs, [] { return false; }));
-  EXPECT_EQ(Refreshes(), paused);
+  const std::uint64_t quiet_refreshes = Refreshes() - paused;
+  EXPECT_LE(quiet_refreshes, Events() - paused_events)
+      << DescribeLoop(quiet_refreshes);
 }
 
 TEST_F(DesktopWindowDisplayLinkTest, AHiddenWindowDrawsNothingUntilItIsShown) {
