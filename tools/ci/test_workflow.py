@@ -1455,6 +1455,9 @@ class LiveAcceptanceWorkflowTest(unittest.TestCase):
                       self.steps["Test the checker"]["run"])
         self.assertIn("tools/live_acceptance/live_acceptance.py",
                       self.steps["Play the live origins and check the evidence"]["run"])
+        latency = self.steps["Measure latency at the desktop HLS video sink"]["run"]
+        self.assertIn("tools/live_acceptance/live_frame_latency.py", latency)
+        self.assertIn("$RUNNER_TEMP/live-acceptance/hls-frame-latency", latency)
         upload = self.steps["Upload live evidence"]
         self.assertEqual(upload["if"], "always()")
         self.assertEqual(upload["with"]["path"], "${{ runner.temp }}/live-acceptance")
