@@ -122,7 +122,7 @@ class WebAudioClockTest : public testing::TestWithParam<Timing> {
     }
   }
 
-  [[nodiscard]] int64_t BufferMicros() const {
+  [[nodiscard]] static int64_t BufferMicros() {
     return GetParam().device_buffer_frames * 1'000'000 / kRate;
   }
 
@@ -238,15 +238,14 @@ class WebAudioClockTest : public testing::TestWithParam<Timing> {
         static_cast<double>(now_us_ - kStartMicros - kFreeRunMicros -
                             kDeviceDelayMicros) *
         kRate / 1'000'000.0;
-    const auto after = std::upper_bound(
-        rendered_.begin(), rendered_.end(), context_frame,
-        [](double frame, const Rendered& quantum) {
-          return frame < static_cast<double>(quantum.context_frame);
-        });
-    if (after == rendered_.begin() || std::prev(after)->silent) {
+    if (context_frame < 0.0) {
       return std::nullopt;
     }
-    const Rendered& quantum = *std::prev(after);
+    const auto index = static_cast<size_t>(context_frame / kQuantumFrames);
+    if (index >= rendered_.size() || rendered_[index].silent) {
+      return std::nullopt;
+    }
+    const Rendered& quantum = rendered_[index];
     const double media_frame =
         static_cast<double>(quantum.media_frame) +
         (context_frame - static_cast<double>(quantum.context_frame));
