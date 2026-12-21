@@ -54,6 +54,16 @@
       }
     }
   },
+  "routeControls": {
+    "airplay": {
+      "tint": "{color.control.foreground}",
+      "activeTint": "{color.accent.played}",
+      "size": "{target.minimum}"
+    },
+    "cast": {
+      "tint": "{color.control.foreground}"
+    }
+  },
   "icons": {
     "play": "icons/play.svg",
     "pause": "icons/pause.svg",

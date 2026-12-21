@@ -44,6 +44,9 @@ that state's icon, an untrimmed stroke and its own token colours. Something that
 such as the hidden controls or the time preview after scrubbing, can end anywhere. `lux-theme check` reports a
 track that breaks this.
 
+AirPlay and Cast draw their own connection states. Their glyphs expose no parts to tracks, and `airplay` and
+`cast` cannot supply path or clip geometry.
+
 A **part** is a shape in an icon's SVG file that has an `id`. `icon.arc` targets the shape with `id="arc"`.
 
 ## Primitives

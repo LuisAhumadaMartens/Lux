@@ -240,9 +240,9 @@ declared value.
    of 32, 4096 tokens, alias chains of 16 and no cycles, and 4096 path commands in an icon. Fonts and animations
    have their own limits below.
 2. **Validate** against the contract: the manifest, the token types and ranges, that every semantic token and
-   every `required` setting is present, that each layout places `progress` at most once and every slot
-   exactly once, that every animation stays within its slot's targets and bounds, and that every
-   cross-reference and default is valid.
+   every `required` setting is present, that each layout places `progress` at most once and each of its
+   declared slots and its `rest` slot exactly once, that every animation stays within its slot's targets and
+   bounds, and that every cross-reference and default is valid.
 3. **Resolve and check** a candidate in this order. Apply base files, then selected option overlays in ascending
    ASCII option-name order, then the active scheme, contrast, density, motion and dynamic-range overlays in that
    order. Within a file list, later files override earlier ones. Apply effective integrator token overrides,
@@ -348,10 +348,19 @@ resolver and playground must agree on this vector.
 
 ### Icons and decorations
 
-- **A theme ships its own icon set**, one SVG file for each icon name in the contract, and may replace every
-  icon. An icon the theme omits comes from the contract's default icon set, which is embedded with the contract
-  in every build that has a renderer, and validation warns. An icon added by a later contract reaches an older
-  theme the same way. Official themes provide every icon, which the strict check enforces.
+- **Lux icons.** A theme may replace every Lux glyph. The contract embeds Lux-owned artwork on a 24-unit grid
+  for every replaceable ID. A community theme that omits one uses the embedded glyph and receives a warning.
+  Official themes provide every replaceable glyph. Existing IDs keep their meanings.
+- **Platform route controls.** The contract reserves `airplay` and `cast` for top-level controls. The renderer
+  observes platform availability and placement rules, including when a narrow layout moves other controls into
+  an overflow menu. Each available button opens its platform picker or dialog directly. Its glyph, connection
+  states and animations belong to the platform. The validator rejects either ID as an icon, decoration or
+  source of path or clip geometry. Both IDs are outside icon fallback and the official-theme completeness check.
+- The optional `routeControls` map accepts only `airplay` and `cast`. For each, `tint` and `activeTint` refer
+  to colour tokens and `size` to a positive dimension token for the button box. The resolver checks their
+  types and values after overlays. Renderers apply only the tints and size supported by the platform, preserve
+  its minimum hit area and use its defaults for omitted properties. The existing icon contrast rule applies
+  to theme-supplied tints in their respective states.
 - Icons and decorations are SVG in a strict subset: `svg` with a `viewBox`, `g`, `path`, the basic shapes,
   `defs`, `linearGradient`, `radialGradient`, `stop` and `clipPath`. Shapes are filled, with `fill-rule`, or
   stroked, with a width, cap, join, mitre limit, dash array and dash offset. An `id` on a shape names a **part**
@@ -712,8 +721,8 @@ configuration error.
 
 ### Full screen on Apple platforms
 
-Themed controls are Lux's own views drawn by the SwiftUI renderer from the resolved theme, in every presentation
-mode. `AVPlayerViewController` is never used, so there are no system controls to fall back to.
+The SwiftUI renderer hosts the platform route controls alongside Lux's themed views in native full screen.
+`AVPlayerViewController` is never used, so there are no system controls to fall back to.
 
 - **Presentation.** Native full screen keeps ADR-0040's own container: the player view moves into a full-screen
   controller owned by Lux, and the same renderer and resolved theme keep drawing. On iPad the container fills the
@@ -727,8 +736,8 @@ mode. `AVPlayerViewController` is never used, so there are no system controls to
   controls are visible, so scrubbing does not leave the app.
 - **Picture in Picture.** ADR-0040's suspend-and-restore is unchanged. The Picture in Picture window is drawn by
   the system and cannot be themed; the theme returns with the controls when it ends.
-- **AirPlay.** The route button is a themed Lux control placed over the system route picker, whose list is
-  system UI. During AirPlay video through the `AVPlayer` capability of
+- **AirPlay.** The renderer hosts `AVRoutePickerView` directly. The system supplies the audio or video glyph
+  and route list. During AirPlay video through the `AVPlayer` capability of
   [ADR-0045](0045-render-apple-playback-from-sample-buffers-with-an-avplayer-capability-in-m7.md), the device
   keeps the themed controls over a themed placeholder while the picture plays remotely.
 - **tvOS.** The player is always a full window, and focus follows `umbra::ui`'s focus graph, which comes from

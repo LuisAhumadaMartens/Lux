@@ -188,6 +188,20 @@ The maintainer's blue for the classic two-row look, `oklch(66.2% 0.187 249.8)`, 
 and blue 255.0 on a scale of 255. The rounded OKLCH triple is therefore a hair outside sRGB, and the gamut
 mapping specified in ADR-0069 brings it to `#0096FF`.
 
+### Platform route buttons
+
+Slate shows the tint and size tokens for route buttons. The renderer keeps each available control at the top
+level of the player bar. On Apple platforms, `AVRoutePickerView` draws the system glyph and exposes normal and
+active tints. For Safari's web picker, Lux interprets Apple's guidance as requiring the official AirPlay video
+artwork with one tint. The button appears when `webkitplaybacktargetavailabilitychanged` reports a target and
+opens the picker with `webkitShowPlaybackTargetPicker()`.
+[Apple AirPlay guidance](https://developer.apple.com/design/human-interface-guidelines/airplay) ·
+[Safari media controls](https://developer.apple.com/documentation/webkitjs/adding_an_airplay_button_to_your_safari_media_controls)
+
+For Cast, the renderer hosts `google-cast-launcher` on the web, `MediaRouteButton` on Android and Google TV,
+or `GCKUICastButton` on iOS. The SDK supplies the glyph, connection states, and dialog. The renderer follows
+the SDK's placement and availability rules. [Cast button checklist](https://developers.google.com/cast/docs/design_checklist/cast-button)
+
 ## 5. Store rules for downloaded themes
 
 Apple's App Review Guideline 2.5.2 forbids an app from downloading or running code that introduces or changes

@@ -21,15 +21,16 @@ blur allowed only at the head, or one registered effect whose fallback follows t
 When `ui.video.fill.filter` names a stack, look it up in `filters` and validate its value against
 `#/$defs/ambientFilterStack`. Repeat this check when a setting or option changes the selected name.
 The rules that need the contract are in ADR-0069 and belong to the validator
-in `umbra::theme`: that every semantic token, every icon and every required setting is present, that each layout
-places every slot exactly once, that every name a section refers to exists, that settings keys are themeable, and
-that each served class has a default belonging to it, and that the resolved contrast pairs meet the threshold of
+in `umbra::theme`: that every semantic token and required setting is present, that each layout places each of
+its declared slots and its rest slot exactly once, that every name a section refers to exists, that settings keys are
+themeable, that each served class has a default belonging to it, and that the resolved contrast pairs meet the threshold of
 their role in each output gamut. The same holds for the newer sections: that an animation's targets belong to its
 slot, that morph sources have matching topology, that keyframe offsets rise from 0 to 1, that a transition's
 delay and duration total at most 2000 ms, that a target drawn at the end of a transition ends at rest, that no
 animation flashes more than three times in a second, that a loop's colour keyframes keep their contrast, that a
 theme has at most four font faces in total, that every font passes the sanitiser and its limits, and that a
-`fontFamily` token ends with `system`. A missing icon is a warning, not an error. An option overlay may set
+`fontFamily` token ends with `system`. A missing replaceable icon uses embedded artwork with a warning. The strict
+check requires official themes to supply it. An option overlay may set
 `ui.video.fit`, `ui.size.mode` and `ui.size.aspect_ratio`; only the manifest's own `settings` may not repeat
 them. Harbour deliberately serves mobile with both `edge` and `hybrid`. Reversing those two keys or packing
 the folder must still select `hybrid` for an empty mobile override.
@@ -47,11 +48,14 @@ the folder must still select `hybrid` for an empty mobile override.
 [Theming, video sizing and filters](../theming-sizing-and-filters.md) maps each variant of the maintainer's
 prototype to the manifest that expresses it.
 
-The schema accepts all three manifests. Sixty-two further cases, each one change to a manifest, give the expected
-result:
+The schema accepts all three manifests. The table gives examples of changes to a manifest and their expected results.
 
 | Case | Expected result |
 |------|-----------------|
+| Either route ID as an icon, decoration or path or clip source | Reject |
+| A route style with tint and size token references, as in Slate | Accept. The resolver checks colour and dimension types |
+| A route style with artwork, an animation or an unknown route ID | Reject |
+| Either component of `aspectRatio` greater than 10000 | Reject |
 | No `icons` section, or an empty one | Accept; the contract's default icon set fills in, with warnings |
 | No `fit`, `sizing` or `aspectRatio`, no `fonts`, or no `animations` | Accept; the defaults apply and nothing animates |
 | `fit`, `sizing` or `aspectRatio` outside its values, or its settings key repeated in `settings` | Reject |
