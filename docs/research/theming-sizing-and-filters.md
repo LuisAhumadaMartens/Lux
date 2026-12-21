@@ -130,7 +130,7 @@ a full-resolution blur scales.
 | Android and Google TV | No SDK, emulator or device on this Mac | The Android implementation issue, on API 28 and on API 31 or later |
 | Linux desktop (Vulkan) | No Linux machine | The desktop implementation issue |
 | Firefox | The cached build did not start | The web implementation issue, on CI |
-| Protected content | No protected stream in the spike | Each platform issue: confirm that sampling fails closed and the solid fill appears |
+| Protected content | No protected stream in the spike | Each renderer must switch from a clear ad to protected content with a sample pending. The first protected frame shows solid fill and a solid glass backdrop. A late ad sample changes neither. On return to clear content, decoration resumes only with a fresh sample |
 
 The budget in ADR-0070 is therefore provisional, and no ambient fill ships on a platform before its row here has
 a number.

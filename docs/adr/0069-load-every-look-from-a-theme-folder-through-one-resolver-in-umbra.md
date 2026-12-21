@@ -602,7 +602,7 @@ The official identity is matched on the numeric identifiers in the certificate, 
 re-registered account therefore cannot inherit the badge, and neither can another repository that calls a
 workflow of this one, because a certificate issued to a called workflow names the caller's repository.
 
-**Verification** happens offline, in `umbra::theme`, in five steps:
+**Verification** happens offline, in `umbra::theme`, in six steps:
 
 1. The digest of the bundle equals the signed digest, and the signature verifies under the certificate's key.
 2. The signing time is established from the log's signed entry timestamp, or from an RFC 3161 timestamp whose
@@ -654,9 +654,18 @@ release embeds the current snapshot. At run time a newer snapshot is accepted on
 verifies as official against the snapshot the player already holds and its sequence number is higher. Trust
 therefore starts from the build and moves forward link by link.
 
-- **No dead ends.** The workflow issues a snapshot whenever Sigstore's roots change, while the outgoing keys
+- **Recovery after time offline.** The age limit governs theme badges and admission. To authorise a snapshot update,
+  check the candidate's signature evidence at signing time against the currently trusted snapshot, including
+  its official workflow identity, permitted tag, applicable revocations and required signatures. Use this
+  update check even when themes report `trust_stale`. Only an authenticated candidate with a higher sequence
+  number can replace the current snapshot. Evaluate theme policy again against the accepted snapshot before
+  the next selection.
+- **Key rotation.** The workflow issues a snapshot whenever Sigstore's roots change, while the outgoing keys
   are still valid, and keeps every snapshot. An update is the chain of snapshots after the one the player holds,
   applied in order, so a player that was offline through a key rotation still catches up.
+  For example, a player with stale snapshot 5 can accept snapshot 6 signed under the keys in 5, then snapshot
+  7 signed under the keys in 6. If 7 fails verification, 6 remains current. If 6 is itself stale, the age
+  limit still applies to themes.
 - **Urgent changes.** A revocation or a root change does not wait for a Lux release: the release workflow, run
   on a protected `trust-*` tag, publishes a snapshot and nothing else.
 - **Persistence.** The player keeps the newest accepted snapshot in the port's preference storage and starts

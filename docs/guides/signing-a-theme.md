@@ -16,7 +16,7 @@ latest.
 |-------|------|
 | Lux official | The theme was signed by the release workflow of the Lux repository. Nobody else can get this badge |
 | Verified, with your identity | Your signature checks out. For a theme signed in your GitHub repository the identity reads `github.com/<owner>` |
-| Unverified | The theme has no signature, or the player is too old to know the service that issued yours |
+| Unverified | The theme has no signature, the player does not recognise the issuer or log, or the app considers the trust data stale |
 | Built in | The theme is part of the app. The app vouches for it, and no signature is involved |
 
 An app can choose to load signed themes only, or only themes from publishers it lists.
@@ -49,10 +49,13 @@ permissions:
   id-token: write
 
 steps:
-  - run: lux-theme check --strict .
+  - run: lux-theme check .
   - run: lux-theme pack . --output "$ID-$VERSION.luxtheme"
   - run: cosign sign-blob --yes --bundle "$ID-$VERSION.luxtheme.sigstore.json" "$ID-$VERSION.luxtheme"
 ```
+
+The check reports missing Lux icons as warnings. Community themes may use the default artwork for those icons.
+Official themes run the strict check and supply every replaceable icon.
 
 `id-token: write` is what lets the job prove its identity. Run it on GitHub-hosted runners, and pin the actions
 that install `lux-theme` and `cosign` to a commit.
@@ -116,7 +119,8 @@ what people are shown.
 |---------|--------------|------------|
 | The bundle was changed after signing | The player refuses it and says why | Publish the two files exactly as the workflow made them |
 | You released a version you regret | It keeps loading where it is installed | Release a higher version. To stop the old one from loading, open an issue in the Lux repository and ask for it to be added to the revocation list. Players refuse it, signed or not, once they have the list that names it |
-| A player shows your theme as unverified | The player's trust data is older than the Sigstore service that signed your theme | Nothing on your side; the app updates its trust data or its copy of Lux |
+| A signed theme shows `issuer_unknown` | The player does not recognise the issuer or log | The app can supply updated trust data |
+| A signed theme shows `trust_stale` | The trust data is older than the app allows | The app can supply a signed snapshot chain even while the current snapshot is stale |
 | The device is offline | Nothing changes | Verification needs no network |
 
 Lux publishes the revocation list from its release workflow. An entry can name one bundle, one version or a

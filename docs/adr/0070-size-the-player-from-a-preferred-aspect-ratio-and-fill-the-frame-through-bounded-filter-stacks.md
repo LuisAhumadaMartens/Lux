@@ -137,7 +137,8 @@ named filter stack. The player, not the theme, controls its cost:
 - It may update less often than the picture, with a cross-fade between updates.
 - On the web it is drawn through WebGL. A two-dimensional canvas blurred with a CSS filter halved the frame rate
   in WebKit in the spike, and WebGL did not.
-- The first ambient frame fades in from the solid colour, and a change of content cross-fades.
+- The first eligible ambient frame fades in from the solid colour. Frames may cross-fade while ambient fill
+  remains available for both.
 
 Whoever composites the picture draws the fill. A new port capability, **frame sampling**, says what is possible
 for the current load: `every_frame`, `throttled` or `none`. The desktop presenter and the web canvas output have
@@ -154,8 +155,10 @@ Ambient fill is decoration, so it gives way. The solid colour is used instead wh
   reported a late video frame while the ambient pass was running;
 - the platform lacks the operations and no fallback applies, as on Android below API 31.
 
-A change between ambient and solid during playback, for instance when a clear ad is followed by protected
-content, is a cross-fade.
+On the first presentation affected by any of these conditions, cancel the ambient transition and draw the
+solid colour. Discard cached ambient frames and ignore outstanding sampling results for the previous load
+or eligibility state. When sampling becomes eligible again, keep the solid colour until a fresh sample for
+the current load is ready.
 
 **HDR.** The ambient copy is taken after tone mapping to SDR and is composited no brighter than
 `luminance.reference_white` multiplied by the stack's brightness, which is limited to 1 over HDR video. The fill
@@ -196,7 +199,10 @@ A **glass surface** names a stack, a tint and a solid fallback colour, and the f
 uses `backdrop-filter`, which the spike measured as free at dock size. On desktop the presenter has the frame.
 On Apple platforms and Android, glass over the picture needs frame sampling like the ambient fill; the system
 materials are not used, because their radius and tint cannot be set and the result would differ by platform.
-`ui.surface.glass.enabled`, reduced transparency, high contrast and the low-memory profile select the fallback.
+Use the solid surface when `ui.surface.glass.enabled` is false, reduced transparency or high contrast is
+active, or the low-memory profile is active. On every renderer, a glass surface over protected video uses its
+solid fallback from the first protected frame. The same rule applies when the surface needs a sample that
+is unavailable. Discard any cached backdrop and pending result as for ambient fill.
 
 **Registered effects** are the extension point. An app registers a named effect with its renderer, as native
 code for that platform: HLSL compiled at build time on desktop, a shader in the app's bundle on Apple platforms,
