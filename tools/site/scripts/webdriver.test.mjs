@@ -2,12 +2,13 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { after, before, test } from "node:test";
 
-import { WebDriverError, WebDriverPage, WebDriverSession, pageErrorScript } from "./webdriver.mjs";
+import { WebDriverError, WebDriverPage, WebDriverSession, pageErrorScript, waitForWebDriver } from "./webdriver.mjs";
 
 const requests = [];
 let server;
 let endpoint;
 let behaviour;
+let statusReplies;
 
 before(async () => {
   server = createServer(async (request, response) => {
@@ -20,6 +21,10 @@ before(async () => {
     requests.push({ method: request.method, path: request.url, body });
     const reply = (status, value) => response.writeHead(status, { "content-type": "application/json" })
       .end(JSON.stringify({ value }));
+    if (request.method === "GET" && request.url === "/status") {
+      statusReplies.shift()(reply);
+      return;
+    }
     if (request.method === "POST" && request.url === "/session") {
       response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({
         value: { sessionId: "abc", capabilities: { browserName: "Safari", browserVersion: "26.0" } },
@@ -62,6 +67,30 @@ async function open() {
   const session = await WebDriverSession.create(endpoint, { browserName: "safari" });
   return { session, page: new WebDriverPage(session) };
 }
+
+test("startup waits through HTTP errors and a driver reporting not ready", async () => {
+  statusReplies = [
+    (reply) => reply(503, null),
+    (reply) => reply(200, { ready: false }),
+    (reply) => reply(200, { ready: true }),
+  ];
+  await waitForWebDriver(endpoint, AbortSignal.timeout(5000));
+  assert.deepEqual(statusReplies, []);
+});
+
+test("startup aborts an unanswered probe and reports the last HTTP status", { timeout: 5000 }, async () => {
+  const controller = new AbortController();
+  const cause = new Error("driver exited");
+  statusReplies = [
+    (reply) => reply(503, null),
+    () => controller.abort(cause),
+  ];
+  await assert.rejects(waitForWebDriver(endpoint, controller.signal), {
+    message: "WebDriver did not become ready (last probe: HTTP 503)",
+    cause,
+  });
+  assert.deepEqual(statusReplies, []);
+});
 
 test("a session reports the browser the driver started", async () => {
   const { session } = await open();
