@@ -125,24 +125,25 @@ web declarations for all three display classes. For each display it checks the c
 syntaxes, since one token may fall back while the other uses a wider gamut. The lowest ratio must meet the threshold. Colours are composited
 source-over in sRGB encoding before the WCAG relative luminance is taken.
 
-### Playground and runtime themes
+### Playground
 
 - The playground shows the shipped colours as `oklch()`, accepts `oklch()` as well as hexadecimal input, and
   exports an OKLCH edit as a DTCG OKLCH colour without a `hex` member.
 - The playground labels each ratio as an sRGB preview estimate and shows whether it meets the pair’s threshold in that preview. The token validator
   determines whether an export meets the minimum across all gamuts and Resolver contexts.
-- The runtime token-map API keeps taking the generated colour type. Whether a theme file may carry OKLCH to a
-  loader that converts it at run time belongs to the theme architecture (#1660). If it may, that loader must
-  reproduce this generator's values and prove it against vectors generated from it.
 
 ### What this supersedes
 
 This ADR supersedes the authoring rule and the web rule in ADR-0019's *Wide gamut* paragraph: OKLCH joins the
 accepted colour spaces as the default, the web output gains the declarations above, and a colour authored in
-Rec. 2020 reaches the web as `oklch()` instead of `color(rec2020 …)`. The rest of ADR-0019 stands, including the
+Rec. 2020 reaches the web as `oklch()` instead of `color(rec2020 …)`. The generated-token pipeline retains the
 sRGB fallback for every colour outside sRGB, the values and typed outputs of colours authored in Display P3 or
 Rec. 2020, the HDR tokens, and the requirement that contrast is checked on generated fallbacks as well as on
 authored colours.
+
+[ADR-0069](0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md) defines the replacement runtime theme system,
+including its own OKLCH inputs, palette mapping and web output. This decision applies while the generated
+token values remain in use.
 
 ## Consequences
 
@@ -166,7 +167,6 @@ authored colours.
   the newer curve would need its values converted. No shipped token is authored in Rec. 2020.
 
 **Follow-ups**
-- #1660 decides whether theme files carry OKLCH to a run-time loader, under the constraint above.
 - D-19 (#19) and M11 map the Display P3 values onto each renderer's compositing, as ADR-0019 already requires.
 - If the DTCG Color module adopts the 2.4 curve for Rec. 2020, a new ADR decides whether authored values follow it.
 
