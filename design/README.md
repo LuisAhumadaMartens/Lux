@@ -184,6 +184,14 @@ rejects when it holds a literal colour, a colour function or a length outside th
 compiles Kotlin with `kotlinc -Werror` on Linux and runs `swiftc -typecheck` on macOS. The C++ tests check sample
 tokens with `static_assert`, and the installed-consumer test compiles the header at exactly C++20.
 
+## Theme contract
+
+[`contract/`](contract/README.md) holds the versioned theme contract, the JSON Schema for the `theme.json`
+manifest and three example manifests, as ADR-0069 describes. `contract/contract.json` lists the token names and
+types of this directory, the icon identifiers of `icons/icons.json` and the rest of the vocabulary a theme may use.
+`python3 tools/design/check_theme_contract.py` fails when the contract, the schema, the tokens or the icon set
+disagree.
+
 ## Contrast evidence
 
 `tools/design/check_tokens.py` resolves all 64 mode permutations (including both themes, both contrast modes,

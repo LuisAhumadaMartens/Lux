@@ -1,0 +1,492 @@
+{
+  "contract": 1,
+  "format": 1,
+  "schemes": [
+    "dark",
+    "light"
+  ],
+  "tokenContexts": {
+    "scheme": [
+      "dark",
+      "light"
+    ],
+    "contrast": [
+      "high"
+    ],
+    "density": [
+      "phone",
+      "tablet",
+      "desktop",
+      "tv"
+    ],
+    "motion": [
+      "reduced"
+    ],
+    "dynamic-range": [
+      "hdr"
+    ]
+  },
+  "tokens": {
+    "semantic": {
+      "color.accent.played": "color",
+      "color.border.subtle": "color",
+      "color.control.background": "color",
+      "color.control.disabled": "color",
+      "color.control.foreground": "color",
+      "color.control.hover": "color",
+      "color.control.pressed": "color",
+      "color.focus.ring": "color",
+      "color.surface.base": "color",
+      "color.surface.elevated": "color",
+      "color.surface.overlay": "color",
+      "color.surface.scrim": "color",
+      "color.text.disabled": "color",
+      "color.text.primary": "color",
+      "color.text.secondary": "color",
+      "elevation.modal": "shadow",
+      "elevation.panel": "shadow",
+      "elevation.raised": "shadow",
+      "layer.ad_chrome": "number",
+      "layer.ad_sdk_container": "number",
+      "layer.captions": "number",
+      "layer.controls": "number",
+      "layer.video_surface": "number",
+      "luminance.hdr_highlight_ceiling": "number",
+      "luminance.reference_white": "number",
+      "motion.duration.instant": "duration",
+      "motion.duration.long": "duration",
+      "motion.duration.medium": "duration",
+      "motion.duration.short": "duration",
+      "motion.easing.emphasized": "cubicBezier",
+      "motion.easing.standard": "cubicBezier",
+      "opacity.disabled": "number",
+      "radius.large": "dimension",
+      "radius.medium": "dimension",
+      "radius.pill": "dimension",
+      "radius.small": "dimension",
+      "spacing.extra_large": "dimension",
+      "spacing.large": "dimension",
+      "spacing.medium": "dimension",
+      "spacing.none": "dimension",
+      "spacing.small": "dimension",
+      "spacing.tight": "dimension",
+      "target.minimum": "dimension",
+      "typography.font_family.ui": "fontFamily",
+      "typography.font_size.body": "dimension",
+      "typography.font_size.caption": "dimension",
+      "typography.font_size.display": "dimension",
+      "typography.font_size.title": "dimension",
+      "typography.font_weight.bold": "fontWeight",
+      "typography.font_weight.medium": "fontWeight",
+      "typography.font_weight.regular": "fontWeight",
+      "typography.line_height.body": "number",
+      "typography.line_height.compact": "number"
+    },
+    "component": {
+      "player.ad.band.background": "color",
+      "player.ad_band.background": "color",
+      "player.ad_chrome.badge.background": "color",
+      "player.button.background": "color",
+      "player.button.background.disabled": "color",
+      "player.button.background.focus": "color",
+      "player.button.background.hover": "color",
+      "player.button.background.pressed": "color",
+      "player.button.foreground": "color",
+      "player.button.foreground.disabled": "color",
+      "player.button.foreground.focus": "color",
+      "player.button.foreground.hover": "color",
+      "player.button.foreground.pressed": "color",
+      "player.button.radius": "dimension",
+      "player.captions.font_size": "dimension",
+      "player.captions.text": "color",
+      "player.captions.window": "color",
+      "player.focus.ring": "color",
+      "player.seekbar.played": "color",
+      "player.seekbar.track": "color"
+    }
+  },
+  "icons": {
+    "grid": 24,
+    "replaceable": [
+      "captions",
+      "dot",
+      "error",
+      "fullscreen_enter",
+      "fullscreen_exit",
+      "open_external",
+      "pause",
+      "pip",
+      "play",
+      "seek",
+      "seek_back",
+      "seek_forward",
+      "settings",
+      "skip_ad",
+      "spinner",
+      "volume_low",
+      "volume_off",
+      "volume_on"
+    ],
+    "route": [
+      "airplay",
+      "cast"
+    ]
+  },
+  "controls": {
+    "placeable": [
+      "play_pause",
+      "mute",
+      "volume",
+      "settings",
+      "fullscreen",
+      "live"
+    ],
+    "unplaceable": [
+      "seek_bar",
+      "skip_ad",
+      "ad_learn_more"
+    ]
+  },
+  "routeControls": {
+    "ids": [
+      "airplay",
+      "cast"
+    ],
+    "properties": [
+      "tint",
+      "activeTint",
+      "size"
+    ]
+  },
+  "layout": {
+    "classes": [
+      "desktop",
+      "mobile",
+      "tv"
+    ],
+    "slots": [
+      "leading",
+      "centre",
+      "trailing",
+      "top_leading",
+      "top_trailing"
+    ],
+    "regions": [
+      "top",
+      "centre",
+      "bottom",
+      "edge"
+    ],
+    "items": [
+      "progress",
+      "spacer",
+      "time_primary",
+      "time_secondary",
+      "title",
+      "slot"
+    ],
+    "growingItems": [
+      "progress",
+      "spacer"
+    ],
+    "limits": {
+      "layouts": 12,
+      "rows": 3,
+      "itemsPerRow": 8,
+      "controlsPerSlot": 32
+    }
+  },
+  "animations": {
+    "limits": {
+      "transitionMs": 2000,
+      "delayMs": 1000,
+      "loopMinMs": 250,
+      "loopMaxMs": 10000,
+      "reducedTransitionMs": 200,
+      "reducedLoopMinMs": 1000,
+      "keyframes": 16,
+      "tracks": 16,
+      "staggerMs": 200
+    },
+    "properties": [
+      "opacity",
+      "translate",
+      "scale",
+      "rotate",
+      "path",
+      "trim",
+      "dash_offset",
+      "clip",
+      "fill",
+      "stroke",
+      "stop_color",
+      "stop_offset"
+    ],
+    "reducedProperties": [
+      "opacity",
+      "fill",
+      "stroke",
+      "stop_color"
+    ],
+    "targets": [
+      "icon",
+      "icon.part",
+      "decoration",
+      "region",
+      "items",
+      "knob",
+      "track",
+      "preview"
+    ],
+    "slots": {
+      "controls.show": {
+        "kind": "transition",
+        "direction": "forwards",
+        "icons": [],
+        "targets": [
+          "region",
+          "items"
+        ]
+      },
+      "controls.hide": {
+        "kind": "transition",
+        "direction": "forwards",
+        "icons": [],
+        "targets": [
+          "region",
+          "items"
+        ]
+      },
+      "loading": {
+        "kind": "loop",
+        "direction": "loop",
+        "icons": [
+          "spinner"
+        ],
+        "targets": [
+          "icon",
+          "icon.part",
+          "decoration"
+        ]
+      },
+      "buffering": {
+        "kind": "loop",
+        "direction": "loop",
+        "icons": [
+          "spinner"
+        ],
+        "targets": [
+          "icon",
+          "icon.part",
+          "decoration"
+        ]
+      },
+      "playPause": {
+        "kind": "transition",
+        "direction": "reversible",
+        "icons": [
+          "play",
+          "pause"
+        ],
+        "targets": [
+          "icon",
+          "icon.part"
+        ]
+      },
+      "volume": {
+        "kind": "transition",
+        "direction": "forwards",
+        "icons": [
+          "volume_on",
+          "volume_low",
+          "volume_off"
+        ],
+        "targets": [
+          "icon",
+          "icon.part"
+        ]
+      },
+      "captionsToggle": {
+        "kind": "transition",
+        "direction": "reversible",
+        "icons": [
+          "captions"
+        ],
+        "targets": [
+          "icon",
+          "icon.part"
+        ]
+      },
+      "fullscreenToggle": {
+        "kind": "transition",
+        "direction": "reversible",
+        "icons": [
+          "fullscreen_enter",
+          "fullscreen_exit"
+        ],
+        "targets": [
+          "icon",
+          "icon.part"
+        ]
+      },
+      "seek": {
+        "kind": "transition",
+        "direction": "mirrored",
+        "icons": [
+          "seek_back",
+          "seek_forward"
+        ],
+        "targets": [
+          "icon",
+          "icon.part",
+          "decoration"
+        ]
+      },
+      "scrub": {
+        "kind": "transition",
+        "direction": "reversible",
+        "icons": [],
+        "targets": [
+          "knob",
+          "track",
+          "preview"
+        ]
+      },
+      "error": {
+        "kind": "transition",
+        "direction": "forwards",
+        "icons": [
+          "error"
+        ],
+        "targets": [
+          "icon",
+          "icon.part",
+          "region"
+        ]
+      }
+    }
+  },
+  "filters": {
+    "limits": {
+      "operations": 8,
+      "effectFallbackOperations": 8
+    },
+    "operations": {
+      "blur": {
+        "position": "first",
+        "parameters": {
+          "radius_px": {
+            "minimum": 0,
+            "maximum": 64
+          },
+          "radius_percent": {
+            "minimum": 0,
+            "maximum": 25
+          }
+        }
+      },
+      "brightness": {
+        "position": "any",
+        "parameters": {
+          "amount": {
+            "minimum": 0,
+            "maximum": 2
+          }
+        }
+      },
+      "contrast": {
+        "position": "any",
+        "parameters": {
+          "amount": {
+            "minimum": 0,
+            "maximum": 2
+          }
+        }
+      },
+      "saturate": {
+        "position": "any",
+        "parameters": {
+          "amount": {
+            "minimum": 0,
+            "maximum": 3
+          }
+        }
+      },
+      "tint": {
+        "position": "any",
+        "parameters": {
+          "color": {
+            "type": "colour"
+          },
+          "amount": {
+            "minimum": 0,
+            "maximum": 1
+          }
+        }
+      },
+      "vignette": {
+        "position": "any",
+        "parameters": {
+          "amount": {
+            "minimum": 0,
+            "maximum": 1
+          }
+        }
+      },
+      "opacity": {
+        "position": "any",
+        "parameters": {
+          "amount": {
+            "minimum": 0,
+            "maximum": 1
+          }
+        }
+      },
+      "noise": {
+        "position": "any",
+        "parameters": {
+          "amount": {
+            "minimum": 0,
+            "maximum": 0.2
+          }
+        }
+      }
+    },
+    "effect": {
+      "wholeStack": true,
+      "fallback": "required"
+    }
+  },
+  "settings": {
+    "themeable": {
+      "ui.controls.auto_hide_ms": "optional",
+      "ui.controls.idle": "optional",
+      "ui.layout.desktop": "optional",
+      "ui.layout.mobile": "optional",
+      "ui.layout.tv": "optional",
+      "ui.progress.knob": "required",
+      "ui.progress.preview": "required",
+      "ui.progress.proximity_px": "optional",
+      "ui.progress.rest": "required",
+      "ui.progress.segments": "required",
+      "ui.progress.wake": "required",
+      "ui.surface.glass.enabled": "optional",
+      "ui.time.mode": "required",
+      "ui.time.toggle": "optional",
+      "ui.video.fill.color": "required",
+      "ui.video.fill.filter": "optional",
+      "ui.video.fill.mode": "required"
+    },
+    "members": {
+      "fit": "ui.video.fit",
+      "sizing": "ui.size.mode",
+      "aspectRatio": "ui.size.aspect_ratio"
+    },
+    "neverThemeable": [
+      "ui.theme.signature",
+      "ui.theme.publishers",
+      "ui.theme.trust.max_age_days",
+      "ui.theme.trust.update_url"
+    ]
+  }
+}
