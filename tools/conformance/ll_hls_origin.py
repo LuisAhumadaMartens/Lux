@@ -1,5 +1,6 @@
 import http.server
 import socketserver
+import sys
 import threading
 import time
 import urllib.parse
@@ -11,6 +12,12 @@ PLAYLIST_PATH = "/index.m3u8"
 MULTIVARIANT_PATH = "/master.m3u8"
 RENDITION_PLAYLIST = "index.m3u8"
 RENDITION_BANDWIDTHS = (800000, 1600000, 3200000, 6400000)
+
+
+def evidence_time_ns():
+    if sys.platform == "darwin":
+        return time.clock_gettime_ns(time.CLOCK_MONOTONIC_RAW)
+    return time.monotonic_ns()
 
 
 def split_rendition(path):
@@ -35,7 +42,8 @@ class Request:
         self.query = query
         self.status = None
         self.early = False
-        self.at = time.monotonic()
+        self.received_at_ns = evidence_time_ns()
+        self.replied_at_ns = None
         self.rendition, self.local = split_rendition(path)
 
     def directives(self):
@@ -395,6 +403,7 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         self._reply(code, b"scripted", "text/plain")
 
     def _reply(self, code, body, content_type, content_range=None):
+        self.record.replied_at_ns = evidence_time_ns()
         self.record.status = code
         self.send_response(code)
         if content_range is not None:

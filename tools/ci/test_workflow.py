@@ -828,6 +828,14 @@ class AppleWorkflowTest(unittest.TestCase):
                 self.assertIn("gate", jobs[name]["needs"])
         self.assertEqual(jobs["simulator-matrix"]["runs-on"], "ubuntu-26.04")
 
+    def test_simulator_always_requires_a_result_artefact(self):
+        steps = self.workflow["jobs"]["simulator"]["steps"]
+        convert = next(step for step in steps if step.get("name") == "Convert XCTest results to JUnit")
+        upload = next(step for step in steps if step.get("name") == "Upload XCTest results")
+        self.assertEqual(convert["if"], "always()")
+        self.assertEqual(upload["if"], "always()")
+        self.assertEqual(upload["with"]["if-no-files-found"], "error")
+
     def test_summary_job_checks_every_job_against_the_gate(self):
         jobs = self.workflow["jobs"]
         summary = jobs["apple-ok"]
@@ -1165,9 +1173,10 @@ class PagesWorkflowTest(unittest.TestCase):
     def setUpClass(cls):
         cls.text, cls.workflow = load("pages.yml")
 
-    def test_runs_only_when_called_or_scheduled(self):
+    def test_runs_when_called_scheduled_or_dispatched(self):
         self.assertCountEqual(self.workflow["on"],
-                              ["workflow_call", "schedule"])
+                              ["workflow_call", "schedule", "workflow_dispatch"])
+        self.assertFalse(self.workflow["on"]["workflow_dispatch"])
         self.assertEqual(self.workflow["permissions"], {"contents": "read"})
 
     def test_only_the_deploy_job_can_write_pages(self):
@@ -1318,13 +1327,16 @@ class PagesWorkflowTest(unittest.TestCase):
         self.assertLess(names.index("Build the TypeScript API reference"),
                         names.index("Assemble the Pages artefact"))
 
-    def test_external_links_run_on_schedule_or_explicit_request(self):
+    def test_external_links_run_on_schedule_direct_dispatch_or_opt_in(self):
         job = self.workflow["jobs"]["external-links"]
         self.assertEqual(job["needs"], "site")
         self.assertEqual(
             job["if"],
             "github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && "
-            "(github.event_name == 'schedule' || inputs.external-links)")
+            "(github.event_name == 'schedule' || inputs.external-links || "
+            "(github.event_name == 'workflow_dispatch' && "
+            "github.workflow_ref == format('{0}/.github/workflows/pages.yml@{1}', "
+            "github.repository, github.ref)))")
         self.assertEqual(self.workflow["on"]["workflow_call"]["inputs"]
                          ["external-links"]["default"], "false")
         run = job["steps"][-1]["run"]
