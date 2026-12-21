@@ -1083,7 +1083,8 @@ class WebConformanceWorkflowTest(unittest.TestCase):
         safari = next(step for step in steps if step.get("id") == "safari")
         self.assertEqual(safari["env"], {"LUX_TEST_WASM_BINDINGS": "1", "LUX_TEST_SAFARI": "1"})
         self.assertEqual(safari["run"].splitlines(), [
-            "sudo safaridriver --enable", "node --test scripts/mse-playback.safari.test.mjs"])
+            "sudo safaridriver --enable",
+            "node --test scripts/webdriver.test.mjs scripts/mse-playback.safari.test.mjs"])
         self.assertEqual(safari["if"], "!cancelled() && steps.browsers.outcome == 'success'")
         self.assertNotIn("LUX_BROWSER", safari["env"])
         mobile = next(step for step in steps if step.get("id") == "safari-simulators")
@@ -1102,7 +1103,7 @@ class WebConformanceWorkflowTest(unittest.TestCase):
         paths = workflow["on"]["pull_request"]["paths"]
         for path in ("tools/site/scripts/browser-evidence.mjs", "tools/site/scripts/mse-conformance.mjs",
                      "tools/site/scripts/mse-playback.safari.test.mjs", "tools/site/scripts/webdriver.mjs",
-                     "tools/apple/simulator_ci.py"):
+                     "tools/site/scripts/webdriver.test.mjs", "tools/apple/simulator_ci.py"):
             self.assertIn(path, paths)
             self.assertIn(path, workflow["on"]["push"]["paths"])
 
