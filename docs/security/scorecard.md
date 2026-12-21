@@ -2,7 +2,7 @@
 
 [OpenSSF Scorecard](https://securityscorecards.dev/) grades a public repository on automated supply-chain checks.
 Lux runs it from [`scorecard.yml`](../../.github/workflows/scorecard.yml) on every push to `main`, weekly on
-Tuesday at 04:23 UTC, whenever the branch protection rules change and on demand from `main`. The workflow uploads the
+Tuesday at 04:23 UTC, on pushes to `main`, when branch protection rules change, and on demand. The workflow uploads the
 SARIF results to code scanning and publishes them to the public viewer at
 [scorecard.dev](https://scorecard.dev/viewer/?uri=github.com/LuisAhumadaMartens/lux), which backs the badge in the
 [README](../../README.md). The [public report](https://api.scorecard.dev/projects/github.com/LuisAhumadaMartens/lux)
@@ -35,7 +35,7 @@ full commit SHAs, which Dependabot keeps current.
 | `Security-Policy` | 10 | [`SECURITY.md`](../../SECURITY.md) names the private reporting channel, the scope and the hardening practices. |
 | `Signed-Releases` | Not yet | No release exists. [#273](https://github.com/LuisAhumadaMartens/lux/issues/273) signs each artefact and publishes its provenance. |
 | `Token-Permissions` | 10 | Every workflow declares read-only permissions at the top level. Write permissions appear only on the jobs that need them: Pages deployment, the CodeQL upload, the Scorecard upload and the fuzzing issue report. |
-| `Vulnerabilities` | 10 | The public report on 21 December 2026 found zero known vulnerabilities. The [dependency security process](../dependency-security.md) tracks dependency alerts. Open Scorecard findings appear in code scanning. |
+| `Vulnerabilities` | Public 10, workflow 9 | On 21 December 2026, the public report found zero known vulnerabilities. The workflow reported [an open parse5 advisory](https://github.com/LuisAhumadaMartens/Lux/security/code-scanning/74) against the documentation site's dependency lockfile. The [dependency security process](../dependency-security.md) tracks remediation. |
 
 "Out of reach" means that the repository cannot raise the score by itself. "Maintainer" means that the change needs
 administrator rights. "Not yet" means that the check depends on a 1.0.0 release. "Age threshold" means that Scorecard
