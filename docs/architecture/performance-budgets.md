@@ -28,6 +28,7 @@ at all, so a metric cannot silently drop out of the file.
 | Area | Budgets | Gate |
 |---|---|---|
 | WASM module and loader size, raw and Brotli, single-threaded and threaded builds | six | `ci`, through `tools/wasm/size-report.mjs` |
+| Compressed npm tarball of the web SDK, including both WASM variants | one | `ci`, in the existing web SDK pack step |
 | WASM linear memory and JavaScript heap while playing the HLS fixture | four | `ci`, through `tools/site/scripts/wasm-startup-report.mjs` |
 | WASM compile time and time to first frame on the desktop, mobile and TV browser profiles | four | `report`; the pull request report compares each change with its base |
 | Microbenchmarks for HLS and DASH parsing, demuxing, WebVTT and TTML, ABR and settings | ten | `device` |
@@ -44,10 +45,9 @@ baseline, because the baselines come from a shared machine whose load was above 
 will tighten them once a quiet baseline exists.
 
 Everything else is `pending`: time to first frame of a live stream, GPU use on the desktop, ClearKey decryption
-throughput for `cenc` and `cbcs` samples on the desktop, the same device metrics on
-Android, Google TV, iOS, tvOS and Windows, and the package sizes of the Linux install tree, the npm tarball, the AAR and
-the XCFramework. Each pending budget states what is missing. None of
-them has a baseline yet, and none is gated.
+throughput for `cenc` and `cbcs` samples on the desktop, and the same device metrics on Android, Google TV,
+iOS, tvOS and Windows. Package sizes for the Linux install tree, Android AAR and Apple XCFramework also
+remain pending. Each pending budget states what is missing.
 
 ## Running the checks
 
@@ -72,6 +72,18 @@ nanoseconds, so a noisy repetition does not decide the result. `collect sizes` r
 the build directory. `collect first-frame`, `collect playback-profile`, `collect seek-latency` and `collect rebuffer` run the release `lux-cli` (see below). `check` prints every budget whose
 measurement exceeds its limit and exits with 1; it exits with 2 when a file cannot be read.
 A measurement that is missing fails the check unless `--allow-missing` is given.
+
+### Web SDK tarball size
+
+The Wasm CI job checks the compressed `@lux.cat/player` tarball returned by `npm pack` before it runs the
+installed SDK tests. [The Linux x64 main run](https://github.com/LuisAhumadaMartens/lux/actions/runs/50715052333)
+and [a second hosted build](https://github.com/LuisAhumadaMartens/lux/actions/runs/50730691125) produced identical
+5,114,385-byte tarballs. The budget allows up to 5,400,000 bytes for the whole package.
+
+```sh
+tarball="$(node tools/web/pack-sdk.mjs build build/web-sdk)"
+python3 tools/perf/budgets.py check-artifact-size size-web-npm-tarball "$tarball"
+```
 
 ### Time to first frame
 

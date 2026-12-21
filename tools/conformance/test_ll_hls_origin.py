@@ -165,6 +165,23 @@ class FaultTest(unittest.TestCase):
                       for value in (request.received_at_ns, request.replied_at_ns)]
         self.assertEqual(timestamps, sorted(timestamps))
 
+    def test_holds_a_scripted_503_until_two_more_parts_are_published(self):
+        faults = [ll_hls_origin.Fault("blocking", 1, status=503, hold_parts=2)]
+        path = "/index.m3u8?_HLS_msn=6&_HLS_part=2"
+        with make_origin(faults=faults) as origin:
+            origin.publish(2)
+            blocked = Blocked(origin, path)
+            blocked.start()
+            blocked.wait_until_blocked()
+            origin.publish(1)
+            with origin.condition:
+                self.assertIsNone(origin.playlist_requests()[0].status)
+            origin.publish(1)
+            blocked.join(10)
+            self.assertEqual(blocked.result[0], 503)
+            self.assertEqual(origin.playlist_requests()[0].parts_published_during_fault, 2)
+            self.assertEqual(fetch(origin, path)[0], 200)
+
     def test_inflates_the_skipped_count_of_the_nth_delta_reply(self):
         faults = [ll_hls_origin.Fault("delta", 1, extra_skipped=50)]
         with make_origin(faults=faults) as origin:

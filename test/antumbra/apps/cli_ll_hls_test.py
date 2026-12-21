@@ -19,6 +19,7 @@ INITIAL_PARTS = 8
 PART_INTERVAL_SECONDS = 0.5
 RUN_TIMEOUT_SECONDS = 90
 BACKOFF_FLOOR_SECONDS = 0.45
+UNAVAILABLE_HOLD_PARTS = 2
 MINIMUM_BLOCKING_REQUESTS = 6
 BASE_OPTIONS = ("--set", "hls.live.start_offset_ms=1500")
 LIVE_SEGMENTS = ("/seg.7.ts", "/seg.8.ts", "/seg.9.ts")
@@ -187,6 +188,10 @@ def check_unavailable(origin, evidence):
         return ["no successful retry after the 503 reply"]
     before, after = playlist[failed[0]], retries[0]
     problems = check_recovery_playback(origin, evidence, before, after)
+    if before.parts_published_during_fault < UNAVAILABLE_HOLD_PARTS:
+        problems.append(
+            f"only {before.parts_published_during_fault} parts were published while "
+            f"the fault was held, expected at least {UNAVAILABLE_HOLD_PARTS}")
     retry_delay = (after.received_at_ns - before.replied_at_ns) / 1e9
     if retry_delay < BACKOFF_FLOOR_SECONDS:
         problems.append(f"retry came {retry_delay:.3f} s after the 503 reply")
@@ -317,7 +322,9 @@ SCENARIOS = {scenario.name: scenario for scenario in (
              check=check_missing_history),
     Scenario("bad-request", faults=(ll_hls_origin.Fault("blocking", 5, status=400),),
              origin=PART_ORIGIN, check=check_bad_request, capture_evidence=True),
-    Scenario("unavailable", faults=(ll_hls_origin.Fault("blocking", 5, status=503),),
+    Scenario("unavailable",
+             faults=(ll_hls_origin.Fault("blocking", 5, status=503,
+                                         hold_parts=UNAVAILABLE_HOLD_PARTS),),
              origin=PART_ORIGIN, check=check_unavailable, capture_evidence=True),
     Scenario("parts", origin=PART_ORIGIN, check=check_parts),
     Scenario("failing-hints", origin=FAILING_HINT_ORIGIN,
