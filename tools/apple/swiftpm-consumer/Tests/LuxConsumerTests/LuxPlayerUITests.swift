@@ -316,9 +316,10 @@ final class LuxUIRenderingTests: XCTestCase {
     }
 
     @MainActor
-    private func renderPlayback(_ model: LuxUIModel, at destination: Destination, scheme: ColorScheme) throws -> UIImage {
-        let icons = try XCTUnwrap(LuxUIIcons(bundle: .module))
-        return try render(
+    private func renderPlayback(
+        _ model: LuxUIModel, icons: LuxUIIcons, at destination: Destination, scheme: ColorScheme
+    ) throws -> UIImage {
+        try render(
             ZStack {
                 LinearGradient(colors: [.indigo, .teal], startPoint: .topLeading, endPoint: .bottomTrailing)
                 LuxPlayerControls(model: model, icons: icons, density: destination.density)
@@ -337,7 +338,7 @@ final class LuxUIRenderingTests: XCTestCase {
         XCTAssertTrue(icons.contains("icon.play"))
         XCTAssertTrue(icons.contains("icon.pause"))
 
-        func updateTransport(playing: Bool, scrubbing: Bool) {
+        func updateTransport(playing: Bool, scrubbing: Bool, labelAction: String? = nil) {
             let action = playing ? "pause" : "play"
             let scrub = scrubbing ? #"{"fraction":0.75,"position_us":45000000}"# : "null"
             model.apply(frame) { section in
@@ -349,7 +350,7 @@ final class LuxUIRenderingTests: XCTestCase {
                            "visible":true,"enabled":true,"focusable":true,"label_key":"control.seek",
                            "icon_token":"icon.seek"},
                           {"control_id":1,"name":"play_pause","kind":"button","role":"button","slot":"leading",
-                           "visible":true,"enabled":true,"focusable":true,"label_key":"control.\(action)",
+                           "visible":true,"enabled":true,"focusable":true,"label_key":"control.\(labelAction ?? action)",
                            "icon_token":"icon.\(action)"}
                         ]}
                         """.utf8)
@@ -364,7 +365,7 @@ final class LuxUIRenderingTests: XCTestCase {
         }
 
         func capture(_ name: String, scheme: ColorScheme) throws -> Data {
-            let image = try renderPlayback(model, at: destination, scheme: scheme)
+            let image = try renderPlayback(model, icons: icons, at: destination, scheme: scheme)
             try attach(image, at: destination, scheme: scheme, name: name)
             return try XCTUnwrap(image.pngData())
         }
@@ -375,10 +376,13 @@ final class LuxUIRenderingTests: XCTestCase {
             XCTAssertEqual(model.viewModel.seekBar.fraction, 0.25)
             let paused = try capture("paused", scheme: scheme)
 
+            updateTransport(playing: true, scrubbing: false, labelAction: "play")
+            let pauseGlyph = try renderPlayback(model, icons: icons, at: destination, scheme: scheme)
+            XCTAssertNotEqual(try XCTUnwrap(pauseGlyph.pngData()), paused)
+
             updateTransport(playing: true, scrubbing: false)
             XCTAssertEqual(model.viewModel.control(named: "play_pause")?.iconToken, "icon.pause")
             let playing = try capture("playing", scheme: scheme)
-            XCTAssertNotEqual(playing, paused)
 
             updateTransport(playing: true, scrubbing: true)
             XCTAssertEqual(model.viewModel.seekBar.fraction, 0.75)
