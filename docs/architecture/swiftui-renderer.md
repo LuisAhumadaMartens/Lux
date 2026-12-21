@@ -96,7 +96,7 @@ To repeat the UI test after packaging the tvOS simulator slice, run the followin
 ```sh
 xcodebuild test -project build/apple/swiftpm-consumer/RemoteTesting/LuxRemote.xcodeproj \
   -scheme LuxRemote -destination "platform=tvOS Simulator,id=<simulator-udid>" \
-  -parallel-testing-enabled NO
+  -parallel-testing-enabled NO ARCHS=arm64
 ```
 
 ### Checklist for a physical remote

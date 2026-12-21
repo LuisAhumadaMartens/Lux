@@ -262,6 +262,7 @@ jobs:
           if [[ "$DEVICE" == "Apple TV" && "$SANITIZER" == none ]]; then
             xcodebuild test -project RemoteTesting/LuxRemote.xcodeproj -scheme LuxRemote \
               -destination "platform=tvOS Simulator,id=$udid" -parallel-testing-enabled NO \
+              ARCHS=arm64 \
               -resultBundlePath "$GITHUB_WORKSPACE/build/apple/results/Remote.xcresult" \
               -derivedDataPath "$GITHUB_WORKSPACE/build/apple/DerivedData-Remote" \
               -test-timeouts-enabled YES -default-test-execution-time-allowance 120 \
