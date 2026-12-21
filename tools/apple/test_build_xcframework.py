@@ -196,7 +196,7 @@ class SwiftUiPackageTest(unittest.TestCase):
         self.assertEqual(package.count('"LuxConformance"'), 2)
         self.assertIn(
             '.binaryTarget(name: "LuxConformance", path: "Frameworks/LuxConformance.xcframework")', package)
-        self.assertIn('dependencies: ["LuxConsumer", "LuxPlayerUI", "Lux", "LuxConformance"])', package)
+        self.assertIn('dependencies: ["LuxConsumer", "LuxPlayerUI", "Lux", "LuxConformance"],', package)
         products = package.split("products: [", 1)[1].split("],", 1)[0]
         self.assertNotIn("LuxConformance", products)
 
