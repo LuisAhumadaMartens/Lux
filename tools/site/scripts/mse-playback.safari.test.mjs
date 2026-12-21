@@ -205,12 +205,15 @@ after(async () => {
   try {
     await session?.end();
   } finally {
-    driver?.kill();
-    if (server?.listening) {
-      await new Promise((resolveClose) => {
-        server.close(resolveClose);
-        server.closeAllConnections();
-      });
+    try {
+      driver?.kill();
+    } finally {
+      if (server?.listening) {
+        await new Promise((resolveClose) => {
+          server.close(resolveClose);
+          server.closeAllConnections();
+        });
+      }
     }
   }
   if (skip || !browser) {
