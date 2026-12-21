@@ -10,7 +10,7 @@ import { promisify } from "node:util";
 
 import { contextOptions as demoContextOptions } from "../demo/profiles.mjs";
 import {
-  assertMsePlayback, h264Clips, loadFixture, mediaSourceSupports, observeMsePlayback, progressiveSource,
+  assertMsePlayback, assertOutputLog, h264Clips, loadFixture, mediaSourceSupports, observeMsePlayback, progressiveSource,
 } from "./mse-conformance.mjs";
 
 const playwright = process.env.LUX_PLAYWRIGHT_PATH
@@ -2092,7 +2092,6 @@ const webCodecsState = (page) => page.evaluate(() => {
     duration: player.duration,
     ended: player.ended,
     paused: player.paused,
-    outputPath: player.outputPath,
     error: player.error?.message ?? null,
     errors,
   };
@@ -2118,7 +2117,7 @@ async function judgeEvidence(lines, expectation) {
 
 test("a VP8 and Vorbis WebM file plays to the end on the WebCodecs path and holds the open-frame bound", {
   skip: skipChromium,
-}, async () => {
+}, async (t) => {
   const { context, page, failures } = await openWebCodecs("/vp8-vorbis.webm");
   try {
     await page.getByRole("button", { name: "Play", exact: true }).click();
@@ -2130,7 +2129,7 @@ test("a VP8 and Vorbis WebM file plays to the end on the WebCodecs path and hold
     assert.ok(state.drawn >= 10, JSON.stringify(state));
     assert.ok(state.openMaximum <= openFrameBound, JSON.stringify(state));
     assert.ok(Math.abs(state.time - state.duration) < 0.1, JSON.stringify(state));
-    assert.deepEqual(state.outputPath, { path: "webcodecs", reason: "preferred", preferenceUnavailable: false });
+    await assertOutputLog(page, t, "webcodecs", "preferred");
     assert.deepEqual([state.error, state.errors], [null, []]);
     assert.deepEqual(failures, []);
   } finally {
@@ -2138,7 +2137,7 @@ test("a VP8 and Vorbis WebM file plays to the end on the WebCodecs path and hold
   }
 });
 
-test("an MP3 file plays to the end on the WebCodecs path", { skip: skipChromium }, async () => {
+test("an MP3 file plays to the end on the WebCodecs path", { skip: skipChromium }, async (t) => {
   const { context, page, failures } = await openWebCodecs("/mse/audio.mp3");
   try {
     await page.getByRole("button", { name: "Play", exact: true }).click();
@@ -2147,7 +2146,7 @@ test("an MP3 file plays to the end on the WebCodecs path", { skip: skipChromium 
     assert.equal(state.drawn, 0);
     assert.ok(state.worklets >= 1, JSON.stringify(state));
     assert.ok(Math.abs(state.time - state.duration) < 0.1, JSON.stringify(state));
-    assert.deepEqual(state.outputPath, { path: "webcodecs", reason: "preferred", preferenceUnavailable: false });
+    await assertOutputLog(page, t, "webcodecs", "preferred");
     assert.deepEqual([state.error, state.errors], [null, []]);
     assert.deepEqual(failures, []);
   } finally {
@@ -2225,12 +2224,13 @@ for (const { codec, source } of [
 ]) {
   test(`the ${codec} conformance stream plays to the end on the WebCodecs path without an audio underrun`, {
     skip: skipChromium,
-  }, async () => {
+  }, async (t) => {
     const { context, page, failures } = await openWebCodecsAudio(source);
     try {
       await page.getByRole("button", { name: "Play", exact: true }).click();
       await page.waitForFunction(() => globalThis.fixture.player.ended, undefined, { timeout: 30000 });
       const state = await webCodecsState(page);
+      await assertOutputLog(page, t, "webcodecs", "preferred");
       assert.ok(state.worklets >= 1, JSON.stringify(state));
       assert.ok(Math.abs(state.time - state.duration) < 0.1, JSON.stringify(state));
       const underruns = await audioUnderrunsWhilePlaying(page);
@@ -2330,7 +2330,7 @@ const playWithoutGesture = (page) => page.evaluate(async () => {
 
 test("an audible play() without a user gesture rejects with NotAllowedError on the WebCodecs path and plays after a click", {
   skip: skipChromium,
-}, async () => {
+}, async (t) => {
   const { context, page, failures } = await openEngine(webCodecsSettings, "/vp8-vorbis.webm", tapDrawnFrames, {
     preparePage: (prepared) => prepared.addInitScript(withholdActivationUntilPointerDown),
   });
@@ -2348,7 +2348,7 @@ test("an audible play() without a user gesture rejects with NotAllowedError on t
     assert.ok(state.worklets >= 1, JSON.stringify(state));
     assert.ok(state.drawn >= 10, JSON.stringify(state));
     assert.ok(Math.abs(state.time - state.duration) < 0.1, JSON.stringify(state));
-    assert.deepEqual(state.outputPath, { path: "webcodecs", reason: "preferred", preferenceUnavailable: false });
+    await assertOutputLog(page, t, "webcodecs", "preferred");
     assert.deepEqual([state.error, state.errors], [null, []]);
     assert.deepEqual(failures, []);
   } finally {

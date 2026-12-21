@@ -67,14 +67,10 @@ class FakeOutput final : public MediaOutput {
     return preference;
   }
   [[nodiscard]] bool DeviceRequiresMse() const override { return requires_mse; }
-  void ReportOutputPath(OutputPathChoice choice) override {
-    reported_paths.push_back(choice);
-  }
 
   int drivers = 0;
   OutputPathPreference preference = OutputPathPreference::kAuto;
   bool requires_mse = false;
-  std::vector<OutputPathChoice> reported_paths;
 
  private:
   test::FakeMediaSource* source_;
@@ -280,6 +276,12 @@ class WebCodecsPortTest : public ::testing::Test {
     return nullptr;
   }
 
+  [[nodiscard]] bool LoggedSelection(std::string_view message) const {
+    return std::ranges::find(
+               logs_, std::pair{LogLevel::kInfo, std::string(message)}) !=
+           logs_.end();
+  }
+
   [[nodiscard]] bool HasWarning() const {
     return std::ranges::any_of(logs_, [](const auto& entry) {
       return entry.first == LogLevel::kWarning;
@@ -306,14 +308,6 @@ TEST_F(WebCodecsPortTest, BuildsAMediaSourcePlayerForH264AndAac) {
   auto player = CreatePlayer({H264Video(), AacAudio()});
   ASSERT_TRUE(player.ok()) << player.status();
   EXPECT_EQ(output_->drivers, 1);
-  EXPECT_THAT(output_->reported_paths,
-              testing::ElementsAre(
-                  OutputPathChoice{.path = OutputPath::kMse,
-                                   .reason = OutputPathReason::kPreferred,
-                                   .preference_unavailable = false}));
-  EXPECT_THAT(logs_, testing::Contains(std::pair<LogLevel, std::string>(
-                         LogLevel::kInfo,
-                         "web_output_selected path=mse reason=preferred")));
   EXPECT_THAT(frame_output_->Codecs(), IsEmpty());
   EXPECT_THAT(frame_output_->Canvases(), IsEmpty());
   EXPECT_THAT(frame_output_->Audio(), IsEmpty());
@@ -368,6 +362,8 @@ TEST_F(WebCodecsPortTest, AnUnavailablePreferenceFallsBackWithAWarning) {
   auto player = CreatePlayer({Vp8Video(), VorbisAudio()});
   ASSERT_TRUE(player.ok()) << player.status();
   EXPECT_EQ(output_->drivers, 0);
+  EXPECT_TRUE(LoggedSelection(
+      "web_output_selected path=webcodecs reason=only_path_that_plays"));
   EXPECT_TRUE(HasWarning());
 }
 
@@ -547,6 +543,8 @@ TEST_F(WebCodecsPortTest, BuildsThePlayerForTheCommittedOutput) {
     ASSERT_TRUE(canvas.ok()) << canvas.status();
     EXPECT_EQ(output_->drivers, 0);
     EXPECT_EQ(frame_output_->Codecs().size(), 2U);
+    EXPECT_TRUE(
+        LoggedSelection("web_output_selected path=webcodecs reason=committed"));
     EXPECT_FALSE(HasWarning());
     EXPECT_TRUE(*port_->CanChangeType(H264Video(), H264Video()));
     EXPECT_FALSE(*port_->CanChangeType(H264Video(), Vp9Video()));
@@ -556,6 +554,7 @@ TEST_F(WebCodecsPortTest, BuildsThePlayerForTheCommittedOutput) {
   ASSERT_TRUE(element.ok()) << element.status();
   EXPECT_EQ(output_->drivers, 1);
   EXPECT_EQ(frame_output_->Codecs().size(), 2U);
+  EXPECT_TRUE(LoggedSelection("web_output_selected path=mse reason=committed"));
   EXPECT_TRUE(HasWarning());
 }
 

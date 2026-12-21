@@ -107,13 +107,6 @@ export function createMediaOutputs(module, api = globalThis) {
     deviceRequiresMse() {
       return typeof api.MediaSource !== "function" && typeof api.ManagedMediaSource === "function";
     },
-    reportOutputPath(id, path, reason, preferenceUnavailable) {
-      output(id).selectedOutputPath = Object.freeze({
-        path,
-        reason,
-        preferenceUnavailable: Boolean(preferenceUnavailable),
-      });
-    },
     createController(id, core) {
       const options = output(id);
       controllers.set(core, new MediaSourceController({
@@ -170,7 +163,6 @@ export function offerMediaOutput(module, element, api = globalThis) {
     airplayAlternateSource: true,
     alternateSourceUrl: "",
     preferredOutputPath: outputPath.auto,
-    selectedOutputPath: null,
   };
   module.LuxMediaOutputs.offer(options);
   return options;

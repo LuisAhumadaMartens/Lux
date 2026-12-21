@@ -270,7 +270,7 @@ class WebPort final : public Port, public PortableAudioConverterProvider {
       return absl::FailedPreconditionError(
           "set a control task runner before creating a player");
     }
-    auto choice = ResolveOutputPathChoice(config);
+    auto choice = ChooseOutputPath(config);
     if (!choice.ok()) {
       return choice.status();
     }
@@ -279,15 +279,18 @@ class WebPort final : public Port, public PortableAudioConverterProvider {
           Log(LogLevel::kWarning,
               "the preferred web output path cannot play this media"));
     }
-    static_cast<void>(Log(
-        LogLevel::kInfo,
-        absl::StrCat("web_output_selected path=", OutputPathName(choice->path),
-                     " reason=", OutputPathReasonName(choice->reason))));
-    options_.output->ReportOutputPath(*choice);
-    return choice->path == OutputPath::kMse
-               ? CreateMediaSourcePlayer(std::move(config),
-                                         std::move(callbacks))
-               : CreateWebCodecsPlayer(std::move(config), std::move(callbacks));
+    auto player =
+        choice->path == OutputPath::kMse
+            ? CreateMediaSourcePlayer(std::move(config), std::move(callbacks))
+            : CreateWebCodecsPlayer(std::move(config), std::move(callbacks));
+    if (player.ok()) {
+      static_cast<void>(
+          Log(LogLevel::kInfo,
+              absl::StrCat(
+                  "web_output_selected path=", OutputPathName(choice->path),
+                  " reason=", OutputPathReasonName(choice->reason))));
+    }
+    return player;
   }
 
   absl::StatusOr<DecodingCapability> QueryDecoding(
@@ -564,7 +567,7 @@ class WebPort final : public Port, public PortableAudioConverterProvider {
     return absl::OkStatus();
   }
 
-  absl::StatusOr<OutputPathChoice> ResolveOutputPathChoice(
+  absl::StatusOr<OutputPathChoice> ChooseOutputPath(
       const PlayerConfig& config) const {
     if (config.output_mode.has_value()) {
       if (absl::Status plays =
@@ -581,49 +584,21 @@ class WebPort final : public Port, public PortableAudioConverterProvider {
           preference != OutputPathPreference::kAuto &&
           (preference == OutputPathPreference::kWebCodecs) !=
               (path == OutputPath::kWebCodecs);
-      OutputPathReason reason = preference_unavailable
-                                    ? OutputPathReason::kOnlyPathThatPlays
-                                    : OutputPathReason::kPreferred;
-      if (options_.frame_output != nullptr) {
-        if (const auto computed = ChooseOutputPath(config);
-            computed.ok() && computed->path == path) {
-          reason = computed->reason;
-        }
-      } else if (path == OutputPath::kMse &&
-                 options_.output->DeviceRequiresMse()) {
-        reason = OutputPathReason::kDeviceRequiresMse;
-      }
       return OutputPathChoice{.path = path,
-                              .reason = reason,
+                              .reason = OutputPathReason::kCommitted,
                               .preference_unavailable = preference_unavailable};
     }
-    if (options_.frame_output != nullptr) {
-      return ChooseOutputPath(config);
-    }
-    const bool preference_unavailable =
-        options_.output->PreferredOutputPath() ==
-        OutputPathPreference::kWebCodecs;
-    const OutputPathReason reason =
-        options_.output->DeviceRequiresMse()
-            ? OutputPathReason::kDeviceRequiresMse
-            : (preference_unavailable ? OutputPathReason::kOnlyPathThatPlays
-                                      : OutputPathReason::kPreferred);
-    return OutputPathChoice{.path = OutputPath::kMse,
-                            .reason = reason,
-                            .preference_unavailable = preference_unavailable};
-  }
-
-  absl::StatusOr<OutputPathChoice> ChooseOutputPath(
-      const PlayerConfig& config) const {
     OutputPathInputs inputs;
     inputs.preference = options_.output->PreferredOutputPath();
     inputs.device_requires_mse = options_.output->DeviceRequiresMse();
+    const bool mse_only = options_.frame_output == nullptr;
     bool media = false;
     for (const StreamConfig& stream : config.streams) {
       media = media || stream.info.type() == StreamType::kAudio ||
               stream.info.type() == StreamType::kVideo;
-      inputs.streams.push_back(DescribeStream(
-          stream, MediaSourcePlays(stream.info), WebCodecsPlays(stream)));
+      inputs.streams.push_back(
+          DescribeStream(stream, mse_only || MediaSourcePlays(stream.info),
+                         WebCodecsPlays(stream)));
     }
     if (!media) {
       return OutputPathChoice{.path = OutputPath::kMse,

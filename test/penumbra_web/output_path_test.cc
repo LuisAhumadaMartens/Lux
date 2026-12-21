@@ -263,6 +263,7 @@ TEST(OutputPathTest, DescribesAStreamConfiguration) {
 TEST(OutputPathTest, FormatsPathAndReasonNames) {
   EXPECT_EQ(OutputPathName(OutputPath::kMse), "mse");
   EXPECT_EQ(OutputPathName(OutputPath::kWebCodecs), "webcodecs");
+  EXPECT_EQ(OutputPathReasonName(OutputPathReason::kCommitted), "committed");
   EXPECT_EQ(OutputPathReasonName(OutputPathReason::kEncrypted), "encrypted");
   EXPECT_EQ(OutputPathReasonName(OutputPathReason::kHighDynamicRange),
             "high_dynamic_range");

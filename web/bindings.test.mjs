@@ -2439,22 +2439,6 @@ test("output path preferences are forwarded only to the player's claimed output"
   second.dispose();
 });
 
-test("output path selections are exposed on the player", () => {
-  const module = createSettingsModule();
-  const outputs = [];
-  const create = module._lux_player_create;
-  module._lux_player_create = function (config, output) {
-    outputs.push(this.LuxMediaOutputs.claim());
-    return create.call(this, config, output);
-  };
-  const player = LuxPlayer.create(module, { video: new EventTarget() });
-  assert.equal(player.outputPath, null);
-  module.LuxMediaOutputs.reportOutputPath(outputs[0], "mse", "preferred", false);
-  assert.deepEqual(player.outputPath, { path: "mse", reason: "preferred", preferenceUnavailable: false });
-  assert.throws(() => { player.outputPath.path = "webcodecs"; }, TypeError);
-  player.dispose();
-});
-
 test("ManagedMediaSource requires MSE only when standard MediaSource is absent", () => {
   const standard = { MediaSource: class {} };
   const managed = { ManagedMediaSource: class {} };

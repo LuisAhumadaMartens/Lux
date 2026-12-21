@@ -16,6 +16,7 @@ enum class OutputPath : uint8_t { kMse, kWebCodecs };
 enum class OutputPathPreference : uint8_t { kAuto, kMse, kWebCodecs };
 
 enum class OutputPathReason : uint8_t {
+  kCommitted,
   kEncrypted,
   kHighDynamicRange,
   kDeviceRequiresMse,

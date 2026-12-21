@@ -31,9 +31,6 @@ class MediaOutput {
     return OutputPathPreference::kAuto;
   }
   [[nodiscard]] virtual bool DeviceRequiresMse() const { return false; }
-  virtual void ReportOutputPath(OutputPathChoice choice) {
-    static_cast<void>(choice);
-  }
 };
 
 struct WebPortOptions {

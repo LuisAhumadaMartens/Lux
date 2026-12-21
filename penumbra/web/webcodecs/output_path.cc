@@ -84,11 +84,13 @@ std::string_view OutputPathName(OutputPath path) noexcept {
     case OutputPath::kWebCodecs:
       return "webcodecs";
   }
-  return "mse";
+  return "unknown";
 }
 
 std::string_view OutputPathReasonName(OutputPathReason reason) noexcept {
   switch (reason) {
+    case OutputPathReason::kCommitted:
+      return "committed";
     case OutputPathReason::kEncrypted:
       return "encrypted";
     case OutputPathReason::kHighDynamicRange:
@@ -100,7 +102,7 @@ std::string_view OutputPathReasonName(OutputPathReason reason) noexcept {
     case OutputPathReason::kOnlyPathThatPlays:
       return "only_path_that_plays";
   }
-  return "preferred";
+  return "unknown";
 }
 
 bool IsHighDynamicRange(const StreamInfo& info) {

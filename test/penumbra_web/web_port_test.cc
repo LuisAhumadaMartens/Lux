@@ -62,12 +62,8 @@ class FakeOutput final : public MediaOutput {
     ++drivers;
     return source_->CreateDriver();
   }
-  void ReportOutputPath(OutputPathChoice choice) override {
-    reported_paths.push_back(choice);
-  }
 
   int drivers = 0;
-  std::vector<OutputPathChoice> reported_paths;
 
  private:
   test::FakeMediaSource* source_;
@@ -352,6 +348,17 @@ TEST_F(WebPortTest, CreatesAMediaSourcePlayerForTheStreams) {
   EXPECT_EQ(request.buffers[0].mime_type, "video/mp4; codecs=\"avc1.640028\"");
   EXPECT_EQ(request.buffers[1].mime_type, "audio/mp4; codecs=\"mp4a.40.2\"");
   EXPECT_FALSE(source_.Closed());
+  EXPECT_THAT(logs_,
+              ElementsAre("web_output_selected path=mse reason=preferred:2"));
+}
+
+TEST_F(WebPortTest, MediaElementAloneChecksTheMuxersOutputType) {
+  ASSERT_TRUE(port_->SetControlTaskRunner(runner_).ok());
+  source_.unsupported_types.insert("video/mp4; codecs=\"avc1.640028\"");
+  EXPECT_EQ(CreatePlayer({VideoConfig()}).status().code(),
+            absl::StatusCode::kUnimplemented);
+  EXPECT_EQ(output_->drivers, 1);
+  EXPECT_THAT(logs_, IsEmpty());
 }
 
 TEST_F(WebPortTest, AllowsOnePlayerUntilItIsDestroyed) {
@@ -371,6 +378,7 @@ TEST_F(WebPortTest, RejectedStreamsDoNotHoldTheMediaElement) {
   text.info.format = TextInfo{};
   EXPECT_EQ(CreatePlayer({text}).status().code(),
             absl::StatusCode::kUnimplemented);
+  EXPECT_THAT(logs_, IsEmpty());
   EXPECT_TRUE(CreatePlayer({VideoConfig()}).ok());
 }
 
@@ -467,19 +475,6 @@ TEST_F(WebPortTest, AcceptsObservers) {
   EXPECT_TRUE(
       port_->SetMemoryPressureObserver(std::make_shared<PressureObserver>())
           .ok());
-}
-
-TEST_F(WebPortTest, ReportsAndLogsSelectedOutputPath) {
-  ASSERT_TRUE(port_->SetControlTaskRunner(runner_).ok());
-  auto created = CreatePlayer({VideoConfig(), AudioConfig()});
-  ASSERT_TRUE(created.ok()) << created.status();
-  EXPECT_THAT(
-      output_->reported_paths,
-      ElementsAre(OutputPathChoice{.path = OutputPath::kMse,
-                                   .reason = OutputPathReason::kPreferred,
-                                   .preference_unavailable = false}));
-  EXPECT_THAT(logs_,
-              ElementsAre("web_output_selected path=mse reason=preferred:2"));
 }
 
 }
