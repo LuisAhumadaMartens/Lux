@@ -8,20 +8,20 @@
 #include <span>
 #include <utility>
 #include <variant>
-#include <vector>
 
 #include "absl/status/status.h"
 #include "fuzz_target.h"
 #include "penumbra/desktop/ffmpeg_decoder.h"
 #include "penumbra/interface/components.h"
 #include "penumbra/interface/encoded_sample.h"
+#include "penumbra/interface/player.h"
 #include "penumbra/interface/port_types.h"
 #include "penumbra/interface/rational.h"
 #include "penumbra/interface/shared_bytes.h"
 #include "penumbra/interface/stream_info.h"
 
 extern "C" {
-#include "libavcodec/avcodec.h"
+#include "libavcodec/codec.h"
 #include "libavcodec/codec_id.h"
 #include "libavutil/log.h"
 }
@@ -29,20 +29,21 @@ extern "C" {
 namespace {
 
 constexpr int64_t kMaxFuzzPixels = 2097152;
+constexpr size_t kMaxSampleBytes = size_t{1} << 20;
 
 class FuzzCallbacks final : public penumbra::DecoderCallbacks {
  public:
   absl::Status OnDecoded(penumbra::DecoderEvent event) override {
-    std::lock_guard lock(mutex_);
+    const std::scoped_lock lock(mutex_);
     if (std::holds_alternative<penumbra::NeedsData>(event.detail)) {
       ++grants_;
-    } else if (std::holds_alternative<penumbra::StateChanged>(event.detail)) {
-      finished_ = true;
-    } else if (const auto* error =
-                   std::get_if<penumbra::PortError>(&event.detail);
-               error != nullptr &&
-               error->recovery != penumbra::RecoveryHint::kTransient) {
-      finished_ = true;
+    } else {
+      const auto* error = std::get_if<penumbra::PortError>(&event.detail);
+      finished_ =
+          finished_ ||
+          std::holds_alternative<penumbra::StateChanged>(event.detail) ||
+          (error != nullptr &&
+           error->recovery != penumbra::RecoveryHint::kTransient);
     }
     wake_.notify_all();
     return absl::OkStatus();
@@ -55,8 +56,8 @@ class FuzzCallbacks final : public penumbra::DecoderCallbacks {
     });
   }
 
-  [[nodiscard]] size_t grants() const {
-    std::lock_guard lock(mutex_);
+  [[nodiscard]] size_t Grants() const {
+    const std::scoped_lock lock(mutex_);
     return grants_;
   }
 
@@ -75,7 +76,8 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data,
     return 0;
   }
   av_log_set_level(AV_LOG_QUIET);
-  const bool hevc = (data[0] & 1U) != 0;
+  const std::span<const uint8_t> input(data, size);
+  const bool hevc = (input.front() & 1U) != 0;
   const AVCodecID av_codec = hevc ? AV_CODEC_ID_HEVC : AV_CODEC_ID_H264;
   const penumbra::CodecId codec =
       hevc ? penumbra::CodecId::kHevc : penumbra::CodecId::kH264;
@@ -110,19 +112,18 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data,
   }
   std::unique_ptr<penumbra::Decoder> instance = std::move(*created);
   callbacks->WaitForGrantOrFinish(0);
-  if (callbacks->grants() == 0) {
+  if (callbacks->Grants() == 0) {
     static_cast<void>(instance->Stop());
     return 0;
   }
 
-  const std::span<const uint8_t> bytes(data + 1, size - 1);
+  const auto bytes = input.subspan(1);
   penumbra::EncodedSample sample{};
   sample.track_id = 1;
   sample.key_frame = true;
-  const size_t sample_size = std::min<size_t>(bytes.size(), 1024 * 1024);
-  sample.data = penumbra::SharedBytes::Copy(
-      std::vector<uint8_t>(bytes.begin(), bytes.begin() + sample_size));
-  const size_t first_grants = callbacks->grants();
+  const size_t sample_size = std::min(bytes.size(), kMaxSampleBytes);
+  sample.data = penumbra::SharedBytes::Copy(bytes.first(sample_size));
+  const size_t first_grants = callbacks->Grants();
   const absl::Status write_status =
       instance->WriteSamples(1, std::span(&sample, 1));
   if (!write_status.ok()) {
@@ -130,8 +131,8 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data,
     return 0;
   }
   callbacks->WaitForGrantOrFinish(first_grants);
-  if (callbacks->grants() > first_grants) {
-    const size_t drain_grants = callbacks->grants();
+  if (callbacks->Grants() > first_grants) {
+    const size_t drain_grants = callbacks->Grants();
     const absl::Status end_status = instance->EndOfStream(1);
     if (!end_status.ok()) {
       static_cast<void>(instance->Stop());
