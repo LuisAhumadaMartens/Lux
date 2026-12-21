@@ -505,7 +505,7 @@ fallback behaves like an unknown encoding name, and an override to either fails 
 Core Foundation on Apple platforms, `MultiByteToWideChar` on Windows, `iconv` on Linux and `TextDecoder` on the
 web. The desktop and web ports return it. Ports link this library; Umbra does not, and the
 [layering checks](layering.md) reject the link. An application that uses a text track without a player may pass
-its own converter to `TextTrack::LoadSubRip`. The platforms agree on assigned characters. They differ in a few
+its own converter to `TextTrack::LoadSubRipWithConverter`. The platforms agree on assigned characters. They differ in a few
 places that the encodings leave open: private-use mappings for user-defined Shift_JIS characters and the revision
 of GB18030 (2000, 2005 or 2022) that the platform ships.
 

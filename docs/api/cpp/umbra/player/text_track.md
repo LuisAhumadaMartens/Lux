@@ -282,7 +282,10 @@ Returns the current mode.
 \fn void umbra::player::TextTrack::set_mode(TextTrackMode mode)
 Changes the mode and notifies when the active-cue set changes.
 
-\fn bool umbra::player::TextTrack::LoadSubRip(std::string bytes, std::string fallback_encoding, bool auto_detect, std::shared_ptr<const penumbra::SubtitleCharsetConverter> charset_converter = nullptr)
+\fn bool umbra::player::TextTrack::LoadSubRip(std::string bytes, std::string fallback_encoding, bool auto_detect)
+Parses and stores a SubRip source using the built-in encodings. Returns false if decoding fails or the cues exceed the track memory budget.
+
+\fn bool umbra::player::TextTrack::LoadSubRipWithConverter(std::string bytes, std::string fallback_encoding, bool auto_detect, std::shared_ptr<const penumbra::SubtitleCharsetConverter> charset_converter)
 Parses and stores a SubRip source, replacing the track's current cues. `charset_converter` converts Shift_JIS and GB18030; the player passes its port's converter, and the track keeps it for `SetEncodingOverride`. Without one, those two encodings are neither detected nor accepted. Returns false when decoding fails or the cue memory budget is exceeded.
 
 \fn bool umbra::player::TextTrack::SetEncodingOverride(std::string encoding)

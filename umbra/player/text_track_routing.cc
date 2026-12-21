@@ -583,8 +583,9 @@ bool LoadTextTrackPayload(
     return false;
   }
   if (*format == TextFormat::kSubRip) {
-    return track.LoadSubRip(std::string(bytes), std::move(fallback_encoding),
-                            auto_detect, std::move(charset_converter));
+    return track.LoadSubRipWithConverter(
+        std::string(bytes), std::move(fallback_encoding), auto_detect,
+        std::move(charset_converter));
   }
   std::vector<TextCue> cues;
   std::vector<BitmapCue> bitmaps;

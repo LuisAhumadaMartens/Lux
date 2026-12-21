@@ -43,7 +43,7 @@ for each byte. Run it with `--output` and `--clang-format` to regenerate the fil
 Umbra holds no table for Shift_JIS or GB18030. It converts them with the
 [subtitle character converter](port-contract.md#subtitle-character-conversion) that the port provides: Core
 Foundation on Apple platforms, `MultiByteToWideChar` on Windows, `iconv` on Linux and `TextDecoder` on the web.
-The player takes the converter from its port and passes it to `LoadSubRip`, and the track keeps it for later
+The player takes the converter from its port and passes it to `LoadSubRipWithConverter`, and the track keeps it for later
 overrides. A port without a converter, or a track loaded without one, never detects these encodings, and an
 override to either fails. An explicit override with malformed input also fails. A failed override preserves the
 previous cues and metadata. The Android converter awaits the JNI port in

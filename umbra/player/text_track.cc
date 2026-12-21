@@ -177,7 +177,13 @@ void TextTrack::set_mode(TextTrackMode mode) {
   }
 }
 
-bool TextTrack::LoadSubRip(
+bool TextTrack::LoadSubRip(std::string bytes, std::string fallback_encoding,
+                           bool auto_detect) {
+  return LoadSubRipWithConverter(std::move(bytes), std::move(fallback_encoding),
+                                 auto_detect, nullptr);
+}
+
+bool TextTrack::LoadSubRipWithConverter(
     std::string bytes, std::string fallback_encoding, bool auto_detect,
     std::shared_ptr<const penumbra::SubtitleCharsetConverter>
         charset_converter) {
