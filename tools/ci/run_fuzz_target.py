@@ -22,6 +22,7 @@ DONE = re.compile(r"^Done (\d+) runs in (\d+) second", re.MULTILINE)
 LOG = "libfuzzer.log"
 SCAN_BLOCK = 1 << 16
 SCAN_LINE = 1 << 16
+SIGNATURE_OVERLAP = max(len(pattern.pattern) for _, pattern in SIGNATURES)
 RESULT = "result.json"
 
 
@@ -106,10 +107,7 @@ def fuzzer_environment(args):
     return environment
 
 
-def scan_line(line, scan):
-    for kind, pattern in SIGNATURES:
-        if kind not in scan["signatures"] and pattern.search(line):
-            scan["signatures"].add(kind)
+def scan_summary(line, scan):
     for key, value in STAT.findall(line):
         scan["stats"][key] = int(value)
     done = DONE.findall(line)
@@ -119,17 +117,29 @@ def scan_line(line, scan):
 
 def scan_log(path):
     scan = {"signatures": set(), "stats": {}, "done": None}
+    overlap = b""
     pending = b""
+    oversized = False
     with path.open("rb") as log:
         while block := log.read(SCAN_BLOCK):
+            signature_bytes = overlap + block
+            signature_text = signature_bytes.decode("utf-8", errors="replace")
+            for kind, pattern in SIGNATURES:
+                if kind not in scan["signatures"] and pattern.search(signature_text):
+                    scan["signatures"].add(kind)
+            overlap = signature_bytes[-SIGNATURE_OVERLAP:]
+
             lines = (pending + block).split(b"\n")
             pending = lines.pop()
-            if len(pending) > SCAN_LINE:
-                lines.append(pending)
-                pending = b""
             for line in lines:
-                scan_line(line.decode("utf-8", errors="replace"), scan)
-    scan_line(pending.decode("utf-8", errors="replace"), scan)
+                if not oversized and len(line) <= SCAN_LINE:
+                    scan_summary(line.decode("utf-8", errors="replace"), scan)
+                oversized = False
+            if oversized or len(pending) > SCAN_LINE:
+                oversized = True
+                pending = b""
+    if not oversized:
+        scan_summary(pending.decode("utf-8", errors="replace"), scan)
     return scan
 
 

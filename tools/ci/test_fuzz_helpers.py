@@ -291,6 +291,22 @@ class ScanLogTest(unittest.TestCase):
         self.assertEqual(run_fuzz_target.classify(
             scan["signatures"], [pathlib.Path("timeout-1")]), "timeout")
 
+    def test_oversized_lines_keep_signatures_and_discard_summary_fragments(self):
+        limit = run_fuzz_target.SCAN_LINE
+        marker = b"ERROR: libFuzzer: timeout after 9 seconds"
+        content = (b"x" * (2 * limit - 12) + marker + b"\n"
+                   + b"x" * (2 * limit) + b"stat::peak_rss_mb: 99\n"
+                   + b"x" * (2 * limit) + b"Done 7 runs in 3 seconds\n"
+                   + b"stat::number_of_executed_units: 7\n")
+        for block in (limit, limit + 1, 4 * limit):
+            with self.subTest(block=block):
+                scan = self.scan(content, block)
+                self.assertEqual(scan, {
+                    "signatures": {"timeout", "crash"},
+                    "stats": {"number_of_executed_units": 7},
+                    "done": None,
+                })
+
     def test_a_long_log_is_scanned_in_bounded_memory(self):
         line = b"[h264 @ 0x7f] concealing 99 DC, 99 AC, 99 MV errors\n"
         with tempfile.TemporaryDirectory() as temp:
