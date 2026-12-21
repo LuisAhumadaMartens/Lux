@@ -114,8 +114,46 @@ class JsonSchemaTest(unittest.TestCase):
             Validator({"$ref": "https://example.com/s.json"}).errors(1)
 
     def test_unsupported_keywords_are_errors(self):
-        with self.assertRaises(SchemaError):
-            Validator({"format": "uri"}).errors("x")
+        with self.assertRaisesRegex(SchemaError, "/format: unsupported keyword format"):
+            Validator({"format": "uri"})
+
+    def test_unvisited_schema_nodes_are_checked_at_construction(self):
+        cases = [
+            ("properties", {"authors": {"format": "uri"}}, "/properties/authors/format"),
+            ("$defs", {"unused": {"format": "uri"}}, r"/\$defs/unused/format"),
+            ("patternProperties", {"extra": {"format": "uri"}}, "/patternProperties/extra/format"),
+            ("prefixItems", [True, {"format": "uri"}], "/prefixItems/1/format"),
+            ("anyOf", [True, {"format": "uri"}], "/anyOf/1/format"),
+            ("unevaluatedProperties", {"format": "uri"}, "/unevaluatedProperties/format"),
+        ]
+        for keyword, argument, location in cases:
+            with self.subTest(keyword=keyword):
+                with self.assertRaisesRegex(SchemaError, f"{location}: unsupported keyword format"):
+                    Validator({keyword: argument})
+
+    def test_schema_walk_skips_instance_data_and_allows_keyword_like_names(self):
+        data = {"format": "uri", "properties": {"unevaluatedProperties": []}}
+        schema = {
+            "$defs": {"format": {"const": data}},
+            "properties": {"format": {"$ref": "#/$defs/format"}},
+            "const": {"format": data},
+            "enum": [{"format": data}],
+            "default": data,
+            "examples": [data],
+        }
+        self.assertTrue(valid(schema, {"format": data}))
+
+    def test_pattern_properties_apply_alongside_named_and_additional_properties(self):
+        schema = {
+            "properties": {"price": {"minimum": 0}},
+            "patternProperties": {"price": {"type": "number"}, "^price": {"maximum": 10}},
+            "additionalProperties": False,
+        }
+        self.assertTrue(valid(schema, {"price": 2, "old_price": 12}))
+        self.assertFalse(valid(schema, {"price": -1}))
+        self.assertFalse(valid(schema, {"price": 11}))
+        self.assertFalse(valid(schema, {"old_price": "2"}))
+        self.assertFalse(valid(schema, {"unknown": 2}))
 
     def test_unevaluated_properties_count_annotations_of_matching_branches(self):
         schema = {
