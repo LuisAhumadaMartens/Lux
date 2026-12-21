@@ -23,8 +23,9 @@ delivered.
 
 ## Request rules
 
-`NextRequest` returns the URI for the next reload. The first request, and any
-request after a resync, has no directives.
+`NextRequest` returns the URI for the next reload. A first request can carry
+directives from a rendition report. A request after a resync uses the plain
+playlist URI.
 
 | Condition | Directive |
 | --- | --- |
@@ -48,11 +49,12 @@ at once.
 ## Timeout
 
 A blocking request cannot rely on the transport's idle timer, because the
-server holds it on purpose. The refresher arms a timer of
-`hls.ll.blocking_reload_timeout_factor` target durations when it starts the
-request. Servers answer 503 after about three target durations, so the default
-of 4.0 lets the server answer first. When the timer fires, the refresher cancels the
-request and reloads in full, without directives.
+server holds it on purpose. For a playlist with a known target duration, the
+blocking reload timeout is `hls.ll.blocking_reload_timeout_factor` target
+durations. Servers answer 503 after about three target durations, so the
+default of 4.0 lets the server answer first. The refresher yields earlier if
+another playlist becomes due before the timeout. When the timeout fires, the
+refresher cancels the request and reloads in full, without directives.
 
 ## Delta merge
 
@@ -98,19 +100,23 @@ directive problem.
 
 A low-latency server lists its other renditions in `EXT-X-RENDITION-REPORT`
 tags, each with the playlist `URI` and the `LAST-MSN` and `LAST-PART` of that
-rendition. The refresher uses them when the player switches rendition, so the
-new playlist starts at the live edge without a tune-in request.
+rendition. The refresher can use them when the player switches rendition to
+start the new playlist at the live edge without a tune-in request.
 
-- After every reply the refresher remembers the reports of that playlist, but
-  only when the playlist advertised `CAN-BLOCK-RELOAD`. Video, alternate audio
-  and subtitle playlists all carry reports, and all of them are remembered. A
-  report that names a playlist already remembered replaces the older one.
-- When a selection change adds a playlist the refresher has not polled, and a
-  report for exactly that URI is no older than 10 seconds, the first request
-  of the new playlist carries `_HLS_msn=LAST-MSN` and, when the report has it,
-  `_HLS_part=LAST-PART`. The part is a part that already exists, so the server
-  answers at once. The request is a normal blocking reload, so the timeout and
-  failure rules in the previous sections apply, and a 400 reply falls back to a plain reload.
+- When rendition reports are enabled, the refresher remembers reports with a
+  `LAST-MSN` from video or alternate audio playlists that advertised
+  `CAN-BLOCK-RELOAD`. A new report for the same playlist replaces the older
+  one. The separate subtitle loader fetches each playlist once, so subtitle
+  selection does not use rendition reports.
+- When a selection change adds a playlist the refresher has not polled, it
+  looks for a report no older than 10 seconds with the same URI after
+  dot-segment normalisation. If blocking reloads are enabled and no other
+  playlist is due, the first request carries `_HLS_msn=LAST-MSN` and, when the
+  report has it, `_HLS_part=LAST-PART`. The part already exists, so the server
+  can answer at once. This request has no playlist-derived timeout because
+  the refresher has yet to receive the new playlist's target duration. The
+  refresher can yield when another playlist becomes due, and an HTTP 400 reply
+  falls back to a plain reload.
 - Every later request of that playlist follows the ordinary rules, driven by
   the playlist that came back.
 - A report is used once. Reports older than 10 seconds are discarded, and a
