@@ -1,5 +1,5 @@
-#ifndef ANTUMBRA_DESKTOP_UI_DESKTOP_AD_SESSION_H_
-#define ANTUMBRA_DESKTOP_UI_DESKTOP_AD_SESSION_H_
+#ifndef LUX_DESKTOP_UI_DESKTOP_AD_SESSION_H_
+#define LUX_DESKTOP_UI_DESKTOP_AD_SESSION_H_
 
 #include <cstddef>
 #include <functional>
@@ -53,7 +53,9 @@ class DesktopAdSession final : private umbra::ads::ContentController,
   umbra::ads::ProviderResult StartScheduledAd(const umbra::ads::AdBreak& entry,
                                               std::size_t index) override;
   umbra::ads::ProviderProgress Advance(penumbra::MediaTime now) override;
-  [[nodiscard]] bool UsesMediaProgressWatchdog() const override;
+  std::optional<umbra::ads::ProviderMediaProgress> AdvanceMedia(
+      penumbra::MediaTime now) override;
+  umbra::ads::ProviderMediaProgress PollMedia(penumbra::MediaTime now);
   void BeginContent() override;
   [[nodiscard]] umbra::ads::ContentSnapshot Snapshot() const override;
   void PauseContent() override;

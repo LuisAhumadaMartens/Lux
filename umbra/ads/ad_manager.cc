@@ -105,7 +105,11 @@ ProviderResult AdProvider::StartScheduledAd(const AdBreak& ad_break,
   return Start(ad_break.pod.ads[pod_index]);
 }
 
-bool AdProvider::UsesMediaProgressWatchdog() const { return false; }
+std::optional<ProviderMediaProgress> AdProvider::AdvanceMedia(
+    penumbra::MediaTime now) {
+  static_cast<void>(now);
+  return std::nullopt;
+}
 
 AdManager::AdManager(AdManagerOptions options, ContentController& content,
                      AdProvider& provider,
@@ -323,36 +327,36 @@ void AdManager::Tick(penumbra::MediaTime now) {
     PlayQueued(now);
     return;
   }
-  const bool media_watchdog = media_watchdog_;
-  if (!media_watchdog && ExpireIfTimedOut(now)) {
+  auto media = provider_.AdvanceMedia(now);
+  if (!media && ExpireIfTimedOut(now)) {
     return;
   }
-  const ProviderProgress progress = provider_.Advance(now);
+  const ProviderProgress progress =
+      media ? std::move(media->progress) : provider_.Advance(now);
   if (!progress.ok) {
     FailBreak(ProviderStage::kAdvance, {.ok = false,
                                         .provider_code = progress.provider_code,
                                         .message = progress.message});
     return;
   }
-  if (media_watchdog) {
+  if (media) {
     const bool advanced =
-        progress.media_time.is_finite() && progress.media_time > creative_time_;
+        media->media_time.is_finite() && media->media_time > creative_time_;
     if (advanced) {
-      creative_time_ = progress.media_time;
+      creative_time_ = media->media_time;
     }
-    if (advanced || progress.resumed || ad_paused_) {
+    if (advanced || media->resumed || ad_paused_) {
       watchdog_since_ = now;
-    } else if (!progress.complete && !progress.paused &&
-               ExpireIfTimedOut(now)) {
+    } else if (!progress.complete && !media->paused && ExpireIfTimedOut(now)) {
       return;
     }
-    ad_paused_ = progress.paused;
-    ReportProgress(now);
+    ad_paused_ = media->paused;
+    ReportProgress(now, completed_ads_time_ + creative_time_);
   }
   if (progress.complete) {
     FinishAd(now);
   }
-  if (!media_watchdog) {
+  if (!media) {
     ReportProgress(now);
   }
   if (!progress.complete) {
@@ -408,7 +412,6 @@ bool AdManager::BeginBreak(std::size_t index, penumbra::MediaTime now) {
   break_started_ = now;
   completed_ads_time_ = penumbra::TimeDelta::Zero();
   creative_time_ = penumbra::TimeDelta::Zero();
-  media_watchdog_ = provider_.UsesMediaProgressWatchdog();
   ReportProgress(now);
   const AdBreak& ad_break = breaks_[index].ad_break;
   const ProviderResult prepare_status = provider_.Prepare(ad_break);
@@ -469,14 +472,15 @@ void AdManager::FinishBreak() {
   }
 }
 
-void AdManager::ReportProgress(penumbra::MediaTime now) const {
-  if (!active_break_ || !options_.on_break_progress ||
-      !break_started_.is_finite() || !now.is_finite()) {
+void AdManager::ReportProgress(
+    penumbra::MediaTime now,
+    std::optional<penumbra::TimeDelta> media_elapsed) const {
+  if (!active_break_ || !options_.on_break_progress || !now.is_finite() ||
+      !break_started_.is_finite()) {
     return;
   }
-  const auto elapsed = media_watchdog_ ? completed_ads_time_ + creative_time_
-                                       : now - break_started_;
-  options_.on_break_progress(breaks_[*active_break_].ad_break, elapsed);
+  options_.on_break_progress(breaks_[*active_break_].ad_break,
+                             media_elapsed.value_or(now - break_started_));
 }
 
 void AdManager::FailBreak(ProviderStage stage, const ProviderResult& status) {

@@ -265,12 +265,12 @@ class PlaybackStateMachine {
   void BeginLoad();
   void ScheduleSelection(std::function<void(PlaybackStateMachine&)> select);
   void SelectUrlResource();
-  void OpenUrlPlayer();
+  void OpenUrlPlayer(
+      penumbra::MediaTime start = penumbra::MediaTime::Unknown());
   [[nodiscard]] absl::Status CreateUrlPort(penumbra::MediaTime start);
   void OnUrlMediaChanged();
   void ApplyUrlDescription(penumbra::UrlMediaDescription next);
   absl::Status IssueUrlSeek(penumbra::MediaTime position, SeekMode mode);
-  void RebuildUrlPlayer();
   void CheckUrlLoadComplete();
   [[nodiscard]] bool UrlLoadIdle() const;
   void RestoreUrlSelections();
@@ -421,7 +421,7 @@ class PlaybackStateMachine {
   uint64_t output_generation_ = 0;
   std::weak_ptr<void> stopping_output_;
   std::optional<SourceDescription> pending_description_;
-  bool pending_url_open_ = false;
+  std::optional<penumbra::MediaTime> pending_url_start_;
   uint64_t source_generation_ = 0;
   uint64_t no_source_generation_ = 0;
   std::unique_ptr<penumbra::Player> player_;

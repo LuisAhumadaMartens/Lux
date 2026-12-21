@@ -2049,12 +2049,12 @@ void PlaybackStateMachine::SelectUrlResource() {
   OpenUrlPlayer();
 }
 
-void PlaybackStateMachine::OpenUrlPlayer() {
+void PlaybackStateMachine::OpenUrlPlayer(penumbra::MediaTime start) {
   if (output_released_) {
-    pending_url_open_ = true;
+    pending_url_start_ = start;
     return;
   }
-  const absl::Status status = CreateUrlPort(penumbra::MediaTime::Unknown());
+  const absl::Status status = CreateUrlPort(start);
   if (!status.ok()) {
     FailFatal(DetailForCreateFailure(status));
   }
@@ -2107,19 +2107,6 @@ absl::Status PlaybackStateMachine::CreateUrlPort(penumbra::MediaTime start) {
     StopPort();
   }
   return status;
-}
-
-void PlaybackStateMachine::RebuildUrlPlayer() {
-  RefreshPosition();
-  const penumbra::MediaTime resume = position_;
-  StopPort();
-  ++port_generation_;
-  const absl::Status status = CreateUrlPort(resume);
-  if (!status.ok()) {
-    FailFatal(DetailForCreateFailure(status));
-    return;
-  }
-  Reevaluate();
 }
 
 absl::Status PlaybackStateMachine::IssueUrlSeek(penumbra::MediaTime position,
@@ -2575,13 +2562,6 @@ void PlaybackStateMachine::RefetchAtPosition() {
 }
 
 void PlaybackStateMachine::RebuildPort() {
-  if (url_source_.has_value()) {
-    RebuildUrlPlayer();
-    return;
-  }
-  RefreshPosition();
-  StopPort();
-  ++port_generation_;
   absl::Status status = CreatePort();
   if (!status.ok()) {
     FailFatal(DetailForCreateFailure(status));
@@ -2630,6 +2610,9 @@ bool PlaybackStateMachine::PrepareOutputHandoff() {
 }
 
 std::weak_ptr<void> PlaybackStateMachine::ReleaseOutput() {
+  if (url_player_ != nullptr) {
+    pending_url_start_ = position_;
+  }
   ++output_generation_;
   output_released_ = true;
   ResetTimers();
@@ -2662,8 +2645,9 @@ void PlaybackStateMachine::AcquireOutput(const std::weak_ptr<void>& previous) {
   }
   if (auto pending = std::exchange(pending_description_, std::nullopt)) {
     OnSourceOpened(std::move(*pending));
-  } else if (std::exchange(pending_url_open_, false)) {
-    OpenUrlPlayer();
+  } else if (auto start = std::exchange(pending_url_start_, std::nullopt)) {
+    OpenUrlPlayer(opened_ ? position_ : *start);
+    Reevaluate();
   } else if (opened_) {
     RebuildPort();
   }
@@ -2699,7 +2683,7 @@ void PlaybackStateMachine::StopPort() {
 
 void PlaybackStateMachine::TearDownPipeline() {
   pending_description_.reset();
-  pending_url_open_ = false;
+  pending_url_start_.reset();
   resolving_seek_ = false;
   buffer_starved_ = false;
   ++source_generation_;
@@ -3600,7 +3584,7 @@ void PlaybackStateMachine::HandlePortFailure(const penumbra::PortError& error) {
         FailFatal(DetailForStatus(error.status, fallback));
         return;
       }
-      RebuildPort();
+      AcquireOutput(ReleaseOutput());
       return;
     case penumbra::RecoveryHint::kFatal:
       FailFatal(DetailForStatus(

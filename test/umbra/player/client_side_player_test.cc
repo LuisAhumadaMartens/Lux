@@ -272,6 +272,36 @@ TEST_F(ClientSidePlayerTest, PrerollDefersContentDecoderUntilCreativeStops) {
   });
 }
 
+TEST_F(ClientSidePlayerTest, EndingARecoveringCreativeWaitsForItsDecoder) {
+  Start();
+  PlayTo(7);
+  const auto ad = Creative();
+  Do([&] {
+    ad->CompleteOpen();
+    Fake()->FailNextStops(2);
+    ASSERT_TRUE(
+        Fake()
+            ->ReportError({.status = absl::UnavailableError("lost output"),
+                           .category = penumbra::PortErrorCategory::kOutput,
+                           .recovery = penumbra::RecoveryHint::kRecreate})
+            .ok());
+  });
+  EXPECT_EQ(port_.PlayersCreated(), 2U);
+  EXPECT_EQ(port_.ActivePlayers(), 1U);
+  Do([&] { internal::EndLinearAd(*player_); });
+  env_.FastForwardBy(absl::Milliseconds(10));
+  EXPECT_EQ(port_.PlayersCreated(), 2U);
+  env_.FastForwardBy(absl::Milliseconds(10));
+  Do([&] {
+    ASSERT_EQ(port_.PlayersCreated(), 3U);
+    EXPECT_EQ(port_.ActivePlayers(), 1U);
+    ASSERT_NE(Fake(), nullptr);
+    ASSERT_FALSE(Fake()->Seeks().empty());
+    EXPECT_EQ(Fake()->Seeks().back(), MediaTime::FromSeconds(7));
+    EXPECT_FALSE(player_->error().has_value());
+  });
+}
+
 TEST_F(ClientSidePlayerTest, PrerollRetainsContentMetadataUpdates) {
   Create();
   SetSrc("content.m3u8");

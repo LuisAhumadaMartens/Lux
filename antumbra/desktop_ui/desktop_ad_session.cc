@@ -1,4 +1,4 @@
-#include "desktop_ad_session.h"
+#include "lux/desktop_ui/desktop_ad_session.h"
 
 #include <SDL3/SDL_misc.h>
 
@@ -182,7 +182,9 @@ void DesktopAdSession::DeliverError() {
 }
 
 bool DesktopAdSession::OnHostEffect(const umbra::ui::Effect& effect) {
-  return !Done() && bridge_.OnHostEffect(effect);
+  const auto playback = Playback();
+  return playback && !playback->complete && playback->vast_error == 0 &&
+         bridge_.OnHostEffect(effect);
 }
 
 void DesktopAdSession::Resume() {
@@ -247,23 +249,34 @@ ads::ProviderResult DesktopAdSession::StartScheduledAd(
 }
 
 ads::ProviderProgress DesktopAdSession::Advance(penumbra::MediaTime now) {
+  return PollMedia(now).progress;
+}
+
+std::optional<ads::ProviderMediaProgress> DesktopAdSession::AdvanceMedia(
+    penumbra::MediaTime now) {
+  return PollMedia(now);
+}
+
+ads::ProviderMediaProgress DesktopAdSession::PollMedia(
+    penumbra::MediaTime now) {
   static_cast<void>(now);
-  ads::ProviderProgress progress;
-  if (skipped_) {
-    progress.complete = true;
-    return progress;
-  }
+  ads::ProviderMediaProgress media;
+  auto& progress = media.progress;
   const auto sample = Playback();
   if (!sample || sample->vast_error != 0) {
     progress.ok = false;
     progress.provider_code =
         sample ? std::to_string(sample->vast_error) : "405";
     progress.message = "ad media playback failed";
-    return progress;
+    return media;
   }
-  progress.media_time = sample->position;
-  progress.paused = sample->paused;
-  progress.resumed = std::exchange(resumed_, false);
+  media.media_time = sample->position;
+  if (skipped_) {
+    progress.complete = true;
+    return media;
+  }
+  media.paused = sample->paused;
+  media.resumed = std::exchange(resumed_, false);
   if (sample->position.is_finite() && sample->position != last_position_) {
     last_position_ = sample->position;
     macros_.ad_playhead = sample->position;
@@ -273,10 +286,8 @@ ads::ProviderProgress DesktopAdSession::Advance(penumbra::MediaTime now) {
     provider_.CompleteAd();
     progress.complete = true;
   }
-  return progress;
+  return media;
 }
-
-bool DesktopAdSession::UsesMediaProgressWatchdog() const { return true; }
 
 void DesktopAdSession::Track(const ads::AdProviderEvent& event) {
   if (!tracking_ || !active_ || event.type == Event::kAdStart) {

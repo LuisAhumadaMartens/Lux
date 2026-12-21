@@ -39,8 +39,10 @@ int main() {
   entry.pod.ads.resize(2);
   entry.pod.ads[1].id = "second";
   LegacyProvider provider;
-  if (provider.UsesMediaProgressWatchdog() ||
-      !provider.StartScheduledAd(entry, 1).ok) {
+  const auto now = penumbra::MediaTime::Zero();
+  const auto [ok, complete, code, message] = provider.Advance(now);
+  if (!ok || complete || !code.empty() || !message.empty() ||
+      provider.AdvanceMedia(now) || !provider.StartScheduledAd(entry, 1).ok) {
     return 1;
   }
   return provider.started_id == "second" ? 0 : 1;

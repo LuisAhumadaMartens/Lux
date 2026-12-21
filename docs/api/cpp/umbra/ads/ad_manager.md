@@ -290,15 +290,21 @@ The provider's error code when the progress request failed.
 \var umbra::ads::ProviderProgress::message
 The provider's error message when the progress request failed.
 
-\var umbra::ads::ProviderProgress::media_time
+\struct umbra::ads::ProviderMediaProgress
+One poll of a creative whose provider uses a media-progress timeout.
+
+\var umbra::ads::ProviderMediaProgress::progress
+The completion or error result from the same poll.
+
+\var umbra::ads::ProviderMediaProgress::media_time
 The elapsed playback time of this creative, or unknown while no media time is available.
 With the media watchdog, a finite position beyond the creative's previous maximum counts as progress.
 
-\var umbra::ads::ProviderProgress::paused
+\var umbra::ads::ProviderMediaProgress::paused
 Whether an explicit pause is in effect. The media watchdog suspends expiry during a pause.
 A buffering stall still counts towards the timeout.
 
-\var umbra::ads::ProviderProgress::resumed
+\var umbra::ads::ProviderMediaProgress::resumed
 True on the first poll after an explicit resume. This gives the creative a fresh timeout
 even when the pause and resume both happened between polls.
 
@@ -349,9 +355,10 @@ Reports provider progress using the supplied media-clock time.
 Starts the creative at the zero-based index in this scheduled break. The default checks
 the index and calls \c Start with the selected creative.
 
-\fn virtual bool umbra::ads::AdProvider::UsesMediaProgressWatchdog() const
-Opts the provider into a timeout based on the creative's media time. The scheduler
-queries this at the start of each break. The default is false.
+\fn virtual std::optional<ProviderMediaProgress> umbra::ads::AdProvider::AdvanceMedia(penumbra::MediaTime now)
+Polls a creative that uses a media-progress timeout. Return a sample on every tick, including
+buffering, completion and failure. The default returns an empty optional without polling. In that
+case the scheduler checks the fixed deadline before calling \c Advance.
 
 \struct umbra::ads::AdManagerOptions
 Configuration for seek snapback, replay and provider timeout.

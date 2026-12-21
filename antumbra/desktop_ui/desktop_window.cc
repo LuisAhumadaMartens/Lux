@@ -54,7 +54,7 @@
 #include "umbra/ui/types.h"
 
 #ifdef LUX_DESKTOP_ADS
-#include "desktop_ad_session.h"
+#include "lux/desktop_ui/desktop_ad_session.h"
 #include "umbra/ads/beacon_dispatcher.h"
 #endif
 

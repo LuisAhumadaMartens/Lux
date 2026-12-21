@@ -203,6 +203,31 @@ TEST_F(VastWindowConformance, SkipsAtTheOffsetAndRestoresTheContentPlayhead) {
 }
 
 TEST_F(VastWindowConformance,
+       QueuedSkipCannotStartAnotherCreativeOnReplacementContent) {
+  const std::string ad = absl::Substitute(R"xml(<Ad id="ad"><InLine>
+    <Error>$0error-[ERRORCODE]</Error>
+    <Creatives><Creative><Linear skipoffset="00:00:00">
+      <Duration>00:00:02</Duration>
+      <TrackingEvents><Tracking event="skip">$0replaced-skip</Tracking></TrackingEvents>
+      <MediaFiles><MediaFile delivery="progressive" type="video/mp4" codec="avc1.4d401e"
+        width="160" height="90">$0progressive_faststart.mp4</MediaFile></MediaFiles>
+    </Linear></Creative></Creatives></InLine></Ad>)xml",
+                                          origin_);
+  const auto pod = absl::StrCat(R"(<VAST version="4.3">)", ad, ad, "</VAST>");
+  ASSERT_TRUE(Play(pod));
+  ASSERT_EQ(Driver().TakeSnapshot()->modes.ad_skip,
+            umbra::ui::AdSkip::kAvailable);
+  Driver().Dispatch(umbra::ui::Activate{.id = umbra::ui::ControlId::kSkipAd});
+  player_->set_src(content_);
+  static_cast<void>(window_->RenderFrame());
+  EXPECT_FALSE(player_->current_ad_break().has_value());
+  EXPECT_FALSE(AdActive());
+  EXPECT_EQ(*errors_, (std::vector<std::string>{"405"}));
+  player_->Play([](const auto&) {});
+  EXPECT_TRUE(PumpUntil([this] { return player_->current_time() > 0.1; }));
+}
+
+TEST_F(VastWindowConformance,
        CompletesTheCreativeAndRecoversFromUnsupportedMedia) {
   ASSERT_TRUE(Play(Creative(origin_, "unsupported.mp4", "progressive",
                             "video/mp4", "unknown")));

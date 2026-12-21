@@ -57,11 +57,13 @@ per-creative deadline. The built-in provider accepts an ad-only start for a
 unique match. If several scheduled entries share the ID, the caller must pass
 the break and index to identify the creative.
 
-Desktop playback opts into the media-progress watchdog. Each tick polls the
-creative before checking expiry. Forward media progress or an explicit resume
+Desktop playback opts into the media-progress watchdog through `AdvanceMedia`.
+Each poll returns the playback result, media time and pause state together.
+The existing `Advance` result keeps its original four fields. Each tick polls
+the creative before checking expiry. Forward media progress or an explicit resume
 renews the timeout, and an explicit pause suspends it. Rebuild C++ applications
 and provider libraries against the updated headers when upgrading. The new
-virtual methods and progress fields change the binary interface.
+virtual methods change the binary interface.
 
 ## Interstitial asset lists
 

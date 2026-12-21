@@ -118,6 +118,10 @@ struct ProviderProgress {
   bool complete = false;
   std::string provider_code;
   std::string message;
+};
+
+struct ProviderMediaProgress {
+  ProviderProgress progress;
   penumbra::TimeDelta media_time = penumbra::TimeDelta::Unknown();
   bool paused = false;
   bool resumed = false;
@@ -147,7 +151,8 @@ class AdProvider {
   virtual ProviderProgress Advance(penumbra::MediaTime now) = 0;
   virtual ProviderResult StartScheduledAd(const AdBreak& ad_break,
                                           std::size_t pod_index);
-  [[nodiscard]] virtual bool UsesMediaProgressWatchdog() const;
+  virtual std::optional<ProviderMediaProgress> AdvanceMedia(
+      penumbra::MediaTime now);
 };
 
 struct AdManagerOptions {
@@ -208,7 +213,9 @@ class AdManager {
                                         penumbra::MediaTime target);
   [[nodiscard]] bool ActiveBreakRestrictsSkip() const;
   void ReportRestriction(RestrictionKind kind) const;
-  void ReportProgress(penumbra::MediaTime now) const;
+  void ReportProgress(
+      penumbra::MediaTime now,
+      std::optional<penumbra::TimeDelta> media_elapsed = std::nullopt) const;
   [[nodiscard]] bool IsPlayed(const ScheduledBreak& scheduled) const;
 
   AdManagerOptions options_;
@@ -223,7 +230,6 @@ class AdManager {
   penumbra::MediaTime watchdog_since_ = penumbra::MediaTime::Unknown();
   penumbra::TimeDelta creative_time_ = penumbra::TimeDelta::Zero();
   penumbra::TimeDelta completed_ads_time_ = penumbra::TimeDelta::Zero();
-  bool media_watchdog_ = false;
   bool ad_paused_ = false;
   bool provider_ready_ = false;
   penumbra::MediaTime break_started_ = penumbra::MediaTime::Unknown();

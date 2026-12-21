@@ -67,8 +67,15 @@ class FakeProvider final : public AdProvider {
     scheduled.emplace_back(ad_break.id, pod_index);
     return AdProvider::StartScheduledAd(ad_break, pod_index);
   }
-  [[nodiscard]] bool UsesMediaProgressWatchdog() const override {
-    return media_watchdog;
+  std::optional<ProviderMediaProgress> AdvanceMedia(
+      penumbra::MediaTime now) override {
+    if (!media_watchdog) {
+      return std::nullopt;
+    }
+    return ProviderMediaProgress{.progress = Advance(now),
+                                 .media_time = media_time,
+                                 .paused = paused,
+                                 .resumed = std::exchange(resumed, false)};
   }
   ProviderProgress Advance(penumbra::MediaTime now) override {
     static_cast<void>(now);
@@ -82,10 +89,7 @@ class FakeProvider final : public AdProvider {
     return ProviderProgress{.ok = true,
                             .complete = complete_on_advance,
                             .provider_code = {},
-                            .message = {},
-                            .media_time = media_time,
-                            .paused = paused,
-                            .resumed = std::exchange(resumed, false)};
+                            .message = {}};
   }
 
   ProviderStage fail_stage = ProviderStage::kTimeout;
