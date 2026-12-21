@@ -84,7 +84,7 @@ The A/V synchronisation analyser consumes captures of presented flashes and audi
 calibration, output fields and synthetic-CI boundary are documented in [`test/av_sync/README.md`](../test/av_sync/README.md).
 The short Linux smoke job runs on pull requests and pushes only when the classifier detects A/V analyser, fixture or
 workflow changes. The full Linux/macOS container and rate matrix runs weekly and on manual dispatch through
-[`av-sync-full.yml`](../.github/workflows/av-sync-full.yml). Its eight-second playback captures must contain
+[`av-sync-full.yml`](../.github/workflows/av-sync-full.yml). Linux gates the result; the hosted macOS cells report only and keep their artefacts, because the virtualised GPU stalls the presenter for up to 650 ms. The eight-second playback captures must contain
 steady-state markers. A separate step per container plays a ten-minute clip at 25 frames per second and 48 kHz through
 the desktop port's offscreen GPU and paced audio sinks. The step allows 15 minutes for playback, requires all 600
 flash and beep pairs, and enforces the same tolerance and steady-state requirement on the whole capture.
