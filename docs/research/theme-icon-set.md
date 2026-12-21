@@ -133,10 +133,12 @@ snake case for the manifest keys and lower-case kebab case for the SVG files, as
 }
 ```
 
-The embedded contract supplies omitted themeable glyphs with the draft's validation warning. Official themes
-provide all themeable glyphs. The draft JSON Schema validates key and path syntax and excludes `airplay` and
-`cast` from SVG overrides. Its `routeControls` object accepts token references for tint, active tint, and
-size. The theme contract validator would enforce the full inventory of themeable IDs.
+When a community theme omits a glyph with embedded artwork, the draft calls for a validation warning and
+uses the embedded glyph. Proposed IDs such as `volume_zero` and `volume_medium` need embedded artwork before
+they can fall back. Official themes provide all themeable glyphs. The draft JSON Schema validates key and
+path syntax and excludes `airplay` and `cast` from SVG overrides. Its `routeControls` object accepts token
+references for tint, active tint, and size. The theme contract validator would enforce the full inventory
+of themeable IDs.
 
 [material]: https://github.com/google/material-design-icons/tree/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/symbols/web
 [lucide]: https://github.com/lucide-icons/lucide/tree/800d7ece06c5849706e449a2de95437cdc769bf8/icons
