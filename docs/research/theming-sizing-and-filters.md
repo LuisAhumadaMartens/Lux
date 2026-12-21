@@ -52,8 +52,11 @@ API level is 28, below both `RenderEffect` and AGSL, so every filter needs a fal
 
 Lottie and Rive both animate vector artwork, and both need their own runtime on every platform: a JavaScript,
 Swift and Kotlin player for Lottie, and a C++ runtime with bindings for Rive. Either would be a dependency in
-every renderer and a parser of untrusted input in every app. The prototype's motion is state changes of simple
-shapes, which motion tokens and two-state icons cover, so ADR-0069 keeps theme assets static.
+every renderer and a parser of untrusted input in every app, and Lottie files can carry expressions, which are
+code. The maintainer decided that themes do animate, through declarative keyframes over vector properties with
+no runtime that executes anything. ADR-0069 therefore defines its own small set of primitives and plays them
+with each platform's animation engine. Section 6 compares those engines and measures the cost. A converter from
+a safe subset of Lottie can run on an author's machine, so the design tools that export Lottie remain usable.
 
 ### 1.5 Ambient fill
 
@@ -147,8 +150,7 @@ image from a `data:` address are all blocked. Icons built as SVG elements throug
 runtime theme on the web therefore needs no change to the page's policy if the renderer uses only the first and
 last mechanisms.
 
-Not measured: validating and resolving a theme in C++, building a signed-distance-field atlas for a theme's
-icons on desktop, and the code size of the resolver in the WebAssembly build. These need the implementation, and
+Not measured: validating and resolving a theme in C++, drawing a theme's icons into the desktop atlas, and the code size of the resolver in the WebAssembly build. These need the implementation, and
 ADR-0069 gives each a budget to check.
 
 ## 4. Draft theme manifest
@@ -177,8 +179,10 @@ The examples contain only the manifest. Their token files, icons and previews ar
 the looks themselves are the maintainer's design work. The names Slate, Thread and Harbour are placeholders.
 
 All three manifests pass Ajv's draft 2020-12 validator. Sixteen stack cases cover ordering, fallback substitution
-and the eight-operation limit, including an effect with an eight-operation fallback. The
+and the eight-operation limit, including an effect with an eight-operation fallback. Sixty-two more cases cover fit
+and sizing, versions, animations and fonts. The
 [draft format notes](theme-format-draft/README.md) list the boundary cases and the default-layout round trip.
+Slate and Harbour show animations, Harbour bundles a font, and Thread has neither.
 
 The maintainer's blue for the classic two-row look, `oklch(66.2% 0.187 249.8)`, converts to red −2.4, green 149.9
 and blue 255.0 on a scale of 255. The rounded OKLCH triple is therefore a hair outside sRGB, and the gamut
@@ -188,11 +192,133 @@ mapping specified in ADR-0069 brings it to `#0096FF`.
 
 Apple's App Review Guideline 2.5.2 forbids an app from downloading or running code that introduces or changes
 its features. Google Play's policy forbids downloading executable code from outside the store. A theme under
-ADR-0069 is data: tokens, a manifest with bounded parameters and static vector paths. It carries no script, no
-shader, no markup and no address to fetch. Changing colours, the arrangement of existing controls and decoration
-does not add a feature. This reading matches how applications already download configuration and artwork, but it
+ADR-0069 is data: tokens, a manifest with bounded parameters, vector paths, keyframes and, optionally, fonts. It
+carries no script, no shader, no markup, no expression and no address to fetch, and its fonts carry no hinting
+programs. Changing colours, type, motion, the arrangement of existing controls and decoration does not add a
+feature. This reading matches how applications already download configuration and artwork, but it
 is a reading: the maintainer should confirm it at the first submission that downloads a theme, and bundled
 themes are unaffected either way.
+
+## 6. Animation
+
+### 6.1 What each platform's animation engine does
+
+| Primitive | Web | Apple | Android | Desktop |
+|-----------|-----|-------|---------|---------|
+| Transform and opacity | Web Animations, on the compositor | Core Animation | Compose animation | Lux's renderer |
+| Path morph | The `d` property animates in Chromium and not in WebKit | A shape layer's `path` interpolates between paths with the same structure | Vector paths morph between path data with the same commands | Lux's renderer |
+| Stroke draw | `stroke-dashoffset` | `strokeStart` and `strokeEnd` | `trimPathStart` and `trimPathEnd` | Lux's renderer |
+| Colour | Interpolates encoded RGB unless told otherwise | Interpolates device colour components | Compose interpolates in Oklab, older interfaces in encoded RGB | Lux's renderer |
+| Spring | None; `linear()` easing takes a sampled curve | A spring animation with its own parameters | A spring specification with its own parameters | Lux's renderer |
+
+No two engines agree on springs or on the space colours are interpolated in, and none interpolates in OKLCH by
+default. ADR-0069 therefore has the resolver sample springs and colour tracks into plain keyframes, which every
+engine plays the same way. The rows for Apple and Android come from the platforms' documentation and were not
+run.
+
+### 6.2 Web measurements
+
+`theme-animation-spike/run.mjs` drew 48-pixel icons, each one path of 24 cubic curves, over 1920 by 1080 video
+at 60 frames per second, in a 1280 by 720 viewport at a device pixel ratio of 2. Each variant ran for ten seconds
+in the Playwright builds of Chromium 159 and WebKit 27.2 on an Apple M5 Max. The table is for twelve icons
+animating at once; two icons gave the same intervals.
+
+| Variant | Chromium: interval mean and 95th percentile | WebKit: interval mean and 95th percentile |
+|---------|---------------------------------------------|-------------------------------------------|
+| No animation | 16.67 ms, 16.8 ms | 16.70 ms, 19 ms |
+| Transform and opacity | 16.69 ms, 16.8 ms | 16.67 ms, 19 ms |
+| Path morph through the `d` property | 16.67 ms, 16.8 ms | Not supported |
+| Path morph set from script each frame | 16.67 ms, 16.7 ms; script 0.09 ms | 16.67 ms, 19 ms; script 0.09 ms |
+| Stroke draw | 16.67 ms, 16.7 ms | 16.68 ms, 19 ms |
+| Fill colour | 16.67 ms, 16.8 ms | 16.68 ms, 19 ms |
+| Gradient stop colour and offset | 16.69 ms, 16.7 ms | 16.67 ms, 19 ms |
+| Clip path morph set from script | 16.67 ms, 16.8 ms; script 0.12 ms | 16.67 ms, 19 ms; script 0.11 ms |
+| All of the above together | 16.67 ms, 16.8 ms; script 0.13 ms | 16.67 ms, 19 ms; script 0.11 ms |
+
+- Neither engine left the 60 Hz interval for any primitive. Three of Chromium's eighteen runs contained one frame
+  of about 33 ms, and WebKit's run without animation contained two long frames, so single long frames are at the
+  noise level of this set-up. WebKit reports frame times in whole milliseconds, which is why its 95th percentile
+  reads 19 ms with or without animation.
+- Both engines animate opacity, transform, `stroke-dashoffset`, `fill` and `stop-color` through the Web
+  Animations API, accept `linear()` easing and support `color-mix(in oklch, …)`. All of this also worked under
+  the policy `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; media-src 'self'`.
+- Chromium animates the `d` property. WebKit does not support it, so a morph there is set from script, which cost
+  about 0.1 ms a frame for twelve icons.
+- A font built as a `FontFace` from bytes in memory loaded and changed the text's width in both engines under
+  the same policy, which has no `font-src`.
+
+### 6.3 Desktop measurement
+
+`theme-animation-spike/morph_spike.swift` does what a renderer without an animation engine must do each frame:
+interpolate between two paths of 24 cubic curves, flatten the result to 192 edges, accumulate coverage into an
+8-bit mask and upload the mask to an atlas texture. It ran on one core of an Apple M5 Max, and each figure is the
+mean of 4000 frames.
+
+| Icon size | Morph and fill | Morph and stroke draw | Atlas upload |
+|-----------|----------------|-----------------------|--------------|
+| 96 by 96 pixels | 8 µs | 12 µs | 0.7 µs |
+| 192 by 192 pixels | 28 µs | 37 µs | 2.6 µs |
+| 288 by 288 pixels | 58 µs | 71 µs | 5.4 µs |
+
+The slowest single frame took 122 µs. Twelve icons of 96 pixels therefore cost about 0.1 ms a frame, under 1% of
+a 60 Hz interval. The stroke is one quadrilateral for each edge with no joins or caps, so a full stroker costs
+more than the table shows.
+
+### 6.4 Not measured
+
+Phones, tablets, televisions, Android and Linux; Firefox, whose cached build did not start; power; playback
+through Core Animation and Compose; and the resolver's cost of sampling springs and colour tracks. The animation
+issues for each renderer measure their own platform before animation is enabled there.
+
+## 7. Fonts
+
+| Question | Finding |
+|----------|---------|
+| What sanitises a font | The OpenType Sanitizer parses a font and writes a new one. Chromium and Firefox pass every web font through it. Version 9.3.0 was released on 2026-08-04 under the BSD-3-Clause licence, and it needs zlib and the WOFF2 decoder |
+| What it accepts | TrueType and OpenType fonts, collections, WOFF and WOFF2 |
+| What it keeps | Variation tables and the vector colour tables after checking them; the hinting tables `cvt`, `fpgm` and `prep`; and glyph instructions, which it does not validate |
+| What it drops by default | Bitmap glyph tables, the `SVG` table and every table it does not know |
+| Its own limits | 300 MB unpacked, far above anything a theme may carry, so ADR-0069 sets its own |
+| WebKit | Does not use the sanitiser; it has its own checks on web fonts |
+| Subsetting | HarfBuzz ships a subsetter as a separate library. It can drop hinting and keep chosen layout features |
+| Loading from memory | `FontFace` on the web, `CTFontManagerCreateFontDescriptorsFromData` on Apple platforms, `Font.Builder` on Android from API 29 and `FT_New_Memory_Face` in FreeType. None installs the font |
+| Tabular figures | The OpenType feature `tnum`, requested through `font-variant-numeric`, a Core Text feature setting, Android's font feature settings or a HarfBuzz feature. A font without the feature keeps its own digit widths |
+| Licences | The SIL Open Font License asks for its text to travel with the font, and treats subsetting and conversion as modification, so a font with a reserved name must be renamed |
+
+Two rules in ADR-0069 follow from the third and fourth rows. Because the sanitiser keeps hinting, and hinting is
+a program that FreeType would interpret, a theme font must carry none. Because bitmap and `SVG` glyphs are
+dropped, glyphs are outlines only, which matches the rule that a theme has no raster asset.
+
+Not measured: the size the sanitiser adds to a native build, and the size of a subset font for the default
+Unicode ranges.
+
+## 8. Signing and publishers
+
+The facts below were checked against Sigstore's own repositories and announcements on 2026-12-20.
+
+| Question | Finding |
+|----------|---------|
+| Format | The Sigstore bundle, media type `application/vnd.dev.sigstore.bundle.v0.3+json`: one certificate, the signature and digest, the log entry with an inclusion proof and checkpoint, and optional RFC 3161 timestamps |
+| Certificates | Fulcio's root and intermediate use ECDSA P-384. A signing certificate uses ECDSA P-256, lives for ten minutes and embeds a certificate timestamp that a verifier must check |
+| Log | Rekor v1 remains the default and signs checkpoints with ECDSA P-256. Rekor v2 has been available since October 2025, signs checkpoints with Ed25519 and gives no signed entry time, so it needs an RFC 3161 timestamp |
+| Identity from a workflow | The certificate names the workflow, and separate fields name the source repository, its owner and their numeric identifiers |
+| Identity from a called workflow | The certificate's subject names the called workflow, and the source repository fields name the caller |
+| Identity from a person | Signing in through GitHub puts the account's email address in the certificate, not the account name, and the address stays in the public log |
+| Trust roots | Distributed through TUF. The timestamp role expires after seven days and the root after about 197 days |
+| Revocation | None. Certificates are short-lived instead, so revoking an artefact is the consumer's job |
+| Clients | Official clients exist for Go, Java, JavaScript, Python, Ruby and Rust. There is none for C or C++ |
+| Post-quantum | The public instance offers no ML-DSA signature. A separate post-quantum instance is planned for the middle of 2027, in which a log proof replaces the certificate; today's instance is to run until about 2029 |
+| Tool | `cosign` 3.1.7 writes the bundle by default: `cosign sign-blob --bundle <file>.sigstore.json <file>` |
+
+Three of these shaped ADR-0069. A person who signs on their own machine publishes an email address, so the
+documented route for a community theme is a workflow in the author's repository. A called workflow's
+certificate names the called workflow, so the official identity is pinned on the numeric repository and owner
+identifiers. And since the certificate form has a planned successor, the verifier is built close to Lux 1.0,
+when signing starts, and the signature file's media type lets a second form be accepted beside the first.
+
+Against keys of Lux's own, in a hardware module or offline: verification would be much smaller and a hybrid with
+ML-DSA would be post-quantum at once, but Lux would hold a secret for years, every author would need a key and a
+registry to publish it in, and nothing would record what was signed. ADR-0069 lists both options in full.
 
 ## References
 
@@ -213,3 +339,19 @@ themes are unaffected either way.
 - [App Review Guidelines, 2.5.2](https://developer.apple.com/app-store/review/guidelines/#software-requirements)
 - [Google Play: device and network abuse](https://support.google.com/googleplay/android-developer/answer/9888379)
 - [Content Security Policy Level 3](https://www.w3.org/TR/CSP3/)
+- [Web Animations](https://www.w3.org/TR/web-animations-1/)
+- [Apple: `CAShapeLayer`](https://developer.apple.com/documentation/quartzcore/cashapelayer)
+- [Android: animate drawable graphics](https://developer.android.com/develop/ui/views/animations/drawable-animation)
+- [OpenType Sanitizer](https://github.com/khaledhosny/ots)
+- [HarfBuzz: `hb-subset`](https://harfbuzz.github.io/harfbuzz-hb-subset.html)
+- [CSS Font Loading Module Level 3](https://drafts.csswg.org/css-font-loading/)
+- [SIL Open Font License: questions and answers](https://openfontlicense.org/ofl-faq/)
+- [Sigstore: bundle format](https://github.com/sigstore/protobuf-specs/blob/main/protos/sigstore_bundle.proto)
+- [Sigstore: public deployment](https://github.com/sigstore/architecture-docs/blob/main/sigstore-public-deployment-spec.md)
+- [Fulcio: certificate extensions](https://github.com/sigstore/fulcio/blob/main/docs/oid-info.md)
+- [Fulcio: identity tokens](https://github.com/sigstore/fulcio/blob/main/docs/oidc.md)
+- [Sigstore: Rekor v2](https://blog.sigstore.dev/rekor-v2-ga/)
+- [Sigstore: post-quantum plan](https://blog.sigstore.dev/pqc-sigstore/)
+- [Sigstore: trust root](https://github.com/sigstore/root-signing)
+- [Sigstore: language clients](https://docs.sigstore.dev/language_clients/language_client_overview/)
+- [Cosign: `verify-blob`](https://github.com/sigstore/cosign/blob/v3.1.7/doc/cosign_verify-blob.md)

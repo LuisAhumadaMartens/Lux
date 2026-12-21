@@ -66,16 +66,22 @@ window's aspect ratio in the desktop application. Each renderer reports the box 
 safe-area insets, to `umbra::ui`, which needs them to choose the layout class. The renderer itself places the
 regions inside them.
 
-| Key | Type and default | Meaning |
-|-----|------------------|---------|
-| `ui.size.mode` | `fixed` (default) or `dynamic` | Whether the preferred ratio is configured or follows the picture |
-| `ui.size.aspect_ratio` | string, `16:9` | The ratio in `fixed` mode, and the placeholder in `dynamic` mode before the picture's ratio is known |
-| `ui.size.dynamic.min_aspect_ratio` | string, empty | Narrowest ratio `dynamic` mode may prefer; empty means unbounded |
-| `ui.size.dynamic.max_aspect_ratio` | string, empty | Widest ratio `dynamic` mode may prefer |
-| `ui.size.dynamic.follow_ads` | boolean, `false` | Whether an ad break may change the preferred ratio |
+| Key | In `theme.json` | Type and default | Meaning |
+|-----|-----------------|------------------|---------|
+| `ui.size.mode` | `sizing` | `fixed` (default) or `dynamic` | Whether the preferred ratio is configured or follows the picture |
+| `ui.size.aspect_ratio` | `aspectRatio` | string, `16:9` | The ratio in `fixed` mode, and the placeholder in `dynamic` mode before the picture's ratio is known |
+| `ui.size.dynamic.min_aspect_ratio` | in `settings` | string, empty | Narrowest ratio `dynamic` mode may prefer; empty means unbounded |
+| `ui.size.dynamic.max_aspect_ratio` | in `settings` | string, empty | Widest ratio `dynamic` mode may prefer |
+| `ui.size.dynamic.follow_ads` | in `settings` | boolean, `false` | Whether an ad break may change the preferred ratio |
 
 A ratio is two positive integers of at most 10000 separated by a colon; the settings schema needs a format check
-for it. The keys are `live`, `experimental` and `themeable`, and an app that sets them outranks a theme.
+for it. The keys are `live`, `experimental` and `themeable`.
+
+A theme states its sizing with two named members of its manifest, `"sizing": "fixed"` and
+`"aspectRatio": "16:9"`, and its fit with a third, `fit`, described below. Each member is the theme layer's
+value of the key beside it in the table, as
+[ADR-0069](0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md) defines, so the integrator
+and user layers override it like any other setting. A theme that leaves a member out gets the default.
 
 In `dynamic` mode the preferred ratio is the picture's display aspect ratio, after the sample aspect ratio and
 rotation, limited by the two bounds. To avoid jumps:
@@ -95,8 +101,10 @@ Before the first frame, `dynamic` mode reserves `ui.size.aspect_ratio`, so a pag
 
 ### Fit
 
-`ui.video.fit` is `contain` (default), `cover` or `stretch`. `contain` shows the whole picture, `cover` fills the
-box and crops, and `stretch` distorts the picture to the box. All three exist natively on every platform.
+`ui.video.fit` is `contain` (default), `cover` or `stretch`, and a theme sets it with the manifest member `fit`.
+`contain` shows the whole picture, `cover` fills the box and crops, and `stretch` distorts the picture to the
+box. All three exist natively on every platform. Fit is also a preference a person can change while watching, so
+the key sits in the user layer as well as the integrator's, and an app can lock it.
 Captions and the controls are laid out in the box, not in the cropped picture, so `cover` cannot push a caption
 off screen.
 
@@ -158,7 +166,8 @@ solid colour is used.
 
 A **filter stack** is an ordered list of at most eight operations, defined by name in a theme. Stacks apply to
 two targets only: the ambient fill, and the backdrop of a `glass` surface. They never apply to the picture
-itself, to captions or to controls.
+itself, to captions or to controls. A stack is static: its parameters are not animation targets, because the
+animation primitives of ADR-0069 act on vector content only.
 
 | Operation | Parameter | Web | Apple | Android | Desktop |
 |-----------|-----------|-----|-------|---------|---------|
@@ -216,7 +225,8 @@ note has a measurement that meets it.
 ## Consequences
 
 **Positive**
-- An app gets a fixed or a following box from two keys, and no resize it did not ask for.
+- An app gets a fixed or a following box from two keys, a theme states the same choice in two words, and nobody
+  gets a resize they did not ask for.
 - Fit, fill and filters mean the same on every platform, and every unsupported case has one defined result: the
   solid colour.
 - A theme can define filters freely within the operations, and cannot ship code.
@@ -232,7 +242,7 @@ note has a measurement that meets it.
 - `dynamic` sizing shifts the page once when the first frame arrives.
 - Registered effects need a small interface on four platforms.
 
-**Follow-ups**, filed with milestone M11 after this ADR merges:
+**Follow-ups**, filed at priority p1 after this ADR merges, ahead of the remaining M11 work:
 - Add the sizing, fit and fill keys and the `player.video.backdrop` token, and publish the preferred ratio, the
   fit and the fill in the ViewModel.
 - Apply sizing in each renderer, with tests for the latching rules.

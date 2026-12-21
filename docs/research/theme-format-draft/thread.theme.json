@@ -12,6 +12,8 @@
   "schemes": [
     "dark"
   ],
+  "sizing": "dynamic",
+  "aspectRatio": "16:9",
   "tokens": {
     "base": [
       "tokens/base.tokens.json"
@@ -140,7 +142,6 @@
     ],
     "ui.controls.auto_hide_ms": 2500,
     "ui.controls.idle": "hidden",
-    "ui.video.fit": "contain",
     "ui.video.fill.mode": "solid",
     "ui.video.fill.color": "{player.video.backdrop}"
   },

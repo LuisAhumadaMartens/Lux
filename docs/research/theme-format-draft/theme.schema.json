@@ -5,7 +5,7 @@
   "description": "Draft of theme.json, the manifest at the root of a Lux theme folder. ADR-0069 and ADR-0070 define the format; this draft is not normative until the implementation issues land.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["format", "id", "name", "version", "requires", "schemes", "tokens", "icons", "layouts", "layoutDefaults", "settings"],
+  "required": ["format", "id", "name", "version", "requires", "schemes", "tokens", "layouts", "layoutDefaults", "settings"],
   "properties": {
     "$schema": { "type": "string" },
     "format": {
@@ -13,16 +13,17 @@
       "const": 1
     },
     "id": {
-      "description": "Reverse-DNS identifier, unique among the themes a player holds.",
+      "description": "Reverse-DNS identifier, unique among the themes a player holds. It never changes for the life of a theme.",
       "type": "string",
       "pattern": "^[a-z][a-z0-9]*(\\.[a-z][a-z0-9_]*){2,7}$",
       "maxLength": 128
     },
     "name": { "type": "string", "minLength": 1, "maxLength": 64 },
     "version": {
-      "description": "Semantic version of the theme itself.",
+      "description": "Semantic Versioning 2.0.0 version of the theme, without build metadata. Each released version is signed separately.",
       "type": "string",
-      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-(0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*)(\\.(0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*))*)?$",
+      "maxLength": 64
     },
     "description": { "type": "string", "maxLength": 512 },
     "authors": {
@@ -55,6 +56,22 @@
       "uniqueItems": true,
       "items": { "enum": ["dark", "light"] }
     },
+    "fit": {
+      "description": "How the picture sits in the player box. The theme layer's value of ui.video.fit.",
+      "enum": ["contain", "cover", "stretch"],
+      "default": "contain"
+    },
+    "sizing": {
+      "description": "Whether the preferred aspect ratio is configured or follows the picture. The theme layer's value of ui.size.mode.",
+      "enum": ["fixed", "dynamic"],
+      "default": "fixed"
+    },
+    "aspectRatio": {
+      "description": "The preferred ratio in fixed sizing and the placeholder in dynamic sizing. The theme layer's value of ui.size.aspect_ratio.",
+      "type": "string",
+      "pattern": "^[1-9][0-9]{0,4}:[1-9][0-9]{0,4}$",
+      "default": "16:9"
+    },
     "tokens": { "$ref": "#/$defs/tokenSources" },
     "options": {
       "description": "Options the theme reads. The app supplies values through ui.theme.options.",
@@ -64,9 +81,8 @@
       "additionalProperties": { "$ref": "#/$defs/option" }
     },
     "icons": {
-      "description": "One SVG file for every icon name in the contract.",
+      "description": "One SVG file for each icon the theme draws. An icon name the theme omits comes from the contract's default icon set, with a warning.",
       "type": "object",
-      "minProperties": 1,
       "maxProperties": 256,
       "propertyNames": { "$ref": "#/$defs/name" },
       "additionalProperties": { "$ref": "#/$defs/svgPath" }
@@ -76,6 +92,31 @@
       "maxProperties": 32,
       "propertyNames": { "$ref": "#/$defs/name" },
       "additionalProperties": { "$ref": "#/$defs/svgPath" }
+    },
+    "fonts": {
+      "description": "Font families the theme bundles, with at most four faces in total. A fontFamily token names one by its key, followed by inherit and system.",
+      "type": "object",
+      "maxProperties": 2,
+      "propertyNames": { "$ref": "#/$defs/name", "not": { "enum": ["inherit", "system"] } },
+      "additionalProperties": { "$ref": "#/$defs/font" }
+    },
+    "animations": {
+      "description": "One animation for each slot the theme animates. An absent slot plays nothing.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "controls.show": { "$ref": "#/$defs/transition" },
+        "controls.hide": { "$ref": "#/$defs/transition" },
+        "loading": { "$ref": "#/$defs/loop" },
+        "buffering": { "$ref": "#/$defs/loop" },
+        "playPause": { "$ref": "#/$defs/transition" },
+        "volume": { "$ref": "#/$defs/transition" },
+        "captionsToggle": { "$ref": "#/$defs/transition" },
+        "fullscreenToggle": { "$ref": "#/$defs/transition" },
+        "seek": { "$ref": "#/$defs/transition" },
+        "scrub": { "$ref": "#/$defs/transition" },
+        "error": { "$ref": "#/$defs/transition" }
+      }
     },
     "filters": {
       "description": "Named filter stacks. Surfaces and the ambient fill refer to them by name.",
@@ -109,7 +150,10 @@
       "description": "Values for the theme layer of the settings registry. Only keys the schema marks themeable are accepted.",
       "type": "object",
       "maxProperties": 128,
-      "propertyNames": { "pattern": "^ui\\.[a-z0-9_]+(\\.[a-z0-9_]+)*$" },
+      "propertyNames": {
+        "pattern": "^ui\\.[a-z0-9_]+(\\.[a-z0-9_]+)*$",
+        "not": { "enum": ["ui.video.fit", "ui.size.mode", "ui.size.aspect_ratio"] }
+      },
       "additionalProperties": { "$ref": "#/$defs/settingValue" }
     },
     "preview": { "$ref": "#/$defs/svgPath" }
@@ -124,6 +168,287 @@
     },
     "svgPath": {
       "allOf": [{ "$ref": "#/$defs/relativePath" }, { "pattern": "\\.svg$" }]
+    },
+    "fontPath": {
+      "allOf": [{ "$ref": "#/$defs/relativePath" }, { "pattern": "\\.(woff2|otf|ttf)$" }]
+    },
+    "textPath": {
+      "allOf": [{ "$ref": "#/$defs/relativePath" }, { "pattern": "\\.(txt|md)$" }]
+    },
+    "font": {
+      "description": "A bundled family. Every face passes the OpenType Sanitizer and the limits of ADR-0069 before a text stack sees it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["family", "licence", "licenceFile", "faces"],
+      "properties": {
+        "family": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "licence": {
+          "description": "SPDX licence expression of the font, for example OFL-1.1.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "licenceFile": { "$ref": "#/$defs/textPath" },
+        "unicodeRanges": {
+          "description": "Ranges the packer subsets each face to. The default is Basic Latin, Latin-1 Supplement and General Punctuation.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^U\\+[0-9A-F]{4,6}(-[0-9A-F]{4,6})?$" }
+        },
+        "features": {
+          "description": "OpenType layout features the packer keeps. tnum is always kept.",
+          "type": "array",
+          "maxItems": 16,
+          "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^[a-z0-9]{4}$" }
+        },
+        "faces": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["file"],
+            "properties": {
+              "file": { "$ref": "#/$defs/fontPath" },
+              "weight": {
+                "description": "One weight, or the lowest and highest weight of a variable face.",
+                "oneOf": [
+                  { "$ref": "#/$defs/fontWeight" },
+                  { "type": "array", "minItems": 2, "maxItems": 2, "items": { "$ref": "#/$defs/fontWeight" } }
+                ]
+              },
+              "style": { "enum": ["normal", "italic"] }
+            }
+          }
+        }
+      }
+    },
+    "fontWeight": { "type": "integer", "minimum": 1, "maximum": 1000 },
+    "transition": {
+      "description": "An animation that plays once between two states. Its delay and duration total at most 2000 ms, which the validator checks.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["duration_ms", "tracks"],
+      "properties": {
+        "duration_ms": { "type": "integer", "minimum": 1, "maximum": 2000 },
+        "delay_ms": { "type": "integer", "minimum": 0, "maximum": 1000 },
+        "tracks": { "$ref": "#/$defs/trackList" },
+        "reduced": { "$ref": "#/$defs/reducedTransition" }
+      }
+    },
+    "loop": {
+      "description": "An animation that repeats while a state holds. duration_ms is one pass.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["duration_ms", "tracks"],
+      "properties": {
+        "duration_ms": { "type": "integer", "minimum": 250, "maximum": 10000 },
+        "direction": { "enum": ["normal", "alternate"] },
+        "tracks": { "$ref": "#/$defs/trackList" },
+        "reduced": { "$ref": "#/$defs/reducedLoop" }
+      }
+    },
+    "reducedTransition": {
+      "description": "What the slot plays under reduced motion: colour and opacity only, for at most 200 ms.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["duration_ms", "tracks"],
+      "properties": {
+        "duration_ms": { "type": "integer", "minimum": 1, "maximum": 200 },
+        "tracks": { "$ref": "#/$defs/reducedTrackList" }
+      }
+    },
+    "reducedLoop": {
+      "description": "What the slot plays under reduced motion: colour and opacity only, with a period of at least 1000 ms.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["duration_ms", "tracks"],
+      "properties": {
+        "duration_ms": { "type": "integer", "minimum": 1000, "maximum": 10000 },
+        "direction": { "enum": ["normal", "alternate"] },
+        "tracks": { "$ref": "#/$defs/reducedTrackList" }
+      }
+    },
+    "trackList": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 16,
+      "items": { "$ref": "#/$defs/track" }
+    },
+    "reducedTrackList": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 16,
+      "items": {
+        "$ref": "#/$defs/track",
+        "properties": { "property": { "enum": ["opacity", "fill", "stroke", "stop_color"] } }
+      }
+    },
+    "target": {
+      "description": "What a track animates: a target the slot allows, such as icon, icon.<part>, decoration.<name>, region.<name>, items, knob, track or preview.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*){0,2}$",
+      "maxLength": 96
+    },
+    "easing": {
+      "oneOf": [
+        { "const": "linear" },
+        { "$ref": "#/$defs/tokenReference" },
+        {
+          "description": "A cubic Bézier curve: x1, y1, x2, y2.",
+          "type": "array",
+          "minItems": 4,
+          "maxItems": 4,
+          "prefixItems": [
+            { "type": "number", "minimum": 0, "maximum": 1 },
+            { "type": "number", "minimum": -1, "maximum": 2 },
+            { "type": "number", "minimum": 0, "maximum": 1 },
+            { "type": "number", "minimum": -1, "maximum": 2 }
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["spring"],
+          "properties": {
+            "spring": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["stiffness", "damping"],
+              "properties": {
+                "stiffness": { "type": "number", "minimum": 1, "maximum": 1000 },
+                "damping": { "type": "number", "minimum": 1, "maximum": 100 },
+                "mass": { "type": "number", "minimum": 0.1, "maximum": 10 }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "pair": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": { "type": "number" }
+    },
+    "track": {
+      "description": "One property of one target through 2 to 16 keyframes. Offsets rise from 0 to 1, which the validator checks. In path and clip keyframes the names from and to stand for the outgoing and incoming icon.",
+      "type": "object",
+      "required": ["target", "property", "keyframes"],
+      "properties": {
+        "target": { "$ref": "#/$defs/target" },
+        "property": {
+          "enum": ["opacity", "translate", "scale", "rotate", "path", "trim", "dash_offset", "clip", "fill", "stroke", "stop_color", "stop_offset"]
+        },
+        "origin": {
+          "description": "Centre of scale and rotate, as fractions of the target's box. The default is the centre.",
+          "$ref": "#/$defs/pair",
+          "items": { "type": "number", "minimum": 0, "maximum": 1 }
+        },
+        "stop": { "description": "Index of the gradient stop, for stop_color and stop_offset.", "type": "integer", "minimum": 0, "maximum": 7 },
+        "stagger_ms": {
+          "description": "Target n starts n times this later, up to 400 ms.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 200
+        },
+        "keyframes": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 16,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["at", "value"],
+            "properties": {
+              "at": { "type": "number", "minimum": 0, "maximum": 1 },
+              "value": {},
+              "easing": { "$ref": "#/$defs/easing" }
+            }
+          }
+        }
+      },
+      "unevaluatedProperties": false,
+      "oneOf": [
+        {
+          "properties": {
+            "property": { "const": "opacity" },
+            "keyframes": { "items": { "properties": { "value": { "type": "number", "minimum": 0, "maximum": 1 } } } }
+          }
+        },
+        {
+          "properties": {
+            "property": { "const": "translate" },
+            "keyframes": {
+              "items": {
+                "properties": { "value": { "$ref": "#/$defs/pair", "items": { "type": "number", "minimum": -2, "maximum": 2 } } }
+              }
+            }
+          }
+        },
+        {
+          "properties": {
+            "property": { "const": "scale" },
+            "keyframes": {
+              "items": {
+                "properties": { "value": { "$ref": "#/$defs/pair", "items": { "type": "number", "minimum": 0, "maximum": 4 } } }
+              }
+            }
+          }
+        },
+        {
+          "properties": {
+            "property": { "const": "rotate" },
+            "keyframes": { "items": { "properties": { "value": { "type": "number", "minimum": -1080, "maximum": 1080 } } } }
+          }
+        },
+        {
+          "properties": {
+            "property": { "enum": ["path", "clip"] },
+            "keyframes": { "items": { "properties": { "value": { "$ref": "#/$defs/name" } } } }
+          }
+        },
+        {
+          "properties": {
+            "property": { "const": "trim" },
+            "keyframes": {
+              "items": {
+                "properties": { "value": { "$ref": "#/$defs/pair", "items": { "type": "number", "minimum": 0, "maximum": 1 } } }
+              }
+            }
+          }
+        },
+        {
+          "properties": {
+            "property": { "const": "dash_offset" },
+            "keyframes": { "items": { "properties": { "value": { "type": "number", "minimum": -1000, "maximum": 1000 } } } }
+          }
+        },
+        {
+          "properties": {
+            "property": { "enum": ["fill", "stroke"] },
+            "keyframes": { "items": { "properties": { "value": { "$ref": "#/$defs/tokenReference" } } } }
+          }
+        },
+        {
+          "required": ["stop"],
+          "properties": {
+            "property": { "const": "stop_color" },
+            "keyframes": { "items": { "properties": { "value": { "$ref": "#/$defs/tokenReference" } } } }
+          }
+        },
+        {
+          "required": ["stop"],
+          "properties": {
+            "property": { "const": "stop_offset" },
+            "keyframes": { "items": { "properties": { "value": { "type": "number", "minimum": 0, "maximum": 1 } } } }
+          }
+        }
+      ]
     },
     "tokenPath": {
       "allOf": [{ "$ref": "#/$defs/relativePath" }, { "pattern": "\\.tokens\\.json$" }]
