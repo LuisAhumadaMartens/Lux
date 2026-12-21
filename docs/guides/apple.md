@@ -54,7 +54,9 @@ let package = Package(
         .target(name: "LuxPlayerUI", dependencies: ["LuxConsumer", "Lux"]),
         .testTarget(
             name: "LuxConsumerTests",
-            dependencies: ["LuxConsumer", "LuxPlayerUI", "Lux", "LuxConformance"])
+            dependencies: ["LuxConsumer", "LuxPlayerUI", "Lux", "LuxConformance"],
+            resources: [.process("Resources")]
+        )
     ]
 )
 ```
@@ -63,6 +65,7 @@ let package = Package(
 [API conformance tests](../architecture/apple-packaging.md#api-conformance-on-the-simulators). It is never released,
 so your package leaves that binary target and its test dependency out.
 
+The XCFramework build stages this package in `build/apple/swiftpm-consumer` with the generated test resources.
 The package builds in Swift 6 language mode. Release automation will generate the URL-and-checksum manifest in the
 distribution repository when a package is published, as [ADR-0012](../adr/0012-repository-topology-and-packaging.md)
 requires.

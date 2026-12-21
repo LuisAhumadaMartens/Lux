@@ -652,27 +652,26 @@ EMSCRIPTEN_KEEPALIVE void ReceiveCanvasEvent(uint32_t core, int event,
   }
 }
 
-void ReceiveAudioDemand(
-    uint32_t core, double epoch, double frames_wanted, double frames_queued,
-    double context_time_s, double base_latency_s,
-    double output_latency_s) __asm__("lux_web_audio_demand");
+void ReceiveAudioDemand(uint32_t core, double epoch, double frames_wanted,
+                        double frames_queued, double context_time_s,
+                        double output_delay_s) __asm__("lux_web_audio_demand");
 
-EMSCRIPTEN_KEEPALIVE void ReceiveAudioDemand(
-    uint32_t core, double epoch, double frames_wanted, double frames_queued,
-    double context_time_s, double base_latency_s, double output_latency_s) {
+EMSCRIPTEN_KEEPALIVE void ReceiveAudioDemand(uint32_t core, double epoch,
+                                             double frames_wanted,
+                                             double frames_queued,
+                                             double context_time_s,
+                                             double output_delay_s) {
   const auto* audio = AudioOutput::Find(core);
   if (audio == nullptr || !IsUint32(epoch) || !IsPositiveInt32(frames_wanted) ||
       !IsUint32(frames_queued) || !IsNonnegativeTime(context_time_s) ||
-      !IsNonnegativeTime(base_latency_s) ||
-      !IsNonnegativeTime(output_latency_s)) {
+      !std::isfinite(output_delay_s)) {
     return;
   }
   audio->DeliverDemand({.epoch = static_cast<uint64_t>(epoch),
                         .frames_wanted = static_cast<int64_t>(frames_wanted),
                         .frames_queued = static_cast<int64_t>(frames_queued),
                         .context_time_s = context_time_s,
-                        .base_latency_s = base_latency_s,
-                        .output_latency_s = output_latency_s});
+                        .output_delay_s = output_delay_s});
 }
 
 void ReceiveAudioState(uint32_t core, int state,

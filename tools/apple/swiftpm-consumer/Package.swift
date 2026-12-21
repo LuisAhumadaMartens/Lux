@@ -19,6 +19,8 @@ let package = Package(
         .target(name: "LuxPlayerUI", dependencies: ["LuxConsumer", "Lux"]),
         .testTarget(
             name: "LuxConsumerTests",
-            dependencies: ["LuxConsumer", "LuxPlayerUI", "Lux", "LuxConformance"])
+            dependencies: ["LuxConsumer", "LuxPlayerUI", "Lux", "LuxConformance"],
+            resources: [.process("Resources")]
+        )
     ]
 )
