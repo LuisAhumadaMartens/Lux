@@ -307,11 +307,83 @@ final class LuxUIRenderingTests: XCTestCase {
 
     @MainActor
     private func renderOverlay(_ model: LuxUIModel, at destination: Destination, scheme: ColorScheme) throws -> UIImage {
-        try render(
-            LuxPlayerControls(model: model, density: destination.density)
+        let icons = try XCTUnwrap(LuxUIIcons(bundle: .module))
+        return try render(
+            LuxPlayerControls(model: model, icons: icons, density: destination.density)
                 .environment(\.colorScheme, scheme)
                 .dynamicTypeSize(.accessibility5),
             size: destination.size)
+    }
+
+    @MainActor
+    private func renderPlayback(_ model: LuxUIModel, at destination: Destination, scheme: ColorScheme) throws -> UIImage {
+        let icons = try XCTUnwrap(LuxUIIcons(bundle: .module))
+        return try render(
+            ZStack {
+                LinearGradient(colors: [.indigo, .teal], startPoint: .topLeading, endPoint: .bottomTrailing)
+                LuxPlayerControls(model: model, icons: icons, density: destination.density)
+            }
+            .environment(\.colorScheme, scheme)
+            .dynamicTypeSize(.accessibility5),
+            size: destination.size)
+    }
+
+    @MainActor
+    func testPlaybackAndScrubSnapshotsOverMediaAtTheLargestAccessibilityTextSize() throws {
+        let destination = Destination.current
+        let model = try controls(layout: destination.layout)
+        let frame = LuxUIFrame(changedSections: [.controls, .seekBar], nowMicroseconds: 0, versions: [])
+        let icons = try XCTUnwrap(LuxUIIcons(bundle: .module))
+        XCTAssertTrue(icons.contains("icon.play"))
+        XCTAssertTrue(icons.contains("icon.pause"))
+
+        func updateTransport(playing: Bool, scrubbing: Bool) {
+            let action = playing ? "pause" : "play"
+            let scrub = scrubbing ? #"{"fraction":0.75,"position_us":45000000}"# : "null"
+            model.apply(frame) { section in
+                switch section {
+                case .controls:
+                    Data("""
+                        {"version":1,"items":[
+                          {"control_id":2,"name":"seek_bar","kind":"slider","role":"slider","slot":"progress",
+                           "visible":true,"enabled":true,"focusable":true,"label_key":"control.seek",
+                           "icon_token":"icon.seek"},
+                          {"control_id":1,"name":"play_pause","kind":"button","role":"button","slot":"leading",
+                           "visible":true,"enabled":true,"focusable":true,"label_key":"control.\(action)",
+                           "icon_token":"icon.\(action)"}
+                        ]}
+                        """.utf8)
+                default:
+                    Data("""
+                        {"version":1,"playhead":{"position_us":15000000,"rate":\(playing ? 1 : 0),"anchor_us":0},
+                         "duration_us":60000000,"duration_known":true,"live":false,"at_live_edge":false,
+                         "window_us":[0,60000000],"buffered_us":[[0,30000000]],"ad_markers":[],"scrub":\(scrub)}
+                        """.utf8)
+                }
+            }
+        }
+
+        func capture(_ name: String, scheme: ColorScheme) throws -> Data {
+            let image = try renderPlayback(model, at: destination, scheme: scheme)
+            try attach(image, at: destination, scheme: scheme, name: name)
+            return try XCTUnwrap(image.pngData())
+        }
+
+        for scheme in [ColorScheme.light, .dark] {
+            updateTransport(playing: false, scrubbing: false)
+            XCTAssertEqual(model.viewModel.control(named: "play_pause")?.iconToken, "icon.play")
+            XCTAssertEqual(model.viewModel.seekBar.fraction, 0.25)
+            let paused = try capture("paused", scheme: scheme)
+
+            updateTransport(playing: true, scrubbing: false)
+            XCTAssertEqual(model.viewModel.control(named: "play_pause")?.iconToken, "icon.pause")
+            let playing = try capture("playing", scheme: scheme)
+            XCTAssertNotEqual(playing, paused)
+
+            updateTransport(playing: true, scrubbing: true)
+            XCTAssertEqual(model.viewModel.seekBar.fraction, 0.75)
+            XCTAssertNotEqual(try capture("scrubbing", scheme: scheme), playing)
+        }
     }
 
     @MainActor
@@ -373,8 +445,9 @@ final class LuxUIRenderingTests: XCTestCase {
 
         func renderHosted(scheme: ColorScheme, name: String? = nil) throws -> UIImage {
             let bounds = CGRect(origin: .zero, size: destination.size)
+            let icons = try XCTUnwrap(LuxUIIcons(bundle: .module))
             let host = UIHostingController(rootView:
-                LuxPlayerControls(model: model, density: destination.density)
+                LuxPlayerControls(model: model, icons: icons, density: destination.density)
                     .environment(\.colorScheme, scheme)
                     .dynamicTypeSize(.accessibility5)
                     .frame(width: destination.size.width, height: destination.size.height)
