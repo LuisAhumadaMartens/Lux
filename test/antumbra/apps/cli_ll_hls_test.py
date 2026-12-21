@@ -140,7 +140,7 @@ def check_recovery_playback(origin, evidence, failed, recovered):
                and recovered.replied_at_ns <= request.received_at_ns
                <= request.replied_at_ns < ended
                for _, request in part_requests(origin)):
-        problems.append("no partial segment was requested and delivered after playlist recovery")
+        problems.append("no partial segment received a 200 response after playlist recovery")
     if not any(record["kind"] == "video_presented"
                and recovered.replied_at_ns <= record["t"] < ended
                for record in evidence):

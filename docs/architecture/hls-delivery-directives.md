@@ -188,8 +188,9 @@ published parts, the preload hint for the next one and, once every part is publi
   it. A request for the hinted part is answered 404 until the part is published, or held until then when
   `hold_hinted_parts` is set.
 - **Request log.** Every request is recorded with its query, response status, arrival and response times, and
-  whether it asked for the part that was only hinted at that moment. The timestamps use the same monotonic clock as
-  the `lux-cli` evidence log. On macOS, the origin uses `CLOCK_MONOTONIC_RAW` to match the C++ steady clock.
+whether it asked for the part that was only hinted at that moment. The response timestamp marks when the origin
+  starts replying. The timestamps use the same monotonic clock as the `lux-cli` evidence log. On macOS, the origin
+  uses `CLOCK_MONOTONIC_RAW` to match the C++ steady clock.
 
 `test/antumbra/apps/cli_ll_hls_test.py` plays the origin through `lux-cli --headless` and checks the log. The
 CTest names are `lux_cli_ll_hls_<scenario>`:
@@ -212,8 +213,8 @@ segment exactly once. The `parts`, `failing-hints` and `no-preload-hints` scenar
 segment whole only if it hasn't already fetched its parts. The final segment can be fetched whole again when `EXT-X-ENDLIST` arrives
 ([ADR-0062](../adr/0062-deliver-ll-hls-parts-as-chunks-of-their-parent-segment.md)). The recovery tests require the
 fault and successful reload to occur between `playing` and `ended`, with no `waiting` event in that interval.
-After the reload, the player must request and receive another part and present another video frame. The tests in
-`tools/conformance/test_ll_hls_origin.py` cover the origin itself.
+After the reload, the player must request another part that the origin answers with HTTP 200, and present another
+video frame. The tests in `tools/conformance/test_ll_hls_origin.py` cover the origin itself.
 
 ## Not yet covered
 
