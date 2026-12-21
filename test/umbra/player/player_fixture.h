@@ -12,12 +12,11 @@
 
 #include "fake_port.h"
 #include "fake_sample_source.h"
+#include "fixture_source.h"
 #include "gtest/gtest.h"
 #include "penumbra/interface/media_time.h"
 #include "penumbra/interface/port_types.h"
 #include "penumbra/interface/task_runner.h"
-#include "umbra/base/error_catalogue.h"
-#include "umbra/base/error_detail.h"
 #include "umbra/base/test_support/test_task_environment.h"
 #include "umbra/pipeline/cmcd_options.h"
 #include "umbra/pipeline/sample_source.h"
@@ -29,11 +28,6 @@
 #include "umbra/settings/store.h"
 
 namespace umbra::player::test {
-
-inline constexpr uint32_t kVideoTrack = 7;
-inline constexpr uint32_t kAudioTrack = 8;
-
-base::ErrorDetail DetailFor(base::ErrorCode code);
 
 class PlayerFixture : public ::testing::Test {
  protected:
