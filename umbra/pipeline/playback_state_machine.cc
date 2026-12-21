@@ -1110,7 +1110,6 @@ std::optional<absl::Time> PlaybackStateMachine::TimelineStartDate() const {
 
 void PlaybackStateMachine::AbortAndReset() {
   EndQoeSession();
-  pending_description_.reset();
   events_.DropEvents();
   ResetTimers();
   deferred_open_ = false;
@@ -2051,6 +2050,10 @@ void PlaybackStateMachine::SelectUrlResource() {
 }
 
 void PlaybackStateMachine::OpenUrlPlayer() {
+  if (output_released_) {
+    pending_url_open_ = true;
+    return;
+  }
   const absl::Status status = CreateUrlPort(penumbra::MediaTime::Unknown());
   if (!status.ok()) {
     FailFatal(DetailForCreateFailure(status));
@@ -2659,6 +2662,8 @@ void PlaybackStateMachine::AcquireOutput(const std::weak_ptr<void>& previous) {
   }
   if (auto pending = std::exchange(pending_description_, std::nullopt)) {
     OnSourceOpened(std::move(*pending));
+  } else if (std::exchange(pending_url_open_, false)) {
+    OpenUrlPlayer();
   } else if (opened_) {
     RebuildPort();
   }
@@ -2693,6 +2698,8 @@ void PlaybackStateMachine::StopPort() {
 }
 
 void PlaybackStateMachine::TearDownPipeline() {
+  pending_description_.reset();
+  pending_url_open_ = false;
   resolving_seek_ = false;
   buffer_starved_ = false;
   ++source_generation_;
@@ -2725,6 +2732,11 @@ void PlaybackStateMachine::OnSourceTracks(
     const std::vector<umbra::player::AudioTrack>& audio,
     const std::vector<umbra::player::VideoTrack>& video) {
   assert(sequence_.CalledOnValidSequence());
+  if (pending_description_) {
+    pending_description_->audio_tracks = audio;
+    pending_description_->video_tracks = video;
+    return;
+  }
   if (!opened_ || shut_down_ || error_.has_value()) {
     return;
   }
@@ -2829,6 +2841,10 @@ void PlaybackStateMachine::OnSourceFailed(base::ErrorDetail detail) {
 
 void PlaybackStateMachine::OnSourceDuration(penumbra::MediaTime duration) {
   assert(sequence_.CalledOnValidSequence());
+  if (pending_description_) {
+    pending_description_->duration = duration;
+    return;
+  }
   if (!opened_ || duration == duration_) {
     return;
   }
@@ -2843,6 +2859,10 @@ void PlaybackStateMachine::OnSourceDuration(penumbra::MediaTime duration) {
 void PlaybackStateMachine::OnSourceSeekableRange(
     std::optional<SeekableRange> range) {
   assert(sequence_.CalledOnValidSequence());
+  if (pending_description_) {
+    pending_description_->seekable_range = range;
+    return;
+  }
   if (!opened_) {
     return;
   }
@@ -2856,6 +2876,10 @@ void PlaybackStateMachine::OnSourceSeekableRange(
 void PlaybackStateMachine::OnSourceLiveTimeline(
     std::optional<LiveTimeline> timeline) {
   assert(sequence_.CalledOnValidSequence());
+  if (pending_description_) {
+    pending_description_->live = timeline;
+    return;
+  }
   if (!opened_ || timeline == live_) {
     return;
   }
@@ -2881,10 +2905,9 @@ void PlaybackStateMachine::OnSourceLiveTimeline(
 void PlaybackStateMachine::OnSourceProducerReference(
     const ProducerReference& reference) {
   assert(sequence_.CalledOnValidSequence());
-  if (!opened_) {
-    return;
+  if (opened_ || pending_description_) {
+    producer_clock_.Observe(reference);
   }
-  producer_clock_.Observe(reference);
 }
 
 void PlaybackStateMachine::EvaluateLive() {

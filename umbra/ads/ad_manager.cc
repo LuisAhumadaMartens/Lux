@@ -315,12 +315,16 @@ bool AdManager::ExpireIfTimedOut(penumbra::MediaTime now) {
 }
 
 void AdManager::Tick(penumbra::MediaTime now) {
+  if (active_break_ && !std::exchange(provider_ready_, false)) {
+    return;
+  }
   last_now_ = now;
   if (!active_break_) {
     PlayQueued(now);
     return;
   }
-  if (!media_watchdog_ && ExpireIfTimedOut(now)) {
+  const bool media_watchdog = media_watchdog_;
+  if (!media_watchdog && ExpireIfTimedOut(now)) {
     return;
   }
   const ProviderProgress progress = provider_.Advance(now);
@@ -330,7 +334,7 @@ void AdManager::Tick(penumbra::MediaTime now) {
                                         .message = progress.message});
     return;
   }
-  if (media_watchdog_) {
+  if (media_watchdog) {
     const bool advanced =
         progress.media_time.is_finite() && progress.media_time > creative_time_;
     if (advanced) {
@@ -343,11 +347,17 @@ void AdManager::Tick(penumbra::MediaTime now) {
       return;
     }
     ad_paused_ = progress.paused;
+    ReportProgress(now);
   }
   if (progress.complete) {
     FinishAd(now);
   }
-  ReportProgress(now);
+  if (!media_watchdog) {
+    ReportProgress(now);
+  }
+  if (!progress.complete) {
+    provider_ready_ = true;
+  }
 }
 
 bool AdManager::InAdBreak() const { return active_break_.has_value(); }
@@ -421,6 +431,8 @@ bool AdManager::StartCurrentAd(const AdBreak& ad_break,
       provider_.StartScheduledAd(ad_break, active_ad_);
   if (!status.ok) {
     FailBreak(ProviderStage::kStart, status);
+  } else {
+    provider_ready_ = true;
   }
   return status.ok;
 }

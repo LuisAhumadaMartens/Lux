@@ -51,6 +51,18 @@ emit an ad error and finish the break. The manager resumes the saved content
 position and selected tracks. Ad failures do not enter the content media-error
 path. An empty pod is treated as a completed break.
 
+The scheduler passes the break and zero-based pod index to `StartScheduledAd`.
+Existing providers can keep implementing `Start` and keep their fixed
+per-creative deadline. The built-in provider accepts an ad-only start for a
+unique match. If several scheduled entries share the ID, the caller must pass
+the break and index to identify the creative.
+
+Desktop playback opts into the media-progress watchdog. Each tick polls the
+creative before checking expiry. Forward media progress or an explicit resume
+renews the timeout, and an explicit pause suspends it. Rebuild C++ applications
+and provider libraries against the updated headers when upgrading. The new
+virtual methods and progress fields change the binary interface.
+
 ## Interstitial asset lists
 
 An `X-ASSET-LIST` date-range attribute names a JSON document that lists the

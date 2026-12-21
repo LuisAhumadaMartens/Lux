@@ -218,6 +218,22 @@ TEST_F(UrlMachineTest, LoadingCreatesAUrlPlayerForTheUrlWithItsClockHeld) {
   EXPECT_EQ(Pull(), Names({"loadstart"}));
 }
 
+TEST_F(UrlMachineTest, ReplacementUrlWaitsForCreativeToReleaseOutput) {
+  Create();
+  auto creative = std::make_shared<int>(0);
+  Do([&] {
+    machine_->LoadUrl(Source());
+    machine_->AcquireOutput(creative);
+  });
+  EXPECT_EQ(port_.UrlPlayers().Created(), 0U);
+  creative.reset();
+  env_.FastForwardBy(absl::Milliseconds(20));
+  ASSERT_EQ(port_.UrlPlayers().Created(), 1U);
+  Advance();
+  EXPECT_FALSE(machine_->GetError().has_value());
+  EXPECT_EQ(machine_->GetReadyState(), player::ReadyState::kHaveEnoughData);
+}
+
 TEST_F(UrlMachineTest, TheFirstDescriptionGivesMetadataInSpecOrder) {
   Create();
   LoadUrl();

@@ -299,9 +299,7 @@ class DesktopWindow::Impl final
   bool PlayVast(std::string_view response,
                 std::function<void(std::string_view)> on_error) {
 #ifdef LUX_DESKTOP_ADS
-    if (lifetime_.Expired() || ad_call_active_ ||
-        (ad_session_ && !ad_session_->Done()) ||
-        !umbra::player::internal::RunsOnControlSequence(player_)) {
+    if (ad_call_active_ || !OnAdControlSequence() || ad_session_) {
       return false;
     }
     int width = 0;
@@ -313,10 +311,13 @@ class DesktopWindow::Impl final
     if (!ad_beacons_) {
       ad_beacons_ = CreateDesktopAdBeacons(player_, *port_);
     }
-    const auto session = std::make_shared<DesktopAdSession>(
+    auto session = std::make_unique<DesktopAdSession>(
         player_, *port_, *driver_, width, height, ad_beacons_);
-    ad_session_ = session;
-    return session->Play(response, std::move(on_error));
+    const bool accepted = session->Play(response, std::move(on_error));
+    if (!session->Done()) {
+      ad_session_ = std::move(session);
+    }
+    return accepted;
 #else
     static_cast<void>(response);
     static_cast<void>(on_error);
@@ -326,11 +327,9 @@ class DesktopWindow::Impl final
 
   void ResumeAd() {
 #ifdef LUX_DESKTOP_ADS
-    if (!lifetime_.Expired() && ad_session_ && !ad_session_->Done() &&
-        !ad_call_active_) {
+    if (!ad_call_active_ && OnAdControlSequence() && ad_session_) {
       const AdCall call(*this);
-      const auto session = ad_session_;
-      session->Resume();
+      ad_session_->Resume();
     }
 #endif
   }
@@ -375,18 +374,25 @@ class DesktopWindow::Impl final
     std::shared_ptr<Impl> host_;
   };
 
+  bool OnAdControlSequence() const {
+    const HostLifetime alive = lifetime_;
+    return !alive.Expired() &&
+           umbra::player::internal::RunsOnControlSequence(player_) &&
+           !alive.Expired();
+  }
+
   void TickAd() {
-    if (!lifetime_.Expired() && ad_session_ && !ad_call_active_ &&
-        !ad_session_->Done() &&
-        umbra::player::internal::RunsOnControlSequence(player_)) {
+    if (ad_session_ && !ad_call_active_ && OnAdControlSequence()) {
       const HostLifetime alive = lifetime_;
       DrainHostEffects();
-      if (alive.Expired() || ad_session_->Done()) {
+      if (alive.Expired() || !ad_session_) {
         return;
       }
       const AdCall call(*this);
-      const auto session = ad_session_;
-      session->Tick();
+      ad_session_->Tick();
+      if (ad_session_->Done()) {
+        ad_session_.reset();
+      }
     }
   }
 
@@ -395,8 +401,7 @@ class DesktopWindow::Impl final
       return false;
     }
     const AdCall call(*this);
-    const auto session = ad_session_;
-    const auto creative = session->Playback();
+    const auto creative = ad_session_->Playback();
     if (!creative) {
       return false;
     }
@@ -632,8 +637,7 @@ class DesktopWindow::Impl final
     const HostLifetime alive = lifetime_;
     if (ad_session_) {
       const AdCall call(*this);
-      const auto session = ad_session_;
-      if (session->OnHostEffect(effect)) {
+      if (ad_session_->OnHostEffect(effect)) {
         return;
       }
     }
@@ -671,7 +675,7 @@ class DesktopWindow::Impl final
   std::unique_ptr<umbra::ui::UiDriver> driver_;
 #ifdef LUX_DESKTOP_ADS
   std::shared_ptr<umbra::ads::BeaconDispatcher> ad_beacons_;
-  std::shared_ptr<DesktopAdSession> ad_session_;
+  std::unique_ptr<DesktopAdSession> ad_session_;
   bool ad_call_active_ = false;
 #endif
   umbra::player::Subscription config_watch_;

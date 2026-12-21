@@ -225,6 +225,7 @@ class AdManager {
   penumbra::TimeDelta completed_ads_time_ = penumbra::TimeDelta::Zero();
   bool media_watchdog_ = false;
   bool ad_paused_ = false;
+  bool provider_ready_ = false;
   penumbra::MediaTime break_started_ = penumbra::MediaTime::Unknown();
   penumbra::MediaTime last_now_ = penumbra::MediaTime::Zero();
   penumbra::TimeDelta content_duration_ = penumbra::TimeDelta::Unknown();

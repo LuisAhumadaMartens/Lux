@@ -48,11 +48,13 @@ whether the UI is still animating, and false when the presenter or UI is not rea
 Submits an inline VAST response for a linear ad break. Call this on the player's control sequence and continue calling
 \c PumpEvents or \c RenderFrame while the creative loads and plays. The window presents it on the content surface.
 Content resumes when the break completes, the viewer skips it or an ad fails. The optional callback receives
-the provider error code. Copy the code during the callback to keep it.
+the provider error code. Copy the code during the callback to keep it. The window releases the callback when
+the break ends.
 
 Returns true when the scheduler accepts the pod. Selection and playback errors go to the callback, which can run
 before the call returns. Returns false for malformed XML, an unresolved wrapper, an empty pod, an active break
 or disabled desktop ads. A later request can start after the break finishes.
 
 \fn void lux::desktop_ui::DesktopWindow::ResumeAd()
-Resumes the creative after an explicit pause, such as a click through to the advertiser.
+Call this on the player's control sequence to resume the creative after an explicit pause, such as a click
+through to the advertiser.

@@ -493,6 +493,36 @@ TEST_F(AdManagerTest, MediaWatchdogRearmsAfterExplicitPause) {
   }
 }
 
+TEST_F(AdManagerTest, ReportsEachTerminalMediaSampleBeforeLeavingItsCreative) {
+  using penumbra::TimeDelta;
+  std::vector<std::pair<std::size_t, TimeDelta>> reported;
+  options.on_break_progress = [this, &reported](const AdBreak& ad_break,
+                                                TimeDelta elapsed) {
+    reported.emplace_back(ad_break.pod.position, elapsed);
+    if (reported.size() <= 2) {
+      manager->Tick(penumbra::MediaTime::FromSeconds(30));
+    }
+  };
+  ResetManager();
+  provider.media_watchdog = true;
+  AdBreak pod = Break("pod", {.kind = OffsetKind::kStart});
+  pod.pod.ads.push_back(Break("second", {}).pod.ads.front());
+  SetBreaks({pod});
+  manager->StartContent(penumbra::MediaTime::Zero());
+  provider.media_time = TimeDelta::FromSeconds(2);
+  CompleteActive(penumbra::MediaTime::FromSeconds(30));
+  CompleteActive(penumbra::MediaTime::FromSeconds(60));
+
+  const std::vector<std::pair<std::size_t, TimeDelta>> expected = {
+      {0, TimeDelta::Zero()},
+      {0, TimeDelta::FromSeconds(2)},
+      {1, TimeDelta::FromSeconds(4)}};
+  EXPECT_EQ(reported, expected);
+  EXPECT_EQ(provider.polls, 2);
+  EXPECT_FALSE(manager->InAdBreak());
+  EXPECT_TRUE(errors.empty());
+}
+
 TEST_F(AdManagerTest, ReportsEachBreakFromItsStartToItsEnd) {
   std::vector<std::pair<std::string, std::int64_t>> progress;
   std::vector<std::string> ended;

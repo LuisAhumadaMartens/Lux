@@ -383,6 +383,8 @@ The callback used to dispatch the event name and matching break tracking URI.
 \var umbra::ads::AdManagerOptions::on_break_progress
 The callback that receives the playing break and the time into it when the break starts and on each tick while it plays.
 Providers using the media watchdog report the accumulated creative playback time across the pod.
+The scheduler reports the final sample with the creative's pod position before starting the next
+creative or ending the break.
 
 \var umbra::ads::AdManagerOptions::on_break_end
 The callback that receives the break when it finishes or fails, before the content resumes.
@@ -418,6 +420,8 @@ Schedules post-rolls and defers the content ended notification.
 
 \fn void umbra::ads::AdManager::Tick(penumbra::MediaTime now)
 Advances provider state and checks its timeout against the supplied media clock.
+A callback can poll a creative after its start returns and its previous sample has been processed.
+Earlier calls leave that creative in its current state.
 
 \fn bool umbra::ads::AdManager::InAdBreak() const
 Returns whether a client-side break is active.

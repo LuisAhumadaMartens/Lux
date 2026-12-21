@@ -14,6 +14,8 @@
 #include "penumbra/interface/media_time.h"
 #include "penumbra/interface/port_types.h"
 #include "player_fixture.h"
+#include "umbra/pipeline/live_timeline.h"
+#include "umbra/pipeline/sample_source.h"
 #include "umbra/player/ad_breaks.h"
 #include "umbra/player/events.h"
 #include "umbra/player/linear_ad_playback.h"
@@ -267,6 +269,42 @@ TEST_F(ClientSidePlayerTest, PrerollDefersContentDecoderUntilCreativeStops) {
     EXPECT_EQ(port_.ActivePlayers(), 1U);
     EXPECT_TRUE(player_->paused());
     EXPECT_FALSE(player_->error().has_value());
+  });
+}
+
+TEST_F(ClientSidePlayerTest, PrerollRetainsContentMetadataUpdates) {
+  Create();
+  SetSrc("content.m3u8");
+  const auto ad = Creative();
+  source_->description.live = pipeline::LiveTimeline{};
+  Open();
+  Do([&] {
+    ad->CompleteOpen();
+    source_->description.audio_tracks.front().id = "new-audio";
+    source_->description.video_tracks.front().id = "new-video";
+    source_->sink->OnTracksChanged(source_->description.audio_tracks,
+                                   source_->description.video_tracks);
+    source_->sink->OnDurationChanged(MediaTime::FromSeconds(90));
+    source_->sink->OnSeekableRangeChanged(pipeline::SeekableRange{
+        .start = MediaTime::FromSeconds(3), .end = MediaTime::FromSeconds(87)});
+    source_->sink->OnLiveTimelineChanged(std::nullopt);
+    ASSERT_EQ(port_.PlayersCreated(), 1U);
+    internal::EndLinearAd(*player_);
+  });
+  Dispatch();
+  Do([&] {
+    EXPECT_DOUBLE_EQ(player_->duration(), 90.0);
+    const auto seekable = player_->seekable();
+    ASSERT_EQ(seekable.length(), 1U);
+    EXPECT_DOUBLE_EQ(seekable.start(0), 3.0);
+    EXPECT_DOUBLE_EQ(seekable.end(0), 87.0);
+    const auto audio = player_->audio_tracks();
+    ASSERT_FALSE(audio.empty());
+    EXPECT_EQ(audio.front().id, "new-audio");
+    const auto video = player_->video_tracks();
+    ASSERT_FALSE(video.empty());
+    EXPECT_EQ(video.front().id, "new-video");
+    EXPECT_EQ(port_.ActivePlayers(), 1U);
   });
 }
 

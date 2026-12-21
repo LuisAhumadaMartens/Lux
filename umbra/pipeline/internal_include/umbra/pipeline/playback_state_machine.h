@@ -421,6 +421,7 @@ class PlaybackStateMachine {
   uint64_t output_generation_ = 0;
   std::weak_ptr<void> stopping_output_;
   std::optional<SourceDescription> pending_description_;
+  bool pending_url_open_ = false;
   uint64_t source_generation_ = 0;
   uint64_t no_source_generation_ = 0;
   std::unique_ptr<penumbra::Player> player_;

@@ -63,7 +63,11 @@ class VastWindowConformance : public testing::Test {
       queue_.Post(std::move(task), delay);
     };
     options.runs_on_sequence = [this] {
-      return queue_.RunsOnCurrentSequence();
+      const bool on_sequence = queue_.RunsOnCurrentSequence();
+      if (on_sequence && std::exchange(close_on_sequence_check_, false)) {
+        window_.reset();
+      }
+      return on_sequence;
     };
     player_ = umbra::player::Player::Create(std::move(options));
     ASSERT_NE(player_, nullptr);
@@ -114,12 +118,13 @@ class VastWindowConformance : public testing::Test {
   bool AdActive() { return Driver().TakeSnapshot()->modes.ad_active; }
 
   bool Play(std::string_view xml) {
-    return window_->PlayVast(
-        xml, [this](std::string_view code) { errors_.emplace_back(code); });
+    return window_->PlayVast(xml, [errors = errors_](std::string_view code) {
+      errors->emplace_back(code);
+    });
   }
 
   void CompleteCreative(std::string_view xml) {
-    const std::size_t previous_errors = errors_.size();
+    const std::size_t previous_errors = errors_->size();
     ASSERT_TRUE(Play(xml));
     ASSERT_TRUE(PumpUntil([this] { return AdActive(); }));
     ASSERT_TRUE(PumpUntil([this] {
@@ -130,18 +135,28 @@ class VastWindowConformance : public testing::Test {
     ASSERT_TRUE(PumpUntil([this, held] {
       return !AdActive() && player_->current_time() > held + 0.1;
     }));
-    EXPECT_EQ(errors_.size(), previous_errors);
+    EXPECT_EQ(errors_->size(), previous_errors);
+    EXPECT_EQ(errors_.use_count(), 1);
     EXPECT_EQ(player_->src(), content_);
     EXPECT_FALSE(player_->paused());
   }
 
   cli::TaskQueue queue_;
-  std::vector<std::string> errors_;
+  std::shared_ptr<std::vector<std::string>> errors_ =
+      std::make_shared<std::vector<std::string>>();
+  bool close_on_sequence_check_ = false;
   std::unique_ptr<umbra::player::Player> player_;
   std::unique_ptr<DesktopWindow> window_;
   std::string content_;
   std::string origin_;
 };
+
+TEST_F(VastWindowConformance, HostCanCloseWindowWhileCheckingAdSequence) {
+  close_on_sequence_check_ = true;
+  EXPECT_FALSE(window_->PlayVast(Creative(origin_)));
+  EXPECT_EQ(window_, nullptr);
+  EXPECT_FALSE(player_->current_ad_break().has_value());
+}
 
 TEST_F(VastWindowConformance, SkipsAtTheOffsetAndRestoresTheContentPlayhead) {
   ASSERT_TRUE(
@@ -191,8 +206,8 @@ TEST_F(VastWindowConformance,
        CompletesTheCreativeAndRecoversFromUnsupportedMedia) {
   ASSERT_TRUE(Play(Creative(origin_, "unsupported.mp4", "progressive",
                             "video/mp4", "unknown")));
-  ASSERT_TRUE(PumpUntil([this] { return !errors_.empty(); }));
-  ASSERT_EQ(errors_, (std::vector<std::string>{"403"}));
+  ASSERT_EQ(*errors_, (std::vector<std::string>{"403"}));
+  EXPECT_EQ(errors_.use_count(), 1);
   const double recovered = player_->current_time();
   ASSERT_TRUE(PumpUntil([this, recovered] {
     return !AdActive() && player_->current_time() > recovered + 0.1;
@@ -202,8 +217,9 @@ TEST_F(VastWindowConformance,
 
 TEST_F(VastWindowConformance, MissingMediaReturns401AndResumesContent) {
   ASSERT_TRUE(Play(Creative(origin_, "missing.mp4")));
-  ASSERT_TRUE(PumpUntil([this] { return !errors_.empty(); }));
-  ASSERT_EQ(errors_, (std::vector<std::string>{"401"}));
+  ASSERT_TRUE(PumpUntil([this] { return !errors_->empty(); }));
+  ASSERT_EQ(*errors_, (std::vector<std::string>{"401"}));
+  EXPECT_EQ(errors_.use_count(), 1);
   const double recovered = player_->current_time();
   EXPECT_TRUE(PumpUntil([this, recovered] {
     return !AdActive() && player_->current_time() > recovered + 0.1;
