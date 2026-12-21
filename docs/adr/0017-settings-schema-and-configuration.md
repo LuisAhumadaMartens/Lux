@@ -1,6 +1,6 @@
 # 0017 — Define settings in a TOML schema with layered, validated, generated access
 
-- **Status:** Accepted
+- **Status:** Accepted; precedence extended with a theme layer by [ADR-0069](0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md)
 - **Date:** 2026-10-31
 - **Deciders:** @LuisAhumadaMartens
 - **Definition issue:** #7
