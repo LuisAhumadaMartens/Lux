@@ -149,12 +149,28 @@ function quote(text) {
   return `"${text.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`;
 }
 
+function appendImages(element, rectangle, images) {
+  if (element.kind === "image") {
+    images.push(`image ${quote(element.src)} ${rectangle}\n`);
+  }
+  for (const child of element.contents ?? []) {
+    appendImages(child, rectangle, images);
+  }
+}
+
 function snapshot(isd, defaultFontSize, animated) {
   const regions = [...isd.contents].sort((a, b) =>
     Buffer.compare(Buffer.from(a.id ?? ""), Buffer.from(b.id ?? "")),
   );
   const lines = [];
+  const images = [];
   for (const region of regions) {
+    const origin = style(region, "origin");
+    const extent = style(region, "extent");
+    const rectangle = [origin.w, origin.h, extent.w, extent.h]
+      .map((length) => ((length.rw + length.rh) * 100).toFixed(6))
+      .join(" ");
+    appendImages(region, rectangle, images);
     const mode = style(region, "writingMode");
     const orientation = ["tb", "tblr", "tbrl"].includes(mode) ? "v" : "h";
     for (const { paragraph, backdrop } of paragraphs(region)) {
@@ -171,8 +187,6 @@ function snapshot(isd, defaultFontSize, animated) {
       if (lineHeight !== "normal") {
         lines.push(`line-height ${(lineHeight.rh * 100).toFixed(6)}\n`);
       }
-      const origin = style(region, "origin");
-      const extent = style(region, "extent");
       const fill = scaleAlpha(argbOf(style(region, "backgroundColor")), regionOpacity(region, animated));
       if (fill >>> 24 !== 0 && style(region, "visibility") !== "hidden") {
         const left = Math.min(100, Math.max(0, (origin.w.rw + origin.w.rh) * 100));
@@ -210,7 +224,7 @@ function snapshot(isd, defaultFontSize, animated) {
       }
     }
   }
-  return lines.join("");
+  return lines.join("") + images.sort().join("");
 }
 
 for (const name of fs.readdirSync(__dirname).filter((name) => name.endsWith(".ttml"))) {
