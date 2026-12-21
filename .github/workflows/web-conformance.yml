@@ -27,6 +27,7 @@ on:
       - tools/site/scripts/mse-playback.safari.test.mjs
       - tools/site/scripts/player-element-engine.browser.test.mjs
       - tools/site/scripts/webdriver.mjs
+      - tools/site/scripts/webdriver.test.mjs
       - tools/web/prepare-source-map.mjs
       - umbra/c_api/**
       - umbra/pipeline/playback_state_machine.cc
@@ -60,6 +61,7 @@ on:
       - tools/site/scripts/mse-playback.safari.test.mjs
       - tools/site/scripts/player-element-engine.browser.test.mjs
       - tools/site/scripts/webdriver.mjs
+      - tools/site/scripts/webdriver.test.mjs
       - tools/web/prepare-source-map.mjs
       - umbra/c_api/**
       - umbra/pipeline/playback_state_machine.cc
@@ -245,7 +247,7 @@ jobs:
           LUX_TEST_SAFARI: "1"
         run: |
           sudo safaridriver --enable
-          node --test scripts/mse-playback.safari.test.mjs
+          node --test scripts/webdriver.test.mjs scripts/mse-playback.safari.test.mjs
       - name: Play the conformance streams in Safari on iPhone and iPad simulators
         id: safari-simulators
         if: "!cancelled() && steps.browsers.outcome == 'success' && (!inputs.threaded_failure_drill || inputs.failure_drill)"
