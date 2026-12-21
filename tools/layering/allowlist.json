@@ -123,7 +123,7 @@
         "name": "umbra",
         "targets": ["umbra::*"],
         "rule": "No Umbra target may reach a Penumbra port or a platform library, directly or transitively (architecture overview, section 1, rule 1).",
-        "allow": ["umbra-targets", "penumbra-interface-target", "abseil-targets", "threads", "text-library-targets"]
+        "allow": ["umbra-targets", "penumbra-interface-target", "abseil-targets", "threads", "text-library-targets", "subtitle-charset-target"]
       },
       {
         "name": "penumbra interface",
@@ -180,6 +180,12 @@
         "names": ["Threads::Threads"],
         "traverse": false,
         "rationale": "CMake's portable thread runtime target, required on some toolchains for the standard library's own <thread> and <mutex>; it exposes no platform API to Umbra."
+      },
+      {
+        "id": "subtitle-charset-target",
+        "names": ["penumbra::subtitle_charset"],
+        "traverse": true,
+        "rationale": "Decision 10 on #134 places legacy subtitle conversion behind the Penumbra interface. Standalone text tracks link this implementation of the two-encoding contract. Its dependencies remain subject to the Umbra link rules."
       },
       {
         "id": "text-library-targets",

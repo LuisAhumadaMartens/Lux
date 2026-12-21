@@ -286,7 +286,7 @@ Changes the mode and notifies when the active-cue set changes.
 Parses and stores a SubRip source, replacing the track's current cues. Returns false when decoding fails or the cue memory budget is exceeded.
 
 \fn bool umbra::player::TextTrack::SetEncodingOverride(std::string encoding)
-Re-decodes the retained SubRip source with the supplied character encoding without loading the source again. Returns false when the track has no SubRip source or the encoding is unsupported.
+Re-decodes the retained SubRip source with the supplied character encoding without loading the source again. An empty name restores the original decoding policy. Returns false if the track has no SubRip source, conversion fails or the new cues exceed the memory budget. On failure the track keeps its current cues and encoding.
 
 \fn const std::string& umbra::player::TextTrack::TextEncoding() const
 Returns the encoding selected for the current SubRip cues, or an empty string before a SubRip source is loaded.

@@ -10,6 +10,7 @@ add_library(umbra_player STATIC
   ../text/cea_decoder.cc
   language_preferences.cc
   media_error.cc
+  multibyte_encoding.cc
   player.cc
   player_default.cc
   source_router.cc
@@ -55,6 +56,7 @@ target_link_libraries(umbra_player
     umbra::base
     penumbra::interface
   PRIVATE
+    penumbra::subtitle_charset
     umbra::abr
     umbra::ad_timeline
     umbra::observability
