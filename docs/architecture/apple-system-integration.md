@@ -19,9 +19,11 @@ published yet.
 
 **Update policy.** The system advances the position itself from the published elapsed time and rate. The
 controller therefore publishes again only when something the system cannot predict changes: the metadata, the
-effective rate, the live flag, the duration, or an elapsed time that departs from the extrapolation by more than
-one second. A caller passes a monotonic wall-clock reading with each state so that the departure is measured
-without the controller owning a clock. A `timeupdate` every 250 ms does not cause a publish each time.
+effective rate, the live flag, the duration, or an elapsed time that differs from the extrapolated position by
+more than 250 ms. This tolerance matches the default `player.events.timeupdate_interval_ms`. If the host uses
+a shorter interval, pass that interval in seconds as `position_tolerance_seconds` when constructing the
+controller. The caller passes a monotonic wall-clock reading with each state. A tick that agrees with the
+extrapolated position within the tolerance keeps the current publication.
 
 **Remote commands.** Play, pause, toggle, skip forward, skip backward and change playback position are handled.
 
@@ -68,8 +70,8 @@ Picture in Picture window. The text-track mirroring setting `ui.pip.mirror_capti
 
 ## Tests
 
-`penumbra_apple_now_playing_test` has 57 cases. The controller and model cases use fakes and cover publish
-throttling, command availability for each situation in the table, clamping, refused input, and teardown. The
+`penumbra_apple_now_playing_test` covers position correction at the default and a shorter update interval,
+publish throttling, command availability for each situation in the table, clamping, refused input, and teardown. The
 Media Player cases run on macOS against the real info and command centres. The delegate cases call the delegate
 methods directly, and the controller cases run only where `AVPictureInPictureController` reports support.
 
