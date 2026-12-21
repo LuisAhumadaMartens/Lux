@@ -3,6 +3,7 @@ import os
 import pathlib
 import stat
 import tempfile
+import tracemalloc
 import unittest
 
 import fuzz_batch
@@ -224,12 +225,55 @@ class FakeFuzzerTest(unittest.TestCase):
                 "demo_fuzzer", spec, self.arguments(root, prune=True),
                 (1024, 10))
             self.assertEqual(result["finding"], "crash")
+            self.assertEqual(result["stage"], "prune")
             self.assertFalse(result["pruned"])
             self.assertEqual(
                 [item["file"] for item in result["reproducers"]],
                 ["crash-merge"])
             self.assertTrue(
                 (root / "store" / "demo_fuzzer" / "new-input").is_file())
+            findings = fuzz_batch.collect_findings(
+                [result], root / "reports")
+            self.assertEqual(findings[0]["stage"], "prune")
+
+    def test_a_long_log_is_not_held_in_memory_when_pruning_starts(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = pathlib.Path(temp)
+            marker = root / "merge-started"
+            executable = self.fuzzer(root, (
+                'for argument in "$@"; do\n'
+                '  case "$argument" in -merge=1) merging=1;; esac\n'
+                'done\n'
+                f'if [ -n "$merging" ]; then : > "{marker}"; exit 0; fi\n'
+                'line="[h264 @ 0x7f] concealing 99 DC, 99 AC, 99 MV errors\\n"\n'
+                'block=""\n'
+                'for index in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16; do\n'
+                '  block="$block$line$line$line$line"\n'
+                'done\n'
+                'for index in 1 2 3 4 5 6 7 8; do\n'
+                '  block="$block$block"\n'
+                'done\n'
+                'for index in 1 2 3 4 5 6 7 8 9 10; do\n'
+                '  printf "$block"\n'
+                'done\n'
+                'echo "stat::number_of_executed_units: 9"\n'
+                'exit 0\n'))
+            spec = {"executable": str(executable), "corpus": [], "dict": None}
+            tracemalloc.start()
+            try:
+                result = fuzz_batch.run_target(
+                    "demo_fuzzer", spec, self.arguments(root, prune=True),
+                    (1024, 10))
+                peak = tracemalloc.get_traced_memory()[1]
+            finally:
+                tracemalloc.stop()
+            log = root / "reports/targets/demo_fuzzer/libfuzzer.log"
+            self.assertTrue(marker.is_file())
+            self.assertIsNone(result["finding"])
+            self.assertEqual(result["stage"], "fuzz")
+            self.assertEqual(result["stats"]["number_of_executed_units"], 9)
+            self.assertGreater(log.stat().st_size, 8_000_000)
+            self.assertLess(peak, 1_000_000)
 
     def test_a_clean_prune_replaces_the_corpus(self):
         with tempfile.TemporaryDirectory() as temp:

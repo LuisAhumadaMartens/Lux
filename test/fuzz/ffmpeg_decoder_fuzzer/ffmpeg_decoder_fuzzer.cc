@@ -23,6 +23,7 @@
 extern "C" {
 #include "libavcodec/avcodec.h"
 #include "libavcodec/codec_id.h"
+#include "libavutil/log.h"
 }
 
 namespace {
@@ -73,6 +74,7 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data,
   if (size == 0) {
     return 0;
   }
+  av_log_set_level(AV_LOG_QUIET);
   const bool hevc = (data[0] & 1U) != 0;
   const AVCodecID av_codec = hevc ? AV_CODEC_ID_HEVC : AV_CODEC_ID_H264;
   const penumbra::CodecId codec =

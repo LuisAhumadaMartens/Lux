@@ -4,6 +4,7 @@ import json
 import os
 import pathlib
 import tempfile
+import tracemalloc
 import unittest
 from unittest import mock
 
@@ -243,6 +244,74 @@ class RunFuzzTargetTest(unittest.TestCase):
         with (self.assertRaises(SystemExit),
               contextlib.redirect_stderr(io.StringIO())):
             run_fuzz_target.parse_arguments(valid[:-2])
+
+
+class ScanLogTest(unittest.TestCase):
+    def scan(self, content, block):
+        with tempfile.TemporaryDirectory() as temp:
+            log = pathlib.Path(temp) / "libfuzzer.log"
+            log.write_bytes(content)
+            with mock.patch.object(run_fuzz_target, "SCAN_BLOCK", block):
+                return run_fuzz_target.scan_log(log)
+
+    def test_a_log_is_read_the_same_at_every_block_size(self):
+        content = (b"#2 INITED cov: 12\n"
+                   b"noise \xff\xfe from the decoder\n"
+                   b"==7== ERROR: libFuzzer: out-of-memory (malloc(9))\n"
+                   b"Done 40 runs in 2 second(s)\n"
+                   b"Done 41 runs in 3 second(s)\n"
+                   b"stat::number_of_executed_units: 41\n"
+                   b"stat::peak_rss_mb:              48")
+        for block in (1, 7, 64, 1 << 20):
+            with self.subTest(block=block):
+                scan = self.scan(content, block)
+                self.assertEqual(scan["signatures"], {"oom", "crash"})
+                self.assertEqual(
+                    run_fuzz_target.classify(scan["signatures"], []), "oom")
+                self.assertEqual(scan["stats"], {
+                    "number_of_executed_units": 41, "peak_rss_mb": 48})
+                self.assertEqual(scan["done"], (41, 3))
+
+    def test_an_empty_log_has_no_signature(self):
+        scan = self.scan(b"", 16)
+        self.assertEqual(scan, {"signatures": set(), "stats": {},
+                                "done": None})
+        self.assertIsNone(run_fuzz_target.classify(scan["signatures"], []))
+        self.assertFalse(run_fuzz_target.reached_time_cap(
+            scan["done"], 0, 1))
+
+    def test_every_signature_is_kept_and_ranked(self):
+        scan = self.scan(b"a.cc:1:1: runtime error: overflow\n"
+                         b"==1== ERROR: libFuzzer: timeout after 10 seconds\n"
+                         b"==1==ERROR: LeakSanitizer: detected memory leaks\n",
+                         5)
+        self.assertEqual(scan["signatures"], {"crash", "timeout", "leak"})
+        self.assertEqual(
+            run_fuzz_target.classify(scan["signatures"], []), "leak")
+        self.assertEqual(run_fuzz_target.classify(
+            scan["signatures"], [pathlib.Path("timeout-1")]), "timeout")
+
+    def test_a_long_log_is_scanned_in_bounded_memory(self):
+        line = b"[h264 @ 0x7f] concealing 99 DC, 99 AC, 99 MV errors\n"
+        with tempfile.TemporaryDirectory() as temp:
+            log = pathlib.Path(temp) / "libfuzzer.log"
+            with log.open("wb") as stream:
+                for _ in range(64):
+                    stream.write(line * 1024)
+                stream.write(b"==1== ERROR: libFuzzer: timeout after 9 s")
+                stream.write(b"x" * (64 * run_fuzz_target.SCAN_LINE))
+                stream.write(b"\nstat::number_of_executed_units: 7\n")
+            size = log.stat().st_size
+            tracemalloc.start()
+            try:
+                scan = run_fuzz_target.scan_log(log)
+                peak = tracemalloc.get_traced_memory()[1]
+            finally:
+                tracemalloc.stop()
+        self.assertEqual(scan["signatures"], {"timeout", "crash"})
+        self.assertEqual(scan["stats"], {"number_of_executed_units": 7})
+        self.assertGreater(size, 7_000_000)
+        self.assertLess(peak, 1_000_000)
 
 
 class SummarizeFuzzTest(unittest.TestCase):
