@@ -109,6 +109,10 @@ Evidence links use the `main` branch of
 ## Entering the answers
 
 The entries marked **Maintainer** need the maintainer's own statement of knowledge, so they stay "?" on the site
-until the maintainer confirms them. Among the MUST criteria only `release_notes` is Unmet, because no release exists
-before 1.0.0. The passing badge therefore waits for those three items. The SHOULD and SUGGESTED criteria `test_most` and
-`version_tags` do not block the badge, and each has an open follow-up.
+until the maintainer confirms them. The MUST criterion `release_notes` depends on the 1.0.0 release. The SHOULD and
+SUGGESTED criteria `test_most` and `version_tags` each have an open follow-up.
+
+As of 21 December 2026, the public registration is 96% complete and still lists `crypto_call` as Unmet. The badge
+owner can update that answer using the evidence from [#1506](https://github.com/LuisAhumadaMartens/lux/issues/1506).
+The badge owner also needs to set the registered repository URL to GitHub's canonical
+`https://github.com/LuisAhumadaMartens/Lux` and verify that the next Scorecard workflow run finds the badge.
