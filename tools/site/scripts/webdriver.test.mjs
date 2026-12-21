@@ -78,7 +78,7 @@ test("startup waits through HTTP errors and a driver reporting not ready", async
   assert.deepEqual(statusReplies, []);
 });
 
-test("startup aborts an unanswered probe and reports the last HTTP status", { timeout: 5000 }, async () => {
+test("startup aborts an unanswered probe and reports the last HTTP status", { timeout: 1500 }, async () => {
   const controller = new AbortController();
   const cause = new Error("driver exited");
   statusReplies = [
