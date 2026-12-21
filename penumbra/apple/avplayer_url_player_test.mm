@@ -354,7 +354,10 @@ class AvPlayerIntegrationTest : public ::testing::Test {
   }
 
   void TearDown() override {
-    RunOnControl([this] { player_.reset(); });
+    RunOnControl([this] {
+      subscriptions_ = {};
+      player_.reset();
+    });
   }
 
   void RunOnControl(std::function<void()> task) {
@@ -373,10 +376,19 @@ class AvPlayerIntegrationTest : public ::testing::Test {
   }
 
   bool WaitForEvent(media::EventType event) {
-    return SpinUntil([this, event] {
-      RunOnControl([this] { player_->DispatchEvents(); });
-      return std::ranges::find(events_, event) != events_.end() || player_->error().has_value();
+    bool reached_event = false;
+    SpinUntil([this, event, &reached_event] {
+      bool done = false;
+      RunOnControl([&] {
+        player_->DispatchEvents();
+        const bool has_error = player_->error().has_value();
+        EXPECT_FALSE(has_error);
+        reached_event = !has_error && std::ranges::find(events_, event) != events_.end();
+        done = reached_event || has_error;
+      });
+      return done;
     });
+    return reached_event;
   }
 
   umbra::base::TestTaskEnvironment environment_;
@@ -386,27 +398,28 @@ class AvPlayerIntegrationTest : public ::testing::Test {
   std::vector<media::EventType> events_;
   std::optional<media::PlayResultCode> play_result_;
   std::unique_ptr<media::Player> player_;
+  std::array<media::Subscription, 7> subscriptions_;
 };
 
 TEST_F(AvPlayerIntegrationTest, PlaysHlsThroughLuxInHtmlEventOrder) {
   using media::EventType;
 
-  const std::array subscriptions{
-      RecordEvent<media::LoadStartEvent>(*player_, events_),
-      RecordEvent<media::LoadedMetadataEvent>(*player_, events_),
-      RecordEvent<media::LoadedDataEvent>(*player_, events_),
-      RecordEvent<media::CanPlayEvent>(*player_, events_),
-      RecordEvent<media::PlayEvent>(*player_, events_),
-      RecordEvent<media::PlayingEvent>(*player_, events_),
-      RecordEvent<media::EndedEvent>(*player_, events_),
-  };
+  RunOnControl([this] {
+    subscriptions_ = {
+        RecordEvent<media::LoadStartEvent>(*player_, events_),
+        RecordEvent<media::LoadedMetadataEvent>(*player_, events_),
+        RecordEvent<media::LoadedDataEvent>(*player_, events_),
+        RecordEvent<media::CanPlayEvent>(*player_, events_),
+        RecordEvent<media::PlayEvent>(*player_, events_),
+        RecordEvent<media::PlayingEvent>(*player_, events_),
+        RecordEvent<media::EndedEvent>(*player_, events_),
+    };
+  });
   LoadFixture();
   ASSERT_TRUE(WaitForEvent(EventType::kCanPlay));
-  ASSERT_FALSE(player_->error().has_value());
   Play();
   ASSERT_TRUE(WaitForEvent(EventType::kEnded));
-  ASSERT_FALSE(player_->error().has_value());
-  EXPECT_TRUE(player_->ended());
+  RunOnControl([this] { EXPECT_TRUE(player_->ended()); });
   EXPECT_EQ(play_result_, media::PlayResultCode::kOk);
   const std::vector expected{EventType::kLoadStart,  EventType::kLoadedMetadata,
                              EventType::kLoadedData, EventType::kCanPlay,
