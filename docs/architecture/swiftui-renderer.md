@@ -122,12 +122,15 @@ The simulator workflow runs the `LuxConsumer-Package` scheme because the package
 
 ## Simulator snapshots
 
-`LuxUIRenderingTests` attaches PNG images for the visible controls, open settings menu, and hidden overlay to the
-simulator XCTest result bundle. Each destination uses a representative iPhone, iPad, or Apple TV viewport and renders
-both appearances at the largest accessibility text size. The tests check that the media scrim keeps the same
-appearance, the menu follows the colour scheme and stays within the viewport, and the hidden overlay leaves
-the frame clear. The controls wrap into two columns when the row is wider than the viewport. The package harness
-uses fallback text labels for icons.
+`LuxUIRenderingTests` attaches PNG images for the visible controls, open settings menu, hidden overlay, buffering
+indicator, and playback error panel to the simulator XCTest result bundle. It renders iPhone, iPad, and Apple TV
+viewports in light and dark at the largest accessibility text size. The tests check that the media scrim keeps
+the same appearance, the menu follows the colour scheme and stays within the viewport, and the hidden overlay
+leaves the frame clear. Buffering and error snapshots use fixed view model inputs with the controls visible.
+They render a hosted view to capture the native progress indicator. The indicator and error panel draw above
+the control bar. The tests check that both overlays stay within the viewport edges and that the controls
+leave the centre of the error panel readable. The controls wrap into two columns when the row is wider than
+the viewport. The package harness uses fallback text labels for icons.
 
 ## Not yet built
 
