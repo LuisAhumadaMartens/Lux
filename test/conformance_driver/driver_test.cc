@@ -237,6 +237,17 @@ TEST_F(ConformanceDriverTest, FiresTimersInOrderOfFakeTime) {
   EXPECT_EQ(Pull(), Names{"stalled"});
 }
 
+TEST_F(ConformanceDriverTest, ReopensTheSameSourceOnLoad) {
+  ASSERT_EQ(DriverStep(driver_, "set_src", 3000), LUX_STATUS_OK);
+  ASSERT_EQ(lux_player_set_source(player_, kSource.data(), kSource.size()),
+            LUX_STATUS_OK);
+  ASSERT_EQ(DriverStep(driver_, "open"), LUX_STATUS_OK);
+  ASSERT_EQ(lux_player_load(player_), LUX_STATUS_OK);
+  ASSERT_EQ(DriverStep(driver_, "open"), LUX_STATUS_OK);
+  const Names events = Pull();
+  EXPECT_NE(std::ranges::find(events, "loadedmetadata"), events.end());
+}
+
 TEST_F(ConformanceDriverTest, AnEmptySourceNeedsNoPointer) {
   EXPECT_EQ(lux_player_set_source(player_, nullptr, 1),
             LUX_STATUS_INVALID_ARGUMENT);

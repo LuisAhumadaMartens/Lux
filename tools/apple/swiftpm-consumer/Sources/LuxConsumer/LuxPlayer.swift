@@ -512,6 +512,9 @@ public final class LuxPlayer {
 
     public func close() throws {
         guard handle != 0 else { return }
+        if !playContinuations.isEmpty {
+            deliverQueuedEntries(discardEvents: true)
+        }
         try Self.check(lux_player_destroy(handle))
         handle = 0
         if let notificationID {

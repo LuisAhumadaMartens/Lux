@@ -399,6 +399,21 @@ final class EventTraceConformanceTests: XCTestCase {
     }
 
     @MainActor
+    func testClosingThePlayerPreservesAnAlreadyQueuedPlaySuccess() async throws {
+        let harness = try ConformanceHarness.make()
+        try harness.driver.step("set_src", 3000)
+        try harness.player.setSource(ConformanceHarness.source)
+        try harness.driver.step("open")
+        let play = await harness.startPlay()
+        try harness.driver.step("preroll")
+        try harness.driver.step("presenting")
+        try harness.player.close()
+        let outcome = await play.value
+        XCTAssertEqual(outcome, "result:ok")
+        await harness.finish()
+    }
+
+    @MainActor
     func testCancellingTheWaitLeavesThePlayRequestInPlace() async throws {
         let harness = try ConformanceHarness.make()
         try harness.driver.step("set_src", 3000)

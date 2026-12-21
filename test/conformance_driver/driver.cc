@@ -169,6 +169,12 @@ std::unique_ptr<umbra::player::Player> CreatePlayer(
     if (locked == nullptr || locked->source == nullptr) {
       return nullptr;
     }
+    if (locked->source->closed) {
+      auto replacement =
+          std::make_shared<umbra::pipeline::test::SourceControl>();
+      replacement->description = locked->source->description;
+      locked->source = std::move(replacement);
+    }
     return std::make_unique<umbra::pipeline::test::FakeSampleSource>(
         locked->source);
   };
