@@ -49,12 +49,19 @@ let package = Package(
     dependencies: [],
     targets: [
         .binaryTarget(name: "Lux", path: "Frameworks/Lux.xcframework"),
+        .binaryTarget(name: "LuxConformance", path: "Frameworks/LuxConformance.xcframework"),
         .target(name: "LuxConsumer", dependencies: ["Lux"]),
         .target(name: "LuxPlayerUI", dependencies: ["LuxConsumer", "Lux"]),
-        .testTarget(name: "LuxConsumerTests", dependencies: ["LuxConsumer", "LuxPlayerUI", "Lux"])
+        .testTarget(
+            name: "LuxConsumerTests",
+            dependencies: ["LuxConsumer", "LuxPlayerUI", "Lux", "LuxConformance"])
     ]
 )
 ```
+
+`LuxConformance` is the test-only driver behind the repository's
+[API conformance tests](../architecture/apple-packaging.md#api-conformance-on-the-simulators). It is never released,
+so your package leaves that binary target and its test dependency out.
 
 The package builds in Swift 6 language mode. Release automation will generate the URL-and-checksum manifest in the
 distribution repository when a package is published, as [ADR-0012](../adr/0012-repository-topology-and-packaging.md)
@@ -70,14 +77,17 @@ writes the user layer, `setAppSetting(_:for:)`, which writes the app layer, and 
 of the [settings reference](../reference/settings/README.md).
 
 The following function sets a setting, subscribes before it requests playback so that no event is missed, and returns
-the observation task. Cancel the task when you stop observing, and keep the player alive until then. `load()` and
-`play()` request operations; they do not wait for readiness or playback to finish.
+the observation task. Cancel the task when you stop observing, and keep the player alive until then. `load()`
+requests the load and does not wait for readiness. `play()` is asynchronous, like the promise of
+`HTMLMediaElement.play()`: it returns once playback has started and throws `LuxPlayError`, with a reason and the media
+error when there is one, when the player rejects the request. Cancelling the task that awaits it stops the wait and
+leaves the request in place.
 
 ```swift title="tools/apple/swiftpm-consumer/Tests/LuxConsumerTests/PlaybackExample.swift"
 import LuxConsumer
 
 @MainActor
-func startPlayback(_ player: LuxPlayer, source: String) throws -> Task<Void, Never> {
+func startPlayback(_ player: LuxPlayer, source: String) async throws -> Task<Void, Never> {
     try player.setSetting("true", for: "text.enabled")
     try player.setSource(source)
     let events = player.events
@@ -91,7 +101,7 @@ func startPlayback(_ player: LuxPlayer, source: String) throws -> Task<Void, Nev
 
     do {
         try player.load()
-        try player.play()
+        try await player.play()
         return observer
     } catch {
         observer.cancel()

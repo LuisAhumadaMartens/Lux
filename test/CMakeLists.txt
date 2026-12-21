@@ -25,6 +25,11 @@ add_test(NAME swift_ad_timeline_cases
 add_test(NAME swift_ad_timeline_cases_generator
   COMMAND "${Python3_EXECUTABLE}" -m unittest discover
     -s "${PROJECT_SOURCE_DIR}/tools/apple" -p "test_ad_timeline_cases.py")
+add_test(NAME swift_event_trace_cases
+  COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/apple/event_trace_cases.py" --check)
+add_test(NAME swift_event_trace_cases_generator
+  COMMAND "${Python3_EXECUTABLE}" -m unittest discover
+    -s "${PROJECT_SOURCE_DIR}/tools/apple" -p "test_event_trace_cases.py")
 
 find_program(LUX_NODE_EXECUTABLE NAMES node)
 if(LUX_NODE_EXECUTABLE)
