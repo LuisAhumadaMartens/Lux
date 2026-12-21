@@ -336,6 +336,19 @@ final class EventTraceConformanceTests: XCTestCase {
     }
 
     @MainActor
+    func testCancellingTheWaitBeforeClosingThePlayerThrowsCancellationError() async throws {
+        let harness = try ConformanceHarness.make()
+        try harness.driver.step("set_src", 3000)
+        try harness.player.setSource(ConformanceHarness.source)
+        let play = await harness.startPlay()
+        play.cancel()
+        try harness.player.close()
+        let outcome = await play.value
+        XCTAssertEqual(outcome, "result:cancelled")
+        await harness.finish()
+    }
+
+    @MainActor
     func testPlayOnAClosedPlayerThrowsInvalidHandle() async throws {
         let player = try LuxPlayer()
         try player.close()

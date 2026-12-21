@@ -119,7 +119,6 @@ class TimerRunner final : public penumbra::ControlTaskRunner {
 
 struct Driver {
   std::thread::id owner = std::this_thread::get_id();
-  const umbra::player::Player* created = nullptr;
   lux_handle player = 0;
   std::shared_ptr<TimerRunner> control;
   std::shared_ptr<penumbra::test::FakePort> port;
@@ -191,7 +190,6 @@ std::unique_ptr<umbra::player::Player> CreatePlayer(
       return nullptr;
     }
   }
-  driver->created = player.get();
   return player;
 }
 
@@ -379,8 +377,9 @@ int32_t lux_conformance_driver_attach(lux_conformance_driver driver,
   if (status != LUX_STATUS_OK) {
     return status;
   }
-  if (found->created == nullptr || found->player != 0 ||
-      bridge.player != found->created) {
+  if (found->port == nullptr || found->player != 0 ||
+      umbra::player::internal::PlayerAccess::GetPort(*bridge.player) !=
+          found->port) {
     return LUX_STATUS_UNSUPPORTED;
   }
   found->player = player;

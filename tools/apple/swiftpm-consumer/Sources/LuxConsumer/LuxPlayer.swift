@@ -564,23 +564,27 @@ public final class LuxPlayer {
     public func play() async throws {
         let request = nextPlayRequest
         nextPlayRequest &+= 1
-        try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
-                if Task.isCancelled {
-                    continuation.resume(throwing: CancellationError())
-                    return
+        do {
+            try await withTaskCancellationHandler {
+                try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
+                    if Task.isCancelled {
+                        continuation.resume(throwing: CancellationError())
+                        return
+                    }
+                    do {
+                        try Self.check(lux_player_play_with_id(handle, request))
+                        playContinuations[request] = continuation
+                    } catch {
+                        continuation.resume(throwing: error)
+                    }
                 }
-                do {
-                    try Self.check(lux_player_play_with_id(handle, request))
-                    playContinuations[request] = continuation
-                } catch {
-                    continuation.resume(throwing: error)
+            } onCancel: {
+                Task { @MainActor [weak self] in
+                    self?.finishPlay(request, with: .failure(CancellationError()))
                 }
             }
-        } onCancel: {
-            Task { @MainActor [weak self] in
-                self?.finishPlay(request, with: .failure(CancellationError()))
-            }
+        } catch let error as LuxPlayError where error.reason == .aborted && Task.isCancelled {
+            throw CancellationError()
         }
     }
 
