@@ -151,6 +151,11 @@ def main():
     generated.mkdir(parents=True)
     for name in GENERATED_SWIFT:
         shutil.copy2(args.source / "antumbra/generated" / name, generated / name)
+    icons = args.source / "antumbra/generated/apple"
+    test_resources = consumer / "Tests/LuxConsumerTests/Resources"
+    test_resources.mkdir()
+    shutil.copytree(icons / "LuxIcons.xcassets", test_resources / "LuxIcons.xcassets")
+    shutil.copy2(icons / "icon_tokens.json", test_resources)
     shutil.copytree(xcframework, consumer / "Frameworks/Lux.xcframework")
     swift_cache = args.build_root / "swiftpm-cache"
     swift_config = args.build_root / "swiftpm-config"

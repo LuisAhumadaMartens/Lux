@@ -526,10 +526,14 @@ budgets:
     device_class: ci-linux-x64
     metric: package-size
     unit: bytes
-    status: pending
+    status: measured
     owner: LuisAhumadaMartens
     gate: ci
-    reason: The packaging dry run (#355) that produces the tarball has not landed.
+    source: artifact-size:web-sdk
+    baseline: 5114385
+    baselined: "2026-12-21"
+    limit: 5400000
+    enforced_by: .github/workflows/ci.yml
   - id: size-android-aar
     title: Android AAR
     platform: android

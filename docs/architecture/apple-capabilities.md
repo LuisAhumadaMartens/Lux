@@ -72,9 +72,16 @@ destruction. The tvOS implementation, `MakeTvosDisplayManager`, wraps `AVDisplay
 and matrix of the dynamic range. When only the dynamic range is matched, the refresh rate is zero, which means no
 preference.
 
+## Adaptive bitrate filtering
+
+The Apple-port test build feeds a mixed H.264 and AV1 DASH manifest to Umbra's
+adaptive source using the Apple capability provider. When the platform probe
+reports no AV1 hardware decoder, the source delivers H.264 samples and excludes
+the AV1 renditions from adaptive bitrate selection.
+
 ## Not done
 
 - A per-device golden table of answers and the tvOS check of `AVDisplayManager` state need an Apple TV and reference
   devices; the unit tests use fakes, and `SystemPlatformProbe` is tested on the build machine only.
-- ABR filtering with a mixed-codec manifest (#121) runs against the Apple provider once the Apple port exists.
+- On-device playback with a mixed-codec manifest awaits the Apple port (#204).
 - The passthrough of compressed multichannel audio belongs to the audio path (#205).

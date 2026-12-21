@@ -1,0 +1,21 @@
+<tt xml:lang="en" xmlns="http://www.w3.org/ns/ttml"
+    xmlns:ttp="http://www.w3.org/ns/ttml#parameter"
+    xmlns:tts="http://www.w3.org/ns/ttml#styling"
+    xmlns:smpte="http://www.smpte-ra.org/schemas/2052-1/2010/smpte-tt"
+    ttp:profile="http://www.w3.org/ns/ttml/profile/imsc1/image">
+  <head>
+    <metadata>
+      <smpte:image xml:id="embedded" imageType="PNG" encoding="Base64">
+        iVBORw0KGgoAAAANSUhEUgAAABAAAAAEAQMAAAC9ei2vAAAABlBMVEUKFB7I0tyCjXXdAAAACklEQVR42mMIDWVcxcC01fiXDwAAAApJREFUejVzgzYAE6EDXD/oTCgAAAAASUVORK5CYII=
+      </smpte:image>
+    </metadata>
+    <layout>
+      <region xml:id="upper" begin="2s" end="5s" tts:origin="10% 20%" tts:extent="40% 30%"/>
+      <region xml:id="lower" tts:origin="25% 40%" tts:extent="50% 50%"/>
+    </layout>
+  </head>
+  <body>
+    <div begin="1s" end="6s" region="upper" smpte:backgroundImage="#embedded"/>
+    <div begin="3s" end="4s" region="lower" smpte:backgroundImage="altText1-img.png"/>
+  </body>
+</tt>
