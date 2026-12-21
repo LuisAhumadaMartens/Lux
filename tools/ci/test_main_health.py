@@ -86,7 +86,10 @@ class FakeGitHub:
             assert parameters["branch"] == ["main"]
             assert parameters["status"] == ["completed"]
             assert parameters["exclude_pull_requests"] == ["true"]
-            return completed(lines(self.runs.get(identifier, [])))
+            page = int(parameters["page"][0])
+            per_page = int(parameters["per_page"][0])
+            start = (page - 1) * per_page
+            return completed(lines(self.runs.get(identifier, [])[start:start + per_page]))
         if route.endswith("/jobs") and "runs" in parts:
             return completed(lines(self.jobs.get(int(parts[parts.index("runs") + 1]), [])))
         if route.endswith("/logs"):
@@ -183,6 +186,16 @@ class CollectTest(unittest.TestCase):
         main_health.collect(github, REPOSITORY, "main")
         requested = [call[0][1] for call in github.calls if "/workflows/" in call[0][1]]
         self.assertEqual(sorted(path.split("/")[5] for path in requested), ["1", "2", "6"])
+
+    def test_reports_a_pages_failure_after_a_full_page_of_cancelled_runs(self):
+        cancelled = [run(identifier, "cancelled")
+                     for identifier in range(100, 100 + main_health.RUNS_PER_WORKFLOW)]
+        github = self.github(
+            workflows=[workflow(1, "Pages")],
+            runs={1: [*cancelled, run(11, "failure"), run(10, "success")]})
+        health = main_health.collect(github, REPOSITORY, "main")
+        self.assertEqual(health["passing"], [])
+        self.assertEqual([entry["run"]["id"] for entry in health["failing"]], [11])
 
     def test_a_log_that_cannot_be_read_still_lists_the_job(self):
         health = main_health.collect(self.github(logs={}), REPOSITORY, "main")

@@ -159,8 +159,11 @@ class FaultTest(unittest.TestCase):
             second, _ = fetch(origin, "/index.m3u8?_HLS_msn=6&_HLS_part=1")
             third, _ = fetch(origin, "/index.m3u8?_HLS_msn=6&_HLS_part=2")
         self.assertEqual((first, second, third), (200, 503, 200))
-        statuses = [request.status for request in origin.playlist_requests()]
-        self.assertEqual(statuses, [200, 503, 200])
+        requests = origin.playlist_requests()
+        self.assertEqual([request.status for request in requests], [200, 503, 200])
+        timestamps = [value for request in requests
+                      for value in (request.received_at_ns, request.replied_at_ns)]
+        self.assertEqual(timestamps, sorted(timestamps))
 
     def test_inflates_the_skipped_count_of_the_nth_delta_reply(self):
         faults = [ll_hls_origin.Fault("delta", 1, extra_skipped=50)]

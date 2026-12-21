@@ -20,6 +20,7 @@ on:
         default: false
   schedule:
     - cron: "23 5 * * 1"
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -259,7 +260,11 @@ jobs:
   external-links:
     name: Check external links
     needs: site
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || inputs.external-links)
+    if: >-
+      github.event_name != 'pull_request' && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'schedule' || inputs.external-links ||
+      (github.event_name == 'workflow_dispatch' &&
+      github.workflow_ref == format('{0}/.github/workflows/pages.yml@{1}', github.repository, github.ref)))
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     steps:
