@@ -181,9 +181,10 @@ A failure before the player first reported `kReady` is `kFatal`. A network failu
 so Umbra starts a new URL player at the playhead.
 
 `AvPlayerUrlPlayer::VideoLayer` returns the `AVPlayerLayer` that `SetBounds` positions and hides. Attaching it to a
-view or layer tree belongs to the port that owns the surface. The `UrlPlayerConformance` suite runs against it on macOS
-with a loopback HTTP server that serves the `hls_controls` fixture. The simulator and device runs the issue asks for
-need the Apple port and stay open.
+view or layer tree belongs to the port that owns the surface. On macOS, the `UrlPlayerConformance` suite uses a
+loopback HTTP server to serve the `hls_controls` fixture. An integration test injects the AVPlayer provider into
+Lux's C++ player and checks the HTML event order from load through playback completion. Both run in the
+`penumbra_apple_url_player_test` target with `LUX_PORT=apple`. Simulator and device runs require the Apple port.
 
 ## What remains
 

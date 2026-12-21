@@ -274,6 +274,7 @@ class ClassifyChangesTest(unittest.TestCase):
     def test_site_path_filters(self):
         site = [
             "docs/guide.md", "docs/cpp-features.md", "docs/api/cpp/base.md",
+            "design/brand/lux-badge.svg",
             "tools/site/astro.config.mjs", "tools/site/pnpm-lock.yaml",
             "tools/vale/styles/config/vocabularies/Lux/accept.txt",
             ".typos.toml", ".vale.ini", "settings/schema/player.toml",
