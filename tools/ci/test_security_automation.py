@@ -336,7 +336,10 @@ class WorkflowTrustBoundaryTest(unittest.TestCase):
             REPORT_JOB: "github.ref == 'refs/heads/main'",
             ("pages.yml", "external-links"):
                 "github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && "
-                "(github.event_name == 'schedule' || inputs.external-links)",
+                "(github.event_name == 'schedule' || inputs.external-links || "
+                "(github.event_name == 'workflow_dispatch' && "
+                "github.workflow_ref == format('{0}/.github/workflows/pages.yml@{1}', "
+                "github.repository, github.ref)))",
             ("dependency-scan.yml", "ghsa-audit"): "github.event_name != 'pull_request'",
             ("ci.yml", "conformance-dashboard"):
                 "always() && github.event_name == 'push' && github.ref == 'refs/heads/main' && "
