@@ -55,6 +55,7 @@ constexpr size_t kVideoGrantSamples = 8;
 constexpr size_t kAudioGrantSamples = 16;
 constexpr int kSkipSamplesSideDataSize = 10;
 constexpr int kMaxSendAttempts = 2;
+constexpr int64_t kBufferAlignmentSlack = 63;
 
 bool IsVideo(CodecId codec) {
   return codec == CodecId::kH264 || codec == CodecId::kHevc ||
@@ -123,10 +124,11 @@ absl::StatusOr<std::unique_ptr<Decoder>> FfmpegDecoder::Create(
         absl::StrCat("decode.video.threads must be from 0 to ",
                      kMaxVideoThreads, ", not ", options.video_threads));
   }
-  if (options.max_video_pixels < 1) {
+  if (options.max_video_pixels < 1 ||
+      options.max_video_pixels > kMaxPixelLimit) {
     return absl::InvalidArgumentError(
-        absl::StrCat("the video pixel limit must be positive, not ",
-                     options.max_video_pixels));
+        absl::StrCat("the video pixel limit must be from 1 to ", kMaxPixelLimit,
+                     ", not ", options.max_video_pixels));
   }
   absl::Status within_limit =
       CheckVideoPixelLimit(config.info, options.max_video_pixels);
@@ -191,7 +193,12 @@ absl::Status FfmpegDecoder::Open(const AVCodec& codec,
     frame_rate_ = video->frame_rate;
     context_->thread_count = options.video_threads;
     context_->thread_type = FF_THREAD_FRAME | FF_THREAD_SLICE;
-    context_->max_pixels = options.max_video_pixels;
+    max_video_pixels_ = options.max_video_pixels;
+    context_->max_pixels =
+        max_video_pixels_ +
+        (kBufferAlignmentSlack * MaxVideoDimension(max_video_pixels_));
+    context_->opaque = this;
+    context_->get_buffer2 = RequestBuffer;
     if (options.hardware_frame_wrapper != nullptr) {
       hardware_frame_wrapper_ = options.hardware_frame_wrapper;
       absl::Status hardware = OpenHardware(codec);
@@ -232,6 +239,16 @@ absl::Status FfmpegDecoder::OpenHardware(const AVCodec& codec) {
   context_->thread_count = 1;
   context_->thread_type = 0;
   return absl::OkStatus();
+}
+
+int FfmpegDecoder::RequestBuffer(AVCodecContext* context, AVFrame* frame,
+                                 int flags) {
+  const auto* decoder = static_cast<const FfmpegDecoder*>(context->opaque);
+  if (!WithinVideoPictureLimit(frame->width, frame->height,
+                               decoder->max_video_pixels_)) {
+    return AVERROR(EINVAL);
+  }
+  return avcodec_default_get_buffer2(context, frame, flags);
 }
 
 int64_t FfmpegDecoder::ToStreamTicks(Timestamp timestamp) const {
@@ -358,7 +375,7 @@ absl::Status FfmpegDecoder::Decode(const EncodedSample& sample) {
   av_packet_unref(packet);
   if (sample.config_change != nullptr) {
     absl::Status within_limit =
-        CheckVideoPixelLimit(*sample.config_change, context_->max_pixels);
+        CheckVideoPixelLimit(*sample.config_change, max_video_pixels_);
     if (!within_limit.ok()) {
       return within_limit;
     }

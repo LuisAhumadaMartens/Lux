@@ -16,6 +16,11 @@ namespace penumbra::desktop {
 [[nodiscard]] absl::StatusOr<std::vector<uint8_t>> Av1ConfigObus(
     const StreamInfo& info);
 
+[[nodiscard]] int64_t MaxVideoDimension(int64_t max_pixels);
+
+[[nodiscard]] bool WithinVideoPictureLimit(int64_t width, int64_t height,
+                                           int64_t max_pixels);
+
 [[nodiscard]] absl::Status CheckVideoPixelLimit(const StreamInfo& info,
                                                 int64_t max_pixels);
 

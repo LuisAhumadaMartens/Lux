@@ -40,6 +40,7 @@ struct FfmpegDecoderOptions {
 class FfmpegDecoder final : public WorkerDecoder {
  public:
   static constexpr int32_t kMaxVideoThreads = 64;
+  static constexpr int64_t kMaxPixelLimit = 4294967295;
 
   static absl::StatusOr<std::unique_ptr<Decoder>> Create(
       const AVCodec& codec, const StreamConfig& config, SeekTicket ticket,
@@ -73,6 +74,7 @@ class FfmpegDecoder final : public WorkerDecoder {
   absl::Status Output(AvFramePtr frame);
   [[nodiscard]] int64_t ToStreamTicks(Timestamp timestamp) const;
   absl::Status OpenHardware(const AVCodec& codec);
+  static int RequestBuffer(AVCodecContext* context, AVFrame* frame, int flags);
 
   std::unique_ptr<AVCodecContext, AvCodecContextDeleter> context_;
   std::unique_ptr<AVPacket, AvPacketDeleter> packet_;
@@ -83,6 +85,7 @@ class FfmpegDecoder final : public WorkerDecoder {
   std::vector<uint8_t> extradata_;
   StreamInfo info_;
   HardwareFrameWrapper hardware_frame_wrapper_;
+  int64_t max_video_pixels_ = kDefaultMaxVideoPixels;
   bool config_pending_ = false;
   MediaTime next_audio_time_ = MediaTime::Unknown();
 };
