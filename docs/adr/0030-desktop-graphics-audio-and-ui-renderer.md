@@ -515,7 +515,7 @@ display resample belongs to the Windows playback milestone that
 
 ## References
 
-- [D-19 discussion](https://github.com/LuisAhumadaMartens/lux/issues/19)
+- [D-19 discussion](https://github.com/LuisAhumadaMartens/Lux/issues/19)
 - SDL3: [GPU API](https://wiki.libsdl.org/SDL3/CategoryGPU) ·
   [SDL_GPUPresentMode](https://wiki.libsdl.org/SDL3/SDL_GPUPresentMode) ·
   [SDL_GPUSwapchainComposition](https://wiki.libsdl.org/SDL3/SDL_GPUSwapchainComposition) ·

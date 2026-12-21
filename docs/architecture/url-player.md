@@ -145,7 +145,7 @@ not grown across two checks three seconds apart while the playhead is buffered, 
 over `AVPlayer` and `AVPlayerItem`. It declares HLS and these features: audio and text selection, a video ceiling
 (`preferredMaximumResolution` and `preferredPeakBitRate`), pitch control (`audioTimePitchAlgorithm`), fast seek
 (infinite seek tolerance) and the wall-clock anchor (`currentDate`). It does not declare external playback or
-interstitials, so `allowsExternalPlayback` stays off until [#365](https://github.com/LuisAhumadaMartens/lux/issues/365),
+interstitials, so `allowsExternalPlayback` stays off until [#365](https://github.com/LuisAhumadaMartens/Lux/issues/365),
 and it allows two players, one more than a hand-off needs. The rate range is 0.5 to 2.
 
 The player reads `AVPlayer` by polling every 50 ms on a private serial queue instead of observing it. Every state change
@@ -187,7 +187,7 @@ need the Apple port and stay open.
 
 ## What remains
 
-Two parts remain on [#364](https://github.com/LuisAhumadaMartens/lux/issues/364):
+Two parts remain on [#364](https://github.com/LuisAhumadaMartens/Lux/issues/364):
 
 1. **Player surface.** The public `Player` does not yet list the in-stream text tracks of the description in its
    text track list (their modes would have to drive `SelectTextTrack`), and no public call carries bounds to
@@ -195,5 +195,5 @@ Two parts remain on [#364](https://github.com/LuisAhumadaMartens/lux/issues/364)
 2. **Apple port.** The Apple port of #204 and #205 has to create this provider, host the video layer and run
    `UrlPlayerConformance` on a simulator and a device.
 
-AirPlay video hand-off ([#365](https://github.com/LuisAhumadaMartens/lux/issues/365)) then supplies the
+AirPlay video hand-off ([#365](https://github.com/LuisAhumadaMartens/Lux/issues/365)) then supplies the
 external-playback need and moves a session between the paths with `UrlPlayerConfig::start_position`.

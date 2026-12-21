@@ -142,7 +142,7 @@ design tool is required to contribute.
 
 ## References
 
-- [D-29 discussion](https://github.com/LuisAhumadaMartens/lux/issues/29)
+- [D-29 discussion](https://github.com/LuisAhumadaMartens/Lux/issues/29)
 - [DTCG: Design Tokens Format Module 2025.10](https://www.designtokens.org/tr/2025.10/format/)
 - [DTCG: Design Tokens Resolver Module 2025.10](https://www.designtokens.org/tr/2025.10/resolver/)
 - [DTCG: Design Tokens Color Module 2025.10](https://www.designtokens.org/tr/2025.10/color/)

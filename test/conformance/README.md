@@ -502,7 +502,7 @@ players and runs without the assets.
 
 ### Seek tests
 
-The seek tests of [#91](https://github.com/LuisAhumadaMartens/lux/issues/91) play a seek scenario and require the
+The seek tests of [#91](https://github.com/LuisAhumadaMartens/Lux/issues/91) play a seek scenario and require the
 rules that read seeks.
 
 | Test | Clips | Scenario | Rules |

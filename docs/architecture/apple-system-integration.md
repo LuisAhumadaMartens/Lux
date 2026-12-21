@@ -84,11 +84,11 @@ ctest --test-dir build/apple -R penumbra_apple_now_playing_test
 ## Not covered yet
 
 - Starting Picture in Picture from the UI and automatically on backgrounding needs the SwiftUI renderer and a real
-  device ([#210](https://github.com/LuisAhumadaMartens/lux/issues/210)).
+  device ([#210](https://github.com/LuisAhumadaMartens/Lux/issues/210)).
 - Checking the Picture in Picture time range against live and DVR streams waits for the live timeline
-  ([#218](https://github.com/LuisAhumadaMartens/lux/issues/218)).
+  ([#218](https://github.com/LuisAhumadaMartens/Lux/issues/218)).
 - Lock-screen, system control and headphone behaviour needs a reference iPhone.
 - The AirPlay route picker and the documentation of observed AirPlay behaviour need a device. Video hand-off needs
-  the `AVPlayer` capability ([#364](https://github.com/LuisAhumadaMartens/lux/issues/364)).
+  the `AVPlayer` capability ([#364](https://github.com/LuisAhumadaMartens/Lux/issues/364)).
 - Mirroring captions into the Picture in Picture window.
 - Artwork for Now Playing.

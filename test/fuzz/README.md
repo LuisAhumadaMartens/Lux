@@ -299,7 +299,7 @@ A finding in code that is already on `main` may be a vulnerability. Report it pr
 workflow artefact once you have it: artefacts and logs of this public repository are public. The smoke
 run's fixed seed and corpus normally reproduce a finding on the pull request that introduced it, so a
 public reproducer usually concerns unmerged code. Longer scheduled fuzzing, corpus growth and private
-crash triage are [#267](https://github.com/LuisAhumadaMartens/lux/issues/267).
+crash triage are [#267](https://github.com/LuisAhumadaMartens/Lux/issues/267).
 
 ## Parser inventory
 

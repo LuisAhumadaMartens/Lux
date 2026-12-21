@@ -30,7 +30,7 @@ rendition. The result marks eligible renditions so the caller can filter them be
 For an IMA request, the policy keeps playable MSE unless the integrator explicitly prefers playable WebCodecs.
 If the final choice is WebCodecs, whether by preference or fallback, the policy reports
 `ima_unavailable_on_webcodecs`. The IMA adapter needs the committed output to skip loading the SDK and emit one
-ad error while content plays. See the [IMA decision in #173](https://github.com/LuisAhumadaMartens/lux/issues/173).
+ad error while content plays. See the [IMA decision in #173](https://github.com/LuisAhumadaMartens/Lux/issues/173).
 
 The policy keeps audio and video on one output path. A missing browser decoder may use the FFmpeg add-on only when
 `decode.addon_enabled` is true, an add-on URL is configured, and the video height is within
@@ -58,4 +58,4 @@ The [Web MSE conformance suite](web-port.md#tests) runs the JavaScript policy wi
 H.264/AAC and AAC playback fixtures in Chromium, Firefox, and WebKit. It uses the MIME types observed on the player's
 source buffers, including the fMP4 output of the TS remuxer. Each case checks the policy log for `mse` and
 `mse_supports_rendition` and verifies that the player presents the stream through MSE. Reporting the playback
-engine's own selection and reason remains part of [#151](https://github.com/LuisAhumadaMartens/lux/issues/151).
+engine's own selection and reason remains part of [#151](https://github.com/LuisAhumadaMartens/Lux/issues/151).

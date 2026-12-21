@@ -32,15 +32,15 @@ or triplets.
 
 ## Test and example submodules
 
-The [10 December scan](https://github.com/LuisAhumadaMartens/lux/actions/runs/48635806673)
+The [10 December scan](https://github.com/LuisAhumadaMartens/Lux/actions/runs/48635806673)
 reports advisories against OpenSSL and nghttp2 Git submodule commits. The native
 exemptions cover the exact matches in installed inventories with the core
 feature alone, including the
-[8 December Linux TSan inventory](https://github.com/LuisAhumadaMartens/lux/actions/runs/47966502663). The upstream archive checksums match
+[8 December Linux TSan inventory](https://github.com/LuisAhumadaMartens/Lux/actions/runs/47966502663). The upstream archive checksums match
 both recipes. The OpenSSL archive contains no files under `cloudflare-quiche`
 or `pyca-cryptography`, and the nghttp2 archive contains no files under
 `third-party/mruby`. The same pins and core-only feature sets appear in the
-[Intel macOS patent-free scan](https://github.com/LuisAhumadaMartens/lux/actions/runs/48681637187/job/149701881594).
+[Intel macOS patent-free scan](https://github.com/LuisAhumadaMartens/Lux/actions/runs/48681637187/job/149701881594).
 
 - The [OpenSSL 3.5.10 recipe](../cmake/ports/openssl/portfile.cmake) uses the
   release archive and builds with `no-tests` for all targets. The affected
@@ -412,7 +412,7 @@ OSV does not provide a fixed commit; do not assume one.
 
 ## ALSA
 
-The [scheduled Linux scan](https://github.com/LuisAhumadaMartens/lux/actions/runs/48937110530)
+The [scheduled Linux scan](https://github.com/LuisAhumadaMartens/Lux/actions/runs/48937110530)
 matched three advisories against `a7babcb8e6361719bf18fa96f11354d125447500`, the commit tagged `v1.2.16.1`.
 The desktop SDL dependency now uses [ALSA prerelease `1.2.17pre1`](../cmake/ports/alsa/portfile.cmake).
 The [upstream history from the tag to the pin](https://github.com/alsa-project/alsa-lib/compare/v1.2.16.1...36c34b261b80be2d97bc885fe8ad3894abd22337)
@@ -432,9 +432,9 @@ OSV records a fixed commit for CVE-2026-90781. Its ranges for CVE-2026-96674 and
 CVE-2026-96675 end at the last affected tag. The upstream commits above identify
 the fixes within the subsequent development history.
 
-The [Linux x64 build](https://github.com/LuisAhumadaMartens/lux/actions/runs/48992281225/job/150689570682)
+The [Linux x64 build](https://github.com/LuisAhumadaMartens/Lux/actions/runs/48992281225/job/150689570682)
 applied both overlay patches and built ALSA in debug and release configurations.
-Its [installed licence inventory](https://github.com/LuisAhumadaMartens/lux/actions/runs/48992281225)
+Its [installed licence inventory](https://github.com/LuisAhumadaMartens/Lux/actions/runs/48992281225)
 records `1.2.17pre1` as a dynamic desktop dependency under `LGPL-2.1-or-later`.
 
 ## Other dependency findings fixed by the resolved versions

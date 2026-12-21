@@ -205,7 +205,7 @@ A write that changes the stream configuration returns `kUnimplemented`. The refe
 the decoder and replays the sample when the change leads the write and the decoder has already produced output.
 Before the first output, the chain handles it as a write error. WebCodecs port wiring is in [#1073][web-port-wiring].
 
-[web-port-wiring]: https://github.com/LuisAhumadaMartens/lux/issues/1073
+[web-port-wiring]: https://github.com/LuisAhumadaMartens/Lux/issues/1073
 
 The candidate list follows `decode.prefer_hardware` as ADR-0057 sets out. Candidates are named `webcodecs`,
 `webcodecs-hardware` and `webcodecs-software`, of kind `kPlatformSoftware`, `kHardware` and `kPlatformSoftware`,

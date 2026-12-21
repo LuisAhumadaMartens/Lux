@@ -292,7 +292,7 @@ within the combined GPU budget.
 
 ## References
 
-- [Issue #1660](https://github.com/LuisAhumadaMartens/lux/issues/1660)
+- [Issue #1660](https://github.com/LuisAhumadaMartens/Lux/issues/1660)
 - [Theming, video sizing and filters](../research/theming-sizing-and-filters.md)
 - [Ambient fill spike sources](../research/ambient-fill-spike/README.md)
 - [CSS Box Sizing Module Level 4: `aspect-ratio`](https://www.w3.org/TR/css-sizing-4/#aspect-ratio)
