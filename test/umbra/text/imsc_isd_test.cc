@@ -22,9 +22,9 @@
 namespace umbra::text {
 namespace {
 
-std::string ReadFixture(const std::string& name) {
-  std::ifstream stream(std::string(LUX_IMSC_FIXTURE_DIR) + "/" + name,
-                       std::ios::binary);
+std::string ReadFixture(const std::string& name,
+                        const char* directory = LUX_IMSC_FIXTURE_DIR) {
+  std::ifstream stream(std::string(directory) + "/" + name, std::ios::binary);
   return {std::istreambuf_iterator<char>(stream),
           std::istreambuf_iterator<char>()};
 }
@@ -219,6 +219,85 @@ std::string ProjectCues(const std::vector<player::TextCue>& cues,
   }
   return timeline.str();
 }
+
+std::string ProjectImages(const std::vector<player::BitmapCue>& cues,
+                          const std::map<std::string, std::string>& pixels) {
+  std::set<double> events{0.0};
+  for (const auto& cue : cues) {
+    events.insert(cue.start_time);
+    events.insert(cue.end_time);
+  }
+
+  std::ostringstream timeline;
+  timeline.imbue(std::locale::classic());
+  timeline << std::fixed << std::setprecision(6);
+  std::vector<std::string> previous;
+  for (const double time : events) {
+    std::vector<std::string> active;
+    for (const auto& cue : cues) {
+      if (time < cue.start_time || time >= cue.end_time) {
+        continue;
+      }
+      const std::string rgba(cue.rgba.begin(), cue.rgba.end());
+      const auto image = std::ranges::find_if(
+          pixels,
+          [&rgba](const auto& fixture) { return fixture.second == rgba; });
+      EXPECT_NE(image, pixels.end());
+      EXPECT_TRUE(cue.has_region);
+      std::ostringstream line;
+      line.imbue(std::locale::classic());
+      line << "image " << std::quoted(image == pixels.end() ? "" : image->first)
+           << std::fixed << std::setprecision(6) << ' ' << cue.region_x_percent
+           << ' ' << cue.region_y_percent << ' ' << cue.region_width_percent
+           << ' ' << cue.region_height_percent << '\n';
+      active.push_back(line.str());
+    }
+    std::ranges::sort(active);
+    if (time == 0.0 || active != previous) {
+      timeline << "at " << time << '\n';
+      for (const auto& image : active) {
+        timeline << image;
+      }
+      previous = std::move(active);
+    }
+  }
+  return timeline.str();
+}
+
+class ImscImageIsdTest : public testing::TestWithParam<std::string> {};
+
+TEST_P(ImscImageIsdTest, MatchesReferenceImageStructure) {
+  const std::string source = ReadFixture(GetParam() + ".ttml");
+  ASSERT_FALSE(source.empty()) << GetParam();
+  const std::string reference = ReadFixture(GetParam() + ".isd");
+  ASSERT_FALSE(reference.empty()) << GetParam();
+  const std::string external =
+      ReadFixture("w3c_altText1.png", LUX_PNG_FIXTURE_DIR);
+  const std::string external_pixels =
+      ReadFixture("w3c_altText1.rgba", LUX_PNG_FIXTURE_DIR);
+  const std::string embedded_pixels =
+      ReadFixture("palette1.rgba", LUX_PNG_FIXTURE_DIR);
+  ASSERT_FALSE(external.empty());
+  ASSERT_FALSE(external_pixels.empty());
+  ASSERT_FALSE(embedded_pixels.empty());
+  TtmlParserOptions options;
+  options.images["altText1-img.png"] = external;
+  const auto parsed = ParseTtml(source, options);
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  EXPECT_TRUE(parsed->text_cues.empty());
+  EXPECT_EQ(
+      ProjectImages(parsed->bitmap_cues, {{"altText1-img.png", external_pixels},
+                                          {"#embedded", embedded_pixels}}),
+      reference);
+}
+
+INSTANTIATE_TEST_SUITE_P(Imsc1, ImscImageIsdTest,
+                         testing::Values("altText1", "image-overlap"),
+                         [](const testing::TestParamInfo<std::string>& info) {
+                           std::string name = info.param;
+                           std::ranges::replace(name, '-', '_');
+                           return name;
+                         });
 
 class ImscIsdTest : public testing::TestWithParam<std::string> {};
 
