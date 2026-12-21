@@ -90,17 +90,23 @@ def list_workflows(runner, repository):
 
 
 def latest_run(runner, repository, workflow_id, branch):
-    query = urllib.parse.urlencode({
+    parameters = {
         "branch": branch,
         "status": "completed",
         "exclude_pull_requests": "true",
         "per_page": RUNS_PER_WORKFLOW,
-    })
-    runs = api_items(
-        runner, f"repos/{repository}/actions/workflows/{workflow_id}/runs?{query}",
-        ".workflow_runs[] | {id, html_url, head_sha, conclusion} | tojson",
-        paginate=False)
-    return latest_decided_run(runs)
+        "page": 1,
+    }
+    while True:
+        query = urllib.parse.urlencode(parameters)
+        runs = api_items(
+            runner, f"repos/{repository}/actions/workflows/{workflow_id}/runs?{query}",
+            ".workflow_runs[] | {id, html_url, head_sha, conclusion} | tojson",
+            paginate=False)
+        decided = latest_decided_run(runs)
+        if decided is not None or len(runs) < RUNS_PER_WORKFLOW:
+            return decided
+        parameters["page"] += 1
 
 
 def failed_jobs(runner, repository, run_id):
