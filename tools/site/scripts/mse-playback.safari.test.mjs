@@ -9,9 +9,9 @@ import { fileURLToPath } from "node:url";
 
 import { evidence, trustedText, writeJsonEvidence, writePngEvidence } from "./browser-evidence.mjs";
 import {
-  assertMsePlayback, h264Clips, loadFixture, mediaSourceSupports, observeMsePlayback, progressiveSource,
+  assertMsePlayback, h264Clips, hlsFmp4Source, loadFixture, mediaSourceSupports, observeMsePlayback, progressiveSource,
 } from "./mse-conformance.mjs";
-import { WebDriverPage, WebDriverSession, pageErrorScript } from "./webdriver.mjs";
+import { WebDriverPage, WebDriverSession, pageErrorScript, waitForWebDriver } from "./webdriver.mjs";
 
 const repositoryRoot = resolve(fileURLToPath(new URL("../../..", import.meta.url)));
 const bindingsDirectory = resolve(repositoryRoot, process.env.LUX_WASM_BINDINGS_DIR ?? "build/wasm-release/web");
@@ -62,7 +62,13 @@ const pageHtml = `<!doctype html><html lang="en"><head><meta name="viewport" con
 
 const results = new Map();
 const reportedClips = h264Clips.filter(({ reported = true }) => reported);
-const resultSchema = evidence.record({
+const playbackProfileSchema = evidence.record({
+  source: evidence.constant(hlsFmp4Source),
+  firstFrameMs: evidence.number,
+  initialWasmHeapBytes: evidence.number,
+  peakWasmHeapBytes: evidence.number,
+});
+const resultFields = {
   schema: evidence.constant(1),
   browser: evidence.oneOf(["safari", ...simulatorBrowsers.values()]),
   version: evidence.version,
@@ -75,7 +81,7 @@ const resultSchema = evidence.record({
     format: evidence.oneOf(reportedClips.map(({ format }) => format)),
     status: evidence.oneOf(["passed", "failed", "unsupported", "not-run"]),
   })),
-});
+};
 const failureSchema = evidence.record({
   source: evidence.oneOf(h264Clips.map(({ source }) => source)),
   errorCount: evidence.number,
@@ -91,6 +97,7 @@ let driver;
 let session;
 let page;
 let endpoint;
+let playbackProfile;
 
 function freePort() {
   return new Promise((resolvePort, reject) => {
@@ -105,27 +112,20 @@ function freePort() {
 
 async function startDriver() {
   const port = await freePort();
+  const address = `http://127.0.0.1:${port}`;
+  const startup = new AbortController();
   driver = spawn("safaridriver", ["-p", String(port)], { stdio: ["ignore", "inherit", "inherit"] });
-  const exited = new Promise((_, reject) => {
-    driver.once("exit", (code) => reject(new Error(`safaridriver exited with ${code}`)));
-    driver.once("error", reject);
-  });
-  const ready = (async () => {
-    for (let attempt = 0; attempt < 100; attempt += 1) {
-      try {
-        const response = await fetch(`http://127.0.0.1:${port}/status`);
-        if (response.ok) {
-          return;
-        }
-      } catch {
-        await new Promise((resolveDelay) => setTimeout(resolveDelay, 100));
-      }
-    }
-    throw new Error("safaridriver did not start");
-  })();
-  await Promise.race([ready, exited]);
-  driver.removeAllListeners("exit");
-  return `http://127.0.0.1:${port}`;
+  const onExit = (code, signal) => startup.abort(new Error(`safaridriver exited with ${signal ?? code}`));
+  const onError = (error) => startup.abort(error);
+  driver.once("exit", onExit);
+  driver.once("error", onError);
+  try {
+    await waitForWebDriver(address, { signal: startup.signal });
+    return address;
+  } finally {
+    driver.off("exit", onExit);
+    driver.off("error", onError);
+  }
 }
 
 function serve(request, response) {
@@ -205,12 +205,15 @@ after(async () => {
   try {
     await session?.end();
   } finally {
-    driver?.kill();
-    if (server?.listening) {
-      await new Promise((resolveClose) => {
-        server.close(resolveClose);
-        server.closeAllConnections();
-      });
+    try {
+      driver?.kill();
+    } finally {
+      if (server?.listening) {
+        await new Promise((resolveClose) => {
+          server.close(resolveClose);
+          server.closeAllConnections();
+        });
+      }
     }
   }
   if (skip || !browser) {
@@ -225,9 +228,14 @@ after(async () => {
     runId: process.env.GITHUB_RUN_ID ?? null,
     runAttempt: process.env.GITHUB_RUN_ATTEMPT ?? null,
     fixtures: reportedClips.map(({ source, format }) => ({ source, format, status: results.get(source) ?? "not-run" })),
+    ...(playbackProfile && { playbackProfile }),
   };
   if (resultOutput) {
-    await writeJsonEvidence(resultOutput, browser, result, resultSchema);
+    const schema = evidence.record({
+      ...resultFields,
+      ...(playbackProfile && { playbackProfile: playbackProfileSchema }),
+    });
+    await writeJsonEvidence(resultOutput, browser, result, schema);
   }
 });
 
@@ -274,17 +282,28 @@ for (const clip of h264Clips) {
       return;
     }
     try {
-      const wasm = await loadFixture(page, {}, clip.source, 640, "single");
+      const measurePlayback = Boolean(simulator) && clip.source === hlsFmp4Source;
+      const wasm = await loadFixture(page, {}, clip.source, 640, "single", { measurePlayback });
       assert.deepEqual(wasm, { isolated: false, selectedThreaded: false, sharedHeap: false });
       await assertMsePlayback(page, clip, context, {
         checkPolicy: true,
         click: () => simulator ? page.pressEnter(playButton) : page.clickCentre(playButton),
       });
       assert.deepEqual(await page.pageErrors(), []);
+      results.set(clip.source, "passed");
+      if (measurePlayback) {
+        const profile = await page.evaluate(() => globalThis.fixture.playbackProfile());
+        assert.ok(Number.isFinite(profile.firstFrameMs) && profile.firstFrameMs > 0, "Missing first video frame timing");
+        assert.ok(Number.isSafeInteger(profile.initialWasmHeapBytes) && profile.initialWasmHeapBytes > 0,
+          "Missing initial Wasm linear memory size");
+        assert.ok(Number.isSafeInteger(profile.peakWasmHeapBytes) &&
+          profile.peakWasmHeapBytes >= profile.initialWasmHeapBytes, "Invalid peak Wasm linear memory size");
+        playbackProfile = { source: clip.source, ...profile };
+        context.diagnostic(JSON.stringify(playbackProfile));
+      }
     } catch (error) {
       await keepFailureEvidence(clip.source).catch((evidenceError) => console.error(evidenceError));
       throw error;
     }
-    results.set(clip.source, "passed");
   });
 }

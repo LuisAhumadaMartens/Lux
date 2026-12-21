@@ -43,20 +43,21 @@ public struct LuxPlayerControls: View {
             if !modes.chromeVisible, !model.viewModel.menu.open, modes.error == nil {
                 LuxUIRemoteSurface(remote: remote)
             }
-            if modes.spinner {
-                ProgressView()
-                    .progressViewStyle(.circular)
-                    .tint(theme.onScrim.tokens.lux_token_color_stext_sprimary.luxColor)
-                    .accessibilityIdentifier("lux.spinner")
-            }
-            if let error = modes.error {
-                LuxUIErrorPanel(error: error, model: model, theme: theme)
-            }
             if modes.chromeVisible {
                 VStack(spacing: 0) {
                     Spacer(minLength: 0)
                     LuxUIControlBar(model: model, icons: icons, theme: theme.onScrim, remote: remote, focus: $focused)
                 }
+            }
+            if modes.spinner {
+                ProgressView()
+                    .progressViewStyle(.circular)
+                    .tint(theme.onScrim.tokens.lux_token_color_stext_sprimary.luxColor)
+                    .accessibilityIdentifier("lux.spinner")
+                    .allowsHitTesting(false)
+            }
+            if let error = modes.error {
+                LuxUIErrorPanel(error: error, model: model, theme: theme)
             }
             if model.viewModel.menu.open {
                 LuxUIMenuView(model: model, theme: theme)
@@ -115,13 +116,17 @@ struct LuxUIControlBar: View {
             ForEach(progress) { control in
                 LuxUIControlView(control: control, model: model, icons: icons, theme: theme, remote: remote, focus: focus)
             }
-            HStack(spacing: tokens.lux_token_spacing_smedium) {
-                ForEach(leading) { control in
-                    LuxUIControlView(control: control, model: model, icons: icons, theme: theme, remote: remote, focus: focus)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: tokens.lux_token_spacing_smedium) {
+                    controlViews(leading)
+                    Spacer(minLength: 0)
+                    controlViews(trailing)
                 }
-                Spacer(minLength: 0)
-                ForEach(trailing) { control in
-                    LuxUIControlView(control: control, model: model, icons: icons, theme: theme, remote: remote, focus: focus)
+                LazyVGrid(
+                    columns: Array(repeating: GridItem(.flexible(), spacing: tokens.lux_token_spacing_smedium), count: 2),
+                    spacing: tokens.lux_token_spacing_smedium
+                ) {
+                    controlViews(leading + trailing)
                 }
             }
         }
@@ -130,6 +135,12 @@ struct LuxUIControlBar: View {
         .modifier(LuxUIFocusSection())
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("lux.controls")
+    }
+
+    private func controlViews(_ controls: [LuxUIControl]) -> some View {
+        ForEach(controls) { control in
+            LuxUIControlView(control: control, model: model, icons: icons, theme: theme, remote: remote, focus: focus)
+        }
     }
 }
 

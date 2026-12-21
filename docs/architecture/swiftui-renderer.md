@@ -95,6 +95,20 @@ simulators against the real machine, and the `#if os(tvOS)` modifiers are compil
 build with `LUX_BUILD_UI` on, which compiles the headless UI and the `lux_ui_*` entry points into the XCFramework.
 The simulator workflow runs the `LuxConsumer-Package` scheme because the package now has two products.
 
+## Simulator snapshots
+
+`LuxUIRenderingTests` attaches PNG images for the visible controls, open settings menu, hidden overlay, buffering
+indicator, and playback error panel to the simulator XCTest result bundle. It renders iPhone, iPad, and Apple TV
+viewports in light and dark at the largest accessibility text size. The tests check that the media scrim keeps
+the same appearance, the menu follows the colour scheme and stays within the viewport, and the hidden overlay
+leaves the frame clear. Buffering and error snapshots use fixed view model inputs with the controls visible.
+They render a hosted view to capture the native progress indicator. The indicator and error panel draw above
+the control bar. The tests check that both overlays stay within the viewport edges and that the controls
+leave the centre of the error panel readable. The controls wrap into two columns when the row is wider than
+the viewport. The package harness compiles the generated icon catalogue for each simulator destination.
+Paused, playing and scrubbing snapshots show the transport over a fixed media backdrop. They check that
+the play and pause glyphs differ and that moving the scrub preview changes the seek bar.
+
 ## Not yet built
 
 - The video host: a `UIViewRepresentable` that hosts the video layer needs the Apple playback port.
@@ -103,5 +117,6 @@ The simulator workflow runs the `LuxConsumer-Package` scheme because the package
 - Captions at the location D-15 chooses, with `MACaptionAppearance`.
 - iPad multitasking behaviour.
 - The `XCUIRemote` pass and the manual Siri Remote checklist from #211: the tvOS simulator runtime is not on the development Mac and the hosted runners need an app target first.
-- Reference snapshots per device, and an XCUITest pass with `performAccessibilityAudit()`; both need an app target.
+- Reference snapshots for the remaining overlay states and the full player. The full player and the XCUITest
+  pass with `performAccessibilityAudit()` need an app target.
 - DocC coverage and an API baseline for the `LuxPlayerUI` module.

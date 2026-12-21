@@ -148,6 +148,7 @@ and `--evidence` for each case and checks the `live` and `warning` records that 
 | Case | Scenario | Assertion and tolerance |
 |------|----------|-------------------------|
 | `dash-join-<source>`, once per `live.clock_sync.source` | Join and play for 10 s | Every sample from `playing` on has a `seekable` range of 30 s within one segment (2 s), and the last one is at the live edge |
+| `dash-low-latency` | Join a chunked livesim2 stream with `ltgt_5000` and play for 25 s | After 10 s of warm-up, observe at least 8 s of playback. The target is exactly 5,000 ms and each observed latency stays inside the MPD's 3,750–10,000 ms band |
 | `dash-seek` | Seek to the window start plus one segment, then seek to live | The first seek lands within two segments of the window start; the seek to live lands within `live.seek_to_live_threshold_ms` (5 s) of the live position and is at the live edge |
 | `dash-pause-<policy>`, once per `live.behind_window.recovery` | Pause for 40 s, longer than the window, then play | `seek_to_live` logs one `warning` with `LiveBehindWindow` and `seek_to_window_start` one or two, each from a playhead behind the window; the destination is within one segment after the window start, or within one segment of the live position, and the seek lands within one segment of it. `error` ends with exit 12 and neither warns nor seeks |
 | `hls-hold` | Join and play for 65 s | The target latency and the join latency are the hold-back of three target durations (6 s) within one target duration, and every sample for at least 60 s is at the live edge and playing |
@@ -155,7 +156,7 @@ and `--evidence` for each case and checks the `live` and `warning` records that 
 | `rtmps-play` | Play `rtmps://127.0.0.1:1936/live/main` for 10 s with `--ca-bundle` set to that certificate | The same checks as `rtmp-play`. The connection uses TLS, and chain and hostname verification stay on |
 | `rtmps-untrusted` | Play the same URL with the default trust bundle | `lux-cli` ends with a playback error (exit 11 to 14), never reaches `playing` and presents no frame |
 
-The tolerances are one segment because the live edge moves in whole segments and a sample can be taken on either
+The window and seek checks use a segment tolerance because the live edge moves in whole segments and a sample can be taken on either
 side of a step. The recovery checks add 100 ms, because livesim2 audio segments last 2.006 s, and the policy seeks one manifest segment past the window start. `seek_to_window_start` may warn a second time, because the window can slide one step between the decision and the seek and leave the playhead a few milliseconds behind it; the check then holds the second warning to the same rules, after the first recovery seek. The job uploads each case's scenario, evidence and `stderr` with a `report.json`, and
 `python3 -m unittest discover -s tools/live_acceptance` tests the checks themselves.
 

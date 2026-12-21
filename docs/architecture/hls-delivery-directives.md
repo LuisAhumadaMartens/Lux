@@ -23,8 +23,9 @@ delivered.
 
 ## Request rules
 
-`NextRequest` returns the URI for the next reload. The first request, and any
-request after a resync, has no directives.
+`NextRequest` returns the URI for the next reload. A first request can carry
+directives from a rendition report. A request after a resync uses the plain
+playlist URI.
 
 | Condition | Directive |
 | --- | --- |
@@ -48,11 +49,12 @@ at once.
 ## Timeout
 
 A blocking request cannot rely on the transport's idle timer, because the
-server holds it on purpose. The refresher arms a timer of
-`hls.ll.blocking_reload_timeout_factor` target durations when it starts the
-request. Servers answer 503 after about three target durations, so the default
-of 4.0 lets the server answer first. When the timer fires, the refresher cancels the
-request and reloads in full, without directives.
+server holds it on purpose. For a playlist with a known target duration, the
+blocking reload timeout is `hls.ll.blocking_reload_timeout_factor` target
+durations. Servers answer 503 after about three target durations, so the
+default of 4.0 lets the server answer first. The refresher yields earlier if
+another playlist becomes due before the timeout. When the timeout fires, the
+refresher cancels the request and reloads in full, without directives.
 
 ## Delta merge
 
@@ -98,19 +100,23 @@ directive problem.
 
 A low-latency server lists its other renditions in `EXT-X-RENDITION-REPORT`
 tags, each with the playlist `URI` and the `LAST-MSN` and `LAST-PART` of that
-rendition. The refresher uses them when the player switches rendition, so the
-new playlist starts at the live edge without a tune-in request.
+rendition. The refresher can use them when the player switches rendition to
+start the new playlist at the live edge without a tune-in request.
 
-- After every reply the refresher remembers the reports of that playlist, but
-  only when the playlist advertised `CAN-BLOCK-RELOAD`. Video, alternate audio
-  and subtitle playlists all carry reports, and all of them are remembered. A
-  report that names a playlist already remembered replaces the older one.
-- When a selection change adds a playlist the refresher has not polled, and a
-  report for exactly that URI is no older than 10 seconds, the first request
-  of the new playlist carries `_HLS_msn=LAST-MSN` and, when the report has it,
-  `_HLS_part=LAST-PART`. The part is a part that already exists, so the server
-  answers at once. The request is a normal blocking reload, so the timeout and
-  failure rules in the previous sections apply, and a 400 reply falls back to a plain reload.
+- When rendition reports are enabled, the refresher remembers reports with a
+  `LAST-MSN` from video or alternate audio playlists that advertised
+  `CAN-BLOCK-RELOAD`. A new report for the same playlist replaces the older
+  one. The separate subtitle loader fetches each playlist once, so subtitle
+  selection does not use rendition reports.
+- When a selection change adds a playlist the refresher has not polled, it
+  looks for a report no older than 10 seconds with the same URI after
+  dot-segment normalisation. If blocking reloads are enabled and no other
+  playlist is due, the first request carries `_HLS_msn=LAST-MSN` and, when the
+  report has it, `_HLS_part=LAST-PART`. The part already exists, so the server
+  can answer at once. This request has no playlist-derived timeout because
+  the refresher has yet to receive the new playlist's target duration. The
+  refresher can yield when another playlist becomes due, and an HTTP 400 reply
+  falls back to a plain reload.
 - Every later request of that playlist follows the ordinary rules, driven by
   the playlist that came back.
 - A report is used once. Reports older than 10 seconds are discarded, and a
@@ -180,15 +186,18 @@ published parts, the preload hint for the next one and, once every part is publi
   400 when the request is beyond the advance limit, and answers 503 after a block timeout.
 - **Delta updates.** A request with `_HLS_skip=YES` receives an `EXT-X-SKIP` tag for every segment older than
   `CAN-SKIP-UNTIL`.
-- **Faults.** A `Fault` answers the nth blocking request with a chosen status, or inflates the skipped count of the
-  nth delta reply so that the merge needs history the player does not hold.
+- **Faults.** A `Fault` answers the nth blocking request with a chosen status. It can hold the response while
+  the origin publishes more parts. A delta fault inflates the skipped count of the nth delta reply so that
+  the merge needs history the player does not hold.
 - **Parts.** `part_hold_back_seconds` sets the advertised `PART-HOLD-BACK`. The default, three part durations, is
   closer to the edge than two target durations, which a player may only use against a server that meets the
   low-latency profile; the origin speaks HTTP/1.1 and does not. Four seconds or more lets a player fetch parts from
   it. A request for the hinted part is answered 404 until the part is published, or held until then when
   `hold_hinted_parts` is set.
-- **Request log.** Every request is recorded with its query, the status it received, its arrival time and whether it
-  asked for the part that was only hinted at that moment.
+- **Request log.** Every request is recorded with its query, response status, arrival and response times, and
+  whether it asked for the part that was only hinted at that moment. The response timestamp marks when the origin
+  starts replying. The timestamps use the same monotonic clock as the `lux-cli` evidence log. On macOS, the origin
+  uses `CLOCK_MONOTONIC_RAW` to match the C++ steady clock.
 
 `test/antumbra/apps/cli_ll_hls_test.py` plays the origin through `lux-cli --headless` and checks the log. The
 CTest names are `lux_cli_ll_hls_<scenario>`:
@@ -200,18 +209,24 @@ CTest names are `lux_cli_ll_hls_<scenario>`:
 | `delta-updates` | Requests carry `_HLS_skip=YES` and the merged playlists deliver every segment once. |
 | `no-delta-updates` | With `hls.ll.delta_updates` off, no request carries `_HLS_skip`. |
 | `missing-history` | A delta reply that skips unknown history causes exactly one request without directives, after which blocking requests resume. |
-| `bad-request` | A 400 reply causes exactly one request without directives. |
-| `unavailable` | A 503 reply is retried for the same part after at least the 500 ms back-off. |
+| `bad-request` | A 400 reply causes exactly one successful request without directives during low-latency playback. |
+| `unavailable` | The origin publishes two more parts before replying with 503. The player retries the same part after the back-off. |
 | `parts` | With a four-second part hold back and held hints, parts are fetched once each, at least one is requested while it is only hinted, none fails, and no segment is fetched whole after its parts. |
 | `failing-hints` | When the origin refuses hinted requests, playback goes on and every refused part is fetched once the playlist lists it. |
 | `no-preload-hints` | With `hls.ll.preload_hints` off, parts are still fetched but none is requested while it is only hinted. |
 
-Every scenario must end with exit status zero. The first seven play at regular latency and must fetch each live
-segment exactly once. The three part scenarios instead require that no segment is fetched whole after its parts,
-except the final one, which is fetched whole again when `EXT-X-ENDLIST` arrives
-([ADR-0062](../adr/0062-deliver-ll-hls-parts-as-chunks-of-their-parent-segment.md)). The recovery cases do not
-assert a stall length, because the stall threshold of D-13 is not defined yet. The origin itself is covered by
-`tools/conformance/test_ll_hls_origin.py`.
+Every scenario must end with exit status zero. The first five play at regular latency and must fetch each live
+segment exactly once. The `parts`, `failing-hints` and `no-preload-hints` scenarios require the player to fetch a
+segment whole only if it hasn't already fetched its parts. Once `EXT-X-ENDLIST` arrives, the player can fetch the
+final segment whole after fetching its parts
+([ADR-0062](../adr/0062-deliver-ll-hls-parts-as-chunks-of-their-parent-segment.md)). The recovery tests require the
+fault and successful reload to occur between `playing` and `ended`, with no `waiting` event in that interval.
+After the reload, the player must request another part that the origin answers with HTTP 200, and present another
+video frame. The recovery tests allow at most one whole request per live segment. These tests cover single
+scripted faults with a four-second part hold-back. A general stall-duration limit for
+[D-13](https://github.com/LuisAhumadaMartens/lux/issues/13) is still open under
+[#223](https://github.com/LuisAhumadaMartens/lux/issues/223). The tests in
+`tools/conformance/test_ll_hls_origin.py` cover the origin itself.
 
 ## Not yet covered
 

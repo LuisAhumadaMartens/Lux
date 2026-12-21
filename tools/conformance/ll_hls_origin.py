@@ -1,5 +1,6 @@
 import http.server
 import socketserver
+import sys
 import threading
 import time
 import urllib.parse
@@ -13,6 +14,12 @@ RENDITION_PLAYLIST = "index.m3u8"
 RENDITION_BANDWIDTHS = (800000, 1600000, 3200000, 6400000)
 
 
+def evidence_time_ns():
+    if sys.platform == "darwin":
+        return time.clock_gettime_ns(time.CLOCK_MONOTONIC_RAW)
+    return time.monotonic_ns()
+
+
 def split_rendition(path):
     pieces = path.lstrip("/").split("/", 1)
     if (len(pieces) == 2 and pieces[0].startswith("r")
@@ -22,11 +29,12 @@ def split_rendition(path):
 
 
 class Fault:
-    def __init__(self, when, nth, status=None, extra_skipped=0):
+    def __init__(self, when, nth, status=None, extra_skipped=0, hold_parts=0):
         self.when = when
         self.nth = nth
         self.status = status
         self.extra_skipped = extra_skipped
+        self.hold_parts = hold_parts
 
 
 class Request:
@@ -35,7 +43,9 @@ class Request:
         self.query = query
         self.status = None
         self.early = False
-        self.at = time.monotonic()
+        self.parts_published_during_fault = 0
+        self.received_at_ns = evidence_time_ns()
+        self.replied_at_ns = None
         self.rendition, self.local = split_rendition(path)
 
     def directives(self):
@@ -317,6 +327,10 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         delta = query.get("_HLS_skip") in ("YES", "v2") and server.can_skip
         with server.condition:
             fault = server.take_fault("blocking") if blocking else None
+            if fault is not None and fault.hold_parts:
+                published = server.published
+                self._wait_until(lambda: server.published >= published + fault.hold_parts)
+                request.parts_published_during_fault = server.published - published
         if fault is not None and fault.status is not None:
             self._status(fault.status)
             return
@@ -342,15 +356,18 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         with server.condition:
             if server.over_advanced(msn):
                 return True
-            server.waiting += 1
-            server.condition.notify_all()
-            try:
-                return server.condition.wait_for(
-                    lambda: (server.closing.is_set() or server.ended()
-                             or server.part_reached(msn, part)),
-                    server.block_timeout_seconds)
-            finally:
-                server.waiting -= 1
+            return self._wait_until(lambda: server.part_reached(msn, part))
+
+    def _wait_until(self, ready):
+        server = self.server
+        server.waiting += 1
+        server.condition.notify_all()
+        try:
+            return server.condition.wait_for(
+                lambda: server.closing.is_set() or server.ended() or ready(),
+                server.block_timeout_seconds)
+        finally:
+            server.waiting -= 1
 
     def _media(self, request):
         server = self.server
@@ -395,6 +412,7 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         self._reply(code, b"scripted", "text/plain")
 
     def _reply(self, code, body, content_type, content_range=None):
+        self.record.replied_at_ns = evidence_time_ns()
         self.record.status = code
         self.send_response(code)
         if content_range is not None:

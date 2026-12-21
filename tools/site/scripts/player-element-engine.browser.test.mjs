@@ -1719,11 +1719,16 @@ test("a stall shorter than the spinner delay shows no spinner", { skip: skipChro
   }
 });
 
-async function chooseSetting(page, group, label) {
+async function settingChoice(page, group, label) {
   await openSettings(page);
   await page.getByRole("menuitem", { name: group }).click();
-  await page.getByRole("menuitemradio").first().waitFor();
-  await page.getByRole("menuitemradio", { name: label, exact: true }).click();
+  const choice = page.getByRole("menuitemradio", { name: label, exact: true });
+  await choice.waitFor();
+  return choice;
+}
+
+async function chooseSetting(page, group, label) {
+  await (await settingChoice(page, group, label)).click();
   await page.getByRole("menu").waitFor({ state: "detached" });
 }
 
@@ -1747,11 +1752,14 @@ function observeTimeline() {
     timeline.last = time;
     requestAnimationFrame(sample);
   };
-  const sampleFrame = (_now, { mediaTime, width }) => {
-    if (timeline.widths.at(-1)?.width !== width) {
-      timeline.widths.push({ at: mediaTime, width });
-    }
+  let previousFrame;
+  const sampleFrame = (_now, { mediaTime, width, presentedFrames }) => {
     video.requestVideoFrameCallback(sampleFrame);
+    const frame = { at: mediaTime, presentedFrames, droppedFrames: video.getVideoPlaybackQuality().droppedVideoFrames };
+    if (timeline.widths.at(-1)?.width !== width) {
+      timeline.widths.push({ ...frame, width, previousFrame });
+    }
+    previousFrame = frame;
   };
   sample();
   video.requestVideoFrameCallback(sampleFrame);
@@ -1808,23 +1816,32 @@ function assertUninterrupted(result) {
     { waiting: 0, regressions: [], paused: false, ended: false, error: null, errors: [] }, JSON.stringify(result));
 }
 
-test("a quality choice while playing reaches the picture within three seconds of media time", { skip: skipChromium }, async () => {
+test("a quality choice while playing reaches the picture within three seconds of media time", { skip: skipChromium }, async (t) => {
   const { context, page, failures } = await openEngine({ "abr.enabled": false }, "/switch/master.m3u8");
   try {
     await ready(page);
-    await startPlayback(page, 2.5);
+    await startPlayback(page, 0.25);
     await page.evaluate(observeTimeline);
     assert.equal(await fixture(page, "element.videoElement.videoWidth"), 160);
-    await chooseSetting(page, "Quality", "180p");
+    const choice = await settingChoice(page, "Quality", "180p");
+    const choiceAt = 3.25;
+    await page.waitForFunction((time) => globalThis.fixture.element.videoElement.currentTime >= time,
+      choiceAt, { timeout: 30000 });
+    await choice.click();
+    await page.getByRole("menu").waitFor({ state: "detached" });
+    const choices = await page.evaluate(() => globalThis.timeline.choices);
+    assert.equal(choices.length, 1, JSON.stringify(choices));
+    const [choiceTime] = choices;
+    assert.ok(choiceTime >= choiceAt && choiceTime < 3.75, `quality click missed its fixture window at ${choiceTime} s`);
     await page.waitForFunction(() => globalThis.timeline.widths.at(-1)?.width === 320, undefined, { timeout: 30000 });
     const result = await settled(page, 1);
-    assert.equal(result.choices.length, 1, JSON.stringify(result));
     assert.deepEqual(result.widths.map(({ width }) => width), [160, 320], JSON.stringify(result.widths));
     const statistics = await fixture(page, "({ switches: Number(player.getStatistics().renditionSwitchCount), bitrate: Number(player.getStatistics().averagePlaybackBitrateKbps) })");
     assert.ok(statistics.switches >= 1, JSON.stringify(statistics));
     assert.ok(statistics.bitrate > 0, JSON.stringify(statistics));
-    const [choiceTime] = result.choices;
-    const switchTime = result.widths[1].at;
+    const transition = result.widths[1];
+    t.diagnostic(`quality switch at ${choiceTime} s: ${JSON.stringify(transition)}`);
+    const switchTime = transition.at;
     const elapsed = switchTime - choiceTime;
     assert.ok(elapsed > 0 && elapsed <= 3, `the picture changed ${elapsed} s after the choice (${choiceTime} s to frame at ${switchTime} s)`);
     assertUninterrupted(result);
