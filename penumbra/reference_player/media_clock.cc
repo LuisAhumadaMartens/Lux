@@ -197,6 +197,10 @@ std::optional<absl::int128> MediaClock::State::CompensationPredicting(
   const int64_t updated = next.AudiblePosition(heard_at);
   const int64_t earlier = AudiblePosition(absl::int128{reference_us} -
                                           WallCompensationAt(monotonic_us));
+  if (updated == kMin || updated == kMax || earlier == kMin ||
+      earlier == kMax) {
+    return std::nullopt;
+  }
   const long double moved =
       static_cast<long double>(absl::int128{updated} - earlier) / rate;
   if (moved <= -0x1p63L || moved >= 0x1p63L) {

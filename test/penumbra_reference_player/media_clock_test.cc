@@ -946,6 +946,25 @@ TEST(MediaClockTest, AReadSlewWithNothingToCompareStartsAtTheCompensation) {
   EXPECT_EQ(unusable.Now(100'000).InMicroseconds(), 1'100'000);
 }
 
+TEST(MediaClockTest, AClippedReadSlewStartsAtTheCompensationInForce) {
+  MediaClock clock;
+  clock.Reset(MediaTime::FromSeconds(1), 0);
+  clock.SetRate(1.0, 0);
+  clock.SetPaused(false, 0);
+  clock.UpdateAudio({.media_time = MediaTime::FromSeconds(1),
+                     .output_latency = TimeDelta::Zero(),
+                     .audio_offset = TimeDelta::Zero(),
+                     .observed_at_us = 0},
+                    0, 1.0);
+  clock.SlewAudioLatency({.media_time = MediaTime::FromMicroseconds(
+                              std::numeric_limits<int64_t>::max() - 1'000'000),
+                          .output_latency = TimeDelta::Zero(),
+                          .audio_offset = TimeDelta::FromSeconds(-2),
+                          .observed_at_us = 100'000},
+                         100'000, 1.0, TimeDelta::FromMilliseconds(200));
+  EXPECT_NEAR(clock.Now(200'000).InMicroseconds(), 2'200'000, 250);
+}
+
 TEST(MediaClockTest, RouteLatencyChangeSlewsWithoutRewinding) {
   MediaClock clock;
   clock.Reset(MediaTime::Zero(), 20'000);
