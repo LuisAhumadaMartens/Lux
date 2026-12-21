@@ -175,6 +175,17 @@ export interface LuxTimeRange {
   readonly end: number;
 }
 
+export interface LuxOutputPathSelection {
+  readonly path: "mse" | "webcodecs";
+  readonly reason:
+    | "encrypted"
+    | "high_dynamic_range"
+    | "device_requires_mse"
+    | "preferred"
+    | "only_path_that_plays";
+  readonly preferenceUnavailable: boolean;
+}
+
 export interface LuxStatistics {
   readonly averageInitialStartupTimeSeconds: number | null;
   readonly startupFailures: bigint | null;
@@ -496,6 +507,7 @@ export class LuxPlayer extends EventTarget {
   get readyState(): number;
   get networkState(): number;
   get error(): LuxMediaError | null;
+  get outputPath(): LuxOutputPathSelection | null;
   get faulted(): boolean;
   dispose(): void;
   load(): void;

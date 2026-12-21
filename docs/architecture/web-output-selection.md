@@ -53,5 +53,6 @@ mixed-codec rendition filtering and the add-on height limit.
 The [Web MSE conformance suite](web-port.md#tests) runs the JavaScript policy with real browser probes for the six
 H.264/AAC and AAC playback fixtures in Chromium, Firefox, and WebKit. It uses the MIME types observed on the player's
 source buffers, including the fMP4 output of the TS remuxer. Each case checks the policy log for `mse` and
-`mse_supports_rendition` and verifies that the player presents the stream through MSE. Reporting the playback
-engine's own selection and reason remains part of [#151](https://github.com/LuisAhumadaMartens/lux/issues/151).
+`mse_supports_rendition`, verifies that the player presents the stream through MSE, and asserts the playback engine's
+own reported selection (`player.outputPath`). `WebPort::CreatePlayer` logs `web_output_selected` with the selected
+path and reason and reports the choice through `MediaOutput::ReportOutputPath` to `LuxPlayer.outputPath`.

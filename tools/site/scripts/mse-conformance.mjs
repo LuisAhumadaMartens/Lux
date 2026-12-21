@@ -200,6 +200,8 @@ export async function assertMsePlayback(page, { source, height, audio, video = t
     const { element, player, playbackEvents } = globalThis.fixture;
     return (element.videoElement.ended && player.ended && playbackEvents.includes("ended")) || element.videoElement.error || player.error;
   }, undefined, { timeout: 15000 });
+  const deviceRequiresMse = await page.evaluate(
+    () => typeof MediaSource !== "function" && typeof ManagedMediaSource === "function");
   const result = await page.evaluate(() => {
     const { element, player, errors, playbackEvents } = globalThis.fixture;
     const video = element.videoElement;
@@ -207,6 +209,7 @@ export async function assertMsePlayback(page, { source, height, audio, video = t
     const quality = video.getVideoPlaybackQuality();
     return {
       onMediaSource: video.currentSrc.startsWith("blob:"),
+      outputPath: player.outputPath,
       width: video.videoWidth,
       height: video.videoHeight,
       error,
@@ -223,6 +226,11 @@ export async function assertMsePlayback(page, { source, height, audio, video = t
   const tracks = [...(audio ? ["audio"] : []), ...(video ? ["video"] : [])];
   assert.deepEqual(result, {
     onMediaSource: true,
+    outputPath: {
+      path: "mse",
+      reason: deviceRequiresMse ? "device_requires_mse" : "preferred",
+      preferenceUnavailable: false,
+    },
     width: video ? 160 : 0,
     height: video ? height : 0,
     error: null,

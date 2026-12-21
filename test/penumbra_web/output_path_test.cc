@@ -260,5 +260,18 @@ TEST(OutputPathTest, DescribesAStreamConfiguration) {
   EXPECT_FALSE(described.webcodecs);
 }
 
+TEST(OutputPathTest, FormatsPathAndReasonNames) {
+  EXPECT_EQ(OutputPathName(OutputPath::kMse), "mse");
+  EXPECT_EQ(OutputPathName(OutputPath::kWebCodecs), "webcodecs");
+  EXPECT_EQ(OutputPathReasonName(OutputPathReason::kEncrypted), "encrypted");
+  EXPECT_EQ(OutputPathReasonName(OutputPathReason::kHighDynamicRange),
+            "high_dynamic_range");
+  EXPECT_EQ(OutputPathReasonName(OutputPathReason::kDeviceRequiresMse),
+            "device_requires_mse");
+  EXPECT_EQ(OutputPathReasonName(OutputPathReason::kPreferred), "preferred");
+  EXPECT_EQ(OutputPathReasonName(OutputPathReason::kOnlyPathThatPlays),
+            "only_path_that_plays");
+}
+
 }
 }

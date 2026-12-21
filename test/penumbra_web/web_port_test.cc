@@ -62,8 +62,12 @@ class FakeOutput final : public MediaOutput {
     ++drivers;
     return source_->CreateDriver();
   }
+  void ReportOutputPath(OutputPathChoice choice) override {
+    reported_paths.push_back(choice);
+  }
 
   int drivers = 0;
+  std::vector<OutputPathChoice> reported_paths;
 
  private:
   test::FakeMediaSource* source_;
@@ -463,6 +467,19 @@ TEST_F(WebPortTest, AcceptsObservers) {
   EXPECT_TRUE(
       port_->SetMemoryPressureObserver(std::make_shared<PressureObserver>())
           .ok());
+}
+
+TEST_F(WebPortTest, ReportsAndLogsSelectedOutputPath) {
+  ASSERT_TRUE(port_->SetControlTaskRunner(runner_).ok());
+  auto created = CreatePlayer({VideoConfig(), AudioConfig()});
+  ASSERT_TRUE(created.ok()) << created.status();
+  EXPECT_THAT(
+      output_->reported_paths,
+      ElementsAre(OutputPathChoice{.path = OutputPath::kMse,
+                                   .reason = OutputPathReason::kPreferred,
+                                   .preference_unavailable = false}));
+  EXPECT_THAT(logs_,
+              ElementsAre("web_output_selected path=mse reason=preferred:2"));
 }
 
 }

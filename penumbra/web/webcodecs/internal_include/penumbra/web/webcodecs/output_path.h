@@ -47,6 +47,11 @@ struct OutputPathChoice {
                                    const OutputPathChoice&) = default;
 };
 
+[[nodiscard]] std::string_view OutputPathName(OutputPath path) noexcept;
+
+[[nodiscard]] std::string_view OutputPathReasonName(
+    OutputPathReason reason) noexcept;
+
 [[nodiscard]] bool IsHighDynamicRange(const StreamInfo& info);
 
 [[nodiscard]] StreamPathSupport DescribeStream(const StreamConfig& stream,

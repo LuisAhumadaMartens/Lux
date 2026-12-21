@@ -2092,6 +2092,7 @@ const webCodecsState = (page) => page.evaluate(() => {
     duration: player.duration,
     ended: player.ended,
     paused: player.paused,
+    outputPath: player.outputPath,
     error: player.error?.message ?? null,
     errors,
   };
@@ -2129,6 +2130,7 @@ test("a VP8 and Vorbis WebM file plays to the end on the WebCodecs path and hold
     assert.ok(state.drawn >= 10, JSON.stringify(state));
     assert.ok(state.openMaximum <= openFrameBound, JSON.stringify(state));
     assert.ok(Math.abs(state.time - state.duration) < 0.1, JSON.stringify(state));
+    assert.deepEqual(state.outputPath, { path: "webcodecs", reason: "preferred", preferenceUnavailable: false });
     assert.deepEqual([state.error, state.errors], [null, []]);
     assert.deepEqual(failures, []);
   } finally {
@@ -2145,6 +2147,7 @@ test("an MP3 file plays to the end on the WebCodecs path", { skip: skipChromium 
     assert.equal(state.drawn, 0);
     assert.ok(state.worklets >= 1, JSON.stringify(state));
     assert.ok(Math.abs(state.time - state.duration) < 0.1, JSON.stringify(state));
+    assert.deepEqual(state.outputPath, { path: "webcodecs", reason: "preferred", preferenceUnavailable: false });
     assert.deepEqual([state.error, state.errors], [null, []]);
     assert.deepEqual(failures, []);
   } finally {
@@ -2345,6 +2348,7 @@ test("an audible play() without a user gesture rejects with NotAllowedError on t
     assert.ok(state.worklets >= 1, JSON.stringify(state));
     assert.ok(state.drawn >= 10, JSON.stringify(state));
     assert.ok(Math.abs(state.time - state.duration) < 0.1, JSON.stringify(state));
+    assert.deepEqual(state.outputPath, { path: "webcodecs", reason: "preferred", preferenceUnavailable: false });
     assert.deepEqual([state.error, state.errors], [null, []]);
     assert.deepEqual(failures, []);
   } finally {

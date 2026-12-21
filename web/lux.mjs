@@ -895,6 +895,7 @@ export class LuxPlayer extends EventTarget {
   get readyState() { return this.getReadyState(); }
   get networkState() { return this.getNetworkState(); }
   get error() { return this.getError(); }
+  get outputPath() { return this.mediaOutput?.selectedOutputPath ?? null; }
   fastSeek(seconds) { this.call("_lux_player_fast_seek", "fast seek", seconds); }
   canPlayType(type) {
     this.ensureLive();
