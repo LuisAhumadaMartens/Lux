@@ -176,7 +176,7 @@ class WebAudioClockTest : public testing::TestWithParam<Timing> {
              .frames_queued = queued_frames_,
              .context_time_s = audio_->context_time_s,
              .base_latency_s =
-                 static_cast<double>(BufferMicros()) / 1'000'000.0,
+                 static_cast<double>(GetParam().device_buffer_frames) / kRate,
              .output_latency_s =
                  static_cast<double>(kDeviceDelayMicros) / 1'000'000.0}});
   }
@@ -263,8 +263,9 @@ class WebAudioClockTest : public testing::TestWithParam<Timing> {
     int64_t next_sample_us = audio_start_us;
     for (now_us_ = kStartMicros; now_us_ < end_us; now_us_ += kStepMicros) {
       if (now_us_ >= next_callback_us) {
-        next_callback_us += BufferMicros();
         RunDeviceCallback();
+        const int64_t delivered_us = delivered_frames_ * 1'000'000 / kRate;
+        next_callback_us = audio_start_us + delivered_us;
       }
       while (!demands_.empty() && demands_.front().due_us <= now_us_) {
         const AudioDemand demand = demands_.front().demand;
