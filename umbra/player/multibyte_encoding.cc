@@ -15,6 +15,7 @@ namespace umbra::player::internal {
 namespace {
 
 using penumbra::SubtitleCharset;
+using penumbra::SubtitleCharsetConverter;
 
 constexpr size_t kProbeBytes = 4096;
 constexpr std::u32string_view kCommonHan =
@@ -72,10 +73,11 @@ bool IsKana(char32_t scalar) {
          (scalar >= 0x30a1U && scalar <= 0x30faU);
 }
 
-double Score(std::string_view bytes, SubtitleCharset encoding) {
+double Score(const SubtitleCharsetConverter& converter, std::string_view bytes,
+             SubtitleCharset encoding) {
   bool four_byte = false;
   const auto decoded =
-      DecodeSubtitleCharset(encoding, Sample(bytes, encoding, &four_byte));
+      converter.Decode(encoding, Sample(bytes, encoding, &four_byte));
   if (!decoded.has_value()) {
     return 0.0;
   }
@@ -129,7 +131,8 @@ std::string_view MultibyteEncodingName(SubtitleCharset encoding) {
 }
 
 std::optional<MultibyteDetection> DetectMultibyteEncoding(
-    std::string_view bytes, std::optional<SubtitleCharset> preferred) {
+    const SubtitleCharsetConverter& converter, std::string_view bytes,
+    std::optional<SubtitleCharset> preferred) {
   const std::string_view::const_iterator first = std::ranges::find_if(
       bytes, [](char byte) { return static_cast<uint8_t>(byte) >= 0x80U; });
   const std::string_view probe(first, bytes.end());
@@ -139,9 +142,9 @@ std::optional<MultibyteDetection> DetectMultibyteEncoding(
   };
   std::array candidates = {
       Candidate{.encoding = SubtitleCharset::kShiftJis,
-                .score = Score(probe, SubtitleCharset::kShiftJis)},
+                .score = Score(converter, probe, SubtitleCharset::kShiftJis)},
       Candidate{.encoding = SubtitleCharset::kGb18030,
-                .score = Score(probe, SubtitleCharset::kGb18030)},
+                .score = Score(converter, probe, SubtitleCharset::kGb18030)},
   };
   if (candidates[1].score > candidates[0].score) {
     std::swap(candidates[0], candidates[1]);
@@ -163,7 +166,7 @@ std::optional<MultibyteDetection> DetectMultibyteEncoding(
     if (candidate.score == 0.0) {
       break;
     }
-    auto decoded = DecodeSubtitleCharset(candidate.encoding, bytes);
+    auto decoded = converter.Decode(candidate.encoding, bytes);
     if (decoded.has_value()) {
       return MultibyteDetection{
           .utf8 = std::move(*decoded),

@@ -2,14 +2,23 @@
 
 #include <algorithm>
 #include <array>
+#include <cstddef>
+#include <memory>
 #include <string>
 #include <string_view>
 
+#include "fake_subtitle_charset_converter.h"
 #include "gtest/gtest.h"
+#include "penumbra/interface/subtitle_charset.h"
+#include "penumbra/subtitle_charset/platform_converter.h"
 #include "umbra/player/text_track.h"
 
 namespace umbra::player::internal {
 namespace {
+
+std::shared_ptr<const penumbra::SubtitleCharsetConverter> PlatformConverter() {
+  return penumbra::CreatePlatformSubtitleCharsetConverter();
+}
 
 std::string EncodeUtf16(std::string_view input, bool little_endian) {
   std::string output;
@@ -282,7 +291,8 @@ TEST(SrtParserTest, DetectsMultibyteSubRipTracksAndDecodesTheirStyledCues) {
     std::string input = "00:00:01.500 --> 00:00:03,000\r\n<i>";
     input.append(sample.bytes).append("</i>\r\n");
     TextTrack track(TextTrackKind::kSubtitles, "", "", 4096);
-    ASSERT_TRUE(track.LoadSubRip(input, "windows-1252", true));
+    ASSERT_TRUE(
+        track.LoadSubRip(input, "windows-1252", true, PlatformConverter()));
     EXPECT_EQ(track.TextEncoding(), sample.encoding);
     EXPECT_GT(track.TextEncodingConfidence(), 0.0);
     EXPECT_LT(track.TextEncodingConfidence(), 1.0);
@@ -300,7 +310,7 @@ TEST(SrtParserTest,
      RedecodesAmbiguousBytesUsingTheConfiguredMultibyteEncoding) {
   const std::string input = "00:00:00,000 --> 00:00:01,000\n\x82\xa0";
   TextTrack track(TextTrackKind::kSubtitles, "", "", 4096);
-  ASSERT_TRUE(track.LoadSubRip(input, "GB18030", false));
+  ASSERT_TRUE(track.LoadSubRip(input, "GB18030", false, PlatformConverter()));
   EXPECT_EQ(track.TextEncoding(), "gb18030");
   EXPECT_DOUBLE_EQ(track.TextEncodingConfidence(), 1.0);
   ASSERT_EQ(track.CueCount(), 1U);
@@ -322,15 +332,16 @@ TEST(SrtParserTest,
 TEST(SrtParserTest, KeepsTheConfiguredFallbackForUncertainMultibyteSequences) {
   const std::string header = "00:00:00,000 --> 00:00:01,000\n";
   TextTrack track(TextTrackKind::kSubtitles, "", "", 4096);
-  ASSERT_TRUE(track.LoadSubRip(header + "\x82\xa0", "shift_jis", true));
+  ASSERT_TRUE(track.LoadSubRip(header + "\x82\xa0", "shift_jis", true,
+                               PlatformConverter()));
   EXPECT_EQ(track.TextEncoding(), "shift_jis");
   EXPECT_DOUBLE_EQ(track.TextEncodingConfidence(), 0.0);
   ASSERT_EQ(track.CueCount(), 1U);
   ASSERT_EQ(track.CueAt(0)->runs.size(), 1U);
   EXPECT_EQ(track.CueAt(0)->runs.front().text, "あ");
 
-  ASSERT_TRUE(
-      track.LoadSubRip(header + "\xba\x31\xba\x32", "windows-1252", true));
+  ASSERT_TRUE(track.LoadSubRip(header + "\xba\x31\xba\x32", "windows-1252",
+                               true, PlatformConverter()));
   EXPECT_EQ(track.TextEncoding(), "windows-1252");
   EXPECT_DOUBLE_EQ(track.TextEncodingConfidence(), 0.0);
   ASSERT_EQ(track.CueCount(), 1U);
@@ -346,6 +357,7 @@ TEST(SrtParserTest, ValidatesBytesBeyondTheDetectionSample) {
   SrtParseOptions options;
   options.fallback_encoding = "windows-1252";
   options.auto_detect = true;
+  options.charset_converter = PlatformConverter();
   const auto complete = ParseSubRip(input, options);
   ASSERT_TRUE(complete.decoded);
   EXPECT_EQ(complete.detected_encoding, "shift_jis");
@@ -358,13 +370,59 @@ TEST(SrtParserTest, ValidatesBytesBeyondTheDetectionSample) {
 TEST(SrtParserTest, RejectsIncompleteMultibyteInputWithoutReplacingLoadedCues) {
   const std::string header = "00:00:00,000 --> 00:00:01,000\n";
   TextTrack track(TextTrackKind::kSubtitles, "", "", 4096);
-  ASSERT_TRUE(track.LoadSubRip(header + "\x82", "windows-1252", false));
+  ASSERT_TRUE(track.LoadSubRip(header + "\x82", "windows-1252", false,
+                               PlatformConverter()));
   EXPECT_FALSE(track.SetEncodingOverride("shift_jis"));
-  EXPECT_FALSE(track.LoadSubRip(header + "\x94\x39\xfc", "gb18030", false));
+  EXPECT_FALSE(track.LoadSubRip(header + "\x94\x39\xfc", "gb18030", false,
+                                PlatformConverter()));
   EXPECT_EQ(track.TextEncoding(), "windows-1252");
   ASSERT_EQ(track.CueCount(), 1U);
   ASSERT_EQ(track.CueAt(0)->runs.size(), 1U);
   EXPECT_EQ(track.CueAt(0)->runs.front().text, "‚");
+}
+
+TEST(SrtParserTest, MultibyteEncodingsNeedASuppliedConverter) {
+  const std::string input = "00:00:00,000 --> 00:00:01,000\n\x82\xa0\x82\xa2";
+  TextTrack track(TextTrackKind::kSubtitles, "", "", 4096);
+  ASSERT_TRUE(track.LoadSubRip(input, "windows-1252", true));
+  EXPECT_EQ(track.TextEncoding(), "windows-1252");
+  EXPECT_DOUBLE_EQ(track.TextEncodingConfidence(), 0.0);
+  ASSERT_EQ(track.CueCount(), 1U);
+  EXPECT_FALSE(track.SetEncodingOverride("shift_jis"));
+  EXPECT_FALSE(track.SetEncodingOverride("gb18030"));
+  EXPECT_EQ(track.TextEncoding(), "windows-1252");
+  ASSERT_EQ(track.CueCount(), 1U);
+  EXPECT_FALSE(track.LoadSubRip(input, "shift_jis", false));
+  EXPECT_FALSE(track.LoadSubRip(input, "gb18030", true));
+  EXPECT_EQ(track.TextEncoding(), "windows-1252");
+  ASSERT_EQ(track.CueCount(), 1U);
+}
+
+TEST(SrtParserTest, UsesTheSuppliedConverterAndRetainsItForOverrides) {
+  const std::string input = "00:00:00,000 --> 00:00:01,000\n\x82\xa0\x82\xa2";
+  const auto converter =
+      std::make_shared<const test::HiraganaSubtitleCharsetConverter>();
+  TextTrack track(TextTrackKind::kSubtitles, "", "", 4096);
+  ASSERT_TRUE(track.LoadSubRip(input, "windows-1252", true, converter));
+  EXPECT_EQ(track.TextEncoding(), "shift_jis");
+  EXPECT_GT(track.TextEncodingConfidence(), 0.0);
+  ASSERT_EQ(track.CueCount(), 1U);
+  EXPECT_EQ(track.CueAt(0)->runs.front().text, "あい");
+  ASSERT_TRUE(track.SetEncodingOverride("windows-1252"));
+  EXPECT_EQ(track.TextEncoding(), "windows-1252");
+  const size_t calls = converter->CallCount();
+  EXPECT_GT(calls, 0U);
+  ASSERT_TRUE(track.SetEncodingOverride("shift_jis"));
+  EXPECT_EQ(converter->CallCount(), calls + 1U);
+  EXPECT_EQ(track.TextEncoding(), "shift_jis");
+  EXPECT_DOUBLE_EQ(track.TextEncodingConfidence(), 1.0);
+  EXPECT_EQ(track.CueAt(0)->runs.front().text, "あい");
+  EXPECT_FALSE(track.SetEncodingOverride("gb18030"));
+  EXPECT_EQ(track.TextEncoding(), "shift_jis");
+
+  ASSERT_TRUE(track.LoadSubRip(input, "windows-1252", true));
+  EXPECT_EQ(track.TextEncoding(), "windows-1252");
+  EXPECT_FALSE(track.SetEncodingOverride("shift_jis"));
 }
 
 TEST(SrtParserTest, FeedsIncrementallyAndRejectsUnsupportedEncoding) {

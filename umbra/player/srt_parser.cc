@@ -10,7 +10,6 @@
 #include <utility>
 #include <vector>
 
-#include "penumbra/interface/subtitle_charset.h"
 #include "umbra/player/multibyte_encoding.h"
 #include "umbra/player/single_byte_encoding.h"
 
@@ -148,7 +147,10 @@ bool DecodeConfigured(std::string_view input, std::string_view requested,
   }
   if (const auto multibyte = FindMultibyteEncoding(requested)) {
     *encoding = MultibyteEncodingName(*multibyte);
-    auto converted = penumbra::DecodeSubtitleCharset(*multibyte, input);
+    if (options.charset_converter == nullptr) {
+      return false;
+    }
+    auto converted = options.charset_converter->Decode(*multibyte, input);
     if (!converted.has_value()) {
       return false;
     }
@@ -200,11 +202,14 @@ bool Decode(std::string_view input, const SrtParseOptions& options,
       requested == "utf-16le" || requested == "utf-16be";
   if (!overridden && options.auto_detect && !utf16_fallback) {
     const auto preferred = FindMultibyteEncoding(requested);
-    if (auto multibyte = DetectMultibyteEncoding(input, preferred)) {
-      *encoding = multibyte->name;
-      *confidence = multibyte->confidence;
-      *output = std::move(multibyte->utf8);
-      return true;
+    if (options.charset_converter != nullptr) {
+      if (auto multibyte = DetectMultibyteEncoding(*options.charset_converter,
+                                                   input, preferred)) {
+        *encoding = multibyte->name;
+        *confidence = multibyte->confidence;
+        *output = std::move(multibyte->utf8);
+        return true;
+      }
     }
     const SingleByteDetection detection =
         DetectSingleByteEncoding(input, FindSingleByteEncoding(requested));

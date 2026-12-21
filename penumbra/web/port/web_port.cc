@@ -31,10 +31,12 @@
 #include "penumbra/interface/port_types.h"
 #include "penumbra/interface/stream_info.h"
 #include "penumbra/interface/stream_provider.h"
+#include "penumbra/interface/subtitle_charset.h"
 #include "penumbra/interface/task_runner.h"
 #include "penumbra/reference_player/player.h"
 #include "penumbra/reference_player/portable_audio_converter.h"
 #include "penumbra/reference_player/presentation_controller.h"
+#include "penumbra/subtitle_charset/platform_converter.h"
 #include "penumbra/web/mse/fragment_muxer.h"
 #include "penumbra/web/mse/mp4_fragment_muxer.h"
 #include "penumbra/web/mse/mse_player.h"
@@ -499,6 +501,11 @@ class WebPort final : public Port, public PortableAudioConverterProvider {
     return options_.device_memory;
   }
 
+  [[nodiscard]] std::shared_ptr<const SubtitleCharsetConverter>
+  GetSubtitleCharsetConverter() const override {
+    return subtitle_charset_converter_;
+  }
+
   absl::Status SetControlTaskRunner(
       const std::shared_ptr<ControlTaskRunner>& runner) override {
     if (runner == nullptr) {
@@ -688,6 +695,8 @@ class WebPort final : public Port, public PortableAudioConverterProvider {
   std::shared_ptr<ControlTaskRunner> control_runner_;
   std::shared_ptr<CaptionPreferencesObserver> caption_observer_;
   std::shared_ptr<MemoryPressureObserver> pressure_observer_;
+  std::shared_ptr<const SubtitleCharsetConverter> subtitle_charset_converter_ =
+      CreatePlatformSubtitleCharsetConverter();
 };
 
 }

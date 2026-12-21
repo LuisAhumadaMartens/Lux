@@ -21,7 +21,8 @@ std::optional<penumbra::SubtitleCharset> FindMultibyteEncoding(
 std::string_view MultibyteEncodingName(penumbra::SubtitleCharset encoding);
 
 std::optional<MultibyteDetection> DetectMultibyteEncoding(
-    std::string_view bytes, std::optional<penumbra::SubtitleCharset> preferred);
+    const penumbra::SubtitleCharsetConverter& converter, std::string_view bytes,
+    std::optional<penumbra::SubtitleCharset> preferred);
 
 }
 

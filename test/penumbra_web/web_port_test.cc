@@ -25,6 +25,7 @@
 #include "penumbra/interface/rational.h"
 #include "penumbra/interface/shared_bytes.h"
 #include "penumbra/interface/stream_info.h"
+#include "penumbra/interface/subtitle_charset.h"
 #include "penumbra/interface/task_runner.h"
 #include "penumbra/web/mse/media_source_driver.h"
 
@@ -220,6 +221,15 @@ TEST_F(WebPortTest, ReportsTheBrowserMemoryEstimate) {
   auto created = CreateWebPort(std::move(options));
   ASSERT_TRUE(created.ok());
   EXPECT_EQ((*created)->GetDeviceMemorySignals().device_memory_gib, 0.5);
+}
+
+TEST_F(WebPortTest, ProvidesTheSubtitleCharsetConverter) {
+  const auto converter = port_->GetSubtitleCharsetConverter();
+  ASSERT_NE(converter, nullptr);
+  EXPECT_EQ(converter->Decode(SubtitleCharset::kShiftJis, "\x82\xa0"), "あ");
+  EXPECT_EQ(converter->Decode(SubtitleCharset::kGb18030, "\xc4\xe3"), "你");
+  EXPECT_FALSE(
+      converter->Decode(SubtitleCharset::kShiftJis, "\x82").has_value());
 }
 
 TEST_F(WebPortTest, NeedsAClockToBeCreated) {

@@ -1,11 +1,13 @@
-#include "penumbra/interface/subtitle_charset.h"
+#include "penumbra/subtitle_charset/platform_converter.h"
 
 #include <cstddef>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
 
 #include "native_converter.h"
+#include "penumbra/interface/subtitle_charset.h"
 
 namespace penumbra {
 namespace {
@@ -45,37 +47,45 @@ std::size_t SequenceLength(SubtitleCharset encoding, std::string_view bytes) {
              : 0;
 }
 
-}
-
-std::optional<std::string> DecodeSubtitleCharset(SubtitleCharset encoding,
-                                                 std::string_view bytes) {
-  if (bytes.empty()) {
-    return std::string{};
-  }
-  std::string output;
-  if (bytes.size() > output.max_size() / 3) {
-    return std::nullopt;
-  }
-  std::size_t capacity = 0;
-  for (std::string_view rest = bytes; !rest.empty();) {
-    const std::size_t length = SequenceLength(encoding, rest);
-    if (length == 0) {
+class PlatformSubtitleCharsetConverter final : public SubtitleCharsetConverter {
+ public:
+  [[nodiscard]] std::optional<std::string> Decode(
+      SubtitleCharset charset, std::string_view bytes) const override {
+    if (bytes.empty()) {
+      return std::string{};
+    }
+    std::string output;
+    if (bytes.size() > output.max_size() / 3) {
       return std::nullopt;
     }
-    if (length == 1) {
-      capacity += static_cast<unsigned char>(rest.front()) <= 0x7f ? 1 : 3;
-    } else {
-      capacity += 4;
+    std::size_t capacity = 0;
+    for (std::string_view rest = bytes; !rest.empty();) {
+      const std::size_t length = SequenceLength(charset, rest);
+      if (length == 0) {
+        return std::nullopt;
+      }
+      if (length == 1) {
+        capacity += static_cast<unsigned char>(rest.front()) <= 0x7f ? 1 : 3;
+      } else {
+        capacity += 4;
+      }
+      rest.remove_prefix(length);
     }
-    rest.remove_prefix(length);
+    output.resize(capacity);
+    const auto used = internal::ConvertSubtitleBytes(charset, bytes, output);
+    if (!used || *used > capacity) {
+      return std::nullopt;
+    }
+    output.resize(*used);
+    return output;
   }
-  output.resize(capacity);
-  const auto used = internal::ConvertSubtitleBytes(encoding, bytes, output);
-  if (!used || *used > capacity) {
-    return std::nullopt;
-  }
-  output.resize(*used);
-  return output;
+};
+
+}
+
+std::shared_ptr<const SubtitleCharsetConverter>
+CreatePlatformSubtitleCharsetConverter() {
+  return std::make_shared<const PlatformSubtitleCharsetConverter>();
 }
 
 }

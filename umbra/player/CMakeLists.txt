@@ -56,7 +56,6 @@ target_link_libraries(umbra_player
     umbra::base
     penumbra::interface
   PRIVATE
-    penumbra::subtitle_charset
     umbra::abr
     umbra::ad_timeline
     umbra::observability

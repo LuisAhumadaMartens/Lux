@@ -9,8 +9,12 @@ namespace penumbra {
 
 enum class SubtitleCharset { kShiftJis, kGb18030 };
 
-[[nodiscard]] std::optional<std::string> DecodeSubtitleCharset(
-    SubtitleCharset encoding, std::string_view bytes);
+class SubtitleCharsetConverter {
+ public:
+  virtual ~SubtitleCharsetConverter() = default;
+  [[nodiscard]] virtual std::optional<std::string> Decode(
+      SubtitleCharset charset, std::string_view bytes) const = 0;
+};
 
 }
 

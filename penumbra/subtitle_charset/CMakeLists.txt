@@ -1,8 +1,10 @@
-add_library(penumbra_subtitle_charset STATIC subtitle_charset.cc)
+add_library(penumbra_subtitle_charset STATIC platform_converter.cc)
 add_library(penumbra::subtitle_charset ALIAS penumbra_subtitle_charset)
 set_target_properties(penumbra_subtitle_charset PROPERTIES
   EXPORT_NAME "penumbra::subtitle_charset")
-target_link_libraries(penumbra_subtitle_charset PRIVATE penumbra::interface)
+target_include_directories(penumbra_subtitle_charset PUBLIC
+  "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/internal_include>")
+target_link_libraries(penumbra_subtitle_charset PUBLIC penumbra::interface)
 if(APPLE)
   target_sources(penumbra_subtitle_charset PRIVATE apple.cc)
   target_link_libraries(penumbra_subtitle_charset PRIVATE "-framework CoreFoundation")

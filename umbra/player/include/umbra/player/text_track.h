@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "penumbra/interface/subtitle_charset.h"
 #include "umbra/player/events.h"
 
 namespace umbra::player {
@@ -117,7 +118,9 @@ class TextTrack {
   [[nodiscard]] TextTrackMode mode() const;
   void set_mode(TextTrackMode mode);
   bool LoadSubRip(std::string bytes, std::string fallback_encoding,
-                  bool auto_detect);
+                  bool auto_detect,
+                  std::shared_ptr<const penumbra::SubtitleCharsetConverter>
+                      charset_converter = nullptr);
   bool SetEncodingOverride(std::string encoding);
   [[nodiscard]] const std::string& TextEncoding() const;
   [[nodiscard]] double TextEncodingConfidence() const;

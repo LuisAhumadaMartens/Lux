@@ -426,7 +426,7 @@ lux_add_fuzz_target(
   SOURCES srt_parser_fuzzer/srt_parser_fuzzer.cc
   CORPUS srt_parser_fuzzer/corpus
   DICT srt_parser_fuzzer/srt_parser_fuzzer.dict
-  LIBRARIES umbra::player)
+  LIBRARIES umbra::player penumbra::subtitle_charset)
 
 lux_add_fuzz_target(
   NAME webvtt_fuzzer

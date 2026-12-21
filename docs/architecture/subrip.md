@@ -17,8 +17,8 @@ Windows-1250 to Windows-1258. Names are case-insensitive and also accept `cp1250
 `latin2` and similar aliases. `text.srt.fallback_encoding` and `text.charset.auto_detect` provide the parser
 settings; callers pass their effective values to `LoadSubRip`.
 
-With `text.charset.auto_detect` on, the parser tries Shift_JIS and GB18030 on a sample starting at the first
-non-ASCII byte. It examines the first 4 KiB of the sample and completes the last character. Runs of kana and
+With `text.charset.auto_detect` on and a converter present, the parser tries Shift_JIS and GB18030 on a sample
+starting at the first non-ASCII byte. It examines the first 4 KiB of the sample and completes the last character. Runs of kana and
 common Han characters support a guess. A four-byte GB18030 sequence strengthens a guess when nearby text also
 supports it. The parser checks the entire input with the selected converter before it accepts the guess.
 
@@ -40,7 +40,11 @@ The code-page tables in `umbra/player/single_byte_encoding_tables.cc` are genera
 `tools/text/generate_single_byte_encodings.py`, which reads the Python codec tables and records a character class
 for each byte. Run it with `--output` and `--clang-format` to regenerate the file, or with `--check` to compare.
 
-Umbra asks Penumbra to convert Shift_JIS and GB18030 using Core Foundation on Apple platforms,
-`MultiByteToWideChar` on Windows, `iconv` on Linux and `TextDecoder` on the web. An explicit
-override with malformed input fails and preserves the previous cues and metadata. The Android
-converter awaits the JNI port in [#181](https://github.com/LuisAhumadaMartens/lux/issues/181).
+Umbra holds no table for Shift_JIS or GB18030. It converts them with the
+[subtitle character converter](port-contract.md#subtitle-character-conversion) that the port provides: Core
+Foundation on Apple platforms, `MultiByteToWideChar` on Windows, `iconv` on Linux and `TextDecoder` on the web.
+The player takes the converter from its port and passes it to `LoadSubRip`, and the track keeps it for later
+overrides. A port without a converter, or a track loaded without one, never detects these encodings, and an
+override to either fails. An explicit override with malformed input also fails. A failed override preserves the
+previous cues and metadata. The Android converter awaits the JNI port in
+[#181](https://github.com/LuisAhumadaMartens/lux/issues/181).

@@ -1,11 +1,19 @@
 #include "penumbra/interface/subtitle_charset.h"
 
+#include <optional>
+#include <string>
 #include <string_view>
 
 #include "gtest/gtest.h"
+#include "penumbra/subtitle_charset/platform_converter.h"
 
 namespace penumbra {
 namespace {
+
+std::optional<std::string> DecodeSubtitleCharset(SubtitleCharset charset,
+                                                 std::string_view bytes) {
+  return CreatePlatformSubtitleCharsetConverter()->Decode(charset, bytes);
+}
 
 TEST(SubtitleCharsetTest, ConvertsEmptyInputAndPreservesInteriorNul) {
   for (const SubtitleCharset encoding :
