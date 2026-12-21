@@ -69,8 +69,7 @@
     },
     "aspectRatio": {
       "description": "The preferred ratio in fixed sizing and the placeholder in dynamic sizing. The theme layer's value of ui.size.aspect_ratio.",
-      "type": "string",
-      "pattern": "^([1-9][0-9]{0,3}|10000):([1-9][0-9]{0,3}|10000)$",
+      "$ref": "#/$defs/aspectRatio",
       "default": "16:9"
     },
     "tokens": { "$ref": "#/$defs/tokenSources" },
@@ -176,13 +175,17 @@
         "ui.video.fill.color"
       ],
       "propertyNames": { "$ref": "#/$defs/themeableSetting" },
-      "allOf": [{ "$ref": "#/$defs/fillSettings" }],
+      "allOf": [{ "$ref": "#/$defs/typedSettings" }],
       "additionalProperties": { "$ref": "#/$defs/settingValue" }
     },
     "preview": { "$ref": "#/$defs/svgPath" }
   },
   "$defs": {
     "name": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$" },
+    "aspectRatio": {
+      "type": "string",
+      "pattern": "^([1-9][0-9]{0,3}|10000):([1-9][0-9]{0,3}|10000)(?![\\s\\S])"
+    },
     "routeId": { "enum": ["airplay", "cast"] },
     "iconName": {
       "enum": [
@@ -220,6 +223,9 @@
         "ui.progress.rest",
         "ui.progress.segments",
         "ui.progress.wake",
+        "ui.size.dynamic.follow_ads",
+        "ui.size.dynamic.max_aspect_ratio",
+        "ui.size.dynamic.min_aspect_ratio",
         "ui.surface.glass.enabled",
         "ui.time.mode",
         "ui.time.toggle",
@@ -581,14 +587,20 @@
             "propertyNames": {
               "anyOf": [{ "$ref": "#/$defs/themeableSetting" }, { "$ref": "#/$defs/memberSetting" }]
             },
-            "allOf": [{ "$ref": "#/$defs/fillSettings" }],
+            "allOf": [{ "$ref": "#/$defs/typedSettings" }],
             "additionalProperties": { "$ref": "#/$defs/settingValue" }
           }
         }
       }
     },
-    "fillSettings": {
+    "typedSettings": {
       "properties": {
+        "ui.size.mode": { "$ref": "#/properties/sizing" },
+        "ui.size.aspect_ratio": { "$ref": "#/$defs/aspectRatio" },
+        "ui.size.dynamic.follow_ads": { "type": "boolean" },
+        "ui.size.dynamic.max_aspect_ratio": { "anyOf": [{ "const": "" }, { "$ref": "#/$defs/aspectRatio" }] },
+        "ui.size.dynamic.min_aspect_ratio": { "anyOf": [{ "const": "" }, { "$ref": "#/$defs/aspectRatio" }] },
+        "ui.video.fit": { "$ref": "#/properties/fit" },
         "ui.video.fill.mode": { "enum": ["solid", "ambient"] },
         "ui.video.fill.color": { "type": "string" },
         "ui.video.fill.filter": { "type": "string" }

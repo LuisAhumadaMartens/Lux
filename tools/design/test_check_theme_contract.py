@@ -213,6 +213,10 @@ class AgreementTest(unittest.TestCase):
         self.expect("requires.contract", lambda c: c.update(contract=2))
         self.expect("schemes", lambda c: c["schemes"].append("sepia"))
 
+    def test_token_context_dimensions_and_values(self):
+        self.expect("token contexts", lambda c: c["tokenContexts"].pop("motion"))
+        self.expect("token context density", lambda c: c["tokenContexts"]["density"].append("watch"))
+
     def test_icons_and_routes(self):
         self.expect("icons: only the contract has rewind", lambda c: c["icons"]["replaceable"].append("rewind"))
         self.expect("icons: only the schema has play", lambda c: c["icons"]["replaceable"].remove("play"))

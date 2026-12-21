@@ -67,6 +67,12 @@ def identity_errors(contract, schema):
         properties["requires"]["properties"]["contract"]["maximum"])
     found += sets_differ(
         "schemes", contract["schemes"], enum_of(properties["schemes"]["items"]))
+    contexts = defs(schema)["tokenSources"]["properties"]["contexts"]["properties"]
+    expected_contexts = contract["tokenContexts"]
+    found += sets_differ("token contexts", expected_contexts, contexts)
+    for name in sorted(expected_contexts.keys() & contexts.keys()):
+        found += sets_differ(
+            f"token context {name}", expected_contexts[name], enum_of(contexts[name]["propertyNames"]))
     return found
 
 
