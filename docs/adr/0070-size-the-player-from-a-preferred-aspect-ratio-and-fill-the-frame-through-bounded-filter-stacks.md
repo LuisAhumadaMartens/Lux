@@ -88,12 +88,13 @@ rotation, limited by the two bounds. To avoid jumps:
 
 - The ratio is **latched for each content item**. It is set when the item's first frame is known and does not
   follow individual frames.
-- A rendition switch does not change it. Renditions of one item that differ by less than 1% are the same ratio.
+- A rendition switch within a presentation period keeps the latched ratio. Renditions of one item that differ
+  by less than 1% are the same ratio.
 - An ad break does not change it unless `ui.size.dynamic.follow_ads` is set. The ad is fitted inside the
   content's box and the fill shows around it, so the ad band and overlap rules of
   [ADR-0042](0042-keep-player-chrome-off-the-ad-and-reduce-it-to-an-ad-band.md) see no resize.
-- A real change, such as a new source or a new period with another ratio, is applied once, as one transition of
-  `motion.duration.medium`, or at once under reduced motion.
+- A new source or a new presentation period with a different ratio can set a new latch. Apply the new ratio
+  once, as one transition of `motion.duration.medium`, or immediately under reduced motion.
 - Full screen and picture-in-picture ignore sizing: the box is the screen or the system's window.
 
 Before the first frame, `dynamic` mode reserves `ui.size.aspect_ratio`, so a page that must not shift at all uses
@@ -135,8 +136,8 @@ named filter stack. The player, not the theme, controls its cost:
   `min(W, H) * radius_percent / 100`. To blur in working pixels, scale that radius on each axis by the
   working dimension divided by the corresponding box dimension.
 - It may update less often than the picture, with a cross-fade between updates.
-- On the web it is drawn through WebGL. A two-dimensional canvas blurred with a CSS filter halved the frame rate
-  in WebKit in the spike, and WebGL did not.
+- On the web it is drawn through WebGL. In the spike, WebKit sustained the frame rate with a WebGL canvas and
+  CSS blur. A two-dimensional canvas with the same CSS blur halved the frame rate.
 - The first eligible ambient frame fades in from the solid colour. Frames may cross-fade while ambient fill
   remains available for both.
 
@@ -161,8 +162,8 @@ or eligibility state. When sampling becomes eligible again, keep the solid colou
 the current load is ready.
 
 **HDR.** The ambient copy is taken after tone mapping to SDR and is composited no brighter than
-`luminance.reference_white` multiplied by the stack's brightness, which is limited to 1 over HDR video. The fill
-therefore never outshines the picture. Where the HDR picture is in a system layer and cannot be sampled, the
+`luminance.reference_white` multiplied by the stack's brightness, which is limited to 1 over HDR video. That
+caps the fill at SDR reference white. Where the HDR picture is in a system layer and cannot be sampled, the
 solid colour is used.
 
 ### Filters
@@ -196,7 +197,8 @@ colour operations only when that preserves the result, including intermediate cl
 reproduce the order within this pass budget uses the target's solid fallback.
 
 A **glass surface** names a stack, a tint and a solid fallback colour, and the fallback is mandatory. The web
-uses `backdrop-filter`, which the spike measured as free at dock size. On desktop the presenter has the frame.
+uses `backdrop-filter`. At dock size the spike showed no measurable change in animation frame cadence.
+On desktop the presenter has the frame.
 On Apple platforms and Android, glass over the picture needs frame sampling like the ambient fill; the system
 materials are not used, because their radius and tint cannot be set and the result would differ by platform.
 Use the solid surface when `ui.surface.glass.enabled` is false, reduced transparency or high contrast is
@@ -222,11 +224,13 @@ app author adds a custom effect in code that goes through the app's own review.
 
 The ambient pass and any glass backdrop together may take at most 10% of a frame interval of GPU time on each
 platform's reference device, which is about 1.7 ms at 60 Hz, and no measurable main-thread time for each frame beyond
-one upload. On an Apple M5 Max the chosen approach measured 0.04 ms to 0.22 ms of GPU time against 0.19 ms to
-0.87 ms for a blur at output resolution, and held 60 frames per second in Chromium and WebKit. These are the only
-numbers so far. Power was not measured, and neither were phones, tablets, televisions, Android, Linux or Firefox.
-The budget is provisional, and ambient fill stays off on a platform until that platform's row in the research
-note has a measurement that meets it.
+one upload. On an Apple M5 Max the Metal prototypes measured 0.04 ms to 0.22 ms of GPU time against 0.19 ms to
+0.87 ms for a blur at output resolution. The two-level Metal prototype used intermediates larger than the
+production bound. The web prototype held 60 frames per second in Chromium and WebKit with a full-size upload and
+CSS blur. It measured animation frame cadence and CPU submission time. Power measurements and coverage on
+phones, tablets, televisions, Android, Linux and Firefox are still pending. The budget is provisional.
+Ambient fill stays off on each platform until its row in the research note records a production measurement
+within the combined GPU budget.
 
 ## Consequences
 

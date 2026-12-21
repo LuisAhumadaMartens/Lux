@@ -20,7 +20,13 @@ const server = createServer(async (request, response) => {
   const type = types[url.pathname];
   const mediaType = mediaTypes[url.pathname.split(".").at(-1)];
   if (mediaDirectory !== null && /^\/media\.(mp4|webm)$/.test(url.pathname)) {
-    const data = await readFile(resolve(mediaDirectory, `.${url.pathname}`));
+    let data;
+    try {
+      data = await readFile(resolve(mediaDirectory, `.${url.pathname}`));
+    } catch (error) {
+      response.writeHead(error.code === "ENOENT" ? 404 : 500).end();
+      return;
+    }
     const range = /^bytes=(\d+)-(\d*)$/.exec(request.headers.range ?? "");
     if (range === null) {
       response.writeHead(200, { "content-type": mediaType, "accept-ranges": "bytes" }).end(data);
@@ -28,6 +34,10 @@ const server = createServer(async (request, response) => {
     }
     const first = Number(range[1]);
     const last = range[2] === "" ? data.length - 1 : Math.min(Number(range[2]), data.length - 1);
+    if (first > last) {
+      response.writeHead(416, { "content-range": `bytes */${data.length}` }).end();
+      return;
+    }
     response
       .writeHead(206, {
         "content-type": mediaType,

@@ -160,6 +160,9 @@ func measure(name: String, output: MTLTexture, iterations: Int, encode: (MTLComm
         encode(commandBuffer)
         commandBuffer.commit()
         commandBuffer.waitUntilCompleted()
+        guard commandBuffer.status == .completed else {
+            fatalError("GPU command failed: \(String(describing: commandBuffer.error))")
+        }
         if iteration >= 20 {
             times.append((commandBuffer.gpuEndTime - commandBuffer.gpuStartTime) * 1000.0)
         }
