@@ -8,7 +8,7 @@ import subprocess
 import sys
 
 from token_languages import override_chain
-from color_gamut import gamut_map, narrowest_gamut, rounded, to_xyz
+from color_gamut import gamut_map, narrowest_gamut, oklch_endpoint, rounded_oklch, to_xyz
 from token_model import CSS_PATH, MEDIA, REM_PIXELS, ROOT, SUPPORTS, alias_path, load
 
 SENTINELS = {
@@ -261,11 +261,11 @@ def css_color(text):
         components = [to_float(css_number(part) / 100) for part in found.groups()[:3]]
         alpha = 1.0 if found[4] is None else to_float(css_number(found[4]) / 100)
         return "srgb", components, alpha
-    found = re.fullmatch(r"color\((display-p3|rec2020) (\S+) (\S+) (\S+)(?: / (\S+)%)?\)", text)
+    found = re.fullmatch(r"color\(display-p3 (\S+) (\S+) (\S+)(?: / (\S+)%)?\)", text)
     if found:
-        components = [to_float(css_number(part)) for part in found.groups()[1:4]]
-        alpha = 1.0 if found[5] is None else to_float(css_number(found[5]) / 100)
-        return found[1], components, alpha
+        components = [to_float(css_number(part)) for part in found.groups()[:3]]
+        alpha = 1.0 if found[4] is None else to_float(css_number(found[4]) / 100)
+        return "display-p3", components, alpha
     found = re.fullmatch(r"oklch\((\S+)% (\S+) (\S+)(?: / (\S+)%)?\)", text)
     if found:
         components = [
@@ -331,17 +331,22 @@ def displayed(color, authored, level):
     alpha, space = color["alpha"], authored["colorSpace"]
     fallback = None, ("srgb", color["srgb"], alpha)
     if space == "oklch":
-        native = "oklch", ("oklch", authored["components"], alpha)
-        fit = narrowest_gamut("oklch", authored["components"])
+        components = oklch_endpoint(authored["components"])
+        fit = narrowest_gamut(space, components)
         if fit is not None and LEVELS.index(level) >= LEVELS.index(fit):
-            return native
+            return space, (space, list(components), alpha)
         if level == "rec2020":
-            mapped = rounded(gamut_map(to_xyz(space, authored["components"]), level))
-            return level, (level, list(mapped), alpha)
+            mapped = to_xyz(level, gamut_map(to_xyz(space, components), level))
+            return space, (space, list(rounded_oklch(mapped)), alpha)
         if level == "display-p3":
-            return "display-p3", ("display-p3", color["components"], alpha)
+            return level, (level, color["components"], alpha)
         return fallback
-    if space != "srgb" and LEVELS.index(level) >= LEVELS.index(space):
+    if space == "rec2020":
+        if level == space:
+            converted = rounded_oklch(to_xyz(space, color["components"]))
+            return "oklch", ("oklch", list(converted), alpha)
+        return fallback
+    if space == "display-p3" and level != "srgb":
         return space, (space, color["components"], alpha)
     return fallback
 
@@ -413,7 +418,7 @@ def environments(catalogue, index):
         yield {**plain, "attributes": attributes, "preferences": preferred}
         yield {**plain, "attributes": attributes, "preferences": preferred, "supports": {SUPPORTS["oklch"]}}
         for level, gamut in enumerate(GAMUTS):
-            syntaxes = ["oklch", *LEVELS[1:level + 1]]
+            syntaxes = list(SUPPORTS)[:level + 1]
             for count in range(len(syntaxes) + 1):
                 for features in itertools.combinations(syntaxes, count):
                     if level or features:

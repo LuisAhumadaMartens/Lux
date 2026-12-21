@@ -336,6 +336,18 @@ class TokenFailureFixturesTest(unittest.TestCase):
                 "hex": "#feff00"}}))
         tree.run()
 
+    def test_rec2020_color_keeps_the_hex_of_its_bt2020_fallback(self):
+        def grey(value):
+            return lambda data: data["color"]["neutral"]["500"].update({"$value": {
+                "colorSpace": "rec2020", "components": [0.5, 0.5, 0.5], "hex": value}})
+
+        tree = self.tree()
+        tree.edit("primitives.tokens.json", grey("#8b8b8b"))
+        tree.run()
+        tree.edit("primitives.tokens.json", grey("#787878"))
+        self.assert_fails(
+            tree, r"color\.neutral\.500: hex fallback #787878 must be the sRGB fallback #8b8b8b")
+
     def test_missing_description_is_rejected(self):
         tree = self.tree()
         tree.edit("semantic.tokens.json", lambda data: data["color"]["accent"]["played"].pop(

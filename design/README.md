@@ -145,13 +145,18 @@ Write a colour as:
 - `alpha` is optional and defaults to 1.
 - `hex` is optional. When present it must be the generated sRGB fallback rounded to 8 bits per channel, and the
   validator prints the expected value when it is not.
-- `srgb`, `display-p3` and `rec2020` remain accepted, with components from 0 to 1.
+- A lightness of 0 is black and a lightness of 1 is white: chroma and hue are ignored there, and every output
+  carries chroma 0 and hue 0.
+- `srgb`, `display-p3` and `rec2020` remain accepted, with components from 0 to 1. `rec2020` components use the
+  reference transfer function of ITU-R BT.2020 (the piecewise curve with an exponent of 0.45), so
+  `[0.5, 0.5, 0.5]` has the sRGB fallback `#8b8b8b`.
 
 The generator converts OKLCH through Oklab and CIE XYZ with the CSS Colour 4 matrices. A colour outside a
 destination gamut is mapped with the
 [CSS Colour 4 gamut-mapping algorithm](https://www.w3.org/TR/css-color-4/#gamut-mapping) (chroma reduction in
 OKLCH until the clipped colour is within a ΔEOK of 0.02), and the result is rounded to five decimal places so
-that every output carries the same values. Alpha is never gamut mapped.
+that every output carries the same values. A colour mapped into Rec. 2020 is written as OKLCH, with lightness and
+chroma rounded to six decimal places and hue to three. Alpha is never gamut mapped.
 
 Every generated colour carries a `colorSpace`, `components` and `alpha`, plus `srgb` fallback components:
 
@@ -171,10 +176,13 @@ Every generated colour carries a `colorSpace`, `components` and `alpha`, plus `s
   | OKLCH inside Display P3 | `oklch(…)` | `@media (color-gamut: p3)` and the `oklch()` check |
   | OKLCH outside Display P3 | `color(display-p3 …)`, gamut mapped | `@media (color-gamut: p3)` and a `color(display-p3 …)` check |
   | OKLCH inside Rec. 2020 but outside Display P3 | `oklch(…)` | `@media (color-gamut: rec2020)` and the `oklch()` check |
-  | OKLCH outside Rec. 2020 | `color(rec2020 …)`, gamut mapped | `@media (color-gamut: rec2020)` and a `color(rec2020 …)` check |
+  | OKLCH outside Rec. 2020 | `oklch(…)`, gamut mapped into Rec. 2020 | `@media (color-gamut: rec2020)` and the `oklch()` check |
   | Display P3 | `color(display-p3 …)` | `@media (color-gamut: p3)` and a `color(display-p3 …)` check |
-  | Rec. 2020 | `color(rec2020 …)` | `@media (color-gamut: rec2020)` and a `color(rec2020 …)` check |
+  | Rec. 2020 | `oklch(…)`, converted | `@media (color-gamut: rec2020)` and the `oklch()` check |
 
+  The stylesheet never contains `color(rec2020 …)`: browsers disagree about its transfer function while they move
+  from the BT.2020 reference curve to the power of 2.4 that CSS Colour 4 now specifies, and `oklch()` names the
+  same colour in all of them.
   A browser without the syntax keeps the previous declaration. A shadow with several colours is redeclared once
   per display class and needs every syntax its literal colours use. An aliased colour or shadow layer follows
   the declarations of its own custom property independently.

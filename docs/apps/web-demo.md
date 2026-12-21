@@ -100,7 +100,8 @@ Colour fields show the shipped value as `oklch()` and accept `oklch()` or hexade
 `oklch(66.2% 0.187 249.8)`, `oklch(0.662 0.187 249.8 / 50%)` or `#0096ff`. Lightness is a percentage or a number
 from 0 to 1, chroma ranges from 0 to 1 and hue is in degrees. The picker beside a field always writes a
 hexadecimal sRGB colour. Preview links and exported tokens use the same values. Lightness percentages and
-hue angles are rounded to six decimal places.
+hue angles are rounded to six decimal places. A lightness of 0 or 1 is black or white, so the field drops the
+chroma and hue written beside it, as the token generator does.
 
 The contrast table estimates ratios for the current token context in the browser’s sRGB preview. It includes
 the taxonomy's text and focus pairs and the four enabled button states. Text pairs require 4.5:1 and focus indicators

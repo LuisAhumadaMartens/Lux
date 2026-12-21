@@ -138,6 +138,12 @@ test("every editable type converts to its DTCG value", () => {
   assert.deepEqual(toDtcgValue("shadow", "0px 1px 2px 0px oklch(0% 0 0 / 0.5)")[0].color, {
     colorSpace: "oklch", components: [0, 0, 0], alpha: 0.5,
   });
+  assert.deepEqual(toDtcgValue("color", "oklch(100% 0.25 30)"), {
+    colorSpace: "oklch", components: [1, 0, 0],
+  });
+  assert.deepEqual(toDtcgValue("shadow", "0px 1px 2px 0px oklch(0% 0.25 30 / 0.5)")[0].color, {
+    colorSpace: "oklch", components: [0, 0, 0], alpha: 0.5,
+  });
   assert.deepEqual(toDtcgValue("shadow", "inset 0px 1px 2px -1px rgb(1.5 0 255 / 25%)"), [{
     color: { colorSpace: "srgb", components: [0.005882, 0, 1], alpha: 0.25 },
     offsetX: { value: 0, unit: "px" },

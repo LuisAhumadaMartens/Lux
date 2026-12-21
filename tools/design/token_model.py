@@ -42,7 +42,6 @@ DISPLAYS = {
 SUPPORTS = {
     "oklch": "(color: oklch(0 0 0))",
     "display-p3": "(color: color(display-p3 0 0 0))",
-    "rec2020": "(color: color(rec2020 0 0 0))",
 }
 CPP_TYPES = {
     "color": "Color", "dimension": "Pixels", "duration": "Milliseconds",

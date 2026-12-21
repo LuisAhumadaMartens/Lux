@@ -48,12 +48,13 @@ FILE_TIERS = {
     "semantic.tokens.json": "semantic",
     "components.tokens.json": "component",
 }
-CSS_SYNTAX = ("oklch", "display-p3", "rec2020")
+CSS_SYNTAX = ("oklch", "display-p3")
 WEB_FORMS = [
     (display, frozenset(supported))
     for level, display in enumerate(RGB_SPACES)
-    for count in range(level + 2)
-    for supported in itertools.combinations(CSS_SYNTAX[:level + 1], count)
+    for syntaxes in [CSS_SYNTAX[:level + 1]]
+    for count in range(len(syntaxes) + 1)
+    for supported in itertools.combinations(syntaxes, count)
 ]
 BUTTON_ENABLED_STATES = ("$root", "hover", "focus", "pressed")
 BUTTON_STATES = BUTTON_ENABLED_STATES + ("disabled",)
@@ -402,7 +403,7 @@ def luminance(color):
 
 @functools.lru_cache(maxsize=8192)
 def displayed_channels(space, components, form):
-    if form == "srgb" or (space == "oklch" and components[0] in (0, 1)):
+    if form == "srgb":
         return srgb_fallback(space, components)
     if form in ("native-p3", "native-rec2020"):
         space, components, fallback = resolve(space, components)

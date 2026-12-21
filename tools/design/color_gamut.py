@@ -5,6 +5,8 @@ RGB_SPACES = ("srgb", "display-p3", "rec2020")
 COLOR_SPACES = ("oklch",) + RGB_SPACES
 MAX_OKLCH_CHROMA = 1
 PRECISION = 5
+OKLCH_PRECISION = 6
+HUE_PRECISION = 3
 JND = 0.02
 EPSILON = 0.0001
 
@@ -62,6 +64,8 @@ LMS_TO_XYZ = (
     (-0.0405757452148008, 1.1122868032803170, -0.0717110580655164),
     (-0.0763729366746601, -0.4214933324022432, 1.5869240198367816),
 )
+REC2020_ALPHA = 1.09929682680944
+REC2020_BETA = 0.018053968510807
 
 
 def multiply(matrix, vector):
@@ -87,11 +91,25 @@ def srgb_encode(value):
 
 
 def rec2020_decode(value):
-    return math.copysign(abs(value) ** 2.4, value)
+    magnitude = abs(value)
+    if magnitude < REC2020_BETA * 4.5:
+        return value / 4.5
+    return math.copysign(
+        ((magnitude + REC2020_ALPHA - 1) / REC2020_ALPHA) ** (1 / 0.45), value)
 
 
 def rec2020_encode(value):
-    return math.copysign(abs(value) ** (1 / 2.4), value)
+    magnitude = abs(value)
+    if magnitude < REC2020_BETA:
+        return value * 4.5
+    return math.copysign(REC2020_ALPHA * magnitude ** 0.45 - (REC2020_ALPHA - 1), value)
+
+
+def oklch_endpoint(components):
+    lightness, chroma, hue = (float(part) + 0.0 for part in components)
+    if lightness <= 0 or lightness >= 1:
+        return min(1.0, max(0.0, lightness)), 0.0, 0.0
+    return lightness, chroma, hue
 
 
 def oklch_to_xyz(lightness, chroma, hue):
@@ -101,7 +119,7 @@ def oklch_to_xyz(lightness, chroma, hue):
 
 def to_xyz(color_space, components):
     if color_space == "oklch":
-        lightness, chroma, hue = components
+        lightness, chroma, hue = oklch_endpoint(components)
         return oklch_to_xyz(lightness, chroma, math.radians(hue))
     if color_space not in RGB_SPACES:
         raise ValueError(f"unsupported color space {color_space!r}")
@@ -172,10 +190,18 @@ def rounded(rgb):
     return tuple(round(min(1.0, max(0.0, part)), PRECISION) + 0.0 for part in rgb)
 
 
+def rounded_oklch(xyz):
+    lightness, chroma, hue = xyz_to_oklch(xyz)
+    chroma = round(chroma, OKLCH_PRECISION) + 0.0
+    if chroma == 0:
+        hue = 0.0
+    else:
+        hue = round(math.degrees(hue) % 360, HUE_PRECISION) % 360 + 0.0
+    return round(min(1.0, max(0.0, lightness)), OKLCH_PRECISION) + 0.0, chroma, hue
+
+
 def narrowest_gamut(color_space, components):
     xyz = to_xyz(color_space, [float(part) for part in components])
-    if color_space == "oklch" and components[0] in (0, 1):
-        return "srgb"
     for destination in RGB_SPACES:
         if in_gamut(xyz_to_rgb(xyz, destination)):
             return destination
@@ -183,8 +209,6 @@ def narrowest_gamut(color_space, components):
 
 
 def srgb_fallback(color_space, components):
-    if color_space == "oklch" and components[0] in (0, 1):
-        return (float(components[0]),) * 3
     if color_space == "srgb":
         return tuple(float(part) + 0.0 for part in components)
     return rounded(gamut_map(to_xyz(color_space, [float(part) for part in components])))
@@ -205,11 +229,18 @@ def web_color(space, components, display):
     if display is not None:
         level = RGB_SPACES.index(display)
         if space == "oklch":
+            components = oklch_endpoint(components)
             fit = narrowest_gamut(space, components)
             if fit is not None and level >= RGB_SPACES.index(fit):
                 return space, components
-            if display != "srgb":
-                return display, rounded(gamut_map(to_xyz(space, components), display))
+            xyz = to_xyz(space, components)
+            if display == "display-p3":
+                return display, rounded(gamut_map(xyz, display))
+            if display == "rec2020":
+                return space, rounded_oklch(to_xyz(display, gamut_map(xyz, display)))
+        elif space == "rec2020":
+            if display == space:
+                return "oklch", rounded_oklch(to_xyz(space, components))
         elif level >= RGB_SPACES.index(space):
             return space, components
     return "srgb", srgb_fallback(space, components)

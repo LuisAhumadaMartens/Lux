@@ -110,9 +110,11 @@ export function oklchValue(input) {
   }
   const percent = percentage ? lightness : lightness * 100;
   const degrees = Number(((hue % 360 + 360) % 360).toFixed(6)) % 360;
+  const fraction = Number((percent / 100).toFixed(8));
+  const endpoint = fraction === 0 || fraction === 1;
   const value = {
     colorSpace: "oklch",
-    components: [Number((percent / 100).toFixed(8)), chroma, degrees],
+    components: [fraction, endpoint ? 0 : chroma, endpoint ? 0 : degrees],
   };
   if (alpha !== 1) {
     value.alpha = alpha;

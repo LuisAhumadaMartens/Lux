@@ -73,6 +73,10 @@ test("colour edits accept OKLCH and canonicalise it", () => {
   assert.equal(parse("oklch(70% 0.15 -110 / 1)"), "oklch(70% 0.15 250)");
   assert.equal(parse("oklch(70% 0.15 359.9999999)"), "oklch(70% 0.15 0)");
   assert.equal(parse("oklch(100% 0 0)"), "oklch(100% 0 0)");
+  assert.equal(parse("oklch(100% 0.25 30)"), "oklch(100% 0 0)");
+  assert.equal(parse("oklch(1 0.25 30)"), "oklch(100% 0 0)");
+  assert.equal(parse("oklch(0 0.25 30 / 50%)"), "oklch(0% 0 0 / 0.5)");
+  assert.equal(parse("oklch(0.000049% 0.1 20)"), "oklch(0.000049% 0.1 20)");
   for (const input of [
     "oklch(101% 0.1 20)", "oklch(1.2 0.1 20)", "oklch(70% -0.1 20)", "oklch(70% 0.1 20 / 1.5)",
     "oklch(70% 0.1)", "oklch(70% 0.1 20 30)", "oklch(70% 10% 20)", "oklch(none 0.1 20)",
