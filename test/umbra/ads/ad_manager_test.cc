@@ -62,8 +62,17 @@ class FakeProvider final : public AdProvider {
                                 .message = "start failed"}
                : ProviderResult{};
   }
+  ProviderResult StartScheduledAd(const AdBreak& ad_break,
+                                  std::size_t pod_index) override {
+    scheduled.emplace_back(ad_break.id, pod_index);
+    return AdProvider::StartScheduledAd(ad_break, pod_index);
+  }
+  [[nodiscard]] bool UsesMediaProgressWatchdog() const override {
+    return media_watchdog;
+  }
   ProviderProgress Advance(penumbra::MediaTime now) override {
     static_cast<void>(now);
+    ++polls;
     if (fail_stage == ProviderStage::kAdvance) {
       return {.ok = false,
               .complete = false,
@@ -73,13 +82,22 @@ class FakeProvider final : public AdProvider {
     return ProviderProgress{.ok = true,
                             .complete = complete_on_advance,
                             .provider_code = {},
-                            .message = {}};
+                            .message = {},
+                            .media_time = media_time,
+                            .paused = paused,
+                            .resumed = std::exchange(resumed, false)};
   }
 
   ProviderStage fail_stage = ProviderStage::kTimeout;
   bool complete_on_advance = true;
+  bool media_watchdog = false;
+  bool paused = false;
+  bool resumed = false;
+  int polls = 0;
+  penumbra::TimeDelta media_time = penumbra::TimeDelta::Unknown();
   std::vector<std::string> prepared;
   std::vector<std::string> started;
+  std::vector<std::pair<std::string, std::size_t>> scheduled;
 };
 
 AdBreak Break(std::string id, AdOffset offset) {
@@ -375,6 +393,103 @@ TEST_F(AdManagerTest, ProviderFailuresAndTimeoutRestoreContentAndEmitAdErrors) {
     ASSERT_EQ(errors.size(), 1U);
     EXPECT_EQ(errors.front().break_id, "mid");
     EXPECT_EQ(errors.front().code, umbra::base::ErrorCode::kAdsUnavailable);
+  }
+}
+
+TEST_F(AdManagerTest, StartsEachCreativeWithItsScheduledBreakAndPodIndex) {
+  AdBreak first = Break("first", {.kind = OffsetKind::kStart});
+  AdBreak second = first;
+  second.id = "second";
+  second.pod.ads.push_back(first.pod.ads.front());
+  SetBreaks({first, second});
+  manager->StartContent(penumbra::MediaTime::Zero());
+  CompleteActive();
+  CompleteActive();
+  CompleteActive();
+  const std::vector<std::pair<std::string, std::size_t>> expected = {
+      {"first", 0}, {"second", 0}, {"second", 1}};
+  EXPECT_EQ(provider.scheduled, expected);
+  EXPECT_EQ(provider.started, std::vector<std::string>(3, "first-ad"));
+}
+
+TEST_F(AdManagerTest, OnlyTheMediaWatchdogPollsAtTheDeadline) {
+  for (const bool media_watchdog : {false, true}) {
+    ResetManager();
+    provider.media_watchdog = media_watchdog;
+    SetBreaks({Break("pre", {.kind = OffsetKind::kStart})});
+    manager->StartContent(penumbra::MediaTime::Zero());
+    manager->Tick(penumbra::MediaTime::FromSeconds(30));
+    EXPECT_FALSE(manager->InAdBreak());
+    EXPECT_EQ(content.restored.size(), 1U);
+    EXPECT_EQ(provider.polls, media_watchdog ? 1 : 0);
+    if (media_watchdog) {
+      EXPECT_TRUE(errors.empty());
+    } else {
+      ASSERT_EQ(errors.size(), 1U);
+      EXPECT_EQ(errors.front().stage, ProviderStage::kTimeout);
+    }
+  }
+}
+
+TEST_F(AdManagerTest, MediaWatchdogTracksCreativeTimeAcrossAPod) {
+  std::vector<penumbra::TimeDelta> reported;
+  options.on_break_progress = [&reported](const AdBreak&,
+                                          penumbra::TimeDelta elapsed) {
+    reported.push_back(elapsed);
+  };
+  ResetManager();
+  provider.media_watchdog = true;
+  provider.complete_on_advance = false;
+  AdBreak pod = Break("pod", {.kind = OffsetKind::kStart});
+  pod.pod.ads.push_back(Break("second", {}).pod.ads.front());
+  SetBreaks({pod});
+  manager->StartContent(penumbra::MediaTime::Zero());
+  provider.media_time = penumbra::TimeDelta::FromSeconds(1);
+  manager->Tick(penumbra::MediaTime::FromSeconds(30));
+  provider.media_time = penumbra::TimeDelta::FromSeconds(2);
+  provider.complete_on_advance = true;
+  manager->Tick(penumbra::MediaTime::FromSeconds(60));
+  provider.complete_on_advance = false;
+  provider.media_time = penumbra::TimeDelta::FromSeconds(1);
+  manager->Tick(penumbra::MediaTime::FromSeconds(90));
+  ASSERT_TRUE(manager->InAdBreak());
+  provider.media_time = penumbra::TimeDelta::Zero();
+  manager->Tick(penumbra::MediaTime::FromSeconds(119));
+  provider.media_time = penumbra::TimeDelta::FromSeconds(1);
+  manager->Tick(penumbra::MediaTime::FromSeconds(120));
+  ASSERT_EQ(errors.size(), 1U);
+  EXPECT_EQ(errors.front().stage, ProviderStage::kTimeout);
+  EXPECT_EQ(errors.front().ad_id, "second-ad");
+  EXPECT_EQ(content.restored.size(), 1U);
+  using penumbra::TimeDelta;
+  const std::vector<TimeDelta> expected = {
+      TimeDelta::Zero(), TimeDelta::FromSeconds(1), TimeDelta::FromSeconds(2),
+      TimeDelta::FromSeconds(3), TimeDelta::FromSeconds(3)};
+  EXPECT_EQ(reported, expected);
+}
+
+TEST_F(AdManagerTest, MediaWatchdogRearmsAfterExplicitPause) {
+  for (const bool poll_while_paused : {false, true}) {
+    ResetManager();
+    provider.media_watchdog = true;
+    provider.complete_on_advance = false;
+    SetBreaks({Break("pre", {.kind = OffsetKind::kStart})});
+    manager->StartContent(penumbra::MediaTime::Zero());
+    if (poll_while_paused) {
+      provider.paused = true;
+      manager->Tick(penumbra::MediaTime::FromSeconds(60));
+      manager->Tick(penumbra::MediaTime::FromSeconds(120));
+      provider.paused = false;
+    } else {
+      provider.resumed = true;
+    }
+    manager->Tick(penumbra::MediaTime::FromSeconds(180));
+    manager->Tick(penumbra::MediaTime::FromSeconds(209));
+    ASSERT_TRUE(manager->InAdBreak());
+    manager->Tick(penumbra::MediaTime::FromSeconds(210));
+    ASSERT_EQ(errors.size(), 1U);
+    EXPECT_EQ(errors.front().stage, ProviderStage::kTimeout);
+    EXPECT_EQ(content.restored.size(), 1U);
   }
 }
 

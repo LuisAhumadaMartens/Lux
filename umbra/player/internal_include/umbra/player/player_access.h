@@ -2,6 +2,7 @@
 #define UMBRA_PLAYER_PLAYER_ACCESS_H_
 
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <string_view>
@@ -28,6 +29,7 @@ struct PlayerDependencies {
   SourceResolver resolve_source;
   TextTrackUrlLoader load_text_track;
   std::size_t fetch_batch_samples = 0;
+  std::function<std::uint64_t()> bandwidth_estimate;
 };
 
 class PlayerAccess {

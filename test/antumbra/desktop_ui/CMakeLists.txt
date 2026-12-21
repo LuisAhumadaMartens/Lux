@@ -64,9 +64,19 @@ gtest_discover_tests(desktop_ui_golden_test
   PROPERTIES ${_golden_properties})
 gtest_discover_tests(desktop_ui_golden_test
   TEST_PREFIX "desktop_ui_golden_test."
-  TEST_FILTER "*Window*-DashStppWindowConformance.*"
+  TEST_FILTER "*Window*-DashStppWindowConformance.*:VastWindowConformance.*"
   DISCOVERY_TIMEOUT 60
   PROPERTIES ${_golden_properties} RESOURCE_LOCK lux_display_link_window)
+
+if(LUX_BUILD_ADS)
+  target_sources(desktop_ui_golden_test PRIVATE vast_window_test.cc)
+  lux_add_test(NAME conformance.desktop_vast_playback
+    COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/test/conformance/vast_window_playback.py"
+      "$<TARGET_FILE:desktop_ui_golden_test>" "${PROJECT_SOURCE_DIR}/test/umbra/demux/fixtures"
+      "${PROJECT_SOURCE_DIR}/test/fixtures/web/mse_conformance"
+    LABELS conformance
+    PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 90 RESOURCE_LOCK lux_display_link_window)
+endif()
 
 add_test(NAME desktop_ui_literal_lint
   COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/ui/check_literals.py")

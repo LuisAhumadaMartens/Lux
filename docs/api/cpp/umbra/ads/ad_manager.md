@@ -290,6 +290,18 @@ The provider's error code when the progress request failed.
 \var umbra::ads::ProviderProgress::message
 The provider's error message when the progress request failed.
 
+\var umbra::ads::ProviderProgress::media_time
+The elapsed playback time of this creative, or unknown while no media time is available.
+With the media watchdog, a finite position beyond the creative's previous maximum counts as progress.
+
+\var umbra::ads::ProviderProgress::paused
+Whether an explicit pause is in effect. The media watchdog suspends expiry during a pause.
+A buffering stall still counts towards the timeout.
+
+\var umbra::ads::ProviderProgress::resumed
+True on the first poll after an explicit resume. This gives the creative a fresh timeout
+even when the pause and resume both happened between polls.
+
 \struct umbra::ads::ScheduleResult
 The outcome of validating and installing a break schedule.
 
@@ -333,6 +345,14 @@ Starts one creative. Failure ends the break and restores content.
 \fn virtual ProviderProgress umbra::ads::AdProvider::Advance(penumbra::MediaTime now)
 Reports provider progress using the supplied media-clock time.
 
+\fn virtual ProviderResult umbra::ads::AdProvider::StartScheduledAd(const AdBreak& ad_break, std::size_t pod_index)
+Starts the creative at the zero-based index in this scheduled break. The default checks
+the index and calls \c Start with the selected creative.
+
+\fn virtual bool umbra::ads::AdProvider::UsesMediaProgressWatchdog() const
+Opts the provider into a timeout based on the creative's media time. The scheduler
+queries this at the start of each break. The default is false.
+
 \struct umbra::ads::AdManagerOptions
 Configuration for seek snapback, replay and provider timeout.
 
@@ -343,7 +363,9 @@ The policy used when a forward seek crosses several breaks.
 Whether completed or skipped breaks can be selected again.
 
 \var umbra::ads::AdManagerOptions::provider_timeout
-The maximum provider inactivity duration before the break ends.
+The time allowed for each creative. By default the scheduler checks the deadline before
+polling. With the media watchdog it polls first, renewing the deadline on playback
+progress or explicit resume and accepting completion at expiry.
 
 \var umbra::ads::AdManagerOptions::prefetch_lead
 The content time before a break when its source should be requested. Initialise
@@ -360,6 +382,7 @@ The callback used to dispatch the event name and matching break tracking URI.
 
 \var umbra::ads::AdManagerOptions::on_break_progress
 The callback that receives the playing break and the time into it when the break starts and on each tick while it plays.
+Providers using the media watchdog report the accumulated creative playback time across the pod.
 
 \var umbra::ads::AdManagerOptions::on_break_end
 The callback that receives the break when it finishes or fails, before the content resumes.

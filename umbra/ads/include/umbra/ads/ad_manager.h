@@ -118,6 +118,9 @@ struct ProviderProgress {
   bool complete = false;
   std::string provider_code;
   std::string message;
+  penumbra::TimeDelta media_time = penumbra::TimeDelta::Unknown();
+  bool paused = false;
+  bool resumed = false;
 };
 
 struct ScheduleResult {
@@ -142,6 +145,9 @@ class AdProvider {
   virtual ProviderResult Prepare(const AdBreak& ad_break) = 0;
   virtual ProviderResult Start(const Ad& ad) = 0;
   virtual ProviderProgress Advance(penumbra::MediaTime now) = 0;
+  virtual ProviderResult StartScheduledAd(const AdBreak& ad_break,
+                                          std::size_t pod_index);
+  [[nodiscard]] virtual bool UsesMediaProgressWatchdog() const;
 };
 
 struct AdManagerOptions {
@@ -190,6 +196,8 @@ class AdManager {
   };
 
   bool BeginBreak(std::size_t index, penumbra::MediaTime now);
+  bool StartCurrentAd(const AdBreak& ad_break, penumbra::MediaTime now);
+  bool ExpireIfTimedOut(penumbra::MediaTime now);
   void FinishBreak();
   void FailBreak(ProviderStage stage, const ProviderResult& status);
   void FinishAd(penumbra::MediaTime now);
@@ -212,7 +220,11 @@ class AdManager {
   std::optional<std::size_t> active_break_;
   std::size_t active_ad_ = 0;
   std::optional<ContentSnapshot> snapshot_;
-  penumbra::MediaTime stage_started_ = penumbra::MediaTime::Unknown();
+  penumbra::MediaTime watchdog_since_ = penumbra::MediaTime::Unknown();
+  penumbra::TimeDelta creative_time_ = penumbra::TimeDelta::Zero();
+  penumbra::TimeDelta completed_ads_time_ = penumbra::TimeDelta::Zero();
+  bool media_watchdog_ = false;
+  bool ad_paused_ = false;
   penumbra::MediaTime break_started_ = penumbra::MediaTime::Unknown();
   penumbra::MediaTime last_now_ = penumbra::MediaTime::Zero();
   penumbra::TimeDelta content_duration_ = penumbra::TimeDelta::Unknown();

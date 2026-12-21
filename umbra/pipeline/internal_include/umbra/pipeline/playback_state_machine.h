@@ -67,6 +67,7 @@ class PlaybackStateMachine {
   static constexpr int kMaxTrackSwitchVideoLeadMs = 60000;
 
   struct Config {
+    bool observe_memory_pressure = true;
     int preroll_ms = kDefaultPrerollMs;
     int max_recreate_attempts = 2;
     int recreate_progress_ms = 1000;
@@ -121,6 +122,10 @@ class PlaybackStateMachine {
   void Load(SourceFactory resolve_source);
   void LoadUrl(UrlSource source);
   void FailLoad(base::ErrorDetail detail);
+  [[nodiscard]] std::unique_ptr<PlaybackStateMachine> CreateAdPipeline() const;
+  [[nodiscard]] bool PrepareOutputHandoff();
+  [[nodiscard]] std::weak_ptr<void> ReleaseOutput();
+  void AcquireOutput(const std::weak_ptr<void>& previous);
   absl::Status SetBounds(penumbra::OutputBounds bounds);
   [[nodiscard]] bool SelectTextTrack(std::string_view id);
   [[nodiscard]] bool SelectAudioTrack(std::string_view id);
@@ -413,6 +418,9 @@ class PlaybackStateMachine {
   StateTracker tracker_;
 
   std::unique_ptr<SampleSource> source_;
+  uint64_t output_generation_ = 0;
+  std::weak_ptr<void> stopping_output_;
+  std::optional<SourceDescription> pending_description_;
   uint64_t source_generation_ = 0;
   uint64_t no_source_generation_ = 0;
   std::unique_ptr<penumbra::Player> player_;
@@ -447,6 +455,7 @@ class PlaybackStateMachine {
   NetworkState network_ = NetworkState::kEmpty;
   ReadyState ready_ = ReadyState::kHaveNothing;
   PortState port_state_ = PortState::kNone;
+  bool output_released_ = false;
   struct QoeSession {
     bool open = false;
     bool startup_pending = false;
@@ -457,10 +466,10 @@ class PlaybackStateMachine {
   };
 
   QoeSession qoe_;
+  uint64_t seek_resolution_ = 0;
   bool paused_ = true;
   bool seeking_ = false;
   bool resolving_seek_ = false;
-  uint64_t seek_resolution_ = 0;
   bool playback_ended_ = false;
   bool opened_ = false;
   bool prerolled_ = false;

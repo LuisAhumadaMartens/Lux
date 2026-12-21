@@ -1,5 +1,6 @@
 #include <chrono>
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -202,13 +203,19 @@ std::unique_ptr<Player> PlayerAccess::CreateWithPort(
   auto text_track_loader = internal::CreateTextTrackUrlLoader(
       source_resolver,
       std::static_pointer_cast<base::SequencedTaskRunner>(control), redactor);
+  std::shared_ptr<abr::BandwidthEstimator> bandwidth =
+      abr::CreateBandwidthEstimator();
+  dependencies.bandwidth_estimate = [bandwidth] {
+    const auto bps = bandwidth->GetEstimate().bandwidth_bps;
+    return bps > 0 ? static_cast<std::uint64_t>(bps) : std::uint64_t{0};
+  };
   dependencies.resolve_source = WithLoadTimeouts(
       *idle_read,
       internal::CreateSourceResolver(
           source_resolver,
           std::static_pointer_cast<base::SequencedTaskRunner>(control),
           (*idle_read)->Wrap(std::move(*http)), redactor, text_track_loader,
-          dependencies.capabilities, abr::CreateBandwidthEstimator(),
+          dependencies.capabilities, std::move(bandwidth),
           port->GetCryptoProvider()));
   dependencies.load_text_track = std::move(text_track_loader);
   return PlayerAccess::Create(std::move(options), std::move(control),

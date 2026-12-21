@@ -1,0 +1,51 @@
+import os
+import pathlib
+import shutil
+import subprocess
+import sys
+import tempfile
+
+from evidence_playback import LoopbackServer
+
+
+def main(test_binary, fixture_dir, adaptive_dir):
+    content = "abr_baseline_160x90.mp4"
+    creative = "progressive_faststart.mp4"
+    beacons = ("skip", "complete", "error-401", "error-403")
+    played = ("progressive_faststart.mp4", "hls-fmp4.m3u8", "dash.mpd")
+    impressions = [f"started-{path}-lux-test-1" for path in played]
+    unplayed = ["started-missing.mp4-lux-test-1", "started-unsupported.mp4-lux-test-1"]
+    adaptive = ("hls-fmp4.m3u8", "hls-fmp4-init.mp4", "hls-fmp4-0.m4s", "hls-fmp4-1.m4s",
+                "dash.mpd", "dash-init-0.mp4", "dash-0-1.m4s", "dash-0-2.m4s",
+                "dash-init-1.mp4", "dash-1-1.m4s", "dash-1-2.m4s", "dash-1-3.m4s")
+    with tempfile.TemporaryDirectory(prefix="lux-vast-") as temp:
+        root = pathlib.Path(temp)
+        for media in (content, creative):
+            shutil.copyfile(pathlib.Path(fixture_dir) / media, root / media)
+        for name in adaptive:
+            shutil.copyfile(pathlib.Path(adaptive_dir) / name, root / name)
+        for beacon in (*beacons, *impressions, *unplayed):
+            (root / beacon).touch()
+        with LoopbackServer(root) as server:
+            environment = dict(os.environ, LUX_VAST_TEST_ORIGIN=server.url(""))
+            if sys.platform == "linux":
+                environment.setdefault("SDL_AUDIO_DRIVER", "dummy")
+                environment.setdefault("SDL_VIDEO_DRIVER", "offscreen")
+            run = subprocess.run([test_binary, "--gtest_filter=VastWindowConformance.*",
+                                  "--gtest_fail_if_no_test_selected"], env=environment,
+                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                 text=True, check=False, timeout=75)
+            print(run.stdout, end="")
+            if run.returncode:
+                return run.returncode
+            if "[  SKIPPED ]" in run.stdout:
+                return 77
+            if missing := server.missing_gets([content, creative, *beacons, *impressions, *adaptive]):
+                sys.exit(f"Desktop playback did not fetch {missing}")
+            if server.missing_gets(unplayed) != sorted(unplayed):
+                sys.exit("Desktop playback reported an impression for unplayed media")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(*sys.argv[1:]))

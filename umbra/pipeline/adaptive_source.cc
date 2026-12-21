@@ -5580,6 +5580,8 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
       published_audio_ = audio_info.has_value() && HasAudioOutput();
     }
     description.duration = PresentationDuration();
+    description.seekable_on_resume = !config_.presentation->live.has_value() &&
+                                     description.duration.is_finite();
     description.live = CurrentLiveTimeline();
     if (description.live.has_value()) {
       description.start_position = config_.initial_position;

@@ -1,5 +1,6 @@
 #include "umbra/ads/vmap_parser.h"
 
+#include <cstdint>
 #include <fstream>
 #include <iterator>
 #include <string>
@@ -9,6 +10,7 @@
 #include "gtest/gtest.h"
 #include "penumbra/interface/media_time.h"
 #include "umbra/ads/ad_manager.h"
+#include "umbra/ads/vast_parser.h"
 
 namespace umbra::ads {
 namespace {
@@ -198,6 +200,36 @@ TEST(VmapParserTest, CarriesOnlyOpenableClickThroughsIntoTheSchedule) {
   EXPECT_EQ(ads[2].click_through_url, "");
   EXPECT_EQ(ads[3].click_through_url, "");
   EXPECT_EQ(ads[4].click_through_url, "");
+}
+
+TEST(VmapParserTest, ResolvedPrerollPreservesCreativeOrderAcrossWrappers) {
+  constexpr std::string_view wrapper = R"(<VAST version="4.3"><Ad><Wrapper>
+<VASTAdTagURI>https://ads.test/inline</VASTAdTagURI></Wrapper></Ad></VAST>)";
+  const auto unresolved = ParseAdSchedule(wrapper, penumbra::TimeDelta::Zero());
+  ASSERT_TRUE(unresolved.ok()) << unresolved.status();
+  ASSERT_EQ(unresolved->breaks.size(), 1U);
+  const AdBreak& placeholder = unresolved->breaks.front();
+  ASSERT_EQ(placeholder.sources.size(), 2U);
+  EXPECT_EQ(placeholder.sources[1].uri, "https://ads.test/inline");
+  ASSERT_EQ(placeholder.pod.ads.size(), 1U);
+  EXPECT_EQ(placeholder.pod.ads[0].id, "vast-preroll-ad-1");
+  const auto resolved =
+      ResolveVastWrappers(wrapper, [](std::string_view, std::uint32_t) {
+        return std::string(R"(<VAST version="4.3"><Ad><InLine><Creatives>
+<Creative><Linear><Duration>00:00:03</Duration></Linear></Creative>
+<Creative><Linear skipoffset="50%"><Duration>00:00:08</Duration></Linear></Creative>
+</Creatives></InLine></Ad></VAST>)");
+      });
+  ASSERT_TRUE(resolved.ok()) << resolved.status();
+  const AdBreak preroll = MakeVastPreroll(*resolved, wrapper);
+  ASSERT_EQ(preroll.sources.size(), 1U);
+  EXPECT_EQ(preroll.sources.front().uri, wrapper);
+  ASSERT_EQ(preroll.pod.ads.size(), 2U);
+  EXPECT_EQ(preroll.pod.ads[0].id, "vast-preroll-ad-1-1");
+  EXPECT_EQ(preroll.pod.ads[0].duration, penumbra::TimeDelta::FromSeconds(3));
+  EXPECT_EQ(preroll.pod.ads[1].id, "vast-preroll-ad-1-2");
+  EXPECT_EQ(preroll.pod.ads[1].skip_offset,
+            penumbra::TimeDelta::FromSeconds(4));
 }
 
 TEST(VmapParserTest, CarriesClickThroughsFromInlineVastInsideVmap) {
