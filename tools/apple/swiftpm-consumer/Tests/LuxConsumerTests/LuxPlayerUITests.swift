@@ -306,18 +306,27 @@ final class LuxUIRenderingTests: XCTestCase {
     }
 
     @MainActor
-    private func snapshot(_ model: LuxUIModel, at destination: Destination, scheme: ColorScheme, name: String) throws -> UIImage {
-        let image = try render(
+    private func renderOverlay(_ model: LuxUIModel, at destination: Destination, scheme: ColorScheme) throws -> UIImage {
+        try render(
             LuxPlayerControls(model: model, density: destination.density)
                 .environment(\.colorScheme, scheme)
                 .dynamicTypeSize(.accessibility5),
             size: destination.size)
+    }
+
+    @MainActor
+    private func snapshot(_ model: LuxUIModel, at destination: Destination, scheme: ColorScheme, name: String) throws -> UIImage {
+        let image = try renderOverlay(model, at: destination, scheme: scheme)
+        try attach(image, at: destination, scheme: scheme, name: name)
+        return image
+    }
+
+    private func attach(_ image: UIImage, at destination: Destination, scheme: ColorScheme, name: String) throws {
         XCTAssertEqual(image.size, destination.size)
         let attachment = XCTAttachment(data: try XCTUnwrap(image.pngData()), uniformTypeIdentifier: "public.png")
         attachment.name = "\(destination.density.rawValue)-\(name)-\(scheme == .dark ? "dark" : "light")"
         attachment.lifetime = .keepAlways
         add(attachment)
-        return image
     }
 
     @MainActor
@@ -354,6 +363,93 @@ final class LuxUIRenderingTests: XCTestCase {
         let hiddenDark = try snapshot(model, at: destination, scheme: .dark, name: "hidden")
         XCTAssertEqual(hiddenLight.pngData(), background)
         XCTAssertEqual(hiddenDark.pngData(), background)
+    }
+
+    @MainActor
+    func testBufferingAndErrorSnapshotsAtTheLargestAccessibilityTextSize() throws {
+        let destination = Destination.current
+        let model = try controls(layout: destination.layout)
+        let frame = LuxUIFrame(changedSections: [.modes], nowMicroseconds: 0, versions: [])
+
+        func renderHosted(scheme: ColorScheme, name: String? = nil) throws -> UIImage {
+            let bounds = CGRect(origin: .zero, size: destination.size)
+            let host = UIHostingController(rootView:
+                LuxPlayerControls(model: model, density: destination.density)
+                    .environment(\.colorScheme, scheme)
+                    .dynamicTypeSize(.accessibility5)
+                    .frame(width: destination.size.width, height: destination.size.height)
+                    .background(Color.gray)
+                    .ignoresSafeArea())
+            let window = UIWindow(frame: bounds)
+            window.rootViewController = host
+            window.isHidden = false
+            defer { window.isHidden = true }
+            host.view.layoutIfNeeded()
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1
+            let image = UIGraphicsImageRenderer(bounds: bounds, format: format).image { context in
+                host.view.layer.render(in: context.cgContext)
+            }
+            if let name {
+                try attach(image, at: destination, scheme: scheme, name: name)
+            }
+            return image
+        }
+
+        func updateModes(phase: String, spinner: Bool, error: String, chromeVisible: Bool = true) {
+            model.apply(frame) { _ in
+                Data("""
+                    {"version":1,"phase":"\(phase)","spinner":\(spinner),"error":\(error),
+                     "chrome_visible":\(chromeVisible),
+                     "ad":{"active":false,"owner":"ui","skip":"not_skippable","phase":"loading",
+                           "provider_owns_skip":false,"show_countdown":false,"show_pod_position":false,
+                           "countdown_seconds":0,"pod_index":0,"pod_size":0},
+                     "presentation":"inline",
+                     "pip":{"suspended":false,"held":false,"restore":"inline","captions_mirrored":false},
+                     "layout":"\(destination.layout == .tv ? "tv" : "mobile")","rtl":false}
+                    """.utf8)
+            }
+        }
+
+        let controlsLight = try renderHosted(scheme: .light)
+        let controlsDark = try renderHosted(scheme: .dark)
+        updateModes(phase: "buffering", spinner: true, error: "null")
+        XCTAssertTrue(model.viewModel.modes.spinner)
+        XCTAssertTrue(model.viewModel.modes.chromeVisible)
+        let bufferingLight = try renderHosted(scheme: .light, name: "buffering")
+        let bufferingDark = try renderHosted(scheme: .dark, name: "buffering")
+        XCTAssertNotEqual(bufferingLight.pngData(), controlsLight.pngData())
+        XCTAssertNotEqual(bufferingDark.pngData(), controlsDark.pngData())
+        let lightEdges = try edgeColumns(controlsLight)
+        let darkEdges = try edgeColumns(controlsDark)
+        XCTAssertEqual(try edgeColumns(bufferingLight), lightEdges)
+        XCTAssertEqual(try edgeColumns(bufferingDark), darkEdges)
+
+        let error = #"{"code":1006,"retryable":false}"#
+        updateModes(phase: "error", spinner: false, error: error)
+        XCTAssertFalse(model.viewModel.modes.spinner)
+        XCTAssertEqual(model.viewModel.modes.error?.code, 1006)
+        let errorLight = try renderHosted(scheme: .light, name: "error")
+        let errorDark = try renderHosted(scheme: .dark, name: "error")
+        XCTAssertNotEqual(errorLight.pngData(), controlsLight.pngData())
+        XCTAssertNotEqual(errorDark.pngData(), controlsDark.pngData())
+        XCTAssertNotEqual(errorLight.pngData(), bufferingLight.pngData())
+        XCTAssertNotEqual(errorDark.pngData(), bufferingDark.pngData())
+        XCTAssertNotEqual(errorLight.pngData(), errorDark.pngData())
+        XCTAssertEqual(try edgeColumns(errorLight), lightEdges)
+        XCTAssertEqual(try edgeColumns(errorDark), darkEdges)
+
+        func centrePixels(_ image: UIImage) throws -> Data {
+            let pixels = try XCTUnwrap(image.cgImage)
+            let centre = CGRect(x: pixels.width * 3 / 8, y: pixels.height * 3 / 8,
+                                width: pixels.width / 4, height: pixels.height / 4)
+            let crop = try XCTUnwrap(pixels.cropping(to: centre))
+            return try XCTUnwrap(UIImage(cgImage: crop).pngData())
+        }
+
+        updateModes(phase: "error", spinner: false, error: error, chromeVisible: false)
+        let errorAlone = try renderHosted(scheme: .dark)
+        XCTAssertEqual(try centrePixels(errorDark), try centrePixels(errorAlone))
     }
 
     @MainActor
