@@ -275,7 +275,7 @@ the policy check must verify the installed copyright against the reviewed terms.
 OFL-1.1 is conditional in [`licence_policy.json`](tools/ci/licence_policy.json) for fonts and needs a review. This
 entry is that review for the one bundled font; the vcpkg inventory does not see it because it is a vendored file.
 
-### Brand artwork: Open Sans outlines
+### Font outlines in the brand artwork
 
 | Field | Record |
 |-------|--------|
