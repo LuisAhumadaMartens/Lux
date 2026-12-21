@@ -307,9 +307,10 @@ requires a pull request and a passing `ci-ok` check. It blocks direct pushes, fo
 deletion, requires zero approvals and has an empty bypass list.
 
 Before adding `apple-ok` to **Protect main**, verify the check on a documentation-only pull request,
-an Umbra-only pull request with and without `full-ci`, and an Apple pull request with a deliberately failing
-XCTest. Add an unrelated label to the failing pull request and confirm that its `apple-ok` check
-still shows the failure.
+an Umbra-only pull request, and an Apple pull request with a deliberately failing XCTest. After `apple-ok`
+passes on the Umbra-only head, add `full-ci` and verify that the earlier success cannot satisfy the gate
+while the simulator jobs are pending. Add an unrelated label to the failing pull request and confirm that
+its `apple-ok` check still shows the failure.
 
 For a deliberate history rewrite, the repository administrator adds the **Repository admin** role to the
 ruleset bypass list with **Always allow** for the duration of the operation. Remove that entry immediately
