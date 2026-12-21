@@ -262,6 +262,9 @@ TEST_F(ConformanceDriverTest, ReportsStepsThatHaveNothingToActOn) {
   EXPECT_EQ(DriverStep(driver_, "open"), LUX_STATUS_UNSUPPORTED);
   EXPECT_EQ(DriverStep(driver_, "preroll"), LUX_STATUS_UNSUPPORTED);
   EXPECT_EQ(DriverStep(driver_, "presenting"), LUX_STATUS_UNSUPPORTED);
+  ASSERT_EQ(DriverStep(driver_, "set_src", 1000), LUX_STATUS_OK);
+  EXPECT_EQ(DriverStep(driver_, "open"), LUX_STATUS_UNSUPPORTED);
+  EXPECT_EQ(DriverStep(driver_, "fail_open"), LUX_STATUS_UNSUPPORTED);
 }
 
 TEST_F(ConformanceDriverTest, AttachesOnlyOnceAndOnlyToItsOwnPlayer) {
@@ -314,6 +317,27 @@ TEST_F(ConformanceDriverTest, RefusesCallsFromAnotherThread) {
   EXPECT_EQ(step, LUX_STATUS_WRONG_THREAD);
   EXPECT_EQ(attach, LUX_STATUS_WRONG_THREAD);
   EXPECT_EQ(destroy, LUX_STATUS_WRONG_THREAD);
+}
+
+TEST_F(ConformanceDriverTest, PreservesPendingDriverAcrossOtherThreadCreates) {
+  lux_conformance_driver pending = 0;
+  ASSERT_EQ(lux_conformance_driver_create(&pending), LUX_STATUS_OK);
+  std::thread other([] {
+    lux_player_config config{};
+    config.struct_size = sizeof(config);
+    config.headless = 1;
+    lux_handle player = 0;
+    ASSERT_EQ(lux_player_create(&config, &player), LUX_STATUS_OK);
+    EXPECT_EQ(lux_player_destroy(player), LUX_STATUS_OK);
+  });
+  other.join();
+  lux_player_config config{};
+  config.struct_size = sizeof(config);
+  lux_handle player = 0;
+  ASSERT_EQ(lux_player_create(&config, &player), LUX_STATUS_OK);
+  EXPECT_EQ(lux_conformance_driver_attach(pending, player), LUX_STATUS_OK);
+  EXPECT_EQ(lux_player_destroy(player), LUX_STATUS_OK);
+  EXPECT_EQ(lux_conformance_driver_destroy(pending), LUX_STATUS_OK);
 }
 
 }

@@ -139,8 +139,8 @@ accepts and changes no signature.
 **Negative / costs**
 - The driver depends on two internal headers of the C ABI, `testing.h` and `player_bridge.h`. A change to either must
   keep the driver building, and the Apple workflow builds it in every slice.
-- `SetPlayerCreator` is process-wide, so driver-backed tests must not create players on several threads at once. The
-  Swift suite runs on the main actor.
+- `SetPlayerCreator` is process-wide and supports one armed driver at a time. Player creation on other threads keeps
+  using the ordinary factory while the driver is armed. The Swift suite runs on the main actor.
 - A second XCFramework lengthens the Apple build by one small archive per slice.
 - An SDK with an asynchronous `play()` does not prove the order between a play result and its neighbouring events.
   The C ABI suite proves it for the layer below.

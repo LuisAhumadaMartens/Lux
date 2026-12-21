@@ -304,6 +304,10 @@ int32_t Step(const DriverPtr& driver, std::string_view action,
   if (driver->source == nullptr) {
     return LUX_STATUS_UNSUPPORTED;
   }
+  if ((action == "open" || action == "fail_open") &&
+      (driver->source->sink == nullptr || driver->source->closed)) {
+    return LUX_STATUS_UNSUPPORTED;
+  }
   if (action == "open") {
     return Run(driver, [source = driver->source] { source->CompleteOpen(); });
   }
@@ -343,15 +347,15 @@ int32_t lux_conformance_driver_create(lux_conformance_driver* driver) {
       [weak = std::weak_ptr<lux::conformance::Driver>(created)](
           umbra::player::PlayerOptions options)
           -> std::unique_ptr<umbra::player::Player> {
-        umbra::c_api::testing::SetPlayerCreator({});
+        const auto locked = weak.lock();
+        if (locked == nullptr || locked->owner != std::this_thread::get_id()) {
+          return umbra::player::Player::Create(std::move(options));
+        }
         {
           lux::conformance::Registry& state = lux::conformance::GetRegistry();
           const std::scoped_lock state_lock(state.mutex);
+          umbra::c_api::testing::SetPlayerCreator({});
           state.pending = 0;
-        }
-        const auto locked = weak.lock();
-        if (locked == nullptr || locked->owner != std::this_thread::get_id()) {
-          return nullptr;
         }
         return lux::conformance::CreatePlayer(locked, std::move(options));
       });

@@ -150,9 +150,19 @@ private final class ConformanceHarness {
 
     func finishStep(expectingResults count: Int) async -> [String] {
         player.drainEvents()
-        var iterator = finishedPlays.makeAsyncIterator()
-        for _ in 0..<count {
-            _ = await iterator.next()
+        if count > 0 {
+            let completions = finishedPlays
+            await withTaskGroup(of: Void.self) { group in
+                group.addTask {
+                    var iterator = completions.makeAsyncIterator()
+                    for _ in 0..<count {
+                        _ = await iterator.next()
+                    }
+                }
+                group.addTask { try? await Task.sleep(for: .seconds(2)) }
+                _ = await group.next()
+                group.cancelAll()
+            }
         }
         await Task.yield()
         let outcomes = log.finished.filter { $0.step == log.step }.map(\.outcome)
@@ -252,8 +262,10 @@ final class EventTraceConformanceTests: XCTestCase {
         let player = harness.player
         var rejection: LuxPlayError?
         let started = expectation(description: "play requested")
+        let completed = expectation(description: "play completed")
         let play = Task { @MainActor in
             started.fulfill()
+            defer { completed.fulfill() }
             do {
                 try await player.play()
             } catch let error as LuxPlayError {
@@ -262,11 +274,12 @@ final class EventTraceConformanceTests: XCTestCase {
                 XCTFail("Expected a play error, got \(error)")
             }
         }
-        await fulfillment(of: [started])
+        defer { play.cancel() }
+        await fulfillment(of: [started], timeout: 2)
         XCTAssertFalse(try player.isPaused)
         try reject()
         player.drainEvents()
-        await play.value
+        await fulfillment(of: [completed], timeout: 2)
         return rejection
     }
 
