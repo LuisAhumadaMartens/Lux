@@ -136,7 +136,9 @@ class PlaybackStateMachine {
   [[nodiscard]] std::optional<absl::Time> DateAt(
       penumbra::MediaTime position) const;
   [[nodiscard]] std::optional<absl::Time> TimelineStartDate() const;
-  void Play(PlayCallback done);
+  enum class PlayAdmission { kCheckPolicy, kAlreadyAllowed };
+  bool Play(PlayCallback done,
+            PlayAdmission admission = PlayAdmission::kCheckPolicy);
   void Pause();
   absl::Status Seek(penumbra::MediaTime position);
   absl::Status Seek(penumbra::MediaTime position, double requested_seconds);

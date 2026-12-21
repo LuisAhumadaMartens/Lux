@@ -5,6 +5,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "absl/status/status.h"
@@ -19,6 +20,7 @@
 #include "umbra/player/ad_breaks.h"
 #include "umbra/player/events.h"
 #include "umbra/player/linear_ad_playback.h"
+#include "umbra/player/play_result.h"
 #include "umbra/player/player.h"
 #include "umbra/player/port_access.h"
 
@@ -395,6 +397,14 @@ TEST_F(ClientSidePlayerTest, NewContentLoadCancelsCreativeAndRestoration) {
 }
 
 TEST_F(ClientSidePlayerTest, PauseAndPlayReachTheCreative) {
+  bool consume_playback_grant = false;
+  options_.allow_playback = [this, &consume_playback_grant] {
+    const bool allowed = allow_playback_;
+    if (consume_playback_grant) {
+      allow_playback_ = false;
+    }
+    return allowed;
+  };
   Start();
   PlayTo(9);
   const auto ad = Creative();
@@ -409,7 +419,19 @@ TEST_F(ClientSidePlayerTest, PauseAndPlayReachTheCreative) {
     EXPECT_TRUE(internal::PollLinearAd(*player_)->paused);
     ASSERT_FALSE(creative->Rates().empty());
     EXPECT_DOUBLE_EQ(creative->Rates().back(), 0.0);
+    allow_playback_ = false;
+    player_->Play(
+        [this](PlayResult result) { results_.push_back(std::move(result)); });
+    const auto refused = internal::PollLinearAd(*player_);
+    ASSERT_TRUE(refused.has_value());
+    EXPECT_TRUE(refused->paused);
+    EXPECT_EQ(refused->vast_error, 0);
+    EXPECT_TRUE(player_->paused());
+
+    allow_playback_ = true;
+    consume_playback_grant = true;
     player_->Play({});
+    EXPECT_FALSE(allow_playback_);
     EXPECT_FALSE(player_->paused());
     EXPECT_FALSE(internal::PollLinearAd(*player_)->paused);
     EXPECT_DOUBLE_EQ(creative->Rates().back(), 1.0);
@@ -422,6 +444,9 @@ TEST_F(ClientSidePlayerTest, PauseAndPlayReachTheCreative) {
     EXPECT_EQ(Fake()->Seeks().back(), MediaTime::FromSeconds(9));
     EXPECT_FALSE(player_->error().has_value());
   });
+  Dispatch();
+  ASSERT_FALSE(results_.empty());
+  EXPECT_EQ(results_.back().code, PlayResultCode::kNotAllowed);
 }
 
 TEST_F(ClientSidePlayerTest, PausedPodKeepsItsNextCreativeHeld) {

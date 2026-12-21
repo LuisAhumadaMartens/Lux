@@ -2537,9 +2537,10 @@ class Player::Impl {
 
   void Play(PlayCallback done) {
     const std::weak_ptr<int> alive = alive_;
-    machine_.Play(std::move(done));
-    if (!alive.expired() && ad_machine_ && !ad_machine_->IsEnded()) {
-      ad_machine_->Play({});
+    if (machine_.Play(std::move(done)) && !alive.expired() && ad_machine_ &&
+        !ad_machine_->IsEnded()) {
+      ad_machine_->Play(
+          {}, pipeline::PlaybackStateMachine::PlayAdmission::kAlreadyAllowed);
     }
   }
 

@@ -1211,23 +1211,24 @@ void PlaybackStateMachine::SelectResource(const SourceFactory& resolve_source) {
   source_->Open(std::make_shared<SourceReceiver>(anchor_, source_generation_));
 }
 
-void PlaybackStateMachine::Play(PlayCallback done) {
+bool PlaybackStateMachine::Play(PlayCallback done, PlayAdmission admission) {
   assert(sequence_.CalledOnValidSequence());
   if (shut_down_) {
-    return;
+    return false;
   }
   SetNoSourceForCurrentTask();
-  if (!PlaybackAllowed()) {
+  if (admission == PlayAdmission::kCheckPolicy && !PlaybackAllowed()) {
     PushCompletion(std::move(done), PlayResultCode::kNotAllowed);
-    return;
+    return false;
   }
   if (error_.has_value() && error_->code == MediaErrorCode::kSrcNotSupported) {
     PushCompletion(std::move(done), PlayResultCode::kNotSupported,
                    error_->detail);
-    return;
+    return false;
   }
   pending_plays_.push_back(std::move(done));
   InternalPlay();
+  return true;
 }
 
 void PlaybackStateMachine::InternalPlay() {
