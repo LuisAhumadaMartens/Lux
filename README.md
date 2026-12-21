@@ -1,4 +1,4 @@
-# Lux
+# <img src="design/brand/lux-badge.svg" width="56" height="56" alt=""> Lux
 
 **Lux is a portable C++ media player engine designed around an HTML5-shaped
 (`HTMLMediaElement`) API.** It targets the web, Android and Google TV, iOS, iPadOS and tvOS, and

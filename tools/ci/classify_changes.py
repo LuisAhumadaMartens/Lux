@@ -13,7 +13,8 @@ DOCS_ONLY_FILES = frozenset({
     "NOTICE",
 })
 DOCS_ONLY_PREFIXES = (
-    "docs/", ".github/ISSUE_TEMPLATE/", "tools/site/", "tools/vale/")
+    "docs/", ".github/ISSUE_TEMPLATE/", "tools/site/", "tools/vale/",
+    "design/brand/")
 CODE_DOCS = frozenset({"docs/cpp-features.md"})
 TOKEN_PREFIXES = (
     "design/", "tools/design/", "antumbra/", ".github/workflows/", "tools/ci/",
@@ -32,7 +33,7 @@ AV_SYNC_PREFIXES = ("tools/av_sync/", "test/av_sync/")
 SITE_FILES = frozenset({".typos-adr.toml", ".typos.toml", ".vale.ini"})
 SITE_PREFIXES = (
     "docs/", "tools/site/", "tools/vale/", "settings/", ".github/workflows/",
-    "tools/ci/")
+    "tools/ci/", "design/brand/")
 SITE_HEADER_PREFIXES = ("umbra/", "penumbra/", "antumbra/")
 ZERO_SHA = "0" * 40
 
