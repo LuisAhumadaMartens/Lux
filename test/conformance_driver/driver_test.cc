@@ -265,6 +265,7 @@ TEST_F(ConformanceDriverTest, ReportsStepsThatHaveNothingToActOn) {
   ASSERT_EQ(DriverStep(driver_, "set_src", 1000), LUX_STATUS_OK);
   EXPECT_EQ(DriverStep(driver_, "open"), LUX_STATUS_UNSUPPORTED);
   EXPECT_EQ(DriverStep(driver_, "fail_open"), LUX_STATUS_UNSUPPORTED);
+  EXPECT_EQ(DriverStep(driver_, "decode_error"), LUX_STATUS_UNSUPPORTED);
 }
 
 TEST_F(ConformanceDriverTest, AttachesOnlyOnceAndOnlyToItsOwnPlayer) {

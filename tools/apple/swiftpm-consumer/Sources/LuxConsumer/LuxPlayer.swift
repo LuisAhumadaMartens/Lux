@@ -530,11 +530,7 @@ public final class LuxPlayer {
             continuation.finish()
         }
         metadataContinuations.removeAll()
-        let pendingPlays = playContinuations.values
-        playContinuations.removeAll()
-        for continuation in pendingPlays {
-            continuation.resume(throwing: LuxPlayError(reason: .aborted))
-        }
+        failPendingPlays(with: LuxPlayError(reason: .aborted))
     }
 
     public var source: String {
@@ -551,6 +547,7 @@ public final class LuxPlayer {
     }
 
     public func setSource(_ source: String) throws {
+        try settlePlaysBeforeLoad()
         let bytes = Array(source.utf8)
         try bytes.withUnsafeBufferPointer { buffer in
             try Self.check(lux_player_set_source(handle, buffer.baseAddress, buffer.count))
@@ -558,7 +555,19 @@ public final class LuxPlayer {
     }
 
     public func load() throws {
+        try settlePlaysBeforeLoad()
         try Self.check(lux_player_load(handle))
+    }
+
+    private func startupFailureAfterMetadata() throws -> LuxPlayError? {
+        guard let cause = try mediaError(), try readyState > 0 else { return nil }
+        return LuxPlayError(reason: .notSupported, mediaError: cause)
+    }
+
+    private func settlePlaysBeforeLoad() throws {
+        if !playContinuations.isEmpty, try startupFailureAfterMetadata() != nil {
+            deliverQueuedEntries(discardEvents: true)
+        }
     }
 
     public func play() async throws {
@@ -572,6 +581,9 @@ public final class LuxPlayer {
                         return
                     }
                     do {
+                        if let failure = try startupFailureAfterMetadata() {
+                            throw failure
+                        }
                         try Self.check(lux_player_play_with_id(handle, request))
                         playContinuations[request] = continuation
                     } catch {
@@ -590,6 +602,14 @@ public final class LuxPlayer {
 
     private func finishPlay(_ request: UInt64, with result: Result<Void, any Error>) {
         playContinuations.removeValue(forKey: request)?.resume(with: result)
+    }
+
+    private func failPendingPlays(with error: any Error) {
+        let pending = playContinuations.values
+        playContinuations.removeAll()
+        for continuation in pending {
+            continuation.resume(throwing: error)
+        }
     }
 
     public func pause() throws {
@@ -1115,7 +1135,7 @@ public final class LuxPlayer {
         }
     }
 
-    private func deliverQueuedEntries() {
+    private func deliverQueuedEntries(discardEvents: Bool = false) {
         var entry = lux_queue_entry()
         entry.struct_size = UInt32(MemoryLayout<lux_queue_entry>.size)
         while true {
@@ -1136,7 +1156,17 @@ public final class LuxPlayer {
                 } else {
                     finishPlay(entry.request_id, with: .failure(Self.playError(entry.play_result, detail: detail)))
                 }
-            } else if let mapped = Self.map(entry.event) {
+            } else {
+                if entry.event.type == UInt32(LUX_EVENT_ERROR), !playContinuations.isEmpty {
+                    do {
+                        if let failure = try startupFailureAfterMetadata() {
+                            failPendingPlays(with: failure)
+                        }
+                    } catch {
+                        failPendingPlays(with: error)
+                    }
+                }
+                guard !discardEvents, let mapped = Self.map(entry.event) else { continue }
                 for continuation in eventContinuations.values {
                     continuation.yield(mapped)
                 }

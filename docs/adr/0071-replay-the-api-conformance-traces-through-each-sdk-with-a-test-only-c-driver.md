@@ -113,6 +113,10 @@ its interpreter learns it.
   ([ADR-0041](0041-releases-and-package-publication.md)); the API baseline is regenerated with it.
 - Cancelling the awaiting task throws `CancellationError` and leaves the play request in place, because a cancelled
   wait is not a `pause()`. Closing the player rejects every pending request as aborted.
+- A fatal error after metadata can leave an HTML play promise pending. Swift promises to return when playback
+  starts, so the wrapper settles outstanding waits at the error's position in the event queue. It throws
+  `LuxPlayError` with the resource's media error and rejects new calls while that error is current. Before
+  metadata, the native play result supplies the cause of a failed open.
 - The Swift suite takes one new event stream per step and reads all of them after it has closed the player. Each
   stream holds the events delivered from its step onwards, so the difference between two neighbours is the events of
   one step. The suite needs no sleep, no polling and no assumption about task scheduling to collect them.

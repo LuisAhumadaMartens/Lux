@@ -255,32 +255,40 @@ final class EventTraceConformanceTests: XCTestCase {
     }
 
     @MainActor
-    private func playRejection(
+    private func playRejections(
         on harness: ConformanceHarness,
-        after reject: () throws -> Void
-    ) async throws -> LuxPlayError? {
+        count: Int = 1,
+        after reject: (() throws -> Void)? = nil
+    ) async throws -> [LuxPlayError] {
         let player = harness.player
-        var rejection: LuxPlayError?
+        var rejections: [LuxPlayError] = []
         let started = expectation(description: "play requested")
         let completed = expectation(description: "play completed")
-        let play = Task { @MainActor in
-            started.fulfill()
-            defer { completed.fulfill() }
-            do {
-                try await player.play()
-            } catch let error as LuxPlayError {
-                rejection = error
-            } catch {
-                XCTFail("Expected a play error, got \(error)")
+        started.expectedFulfillmentCount = count
+        completed.expectedFulfillmentCount = count
+        let plays = (0..<count).map { _ in
+            Task { @MainActor in
+                started.fulfill()
+                defer { completed.fulfill() }
+                do {
+                    try await player.play()
+                    XCTFail("Expected play to throw")
+                } catch let error as LuxPlayError {
+                    rejections.append(error)
+                } catch {
+                    XCTFail("Expected a play error, got \(error)")
+                }
             }
         }
-        defer { play.cancel() }
+        defer { plays.forEach { $0.cancel() } }
         await fulfillment(of: [started], timeout: 2)
-        XCTAssertFalse(try player.isPaused)
-        try reject()
+        if let reject {
+            XCTAssertFalse(try player.isPaused)
+            try reject()
+        }
         player.drainEvents()
         await fulfillment(of: [completed], timeout: 2)
-        return rejection
+        return rejections
     }
 
     @MainActor
@@ -289,10 +297,10 @@ final class EventTraceConformanceTests: XCTestCase {
         try harness.driver.step("set_src", 3000)
         try harness.player.setSource(ConformanceHarness.source)
         try harness.driver.step("open")
-        let rejection = try await playRejection(on: harness) {
+        let rejections = try await playRejections(on: harness) {
             try harness.player.pause()
         }
-        XCTAssertEqual(rejection, LuxPlayError(reason: .aborted))
+        XCTAssertEqual(rejections, [LuxPlayError(reason: .aborted)])
         await harness.finish()
     }
 
@@ -301,12 +309,80 @@ final class EventTraceConformanceTests: XCTestCase {
         let harness = try ConformanceHarness.make()
         try harness.driver.step("set_src", 3000)
         try harness.player.setSource(ConformanceHarness.source)
-        let rejection = try await playRejection(on: harness) {
+        let rejections = try await playRejections(on: harness) {
             try harness.driver.step("fail_open")
         }
         let cause = LuxMediaError(code: 2, message: "LUX-1002: Network request denied")
-        XCTAssertEqual(rejection, LuxPlayError(reason: .notSupported, mediaError: cause))
+        XCTAssertEqual(rejections, [LuxPlayError(reason: .notSupported, mediaError: cause)])
         XCTAssertEqual(try harness.player.mediaError()?.code, 4)
+        await harness.finish()
+    }
+
+    @MainActor
+    func testFatalDecodeErrorRejectsEveryPlayWaitingForPresentation() async throws {
+        let harness = try ConformanceHarness.make()
+        try harness.driver.step("set_src", 3000)
+        try harness.player.setSource(ConformanceHarness.source)
+        try harness.driver.step("open")
+        XCTAssertGreaterThan(try harness.player.readyState, 0)
+        let rejections = try await playRejections(on: harness, count: 2) {
+            try harness.driver.step("decode_error")
+        }
+        let cause = LuxMediaError(code: 3, message: "LUX-3001: Media data is corrupt")
+        let expected = LuxPlayError(reason: .notSupported, mediaError: cause)
+        XCTAssertEqual(rejections, [expected, expected])
+        await harness.finish()
+    }
+
+    @MainActor
+    func testPlaybackThatStartedBeforeAFatalErrorStillReturnsSuccessfully() async throws {
+        let harness = try ConformanceHarness.make()
+        try harness.driver.step("set_src", 3000)
+        try harness.player.setSource(ConformanceHarness.source)
+        try harness.driver.step("open")
+        await harness.startPlay()
+        try harness.driver.step("preroll")
+        try harness.driver.step("presenting")
+        try harness.driver.step("decode_error")
+        let outcomes = await harness.finishStep(expectingResults: 1)
+        XCTAssertEqual(outcomes, ["result:ok"])
+        XCTAssertEqual(try harness.player.mediaError()?.code, 3)
+        await harness.finish()
+    }
+
+    @MainActor
+    func testPlayAfterTheFatalEventWasDrainedThrowsTheCurrentMediaError() async throws {
+        let harness = try ConformanceHarness.make()
+        try harness.driver.step("set_src", 3000)
+        try harness.player.setSource(ConformanceHarness.source)
+        try harness.driver.step("open")
+        try harness.driver.step("decode_error")
+        harness.player.drainEvents()
+        let rejections = try await playRejections(on: harness)
+        let cause = LuxMediaError(code: 3, message: "LUX-3001: Media data is corrupt")
+        XCTAssertEqual(rejections, [LuxPlayError(reason: .notSupported, mediaError: cause)])
+        await harness.finish()
+    }
+
+    @MainActor
+    func testReplacingAFailedSourcePreservesEachPlaysOutcome() async throws {
+        let harness = try ConformanceHarness.make()
+        try harness.driver.step("set_src", 3000)
+        try harness.player.setSource(ConformanceHarness.source)
+        try harness.driver.step("open")
+        let rejections = try await playRejections(on: harness) {
+            try harness.driver.step("decode_error")
+            try harness.driver.step("set_src", 3000)
+            try harness.player.setSource("https://example.test/replacement.mp4")
+        }
+        let cause = LuxMediaError(code: 3, message: "LUX-3001: Media data is corrupt")
+        XCTAssertEqual(rejections, [LuxPlayError(reason: .notSupported, mediaError: cause)])
+        try harness.driver.step("open")
+        await harness.startPlay()
+        try harness.driver.step("preroll")
+        try harness.driver.step("presenting")
+        let outcomes = await harness.finishStep(expectingResults: 1)
+        XCTAssertEqual(outcomes, ["result:ok"])
         await harness.finish()
     }
 

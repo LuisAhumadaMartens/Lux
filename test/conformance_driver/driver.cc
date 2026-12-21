@@ -295,14 +295,16 @@ int32_t Step(const DriverPtr& driver, std::string_view action,
   if (action == "finish_playback") {
     return RequestBatches(driver, kFinishRounds);
   }
-  if (action != "open" && action != "fail_open" && action != "seek" &&
+  const bool delivers_source_callback =
+      action == "open" || action == "fail_open" || action == "decode_error";
+  if (!delivers_source_callback && action != "seek" &&
       action != "complete_seek") {
     return LUX_STATUS_INVALID_ARGUMENT;
   }
   if (driver->source == nullptr) {
     return LUX_STATUS_UNSUPPORTED;
   }
-  if ((action == "open" || action == "fail_open") &&
+  if (delivers_source_callback &&
       (driver->source->sink == nullptr || driver->source->closed)) {
     return LUX_STATUS_UNSUPPORTED;
   }
@@ -313,6 +315,12 @@ int32_t Step(const DriverPtr& driver, std::string_view action,
     return Run(driver, [source = driver->source] {
       source->FailOpen(umbra::player::test::DetailFor(
           umbra::base::ErrorCode::kNetworkAccessDenied));
+    });
+  }
+  if (action == "decode_error") {
+    return Run(driver, [source = driver->source] {
+      source->sink->OnSourceError(umbra::player::test::DetailFor(
+          umbra::base::ErrorCode::kMediaCorrupt));
     });
   }
   if (action == "seek") {
