@@ -27,6 +27,14 @@ enum EventTraceCases {
                 EventTraceStep(action: "preroll", argument: 0, expected: ["loadeddata", "canplay", "canplaythrough"]),
             ]),
         EventTraceCase(
+            name: "open-failure-rejects-the-pending-play",
+            ignored: ["progress", "suspend"],
+            steps: [
+                EventTraceStep(action: "set_src", argument: 3000, expected: ["loadstart"]),
+                EventTraceStep(action: "play", argument: 0, expected: ["play", "waiting"]),
+                EventTraceStep(action: "fail_open", argument: 0, expected: ["error", "result:rejected"]),
+            ]),
+        EventTraceCase(
             name: "pause-rejects-the-pending-play",
             ignored: ["progress", "suspend"],
             steps: [

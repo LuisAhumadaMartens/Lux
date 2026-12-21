@@ -245,11 +245,10 @@ final class EventTraceConformanceTests: XCTestCase {
     }
 
     @MainActor
-    func testPlayThrowsTheReasonWhenPauseRejectsIt() async throws {
-        let harness = try ConformanceHarness.make()
-        try harness.driver.step("set_src", 3000)
-        try harness.player.setSource(ConformanceHarness.source)
-        try harness.driver.step("open")
+    private func playRejection(
+        on harness: ConformanceHarness,
+        after reject: () throws -> Void
+    ) async throws -> LuxPlayError? {
         let player = harness.player
         var rejection: LuxPlayError?
         let started = expectation(description: "play requested")
@@ -265,10 +264,36 @@ final class EventTraceConformanceTests: XCTestCase {
         }
         await fulfillment(of: [started])
         XCTAssertFalse(try player.isPaused)
-        try player.pause()
+        try reject()
         player.drainEvents()
         await play.value
+        return rejection
+    }
+
+    @MainActor
+    func testPlayThrowsTheReasonWhenPauseRejectsIt() async throws {
+        let harness = try ConformanceHarness.make()
+        try harness.driver.step("set_src", 3000)
+        try harness.player.setSource(ConformanceHarness.source)
+        try harness.driver.step("open")
+        let rejection = try await playRejection(on: harness) {
+            try harness.player.pause()
+        }
         XCTAssertEqual(rejection, LuxPlayError(reason: .aborted))
+        await harness.finish()
+    }
+
+    @MainActor
+    func testPlayThrowsTheCauseAsAMediaErrorWhenTheSourceFailsToOpen() async throws {
+        let harness = try ConformanceHarness.make()
+        try harness.driver.step("set_src", 3000)
+        try harness.player.setSource(ConformanceHarness.source)
+        let rejection = try await playRejection(on: harness) {
+            try harness.driver.step("fail_open")
+        }
+        let cause = LuxMediaError(code: 2, message: "LUX-1002: Network request denied")
+        XCTAssertEqual(rejection, LuxPlayError(reason: .notSupported, mediaError: cause))
+        XCTAssertEqual(try harness.player.mediaError()?.code, 4)
         await harness.finish()
     }
 
