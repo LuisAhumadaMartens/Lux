@@ -310,7 +310,8 @@ Before adding `apple-ok` to **Protect main**, verify the check on a documentatio
 an Umbra-only pull request, and an Apple pull request with a deliberately failing XCTest. After `apple-ok`
 passes on the Umbra-only head, add `full-ci` and verify that the earlier success cannot satisfy the gate
 while the simulator jobs are pending. Add an unrelated label to the failing pull request and confirm that
-its `apple-ok` check still shows the failure.
+its `apple-ok` check still shows the failure. Add an unrelated label to a passing pull request without
+changing its head and confirm that the passing `apple-ok` check still satisfies the ruleset.
 
 For a deliberate history rewrite, the repository administrator adds the **Repository admin** role to the
 ruleset bypass list with **Always allow** for the duration of the operation. Remove that entry immediately
