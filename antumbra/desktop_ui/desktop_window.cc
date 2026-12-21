@@ -291,7 +291,7 @@ class DesktopWindow::Impl final
     if (link_driven_) {
       UpdateRefreshDemand(*prepared);
     } else if (prepared->presentable && OnScreen()) {
-      PresentPrepared(*prepared, 0);
+      PresentFrame(0);
     }
     return prepared->animated;
   }
@@ -483,11 +483,11 @@ class DesktopWindow::Impl final
     ui_->SetMotion(ResolveMotion(preference, system_reduced));
   }
 
-  void PresentPrepared(const PreparedFrame& prepared, std::int64_t lead_us) {
+  void PresentFrame(std::int64_t lead_us) {
+    const auto time = umbra::player::internal::PresentationTime(player_);
     const auto status = penumbra::desktop::PresentDesktopWindowFrame(
         *port_, window_->window->get(),
-        penumbra::MediaTime::FromMicroseconds(ToMicros(prepared.media_time) +
-                                              lead_us));
+        time + penumbra::TimeDelta::FromMicroseconds(lead_us));
     if (!status.ok() && !absl::IsFailedPrecondition(status)) {
       LUX_LOG_EVERY_MS(kRender, kWarning, kCaptionDiagnosticIntervalMs)
           << "Cannot present desktop frame: " << status.message();
@@ -525,7 +525,7 @@ class DesktopWindow::Impl final
       drawn_.reset();
       return;
     }
-    PresentPrepared(*prepared, PresentLeadMicros(deadline, *prepared));
+    PresentFrame(PresentLeadMicros(deadline, *prepared));
     if (alive.Expired() || ui_ == nullptr) {
       return;
     }

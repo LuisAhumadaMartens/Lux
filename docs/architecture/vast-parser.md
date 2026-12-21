@@ -50,6 +50,10 @@ For inline schedules, creative duration and clock or percentage skip offsets
 are converted to ad times. A percentage requires a valid creative duration.
 The built-in provider reports skip availability at the offset and rejects early
 skip requests. The desktop player supplies progress from the creative clock.
+The window selects frames using the active decoder's presentation clock.
+This lets it drain a final frame whose timestamp falls beyond the duration
+declared by a playlist. Tracking stays bounded by the creative's media
+duration, and the public content playhead stays fixed until the break ends.
 
 ## VMAP schedule parsing
 

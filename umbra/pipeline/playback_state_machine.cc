@@ -559,6 +559,17 @@ penumbra::MediaTime PlaybackStateMachine::CurrentTime() {
   return position_;
 }
 
+penumbra::MediaTime PlaybackStateMachine::PresentationTime() const {
+  assert(sequence_.CalledOnValidSequence());
+  if (Control() != nullptr && !seeking_ && !playback_ended_ && !error_) {
+    const auto snapshot = Control()->GetSnapshot();
+    if (snapshot.ok() && snapshot->media_time.is_finite()) {
+      return snapshot->media_time;
+    }
+  }
+  return position_;
+}
+
 std::optional<PlaybackStateMachine::BufferedRange>
 PlaybackStateMachine::GetBufferedRange() const {
   if (opened_ && url_source_.has_value()) {

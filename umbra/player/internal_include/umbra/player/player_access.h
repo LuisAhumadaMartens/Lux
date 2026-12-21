@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "absl/time/time.h"
+#include "penumbra/interface/media_time.h"
 #include "penumbra/interface/player.h"
 #include "penumbra/interface/port.h"
 #include "penumbra/interface/task_runner.h"
@@ -44,6 +45,7 @@ class PlayerAccess {
                            const observability::MetricsEvent& event);
   static CaptionFontSnapshot GetCaptionFonts(Player& player);
   static std::shared_ptr<penumbra::Port> GetPort(Player& player);
+  static penumbra::MediaTime PresentationTime(Player& player);
   static bool RunsOnControlSequence(Player& player);
   [[nodiscard]] static Subscription AddSettingsListener(
       Player& player, std::function<void(std::string_view)> listener);

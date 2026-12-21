@@ -201,6 +201,7 @@ class PlaybackStateMachine {
     return error_;
   }
   [[nodiscard]] penumbra::MediaTime CurrentTime();
+  [[nodiscard]] penumbra::MediaTime PresentationTime() const;
   [[nodiscard]] std::optional<double> DefaultStartPositionSeconds() const {
     return default_start_position_seconds_;
   }

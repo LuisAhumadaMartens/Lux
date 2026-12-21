@@ -2567,6 +2567,11 @@ class Player::Impl {
 
   Settings& settings() { return settings_; }
   const Settings& settings() const { return settings_; }
+  penumbra::MediaTime PresentationTime() const {
+    return ad_machine_ ? ad_machine_->PresentationTime()
+                       : machine_.PresentationTime();
+  }
+
   std::shared_ptr<penumbra::Port> GetPort() const { return port_; }
   bool RunsOnControlSequence() const {
     return control_ != nullptr && control_->RunsTasksInCurrentSequence();
@@ -3000,6 +3005,10 @@ std::shared_ptr<penumbra::Port> PlayerAccess::GetPort(Player& player) {
   return player.impl_->GetPort();
 }
 
+penumbra::MediaTime PlayerAccess::PresentationTime(Player& player) {
+  return player.impl_->PresentationTime();
+}
+
 bool PlayerAccess::RunsOnControlSequence(Player& player) {
   return player.impl_->RunsOnControlSequence();
 }
@@ -3051,6 +3060,10 @@ std::weak_ptr<void> LinearAdPlayerLifetime(Player& player) {
 
 std::shared_ptr<penumbra::Port> GetPort(Player& player) {
   return PlayerAccess::GetPort(player);
+}
+
+penumbra::MediaTime PresentationTime(Player& player) {
+  return PlayerAccess::PresentationTime(player);
 }
 
 bool RunsOnControlSequence(Player& player) {

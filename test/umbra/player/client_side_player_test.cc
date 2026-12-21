@@ -20,6 +20,7 @@
 #include "umbra/player/events.h"
 #include "umbra/player/linear_ad_playback.h"
 #include "umbra/player/player.h"
+#include "umbra/player/port_access.h"
 
 namespace umbra::player::test {
 namespace {
@@ -92,6 +93,31 @@ class ClientSidePlayerTest : public PlayerFixture {
     return seconds;
   }
 };
+
+TEST_F(ClientSidePlayerTest,
+       PresentationClockFollowsTheOutputPastTheDeclaredDuration) {
+  Start();
+  PlayTo(12);
+  const auto ad = Creative();
+  Do([&] { ad->CompleteOpen(); });
+  Preroll();
+  PortState(PlayerState::kPresenting);
+  Do([&] {
+    const auto tail = MediaTime::FromMilliseconds(10040);
+    Fake()->SetMediaTime(tail);
+    const auto sample = internal::PollLinearAd(*player_);
+    ASSERT_TRUE(sample.has_value());
+    EXPECT_FALSE(sample->complete);
+    EXPECT_EQ(sample->position, penumbra::TimeDelta::FromSeconds(10));
+    EXPECT_EQ(internal::PresentationTime(*player_), tail);
+    EXPECT_DOUBLE_EQ(player_->current_time(), 12.0);
+    internal::EndLinearAd(*player_);
+    const auto content_tail = MediaTime::FromMilliseconds(120040);
+    Fake()->SetMediaTime(content_tail);
+    EXPECT_EQ(internal::PresentationTime(*player_), content_tail);
+    EXPECT_DOUBLE_EQ(player_->current_time(), 120.0);
+  });
+}
 
 TEST_F(ClientSidePlayerTest,
        LinearAdUsesContentOutputAndRestoresSelectedTracks) {
