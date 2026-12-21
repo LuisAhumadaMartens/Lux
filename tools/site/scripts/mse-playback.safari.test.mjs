@@ -11,7 +11,7 @@ import { evidence, trustedText, writeJsonEvidence, writePngEvidence } from "./br
 import {
   assertMsePlayback, h264Clips, hlsFmp4Source, loadFixture, mediaSourceSupports, observeMsePlayback, progressiveSource,
 } from "./mse-conformance.mjs";
-import { WebDriverPage, WebDriverSession, pageErrorScript } from "./webdriver.mjs";
+import { WebDriverPage, WebDriverSession, pageErrorScript, waitForWebDriver } from "./webdriver.mjs";
 
 const repositoryRoot = resolve(fileURLToPath(new URL("../../..", import.meta.url)));
 const bindingsDirectory = resolve(repositoryRoot, process.env.LUX_WASM_BINDINGS_DIR ?? "build/wasm-release/web");
@@ -112,27 +112,20 @@ function freePort() {
 
 async function startDriver() {
   const port = await freePort();
+  const address = `http://127.0.0.1:${port}`;
+  const startup = new AbortController();
   driver = spawn("safaridriver", ["-p", String(port)], { stdio: ["ignore", "inherit", "inherit"] });
-  const exited = new Promise((_, reject) => {
-    driver.once("exit", (code) => reject(new Error(`safaridriver exited with ${code}`)));
-    driver.once("error", reject);
-  });
-  const ready = (async () => {
-    for (let attempt = 0; attempt < 100; attempt += 1) {
-      try {
-        const response = await fetch(`http://127.0.0.1:${port}/status`);
-        if (response.ok) {
-          return;
-        }
-      } catch {
-        await new Promise((resolveDelay) => setTimeout(resolveDelay, 100));
-      }
-    }
-    throw new Error("safaridriver did not start");
-  })();
-  await Promise.race([ready, exited]);
-  driver.removeAllListeners("exit");
-  return `http://127.0.0.1:${port}`;
+  const onExit = (code, signal) => startup.abort(new Error(`safaridriver exited with ${signal ?? code}`));
+  const onError = (error) => startup.abort(error);
+  driver.once("exit", onExit);
+  driver.once("error", onError);
+  try {
+    await waitForWebDriver(address, { signal: startup.signal });
+    return address;
+  } finally {
+    driver.off("exit", onExit);
+    driver.off("error", onError);
+  }
 }
 
 function serve(request, response) {
@@ -212,12 +205,15 @@ after(async () => {
   try {
     await session?.end();
   } finally {
-    driver?.kill();
-    if (server?.listening) {
-      await new Promise((resolveClose) => {
-        server.close(resolveClose);
-        server.closeAllConnections();
-      });
+    try {
+      driver?.kill();
+    } finally {
+      if (server?.listening) {
+        await new Promise((resolveClose) => {
+          server.close(resolveClose);
+          server.closeAllConnections();
+        });
+      }
     }
   }
   if (skip || !browser) {
