@@ -35,7 +35,8 @@ std::optional<std::string> Serialise(const ThemeFiles& files,
   base::JsonValue::Object members;
   for (const auto& [path, content] : files) {
     if (IsBinaryFile(path)) {
-      members.emplace_back(path, base::JsonValue{absl::Base64Escape(content)});
+      members.push_back(
+          {.key = path, .value = base::JsonValue{absl::Base64Escape(content)}});
     } else if (IsJsonFile(path)) {
       auto parsed = base::ParseJson(
           content, base::JsonLimits{.max_nesting = kMaxJsonNesting,
@@ -45,14 +46,15 @@ std::optional<std::string> Serialise(const ThemeFiles& files,
                std::string(parsed.status().message()));
         return std::nullopt;
       }
-      members.emplace_back(path, std::move(*parsed));
+      members.push_back({.key = path, .value = std::move(*parsed)});
     } else {
-      members.emplace_back(path, base::JsonValue{content});
+      members.push_back({.key = path, .value = base::JsonValue{content}});
     }
   }
   base::JsonValue::Object root;
-  root.emplace_back("bundle", Number("1"));
-  root.emplace_back("files", base::JsonValue{std::move(members)});
+  root.push_back({.key = "bundle", .value = Number("1")});
+  root.push_back(
+      {.key = "files", .value = base::JsonValue{std::move(members)}});
   auto text = base::SerializeCanonicalJson(base::JsonValue{std::move(root)});
   if (!text.ok()) {
     Report(diagnostics, Severity::kError, "theme.json.number", "", "",
@@ -95,9 +97,9 @@ const base::JsonValue::Object* ReadEntries(
     return nullptr;
   }
   for (const auto& member : *root) {
-    if (member.first != "bundle" && member.first != "files") {
+    if (member.key != "bundle" && member.key != "files") {
       Fail(diagnostics, "theme.bundle.member", "",
-           absl::StrCat("a bundle has no member \"", member.first, "\""));
+           absl::StrCat("a bundle has no member \"", member.key, "\""));
       return nullptr;
     }
   }

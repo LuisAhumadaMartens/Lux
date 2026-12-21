@@ -326,8 +326,8 @@ class Checker {
   static const base::JsonValue* FindMember(
       const base::JsonValue::Object& object, std::string_view key) {
     const auto found = std::ranges::find_if(
-        object, [key](const auto& entry) { return entry.first == key; });
-    return found == object.end() ? nullptr : &found->second;
+        object, [key](const auto& entry) { return entry.key == key; });
+    return found == object.end() ? nullptr : &found->value;
   }
 
   void CheckTokens() {

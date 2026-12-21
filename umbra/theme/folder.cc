@@ -5,7 +5,6 @@
 #include <filesystem>
 #include <fstream>
 #include <ios>
-#include <iterator>
 #include <optional>
 #include <string>
 #include <system_error>
@@ -19,14 +18,19 @@ namespace umbra::theme {
 
 namespace {
 
-bool ReadFile(const std::filesystem::path& path, std::string& content) {
+bool ReadFile(const std::filesystem::path& path, size_t size,
+              std::string& content) {
   std::ifstream stream(path, std::ios::binary);
   if (!stream) {
     return false;
   }
-  content.assign(std::istreambuf_iterator<char>(stream),
-                 std::istreambuf_iterator<char>());
-  return !stream.bad();
+  content.resize(size + 1);
+  stream.read(content.data(), static_cast<std::streamsize>(content.size()));
+  if (stream.bad()) {
+    return false;
+  }
+  content.resize(static_cast<size_t>(stream.gcount()));
+  return content.size() == size;
 }
 
 }
@@ -88,7 +92,7 @@ std::optional<ThemeFiles> ReadFolder(const std::filesystem::path& folder,
     }
     budget -= static_cast<size_t>(size);
     std::string content;
-    if (!ReadFile(entry.path(), content)) {
+    if (!ReadFile(entry.path(), static_cast<size_t>(size), content)) {
       Report(diagnostics, Severity::kError, "theme.folder.read", name, "",
              "the file cannot be read");
       failed = true;

@@ -6,7 +6,6 @@
 #include <optional>
 #include <string>
 #include <string_view>
-#include <utility>
 #include <variant>
 #include <vector>
 
@@ -38,14 +37,21 @@ class JsonNumber {
   int64_t point_ = 0;
 };
 
+struct JsonMember;
+
 struct JsonValue {
-  using Object = std::vector<std::pair<std::string, JsonValue>>;
+  using Object = std::vector<JsonMember>;
   using Array = std::vector<JsonValue>;
 
   std::variant<std::nullptr_t, bool, JsonNumber, std::string, Object, Array>
       value;
 
   [[nodiscard]] const JsonValue* Find(std::string_view key) const;
+};
+
+struct JsonMember {
+  std::string key;
+  JsonValue value;
 };
 
 [[nodiscard]] bool IsValidUtf8(std::string_view text);

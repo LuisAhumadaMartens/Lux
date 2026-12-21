@@ -180,7 +180,7 @@ class Parser {
       if (!value.ok()) {
         return value;
       }
-      object.emplace_back(std::move(*key), std::move(*value));
+      object.push_back({.key = std::move(*key), .value = std::move(*value)});
       if (Take('}')) {
         return JsonValue{std::move(object)};
       }
@@ -460,11 +460,10 @@ absl::Status AppendCanonicalArray(const JsonValue::Array& array,
 
 absl::Status AppendCanonicalObject(const JsonValue::Object& object,
                                    std::string& output) {
-  using Member = std::pair<std::string, JsonValue>;
-  std::vector<std::pair<std::u16string, const Member*>> ordered;
+  std::vector<std::pair<std::u16string, const JsonMember*>> ordered;
   ordered.reserve(object.size());
-  for (const Member& member : object) {
-    ordered.emplace_back(ToUtf16(member.first), &member);
+  for (const JsonMember& member : object) {
+    ordered.emplace_back(ToUtf16(member.key), &member);
   }
   std::ranges::sort(ordered, [](const auto& left, const auto& right) {
     return left.first < right.first;
@@ -476,9 +475,9 @@ absl::Status AppendCanonicalObject(const JsonValue::Object& object,
       output.push_back(',');
     }
     first = false;
-    AppendCanonicalString(entry.second->first, output);
+    AppendCanonicalString(entry.second->key, output);
     output.push_back(':');
-    if (absl::Status status = AppendCanonical(entry.second->second, output);
+    if (absl::Status status = AppendCanonical(entry.second->value, output);
         !status.ok()) {
       return status;
     }
@@ -636,8 +635,8 @@ const JsonValue* JsonValue::Find(std::string_view key) const {
     return nullptr;
   }
   const auto found = std::ranges::find_if(
-      *object, [key](const auto& entry) { return entry.first == key; });
-  return found == object->end() ? nullptr : &found->second;
+      *object, [key](const auto& entry) { return entry.key == key; });
+  return found == object->end() ? nullptr : &found->value;
 }
 
 bool IsValidUtf8(std::string_view text) {
