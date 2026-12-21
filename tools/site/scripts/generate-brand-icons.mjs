@@ -9,7 +9,6 @@ const background = '#10131A';
 const info = { author: 'xcode', version: 1 };
 const mark = await readFile(new URL('lux-mark.svg', brand), 'utf8');
 const badge = await readFile(new URL('lux-badge.svg', brand), 'utf8');
-const small = await readFile(new URL('lux-mark-small.svg', brand), 'utf8');
 const mono = await readFile(new URL('lux-mark-mono.svg', brand), 'utf8');
 
 function icon(svg, width = 690, height = width, plate = 'square', scale = 1) {
@@ -149,7 +148,7 @@ async function androidVector(page, svg) {
   }, svg);
   return `<vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-  <group android:pivotX="483.5" android:pivotY="498" android:scaleX="0.12" android:scaleY="0.12"
+  <group android:pivotX="483.5" android:pivotY="498" android:scaleX="0.10" android:scaleY="0.10"
       android:translateX="-429.5" android:translateY="-444">
 ${paths.join('\n')}
   </group>

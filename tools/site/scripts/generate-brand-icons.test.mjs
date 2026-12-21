@@ -59,6 +59,27 @@ test('generate platform resources from the brand vectors', async t => {
     assert.deepEqual([...new Set(String(mono).match(/#[0-9A-F]{6}/g))], ['#FFFFFF']);
   });
 
+  await t.test('keep both Android layers inside the 66 dp safe circle', async () => {
+    for (const name of ['foreground', 'monochrome']) {
+      const vector = String(await read(`android/res/drawable/lux_${name}.xml`));
+      const group = vector.match(/<group\b[^>]*>/)[0];
+      const attribute = name => Number(group.match(new RegExp(`android:${name}="([^"]+)"`))[1]);
+      const [pivotX, pivotY, scaleX, scaleY, translateX, translateY] =
+        ['pivotX', 'pivotY', 'scaleX', 'scaleY', 'translateX', 'translateY'].map(attribute);
+      const paths = [...vector.matchAll(/<path android:pathData="([^"]+)"[^>]*>/g)];
+      assert.ok(paths.length > 0);
+      for (const [element, path] of paths) {
+        const stroke = Number(element.match(/android:strokeWidth="([^"]+)"/)?.[1] ?? 0);
+        const strokeRadius = stroke * Math.max(scaleX, scaleY) / 2;
+        for (const [, x, y] of path.matchAll(/[ML]([\d.]+),([\d.]+)/g)) {
+          const dx = (Number(x) - pivotX) * scaleX + pivotX + translateX - 54;
+          const dy = (Number(y) - pivotY) * scaleY + pivotY + translateY - 54;
+          assert.ok(Math.hypot(dx, dy) + strokeRadius <= 33, `${name} vertex ${x},${y}`);
+        }
+      }
+    }
+  });
+
   await t.test('keep the Apple TV artwork and its opaque backplate in different layers', async () => {
     const catalog = 'tvos/Assets.xcassets/App Icon & Top Shelf Image.brandassets';
     const { assets } = await readJSON(catalog + '/Contents.json');
