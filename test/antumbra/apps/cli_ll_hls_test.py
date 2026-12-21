@@ -152,6 +152,9 @@ def check_recovery_playback(origin, evidence, failed, recovered):
         problems.append(f"playback stalled during the recovery test at {positions} us")
     if any(record["kind"] == "lost" for record in evidence):
         problems.append("the recovery evidence lost records")
+    media = origin.media_requests()
+    problems.extend(f"{path} fetched {media.count(path)} times"
+                    for path in LIVE_SEGMENTS if media.count(path) > 1)
     return problems
 
 
