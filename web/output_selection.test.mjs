@@ -137,7 +137,7 @@ test("encrypted, HDR and iPhone rules take precedence over a WebCodecs preferenc
   }
 });
 
-test("IMA requires MSE unless the integrator explicitly selects WebCodecs", async () => {
+test("IMA prefers playable MSE and honours a playable WebCodecs override", async () => {
   const session = new CapabilitySession(browser());
   const forcedMse = await SelectOutputPath(
     presentation([rendition("high", stream("v", "video"))], { activeIma: true }),
@@ -150,18 +150,64 @@ test("IMA requires MSE unless the integrator explicitly selects WebCodecs", asyn
     }),
     session,
   );
+  assert.equal(forcedMse.path, "mse");
   assert.equal(forcedMse.reason, "ima_requires_mse");
+  assert.deepEqual(forcedMse.warnings, []);
   assert.equal(overridden.path, "webcodecs");
-  assert.ok(overridden.warnings.includes("ima_unavailable_on_webcodecs"));
+  assert.deepEqual(overridden.warnings, ["ima_unavailable_on_webcodecs"]);
 });
 
-test("automatic selection does not leave MSE for WebCodecs when IMA requires MSE", async () => {
+test("IMA does not prevent playable WebCodecs fallback when MSE is unavailable", async () => {
   const result = await SelectOutputPath(
     presentation([rendition("high", stream("v", "video"))], { activeIma: true }),
     new CapabilitySession(browser({ mse: false })),
   );
-  assert.equal(result.path, "unsupported");
-  assert.equal(result.reason, "no_supported_output_path");
+  assert.equal(result.path, "webcodecs");
+  assert.equal(result.reason, "mse_unavailable_webcodecs_fallback");
+  assert.equal(result.renditions[0].eligible, true);
+  assert.deepEqual(result.warnings, ["ima_unavailable_on_webcodecs"]);
+});
+
+test("IMA reports unavailable ads when fallback requires the software decoder", async () => {
+  const result = await SelectOutputPath(
+    presentation([rendition("high", stream("v", "video"))], { activeIma: true }),
+    new CapabilitySession(browser({ mse: false, video: false })),
+    { addonEnabled: true, addonUrl: "/decoder.wasm" },
+  );
+  assert.equal(result.path, "webcodecs");
+  assert.equal(result.reason, "mse_unavailable_software_decoder_fallback");
+  assert.equal(result.softwareDecode.required, true);
+  assert.deepEqual(result.warnings, ["ima_unavailable_on_webcodecs"]);
+});
+
+test("an IMA request gets no IMA warning when a WebCodecs override falls back to MSE", async () => {
+  const result = await SelectOutputPath(
+    presentation([rendition("high", stream("v", "video"))], {
+      activeIma: true,
+      preferredPath: "webcodecs",
+    }),
+    new CapabilitySession(browser({ video: false })),
+  );
+  assert.equal(result.path, "mse");
+  assert.equal(result.reason, "webcodecs_unavailable_mse_fallback");
+  assert.deepEqual(result.warnings, ["preferred_output_path_unavailable"]);
+});
+
+test("IMA leaves the encrypted, HDR and iPhone output requirements in force", async () => {
+  const session = new CapabilitySession(browser({ mse: false }));
+  for (const constraint of [{ encrypted: true }, { hdr: true }, { isIphone: true }]) {
+    const result = await SelectOutputPath(
+      presentation([rendition("high", stream("v", "video"))], {
+        activeIma: true,
+        preferredPath: "webcodecs",
+        ...constraint,
+      }),
+      session,
+    );
+    assert.equal(result.path, "unsupported");
+    assert.equal(result.reason, "no_supported_output_path");
+    assert.deepEqual(result.warnings, ["preferred_output_path_unavailable"]);
+  }
 });
 
 test("an unsupported WebCodecs override falls back to MSE with a warning", async () => {
