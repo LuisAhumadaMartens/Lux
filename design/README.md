@@ -205,10 +205,9 @@ in C++, `resolveTokens(context, overrides)` in TypeScript, `DesignTokens.Tokens(
 context. Every component that aliases an overridden token is re-resolved from it, and an override on the
 component itself wins over the value derived through its alias. An override of a `$deprecated` alias applies to
 its replacement unless the replacement is overridden too. In CSS, setting a semantic custom property on the
-element that carries the stylesheet re-resolves the components declared there in the same way. The versioned
-JSON theme format that the SDKs and the playground will load is not part of this change; its schema, context
-selectors and error reporting await review under the
-[implementation contract](../docs/architecture/adr-0017-0019-implementation-contract.md#runtime-theme-contract-proposal-for-59).
+element that carries the stylesheet re-resolves the components declared there in the same way.
+[ADR-0069](../docs/adr/0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md)
+defines the runtime theme format and resolver.
 
 ### Verification
 

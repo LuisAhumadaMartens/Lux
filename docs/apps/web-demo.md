@@ -135,6 +135,5 @@ instead of a patch.
 An `oklch()` edit is exported as a DTCG OKLCH colour without a `hex` member; a hexadecimal edit is exported as
 sRGB with one.
 
-The first export scopes the format to source patches. The versioned runtime theme document that
-[the implementation contract](../architecture/adr-0017-0019-implementation-contract.md) proposes is not
-implemented and still awaits maintainer review.
+The playground exports source patches. The runtime theme format is defined by
+[ADR-0069](../adr/0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md).
