@@ -126,9 +126,21 @@ const storedCues: readonly LuxStyledCue[] = textTrack.cues;
 for (const cue of textTrack.getCues()) {
   const copied: bigint | null = textTrack.addCue(cue);
   const firstClass: string | undefined = cue.runs[0]?.classes[0];
+  const growingRight: boolean = cue.verticalGrowingRight ?? false;
   void copied;
   void firstClass;
+  void growingRight;
 }
+const legacyCompleteCue: LuxStyledCue = {
+  id: 9n, startTime: 0, endTime: 1, runs: [], region: "", line: 0, position: 50, size: 100, alignment: "center",
+  positionAlignment: "auto", lineAlignment: "start", snapToLines: true, lineAuto: true, fadeInSeconds: 0,
+  fadeOutSeconds: 0, vertical: true, sizeIsRegionExtent: false, rightToLeft: false, rubyAnnotation: "",
+  assPlacement: 0, assScriptHeight: 0, constrainSizeToAnchor: false
+};
+const legacyCueId: bigint | null = textTrack.addCue(legacyCompleteCue);
+const currentCompleteCue: LuxStyledCue = { ...legacyCompleteCue, verticalGrowingRight: true };
+void legacyCueId;
+void currentCompleteCue;
 const bitmapCueId: bigint | null = textTrack.addBitmapCue({
   startTime: 0, endTime: 1, rgba: new Uint8ClampedArray(4), width: 1, height: 1, hasRegion: true, regionXPercent: 10
 });

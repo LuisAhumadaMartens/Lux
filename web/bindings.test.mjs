@@ -2056,6 +2056,22 @@ test("styled cues round trip every field through the flat record", () => {
   player.dispose();
 });
 
+test("a complete cue written before the growing-right member keeps right-to-left lines", () => {
+  const module = createModule();
+  const player = LuxPlayer.create(module);
+  const track = player.addTextTrack(0, "English", "en");
+  const { verticalGrowingRight, ...legacyCue } = richCue;
+  assert.equal(verticalGrowingRight, true);
+  assert.equal(Object.hasOwn(legacyCue, "verticalGrowingRight"), false);
+  assert.equal(track.addCue(legacyCue), richCue.id);
+  const [stored] = track.getCues();
+  assert.equal(stored.verticalGrowingRight, false);
+  assert.deepEqual(stored, { ...legacyCue, verticalGrowingRight: false });
+  const header = new DataView(module.tracks.get(track.handle).stored[0].header.buffer);
+  assert.equal(header.getUint32(4, true), 4 | 8 | 16 | 32);
+  player.dispose();
+});
+
 test("omitted cue fields take the native defaults and an omitted id is assigned by the track", () => {
   const module = createModule();
   const player = LuxPlayer.create(module);

@@ -113,9 +113,11 @@ Author colour from supported SubRip font tags, when present.
 \struct umbra::player::TextCue
 A positioned text cue with timed interval, styled runs, direction and ruby annotation.
 The trailing `vertical_growing_right` member defaults to `false`. Existing positional initialisers keep their
-field order. A structured binding that lists every member needs one more name. When updating to a header that
-adds a member, rebuild the library and every C++ component that exchanges cues with it. `AddCue` takes a cue by
-value, and `cues()` returns a vector whose stride depends on the cue layout.
+field order. A structured binding that lists every member needs one more name. No earlier member moves, but the
+cue grows by one alignment unit: `sizeof(TextCue)` goes from 296 to 304 bytes on macOS arm64. `AddCue` takes a
+cue by value, and `cues()` returns a vector whose stride is that size, so a component built against the earlier
+header would write and read cues of the wrong size. The C++ API is source-compatible only: when updating to a
+header that adds a member, rebuild the library and every C++ component that exchanges cues with it.
 
 \include use_text_cues.cc
 
