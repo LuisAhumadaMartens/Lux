@@ -43,20 +43,21 @@ public struct LuxPlayerControls: View {
             if !modes.chromeVisible, !model.viewModel.menu.open, modes.error == nil {
                 LuxUIRemoteSurface(remote: remote)
             }
-            if modes.spinner {
-                ProgressView()
-                    .progressViewStyle(.circular)
-                    .tint(theme.onScrim.tokens.lux_token_color_stext_sprimary.luxColor)
-                    .accessibilityIdentifier("lux.spinner")
-            }
-            if let error = modes.error {
-                LuxUIErrorPanel(error: error, model: model, theme: theme)
-            }
             if modes.chromeVisible {
                 VStack(spacing: 0) {
                     Spacer(minLength: 0)
                     LuxUIControlBar(model: model, icons: icons, theme: theme.onScrim, remote: remote, focus: $focused)
                 }
+            }
+            if modes.spinner {
+                ProgressView()
+                    .progressViewStyle(.circular)
+                    .tint(theme.onScrim.tokens.lux_token_color_stext_sprimary.luxColor)
+                    .accessibilityIdentifier("lux.spinner")
+                    .allowsHitTesting(false)
+            }
+            if let error = modes.error {
+                LuxUIErrorPanel(error: error, model: model, theme: theme)
             }
             if model.viewModel.menu.open {
                 LuxUIMenuView(model: model, theme: theme)
