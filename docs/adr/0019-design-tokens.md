@@ -1,6 +1,6 @@
 # 0019 — Generate design tokens from pure DTCG sources with wide-gamut and HDR support
 
-- **Status:** Accepted
+- **Status:** Accepted; runtime themes and generated token values superseded by [ADR-0069](0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md)
 - **Date:** 2026-10-31
 - **Deciders:** @LuisAhumadaMartens
 - **Definition issue:** #29
