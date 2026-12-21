@@ -30,6 +30,11 @@ Every decision carries a reason that the caller can log or report in the statist
 Pitch preservation is the port's job under [ADR-0024](../adr/0024-media-clock-and-av-sync.md). The controller only
 chooses the rate. The reference player's time-stretcher tests hold a 1 kHz tone within 2 Hz at fixed rates across the default catch-up band (0.97 to 1.03) and within 3 Hz while the rate ramps up and back down in small steps.
 
+The desktop conformance test `conformance.evidence.live_pitch` starts behind the target on a local live HLS
+stream carrying a 440 Hz tone. It compares the media duration and sample count in the rendered audio evidence
+to identify samples delivered at 1.03 times normal speed. At least two quarter-second windows of those samples
+must stay within 5 Hz of the source tone in both channels of the SDL disk capture.
+
 ## Wiring
 
 The state machine builds the configuration from the live timeline: the target, the latency band and the rate band are

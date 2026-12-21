@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "browser": "safari-iphone-simulator",
+  "version": "26.5",
+  "platform": "ios-simulator",
+  "commit": "9fe4514a4a8659304ee8e363a29f185664851b7a",
+  "runId": "50810656473",
+  "runAttempt": "1",
+  "fixtures": [
+    {
+      "source": "/progressive.mp4",
+      "format": "H.264/AAC progressive MP4",
+      "status": "passed"
+    },
+    {
+      "source": "/mse/hls-ts.m3u8",
+      "format": "H.264/AAC HLS TS",
+      "status": "passed"
+    },
+    {
+      "source": "/mse/hls-fmp4.m3u8",
+      "format": "H.264/AAC HLS fMP4",
+      "status": "passed"
+    },
+    {
+      "source": "/mse/dash.mpd",
+      "format": "H.264/AAC DASH",
+      "status": "passed"
+    },
+    {
+      "source": "/mse/matroska.mkv",
+      "format": "H.264/AAC Matroska remuxed to fMP4",
+      "status": "passed"
+    }
+  ],
+  "playbackProfile": {
+    "source": "/mse/hls-fmp4.m3u8",
+    "firstFrameMs": 800,
+    "initialWasmHeapBytes": 67108864,
+    "peakWasmHeapBytes": 67108864
+  }
+}

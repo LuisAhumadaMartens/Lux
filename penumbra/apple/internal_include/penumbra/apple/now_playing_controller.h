@@ -82,7 +82,7 @@ class TransportControl {
 struct NowPlayingConfig {
   bool enabled = true;
   double skip_interval_seconds = 10.0;
-  double position_tolerance_seconds = 1.0;
+  double position_tolerance_seconds = 0.25;
 };
 
 class NowPlayingController final : public RemoteCommandSink {
