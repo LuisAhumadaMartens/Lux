@@ -68,10 +68,19 @@ test('generate platform resources from the brand vectors', async t => {
         ['pivotX', 'pivotY', 'scaleX', 'scaleY', 'translateX', 'translateY'].map(attribute);
       const paths = [...vector.matchAll(/<path android:pathData="([^"]+)"[^>]*>/g)];
       assert.ok(paths.length > 0);
+      const number = String.raw`[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?`;
+      const vertex = new RegExp(`^([ML])(${number}),(${number})$`);
       for (const [element, path] of paths) {
         const stroke = Number(element.match(/android:strokeWidth="([^"]+)"/)?.[1] ?? 0);
         const strokeRadius = stroke * Math.max(scaleX, scaleY) / 2;
-        for (const [, x, y] of path.matchAll(/[ML]([\d.]+),([\d.]+)/g)) {
+        const commands = path.split(/\s+/);
+        assert.equal(commands.pop(), 'Z', `${name} path must close`);
+        assert.ok(commands.length >= 3, `${name} path must have at least three vertices`);
+        for (const [index, command] of commands.entries()) {
+          const match = command.match(vertex);
+          assert.ok(match, `${name} unsupported vertex command ${command}`);
+          const [, operation, x, y] = match;
+          assert.equal(operation, index === 0 ? 'M' : 'L');
           const dx = (Number(x) - pivotX) * scaleX + pivotX + translateX - 54;
           const dy = (Number(y) - pivotY) * scaleY + pivotY + translateY - 54;
           assert.ok(Math.hypot(dx, dy) + strokeRadius <= 33, `${name} vertex ${x},${y}`);

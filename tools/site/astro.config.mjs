@@ -29,19 +29,29 @@ export default defineConfig({
         dark: '../../design/brand/lux-mark.svg',
         alt: '',
       },
-      head: [
-        { tag: 'link', attrs: { rel: 'apple-touch-icon', href: sitePath + 'apple-touch-icon.png' } },
-        { tag: 'link', attrs: { rel: 'manifest', href: sitePath + 'manifest.webmanifest' } },
-      ],
+      plugins: [{
+        name: 'lux-brand-icons',
+        hooks: {
+          'config:setup': ({ command, updateConfig, addIntegration }) => {
+            if (command !== 'build') return;
+            updateConfig({
+              head: [
+                { tag: 'link', attrs: { rel: 'apple-touch-icon', href: sitePath + 'apple-touch-icon.png' } },
+                { tag: 'link', attrs: { rel: 'manifest', href: sitePath + 'manifest.webmanifest' } },
+              ],
+            });
+            addIntegration({
+              name: 'lux-brand-icons',
+              hooks: { 'astro:build:done': ({ dir }) => generateWebIcons(fileURLToPath(dir)) },
+            });
+          },
+        },
+      }],
       locales: { root: { label: 'English', lang: siteLanguage } },
       social: [{ icon: 'github', label: 'GitHub', href: repository }],
       sidebar: sidebar(),
       customCss: ['./src/styles/site.css'],
       disable404Route: true,
     }),
-    {
-      name: 'lux-brand-icons',
-      hooks: { 'astro:build:done': ({ dir }) => generateWebIcons(fileURLToPath(dir)) },
-    },
   ],
 });
