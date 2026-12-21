@@ -96,6 +96,7 @@ bool SameRate(double a, double b) {
 }
 
 struct MediaClock::State {
+  [[nodiscard]] absl::int128 SlewRemainingAt(int64_t monotonic_us) const;
   [[nodiscard]] absl::int128 WallCompensationAt(int64_t monotonic_us) const;
   [[nodiscard]] int64_t PositionAt(int64_t monotonic_us) const;
   void Observe(int64_t media_us, int64_t observed_us, double rate);
@@ -124,7 +125,7 @@ struct MediaClock::State {
   int64_t offset_us = 0;
   int64_t slew_start_us = 0;
   int64_t slew_duration_us = 0;
-  absl::int128 slew_from_us = 0;
+  absl::int128 slew_excess_us = 0;
   double playback_rate = 0.0;
   double resample_ratio = 1.0;
   bool audio_active = false;
@@ -228,21 +229,23 @@ int64_t MediaClock::State::AdvanceAnchor(absl::int128 wall_elapsed_us,
   return Advance(at_prior_rate, wall_elapsed_us - before_switch, audio_rate);
 }
 
-absl::int128 MediaClock::State::WallCompensationAt(int64_t monotonic_us) const {
-  const auto target = absl::int128{latency_us} + offset_us;
+absl::int128 MediaClock::State::SlewRemainingAt(int64_t monotonic_us) const {
   if (slew_duration_us <= 0) {
-    return target;
+    return 0;
   }
   const uint64_t elapsed = Elapsed(monotonic_us, slew_start_us);
   const auto duration = static_cast<uint64_t>(slew_duration_us);
   if (elapsed >= duration) {
-    return target;
+    return 0;
   }
-  const auto difference = target - slew_from_us;
-  const auto distance =
-      static_cast<absl::uint128>(difference < 0 ? -difference : difference);
+  const auto distance = static_cast<absl::uint128>(
+      slew_excess_us < 0 ? -slew_excess_us : slew_excess_us);
   const auto step = static_cast<absl::int128>(distance * elapsed / duration);
-  return slew_from_us + (difference < 0 ? -step : step);
+  return slew_excess_us < 0 ? slew_excess_us + step : slew_excess_us - step;
+}
+
+absl::int128 MediaClock::State::WallCompensationAt(int64_t monotonic_us) const {
+  return absl::int128{latency_us} + offset_us + SlewRemainingAt(monotonic_us);
 }
 
 MediaClock::State MediaClock::ReadState() const {
@@ -269,9 +272,9 @@ MediaClock::State MediaClock::ReadState() const {
     state.offset_us = offset_us_.load(std::memory_order_relaxed);
     state.slew_start_us = slew_start_us_.load(std::memory_order_relaxed);
     state.slew_duration_us = slew_duration_us_.load(std::memory_order_relaxed);
-    state.slew_from_us =
-        absl::MakeInt128(slew_from_high_.load(std::memory_order_relaxed),
-                         slew_from_low_.load(std::memory_order_relaxed));
+    state.slew_excess_us =
+        absl::MakeInt128(slew_excess_high_.load(std::memory_order_relaxed),
+                         slew_excess_low_.load(std::memory_order_relaxed));
     state.playback_rate = playback_rate_.load(std::memory_order_relaxed);
     state.resample_ratio = resample_ratio_.load(std::memory_order_relaxed);
     state.audio_active = audio_active_.load(std::memory_order_relaxed);
@@ -307,10 +310,10 @@ void MediaClock::WriteState(const State& state, bool reset_position) {
   offset_us_.store(state.offset_us, std::memory_order_relaxed);
   slew_start_us_.store(state.slew_start_us, std::memory_order_relaxed);
   slew_duration_us_.store(state.slew_duration_us, std::memory_order_relaxed);
-  slew_from_high_.store(absl::Int128High64(state.slew_from_us),
-                        std::memory_order_relaxed);
-  slew_from_low_.store(absl::Int128Low64(state.slew_from_us),
-                       std::memory_order_relaxed);
+  slew_excess_high_.store(absl::Int128High64(state.slew_excess_us),
+                          std::memory_order_relaxed);
+  slew_excess_low_.store(absl::Int128Low64(state.slew_excess_us),
+                         std::memory_order_relaxed);
   playback_rate_.store(state.playback_rate, std::memory_order_relaxed);
   resample_ratio_.store(state.resample_ratio, std::memory_order_relaxed);
   audio_active_.store(state.audio_active, std::memory_order_relaxed);
@@ -349,7 +352,7 @@ void MediaClock::Reset(MediaTime position, int64_t monotonic_us) {
   state.offset_us = 0;
   state.slew_start_us = 0;
   state.slew_duration_us = 0;
-  state.slew_from_us = 0;
+  state.slew_excess_us = 0;
   state.audio_active = false;
   state.holding_for_audio = false;
   state.paused = true;
@@ -423,14 +426,10 @@ bool MediaClock::UpdateAudio(const AudioClockUpdate& update,
   const auto duration = static_cast<uint64_t>(state.slew_duration_us);
   const bool slewing =
       has_slew && Elapsed(monotonic_us, state.slew_start_us) < duration;
-  const bool stale_slew_update =
-      has_slew &&
-      Elapsed(update.observed_at_us, state.slew_start_us) < duration;
-  const bool accept_compensation = !slewing && !stale_slew_update;
-  const auto compensation = accept_compensation
-                                ? absl::int128{latency} + offset
-                                : state.WallCompensationAt(monotonic_us);
-  const absl::int128 heard_at = absl::int128{reference_us} - compensation;
+  state.latency_us = latency;
+  state.offset_us = offset;
+  const absl::int128 heard_at =
+      absl::int128{reference_us} - state.WallCompensationAt(monotonic_us);
   const int64_t raw = state.AudiblePosition(heard_at);
   const int64_t hold_start_us =
       previous.audio_active ? std::min(monotonic_us, update.observed_at_us)
@@ -438,7 +437,7 @@ bool MediaClock::UpdateAudio(const AudioClockUpdate& update,
   int64_t current = previous.PositionAt(monotonic_us);
   const uint64_t elapsed = Elapsed(monotonic_us, state.anchor_monotonic_us);
   const int64_t difference = SaturatingDifference(raw, current);
-  if (accept_compensation && has_slew) {
+  if (has_slew && !slewing) {
     state.anchor_media_us = current;
     state.anchor_monotonic_us = monotonic_us;
     state.slew_start_us = 0;
@@ -476,10 +475,6 @@ bool MediaClock::UpdateAudio(const AudioClockUpdate& update,
     state.anchor_media_us = AddCorrection(current, correction);
     state.anchor_monotonic_us = monotonic_us;
   }
-  if (accept_compensation) {
-    state.latency_us = latency;
-    state.offset_us = offset;
-  }
   state.audio_active = true;
   state.last_media_us = std::max(state.last_media_us, current);
   WriteState(state);
@@ -495,7 +490,7 @@ bool MediaClock::AudioUpdateAgrees(const AudioClockUpdate& update,
   }
   const State previous = ReadState();
   if (!previous.audio_active || previous.paused ||
-      previous.playback_rate <= 0.0 || previous.slew_duration_us > 0 ||
+      previous.playback_rate <= 0.0 ||
       update.observed_at_us < previous.audio_observed_us) {
     return false;
   }
@@ -506,7 +501,8 @@ bool MediaClock::AudioUpdateAgrees(const AudioClockUpdate& update,
   const int64_t reference_us = std::max(monotonic_us, update.observed_at_us);
   const absl::int128 updated_compensation =
       absl::int128{update.output_latency.InMicroseconds()} +
-      update.audio_offset.InMicroseconds();
+      update.audio_offset.InMicroseconds() +
+      previous.SlewRemainingAt(monotonic_us);
   const int64_t updated =
       state.AudiblePosition(absl::int128{reference_us} - updated_compensation);
   const int64_t earlier = previous.AudiblePosition(
@@ -537,6 +533,8 @@ void MediaClock::SlewAudioLatency(const AudioClockUpdate& update,
   State state = ReadState();
   const int64_t now_us = Now(monotonic_us).InMicroseconds();
   const auto compensation = state.WallCompensationAt(monotonic_us);
+  const absl::int128 target =
+      absl::int128{latency.InMicroseconds()} + audio_offset.InMicroseconds();
   const absl::int128 slew_from =
       state.CompensationPredicting(update, monotonic_us, media_rate)
           .value_or(compensation);
@@ -549,7 +547,7 @@ void MediaClock::SlewAudioLatency(const AudioClockUpdate& update,
   }
   state.slew_start_us = monotonic_us;
   state.slew_duration_us = duration.InMicroseconds();
-  state.slew_from_us = slew_from;
+  state.slew_excess_us = slew_from - target;
   state.latency_us = latency.InMicroseconds();
   state.offset_us = audio_offset.InMicroseconds();
   state.anchor_monotonic_us = monotonic_us;
@@ -563,7 +561,8 @@ int64_t MediaClock::State::PositionAt(int64_t monotonic_us) const {
   auto clock_elapsed = absl::int128{elapsed};
   const auto compensation = WallCompensationAt(monotonic_us);
   if (audio_active && !paused && playback_rate > 0.0 && slew_duration_us > 0) {
-    clock_elapsed += WallCompensationAt(anchor_monotonic_us) - compensation;
+    clock_elapsed +=
+        SlewRemainingAt(anchor_monotonic_us) - SlewRemainingAt(monotonic_us);
   }
   const int64_t clock_us = AdvanceAnchor(clock_elapsed, compensation);
   int64_t result = clock_us;

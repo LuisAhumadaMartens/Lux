@@ -15,7 +15,7 @@ interpolation and re-anchoring retain the full unsigned range of elapsed
 monotonic intervals across signed timestamp boundaries. Latency and offset
 compensation retains its full integer range through slew interpolation and
 position calculations. Slew interpolation truncates the change from the
-starting compensation towards zero. Audible and corrected clock positions
+starting offset towards zero. Audible and corrected clock positions
 saturate at the finite media-time bounds after applying the compensation and
 elapsed-time increment.
 Audio updates carry the media
@@ -30,10 +30,13 @@ holds its position until audio catches up. Once audio drives the clock, a delaye
 at the callback time. Positions already returned to a reader remain committed,
 and audio can catch up while the report is in transit. A change in latency or offset can
 be spread over an explicit interval.
-The clock applies that transition to its anchor as well as to the raw audio
-position, including across audio updates. Retargeting a transition starts
-from the compensation already reached; hard resynchronisation remains
-available after the transition ends. Slew progress uses elapsed monotonic time
+The clock holds that transition as an offset that decays to zero over the
+interval, on top of the latency and offset of the latest audio update. It
+applies the decay to its anchor as well as to the raw audio position,
+including across audio updates. An update during a transition keeps its own
+latency. Retargeting a transition starts from the compensation already
+reached; hard resynchronisation remains available after the transition ends.
+Slew progress uses elapsed monotonic time
 and its duration, even when the end would exceed the timestamp range or a
 later observation crosses the signed timestamp boundary. An audio observation
 older than the current audio anchor or reset is ignored, so delayed reports
@@ -73,7 +76,8 @@ The player records such a jump as [playback evidence](playback-evidence.md).
   `Read` does not hold the clock.
 - **First read.** The first read that drives the clock, at the start and after a seek, a pause or an inaudible rate,
   is heard later than the position the clock has reached: by the output latency, and by any time the clock ran before
-  the sink first read. The clock holds at its position until the sound reaches it and follows the sound from there.
+  the sink first read. The clock holds the position it has reached until the sound reaches it and follows the sound
+  from there. This rule does not hold the clock before that read: until the sink first reads, the clock advances.
   Holding the clock keeps the picture from running ahead of the sound for seconds. `UpdateAudio` returns `false`
   for a first-read hold within the resynchronisation bounds. When audio starts ahead of the clock within those bounds,
   the clock steers towards it as it would for a later read.
@@ -93,6 +97,14 @@ The player records such a jump as [playback evidence](playback-evidence.md).
   the sound moved by a few milliseconds, and the clock moves by those few milliseconds. Queued audio uses the rate at
   which it was written. The slew starts from the compensation in force if the comparison crosses an audio rate
   boundary or has no earlier read.
+- **Reads during a slew.** The clock keeps a slew as an offset that decays to zero over the 300 ms, and adds it to
+  the latency of whichever read is the latest. A read that arrives during a slew therefore keeps its own latency,
+  and `AudioUpdateAgrees` compares it with the previous read under the same offset, exactly as it would with no slew
+  under way. A read that agrees goes through without touching the slew, and the slew ends on time. This matters for
+  a sink whose latency includes its queue, because that latency differs from one read to the next while the sound
+  stays where it is. Holding such reads to the latency the slew was heading for would misplace each of them by the
+  change in the queue, restart the slew at every read and move the clock with each restart: on a device that takes
+  10 ms buffers the clock lost about four milliseconds a second against the sound for as long as that went on.
 - **Pause.** The ring starts paused and is paused whenever the clock is held: before the preroll completes, while
   paused and while starved. It fades out over five milliseconds and stops consuming, so buffered audio resumes where
   it stopped. Resuming fades in, which includes the start of playback.

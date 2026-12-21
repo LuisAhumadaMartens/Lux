@@ -437,9 +437,17 @@ The two reads can disagree at a start. The first write goes to an empty queue, s
 reaches the worklet, which is later than the read predicted by the time the message took. On a loaded machine that is
 tens of milliseconds. The slew then covers only that disagreement. It does not cover the change in the latency, which
 is the depth of the queue: a slew of that size would pull the clock about 100 ms behind the sound, and whatever part
-of it stayed inside the resynchronisation bounds would take many seconds to steer out. The clock also holds at the
-start position until the first read is heard, so the picture does not start ahead of the sound by the output latency.
-[The media clock](media-clock.md#audio-master-wiring-in-the-reference-player) describes both rules.
+of it stayed inside the resynchronisation bounds would take many seconds to steer out. At the first read that drives
+it, the clock also holds the position it has reached until that read is heard, so the picture does not run ahead of
+the sound by the output latency. That rule does not hold the clock before the first read: until the worklet's first
+demand the clock advances, and the hold starts from wherever it has got to.
+
+The latency of every later read differs from the one before, because each demand finds the queue at a different
+depth. How it differs depends on the device: `AudioContext.currentTime` advances a device buffer at a time, and a
+buffer of 10 ms is not a whole number of 128-frame render quanta, so the reported latency climbs by a quantum at a
+time and then falls back by a buffer. The sound does not move. A read that arrives while a slew is under way
+therefore keeps its own latency, is compared with the read before it as usual, and does not restart the slew.
+[The media clock](media-clock.md#audio-master-wiring-in-the-reference-player) describes these rules.
 
 ## Threads and re-entry
 

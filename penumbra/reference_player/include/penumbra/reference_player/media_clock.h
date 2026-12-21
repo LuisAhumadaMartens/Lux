@@ -59,8 +59,8 @@ class MediaClock {
   std::atomic<int64_t> offset_us_{0};
   std::atomic<int64_t> slew_start_us_{0};
   std::atomic<int64_t> slew_duration_us_{0};
-  std::atomic<int64_t> slew_from_high_{0};
-  std::atomic<uint64_t> slew_from_low_{0};
+  std::atomic<int64_t> slew_excess_high_{0};
+  std::atomic<uint64_t> slew_excess_low_{0};
   std::atomic<double> playback_rate_{0.0};
   std::atomic<double> resample_ratio_{1.0};
   std::atomic<bool> audio_active_{false};
