@@ -51,6 +51,7 @@ class PlayerAccess {
       Player& player, std::function<void(std::string_view)> listener);
   static bool PostControlTask(Player& player, std::function<void()> task,
                               absl::Duration delay);
+  static Player::Impl& Internals(Player& player);
 };
 
 }

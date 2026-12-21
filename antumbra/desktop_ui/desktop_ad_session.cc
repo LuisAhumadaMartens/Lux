@@ -220,6 +220,7 @@ ads::ProviderResult DesktopAdSession::StartScheduledAd(
   skipped_ = false;
   start_tracked_ = false;
   resumed_ = false;
+  provider_paused_ = false;
   last_position_ = penumbra::TimeDelta::Unknown();
   macros_.asset_uri.clear();
   macros_.ad_playhead = penumbra::TimeDelta::Zero();
@@ -275,6 +276,10 @@ ads::ProviderMediaProgress DesktopAdSession::PollMedia(
     progress.complete = true;
     return media;
   }
+  if (!sample->complete && sample->paused != provider_paused_) {
+    static_cast<void>(sample->paused ? provider_.PauseAd()
+                                     : provider_.ResumeAd());
+  }
   media.paused = sample->paused;
   media.resumed = std::exchange(resumed_, false);
   if (sample->position.is_finite() && sample->position != last_position_) {
@@ -319,7 +324,8 @@ void DesktopAdSession::OnProviderEvent(const ads::AdProviderEvent& event) {
     skipped_ = true;
   } else if (event.type == Event::kAdPause || event.type == Event::kAdResume) {
     resumed_ = event.type == Event::kAdResume;
-    media::SetLinearAdPaused(player_, !resumed_);
+    provider_paused_ = !resumed_;
+    media::SetLinearAdPaused(player_, provider_paused_);
   }
   bridge_.OnProviderEvent(event);
 }

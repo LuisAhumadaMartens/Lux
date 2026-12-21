@@ -394,6 +394,142 @@ TEST_F(ClientSidePlayerTest, NewContentLoadCancelsCreativeAndRestoration) {
   });
 }
 
+TEST_F(ClientSidePlayerTest, PauseAndPlayReachTheCreative) {
+  Start();
+  PlayTo(9);
+  const auto ad = Creative();
+  Do([&] { ad->CompleteOpen(); });
+  Preroll();
+  PortState(PlayerState::kPresenting);
+  Do([&] {
+    auto* creative = Fake();
+    player_->Pause();
+    EXPECT_TRUE(player_->paused());
+    ASSERT_TRUE(internal::PollLinearAd(*player_).has_value());
+    EXPECT_TRUE(internal::PollLinearAd(*player_)->paused);
+    ASSERT_FALSE(creative->Rates().empty());
+    EXPECT_DOUBLE_EQ(creative->Rates().back(), 0.0);
+    player_->Play({});
+    EXPECT_FALSE(player_->paused());
+    EXPECT_FALSE(internal::PollLinearAd(*player_)->paused);
+    EXPECT_DOUBLE_EQ(creative->Rates().back(), 1.0);
+    EXPECT_EQ(creative, Fake());
+    EXPECT_EQ(port_.ActivePlayers(), 1U);
+    EXPECT_EQ(internal::PollLinearAd(*player_)->vast_error, 0);
+    internal::EndLinearAd(*player_);
+    EXPECT_FALSE(player_->paused());
+    ASSERT_FALSE(Fake()->Seeks().empty());
+    EXPECT_EQ(Fake()->Seeks().back(), MediaTime::FromSeconds(9));
+    EXPECT_FALSE(player_->error().has_value());
+  });
+}
+
+TEST_F(ClientSidePlayerTest, PausedPodKeepsItsNextCreativeHeld) {
+  Start();
+  PlayTo(9);
+  const auto first = Creative("pod");
+  Do([&] {
+    first->CompleteOpen();
+    player_->Pause();
+  });
+  const auto second = Creative("pod");
+  Do([&] {
+    second->CompleteOpen();
+    ASSERT_TRUE(internal::PollLinearAd(*player_).has_value());
+    EXPECT_TRUE(internal::PollLinearAd(*player_)->paused);
+    EXPECT_EQ(internal::PollLinearAd(*player_)->vast_error, 0);
+    player_->Play({});
+    EXPECT_FALSE(internal::PollLinearAd(*player_)->paused);
+    EXPECT_EQ(port_.ActivePlayers(), 1U);
+    internal::EndLinearAd(*player_);
+    EXPECT_FALSE(player_->paused());
+    EXPECT_FALSE(player_->error().has_value());
+  });
+}
+
+TEST_F(ClientSidePlayerTest, PlayDuringPostrollRestartsContentAfterCreative) {
+  Start();
+  PortState(PlayerState::kEndOfStream);
+  const auto ad = Creative();
+  Do([&] {
+    ad->CompleteOpen();
+    auto* creative = Fake();
+    EXPECT_TRUE(player_->ended());
+    player_->Play({});
+    EXPECT_FALSE(player_->ended());
+    EXPECT_EQ(creative, Fake());
+    EXPECT_TRUE(Fake()->Seeks().empty());
+    EXPECT_EQ(port_.ActivePlayers(), 1U);
+    const auto created = port_.PlayersCreated();
+    internal::EndLinearAd(*player_);
+    EXPECT_EQ(port_.PlayersCreated(), created + 1);
+    ASSERT_NE(Fake(), nullptr);
+    ASSERT_FALSE(Fake()->Seeks().empty());
+    EXPECT_EQ(Fake()->Seeks().back(), MediaTime::Zero());
+    EXPECT_FALSE(player_->paused());
+    EXPECT_FALSE(player_->error().has_value());
+  });
+  EXPECT_EQ(port_.ActivePlayers(), 1U);
+}
+
+TEST_F(ClientSidePlayerTest, CreativeWaitsForTheContentDecoderToStop) {
+  Start();
+  PlayTo(5);
+  Do([&] { Fake()->FailNextStops(1); });
+  const auto created = port_.PlayersCreated();
+  const auto ad = Creative();
+  Do([&] {
+    ad->CompleteOpen();
+    EXPECT_EQ(port_.PlayersCreated(), created);
+    const auto state = internal::PollLinearAd(*player_);
+    ASSERT_TRUE(state.has_value());
+    EXPECT_EQ(state->vast_error, 0);
+    EXPECT_FALSE(state->complete);
+  });
+  env_.FastForwardBy(absl::Milliseconds(20));
+  Do([&] {
+    EXPECT_EQ(port_.PlayersCreated(), created + 1);
+    EXPECT_EQ(port_.ActivePlayers(), 1U);
+    internal::EndLinearAd(*player_);
+    ASSERT_FALSE(Fake()->Seeks().empty());
+    EXPECT_EQ(Fake()->Seeks().back(), MediaTime::FromSeconds(5));
+    EXPECT_FALSE(player_->error().has_value());
+  });
+  EXPECT_EQ(port_.ActivePlayers(), 1U);
+}
+
+TEST_F(ClientSidePlayerTest, NextPodCreativeWaitsForThePreviousOneToStop) {
+  Start();
+  PlayTo(5);
+  const auto first = Creative("pod");
+  Do([&] {
+    first->CompleteOpen();
+    Fake()->FailNextStops(1);
+  });
+  const auto created = port_.PlayersCreated();
+  const auto second = Creative("pod");
+  Do([&] {
+    second->CompleteOpen();
+    EXPECT_EQ(port_.PlayersCreated(), created);
+    ASSERT_TRUE(player_->current_ad_break().has_value());
+    EXPECT_EQ(player_->current_ad_break()->id, "pod");
+  });
+  env_.FastForwardBy(absl::Milliseconds(20));
+  Do([&] {
+    EXPECT_EQ(port_.PlayersCreated(), created + 1);
+    EXPECT_EQ(port_.ActivePlayers(), 1U);
+    internal::EndLinearAd(*player_);
+    EXPECT_FALSE(player_->current_ad_break().has_value());
+    ASSERT_FALSE(Fake()->Seeks().empty());
+    EXPECT_EQ(Fake()->Seeks().back(), MediaTime::FromSeconds(5));
+    EXPECT_FALSE(player_->error().has_value());
+  });
+  Dispatch();
+  EXPECT_TRUE(first->closed);
+  EXPECT_TRUE(second->closed);
+  EXPECT_EQ(port_.ActivePlayers(), 1U);
+}
+
 TEST_F(ClientSidePlayerTest, BreaksAreListedInContentTimeOrder) {
   Start();
   Do([&] {

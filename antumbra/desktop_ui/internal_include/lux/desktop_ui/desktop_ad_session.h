@@ -87,6 +87,7 @@ class DesktopAdSession final : private umbra::ads::ContentController,
   bool start_tracked_ = false;
   bool skipped_ = false;
   bool resumed_ = false;
+  bool provider_paused_ = false;
 };
 
 }

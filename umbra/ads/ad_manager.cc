@@ -99,7 +99,7 @@ ProviderResult AdProvider::StartScheduledAd(const AdBreak& ad_break,
                                             std::size_t pod_index) {
   if (pod_index >= ad_break.pod.ads.size()) {
     return {.ok = false,
-            .provider_code = "invalid-pod-index",
+            .provider_code = "invalid_pod_index",
             .message = "ad index is outside the scheduled pod"};
   }
   return Start(ad_break.pod.ads[pod_index]);

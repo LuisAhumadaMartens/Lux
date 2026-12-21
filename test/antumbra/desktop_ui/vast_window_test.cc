@@ -40,6 +40,8 @@ std::string Creative(std::string_view origin,
     <Duration>00:00:02</Duration>
     <TrackingEvents>
       <Tracking event="skip">$0skip</Tracking>
+      <Tracking event="pause">$0pause</Tracking>
+      <Tracking event="resume">$0resume</Tracking>
       <Tracking event="complete">$0complete</Tracking>
     </TrackingEvents>
     <MediaFiles><MediaFile delivery="$2" type="$3" width="160" height="90" codec="$4">
@@ -243,6 +245,102 @@ TEST_F(VastWindowConformance,
     return !AdActive() && player_->current_time() > recovered + 0.1;
   }));
   CompleteCreative(Creative(origin_));
+}
+
+TEST_F(VastWindowConformance, PlaysEachCreativeOfAPodBeforeTheContent) {
+  const std::string single = Creative(origin_);
+  const std::size_t begin = single.find("<Ad ");
+  const std::size_t end = single.find("</Ad>") + 5;
+  ASSERT_NE(begin, std::string::npos);
+  const std::string ad = single.substr(begin, end - begin);
+  const std::string pod =
+      absl::StrCat(single.substr(0, end), ad, single.substr(end));
+  ASSERT_TRUE(Play(pod));
+  ASSERT_TRUE(PumpUntil([this] { return AdActive(); }));
+  const double content = player_->current_time();
+  EXPECT_EQ(Driver().TakeSnapshot()->modes.ad_pod_size, 2U);
+  ASSERT_TRUE(PumpUntil([this] {
+    const auto snapshot = Driver().TakeSnapshot();
+    return snapshot->modes.ad_active && snapshot->modes.ad_pod_index == 2U &&
+           snapshot->modes.ad_phase == umbra::ui::AdPhase::kPlaying;
+  }));
+  const double first = player_->current_ad_break_time();
+  EXPECT_GE(first, 1.5);
+  EXPECT_DOUBLE_EQ(player_->current_time(), content);
+  ASSERT_TRUE(PumpUntil(
+      [this, first] { return player_->current_ad_break_time() > first; }));
+  ASSERT_TRUE(PumpUntil([this, content] {
+    return !AdActive() && player_->current_time() > content + 0.1;
+  }));
+  EXPECT_TRUE(errors_->empty());
+  EXPECT_FALSE(player_->paused());
+  EXPECT_FALSE(player_->current_ad_break().has_value());
+}
+
+TEST_F(VastWindowConformance, PauseControlHoldsTheCreativeUntilPlay) {
+  ASSERT_TRUE(Play(Creative(origin_)));
+  ASSERT_TRUE(PumpUntil([this] { return AdActive(); }));
+  ASSERT_TRUE(
+      PumpUntil([this] { return player_->current_ad_break_time() >= 0.2; }));
+  const double content = player_->current_time();
+  const auto* control =
+      umbra::ui::FindControl(Driver().TakeSnapshot()->controls.controls,
+                             umbra::ui::ControlId::kPlayPause);
+  ASSERT_NE(control, nullptr);
+  ASSERT_TRUE(control->visible);
+  ASSERT_TRUE(control->enabled);
+  Driver().Dispatch(
+      umbra::ui::Activate{.id = umbra::ui::ControlId::kPlayPause});
+  ASSERT_TRUE(PumpUntil([this] {
+    return Driver().TakeSnapshot()->modes.ad_phase ==
+           umbra::ui::AdPhase::kPaused;
+  }));
+  EXPECT_TRUE(player_->paused());
+  const double held = player_->current_ad_break_time();
+  const auto wait =
+      std::chrono::steady_clock::now() + std::chrono::milliseconds(300);
+  ASSERT_TRUE(
+      PumpUntil([wait] { return std::chrono::steady_clock::now() >= wait; }));
+  EXPECT_TRUE(AdActive());
+  EXPECT_DOUBLE_EQ(player_->current_ad_break_time(), held);
+  EXPECT_DOUBLE_EQ(player_->current_time(), content);
+  Driver().Dispatch(
+      umbra::ui::Activate{.id = umbra::ui::ControlId::kPlayPause});
+  ASSERT_TRUE(PumpUntil([this] {
+    return Driver().TakeSnapshot()->modes.ad_phase ==
+           umbra::ui::AdPhase::kPlaying;
+  }));
+  EXPECT_FALSE(player_->paused());
+  ASSERT_TRUE(PumpUntil([this, content] {
+    return !AdActive() && player_->current_time() > content + 0.1;
+  }));
+  EXPECT_TRUE(errors_->empty());
+  EXPECT_FALSE(player_->paused());
+}
+
+TEST_F(VastWindowConformance, ClosingTheWindowDuringACreativeResumesContent) {
+  ASSERT_TRUE(Play(Creative(origin_)));
+  ASSERT_TRUE(PumpUntil([this] { return AdActive(); }));
+  ASSERT_TRUE(
+      PumpUntil([this] { return player_->current_ad_break_time() >= 0.2; }));
+  const double held = player_->current_time();
+  window_.reset();
+  EXPECT_FALSE(player_->current_ad_break().has_value());
+  EXPECT_TRUE(errors_->empty());
+  EXPECT_EQ(errors_.use_count(), 1);
+  const auto deadline =
+      std::chrono::steady_clock::now() + std::chrono::seconds(10);
+  while (player_->current_time() <= held + 0.1 &&
+         std::chrono::steady_clock::now() < deadline) {
+    queue_.RunReady();
+    player_->DispatchEvents();
+  }
+  EXPECT_GT(player_->current_time(), held + 0.1);
+  EXPECT_EQ(player_->src(), content_);
+  EXPECT_FALSE(player_->paused());
+  if (const auto error = player_->error()) {
+    ADD_FAILURE() << error->message();
+  }
 }
 
 TEST_F(VastWindowConformance, MissingMediaReturns401AndResumesContent) {

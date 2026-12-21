@@ -11,7 +11,7 @@ from evidence_playback import LoopbackServer
 def main(test_binary, fixture_dir, adaptive_dir):
     content = "abr_baseline_160x90.mp4"
     creative = "progressive_faststart.mp4"
-    beacons = ("skip", "complete", "error-401", "error-403", "error-405")
+    beacons = ("skip", "pause", "resume", "complete", "error-401", "error-403", "error-405")
     played = ("progressive_faststart.mp4", "hls-fmp4.m3u8", "dash.mpd")
     impressions = [f"started-{path}-lux-test-1" for path in played]
     unplayed = ["started-missing.mp4-lux-test-1", "started-unsupported.mp4-lux-test-1"]

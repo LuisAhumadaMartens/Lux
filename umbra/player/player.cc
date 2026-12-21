@@ -2442,6 +2442,8 @@ class Player::Impl {
         (!ad_machine_ && !machine_.PrepareOutputHandoff())) {
       return false;
     }
+    const bool held =
+        ad_machine_ && ad_machine_->IsPaused() && !ad_machine_->IsEnded();
     const auto previous =
         ad_machine_ ? ad_machine_->ReleaseOutput() : machine_.ReleaseOutput();
     if (break_id.empty()) {
@@ -2461,7 +2463,9 @@ class Player::Impl {
                              snapshot);
     });
     ad_machine_->AcquireOutput(previous);
-    ad_machine_->Play({});
+    if (!held) {
+      ad_machine_->Play({});
+    }
     return true;
   }
 
@@ -2528,6 +2532,22 @@ class Player::Impl {
   void EndLinearAd() {
     if (ad_machine_) {
       machine_.AcquireOutput(ReleaseLinearAd());
+    }
+  }
+
+  void Play(PlayCallback done) {
+    const std::weak_ptr<int> alive = alive_;
+    machine_.Play(std::move(done));
+    if (!alive.expired() && ad_machine_ && !ad_machine_->IsEnded()) {
+      ad_machine_->Play({});
+    }
+  }
+
+  void Pause() {
+    const std::weak_ptr<int> alive = alive_;
+    machine_.Pause();
+    if (!alive.expired() && ad_machine_ && !ad_machine_->IsEnded()) {
+      ad_machine_->Pause();
     }
   }
 
@@ -3023,39 +3043,39 @@ bool PlayerAccess::PostControlTask(Player& player, std::function<void()> task,
   return player.impl_->PostControlTask(std::move(task), delay);
 }
 
-class LinearAdAccess {
- public:
-  static Player::Impl& Get(Player& player) { return *player.impl_; }
-};
+Player::Impl& PlayerAccess::Internals(Player& player) { return *player.impl_; }
 
 bool StartLinearAd(Player& player, std::string url, std::string_view break_id) {
-  return LinearAdAccess::Get(player).StartLinearAd(std::move(url), break_id);
+  return PlayerAccess::Internals(player).StartLinearAd(std::move(url),
+                                                       break_id);
 }
 
 void SetLinearAdBreakElapsed(Player& player, penumbra::TimeDelta elapsed) {
-  LinearAdAccess::Get(player).SetLinearAdBreakElapsed(elapsed);
+  PlayerAccess::Internals(player).SetLinearAdBreakElapsed(elapsed);
 }
 
 std::optional<LinearAdPlayback> PollLinearAd(Player& player) {
-  return LinearAdAccess::Get(player).PollLinearAd();
+  return PlayerAccess::Internals(player).PollLinearAd();
 }
 
 void SetLinearAdPaused(Player& player, bool paused) {
-  LinearAdAccess::Get(player).SetLinearAdPaused(paused);
+  PlayerAccess::Internals(player).SetLinearAdPaused(paused);
 }
 
-void EndLinearAd(Player& player) { LinearAdAccess::Get(player).EndLinearAd(); }
+void EndLinearAd(Player& player) {
+  PlayerAccess::Internals(player).EndLinearAd();
+}
 
 std::uint64_t LinearAdBandwidthEstimate(Player& player) {
-  return LinearAdAccess::Get(player).LinearAdBandwidthEstimate();
+  return PlayerAccess::Internals(player).LinearAdBandwidthEstimate();
 }
 
 std::shared_ptr<base::SequencedTaskRunner> LinearAdTaskRunner(Player& player) {
-  return LinearAdAccess::Get(player).LinearAdTaskRunner();
+  return PlayerAccess::Internals(player).LinearAdTaskRunner();
 }
 
 std::weak_ptr<void> LinearAdPlayerLifetime(Player& player) {
-  return LinearAdAccess::Get(player).Lifetime();
+  return PlayerAccess::Internals(player).Lifetime();
 }
 
 std::shared_ptr<penumbra::Port> GetPort(Player& player) {
@@ -3098,13 +3118,13 @@ NetworkState Player::network_state() const {
 void Player::Play(PlayCallback done) {
   impl_->Log(TraceCategory::kPlayer, LogLevel::kInfo, "play requested");
   impl_->Trace(TraceCategory::kPlayer, "player.play");
-  impl_->Machine().Play(std::move(done));
+  impl_->Play(std::move(done));
 }
 
 void Player::Pause() {
   impl_->Log(TraceCategory::kPlayer, LogLevel::kInfo, "pause requested");
   impl_->Trace(TraceCategory::kPlayer, "player.pause");
-  impl_->Machine().Pause();
+  impl_->Pause();
 }
 
 bool Player::paused() const { return impl_->Machine().IsPaused(); }

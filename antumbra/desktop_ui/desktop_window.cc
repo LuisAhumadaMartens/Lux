@@ -207,6 +207,9 @@ class DesktopWindow::Impl final
   ~Impl() override {
     alive_.reset();
     refresh_observer_->Detach();
+#ifdef LUX_DESKTOP_ADS
+    ad_session_.reset();
+#endif
     if (presenter_ != nullptr && link_driven_) {
       presenter_->SetObserver(nullptr);
       presenter_->RequestRefresh(penumbra::desktop::RefreshDemand::kSingle);
@@ -214,9 +217,6 @@ class DesktopWindow::Impl final
     if (control_ != nullptr) {
       control_->DetachWindow(window_->window->get());
     }
-#ifdef LUX_DESKTOP_ADS
-    ad_session_.reset();
-#endif
     ui_.reset();
     presenter_ = nullptr;
   }

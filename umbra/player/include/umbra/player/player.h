@@ -29,7 +29,6 @@ namespace umbra::player {
 
 namespace internal {
 class PlayerAccess;
-class LinearAdAccess;
 }
 
 enum class FastSeekSnap { kPrevious, kNearest };
@@ -159,7 +158,6 @@ class Player {
  private:
   class Impl;
   friend class internal::PlayerAccess;
-  friend class internal::LinearAdAccess;
 
   explicit Player(std::unique_ptr<Impl> impl);
 
