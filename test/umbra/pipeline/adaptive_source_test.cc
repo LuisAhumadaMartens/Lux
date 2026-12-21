@@ -1682,6 +1682,81 @@ std::string LowLatencyPlaylist(bool parts, bool completed) {
   return body;
 }
 
+TEST(AdaptiveSourceTest, HlsAlternateAudioSwitchUsesItsRenditionReport) {
+  constexpr std::string_view master =
+      "#EXTM3U\n"
+      "#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"audio\",NAME=\"English\","
+      "LANGUAGE=\"en\",DEFAULT=YES,AUTOSELECT=YES,URI=\"en.m3u8\"\n"
+      "#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"audio\",NAME=\"French\","
+      "LANGUAGE=\"fr\",AUTOSELECT=YES,URI=\"fr.m3u8\"\n"
+      "#EXT-X-STREAM-INF:BANDWIDTH=1000000,AUDIO=\"audio\"\nvideo.m3u8\n";
+  manifest::HlsParserOptions options;
+  options.base_uri = "https://cdn.example/master.m3u8";
+  auto presentation = manifest::ParseHlsPlaylist(master, options);
+  ASSERT_TRUE(presentation.ok()) << presentation.status();
+  const auto audio_id = [](std::string name, std::string language) {
+    return manifest::HlsRenditionTrackId(
+        {.type = manifest::RenditionType::kAudio,
+         .group_id = "audio",
+         .name = std::move(name),
+         .language = std::move(language),
+         .characteristics = ""});
+  };
+  const auto english = audio_id("English", "en");
+  const auto french = audio_id("French", "fr");
+  base::TestTaskEnvironment environment;
+  auto config = MakeConfig(environment);
+  config.presentation =
+      std::make_shared<const manifest::Presentation>(std::move(*presentation));
+  config.manifest_url = options.base_uri;
+  config.initial_audio_track = english;
+  auto transport = std::make_shared<penumbra::test::FakeHttpTransport>();
+  config.transport = transport;
+  auto runner = config.runner;
+  auto created = AdaptiveSource::Create(std::move(config));
+  ASSERT_TRUE(created.ok()) << created.status();
+  auto source = std::move(*created);
+  auto sink = std::make_shared<RecordingSink>();
+
+  ASSERT_TRUE(transport->SetScript(BodyScript(SlidingLivePlaylist(0, 2))).ok());
+  runner->PostTask([&] { source->Open(sink); });
+  environment.RunUntilIdle();
+  ASSERT_EQ(transport->Requests().size(), 1U);
+  EXPECT_EQ(transport->Requests()[0].url, "https://cdn.example/video.m3u8");
+
+  const std::string english_playlist =
+      LowLatencyPlaylist(true, false) +
+      "#EXT-X-RENDITION-REPORT:URI=\"fr.m3u8\",LAST-MSN=1,LAST-PART=0\n";
+  ASSERT_GT(transport->Pump(), 0U);
+  ASSERT_TRUE(transport->SetScript(BodyScript(english_playlist)).ok());
+  environment.RunUntilIdle();
+  ASSERT_EQ(transport->Requests().size(), 2U);
+  EXPECT_EQ(transport->Requests()[1].url, "https://cdn.example/en.m3u8");
+  ASSERT_GT(transport->Pump(), 0U);
+  environment.RunUntilIdle();
+  ASSERT_FALSE(sink->error.has_value());
+  ASSERT_EQ(source->SelectedAudioTrackId(), english.Value());
+  const std::string video = source->SelectedVideoTrackId();
+  ASSERT_FALSE(video.empty());
+
+  runner->PostTask(
+      [&] { EXPECT_TRUE(source->SelectAudioTrack(french.Value())); });
+  environment.RunUntilIdle();
+  EXPECT_EQ(source->SelectedAudioTrackId(), french.Value());
+  EXPECT_EQ(source->SelectedVideoTrackId(), video);
+  std::vector<std::string> french_requests;
+  for (const auto& request : transport->Requests()) {
+    if (request.url.starts_with("https://cdn.example/fr.m3u8")) {
+      french_requests.push_back(request.url);
+    }
+  }
+  EXPECT_EQ(french_requests,
+            (std::vector<std::string>{
+                "https://cdn.example/fr.m3u8?_HLS_msn=1&_HLS_part=0"}));
+  runner->PostTask([&] { source->Close(); });
+  environment.RunUntilIdle();
+}
+
 struct LowLatencyHlsRun {
   std::vector<std::string> video_pts;
   penumbra::MediaTime last_video = penumbra::MediaTime::Zero();
