@@ -245,7 +245,7 @@ animating at once; two icons gave the same intervals.
 | Path morph set from script each frame | 16.67 ms, 16.7 ms; script 0.09 ms | 16.67 ms, 19 ms; script 0.09 ms |
 | Stroke draw | 16.67 ms, 16.7 ms | 16.68 ms, 19 ms |
 | Fill colour | 16.67 ms, 16.8 ms | 16.68 ms, 19 ms |
-| Gradient stop colour and offset | 16.69 ms, 16.7 ms | 16.67 ms, 19 ms |
+| Gradient stop colour | 16.69 ms, 16.7 ms | 16.67 ms, 19 ms |
 | Clip path morph set from script | 16.67 ms, 16.8 ms; script 0.12 ms | 16.67 ms, 19 ms; script 0.11 ms |
 | Transform, opacity, scripted path and clip morphs, stroke draw and animated gradient together | 16.67 ms, 16.8 ms; script 0.13 ms | 16.67 ms, 19 ms; script 0.11 ms |
 

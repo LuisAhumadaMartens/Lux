@@ -105,15 +105,15 @@ function buildIcon(index) {
   definitions.append(gradient, clip);
   const path = element("path", { d: firstData, fill: "currentColor" });
   svg.append(definitions, path);
-  return { svg, path, stopFirst, stopSecond, clipShape, gradient: `url(#gradient${index})`, clip: `url(#clip${index})` };
+  return { svg, path, stopFirst, clipShape, gradient: `url(#gradient${index})`, clip: `url(#clip${index})` };
 }
 
 const timing = { duration: 600, iterations: Infinity, direction: "alternate", easing: "ease-in-out" };
 
-function sampled(node, keyframes, property) {
+function sampled(node, keyframes, property, time = 500) {
   try {
     const animation = node.animate(keyframes, { duration: 1000, fill: "both", easing: "linear" });
-    animation.currentTime = 500;
+    animation.currentTime = time;
     const value = getComputedStyle(node).getPropertyValue(property);
     animation.cancel();
     return value;
@@ -141,8 +141,12 @@ function probe() {
       sampled(icon.stopFirst, { stopColor: ["rgb(0 0 0)", "rgb(200 100 50)"] }, "stop-color") === "rgb(100, 50, 25)",
     animates_d: false,
   };
-  const morphed = sampled(icon.path, { d: [`path("${firstData}")`, `path("${secondData}")`] }, "d");
-  result.animates_d = morphed !== null && morphed.startsWith("path(") && morphed !== `path("${firstData}")`;
+  const pathFrames = { d: [`path("${firstData}")`, `path("${secondData}")`] };
+  const firstPath = sampled(icon.path, pathFrames, "d", 0);
+  const middlePath = sampled(icon.path, pathFrames, "d");
+  const lastPath = sampled(icon.path, pathFrames, "d", 1000);
+  result.animates_d = [firstPath, middlePath, lastPath].every((value) => value?.startsWith("path(")) &&
+    firstPath !== lastPath && middlePath !== firstPath && middlePath !== lastPath;
   try {
     const animation = icon.svg.animate({ opacity: [0, 1] }, { duration: 1000, easing: "linear(0, 0.6 40%, 1)" });
     result.linear_easing = true;
@@ -214,7 +218,6 @@ async function measure(variant, count, seconds) {
     if (use("gradient_stop")) {
       icon.path.setAttribute("fill", icon.gradient);
       animations.push(icon.stopFirst.animate({ stopColor: ["rgb(255 255 255)", "rgb(255 170 0)"] }, timing));
-      animations.push(icon.stopSecond.animate({ offset: [1, 0.5] }, timing));
     }
     if (use("clip_script")) {
       icon.path.setAttribute("clip-path", icon.clip);
