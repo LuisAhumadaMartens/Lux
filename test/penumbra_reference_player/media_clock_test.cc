@@ -258,6 +258,27 @@ TEST(MediaClockTest, ExtremeLatencySlewCrossesZeroWithoutOverflow) {
                               std::numeric_limits<int64_t>::max() - 1));
 }
 
+TEST(MediaClockTest, RetargetsExtremeSlewAfterAnUpdateWithoutWrapping) {
+  constexpr int64_t kMax = std::numeric_limits<int64_t>::max() - 1;
+  constexpr int64_t kMin = std::numeric_limits<int64_t>::min() + 2;
+  constexpr int64_t kElapsed = (int64_t{1} << 62) + 2;
+  const auto target = TimeDelta::FromMicroseconds(kMax);
+  const auto update =
+      AudioClockUpdate{.media_time = MediaTime::Zero(),
+                       .output_latency = TimeDelta::FromMicroseconds(kMin),
+                       .audio_offset = TimeDelta::FromMicroseconds(kMin),
+                       .observed_at_us = 0};
+  MediaClock clock;
+  clock.Reset(MediaTime::Zero(), 0);
+  clock.SetRate(1.0, 0);
+  clock.UpdateAudio(update, 0);
+  clock.SlewAudioLatency(target, target, 0, target);
+  clock.UpdateAudio(update, 0);
+  clock.SlewAudioLatency(target, target, 0, target);
+  clock.SetPaused(false, 0);
+  EXPECT_EQ(clock.Now(kElapsed), MediaTime::Zero());
+}
+
 TEST(MediaClockTest, RetargetsSlewFromACompensationBelowTheSignedRange) {
   constexpr int64_t kMax = std::numeric_limits<int64_t>::max() - 1;
   constexpr int64_t kMin = std::numeric_limits<int64_t>::min() + 2;

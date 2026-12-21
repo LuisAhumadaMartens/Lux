@@ -242,7 +242,11 @@ absl::int128 MediaClock::State::SlewRemainingAt(int64_t monotonic_us) const {
   }
   const auto distance = static_cast<absl::uint128>(
       slew_excess_us < 0 ? -slew_excess_us : slew_excess_us);
-  const auto step = static_cast<absl::int128>(distance * elapsed / duration);
+  const auto step = static_cast<absl::int128>(
+      absl::Uint128High64(distance) == 0
+          ? distance * elapsed / duration
+          : distance / duration * elapsed +
+                distance % duration * elapsed / duration);
   return slew_excess_us < 0 ? slew_excess_us + step : slew_excess_us - step;
 }
 
