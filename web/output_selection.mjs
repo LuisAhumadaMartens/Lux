@@ -213,7 +213,6 @@ export async function SelectOutputPath(input, session, options = {}) {
       warnings.push("preferred_output_path_unavailable");
     }
     const fallback = path === "mse" && !input.encrypted && !input.hdr && !input.isIphone
-      && (!input.activeIma || preferredPath === "webcodecs")
       && renditions.some((rendition) => rendition.webcodecsSupported || rendition.softwareSupported);
     if (fallback) {
       path = "webcodecs";
@@ -228,7 +227,7 @@ export async function SelectOutputPath(input, session, options = {}) {
       reason = "no_supported_output_path";
     }
   }
-  if (input.activeIma && preferredPath === "webcodecs") {
+  if (input.activeIma && path === "webcodecs") {
     warnings.push("ima_unavailable_on_webcodecs");
   }
   const result = Object.freeze({

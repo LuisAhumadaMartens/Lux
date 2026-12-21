@@ -124,11 +124,32 @@ TEST(NowPlayingControllerTest, SeekJumpRepublishes) {
   EXPECT_DOUBLE_EQ(fixture.backend.published[1].elapsed_seconds, 300.0);
 }
 
-TEST(NowPlayingControllerTest, StallBeyondToleranceRepublishes) {
+TEST(NowPlayingControllerTest,
+     CorrectsDriftBeyondTheDefaultTimeUpdateInterval) {
   Fixture fixture;
   fixture.controller.Update(Vod(10.0, 100.0));
-  fixture.controller.Update(Vod(10.0, 103.0));
+  fixture.controller.Update(Vod(10.0, 100.25));
+  ASSERT_EQ(fixture.backend.published.size(), 1U);
+
+  fixture.controller.Update(Vod(10.125, 100.5));
+  ASSERT_EQ(fixture.backend.published.size(), 2U);
+  EXPECT_DOUBLE_EQ(fixture.backend.published.back().elapsed_seconds, 10.125);
+
+  fixture.controller.Update(Vod(10.375, 100.75));
   EXPECT_EQ(fixture.backend.published.size(), 2U);
+}
+
+TEST(NowPlayingControllerTest, ShorterTimeUpdateIntervalCorrectsDriftSooner) {
+  Fixture fixture({.enabled = true,
+                   .skip_interval_seconds = 10.0,
+                   .position_tolerance_seconds = 0.125});
+  fixture.controller.Update(Vod(10.0, 100.0));
+  fixture.controller.Update(Vod(10.0, 100.125));
+  ASSERT_EQ(fixture.backend.published.size(), 1U);
+
+  fixture.controller.Update(Vod(10.0625, 100.25));
+  ASSERT_EQ(fixture.backend.published.size(), 2U);
+  EXPECT_DOUBLE_EQ(fixture.backend.published.back().elapsed_seconds, 10.0625);
 }
 
 TEST(NowPlayingControllerTest, PlayStateChangeRepublishes) {
