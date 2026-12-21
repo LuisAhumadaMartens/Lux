@@ -85,7 +85,7 @@ test("driver readiness retries HTTP failures and successful replies that report 
   assert.equal(statusReplies.length, 0);
 });
 
-test("driver readiness cancels an unanswered status request when the child exits", async () => {
+test("driver readiness cancels an unanswered status request when the child exits", { timeout: 1500 }, async () => {
   statusReplies = [];
   const startup = new AbortController();
   const exited = new Error("driver exited");
