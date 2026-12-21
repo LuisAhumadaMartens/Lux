@@ -918,6 +918,27 @@ TEST(MediaClockTest, AReadSlewRetargetsFromTheCompensationInForce) {
   EXPECT_NEAR(clock.Now(300'000).InMicroseconds(), 1'300'000, 100);
 }
 
+TEST(MediaClockTest, AReadSlewDuringAStartupHoldWaitsForTheSound) {
+  MediaClock clock;
+  clock.Reset(MediaTime::Zero(), 0);
+  clock.SetRate(1.0, 0);
+  clock.SetPaused(false, 0);
+  clock.UpdateAudio({.media_time = MediaTime::Zero(),
+                     .output_latency = TimeDelta::FromMilliseconds(50),
+                     .audio_offset = TimeDelta::Zero(),
+                     .observed_at_us = 50'000},
+                    50'000, 1.0);
+  const AudioClockUpdate read{
+      .media_time = MediaTime::FromMilliseconds(100),
+      .output_latency = TimeDelta::FromMilliseconds(120),
+      .audio_offset = TimeDelta::Zero(),
+      .observed_at_us = 60'000};
+  clock.SlewAudioLatency(read, 60'000, 1.0, TimeDelta::FromMilliseconds(300));
+  clock.UpdateAudio(read, 60'000, 1.0);
+  EXPECT_EQ(clock.Now(80'000), MediaTime::FromMilliseconds(50));
+  EXPECT_EQ(clock.Now(360'000), MediaTime::FromMilliseconds(280));
+}
+
 TEST(MediaClockTest, AReadSlewWithNothingToCompareStartsAtTheCompensation) {
   MediaClock clock;
   clock.Reset(MediaTime::FromSeconds(1), 0);

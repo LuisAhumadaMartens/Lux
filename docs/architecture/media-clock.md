@@ -34,8 +34,8 @@ The clock holds that transition as an offset that decays to zero over the
 interval, on top of the latency and offset of the latest audio update. It
 applies the decay to its anchor as well as to the raw audio position,
 including across audio updates. An update during a transition keeps its own
-latency. Retargeting a transition starts from the compensation already
-reached; hard resynchronisation remains available after the transition ends.
+latency. A new latency target supplied without a read starts from the compensation
+already reached. Hard resynchronisation resumes after the transition ends.
 Slew progress uses elapsed monotonic time
 and its duration, even when the end would exceed the timestamp range or a
 later observation crosses the signed timestamp boundary. An audio observation
@@ -89,14 +89,12 @@ The player records such a jump as [playback evidence](playback-evidence.md).
   the queue in the sink filling, which a later media time offsets, and the
   update goes through without a slew. A read that disagrees, such as a route
   change that really moves the sound, still slews.
-- **How far a slew moves the clock.** The slew covers the distance the sound moved, not the change in the latency.
-  `MediaClock::SlewAudioLatency` takes the read and starts from the compensation under which that read predicts the
-  position the previous read predicted, then moves to the read's own latency. For a sink that reports the device's
-  latency alone, the starting point is the compensation already in force, so a route change moves the clock by the
-  change in latency. For a sink whose latency includes its own queue, the latency can differ by the whole queue while
-  the sound moved by a few milliseconds, and the clock moves by those few milliseconds. Queued audio uses the rate at
-  which it was written. The slew starts from the compensation in force if the comparison crosses an audio rate
-  boundary or has no earlier read.
+- **How far a slew moves the clock.** The clock starts a read-driven slew at its current position and moves towards
+  the audible position predicted by the new read. Small variations in when the sink reads can leave the clock a few
+  milliseconds from the previous prediction. Moving the clock by the difference between successive predictions
+  would carry that error into the next slew. When the clock is holding for audio, it uses the previous audible prediction as the starting point so
+  the hold lasts until the sound catches up. Queued audio uses the rate at which it was written. The clock falls
+  back to the compensation in force if the comparison crosses an audio rate boundary or either position is clipped.
 - **Reads during a slew.** The clock keeps a slew as an offset that decays to zero over the 300 ms, and adds it to
   the latency of whichever read is the latest. A read that arrives during a slew therefore keeps its own latency,
   and `AudioUpdateAgrees` compares it with the previous read under the same offset, exactly as it would with no slew

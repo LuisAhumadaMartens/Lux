@@ -435,18 +435,17 @@ playback, muted or not, does not move the clock by more than the resynchronisati
 
 The two reads can disagree at a start. The first write goes to an empty queue, so its sound begins when the write
 reaches the worklet, which is later than the read predicted by the time the message took. On a loaded machine that is
-tens of milliseconds. The slew then covers only that disagreement. It does not cover the change in the latency, which
-is the depth of the queue: a slew of that size would pull the clock about 100 ms behind the sound, and whatever part
-of it stayed inside the resynchronisation bounds would take many seconds to steer out. At the first read that drives
-it, the clock also holds the position it has reached until that read is heard, so the picture does not run ahead of
-the sound by the output latency. That rule does not hold the clock before the first read: until the worklet's first
-demand the clock advances, and the hold starts from wherever it has got to.
+tens of milliseconds. The slew guides the clock towards the new audible position. Applying the whole change in queue
+depth would pull the clock about 100 ms behind the sound. At the first read that drives it, the clock holds the
+position it has reached until the sound catches up with that position. Before the worklet's first demand, the clock
+can advance.
 
-The latency of every later read differs from the one before, because each demand finds the queue at a different
-depth. How it differs depends on the device: `AudioContext.currentTime` advances a device buffer at a time, and a
-buffer of 10 ms is not a whole number of 128-frame render quanta, so the reported latency climbs by a quantum at a
-time and then falls back by a buffer. The sound does not move. A read that arrives while a slew is under way
-therefore keeps its own latency, is compared with the read before it as usual, and does not restart the slew.
+Later reads can report different latencies as the queue depth varies. `AudioContext.currentTime` advances a device
+buffer at a time. A 10 ms buffer at 48 kHz contains 480 frames, so its boundary moves relative to the worklet's
+128-frame quanta. The reported latency can change by several milliseconds while the sound plays continuously.
+Each read keeps its own latency during a slew. If the latency changes and the two audible predictions differ by
+more than five milliseconds, the next slew starts from the current clock position. This keeps timing errors from
+adding up over successive device buffers.
 [The media clock](media-clock.md#audio-master-wiring-in-the-reference-player) describes these rules.
 
 ## Threads and re-entry

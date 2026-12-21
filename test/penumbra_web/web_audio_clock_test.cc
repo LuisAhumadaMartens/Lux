@@ -50,12 +50,14 @@ struct Timing {
   int64_t first_write_micros = 0;
   int64_t stalled_demand = 0;
   int64_t stall_micros = 0;
+  int64_t demand_phase_step_us = 0;
 
   friend std::ostream& operator<<(std::ostream& stream, const Timing& timing) {
     return stream << "device buffer of " << timing.device_buffer_frames
                   << " frames, first write after " << timing.first_write_micros
                   << " us, demand " << timing.stalled_demand << " answered "
-                  << timing.stall_micros << " us late";
+                  << timing.stall_micros << " us late, demand phase step "
+                  << timing.demand_phase_step_us << " us";
   }
 };
 
@@ -164,8 +166,10 @@ class WebAudioClockTest : public testing::TestWithParam<Timing> {
     const int64_t stall = demands_sent_ == GetParam().stalled_demand
                               ? GetParam().stall_micros
                               : 0;
+    const int64_t phase_us =
+        (demands_sent_ * GetParam().demand_phase_step_us) % BufferMicros();
     demands_.push_back(
-        {.due_us = now_us_ + kMessageMicros + stall,
+        {.due_us = now_us_ + kMessageMicros + stall + phase_us,
          .demand = {
              .epoch = audio_->epoch,
              .frames_wanted = wanted_frames_,
@@ -277,6 +281,7 @@ class WebAudioClockTest : public testing::TestWithParam<Timing> {
       }
       const int64_t error_us = clock_.Now(now_us_).InMicroseconds() - *heard;
       if (now_us_ - settle_from_us_ >= kSettleMicros) {
+        ++settled_samples_;
         worst_settled_us_ = std::max(worst_settled_us_, std::abs(error_us));
       }
       last_error_us_ = error_us;
@@ -306,6 +311,7 @@ class WebAudioClockTest : public testing::TestWithParam<Timing> {
   bool engaged_ = false;
   int slews_ = 0;
   int64_t settle_from_us_ = kStartMicros + kFreeRunMicros;
+  int64_t settled_samples_ = 0;
   int64_t worst_settled_us_ = 0;
   int64_t last_error_us_ = 0;
 };
@@ -355,6 +361,31 @@ INSTANTIATE_TEST_SUITE_P(Timings, WebAudioClockTest,
                                                 .first_write_micros = 40'000,
                                                 .stalled_demand = 0,
                                                 .stall_micros = 0}));
+
+class VariableDemandPhaseTest : public WebAudioClockTest {};
+
+TEST_P(VariableDemandPhaseTest, ReadTimingErrorStaysWithinOneDeviceBuffer) {
+  Play();
+  EXPECT_TRUE(errors_.empty());
+  EXPECT_GT(written_frames_, kRate * (kPlayedSeconds - 1));
+  EXPECT_GE(
+      settled_samples_,
+      ((kPlayedSeconds - 1) * 1'000'000 - kSettleMicros) / kSampleEveryMicros);
+  EXPECT_LE(worst_settled_us_, BufferMicros());
+}
+
+INSTANTIATE_TEST_SUITE_P(Timings, VariableDemandPhaseTest,
+                         testing::Values(Timing{.device_buffer_frames = 480,
+                                                .first_write_micros = 500,
+                                                .stalled_demand = 0,
+                                                .stall_micros = 0,
+                                                .demand_phase_step_us = 2'300},
+                                         Timing{
+                                             .device_buffer_frames = 480,
+                                             .first_write_micros = 500,
+                                             .stalled_demand = 0,
+                                             .stall_micros = 0,
+                                             .demand_phase_step_us = 7'700}));
 
 }
 }
