@@ -28,15 +28,17 @@ suffixes. Unknown fields are errors, including unknown nested metadata.
 
 | Field | Contract |
 |-------|----------|
-| `key` | Unique dotted ASCII lower_snake name with at least two components. Each component starts with a lowercase letter; single internal underscores and digits are allowed. No platform components or negative `disable`/`disabled` names. |
+| `key` | Unique dotted ASCII lower_snake name with at least two components. Each component starts with a lowercase letter. Single internal underscores and digits are allowed. Platform components are reserved except for the layout class in `ui.layout.desktop`. Negative `disable` and `disabled` names are reserved. |
 | `type` | `boolean`, `integer`, `double`, `enum`, `string`, `string_list`, `duration`, `byte_size`. |
 | `default` | A value of exactly the declared type. Booleans are not integers. Doubles use TOML floats (`1.0`, not `1`) and must be finite. |
 | `range` | Required `{ min, max }` inclusive bounds for numeric types; forbidden otherwise. Integer values/bounds fit signed 64 bits. Duration and byte-size bounds are nonnegative. |
 | `values` | Nonempty array of `{ value, description }` entries. Required for enums; optional for strings/string lists. Values are unique, nonempty strings, every value has nonempty Markdown documentation, and defaults must belong to this set. A string-list constraint applies to each element. |
-| `unit` | `""` (unitless), `ms`, `bytes`, `bps`, `percent`. Must match the leaf suffix exactly. Durations require `_ms`; byte sizes require `_bytes`; other units apply only to integers/doubles. |
+| `unit` | The vocabulary in `meta-schema.toml`, including `px` for logical pixels and `days` for integer day counts. Units match the leaf suffix exactly. Durations require `_ms` and byte sizes require `_bytes`. Other units apply to integers and doubles. |
 | `platforms` | Nonempty, unique list drawn from `linux`, `macos`, `windows`, `android`, `google_tv`, `ios`, `ipados`, `tvos`, `web`. Availability is metadata, not part of the public name. |
 | `audience` | `integrator` or `end_user`. |
 | `stability` | `stable` or `experimental`. Experimental does not authorise invented behaviour or unresolved defaults. |
+| `themeable` | `no` (default), `optional` or `required`. Themes may set eligible UI keys. Theme selection and trust keys always use `no`. A theme must provide a value for every `required` key. |
+| `format` | Optional format for strings. `aspect_ratio` accepts two decimal integers from 1 to 10000 separated by a colon, with no leading zeroes. |
 | `apply` | `live`, `next_load`, `restart`, following ADR-0017 instead of the issue's startup/runtime split. |
 | `since` | Key introduction release, no later than the schema's release. |
 | `description` | Nonempty Markdown documenting semantics, default, special values and any constraints the owning component must implement. |
@@ -49,10 +51,8 @@ not intermediate components: `buffer.forward_goal_ms`, not `buffer.ms.forward_go
 `engine.web.task_budget_ms` are rejected. Its unreleased replacement is `engine.threads.yield_budget_ms`,
 so no compatibility alias is needed. Aliases also obey naming and unit-suffix rules.
 
-Pixel quantities have no unit in the vocabulary (`ms`, `bytes`, `bps`, `percent`), because ADR-0017 reserves
-suffixes for that closed set. A height in pixels is therefore a unitless integer whose description states the
-pixels, and its key keeps the name the code already uses: `decode.video.max_height`, matching
-`DecodeLimits::max_video_height`. A `_px` suffix would need a new unit added to `meta-schema.toml` first.
+The `_px` suffix identifies logical pixels, following ADR-0069. Existing decoded video size keys use
+picture pixels, such as `decode.video.max_height`, which corresponds to `DecodeLimits::max_video_height`.
 
 The validator rejects `disable` and `disabled` in key names, so the key behind `DecodeLimits::disabled_decoders`
 is `decode.excluded_codecs`; the C++ field keeps its name until the settings are wired in.
@@ -144,7 +144,7 @@ one using `--previous`. Historical aliases not present in the chosen snapshot ca
 
 ## Runtime contract retained for #54
 
-Precedence is compiled default → port default → integrator configuration → user preference → per-source
+Precedence is compiled default → port default → active theme → integrator configuration → user preference → per-source
 override. An integrator lock excludes all user-layer values, including older persisted values, and rejects user
 writes. Invalid values are rejected with structured errors and retain the previous valid value; never clamp.
 

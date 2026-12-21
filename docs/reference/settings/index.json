@@ -1100,6 +1100,7 @@
     },
     "ui.controls.auto_hide_ms": {
       "default": 3000,
+      "themeable": "optional",
       "type": "duration",
       "url": "reference/settings/ui/#ui.controls.auto_hide_ms"
     },
@@ -1143,6 +1144,24 @@
       "type": "boolean",
       "url": "reference/settings/ui/#ui.keyboard_shortcuts.enabled"
     },
+    "ui.layout.desktop": {
+      "default": "",
+      "themeable": "optional",
+      "type": "string",
+      "url": "reference/settings/ui/#ui.layout.desktop"
+    },
+    "ui.layout.mobile": {
+      "default": "",
+      "themeable": "optional",
+      "type": "string",
+      "url": "reference/settings/ui/#ui.layout.mobile"
+    },
+    "ui.layout.tv": {
+      "default": "",
+      "themeable": "optional",
+      "type": "string",
+      "url": "reference/settings/ui/#ui.layout.tv"
+    },
     "ui.motion.reduce": {
       "default": "platform",
       "type": "enum",
@@ -1177,6 +1196,36 @@
       "default": 500,
       "type": "duration",
       "url": "reference/settings/ui/#ui.spinner.delay_ms"
+    },
+    "ui.theme.id": {
+      "default": "",
+      "type": "string",
+      "url": "reference/settings/ui/#ui.theme.id"
+    },
+    "ui.theme.options": {
+      "default": [],
+      "type": "string_list",
+      "url": "reference/settings/ui/#ui.theme.options"
+    },
+    "ui.theme.publishers": {
+      "default": [],
+      "type": "string_list",
+      "url": "reference/settings/ui/#ui.theme.publishers"
+    },
+    "ui.theme.signature": {
+      "default": "optional",
+      "type": "enum",
+      "url": "reference/settings/ui/#ui.theme.signature"
+    },
+    "ui.theme.trust.max_age_days": {
+      "default": 0,
+      "type": "integer",
+      "url": "reference/settings/ui/#ui.theme.trust.max_age_days"
+    },
+    "ui.theme.trust.update_url": {
+      "default": "",
+      "type": "string",
+      "url": "reference/settings/ui/#ui.theme.trust.update_url"
     },
     "ui.tv.seek_step_ms": {
       "default": 10000,

@@ -15,6 +15,7 @@ class Setting:
     platforms: tuple
     audience: str
     stability: str
+    themeable: str
     apply: str
     auto_policy: str
     deprecated: bool
@@ -57,6 +58,7 @@ def build(directory):
                             for name in record["platforms"]),
             audience=record["audience"],
             stability=record["stability"],
+            themeable=record.get("themeable", "no"),
             apply=record["apply"],
             auto_policy=record.get("auto", {}).get("policy", ""),
             deprecated=deprecation is not None,

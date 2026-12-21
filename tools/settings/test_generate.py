@@ -143,6 +143,30 @@ class GeneratorTest(unittest.TestCase):
         return {entry["key"]: entry
                 for entry in json.loads(text[len(prefix):].rstrip().rstrip(";"))}
 
+    def test_themeability_is_consistent_in_the_generated_metadata(self):
+        outputs = generate.render(("umbra", "reference", "web", "native_themeability"))
+        panel = self.panel_descriptors(
+            {"out/settings_panel.mjs": outputs["web/generated/settings_panel.mjs"]})
+        reference = json.loads(outputs["docs/reference/settings/index.json"])["settings"]
+        cpp = outputs["umbra/settings/settings_registry.cc"]
+        swift = outputs["antumbra/generated/SettingThemeability.swift"]
+        kotlin = outputs["antumbra/generated/SettingThemeability.kt"]
+        self.assertEqual(panel["ui.layout.desktop"]["themeable"], "optional")
+        self.assertEqual(reference["ui.layout.desktop"]["themeable"], "optional")
+        self.assertIn('.themeable = Themeable::kOptional', cpp.split(
+            '.name = "ui.layout.desktop",', 1)[1].split("},", 1)[0])
+        self.assertIn('case "ui.layout.desktop": .optional', swift)
+        self.assertIn('"ui.layout.desktop" -> OPTIONAL', kotlin)
+        self.assertIn("default: .no", swift)
+        self.assertIn("else -> NO", kotlin)
+        for key in ("ui.theme.signature", "ui.theme.publishers",
+                    "ui.theme.trust.update_url", "ui.theme.trust.max_age_days"):
+            with self.subTest(key=key):
+                self.assertNotIn("themeable", panel[key])
+                self.assertNotIn("themeable", reference[key])
+                self.assertNotIn(key, swift)
+                self.assertNotIn(key, kotlin)
+
     def test_panel_contains_a_fixture_key_with_the_right_control_and_range(self):
         descriptors = self.panel_descriptors(self.render_panel_fixture())
         controls = {key: entry["control"] for key, entry in descriptors.items()}

@@ -11,6 +11,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 META = tomllib.loads((ROOT / "settings/meta-schema.toml").read_text(encoding="utf-8"))
 NAME = re.compile(r"[a-z][a-z0-9]*(?:_[a-z0-9]+)*(?:\.[a-z][a-z0-9]*(?:_[a-z0-9]+)*)+")
 RELEASE = re.compile(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")
+ASPECT_RATIO = re.compile(r"(?:[1-9][0-9]{0,3}|10000):(?:[1-9][0-9]{0,3}|10000)")
 
 
 class ValidationError(ValueError):
@@ -47,7 +48,8 @@ def name(value):
     require(isinstance(value, str) and NAME.fullmatch(value),
             f"invalid key name: {value!r}")
     parts = value.split(".")
-    require(not set(parts) & set(META["platforms"] + ["desktop", "apple"]),
+    require(value == "ui.layout.desktop"
+            or not set(parts) & set(META["platforms"] + ["desktop", "apple"]),
             f"platform in key name: {value}")
     require(not any({"disable", "disabled"} & set(part.split("_")) for part in parts),
             f"negative key name: {value}")
@@ -89,6 +91,11 @@ def validate_setting(record, release):
     for field, vocabulary in (("audience", "audiences"), ("stability", "stabilities"),
                               ("apply", "apply_modes")):
         require(record[field] in META[vocabulary], f"unknown {field}: {record[field]!r}")
+    themeable = record.get("themeable", "no")
+    require(themeable in META["themeability"], f"unknown themeable: {themeable!r}")
+    if themeable != "no":
+        require(record["key"].startswith("ui.") and not record["key"].startswith("ui.theme."),
+                "only UI settings outside ui.theme may be themeable")
     require(version(record["since"]) <= release, "key since is after schema release")
     if "explicitly_set" in record:
         require(type(record["explicitly_set"]) is bool,
@@ -120,14 +127,17 @@ def validate_setting(record, release):
         string_set(value)
     if "format" in record:
         string_format = record["format"]
-        require(kind == "string" and string_format in ("rgb_hex", "srt_streamid"),
-                "format must be rgb_hex or srt_streamid on a string setting")
+        require(kind == "string" and string_format in ("rgb_hex", "srt_streamid", "aspect_ratio"),
+                "format must be rgb_hex, srt_streamid or aspect_ratio on a string setting")
         if string_format == "rgb_hex":
             require(re.fullmatch(r"#[0-9a-fA-F]{6}", value) is not None,
                     "rgb_hex default must be #RRGGBB")
-        else:
+        elif string_format == "srt_streamid":
             require(len(value.encode("utf-8")) <= 512,
                     "srt_streamid default must be at most 512 bytes")
+        else:
+            require(ASPECT_RATIO.fullmatch(value) is not None,
+                    "aspect_ratio default must have two components from 1 to 10000 separated by a colon")
     if numeric:
         require("range" in record, "numeric setting requires a range")
         bounds = record["range"]

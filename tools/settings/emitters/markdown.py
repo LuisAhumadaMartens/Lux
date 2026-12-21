@@ -117,6 +117,8 @@ class MarkdownEmitter(Emitter):
                 "default": None if setting.default_state == "unset"
                 else setting.default,
             }
+            if setting.themeable != "no":
+                settings[setting.key]["themeable"] = setting.themeable
             if setting.deprecated:
                 settings[setting.key]["deprecated"] = True
                 if setting.replacement:
@@ -166,6 +168,8 @@ class MarkdownEmitter(Emitter):
                                   f"{code(str(setting.maximum))}"))
         if setting.format == "rgb_hex":
             rows.append(("Format", "`#RRGGBB`"))
+        if setting.format == "aspect_ratio":
+            rows.append(("Format", "Two integers from 1 to 10000 separated by a colon"))
         if setting.unit:
             rows.append(("Unit", code(setting.unit)))
         if setting.auto_policy:
@@ -180,6 +184,8 @@ class MarkdownEmitter(Emitter):
             ("Stability", STABILITY_LABELS[setting.stability]),
             ("Since", setting.since),
         ]
+        if namespace_of(setting.key) == "ui":
+            rows.append(("Themeable", code(setting.themeable)))
         if setting.deprecated:
             rows.append(("Deprecated", setting.deprecated_since))
         for alias, since, removal in setting.aliases:

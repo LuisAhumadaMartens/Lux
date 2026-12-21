@@ -303,6 +303,11 @@ enum class UiSpatialNavigation {
   kOff,
 };
 
+enum class UiThemeSignature {
+  kOptional,
+  kRequired,
+};
+
 enum class VideoHdrMode {
   kAuto,
   kSdr,
@@ -551,16 +556,25 @@ inline constexpr Key<UiFullscreenLockOrientation> kUiFullscreenLockOrientation{
     225};
 inline constexpr Key<UiFullscreenMode> kUiFullscreenMode{226};
 inline constexpr Key<bool> kUiKeyboardShortcutsEnabled{227};
-inline constexpr Key<UiMotionReduce> kUiMotionReduce{228};
-inline constexpr Key<bool> kUiNowPlayingEnabled{229};
-inline constexpr Key<bool> kUiPipAutoEnter{230};
-inline constexpr Key<bool> kUiPipEnabled{231};
-inline constexpr Key<bool> kUiPipMirrorCaptions{232};
-inline constexpr Key<UiSpatialNavigation> kUiSpatialNavigation{233};
-inline constexpr Key<absl::Duration> kUiSpinnerDelayMs{234};
-inline constexpr Key<absl::Duration> kUiTvSeekStepMs{235};
-inline constexpr Key<VideoHdrMode> kVideoHdrMode{236};
-inline constexpr Key<VideoToneMappingAlgorithm> kVideoToneMappingAlgorithm{237};
+inline constexpr Key<std::string> kUiLayoutDesktop{228};
+inline constexpr Key<std::string> kUiLayoutMobile{229};
+inline constexpr Key<std::string> kUiLayoutTv{230};
+inline constexpr Key<UiMotionReduce> kUiMotionReduce{231};
+inline constexpr Key<bool> kUiNowPlayingEnabled{232};
+inline constexpr Key<bool> kUiPipAutoEnter{233};
+inline constexpr Key<bool> kUiPipEnabled{234};
+inline constexpr Key<bool> kUiPipMirrorCaptions{235};
+inline constexpr Key<UiSpatialNavigation> kUiSpatialNavigation{236};
+inline constexpr Key<absl::Duration> kUiSpinnerDelayMs{237};
+inline constexpr Key<std::string> kUiThemeId{238};
+inline constexpr Key<std::vector<std::string>> kUiThemeOptions{239};
+inline constexpr Key<std::vector<std::string>> kUiThemePublishers{240};
+inline constexpr Key<UiThemeSignature> kUiThemeSignature{241};
+inline constexpr Key<std::int64_t> kUiThemeTrustMaxAgeDays{242};
+inline constexpr Key<std::string> kUiThemeTrustUpdateUrl{243};
+inline constexpr Key<absl::Duration> kUiTvSeekStepMs{244};
+inline constexpr Key<VideoHdrMode> kVideoHdrMode{245};
+inline constexpr Key<VideoToneMappingAlgorithm> kVideoToneMappingAlgorithm{246};
 
 [[nodiscard]] Registry GetRegistry();
 
@@ -952,6 +966,13 @@ struct EnumNames<UiSpatialNavigation> {
       "auto\n"
       "on\n"
       "off\n";
+};
+
+template <>
+struct EnumNames<UiThemeSignature> {
+  static constexpr std::string_view kNames =
+      "optional\n"
+      "required\n";
 };
 
 template <>

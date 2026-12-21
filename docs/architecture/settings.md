@@ -102,9 +102,15 @@ std::int64_t attempts = store.Get(kNetworkRetryMaxAttempts);
 store.Reset(Layer::kUser, kNetworkRetryMaxAttempts);
 ```
 
-- **Layers**, lowest to highest: compiled default, `kPortDefault`, `kIntegrator`, `kUser`, `kSource`. `Get` returns the
-  highest layer that holds a value. `Reset(layer)` clears a whole layer and `Reset(layer, key)` one key; the lower value
-  shows through again.
+- **Layers** run from the compiled default through `kPortDefault`, the active theme,
+  `kIntegrator`, `kUser`, and `kSource`, in that order. `Get` returns the highest layer that holds
+  a value. `Reset(layer)` clears a whole layer and `Reset(layer, key)` clears one key.
+- **Theme activation** follows [ADR-0069](../adr/0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md).
+  `ReplaceTheme` validates and replaces the complete theme layer in one update. It rejects
+  unknown, repeated, or non-themeable keys and reports the first missing required key.
+  Validation failure preserves the active theme. `ClearTheme` removes the layer and
+  restores resolution through the remaining settings. A theme value leaves the snapshot's
+  integrator, user, and source override indicator clear.
 - **Validation.** A value that fails its type, range or allowed values, or a duration that is not a whole number of
   milliseconds, returns `InvalidArgument` (catalogue code `SettingsInvalid`, 8001) and leaves the store unchanged.
   Values are never clamped. The error detail context names `setting`, `setting_value`, `reason` and `allowed`.

@@ -1,9 +1,11 @@
 #include "umbra/settings/store.h"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -107,6 +109,141 @@ TEST_F(StoreTest, EachLayerOverridesLowerOnesAndResetRestoresTheLowerValue) {
   EXPECT_EQ(store_.Get(key), 5);
   store_.Reset(Layer::kPortDefault, key);
   EXPECT_EQ(store_.Get(key), 3);
+}
+
+TEST_F(StoreTest, ThemeLayerResolvesEachKeyInPrecedenceOrder) {
+  constexpr auto desktop = kUiLayoutDesktop;
+  constexpr auto mobile = kUiLayoutMobile;
+  ASSERT_TRUE(store_.Set(Layer::kPortDefault, desktop, "port").ok());
+  ASSERT_TRUE(store_.Set(Layer::kPortDefault, mobile, "mobile-port").ok());
+
+  const std::array theme{
+      Store::ThemeSetting{"ui.layout.desktop", std::string("theme")}};
+  ASSERT_TRUE(store_.ReplaceTheme(theme).ok());
+  EXPECT_EQ(store_.Get(desktop), "theme");
+  EXPECT_EQ(store_.Get(mobile), "mobile-port");
+  EXPECT_FALSE(store_.TakeSnapshot().IsOverridden(desktop.Index()));
+
+  ASSERT_TRUE(store_.Set(Layer::kIntegrator, desktop, "integrator").ok());
+  EXPECT_EQ(store_.Get(desktop), "integrator");
+  ASSERT_TRUE(store_.Set(Layer::kUser, desktop, "user").ok());
+  EXPECT_EQ(store_.Get(desktop), "user");
+  ASSERT_TRUE(store_.Set(Layer::kSource, desktop, "source").ok());
+  EXPECT_EQ(store_.Get(desktop), "source");
+
+  store_.Reset(Layer::kSource, desktop);
+  store_.SetUserLocked(desktop, true);
+  EXPECT_EQ(store_.Get(desktop), "integrator");
+  EXPECT_TRUE(
+      absl::IsInvalidArgument(store_.Set(Layer::kUser, desktop, "blocked")));
+  store_.Reset(Layer::kIntegrator, desktop);
+  EXPECT_EQ(store_.Get(desktop), "theme");
+  store_.ClearTheme();
+  EXPECT_EQ(store_.Get(desktop), "port");
+}
+
+TEST_F(StoreTest, RejectsNonThemeableSettingsWithoutChangingActiveTheme) {
+  using Setting = Store::ThemeSetting;
+  const std::array active{Setting{"ui.layout.desktop", std::string("active")}};
+  ASSERT_TRUE(store_.ReplaceTheme(active).ok());
+  const std::array invalid{
+      Setting{"ui.layout.desktop", std::string("new")},
+      Setting{"network.retry.max_attempts", std::int64_t{9}}};
+
+  const absl::Status result = store_.ReplaceTheme(invalid);
+  EXPECT_TRUE(absl::IsInvalidArgument(result));
+  EXPECT_NE(result.message().find("network.retry.max_attempts"),
+            std::string_view::npos);
+  EXPECT_EQ(store_.Get(kUiLayoutDesktop), "active");
+  EXPECT_EQ(store_.Get(kNetworkRetryMaxAttempts), 3);
+}
+
+TEST_F(StoreTest, ReplacingThemeDropsOmittedOptionalValues) {
+  using Setting = Store::ThemeSetting;
+  ASSERT_TRUE(store_.Set(Layer::kPortDefault, kUiLayoutDesktop, "port").ok());
+  const std::array initial{
+      Setting{"ui.layout.desktop", std::string("desktop-theme")}};
+  const std::array replacement{
+      Setting{"ui.layout.mobile", std::string("mobile-theme")}};
+  ASSERT_TRUE(store_.ReplaceTheme(initial).ok());
+  ASSERT_TRUE(store_.ReplaceTheme(replacement).ok());
+  const Snapshot snapshot = store_.TakeSnapshot();
+  EXPECT_EQ(snapshot.Get(kUiLayoutDesktop), "port");
+  EXPECT_EQ(snapshot.Get(kUiLayoutMobile), "mobile-theme");
+}
+
+TEST_F(StoreTest, ThemeChangesNotifyOnlyWhenTheEffectiveValueChanges) {
+  using Setting = Store::ThemeSetting;
+  TestTaskEnvironment environment;
+  auto runner = environment.CreateSequencedTaskRunner(TaskPriority::kControl);
+  std::vector<std::string> seen;
+  auto subscription = store_.Observe<std::string>(
+      kUiLayoutDesktop, runner,
+      [&seen](const std::string& value) { seen.push_back(value); });
+  ASSERT_TRUE(subscription.ok());
+  const std::array theme{Setting{"ui.layout.desktop", std::string("theme")}};
+  ASSERT_TRUE(store_.ReplaceTheme(theme).ok());
+  ASSERT_TRUE(store_.Set(Layer::kUser, kUiLayoutDesktop, "user").ok());
+  const std::array shadowed{
+      Setting{"ui.layout.desktop", std::string("next-theme")}};
+  const std::array repeated{shadowed.front(), shadowed.front()};
+  ASSERT_TRUE(store_.ReplaceTheme(shadowed).ok());
+  EXPECT_TRUE(absl::IsInvalidArgument(store_.ReplaceTheme(repeated)));
+  store_.Reset(Layer::kUser, kUiLayoutDesktop);
+  store_.ClearTheme();
+
+  EXPECT_TRUE(seen.empty());
+  environment.RunUntilIdle();
+  EXPECT_EQ(seen,
+            (std::vector<std::string>{"theme", "user", "next-theme", ""}));
+}
+
+TEST(StoreThemeTest, ReportsMissingRequiredValueEvenWithAnIntegratorValue) {
+  SettingInfo required = GetRegistry().settings[kUiLayoutDesktop.Index()];
+  required.themeable = Themeable::kRequired;
+  const std::array settings{required};
+  const Registry registry{.settings = settings, .aliases = {}};
+  Store store(registry, Platform::kLinux);
+  constexpr Key<std::string> key(0);
+  ASSERT_TRUE(store.Set(Layer::kIntegrator, key, "app").ok());
+
+  const absl::Status missing = store.ReplaceTheme({});
+  EXPECT_TRUE(absl::IsInvalidArgument(missing));
+  EXPECT_NE(missing.message().find(required.name), std::string_view::npos);
+
+  const std::array theme{
+      Store::ThemeSetting{std::string(required.name), std::string("theme")}};
+  ASSERT_TRUE(store.ReplaceTheme(theme).ok());
+  EXPECT_EQ(store.Get(key), "app");
+  store.Reset(Layer::kIntegrator, key);
+  EXPECT_EQ(store.Get(key), "theme");
+  EXPECT_TRUE(absl::IsInvalidArgument(store.ReplaceTheme({})));
+  EXPECT_EQ(store.Get(key), "theme");
+}
+
+TEST(StoreThemeTest, ValidatesAspectRatioForThemeAndStringWrites) {
+  SettingInfo ratio = GetRegistry().settings[kUiLayoutDesktop.Index()];
+  ratio.string_format = "aspect_ratio";
+  ratio.default_string = "1:1";
+  const std::array settings{ratio};
+  const Registry registry{.settings = settings, .aliases = {}};
+  Store store(registry, Platform::kLinux);
+  for (const std::string_view valid : {"16:9", "10000:1", "1:10000"}) {
+    const std::array theme{
+        Store::ThemeSetting{std::string(ratio.name), std::string(valid)}};
+    EXPECT_TRUE(store.ReplaceTheme(theme).ok()) << valid;
+    EXPECT_TRUE(store.SetFromString(Layer::kUser, ratio.name, valid).ok())
+        << valid;
+  }
+  for (const std::string_view invalid :
+       {"0:9", "16:9:1", "16/9", "10001:9", "01:9", "16:", "16: 9"}) {
+    const std::array theme{
+        Store::ThemeSetting{std::string(ratio.name), std::string(invalid)}};
+    EXPECT_TRUE(absl::IsInvalidArgument(store.ReplaceTheme(theme))) << invalid;
+    EXPECT_TRUE(absl::IsInvalidArgument(
+        store.SetFromString(Layer::kUser, ratio.name, invalid)))
+        << invalid;
+  }
 }
 
 TEST_F(StoreTest, OverriddenIndicesListSettingsSetAboveThePortDefaults) {
