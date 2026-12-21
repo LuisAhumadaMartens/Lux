@@ -279,7 +279,7 @@ issues for each renderer measure their own platform before animation is enabled 
 | What it keeps | Variation tables and the vector colour tables after checking them; the hinting tables `cvt`, `fpgm` and `prep`; and glyph instructions, which it does not validate |
 | What it drops by default | Bitmap glyph tables, the `SVG` table and every table it does not know |
 | Its own limits | 300 MB unpacked, far above anything a theme may carry, so ADR-0069 sets its own |
-| WebKit | Does not use the sanitiser; it has its own checks on web fonts |
+| WebKit | Does not use the sanitiser; it has its own checks on web fonts. A font handed to the browser unchecked would therefore be sanitised in two engines and not in the third, so ADR-0069 does not count the browser as the check |
 | Subsetting | HarfBuzz ships a subsetter as a separate library. It can drop hinting and keep chosen layout features |
 | Loading from memory | `FontFace` on the web, `CTFontManagerCreateFontDescriptorsFromData` on Apple platforms, `Font.Builder` on Android from API 29 and `FT_New_Memory_Face` in FreeType. None installs the font |
 | Tabular figures | The OpenType feature `tnum`, requested through `font-variant-numeric`, a Core Text feature setting, Android's font feature settings or a HarfBuzz feature. A font without the feature keeps its own digit widths |
@@ -289,8 +289,9 @@ Two rules in ADR-0069 follow from the third and fourth rows. Because the sanitis
 a program that FreeType would interpret, a theme font must carry none. Because bitmap and `SVG` glyphs are
 dropped, glyphs are outlines only, which matches the rule that a theme has no raster asset.
 
-Not measured: the size the sanitiser adds to a native build, and the size of a subset font for the default
-Unicode ranges.
+Not measured: the size the sanitiser adds to a native build or to the WebAssembly build, and the size of a
+subset font for the default Unicode ranges. Until the WebAssembly figure exists, the web build leaves the
+sanitiser out and skips the bundled fonts of runtime themes.
 
 ## 8. Signing and publishers
 
@@ -318,7 +319,11 @@ when signing starts, and the signature file's media type lets a second form be a
 
 Against keys of Lux's own, in a hardware module or offline: verification would be much smaller and a hybrid with
 ML-DSA would be post-quantum at once, but Lux would hold a secret for years, every author would need a key and a
-registry to publish it in, and nothing would record what was signed. ADR-0069 lists both options in full.
+registry to publish it in, and nothing would record what was signed. ADR-0069 lists both options in full. It
+keeps one part of the second as its post-quantum path: after Lux 1.0, an ML-DSA signature from the release
+workflow on official themes and trust snapshots, required together with the Sigstore one, so that neither the
+stored key nor the workflow identity is enough alone. Sigstore's post-quantum instance is compared with it when
+that signature is built, and is not relied on before then.
 
 ## References
 

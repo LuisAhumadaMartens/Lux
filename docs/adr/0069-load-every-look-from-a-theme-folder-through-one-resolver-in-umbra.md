@@ -497,16 +497,22 @@ A character the first font lacks falls to the next, so a title in another script
   licence expression and the path of the licence text in the folder. A theme has at most two families and four
   faces in total. A missing or empty licence file is an error. The licence policy of
   [ADR-0014](0014-dependency-and-licensing-policy.md) applies to the fonts of official themes.
-- **Sanitising.** Every bundled font passes through the OpenType Sanitizer before a text stack sees it, and the
-  text stack receives the sanitiser's rewritten font, never the original bytes. `lux-theme pack` runs it, and
-  native registration of a runtime bundle runs it again, because that bundle is untrusted. A font that fails is
-  dropped with a warning and the order above continues with the inherited font. The theme still loads.
-- **On the web** the renderer hands the font to the browser as a `FontFace` built from memory. That is the path
-  every page's fonts take, guarded by the OpenType Sanitizer in Chromium and Firefox and by WebKit's own checks,
-  so the WebAssembly build does not carry a second sanitiser. In the spike such a font loaded and applied under
-  `default-src 'none'` with no `font-src`, in Chromium and in WebKit. The web build checks a runtime font's
-  stored size and nothing inside it, so the rules below on hinting, glyph count and embedding bind a web theme
-  only through `lux-theme pack`. That is the exposure of any font a page loads.
+- **Sanitising.** On every renderer, the web included, a bundled font passes through the OpenType Sanitizer and
+  the rules below on hinting, glyph count, size and embedding before a text stack sees it, and the text stack
+  receives the sanitiser's rewritten font, never the original bytes. `lux-theme pack` applies them and stores
+  the rewritten font, so the fonts of an embedded bundle are registered as stored. A runtime bundle is
+  untrusted, so the player applies them again at registration. A font that fails is dropped with a warning and
+  the order above continues with the inherited font. The theme still loads.
+- **A build without the sanitiser** registers no font from a runtime bundle: each is skipped with the warning
+  `font_sanitiser_unavailable`, and the text uses the inherited font. The fonts of embedded bundles are not
+  affected. `LUX_THEME_FONTS` links the sanitiser into the player. It is on by default in native builds and off
+  in the WebAssembly build until the size it adds there is measured against the limits enforced in CI, and an
+  integrator may turn it on.
+- **On the web** the renderer hands the checked font to the browser as a `FontFace` built from memory. In the
+  spike such a font loaded and applied under `default-src 'none'` with no `font-src`, in Chromium and in WebKit.
+  The browser's own handling of web fonts is not counted as the check: WebKit does not use the sanitiser, and no
+  browser applies the rules below, so relying on it would make the same bundle safe to load in one renderer
+  and unchecked in another.
 - **No hinting.** The sanitiser keeps hinting programs and does not validate glyph instructions. A hinting
   program is a program, so a font with an `fpgm`, `prep` or `cvt` table or with glyph instructions is rejected,
   and the packer strips them. The sanitiser's defaults already drop bitmap glyph tables and the `SVG` table, so
@@ -522,9 +528,9 @@ A character the first font lacks falls to the next, so a title in another script
   renderer requests the `tnum` feature. Where the font has none, it sets each digit in a cell as wide as the
   font's widest digit, so the time display never changes width as it counts.
 - **Dependencies.** The OpenType Sanitizer (BSD-3-Clause, with zlib and the WOFF2 and Brotli decoders) is linked
-  into native builds behind `LUX_THEME_FONTS`; without it a bundled font is skipped with a warning. The HarfBuzz
-  subsetter is linked into `lux-theme` only. A font sanitiser is not something to write internally under
-  ADR-0059: this one guards every web font in two browsers and had its latest release in August 2026.
+  into `lux-theme` always and into the player behind `LUX_THEME_FONTS`. The HarfBuzz subsetter is linked into
+  `lux-theme` only. A font sanitiser is not something to write internally under ADR-0059: this one guards every
+  web font in two browsers and had its latest release in August 2026.
 
 ### Identity, versions and compatibility
 
@@ -658,13 +664,32 @@ releases it covers, taken from the log, so removing the signature does not get a
 An identity entry stops that publisher's bundles from showing as verified; it cannot name bundles nobody has
 seen, which then load as any unsigned theme does.
 
-**Post-quantum.** The public Sigstore instance signs with ECDSA today and offers no ML-DSA signature. Its
-published plan is a separate post-quantum instance, targeted for the middle of 2027, in which a log proof takes
-the place of the certificate, while today's instance keeps running until about 2029. The gap is recorded in
-[Cryptography](../architecture/cryptography.md). The signature file has a media type, so the verifier accepts
-the second form beside the first when that instance exists, and the release workflow then signs with both. The
-alternative, an ML-DSA signature from a key that Lux stores, brings back the long-lived key this design avoids.
-A forged signature can only mislead about the publisher, because validation does not depend on it.
+**Post-quantum.** The public Sigstore instance signs with ECDSA and offers no ML-DSA signature, so a theme
+signature is not post-quantum at Lux 1.0. The gap is recorded in
+[Cryptography](../architecture/cryptography.md). It does not hold up signing, because a forged signature can
+only mislead about the publisher: validation does not depend on it. The migration path is a second signature
+beside the first, never in place of it.
+
+- **What.** Once `CryptoProvider` verifies ML-DSA (FIPS 204), the release workflow adds an ML-DSA signature
+  over the same digest to every official bundle and every trust snapshot. It is a second file beside the
+  bundle, told apart from the Sigstore bundle by its media type, so `cosign verify-blob` keeps working on the
+  first and a player that does not know the second ignores it.
+- **Both must hold.** The trust snapshot gains the ML-DSA public key. A player whose snapshot carries one
+  reports `lux_official` only when both signatures verify, and a bundle with the official identity and no
+  second signature is `unverified`. The Sigstore identity alone then no longer earns the badge, and neither
+  does the ML-DSA key alone, so a leak of that key forges nothing while ECDSA stands.
+- **The key.** This is the one long-lived private key in the design, which is why it is not part of Lux 1.0:
+  Lux runs no key infrastructure for the first release. Where the key is kept, how it rotates through the
+  snapshot chain, the parameter set, and whether releases signed before it existed are signed again are decided
+  by the ADR that adds the signature. The candidates for keeping it are a secret that only the protected-tag
+  environment of the release workflow can read, a key service that signs only for that workflow's identity
+  token, and an offline key.
+- **Community themes** get no second signature, because that would need the registry of author keys that S3
+  avoids. They become post-quantum when Sigstore does.
+- **Sigstore's own plan** is a separate post-quantum instance, targeted for the middle of 2027, in which a log
+  proof takes the place of the certificate, while today's instance keeps running until about 2029. Nothing here
+  depends on it. If it is in service when the second signature is built, the same ADR compares the two, and its
+  bundle form is accepted only after a review of its own.
 
 **What it needs.** `CryptoProvider` gains signature verification for ECDSA P-256, ECDSA P-384 and Ed25519 and
 the SHA-384 hash, which changes the port contract. No C or C++ Sigstore client exists, so the readers for DER,
@@ -682,7 +707,8 @@ configuration error.
    bundle form are current.
 3. **At Lux 1.0.** The release workflow signs every official bundle and the first trust snapshot, and the
    release build embeds that snapshot.
-4. **Afterwards.** The post-quantum form, when the Sigstore instance that issues it is in service.
+4. **Afterwards.** The ML-DSA signature on official bundles and trust snapshots, once `CryptoProvider` verifies
+   ML-DSA and a separate ADR has settled where its key is kept.
 
 ### Full screen on Apple platforms
 
@@ -748,6 +774,8 @@ mode. `AVPlayerViewController` is never used, so there are no system controls to
 - Umbra gains modules that parse untrusted input: the theme itself, and from Lux 1.0 certificates, log proofs and
   timestamp tokens. Each has a fuzz target, and the WebAssembly build grows by their size.
 - Native builds gain the OpenType Sanitizer with its decoders, and `lux-theme` gains the HarfBuzz subsetter.
+- On the web a runtime theme's bundled font is not used, and its text takes the page's font, until the
+  sanitiser is measured in the WebAssembly build and turned on there. Embedded themes keep their fonts.
 - Lux owns a theme format, its validator, a trust snapshot, a revocation list and their compatibility promise.
 - Trust rests on GitHub's identity tokens and on the public Sigstore instance. If either is unavailable, nothing
   new can be signed, while everything already signed still verifies.
@@ -759,7 +787,9 @@ mode. `AVPlayerViewController` is never used, so there are no system controls to
 - Activating an embedded theme: 4 ms on the desktop reference machine and one 60 Hz frame under the low-memory
   profile, including the desktop icon atlas.
 - A theme bundle of today's size is 54 kB, or 6 kB compressed, without fonts; the resolver must fit the
-  WebAssembly size limits already enforced in CI. The size of the signature verifier is not known yet.
+  WebAssembly size limits already enforced in CI. The size of the signature verifier is not known yet, and
+  neither is the size the OpenType Sanitizer adds to the WebAssembly build, which decides whether
+  `LUX_THEME_FONTS` can be on by default there.
 - The web cost of applying a theme measured 0.6 ms to 1.0 ms for 400 properties. The C++ costs are not measured
   yet.
 - Animation: no measurable change of the frame interval on each platform's reference device, and at most 0.5 ms
@@ -778,12 +808,13 @@ mode. `AVPlayerViewController` is never used, so there are no system controls to
 - Animations: the slots in `umbra::ui`, the resolved form in `umbra::theme`, then playback in each renderer with
   device measurements.
 - Fonts: the font order and tabular timecodes in each renderer, the OpenType Sanitizer behind
-  `LUX_THEME_FONTS`, and subsetting in `lux-theme pack`.
+  `LUX_THEME_FONTS` with its size measured in the WebAssembly build, and subsetting in `lux-theme pack`.
 - Runtime registration and live switching, with the Apple full-screen behaviours above verified on devices.
 - Signing: verification primitives in `CryptoProvider`, the verifier and trust snapshot, the release workflow's
   signing step and revocation list, and the `lux-theme-template` repository. These are scheduled for Lux 1.0.
 - The playground exports a theme folder, and the website's theme switcher uses runtime registration.
-- Later and not p1: the Lottie converter and the theme gallery.
+- Later and not p1: the Lottie converter, the theme gallery, and the ML-DSA signature with the ADR that settles
+  its key.
 
 ## Pros and cons of the options
 
@@ -847,7 +878,8 @@ mode. `AVPlayerViewController` is never used, so there are no system controls to
 - Good, because the bundle carries its proofs, so verification works offline.
 - Bad, because the verifier must read certificates, log proofs and timestamp tokens, which is more code to fuzz
   than two signature checks, and no C++ client exists to reuse.
-- Bad, because it is not post-quantum until Sigstore's second instance is in service.
+- Bad, because it is not post-quantum. That waits for a second, ML-DSA signature on official themes, which
+  brings back one long-lived key, and for Sigstore's own post-quantum service on community themes.
 - Bad, because signing depends on two outside services, and signing on one's own machine publishes an email
   address.
 

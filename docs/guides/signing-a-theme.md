@@ -130,8 +130,9 @@ own shows as unverified.
 
 ## Not yet post-quantum
 
-Sigstore signs with elliptic-curve keys today. Its post-quantum service is planned for 2027, and Lux will sign
-with it as well when it is in service. A forged signature could only mislead about who published a theme,
+Sigstore signs with elliptic-curve keys today. After Lux 1.0 the release workflow is to add a second,
+post-quantum signature to official themes, and a community theme becomes post-quantum when Sigstore's own
+service does, which is planned for 2027. A forged signature could only mislead about who published a theme,
 because the validator, not the signature, decides what a theme may do.
 
 ## See also
