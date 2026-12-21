@@ -76,6 +76,8 @@ adaptive source path for playback. Media and beacon URLs use HTTP or HTTPS.
 During the break, `current_ad_break()` identifies the active break and
 `current_ad_break_time()` reports its elapsed media time across the pod.
 The content source and track selection stay with the content state machine.
+Requests to change the content audio or video track are refused while the
+creative holds the output. The host can select a different track after the break.
 The creative uses a private event queue. The player releases the active
 decoder before the creative can acquire the output, and the desktop window
 presents frames against the creative's clock. On skip, completion or ad error,

@@ -2100,6 +2100,9 @@ class Player::Impl {
   std::vector<VideoTrack> VideoTracks() const { return video_tracks_; }
 
   bool SelectAudioTrack(std::string_view id) {
+    if (ad_machine_) {
+      return false;
+    }
     const auto selected = std::ranges::find(audio_tracks_, id, &AudioTrack::id);
     if (selected == audio_tracks_.end()) {
       return false;
@@ -2118,6 +2121,9 @@ class Player::Impl {
   }
 
   bool SelectVideoTrack(std::string_view id) {
+    if (ad_machine_) {
+      return false;
+    }
     const auto selected = std::ranges::find(video_tracks_, id, &VideoTrack::id);
     if (selected == video_tracks_.end()) {
       return false;
@@ -2136,7 +2142,7 @@ class Player::Impl {
   }
 
   bool ClearVideoTrackSelection() {
-    if (!machine_.ClearVideoTrackSelection()) {
+    if (ad_machine_ || !machine_.ClearVideoTrackSelection()) {
       return false;
     }
     const std::string automatic_id = machine_.SelectedVideoTrackId();

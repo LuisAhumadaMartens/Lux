@@ -97,7 +97,10 @@ TEST_F(ClientSidePlayerTest,
        LinearAdUsesContentOutputAndRestoresSelectedTracks) {
   Start();
   Dispatch();
-  Do([&] { EXPECT_TRUE(player_->SelectAudioTrack("audio-es")); });
+  Do([&] {
+    EXPECT_TRUE(player_->SelectAudioTrack("audio-es"));
+    EXPECT_TRUE(player_->SelectVideoTrack("video-high"));
+  });
   PlayTo(12);
   int loads = 0;
   int ends = 0;
@@ -125,6 +128,9 @@ TEST_F(ClientSidePlayerTest,
     EXPECT_DOUBLE_EQ(player_->current_time(), 12.0);
     EXPECT_DOUBLE_EQ(player_->duration(), 120.0);
     EXPECT_EQ(player_->src(), "https://example.test/content.m3u8");
+    EXPECT_FALSE(player_->SelectAudioTrack("audio-en"));
+    EXPECT_FALSE(player_->SelectVideoTrack("video-low"));
+    EXPECT_FALSE(player_->ClearVideoTrackSelection());
     internal::SetLinearAdPaused(*player_, true);
     EXPECT_TRUE(internal::PollLinearAd(*player_)->paused);
     internal::SetLinearAdPaused(*player_, false);
@@ -149,6 +155,12 @@ TEST_F(ClientSidePlayerTest,
     const auto tracks = player_->audio_tracks();
     ASSERT_EQ(tracks.size(), 2U);
     EXPECT_TRUE(tracks[1].enabled);
+    const auto video = player_->video_tracks();
+    ASSERT_EQ(video.size(), 2U);
+    EXPECT_TRUE(video[1].selected);
+    EXPECT_TRUE(player_->SelectAudioTrack("audio-en"));
+    EXPECT_TRUE(player_->SelectVideoTrack("video-low"));
+    EXPECT_TRUE(player_->ClearVideoTrackSelection());
   });
 }
 
