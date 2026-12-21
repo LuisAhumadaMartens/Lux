@@ -673,6 +673,29 @@ class CommandLineTest(unittest.TestCase):
             results.write_text("[]", encoding="utf-8")
             self.assertEqual(self.run_main("check", "--results", str(results))[0], 2)
 
+    def test_artifact_size_checks_the_file_against_the_package_budget(self):
+        document = budgets.load_budgets(budgets.DEFAULT_BUDGETS)
+        identifier = "size-web-npm-tarball"
+        entry = next(item for item in document["budgets"] if item["id"] == identifier)
+        with tempfile.TemporaryDirectory() as directory:
+            artifact = Path(directory) / "lux.cat-player-1.2.3.tgz"
+            command = ("check-artifact-size", identifier, str(artifact))
+            self.assertEqual(self.run_main(*command)[0], 2)
+            with artifact.open("wb") as package:
+                self.assertEqual(self.run_main(*command)[0], 2)
+                package.truncate(entry["limit"])
+                code, output, _ = self.run_main(*command)
+                self.assertEqual(code, 0)
+                self.assertIn(f"{identifier}: {entry['limit']} bytes", output)
+                package.truncate(entry["limit"] + 1)
+                code, _, error = self.run_main(*command)
+                self.assertEqual(code, 1)
+                self.assertIn(f"{identifier}: {entry['limit'] + 1} bytes exceeds", error)
+            for wrong_id in ("missing-budget", "size-lux-cli-macos"):
+                code, _, error = self.run_main("check-artifact-size", wrong_id, str(artifact))
+                self.assertEqual(code, 2)
+                self.assertIn("no measured CI artifact-size budget", error)
+
     def test_a_broken_budgets_file_is_reported(self):
         with tempfile.TemporaryDirectory() as directory:
             broken = Path(directory) / "budgets.yaml"

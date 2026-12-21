@@ -743,6 +743,11 @@ class WorkflowTest(unittest.TestCase):
         self.assertEqual(list(map(names.index, sdk_steps)), sorted(map(names.index, sdk_steps)))
         for name in sdk_steps[:-1]:
             self.assertNotIn("if", steps[name])
+        pack = steps["Pack and test the installed web SDK"]["run"]
+        size_check = 'python3 tools/perf/budgets.py check-artifact-size size-web-npm-tarball "$tarball"'
+        self.assertIn(size_check, pack)
+        self.assertLess(pack.index("tools/web/pack-sdk.mjs"), pack.index(size_check))
+        self.assertLess(pack.index(size_check), pack.index("LUX_WEB_SDK_TARBALL"))
         for name in names[names.index(conformance) + 1:]:
             self.assertEqual(steps[name]["if"], "env.WASM_CONFORMANCE == 'true'")
 
