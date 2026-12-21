@@ -3,6 +3,11 @@ import { createServer } from "node:http";
 import { resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+const seconds = Number(process.env.LUX_SPIKE_SECONDS ?? "5");
+if (seconds <= 0 || !Number.isFinite(seconds * 1000)) {
+  throw new Error("LUX_SPIKE_SECONDS must be a positive, finite duration in seconds");
+}
+
 const playwright = process.env.LUX_PLAYWRIGHT_PATH
   ? await import(pathToFileURL(resolve(process.env.LUX_PLAYWRIGHT_PATH)))
   : await import("playwright");
@@ -61,7 +66,6 @@ const server = createServer(async (request, response) => {
 await new Promise((resolveListen) => server.listen(0, "127.0.0.1", resolveListen));
 const origin = `http://127.0.0.1:${server.address().port}`;
 
-const seconds = Number(process.env.LUX_SPIKE_SECONDS ?? "5");
 const counts = (process.env.LUX_SPIKE_COUNTS ?? "2,12").split(",").map(Number);
 const engines = (process.env.LUX_SPIKE_ENGINES ?? "chromium,firefox,webkit").split(",");
 const results = [];

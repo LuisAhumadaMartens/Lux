@@ -8,7 +8,8 @@
 
 `run.mjs` serves `page.html`, `page.css` and `page.mjs` from a local server and drives them in the Playwright
 browser builds. The page draws icons over a playing video, each icon one path of 24 cubic curves, and animates
-them with one animation primitive at a time and then with all of them. For each engine it records:
+them with one animation primitive at a time. The combined run uses transform, opacity, scripted path and
+clip morphs, stroke draw and an animated gradient. For each engine it records:
 
 - which properties the Web Animations API animates, whether the path `d` property is one of them, and whether
   `linear()` easing and `color-mix(in oklch, …)` are supported, with and without a content security policy of
