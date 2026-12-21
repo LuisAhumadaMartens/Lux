@@ -2,12 +2,14 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { after, before, test } from "node:test";
 
-import { WebDriverError, WebDriverPage, WebDriverSession, pageErrorScript } from "./webdriver.mjs";
+import { WebDriverError, WebDriverPage, WebDriverSession, pageErrorScript, waitForWebDriver } from "./webdriver.mjs";
 
 const requests = [];
 let server;
 let endpoint;
 let behaviour;
+let statusReplies;
+let onStatusRequest;
 
 before(async () => {
   server = createServer(async (request, response) => {
@@ -20,6 +22,14 @@ before(async () => {
     requests.push({ method: request.method, path: request.url, body });
     const reply = (status, value) => response.writeHead(status, { "content-type": "application/json" })
       .end(JSON.stringify({ value }));
+    if (request.url === "/status") {
+      onStatusRequest?.();
+      const next = statusReplies.shift();
+      if (next) {
+        reply(...next);
+      }
+      return;
+    }
     if (request.method === "POST" && request.url === "/session") {
       response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({
         value: { sessionId: "abc", capabilities: { browserName: "Safari", browserVersion: "26.0" } },
@@ -62,6 +72,30 @@ async function open() {
   const session = await WebDriverSession.create(endpoint, { browserName: "safari" });
   return { session, page: new WebDriverPage(session) };
 }
+
+test("driver readiness retries HTTP failures and successful replies that report busy", async () => {
+  statusReplies = [
+    [503, { error: "unavailable" }],
+    [200, { ready: false, message: "still starting" }],
+    [200, { ready: true }],
+  ];
+  const waited = [];
+  await waitForWebDriver(endpoint, { sleep: async (milliseconds) => { waited.push(milliseconds); } });
+  assert.deepEqual(waited, [250, 250]);
+  assert.equal(statusReplies.length, 0);
+});
+
+test("driver readiness cancels an unanswered status request when the child exits", { timeout: 1500 }, async () => {
+  statusReplies = [];
+  const startup = new AbortController();
+  const exited = new Error("driver exited");
+  onStatusRequest = () => startup.abort(exited);
+  try {
+    await assert.rejects(waitForWebDriver(endpoint, { signal: startup.signal }), (error) => error === exited);
+  } finally {
+    onStatusRequest = undefined;
+  }
+});
 
 test("a session reports the browser the driver started", async () => {
   const { session } = await open();
