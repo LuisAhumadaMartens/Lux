@@ -49,11 +49,12 @@ at once.
 ## Timeout
 
 A blocking request cannot rely on the transport's idle timer, because the
-server holds it on purpose. The refresher arms a timer of
-`hls.ll.blocking_reload_timeout_factor` target durations when it starts the
-request. Servers answer 503 after about three target durations, so the default
-of 4.0 lets the server answer first. When the timer fires, the refresher cancels the
-request and reloads in full, without directives.
+server holds it on purpose. When the refresher has a target duration for the
+playlist, it arms a timer of `hls.ll.blocking_reload_timeout_factor` target
+durations when it starts the request. Servers answer 503 after about three
+target durations, so the default of 4.0 lets the server answer first. When the
+timer fires, the refresher cancels the request and reloads in full, without
+directives.
 
 ## Delta merge
 
