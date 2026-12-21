@@ -201,7 +201,9 @@ seeks to the start.
 \fn void umbra::player::Player::Pause()
 Pauses playback.
 
-HTML counterpart: `pause()`. Pending Player::Play() calls complete with PlayResultCode::kAbort.
+HTML counterpart: `pause()`. Pending Player::Play() calls complete with PlayResultCode::kAbort. While the player
+presents a linear ad creative on the content's output, the call also holds the creative, and Player::Play() starts
+it again. The content resumes after the break only when it is not paused.
 
 \fn bool umbra::player::Player::paused() const
 Returns whether playback is paused.

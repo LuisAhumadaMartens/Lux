@@ -93,3 +93,19 @@ the click-through in the desktop host. When pause-on-click is enabled, the
 host can call `DesktopWindow::ResumeAd` to resume the creative. A paused
 creative keeps its inactivity budget until playback resumes. An unsupported
 file reports VAST 403, a missing file reports 401 and a timeout reports 402.
+
+`Player::Pause` and `Player::Play` hold and start the creative as well as
+setting the content's paused state, so the pause control in the ad band, the
+media keys and the host all pause what is on screen. The session compares
+the creative's state with the provider's on every tick and reports the
+difference through `PauseAd` or `ResumeAd`, which sends the pause and resume
+beacons and moves the ad band between its paused and playing phases. The
+content resumes after the break only when its paused state allows. When a
+held creative is skipped, the next creative of the pod starts held.
+
+Closing the window during a creative ends the session before the window
+detaches. The creative releases the output and the content acquires it
+while the window can still present. No error callback runs for the closed
+break.
+[ADR-0072](../adr/0072-hand-one-output-between-the-content-and-a-creative-state-machine.md)
+records the handoff.
