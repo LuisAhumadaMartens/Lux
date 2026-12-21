@@ -139,11 +139,12 @@ async function androidVector(page, svg) {
       const attr = name => polygon.getAttribute(name) ?? polygon.parentElement.getAttribute(name);
       const points = attr('points').split(/\s+/);
       const path = 'M' + points.join(' L') + ' Z';
-      const fill = `android:fillColor="${attr('fill')}"`;
+      const attribute = (key, value) => `android:${key}="${value}"`;
+      const fill = attribute('fillColor', attr('fill'));
       const stroke = attr('stroke')
         ? ` android:strokeColor="${attr('stroke')}" android:strokeWidth="${attr('stroke-width')}" android:strokeLineJoin="round"`
         : '';
-      return `    <path android:pathData="${path}" ${fill}${stroke}/>`;
+      return `    <path ${attribute('pathData', path)} ${fill}${stroke}/>`;
     });
   }, svg);
   return `<vector xmlns:android="http://schemas.android.com/apk/res/android"

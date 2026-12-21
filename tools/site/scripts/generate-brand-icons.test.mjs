@@ -66,7 +66,7 @@ test('generate platform resources from the brand vectors', async t => {
       const attribute = name => Number(group.match(new RegExp(`android:${name}="([^"]+)"`))[1]);
       const [pivotX, pivotY, scaleX, scaleY, translateX, translateY] =
         ['pivotX', 'pivotY', 'scaleX', 'scaleY', 'translateX', 'translateY'].map(attribute);
-      const paths = [...vector.matchAll(/<path android:pathData="([^"]+)"[^>]*>/g)];
+      const paths = [...vector.matchAll(/<path android:pathData=["]([^"]+)"[^>]*>/g)];
       assert.ok(paths.length > 0);
       const number = String.raw`[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?`;
       const vertex = new RegExp(`^([ML])(${number}),(${number})$`);
