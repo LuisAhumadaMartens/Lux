@@ -82,6 +82,9 @@ function createCanvasPainter(canvas, video) {
 
 function createWebGlPainter(canvas, video) {
   const gl = canvas.getContext("webgl", { alpha: false, antialias: false });
+  if (gl === null) {
+    return null;
+  }
   const compile = (type, text) => {
     const shader = gl.createShader(type);
     gl.shaderSource(shader, text);
@@ -137,6 +140,10 @@ async function measureVariant(name, seconds) {
     ambient.style.filter = `blur(${variant.ambient.blur}px) brightness(0.6) saturate(1.4)`;
     document.querySelector("#player").prepend(ambient);
     paint = variant.ambient.webgl ? createWebGlPainter(ambient, video) : createCanvasPainter(ambient, video);
+    if (paint === null) {
+      ambient.remove();
+      return { variant: name, skipped: "WebGL context unavailable" };
+    }
   }
   let ticks = 0;
   const intervals = [];

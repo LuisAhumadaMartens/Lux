@@ -7,6 +7,10 @@ const seconds = Number(process.env.LUX_SPIKE_SECONDS ?? "5");
 if (seconds <= 0 || !Number.isFinite(seconds * 1000)) {
   throw new Error("LUX_SPIKE_SECONDS must be a positive, finite duration in seconds");
 }
+const counts = (process.env.LUX_SPIKE_COUNTS ?? "2,12").split(",").map(Number);
+if (counts.some((count) => !Number.isSafeInteger(count) || count < 1)) {
+  throw new Error("LUX_SPIKE_COUNTS must be a comma-separated list of positive integers");
+}
 
 const playwright = process.env.LUX_PLAYWRIGHT_PATH
   ? await import(pathToFileURL(resolve(process.env.LUX_PLAYWRIGHT_PATH)))
@@ -66,7 +70,6 @@ const server = createServer(async (request, response) => {
 await new Promise((resolveListen) => server.listen(0, "127.0.0.1", resolveListen));
 const origin = `http://127.0.0.1:${server.address().port}`;
 
-const counts = (process.env.LUX_SPIKE_COUNTS ?? "2,12").split(",").map(Number);
 const engines = (process.env.LUX_SPIKE_ENGINES ?? "chromium,firefox,webkit").split(",");
 const results = [];
 
