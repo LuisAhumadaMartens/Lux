@@ -34,6 +34,7 @@ APPLY_ENUMERATORS = {"live": "kLive", "next_load": "kNextLoad",
                      "restart": "kRestart"}
 AUDIENCE_ENUMERATORS = {"integrator": "kIntegrator", "end_user": "kEndUser"}
 STABILITY_ENUMERATORS = {"stable": "kStable", "experimental": "kExperimental"}
+THEMEABLE_ENUMERATORS = {"no": "kNo", "optional": "kOptional", "required": "kRequired"}
 IDENTIFIER_PART = re.compile(r"[A-Za-z0-9]+")
 
 
@@ -310,6 +311,7 @@ class CppEmitter(Emitter):
              f"Audience::{AUDIENCE_ENUMERATORS[setting.audience]}"),
             ("stability",
              f"Stability::{STABILITY_ENUMERATORS[setting.stability]}"),
+            ("themeable", f"Themeable::{THEMEABLE_ENUMERATORS[setting.themeable]}"),
             ("platforms", None),
             ("deprecated", "true" if setting.deprecated else "false"),
             ("explicitly_set", "true" if setting.explicitly_set else "false"),

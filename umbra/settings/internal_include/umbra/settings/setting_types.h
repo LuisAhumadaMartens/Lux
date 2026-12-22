@@ -36,6 +36,8 @@ enum class Audience { kIntegrator, kEndUser };
 
 enum class Stability { kStable, kExperimental };
 
+enum class Themeable { kNo, kOptional, kRequired };
+
 using Value = std::variant<bool, std::int64_t, double, std::string,
                            std::vector<std::string>>;
 
@@ -97,6 +99,7 @@ struct SettingInfo {
   ApplyMode apply;
   Audience audience;
   Stability stability;
+  Themeable themeable;
   PlatformSet platforms;
   bool deprecated;
   bool explicitly_set;

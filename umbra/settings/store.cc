@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -37,8 +38,8 @@ std::vector<Value> BuildDefaults(const Registry& registry) {
   return defaults;
 }
 
-constexpr std::array<Layer, kLayerCount> kPrecedence{
-    Layer::kSource, Layer::kUser, Layer::kIntegrator, Layer::kPortDefault};
+constexpr std::array kPrecedence{Layer::kSource, Layer::kUser,
+                                 Layer::kIntegrator};
 
 std::size_t LayerIndex(Layer layer) { return static_cast<std::size_t>(layer); }
 
@@ -148,6 +149,15 @@ Value Store::Resolve(std::size_t index) const {
       return *stored;
     }
   }
+  if (!theme_.empty()) {
+    if (const auto& themed = theme_[index]; themed.has_value()) {
+      return *themed;
+    }
+  }
+  const auto& port = layers_.at(LayerIndex(Layer::kPortDefault))[index];
+  if (port.has_value()) {
+    return *port;
+  }
   return defaults_[index];
 }
 
@@ -255,6 +265,58 @@ absl::Status Store::SetTyped(Layer layer, std::string_view key, Value value) {
                          DescribeAllowed(info));
   }
   return SetValue(layer, found->index, info.type, std::move(value));
+}
+
+absl::Status Store::ReplaceTheme(std::span<const ThemeSetting> settings) {
+  std::vector<std::optional<Value>> values(registry_.settings.size());
+  for (const auto& [key, value] : settings) {
+    const auto found = FindSetting(registry_, key);
+    if (!found.has_value()) {
+      return RejectSetting(*redactor_, key, "", "is not a known setting",
+                           "a key from the settings schema");
+    }
+    const SettingInfo& info = registry_.settings[found->index];
+    if (info.themeable == Themeable::kNo) {
+      return RejectSetting(*redactor_, info.name, "",
+                           "cannot be set by a theme", "a themeable setting");
+    }
+    auto& entry = values[found->index];
+    if (entry.has_value()) {
+      return RejectSetting(*redactor_, info.name, "",
+                           "is repeated in the theme",
+                           "one theme value per setting");
+    }
+    if (const auto violation = FindViolation(info, value)) {
+      return RejectSetting(*redactor_, info.name, FormatValue(value),
+                           *violation, DescribeAllowed(info));
+    }
+    entry = value;
+  }
+  for (std::size_t index = 0; index < values.size(); ++index) {
+    const SettingInfo& info = registry_.settings[index];
+    if (info.themeable == Themeable::kRequired && !values[index].has_value()) {
+      return RejectSetting(*redactor_, info.name, "",
+                           "is missing from the theme", DescribeAllowed(info));
+    }
+    if (!info.platforms.Contains(platform_)) {
+      values[index].reset();
+    }
+  }
+  CommitTheme(std::move(values));
+  return absl::OkStatus();
+}
+
+void Store::ClearTheme() { CommitTheme({}); }
+
+void Store::CommitTheme(std::vector<std::optional<Value>> values) {
+  const base::AutoLock lock(lock_);
+  theme_.swap(values);
+  for (std::size_t index = 0; index < registry_.settings.size(); ++index) {
+    if ((!theme_.empty() && theme_[index].has_value()) ||
+        (!values.empty() && values[index].has_value())) {
+      Refresh(index, ExplicitValue(index));
+    }
+  }
 }
 
 void Store::ResetValue(Layer layer, std::size_t index) {
