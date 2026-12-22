@@ -115,7 +115,7 @@ never decides whether the theme is safe.
   LICENCE
 ```
 
-- `theme.json` follows the [draft schema](../research/theme-format-draft/theme.schema.json). It names the theme
+- `theme.json` follows the [theme schema](../../design/contract/theme.schema.json). It names the theme
   (`id` in reverse-DNS form, `name`, `version`), the contract version it was written for, its schemes, its token
   files for the base and for each context of `scheme`, `contrast`, `density`, `motion` and `dynamic-range`, its
   icons, and the sections described below.
@@ -168,7 +168,7 @@ A theme defines named layouts. Each layout says which layout classes of ADR-0028
 The prototype's layouts are all rows of these items: the inline row is `leading, time_primary, progress,
 time_secondary, trailing`; two rows put `progress` alone above the buttons; the edge-flush layout puts `progress`
 in `edge`; a hybrid uses `centre` and `top` as well. The
-[example manifests](../research/theme-format-draft/README.md) show each one.
+[example manifests](../../design/contract/README.md) show each one.
 
 Rows with one growing item map directly onto a flex row on the web, a horizontal stack in SwiftUI, a `Row` in
 Compose and the desktop renderer's existing row packing, so no renderer needs a constraint solver.
@@ -905,7 +905,7 @@ The SwiftUI renderer hosts the platform route controls alongside Lux's themed vi
 
 - [Issue #1660](https://github.com/LuisAhumadaMartens/Lux/issues/1660)
 - [Theming, video sizing and filters](../research/theming-sizing-and-filters.md)
-- [Draft theme schema and examples](../research/theme-format-draft/README.md)
+- [Theme contract, schema and examples](../../design/contract/README.md)
 - [Animating a theme](../guides/animating-a-theme.md)
 - [Signing a theme](../guides/signing-a-theme.md)
 - [DTCG: Design Tokens Format Module 2025.10](https://www.designtokens.org/tr/2025.10/format/)
