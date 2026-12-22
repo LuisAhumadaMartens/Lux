@@ -1,5 +1,8 @@
 import LuxConsumer
 import SwiftUI
+#if os(iOS)
+import UIKit
+#endif
 
 public struct LuxPlayerControls: View {
     private let model: LuxUIModel
@@ -40,6 +43,11 @@ public struct LuxPlayerControls: View {
         let modes = model.viewModel.modes
         let remote = ownedRemote
         ZStack {
+            #if os(iOS)
+            if !model.viewModel.menu.open, modes.error == nil, !modes.ad.active {
+                LuxUITouchSurface(model: model)
+            }
+            #endif
             if !modes.chromeVisible, !model.viewModel.menu.open, modes.error == nil {
                 LuxUIRemoteSurface(remote: remote)
             }
@@ -98,6 +106,35 @@ public struct LuxPlayerControls: View {
         AccessibilityNotification.Announcement(announcement).post()
     }
 }
+
+#if os(iOS)
+private struct LuxUITouchSurface: View {
+    let model: LuxUIModel
+
+    var body: some View {
+        GeometryReader { geometry in
+            Color.clear
+                .contentShape(Rectangle())
+                .gesture(SpatialTapGesture(count: 2).onEnded { tap in
+                    let width = geometry.size.width
+                    guard width > 0, let device,
+                          let intent = model.doubleTapSeekIntent(fraction: Double(tap.location.x / width), device: device)
+                    else { return }
+                    model.send(intent)
+                })
+                .accessibilityHidden(true)
+        }
+    }
+
+    private var device: LuxUITouchDevice? {
+        switch UIDevice.current.userInterfaceIdiom {
+        case .phone: .phone
+        case .pad: .tablet
+        default: nil
+        }
+    }
+}
+#endif
 
 struct LuxUIControlBar: View {
     let model: LuxUIModel

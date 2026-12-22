@@ -546,21 +546,22 @@ inline constexpr Key<std::vector<std::string>> kUiControlsHidden{220};
 inline constexpr Key<std::vector<std::string>> kUiControlsOrder{221};
 inline constexpr Key<absl::Duration> kUiControlsSeekStepMs{222};
 inline constexpr Key<double> kUiControlsVolumeStep{223};
-inline constexpr Key<bool> kUiDoubleTapSeekEnabled{224};
+inline constexpr Key<std::vector<std::string>> kUiDoubleTapSeekDevices{224};
+inline constexpr Key<bool> kUiDoubleTapSeekEnabled{225};
 inline constexpr Key<UiFullscreenLockOrientation> kUiFullscreenLockOrientation{
-    225};
-inline constexpr Key<UiFullscreenMode> kUiFullscreenMode{226};
-inline constexpr Key<bool> kUiKeyboardShortcutsEnabled{227};
-inline constexpr Key<UiMotionReduce> kUiMotionReduce{228};
-inline constexpr Key<bool> kUiNowPlayingEnabled{229};
-inline constexpr Key<bool> kUiPipAutoEnter{230};
-inline constexpr Key<bool> kUiPipEnabled{231};
-inline constexpr Key<bool> kUiPipMirrorCaptions{232};
-inline constexpr Key<UiSpatialNavigation> kUiSpatialNavigation{233};
-inline constexpr Key<absl::Duration> kUiSpinnerDelayMs{234};
-inline constexpr Key<absl::Duration> kUiTvSeekStepMs{235};
-inline constexpr Key<VideoHdrMode> kVideoHdrMode{236};
-inline constexpr Key<VideoToneMappingAlgorithm> kVideoToneMappingAlgorithm{237};
+    226};
+inline constexpr Key<UiFullscreenMode> kUiFullscreenMode{227};
+inline constexpr Key<bool> kUiKeyboardShortcutsEnabled{228};
+inline constexpr Key<UiMotionReduce> kUiMotionReduce{229};
+inline constexpr Key<bool> kUiNowPlayingEnabled{230};
+inline constexpr Key<bool> kUiPipAutoEnter{231};
+inline constexpr Key<bool> kUiPipEnabled{232};
+inline constexpr Key<bool> kUiPipMirrorCaptions{233};
+inline constexpr Key<UiSpatialNavigation> kUiSpatialNavigation{234};
+inline constexpr Key<absl::Duration> kUiSpinnerDelayMs{235};
+inline constexpr Key<absl::Duration> kUiTvSeekStepMs{236};
+inline constexpr Key<VideoHdrMode> kVideoHdrMode{237};
+inline constexpr Key<VideoToneMappingAlgorithm> kVideoToneMappingAlgorithm{238};
 
 [[nodiscard]] Registry GetRegistry();
 

@@ -3,9 +3,11 @@
 
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_keycode.h>
+#include <SDL3/SDL_mouse.h>
 
 #include <cstddef>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -22,7 +24,7 @@ class InputTranslator {
  public:
   [[nodiscard]] std::vector<umbra::ui::Input> Translate(
       const SDL_Event& event, const Layout& layout, bool chrome_visible,
-      bool fullscreen = false);
+      bool fullscreen = false, std::span<const std::string> seek_devices = {});
 
   [[nodiscard]] const Interaction& GetInteraction() const {
     return interaction_;
@@ -32,11 +34,20 @@ class InputTranslator {
  private:
   enum class Drag { kNone, kSeek, kVolume };
 
+  struct SurfaceClick {
+    SDL_MouseID device;
+    int step;
+
+    friend bool operator==(const SurfaceClick&, const SurfaceClick&) = default;
+  };
+
   void OnMotion(Point point, const Layout& layout, bool chrome_visible,
                 std::vector<umbra::ui::Input>& out);
   void OnButtonDown(Point point, const Layout& layout, bool chrome_visible,
                     std::vector<umbra::ui::Input>& out);
-  void OnButtonUp(Point point, const Layout& layout, bool chrome_visible,
+  void OnButtonUp(const SDL_MouseButtonEvent& button, const Layout& layout,
+                  bool chrome_visible,
+                  std::span<const std::string> seek_devices,
                   std::vector<umbra::ui::Input>& out);
 
   static void OnWheel(const SDL_MouseWheelEvent& wheel, const Layout& layout,
@@ -46,6 +57,7 @@ class InputTranslator {
 
   Interaction interaction_;
   std::optional<std::size_t> menu_press_;
+  std::optional<SurfaceClick> surface_click_;
   bool menu_dismiss_ = false;
   Drag drag_ = Drag::kNone;
   bool pointer_in_band_ = false;

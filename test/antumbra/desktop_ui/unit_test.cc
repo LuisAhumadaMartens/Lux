@@ -1,6 +1,7 @@
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_keycode.h>
 #include <SDL3/SDL_mouse.h>
+#include <SDL3/SDL_touch.h>
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -559,6 +560,46 @@ TEST(InputTranslatorTest, LetterKeysUseSharedLowercaseBindings) {
   EXPECT_EQ(KeyName(SDLK_SPACE, SDL_KMOD_NONE), "Space");
   EXPECT_TRUE(
       umbra::ui::KeyToIntent(*KeyName(SDLK_M, SDL_KMOD_NONE)).has_value());
+}
+
+TEST(InputTranslatorTest, SeeksOnlyForAnEnabledDoubleClickOnTheVideo) {
+  Layout layout;
+  layout.viewport = Size{640.0F, 360.0F};
+  const auto check = [&](const std::vector<std::string>& devices,
+                         SDL_MouseID device, float first, float second,
+                         int expected_steps) {
+    InputTranslator translator;
+    SDL_Event event{};
+    event.button.button = SDL_BUTTON_LEFT;
+    event.button.which = device;
+    event.button.y = 30.0F;
+    const auto click = [&](float x, std::uint8_t count) {
+      event.button.x = x;
+      event.button.clicks = count;
+      event.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+      static_cast<void>(
+          translator.Translate(event, layout, false, false, devices));
+      event.type = SDL_EVENT_MOUSE_BUTTON_UP;
+      return translator.Translate(event, layout, false, false, devices);
+    };
+    const auto initial = click(first, 1);
+    const auto result = click(second, 2);
+    ASSERT_EQ(initial.size(), 1U);
+    ASSERT_EQ(result.size(), 1U);
+    const auto& intent = std::get<umbra::ui::Intent>(result.front());
+    if (expected_steps == 0) {
+      EXPECT_FALSE(std::holds_alternative<umbra::ui::SeekSteps>(intent));
+    } else {
+      const auto* seek = std::get_if<umbra::ui::SeekSteps>(&intent);
+      ASSERT_NE(seek, nullptr);
+      EXPECT_EQ(seek->steps, expected_steps);
+    }
+  };
+  check({"touch"}, SDL_TOUCH_MOUSEID, 30.0F, 30.0F, -1);
+  check({"touch"}, 1U, 30.0F, 30.0F, 0);
+  check({"desktop"}, 1U, 480.0F, 480.0F, 1);
+  check({"desktop"}, 1U, 319.0F, 321.0F, 0);
+  check({}, SDL_TOUCH_MOUSEID, 30.0F, 30.0F, 0);
 }
 
 TEST(StringsTest, PseudoLocalesAccentAndExpandButKeepPlaceholders) {

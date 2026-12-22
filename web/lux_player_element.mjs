@@ -38,6 +38,7 @@ export const DEFAULT_LABELS = Object.freeze({
 
 const SETTING_DEFAULTS = Object.freeze({
   "ui.keyboard_shortcuts.enabled": true,
+  "ui.double_tap_seek.devices": Object.freeze(["touch"]),
   "ui.spatial_navigation": "auto",
   "ui.fullscreen.mode": "auto",
   "ui.fullscreen.lock_orientation": "none",
@@ -47,6 +48,9 @@ const SETTING_DEFAULTS = Object.freeze({
 });
 
 const MOTION_CONTEXTS = Object.freeze({ always: "reduced", never: "full" });
+const DOUBLE_TAP_INTERVAL_MS = 300;
+const DOUBLE_TAP_DISTANCE_PX = 48;
+const PHONE_SHORT_EDGE_PX = 600;
 
 export function motionContext(preference) {
   return MOTION_CONTEXTS[preference] ?? null;
@@ -652,6 +656,8 @@ export class LuxPlayerElement extends HTMLElement {
   #announced = 0;
   #playheadFrame = null;
   #pointer = null;
+  #surfaceTap = null;
+  #surfacePointer = null;
   #lastActivity = Number.NEGATIVE_INFINITY;
   #frame = null;
   #presentationController = null;
@@ -1224,6 +1230,8 @@ export class LuxPlayerElement extends HTMLElement {
   }
 
   #disposeUi() {
+    this.#surfaceTap = null;
+    this.#surfacePointer = null;
     const ui = this.#ui;
     if (ui === null) {
       return;
@@ -1363,7 +1371,18 @@ export class LuxPlayerElement extends HTMLElement {
     root.addEventListener("keydown", (event) => this.#onKeyDown(event));
     root.addEventListener("keyup", (event) => this.#onKeyUp(event));
     root.addEventListener("focusin", (event) => this.#onFocusIn(event));
-    surface.addEventListener("click", () => this.#onSurfaceClick());
+    root.addEventListener("pointerdown", (event) => {
+      if (!surface.contains(event.target)) {
+        this.#surfaceTap = null;
+        this.#surfacePointer = null;
+      }
+    });
+    root.addEventListener("pointercancel", () => {
+      this.#surfaceTap = null;
+      this.#surfacePointer = null;
+    });
+    surface.addEventListener("pointerup", ({ pointerType }) => { this.#surfacePointer = pointerType; });
+    surface.addEventListener("click", (event) => this.#onSurfaceClick(event));
     seekbar.addEventListener("pointerdown", (event) => this.#onSeekPointerDown(event));
     seekbar.addEventListener("pointermove", (event) => this.#onSeekPointerMove(event));
     seekbar.addEventListener("pointerup", (event) => this.#onSeekPointerUp(event));
@@ -1939,7 +1958,22 @@ export class LuxPlayerElement extends HTMLElement {
     }
   }
 
-  #onSurfaceClick() {
+  #surfaceDeviceClass() {
+    if (this.#layout === "tv") {
+      return "tv";
+    }
+    if (!globalThis.matchMedia?.("(pointer: coarse)").matches) {
+      return "desktop";
+    }
+    const shortEdge = Math.min(globalThis.screen.width, globalThis.screen.height);
+    return shortEdge < PHONE_SHORT_EDGE_PX ? "phone" : "tablet";
+  }
+
+  #onSurfaceClick(event) {
+    const previous = this.#surfaceTap;
+    const pointerType = this.#surfacePointer ?? event.pointerType;
+    this.#surfaceTap = null;
+    this.#surfacePointer = null;
     if (this.#ui === null) {
       return;
     }
@@ -1947,7 +1981,24 @@ export class LuxPlayerElement extends HTMLElement {
       this.#send("BACK");
       return;
     }
-    this.#send(this.#layout === "mobile" ? "TOGGLE_CONTROLS" : "TOGGLE_PLAY");
+    const isTouch = pointerType === "touch" || event.sourceCapabilities?.firesTouchEvents === true;
+    const devices = this.#setting("ui.double_tap_seek.devices");
+    if (event.detail > 0 && !this.#sections.modes?.ad.active
+        && (devices.includes(this.#surfaceDeviceClass()) || (isTouch && devices.includes("touch")))) {
+      const rect = event.currentTarget.getBoundingClientRect();
+      const step = event.clientX < rect.left + rect.width / 2 ? -1 : 1;
+      const tap = { step, isTouch, x: event.clientX, y: event.clientY, time: event.timeStamp };
+      if (previous?.step === step && previous.isTouch === isTouch
+          && tap.time - previous.time <= DOUBLE_TAP_INTERVAL_MS
+          && Math.hypot(tap.x - previous.x, tap.y - previous.y) <= DOUBLE_TAP_DISTANCE_PX) {
+        this.#send("SEEK_STEPS", { argument: step });
+        return;
+      }
+      this.#surfaceTap = tap;
+      this.#send("TOGGLE_CONTROLS");
+      return;
+    }
+    this.#send(isTouch || this.#layout === "mobile" ? "TOGGLE_CONTROLS" : "TOGGLE_PLAY");
   }
 
   #fractionAt(event) {

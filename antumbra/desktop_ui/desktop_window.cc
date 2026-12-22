@@ -14,6 +14,7 @@
 #include <limits>
 #include <memory>
 #include <optional>
+#include <string>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -436,7 +437,13 @@ class DesktopWindow::Impl final
       return !alive.expired();
     }
     if (ui_ != nullptr) {
-      static_cast<void>(ui_->HandleEvent(event));
+      std::vector<std::string> seek_devices;
+      if (event.type == SDL_EVENT_MOUSE_BUTTON_UP) {
+        seek_devices = umbra::player::internal::SettingsAccess::Snapshot(
+                           player_.settings())
+                           .Get(umbra::settings::kUiDoubleTapSeekDevices);
+      }
+      static_cast<void>(ui_->HandleEvent(event, seek_devices));
       if (alive.expired()) {
         return false;
       }

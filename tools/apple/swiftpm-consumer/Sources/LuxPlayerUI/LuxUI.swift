@@ -219,6 +219,10 @@ public final class LuxUI {
         frameObservers[id] = nil
     }
 
+    func setting(for key: String) throws -> String {
+        try player.setting(for: key)
+    }
+
     public init(player: LuxPlayer, layout: LuxUILayout = .desktop, rightToLeft: Bool = false) throws {
         self.player = player
         var config = lux_ui_config()
