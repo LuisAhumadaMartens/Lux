@@ -93,7 +93,8 @@ export async function checkPresets(presets, options) {
 
 async function main() {
   const file = resolve(fileURLToPath(new URL(".", import.meta.url)), "presets.json");
-  const results = await checkPresets(JSON.parse(readFileSync(file, "utf8")));
+  const demo = new URL(process.env.DEMO_URL || "https://lux.cat/demo/");
+  const results = await checkPresets(JSON.parse(readFileSync(file, "utf8")), { demo, origin: demo.origin });
   for (const result of results) {
     console.log(`${result.ok ? "ok" : "FAIL"} ${result.id}${result.problems.length > 0 ? `: ${result.problems.join("; ")}` : ""}`);
   }
