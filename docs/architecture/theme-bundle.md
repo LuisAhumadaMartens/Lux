@@ -109,10 +109,61 @@ to 1000, and a shadow of up to eight layers. Setting values are checked for thei
 aspect ratios and the fill mode are checked against their values. The settings registry checks the remaining
 settings when the theme layer is applied.
 
-The validator does not yet check fonts, animations, contrast or gamut. Those belong to later issues of the theming
-programme. The test corpus in `tools/design/theme_contract_cases.json` also drives the validator: every case the schema
-accepts must produce no error, apart from a layout that declares a rest slot and never places it, which the
-validator rejects by design.
+The validator does not yet check fonts or animations; those belong to later issues of the theming programme. Colour
+mapping and contrast are checked by the resolver described below. The test corpus in
+`tools/design/theme_contract_cases.json` also drives the validator: every case the schema accepts must produce no
+error, apart from a layout that declares a rest slot and never places it, which the validator rejects by design.
+
+## Resolving a theme
+
+`ThemeResolver` in `umbra/theme/resolver.h` implements steps 3 and 4 of ADR-0069's "One resolver" for tokens.
+`ThemeResolver::Create` validates the folder, loads its token files once and then resolves the default option tuple in
+every context combination the theme offers (each declared scheme, contrast normal and high, each density, motion normal
+and reduced, dynamic range standard and HDR). It returns no resolver when validation or any of those resolutions
+reports an error, and keeps warnings in the diagnostics.
+
+A `Selection` names the contexts, the `ui.theme.options` entries, the integrator's token overrides and the palette the
+display and renderer support. `Resolve` returns an immutable `ResolvedTheme`, or nothing with diagnostics. `Select`
+resolves and then publishes it as `Current()`. A selection that fails leaves the previous snapshot in place.
+
+| Step | Rule |
+|------|------|
+| Contract defaults | A component token the theme does not define takes the semantic token named by its `defaultAlias` in `contract.json` |
+| Overlays | Base files in order, then one overlay per declared option in ascending ASCII order of the option name, then the `scheme`, `contrast`, `density`, `motion` and `dynamic-range` overlays in that order. A later file wins token by token. Each overlay selects only the files of the chosen value, and `contrast`, `motion` and `dynamic-range` select `high`, `reduced` and `hdr` only when active |
+| Options | An entry is `name=value`. An undeclared option is kept with no effect. A declared option that is omitted takes its default. A repeated declared option is `theme.option.duplicate`, a value outside the list `theme.option.value` and a malformed entry `theme.option.entry` |
+| Overrides | An integrator override is JSON text for a token of the contract and is checked like a theme value (`theme.override.unknown`, `json` and `value`). It replaces the theme's value |
+| Aliases | `{path}` references are followed through the merged table, including inside shadow layers, within 16 hops (`theme.alias.chain`, `theme.alias.cycle`, `theme.token.alias`) |
+| Colour | Hexadecimal strings and `srgb`, `display-p3` and `oklch` objects are read within the ADR's ranges (`theme.colour.invalid`) and mapped to the sRGB, Display P3 and Rec. 2020 palettes |
+
+### Colour mapping
+
+`umbra/theme/colour.h` follows ADR-0069's "Colour output and contrast". It converts through CIE XYZ (D65) in binary64
+with the matrices of CSS Color Module Level 4. Display P3 uses the sRGB transfer function, and Rec. 2020 a power of
+2.4. A colour outside a destination gamut is mapped by the binary search of that module with local MINDE, with ΔEOK
+0.02 and epsilon 0.0001, and clipped within 0.000075 of a boundary. A lightness of 0 or 1 gives black or white. Channels are rounded to
+five decimal places, with ties to even, and alpha is preserved. The test vectors come from
+`tools/design/color_gamut.py`, whose transfer function for Rec. 2020 is swapped for the power of 2.4. The snapshot holds
+the one palette of the selection, and every value a renderer receives is in it.
+
+### Contrast
+
+`contract.json` lists the pairs. Each pair is checked in all three palettes whatever palette the snapshot uses, on the
+final rounded values: both colours become extended encoded sRGB without clipping, a translucent background is composited
+over its opaque backdrop and the foreground over the background, then relative luminance gives the ratio. A pair whose
+background is translucent and has no opaque backdrop is `theme.contrast.backdrop`.
+
+| Role | Error below | Warning below |
+|------|-------------|---------------|
+| `text` | 4.5:1 | 7:1 |
+| `large_text` at 24 px, or 18.66 px at weight 700 or more, resolved from the pair's `fontSize` and `fontWeight` tokens | 3:1 | 4.5:1 |
+| `large_text` below that size | 4.5:1 | 7:1 |
+| `graphic` | 3:1 | none |
+| `exempt` | not checked | not checked |
+
+An error is `theme.contrast.error` and a warning `theme.contrast.warning`; a warning never rejects a theme. The message
+names the two tokens and the backdrop, the ratio found, the ratio required, the palette, the effective option values and
+the contexts. The ADR vector, `oklch(76% 0.27 220)` over `#484848`, gives 4.556, 4.554 and 4.451, so the selection is
+rejected on every device because the Rec. 2020 palette fails.
 
 ## Default icons
 
@@ -180,6 +231,7 @@ tests.
 `umbra_theme_unittests` and the `Json` tests of `umbra_base_unittests` cover each limit at the limit and one past it,
 each path and file rule, round trips, canonical output, and a folder on disk. The manifest tests validate the three
 example manifests of the contract, each rule above, and the schema case corpus. The corpus tests read every case
-from a folder on disk, compare its diagnostics with the expected ones, and pack and unpack each valid case. The
-`theme_bundle_fuzzer`, `theme_manifest_fuzzer` and `theme_svg_fuzzer` targets are described in the
-[fuzz README](../../test/fuzz/README.md).
+from a folder on disk, compare its diagnostics with the expected ones, and pack and unpack each valid case. The colour
+tests compare the mapping with reference vectors, and the resolver tests cover every rule in the sections above. The
+`theme_bundle_fuzzer`, `theme_colour_fuzzer`, `theme_manifest_fuzzer` and `theme_svg_fuzzer` targets are described in
+the [fuzz README](../../test/fuzz/README.md).

@@ -347,6 +347,15 @@
       ]
     },
     {
+      "name": "Theme colours",
+      "sources": [
+        "umbra/theme/colour.cc"
+      ],
+      "targets": [
+        "theme_colour_fuzzer"
+      ]
+    },
+    {
       "name": "Theme manifests and token files",
       "sources": [
         "umbra/base/json.cc",

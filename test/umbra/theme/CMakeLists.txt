@@ -1,10 +1,12 @@
 add_executable(umbra_theme_unittests
   bundle_test.cc
+  colour_test.cc
   corpus_test.cc
   default_icons_test.cc
   folder_test.cc
   limits_test.cc
   manifest_test.cc
+  resolver_test.cc
   svg_icon_test.cc)
 target_compile_definitions(umbra_theme_unittests PRIVATE
   LUX_ICON_CATALOGUE="${PROJECT_SOURCE_DIR}/design/icons/icons.json"
