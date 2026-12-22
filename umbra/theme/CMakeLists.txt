@@ -1,6 +1,24 @@
+set(LUX_THEME_CONTRACT_FILE
+  "${PROJECT_SOURCE_DIR}/design/contract/contract.json")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+  "${LUX_THEME_CONTRACT_FILE}")
+file(READ "${LUX_THEME_CONTRACT_FILE}" LUX_THEME_CONTRACT_HEX HEX)
+string(LENGTH "${LUX_THEME_CONTRACT_HEX}" LUX_THEME_CONTRACT_HEX_LENGTH)
+math(EXPR LUX_THEME_CONTRACT_SIZE "${LUX_THEME_CONTRACT_HEX_LENGTH} / 2")
+string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," LUX_THEME_CONTRACT_BYTES
+  "${LUX_THEME_CONTRACT_HEX}")
+configure_file(contract_json.cc.in
+  "${CMAKE_CURRENT_BINARY_DIR}/contract_json.cc" @ONLY)
+
 add_library(umbra_theme STATIC
+  "${CMAKE_CURRENT_BINARY_DIR}/contract_json.cc"
   bundle.cc
+  contract.cc
   folder.cc
+  manifest.cc
+  manifest_filters.cc
+  manifest_layout.cc
+  manifest_tokens.cc
   svg_attributes.cc
   svg_icon.cc
   svg_path.cc

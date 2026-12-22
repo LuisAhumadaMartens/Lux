@@ -29,6 +29,7 @@ class JsonNumber {
       std::string_view literal);
 
   [[nodiscard]] std::optional<int64_t> AsInt64() const;
+  [[nodiscard]] std::optional<double> AsDouble() const;
   [[nodiscard]] absl::StatusOr<std::string> Canonical() const;
 
  private:
