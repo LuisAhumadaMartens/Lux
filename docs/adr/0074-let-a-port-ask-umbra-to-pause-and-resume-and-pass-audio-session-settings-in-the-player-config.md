@@ -7,7 +7,7 @@
 
 ## Context
 
-[#205](https://github.com/LuisAhumadaMartens/lux/issues/205) asks that an audio interruption pause playback and fire
+[#205](https://github.com/LuisAhumadaMartens/Lux/issues/205) asks that an audio interruption pause playback and fire
 `pause`, that an interruption which ends with `shouldResume` resume it, that losing the old output device pause it,
 and that six settings steer the audio session. The pieces for the Apple port exist: `AudioSessionController` decides
 what a notification does, `AudioSessionNotificationBridge` feeds it from `AVAudioSession`, and

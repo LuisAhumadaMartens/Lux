@@ -2,7 +2,7 @@
 
 [ADR-0045](../adr/0045-render-apple-playback-from-sample-buffers-with-an-avplayer-capability-in-m7.md) makes the
 audio renderer and the `AVSampleBufferRenderSynchronizer` the master clock of the Apple sample-buffer path.
-[#205](https://github.com/LuisAhumadaMartens/lux/issues/205) builds the audio half of that path in
+[#205](https://github.com/LuisAhumadaMartens/Lux/issues/205) builds the audio half of that path in
 `penumbra/apple`. Everything here builds only with `LUX_PORT=apple` and uses no Umbra header. The options arrive as
 `AudioSessionConfig`, an alias of `penumbra::AudioSessionSettings`, which Umbra fills from the settings and hands
 over in `PlayerConfig::audio_session`.
@@ -136,7 +136,7 @@ would exercise it are the job of [#202](https://github.com/LuisAhumadaMartens/Lu
 
 - The A/V offset at rates from 0.5 to 2.0 needs the measurement tool of #93 on a device.
 - The enqueue loop with back-pressure, seek flushes and the wiring of the output to the playback state machine
-  belong with the renderer work in [#204](https://github.com/LuisAhumadaMartens/lux/issues/204).
+  belong with the renderer work in [#204](https://github.com/LuisAhumadaMartens/Lux/issues/204).
 - `AvAudioSessionBackend` and real interruptions need a device or a simulator, because macOS has no `AVAudioSession`;
-  that belongs with [#202](https://github.com/LuisAhumadaMartens/lux/issues/202).
+  that belongs with [#202](https://github.com/LuisAhumadaMartens/Lux/issues/202).
 - Passthrough on an HDMI receiver is a manual check on an Apple TV.
