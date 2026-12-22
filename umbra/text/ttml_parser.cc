@@ -1854,6 +1854,10 @@ bool IsVertical(std::string_view mode) {
          mode == "tb-lr";
 }
 
+bool IsVerticalGrowingRight(std::string_view mode) {
+  return mode == "tblr" || mode == "tb-lr";
+}
+
 bool HasHiddenRegion(const Node& node, const RegionMap& regions) {
   const auto reference = node.attributes.find("region");
   if (reference == node.attributes.end()) {
@@ -2216,6 +2220,7 @@ player::TextCue MakeCue(const std::string& region, const RunStyle& layout,
       layout.right_to_left.value_or(region_writes_right_to_left);
   if (layout.writing_mode.has_value()) {
     cue.vertical = IsVertical(*layout.writing_mode);
+    cue.vertical_growing_right = IsVerticalGrowingRight(*layout.writing_mode);
   }
   cue.size = cue.vertical ? extent[1] : extent[0];
   cue.size_is_region_extent = true;

@@ -479,7 +479,8 @@ The size in bytes of the configuration structure, covering at least `right_to_le
 The layout of the renderer's surface, as a `LUX_UI_LAYOUT_*` value.
 
 \var lux_ui_config::right_to_left
-Set to 1 when the renderer's surface is right-to-left, or 0 otherwise. Only 0 and 1 are valid.
+Set to 1 for a right-to-left interface locale or 0 for a left-to-right locale. Menus follow this direction.
+The modes section reports the effective control bar direction after applying `ui.controls.rtl_layout`.
 
 \struct lux_ui_intent
 One input for the UI state machine: a kind and its two scalar operands.
@@ -1739,6 +1740,10 @@ Styled cue flag: the size is limited to the space beside the anchor.
 
 \def LUX_STYLED_CUE_ASSIGN_ID
 Styled cue flag, input only: the track assigns the identifier and ignores `lux_styled_cue::id`.
+
+\def LUX_STYLED_CUE_VERTICAL_GROWING_RIGHT
+Styled cue flag: the lines of a vertical cue progress from left to right. Without it they progress from right to
+left. It has no effect unless `LUX_STYLED_CUE_VERTICAL` is set.
 
 \def LUX_STYLED_RUN_HAS_TIMESTAMP
 Styled run flag: `lux_styled_run::timestamp` is set.

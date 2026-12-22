@@ -455,6 +455,32 @@ TEST_F(CaptionFrameTest, GoldenWebVttVerticalText) {
   CheckGolden("webvtt_vertical");
 }
 
+TEST_F(CaptionFrameTest, GoldenWebVttVerticalTextGrowingRight) {
+  AddVtt("00:00.000 --> 00:05.000 vertical:lr line:1 position:30%\nTall", 1.0);
+  Take();
+  CheckGolden("webvtt_vertical_growing_right");
+}
+
+TEST_F(CaptionFrameTest, VerticalCuesCountSnappedLinesFromTheirStartingEdge) {
+  AddVtt("00:00.000 --> 00:05.000 vertical:rl\nLeft", 1.0);
+  AddVtt("00:00.000 --> 00:05.000 vertical:lr line:-2\nRight", 1.0);
+  AddVtt("00:00.000 --> 00:05.000 vertical:lr line:40%\nPercent", 1.0);
+  Take();
+  const std::string json = Json();
+  EXPECT_TRUE(Contains(
+      json,
+      R"("writing_mode":"vertical_rl","direction":"ltr","text_align":"centre","placement":"flow","box":{"horizontal":{"from":"end","anchor":"end","unit":"lines","offset":0,"extent":null})"))
+      << json;
+  EXPECT_TRUE(Contains(
+      json,
+      R"("writing_mode":"vertical_lr","direction":"ltr","text_align":"centre","placement":"flow","box":{"horizontal":{"from":"start","anchor":"start","unit":"lines","offset":1,"extent":null})"))
+      << json;
+  EXPECT_TRUE(Contains(
+      json,
+      R"("writing_mode":"vertical_lr","direction":"ltr","text_align":"centre","placement":"flow","box":{"horizontal":{"from":"start","anchor":"start","unit":"percent","offset":40,"extent":null})"))
+      << json;
+}
+
 TEST_F(CaptionFrameTest, GoldenWebVttStyledRuns) {
   AddVtt(
       "00:00.000 --> 00:05.000\n<v Bob><b>Bold</b> <i>italic</i> "

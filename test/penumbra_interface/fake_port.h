@@ -334,6 +334,14 @@ class FakePort : public Port {
   void SetDeviceMemorySignals(DeviceMemorySignals signals) {
     device_memory_ = signals;
   }
+  [[nodiscard]] std::shared_ptr<const SubtitleCharsetConverter>
+  GetSubtitleCharsetConverter() const override {
+    return subtitle_charset_converter_;
+  }
+  void SetSubtitleCharsetConverter(
+      std::shared_ptr<const SubtitleCharsetConverter> converter) {
+    subtitle_charset_converter_ = std::move(converter);
+  }
   void SetDeferredEndReports(bool deferred) {
     deferred_end_reports_ = deferred;
   }
@@ -430,6 +438,7 @@ class FakePort : public Port {
   size_t memory_callbacks_ = 0;
   size_t caption_callbacks_ = 0;
   std::shared_ptr<CryptoProvider> crypto_;
+  std::shared_ptr<const SubtitleCharsetConverter> subtitle_charset_converter_;
   std::shared_ptr<FakeHttpTransport> http_ =
       std::make_shared<FakeHttpTransport>();
   std::shared_ptr<FakeByteStreamProvider> byte_streams_ =

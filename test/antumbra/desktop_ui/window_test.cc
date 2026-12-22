@@ -177,10 +177,13 @@ class DesktopWindowLifetimeTest : public ::testing::Test {
     }
   }
 
-  void PressRight() {
+  void PressSeekForward() {
     SDL_Event event{};
     event.type = SDL_EVENT_KEY_DOWN;
-    event.key.key = SDLK_RIGHT;
+    event.key.key =
+        internal::DesktopWindowAccess::Driver(*window_).Config().ControlBarRtl()
+            ? SDLK_LEFT
+            : SDLK_RIGHT;
     event.key.down = true;
     ASSERT_TRUE(SDL_PushEvent(&event));
     ASSERT_TRUE(window_->PumpEvents());
@@ -506,7 +509,7 @@ TEST_F(DesktopWindowLifetimeTest,
   driver.Dispatch(umbra::ui::Input{umbra::ui::CanPlay{}});
   driver.Dispatch(umbra::ui::Input{umbra::ui::PlaybackStarted{}});
 
-  PressRight();
+  PressSeekForward();
   EXPECT_EQ(std::count(traces_.begin(), traces_.end(), "player.seek"), 1);
   EXPECT_EQ(std::count(traces_.begin(), traces_.end(), "player.fast_seek"), 0);
 
@@ -514,7 +517,7 @@ TEST_F(DesktopWindowLifetimeTest,
                                        std::string("fast")));
   RunPendingTasks();
   traces_.clear();
-  PressRight();
+  PressSeekForward();
   EXPECT_EQ(std::count(traces_.begin(), traces_.end(), "player.fast_seek"), 1);
   EXPECT_EQ(std::count(traces_.begin(), traces_.end(), "player.seek"), 0);
 
@@ -522,7 +525,7 @@ TEST_F(DesktopWindowLifetimeTest,
                                        std::string("accurate")));
   RunPendingTasks();
   traces_.clear();
-  PressRight();
+  PressSeekForward();
   EXPECT_EQ(std::count(traces_.begin(), traces_.end(), "player.seek"), 1);
   EXPECT_EQ(std::count(traces_.begin(), traces_.end(), "player.fast_seek"), 0);
 }
@@ -713,7 +716,8 @@ class DesktopWindowSeekTest : public umbra::player::test::PlayerFixture {
 
   float XAt(double fraction) {
     const ControlLayout& seek = SeekBar();
-    return seek.track.x + static_cast<float>(seek.track.width * fraction);
+    return seek.track.FromStart(static_cast<float>(seek.track.width * fraction),
+                                0, seek.rtl);
   }
 
   void Send(const SDL_Event& event) {

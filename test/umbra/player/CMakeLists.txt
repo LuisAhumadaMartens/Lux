@@ -73,7 +73,8 @@ add_executable(umbra_player_unittests
   webvtt_wpt_test.cc
   value_types_test.cc)
 target_link_libraries(umbra_player_unittests PRIVATE
-  lux_test::player_fixture umbra_caption_conformance_fixture GTest::gtest_main)
+  lux_test::player_fixture umbra_caption_conformance_fixture
+  penumbra::subtitle_charset GTest::gtest_main)
 target_include_directories(umbra_player_unittests PRIVATE
   "${PROJECT_SOURCE_DIR}/test/umbra/pipeline"
   "${PROJECT_SOURCE_DIR}/test/umbra/source"

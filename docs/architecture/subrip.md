@@ -12,15 +12,20 @@ It decodes the common SubRip HTML entities and maps `\\an1` through `\\an9` to c
 removed while its text remains.
 
 A UTF-8, UTF-16LE or UTF-16BE byte order mark selects that encoding. Without a byte order mark, valid UTF-8 is
-accepted. Other bytes are decoded as a single-byte legacy encoding: ISO-8859-1 to -11 and -13 to -16, and
-Windows-874 and Windows-1250 to Windows-1258. Names are case-insensitive and also accept `cp1250`, `iso8859-2`,
+accepted. Legacy encodings include Shift_JIS, GB18030, ISO-8859-1 to -11 and -13 to -16, Windows-874 and
+Windows-1250 to Windows-1258. Names are case-insensitive and also accept `cp1250`, `iso8859-2`,
 `latin2` and similar aliases. `text.srt.fallback_encoding` and `text.charset.auto_detect` provide the parser
 settings; callers pass their effective values to `LoadSubRip`.
 
-When `text.charset.auto_detect` is on, the parser scores every single-byte encoding against the bytes at or above
-0x80 and uses the best. A letter of the encoding's script scores well, a symbol inside a word, a control code, an
+With `text.charset.auto_detect` on and a converter present, the parser tries Shift_JIS and GB18030 on a sample
+starting at the first non-ASCII byte. It examines the first 4 KiB of the sample and completes the last character. Runs of kana and
+common Han characters support a guess. A four-byte GB18030 sequence strengthens a guess when nearby text also
+supports it. The parser checks the entire input with the selected converter before it accepts the guess.
+
+When the sample gives no clear multibyte result, the parser scores the single-byte encodings against bytes
+at or above 0x80. A letter of the encoding's script scores well, a symbol inside a word, a control code, an
 upper-case letter inside a word, a letter of one script next to a Latin letter, and a letter that is rare in the
-encoding's languages score badly. The configured fallback encoding wins ties and close calls. The reported
+encoding's languages score badly. The configured fallback encoding wins ties and close calls. For a single-byte guess, the reported
 confidence is the score margin over the runner-up, at most 0.95. It is 0.0 when the bytes do not clearly belong
 to any single-byte encoding, and the fallback then applies. Encodings that differ only in a few punctuation
 bytes, such as Windows-1253 and ISO-8859-7, tie, so detection reports a low confidence for them. Latin-script
@@ -35,5 +40,11 @@ The code-page tables in `umbra/player/single_byte_encoding_tables.cc` are genera
 `tools/text/generate_single_byte_encodings.py`, which reads the Python codec tables and records a character class
 for each byte. Run it with `--output` and `--clang-format` to regenerate the file, or with `--check` to compare.
 
-Shift_JIS, GB18030 and other multibyte legacy encodings remain unavailable. Converting them needs large tables or
-a platform converter behind the Penumbra port, which is an open decision (pending decision 10).
+Umbra holds no table for Shift_JIS or GB18030. It converts them with the
+[subtitle character converter](port-contract.md#subtitle-character-conversion) that the port provides: Core
+Foundation on Apple platforms, `MultiByteToWideChar` on Windows, `iconv` on Linux and `TextDecoder` on the web.
+The player takes the converter from its port and passes it to `LoadSubRipWithConverter`, and the track keeps it for later
+overrides. A port without a converter, or a track loaded without one, never detects these encodings, and an
+override to either fails. An explicit override with malformed input also fails. A failed override preserves the
+previous cues and metadata. The Android converter awaits the JNI port in
+[#181](https://github.com/LuisAhumadaMartens/lux/issues/181).

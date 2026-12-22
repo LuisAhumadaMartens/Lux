@@ -22,6 +22,7 @@
 #include "absl/status/statusor.h"
 #include "absl/time/time.h"
 #include "fake_sample_source.h"
+#include "fake_subtitle_charset_converter.h"
 #include "fixture_source.h"
 #include "gtest/gtest.h"
 #include "penumbra/interface/components.h"
@@ -783,6 +784,39 @@ TEST_F(PlayerTest, AddTextTrackFromUrlLoadsAndParsesItsPayload) {
   ASSERT_EQ(track->cues().size(), 1U);
   EXPECT_EQ(track->cues().front().runs.front().text, "A subtitle");
   EXPECT_EQ(player_->text_tracks().item(0), track);
+}
+
+TEST_F(PlayerTest, GivesThePortsSubtitleCharsetConverterToTextTracks) {
+  const auto converter =
+      std::make_shared<const test::HiraganaSubtitleCharsetConverter>();
+  port_.SetSubtitleCharsetConverter(converter);
+  text_track_payload_ = "1\n00:00:01,000 --> 00:00:02,000\n\x82\xa0\x82\xa2\n";
+  Create();
+  auto track = player_->AddTextTrackFromUrl("https://example.test/subtitle.srt",
+                                            "Japanese", "ja");
+  ASSERT_NE(track, nullptr);
+  env_.RunUntilIdle();
+  EXPECT_EQ(track->TextEncoding(), "shift_jis");
+  ASSERT_EQ(track->cues().size(), 1U);
+  EXPECT_EQ(track->cues().front().runs.front().text, "あい");
+  EXPECT_GT(converter->CallCount(), 0U);
+  SetSrc("https://example.test/a.m3u8");
+  ASSERT_EQ(resolved_text_options_.size(), 1U);
+  EXPECT_EQ(resolved_text_options_[0].charset_converter, converter);
+}
+
+TEST_F(PlayerTest, LeavesTextTracksWithoutAConverterWhenThePortHasNone) {
+  text_track_payload_ = "1\n00:00:01,000 --> 00:00:02,000\n\x82\xa0\x82\xa2\n";
+  Create();
+  auto track = player_->AddTextTrackFromUrl("https://example.test/subtitle.srt",
+                                            "Japanese", "ja");
+  ASSERT_NE(track, nullptr);
+  env_.RunUntilIdle();
+  EXPECT_EQ(track->TextEncoding(), "windows-1252");
+  EXPECT_FALSE(track->SetEncodingOverride("shift_jis"));
+  SetSrc("https://example.test/a.m3u8");
+  ASSERT_EQ(resolved_text_options_.size(), 1U);
+  EXPECT_EQ(resolved_text_options_[0].charset_converter, nullptr);
 }
 
 pipeline::LiveTimeline LiveWindow(int64_t start_s, int64_t edge_s) {
