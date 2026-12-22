@@ -20,6 +20,7 @@ from token_model import (
     load,
     natural_key,
     number_text,
+    oklch_text,
 )
 
 
@@ -27,10 +28,15 @@ def hex_color(components):
     return "#" + "".join(f"{round(part * 255):02x}" for part in components)
 
 
-def describe(kind, value):
+def describe(kind, value, authored=None):
     if kind == "color":
         text = hex_color(value["srgb"])
-        if value["colorSpace"] != "srgb":
+        if authored is not None and authored["colorSpace"] == "oklch":
+            text = f"{oklch_text(authored['components'])}, sRGB fallback {text}"
+            if value["colorSpace"] != "srgb":
+                parts = " ".join(number_text(part) for part in value["components"])
+                text += f", Display P3 color({value['colorSpace']} {parts})"
+        elif value["colorSpace"] != "srgb":
             parts = " ".join(number_text(part) for part in value["components"])
             text = f"color({value['colorSpace']} {parts}), sRGB fallback {text}"
         if value["alpha"] != 1:
@@ -52,8 +58,8 @@ def describe(kind, value):
             + " ".join(
                 f"{number_text(layer[key])}px"
                 for key in ("offsetX", "offsetY", "blur", "spread"))
-            + " " + describe("color", layer["color"])
-            for layer in value)
+            + " " + describe("color", layer["color"], source)
+            for layer, source in zip(value, authored))
     return str(value)
 
 
@@ -105,7 +111,7 @@ def render_docs(catalogue):
                 else ", ".join(f"`{modifier.name}`" for modifier in token.modifiers) or "constant")
         lines.append(
             f"| `{token.name}` | {token.tier} | `{token.kind}` | `{token.css}` | {identifier} | "
-            f"{alias} | {varies} | {cell(describe(token.kind, token.values[default]))} | "
+            f"{alias} | {varies} | {cell(describe(token.kind, token.values[default], token.authored[default]))} | "
             f"{cell(token.description)} |")
     return "\n".join(lines) + "\n"
 

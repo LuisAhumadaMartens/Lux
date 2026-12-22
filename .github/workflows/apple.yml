@@ -3,21 +3,6 @@ name: Apple packages
 on:
   pull_request:
     types: [opened, synchronize, reopened, labeled]
-    paths:
-      - .github/workflows/apple.yml
-      - CMakeLists.txt
-      - CMakePresets.json
-      - antumbra/generated/apple/**
-      - antumbra/generated/*.swift
-      - cmake/**
-      - docs/architecture/apple-packaging.md
-      - docs/api/swift/**
-      - tools/apple/**
-      - penumbra/apple/**
-      - penumbra/interface/**
-      - test/api_conformance/ad_timelines/**
-      - umbra/**
-      - vcpkg.json
   push:
     branches: [main]
     paths:
@@ -30,7 +15,11 @@ on:
       - design/icons/icons.json
       - docs/architecture/apple-packaging.md
       - docs/api/swift/**
+      - perf/budgets.yaml
       - tools/apple/**
+      - tools/perf/budgets.py
+      - tools/ci/classify_apple.py
+      - tools/ci/require_apple_jobs.py
       - penumbra/apple/**
       - penumbra/interface/**
       - test/api_conformance/ad_timelines/**
@@ -69,10 +58,11 @@ jobs:
 
   gate:
     name: Select macOS jobs
+    if: github.event.action != 'labeled' || github.event.label.name == 'full-ci'
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     outputs:
-      run: ${{ github.event_name != 'pull_request' || ((github.event.action != 'labeled' || github.event.label.name == 'full-ci') && (contains(github.event.pull_request.labels.*.name, 'full-ci') || steps.classify.outputs.apple == 'true')) }}
+      run: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci') || steps.classify.outputs.apple == 'true' }}
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -169,6 +159,9 @@ jobs:
       - name: Package the XCFramework as a release dry run
         run: python3 tools/apple/package_xcframework.py build/apple/Lux.xcframework build/apple/package
 
+      - name: Check the XCFramework archive size
+        run: python3 tools/perf/budgets.py check-artifact-size size-apple-xcframework build/apple/package/Lux.xcframework.zip
+
       - name: Upload the XCFramework release dry run
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
@@ -198,6 +191,7 @@ jobs:
           key: ${{ steps.cache.outputs.cache-primary-key }}
 
   simulator-matrix:
+    if: github.event.action != 'labeled' || github.event.label.name == 'full-ci'
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -293,8 +287,8 @@ jobs:
           retention-days: 14
 
   apple-ok:
-    name: apple-ok
-    if: always()
+    name: ${{ (github.event.action != 'labeled' || github.event.label.name == 'full-ci') && 'apple-ok' || 'Apple check unchanged' }}
+    if: always() && (github.event.action != 'labeled' || github.event.label.name == 'full-ci')
     needs: [gate, apple-xcframework, simulator-matrix, simulator]
     runs-on: ubuntu-26.04
     timeout-minutes: 5

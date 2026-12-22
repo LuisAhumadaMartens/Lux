@@ -338,29 +338,18 @@ struct LuxUIMenuView: View {
     var body: some View {
         let tokens = theme.tokens
         let menu = model.viewModel.menu
-        let level = menu.currentLevel
         VStack(alignment: .leading, spacing: 0) {
             if !menu.path.isEmpty {
                 Button(model.messages.string(for: "control.settings")) { model.send(.menuBack) }
                     .accessibilityIdentifier("lux.menu.back")
             }
-            ForEach(Array((level?.children ?? []).enumerated()), id: \.element.id) { index, node in
-                Button {
-                    model.send(.menuPick(index: Int32(index)))
-                } label: {
-                    HStack {
-                        Text(model.messages.string(for: node.labelKey, args: node.labelArgs))
-                        Spacer(minLength: 0)
-                        if node.selected {
-                            Image(systemName: "checkmark").accessibilityHidden(true)
-                        }
-                    }
-                    .padding(tokens.lux_token_spacing_smedium)
+            ViewThatFits(in: .vertical) {
+                choices(menu).fixedSize(horizontal: false, vertical: true)
+                ScrollView {
+                    choices(menu)
                 }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(node.selected ? .isSelected : [])
-                .accessibilityIdentifier("lux.menu.item.\(node.id)")
             }
+            .id(menu.path)
         }
         .foregroundStyle(tokens.lux_token_color_stext_sprimary.luxColor)
         .background(
@@ -369,6 +358,30 @@ struct LuxUIMenuView: View {
         .padding(tokens.lux_token_spacing_smedium)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("lux.menu")
+    }
+
+    private func choices(_ menu: LuxUIMenu) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array((menu.currentLevel?.children ?? []).enumerated()), id: \.element.id) { index, node in
+                Button {
+                    model.send(.menuPick(index: Int32(index)))
+                } label: {
+                    HStack {
+                        Text(model.messages.string(for: node.labelKey, args: node.labelArgs))
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                        if node.selected {
+                            Image(systemName: "checkmark").accessibilityHidden(true)
+                        }
+                    }
+                    .padding(theme.tokens.lux_token_spacing_smedium)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(node.selected ? .isSelected : [])
+                .accessibilityIdentifier("lux.menu.item.\(node.id)")
+            }
+        }
     }
 }
 

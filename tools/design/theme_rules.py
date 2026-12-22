@@ -1,0 +1,69 @@
+AMBIENT_STACK = "#/$defs/ambientFilterStack"
+FILL_FILTER = "ui.video.fill.filter"
+
+
+def layout_default_errors(manifest):
+    layouts = manifest.get("layouts", {})
+    defaults = manifest.get("layoutDefaults", {})
+    served = set()
+    for layout in layouts.values():
+        served.update(layout.get("classes", []))
+    found = []
+    for name in sorted(served - defaults.keys()):
+        found.append(("/layoutDefaults", f"class {name} is served by a layout and has no default"))
+    for name in sorted(defaults.keys() - served):
+        found.append((f"/layoutDefaults/{name}", f"class {name} is served by no layout"))
+    for name, layout_name in sorted(defaults.items()):
+        if layout_name not in layouts:
+            found.append((f"/layoutDefaults/{name}", f"layout {layout_name} does not exist"))
+        elif name not in layouts[layout_name].get("classes", []):
+            found.append((
+                f"/layoutDefaults/{name}",
+                f"layout {layout_name} does not serve class {name}"))
+    return found
+
+
+def fill_filter_sources(manifest):
+    yield "/settings", manifest.get("settings", {})
+    for option, declaration in sorted(manifest.get("options", {}).items()):
+        for value, overlay in sorted(declaration.get("settings", {}).items()):
+            yield f"/options/{option}/settings/{value}", overlay
+
+
+def ambient_filter_errors(manifest, validator):
+    filters = manifest.get("filters", {})
+    found = []
+    for location, settings in fill_filter_sources(manifest):
+        name = settings.get(FILL_FILTER)
+        if not name:
+            continue
+        pointer = f"{location}/{FILL_FILTER}"
+        if name not in filters:
+            found.append((pointer, f"filter stack {name} does not exist"))
+            continue
+        for path, message in validator.check_reference(filters[name], AMBIENT_STACK):
+            found.append((pointer, f"stack {name}{path}: {message}"))
+    return found
+
+
+def animation_target_errors(manifest, targets):
+    found = []
+    for slot, animation in sorted(manifest.get("animations", {}).items()):
+        location = f"/animations/{slot}"
+        variants = [(location, animation)]
+        if "reduced" in animation:
+            variants.append((f"{location}/reduced", animation["reduced"]))
+        for path, variant in variants:
+            for index, track in enumerate(variant["tracks"]):
+                target = track["target"]
+                base = target.partition(".")[0]
+                if base not in targets:
+                    found.append((
+                        f"{path}/tracks/{index}/target",
+                        f"animation target {target!r} has unknown contract target {base!r}"))
+    return found
+
+
+def rule_errors(manifest, validator, targets):
+    return (layout_default_errors(manifest) + ambient_filter_errors(manifest, validator)
+            + animation_target_errors(manifest, targets))

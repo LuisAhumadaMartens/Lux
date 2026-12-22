@@ -87,9 +87,11 @@ in the headless UI and match the D-pad model on Google TV.
 
 The commit delay and the scheduler are injectable, so the tests drive them without sleeping. The package tests
 exercise the remote controller and the headless machine. On Apple TV simulators, the `LuxRemote` Xcode scheme uses
-[XCUIRemote](https://developer.apple.com/documentation/xcuiautomation/xcuiremote) to move focus to Settings and
-verify that three presses of Back close the menu, hide the controls, and return to the host. The Apple workflow
-publishes this run as `Remote.xcresult` and `remote-junit.xml`.
+[XCUIRemote](https://developer.apple.com/documentation/xcuiautomation/xcuiremote) to traverse the idle control
+row in both directions. It checks that directional input skips unavailable controls and keeps focus on visible,
+enabled controls at the edges of the row. A second test verifies that three presses of Back close Settings, hide
+the controls, and return to the host. The Apple workflow publishes both cases in `Remote.xcresult` and
+`remote-junit.xml`.
 
 To repeat the UI test after packaging the tvOS simulator slice, run the following from the repository root.
 
@@ -134,6 +136,10 @@ the viewport. The package harness compiles the generated icon catalogue for each
 Paused, playing and scrubbing snapshots show the transport over a fixed media backdrop. They check that
 the play and pause glyphs differ and that moving the scrub preview changes the seek bar.
 
+Track and caption menus scroll when their choices exceed the player height. The back button stays in the menu
+header, and changing submenus resets the scroll position. A caption menu with 24 tracks exercises the scroll
+range at the largest accessibility text size. The test attaches the top and bottom of the menu in each appearance.
+
 ## Not yet built
 
 - The video host: a `UIViewRepresentable` that hosts the video layer needs the Apple playback port.
@@ -141,7 +147,8 @@ the play and pause glyphs differ and that moving the scrub preview changes the s
   slots that #214 needs.
 - Captions at the location D-15 chooses, with `MACaptionAppearance`.
 - iPad multitasking behaviour.
-- The `XCUIRemote` pass and the manual Siri Remote checklist from #211: the tvOS simulator runtime is not on the development Mac and the hosted runners need an app target first.
+- Playback-backed `XCUIRemote` tests for track selection and seek previews, and the physical Siri Remote checklist
+  from #211.
 - Reference snapshots for the remaining overlay states and the full player. The full player and the XCUITest
   pass with `performAccessibilityAudit()` need an app target.
 - DocC coverage and an API baseline for the `LuxPlayerUI` module.

@@ -119,6 +119,18 @@ before(async () => {
       response.writeHead(200, { "content-type": "text/javascript" }).end(fakeMain);
       return;
     }
+    if (path === "/demo/startup-error/") {
+      response.writeHead(200, { "content-type": "text/html" }).end(`
+        <script src="/demo/missing-engine.mjs?probe=private" type="module"></script>
+        <script src="/demo/disconnected-engine.mjs" type="module"></script>
+        <script>throw new Error("Demo startup failed")</script>
+      `);
+      return;
+    }
+    if (path === "/demo/disconnected-engine.mjs") {
+      request.socket.destroy();
+      return;
+    }
     const relative = path === "/demo/" ? "/demo/index.html" : path;
     if (relative.startsWith("/demo/") && !relative.includes("..")) {
       try {
@@ -636,6 +648,20 @@ test("the smoke test fails when the engine is ready but playback never advances"
   );
 });
 
+test("the smoke test reports startup errors when the page never becomes ready", async () => {
+  await assert.rejects(
+    runSmoke({ url: `${origin}/demo/startup-error/`, playwright, browserName, timeoutMs: 1500 }),
+    (error) => {
+      assert.match(error.cause.message, /Timeout|timeout/);
+      assert.match(error.message, /Page error: Demo startup failed/);
+      assert.match(error.message, /Request error: HTTP 404 .*\/demo\/missing-engine\.mjs/);
+      assert.match(error.message, /Request error: .*\/demo\/disconnected-engine\.mjs/);
+      assert.doesNotMatch(error.message, /probe=private/);
+      return true;
+    },
+  );
+});
+
 test("the smoke test reports a missing engine without playing", { skip: withWasm }, async () => {
   mode = "real";
   const result = await runSmoke({ url: `${origin}/demo/`, playwright, browserName, timeoutMs: 10000 });
@@ -652,5 +678,8 @@ test("the smoke test can require the engine", { skip: withWasm }, async () => {
 
 test("the smoke test fails when the page is missing", async () => {
   mode = "real";
-  await assert.rejects(runSmoke({ url: `${origin}/demo/missing/`, playwright, browserName, timeoutMs: 1500 }));
+  await assert.rejects(
+    runSmoke({ url: `${origin}/demo/missing/`, playwright, browserName, timeoutMs: 1500 }),
+    /The demo document returned HTTP 404/,
+  );
 });

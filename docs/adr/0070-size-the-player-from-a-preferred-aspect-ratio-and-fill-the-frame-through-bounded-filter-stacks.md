@@ -186,7 +186,7 @@ animation primitives of ADR-0069 act on vector content only.
 The built-in grammar is one to eight operations. Only the first may be a blur. Reject a second or later blur
 and any parameter outside its range. A blur specifies exactly one unit. For glass, a percentage refers to the
 shorter side of the glass surface. Whenever the effective `ui.video.fill.filter` names a stack, the resolver
-checks that stack against `ambientFilterStack` in the [draft schema](../research/theme-format-draft/theme.schema.json)
+checks that stack against `ambientFilterStack` in the [theme schema](../../design/contract/theme.schema.json)
 before publication. Check the built-in fallback even on a renderer that has the registered effect. A stack
 shared with glass must satisfy both targets.
 

@@ -314,8 +314,20 @@
       ]
     },
     {
+      "name": "Theme bundles",
+      "sources": [
+        "umbra/theme/bundle.cc",
+        "umbra/theme/folder.cc",
+        "umbra/theme/theme_files.cc"
+      ],
+      "targets": [
+        "theme_bundle_fuzzer"
+      ]
+    },
+    {
       "name": "Content steering manifests",
       "sources": [
+        "umbra/base/json.cc",
         "umbra/fetch/content_steering.cc"
       ],
       "targets": [

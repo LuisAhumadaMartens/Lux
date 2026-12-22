@@ -1,20 +1,20 @@
 :root,
 :host {
-  --lux-color-blue-500: rgb(5.5% 64.7% 91.4%);
-  --lux-color-blue-600: rgb(0.8% 51.8% 78%);
-  --lux-color-blue-700: rgb(1.2% 41.2% 63.1%);
+  --lux-color-blue-500: rgb(5.468% 64.721% 91.393%);
+  --lux-color-blue-600: rgb(0.784% 51.76% 78.047%);
+  --lux-color-blue-700: rgb(1.172% 41.178% 63.142%);
   --lux-color-neutral-0: rgb(100% 100% 100%);
-  --lux-color-neutral-50: rgb(97.3% 98% 98.8%);
-  --lux-color-neutral-100: rgb(94.5% 96.1% 97.6%);
-  --lux-color-neutral-200: rgb(88.6% 91% 94.1%);
-  --lux-color-neutral-300: rgb(79.6% 83.5% 88.2%);
-  --lux-color-neutral-400: rgb(58% 63.9% 72.2%);
-  --lux-color-neutral-500: rgb(39.2% 45.5% 54.5%);
-  --lux-color-neutral-600: rgb(27.8% 33.3% 41.2%);
-  --lux-color-neutral-700: rgb(20% 25.5% 33.3%);
-  --lux-color-neutral-800: rgb(11.8% 16.1% 23.1%);
-  --lux-color-neutral-900: rgb(5.9% 9% 16.5%);
-  --lux-color-neutral-950: rgb(3.5% 5.5% 9.4%);
+  --lux-color-neutral-50: rgb(97.264% 98.045% 98.826%);
+  --lux-color-neutral-100: rgb(94.525% 96.082% 97.638%);
+  --lux-color-neutral-200: rgb(88.635% 90.985% 94.118%);
+  --lux-color-neutral-300: rgb(79.617% 83.531% 88.225%);
+  --lux-color-neutral-400: rgb(58.044% 63.925% 72.157%);
+  --lux-color-neutral-500: rgb(39.218% 45.491% 54.507%);
+  --lux-color-neutral-600: rgb(27.833% 33.33% 41.184%);
+  --lux-color-neutral-700: rgb(19.993% 25.491% 33.342%);
+  --lux-color-neutral-800: rgb(11.771% 16.079% 23.129%);
+  --lux-color-neutral-900: rgb(5.884% 9.022% 16.468%);
+  --lux-color-neutral-950: rgb(3.533% 5.492% 9.407%);
   --lux-color-neutral-1000: rgb(0% 0% 0%);
   --lux-color-scheme-high-border: var(--lux-color-neutral-0);
   --lux-color-scheme-high-control: var(--lux-color-neutral-1000);
@@ -22,7 +22,7 @@
   --lux-color-scheme-high-control_foreground: var(--lux-color-neutral-0);
   --lux-color-scheme-high-control_hover: var(--lux-color-neutral-900);
   --lux-color-scheme-high-control_pressed: var(--lux-color-neutral-800);
-  --lux-color-scheme-high-focus: rgb(100% 100% 0%);
+  --lux-color-scheme-high-focus: rgb(99.978% 99.993% 0.01%);
   --lux-color-scheme-high-surface: var(--lux-color-neutral-1000);
   --lux-color-scheme-high-surface_elevated: var(--lux-color-neutral-1000);
   --lux-color-scheme-high-surface_overlay: var(--lux-color-neutral-1000);
@@ -158,6 +158,30 @@
   --lux-player-focus-ring: var(--lux-color-focus-ring);
   --lux-player-seekbar-played: var(--lux-color-accent-played);
   --lux-player-seekbar-track: var(--lux-color-border-subtle);
+}
+
+@supports (color: oklch(0 0 0)) {
+  :root,
+  :host {
+    --lux-color-blue-500: oklch(68.48% 0.1479 237.32);
+    --lux-color-blue-600: oklch(58.76% 0.1389 241.98);
+    --lux-color-blue-700: oklch(50% 0.1193 242.75);
+    --lux-color-neutral-0: oklch(100% 0 0);
+    --lux-color-neutral-50: oklch(98.42% 0.0034 247.85);
+    --lux-color-neutral-100: oklch(96.83% 0.0068 247.89);
+    --lux-color-neutral-200: oklch(92.88% 0.0126 255.5);
+    --lux-color-neutral-300: oklch(86.9% 0.0198 252.88);
+    --lux-color-neutral-400: oklch(71.07% 0.0351 256.78);
+    --lux-color-neutral-500: oklch(55.44% 0.0407 257.41);
+    --lux-color-neutral-600: oklch(44.55% 0.0375 257.29);
+    --lux-color-neutral-700: oklch(37.17% 0.0392 257.28);
+    --lux-color-neutral-800: oklch(27.95% 0.0368 260.03);
+    --lux-color-neutral-900: oklch(20.77% 0.0398 265.74);
+    --lux-color-neutral-950: oklch(16.4% 0.0227 263.53);
+    --lux-color-neutral-1000: oklch(0% 0 0);
+    --lux-color-scheme-high-focus: oklch(96.79% 0.211 109.78);
+    --lux-color-scrim-media: oklch(0% 0 0 / 72%);
+  }
 }
 
 @media (prefers-color-scheme: light) {

@@ -1,6 +1,7 @@
 import copy
 import io
 import json
+import math
 import pathlib
 import shutil
 import tempfile
@@ -247,6 +248,7 @@ class FixtureTest(unittest.TestCase):
             data["color"]["wide"] = {
                 "p3": documented(color("display-p3", [1, 0.2, 0.1])),
                 "rec": documented(color("rec2020", [0.1, 0.8, 0.3], 0.5)),
+                "grey": documented(color("rec2020", [0.5, 0.5, 0.5])),
             }
 
         def semantic(data):
@@ -266,13 +268,148 @@ class FixtureTest(unittest.TestCase):
         css = outputs[token_model.CSS_PATH]
         self.assertIn("@media (color-gamut: p3) {\n  @supports (color: color(display-p3 0 0 0))", css)
         self.assertIn("--lux-color-wide-p3: color(display-p3 1 0.2 0.1);", css)
-        self.assertIn("--lux-color-wide-rec: color(rec2020 0.1 0.8 0.3 / 50%);", css)
+        self.assertIn("  --lux-color-wide-grey: rgb(54.658% 54.658% 54.658%);", css)
+        self.assertIn(
+            "@media (color-gamut: rec2020) {\n  @supports (color: oklch(0 0 0)) {\n    :root,\n"
+            "    :host {\n      --lux-color-wide-grey: oklch(63.8021% 0 0);\n"
+            "      --lux-color-wide-rec: oklch(72.5515% 0.340911 158.246 / 50%);\n", css)
+        self.assertNotIn("color(rec2020", css)
         self.assertEqual(golden_tokens.check_css(catalogue, css), [])
+        verbatim = css.replace(
+            "--lux-color-wide-grey: oklch(63.8021% 0 0);",
+            "--lux-color-wide-grey: color(rec2020 0.5 0.5 0.5);")
+        self.assertTrue(golden_tokens.check_css(catalogue, verbatim))
         self.assertIn('wide("display-p3", 1.0, 0.2, 0.1, 1.0', outputs[token_model.TS_PATH])
         self.assertIn("wide(.displayP3, 1.0, 0.2, 0.1, 1.0", outputs[token_model.SWIFT_PATH])
         self.assertIn("wide(ColorSpace.REC2020, 0.1, 0.8, 0.3, 0.5",
                       outputs[token_model.KOTLIN_PATH])
         self.assertIn(".color_space = ColorSpace::kDisplayP3,", outputs[token_model.CPP_PATH])
+
+    def test_oklch_colors_get_native_css_by_display_class_and_typed_p3_values(self):
+        def primitives(data):
+            data["color"]["oklch"] = {
+                "narrow": documented(color("oklch", [0.65, 0.15, 270], 0.5)),
+                "p3": documented(color("oklch", [0.65, 0.25, 30])),
+                "beyond": documented(color("oklch", [0.76, 0.27, 60])),
+                "cyan": documented(color("oklch", [0.76, 0.27, 220])),
+                "green": documented(color("oklch", [0.65, 0.27, 150])),
+                "white": documented(color("oklch", [1, 0.25, 30])),
+                "black": documented(color("oklch", [0, 0.25, 30], 0.5)),
+            }
+            data["shadow"] = {
+                "$type": "shadow",
+                "mixed": documented([
+                    {
+                        "color": color("oklch", [0.76, 0.27, 60]),
+                        "offsetX": {"value": 0, "unit": "px"},
+                        "offsetY": {"value": 1, "unit": "px"},
+                        "blur": {"value": 2, "unit": "px"},
+                        "spread": {"value": 0, "unit": "px"},
+                    },
+                    {
+                        "color": color("rec2020", [0.1, 0.8, 0.3]),
+                        "offsetX": {"value": 0, "unit": "px"},
+                        "offsetY": {"value": 2, "unit": "px"},
+                        "blur": {"value": 4, "unit": "px"},
+                        "spread": {"value": 0, "unit": "px"},
+                    },
+                ]),
+            }
+
+            layers = copy.deepcopy(data["shadow"]["mixed"]["$value"])
+            layers[0]["color"] = "{color.oklch.cyan}"
+            layers[1]["color"] = color("oklch", [0.65, 0.15, 270])
+            data["shadow"]["alias_mix"] = documented(layers)
+            data["shadow"]["nested"] = documented(["{shadow.alias_mix}", layers[1]])
+
+        def semantic(data):
+            data["color"]["vivid"] = {
+                "$type": "color",
+                "narrow": documented("{color.oklch.narrow}"),
+                "p3": documented("{color.oklch.p3}"),
+                "beyond": documented("{color.oklch.beyond}"),
+            }
+
+        self.fixture.edit("primitives.tokens.json", primitives)
+        self.fixture.edit("semantic.tokens.json", semantic)
+        catalogue = self.fixture.load()
+        outputs = generate_tokens.render(catalogue)
+        narrow = catalogue.by_name["color.vivid.narrow"].values[0]
+        self.assertEqual(narrow["colorSpace"], "srgb")
+        self.assertEqual(narrow["components"], narrow["srgb"])
+        self.assertEqual(generate_tokens.hex_color(narrow["srgb"]), "#6c88ea")
+        p3 = catalogue.by_name["color.vivid.p3"].values[0]
+        self.assertEqual(p3["colorSpace"], "display-p3")
+        self.assertEqual(
+            tuple(p3["components"]),
+            color_gamut.rounded(color_gamut.xyz_to_rgb(
+                color_gamut.to_xyz("oklch", [0.65, 0.25, 30]), "display-p3")))
+        beyond = catalogue.by_name["color.vivid.beyond"].values[0]
+        self.assertEqual(beyond["colorSpace"], "display-p3")
+        self.assertEqual(beyond["components"], [1.0, 0.54579, 0.0])
+        self.assertEqual(beyond["srgb"], [1.0, 0.54855, 0.0])
+        css = outputs[token_model.CSS_PATH]
+        self.assertIn("--lux-color-oklch-narrow: rgb(42.371% 53.214% 91.765% / 50%);", css)
+        self.assertIn(
+            "@supports (color: oklch(0 0 0)) {\n  :root,\n  :host {\n", css)
+        self.assertIn("    --lux-color-oklch-narrow: oklch(65% 0.15 270 / 50%);", css)
+        self.assertIn(
+            "@media (color-gamut: p3) {\n  @supports (color: oklch(0 0 0)) {\n    :root,\n"
+            "    :host {\n      --lux-color-oklch-p3: oklch(65% 0.25 30);\n", css)
+        self.assertIn(
+            "@media (color-gamut: p3) {\n  @supports (color: color(display-p3 0 0 0)) {\n"
+            "    :root,\n    :host {\n"
+            "      --lux-color-oklch-beyond: color(display-p3 1 0.54579 0);\n", css)
+        self.assertIn(
+            "@media (color-gamut: rec2020) {\n  @supports (color: oklch(0 0 0)) {\n    :root,\n"
+            "    :host {\n      --lux-color-oklch-beyond: oklch(76.1276% 0.215524 55.799);\n"
+            "      --lux-color-oklch-cyan: oklch(75.4779% 0.218499 215.762);\n"
+            "      --lux-color-oklch-green: oklch(65% 0.27 150);\n", css)
+        self.assertIn(
+            "--lux-shadow-mixed: 0px 1px 2px 0px oklch(76.1276% 0.215524 55.799), "
+            "0px 2px 4px 0px oklch(72.5515% 0.340911 158.246);", css)
+        self.assertLess(
+            css.index("--lux-color-oklch-beyond: color(display-p3"),
+            css.index("--lux-color-oklch-beyond: oklch("))
+        self.assertNotIn("color(rec2020", css)
+        self.assertIn("  --lux-color-oklch-white: rgb(100% 100% 100%);", css)
+        self.assertIn("  --lux-color-oklch-black: rgb(0% 0% 0% / 50%);", css)
+        self.assertIn("  --lux-color-oklch-white: oklch(100% 0 0);", css)
+        self.assertIn("  --lux-color-oklch-black: oklch(0% 0 0 / 50%);", css)
+        self.assertEqual(css.count("--lux-color-oklch-white:"), 2)
+        self.assertEqual(css.count("--lux-color-oklch-black:"), 2)
+        self.assertEqual(golden_tokens.check_css(catalogue, css), [])
+        for endpoint, raw in (
+                ("--lux-color-oklch-white: oklch(100% 0 0);", "oklch(100% 0.25 30)"),
+                ("--lux-color-oklch-black: oklch(0% 0 0 / 50%);", "oklch(0% 0.25 30 / 50%)")):
+            chromatic = css.replace(endpoint, endpoint.split(": ")[0] + ": " + raw + ";")
+            self.assertTrue(golden_tokens.check_css(catalogue, chromatic))
+        environment = {"gamut": "p3", "supports": {token_model.SUPPORTS["display-p3"]}}
+        properties = golden_tokens.cascade(golden_tokens.parse_css(css), {
+            **environment, "scope": "root", "attributes": {}, "preferences": set(),
+        })
+        shadow = golden_tokens.substitute(properties["--lux-shadow-nested"], properties)
+        self.assertEqual(shadow,
+                         "0px 1px 2px 0px " + properties["--lux-color-oklch-cyan"] + ", "
+                         + ", ".join(["0px 2px 4px 0px rgb(42.371% 53.214% 91.765%)"] * 2))
+        self.assertTrue(properties["--lux-color-oklch-cyan"].startswith("color(display-p3 "))
+        mapped = "--lux-color-oklch-cyan: oklch(75.4779% 0.218499 215.762);"
+        self.assertIn(mapped, css)
+        swapped = css.replace(mapped, "--lux-color-oklch-cyan: oklch(76% 0.27 220);")
+        self.assertTrue(golden_tokens.check_css(catalogue, swapped))
+        self.assertIn(
+            'wide("display-p3", 1.0, 0.54579, 0.0, 1.0, 1.0, 0.54855, 0.0)',
+            outputs[token_model.TS_PATH])
+        self.assertIn(
+            "wide(.displayP3, 1.0, 0.54579, 0.0, 1.0, 1.0, 0.54855, 0.0)",
+            outputs[token_model.SWIFT_PATH])
+        self.assertIn(
+            "wide(ColorSpace.DISPLAY_P3, 1.0, 0.54579, 0.0, 1.0, 1.0, 0.54855, 0.0)",
+            outputs[token_model.KOTLIN_PATH])
+        self.assertNotIn("oklch", outputs[token_model.CPP_PATH].lower())
+        self.assertIn(
+            "oklch(76% 0.27 60), sRGB fallback #ff8c00, Display P3 color(display-p3 1 0.54579 0)",
+            outputs[token_model.DOCS_PATH])
 
     def test_units_convert_for_platforms_and_stay_authored_in_css(self):
         def primitives(data):
@@ -354,6 +491,167 @@ class GamutTest(unittest.TestCase):
                 self.assertTrue(all(0 <= part <= 1 for part in fallback))
                 self.assertEqual(max(fallback), fallback[components.index(1)])
                 self.assertEqual(fallback, color_gamut.srgb_fallback(space, components))
+
+
+class OklchTest(unittest.TestCase):
+    def assert_close(self, actual, expected, places):
+        self.assertEqual(len(actual), len(expected))
+        for first, second in zip(actual, expected):
+            self.assertAlmostEqual(first, second, places=places)
+
+    def test_conversions_match_the_css_color_4_examples(self):
+        inside = color_gamut.to_xyz("oklch", [0.65, 0.15, 270])
+        self.assertEqual(generate_tokens.hex_color(color_gamut.xyz_to_rgb(inside)), "#6c88ea")
+        self.assert_close(
+            color_gamut.xyz_to_rgb(inside, "display-p3"), (0.445, 0.529, 0.891), 3)
+        outside = color_gamut.to_xyz("oklch", [0.65, 0.25, 270])
+        self.assert_close(color_gamut.xyz_to_rgb(outside), (0.3475, 0.4707, 1.146), 3)
+        self.assert_close(
+            color_gamut.xyz_to_rgb(outside, "display-p3"), (0.3731, 0.4673, 1.105), 3)
+        yellow = color_gamut.to_xyz("display-p3", [1, 1, 0])
+        lightness, chroma, hue = color_gamut.xyz_to_oklch(yellow)
+        self.assert_close(
+            (lightness, chroma, math.degrees(hue)), (0.96476, 0.24503, 110.23), 2)
+        self.assert_close((lightness, chroma), (0.96476, 0.24503), 5)
+        self.assert_close(color_gamut.xyz_to_rgb(yellow), (1, 1, -0.3463), 4)
+        reduced = color_gamut.xyz_to_rgb(color_gamut.to_xyz("oklch", [0.96476, 0.21094, 110.23]))
+        self.assert_close(reduced, (0.99116, 0.99733, 0.00001), 4)
+
+    def test_gamut_mapping_matches_the_css_color_4_examples(self):
+        orange = color_gamut.to_xyz("oklch", [0.76, 0.27, 60])
+        self.assert_close(
+            color_gamut.xyz_to_rgb(orange, "display-p3"), (1.062, 0.4954, -0.3115), 3)
+        self.assert_close(color_gamut.gamut_map(orange, "display-p3"), (1, 0.546, 0), 3)
+        red = color_gamut.to_xyz("display-p3", [1.1, 0.4, 0.2])
+        self.assert_close(color_gamut.gamut_map(red, "display-p3"), (1, 0.473, 0.314), 3)
+
+    def test_mapped_colors_stay_within_the_just_noticeable_difference_of_a_chroma_reduction(self):
+        for components in ([0.76, 0.27, 60], [0.65, 0.25, 270], [0.9, 0.4, 150], [0.4, 0.3, 20]):
+            for destination in ("srgb", "display-p3"):
+                with self.subTest(components=components, destination=destination):
+                    origin = color_gamut.to_xyz("oklch", components)
+                    mapped = color_gamut.gamut_map(origin, destination)
+                    self.assertTrue(all(0 <= part <= 1 for part in mapped))
+                    lightness, chroma, hue = color_gamut.xyz_to_oklch(
+                        color_gamut.to_xyz(destination, mapped))
+                    self.assertLess(chroma, components[1])
+                    self.assertLess(abs(lightness - components[0]), color_gamut.JND)
+                    turned = abs(math.degrees(hue) % 360 - components[2])
+                    self.assertLess(math.radians(turned) * chroma, color_gamut.JND)
+
+    def test_lightness_extremes_map_to_white_and_black(self):
+        self.assertEqual(
+            color_gamut.resolve("oklch", [1, 0.2, 40]), ("srgb", (1.0, 1.0, 1.0), (1.0, 1.0, 1.0)))
+        self.assertEqual(
+            color_gamut.resolve("oklch", [0, 0.2, 40]), ("srgb", (0.0, 0.0, 0.0), (0.0, 0.0, 0.0)))
+
+    def test_lightness_extremes_have_no_chroma_in_any_web_declaration(self):
+        for lightness in (0, 1):
+            for display in color_gamut.RGB_SPACES:
+                with self.subTest(lightness=lightness, display=display):
+                    self.assertEqual(
+                        color_gamut.web_color("oklch", (lightness, 0.25, 30), display),
+                        ("oklch", (float(lightness), 0.0, 0.0)))
+            self.assertEqual(
+                color_gamut.web_color("oklch", (lightness, 0.25, 30), None),
+                ("srgb", (float(lightness),) * 3))
+            self.assertEqual(color_gamut.narrowest_gamut("oklch", [lightness, 0.25, 30]), "srgb")
+        self.assertEqual(
+            color_gamut.to_xyz("oklch", [1, 0.25, 30]), color_gamut.to_xyz("oklch", [1, 0, 0]))
+
+    def test_rec2020_inputs_keep_the_bt2020_reference_transfer_function(self):
+        self.assertEqual(
+            color_gamut.srgb_fallback("rec2020", [0.5, 0.5, 0.5]), (0.54658, 0.54658, 0.54658))
+        self.assertEqual(
+            generate_tokens.hex_color(color_gamut.srgb_fallback("rec2020", [0.5, 0.5, 0.5])),
+            "#8b8b8b")
+        self.assertEqual(
+            color_gamut.srgb_fallback("rec2020", [0.25, 0.5, 0.75]), (0.0, 0.56202, 0.7686))
+        self.assertAlmostEqual(color_gamut.rec2020_decode(0.5), 0.25972, places=5)
+        self.assertAlmostEqual(color_gamut.rec2020_decode(0.05), 0.05 / 4.5, places=12)
+        for value in (-0.3, 0.0, 0.01, 0.0181, 0.05, 0.5, 0.9, 1.0, 1.2):
+            with self.subTest(value=value):
+                self.assertAlmostEqual(
+                    color_gamut.rec2020_decode(color_gamut.rec2020_encode(value)), value, places=12)
+        self.assertEqual(
+            color_gamut.resolve("rec2020", [0.25, 0.5, 0.75]),
+            ("rec2020", (0.25, 0.5, 0.75), (0.0, 0.56202, 0.7686)))
+
+    def test_rec2020_displays_get_oklch_and_never_the_rec2020_syntax(self):
+        cases = (
+            ("rec2020", (0.5, 0.5, 0.5)), ("rec2020", (0.1, 0.8, 0.3)), ("rec2020", (0, 1, 0)),
+            ("oklch", (0.76, 0.27, 220)), ("oklch", (0.65, 0.27, 150)),
+        )
+        for space, components in cases:
+            with self.subTest(space=space, components=components):
+                syntax, shown = color_gamut.web_color(space, components, "rec2020")
+                self.assertEqual(syntax, "oklch")
+                origin = color_gamut.to_xyz(space, components)
+                target = origin
+                if color_gamut.narrowest_gamut(space, components) is None:
+                    target = color_gamut.to_xyz(
+                        "rec2020", color_gamut.gamut_map(origin, "rec2020"))
+                self.assertLess(
+                    color_gamut.delta_eok(color_gamut.to_xyz("oklch", shown), target), 0.00001)
+        self.assertEqual(
+            color_gamut.web_color("rec2020", (0.1, 0.8, 0.3), "display-p3"),
+            ("srgb", color_gamut.srgb_fallback("rec2020", (0.1, 0.8, 0.3))))
+        self.assertEqual(
+            color_gamut.web_color("oklch", (0.65, 0.27, 150), "rec2020"),
+            ("oklch", (0.65, 0.27, 150.0)))
+
+    def test_colors_mapped_for_rec2020_displays_stay_inside_rec2020(self):
+        for step in range(1, 20):
+            for chroma in (0.2, 0.3, 0.4, 0.6, 1.0):
+                for hue in range(0, 360, 15):
+                    components = (step / 20, chroma, float(hue))
+                    syntax, shown = color_gamut.web_color("oklch", components, "rec2020")
+                    self.assertEqual(syntax, "oklch")
+                    self.assertLessEqual(shown[1], chroma)
+                    self.assertTrue(color_gamut.in_gamut(color_gamut.xyz_to_rgb(
+                        color_gamut.to_xyz("oklch", shown), "rec2020")), components)
+
+    def test_narrowest_gamut_orders_srgb_display_p3_and_beyond(self):
+        self.assertEqual(color_gamut.narrowest_gamut("oklch", [0.65, 0.15, 270]), "srgb")
+        self.assertEqual(color_gamut.narrowest_gamut("oklch", [0.65, 0.25, 30]), "display-p3")
+        self.assertIsNone(color_gamut.narrowest_gamut("oklch", [0.76, 0.27, 60]))
+
+    def test_resolve_keeps_srgb_colors_narrow_and_maps_the_rest_into_display_p3(self):
+        space, components, fallback = color_gamut.resolve("oklch", [0.65, 0.15, 270])
+        self.assertEqual((space, components), ("srgb", fallback))
+        space, components, fallback = color_gamut.resolve("oklch", [0.76, 0.27, 60])
+        self.assertEqual(space, "display-p3")
+        self.assertEqual(components, (1.0, 0.54579, 0.0))
+        self.assertEqual(fallback, (1.0, 0.54855, 0.0))
+        self.assertEqual(
+            color_gamut.resolve("rec2020", [0, 1, 0])[:2], ("rec2020", (0.0, 1.0, 0.0)))
+
+    def test_every_primitive_color_is_oklch_and_keeps_its_previous_srgb_value(self):
+        previous = {
+            "color.neutral.0": "#ffffff", "color.neutral.50": "#f8fafc",
+            "color.neutral.100": "#f1f5f9", "color.neutral.200": "#e2e8f0",
+            "color.neutral.300": "#cbd5e1", "color.neutral.400": "#94a3b8",
+            "color.neutral.500": "#64748b", "color.neutral.600": "#475569",
+            "color.neutral.700": "#334155", "color.neutral.800": "#1e293b",
+            "color.neutral.900": "#0f172a", "color.neutral.950": "#090e18",
+            "color.neutral.1000": "#000000", "color.blue.500": "#0ea5e9",
+            "color.blue.600": "#0284c7", "color.blue.700": "#0369a1",
+            "color.scrim.media": "#000000", "color.scheme.high.focus": "#ffff00",
+        }
+        catalogue = token_model.load(TOKENS)
+        literal = {
+            token.name: token for token in catalogue.tokens
+            if token.kind == "color" and isinstance(token.raw[catalogue.default_index], dict)
+        }
+        self.assertEqual(set(literal), set(previous))
+        for name, token in literal.items():
+            with self.subTest(name=name):
+                self.assertEqual({source["colorSpace"] for source in token.authored}, {"oklch"})
+                value = token.values[catalogue.default_index]
+                self.assertEqual(value["colorSpace"], "srgb")
+                self.assertEqual(generate_tokens.hex_color(value["srgb"]), previous[name])
+                expected = [int(previous[name][index:index + 2], 16) / 255 for index in (1, 3, 5)]
+                self.assert_close(value["srgb"], expected, 3)
 
 
 if __name__ == "__main__":
