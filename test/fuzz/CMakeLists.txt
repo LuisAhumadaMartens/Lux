@@ -148,6 +148,12 @@ lux_add_fuzz_target(
   LIBRARIES umbra::fetch)
 
 lux_add_fuzz_target(
+  NAME theme_bundle_fuzzer
+  SOURCES theme_bundle_fuzzer/theme_bundle_fuzzer.cc
+  CORPUS theme_bundle_fuzzer/corpus
+  LIBRARIES umbra::theme)
+
+lux_add_fuzz_target(
   NAME mp4_demuxer_fuzzer
   SOURCES mp4_demuxer_fuzzer/mp4_demuxer_fuzzer.cc
   CORPUS mp4_demuxer_fuzzer/corpus
