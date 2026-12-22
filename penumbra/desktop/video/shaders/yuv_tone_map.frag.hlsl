@@ -107,6 +107,9 @@ float4 main(PixelInput input) : SV_Target0 {
                                   dot(matrix_row_green.xyz, yuv),
                                   dot(matrix_row_blue.xyz, yuv)));
   float3 display = mode.x > 1.5 ? HlgToDisplayNits(signal) : PqToNits(signal);
+  if (mode.y > 3.5) {
+    return float4(display, 1.0);
+  }
   if (mode.y > 2.5) {
     float3 linear_light = mul(kBt2020ToBt709, display);
     float highest = max(linear_light.r, max(linear_light.g, linear_light.b));
