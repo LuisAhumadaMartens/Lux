@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "umbra/base/json.h"
+#include "umbra/theme/animation.h"
 #include "umbra/theme/colour.h"
 #include "umbra/theme/contract.h"
 #include "umbra/theme/theme_files.h"
@@ -41,6 +42,7 @@ struct ResolvedTheme {
   Contexts contexts;
   std::map<std::string, std::string> options;
   std::map<std::string, ResolvedToken> tokens;
+  std::map<std::string, ResolvedAnimation> animations;
 };
 
 struct ThemeData;

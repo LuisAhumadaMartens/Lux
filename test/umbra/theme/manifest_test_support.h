@@ -9,6 +9,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -246,6 +247,33 @@ inline void CollectFiles(const base::JsonValue& value,
   }
 }
 
+inline void CollectParts(const base::JsonValue& value,
+                         std::set<std::string>& parts) {
+  if (const auto* object = std::get_if<base::JsonValue::Object>(&value.value)) {
+    for (const base::JsonMember& member : *object) {
+      const auto* text = std::get_if<std::string>(&member.value.value);
+      if (member.key == "target" && text != nullptr &&
+          text->starts_with("icon.")) {
+        parts.insert(text->substr(5));
+      }
+      CollectParts(member.value, parts);
+    }
+  } else if (const auto* array =
+                 std::get_if<base::JsonValue::Array>(&value.value)) {
+    for (const base::JsonValue& item : *array) {
+      CollectParts(item, parts);
+    }
+  }
+}
+
+inline std::string IconWithParts(const std::set<std::string>& parts) {
+  std::string svg = R"(<svg viewBox="0 0 24 24">)";
+  for (const std::string& part : parts) {
+    svg += R"(<path id=")" + part + R"(" d="M 1 1 L 5 1 L 5 5 Z"/>)";
+  }
+  return svg + "</svg>";
+}
+
 inline const base::JsonValue* Find(const base::JsonValue* value,
                                    std::string_view key) {
   const auto* object =
@@ -285,13 +313,15 @@ inline ThemeFiles FilesFor(
   std::vector<std::string> referenced;
   CollectFiles(parsed, referenced);
   const std::string base_file = BaseTokenFile(parsed);
+  std::set<std::string> parts;
+  CollectParts(parsed, parts);
   for (const std::string& path : referenced) {
     if (path.ends_with(".tokens.json")) {
       files[path] = path == base_file
                         ? SemanticTokens(contract, overrides, omit)
                         : std::string("{}");
     } else if (path.ends_with(".svg")) {
-      files[path] = R"(<svg viewBox="0 0 24 24"/>)";
+      files[path] = IconWithParts(parts);
     } else {
       files[path] = "x";
     }

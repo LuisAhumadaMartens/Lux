@@ -32,6 +32,13 @@ struct ContrastPair {
   std::string font_weight;
 };
 
+struct AnimationSlot {
+  bool is_loop = false;
+  std::string direction;
+  std::vector<std::string> icons;
+  std::set<std::string> targets;
+};
+
 struct Contract {
   int64_t version = 0;
   int64_t format = 0;
@@ -62,6 +69,17 @@ struct Contract {
   int64_t max_filter_operations = 0;
   int64_t max_effect_fallback_operations = 0;
   int64_t max_transition_ms = 0;
+  int64_t max_delay_ms = 0;
+  int64_t loop_min_ms = 0;
+  int64_t loop_max_ms = 0;
+  int64_t reduced_transition_ms = 0;
+  int64_t reduced_loop_min_ms = 0;
+  int64_t max_keyframes = 0;
+  int64_t max_tracks = 0;
+  int64_t max_stagger_ms = 0;
+  std::set<std::string> animation_properties;
+  std::set<std::string> reduced_animation_properties;
+  std::map<std::string, AnimationSlot> animation_slots;
 };
 
 [[nodiscard]] absl::StatusOr<Contract> ParseContract(std::string_view json);

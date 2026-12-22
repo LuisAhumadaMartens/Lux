@@ -7,7 +7,9 @@
 #include <string>
 #include <vector>
 
+#include "animation_spec.h"
 #include "umbra/base/json.h"
+#include "umbra/theme/animation.h"
 #include "umbra/theme/colour.h"
 #include "umbra/theme/contract.h"
 #include "umbra/theme/theme_files.h"
@@ -51,7 +53,14 @@ struct ThemeData {
       context_files;
   std::map<std::string, OptionData> options;
   std::map<std::string, TokenFile> token_files;
+  AnimationSet animations;
 };
+
+bool ResolveAnimations(const ThemeData& data,
+                       const std::map<std::string, Candidate>& tokens,
+                       Palette palette, bool reduced_motion,
+                       std::vector<Diagnostic>& diagnostics,
+                       std::map<std::string, ResolvedAnimation>& animations);
 
 bool CheckContrast(const Contract& contract,
                    const std::map<std::string, Candidate>& tokens,

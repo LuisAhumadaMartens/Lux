@@ -16,10 +16,12 @@
 #include "absl/status/statusor.h"
 #include "absl/strings/str_cat.h"
 #include "absl/strings/str_join.h"
+#include "animation_spec.h"
 #include "json_access.h"
 #include "manifest_internal.h"
 #include "resolver_internal.h"
 #include "umbra/base/json.h"
+#include "umbra/theme/animation.h"
 #include "umbra/theme/colour.h"
 #include "umbra/theme/contract.h"
 #include "umbra/theme/manifest.h"
@@ -273,7 +275,13 @@ class Resolution {
     if (!CheckContrast(*contract_, candidates, description, *diagnostics_)) {
       return nullptr;
     }
-    return Publish(std::move(candidates));
+    std::map<std::string, ResolvedAnimation> animations;
+    if (!ResolveAnimations(*data_, candidates, selection_->palette,
+                           selection_->contexts.reduced_motion, *diagnostics_,
+                           animations)) {
+      return nullptr;
+    }
+    return Publish(std::move(candidates), std::move(animations));
   }
 
  private:
@@ -566,12 +574,14 @@ class Resolution {
   }
 
   std::shared_ptr<const ResolvedTheme> Publish(
-      std::map<std::string, Candidate> candidates) {
+      std::map<std::string, Candidate> candidates,
+      std::map<std::string, ResolvedAnimation> animations) {
     auto theme = std::make_shared<ResolvedTheme>();
     theme->id = data_->id;
     theme->palette = selection_->palette;
     theme->contexts = selection_->contexts;
     theme->options = options_;
+    theme->animations = std::move(animations);
     const auto index = static_cast<size_t>(selection_->palette);
     for (auto& [name, candidate] : candidates) {
       ResolvedToken token;
@@ -641,6 +651,16 @@ std::unique_ptr<ThemeResolver> ThemeResolver::Create(
   if (root == nullptr || !Loader(*data, diagnostics).Load(*root)) {
     return nullptr;
   }
+  std::vector<Diagnostic> scratch;
+  ManifestContext context{.files = &data->files,
+                          .contract = &data->contract,
+                          .diagnostics = &scratch,
+                          .filter_names = {},
+                          .surface_names = {},
+                          .decoration_names = {},
+                          .official = false,
+                          .errors = 0};
+  data->animations = ReadAnimations(context, *root);
   bool accepted = true;
   for (const Contexts& contexts : EveryContext(*data)) {
     const Selection selection{.contexts = contexts,
