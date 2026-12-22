@@ -25,6 +25,7 @@ struct Options {
   std::optional<std::string> scenario_path;
   std::optional<DisplaySize> display_size;
   bool headless = false;
+  bool fullscreen = false;
   bool list_settings = false;
   bool stats = false;
   bool version = false;

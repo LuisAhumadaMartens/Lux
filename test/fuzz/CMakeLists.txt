@@ -78,7 +78,7 @@ if(LUX_FUZZING)
   lux_add_fuzz_target(
     NAME ffmpeg_decoder_fuzzer
     SOURCES ffmpeg_decoder_fuzzer/ffmpeg_decoder_fuzzer.cc
-    CORPUS ffmpeg_decoder_fuzzer/corpus
+    CORPUS ffmpeg_decoder_fuzzer/corpus ffmpeg_decoder_fuzzer/regressions
     LIBRARIES penumbra_ffmpeg_fuzz_decode)
 endif()
 

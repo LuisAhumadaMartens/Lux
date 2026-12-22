@@ -73,6 +73,7 @@
 #include "umbra/player/can_play_type.h"
 #include "umbra/player/caption_fonts.h"
 #include "umbra/player/events.h"
+#include "umbra/player/linear_ad_playback.h"
 #include "umbra/player/media_error.h"
 #include "umbra/player/media_state.h"
 #include "umbra/player/observability.h"
@@ -927,6 +928,7 @@ class Player::Impl {
             port_ != nullptr ? port_->GetSubtitleCharsetConverter() : nullptr),
         resolve_source_(std::move(dependencies.resolve_source)),
         load_text_track_(std::move(dependencies.load_text_track)),
+        bandwidth_estimate_(std::move(dependencies.bandwidth_estimate)),
         qoe_enabled_(std::move(options.qoe_enabled)),
         statistics_(qoe_enabled_ ? qoe_enabled_() : true),
         settings_(std::make_unique<Settings::Impl>(
@@ -1035,6 +1037,19 @@ class Player::Impl {
   }
 
   void Load() {
+    if (!ad_machine_) {
+      LoadContent();
+      return;
+    }
+    const std::weak_ptr<int> alive = alive_;
+    const auto previous = ReleaseLinearAd();
+    LoadContent();
+    if (!alive.expired() && !ad_machine_) {
+      machine_.AcquireOutput(previous);
+    }
+  }
+
+  void LoadContent() {
     ++load_generation_;
     {
       const std::scoped_lock lock(timed_metadata_->mutex);
@@ -1325,13 +1340,14 @@ class Player::Impl {
                  settings::NetworkCmcdMode::kQuery,
         .content_id = snapshot.Get(settings::kNetworkCmcdContentId)};
     cea_selection_ = std::make_shared<internal::CeaCaptionSelection>(tracks_);
-    platform_requests_cea_captions_ = false;
+    platform_requests_captions_ = false;
     if (port_ != nullptr &&
         snapshot.Get(settings::kTextFollowSystemPreference)) {
       const auto preferences = port_->GetCaptionPreferences();
-      platform_requests_cea_captions_ =
+      platform_requests_captions_ =
           preferences.ok() && preferences->enabled.value_or(false);
     }
+    text_preferred_languages_ = preferred_languages;
     ApplyCeaCaptionPreferences(snapshot);
     return resolve_source_(src_, &tracks_, TextTrackOptions(),
                            preferred_languages, prefer_descriptions, cmcd,
@@ -1399,12 +1415,16 @@ class Player::Impl {
       const bool captions_requested =
           snapshot.IsExplicitlySet(settings::kTextEnabled)
               ? snapshot.Get(settings::kTextEnabled)
-              : platform_requests_cea_captions_;
+              : platform_requests_captions_;
+      const auto policy = snapshot.Get(settings::kTextAutoSelect);
       selection->SetPreferences(
           static_cast<uint8_t>(static_cast<int>(channel) + 1),
           snapshot.Get(settings::kTextCea708PreferOver608),
-          captions_requested && snapshot.Get(settings::kTextAutoSelect) !=
-                                    settings::TextAutoSelect::kNone);
+          captions_requested && policy != settings::TextAutoSelect::kNone,
+          internal::ManifestTextPreferences{
+              .languages = text_preferred_languages_,
+              .prefer_language =
+                  policy == settings::TextAutoSelect::kPreferredLanguage});
     }
   }
 
@@ -1436,6 +1456,9 @@ class Player::Impl {
 
   bool UserSeekToStreamTime(penumbra::MediaTime target, double seconds,
                             bool fast) {
+    if (ad_machine_) {
+      return false;
+    }
     if (const std::optional<ads::TimelineBreak> restricted =
             SkipRestrictedBreak();
         restricted.has_value() && target > machine_.CurrentTime()) {
@@ -1672,7 +1695,7 @@ class Player::Impl {
   }
 
   bool SeekToLive() {
-    if (!machine_.SeekToLive().ok()) {
+    if (ad_machine_ || !machine_.SeekToLive().ok()) {
       return false;
     }
     snapback_.reset();
@@ -2016,6 +2039,9 @@ class Player::Impl {
   }
 
   std::optional<AdBreakInfo> CurrentAdBreak() {
+    if (linear_break_) {
+      return PublicBreak(linear_break_->marker);
+    }
     if (playing_client_side_break_.has_value()) {
       return PublicBreak(
           client_side_breaks_[playing_client_side_break_->index]);
@@ -2028,7 +2054,7 @@ class Player::Impl {
   }
 
   std::optional<ads::TimelineBreak> SkippableBreak() {
-    if (playing_client_side_break_.has_value()) {
+    if (linear_break_ || playing_client_side_break_.has_value()) {
       return std::nullopt;
     }
     const std::optional<ads::BreakPosition> position = CurrentBreakPosition();
@@ -2061,6 +2087,10 @@ class Player::Impl {
   }
 
   double CurrentAdBreakTime() {
+    if (linear_break_) {
+      return static_cast<double>(linear_break_->elapsed.InMicroseconds()) /
+             kMicrosecondsPerSecond;
+    }
     if (playing_client_side_break_.has_value()) {
       return playing_client_side_break_->time;
     }
@@ -2127,6 +2157,9 @@ class Player::Impl {
   std::vector<VideoTrack> VideoTracks() const { return video_tracks_; }
 
   bool SelectAudioTrack(std::string_view id) {
+    if (ad_machine_) {
+      return false;
+    }
     const auto selected = std::ranges::find(audio_tracks_, id, &AudioTrack::id);
     if (selected == audio_tracks_.end()) {
       return false;
@@ -2145,6 +2178,9 @@ class Player::Impl {
   }
 
   bool SelectVideoTrack(std::string_view id) {
+    if (ad_machine_) {
+      return false;
+    }
     const auto selected = std::ranges::find(video_tracks_, id, &VideoTrack::id);
     if (selected == video_tracks_.end()) {
       return false;
@@ -2163,7 +2199,7 @@ class Player::Impl {
   }
 
   bool ClearVideoTrackSelection() {
-    if (!machine_.ClearVideoTrackSelection()) {
+    if (ad_machine_ || !machine_.ClearVideoTrackSelection()) {
       return false;
     }
     const std::string automatic_id = machine_.SelectedVideoTrackId();
@@ -2460,6 +2496,143 @@ class Player::Impl {
     }
   }
 
+  bool StartLinearAd(std::string url, std::string_view break_id) {
+    if (!resolve_source_ || url.empty() ||
+        (!ad_machine_ && !machine_.PrepareOutputHandoff())) {
+      return false;
+    }
+    const bool held =
+        ad_machine_ && ad_machine_->IsPaused() && !ad_machine_->IsEnded();
+    const auto previous =
+        ad_machine_ ? ad_machine_->ReleaseOutput() : machine_.ReleaseOutput();
+    if (break_id.empty()) {
+      linear_break_.reset();
+    } else if (!linear_break_ || linear_break_->marker.id != break_id) {
+      linear_break_ = LinearBreak{.marker = {.id = std::string(break_id),
+                                             .content_start = ContentTime()},
+                                  .elapsed = penumbra::TimeDelta::Zero()};
+    }
+    ad_machine_ = machine_.CreateAdPipeline();
+    ad_play_denied_ = false;
+    ad_machine_->Load([this, url = std::move(url)] {
+      const auto snapshot = settings_.impl_->Store().TakeSnapshot();
+      const auto max_bytes =
+          static_cast<std::size_t>(snapshot.Get(settings::kDashMpdMaxBytes));
+      return resolve_source_(url, nullptr, {}, {}, false, {}, max_bytes,
+                             snapshot);
+    });
+    ad_machine_->AcquireOutput(previous);
+    if (!held) {
+      ad_machine_->Play({});
+    }
+    return true;
+  }
+
+  std::optional<internal::LinearAdPlayback> PollLinearAd() {
+    if (!ad_machine_) {
+      return std::nullopt;
+    }
+    for (const auto& entry : ad_machine_->Events().Drain()) {
+      if (const auto* play = std::get_if<pipeline::PlayCompletion>(&entry);
+          play != nullptr && play->result.code == PlayResultCode::kNotAllowed) {
+        ad_play_denied_ = true;
+      }
+    }
+    int code = ad_play_denied_ ? 405 : 0;
+    if (const auto& error = ad_machine_->GetError()) {
+      switch (error->detail.code) {
+        case base::ErrorCode::kSourceNotFound:
+          code = 401;
+          break;
+        case base::ErrorCode::kNetworkTimeout:
+          code = 402;
+          break;
+        case base::ErrorCode::kCodecUnsupported:
+        case base::ErrorCode::kSourceTypeUnsupported:
+          code = 403;
+          break;
+        default:
+          code = 405;
+          break;
+      }
+    }
+    return internal::LinearAdPlayback{
+        .position = ad_machine_->CurrentTime() - penumbra::MediaTime::Zero(),
+        .paused = ad_machine_->IsPaused() && !ad_machine_->IsEnded(),
+        .complete = ad_machine_->IsEnded(),
+        .vast_error = code};
+  }
+
+  void SetLinearAdPaused(bool paused) {
+    if (!ad_machine_ || ad_machine_->IsPaused() == paused) {
+      return;
+    }
+    if (paused) {
+      ad_machine_->Pause();
+    } else {
+      ad_machine_->Play({});
+    }
+  }
+
+  void SetLinearAdBreakElapsed(penumbra::TimeDelta elapsed) {
+    if (linear_break_ && elapsed.is_finite() &&
+        elapsed >= penumbra::TimeDelta::Zero()) {
+      linear_break_->elapsed = elapsed;
+    }
+  }
+
+  std::weak_ptr<void> ReleaseLinearAd() {
+    const auto previous = ad_machine_->ReleaseOutput();
+    ad_machine_.reset();
+    linear_break_.reset();
+    return previous;
+  }
+
+  void EndLinearAd() {
+    if (ad_machine_) {
+      machine_.AcquireOutput(ReleaseLinearAd());
+    }
+  }
+
+  void Play(PlayCallback done) {
+    const std::weak_ptr<int> alive = alive_;
+    if (machine_.Play(std::move(done)) && !alive.expired() && ad_machine_ &&
+        !ad_machine_->IsEnded()) {
+      ad_machine_->Play(
+          {}, pipeline::PlaybackStateMachine::PlayAdmission::kAlreadyAllowed);
+    }
+  }
+
+  void Pause() {
+    const std::weak_ptr<int> alive = alive_;
+    machine_.Pause();
+    if (!alive.expired() && ad_machine_ && !ad_machine_->IsEnded()) {
+      ad_machine_->Pause();
+    }
+  }
+
+  bool SetVolume(double value) {
+    return machine_.SetVolume(value).ok() &&
+           (!ad_machine_ || ad_machine_->SetVolume(value).ok());
+  }
+
+  void SetMuted(bool value) {
+    static_cast<void>(machine_.SetMuted(value));
+    if (ad_machine_) {
+      static_cast<void>(ad_machine_->SetMuted(value));
+    }
+  }
+
+  std::uint64_t LinearAdBandwidthEstimate() const {
+    return bandwidth_estimate_ ? bandwidth_estimate_() : 0;
+  }
+
+  std::shared_ptr<base::SequencedTaskRunner> LinearAdTaskRunner() const {
+    return std::make_shared<ControlSequence>(control_);
+  }
+
+  std::weak_ptr<void> Lifetime() const { return alive_; }
+
   pipeline::PlaybackStateMachine& Machine() { return machine_; }
   const pipeline::PlaybackStateMachine& Machine() const { return machine_; }
   bool preserves_pitch() const { return machine_.PreservesPitch(); }
@@ -2474,6 +2647,11 @@ class Player::Impl {
 
   Settings& settings() { return settings_; }
   const Settings& settings() const { return settings_; }
+  penumbra::MediaTime PresentationTime() const {
+    return ad_machine_ ? ad_machine_->PresentationTime()
+                       : machine_.PresentationTime();
+  }
+
   std::shared_ptr<penumbra::Port> GetPort() const { return port_; }
   bool RunsOnControlSequence() const {
     return control_ != nullptr && control_->RunsTasksInCurrentSequence();
@@ -2819,6 +2997,7 @@ class Player::Impl {
   std::shared_ptr<const penumbra::SubtitleCharsetConverter> charset_converter_;
   internal::SourceResolver resolve_source_;
   internal::TextTrackUrlLoader load_text_track_;
+  std::function<std::uint64_t()> bandwidth_estimate_;
   std::function<bool()> qoe_enabled_;
   observability::StatisticsModel statistics_;
   Settings settings_;
@@ -2827,6 +3006,8 @@ class Player::Impl {
   std::unique_ptr<EvidenceStream> evidence_;
   TextTrackList tracks_;
   pipeline::PlaybackStateMachine machine_;
+  std::unique_ptr<pipeline::PlaybackStateMachine> ad_machine_;
+  bool ad_play_denied_ = false;
   std::atomic<LogLevel> log_level_;
   bool src_set_ = false;
   std::atomic<std::uint32_t> log_category_mask_;
@@ -2844,6 +3025,11 @@ class Player::Impl {
     double time = 0.0;
   };
   std::optional<PlayingClientSideBreak> playing_client_side_break_;
+  struct LinearBreak {
+    ClientSideAdBreak marker;
+    penumbra::TimeDelta elapsed;
+  };
+  std::optional<LinearBreak> linear_break_;
   std::optional<PublicTimeMapping> provider_mapping_;
   struct Snapback {
     std::vector<ads::TimelineBreak> breaks;
@@ -2870,7 +3056,8 @@ class Player::Impl {
   std::deque<EmsgKey> dispatched_emsg_;
   std::shared_ptr<internal::CaptionFontResources> caption_fonts_;
   std::shared_ptr<internal::CeaCaptionSelection> cea_selection_;
-  bool platform_requests_cea_captions_ = false;
+  std::vector<std::string> text_preferred_languages_;
+  bool platform_requests_captions_ = false;
   Subscription text_track_events_;
   std::vector<AudioTrack> audio_tracks_;
   std::vector<VideoTrack> video_tracks_;
@@ -2912,6 +3099,10 @@ std::shared_ptr<penumbra::Port> PlayerAccess::GetPort(Player& player) {
   return player.impl_->GetPort();
 }
 
+penumbra::MediaTime PlayerAccess::PresentationTime(Player& player) {
+  return player.impl_->PresentationTime();
+}
+
 bool PlayerAccess::RunsOnControlSequence(Player& player) {
   return player.impl_->RunsOnControlSequence();
 }
@@ -2926,8 +3117,47 @@ bool PlayerAccess::PostControlTask(Player& player, std::function<void()> task,
   return player.impl_->PostControlTask(std::move(task), delay);
 }
 
+Player::Impl& PlayerAccess::Internals(Player& player) { return *player.impl_; }
+
+bool StartLinearAd(Player& player, std::string url, std::string_view break_id) {
+  return PlayerAccess::Internals(player).StartLinearAd(std::move(url),
+                                                       break_id);
+}
+
+void SetLinearAdBreakElapsed(Player& player, penumbra::TimeDelta elapsed) {
+  PlayerAccess::Internals(player).SetLinearAdBreakElapsed(elapsed);
+}
+
+std::optional<LinearAdPlayback> PollLinearAd(Player& player) {
+  return PlayerAccess::Internals(player).PollLinearAd();
+}
+
+void SetLinearAdPaused(Player& player, bool paused) {
+  PlayerAccess::Internals(player).SetLinearAdPaused(paused);
+}
+
+void EndLinearAd(Player& player) {
+  PlayerAccess::Internals(player).EndLinearAd();
+}
+
+std::uint64_t LinearAdBandwidthEstimate(Player& player) {
+  return PlayerAccess::Internals(player).LinearAdBandwidthEstimate();
+}
+
+std::shared_ptr<base::SequencedTaskRunner> LinearAdTaskRunner(Player& player) {
+  return PlayerAccess::Internals(player).LinearAdTaskRunner();
+}
+
+std::weak_ptr<void> LinearAdPlayerLifetime(Player& player) {
+  return PlayerAccess::Internals(player).Lifetime();
+}
+
 std::shared_ptr<penumbra::Port> GetPort(Player& player) {
   return PlayerAccess::GetPort(player);
+}
+
+penumbra::MediaTime PresentationTime(Player& player) {
+  return PlayerAccess::PresentationTime(player);
 }
 
 bool RunsOnControlSequence(Player& player) {
@@ -2962,13 +3192,13 @@ NetworkState Player::network_state() const {
 void Player::Play(PlayCallback done) {
   impl_->Log(TraceCategory::kPlayer, LogLevel::kInfo, "play requested");
   impl_->Trace(TraceCategory::kPlayer, "player.play");
-  impl_->Machine().Play(std::move(done));
+  impl_->Play(std::move(done));
 }
 
 void Player::Pause() {
   impl_->Log(TraceCategory::kPlayer, LogLevel::kInfo, "pause requested");
   impl_->Trace(TraceCategory::kPlayer, "player.pause");
-  impl_->Machine().Pause();
+  impl_->Pause();
 }
 
 bool Player::paused() const { return impl_->Machine().IsPaused(); }
@@ -3117,15 +3347,11 @@ void Player::set_preserves_pitch(bool preserves_pitch) {
 
 double Player::volume() const { return impl_->Machine().GetVolume(); }
 
-bool Player::set_volume(double volume) {
-  return impl_->Machine().SetVolume(volume).ok();
-}
+bool Player::set_volume(double volume) { return impl_->SetVolume(volume); }
 
 bool Player::muted() const { return impl_->Machine().IsMuted(); }
 
-void Player::set_muted(bool muted) {
-  static_cast<void>(impl_->Machine().SetMuted(muted));
-}
+void Player::set_muted(bool muted) { impl_->SetMuted(muted); }
 
 std::optional<MediaError> Player::error() const { return impl_->Error(); }
 

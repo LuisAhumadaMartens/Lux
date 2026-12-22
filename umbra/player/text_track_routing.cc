@@ -28,6 +28,7 @@
 #include "umbra/manifest/presentation.h"
 #include "umbra/observability/log.h"
 #include "umbra/player/ass_parser.h"
+#include "umbra/player/language_preferences.h"
 #include "umbra/player/text_track.h"
 #include "umbra/player/webvtt_parser.h"
 #include "umbra/text/cea_decoder.h"
@@ -274,9 +275,65 @@ void CeaCaptionSelection::SetPreferences(uint8_t channel, bool prefer_digital,
   Select();
 }
 
+void CeaCaptionSelection::SetPreferences(uint8_t channel, bool prefer_digital,
+                                         bool enabled,
+                                         ManifestTextPreferences manifest) {
+  manifest_ = std::move(manifest);
+  SetPreferences(channel, prefer_digital, enabled);
+}
+
+void CeaCaptionSelection::AddManifestCandidate(
+    const std::shared_ptr<TextTrack>& track, bool is_default, bool forced) {
+  if (track == nullptr) {
+    return;
+  }
+  manifest_candidates_.push_back(ManifestCandidate{
+      .track = track, .is_default = is_default, .forced = forced});
+  Select();
+}
+
+std::shared_ptr<TextTrack> CeaCaptionSelection::FindManifestCandidate() const {
+  std::vector<const ManifestCandidate*> live;
+  for (const ManifestCandidate& candidate : manifest_candidates_) {
+    if (ContainsTrack(candidate.track.get())) {
+      live.push_back(&candidate);
+    }
+  }
+  const auto find_language = [this, &live](bool forced) {
+    std::vector<const ManifestCandidate*> pool;
+    std::vector<std::string> languages;
+    for (const ManifestCandidate* candidate : live) {
+      if (candidate->forced == forced) {
+        pool.push_back(candidate);
+        languages.push_back(candidate->track->language());
+      }
+    }
+    const auto index = FindPreferredLanguage(manifest_.languages, languages);
+    return index.has_value() ? pool[*index] : nullptr;
+  };
+  const ManifestCandidate* chosen = nullptr;
+  if (manifest_.prefer_language) {
+    chosen = find_language(false);
+  } else {
+    chosen = find_language(true);
+    for (const ManifestCandidate* candidate : live) {
+      if (chosen == nullptr && candidate->forced) {
+        chosen = candidate;
+      }
+    }
+  }
+  for (const ManifestCandidate* candidate : live) {
+    if (chosen == nullptr && candidate->is_default) {
+      chosen = candidate;
+    }
+  }
+  return chosen == nullptr ? nullptr : chosen->track;
+}
+
 void CeaCaptionSelection::Clear() {
   ++selection_revision_;
   candidates_.fill(nullptr);
+  manifest_candidates_.clear();
   enabled_ = false;
   const auto previous = std::exchange(automatic_, nullptr);
   if (previous != nullptr && previous->mode() == TextTrackMode::kShowing &&
@@ -344,7 +401,10 @@ void CeaCaptionSelection::Select() {
   }
   std::shared_ptr<TextTrack> next;
   if (enabled_ && !OtherTrackShowing(previous.get())) {
-    next = FindCandidate(prefer_digital_);
+    next = FindManifestCandidate();
+    if (next == nullptr) {
+      next = FindCandidate(prefer_digital_);
+    }
     if (next == nullptr) {
       next = FindCandidate(!prefer_digital_);
     }

@@ -67,6 +67,13 @@ target_link_libraries(antumbra_desktop_ui
     SheenBidi::SheenBidi
     harfbuzz::harfbuzz
     absl::strings)
+if(LUX_BUILD_ADS)
+  target_sources(antumbra_desktop_ui PRIVATE desktop_ad_session.cc)
+  target_compile_definitions(antumbra_desktop_ui PRIVATE LUX_DESKTOP_ADS)
+  target_include_directories(antumbra_desktop_ui PRIVATE
+    "${PROJECT_SOURCE_DIR}/umbra/ads/internal_include")
+  target_link_libraries(antumbra_desktop_ui PRIVATE umbra::ads_ui)
+endif()
 if(APPLE)
   target_sources(antumbra_desktop_ui PRIVATE accessibility_bridge_mac.mm
     motion_mac.mm)

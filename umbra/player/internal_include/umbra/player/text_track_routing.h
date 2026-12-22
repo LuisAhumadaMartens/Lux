@@ -27,6 +27,11 @@ struct CaptionSnapshot;
 
 namespace umbra::player::internal {
 
+struct ManifestTextPreferences {
+  std::vector<std::string> languages;
+  bool prefer_language = false;
+};
+
 class TextTrackModeObserver {
  public:
   static void Set(TextTrack& track, std::function<void()> observer);
@@ -36,15 +41,26 @@ class CeaCaptionSelection {
  public:
   explicit CeaCaptionSelection(TextTrackList& tracks);
   void SetPreferences(uint8_t channel, bool prefer_digital, bool enabled);
+  void SetPreferences(uint8_t channel, bool prefer_digital, bool enabled,
+                      ManifestTextPreferences manifest);
   void Clear();
   void AddCandidate(bool digital, uint8_t service,
                     const std::shared_ptr<TextTrack>& track);
+  void AddManifestCandidate(const std::shared_ptr<TextTrack>& track,
+                            bool is_default, bool forced);
 
  private:
   void Select();
   [[nodiscard]] bool ContainsTrack(const TextTrack* candidate) const;
   [[nodiscard]] bool OtherTrackShowing(const TextTrack* current) const;
   [[nodiscard]] std::shared_ptr<TextTrack> FindCandidate(bool digital) const;
+  [[nodiscard]] std::shared_ptr<TextTrack> FindManifestCandidate() const;
+
+  struct ManifestCandidate {
+    std::shared_ptr<TextTrack> track;
+    bool is_default = false;
+    bool forced = false;
+  };
 
   TextTrackList* tracks_;
   static constexpr size_t kAnalogChannels = 4;
@@ -52,6 +68,8 @@ class CeaCaptionSelection {
   std::array<std::shared_ptr<TextTrack>,
              kAnalogChannels + kPairedDigitalServices>
       candidates_;
+  std::vector<ManifestCandidate> manifest_candidates_;
+  ManifestTextPreferences manifest_;
   std::shared_ptr<TextTrack> automatic_;
   uint64_t automatic_mode_revision_ = 0;
   uint64_t selection_revision_ = 0;

@@ -1291,36 +1291,17 @@ absl::StatusOr<VmapDocument> ParseVmap(std::string_view xml,
   return document;
 }
 
-absl::StatusOr<VmapDocument> ParseAdSchedule(
-    std::string_view xml, penumbra::TimeDelta content_duration,
-    VastParserOptions options, VmapErrorCallback on_error) {
-  options = ParserOptions(options);
-  XmlReader reader(xml, options);
-  auto root = reader.Read();
-  if (!root.ok()) {
-    return root.status();
-  }
-  if (root->name == "VMAP") {
-    return ParseVmap(xml, content_duration, options, std::move(on_error));
-  }
-  auto parsed = ParseVast(xml, options);
-  if (!parsed.ok()) {
-    return parsed.status();
-  }
-  VmapDocument document;
-  if (parsed->ads.empty()) {
-    return document;
-  }
+AdBreak MakeVastPreroll(const VastDocument& vast, std::string_view source_xml) {
   AdBreak ad_break;
   ad_break.id = "vast-preroll";
   ad_break.offset = {.kind = OffsetKind::kStart, .value = 0.0};
   ad_break.sources.push_back({.kind = AdSourceKind::kInlineVast,
-                              .uri = std::string(xml),
+                              .uri = std::string(source_xml),
                               .template_type = {},
                               .allow_multiple_ads = false,
                               .follow_redirects = true});
-  for (std::size_t index = 0; index < parsed->ads.size(); ++index) {
-    const VastAd& vast_ad = parsed->ads[index];
+  for (std::size_t index = 0; index < vast.ads.size(); ++index) {
+    const VastAd& vast_ad = vast.ads[index];
     if (vast_ad.is_wrapper) {
       ad_break.sources.push_back(
           {.kind = AdSourceKind::kAdTagUri,
@@ -1353,7 +1334,30 @@ absl::StatusOr<VmapDocument> ParseAdSchedule(
     }
   }
   ad_break.pod.size = ad_break.pod.ads.size();
-  document.breaks.push_back(std::move(ad_break));
+  return ad_break;
+}
+
+absl::StatusOr<VmapDocument> ParseAdSchedule(
+    std::string_view xml, penumbra::TimeDelta content_duration,
+    VastParserOptions options, VmapErrorCallback on_error) {
+  options = ParserOptions(options);
+  XmlReader reader(xml, options);
+  auto root = reader.Read();
+  if (!root.ok()) {
+    return root.status();
+  }
+  if (root->name == "VMAP") {
+    return ParseVmap(xml, content_duration, options, std::move(on_error));
+  }
+  auto parsed = ParseVast(xml, options);
+  if (!parsed.ok()) {
+    return parsed.status();
+  }
+  VmapDocument document;
+  if (parsed->ads.empty()) {
+    return document;
+  }
+  document.breaks.push_back(MakeVastPreroll(*parsed, xml));
   return document;
 }
 

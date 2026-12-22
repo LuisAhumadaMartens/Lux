@@ -201,7 +201,9 @@ seeks to the start.
 \fn void umbra::player::Player::Pause()
 Pauses playback.
 
-HTML counterpart: `pause()`. Pending Player::Play() calls complete with PlayResultCode::kAbort.
+HTML counterpart: `pause()`. Pending Player::Play() calls complete with PlayResultCode::kAbort. While the player
+presents a linear ad creative on the content's output, the call also holds the creative, and Player::Play() starts
+it again. The content resumes after the break only when it is not paused.
 
 \fn bool umbra::player::Player::paused() const
 Returns whether playback is paused.
@@ -574,20 +576,23 @@ HTML counterpart: `videoTracks`.
 
 \fn bool umbra::player::Player::SelectAudioTrack(std::string_view id)
 Selects one listed audio track. Returns false if the identifier is not in the current list or the source cannot
-switch to it. A successful change queues one `change` event on the audio track list.
+switch to it, or while a desktop linear ad holds the output. A successful change queues one `change` event
+on the audio track list.
 
 HTML counterpart: setting `AudioTrack.enabled`.
 
 \fn bool umbra::player::Player::SelectVideoTrack(std::string_view id)
 Pins the listed video rendition. Returns false if the identifier is not in the current list or the source cannot
-switch to it. A successful change queues one `change` event on the video track list.
+switch to it, or while a desktop linear ad holds the output. A successful change queues one `change` event
+on the video track list.
 
 Lux extension to the `VideoTrack.selected` model.
 
 \fn bool umbra::player::Player::ClearVideoTrackSelection()
 Clears a manually selected video rendition and returns control to automatic rendition selection. Returns false if
-the source cannot clear the selection. When the source reports its automatic choice, the video track list reflects
-that choice and queues one `change` event if it differs from the previous selection.
+the source cannot clear the selection or while a desktop linear ad holds the output. When the source reports its
+automatic choice, the video track list reflects that choice and queues one `change` event if it differs from the
+previous selection.
 
 Lux extension. Clearing the selection allows the adaptive source's automatic quality policy to resume.
 

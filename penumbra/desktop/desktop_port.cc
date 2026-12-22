@@ -60,6 +60,7 @@
 #include "penumbra/desktop/video/video_geometry.h"
 #include "penumbra/desktop/video/video_sink.h"
 #include "penumbra/desktop/video/window_presenter.h"
+#include "penumbra/desktop/worker_decoder.h"
 #include "penumbra/interface/callback_dispatcher.h"
 #include "penumbra/interface/components.h"
 #include "penumbra/interface/crypto_provider.h"
@@ -1462,6 +1463,7 @@ class DesktopPort final : public Port,
                      .av1_apply_film_grain = options_.av1_apply_film_grain,
                      .av1_max_frame_delay = options_.av1_max_frame_delay,
                      .av1_operating_point = options_.av1_operating_point,
+                     .max_video_pixels = kDefaultMaxVideoPixels,
                      .videotoolbox_frame_wrapper = MakeHardwareFrameWrapper()},
                     MakeDecoderProbe()),
         decoder_settings_(options_.decoder_settings),

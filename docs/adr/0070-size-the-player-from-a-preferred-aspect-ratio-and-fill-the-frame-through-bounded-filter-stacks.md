@@ -298,7 +298,7 @@ within the combined GPU budget.
 - [CSS Box Sizing Module Level 4: `aspect-ratio`](https://www.w3.org/TR/css-sizing-4/#aspect-ratio)
 - [CSS Images Module Level 3: `object-fit`](https://www.w3.org/TR/css-images-3/#the-object-fit)
 - [CSS Filter Effects Module Level 1](https://www.w3.org/TR/filter-effects-1/)
-- [Filter Effects Module Level 2: `backdrop-filter`](https://drafts.fxtf.org/filter-effects-2/#BackdropFilterProperty)
+- [Filter Effects Module Level 2: `backdrop-filter`](https://drafts.csswg.org/filter-effects-2/#BackdropFilterProperty)
 - [Media Queries Level 5: `prefers-reduced-transparency`](https://www.w3.org/TR/mediaqueries-5/#prefers-reduced-transparency)
 - [Android: `RenderEffect`](https://developer.android.com/reference/android/graphics/RenderEffect)
 - [Android: AGSL](https://developer.android.com/develop/ui/views/graphics/agsl)

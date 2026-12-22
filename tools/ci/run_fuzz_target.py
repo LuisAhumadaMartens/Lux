@@ -20,6 +20,9 @@ SIGNATURES = (
 STAT = re.compile(r"^stat::(\w+):\s+(\d+)\s*$", re.MULTILINE)
 DONE = re.compile(r"^Done (\d+) runs in (\d+) second", re.MULTILINE)
 LOG = "libfuzzer.log"
+SCAN_BLOCK = 1 << 16
+SCAN_LINE = 1 << 16
+SIGNATURE_OVERLAP = max(len(pattern.pattern) for _, pattern in SIGNATURES)
 RESULT = "result.json"
 
 
@@ -104,21 +107,56 @@ def fuzzer_environment(args):
     return environment
 
 
-def classify(output, artifacts):
+def scan_summary(line, scan):
+    for key, value in STAT.findall(line):
+        scan["stats"][key] = int(value)
+    done = DONE.findall(line)
+    if done:
+        scan["done"] = tuple(int(value) for value in done[-1])
+
+
+def scan_log(path):
+    scan = {"signatures": set(), "stats": {}, "done": None}
+    overlap = b""
+    pending = b""
+    oversized = False
+    with path.open("rb") as log:
+        while block := log.read(SCAN_BLOCK):
+            signature_bytes = overlap + block
+            signature_text = signature_bytes.decode("utf-8", errors="replace")
+            for kind, pattern in SIGNATURES:
+                if kind not in scan["signatures"] and pattern.search(signature_text):
+                    scan["signatures"].add(kind)
+            overlap = signature_bytes[-SIGNATURE_OVERLAP:]
+
+            lines = (pending + block).split(b"\n")
+            pending = lines.pop()
+            for line in lines:
+                if not oversized and len(line) <= SCAN_LINE:
+                    scan_summary(line.decode("utf-8", errors="replace"), scan)
+                oversized = False
+            if oversized or len(pending) > SCAN_LINE:
+                oversized = True
+                pending = b""
+    if not oversized:
+        scan_summary(pending.decode("utf-8", errors="replace"), scan)
+    return scan
+
+
+def classify(signatures, artifacts):
     for kind in FINDINGS:
         if any(path.name.startswith(f"{kind}-") for path in artifacts):
             return kind
-    for kind, pattern in SIGNATURES:
-        if pattern.search(output):
+    for kind, _ in SIGNATURES:
+        if kind in signatures:
             return kind
     return None
 
 
-def reached_time_cap(output, executed, max_total_time):
-    done = DONE.findall(output)
-    if not done:
+def reached_time_cap(done, executed, max_total_time):
+    if done is None:
         return False
-    runs, seconds = (int(value) for value in done[-1])
+    runs, seconds = done
     return runs == executed and seconds >= max_total_time
 
 
@@ -161,17 +199,16 @@ def run(args):
         return result, reports
     result["seconds"] = round(time.monotonic() - start, 3)
     result["exit_code"] = completed.returncode
-    output = log_path.read_text(encoding="utf-8", errors="replace")
-    result["stats"] = {
-        key: int(value) for key, value in STAT.findall(output)}
+    scan = scan_log(log_path)
+    result["stats"] = scan["stats"]
     artifacts = sorted(path for path in reports.iterdir()
                        if path.name not in (LOG, RESULT))
     result["artifacts"] = [str(path) for path in artifacts]
-    result["finding"] = classify(output, artifacts)
+    result["finding"] = classify(scan["signatures"], artifacts)
     executed = result["stats"].get("number_of_executed_units", 0)
     if (completed.returncode == 0 and result["finding"] is None
             and executed < args.runs):
-        if reached_time_cap(output, executed, args.max_total_time):
+        if reached_time_cap(scan["done"], executed, args.max_total_time):
             result["time_capped"] = True
         else:
             result["error"] = (f"executed {executed} of the {args.runs} "

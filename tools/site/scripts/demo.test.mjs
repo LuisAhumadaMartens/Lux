@@ -109,7 +109,7 @@ test("the shipped presets are valid and each records its source and terms", () =
     assert.ok(presets.some((preset) => preset.kind === kind), `a ${kind} preset exists`);
   }
   for (const preset of presets) {
-    assert.equal(sourceKind(preset.url), preset.kind, preset.id);
+    assert.equal(sourceKind(new URL(preset.url, "https://lux.cat/demo/").href), preset.kind, preset.id);
   }
   assert.equal(findPreset(presets, presets[0].id), presets[0]);
   assert.equal(findPreset(presets, "missing"), null);
@@ -487,6 +487,21 @@ test("checkPresets validates the list before it touches the network", async () =
     { id: "up", ok: true, problems: [] },
     { id: "down", ok: false, problems: ["the server answered 404"] },
   ]);
+});
+
+test("bundled calibration presets resolve beside the demo and need no same-origin CORS header", async () => {
+  const demo = new URL("https://preview.example/subtree/demo/");
+  for (const [id, name] of [["av-markers", "index"], ["av-markers-switch", "switch"]]) {
+    const preset = findPreset(presets, id);
+    const result = await checkPreset(preset, {
+      demo, origin: demo.origin, fetchFunction: async (href) => {
+        assert.equal(href, `${demo.href}media/av-markers/${name}.m3u8`);
+        return new Response("#EXTM3U\n");
+      },
+    });
+    assert.deepEqual(result, { id, ok: true, problems: [] });
+    assert.notDeepEqual(validatePresets([{ ...preset, url: "./media/../other.m3u8" }]), []);
+  }
 });
 
 test("the emulation profiles describe a desktop, an iPhone and an Android phone", () => {
