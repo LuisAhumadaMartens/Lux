@@ -1,6 +1,6 @@
 # Design token reference
 
-Generated from [`design/tokens/`](../../design/tokens/) by `python3 tools/design/generate_tokens.py`;
+Generated from [`themes/classic/tokens/`](../../themes/classic/tokens/) by `python3 tools/design/generate_tokens.py`;
 do not edit it by hand. [Generated outputs](../../design/README.md#generated-outputs) explains the
 output files, the unit mapping and colour handling.
 
@@ -8,7 +8,7 @@ output files, the unit mapping and colour handling.
 
 | Modifier | Contexts | Default | CSS attribute | Media query that selects a context |
 |----------|----------|---------|---------------|-------------------------------------|
-| `theme` | `dark`, `light` | `dark` | `data-lux-theme` | `(prefers-color-scheme: light)` → `light` |
+| `scheme` | `dark`, `light` | `dark` | `data-lux-scheme` | `(prefers-color-scheme: light)` → `light` |
 | `contrast` | `normal`, `high` | `normal` | `data-lux-contrast` | `(prefers-contrast: more)` → `high` |
 | `density` | `phone`, `tablet`, `desktop`, `tv` | `desktop` | `data-lux-density` | none; set the attribute |
 | `motion` | `full`, `reduced` | `full` | `data-lux-motion` | `(prefers-reduced-motion: reduce)` → `reduced` |
@@ -25,13 +25,13 @@ aliases and contexts resolve them; renderers use semantic and component tokens.
 | `color.blue.500` | primitive | `color` | `--lux-color-blue-500` | CSS only |  |  | oklch(68.48% 0.1479 237.32), sRGB fallback #0ea5e9 | Blue palette shade 500 (#0ea5e9) for accent and interactive roles. |
 | `color.blue.600` | primitive | `color` | `--lux-color-blue-600` | CSS only |  |  | oklch(58.76% 0.1389 241.98), sRGB fallback #0284c7 | Blue palette shade 600 (#0284c7) for accent and interactive roles. |
 | `color.blue.700` | primitive | `color` | `--lux-color-blue-700` | CSS only |  |  | oklch(50% 0.1193 242.75), sRGB fallback #0369a1 | Blue palette shade 700 (#0369a1) for accent and interactive roles. |
-| `color.border.subtle` | semantic | `color` | `--lux-color-border-subtle` | `lux_token_color_sborder_ssubtle` |  | `theme`, `contrast` | oklch(55.44% 0.0407 257.41), sRGB fallback #64748b | Subtle border for controls and panels. |
-| `color.control.background` | semantic | `color` | `--lux-color-control-background` | `lux_token_color_scontrol_sbackground` |  | `theme`, `contrast` | oklch(27.95% 0.0368 260.03), sRGB fallback #1e293b | Default interactive control surface. |
-| `color.control.disabled` | semantic | `color` | `--lux-color-control-disabled` | `lux_token_color_scontrol_sdisabled` |  | `theme`, `contrast` | oklch(27.95% 0.0368 260.03), sRGB fallback #1e293b | Disabled control surface. |
-| `color.control.foreground` | semantic | `color` | `--lux-color-control-foreground` | `lux_token_color_scontrol_sforeground` |  | `theme`, `contrast` | oklch(100% 0 0), sRGB fallback #ffffff | Control label and icon color on control.background. |
-| `color.control.hover` | semantic | `color` | `--lux-color-control-hover` | `lux_token_color_scontrol_shover` |  | `theme`, `contrast` | oklch(37.17% 0.0392 257.28), sRGB fallback #334155 | Hovered or D-pad highlighted control surface. |
-| `color.control.pressed` | semantic | `color` | `--lux-color-control-pressed` | `lux_token_color_scontrol_spressed` |  | `theme`, `contrast` | oklch(44.55% 0.0375 257.29), sRGB fallback #475569 | Pressed control surface. |
-| `color.focus.ring` | semantic | `color` | `--lux-color-focus-ring` | `lux_token_color_sfocus_sring` |  | `theme`, `contrast` | oklch(68.48% 0.1479 237.32), sRGB fallback #0ea5e9 | Visible keyboard and D-pad focus indicator on base and elevated surfaces. |
+| `color.border.subtle` | semantic | `color` | `--lux-color-border-subtle` | `lux_token_color_sborder_ssubtle` |  | `scheme`, `contrast` | oklch(55.44% 0.0407 257.41), sRGB fallback #64748b | Subtle border for controls and panels. |
+| `color.control.background` | semantic | `color` | `--lux-color-control-background` | `lux_token_color_scontrol_sbackground` |  | `scheme`, `contrast` | oklch(27.95% 0.0368 260.03), sRGB fallback #1e293b | Default interactive control surface. |
+| `color.control.disabled` | semantic | `color` | `--lux-color-control-disabled` | `lux_token_color_scontrol_sdisabled` |  | `scheme`, `contrast` | oklch(27.95% 0.0368 260.03), sRGB fallback #1e293b | Disabled control surface. |
+| `color.control.foreground` | semantic | `color` | `--lux-color-control-foreground` | `lux_token_color_scontrol_sforeground` |  | `scheme`, `contrast` | oklch(100% 0 0), sRGB fallback #ffffff | Control label and icon color on control.background. |
+| `color.control.hover` | semantic | `color` | `--lux-color-control-hover` | `lux_token_color_scontrol_shover` |  | `scheme`, `contrast` | oklch(37.17% 0.0392 257.28), sRGB fallback #334155 | Hovered or D-pad highlighted control surface. |
+| `color.control.pressed` | semantic | `color` | `--lux-color-control-pressed` | `lux_token_color_scontrol_spressed` |  | `scheme`, `contrast` | oklch(44.55% 0.0375 257.29), sRGB fallback #475569 | Pressed control surface. |
+| `color.focus.ring` | semantic | `color` | `--lux-color-focus-ring` | `lux_token_color_sfocus_sring` |  | `scheme`, `contrast` | oklch(68.48% 0.1479 237.32), sRGB fallback #0ea5e9 | Visible keyboard and D-pad focus indicator on base and elevated surfaces. |
 | `color.neutral.0` | primitive | `color` | `--lux-color-neutral-0` | CSS only |  |  | oklch(100% 0 0), sRGB fallback #ffffff | Neutral palette shade 0 (#ffffff) for role-based surfaces, text and borders. |
 | `color.neutral.50` | primitive | `color` | `--lux-color-neutral-50` | CSS only |  |  | oklch(98.42% 0.0034 247.85), sRGB fallback #f8fafc | Neutral palette shade 50 (#f8fafc) for role-based surfaces, text and borders. |
 | `color.neutral.100` | primitive | `color` | `--lux-color-neutral-100` | CSS only |  |  | oklch(96.83% 0.0068 247.89), sRGB fallback #f1f5f9 | Neutral palette shade 100 (#f1f5f9) for role-based surfaces, text and borders. |
@@ -70,13 +70,13 @@ aliases and contexts resolve them; renderers use semantic and component tokens.
 | `color.scheme.normal.text_primary` | primitive | `color` | `--lux-color-scheme-normal-text_primary` | CSS only |  |  | oklch(98.42% 0.0034 247.85), sRGB fallback #f8fafc | Default dark-theme normal-contrast primary text color. |
 | `color.scheme.normal.text_secondary` | primitive | `color` | `--lux-color-scheme-normal-text_secondary` | CSS only |  |  | oklch(86.9% 0.0198 252.88), sRGB fallback #cbd5e1 | Default dark-theme normal-contrast secondary text color. |
 | `color.scrim.media` | primitive | `color` | `--lux-color-scrim-media` | CSS only |  |  | oklch(0% 0 0), sRGB fallback #000000 at 72% alpha | Composited over the current video frame; no fixed backdrop or contrast ratio is claimed. |
-| `color.surface.base` | semantic | `color` | `--lux-color-surface-base` | `lux_token_color_ssurface_sbase` |  | `theme`, `contrast` | oklch(16.4% 0.0227 263.53), sRGB fallback #090e18 | Primary player surface. |
-| `color.surface.elevated` | semantic | `color` | `--lux-color-surface-elevated` | `lux_token_color_ssurface_selevated` |  | `theme`, `contrast` | oklch(20.77% 0.0398 265.74), sRGB fallback #0f172a | Raised control and panel surface. |
-| `color.surface.overlay` | semantic | `color` | `--lux-color-surface-overlay` | `lux_token_color_ssurface_soverlay` |  | `theme`, `contrast` | oklch(27.95% 0.0368 260.03), sRGB fallback #1e293b | Top-level player overlay surface. |
+| `color.surface.base` | semantic | `color` | `--lux-color-surface-base` | `lux_token_color_ssurface_sbase` |  | `scheme`, `contrast` | oklch(16.4% 0.0227 263.53), sRGB fallback #090e18 | Primary player surface. |
+| `color.surface.elevated` | semantic | `color` | `--lux-color-surface-elevated` | `lux_token_color_ssurface_selevated` |  | `scheme`, `contrast` | oklch(20.77% 0.0398 265.74), sRGB fallback #0f172a | Raised control and panel surface. |
+| `color.surface.overlay` | semantic | `color` | `--lux-color-surface-overlay` | `lux_token_color_ssurface_soverlay` |  | `scheme`, `contrast` | oklch(27.95% 0.0368 260.03), sRGB fallback #1e293b | Top-level player overlay surface. |
 | `color.surface.scrim` | semantic | `color` | `--lux-color-surface-scrim` | `lux_token_color_ssurface_sscrim` |  | constant | oklch(0% 0 0), sRGB fallback #000000 at 72% alpha | Translucent scrim composited over the current video frame. |
 | `color.text.disabled` | semantic | `color` | `--lux-color-text-disabled` | `lux_token_color_stext_sdisabled` |  | constant | oklch(55.44% 0.0407 257.41), sRGB fallback #64748b | Disabled text; excluded from the declared WCAG text pairs because disabled controls are exempt. |
-| `color.text.primary` | semantic | `color` | `--lux-color-text-primary` | `lux_token_color_stext_sprimary` |  | `theme`, `contrast` | oklch(98.42% 0.0034 247.85), sRGB fallback #f8fafc | Primary text on base and elevated surfaces. |
-| `color.text.secondary` | semantic | `color` | `--lux-color-text-secondary` | `lux_token_color_stext_ssecondary` |  | `theme`, `contrast` | oklch(86.9% 0.0198 252.88), sRGB fallback #cbd5e1 | Secondary text on base and elevated surfaces. |
+| `color.text.primary` | semantic | `color` | `--lux-color-text-primary` | `lux_token_color_stext_sprimary` |  | `scheme`, `contrast` | oklch(98.42% 0.0034 247.85), sRGB fallback #f8fafc | Primary text on base and elevated surfaces. |
+| `color.text.secondary` | semantic | `color` | `--lux-color-text-secondary` | `lux_token_color_stext_ssecondary` |  | `scheme`, `contrast` | oklch(86.9% 0.0198 252.88), sRGB fallback #cbd5e1 | Secondary text on base and elevated surfaces. |
 | `elevation.level_1` | primitive | `shadow` | `--lux-elevation-level_1` | CSS only |  |  | 0px 2px 6px 0px oklch(0% 0 0), sRGB fallback #000000 | Base level 1 shadow for separating layered player surfaces. |
 | `elevation.level_2` | primitive | `shadow` | `--lux-elevation-level_2` | CSS only |  |  | 0px 4px 12px 0px oklch(0% 0 0), sRGB fallback #000000 | Base level 2 shadow for separating layered player surfaces. |
 | `elevation.level_3` | primitive | `shadow` | `--lux-elevation-level_3` | CSS only |  |  | 0px 8px 24px 0px oklch(0% 0 0), sRGB fallback #000000 | Base level 3 shadow for separating layered player surfaces. |

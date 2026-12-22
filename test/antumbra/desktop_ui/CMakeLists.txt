@@ -48,25 +48,35 @@ if(APPLE)
     "-framework CoreFoundation" "-framework MediaAccessibility")
 endif()
 lux_target_options(desktop_ui_golden_test)
-set(_golden_properties LABELS golden)
+set(_gpu_environment)
 if(LUX_SANITIZER STREQUAL "thread")
-  list(APPEND _golden_properties ENVIRONMENT_MODIFICATION
+  list(APPEND _gpu_environment ENVIRONMENT_MODIFICATION
     "TSAN_OPTIONS=string_append::suppressions=${PROJECT_SOURCE_DIR}/test/sanitizers/tsan.supp")
 elseif(LUX_SANITIZER STREQUAL "address" AND
     CMAKE_SYSTEM_NAME STREQUAL "Linux" AND DEFINED ENV{LUX_LAVAPIPE_LIBRARY})
-  list(APPEND _golden_properties ENVIRONMENT_MODIFICATION
+  list(APPEND _gpu_environment ENVIRONMENT_MODIFICATION
     "LD_PRELOAD=path_list_prepend:$ENV{LUX_LAVAPIPE_LIBRARY}")
 endif()
 gtest_discover_tests(desktop_ui_golden_test
   TEST_PREFIX "desktop_ui_golden_test."
   TEST_FILTER "-*Window*"
   DISCOVERY_TIMEOUT 60
-  PROPERTIES ${_golden_properties})
+  PROPERTIES LABELS golden ${_gpu_environment})
 gtest_discover_tests(desktop_ui_golden_test
   TEST_PREFIX "desktop_ui_golden_test."
-  TEST_FILTER "*Window*-DashStppWindowConformance.*"
+  TEST_FILTER "*Window*-DashStppWindowConformance.*:VastWindowConformance.*"
   DISCOVERY_TIMEOUT 60
-  PROPERTIES ${_golden_properties} RESOURCE_LOCK lux_display_link_window)
+  PROPERTIES LABELS golden ${_gpu_environment} RESOURCE_LOCK lux_display_link_window)
+
+if(LUX_BUILD_ADS)
+  target_sources(desktop_ui_golden_test PRIVATE vast_window_test.cc)
+  lux_add_test(NAME conformance.desktop_vast_playback
+    COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/test/conformance/vast_window_playback.py"
+      "$<TARGET_FILE:desktop_ui_golden_test>" "${PROJECT_SOURCE_DIR}/test/umbra/demux/fixtures"
+      "${PROJECT_SOURCE_DIR}/test/fixtures/web/mse_conformance"
+    LABELS conformance
+    PROPERTIES ${_gpu_environment} SKIP_RETURN_CODE 77 TIMEOUT 600 RESOURCE_LOCK lux_display_link_window)
+endif()
 
 add_test(NAME desktop_ui_literal_lint
   COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/ui/check_literals.py")

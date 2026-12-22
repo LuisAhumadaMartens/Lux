@@ -1,5 +1,6 @@
 import { AudioOutput } from "./audio_output.mjs";
 import { CanvasPresenter } from "./canvas_presenter.mjs";
+import { reportOutputCommit } from "./output_commit.mjs";
 
 export const CodecSupport = Object.freeze({
   unsupported: 0,
@@ -640,6 +641,7 @@ export function createFrameOutputs(module, api = globalThis) {
     },
     openFrames: (id) => outputs.get(id)?.frames.openCount ?? 0,
     createCodec(id, kind, core) {
+      reportOutputCommit(output(id).video, "webcodecs");
       controllers.set(core, new CodecController({
         kind,
         sink: createCodecSink(module, core),

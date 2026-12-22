@@ -67,6 +67,7 @@ class PlaybackStateMachine {
   static constexpr int kMaxTrackSwitchVideoLeadMs = 60000;
 
   struct Config {
+    bool observe_memory_pressure = true;
     int preroll_ms = kDefaultPrerollMs;
     int max_recreate_attempts = 2;
     int recreate_progress_ms = 1000;
@@ -121,6 +122,10 @@ class PlaybackStateMachine {
   void Load(SourceFactory resolve_source);
   void LoadUrl(UrlSource source);
   void FailLoad(base::ErrorDetail detail);
+  [[nodiscard]] std::unique_ptr<PlaybackStateMachine> CreateAdPipeline() const;
+  [[nodiscard]] bool PrepareOutputHandoff();
+  [[nodiscard]] std::weak_ptr<void> ReleaseOutput();
+  void AcquireOutput(const std::weak_ptr<void>& previous);
   absl::Status SetBounds(penumbra::OutputBounds bounds);
   [[nodiscard]] bool SelectTextTrack(std::string_view id);
   [[nodiscard]] bool SelectAudioTrack(std::string_view id);
@@ -131,7 +136,9 @@ class PlaybackStateMachine {
   [[nodiscard]] std::optional<absl::Time> DateAt(
       penumbra::MediaTime position) const;
   [[nodiscard]] std::optional<absl::Time> TimelineStartDate() const;
-  void Play(PlayCallback done);
+  enum class PlayAdmission { kCheckPolicy, kAlreadyAllowed };
+  bool Play(PlayCallback done,
+            PlayAdmission admission = PlayAdmission::kCheckPolicy);
   void Pause();
   absl::Status Seek(penumbra::MediaTime position);
   absl::Status Seek(penumbra::MediaTime position, double requested_seconds);
@@ -153,6 +160,7 @@ class PlaybackStateMachine {
                             bool fallback_enabled);
   void SetSyncSettings(const penumbra::SyncSettings& sync);
   void SetDisplaySettings(const penumbra::DisplaySettings& display);
+  void SetAudioSessionSettings(const penumbra::AudioSessionSettings& settings);
   void SetSampleDecryptor(SampleDecryptor decryptor);
   void SetSampleKeyGate(SampleStore::SampleGate gate);
   void OnDecryptionKeysChanged();
@@ -196,6 +204,7 @@ class PlaybackStateMachine {
     return error_;
   }
   [[nodiscard]] penumbra::MediaTime CurrentTime();
+  [[nodiscard]] penumbra::MediaTime PresentationTime() const;
   [[nodiscard]] std::optional<double> DefaultStartPositionSeconds() const {
     return default_start_position_seconds_;
   }
@@ -210,6 +219,10 @@ class PlaybackStateMachine {
   }
   [[nodiscard]] const penumbra::DisplaySettings& GetDisplaySettings() const {
     return display_settings_;
+  }
+  [[nodiscard]] const penumbra::AudioSessionSettings& GetAudioSessionSettings()
+      const {
+    return audio_session_settings_;
   }
   [[nodiscard]] MediaElementState Snapshot() const;
   EventQueue& Events() { return events_; }
@@ -260,12 +273,12 @@ class PlaybackStateMachine {
   void BeginLoad();
   void ScheduleSelection(std::function<void(PlaybackStateMachine&)> select);
   void SelectUrlResource();
-  void OpenUrlPlayer();
+  void OpenUrlPlayer(
+      penumbra::MediaTime start = penumbra::MediaTime::Unknown());
   [[nodiscard]] absl::Status CreateUrlPort(penumbra::MediaTime start);
   void OnUrlMediaChanged();
   void ApplyUrlDescription(penumbra::UrlMediaDescription next);
   absl::Status IssueUrlSeek(penumbra::MediaTime position, SeekMode mode);
-  void RebuildUrlPlayer();
   void CheckUrlLoadComplete();
   [[nodiscard]] bool UrlLoadIdle() const;
   void RestoreUrlSelections();
@@ -391,6 +404,7 @@ class PlaybackStateMachine {
 
   void OnPortEvent(penumbra::PlayerEvent event);
   void OnNeedsData(const penumbra::NeedsData& request);
+  void OnPlaybackRequested(const penumbra::PlaybackRequested& request);
   void OnMemoryPressure(penumbra::MemoryPressure pressure);
   void OnPortState(const penumbra::StateChanged& change);
   void HandlePortFailure(const penumbra::PortError& error);
@@ -413,6 +427,10 @@ class PlaybackStateMachine {
   StateTracker tracker_;
 
   std::unique_ptr<SampleSource> source_;
+  uint64_t output_generation_ = 0;
+  std::weak_ptr<void> stopping_output_;
+  std::optional<SourceDescription> pending_description_;
+  std::optional<penumbra::MediaTime> pending_url_start_;
   uint64_t source_generation_ = 0;
   uint64_t no_source_generation_ = 0;
   std::unique_ptr<penumbra::Player> player_;
@@ -447,6 +465,7 @@ class PlaybackStateMachine {
   NetworkState network_ = NetworkState::kEmpty;
   ReadyState ready_ = ReadyState::kHaveNothing;
   PortState port_state_ = PortState::kNone;
+  bool output_released_ = false;
   struct QoeSession {
     bool open = false;
     bool startup_pending = false;
@@ -457,10 +476,10 @@ class PlaybackStateMachine {
   };
 
   QoeSession qoe_;
+  uint64_t seek_resolution_ = 0;
   bool paused_ = true;
   bool seeking_ = false;
   bool resolving_seek_ = false;
-  uint64_t seek_resolution_ = 0;
   bool playback_ended_ = false;
   bool opened_ = false;
   bool prerolled_ = false;
@@ -484,6 +503,8 @@ class PlaybackStateMachine {
   double playback_rate_ = 1.0;
   bool preserves_pitch_ = true;
   penumbra::DisplaySettings display_settings_;
+  penumbra::AudioSessionSettings audio_session_settings_;
+  bool port_paused_ = false;
   SampleDecryptor decryptor_;
   SampleStore::SampleGate key_gate_;
   double default_rate_ = 1.0;

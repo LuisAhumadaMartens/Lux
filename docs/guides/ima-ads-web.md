@@ -1,0 +1,201 @@
+# IMA client-side ads on the web
+
+`@lux.cat/player/ima-ads` connects a page to the [IMA SDK for HTML5](https://developers.google.com/interactive-media-ads/docs/sdks/html5/client-side).
+IMA requests the ad tag, plays the ads in its own element, fires its own tracking beacons and reports back with events.
+`LuxImaAds` wraps that SDK, keeps the content playhead and the break hand-over in step with it, and turns IMA's events
+into the vocabulary of Umbra's `ProviderLifecycle` ([ADR-0043](../adr/0043-normalise-ads-in-one-ad-manager-with-capability-negotiating-providers.md)).
+This module is part of [#173](https://github.com/LuisAhumadaMartens/lux/issues/173) and
+[#174](https://github.com/LuisAhumadaMartens/lux/issues/174). `attachImaAds` creates the provider for a player once the
+engine has committed to MSE, and `bridgeImaAds` keeps the player's client-side break model in step with it.
+
+## Attaching to a player
+
+Most pages need one call:
+
+```js
+import { attachImaAds } from "@lux.cat/player/ima-ads";
+
+const session = attachImaAds({ element: document.querySelector("lux-player"), adTagUrl });
+session.addEventListener("aderror", (event) => console.warn(event.detail.providerCode));
+```
+
+`element` is a `<lux-player>` with a player attached. Its `adContainer` property is the element that IMA draws in. It
+sits above the controls and lets pointer events through until a break starts. Without the element, pass `player`,
+`videoElement` and `adContainer`. `adTagUrl` or `adsResponse` is required. `vastLoadTimeoutMs` and `playerVersion` are
+optional.
+
+The session never loads the SDK until the engine has committed to an output:
+
+- `player.committedOutput` is `"mse"`, `"webcodecs"` or `null`, and `outputcommitted` fires with `{ path }` when the
+  engine commits. The record clears on `emptied`, so every load commits again.
+- On `"mse"` the session loads the SDK, builds the provider with the player as the content playhead, connects
+  `bridgeImaAds`, copies the cue points to `element.cueMarkers` and requests the ads.
+- On `"webcodecs"`, the SDK is not loaded, the session reports one `aderror` with the code `ima_unavailable_on_webcodecs`
+  and the content plays. Content that reports metadata with no commitment at all is treated the same way.
+
+`session.state` is one of `waiting`, `loading`, `requesting`, `ready`, `playing`, `skipped` and `destroyed`, and
+`statechange` fires on each change. `session.ads` and `session.bridge` are `null` until the provider exists. The session
+forwards every provider event listed under [Events](#events), and the same `aderror` for a load or request failure,
+once. A new source (`emptied`) destroys the provider and starts the session again. `destroy()` removes every listener
+and the provider.
+
+### The first tap
+
+IMA needs a user gesture to initialise its display container on browsers that restrict audible ads. The session
+initialises the container on the first gesture on the element after the provider exists, and starts the ads when Play
+arrives and the ads manager has loaded.
+
+When Play comes first, because the SDK is still loading, the request is still pending or `preload="none"` kept the
+output uncommitted until Play, the player honours Play at once, drops the ads for that load and reports one `aderror`
+with the code `ima_first_tap_unavailable`. Mid-rolls and post-rolls are dropped with the pre-roll. To keep the pre-roll,
+let the output commit before the viewer presses Play, which means any `preload` other than `none`. With `autoplay` the
+session initialises without a gesture, sets `adWillAutoPlay` and `adWillPlayMuted` on the request and starts the ads when
+playback begins.
+
+### Settings
+
+The session reads `ads.ima.locale`, `ads.ima.ppid`, `ads.ima.debug.enabled` and `ads.ima.sdk_load_timeout_ms` from the
+player when it starts. The timeout defaults to 5,000 ms and accepts 1,000 to 30,000 ms. A blocked or slow SDK reports one
+`aderror` within that time and the content starts.
+
+## Loading
+
+The package root and `@lux.cat/player/ui` never import this module, and nothing loads the SDK until `loadImaSdk()` runs.
+It injects `https://imasdk.googleapis.com/js/sdkloader/ima3.js` once per document, or `ima3_debug.js` when `debug` is
+`true` (the `ads.ima.debug.enabled` setting). It rejects with a `LuxImaError` whose `stage` is `"load"` when the request
+fails, is blocked or takes longer than `timeoutMs` (5,000 ms by default). A failed load removes its script, so the next
+call tries again. Content keeps playing; the page decides what to do with the error.
+
+```js
+import { LuxImaAds, loadImaSdk } from "@lux.cat/player/ima-ads";
+
+const api = await loadImaSdk();
+const ads = new LuxImaAds({ api, videoElement: video, adContainer, locale: "es" });
+ads.addEventListener("adbreakstart", () => player.pause());
+ads.addEventListener("adbreakend", () => player.play());
+ads.initialize();
+await ads.requestAds({ adTagUrl });
+ads.start();
+```
+
+## Building the provider
+
+`new LuxImaAds(options)` takes:
+
+| Option | Meaning |
+|---|---|
+| `api` | The `google.ima` namespace that `loadImaSdk()` resolves |
+| `videoElement` | The content `<video>`. IMA reuses it for ads on iPhone custom playback |
+| `adContainer` | The element IMA draws the ad UI in |
+| `contentPlayback` | An object with `currentTime` and `duration`; defaults to `videoElement`. It is read live, so IMA sees the content position without Lux pushing updates |
+| `locale` | `ads.ima.locale`; an empty string keeps the browser language |
+| `ppid` | `ads.ima.ppid`; an empty string leaves it unset |
+| `playerVersion` | Reported to IMA with the player type `lux` |
+| `renderingSettings` | Fields copied onto `AdsRenderingSettings` |
+
+Apply the settings before building the provider, because they take effect on the next load.
+
+Call `initialize()` from a user gesture. IMA needs one on browsers that restrict audible ads, and a later script load
+cannot replay the original tap.
+
+## Requesting and starting ads
+
+`requestAds({ adTagUrl })` or `requestAds({ adsResponse })` resolves with the cue points once IMA has an ads manager,
+and rejects with a `LuxImaError` of stage `"request"` when IMA reports an error. The slot size defaults to the ad
+container, then the content element. `width`, `height`, `nonLinearHeight`, `adWillAutoPlay`, `adWillPlayMuted`,
+`continuousPlayback` and `vastLoadTimeoutMs` are copied to the request when present. A new request replaces the manager
+of the previous one and rejects the older request.
+
+`start()` initialises and starts the manager. It returns `false` and reports an `aderror` when IMA throws, which is how
+IMA reports a bad VAST response, so the page can resume content. Call `contentComplete()` when the content ends so that
+post-rolls play.
+
+## Cue points
+
+`cuePoints` holds IMA's own list: `0` is the pre-roll and `-1` the post-roll. `cueMarkers` is the shape that
+`<lux-player>`'s `cueMarkers` property takes: each mid-roll in seconds, the pre-roll at `0` and the post-roll at the
+content duration, which is left out while the duration is unknown.
+
+## Events
+
+Listen with `addEventListener`. Each event is a `CustomEvent` whose `detail` repeats the event `type` and mirrors the
+fields of Umbra's `AdProviderEvent`. Durations and times are seconds, and `NaN` means unknown.
+
+| IMA event | Lux event | Extra detail |
+|---|---|---|
+| `ADS_MANAGER_LOADED` | `adsloaded` | `cuePoints` |
+| `CONTENT_PAUSE_REQUESTED` | `adbreakstart` | `breakId` |
+| `CONTENT_RESUME_REQUESTED` | `adbreakend` | `breakId` |
+| `LOADED` | none; the ad is remembered for later events | |
+| `STARTED` | `adstart` | |
+| `AD_PROGRESS` | `adprogress` | `currentTime`, `duration` |
+| `FIRST_QUARTILE`, `MIDPOINT`, `THIRD_QUARTILE` | `adquartile` | `quartile` of 1, 2 or 3 |
+| `CLICK` | `adclick` | `clickThroughUrl` |
+| `SKIPPABLE_STATE_CHANGED` | `adskippablestatechange` | `skippable` |
+| `SKIPPED` | `adskip` | |
+| `COMPLETE` | `adcomplete` | |
+| `ALL_ADS_COMPLETED` | `alladscompleted` | |
+| `PAUSED`, `RESUMED` | `adpause`, `adresume` | |
+| `VOLUME_MUTED` | `admute` | |
+| `VOLUME_CHANGED` after a mute, with a volume over zero | `adunmute` | |
+| `AD_BUFFERING` | `adbuffering`, which has no Umbra counterpart yet | |
+| `AD_ERROR`, from the loader or the manager | `aderror` | `providerCode`, `message` |
+
+Ad events carry `breakId` (`ima-break-1`, `ima-break-2` and so on), `adId`, `creativeId`, `skippable`, `duration` and
+`skipOffset`. The pod fields come from `AdPodInfo`: `podPosition` is the zero-based position, as in Umbra, and `podSize`
+is the total number of ads in the pod. An ad without pod information is position 0 of 1.
+
+`providerCode` is IMA's VAST error code when there is one, otherwise its own error code, as a string. An error during a
+break ends the break with an `adbreakend` so that content resumes. `adbreakend` fires once per break, even when IMA
+reports both an error and a resume request.
+
+## Keeping the player in step
+
+`bridgeImaAds({ ads, player })` connects the provider to a `<lux-player>` or a `LuxPlayer` through the client-side break
+model of [ADR-0048](../adr/0048-map-ad-timelines-explicitly-and-split-current-time-by-ad-model.md). It returns an object
+with `activeBreakId`, `breaks` and `destroy()`.
+
+```js
+import { LuxImaAds, bridgeImaAds } from "@lux.cat/player/ima-ads";
+
+const bridge = bridgeImaAds({ ads, player });
+```
+
+- **Cue points.** Once IMA has an ads manager, `setClientSideAdBreaks` receives one break per cue point, in content time:
+  `0` for the pre-roll, the cue in seconds for a mid-roll and infinity for the post-roll (`-1`). Break identifiers are
+  `ima-cue-<index>`, where the index is the cue's position in IMA's list. Duplicate and invalid cues are dropped.
+  `imaClientSideBreaks(cuePoints)` is the same conversion on its own.
+- **Break start.** `adbreakstart` picks the break that plays. After the content has ended it is the post-roll.
+  Otherwise it is the unplayed cue nearest to `currentTime`, within `toleranceSeconds` (2 by default). When no cue is
+  that close, as with an ad rule that IMA decides at run time, the bridge adds an `ima-extra-<n>` break at the current
+  time to the table. The bridge pauses content that is playing and calls `reportClientSideAdBreak(id, 0)`.
+- **Progress.** Each `adprogress` calls `reportClientSideAdBreak` with the ad's `currentTime`, so `currentAdBreakTime`
+  follows the ad.
+- **Break end.** `adbreakend` calls `endClientSideAdBreak`. The bridge calls `play()` when it paused the content, and
+  after a pre-roll, unless `resumeAfterBreak` is `false`. Content that was already paused stays paused.
+- **Completion.** When the player fires `ended`, the bridge calls `contentComplete()` once so that post-rolls play.
+- **New source.** `emptied` forgets which breaks have played.
+
+`currentTime`, `duration` and seeks keep describing the content while an ad plays. `destroy()` removes the bridge's
+listeners and ends a break that is still active, and is safe to call more than once. It does not destroy the provider.
+
+## Tracking
+
+`capabilities` is `IMA_ADS_CAPABILITIES`: IMA renders its own UI, owns the skip control and fires its own beacons, so
+Lux code sends no tracking request. It does not preload, and it needs the content video element.
+
+## Closing
+
+`destroy()` removes every listener, destroys the ads manager, the loader and the display container, and rejects a
+pending request. It is safe to call more than once. Destroying the provider, or requesting new ads, drops an active
+break without an `adbreakend`, because the page is tearing the break down itself.
+
+## Not covered yet
+
+Playwright runs against IMA's sample tags, VMAP pre-, mid- and post-rolls on the MSE path, the golden event
+sequences, content resumption on every supported browser including iPhone, and the network-log check that Lux sends no
+tracking request need hosted browser runs. On iPhone, where IMA plays ads in the content element, detaching and restoring
+the MSE source is the decision D-25 ([#25](https://github.com/LuisAhumadaMartens/lux/issues/25)) still has to settle.
+The `ads.ima.vpaid_mode`, `ads.ima.max_redirects` and `ads.ima.disable_custom_playback_ios` settings wait for the
+defaults of D-24 and D-25. Friendly obstructions for OMID belong to
+[#175](https://github.com/LuisAhumadaMartens/lux/issues/175).

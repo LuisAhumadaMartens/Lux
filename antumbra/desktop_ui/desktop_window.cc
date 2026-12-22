@@ -1,6 +1,8 @@
 #include "lux/desktop_ui/desktop_window.h"
 
 #include <SDL3/SDL_events.h>
+#include <SDL3/SDL_locale.h>
+#include <SDL3/SDL_stdinc.h>
 #include <SDL3/SDL_timer.h>
 #include <SDL3/SDL_video.h>
 
@@ -14,6 +16,8 @@
 #include <limits>
 #include <memory>
 #include <optional>
+#include <span>
+#include <string_view>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -27,6 +31,7 @@
 #include "lux/desktop_ui/desktop_ui.h"
 #include "lux/desktop_ui/desktop_window_access.h"
 #include "lux/desktop_ui/motion.h"
+#include "lux/desktop_ui/strings.h"
 #include "lux/desktop_ui/structure.h"
 #include "penumbra/desktop/desktop_port.h"
 #include "penumbra/desktop/desktop_window_control.h"
@@ -39,6 +44,7 @@
 #include "umbra/base/tick_clock.h"
 #include "umbra/observability/log.h"
 #include "umbra/player/caption_fonts.h"
+#include "umbra/player/linear_ad_playback.h"
 #include "umbra/player/player.h"
 #include "umbra/player/port_access.h"
 #include "umbra/player/settings_access.h"
@@ -51,8 +57,26 @@
 #include "umbra/ui/effect.h"
 #include "umbra/ui/types.h"
 
+#ifdef LUX_DESKTOP_ADS
+#include "lux/desktop_ui/desktop_ad_session.h"
+#include "umbra/ads/beacon_dispatcher.h"
+#endif
+
 namespace lux::desktop_ui {
 namespace {
+
+bool SystemRightToLeft() {
+  int count = 0;
+  SDL_Locale** locales = SDL_GetPreferredLocales(&count);
+  const std::span<SDL_Locale* const> list(
+      locales,
+      locales != nullptr && count > 0 ? static_cast<std::size_t>(count) : 0);
+  const bool rtl = !list.empty() && list.front() != nullptr &&
+                   list.front()->language != nullptr &&
+                   IsRightToLeftLanguage(list.front()->language);
+  SDL_free(static_cast<void*>(locales));
+  return rtl;
+}
 
 std::int64_t ToMicros(double seconds) {
   if (!std::isfinite(seconds)) {
@@ -97,6 +121,15 @@ class RefreshObserver final : public penumbra::desktop::PresenterObserver {
 
  private:
   std::function<void(const penumbra::desktop::RefreshDeadline&)> handler_;
+};
+
+struct HostLifetime {
+  std::weak_ptr<void> window;
+  std::weak_ptr<void> player;
+
+  [[nodiscard]] bool Expired() const {
+    return window.expired() || player.expired();
+  }
 };
 
 struct WindowLifetime {
@@ -151,12 +184,16 @@ void RefreshCaptionFrame(umbra::player::Player& player, penumbra::Port& port,
 }
 
 class DesktopWindow::Impl final
-    : public penumbra::desktop::DesktopWindowObserver {
+    : public penumbra::desktop::DesktopWindowObserver,
+      public std::enable_shared_from_this<Impl> {
  public:
   Impl(umbra::player::Player& player, const umbra::base::TickClock& clock,
        std::unique_ptr<penumbra::desktop::SdlVideoSession> session,
        std::unique_ptr<penumbra::desktop::SdlWindow> window)
       : player_(player),
+        lifetime_{
+            .window = alive_,
+            .player = umbra::player::internal::LinearAdPlayerLifetime(player)},
         window_(std::make_shared<WindowLifetime>(WindowLifetime{
             .session = std::move(session), .window = std::move(window)})),
         adapter_(player),
@@ -165,8 +202,9 @@ class DesktopWindow::Impl final
               OnRefreshDue(deadline);
             })) {
     umbra::ui::UiDriver::Options options;
+    const bool rtl = SystemRightToLeft();
     options.config = umbra::player_ui::UiConfigFromSettings(
-        player, umbra::ui::Layout::kDesktop, false);
+        player, umbra::ui::Layout::kDesktop, rtl);
     options.post_delayed_task = [this](std::function<void()> task,
                                        umbra::ui::Micros delay_us) {
       static_cast<void>(umbra::player::internal::PostControlTask(
@@ -175,7 +213,7 @@ class DesktopWindow::Impl final
     driver_ = std::make_unique<umbra::ui::UiDriver>(clock, adapter_,
                                                     std::move(options));
     config_watch_ = umbra::player_ui::WatchUiConfig(
-        player, umbra::ui::Layout::kDesktop, false,
+        player, umbra::ui::Layout::kDesktop, rtl,
         [driver = driver_.get()](umbra::ui::UiConfig updated) {
           driver->SetConfig(std::move(updated));
         });
@@ -187,6 +225,9 @@ class DesktopWindow::Impl final
   ~Impl() override {
     alive_.reset();
     refresh_observer_->Detach();
+#ifdef LUX_DESKTOP_ADS
+    ad_session_.reset();
+#endif
     if (presenter_ != nullptr && link_driven_) {
       presenter_->SetObserver(nullptr);
       presenter_->RequestRefresh(penumbra::desktop::RefreshDemand::kSingle);
@@ -231,21 +272,36 @@ class DesktopWindow::Impl final
   }
 
   bool PumpEvents() {
-    const std::weak_ptr<int> alive = alive_;
+    const HostLifetime alive = lifetime_;
     SDL_Event event;
     while (SDL_PollEvent(&event)) {
-      if (alive.expired() || !HandleWindowEvent(event)) {
+      if (alive.Expired() || !HandleWindowEvent(event)) {
         return false;
       }
     }
-    if (alive.expired()) {
+    if (alive.Expired()) {
       return false;
     }
     const bool received = SDL_WaitEventTimeout(&event, 8);
-    return !alive.expired() && (!received || HandleWindowEvent(event));
+    if (alive.Expired() || (received && !HandleWindowEvent(event))) {
+      return false;
+    }
+#ifdef LUX_DESKTOP_ADS
+    if (!alive.Expired()) {
+      TickAd();
+    }
+#endif
+    return !alive.Expired();
   }
 
   bool RenderFrame() {
+#ifdef LUX_DESKTOP_ADS
+    const HostLifetime alive = lifetime_;
+    TickAd();
+    if (alive.Expired()) {
+      return false;
+    }
+#endif
     const std::optional<PreparedFrame> prepared = PrepareFrame();
     if (!prepared.has_value()) {
       return false;
@@ -253,9 +309,47 @@ class DesktopWindow::Impl final
     if (link_driven_) {
       UpdateRefreshDemand(*prepared);
     } else if (prepared->presentable && OnScreen()) {
-      PresentPrepared(*prepared, 0);
+      PresentFrame(0);
     }
     return prepared->animated;
+  }
+
+  bool PlayVast(std::string_view response,
+                std::function<void(std::string_view)> on_error) {
+#ifdef LUX_DESKTOP_ADS
+    if (ad_call_active_ || !OnAdControlSequence() || ad_session_) {
+      return false;
+    }
+    int width = 0;
+    int height = 0;
+    if (!SDL_GetWindowSizeInPixels(window_->window->get(), &width, &height)) {
+      return false;
+    }
+    const AdCall call(*this);
+    if (!ad_beacons_) {
+      ad_beacons_ = CreateDesktopAdBeacons(player_, *port_);
+    }
+    auto session = std::make_unique<DesktopAdSession>(
+        player_, *port_, *driver_, width, height, ad_beacons_);
+    const bool accepted = session->Play(response, std::move(on_error));
+    if (!session->Done()) {
+      ad_session_ = std::move(session);
+    }
+    return accepted;
+#else
+    static_cast<void>(response);
+    static_cast<void>(on_error);
+    return false;
+#endif
+  }
+
+  void ResumeAd() {
+#ifdef LUX_DESKTOP_ADS
+    if (!ad_call_active_ && OnAdControlSequence() && ad_session_) {
+      const AdCall call(*this);
+      ad_session_->Resume();
+    }
+#endif
   }
 
   [[nodiscard]] std::uint64_t RefreshCount() const { return refresh_count_; }
@@ -274,6 +368,8 @@ class DesktopWindow::Impl final
     bool animated = false;
     bool presentable = false;
     double media_time = 0.0;
+    double playback_rate = 1.0;
+    bool playing = false;
   };
 
   struct DrawnState {
@@ -282,14 +378,69 @@ class DesktopWindow::Impl final
     std::uint64_t events = 0;
   };
 
+#ifdef LUX_DESKTOP_ADS
+  class AdCall {
+   public:
+    explicit AdCall(Impl& host) : host_(host.shared_from_this()) {
+      host_->ad_call_active_ = true;
+    }
+    ~AdCall() { host_->ad_call_active_ = false; }
+    AdCall(const AdCall&) = delete;
+    AdCall& operator=(const AdCall&) = delete;
+
+   private:
+    std::shared_ptr<Impl> host_;
+  };
+
+  bool OnAdControlSequence() const {
+    const HostLifetime alive = lifetime_;
+    return !alive.Expired() &&
+           umbra::player::internal::RunsOnControlSequence(player_) &&
+           !alive.Expired();
+  }
+
+  void TickAd() {
+    if (ad_session_ && !ad_call_active_ && OnAdControlSequence()) {
+      const HostLifetime alive = lifetime_;
+      DrainHostEffects();
+      if (alive.Expired() || !ad_session_) {
+        return;
+      }
+      const AdCall call(*this);
+      ad_session_->Tick();
+      if (ad_session_->Done()) {
+        ad_session_.reset();
+      }
+    }
+  }
+
+  bool ReadAdClock(PreparedFrame& frame) {
+    if (!ad_session_) {
+      return false;
+    }
+    const AdCall call(*this);
+    const auto creative = ad_session_->Playback();
+    if (!creative) {
+      return false;
+    }
+    if (creative->position.is_finite()) {
+      frame.media_time =
+          static_cast<double>(creative->position.InMicroseconds()) /
+          1'000'000.0;
+    }
+    frame.playing = !creative->paused && !creative->complete;
+    return true;
+  }
+#endif
+
   std::optional<PreparedFrame> PrepareFrame() {
-    const std::weak_ptr<int> alive = alive_;
-    if (ui_ == nullptr) {
+    const HostLifetime alive = lifetime_;
+    if (alive.Expired() || ui_ == nullptr) {
       return std::nullopt;
     }
     const bool on_control_sequence =
         umbra::player::internal::RunsOnControlSequence(player_);
-    if (alive.expired()) {
+    if (alive.Expired()) {
       return std::nullopt;
     }
     if (!on_control_sequence) {
@@ -298,25 +449,46 @@ class DesktopWindow::Impl final
       return std::nullopt;
     }
     const auto generation = ui_generation_;
-    const double media_time = player_.current_time();
-    if (alive.expired() || ui_generation_ != generation || ui_ == nullptr) {
+    PreparedFrame frame;
+    bool presenting_ad = false;
+#ifdef LUX_DESKTOP_ADS
+    if (ad_call_active_) {
       return std::nullopt;
     }
-    RefreshCaptionFrame(player_, *port_, *ui_, media_time,
-                        platform_preferences_);
+    presenting_ad = ReadAdClock(frame);
+    if (alive.Expired() || ui_generation_ != generation || ui_ == nullptr) {
+      return std::nullopt;
+    }
+#endif
+    if (!presenting_ad) {
+      frame.media_time = player_.current_time();
+      if (alive.Expired() || ui_generation_ != generation || ui_ == nullptr) {
+        return std::nullopt;
+      }
+      frame.playing = !player_.paused() && !player_.ended();
+      frame.playback_rate = player_.playback_rate();
+    }
+    if (alive.Expired() || ui_generation_ != generation || ui_ == nullptr) {
+      return std::nullopt;
+    }
+    if (presenting_ad) {
+      ui_->SetCaptionBitmaps({});
+      ui_->SetCaptionCues({}, ToMicros(frame.media_time));
+    } else {
+      RefreshCaptionFrame(player_, *port_, *ui_, frame.media_time,
+                          platform_preferences_);
+    }
     RefreshMotion();
-    const bool animated = ui_->Frame();
-    if (alive.expired()) {
+    frame.animated = ui_->Frame();
+    if (alive.Expired()) {
       return std::nullopt;
     }
     DrainHostEffects();
-    if (alive.expired()) {
+    if (alive.Expired()) {
       return std::nullopt;
     }
-    return PreparedFrame{
-        .animated = animated,
-        .presentable = ui_generation_ == generation && ui_ != nullptr,
-        .media_time = media_time};
+    frame.presentable = ui_generation_ == generation && ui_ != nullptr;
+    return frame;
   }
 
   void RefreshMotion() {
@@ -329,11 +501,11 @@ class DesktopWindow::Impl final
     ui_->SetMotion(ResolveMotion(preference, system_reduced));
   }
 
-  void PresentPrepared(const PreparedFrame& prepared, std::int64_t lead_us) {
+  void PresentFrame(std::int64_t lead_us) {
+    const auto time = umbra::player::internal::PresentationTime(player_);
     const auto status = penumbra::desktop::PresentDesktopWindowFrame(
         *port_, window_->window->get(),
-        penumbra::MediaTime::FromMicroseconds(ToMicros(prepared.media_time) +
-                                              lead_us));
+        time + penumbra::TimeDelta::FromMicroseconds(lead_us));
     if (!status.ok() && !absl::IsFailedPrecondition(status)) {
       LUX_LOG_EVERY_MS(kRender, kWarning, kCaptionDiagnosticIntervalMs)
           << "Cannot present desktop frame: " << status.message();
@@ -344,20 +516,17 @@ class DesktopWindow::Impl final
     return penumbra::desktop::IsWindowOnScreen(window_->window->get());
   }
 
-  [[nodiscard]] bool Playing() const {
-    return !player_.paused() && !player_.ended();
-  }
-
-  [[nodiscard]] std::int64_t PresentLeadMicros(
-      const penumbra::desktop::RefreshDeadline& deadline) const {
-    if (!Playing()) {
+  [[nodiscard]] static std::int64_t PresentLeadMicros(
+      const penumbra::desktop::RefreshDeadline& deadline,
+      const PreparedFrame& prepared) {
+    if (!prepared.playing) {
       return 0;
     }
     const auto now_ns = static_cast<std::int64_t>(SDL_GetTicksNS());
     const std::int64_t lead_ns = std::clamp<std::int64_t>(
         deadline.target_present_ticks_ns - now_ns, 0, kMaxPresentLeadNs);
     return static_cast<std::int64_t>(std::llround(
-        static_cast<double>(lead_ns) / 1000.0 * player_.playback_rate()));
+        static_cast<double>(lead_ns) / 1000.0 * prepared.playback_rate));
   }
 
   void OnRefreshDue(const penumbra::desktop::RefreshDeadline& deadline) {
@@ -365,17 +534,17 @@ class DesktopWindow::Impl final
       drawn_.reset();
       return;
     }
-    const std::weak_ptr<int> alive = alive_;
+    const HostLifetime alive = lifetime_;
     const std::optional<PreparedFrame> prepared = PrepareFrame();
-    if (!prepared.has_value() || alive.expired() || !prepared->presentable) {
+    if (!prepared.has_value() || alive.Expired() || !prepared->presentable) {
       return;
     }
     if (!OnScreen()) {
       drawn_.reset();
       return;
     }
-    PresentPrepared(*prepared, PresentLeadMicros(deadline));
-    if (alive.expired() || ui_ == nullptr) {
+    PresentFrame(PresentLeadMicros(deadline, *prepared));
+    if (alive.Expired() || ui_ == nullptr) {
       return;
     }
     ++refresh_count_;
@@ -392,7 +561,7 @@ class DesktopWindow::Impl final
     if (!on_screen) {
       drawn_.reset();
     }
-    if (on_screen && (prepared.animated || Playing())) {
+    if (on_screen && (prepared.animated || prepared.playing)) {
       if (!requested_continuous_) {
         requested_continuous_ = true;
         presenter_->RequestRefresh(
@@ -411,7 +580,7 @@ class DesktopWindow::Impl final
   }
 
   bool HandleWindowEvent(const SDL_Event& event) {
-    const std::weak_ptr<int> alive = alive_;
+    const HostLifetime alive = lifetime_;
     ++event_count_;
     if (event.type == SDL_EVENT_QUIT ||
         event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) {
@@ -419,7 +588,7 @@ class DesktopWindow::Impl final
     }
     if (presenter_ != nullptr) {
       static_cast<void>(presenter_->HandleEvent(event));
-      if (alive.expired()) {
+      if (alive.Expired()) {
         return false;
       }
     }
@@ -429,19 +598,19 @@ class DesktopWindow::Impl final
                                           SDL_EVENT_WINDOW_ENTER_FULLSCREEN
                                       ? umbra::ui::PresentationMode::kFullscreen
                                       : umbra::ui::PresentationMode::kInline);
-      if (alive.expired()) {
+      if (alive.Expired()) {
         return false;
       }
       DrainHostEffects();
-      return !alive.expired();
+      return !alive.Expired();
     }
     if (ui_ != nullptr) {
       static_cast<void>(ui_->HandleEvent(event));
-      if (alive.expired()) {
+      if (alive.Expired()) {
         return false;
       }
       DrainHostEffects();
-      if (alive.expired()) {
+      if (alive.Expired()) {
         return false;
       }
     }
@@ -463,20 +632,37 @@ class DesktopWindow::Impl final
   }
 
   void DrainHostEffects() {
-    const std::weak_ptr<int> alive = alive_;
+#ifdef LUX_DESKTOP_ADS
+    if (ad_call_active_) {
+      return;
+    }
+#endif
+    const HostLifetime alive = lifetime_;
     const auto generation = ui_generation_;
     while (const umbra::ui::SequencedEffect* queued =
                driver_->PeekHostEffect()) {
       const umbra::ui::Effect effect = queued->effect;
       driver_->PopHostEffect();
       ApplyHostEffect(effect);
-      if (alive.expired() || ui_generation_ != generation) {
+      if (alive.Expired() || ui_generation_ != generation) {
         return;
       }
     }
   }
 
   void ApplyHostEffect(const umbra::ui::Effect& effect) {
+#ifdef LUX_DESKTOP_ADS
+    const HostLifetime alive = lifetime_;
+    if (ad_session_) {
+      const AdCall call(*this);
+      if (ad_session_->OnHostEffect(effect)) {
+        return;
+      }
+    }
+    if (alive.Expired()) {
+      return;
+    }
+#endif
     if (const auto* presentation =
             std::get_if<umbra::ui::RequestPresentation>(&effect)) {
       if (presentation->mode !=
@@ -496,6 +682,7 @@ class DesktopWindow::Impl final
 
   umbra::player::Player& player_;
   std::shared_ptr<int> alive_ = std::make_shared<int>(0);
+  const HostLifetime lifetime_;
   std::shared_ptr<WindowLifetime> window_;
   std::shared_ptr<penumbra::Port> port_;
   penumbra::CaptionPreferences platform_preferences_;
@@ -504,6 +691,11 @@ class DesktopWindow::Impl final
   penumbra::desktop::WindowPresenter* presenter_ = nullptr;
   umbra::player_ui::PlayerUiAdapter adapter_;
   std::unique_ptr<umbra::ui::UiDriver> driver_;
+#ifdef LUX_DESKTOP_ADS
+  std::shared_ptr<umbra::ads::BeaconDispatcher> ad_beacons_;
+  std::unique_ptr<DesktopAdSession> ad_session_;
+  bool ad_call_active_ = false;
+#endif
   umbra::player::Subscription config_watch_;
   std::shared_ptr<RefreshObserver> refresh_observer_;
   std::unique_ptr<DesktopUi> ui_;
@@ -541,7 +733,7 @@ std::unique_ptr<DesktopWindow> DesktopWindow::CreateWithClock(
   if (options.fullscreen && !SDL_SetWindowFullscreen((*window)->get(), true)) {
     return nullptr;
   }
-  auto impl = std::make_unique<Impl>(player, clock, std::move(*session),
+  auto impl = std::make_shared<Impl>(player, clock, std::move(*session),
                                      std::move(*window));
   const std::shared_ptr<penumbra::Port> port =
       umbra::player::internal::GetPort(player);
@@ -554,7 +746,7 @@ std::unique_ptr<DesktopWindow> DesktopWindow::CreateWithClock(
   return std::unique_ptr<DesktopWindow>(new DesktopWindow(std::move(impl)));
 }
 
-DesktopWindow::DesktopWindow(std::unique_ptr<Impl> impl)
+DesktopWindow::DesktopWindow(std::shared_ptr<Impl> impl)
     : impl_(std::move(impl)) {}
 
 DesktopWindow::~DesktopWindow() = default;
@@ -562,6 +754,13 @@ DesktopWindow::~DesktopWindow() = default;
 bool DesktopWindow::PumpEvents() { return impl_->PumpEvents(); }
 
 bool DesktopWindow::RenderFrame() { return impl_->RenderFrame(); }
+
+bool DesktopWindow::PlayVast(std::string_view response,
+                             std::function<void(std::string_view)> on_error) {
+  return impl_->PlayVast(response, std::move(on_error));
+}
+
+void DesktopWindow::ResumeAd() { impl_->ResumeAd(); }
 
 std::uint64_t internal::DesktopWindowAccess::RefreshCount(
     const DesktopWindow& window) {

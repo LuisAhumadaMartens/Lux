@@ -182,7 +182,8 @@ class CodeqlWorkflowTest(unittest.TestCase):
             self.assertNotIn("cmake", step.get("run", ""))
 
 
-PUBLIC_TOKEN = "${{ github.event_name != 'pull_request' && github.token || '' }}"
+PUBLIC_TOKEN = "${{ github.token }}"
+PUBLIC_TOKEN_WORKFLOW = "dependency-scan.yml"
 HEALTH_JOB = ("main-health.yml", "report")
 REPORT_JOB = ("daily-report.yml", "report")
 HEALTH_TOKEN = "${{ secrets.MAIN_HEALTH_TOKEN || github.token }}"
@@ -384,7 +385,9 @@ class WorkflowTrustBoundaryTest(unittest.TestCase):
                                 self.assertTrue(
                                     step["uses"].startswith("codecov/codecov-action@"))
                             self.assertEqual(job["if"], secret_jobs[(name, job_name)])
-                        if "github.token" in text.replace(PUBLIC_TOKEN, ""):
+                        if name == PUBLIC_TOKEN_WORKFLOW:
+                            text = text.replace(PUBLIC_TOKEN, "")
+                        if "github.token" in text:
                             self.assertIn((name, job_name), token_jobs)
                             self.assertEqual(job["if"], token_jobs[(name, job_name)])
 

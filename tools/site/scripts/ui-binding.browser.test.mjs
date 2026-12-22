@@ -24,6 +24,7 @@ const sources = [
   "lux_ui.mjs",
   "media_output.mjs",
   "media_source_driver.mjs",
+  "output_commit.mjs",
   "source_buffer_queue.mjs",
   "webcodecs_decoder.mjs",
   "generated/settings.mjs",

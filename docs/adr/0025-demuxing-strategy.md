@@ -394,7 +394,7 @@ that implement them, not through this ADR:
 
 ## References
 
-- [D-05 discussion](https://github.com/LuisAhumadaMartens/lux/issues/5)
+- [D-05 discussion](https://github.com/LuisAhumadaMartens/Lux/issues/5)
 - [ADR-0002](0002-portable-engine-porting-layer-html5-api.md), [ADR-0010](0010-license-and-visibility.md),
   [ADR-0014](0014-dependency-and-licensing-policy.md), [ADR-0015](0015-threading-and-task-runners.md),
   [ADR-0016](0016-penumbra-port-contract.md), [ADR-0017](0017-settings-schema-and-configuration.md),

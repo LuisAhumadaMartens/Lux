@@ -47,8 +47,12 @@ class BindingsGeneratorTest(unittest.TestCase):
 
     def test_event_map_matches_the_abi_and_the_runtime(self):
         spec = json.loads(generate_bindings.SPEC.read_text(encoding="utf-8"))
-        self.assertEqual(spec["events"], abi_event_names())
-        self.assertEqual(spec["events"], runtime_event_names())
+        native = [name for name in spec["events"]
+                  if name not in generate_bindings.EVENT_DETAILS]
+        self.assertEqual(native, abi_event_names())
+        self.assertEqual(native, runtime_event_names())
+        self.assertEqual(
+            spec["events"][len(native):], list(generate_bindings.EVENT_DETAILS))
 
     def test_can_play_type_matches_the_abi_and_the_runtime(self):
         self.assertEqual(

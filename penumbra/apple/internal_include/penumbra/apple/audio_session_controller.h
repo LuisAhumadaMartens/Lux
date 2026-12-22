@@ -4,24 +4,14 @@
 #include <cstdint>
 
 #include "absl/status/status.h"
+#include "penumbra/interface/port_types.h"
 
 namespace penumbra::apple {
 
-enum class AudioSessionCategory : uint8_t {
-  kPlayback,
-  kAmbient,
-};
-
-enum class AudioSessionMode : uint8_t {
-  kMoviePlayback,
-  kDefault,
-  kSpokenAudio,
-};
-
-enum class RouteSharingPolicy : uint8_t {
-  kDefault,
-  kLongFormVideo,
-};
+using AudioSessionCategory = penumbra::AudioSessionCategory;
+using AudioSessionMode = penumbra::AudioSessionMode;
+using RouteSharingPolicy = penumbra::AudioRouteSharingPolicy;
+using AudioSessionConfig = penumbra::AudioSessionSettings;
 
 enum class RouteChangeReason : uint8_t {
   kUnknown,
@@ -32,15 +22,6 @@ enum class RouteChangeReason : uint8_t {
   kWakeFromSleep,
   kNoSuitableRouteForCategory,
   kRouteConfigurationChange,
-};
-
-struct AudioSessionConfig {
-  bool manage = true;
-  AudioSessionCategory category = AudioSessionCategory::kPlayback;
-  AudioSessionMode mode = AudioSessionMode::kMoviePlayback;
-  RouteSharingPolicy route_sharing_policy = RouteSharingPolicy::kLongFormVideo;
-  bool resume_after_interruption = true;
-  bool pause_on_route_loss = true;
 };
 
 class AudioSessionBackend {
@@ -73,6 +54,7 @@ class AudioSessionController {
   void OnInterruptionBegan();
   void OnInterruptionEnded(bool should_resume);
   void OnRouteChange(RouteChangeReason reason);
+  void SetPolicy(bool resume_after_interruption, bool pause_on_route_loss);
 
   [[nodiscard]] bool Interrupted() const { return interrupted_; }
   [[nodiscard]] bool Active() const { return active_; }

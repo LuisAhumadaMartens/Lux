@@ -191,7 +191,7 @@ upstream notices remain intact.
 
 Primary sources checked on 2026-10-31; snapshots below establish facts, not the future #38 baseline.
 
-- [D-32 discussion](https://github.com/LuisAhumadaMartens/lux/issues/32),
+- [D-32 discussion](https://github.com/LuisAhumadaMartens/Lux/issues/32),
   [ADR-0010](0010-license-and-visibility.md), [ADR-0011](0011-sources-open-network-stream.md).
 - [FFmpeg legal checklist](https://ffmpeg.org/legal.html),
   [LGPL 2.1 sections 4 and 6](https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html).

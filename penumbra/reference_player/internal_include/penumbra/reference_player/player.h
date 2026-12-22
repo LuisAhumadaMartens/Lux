@@ -25,6 +25,7 @@ struct ReferencePlayerOptions {
   std::optional<StreamFlowLimits> video_limits;
   std::optional<StreamFlowLimits> audio_limits;
   std::function<bool()> has_pending_audio;
+  std::function<bool()> audio_awaiting_first_demand;
 };
 
 absl::StatusOr<std::unique_ptr<Player>> CreateReferencePlayer(

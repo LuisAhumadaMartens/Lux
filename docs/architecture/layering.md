@@ -24,7 +24,8 @@ a `links` section, each with:
 - **scopes**: which files (`root`) or targets (`targets`) a rule applies to, the rule itself, and the entry IDs
   that scope may use;
 - **ports**: how ports are recognised (`penumbra/<port>/` directories, `penumbra::<port>` targets) and which
-  shared components every port may use (the interface, the live-protocol component and the reference player);
+  shared components every port may use (the interface, the live-protocol component, the reference player and
+  the platform subtitle character converter);
 - **entries**: exact `names` or `fnmatch`-style `patterns`, each with a mandatory `rationale`. The script rejects
   an entry without one.
 
@@ -39,6 +40,11 @@ The `links.system_links` rule recognises raw operating-system link items, includ
 frameworks, POSIX thread runtimes, `libm`, `libdl`, `librt` and the Windows system libraries used by the build.
 `Threads::Threads` is an explicitly approved system target. These are terminal edges for all layered targets and
 ports. Ordinary third-party libraries remain subject to the layer allowlists.
+
+`penumbra::subtitle_charset` is the one shared component that includes platform headers: it wraps each
+platform's own character converter for the [port contract](port-contract.md#subtitle-character-conversion). Ports
+link it and return it from `Port::GetSubtitleCharsetConverter`. It is not in any Umbra allowance, so an Umbra
+target that links it fails the link check.
 
 FFmpeg needs no entry. An Umbra scope allows only the entries above, so a libavformat header or library in `umbra/`
 fails both checks, and a port may use its platform libraries, so `penumbra/desktop` links libavformat for the

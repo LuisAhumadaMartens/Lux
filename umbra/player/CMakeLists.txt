@@ -10,6 +10,7 @@ add_library(umbra_player STATIC
   ../text/cea_decoder.cc
   language_preferences.cc
   media_error.cc
+  multibyte_encoding.cc
   player.cc
   player_default.cc
   source_router.cc
@@ -74,6 +75,8 @@ target_link_libraries(umbra_player
     absl::time)
 if(LUX_PORT STREQUAL "desktop")
   target_compile_definitions(umbra_player PRIVATE LUX_DEFAULT_DESKTOP_PORT=1)
+elseif(LUX_PORT STREQUAL "apple")
+  target_compile_definitions(umbra_player PRIVATE LUX_DEFAULT_APPLE_PORT=1)
 elseif(CMAKE_SYSTEM_NAME STREQUAL "Emscripten")
   target_compile_definitions(umbra_player PRIVATE LUX_DEFAULT_WEB_PORT=1)
 endif()

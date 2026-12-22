@@ -132,7 +132,7 @@ and is excluded from web builds.
 - Enabled tracing must add no more than 3% CPU on the reference desktop workload. The comparison uses the
   same build, stream, device and playback conditions, with trace capture disabled as the baseline; the
   benchmark report records the workload and measurement conditions.
-- [D-31](https://github.com/LuisAhumadaMartens/lux/issues/31) and #263 own Google Benchmark CI
+- [D-31](https://github.com/LuisAhumadaMartens/Lux/issues/31) and #263 own Google Benchmark CI
   comparisons and baseline reporting. This decision does not assert that a performance-budget CI gate
   already exists.
 
@@ -184,17 +184,17 @@ the SDK clearly better, a new decision can add it as a build option.
 - #263 measures overhead and reports Google Benchmark comparisons with explicit workload and baseline
   details under D-31.
 - #53 adds the observability settings to the generated settings schema.
-- [D-08](https://github.com/LuisAhumadaMartens/lux/issues/8) and its network implementation follow-up
+- [D-08](https://github.com/LuisAhumadaMartens/Lux/issues/8) and its network implementation follow-up
   own CMCD request serialization and settings: CMCD v1 header/query modes, off by default, sending only
-  applicable keys the player knows with standard types and units. See the [D-08 decision note](https://github.com/LuisAhumadaMartens/lux/issues/8#issuecomment-6551703671).
-- [D-11](https://github.com/LuisAhumadaMartens/lux/issues/11) owns CMSD parsing and ABR-hint integration,
+  applicable keys the player knows with standard types and units. See the [D-08 decision note](https://github.com/LuisAhumadaMartens/Lux/issues/8#issuecomment-6551703671).
+- [D-11](https://github.com/LuisAhumadaMartens/Lux/issues/11) owns CMSD parsing and ABR-hint integration,
   limited to estimated-throughput and maximum-suggested-bitrate hints that cannot override safety checks
-  or user bounds. See the [D-11 decision note](https://github.com/LuisAhumadaMartens/lux/issues/11#issuecomment-6551703673).
+  or user bounds. See the [D-11 decision note](https://github.com/LuisAhumadaMartens/Lux/issues/11#issuecomment-6551703673).
 
 ## References
 
-- [D-30 discussion](https://github.com/LuisAhumadaMartens/lux/issues/30)
-- [D-31 testing strategy](https://github.com/LuisAhumadaMartens/lux/issues/31)
+- [D-30 discussion](https://github.com/LuisAhumadaMartens/Lux/issues/30)
+- [D-31 testing strategy](https://github.com/LuisAhumadaMartens/Lux/issues/31)
 - [ADR-0017: Settings schema](0017-settings-schema-and-configuration.md)
 - [ADR-0018: Error model and recovery](0018-error-model-and-recovery.md)
 - [CTA-2066: Streaming QoE events, properties and metrics](https://www.cta.tech/standards/cta-2066/)

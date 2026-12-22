@@ -9,13 +9,14 @@ ad models, what an integrator can use today, the settings and the rules for cont
 
 ## What works today
 
-The ad pieces are built and tested one by one, but the player does not drive them yet. Be clear about which model you
-need before you plan around it.
+The ad pieces are built and tested one by one. The desktop player plays an inline VAST response; the other models
+are not driven by the player yet. Be clear about which model you need before you plan around it.
 
 | Model | State |
 |---|---|
 | IMA DAI on the web | `@lux.cat/player/ima` loads the SDK, requests a stitched stream and maps its events. See [IMA DAI on the web](ima-dai-web.md). The provider adapter and the shared ad timeline are not wired to it yet |
-| Client-side ads (VAST and VMAP) | Umbra parses VAST 4.x and VMAP, resolves wrappers, selects a media file, schedules breaks and builds tracking requests. The player does not yet call the manager, and no desktop provider plays the ad media |
+| IMA client-side ads on the web | `@lux.cat/player/ima-ads` loads the SDK, requests an ad tag, passes IMA the content playhead and maps its events to Umbra's provider vocabulary. See [IMA client-side ads on the web](ima-ads-web.md). The player does not drive it yet |
+| Client-side ads (VAST and VMAP) | Umbra parses VAST 4.x and VMAP, resolves wrappers, selects a media file, schedules breaks and builds tracking requests. On the desktop, `DesktopWindow::PlayVast` plays an inline VAST response as a break; see [Play a VAST response on the desktop](#play-a-vast-response-on-the-desktop). The player does not yet fetch wrappers or run a VMAP schedule by itself |
 | HLS Interstitials and the DASH equivalent | Umbra schedules breaks from `EXT-X-DATERANGE` tags and DASH Alternative MPD events and parses asset lists. Fetching and playing the assets is still to come |
 | IMA on Android, iOS and tvOS | Planned for milestones M6 and M7 |
 
@@ -42,6 +43,38 @@ Who plays the ad media depends on the platform: the IMA element on the web, Lux 
 the IMA SDK on iOS and tvOS and the built-in provider on the desktop. An ad failure never enters the content's error
 path. A provider error finishes the break, and the manager resumes the content at the saved position with the same
 tracks selected.
+
+## Play a VAST response on the desktop
+
+A desktop application that owns a `lux::desktop_ui::DesktopWindow` passes it an inline VAST response when a break
+should start, on the player's control sequence:
+
+```cpp
+const bool accepted = window->PlayVast(vast_xml, [](std::string_view vast_code) {
+  ReportAdError(std::string(vast_code));
+});
+```
+
+The call returns false for malformed XML, a wrapper that is not resolved, an empty pod, a break that is already
+playing, or when `ads.enabled` is false or the build has no ads. Keep calling `PumpEvents()` and `RenderFrame()`
+while the break plays. The window then does the rest:
+
+- It chooses a progressive, HLS or DASH media file that the decoder, the window size, `ads.media.*` and the
+  bandwidth estimate allow, and plays it on the content's decoder and surface
+  ([ADR-0072](../adr/0072-hand-one-output-between-the-content-and-a-creative-state-machine.md)).
+- `current_time()`, `duration()` and `src()` keep describing the content. `current_ad_break()` and
+  `current_ad_break_time()` describe the break. Seeks are refused until it ends.
+- The ad band shows Skip at the creative's skip offset and Learn more when it has a click-through. Pause and play,
+  volume and mute act on the creative. `Player::Pause()` and `Player::Play()` do the same from your own code.
+- Impressions, quartiles, pause, resume, skip, complete and error beacons are sent with the tracking macros filled
+  from the `ads.tracking.*` settings and `ads.consent.tcf_string`.
+- When the creative ends, is skipped or fails, the content resumes where it stopped, playing or paused as its
+  paused state says. A failure reaches the callback as a VAST code: 401 for a missing file, 402 for a timeout, 403
+  when no media file is supported and 405 when the creative cannot be shown.
+
+After a click-through pauses the creative, call `ResumeAd()` when the viewer returns. Content that plays through a
+platform URL player, or that can neither seek nor restart from its buffer, cannot take a break; the callback then
+receives 405 and the content plays on.
 
 ## Turn ads off
 
@@ -135,15 +168,11 @@ create the provider. [Troubleshooting](troubleshooting.md) shows how to record a
 
 ## What is still to come
 
-- The player driving the ad manager, and the `contentTime` and current-break extensions
-  ([#248](https://github.com/LuisAhumadaMartens/lux/issues/248) and
-  [#374](https://github.com/LuisAhumadaMartens/lux/issues/374)).
-- The built-in desktop provider with linear ad playback, a skip control and Learn more
-  ([#169](https://github.com/LuisAhumadaMartens/lux/issues/169)). The controls and the click-through path are in
-  place ([ADR-0065](../adr/0065-draw-learn-more-in-the-ad-band-and-keep-the-click-through-url-with-the-provider.md));
-  the player does not yet drive them.
+- The player driving the ad manager from a VMAP schedule and remote wrappers, and the `contentTime` and
+  current-break extensions ([#248](https://github.com/LuisAhumadaMartens/Lux/issues/248) and
+  [#374](https://github.com/LuisAhumadaMartens/Lux/issues/374)).
 - The layering and input-ownership contract on every platform
-  ([#177](https://github.com/LuisAhumadaMartens/lux/issues/177)).
-- Interstitial playback, `X-SNAP` and DASH SGAI ([#256](https://github.com/LuisAhumadaMartens/lux/issues/256) and
-  [#249](https://github.com/LuisAhumadaMartens/lux/issues/249)).
+  ([#177](https://github.com/LuisAhumadaMartens/Lux/issues/177)).
+- Interstitial playback, `X-SNAP` and DASH SGAI ([#256](https://github.com/LuisAhumadaMartens/Lux/issues/256) and
+  [#249](https://github.com/LuisAhumadaMartens/Lux/issues/249)).
 - IMA on Android, iOS and tvOS, and IMA DAI beyond the web.

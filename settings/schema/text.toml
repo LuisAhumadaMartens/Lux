@@ -343,6 +343,18 @@ explicitly_set = true
 description = "Whether the user wants available text captions presented. This is a user-selectable presentation preference and defaults to enabled."
 
 [[settings]]
+key = "text.follow_system_preference"
+type = "boolean"
+default = false
+unit = ""
+platforms = ["linux", "macos", "windows", "android", "google_tv", "ios", "ipados", "tvos", "web"]
+audience = "integrator"
+stability = "experimental"
+apply = "next_load"
+since = "0.1.0"
+description = "At media load, automatically select an in-band CEA caption track or a manifest subtitle track when the platform requests captions and the viewer has no explicit caption preference."
+
+[[settings]]
 key = "text.cea608.default_channel"
 type = "enum"
 default = "cc1"

@@ -2,6 +2,7 @@ import json
 import pathlib
 import re
 import shlex
+import subprocess
 import unittest
 
 import yaml
@@ -32,6 +33,23 @@ class WorkflowTest(unittest.TestCase):
         self.assertEqual(self.workflow["on"]["push"], {"branches": ["main"]})
         self.assertIn("schedule", self.workflow["on"])
         self.assertIn("workflow_dispatch", self.workflow["on"])
+
+    def test_linux_install_size_uses_the_release_build_and_existing_reports(self):
+        steps = self.workflow["jobs"]["build"]["steps"]
+        names = [step.get("name") for step in steps]
+        measurement = names.index("Measure the Linux release install tree")
+        self.assertLess(names.index("Build release"), measurement)
+        self.assertLess(measurement, names.index("Test release"))
+        step = steps[measurement]
+        self.assertEqual(step["if"], "matrix.id == 'linux-gcc'")
+        self.assertEqual(step["shell"], "bash")
+        self.assertIn('cmake --install build/release --config Release --prefix "$prefix"', step["run"])
+        self.assertIn('measure-install-size "$prefix"', step["run"])
+        report = "linux-install-size.json"
+        self.assertIn(f'"$RUNNER_TEMP/reports/{report}"', step["run"])
+        upload = names.index("Upload reports")
+        self.assertLess(measurement, upload)
+        self.assertEqual(steps[upload]["with"]["path"], "${{ runner.temp }}/reports")
 
     def test_pull_requests_restore_caches_and_only_main_pushes_save_them(self):
         saver = "github.event_name == 'push' && github.ref == 'refs/heads/main'"
@@ -1218,7 +1236,7 @@ class WebConformanceWorkflowTest(unittest.TestCase):
         self.assertIn("(!inputs.threaded_failure_drill || inputs.failure_drill)", mobile["if"])
         self.assertIn("for device in iPhone iPad", mobile["run"])
         self.assertIn('LUX_SAFARI_SIMULATOR="$device" LUX_SAFARI_SIMULATOR_UDID="$udid"', mobile["run"])
-        self.assertIn("node --test scripts/mse-playback.safari.test.mjs || status=1", mobile["run"])
+        self.assertIn("node --test scripts/mse-playback.safari.test.mjs", mobile["run"])
         evidence = next(step for step in steps if step["name"] == "Check the progressive fixture trace for each macOS job browser")
         self.assertIn("for browser in safari safari-iphone-simulator safari-ipad-simulator", evidence["run"])
         self.assertIn("for extension in png json", evidence["run"])
@@ -1232,6 +1250,55 @@ class WebConformanceWorkflowTest(unittest.TestCase):
                      "tools/site/scripts/webdriver.test.mjs", "tools/apple/simulator_ci.py"):
             self.assertIn(path, paths)
             self.assertIn(path, workflow["on"]["push"]["paths"])
+
+    def test_safari_simulators_launch_safari_before_playback_and_keep_failures(self):
+        _, workflow = load("web-conformance.yml")
+        steps = workflow["jobs"]["browsers"]["steps"]
+        mobile = next(step for step in steps if step.get("id") == "safari-simulators")
+        stubs = """
+python3() {
+  printf 'runtime_id=runtime\\ndevice_type=type\\n'
+}
+xcrun() {
+  case "$2" in
+    create) printf '%s\\n' "${3##* }" ;;
+    launch)
+      printf '%s %s %s\\n' "$2" "$3" "$4"
+      [[ "$2:$3" != "$fail_at" ]]
+      ;;
+    spawn) printf '100\\t0\\tUIKitApplication:com.apple.mobilesafari\\n' ;;
+    *)
+      printf '%s %s\\n' "$2" "$3"
+      [[ "$2:$3" != "$fail_at" ]]
+      ;;
+  esac
+}
+node() {
+  printf 'playback %s %s\\n' "$LUX_SAFARI_SIMULATOR" "$LUX_SAFARI_SIMULATOR_UDID"
+  [[ "playback:$LUX_SAFARI_SIMULATOR" != "$fail_at" ]]
+}
+"""
+        playback_failures = ("bootstatus:iPhone", "launch:iPhone", "playback:iPhone")
+        for failure in ("", *playback_failures, "delete:iPhone"):
+            with self.subTest(failure=failure):
+                result = subprocess.run(
+                    ["bash", "-eo", "pipefail", "-c", f"fail_at={shlex.quote(failure)}\n{stubs}{mobile['run']}"],
+                    check=False, capture_output=True, text=True)
+                expected = ["bootstatus iPhone", "launch iPhone com.apple.mobilesafari", "playback iPhone iPhone"]
+                if failure in playback_failures:
+                    expected = expected[:playback_failures.index(failure) + 1]
+                    expected.append("::error::Safari conformance failed on iPhone simulator iPhone")
+                    expected.append("100\t0\tUIKitApplication:com.apple.mobilesafari")
+                expected.extend(["shutdown iPhone", "delete iPhone"])
+                if failure == "delete:iPhone":
+                    expected.append("::error::Unable to delete iPhone simulator iPhone")
+                expected.extend(["bootstatus iPad",
+                                 "launch iPad com.apple.mobilesafari", "playback iPad iPad", "shutdown iPad",
+                                 "delete iPad"])
+                if failure == "delete:iPhone":
+                    expected.append("delete iPhone")
+                self.assertEqual(result.returncode, int(bool(failure)), result.stderr)
+                self.assertEqual(result.stdout.splitlines(), expected)
 
     def test_playback_results_upload_after_a_test_failure(self):
         _, workflow = load("web-conformance.yml")

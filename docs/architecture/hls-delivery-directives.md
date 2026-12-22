@@ -106,8 +106,7 @@ start the new playlist at the live edge without a tune-in request.
 - When rendition reports are enabled, the refresher remembers reports with a
   `LAST-MSN` from video or alternate audio playlists that advertised
   `CAN-BLOCK-RELOAD`. A new report for the same playlist replaces the older
-  one. The separate subtitle loader fetches each playlist once, so subtitle
-  selection does not use rendition reports.
+  one.
 - When a selection change adds a playlist the refresher has not polled, it
   looks for a report no older than 10 seconds with the same URI after
   dot-segment normalisation. If blocking reloads are enabled and no other
@@ -121,6 +120,18 @@ start the new playlist at the live edge without a tune-in request.
   the playlist that came back.
 - A report is used once. Reports older than 10 seconds are discarded, and a
   report is never used with `hls.ll.blocking_reload` off.
+
+For a live stream, the subtitle loader waits for the selected audio and video
+playlists and for the subtitle track to be enabled. It uses the same report
+cache and delivery directives.
+If the cache has no matching report or the directed request fails, the loader
+requests the plain playlist.
+Each subtitle track still loads one snapshot. Subtitle requests run
+independently of the audio and video refresh schedule. If any of the settings
+for rendition reports, low-latency mode or blocking reloads are off, subtitle
+playlists load during track discovery. With all three settings on, on-demand
+streams load subtitle playlists once the player identifies the presentation as
+static.
 
 Which rendition to switch to, and when, stays with the ABR rules. Switching
 only at `INDEPENDENT=YES` part boundaries needs part fetching, which belongs to
@@ -223,9 +234,11 @@ final segment whole after fetching its parts
 fault and successful reload to occur between `playing` and `ended`, with no `waiting` event in that interval.
 After the reload, the player must request another part that the origin answers with HTTP 200, and present another
 video frame. The recovery tests allow at most one whole request per live segment. These tests cover single
-scripted faults with a four-second part hold-back. A general stall-duration limit for
-[D-13](https://github.com/LuisAhumadaMartens/lux/issues/13) is still open under
-[#223](https://github.com/LuisAhumadaMartens/lux/issues/223). The tests in
+scripted faults with a four-second part hold-back. The stall limit that
+[D-13](https://github.com/LuisAhumadaMartens/Lux/issues/13) leaves to
+[#223](https://github.com/LuisAhumadaMartens/Lux/issues/223) is zero: a 400 or 503 reply to a blocking reload
+recovers only if playback never reports `waiting`. Pending decision 149 records the limit. A longer allowance
+needs a stall measurement that the tests do not have. The tests in
 `tools/conformance/test_ll_hls_origin.py` cover the origin itself.
 
 ## Not yet covered

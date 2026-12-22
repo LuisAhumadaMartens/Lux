@@ -49,7 +49,7 @@ need a measured explanation in review. These are bundle-wide limits, not device 
 
 The table above is the baseline the limits were first derived from. The web port and the MSE output path, which
 landed afterwards, grew the production module to about 2.2 MB without a change to the limits, so the first limits
-no longer described `main`. The UI module ([#926](https://github.com/LuisAhumadaMartens/lux/issues/926)) is built
+no longer described `main`. The UI module ([#926](https://github.com/LuisAhumadaMartens/Lux/issues/926)) is built
 into both bundles, and the limits were reset from measurements of the same macOS arm64 Emscripten 6.0.13 release
 build, with and without `LUX_BUILD_UI`, about 4% above the build that includes the UI:
 
@@ -163,18 +163,18 @@ The HLS fixture checks both builds against a 64 MiB WASM linear memory limit in 
 The four hosted Linux baseline runs used Chromium 159.0.8154.6. All 120 samples started at 64 MiB and
 stayed there through playback. The ceiling catches growth during playback and increases in the starting
 capacity. The check uses the largest sampled capacity across all five repetitions.
-See the baseline runs [48995944524](https://github.com/LuisAhumadaMartens/lux/actions/runs/48995944524),
-[48964154432](https://github.com/LuisAhumadaMartens/lux/actions/runs/48964154432),
-[48930393584](https://github.com/LuisAhumadaMartens/lux/actions/runs/48930393584), and
-[48924307579](https://github.com/LuisAhumadaMartens/lux/actions/runs/48924307579).
+See the baseline runs [48995944524](https://github.com/LuisAhumadaMartens/Lux/actions/runs/48995944524),
+[48964154432](https://github.com/LuisAhumadaMartens/Lux/actions/runs/48964154432),
+[48930393584](https://github.com/LuisAhumadaMartens/Lux/actions/runs/48930393584), and
+[48924307579](https://github.com/LuisAhumadaMartens/Lux/actions/runs/48924307579).
 
 The same fixture checks both builds against a 4 MiB JavaScript heap limit in each synthetic profile,
 using the largest sampled value across the five repetitions. Across 420 head and base samples in nine
 hosted Linux x64 runs with Chromium 159.0.8154.6, the largest peak was 2,986,600 bytes in the threaded
 mobile profile. The ceiling leaves 40% headroom for variation in page allocation and garbage collection.
 The two largest peaks are in runs
-[49011125010](https://github.com/LuisAhumadaMartens/lux/actions/runs/49011125010) and
-[49010237170](https://github.com/LuisAhumadaMartens/lux/actions/runs/49010237170).
+[49011125010](https://github.com/LuisAhumadaMartens/Lux/actions/runs/49011125010) and
+[49010237170](https://github.com/LuisAhumadaMartens/Lux/actions/runs/49010237170).
 
 The Wasm CI job publishes the JSON and Markdown reports even when a build exceeds a limit. Both record
 the measured peaks and limits for each profile and build of the tested revision. Include fresh hosted measurements
@@ -185,7 +185,7 @@ first-frame medians for the threaded TV profile ranged from 418 to 716 ms. In th
 paired base, the median paired deltas for that profile ranged from −31.1 to +15.8 ms.
 Desktop, mobile, and TV device budgets
 require reviewed workloads, measured baselines and uncertainty under [ADR-0021](../adr/0021-testing-strategy.md)
-and [#263](https://github.com/LuisAhumadaMartens/lux/issues/263). The byte limits in
+and [#263](https://github.com/LuisAhumadaMartens/Lux/issues/263). The byte limits in
 [ADR-0034](../adr/0034-buffer-model-and-memory-budgets.md) apply to media buffering.
 
 ## Release optimisation experiments

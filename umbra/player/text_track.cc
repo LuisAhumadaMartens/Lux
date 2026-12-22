@@ -14,10 +14,12 @@
 #include <utility>
 #include <vector>
 
+#include "penumbra/interface/subtitle_charset.h"
 #include "umbra/observability/log.h"
 #include "umbra/player/events.h"
 #include "umbra/player/srt_parser.h"
 #include "umbra/player/text_cue_id_allocator.h"
+#include "umbra/player/text_track_routing.h"
 
 namespace umbra::player {
 namespace {
@@ -138,8 +140,10 @@ class TextTrack::Impl {
   std::vector<uint64_t> batch_initial_active_ids;
   size_t cue_batch_depth = 0;
   std::vector<std::shared_ptr<Listener>> listeners;
+  std::function<void()> mode_observer;
   std::string subrip_bytes;
   std::string fallback_encoding;
+  std::shared_ptr<const penumbra::SubtitleCharsetConverter> charset_converter;
   std::string text_encoding;
   double text_encoding_confidence = 0.0;
   bool auto_detect_encoding = true;
@@ -165,6 +169,7 @@ void TextTrack::set_mode(TextTrackMode mode) {
   }
   const bool had_active = !impl_->active_ids.empty();
   impl_->mode = mode;
+  const auto observer = impl_->mode_observer;
   if (mode == TextTrackMode::kDisabled) {
     impl_->active_ids.clear();
     if (had_active && impl_->cue_batch_depth == 0) {
@@ -173,13 +178,30 @@ void TextTrack::set_mode(TextTrackMode mode) {
   } else {
     Update(impl_->playhead);
   }
+  if (observer) {
+    observer();
+  }
+}
+
+void internal::TextTrackModeObserver::Set(TextTrack& track,
+                                          std::function<void()> observer) {
+  track.impl_->mode_observer = std::move(observer);
 }
 
 bool TextTrack::LoadSubRip(std::string bytes, std::string fallback_encoding,
                            bool auto_detect) {
+  return LoadSubRipWithConverter(std::move(bytes), std::move(fallback_encoding),
+                                 auto_detect, nullptr);
+}
+
+bool TextTrack::LoadSubRipWithConverter(
+    std::string bytes, std::string fallback_encoding, bool auto_detect,
+    std::shared_ptr<const penumbra::SubtitleCharsetConverter>
+        charset_converter) {
   internal::SrtParseOptions options;
   options.fallback_encoding = fallback_encoding;
   options.auto_detect = auto_detect;
+  options.charset_converter = charset_converter;
   const internal::SrtParseResult parsed =
       internal::ParseSubRip(bytes, std::move(options));
   if (!parsed.decoded) {
@@ -202,6 +224,7 @@ bool TextTrack::LoadSubRip(std::string bytes, std::string fallback_encoding,
   impl_->bytes = bytes_used;
   impl_->subrip_bytes = std::move(bytes);
   impl_->fallback_encoding = std::move(fallback_encoding);
+  impl_->charset_converter = std::move(charset_converter);
   impl_->text_encoding = parsed.detected_encoding;
   impl_->text_encoding_confidence = parsed.encoding_confidence;
   impl_->auto_detect_encoding = auto_detect;
@@ -221,6 +244,7 @@ bool TextTrack::SetEncodingOverride(std::string encoding) {
   options.fallback_encoding = impl_->fallback_encoding;
   options.encoding_override = std::move(encoding);
   options.auto_detect = impl_->auto_detect_encoding;
+  options.charset_converter = impl_->charset_converter;
   const internal::SrtParseResult parsed =
       internal::ParseSubRip(impl_->subrip_bytes, std::move(options));
   if (!parsed.decoded) {
