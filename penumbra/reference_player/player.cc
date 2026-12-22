@@ -54,9 +54,7 @@
 namespace penumbra {
 namespace {
 
-constexpr int64_t kAudioClockSlewMicros = 300'000;
 constexpr int64_t kLatencyChangeThresholdMicros = 1'000;
-constexpr int64_t kLatencyChangeAgreementMicros = 5'000;
 constexpr int32_t kMaxLatenessPercent = 1000;
 constexpr int32_t kMaxAudioOffsetMs = 10'000;
 constexpr int64_t kPollIntervalMilliseconds = 10;
@@ -1073,26 +1071,18 @@ void PlayerCore::FeedAudioClock(const Track& master,
       .output_latency = latency,
       .audio_offset = TimeDelta::FromMilliseconds(config_.sync.audio_offset_ms),
       .observed_at_us = record.observed_at_us};
-  if (audio_engaged_ && latency.is_finite() && audio_latency_.is_finite() &&
-      std::abs((latency - audio_latency_).InMicroseconds()) >
-          kLatencyChangeThresholdMicros &&
-      !clock_->AudioUpdateAgrees(
-          update, now_us, record.media_rate,
-          TimeDelta::FromMicroseconds(kLatencyChangeAgreementMicros))) {
-    clock_->SlewAudioLatency(
-        update, now_us, record.media_rate,
-        TimeDelta::FromMicroseconds(kAudioClockSlewMicros));
+  if (audio_engaged_ && master.audio_sink != nullptr) {
+    clock_->SlewForAudioRead(update, now_us, record.media_rate, audio_latency_,
+                             master.audio_sink->OutputLatencyIncludesQueue());
   }
-  if (latency.is_finite()) {
-    audio_latency_ = latency;
-    if (config_.evidence != nullptr &&
-        (!recorded_latency_.is_finite() ||
-         std::abs((latency - recorded_latency_).InMicroseconds()) >
-             kLatencyChangeThresholdMicros)) {
-      recorded_latency_ = latency;
-      config_.evidence->Record(
-          AudioLatencyEvidence(ticket_, master.stream.info.track_id, latency));
-    }
+  audio_latency_ = latency;
+  if (latency.is_finite() && config_.evidence != nullptr &&
+      (!recorded_latency_.is_finite() ||
+       std::abs((latency - recorded_latency_).InMicroseconds()) >
+           kLatencyChangeThresholdMicros)) {
+    recorded_latency_ = latency;
+    config_.evidence->Record(
+        AudioLatencyEvidence(ticket_, master.stream.info.track_id, latency));
   }
   const bool jumped = clock_->UpdateAudio(update, now_us, record.media_rate);
   audio_engaged_ = true;

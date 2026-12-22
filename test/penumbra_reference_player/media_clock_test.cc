@@ -757,6 +757,30 @@ TEST(MediaClockTest, FutureAudioObservationDoesNotReleaseResyncHold) {
   EXPECT_EQ(clock.Now(250'000), MediaTime::FromMilliseconds(200));
 }
 
+TEST(MediaClockTest, SteeringUsesOneCorrectionBudgetBetweenReads) {
+  for (const int64_t sign : {-1, 1}) {
+    SCOPED_TRACE(sign);
+    MediaClock clock;
+    clock.Reset(MediaTime::Zero(), 0);
+    clock.SetRate(1.0, 0);
+    clock.SetPaused(false, 0);
+    AudioClockUpdate read{.media_time = MediaTime::Zero(),
+                          .output_latency = TimeDelta::Zero(),
+                          .audio_offset = TimeDelta::Zero(),
+                          .observed_at_us = 0};
+    clock.UpdateAudio(read, 0);
+    for (int64_t now = 100'000; now <= 1'100'000; now += 100'000) {
+      read.media_time = MediaTime::FromMicroseconds(now + (sign * 20'000));
+      read.observed_at_us = now;
+      EXPECT_FALSE(clock.UpdateAudio(read, now));
+      const int64_t correction = ((now - 100'000) / 400) * sign;
+      EXPECT_EQ(clock.Now(now).InMicroseconds(), now + correction);
+      EXPECT_EQ(clock.Now(now + 40'000).InMicroseconds(),
+                now + 40'000 + correction + (sign * 100));
+    }
+  }
+}
+
 TEST(MediaClockTest, FrequentAudioUpdatesPreserveElapsedMediaTime) {
   for (const double drift : {0.9999, 1.0, 1.0001}) {
     MediaClock clock;
@@ -1373,6 +1397,8 @@ TEST_F(AudioUpdateAgreementTest, UnusableUpdatesNeverAgree) {
   unknown_latency.output_latency = TimeDelta::Unknown();
   EXPECT_FALSE(Agrees(unknown_latency, 50));
   EXPECT_FALSE(Agrees(UpdateAt(150, -10, 117), 50));
+  EXPECT_FALSE(clock_.SlewForAudioRead(UpdateAt(150, -10, 117), 50'000, 1.0,
+                                       TimeDelta::FromMilliseconds(17), true));
   EXPECT_FALSE(clock_.AudioUpdateAgrees(UpdateAt(150, 50, 117), 50'000, 1.0,
                                         TimeDelta::Unknown()));
 }

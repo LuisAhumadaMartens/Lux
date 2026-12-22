@@ -3,6 +3,7 @@
 
 #include <atomic>
 #include <cstdint>
+#include <optional>
 
 #include "penumbra/interface/media_time.h"
 
@@ -30,6 +31,9 @@ class MediaClock {
                         int64_t monotonic_us, TimeDelta duration);
   void SlewAudioLatency(const AudioClockUpdate& update, int64_t monotonic_us,
                         double media_rate, TimeDelta duration);
+  bool SlewForAudioRead(const AudioClockUpdate& update, int64_t monotonic_us,
+                        double media_rate, TimeDelta previous_latency,
+                        bool latency_includes_queue);
   [[nodiscard]] bool AudioUpdateAgrees(const AudioClockUpdate& update,
                                        int64_t monotonic_us, double media_rate,
                                        TimeDelta tolerance) const;
@@ -39,6 +43,10 @@ class MediaClock {
 
  private:
   struct State;
+
+  [[nodiscard]] std::optional<int64_t> AudioPredictionChange(
+      const AudioClockUpdate& update, int64_t monotonic_us,
+      double media_rate) const;
 
   [[nodiscard]] State ReadState() const;
   void WriteState(const State& state, bool reset_position = false);

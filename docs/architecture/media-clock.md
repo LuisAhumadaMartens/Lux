@@ -21,7 +21,9 @@ elapsed-time increment.
 Audio updates carry the media
 position of the most recently rendered sample, its observation time, output
 latency and the configured audio offset.
-The clock interpolates between updates and bounds its correction speed.
+Between reads, the clock steers towards the last audible prediction by at most
+0.25 per cent of the playback rate. Each read anchors the clock at the position
+it has already reached. The new prediction steers it over the next interval.
 It compares its position with the audio timeline 40 ms earlier and
 60 ms later. These bounds use wall time, including when the interval crosses
 a change in the audible rate. If audio leads by more than 40 ms the clock
@@ -81,14 +83,15 @@ The player records such a jump as [playback evidence](playback-evidence.md).
   Holding the clock keeps the picture from running ahead of the sound for seconds. `UpdateAudio` returns `false`
   for a first-read hold within the resynchronisation bounds. When audio starts ahead of the clock within those bounds,
   the clock steers towards it as it would for a later read.
-- **Latency changes.** A change of more than one millisecond in the reported
-  output latency starts a 300 ms slew instead of a jump, unless the new read
-  already agrees with the previous one. `MediaClock::AudioUpdateAgrees` compares
-  the audible position that the new read predicts at the read time with the one
-  that the previous read predicted. Within five milliseconds the change is only
-  the queue in the sink filling, which a later media time offsets, and the
-  update goes through without a slew. A read that disagrees, such as a route
-  change that really moves the sound, still slews.
+- **Latency changes.** The web audio worklet reports the time from a read to
+  its first audible frame, including any frames still queued. The player
+  compares successive audible predictions even when both reads find the queue
+  empty and report the same latency. If the predictions differ by more than
+  five milliseconds, it slews to the new prediction over 300 ms. The desktop
+  sink reports device latency. A late callback there can shift the prediction
+  while the device plays continuously, so the player steers through callback
+  jitter. It checks for a slew when device latency changes by more than one
+  millisecond. Both comparisons use the media time and rate of the read.
 - **How far a slew moves the clock.** The clock starts a read-driven slew at its current position and moves towards
   the audible position predicted by the new read. Small variations in when the sink reads can leave the clock a few
   milliseconds from the previous prediction. Moving the clock by the difference between successive predictions

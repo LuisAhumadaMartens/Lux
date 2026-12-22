@@ -34,9 +34,6 @@ constexpr int64_t kTickMicros = 16'667;
 constexpr int64_t kFrameMicros = 40'000;
 constexpr int64_t kChunkMicros = 100'000;
 constexpr int64_t kMediaMicros = 5'000'000;
-constexpr int64_t kAudioSlewMicros = 300'000;
-constexpr int64_t kLatencyChangeMicros = 1'000;
-constexpr int64_t kLatencyAgreementMicros = 5'000;
 constexpr int64_t kMaxStepErrorMicros = 40'000;
 constexpr int64_t kTicksPerSecond = 60;
 constexpr double kLowWatermarkSeconds = 0.1;
@@ -204,18 +201,12 @@ class MutedAutoplayTest : public testing::Test {
                                   .output_latency = latency,
                                   .audio_offset = TimeDelta::Zero(),
                                   .observed_at_us = record.observed_at_us};
-    if (audio_engaged_ && latency.is_finite() && audio_latency_.is_finite() &&
-        std::abs((latency - audio_latency_).InMicroseconds()) >
-            kLatencyChangeMicros &&
-        !clock_.AudioUpdateAgrees(
-            update, now_us_, record.media_rate,
-            TimeDelta::FromMicroseconds(kLatencyAgreementMicros))) {
-      clock_.SlewAudioLatency(update, now_us_, record.media_rate,
-                              TimeDelta::FromMicroseconds(kAudioSlewMicros));
+    if (audio_engaged_) {
+      clock_.SlewForAudioRead(update, now_us_, record.media_rate,
+                              audio_latency_,
+                              audio_sink_->OutputLatencyIncludesQueue());
     }
-    if (latency.is_finite()) {
-      audio_latency_ = latency;
-    }
+    audio_latency_ = latency;
     clock_.UpdateAudio(update, now_us_, record.media_rate);
     audio_engaged_ = true;
     ++audio_updates_;

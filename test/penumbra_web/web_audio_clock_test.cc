@@ -39,9 +39,6 @@ constexpr int64_t kMediaSeconds = 14;
 constexpr int64_t kChunkFrames = kRate / 10;
 constexpr int64_t kSampleEveryMicros = 1'000;
 constexpr int64_t kSettleMicros = 1'000'000;
-constexpr int64_t kAudioSlewMicros = 300'000;
-constexpr int64_t kLatencyChangeMicros = 1'000;
-constexpr int64_t kLatencyAgreementMicros = 5'000;
 constexpr int64_t kSettledBoundMicros = 5'000;
 constexpr float kSample = 0.25F;
 
@@ -50,12 +47,14 @@ struct Timing {
   int64_t first_write_micros = 0;
   int64_t stalled_demand = 0;
   int64_t stall_micros = 0;
+  int64_t stall_count = 1;
   int64_t demand_phase_step_us = 0;
 
   friend std::ostream& operator<<(std::ostream& stream, const Timing& timing) {
     return stream << "device buffer of " << timing.device_buffer_frames
                   << " frames, first write after " << timing.first_write_micros
-                  << " us, demand " << timing.stalled_demand << " answered "
+                  << " us, stall count " << timing.stall_count
+                  << " from demand " << timing.stalled_demand << ", "
                   << timing.stall_micros << " us late, demand phase step "
                   << timing.demand_phase_step_us << " us";
   }
@@ -128,6 +127,12 @@ class WebAudioClockTest : public testing::TestWithParam<Timing> {
     return GetParam().device_buffer_frames * 1'000'000 / kRate;
   }
 
+  [[nodiscard]] bool DemandIsStalled() const {
+    const int64_t since_stall = demands_sent_ - GetParam().stalled_demand;
+    return GetParam().stalled_demand > 0 && since_stall >= 0 &&
+           since_stall < GetParam().stall_count;
+  }
+
   void RenderQuantum() {
     while (!writes_.empty() && writes_.front().due_us <= now_us_) {
       const PendingWrite write = writes_.front();
@@ -163,9 +168,7 @@ class WebAudioClockTest : public testing::TestWithParam<Timing> {
     }
     wanted_frames_ = kTargetFrames - queued_frames_;
     ++demands_sent_;
-    const int64_t stall = demands_sent_ == GetParam().stalled_demand
-                              ? GetParam().stall_micros
-                              : 0;
+    const int64_t stall = DemandIsStalled() ? GetParam().stall_micros : 0;
     const int64_t phase_us =
         (demands_sent_ * GetParam().demand_phase_step_us) % BufferMicros();
     demands_.push_back(
@@ -205,6 +208,12 @@ class WebAudioClockTest : public testing::TestWithParam<Timing> {
                        .frames = frames});
     written_frames_ += frames;
     FeedClock();
+    if (DemandIsStalled()) {
+      stalled_latencies_.push_back(latency_);
+      settle_from_us_ = now_us_;
+      settled_samples_ = 0;
+      worst_settled_us_ = 0;
+    }
   }
 
   void FeedClock() {
@@ -222,19 +231,12 @@ class WebAudioClockTest : public testing::TestWithParam<Timing> {
                                   .output_latency = latency,
                                   .audio_offset = TimeDelta::Zero(),
                                   .observed_at_us = record.observed_at_us};
-    if (engaged_ && latency.is_finite() && latency_.is_finite() &&
-        std::abs((latency - latency_).InMicroseconds()) >
-            kLatencyChangeMicros &&
-        !clock_.AudioUpdateAgrees(
-            update, now_us_, record.media_rate,
-            TimeDelta::FromMicroseconds(kLatencyAgreementMicros))) {
-      clock_.SlewAudioLatency(update, now_us_, record.media_rate,
-                              TimeDelta::FromMicroseconds(kAudioSlewMicros));
+    if (engaged_ &&
+        clock_.SlewForAudioRead(update, now_us_, record.media_rate, latency_,
+                                sink_->OutputLatencyIncludesQueue())) {
       ++slews_;
     }
-    if (latency.is_finite()) {
-      latency_ = latency;
-    }
+    latency_ = latency;
     clock_.UpdateAudio(update, now_us_, record.media_rate);
     engaged_ = true;
   }
@@ -284,6 +286,10 @@ class WebAudioClockTest : public testing::TestWithParam<Timing> {
       }
       const int64_t error_us = clock_.Now(now_us_).InMicroseconds() - *heard;
       if (now_us_ - settle_from_us_ >= kSettleMicros) {
+        if (settled_samples_ == 0) {
+          EXPECT_LT(now_us_ - settle_from_us_ - kSettleMicros,
+                    kSampleEveryMicros);
+        }
         ++settled_samples_;
         worst_settled_us_ = std::max(worst_settled_us_, std::abs(error_us));
       }
@@ -314,21 +320,26 @@ class WebAudioClockTest : public testing::TestWithParam<Timing> {
   bool engaged_ = false;
   int slews_ = 0;
   int64_t settle_from_us_ = kStartMicros + kFreeRunMicros;
+  std::vector<TimeDelta> stalled_latencies_;
   int64_t settled_samples_ = 0;
   int64_t worst_settled_us_ = 0;
   int64_t last_error_us_ = 0;
 };
 
 TEST_P(WebAudioClockTest, TheClockStaysWithTheSoundTheWorkletPlays) {
-  if (GetParam().stalled_demand > 0) {
-    settle_from_us_ += 3'000'000;
-  }
   Play();
+  ASSERT_EQ(stalled_latencies_.size(),
+            GetParam().stalled_demand > 0 ? GetParam().stall_count : 0);
+  if (stalled_latencies_.size() == 2) {
+    EXPECT_TRUE(stalled_latencies_.front().is_finite());
+    EXPECT_EQ(stalled_latencies_.front(), stalled_latencies_.back());
+  }
+  EXPECT_GT(settled_samples_, 0);
   EXPECT_TRUE(errors_.empty());
   EXPECT_GT(written_frames_, kRate * (kPlayedSeconds - 1));
   EXPECT_LE(worst_settled_us_, kSettledBoundMicros);
   EXPECT_LE(std::abs(last_error_us_), kSettledBoundMicros);
-  EXPECT_LE(slews_, 2);
+  EXPECT_LE(slews_, 1 + GetParam().stall_count);
 }
 
 INSTANTIATE_TEST_SUITE_P(Timings, WebAudioClockTest,
@@ -360,6 +371,11 @@ INSTANTIATE_TEST_SUITE_P(Timings, WebAudioClockTest,
                                                 .first_write_micros = 500,
                                                 .stalled_demand = 20,
                                                 .stall_micros = 120'000},
+                                         Timing{.device_buffer_frames = 480,
+                                                .first_write_micros = 500,
+                                                .stalled_demand = 20,
+                                                .stall_micros = 120'000,
+                                                .stall_count = 2},
                                          Timing{.device_buffer_frames = 1'024,
                                                 .first_write_micros = 40'000,
                                                 .stalled_demand = 0,
