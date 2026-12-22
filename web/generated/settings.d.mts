@@ -178,8 +178,9 @@ export interface LuxSettingValues {
   "ui.controls.order": readonly string[];
   "ui.controls.seek_step_ms": number;
   "ui.controls.volume_step": number;
-  "ui.fullscreen.lock_orientation": "none" | "landscape";
+  "ui.fullscreen.lock_orientation": "none" | "landscape" | "content";
   "ui.fullscreen.mode": "auto" | "element" | "pseudo" | "native_video";
+  "ui.fullscreen.swipe_gesture": boolean;
   "ui.keyboard_shortcuts.enabled": boolean;
   "ui.motion.reduce": "platform" | "always" | "never";
   "ui.pip.auto_enter": boolean;

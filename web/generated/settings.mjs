@@ -180,6 +180,7 @@ export const settingKinds = Object.freeze({
   "ui.controls.volume_step": "double",
   "ui.fullscreen.lock_orientation": "enum",
   "ui.fullscreen.mode": "enum",
+  "ui.fullscreen.swipe_gesture": "boolean",
   "ui.keyboard_shortcuts.enabled": "boolean",
   "ui.motion.reduce": "enum",
   "ui.pip.auto_enter": "boolean",

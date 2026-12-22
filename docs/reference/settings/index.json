@@ -1129,7 +1129,7 @@
       "url": "reference/settings/ui/#ui.double_tap_seek.enabled"
     },
     "ui.fullscreen.lock_orientation": {
-      "default": "none",
+      "default": "landscape",
       "type": "enum",
       "url": "reference/settings/ui/#ui.fullscreen.lock_orientation"
     },
@@ -1137,6 +1137,11 @@
       "default": "auto",
       "type": "enum",
       "url": "reference/settings/ui/#ui.fullscreen.mode"
+    },
+    "ui.fullscreen.swipe_gesture": {
+      "default": false,
+      "type": "boolean",
+      "url": "reference/settings/ui/#ui.fullscreen.swipe_gesture"
     },
     "ui.keyboard_shortcuts.enabled": {
       "default": true,

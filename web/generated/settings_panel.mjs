@@ -4088,7 +4088,7 @@ export const settingsPanelDescriptors = [
     "group": "ui",
     "kind": "enum",
     "control": "select",
-    "default": "none",
+    "default": "landscape",
     "minimum": null,
     "maximum": null,
     "rangeMessage": "",
@@ -4101,10 +4101,14 @@ export const settingsPanelDescriptors = [
       },
       {
         "value": "landscape",
-        "description": "Request landscape orientation when supported."
+        "description": "Lock landscape in fullscreen on phones, whatever the video shape."
+      },
+      {
+        "value": "content",
+        "description": "Lock landscape for a landscape or square video and portrait for a portrait video, on phones."
       }
     ],
-    "description": "Orientation lock requested in fullscreen where the platform supports it.",
+    "description": "Orientation lock requested in fullscreen on phones, following the maintainer decision recorded for #1811. A phone is a device whose primary pointer is coarse and whose shorter screen side is under 600 CSS pixels. Tablets, desktops and televisions are never locked. Where the platform has no lock or refuses it, the orientation is left alone.",
     "apply": "live",
     "audience": "integrator",
     "stability": "experimental",
@@ -4142,6 +4146,26 @@ export const settingsPanelDescriptors = [
       }
     ],
     "description": "Fullscreen presentation preference. Auto selects pseudo-fullscreen on iPhone and element fullscreen where supported. Native video fullscreen is not permitted during an ad break.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": ""
+  },
+  {
+    "key": "ui.fullscreen.swipe_gesture",
+    "group": "ui",
+    "kind": "boolean",
+    "control": "switch",
+    "default": false,
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [],
+    "description": "Lets a vertical swipe on the video enter fullscreen (swipe up) or leave it (swipe down) on touch screens. Off by default because it takes vertical panning away from the player surface while inline, so a page can no longer scroll by dragging on the video.",
     "apply": "live",
     "audience": "integrator",
     "stability": "experimental",
