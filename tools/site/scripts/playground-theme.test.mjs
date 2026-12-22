@@ -65,11 +65,38 @@ test("text edits accept typed CSS literals and reject unintended declarations", 
   assert.equal(parse("typography.line_height.body", "0xFF"), null);
 });
 
+test("colour edits accept OKLCH and canonicalise it", () => {
+  const parse = (input) => parseEdit(tokens.get("player.captions.text"), input);
+  assert.equal(parse("oklch(66.2% 0.187 249.8)"), "oklch(66.2% 0.187 249.8)");
+  assert.equal(parse(" OKLCH( 0.7016  0.3225  328.363 ) "), "oklch(70.16% 0.3225 328.363)");
+  assert.equal(parse("oklch(70% 0.15 250deg / 50%)"), "oklch(70% 0.15 250 / 0.5)");
+  assert.equal(parse("oklch(70% 0.15 -110 / 1)"), "oklch(70% 0.15 250)");
+  assert.equal(parse("oklch(70% 0.15 359.9999999)"), "oklch(70% 0.15 0)");
+  assert.equal(parse("oklch(100% 0 0)"), "oklch(100% 0 0)");
+  assert.equal(parse("oklch(100% 0.25 30)"), "oklch(100% 0 0)");
+  assert.equal(parse("oklch(1 0.25 30)"), "oklch(100% 0 0)");
+  assert.equal(parse("oklch(0 0.25 30 / 50%)"), "oklch(0% 0 0 / 0.5)");
+  assert.equal(parse("oklch(0.000049% 0.1 20)"), "oklch(0.000049% 0.1 20)");
+  for (const input of [
+    "oklch(101% 0.1 20)", "oklch(1.2 0.1 20)", "oklch(70% -0.1 20)", "oklch(70% 0.1 20 / 1.5)",
+    "oklch(70% 0.1)", "oklch(70% 0.1 20 30)", "oklch(70% 10% 20)", "oklch(none 0.1 20)",
+    "oklch(70% 0.1 20); color: red", "oklab(70% 0.1 0.1)",
+  ]) {
+    assert.equal(parse(input), null, input);
+  }
+  assert.equal(parse(parse("oklch(0.5 0.1 20 / 25%)")), "oklch(50% 0.1 20 / 0.25)");
+  const shadow = "0px 2px 6px 0px oklch(0% 0 0 / 0.5), inset 0px 1px 2px 0px #00000080";
+  assert.equal(parseEdit(tokens.get("elevation.raised"), shadow), shadow);
+  assert.equal(parseEdit(tokens.get("elevation.raised"), "0px 2px 6px 0px oklch(2 0 0)"), null);
+  assert.match(editHints.color, /^oklch\(/);
+});
+
 test("share fragments round-trip canonical overrides and ignore invalid or unknown inputs", () => {
   const edits = new Map([
     ["typography.font_size.body", "1.5rem"],
     ["typography.font_family.ui", '"Avenir Next", sans-serif'],
     ["player.captions.text", "#aabbccdd"],
+    ["player.captions.window", "oklch(20% 0.04 260 / 0.8)"],
   ]);
   const hash = writeEdits(edits);
   assert.match(hash, /^#player\.captions\.text=%23aabbccdd&/);
