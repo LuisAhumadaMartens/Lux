@@ -91,7 +91,7 @@ test("live edits update aliases, report contrast and round-trip on a prefixed si
     const background = page.getByLabel("color.control.background", { exact: true });
     const buttonContrast = page.getByRole("row").filter({ hasText: "player.button.foreground / player.button.background" });
     assert.equal(await page.locator("#contrast-pairs tr").count(), 11);
-    assert.match(await buttonContrast.innerText(), /Pass/);
+    assert.match(await buttonContrast.innerText(), /Meets 4\.5:1 in preview/);
     await foreground.fill("#ffffff");
     await background.fill("#ffffff");
     assert.equal(await preview.evaluate((element) =>
@@ -112,7 +112,51 @@ test("live edits update aliases, report contrast and round-trip on a prefixed si
     await page.getByRole("button", { name: "Reset overrides", exact: true }).click();
     assert.equal(await background.inputValue(), "");
     assert.equal(await page.getByLabel("Share this preview").inputValue(), url);
-    assert.match(await buttonContrast.innerText(), /Pass/);
+    assert.match(await buttonContrast.innerText(), /Meets 4\.5:1 in preview/);
+  } finally {
+    await page.close();
+  }
+});
+
+test("shows shipped colours in OKLCH and accepts, previews and exports OKLCH edits", async () => {
+  const page = await browser.newPage({ colorScheme: "dark" });
+  try {
+    await page.goto(url);
+    await page.getByText("Semantic · color", { exact: true }).click();
+    const preview = page.locator("lux-player");
+    const foreground = page.getByLabel("color.control.foreground", { exact: true });
+    const background = page.getByLabel("color.control.background", { exact: true });
+    const buttonContrast = page.getByRole("row").filter({ hasText: "player.button.foreground / player.button.background" });
+    assert.match(await page.getByLabel("color.accent.played", { exact: true }).getAttribute("placeholder"),
+      /^oklch\(68\.48% 0\.1479 237\.32\)$/);
+    assert.equal(await page.getByLabel("Pick color.accent.played", { exact: true }).inputValue(), "#0ea5e9");
+    assert.match(await buttonContrast.innerText(), /Meets 4\.5:1 in preview/);
+
+    await foreground.fill("oklch(76% 0.27 220)");
+    await background.fill("#484848");
+    assert.match(await buttonContrast.innerText(), /4\.95:1\s+Meets 4\.5:1 in preview/);
+    assert.equal(await page.getByRole("heading", { name: "sRGB contrast preview" }).isVisible(), true);
+    assert.equal(await page.getByText("on the exported tokens to check the minimum across all gamuts and token contexts.").isVisible(), true);
+
+    await foreground.fill("oklch(1 0 0)");
+    await background.fill("oklch(100% 0 0)");
+    assert.equal(await preview.evaluate((element) =>
+      getComputedStyle(element).getPropertyValue("--lux-player-button-background").trim()), "oklch(100% 0 0)");
+    assert.equal(await page.getByLabel("Pick color.control.background", { exact: true }).inputValue(), "#ffffff");
+    assert.match(await buttonContrast.innerText(), /1\.00:1\s+Below 4\.5:1/);
+    await background.fill("oklch(120% 0 0)");
+    assert.equal(await background.getAttribute("aria-invalid"), "true");
+
+    await background.fill("oklch(20% 0.04 260 / 50%)");
+    assert.match(await buttonContrast.innerText(), /Needs an opaque backdrop/);
+    const shared = await page.getByLabel("Share this preview").inputValue();
+    await page.goto(shared);
+    await page.getByText("Semantic · color", { exact: true }).click();
+    assert.equal(await background.inputValue(), "oklch(20% 0.04 260 / 0.5)");
+    const text = await page.getByLabel("Patch against the shipped tokens").inputValue();
+    assert.match(text, /^\+\s+"colorSpace": "oklch",$/m);
+    assert.match(text, /^\+\s+"components": \[0\.2, 0\.04, 260\],$/m);
+    assert.match(text, /^\+\s+"alpha": 0\.5$/m);
   } finally {
     await page.close();
   }
@@ -149,7 +193,7 @@ test("exports edits as a patch and changed token files, and rejects an unexporta
     assert.equal(await page.locator("#export-files a").count(), 4);
 
     await page.getByLabel("color.text.primary", { exact: true }).fill("#101010");
-    assert.match(await status.innerText(), /3 overrides ready\. \d+ contrast pairs? (is|are) below the minimum/);
+    assert.match(await status.innerText(), /3 overrides ready\. \d+ contrast pairs? (is|are) below the preview minimum/);
 
     await page.getByText("Semantic · elevation", { exact: true }).click();
     await page.getByLabel("elevation.raised", { exact: true }).fill("none");

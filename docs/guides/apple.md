@@ -51,11 +51,16 @@ let package = Package(
         .binaryTarget(name: "Lux", path: "Frameworks/Lux.xcframework"),
         .target(name: "LuxConsumer", dependencies: ["Lux"]),
         .target(name: "LuxPlayerUI", dependencies: ["LuxConsumer", "Lux"]),
-        .testTarget(name: "LuxConsumerTests", dependencies: ["LuxConsumer", "LuxPlayerUI", "Lux"])
+        .testTarget(
+            name: "LuxConsumerTests",
+            dependencies: ["LuxConsumer", "LuxPlayerUI", "Lux"],
+            resources: [.process("Resources")]
+        )
     ]
 )
 ```
 
+The XCFramework build stages this package in `build/apple/swiftpm-consumer` with the generated test resources.
 The package builds in Swift 6 language mode. Release automation will generate the URL-and-checksum manifest in the
 distribution repository when a package is published, as [ADR-0012](../adr/0012-repository-topology-and-packaging.md)
 requires.

@@ -2,6 +2,7 @@ add_library(umbra_base STATIC
   base.cc
   bit_reader.cc
   byte_reader.cc
+  json.cc
   lock.cc
   sequence_checker.cc
   sequence_token.cc
