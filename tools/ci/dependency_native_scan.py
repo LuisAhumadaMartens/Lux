@@ -10,6 +10,8 @@ import re
 import subprocess
 import sys
 import tarfile
+import time
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -49,6 +51,13 @@ AUTOMAKE_FILES = (
 SHA = re.compile(r"^[0-9a-f]{40}$")
 MAX_ARCHIVE = 256 * 1024 * 1024
 MAX_CONTENT = 1024 * 1024 * 1024
+RATE_LIMIT_MARKER = "API rate limit exceeded"
+MAX_RATE_LIMIT_WAIT = 90
+RATE_LIMIT_ATTEMPTS = 3
+
+
+class RateLimited(OSError):
+    pass
 
 
 class SameHostRedirect(urllib.request.HTTPRedirectHandler):
@@ -63,6 +72,43 @@ class SameHostRedirect(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(request, fp, code, message, headers, new_url)
 
 
+def rate_limit_wait(error, now):
+    if error.code not in (403, 429):
+        return None
+    headers = error.headers
+    retry_after = headers.get("Retry-After") if headers else None
+    reset = headers.get("X-RateLimit-Reset") if headers else None
+    remaining = headers.get("X-RateLimit-Remaining") if headers else None
+    try:
+        if retry_after is not None:
+            return max(0, int(retry_after))
+        if remaining == "0" and reset is not None:
+            return max(0, int(reset) - int(now))
+    except ValueError:
+        return None
+    return None
+
+
+def open_api(request):
+    opener = urllib.request.build_opener(SameHostRedirect())
+    for attempt in range(RATE_LIMIT_ATTEMPTS):
+        try:
+            return opener.open(request, timeout=60)
+        except urllib.error.HTTPError as error:
+            wait = rate_limit_wait(error, time.time())
+            if wait is None:
+                raise
+            if wait > MAX_RATE_LIMIT_WAIT or attempt == RATE_LIMIT_ATTEMPTS - 1:
+                raise RateLimited(f"GitHub {RATE_LIMIT_MARKER} for {request.full_url}") from error
+            time.sleep(wait + 1)
+    raise AssertionError("unreachable")
+
+
+def split_rate_limited(unresolved):
+    limited = [item for item in unresolved if RATE_LIMIT_MARKER in item]
+    return [item for item in unresolved if RATE_LIMIT_MARKER not in item], limited
+
+
 def confirm_commit(host, repository, commit):
     if host == "github.com":
         url = f"https://api.github.com/repos/{repository}/commits/{commit}"
@@ -75,7 +121,7 @@ def confirm_commit(host, repository, commit):
     if token:
         headers["Authorization"] = f"Bearer {token}"
     request = urllib.request.Request(url, headers=headers)
-    with urllib.request.build_opener(SameHostRedirect()).open(request, timeout=60) as response:
+    with open_api(request) as response:
         body = response.read(5 * 1024 * 1024 + 1)
     if len(body) > 5 * 1024 * 1024:
         raise ValueError(f"oversized commit response for {repository}")
@@ -89,7 +135,7 @@ def api_json(url, token=None, pagination=False):
     if token:
         headers["Authorization"] = f"Bearer {token}"
     request = urllib.request.Request(url, headers=headers)
-    with urllib.request.build_opener(SameHostRedirect()).open(request, timeout=60) as response:
+    with open_api(request) as response:
         body = response.read(10 * 1024 * 1024 + 1)
         next_page = response.headers.get("X-Next-Page") if pagination else None
     if pagination and next_page is None:
@@ -503,11 +549,19 @@ def build_input(installed, triplet):
     return {"results": [{"packages": list(packages.values())}]}, ports, provenance, unresolved
 
 
+def report_rate_limited():
+    output = os.environ.get("GITHUB_OUTPUT")
+    if output:
+        with open(output, "a", encoding="utf-8") as stream:
+            stream.write("rate_limited=true\n")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--installed", type=pathlib.Path, required=True)
     parser.add_argument("--triplet", required=True)
     parser.add_argument("--output", type=pathlib.Path, required=True)
+    parser.add_argument("--tolerate-rate-limit", action="store_true")
     args = parser.parse_args()
     try:
         args.output.mkdir(parents=True, exist_ok=True)
@@ -519,9 +573,18 @@ def main():
         (args.output / "provenance.json").write_text(
             json.dumps({"resolved": provenance, "unresolved": unresolved}, indent=2) + "\n",
             encoding="utf-8")
-        for error in unresolved:
+        hard, limited = split_rate_limited(unresolved)
+        for error in hard:
             print(f"unscanned: {error}", file=sys.stderr)
-        return 1 if unresolved else 0
+        for error in limited:
+            print(f"rate limited: {error}", file=sys.stderr)
+        if hard:
+            return 1
+        if limited and not args.tolerate_rate_limit:
+            return 1
+        if limited:
+            report_rate_limited()
+        return 0
     except (OSError, ValueError, KeyError, TypeError, third_party.InventoryError) as error:
         print(f"native inventory failed: {error}", file=sys.stderr)
         return 2

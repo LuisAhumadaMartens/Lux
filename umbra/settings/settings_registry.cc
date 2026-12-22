@@ -268,7 +268,7 @@ constexpr std::string_view kAllowed199 =
     "uniform\n"
     "drop_shadow\n";
 
-constexpr std::string_view kAllowed201 =
+constexpr std::string_view kAllowed202 =
     "default\n"
     "monospace_serif\n"
     "proportional_serif\n"
@@ -278,43 +278,43 @@ constexpr std::string_view kAllowed201 =
     "cursive\n"
     "small_caps\n";
 
-constexpr std::string_view kAllowed209 =
+constexpr std::string_view kAllowed210 =
     "settings\n"
     "platform\n";
 
-constexpr std::string_view kAllowed225 =
+constexpr std::string_view kAllowed226 =
     "none\n"
     "landscape\n";
 
-constexpr std::string_view kAllowed226 =
+constexpr std::string_view kAllowed227 =
     "auto\n"
     "element\n"
     "pseudo\n"
     "native_video\n";
 
-constexpr std::string_view kAllowed231 =
+constexpr std::string_view kAllowed232 =
     "platform\n"
     "always\n"
     "never\n";
 
-constexpr std::string_view kAllowed236 =
+constexpr std::string_view kAllowed237 =
     "auto\n"
     "on\n"
     "off\n";
 
-constexpr std::string_view kAllowed241 =
+constexpr std::string_view kAllowed242 =
     "optional\n"
     "required\n";
 
-constexpr std::string_view kAllowed245 =
+constexpr std::string_view kAllowed246 =
     "auto\n"
     "sdr\n";
 
-constexpr std::string_view kAllowed246 =
+constexpr std::string_view kAllowed247 =
     "bt2390\n"
     "clip\n";
 
-constexpr std::array<SettingInfo, 247> kSettings{
+constexpr std::array<SettingInfo, 248> kSettings{
     {
         SettingInfo{
             .name = "abr.bandwidth.min_sample_bytes",
@@ -7238,6 +7238,42 @@ constexpr std::array<SettingInfo, 247> kSettings{
             .default_list = "",
         },
         SettingInfo{
+            .name = "text.follow_system_preference",
+            .type = ValueType::kBoolean,
+            .apply = ApplyMode::kNextLoad,
+            .audience = Audience::kIntegrator,
+            .stability = Stability::kExperimental,
+            .themeable = Themeable::kNo,
+            .platforms =
+                PlatformSet{
+                    Platform::kLinux,
+                    Platform::kMacos,
+                    Platform::kWindows,
+                    Platform::kAndroid,
+                    Platform::kGoogleTv,
+                    Platform::kIos,
+                    Platform::kIpados,
+                    Platform::kTvos,
+                    Platform::kWeb,
+                },
+            .deprecated = false,
+            .explicitly_set = false,
+            .default_is_unset = false,
+            .replacement = "",
+            .auto_policy = "",
+            .min_integer = 0,
+            .max_integer = 0,
+            .min_double = 0.0,
+            .max_double = 0.0,
+            .allowed = "",
+            .string_format = "",
+            .default_boolean = false,
+            .default_integer = 0,
+            .default_double = 0.0,
+            .default_string = "",
+            .default_list = "",
+        },
+        SettingInfo{
             .name = "text.font_family",
             .type = ValueType::kEnum,
             .apply = ApplyMode::kLive,
@@ -7265,7 +7301,7 @@ constexpr std::array<SettingInfo, 247> kSettings{
             .max_integer = 0,
             .min_double = 0.0,
             .max_double = 0.0,
-            .allowed = kAllowed201,
+            .allowed = kAllowed202,
             .string_format = "",
             .default_boolean = false,
             .default_integer = 0,
@@ -7553,7 +7589,7 @@ constexpr std::array<SettingInfo, 247> kSettings{
             .max_integer = 0,
             .min_double = 0.0,
             .max_double = 0.0,
-            .allowed = kAllowed209,
+            .allowed = kAllowed210,
             .string_format = "",
             .default_boolean = false,
             .default_integer = 0,
@@ -8115,7 +8151,7 @@ constexpr std::array<SettingInfo, 247> kSettings{
             .max_integer = 0,
             .min_double = 0.0,
             .max_double = 0.0,
-            .allowed = kAllowed225,
+            .allowed = kAllowed226,
             .string_format = "",
             .default_boolean = false,
             .default_integer = 0,
@@ -8143,7 +8179,7 @@ constexpr std::array<SettingInfo, 247> kSettings{
             .max_integer = 0,
             .min_double = 0.0,
             .max_double = 0.0,
-            .allowed = kAllowed226,
+            .allowed = kAllowed227,
             .string_format = "",
             .default_boolean = false,
             .default_integer = 0,
@@ -8309,7 +8345,7 @@ constexpr std::array<SettingInfo, 247> kSettings{
             .max_integer = 0,
             .min_double = 0.0,
             .max_double = 0.0,
-            .allowed = kAllowed231,
+            .allowed = kAllowed232,
             .string_format = "",
             .default_boolean = false,
             .default_integer = 0,
@@ -8465,7 +8501,7 @@ constexpr std::array<SettingInfo, 247> kSettings{
             .max_integer = 0,
             .min_double = 0.0,
             .max_double = 0.0,
-            .allowed = kAllowed236,
+            .allowed = kAllowed237,
             .string_format = "",
             .default_boolean = false,
             .default_integer = 0,
@@ -8645,7 +8681,7 @@ constexpr std::array<SettingInfo, 247> kSettings{
             .max_integer = 0,
             .min_double = 0.0,
             .max_double = 0.0,
-            .allowed = kAllowed241,
+            .allowed = kAllowed242,
             .string_format = "",
             .default_boolean = false,
             .default_integer = 0,
@@ -8776,7 +8812,7 @@ constexpr std::array<SettingInfo, 247> kSettings{
             .max_integer = 0,
             .min_double = 0.0,
             .max_double = 0.0,
-            .allowed = kAllowed245,
+            .allowed = kAllowed246,
             .string_format = "",
             .default_boolean = false,
             .default_integer = 0,
@@ -8806,7 +8842,7 @@ constexpr std::array<SettingInfo, 247> kSettings{
             .max_integer = 0,
             .min_double = 0.0,
             .max_double = 0.0,
-            .allowed = kAllowed246,
+            .allowed = kAllowed247,
             .string_format = "",
             .default_boolean = false,
             .default_integer = 0,

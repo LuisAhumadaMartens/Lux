@@ -33,6 +33,7 @@ constexpr float kTransferPqMode = 1.0F;
 constexpr float kTransferHlgMode = 2.0F;
 constexpr float kPqOutputMode = 2.0F;
 constexpr float kExtendedLinearOutputMode = 3.0F;
+constexpr float kHdr10SceneOutputMode = 4.0F;
 
 constexpr double kSrgbLinearLimit = 0.04045;
 constexpr double kSrgbLinearSlope = 12.92;
@@ -382,6 +383,12 @@ ToneMapParams ComputeHdr10Params(HdrTransfer transfer) {
   params.curve = {0.0F, static_cast<float>(kHlgNominalPeakNits),
                   static_cast<float>(HlgSystemGamma(kHlgNominalPeakNits)),
                   0.0F};
+  return params;
+}
+
+ToneMapParams ComputeHdr10SceneParams(HdrTransfer transfer) {
+  ToneMapParams params = ComputeHdr10Params(transfer);
+  params.mode.at(1) = kHdr10SceneOutputMode;
   return params;
 }
 

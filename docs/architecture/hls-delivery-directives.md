@@ -223,9 +223,11 @@ final segment whole after fetching its parts
 fault and successful reload to occur between `playing` and `ended`, with no `waiting` event in that interval.
 After the reload, the player must request another part that the origin answers with HTTP 200, and present another
 video frame. The recovery tests allow at most one whole request per live segment. These tests cover single
-scripted faults with a four-second part hold-back. A general stall-duration limit for
-[D-13](https://github.com/LuisAhumadaMartens/lux/issues/13) is still open under
-[#223](https://github.com/LuisAhumadaMartens/lux/issues/223). The tests in
+scripted faults with a four-second part hold-back. The stall limit that
+[D-13](https://github.com/LuisAhumadaMartens/lux/issues/13) leaves to
+[#223](https://github.com/LuisAhumadaMartens/lux/issues/223) is zero: a 400 or 503 reply to a blocking reload
+recovers only if playback never reports `waiting`. Pending decision 149 records the limit. A longer allowance
+needs a stall measurement that the tests do not have. The tests in
 `tools/conformance/test_ll_hls_origin.py` cover the origin itself.
 
 ## Not yet covered
