@@ -284,6 +284,15 @@ The Google Fonts subset uses the Noto Sans JP name and leaves the Reserved Font 
 The [fixture instructions](docs/architecture/text-golden-testing.md#japanese-test-font) record its source and checksum.
 Only the test executable loads the font.
 
+### Test fonts for Arabic and Hebrew captions
+
+The desktop caption golden uses subsets of Noto Sans Arabic Regular 2.012 and Noto Sans Hebrew Regular 3.001 under
+OFL-1.1 ([Arabic licence](test/antumbra/desktop_ui/captions/noto_sans_arabic_OFL.txt),
+[Hebrew licence](test/antumbra/desktop_ui/captions/noto_sans_hebrew_OFL.txt)). Both retain the Noto Project Authors
+copyright notice and use no Reserved Font Name. The
+[fixture instructions](docs/architecture/text-golden-testing.md#arabic-and-hebrew-test-fonts) record their source and
+checksums. Only the test executable loads the fonts.
+
 ### Font outlines in the brand artwork
 
 | Field | Record |
