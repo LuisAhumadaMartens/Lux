@@ -990,6 +990,44 @@ test(`${browserName} dismisses settings menus when tabbing to another control`, 
   }
 });
 
+test(`${browserName} changes RTL bar direction live and follows its physical focus edges`, { skip: skipDesktop }, async () => {
+  const { page, failures, close } = await openEngine({ "ui.spatial_navigation": "on" }, "/hls/master.m3u8", undefined, {
+    contextOptions: { locale: "ar-EG" },
+  });
+  try {
+    await ready(page);
+    const control = (name) => page.locator(`lux-player [data-control=${name}]`);
+    const focused = (name) => control(name).and(page.locator(":focus")).waitFor({ timeout: 3000 });
+    const expectDirection = async (dir) => {
+      await page.locator(`lux-player [part=controls][dir=${dir}]`).waitFor();
+      const modes = await fixture(page, 'element.ui.section("modes")');
+      assert.equal(modes.rtl, true);
+      assert.equal(modes.control_bar_rtl, dir === "rtl");
+      const play = await control("play_pause").boundingBox();
+      const mute = await control("mute").boundingBox();
+      assert.equal(play.x > mute.x, dir === "rtl");
+    };
+    await expectDirection("rtl");
+    await control("play_pause").focus();
+    await page.keyboard.press("ArrowLeft");
+    await focused("mute");
+    await fixture(page, 'player.setSetting("ui.controls.rtl_layout", "menus-only")');
+    await expectDirection("ltr");
+    await focused("mute");
+    await page.keyboard.press("ArrowLeft");
+    await focused("play_pause");
+    await fixture(page, 'player.setSetting("ui.controls.rtl_layout", "mirror")');
+    await expectDirection("rtl");
+    await focused("play_pause");
+    await page.keyboard.press("ArrowLeft");
+    await focused("mute");
+    assert.deepEqual(await fixture(page, "globalThis.fixture.errors"), []);
+    assert.deepEqual(failures, []);
+  } finally {
+    await close();
+  }
+});
+
 test("on the tv layout the shared playback controls are reachable with arrows and Enter alone", { skip: skipChromium }, async () => {
   const { context, page, failures } = await openEngine({ "ui.spatial_navigation": "on" }, "/hls/master.m3u8");
   try {

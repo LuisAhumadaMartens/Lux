@@ -85,6 +85,7 @@ struct TextCue {
   double region_y_percent = 0.0;
   double region_width_percent = 100.0;
   double region_height_percent = 100.0;
+  bool vertical_growing_right = false;
 };
 
 struct BitmapCue {

@@ -141,6 +141,7 @@ struct ModesSection {
   bool pip_held = false;
   Layout layout = Layout::kDesktop;
   bool rtl = false;
+  bool control_bar_rtl = false;
   friend bool operator==(const ModesSection&, const ModesSection&) = default;
 };
 
@@ -156,7 +157,7 @@ struct ViewModel {
 [[nodiscard]] std::vector<ControlView> DeriveControls(const UiState& state,
                                                       const UiConfig& config);
 [[nodiscard]] std::vector<FocusEdges> BuildFocusEdges(
-    const std::vector<ControlView>& controls);
+    const std::vector<ControlView>& controls, bool control_bar_rtl);
 [[nodiscard]] std::optional<ControlId> NearestFocusable(
     const std::vector<ControlView>& controls, ControlId from);
 [[nodiscard]] const ControlView* FindControl(
