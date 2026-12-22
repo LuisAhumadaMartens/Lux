@@ -224,7 +224,7 @@ TEST_P(LayoutCaseTest, TheViewModelAndFocusMatchTheRecordedGolden) {
   out.End('}');
   const std::string actual = out.Take();
   const std::string path =
-      absl::StrCat(LUX_UI_GOLDEN_DIR, "/layout_", item.name, ".json");
+      absl::StrCat(LUX_UI_GOLDEN_DIR, "/layout/", item.name, ".json");
   const std::string expected = ReadFile(path);
   if (expected.empty()) {
     std::ofstream(path, std::ios::binary) << actual;
