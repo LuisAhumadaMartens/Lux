@@ -101,7 +101,7 @@ token path. It returns false when it reports an error. A warning does not change
 | Settings | `theme.settings.key` names a key that is not themeable; `theme.settings.member` rejects `ui.video.fit`, `ui.size.mode` and `ui.size.aspect_ratio` in `settings`; `theme.settings.required`, `value` and `limit`; `theme.option.*` check option names, declared values, defaults and overlays |
 | Layouts | `theme.layout.class`, `slots`, `slot`, `rest`, `region`, `item`, `control`, `unplaceable`, `limit`, `surface`, `name` and `defaults`; `theme.layout.progress` allows progress once; `theme.layout.grow` allows one growing item in a row; `theme.layout.placement` requires each declared slot and the rest slot exactly once |
 | Filter stacks | `theme.filter.length`, `operation`, `member`, `parameter`, `range`, `colour`, `name`, `limit`, `stack`; `theme.filter.blur.position` and `blur.unit`; `theme.filter.effect.stack`, `nested`, `fallback`, `name` and `parameters`; `theme.filter.unknown` and `ambient` check the stack that `ui.video.fill.filter` names, in `settings` or in an option overlay |
-| Icons and assets | `theme.icon.unknown` and `route` reject names outside the replaceable set; `theme.icon.omitted` is a warning for each replaceable icon the theme leaves out; `theme.surface.*`, `theme.decoration.*` and `theme.route.*` check the other sections |
+| Icons and assets | `theme.icon.unknown` and `route` reject names outside the replaceable set; `theme.icon.omitted` is a warning for each replaceable icon the theme leaves out, and `theme.icon.required` is the error that replaces it when `ValidationOptions::official` is set; `theme.surface.*`, `theme.decoration.*` and `theme.route.*` check the other sections |
 
 Token ranges follow the contract: opacity from 0 to 1, a layer not below 0, a dimension of at least 0 in `px` or
 `rem`, a duration of at most the contract's transition limit, cubic Bézier abscissas from 0 to 1, a font weight from 1
@@ -113,6 +113,23 @@ The validator does not yet check fonts, animations, contrast or gamut. Those bel
 programme. The test corpus in `tools/design/theme_contract_cases.json` also drives the validator: every case the schema
 accepts must produce no error, apart from a layout that declares a rest slot and never places it, which the
 validator rejects by design.
+
+## Default icons
+
+The icon catalogue in `design/icons/icons.json` is embedded in `umbra::theme` at configure time, the same way as the
+contract. `EmbeddedIcons` parses it once into one SVG document per replaceable icon on the contract's 24-unit grid, and
+rejects a catalogue with a repeated name, path data that is not plain, or a shape the SVG reader refuses. A test checks
+that the embedded set is exactly the contract's replaceable set and that no route icon (`airplay`, `cast`) has artwork.
+
+`ResolveIcons` returns one `ResolvedIcon` for every replaceable icon in the contract. An icon the theme declares in the
+`icons` member resolves to the theme's own file and is marked `from_theme`. Every other icon resolves to the embedded
+artwork, and `ValidateTheme` has already reported one `theme.icon.omitted` warning for it. Route icons are never
+resolved: the platform draws them, and `theme.icon.route` rejects a theme that supplies one.
+
+The strict check for official themes is `ValidateTheme` with `ValidationOptions::official` set: a replaceable icon the
+theme omits is then a `theme.icon.required` error instead of a `theme.icon.omitted` warning. The `--strict` mode of the
+future `lux-theme check` command sets that option. The contrast check of the route-control tokens belongs to the colour
+resolver, which is a separate issue of the theming programme.
 
 ## Limits
 

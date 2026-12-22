@@ -451,7 +451,10 @@ void CheckIcons(ManifestContext& context,
     }
   }
   for (const std::string& name : contract.replaceable_icons) {
-    if (!present.contains(name)) {
+    if (!present.contains(name) && context.official) {
+      context.Error("theme.icon.required", Child("/icons", name),
+                    absl::StrCat("an official theme provides ", name));
+    } else if (!present.contains(name)) {
       context.Warning("theme.icon.omitted", Child("/icons", name),
                       absl::StrCat("the theme omits ", name,
                                    "; the embedded artwork draws it"));
@@ -768,6 +771,7 @@ void CheckOptions(ManifestContext& context,
 }
 
 bool ValidateTheme(const ThemeFiles& files, const Contract& contract,
+                   const ValidationOptions& options,
                    std::vector<Diagnostic>& diagnostics) {
   ManifestContext context{.files = &files,
                           .contract = &contract,
@@ -775,6 +779,7 @@ bool ValidateTheme(const ThemeFiles& files, const Contract& contract,
                           .filter_names = {},
                           .surface_names = {},
                           .decoration_names = {},
+                          .official = options.official,
                           .errors = 0};
   const auto found = files.find(std::string(kManifestFile));
   if (found == files.end()) {
@@ -810,6 +815,12 @@ bool ValidateTheme(const ThemeFiles& files, const Contract& contract,
   CheckFilters(context, *manifest);
   CheckLayouts(context, *manifest);
   return context.errors == 0;
+}
+
+bool ValidateTheme(const ThemeFiles& files, const Contract& contract,
+                   std::vector<Diagnostic>& diagnostics) {
+  return ValidateTheme(files, contract, ValidationOptions{.official = false},
+                       diagnostics);
 }
 
 bool ValidateTheme(const ThemeFiles& files,
