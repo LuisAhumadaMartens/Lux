@@ -75,7 +75,7 @@ if(LUX_BUILD_ADS)
       "$<TARGET_FILE:desktop_ui_golden_test>" "${PROJECT_SOURCE_DIR}/test/umbra/demux/fixtures"
       "${PROJECT_SOURCE_DIR}/test/fixtures/web/mse_conformance"
     LABELS conformance
-    PROPERTIES ${_gpu_environment} SKIP_RETURN_CODE 77 TIMEOUT 90 RESOURCE_LOCK lux_display_link_window)
+    PROPERTIES ${_gpu_environment} SKIP_RETURN_CODE 77 TIMEOUT 600 RESOURCE_LOCK lux_display_link_window)
 endif()
 
 add_test(NAME desktop_ui_literal_lint

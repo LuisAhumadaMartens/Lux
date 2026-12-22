@@ -8,6 +8,45 @@ import tempfile
 from evidence_playback import LoopbackServer
 
 
+CASE_TIMEOUT = 90
+SUITE = "VastWindowConformance"
+
+
+def decode(output):
+    if output is None:
+        return ""
+    return output if isinstance(output, str) else output.decode("utf-8", "replace")
+
+
+def case_names(test_binary, environment):
+    listing = subprocess.run([test_binary, f"--gtest_filter={SUITE}.*", "--gtest_list_tests"],
+                             env=environment, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                             text=True, check=False, timeout=CASE_TIMEOUT)
+    names = [line.strip() for line in listing.stdout.splitlines() if line.startswith("  ")]
+    if listing.returncode or not names:
+        print(listing.stdout, end="")
+        sys.exit(f"Could not list the {SUITE} cases")
+    return names
+
+
+def run_cases(test_binary, environment):
+    skipped = False
+    for name in case_names(test_binary, environment):
+        try:
+            run = subprocess.run([test_binary, f"--gtest_filter={SUITE}.{name}"], env=environment,
+                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                                 check=False, timeout=CASE_TIMEOUT)
+        except subprocess.TimeoutExpired as expired:
+            print(decode(expired.stdout), end="")
+            print(f"{SUITE}.{name} stalled for {CASE_TIMEOUT} seconds")
+            return 1
+        print(run.stdout, end="")
+        if run.returncode:
+            return run.returncode
+        skipped = skipped or "[  SKIPPED ]" in run.stdout
+    return 77 if skipped else 0
+
+
 def main(test_binary, fixture_dir, adaptive_dir):
     content = "abr_baseline_160x90.mp4"
     creative = "progressive_faststart.mp4"
@@ -31,15 +70,9 @@ def main(test_binary, fixture_dir, adaptive_dir):
             if sys.platform == "linux":
                 environment.setdefault("SDL_AUDIO_DRIVER", "dummy")
                 environment.setdefault("SDL_VIDEO_DRIVER", "offscreen")
-            run = subprocess.run([test_binary, "--gtest_filter=VastWindowConformance.*",
-                                  "--gtest_fail_if_no_test_selected"], env=environment,
-                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                 text=True, check=False, timeout=75)
-            print(run.stdout, end="")
-            if run.returncode:
-                return run.returncode
-            if "[  SKIPPED ]" in run.stdout:
-                return 77
+            status = run_cases(test_binary, environment)
+            if status:
+                return status
             if missing := server.missing_gets([content, creative, *beacons, *impressions, *adaptive]):
                 sys.exit(f"Desktop playback did not fetch {missing}")
             if server.missing_gets(unplayed) != sorted(unplayed):
