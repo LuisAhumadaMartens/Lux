@@ -425,7 +425,7 @@ button[data-control="live"][data-live-edge="true"] .icon {
   background: var(--lux-color-text-disabled);
 }
 .played {
-  left: 0;
+  inset-inline-start: 0;
   background: var(--lux-player-seekbar-played);
 }
 .marker {
@@ -491,6 +491,10 @@ input[type="range"]::-moz-range-track {
   border-radius: var(--lux-radius-medium);
   background: var(--lux-color-surface-overlay);
   box-shadow: var(--lux-elevation-panel);
+}
+.controls[dir="rtl"] + .menu {
+  left: var(--lux-spacing-medium);
+  right: auto;
 }
 .root[data-layout="mobile"] .menu {
   --menu-bottom: var(--lux-spacing-small);
@@ -1059,7 +1063,7 @@ export class LuxPlayerElement extends HTMLElement {
   }
 
   #locale() {
-    return resolveUiLocale(this.getAttribute("lang") ?? globalThis.navigator?.language ?? "en");
+    return this.getAttribute("lang") ?? globalThis.navigator?.language ?? "en";
   }
 
   #text(key, args = {}) {
@@ -1324,7 +1328,7 @@ export class LuxPlayerElement extends HTMLElement {
     const adBand = element("div", { part: "ad-band", class: "ad-band", hidden: "" });
     const stats = element("dl", { part: "stats", class: "stats", hidden: "" });
 
-    const time = element("span", { part: "time", class: "time" });
+    const time = element("span", { part: "time", class: "time", dir: "ltr" });
     const statsButton = element("button", {
       part: "button stats-button", type: "button", "data-chrome": "stats", "aria-pressed": "false",
     }, [iconNode()]);
@@ -1340,13 +1344,13 @@ export class LuxPlayerElement extends HTMLElement {
     const seek = element("input", {
       part: "seek", type: "range", min: "0", max: "1", step: "0.01", value: "0", "data-control": "seek_bar", tabindex: "0", disabled: "",
     });
-    const seekbar = element("div", { part: "seekbar", class: "seekbar", dir: "ltr" }, [track, seek]);
+    const seekbar = element("div", { part: "seekbar", class: "seekbar" }, [track, seek]);
 
     const progress = element("div", { class: "progress" });
     const leading = element("div", { class: "leading" });
     const trailing = element("div", { class: "trailing" });
-    const bar = element("div", { part: "bar", class: "bar", dir: "ltr" }, [leading, time, element("span", { class: "spacer" }), custom, trailing]);
-    const controls = element("div", { part: "controls", class: "controls", role: "group" }, [progress, bar]);
+    const bar = element("div", { part: "bar", class: "bar" }, [leading, time, element("span", { class: "spacer" }), custom, trailing]);
+    const controls = element("div", { part: "controls", class: "controls", role: "group", dir: "ltr" }, [progress, bar]);
     const menuList = element("ul", { role: "menu" });
     const menu = element("div", { part: "menu", class: "menu", hidden: "" }, [menuList]);
     const politeLive = element("div", { class: "sr-only", role: "status", "aria-live": "polite" });
@@ -1484,6 +1488,7 @@ export class LuxPlayerElement extends HTMLElement {
       this.#updatePoster();
       return;
     }
+    parts.controls.dir = modes.control_bar_rtl ? "rtl" : "ltr";
     const suspended = modes.pip.suspended;
     const visible = modes.chrome_visible && !suspended;
     this.#root.setAttribute("data-controls", visible ? "visible" : "hidden");
@@ -1656,7 +1661,7 @@ export class LuxPlayerElement extends HTMLElement {
     }
     parts.buffered.replaceChildren(...range.bar.buffered_us.map(([from, to]) => {
       const node = element("div", { part: "seekbar-buffered", class: "buffered" });
-      node.style.left = `${percent(from - range.start, range.length)}%`;
+      node.style.insetInlineStart = `${percent(from - range.start, range.length)}%`;
       node.style.width = `${percent(Math.min(to, range.end) - Math.max(from, range.start), range.length)}%`;
       return node;
     }));
@@ -1682,7 +1687,7 @@ export class LuxPlayerElement extends HTMLElement {
           node.dataset.played = "";
         }
         const from = Math.max(marker.start_us, range.start);
-        node.style.left = `${percent(from - range.start, range.length)}%`;
+        node.style.insetInlineStart = `${percent(from - range.start, range.length)}%`;
         if (marker.occupies === "range") {
           const to = Math.min(marker.start_us + marker.duration_us, range.end);
           node.style.width = `${percent(to - from, range.length)}%`;
@@ -1693,7 +1698,7 @@ export class LuxPlayerElement extends HTMLElement {
       .filter((time) => time >= startSeconds && time <= range.end / 1e6)
       .map((time) => {
         const node = element("div", { part: "seekbar-marker", class: "marker" });
-        node.style.left = `${percent(time - startSeconds, lengthSeconds)}%`;
+        node.style.insetInlineStart = `${percent(time - startSeconds, lengthSeconds)}%`;
         return node;
       }));
   }
@@ -1869,7 +1874,8 @@ export class LuxPlayerElement extends HTMLElement {
     const entry = this.#controlNodes.get(target);
     if (target === "fullscreen" && this.#presentationController.fullscreenMode === null) {
       const edge = this.#sections.focus.edges.find(({ id }) => id === target);
-      this.#focusSharedControl(edge?.right ?? edge?.left ?? edge?.up);
+      const horizontal = this.#parts.controls.dir === "rtl" ? edge?.left ?? edge?.right : edge?.right ?? edge?.left;
+      this.#focusSharedControl(horizontal ?? edge?.up);
       return;
     }
     if (entry === undefined || entry.node.hidden) {
@@ -1986,7 +1992,8 @@ export class LuxPlayerElement extends HTMLElement {
 
   #fractionAt(event) {
     const rect = this.#parts.seekbar.getBoundingClientRect();
-    return rect.width > 0 ? clamp((event.clientX - rect.left) / rect.width, 0, 1) : 0;
+    const offset = this.#parts.controls.dir === "rtl" ? rect.right - event.clientX : event.clientX - rect.left;
+    return rect.width > 0 ? clamp(offset / rect.width, 0, 1) : 0;
   }
 
   #onSeekPointerDown(event) {
@@ -2081,7 +2088,8 @@ export class LuxPlayerElement extends HTMLElement {
     if (horizontal) {
       const index = row.indexOf(target);
       if (index >= 0) {
-        next = row[index + (key === "ArrowLeft" ? -1 : 1)];
+        const forward = (key === "ArrowRight") !== (this.#parts.controls.dir === "rtl");
+        next = row[index + (forward ? 1 : -1)];
       } else if (target === this.#root && !hasSeek && row.every((control) => custom.contains(control))) {
         next = row[0];
       }
@@ -2121,7 +2129,8 @@ export class LuxPlayerElement extends HTMLElement {
       return false;
     }
     const fullscreen = focus.edges.find(({ id }) => id === "fullscreen");
-    this.#focusSharedControl(fullscreen?.[direction === "down" ? "right" : direction]);
+    const forward = this.#parts.controls.dir === "rtl" ? "left" : "right";
+    this.#focusSharedControl(fullscreen?.[direction === "down" ? forward : direction]);
     return true;
   }
 
@@ -2209,8 +2218,9 @@ export class LuxPlayerElement extends HTMLElement {
 
   #onSliderKey(event, target, key) {
     const parts = this.#parts;
+    const right = parts.controls.dir === "rtl" ? -1 : 1;
     if (target === parts.seek) {
-      const steps = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1, PageDown: -SEEK_PAGE_STEPS, PageUp: SEEK_PAGE_STEPS }[key];
+      const steps = { ArrowLeft: -right, ArrowDown: -1, ArrowRight: right, ArrowUp: 1, PageDown: -SEEK_PAGE_STEPS, PageUp: SEEK_PAGE_STEPS }[key];
       if (steps !== undefined) {
         this.#send("SEEK_STEPS", { argument: steps });
         return true;
@@ -2222,7 +2232,7 @@ export class LuxPlayerElement extends HTMLElement {
       return false;
     }
     if (target?.getAttribute?.("data-control") === "volume") {
-      const steps = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 }[key];
+      const steps = { ArrowLeft: -right, ArrowDown: -1, ArrowRight: right, ArrowUp: 1 }[key];
       if (steps !== undefined) {
         this.#send("VOLUME_STEPS", { argument: steps });
         return true;

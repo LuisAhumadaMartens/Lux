@@ -1,7 +1,9 @@
 engineStrict: true
 savePrefix: ""
 overrides:
+  css-select: ">=7.0.0 <8.0.0"
   css-what: ">=8.1.0 <9.0.0"
   katex: ">=0.18.2 <0.19.0"
   parse5: ">=8.1.1 <9.0.0"
+  postcss-selector-parser: ">=7.1.8 <8.0.0"
   sharp: "-"

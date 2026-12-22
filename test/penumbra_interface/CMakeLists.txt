@@ -8,9 +8,11 @@ add_executable(penumbra_interface_test
   encoded_sample_test.cc
   drop_attribution_test.cc
   evidence_test.cc
-  stream_info_test.cc)
+  stream_info_test.cc
+  subtitle_charset_test.cc)
 target_link_libraries(penumbra_interface_test PRIVATE
   penumbra::interface
+  penumbra::subtitle_charset
   absl::int128
   absl::str_format
   absl::strings

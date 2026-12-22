@@ -1,14 +1,19 @@
 #include "penumbra/desktop/decoder_config.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <span>
 #include <string_view>
 #include <utility>
+#include <variant>
 #include <vector>
 
+#include "absl/status/status.h"
 #include "absl/status/statusor.h"
+#include "absl/strings/str_cat.h"
 #include "penumbra/desktop/decode_errors.h"
 #include "penumbra/interface/stream_info.h"
 #include "umbra/codec/av1.h"
@@ -20,6 +25,7 @@ namespace {
 
 constexpr std::string_view kOpusHeadMagic = "OpusHead";
 constexpr size_t kDfLaStreamInfoOffset = 8;
+constexpr int64_t kLevelDimensionFactor = 8;
 
 bool StartsWith(std::span<const uint8_t> bytes, std::string_view prefix) {
   return bytes.size() >= prefix.size() &&
@@ -134,6 +140,48 @@ absl::StatusOr<std::vector<uint8_t>> Av1ConfigObus(const StreamInfo& info) {
     return parsed.status();
   }
   return std::move(parsed->config_obus);
+}
+
+int64_t MaxVideoDimension(int64_t max_pixels) {
+  if (max_pixels < 1) {
+    return 0;
+  }
+  const int64_t bound =
+      max_pixels > std::numeric_limits<int64_t>::max() / kLevelDimensionFactor
+          ? std::numeric_limits<int64_t>::max()
+          : max_pixels * kLevelDimensionFactor;
+  auto root = static_cast<int64_t>(std::sqrt(static_cast<double>(bound)));
+  while (root > 0 && root > bound / root) {
+    --root;
+  }
+  while (root + 1 <= bound / (root + 1)) {
+    ++root;
+  }
+  return root;
+}
+
+bool WithinVideoPictureLimit(int64_t width, int64_t height,
+                             int64_t max_pixels) {
+  if (width < 1 || height < 1 || max_pixels < 1) {
+    return false;
+  }
+  const int64_t max_dimension = MaxVideoDimension(max_pixels);
+  return width <= max_dimension && height <= max_dimension &&
+         width <= max_pixels / height;
+}
+
+absl::Status CheckVideoPixelLimit(const StreamInfo& info, int64_t max_pixels) {
+  const auto* video = std::get_if<VideoInfo>(&info.format);
+  if (video == nullptr || video->coded_width <= 0 || video->coded_height <= 0 ||
+      WithinVideoPictureLimit(video->coded_width, video->coded_height,
+                              max_pixels)) {
+    return absl::OkStatus();
+  }
+  return CodecUnsupportedError(absl::StrCat(
+      "the stream declares a ", video->coded_width, " by ", video->coded_height,
+      " picture; the decoder accepts at most ", max_pixels,
+      " luma samples and ", MaxVideoDimension(max_pixels),
+      " in either dimension"));
 }
 
 }

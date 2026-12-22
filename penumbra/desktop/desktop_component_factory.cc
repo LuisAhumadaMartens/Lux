@@ -127,7 +127,8 @@ absl::StatusOr<std::unique_ptr<Decoder>> DesktopComponentFactory::CreateDecoder(
         {.threads = options_.video_threads,
          .apply_film_grain = options_.av1_apply_film_grain,
          .max_frame_delay = options_.av1_max_frame_delay,
-         .operating_point = options_.av1_operating_point});
+         .operating_point = options_.av1_operating_point,
+         .max_video_pixels = options_.max_video_pixels});
   }
   const std::string name(hardware ? entry->settings_name : entry->decoder_name);
   const AVCodec* codec = avcodec_find_decoder_by_name(name.c_str());
@@ -138,6 +139,7 @@ absl::StatusOr<std::unique_ptr<Decoder>> DesktopComponentFactory::CreateDecoder(
   return FfmpegDecoder::Create(
       *codec, config, ticket, std::move(callbacks),
       {.video_threads = options_.video_threads,
+       .max_video_pixels = options_.max_video_pixels,
        .hardware_frame_wrapper = hardware ? options_.videotoolbox_frame_wrapper
                                           : HardwareFrameWrapper()});
 }
