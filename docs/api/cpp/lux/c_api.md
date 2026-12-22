@@ -479,7 +479,8 @@ The size in bytes of the configuration structure, covering at least `right_to_le
 The layout of the renderer's surface, as a `LUX_UI_LAYOUT_*` value.
 
 \var lux_ui_config::right_to_left
-Set to 1 when the renderer's surface is right-to-left, or 0 otherwise. Only 0 and 1 are valid.
+Set to 1 for a right-to-left interface locale or 0 for a left-to-right locale. Menus follow this direction.
+The modes section reports the effective control bar direction after applying `ui.controls.rtl_layout`.
 
 \struct lux_ui_intent
 One input for the UI state machine: a kind and its two scalar operands.
