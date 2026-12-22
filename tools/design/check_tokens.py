@@ -1,5 +1,6 @@
 import argparse
 import copy
+import functools
 import itertools
 import json
 import math
@@ -7,7 +8,17 @@ import pathlib
 import re
 import sys
 
-from color_gamut import COLOR_SPACES, srgb_fallback
+from color_gamut import (
+    COLOR_SPACES,
+    MAX_OKLCH_CHROMA,
+    RGB_SPACES,
+    resolve,
+    srgb_decode,
+    srgb_fallback,
+    to_xyz,
+    web_color,
+    xyz_to_rgb,
+)
 
 NAME = re.compile(r"(?:[a-z][a-z0-9]*(?:_[a-z0-9]+)*|[0-9]+)\Z")
 ALIAS = re.compile(r"\{([^{}]+)\}\Z")
@@ -37,6 +48,14 @@ FILE_TIERS = {
     "semantic.tokens.json": "semantic",
     "components.tokens.json": "component",
 }
+CSS_SYNTAX = ("oklch", "display-p3")
+WEB_FORMS = [
+    (display, frozenset(supported))
+    for level, display in enumerate(RGB_SPACES)
+    for syntaxes in [CSS_SYNTAX[:level + 1]]
+    for count in range(len(syntaxes) + 1)
+    for supported in itertools.combinations(syntaxes, count)
+]
 BUTTON_ENABLED_STATES = ("$root", "hover", "focus", "pressed")
 BUTTON_STATES = BUTTON_ENABLED_STATES + ("disabled",)
 
@@ -68,6 +87,10 @@ def alias(value):
     return isinstance(value, str) and ALIAS.fullmatch(value) is not None
 
 
+def hex_fallback(space, components):
+    return "#" + "".join(f"{round(part * 255):02x}" for part in srgb_fallback(space, components))
+
+
 def validate_value(token_type, value, where):
     if alias(value):
         return
@@ -75,24 +98,37 @@ def validate_value(token_type, value, where):
         if not isinstance(value, dict) or set(value) - {"colorSpace", "components", "alpha", "hex"}:
             fail(f"{where}: expected a DTCG color value object")
         components = value.get("components")
-        if value.get("colorSpace") not in COLOR_SPACES or not isinstance(components, list) \
-                or len(components) != 3:
-            fail(f"{where}: authored colors must be three-component sRGB, Display P3 or Rec. 2020")
+        space = value.get("colorSpace")
+        if space not in COLOR_SPACES or not isinstance(components, list) or len(components) != 3:
+            fail(
+                f"{where}: authored colors must be three-component OKLCH, sRGB, Display P3 or "
+                "Rec. 2020")
         if any(
-            not isinstance(part, (int, float)) or isinstance(part, bool)
-            or not math.isfinite(part) or not 0 <= part <= 1
+            not isinstance(part, (int, float)) or isinstance(part, bool) or (isinstance(part, float) and not math.isfinite(part))
             for part in components
         ):
+            fail(f"{where}: color components must be finite numbers")
+        if space == "oklch":
+            if not (0 <= components[0] <= 1 and 0 <= components[1] <= MAX_OKLCH_CHROMA
+                    and 0 <= components[2] < 360):
+                fail(
+                    f"{where}: OKLCH components must be a lightness from 0 through 1, a chroma of "
+                    f"0 through {MAX_OKLCH_CHROMA} and a hue from 0 up to 360")
+        elif any(not 0 <= part <= 1 for part in components):
             fail(f"{where}: color components must be finite numbers from 0 through 1")
         alpha = value.get("alpha", 1)
         if not isinstance(alpha, (int, float)) or isinstance(alpha, bool) \
-                or not math.isfinite(alpha) or not 0 <= alpha <= 1:
+                or not 0 <= alpha <= 1:
             fail(f"{where}: color alpha must be from 0 through 1")
         if "hex" in value and (
             not isinstance(value["hex"], str)
             or re.fullmatch(r"#[0-9a-fA-F]{6}", value["hex"]) is None
         ):
             fail(f"{where}: hex fallback must use six-digit CSS syntax")
+        if "hex" in value and value["hex"].lower() != hex_fallback(space, components):
+            fail(
+                f"{where}: hex fallback {value['hex']} must be the sRGB fallback "
+                f"{hex_fallback(space, components)}")
     elif token_type == "dimension":
         if (
             not isinstance(value, dict) or set(value) != {"value", "unit"}
@@ -361,24 +397,42 @@ def composite(foreground, background):
 
 
 def luminance(color):
-    channels = [
-        part / 12.92 if part <= 0.04045 else ((part + 0.055) / 1.055) ** 2.4
-        for part in color["components"]
-    ]
+    channels = [srgb_decode(part) for part in color["components"]]
     return sum(weight * channel for weight, channel in zip((0.2126, 0.7152, 0.0722), channels))
 
 
-def as_srgb(color):
-    return {
-        "colorSpace": "srgb",
-        "components": list(srgb_fallback(color.get("colorSpace", "srgb"), color["components"])),
-        "alpha": color.get("alpha", 1),
-    }
+@functools.lru_cache(maxsize=8192)
+def displayed_channels(space, components, form):
+    if form == "srgb":
+        return srgb_fallback(space, components)
+    if form in ("native-p3", "native-rec2020"):
+        space, components, fallback = resolve(space, components)
+        if form == "native-p3" and space == "rec2020":
+            return fallback
+    elif form != "authored":
+        display, supported = form
+        for level in reversed(RGB_SPACES[:RGB_SPACES.index(display) + 1]):
+            syntax, values = web_color(space, components, level)
+            if syntax == "srgb" or syntax in supported:
+                space, components = syntax, values
+                break
+        else:
+            return srgb_fallback(space, components)
+    if space == "srgb":
+        return components
+    return xyz_to_rgb(to_xyz(space, components))
 
 
-def contrast_ratio(foreground, background, backdrop=None):
-    foreground, background = as_srgb(foreground), as_srgb(background)
-    backdrop = None if backdrop is None else as_srgb(backdrop)
+def form_contrast(foreground, background, backdrop, form):
+    def displayed(color):
+        return {
+            "components": displayed_channels(
+                color.get("colorSpace", "srgb"), tuple(color["components"]), form),
+            "alpha": color.get("alpha", 1),
+        }
+
+    foreground, background = displayed(foreground), displayed(background)
+    backdrop = None if backdrop is None else displayed(backdrop)
     if background.get("alpha", 1) < 1:
         if backdrop is None or backdrop.get("alpha", 1) < 1:
             fail("translucent background requires a declared opaque backdrop")
@@ -388,6 +442,11 @@ def contrast_ratio(foreground, background, backdrop=None):
     foreground = composite(foreground, background)
     first, second = luminance(foreground), luminance(background)
     return (max(first, second) + 0.05) / (min(first, second) + 0.05)
+
+
+def contrast_ratio(foreground, background, backdrop=None):
+    forms = ("native-p3", "native-rec2020", "authored", *WEB_FORMS)
+    return min(form_contrast(foreground, background, backdrop, form) for form in forms)
 
 
 def check_contrast(resolved, selection, minimums, pairs=CONTRASTS):
@@ -591,8 +650,8 @@ def run(root):
         f"{len(component_paths)} component tokens across {len(selections)} Resolver inputs"
     )
     print(
-        "contrast assumption: sRGB fallbacks, source-over compositing; "
-        "declared backgrounds are opaque"
+        "contrast uses the lowest ratio across authored colors, native outputs and web "
+        "fallbacks through Rec. 2020, with source-over compositing in sRGB encoding"
     )
     print("button contrast: resting, hover, focus and pressed states require 4.5:1; disabled is exempt")
     print("density: phone, tablet, desktop and TV data are authored; renderer support is not asserted")

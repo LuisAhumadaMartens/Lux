@@ -115,6 +115,9 @@ class SessionAudioSink final : public AudioSink {
   [[nodiscard]] absl::StatusOr<TimeDelta> GetOutputLatency() const override {
     return sink_->GetOutputLatency();
   }
+  [[nodiscard]] bool OutputLatencyIncludesQueue() const override {
+    return sink_->OutputLatencyIncludesQueue();
+  }
   absl::Status Stop() override { return sink_->Stop(); }
 
  private:
