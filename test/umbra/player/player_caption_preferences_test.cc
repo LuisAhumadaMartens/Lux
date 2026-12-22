@@ -25,8 +25,9 @@ TEST_F(PlayerCaptionPreferencesTest,
     std::shared_ptr<TextTrack> track;
     Do([&] {
       track = player_->AddTextTrack(TextTrackKind::kCaptions, "CC1", "");
-      resolved_text_options_.back().cea_selection->AddCandidate(false, 1,
-                                                                track);
+      internal::CeaCaptionSelection& selection =
+          *resolved_text_options_.back().cea_selection;
+      selection.AddCandidate(false, 1, track);
     });
     return track;
   };
