@@ -1,5 +1,7 @@
 #include <memory>
 #include <optional>
+#include <string>
+#include <vector>
 
 #include "gtest/gtest.h"
 #include "penumbra/interface/port_types.h"
@@ -59,6 +61,55 @@ TEST_F(PlayerCaptionPreferencesTest,
   set_system_preference(std::nullopt);
   SetSrc("https://example.test/system-unavailable.m3u8");
   EXPECT_EQ(add_default_caption()->mode(), TextTrackMode::kDisabled);
+}
+
+TEST_F(PlayerCaptionPreferencesTest, SystemOptInSelectsAManifestSubtitleTrack) {
+  Create();
+  penumbra::CaptionPreferences preferences;
+  preferences.enabled = true;
+  static_cast<void>(port_.SignalCaptionPreferences(preferences));
+  Do([this] {
+    ASSERT_FALSE(
+        player_->settings().Set("text.follow_system_preference", true));
+    ASSERT_FALSE(player_->settings().Set("text.auto_select",
+                                         std::string("preferred_language")));
+    ASSERT_FALSE(player_->settings().Set("tracks.audio.preferred_languages",
+                                         std::vector<std::string>{"fr"}));
+  });
+  SetSrc("https://example.test/subtitles.m3u8");
+  std::shared_ptr<TextTrack> english;
+  std::shared_ptr<TextTrack> french;
+  Do([&] {
+    english = player_->AddTextTrack(TextTrackKind::kSubtitles, "English", "en");
+    french = player_->AddTextTrack(TextTrackKind::kSubtitles, "French", "fr");
+    internal::CeaCaptionSelection& selection =
+        *resolved_text_options_.back().cea_selection;
+    selection.AddManifestCandidate(english, true, false);
+    selection.AddManifestCandidate(french, false, false);
+  });
+  EXPECT_EQ(french->mode(), TextTrackMode::kShowing);
+  EXPECT_EQ(english->mode(), TextTrackMode::kDisabled);
+
+  Do([this] {
+    ASSERT_FALSE(
+        player_->settings().Set("text.auto_select", std::string("none")));
+  });
+  EXPECT_EQ(french->mode(), TextTrackMode::kDisabled);
+}
+
+TEST_F(PlayerCaptionPreferencesTest, SubtitleTracksStayOffWithoutTheOptIn) {
+  Create();
+  penumbra::CaptionPreferences preferences;
+  preferences.enabled = true;
+  static_cast<void>(port_.SignalCaptionPreferences(preferences));
+  SetSrc("https://example.test/subtitles.m3u8");
+  std::shared_ptr<TextTrack> english;
+  Do([&] {
+    english = player_->AddTextTrack(TextTrackKind::kSubtitles, "English", "en");
+    resolved_text_options_.back().cea_selection->AddManifestCandidate(
+        english, true, false);
+  });
+  EXPECT_EQ(english->mode(), TextTrackMode::kDisabled);
 }
 
 }

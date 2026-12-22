@@ -21,6 +21,8 @@
 
 namespace penumbra::desktop {
 
+inline constexpr int64_t kDefaultMaxVideoPixels = 35651584;
+
 using EventDetail = decltype(DecoderEvent::detail);
 
 class WorkerDecoder : public Decoder {

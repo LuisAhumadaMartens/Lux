@@ -24,8 +24,8 @@ Verification tracking URLs are read from `Verification/TrackingEvents` and
 only `verificationNotExecuted` events are retained. The tracking session sends
 them once on ad start with `[REASON]` set to 2, because the built-in path does
 not execute verification resources. Wrapper verification events are included
-after resolution. Connecting the tracking session to ad playback remains
-follow-up work.
+after resolution. Desktop playback sends start and impression beacons once the
+creative playhead advances.
 
 The settings schema defines the wrapper depth, request timeout and response
 size. Their defaults are five wrappers, 5000 ms and 1 MiB. The parser and
@@ -49,7 +49,11 @@ The VAST `bitrate` attribute is expressed in kilobits per second. Parsed media f
 For inline schedules, creative duration and clock or percentage skip offsets
 are converted to ad times. A percentage requires a valid creative duration.
 The built-in provider reports skip availability at the offset and rejects early
-skip requests. Playback and UI integration still need to supply ad progress.
+skip requests. The desktop player supplies progress from the creative clock.
+The window selects frames using the active decoder's presentation clock.
+This lets it drain a final frame whose timestamp falls beyond the duration
+declared by a playlist. Tracking stays bounded by the creative's media
+duration, and the public content playhead stays fixed until the break ends.
 
 ## VMAP schedule parsing
 
@@ -59,3 +63,49 @@ break tracking URIs and expands repeatAfter intervals. A malformed document is
 rejected as a whole; a malformed individual break is recorded and skipped so
 the remaining schedule remains usable. `ParseAdSchedule` recognises VMAP and
 also wraps a single VAST response as one pre-roll.
+
+## Desktop linear playback
+
+On an ads-enabled desktop build, a host can pass an inline VAST response to
+`DesktopWindow::PlayVast` on the player control sequence. The host chooses
+when to start the break and supplies any error callback. A loaded source needs
+a buffered restart point or a way to seek back to the current position. The
+player also accepts a pre-roll before content metadata arrives. Each pod
+position identifies one creative, including when several entries have the
+same ad ID. The built-in provider checks the declaration against the desktop
+decoder, viewport, media settings and current bandwidth estimate. HLS and
+DASH candidates use the declared video codec for the decoder check and the
+adaptive source path for playback. Media and beacon URLs use HTTP or HTTPS.
+
+During the break, `current_ad_break()` identifies the active break and
+`current_ad_break_time()` reports its elapsed media time across the pod.
+The content source and track selection stay with the content state machine.
+Requests to change the content audio or video track are refused while the
+creative holds the output. The host can select a different track after the break.
+The creative uses a private event queue. The player releases the active
+decoder before the creative can acquire the output, and the desktop window
+presents frames against the creative's clock. On skip, completion or ad error,
+the player gives the output back to content at its saved position.
+
+Continue pumping the window during a break. Skip counts down against media
+progress and click tracking follows the active creative. Learn more opens
+the click-through in the desktop host. When pause-on-click is enabled, the
+host can call `DesktopWindow::ResumeAd` to resume the creative. A paused
+creative keeps its inactivity budget until playback resumes. An unsupported
+file reports VAST 403, a missing file reports 401 and a timeout reports 402.
+
+`Player::Pause` and `Player::Play` hold and start the creative as well as
+setting the content's paused state, so the pause control in the ad band, the
+media keys and the host all pause what is on screen. The session compares
+the creative's state with the provider's on every tick and reports the
+difference through `PauseAd` or `ResumeAd`, which sends the pause and resume
+beacons and moves the ad band between its paused and playing phases. The
+content resumes after the break only when its paused state allows. When a
+held creative is skipped, the next creative of the pod starts held.
+
+Closing the window during a creative ends the session before the window
+detaches. The creative releases the output and the content acquires it
+while the window can still present. No error callback runs for the closed
+break.
+[ADR-0072](../adr/0072-hand-one-output-between-the-content-and-a-creative-state-machine.md)
+records the handoff.

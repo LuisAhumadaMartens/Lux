@@ -248,6 +248,9 @@ class ProgressiveSource::Impl final
       description.duration = penumbra::MediaTime::FromMicroseconds(
           seek_map_->Duration().InMicroseconds());
     }
+    description.seekable_on_resume =
+        data_source_->Info().seekable && seek_map_->IsSeekable() &&
+        seek_map_->SeekPointFor(penumbra::MediaTime::Zero()).has_value();
     if (seek_map_->IsSeekable() && description.duration.is_finite()) {
       description.seekable_range = SeekableRange{
           .start = penumbra::MediaTime::Zero(), .end = description.duration};
@@ -552,6 +555,7 @@ class ProgressiveSource::Impl final
   }
 
   void Fail(const absl::Status& status) {
+    const auto keep_alive = shared_from_this();
     if (sink_ != nullptr && !closed_) {
       if (opened_) {
         sink_->OnSourceError(ErrorFor(status));

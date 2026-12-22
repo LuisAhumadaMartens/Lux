@@ -1,0 +1,389 @@
+#include <CoreFoundation/CFBase.h>
+#include <CoreMedia/CMSampleBuffer.h>
+
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <fstream>
+#include <functional>
+#include <ios>
+#include <iterator>
+#include <memory>
+#include <mutex>
+#include <optional>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "absl/status/status.h"
+#include "absl/status/statusor.h"
+#include "absl/time/time.h"
+#include "gtest/gtest.h"
+#include "penumbra/apple/apple_port.h"
+#include "penumbra/apple/sample_buffer_session.h"
+#include "penumbra/apple/sample_buffer_video_feed.h"
+#include "penumbra/interface/encoded_sample.h"
+#include "penumbra/interface/media_time.h"
+#include "penumbra/interface/player.h"
+#include "penumbra/interface/port.h"
+#include "penumbra/interface/port_types.h"
+#include "penumbra/interface/rational.h"
+#include "penumbra/interface/stream_info.h"
+#include "penumbra/interface/task_runner.h"
+#include "penumbra_conformance/conformance.h"
+#include "penumbra_conformance/port_harness.h"
+#include "test_support.h"
+#include "umbra/demux/mp4_demuxer.h"
+
+namespace penumbra::apple {
+namespace {
+
+constexpr uint32_t kVideoTrackId = 1;
+constexpr uint32_t kAudioTrackId = 2;
+constexpr size_t kVideoPrerollSamples = 3;
+constexpr size_t kAudioPrerollSamples = 12;
+
+struct Clip {
+  StreamInfo info;
+  std::vector<EncodedSample> samples;
+};
+
+Clip LoadClip(const std::string& name, StreamType type, uint32_t track_id) {
+  std::ifstream file(std::string(LUX_DECODE_FIXTURE_DIR) + "/" + name,
+                     std::ios::binary);
+  EXPECT_TRUE(file.is_open()) << name;
+  const std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(file)),
+                                   std::istreambuf_iterator<char>());
+  umbra::demux::test::RecordingOutput output;
+  umbra::demux::Mp4Demuxer demuxer(output);
+  const auto result = umbra::demux::test::DriveBytes(demuxer, bytes, 4096);
+  EXPECT_TRUE(result.status.ok()) << result.status;
+  Clip clip;
+  for (const StreamInfo& stream : output.streams) {
+    if (stream.type() == type) {
+      clip.info = stream;
+      clip.info.track_id = track_id;
+      clip.samples = output.SamplesOf(stream.track_id);
+      break;
+    }
+  }
+  EXPECT_FALSE(clip.samples.empty()) << name;
+  for (EncodedSample& sample : clip.samples) {
+    sample.track_id = track_id;
+  }
+  return clip;
+}
+
+MediaTime EndOf(const EncodedSample& sample) {
+  const MediaTime start = ToMediaTime(sample.pts, Rounding::kNearest)
+                              .value_or(MediaTime::Unknown());
+  return start + ToTimeDelta(sample.duration, Rounding::kNearest)
+                     .value_or(TimeDelta::Zero());
+}
+
+MediaTime LastEnd(const Clip& clip) {
+  MediaTime last = MediaTime::Zero();
+  for (const EncodedSample& sample : clip.samples) {
+    last = std::max(last, EndOf(sample));
+  }
+  return last;
+}
+
+class HoldingRunner final : public ControlTaskRunner {
+ public:
+  explicit HoldingRunner(std::shared_ptr<ControlTaskRunner> inner)
+      : inner_(std::move(inner)) {}
+
+  absl::Status PostTask(Task task, absl::Duration delay) override {
+    if (delay <= absl::ZeroDuration()) {
+      return inner_->PostTask(std::move(task), delay);
+    }
+    const std::scoped_lock lock(mutex_);
+    held_.push_back(std::move(task));
+    return absl::OkStatus();
+  }
+
+  [[nodiscard]] bool RunsTasksInCurrentSequence() const override {
+    return inner_->RunsTasksInCurrentSequence();
+  }
+
+  absl::Status ReleaseDelayed() {
+    std::vector<Task> due;
+    {
+      const std::scoped_lock lock(mutex_);
+      due.swap(held_);
+    }
+    for (Task& task : due) {
+      const absl::Status status =
+          inner_->PostTask(std::move(task), absl::ZeroDuration());
+      if (!status.ok()) {
+        return status;
+      }
+    }
+    return absl::OkStatus();
+  }
+
+ private:
+  std::shared_ptr<ControlTaskRunner> inner_;
+  std::mutex mutex_;
+  std::vector<Task> held_;
+};
+
+class DiscardingVideo final : public SampleBufferVideoRenderer {
+ public:
+  void Enqueue(CMSampleBufferRef buffer) override { static_cast<void>(buffer); }
+  [[nodiscard]] bool ReadyForMoreMediaData() const override { return true; }
+  [[nodiscard]] absl::Status Status() const override {
+    return absl::OkStatus();
+  }
+  [[nodiscard]] bool RequiresFlushToResumeDecoding() const override {
+    return false;
+  }
+  void Flush() override {}
+};
+
+class DiscardingAudio final : public SampleBufferAudioRenderer {
+ public:
+  absl::Status Enqueue(CMSampleBufferRef buffer) override {
+    static_cast<void>(buffer);
+    return absl::OkStatus();
+  }
+  [[nodiscard]] bool ReadyForMoreMediaData() const override { return true; }
+  [[nodiscard]] absl::Status Status() const override {
+    return absl::OkStatus();
+  }
+  void Flush() override {}
+  void SetVolume(double volume) override { static_cast<void>(volume); }
+  void SetMuted(bool muted) override { static_cast<void>(muted); }
+};
+
+class SteppedSession final : public SampleBufferSession {
+ public:
+  SteppedSession(bool has_video, bool has_audio)
+      : has_video_(has_video), has_audio_(has_audio) {}
+
+  SampleBufferVideoRenderer* Video() override {
+    return has_video_ ? &video_ : nullptr;
+  }
+  SampleBufferAudioRenderer* Audio() override {
+    return has_audio_ ? &audio_ : nullptr;
+  }
+
+  absl::Status Start(MediaTime at, double rate, bool preserve_pitch) override {
+    static_cast<void>(preserve_pitch);
+    running_ = true;
+    now_ = at;
+    rate_ = rate;
+    return absl::OkStatus();
+  }
+
+  absl::Status SetRate(double rate, bool preserve_pitch) override {
+    static_cast<void>(preserve_pitch);
+    rate_ = rate;
+    return absl::OkStatus();
+  }
+
+  void Hold(MediaTime at) override {
+    running_ = false;
+    now_ = at;
+    rate_ = 0.0;
+  }
+
+  [[nodiscard]] MediaTime Now() const override { return now_; }
+
+  void WakeWhenReady(StreamType type, std::function<void()> wake) override {
+    static_cast<void>(type);
+    static_cast<void>(wake);
+  }
+
+  void WakeAt(MediaTime time, std::function<void()> wake) override {
+    end_time_ = time;
+    end_wake_ = std::move(wake);
+  }
+
+  void CancelWakes() override { end_wake_ = nullptr; }
+
+  [[nodiscard]] CFTypeRef DisplayLayer() const override { return nullptr; }
+
+  void Advance(absl::Duration elapsed) {
+    if (running_) {
+      const double micros =
+          static_cast<double>(absl::ToInt64Microseconds(elapsed)) * rate_;
+      now_ = now_ + TimeDelta::FromMicroseconds(static_cast<int64_t>(micros));
+    }
+    if (end_wake_ && end_time_.is_finite() && now_ >= end_time_) {
+      const std::function<void()> wake = std::move(end_wake_);
+      end_wake_ = nullptr;
+      wake();
+    }
+  }
+
+ private:
+  bool has_video_;
+  bool has_audio_;
+  DiscardingVideo video_;
+  DiscardingAudio audio_;
+  MediaTime now_ = MediaTime::Zero();
+  double rate_ = 0.0;
+  bool running_ = false;
+  MediaTime end_time_ = MediaTime::Unknown();
+  std::function<void()> end_wake_;
+};
+
+struct SessionRegistry {
+  std::mutex mutex;
+  SteppedSession* current = nullptr;
+};
+
+class RegisteredSession final : public SampleBufferSession {
+ public:
+  RegisteredSession(std::shared_ptr<SessionRegistry> registry, bool has_video,
+                    bool has_audio)
+      : registry_(std::move(registry)), session_(has_video, has_audio) {
+    const std::scoped_lock lock(registry_->mutex);
+    registry_->current = &session_;
+  }
+
+  RegisteredSession(const RegisteredSession&) = delete;
+  RegisteredSession& operator=(const RegisteredSession&) = delete;
+
+  ~RegisteredSession() override {
+    const std::scoped_lock lock(registry_->mutex);
+    if (registry_->current == &session_) {
+      registry_->current = nullptr;
+    }
+  }
+
+  SampleBufferVideoRenderer* Video() override { return session_.Video(); }
+  SampleBufferAudioRenderer* Audio() override { return session_.Audio(); }
+  absl::Status Start(MediaTime at, double rate, bool preserve_pitch) override {
+    return session_.Start(at, rate, preserve_pitch);
+  }
+  absl::Status SetRate(double rate, bool preserve_pitch) override {
+    return session_.SetRate(rate, preserve_pitch);
+  }
+  void Hold(MediaTime at) override { session_.Hold(at); }
+  [[nodiscard]] MediaTime Now() const override { return session_.Now(); }
+  void WakeWhenReady(StreamType type, std::function<void()> wake) override {
+    session_.WakeWhenReady(type, std::move(wake));
+  }
+  void WakeAt(MediaTime time, std::function<void()> wake) override {
+    session_.WakeAt(time, std::move(wake));
+  }
+  void CancelWakes() override { session_.CancelWakes(); }
+  [[nodiscard]] CFTypeRef DisplayLayer() const override {
+    return session_.DisplayLayer();
+  }
+
+ private:
+  std::shared_ptr<SessionRegistry> registry_;
+  SteppedSession session_;
+};
+
+class AppleHarness final : public conformance::PortHarness {
+ public:
+  AppleHarness(std::shared_ptr<HoldingRunner> runner,
+               std::shared_ptr<SessionRegistry> registry,
+               std::unique_ptr<Port> port)
+      : runner_(std::move(runner)),
+        registry_(std::move(registry)),
+        port_(std::move(port)) {}
+
+  Port& UnderTest() override { return *port_; }
+
+  absl::Status AdvancePlayback([[maybe_unused]] Player& player,
+                               absl::Duration elapsed) override {
+    {
+      const std::scoped_lock lock(registry_->mutex);
+      if (registry_->current != nullptr) {
+        registry_->current->Advance(elapsed);
+      }
+    }
+    return runner_->ReleaseDelayed();
+  }
+
+  absl::StatusOr<conformance::PresentationFixture> LoadPresentationFixture()
+      override {
+    const Clip video =
+        LoadClip("h264_high_bframes.mp4", StreamType::kVideo, kVideoTrackId);
+    const Clip audio =
+        LoadClip("aac_lc.m4a", StreamType::kAudio, kAudioTrackId);
+    conformance::PresentationFixture fixture;
+    fixture.video = {.info = video.info,
+                     .encryption_scheme = std::nullopt,
+                     .output_mode = OutputMode::kPunchOut};
+    fixture.audio = {.info = audio.info,
+                     .encryption_scheme = std::nullopt,
+                     .output_mode = OutputMode::kPunchOut};
+    fixture.video_samples = video.samples;
+    fixture.audio_samples = audio.samples;
+    fixture.video_preroll_samples = kVideoPrerollSamples;
+    fixture.audio_preroll_samples = kAudioPrerollSamples;
+    for (size_t i = 0; i < video.samples.size(); ++i) {
+      if (video.samples[i].key_frame) {
+        fixture.video_access_points.push_back(i);
+      }
+    }
+    fixture.video_end = LastEnd(video);
+    fixture.audio_end = LastEnd(audio);
+    fixture.steppable_clock = true;
+    return fixture;
+  }
+
+ private:
+  std::shared_ptr<HoldingRunner> runner_;
+  std::shared_ptr<SessionRegistry> registry_;
+  std::unique_ptr<Port> port_;
+};
+
+std::unique_ptr<conformance::PortHarness> CreateHarness(
+    const std::shared_ptr<ControlTaskRunner>& control) {
+  auto runner = std::make_shared<HoldingRunner>(control);
+  auto registry = std::make_shared<SessionRegistry>();
+  ApplePortOptions options;
+  options.player_options.enqueue_ahead = TimeDelta::FromSeconds(5);
+  options.session_factory = [registry](bool has_video, bool has_audio)
+      -> absl::StatusOr<std::unique_ptr<SampleBufferSession>> {
+    return std::make_unique<RegisteredSession>(registry, has_video, has_audio);
+  };
+  auto port = CreateApplePort(std::move(options));
+  if (!port.ok()) {
+    ADD_FAILURE() << port.status();
+    return nullptr;
+  }
+  const absl::Status bound = (*port)->SetControlTaskRunner(runner);
+  if (!bound.ok()) {
+    ADD_FAILURE() << bound;
+    return nullptr;
+  }
+  return std::make_unique<AppleHarness>(std::move(runner), std::move(registry),
+                                        *std::move(port));
+}
+
+const std::vector<conformance::PortCase>& Cases() {
+  using conformance::Capability;
+  static const std::vector<conformance::PortCase> cases = {
+      {.name = "AppleSampleBuffer",
+       .factory = CreateHarness,
+       .capabilities = {Capability::kAsyncGrants, Capability::kPunchOutOutput,
+                        Capability::kPresentationFixture},
+       .capability_query_budget = absl::Milliseconds(1)}};
+  return cases;
+}
+
+}
+}
+
+namespace penumbra::conformance {
+
+LUX_PORT_CONFORMANCE_INSTANTIATE_ONE(PresentationConformance, AppleSampleBuffer,
+                                     penumbra::apple::Cases());
+
+#define LUX_ALLOW_UNINSTANTIATED_SUITE(suite, ...) \
+  GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(suite);
+
+LUX_PORT_CONFORMANCE_SUITES(LUX_ALLOW_UNINSTANTIATED_SUITE)
+
+#undef LUX_ALLOW_UNINSTANTIATED_SUITE
+
+}

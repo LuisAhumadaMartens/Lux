@@ -30,6 +30,7 @@ struct Dav1dDecoderOptions {
   bool apply_film_grain = true;
   int32_t max_frame_delay = 0;
   int32_t operating_point = 0;
+  int64_t max_video_pixels = kDefaultMaxVideoPixels;
 };
 
 class Dav1dDecoder final : public WorkerDecoder {
@@ -37,6 +38,7 @@ class Dav1dDecoder final : public WorkerDecoder {
   static constexpr int32_t kMaxThreads = 64;
   static constexpr int32_t kMaxFrameDelay = 256;
   static constexpr int32_t kMaxOperatingPoint = 31;
+  static constexpr int64_t kMaxPixelLimit = 4294967295;
 
   static absl::StatusOr<std::unique_ptr<Decoder>> Create(
       const StreamConfig& config, SeekTicket ticket,
@@ -70,6 +72,7 @@ class Dav1dDecoder final : public WorkerDecoder {
   std::unique_ptr<Dav1dContext, Dav1dContextDeleter> context_;
   Rational time_base_;
   Rational frame_rate_;
+  int64_t max_video_pixels_ = kDefaultMaxVideoPixels;
   std::vector<uint8_t> config_obus_;
 };
 

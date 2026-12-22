@@ -11,3 +11,8 @@ target_link_libraries(umbra_ads_ui
     penumbra::interface)
 lux_target_options(umbra_ads_ui)
 lux_disable_exceptions(umbra_ads_ui)
+if(LUX_BUILD_ADS)
+  set_target_properties(umbra_ads_ui PROPERTIES EXPORT_NAME "umbra::ads_ui")
+  install(TARGETS umbra_ads_ui EXPORT LuxTargets
+    ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
+endif()

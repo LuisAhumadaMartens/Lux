@@ -412,7 +412,10 @@ int Run(const lux::cli::Options& options) {
   queue.RunReady();
 #ifdef LUX_CLI_DESKTOP_UI
   if (!options.headless) {
-    desktop_window = lux::desktop_ui::DesktopWindow::Create(*player);
+    lux::desktop_ui::DesktopWindowOptions window_options;
+    window_options.fullscreen = options.fullscreen;
+    desktop_window =
+        lux::desktop_ui::DesktopWindow::Create(*player, window_options);
     if (desktop_window == nullptr) {
       std::cerr << "could not create the desktop window\n";
       return 1;

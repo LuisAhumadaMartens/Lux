@@ -2,12 +2,14 @@
 #define UMBRA_PLAYER_PLAYER_ACCESS_H_
 
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <string_view>
 #include <vector>
 
 #include "absl/time/time.h"
+#include "penumbra/interface/media_time.h"
 #include "penumbra/interface/player.h"
 #include "penumbra/interface/port.h"
 #include "penumbra/interface/task_runner.h"
@@ -28,6 +30,7 @@ struct PlayerDependencies {
   SourceResolver resolve_source;
   TextTrackUrlLoader load_text_track;
   std::size_t fetch_batch_samples = 0;
+  std::function<std::uint64_t()> bandwidth_estimate;
 };
 
 class PlayerAccess {
@@ -42,11 +45,13 @@ class PlayerAccess {
                            const observability::MetricsEvent& event);
   static CaptionFontSnapshot GetCaptionFonts(Player& player);
   static std::shared_ptr<penumbra::Port> GetPort(Player& player);
+  static penumbra::MediaTime PresentationTime(Player& player);
   static bool RunsOnControlSequence(Player& player);
   [[nodiscard]] static Subscription AddSettingsListener(
       Player& player, std::function<void(std::string_view)> listener);
   static bool PostControlTask(Player& player, std::function<void()> task,
                               absl::Duration delay);
+  static Player::Impl& Internals(Player& player);
 };
 
 }

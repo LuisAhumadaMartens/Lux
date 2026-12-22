@@ -236,6 +236,13 @@ export interface LuxPlayError extends DOMException {
   readonly detail?: LuxErrorDetail;
 }
 
+export type LuxOutputPath = "mse" | "webcodecs";
+
+export interface LuxOutputCommittedDetail {
+  type: "outputcommitted";
+  path: LuxOutputPath;
+}
+
 export interface LuxPlayerCreateOptions {
   readonly video?: HTMLMediaElement;
 }
@@ -449,6 +456,7 @@ export interface LuxPlayerEventMap {
   texttrackschange: CustomEvent<LuxEventData<"texttrackschange">>;
   keystatuschange: CustomEvent<LuxEventData<"keystatuschange">>;
   drmsessionupdate: CustomEvent<LuxEventData<"drmsessionupdate">>;
+  outputcommitted: CustomEvent<LuxOutputCommittedDetail>;
 }
 
 export class LuxPlayer extends EventTarget {
@@ -458,6 +466,7 @@ export class LuxPlayer extends EventTarget {
   addEventListener<K extends keyof LuxPlayerEventMap>(type: K, listener: ((this: LuxPlayer, event: LuxPlayerEventMap[K]) => void) | { handleEvent(event: LuxPlayerEventMap[K]): void } | null, options?: boolean | AddEventListenerOptions): void;
   removeEventListener<K extends keyof LuxPlayerEventMap>(type: K, listener: ((this: LuxPlayer, event: LuxPlayerEventMap[K]) => void) | { handleEvent(event: LuxPlayerEventMap[K]): void } | null, options?: boolean | EventListenerOptions): void;
   static create(module: LuxModule, options?: LuxPlayerCreateOptions): LuxPlayer;
+  get committedOutput(): LuxOutputPath | null;
   get src(): string;
   set src(source: string);
   get currentTime(): number;

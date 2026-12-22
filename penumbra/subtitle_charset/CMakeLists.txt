@@ -1,0 +1,23 @@
+add_library(penumbra_subtitle_charset STATIC platform_converter.cc)
+add_library(penumbra::subtitle_charset ALIAS penumbra_subtitle_charset)
+set_target_properties(penumbra_subtitle_charset PROPERTIES
+  EXPORT_NAME "penumbra::subtitle_charset")
+target_include_directories(penumbra_subtitle_charset PUBLIC
+  "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/internal_include>")
+target_link_libraries(penumbra_subtitle_charset PUBLIC penumbra::interface)
+if(APPLE)
+  target_sources(penumbra_subtitle_charset PRIVATE apple.cc)
+  target_link_libraries(penumbra_subtitle_charset PRIVATE "-framework CoreFoundation")
+elseif(WIN32)
+  target_sources(penumbra_subtitle_charset PRIVATE windows.cc)
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Emscripten")
+  target_sources(penumbra_subtitle_charset PRIVATE web.cc)
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  target_sources(penumbra_subtitle_charset PRIVATE linux.cc)
+else()
+  message(FATAL_ERROR "No subtitle charset converter for ${CMAKE_SYSTEM_NAME}")
+endif()
+lux_target_options(penumbra_subtitle_charset)
+lux_disable_exceptions(penumbra_subtitle_charset)
+install(TARGETS penumbra_subtitle_charset EXPORT LuxTargets
+  ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")

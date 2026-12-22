@@ -10,6 +10,7 @@
 #include "penumbra/desktop/decoder_probe.h"
 #include "penumbra/desktop/decoder_table.h"
 #include "penumbra/desktop/ffmpeg_frame.h"
+#include "penumbra/desktop/worker_decoder.h"
 #include "penumbra/interface/components.h"
 #include "penumbra/interface/decoder_types.h"
 #include "penumbra/interface/port_types.h"
@@ -22,6 +23,7 @@ struct DesktopDecoderOptions {
   bool av1_apply_film_grain = true;
   int32_t av1_max_frame_delay = 0;
   int32_t av1_operating_point = 0;
+  int64_t max_video_pixels = kDefaultMaxVideoPixels;
   HardwareFrameWrapper videotoolbox_frame_wrapper;
 };
 
