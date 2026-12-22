@@ -21,7 +21,7 @@ constexpr uint32_t kCueFlags =
     LUX_STYLED_CUE_SNAP_TO_LINES | LUX_STYLED_CUE_LINE_AUTO |
     LUX_STYLED_CUE_VERTICAL | LUX_STYLED_CUE_SIZE_IS_REGION_EXTENT |
     LUX_STYLED_CUE_RIGHT_TO_LEFT | LUX_STYLED_CUE_CONSTRAIN_SIZE_TO_ANCHOR |
-    LUX_STYLED_CUE_ASSIGN_ID;
+    LUX_STYLED_CUE_ASSIGN_ID | LUX_STYLED_CUE_VERTICAL_GROWING_RIGHT;
 constexpr uint32_t kRunFlags =
     LUX_STYLED_RUN_HAS_TIMESTAMP | LUX_STYLED_RUN_BOLD | LUX_STYLED_RUN_ITALIC |
     LUX_STYLED_RUN_UNDERLINE | LUX_STYLED_RUN_HAS_FOREGROUND_COLOR |
@@ -182,6 +182,8 @@ bool DecodeCue(const lux_styled_cue& input, const lux_styled_run* runs,
   output->fade_in_seconds = input.fade_in_seconds;
   output->fade_out_seconds = input.fade_out_seconds;
   output->vertical = (input.flags & LUX_STYLED_CUE_VERTICAL) != 0;
+  output->vertical_growing_right =
+      (input.flags & LUX_STYLED_CUE_VERTICAL_GROWING_RIGHT) != 0;
   output->size_is_region_extent =
       (input.flags & LUX_STYLED_CUE_SIZE_IS_REGION_EXTENT) != 0;
   output->right_to_left = (input.flags & LUX_STYLED_CUE_RIGHT_TO_LEFT) != 0;
@@ -223,6 +225,7 @@ void EncodeHeader(const umbra::player::TextCue& cue, lux_styled_cue* output) {
       Flag(cue.snap_to_lines, LUX_STYLED_CUE_SNAP_TO_LINES) |
       Flag(cue.line_auto, LUX_STYLED_CUE_LINE_AUTO) |
       Flag(cue.vertical, LUX_STYLED_CUE_VERTICAL) |
+      Flag(cue.vertical_growing_right, LUX_STYLED_CUE_VERTICAL_GROWING_RIGHT) |
       Flag(cue.size_is_region_extent, LUX_STYLED_CUE_SIZE_IS_REGION_EXTENT) |
       Flag(cue.right_to_left, LUX_STYLED_CUE_RIGHT_TO_LEFT) |
       Flag(cue.constrain_size_to_anchor,

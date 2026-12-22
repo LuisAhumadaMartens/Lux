@@ -1272,9 +1272,11 @@ class Painter {
       const double from = FractionOf(window, range.start_us);
       const double to = FractionOf(window, range.end_us);
       if (to > from) {
+        const float width = track.width * static_cast<float>(to - from);
         list_.FillRoundedRect(
-            Rect{track.x + (track.width * static_cast<float>(from)), track.y,
-                 track.width * static_cast<float>(to - from), track.height},
+            Rect{track.FromStart(track.width * static_cast<float>(from), width,
+                                 control.rtl),
+                 track.y, width, track.height},
             radius, Scaled(style_.buffered, alpha));
       }
     }
@@ -1283,16 +1285,17 @@ class Painter {
                                 : FractionOf(window, Position());
     const float played_width = track.width * static_cast<float>(fraction);
     if (played_width > 0) {
-      list_.FillRoundedRect(Rect{track.x, track.y, played_width, track.height},
+      list_.FillRoundedRect(Rect{track.FromStart(0, played_width, control.rtl),
+                                 track.y, played_width, track.height},
                             radius, Scaled(style_.played, alpha));
     }
-    PaintAdMarkers(seek_bar, window, track, alpha);
+    PaintAdMarkers(seek_bar, window, control, alpha);
     const bool engaged = Hovered(control.id) || Focused(control.id) ||
                          seek_bar.scrub.has_value();
     if (engaged && view.enabled) {
       const float diameter = style_.medium;
       list_.FillRoundedRect(
-          Rect{track.x + played_width - (diameter / 2),
+          Rect{track.FromStart(played_width, 0, control.rtl) - (diameter / 2),
                track.Centre().y - (diameter / 2), diameter, diameter},
           diameter / 2, Scaled(style_.accent, alpha));
     }
@@ -1302,7 +1305,9 @@ class Painter {
   }
 
   void PaintAdMarkers(const umbra::ui::SeekBarSection& seek_bar,
-                      const Window& window, const Rect& track, float alpha) {
+                      const Window& window, const ControlLayout& control,
+                      float alpha) {
+    const Rect& track = control.track;
     for (const umbra::ui::AdTimelineMarker& marker : seek_bar.ad_markers) {
       if (marker.style != umbra::ui::AdMarkerStyle::kHighlight ||
           marker.start_us > window.end ||
@@ -1316,10 +1321,12 @@ class Painter {
           std::max(track.width * static_cast<float>(to - from), track.height);
       const Rgba& colour =
           marker.played ? style_.buffered : style_.text_primary;
+      const float clipped =
+          std::min(width, track.width * static_cast<float>(1 - from));
       list_.FillRoundedRect(
-          Rect{track.x + (track.width * static_cast<float>(from)), track.y,
-               std::min(width, track.width * static_cast<float>(1 - from)),
-               track.height},
+          Rect{track.FromStart(track.width * static_cast<float>(from), clipped,
+                               control.rtl),
+               track.y, clipped, track.height},
           track.height / 2, Scaled(colour, alpha));
     }
   }
@@ -1336,12 +1343,13 @@ class Painter {
             : 0.0;
     const float filled = track.width * static_cast<float>(fraction);
     if (filled > 0) {
-      list_.FillRoundedRect(Rect{track.x, track.y, filled, track.height},
+      list_.FillRoundedRect(Rect{track.FromStart(0, filled, control.rtl),
+                                 track.y, filled, track.height},
                             radius, Scaled(style_.played, alpha));
     }
     const float diameter = style_.medium;
     list_.FillRoundedRect(
-        Rect{track.x + filled - (diameter / 2),
+        Rect{track.FromStart(filled, 0, control.rtl) - (diameter / 2),
              track.Centre().y - (diameter / 2), diameter, diameter},
         diameter / 2, Scaled(style_.accent, alpha));
     if (Focused(control.id)) {
@@ -1360,7 +1368,11 @@ class Painter {
         ClockText(seek_bar, shown, *input_.catalogue, false);
     const ShapedText shaped =
         input_.shaper->Shape(text, TextDirection::kLeftToRight);
-    PaintText(shaped, Point{layout_->time_box->x, layout_->time_baseline},
+    PaintText(shaped,
+              Point{layout_->time_box->FromStart(
+                        0, shaped.advance * layout_->time_font_size,
+                        view_model_->modes.control_bar_rtl),
+                    layout_->time_baseline},
               layout_->time_font_size,
               Scaled(style_.text_primary, input_.chrome_alpha));
   }

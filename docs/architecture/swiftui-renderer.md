@@ -51,7 +51,8 @@ Text never crosses the C ABI. The view model carries catalogue keys and argument
 with the generated `UiStringCatalogue`. The formatter implements the part of ICU MessageFormat the catalogue uses:
 plain arguments, `plural` with `#` and exact `=n` selectors, and `select`. Plural rules exist for English and Russian;
 every other language uses the `other` branch until its rules are added. A locale without a catalogue entry falls back
-to English.
+to English. The binding takes its default layout direction from the current locale, even when the catalogue falls back.
+A host can set `rightToLeft` explicitly when creating `LuxUI`.
 
 ## Accessibility
 
@@ -59,7 +60,9 @@ to English.
 - The seek bar and the volume bar are adjustable: VoiceOver increment and decrement send `seek(steps:)` and
   `volume(steps:)`. Their value is the machine's `value_text`.
 - New announcements post an `AccessibilityNotification.Announcement`, assertive ones at high priority.
-- The layout direction follows `modes.rtl`.
+- Menus follow `modes.rtl`. The control bar follows `modes.control_bar_rtl`, including the leading edge of
+  the played range and the direction of a drag on either slider. Playback glyphs keep their conventional
+  orientation, including play, rewind, fast-forward and skip ad.
 - tvOS has no drag gesture, so the seek bar there is operated through the focus engine and the Siri Remote, described under [tvOS focus and the Siri Remote](#tvos-focus-and-the-siri-remote).
 
 ## tvOS focus and the Siri Remote
@@ -79,9 +82,9 @@ in the headless UI and match the D-pad model on Google TV.
 - `onExitCommand` maps to `back`. The machine closes an open menu first, then hides the overlay, and the next press
   produces the `backToApp` effect that returns control to the host. A pending seek preview is cancelled before any of
   that.
-- Left and right on the focused scrubber step the position by `ui.tv.seek_step_ms` (default 10 s, 1 s to 60 s). The
-  steps accumulate from the previewed position, so holding the button repeats the step. The preview is shown through
-  the machine's scrub state (`scrubBegin`, `scrubMove`), and the seek commits 700 ms
+- Left and right on the focused scrubber step the position by `ui.tv.seek_step_ms` (default 10 s, 1 s to 60 s).
+  Left advances when the bar runs right to left. Holding the button repeats the step from the previewed position.
+  The preview uses the machine's scrub state (`scrubBegin`, `scrubMove`), and the seek commits 700 ms
   after the last press, or when select or play/pause is pressed. Back cancels it.
 - Up and down on the scrubber commit a pending preview and move focus.
 

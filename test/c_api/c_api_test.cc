@@ -2781,6 +2781,7 @@ umbra::player::TextCue RichCue() {
   cue.fade_in_seconds = 0.2;
   cue.fade_out_seconds = 0.3;
   cue.vertical = true;
+  cue.vertical_growing_right = true;
   cue.size_is_region_extent = true;
   cue.right_to_left = true;
   cue.ruby_annotation = "ふりがな";
@@ -2821,6 +2822,7 @@ EncodedCue EncodeForTest(const umbra::player::TextCue& cue) {
       (cue.snap_to_lines ? LUX_STYLED_CUE_SNAP_TO_LINES : 0) |
       (cue.line_auto ? LUX_STYLED_CUE_LINE_AUTO : 0) |
       (cue.vertical ? LUX_STYLED_CUE_VERTICAL : 0) |
+      (cue.vertical_growing_right ? LUX_STYLED_CUE_VERTICAL_GROWING_RIGHT : 0) |
       (cue.size_is_region_extent ? LUX_STYLED_CUE_SIZE_IS_REGION_EXTENT : 0) |
       (cue.right_to_left ? LUX_STYLED_CUE_RIGHT_TO_LEFT : 0) |
       (cue.constrain_size_to_anchor ? LUX_STYLED_CUE_CONSTRAIN_SIZE_TO_ANCHOR
@@ -2918,6 +2920,7 @@ void ExpectSameCue(const umbra::player::TextCue& actual,
   EXPECT_EQ(actual.fade_in_seconds, expected.fade_in_seconds);
   EXPECT_EQ(actual.fade_out_seconds, expected.fade_out_seconds);
   EXPECT_EQ(actual.vertical, expected.vertical);
+  EXPECT_EQ(actual.vertical_growing_right, expected.vertical_growing_right);
   EXPECT_EQ(actual.size_is_region_extent, expected.size_is_region_extent);
   EXPECT_EQ(actual.right_to_left, expected.right_to_left);
   EXPECT_EQ(actual.ruby_annotation, expected.ruby_annotation);
@@ -2927,6 +2930,45 @@ void ExpectSameCue(const umbra::player::TextCue& actual,
   ASSERT_EQ(actual.runs.size(), expected.runs.size());
   for (size_t index = 0; index < expected.runs.size(); ++index) {
     ExpectSameRun(actual.runs[index], expected.runs[index]);
+  }
+}
+
+TEST_F(CApiTextCueTest, VerticalCuesKeepTheDirectionTheirLinesProgress) {
+  umbra::player::TextCue growing_left = RichCue();
+  growing_left.vertical_growing_right = false;
+  umbra::player::TextCue growing_right = RichCue();
+  growing_right.id = growing_left.id + 1;
+  growing_right.start_time = growing_left.start_time + 1.0;
+  growing_right.end_time = growing_left.end_time + 1.0;
+  for (const umbra::player::TextCue& cue : {growing_left, growing_right}) {
+    const EncodedCue input = EncodeForTest(cue);
+    uint64_t id = 0;
+    uint8_t added = 0;
+    ASSERT_EQ(lux_text_track_add_cue(track_, &input.cue, input.runs.data(),
+                                     input.data.data(), input.data.size(), &id,
+                                     &added),
+              LUX_STATUS_OK);
+    ASSERT_EQ(added, 1);
+  }
+  ASSERT_EQ(text_track_->CueCount(), 2U);
+  constexpr uint32_t kDirectionFlags =
+      LUX_STYLED_CUE_VERTICAL | LUX_STYLED_CUE_VERTICAL_GROWING_RIGHT;
+  const std::array<uint32_t, 2> expected = {LUX_STYLED_CUE_VERTICAL,
+                                            kDirectionFlags};
+  for (size_t index = 0; index < expected.size(); ++index) {
+    SCOPED_TRACE(index);
+    const umbra::player::TextCue* stored = text_track_->CueAt(index);
+    ASSERT_NE(stored, nullptr);
+    EXPECT_TRUE(stored->vertical);
+    EXPECT_EQ(stored->vertical_growing_right, index == 1);
+    lux_styled_cue header{};
+    header.struct_size = sizeof(header);
+    size_t run_count = 0;
+    size_t data_size = 0;
+    ASSERT_EQ(lux_text_track_cue_at(track_, index, &header, nullptr, &run_count,
+                                    nullptr, &data_size),
+              LUX_STATUS_BUFFER_TOO_SMALL);
+    EXPECT_EQ(header.flags & kDirectionFlags, expected.at(index));
   }
 }
 

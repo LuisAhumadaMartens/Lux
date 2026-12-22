@@ -93,6 +93,7 @@ export enum LuxStyledCueFlag {
   RightToLeft = 16,
   ConstrainSizeToAnchor = 32,
   AssignId = 64,
+  VerticalGrowingRight = 128,
 }
 
 export enum LuxStyledRunFlag {
