@@ -49,8 +49,27 @@ Rgba Mix(const Rgba& first, const Rgba& second, double amount) {
 }
 
 double Luminance(const Rgba& colour, Palette palette) {
-  return std::clamp(RelativeLuminance(ToExtendedSrgb(colour, palette)), 0.0,
-                    1.0);
+  Rgba shown = ToExtendedSrgb(colour, palette);
+  const double alpha = std::clamp(shown.alpha, 0.0, 1.0);
+  shown.red *= alpha;
+  shown.green *= alpha;
+  shown.blue *= alpha;
+  shown.alpha = 1;
+  return std::clamp(RelativeLuminance(shown), 0.0, 1.0);
+}
+
+double Luminance(const Rgba& foreground, const Rgba& background,
+                 Palette palette) {
+  const Rgba base = ToExtendedSrgb(background, palette);
+  const double base_alpha = std::clamp(base.alpha, 0.0, 1.0);
+  const Rgba top = ToExtendedSrgb(foreground, palette);
+  const double alpha = std::clamp(top.alpha, 0.0, 1.0);
+  const Rgba shown{
+      .red = (top.red * alpha) + (base.red * base_alpha * (1 - alpha)),
+      .green = (top.green * alpha) + (base.green * base_alpha * (1 - alpha)),
+      .blue = (top.blue * alpha) + (base.blue * base_alpha * (1 - alpha)),
+      .alpha = 1};
+  return std::clamp(RelativeLuminance(shown), 0.0, 1.0);
 }
 
 class Resolver {
@@ -212,24 +231,30 @@ class Resolver {
     return MapColour(MixOklch(first, second, progress), palette_);
   }
 
-  void Refine(const std::function<Rgba(double)>& exact, const Sample& first,
-              const Sample& second, int depth, std::vector<Sample>& out) const {
+  [[nodiscard]] bool Refine(const std::function<Rgba(double)>& exact,
+                            const Sample& first, const Sample& second,
+                            int depth, std::vector<Sample>& out) const {
     double worst = 0;
     for (const double fraction : kCheckFractions) {
       const double time = first.time + ((second.time - first.time) * fraction);
-      worst =
-          std::max(worst, DeltaEok(exact(time),
-                                   Mix(first.colour, second.colour, fraction),
-                                   palette_));
+      const Rgba wanted = exact(time);
+      const Rgba mixed = Mix(first.colour, second.colour, fraction);
+      worst = std::max({worst, DeltaEok(wanted, mixed, palette_),
+                        std::abs(wanted.alpha - mixed.alpha)});
     }
-    if (worst <= kColourTolerance * kRefineMargin || depth >= kMaxRefineDepth) {
-      return;
+    if (worst <= kColourTolerance * kRefineMargin) {
+      return true;
+    }
+    if (depth >= kMaxRefineDepth) {
+      return worst <= kColourTolerance;
     }
     const double time = (first.time + second.time) / 2;
     const Sample middle{.time = time, .colour = exact(time)};
-    Refine(exact, first, middle, depth + 1, out);
+    if (!Refine(exact, first, middle, depth + 1, out)) {
+      return false;
+    }
     out.push_back(middle);
-    Refine(exact, middle, second, depth + 1, out);
+    return Refine(exact, middle, second, depth + 1, out);
   }
 
   std::optional<ResolvedTrack> ResolveColourTrack(
@@ -265,7 +290,14 @@ class Resolver {
       const Sample first{.time = 0, .colour = exact(0)};
       const Sample last{.time = 1, .colour = exact(1)};
       std::vector<Sample> inner;
-      Refine(exact, first, last, 0, inner);
+      if (!Refine(exact, first, last, 0, inner)) {
+        Error("theme.animation.colour",
+              Child(Child(spec.pointer, "keyframes"), index),
+              absl::StrCat("the easing between these keyframes bends too "
+                           "sharply to sample within ",
+                           kColourTolerance, " of the colour path"));
+        return std::nullopt;
+      }
       for (const Sample& sample : inner) {
         push(start + (span * sample.time), sample.colour);
       }
@@ -404,9 +436,10 @@ class Resolver {
         }
         for (const Palette palette : kPalettes) {
           const auto at = static_cast<size_t>(palette);
+          const Rgba& surface = background->colours.front().at(at);
           const double ratio = ContrastRatio(
-              Luminance(token->colours.front().at(at), palette),
-              Luminance(background->colours.front().at(at), palette));
+              Luminance(token->colours.front().at(at), surface, palette),
+              Luminance(surface, palette));
           if (ratio < kGraphicContrast) {
             Error(
                 "theme.animation.contrast",

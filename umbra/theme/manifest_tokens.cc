@@ -106,7 +106,12 @@ bool IsShadowLayer(const base::JsonValue& value) {
     return false;
   }
   const base::JsonValue* colour = Member(*object, "color");
-  if (colour == nullptr || !CheckColour(*colour)) {
+  if (colour == nullptr) {
+    return false;
+  }
+  const std::string* text = AsString(colour);
+  if (text != nullptr ? !IsHexColour(*text) && !AliasTarget(colour).has_value()
+                      : !CheckColour(*colour)) {
     return false;
   }
   return std::ranges::all_of(

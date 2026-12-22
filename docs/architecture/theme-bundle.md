@@ -151,14 +151,14 @@ the static icon. Each resolved animation holds explicit values:
 | Offsets | Every keyframe keeps its offset. The easing of a keyframe shapes the segment to the next keyframe |
 | Easing | `linear`, a cubic Bézier as four numbers (a motion token is read from the resolved tokens and must be a `cubicBezier`), or the samples of a spring |
 | Spring | The unit step response of the mass, spring and damper, over the time it takes the envelope to fall below one thousandth, sampled at 64 evenly spaced points and rounded to six decimal places. The last sample is exactly 1, and an under-damped spring overshoots |
-| Colour tracks | Each segment is sampled along the OKLCH path between the two token colours (shortest hue arc, progress clamped to 0 to 1) and mapped into the selected palette. Segments are split until linear interpolation of the encoded values stays within ΔEOK 0.01 at seven points inside each part, which keeps it within the 0.02 the ADR allows. The easing is folded into the samples, so a colour keyframe is always linear |
+| Colour tracks | Each segment is sampled along the OKLCH path between the two token colours (shortest hue arc, progress clamped to 0 to 1) and mapped into the selected palette. Segments are split until linear interpolation of the encoded values stays within ΔEOK 0.01 at seven points inside each part, which keeps it within the 0.02 the ADR allows, alpha included. An easing that cannot be sampled within that tolerance is `theme.animation.colour`. The easing is folded into the samples, so a colour keyframe is always linear |
 | Stagger | The track keeps `stagger_ms`. Target *n* starts *n* times that later, and the player caps the total at 400 ms (`kMaxTotalStaggerMs`) |
 
 Two checks need the tokens, so they run in the resolver for every context. A keyframe that names a token that is
 missing or has the wrong type is `theme.animation.token`. A flash is a pair of opposing changes of at least 0.1 in
 opacity or in relative luminance. An animation that flashes more than three times in any second, counting the repeated
 passes of a loop and the back and forth of an alternating loop, is `theme.animation.flash`. A colour keyframe of a loop
-must reach 3:1 against `color.surface.base` in all three palettes, because a loop has no end state at rest
+must reach 3:1 against `color.surface.base` in all three palettes, with its alpha composited over that surface, because a loop has no end state at rest
 (`theme.animation.contrast`).
 
 ## Resolving a theme

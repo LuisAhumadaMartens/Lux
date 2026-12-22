@@ -366,6 +366,32 @@ TEST_F(AnimationTest, AColourFlashIsRejectedAtLuminanceSwings) {
       << Describe(diagnostics);
 }
 
+TEST_F(AnimationTest, AnAlphaFlashIsRejected) {
+  colours_["color.accent.played"] =
+      R"({"colorSpace":"srgb","components":[1,1,1],"alpha":0})";
+  colours_["color.text.primary"] = Quote("#ffffff");
+  Set("/animations/loading",
+      R"({"duration_ms":250,"tracks":[{"target":"icon","property":"fill",)"
+      R"("keyframes":[{"at":0,"value":"{color.accent.played}"},)"
+      R"({"at":0.5,"value":"{color.text.primary}"},)"
+      R"({"at":1,"value":"{color.accent.played}"}]}]})");
+  std::vector<Diagnostic> diagnostics;
+  EXPECT_EQ(Create(diagnostics), nullptr);
+  EXPECT_TRUE(HasRule(diagnostics, "theme.animation.flash") ||
+              HasRule(diagnostics, "theme.animation.contrast"))
+      << Describe(diagnostics);
+}
+
+TEST_F(AnimationTest, AnEasingThatBendsTooSharplyIsRejected) {
+  Set("/animations/playPause/tracks/0",
+      R"({"target":"icon","property":"fill","keyframes":[)"
+      R"({"at":0,"value":"{color.surface.base}","easing":[0,2,0,-1]},)"
+      R"({"at":1,"value":"{color.text.primary}"}]})");
+  std::vector<Diagnostic> diagnostics;
+  Create(diagnostics);
+  EXPECT_FALSE(diagnostics.empty());
+}
+
 TEST_F(AnimationTest, LoopColoursNeedGraphicContrast) {
   Set("/animations/loading",
       R"({"duration_ms":1200,"tracks":[{"target":"icon","property":"stroke",)"
