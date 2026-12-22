@@ -49,6 +49,7 @@ libFuzzer executable that CI runs with a fixed budget on every C++ pull request.
 | `rtmp_stream_fuzzer` | The RTMP play client (handshake, chunk stream, AMF0 commands, FLV output), the AMF0 reader and the `rtmp://` URL parser over reads framed from the fuzz input |
 | `steering_manifest_fuzzer` | The JSON content-steering manifest parser: arbitrary bytes give a bounded manifest or an error |
 | `theme_bundle_fuzzer` | The `.luxtheme` bundle reader: arbitrary bytes give a bounded set of theme files or diagnostics, a valid result packs again, and the manifest validator reads it |
+| `theme_manifest_fuzzer` | The theme contract validator: a `theme.json`, a base token file and an icon cut from the fuzz input at NUL bytes, checked as an ordinary and as an official theme, which must give a verdict that agrees with the diagnostics and never crash. The seeds come from the [theme corpus](../../design/contract/corpus) |
 | `theme_svg_fuzzer` | Theme SVG icons, including path data, basic shapes, and local paint references |
 | `source_sniffer_fuzzer` | The [source-type sniffer](../../docs/architecture/data-sources.md#source-type-detection): the 4 KiB to 64 KiB budget, the need-more-bytes contract and that extension and `Content-Type` never override a signature |
 | `png_decoder_fuzzer` | The PNG decoder behind the TTML image profile: corrupt chunks, deflate streams, filters, palettes and interlacing under tight size limits |

@@ -1,0 +1,13 @@
+{
+  "description": "A file named after a route icon.",
+  "official": false,
+  "delete": [],
+  "diagnostics": [
+    {
+      "severity": "error",
+      "rule": "theme.svg.invalid",
+      "file": "icons/cast.svg",
+      "member": ""
+    }
+  ]
+}
