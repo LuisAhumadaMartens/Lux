@@ -81,9 +81,11 @@ A theme's `settings` section may set only the keys in the `themeable` table of t
 key marked `required`. The `fit`, `sizing` and `aspectRatio` members set `ui.video.fit`, `ui.size.mode` and
 `ui.size.aspect_ratio`, which `settings` may not repeat and an option overlay may set. The keys about trust,
 `ui.theme.signature`, `ui.theme.publishers`, `ui.theme.trust.update_url` and `ui.theme.trust.max_age_days`, are
-never themeable. The settings schema gains the matching `themeable` field in a later issue, and a check will then
-compare it with the contract. The dynamic aspect-ratio bounds accept an empty string for an unbounded ratio,
-and `ui.size.dynamic.follow_ads` accepts a boolean.
+never themeable. The settings validator and generator check every registered key against the contract. A key
+outside the two allow lists defaults to `no`. A named manifest member maps to an `optional` setting because
+the manifest may omit it. Feature issues register their own keys, and the check applies when each key lands.
+The three dynamic sizing settings are optional. The ratio bounds accept an empty string for an unbounded
+ratio, and `ui.size.dynamic.follow_ads` accepts a boolean.
 
 The schema checks the shape of each default and filter stack. A stack is either one to eight built-ins, with
 blur allowed only at the head, or one registered effect whose fallback follows the built-in grammar.
