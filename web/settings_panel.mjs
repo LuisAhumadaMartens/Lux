@@ -4,6 +4,7 @@ export const settingsStorageKey = "lux.settings";
 export const settingsPermalinkPrefix = "set.";
 
 const COLOUR = /^#[0-9a-fA-F]{6}$/;
+const ASPECT_RATIO = /^(?:[1-9][0-9]{0,3}|10000):(?:[1-9][0-9]{0,3}|10000)$/;
 const INTEGER = /^[+-]?\d+$/;
 const NUMBER = /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/;
 const NUMERIC_KINDS = new Set(["integer", "duration", "byte_size", "double"]);
@@ -85,6 +86,12 @@ export function validateSetting(descriptor, input) {
     case "string":
       if (typeof input !== "string") {
         return invalid(`${descriptor.key} requires text.`);
+      }
+      if (descriptor.format === "aspect_ratio" || descriptor.format === "optional_aspect_ratio") {
+        if (descriptor.format === "optional_aspect_ratio" && input === "") return valid(input);
+        if (!ASPECT_RATIO.test(input)) {
+          return invalid(`${descriptor.key} requires two integers from 1 to 10000 separated by a colon.`);
+        }
       }
       if (descriptor.control === "colour") {
         if (!COLOUR.test(input)) {

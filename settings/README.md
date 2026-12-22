@@ -38,7 +38,7 @@ suffixes. Unknown fields are errors, including unknown nested metadata.
 | `audience` | `integrator` or `end_user`. |
 | `stability` | `stable` or `experimental`. Experimental does not authorise invented behaviour or unresolved defaults. |
 | `themeable` | `no` (default), `optional` or `required`. Themes may set eligible UI keys. Theme selection and trust keys always use `no`. A theme must provide a value for every `required` key. |
-| `format` | Optional format for strings. `aspect_ratio` accepts two decimal integers from 1 to 10000 separated by a colon, with no leading zeroes. |
+| `format` | Optional format for strings. `aspect_ratio` accepts two decimal integers from 1 to 10000 separated by a colon, with no leading zeroes. `optional_aspect_ratio` also accepts an empty string for an unbounded ratio. |
 | `apply` | `live`, `next_load`, `restart`, following ADR-0017 instead of the issue's startup/runtime split. |
 | `since` | Key introduction release, no later than the schema's release. |
 | `description` | Nonempty Markdown documenting semantics, default, special values and any constraints the owning component must implement. |

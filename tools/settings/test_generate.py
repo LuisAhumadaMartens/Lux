@@ -49,6 +49,14 @@ class GeneratorTest(unittest.TestCase):
     def test_committed_outputs_are_current(self):
         self.assertEqual(generate.main(["--check"]), 0)
 
+    def test_generation_rejects_registry_drift_from_the_theme_contract(self):
+        directory = ROOT / "settings/schema"
+        records = generate.validate.validate_documents(generate.validate.read_directory(directory))
+        records[1]["ui.controls.auto_hide_ms"]["themeable"] = "required"
+        with mock.patch.object(generate.validate, "validate_documents", return_value=records):
+            with self.assertRaisesRegex(generate.validate.ValidationError, "ui.controls.auto_hide_ms"):
+                generate.render(["web"])
+
     def test_output_is_deterministic(self):
         self.assertEqual(generate.render(), generate.render())
 

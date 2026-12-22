@@ -7,9 +7,10 @@ settled until the relevant work-item acceptance criteria are reviewed.
 
 ## Settings (ADR-0017)
 
-The schema is TOML under `settings/`. Its precedence, from lowest to highest, is compiled default, port default,
-integrator configuration, user preference and per-source override. An integrator lock removes the user layer
-from resolution for that key, including preferences written before the lock was set.
+The schema is TOML under `settings/`. With the theme layer from ADR-0069, precedence from lowest to highest is
+compiled default, port default, active theme, integrator configuration, user preference and per-source override.
+An integrator lock removes the user layer from resolution for that key, including preferences written before
+the lock was set.
 
 ### Metadata proposal for #53
 

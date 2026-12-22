@@ -1,4 +1,5 @@
 import copy
+import json
 import pathlib
 import subprocess
 import sys
@@ -30,6 +31,33 @@ class ValidatorTest(unittest.TestCase):
         self.assertEqual({record["type"] for record in result[1].values()}, set(validate.META["types"]))
         self.assertEqual(len(result[1]), 8)
         self.assertEqual(len(result[2]), 1)
+
+    def test_registry_theme_levels_track_the_versioned_contract(self):
+        path = validate.ROOT / "design/contract/contract.json"
+        contract = json.loads(path.read_text(encoding="utf-8"))["settings"]
+        _, records, _ = validate.validate_directory(validate.ROOT / "settings/schema")
+        levels = {
+            "ui.size.dynamic.min_aspect_ratio": "optional",
+            "ui.size.dynamic.max_aspect_ratio": "optional",
+            "ui.size.dynamic.follow_ads": "optional",
+            "ui.size.aspect_ratio": "optional",
+            "ui.progress.rest": "required",
+            "ui.theme.signature": "no",
+            "ui.fullscreen.lock_orientation": "no",
+        }
+        for key, expected in levels.items():
+            for level in ("no", "optional", "required"):
+                record = {} if level == "no" else {"themeable": level}
+                with self.subTest(key=key, level=level):
+                    candidate = {**records, key: record}
+                    if level == expected:
+                        validate.validate_theme_levels(candidate, contract)
+                    else:
+                        with self.assertRaisesRegex(validate.ValidationError, key):
+                            validate.validate_theme_levels(candidate, contract)
+        del records["ui.theme.signature"]
+        with self.assertRaisesRegex(validate.ValidationError, "ui.theme.signature"):
+            validate.validate_theme_levels(records, contract)
 
     def test_required_failure_fixtures(self):
         errors = {"duplicate": "duplicate key", "out_of_range": "outside range",
@@ -216,6 +244,16 @@ class ValidatorTest(unittest.TestCase):
                       "16:10001", "01:9", "16:09", "+16:9", "16:9\n", "１６:９"):
             with self.subTest(value=value), self.assertRaisesRegex(
                     validate.ValidationError, "aspect_ratio"):
+                self.validate_records([dict(record, default=value)])
+
+    def test_optional_aspect_ratio_accepts_an_unbounded_default(self):
+        record = dict(self.records[4], format="optional_aspect_ratio")
+        for value in ("", "10000:1", "1:10000"):
+            with self.subTest(value=value):
+                self.validate_records([dict(record, default=value)])
+        for value in (" ", "0:1", "10001:1", "16:09", "1:1:1"):
+            with self.subTest(value=value), self.assertRaisesRegex(
+                    validate.ValidationError, "optional_aspect_ratio"):
                 self.validate_records([dict(record, default=value)])
 
     def test_themeable_values_only_apply_to_eligible_ui_keys(self):

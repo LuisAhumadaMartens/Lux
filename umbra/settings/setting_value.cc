@@ -30,6 +30,7 @@ constexpr std::size_t kMaxSrtStreamIdBytes = 512;
 constexpr std::string_view kSrtStreamIdFormat = "srt_streamid";
 constexpr std::string_view kSrtStreamIdAllowed = "a string of up to 512 bytes";
 constexpr std::string_view kAspectRatioFormat = "aspect_ratio";
+constexpr std::string_view kOptionalAspectRatioFormat = "optional_aspect_ratio";
 constexpr std::string_view kAspectRatioAllowed =
     "two integers from 1 to 10000 separated by a colon";
 constexpr int kShortPrecision = 6;
@@ -80,6 +81,10 @@ std::optional<std::string> FindStringFormatViolation(std::string_view format,
   }
   if (format == kAspectRatioFormat && !IsAspectRatio(value)) {
     return absl::StrCat("expected ", kAspectRatioAllowed);
+  }
+  if (format == kOptionalAspectRatioFormat && !value.empty() &&
+      !IsAspectRatio(value)) {
+    return absl::StrCat("expected an empty string or ", kAspectRatioAllowed);
   }
   return std::nullopt;
 }
@@ -247,6 +252,9 @@ std::string DescribeAllowed(const SettingInfo& info) {
       }
       if (info.string_format == kAspectRatioFormat) {
         return std::string(kAspectRatioAllowed);
+      }
+      if (info.string_format == kOptionalAspectRatioFormat) {
+        return absl::StrCat("an empty string or ", kAspectRatioAllowed);
       }
       return info.allowed.empty() ? "any string"
                                   : absl::StrCat("one of: ", choices);

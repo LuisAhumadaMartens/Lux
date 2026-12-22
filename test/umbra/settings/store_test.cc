@@ -236,7 +236,7 @@ TEST(StoreThemeTest, ValidatesAspectRatioForThemeAndStringWrites) {
         << valid;
   }
   for (const std::string_view invalid :
-       {"0:9", "16:9:1", "16/9", "10001:9", "01:9", "16:", "16: 9"}) {
+       {"", "0:9", "16:9:1", "16/9", "10001:9", "01:9", "16:", "16: 9"}) {
     const std::array theme{
         Store::ThemeSetting{std::string(ratio.name), std::string(invalid)}};
     EXPECT_TRUE(absl::IsInvalidArgument(store.ReplaceTheme(theme))) << invalid;
@@ -244,6 +244,28 @@ TEST(StoreThemeTest, ValidatesAspectRatioForThemeAndStringWrites) {
         store.SetFromString(Layer::kUser, ratio.name, invalid)))
         << invalid;
   }
+}
+
+TEST(StoreThemeTest, OptionalAspectRatioCanClearABoundWithAnEmptyString) {
+  SettingInfo ratio = GetRegistry().settings[kUiLayoutDesktop.Index()];
+  ratio.string_format = "optional_aspect_ratio";
+  const std::array settings{ratio};
+  const Registry registry{.settings = settings, .aliases = {}};
+  Store store(registry, Platform::kLinux);
+  constexpr Key<std::string> key(0);
+  const std::array theme{
+      Store::ThemeSetting{std::string(ratio.name), std::string("16:9")}};
+  ASSERT_TRUE(store.ReplaceTheme(theme).ok());
+  EXPECT_EQ(store.Get(key), "16:9");
+  ASSERT_TRUE(store.SetFromString(Layer::kUser, ratio.name, "").ok());
+  EXPECT_TRUE(store.Get(key).empty());
+  store.Reset(Layer::kUser, key);
+  const std::array unbounded{
+      Store::ThemeSetting{std::string(ratio.name), std::string()}};
+  ASSERT_TRUE(store.ReplaceTheme(unbounded).ok());
+  EXPECT_TRUE(store.Get(key).empty());
+  EXPECT_TRUE(absl::IsInvalidArgument(
+      store.SetFromString(Layer::kUser, ratio.name, "10001:9")));
 }
 
 TEST_F(StoreTest, OverriddenIndicesListSettingsSetAboveThePortDefaults) {

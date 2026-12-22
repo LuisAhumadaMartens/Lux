@@ -1,4 +1,5 @@
 import argparse
+import json
 import math
 import pathlib
 import re
@@ -127,17 +128,18 @@ def validate_setting(record, release):
         string_set(value)
     if "format" in record:
         string_format = record["format"]
-        require(kind == "string" and string_format in ("rgb_hex", "srt_streamid", "aspect_ratio"),
-                "format must be rgb_hex, srt_streamid or aspect_ratio on a string setting")
+        formats = ("rgb_hex", "srt_streamid", "aspect_ratio", "optional_aspect_ratio")
+        require(kind == "string" and string_format in formats,
+                f"string setting format must be one of {', '.join(formats)}")
         if string_format == "rgb_hex":
             require(re.fullmatch(r"#[0-9a-fA-F]{6}", value) is not None,
                     "rgb_hex default must be #RRGGBB")
         elif string_format == "srt_streamid":
             require(len(value.encode("utf-8")) <= 512,
                     "srt_streamid default must be at most 512 bytes")
-        else:
+        elif string_format == "aspect_ratio" or value:
             require(ASPECT_RATIO.fullmatch(value) is not None,
-                    "aspect_ratio default must have two components from 1 to 10000 separated by a colon")
+                    f"{string_format} default must have two components from 1 to 10000 separated by a colon")
     if numeric:
         require("range" in record, "numeric setting requires a range")
         bounds = record["range"]
@@ -296,6 +298,30 @@ def read_directory(directory):
             for path in sorted(directory.glob("*.toml"))]
 
 
+def validate_theme_levels(settings, contract_settings):
+    expected = {key: "optional" for key in contract_settings["members"].values()}
+    expected.update(contract_settings["themeable"])
+    for key in contract_settings["neverThemeable"]:
+        require(key in settings, f"{key}: missing trust setting")
+        expected[key] = "no"
+    for key, record in settings.items():
+        level = expected.get(key, "no")
+        actual = record.get("themeable", "no")
+        require(actual == level,
+                f"{key}: themeable is {actual!r}, the theme contract specifies {level!r}")
+
+
+def validate_directory(directory):
+    directory = pathlib.Path(directory)
+    current = validate_documents(read_directory(directory))
+    if directory.resolve() == ROOT / "settings/schema":
+        path = ROOT / "design/contract/contract.json"
+        with path.open(encoding="utf-8") as handle:
+            contract = json.load(handle)
+        validate_theme_levels(current[1], contract["settings"])
+    return current
+
+
 def read_ref(ref):
     result = subprocess.run(["git", "ls-tree", "-r", "--name-only", ref, "--",
                              "settings/schema"], cwd=ROOT, capture_output=True, text=True)
@@ -319,7 +345,7 @@ def main():
     args = parser.parse_args()
     try:
         require(not (args.previous and args.previous_ref), "choose only one previous schema source")
-        current = validate_documents(read_directory(args.directory))
+        current = validate_directory(args.directory)
         previous = read_directory(args.previous) if args.previous else (
             read_ref(args.previous_ref) if args.previous_ref else None)
         if previous:
