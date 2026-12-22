@@ -929,8 +929,7 @@ TEST_F(WebCodecsPortTest, PlaysTimedFramesAndAudioThroughEndOfStream) {
                              .frames_wanted = kAudioPacketFrames,
                              .frames_queued = 0,
                              .context_time_s = audio->context_time_s,
-                             .base_latency_s = 0,
-                             .output_latency_s = 0});
+                             .output_delay_s = 0});
     });
   };
   for (int i = 0; i < kPacketCount; ++i) {

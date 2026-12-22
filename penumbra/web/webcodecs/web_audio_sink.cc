@@ -34,18 +34,16 @@ TimeDelta DemandOutputLatency(const AudioDemand& demand, double context_time_s,
                               int32_t sample_rate) {
   if (sample_rate <= 0 || !std::isfinite(context_time_s) ||
       !std::isfinite(demand.context_time_s) ||
-      !std::isfinite(demand.base_latency_s) ||
-      !std::isfinite(demand.output_latency_s)) {
+      !std::isfinite(demand.output_delay_s)) {
     return TimeDelta::Unknown();
   }
   const double elapsed_s =
       std::max(context_time_s - demand.context_time_s, 0.0);
-  const double queued_frames =
-      static_cast<double>(std::max<int64_t>(demand.frames_queued, 0)) -
-      (elapsed_s * static_cast<double>(sample_rate));
-  const double queued_s = std::max(queued_frames, 0.0) / sample_rate;
-  const double latency_s = queued_s + std::max(demand.base_latency_s, 0.0) +
-                           std::max(demand.output_latency_s, 0.0);
+  const double queued_s =
+      static_cast<double>(std::max<int64_t>(demand.frames_queued, 0)) /
+      sample_rate;
+  const double latency_s =
+      std::max(demand.output_delay_s + std::max(queued_s, elapsed_s), 0.0);
   const double micros = latency_s * kMicrosecondsPerSecond;
   if (micros >= static_cast<double>(std::numeric_limits<int64_t>::max())) {
     return TimeDelta::Unknown();

@@ -12,6 +12,18 @@ function latency(value) {
   return Number.isFinite(value) && value >= 0 ? value : 0;
 }
 
+function outputDelay(context, demandTime, performance) {
+  const timestamp = context.getOutputTimestamp?.();
+  if (Number.isFinite(timestamp?.performanceTime) && timestamp.performanceTime > 0
+      && Number.isFinite(timestamp.contextTime)) {
+    const delay = demandTime - timestamp.contextTime
+      + (timestamp.performanceTime - performance?.now?.()) / 1000;
+    if (Number.isFinite(delay)) return delay;
+  }
+  return latency(context.baseLatency) + latency(context.outputLatency)
+    - Math.max(context.currentTime - demandTime, 0);
+}
+
 export class AudioOutput {
   #api;
   #onDemand;
@@ -140,8 +152,7 @@ export class AudioOutput {
       if (!session.paused && session.state === AudioOutputState.running) {
         this.#onDemand({
           ...demand,
-          baseLatency: latency(session.context.baseLatency),
-          outputLatency: latency(session.context.outputLatency),
+          outputDelay: outputDelay(session.context, demand.contextTime, this.#api.performance),
         });
       }
     } finally {

@@ -26,7 +26,7 @@ CORE_GRAPHICS_PATH_CALLS = (
 )
 PATTERNS = (
     re.compile(r'<path\b[^>]*\bd\s*=\s*["\']', re.IGNORECASE | re.DOTALL),
-    re.compile(r'\b(?:android:)?pathData\s*=\s*["\']', re.IGNORECASE),
+    re.compile(r'\b(?:android:)?pathData\s*=\s*["\']\s*[Mm]\s*' + SVG_NUMBER, re.IGNORECASE),
     re.compile(
         r'<(?:polygon|polyline)\b[^<>]*?\s+points\s*=\s*(?P<brace>\{\s*)?'
         r'(?P<quote>["\'`])\s*' + SVG_NUMBER + r'(?:' + SVG_SEPARATOR + SVG_NUMBER
