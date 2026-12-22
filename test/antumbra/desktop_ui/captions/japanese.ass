@@ -1,0 +1,12 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 480
+PlayResY: 270
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, Alignment, MarginL, MarginR, MarginV
+Style: Default,Noto Sans JP,32,&H00FFFFFF,2,10,10,24
+
+[Events]
+Format: Start, End, Style, Text
+Dialogue: 0:00:00.00,0:00:02.00,Default,日本語の字幕、映像。

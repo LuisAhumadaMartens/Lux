@@ -286,6 +286,15 @@ class WorkflowTest(unittest.TestCase):
             if action.startswith("actions/"):
                 self.assertRegex(action, r"\Aactions/[^@]+@[0-9a-f]{40}\Z")
 
+    def test_av_sync_full_matrix_gates_on_linux_and_reports_macos(self):
+        _, workflow = load("av-sync-full.yml")
+        job = workflow["jobs"]["matrix"]
+        self.assertEqual(job["continue-on-error"], "${{ startsWith(matrix.runner, 'macos') }}")
+        steps = {step["name"]: step for step in job["steps"]}
+        upload = steps["Upload real playback analyser report"]
+        self.assertEqual(upload["if"], "always()")
+        self.assertEqual(upload["with"]["if-no-files-found"], "error")
+
     def test_av_sync_playback_rates_use_the_strict_capture_and_save_evidence(self):
         _, workflow = load("av-sync-full.yml")
         rate_input = workflow["on"]["workflow_dispatch"]["inputs"]["playback_rates"]
@@ -743,6 +752,11 @@ class WorkflowTest(unittest.TestCase):
         self.assertEqual(list(map(names.index, sdk_steps)), sorted(map(names.index, sdk_steps)))
         for name in sdk_steps[:-1]:
             self.assertNotIn("if", steps[name])
+        pack = steps["Pack and test the installed web SDK"]["run"]
+        size_check = 'python3 tools/perf/budgets.py check-artifact-size size-web-npm-tarball "$tarball"'
+        self.assertIn(size_check, pack)
+        self.assertLess(pack.index("tools/web/pack-sdk.mjs"), pack.index(size_check))
+        self.assertLess(pack.index(size_check), pack.index("LUX_WEB_SDK_TARBALL"))
         for name in names[names.index(conformance) + 1:]:
             self.assertEqual(steps[name]["if"], "env.WASM_CONFORMANCE == 'true'")
 
@@ -773,17 +787,25 @@ class WorkflowTest(unittest.TestCase):
 
 
 class AppleWorkflowTest(unittest.TestCase):
+    label_event = "github.event.action != 'labeled' || github.event.label.name == 'full-ci'"
+
     @classmethod
     def setUpClass(cls):
         cls.text, cls.workflow = load("apple.yml")
 
-    def test_pull_request_filter_includes_configuration_and_coverage_inputs(self):
-        paths = self.workflow["on"]["pull_request"]["paths"]
+    def test_pull_request_reports_checks_without_path_filters(self):
+        trigger = self.workflow["on"]["pull_request"]
+        self.assertNotIn("paths", trigger)
+        self.assertNotIn("paths-ignore", trigger)
+
+    def test_push_filter_includes_configuration_and_coverage_inputs(self):
+        paths = self.workflow["on"]["push"]["paths"]
         for path in ("CMakeLists.txt", "CMakePresets.json", "cmake/**", "vcpkg.json",
                      "umbra/**", "penumbra/interface/**", "penumbra/apple/**",
                      "antumbra/generated/*.swift", "antumbra/generated/apple/**",
                      "tools/apple/**", "docs/api/swift/**",
-                     "docs/architecture/apple-packaging.md",
+                     "docs/architecture/apple-packaging.md", "tools/ci/classify_apple.py",
+                     "tools/ci/require_apple_jobs.py",
                      ".github/workflows/apple.yml"):
             self.assertIn(path, paths)
 
@@ -793,8 +815,6 @@ class AppleWorkflowTest(unittest.TestCase):
 
     def test_main_pushes_can_save_cache_without_pull_request_writes(self):
         self.assertEqual(self.workflow["on"]["push"]["branches"], ["main"])
-        for path in self.workflow["on"]["pull_request"]["paths"]:
-            self.assertIn(path, self.workflow["on"]["push"]["paths"])
         steps = self.workflow["jobs"]["apple-xcframework"]["steps"]
         save = next(step for step in steps
                     if step.get("uses", "").startswith("actions/cache/save@"))
@@ -809,9 +829,8 @@ class AppleWorkflowTest(unittest.TestCase):
         self.assertEqual(
             gate["outputs"]["run"],
             "${{ github.event_name != 'pull_request' || "
-            "((github.event.action != 'labeled' || github.event.label.name == 'full-ci') && "
-            "(contains(github.event.pull_request.labels.*.name, 'full-ci') || "
-            "steps.classify.outputs.apple == 'true')) }}")
+            "contains(github.event.pull_request.labels.*.name, 'full-ci') || "
+            "steps.classify.outputs.apple == 'true' }}")
         classify = next(step for step in gate["steps"] if step.get("id") == "classify")
         self.assertEqual(classify["run"],
                          'python3 tools/ci/classify_apple.py >> "$GITHUB_OUTPUT"')
@@ -839,12 +858,20 @@ class AppleWorkflowTest(unittest.TestCase):
     def test_summary_job_checks_every_job_against_the_gate(self):
         jobs = self.workflow["jobs"]
         summary = jobs["apple-ok"]
-        self.assertEqual(summary["if"], "always()")
+        self.assertEqual(summary["if"], f"always() && ({self.label_event})")
         self.assertEqual(set(summary["needs"]), set(jobs) - {"apple-ok", "duplicate-schedule"})
         step = summary["steps"][-1]
         self.assertEqual(step["env"], {"APPLE_NEEDS": "${{ toJSON(needs) }}"})
         self.assertEqual(step["run"], "python3 tools/ci/require_apple_jobs.py")
         self.assertEqual(set(ALWAYS_JOBS + MACOS_JOBS), set(jobs) - {"apple-ok", "duplicate-schedule"})
+
+    def test_unrelated_label_cannot_publish_a_skipped_apple_ok(self):
+        jobs = self.workflow["jobs"]
+        self.assertEqual(jobs["gate"]["if"], self.label_event)
+        self.assertEqual(jobs["simulator-matrix"]["if"], self.label_event)
+        self.assertEqual(
+            jobs["apple-ok"]["name"],
+            f"${{{{ ({self.label_event}) && 'apple-ok' || 'Apple check unchanged' }}}}")
 
 
 class WorkflowQueuePolicyTest(unittest.TestCase):
@@ -927,7 +954,7 @@ class WorkflowQueuePolicyTest(unittest.TestCase):
                          f"${{{{ github.event_name != 'pull_request' || (({label_filter}) && "
                          "contains(github.event.pull_request.labels.*.name, 'full-ci')) }}")
         _, apple = load("apple.yml")
-        self.assertIn(label_filter, apple["jobs"]["gate"]["outputs"]["run"])
+        self.assertEqual(apple["jobs"]["gate"]["if"], label_filter)
         _, fuzz = load("fuzz-continuous.yml")
         self.assertEqual(fuzz["jobs"]["fuzz"]["if"], label_filter)
         for name in ("apple-cxx-probe.yml", "dependency-scan.yml"):
@@ -1078,7 +1105,8 @@ class WebConformanceWorkflowTest(unittest.TestCase):
         safari = next(step for step in steps if step.get("id") == "safari")
         self.assertEqual(safari["env"], {"LUX_TEST_WASM_BINDINGS": "1", "LUX_TEST_SAFARI": "1"})
         self.assertEqual(safari["run"].splitlines(), [
-            "sudo safaridriver --enable", "node --test scripts/mse-playback.safari.test.mjs"])
+            "sudo safaridriver --enable",
+            "node --test scripts/webdriver.test.mjs scripts/mse-playback.safari.test.mjs"])
         self.assertEqual(safari["if"], "!cancelled() && steps.browsers.outcome == 'success'")
         self.assertNotIn("LUX_BROWSER", safari["env"])
         mobile = next(step for step in steps if step.get("id") == "safari-simulators")
@@ -1097,7 +1125,7 @@ class WebConformanceWorkflowTest(unittest.TestCase):
         paths = workflow["on"]["pull_request"]["paths"]
         for path in ("tools/site/scripts/browser-evidence.mjs", "tools/site/scripts/mse-conformance.mjs",
                      "tools/site/scripts/mse-playback.safari.test.mjs", "tools/site/scripts/webdriver.mjs",
-                     "tools/apple/simulator_ci.py"):
+                     "tools/site/scripts/webdriver.test.mjs", "tools/apple/simulator_ci.py"):
             self.assertIn(path, paths)
             self.assertIn(path, workflow["on"]["push"]["paths"])
 
@@ -1332,6 +1360,7 @@ class PagesWorkflowTest(unittest.TestCase):
         self.assertEqual(job["needs"], "site")
         self.assertEqual(
             job["if"],
+            "!cancelled() && needs.site.result == 'success' && "
             "github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && "
             "(github.event_name == 'schedule' || inputs.external-links || "
             "(github.event_name == 'workflow_dispatch' && "
@@ -1454,6 +1483,9 @@ class LiveAcceptanceWorkflowTest(unittest.TestCase):
                       self.steps["Test the checker"]["run"])
         self.assertIn("tools/live_acceptance/live_acceptance.py",
                       self.steps["Play the live origins and check the evidence"]["run"])
+        latency = self.steps["Measure latency at the desktop HLS video sink"]["run"]
+        self.assertIn("tools/live_acceptance/live_frame_latency.py", latency)
+        self.assertIn("$RUNNER_TEMP/live-acceptance/hls-frame-latency", latency)
         upload = self.steps["Upload live evidence"]
         self.assertEqual(upload["if"], "always()")
         self.assertEqual(upload["with"]["path"], "${{ runner.temp }}/live-acceptance")

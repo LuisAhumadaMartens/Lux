@@ -23,10 +23,14 @@ promises. Missing APIs and rejected probes count as unsupported.
 `PresentationOutputSelection` makes the choice once for its presentation. A new instance is created for each
 presentation; a recovery that needs a different path restarts the presentation. `SelectOutputPath` applies the hard
 rules before preferences: encrypted media and HDR require MSE, and iPhone
-playback uses Managed Media Source. An active IMA provider requires MSE unless `engine.output_path` explicitly
-selects WebCodecs. With `auto`, MSE wins when it can play at least one complete rendition; WebCodecs is considered
-when no rendition is playable through MSE. All audio and video streams in a rendition must be supported by the
-chosen path. The result marks eligible renditions so the caller can filter them before ABR.
+playback uses Managed Media Source. With `auto`, the policy selects MSE when it can play at least one complete
+rendition and considers WebCodecs otherwise. The chosen path must support every audio and video stream in a
+rendition. The result marks eligible renditions so the caller can filter them before ABR.
+
+For an IMA request, the policy keeps playable MSE unless the integrator explicitly prefers playable WebCodecs.
+If the final choice is WebCodecs, whether by preference or fallback, the policy reports
+`ima_unavailable_on_webcodecs`. The IMA adapter needs the committed output to skip loading the SDK and emit one
+ad error while content plays. See the [IMA decision in #173](https://github.com/LuisAhumadaMartens/lux/issues/173).
 
 The policy keeps audio and video on one output path. A missing browser decoder may use the FFmpeg add-on only when
 `decode.addon_enabled` is true, an add-on URL is configured, and the video height is within

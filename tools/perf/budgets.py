@@ -39,6 +39,7 @@ ID = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 OWNER = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?")
 DATE = re.compile(r"20[0-9]{2}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])")
 SOURCE_KINDS = {
+    "artifact-size": 1,
     "benchmark": 2,
     "file-size": 1,
     "wasm-size": 3,
@@ -142,6 +143,9 @@ def check_measured(entry, label, root, problems):
             problems.append(f"{label}: enforced_by must name an existing file")
     elif "enforced_by" in entry:
         problems.append(f"{label}: only a ci gate names enforced_by")
+    if kind == "artifact-size" and (gate, entry.get("metric"), entry.get("unit")) != (
+            "ci", "package-size", "bytes"):
+        problems.append(f"{label}: artifact-size needs a ci package-size budget in bytes")
     if kind == "first-frame" and parts is not None:
         if parts[0] not in START_MODES:
             problems.append(f"{label}: first-frame takes cold or warm and a fixture path")
@@ -279,7 +283,7 @@ def compare(document, values, gates=("ci", "device"), allow_missing=False):
             failures.append(f"{entry['id']}: invalid measurement {value!r}")
         elif value > entry["limit"]:
             failures.append(
-                f"{entry['id']}: {value:g} {entry['unit']} exceeds the limit {entry['limit']}"
+                f"{entry['id']}: {value} {entry['unit']} exceeds the limit {entry['limit']}"
                 f" (baseline {entry['baseline']})")
     return failures
 
@@ -583,6 +587,30 @@ def command_check(arguments):
     return 0
 
 
+def command_check_artifact_size(arguments):
+    document = load_budgets(arguments.budgets)
+    problems = validate(document)
+    if problems:
+        raise BudgetError("; ".join(problems))
+    matches = [entry for entry in gated(document, ("ci",))
+               if entry["id"] == arguments.budget_id
+               and split_source(entry["source"])[0] == "artifact-size"]
+    if not matches:
+        raise BudgetError(f"{arguments.budget_id}: no measured CI artifact-size budget")
+    path = Path(arguments.path)
+    if not path.is_file():
+        raise BudgetError(f"{path}: expected an artifact file")
+    size = path.stat().st_size
+    if size == 0:
+        raise BudgetError(f"{path}: artifact is empty")
+    failures = compare({"budgets": matches}, {arguments.budget_id: size}, ("ci",))
+    if failures:
+        print(f"over budget: {failures[0]}", file=sys.stderr)
+        return 1
+    print(f"{arguments.budget_id}: {size} bytes (limit {matches[0]['limit']})")
+    return 0
+
+
 def build_parser():
     parser = argparse.ArgumentParser(description="Validate, collect and check perf/budgets.yaml.")
     parser.add_argument("--budgets", default=str(DEFAULT_BUDGETS))
@@ -603,6 +631,10 @@ def build_parser():
     check.add_argument("--gate", choices=("ci", "device", "all"), default="all")
     check.add_argument("--allow-missing", action="store_true")
     check.set_defaults(handler=command_check)
+    artifact = commands.add_parser("check-artifact-size")
+    artifact.add_argument("budget_id")
+    artifact.add_argument("path")
+    artifact.set_defaults(handler=command_check_artifact_size)
     return parser
 
 

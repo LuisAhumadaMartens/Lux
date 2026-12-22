@@ -300,3 +300,12 @@ The `padding` vectors that use `em` (`Padding006`) are not part of the corpus: i
 
 Full IMSC structure, `set` animation, the block direction of vertical `tts:displayAlign`, the `always` form of
 `tts:showBackground` and the oblique font style remain open.
+
+## IMSC image reference tests
+
+The image snapshots from the same generator record the active image references and their root-relative rectangles.
+The test identifies each Lux bitmap by its decoded RGBA bytes. The W3C `altText1` vector checks an
+externally supplied PNG and confirms that its alternative text stays out of the cue timeline. Lux's
+`image-overlap` vector checks an embedded PNG and an external PNG in overlapping regions, including the interval
+when both are visible and the boundaries set by the shorter region timing.
+[W3C IMSC1 altText vector](https://github.com/w3c/imsc-tests/tree/b7f88fee6a181126931a254408440f38d8985224/imsc1/ttml/altText)

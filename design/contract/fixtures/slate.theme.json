@@ -1,0 +1,471 @@
+{
+  "$schema": "https://lux.cat/schemas/theme/1/theme.schema.json",
+  "format": 1,
+  "id": "cat.lux.theme.slate",
+  "name": "Slate",
+  "version": "0.1.0",
+  "description": "Two rows: a full-width scrubber with a buffer bar above the buttons, and elapsed and total time on the left.",
+  "licence": "Apache-2.0",
+  "requires": {
+    "contract": 1
+  },
+  "schemes": [
+    "dark",
+    "light"
+  ],
+  "fit": "contain",
+  "sizing": "fixed",
+  "aspectRatio": "16:9",
+  "tokens": {
+    "base": [
+      "tokens/base.tokens.json"
+    ],
+    "contexts": {
+      "scheme": {
+        "light": [
+          "tokens/scheme-light.tokens.json"
+        ]
+      },
+      "contrast": {
+        "high": [
+          "tokens/contrast-high.tokens.json"
+        ]
+      },
+      "density": {
+        "phone": [
+          "tokens/density-phone.tokens.json"
+        ],
+        "tablet": [
+          "tokens/density-tablet.tokens.json"
+        ],
+        "tv": [
+          "tokens/density-tv.tokens.json"
+        ]
+      },
+      "motion": {
+        "reduced": [
+          "tokens/motion-reduced.tokens.json"
+        ]
+      },
+      "dynamic-range": {
+        "hdr": [
+          "tokens/dynamic-range-hdr.tokens.json"
+        ]
+      }
+    }
+  },
+  "routeControls": {
+    "airplay": {
+      "tint": "{color.control.foreground}",
+      "activeTint": "{color.accent.played}",
+      "size": "{target.minimum}"
+    },
+    "cast": {
+      "tint": "{color.control.foreground}"
+    }
+  },
+  "icons": {
+    "play": "icons/play.svg",
+    "pause": "icons/pause.svg",
+    "volume_on": "icons/volume-on.svg",
+    "volume_low": "icons/volume-low.svg",
+    "volume_off": "icons/volume-off.svg",
+    "fullscreen_enter": "icons/fullscreen-enter.svg",
+    "fullscreen_exit": "icons/fullscreen-exit.svg",
+    "settings": "icons/settings.svg",
+    "skip_ad": "icons/skip-ad.svg",
+    "error": "icons/error.svg",
+    "dot": "icons/dot.svg",
+    "seek": "icons/seek.svg",
+    "seek_back": "icons/seek-back.svg",
+    "seek_forward": "icons/seek-forward.svg",
+    "pip": "icons/pip.svg",
+    "captions": "icons/captions.svg",
+    "spinner": "icons/spinner.svg",
+    "open_external": "icons/open-external.svg"
+  },
+  "animations": {
+    "controls.show": {
+      "duration_ms": 180,
+      "tracks": [
+        {
+          "target": "region.bottom",
+          "property": "opacity",
+          "keyframes": [
+            {
+              "at": 0,
+              "value": 0
+            },
+            {
+              "at": 1,
+              "value": 1
+            }
+          ]
+        },
+        {
+          "target": "region.bottom",
+          "property": "translate",
+          "keyframes": [
+            {
+              "at": 0,
+              "value": [
+                0,
+                0.25
+              ],
+              "easing": "{motion.easing.standard}"
+            },
+            {
+              "at": 1,
+              "value": [
+                0,
+                0
+              ]
+            }
+          ]
+        }
+      ],
+      "reduced": {
+        "duration_ms": 120,
+        "tracks": [
+          {
+            "target": "region.bottom",
+            "property": "opacity",
+            "keyframes": [
+              {
+                "at": 0,
+                "value": 0
+              },
+              {
+                "at": 1,
+                "value": 1
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "controls.hide": {
+      "duration_ms": 240,
+      "tracks": [
+        {
+          "target": "region.bottom",
+          "property": "opacity",
+          "keyframes": [
+            {
+              "at": 0,
+              "value": 1
+            },
+            {
+              "at": 1,
+              "value": 0
+            }
+          ]
+        },
+        {
+          "target": "region.bottom",
+          "property": "translate",
+          "keyframes": [
+            {
+              "at": 0,
+              "value": [
+                0,
+                0
+              ],
+              "easing": "{motion.easing.standard}"
+            },
+            {
+              "at": 1,
+              "value": [
+                0,
+                0.25
+              ]
+            }
+          ]
+        }
+      ],
+      "reduced": {
+        "duration_ms": 120,
+        "tracks": [
+          {
+            "target": "region.bottom",
+            "property": "opacity",
+            "keyframes": [
+              {
+                "at": 0,
+                "value": 1
+              },
+              {
+                "at": 1,
+                "value": 0
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "playPause": {
+      "duration_ms": 200,
+      "tracks": [
+        {
+          "target": "icon",
+          "property": "path",
+          "keyframes": [
+            {
+              "at": 0,
+              "value": "play",
+              "easing": "{motion.easing.emphasized}"
+            },
+            {
+              "at": 1,
+              "value": "pause"
+            }
+          ]
+        }
+      ]
+    },
+    "loading": {
+      "duration_ms": 1200,
+      "tracks": [
+        {
+          "target": "icon",
+          "property": "rotate",
+          "keyframes": [
+            {
+              "at": 0,
+              "value": 0,
+              "easing": "linear"
+            },
+            {
+              "at": 1,
+              "value": 360
+            }
+          ]
+        },
+        {
+          "target": "icon.arc",
+          "property": "trim",
+          "keyframes": [
+            {
+              "at": 0,
+              "value": [
+                0,
+                0.1
+              ],
+              "easing": "{motion.easing.standard}"
+            },
+            {
+              "at": 0.5,
+              "value": [
+                0,
+                0.75
+              ],
+              "easing": "{motion.easing.standard}"
+            },
+            {
+              "at": 1,
+              "value": [
+                0,
+                0.1
+              ]
+            }
+          ]
+        }
+      ],
+      "reduced": {
+        "duration_ms": 1600,
+        "direction": "alternate",
+        "tracks": [
+          {
+            "target": "icon",
+            "property": "opacity",
+            "keyframes": [
+              {
+                "at": 0,
+                "value": 1
+              },
+              {
+                "at": 1,
+                "value": 0.4
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "buffering": {
+      "duration_ms": 1200,
+      "tracks": [
+        {
+          "target": "icon",
+          "property": "rotate",
+          "keyframes": [
+            {
+              "at": 0,
+              "value": 0,
+              "easing": "linear"
+            },
+            {
+              "at": 1,
+              "value": 360
+            }
+          ]
+        }
+      ],
+      "reduced": {
+        "duration_ms": 1600,
+        "direction": "alternate",
+        "tracks": [
+          {
+            "target": "icon",
+            "property": "opacity",
+            "keyframes": [
+              {
+                "at": 0,
+                "value": 1
+              },
+              {
+                "at": 1,
+                "value": 0.4
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "surfaces": {
+    "band": {
+      "kind": "scrim",
+      "color": "{color.surface.scrim}"
+    }
+  },
+  "layoutDefaults": {
+    "desktop": "two_row",
+    "mobile": "two_row",
+    "tv": "two_row_tv"
+  },
+  "layouts": {
+    "two_row": {
+      "description": "Scrubber row above one row of buttons.",
+      "classes": [
+        "desktop",
+        "mobile"
+      ],
+      "slots": {
+        "leading": [
+          "play_pause",
+          "mute",
+          "volume",
+          "live"
+        ],
+        "trailing": [
+          "settings",
+          "fullscreen"
+        ]
+      },
+      "rest": "trailing",
+      "regions": {
+        "bottom": {
+          "surface": "band",
+          "rows": [
+            [
+              {
+                "item": "progress",
+                "grow": true
+              }
+            ],
+            [
+              {
+                "item": "slot",
+                "slot": "leading"
+              },
+              {
+                "item": "time_primary"
+              },
+              {
+                "item": "spacer",
+                "grow": true
+              },
+              {
+                "item": "slot",
+                "slot": "trailing"
+              }
+            ]
+          ]
+        }
+      }
+    },
+    "two_row_tv": {
+      "description": "The same two rows with the title above, for D-pad navigation.",
+      "classes": [
+        "tv"
+      ],
+      "slots": {
+        "leading": [
+          "play_pause",
+          "live"
+        ],
+        "trailing": [
+          "settings"
+        ]
+      },
+      "rest": "trailing",
+      "regions": {
+        "top": {
+          "rows": [
+            [
+              {
+                "item": "title"
+              }
+            ]
+          ]
+        },
+        "bottom": {
+          "surface": "band",
+          "rows": [
+            [
+              {
+                "item": "progress",
+                "grow": true
+              }
+            ],
+            [
+              {
+                "item": "slot",
+                "slot": "leading"
+              },
+              {
+                "item": "time_primary"
+              },
+              {
+                "item": "spacer",
+                "grow": true
+              },
+              {
+                "item": "slot",
+                "slot": "trailing"
+              }
+            ]
+          ]
+        }
+      }
+    }
+  },
+  "settings": {
+    "ui.progress.rest": "buffered",
+    "ui.progress.wake": "always",
+    "ui.progress.knob": "awake",
+    "ui.progress.segments": "none",
+    "ui.progress.preview": "time",
+    "ui.time.mode": "elapsed_total",
+    "ui.time.toggle": [
+      "elapsed_total",
+      "elapsed_remaining"
+    ],
+    "ui.controls.auto_hide_ms": 3000,
+    "ui.controls.idle": "hidden",
+    "ui.video.fill.mode": "solid",
+    "ui.video.fill.color": "{player.video.backdrop}"
+  },
+  "preview": "preview.svg"
+}

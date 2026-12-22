@@ -1,6 +1,6 @@
 # 0019 — Generate design tokens from pure DTCG sources with wide-gamut and HDR support
 
-- **Status:** Accepted
+- **Status:** Accepted. [ADR-0068](0068-author-token-colours-in-oklch-and-map-gamuts-in-the-generator.md) updates colour authoring and wide-gamut CSS for generated tokens. [ADR-0069](0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md) supersedes runtime themes and generated token values.
 - **Date:** 2026-10-31
 - **Deciders:** @LuisAhumadaMartens
 - **Definition issue:** #29

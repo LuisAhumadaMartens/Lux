@@ -196,8 +196,9 @@ published parts, the preload hint for the next one and, once every part is publi
   400 when the request is beyond the advance limit, and answers 503 after a block timeout.
 - **Delta updates.** A request with `_HLS_skip=YES` receives an `EXT-X-SKIP` tag for every segment older than
   `CAN-SKIP-UNTIL`.
-- **Faults.** A `Fault` answers the nth blocking request with a chosen status, or inflates the skipped count of the
-  nth delta reply so that the merge needs history the player does not hold.
+- **Faults.** A `Fault` answers the nth blocking request with a chosen status. It can hold the response while
+  the origin publishes more parts. A delta fault inflates the skipped count of the nth delta reply so that
+  the merge needs history the player does not hold.
 - **Parts.** `part_hold_back_seconds` sets the advertised `PART-HOLD-BACK`. The default, three part durations, is
   closer to the edge than two target durations, which a player may only use against a server that meets the
   low-latency profile; the origin speaks HTTP/1.1 and does not. Four seconds or more lets a player fetch parts from
@@ -219,7 +220,7 @@ CTest names are `lux_cli_ll_hls_<scenario>`:
 | `no-delta-updates` | With `hls.ll.delta_updates` off, no request carries `_HLS_skip`. |
 | `missing-history` | A delta reply that skips unknown history causes exactly one request without directives, after which blocking requests resume. |
 | `bad-request` | A 400 reply causes exactly one successful request without directives during low-latency playback. |
-| `unavailable` | A 503 reply is retried successfully for the same part after the back-off during low-latency playback. |
+| `unavailable` | The origin publishes two more parts before replying with 503. The player retries the same part after the back-off. |
 | `parts` | With a four-second part hold back and held hints, parts are fetched once each, at least one is requested while it is only hinted, none fails, and no segment is fetched whole after its parts. |
 | `failing-hints` | When the origin refuses hinted requests, playback goes on and every refused part is fetched once the playlist lists it. |
 | `no-preload-hints` | With `hls.ll.preload_hints` off, parts are still fetched but none is requested while it is only hinted. |
@@ -231,7 +232,10 @@ final segment whole after fetching its parts
 ([ADR-0062](../adr/0062-deliver-ll-hls-parts-as-chunks-of-their-parent-segment.md)). The recovery tests require the
 fault and successful reload to occur between `playing` and `ended`, with no `waiting` event in that interval.
 After the reload, the player must request another part that the origin answers with HTTP 200, and present another
-video frame. The recovery tests allow at most one whole request per live segment. The tests in
+video frame. The recovery tests allow at most one whole request per live segment. These tests cover single
+scripted faults with a four-second part hold-back. A general stall-duration limit for
+[D-13](https://github.com/LuisAhumadaMartens/lux/issues/13) is still open under
+[#223](https://github.com/LuisAhumadaMartens/lux/issues/223). The tests in
 `tools/conformance/test_ll_hls_origin.py` cover the origin itself.
 
 ## Not yet covered
