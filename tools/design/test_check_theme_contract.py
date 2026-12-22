@@ -14,13 +14,14 @@ SCHEMA = check.load_json(ROOT / "design/contract/theme.schema.json")
 FIXTURES = check.load_fixtures(ROOT)
 CASES = check.load_json(ROOT / check.CASES)
 VALIDATOR = Validator(SCHEMA)
+TARGETS = set(CONTRACT["animations"]["targets"])
 
 
 def problems(fixture, *edits):
     manifest = copy.deepcopy(FIXTURES[fixture])
     for edit in edits:
         check.apply_edit(manifest, list(edit))
-    return check.manifest_errors(manifest, VALIDATOR)
+    return check.manifest_errors(manifest, VALIDATOR, TARGETS)
 
 
 def disagreements(mutate_contract=None, mutate_schema=None):
@@ -54,7 +55,7 @@ class RepositoryTest(unittest.TestCase):
         self.assertGreaterEqual(len(names), 47)
         self.assertTrue(any(case["expect"] == "valid" for case in CASES))
         self.assertTrue(any(case["expect"] == "invalid" for case in CASES))
-        self.assertEqual(check.case_errors(CASES, FIXTURES, VALIDATOR), [])
+        self.assertEqual(check.case_errors(CASES, FIXTURES, VALIDATOR, TARGETS), [])
 
     def test_the_schema_and_contract_share_one_version(self):
         self.assertEqual(CONTRACT["contract"], 1)
@@ -63,6 +64,21 @@ class RepositoryTest(unittest.TestCase):
 
 
 class AcceptanceTest(unittest.TestCase):
+    def test_unknown_animation_target_is_rejected_in_both_motion_modes(self):
+        targets = {
+            "/animations/controls.show/tracks/0/target": "halo",
+            "/animations/controls.show/reduced/tracks/0/target": "halo.part",
+        }
+        for path, target in targets.items():
+            with self.subTest(path=path):
+                self.assertIn(
+                    f"{path}: animation target {target!r} has unknown contract target 'halo'",
+                    problems("slate", ("set", path, target)))
+
+    def test_known_target_base_is_accepted_with_a_dotted_suffix(self):
+        path = "/animations/controls.show/tracks/0/target"
+        self.assertEqual(problems("slate", ("set", path, "region.test_part")), [])
+
     def test_identity_members(self):
         self.assertTrue(problems("thread", ("remove", "/id")))
         self.assertTrue(problems("thread", ("set", "/version", "1.0")))
@@ -175,7 +191,7 @@ class EditTest(unittest.TestCase):
 
 class CaseRunnerTest(unittest.TestCase):
     def run_cases(self, cases):
-        return check.case_errors(cases, FIXTURES, VALIDATOR)
+        return check.case_errors(cases, FIXTURES, VALIDATOR, TARGETS)
 
     def test_wrong_expectations_are_reported(self):
         messages = self.run_cases([
@@ -194,7 +210,7 @@ class CaseRunnerTest(unittest.TestCase):
 
     def test_fixture_errors_name_the_fixture(self):
         broken = {"thread": {**FIXTURES["thread"], "id": 3}}
-        messages = check.fixture_errors(broken, VALIDATOR)
+        messages = check.fixture_errors(broken, VALIDATOR, TARGETS)
         self.assertTrue(messages)
         self.assertTrue(all(message.startswith("fixture thread:") for message in messages))
 
@@ -295,6 +311,24 @@ class AgreementTest(unittest.TestCase):
         self.expect(
             "never themeable",
             lambda c: c["settings"]["neverThemeable"].append("ui.time.mode"))
+
+    def test_swapped_setting_members_are_reported(self):
+        def swap_members(contract):
+            contract["settings"]["members"].update(fit="ui.size.mode", sizing="ui.video.fit")
+
+        messages = disagreements(swap_members)
+        self.assertEqual(len(messages), 2)
+        self.assertIn("named member fit setting ui.size.mode reference", messages[0])
+        self.assertIn("named member sizing setting ui.video.fit reference", messages[1])
+
+    def test_aspect_ratio_setting_reference_is_checked(self):
+        for replacement in ({}, True):
+            def replace_schema(schema):
+                schema["$defs"]["typedSettings"]["properties"]["ui.size.aspect_ratio"] = replacement
+
+            with self.subTest(replacement=replacement):
+                self.expect(
+                    "named member aspectRatio setting ui.size.aspect_ratio reference", None, replace_schema)
 
     def test_the_schema_side_is_checked_too(self):
         def drop_slot(schema):
