@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { chmodSync, mkdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, copyFileSync, mkdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -117,6 +117,44 @@ test("checks budgets against current sizes even with a baseline", (t) => {
     "wasm-release wasm raw: 200 bytes exceeds 100 bytes",
   ]);
   assert.match(readFileSync(join(output, "sizes.md"), "utf8"), /wasm-release wasm raw: 200 bytes exceeds 100 bytes/);
+});
+
+test("CI size command rejects growth above each of the twelve limits", (t) => {
+  const { root, build, baseline, budgets } = fixture(t);
+  const script = join(root, "size-report.mjs");
+  copyFileSync(new URL("./size-report.mjs", import.meta.url), script);
+  const output = join(root, "report");
+  const args = [script, build, output, baseline];
+  const options = { encoding: "utf8", env: { ...process.env, EMSDK: join(root, "sdk") } };
+  const artifacts = [];
+  for (const variant of Object.keys(budgets)) {
+    budgets[variant] = {};
+    for (const artifact of ["wasm", "mjs"]) {
+      const path = join(build, variant, "web", `lux_web_bindings.${artifact}`);
+      const limits = measure(readFileSync(path));
+      budgets[variant][artifact] = limits;
+      artifacts.push({ variant, artifact, path, limits });
+    }
+  }
+  writeFileSync(join(root, "size-budgets.json"), JSON.stringify(budgets));
+
+  const atLimit = spawnSync(process.execPath, args, options);
+  assert.equal(atLimit.status, 0, atLimit.stderr);
+  assert.equal(atLimit.stderr, "");
+
+  const expected = [];
+  for (const { variant, artifact, path, limits } of artifacts) {
+    appendFileSync(path, `Seeded size regression in ${variant}/${artifact}: abcdefghijklmnopqrstuvwxyz0123456789`);
+    const sizes = measure(readFileSync(path));
+    for (const encoding of ["raw", "gzip", "brotli"]) {
+      assert.ok(sizes[encoding] > limits[encoding], `${variant} ${artifact} ${encoding} must grow`);
+      expected.push(`${variant} ${artifact} ${encoding}: ${sizes[encoding]} bytes exceeds ${limits[encoding]} bytes`);
+    }
+  }
+
+  const overLimit = spawnSync(process.execPath, args, options);
+  assert.equal(overLimit.status, 1, overLimit.stderr);
+  assert.deepEqual(overLimit.stderr.trimEnd().split("\n"), expected);
 });
 
 test("CLI compares builds and explicitly fails for a missing baseline artifact", (t) => {
