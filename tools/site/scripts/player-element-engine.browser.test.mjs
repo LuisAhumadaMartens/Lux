@@ -1732,9 +1732,9 @@ async function chooseSetting(page, group, label) {
   await page.getByRole("menu").waitFor({ state: "detached" });
 }
 
-function observeTimeline() {
+function observeTimeline(recordFrames) {
   const video = globalThis.fixture.element.videoElement;
-  const timeline = { waiting: 0, regressions: [], widths: [], choices: [], last: 0 };
+  const timeline = { waiting: 0, regressions: [], widths: [], choices: [], last: 0, frames: recordFrames ? [] : undefined };
   globalThis.timeline = timeline;
   video.addEventListener("waiting", () => {
     timeline.waiting += 1;
@@ -1753,9 +1753,10 @@ function observeTimeline() {
     requestAnimationFrame(sample);
   };
   let previousFrame;
-  const sampleFrame = (_now, { mediaTime, width, presentedFrames }) => {
+  const sampleFrame = (now, { mediaTime, width, presentedFrames, presentationTime, expectedDisplayTime }) => {
     video.requestVideoFrameCallback(sampleFrame);
     const frame = { at: mediaTime, presentedFrames, droppedFrames: video.getVideoPlaybackQuality().droppedVideoFrames };
+    timeline.frames?.push({ ...frame, width, now, presentationTime, expectedDisplayTime });
     if (timeline.widths.at(-1)?.width !== width) {
       timeline.widths.push({ ...frame, width, previousFrame });
     }
@@ -1807,7 +1808,8 @@ async function settled(page, seconds) {
   await page.waitForFunction((time) => globalThis.fixture.element.videoElement.currentTime > time, await fixture(page, `element.videoElement.currentTime + ${seconds}`), { timeout: 30000 });
   return page.evaluate(() => {
     const { element, player, errors } = globalThis.fixture;
-    return { ...globalThis.timeline, paused: element.videoElement.paused, ended: element.videoElement.ended, error: element.videoElement.error?.message ?? player.error?.message ?? null, errors };
+    const { frames, ...timeline } = globalThis.timeline;
+    return { ...timeline, paused: element.videoElement.paused, ended: element.videoElement.ended, error: element.videoElement.error?.message ?? player.error?.message ?? null, errors };
   });
 }
 
@@ -1818,10 +1820,11 @@ function assertUninterrupted(result) {
 
 test("a quality choice while playing reaches the picture within three seconds of media time", { skip: skipChromium }, async (t) => {
   const { context, page, failures } = await openEngine({ "abr.enabled": false }, "/switch/master.m3u8");
+  let failed = false;
   try {
     await ready(page);
     await startPlayback(page, 0.25);
-    await page.evaluate(observeTimeline);
+    await page.evaluate(observeTimeline, Boolean(traceOutput));
     assert.equal(await fixture(page, "element.videoElement.videoWidth"), 160);
     const choice = await settingChoice(page, "Quality", "180p");
     const choiceAt = 3.25;
@@ -1846,8 +1849,27 @@ test("a quality choice while playing reaches the picture within three seconds of
     assert.ok(elapsed > 0 && elapsed <= 3, `the picture changed ${elapsed} s after the choice (${choiceTime} s to frame at ${switchTime} s)`);
     assertUninterrupted(result);
     assert.deepEqual(failures, []);
+  } catch (error) {
+    failed = true;
+    if (traceOutput) {
+      const timeline = await page.evaluate(() => globalThis.timeline ?? null).catch((diagnosticError) => {
+        t.diagnostic(`could not read the quality-switch timeline: ${diagnosticError.message}`);
+        return null;
+      });
+      try {
+        await mkdir(traceOutput, { recursive: true });
+        await writeFile(resolve(traceOutput, `${browserName}-quality-switch.json`),
+          `${JSON.stringify({ error: error.message, timeline, failures }, null, 2)}\n`);
+      } catch (diagnosticError) {
+        t.diagnostic(`could not save the quality-switch timeline: ${diagnosticError.message}`);
+      }
+    }
+    throw error;
   } finally {
-    await context.close();
+    await context.close().catch((cleanupError) => {
+      if (!failed) throw cleanupError;
+      t.diagnostic(`could not close the quality-switch context: ${cleanupError.message}`);
+    });
   }
 });
 
