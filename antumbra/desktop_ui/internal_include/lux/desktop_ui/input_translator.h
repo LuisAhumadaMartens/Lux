@@ -41,8 +41,8 @@ class InputTranslator {
     friend bool operator==(const SurfaceClick&, const SurfaceClick&) = default;
   };
 
-  void OnMotion(Point point, const Layout& layout, bool chrome_visible,
-                std::vector<umbra::ui::Input>& out);
+  void OnMotion(Point point, bool touch, const Layout& layout,
+                bool chrome_visible, std::vector<umbra::ui::Input>& out);
   void OnButtonDown(Point point, const Layout& layout, bool chrome_visible,
                     std::vector<umbra::ui::Input>& out);
   void OnButtonUp(const SDL_MouseButtonEvent& button, const Layout& layout,

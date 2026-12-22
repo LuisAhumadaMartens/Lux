@@ -76,7 +76,7 @@ std::optional<std::string> KeyName(SDL_Keycode key, SDL_Keymod modifiers) {
   return std::nullopt;
 }
 
-void InputTranslator::OnMotion(Point point, const Layout& layout,
+void InputTranslator::OnMotion(Point point, bool touch, const Layout& layout,
                                bool chrome_visible, std::vector<Input>& out) {
   if (!layout.provider_reserved.Empty() &&
       layout.provider_reserved.Contains(point)) {
@@ -87,7 +87,9 @@ void InputTranslator::OnMotion(Point point, const Layout& layout,
     }
     return;
   }
-  out.emplace_back(umbra::ui::Intent{umbra::ui::PointerActivity{}});
+  if (!touch) {
+    out.emplace_back(umbra::ui::Intent{umbra::ui::PointerActivity{}});
+  }
   interaction_.menu_row = std::nullopt;
   if (layout.menu.has_value() && layout.menu->panel.Contains(point)) {
     interaction_.menu_row = layout.menu->HitRow(point);
@@ -286,7 +288,8 @@ std::vector<Input> InputTranslator::Translate(
   switch (event.type) {
     case SDL_EVENT_MOUSE_MOTION: {
       const auto& motion = EventAs<SDL_MouseMotionEvent>(event);
-      OnMotion(Point{motion.x, motion.y}, layout, chrome_visible, out);
+      OnMotion(Point{motion.x, motion.y}, motion.which == SDL_TOUCH_MOUSEID,
+               layout, chrome_visible, out);
       break;
     }
     case SDL_EVENT_MOUSE_BUTTON_DOWN: {

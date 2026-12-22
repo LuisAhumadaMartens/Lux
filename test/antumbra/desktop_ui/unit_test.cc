@@ -602,6 +602,25 @@ TEST(InputTranslatorTest, SeeksOnlyForAnEnabledDoubleClickOnTheVideo) {
   check({}, SDL_TOUCH_MOUSEID, 30.0F, 30.0F, 0);
 }
 
+TEST(InputTranslatorTest, TouchMotionDoesNotRevealControlsBeforeThePress) {
+  Layout layout;
+  layout.viewport = Size{640.0F, 360.0F};
+  InputTranslator translator;
+  SDL_Event event{};
+  event.type = SDL_EVENT_MOUSE_MOTION;
+  event.motion.which = SDL_TOUCH_MOUSEID;
+  event.motion.x = 30.0F;
+  event.motion.y = 30.0F;
+  const auto touched = translator.Translate(event, layout, false, false, {});
+  EXPECT_TRUE(touched.empty());
+  event.motion.which = 0;
+  const auto moved = translator.Translate(event, layout, false, false, {});
+  ASSERT_EQ(moved.size(), 1U);
+  const auto* intent = std::get_if<umbra::ui::Intent>(&moved.front());
+  ASSERT_NE(intent, nullptr);
+  EXPECT_TRUE(std::holds_alternative<umbra::ui::PointerActivity>(*intent));
+}
+
 TEST(InputTranslatorTest, SurfacePressKeepsHiddenControlsShown) {
   Layout layout;
   layout.viewport = Size{640.0F, 360.0F};
