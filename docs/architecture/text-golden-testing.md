@@ -54,7 +54,9 @@ before the renderer draws it. The text fixtures are in
   glyphs and bundled Inter for the Latin text. A Japanese sidecar uses a
   test-only font to cover kanji, hiragana, and Japanese punctuation. Its second
   cue switches from bundled Inter to the attached Japanese face using an inline
-  font override, then resets to Inter in the same line.
+  font override, then resets to Inter in the same line. An Arabic and Hebrew
+  sidecar uses real Noto Sans subsets: the first cue checks joined Arabic forms
+  and the second a Hebrew line with an embedded Latin run in bundled Inter.
   An SSA sidecar covers legacy alignment at three points in a fade. A fallback
   case checks that unsupported drawings, karaoke, and transforms produce a
   parser warning and leave only the caption text visible in its original style.
@@ -124,6 +126,21 @@ The subset retains the Noto Sans JP name and the Adobe copyright notice. The
 [SIL Open Font License](../../test/antumbra/desktop_ui/captions/noto_sans_jp_OFL.txt)
 accompanies the fixture. Only the golden test loads this font.
 
+### Arabic and Hebrew test fonts
+
+`noto_sans_arabic_subset.ttf` (Noto Sans Arabic Regular 2.012, SHA-256
+`737d66f8e1c4a2d9c6e63d4746dc16e3bb1c8de499a6abcefce6cc8ac69f5899`) and
+`noto_sans_hebrew_subset.ttf` (Noto Sans Hebrew Regular 3.001, SHA-256
+`8db062a001a161a208c9ba86f0b0b6230a2c8bfa94032be9d823fea58320a914`) are the
+subsets served by the Google Fonts requests for the fixture text, for
+[Noto Sans Arabic](https://fonts.googleapis.com/css?family=Noto+Sans+Arabic) and
+[Noto Sans Hebrew](https://fonts.googleapis.com/css?family=Noto+Sans+Hebrew)
+with the `text` parameter set to the words in `rtl_scripts.ass`. Each keeps the
+Noto name and the Noto Project Authors copyright notice. The licences are
+[`noto_sans_arabic_OFL.txt`](../../test/antumbra/desktop_ui/captions/noto_sans_arabic_OFL.txt) and
+[`noto_sans_hebrew_OFL.txt`](../../test/antumbra/desktop_ui/captions/noto_sans_hebrew_OFL.txt).
+Only the golden test loads these fonts.
+
 ## WebVTT placement matrix
 
 Golden images cannot cover every cue setting, so `unit_test.cc` also checks the
@@ -173,7 +190,7 @@ The following cases remain outside the golden corpus.
   Inter Regular is bundled, so every family value paints the same bundled face.
 - Vertical text. The Japanese golden covers horizontal text, and unit tests
   cover wrapping at character boundaries.
-- Right-to-left glyph coverage beyond the synthetic Arabic test font.
+- Right-to-left scripts other than Arabic and Hebrew.
 - Animated ASS karaoke and transforms.
 
 ## Stability

@@ -51,6 +51,11 @@ target_link_libraries(umbra_api_conformance_tests PRIVATE
 if(LUX_PORT STREQUAL "desktop")
   target_compile_definitions(umbra_api_conformance_tests PRIVATE
     LUX_API_CONFORMANCE_DEFAULT_PORT=1)
+elseif(LUX_PORT STREQUAL "apple")
+  target_compile_definitions(umbra_api_conformance_tests PRIVATE
+    LUX_API_CONFORMANCE_APPLE_PORT=1)
+  target_link_libraries(umbra_api_conformance_tests PRIVATE
+    penumbra::apple_port)
 endif()
 lux_target_options(umbra_api_conformance_tests)
 lux_disable_exceptions(umbra_api_conformance_tests)

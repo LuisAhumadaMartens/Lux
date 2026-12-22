@@ -560,6 +560,118 @@
     "evidence": "docs/native-dependency-advisories.md#test-and-example-submodules"
   },
   {
+    "id": "CVE-2026-155441",
+    "name": "github.com/krb5/krb5",
+    "commit": "f5bee90a501da6c351b3db46c1ae837b033a714c",
+    "port": "openssl",
+    "version": "3.5.10",
+    "triplet": "arm64-linux",
+    "features": [
+      "core"
+    ],
+    "reason": "The verified OpenSSL archive contains no files for this test submodule, and the port builds with no-tests.",
+    "expires": "2027-01-10",
+    "evidence": "docs/native-dependency-advisories.md#test-and-example-submodules"
+  },
+  {
+    "id": "CVE-2026-155441",
+    "name": "github.com/krb5/krb5",
+    "commit": "f5bee90a501da6c351b3db46c1ae837b033a714c",
+    "port": "openssl",
+    "version": "3.5.10",
+    "triplet": "arm64-osx",
+    "features": [
+      "core"
+    ],
+    "reason": "The verified OpenSSL archive contains no files for this test submodule, and the port builds with no-tests.",
+    "expires": "2027-01-10",
+    "evidence": "docs/native-dependency-advisories.md#test-and-example-submodules"
+  },
+  {
+    "id": "CVE-2026-155441",
+    "name": "github.com/krb5/krb5",
+    "commit": "f5bee90a501da6c351b3db46c1ae837b033a714c",
+    "port": "openssl",
+    "version": "3.5.10",
+    "triplet": "arm64-osx-asan",
+    "features": [
+      "core"
+    ],
+    "reason": "The verified OpenSSL archive contains no files for this test submodule, and the port builds with no-tests.",
+    "expires": "2027-01-10",
+    "evidence": "docs/native-dependency-advisories.md#test-and-example-submodules"
+  },
+  {
+    "id": "CVE-2026-155441",
+    "name": "github.com/krb5/krb5",
+    "commit": "f5bee90a501da6c351b3db46c1ae837b033a714c",
+    "port": "openssl",
+    "version": "3.5.10",
+    "triplet": "x64-linux",
+    "features": [
+      "core"
+    ],
+    "reason": "The verified OpenSSL archive contains no files for this test submodule, and the port builds with no-tests.",
+    "expires": "2027-01-10",
+    "evidence": "docs/native-dependency-advisories.md#test-and-example-submodules"
+  },
+  {
+    "id": "CVE-2026-155441",
+    "name": "github.com/krb5/krb5",
+    "commit": "f5bee90a501da6c351b3db46c1ae837b033a714c",
+    "port": "openssl",
+    "version": "3.5.10",
+    "triplet": "x64-linux-asan",
+    "features": [
+      "core"
+    ],
+    "reason": "The verified OpenSSL archive contains no files for this test submodule, and the port builds with no-tests.",
+    "expires": "2027-01-10",
+    "evidence": "docs/native-dependency-advisories.md#test-and-example-submodules"
+  },
+  {
+    "id": "CVE-2026-155441",
+    "name": "github.com/krb5/krb5",
+    "commit": "f5bee90a501da6c351b3db46c1ae837b033a714c",
+    "port": "openssl",
+    "version": "3.5.10",
+    "triplet": "x64-linux-tsan",
+    "features": [
+      "core"
+    ],
+    "reason": "The verified OpenSSL archive contains no files for this test submodule, and the port builds with no-tests.",
+    "expires": "2027-01-10",
+    "evidence": "docs/native-dependency-advisories.md#test-and-example-submodules"
+  },
+  {
+    "id": "CVE-2026-155441",
+    "name": "github.com/krb5/krb5",
+    "commit": "f5bee90a501da6c351b3db46c1ae837b033a714c",
+    "port": "openssl",
+    "version": "3.5.10",
+    "triplet": "x64-osx",
+    "features": [
+      "core"
+    ],
+    "reason": "The verified OpenSSL archive contains no files for this test submodule, and the port builds with no-tests.",
+    "expires": "2027-01-10",
+    "evidence": "docs/native-dependency-advisories.md#test-and-example-submodules"
+  },
+  {
+    "id": "CVE-2026-155441",
+    "name": "github.com/krb5/krb5",
+    "commit": "f5bee90a501da6c351b3db46c1ae837b033a714c",
+    "port": "openssl",
+    "version": "3.5.10",
+    "triplet": "x64-windows-clang",
+    "features": [
+      "core"
+    ],
+    "reason": "The verified OpenSSL archive contains no files for this test submodule, and the port builds with no-tests.",
+    "expires": "2027-01-10",
+    "evidence": "docs/native-dependency-advisories.md#test-and-example-submodules"
+  },
+  {
     "id": "CVE-2026-26007",
     "name": "github.com/pyca/cryptography",
     "commit": "7e33b0e7739d633c77b8c478620167f693ed13f4",

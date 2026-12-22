@@ -101,14 +101,14 @@ a 10-bit BT.2020 PQ target; when the answer is extended-linear, it switches to `
 BT.709 linear target; when the answer is SDR or tone-mapped, it switches back to `SDR`. The composition
 changes only when the answer does, so a stream that stays HDR or SDR keeps its swapchain. If the window refuses the
 HDR10 or extended-linear composition, the presenter stops offering that composition and falls back to the next
-path. On an HDR10 target, PQ frames take
-`yuv_to_rgb.frag` unchanged, because their signal is already the output signal, and HLG frames take
-`yuv_tone_map.frag` with `ComputeHdr10Params`, which tells the shader to stop after the OOTF and encode PQ. The
-interface overlay is drawn into the same target: `ui.frag` takes an output-encoding uniform and, on an HDR10 target,
-converts each colour with the steps of `UiColorToHdr10` before it is premultiplied, so captions and controls sit at
-the 203 cd/m² reference white rather than at the display's peak. This is the one place the reference white is applied, as
-ADR-0030 asks. Blending then happens on PQ values, which is close to blending in light for the opaque and nearly
-opaque shapes the interface draws.
+path. HDR10 requires support for a sampleable half-float render target. A frame without overlays goes directly to
+the HDR10 target. `yuv_to_rgb.frag` preserves the video signal for PQ and `yuv_tone_map.frag` applies the OOTF
+and encodes PQ for HLG.
+
+When a frame has overlays, `yuv_tone_map.frag` writes linear BT.2020 light in cd/m² into the half-float target.
+`ui.frag` converts overlay colours from sRGB to linear BT.2020 at the 203 cd/m² reference white, then
+premultiplies them by opacity and coverage. The GPU blends into the linear target. Finally,
+`hdr10_encode.frag` encodes the composite to PQ for the HDR10 target.
 
 On an extended-linear target, 1.0 is the window's SDR white, which the presenter reads from
 `SDL_PROP_WINDOW_SDR_WHITE_LEVEL_FLOAT`: the SDR white level of scRGB on Windows, which follows the system's SDR

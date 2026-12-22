@@ -155,6 +155,7 @@ export interface LuxSettingValues {
   "text.cue_memory_budget_kb": number;
   "text.edge": "none" | "raised" | "depressed" | "uniform" | "drop_shadow";
   "text.enabled": boolean;
+  "text.follow_system_preference": boolean;
   "text.font_family": "default" | "monospace_serif" | "proportional_serif" | "monospace_sans" | "proportional_sans" | "casual" | "cursive" | "small_caps";
   "text.font_size_percent": number;
   "text.layout.avoid_controls": boolean;

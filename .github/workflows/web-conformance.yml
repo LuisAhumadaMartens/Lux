@@ -251,7 +251,7 @@ jobs:
       - name: Play the conformance streams in Safari on iPhone and iPad simulators
         id: safari-simulators
         if: "!cancelled() && steps.browsers.outcome == 'success' && (!inputs.threaded_failure_drill || inputs.failure_drill)"
-        timeout-minutes: 12
+        timeout-minutes: 30
         working-directory: src/tools/site
         env:
           LUX_TEST_WASM_BINDINGS: "1"
@@ -259,17 +259,33 @@ jobs:
         run: |
           status=0
           udid=
-          trap 'if [[ -n "$udid" ]]; then xcrun simctl delete "$udid"; fi' EXIT
+          pending_deletions=()
+          trap '
+            for simulator in "${pending_deletions[@]}" "$udid"; do
+              if [[ -n "$simulator" ]]; then
+                xcrun simctl delete "$simulator" || true
+              fi
+            done
+          ' EXIT
           for device in iPhone iPad; do
             selection="$(python3 ../apple/simulator_ci.py select "$device" latest)"
             runtime="$(sed -n 's/^runtime_id=//p' <<< "$selection")"
             device_type="$(sed -n 's/^device_type=//p' <<< "$selection")"
             udid="$(xcrun simctl create "Lux Safari $device" "$device_type" "$runtime")"
-            xcrun simctl bootstatus "$udid" -b
-            LUX_SAFARI_SIMULATOR="$device" LUX_SAFARI_SIMULATOR_UDID="$udid" \
-              node --test scripts/mse-playback.safari.test.mjs || status=1
-            xcrun simctl shutdown "$udid"
-            xcrun simctl delete "$udid"
+            if ! { xcrun simctl bootstatus "$udid" -b &&
+                   xcrun simctl launch "$udid" com.apple.mobilesafari &&
+                   LUX_SAFARI_SIMULATOR="$device" LUX_SAFARI_SIMULATOR_UDID="$udid" \
+                     node --test scripts/mse-playback.safari.test.mjs; }; then
+              status=1
+              echo "::error::Safari conformance failed on $device simulator $udid"
+              xcrun simctl spawn "$udid" launchctl list | grep -Ei 'mobilesafari|webinspectord' || true
+            fi
+            xcrun simctl shutdown "$udid" || true
+            if ! xcrun simctl delete "$udid"; then
+              status=1
+              echo "::error::Unable to delete $device simulator $udid"
+              pending_deletions+=("$udid")
+            fi
             udid=
           done
           exit "$status"

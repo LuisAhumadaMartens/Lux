@@ -16,6 +16,7 @@ enum class OutputPath : uint8_t { kMse, kWebCodecs };
 enum class OutputPathPreference : uint8_t { kAuto, kMse, kWebCodecs };
 
 enum class OutputPathReason : uint8_t {
+  kCommitted,
   kEncrypted,
   kHighDynamicRange,
   kDeviceRequiresMse,
@@ -46,6 +47,11 @@ struct OutputPathChoice {
   friend constexpr bool operator==(const OutputPathChoice&,
                                    const OutputPathChoice&) = default;
 };
+
+[[nodiscard]] std::string_view OutputPathName(OutputPath path) noexcept;
+
+[[nodiscard]] std::string_view OutputPathReasonName(
+    OutputPathReason reason) noexcept;
 
 [[nodiscard]] bool IsHighDynamicRange(const StreamInfo& info);
 

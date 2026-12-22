@@ -18,6 +18,8 @@ if(LUX_PORT STREQUAL "desktop")
   target_compile_definitions(lux_c_api_consumer PRIVATE
     LUX_C_API_DESKTOP_PLAYBACK=1
     LUX_PROGRESSIVE_FIXTURE_DIR="${PROJECT_SOURCE_DIR}/test/umbra/demux/fixtures")
+elseif(LUX_PORT STREQUAL "apple")
+  target_link_libraries(lux_c_api_consumer PRIVATE penumbra::apple_port)
 endif()
 target_include_directories(lux_c_api_consumer PRIVATE
   "${PROJECT_SOURCE_DIR}/umbra/c_api/internal_include"

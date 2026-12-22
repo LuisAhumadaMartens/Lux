@@ -125,6 +125,20 @@ lux_target_options(penumbra_apple_url_player)
 target_compile_options(penumbra_apple_url_player PRIVATE
   "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")
 
+add_library(penumbra_apple_port STATIC
+  apple_port.cc
+  default_port.cc
+  http_byte_stream_provider.cc)
+add_library(penumbra::apple_port ALIAS penumbra_apple_port)
+target_include_directories(penumbra_apple_port PUBLIC
+  "${CMAKE_CURRENT_SOURCE_DIR}/internal_include")
+target_link_libraries(penumbra_apple_port
+  PUBLIC penumbra::interface penumbra::apple_player penumbra::apple_capability
+  penumbra::apple_http penumbra::apple_url_player absl::status absl::statusor
+  absl::time
+  PRIVATE absl::strings "-framework CoreFoundation")
+lux_target_options(penumbra_apple_port)
+
 if(LUX_BUILD_TESTS)
   add_executable(penumbra_apple_http_test url_session_http_transport_test.mm)
   target_link_libraries(penumbra_apple_http_test PRIVATE
@@ -215,7 +229,7 @@ if(LUX_BUILD_TESTS)
   target_link_libraries(penumbra_apple_url_player_test PRIVATE
     penumbra::apple_url_player penumbra::conformance_kit
     penumbra::conformance_main lux_test::fake_port umbra::base_test_support
-    umbra::player umbra::pipeline
+    umbra::player umbra::pipeline penumbra::apple_port
     GTest::gtest Threads::Threads "-framework Foundation"
     "-framework AVFoundation" "-framework CoreMedia")
   lux_target_options(penumbra_apple_url_player_test)
@@ -264,6 +278,25 @@ if(LUX_BUILD_TESTS)
     "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")
   gtest_discover_tests(penumbra_apple_player_test
     TEST_PREFIX "penumbra_apple_player_test."
+    DISCOVERY_TIMEOUT 60
+    PROPERTIES TIMEOUT 300)
+
+  add_executable(penumbra_apple_port_test
+    apple_port_test.cc
+    http_byte_stream_provider_test.cc
+    "${PROJECT_SOURCE_DIR}/test/umbra/demux/mp4_builder.cc"
+    "${PROJECT_SOURCE_DIR}/test/umbra/demux/test_support.cc")
+  target_include_directories(penumbra_apple_port_test PRIVATE
+    "${PROJECT_SOURCE_DIR}/test/umbra/demux")
+  target_compile_definitions(penumbra_apple_port_test PRIVATE
+    "LUX_DECODE_FIXTURE_DIR=\"${PROJECT_SOURCE_DIR}/test/fixtures/decode\"")
+  target_link_libraries(penumbra_apple_port_test PRIVATE
+    penumbra::apple_port umbra::demux GTest::gmock GTest::gtest_main
+    Threads::Threads "-framework Foundation" "-framework CoreFoundation"
+    "-framework CoreMedia" "-framework AVFoundation")
+  lux_target_options(penumbra_apple_port_test)
+  gtest_discover_tests(penumbra_apple_port_test
+    TEST_PREFIX "penumbra_apple_port_test."
     DISCOVERY_TIMEOUT 60
     PROPERTIES TIMEOUT 300)
 endif()
