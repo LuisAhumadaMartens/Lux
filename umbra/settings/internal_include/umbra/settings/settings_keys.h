@@ -282,6 +282,7 @@ enum class TextStyleSource {
 enum class UiFullscreenLockOrientation {
   kNone,
   kLandscape,
+  kContent,
 };
 
 enum class UiFullscreenMode {
@@ -552,17 +553,18 @@ inline constexpr Key<bool> kUiDoubleTapSeekEnabled{226};
 inline constexpr Key<UiFullscreenLockOrientation> kUiFullscreenLockOrientation{
     227};
 inline constexpr Key<UiFullscreenMode> kUiFullscreenMode{228};
-inline constexpr Key<bool> kUiKeyboardShortcutsEnabled{229};
-inline constexpr Key<UiMotionReduce> kUiMotionReduce{230};
-inline constexpr Key<bool> kUiNowPlayingEnabled{231};
-inline constexpr Key<bool> kUiPipAutoEnter{232};
-inline constexpr Key<bool> kUiPipEnabled{233};
-inline constexpr Key<bool> kUiPipMirrorCaptions{234};
-inline constexpr Key<UiSpatialNavigation> kUiSpatialNavigation{235};
-inline constexpr Key<absl::Duration> kUiSpinnerDelayMs{236};
-inline constexpr Key<absl::Duration> kUiTvSeekStepMs{237};
-inline constexpr Key<VideoHdrMode> kVideoHdrMode{238};
-inline constexpr Key<VideoToneMappingAlgorithm> kVideoToneMappingAlgorithm{239};
+inline constexpr Key<bool> kUiFullscreenSwipeGesture{229};
+inline constexpr Key<bool> kUiKeyboardShortcutsEnabled{230};
+inline constexpr Key<UiMotionReduce> kUiMotionReduce{231};
+inline constexpr Key<bool> kUiNowPlayingEnabled{232};
+inline constexpr Key<bool> kUiPipAutoEnter{233};
+inline constexpr Key<bool> kUiPipEnabled{234};
+inline constexpr Key<bool> kUiPipMirrorCaptions{235};
+inline constexpr Key<UiSpatialNavigation> kUiSpatialNavigation{236};
+inline constexpr Key<absl::Duration> kUiSpinnerDelayMs{237};
+inline constexpr Key<absl::Duration> kUiTvSeekStepMs{238};
+inline constexpr Key<VideoHdrMode> kVideoHdrMode{239};
+inline constexpr Key<VideoToneMappingAlgorithm> kVideoToneMappingAlgorithm{240};
 
 [[nodiscard]] Registry GetRegistry();
 
@@ -928,7 +930,8 @@ template <>
 struct EnumNames<UiFullscreenLockOrientation> {
   static constexpr std::string_view kNames =
       "none\n"
-      "landscape\n";
+      "landscape\n"
+      "content\n";
 };
 
 template <>

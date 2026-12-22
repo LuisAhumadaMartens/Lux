@@ -2,7 +2,8 @@ import { CaptionLayer } from "./caption_layer.mjs";
 import { CaptionMirror } from "./caption_mirror.mjs";
 import { LuxCaptions } from "./lux_captions.mjs";
 import { LuxUi, LuxUiEffect, luxUiSectionNames } from "./lux_ui.mjs";
-import { PresentationController } from "./presentation.mjs";
+import { isPhone, PresentationController } from "./presentation.mjs";
+import { SwipeGesture } from "./swipe_gesture.mjs";
 import { formatClock, resolveUiLocale, uiDirection, uiString } from "./ui_format.mjs";
 
 export const FORWARDED_EVENTS = Object.freeze([
@@ -41,11 +42,14 @@ const SETTING_DEFAULTS = Object.freeze({
   "ui.double_tap_seek.devices": Object.freeze(["touch"]),
   "ui.spatial_navigation": "auto",
   "ui.fullscreen.mode": "auto",
-  "ui.fullscreen.lock_orientation": "none",
+  "ui.fullscreen.lock_orientation": "landscape",
+  "ui.fullscreen.swipe_gesture": false,
   "ui.pip.enabled": true,
   "ui.pip.auto_enter": false,
   "ui.motion.reduce": "platform",
 });
+
+const SWIPE_CLICK_GUARD_MS = 50;
 
 const MOTION_CONTEXTS = Object.freeze({ always: "reduced", never: "full" });
 const DOUBLE_TAP_INTERVAL_MS = 300;
@@ -210,6 +214,9 @@ const STYLE = `
   position: absolute;
   inset: 0;
   z-index: var(--lux-layer-video_surface);
+}
+.root[data-swipe] .surface {
+  touch-action: pan-x pinch-zoom;
 }
 video, canvas, .poster {
   position: absolute;
@@ -658,6 +665,8 @@ export class LuxPlayerElement extends HTMLElement {
   #pointer = null;
   #surfaceTap = null;
   #surfacePointer = null;
+  #swipe = new SwipeGesture();
+  #swipedAt = Number.NEGATIVE_INFINITY;
   #lastActivity = Number.NEGATIVE_INFINITY;
   #frame = null;
   #presentationController = null;
@@ -1381,8 +1390,13 @@ export class LuxPlayerElement extends HTMLElement {
       this.#surfaceTap = null;
       this.#surfacePointer = null;
     });
-    surface.addEventListener("pointerup", ({ pointerType }) => { this.#surfacePointer = pointerType; });
     surface.addEventListener("click", (event) => this.#onSurfaceClick(event));
+    surface.addEventListener("pointerdown", (event) => this.#onSurfacePointerDown(event));
+    surface.addEventListener("pointerup", (event) => {
+      this.#surfacePointer = event.pointerType;
+      this.#onSurfacePointerUp(event);
+    });
+    surface.addEventListener("pointercancel", () => this.#swipe.cancel());
     seekbar.addEventListener("pointerdown", (event) => this.#onSeekPointerDown(event));
     seekbar.addEventListener("pointermove", (event) => this.#onSeekPointerMove(event));
     seekbar.addEventListener("pointerup", (event) => this.#onSeekPointerUp(event));
@@ -1401,6 +1415,7 @@ export class LuxPlayerElement extends HTMLElement {
       report: (presentation) => this.#reportPresentation(presentation),
       emit: (type, detail) => this.dispatchEvent(new CustomEvent(type, { detail })),
       intent: (kind) => this.#send(kind),
+      phone: () => isPhone(),
       hint: (visible) => {
         rotateHint.hidden = !visible;
         rotateHint.textContent = visible ? this.#labels.rotateHint : "";
@@ -1497,6 +1512,7 @@ export class LuxPlayerElement extends HTMLElement {
     this.#root.setAttribute("data-layout", modes.layout);
     this.#root.setAttribute("data-presentation", modes.presentation);
     this.#root.toggleAttribute("data-pip-suspended", suspended);
+    this.#root.toggleAttribute("data-swipe", this.#setting("ui.fullscreen.swipe_gesture") === true);
     this.#root.toggleAttribute("data-ad", modes.ad.active);
     parts.spinner.hidden = !modes.spinner;
     parts.spinner.setAttribute("aria-busy", String(modes.spinner));
@@ -1974,7 +1990,7 @@ export class LuxPlayerElement extends HTMLElement {
     const pointerType = this.#surfacePointer ?? event.pointerType;
     this.#surfaceTap = null;
     this.#surfacePointer = null;
-    if (this.#ui === null) {
+    if (this.#ui === null || event.timeStamp - this.#swipedAt < SWIPE_CLICK_GUARD_MS) {
       return;
     }
     if (this.#sections.menu?.open === true) {
@@ -1999,6 +2015,26 @@ export class LuxPlayerElement extends HTMLElement {
       return;
     }
     this.#send(isTouch || this.#layout === "mobile" ? "TOGGLE_CONTROLS" : "TOGGLE_PLAY");
+  }
+
+  #onSurfacePointerDown(event) {
+    if (this.#setting("ui.fullscreen.swipe_gesture") !== true || this.#sections.menu?.open === true) {
+      this.#swipe.cancel();
+      return;
+    }
+    this.#swipe.begin(event, globalThis.innerHeight ?? Number.POSITIVE_INFINITY);
+  }
+
+  #onSurfacePointerUp(event) {
+    const direction = this.#swipe.end(event);
+    if (direction === null || this.#ui === null) {
+      return;
+    }
+    const presentation = this.#presentationController.presentation;
+    this.#swipedAt = event.timeStamp;
+    if ((direction === "up" && presentation === "inline") || (direction === "down" && presentation === "fullscreen")) {
+      this.#send("TOGGLE_FULLSCREEN");
+    }
   }
 
   #fractionAt(event) {
