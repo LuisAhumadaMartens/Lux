@@ -210,6 +210,8 @@ class GpuPresenter final : public WindowPresenter {
     float hdr_headroom = 0.0F;
   };
 
+  enum class FullscreenPass { kConversion, kToneMap, kHdr10Encode };
+
   GpuPresenter(std::shared_ptr<GpuContext> context,
                const GpuPresenterOptions& options);
 
@@ -217,12 +219,13 @@ class GpuPresenter final : public WindowPresenter {
   absl::Status CreateShaders();
   absl::Status CreateSamplers();
   absl::StatusOr<SDL_GPUGraphicsPipeline*> PipelineFor(
-      SDL_GPUTextureFormat format, bool tone_mapped);
+      SDL_GPUTextureFormat format, FullscreenPass pass);
   absl::StatusOr<TexturePtr> CreatePlaneTexture(const PlaneSpec& spec);
   absl::StatusOr<TransferBufferPtr> CreateTransferBuffer(
       SDL_GPUTransferBufferUsage usage, size_t size);
-  absl::StatusOr<TexturePtr> CreateRenderTarget(PixelSize size,
-                                                SDL_GPUTextureFormat format);
+  absl::StatusOr<TexturePtr> CreateRenderTarget(
+      PixelSize size, SDL_GPUTextureFormat format,
+      SDL_GPUTextureUsageFlags usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET);
   absl::Status PrepareCpuFrame(const DecodedVideoFrame& frame);
   absl::Status UploadPlanes(SDL_GPUCommandBuffer* commands,
                             const DecodedVideoFrame& frame);
@@ -233,10 +236,16 @@ class GpuPresenter final : public WindowPresenter {
                                             const TargetSurface& target,
                                             const PresentRequest& request,
                                             const OverlayFrame& overlay);
+  absl::Status EnsureHdr10Scene(PixelSize size);
+  absl::Status RecordHdr10Encode(SDL_GPUCommandBuffer* commands,
+                                 const TargetSurface& target);
   [[nodiscard]] OverlayTargetInfo OverlayTargetOf(
       const TargetSurface& target) const;
   absl::StatusOr<OverlayFrame> BuildOverlayFrame(SDL_GPUCommandBuffer* commands,
                                                  const TargetSurface& target);
+  static std::optional<ToneMapParams> ToneMappingFor(
+      const TargetSurface& target, const BoundFrame& frame,
+      ToneMappingAlgorithm algorithm, bool compose_hdr10);
   void DrawVideo(SDL_GPURenderPass* pass, SDL_GPUCommandBuffer* commands,
                  const BoundFrame& frame, const ConversionParams& params,
                  const std::optional<ToneMapParams>& tone_map,
@@ -257,15 +266,18 @@ class GpuPresenter final : public WindowPresenter {
   ShaderPtr vertex_shader_;
   ShaderPtr fragment_shader_;
   ShaderPtr tone_map_shader_;
+  ShaderPtr hdr10_encode_shader_;
   SamplerPtr luma_sampler_;
   SamplerPtr chroma_sampler_;
-  std::map<SDL_GPUTextureFormat, PipelinePtr> pipelines_;
-  std::map<SDL_GPUTextureFormat, PipelinePtr> tone_map_pipelines_;
+  std::map<std::pair<SDL_GPUTextureFormat, FullscreenPass>, PipelinePtr>
+      pipelines_;
   PlaneTextures planes_;
   std::optional<BoundFrame> current_;
   Rational sample_aspect_ratio_ = Rational::Of(1, 1);
   std::optional<PixelRect> bounds_;
   TexturePtr offscreen_target_;
+  TexturePtr hdr10_scene_;
+  PixelSize hdr10_scene_size_;
   SDL_GPUTextureFormat offscreen_format_ = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
   DisplayHdrSupport hdr_support_;
   HdrOutput active_output_ = HdrOutput::kSdr;

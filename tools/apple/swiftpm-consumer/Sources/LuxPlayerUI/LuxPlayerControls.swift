@@ -244,12 +244,15 @@ struct LuxUISlider: View {
         let tokens = theme.tokens
         let seek = model.viewModel.seekBar
         let fraction = isSeekBar ? seek.fraction : normalised
+        let target = max(44, tokens.lux_token_target_sminimum)
         GeometryReader { proxy in
             ZStack(alignment: .leading) {
                 Capsule().fill(tokens.lux_token_color_stext_sdisabled.luxColor)
                 Capsule().fill(tokens.lux_token_color_saccent_splayed.luxColor)
                     .frame(width: max(0, proxy.size.width * fraction))
             }
+            .frame(height: max(tokens.lux_token_spacing_smedium, 8))
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .contentShape(Rectangle())
             .modifier(
                 LuxUIScrubGesture(
@@ -257,8 +260,8 @@ struct LuxUISlider: View {
                     onChange: { drag(to: $0) },
                     onEnd: { finishDrag() }))
         }
-        .frame(height: max(tokens.lux_token_spacing_smedium, 8))
-        .padding(.vertical, tokens.lux_token_spacing_ssmall)
+        .frame(minWidth: target)
+        .frame(height: target)
         .disabled(!control.enabled)
         .modifier(LuxUISliderRemote(remote: remote, enabled: control.isFocusTarget))
         .modifier(LuxUIFocusBinding(focus: focus, name: control.isFocusTarget ? control.name : nil))
