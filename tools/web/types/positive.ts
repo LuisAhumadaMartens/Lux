@@ -227,6 +227,7 @@ ui.dispatch("SCRUB_MOVE", { value: 0.5 });
 const handled: boolean = ui.dispatchKey({ key: "Tab", shiftKey: true });
 void handled;
 ui.notifyPresentation("FULLSCREEN");
+ui.reportGamut("DISPLAY_P3");
 const shareId: number = ui.registerControl({ name: "share", labelKey: "control.share", iconToken: "icon.share", slot: "trailing" });
 void shareId;
 ui.registerControl({ name: "chapters", slot: LuxUiSlot.LEADING });

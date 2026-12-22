@@ -479,6 +479,13 @@ class WorkflowTest(unittest.TestCase):
         self.assertEqual(len(reference_checks), 1)
         self.assertNotIn("if", reference_checks[0])
         self.assertNotIn("continue-on-error", reference_checks[0])
+        identifier_checks = [
+            step for step in jobs["tokens_validate"]["steps"]
+            if step.get("run") == "python3 tools/design/generate_theme_ids.py --check"
+        ]
+        self.assertEqual(len(identifier_checks), 1)
+        self.assertNotIn("if", identifier_checks[0])
+        self.assertNotIn("continue-on-error", identifier_checks[0])
         steps = {step["name"]: step for step in jobs["tokens"]["steps"]}
         self.assertRegex(steps["Set up the pinned Node.js"]["with"]["node-version"],
                          r"^\d+\.\d+\.\d+$")

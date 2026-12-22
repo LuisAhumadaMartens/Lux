@@ -48,6 +48,20 @@ public enum LuxUIPresentation: Sendable, Equatable {
     }
 }
 
+public enum LuxUIGamut: Sendable, Equatable {
+    case srgb
+    case displayP3
+    case rec2020
+
+    fileprivate var rawValue: UInt32 {
+        switch self {
+        case .srgb: UInt32(LUX_UI_GAMUT_SRGB)
+        case .displayP3: UInt32(LUX_UI_GAMUT_DISPLAY_P3)
+        case .rec2020: UInt32(LUX_UI_GAMUT_REC2020)
+        }
+    }
+}
+
 public enum LuxUIDirection: Sendable, Equatable {
     case up
     case down
@@ -281,6 +295,11 @@ public final class LuxUI {
 
     public func notifyPresentation(_ presentation: LuxUIPresentation) throws {
         try Self.check(lux_ui_notify_presentation(handle, presentation.rawValue))
+        deliverFrame()
+    }
+
+    public func reportGamut(_ gamut: LuxUIGamut) throws {
+        try Self.check(lux_ui_report_gamut(handle, gamut.rawValue))
         deliverFrame()
     }
 

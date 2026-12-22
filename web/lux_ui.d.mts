@@ -11,6 +11,17 @@ export declare const LuxUiSection: Readonly<{
   MODES: 5;
 }>;
 
+export declare const LuxUiThemeSection: Readonly<{
+  THEME_PALETTE: 6;
+  THEME_TOKENS: 7;
+  THEME_ICONS: 8;
+}>;
+
+export declare const LuxUiGamut: Readonly<{ SRGB: 0; DISPLAY_P3: 1; REC2020: 2 }>;
+
+export type LuxUiGamutName = keyof typeof LuxUiGamut;
+export type LuxUiGamutKind = LuxUiGamutName | (typeof LuxUiGamut)[LuxUiGamutName];
+
 export declare const LuxUiPresentation: Readonly<{
   INLINE: 0;
   FULLSCREEN: 1;
@@ -297,6 +308,7 @@ export declare class LuxUi extends EventTarget {
   dispatch(kind: LuxUiIntentKind, options?: LuxUiIntentOptions): void;
   dispatchKey(event: LuxUiKeyEvent | string): boolean;
   notifyPresentation(mode: LuxUiPresentationKind): void;
+  reportGamut(gamut: LuxUiGamutKind): void;
   registerControl(control: LuxUiCustomControl): number;
   updateControl(name: string, changes?: LuxUiControlChanges): void;
   takeFrame(): LuxUiFrame;
