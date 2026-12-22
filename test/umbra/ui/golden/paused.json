@@ -257,7 +257,8 @@
         "captions_mirrored": false
       },
       "layout": "desktop",
-      "rtl": false
+      "rtl": false,
+      "control_bar_rtl": false
     }
   }
 }

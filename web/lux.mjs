@@ -315,7 +315,7 @@ function encodeStyledCue(cue) {
     flags: flagBits([
       cue.snapToLines ?? true, cue.lineAuto ?? true, cue.vertical ?? false,
       cue.sizeIsRegionExtent ?? false, cue.rightToLeft ?? false,
-      cue.constrainSizeToAnchor ?? false, assignId
+      cue.constrainSizeToAnchor ?? false, assignId, cue.verticalGrowingRight ?? false
     ]),
     numbers: [
       cue.startTime, cue.endTime, cue.line ?? 0, cue.position ?? 50, cue.size ?? 100,
@@ -407,6 +407,7 @@ function readStyledCue(module, cuePointer, runsPointer, dataPointer) {
     fadeInSeconds: view.getFloat64(cuePointer + 56, true),
     fadeOutSeconds: view.getFloat64(cuePointer + 64, true),
     vertical: (flags & 4) !== 0,
+    verticalGrowingRight: (flags & 128) !== 0,
     sizeIsRegionExtent: (flags & 8) !== 0,
     rightToLeft: (flags & 16) !== 0,
     rubyAnnotation: texts[4],

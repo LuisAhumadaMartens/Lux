@@ -74,7 +74,17 @@ and `text.auto_select=none` turns off automatic selection.
 
 The macOS desktop port supplies the system preference through Media Accessibility. When a port
 reports no preference, the viewer must explicitly enable captions for automatic selection. The web
-port currently reports no system caption preference.
+port currently reports no system caption preference. The Apple and Android ports do not supply one yet.
+
+Subtitle renditions that the manifest declares are candidates for the same default. These are HLS
+`SUBTITLES` renditions and DASH text adaptation sets; sideloaded tracks and tracks that the app adds
+are never chosen automatically. Under `text.auto_select=preferred_language`, Lux shows the first
+non-forced subtitle track that matches `tracks.audio.preferred_languages` (or, when that is empty, the
+platform's audio languages), in the order of the preferences. Under `forced`, the default, Lux shows
+a forced track, preferring one in a preferred language. When neither rule finds a track, Lux shows the
+rendition the manifest marks as the default, and when there is none it falls back to the in-band
+captions below. A manifest track is chosen before an in-band track, and a track that the viewer
+selects or hides is never replaced.
 
 A 608 track matches when its channel equals `text.cea608.default_channel`. A 708 service matches
 when it pairs with that channel. Service 1 pairs with CC1 and CC2, and service 2 pairs with CC3 and CC4.

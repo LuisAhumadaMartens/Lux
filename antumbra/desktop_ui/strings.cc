@@ -1,5 +1,8 @@
 #include "lux/desktop_ui/strings.h"
 
+#include <hb.h>
+
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -346,6 +349,26 @@ std::string PseudoAccent(std::string_view text) {
   }
   absl::StrAppend(&result, " ~~]");
   return result;
+}
+
+bool IsRightToLeftLanguage(std::string_view language) {
+  const auto separator = language.find('-');
+  if (separator != std::string_view::npos) {
+    const auto subtags = language.substr(separator + 1);
+    const auto script = subtags.substr(0, subtags.find('-'));
+    if (script.size() == 4) {
+      const std::string tag(script);
+      return hb_script_get_horizontal_direction(hb_script_from_string(
+                 tag.c_str(), static_cast<int>(tag.size()))) ==
+             HB_DIRECTION_RTL;
+    }
+    language = language.substr(0, separator);
+  }
+  constexpr auto kLanguages = std::to_array<std::string_view>(
+      {"ae",  "ar", "arc", "bal", "bgn", "ckb", "dv",  "fa",
+       "glk", "he", "iw",  "ji",  "ks",  "lrc", "mzn", "nqo",
+       "pnb", "ps", "sd",  "syr", "ug",  "ur",  "yi"});
+  return std::ranges::find(kLanguages, language) != kLanguages.end();
 }
 
 std::string StringCatalogue::Resolve(

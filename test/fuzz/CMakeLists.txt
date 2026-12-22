@@ -78,7 +78,7 @@ if(LUX_FUZZING)
   lux_add_fuzz_target(
     NAME ffmpeg_decoder_fuzzer
     SOURCES ffmpeg_decoder_fuzzer/ffmpeg_decoder_fuzzer.cc
-    CORPUS ffmpeg_decoder_fuzzer/corpus
+    CORPUS ffmpeg_decoder_fuzzer/corpus ffmpeg_decoder_fuzzer/regressions
     LIBRARIES penumbra_ffmpeg_fuzz_decode)
 endif()
 
@@ -464,7 +464,7 @@ lux_add_fuzz_target(
   SOURCES srt_parser_fuzzer/srt_parser_fuzzer.cc
   CORPUS srt_parser_fuzzer/corpus
   DICT srt_parser_fuzzer/srt_parser_fuzzer.dict
-  LIBRARIES umbra::player)
+  LIBRARIES umbra::player penumbra::subtitle_charset)
 
 lux_add_fuzz_target(
   NAME webvtt_fuzzer

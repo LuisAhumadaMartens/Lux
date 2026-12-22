@@ -267,13 +267,20 @@ Duration of the fade at the end of the cue, in seconds.
 
 Whether the cue is written vertically.
 
+## `LuxStyledCue.verticalGrowingRight`
+
+Whether the lines of a vertical cue progress from left to right. Lines progress from right to left when it is
+`false`. It has no effect unless `vertical` is set. The member is optional in the type, so a complete record
+written before it existed still compiles and keeps right-to-left lines. Every cue the SDK returns carries a
+boolean.
+
 ## `LuxStyledCue.sizeIsRegionExtent`
 
 Whether `size` gives the extent of the cue's region.
 
 ## `LuxStyledCue.rightToLeft`
 
-Whether vertical lines progress from right to left.
+Whether the base direction of the cue text is right to left.
 
 ## `LuxStyledCue.rubyAnnotation`
 

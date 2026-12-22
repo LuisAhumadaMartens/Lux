@@ -3646,7 +3646,7 @@ export const settingsPanelDescriptors = [
     "unit": "",
     "format": "",
     "values": [],
-    "description": "At media load, automatically select an in-band CEA caption track when the platform requests captions and the viewer has no explicit caption preference.",
+    "description": "At media load, automatically select an in-band CEA caption track or a manifest subtitle track when the platform requests captions and the viewer has no explicit caption preference.",
     "apply": "next_load",
     "audience": "integrator",
     "stability": "experimental",
@@ -4109,6 +4109,35 @@ export const settingsPanelDescriptors = [
     "format": "",
     "values": [],
     "description": "Order of built-in controls within their slots. The empty default keeps the built-in order.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": ""
+  },
+  {
+    "key": "ui.controls.rtl_layout",
+    "group": "ui",
+    "kind": "enum",
+    "control": "select",
+    "default": "mirror",
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [
+      {
+        "value": "mirror",
+        "description": "Mirror the control bar, timeline and menus."
+      },
+      {
+        "value": "menus-only",
+        "description": "Mirror menus and keep the control bar and timeline left to right."
+      }
+    ],
+    "description": "Layout of playback controls in right-to-left locales.",
     "apply": "live",
     "audience": "integrator",
     "stability": "experimental",

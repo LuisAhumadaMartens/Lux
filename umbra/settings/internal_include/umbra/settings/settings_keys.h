@@ -285,6 +285,11 @@ enum class TextStyleSource {
   kPlatform,
 };
 
+enum class UiControlsRtlLayout {
+  kMirror,
+  kMenusOnly,
+};
+
 enum class UiFullscreenLockOrientation {
   kNone,
   kLandscape,
@@ -554,24 +559,25 @@ inline constexpr Key<std::vector<std::string>> kTracksAudioPreferredLanguages{
 inline constexpr Key<absl::Duration> kUiControlsAutoHideMs{222};
 inline constexpr Key<std::vector<std::string>> kUiControlsHidden{223};
 inline constexpr Key<std::vector<std::string>> kUiControlsOrder{224};
-inline constexpr Key<absl::Duration> kUiControlsSeekStepMs{225};
-inline constexpr Key<double> kUiControlsVolumeStep{226};
-inline constexpr Key<bool> kUiDoubleTapSeekEnabled{227};
+inline constexpr Key<UiControlsRtlLayout> kUiControlsRtlLayout{225};
+inline constexpr Key<absl::Duration> kUiControlsSeekStepMs{226};
+inline constexpr Key<double> kUiControlsVolumeStep{227};
+inline constexpr Key<bool> kUiDoubleTapSeekEnabled{228};
 inline constexpr Key<UiFullscreenLockOrientation> kUiFullscreenLockOrientation{
-    228};
-inline constexpr Key<UiFullscreenMode> kUiFullscreenMode{229};
-inline constexpr Key<bool> kUiFullscreenSwipeGesture{230};
-inline constexpr Key<bool> kUiKeyboardShortcutsEnabled{231};
-inline constexpr Key<UiMotionReduce> kUiMotionReduce{232};
-inline constexpr Key<bool> kUiNowPlayingEnabled{233};
-inline constexpr Key<bool> kUiPipAutoEnter{234};
-inline constexpr Key<bool> kUiPipEnabled{235};
-inline constexpr Key<bool> kUiPipMirrorCaptions{236};
-inline constexpr Key<UiSpatialNavigation> kUiSpatialNavigation{237};
-inline constexpr Key<absl::Duration> kUiSpinnerDelayMs{238};
-inline constexpr Key<absl::Duration> kUiTvSeekStepMs{239};
-inline constexpr Key<VideoHdrMode> kVideoHdrMode{240};
-inline constexpr Key<VideoToneMappingAlgorithm> kVideoToneMappingAlgorithm{241};
+    229};
+inline constexpr Key<UiFullscreenMode> kUiFullscreenMode{230};
+inline constexpr Key<bool> kUiFullscreenSwipeGesture{231};
+inline constexpr Key<bool> kUiKeyboardShortcutsEnabled{232};
+inline constexpr Key<UiMotionReduce> kUiMotionReduce{233};
+inline constexpr Key<bool> kUiNowPlayingEnabled{234};
+inline constexpr Key<bool> kUiPipAutoEnter{235};
+inline constexpr Key<bool> kUiPipEnabled{236};
+inline constexpr Key<bool> kUiPipMirrorCaptions{237};
+inline constexpr Key<UiSpatialNavigation> kUiSpatialNavigation{238};
+inline constexpr Key<absl::Duration> kUiSpinnerDelayMs{239};
+inline constexpr Key<absl::Duration> kUiTvSeekStepMs{240};
+inline constexpr Key<VideoHdrMode> kVideoHdrMode{241};
+inline constexpr Key<VideoToneMappingAlgorithm> kVideoToneMappingAlgorithm{242};
 
 [[nodiscard]] Registry GetRegistry();
 
@@ -939,6 +945,13 @@ struct EnumNames<TextStyleSource> {
   static constexpr std::string_view kNames =
       "settings\n"
       "platform\n";
+};
+
+template <>
+struct EnumNames<UiControlsRtlLayout> {
+  static constexpr std::string_view kNames =
+      "mirror\n"
+      "menus-only\n";
 };
 
 template <>

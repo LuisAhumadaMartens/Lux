@@ -2,6 +2,11 @@ export const presetKinds = Object.freeze(["hls", "dash", "progressive"]);
 export const presetOutputPaths = Object.freeze(["mse", "webcodecs"]);
 
 const identifierPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const bundledMediaPattern = /^\.\/media\/(?:[a-z0-9-]+\/)*[a-z0-9-]+\.[a-z0-9]+$/;
+
+export function isBundledMedia(value) {
+  return typeof value === "string" && bundledMediaPattern.test(value);
+}
 
 function isHttps(value) {
   try {
@@ -37,7 +42,8 @@ export function validatePresets(presets) {
       problems.push(`${name} has the unknown kind ${String(preset.kind)}`);
     }
     for (const field of ["url", "source"]) {
-      if (!isHttps(preset[field])) {
+      const bundled = field === "url" && isBundledMedia(preset.url);
+      if (!bundled && !isHttps(preset[field])) {
         problems.push(`${name} needs an https ${field}`);
       }
     }

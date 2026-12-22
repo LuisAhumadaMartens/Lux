@@ -108,7 +108,8 @@ class AbiGeneratorTest(unittest.TestCase):
         flag_groups = [
             ("LUX_STYLED_CUE_", (
                 "SNAP_TO_LINES LINE_AUTO VERTICAL SIZE_IS_REGION_EXTENT "
-                "RIGHT_TO_LEFT CONSTRAIN_SIZE_TO_ANCHOR ASSIGN_ID")),
+                "RIGHT_TO_LEFT CONSTRAIN_SIZE_TO_ANCHOR ASSIGN_ID "
+                "VERTICAL_GROWING_RIGHT")),
             ("LUX_STYLED_RUN_", (
                 "HAS_TIMESTAMP BOLD ITALIC UNDERLINE HAS_FOREGROUND_COLOR "
                 "HAS_BACKGROUND_COLOR")),

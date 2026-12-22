@@ -40,6 +40,7 @@
 #include "penumbra/interface/player.h"
 #include "penumbra/interface/port.h"
 #include "penumbra/interface/port_types.h"
+#include "penumbra/interface/subtitle_charset.h"
 #include "penumbra/interface/task_runner.h"
 #include "penumbra/interface/url_player.h"
 #include "penumbra/interface/url_player_types.h"
@@ -922,6 +923,8 @@ class Player::Impl {
       : factory_(std::move(dependencies.factory)),
         capabilities_(std::move(dependencies.capabilities)),
         port_(std::move(dependencies.port)),
+        charset_converter_(
+            port_ != nullptr ? port_->GetSubtitleCharsetConverter() : nullptr),
         resolve_source_(std::move(dependencies.resolve_source)),
         load_text_track_(std::move(dependencies.load_text_track)),
         qoe_enabled_(std::move(options.qoe_enabled)),
@@ -1322,13 +1325,14 @@ class Player::Impl {
                  settings::NetworkCmcdMode::kQuery,
         .content_id = snapshot.Get(settings::kNetworkCmcdContentId)};
     cea_selection_ = std::make_shared<internal::CeaCaptionSelection>(tracks_);
-    platform_requests_cea_captions_ = false;
+    platform_requests_captions_ = false;
     if (port_ != nullptr &&
         snapshot.Get(settings::kTextFollowSystemPreference)) {
       const auto preferences = port_->GetCaptionPreferences();
-      platform_requests_cea_captions_ =
+      platform_requests_captions_ =
           preferences.ok() && preferences->enabled.value_or(false);
     }
+    text_preferred_languages_ = preferred_languages;
     ApplyCeaCaptionPreferences(snapshot);
     return resolve_source_(src_, &tracks_, TextTrackOptions(),
                            preferred_languages, prefer_descriptions, cmcd,
@@ -1362,6 +1366,7 @@ class Player::Impl {
     if (auto_detect.has_value()) {
       options.auto_detect_encoding = std::get<bool>(*auto_detect);
     }
+    options.charset_converter = charset_converter_;
     if (auto_discover.has_value()) {
       options.auto_discover_siblings = std::get<bool>(*auto_discover);
     }
@@ -1395,12 +1400,16 @@ class Player::Impl {
       const bool captions_requested =
           snapshot.IsExplicitlySet(settings::kTextEnabled)
               ? snapshot.Get(settings::kTextEnabled)
-              : platform_requests_cea_captions_;
+              : platform_requests_captions_;
+      const auto policy = snapshot.Get(settings::kTextAutoSelect);
       selection->SetPreferences(
           static_cast<uint8_t>(static_cast<int>(channel) + 1),
           snapshot.Get(settings::kTextCea708PreferOver608),
-          captions_requested && snapshot.Get(settings::kTextAutoSelect) !=
-                                    settings::TextAutoSelect::kNone);
+          captions_requested && policy != settings::TextAutoSelect::kNone,
+          internal::ManifestTextPreferences{
+              .languages = text_preferred_languages_,
+              .prefer_language =
+                  policy == settings::TextAutoSelect::kPreferredLanguage});
     }
   }
 
@@ -2223,13 +2232,15 @@ class Player::Impl {
     const std::weak_ptr<int> alive = alive_;
     load_text_track_(
         std::move(url), max_bytes,
-        [this, alive, track, fallback_encoding, auto_detect,
-         style_blocks](absl::StatusOr<std::string> result) mutable {
+        [this, alive, track, fallback_encoding, auto_detect, style_blocks,
+         converter =
+             charset_converter_](absl::StatusOr<std::string> result) mutable {
           if (alive.expired()) {
             return;
           }
           static_cast<void>(control_->PostTask(
               [this, alive, track, fallback_encoding, auto_detect, style_blocks,
+               converter = std::move(converter),
                result = std::move(result)]() mutable {
                 if (alive.expired()) {
                   return;
@@ -2238,7 +2249,7 @@ class Player::Impl {
                 if (!result.ok() ||
                     !internal::LoadTextTrackPayload(
                         *track, *result, fallback_encoding, auto_detect, 0.0,
-                        &warnings, style_blocks)) {
+                        &warnings, style_blocks, std::move(converter))) {
                   tracks_.Remove(track->id());
                   return;
                 }
@@ -2810,6 +2821,7 @@ class Player::Impl {
   std::shared_ptr<penumbra::PlayerFactory> factory_;
   std::shared_ptr<penumbra::CapabilityProvider> capabilities_;
   std::shared_ptr<penumbra::Port> port_;
+  std::shared_ptr<const penumbra::SubtitleCharsetConverter> charset_converter_;
   internal::SourceResolver resolve_source_;
   internal::TextTrackUrlLoader load_text_track_;
   std::function<bool()> qoe_enabled_;
@@ -2863,7 +2875,8 @@ class Player::Impl {
   std::deque<EmsgKey> dispatched_emsg_;
   std::shared_ptr<internal::CaptionFontResources> caption_fonts_;
   std::shared_ptr<internal::CeaCaptionSelection> cea_selection_;
-  bool platform_requests_cea_captions_ = false;
+  std::vector<std::string> text_preferred_languages_;
+  bool platform_requests_captions_ = false;
   Subscription text_track_events_;
   std::vector<AudioTrack> audio_tracks_;
   std::vector<VideoTrack> video_tracks_;

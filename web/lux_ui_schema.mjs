@@ -113,8 +113,9 @@ export const sectionSchemas = Object.freeze({
       captions_mirrored: boolean
     }),
     layout: choice("desktop", "mobile", "tv"),
-    rtl: boolean
-  })
+    rtl: boolean,
+    control_bar_rtl: boolean
+  }, ["control_bar_rtl"])
 });
 
 function describe(value) {

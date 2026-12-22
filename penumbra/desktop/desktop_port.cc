@@ -60,6 +60,7 @@
 #include "penumbra/desktop/video/video_geometry.h"
 #include "penumbra/desktop/video/video_sink.h"
 #include "penumbra/desktop/video/window_presenter.h"
+#include "penumbra/desktop/worker_decoder.h"
 #include "penumbra/interface/callback_dispatcher.h"
 #include "penumbra/interface/components.h"
 #include "penumbra/interface/crypto_provider.h"
@@ -76,12 +77,14 @@
 #include "penumbra/interface/port_types.h"
 #include "penumbra/interface/stream_info.h"
 #include "penumbra/interface/stream_provider.h"
+#include "penumbra/interface/subtitle_charset.h"
 #include "penumbra/interface/task_runner.h"
 #include "penumbra/reference_player/audio_converter_provider.h"
 #include "penumbra/reference_player/decoder_blocklist.h"
 #include "penumbra/reference_player/decoder_blocklist_table.h"
 #include "penumbra/reference_player/decoder_selection.h"
 #include "penumbra/reference_player/player.h"
+#include "penumbra/subtitle_charset/platform_converter.h"
 
 namespace penumbra::desktop {
 namespace {
@@ -1153,6 +1156,11 @@ class DesktopPort final : public Port,
     return crypto_;
   }
 
+  [[nodiscard]] std::shared_ptr<const SubtitleCharsetConverter>
+  GetSubtitleCharsetConverter() const override {
+    return subtitle_charset_converter_;
+  }
+
   std::vector<std::shared_ptr<ByteStreamProvider>> ByteStreamProviders()
       const override {
     const PortCallScope scope;
@@ -1455,6 +1463,7 @@ class DesktopPort final : public Port,
                      .av1_apply_film_grain = options_.av1_apply_film_grain,
                      .av1_max_frame_delay = options_.av1_max_frame_delay,
                      .av1_operating_point = options_.av1_operating_point,
+                     .max_video_pixels = kDefaultMaxVideoPixels,
                      .videotoolbox_frame_wrapper = MakeHardwareFrameWrapper()},
                     MakeDecoderProbe()),
         decoder_settings_(options_.decoder_settings),
@@ -1480,6 +1489,8 @@ class DesktopPort final : public Port,
   std::shared_ptr<StderrLogSink> log_sink_;
   std::shared_ptr<CryptoProvider> crypto_ =
       std::make_shared<OpenSslCryptoProvider>();
+  std::shared_ptr<const SubtitleCharsetConverter> subtitle_charset_converter_ =
+      CreatePlatformSubtitleCharsetConverter();
   std::shared_ptr<FileByteStreamProvider> file_provider_;
   std::shared_ptr<HttpByteStreamProvider> http_provider_;
   std::shared_ptr<UdpByteStreamProvider> udp_provider_;
