@@ -48,7 +48,7 @@ mismatched library release is rejected during configuration, before compilation 
 
 The [C++ API reference](https://lux.cat/api/cpp/) documents every installed
 header. It is generated from the headers and the Markdown sidecars in
-[`docs/api/cpp/`](https://github.com/LuisAhumadaMartens/lux/tree/main/docs/api/cpp), never from source
+[`docs/api/cpp/`](https://github.com/LuisAhumadaMartens/Lux/tree/main/docs/api/cpp), never from source
 comments, and CI fails when a public symbol lacks documentation or an entry no longer matches a declaration
 ([ADR-0022](../adr/0022-documentation-site-and-api-reference.md)).
 

@@ -169,10 +169,10 @@ create the provider. [Troubleshooting](troubleshooting.md) shows how to record a
 ## What is still to come
 
 - The player driving the ad manager from a VMAP schedule and remote wrappers, and the `contentTime` and
-  current-break extensions ([#248](https://github.com/LuisAhumadaMartens/lux/issues/248) and
-  [#374](https://github.com/LuisAhumadaMartens/lux/issues/374)).
+  current-break extensions ([#248](https://github.com/LuisAhumadaMartens/Lux/issues/248) and
+  [#374](https://github.com/LuisAhumadaMartens/Lux/issues/374)).
 - The layering and input-ownership contract on every platform
-  ([#177](https://github.com/LuisAhumadaMartens/lux/issues/177)).
-- Interstitial playback, `X-SNAP` and DASH SGAI ([#256](https://github.com/LuisAhumadaMartens/lux/issues/256) and
-  [#249](https://github.com/LuisAhumadaMartens/lux/issues/249)).
+  ([#177](https://github.com/LuisAhumadaMartens/Lux/issues/177)).
+- Interstitial playback, `X-SNAP` and DASH SGAI ([#256](https://github.com/LuisAhumadaMartens/Lux/issues/256) and
+  [#249](https://github.com/LuisAhumadaMartens/Lux/issues/249)).
 - IMA on Android, iOS and tvOS, and IMA DAI beyond the web.

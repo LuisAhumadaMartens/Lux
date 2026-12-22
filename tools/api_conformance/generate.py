@@ -15,7 +15,7 @@ STATUSES = ("implemented", "absent")
 STABILITIES = ("stable", "experimental")
 FIELDS = {"name", "kind", "cpp", "status", "since", "stability", "tests",
           "deviations", "note"}
-REPOSITORY = "https://github.com/LuisAhumadaMartens/lux"
+REPOSITORY = "https://github.com/LuisAhumadaMartens/Lux"
 DEVIATION_PATTERN = re.compile(r"^(\w+\.\w+): (.+) \(#(\d+)\)$")
 CONFORMANCE_PREFIXES = ("Wpt", "TraceReplayTest", "EventTraceTest",
                         "TrackListConformance", "TimelineDateConformance",

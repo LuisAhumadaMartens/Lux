@@ -8,7 +8,7 @@ This guide takes you from a checkout to a program that plays a file with the pub
 
 ## Build and install
 
-Install the prerequisites in the [contributing guide](https://github.com/LuisAhumadaMartens/lux/blob/main/CONTRIBUTING.md), then
+Install the prerequisites in the [contributing guide](https://github.com/LuisAhumadaMartens/Lux/blob/main/CONTRIBUTING.md), then
 configure, build and install the desktop port into a prefix of your choice:
 
 ```sh

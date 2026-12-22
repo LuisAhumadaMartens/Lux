@@ -10,7 +10,7 @@ Lux's top-level namespace for design tokens.
 Design tokens for C++ renderers: contexts, value types and the resolved token set.
 
 Resolve() evaluates every token for a Context, applying aliases and optional Overrides. The
-[design token reference](https://github.com/LuisAhumadaMartens/lux/blob/main/docs/reference/design-tokens.md)
+[design token reference](https://github.com/LuisAhumadaMartens/Lux/blob/main/docs/reference/design-tokens.md)
 lists every token, its type and its default.
 
 \enum lux::design_tokens::Theme

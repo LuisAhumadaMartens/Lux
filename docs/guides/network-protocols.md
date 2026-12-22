@@ -138,7 +138,7 @@ server and is never read.
   and the statistics overlay. The C++ player already reports them through `Statistics(true)`.
 - The Android and Apple providers, and the Windows desktop port.
 
-Issues [#230](https://github.com/LuisAhumadaMartens/lux/issues/230) (SRT),
-[#231](https://github.com/LuisAhumadaMartens/lux/issues/231) (RTMP),
-[#232](https://github.com/LuisAhumadaMartens/lux/issues/232) (RTSP) and
-[#233](https://github.com/LuisAhumadaMartens/lux/issues/233) (UDP and RTP) track them.
+Issues [#230](https://github.com/LuisAhumadaMartens/Lux/issues/230) (SRT),
+[#231](https://github.com/LuisAhumadaMartens/Lux/issues/231) (RTMP),
+[#232](https://github.com/LuisAhumadaMartens/Lux/issues/232) (RTSP) and
+[#233](https://github.com/LuisAhumadaMartens/Lux/issues/233) (UDP and RTP) track them.

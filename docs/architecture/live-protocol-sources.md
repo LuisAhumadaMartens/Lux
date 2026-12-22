@@ -8,10 +8,10 @@ Penumbra interface and the reference player as a shared component. Every functio
 drive it without sleeps or a platform clock. Times are microseconds on a monotonic clock chosen by the caller.
 
 This page covers the packet-level pieces that every UDP, RTP and RTSP provider needs. The transport providers
-themselves ([#230](https://github.com/LuisAhumadaMartens/lux/issues/230) SRT,
-[#231](https://github.com/LuisAhumadaMartens/lux/issues/231) RTMP,
-[#232](https://github.com/LuisAhumadaMartens/lux/issues/232) RTSP and
-[#233](https://github.com/LuisAhumadaMartens/lux/issues/233) UDP and RTP) build on them.
+themselves ([#230](https://github.com/LuisAhumadaMartens/Lux/issues/230) SRT,
+[#231](https://github.com/LuisAhumadaMartens/Lux/issues/231) RTMP,
+[#232](https://github.com/LuisAhumadaMartens/Lux/issues/232) RTSP and
+[#233](https://github.com/LuisAhumadaMartens/Lux/issues/233) UDP and RTP) build on them.
 
 ## RTP and RTCP parsing
 
@@ -75,7 +75,7 @@ because some servers omit it.
 
 ## RTMP play client
 
-`RtmpPlayClient` is the sans-I/O core of the RTMP source ([#231](https://github.com/LuisAhumadaMartens/lux/issues/231)).
+`RtmpPlayClient` is the sans-I/O core of the RTMP source ([#231](https://github.com/LuisAhumadaMartens/Lux/issues/231)).
 The caller moves bytes: `Receive` takes what the socket read, `TakeOutput` returns what to send and `TakeFlv` returns
 the FLV bytes produced so far. It never reads a clock or a socket, so tests feed it one byte at a time.
 
@@ -268,4 +268,4 @@ that output is strictly ordered, that each `lost_before` equals the gap, and tha
 
 The RTMP, SRT and UDP providers are documented under [data sources](data-sources.md), including how a live stream reconnects.
 A player event for each reconnect, reconnecting RTMP, the RTSP options and the log-redaction test for credentials and passphrases
-remain under [#229](https://github.com/LuisAhumadaMartens/lux/issues/229) and its follow-ups.
+remain under [#229](https://github.com/LuisAhumadaMartens/Lux/issues/229) and its follow-ups.
