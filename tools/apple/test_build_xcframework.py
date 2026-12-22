@@ -1,5 +1,6 @@
 import json
 import pathlib
+import plistlib
 import shlex
 import tempfile
 import unittest
@@ -8,8 +9,8 @@ from unittest import mock
 import build_xcframework
 
 
-class FrameworkHeadersTest(unittest.TestCase):
-    def test_framework_contains_c_api_header_dependencies(self):
+class FrameworkContentsTest(unittest.TestCase):
+    def test_framework_contains_metadata_and_c_api_header_dependencies(self):
         source = pathlib.Path(__file__).resolve().parents[2]
         with tempfile.TemporaryDirectory(dir=source) as directory:
             root = pathlib.Path(directory)
@@ -23,6 +24,8 @@ class FrameworkHeadersTest(unittest.TestCase):
                 framework = build_xcframework.create_framework(
                     source, root, "slice", "preset", "sdk", "ios", "arm64"
                 )
+            with (framework / "Info.plist").open("rb") as plist:
+                self.assertEqual(plistlib.load(plist)["CFBundleExecutable"], "Lux")
             for name in ("abi.h", "c_api.h", "error_codes.h"):
                 self.assertEqual(
                     (framework / "Headers" / name).read_bytes(),

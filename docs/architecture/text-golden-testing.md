@@ -32,10 +32,11 @@ before the renderer draws it. The text fixtures are in
   The production source router delivers both Matroska cues. A reference
   captures the first cue alone and a second captures both at the start of
   the overlap. Each cue expires independently according to its block duration.
-- An IMSC image sidecar (`imsc_image.ttml`, produced by `generate_imsc_image.py`) with an embedded PNG that has
-  opaque, half-transparent and fully transparent regions. The golden captures the bitmap scaled into its region
-  and lifted above the visible controls, checks that the SDL_GPU and Metal presenters agree, and checks that the
-  frame after the cue ends matches a frame with no bitmaps.
+- An IMSC image document (`imsc_image.ttml`, produced by `generate_imsc_image.py`) with an embedded PNG that has
+  opaque, half-transparent and fully transparent regions. The sidecar and the `stpp` tracks in progressive and
+  fragmented MP4 share the same reference. Each case checks that the bitmap is active from one second up to
+  three seconds, compares it with the reference on SDL_GPU and Metal, and verifies that it clears at expiry.
+  The reference captures the bitmap scaled into its region with clearance for the visible controls.
 - IMSC text sidecars and `stpp` tracks in progressive
   and fragmented MP4. Both MP4 layouts route the opening sample through the
   production demuxer. They share images for two cue starts and check the
