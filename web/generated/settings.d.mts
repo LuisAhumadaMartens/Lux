@@ -23,6 +23,7 @@ export interface LuxSettingValues {
   "ads.ima.debug.enabled": boolean;
   "ads.ima.locale": string;
   "ads.ima.ppid": string;
+  "ads.ima.sdk_load_timeout_ms": number;
   "ads.interstitials.asset_list_timeout_ms": number;
   "ads.interstitials.enabled": boolean;
   "ads.interstitials.lookahead_ms": number;
@@ -177,6 +178,7 @@ export interface LuxSettingValues {
   "ui.controls.auto_hide_ms": number;
   "ui.controls.hidden": readonly string[];
   "ui.controls.order": readonly string[];
+  "ui.controls.rtl_layout": "mirror" | "menus-only";
   "ui.controls.seek_step_ms": number;
   "ui.controls.volume_step": number;
   "ui.fullscreen.lock_orientation": "none" | "landscape" | "content";

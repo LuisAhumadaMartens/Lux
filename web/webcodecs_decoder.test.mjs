@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { offerMediaOutput } from "./media_output.mjs";
+import { committedOutputFor } from "./output_commit.mjs";
 import { test } from "node:test";
 import {
   CodecController,
@@ -858,6 +859,17 @@ test("claim needs WebCodecs and each claim has its own frame registry", async ()
   codec.created[0].init.output(new FakeFrame(0));
   assert.equal(outputs.openFrames(first), 1);
   assert.equal(outputs.openFrames(second), 0);
+});
+
+test("creating a codec reports the WebCodecs output for the offered video element", () => {
+  const codec = fakeCodec(StreamKind.video);
+  const outputs = createFrameOutputs(fakeModule(), codec.api);
+  const video = {};
+  outputs.offerCanvas({}, video);
+  const id = outputs.claim();
+  assert.equal(committedOutputFor(video), null);
+  outputs.createCodec(id, StreamKind.video, 77);
+  assert.equal(committedOutputFor(video), "webcodecs");
 });
 
 test("closing a frame by identifier lowers the open count, and release closes what is left", async () => {

@@ -14,6 +14,7 @@
 #include "penumbra/interface/http_transport.h"
 #include "penumbra/interface/player.h"
 #include "penumbra/interface/stream_provider.h"
+#include "penumbra/interface/subtitle_charset.h"
 #include "umbra/base/task_runner.h"
 #include "umbra/pipeline/cmcd_options.h"
 #include "umbra/pipeline/sample_source.h"
@@ -43,6 +44,7 @@ struct TextTrackRoutingOptions {
   size_t max_payload_bytes = 0;
   std::string fallback_encoding;
   bool auto_detect_encoding = false;
+  std::shared_ptr<const penumbra::SubtitleCharsetConverter> charset_converter;
   bool webvtt_style_blocks = true;
   bool auto_discover_siblings = false;
   std::shared_ptr<CaptionFontResources> caption_fonts;

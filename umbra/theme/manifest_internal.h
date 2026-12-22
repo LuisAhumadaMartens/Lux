@@ -25,6 +25,7 @@ struct ManifestContext {
   std::set<std::string> filter_names;
   std::set<std::string> surface_names;
   std::set<std::string> decoration_names;
+  bool official;
   size_t errors;
 
   void Error(std::string rule, std::string member, std::string message) {

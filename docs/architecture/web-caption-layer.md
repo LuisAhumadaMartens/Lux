@@ -31,12 +31,14 @@ The layer builds one `safe` element inside its container, inset by `safe_area.in
 is an absolutely positioned child of it:
 
 - The cue element is as wide as its content up to `extent` per cent of the safe rectangle, so the browser wraps lines.
-  A cue in vertical writing mode limits its height instead.
+  A cue in vertical writing mode limits its height instead, and takes the CSS writing mode `vertical-rl` or
+  `vertical-lr` from the document's `writing_mode`.
 - The two axis placements of the document give the box's position. A placement in per cent is a fraction of the safe
   rectangle, and a placement in lines is a number of line heights, measured from the cue's font size. The anchor says
   which point of the box sits at the position.
 - The layer measures each box once per repaint, keeps it inside the safe rectangle, moves it above the controls, then
-  moves overlapping `flow` cues apart along the block axis. A cue whose placement is `fixed` is not moved by the
+  moves overlapping `flow` cues apart along the block axis. A vertical cue moves the way its lines progress first:
+  to the left for `vertical_rl` and to the right for `vertical_lr`. A cue whose placement is `fixed` is not moved by the
   controls or by other cues. Boxes are written as pixel offsets, so a `ResizeObserver` on the container repeats the
   step when the container changes size.
 
@@ -99,8 +101,8 @@ while the picture-in-picture state machine asks for it (the `SET_CAPTION_MIRRORI
 - `start()` adds the track on first use, sets its mode to `showing` and polls the source every 100 ms with a timer,
   because a page that is hidden behind the window can stop `requestAnimationFrame`. A poll that sees the version it
   already mirrored reads nothing.
-- Each cue becomes a `VTTCue` keyed `track:id` with the document's start and end times, its alignment and a vertical
-  writing mode. Text is escaped, so the native track never parses markup. A cue that changes under one identifier
+- Each cue becomes a `VTTCue` keyed `track:id` with the document's start and end times, its alignment and its
+  writing mode: `vertical` is `rl` for `vertical_rl`, `lr` for `vertical_lr` and empty otherwise. Text is escaped, so the native track never parses markup. A cue that changes under one identifier
   updates in place and a cue that leaves the document is removed.
 - No cue is mirrored while `showing` is 0 or the resolved preferences set `enabled` to false.
 - `stop()` removes every cue, sets the mode to `disabled` and cancels the timer. A browser cannot remove a track, so

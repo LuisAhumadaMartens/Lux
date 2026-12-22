@@ -301,4 +301,33 @@ if(LUX_BUILD_TESTS)
     TEST_PREFIX "penumbra_apple_port_test."
     DISCOVERY_TIMEOUT 60
     PROPERTIES TIMEOUT 300)
+
+  add_executable(penumbra_apple_conformance_test
+    apple_conformance_test.cc
+    "${PROJECT_SOURCE_DIR}/test/umbra/demux/mp4_builder.cc"
+    "${PROJECT_SOURCE_DIR}/test/umbra/demux/test_support.cc")
+  target_include_directories(penumbra_apple_conformance_test PRIVATE
+    "${PROJECT_SOURCE_DIR}/test/umbra/demux"
+    "${PROJECT_SOURCE_DIR}/test/penumbra_conformance/include")
+  target_compile_definitions(penumbra_apple_conformance_test PRIVATE
+    "LUX_DECODE_FIXTURE_DIR=\"${PROJECT_SOURCE_DIR}/test/fixtures/decode\"")
+  target_link_libraries(penumbra_apple_conformance_test PRIVATE
+    penumbra::apple_port penumbra::conformance_kit penumbra::conformance_main
+    umbra::base_test_support umbra::demux GTest::gtest Threads::Threads
+    "-framework Foundation" "-framework CoreFoundation" "-framework CoreMedia"
+    "-framework AVFoundation")
+  lux_target_options(penumbra_apple_conformance_test)
+  gtest_discover_tests(penumbra_apple_conformance_test
+    TEST_PREFIX "penumbra_apple_conformance."
+    DISCOVERY_TIMEOUT 60
+    PROPERTIES TIMEOUT 300)
+  find_package(Python3 REQUIRED COMPONENTS Interpreter)
+  add_test(NAME penumbra_apple_conformance_report
+    COMMAND "${Python3_EXECUTABLE}"
+      "${PROJECT_SOURCE_DIR}/test/penumbra_conformance/check_report.py"
+      --executable "$<TARGET_FILE:penumbra_apple_conformance_test>"
+      --output "${CMAKE_CURRENT_BINARY_DIR}/apple_port_conformance_report.json"
+      --port AppleSampleBuffer
+      --ran AppleSampleBuffer:PresentationConformance)
+  set_tests_properties(penumbra_apple_conformance_report PROPERTIES TIMEOUT 300)
 endif()

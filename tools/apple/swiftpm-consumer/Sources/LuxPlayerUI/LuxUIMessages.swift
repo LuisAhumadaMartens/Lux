@@ -2,6 +2,7 @@ import Foundation
 
 public struct LuxUIMessages: Sendable {
     private let languages: [String]
+    public let isRightToLeft: Bool
     private let catalogue: [String: [String: String]]
 
     public init(locale: Locale = .current) {
@@ -9,6 +10,7 @@ public struct LuxUIMessages: Sendable {
     }
 
     init(locale: Locale, catalogue: [String: [String: String]]) {
+        self.isRightToLeft = locale.language.characterDirection == .rightToLeft
         var languages: [String] = []
         let identifier = locale.identifier(.bcp47)
         if !identifier.isEmpty {
@@ -26,10 +28,6 @@ public struct LuxUIMessages: Sendable {
 
     public var language: String {
         languages.first { language in catalogue.values.contains { $0[language] != nil } } ?? "en"
-    }
-
-    public var isRightToLeft: Bool {
-        UiStringCatalogue.localeDirections[language] == "rtl"
     }
 
     public func string(for key: String, args: [String: LuxUITextArgument] = [:]) -> String {

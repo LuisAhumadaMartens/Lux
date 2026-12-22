@@ -848,6 +848,7 @@ class WebVttParser::Impl {
     double number = 0.0;
     if (key == "vertical" && (value == "rl" || value == "lr")) {
       cue->vertical = true;
+      cue->vertical_growing_right = value == "lr";
     }
     if (key == "size" && Percentage(value, &number)) {
       cue->size = number;
