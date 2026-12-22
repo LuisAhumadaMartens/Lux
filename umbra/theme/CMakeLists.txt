@@ -25,13 +25,16 @@ add_library(umbra_theme STATIC
   "${CMAKE_CURRENT_BINARY_DIR}/contract_json.cc"
   "${CMAKE_CURRENT_BINARY_DIR}/default_icons_json.cc"
   bundle.cc
+  colour.cc
   contract.cc
+  contrast.cc
   default_icons.cc
   folder.cc
   manifest.cc
   manifest_filters.cc
   manifest_layout.cc
   manifest_tokens.cc
+  resolver.cc
   svg_attributes.cc
   svg_icon.cc
   svg_path.cc

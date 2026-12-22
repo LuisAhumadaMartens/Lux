@@ -16,6 +16,10 @@ message, the unit, the documented enumeration values, the description, the apply
 the release in which the key appeared and any deprecation. The group is the first segment of the key, so grouping
 follows the key namespaces.
 
+The optional `LuxSettingDescriptor.themeable` field tells a theme reader whether the theme may supply the value
+(`optional`) or must supply it (`required`). A value of `no` or an absent field means that the theme cannot set
+the key. Existing applications can continue to supply descriptors that omit the field.
+
 | Schema type | Control |
 | --- | --- |
 | `boolean` | switch |

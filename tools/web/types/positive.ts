@@ -172,16 +172,21 @@ type EveryKeyHasAValue = Assert<Equal<LuxSettingKey, keyof LuxSettingValues>>;
 type BooleanSetting = Assert<Equal<LuxSettingValues["abr.enabled"], boolean>>;
 type NumberSetting = Assert<Equal<LuxSettingValues["abr.max_height"], number>>;
 type ListSetting = Assert<Equal<LuxSettingValues["tracks.audio.preferred_languages"], readonly string[]>>;
+type ThemeOptions = Assert<Equal<LuxSettingValues["ui.theme.options"], readonly string[]>>;
+type ThemeSignature = Assert<Equal<LuxSettingValues["ui.theme.signature"], "optional" | "required">>;
+type Themeability = Assert<Equal<LuxSettingDescriptor["themeable"], "no" | "optional" | "required" | undefined>>;
 type CanPlayTypeResultMatchesMediaElement = Assert<
   Equal<ReturnType<LuxPlayer["canPlayType"]>, ReturnType<HTMLMediaElement["canPlayType"]>>
 >;
 
 export type Checks = [
   EventTypesMatchNames, EveryKeyHasAValue, BooleanSetting, NumberSetting, ListSetting,
-  CanPlayTypeResultMatchesMediaElement
+  ThemeOptions, ThemeSignature, Themeability, CanPlayTypeResultMatchesMediaElement
 ];
 
 declare const container: HTMLElement;
+declare const legacyDescriptor: Omit<LuxSettingDescriptor, "themeable">;
+new SettingsModel({ descriptors: [legacyDescriptor] });
 const panelModel = new SettingsModel({ storage: null, hash: "", target: player });
 const firstDescriptor: LuxSettingDescriptor | undefined = panelModel.descriptors[0];
 void firstDescriptor;
