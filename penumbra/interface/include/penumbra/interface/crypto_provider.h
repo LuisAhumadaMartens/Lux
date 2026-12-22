@@ -16,6 +16,20 @@ struct CryptoResult {
 enum class HashAlgorithm {
   kMd5,
   kSha256,
+  kSha384,
+};
+
+enum class SignatureAlgorithm {
+  kEcdsaP256Sha256,
+  kEcdsaP384Sha384,
+  kEd25519,
+};
+
+enum class SignatureVerdict {
+  kValid,
+  kInvalidSignature,
+  kInvalidKey,
+  kUnsupported,
 };
 
 class Aes128CbcDecryptor {
@@ -51,6 +65,16 @@ class CryptoProvider {
     static_cast<void>(algorithm);
     static_cast<void>(data);
     return {};
+  }
+  virtual SignatureVerdict VerifySignature(
+      SignatureAlgorithm algorithm, std::span<const std::uint8_t> public_key,
+      std::span<const std::uint8_t> message,
+      std::span<const std::uint8_t> signature) {
+    static_cast<void>(algorithm);
+    static_cast<void>(public_key);
+    static_cast<void>(message);
+    static_cast<void>(signature);
+    return SignatureVerdict::kUnsupported;
   }
 };
 
