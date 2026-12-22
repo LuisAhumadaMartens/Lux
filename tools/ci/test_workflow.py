@@ -1472,6 +1472,12 @@ class LiveAcceptanceWorkflowTest(unittest.TestCase):
         latency = self.steps["Measure latency at the desktop HLS video sink"]["run"]
         self.assertIn("tools/live_acceptance/live_frame_latency.py", latency)
         self.assertIn("$RUNNER_TEMP/live-acceptance/hls-frame-latency", latency)
+        udp = self.steps["Measure latency at the desktop UDP video sink"]
+        self.assertIn("tools/live_acceptance/live_frame_latency.py", udp["run"])
+        self.assertIn("$RUNNER_TEMP/live-acceptance/udp-frame-latency", udp["run"])
+        self.assertIn("--protocol udp", udp["run"])
+        self.assertEqual(udp["if"],
+                         self.steps["Measure latency at the desktop HLS video sink"]["if"])
         upload = self.steps["Upload live evidence"]
         self.assertEqual(upload["if"], "always()")
         self.assertEqual(upload["with"]["path"], "${{ runner.temp }}/live-acceptance")
