@@ -1219,6 +1219,11 @@ class RoutedSource final : public pipeline::SampleSource {
           metadata.kind, metadata.label, metadata.language,
           text_options_.cue_memory_budget_bytes);
       AddSourceTextTrack(track);
+      if (rendition.type == manifest::RenditionType::kSubtitles &&
+          text_options_.cea_selection != nullptr) {
+        text_options_.cea_selection->AddManifestCandidate(
+            track, rendition.is_default, rendition.forced);
+      }
       RegisterHlsCaptionService(rendition, track);
       if (text_track_loader_ != nullptr &&
           rendition.type == manifest::RenditionType::kSubtitles &&
@@ -1287,6 +1292,10 @@ class RoutedSource final : public pipeline::SampleSource {
           metadata.kind, metadata.label, metadata.language,
           text_options_.cue_memory_budget_bytes);
       AddSourceTextTrack(track);
+      if (text_options_.cea_selection != nullptr) {
+        text_options_.cea_selection->AddManifestCandidate(
+            track, switching_set.is_default, switching_set.forced);
+      }
       RegisterDashCaptionServices(switching_set, track);
       LoadDashTextSegments(switching_set, track, period_end, manifest_url);
     }

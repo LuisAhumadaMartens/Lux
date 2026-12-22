@@ -3593,7 +3593,7 @@ export const settingsPanelDescriptors = [
     "unit": "",
     "format": "",
     "values": [],
-    "description": "At media load, automatically select an in-band CEA caption track when the platform requests captions and the viewer has no explicit caption preference.",
+    "description": "At media load, automatically select an in-band CEA caption track or a manifest subtitle track when the platform requests captions and the viewer has no explicit caption preference.",
     "apply": "next_load",
     "audience": "integrator",
     "stability": "experimental",

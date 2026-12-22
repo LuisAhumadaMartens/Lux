@@ -2546,6 +2546,47 @@ TEST_F(SourceRouterTest, LoadsHlsTextRenditionCues) {
   environment_.RunUntilIdle();
 }
 
+TEST_F(SourceRouterTest, OffersHlsSubtitleRenditionsToTheDefaultSelection) {
+  const std::string master =
+      "#EXTM3U\n#EXT-X-VERSION:7\n"
+      "#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID=\"subs\",NAME=\"English\","
+      "LANGUAGE=\"en\",URI=\"subs/en.m3u8\"\n"
+      "#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID=\"subs\",NAME=\"Francais\","
+      "LANGUAGE=\"fr\",DEFAULT=YES,URI=\"subs/fr.m3u8\"\n"
+      "#EXT-X-STREAM-INF:BANDWIDTH=2500000,CODECS=\"avc1.64001f,mp4a.40.2\","
+      "RESOLUTION=1280x720,SUBTITLES=\"subs\"\nvideo/720p.m3u8\n";
+  provider_ = std::make_shared<source::test::FakeStreamProvider>(
+      std::vector<uint8_t>(master.begin(), master.end()), true, true, 4096);
+  transport_ = std::make_shared<source::test::FakeHttpTransport>();
+  auto registry = std::make_shared<source::SchemeRegistry>();
+  ASSERT_TRUE(registry->RegisterByteStream(provider_).ok());
+  auto resolver = std::make_shared<source::SourceResolver>(registry, redactor_);
+  auto create = CreateSourceResolver(resolver, runner_, transport_, redactor_);
+  TextTrackList tracks;
+  TextTrackRoutingOptions options = DefaultTextOptions();
+  options.cea_selection = std::make_shared<CeaCaptionSelection>(tracks);
+  options.cea_selection->SetPreferences(
+      1, true, true,
+      ManifestTextPreferences{.languages = {"en"}, .prefer_language = false});
+  auto routed = create("fake://example.test/master.m3u8", &tracks, options, {},
+                       false, {}, manifest::kDefaultDashMpdMaxBytes, {});
+  ASSERT_NE(routed, nullptr);
+  auto sink = std::make_shared<RecordingSink>();
+  ASSERT_TRUE(
+      runner_->PostTask([source = routed.get(), sink] { source->Open(sink); }));
+  environment_.RunUntilIdle();
+  provider_->StepAll();
+  environment_.RunUntilIdle();
+  ASSERT_EQ(tracks.length(), 2U);
+  EXPECT_EQ(tracks.item(0)->language(), "en");
+  EXPECT_EQ(tracks.item(0)->mode(), TextTrackMode::kDisabled);
+  EXPECT_EQ(tracks.item(1)->language(), "fr");
+  EXPECT_EQ(tracks.item(1)->mode(), TextTrackMode::kShowing);
+  ASSERT_TRUE(runner_->PostTask([source = routed.get()] { source->Close(); }));
+  environment_.RunUntilIdle();
+  EXPECT_EQ(tracks.length(), 0U);
+}
+
 TEST_F(SourceRouterTest, LoadsDashTextAdaptationSetCues) {
   const std::string mpd =
       "<MPD xmlns=\"urn:mpeg:dash:schema:mpd:2011\" type=\"static\" "

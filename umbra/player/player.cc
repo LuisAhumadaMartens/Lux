@@ -1283,13 +1283,14 @@ class Player::Impl {
                  settings::NetworkCmcdMode::kQuery,
         .content_id = snapshot.Get(settings::kNetworkCmcdContentId)};
     cea_selection_ = std::make_shared<internal::CeaCaptionSelection>(tracks_);
-    platform_requests_cea_captions_ = false;
+    platform_requests_captions_ = false;
     if (port_ != nullptr &&
         snapshot.Get(settings::kTextFollowSystemPreference)) {
       const auto preferences = port_->GetCaptionPreferences();
-      platform_requests_cea_captions_ =
+      platform_requests_captions_ =
           preferences.ok() && preferences->enabled.value_or(false);
     }
+    text_preferred_languages_ = preferred_languages;
     ApplyCeaCaptionPreferences(snapshot);
     return resolve_source_(src_, &tracks_, TextTrackOptions(),
                            preferred_languages, prefer_descriptions, cmcd,
@@ -1356,12 +1357,16 @@ class Player::Impl {
       const bool captions_requested =
           snapshot.IsExplicitlySet(settings::kTextEnabled)
               ? snapshot.Get(settings::kTextEnabled)
-              : platform_requests_cea_captions_;
+              : platform_requests_captions_;
+      const auto policy = snapshot.Get(settings::kTextAutoSelect);
       selection->SetPreferences(
           static_cast<uint8_t>(static_cast<int>(channel) + 1),
           snapshot.Get(settings::kTextCea708PreferOver608),
-          captions_requested && snapshot.Get(settings::kTextAutoSelect) !=
-                                    settings::TextAutoSelect::kNone);
+          captions_requested && policy != settings::TextAutoSelect::kNone,
+          internal::ManifestTextPreferences{
+              .languages = text_preferred_languages_,
+              .prefer_language =
+                  policy == settings::TextAutoSelect::kPreferredLanguage});
     }
   }
 
@@ -2813,7 +2818,8 @@ class Player::Impl {
   std::deque<EmsgKey> dispatched_emsg_;
   std::shared_ptr<internal::CaptionFontResources> caption_fonts_;
   std::shared_ptr<internal::CeaCaptionSelection> cea_selection_;
-  bool platform_requests_cea_captions_ = false;
+  std::vector<std::string> text_preferred_languages_;
+  bool platform_requests_captions_ = false;
   Subscription text_track_events_;
   std::vector<AudioTrack> audio_tracks_;
   std::vector<VideoTrack> video_tracks_;
