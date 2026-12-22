@@ -10,6 +10,7 @@ let endpoint;
 let behaviour;
 let statusReplies;
 let onStatusRequest;
+const sessionFailures = [];
 
 before(async () => {
   server = createServer(async (request, response) => {
@@ -28,6 +29,10 @@ before(async () => {
       if (next) {
         reply(...next);
       }
+      return;
+    }
+    if (request.method === "POST" && request.url === "/session" && sessionFailures.length > 0) {
+      reply(...sessionFailures.shift());
       return;
     }
     if (request.method === "POST" && request.url === "/session") {
@@ -103,6 +108,43 @@ test("a session reports the browser the driver started", async () => {
   assert.equal(session.browserName, "Safari");
   assert.equal(session.browserVersion, "26.0");
   assert.deepEqual(requests[0].body, { capabilities: { alwaysMatch: { browserName: "safari" } } });
+});
+
+const notCreated = [500, { error: "session not created", message: "timed out waiting for RWIApplication" }];
+
+test("session creation retries a timed-out startup and reports each failed attempt", async () => {
+  requests.length = 0;
+  sessionFailures.push(notCreated, notCreated);
+  const failures = [];
+  const session = await WebDriverSession.create(endpoint, { browserName: "safari" }, {
+    attempts: 3,
+    onRetry: (attempt, error) => failures.push([attempt, error.code]),
+  });
+  assert.equal(session.id, "abc");
+  assert.deepEqual(failures, [[1, "session not created"], [2, "session not created"]]);
+  assert.equal(requests.filter((entry) => entry.path === "/session").length, 3);
+});
+
+test("session creation gives up after its last attempt with the driver error", async () => {
+  requests.length = 0;
+  sessionFailures.push(notCreated, notCreated);
+  let retries = 0;
+  await assert.rejects(
+    WebDriverSession.create(endpoint, { browserName: "safari" }, { attempts: 2, onRetry: () => { retries += 1; } }),
+    (error) => error instanceof WebDriverError && error.code === "session not created");
+  assert.equal(retries, 1);
+  assert.equal(requests.filter((entry) => entry.path === "/session").length, 2);
+});
+
+test("session creation does not retry other driver errors", async () => {
+  requests.length = 0;
+  sessionFailures.push([400, { error: "invalid argument", message: "bad capabilities" }]);
+  let retries = 0;
+  await assert.rejects(
+    WebDriverSession.create(endpoint, { browserName: "safari" }, { attempts: 3, onRetry: () => { retries += 1; } }),
+    (error) => error.code === "invalid argument");
+  assert.equal(retries, 0);
+  assert.equal(requests.filter((entry) => entry.path === "/session").length, 1);
 });
 
 test("a failing command raises the driver error code and message", async () => {

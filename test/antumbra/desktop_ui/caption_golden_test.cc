@@ -621,6 +621,45 @@ TEST_P(CaptionGoldenTest, AssJapaneseCaption) {
   testing::ExpectGolden("caption_ass_inline_font_switch", rig->Render());
 }
 
+TEST_P(CaptionGoldenTest, AssArabicAndHebrewCaptionsUseRealGlyphs) {
+  auto track = NewTrack(TextTrackKind::kSubtitles);
+  ASSERT_TRUE(umbra::player::internal::LoadTextTrackPayload(
+      *track, Fixture("rtl_scripts.ass"), "", false));
+  auto arabic = ActiveAt(*track, kPresentationOffsetSeconds);
+  ASSERT_EQ(arabic.size(), 1U);
+  ASSERT_EQ(arabic.front().runs.size(), 1U);
+  EXPECT_EQ(arabic.front().runs.front().text, "مرحبا بالعالم");
+  EXPECT_EQ(arabic.front().runs.front().font_family, "Noto Sans Arabic");
+  std::vector<penumbra::SharedBytes> fonts;
+  for (const char* name :
+       {"/noto_sans_arabic_subset.ttf", "/noto_sans_hebrew_subset.ttf"}) {
+    const auto font =
+        testing::ReadFile(std::string(LUX_UI_CAPTION_FIXTURE_DIR) + name);
+    ASSERT_TRUE(font.has_value());
+    fonts.push_back(penumbra::SharedBytes::Adopt({font->begin(), font->end()}));
+  }
+  auto rig = CaptionRig(std::move(arabic), kPresentationOffsetSeconds);
+  if (rig == nullptr) {
+    return;
+  }
+  rig->ui->SetCaptionFonts(
+      std::make_shared<const std::vector<penumbra::SharedBytes>>(
+          std::move(fonts)));
+  testing::ExpectGolden("caption_ass_arabic", rig->Render());
+
+  constexpr double kHebrewSeconds = 2.5;
+  auto hebrew = ActiveAt(*track, kHebrewSeconds);
+  ASSERT_EQ(hebrew.size(), 1U);
+  const auto& runs = hebrew.front().runs;
+  ASSERT_EQ(runs.size(), 3U);
+  EXPECT_EQ(runs[0].font_family, "Noto Sans Hebrew");
+  EXPECT_EQ(runs[1].font_family, "Inter");
+  EXPECT_EQ(runs[2].font_family, "Noto Sans Hebrew");
+  rig->ui->SetCaptionCues(std::move(hebrew),
+                          static_cast<std::int64_t>(kHebrewSeconds * 1.0e6));
+  testing::ExpectGolden("caption_ass_hebrew_latin_runs", rig->Render());
+}
+
 TEST_P(CaptionGoldenTest, AssViewerTextColourOverridesAuthorColour) {
   auto track = NewTrack(TextTrackKind::kSubtitles);
   ASSERT_TRUE(umbra::player::internal::LoadTextTrackPayload(

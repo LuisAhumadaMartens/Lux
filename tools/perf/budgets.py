@@ -1,6 +1,7 @@
 import argparse
 import json
 import re
+import stat
 import statistics
 import subprocess
 import sys
@@ -611,6 +612,27 @@ def command_check_artifact_size(arguments):
     return 0
 
 
+def install_tree_size(directory):
+    size = 0
+    for path in directory.iterdir():
+        info = path.lstat()
+        if stat.S_ISDIR(info.st_mode):
+            size += install_tree_size(path)
+        elif stat.S_ISREG(info.st_mode):
+            size += info.st_size
+    return size
+
+
+def command_measure_install_size(arguments):
+    size = install_tree_size(Path(arguments.prefix))
+    if size == 0:
+        raise BudgetError(f"{arguments.prefix}: install tree has no file content")
+    budget_id = "size-desktop-install-linux"
+    write_values(arguments.output, {budget_id: size})
+    print(f"{budget_id}: {size} bytes")
+    return 0
+
+
 def build_parser():
     parser = argparse.ArgumentParser(description="Validate, collect and check perf/budgets.yaml.")
     parser.add_argument("--budgets", default=str(DEFAULT_BUDGETS))
@@ -635,6 +657,10 @@ def build_parser():
     artifact.add_argument("budget_id")
     artifact.add_argument("path")
     artifact.set_defaults(handler=command_check_artifact_size)
+    install = commands.add_parser("measure-install-size")
+    install.add_argument("prefix")
+    install.add_argument("--output", required=True)
+    install.set_defaults(handler=command_measure_install_size)
     return parser
 
 

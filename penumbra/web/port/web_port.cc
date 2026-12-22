@@ -86,6 +86,10 @@ struct WebCodecsSession {
   std::optional<VideoInfo> video;
   WebAudioSink* audio = nullptr;
   bool muted = false;
+
+  [[nodiscard]] bool AwaitingFirstAudioDemand() const {
+    return audio != nullptr && audio->AwaitingFirstDemand();
+  }
 };
 
 class SessionAudioSink final : public AudioSink {
@@ -273,42 +277,27 @@ class WebPort final : public Port, public PortableAudioConverterProvider {
       return absl::FailedPreconditionError(
           "set a control task runner before creating a player");
     }
-    OutputPath path = OutputPath::kMse;
-    bool preference_unavailable = options_.frame_output == nullptr &&
-                                  options_.output->PreferredOutputPath() ==
-                                      OutputPathPreference::kWebCodecs;
-    if (config.output_mode.has_value()) {
-      if (absl::Status plays =
-              CheckCommittedOutput(config, *config.output_mode);
-          !plays.ok()) {
-        return plays;
-      }
-      path = *config.output_mode == OutputMode::kPunchOut
-                 ? OutputPath::kMse
-                 : OutputPath::kWebCodecs;
-      const OutputPathPreference preference =
-          options_.output->PreferredOutputPath();
-      preference_unavailable =
-          preference != OutputPathPreference::kAuto &&
-          (preference == OutputPathPreference::kWebCodecs) !=
-              (path == OutputPath::kWebCodecs);
-    } else if (options_.frame_output != nullptr) {
-      auto choice = ChooseOutputPath(config);
-      if (!choice.ok()) {
-        return choice.status();
-      }
-      path = choice->path;
-      preference_unavailable = choice->preference_unavailable;
+    auto choice = ChooseOutputPath(config);
+    if (!choice.ok()) {
+      return choice.status();
     }
-    if (preference_unavailable) {
+    if (choice->preference_unavailable) {
       static_cast<void>(
           Log(LogLevel::kWarning,
               "the preferred web output path cannot play this media"));
     }
-    return path == OutputPath::kMse
-               ? CreateMediaSourcePlayer(std::move(config),
-                                         std::move(callbacks))
-               : CreateWebCodecsPlayer(std::move(config), std::move(callbacks));
+    auto player =
+        choice->path == OutputPath::kMse
+            ? CreateMediaSourcePlayer(std::move(config), std::move(callbacks))
+            : CreateWebCodecsPlayer(std::move(config), std::move(callbacks));
+    if (player.ok()) {
+      static_cast<void>(
+          Log(LogLevel::kInfo,
+              absl::StrCat(
+                  "web_output_selected path=", OutputPathName(choice->path),
+                  " reason=", OutputPathReasonName(choice->reason))));
+    }
+    return player;
   }
 
   absl::StatusOr<DecodingCapability> QueryDecoding(
@@ -533,8 +522,9 @@ class WebPort final : public Port, public PortableAudioConverterProvider {
       if (!snapshot.ok()) {
         return std::nullopt;
       }
-      return MediaClockReading{.time = snapshot->media_time,
-                               .rate = session->rate};
+      return MediaClockReading{
+          .time = snapshot->media_time,
+          .rate = session->AwaitingFirstAudioDemand() ? 0.0 : session->rate};
     };
   }
 
@@ -587,15 +577,36 @@ class WebPort final : public Port, public PortableAudioConverterProvider {
 
   absl::StatusOr<OutputPathChoice> ChooseOutputPath(
       const PlayerConfig& config) const {
+    if (config.output_mode.has_value()) {
+      if (absl::Status plays =
+              CheckCommittedOutput(config, *config.output_mode);
+          !plays.ok()) {
+        return plays;
+      }
+      const OutputPath path = *config.output_mode == OutputMode::kPunchOut
+                                  ? OutputPath::kMse
+                                  : OutputPath::kWebCodecs;
+      const OutputPathPreference preference =
+          options_.output->PreferredOutputPath();
+      const bool preference_unavailable =
+          preference != OutputPathPreference::kAuto &&
+          (preference == OutputPathPreference::kWebCodecs) !=
+              (path == OutputPath::kWebCodecs);
+      return OutputPathChoice{.path = path,
+                              .reason = OutputPathReason::kCommitted,
+                              .preference_unavailable = preference_unavailable};
+    }
     OutputPathInputs inputs;
     inputs.preference = options_.output->PreferredOutputPath();
     inputs.device_requires_mse = options_.output->DeviceRequiresMse();
+    const bool mse_only = options_.frame_output == nullptr;
     bool media = false;
     for (const StreamConfig& stream : config.streams) {
       media = media || stream.info.type() == StreamType::kAudio ||
               stream.info.type() == StreamType::kVideo;
-      inputs.streams.push_back(DescribeStream(
-          stream, MediaSourcePlays(stream.info), WebCodecsPlays(stream)));
+      inputs.streams.push_back(
+          DescribeStream(stream, mse_only || MediaSourcePlays(stream.info),
+                         WebCodecsPlays(stream)));
     }
     if (!media) {
       return OutputPathChoice{.path = OutputPath::kMse,
@@ -665,12 +676,16 @@ class WebPort final : public Port, public PortableAudioConverterProvider {
     auto created = CreateReferencePlayer(
         std::move(config), std::move(callbacks), *this, control_runner_,
         [now] { return absl::ToInt64Microseconds(now()); },
-        ReferencePlayerOptions{.video_limits = video_limits,
-                               .audio_limits = std::nullopt,
-                               .has_pending_audio = [session] {
-                                 return session->audio != nullptr &&
-                                        session->audio->HasPendingFrames();
-                               }});
+        ReferencePlayerOptions{
+            .video_limits = video_limits,
+            .audio_limits = std::nullopt,
+            .has_pending_audio =
+                [session] {
+                  return session->audio != nullptr &&
+                         session->audio->HasPendingFrames();
+                },
+            .audio_awaiting_first_demand =
+                [session] { return session->AwaitingFirstAudioDemand(); }});
     if (!created.ok()) {
       session_.reset();
       return created.status();

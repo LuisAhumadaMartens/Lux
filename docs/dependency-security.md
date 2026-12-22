@@ -77,8 +77,13 @@ installed source or licences, and unsupported or unverifiable source remains
 unscanned. Git commit scan inputs are deduplicated within each installed
 closure, but independently installed triplets are not presumed to have the
 same sources or licences. Ordinary pull requests do not run these jobs.
-Pull request provenance checks use unauthenticated APIs and can fail visibly
-on rate limits. Every triplet, host triplet and manifest feature set that CI
+Provenance checks send the workflow's read-only token to the GitHub API on every
+event, and wait out short rate limits using `Retry-After` or `X-RateLimit-Reset`.
+When a pull request run is still rate limited, the lookup reports
+`rate limited` instead of `unscanned`, writes `rate_limited=true` to the step
+output, and the commit scan for that closure is skipped, so the rate limit alone
+does not fail the pull request. Any other unresolved source still fails the job.
+Runs on `main` and on the schedule never tolerate a rate limit. Every triplet, host triplet and manifest feature set that CI
 builds has a row in the scan matrix, or a row whose feature set contains it. The
 patent-free FFmpeg variant is the exception to containment, because it changes
 the FFmpeg closure, so it has its own rows on Linux x64 and macOS x64.
