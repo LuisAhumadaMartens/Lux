@@ -95,6 +95,7 @@ export declare class LuxPlayerElement extends HTMLElement {
   readonly ui: LuxPlayerUiLike | null;
   readonly videoElement: HTMLVideoElement;
   readonly canvasElement: HTMLCanvasElement;
+  readonly adContainer: HTMLElement;
   readonly fullscreenMode: LuxFullscreenMode | null;
   src: string;
   poster: string;

@@ -11,6 +11,7 @@ import {
 } from "./lux.mjs";
 import { settingKinds } from "./generated/settings.mjs";
 import { createMediaOutputs } from "./media_output.mjs";
+import { committedOutputFor, reportOutputCommit } from "./output_commit.mjs";
 
 const errorCatalogue = JSON.parse(
   readFileSync(new URL("./generated/error_catalogue.json", import.meta.url), "utf8"));
@@ -2421,6 +2422,38 @@ test("output path preferences follow the effective value across layers", () => {
   player.resetUserSetting("engine.output_path");
   assert.equal(path(), 0);
   player.dispose();
+});
+
+test("the committed output follows the engine, resets on emptied and stops after dispose", () => {
+  const module = createSettingsModule();
+  const video = new EventTarget();
+  const player = LuxPlayer.create(module, { video });
+  const paths = [];
+  player.addEventListener("outputcommitted", (event) => paths.push(event.detail.path));
+  assert.equal(player.committedOutput, null);
+  reportOutputCommit(video, "mse");
+  assert.equal(player.committedOutput, "mse");
+  player.dispatchPlayerEvent({ type: "emptied" });
+  assert.equal(player.committedOutput, null);
+  reportOutputCommit(video, "webcodecs");
+  assert.deepEqual(paths, ["mse", "webcodecs"]);
+  player.dispose();
+  reportOutputCommit(video, "mse");
+  assert.deepEqual(paths, ["mse", "webcodecs"]);
+  const bare = LuxPlayer.create(createSettingsModule());
+  assert.equal(bare.committedOutput, null);
+  bare.dispose();
+});
+
+test("creating a media source controller reports the MSE output for its element", () => {
+  const element = new EventTarget();
+  const outputs = createMediaOutputs({}, {});
+  outputs.offer({ element, mediaSource: "auto", preferredOutputPath: 0 });
+  const id = outputs.claim();
+  assert.equal(committedOutputFor(element), null);
+  outputs.createController(id, 5);
+  assert.equal(committedOutputFor(element), "mse");
+  outputs.destroyController(5);
 });
 
 test("typed settings reject values of the wrong type before calling the module", () => {
