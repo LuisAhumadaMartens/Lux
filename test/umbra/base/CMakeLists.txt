@@ -1,14 +1,20 @@
 add_executable(umbra_base_unittests
   bit_reader_test.cc
   byte_reader_test.cc
+  der_reader_test.cc
   executor_harness.cc
   sequence_checker_test.cc
   status_test.cc
   task_runner_test.cc
   test_task_environment_test.cc
   thread_pool_test.cc
+  timestamp_token_test.cc
   url_redactor_test.cc
+  x509_certificate_test.cc
   weak_ptr_test.cc)
+target_compile_definitions(umbra_base_unittests PRIVATE
+  LUX_FULCIO_FIXTURE="${PROJECT_SOURCE_DIR}/test/fuzz/x509_certificate_fuzzer/corpus/fulcio.der"
+  LUX_TIMESTAMP_FIXTURE="${PROJECT_SOURCE_DIR}/test/fuzz/timestamp_token_fuzzer/corpus/timestamp.der")
 target_link_libraries(umbra_base_unittests PRIVATE
   umbra::base_test_support GTest::gtest_main)
 lux_target_options(umbra_base_unittests)

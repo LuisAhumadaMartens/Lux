@@ -258,6 +258,19 @@
       ]
     },
     {
+      "name": "DER, X.509 certificates and RFC 3161 timestamps",
+      "sources": [
+        "umbra/base/der_reader.cc",
+        "umbra/base/x509_certificate.cc",
+        "umbra/base/timestamp_token.cc"
+      ],
+      "targets": [
+        "der_reader_fuzzer",
+        "x509_certificate_fuzzer",
+        "timestamp_token_fuzzer"
+      ]
+    },
+    {
       "name": "Settings values and source URLs",
       "sources": [
         "umbra/settings/setting_parser.cc",

@@ -8,6 +8,9 @@ libFuzzer executable that CI runs with a fixed budget on every C++ pull request.
 | Target | Exercises |
 |--------|-----------|
 | `byte_reader_fuzzer` | [`ByteReader` and `BitReader`](../../docs/architecture/byte-readers.md): every read, skip and Exp-Golomb decode, checked against a bit-by-bit reference model, including error codes and the unchanged cursor after a failure |
+| `der_reader_fuzzer` | DER element framing, canonical encodings and bounded traversal |
+| `x509_certificate_fuzzer` | X.509 certificate fields, Fulcio identity extensions and embedded certificate timestamps |
+| `timestamp_token_fuzzer` | RFC 3161 timestamp responses, CMS tokens and encapsulated timestamp information |
 | `clear_key_fuzzer` | The [ClearKey backend](../../docs/architecture/clear-key.md): `keyids` and `cenc` init data, JWK-set licences, and CENC `cenc` and `cbcs` sample layouts with arbitrary IVs, subsamples and patterns decrypted in place |
 | `license_response_fuzzer` | [Licence server](../../docs/architecture/drm-licence-exchange.md) responses and requests: the JSON path that unwraps a base64 licence, with arbitrary paths, nesting, escapes and byte order marks, checked against `ReadJsonString` and the base64 decode; the configured licence request headers and the `Retry-After` value read from them; and the request body template |
 | `codec_config_fuzzer` | Every [codec configuration parser](../../docs/architecture/codec-config.md): `avcC`, SPS, `hvcC`, VPS, `vpcC`, `av1C`, AV1 sequence headers, `AudioSpecificConfig`, `OpusHead`, `dOps`, `dac3`, `dec3`, FLAC, Annex B conversion, emulation-prevention removal and codec strings, checked for round trips and for the error codes |
@@ -84,6 +87,12 @@ test/fuzz/
 Name targets in lower snake case ending in `_fuzzer`. Corpus files are small binary files committed with
 the target; give hand-written seeds descriptive names. Never commit real stream URLs, credentials or
 licence data.
+
+The X.509 corpus contains the leaf certificate from the
+[Sigstore Python GitHub Actions wheel bundle](https://github.com/sigstore/sigstore-python/blob/ded0b08b8b1c159704adf1adcade8f025e0879e3/test/assets/bundle_v3_github.whl.sigstore).
+The DER and timestamp corpora contain the leaf certificate and the first RFC 3161 response from the
+[Sigstore conformance Rekor v2 bundle](https://github.com/sigstore/sigstore-conformance/blob/c1624868f2fc2ad15a67159304d70e8d74703294/test/assets/bundle-verify/rekor2-happy-path/bundle.sigstore.json).
+Each seed contains the bytes decoded from its base64 field in the pinned bundle.
 
 Regenerate the demux seeds with `python3 test/fuzz/generate_demux_corpora.py`. The script builds small
 PAT, PMT and EBML examples directly and wraps generated MP4, MPEG-TS and WebM fixtures. It also cuts the
