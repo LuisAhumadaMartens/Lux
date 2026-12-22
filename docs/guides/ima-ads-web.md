@@ -4,9 +4,10 @@
 IMA requests the ad tag, plays the ads in its own element, fires its own tracking beacons and reports back with events.
 `LuxImaAds` wraps that SDK, keeps the content playhead and the break hand-over in step with it, and turns IMA's events
 into the vocabulary of Umbra's `ProviderLifecycle` ([ADR-0043](../adr/0043-normalise-ads-in-one-ad-manager-with-capability-negotiating-providers.md)).
-This module is part of [#173](https://github.com/LuisAhumadaMartens/lux/issues/173). The player does not drive it yet:
-the AdManager wiring, the MSE output commitment that the maintainer's decision 86 requires before the SDK loads, and the
-gesture handling for the first Play tap are still to come.
+This module is part of [#173](https://github.com/LuisAhumadaMartens/lux/issues/173). `bridgeImaAds` keeps the player's
+client-side break model in step with it. The player does not create the provider by itself yet: the MSE output
+commitment that the maintainer's decision 86 requires before the SDK loads, and the gesture handling for the first Play
+tap, are still to come.
 
 ## Loading
 
@@ -99,6 +100,36 @@ is the total number of ads in the pod. An ad without pod information is position
 break ends the break with an `adbreakend` so that content resumes. `adbreakend` fires once per break, even when IMA
 reports both an error and a resume request.
 
+## Keeping the player in step
+
+`bridgeImaAds({ ads, player })` connects the provider to a `<lux-player>` or a `LuxPlayer` through the client-side break
+model of [ADR-0048](../adr/0048-map-ad-timelines-explicitly-and-split-current-time-by-ad-model.md). It returns an object
+with `activeBreakId`, `breaks` and `destroy()`.
+
+```js
+import { LuxImaAds, bridgeImaAds } from "@lux.cat/player/ima-ads";
+
+const bridge = bridgeImaAds({ ads, player });
+```
+
+- **Cue points.** Once IMA has an ads manager, `setClientSideAdBreaks` receives one break per cue point, in content time:
+  `0` for the pre-roll, the cue in seconds for a mid-roll and infinity for the post-roll (`-1`). Break identifiers are
+  `ima-cue-<index>`, where the index is the cue's position in IMA's list. Duplicate and invalid cues are dropped.
+  `imaClientSideBreaks(cuePoints)` is the same conversion on its own.
+- **Break start.** `adbreakstart` picks the break that plays. After the content has ended it is the post-roll.
+  Otherwise it is the unplayed cue nearest to `currentTime`, within `toleranceSeconds` (2 by default). When no cue is
+  that close, as with an ad rule that IMA decides at run time, the bridge adds an `ima-extra-<n>` break at the current
+  time to the table. The bridge pauses content that is playing and calls `reportClientSideAdBreak(id, 0)`.
+- **Progress.** Each `adprogress` calls `reportClientSideAdBreak` with the ad's `currentTime`, so `currentAdBreakTime`
+  follows the ad.
+- **Break end.** `adbreakend` calls `endClientSideAdBreak`. The bridge calls `play()` when it paused the content, and
+  after a pre-roll, unless `resumeAfterBreak` is `false`. Content that was already paused stays paused.
+- **Completion.** When the player fires `ended`, the bridge calls `contentComplete()` once so that post-rolls play.
+- **New source.** `emptied` forgets which breaks have played.
+
+`currentTime`, `duration` and seeks keep describing the content while an ad plays. `destroy()` removes the bridge's
+listeners and ends a break that is still active, and is safe to call more than once. It does not destroy the provider.
+
 ## Tracking
 
 `capabilities` is `IMA_ADS_CAPABILITIES`: IMA renders its own UI, owns the skip control and fires its own beacons, so
@@ -114,5 +145,5 @@ break without an `adbreakend`, because the page is tearing the break down itself
 
 Playwright runs against IMA's sample tags, VMAP pre-, mid- and post-rolls on the MSE and WebCodecs paths, the golden
 event sequences, content resumption on every supported browser including iPhone, and the network-log check that Lux
-sends no tracking request depend on the player wiring. Friendly obstructions for OMID belong to
+sends no tracking request depend on the player creating the provider. Friendly obstructions for OMID belong to
 [#175](https://github.com/LuisAhumadaMartens/lux/issues/175).

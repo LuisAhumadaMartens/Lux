@@ -381,7 +381,7 @@ start to completion, so time to first byte is excluded.
 
 ## References
 
-- [D-08 discussion](https://github.com/LuisAhumadaMartens/lux/issues/8)
+- [D-08 discussion](https://github.com/LuisAhumadaMartens/Lux/issues/8)
 - [ADR-0014](0014-dependency-and-licensing-policy.md), [ADR-0015](0015-threading-and-task-runners.md),
   [ADR-0016](0016-penumbra-port-contract.md), [ADR-0017](0017-settings-schema-and-configuration.md),
   [ADR-0018](0018-error-model-and-recovery.md), [ADR-0020](0020-observability-logging-tracing-qoe-metrics.md)

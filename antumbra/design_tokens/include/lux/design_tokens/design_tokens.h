@@ -11,23 +11,27 @@
 
 namespace lux::design_tokens {
 
-enum class Theme { kDark, kLight };
+enum class Scheme { kDark, kLight };
 enum class Contrast { kNormal, kHigh };
 enum class Density { kPhone, kTablet, kDesktop, kTv };
 enum class Motion { kFull, kReduced };
 enum class DynamicRange { kSdr, kHdr };
+using Theme [[deprecated("Use Scheme")]] = Scheme;
 
 struct Context {
-  Theme theme = Theme::kDark;
+  Scheme theme = Scheme::kDark;
   Contrast contrast = Contrast::kNormal;
   Density density = Density::kDesktop;
   Motion motion = Motion::kFull;
   DynamicRange dynamic_range = DynamicRange::kSdr;
+
+  [[nodiscard]] constexpr Scheme GetScheme() const { return theme; }
+  constexpr void SetScheme(Scheme value) { theme = value; }
 };
 
-inline constexpr std::array<Theme, 2> kThemeValues = {{
-    Theme::kDark,
-    Theme::kLight,
+inline constexpr std::array<Scheme, 2> kSchemeValues = {{
+    Scheme::kDark,
+    Scheme::kLight,
 }};
 inline constexpr std::array<Contrast, 2> kContrastValues = {{
     Contrast::kNormal,
@@ -47,12 +51,14 @@ inline constexpr std::array<DynamicRange, 2> kDynamicRangeValues = {{
     DynamicRange::kSdr,
     DynamicRange::kHdr,
 }};
+[[deprecated("Use kSchemeValues")]] inline constexpr auto kThemeValues =
+    kSchemeValues;
 
-[[nodiscard]] constexpr std::string_view Name(Theme value) {
+[[nodiscard]] constexpr std::string_view Name(Scheme value) {
   switch (value) {
-    case Theme::kDark:
+    case Scheme::kDark:
       return "dark";
-    case Theme::kLight:
+    case Scheme::kLight:
       return "light";
   }
   return {};
@@ -292,7 +298,7 @@ struct Overrides {
 
 namespace internal {
 
-inline constexpr unsigned kTheme = 1U;
+inline constexpr unsigned kScheme = 1U;
 inline constexpr unsigned kContrast = 2U;
 inline constexpr unsigned kDensity = 4U;
 inline constexpr unsigned kMotion = 8U;
@@ -355,8 +361,8 @@ using DeprecationTable = std::array<Deprecation<T>, N>;
 [[nodiscard]] constexpr std::size_t Index(const Context& context,
                                           unsigned modifiers) {
   std::size_t index = 0;
-  if ((modifiers & kTheme) != 0U) {
-    index = (index * 2) + static_cast<std::size_t>(context.theme);
+  if ((modifiers & kScheme) != 0U) {
+    index = (index * 2) + static_cast<std::size_t>(context.GetScheme());
   }
   if ((modifiers & kContrast) != 0U) {
     index = (index * 2) + static_cast<std::size_t>(context.contrast);
@@ -751,70 +757,70 @@ inline constexpr ValueTable<Color, 15> kColorValues = {{
         .token = &Tokens::lux_token_color_sborder_ssubtle,
         .value = &Overrides::lux_token_color_sborder_ssubtle,
         .defaults = kDefaults.lux_token_color_sborder_ssubtle,
-        .modifiers = kTheme | kContrast,
+        .modifiers = kScheme | kContrast,
     },
     {
         .name = "color.control.background",
         .token = &Tokens::lux_token_color_scontrol_sbackground,
         .value = &Overrides::lux_token_color_scontrol_sbackground,
         .defaults = kDefaults.lux_token_color_scontrol_sbackground,
-        .modifiers = kTheme | kContrast,
+        .modifiers = kScheme | kContrast,
     },
     {
         .name = "color.control.disabled",
         .token = &Tokens::lux_token_color_scontrol_sdisabled,
         .value = &Overrides::lux_token_color_scontrol_sdisabled,
         .defaults = kDefaults.lux_token_color_scontrol_sdisabled,
-        .modifiers = kTheme | kContrast,
+        .modifiers = kScheme | kContrast,
     },
     {
         .name = "color.control.foreground",
         .token = &Tokens::lux_token_color_scontrol_sforeground,
         .value = &Overrides::lux_token_color_scontrol_sforeground,
         .defaults = kDefaults.lux_token_color_scontrol_sforeground,
-        .modifiers = kTheme | kContrast,
+        .modifiers = kScheme | kContrast,
     },
     {
         .name = "color.control.hover",
         .token = &Tokens::lux_token_color_scontrol_shover,
         .value = &Overrides::lux_token_color_scontrol_shover,
         .defaults = kDefaults.lux_token_color_scontrol_shover,
-        .modifiers = kTheme | kContrast,
+        .modifiers = kScheme | kContrast,
     },
     {
         .name = "color.control.pressed",
         .token = &Tokens::lux_token_color_scontrol_spressed,
         .value = &Overrides::lux_token_color_scontrol_spressed,
         .defaults = kDefaults.lux_token_color_scontrol_spressed,
-        .modifiers = kTheme | kContrast,
+        .modifiers = kScheme | kContrast,
     },
     {
         .name = "color.focus.ring",
         .token = &Tokens::lux_token_color_sfocus_sring,
         .value = &Overrides::lux_token_color_sfocus_sring,
         .defaults = kDefaults.lux_token_color_sfocus_sring,
-        .modifiers = kTheme | kContrast,
+        .modifiers = kScheme | kContrast,
     },
     {
         .name = "color.surface.base",
         .token = &Tokens::lux_token_color_ssurface_sbase,
         .value = &Overrides::lux_token_color_ssurface_sbase,
         .defaults = kDefaults.lux_token_color_ssurface_sbase,
-        .modifiers = kTheme | kContrast,
+        .modifiers = kScheme | kContrast,
     },
     {
         .name = "color.surface.elevated",
         .token = &Tokens::lux_token_color_ssurface_selevated,
         .value = &Overrides::lux_token_color_ssurface_selevated,
         .defaults = kDefaults.lux_token_color_ssurface_selevated,
-        .modifiers = kTheme | kContrast,
+        .modifiers = kScheme | kContrast,
     },
     {
         .name = "color.surface.overlay",
         .token = &Tokens::lux_token_color_ssurface_soverlay,
         .value = &Overrides::lux_token_color_ssurface_soverlay,
         .defaults = kDefaults.lux_token_color_ssurface_soverlay,
-        .modifiers = kTheme | kContrast,
+        .modifiers = kScheme | kContrast,
     },
     {
         .name = "color.surface.scrim",
@@ -835,14 +841,14 @@ inline constexpr ValueTable<Color, 15> kColorValues = {{
         .token = &Tokens::lux_token_color_stext_sprimary,
         .value = &Overrides::lux_token_color_stext_sprimary,
         .defaults = kDefaults.lux_token_color_stext_sprimary,
-        .modifiers = kTheme | kContrast,
+        .modifiers = kScheme | kContrast,
     },
     {
         .name = "color.text.secondary",
         .token = &Tokens::lux_token_color_stext_ssecondary,
         .value = &Overrides::lux_token_color_stext_ssecondary,
         .defaults = kDefaults.lux_token_color_stext_ssecondary,
-        .modifiers = kTheme | kContrast,
+        .modifiers = kScheme | kContrast,
     },
 }};
 

@@ -17,7 +17,10 @@
 
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
+#include "absl/strings/str_cat.h"
 #include "absl/time/time.h"
+#include "penumbra/apple/audio_session_attachment.h"
+#include "penumbra/apple/audio_session_controller.h"
 #include "penumbra/apple/avplayer_url_player.h"
 #include "penumbra/apple/capability_provider.h"
 #include "penumbra/apple/http_byte_stream_provider.h"
@@ -195,6 +198,10 @@ class LeasedPlayer final : public Player {
   absl::Status SetDisplaySettings(const DisplaySettings& display) override {
     return player_->SetDisplaySettings(display);
   }
+  absl::Status SetAudioSessionSettings(
+      const AudioSessionSettings& settings) override {
+    return player_->SetAudioSessionSettings(settings);
+  }
   absl::Status SetPlaybackRate(double rate) override {
     return player_->SetPlaybackRate(rate);
   }
@@ -258,7 +265,8 @@ class ApplePort final : public Port {
     SampleBufferPlayerDependencies dependencies{
         .session = *std::move(session),
         .control = control_runner_,
-        .options = options_.player_options};
+        .options = options_.player_options,
+        .audio_session = LoggedAudioSessionFactory()};
     auto player = CreateSampleBufferPlayer(config, std::move(callbacks),
                                            std::move(dependencies));
     if (!player.ok()) {
@@ -420,6 +428,23 @@ class ApplePort final : public Port {
   }
 
  private:
+  AudioSessionFactory LoggedAudioSessionFactory() const {
+    if (!options_.audio_session_factory) {
+      return nullptr;
+    }
+    return [inner = options_.audio_session_factory, log = options_.log](
+               const AudioSessionConfig& config, PlaybackControl& playback)
+               -> absl::StatusOr<std::unique_ptr<AudioSessionAttachment>> {
+      auto attached = inner(config, playback);
+      if (!attached.ok() && log) {
+        log(LogLevel::kWarning,
+            absl::StrCat("the audio session was not attached: ",
+                         attached.status().message()));
+      }
+      return attached;
+    };
+  }
+
   ApplePortOptions options_;
   std::shared_ptr<HttpTransport> transport_;
   AppleCapabilityProvider capabilities_;
@@ -436,6 +461,9 @@ absl::StatusOr<std::unique_ptr<Port>> CreateApplePort(
     ApplePortOptions options) {
   if (!options.session_factory) {
     options.session_factory = &CreateSystemSampleBufferSession;
+  }
+  if (!options.audio_session_factory) {
+    options.audio_session_factory = &CreateSystemAudioSession;
   }
   if (!options.probe) {
     options.probe = MakeSystemPlatformProbe();

@@ -4,6 +4,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
@@ -24,6 +25,11 @@ struct CaptionSnapshot;
 }
 
 namespace umbra::player::internal {
+
+class TextTrackModeObserver {
+ public:
+  static void Set(TextTrack& track, std::function<void()> observer);
+};
 
 class CeaCaptionSelection {
  public:

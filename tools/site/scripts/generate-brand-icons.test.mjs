@@ -36,7 +36,7 @@ test('generate platform resources from the brand vectors', async t => {
 
   await t.test('publish the outlined cat mark as a transparent favicon', async () => {
     const favicon = await read('web/favicon.svg');
-    const mark = await readFile(new URL('../../../design/brand/lux-mark-light-outline.svg', import.meta.url));
+    const mark = await readFile(new URL('../../../brand/lux-mark-light-outline.svg', import.meta.url));
     assert.deepEqual(favicon, mark);
     assert.doesNotMatch(favicon.toString('utf8'), /<(?:circle|ellipse|rect)\b/);
   });
@@ -120,7 +120,7 @@ test('generate platform resources from the brand vectors', async t => {
   await t.test('publish the shared editable Apple icon with both vector layers', async () => {
     const packagePath = 'apple/AppIcon.icon';
     const iconFile = await read(packagePath + '/icon.json');
-    const source = new URL('../../../design/brand/AppIcon.icon/', import.meta.url);
+    const source = new URL('../../../brand/AppIcon.icon/', import.meta.url);
     assert.deepEqual(iconFile, await readFile(new URL('icon.json', source)));
     const icon = JSON.parse(iconFile);
     assert.equal(icon['supported-platforms'].squares, 'shared');

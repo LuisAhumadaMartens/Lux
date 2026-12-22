@@ -3,7 +3,7 @@ Value types that describe decoders and the settings that choose between them.
 
 A port lists its decoders as DecoderCandidate values and Umbra passes the resolved DecoderSettings in
 PlayerConfig::decoder. The reference player filters and orders the candidates and falls back between them; the
-[decoder chain](https://github.com/LuisAhumadaMartens/lux/blob/main/docs/architecture/decoder-chain.md)
+[decoder chain](https://github.com/LuisAhumadaMartens/Lux/blob/main/docs/architecture/decoder-chain.md)
 describes the rules.
 
 \enum penumbra::DecoderKind
