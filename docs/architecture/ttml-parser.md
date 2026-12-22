@@ -170,9 +170,8 @@ bottom of the region (the region's origin plus its block extent, at most 100%), 
 centre to the region's middle, using `line_alignment` `end` or `center` with line snapping off. The inline position is the
 region's origin, or `0` when there is none, so a region with only a `displayAlign` is anchored to the frame. The
 default `before` keeps the start anchor at the origin. The paragraph's own `tts:origin` replaces the region origin but
-the region's extent still applies. Vertical writing modes ignore `displayAlign`, because their block axis is horizontal
-and the cue model cannot tell the two block directions apart. Both caption renderers already honour block anchors, so
-nothing outside the parser changes.
+the region's extent still applies. The parser applies `displayAlign` only to horizontal cues. Both caption renderers
+honour the resulting block anchor.
 [`tts:padding`](https://www.w3.org/TR/ttml1/#style-attribute-padding) insets the cue's content box inside the region. It is a
 region property, resolved like the origin and extent, and takes one to four lengths in the order before, end, after, start
 (one value pads every edge, two set before and after, then end and start, and three reuse the end value for the start). The
