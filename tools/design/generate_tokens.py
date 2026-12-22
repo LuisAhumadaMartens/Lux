@@ -71,7 +71,7 @@ def render_docs(catalogue):
     lines = [
         "# Design token reference",
         "",
-        f"Generated from [`design/tokens/`](../../design/tokens/) by `{COMMAND}`;",
+        f"Generated from [`themes/classic/tokens/`](../../themes/classic/tokens/) by `{COMMAND}`;",
         "do not edit it by hand. [Generated outputs](../../design/README.md#generated-outputs) explains the",
         "output files, the unit mapping and colour handling.",
         "",
@@ -137,7 +137,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     root = args.root.resolve()
     try:
-        outputs = render(load(root / "design/tokens"))
+        outputs = render(load(root / "themes/classic/tokens"))
         stale = []
         for relative, content in outputs.items():
             path = root / relative

@@ -145,6 +145,35 @@ struct DisplaySettings {
                                    const DisplaySettings&) = default;
 };
 
+enum class AudioSessionCategory : uint8_t {
+  kPlayback,
+  kAmbient,
+};
+
+enum class AudioSessionMode : uint8_t {
+  kMoviePlayback,
+  kDefault,
+  kSpokenAudio,
+};
+
+enum class AudioRouteSharingPolicy : uint8_t {
+  kDefault,
+  kLongFormVideo,
+};
+
+struct AudioSessionSettings {
+  bool manage = true;
+  AudioSessionCategory category = AudioSessionCategory::kPlayback;
+  AudioSessionMode mode = AudioSessionMode::kMoviePlayback;
+  AudioRouteSharingPolicy route_sharing_policy =
+      AudioRouteSharingPolicy::kLongFormVideo;
+  bool resume_after_interruption = true;
+  bool pause_on_route_loss = true;
+
+  friend constexpr bool operator==(const AudioSessionSettings&,
+                                   const AudioSessionSettings&) = default;
+};
+
 struct TimeRange {
   MediaTime start;
   MediaTime end;
@@ -170,6 +199,7 @@ struct PlayerConfig {
   DecoderSettings decoder;
   SyncSettings sync;
   DisplaySettings display;
+  AudioSessionSettings audio_session;
   bool allow_preroll = false;
   bool preserves_pitch = true;
   double playback_rate = 1.0;

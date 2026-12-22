@@ -3,6 +3,7 @@
 #include <CoreMedia/CMFormatDescription.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cassert>
 #include <cmath>
 #include <cstddef>
@@ -18,6 +19,8 @@
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "absl/time/time.h"
+#include "penumbra/apple/audio_session_attachment.h"
+#include "penumbra/apple/audio_session_controller.h"
 #include "penumbra/apple/core_media_convert.h"
 #include "penumbra/apple/sample_buffer_session.h"
 #include "penumbra/apple/sample_buffer_video_feed.h"
@@ -368,12 +371,35 @@ class Core final : public std::enable_shared_from_this<Core> {
     if (const absl::Status status = controller_.SetRate(rate); !status.ok()) {
       return status;
     }
+    playing_.store(rate > 0.0, std::memory_order_release);
     if (session_->Audio() != nullptr) {
       session_->Audio()->SetMuted(rate > 0.0 && (rate < minimum_audible_rate_ ||
                                                  rate > maximum_audible_rate_));
     }
     Update();
     return absl::OkStatus();
+  }
+
+  [[nodiscard]] bool IsPlaying() const {
+    return playing_.load(std::memory_order_acquire);
+  }
+
+  void RequestPlayback(PlaybackRequest request) {
+    playing_.store(request == PlaybackRequest::kResume,
+                   std::memory_order_release);
+    static_cast<void>(control_->PostTask(
+        [weak = weak_from_this(), request]() {
+          auto player = weak.lock();
+          if (player == nullptr || player->stopped_ ||
+              player->callbacks_ == nullptr) {
+            return;
+          }
+          CallbackScope const scope;
+          static_cast<void>(player->callbacks_->OnEvent(
+              {.ticket = player->ticket_,
+               .detail = PlaybackRequested{.request = request}}));
+        },
+        absl::ZeroDuration()));
   }
 
   absl::Status SetPreservesPitch(bool preserves_pitch) {
@@ -801,6 +827,7 @@ class Core final : public std::enable_shared_from_this<Core> {
   double minimum_audible_rate_ = 0.0;
   double maximum_audible_rate_ = 0.0;
   double applied_rate_ = 0.0;
+  std::atomic<bool> playing_ = false;
   bool clock_started_ = false;
   bool tick_armed_ = false;
   uint64_t tick_id_ = 0;
@@ -811,13 +838,61 @@ class Core final : public std::enable_shared_from_this<Core> {
   MediaTime eos_wake_ = MediaTime::Unknown();
 };
 
+class SessionPlayback final : public PlaybackControl {
+ public:
+  explicit SessionPlayback(std::weak_ptr<Core> core) : core_(std::move(core)) {}
+
+  [[nodiscard]] bool IsPlaying() const override {
+    const std::shared_ptr<Core> core = core_.lock();
+    return core != nullptr && core->IsPlaying();
+  }
+  void Pause() override { Request(PlaybackRequest::kPause); }
+  void Resume() override { Request(PlaybackRequest::kResume); }
+
+ private:
+  void Request(PlaybackRequest request) {
+    if (const std::shared_ptr<Core> core = core_.lock(); core != nullptr) {
+      core->RequestPlayback(request);
+    }
+  }
+
+  std::weak_ptr<Core> core_;
+};
+
 class SampleBufferPlayer final : public Player {
  public:
   explicit SampleBufferPlayer(std::shared_ptr<Core> core)
       : core_(std::move(core)) {}
   SampleBufferPlayer(const SampleBufferPlayer&) = delete;
   SampleBufferPlayer& operator=(const SampleBufferPlayer&) = delete;
-  ~SampleBufferPlayer() override { static_cast<void>(core_->Stop()); }
+  ~SampleBufferPlayer() override {
+    static_cast<void>(core_->Stop());
+    audio_session_.reset();
+  }
+
+  void AttachAudioSession(const AudioSessionConfig& config,
+                          const AudioSessionFactory& factory, bool has_audio) {
+    if (!has_audio || !factory) {
+      return;
+    }
+    session_playback_ = std::make_unique<SessionPlayback>(core_);
+    absl::StatusOr<std::unique_ptr<AudioSessionAttachment>> attached =
+        factory(config, *session_playback_);
+    if (attached.ok()) {
+      audio_session_ = *std::move(attached);
+    } else {
+      session_playback_.reset();
+    }
+  }
+
+  absl::Status SetAudioSessionSettings(
+      const AudioSessionSettings& settings) override {
+    if (audio_session_ != nullptr) {
+      audio_session_->SetPolicy(settings.resume_after_interruption,
+                                settings.pause_on_route_loss);
+    }
+    return absl::OkStatus();
+  }
 
   absl::Status WriteSamples(SeekTicket ticket, uint32_t track_id,
                             std::span<const EncodedSample> samples) override {
@@ -865,6 +940,8 @@ class SampleBufferPlayer final : public Player {
 
  private:
   std::shared_ptr<Core> core_;
+  std::unique_ptr<SessionPlayback> session_playback_;
+  std::unique_ptr<AudioSessionAttachment> audio_session_;
 };
 
 absl::Status ValidateOptions(const SampleBufferPlayerOptions& options) {
@@ -1000,12 +1077,16 @@ absl::StatusOr<std::unique_ptr<Player>> CreateSampleBufferPlayer(
   if (!controller.ok()) {
     return controller.status();
   }
+  const AudioSessionFactory audio_session =
+      std::move(dependencies.audio_session);
   auto core = std::make_shared<Core>(
       config.initial_ticket, std::move(callbacks), std::move(dependencies),
       std::move(tracks), *std::move(controller), config.preserves_pitch,
       config);
   core->Open();
-  return std::make_unique<SampleBufferPlayer>(std::move(core));
+  auto player = std::make_unique<SampleBufferPlayer>(std::move(core));
+  player->AttachAudioSession(config.audio_session, audio_session, has_audio);
+  return std::unique_ptr<Player>(std::move(player));
 }
 
 }

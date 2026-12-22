@@ -20,14 +20,14 @@
     }
   },
   "modifiers": {
-    "theme": {
-      "description": "Color theme.",
+    "scheme": {
+      "description": "Colour scheme.",
       "default": "dark",
       "contexts": {
         "dark": [],
         "light": [
           {
-            "$ref": "./contexts/theme-light.tokens.json"
+            "$ref": "./contexts/scheme-light.tokens.json"
           }
         ]
       }
@@ -96,7 +96,7 @@
       "$ref": "#/sets/base"
     },
     {
-      "$ref": "#/modifiers/theme"
+      "$ref": "#/modifiers/scheme"
     },
     {
       "$ref": "#/modifiers/contrast"

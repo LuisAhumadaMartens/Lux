@@ -49,6 +49,7 @@ target_compile_options(penumbra_apple_core_media PRIVATE
   "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")
 
 add_library(penumbra_apple_audio STATIC
+  audio_session_attachment.mm
   audio_session_controller.cc
   audio_session_notifications.mm
   sample_buffer_audio_output.mm)
@@ -190,6 +191,7 @@ if(LUX_BUILD_TESTS)
     PROPERTIES TIMEOUT 300)
 
   add_executable(penumbra_apple_audio_test
+    audio_session_attachment_test.mm
     audio_session_controller_test.cc
     audio_session_notifications_test.mm
     sample_buffer_audio_output_test.mm)

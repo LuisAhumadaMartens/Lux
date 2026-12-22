@@ -14,7 +14,7 @@ import golden_tokens
 import token_model
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-TOKENS = ROOT / "design/tokens"
+TOKENS = ROOT / "themes/classic/tokens"
 DESCRIPTION = "Fixture token used by the generator tests."
 
 
@@ -154,9 +154,32 @@ class ModesTest(unittest.TestCase):
         for query in token_model.MEDIA.values():
             self.assertIn(f"@media {query}", css)
 
+    def test_css_legacy_theme_and_scheme_override_the_media_preference(self):
+        rules = golden_tokens.parse_css(self.outputs[token_model.CSS_PATH])
+        for scope in ("root", "host"):
+            def properties(attributes, light):
+                return golden_tokens.cascade(rules, {
+                    "scope": scope, "attributes": attributes,
+                    "preferences": {"(prefers-color-scheme: light)"} if light else set(),
+                    "supports": set(), "gamut": "srgb",
+                })
+
+            dark = properties({}, False)
+            light = properties({}, True)
+            self.assertNotEqual(dark, light)
+            for value, expected in (("dark", dark), ("light", light)):
+                for prefer_light in (False, True):
+                    for key in ("theme", "scheme"):
+                        self.assertEqual(properties({key: value}, prefer_light), expected)
+                    opposite = "light" if value == "dark" else "dark"
+                    self.assertEqual(properties({"scheme": value, "theme": opposite}, prefer_light),
+                                     expected)
+                    self.assertEqual(properties({"theme": value, "contrast": "high"}, prefer_light),
+                                     properties({"scheme": value, "contrast": "high"}, prefer_light))
+
     def test_resolver_values_depend_only_on_declared_modifiers(self):
         surface = self.catalogue.by_name["color.surface.base"]
-        self.assertEqual([item.name for item in surface.modifiers], ["theme", "contrast"])
+        self.assertEqual([item.name for item in surface.modifiers], ["scheme", "contrast"])
         self.assertEqual(len(surface.table), 4)
         target = self.catalogue.by_name["target.minimum"]
         self.assertEqual([item.name for item in target.modifiers], ["density"])

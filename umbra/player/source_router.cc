@@ -1055,6 +1055,19 @@ class RoutedSource final : public pipeline::SampleSource {
       config.capabilities = capabilities_;
       config.bandwidth_estimator = bandwidth_estimator_;
       config.text_observer = shared_from_this();
+      if (!pending_hls_subtitles_.empty()) {
+        config.on_hls_initial_playlist =
+            [weak = weak_from_this()](
+                bool live, pipeline::HlsRenditionReportRequest request) {
+              if (const auto self = weak.lock(); self && !self->closed_) {
+                self->hls_subtitles_ready_ = true;
+                if (live) {
+                  self->hls_subtitle_request_ = std::move(request);
+                }
+                self->LoadPendingHlsSubtitles();
+              }
+            };
+      }
       auto created = pipeline::AdaptiveSource::Create(std::move(config));
       if (!created.ok()) {
         Fail(created.status());
@@ -1219,14 +1232,63 @@ class RoutedSource final : public pipeline::SampleSource {
           metadata.kind, metadata.label, metadata.language,
           text_options_.cue_memory_budget_bytes);
       AddSourceTextTrack(track);
+      if (closed_) {
+        return;
+      }
       RegisterHlsCaptionService(rendition, track);
       if (text_track_loader_ != nullptr &&
           rendition.type == manifest::RenditionType::kSubtitles &&
           rendition.uri.has_value() && !rendition.uri->empty()) {
         const auto url = source::ResolveReference(manifest_url, *rendition.uri);
         if (url.ok()) {
-          LoadHlsTextRendition(url->ToString(), track);
+          const bool use_reports =
+              !load_settings_.has_value() ||
+              (load_settings_->Get(settings::kHlsLlEnabled) &&
+               load_settings_->Get(settings::kHlsLlBlockingReload) &&
+               load_settings_->Get(settings::kHlsLlUseRenditionReports));
+          if (use_reports) {
+            pending_hls_subtitles_.push_back(
+                {.uri = url->ToString(), .track = track});
+            TextTrackModeObserver::Set(
+                *track, [weak = weak_from_this(), runner = runner_] {
+                  runner->PostTask([weak] {
+                    if (const auto self = weak.lock()) {
+                      self->LoadPendingHlsSubtitles();
+                    }
+                  });
+                });
+          } else {
+            LoadHlsTextRendition(url->ToString(), track, std::nullopt);
+          }
         }
+      }
+    }
+
+    void LoadPendingHlsSubtitles() {
+      if (closed_ || !hls_subtitles_ready_) {
+        return;
+      }
+      const auto selected_range = std::ranges::stable_partition(
+          pending_hls_subtitles_, [this](const HlsSubtitle& entry) {
+            return hls_subtitle_request_ &&
+                   entry.track->mode() == TextTrackMode::kDisabled;
+          });
+      const std::vector<HlsSubtitle> selected(
+          std::make_move_iterator(selected_range.begin()),
+          std::make_move_iterator(selected_range.end()));
+      pending_hls_subtitles_.erase(selected_range.begin(),
+                                   selected_range.end());
+      for (const auto& entry : selected) {
+        TextTrackModeObserver::Set(*entry.track, {});
+      }
+      for (const auto& entry : selected) {
+        if (closed_) {
+          return;
+        }
+        LoadHlsTextRendition(entry.uri, entry.track,
+                             hls_subtitle_request_
+                                 ? hls_subtitle_request_(entry.uri)
+                                 : std::nullopt);
       }
     }
 
@@ -1338,24 +1400,31 @@ class RoutedSource final : public pipeline::SampleSource {
           manifest_url);
     }
 
-    void LoadHlsTextRendition(std::string url,
-                              const std::shared_ptr<TextTrack>& track) {
+    void LoadHlsTextRendition(const std::string& playlist_url,
+                              const std::shared_ptr<TextTrack>& track,
+                              const std::optional<std::string>& directed_url) {
       const std::weak_ptr<Impl> weak = shared_from_this();
-      const std::string playlist_url = url;
       text_track_loader_(
-          std::move(url), text_options_.max_payload_bytes,
-          [weak, track, playlist_url](absl::StatusOr<std::string> payload) {
+          directed_url.value_or(playlist_url), text_options_.max_payload_bytes,
+          [weak, track, playlist_url, directed = directed_url.has_value()](
+              absl::StatusOr<std::string> payload) {
             const auto self = weak.lock();
-            if (self == nullptr || self->closed_ || !payload.ok()) {
+            if (self == nullptr || self->closed_) {
               return;
             }
             auto playlist =
-                manifest::ParseHlsPlaylist(*payload, {.base_uri = playlist_url,
-                                                      .query_parameters = {},
-                                                      .imported_variables = {},
-                                                      .strict = false,
-                                                      .warning_sink = {}});
+                payload.ok()
+                    ? manifest::ParseHlsPlaylist(*payload,
+                                                 {.base_uri = playlist_url,
+                                                  .query_parameters = {},
+                                                  .imported_variables = {},
+                                                  .strict = false,
+                                                  .warning_sink = {}})
+                    : absl::StatusOr<manifest::Presentation>(payload.status());
             if (!playlist.ok()) {
+              if (directed) {
+                self->LoadHlsTextRendition(playlist_url, track, std::nullopt);
+              }
               return;
             }
             for (const auto& period : playlist->periods) {
@@ -1630,6 +1699,10 @@ class RoutedSource final : public pipeline::SampleSource {
       if (const auto selection = text_options_.cea_selection) {
         selection->Clear();
       }
+      for (const auto& pending : pending_hls_subtitles_) {
+        TextTrackModeObserver::Set(*pending.track, {});
+      }
+      pending_hls_subtitles_.clear();
       for (const auto& track : source_text_tracks_) {
         text_tracks_->Remove(track->id());
       }
@@ -1688,6 +1761,13 @@ class RoutedSource final : public pipeline::SampleSource {
     std::shared_ptr<source::BufferedReader> reader_;
     std::unique_ptr<source::SourceTypeDetector> detector_;
     std::unique_ptr<pipeline::SampleSource> active_;
+    struct HlsSubtitle {
+      std::string uri;
+      std::shared_ptr<TextTrack> track;
+    };
+    std::vector<HlsSubtitle> pending_hls_subtitles_;
+    pipeline::HlsRenditionReportRequest hls_subtitle_request_;
+    bool hls_subtitles_ready_ = false;
     std::map<uint32_t, std::shared_ptr<TextTrack>> inband_tracks_;
     std::set<std::string> warned_text_tracks_;
     std::map<uint32_t, std::string> source_languages_;

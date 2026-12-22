@@ -851,6 +851,18 @@ void PlaybackStateMachine::SetDisplaySettings(
   }
 }
 
+void PlaybackStateMachine::SetAudioSessionSettings(
+    const penumbra::AudioSessionSettings& settings) {
+  assert(sequence_.CalledOnValidSequence());
+  if (shut_down_ || audio_session_settings_ == settings) {
+    return;
+  }
+  audio_session_settings_ = settings;
+  if (Control() != nullptr) {
+    static_cast<void>(Control()->SetAudioSessionSettings(settings));
+  }
+}
+
 void PlaybackStateMachine::SetSampleDecryptor(SampleDecryptor decryptor) {
   assert(sequence_.CalledOnValidSequence());
   decryptor_ = std::move(decryptor);
@@ -1168,6 +1180,7 @@ void PlaybackStateMachine::AbortAndReset() {
   default_start_position_.reset();
   default_start_position_seconds_.reset();
   default_start_mode_ = SeekMode::kAccurate;
+  port_paused_ = false;
   if (!paused_) {
     paused_ = true;
     CompletePendingPlays(PlayResultCode::kAbort, std::nullopt);
@@ -1227,6 +1240,7 @@ bool PlaybackStateMachine::Play(PlayCallback done, PlayAdmission admission) {
     return false;
   }
   pending_plays_.push_back(std::move(done));
+  port_paused_ = false;
   InternalPlay();
   return true;
 }
@@ -1261,6 +1275,7 @@ void PlaybackStateMachine::Pause() {
     return;
   }
   SetNoSourceForCurrentTask();
+  port_paused_ = false;
   InternalPause(PlayResultCode::kAbort);
 }
 
@@ -1953,6 +1968,7 @@ absl::Status PlaybackStateMachine::CreatePort() {
   config.decoder = decoder_settings_;
   config.sync = sync_settings_;
   config.display = display_settings_;
+  config.audio_session = audio_session_settings_;
   config.timeline = CurrentTimeline();
   config.evidence = config_.evidence;
   ++port_generation_;
@@ -3428,7 +3444,29 @@ void PlaybackStateMachine::OnPortEvent(penumbra::PlayerEvent event) {
   } else if (const auto* failure =
                  std::get_if<penumbra::PortError>(&event.detail)) {
     HandlePortFailure(*failure);
+  } else if (const auto* request =
+                 std::get_if<penumbra::PlaybackRequested>(&event.detail)) {
+    OnPlaybackRequested(*request);
   }
+}
+
+void PlaybackStateMachine::OnPlaybackRequested(
+    const penumbra::PlaybackRequested& request) {
+  if (request.request == penumbra::PlaybackRequest::kPause) {
+    if (!paused_) {
+      port_paused_ = true;
+      InternalPause(PlayResultCode::kAbort);
+    }
+    return;
+  }
+  if (!port_paused_) {
+    return;
+  }
+  port_paused_ = false;
+  if (!paused_ || playback_ended_ || error_.has_value() || !PlaybackAllowed()) {
+    return;
+  }
+  InternalPlay();
 }
 
 void PlaybackStateMachine::OnNeedsData(const penumbra::NeedsData& request) {

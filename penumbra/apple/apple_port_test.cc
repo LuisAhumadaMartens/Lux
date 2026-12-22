@@ -20,6 +20,8 @@
 #include "absl/time/time.h"
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
+#include "penumbra/apple/audio_session_attachment.h"
+#include "penumbra/apple/audio_session_controller.h"
 #include "penumbra/apple/sample_buffer_session.h"
 #include "penumbra/interface/decoder_types.h"
 #include "penumbra/interface/default_port.h"
@@ -138,9 +140,45 @@ struct SessionCalls {
   bool has_audio = false;
 };
 
+struct AudioSessionCalls {
+  class Attachment final : public AudioSessionAttachment {
+   public:
+    explicit Attachment(AudioSessionCalls& calls) : calls_(calls) {}
+    Attachment(const Attachment&) = delete;
+    Attachment& operator=(const Attachment&) = delete;
+    ~Attachment() override { ++calls_.released; }
+    void SetPolicy(bool resume_after_interruption,
+                   bool pause_on_route_loss) override {
+      calls_.policies.emplace_back(resume_after_interruption,
+                                   pause_on_route_loss);
+    }
+
+   private:
+    AudioSessionCalls& calls_;
+  };
+
+  int count = 0;
+  int released = 0;
+  AudioSessionConfig config;
+  absl::Status failure;
+  std::vector<std::pair<bool, bool>> policies;
+};
+
 struct Harness {
   Harness() {
     ApplePortOptions options;
+    options.audio_session_factory = [this](const AudioSessionConfig& config,
+                                           PlaybackControl& playback)
+        -> absl::StatusOr<std::unique_ptr<AudioSessionAttachment>> {
+      static_cast<void>(playback);
+      ++audio_calls.count;
+      audio_calls.config = config;
+      if (!audio_calls.failure.ok()) {
+        return audio_calls.failure;
+      }
+      return std::unique_ptr<AudioSessionAttachment>(
+          std::make_unique<AudioSessionCalls::Attachment>(audio_calls));
+    };
     options.session_factory = [this](bool has_video, bool has_audio) {
       ++calls.count;
       calls.has_video = has_video;
@@ -181,6 +219,7 @@ struct Harness {
   std::shared_ptr<ManualRunner> runner = std::make_shared<ManualRunner>();
   std::shared_ptr<Recorder> recorder = std::make_shared<Recorder>();
   SessionCalls calls;
+  AudioSessionCalls audio_calls;
   std::vector<std::pair<LogLevel, std::string>> logged;
   std::unique_ptr<Port> port;
 };
@@ -394,6 +433,57 @@ TEST(ApplePortTest, CreatesAnAudioVideoPlayerOnOneSession) {
   EXPECT_TRUE((*player)->Seek(2, MediaTime::Zero()).ok());
   EXPECT_TRUE((*player)->Stop().ok());
   harness.runner->RunPending();
+}
+
+TEST(ApplePortTest, AttachesTheAudioSessionWithTheConfiguredSettings) {
+  Harness harness;
+  ASSERT_TRUE(harness.port->SetControlTaskRunner(harness.runner).ok());
+  PlayerConfig config = Harness::AudioVideoConfig();
+  config.audio_session = {.manage = false,
+                          .category = AudioSessionCategory::kAmbient,
+                          .mode = AudioSessionMode::kDefault,
+                          .route_sharing_policy = RouteSharingPolicy::kDefault,
+                          .resume_after_interruption = false,
+                          .pause_on_route_loss = true};
+  {
+    auto player = harness.port->CreatePlayer(config, harness.recorder);
+    ASSERT_TRUE(player.ok()) << player.status();
+    EXPECT_EQ(harness.audio_calls.count, 1);
+    EXPECT_EQ(harness.audio_calls.config, config.audio_session);
+    EXPECT_EQ(harness.audio_calls.released, 0);
+    AudioSessionSettings live = config.audio_session;
+    live.resume_after_interruption = true;
+    live.pause_on_route_loss = false;
+    EXPECT_TRUE((*player)->SetAudioSessionSettings(live).ok());
+    EXPECT_EQ(harness.audio_calls.policies,
+              (std::vector<std::pair<bool, bool>>{{true, false}}));
+  }
+  EXPECT_EQ(harness.audio_calls.released, 1);
+  harness.runner->RunPending();
+}
+
+TEST(ApplePortTest, AttachesNoAudioSessionToAVideoOnlyPlayer) {
+  Harness harness;
+  ASSERT_TRUE(harness.port->SetControlTaskRunner(harness.runner).ok());
+  auto player =
+      harness.port->CreatePlayer(Harness::VideoConfig(), harness.recorder);
+  ASSERT_TRUE(player.ok()) << player.status();
+  EXPECT_EQ(harness.audio_calls.count, 0);
+  EXPECT_TRUE((*player)->SetAudioSessionSettings({}).ok());
+}
+
+TEST(ApplePortTest, LogsAFailedAudioSessionAndStillCreatesThePlayer) {
+  Harness harness;
+  harness.audio_calls.failure = absl::UnavailableError("another app holds it");
+  ASSERT_TRUE(harness.port->SetControlTaskRunner(harness.runner).ok());
+  auto player =
+      harness.port->CreatePlayer(Harness::AudioVideoConfig(), harness.recorder);
+  ASSERT_TRUE(player.ok()) << player.status();
+  ASSERT_EQ(harness.logged.size(), 1U);
+  EXPECT_EQ(harness.logged[0].first, LogLevel::kWarning);
+  EXPECT_NE(harness.logged[0].second.find("another app holds it"),
+            std::string::npos);
+  EXPECT_TRUE((*player)->SetAudioSessionSettings({}).ok());
 }
 
 TEST(ApplePortTest, HoldsOnePlayerUntilItIsReleased) {
