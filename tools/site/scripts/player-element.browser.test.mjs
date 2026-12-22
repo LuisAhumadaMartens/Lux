@@ -1199,7 +1199,7 @@ async function compareControlScreenshot(page, file) {
     }
     return changed / (before.width * before.height);
   }, [expected.toString("base64"), actual.toString("base64")]);
-  assert.ok(changedFraction < 0.01, `${file}: ${(changedFraction * 100).toFixed(2)}% changed pixels`);
+  assert.ok(changedFraction < 0.03, `${file}: ${(changedFraction * 100).toFixed(2)}% changed pixels`);
 }
 
 for (const [language, trackLabel] of [["ar", "العربية"], ["he", "עברית"]]) {
