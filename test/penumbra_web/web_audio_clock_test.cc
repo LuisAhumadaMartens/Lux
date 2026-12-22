@@ -175,10 +175,10 @@ class WebAudioClockTest : public testing::TestWithParam<Timing> {
              .frames_wanted = wanted_frames_,
              .frames_queued = queued_frames_,
              .context_time_s = audio_->context_time_s,
-             .base_latency_s =
-                 static_cast<double>(GetParam().device_buffer_frames) / kRate,
-             .output_latency_s =
-                 static_cast<double>(kDeviceDelayMicros) / 1'000'000.0}});
+             .output_delay_s =
+                 (static_cast<double>(GetParam().device_buffer_frames) /
+                  kRate) +
+                 (static_cast<double>(kDeviceDelayMicros) / 1'000'000.0)}});
   }
 
   void RunDeviceCallback() {
@@ -188,8 +188,10 @@ class WebAudioClockTest : public testing::TestWithParam<Timing> {
     }
   }
 
-  void AnswerDemand(const AudioDemand& demand) {
+  void AnswerDemand(AudioDemand demand) {
     const size_t writes = audio_->writes.size();
+    demand.output_delay_s -=
+        std::max(audio_->context_time_s - demand.context_time_s, 0.0);
     audio_->sink->OnDemand(demand);
     if (audio_->writes.size() == writes) {
       return;
