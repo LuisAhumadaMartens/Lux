@@ -1820,6 +1820,7 @@ function assertUninterrupted(result) {
 
 test("a quality choice while playing reaches the picture within three seconds of media time", { skip: skipChromium }, async (t) => {
   const { context, page, failures } = await openEngine({ "abr.enabled": false }, "/switch/master.m3u8");
+  let failed = false;
   try {
     await ready(page);
     await startPlayback(page, 0.25);
@@ -1849,9 +1850,13 @@ test("a quality choice while playing reaches the picture within three seconds of
     assertUninterrupted(result);
     assert.deepEqual(failures, []);
   } catch (error) {
+    failed = true;
     if (traceOutput) {
+      const timeline = await page.evaluate(() => globalThis.timeline ?? null).catch((diagnosticError) => {
+        t.diagnostic(`could not read the quality-switch timeline: ${diagnosticError.message}`);
+        return null;
+      });
       try {
-        const timeline = await page.evaluate(() => globalThis.timeline ?? null);
         await mkdir(traceOutput, { recursive: true });
         await writeFile(resolve(traceOutput, `${browserName}-quality-switch.json`),
           `${JSON.stringify({ error: error.message, timeline, failures }, null, 2)}\n`);
@@ -1861,7 +1866,10 @@ test("a quality choice while playing reaches the picture within three seconds of
     }
     throw error;
   } finally {
-    await context.close();
+    await context.close().catch((cleanupError) => {
+      if (!failed) throw cleanupError;
+      t.diagnostic(`could not close the quality-switch context: ${cleanupError.message}`);
+    });
   }
 });
 
