@@ -50,7 +50,7 @@ def run_cases(test_binary, environment):
 def main(test_binary, fixture_dir, adaptive_dir):
     content = "abr_baseline_160x90.mp4"
     creative = "progressive_faststart.mp4"
-    beacons = ("skip", "pause", "resume", "complete", "error-401", "error-403", "error-405")
+    beacons = ("skip", "pause", "resume", "complete", "click", "error-401", "error-403", "error-405")
     played = ("progressive_faststart.mp4", "hls-fmp4.m3u8", "dash.mpd")
     impressions = [f"started-{path}-lux-test-1" for path in played]
     unplayed = ["started-missing.mp4-lux-test-1", "started-unsupported.mp4-lux-test-1"]
@@ -63,7 +63,7 @@ def main(test_binary, fixture_dir, adaptive_dir):
             shutil.copyfile(pathlib.Path(fixture_dir) / media, root / media)
         for name in adaptive:
             shutil.copyfile(pathlib.Path(adaptive_dir) / name, root / name)
-        for beacon in (*beacons, *impressions, *unplayed, "replaced-skip"):
+        for beacon in (*beacons, *impressions, *unplayed, "replaced-skip", "landing"):
             (root / beacon).touch()
         with LoopbackServer(root) as server:
             environment = dict(os.environ, LUX_VAST_TEST_ORIGIN=server.url(""))
@@ -77,6 +77,8 @@ def main(test_binary, fixture_dir, adaptive_dir):
                 sys.exit(f"Desktop playback did not fetch {missing}")
             if server.missing_gets(unplayed) != sorted(unplayed):
                 sys.exit("Desktop playback reported an impression for unplayed media")
+            if server.missing_gets(["landing"]) != ["landing"]:
+                sys.exit("Desktop playback fetched the click-through page itself")
             if not server.missing_gets(["replaced-skip"]):
                 sys.exit("Desktop playback reported a skip for a replaced creative")
     return 0

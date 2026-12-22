@@ -17,6 +17,7 @@
 #include <memory>
 #include <optional>
 #include <span>
+#include <string>
 #include <string_view>
 #include <utility>
 #include <variant>
@@ -330,7 +331,8 @@ class DesktopWindow::Impl final
       ad_beacons_ = CreateDesktopAdBeacons(player_, *port_);
     }
     auto session = std::make_unique<DesktopAdSession>(
-        player_, *port_, *driver_, width, height, ad_beacons_);
+        player_, *port_, *driver_, width, height, ad_beacons_,
+        url_opener_ ? url_opener_ : UrlOpener(OpenUrlWithSystemBrowser));
     const bool accepted = session->Play(response, std::move(on_error));
     if (!session->Done()) {
       ad_session_ = std::move(session);
@@ -352,6 +354,13 @@ class DesktopWindow::Impl final
 #endif
   }
 
+  void SetUrlOpener(UrlOpener opener) {
+#ifdef LUX_DESKTOP_ADS
+    url_opener_ = std::move(opener);
+#else
+    static_cast<void>(opener);
+#endif
+  }
   [[nodiscard]] std::uint64_t RefreshCount() const { return refresh_count_; }
   [[nodiscard]] std::uint64_t EventCount() const { return event_count_; }
 
@@ -694,6 +703,7 @@ class DesktopWindow::Impl final
 #ifdef LUX_DESKTOP_ADS
   std::shared_ptr<umbra::ads::BeaconDispatcher> ad_beacons_;
   std::unique_ptr<DesktopAdSession> ad_session_;
+  UrlOpener url_opener_;
   bool ad_call_active_ = false;
 #endif
   umbra::player::Subscription config_watch_;
@@ -761,6 +771,11 @@ bool DesktopWindow::PlayVast(std::string_view response,
 }
 
 void DesktopWindow::ResumeAd() { impl_->ResumeAd(); }
+
+void internal::DesktopWindowAccess::SetUrlOpener(
+    DesktopWindow& window, std::function<void(const std::string&)> opener) {
+  window.impl_->SetUrlOpener(std::move(opener));
+}
 
 std::uint64_t internal::DesktopWindowAccess::RefreshCount(
     const DesktopWindow& window) {

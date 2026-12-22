@@ -24,12 +24,17 @@ namespace lux::desktop_ui {
 std::shared_ptr<umbra::ads::BeaconDispatcher> CreateDesktopAdBeacons(
     umbra::player::Player& player, penumbra::Port& port);
 
+using UrlOpener = std::function<void(const std::string&)>;
+
+void OpenUrlWithSystemBrowser(const std::string& url);
+
 class DesktopAdSession final : private umbra::ads::ContentController,
                                private umbra::ads::AdProvider {
  public:
   DesktopAdSession(umbra::player::Player& player, penumbra::Port& port,
                    umbra::ui::UiDriver& driver, int width, int height,
-                   std::shared_ptr<umbra::ads::BeaconDispatcher> beacons);
+                   std::shared_ptr<umbra::ads::BeaconDispatcher> beacons,
+                   UrlOpener open_url);
   DesktopAdSession(const DesktopAdSession&) = delete;
   DesktopAdSession& operator=(const DesktopAdSession&) = delete;
   ~DesktopAdSession() override;

@@ -77,10 +77,14 @@ std::shared_ptr<ads::BeaconDispatcher> CreateDesktopAdBeacons(
       absl::Milliseconds(settings.Get(settings::kAdsBeaconTimeoutMs)), nullptr);
 }
 
+void OpenUrlWithSystemBrowser(const std::string& url) {
+  static_cast<void>(SDL_OpenURL(url.c_str()));
+}
+
 DesktopAdSession::DesktopAdSession(
     umbra::player::Player& player, penumbra::Port& port,
     umbra::ui::UiDriver& driver, int width, int height,
-    std::shared_ptr<ads::BeaconDispatcher> beacons)
+    std::shared_ptr<ads::BeaconDispatcher> beacons, UrlOpener open_url)
     : player_(player),
       port_(port),
       driver_(driver),
@@ -92,10 +96,7 @@ DesktopAdSession::DesktopAdSession(
                 driver.Dispatch(std::move(event));
               },
               {.pause_on_click = true,
-               .open_click_through =
-                   [](const std::string& url) {
-                     static_cast<void>(SDL_OpenURL(url.c_str()));
-                   },
+               .open_click_through = std::move(open_url),
                .on_refused = {}}),
       manager_(ManagerOptions(player), *this, *this,
                [this](const ads::AdErrorEvent& event) {

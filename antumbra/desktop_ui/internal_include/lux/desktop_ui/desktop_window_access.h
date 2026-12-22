@@ -2,7 +2,9 @@
 #define LUX_DESKTOP_UI_DESKTOP_WINDOW_ACCESS_H_
 
 #include <cstdint>
+#include <functional>
 #include <memory>
+#include <string>
 
 #include "lux/desktop_ui/desktop_window.h"
 #include "umbra/ui/driver.h"
@@ -22,6 +24,8 @@ class DesktopWindowAccess {
  public:
   [[nodiscard]] static const DrawList* DrawCommands(
       const DesktopWindow& window);
+  static void SetUrlOpener(DesktopWindow& window,
+                           std::function<void(const std::string&)> opener);
   [[nodiscard]] static std::uint64_t RefreshCount(const DesktopWindow& window);
   [[nodiscard]] static std::uint64_t EventCount(const DesktopWindow& window);
   [[nodiscard]] static const DesktopUi* Ui(const DesktopWindow& window);
