@@ -180,7 +180,7 @@ jobs:
           if-no-files-found: error
 
       - name: Package the simulator consumer
-        run: tar -cf build/apple/consumer.tar -C build/apple/swiftpm-consumer Package.swift Sources Tests Frameworks
+        run: tar -cf build/apple/consumer.tar -C build/apple/swiftpm-consumer Package.swift Sources Tests Frameworks RemoteTesting
 
       - name: Share built Apple slices
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -259,6 +259,17 @@ jobs:
             "${args[@]}"
           xcrun xcresulttool get test-results summary --path "$GITHUB_WORKSPACE/build/apple/results/Tests.xcresult" |
             python3 -c 'import json, sys; data = json.load(sys.stdin); print("Passed tests:", data["passedTests"]); sys.exit(0 if data["passedTests"] > 0 and data["failedTests"] == 0 else 1)'
+          if [[ "$DEVICE" == "Apple TV" && "$SANITIZER" == none ]]; then
+            xcodebuild test -project RemoteTesting/LuxRemote.xcodeproj -scheme LuxRemote \
+              -destination "platform=tvOS Simulator,id=$udid" -parallel-testing-enabled NO \
+              ARCHS=arm64 \
+              -resultBundlePath "$GITHUB_WORKSPACE/build/apple/results/Remote.xcresult" \
+              -derivedDataPath "$GITHUB_WORKSPACE/build/apple/DerivedData-Remote" \
+              -test-timeouts-enabled YES -default-test-execution-time-allowance 120 \
+              -maximum-test-execution-time-allowance 180
+            xcrun xcresulttool get test-results summary --path "$GITHUB_WORKSPACE/build/apple/results/Remote.xcresult" |
+              python3 -c 'import json, sys; data = json.load(sys.stdin); print("Passed remote tests:", data["passedTests"]); sys.exit(0 if data["passedTests"] > 0 and data["failedTests"] == 0 else 1)'
+          fi
       - name: Convert XCTest results to JUnit
         if: always()
         run: |
@@ -266,6 +277,9 @@ jobs:
             python3 tools/apple/xcresult_junit.py build/apple/results/Tests.xcresult build/apple/results/junit.xml
           else
             echo "::warning::No XCTest result bundle was produced."
+          fi
+          if [[ -d build/apple/results/Remote.xcresult ]]; then
+            python3 tools/apple/xcresult_junit.py build/apple/results/Remote.xcresult build/apple/results/remote-junit.xml
           fi
       - name: Upload XCTest results
         if: always()
