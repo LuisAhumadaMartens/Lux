@@ -5,6 +5,7 @@ on:
     workflows:
       - A/V synchronisation full matrix
       - Ad response drift
+      - Android packages
       - Apple C\+\+ probes
       - Apple HLS playback
       - Apple packages

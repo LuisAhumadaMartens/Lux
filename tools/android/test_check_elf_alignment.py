@@ -200,5 +200,60 @@ class AarTest(unittest.TestCase):
                 path.unlink()
 
 
+class RequiredLibrariesTest(unittest.TestCase):
+    def check(self, entries, abis, libraries):
+        out, err = io.StringIO(), io.StringIO()
+        passed = checker.check_aar(
+            aar(entries), out, err, required_abis=abis, required_libraries=libraries
+        )
+        return passed, err.getvalue()
+
+    def test_every_abi_must_package_every_required_library(self):
+        entries = [
+            (f"jni/{abi}/{name}", elf())
+            for abi in ("arm64-v8a", "x86_64")
+            for name in ("liblux.so", "libc++_shared.so")
+        ]
+        passed, errors = self.check(
+            entries, ["arm64-v8a", "x86_64"], ["liblux.so", "libc++_shared.so"]
+        )
+        self.assertTrue(passed, errors)
+
+    def test_missing_abi_or_library_fails_even_when_alignment_passes(self):
+        entries = [("jni/arm64-v8a/liblux.so", elf())]
+        passed, errors = self.check(entries, ["arm64-v8a", "x86_64"], ["liblux.so"])
+        self.assertFalse(passed)
+        self.assertIn("missing jni/x86_64/liblux.so", errors)
+        self.assertNotIn("missing jni/arm64-v8a/liblux.so", errors)
+        passed, errors = self.check(entries, ["arm64-v8a"], ["liblux.so", "libc++_shared.so"])
+        self.assertFalse(passed)
+        self.assertIn("missing jni/arm64-v8a/libc++_shared.so", errors)
+
+    def test_misaligned_library_still_fails_when_all_are_present(self):
+        entries = [("jni/arm64-v8a/liblux.so", elf(segments=[(1, 0, 0, 0, 0, 4096)]))]
+        passed, errors = self.check(entries, ["arm64-v8a"], ["liblux.so"])
+        self.assertFalse(passed)
+        self.assertIn("alignment 4096", errors)
+
+    def test_cli_options_select_the_required_libraries(self):
+        script = pathlib.Path(checker.__file__)
+        path = pathlib.Path(__file__).with_name(f"required-{uuid.uuid4().hex}.aar")
+        try:
+            path.write_bytes(aar([("jni/arm64-v8a/liblux.so", elf())]).getvalue())
+            for extra, expected in (
+                (["--abi", "arm64-v8a", "--library", "liblux.so"], 0),
+                (["--abi", "arm64-v8a", "--abi", "x86_64", "--library", "liblux.so"], 1),
+            ):
+                with self.subTest(extra=extra):
+                    result = subprocess.run(
+                        [sys.executable, str(script), str(path), *extra],
+                        capture_output=True, text=True, check=False
+                    )
+                    self.assertEqual(result.returncode, expected, result.stderr)
+        finally:
+            with contextlib.suppress(FileNotFoundError):
+                path.unlink()
+
+
 if __name__ == "__main__":
     unittest.main()
