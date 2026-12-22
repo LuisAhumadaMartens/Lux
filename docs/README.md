@@ -5,6 +5,7 @@
 | [Vision](vision.md) | Why Lux exists, goals and non-goals |
 | [Architecture overview](architecture/overview.md) | Umbra, Penumbra and Antumbra, and how a frame flows |
 | [Headless UI](architecture/ui.md) | The `umbra::ui` state machine, ViewModel, focus and tests |
+| [Theme folders and bundles](architecture/theme-bundle.md) | How `umbra::theme` reads a theme folder or a `.luxtheme` bundle, its format, its content rules and its limits |
 | [Desktop UI renderer](architecture/desktop-ui.md) | The SDL_GPU renderer that draws the ViewModel on desktop: layout, text, icons, input and tests |
 | [C++ with CMake](guides/cpp-cmake.md) | Build, install and play a file with the public C++ player API |
 | [The web](guides/web.md) | Build the engine and play a stream in a `<lux-player>` element |
@@ -22,6 +23,8 @@
 | [Ads](guides/ads.md) | The ad models, what works today, the ad settings and the controls rules during an ad |
 | [Performance](guides/performance.md) | Measure a session, choose decoders, size memory and the web bundle, and see what is not measured yet |
 | [Versioning and migration](guides/versioning-and-migration.md) | What each surface promises, how a name is retired and what to check when you upgrade |
+| [Animating a theme](guides/animating-a-theme.md) | The animation slots and primitives of the planned theme format, with worked examples and limits |
+| [Signing a theme](guides/signing-a-theme.md) | How a theme author will sign releases from Lux 1.0, what becomes public and what a player shows |
 | [Roadmap](roadmap.md) | Milestones M0–M11, their exit criteria and where things stand |
 | [What works today](https://github.com/LuisAhumadaMartens/lux#what-works-today) | The verified state of playback, by area |
 | [Compatibility](compatibility.md) | Target support matrix per platform |

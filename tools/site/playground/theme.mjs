@@ -1,12 +1,12 @@
 export const editHints = Object.freeze({
-  color: "#rrggbb or #rrggbbaa",
+  color: "oklch(70% 0.15 250), #rrggbb or #rrggbbaa",
   dimension: "12px or 1rem",
   fontFamily: "Avenir Next, sans-serif",
   fontWeight: "1 to 1000",
   number: "1.5",
   duration: "120ms or 0.12s",
   cubicBezier: "cubic-bezier(0.2, 0, 0.4, 1)",
-  shadow: "0px 2px 6px 0px #00000080",
+  shadow: "0px 2px 6px 0px oklch(0% 0 0 / 0.5)",
 });
 
 const genericFamilies = new Set([
@@ -90,9 +90,55 @@ function parseRgbChannel(input, maximum) {
     : null;
 }
 
-function parseShadowColour(input) {
+export function oklchValue(input) {
+  const match = /^oklch\(\s*([^\s/]+)\s+([^\s/]+)\s+([^\s/]+?)(?:\s*\/\s*([^\s/]+))?\s*\)$/i.exec(input);
+  if (match === null) {
+    return null;
+  }
+  const percentage = match[1].endsWith("%");
+  const lightness = parseNumber(percentage ? match[1].slice(0, -1) : match[1]);
+  const chroma = parseNumber(match[2]);
+  const hue = parseNumber(match[3].replace(/deg$/i, ""));
+  const opacity = match[4] === undefined ? 1 : parseNumber(match[4].replace(/%$/, ""));
+  if (lightness === null || chroma === null || hue === null || opacity === null) {
+    return null;
+  }
+  const alpha = match[4]?.endsWith("%") ? opacity / 100 : opacity;
+  if (lightness < 0 || lightness > (percentage ? 100 : 1) ||
+      chroma < 0 || chroma > 1 || alpha < 0 || alpha > 1) {
+    return null;
+  }
+  const percent = percentage ? lightness : lightness * 100;
+  const degrees = Number(((hue % 360 + 360) % 360).toFixed(6)) % 360;
+  const fraction = Number((percent / 100).toFixed(8));
+  const endpoint = fraction === 0 || fraction === 1;
+  const value = {
+    colorSpace: "oklch",
+    components: [fraction, endpoint ? 0 : chroma, endpoint ? 0 : degrees],
+  };
+  if (alpha !== 1) {
+    value.alpha = alpha;
+  }
+  return value;
+}
+
+function parseColour(input) {
   if (hexColour.test(input)) {
     return input.toLowerCase();
+  }
+  const value = oklchValue(input);
+  if (value === null) {
+    return null;
+  }
+  const [lightness, chroma, hue] = value.components;
+  const percent = Number((lightness * 100).toFixed(6));
+  return `oklch(${percent}% ${chroma} ${hue}${value.alpha === undefined ? "" : ` / ${value.alpha}`})`;
+}
+
+function parseShadowColour(input) {
+  const colour = parseColour(input);
+  if (colour !== null) {
+    return colour;
   }
   const match = /^rgb\(\s*([^\s/]+)\s+([^\s/]+)\s+([^\s/]+?)(?:\s*\/\s*([^\s/]+))?\s*\)$/i.exec(input);
   if (match === null) {
@@ -141,7 +187,7 @@ function parseFontFamily(input) {
 function canonicalEdit(token, value) {
   switch (token.type) {
     case "color":
-      return hexColour.test(value) ? value.toLowerCase() : null;
+      return parseColour(value);
     case "dimension":
       return parseMeasurement(value, dimension, -Infinity);
     case "duration":

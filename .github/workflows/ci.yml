@@ -376,6 +376,7 @@ jobs:
         working-directory: src
         run: |
           tarball="$(node tools/web/pack-sdk.mjs build "$RUNNER_TEMP/web-sdk")"
+          python3 tools/perf/budgets.py check-artifact-size size-web-npm-tarball "$tarball"
           LUX_WEB_SDK_TARBALL="$tarball" node --test tools/site/scripts/web-sdk-package.browser.test.mjs
       - name: Upload the tested web SDK tarball
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -877,6 +878,10 @@ jobs:
         run: python3 tools/design/check_tokens.py
       - name: Check generated outputs for drift
         run: python3 tools/design/check_drift.py
+      - name: Check the theme schema, contract, example manifests and cases
+        run: python3 tools/design/check_theme_contract.py
+      - name: Check the theme format reference for drift
+        run: python3 tools/design/generate_theme_reference.py --check
 
   tokens_swift:
     name: Check Swift design-token output

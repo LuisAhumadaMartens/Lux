@@ -14,7 +14,7 @@ constexpr Tokens kDefaultTokens = Resolve();
 
 static_assert(kDefaultTokens.lux_token_target_sminimum == 44.0);
 static_assert(kDefaultTokens.lux_token_color_ssurface_sbase.components.blue ==
-              0.094);
+              0.09407);
 static_assert(kDefaultTokens.lux_token_motion_sduration_sshort ==
               Milliseconds(120.0));
 static_assert(kDefaultTokens.lux_token_motion_seasing_sstandard.x1 == 0.2);

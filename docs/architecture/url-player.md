@@ -181,9 +181,27 @@ A failure before the player first reported `kReady` is `kFatal`. A network failu
 so Umbra starts a new URL player at the playhead.
 
 `AvPlayerUrlPlayer::VideoLayer` returns the `AVPlayerLayer` that `SetBounds` positions and hides. Attaching it to a
-view or layer tree belongs to the port that owns the surface. The `UrlPlayerConformance` suite runs against it on macOS
-with a loopback HTTP server that serves the `hls_controls` fixture. The simulator and device runs the issue asks for
-need the Apple port and stay open.
+view or layer tree belongs to the port that owns the surface.
+
+### Provider conformance
+
+The `penumbra_apple_url_player_test` target serves the `hls_controls` fixture over loopback HTTP.
+`UrlPlayerConformance` exercises the AVPlayer provider. An integration test injects the provider into Lux's C++
+player and checks the HTML event order from load through playback completion.
+
+Run the suite in a macOS debug build configured with `LUX_PORT=apple`, or use the iOS Simulator preset. From the
+repository root, set `SIMULATOR_UDID` to the identifier of a booted iPhone or iPad from `xcrun simctl list devices booted`.
+
+```sh
+cmake --preset apple-ios-simulator-arm64 -DLUX_PORT=apple -DLUX_BUILD_TESTS=ON \
+  -DCMAKE_GTEST_DISCOVER_TESTS_DISCOVERY_MODE=PRE_TEST
+cmake --build --preset apple-ios-simulator-arm64 --target penumbra_apple_url_player_test
+test_bundle="$PWD/build/apple/apple-ios-simulator-arm64/penumbra/apple/penumbra_apple_url_player_test.app"
+xcrun simctl spawn "$SIMULATOR_UDID" "$test_bundle/penumbra_apple_url_player_test"
+```
+
+`PRE_TEST` defers GoogleTest discovery so the build can link the simulator executable without running it on
+macOS. The spawned process reads the fixture from the source tree.
 
 ## What remains
 
@@ -192,8 +210,8 @@ Two parts remain on [#364](https://github.com/LuisAhumadaMartens/lux/issues/364)
 1. **Player surface.** The public `Player` does not yet list the in-stream text tracks of the description in its
    text track list (their modes would have to drive `SelectTextTrack`), and no public call carries bounds to
    `SetBounds`; that call is a public API decision.
-2. **Apple port.** The Apple port of #204 and #205 has to create this provider, host the video layer and run
-   `UrlPlayerConformance` on a simulator and a device.
+2. **Apple port.** The Apple port of #204 and #205 has to create this provider and host the video layer. The
+   integrated port needs verification on simulators and reference devices.
 
 AirPlay video hand-off ([#365](https://github.com/LuisAhumadaMartens/lux/issues/365)) then supplies the
 external-playback need and moves a session between the paths with `UrlPlayerConfig::start_position`.

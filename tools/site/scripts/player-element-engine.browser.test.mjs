@@ -1719,17 +1719,22 @@ test("a stall shorter than the spinner delay shows no spinner", { skip: skipChro
   }
 });
 
-async function chooseSetting(page, group, label) {
+async function settingChoice(page, group, label) {
   await openSettings(page);
   await page.getByRole("menuitem", { name: group }).click();
-  await page.getByRole("menuitemradio").first().waitFor();
-  await page.getByRole("menuitemradio", { name: label, exact: true }).click();
+  const choice = page.getByRole("menuitemradio", { name: label, exact: true });
+  await choice.waitFor();
+  return choice;
+}
+
+async function chooseSetting(page, group, label) {
+  await (await settingChoice(page, group, label)).click();
   await page.getByRole("menu").waitFor({ state: "detached" });
 }
 
-function observeTimeline() {
+function observeTimeline(recordFrames) {
   const video = globalThis.fixture.element.videoElement;
-  const timeline = { waiting: 0, regressions: [], widths: [], choices: [], last: 0 };
+  const timeline = { waiting: 0, regressions: [], widths: [], choices: [], last: 0, frames: recordFrames ? [] : undefined };
   globalThis.timeline = timeline;
   video.addEventListener("waiting", () => {
     timeline.waiting += 1;
@@ -1747,11 +1752,15 @@ function observeTimeline() {
     timeline.last = time;
     requestAnimationFrame(sample);
   };
-  const sampleFrame = (_now, { mediaTime, width }) => {
-    if (timeline.widths.at(-1)?.width !== width) {
-      timeline.widths.push({ at: mediaTime, width });
-    }
+  let previousFrame;
+  const sampleFrame = (now, { mediaTime, width, presentedFrames, presentationTime, expectedDisplayTime }) => {
     video.requestVideoFrameCallback(sampleFrame);
+    const frame = { at: mediaTime, presentedFrames, droppedFrames: video.getVideoPlaybackQuality().droppedVideoFrames };
+    timeline.frames?.push({ ...frame, width, now, presentationTime, expectedDisplayTime });
+    if (timeline.widths.at(-1)?.width !== width) {
+      timeline.widths.push({ ...frame, width, previousFrame });
+    }
+    previousFrame = frame;
   };
   sample();
   video.requestVideoFrameCallback(sampleFrame);
@@ -1799,7 +1808,8 @@ async function settled(page, seconds) {
   await page.waitForFunction((time) => globalThis.fixture.element.videoElement.currentTime > time, await fixture(page, `element.videoElement.currentTime + ${seconds}`), { timeout: 30000 });
   return page.evaluate(() => {
     const { element, player, errors } = globalThis.fixture;
-    return { ...globalThis.timeline, paused: element.videoElement.paused, ended: element.videoElement.ended, error: element.videoElement.error?.message ?? player.error?.message ?? null, errors };
+    const { frames, ...timeline } = globalThis.timeline;
+    return { ...timeline, paused: element.videoElement.paused, ended: element.videoElement.ended, error: element.videoElement.error?.message ?? player.error?.message ?? null, errors };
   });
 }
 
@@ -1808,29 +1818,58 @@ function assertUninterrupted(result) {
     { waiting: 0, regressions: [], paused: false, ended: false, error: null, errors: [] }, JSON.stringify(result));
 }
 
-test("a quality choice while playing reaches the picture within three seconds of media time", { skip: skipChromium }, async () => {
+test("a quality choice while playing reaches the picture within three seconds of media time", { skip: skipChromium }, async (t) => {
   const { context, page, failures } = await openEngine({ "abr.enabled": false }, "/switch/master.m3u8");
+  let failed = false;
   try {
     await ready(page);
-    await startPlayback(page, 2.5);
-    await page.evaluate(observeTimeline);
+    await startPlayback(page, 0.25);
+    await page.evaluate(observeTimeline, Boolean(traceOutput));
     assert.equal(await fixture(page, "element.videoElement.videoWidth"), 160);
-    await chooseSetting(page, "Quality", "180p");
+    const choice = await settingChoice(page, "Quality", "180p");
+    const choiceAt = 3.25;
+    await page.waitForFunction((time) => globalThis.fixture.element.videoElement.currentTime >= time,
+      choiceAt, { timeout: 30000 });
+    await choice.click();
+    await page.getByRole("menu").waitFor({ state: "detached" });
+    const choices = await page.evaluate(() => globalThis.timeline.choices);
+    assert.equal(choices.length, 1, JSON.stringify(choices));
+    const [choiceTime] = choices;
+    assert.ok(choiceTime >= choiceAt && choiceTime < 3.75, `quality click missed its fixture window at ${choiceTime} s`);
     await page.waitForFunction(() => globalThis.timeline.widths.at(-1)?.width === 320, undefined, { timeout: 30000 });
     const result = await settled(page, 1);
-    assert.equal(result.choices.length, 1, JSON.stringify(result));
     assert.deepEqual(result.widths.map(({ width }) => width), [160, 320], JSON.stringify(result.widths));
     const statistics = await fixture(page, "({ switches: Number(player.getStatistics().renditionSwitchCount), bitrate: Number(player.getStatistics().averagePlaybackBitrateKbps) })");
     assert.ok(statistics.switches >= 1, JSON.stringify(statistics));
     assert.ok(statistics.bitrate > 0, JSON.stringify(statistics));
-    const [choiceTime] = result.choices;
-    const switchTime = result.widths[1].at;
+    const transition = result.widths[1];
+    t.diagnostic(`quality switch at ${choiceTime} s: ${JSON.stringify(transition)}`);
+    const switchTime = transition.at;
     const elapsed = switchTime - choiceTime;
     assert.ok(elapsed > 0 && elapsed <= 3, `the picture changed ${elapsed} s after the choice (${choiceTime} s to frame at ${switchTime} s)`);
     assertUninterrupted(result);
     assert.deepEqual(failures, []);
+  } catch (error) {
+    failed = true;
+    if (traceOutput) {
+      const timeline = await page.evaluate(() => globalThis.timeline ?? null).catch((diagnosticError) => {
+        t.diagnostic(`could not read the quality-switch timeline: ${diagnosticError.message}`);
+        return null;
+      });
+      try {
+        await mkdir(traceOutput, { recursive: true });
+        await writeFile(resolve(traceOutput, `${browserName}-quality-switch.json`),
+          `${JSON.stringify({ error: error.message, timeline, failures }, null, 2)}\n`);
+      } catch (diagnosticError) {
+        t.diagnostic(`could not save the quality-switch timeline: ${diagnosticError.message}`);
+      }
+    }
+    throw error;
   } finally {
-    await context.close();
+    await context.close().catch((cleanupError) => {
+      if (!failed) throw cleanupError;
+      t.diagnostic(`could not close the quality-switch context: ${cleanupError.message}`);
+    });
   }
 });
 
@@ -2591,6 +2630,7 @@ test("a flash and beep clip on the WebCodecs path passes the A/V sync analyser w
       const { element, player } = globalThis.fixture;
       const capture = globalThis.syncCapture;
       const offsets = [];
+      const clockSamples = [];
       let ticks = 0;
       let sampling = true;
       const startedAt = performance.now();
@@ -2601,6 +2641,7 @@ test("a flash and beep clip on the WebCodecs path passes the A/V sync analyser w
           if (performanceTime > 0) {
             offsets.push(performanceTime - contextTime * 1000);
           }
+          clockSamples.push([performance.now(), player.currentTime, capture.context.currentTime]);
         }
         if (sampling) {
           requestAnimationFrame(sample);
@@ -2614,9 +2655,22 @@ test("a flash and beep clip on the WebCodecs path passes the A/V sync analyser w
       capture.active = false;
       sampling = false;
       offsets.sort((left, right) => left - right);
+      const presented = capture.frames;
+      const videoRate = presented.length > 1
+        ? (presented.at(-1).media_time_ms - presented[0].media_time_ms) / (presented.at(-1).present_ms - presented[0].present_ms)
+        : null;
+      const rate = (index) => clockSamples.length > 1
+        ? (clockSamples.at(-1)[index] - clockSamples[0][index]) * 1000 / (clockSamples.at(-1)[0] - clockSamples[0][0])
+        : null;
       return {
         frames: capture.frames,
         windows: capture.windows,
+        series: clockSamples.filter((_, i) => i % 30 === 0).map(([w, c, x]) => [Math.round(w), Math.round((c - x) * 1000)]),
+        clockRate: rate(1),
+        contextRate: rate(2),
+        videoRate,
+        outputLatency: capture.context?.outputLatency ?? null,
+        baseLatency: capture.context?.baseLatency ?? null,
         sampleRate: capture.context?.sampleRate ?? null,
         offset: offsets[Math.floor(offsets.length / 2)] ?? null,
         offsetSpread: offsets.length > 0 ? offsets.at(-1) - offsets[0] : null,
@@ -2624,9 +2678,25 @@ test("a flash and beep clip on the WebCodecs path passes the A/V sync analyser w
         error: capture.error ?? player.error?.message ?? null,
       };
     }, untilInPage);
+    const onsets = (values, bright) => values.filter((value, index) => bright(value) && (index === 0 || !bright(values[index - 1])));
+    const windows = [];
+    for (const window of run.windows) {
+      if (windows.length === 0 || window.sample_position !== windows.at(-1).sample_position) {
+        windows.push(window);
+      }
+    }
+    const audioOnsets = onsets(windows, (window) => window.level > 0.25).map((window) => window.sample_position * 1000 / run.sampleRate);
+    const videoOnsets = onsets(run.frames, (frame) => frame.luma > 0.8).map((frame) => frame.present_ms);
+    const spacing = (times) => times.slice(1).map((time, index) => Math.round(time - times[index]));
+    const reversed = run.windows.flatMap((window, index) => index > 0 && window.sample_position <= run.windows[index - 1].sample_position
+      ? [[index, run.windows[index - 1].sample_position, window.sample_position]] : []);
     const summary = JSON.stringify({
+      series: run.series, clockRate: run.clockRate, contextRate: run.contextRate,
+      audioSpacing: spacing(audioOnsets), videoSpacing: spacing(videoOnsets),
+      reversedWindows: reversed.length, firstReversed: reversed.slice(0, 4),
       frames: run.frames.length, windows: run.windows.length, sampleRate: run.sampleRate,
       offset: run.offset, offsetSpread: run.offsetSpread, tickRate: run.tickRate, error: run.error,
+      videoRate: run.videoRate, outputLatency: run.outputLatency, baseLatency: run.baseLatency,
     });
     assert.equal(run.error, null, summary);
     assert.deepEqual(failures, []);
@@ -2654,7 +2724,7 @@ test("a flash and beep clip on the WebCodecs path passes the A/V sync analyser w
           sample_rate_hz: run.sampleRate,
           first_sample_position: 0,
           first_sample_capture_ms: run.offset,
-          windows: run.windows,
+          windows,
         },
       }));
       const analysed = spawnSync("python3", [

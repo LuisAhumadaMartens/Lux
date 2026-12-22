@@ -21,6 +21,7 @@
 #include <iterator>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -41,6 +42,13 @@
 #include "penumbra/interface/url_player_types.h"
 #include "penumbra_conformance/conformance.h"
 #include "penumbra_conformance/port_harness.h"
+#include "umbra/base/task_runner.h"
+#include "umbra/base/test_support/test_task_environment.h"
+#include "umbra/player/events.h"
+#include "umbra/player/play_result.h"
+#include "umbra/player/player.h"
+#include "umbra/player/player_access.h"
+#include "umbra/player/settings.h"
 
 #ifndef LUX_HLS_FIXTURE_DIR
 #error "LUX_HLS_FIXTURE_DIR must name the HLS fixture directory"
@@ -313,6 +321,111 @@ bool SpinUntil(const std::function<bool()>& done) {
     CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.05, kReturnAfterSource);
   }
   return done();
+}
+
+template <typename Event>
+umbra::player::Subscription RecordEvent(umbra::player::Player& player,
+                                        std::vector<umbra::player::EventType>& events) {
+  return player.AddEventListener<Event>(
+      [&events](const Event&) { events.push_back(Event::kType); });
+}
+
+namespace media = umbra::player;
+
+class AvPlayerIntegrationTest : public ::testing::Test {
+ protected:
+  void SetUp() override {
+    server_ = FixtureServer::Start(LUX_HLS_FIXTURE_DIR);
+    ASSERT_NE(server_, nullptr);
+    media::PlayerOptions options;
+    options.post_task = [this](std::function<void()> task, std::chrono::microseconds delay) {
+      EXPECT_TRUE(runner_->PostDelayedTask(std::move(task), absl::Microseconds(delay.count())));
+    };
+    options.runs_on_sequence = [this] { return runner_->RunsTasksInCurrentSequence(); };
+    RunOnControl([&] {
+      player_ = media::internal::PlayerAccess::CreateWithPort(
+          std::move(options),
+          std::make_unique<AvPlayerFakePort>(std::make_shared<test::RunnerAdapter>(runner_)));
+    });
+    ASSERT_NE(player_, nullptr);
+    RunOnControl([this] {
+      ASSERT_FALSE(player_->settings().Set("playback.path", std::string("avplayer")).has_value());
+    });
+  }
+
+  void TearDown() override {
+    RunOnControl([this] {
+      subscriptions_ = {};
+      player_.reset();
+    });
+  }
+
+  void RunOnControl(std::function<void()> task) {
+    ASSERT_TRUE(runner_->PostTask(std::move(task)));
+    environment_.RunUntilIdle();
+  }
+
+  void LoadFixture() {
+    RunOnControl([this] { player_->set_src(server_->BaseUrl() + "/master.m3u8"); });
+  }
+
+  void Play() {
+    RunOnControl([this] {
+      player_->Play([this](const media::PlayResult& result) { play_result_ = result.code; });
+    });
+  }
+
+  bool WaitForEvent(media::EventType event) {
+    bool reached_event = false;
+    SpinUntil([this, event, &reached_event] {
+      bool done = false;
+      RunOnControl([&] {
+        player_->DispatchEvents();
+        const bool has_error = player_->error().has_value();
+        EXPECT_FALSE(has_error);
+        reached_event = !has_error && std::ranges::find(events_, event) != events_.end();
+        done = reached_event || has_error;
+      });
+      return done;
+    });
+    return reached_event;
+  }
+
+  umbra::base::TestTaskEnvironment environment_;
+  std::shared_ptr<umbra::base::SequencedTaskRunner> runner_ =
+      environment_.CreateSequencedTaskRunner(umbra::base::TaskPriority::kControl);
+  std::unique_ptr<FixtureServer> server_;
+  std::vector<media::EventType> events_;
+  std::optional<media::PlayResultCode> play_result_;
+  std::unique_ptr<media::Player> player_;
+  std::array<media::Subscription, 7> subscriptions_;
+};
+
+TEST_F(AvPlayerIntegrationTest, PlaysHlsThroughLuxInHtmlEventOrder) {
+  using media::EventType;
+
+  RunOnControl([this] {
+    subscriptions_ = {
+        RecordEvent<media::LoadStartEvent>(*player_, events_),
+        RecordEvent<media::LoadedMetadataEvent>(*player_, events_),
+        RecordEvent<media::LoadedDataEvent>(*player_, events_),
+        RecordEvent<media::CanPlayEvent>(*player_, events_),
+        RecordEvent<media::PlayEvent>(*player_, events_),
+        RecordEvent<media::PlayingEvent>(*player_, events_),
+        RecordEvent<media::EndedEvent>(*player_, events_),
+    };
+  });
+  LoadFixture();
+  ASSERT_TRUE(WaitForEvent(EventType::kCanPlay));
+  Play();
+  ASSERT_TRUE(WaitForEvent(EventType::kEnded));
+  RunOnControl([this] { EXPECT_TRUE(player_->ended()); });
+  EXPECT_EQ(play_result_, media::PlayResultCode::kOk);
+  const std::vector expected{EventType::kLoadStart,  EventType::kLoadedMetadata,
+                             EventType::kLoadedData, EventType::kCanPlay,
+                             EventType::kPlay,       EventType::kPlaying,
+                             EventType::kEnded};
+  EXPECT_EQ(events_, expected);
 }
 
 class AvPlayerUrlPlayerTest : public ::testing::Test {

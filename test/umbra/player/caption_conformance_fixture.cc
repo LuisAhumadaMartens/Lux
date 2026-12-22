@@ -287,7 +287,7 @@ class CaptionSourceSink final : public pipeline::SampleSink {
   std::optional<base::ErrorDetail> error;
 };
 
-std::map<std::string, std::vector<TextCue>> DecodeCaptionTracks(
+std::map<std::string, DecodedCaptionTrack> DecodeCaptionTracks(
     Bytes bytes, const std::string& url, uint32_t track_id) {
   base::TestTaskEnvironment environment;
   const auto runner =
@@ -340,15 +340,26 @@ std::map<std::string, std::vector<TextCue>> DecodeCaptionTracks(
     return {};
   }
   EXPECT_EQ(sink->ended_track, track_id);
-  std::map<std::string, std::vector<TextCue>> captions;
+  std::map<std::string, DecodedCaptionTrack> captions;
   for (size_t index = 0; index < tracks.length(); ++index) {
     const std::shared_ptr<TextTrack> track = tracks.item(index);
-    captions.emplace(track->label(), track->cues());
+    captions.emplace(track->label(),
+                     DecodedCaptionTrack{.text_cues = track->cues(),
+                                         .bitmap_cues = track->bitmap_cues()});
   }
   return captions;
 }
 
-std::map<std::string, std::vector<TextCue>> DecodeMp4TextTrack(
+std::map<std::string, std::vector<TextCue>> TextCuesByLabel(
+    std::map<std::string, DecodedCaptionTrack> tracks) {
+  std::map<std::string, std::vector<TextCue>> cues;
+  for (auto& [label, track] : tracks) {
+    cues.emplace(label, std::move(track.text_cues));
+  }
+  return cues;
+}
+
+std::map<std::string, DecodedCaptionTrack> DecodeMp4TextTrack(
     Container container, const demux::test::TrackSpec& text) {
   const std::size_t frame_count = text.samples.size();
   auto video = Mp4Track(VideoCodec::kH264, std::vector<Frame>(frame_count));
@@ -458,7 +469,7 @@ std::map<std::string, std::vector<TextCue>> DecodeScriptedCaptions(
     bytes = BuildFragmentedMp4(codec, frames);
     url = "fake://example.test/captions.m4s";
   }
-  return DecodeCaptionTracks(std::move(bytes), url, track_id);
+  return TextCuesByLabel(DecodeCaptionTracks(std::move(bytes), url, track_id));
 }
 
 std::map<std::string, std::vector<TextCue>> DecodeMp4WebVtt(
@@ -480,7 +491,7 @@ std::map<std::string, std::vector<TextCue>> DecodeMp4WebVtt(
     text.samples.push_back(demux::test::MakeSample(
         static_cast<uint32_t>(sample->size()), kMp4FrameMilliseconds, 0, true));
   }
-  return DecodeMp4TextTrack(container, text);
+  return TextCuesByLabel(DecodeMp4TextTrack(container, text));
 }
 
 std::vector<TextCue> DecodeHlsWebVtt(std::string_view segment) {
@@ -515,7 +526,7 @@ std::vector<TextCue> DecodeDashWebVtt(std::string_view segment) {
        {"fake://example.test/subs/caption-2.vtt", segment}});
 }
 
-std::map<std::string, std::vector<TextCue>> DecodeMp4Imsc(
+std::map<std::string, DecodedCaptionTrack> DecodeMp4Imsc(
     Container container, std::string_view document) {
   constexpr uint32_t kTextTrack = 2;
   constexpr std::string_view kEmptyDocument =
@@ -571,8 +582,9 @@ std::map<std::string, std::vector<TextCue>> DecodeMatroskaSubRip() {
   spec.doc_type = "matroska";
   spec.tracks = {std::move(video), std::move(subrip)};
   spec.clusters.push_back(std::move(cluster));
-  return DecodeCaptionTracks(demux::test::BuildMkv(spec).bytes,
-                             "fake://example.test/captions.mkv", kVideoTrack);
+  return TextCuesByLabel(DecodeCaptionTracks(demux::test::BuildMkv(spec).bytes,
+                                             "fake://example.test/captions.mkv",
+                                             kVideoTrack));
 }
 
 std::map<std::string, std::vector<TextCue>> DecodeMatroskaAss() {
@@ -615,8 +627,9 @@ std::map<std::string, std::vector<TextCue>> DecodeMatroskaAss() {
   spec.doc_type = "matroska";
   spec.tracks = {std::move(video), std::move(ass)};
   spec.clusters.push_back(std::move(cluster));
-  return DecodeCaptionTracks(demux::test::BuildMkv(spec).bytes,
-                             "fake://example.test/captions.mkv", kVideoTrack);
+  return TextCuesByLabel(DecodeCaptionTracks(demux::test::BuildMkv(spec).bytes,
+                                             "fake://example.test/captions.mkv",
+                                             kVideoTrack));
 }
 
 }

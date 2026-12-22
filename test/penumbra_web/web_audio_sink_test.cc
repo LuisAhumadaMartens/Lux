@@ -72,13 +72,12 @@ AudioInfo Format() {
 }
 
 AudioDemand MakeDemand(uint64_t epoch, int64_t wanted, int64_t queued,
-                       double context_time_s) {
+                       double context_time_s, double output_delay_s = 0.017) {
   return AudioDemand{.epoch = epoch,
                      .frames_wanted = wanted,
                      .frames_queued = queued,
                      .context_time_s = context_time_s,
-                     .base_latency_s = 0.005,
-                     .output_latency_s = 0.012};
+                     .output_delay_s = output_delay_s};
 }
 
 class WebAudioSinkTest : public testing::Test {
@@ -193,17 +192,16 @@ TEST_F(WebAudioSinkTest, AnswersADemandWithTheQueuedSamplesAndItsEpoch) {
   EXPECT_EQ(source_->QueuedFrames(), 0U);
 }
 
-TEST_F(WebAudioSinkTest,
-       ReportsTheQueueThatRemainsPlusTheBaseAndOutputLatency) {
+TEST_F(WebAudioSinkTest, AddsTheSignedDeviceDelayToTheReportedQueue) {
   StartSink();
   source_->Push(2'400);
   state_->context_time_s = 1.02;
 
-  Send(MakeDemand(1, 4'800, 2'400, 1.0));
+  Send(MakeDemand(1, 4'800, 2'400, 1.0, -0.006));
 
   const auto latency = sink_->GetOutputLatency();
   ASSERT_TRUE(latency.ok());
-  EXPECT_EQ(latency->InMicroseconds(), 30'000 + 5'000 + 12'000);
+  EXPECT_EQ(latency->InMicroseconds(), 44'000);
 }
 
 TEST_F(WebAudioSinkTest, AReadsLatencyIsTheLatencyOfItsOwnDemand) {
@@ -234,9 +232,10 @@ TEST_F(WebAudioSinkTest, EmptyDemandsKeepTheLatencyOfTheLastRead) {
   StartSink();
   source_->Push(10);
   state_->context_time_s = 1.02;
-  Send(MakeDemand(0, 4'800, 2'400, 1.0));
+  Send(MakeDemand(0, 4'800, 2'400, 1.0, -0.003));
 
   Send(MakeDemand(0, 4'800, 0, 2.0));
+  EXPECT_TRUE(sink_->OutputLatencyIncludesQueue());
   EXPECT_EQ(sink_->GetOutputLatency()->InMicroseconds(), 47'000);
   Send(MakeDemand(0, 0, 4'800, 2.0));
   EXPECT_EQ(sink_->GetOutputLatency()->InMicroseconds(), 47'000);
@@ -336,37 +335,35 @@ TEST_F(WebAudioSinkTest, ClampsAContextTimeThatRunsBackwards) {
 
 TEST_F(WebAudioSinkTest, ALatencyThatCannotBeComputedIsUnknown) {
   StartSink();
-  source_->Push(100);
-  AudioDemand bad = MakeDemand(1, 100, 0, 0.0);
-  bad.output_latency_s = std::numeric_limits<double>::quiet_NaN();
-  Send(bad);
-  EXPECT_FALSE(sink_->GetOutputLatency()->is_finite());
+  for (const double delay : {std::numeric_limits<double>::quiet_NaN(),
+                             std::numeric_limits<double>::infinity()}) {
+    source_->Push(200);
+    Send(MakeDemand(1, 100, 0, 0.0));
+    ASSERT_TRUE(sink_->GetOutputLatency()->is_finite());
+    Send(MakeDemand(1, 100, 0, 0.0, delay));
+    EXPECT_TRUE(sink_->GetOutputLatency()->is_unknown());
+  }
 }
 
 TEST_F(WebAudioSinkTest, UnrepresentableLatencyIsUnknown) {
   StartSink();
   source_->Push(10);
-  AudioDemand demand = MakeDemand(0, 10, 0, 0.0);
-  demand.base_latency_s = std::numeric_limits<double>::max();
-  Send(demand);
+  Send(MakeDemand(0, 10, 0, 0.0, std::numeric_limits<double>::max()));
   EXPECT_TRUE(sink_->GetOutputLatency()->is_unknown());
 }
 
-TEST_F(WebAudioSinkTest, ADrainedQueueLeavesTheContextLatencies) {
+TEST_F(WebAudioSinkTest, FloorsTheLatencyAtTheCurrentRenderPosition) {
   StartSink();
   source_->Push(1);
   state_->context_time_s = 1.5;
-  Send(MakeDemand(0, 4'800, 960, 1.0));
+  Send(MakeDemand(0, 4'800, 960, 1.0, -0.483));
   EXPECT_EQ(sink_->GetOutputLatency()->InMicroseconds(), 17'000);
 }
 
-TEST_F(WebAudioSinkTest, NegativeLatenciesAndQueuesCountAsZero) {
+TEST_F(WebAudioSinkTest, FloorsLatencyAtZeroWhenOutputHasAlreadyPassed) {
   StartSink();
   source_->Push(1);
-  AudioDemand demand = MakeDemand(0, 4'800, -10, 1.0);
-  demand.base_latency_s = -1.0;
-  demand.output_latency_s = -1.0;
-  Send(demand);
+  Send(MakeDemand(0, 4'800, -10, 1.0, -0.001));
   EXPECT_EQ(sink_->GetOutputLatency()->InMicroseconds(), 0);
 }
 
@@ -569,6 +566,7 @@ TEST_F(WebAudioSinkTest, DrainingReadsTheElapsedFramesAndDiscardsThem) {
   EXPECT_EQ(source_->LastRequest(), size_t{960} * kChannels * sizeof(float));
   EXPECT_EQ(source_->QueuedFrames(), static_cast<size_t>(kRate) - 960U);
   EXPECT_TRUE(state_->writes.empty());
+  EXPECT_FALSE(sink_->OutputLatencyIncludesQueue());
   EXPECT_EQ(*sink_->GetOutputLatency(), TimeDelta::Zero());
 }
 

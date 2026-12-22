@@ -347,6 +347,14 @@ class LiteralLintTest(unittest.TestCase):
             self.assertTrue(check_literals.violations(value, 'ui'), value)
         self.assertFalse(check_literals.violations('icon.play "Movie 123"', 'ui'))
 
+    def test_distinguishes_android_paths_from_generated_attributes(self):
+        for value in ('android:pathData="M 0 0"', "pathData='m.5-.5'"):
+            with self.subTest(value=value):
+                self.assertTrue(check_literals.violations(value, 'ui'))
+        for value in ('android:pathData="${path}"', 'android:pathData="([^"]+)"'):
+            with self.subTest(value=value):
+                self.assertFalse(check_literals.violations(value, 'ui'))
+
     def test_detects_compact_svg_path_strings(self):
         for value in ('"m.5-.5h2v3z"', '"M.5.5H2"', '"M+1e1,2. L3 4"', '"M0 0 2 2Z"', '"M 12 34 Z M 5 6"'):
             with self.subTest(value=value):

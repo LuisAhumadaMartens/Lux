@@ -322,7 +322,7 @@ change.
 
 ```text
 worklet                                   main thread (control sequence)
-queue < low watermark ──demand{frames wanted, frames queued, context time, latencies}──▶
+queue < low watermark ──demand{frames wanted, frames queued, context time}──▶
                                           WebAudioSink reads the AudioRing (records the read time)
               ◀──samples{interleaved f32, transferred}──                     AudioOutputDriver.Write
 ```
@@ -343,16 +343,32 @@ queue < low watermark ──demand{frames wanted, frames queued, context time, l
 
 ### Latency and the clock
 
-For each read the sink computes the output latency of the samples it just read:
+The driver estimates when the demand's context time reaches the device relative to now.
+The following equation applies when
+[`getOutputTimestamp()`](https://www.w3.org/TR/webaudio-1.1/#dom-audiocontext-getoutputtimestamp)
+reports a finite timestamp with a positive performance time.
 
 ```text
-queued_now   = demand.frames_queued − (context_time_now − demand.context_time) × sample_rate
-latency      = max(queued_now, 0) / sample_rate + base_latency + output_latency
+output_delay = demand.context_time − timestamp.context_time
+               + (timestamp.performance_time − performance.now()) / 1000
 ```
 
-`output_latency` is the context's `outputLatency` where the browser reports it, and zero otherwise. The reference
-player feeds the latency to its clock with the read time the ring recorded, as on the desktop, and slews changes
-larger than its threshold.
+If the timestamp is unavailable, the driver subtracts elapsed context time from
+`baseLatency + outputLatency`, treating missing latency values as zero. The delay can
+be negative when the device has already played past the demand's context time.
+
+The sink adds the queued duration to the delay and floors it at zero.
+When the queue has drained, the calculation uses the current render position as the earliest
+start for the next sample.
+
+```text
+elapsed      = max(context_time_now − demand.context_time, 0)
+queued       = max(demand.frames_queued, 0) / sample_rate
+latency      = max(output_delay + max(queued, elapsed), 0)
+```
+
+The reference player feeds the latency to its clock with the read time the ring
+recorded and slews changes larger than its threshold.
 
 The sink reads whole frames of interleaved 32-bit float audio. Each demand can read at most one second of
 audio and transfer at most 1 MiB. It samples the context time just before the read. A successful write records
@@ -432,6 +448,21 @@ as much as its latency is higher. The reference player therefore compares the tw
 audible position that the second read predicts is within five milliseconds of the one that the first predicted, it
 takes the new latency without a slew. A latency change that does move the sound still slews over 300 ms. Starting
 playback, muted or not, does not move the clock by more than the resynchronisation bounds.
+
+The two reads can disagree at a start. The first write goes to an empty queue, so its sound begins when the write
+reaches the worklet, which is later than the read predicted by the time the message took. On a loaded machine that is
+tens of milliseconds. The slew guides the clock towards the new audible position. Applying the whole change in queue
+depth would pull the clock about 100 ms behind the sound. At the first read that drives it, the clock holds the
+position it has reached until the sound catches up with that position. Before the worklet's first demand, the clock
+can advance.
+
+Later reads can report different latencies as the queue depth varies. `AudioContext.currentTime` advances a device
+buffer at a time. A 10 ms buffer at 48 kHz contains 480 frames, so its boundary moves relative to the worklet's
+128-frame quanta. The reported latency can change by several milliseconds while the sound plays continuously.
+Each read keeps its own latency during a slew. If the latency changes and the two audible predictions differ by
+more than five milliseconds, the next slew starts from the current clock position. This keeps timing errors from
+adding up over successive device buffers.
+[The media clock](media-clock.md#audio-master-wiring-in-the-reference-player) describes these rules.
 
 ## Threads and re-entry
 

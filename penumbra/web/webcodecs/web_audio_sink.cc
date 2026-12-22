@@ -34,18 +34,16 @@ TimeDelta DemandOutputLatency(const AudioDemand& demand, double context_time_s,
                               int32_t sample_rate) {
   if (sample_rate <= 0 || !std::isfinite(context_time_s) ||
       !std::isfinite(demand.context_time_s) ||
-      !std::isfinite(demand.base_latency_s) ||
-      !std::isfinite(demand.output_latency_s)) {
+      !std::isfinite(demand.output_delay_s)) {
     return TimeDelta::Unknown();
   }
   const double elapsed_s =
       std::max(context_time_s - demand.context_time_s, 0.0);
-  const double queued_frames =
-      static_cast<double>(std::max<int64_t>(demand.frames_queued, 0)) -
-      (elapsed_s * static_cast<double>(sample_rate));
-  const double queued_s = std::max(queued_frames, 0.0) / sample_rate;
-  const double latency_s = queued_s + std::max(demand.base_latency_s, 0.0) +
-                           std::max(demand.output_latency_s, 0.0);
+  const double queued_s =
+      static_cast<double>(std::max<int64_t>(demand.frames_queued, 0)) /
+      sample_rate;
+  const double latency_s =
+      std::max(demand.output_delay_s + std::max(queued_s, elapsed_s), 0.0);
   const double micros = latency_s * kMicrosecondsPerSecond;
   if (micros >= static_cast<double>(std::numeric_limits<int64_t>::max())) {
     return TimeDelta::Unknown();
@@ -127,6 +125,10 @@ absl::StatusOr<TimeDelta> WebAudioSink::GetOutputLatency() const {
   return latency_;
 }
 
+bool WebAudioSink::OutputLatencyIncludesQueue() const {
+  return latency_includes_queue_;
+}
+
 absl::Status WebAudioSink::Stop() {
   Release();
   return absl::OkStatus();
@@ -139,6 +141,7 @@ void WebAudioSink::Release() {
   }
   source_.reset();
   latency_ = TimeDelta::Unknown();
+  latency_includes_queue_ = false;
   StopDraining();
   unmuted_without_sound_ = false;
   resume_requested_ = false;
@@ -184,6 +187,7 @@ void WebAudioSink::Flush() {
   }
   epoch_ = driver_->Discard();
   latency_ = TimeDelta::Unknown();
+  latency_includes_queue_ = false;
   drain_remainder_frames_ = 0.0;
 }
 
@@ -267,6 +271,7 @@ void WebAudioSink::Drain(double timestamp_ms) {
   }
   if (read_frames) {
     latency_ = TimeDelta::Zero();
+    latency_includes_queue_ = false;
   }
 }
 
@@ -299,9 +304,11 @@ void WebAudioSink::OnDemand(const AudioDemand& demand) {
                              frames_read * static_cast<size_t>(channels)));
   if (written.ok()) {
     latency_ = DemandOutputLatency(demand, read_time, format_.sample_rate);
+    latency_includes_queue_ = latency_.is_finite();
     return;
   }
   latency_ = TimeDelta::Unknown();
+  latency_includes_queue_ = false;
   if (on_error_ != nullptr) {
     on_error_(PortError{.status = written,
                         .category = PortErrorCategory::kOutput,
