@@ -254,7 +254,7 @@ TEST_F(AdUiBridgeTest, KeyboardOnlySkipAndLearnMoreReachTheProvider) {
   EXPECT_TRUE(refused_.empty());
 }
 
-TEST_F(AdUiBridgeTest, ClickDoesNotPauseWhenTheSettingIsOff) {
+TEST_F(AdUiBridgeTest, ClickUsesTheCurrentPauseSetting) {
   ads::BuiltInAdProvider provider(NoBreaks());
   Wire(provider, Options(false));
   ASSERT_TRUE(
@@ -268,6 +268,10 @@ TEST_F(AdUiBridgeTest, ClickDoesNotPauseWhenTheSettingIsOff) {
   EXPECT_EQ(Modes().ad_phase, ui::AdPhase::kPlaying);
   EXPECT_EQ(Modes().ad_skip, ui::AdSkip::kNotSkippable);
   EXPECT_FALSE(Control(ControlId::kSkipAd)->visible);
+  bridge_->SetPauseOnClick(true);
+  Activate(ControlId::kAdLearnMore);
+  EXPECT_EQ(opened_.size(), 2U);
+  EXPECT_EQ(Count(AdProviderEvent::Type::kAdPause), 1U);
 }
 
 TEST_F(AdUiBridgeTest, AClickReportedByTheHostOpensTheSameClickThrough) {
