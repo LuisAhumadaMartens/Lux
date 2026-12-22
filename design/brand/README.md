@@ -55,6 +55,9 @@ node tools/site/scripts/generate-brand-icons.mjs --output build/brand-icons
   name to `AppIcon`. The cat and play triangle are separate vector layers on the dark fill.
   Icon Composer provides the dark, tinted and clear appearances, and Xcode generates the
   fallback icon resources for older operating systems.
+  For an existing app target, replace its previous `AppIcon` set with the package and
+  keep the other assets in its catalogue. Generate into a fresh output directory to
+  avoid retaining the earlier iOS and macOS catalogues alongside the package.
 - **tvOS** uses separate front and back parallax layers, plus standard and wide top-shelf images
   in `tvos/Assets.xcassets`. Select `App Icon & Top Shelf Image` as the asset set name.
 - **Android** uses `@mipmap/ic_launcher` with a colour foreground and a dark background
