@@ -64,6 +64,14 @@ if(LUX_FUZZING)
     LIBRARIES penumbra_ffmpeg_fuzz_decode)
 endif()
 
+if(TARGET penumbra::desktop_crypto)
+  lux_add_fuzz_target(
+    NAME crypto_signature_fuzzer
+    SOURCES crypto_signature_fuzzer/crypto_signature_fuzzer.cc
+    CORPUS crypto_signature_fuzzer/corpus
+    LIBRARIES penumbra::desktop_crypto)
+endif()
+
 if(TARGET penumbra::desktop_udp)
   lux_add_fuzz_target(
     NAME udp_rtp_fuzzer
