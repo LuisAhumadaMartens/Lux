@@ -2,8 +2,10 @@
 #define LUX_DESKTOP_UI_DESKTOP_WINDOW_H_
 
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <string>
+#include <string_view>
 
 #include "umbra/player/player.h"
 
@@ -35,6 +37,10 @@ class DesktopWindow {
 
   [[nodiscard]] bool PumpEvents();
   [[nodiscard]] bool RenderFrame();
+  [[nodiscard]] bool PlayVast(
+      std::string_view response,
+      std::function<void(std::string_view)> on_error = {});
+  void ResumeAd();
 
  private:
   friend class internal::DesktopWindowAccess;
@@ -42,8 +48,8 @@ class DesktopWindow {
   [[nodiscard]] static std::unique_ptr<DesktopWindow> CreateWithClock(
       umbra::player::Player& player, const DesktopWindowOptions& options,
       const umbra::base::TickClock& clock);
-  explicit DesktopWindow(std::unique_ptr<Impl> impl);
-  std::unique_ptr<Impl> impl_;
+  explicit DesktopWindow(std::shared_ptr<Impl> impl);
+  std::shared_ptr<Impl> impl_;
 };
 
 }

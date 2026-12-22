@@ -7,6 +7,7 @@
 #include <limits>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -132,6 +133,21 @@ TEST(MediaFileSelectorTest, AppliesDeliveryAndMaximumBitrateSettings) {
   EXPECT_EQ(*selected.index, 0U);
   EXPECT_EQ(selected.error_code, 0U);
   ASSERT_EQ(capabilities.requests.size(), 1U);
+}
+
+TEST(MediaFileSelectorTest, QueriesDecoderForTheStreamInsideAdaptiveManifests) {
+  for (const std::string_view mime :
+       {"application/vnd.apple.mpegurl", "application/dash+xml"}) {
+    VastCreative creative;
+    creative.media_files = {File("https://example.test/manifest", "streaming",
+                                 std::string(mime), "avc1.42E01E", 400000, 640,
+                                 360)};
+    const FakeCapabilities capabilities;
+    EXPECT_EQ(SelectMediaFile(creative, {}, capabilities).index, 0U);
+    ASSERT_EQ(capabilities.requests.size(), 1U);
+    EXPECT_TRUE(capabilities.requests.front().mime_type.empty());
+    EXPECT_EQ(capabilities.requests.front().stream.codec_string, "avc1.42E01E");
+  }
 }
 
 TEST(MediaFileSelectorTest, RejectsValuesOutsideCapabilityRequestRange) {

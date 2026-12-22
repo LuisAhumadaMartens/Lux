@@ -5,13 +5,10 @@
 #include <memory>
 
 #include "lux/desktop_ui/desktop_window.h"
+#include "umbra/ui/driver.h"
 
 namespace umbra::base {
 class TickClock;
-}
-
-namespace umbra::ui {
-class UiDriver;
 }
 
 namespace lux::desktop_ui {
