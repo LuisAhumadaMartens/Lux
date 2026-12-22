@@ -248,6 +248,7 @@ class ClassifyChangesTest(unittest.TestCase):
             "antumbra/generated/DesignTokens.ts", "antumbra/design_tokens/CMakeLists.txt",
             ".github/workflows/ci.yml", "tools/ci/require_ci_jobs.py",
             "docs/reference/design-tokens.md", "web/lux_player_element.mjs",
+            "docs/reference/theme-format.md",
         ]
         unrelated = [
             "design/README.md", "docs/guide.md", "umbra/example.cc", "CMakeLists.txt",
@@ -260,7 +261,7 @@ class ClassifyChangesTest(unittest.TestCase):
         for path in unrelated:
             with self.subTest(path=path):
                 self.assertFalse(classify_changes.needs_tokens(path))
-        self.write("docs/reference/design-tokens.md")
+        self.write("docs/reference/theme-format.md")
         self.compare(self.commit())
         self.assertEqual(
             self.output(),

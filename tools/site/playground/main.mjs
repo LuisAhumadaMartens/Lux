@@ -88,7 +88,7 @@ function showContrast(context, computed, rows) {
     const second = luminance(background);
     const ratio = (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
     ratioCell.textContent = `${ratio.toFixed(2)}:1`;
-    resultCell.textContent = ratio < pair.minimum ? `Below ${pair.minimum}:1` : "Pass";
+    resultCell.textContent = `${ratio < pair.minimum ? "Below" : "Meets"} ${pair.minimum}:1 in preview`;
   }
 }
 
@@ -142,7 +142,7 @@ async function startEditor() {
       status.textContent = result === null
         ? "Edit a token to export it."
         : `${result.changes.length} ${result.changes.length === 1 ? "override" : "overrides"} ready.` +
-          (failing === 0 ? "" : ` ${failing} contrast ${failing === 1 ? "pair is" : "pairs are"} below the minimum, so the token validator will reject this theme.`);
+          (failing === 0 ? "" : ` ${failing} contrast ${failing === 1 ? "pair is" : "pairs are"} below the preview minimum.`);
     } catch (error) {
       if (!(error instanceof ExportError)) {
         throw error;

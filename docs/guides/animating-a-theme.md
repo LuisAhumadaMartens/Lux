@@ -3,7 +3,7 @@
 **Status:** this guide describes the format decided in
 [ADR-0069](../adr/0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md). The theme engine is
 not built yet, so nothing here runs today. The
-[draft schema and example manifests](../research/theme-format-draft/README.md) are the nearest thing to try.
+[theme schema and example manifests](../../design/contract/README.md) are the nearest thing to try.
 
 A Lux theme animates through data in `theme.json`. You describe keyframes over vector properties, and the player
 plays them. There is no script, no expression and no ready-made effect: Lux gives you slots and primitives, and
@@ -233,5 +233,5 @@ contains a Lottie runtime.
 
 - [ADR-0069](../adr/0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md), which defines
   the theme folder and the rules above
-- [Draft theme schema and examples](../research/theme-format-draft/README.md)
+- [Theme contract, schema and examples](../../design/contract/README.md)
 - [Accessibility](accessibility.md), for how reduced motion reaches the player on each platform

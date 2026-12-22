@@ -1,6 +1,7 @@
 schema: 1
 device_classes:
   ci-linux-x64: GitHub-hosted Linux x64 runner; sizes and memory limits are deterministic, timings are not.
+  ci-macos-arm64: GitHub-hosted macOS arm64 runner for Apple package builds.
   web-desktop-profile: Headless Chromium on a CI runner at 1280x720 without CPU throttling.
   web-mobile-profile: Headless Chromium on a CI runner at 390x844 with a 4x CPU slowdown.
   web-tv-profile: Headless Chromium on a CI runner at 1920x1080 with a 6x CPU slowdown.
@@ -545,15 +546,19 @@ budgets:
     gate: ci
     reason: The Android packaging (#181) has not landed, so no AAR exists to measure.
   - id: size-apple-xcframework
-    title: XCFramework with all Apple slices
+    title: Compressed XCFramework release archive with all Apple slices
     platform: ios
-    device_class: reference-iphone
+    device_class: ci-macos-arm64
     metric: package-size
     unit: bytes
-    status: pending
+    status: measured
     owner: LuisAhumadaMartens
     gate: ci
-    reason: The XCFramework builds locally, but no job measures its size yet; the size must be taken from the release pipeline (#273).
+    source: artifact-size:apple-xcframework
+    baseline: 11773804
+    baselined: "2026-12-21"
+    limit: 12400000
+    enforced_by: .github/workflows/apple.yml
   - id: ttff-android
     title: Time from load() to the first presented frame on the Android phone
     platform: android

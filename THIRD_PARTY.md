@@ -273,7 +273,16 @@ the policy check must verify the installed copyright against the reviewed terms.
 | Use | Embedded in the desktop UI library at build time. Binary distributions must carry the OFL text and the copyright line, "Copyright (c) 2016 The Inter Project Authors" |
 
 OFL-1.1 is conditional in [`licence_policy.json`](tools/ci/licence_policy.json) for fonts and needs a review. This
-entry is that review for the one bundled font; the vcpkg inventory does not see it because it is a vendored file.
+entry records the review for Inter, which is a vendored file outside the vcpkg inventory.
+
+### Test font for Japanese captions
+
+The desktop caption golden uses a [Noto Sans JP Regular 2.004 subset](test/antumbra/desktop_ui/captions/noto_sans_jp_subset.ttf)
+under OFL-1.1. It retains the Adobe copyright notice in the font and in the
+[licence file](test/antumbra/desktop_ui/captions/noto_sans_jp_OFL.txt).
+The Google Fonts subset uses the Noto Sans JP name and leaves the Reserved Font Name `Source` unused.
+The [fixture instructions](docs/architecture/text-golden-testing.md#japanese-test-font) record its source and checksum.
+Only the test executable loads the font.
 
 ### Font outlines in the brand artwork
 

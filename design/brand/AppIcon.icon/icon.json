@@ -1,0 +1,49 @@
+{
+  "fill": {
+    "solid": "extended-srgb:0.06275,0.07451,0.10196,1.00000"
+  },
+  "groups": [
+    {
+      "layers": [
+        {
+          "image-name": "Play.svg",
+          "name": "Play triangle",
+          "glass": false,
+          "position-specializations": [
+            {
+              "idiom": "square",
+              "value": {
+                "scale": 1,
+                "translation-in-points": [
+                  0,
+                  0
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "image-name": "Prism.svg",
+          "name": "Prism cat",
+          "glass": false,
+          "position-specializations": [
+            {
+              "idiom": "square",
+              "value": {
+                "scale": 1,
+                "translation-in-points": [
+                  0,
+                  0
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "specular": true
+    }
+  ],
+  "supported-platforms": {
+    "squares": "shared"
+  }
+}

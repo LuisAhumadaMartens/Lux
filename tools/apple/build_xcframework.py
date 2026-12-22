@@ -99,6 +99,7 @@ def create_framework(source, build_root, slice_name, preset, sdk, platform, arch
         "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" "
         "\"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n"
         "<plist version=\"1.0\"><dict>"
+        "<key>CFBundleExecutable</key><string>Lux</string>"
         "<key>CFBundleIdentifier</key><string>cat.lux.sdk</string>"
         "<key>CFBundleName</key><string>Lux</string>"
         "<key>CFBundlePackageType</key><string>FMWK</string>"
