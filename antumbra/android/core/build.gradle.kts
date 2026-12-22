@@ -23,6 +23,7 @@ android {
                     "-DCMAKE_TOOLCHAIN_FILE=${repositoryRoot.resolve("cmake/toolchains/android-vcpkg.cmake").invariantSeparatorsPath}",
                     "-DANDROID_STL=c++_shared",
                     "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON",
+                    "-DCMAKE_CXX_SCAN_FOR_MODULES=OFF",
                     "-DLUX_PORT=none",
                     "-DLUX_BUILD_TESTS=OFF",
                     "-DLUX_BUILD_UI=ON",

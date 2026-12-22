@@ -41,7 +41,9 @@ boundaries. AGP packages `libc++_shared.so` next to `liblux.so`.
 
 `externalNativeBuild` points AGP at the repository's root `CMakeLists.txt`, with `LUX_PORT=none` because Android
 has no Penumbra port yet, and builds only the `lux_android_jni` target. The target links `umbra::c_api` and exports
-one JNI function for now, `Lux.apiVersion()`; the full binding is issue #182.
+one JNI function for now, `Lux.apiVersion()`; the full binding is issue #182. The build sets
+`CMAKE_CXX_SCAN_FOR_MODULES=OFF`, as the host presets do: the project uses no C++ modules, and CMake's module scan would
+otherwise try to build a standard-library module from the host's libstdc++ headers under the NDK compiler.
 
 The CMake toolchain file [`cmake/toolchains/android-vcpkg.cmake`](../../cmake/toolchains/android-vcpkg.cmake)
 chain-loads the NDK toolchain through vcpkg and picks the vcpkg triplet from the ABI that AGP asks for:
