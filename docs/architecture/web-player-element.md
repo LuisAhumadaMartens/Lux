@@ -43,6 +43,7 @@ running. The element never creates or disposes a player.
 | `labels` | Overrides the shared menu labels for captions, captions off and speed, as well as the statistics and picture-in-picture controls and the rotate hint. |
 | `fullscreenMode`, `requestFullscreen()`, `exitFullscreen()` | The fullscreen mode in use or about to be used, and the calls that enter and leave it. See Fullscreen and picture-in-picture below. |
 | `videoElement`, `canvasElement` | The media surfaces for an output path to attach to. |
+| `adContainer` | The element an ad SDK draws in, above the controls. It takes pointer events only while it has the `data-active` attribute. See [IMA client-side ads on the web](../guides/ima-ads-web.md). |
 | `uiFactory` | The function that creates the UI from the player and `{ layout, rtl }`. It defaults to `LuxUi.create`. Tests replace it with a fake that serves recorded sections. |
 | `ui` | The current UI object, or `null`. |
 

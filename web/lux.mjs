@@ -1,5 +1,6 @@
 import { settingKinds } from "./generated/settings.mjs";
 import { alternateSourceFor, applyMediaOutputSetting, offerMediaOutput } from "./media_output.mjs";
+import { committedOutputFor, observeOutputCommit, reportOutputCommit } from "./output_commit.mjs";
 
 const eventNames = [
   "loadstart", "progress", "suspend", "abort", "error", "emptied", "stalled",
@@ -702,6 +703,7 @@ export class LuxPlayer extends EventTarget {
       const handle = module.HEAPU64[handlePointer >>> 3];
       const player = new LuxPlayer(module, handle, notifyPointer, token);
       player.mediaOutput = mediaOutput;
+      player.observeOutputCommit(options.video ?? null);
       livePlayers.register(player, { handle, token }, player);
       return player;
     } catch (error) {
@@ -739,6 +741,8 @@ export class LuxPlayer extends EventTarget {
     this.adTimeMapping = null;
     this.adTimeMappingPointers = [];
     this.mediaOutput = null;
+    this.outputElement = null;
+    this.stopObservingOutput = null;
     this.pumpTimer = null;
     this.ui = null;
     this.captions = null;
@@ -799,10 +803,32 @@ export class LuxPlayer extends EventTarget {
     this.pumpTimer = timer;
   }
 
+  get committedOutput() {
+    return committedOutputFor(this.outputElement);
+  }
+
+  dispatchPlayerEvent(data) {
+    if (data.type === "emptied") {
+      reportOutputCommit(this.outputElement, null);
+    }
+    this.dispatchEvent(new CustomEvent(data.type, { detail: data }));
+  }
+
+  observeOutputCommit(element) {
+    this.outputElement = element;
+    this.stopObservingOutput = observeOutputCommit(element, (path) => {
+      if (path !== null) {
+        this.dispatchEvent(new CustomEvent("outputcommitted", { detail: { type: "outputcommitted", path } }));
+      }
+    });
+  }
+
   dispose() {
     if (this.disposed) {
       return;
     }
+    this.stopObservingOutput?.();
+    this.stopObservingOutput = null;
     if (this.fault === null) {
       check(this.module, this.module._lux_player_destroy(this.handle), "player destruction");
     } else {
@@ -1683,7 +1709,7 @@ export class LuxPlayer extends EventTarget {
         if (this.deferredEvent !== null) {
           const data = this.deferredEvent;
           this.deferredEvent = null;
-          this.dispatchEvent(new CustomEvent(data.type, { detail: data }));
+          this.dispatchPlayerEvent(data);
           if (this.disposed) {
             break;
           }
@@ -1786,7 +1812,7 @@ export class LuxPlayer extends EventTarget {
           this.yieldDrain();
           break;
         }
-        this.dispatchEvent(new CustomEvent(data.type, { detail: data }));
+        this.dispatchPlayerEvent(data);
         if (this.disposed) {
           break;
         }

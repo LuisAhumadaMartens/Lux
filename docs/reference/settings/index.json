@@ -123,6 +123,11 @@
       "type": "string",
       "url": "reference/settings/ads/#ads.ima.ppid"
     },
+    "ads.ima.sdk_load_timeout_ms": {
+      "default": 5000,
+      "type": "integer",
+      "url": "reference/settings/ads/#ads.ima.sdk_load_timeout_ms"
+    },
     "ads.interstitials.asset_list_timeout_ms": {
       "default": 5000,
       "type": "integer",

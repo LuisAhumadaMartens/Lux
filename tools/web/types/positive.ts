@@ -24,8 +24,8 @@ import type { LuxUiEffectDetail, LuxUiFrame, LuxUiModesSection, LuxUiSectionName
 import { LuxCaptions } from "../../../web/lux_captions.mjs";
 import { IMA_DAI_SDK_URL, LuxImaDaiError, LuxImaDaiStream, loadImaDaiSdk } from "../../../web/lux_ima_dai.mjs";
 import type { LuxImaDaiCuePoint, LuxImaDaiLoadedStream, LuxImaDaiSeekPlan } from "../../../web/lux_ima_dai.mjs";
-import { IMA_ADS_CAPABILITIES, IMA_DEBUG_SDK_URL, IMA_SDK_URL, LuxImaAds, LuxImaError, bridgeImaAds, imaClientSideBreaks, loadImaSdk } from "../../../web/lux_ima_ads.mjs";
-import type { LuxImaAdsLoaded } from "../../../web/lux_ima_ads.mjs";
+import { IMA_ADS_CAPABILITIES, IMA_DEBUG_SDK_URL, IMA_SDK_URL, LuxImaAds, LuxImaError, attachImaAds, bridgeImaAds, imaClientSideBreaks, loadImaSdk } from "../../../web/lux_ima_ads.mjs";
+import type { LuxImaAdsLoaded, LuxImaSession } from "../../../web/lux_ima_ads.mjs";
 import type { LuxCaptionCue, LuxCaptionDocument, LuxCaptionFrame } from "../../../web/lux_captions.mjs";
 import { CaptionLayer } from "../../../web/caption_layer.mjs";
 import { CaptionMirror } from "../../../web/caption_mirror.mjs";
@@ -321,3 +321,26 @@ const imaBridgeBreakId: string = imaBridge.activeBreakId;
 void imaBridgeBreakId;
 void imaClientSideBreaks([0, -1]);
 imaBridge.destroy();
+
+const imaSession: LuxImaSession = attachImaAds({ element, adTagUrl: "https://ads.example/vmap.xml", vastLoadTimeoutMs: 8000 });
+const imaSessionBridgeless: LuxImaSession = attachImaAds({ player, adContainer: adsContainer, videoElement: adsVideo, adsResponse: "<vmap/>" });
+void imaSessionBridgeless.state;
+imaSession.addEventListener("aderror", (event) => {
+  const code: string = event.detail.providerCode;
+  void code;
+});
+imaSession.addEventListener("statechange", (event) => {
+  const state: string = event.detail.state;
+  void state;
+});
+const sessionAds: LuxImaAds | null = imaSession.ads;
+void sessionAds;
+imaSession.destroy();
+const committed: "mse" | "webcodecs" | null = player.committedOutput;
+void committed;
+player.addEventListener("outputcommitted", (event) => {
+  const path: "mse" | "webcodecs" = event.detail.path;
+  void path;
+});
+const adContainerElement: HTMLElement = element.adContainer;
+void adContainerElement;

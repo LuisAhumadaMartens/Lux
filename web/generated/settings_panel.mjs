@@ -493,6 +493,26 @@ export const settingsPanelDescriptors = [
     "replacement": ""
   },
   {
+    "key": "ads.ima.sdk_load_timeout_ms",
+    "group": "ads",
+    "kind": "integer",
+    "control": "number",
+    "default": 5000,
+    "minimum": 1000,
+    "maximum": 30000,
+    "rangeMessage": "ads.ima.sdk_load_timeout_ms must be between 1000 and 30000 ms.",
+    "unit": "ms",
+    "format": "",
+    "values": [],
+    "description": "Maximum time to wait for the IMA SDK script to load, in milliseconds. When it does not load in time, the player reports one ad error and content plays. The default is 5000 and the supported range is 1000 to 30000. Changes apply on the next load.",
+    "apply": "next_load",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": ""
+  },
+  {
     "key": "ads.interstitials.asset_list_timeout_ms",
     "group": "ads",
     "kind": "integer",

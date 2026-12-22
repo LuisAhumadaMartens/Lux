@@ -12,7 +12,7 @@ export const FORWARDED_EVENTS = Object.freeze([
   "durationchange", "timeupdate", "play", "pause", "ratechange", "resize", "volumechange", "warning",
   "liveedgechange", "audiotrackadd", "audiotrackremove", "audiotrackschange", "videotrackadd",
   "videotrackremove", "videotrackschange", "texttrackadd", "texttrackremove", "texttrackschange",
-  "keystatuschange", "drmsessionupdate",
+  "keystatuschange", "drmsessionupdate", "outputcommitted",
 ]);
 
 export const PLAYBACK_RATES = Object.freeze([0.5, 0.75, 1, 1.25, 1.5, 2]);
@@ -327,6 +327,15 @@ video, canvas, .poster {
 }
 .spacer {
   flex: 1;
+}
+.ad-container {
+  position: absolute;
+  inset: 0;
+  z-index: var(--lux-layer-ad_sdk_container);
+  pointer-events: none;
+}
+.ad-container[data-active] {
+  pointer-events: auto;
 }
 .ad-band {
   position: absolute;
@@ -799,6 +808,10 @@ export class LuxPlayerElement extends HTMLElement {
 
   get videoElement() {
     return this.#parts.video;
+  }
+
+  get adContainer() {
+    return this.#parts.adContainer;
   }
 
   get canvasElement() {
@@ -1322,6 +1335,7 @@ export class LuxPlayerElement extends HTMLElement {
     const errorMessage = element("div", { class: "error-message" });
     const error = element("div", { part: "error", class: "error", role: "alert", hidden: "" }, [errorTitle, errorMessage]);
     const adBand = element("div", { part: "ad-band", class: "ad-band", hidden: "" });
+    const adContainer = element("div", { part: "ad-container", class: "ad-container" });
     const stats = element("dl", { part: "stats", class: "stats", hidden: "" });
 
     const time = element("span", { part: "time", class: "time" });
@@ -1354,14 +1368,14 @@ export class LuxPlayerElement extends HTMLElement {
 
     const rotateHint = element("div", { part: "rotate-hint", class: "rotate-hint", role: "status", hidden: "" });
     const root = element("div", { part: "root", class: "root", tabindex: "0", role: "group", "data-controls": "visible" }, [
-      surface, captions, overlay, spinnerIcon, error, adBand, stats, rotateHint, controls, menu, politeLive, assertiveLive,
+      surface, captions, overlay, spinnerIcon, error, adBand, stats, rotateHint, controls, menu, adContainer, politeLive, assertiveLive,
     ]);
     const frame = element("dialog", { part: "frame", class: "frame", role: "presentation" }, [root]);
     shadow.append(sheet, frame);
     this.#root = root;
     this.#frame = frame;
     this.#parts = {
-      video, canvas, poster, captions, spinner: spinnerIcon, error, errorTitle, errorMessage, adBand, stats, statsButton, pipButton,
+      video, canvas, poster, captions, spinner: spinnerIcon, error, errorTitle, errorMessage, adBand, adContainer, stats, statsButton, pipButton,
       rotateHint, buffered, played, markers, seek, seekbar, track, controls, menu, menuList, politeLive,
       assertiveLive, bar, progress, leading, trailing, time, custom,
     };
