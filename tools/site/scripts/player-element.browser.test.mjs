@@ -152,6 +152,25 @@ test("the element reflects its attributes and keeps playsinline on the video", a
   });
 });
 
+test("the ad container sits above the controls and takes pointer events only during a break", async () => {
+  await withPlayer({}, {
+    settings: defaults,
+    attributes: "src=\"https://media.example/a.m3u8\" controls",
+    state: { ...playing, currentTime: 0 },
+    sections: { phase: "playing" },
+  }, async (page) => {
+    assert.equal(await fixture(page, "element.adContainer.getAttribute('part')"), "ad-container");
+    assert.equal(await fixture(page, "element.adContainer.getRootNode() === element.shadowRoot"), true);
+    assert.equal(await fixture(page, "getComputedStyle(element.adContainer).pointerEvents"), "none");
+    const layers = await fixture(page, "[Number(getComputedStyle(element.adContainer).zIndex), Number(getComputedStyle(element.shadowRoot.querySelector('.controls')).zIndex)]");
+    assert.ok(layers[0] > layers[1], String(layers));
+    await fixture(page, "(element.adContainer.toggleAttribute('data-active', true), 0)");
+    assert.equal(await fixture(page, "getComputedStyle(element.adContainer).pointerEvents"), "auto");
+    await fixture(page, "(element.adContainer.toggleAttribute('data-active', false), 0)");
+    assert.equal(await fixture(page, "getComputedStyle(element.adContainer).pointerEvents"), "none");
+  });
+});
+
 test("the source is applied when the player is attached after the attribute", async () => {
   const { context, page } = await open({}, { settings: defaults, attributes: "controls" });
   try {

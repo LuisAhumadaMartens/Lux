@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "umbra/theme/bundle.h"
+#include "umbra/theme/manifest.h"
 #include "umbra/theme/theme_files.h"
 
 extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data,
@@ -14,6 +15,8 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data,
   if (files.has_value()) {
     std::vector<umbra::theme::Diagnostic> repack;
     static_cast<void>(umbra::theme::PackBundle(*files, repack));
+    std::vector<umbra::theme::Diagnostic> manifest;
+    static_cast<void>(umbra::theme::ValidateTheme(*files, manifest));
   }
   return 0;
 }

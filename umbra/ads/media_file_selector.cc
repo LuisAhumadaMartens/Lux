@@ -87,12 +87,11 @@ MediaFileSelection SelectMediaFile(
     if (file.mezzanine || file.url.empty() ||
         (!mime.starts_with("video/") && !IsStreamingMime(mime)) ||
         Lower(file.api_framework) == "vpaid" ||
-        !IsSupportedDelivery(delivery)) {
+        !IsSupportedDelivery(delivery) ||
+        (IsStreamingMime(mime) && delivery != "streaming")) {
       continue;
     }
-    if (IsStreamingMime(mime) && delivery != "streaming") {
-      continue;
-    }
+
     const std::uint64_t bitrate = file.bitrate_bps.value_or(0);
     if (!FitsCapabilityRequest(file)) {
       continue;
@@ -103,7 +102,7 @@ MediaFileSelection SelectMediaFile(
       continue;
     }
     penumbra::CapabilityRequest request;
-    request.mime_type = mime;
+    request.mime_type = IsStreamingMime(mime) ? std::string() : mime;
     request.bitrate = static_cast<std::int64_t>(bitrate);
     request.stream.codec_string = file.codec;
     penumbra::VideoInfo video;

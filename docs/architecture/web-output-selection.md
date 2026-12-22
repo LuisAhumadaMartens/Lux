@@ -48,6 +48,11 @@ example, `web_output_selected path=mse reason=committed` means the engine had al
 the port to create the backend. When the port chooses the path itself, the reason records the rule it applied.
 For example, `only_path_that_plays` means that only one path could play all the supplied streams.
 
+The page can observe the same decision without parsing the console. The MSE driver and the first WebCodecs codec report
+the path they serve for the media element, `LuxPlayer.committedOutput` returns it (`"mse"`, `"webcodecs"` or `null`) and
+`outputcommitted` fires with `{ path }`. The record clears on `emptied`. The IMA provider uses it to apply
+decision 86, as [ADR-0075](../adr/0075-create-the-web-ima-provider-from-one-attach-call-after-the-output-commits.md) records.
+
 ## Tests and integration
 
 Run the deterministic policy and probe tests with:

@@ -40,6 +40,13 @@ TEST(JsonTest, ParsesEveryValueKind) {
   EXPECT_EQ(parsed->Find("missing"), nullptr);
 }
 
+TEST(JsonTest, ReadsNumbersAsDoubles) {
+  EXPECT_EQ(JsonNumber::FromLiteral("0.25")->AsDouble(), 0.25);
+  EXPECT_EQ(JsonNumber::FromLiteral("-3")->AsDouble(), -3.0);
+  EXPECT_EQ(JsonNumber::FromLiteral("1e2")->AsDouble(), 100.0);
+  EXPECT_EQ(JsonNumber::FromLiteral("1e999")->AsDouble(), std::nullopt);
+}
+
 TEST(JsonTest, RejectsMalformedDocuments) {
   for (const char* text :
        {"", "{", "[1,]", R"({"a":1,})", R"({"a" 1})", "01", "1.", "-", "1e",

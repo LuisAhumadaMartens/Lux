@@ -1,0 +1,19 @@
+#include <array>
+#include <string_view>
+
+#include "umbra/theme/contract_json.h"
+
+namespace umbra::theme {
+namespace {
+
+constexpr std::array<unsigned char, @LUX_THEME_CONTRACT_SIZE@> kContractJson = {
+    @LUX_THEME_CONTRACT_BYTES@};
+
+}
+
+std::string_view EmbeddedContractJson() {
+  return {reinterpret_cast<const char*>(kContractJson.data()),
+          kContractJson.size()};
+}
+
+}

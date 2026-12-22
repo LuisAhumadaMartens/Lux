@@ -105,6 +105,7 @@ if(LUX_NODE_EXECUTABLE)
     COMMAND "${LUX_NODE_EXECUTABLE}" --test
       "${PROJECT_SOURCE_DIR}/web/lux_ima_ads.test.mjs"
       "${PROJECT_SOURCE_DIR}/web/lux_ima_ads_bridge.test.mjs"
+      "${PROJECT_SOURCE_DIR}/web/lux_ima_ads_session.test.mjs"
     LABELS unit)
   lux_add_test(NAME web_captions_test
     COMMAND "${LUX_NODE_EXECUTABLE}" --test

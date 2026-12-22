@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <fstream>
+#include <functional>
 #include <ios>
 #include <iterator>
 #include <map>
@@ -81,8 +82,12 @@ class RecordingSink final : public SampleSink {
   }
   void OnSourceError(base::ErrorDetail value) override {
     error = std::move(value);
+    if (on_source_error) {
+      on_source_error();
+    }
   }
 
+  std::function<void()> on_source_error;
   std::optional<SourceDescription> description;
   std::optional<base::ErrorDetail> error;
   std::optional<penumbra::EncodedSample> first_sample;
@@ -395,6 +400,18 @@ TEST_F(ProgressiveSeekResolutionTest,
   ASSERT_TRUE(pts.has_value());
   EXPECT_LE(*pts, target);
   EXPECT_GE(*pts, target - penumbra::TimeDelta::FromSeconds(3));
+}
+
+TEST_F(ProgressiveSeekResolutionTest, ErrorObserverCanReleaseUnindexedSource) {
+  auto source = OpenBytes(Fixture("abr_baseline_160x90.mp4"));
+  ASSERT_NE(source, nullptr);
+  sink_->on_source_error = [&source] { source.reset(); };
+  ASSERT_TRUE(runner_->PostTask([&source] {
+    source->Seek(2, penumbra::MediaTime::FromMilliseconds(200));
+  }));
+  Run();
+  EXPECT_TRUE(sink_->error.has_value());
+  EXPECT_EQ(source, nullptr);
 }
 
 class TransportStreamScanTest : public ProgressiveSeekResolutionTest {

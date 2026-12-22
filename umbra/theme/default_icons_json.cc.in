@@ -1,0 +1,18 @@
+#include <array>
+#include <string_view>
+
+#include "umbra/theme/default_icons.h"
+
+namespace umbra::theme {
+namespace {
+
+constexpr std::array<unsigned char, @LUX_THEME_ICONS_SIZE@> kIconsJson = {
+    @LUX_THEME_ICONS_BYTES@};
+
+}
+
+std::string_view EmbeddedIconsJson() {
+  return {reinterpret_cast<const char*>(kIconsJson.data()), kIconsJson.size()};
+}
+
+}

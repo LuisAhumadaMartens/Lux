@@ -3,6 +3,7 @@ import {
   mediaSourceSupports,
   sourceBufferSupportsChangeType,
 } from "./media_source_driver.mjs";
+import { reportOutputCommit } from "./output_commit.mjs";
 import { offerFrameOutput } from "./webcodecs_decoder.mjs";
 
 function allocateString(module, value) {
@@ -120,6 +121,7 @@ export function createMediaOutputs(module, api = globalThis) {
         },
       }));
       buffers.set(core, []);
+      reportOutputCommit(options.element, "mse");
     },
     addBuffer(core, trackId, mimeType) {
       buffers.get(core)?.push({ trackId, mimeType });
