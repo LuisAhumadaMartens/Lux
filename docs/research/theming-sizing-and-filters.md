@@ -178,7 +178,7 @@ ADR-0069 gives each a budget to check.
 
 ## 4. Draft theme manifest
 
-[theme-format-draft](theme-format-draft/README.md) holds a draft JSON Schema for `theme.json` and three example
+[The theme contract](../../design/contract/README.md) holds the JSON Schema for `theme.json` and three example
 manifests under neutral names. Between them they express every variant the prototype explores:
 
 | Prototype dimension | Variant | Example |
@@ -204,7 +204,7 @@ the looks themselves are the maintainer's design work. The names Slate, Thread a
 All three manifests pass Ajv's draft 2020-12 validator. Sixteen stack cases cover ordering, fallback substitution
 and the eight-operation limit, including an effect with an eight-operation fallback. Sixty-two more cases cover fit
 and sizing, versions, animations and fonts. The
-[draft format notes](theme-format-draft/README.md) list the boundary cases and the default-layout round trip.
+[format notes](../../design/contract/README.md) list the boundary cases and the default-layout round trip.
 Slate and Harbour show animations, Harbour bundles a font, and Thread has neither.
 
 The maintainer's blue for the classic two-row look, `oklch(66.2% 0.187 249.8)`, converts to red −2.4, green 149.9
