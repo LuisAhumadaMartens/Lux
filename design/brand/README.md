@@ -50,8 +50,11 @@ From the repository root, using the existing documentation-site Node, Playwright
 node tools/site/scripts/generate-brand-icons.mjs --output build/brand-icons
 ```
 
-- **iOS and iPadOS** use a full-bleed opaque square in `ios/Assets.xcassets`.
-- **macOS** uses the rounded plate at each size in `macos/Assets.xcassets`.
+- **iOS, iPadOS and macOS** use the shared [Icon Composer document](AppIcon.icon/icon.json)
+  in `apple/AppIcon.icon`. Add the package to the app target in Xcode and set its app icon
+  name to `AppIcon`. The cat and play triangle are separate vector layers on the dark fill.
+  Icon Composer provides the dark, tinted and clear appearances, and Xcode generates the
+  fallback icon resources for older operating systems.
 - **tvOS** uses separate front and back parallax layers, plus standard and wide top-shelf images
   in `tvos/Assets.xcassets`. Select `App Icon & Top Shelf Image` as the asset set name.
 - **Android** uses `@mipmap/ic_launcher` with a colour foreground and a dark background
