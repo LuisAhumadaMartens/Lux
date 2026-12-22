@@ -76,5 +76,6 @@ Settled decisions. Open questions live in
 | [0069](0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md) | Load every look from a theme folder through one resolver in Umbra | Accepted |
 | [0070](0070-size-the-player-from-a-preferred-aspect-ratio-and-fill-the-frame-through-bounded-filter-stacks.md) | Size the player from a preferred aspect ratio and fill the frame through bounded filter stacks | Accepted |
 | [0072](0072-hand-one-output-between-the-content-and-a-creative-state-machine.md) | Hand one output between the content and a creative state machine | Accepted |
+| [0073](0073-route-ad-band-playback-to-the-provider.md) | Route ad band playback to the provider | Proposed |
 
 New ADRs start from [0000-template.md](0000-template.md).

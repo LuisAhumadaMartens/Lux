@@ -31,6 +31,8 @@ export declare const LuxUiEffect: Readonly<{
   SKIP_AD: 4;
   SET_CAPTION_MIRRORING: 5;
   AD_CLICK_THROUGH: 6;
+  AD_PAUSE: 7;
+  AD_RESUME: 8;
 }>;
 
 export declare const LuxUiIntent: Readonly<{

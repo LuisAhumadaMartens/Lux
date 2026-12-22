@@ -27,12 +27,12 @@
     },
     {
       "sequence": 5,
-      "effect": "player_pause"
+      "effect": "ad_pause"
     }
   ],
   "view_model": {
     "controls": {
-      "version": 7,
+      "version": 6,
       "items": [
         {
           "control_id": 2,
@@ -69,8 +69,8 @@
           "focusable": true,
           "pressed": null,
           "expanded": null,
-          "label_key": "control.play",
-          "icon_token": "icon.play"
+          "label_key": "control.pause",
+          "icon_token": "icon.pause"
         },
         {
           "control_id": 3,
@@ -189,10 +189,10 @@
       "root": null
     },
     "seek_bar": {
-      "version": 3,
+      "version": 2,
       "playhead": {
         "position_us": 0,
-        "rate": 0,
+        "rate": 1,
         "anchor_us": 0
       },
       "duration_us": 600000000,
@@ -243,7 +243,7 @@
       ]
     },
     "announcements": {
-      "version": 3,
+      "version": 2,
       "queue": [
         {
           "sequence": 1,
@@ -256,18 +256,12 @@
           "key": "announce.ad_started",
           "args": {},
           "politeness": "polite"
-        },
-        {
-          "sequence": 3,
-          "key": "announce.pause",
-          "args": {},
-          "politeness": "polite"
         }
       ]
     },
     "modes": {
-      "version": 6,
-      "phase": "paused",
+      "version": 5,
+      "phase": "playing",
       "spinner": false,
       "error": null,
       "chrome_visible": true,

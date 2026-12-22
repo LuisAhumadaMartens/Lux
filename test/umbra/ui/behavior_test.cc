@@ -1018,7 +1018,7 @@ TEST(AdMode, KeyboardShortcutSettingAppliesToEveryValue) {
     harness.Send(AdBreakStarted{.owner = AdInputOwner::kUi});
     harness.ClearEffects();
     harness.Send(KeyboardInput{.intent = *KeyToIntent("Space")});
-    EXPECT_EQ(Count<PlayerPause>(harness), allows_media_keys);
+    EXPECT_EQ(Count<AdPauseRequested>(harness), allows_media_keys);
     harness.ClearEffects();
     harness.Send(KeyboardInput{.intent = *KeyToIntent("m")});
     EXPECT_EQ(Count<PlayerSetMuted>(harness), allows_media_keys);

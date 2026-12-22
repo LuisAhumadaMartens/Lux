@@ -220,6 +220,8 @@ export enum LuxUiEffect {
   SkipAd = 4,
   SetCaptionMirroring = 5,
   AdClickThrough = 6,
+  AdPause = 7,
+  AdResume = 8,
 }
 
 export enum LuxUiIntent {

@@ -171,6 +171,8 @@ public enum LuxUIEffect: Sendable, Equatable {
     case skipAd
     case setCaptionMirroring(enabled: Bool)
     case adClickThrough
+    case adPause
+    case adResume
 }
 
 public struct LuxUIFrame: Sendable, Equatable {
@@ -336,6 +338,8 @@ public final class LuxUI {
         case LUX_UI_EFFECT_SKIP_AD: return .skipAd
         case LUX_UI_EFFECT_SET_CAPTION_MIRRORING: return .setCaptionMirroring(enabled: native.enabled != 0)
         case LUX_UI_EFFECT_AD_CLICK_THROUGH: return .adClickThrough
+        case LUX_UI_EFFECT_AD_PAUSE: return .adPause
+        case LUX_UI_EFFECT_AD_RESUME: return .adResume
         default: return nil
         }
     }

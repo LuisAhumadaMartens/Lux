@@ -387,6 +387,10 @@ EffectView Describe(const umbra::ui::SequencedEffect& sequenced) {
   } else if (std::holds_alternative<ui::AdClickThroughRequested>(
                  sequenced.effect)) {
     view.effect.kind = LUX_UI_EFFECT_AD_CLICK_THROUGH;
+  } else if (std::holds_alternative<ui::AdPauseRequested>(sequenced.effect)) {
+    view.effect.kind = LUX_UI_EFFECT_AD_PAUSE;
+  } else if (std::holds_alternative<ui::AdResumeRequested>(sequenced.effect)) {
+    view.effect.kind = LUX_UI_EFFECT_AD_RESUME;
   } else if (const auto* mirroring =
                  std::get_if<ui::SetCaptionMirroring>(&sequenced.effect)) {
     view.effect.kind = LUX_UI_EFFECT_SET_CAPTION_MIRRORING;

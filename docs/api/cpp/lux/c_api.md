@@ -895,6 +895,12 @@ Asks the host to mirror captions to native text tracks when `lux_ui_effect::enab
 Asks the host to have the ad provider register a click on the ad. The effect carries no URL: the provider's click
 event names the page to open.
 
+\def LUX_UI_EFFECT_AD_PAUSE
+Asks the ad provider to pause the current creative.
+
+\def LUX_UI_EFFECT_AD_RESUME
+Asks the ad provider to resume the current creative.
+
 \def LUX_UI_INTENT_TOGGLE_PLAY
 Asks to play when paused, or to pause when playing. It uses no operand.
 
