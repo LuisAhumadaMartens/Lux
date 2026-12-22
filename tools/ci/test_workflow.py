@@ -787,17 +787,25 @@ class WorkflowTest(unittest.TestCase):
 
 
 class AppleWorkflowTest(unittest.TestCase):
+    label_event = "github.event.action != 'labeled' || github.event.label.name == 'full-ci'"
+
     @classmethod
     def setUpClass(cls):
         cls.text, cls.workflow = load("apple.yml")
 
-    def test_pull_request_filter_includes_configuration_and_coverage_inputs(self):
-        paths = self.workflow["on"]["pull_request"]["paths"]
+    def test_pull_request_reports_checks_without_path_filters(self):
+        trigger = self.workflow["on"]["pull_request"]
+        self.assertNotIn("paths", trigger)
+        self.assertNotIn("paths-ignore", trigger)
+
+    def test_push_filter_includes_configuration_and_coverage_inputs(self):
+        paths = self.workflow["on"]["push"]["paths"]
         for path in ("CMakeLists.txt", "CMakePresets.json", "cmake/**", "vcpkg.json",
                      "umbra/**", "penumbra/interface/**", "penumbra/apple/**",
                      "antumbra/generated/*.swift", "antumbra/generated/apple/**",
                      "tools/apple/**", "docs/api/swift/**",
-                     "docs/architecture/apple-packaging.md",
+                     "docs/architecture/apple-packaging.md", "tools/ci/classify_apple.py",
+                     "tools/ci/require_apple_jobs.py",
                      ".github/workflows/apple.yml"):
             self.assertIn(path, paths)
 
@@ -807,8 +815,6 @@ class AppleWorkflowTest(unittest.TestCase):
 
     def test_main_pushes_can_save_cache_without_pull_request_writes(self):
         self.assertEqual(self.workflow["on"]["push"]["branches"], ["main"])
-        for path in self.workflow["on"]["pull_request"]["paths"]:
-            self.assertIn(path, self.workflow["on"]["push"]["paths"])
         steps = self.workflow["jobs"]["apple-xcframework"]["steps"]
         save = next(step for step in steps
                     if step.get("uses", "").startswith("actions/cache/save@"))
@@ -823,9 +829,8 @@ class AppleWorkflowTest(unittest.TestCase):
         self.assertEqual(
             gate["outputs"]["run"],
             "${{ github.event_name != 'pull_request' || "
-            "((github.event.action != 'labeled' || github.event.label.name == 'full-ci') && "
-            "(contains(github.event.pull_request.labels.*.name, 'full-ci') || "
-            "steps.classify.outputs.apple == 'true')) }}")
+            "contains(github.event.pull_request.labels.*.name, 'full-ci') || "
+            "steps.classify.outputs.apple == 'true' }}")
         classify = next(step for step in gate["steps"] if step.get("id") == "classify")
         self.assertEqual(classify["run"],
                          'python3 tools/ci/classify_apple.py >> "$GITHUB_OUTPUT"')
@@ -853,12 +858,20 @@ class AppleWorkflowTest(unittest.TestCase):
     def test_summary_job_checks_every_job_against_the_gate(self):
         jobs = self.workflow["jobs"]
         summary = jobs["apple-ok"]
-        self.assertEqual(summary["if"], "always()")
+        self.assertEqual(summary["if"], f"always() && ({self.label_event})")
         self.assertEqual(set(summary["needs"]), set(jobs) - {"apple-ok", "duplicate-schedule"})
         step = summary["steps"][-1]
         self.assertEqual(step["env"], {"APPLE_NEEDS": "${{ toJSON(needs) }}"})
         self.assertEqual(step["run"], "python3 tools/ci/require_apple_jobs.py")
         self.assertEqual(set(ALWAYS_JOBS + MACOS_JOBS), set(jobs) - {"apple-ok", "duplicate-schedule"})
+
+    def test_unrelated_label_cannot_publish_a_skipped_apple_ok(self):
+        jobs = self.workflow["jobs"]
+        self.assertEqual(jobs["gate"]["if"], self.label_event)
+        self.assertEqual(jobs["simulator-matrix"]["if"], self.label_event)
+        self.assertEqual(
+            jobs["apple-ok"]["name"],
+            f"${{{{ ({self.label_event}) && 'apple-ok' || 'Apple check unchanged' }}}}")
 
 
 class WorkflowQueuePolicyTest(unittest.TestCase):
@@ -941,7 +954,7 @@ class WorkflowQueuePolicyTest(unittest.TestCase):
                          f"${{{{ github.event_name != 'pull_request' || (({label_filter}) && "
                          "contains(github.event.pull_request.labels.*.name, 'full-ci')) }}")
         _, apple = load("apple.yml")
-        self.assertIn(label_filter, apple["jobs"]["gate"]["outputs"]["run"])
+        self.assertEqual(apple["jobs"]["gate"]["if"], label_filter)
         _, fuzz = load("fuzz-continuous.yml")
         self.assertEqual(fuzz["jobs"]["fuzz"]["if"], label_filter)
         for name in ("apple-cxx-probe.yml", "dependency-scan.yml"):
