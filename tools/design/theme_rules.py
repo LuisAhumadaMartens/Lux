@@ -46,5 +46,24 @@ def ambient_filter_errors(manifest, validator):
     return found
 
 
-def rule_errors(manifest, validator):
-    return layout_default_errors(manifest) + ambient_filter_errors(manifest, validator)
+def animation_target_errors(manifest, targets):
+    found = []
+    for slot, animation in sorted(manifest.get("animations", {}).items()):
+        location = f"/animations/{slot}"
+        variants = [(location, animation)]
+        if "reduced" in animation:
+            variants.append((f"{location}/reduced", animation["reduced"]))
+        for path, variant in variants:
+            for index, track in enumerate(variant["tracks"]):
+                target = track["target"]
+                base = target.partition(".")[0]
+                if base not in targets:
+                    found.append((
+                        f"{path}/tracks/{index}/target",
+                        f"animation target {target!r} has unknown contract target {base!r}"))
+    return found
+
+
+def rule_errors(manifest, validator, targets):
+    return (layout_default_errors(manifest) + ambient_filter_errors(manifest, validator)
+            + animation_target_errors(manifest, targets))
