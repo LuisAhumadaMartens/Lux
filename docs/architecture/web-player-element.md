@@ -157,10 +157,53 @@ non-zero, and the demo sets it. The player locks scrolling on the document eleme
 `overflow` and `overscroll-behavior` on both axes, including inline declaration priorities. Closing the dialog
 with Escape or removing the player releases the scroll lock and reports `INLINE` to the UI machine.
 
-`ui.fullscreen.lock_orientation` set to `landscape` calls `screen.orientation.lock("landscape")` after entering
-element or pseudo-fullscreen and `unlock()` on exit, where the API exists. Where it is absent or refused, as in
-Safari, and the player is in pseudo-fullscreen in portrait with a landscape video, the `rotate-hint` part shows the
-`rotateHint` label until the device turns. Chrome for Android lets only fullscreen pages lock the orientation.
+### Fullscreen orientation
+
+`ui.fullscreen.lock_orientation` defaults to `landscape`, as YouTube does, and takes `none`, `landscape` or `content`.
+The lock is requested on phones only. A phone is a device whose primary pointer is coarse and whose shorter screen
+side is under 600 CSS pixels (`isPhone` in `web/presentation.mjs`). Tablets, desktops and televisions are never
+locked, so an integrator who wants a tablet locked has to do it from the host page.
+
+| Value | Request after entering element or pseudo-fullscreen |
+|-------|------------------------------------------------------|
+| `none` | No request. |
+| `landscape` | `screen.orientation.lock("landscape")`, whatever the video shape. |
+| `content` | `"landscape"` for a landscape or square video and `"portrait"` for a portrait video. |
+
+Under `content` the controller asks again when the video raises `resize` while the player is fullscreen, so a
+stream whose size is unknown at entry, or one that changes shape, ends up in the right orientation. A portrait
+video therefore stays portrait. `unlock()` runs on exit.
+
+Platform limits:
+
+- **iOS Safari and every iOS browser.** `screen.orientation.lock` does not exist, so nothing is locked. The player is
+  in pseudo-fullscreen, and when the device is in portrait with a landscape video the `rotate-hint` part shows the
+  `rotateHint` label until the device turns.
+- **Chrome for Android.** Only a page that is fullscreen may lock the orientation, so the lock follows entry into
+  element fullscreen and is dropped on exit. In pseudo-fullscreen the request is refused and the hint shows.
+- **Firefox for Android** and other browsers without the API behave like iOS Safari.
+- **Apple SDK.** The native full screen controller declares its supported orientations and requests the geometry
+  update from the same setting (ADR-0069). tvOS does not rotate.
+
+### Swipe to enter and leave fullscreen
+
+`ui.fullscreen.swipe_gesture` is off by default. When it is on, a touch drag on the video surface that moves at least
+64 CSS pixels vertically, at least twice as far vertically as horizontally and finishes within one second sends
+`TOGGLE_FULLSCREEN` on release: an upward swipe while inline enters fullscreen, and a downward swipe while fullscreen
+leaves it. The request runs on `pointerup`, so the browser still sees a user activation. The matching logic is
+`SwipeGesture` in `web/swipe_gesture.mjs`.
+
+Conflicts and how they are handled:
+
+- **Page scrolling.** A browser cancels the pointer stream as soon as it starts a scroll, so the surface sets
+  `touch-action: pan-x pinch-zoom` while the setting is on. A page therefore cannot scroll vertically by dragging on
+  the video. This is the reason the gesture is opt-in. The controls, the seek bar and the menu keep their own
+  touch actions, and the surface is the only element that changes.
+- **System gestures.** A drag that starts within 24 CSS pixels of the top or bottom of the viewport is ignored, which
+  leaves the home indicator swipe, Control Centre and the notification shade to the system. A second finger, a
+  `pointercancel` or an open menu abandons the gesture.
+- **Taps.** A recognised swipe suppresses the click that follows it, so it does not also toggle the controls or play.
+- **Mouse and pen.** Only touch pointers take part.
 
 After every fullscreen transition the element raises one `presentationresize` event on the element, two animation
 frames after the change so the layout is final. Its `detail` has `presentation`, `fullscreenMode`, `width` and
@@ -270,8 +313,10 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
   every setting it reads is in the schema, that the element creates no timer and that it reads playback state only for
   the statistics overlay and its public getters.
 - `web/presentation.test.mjs` (CTest `web_presentation_test`) drives `PresentationController` against a fake document,
-  frame and video: mode selection, scroll lock and restore, the orientation lock, the rotate hint, picture-in-picture
-  and automatic entry, and the one resize event per transition.
+  frame and video: mode selection, scroll lock and restore, the orientation lock for each value and for phones and
+  other devices, the rotate hint, picture-in-picture and automatic entry, and the one resize event per transition.
+- `web/swipe_gesture.test.mjs` (CTest `web_swipe_gesture_test`) covers the swipe recogniser: distance, direction,
+  dominance, duration, the edge guard, second fingers and cancellation.
 - `web/ui_format.test.mjs` (CTest `web_ui_format_test`) covers the formatter, locale resolution and every catalogue
   message in every locale.
 - `tools/site/scripts/player-element.browser.test.mjs` drives the element in headless Chromium against a fake player
