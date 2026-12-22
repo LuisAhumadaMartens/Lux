@@ -49,7 +49,12 @@ test("locale resolution prefers exact tags, then the language", () => {
   assert.equal(resolveUiLocale("fr"), "en");
   assert.equal(resolveUiLocale(undefined), "en");
   assert.equal(uiDirection("ar-XB"), "rtl");
+  assert.equal(uiDirection("ar-EG"), "rtl");
+  assert.equal(uiDirection("he-IL"), "rtl");
+  assert.equal(uiDirection("ar-Latn"), "ltr");
   assert.equal(uiDirection("en-GB"), "ltr");
+  assert.equal(uiDirection("malformed!"), "ltr");
+  assert.equal(uiString("control.play", {}, "he-IL"), "Play");
 });
 
 test("an unknown key is an error", () => {

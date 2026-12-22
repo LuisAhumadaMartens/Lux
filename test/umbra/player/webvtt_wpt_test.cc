@@ -247,9 +247,12 @@ TEST(WebVttWptFileParsingTest, VerticalSettingsIgnoreInvalidKeywords) {
   ASSERT_EQ(result.cues.size(), 8U);
   const std::vector<bool> expected = {false, true,  true,  true,
                                       false, false, false, false};
+  const std::vector<bool> growing_right = {false, true,  false, true,
+                                           false, false, false, false};
   for (size_t index = 0; index < expected.size(); ++index) {
     SCOPED_TRACE(index);
     EXPECT_EQ(result.cues[index].vertical, expected[index]);
+    EXPECT_EQ(result.cues[index].vertical_growing_right, growing_right[index]);
   }
 }
 
@@ -304,6 +307,7 @@ TEST(WebVttWptFileParsingTest, MultipleSettingsApplyTogether) {
   EXPECT_EQ(first.line, 1.0);
   EXPECT_FALSE(first.snap_to_lines);
   EXPECT_TRUE(first.vertical);
+  EXPECT_TRUE(first.vertical_growing_right);
   EXPECT_EQ(first.size, 50.0);
   EXPECT_EQ(first.position, 25.0);
   const TextCue& second = result.cues[1];
@@ -313,6 +317,7 @@ TEST(WebVttWptFileParsingTest, MultipleSettingsApplyTogether) {
   EXPECT_EQ(second.line, 1.0);
   EXPECT_TRUE(second.snap_to_lines);
   EXPECT_TRUE(second.vertical);
+  EXPECT_FALSE(second.vertical_growing_right);
   EXPECT_EQ(second.size, 0.0);
   EXPECT_EQ(second.position, 100.0);
 }

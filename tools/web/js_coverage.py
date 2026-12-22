@@ -102,6 +102,7 @@ TEXT_TRACK_BINDINGS = {
     "ActiveCueCount": ("getActiveCues", "Bound through the active cue snapshot."),
     "ActiveCueAt": ("getActiveCues", "Bound through the active cue snapshot."),
     "LoadSubRip": (None, "Excluded because addTextTrackFromUrl loads and decodes SubRip files inside the engine."),
+    "LoadSubRipWithConverter": (None, "Excluded because the player supplies its port converter when loading SubRip tracks."),
     "SetEncodingOverride": (None, "Excluded because the text.encoding_override setting reaches it through setSetting."),
     "TextEncoding": (None, "Excluded because the detected encoding is a diagnostic that the C ABI does not carry."),
     "TextEncodingConfidence": (None, "Excluded because the detection confidence is a diagnostic that the C ABI does not carry."),

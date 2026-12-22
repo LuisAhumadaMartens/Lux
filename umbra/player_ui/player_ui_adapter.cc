@@ -91,6 +91,8 @@ ui::UiConfig UiConfigFromSettings(const player::Player& player,
       absl::ToInt64Milliseconds(snapshot.Get(settings::kUiSpinnerDelayMs));
   config.layout = layout;
   config.rtl = rtl;
+  config.mirror_control_bar = snapshot.Get(settings::kUiControlsRtlLayout) ==
+                              settings::UiControlsRtlLayout::kMirror;
   config.hidden_controls = snapshot.Get(settings::kUiControlsHidden);
   config.control_order = snapshot.Get(settings::kUiControlsOrder);
   config.pip_auto_enter = snapshot.Get(settings::kUiPipAutoEnter);

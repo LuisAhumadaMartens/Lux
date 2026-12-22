@@ -21,6 +21,7 @@
 #include "penumbra/interface/media_time.h"
 #include "penumbra/interface/rational.h"
 #include "penumbra/interface/stream_info.h"
+#include "penumbra/interface/subtitle_charset.h"
 #include "umbra/base/error_catalogue.h"
 #include "umbra/base/error_detail.h"
 #include "umbra/manifest/ids.h"
@@ -571,18 +572,20 @@ base::ErrorDetail TextFeatureUnsupportedDetail(const TextTrack& track) {
                            {{"track", track.id()}, {"format", "ass"}}, nullptr);
 }
 
-bool LoadTextTrackPayload(TextTrack& track, std::string_view bytes,
-                          std::string fallback_encoding, bool auto_detect,
-                          double segment_start_seconds,
-                          TextTrackWarnings* warnings,
-                          bool webvtt_style_blocks) {
+bool LoadTextTrackPayload(
+    TextTrack& track, std::string_view bytes, std::string fallback_encoding,
+    bool auto_detect, double segment_start_seconds, TextTrackWarnings* warnings,
+    bool webvtt_style_blocks,
+    std::shared_ptr<const penumbra::SubtitleCharsetConverter>
+        charset_converter) {
   const std::optional<TextFormat> format = SniffTextFormat(bytes);
   if (!format.has_value()) {
     return false;
   }
   if (*format == TextFormat::kSubRip) {
-    return track.LoadSubRip(std::string(bytes), std::move(fallback_encoding),
-                            auto_detect);
+    return track.LoadSubRipWithConverter(
+        std::string(bytes), std::move(fallback_encoding), auto_detect,
+        std::move(charset_converter));
   }
   std::vector<TextCue> cues;
   std::vector<BitmapCue> bitmaps;

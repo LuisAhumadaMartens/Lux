@@ -11,6 +11,7 @@
 #include "penumbra/interface/http_transport.h"
 #include "penumbra/interface/log_sink.h"
 #include "penumbra/interface/stream_provider.h"
+#include "penumbra/interface/subtitle_charset.h"
 #include "penumbra/interface/task_runner.h"
 #include "penumbra/interface/url_player.h"
 
@@ -82,6 +83,10 @@ class Port : public PlayerFactory,
       std::shared_ptr<MemoryPressureObserver> observer) = 0;
   [[nodiscard]] virtual DeviceMemorySignals GetDeviceMemorySignals() const {
     return {};
+  }
+  [[nodiscard]] virtual std::shared_ptr<const SubtitleCharsetConverter>
+  GetSubtitleCharsetConverter() const {
+    return nullptr;
   }
 };
 

@@ -15,11 +15,12 @@ set_tests_properties(layering_include_test layering_target_graph_test
   PROPERTIES LABELS layering)
 
 add_executable(umbra_wasm_smoke_test
+  ../penumbra_interface/subtitle_charset_test.cc
   ../umbra_base_smoke_test.cc
   ../umbra/base/bit_reader_test.cc
   ../umbra/base/byte_reader_test.cc)
 target_link_libraries(umbra_wasm_smoke_test PRIVATE
-  umbra::base GTest::gtest_main)
+  penumbra::interface penumbra::subtitle_charset umbra::base GTest::gtest_main)
 lux_target_options(umbra_wasm_smoke_test)
 target_compile_options(umbra_wasm_smoke_test PRIVATE -fno-exceptions)
 lux_add_test(TARGET umbra_wasm_smoke_test

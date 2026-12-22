@@ -115,7 +115,8 @@ public final class LuxRemoteController {
     }
 
     private func move(_ direction: LuxUIDirection) {
-        if direction == .left || direction == .right, stepPreview(forward: direction == .right) {
+        if direction == .left || direction == .right,
+           stepPreview(forward: (direction == .right) != target.viewModel.modes.controlBarRightToLeft) {
             return
         }
         commitSeekPreview()
