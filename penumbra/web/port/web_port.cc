@@ -86,6 +86,10 @@ struct WebCodecsSession {
   std::optional<VideoInfo> video;
   WebAudioSink* audio = nullptr;
   bool muted = false;
+
+  [[nodiscard]] bool AwaitingFirstAudioDemand() const {
+    return audio != nullptr && audio->AwaitingFirstDemand();
+  }
 };
 
 class SessionAudioSink final : public AudioSink {
@@ -533,8 +537,9 @@ class WebPort final : public Port, public PortableAudioConverterProvider {
       if (!snapshot.ok()) {
         return std::nullopt;
       }
-      return MediaClockReading{.time = snapshot->media_time,
-                               .rate = session->rate};
+      return MediaClockReading{
+          .time = snapshot->media_time,
+          .rate = session->AwaitingFirstAudioDemand() ? 0.0 : session->rate};
     };
   }
 
@@ -665,12 +670,16 @@ class WebPort final : public Port, public PortableAudioConverterProvider {
     auto created = CreateReferencePlayer(
         std::move(config), std::move(callbacks), *this, control_runner_,
         [now] { return absl::ToInt64Microseconds(now()); },
-        ReferencePlayerOptions{.video_limits = video_limits,
-                               .audio_limits = std::nullopt,
-                               .has_pending_audio = [session] {
-                                 return session->audio != nullptr &&
-                                        session->audio->HasPendingFrames();
-                               }});
+        ReferencePlayerOptions{
+            .video_limits = video_limits,
+            .audio_limits = std::nullopt,
+            .has_pending_audio =
+                [session] {
+                  return session->audio != nullptr &&
+                         session->audio->HasPendingFrames();
+                },
+            .audio_awaiting_first_demand =
+                [session] { return session->AwaitingFirstAudioDemand(); }});
     if (!created.ok()) {
       session_.reset();
       return created.status();
