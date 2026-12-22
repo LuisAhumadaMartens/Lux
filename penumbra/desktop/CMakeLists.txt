@@ -14,6 +14,7 @@ lux_generate_shader_blobs("${_shader_blobs_source}"
   fullscreen_triangle.vert:FullscreenTriangleVertexShader
   yuv_to_rgb.frag:YuvToRgbFragmentShader
   yuv_tone_map.frag:YuvToneMapFragmentShader
+  hdr10_encode.frag:Hdr10EncodeFragmentShader
   ui.vert:UiVertexShader
   ui.frag:UiFragmentShader)
 
@@ -338,6 +339,8 @@ if(LUX_BUILD_TESTS)
   add_executable(openssl_crypto_provider_test openssl_crypto_provider_test.cc)
   target_link_libraries(openssl_crypto_provider_test PRIVATE
     penumbra::desktop_crypto OpenSSL::Crypto GTest::gtest_main)
+  target_compile_definitions(openssl_crypto_provider_test PRIVATE
+    "LUX_CRYPTO_FIXTURE_DIR=\"${PROJECT_SOURCE_DIR}/test/fixtures/crypto\"")
   lux_target_options(openssl_crypto_provider_test)
   gtest_discover_tests(openssl_crypto_provider_test
     TEST_PREFIX "openssl_crypto_provider_test.")

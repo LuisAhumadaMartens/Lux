@@ -24,6 +24,8 @@ import type { LuxUiEffectDetail, LuxUiFrame, LuxUiModesSection, LuxUiSectionName
 import { LuxCaptions } from "../../../web/lux_captions.mjs";
 import { IMA_DAI_SDK_URL, LuxImaDaiError, LuxImaDaiStream, loadImaDaiSdk } from "../../../web/lux_ima_dai.mjs";
 import type { LuxImaDaiCuePoint, LuxImaDaiLoadedStream, LuxImaDaiSeekPlan } from "../../../web/lux_ima_dai.mjs";
+import { IMA_ADS_CAPABILITIES, IMA_DEBUG_SDK_URL, IMA_SDK_URL, LuxImaAds, LuxImaError, loadImaSdk } from "../../../web/lux_ima_ads.mjs";
+import type { LuxImaAdsLoaded } from "../../../web/lux_ima_ads.mjs";
 import type { LuxCaptionCue, LuxCaptionDocument, LuxCaptionFrame } from "../../../web/lux_captions.mjs";
 import { CaptionLayer } from "../../../web/caption_layer.mjs";
 import { CaptionMirror } from "../../../web/caption_mirror.mjs";
@@ -284,3 +286,33 @@ dai.detachTimedMetadata();
 dai.destroy();
 void (IMA_DAI_SDK_URL satisfies string);
 void (LuxImaDaiError.prototype instanceof Error);
+
+const adsApi: unknown = await loadImaSdk({ debug: true, timeoutMs: 3000 });
+const adsVideo = document.createElement("video");
+const adsContainer = document.createElement("div");
+const imaAds: LuxImaAds = new LuxImaAds({ api: adsApi, videoElement: adsVideo, adContainer: adsContainer, locale: "es", ppid: "viewer" });
+imaAds.initialize();
+const adsLoaded: LuxImaAdsLoaded = await imaAds.requestAds({ adTagUrl: "https://ads.example/vmap.xml", vastLoadTimeoutMs: 8000 });
+void adsLoaded.cuePoints;
+const adsStarted: boolean = imaAds.start({ width: 640, height: 360 });
+void adsStarted;
+imaAds.addEventListener("adquartile", (event) => {
+  const quartile: 1 | 2 | 3 = event.detail.quartile;
+  void quartile;
+});
+imaAds.addEventListener("adprogress", (event) => {
+  const currentTime: number = event.detail.currentTime;
+  void currentTime;
+});
+imaAds.addEventListener("aderror", (event) => {
+  const code: string = event.detail.providerCode;
+  void code;
+});
+const adsMarkers: number[] = imaAds.cueMarkers;
+void adsMarkers;
+void (IMA_ADS_CAPABILITIES.firesOwnBeacons satisfies true);
+void (IMA_SDK_URL satisfies string);
+void (IMA_DEBUG_SDK_URL satisfies string);
+void (new LuxImaError("load", "x").stage satisfies string);
+imaAds.contentComplete();
+imaAds.destroy();

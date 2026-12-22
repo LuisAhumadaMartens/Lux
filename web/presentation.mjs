@@ -11,7 +11,27 @@ const PREFERENCES = Object.freeze({
   native_video: FullscreenMode.NATIVE_VIDEO,
 });
 
+const PHONE_SHORT_SIDE_CSS_PX = 600;
+
 const mediaSessionHandlers = new WeakMap();
+
+export function isPhone(win = globalThis.window) {
+  if (win?.matchMedia?.("(pointer: coarse)")?.matches !== true) {
+    return false;
+  }
+  const { width, height } = win.screen ?? {};
+  return Number.isFinite(width) && Number.isFinite(height) && Math.min(width, height) < PHONE_SHORT_SIDE_CSS_PX;
+}
+
+export function orientationLockFor(preference, videoWidth, videoHeight) {
+  if (preference === "landscape") {
+    return "landscape";
+  }
+  if (preference === "content") {
+    return videoHeight > videoWidth ? "portrait" : "landscape";
+  }
+  return null;
+}
 
 export function resolveFullscreenMode({ preference = "auto", element, pseudo, nativeVideo, adActive = false }) {
   const wanted = PREFERENCES[preference] ?? "auto";
@@ -52,6 +72,7 @@ export class PresentationController {
   #emit;
   #intent;
   #hint;
+  #phone;
   #presentation = "inline";
   #pseudo = false;
   #nativeVideo = false;
@@ -60,6 +81,7 @@ export class PresentationController {
   #canvasHome = null;
   #scrollRestore = null;
   #orientationLocked = false;
+  #orientationRequested = null;
   #transition = 0;
   #attached = false;
   #autoEnter = false;
@@ -69,7 +91,7 @@ export class PresentationController {
 
   constructor({
     host, frame, video, canvas = null, setting, adActive, videoVisible, requestElement, report, emit, intent,
-    hint,
+    hint, phone = () => false,
     document: doc = globalThis.document, window: win = globalThis.window,
   }) {
     this.#host = host;
@@ -86,6 +108,7 @@ export class PresentationController {
     this.#emit = emit;
     this.#intent = intent;
     this.#hint = hint;
+    this.#phone = phone;
     this.#syncVideo();
   }
 
@@ -104,6 +127,7 @@ export class PresentationController {
     this.#listen(video, "leavepictureinpicture", () => this.#onPictureInPicture(false));
     this.#listen(video, "webkitbeginfullscreen", () => this.#onNativeVideo(true));
     this.#listen(video, "webkitendfullscreen", () => this.#onNativeVideo(false));
+    this.#listen(video, "resize", () => this.#onVideoResize());
     this.refresh();
   }
 
@@ -511,11 +535,18 @@ export class PresentationController {
 
   #lockOrientation() {
     const orientation = this.#orientation();
-    if (this.#setting("ui.fullscreen.lock_orientation") !== "landscape" || typeof orientation?.lock !== "function") {
+    const wanted = this.#phone()
+      ? orientationLockFor(this.#setting("ui.fullscreen.lock_orientation"), this.#video.videoWidth, this.#video.videoHeight)
+      : null;
+    if (wanted === null || typeof orientation?.lock !== "function") {
       this.#updateHint();
       return;
     }
-    orientation.lock("landscape").then(
+    if (this.#orientationLocked && this.#orientationRequested === wanted) {
+      return;
+    }
+    this.#orientationRequested = wanted;
+    orientation.lock(wanted).then(
       () => {
         this.#orientationLocked = true;
         this.#updateHint();
@@ -523,11 +554,15 @@ export class PresentationController {
           this.#unlockOrientation();
         }
       },
-      () => this.#updateHint(),
+      () => {
+        this.#orientationRequested = null;
+        this.#updateHint();
+      },
     );
   }
 
   #unlockOrientation() {
+    this.#orientationRequested = null;
     if (!this.#orientationLocked) {
       return;
     }
@@ -536,6 +571,12 @@ export class PresentationController {
       this.#orientation()?.unlock();
     } catch {
       return;
+    }
+  }
+
+  #onVideoResize() {
+    if (this.fullscreen && this.#setting("ui.fullscreen.lock_orientation") === "content") {
+      this.#lockOrientation();
     }
   }
 

@@ -915,17 +915,20 @@ TEST_F(Hdr10Test, AnSdrFrameReturnsTheTargetToSdr) {
   EXPECT_NEAR(PixelAt(*image, 64, 16).green, 0.5 * 255.0, kColourBarTolerance);
 }
 
-class SolidBoxes final : public OverlaySource {
+class OverlayQuads final : public OverlaySource {
  public:
-  SolidBoxes() {
-    AddBox(0.0F, 1.0F);
-    AddBox(64.0F, 0.5F);
+  static constexpr uint8_t kPartialCoverage = 128;
+
+  explicit OverlayQuads(float alpha = 1.0F, bool glyph = false) {
+    AddQuad(0.0F, 1.0F, alpha, false);
+    AddQuad(64.0F, 0.5F, alpha, glyph);
     batches_.push_back(OverlayBatch{
         .scissor = PixelRect{.x = 0, .y = 0, .width = 128, .height = 32},
         .first_vertex = 0,
         .vertex_count = static_cast<uint32_t>(vertices_.size()),
         .image = kNoOverlayImage});
-    coverage_.assign(static_cast<size_t>(kAtlasSide) * kAtlasSide, 0);
+    coverage_.assign(static_cast<size_t>(kAtlasSide) * kAtlasSide,
+                     kPartialCoverage);
     for (const OverlayAtlas atlas :
          {OverlayAtlas::kGlyphs, OverlayAtlas::kIcons}) {
       updates_.push_back(OverlayAtlasUpdate{
@@ -953,7 +956,7 @@ class SolidBoxes final : public OverlaySource {
   static constexpr float kBoxWidth = 64.0F;
   static constexpr float kBoxHeight = 32.0F;
 
-  void AddBox(float left, float grey) {
+  void AddQuad(float left, float grey, float alpha, bool glyph) {
     const std::array<std::array<float, 2>, 6> corners = {{{0.0F, 0.0F},
                                                           {1.0F, 0.0F},
                                                           {0.0F, 1.0F},
@@ -967,7 +970,8 @@ class SolidBoxes final : public OverlaySource {
       vertex.red = grey;
       vertex.green = grey;
       vertex.blue = grey;
-      vertex.alpha = 1.0F;
+      vertex.alpha = alpha;
+      vertex.kind = glyph ? 1.0F : 0.0F;
       vertex.half_width = kBoxWidth / 2.0F;
       vertex.half_height = kBoxHeight / 2.0F;
       vertex.local_x = (corner.at(0) - 0.5F) * kBoxWidth;
@@ -982,12 +986,61 @@ class SolidBoxes final : public OverlaySource {
   std::vector<OverlayAtlasUpdate> updates_;
 };
 
+TEST_P(Hdr10GoldenTest, TranslucentOverlaysBlendInLinearLight) {
+  const Hdr10Case& test = GetParam();
+  GpuPresenterOptions options;
+  options.offscreen_logical_size = testing::Size(128, 32);
+  options.offscreen_hdr10 = true;
+  auto presenter = CreatePresenter(options);
+  if (presenter == nullptr || !presenter->Capabilities().hdr10_output) {
+    GTEST_SKIP() << "No HDR10 target with linear compositing";
+  }
+  constexpr float kAlpha = 0.5F;
+  presenter->SetOverlaySource(std::make_shared<OverlayQuads>(kAlpha, true));
+  const TestFrame frame = MakeHdrBarFrame(test.transfer, test.bars);
+  PresentRequest request;
+  request.frame = &frame.Frame();
+  ASSERT_TRUE(presenter->Present(request).ok());
+  request.frame = nullptr;
+
+  const HdrTransfer transfer = ClassifyTransfer(test.transfer);
+  const std::array<int32_t, 4> sample_positions = {8, 56, 72, 120};
+  for (const int32_t height : {32, 40}) {
+    SCOPED_TRACE(height);
+    ASSERT_TRUE(
+        presenter->ResizeOffscreen(testing::Size(128, height), 1.0F).ok());
+    ASSERT_TRUE(presenter->Present(request).ok());
+    const absl::StatusOr<RgbaImage> image = presenter->ReadbackTarget();
+    ASSERT_TRUE(image.ok()) << image.status();
+    for (const int32_t x : sample_positions) {
+      const double overlay_srgb = x < 64 ? 1.0 : 0.5;
+      const double overlay_nits =
+          SrgbToLinear(overlay_srgb) * kReferenceWhiteNits;
+      constexpr double kAtlasCoverage =
+          static_cast<double>(OverlayQuads::kPartialCoverage) / 255.0;
+      const double coverage = x < 64 ? 1.0 : kAtlasCoverage;
+      const LinearRgb video =
+          EncodeHdr10(DecodedSignal(frame, x, 16), transfer);
+      const Pixel actual = PixelAt(*image, x, 16);
+      const std::array<int, 3> channels = {actual.red, actual.green,
+                                           actual.blue};
+      for (size_t channel = 0; channel < channels.size(); ++channel) {
+        const double nits = std::lerp(PqToNits(video.at(channel)), overlay_nits,
+                                      static_cast<double>(kAlpha) * coverage);
+        EXPECT_NEAR(channels.at(channel), NitsToPq(nits) * 255.0,
+                    kToneMapTolerance)
+            << x << ", channel " << channel;
+      }
+    }
+  }
+}
+
 TEST_F(Hdr10Test, OverlaysLandAtReferenceWhite) {
   auto presenter = CreateHdr10();
   if (presenter == nullptr) {
     GTEST_SKIP() << "No 10-bit target";
   }
-  presenter->SetOverlaySource(std::make_shared<SolidBoxes>());
+  presenter->SetOverlaySource(std::make_shared<OverlayQuads>());
   const TestFrame frame = MakeHdrBarFrame(kHlgCode, HlgBars());
   PresentRequest request;
   request.frame = &frame.Frame();
@@ -1007,7 +1060,7 @@ TEST_F(SdlGpuTest, OverlaysKeepTheirSdrValuesOnAnSdrTarget) {
   if (presenter == nullptr) {
     GTEST_SKIP() << "The presenter is unavailable";
   }
-  presenter->SetOverlaySource(std::make_shared<SolidBoxes>());
+  presenter->SetOverlaySource(std::make_shared<OverlayQuads>());
   const TestFrame frame = MakeHdrBarFrame(kHlgCode, HlgBars());
   PresentRequest request;
   request.frame = &frame.Frame();
@@ -1215,7 +1268,7 @@ TEST_F(ExtendedLinearTest, OverlaysLandAtTheSdrWhiteLevel) {
   if (presenter == nullptr) {
     GTEST_SKIP() << "No half-float target";
   }
-  presenter->SetOverlaySource(std::make_shared<SolidBoxes>());
+  presenter->SetOverlaySource(std::make_shared<OverlayQuads>());
   const TestFrame frame = MakeHdrBarFrame(kHlgCode, HlgBars());
   PresentRequest request;
   request.frame = &frame.Frame();

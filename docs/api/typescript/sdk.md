@@ -1341,7 +1341,7 @@ Clears the user-layer value of a setting, so that the latest app value, the port
 
 ## `LuxSettingValues`
 
-Schema-derived map from web setting keys to their value types.
+Schema-derived map from web setting keys to their value types. A release that adds a setting adds a member to this interface, so read and write values through a key, as `getSetting` and `setSetting` do, and describe a set of values with `Partial<LuxSettingValues>` or `Pick<LuxSettingValues, Keys>`, not with an object that must name every key.
 
 ## `LuxSettingKey`
 

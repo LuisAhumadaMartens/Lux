@@ -10,6 +10,7 @@ add_library(umbra_pipeline STATIC
   memory_profile.cc
   media_events.cc
   adaptive_source.cc
+  interstitial_splicer.cc
   elementary_stream_source.cc
   output_conditions_tracker.cc
   producer_clock.cc

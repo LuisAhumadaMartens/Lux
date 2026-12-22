@@ -96,6 +96,7 @@ ToneMapParams ComputeToneMapParams(HdrTransfer transfer, LuminanceRange source,
                                    double target_peak_nits);
 
 ToneMapParams ComputeHdr10Params(HdrTransfer transfer);
+ToneMapParams ComputeHdr10SceneParams(HdrTransfer transfer);
 ToneMapParams ComputeExtendedLinearParams(HdrTransfer transfer,
                                           LuminanceRange source,
                                           ToneMappingAlgorithm algorithm,
