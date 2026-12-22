@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
-import { validatePresets } from "./presets.mjs";
+import { isBundledMedia, validatePresets } from "./presets.mjs";
 
 export const probeBytes = 4096;
 
@@ -52,10 +52,13 @@ async function readPrefix(response, limit) {
   return bytes;
 }
 
-export async function checkPreset(preset, { fetchFunction = fetch, origin = "https://lux.cat", timeoutMs = 20000 } = {}) {
+export async function checkPreset(preset, {
+  fetchFunction = fetch, origin = "https://lux.cat", demo = new URL("/demo/", origin), timeoutMs = 20000,
+} = {}) {
   const problems = [];
   try {
-    const response = await fetchFunction(probeAddress(preset.url), {
+    const href = probeAddress(isBundledMedia(preset.url) ? new URL(preset.url, demo) : preset.url);
+    const response = await fetchFunction(href, {
       method: "GET",
       headers: { Range: `bytes=0-${probeBytes - 1}`, Origin: origin },
       redirect: "follow",
@@ -66,7 +69,7 @@ export async function checkPreset(preset, { fetchFunction = fetch, origin = "htt
       await response.body?.cancel().catch(() => {});
     } else {
       const allowed = response.headers.get("access-control-allow-origin");
-      if (allowed !== "*" && allowed !== origin) {
+      if (new URL(response.url || href).origin !== origin && allowed !== "*" && allowed !== origin) {
         problems.push(`Access-Control-Allow-Origin is ${allowed === null ? "missing" : allowed}`);
       }
       const problem = sniff(preset.kind, await readPrefix(response, probeBytes));
@@ -90,7 +93,8 @@ export async function checkPresets(presets, options) {
 
 async function main() {
   const file = resolve(fileURLToPath(new URL(".", import.meta.url)), "presets.json");
-  const results = await checkPresets(JSON.parse(readFileSync(file, "utf8")));
+  const demo = new URL(process.env.DEMO_URL || "https://lux.cat/demo/");
+  const results = await checkPresets(JSON.parse(readFileSync(file, "utf8")), { demo, origin: demo.origin });
   for (const result of results) {
     console.log(`${result.ok ? "ok" : "FAIL"} ${result.id}${result.problems.length > 0 ? `: ${result.problems.join("; ")}` : ""}`);
   }
