@@ -1,10 +1,10 @@
 \file umbra/player/player.h
-The `HTMLMediaElement`-shaped player of [ADR-0023](https://github.com/LuisAhumadaMartens/lux/blob/main/docs/adr/0023-public-api-surface-and-media-error.md).
+The `HTMLMediaElement`-shaped player of [ADR-0023](https://github.com/LuisAhumadaMartens/Lux/blob/main/docs/adr/0023-public-api-surface-and-media-error.md).
 
 Every member follows the WHATWG HTML algorithms for the media element: resource selection, the load algorithm,
 `readyState` transitions, seeking and the list of pending play promises. A member that is not built yet is absent,
 never stubbed. The
-[conformance table](https://github.com/LuisAhumadaMartens/lux/blob/main/docs/reference/html-media-element-conformance.md)
+[conformance table](https://github.com/LuisAhumadaMartens/Lux/blob/main/docs/reference/html-media-element-conformance.md)
 lists every HTML member and event with its C++ name, stability label and covering tests.
 
 C++ names follow one mechanical rule: `Play()` is `play()`, `current_time()` is `currentTime`, and
@@ -241,12 +241,12 @@ HTML counterpart: `currentTime`. Before metadata it is the default playback star
 set_current_time() ran before the metadata arrived.
 
 With ads, the position follows the ad model, as
-[ADR-0048](https://github.com/LuisAhumadaMartens/lux/blob/main/docs/adr/0048-map-ad-timelines-explicitly-and-split-current-time-by-ad-model.md)
+[ADR-0048](https://github.com/LuisAhumadaMartens/Lux/blob/main/docs/adr/0048-map-ad-timelines-explicitly-and-split-current-time-by-ad-model.md)
 decides. It is content time for client-side ads (VAST and VMAP) and for server-guided breaks (HLS Interstitials),
 so it holds while a break plays. It is the stream's own presentation time for stitched (SSAI) streams, so it runs
 through the ads. Seek bars read this value with duration(). Content analytics, resume points and cue points read
 content time, which is the same for every model; the
-[ad timeline](https://github.com/LuisAhumadaMartens/lux/blob/main/docs/architecture/ad-timeline.md#which-clock-to-read)
+[ad timeline](https://github.com/LuisAhumadaMartens/Lux/blob/main/docs/architecture/ad-timeline.md#which-clock-to-read)
 explains which clock to read.
 
 \fn bool umbra::player::Player::set_current_time(double seconds)

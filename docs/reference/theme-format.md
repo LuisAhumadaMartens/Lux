@@ -712,6 +712,196 @@ Each group lists the identifiers, values and limits declared in `contract.json`.
 | `/tokens/component/player.seekbar.played` | `"color"` |
 | `/tokens/component/player.seekbar.track` | `"color"` |
 
+### Contract entry `tokenMetadata`
+
+| Entry | Value |
+| --- | --- |
+| `/tokenMetadata/color.accent.played/description` | `"Accent color for the played seekbar track."` |
+| `/tokenMetadata/color.accent.played/stability` | `"stable"` |
+| `/tokenMetadata/color.border.subtle/description` | `"Subtle border for controls and panels."` |
+| `/tokenMetadata/color.border.subtle/stability` | `"stable"` |
+| `/tokenMetadata/color.control.background/description` | `"Default interactive control surface."` |
+| `/tokenMetadata/color.control.background/stability` | `"stable"` |
+| `/tokenMetadata/color.control.disabled/description` | `"Disabled control surface."` |
+| `/tokenMetadata/color.control.disabled/stability` | `"stable"` |
+| `/tokenMetadata/color.control.foreground/description` | `"Control label and icon color on control.background."` |
+| `/tokenMetadata/color.control.foreground/stability` | `"stable"` |
+| `/tokenMetadata/color.control.hover/description` | `"Hovered or D-pad highlighted control surface."` |
+| `/tokenMetadata/color.control.hover/stability` | `"stable"` |
+| `/tokenMetadata/color.control.pressed/description` | `"Pressed control surface."` |
+| `/tokenMetadata/color.control.pressed/stability` | `"stable"` |
+| `/tokenMetadata/color.focus.ring/description` | `"Visible keyboard and D-pad focus indicator on base and elevated surfaces."` |
+| `/tokenMetadata/color.focus.ring/stability` | `"stable"` |
+| `/tokenMetadata/color.surface.base/description` | `"Primary player surface."` |
+| `/tokenMetadata/color.surface.base/stability` | `"stable"` |
+| `/tokenMetadata/color.surface.elevated/description` | `"Raised control and panel surface."` |
+| `/tokenMetadata/color.surface.elevated/stability` | `"stable"` |
+| `/tokenMetadata/color.surface.overlay/description` | `"Top-level player overlay surface."` |
+| `/tokenMetadata/color.surface.overlay/stability` | `"stable"` |
+| `/tokenMetadata/color.surface.scrim/description` | `"Translucent scrim composited over the current video frame."` |
+| `/tokenMetadata/color.surface.scrim/stability` | `"stable"` |
+| `/tokenMetadata/color.text.disabled/description` | `"Disabled text; excluded from the declared WCAG text pairs because disabled controls are exempt."` |
+| `/tokenMetadata/color.text.disabled/stability` | `"stable"` |
+| `/tokenMetadata/color.text.primary/description` | `"Primary text on base and elevated surfaces."` |
+| `/tokenMetadata/color.text.primary/stability` | `"stable"` |
+| `/tokenMetadata/color.text.secondary/description` | `"Secondary text on base and elevated surfaces."` |
+| `/tokenMetadata/color.text.secondary/stability` | `"stable"` |
+| `/tokenMetadata/elevation.modal/description` | `"Modal overlay elevation."` |
+| `/tokenMetadata/elevation.modal/stability` | `"stable"` |
+| `/tokenMetadata/elevation.panel/description` | `"Panel elevation."` |
+| `/tokenMetadata/elevation.panel/stability` | `"stable"` |
+| `/tokenMetadata/elevation.raised/description` | `"Raised control elevation."` |
+| `/tokenMetadata/elevation.raised/stability` | `"stable"` |
+| `/tokenMetadata/layer.ad_chrome/description` | `"Player-owned ad chrome above controls and below the ad SDK container."` |
+| `/tokenMetadata/layer.ad_chrome/stability` | `"stable"` |
+| `/tokenMetadata/layer.ad_sdk_container/description` | `"Ad SDK container owns input during ad playback."` |
+| `/tokenMetadata/layer.ad_sdk_container/stability` | `"stable"` |
+| `/tokenMetadata/layer.captions/description` | `"Text tracks above video and below player controls."` |
+| `/tokenMetadata/layer.captions/stability` | `"stable"` |
+| `/tokenMetadata/layer.controls/description` | `"Player controls above text tracks."` |
+| `/tokenMetadata/layer.controls/stability` | `"stable"` |
+| `/tokenMetadata/layer.video_surface/description` | `"Bottom video or ad surface in the overlay stack."` |
+| `/tokenMetadata/layer.video_surface/stability` | `"stable"` |
+| `/tokenMetadata/luminance.hdr_highlight_ceiling/description` | `"HDR highlight headroom in cd/m2; renderer mapping is staged."` |
+| `/tokenMetadata/luminance.hdr_highlight_ceiling/stability` | `"stable"` |
+| `/tokenMetadata/luminance.reference_white/description` | `"HDR UI reference white in cd/m2."` |
+| `/tokenMetadata/luminance.reference_white/stability` | `"stable"` |
+| `/tokenMetadata/motion.duration.instant/description` | `"No animation."` |
+| `/tokenMetadata/motion.duration.instant/stability` | `"stable"` |
+| `/tokenMetadata/motion.duration.long/description` | `"Long emphasis transition."` |
+| `/tokenMetadata/motion.duration.long/stability` | `"stable"` |
+| `/tokenMetadata/motion.duration.medium/description` | `"Standard state transition."` |
+| `/tokenMetadata/motion.duration.medium/stability` | `"stable"` |
+| `/tokenMetadata/motion.duration.short/description` | `"Short state transition."` |
+| `/tokenMetadata/motion.duration.short/stability` | `"stable"` |
+| `/tokenMetadata/motion.easing.emphasized/description` | `"Emphasized easing curve."` |
+| `/tokenMetadata/motion.easing.emphasized/stability` | `"stable"` |
+| `/tokenMetadata/motion.easing.standard/description` | `"Standard easing curve."` |
+| `/tokenMetadata/motion.easing.standard/stability` | `"stable"` |
+| `/tokenMetadata/opacity.disabled/description` | `"Opacity for disabled controls."` |
+| `/tokenMetadata/opacity.disabled/stability` | `"stable"` |
+| `/tokenMetadata/player.ad.band.background/description` | `"Distinct reserved ad band path used to prove injective output-name mapping."` |
+| `/tokenMetadata/player.ad.band.background/stability` | `"experimental"` |
+| `/tokenMetadata/player.ad.band.background/defaultAlias` | `"color.surface.elevated"` |
+| `/tokenMetadata/player.ad_band.background/description` | `"Reserved ad-band surface; path mapping example preserving underscores."` |
+| `/tokenMetadata/player.ad_band.background/stability` | `"experimental"` |
+| `/tokenMetadata/player.ad_band.background/defaultAlias` | `"color.surface.overlay"` |
+| `/tokenMetadata/player.ad_chrome.badge.background/description` | `"Reserved surface for player-owned ad chrome in M5."` |
+| `/tokenMetadata/player.ad_chrome.badge.background/stability` | `"experimental"` |
+| `/tokenMetadata/player.ad_chrome.badge.background/defaultAlias` | `"color.control.background"` |
+| `/tokenMetadata/player.button.background/description` | `"Default player button surface."` |
+| `/tokenMetadata/player.button.background/stability` | `"stable"` |
+| `/tokenMetadata/player.button.background/defaultAlias` | `"color.control.background"` |
+| `/tokenMetadata/player.button.background.disabled/description` | `"Disabled button surface."` |
+| `/tokenMetadata/player.button.background.disabled/stability` | `"stable"` |
+| `/tokenMetadata/player.button.background.disabled/defaultAlias` | `"color.control.disabled"` |
+| `/tokenMetadata/player.button.background.focus/description` | `"Focused button fill; the separate player.focus.ring token supplies the focus indicator."` |
+| `/tokenMetadata/player.button.background.focus/stability` | `"stable"` |
+| `/tokenMetadata/player.button.background.focus/defaultAlias` | `"color.control.background"` |
+| `/tokenMetadata/player.button.background.hover/description` | `"Hovered or D-pad highlighted button surface."` |
+| `/tokenMetadata/player.button.background.hover/stability` | `"stable"` |
+| `/tokenMetadata/player.button.background.hover/defaultAlias` | `"color.control.hover"` |
+| `/tokenMetadata/player.button.background.pressed/description` | `"Pressed button surface."` |
+| `/tokenMetadata/player.button.background.pressed/stability` | `"stable"` |
+| `/tokenMetadata/player.button.background.pressed/defaultAlias` | `"color.control.pressed"` |
+| `/tokenMetadata/player.button.foreground/description` | `"Default player button label and icon on the default surface."` |
+| `/tokenMetadata/player.button.foreground/stability` | `"stable"` |
+| `/tokenMetadata/player.button.foreground/defaultAlias` | `"color.control.foreground"` |
+| `/tokenMetadata/player.button.foreground.disabled/description` | `"Disabled player button label and icon; disabled controls are exempt from the enabled-state contrast threshold."` |
+| `/tokenMetadata/player.button.foreground.disabled/stability` | `"stable"` |
+| `/tokenMetadata/player.button.foreground.disabled/defaultAlias` | `"color.text.disabled"` |
+| `/tokenMetadata/player.button.foreground.focus/description` | `"Focused player button label and icon on the focused button fill."` |
+| `/tokenMetadata/player.button.foreground.focus/stability` | `"stable"` |
+| `/tokenMetadata/player.button.foreground.focus/defaultAlias` | `"color.control.foreground"` |
+| `/tokenMetadata/player.button.foreground.hover/description` | `"Hovered or D-pad highlighted player button label and icon."` |
+| `/tokenMetadata/player.button.foreground.hover/stability` | `"stable"` |
+| `/tokenMetadata/player.button.foreground.hover/defaultAlias` | `"color.control.foreground"` |
+| `/tokenMetadata/player.button.foreground.pressed/description` | `"Pressed player button label and icon."` |
+| `/tokenMetadata/player.button.foreground.pressed/stability` | `"stable"` |
+| `/tokenMetadata/player.button.foreground.pressed/defaultAlias` | `"color.control.foreground"` |
+| `/tokenMetadata/player.button.radius/description` | `"Player button corner radius."` |
+| `/tokenMetadata/player.button.radius/stability` | `"stable"` |
+| `/tokenMetadata/player.button.radius/defaultAlias` | `"radius.medium"` |
+| `/tokenMetadata/player.captions.font_size/description` | `"Caption text size; reserved for M3 user-adjustable styles."` |
+| `/tokenMetadata/player.captions.font_size/stability` | `"experimental"` |
+| `/tokenMetadata/player.captions.font_size/defaultAlias` | `"typography.font_size.caption"` |
+| `/tokenMetadata/player.captions.text/description` | `"Caption text foreground; reserved for the M3 caption-style milestone."` |
+| `/tokenMetadata/player.captions.text/stability` | `"experimental"` |
+| `/tokenMetadata/player.captions.text/defaultAlias` | `"color.text.primary"` |
+| `/tokenMetadata/player.captions.window/description` | `"Caption background window; reserved for the M3 caption-style milestone."` |
+| `/tokenMetadata/player.captions.window/stability` | `"experimental"` |
+| `/tokenMetadata/player.captions.window/defaultAlias` | `"color.surface.scrim"` |
+| `/tokenMetadata/player.focus.ring/description` | `"Visible keyboard and D-pad focus ring."` |
+| `/tokenMetadata/player.focus.ring/stability` | `"stable"` |
+| `/tokenMetadata/player.focus.ring/defaultAlias` | `"color.focus.ring"` |
+| `/tokenMetadata/player.seekbar.played/description` | `"Played seekbar track color."` |
+| `/tokenMetadata/player.seekbar.played/stability` | `"experimental"` |
+| `/tokenMetadata/player.seekbar.played/defaultAlias` | `"color.accent.played"` |
+| `/tokenMetadata/player.seekbar.track/description` | `"Unplayed seekbar track."` |
+| `/tokenMetadata/player.seekbar.track/stability` | `"stable"` |
+| `/tokenMetadata/player.seekbar.track/defaultAlias` | `"color.border.subtle"` |
+| `/tokenMetadata/radius.large/description` | `"Large panel corner radius."` |
+| `/tokenMetadata/radius.large/stability` | `"stable"` |
+| `/tokenMetadata/radius.medium/description` | `"Standard corner radius."` |
+| `/tokenMetadata/radius.medium/stability` | `"stable"` |
+| `/tokenMetadata/radius.pill/description` | `"Fully rounded control radius."` |
+| `/tokenMetadata/radius.pill/stability` | `"stable"` |
+| `/tokenMetadata/radius.small/description` | `"Small corner radius."` |
+| `/tokenMetadata/radius.small/stability` | `"stable"` |
+| `/tokenMetadata/spacing.extra_large/description` | `"Extra large separation."` |
+| `/tokenMetadata/spacing.extra_large/stability` | `"stable"` |
+| `/tokenMetadata/spacing.large/description` | `"Large separation."` |
+| `/tokenMetadata/spacing.large/stability` | `"stable"` |
+| `/tokenMetadata/spacing.medium/description` | `"Standard separation."` |
+| `/tokenMetadata/spacing.medium/stability` | `"stable"` |
+| `/tokenMetadata/spacing.none/description` | `"No separation."` |
+| `/tokenMetadata/spacing.none/stability` | `"stable"` |
+| `/tokenMetadata/spacing.small/description` | `"Small separation."` |
+| `/tokenMetadata/spacing.small/stability` | `"stable"` |
+| `/tokenMetadata/spacing.tight/description` | `"Tight separation."` |
+| `/tokenMetadata/spacing.tight/stability` | `"stable"` |
+| `/tokenMetadata/target.minimum/description` | `"Minimum interactive target width and height for the active density context."` |
+| `/tokenMetadata/target.minimum/stability` | `"stable"` |
+| `/tokenMetadata/typography.font_family.ui/description` | `"Platform-neutral system UI font family."` |
+| `/tokenMetadata/typography.font_family.ui/stability` | `"stable"` |
+| `/tokenMetadata/typography.font_size.body/description` | `"Default readable body size."` |
+| `/tokenMetadata/typography.font_size.body/stability` | `"stable"` |
+| `/tokenMetadata/typography.font_size.caption/description` | `"Caption and metadata size."` |
+| `/tokenMetadata/typography.font_size.caption/stability` | `"stable"` |
+| `/tokenMetadata/typography.font_size.display/description` | `"Prominent display size."` |
+| `/tokenMetadata/typography.font_size.display/stability` | `"stable"` |
+| `/tokenMetadata/typography.font_size.title/description` | `"Player title size."` |
+| `/tokenMetadata/typography.font_size.title/stability` | `"stable"` |
+| `/tokenMetadata/typography.font_weight.bold/description` | `"Strong text weight."` |
+| `/tokenMetadata/typography.font_weight.bold/stability` | `"stable"` |
+| `/tokenMetadata/typography.font_weight.medium/description` | `"Emphasized text weight."` |
+| `/tokenMetadata/typography.font_weight.medium/stability` | `"stable"` |
+| `/tokenMetadata/typography.font_weight.regular/description` | `"Default text weight."` |
+| `/tokenMetadata/typography.font_weight.regular/stability` | `"stable"` |
+| `/tokenMetadata/typography.line_height.body/description` | `"Body line-height ratio."` |
+| `/tokenMetadata/typography.line_height.body/stability` | `"stable"` |
+| `/tokenMetadata/typography.line_height.compact/description` | `"Compact line-height ratio."` |
+| `/tokenMetadata/typography.line_height.compact/stability` | `"stable"` |
+
+### Contract entry `dimensionRanges`
+
+| Entry | Value |
+| --- | --- |
+| `/dimensionRanges/default/phone/minimum` | `0` |
+| `/dimensionRanges/default/tablet/minimum` | `0` |
+| `/dimensionRanges/default/desktop/minimum` | `0` |
+| `/dimensionRanges/default/tv/minimum` | `0` |
+| `/dimensionRanges/target.minimum/phone/minimum` | `48` |
+| `/dimensionRanges/target.minimum/tablet/minimum` | `48` |
+| `/dimensionRanges/target.minimum/desktop/minimum` | `44` |
+| `/dimensionRanges/target.minimum/tv/minimum` | `72` |
+
+### Contract entry `contrastPairs`
+
+| Entry | Value |
+| --- | --- |
+| `/contrastPairs` | `{"background": "color.surface.base", "foreground": "color.text.primary", "role": "text"}`, `{"background": "color.surface.elevated", "foreground": "color.text.primary", "role": "text"}`, `{"background": "color.surface.base", "foreground": "color.text.secondary", "role": "text"}`, `{"background": "color.surface.elevated", "foreground": "color.text.secondary", "role": "text"}`, `{"background": "color.control.background", "foreground": "color.control.foreground", "role": "text"}`, `{"background": "color.surface.base", "foreground": "color.focus.ring", "role": "graphic"}`, `{"background": "color.surface.elevated", "foreground": "color.focus.ring", "role": "graphic"}`, `{"background": "player.button.background", "foreground": "player.button.foreground", "role": "text"}`, `{"background": "player.button.background.hover", "foreground": "player.button.foreground.hover", "role": "text"}`, `{"background": "player.button.background.focus", "foreground": "player.button.foreground.focus", "role": "text"}`, `{"background": "player.button.background.pressed", "foreground": "player.button.foreground.pressed", "role": "text"}`, `{"background": "player.button.background.disabled", "foreground": "player.button.foreground.disabled", "role": "exempt"}` |
+
 ### Contract entry `icons`
 
 | Entry | Value |

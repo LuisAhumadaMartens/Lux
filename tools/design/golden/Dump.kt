@@ -10,7 +10,7 @@ import cat.lux.designtokens.Overrides
 import cat.lux.designtokens.Rgb
 import cat.lux.designtokens.ShadowLayer
 import cat.lux.designtokens.ColorSpace
-import cat.lux.designtokens.Theme
+import cat.lux.designtokens.Scheme
 import cat.lux.designtokens.Tokens
 import cat.lux.designtokens.Value
 
@@ -60,16 +60,20 @@ private fun srgb(red: Double, green: Double, blue: Double, alpha: Double): Color
     return Color(ColorSpace.SRGB, components, alpha, components)
 }
 
+@Suppress("DEPRECATION")
 fun main() {
+    val legacy = Context(theme = cat.lux.designtokens.Theme.LIGHT)
+    check(legacy == Context(scheme = Scheme.LIGHT))
+    check(legacy.copy(theme = Scheme.DARK).theme == Scheme.DARK)
     val contexts = mutableListOf<String>()
-    for (theme in Theme.entries) {
+    for (scheme in Scheme.entries) {
         for (contrast in Contrast.entries) {
             for (density in Density.entries) {
                 for (motion in Motion.entries) {
                     for (dynamicRange in DynamicRange.entries) {
-                        val context = Context(theme, contrast, density, motion, dynamicRange)
+                        val context = Context(scheme, contrast, density, motion, dynamicRange)
                         val key =
-                            listOf(theme.id, contrast.id, density.id, motion.id, dynamicRange.id)
+                            listOf(scheme.id, contrast.id, density.id, motion.id, dynamicRange.id)
                                 .joinToString("/")
                         contexts.add("${string(key)}:${dump(Tokens(context))}")
                     }

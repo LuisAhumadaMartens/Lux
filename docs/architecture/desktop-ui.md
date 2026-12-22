@@ -169,7 +169,7 @@ highlight instead of changing the volume. Keyboard and D-pad input use the UI ma
 `StyleOf` is the one place that reads `lux::design_tokens`. Everything the renderer draws takes its colours,
 spacing, radii, type sizes, durations and easing from there. Hover, pressed, focus and disabled states use the
 `player.button.*` token states, the focus ring uses `player.focus.ring` and the seek bar uses `player.seekbar.*`.
-`DesktopUiOptions` takes a token context (theme, contrast, density, motion) and overrides, so changing a token value
+`DesktopUiOptions` takes a token context (scheme, contrast, density, motion) and overrides, so changing a token value
 and regenerating changes the screenshot with no renderer change. The tests prove this with an override of
 `player.seekbar.played`.
 

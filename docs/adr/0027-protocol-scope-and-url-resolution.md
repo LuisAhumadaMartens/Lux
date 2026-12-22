@@ -400,7 +400,7 @@ ADR-0014 requires a recorded review before libsrt enters a distributed build. #2
 
 ## References
 
-- [D-14 discussion](https://github.com/LuisAhumadaMartens/lux/issues/14)
+- [D-14 discussion](https://github.com/LuisAhumadaMartens/Lux/issues/14)
 - [Lux research: Low latency and protocols](../research/low-latency-and-protocols.md)
 - libsrt 1.5.7: [API](https://github.com/Haivision/srt/blob/v1.5.7/docs/API/API.md) ·
   [socket options](https://github.com/Haivision/srt/blob/v1.5.7/docs/API/API-socket-options.md) ·

@@ -3,7 +3,7 @@ The fatal error of the media element.
 
 HTML counterpart: `MediaError`. `code()` has the four HTML values, `message()` starts with the catalogue code
 (`LUX-NNNN`), and `detail()` is the structured detail of
-[ADR-0018](https://github.com/LuisAhumadaMartens/lux/blob/main/docs/adr/0018-error-model-and-recovery.md).
+[ADR-0018](https://github.com/LuisAhumadaMartens/Lux/blob/main/docs/adr/0018-error-model-and-recovery.md).
 
 \enum umbra::player::MediaErrorCode
 The `MediaError` code.

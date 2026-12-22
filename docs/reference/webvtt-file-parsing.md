@@ -5,7 +5,7 @@
 directory as either passed or excluded. Passed cases run the complete upstream `.vtt` input, kept verbatim in
 `test/umbra/player/webvtt_wpt_inputs.h`, through `WebVttParser` and check the assertions that `TextCue` can express.
 Excluded cases carry a reason that points back to this page. The tracking issue is
-[#424](https://github.com/LuisAhumadaMartens/lux/issues/424).
+[#424](https://github.com/LuisAhumadaMartens/Lux/issues/424).
 The copied inputs are test data from web-platform-tests, which is distributed under the 3-clause BSD licence.
 
 ## Parser behaviour

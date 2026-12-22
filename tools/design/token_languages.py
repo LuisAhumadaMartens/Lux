@@ -100,14 +100,35 @@ def render_ts(catalogue):
     for modifier in modifiers:
         options = " | ".join(json.dumps(context) for context in modifier.contexts)
         lines.append(f"export type {modifier.type_name} = {options};")
-    lines += ["", "export interface Context {"]
-    lines += [f"  readonly {modifier.field}: {modifier.type_name};" for modifier in modifiers]
-    lines += ["}", "", "export const contexts = {"]
+    lines += ["export type Theme = Scheme;", "", "interface CommonContext {"]
+    lines += [
+        f"  readonly {modifier.field}: {modifier.type_name};"
+        for modifier in modifiers if modifier.name != "scheme"
+    ]
+    lines += [
+        "}", "",
+        "export interface SchemeContext extends CommonContext {",
+        "  readonly scheme: Scheme;",
+        "}", "",
+        "export interface Context extends CommonContext {",
+        "  readonly theme: Theme;",
+        "}", "",
+        "export const schemeContexts = {",
+    ]
     for modifier in modifiers:
         options = ", ".join(json.dumps(context) for context in modifier.contexts)
         lines.append(f"  {modifier.field}: [{options}],")
-    lines += ["} as const;", "", "export const defaultContext: Context = {"]
-    lines += [f"  {modifier.field}: {json.dumps(modifier.default)}," for modifier in modifiers]
+    lines += ["} as const;", "", "export const contexts = {"]
+    for modifier in modifiers:
+        field = "theme" if modifier.name == "scheme" else modifier.field
+        lines.append(f"  {field}: schemeContexts.{modifier.field},")
+    lines += ["} as const;", "", "export const defaultSchemeContext: SchemeContext = {"]
+    for modifier in modifiers:
+        lines.append(f"  {modifier.field}: {json.dumps(modifier.default)},")
+    lines += ["};", "", "export const defaultContext: Context = {"]
+    for modifier in modifiers:
+        field = "theme" if modifier.name == "scheme" else modifier.field
+        lines.append(f"  {field}: defaultSchemeContext.{modifier.field},")
     lines += ["};", ""]
     lines += TS_TYPES_BLOCK
     lines += ["", "export interface Tokens {"]
@@ -143,9 +164,10 @@ def render_ts(catalogue):
     lines += ["} as const;", ""]
     lines += [
         "export function resolveTokens(",
-        "  context: Context = defaultContext,",
+        "  selection: SchemeContext | Context = defaultSchemeContext,",
         "  overrides: Overrides = {},",
         "): Tokens {",
+        '  const context = "scheme" in selection ? selection : { ...selection, scheme: selection.theme };',
     ]
     for token in catalogue.public:
         name = token.identifier
@@ -263,12 +285,12 @@ TS_HELPERS = [
     ("select", [
         "function select<T>(",
         "  values: readonly T[],",
-        "  context: Context,",
-        "  modifiers: readonly (keyof Context)[],",
+        "  context: SchemeContext,",
+        "  modifiers: readonly (keyof SchemeContext)[],",
         "): T {",
         "  let index = 0;",
         "  for (const modifier of modifiers) {",
-        "    const options: readonly string[] = contexts[modifier];",
+        "    const options: readonly string[] = schemeContexts[modifier];",
         "    const position = options.indexOf(context[modifier]);",
         "    if (position < 0) {",
         "      throw new RangeError(`Unknown ${modifier} context: ${context[modifier]}`);",
@@ -300,9 +322,22 @@ def render_swift(catalogue):
         for index, context in enumerate(modifier.contexts):
             lines.append(f"      case .{camel(context, False)}: {index}")
         lines += ["      }", "    }", "  }", ""]
-    lines += ["  public struct Context: Equatable, Sendable {"]
+    lines += [
+        '  @available(*, deprecated, renamed: "Scheme")',
+        "  public typealias Theme = Scheme", "",
+        "  public struct Context: Equatable, Sendable {",
+    ]
     lines += [f"    public var {modifier.field}: {modifier.type_name}" for modifier in modifiers]
-    lines += ["", "    public init("]
+    lines += [
+        "",
+        '    @available(*, deprecated, renamed: "scheme")',
+        "    public var theme: Scheme {",
+        "      get { scheme }",
+        "      set { scheme = newValue }",
+        "    }",
+        "",
+        "    public init(",
+    ]
     lines += [
         f"      {modifier.field}: {modifier.type_name} = .{camel(modifier.default, False)}"
         + ("," if index < len(modifiers) - 1 else "")
@@ -310,7 +345,22 @@ def render_swift(catalogue):
     ]
     lines.append("    ) {")
     lines += [f"      self.{modifier.field} = {modifier.field}" for modifier in modifiers]
-    lines += ["    }", "  }", ""]
+    lines += [
+        "    }", "",
+        '    @available(*, deprecated, message: "Use init(scheme:contrast:density:motion:dynamicRange:)")',
+        "    public init(",
+        "      theme: Scheme,",
+    ]
+    for index, modifier in enumerate(modifiers[1:], 1):
+        comma = "," if index < len(modifiers) - 1 else ""
+        lines.append(
+            f"      {modifier.field}: {modifier.type_name} = .{camel(modifier.default, False)}{comma}")
+    lines += [
+        "    ) {",
+        "      self.init(scheme: theme, contrast: contrast, density: density, motion: motion,",
+        "                dynamicRange: dynamicRange)",
+        "    }", "  }", "",
+    ]
     lines += SWIFT_TYPES_BLOCK
     lines += ["", "  public struct Overrides: Sendable {"]
     lines += [
@@ -438,7 +488,7 @@ SWIFT_TYPES_BLOCK = [
 
 SWIFT_HELPERS = [
     "  enum Modifier {",
-    "    case theme",
+    "    case scheme",
     "    case contrast",
     "    case density",
     "    case motion",
@@ -449,8 +499,8 @@ SWIFT_HELPERS = [
     "    var index = 0",
     "    for modifier in modifiers {",
     "      switch modifier {",
-    "      case .theme:",
-    "        index = index * Theme.allCases.count + context.theme.position",
+    "      case .scheme:",
+    "        index = index * Scheme.allCases.count + context.scheme.position",
     "      case .contrast:",
     "        index = index * Contrast.allCases.count + context.contrast.position",
     "      case .density:",
@@ -529,13 +579,40 @@ def render_kotlin(catalogue):
             for context in modifier.contexts
         ]
         lines += ["}", ""]
-    lines.append("data class Context(")
+    lines += [
+        '@Deprecated("Use Scheme", ReplaceWith("Scheme"))',
+        "typealias Theme = Scheme", "",
+        "data class Context(",
+    ]
     lines += [
         f"    val {modifier.field}: {modifier.type_name} = "
         f"{modifier.type_name}.{modifier.default.replace('-', '_').upper()},"
         for modifier in modifiers
     ]
-    lines += [")", ""]
+    lines += [
+        ") {",
+        '    @Deprecated("Use scheme", ReplaceWith("scheme"))',
+        "    val theme: Scheme get() = scheme", "",
+        '    @Deprecated("Use the scheme parameter")',
+        "    constructor(",
+    ]
+    for modifier in modifiers[1:]:
+        default = modifier.default.replace("-", "_").upper()
+        lines.append(f"        {modifier.field}: {modifier.type_name} = {modifier.type_name}.{default},")
+    lines += [
+        "        theme: Scheme,",
+        "    ) : this(theme, contrast, density, motion, dynamicRange)", "",
+        '    @Deprecated("Use the scheme parameter")',
+        "    fun copy(",
+    ]
+    for modifier in modifiers[1:]:
+        lines.append(f"        {modifier.field}: {modifier.type_name} = this.{modifier.field},")
+    lines += [
+        "        theme: Scheme,",
+        "    ): Context = copy(scheme = theme, contrast = contrast, density = density,",
+        "                      motion = motion, dynamicRange = dynamicRange)",
+        "}", "",
+    ]
     lines += KOTLIN_TYPES_BLOCK
     lines += ["", "class Overrides {"]
     lines += [
@@ -628,7 +705,7 @@ KOTLIN_TYPES_BLOCK = [
 KOTLIN_HELPERS = [
     ("modifier", [
         "private enum class Modifier {",
-        "    THEME,",
+        "    SCHEME,",
         "    CONTRAST,",
         "    DENSITY,",
         "    MOTION,",
@@ -640,7 +717,7 @@ KOTLIN_HELPERS = [
         "    var index = 0",
         "    for (modifier in modifiers) {",
         "        index = when (modifier) {",
-        "            Modifier.THEME -> index * Theme.entries.size + context.theme.ordinal",
+        "            Modifier.SCHEME -> index * Scheme.entries.size + context.scheme.ordinal",
         "            Modifier.CONTRAST -> index * Contrast.entries.size + context.contrast.ordinal",
         "            Modifier.DENSITY -> index * Density.entries.size + context.density.ordinal",
         "            Modifier.MOTION -> index * Motion.entries.size + context.motion.ordinal",
