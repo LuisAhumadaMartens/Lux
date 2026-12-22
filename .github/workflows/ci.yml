@@ -878,6 +878,8 @@ jobs:
         run: python3 tools/design/check_tokens.py
       - name: Check generated outputs for drift
         run: python3 tools/design/check_drift.py
+      - name: Check the theme schema, contract, example manifests and cases
+        run: python3 tools/design/check_theme_contract.py
 
   tokens_swift:
     name: Check Swift design-token output
