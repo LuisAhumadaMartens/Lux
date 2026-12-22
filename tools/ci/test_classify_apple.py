@@ -11,6 +11,7 @@ class ClassifyAppleTest(unittest.TestCase):
                      "antumbra/generated/apple/icon_tokens.json",
                      "antumbra/generated/Strings.swift", "docs/api/swift/bindings.md",
                      "docs/architecture/apple-packaging.md",
+                     "perf/budgets.yaml", "tools/perf/budgets.py",
                      "test/api_conformance/ad_timelines/client-side.timeline"):
             with self.subTest(path=path):
                 self.assertTrue(is_apple_input(path))

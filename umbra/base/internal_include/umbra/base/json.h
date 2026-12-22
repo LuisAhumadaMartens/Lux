@@ -23,6 +23,8 @@ class JsonNumber {
  public:
   JsonNumber() = default;
 
+  [[nodiscard]] static std::optional<JsonNumber> Consume(
+      std::string_view& input);
   [[nodiscard]] static std::optional<JsonNumber> FromLiteral(
       std::string_view literal);
 
@@ -30,11 +32,7 @@ class JsonNumber {
   [[nodiscard]] absl::StatusOr<std::string> Canonical() const;
 
  private:
-  bool negative_ = false;
-  bool integer_literal_ = true;
-  bool out_of_range_ = false;
-  std::string digits_;
-  int64_t point_ = 0;
+  std::string literal_ = "0";
 };
 
 struct JsonMember;
