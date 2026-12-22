@@ -108,7 +108,7 @@
       "additionalProperties": { "$ref": "#/$defs/svgPath" }
     },
     "fonts": {
-      "description": "Font families the theme bundles, with at most four faces in total. A `fontFamily` token names one by its key and then lists `inherit` and `system`.",
+      "description": "Font families the theme bundles, with at most four faces in total. A `fontFamily` token can use a bundled family key or `inherit`, and must end with `system`.",
       "type": "object",
       "maxProperties": 2,
       "propertyNames": { "$ref": "#/$defs/name", "not": { "enum": ["inherit", "system"] } },

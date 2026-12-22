@@ -52,7 +52,7 @@ at the location where they appear.
 | `#/properties/decorations` |  | `type` `"object"`<br>`maxProperties` `32` |
 | `#/properties/decorations/propertyNames` |  | [`themeAssetName`](#definition-themeassetname) |
 | `#/properties/decorations/additionalProperties` |  | [`svgPath`](#definition-svgpath) |
-| `#/properties/fonts` | Font families the theme bundles, with at most four faces in total. A `fontFamily` token names one by its key and then lists `inherit` and `system`. | `type` `"object"`<br>`maxProperties` `2` |
+| `#/properties/fonts` | Font families the theme bundles, with at most four faces in total. A `fontFamily` token can use a bundled family key or `inherit`, and must end with `system`. | `type` `"object"`<br>`maxProperties` `2` |
 | `#/properties/fonts/propertyNames` |  | [`name`](#definition-name) |
 | `#/properties/fonts/propertyNames/not` |  | `enum` `["inherit", "system"]` |
 | `#/properties/fonts/additionalProperties` |  | [`font`](#definition-font) |
