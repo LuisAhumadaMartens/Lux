@@ -303,6 +303,7 @@ target_link_libraries(penumbra_desktop_port
     penumbra::desktop_http
     penumbra::desktop_http_range
     penumbra::desktop_rtmp
+    penumbra::subtitle_charset
     penumbra::desktop_srt
     penumbra::desktop_rtsp
     penumbra::desktop_udp

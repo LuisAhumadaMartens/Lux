@@ -267,13 +267,20 @@ Duration of the fade at the end of the cue, in seconds.
 
 Whether the cue is written vertically.
 
+## `LuxStyledCue.verticalGrowingRight`
+
+Whether the lines of a vertical cue progress from left to right. Lines progress from right to left when it is
+`false`. It has no effect unless `vertical` is set. The member is optional in the type, so a complete record
+written before it existed still compiles and keeps right-to-left lines. Every cue the SDK returns carries a
+boolean.
+
 ## `LuxStyledCue.sizeIsRegionExtent`
 
 Whether `size` gives the extent of the cue's region.
 
 ## `LuxStyledCue.rightToLeft`
 
-Whether vertical lines progress from right to left.
+Whether the base direction of the cue text is right to left.
 
 ## `LuxStyledCue.rubyAnnotation`
 
@@ -714,6 +721,22 @@ Media error that caused the rejection, when available.
 
 Snapshot of the engine error details, when available.
 
+## `LuxOutputPath`
+
+Output path the player committed to: `mse` for Media Source Extensions or `webcodecs` for the WebCodecs decoder.
+
+## `LuxOutputCommittedDetail`
+
+Payload of the `outputcommitted` event.
+
+## `LuxOutputCommittedDetail.type`
+
+Always `outputcommitted`.
+
+## `LuxOutputCommittedDetail.path`
+
+Output path the player committed to for the loaded presentation.
+
 ## `LuxPlayerCreateOptions`
 
 Options for attaching browser output while creating a player.
@@ -921,6 +944,10 @@ Removes the cue with the given identifier. An identifier the track does not hold
 
 Event names accepted by the player and the payload type associated with each name.
 
+## `LuxPlayerEventMap.outputcommitted`
+
+Raised once the player commits to an output path for the loaded presentation. The payload names the path.
+
 ## `LuxPlayer`
 
 Playback controller shaped like an HTML media element. Dispose the controller when the application finishes with it.
@@ -928,6 +955,10 @@ Playback controller shaped like an HTML media element. Dispose the controller wh
 ## `LuxPlayer.create`
 
 Creates a player from an initialised Wasm module, optionally attaching an HTML media element for output.
+
+## `LuxPlayer.committedOutput`
+
+Output path the player committed to for the loaded presentation, or null before it commits.
 
 ## `LuxPlayer.addEventListener`
 

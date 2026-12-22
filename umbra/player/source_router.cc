@@ -830,13 +830,14 @@ class RoutedSource final : public pipeline::SampleSource {
           sibling, text_options_.max_payload_bytes,
           [weak, track, fallback = text_options_.fallback_encoding,
            auto_detect = text_options_.auto_detect_encoding,
-           style_blocks = text_options_.webvtt_style_blocks](auto payload) {
+           style_blocks = text_options_.webvtt_style_blocks,
+           converter = text_options_.charset_converter](auto payload) {
             if (const auto self = weak.lock();
                 self != nullptr && !self->closed_ && payload.ok()) {
               TextTrackWarnings warnings;
-              static_cast<void>(LoadTextTrackPayload(*track, *payload, fallback,
-                                                     auto_detect, 0.0,
-                                                     &warnings, style_blocks));
+              static_cast<void>(LoadTextTrackPayload(
+                  *track, *payload, fallback, auto_detect, 0.0, &warnings,
+                  style_blocks, converter));
               self->ReportTextWarnings(*track, warnings);
             }
           });
@@ -1235,6 +1236,11 @@ class RoutedSource final : public pipeline::SampleSource {
       if (closed_) {
         return;
       }
+      if (rendition.type == manifest::RenditionType::kSubtitles &&
+          text_options_.cea_selection != nullptr) {
+        text_options_.cea_selection->AddManifestCandidate(
+            track, rendition.is_default, rendition.forced);
+      }
       RegisterHlsCaptionService(rendition, track);
       if (text_track_loader_ != nullptr &&
           rendition.type == manifest::RenditionType::kSubtitles &&
@@ -1349,6 +1355,10 @@ class RoutedSource final : public pipeline::SampleSource {
           metadata.kind, metadata.label, metadata.language,
           text_options_.cue_memory_budget_bytes);
       AddSourceTextTrack(track);
+      if (text_options_.cea_selection != nullptr) {
+        text_options_.cea_selection->AddManifestCandidate(
+            track, switching_set.is_default, switching_set.forced);
+      }
       RegisterDashCaptionServices(switching_set, track);
       LoadDashTextSegments(switching_set, track, period_end, manifest_url);
     }
@@ -1522,7 +1532,8 @@ class RoutedSource final : public pipeline::SampleSource {
             static_cast<void>(LoadTextTrackPayload(
                 *track, *payload, self->text_options_.fallback_encoding,
                 self->text_options_.auto_detect_encoding, start, &warnings,
-                self->text_options_.webvtt_style_blocks));
+                self->text_options_.webvtt_style_blocks,
+                self->text_options_.charset_converter));
             self->ReportTextWarnings(*track, warnings);
           });
     }

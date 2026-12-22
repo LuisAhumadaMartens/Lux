@@ -316,6 +316,9 @@ public struct LuxUIModes: Sendable, Equatable, Decodable {
     public let pip: LuxUIPictureInPictureState
     public let layout: String
     public let rtl: Bool
+    private let projectedControlBarDirection: Bool?
+
+    public var controlBarRightToLeft: Bool { projectedControlBarDirection ?? false }
 
     public static let empty = LuxUIModes(
         version: 0, phase: "idle", spinner: false, error: nil, chromeVisible: true,
@@ -325,11 +328,12 @@ public struct LuxUIModes: Sendable, Equatable, Decodable {
             countdownSeconds: 0, podIndex: 0, podSize: 0),
         presentation: "inline",
         pip: LuxUIPictureInPictureState(suspended: false, held: false, restore: "inline", captionsMirrored: false),
-        layout: "mobile", rtl: false)
+        layout: "mobile", rtl: false, projectedControlBarDirection: false)
 
     private enum CodingKeys: String, CodingKey {
         case version, phase, spinner, error, ad, presentation, pip, layout, rtl
         case chromeVisible = "chrome_visible"
+        case projectedControlBarDirection = "control_bar_rtl"
     }
 }
 

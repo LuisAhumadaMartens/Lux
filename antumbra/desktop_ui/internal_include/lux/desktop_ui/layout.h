@@ -32,6 +32,7 @@ struct ControlLayout {
   Rect track;
   IconId icon_id = IconId::kDot;
   bool slider = false;
+  bool rtl = false;
   std::optional<TextBlock> label;
 };
 

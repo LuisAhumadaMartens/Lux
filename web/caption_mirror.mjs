@@ -4,6 +4,7 @@ const DEFAULT_INTERVAL_MS = 100;
 const MICROSECONDS = 1_000_000;
 
 const ALIGNMENTS = Object.freeze({ left: "left", centre: "center", right: "right" });
+const VERTICAL_SETTINGS = new Map([["vertical_rl", "rl"], ["vertical_lr", "lr"]]);
 
 const tracks = new WeakMap();
 
@@ -138,7 +139,7 @@ export class CaptionMirror {
     if (native.align !== align) {
       native.align = align;
     }
-    const vertical = cue.writing_mode === "vertical_rl" ? "rl" : "";
+    const vertical = VERTICAL_SETTINGS.get(cue.writing_mode) ?? "";
     if (native.vertical !== vertical) {
       native.vertical = vertical;
     }

@@ -64,6 +64,20 @@ TEST(ArgumentsTest, HelpListsTheDisplaySize) {
   EXPECT_NE(HelpText().find("--display-size <WxH>"), std::string::npos);
 }
 
+TEST(ArgumentsTest, ParsesFullscreenPlayback) {
+  const ParseResult result = ParseArguments({"--fullscreen", "movie.mkv"});
+  ASSERT_TRUE(result.error.empty());
+  EXPECT_TRUE(result.options.fullscreen);
+  EXPECT_FALSE(ParseArguments({"movie.mkv"}).options.fullscreen);
+  EXPECT_NE(HelpText().find("--fullscreen"), std::string::npos);
+}
+
+TEST(ArgumentsTest, FullscreenNeedsAWindow) {
+  const ParseResult result =
+      ParseArguments({"--headless", "--fullscreen", "movie.mkv"});
+  EXPECT_EQ(result.error, "--fullscreen cannot be combined with --headless");
+}
+
 TEST(ArgumentsTest, RejectsMissingSource) {
   const ParseResult result = ParseArguments({"--headless"});
   EXPECT_EQ(result.error, "a URL or path is required");

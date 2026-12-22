@@ -98,6 +98,7 @@ struct UiConfig {
   std::int64_t spinner_delay_ms = 500;
   Layout layout = Layout::kDesktop;
   bool rtl = false;
+  bool mirror_control_bar = true;
   std::vector<std::string> hidden_controls;
   std::vector<std::string> control_order;
   bool pip_auto_enter = false;
@@ -106,6 +107,7 @@ struct UiConfig {
   bool ads_show_pod_position = true;
   AdKeyboardShortcuts ads_keyboard_shortcuts =
       AdKeyboardShortcuts::kMediaKeysOnly;
+  [[nodiscard]] bool ControlBarRtl() const { return rtl && mirror_control_bar; }
   friend bool operator==(const UiConfig&, const UiConfig&) = default;
 };
 

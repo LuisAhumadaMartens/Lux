@@ -163,10 +163,21 @@ renderers, seeks and 100 random seeks, failure mapping, the background re-feed, 
 H.264, HEVC Main and HEVC Main10 clips to the end through the real display layer at four times the speed and expect no
 error and every sample enqueued. Build and run it the same way with the target `penumbra_apple_player_test`.
 
+`penumbra_apple_conformance_test` runs the presentation suite of the port conformance kit against `CreateApplePort`.
+Each case gets the port with a stepped fake session, so the clock moves only when the suite advances it, and the
+control runner holds every delayed task until the next step. The fixture is the H.264 B-frame clip and the AAC clip
+from `test/fixtures/decode`, and `enqueue_ahead` is set to its maximum so that feeding a whole clip never waits for the
+clock. The `penumbra_apple_conformance_report` test checks that every case of the suite passes and that the report
+lists no unexpected result. Build and run it the same way with the target `penumbra_apple_conformance_test`.
+
+The other suites of the kit build their players from synthetic streams without codec configuration and write
+four-byte samples, which a port that builds real format descriptions rejects at creation. The Apple port does not run
+them until the kit can take its streams and samples from the harness.
+
 ## Not covered yet
 
-The `file` scheme, the software fallback for AV1, the settings key for `enqueue_ahead`, the port conformance kit on a
-simulator, and the device, background and foreground runs remain in
+The `file` scheme, the software fallback for AV1, the settings key for `enqueue_ahead`, the remaining suites of the
+port conformance kit, and the device, background and foreground runs remain in
 [#204](https://github.com/LuisAhumadaMartens/Lux/issues/204). The port activates the audio session through
 `ApplePortOptions::audio_session_factory`; it does not yet hand the display layer to a UI, which belongs to the
 SwiftUI renderer. The audio path is [#205](https://github.com/LuisAhumadaMartens/Lux/issues/205), described in

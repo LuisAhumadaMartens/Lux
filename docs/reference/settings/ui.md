@@ -2,7 +2,7 @@
 
 > **Generated file. Do not edit.** This page is generated from `settings/schema/*.toml` by `tools/settings/generate.py`. Change the schema and run `python3 tools/settings/generate.py`; hand edits are overwritten and fail the drift check.
 
-18 settings in the `ui` namespace. See the [settings reference index](README.md).
+19 settings in the `ui` namespace. See the [settings reference index](README.md).
 
 <a id="ui.controls.auto_hide_ms"></a>
 
@@ -53,6 +53,27 @@ Order of built-in controls within their slots. The empty default keeps the built
 | Audience | Integrator |
 | Stability | Experimental |
 | Since | 0.1.0 |
+
+<a id="ui.controls.rtl_layout"></a>
+
+## `ui.controls.rtl_layout`
+
+Layout of playback controls in right-to-left locales.
+
+| Field | Value |
+|-------|-------|
+| Type | `enum` |
+| Default | `"mirror"` |
+| Platforms | Linux, macOS, Windows, Android, Google TV, iOS, iPadOS, tvOS, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+
+| Value | Meaning |
+|-------|---------|
+| `mirror` | Mirror the control bar, timeline and menus. |
+| `menus-only` | Mirror menus and keep the control bar and timeline left to right. |
 
 <a id="ui.controls.seek_step_ms"></a>
 

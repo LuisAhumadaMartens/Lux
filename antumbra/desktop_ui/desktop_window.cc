@@ -1,6 +1,8 @@
 #include "lux/desktop_ui/desktop_window.h"
 
 #include <SDL3/SDL_events.h>
+#include <SDL3/SDL_locale.h>
+#include <SDL3/SDL_stdinc.h>
 #include <SDL3/SDL_timer.h>
 #include <SDL3/SDL_video.h>
 
@@ -14,6 +16,7 @@
 #include <limits>
 #include <memory>
 #include <optional>
+#include <span>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -27,6 +30,7 @@
 #include "lux/desktop_ui/desktop_ui.h"
 #include "lux/desktop_ui/desktop_window_access.h"
 #include "lux/desktop_ui/motion.h"
+#include "lux/desktop_ui/strings.h"
 #include "lux/desktop_ui/structure.h"
 #include "penumbra/desktop/desktop_port.h"
 #include "penumbra/desktop/desktop_window_control.h"
@@ -53,6 +57,19 @@
 
 namespace lux::desktop_ui {
 namespace {
+
+bool SystemRightToLeft() {
+  int count = 0;
+  SDL_Locale** locales = SDL_GetPreferredLocales(&count);
+  const std::span<SDL_Locale* const> list(
+      locales,
+      locales != nullptr && count > 0 ? static_cast<std::size_t>(count) : 0);
+  const bool rtl = !list.empty() && list.front() != nullptr &&
+                   list.front()->language != nullptr &&
+                   IsRightToLeftLanguage(list.front()->language);
+  SDL_free(static_cast<void*>(locales));
+  return rtl;
+}
 
 std::int64_t ToMicros(double seconds) {
   if (!std::isfinite(seconds)) {
@@ -165,8 +182,9 @@ class DesktopWindow::Impl final
               OnRefreshDue(deadline);
             })) {
     umbra::ui::UiDriver::Options options;
+    const bool rtl = SystemRightToLeft();
     options.config = umbra::player_ui::UiConfigFromSettings(
-        player, umbra::ui::Layout::kDesktop, false);
+        player, umbra::ui::Layout::kDesktop, rtl);
     options.post_delayed_task = [this](std::function<void()> task,
                                        umbra::ui::Micros delay_us) {
       static_cast<void>(umbra::player::internal::PostControlTask(
@@ -175,7 +193,7 @@ class DesktopWindow::Impl final
     driver_ = std::make_unique<umbra::ui::UiDriver>(clock, adapter_,
                                                     std::move(options));
     config_watch_ = umbra::player_ui::WatchUiConfig(
-        player, umbra::ui::Layout::kDesktop, false,
+        player, umbra::ui::Layout::kDesktop, rtl,
         [driver = driver_.get()](umbra::ui::UiConfig updated) {
           driver->SetConfig(std::move(updated));
         });

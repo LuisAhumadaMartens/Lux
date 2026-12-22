@@ -176,3 +176,66 @@ export interface LuxImaBridge {
 
 export declare function imaClientSideBreaks(cuePoints: readonly number[]): LuxImaBridgeBreak[];
 export declare function bridgeImaAds(options: LuxImaBridgeOptions): LuxImaBridge;
+
+export type LuxImaSessionState = "waiting" | "loading" | "requesting" | "ready" | "playing" | "skipped" | "destroyed";
+
+export declare const IMA_SKIP_CODES: {
+  readonly webcodecs: "ima_unavailable_on_webcodecs";
+  readonly firstTap: "ima_first_tap_unavailable";
+  readonly sdk: "ima_sdk_unavailable";
+};
+
+export interface LuxImaSessionPlayer extends LuxImaBridgePlayer {
+  readonly committedOutput: "mse" | "webcodecs" | null;
+  readonly autoplay: boolean;
+  readonly muted: boolean;
+  readonly duration: number;
+  getSetting?(key: string): unknown;
+  addEventListener(type: string, listener: (event: any) => void, options?: boolean | AddEventListenerOptions): void;
+  removeEventListener(type: string, listener: (event: any) => void, options?: boolean | EventListenerOptions): void;
+}
+
+export interface LuxImaSessionElement extends EventTarget {
+  readonly player: EventTarget | null;
+  readonly videoElement: HTMLVideoElement;
+  readonly adContainer: HTMLElement;
+  cueMarkers: readonly number[];
+}
+
+export interface LuxImaAttachOptions {
+  element?: LuxImaSessionElement;
+  player?: LuxImaSessionPlayer;
+  videoElement?: HTMLVideoElement | null;
+  adContainer?: HTMLElement;
+  gestureTarget?: EventTarget | null;
+  adTagUrl?: string;
+  adsResponse?: string;
+  vastLoadTimeoutMs?: number;
+  playerVersion?: string;
+  renderingSettings?: Readonly<Record<string, unknown>>;
+  document?: Document;
+  scope?: typeof globalThis;
+}
+
+export interface LuxImaSessionEventMap extends LuxImaAdsEventMap {
+  statechange: CustomEvent<{ type: "statechange"; state: LuxImaSessionState }>;
+}
+
+export interface LuxImaSession {
+  readonly state: LuxImaSessionState;
+  readonly ads: LuxImaAds | null;
+  readonly bridge: LuxImaBridge | null;
+  destroy(): void;
+  addEventListener<K extends keyof LuxImaSessionEventMap>(
+    type: K,
+    listener: (event: LuxImaSessionEventMap[K]) => void,
+    options?: boolean | AddEventListenerOptions,
+  ): void;
+  removeEventListener<K extends keyof LuxImaSessionEventMap>(
+    type: K,
+    listener: (event: LuxImaSessionEventMap[K]) => void,
+    options?: boolean | EventListenerOptions,
+  ): void;
+}
+
+export declare function attachImaAds(options: LuxImaAttachOptions): LuxImaSession;

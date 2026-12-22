@@ -36,6 +36,12 @@ The FFmpeg overlay narrows the build to the components and licence conditions re
 [ADR-0014](../../docs/adr/0014-dependency-and-licensing-policy.md). Its source pin and the host-only `ffmpeg-bin2c`
 overlay both use FFmpeg 9.1; the host tool follows the baseline vcpkg recipe. Keep their source pins aligned.
 
+`0052-enforce-max-pixels-in-h264-and-hevc-sps.patch` is the one change to FFmpeg's decoding behaviour. It makes the
+H.264 and HEVC sequence parameter set parsers honour `AVCodecContext::max_pixels`. Stock FFmpeg checks that limit
+only when a frame buffer is requested, after it has sized its per-picture tables from the declared picture, so the
+limit alone does not bound memory ([FFmpeg decoders](../../docs/architecture/ffmpeg-decoders.md)). Drop the patch
+when an FFmpeg release enforces `max_pixels` in both parsers, and keep it when updating the source pin until then.
+
 ## `curl`
 
 Copy of the vcpkg curl 8.23.0 recipe at the pinned `builtin-baseline`, with its source pin and SHA-512 updated to

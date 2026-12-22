@@ -276,7 +276,7 @@ std::vector<ControlView> DeriveControls(const UiState& state,
 }
 
 std::vector<FocusEdges> BuildFocusEdges(
-    const std::vector<ControlView>& controls) {
+    const std::vector<ControlView>& controls, bool control_bar_rtl) {
   std::vector<ControlId> row;
   std::optional<ControlId> seek;
   for (const ControlView& view : controls) {
@@ -306,6 +306,9 @@ std::vector<FocusEdges> BuildFocusEdges(
     }
     if (i + 1 < row.size()) {
       edge.right = row[i + 1];
+    }
+    if (control_bar_rtl) {
+      std::swap(edge.left, edge.right);
     }
     if (row[i] != ControlId::kVolume) {
       edge.up = seek;
