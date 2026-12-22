@@ -109,6 +109,10 @@ the viewport. The package harness compiles the generated icon catalogue for each
 Paused, playing and scrubbing snapshots show the transport over a fixed media backdrop. They check that
 the play and pause glyphs differ and that moving the scrub preview changes the seek bar.
 
+Track and caption menus scroll when their choices exceed the player height. The back button stays in the menu
+header, and changing submenus resets the scroll position. A caption menu with 24 tracks exercises the scroll
+range at the largest accessibility text size. The test attaches the top and bottom of the menu in each appearance.
+
 ## Not yet built
 
 - The video host: a `UIViewRepresentable` that hosts the video layer needs the Apple playback port.
