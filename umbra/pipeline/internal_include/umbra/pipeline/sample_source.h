@@ -83,6 +83,7 @@ struct SourceDescription {
   std::optional<SeekableRange> seekable_range;
   std::optional<LiveTimeline> live;
   std::optional<penumbra::MediaTime> start_position;
+  bool seekable_on_resume = false;
 };
 
 class SampleSink {

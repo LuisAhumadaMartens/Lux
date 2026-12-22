@@ -34,6 +34,7 @@ class AdUiBridge final {
   void OnProviderEvent(const ads::AdProviderEvent& event);
   [[nodiscard]] bool OnHostEffect(const ui::Effect& effect);
   void LeaveAdMode();
+  void SetPauseOnClick(bool enabled) { options_.pause_on_click = enabled; }
 
   [[nodiscard]] bool InAdMode() const { return in_ad_mode_; }
 
