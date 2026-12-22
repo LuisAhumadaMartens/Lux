@@ -170,12 +170,7 @@ std::optional<ThemeFiles> DecodeFiles(const base::JsonValue::Object& entries,
 
 std::optional<std::string> PackBundle(const ThemeFiles& files,
                                       std::vector<Diagnostic>& diagnostics) {
-  const size_t before = diagnostics.size();
-  CheckFiles(files, diagnostics);
-  const std::vector<Diagnostic> added(
-      diagnostics.begin() + static_cast<std::ptrdiff_t>(before),
-      diagnostics.end());
-  if (HasErrors(added)) {
+  if (!CheckFiles(files, diagnostics)) {
     return std::nullopt;
   }
   return Serialise(files, diagnostics);
@@ -193,12 +188,7 @@ std::optional<ThemeFiles> UnpackBundle(std::string_view bundle,
   if (!files.has_value()) {
     return std::nullopt;
   }
-  const size_t before = diagnostics.size();
-  CheckFiles(*files, diagnostics);
-  const std::vector<Diagnostic> added(
-      diagnostics.begin() + static_cast<std::ptrdiff_t>(before),
-      diagnostics.end());
-  if (HasErrors(added)) {
+  if (!CheckFiles(*files, diagnostics)) {
     return std::nullopt;
   }
   const std::optional<std::string> canonical = Serialise(*files, diagnostics);
