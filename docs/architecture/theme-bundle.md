@@ -1,0 +1,95 @@
+# Theme folders and bundles
+
+`umbra::theme` is the first step of the resolver in [ADR-0069](../adr/0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md): it
+reads a theme folder or a `.luxtheme` bundle, applies the limits and the content rules, and reports what it found. It
+does not yet validate a theme against the contract, resolve tokens or publish a theme. Those steps follow in later
+issues. The headers are engine-internal and are not installed.
+
+## Reading and writing
+
+| Function | Does |
+|----------|------|
+| `ReadFolder(folder, diagnostics)` | Reads every file under `folder` and checks it. Symbolic links are never followed and are rejected. |
+| `UnpackBundle(bundle, diagnostics)` | Reads a bundle into the same set of files and checks it. |
+| `PackBundle(files, diagnostics)` | Checks a set of files and writes the canonical bundle. |
+| `BundleDigest(provider, bundle)` | Returns the SHA-256 digest of the bundle bytes as lower-case hexadecimal, through the port's `CryptoProvider`. |
+| `CheckFiles(files, diagnostics)` | Runs the checks alone on a set of files. |
+
+A set of files is a map from relative path to content. A diagnostic has a severity, a rule name such as
+`theme.limit.files`, the file, the member inside the file when there is one, and a message. A function that returns an
+empty result has put at least one error in `diagnostics`. At most 100 diagnostics are kept, followed by one warning
+`theme.diagnostics.truncated`.
+
+## The bundle format
+
+A bundle is one JSON document in the canonical form of [RFC 8785](https://www.rfc-editor.org/rfc/rfc8785):
+
+```json
+{"bundle":1,"files":{"theme.json":{"id":"cat.example.dusk","name":"Dusk","version":"1.0.0"},"fonts/face.woff2":"AAH//iB3"}}
+```
+
+- `bundle` is the format number, 1.
+- `files` maps each relative path to its content. A JSON file (`theme.json` and every `tokens/*.tokens.json`) is
+  stored as the JSON value itself. A font (`fonts/*.woff2`, `.otf` or `.ttf`) is a padded base64 string. Every other
+  file is a string of UTF-8 text.
+- Because JSON files are stored as values, two folders that differ only in the order of keys, in whitespace or in the
+  spelling of a number produce the same bundle and the same digest. A JSON file read back from a bundle is its
+  canonical text.
+- Numbers must be exactly representable in the canonical spelling: at most 15 significant digits and a decimal
+  exponent between -300 and 308. A theme with another number is rejected with `theme.json.number`.
+- A bundle that is valid but not canonical unpacks with the warning `theme.bundle.canonical`, because its digest
+  does not identify the theme's content.
+
+## What is allowed
+
+| Path | Content |
+|------|---------|
+| `theme.json`, `LICENCE`, `preview.svg` | At the root only. `theme.json` is required. |
+| `tokens/<name>.tokens.json` | DTCG token files, directly under `tokens/`. |
+| `icons/<name>.svg`, `decorations/<name>.svg` | SVG text, directly under the directory. |
+| `fonts/<name>.woff2`, `.otf`, `.ttf`, `.txt` | Font faces and their licence text. |
+
+Anything else is rejected. A raster image, markup, a style sheet, a script, a shader or an unknown file has its own
+rule (`theme.file.raster`, `theme.file.markup`, `theme.file.script`, `theme.file.shader`, `theme.file.unknown`).
+
+A path is relative, uses `/`, and is lower case. The only exception is the root file `LICENCE`. A path cannot be empty,
+have an empty or `.` segment, contain `..`, start with `/` or a drive letter, contain a backslash, start a segment with
+a dot, or use a character outside `a-z`, `0-9`, `.`, `_` and `-`. The rules are `theme.path.empty`, `segment`,
+`parent`, `absolute`, `backslash`, `case`, `hidden` and `character`.
+
+No string in a JSON file may look like an address: `scheme://`, a leading `//`, or the schemes `data:`, `javascript:`,
+`file:`, `blob:`, `mailto:`, `tel:`, `about:`, `http:`, `https:` and `ftp:`. The diagnostic names the file and the
+member as a JSON Pointer (`theme.json.address`).
+
+## Limits
+
+| Limit | Value | Rule |
+|-------|-------|------|
+| Files | 512 | `theme.limit.files` |
+| Bytes of all files apart from fonts | 1 MiB | `theme.limit.size` |
+| One font face as stored | 256 KiB | `theme.limit.font` |
+| All font faces as stored | 512 KiB | `theme.limit.fonts` |
+| JSON nesting, containers inside containers | 32 | `theme.json.limit` |
+| Members of one JSON object or items of one array | 4096 | `theme.json.limit` |
+| Tokens (objects with a `$value`) in all token files | 4096 | `theme.limit.tokens` |
+| Aliases followed from one token | 16 | `theme.alias.chain` |
+| Alias cycle | none | `theme.alias.cycle` |
+| One bundle as received | 8 MiB | `theme.bundle.size` |
+
+Every limit accepts the value itself and rejects one past it. An alias is a token whose `$value` is a string such as
+`{color.accent}`. A token's path is the names of its groups joined by dots. Each token file is checked together with
+`tokens/base.tokens.json`, in which the file's own tokens win, so an overlay that closes a cycle through the base is
+caught.
+
+## Shared JSON reader
+
+`umbra::base::ParseJson` is the reader behind the theme module and the content steering manifest. It enforces the
+nesting and member limits, rejects duplicate member names and text that is not UTF-8, and keeps numbers as text so
+nothing is lost to rounding. `SerializeCanonicalJson` writes the RFC 8785 form: members ordered by UTF-16 code units,
+numbers in the shortest form, and strings escaped only where JSON requires it.
+
+## Tests
+
+`umbra_theme_unittests` and the `Json` tests of `umbra_base_unittests` cover each limit at the limit and one past it,
+each path and file rule, round trips, canonical output, and a folder on disk. The `theme_bundle_fuzzer` target is
+described in the [fuzz README](../../test/fuzz/README.md).
