@@ -54,6 +54,10 @@ throughput for `cenc` and `cbcs` samples on the desktop, and the same device met
 iOS, tvOS and Windows. Package sizes for the Linux install tree and Android AAR also
 remain pending. Each pending budget states what is missing.
 
+The Linux x64 GCC release job installs Lux into a fresh staging directory and sums the logical
+sizes of its regular files in bytes. It counts libraries, headers, and CMake package files.
+The job publishes `linux-install-size.json` in the `reports-linux-gcc` artefact so that a reviewer can set the baseline and limit.
+
 ## Running the checks
 
 Validate the file, which also runs as the `perf_budgets_unit` test:

@@ -116,6 +116,15 @@ The package's `LuxConsumer-Package` XCTest scheme runs on the iPhone, iPad and A
 between the simulator jobs and uploads each `.xcresult` bundle. Simulators cannot validate hardware decode, Picture
 in Picture, AirPlay or FairPlay; those need devices.
 
+The Apple workflow also runs the `LuxRemote` UI test scheme on simulators without sanitisers. On iPhone and
+iPad it audits the SwiftUI control overlay with XCTest. On Apple TV it exercises Siri Remote navigation.
+From the staged Swift package, run the UI tests with the identifier of a booted iOS simulator:
+
+```sh
+xcodebuild test -project RemoteTesting/LuxRemote.xcodeproj -scheme LuxRemote \
+  -destination "platform=iOS Simulator,id=$SIMULATOR_ID" -parallel-testing-enabled NO ARCHS=arm64
+```
+
 ## What is not here yet
 
 - The Apple playback port and the SwiftUI video host. The control overlay is in the `LuxPlayerUI` product.

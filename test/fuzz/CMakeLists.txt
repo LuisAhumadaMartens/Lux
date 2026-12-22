@@ -13,6 +13,24 @@ lux_add_fuzz_target(
   LIBRARIES umbra::base)
 
 lux_add_fuzz_target(
+  NAME der_reader_fuzzer
+  SOURCES der_reader_fuzzer/der_reader_fuzzer.cc
+  CORPUS der_reader_fuzzer/corpus
+  LIBRARIES umbra::base)
+
+lux_add_fuzz_target(
+  NAME x509_certificate_fuzzer
+  SOURCES x509_certificate_fuzzer/x509_certificate_fuzzer.cc
+  CORPUS x509_certificate_fuzzer/corpus
+  LIBRARIES umbra::base)
+
+lux_add_fuzz_target(
+  NAME timestamp_token_fuzzer
+  SOURCES timestamp_token_fuzzer/timestamp_token_fuzzer.cc
+  CORPUS timestamp_token_fuzzer/corpus
+  LIBRARIES umbra::base)
+
+lux_add_fuzz_target(
   NAME clear_key_fuzzer
   SOURCES clear_key_fuzzer/clear_key_fuzzer.cc
   CORPUS clear_key_fuzzer/corpus

@@ -6,7 +6,6 @@ device_classes:
   web-mobile-profile: Headless Chromium on a CI runner at 390x844 with a 4x CPU slowdown.
   web-tv-profile: Headless Chromium on a CI runner at 1920x1080 with a 6x CPU slowdown.
   reference-desktop-mac: Apple silicon Mac with 18 cores and 36 GB, release preset; shared with other work, so wall-clock noise is high.
-  reference-desktop-linux: Linux x64 desktop with a discrete GPU; not yet provisioned, so budgets are pending.
   reference-windows-x64: Windows 11 x64 desktop per D-35; not yet provisioned, so budgets are pending.
   reference-android-phone: Mid-range Android phone per D-31; not yet provisioned, so budgets are pending.
   reference-google-tv: Google TV streaming device per D-31; not yet provisioned, so budgets are pending.
@@ -512,15 +511,15 @@ budgets:
     baselined: "2026-12-15"
     limit: 1100000000
   - id: size-desktop-install-linux
-    title: Installed C++ libraries and headers on Linux x64
+    title: Uncompressed C++ install tree on Linux x64
     platform: desktop
-    device_class: reference-desktop-linux
+    device_class: ci-linux-x64
     metric: package-size
     unit: bytes
     status: pending
     owner: LuisAhumadaMartens
     gate: ci
-    reason: Needs a Linux x64 release install tree measured on a CI runner; the install step is not yet part of any job.
+    reason: Needs a reviewed baseline and limit from the Linux GCC release install size reports.
   - id: size-web-npm-tarball
     title: npm tarball of the web SDK
     platform: web
