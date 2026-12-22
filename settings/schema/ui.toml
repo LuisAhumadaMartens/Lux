@@ -124,10 +124,11 @@ description = "Fullscreen presentation preference. Auto selects pseudo-fullscree
 [[settings]]
 key = "ui.fullscreen.lock_orientation"
 type = "enum"
-default = "none"
+default = "landscape"
 values = [
   { value = "none", description = "Leave orientation unchanged." },
-  { value = "landscape", description = "Request landscape orientation when supported." },
+  { value = "landscape", description = "Lock landscape in fullscreen on phones, whatever the video shape." },
+  { value = "content", description = "Lock landscape for a landscape or square video and portrait for a portrait video, on phones." },
 ]
 unit = ""
 platforms = ["web"]
@@ -135,7 +136,19 @@ audience = "integrator"
 stability = "experimental"
 apply = "live"
 since = "0.1.0"
-description = "Orientation lock requested in fullscreen where the platform supports it."
+description = "Orientation lock requested in fullscreen on phones, following the maintainer decision recorded for #1811. A phone is a device whose primary pointer is coarse and whose shorter screen side is under 600 CSS pixels. Tablets, desktops and televisions are never locked. Where the platform has no lock or refuses it, the orientation is left alone."
+
+[[settings]]
+key = "ui.fullscreen.swipe_gesture"
+type = "boolean"
+default = false
+unit = ""
+platforms = ["web"]
+audience = "integrator"
+stability = "experimental"
+apply = "live"
+since = "0.1.0"
+description = "Lets a vertical swipe on the video enter fullscreen (swipe up) or leave it (swipe down) on touch screens. Off by default because it takes vertical panning away from the player surface while inline, so a page can no longer scroll by dragging on the video."
 
 [[settings]]
 key = "ui.pip.enabled"

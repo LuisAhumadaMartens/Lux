@@ -1311,7 +1311,7 @@ TEST(WptPublicPlayer, AddTextTrackFromUrlAddsTrackToList) {
   }
   EXPECT_EQ(player->text_tracks().length(), 0U);
 }
-#else
+#elif !defined(LUX_API_CONFORMANCE_APPLE_PORT)
 TEST(WptPublicPlayer, AddTextTrackFromUrlWithoutAPortAddsNoTrack) {
   PlayerOptions options;
   options.post_task = [](const std::function<void()>&,

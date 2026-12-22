@@ -282,6 +282,7 @@ enum class TextStyleSource {
 enum class UiFullscreenLockOrientation {
   kNone,
   kLandscape,
+  kContent,
 };
 
 enum class UiFullscreenMode {
@@ -556,26 +557,27 @@ inline constexpr Key<bool> kUiDoubleTapSeekEnabled{225};
 inline constexpr Key<UiFullscreenLockOrientation> kUiFullscreenLockOrientation{
     226};
 inline constexpr Key<UiFullscreenMode> kUiFullscreenMode{227};
-inline constexpr Key<bool> kUiKeyboardShortcutsEnabled{228};
-inline constexpr Key<std::string> kUiLayoutDesktop{229};
-inline constexpr Key<std::string> kUiLayoutMobile{230};
-inline constexpr Key<std::string> kUiLayoutTv{231};
-inline constexpr Key<UiMotionReduce> kUiMotionReduce{232};
-inline constexpr Key<bool> kUiNowPlayingEnabled{233};
-inline constexpr Key<bool> kUiPipAutoEnter{234};
-inline constexpr Key<bool> kUiPipEnabled{235};
-inline constexpr Key<bool> kUiPipMirrorCaptions{236};
-inline constexpr Key<UiSpatialNavigation> kUiSpatialNavigation{237};
-inline constexpr Key<absl::Duration> kUiSpinnerDelayMs{238};
-inline constexpr Key<std::string> kUiThemeId{239};
-inline constexpr Key<std::vector<std::string>> kUiThemeOptions{240};
-inline constexpr Key<std::vector<std::string>> kUiThemePublishers{241};
-inline constexpr Key<UiThemeSignature> kUiThemeSignature{242};
-inline constexpr Key<std::int64_t> kUiThemeTrustMaxAgeDays{243};
-inline constexpr Key<std::string> kUiThemeTrustUpdateUrl{244};
-inline constexpr Key<absl::Duration> kUiTvSeekStepMs{245};
-inline constexpr Key<VideoHdrMode> kVideoHdrMode{246};
-inline constexpr Key<VideoToneMappingAlgorithm> kVideoToneMappingAlgorithm{247};
+inline constexpr Key<bool> kUiFullscreenSwipeGesture{228};
+inline constexpr Key<bool> kUiKeyboardShortcutsEnabled{229};
+inline constexpr Key<std::string> kUiLayoutDesktop{230};
+inline constexpr Key<std::string> kUiLayoutMobile{231};
+inline constexpr Key<std::string> kUiLayoutTv{232};
+inline constexpr Key<UiMotionReduce> kUiMotionReduce{233};
+inline constexpr Key<bool> kUiNowPlayingEnabled{234};
+inline constexpr Key<bool> kUiPipAutoEnter{235};
+inline constexpr Key<bool> kUiPipEnabled{236};
+inline constexpr Key<bool> kUiPipMirrorCaptions{237};
+inline constexpr Key<UiSpatialNavigation> kUiSpatialNavigation{238};
+inline constexpr Key<absl::Duration> kUiSpinnerDelayMs{239};
+inline constexpr Key<std::string> kUiThemeId{240};
+inline constexpr Key<std::vector<std::string>> kUiThemeOptions{241};
+inline constexpr Key<std::vector<std::string>> kUiThemePublishers{242};
+inline constexpr Key<UiThemeSignature> kUiThemeSignature{243};
+inline constexpr Key<std::int64_t> kUiThemeTrustMaxAgeDays{244};
+inline constexpr Key<std::string> kUiThemeTrustUpdateUrl{245};
+inline constexpr Key<absl::Duration> kUiTvSeekStepMs{246};
+inline constexpr Key<VideoHdrMode> kVideoHdrMode{247};
+inline constexpr Key<VideoToneMappingAlgorithm> kVideoToneMappingAlgorithm{248};
 
 [[nodiscard]] Registry GetRegistry();
 
@@ -941,7 +943,8 @@ template <>
 struct EnumNames<UiFullscreenLockOrientation> {
   static constexpr std::string_view kNames =
       "none\n"
-      "landscape\n";
+      "landscape\n"
+      "content\n";
 };
 
 template <>

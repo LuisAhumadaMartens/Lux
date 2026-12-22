@@ -276,6 +276,12 @@ class WebCodecsPortTest : public ::testing::Test {
     return nullptr;
   }
 
+  [[nodiscard]] bool LoggedSelection(std::string_view message) const {
+    return std::ranges::find(
+               logs_, std::pair{LogLevel::kInfo, std::string(message)}) !=
+           logs_.end();
+  }
+
   [[nodiscard]] bool HasWarning() const {
     return std::ranges::any_of(logs_, [](const auto& entry) {
       return entry.first == LogLevel::kWarning;
@@ -356,6 +362,8 @@ TEST_F(WebCodecsPortTest, AnUnavailablePreferenceFallsBackWithAWarning) {
   auto player = CreatePlayer({Vp8Video(), VorbisAudio()});
   ASSERT_TRUE(player.ok()) << player.status();
   EXPECT_EQ(output_->drivers, 0);
+  EXPECT_TRUE(LoggedSelection(
+      "web_output_selected path=webcodecs reason=only_path_that_plays"));
   EXPECT_TRUE(HasWarning());
 }
 
@@ -535,6 +543,8 @@ TEST_F(WebCodecsPortTest, BuildsThePlayerForTheCommittedOutput) {
     ASSERT_TRUE(canvas.ok()) << canvas.status();
     EXPECT_EQ(output_->drivers, 0);
     EXPECT_EQ(frame_output_->Codecs().size(), 2U);
+    EXPECT_TRUE(
+        LoggedSelection("web_output_selected path=webcodecs reason=committed"));
     EXPECT_FALSE(HasWarning());
     EXPECT_TRUE(*port_->CanChangeType(H264Video(), H264Video()));
     EXPECT_FALSE(*port_->CanChangeType(H264Video(), Vp9Video()));
@@ -544,6 +554,7 @@ TEST_F(WebCodecsPortTest, BuildsThePlayerForTheCommittedOutput) {
   ASSERT_TRUE(element.ok()) << element.status();
   EXPECT_EQ(output_->drivers, 1);
   EXPECT_EQ(frame_output_->Codecs().size(), 2U);
+  EXPECT_TRUE(LoggedSelection("web_output_selected path=mse reason=committed"));
   EXPECT_TRUE(HasWarning());
 }
 
@@ -840,7 +851,10 @@ TEST_F(WebCodecsPortTest, ASeekAndAFlushDiscardTheWorkletQueue) {
   EXPECT_EQ(audio->epoch, 2U);
 }
 
-TEST_F(WebCodecsPortTest, PlaysTimedFramesAndAudioThroughEndOfStream) {
+class WebCodecsFirstDemandTest : public WebCodecsPortTest,
+                                 public ::testing::WithParamInterface<int> {};
+
+TEST_P(WebCodecsFirstDemandTest, HoldsTheStartAndPlaysThroughEndOfStream) {
   auto player = CreatePlayer({Vp8Video(), VorbisAudio()});
   ASSERT_TRUE(player.ok()) << player.status();
   const auto video_codec = Codec(StreamType::kVideo);
@@ -916,10 +930,11 @@ TEST_F(WebCodecsPortTest, PlaysTimedFramesAndAudioThroughEndOfStream) {
   }
   EXPECT_EQ(frame_output_->OpenFrames(), kVideoQueue);
 
-  const auto tick = [&] {
+  const auto tick = [&](absl::Duration interval) {
     Run([&] {
-      canvas->sink->OnTick({.timestamp_ms = absl::ToDoubleMilliseconds(clock_),
-                            .interval_ms = 0});
+      canvas->sink->OnTick(
+          {.timestamp_ms = absl::ToDoubleMilliseconds(clock_),
+           .interval_ms = absl::ToDoubleMilliseconds(interval)});
     });
   };
   const auto demand_audio = [&] {
@@ -932,11 +947,34 @@ TEST_F(WebCodecsPortTest, PlaysTimedFramesAndAudioThroughEndOfStream) {
                              .output_delay_s = 0});
     });
   };
+  ASSERT_EQ(recorder_->Count(PlayerState::kPresenting), 1U);
+  ASSERT_EQ(audio->state, AudioOutputState::kRunning);
+  const absl::Duration packet_duration = absl::Microseconds(kPacketMicros);
+  tick(packet_duration);
+  const absl::Duration delay = absl::Milliseconds(GetParam());
+  clock_ += delay;
+  environment_.FastForwardBy(delay);
+  Run([&] {
+    const auto snapshot = (*player)->GetSnapshot();
+    ASSERT_TRUE(snapshot.ok()) << snapshot.status();
+    EXPECT_EQ(snapshot->media_time, MediaTime::Zero());
+  });
+  tick(packet_duration);
+  ASSERT_EQ(canvas->draws.size(), 1U);
+  EXPECT_EQ(canvas->draws.back().frame, frames.front());
+  EXPECT_THAT(audio->writes, IsEmpty());
+
+  const absl::Duration first_audio_at = clock_;
   for (int i = 0; i < kPacketCount; ++i) {
-    tick();
+    tick(absl::ZeroDuration());
     ASSERT_EQ(canvas->draws.size(), static_cast<size_t>(i + 1));
     EXPECT_EQ(canvas->draws.back().frame, frames[i]);
-    tick();
+    if (i == 1) {
+      const absl::Duration offset = clock_ - (first_audio_at + packet_duration);
+      EXPECT_GE(offset, absl::Milliseconds(-60));
+      EXPECT_LE(offset, absl::Milliseconds(40));
+    }
+    tick(absl::ZeroDuration());
     EXPECT_EQ(canvas->draws.size(), static_cast<size_t>(i + 1));
     demand_audio();
     ASSERT_EQ(audio->writes.size(), static_cast<size_t>(i + 1));
@@ -946,8 +984,8 @@ TEST_F(WebCodecsPortTest, PlaysTimedFramesAndAudioThroughEndOfStream) {
     if (i + 1 == kPacketCount) {
       audio->has_pending_frames = true;
     }
-    clock_ += absl::Microseconds(kPacketMicros);
-    environment_.FastForwardBy(absl::Microseconds(kPacketMicros));
+    clock_ += packet_duration;
+    environment_.FastForwardBy(packet_duration);
     if (i + kVideoQueue < kPacketCount) {
       decode_video(i + kVideoQueue);
     }
@@ -989,6 +1027,9 @@ TEST_F(WebCodecsPortTest, PlaysTimedFramesAndAudioThroughEndOfStream) {
     EXPECT_EQ(frame_output_->CloseCount(frame), 1U);
   }
 }
+
+INSTANTIATE_TEST_SUITE_P(WorkletStartupDelayMs, WebCodecsFirstDemandTest,
+                         ::testing::Values(0, 50, 5000));
 
 TEST_F(WebCodecsPortTest, AMutedPlayDrainsAudioFromTheFrameLoop) {
   auto player = CreatePlayer({Vp8Video(), VorbisAudio()});

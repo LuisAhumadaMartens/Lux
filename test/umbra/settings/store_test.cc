@@ -608,7 +608,15 @@ TEST_F(StoreTest, WebPresentationSettingsValidateAndRespectPlatformSupport) {
   EXPECT_EQ(web.Get(kUiFullscreenMode), UiFullscreenMode::kAuto);
   EXPECT_TRUE(web.IsSupported(kUiFullscreenLockOrientation));
   EXPECT_EQ(web.Get(kUiFullscreenLockOrientation),
-            UiFullscreenLockOrientation::kNone);
+            UiFullscreenLockOrientation::kLandscape);
+  ASSERT_TRUE(web.SetFromAssignment(Layer::kIntegrator,
+                                    "ui.fullscreen.lock_orientation=content")
+                  .ok());
+  EXPECT_EQ(web.Get(kUiFullscreenLockOrientation),
+            UiFullscreenLockOrientation::kContent);
+  EXPECT_TRUE(web.IsSupported(kUiFullscreenSwipeGesture));
+  EXPECT_FALSE(web.Get(kUiFullscreenSwipeGesture));
+  EXPECT_FALSE(store_.IsSupported(kUiFullscreenSwipeGesture));
   EXPECT_FALSE(store_.IsSupported(kUiFullscreenLockOrientation));
   EXPECT_TRUE(web.IsSupported(kUiPipEnabled));
   EXPECT_TRUE(web.Get(kUiPipEnabled));

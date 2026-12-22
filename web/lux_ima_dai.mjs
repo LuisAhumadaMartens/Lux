@@ -1,3 +1,5 @@
+import { loadImaScript } from "./ima_sdk_loader.mjs";
+
 export const IMA_DAI_SDK_URL = "https://imasdk.googleapis.com/js/sdkloader/ima3_dai.js";
 
 const DEFAULT_TIMEOUT_MS = 5000;
@@ -11,8 +13,6 @@ export class LuxImaDaiError extends Error {
   }
 }
 
-const loads = new WeakMap();
-
 function daiNamespace(scope) {
   return scope?.google?.ima?.dai?.api;
 }
@@ -23,50 +23,16 @@ export function loadImaDaiSdk({
   url = IMA_DAI_SDK_URL,
   timeoutMs = DEFAULT_TIMEOUT_MS,
 } = {}) {
-  const present = daiNamespace(scope);
-  if (present) {
-    return Promise.resolve(present);
-  }
-  if (!doc) {
-    return Promise.reject(new LuxImaDaiError("load", "No document to load the IMA DAI SDK into"));
-  }
-  const cached = loads.get(doc);
-  if (cached) {
-    return cached;
-  }
-  const load = new Promise((resolve, reject) => {
-    const script = doc.createElement("script");
-    let timer;
-    const finish = (error) => {
-      scope.clearTimeout(timer);
-      script.onload = null;
-      script.onerror = null;
-      if (error) {
-        script.remove();
-        loads.delete(doc);
-        reject(error);
-        return;
-      }
-      const api = daiNamespace(scope);
-      if (api) {
-        resolve(api);
-      } else {
-        loads.delete(doc);
-        reject(new LuxImaDaiError("load", "The IMA DAI SDK loaded without google.ima.dai.api"));
-      }
-    };
-    timer = scope.setTimeout(
-      () => finish(new LuxImaDaiError("load", `The IMA DAI SDK did not load within ${timeoutMs} ms`)),
-      timeoutMs,
-    );
-    script.onload = () => finish(null);
-    script.onerror = () => finish(new LuxImaDaiError("load", "The IMA DAI SDK request failed or was blocked"));
-    script.async = true;
-    script.src = url;
-    doc.head.append(script);
+  return loadImaScript({
+    document: doc,
+    scope,
+    url,
+    timeoutMs,
+    label: "IMA DAI SDK",
+    namespacePath: "google.ima.dai.api",
+    find: daiNamespace,
+    fail: (message) => new LuxImaDaiError("load", message),
   });
-  loads.set(doc, load);
-  return load;
 }
 
 const REQUEST_KINDS = {

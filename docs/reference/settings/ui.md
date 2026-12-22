@@ -2,7 +2,7 @@
 
 > **Generated file. Do not edit.** This page is generated from `settings/schema/*.toml` by `tools/settings/generate.py`. Change the schema and run `python3 tools/settings/generate.py`; hand edits are overwritten and fail the drift check.
 
-26 settings in the `ui` namespace. See the [settings reference index](README.md).
+27 settings in the `ui` namespace. See the [settings reference index](README.md).
 
 <a id="ui.controls.auto_hide_ms"></a>
 
@@ -115,12 +115,12 @@ Whether a double tap on the left or right half of a touch screen seeks by the se
 
 ## `ui.fullscreen.lock_orientation`
 
-Orientation lock requested in fullscreen where the platform supports it.
+Orientation lock requested in fullscreen on phones, following the maintainer decision recorded for #1811. A phone is a device whose primary pointer is coarse and whose shorter screen side is under 600 CSS pixels. Tablets, desktops and televisions are never locked. Where the platform has no lock or refuses it, the orientation is left alone.
 
 | Field | Value |
 |-------|-------|
 | Type | `enum` |
-| Default | `"none"` |
+| Default | `"landscape"` |
 | Platforms | Web |
 | Mutability | Live |
 | Audience | Integrator |
@@ -131,7 +131,8 @@ Orientation lock requested in fullscreen where the platform supports it.
 | Value | Meaning |
 |-------|---------|
 | `none` | Leave orientation unchanged. |
-| `landscape` | Request landscape orientation when supported. |
+| `landscape` | Lock landscape in fullscreen on phones, whatever the video shape. |
+| `content` | Lock landscape for a landscape or square video and portrait for a portrait video, on phones. |
 
 <a id="ui.fullscreen.mode"></a>
 
@@ -156,6 +157,23 @@ Fullscreen presentation preference. Auto selects pseudo-fullscreen on iPhone and
 | `element` | Prefer element fullscreen. |
 | `pseudo` | Prefer pseudo-fullscreen. |
 | `native_video` | Prefer native video fullscreen where allowed. |
+
+<a id="ui.fullscreen.swipe_gesture"></a>
+
+## `ui.fullscreen.swipe_gesture`
+
+Lets a vertical swipe on the video enter fullscreen (swipe up) or leave it (swipe down) on touch screens. Off by default because it takes vertical panning away from the player surface while inline, so a page can no longer scroll by dragging on the video.
+
+| Field | Value |
+|-------|-------|
+| Type | `boolean` |
+| Default | `false` |
+| Platforms | Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `no` |
 
 <a id="ui.keyboard_shortcuts.enabled"></a>
 
