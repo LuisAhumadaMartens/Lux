@@ -43,6 +43,12 @@ job's `mse-desktop-results` artefact includes one `safaridriver` report each for
 iPad simulators. Playwright's WebKit build keeps its own file.
 Support floors and release-test candidates come from `matrix.json`.
 
+The hosted simulator step launches Safari after each device boots and then starts its WebDriver suite. Hosted
+simulators can take longer than SafariDriver waits for Safari to register with Web Inspector, so the suite retries a
+timed-out session up to three times on the same simulator and logs each failed attempt. The step allows 30 minutes for
+both devices. On failure, the job log names the simulator and records any Safari and Web Inspector entries before
+deleting the device.
+
 When HLS fMP4 playback and measurement pass on either Safari simulator, its report includes a `playbackProfile`. The
 `firstFrameMs` measurement starts before the fixture loads the web engine and ends when
 `requestVideoFrameCallback` reports the first frame. It includes the wait for trusted playback activation if
