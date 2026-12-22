@@ -2,7 +2,7 @@
 
 [ADR-0017](../docs/adr/0017-settings-schema-and-configuration.md) is the accepted contract. This directory
 implements its TOML format and validation. The C++ generator and `umbra::settings` runtime
-([#54](https://github.com/LuisAhumadaMartens/lux/issues/54)) are described in
+([#54](https://github.com/LuisAhumadaMartens/Lux/issues/54)) are described in
 [Settings code generation and C++ runtime](../docs/architecture/settings.md); the reference generator (#55), the
 SDK generation and the playground (#160) are separate. Ordinary C++ builds
 need neither the validator nor the generator.

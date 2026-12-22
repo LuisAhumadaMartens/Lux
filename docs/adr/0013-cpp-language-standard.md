@@ -117,7 +117,7 @@ MSVC 14.52 toolset for the Windows engine job, and the Windows job blocks `ci-ok
 
 ## References
 
-- [D-36: C++ language standard and library feature policy](https://github.com/LuisAhumadaMartens/lux/issues/274)
+- [D-36: C++ language standard and library feature policy](https://github.com/LuisAhumadaMartens/Lux/issues/274)
 - [Google C++ Style Guide: C++ version](https://google.github.io/styleguide/cppguide.html#C++_Version)
 - [Chromium: Modern C++ use in Chromium](https://github.com/chromium/chromium/blob/main/styleguide/c%2B%2B/c%2B%2B-features.md)
 - [Train IT: The result of the C++26 DIS ballot](https://train-it.eu/blog/cpp26-contracts-the-ballot-result/)

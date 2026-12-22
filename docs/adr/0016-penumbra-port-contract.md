@@ -118,7 +118,7 @@ decision.
 
 ## References
 
-- [D-04 discussion](https://github.com/LuisAhumadaMartens/lux/issues/4)
+- [D-04 discussion](https://github.com/LuisAhumadaMartens/Lux/issues/4)
 - [Lux research: Cobalt and Starboard](../research/cobalt-and-starboard.md)
 - [Cobalt: starboard/player.h](https://github.com/youtube/cobalt/blob/main/starboard/player.h)
 - [Cobalt: starboard/shared/starboard/player/filter](https://github.com/youtube/cobalt/tree/main/starboard/shared/starboard/player/filter)

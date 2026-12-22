@@ -30,7 +30,7 @@ The description also carries:
 - The pixel aspect ratio, only when it differs from one to one.
 
 HDR static metadata and Dolby Vision configuration are not mapped yet. They arrive with the HDR output work in
-[#261](https://github.com/LuisAhumadaMartens/lux/issues/261).
+[#261](https://github.com/LuisAhumadaMartens/Lux/issues/261).
 
 ## Sample buffers
 
@@ -167,7 +167,7 @@ error and every sample enqueued. Build and run it the same way with the target `
 
 The `file` scheme, the software fallback for AV1, the settings key for `enqueue_ahead`, the port conformance kit on a
 simulator, and the device, background and foreground runs remain in
-[#204](https://github.com/LuisAhumadaMartens/lux/issues/204). The port does not yet activate the audio session or read
+[#204](https://github.com/LuisAhumadaMartens/Lux/issues/204). The port does not yet activate the audio session or read
 the audio settings into it, and does not yet hand the display layer to a UI; both belong to #205 and the SwiftUI
-renderer. The audio path is [#205](https://github.com/LuisAhumadaMartens/lux/issues/205), described in
+renderer. The audio path is [#205](https://github.com/LuisAhumadaMartens/Lux/issues/205), described in
 [Apple audio](apple-audio.md).
