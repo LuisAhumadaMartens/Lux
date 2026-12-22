@@ -1283,6 +1283,13 @@ class Player::Impl {
                  settings::NetworkCmcdMode::kQuery,
         .content_id = snapshot.Get(settings::kNetworkCmcdContentId)};
     cea_selection_ = std::make_shared<internal::CeaCaptionSelection>(tracks_);
+    platform_requests_cea_captions_ = false;
+    if (port_ != nullptr &&
+        snapshot.Get(settings::kTextFollowSystemPreference)) {
+      const auto preferences = port_->GetCaptionPreferences();
+      platform_requests_cea_captions_ =
+          preferences.ok() && preferences->enabled.value_or(false);
+    }
     ApplyCeaCaptionPreferences(snapshot);
     return resolve_source_(src_, &tracks_, TextTrackOptions(),
                            preferred_languages, prefer_descriptions, cmcd,
@@ -1346,13 +1353,15 @@ class Player::Impl {
   void ApplyCeaCaptionPreferences(const settings::Snapshot& snapshot) {
     if (const auto selection = cea_selection_) {
       const auto channel = snapshot.Get(settings::kTextCea608DefaultChannel);
+      const bool captions_requested =
+          snapshot.IsExplicitlySet(settings::kTextEnabled)
+              ? snapshot.Get(settings::kTextEnabled)
+              : platform_requests_cea_captions_;
       selection->SetPreferences(
           static_cast<uint8_t>(static_cast<int>(channel) + 1),
           snapshot.Get(settings::kTextCea708PreferOver608),
-          snapshot.IsExplicitlySet(settings::kTextEnabled) &&
-              snapshot.Get(settings::kTextEnabled) &&
-              snapshot.Get(settings::kTextAutoSelect) !=
-                  settings::TextAutoSelect::kNone);
+          captions_requested && snapshot.Get(settings::kTextAutoSelect) !=
+                                    settings::TextAutoSelect::kNone);
     }
   }
 
@@ -2804,6 +2813,7 @@ class Player::Impl {
   std::deque<EmsgKey> dispatched_emsg_;
   std::shared_ptr<internal::CaptionFontResources> caption_fonts_;
   std::shared_ptr<internal::CeaCaptionSelection> cea_selection_;
+  bool platform_requests_cea_captions_ = false;
   Subscription text_track_events_;
   std::vector<AudioTrack> audio_tracks_;
   std::vector<VideoTrack> video_tracks_;

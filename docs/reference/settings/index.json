@@ -1008,6 +1008,11 @@
       "type": "boolean",
       "url": "reference/settings/text/#text.enabled"
     },
+    "text.follow_system_preference": {
+      "default": false,
+      "type": "boolean",
+      "url": "reference/settings/text/#text.follow_system_preference"
+    },
     "text.font_family": {
       "default": "default",
       "type": "enum",
