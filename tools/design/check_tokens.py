@@ -8,6 +8,7 @@ import pathlib
 import re
 import sys
 
+from token_contract import FONT_WEIGHTS, check_pairs, check_ranges, contrast_threshold, logical_pixels
 from color_gamut import (
     COLOR_SPACES,
     MAX_OKLCH_CHROMA,
@@ -24,24 +25,18 @@ NAME = re.compile(r"(?:[a-z][a-z0-9]*(?:_[a-z0-9]+)*|[0-9]+)\Z")
 ALIAS = re.compile(r"\{([^{}]+)\}\Z")
 SCHEMA = "https://www.designtokens.org/schemas/2025.10/format.json"
 CONTEXTS = {
-    "theme": ("dark", "light"),
+    "scheme": ("dark", "light"),
     "contrast": ("normal", "high"),
     "density": ("phone", "tablet", "desktop", "tv"),
     "motion": ("full", "reduced"),
     "dynamic-range": ("sdr", "hdr"),
 }
 DEFAULTS = {
-    "theme": "dark",
+    "scheme": "dark",
     "contrast": "normal",
     "density": "desktop",
     "motion": "full",
     "dynamic-range": "sdr",
-}
-CONTRASTS = {
-    ("color", "text", "primary"): ({"color.surface.base", "color.surface.elevated"}, 4.5),
-    ("color", "text", "secondary"): ({"color.surface.base", "color.surface.elevated"}, 4.5),
-    ("color", "control", "foreground"): ({"color.control.background"}, 4.5),
-    ("color", "focus", "ring"): ({"color.surface.base", "color.surface.elevated"}, 3),
 }
 FILE_TIERS = {
     "primitives.tokens.json": "primitive",
@@ -56,8 +51,7 @@ WEB_FORMS = [
     for count in range(len(syntaxes) + 1)
     for supported in itertools.combinations(syntaxes, count)
 ]
-BUTTON_ENABLED_STATES = ("$root", "hover", "focus", "pressed")
-BUTTON_STATES = BUTTON_ENABLED_STATES + ("disabled",)
+BUTTON_STATES = ("$root", "hover", "focus", "pressed", "disabled")
 
 
 def fail(message):
@@ -81,6 +75,25 @@ def read_json(path):
         )
     except (OSError, json.JSONDecodeError) as error:
         fail(f"{path}: {error}")
+
+
+def read_resolver(path):
+    resolver = read_json(path)
+    if not isinstance(resolver, dict):
+        fail(f"{path}: Resolver document must be an object")
+    order = resolver.get("resolutionOrder")
+    if not isinstance(order, list):
+        fail(f"{path}: resolutionOrder must be an array")
+    modifiers = resolver.get("modifiers")
+    if isinstance(modifiers, dict) and "theme" in modifiers:
+        if "scheme" in modifiers:
+            fail(f"{path}: theme and scheme name the same modifier")
+        modifiers["scheme"] = modifiers.pop("theme")
+        for item in order:
+            if isinstance(item, dict) and item.get("$ref") == "#/modifiers/theme":
+                item["$ref"] = "#/modifiers/scheme"
+        print(f"{path}: warning: the theme modifier is deprecated; use scheme", file=sys.stderr)
+    return resolver
 
 
 def alias(value):
@@ -144,16 +157,11 @@ def validate_value(token_type, value, where):
         ):
             fail(f"{where}: fontFamily must be a string or an array of strings")
     elif token_type == "fontWeight":
-        allowed = {
-            "thin", "hairline", "extra-light", "ultra-light", "light", "normal", "regular",
-            "book", "medium", "semi-bold", "demi-bold", "bold", "extra-bold", "ultra-bold",
-            "black", "heavy", "extra-black", "ultra-black",
-        }
         numeric = (
             isinstance(value, (int, float)) and not isinstance(value, bool)
             and math.isfinite(value) and 1 <= value <= 1000
         )
-        if not numeric and not (isinstance(value, str) and value in allowed):
+        if not numeric and not (isinstance(value, str) and value in FONT_WEIGHTS):
             fail(f"{where}: invalid DTCG fontWeight")
     elif token_type == "duration":
         if (
@@ -333,7 +341,7 @@ def resolve_tree(root, resolver, selection):
         ("modifiers", name) for name in CONTEXTS
     ]
     if seen != expected_order:
-        fail("resolutionOrder must be base, then theme, contrast, density, motion and dynamic-range")
+        fail("resolutionOrder must be base, then scheme, contrast, density, motion and dynamic-range")
     return result
 
 
@@ -449,59 +457,30 @@ def contrast_ratio(foreground, background, backdrop=None):
     return min(form_contrast(foreground, background, backdrop, form) for form in forms)
 
 
-def check_contrast(resolved, selection, minimums, pairs=CONTRASTS):
-    actual = {}
-    for path, (kind, value, token) in resolved.items():
-        meta = token.get("$extensions", {}).get("com.lux", {}).get("contrast")
-        if meta:
-            if not isinstance(meta, dict):
-                fail(f"{'.'.join(path)} contrast metadata must be an object")
-            actual[path] = (value, meta)
-    if set(actual) != set(pairs):
-        fail("declared contrast foregrounds do not match the reviewed pairs")
-    for path, (background_names, threshold) in pairs.items():
-        foreground, meta = actual[path]
-        if set(meta.get("against", [])) != background_names or meta.get("minimum") != threshold:
-            fail(f"{'.'.join(path)} has incorrect contrast metadata")
-        for background_name in sorted(background_names):
-            background_path = tuple(background_name.split("."))
-            if background_path not in resolved or resolved[background_path][0] != "color":
-                fail(f"invalid contrast background {background_name}")
-            backdrop_name = meta.get("backdrop")
-            backdrop = None
-            if backdrop_name:
-                backdrop_path = tuple(backdrop_name.split("."))
-                if backdrop_path not in resolved or resolved[backdrop_path][0] != "color":
-                    fail(f"invalid contrast backdrop {backdrop_name}")
-                backdrop = resolved[backdrop_path][1]
-            ratio = contrast_ratio(foreground, resolved[background_path][1], backdrop)
-            key = (path, background_path, selection["theme"], selection["contrast"])
-            minimums[key] = min(minimums.get(key, math.inf), ratio)
-            if ratio + 1e-9 < threshold:
-                fail(
-                    f"{'.'.join(path)} on {background_name} is {ratio:.3f}:1, "
-                    f"below the {threshold}:1 minimum, in {selection}"
-                )
-
-
-def check_button_contrast(resolved, selection, minimums):
-    for state in BUTTON_ENABLED_STATES:
-        background_path = ("player", "button", "background", state)
-        foreground_path = ("player", "button", "foreground", state)
-        if background_path not in resolved or foreground_path not in resolved:
-            fail(f"button state {state} requires background and foreground tokens")
-        background_kind, background = resolved[background_path][:2]
-        foreground_kind, foreground = resolved[foreground_path][:2]
-        if background_kind != "color" or foreground_kind != "color":
-            fail(f"button state {state} background and foreground must be colors")
-        ratio = contrast_ratio(foreground, background)
-        key = (state, selection["theme"], selection["contrast"])
+def check_contrast(values, selection, minimums, pairs):
+    for pair in pairs:
+        threshold = contrast_threshold(pair, values)
+        if threshold is None:
+            continue
+        foreground = pair["foreground"]
+        background = pair["background"]
+        backdrop = values[pair["backdrop"]] if "backdrop" in pair else None
+        ratio = contrast_ratio(values[foreground], values[background], backdrop)
+        key = (foreground, background, selection["scheme"], selection["contrast"])
         minimums[key] = min(minimums.get(key, math.inf), ratio)
-        if ratio + 1e-9 < 4.5:
+        if ratio + 1e-9 < threshold:
             fail(
-                f"player.button.{state} foreground/background contrast is "
-                f"{ratio:.3f}:1 in {selection}"
+                f"{foreground} on {background} is {ratio:.3f}:1, "
+                f"below the {threshold}:1 minimum, in {selection}"
             )
+
+
+def check_dimensions(values, selection, dimension_names, ranges):
+    for name in dimension_names:
+        bounds = ranges.get(name, ranges["default"])[selection["density"]]
+        size = logical_pixels(values[name])
+        if not bounds.get("minimum", -math.inf) <= size <= bounds.get("maximum", math.inf):
+            fail(f"{name} is {size} px, outside the bounds {bounds} in {selection}")
 
 
 def check_tier_rules(current, primitive_paths, semantic_paths, component_paths, selection):
@@ -541,10 +520,8 @@ def check_tier_rules(current, primitive_paths, semantic_paths, component_paths, 
 
 
 def run(root):
-    token_root = (root / "design/tokens").resolve()
-    resolver = read_json(token_root / "resolver.json")
-    if not isinstance(resolver, dict):
-        fail("Resolver document must be an object")
+    token_root = (root / "themes/classic/tokens").resolve()
+    resolver = read_resolver(token_root / "resolver.json")
     if (
         resolver.get("$schema") != "https://www.designtokens.org/schemas/2025.10/resolver.json"
         or resolver.get("version") != "2025.10"
@@ -599,16 +576,28 @@ def run(root):
     }
     if not required_states.issubset(component_paths):
         fail("button background and foreground require resting, interaction and disabled states")
-    button_minimums = {}
+    contract = read_json(root / "design/contract/contract.json")
+    types = {**contract["tokens"]["semantic"], **contract["tokens"]["component"]}
+    pairs = contract.get("contrastPairs")
+    ranges = contract.get("dimensionRanges")
+    check_pairs(pairs, types)
+    check_ranges(ranges, types, CONTEXTS["density"])
+    dimensions = [name for name, kind in types.items() if kind == "dimension"]
     for selection in selections:
         tree = resolve_tree(token_root, resolver, selection)
         resolved = resolve_tokens(tree)
         current = {path: (kind, token) for path, kind, token in tokens_in(tree)}
         check_tier_rules(current, primitive_paths, semantic_paths, component_paths, selection)
-        check_contrast(resolved, selection, measurements)
-        check_button_contrast(resolved, selection, button_minimums)
+        public = {".".join(item for item in path if item != "$root"): (kind, value)
+                  for path, (kind, value, _) in resolved.items() if path in semantic_paths or path in component_paths}
+        for name, kind in types.items():
+            if name not in public or public[name][0] != kind:
+                fail(f"contract requires {name} with type {kind}")
+        values = {name: value for name, (_, value) in public.items()}
+        check_contrast(values, selection, measurements, pairs)
+        check_dimensions(values, selection, dimensions, ranges)
         if (
-            selection["theme"], selection["contrast"], selection["motion"],
+            selection["scheme"], selection["contrast"], selection["motion"],
             selection["dynamic-range"],
         ) == ("dark", "normal", "full", "sdr"):
             density_data[selection["density"]] = (
@@ -631,18 +620,9 @@ def run(root):
     if set(density_data) != set(CONTEXTS["density"]) \
             or len(set(density_data.values())) != len(CONTEXTS["density"]):
         fail("each density requires distinct display, target and spacing values")
-    if {key: value[1] for key, value in density_data.items()} != {
-        "phone": 48, "tablet": 48, "desktop": 44, "tv": 72,
-    }:
-        fail("density minimum targets must be 44 px desktop, 48 px phone/tablet and 72 px TV")
-    for (path, background, theme, contrast), ratio in sorted(measurements.items()):
+    for (foreground, background, scheme, contrast), ratio in sorted(measurements.items()):
         print(
-            f"contrast theme={theme} contrast={contrast} {'.'.join(path)} / "
-            f"{'.'.join(background)}: minimum {ratio:.2f}:1"
-        )
-    for (state, theme, contrast), ratio in sorted(button_minimums.items()):
-        print(
-            f"button state={state} theme={theme} contrast={contrast}: "
+            f"contrast scheme={scheme} contrast={contrast} {foreground} / {background}: "
             f"minimum {ratio:.2f}:1"
         )
     print(
@@ -653,7 +633,6 @@ def run(root):
         "contrast uses the lowest ratio across authored colors, native outputs and web "
         "fallbacks through Rec. 2020, with source-over compositing in sRGB encoding"
     )
-    print("button contrast: resting, hover, focus and pressed states require 4.5:1; disabled is exempt")
     print("density: phone, tablet, desktop and TV data are authored; renderer support is not asserted")
 
 

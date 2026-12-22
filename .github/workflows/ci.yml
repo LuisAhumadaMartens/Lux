@@ -1157,6 +1157,15 @@ jobs:
         run: cmake --preset release
       - name: Build release
         run: cmake --build --preset release
+      - name: Measure the Linux release install tree
+        if: matrix.id == 'linux-gcc'
+        shell: bash
+        run: |
+          prefix="$(mktemp -d "$RUNNER_TEMP/lux-release-install.XXXXXX")"
+          cmake --install build/release --config Release --prefix "$prefix"
+          mkdir -p "$RUNNER_TEMP/reports"
+          python3 tools/perf/budgets.py measure-install-size "$prefix" \
+            --output "$RUNNER_TEMP/reports/linux-install-size.json" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Test release
         run: |
           if [ "$RUNNER_OS" = "Linux" ]; then

@@ -2141,7 +2141,7 @@ TEST_F(PlayerTest, PublicCreateBuildsAPlayerThatResolvesSourceProviders) {
   EXPECT_EQ(player->network_state(), NetworkState::kIdle);
   EXPECT_EQ(player->CanPlayType("video/mp4"), CanPlayTypeResult::kMaybe);
 }
-#else
+#elif !defined(LUX_PLAYER_APPLE_PORT)
 TEST_F(PlayerTest, PublicCreateWithoutAPortFailsTheLoadWithASourceError) {
   std::vector<std::function<void()>> posted;
   PlayerOptions options;

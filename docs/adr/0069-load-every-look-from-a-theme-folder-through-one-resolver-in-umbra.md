@@ -903,7 +903,7 @@ The SwiftUI renderer hosts the platform route controls alongside Lux's themed vi
 
 ## References
 
-- [Issue #1660](https://github.com/LuisAhumadaMartens/lux/issues/1660)
+- [Issue #1660](https://github.com/LuisAhumadaMartens/Lux/issues/1660)
 - [Theming, video sizing and filters](../research/theming-sizing-and-filters.md)
 - [Theme contract, schema and examples](../../design/contract/README.md)
 - [Animating a theme](../guides/animating-a-theme.md)

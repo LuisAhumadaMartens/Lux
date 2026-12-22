@@ -12,7 +12,7 @@ overlay exists; see [SwiftUI renderer](../architecture/swiftui-renderer.md). [Ap
 ## Prerequisites
 
 - macOS with Xcode 26.6 or newer. The deployment floor is iOS 17.0 and tvOS 17.0 ([ADR-0039](../adr/0039-compatibility-matrix-and-support-tiers.md)).
-- A bootstrapped vcpkg checkout, as the [contributing guide](https://github.com/LuisAhumadaMartens/lux/blob/main/CONTRIBUTING.md) describes.
+- A bootstrapped vcpkg checkout, as the [contributing guide](https://github.com/LuisAhumadaMartens/Lux/blob/main/CONTRIBUTING.md) describes.
 
 ## Build the XCFramework
 
@@ -29,7 +29,7 @@ its target into its resources.
 
 ## Add it to a package
 
-The package in [`tools/apple/swiftpm-consumer`](https://github.com/LuisAhumadaMartens/lux/tree/main/tools/apple/swiftpm-consumer)
+The package in [`tools/apple/swiftpm-consumer`](https://github.com/LuisAhumadaMartens/Lux/tree/main/tools/apple/swiftpm-consumer)
 is the template. Copy the archive into its `Frameworks` directory and declare a binary target beside your own target:
 
 ```swift title="tools/apple/swiftpm-consumer/Package.swift"
@@ -123,6 +123,15 @@ The package's `LuxConsumer-Package` XCTest scheme runs on the iPhone, iPad and A
 `tools/apple/simulator-matrix.json` lists. The path-filtered Apple workflow builds the XCFramework once, shares it
 between the simulator jobs and uploads each `.xcresult` bundle. Simulators cannot validate hardware decode, Picture
 in Picture, AirPlay or FairPlay; those need devices.
+
+The Apple workflow also runs the `LuxRemote` UI test scheme on simulators without sanitisers. On iPhone and
+iPad it audits the SwiftUI control overlay with XCTest. On Apple TV it exercises Siri Remote navigation.
+From the staged Swift package, run the UI tests with the identifier of a booted iOS simulator:
+
+```sh
+xcodebuild test -project RemoteTesting/LuxRemote.xcodeproj -scheme LuxRemote \
+  -destination "platform=iOS Simulator,id=$SIMULATOR_ID" -parallel-testing-enabled NO ARCHS=arm64
+```
 
 ## What is not here yet
 

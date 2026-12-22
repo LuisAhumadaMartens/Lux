@@ -249,6 +249,44 @@ penumbra::ToneMappingAlgorithm ToToneMappingAlgorithm(
   return penumbra::ToneMappingAlgorithm::kBt2390;
 }
 
+penumbra::AudioSessionSettings ReadAudioSessionSettings(
+    const settings::Snapshot& snapshot) {
+  penumbra::AudioSessionSettings result;
+  result.manage = snapshot.Get(settings::kAudioSessionManage);
+  switch (snapshot.Get(settings::kAudioSessionCategory)) {
+    case settings::AudioSessionCategory::kPlayback:
+      result.category = penumbra::AudioSessionCategory::kPlayback;
+      break;
+    case settings::AudioSessionCategory::kAmbient:
+      result.category = penumbra::AudioSessionCategory::kAmbient;
+      break;
+  }
+  switch (snapshot.Get(settings::kAudioSessionMode)) {
+    case settings::AudioSessionMode::kMoviePlayback:
+      result.mode = penumbra::AudioSessionMode::kMoviePlayback;
+      break;
+    case settings::AudioSessionMode::kDefault:
+      result.mode = penumbra::AudioSessionMode::kDefault;
+      break;
+    case settings::AudioSessionMode::kSpokenAudio:
+      result.mode = penumbra::AudioSessionMode::kSpokenAudio;
+      break;
+  }
+  switch (snapshot.Get(settings::kAudioSessionRouteSharingPolicy)) {
+    case settings::AudioSessionRouteSharingPolicy::kDefault:
+      result.route_sharing_policy = penumbra::AudioRouteSharingPolicy::kDefault;
+      break;
+    case settings::AudioSessionRouteSharingPolicy::kLongFormVideo:
+      result.route_sharing_policy =
+          penumbra::AudioRouteSharingPolicy::kLongFormVideo;
+      break;
+  }
+  result.resume_after_interruption =
+      snapshot.Get(settings::kAudioResumeAfterInterruption);
+  result.pause_on_route_loss = snapshot.Get(settings::kAudioPauseOnRouteLoss);
+  return result;
+}
+
 struct Listener {
   EventType type = EventType::kLoadStart;
   std::function<void(const std::any&)> callback;
@@ -1037,6 +1075,7 @@ class Player::Impl {
          .hdr_output = ToHdrOutputMode(settings.Get(settings::kVideoHdrMode)),
          .tone_mapping = ToToneMappingAlgorithm(
              settings.Get(settings::kVideoToneMappingAlgorithm))});
+    machine_.SetAudioSessionSettings(ReadAudioSessionSettings(settings));
     ConfigureDecryption(settings);
     if (!src_set_) {
       ReportPlaybackPath(std::nullopt);
@@ -1283,6 +1322,13 @@ class Player::Impl {
                  settings::NetworkCmcdMode::kQuery,
         .content_id = snapshot.Get(settings::kNetworkCmcdContentId)};
     cea_selection_ = std::make_shared<internal::CeaCaptionSelection>(tracks_);
+    platform_requests_cea_captions_ = false;
+    if (port_ != nullptr &&
+        snapshot.Get(settings::kTextFollowSystemPreference)) {
+      const auto preferences = port_->GetCaptionPreferences();
+      platform_requests_cea_captions_ =
+          preferences.ok() && preferences->enabled.value_or(false);
+    }
     ApplyCeaCaptionPreferences(snapshot);
     return resolve_source_(src_, &tracks_, TextTrackOptions(),
                            preferred_languages, prefer_descriptions, cmcd,
@@ -1346,13 +1392,15 @@ class Player::Impl {
   void ApplyCeaCaptionPreferences(const settings::Snapshot& snapshot) {
     if (const auto selection = cea_selection_) {
       const auto channel = snapshot.Get(settings::kTextCea608DefaultChannel);
+      const bool captions_requested =
+          snapshot.IsExplicitlySet(settings::kTextEnabled)
+              ? snapshot.Get(settings::kTextEnabled)
+              : platform_requests_cea_captions_;
       selection->SetPreferences(
           static_cast<uint8_t>(static_cast<int>(channel) + 1),
           snapshot.Get(settings::kTextCea708PreferOver608),
-          snapshot.IsExplicitlySet(settings::kTextEnabled) &&
-              snapshot.Get(settings::kTextEnabled) &&
-              snapshot.Get(settings::kTextAutoSelect) !=
-                  settings::TextAutoSelect::kNone);
+          captions_requested && snapshot.Get(settings::kTextAutoSelect) !=
+                                    settings::TextAutoSelect::kNone);
     }
   }
 
@@ -2564,6 +2612,17 @@ class Player::Impl {
       machine_.SetDisplaySettings(display);
       return true;
     }
+    if (key == "audio.resume_after_interruption" ||
+        key == "audio.pause_on_route_loss") {
+      penumbra::AudioSessionSettings audio = machine_.GetAudioSessionSettings();
+      const auto snapshot = settings_.impl_->Store().TakeSnapshot();
+      audio.resume_after_interruption =
+          snapshot.Get(settings::kAudioResumeAfterInterruption);
+      audio.pause_on_route_loss =
+          snapshot.Get(settings::kAudioPauseOnRouteLoss);
+      machine_.SetAudioSessionSettings(audio);
+      return true;
+    }
     if (key == "player.events.timeupdate_interval_ms") {
       static_cast<void>(machine_.SetTimeUpdateInterval(
           static_cast<int>(std::get<std::int64_t>(value))));
@@ -2804,6 +2863,7 @@ class Player::Impl {
   std::deque<EmsgKey> dispatched_emsg_;
   std::shared_ptr<internal::CaptionFontResources> caption_fonts_;
   std::shared_ptr<internal::CeaCaptionSelection> cea_selection_;
+  bool platform_requests_cea_captions_ = false;
   Subscription text_track_events_;
   std::vector<AudioTrack> audio_tracks_;
   std::vector<VideoTrack> video_tracks_;

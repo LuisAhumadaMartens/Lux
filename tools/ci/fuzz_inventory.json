@@ -258,6 +258,19 @@
       ]
     },
     {
+      "name": "DER, X.509 certificates and RFC 3161 timestamps",
+      "sources": [
+        "umbra/base/der_reader.cc",
+        "umbra/base/x509_certificate.cc",
+        "umbra/base/timestamp_token.cc"
+      ],
+      "targets": [
+        "der_reader_fuzzer",
+        "x509_certificate_fuzzer",
+        "timestamp_token_fuzzer"
+      ]
+    },
+    {
       "name": "Settings values and source URLs",
       "sources": [
         "umbra/settings/setting_parser.cc",
@@ -284,6 +297,15 @@
         "cmsd_parser_fuzzer",
         "error_detail_fuzzer",
         "http_content_range_fuzzer"
+      ]
+    },
+    {
+      "name": "Signature verification input",
+      "sources": [
+        "penumbra/desktop/openssl_crypto_provider.cc"
+      ],
+      "targets": [
+        "crypto_signature_fuzzer"
       ]
     },
     {
@@ -322,6 +344,18 @@
       ],
       "targets": [
         "theme_bundle_fuzzer"
+      ]
+    },
+    {
+      "name": "Theme SVG icons",
+      "sources": [
+        "umbra/theme/svg_attributes.cc",
+        "umbra/theme/svg_icon.cc",
+        "umbra/theme/svg_path.cc",
+        "umbra/theme/svg_shape.cc"
+      ],
+      "targets": [
+        "theme_svg_fuzzer"
       ]
     },
     {

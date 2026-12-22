@@ -41,12 +41,12 @@ a test, so the examples cannot drift from the API:
 
 ## Guides
 
-- [Architecture overview](https://github.com/LuisAhumadaMartens/lux/blob/main/docs/architecture/overview.md)
-- [Media types](https://github.com/LuisAhumadaMartens/lux/blob/main/docs/architecture/media-types.md)
-- [Penumbra interface](https://github.com/LuisAhumadaMartens/lux/blob/main/docs/architecture/port-contract.md)
-- [Decoder chain](https://github.com/LuisAhumadaMartens/lux/blob/main/docs/architecture/decoder-chain.md)
-- [Status, detail and diagnostic privacy](https://github.com/LuisAhumadaMartens/lux/blob/main/docs/architecture/errors.md)
-- [Error catalogue](https://github.com/LuisAhumadaMartens/lux/blob/main/docs/reference/error-catalogue.md)
+- [Architecture overview](https://github.com/LuisAhumadaMartens/Lux/blob/main/docs/architecture/overview.md)
+- [Media types](https://github.com/LuisAhumadaMartens/Lux/blob/main/docs/architecture/media-types.md)
+- [Penumbra interface](https://github.com/LuisAhumadaMartens/Lux/blob/main/docs/architecture/port-contract.md)
+- [Decoder chain](https://github.com/LuisAhumadaMartens/Lux/blob/main/docs/architecture/decoder-chain.md)
+- [Status, detail and diagnostic privacy](https://github.com/LuisAhumadaMartens/Lux/blob/main/docs/architecture/errors.md)
+- [Error catalogue](https://github.com/LuisAhumadaMartens/Lux/blob/main/docs/reference/error-catalogue.md)
 
 The reference documents the `main` branch. Version 0.0.0 and the package coordinates are provisional, and there
 is no stable binary interface yet. Its pages are styled with

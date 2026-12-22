@@ -48,7 +48,7 @@ behind ([ADR-0029](../adr/0029-decoder-selection-and-fallback.md), [decoder chai
 | Platform | Video decoding today |
 |---|---|
 | macOS | VideoToolbox for H.264, HEVC and AV1 where the machine supports it, with the bundled software decoders behind it. In a window, frames reach the Metal presenter without a copy |
-| Linux and Windows | Bundled software decoders. Hardware decoding on Linux waits for a verified zero-copy presenter ([#917](https://github.com/LuisAhumadaMartens/lux/issues/917)), and the desktop hardware decoding issue ([#341](https://github.com/LuisAhumadaMartens/lux/issues/341)) is still open |
+| Linux and Windows | Bundled software decoders. Hardware decoding on Linux waits for a verified zero-copy presenter ([#917](https://github.com/LuisAhumadaMartens/Lux/issues/917)), and the desktop hardware decoding issue ([#341](https://github.com/LuisAhumadaMartens/Lux/issues/341)) is still open |
 | Apple devices | The platform sample-buffer path; see [Apple platforms](apple.md) |
 | Web | The browser's decoders, through Media Source Extensions or WebCodecs; see [the web guide](web.md) |
 | Android | Not available yet |
@@ -110,7 +110,7 @@ profile starts with a 10 s forward goal, a 2 s back goal, 32 MiB of video sample
 caps video height at `perf.low_memory.max_video_height` (1080). `auto` chooses it when the port reports a low-memory
 flag, 1 GiB of physical memory or less, or a browser memory estimate of 1 GiB or less. Moderate and critical memory
 pressure lower the height cap further, to 720 and 480 pixels, and a normal signal restores it. All of these figures are
-provisional starting values until the device budgets of [#263](https://github.com/LuisAhumadaMartens/lux/issues/263) are
+provisional starting values until the device budgets of [#263](https://github.com/LuisAhumadaMartens/Lux/issues/263) are
 measured. The [memory profiles](../architecture/memory-profiles.md) page describes the policy, including what it cannot
 yet do: the engine trims its own sample store behind the playhead, and it cannot release samples that a decoder or a
 renderer already owns. The Player does not read `perf.profile` from its settings yet, so the profile follows the port's
@@ -168,7 +168,7 @@ the player runs. See [logging and trace instrumentation](../architecture/observa
 ## Not measured yet
 
 - Device budgets. Startup time, memory and frame-rate limits for reference devices wait on
-  [#263](https://github.com/LuisAhumadaMartens/lux/issues/263), so the numbers in this guide are defaults and
+  [#263](https://github.com/LuisAhumadaMartens/Lux/issues/263), so the numbers in this guide are defaults and
   measurements from developer machines and CI runners, not guarantees. The
   [performance budgets](../architecture/performance-budgets.md) page lists which budgets have a baseline and which
   are still pending.

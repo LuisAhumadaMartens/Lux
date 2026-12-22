@@ -170,6 +170,6 @@ The WebCodecs path cannot decrypt, so protected content takes the MSE path, as
 
 - Widevine and PlayReady on Android and Google TV, and FairPlay on Apple platforms (milestone M9).
 - The EME bridge connected to the engine, and the managed licence exchange connected to the player
-  ([#235](https://github.com/LuisAhumadaMartens/lux/issues/235) and
-  [#239](https://github.com/LuisAhumadaMartens/lux/issues/239)).
+  ([#235](https://github.com/LuisAhumadaMartens/Lux/issues/235) and
+  [#239](https://github.com/LuisAhumadaMartens/Lux/issues/239)).
 - Offline playback and persistent licences, which are out of scope before offline playback exists.

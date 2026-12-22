@@ -2,7 +2,7 @@
 Public error catalogue, generated from `errors/catalogue.toml`.
 
 Codes are grouped by category in thousands. A released code is never renumbered, reused or given a new
-meaning. The [generated catalogue](https://github.com/LuisAhumadaMartens/lux/blob/main/docs/reference/error-catalogue.md)
+meaning. The [generated catalogue](https://github.com/LuisAhumadaMartens/Lux/blob/main/docs/reference/error-catalogue.md)
 lists every code with its defaults.
 
 \include look_up_errors.cc

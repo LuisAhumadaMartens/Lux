@@ -3,12 +3,14 @@
 **Package and product names may change before 1.0.0.** No package will be published before then;
 see [ADR-0041](../docs/adr/0041-releases-and-package-publication.md).
 
-`tokens/` is the source of player design data in the stable DTCG 2025.10
+The [contract](contract/README.md) defines the public token names, types, descriptions, stability,
+component aliases, dimension bounds and contrast roles. The [classic token sources](../themes/classic/tokens/)
+hold the values staged for the first official theme in the stable DTCG 2025.10
 [Format](https://www.designtokens.org/TR/2025.10/format/),
 [Color](https://www.designtokens.org/TR/2025.10/color/) and
 [Resolver](https://www.designtokens.org/TR/2025.10/resolver/) modules. The sources are portable JSON, and
 one command generates the CSS, TypeScript, Swift, Kotlin and C++ outputs described in
-[Generated outputs](#generated-outputs). `playground/` is planned for M4.
+[Generated outputs](#generated-outputs). The [playground](../docs/apps/web-demo.md) previews edits to these values.
 
 ## Taxonomy
 
@@ -38,7 +40,7 @@ with a letter or is numeric; dots and hyphens separate path components. The chos
 The resting value beside interaction states uses DTCG's `$root` token. Its DTCG reference path retains the
 `$root` segment; the public output mapping treats `$root` as structural and maps it to the enclosing group path.
 These mapping choices follow the companion contract selected for #58 and are recorded for owner review in the
-[issue discussion](https://github.com/LuisAhumadaMartens/lux/issues/58#issuecomment-6554797534); they do not
+[issue discussion](https://github.com/LuisAhumadaMartens/Lux/issues/58#issuecomment-6554797534); they do not
 amend accepted ADRs.
 
 ## Contexts and rollout
@@ -47,11 +49,24 @@ amend accepted ADRs.
 
 | Modifier | Contexts | Default |
 |-----------|----------|---------|
-| `theme` | `dark`, `light` | `dark` |
+| `scheme` | `dark`, `light` | `dark` |
 | `contrast` | `normal`, `high` | `normal` |
 | `density` | `phone`, `tablet`, `desktop`, `tv` | `desktop` |
 | `motion` | `full`, `reduced` | `full` |
 | `dynamic-range` | `sdr`, `hdr` | `sdr` |
+
+For one minor release the resolver accepts `theme` as an alias for `scheme` and warns with the source filename.
+Each resolver declares the modifier once. Declaring both spellings is an error.
+The CSS accepts `data-lux-theme` for the same period. If both attributes are present, `data-lux-scheme` wins.
+
+In C++, read the selected value with `context.GetScheme()` and write it with `context.SetScheme(Scheme::kLight)`.
+The existing `theme` field remains available for designated initialisers during the grace period. The
+accessors use the same field, preserving the aggregate layout, copy behaviour and constant evaluation.
+
+In TypeScript, new callers can use `SchemeContext`, `schemeContexts` and `defaultSchemeContext`.
+Existing callers can use `Context`, `contexts` and `defaultContext` for one minor release.
+`resolveTokens` accepts either shape. Swift and Kotlin accept the `scheme` argument and keep the
+`theme` spelling during the same period.
 
 All four density datasets are authored with context-specific type, spacing and minimum targets
 (44 px desktop, 48 px phone/tablet, 72 px TV). This is token-data coverage only: it does not enable a renderer or
@@ -102,11 +117,11 @@ generated tables hold one value per combination of those modifiers. The referenc
 The base rule declares every default on `:root` and on `:host`. Each other context is a rule on the same element:
 
 ```html
-<html data-lux-theme="light" data-lux-density="tv">
+<html data-lux-scheme="light" data-lux-density="tv">
 <lux-player data-lux-contrast="high"></lux-player>
 ```
 
-`theme`, `contrast` and `motion` follow `prefers-color-scheme: light`, `prefers-contrast: more` and
+`scheme`, `contrast` and `motion` follow `prefers-color-scheme: light`, `prefers-contrast: more` and
 `prefers-reduced-motion: reduce` while their attribute is absent; an explicit attribute, including the default
 value, wins over the media query. `density` and `dynamic-range` have no media query: the app sets the density,
 and the renderer sets `dynamic-range="hdr"` only while HDR video is presented on an HDR-capable output, as
@@ -233,16 +248,16 @@ tokens with `static_assert`, and the installed-consumer test compiles the header
 ## Theme contract
 
 [`contract/`](contract/README.md) holds the versioned theme contract, the JSON Schema for the `theme.json`
-manifest and three example manifests, as ADR-0069 describes. `contract/contract.json` lists the token names and
-types of this directory, the icon identifiers of `icons/icons.json` and the rest of the vocabulary a theme may use.
+manifest and links to three example manifests, as ADR-0069 describes. `contract/contract.json` lists the token names and
+types available to themes, the icon identifiers of `icons/icons.json` and the rest of the vocabulary a theme may use.
 `python3 tools/design/check_theme_contract.py` fails when the contract, the schema, the tokens or the icon set
 disagree.
 
 ## Contrast evidence
 
-`tools/design/check_tokens.py` resolves all 64 mode permutations (including both themes, both contrast modes,
+`tools/design/check_tokens.py` resolves all 64 mode permutations (including both schemes, both contrast modes,
 all densities, motion settings and dynamic-range settings), resolves aliases after applying ordered Resolver
-sources, and calculates every pair declared in semantic token metadata. It also checks the player button's
+sources, and measures the contrast pairs declared in the contract. It also checks the player button's
 resting, hover, focus and pressed foreground/background pairs in every permutation at 4.5:1 or higher; the
 disabled state is explicitly exempt. The focused button fill uses the accessible control foreground/background
 pair, while the separate `player.focus.ring` token supplies the focus indicator. Focus-ring pairs require 3:1.

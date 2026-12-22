@@ -8,6 +8,9 @@ libFuzzer executable that CI runs with a fixed budget on every C++ pull request.
 | Target | Exercises |
 |--------|-----------|
 | `byte_reader_fuzzer` | [`ByteReader` and `BitReader`](../../docs/architecture/byte-readers.md): every read, skip and Exp-Golomb decode, checked against a bit-by-bit reference model, including error codes and the unchanged cursor after a failure |
+| `der_reader_fuzzer` | DER element framing, canonical encodings and bounded traversal |
+| `x509_certificate_fuzzer` | X.509 certificate fields, Fulcio identity extensions and embedded certificate timestamps |
+| `timestamp_token_fuzzer` | RFC 3161 timestamp responses, CMS tokens and encapsulated timestamp information |
 | `clear_key_fuzzer` | The [ClearKey backend](../../docs/architecture/clear-key.md): `keyids` and `cenc` init data, JWK-set licences, and CENC `cenc` and `cbcs` sample layouts with arbitrary IVs, subsamples and patterns decrypted in place |
 | `license_response_fuzzer` | [Licence server](../../docs/architecture/drm-licence-exchange.md) responses and requests: the JSON path that unwraps a base64 licence, with arbitrary paths, nesting, escapes and byte order marks, checked against `ReadJsonString` and the base64 decode; the configured licence request headers and the `Retry-After` value read from them; and the request body template |
 | `codec_config_fuzzer` | Every [codec configuration parser](../../docs/architecture/codec-config.md): `avcC`, SPS, `hvcC`, VPS, `vpcC`, `av1C`, AV1 sequence headers, `AudioSpecificConfig`, `OpusHead`, `dOps`, `dac3`, `dec3`, FLAC, Annex B conversion, emulation-prevention removal and codec strings, checked for round trips and for the error codes |
@@ -37,6 +40,7 @@ libFuzzer executable that CI runs with a fixed budget on every C++ pull request.
 | `caption_font_fuzzer` | Desktop Matroska font attachment loading, shaping and glyph rasterisation. The seeds use the original square from the [desktop caption fixture](../antumbra/desktop_ui/captions/attached_font.mkv) as a TrueType font and as a collection with CFF and TrueType faces. |
 
 | `cmsd_parser_fuzzer` | The CMSD-Dynamic response header parser ([segment fetching](../../docs/architecture/segment-fetching.md)): every outcome is an absent hint or a positive integer within the CTA-5004 integer range |
+| `crypto_signature_fuzzer` | The desktop provider's signature verification ([cryptography](../../docs/architecture/cryptography.md)): an algorithm, a DER public key, a signature and a message cut from the fuzz input, which must produce a verdict and never crash |
 | `url_parser_fuzzer` | The RFC 3986 [URL parser and reference resolver](../../docs/architecture/data-sources.md): parse/print stability, dot-segment removal and resolution of a base and a reference separated by a newline |
 | `http_content_range_fuzzer` | The desktop `Content-Range` header parser: valid ranges round-trip and malformed ranges fail without a crash |
 | `rtsp_message_fuzzer` | RTSP response, server-request and interleaved-frame parsing, SDP descriptions, `WWW-Authenticate` challenges and the sans-IO RTSP client state machine driven by framed fuzz input |
@@ -45,6 +49,7 @@ libFuzzer executable that CI runs with a fixed budget on every C++ pull request.
 | `rtmp_stream_fuzzer` | The RTMP play client (handshake, chunk stream, AMF0 commands, FLV output), the AMF0 reader and the `rtmp://` URL parser over reads framed from the fuzz input |
 | `steering_manifest_fuzzer` | The JSON content-steering manifest parser: arbitrary bytes give a bounded manifest or an error |
 | `theme_bundle_fuzzer` | The `.luxtheme` bundle reader: arbitrary bytes give a bounded set of theme files or diagnostics, and a valid result packs again |
+| `theme_svg_fuzzer` | Theme SVG icons, including path data, basic shapes, and local paint references |
 | `source_sniffer_fuzzer` | The [source-type sniffer](../../docs/architecture/data-sources.md#source-type-detection): the 4 KiB to 64 KiB budget, the need-more-bytes contract and that extension and `Content-Type` never override a signature |
 | `png_decoder_fuzzer` | The PNG decoder behind the TTML image profile: corrupt chunks, deflate streams, filters, palettes and interlacing under tight size limits |
 | `ttml_parser_fuzzer` | The bounded TTML parser: arbitrary XML bytes, secure rejection of DTD and entity declarations, depth limits and cue-count limits |
@@ -85,6 +90,12 @@ test/fuzz/
 Name targets in lower snake case ending in `_fuzzer`. Corpus files are small binary files committed with
 the target; give hand-written seeds descriptive names. Never commit real stream URLs, credentials or
 licence data.
+
+The X.509 corpus contains the leaf certificate from the
+[Sigstore Python GitHub Actions wheel bundle](https://github.com/sigstore/sigstore-python/blob/ded0b08b8b1c159704adf1adcade8f025e0879e3/test/assets/bundle_v3_github.whl.sigstore).
+The DER and timestamp corpora contain the leaf certificate and the first RFC 3161 response from the
+[Sigstore conformance Rekor v2 bundle](https://github.com/sigstore/sigstore-conformance/blob/c1624868f2fc2ad15a67159304d70e8d74703294/test/assets/bundle-verify/rekor2-happy-path/bundle.sigstore.json).
+Each seed contains the bytes decoded from its base64 field in the pinned bundle.
 
 Regenerate the demux seeds with `python3 test/fuzz/generate_demux_corpora.py`. The script builds small
 PAT, PMT and EBML examples directly and wraps generated MP4, MPEG-TS and WebM fixtures. It also cuts the
@@ -300,7 +311,7 @@ A finding in code that is already on `main` may be a vulnerability. Report it pr
 workflow artefact once you have it: artefacts and logs of this public repository are public. The smoke
 run's fixed seed and corpus normally reproduce a finding on the pull request that introduced it, so a
 public reproducer usually concerns unmerged code. Longer scheduled fuzzing, corpus growth and private
-crash triage are [#267](https://github.com/LuisAhumadaMartens/lux/issues/267).
+crash triage are [#267](https://github.com/LuisAhumadaMartens/Lux/issues/267).
 
 ## Parser inventory
 
