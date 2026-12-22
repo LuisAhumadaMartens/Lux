@@ -449,6 +449,21 @@ audible position that the second read predicts is within five milliseconds of th
 takes the new latency without a slew. A latency change that does move the sound still slews over 300 ms. Starting
 playback, muted or not, does not move the clock by more than the resynchronisation bounds.
 
+The two reads can disagree at a start. The first write goes to an empty queue, so its sound begins when the write
+reaches the worklet, which is later than the read predicted by the time the message took. On a loaded machine that is
+tens of milliseconds. The slew guides the clock towards the new audible position. Applying the whole change in queue
+depth would pull the clock about 100 ms behind the sound. At the first read that drives it, the clock holds the
+position it has reached until the sound catches up with that position. Before the worklet's first demand, the clock
+can advance.
+
+Later reads can report different latencies as the queue depth varies. `AudioContext.currentTime` advances a device
+buffer at a time. A 10 ms buffer at 48 kHz contains 480 frames, so its boundary moves relative to the worklet's
+128-frame quanta. The reported latency can change by several milliseconds while the sound plays continuously.
+Each read keeps its own latency during a slew. If the latency changes and the two audible predictions differ by
+more than five milliseconds, the next slew starts from the current clock position. This keeps timing errors from
+adding up over successive device buffers.
+[The media clock](media-clock.md#audio-master-wiring-in-the-reference-player) describes these rules.
+
 ## Threads and re-entry
 
 - Every driver call and every sink callback runs on the control sequence. In the single-threaded build that is the

@@ -15,7 +15,9 @@ on:
       - design/icons/icons.json
       - docs/architecture/apple-packaging.md
       - docs/api/swift/**
+      - perf/budgets.yaml
       - tools/apple/**
+      - tools/perf/budgets.py
       - tools/ci/classify_apple.py
       - tools/ci/require_apple_jobs.py
       - penumbra/apple/**
@@ -156,6 +158,9 @@ jobs:
 
       - name: Package the XCFramework as a release dry run
         run: python3 tools/apple/package_xcframework.py build/apple/Lux.xcframework build/apple/package
+
+      - name: Check the XCFramework archive size
+        run: python3 tools/perf/budgets.py check-artifact-size size-apple-xcframework build/apple/package/Lux.xcframework.zip
 
       - name: Upload the XCFramework release dry run
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9

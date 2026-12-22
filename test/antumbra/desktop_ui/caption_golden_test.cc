@@ -607,6 +607,18 @@ TEST_P(CaptionGoldenTest, AssJapaneseCaption) {
       std::make_shared<const std::vector<penumbra::SharedBytes>>(std::vector{
           penumbra::SharedBytes::Adopt({font->begin(), font->end()})}));
   testing::ExpectGolden("caption_ass_japanese", rig->Render());
+
+  constexpr double kFontSwitchSeconds = 2.5;
+  auto switched = ActiveAt(*track, kFontSwitchSeconds);
+  ASSERT_EQ(switched.size(), 1U);
+  const auto& runs = switched.front().runs;
+  ASSERT_EQ(runs.size(), 3U);
+  EXPECT_EQ(runs[0].font_family, "Inter");
+  EXPECT_EQ(runs[1].font_family, "Noto Sans JP");
+  EXPECT_EQ(runs[2].font_family, "Inter");
+  rig->ui->SetCaptionCues(std::move(switched), static_cast<std::int64_t>(
+                                                   kFontSwitchSeconds * 1.0e6));
+  testing::ExpectGolden("caption_ass_inline_font_switch", rig->Render());
 }
 
 TEST_P(CaptionGoldenTest, AssViewerTextColourOverridesAuthorColour) {

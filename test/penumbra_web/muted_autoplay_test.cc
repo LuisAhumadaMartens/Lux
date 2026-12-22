@@ -34,9 +34,6 @@ constexpr int64_t kTickMicros = 16'667;
 constexpr int64_t kFrameMicros = 40'000;
 constexpr int64_t kChunkMicros = 100'000;
 constexpr int64_t kMediaMicros = 5'000'000;
-constexpr int64_t kAudioSlewMicros = 300'000;
-constexpr int64_t kLatencyChangeMicros = 1'000;
-constexpr int64_t kLatencyAgreementMicros = 5'000;
 constexpr int64_t kMaxStepErrorMicros = 40'000;
 constexpr int64_t kTicksPerSecond = 60;
 constexpr double kLowWatermarkSeconds = 0.1;
@@ -147,7 +144,16 @@ class MutedAutoplayTest : public testing::Test {
   void RunWorklet() {
     const double tick_s = static_cast<double>(kTickMicros) / 1'000'000.0;
     audio_->context_time_s += tick_s;
-    worklet_frames_ = std::max(worklet_frames_ - (tick_s * kRate), 0.0);
+    const double played = std::min(worklet_frames_, tick_s * kRate);
+    worklet_frames_ -= played;
+    played_frames_ += played;
+    if (in_transit_frames_ > 0.0) {
+      if (--transit_ticks_left_ > 0) {
+        return;
+      }
+      worklet_frames_ += in_transit_frames_;
+      in_transit_frames_ = 0.0;
+    }
     if (worklet_frames_ >= kLowWatermarkSeconds * kRate) {
       return;
     }
@@ -160,9 +166,24 @@ class MutedAutoplayTest : public testing::Test {
         .context_time_s = audio_->context_time_s,
         .output_delay_s = kBaseLatencySeconds + kOutputLatencySeconds});
     if (audio_->writes.size() > writes) {
-      worklet_frames_ +=
+      const double written =
           static_cast<double>(audio_->writes.back().second.size()) / kChannels;
+      if (write_transit_ticks_ > 0) {
+        in_transit_frames_ = written;
+        transit_ticks_left_ = write_transit_ticks_;
+      } else {
+        worklet_frames_ += written;
+      }
     }
+  }
+
+  [[nodiscard]] int64_t HeardMicros() const {
+    const double latency_s = kBaseLatencySeconds + kOutputLatencySeconds;
+    const double tick_s = static_cast<double>(kTickMicros) / 1'000'000.0;
+    const double weight = latency_s / tick_s;
+    const double frames =
+        played_frames_ - ((played_frames_ - played_before_tick_) * weight);
+    return std::llround(frames * 1'000'000.0 / kRate);
   }
 
   void FeedClock() {
@@ -180,18 +201,12 @@ class MutedAutoplayTest : public testing::Test {
                                   .output_latency = latency,
                                   .audio_offset = TimeDelta::Zero(),
                                   .observed_at_us = record.observed_at_us};
-    if (audio_engaged_ && latency.is_finite() && audio_latency_.is_finite() &&
-        std::abs((latency - audio_latency_).InMicroseconds()) >
-            kLatencyChangeMicros &&
-        !clock_.AudioUpdateAgrees(
-            update, now_us_, record.media_rate,
-            TimeDelta::FromMicroseconds(kLatencyAgreementMicros))) {
-      clock_.SlewAudioLatency(latency, TimeDelta::Zero(), now_us_,
-                              TimeDelta::FromMicroseconds(kAudioSlewMicros));
+    if (audio_engaged_) {
+      clock_.SlewForAudioRead(update, now_us_, record.media_rate,
+                              audio_latency_,
+                              audio_sink_->OutputLatencyIncludesQueue());
     }
-    if (latency.is_finite()) {
-      audio_latency_ = latency;
-    }
+    audio_latency_ = latency;
     clock_.UpdateAudio(update, now_us_, record.media_rate);
     audio_engaged_ = true;
     ++audio_updates_;
@@ -201,6 +216,7 @@ class MutedAutoplayTest : public testing::Test {
     now_us_ += kTickMicros;
     const double timestamp_ms = static_cast<double>(now_us_) / 1'000.0;
     audio_sink_->Drain(timestamp_ms);
+    played_before_tick_ = played_frames_;
     if (audio_->state == AudioOutputState::kRunning) {
       RunWorklet();
     }
@@ -247,6 +263,11 @@ class MutedAutoplayTest : public testing::Test {
   std::shared_ptr<DueFrames> frames_;
   std::vector<PortError> errors_;
   double worklet_frames_ = 0.0;
+  double played_frames_ = 0.0;
+  double played_before_tick_ = 0.0;
+  double in_transit_frames_ = 0.0;
+  int write_transit_ticks_ = 0;
+  int transit_ticks_left_ = 0;
   uint64_t audio_sequence_ = 0;
   int64_t audio_updates_ = 0;
   TimeDelta audio_latency_ = TimeDelta::Unknown();
@@ -330,6 +351,46 @@ TEST_F(MutedAutoplayTest, AnAudibleStartDoesNotJump) {
     Tick();
   }
   EXPECT_LT(max_step_error_us_, kMaxStepErrorMicros);
+}
+
+TEST_F(MutedAutoplayTest, AStartThatReachesTheWorkletLateStaysWithTheSound) {
+  for (const int transit_ticks : {0, 1, 2, 3}) {
+    SCOPED_TRACE(transit_ticks);
+    TearDown();
+    now_us_ = kStartMicros;
+    output_ = std::make_shared<test::FakeFrameOutput>();
+    clock_.Reset(MediaTime::Zero(), now_us_);
+    worklet_frames_ = 0.0;
+    played_frames_ = 0.0;
+    in_transit_frames_ = 0.0;
+    audio_sequence_ = 0;
+    audio_latency_ = TimeDelta::Unknown();
+    audio_engaged_ = false;
+    went_backwards_ = false;
+    SetUp();
+    write_transit_ticks_ = transit_ticks;
+    audio_->allow_resume = true;
+    Play();
+    ASSERT_EQ(audio_->state, AudioOutputState::kRunning);
+    int64_t worst_us = 0;
+    int64_t worst_settled_us = 0;
+    for (int64_t tick = 0; tick < 3 * kTicksPerSecond; ++tick) {
+      Tick();
+      if (played_frames_ == 0.0) {
+        continue;
+      }
+      const int64_t error_us =
+          std::abs(clock_.Now(now_us_).InMicroseconds() - HeardMicros());
+      worst_us = std::max(worst_us, error_us);
+      if (tick >= kTicksPerSecond) {
+        worst_settled_us = std::max(worst_settled_us, error_us);
+      }
+    }
+    ASSERT_GT(played_frames_, kRate);
+    EXPECT_LE(worst_us, 60'000);
+    EXPECT_LE(worst_settled_us, 5'000);
+    EXPECT_FALSE(went_backwards_);
+  }
 }
 
 }
