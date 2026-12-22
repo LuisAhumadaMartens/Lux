@@ -2492,13 +2492,13 @@ TEST_F(SourceRouterTest, CueListenerCanSeekDuringCaptionUpdate) {
 }
 
 TEST_F(SourceRouterTest, LoadsHlsTextRenditionCues) {
-  std::ifstream input(std::string(LUX_ROUTER_FIXTURE_DIR) +
-                      "/apple_multivariant.m3u8");
-  std::string master{std::istreambuf_iterator<char>(input),
-                     std::istreambuf_iterator<char>()};
-  master +=
-      "\n#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID=\"subs\","
-      "NAME=\"Empty URI\",URI=\"\"\n";
+  const std::string master =
+      "#EXTM3U\n"
+      "#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID=\"subs\",NAME=\"English\","
+      "LANGUAGE=\"en\",URI=\"subs/en.m3u8\"\n"
+      "#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID=\"subs\",NAME=\"Empty URI\","
+      "URI=\"\"\n"
+      "#EXT-X-STREAM-INF:BANDWIDTH=1000000,SUBTITLES=\"subs\"\nvideo.m3u8\n";
   provider_ = std::make_shared<source::test::FakeStreamProvider>(
       std::vector<uint8_t>(master.begin(), master.end()), true, true, 4096);
   provider_->SetFinalUrlTransform([](const std::string&) {
@@ -2538,6 +2538,15 @@ TEST_F(SourceRouterTest, LoadsHlsTextRenditionCues) {
   environment_.RunUntilIdle();
   ASSERT_EQ(tracks.length(), 2U);
   EXPECT_TRUE(tracks.item(1)->cues().empty());
+  ASSERT_EQ(transport_->Requests().size(), 1U);
+  const std::string media =
+      "#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXTINF:2.0,\n"
+      "segment.ts\n#EXT-X-ENDLIST\n";
+  transport_->Respond(0, 200, {});
+  transport_->Chunk(0, std::vector<uint8_t>(media.begin(), media.end()));
+  transport_->Complete(0, 200, media.size());
+  environment_.RunUntilIdle();
+  ASSERT_FALSE(sink->error.has_value());
   ASSERT_EQ(tracks.item(0)->language(), "en");
   ASSERT_EQ(tracks.item(0)->cues().size(), 1U);
   EXPECT_EQ(tracks.item(0)->cues().front().runs.front().text, "HLS cue");
@@ -2585,6 +2594,120 @@ TEST_F(SourceRouterTest, OffersHlsSubtitleRenditionsToTheDefaultSelection) {
   ASSERT_TRUE(runner_->PostTask([source = routed.get()] { source->Close(); }));
   environment_.RunUntilIdle();
   EXPECT_EQ(tracks.length(), 0U);
+}
+
+TEST_F(SourceRouterTest, SelectedHlsSubtitlesUseRenditionReports) {
+  constexpr std::string_view master =
+      "#EXTM3U\n"
+      "#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"audio\",NAME=\"Audio\","
+      "DEFAULT=YES,AUTOSELECT=YES,URI=\"audio.m3u8\"\n"
+      "#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID=\"subs\",NAME=\"English\","
+      "LANGUAGE=\"en\",URI=\"subs/en.m3u8?token=one\"\n"
+      "#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID=\"subs\",NAME=\"French\","
+      "LANGUAGE=\"fr\",URI=\"subs/fr.m3u8\"\n"
+      "#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID=\"subs\",NAME=\"German\","
+      "LANGUAGE=\"de\",URI=\"subs/de.m3u8\"\n"
+      "#EXT-X-STREAM-INF:BANDWIDTH=1000000,AUDIO=\"audio\","
+      "SUBTITLES=\"subs\"\nvideo.m3u8\n";
+  provider_ = std::make_shared<source::test::FakeStreamProvider>(
+      std::vector<uint8_t>(master.begin(), master.end()), true, true, 4096);
+  transport_ = std::make_shared<source::test::FakeHttpTransport>();
+  auto registry = std::make_shared<source::SchemeRegistry>();
+  ASSERT_TRUE(registry->RegisterByteStream(provider_).ok());
+  auto resolver = std::make_shared<source::SourceResolver>(registry, redactor_);
+  const std::string base = "fake://example.test/subs/";
+  const std::string english = base + "en.m3u8?token=one&_HLS_msn=1&_HLS_part=0";
+  const std::string french = base + "fr.m3u8?_HLS_msn=1";
+  const std::string german = base + "de.m3u8?_HLS_msn=1";
+  std::vector<std::string> requests;
+  const TextTrackUrlLoader loader = [&](const std::string& url, size_t,
+                                        const TextPayloadCallback& callback) {
+    requests.push_back(url);
+    if (url == german) {
+      callback(absl::UnavailableError("directed request refused"));
+    } else if (url == english || url == french || url == base + "de.m3u8") {
+      callback(
+          std::string("#EXTM3U\n#EXT-X-TARGETDURATION:4\n"
+                      "#EXTINF:4,\nsubtitle.vtt\n"));
+    } else {
+      EXPECT_EQ(url, base + "subtitle.vtt");
+      callback(
+          std::string("WEBVTT\n\n00:00:00.500 --> 00:00:01.500\n"
+                      "HLS cue\n"));
+    }
+  };
+  auto create =
+      CreateSourceResolver(resolver, runner_, transport_, redactor_, loader);
+  TextTrackList tracks;
+  auto routed =
+      create("fake://example.test/master.m3u8", &tracks, DefaultTextOptions(),
+             {}, false, {}, manifest::kDefaultDashMpdMaxBytes, {});
+  ASSERT_NE(routed, nullptr);
+  auto sink = std::make_shared<RecordingSink>();
+  ASSERT_TRUE(runner_->PostTask([&] { routed->Open(sink); }));
+  environment_.RunUntilIdle();
+  provider_->StepAll();
+  environment_.RunUntilIdle();
+  ASSERT_EQ(tracks.length(), 3U);
+  ASSERT_EQ(transport_->Requests().size(), 1U);
+  EXPECT_TRUE(requests.empty());
+  tracks.item(0)->set_mode(TextTrackMode::kShowing);
+  environment_.RunUntilIdle();
+  EXPECT_TRUE(requests.empty());
+
+  const std::string video =
+      "#EXTM3U\n#EXT-X-TARGETDURATION:4\n"
+      "#EXTINF:4,\nsegment.ts\n";
+  transport_->Respond(0, 200, {});
+  transport_->Chunk(0, std::vector<uint8_t>(video.begin(), video.end()));
+  transport_->Complete(0, 200, video.size());
+  environment_.RunUntilIdle();
+  EXPECT_TRUE(requests.empty());
+  ASSERT_EQ(transport_->Requests().size(), 2U);
+  EXPECT_TRUE(transport_->Requests()[1]->request.url.ends_with("audio.m3u8"));
+
+  const std::string audio =
+      "#EXTM3U\n#EXT-X-VERSION:9\n#EXT-X-TARGETDURATION:4\n"
+      "#EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=YES,PART-HOLD-BACK=6\n"
+      "#EXT-X-PART-INF:PART-TARGET=2\n"
+      "#EXTINF:4,\nsegment.ts\n"
+      "#EXT-X-PART:DURATION=2,URI=\"part.ts\",INDEPENDENT=YES\n"
+      "#EXT-X-RENDITION-REPORT:URI=\"subs/./en.m3u8?token=one\","
+      "LAST-MSN=1,LAST-PART=0\n"
+      "#EXT-X-RENDITION-REPORT:URI=\"subs/fr.m3u8\",LAST-MSN=1\n"
+      "#EXT-X-RENDITION-REPORT:URI=\"subs/de.m3u8\",LAST-MSN=1\n";
+  transport_->Respond(1, 200, {});
+  transport_->Chunk(1, std::vector<uint8_t>(audio.begin(), audio.end()));
+  transport_->Complete(1, 200, audio.size());
+  environment_.RunUntilIdle();
+  ASSERT_FALSE(sink->error.has_value());
+  EXPECT_EQ(requests,
+            (std::vector<std::string>{english, base + "subtitle.vtt"}));
+  ASSERT_EQ(tracks.item(0)->CueCount(), 1U);
+  EXPECT_EQ(tracks.item(0)->cues().front().runs.front().text, "HLS cue");
+  EXPECT_EQ(tracks.item(1)->CueCount(), 0U);
+
+  tracks.item(0)->set_mode(TextTrackMode::kDisabled);
+  tracks.item(1)->set_mode(TextTrackMode::kShowing);
+  environment_.RunUntilIdle();
+  EXPECT_EQ(requests,
+            (std::vector<std::string>{english, base + "subtitle.vtt", french,
+                                      base + "subtitle.vtt"}));
+  EXPECT_EQ(tracks.item(1)->CueCount(), 1U);
+  tracks.item(1)->set_mode(TextTrackMode::kDisabled);
+  tracks.item(2)->set_mode(TextTrackMode::kShowing);
+  environment_.RunUntilIdle();
+  EXPECT_EQ(requests,
+            (std::vector<std::string>{
+                english, base + "subtitle.vtt", french, base + "subtitle.vtt",
+                german, base + "de.m3u8", base + "subtitle.vtt"}));
+  EXPECT_EQ(tracks.item(2)->CueCount(), 1U);
+  tracks.item(2)->set_mode(TextTrackMode::kDisabled);
+  tracks.item(0)->set_mode(TextTrackMode::kShowing);
+  environment_.RunUntilIdle();
+  EXPECT_EQ(requests.size(), 7U);
+  ASSERT_TRUE(runner_->PostTask([&] { routed->Close(); }));
+  environment_.RunUntilIdle();
 }
 
 TEST_F(SourceRouterTest, LoadsDashTextAdaptationSetCues) {

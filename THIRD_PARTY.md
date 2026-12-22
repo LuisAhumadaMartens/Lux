@@ -130,7 +130,7 @@ The vcpkg `pkgconf` port reports `LicenseRef-vcpkg-null` in
 | Use | Runs on the build host only: FFmpeg's port declares `vcpkg-pkgconfig-get-modules` as a host dependency, and that helper runs `tools/pkgconf/pkgconf` to query module flags while FFmpeg builds. Lux's own build does not use pkg-config. |
 | Obligations | None for Lux while no pkgconf executable, `libpkgconf` or `pkg.m4` file is linked into or distributed with an Lux artefact |
 | Decision | Accepted under ADR-0014 by LuisAhumadaMartens on 2026-11-01 |
-| Evidence | [Port, source and build-use evidence on #300](https://github.com/LuisAhumadaMartens/lux/pull/300#issuecomment-6555339318) |
+| Evidence | [Port, source and build-use evidence on #300](https://github.com/LuisAhumadaMartens/Lux/pull/300#issuecomment-6555339318) |
 
 ```text
 Copyright (c) 2011-2026 pkgconf authors (see AUTHORS file in source directory).
@@ -298,7 +298,7 @@ checksums. Only the test executable loads the fonts.
 | Field | Record |
 |-------|--------|
 | Licence | SIL Open Font License 1.1, with no reserved font name |
-| Files | [`design/brand/banner-dark.svg`](design/brand/banner-dark.svg) and [`design/brand/banner-light.svg`](design/brand/banner-light.svg), with the licence in [`OFL-OpenSans.txt`](design/brand/OFL-OpenSans.txt), from [Open Sans](https://github.com/googlefonts/opensans/tree/bd7e37632246368c60fdcbd374dbf9bad11969b6) |
+| Files | [`brand/banner-dark.svg`](brand/banner-dark.svg) and [`brand/banner-light.svg`](brand/banner-light.svg), with the licence in [`OFL-OpenSans.txt`](brand/OFL-OpenSans.txt), from [Open Sans](https://github.com/googlefonts/opensans/tree/bd7e37632246368c60fdcbd374dbf9bad11969b6) |
 | Use | The "Lux" wordmark in the README banners is Open Sans at 75% width and weight 600, converted to vector outlines. No font file is shipped or embedded in the player. The copyright line is "Copyright 2020 The Open Sans Project Authors" |
 
 ## Text algorithm review

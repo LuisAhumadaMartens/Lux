@@ -3,7 +3,7 @@
 `@lux.cat/player/ima` connects a `<video>` element that Lux drives to the
 [IMA DAI SDK for HTML5](https://developers.google.com/ad-manager/dynamic-ad-insertion/sdk/html5). IMA's
 `StreamManager` asks Google Ad Manager for a stitched stream, and Lux plays the HLS or DASH URL that IMA returns.
-This module is part of [#251](https://github.com/LuisAhumadaMartens/lux/issues/251); the provider adapter of #173
+This module is part of [#251](https://github.com/LuisAhumadaMartens/Lux/issues/251); the provider adapter of #173
 and the shared ad timeline of #248 are not wired to it yet.
 
 ## Loading

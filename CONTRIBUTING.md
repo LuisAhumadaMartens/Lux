@@ -11,7 +11,7 @@ contributions to the code.
 1. Read the [vision](docs/vision.md), the [architecture overview](docs/architecture/overview.md) and
    [how we work](docs/process.md).
 2. Check the [board](https://github.com/users/LuisAhumadaMartens/projects) and the
-   [open definitions](https://github.com/LuisAhumadaMartens/lux/issues?q=is%3Aopen+label%3Atype%3Adefinition).
+   [open definitions](https://github.com/LuisAhumadaMartens/Lux/issues?q=is%3Aopen+label%3Atype%3Adefinition).
    Work that is **blocked by** an open definition should not start until the definition is settled.
 
 ## Proposing a design change
@@ -433,7 +433,7 @@ builds there; to do so locally, run `vcpkg install --triplet=x64-windows-clang
 
 ### Design tokens
 
-The design tokens in `design/tokens/` generate CSS, TypeScript, Swift, Kotlin
+The design tokens in `themes/classic/tokens/` generate CSS, TypeScript, Swift, Kotlin
 and C++ outputs, which are committed. After editing a token, regenerate them
 with `python3 tools/design/generate_tokens.py` (Python 3.9+, standard library
 only); never edit a generated file. The C++ header is the header-only target

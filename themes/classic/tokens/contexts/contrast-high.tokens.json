@@ -38,11 +38,7 @@
         "$description": "Primary high-contrast text on base and elevated surfaces.",
         "$extensions": {
           "com.lux": {
-            "tier": "semantic",
-            "contrast": {
-              "against": ["color.surface.base", "color.surface.elevated"],
-              "minimum": 4.5
-            }
+            "tier": "semantic"
           }
         }
       },
@@ -51,11 +47,7 @@
         "$description": "Secondary high-contrast text on base and elevated surfaces.",
         "$extensions": {
           "com.lux": {
-            "tier": "semantic",
-            "contrast": {
-              "against": ["color.surface.base", "color.surface.elevated"],
-              "minimum": 4.5
-            }
+            "tier": "semantic"
           }
         }
       }
@@ -71,11 +63,7 @@
         "$description": "High-contrast control label and icon color.",
         "$extensions": {
           "com.lux": {
-            "tier": "semantic",
-            "contrast": {
-              "against": ["color.control.background"],
-              "minimum": 4.5
-            }
+            "tier": "semantic"
           }
         }
       },
@@ -106,11 +94,7 @@
         "$description": "High-contrast keyboard and D-pad focus indicator.",
         "$extensions": {
           "com.lux": {
-            "tier": "semantic",
-            "contrast": {
-              "against": ["color.surface.base", "color.surface.elevated"],
-              "minimum": 3
-            }
+            "tier": "semantic"
           }
         }
       }

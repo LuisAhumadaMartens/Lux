@@ -65,6 +65,26 @@ No string in a JSON file may look like an address: `scheme://`, a leading `//`, 
 `file:`, `blob:`, `mailto:`, `tel:`, `about:`, `http:`, `https:` and `ftp:`. The diagnostic names the file and the
 member as a JSON Pointer (`theme.json.address`).
 
+## SVG icons and decorations
+
+Folder reads, packing and unpacking validate every SVG file, including the preview. The engine can also call
+`ReadSvgIcon` to obtain the view box and nodes in document order. Each node records its parent and validated
+attributes. Shapes carry absolute move, line, cubic, and close commands. A shape's `id` identifies its part.
+The default fill uses the current control colour. A shape or gradient stop can name a colour with `data-token`.
+
+The root requires a `viewBox` with positive width and height. The reader accepts groups, paths, rectangles,
+circles, ellipses, lines, polylines, polygons, definitions, linear and radial gradients, stops, and clip paths.
+Shape coordinates use finite numbers in view-box units. Paint accepts `currentColor`, `none` and a local gradient
+such as `url(#accent)`. Clip references must resolve to a clip path in the same file. IDs are unique and clip
+references must be acyclic. The reader checks references after reading all nodes, so a definition may follow its use.
+It rejects other elements and attributes, literal colours, external references, and XML declarations.
+
+Each icon has a budget of 4096 source path commands and 4096 normalised commands across all shapes, including
+clip geometry. Quadratic segments convert directly to cubics. Elliptical arcs use cubic Hermite interpolation
+with a step size derived from the major radius to keep interpolation error below 0.01 view-box units.
+The bundle checker reports the file and either `theme.svg.invalid` or `theme.svg.limit`.
+The `airplay` and `cast` glyphs belong to the platform.
+
 ## Limits
 
 | Limit | Value | Rule |

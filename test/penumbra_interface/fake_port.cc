@@ -421,6 +421,29 @@ absl::Status FakePlayer::SetDisplaySettings(const DisplaySettings& display) {
   return absl::OkStatus();
 }
 
+absl::Status FakePlayer::SetAudioSessionSettings(
+    const AudioSessionSettings& settings) {
+  auto status = CheckRunning();
+  if (!status.ok()) {
+    return status;
+  }
+  audio_session_updates_.push_back(settings);
+  return absl::OkStatus();
+}
+
+absl::Status FakePlayer::RequestPlayback(PlaybackRequest request) {
+  auto status = CheckRunning();
+  if (!status.ok()) {
+    return status;
+  }
+  std::optional<CallbackScope> scope;
+  if (!faults_.deliver_outside_callback_scope) {
+    scope.emplace();
+  }
+  return callbacks_->OnEvent(
+      {.ticket = ticket_, .detail = PlaybackRequested{.request = request}});
+}
+
 absl::Status FakePlayer::SetTimeline(const Timeline& timeline) {
   auto status = CheckRunning();
   if (!status.ok()) {

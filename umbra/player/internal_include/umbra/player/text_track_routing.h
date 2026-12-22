@@ -4,6 +4,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
@@ -28,6 +29,11 @@ namespace umbra::player::internal {
 struct ManifestTextPreferences {
   std::vector<std::string> languages;
   bool prefer_language = false;
+};
+
+class TextTrackModeObserver {
+ public:
+  static void Set(TextTrack& track, std::function<void()> observer);
 };
 
 class CeaCaptionSelection {

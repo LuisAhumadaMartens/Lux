@@ -1,0 +1,583 @@
+#include "penumbra/apple/apple_port.h"
+
+#include <condition_variable>
+#include <cstddef>
+#include <cstdint>
+#include <deque>
+#include <fstream>
+#include <ios>
+#include <iterator>
+#include <memory>
+#include <mutex>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+#include "absl/status/status.h"
+#include "absl/status/statusor.h"
+#include "absl/time/time.h"
+#include "gmock/gmock.h"
+#include "gtest/gtest.h"
+#include "penumbra/apple/audio_session_attachment.h"
+#include "penumbra/apple/audio_session_controller.h"
+#include "penumbra/apple/sample_buffer_session.h"
+#include "penumbra/interface/decoder_types.h"
+#include "penumbra/interface/default_port.h"
+#include "penumbra/interface/fallback_demuxer.h"
+#include "penumbra/interface/http_transport.h"
+#include "penumbra/interface/interface.h"
+#include "penumbra/interface/media_time.h"
+#include "penumbra/interface/player.h"
+#include "penumbra/interface/port.h"
+#include "penumbra/interface/port_types.h"
+#include "penumbra/interface/stream_info.h"
+#include "penumbra/interface/task_runner.h"
+#include "penumbra/interface/url_player.h"
+#include "penumbra/interface/url_player_types.h"
+#include "test_support.h"
+#include "umbra/demux/mp4_demuxer.h"
+
+namespace penumbra::apple {
+namespace {
+
+using ::testing::Contains;
+using ::testing::Eq;
+using ::testing::IsEmpty;
+using ::testing::IsNull;
+using ::testing::Not;
+
+constexpr uint32_t kVideo = 1;
+constexpr uint32_t kAudio = 2;
+
+StreamInfo LoadStream(const std::string& name, StreamType type,
+                      uint32_t track_id) {
+  std::ifstream file(std::string(LUX_DECODE_FIXTURE_DIR) + "/" + name,
+                     std::ios::binary);
+  EXPECT_TRUE(file.is_open()) << name;
+  const std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(file)),
+                                   std::istreambuf_iterator<char>());
+  umbra::demux::test::RecordingOutput output;
+  umbra::demux::Mp4Demuxer demuxer(output);
+  const auto result = umbra::demux::test::DriveBytes(demuxer, bytes, 4096);
+  EXPECT_TRUE(result.status.ok()) << result.status;
+  for (StreamInfo stream : output.streams) {
+    if (stream.type() == type) {
+      stream.track_id = track_id;
+      return stream;
+    }
+  }
+  ADD_FAILURE() << "no stream in " << name;
+  return {};
+}
+
+class ManualRunner final : public ControlTaskRunner {
+ public:
+  absl::Status PostTask(Task task, absl::Duration delay) override {
+    static_cast<void>(delay);
+    tasks_.push_back(std::move(task));
+    return absl::OkStatus();
+  }
+  [[nodiscard]] bool RunsTasksInCurrentSequence() const override {
+    return true;
+  }
+  void RunPending() {
+    while (!tasks_.empty()) {
+      Task task = std::move(tasks_.front());
+      tasks_.pop_front();
+      std::move(task)();
+    }
+  }
+
+ private:
+  std::deque<Task> tasks_;
+};
+
+class Recorder final : public PlayerCallbacks {
+ public:
+  absl::Status OnEvent(PlayerEvent event) override {
+    events.push_back(std::move(event));
+    return absl::OkStatus();
+  }
+  std::vector<PlayerEvent> events;
+};
+
+class FakeUrlPlayerProvider final : public UrlPlayerProvider {
+ public:
+  absl::StatusOr<UrlPlayerCapabilities> GetUrlPlayerCapabilities()
+      const override {
+    ++capability_queries;
+    return UrlPlayerCapabilities{};
+  }
+  absl::StatusOr<std::unique_ptr<UrlPlayer>> CreateUrlPlayer(
+      UrlPlayerConfig config,
+      std::shared_ptr<PlayerCallbacks> callbacks) override {
+    static_cast<void>(config);
+    static_cast<void>(callbacks);
+    ++creations;
+    return absl::AbortedError("fake provider");
+  }
+  mutable int capability_queries = 0;
+  int creations = 0;
+};
+
+class FakeTransport final : public HttpTransport {
+ public:
+  absl::StatusOr<std::unique_ptr<HttpRequestHandle>> Start(
+      HttpRequest request,
+      std::shared_ptr<HttpTransportCallbacks> callbacks) override {
+    static_cast<void>(request);
+    static_cast<void>(callbacks);
+    return absl::UnavailableError("offline");
+  }
+  absl::Status Stop() override { return absl::OkStatus(); }
+};
+
+struct SessionCalls {
+  int count = 0;
+  bool has_video = false;
+  bool has_audio = false;
+};
+
+struct AudioSessionCalls {
+  class Attachment final : public AudioSessionAttachment {
+   public:
+    explicit Attachment(AudioSessionCalls& calls) : calls_(calls) {}
+    Attachment(const Attachment&) = delete;
+    Attachment& operator=(const Attachment&) = delete;
+    ~Attachment() override { ++calls_.released; }
+    void SetPolicy(bool resume_after_interruption,
+                   bool pause_on_route_loss) override {
+      calls_.policies.emplace_back(resume_after_interruption,
+                                   pause_on_route_loss);
+    }
+
+   private:
+    AudioSessionCalls& calls_;
+  };
+
+  int count = 0;
+  int released = 0;
+  AudioSessionConfig config;
+  absl::Status failure;
+  std::vector<std::pair<bool, bool>> policies;
+};
+
+struct Harness {
+  Harness() {
+    ApplePortOptions options;
+    options.audio_session_factory = [this](const AudioSessionConfig& config,
+                                           PlaybackControl& playback)
+        -> absl::StatusOr<std::unique_ptr<AudioSessionAttachment>> {
+      static_cast<void>(playback);
+      ++audio_calls.count;
+      audio_calls.config = config;
+      if (!audio_calls.failure.ok()) {
+        return audio_calls.failure;
+      }
+      return std::unique_ptr<AudioSessionAttachment>(
+          std::make_unique<AudioSessionCalls::Attachment>(audio_calls));
+    };
+    options.session_factory = [this](bool has_video, bool has_audio) {
+      ++calls.count;
+      calls.has_video = has_video;
+      calls.has_audio = has_audio;
+      return CreateSystemSampleBufferSession(has_video, has_audio);
+    };
+    options.transport = transport;
+    options.url_player_provider = url_provider;
+    options.log = [this](LogLevel level, std::string_view message) {
+      logged.emplace_back(level, std::string(message));
+    };
+    auto created = CreateApplePort(std::move(options));
+    EXPECT_TRUE(created.ok()) << created.status();
+    port = *std::move(created);
+  }
+
+  [[nodiscard]] static PlayerConfig VideoConfig() {
+    PlayerConfig config;
+    config.streams.push_back({.info = LoadStream("h264_high_bframes.mp4",
+                                                 StreamType::kVideo, kVideo),
+                              .encryption_scheme = std::nullopt,
+                              .output_mode = OutputMode::kPunchOut});
+    return config;
+  }
+
+  [[nodiscard]] static PlayerConfig AudioVideoConfig() {
+    PlayerConfig config = VideoConfig();
+    config.streams.push_back(
+        {.info = LoadStream("aac_lc.m4a", StreamType::kAudio, kAudio),
+         .encryption_scheme = std::nullopt,
+         .output_mode = OutputMode::kTexture});
+    return config;
+  }
+
+  std::shared_ptr<FakeTransport> transport = std::make_shared<FakeTransport>();
+  std::shared_ptr<FakeUrlPlayerProvider> url_provider =
+      std::make_shared<FakeUrlPlayerProvider>();
+  std::shared_ptr<ManualRunner> runner = std::make_shared<ManualRunner>();
+  std::shared_ptr<Recorder> recorder = std::make_shared<Recorder>();
+  SessionCalls calls;
+  AudioSessionCalls audio_calls;
+  std::vector<std::pair<LogLevel, std::string>> logged;
+  std::unique_ptr<Port> port;
+};
+
+TEST(ApplePortTest, ReportsOneVersionedPlayer) {
+  Harness harness;
+  const auto limits = harness.port->GetLimits();
+  ASSERT_TRUE(limits.ok());
+  EXPECT_EQ(limits->api_version, kApiVersion);
+  EXPECT_EQ(limits->max_players, 1U);
+  EXPECT_FALSE(limits->may_refuse_start);
+  EXPECT_FALSE(limits->truncation_guard.has_value());
+}
+
+TEST(ApplePortTest, ComponentsAreThePlatformRenderers) {
+  Harness harness;
+  const auto candidates =
+      harness.port->GetDecoderCandidates(StreamType::kVideo);
+  ASSERT_TRUE(candidates.ok());
+  EXPECT_THAT(*candidates, IsEmpty());
+  EXPECT_EQ(
+      harness.port->CreateVideoSink(OutputMode::kPunchOut).status().code(),
+      absl::StatusCode::kUnimplemented);
+  EXPECT_EQ(harness.port->CreateAudioSink().status().code(),
+            absl::StatusCode::kUnimplemented);
+  EXPECT_EQ(harness.port
+                ->CreateDecoder(DecoderCandidate{}, StreamConfig{}, 1, nullptr)
+                .status()
+                .code(),
+            absl::StatusCode::kUnimplemented);
+}
+
+TEST(ApplePortTest, DeclaresNoFallbackDemuxerAndNoElementaryProviders) {
+  Harness harness;
+  const auto probe = harness.port->ProbeFallbackDemuxer({}, "clip.mkv");
+  ASSERT_TRUE(probe.ok());
+  EXPECT_FALSE(probe->supported);
+  EXPECT_EQ(
+      harness.port
+          ->OpenFallbackDemuxer(FallbackDemuxerRequest{}, nullptr, nullptr)
+          .status()
+          .code(),
+      absl::StatusCode::kUnimplemented);
+  EXPECT_THAT(harness.port->ElementaryStreamProviders(), IsEmpty());
+}
+
+TEST(ApplePortTest, ServesHttpThroughTheTransportAndAByteStreamProvider) {
+  Harness harness;
+  const auto transport = harness.port->GetHttpTransport();
+  ASSERT_TRUE(transport.ok());
+  EXPECT_EQ(transport->get(), harness.transport.get());
+  const auto providers = harness.port->ByteStreamProviders();
+  ASSERT_EQ(providers.size(), 1U);
+  EXPECT_THAT(providers[0]->Schemes(), Contains("https"));
+  EXPECT_THAT(providers[0]->Schemes(), Contains("http"));
+}
+
+TEST(ApplePortTest, StoresTheControlRunnerAndRejectsNull) {
+  Harness harness;
+  EXPECT_EQ(harness.port->SetControlTaskRunner(nullptr).code(),
+            absl::StatusCode::kInvalidArgument);
+  ASSERT_TRUE(harness.port->SetControlTaskRunner(harness.runner).ok());
+  const auto runner = harness.port->CreateTaskRunner(
+      TaskPriority::kControl, BlockingPolicy::kNonBlocking);
+  ASSERT_TRUE(runner.ok());
+  EXPECT_EQ(runner->get(), harness.runner.get());
+}
+
+TEST(ApplePortTest, CreatesADispatchRunnerWhenTheEmbedderGivesNone) {
+  Harness harness;
+  const auto runner = harness.port->CreateTaskRunner(
+      TaskPriority::kControl, BlockingPolicy::kNonBlocking);
+  ASSERT_TRUE(runner.ok());
+  const auto again = harness.port->CreateTaskRunner(TaskPriority::kBackground,
+                                                    BlockingPolicy::kMayBlock);
+  ASSERT_TRUE(again.ok());
+  EXPECT_EQ(runner->get(), again->get());
+  EXPECT_FALSE((*runner)->RunsTasksInCurrentSequence());
+
+  std::mutex mutex;
+  std::condition_variable done;
+  std::vector<int> order;
+  std::optional<bool> on_sequence;
+  ASSERT_TRUE((*runner)
+                  ->PostTask(
+                      [&] {
+                        const std::scoped_lock lock(mutex);
+                        on_sequence = (*runner)->RunsTasksInCurrentSequence();
+                        order.push_back(1);
+                        done.notify_all();
+                      },
+                      absl::ZeroDuration())
+                  .ok());
+  ASSERT_TRUE((*runner)
+                  ->PostTask(
+                      [&] {
+                        const std::scoped_lock lock(mutex);
+                        order.push_back(2);
+                        done.notify_all();
+                      },
+                      absl::Milliseconds(2))
+                  .ok());
+  std::unique_lock lock(mutex);
+  done.wait(lock, [&] { return order.size() == 2; });
+  EXPECT_THAT(order, ::testing::ElementsAre(1, 2));
+  EXPECT_THAT(on_sequence, Eq(true));
+}
+
+TEST(ApplePortTest, RejectsAnEmptyTask) {
+  Harness harness;
+  const auto runner = harness.port->CreateTaskRunner(
+      TaskPriority::kControl, BlockingPolicy::kNonBlocking);
+  ASSERT_TRUE(runner.ok());
+  EXPECT_EQ((*runner)->PostTask(nullptr, absl::ZeroDuration()).code(),
+            absl::StatusCode::kInvalidArgument);
+}
+
+TEST(ApplePortTest, AnswersVideoWithPunchOutOnly) {
+  Harness harness;
+  CapabilityRequest request;
+  request.stream =
+      LoadStream("h264_high_bframes.mp4", StreamType::kVideo, kVideo);
+  const auto answer = harness.port->QueryDecoding(request);
+  ASSERT_TRUE(answer.ok());
+  ASSERT_TRUE(answer->supported);
+  EXPECT_EQ(answer->preferred_output_mode, OutputMode::kPunchOut);
+  EXPECT_FALSE(answer->output_modes.texture);
+  EXPECT_TRUE(answer->output_modes.punch_out);
+  EXPECT_FALSE(answer->accepts_fragments);
+}
+
+TEST(ApplePortTest, AnswersAudioFromTheCapabilityProvider) {
+  Harness harness;
+  CapabilityRequest request;
+  request.stream = LoadStream("aac_lc.m4a", StreamType::kAudio, kAudio);
+  const auto answer = harness.port->QueryDecoding(request);
+  ASSERT_TRUE(answer.ok());
+  EXPECT_TRUE(answer->supported);
+}
+
+TEST(ApplePortTest, RefusesEncryptedStreamsInCapabilityAnswers) {
+  Harness harness;
+  CapabilityRequest request;
+  request.stream =
+      LoadStream("h264_high_bframes.mp4", StreamType::kVideo, kVideo);
+  request.key_system = "com.apple.fps";
+  const auto answer = harness.port->QueryDecoding(request);
+  ASSERT_TRUE(answer.ok());
+  EXPECT_FALSE(answer->supported);
+}
+
+TEST(ApplePortTest, RecreatesPunchOutVideoInsteadOfChangingItsType) {
+  Harness harness;
+  const StreamConfig stream{
+      .info = LoadStream("h264_high_bframes.mp4", StreamType::kVideo, kVideo),
+      .encryption_scheme = std::nullopt,
+      .output_mode = OutputMode::kPunchOut};
+  const auto change = harness.port->CanChangeType(stream, stream);
+  ASSERT_TRUE(change.ok());
+  EXPECT_FALSE(*change);
+}
+
+TEST(ApplePortTest, ChangesTheTypeOfAudioLikeTheCapabilityProvider) {
+  Harness harness;
+  const StreamConfig stream{
+      .info = LoadStream("aac_lc.m4a", StreamType::kAudio, kAudio),
+      .encryption_scheme = std::nullopt,
+      .output_mode = OutputMode::kTexture};
+  const auto change = harness.port->CanChangeType(stream, stream);
+  ASSERT_TRUE(change.ok());
+  EXPECT_TRUE(*change);
+}
+
+TEST(ApplePortTest, NeedsAControlRunnerBeforeCreatingAPlayer) {
+  Harness harness;
+  const auto player =
+      harness.port->CreatePlayer(Harness::VideoConfig(), harness.recorder);
+  EXPECT_EQ(player.status().code(), absl::StatusCode::kFailedPrecondition);
+  EXPECT_EQ(harness.calls.count, 0);
+}
+
+TEST(ApplePortTest, CreatesAVideoPlayerWithItsDisplayLayer) {
+  Harness harness;
+  ASSERT_TRUE(harness.port->SetControlTaskRunner(harness.runner).ok());
+  auto player =
+      harness.port->CreatePlayer(Harness::VideoConfig(), harness.recorder);
+  ASSERT_TRUE(player.ok()) << player.status();
+  EXPECT_EQ(harness.calls.count, 1);
+  EXPECT_TRUE(harness.calls.has_video);
+  EXPECT_FALSE(harness.calls.has_audio);
+  EXPECT_THAT(GetApplePlayerDisplayLayer(**player), Not(IsNull()));
+  const auto snapshot = (*player)->GetSnapshot();
+  ASSERT_TRUE(snapshot.ok());
+  EXPECT_EQ((*player)->GetCurrentFrame(kVideo).status().code(),
+            absl::StatusCode::kInvalidArgument);
+  EXPECT_TRUE((*player)->Stop().ok());
+  harness.runner->RunPending();
+}
+
+TEST(ApplePortTest, CreatesAnAudioVideoPlayerOnOneSession) {
+  Harness harness;
+  ASSERT_TRUE(harness.port->SetControlTaskRunner(harness.runner).ok());
+  auto player =
+      harness.port->CreatePlayer(Harness::AudioVideoConfig(), harness.recorder);
+  ASSERT_TRUE(player.ok()) << player.status();
+  EXPECT_EQ(harness.calls.count, 1);
+  EXPECT_TRUE(harness.calls.has_video);
+  EXPECT_TRUE(harness.calls.has_audio);
+  EXPECT_TRUE((*player)->SetVolume(0.5).ok());
+  EXPECT_TRUE((*player)->SetPlaybackRate(1.0).ok());
+  EXPECT_TRUE((*player)->Seek(2, MediaTime::Zero()).ok());
+  EXPECT_TRUE((*player)->Stop().ok());
+  harness.runner->RunPending();
+}
+
+TEST(ApplePortTest, AttachesTheAudioSessionWithTheConfiguredSettings) {
+  Harness harness;
+  ASSERT_TRUE(harness.port->SetControlTaskRunner(harness.runner).ok());
+  PlayerConfig config = Harness::AudioVideoConfig();
+  config.audio_session = {.manage = false,
+                          .category = AudioSessionCategory::kAmbient,
+                          .mode = AudioSessionMode::kDefault,
+                          .route_sharing_policy = RouteSharingPolicy::kDefault,
+                          .resume_after_interruption = false,
+                          .pause_on_route_loss = true};
+  {
+    auto player = harness.port->CreatePlayer(config, harness.recorder);
+    ASSERT_TRUE(player.ok()) << player.status();
+    EXPECT_EQ(harness.audio_calls.count, 1);
+    EXPECT_EQ(harness.audio_calls.config, config.audio_session);
+    EXPECT_EQ(harness.audio_calls.released, 0);
+    AudioSessionSettings live = config.audio_session;
+    live.resume_after_interruption = true;
+    live.pause_on_route_loss = false;
+    EXPECT_TRUE((*player)->SetAudioSessionSettings(live).ok());
+    EXPECT_EQ(harness.audio_calls.policies,
+              (std::vector<std::pair<bool, bool>>{{true, false}}));
+  }
+  EXPECT_EQ(harness.audio_calls.released, 1);
+  harness.runner->RunPending();
+}
+
+TEST(ApplePortTest, AttachesNoAudioSessionToAVideoOnlyPlayer) {
+  Harness harness;
+  ASSERT_TRUE(harness.port->SetControlTaskRunner(harness.runner).ok());
+  auto player =
+      harness.port->CreatePlayer(Harness::VideoConfig(), harness.recorder);
+  ASSERT_TRUE(player.ok()) << player.status();
+  EXPECT_EQ(harness.audio_calls.count, 0);
+  EXPECT_TRUE((*player)->SetAudioSessionSettings({}).ok());
+}
+
+TEST(ApplePortTest, LogsAFailedAudioSessionAndStillCreatesThePlayer) {
+  Harness harness;
+  harness.audio_calls.failure = absl::UnavailableError("another app holds it");
+  ASSERT_TRUE(harness.port->SetControlTaskRunner(harness.runner).ok());
+  auto player =
+      harness.port->CreatePlayer(Harness::AudioVideoConfig(), harness.recorder);
+  ASSERT_TRUE(player.ok()) << player.status();
+  ASSERT_EQ(harness.logged.size(), 1U);
+  EXPECT_EQ(harness.logged[0].first, LogLevel::kWarning);
+  EXPECT_NE(harness.logged[0].second.find("another app holds it"),
+            std::string::npos);
+  EXPECT_TRUE((*player)->SetAudioSessionSettings({}).ok());
+}
+
+TEST(ApplePortTest, HoldsOnePlayerUntilItIsReleased) {
+  Harness harness;
+  ASSERT_TRUE(harness.port->SetControlTaskRunner(harness.runner).ok());
+  auto first =
+      harness.port->CreatePlayer(Harness::VideoConfig(), harness.recorder);
+  ASSERT_TRUE(first.ok()) << first.status();
+  const auto second =
+      harness.port->CreatePlayer(Harness::VideoConfig(), harness.recorder);
+  EXPECT_EQ(second.status().code(), absl::StatusCode::kResourceExhausted);
+  EXPECT_EQ(harness.calls.count, 1);
+  first->reset();
+  harness.runner->RunPending();
+  const auto third =
+      harness.port->CreatePlayer(Harness::VideoConfig(), harness.recorder);
+  EXPECT_TRUE(third.ok()) << third.status();
+  EXPECT_EQ(harness.calls.count, 2);
+}
+
+TEST(ApplePortTest, ReportsWhatThePlayerCannotPresent) {
+  Harness harness;
+  ASSERT_TRUE(harness.port->SetControlTaskRunner(harness.runner).ok());
+  PlayerConfig config = Harness::VideoConfig();
+  config.streams[0].output_mode = OutputMode::kTexture;
+  const auto player = harness.port->CreatePlayer(config, harness.recorder);
+  EXPECT_EQ(player.status().code(), absl::StatusCode::kUnimplemented);
+}
+
+TEST(ApplePortTest, ReportsASessionFactoryFailure) {
+  ApplePortOptions options;
+  options.session_factory = [](bool, bool) {
+    return absl::StatusOr<std::unique_ptr<SampleBufferSession>>(
+        absl::UnavailableError("no renderers"));
+  };
+  options.transport = std::make_shared<FakeTransport>();
+  auto port = CreateApplePort(std::move(options));
+  ASSERT_TRUE(port.ok());
+  const auto runner = std::make_shared<ManualRunner>();
+  ASSERT_TRUE((*port)->SetControlTaskRunner(runner).ok());
+  const Harness harness;
+  const auto player =
+      (*port)->CreatePlayer(Harness::VideoConfig(), harness.recorder);
+  EXPECT_EQ(player.status().code(), absl::StatusCode::kUnavailable);
+}
+
+TEST(ApplePortTest, DelegatesTheUrlPlayerToItsProvider) {
+  Harness harness;
+  EXPECT_TRUE(harness.port->GetUrlPlayerCapabilities().ok());
+  EXPECT_EQ(harness.url_provider->capability_queries, 1);
+  const auto player = harness.port->CreateUrlPlayer(UrlPlayerConfig{}, nullptr);
+  EXPECT_EQ(player.status().code(), absl::StatusCode::kAborted);
+  EXPECT_EQ(harness.url_provider->creations, 1);
+}
+
+TEST(ApplePortTest, ForwardsLogsAndStoresObservers) {
+  Harness harness;
+  EXPECT_TRUE(harness.port->Log(LogLevel::kWarning, "slow start").ok());
+  ASSERT_EQ(harness.logged.size(), 1U);
+  EXPECT_EQ(harness.logged[0].first, LogLevel::kWarning);
+  EXPECT_EQ(harness.logged[0].second, "slow start");
+  EXPECT_TRUE(harness.port->SetCaptionPreferencesObserver(nullptr).ok());
+  EXPECT_TRUE(harness.port->SetMemoryPressureObserver(nullptr).ok());
+  EXPECT_TRUE(harness.port->GetCaptionPreferences().ok());
+}
+
+TEST(ApplePortTest, ReportsBudgetsAndPhysicalMemory) {
+  ApplePortOptions options;
+  options.transport = std::make_shared<FakeTransport>();
+  options.buffer_budgets =
+      BufferBudgets{.video_max_bytes = 1000, .audio_max_bytes = 200};
+  auto port = CreateApplePort(std::move(options));
+  ASSERT_TRUE(port.ok());
+  EXPECT_EQ((*port)->GetBufferBudgets().video_max_bytes, 1000U);
+  EXPECT_EQ((*port)->GetBufferBudgets().audio_max_bytes, 200U);
+  const DeviceMemorySignals signals = (*port)->GetDeviceMemorySignals();
+  ASSERT_TRUE(signals.total_memory_bytes.has_value());
+  EXPECT_GT(signals.total_memory_bytes.value_or(0), 0U);
+}
+
+TEST(ApplePortTest, BuildsWithSystemDefaults) {
+  auto port = CreateApplePort();
+  ASSERT_TRUE(port.ok()) << port.status();
+  EXPECT_TRUE((*port)->GetHttpTransport().ok());
+  EXPECT_TRUE((*port)->GetUrlPlayerCapabilities().ok());
+  EXPECT_TRUE((*port)->Log(LogLevel::kDebug, "system log").ok());
+}
+
+TEST(ApplePortTest, TheDefaultPortUsesTheSystemCertificateStore) {
+  const auto port = CreateDefaultPort(false, std::nullopt);
+  EXPECT_TRUE(port.ok()) << port.status();
+  const auto refused = CreateDefaultPort(false, std::string("/tmp/ca.pem"));
+  EXPECT_EQ(refused.status().code(), absl::StatusCode::kInvalidArgument);
+}
+
+}
+}

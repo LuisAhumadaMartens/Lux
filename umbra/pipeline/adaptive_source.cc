@@ -1422,6 +1422,23 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
       Fail(status);
       return;
     }
+    const auto& playlist = *update.presentation;
+    const bool on_demand = playlist.type == manifest::PresentationType::kStatic;
+    if (config_.on_hls_initial_playlist && !closed_ &&
+        AreHlsTargetsResolved() && (on_demand || playlist.live.has_value())) {
+      auto initial_playlist =
+          std::exchange(config_.on_hls_initial_playlist, nullptr);
+      initial_playlist(
+          !on_demand,
+          [weak = weak_from_this()](
+              const std::string& uri) -> std::optional<std::string> {
+            const auto owner = weak.lock();
+            if (owner == nullptr || owner->hls_refresher_ == nullptr) {
+              return std::nullopt;
+            }
+            return owner->hls_refresher_->TakeRenditionReportRequest(uri);
+          });
+    }
     static_cast<void>(ApplyHlsFailover(update.stale_targets));
     RefreshHlsSelection();
   }

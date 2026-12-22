@@ -162,6 +162,12 @@ lux_add_fuzz_target(
   LIBRARIES umbra::theme)
 
 lux_add_fuzz_target(
+  NAME theme_svg_fuzzer
+  SOURCES theme_svg_fuzzer/theme_svg_fuzzer.cc
+  CORPUS theme_svg_fuzzer/corpus
+  LIBRARIES umbra::theme)
+
+lux_add_fuzz_target(
   NAME mp4_demuxer_fuzzer
   SOURCES mp4_demuxer_fuzzer/mp4_demuxer_fuzzer.cc
   CORPUS mp4_demuxer_fuzzer/corpus

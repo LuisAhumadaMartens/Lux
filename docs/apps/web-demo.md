@@ -104,8 +104,8 @@ hue angles are rounded to six decimal places. A lightness of 0 or 1 is black or 
 chroma and hue written beside it, as the token generator does.
 
 The contrast table estimates ratios for the current token context in the browser’s sRGB preview. It includes
-the taxonomy's text and focus pairs and the four enabled button states. Text pairs require 4.5:1 and focus indicators
-require 3:1. If an edited background becomes translucent and the pair has no opaque backdrop, the
+the contract’s text and focus pairs and the four enabled button states. Text pairs require 4.5:1 and focus indicators
+require 3:1. A large-text pair qualifies for 3:1 at 24 logical pixels, or at 18.66 logical pixels with weight 700 or higher. If an edited background becomes translucent and the pair has no opaque backdrop, the
 table marks the contrast as undetermined.
 
 Copy the preview link to share the overrides or use **Reset overrides** to restore the shipped values.
@@ -114,7 +114,7 @@ The URL fragment stores the preview's CSS values.
 ### Export
 
 Every valid edit also appears in the **Export** section as a patch against the shipped files in
-`design/tokens/`. Apply it from the repository root with `git apply`, regenerate the outputs with
+`themes/classic/tokens/`. Apply it from the repository root with `git apply`, regenerate the outputs with
 `python3 tools/design/generate_tokens.py` and run `python3 tools/design/check_tokens.py`. The page also
 offers the changed token files for download.
 
