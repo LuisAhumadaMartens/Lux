@@ -155,6 +155,7 @@ export const settingKinds = Object.freeze({
   "text.cue_memory_budget_kb": "integer",
   "text.edge": "enum",
   "text.enabled": "boolean",
+  "text.follow_system_preference": "boolean",
   "text.font_family": "enum",
   "text.font_size_percent": "integer",
   "text.layout.avoid_controls": "boolean",

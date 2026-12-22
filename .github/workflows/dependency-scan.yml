@@ -256,13 +256,16 @@ jobs:
       - name: Verify native upstream provenance
         id: provenance
         env:
-          GITHUB_TOKEN: ${{ github.event_name != 'pull_request' && github.token || '' }}
+          GITHUB_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
+          tolerate=()
+          if [ "$EVENT_NAME" = pull_request ]; then tolerate=(--tolerate-rate-limit); fi
           build/dependency-tools/ci-venv/bin/python tools/ci/dependency_native_scan.py \
             --installed build/dependency-native-installed --triplet arm64-osx \
-            --output build/dependency-native
+            --output build/dependency-native "${tolerate[@]}"
       - name: Scan resolved upstream commits
-        if: ${{ always() && steps.install.outcome == 'success' && steps.scanner.outcome == 'success' }}
+        if: ${{ always() && steps.install.outcome == 'success' && steps.scanner.outcome == 'success' && steps.provenance.outputs.rate_limited != 'true' }}
         run: |
           python3 tools/ci/dependency_scan.py \
             --scanner build/dependency-tools/osv-scanner \
@@ -431,15 +434,19 @@ jobs:
             --vcpkg ../vcpkg/vcpkg --triplet "$TRIPLET" --host-triplet "$HOST_TRIPLET" \
             --installed build/dependency-cross-installed --output build/dependency-cross/plan.json --verify
       - name: Verify installed upstream provenance
+        id: provenance
         if: ${{ always() && steps.install.outcome == 'success' }}
         env:
-          GITHUB_TOKEN: ${{ github.event_name != 'pull_request' && github.token || '' }}
+          GITHUB_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
+          tolerate=()
+          if [ "$EVENT_NAME" = pull_request ]; then tolerate=(--tolerate-rate-limit); fi
           build/dependency-tools/ci-venv/bin/python tools/ci/dependency_native_scan.py \
             --installed build/dependency-cross-installed --triplet "$TRIPLET" \
-            --output build/dependency-cross
+            --output build/dependency-cross "${tolerate[@]}"
       - name: Scan resolved upstream commits
-        if: ${{ always() && steps.install.outcome == 'success' && steps.scanner.outcome == 'success' }}
+        if: ${{ always() && steps.install.outcome == 'success' && steps.scanner.outcome == 'success' && steps.provenance.outputs.rate_limited != 'true' }}
         run: |
           python3 tools/ci/dependency_scan.py \
             --scanner build/dependency-tools/osv-scanner \
@@ -550,15 +557,19 @@ jobs:
             --vcpkg ../vcpkg/vcpkg.exe --triplet "$TRIPLET" --host-triplet x64-windows \
             --installed build/dependency-cross-installed --output build/dependency-cross/plan.json --verify
       - name: Verify installed upstream provenance
+        id: provenance
         if: ${{ always() && steps.install.outcome == 'success' }}
         env:
-          GITHUB_TOKEN: ${{ github.event_name != 'pull_request' && github.token || '' }}
+          GITHUB_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
+          tolerate=()
+          if [ "$EVENT_NAME" = pull_request ]; then tolerate=(--tolerate-rate-limit); fi
           build/dependency-tools/ci-venv/Scripts/python.exe tools/ci/dependency_native_scan.py \
             --installed build/dependency-cross-installed --triplet "$TRIPLET" \
-            --output build/dependency-cross
+            --output build/dependency-cross "${tolerate[@]}"
       - name: Scan resolved upstream commits
-        if: ${{ always() && steps.install.outcome == 'success' && steps.scanner.outcome == 'success' }}
+        if: ${{ always() && steps.install.outcome == 'success' && steps.scanner.outcome == 'success' && steps.provenance.outputs.rate_limited != 'true' }}
         run: |
           python tools/ci/dependency_scan.py \
             --scanner build/dependency-tools/osv-scanner.exe \
