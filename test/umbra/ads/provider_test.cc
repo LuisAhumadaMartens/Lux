@@ -148,6 +148,79 @@ TEST(AdProviderContractTest, AProviderThatDrawsItsOwnUiRefusesClickRequests) {
   EXPECT_TRUE(provider.calls.empty());
 }
 
+TEST(AdProviderContractTest, ScheduledStartForwardsToALegacyProvider) {
+  AdBreak ad_break;
+  ad_break.pod.ads = {MakeAd("first"), MakeAd("second")};
+  ContractProvider provider;
+  EXPECT_EQ(provider.StartScheduledAd(ad_break, 2).provider_code,
+            "invalid_pod_index");
+  ASSERT_TRUE(provider.StartScheduledAd(ad_break, 1).ok);
+  EXPECT_EQ(provider.calls, (std::vector<std::string>{"start:second"}));
+}
+
+class ScheduledAdTest : public testing::Test {
+ protected:
+  void SetUp() override {
+    ASSERT_TRUE(provider_.RequestAds({}).ok);
+    provider_.SetEventCallback(
+        [this](const AdProviderEvent& event) { events_.push_back(event); });
+  }
+
+  BuiltInAdProvider provider_{
+      [](const AdRequest&, std::vector<AdBreak>& breaks) {
+        AdBreak first;
+        first.id = "pre";
+        first.pod.ads = {MakeAd("shared")};
+        AdBreak second;
+        second.id = "mid";
+        second.pod.ads = {MakeAd("unique"), MakeAd("shared"),
+                          MakeAd("repeated"), MakeAd("repeated")};
+        second.pod.ads[1].click_through_url = "https://second.example/offer";
+        breaks = {std::move(first), std::move(second)};
+        return ProviderResult{};
+      }};
+  std::vector<AdProviderEvent> events_;
+};
+
+TEST_F(ScheduledAdTest, ContextSelectsTheExactCreativeAndStartsTheBreakOnce) {
+  const AdBreak& midroll = provider_.Breaks()[1];
+  ASSERT_TRUE(provider_.StartScheduledAd(midroll, 0).ok);
+  ASSERT_FALSE(events_.empty());
+  EXPECT_EQ(events_.front().type, AdProviderEvent::Type::kAdBreakStart);
+  provider_.CompleteAd();
+  events_.clear();
+  ASSERT_TRUE(provider_.StartScheduledAd(midroll, 1).ok);
+  ASSERT_TRUE(provider_.ClickAd().ok);
+  ASSERT_EQ(events_.size(), 3U);
+  EXPECT_EQ(events_[0].type, AdProviderEvent::Type::kAdStart);
+  EXPECT_EQ(events_[1].type, AdProviderEvent::Type::kAdSkippableStateChange);
+  EXPECT_EQ(events_[2].type, AdProviderEvent::Type::kAdClick);
+  for (const AdProviderEvent& event : events_) {
+    EXPECT_EQ(event.ad_id, "shared");
+    EXPECT_EQ(event.break_id, "mid");
+    EXPECT_EQ(event.pod_position, 1U);
+    EXPECT_EQ(event.pod_size, 4U);
+    EXPECT_EQ(event.click_through_url, "https://second.example/offer");
+  }
+}
+
+TEST_F(ScheduledAdTest, InvalidAndAmbiguousStartsPreserveThePlayingCreative) {
+  ASSERT_TRUE(provider_.StartAd(MakeAd("unique")).ok);
+  events_.clear();
+  EXPECT_EQ(provider_.StartAd(MakeAd("shared")).provider_code, "ambiguous_ad");
+  EXPECT_EQ(provider_.StartAd(MakeAd("repeated")).provider_code,
+            "ambiguous_ad");
+  EXPECT_EQ(provider_.StartScheduledAd(provider_.Breaks()[1], 4).provider_code,
+            "invalid_pod_index");
+  provider_.CompleteAd();
+  ASSERT_EQ(events_.size(), 1U);
+  EXPECT_EQ(events_[0].type, AdProviderEvent::Type::kAdComplete);
+  EXPECT_EQ(events_[0].ad_id, "unique");
+  EXPECT_EQ(events_[0].break_id, "mid");
+  EXPECT_EQ(events_[0].pod_position, 0U);
+  EXPECT_EQ(events_[0].pod_size, 4U);
+}
+
 TEST(AdProviderClickTest, ClickAdEmitsTheClickWithTheClickThrough) {
   BuiltInAdProvider provider(
       [](const AdRequest&, std::vector<AdBreak>&) { return ProviderResult{}; });
