@@ -184,7 +184,7 @@ ShapedText CaptionFonts::Face::Shape(std::string_view text,
     } else {
       append_missing();
       for (const auto& glyph : group) {
-        result.advance += glyph.x_advance;
+        result.advance += glyph.x_advance + glyph.y_advance;
         result.glyphs.push_back(glyph);
       }
     }

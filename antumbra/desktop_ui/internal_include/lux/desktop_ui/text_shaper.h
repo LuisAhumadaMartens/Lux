@@ -12,7 +12,7 @@
 
 namespace lux::desktop_ui {
 
-enum class TextDirection { kLeftToRight, kRightToLeft, kAuto };
+enum class TextDirection { kLeftToRight, kRightToLeft, kAuto, kTopToBottom };
 
 struct ShapedGlyph {
   std::uint32_t glyph = 0;
@@ -21,6 +21,7 @@ struct ShapedGlyph {
   float x_offset = 0;
   float y_offset = 0;
   float x_advance = 0;
+  float y_advance = 0;
 };
 
 struct ShapedText {

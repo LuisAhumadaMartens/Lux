@@ -37,6 +37,7 @@
 #include "umbra/player/text_track.h"
 #include "umbra/text/caption_layout.h"
 #include "umbra/text/layout.h"
+#include "umbra/text/vertical_orientation.h"
 #include "umbra/ui/state.h"
 #include "umbra/ui/types.h"
 #include "umbra/ui/view_model.h"
@@ -217,6 +218,8 @@ struct CaptionPaint {
   std::vector<CaptionLine> lines;
   Size size;
   float opacity = 1;
+  bool vertical = false;
+  bool growing_right = false;
 };
 
 struct CaptionGroup {
@@ -285,6 +288,7 @@ struct StyledSpan {
 struct CaptionText {
   std::string text;
   std::vector<StyledSpan> spans;
+  bool vertical = false;
 };
 
 void AppendShaped(CaptionLine& line, ShapedText shaped,
@@ -304,6 +308,54 @@ void AppendShaped(CaptionLine& line, ShapedText shaped,
                        .emphasis = style.emphasis});
 }
 
+struct LineShaping {
+  const CaptionText* caption;
+  CaptionLine* line;
+  std::span<float> advances;
+  std::size_t begin;
+};
+
+void ShapePiece(const LineShaping& target, const StyledSpan& style,
+                std::size_t start, std::size_t length, TextDirection direction,
+                bool sideways) {
+  auto shaped = style.Shape(
+      std::string_view(target.caption->text).substr(start, length), direction);
+  if (!target.advances.empty()) {
+    for (const ShapedGlyph& glyph : shaped.glyphs) {
+      target.advances[start - target.begin + glyph.cluster] +=
+          (glyph.x_advance + glyph.y_advance) * style.size;
+    }
+  }
+  StyledSpan oriented = style;
+  oriented.emphasis.sideways = sideways;
+  AppendShaped(*target.line, std::move(shaped), oriented);
+}
+
+void ShapeStyledSpan(const LineShaping& target, const StyledSpan& style,
+                     const SBRun& run) {
+  const bool rtl = (run.level & 1U) != 0;
+  const TextDirection flow =
+      rtl ? TextDirection::kRightToLeft : TextDirection::kLeftToRight;
+  const std::size_t start = std::max(style.begin, run.offset);
+  const std::size_t length =
+      std::min(style.end, run.offset + run.length) - start;
+  if (!target.caption->vertical) {
+    ShapePiece(target, style, start, length, flow, false);
+    return;
+  }
+  std::vector<umbra::text::OrientedRun> pieces =
+      umbra::text::SegmentVerticalOrientation(
+          std::string_view(target.caption->text).substr(start, length));
+  if (rtl) {
+    std::ranges::reverse(pieces);
+  }
+  for (const umbra::text::OrientedRun& piece : pieces) {
+    ShapePiece(target, style, start + piece.offset, piece.length,
+               piece.upright ? TextDirection::kTopToBottom : flow,
+               !piece.upright);
+  }
+}
+
 CaptionLine ShapeLine(const CaptionText& caption, SBParagraphRef paragraph,
                       std::size_t begin, std::size_t end,
                       std::span<float> advances) {
@@ -313,6 +365,8 @@ CaptionLine ShapeLine(const CaptionText& caption, SBParagraphRef paragraph,
   if (!visual) {
     return line;
   }
+  const LineShaping target{
+      .caption = &caption, .line = &line, .advances = advances, .begin = begin};
   for (const SBRun& run : std::span(SBLineGetRunsPtr(visual.get()),
                                     SBLineGetRunCount(visual.get()))) {
     const std::size_t run_end = run.offset + run.length;
@@ -321,19 +375,8 @@ CaptionLine ShapeLine(const CaptionText& caption, SBParagraphRef paragraph,
                                                 &StyledSpan::end);
     const auto last = std::ranges::lower_bound(caption.spans, run_end, {},
                                                &StyledSpan::begin);
-    auto shape = [&](const StyledSpan& style) {
-      const auto start = std::max(style.begin, run.offset);
-      const auto length = std::min(style.end, run_end) - start;
-      auto shaped = style.Shape(
-          std::string_view(caption.text).substr(start, length),
-          rtl ? TextDirection::kRightToLeft : TextDirection::kLeftToRight);
-      if (!advances.empty()) {
-        for (const ShapedGlyph& glyph : shaped.glyphs) {
-          advances[start - begin + glyph.cluster] +=
-              glyph.x_advance * style.size;
-        }
-      }
-      AppendShaped(line, std::move(shaped), style);
+    const auto shape = [&](const StyledSpan& style) {
+      ShapeStyledSpan(target, style, run);
     };
     if (rtl) {
       std::for_each(std::make_reverse_iterator(last),
@@ -451,10 +494,33 @@ float AuthoredLinePitch(const umbra::player::TextCue& cue, double scale) {
   return std::isfinite(pitch) ? pitch : 0.0F;
 }
 
+void MeasureCaption(CaptionPaint& paint, const CaptionPaintContext& context,
+                    float authored_pitch) {
+  const float minimum_height = context.style->font_caption * context.scale;
+  for (CaptionLine& line : paint.lines) {
+    line.height = authored_pitch > 0 ? authored_pitch
+                                     : std::max(line.height, minimum_height);
+    if (paint.vertical || authored_pitch > 0) {
+      line.extra_depth = 0;
+    } else if (line.extra_depth > 0) {
+      const float baseline =
+          line.height * context.input->shaper->Metrics().ascent;
+      line.extra_depth =
+          std::max(0.0F, baseline + line.extra_depth - line.height);
+    }
+    if (paint.vertical) {
+      paint.size.width += line.height;
+      paint.size.height = std::max(paint.size.height, line.width);
+    } else {
+      paint.size.width = std::max(paint.size.width, line.width);
+      paint.size.height += line.height + line.extra_depth;
+    }
+  }
+}
+
 CaptionPaint ShapeCaption(const umbra::player::TextCue& cue,
                           const CaptionPaintContext& context, double media_time,
                           float max_width, double run_size_factor) {
-  const float minimum_height = context.style->font_caption * context.scale;
   const bool is_ass =
       cue.ass_placement != umbra::player::AssCuePlacement::kNotAss;
   CaptionPaint paint;
@@ -494,27 +560,16 @@ CaptionPaint ShapeCaption(const umbra::player::TextCue& cue,
              .italic = run.italic &&
                        (face == nullptr || !face->rasteriser->Italic())}});
   }
+  caption.vertical = cue.vertical && !is_ass;
+  paint.vertical = caption.vertical;
+  paint.growing_right = caption.vertical && cue.vertical_growing_right;
   SBLevel base_level = is_ass ? SBLevelDefaultLTR : 0;
   if (cue.right_to_left) {
     base_level = 1;
   }
   ShapeParagraphs(paint, caption, base_level, max_width);
-  const float authored_pitch =
-      AuthoredLinePitch(cue, run_size_factor * context.scale);
-  for (CaptionLine& line : paint.lines) {
-    line.height = authored_pitch > 0 ? authored_pitch
-                                     : std::max(line.height, minimum_height);
-    if (authored_pitch > 0) {
-      line.extra_depth = 0;
-    } else if (line.extra_depth > 0) {
-      const float baseline =
-          line.height * context.input->shaper->Metrics().ascent;
-      line.extra_depth =
-          std::max(0.0F, baseline + line.extra_depth - line.height);
-    }
-    paint.size.width = std::max(paint.size.width, line.width);
-    paint.size.height += line.height + line.extra_depth;
-  }
+  MeasureCaption(paint, context,
+                 AuthoredLinePitch(cue, run_size_factor * context.scale));
   return paint;
 }
 
@@ -571,9 +626,7 @@ umbra::text::CaptionCueLayout CaptionLayoutOf(
   const bool ass = cue.ass_placement != umbra::player::AssCuePlacement::kNotAss;
   umbra::text::CaptionCueLayout layout;
   layout.line_height = context.style->font_caption * context.scale;
-  layout.size_percent = cue.vertical && cue.size_is_region_extent
-                            ? std::centi::den
-                            : CuePercent(cue.size, std::centi::den);
+  layout.size_percent = CuePercent(cue.size, std::centi::den);
   layout.line_alignment = CaptionAlignmentOf(cue.line_alignment, false);
   if (ass) {
     layout.position_percent = static_cast<float>(cue.position);
@@ -588,6 +641,11 @@ umbra::text::CaptionCueLayout CaptionLayoutOf(
       layout.shift_toward_start = cue.line_alignment != "start";
     }
     return layout;
+  }
+  if (cue.vertical) {
+    layout.writing_mode = cue.vertical_growing_right
+                              ? umbra::text::CaptionWritingMode::kVerticalLr
+                              : umbra::text::CaptionWritingMode::kVerticalRl;
   }
   layout.alignment = CaptionAlignmentOf(
       cue.position_alignment == "auto" ? cue.alignment : cue.position_alignment,
@@ -707,8 +765,68 @@ float CaptionLineStart(const CaptionItem& item,
   return start;
 }
 
+float CaptionLineTop(const CaptionItem& item,
+                     const CaptionPaintContext& context,
+                     const CaptionLine& line) {
+  const float padding = context.style->small * context.scale;
+  const float available = std::max(0.0F, item.box.height - (2 * padding));
+  const auto alignment =
+      CaptionAlignmentOf(item.cue->alignment, item.cue->right_to_left);
+  float start = item.box.y + padding;
+  if (alignment == umbra::text::CaptionAlignment::kCentre) {
+    start += std::max(0.0F, (available - line.width) / 2);
+  } else if (alignment == umbra::text::CaptionAlignment::kEnd) {
+    start += std::max(0.0F, available - line.width);
+  }
+  return start;
+}
+
+class CaptionColumns {
+ public:
+  CaptionColumns(const CaptionItem& item, float padding)
+      : growing_right_(item.paint.growing_right),
+        cursor_(item.paint.growing_right ? item.box.x + padding
+                                         : item.box.Right() - padding) {}
+
+  float Next(const CaptionLine& line) {
+    if (growing_right_) {
+      const float left = cursor_;
+      cursor_ += line.height;
+      return left;
+    }
+    cursor_ -= line.height;
+    return cursor_;
+  }
+
+ private:
+  bool growing_right_;
+  float cursor_;
+};
+
+void PaintVerticalRunBackgrounds(DrawList* list, const CaptionItem& item,
+                                 const CaptionPaintContext& context) {
+  CaptionColumns columns(item, context.style->small * context.scale);
+  for (const CaptionLine& line : item.paint.lines) {
+    const float left = columns.Next(line);
+    float run_y = CaptionLineTop(item, context, line);
+    for (const CaptionRun& run : line.runs) {
+      const float length = run.shaped.advance * run.size;
+      if (run.background.has_value() && run.background->alpha > 0 &&
+          length > 0) {
+        list->FillRoundedRect(Rect{left, run_y, line.height, length}, 0.0F,
+                              Scaled(*run.background, item.paint.opacity));
+      }
+      run_y += length;
+    }
+  }
+}
+
 void PaintCaptionRunBackgrounds(DrawList* list, const CaptionItem& item,
                                 const CaptionPaintContext& context) {
+  if (item.paint.vertical) {
+    PaintVerticalRunBackgrounds(list, item, context);
+    return;
+  }
   const float padding = context.style->small * context.scale;
   float line_y = item.box.y + padding;
   for (const CaptionLine& line : item.paint.lines) {
@@ -726,10 +844,73 @@ void PaintCaptionRunBackgrounds(DrawList* list, const CaptionItem& item,
   }
 }
 
+Rgba CaptionEdgeColour(const CaptionRun& run, const EdgeLayer* layer,
+                       Point* shift) {
+  constexpr float kMinimumEdgeThickness = 1.0F;
+  *shift = Point{0, 0};
+  if (layer == nullptr) {
+    return run.colour;
+  }
+  const float thickness =
+      std::max(kMinimumEdgeThickness, run.size * kCaptionEdgeThicknessFraction);
+  Rgba colour = layer->colour;
+  colour.alpha *= run.colour.alpha;
+  *shift =
+      Point{layer->direction.x * thickness, layer->direction.y * thickness};
+  return colour;
+}
+
+void PaintVerticalCaptionGlyphs(DrawList* list, const CaptionItem& item,
+                                const CaptionPaintContext& context,
+                                const EdgeLayer* layer) {
+  const CaptionPaint& paint = item.paint;
+  const FontMetrics metrics = context.input->shaper->Metrics();
+  const float sideways_shift = (metrics.ascent - metrics.descent) / 2;
+  CaptionColumns columns(item, context.style->small * context.scale);
+  for (const CaptionLine& line : paint.lines) {
+    const float left = columns.Next(line);
+    const float centre = left + (line.height / 2);
+    float pen = CaptionLineTop(item, context, line);
+    for (const CaptionRun& run : line.runs) {
+      Point shift{0, 0};
+      const Rgba faded =
+          Scaled(CaptionEdgeColour(run, layer, &shift), paint.opacity);
+      const float length = run.shaped.advance * run.size;
+      if (run.underline && length > 0) {
+        const float thickness = run.size * kCaptionUnderlineThickness;
+        list->FillRoundedRect(Rect{left + line.height - thickness + shift.x,
+                                   pen + shift.y, thickness, length},
+                              0.0F, faded);
+      }
+      const bool sideways = run.emphasis.sideways;
+      const float baseline = centre - (sideways_shift * run.size);
+      for (const ShapedGlyph& glyph : run.shaped.glyphs) {
+        if (sideways) {
+          list->DrawGlyph(
+              glyph.glyph,
+              Point{baseline + (glyph.y_offset * run.size) + shift.x,
+                    pen + (glyph.x_offset * run.size) + shift.y},
+              run.size, faded, glyph.face_id, run.emphasis);
+          pen += glyph.x_advance * run.size;
+        } else {
+          list->DrawGlyph(glyph.glyph,
+                          Point{centre + (glyph.x_offset * run.size) + shift.x,
+                                pen - (glyph.y_offset * run.size) + shift.y},
+                          run.size, faded, glyph.face_id, run.emphasis);
+          pen += glyph.y_advance * run.size;
+        }
+      }
+    }
+  }
+}
+
 void PaintCaptionGlyphs(DrawList* list, const CaptionItem& item,
                         const CaptionPaintContext& context,
                         const EdgeLayer* layer) {
-  constexpr float kMinimumEdgeThickness = 1.0F;
+  if (item.paint.vertical) {
+    PaintVerticalCaptionGlyphs(list, item, context, layer);
+    return;
+  }
   const CaptionPaint& paint = item.paint;
   const float padding = context.style->small * context.scale;
   float line_y = item.box.y + padding;
@@ -738,17 +919,9 @@ void PaintCaptionGlyphs(DrawList* list, const CaptionItem& item,
     const float baseline =
         line_y + (line.height * context.input->shaper->Metrics().ascent);
     for (const CaptionRun& run : line.runs) {
-      Rgba colour = run.colour;
       Point shift{0, 0};
-      if (layer != nullptr) {
-        const float thickness = std::max(
-            kMinimumEdgeThickness, run.size * kCaptionEdgeThicknessFraction);
-        colour = layer->colour;
-        colour.alpha *= run.colour.alpha;
-        shift = Point{layer->direction.x * thickness,
-                      layer->direction.y * thickness};
-      }
-      const Rgba faded = Scaled(colour, paint.opacity);
+      const Rgba faded =
+          Scaled(CaptionEdgeColour(run, layer, &shift), paint.opacity);
       if (run.underline && run.shaped.advance > 0) {
         list->FillRoundedRect(
             Rect{glyph_x + shift.x,
@@ -984,6 +1157,8 @@ void PaintCaptions(DrawList* list, const FrameInput& input,
   const umbra::text::CaptionInsets insets = CaptionInsetsOf(input, viewport);
   const float safe_width =
       std::max(0.0F, viewport.width - insets.left - insets.right);
+  const float safe_height =
+      std::max(0.0F, viewport.height - insets.top - insets.bottom);
   const float padding = style.small * scale;
   std::vector<CaptionItem> items(active_cues.size());
   CaptionGroup plain;
@@ -995,9 +1170,10 @@ void PaintCaptions(DrawList* list, const FrameInput& input,
     const bool is_ass =
         cue.ass_placement != umbra::player::AssCuePlacement::kNotAss;
     umbra::text::CaptionCueLayout layout = CaptionLayoutOf(cue, context);
+    const float inline_extent = cue.vertical ? safe_height : safe_width;
     const float max_width =
         is_ass ? std::numeric_limits<float>::infinity()
-               : std::max(0.0F, (safe_width * layout.size_percent /
+               : std::max(0.0F, (inline_extent * layout.size_percent /
                                  static_cast<float>(std::centi::den)) -
                                     (2 * padding));
     CaptionPaint paint = ShapeCaption(cue, context, media_time, max_width,

@@ -46,8 +46,16 @@ bool ApplyGlyphStyle(FT_Outline& outline, GlyphStyle style, FT_F26Dot6 size) {
         .xx = kUnitFixed, .xy = kObliqueShear, .yx = 0, .yy = kUnitFixed};
     FT_Outline_Transform(&outline, &shear);
   }
-  return !style.bold ||
-         FT_Outline_Embolden(&outline, size / kEmboldenDivisor) == 0;
+  if (style.bold &&
+      FT_Outline_Embolden(&outline, size / kEmboldenDivisor) != 0) {
+    return false;
+  }
+  if (style.sideways) {
+    const FT_Matrix quarter_turn{
+        .xx = 0, .xy = kUnitFixed, .yx = -kUnitFixed, .yy = 0};
+    FT_Outline_Transform(&outline, &quarter_turn);
+  }
+  return true;
 }
 
 std::string DecodeFamily(const FT_SfntName& name) {

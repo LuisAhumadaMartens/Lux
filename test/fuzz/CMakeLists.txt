@@ -467,6 +467,12 @@ lux_add_fuzz_target(
   LIBRARIES umbra::player penumbra::subtitle_charset)
 
 lux_add_fuzz_target(
+  NAME vertical_orientation_fuzzer
+  SOURCES vertical_orientation_fuzzer/vertical_orientation_fuzzer.cc
+  CORPUS vertical_orientation_fuzzer/corpus
+  LIBRARIES umbra::text)
+
+lux_add_fuzz_target(
   NAME webvtt_fuzzer
   SOURCES webvtt_fuzzer/webvtt_fuzzer.cc
   CORPUS webvtt_fuzzer/corpus

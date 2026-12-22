@@ -81,7 +81,8 @@ TextShaper::~TextShaper() = default;
 ShapedText TextShaper::Shape(std::string_view utf8,
                              TextDirection direction) const {
   ShapedText result;
-  if (direction == TextDirection::kRightToLeft) {
+  if (direction == TextDirection::kRightToLeft ||
+      direction == TextDirection::kTopToBottom) {
     result.direction = direction;
   }
   if (utf8.empty() || !std::in_range<int>(utf8.size())) {
@@ -90,17 +91,25 @@ ShapedText TextShaper::Shape(std::string_view utf8,
   const std::unique_ptr<hb_buffer_t, BufferDeleter> buffer(hb_buffer_create());
   hb_buffer_add_utf8(buffer.get(), utf8.data(), static_cast<int>(utf8.size()),
                      0, static_cast<int>(utf8.size()));
+  const bool vertical = direction == TextDirection::kTopToBottom;
   if (direction != TextDirection::kAuto) {
-    hb_buffer_set_direction(buffer.get(),
-                            direction == TextDirection::kRightToLeft
-                                ? HB_DIRECTION_RTL
-                                : HB_DIRECTION_LTR);
+    hb_direction_t requested = HB_DIRECTION_LTR;
+    if (vertical) {
+      requested = HB_DIRECTION_TTB;
+    } else if (direction == TextDirection::kRightToLeft) {
+      requested = HB_DIRECTION_RTL;
+    }
+    hb_buffer_set_direction(buffer.get(), requested);
   }
   hb_buffer_set_language(buffer.get(), hb_language_from_string("en", -1));
   hb_buffer_guess_segment_properties(buffer.get());
-  result.direction = hb_buffer_get_direction(buffer.get()) == HB_DIRECTION_RTL
-                         ? TextDirection::kRightToLeft
-                         : TextDirection::kLeftToRight;
+  if (vertical) {
+    result.direction = TextDirection::kTopToBottom;
+  } else {
+    result.direction = hb_buffer_get_direction(buffer.get()) == HB_DIRECTION_RTL
+                           ? TextDirection::kRightToLeft
+                           : TextDirection::kLeftToRight;
+  }
   if (hb_buffer_get_script(buffer.get()) == HB_SCRIPT_INVALID) {
     hb_buffer_set_script(buffer.get(), HB_SCRIPT_LATIN);
   }
@@ -142,9 +151,15 @@ ShapedText TextShaper::Shape(std::string_view utf8,
     glyph.cluster = info_span[index].cluster;
     glyph.x_offset = static_cast<float>(position_span[index].x_offset) * scale;
     glyph.y_offset = static_cast<float>(position_span[index].y_offset) * scale;
-    glyph.x_advance =
-        static_cast<float>(position_span[index].x_advance) * scale;
-    result.advance += glyph.x_advance;
+    if (vertical) {
+      glyph.y_advance =
+          -static_cast<float>(position_span[index].y_advance) * scale;
+      result.advance += glyph.y_advance;
+    } else {
+      glyph.x_advance =
+          static_cast<float>(position_span[index].x_advance) * scale;
+      result.advance += glyph.x_advance;
+    }
     result.glyphs.push_back(glyph);
   }
   return result;

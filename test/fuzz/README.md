@@ -55,6 +55,7 @@ libFuzzer executable that CI runs with a fixed budget on every C++ pull request.
 | `ttml_parser_fuzzer` | The bounded TTML parser: arbitrary XML bytes, secure rejection of DTD and entity declarations, depth limits and cue-count limits |
 | `abr_trace_fuzzer` | CSV throughput and Mahimahi packet-delivery trace parsing for the [ABR simulator](../../docs/architecture/abr-simulation.md) |
 | `srt_parser_fuzzer` | The untrusted SubRip parser: incremental bytes, UTF-8 and UTF-16 byte order marks, fallback encoding conversion, cue timing order and valid cue intervals. The Shift_JIS seed contains Bashō’s old pond haiku. The GB18030 seeds contain a couplet from Li Bai’s *Quiet Night Thought* and a subtitle with a supplementary-plane character. |
+| `vertical_orientation_fuzzer` | The vertical text orientation segmenter: arbitrary bytes, including invalid and truncated UTF-8, must produce contiguous runs that cover the input exactly and alternate in orientation. |
 | `webvtt_fuzzer` | The untrusted WebVTT file and incremental parsers, `wvtt` samples, timestamp-map metadata, cue timing and text sanitisation |
 | `cea_decoder_fuzzer` | CEA-608 and CEA-708 caption byte pairs and service blocks decoded into cues |
 | `hdr_sei_fuzzer` | HDR dynamic metadata and caption data extraction from H.264 and HEVC SEI payloads, in length-prefixed and Annex B form |
