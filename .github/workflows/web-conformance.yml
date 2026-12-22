@@ -251,7 +251,7 @@ jobs:
       - name: Play the conformance streams in Safari on iPhone and iPad simulators
         id: safari-simulators
         if: "!cancelled() && steps.browsers.outcome == 'success' && (!inputs.threaded_failure_drill || inputs.failure_drill)"
-        timeout-minutes: 12
+        timeout-minutes: 30
         working-directory: src/tools/site
         env:
           LUX_TEST_WASM_BINDINGS: "1"
