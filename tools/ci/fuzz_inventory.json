@@ -287,6 +287,15 @@
       ]
     },
     {
+      "name": "Signature verification input",
+      "sources": [
+        "penumbra/desktop/openssl_crypto_provider.cc"
+      ],
+      "targets": [
+        "crypto_signature_fuzzer"
+      ]
+    },
+    {
       "name": "Desktop decoder input",
       "sources": [
         "penumbra/desktop/ffmpeg_decoder.cc"
