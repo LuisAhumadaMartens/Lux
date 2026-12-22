@@ -68,8 +68,13 @@ layout and styling remain to be implemented.
 ## Default caption selection
 
 Lux selects one default in-band caption track after the viewer explicitly enables `text.enabled` in
-the user layer. An integrator default or a platform preference alone does not select a track.
-`text.auto_select=none` turns off automatic selection.
+the user layer. Integrators can enable `text.follow_system_preference` to use the platform's caption
+preference at the next media load. It defaults to `false`. An explicit viewer choice takes precedence,
+and `text.auto_select=none` turns off automatic selection.
+
+The macOS desktop port supplies the system preference through Media Accessibility. When a port
+reports no preference, the viewer must explicitly enable captions for automatic selection. The web
+port currently reports no system caption preference.
 
 A 608 track matches when its channel equals `text.cea608.default_channel`. A 708 service matches
 when it pairs with that channel. Service 1 pairs with CC1 and CC2, and service 2 pairs with CC3 and CC4.

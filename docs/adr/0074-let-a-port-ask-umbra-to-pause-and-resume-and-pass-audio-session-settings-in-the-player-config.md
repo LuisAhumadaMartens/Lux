@@ -50,7 +50,7 @@ For the settings:
 
 ## Decision
 
-Chosen options: **1 and 1.** The contract version becomes 28.
+Chosen options: **1 and 1.** The contract version becomes 29.
 
 ### The request
 

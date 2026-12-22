@@ -39,6 +39,7 @@
 #include "umbra/base/url_redactor.h"
 #include "umbra/observability/metrics.h"
 #include "umbra/pipeline/buffer_manager.h"
+#include "umbra/pipeline/interstitial_splicer.h"
 #include "umbra/pipeline/live_timeline.h"
 #include "umbra/pipeline/media_events.h"
 #include "umbra/pipeline/memory_profile.h"
@@ -2683,6 +2684,79 @@ TEST_F(MachineTest, ARecreatedPlayerIsToldTheConfigurationInEffect) {
   }
   EXPECT_EQ(widths, (std::vector<int32_t>{1280, 0}));
   EXPECT_FALSE(machine_->GetError().has_value());
+}
+
+TEST_F(MachineTest, AnInterstitialReachesThePortAsOneContinuousTimeline) {
+  Create();
+  source_ = std::make_shared<test::SourceControl>();
+  source_->description.streams = {VideoStream(), AudioStream()};
+  source_->description.duration = MediaTime::FromMilliseconds(2000);
+  auto asset = std::make_shared<test::SourceControl>();
+  penumbra::StreamConfig asset_video = VideoStream();
+  asset_video.info.track_id = 91;
+  std::get<penumbra::VideoInfo>(asset_video.info.format).coded_width = 1280;
+  penumbra::StreamConfig asset_audio = AudioStream();
+  asset_audio.info.track_id = 92;
+  asset->description.streams = {asset_video, asset_audio};
+  asset->description.duration = MediaTime::FromMilliseconds(300);
+  Do([this, asset] {
+    machine_->Load([this, asset]() -> std::unique_ptr<SampleSource> {
+      SpliceOptions options;
+      options.batch_samples = 4;
+      options.asset_source =
+          [asset](const std::string&) -> std::unique_ptr<SampleSource> {
+        return std::make_unique<test::FakeSampleSource>(asset);
+      };
+      auto spliced = std::make_unique<InterstitialSplicer>(
+          std::make_unique<test::FakeSampleSource>(source_),
+          std::move(options));
+      EXPECT_TRUE(
+          spliced
+              ->Expect({.id = "break",
+                        .start = MediaTime::FromMilliseconds(400),
+                        .resume_offset = penumbra::TimeDelta::Zero(),
+                        .playout_limit = penumbra::TimeDelta::Unknown()})
+              .ok());
+      EXPECT_TRUE(
+          spliced
+              ->Resolve("break",
+                        {{.uri = "ad",
+                          .declared_duration =
+                              penumbra::TimeDelta::FromMilliseconds(300)}})
+              .ok());
+      return spliced;
+    });
+  });
+  source_->Hold();
+  Open();
+  Do([asset] {
+    if (asset->opened) {
+      asset->CompleteOpen();
+    }
+  });
+  for (int round = 0; round < 12; ++round) {
+    DeliverQueued();
+    TryGrant(kVideoTrack, 3);
+    TryGrant(kAudioTrack, 3);
+    PortState(PlayerState::kReady);
+    SetMediaTime(static_cast<int64_t>(round) * 100);
+  }
+  EXPECT_FALSE(machine_->GetError().has_value());
+  const std::vector<int64_t> video = WrittenMs(kVideoTrack, 0);
+  ASSERT_GE(video.size(), 9U);
+  for (size_t index = 1; index < video.size(); ++index) {
+    EXPECT_EQ(video[index], video[index - 1] + 100) << index;
+  }
+  std::vector<int32_t> widths;
+  for (const penumbra::EncodedSample& sample : Fake()->Samples()) {
+    if (sample.track_id == kVideoTrack && sample.config_change != nullptr) {
+      widths.push_back(
+          std::get<penumbra::VideoInfo>(sample.config_change->format)
+              .coded_width);
+    }
+  }
+  EXPECT_EQ(widths, (std::vector<int32_t>{1280, 640}));
+  EXPECT_EQ(machine_->GetDuration(), MediaTime::FromMilliseconds(2300));
 }
 
 TEST_F(MachineTest, ARecreatedPlayerOutsideTheStoreSeeksTheSource) {

@@ -30,6 +30,7 @@ const simulatorBrowsers = new Map([
 const browser = simulator === undefined ? "safari" : simulatorBrowsers.get(simulator);
 const platform = simulator ? "ios-simulator" : process.platform;
 const playButton = ["lux-player", "[data-control=play_pause]"];
+const sessionAttempts = 3;
 
 const types = new Map([
   [".mjs", "text/javascript"],
@@ -193,6 +194,9 @@ before(async () => {
     timeouts: { script: 60000 },
     ...(simulator && { platformName: "iOS", "safari:useSimulator": true, "safari:deviceType": simulator }),
     ...(simulatorUdid && { "safari:deviceUDID": simulatorUdid }),
+  }, {
+    attempts: simulator ? sessionAttempts : 1,
+    onRetry: (attempt, error) => console.log(`${browser} session attempt ${attempt} of ${sessionAttempts} failed: ${error.message}`),
   });
   if (!simulator) {
     await session.setWindowRect({ x: 0, y: 0, width: 900, height: 700 });

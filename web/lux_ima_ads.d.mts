@@ -1,0 +1,144 @@
+export declare const IMA_SDK_URL: string;
+export declare const IMA_DEBUG_SDK_URL: string;
+
+export type LuxImaErrorStage = "load" | "create" | "request" | "playback";
+
+export declare class LuxImaError extends Error {
+  constructor(stage: LuxImaErrorStage, message: string, providerCode?: string);
+  readonly stage: LuxImaErrorStage;
+  readonly providerCode: string;
+}
+
+export interface LuxImaSdkLoadOptions {
+  document?: Document;
+  scope?: typeof globalThis;
+  url?: string;
+  debug?: boolean;
+  timeoutMs?: number;
+}
+
+export declare function loadImaSdk(options?: LuxImaSdkLoadOptions): Promise<unknown>;
+
+export interface LuxImaAdsCapabilities {
+  readonly rendersOwnUi: true;
+  readonly ownsSkipControl: true;
+  readonly firesOwnBeacons: true;
+  readonly supportsPreloading: false;
+  readonly needsContentVideoElement: true;
+}
+
+export declare const IMA_ADS_CAPABILITIES: LuxImaAdsCapabilities;
+
+export interface LuxImaContentPlayback {
+  readonly currentTime: number;
+  readonly duration: number;
+}
+
+export interface LuxImaAdsOptions {
+  api: unknown;
+  videoElement?: HTMLVideoElement | null;
+  adContainer: HTMLElement;
+  contentPlayback?: LuxImaContentPlayback;
+  locale?: string;
+  ppid?: string;
+  playerVersion?: string;
+  renderingSettings?: Readonly<Record<string, unknown>>;
+}
+
+export interface LuxImaAdRequest {
+  adTagUrl?: string;
+  adsResponse?: string;
+  width?: number;
+  height?: number;
+  nonLinearHeight?: number;
+  adWillAutoPlay?: boolean;
+  adWillPlayMuted?: boolean;
+  continuousPlayback?: boolean;
+  vastLoadTimeoutMs?: number;
+}
+
+export interface LuxImaAdsLoaded {
+  cuePoints: number[];
+}
+
+export interface LuxImaAdsStartOptions {
+  width?: number;
+  height?: number;
+  viewMode?: unknown;
+}
+
+export interface LuxImaBreakDetail<T extends string> {
+  type: T;
+  breakId: string;
+}
+
+export interface LuxImaAdDetail<T extends string> extends LuxImaBreakDetail<T> {
+  adId: string;
+  creativeId: string;
+  podPosition: number;
+  podSize: number;
+  skippable: boolean;
+  duration: number;
+  skipOffset: number;
+}
+
+export interface LuxImaAdsLoadedDetail {
+  type: "adsloaded";
+  cuePoints: number[];
+}
+
+export interface LuxImaAdErrorDetail {
+  type: "aderror";
+  providerCode: string;
+  message: string;
+}
+
+export interface LuxImaAdsEventMap {
+  adsloaded: CustomEvent<LuxImaAdsLoadedDetail>;
+  adbreakstart: CustomEvent<LuxImaBreakDetail<"adbreakstart">>;
+  adbreakend: CustomEvent<LuxImaBreakDetail<"adbreakend">>;
+  adstart: CustomEvent<LuxImaAdDetail<"adstart">>;
+  adprogress: CustomEvent<LuxImaAdDetail<"adprogress"> & { currentTime: number }>;
+  adquartile: CustomEvent<LuxImaAdDetail<"adquartile"> & { quartile: 1 | 2 | 3 }>;
+  adclick: CustomEvent<LuxImaAdDetail<"adclick"> & { clickThroughUrl: string }>;
+  adskippablestatechange: CustomEvent<LuxImaAdDetail<"adskippablestatechange">>;
+  adskip: CustomEvent<LuxImaAdDetail<"adskip">>;
+  adcomplete: CustomEvent<LuxImaAdDetail<"adcomplete">>;
+  alladscompleted: CustomEvent<LuxImaAdDetail<"alladscompleted">>;
+  adpause: CustomEvent<LuxImaAdDetail<"adpause">>;
+  adresume: CustomEvent<LuxImaAdDetail<"adresume">>;
+  admute: CustomEvent<LuxImaAdDetail<"admute">>;
+  adunmute: CustomEvent<LuxImaAdDetail<"adunmute">>;
+  adbuffering: CustomEvent<LuxImaAdDetail<"adbuffering">>;
+  aderror: CustomEvent<LuxImaAdErrorDetail>;
+}
+
+export declare class LuxImaAds {
+  constructor(options: LuxImaAdsOptions);
+  readonly capabilities: LuxImaAdsCapabilities;
+  readonly adsManager: unknown;
+  readonly adsLoader: unknown;
+  readonly adBreakActive: boolean;
+  readonly cuePoints: number[];
+  readonly cueMarkers: number[];
+  initialize(): void;
+  requestAds(description: LuxImaAdRequest): Promise<LuxImaAdsLoaded>;
+  start(options?: LuxImaAdsStartOptions): boolean;
+  contentComplete(): void;
+  pause(): void;
+  resume(): void;
+  skip(): void;
+  setVolume(volume: number): void;
+  resize(width: number, height: number, viewMode?: unknown): void;
+  destroy(): void;
+  addEventListener<K extends keyof LuxImaAdsEventMap>(
+    type: K,
+    listener: (event: LuxImaAdsEventMap[K]) => void,
+    options?: boolean | AddEventListenerOptions,
+  ): void;
+  removeEventListener<K extends keyof LuxImaAdsEventMap>(
+    type: K,
+    listener: (event: LuxImaAdsEventMap[K]) => void,
+    options?: boolean | EventListenerOptions,
+  ): void;
+}

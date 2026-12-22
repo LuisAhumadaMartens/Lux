@@ -1192,6 +1192,7 @@ const iphoneSafari = () => {
   Object.defineProperty(Document.prototype, "fullscreenEnabled", { get: () => false, configurable: true });
   Object.defineProperty(Document.prototype, "webkitFullscreenEnabled", { get: () => false, configurable: true });
   HTMLVideoElement.prototype.webkitEnterFullscreen = function webkitEnterFullscreen() {};
+  delete ScreenOrientation.prototype.lock;
 };
 
 const noFullscreen = () => {
@@ -1363,27 +1364,131 @@ test("the fullscreen control is hidden where no fullscreen exists", async () => 
   });
 });
 
-test("the landscape lock is applied in element fullscreen and released on exit", async () => {
-  const config = { settings: { ...defaults, "ui.fullscreen.lock_orientation": "landscape" }, state: playing, init: orientationLock };
-  await withPlayer({ viewport: { width: 800, height: 600 } }, config, async (page) => {
-    await fixture(page, fixtureEffect(1, 1));
-    await page.waitForFunction(() => document.fullscreenElement === globalThis.fixture.element);
-    await page.waitForFunction(() => globalThis.orientationCalls.length === 1);
-    assert.deepEqual(await page.evaluate(() => globalThis.orientationCalls), [["lock", "landscape"]]);
-    await fixture(page, fixtureEffect(0, 2));
-    await page.waitForFunction(() => document.fullscreenElement === null);
+const portraitOrientationLock = () => {
+  window.orientationCalls = [];
+  Object.defineProperty(screen.orientation, "lock", {
+    value: (type) => {
+      window.orientationCalls.push(["lock", type]);
+      return Promise.resolve();
+    },
+    configurable: true,
+  });
+  Object.defineProperty(screen.orientation, "unlock", {
+    value: () => {
+      window.orientationCalls.push(["unlock"]);
+    },
+    configurable: true,
+  });
+  Object.defineProperty(HTMLVideoElement.prototype, "videoWidth", { get: () => 720, configurable: true });
+  Object.defineProperty(HTMLVideoElement.prototype, "videoHeight", { get: () => 1280, configurable: true });
+};
+
+async function enterAndLeaveFullscreen(page, expectedCalls) {
+  await fixture(page, fixtureEffect(1, 1));
+  await page.waitForFunction(() => document.fullscreenElement === globalThis.fixture.element);
+  await page.waitForFunction((count) => globalThis.orientationCalls.length === count, expectedCalls);
+  const entered = await page.evaluate(() => [...globalThis.orientationCalls]);
+  await fixture(page, fixtureEffect(0, 2));
+  await page.waitForFunction(() => document.fullscreenElement === null);
+  return entered;
+}
+
+test("a phone locks landscape in element fullscreen by default and unlocks on exit", async () => {
+  const config = { settings: defaults, state: playing, init: orientationLock };
+  await withPlayer(iphone, config, async (page) => {
+    assert.deepEqual(await enterAndLeaveFullscreen(page, 1), [["lock", "landscape"]]);
     await page.waitForFunction(() => globalThis.orientationCalls.length === 2);
     assert.deepEqual(await page.evaluate(() => globalThis.orientationCalls), [["lock", "landscape"], ["unlock"]]);
   });
 });
 
-test("no orientation lock is requested by default", async () => {
-  await withPlayer({ viewport: { width: 800, height: 600 } }, { settings: defaults, state: playing, init: orientationLock }, async (page) => {
+test("a phone follows the video shape under the content setting", async () => {
+  const config = { settings: { ...defaults, "ui.fullscreen.lock_orientation": "content" }, state: playing, init: portraitOrientationLock };
+  await withPlayer(iphone, config, async (page) => {
+    assert.deepEqual(await enterAndLeaveFullscreen(page, 1), [["lock", "portrait"]]);
+  });
+});
+
+test("a phone is left alone under the none setting and a desktop is never locked", async () => {
+  const none = { settings: { ...defaults, "ui.fullscreen.lock_orientation": "none" }, state: playing, init: orientationLock };
+  await withPlayer(iphone, none, async (page) => {
     await fixture(page, fixtureEffect(1, 1));
     await page.waitForFunction(() => document.fullscreenElement === globalThis.fixture.element);
     await fixture(page, fixtureEffect(0, 2));
     await page.waitForFunction(() => document.fullscreenElement === null);
     assert.deepEqual(await page.evaluate(() => globalThis.orientationCalls), []);
+  });
+  const desktop = { settings: { ...defaults, "ui.fullscreen.lock_orientation": "landscape" }, state: playing, init: orientationLock };
+  await withPlayer({ viewport: { width: 800, height: 600 } }, desktop, async (page) => {
+    await fixture(page, fixtureEffect(1, 1));
+    await page.waitForFunction(() => document.fullscreenElement === globalThis.fixture.element);
+    await fixture(page, fixtureEffect(0, 2));
+    await page.waitForFunction(() => document.fullscreenElement === null);
+    assert.deepEqual(await page.evaluate(() => globalThis.orientationCalls), []);
+  });
+});
+
+async function swipeOnSurface(page, { from, to, steps = 8 }) {
+  await page.evaluate(([start, end, count]) => {
+    const surface = globalThis.fixture.element.shadowRoot.querySelector(".surface");
+    const fire = (type, x, y) => surface.dispatchEvent(new PointerEvent(type, {
+      pointerId: 7, pointerType: "touch", isPrimary: true, clientX: x, clientY: y, bubbles: true, composed: true,
+    }));
+    fire("pointerdown", start[0], start[1]);
+    for (let step = 1; step <= count; step += 1) {
+      fire("pointermove", start[0] + ((end[0] - start[0]) * step) / count, start[1] + ((end[1] - start[1]) * step) / count);
+    }
+    fire("pointerup", end[0], end[1]);
+  }, [from, to, steps]);
+}
+
+test("a swipe up enters fullscreen and a swipe down leaves it when the gesture is on", async () => {
+  const config = { settings: { ...defaults, "ui.fullscreen.swipe_gesture": true }, state: playing, init: orientationLock };
+  await withPlayer(iphone, config, async (page) => {
+    assert.equal(await fixture(page, "element.shadowRoot.querySelector('.root').hasAttribute('data-swipe')"), true);
+    assert.equal(await fixture(page, "getComputedStyle(element.shadowRoot.querySelector('.surface')).touchAction"), "pan-x pinch-zoom");
+    await clearCalls(page);
+    await swipeOnSurface(page, { from: [200, 300], to: [205, 160] });
+    assert.deepEqual(await intents(page), [["TOGGLE_FULLSCREEN", {}]]);
+    await fixture(page, fixtureEffect(1, 1));
+    await page.waitForFunction(() => document.fullscreenElement === globalThis.fixture.element);
+    await clearCalls(page);
+    await swipeOnSurface(page, { from: [200, 300], to: [205, 160] });
+    assert.deepEqual(await intents(page), []);
+    await swipeOnSurface(page, { from: [200, 300], to: [195, 440] });
+    assert.deepEqual(await intents(page), [["TOGGLE_FULLSCREEN", {}]]);
+  });
+});
+
+test("the swipe leaves scrolling, edge gestures and taps alone", async () => {
+  const config = { settings: { ...defaults, "ui.fullscreen.swipe_gesture": true }, state: playing, init: orientationLock };
+  await withPlayer(iphone, config, async (page) => {
+    await clearCalls(page);
+    await swipeOnSurface(page, { from: [200, 300], to: [200, 270] });
+    await swipeOnSurface(page, { from: [200, 300], to: [320, 190] });
+    await swipeOnSurface(page, { from: [200, 835], to: [200, 600] });
+    await swipeOnSurface(page, { from: [200, 8], to: [200, 300] });
+    assert.deepEqual(await intents(page), []);
+    await page.evaluate(() => {
+      const surface = globalThis.fixture.element.shadowRoot.querySelector(".surface");
+      const fire = (type, id, y, primary) => surface.dispatchEvent(new PointerEvent(type, {
+        pointerId: id, pointerType: "touch", isPrimary: primary, clientX: 200, clientY: y, bubbles: true, composed: true,
+      }));
+      fire("pointerdown", 1, 300, true);
+      fire("pointerdown", 2, 300, false);
+      fire("pointerup", 1, 100, true);
+    });
+    assert.deepEqual(await intents(page), []);
+  });
+});
+
+test("without the gesture setting a swipe does nothing and the surface keeps page scrolling", async () => {
+  await withPlayer(iphone, { settings: defaults, state: playing, init: orientationLock }, async (page) => {
+    assert.equal(await fixture(page, "element.shadowRoot.querySelector('.root').hasAttribute('data-swipe')"), false);
+    assert.notEqual(await fixture(page, "getComputedStyle(element.shadowRoot.querySelector('.surface')).touchAction"), "pan-x pinch-zoom");
+    await clearCalls(page);
+    await swipeOnSurface(page, { from: [200, 300], to: [205, 160] });
+    assert.deepEqual(await intents(page), []);
   });
 });
 
