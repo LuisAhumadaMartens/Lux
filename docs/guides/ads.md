@@ -15,6 +15,7 @@ are not driven by the player yet. Be clear about which model you need before you
 | Model | State |
 |---|---|
 | IMA DAI on the web | `@lux.cat/player/ima` loads the SDK, requests a stitched stream and maps its events. See [IMA DAI on the web](ima-dai-web.md). The provider adapter and the shared ad timeline are not wired to it yet |
+| IMA client-side ads on the web | `@lux.cat/player/ima-ads` loads the SDK, requests an ad tag, passes IMA the content playhead and maps its events to Umbra's provider vocabulary. See [IMA client-side ads on the web](ima-ads-web.md). The player does not drive it yet |
 | Client-side ads (VAST and VMAP) | Umbra parses VAST 4.x and VMAP, resolves wrappers, selects a media file, schedules breaks and builds tracking requests. On the desktop, `DesktopWindow::PlayVast` plays an inline VAST response as a break; see [Play a VAST response on the desktop](#play-a-vast-response-on-the-desktop). The player does not yet fetch wrappers or run a VMAP schedule by itself |
 | HLS Interstitials and the DASH equivalent | Umbra schedules breaks from `EXT-X-DATERANGE` tags and DASH Alternative MPD events and parses asset lists. Fetching and playing the assets is still to come |
 | IMA on Android, iOS and tvOS | Planned for milestones M6 and M7 |

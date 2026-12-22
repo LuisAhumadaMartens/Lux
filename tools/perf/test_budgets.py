@@ -679,6 +679,40 @@ class CommandLineTest(unittest.TestCase):
     def test_artifact_size_checks_the_xcframework_archive(self):
         self.assert_artifact_size_budget("size-apple-xcframework", "Lux.xcframework.zip")
 
+    def test_measures_only_regular_files_in_the_install_tree(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            prefix = root / "prefix"
+            library = prefix / "lib" / "liblux.a"
+            header = prefix / "include" / "lux.h"
+            library.parent.mkdir(parents=True)
+            header.parent.mkdir()
+            library.write_bytes(b"library")
+            header.write_bytes(b"header")
+            library.with_suffix(".link").symlink_to(library)
+            (prefix / "include-link").symlink_to(header.parent, target_is_directory=True)
+            (prefix / "broken-link").symlink_to(prefix / "absent")
+            (root / "uninstalled").write_bytes(b"outside the install")
+            output = root / "values.json"
+            code, message, _ = self.run_main("measure-install-size", str(prefix),
+                                             "--output", str(output))
+            self.assertEqual(code, 0)
+            self.assertIn("size-desktop-install-linux: 13 bytes", message)
+            self.assertEqual(budgets.read_values(output), {"size-desktop-install-linux": 13})
+
+    def test_rejects_a_missing_or_empty_install_tree(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            prefix = root / "prefix"
+            output = root / "values.json"
+            command = ("measure-install-size", str(prefix), "--output", str(output))
+            self.assertEqual(self.run_main(*command)[0], 2)
+            prefix.mkdir()
+            code, _, error = self.run_main(*command)
+            self.assertEqual(code, 2)
+            self.assertIn("install tree has no file content", error)
+            self.assertFalse(output.exists())
+
     def assert_artifact_size_budget(self, identifier, filename):
         document = budgets.load_budgets(budgets.DEFAULT_BUDGETS)
         entry = next(item for item in document["budgets"] if item["id"] == identifier)

@@ -136,10 +136,16 @@ first. `second_pipeline` plays them on a separate pipeline and is used only
 where the platform reports more than one concurrent decoder; elsewhere the
 session falls back to `in_place`. The setting applies at the next load.
 
+[Interstitial splicing](interstitial-splice.md) describes how assets reach the
+output in place: `InterstitialSplicer` wraps the primary source, holds it at
+each cut, rebases the asset samples and the primary samples after the break and
+reports the break boundaries.
+
 Snapping with `X-SNAP` and the `X-RESTRICT` rules wait for the snap
-primitives of #249. The player does not drive the session yet, so the fixture
-streams, the frame-capture checks for black frames and the API conformance
-cases remain open.
+primitives of #249. The player does not yet drive the session and the splicer
+from the manifest's date ranges, so the asset list fetch, the fixture streams,
+the frame-capture checks for black frames and the API conformance cases remain
+open.
 
 ## SCTE-35 signals in DASH
 

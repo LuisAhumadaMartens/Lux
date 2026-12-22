@@ -2,6 +2,21 @@ import XCTest
 
 @MainActor
 final class RemoteUITests: XCTestCase {
+    #if os(iOS)
+    func testPlayerControlsPassAccessibilityAudit() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launch()
+
+        let mute = app.buttons["lux.control.mute"]
+        XCTAssertTrue(mute.waitForExistence(timeout: 5))
+        XCTAssertTrue(mute.isEnabled)
+        XCTAssertTrue(app.descendants(matching: .any)["lux.control.seek_bar"].exists)
+        try app.performAccessibilityAudit()
+    }
+    #endif
+
+    #if os(tvOS)
     func testRemoteFocusSkipsUnavailableControls() {
         continueAfterFailure = false
         let app = XCUIApplication()
@@ -93,4 +108,5 @@ final class RemoteUITests: XCTestCase {
         XCTAssertTrue(control.isEnabled, name, file: file, line: line)
         XCTAssertFalse(control.frame.isEmpty, name, file: file, line: line)
     }
+    #endif
 }
