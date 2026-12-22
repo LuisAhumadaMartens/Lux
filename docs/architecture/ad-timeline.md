@@ -314,6 +314,8 @@ not restricted.
 The player uses `AdClock` for stitched and server-guided breaks and for provider
 mappings, but it does not yet drive the rest of the ads module.
 The provider mapping has no binding at all.
-Asset lists, the second pipeline and the interstitial events are
-#256's. Stitched, server-guided and client-side breaks each have an
-element-level conformance case that also asserts the events.
+The player does not yet feed interstitial schedules to the splicer
+([interstitial splicing](interstitial-splice.md)) or publish the interstitial
+events, and the second pipeline is not built. That is #256's.
+Stitched, server-guided and client-side breaks each have an element-level
+conformance case that also asserts the events.
