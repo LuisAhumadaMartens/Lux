@@ -364,6 +364,12 @@ The proof runs on the daily schedule, on manual dispatch and on any change to th
 [`fuzz_seeded_paths.txt`](../../tools/ci/fuzz_seeded_paths.txt). A seeded patch must not need more than a few seconds of
 fuzzing, so that a pass shows that code-change selection and reporting work rather than depending on luck.
 
+`findings.json` gives each finding a `stage`: `fuzz` when libFuzzer reported it while fuzzing, and `prune` when the
+corpus merge that follows a clean run reported it. The runner reads each log in bounded blocks and never holds it in
+memory. On Linux a process started by a large parent begins with the parent's peak resident size, which libFuzzer
+compares with `-rss_limit_mb`, so a runner that held a long log would make the merge report an out-of-memory that no
+input caused, with no reproducer.
+
 Findings follow [SECURITY.md](../../SECURITY.md) and [ADR-0021](../../docs/adr/0021-testing-strategy.md). A scheduled
 run opens an issue labelled `fuzz-crash` with the target, the kind of finding and the SHA-256 of the reproducer, but no
 stack trace or input. Reproducers from scheduled runs upload only when the repository variable

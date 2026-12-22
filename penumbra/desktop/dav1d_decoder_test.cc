@@ -97,6 +97,67 @@ TEST(Dav1dFactoryTest, ValidatesItsOptions) {
   EXPECT_TRUE(Session("dav1d", stream, Options(64, false, 256)).Status().ok());
 }
 
+constexpr int64_t kClipPixels = int64_t{160} * 96;
+
+TEST(Dav1dFactoryTest, RejectsAPixelLimitOutsideItsRange) {
+  const ClipStream stream = Load("av1_main.mp4", StreamType::kVideo);
+  DesktopDecoderOptions zero;
+  zero.max_video_pixels = 0;
+  EXPECT_EQ(Session("dav1d", stream, zero).Status().code(),
+            absl::StatusCode::kInvalidArgument);
+  DesktopDecoderOptions wide;
+  wide.max_video_pixels = int64_t{1} << 32;
+  EXPECT_EQ(Session("dav1d", stream, wide).Status().code(),
+            absl::StatusCode::kInvalidArgument);
+}
+
+TEST(Dav1dDecodeTest, RefusesAStreamLargerThanThePixelLimit) {
+  const ClipStream stream = Load("av1_main.mp4", StreamType::kVideo);
+  DesktopDecoderOptions options;
+  options.video_threads = 1;
+  options.max_video_pixels = kClipPixels - 1;
+  const Session declared("dav1d", stream, options);
+  EXPECT_EQ(declared.Status().code(), absl::StatusCode::kUnimplemented);
+  ClipStream understated = stream;
+  auto& video = std::get<VideoInfo>(understated.info.format);
+  video.coded_width = 16;
+  video.coded_height = 16;
+  const Session session("dav1d", understated, options);
+  ASSERT_TRUE(session.Status().ok()) << session.Status();
+  const DecodeOutput output = session.Run(understated.samples);
+  EXPECT_THAT(output.video, IsEmpty());
+  EXPECT_FALSE(output.errors.empty());
+}
+
+TEST(Dav1dDecodeTest, DecodesAStreamExactlyAtThePixelLimit) {
+  const ClipStream stream = Load("av1_main.mp4", StreamType::kVideo);
+  DesktopDecoderOptions options;
+  options.video_threads = 1;
+  options.max_video_pixels = kClipPixels;
+  const Session session("dav1d", stream, options);
+  ASSERT_TRUE(session.Status().ok()) << session.Status();
+  const DecodeOutput output = session.Run(stream.samples);
+  EXPECT_THAT(output.errors, IsEmpty());
+  EXPECT_EQ(output.video.size(), stream.samples.size());
+}
+
+TEST(Dav1dDecodeTest, RefusesAConfigurationChangeAboveThePixelLimit) {
+  const ClipStream stream = Load("av1_main.mp4", StreamType::kVideo);
+  DesktopDecoderOptions options;
+  options.max_video_pixels = kClipPixels;
+  const Session session("dav1d", stream, options);
+  ASSERT_TRUE(session.Status().ok()) << session.Status();
+  auto changed = std::make_shared<StreamInfo>(stream.info);
+  ++std::get<VideoInfo>(changed->format).coded_width;
+  auto first = stream.samples.front();
+  first.config_change = changed;
+  const DecodeOutput refused = session.Run(std::span(&first, 1), 1, false);
+  EXPECT_THAT(refused.video, IsEmpty());
+  ASSERT_EQ(refused.errors.size(), 1U);
+  EXPECT_EQ(refused.errors.front().status.code(),
+            absl::StatusCode::kUnimplemented);
+}
+
 void ExpectStreamMd5(const ClipStream& stream,
                      const DesktopDecoderOptions& options,
                      const std::string& expected) {
