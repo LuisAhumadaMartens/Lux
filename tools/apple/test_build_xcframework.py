@@ -1,5 +1,6 @@
 import json
 import pathlib
+import plistlib
 import shlex
 import tempfile
 import unittest
@@ -8,8 +9,8 @@ from unittest import mock
 import build_xcframework
 
 
-class FrameworkHeadersTest(unittest.TestCase):
-    def test_framework_contains_c_api_header_dependencies(self):
+class FrameworkContentsTest(unittest.TestCase):
+    def test_framework_contains_metadata_and_c_api_header_dependencies(self):
         source = pathlib.Path(__file__).resolve().parents[2]
         with tempfile.TemporaryDirectory(dir=source) as directory:
             root = pathlib.Path(directory)
@@ -23,6 +24,8 @@ class FrameworkHeadersTest(unittest.TestCase):
                 framework = build_xcframework.create_framework(
                     source, root, "slice", "preset", "sdk", "ios", "arm64"
                 )
+            with (framework / "Info.plist").open("rb") as plist:
+                self.assertEqual(plistlib.load(plist)["CFBundleExecutable"], "Lux")
             for name in ("abi.h", "c_api.h", "error_codes.h"):
                 self.assertEqual(
                     (framework / "Headers" / name).read_bytes(),
@@ -155,7 +158,10 @@ class ArchiveClosureTest(unittest.TestCase):
         module = (framework / "Modules/module.modulemap").read_text(encoding="utf-8")
         self.assertIn("framework module LuxConformance", module)
         self.assertIn('umbrella header "LuxConformance.h"', module)
-        self.assertIn("cat.lux.sdk.conformance", (framework / "Info.plist").read_text(encoding="utf-8"))
+        with (framework / "Info.plist").open("rb") as plist:
+            metadata = plistlib.load(plist)
+        self.assertEqual(metadata["CFBundleExecutable"], "LuxConformance")
+        self.assertEqual(metadata["CFBundleIdentifier"], "cat.lux.sdk.conformance")
         self.assertFalse((framework / "PrivacyInfo.xcprivacy").exists())
 
     def test_conformance_driver_must_add_an_archive(self):

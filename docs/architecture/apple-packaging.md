@@ -43,14 +43,16 @@ Each Apple workflow run also packages the built XCFramework as a release dry run
 writes `Lux.xcframework.zip` with `LICENSE` and `THIRD_PARTY.md` at its root, checks that every slice named in
 `Info.plist` is present, that both notices are there and that the archive holds no symbolic links, then writes the
 SHA-256 checksum that a SwiftPM binary target needs to `Lux.xcframework.zip.sha256`. The entries have fixed
-timestamps and modes, so the same framework always gives the same checksum. The workflow uploads both files as
+timestamps and modes, so the same framework always gives the same checksum. The workflow checks the archive against
+the [XCFramework size budget](performance-budgets.md#xcframework-archive-size) before uploading both files as
 the `xcframework-package` artefact and publishes nothing.
 
 ## Simulator CI
 
-The path-filtered Apple workflow shares the built XCFramework and SwiftPM consumer with simulator jobs. The
-matrix in `tools/apple/simulator-matrix.json` covers iPhone, iPad and Apple TV at the 17 floor and the newest
-available runtime matching the pinned Xcode SDK major. The matrix test checks the floor against
+The Apple workflow reports `apple-ok` on every pull request head and runs simulator jobs for Apple-specific
+changes and pull requests labelled `full-ci`. The simulator jobs share the built XCFramework and SwiftPM
+consumer. The matrix in `tools/apple/simulator-matrix.json` covers iPhone, iPad and Apple TV at the 17 floor
+and the newest available runtime matching the pinned Xcode SDK major. The matrix test checks the floor against
 `docs/compatibility.md`. The package runner omits unavailable 17 runtimes from the test matrix and reports each
 omission as a coverage gap in its job summary. A missing SDK-major runtime or compatible device type fails the
 job. Every included destination is checked again on its test runner; if the runtime is no longer available, the
@@ -67,8 +69,8 @@ full native engine sanitizer coverage. The workflow shares slice build products 
 cache. It restores the vcpkg binary cache but does not save it for the configured events.
 
 Simulators cannot validate hardware decode, Picture in Picture, AirPlay, or FairPlay. Those require the device
-testing in #216. Branch protection and required checks must be configured separately; path-filtered jobs should
-not be made unconditional required checks without a suitable gate.
+testing in #216. See [Protection for main](../process.md#protection-for-main) for the checks to verify before
+requiring `apple-ok` in the branch ruleset.
 
 The Apple build selects only the manifest's core dependencies: Abseil, SheenBidi and libunibreak. It does not
 select the desktop feature or FFmpeg. Their notices and the applicable licence decisions remain in

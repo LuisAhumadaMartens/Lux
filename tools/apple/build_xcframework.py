@@ -81,6 +81,7 @@ def write_info(framework, identifier, name, sdk, platform, arch):
         "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" "
         "\"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n"
         "<plist version=\"1.0\"><dict>"
+        f"<key>CFBundleExecutable</key><string>{name}</string>"
         f"<key>CFBundleIdentifier</key><string>{identifier}</string>"
         f"<key>CFBundleName</key><string>{name}</string>"
         "<key>CFBundlePackageType</key><string>FMWK</string>"

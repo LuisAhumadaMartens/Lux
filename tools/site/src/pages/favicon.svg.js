@@ -1,5 +1,5 @@
-import badge from '../../../../design/brand/lux-badge.svg?raw';
+import favicon from '../../../../design/brand/lux-mark-light-outline.svg?raw';
 
 export function GET() {
-  return new Response(badge, { headers: { 'Content-Type': 'image/svg+xml' } });
+  return new Response(favicon, { headers: { 'Content-Type': 'image/svg+xml' } });
 }
