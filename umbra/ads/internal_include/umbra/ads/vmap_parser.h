@@ -30,6 +30,8 @@ absl::StatusOr<VmapDocument> ParseVmap(std::string_view xml,
                                        VastParserOptions options = {},
                                        VmapErrorCallback on_error = {});
 
+AdBreak MakeVastPreroll(const VastDocument& vast, std::string_view source_xml);
+
 absl::StatusOr<VmapDocument> ParseAdSchedule(
     std::string_view xml, penumbra::TimeDelta content_duration,
     VastParserOptions options = {}, VmapErrorCallback on_error = {});
