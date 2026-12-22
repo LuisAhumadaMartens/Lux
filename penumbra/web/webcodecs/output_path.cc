@@ -77,6 +77,34 @@ std::optional<OutputPathReason> HardRule(
 
 }
 
+std::string_view OutputPathName(OutputPath path) noexcept {
+  switch (path) {
+    case OutputPath::kMse:
+      return "mse";
+    case OutputPath::kWebCodecs:
+      return "webcodecs";
+  }
+  return "unknown";
+}
+
+std::string_view OutputPathReasonName(OutputPathReason reason) noexcept {
+  switch (reason) {
+    case OutputPathReason::kCommitted:
+      return "committed";
+    case OutputPathReason::kEncrypted:
+      return "encrypted";
+    case OutputPathReason::kHighDynamicRange:
+      return "high_dynamic_range";
+    case OutputPathReason::kDeviceRequiresMse:
+      return "device_requires_mse";
+    case OutputPathReason::kPreferred:
+      return "preferred";
+    case OutputPathReason::kOnlyPathThatPlays:
+      return "only_path_that_plays";
+  }
+  return "unknown";
+}
+
 bool IsHighDynamicRange(const StreamInfo& info) {
   const auto* video = std::get_if<VideoInfo>(&info.format);
   if (video == nullptr) {

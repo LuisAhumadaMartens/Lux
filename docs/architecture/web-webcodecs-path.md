@@ -370,6 +370,12 @@ latency      = max(output_delay + max(queued, elapsed), 0)
 The reference player feeds the latency to its clock with the read time the ring
 recorded and slews changes larger than its threshold.
 
+When the sink resumes an audible context with an empty worklet queue, the reference player holds the clock
+until the first demand for samples in the current epoch. The canvas can show the frame at the held position and
+suspends frame lookahead until that demand. A seek or flush restores the hold for the new epoch. If a paused
+worklet still has queued samples, its clock can advance on resume. A muted or draining sink keeps its usual clock
+behaviour.
+
 The sink reads whole frames of interleaved 32-bit float audio. Each demand can read at most one second of
 audio and transfer at most 1 MiB. It samples the context time just before the read. A successful write records
 the latency for that read. An empty ring or a demand for zero frames leaves the previous latency in place,

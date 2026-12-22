@@ -37,6 +37,7 @@ class WebAudioSink final : public AudioSink {
 
   void Resume();
   [[nodiscard]] bool StartRefused() const;
+  [[nodiscard]] bool AwaitingFirstDemand() const;
   void Pause();
   void Flush();
   [[nodiscard]] bool HasPendingFrames() const;
@@ -68,6 +69,7 @@ class WebAudioSink final : public AudioSink {
   double drain_remainder_frames_ = 0.0;
   bool muted_ = false;
   bool resume_requested_ = false;
+  bool awaiting_first_demand_ = false;
   bool unmuted_without_sound_ = false;
 };
 
