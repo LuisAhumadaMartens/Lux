@@ -4,6 +4,7 @@ import functools
 import http.server
 import json
 import pathlib
+import socket
 import statistics
 import subprocess
 import sys
@@ -11,7 +12,8 @@ import tempfile
 import threading
 import time
 
-from live_acceptance import Case, CheckFailed, expect_exit, read_evidence, require, run_case
+from live_acceptance import (Case, CheckFailed, expect_exit, media_events, read_evidence,
+                             require, run_case)
 
 WIDTH = 320
 HEIGHT = 192
@@ -19,6 +21,7 @@ FPS = 30
 STREAM = 42
 SEGMENT_SECONDS = 2
 PLAY_SECONDS = 12
+UDP_PLAY_SECONDS = 24
 MIN_PRESENTED_FRAMES = FPS * (PLAY_SECONDS - 4)
 MAX_LATENCY_NS = 20_000_000_000
 
@@ -73,7 +76,7 @@ def frame_latencies(records, source_times):
     return result
 
 
-def encoder_command(playlist):
+def encoder_command(output):
     return [
         "ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error",
         "-f", "rawvideo", "-pixel_format", "yuv420p", "-video_size", f"{WIDTH}x{HEIGHT}",
@@ -81,9 +84,7 @@ def encoder_command(playlist):
         "-f", "lavfi", "-i", "sine=frequency=1000:sample_rate=48000",
         "-map", "0:v", "-map", "1:a", "-c:v", "libx264", "-threads:v", "1",
         "-preset", "ultrafast", "-tune", "zerolatency", "-g", str(FPS * SEGMENT_SECONDS),
-        "-sc_threshold", "0", "-c:a", "aac", "-shortest",
-        "-f", "hls", "-hls_time", str(SEGMENT_SECONDS), "-hls_list_size", "7",
-        "-hls_flags", "temp_file+delete_segments+omit_endlist", str(playlist),
+        "-sc_threshold", "0", "-c:a", "aac", "-shortest", *output,
     ]
 
 
@@ -110,38 +111,65 @@ class MediaHandler(http.server.SimpleHTTPRequestHandler):
 
 
 @contextlib.contextmanager
-def live_origin(directory, media_directory):
-    playlist = media_directory / "live.m3u8"
-    handler = functools.partial(MediaHandler, directory=media_directory)
+def live_encoder(directory, output):
     stop = threading.Event()
-    with http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, \
-            (directory / "encoder.log").open("wb") as stderr, \
+    with (directory / "encoder.log").open("wb") as stderr, \
             (directory / "source.jsonl").open("w", encoding="utf-8") as source_log, \
-            subprocess.Popen(encoder_command(playlist), stdin=subprocess.PIPE,
+            subprocess.Popen(encoder_command(output), stdin=subprocess.PIPE,
                              stderr=stderr, bufsize=0) as encoder:
         publisher = threading.Thread(target=publish_frames,
                                      args=(encoder.stdin, source_log, stop))
-        server_thread = threading.Thread(target=server.serve_forever)
         publisher.start()
         try:
-            server_thread.start()
-            deadline = time.monotonic() + 20
-            while encoder.poll() is None and publisher.is_alive() and time.monotonic() < deadline:
-                if playlist.exists() and playlist.read_text(encoding="utf-8").count("#EXTINF:") >= 4:
-                    yield f"http://127.0.0.1:{server.server_port}/{playlist.name}"
-                    require(encoder.poll() is None and publisher.is_alive(),
-                            "FFmpeg stopped publishing during playback")
-                    return
-                stop.wait(0.05)
-            raise CheckFailed("FFmpeg did not publish four live segments within 20 s")
+            yield encoder, stop
+            require(encoder.poll() is None and publisher.is_alive(),
+                    "FFmpeg stopped publishing during playback")
         finally:
             stop.set()
             if encoder.poll() is None:
                 encoder.kill()
             publisher.join()
-            if server_thread.is_alive():
-                server.shutdown()
-                server_thread.join()
+
+
+@contextlib.contextmanager
+def serve_hls(directory, media_directory):
+    playlist = media_directory / "live.m3u8"
+    output = ["-f", "hls", "-hls_time", str(SEGMENT_SECONDS), "-hls_list_size", "7",
+              "-hls_flags", "temp_file+delete_segments+omit_endlist", str(playlist)]
+    handler = functools.partial(MediaHandler, directory=media_directory)
+    with http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, \
+            live_encoder(directory, output) as (encoder, stop):
+        server_thread = threading.Thread(target=server.serve_forever)
+        server_thread.start()
+        try:
+            deadline = time.monotonic() + 20
+            while encoder.poll() is None and time.monotonic() < deadline:
+                if playlist.exists() and playlist.read_text(encoding="utf-8").count("#EXTINF:") >= 4:
+                    yield f"http://127.0.0.1:{server.server_port}/{playlist.name}"
+                    return
+                stop.wait(0.05)
+            raise CheckFailed("FFmpeg did not publish four live segments within 20 s")
+        finally:
+            server.shutdown()
+            server_thread.join()
+
+
+@contextlib.contextmanager
+def hls_origin(directory):
+    with tempfile.TemporaryDirectory(prefix="lux-live-") as media_directory, \
+            serve_hls(directory, pathlib.Path(media_directory)) as url:
+        yield url
+
+
+@contextlib.contextmanager
+def udp_origin(directory):
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    output = ["-f", "mpegts", "-flush_packets", "1",
+              f"udp://127.0.0.1:{port}?pkt_size=1316"]
+    with live_encoder(directory, output):
+        yield f"udp://@127.0.0.1:{port}"
 
 
 def check_live_playback(result, records):
@@ -150,29 +178,39 @@ def check_live_playback(result, records):
                 for record in records), "playback did not start on a live presentation")
 
 
-def run(lux_cli, directory):
+def check_udp_playback(result, records):
+    expect_exit(result, 0)
+    require(media_events(records, "playing"), "UDP playback did not reach playing")
+
+
+ORIGINS = {"hls": hls_origin, "udp": udp_origin}
+
+
+def run(lux_cli, directory, protocol="hls"):
     directory.mkdir(parents=True, exist_ok=True)
     report = directory / "latency.json"
     report.unlink(missing_ok=True)
-    with tempfile.TemporaryDirectory(prefix="lux-live-") as media_directory, \
-            live_origin(directory, pathlib.Path(media_directory)) as url:
+    is_udp = protocol == "udp"
+    play_seconds = UDP_PLAY_SECONDS if is_udp else PLAY_SECONDS + 1
+    with ORIGINS[protocol](directory) as url:
         case = Case(
-            name="hls-frame-latency", url=url, timeout_s=30,
+            name=f"{protocol}-frame-latency", url=url, timeout_s=30,
             steps=[{"do": "play"},
-                   {"after": {"ms": (PLAY_SECONDS + 1) * 1000}, "do": "quit"}],
+                   {"after": {"ms": play_seconds * 1000}, "do": "quit"}],
             settings={"decode.prefer_hardware": "never", "live.low_latency.enabled": "false",
                       "live.catchup.min_rate_percent": "100",
                       "live.catchup.max_rate_percent": "100"},
-            check=check_live_playback,
+            check=check_udp_playback if is_udp else check_live_playback,
         )
         outcome = run_case(lux_cli, case, directory)
-        require(outcome["passed"], outcome.get("reason", "HLS playback failed"))
+        require(outcome["passed"], outcome.get("reason", "live playback failed"))
     source = read_evidence((directory / "source.jsonl").read_text(encoding="utf-8"))
     source_times = {record["frame"]: record["source_ns"] for record in source}
     records = read_evidence((directory / "evidence.jsonl").read_text(encoding="utf-8"))
     samples = frame_latencies(records, source_times)
     ages = [sample["latency_ns"] for sample in samples]
     report.write_text(json.dumps({
+        "protocol": protocol,
         "clock": "host monotonic",
         "endpoint": "headless video sink",
         "median_ns": statistics.median(ages),
@@ -183,14 +221,15 @@ def run(lux_cli, directory):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="Measure desktop live HLS frame latency.")
+    parser = argparse.ArgumentParser(description="Measure desktop live frame latency.")
     parser.add_argument("lux_cli")
     parser.add_argument("output", type=pathlib.Path)
+    parser.add_argument("--protocol", choices=ORIGINS, default="hls")
     args = parser.parse_args(argv)
     try:
-        print(run(args.lux_cli, args.output))
+        print(run(args.lux_cli, args.output, args.protocol))
     except (CheckFailed, OSError, ValueError) as error:
-        print(f"Live HLS latency: {error}", file=sys.stderr)
+        print(f"Live {args.protocol.upper()} latency: {error}", file=sys.stderr)
         return 1
     return 0
 

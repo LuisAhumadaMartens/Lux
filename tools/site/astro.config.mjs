@@ -25,7 +25,7 @@ export default defineConfig({
       description: 'A portable media player engine with an HTMLMediaElement-shaped API on every platform.',
       favicon: '/favicon.svg',
       logo: {
-        light: '../../design/brand/lux-badge.svg',
+        light: '../../design/brand/lux-mark-light-fill.svg',
         dark: '../../design/brand/lux-mark.svg',
         alt: '',
       },
