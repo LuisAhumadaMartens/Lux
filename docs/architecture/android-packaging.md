@@ -84,7 +84,8 @@ compatible libraries:
   `ANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON`.
 - CI runs `tools/android/check_elf_alignment.py` on the core AAR. It requires `liblux.so` and
   `libc++_shared.so` for every ABI and checks the alignment and congruence of every `PT_LOAD` segment in every
-  packaged library.
+  packaged library. Only 64-bit devices use 16 KB pages, so 32-bit libraries such as the NDK's own
+  `armeabi-v7a/libc++_shared.so` need 4 KB alignment, and 64-bit libraries need 16 KB.
 - CI then links a library for 4 KB pages with the pinned NDK and checks that the same tool rejects it, so a
   broken checker cannot pass silently.
 - The smoke test below runs on an emulator image with a 16 KB page size and asserts `getconf PAGE_SIZE` reports

@@ -130,6 +130,18 @@ class ElfTest(unittest.TestCase):
                     checker.check_elf(data[:-1])
 
 
+class LegacyAbiTest(unittest.TestCase):
+    def test_32_bit_libraries_need_only_4_kib_alignment(self):
+        self.assertEqual(checker.check_elf(elf(32, segments=[(1, 0, 0, 0, 0, 4096)])), [])
+        errors = checker.check_elf(elf(32, segments=[(1, 0, 0, 0, 0, 2048)]))
+        self.assertEqual(len(errors), 1)
+        self.assertIn("less than 4096", errors[0])
+
+    def test_64_bit_libraries_still_need_16_kib_alignment(self):
+        errors = checker.check_elf(elf(64, segments=[(1, 0, 0, 0, 0, 4096)]))
+        self.assertIn("less than 16384", errors[0])
+
+
 class AarTest(unittest.TestCase):
     def check(self, entries):
         out, err = io.StringIO(), io.StringIO()
@@ -139,7 +151,7 @@ class AarTest(unittest.TestCase):
     def test_all_entries_checked_including_duplicate_names(self):
         result, out, err = self.check([
             ("jni/arm64-v8a/libgood.so", elf()),
-            ("jni/armeabi-v7a/libbad.so", elf(32, segments=[(1, 0, 0, 0, 0, 4096)])),
+            ("jni/armeabi-v7a/libbad.so", elf(32, segments=[(1, 0, 0, 0, 0, 2048)])),
             ("jni/arm64-v8a/libgood.so", b"not an elf" + bytes(20)),
             ("other/libalso.so", elf()),
             ("classes.jar", b"ignored"),

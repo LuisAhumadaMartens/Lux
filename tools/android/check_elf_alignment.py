@@ -6,6 +6,7 @@ import zlib
 
 
 PAGE_SIZE = 16384
+LEGACY_PAGE_SIZE = 4096
 PT_LOAD = 1
 PN_XNUM = 0xFFFF
 
@@ -73,8 +74,9 @@ def check_elf(data):
             )
         if filesz > memsz or offset + filesz > len(data):
             raise ElfError(f"PT_LOAD {index} has invalid file or memory size")
-        if alignment < PAGE_SIZE:
-            errors.append(f"PT_LOAD {index} alignment {alignment} is less than {PAGE_SIZE}")
+        required = PAGE_SIZE if elf_class == 2 else LEGACY_PAGE_SIZE
+        if alignment < required:
+            errors.append(f"PT_LOAD {index} alignment {alignment} is less than {required}")
         elif alignment & (alignment - 1):
             errors.append(f"PT_LOAD {index} alignment {alignment} is not a power of two")
         if alignment > 1 and offset % alignment != address % alignment:
