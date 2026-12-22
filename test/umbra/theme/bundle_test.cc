@@ -45,9 +45,9 @@ TEST(BundleTest, FoldersThatDifferInKeyOrderOrNumberSpellingPackAlike) {
   ThemeFiles first = MinimalTheme();
   ThemeFiles second = MinimalTheme();
   first["theme.json"] =
-      R"({"id":"cat.example.dusk","name":"Dusk","version":"1.0.0","scale":0.50,"n":1e0})";
+      R"({"id":"cat.example.dusk","name":"Dusk","version":"1.0.0","scale":333333333.33333329,"n":1e0})";
   second["theme.json"] =
-      R"({ "n": 1, "scale": 0.5, "version": "1.0.0", "name": "Dusk", "id": "cat.example.dusk" })";
+      R"({ "n": 1, "scale": 333333333.3333333, "version": "1.0.0", "name": "Dusk", "id": "cat.example.dusk" })";
   const std::string bundle = Pack(first);
   EXPECT_EQ(bundle, Pack(second));
   RecordingProvider provider;
@@ -56,6 +56,18 @@ TEST(BundleTest, FoldersThatDifferInKeyOrderOrNumberSpellingPackAlike) {
   auto other = BundleDigest(provider, Pack(second));
   ASSERT_TRUE(other.ok());
   EXPECT_EQ(*digest, *other);
+}
+
+TEST(BundleTest, PackedFilesFitTheByteBudgetAfterNumberFormatting) {
+  ThemeFiles files{{"theme.json", "[1e20]"},
+                   {"LICENCE", std::string(kMaxTotalBytes - 23, 'x')}};
+  std::vector<Diagnostic> diagnostics;
+  const auto packed = PackBundle(files, diagnostics);
+  ASSERT_TRUE(packed.has_value()) << Describe(diagnostics);
+  EXPECT_TRUE(UnpackBundle(*packed, diagnostics).has_value());
+  files["LICENCE"].push_back('x');
+  EXPECT_FALSE(PackBundle(files, diagnostics).has_value());
+  EXPECT_TRUE(HasRule(diagnostics, "theme.limit.size"));
 }
 
 TEST(BundleTest, TheDigestIsTheSha256HexOfTheBundleBytes) {
@@ -94,6 +106,18 @@ TEST(BundleTest, PackingRefusesAThemeThatFailsTheChecks) {
   std::vector<Diagnostic> diagnostics;
   EXPECT_FALSE(PackBundle(files, diagnostics).has_value());
   EXPECT_TRUE(HasRule(diagnostics, "theme.manifest.missing"));
+}
+
+TEST(BundleTest, AFullDiagnosticListPreservesTheValidationResult) {
+  ThemeFiles files = MinimalTheme();
+  std::vector<Diagnostic> diagnostics(kMaxDiagnostics);
+  const auto valid = PackBundle(files, diagnostics);
+  ASSERT_TRUE(valid.has_value());
+  files["unknown.txt"] = "";
+  EXPECT_FALSE(PackBundle(files, diagnostics).has_value());
+  EXPECT_FALSE(
+      UnpackBundle(R"({"bundle":1,"files":{}})", diagnostics).has_value());
+  EXPECT_TRUE(UnpackBundle(*valid, diagnostics).has_value());
 }
 
 TEST(BundleTest, ABundleWithAnotherShapeIsRejected) {
@@ -185,7 +209,7 @@ TEST(BundleTest, ANonCanonicalBundleUnpacksWithAWarning) {
 TEST(BundleTest, ANumberABundleCannotSpellIsReported) {
   std::vector<Diagnostic> diagnostics;
   ThemeFiles files = MinimalTheme();
-  files["theme.json"] = R"({"x":1234567890123456789})";
+  files["theme.json"] = R"({"x":1e999})";
   EXPECT_FALSE(PackBundle(files, diagnostics).has_value());
   EXPECT_TRUE(HasRule(diagnostics, "theme.json.number"));
 }

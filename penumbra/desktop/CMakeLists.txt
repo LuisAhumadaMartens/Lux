@@ -14,6 +14,7 @@ lux_generate_shader_blobs("${_shader_blobs_source}"
   fullscreen_triangle.vert:FullscreenTriangleVertexShader
   yuv_to_rgb.frag:YuvToRgbFragmentShader
   yuv_tone_map.frag:YuvToneMapFragmentShader
+  hdr10_encode.frag:Hdr10EncodeFragmentShader
   ui.vert:UiVertexShader
   ui.frag:UiFragmentShader)
 

@@ -54,6 +54,8 @@ constexpr SDL_GPUTextureFormat kHdr10Format =
     SDL_GPU_TEXTUREFORMAT_R10G10B10A2_UNORM;
 constexpr SDL_GPUTextureFormat kExtendedLinearFormat =
     SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT;
+constexpr SDL_GPUTextureUsageFlags kHdr10SceneUsage =
+    SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
 constexpr size_t kHalfFloatBytesPerPixel = 8;
 constexpr uint32_t kHalfSignShift = 15U;
 constexpr uint32_t kHalfExponentShift = 10U;
@@ -191,6 +193,29 @@ bool SupportsColourTarget(SDL_GPUDevice* device, SDL_GPUTextureFormat format) {
                                       SDL_GPU_TEXTUREUSAGE_COLOR_TARGET);
 }
 
+SDL_GPURenderPass* BeginClearedPass(SDL_GPUCommandBuffer* commands,
+                                    SDL_GPUTexture* texture, bool cycle) {
+  SDL_GPUColorTargetInfo color_target{};
+  color_target.texture = texture;
+  color_target.clear_color =
+      SDL_FColor{.r = 0.0F, .g = 0.0F, .b = 0.0F, .a = 1.0F};
+  color_target.load_op = SDL_GPU_LOADOP_CLEAR;
+  color_target.store_op = SDL_GPU_STOREOP_STORE;
+  color_target.cycle = cycle;
+  return SDL_BeginGPURenderPass(commands, &color_target, 1, nullptr);
+}
+
+void SubmitFailedPresentation(SDL_GPUCommandBuffer* commands,
+                              SDL_GPUTexture* swapchain) {
+  if (swapchain != nullptr) {
+    if (SDL_GPURenderPass* pass = BeginClearedPass(commands, swapchain, false);
+        pass != nullptr) {
+      SDL_EndGPURenderPass(pass);
+    }
+  }
+  SDL_SubmitGPUCommandBuffer(commands);
+}
+
 SDL_GPUTextureRegion WholeTexture(SDL_GPUTexture* texture, PixelSize size) {
   return SDL_GPUTextureRegion{.texture = texture,
                               .mip_level = 0,
@@ -295,11 +320,12 @@ GpuPresenter::~GpuPresenter() {
   current_.reset();
   planes_ = PlaneTextures{};
   offscreen_target_.reset();
+  hdr10_scene_.reset();
   pipelines_.clear();
-  tone_map_pipelines_.clear();
   vertex_shader_.reset();
   fragment_shader_.reset();
   tone_map_shader_.reset();
+  hdr10_encode_shader_.reset();
   luma_sampler_.reset();
   chroma_sampler_.reset();
 }
@@ -389,9 +415,15 @@ absl::Status GpuPresenter::CreateShaders() {
   if (!tone_map.ok()) {
     return tone_map.status();
   }
+  absl::StatusOr<ShaderPtr> hdr10_encode =
+      make(Hdr10EncodeFragmentShader(), SDL_GPU_SHADERSTAGE_FRAGMENT, 1, 0);
+  if (!hdr10_encode.ok()) {
+    return hdr10_encode.status();
+  }
   vertex_shader_ = *std::move(vertex);
   fragment_shader_ = *std::move(fragment);
   tone_map_shader_ = *std::move(tone_map);
+  hdr10_encode_shader_ = *std::move(hdr10_encode);
   return absl::OkStatus();
 }
 
@@ -491,8 +523,11 @@ absl::StatusOr<OverlayFrame> GpuPresenter::BuildOverlayFrame(
   if (absl::Status status = ValidateOverlayFrame(*frame, info); !status.ok()) {
     return status;
   }
+  const SDL_GPUTextureFormat overlay_format = target.output == HdrOutput::kHdr10
+                                                  ? kExtendedLinearFormat
+                                                  : target.format;
   if (absl::Status status =
-          overlay_renderer_->Prepare(commands, *frame, target.format);
+          overlay_renderer_->Prepare(commands, *frame, overlay_format);
       !status.ok()) {
     return status;
   }
@@ -558,10 +593,14 @@ void GpuPresenter::RefreshDisplayState() {
 }
 
 void GpuPresenter::RefreshHdrSupport() {
+  const bool hdr10_scene_supported =
+      SDL_GPUTextureSupportsFormat(context_->device, kExtendedLinearFormat,
+                                   SDL_GPU_TEXTURETYPE_2D, kHdr10SceneUsage);
   if (options_.window != nullptr) {
-    hdr_support_.hdr10_st2084 = SDL_WindowSupportsGPUSwapchainComposition(
-        context_->device, options_.window,
-        SDL_GPU_SWAPCHAINCOMPOSITION_HDR10_ST2084);
+    hdr_support_.hdr10_st2084 =
+        hdr10_scene_supported && SDL_WindowSupportsGPUSwapchainComposition(
+                                     context_->device, options_.window,
+                                     SDL_GPU_SWAPCHAINCOMPOSITION_HDR10_ST2084);
     hdr_support_.extended_linear = SDL_WindowSupportsGPUSwapchainComposition(
         context_->device, options_.window,
         SDL_GPU_SWAPCHAINCOMPOSITION_HDR_EXTENDED_LINEAR);
@@ -575,7 +614,7 @@ void GpuPresenter::RefreshHdrSupport() {
     return;
   }
   hdr_support_.hdr10_st2084 =
-      options_.offscreen_hdr10 &&
+      options_.offscreen_hdr10 && hdr10_scene_supported &&
       SupportsColourTarget(context_->device, kHdr10Format);
   hdr_support_.extended_linear =
       options_.offscreen_extended_linear &&
@@ -693,11 +732,12 @@ GpuPresenter::CreateTransferBuffer(SDL_GPUTransferBufferUsage usage,
 }
 
 absl::StatusOr<GpuPresenter::TexturePtr> GpuPresenter::CreateRenderTarget(
-    PixelSize size, SDL_GPUTextureFormat format) {
+    PixelSize size, SDL_GPUTextureFormat format,
+    SDL_GPUTextureUsageFlags usage) {
   SDL_GPUTextureCreateInfo info{};
   info.type = SDL_GPU_TEXTURETYPE_2D;
   info.format = format;
-  info.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET;
+  info.usage = usage;
   info.width = static_cast<Uint32>(size.width);
   info.height = static_cast<Uint32>(size.height);
   info.layer_count_or_depth = 1;
@@ -735,19 +775,27 @@ absl::Status GpuPresenter::ResizeOffscreen(PixelSize logical_size,
 }
 
 absl::StatusOr<SDL_GPUGraphicsPipeline*> GpuPresenter::PipelineFor(
-    SDL_GPUTextureFormat format, bool tone_mapped) {
-  std::map<SDL_GPUTextureFormat, PipelinePtr>& pipelines =
-      tone_mapped ? tone_map_pipelines_ : pipelines_;
-  const auto found = pipelines.find(format);
-  if (found != pipelines.end()) {
+    SDL_GPUTextureFormat format, FullscreenPass pass) {
+  const auto key = std::pair{format, pass};
+  const auto found = pipelines_.find(key);
+  if (found != pipelines_.end()) {
     return found->second.get();
   }
   SDL_GPUColorTargetDescription target{};
   target.format = format;
   SDL_GPUGraphicsPipelineCreateInfo info{};
   info.vertex_shader = vertex_shader_.get();
-  info.fragment_shader =
-      tone_mapped ? tone_map_shader_.get() : fragment_shader_.get();
+  switch (pass) {
+    case FullscreenPass::kConversion:
+      info.fragment_shader = fragment_shader_.get();
+      break;
+    case FullscreenPass::kToneMap:
+      info.fragment_shader = tone_map_shader_.get();
+      break;
+    case FullscreenPass::kHdr10Encode:
+      info.fragment_shader = hdr10_encode_shader_.get();
+      break;
+  }
   info.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
   info.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
   info.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
@@ -760,8 +808,8 @@ absl::StatusOr<SDL_GPUGraphicsPipeline*> GpuPresenter::PipelineFor(
     return SdlError("SDL_CreateGPUGraphicsPipeline");
   }
   context_->counters.pipelines.fetch_add(1);
-  const auto inserted = pipelines.emplace(
-      format, PipelinePtr(pipeline, PipelineDeleter{context_}));
+  const auto inserted =
+      pipelines_.emplace(key, PipelinePtr(pipeline, PipelineDeleter{context_}));
   return inserted.first->second.get();
 }
 
@@ -937,17 +985,49 @@ PixelRect GpuPresenter::VideoRect() const {
                           bounds_);
 }
 
+std::optional<ToneMapParams> GpuPresenter::ToneMappingFor(
+    const TargetSurface& target, const BoundFrame& frame,
+    ToneMappingAlgorithm algorithm, bool compose_hdr10) {
+  const HdrTransfer transfer = ClassifyTransfer(frame.color.transfer);
+  if (transfer == HdrTransfer::kSdr) {
+    return std::nullopt;
+  }
+  if (compose_hdr10) {
+    return ComputeHdr10SceneParams(transfer);
+  }
+  if (target.output == HdrOutput::kHdr10) {
+    if (transfer == HdrTransfer::kHlg) {
+      return ComputeHdr10Params(transfer);
+    }
+    return std::nullopt;
+  }
+  const LuminanceRange source =
+      SourceRange(transfer, frame.hdr_static_metadata);
+  if (target.output == HdrOutput::kExtendedLinear) {
+    return ComputeExtendedLinearParams(
+        transfer, source, algorithm,
+        {.sdr_white_level = target.sdr_white_level,
+         .hdr_headroom = target.hdr_headroom});
+  }
+  return ComputeToneMapParams(transfer, source, algorithm, kReferenceWhiteNits);
+}
+
 absl::StatusOr<PixelRect> GpuPresenter::RecordVideoPass(
     SDL_GPUCommandBuffer* commands, const TargetSurface& target,
     const PresentRequest& request, const OverlayFrame& overlay) {
-  SDL_GPUColorTargetInfo color_target{};
-  color_target.texture = target.texture;
-  color_target.clear_color =
-      SDL_FColor{.r = 0.0F, .g = 0.0F, .b = 0.0F, .a = 1.0F};
-  color_target.load_op = SDL_GPU_LOADOP_CLEAR;
-  color_target.store_op = SDL_GPU_STOREOP_STORE;
-  SDL_GPURenderPass* pass =
-      SDL_BeginGPURenderPass(commands, &color_target, 1, nullptr);
+  const bool compose_hdr10 =
+      target.output == HdrOutput::kHdr10 && !overlay.batches.empty();
+  if (compose_hdr10) {
+    if (absl::Status status = EnsureHdr10Scene(target.size); !status.ok()) {
+      return status;
+    }
+  } else if (target.output != HdrOutput::kHdr10) {
+    hdr10_scene_.reset();
+  }
+
+  SDL_GPURenderPass* pass = BeginClearedPass(
+      commands, compose_hdr10 ? hdr10_scene_.get() : target.texture,
+      compose_hdr10);
   if (pass == nullptr) {
     return SdlError("SDL_BeginGPURenderPass");
   }
@@ -958,27 +1038,12 @@ absl::StatusOr<PixelRect> GpuPresenter::RecordVideoPass(
                                   request.sample_aspect_ratio, request.bounds);
     const std::optional<ConversionParams> params = ComputeConversionParams(
         frame.format, frame.color, frame.size.width, frame.size.height);
-    const HdrTransfer transfer = ClassifyTransfer(frame.color.transfer);
-    std::optional<ToneMapParams> tone_map;
-    if (target.output == HdrOutput::kHdr10) {
-      if (transfer == HdrTransfer::kHlg) {
-        tone_map = ComputeHdr10Params(transfer);
-      }
-    } else if (target.output == HdrOutput::kExtendedLinear) {
-      if (transfer != HdrTransfer::kSdr) {
-        tone_map = ComputeExtendedLinearParams(
-            transfer, SourceRange(transfer, frame.hdr_static_metadata),
-            request.tone_mapping,
-            {.sdr_white_level = target.sdr_white_level,
-             .hdr_headroom = target.hdr_headroom});
-      }
-    } else if (transfer != HdrTransfer::kSdr) {
-      tone_map = ComputeToneMapParams(
-          transfer, SourceRange(transfer, frame.hdr_static_metadata),
-          request.tone_mapping, kReferenceWhiteNits);
-    }
+    const std::optional<ToneMapParams> tone_map =
+        ToneMappingFor(target, frame, request.tone_mapping, compose_hdr10);
     const absl::StatusOr<SDL_GPUGraphicsPipeline*> pipeline =
-        PipelineFor(target.format, tone_map.has_value());
+        PipelineFor(compose_hdr10 ? kExtendedLinearFormat : target.format,
+                    tone_map.has_value() ? FullscreenPass::kToneMap
+                                         : FullscreenPass::kConversion);
     if (!pipeline.ok()) {
       SDL_EndGPURenderPass(pass);
       return pipeline.status();
@@ -993,7 +1058,52 @@ absl::StatusOr<PixelRect> GpuPresenter::RecordVideoPass(
                             target.sdr_white_level);
   }
   SDL_EndGPURenderPass(pass);
+  if (compose_hdr10) {
+    if (absl::Status status = RecordHdr10Encode(commands, target);
+        !status.ok()) {
+      return status;
+    }
+  }
   return video_rect;
+}
+
+absl::Status GpuPresenter::EnsureHdr10Scene(PixelSize size) {
+  if (hdr10_scene_ != nullptr && hdr10_scene_size_ == size) {
+    return absl::OkStatus();
+  }
+  absl::StatusOr<TexturePtr> scene =
+      CreateRenderTarget(size, kExtendedLinearFormat, kHdr10SceneUsage);
+  if (!scene.ok()) {
+    return scene.status();
+  }
+  hdr10_scene_ = *std::move(scene);
+  hdr10_scene_size_ = size;
+  return absl::OkStatus();
+}
+
+absl::Status GpuPresenter::RecordHdr10Encode(SDL_GPUCommandBuffer* commands,
+                                             const TargetSurface& target) {
+  const absl::StatusOr<SDL_GPUGraphicsPipeline*> pipeline =
+      PipelineFor(target.format, FullscreenPass::kHdr10Encode);
+  if (!pipeline.ok()) {
+    return pipeline.status();
+  }
+  SDL_GPUColorTargetInfo color_target{};
+  color_target.texture = target.texture;
+  color_target.load_op = SDL_GPU_LOADOP_DONT_CARE;
+  color_target.store_op = SDL_GPU_STOREOP_STORE;
+  SDL_GPURenderPass* pass =
+      SDL_BeginGPURenderPass(commands, &color_target, 1, nullptr);
+  if (pass == nullptr) {
+    return SdlError("SDL_BeginGPURenderPass (HDR10 encode)");
+  }
+  SDL_BindGPUGraphicsPipeline(pass, *pipeline);
+  const SDL_GPUTextureSamplerBinding scene{.texture = hdr10_scene_.get(),
+                                           .sampler = chroma_sampler_.get()};
+  SDL_BindGPUFragmentSamplers(pass, 0, &scene, 1);
+  SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
+  SDL_EndGPURenderPass(pass);
+  return absl::OkStatus();
 }
 
 void GpuPresenter::CountDrop(const PresentRequest& request) {
@@ -1089,17 +1199,19 @@ absl::Status GpuPresenter::Present(const PresentRequest& request) {
   }
   target_pixels_ = target->size;
   published_target_.Store(target_pixels_);
+  SDL_GPUTexture* const swapchain =
+      options_.window != nullptr ? target->texture : nullptr;
   const absl::StatusOr<OverlayFrame> overlay =
       BuildOverlayFrame(commands, *target);
   if (!overlay.ok()) {
-    SDL_CancelGPUCommandBuffer(commands);
+    SubmitFailedPresentation(commands, swapchain);
     CountDrop(request);
     return overlay.status();
   }
   const absl::StatusOr<PixelRect> video_rect =
       RecordVideoPass(commands, *target, request, *overlay);
   if (!video_rect.ok()) {
-    SDL_SubmitGPUCommandBuffer(commands);
+    SubmitFailedPresentation(commands, swapchain);
     CountDrop(request);
     return video_rect.status();
   }
