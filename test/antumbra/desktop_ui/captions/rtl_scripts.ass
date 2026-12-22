@@ -1,0 +1,14 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 480
+PlayResY: 270
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, Alignment, MarginL, MarginR, MarginV
+Style: Arabic,Noto Sans Arabic,34,&H00FFFFFF,2,10,10,24
+Style: Hebrew,Noto Sans Hebrew,34,&H00FFFFFF,2,10,10,24
+
+[Events]
+Format: Start, End, Style, Text
+Dialogue: 0:00:00.00,0:00:02.00,Arabic,مرحبا بالعالم
+Dialogue: 0:00:02.00,0:00:04.00,Hebrew,שלום {\fnInter\1c&H50FF70&}Lux{\r} עולם

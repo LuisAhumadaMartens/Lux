@@ -3582,6 +3582,26 @@ export const settingsPanelDescriptors = [
     "replacement": ""
   },
   {
+    "key": "text.follow_system_preference",
+    "group": "text",
+    "kind": "boolean",
+    "control": "switch",
+    "default": false,
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [],
+    "description": "At media load, automatically select an in-band CEA caption track when the platform requests captions and the viewer has no explicit caption preference.",
+    "apply": "next_load",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": ""
+  },
+  {
     "key": "text.font_family",
     "group": "text",
     "kind": "enum",

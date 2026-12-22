@@ -32,6 +32,23 @@ class WorkflowTest(unittest.TestCase):
         self.assertIn("schedule", self.workflow["on"])
         self.assertIn("workflow_dispatch", self.workflow["on"])
 
+    def test_linux_install_size_uses_the_release_build_and_existing_reports(self):
+        steps = self.workflow["jobs"]["build"]["steps"]
+        names = [step.get("name") for step in steps]
+        measurement = names.index("Measure the Linux release install tree")
+        self.assertLess(names.index("Build release"), measurement)
+        self.assertLess(measurement, names.index("Test release"))
+        step = steps[measurement]
+        self.assertEqual(step["if"], "matrix.id == 'linux-gcc'")
+        self.assertEqual(step["shell"], "bash")
+        self.assertIn('cmake --install build/release --config Release --prefix "$prefix"', step["run"])
+        self.assertIn('measure-install-size "$prefix"', step["run"])
+        report = "linux-install-size.json"
+        self.assertIn(f'"$RUNNER_TEMP/reports/{report}"', step["run"])
+        upload = names.index("Upload reports")
+        self.assertLess(measurement, upload)
+        self.assertEqual(steps[upload]["with"]["path"], "${{ runner.temp }}/reports")
+
     def test_pull_requests_restore_caches_and_only_main_pushes_save_them(self):
         saver = "github.event_name == 'push' && github.ref == 'refs/heads/main'"
         saves = 0
