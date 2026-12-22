@@ -1,5 +1,7 @@
 import { loadImaScript } from "./ima_sdk_loader.mjs";
 
+export { bridgeImaAds, imaClientSideBreaks } from "./lux_ima_ads_bridge.mjs";
+
 export const IMA_SDK_URL = "https://imasdk.googleapis.com/js/sdkloader/ima3.js";
 export const IMA_DEBUG_SDK_URL = "https://imasdk.googleapis.com/js/sdkloader/ima3_debug.js";
 
