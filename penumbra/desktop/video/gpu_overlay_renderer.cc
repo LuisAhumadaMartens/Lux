@@ -33,7 +33,7 @@ constexpr SDL_GPUTextureFormat kImageFormat =
     SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
 constexpr Uint32 kFragmentSamplerCount = 3;
 constexpr Uint32 kImageSamplerSlot = 2;
-constexpr float kHdr10Encoding = 1.0F;
+constexpr float kHdr10LinearEncoding = 1.0F;
 constexpr float kExtendedLinearEncoding = 2.0F;
 constexpr std::size_t kGlyphSlot = 0;
 constexpr std::size_t kIconSlot = 1;
@@ -551,8 +551,8 @@ void GpuOverlayRenderer::Draw(SDL_GPUCommandBuffer* commands,
   SDL_PushGPUVertexUniformData(commands, 0, uniform.data(), sizeof(uniform));
   std::array<float, 4> encoding = {0.0F, 0.0F, 0.0F, 0.0F};
   if (output == HdrOutput::kHdr10) {
-    encoding = {kHdr10Encoding, static_cast<float>(kReferenceWhiteNits), 0.0F,
-                0.0F};
+    encoding = {kHdr10LinearEncoding, static_cast<float>(kReferenceWhiteNits),
+                0.0F, 0.0F};
   } else if (output == HdrOutput::kExtendedLinear) {
     encoding = {kExtendedLinearEncoding, sdr_white_level, 0.0F, 0.0F};
   }

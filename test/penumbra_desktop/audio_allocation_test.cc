@@ -125,6 +125,9 @@ TEST(AudioRendererAllocationTest, ARecordingRingReadsWithoutAllocating) {
       penumbra::AudioRecording{.recorder = recorder, .track_id = 1});
   std::vector<uint8_t> bytes(kMediumFrames * 2 * sizeof(float));
   const std::vector<float> samples(kMediumFrames * 2, 0.25F);
+  ring->Push(samples, MediaTime::FromMicroseconds(0), 20.0, 1, false);
+  ASSERT_GT(ring->Read(bytes), 0U);
+  ASSERT_GT(recorder->Records(), 0);
   TrackedAllocations().store(0);
   std::thread device([&] {
     Tracking() = true;
@@ -133,8 +136,8 @@ TEST(AudioRendererAllocationTest, ARecordingRingReadsWithoutAllocating) {
     }
     Tracking() = false;
   });
-  int64_t media_us = 0;
-  for (uint64_t ticket = 1; ticket <= 50; ++ticket) {
+  int64_t media_us = 20480;
+  for (uint64_t ticket = 2; ticket <= 51; ++ticket) {
     for (int chunk = 0; chunk < 8; ++chunk) {
       ring->Push(samples, MediaTime::FromMicroseconds(media_us), 20.0, ticket,
                  chunk == 3);
@@ -144,7 +147,6 @@ TEST(AudioRendererAllocationTest, ARecordingRingReadsWithoutAllocating) {
   }
   device.join();
   EXPECT_EQ(TrackedAllocations().load(), 0);
-  EXPECT_GT(recorder->Records(), 0);
 }
 
 }

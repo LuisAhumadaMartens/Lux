@@ -2,6 +2,7 @@ add_library(umbra_base STATIC
   base.cc
   bit_reader.cc
   byte_reader.cc
+  der_reader.cc
   json.cc
   lock.cc
   sequence_checker.cc
@@ -11,7 +12,9 @@ add_library(umbra_base STATIC
   thread_pool.cc
   tick_clock.cc
   status.cc
+  timestamp_token.cc
   url_redactor.cc
+  x509_certificate.cc
   xml_character_reference.cc)
 add_library(umbra::base ALIAS umbra_base)
 set_target_properties(umbra_base PROPERTIES EXPORT_NAME "umbra::base")

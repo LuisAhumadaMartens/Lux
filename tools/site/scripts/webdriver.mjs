@@ -22,9 +22,18 @@ export class WebDriverSession {
     this.#capabilities = capabilities;
   }
 
-  static async create(endpoint, alwaysMatch) {
-    const response = await request(endpoint, "POST", "/session", { capabilities: { alwaysMatch } });
-    return new WebDriverSession(endpoint, response.sessionId, response.capabilities ?? {});
+  static async create(endpoint, alwaysMatch, { attempts = 1, onRetry } = {}) {
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        const response = await request(endpoint, "POST", "/session", { capabilities: { alwaysMatch } });
+        return new WebDriverSession(endpoint, response.sessionId, response.capabilities ?? {});
+      } catch (error) {
+        if (attempt >= attempts || error?.code !== "session not created") {
+          throw error;
+        }
+        await onRetry?.(attempt, error);
+      }
+    }
   }
 
   get id() {
