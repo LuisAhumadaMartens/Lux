@@ -454,6 +454,8 @@ class WorkflowTest(unittest.TestCase):
             step.get("run", "") for step in jobs["tokens_validate"]["steps"])
         self.assertIn("python3 tools/design/check_tokens.py", validate_commands)
         self.assertIn("python3 tools/design/check_drift.py", validate_commands)
+        self.assertIn("python3 tools/design/generate_theme_reference.py --check",
+                      validate_commands)
         steps = {step["name"]: step for step in jobs["tokens"]["steps"]}
         self.assertRegex(steps["Set up the pinned Node.js"]["with"]["node-version"],
                          r"^\d+\.\d+\.\d+$")
