@@ -3,6 +3,7 @@
 
 #include <atomic>
 #include <cstdint>
+#include <optional>
 
 #include "penumbra/interface/media_time.h"
 
@@ -28,6 +29,11 @@ class MediaClock {
                    double media_rate = 0.0);
   void SlewAudioLatency(TimeDelta latency, TimeDelta audio_offset,
                         int64_t monotonic_us, TimeDelta duration);
+  void SlewAudioLatency(const AudioClockUpdate& update, int64_t monotonic_us,
+                        double media_rate, TimeDelta duration);
+  bool SlewForAudioRead(const AudioClockUpdate& update, int64_t monotonic_us,
+                        double media_rate, TimeDelta previous_latency,
+                        bool latency_includes_queue);
   [[nodiscard]] bool AudioUpdateAgrees(const AudioClockUpdate& update,
                                        int64_t monotonic_us, double media_rate,
                                        TimeDelta tolerance) const;
@@ -37,6 +43,10 @@ class MediaClock {
 
  private:
   struct State;
+
+  [[nodiscard]] std::optional<int64_t> AudioPredictionChange(
+      const AudioClockUpdate& update, int64_t monotonic_us,
+      double media_rate) const;
 
   [[nodiscard]] State ReadState() const;
   void WriteState(const State& state, bool reset_position = false);
@@ -57,8 +67,8 @@ class MediaClock {
   std::atomic<int64_t> offset_us_{0};
   std::atomic<int64_t> slew_start_us_{0};
   std::atomic<int64_t> slew_duration_us_{0};
-  std::atomic<int64_t> slew_from_high_{0};
-  std::atomic<uint64_t> slew_from_low_{0};
+  std::atomic<int64_t> slew_excess_high_{0};
+  std::atomic<uint64_t> slew_excess_low_{0};
   std::atomic<double> playback_rate_{0.0};
   std::atomic<double> resample_ratio_{1.0};
   std::atomic<bool> audio_active_{false};

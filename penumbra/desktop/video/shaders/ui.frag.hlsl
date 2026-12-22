@@ -18,12 +18,6 @@ struct PixelInput {
   float3 local_kind : TEXCOORD4;
 };
 
-static const float kPqM1 = 2610.0 / 16384.0;
-static const float kPqM2 = 2523.0 / 4096.0 * 128.0;
-static const float kPqC1 = 3424.0 / 4096.0;
-static const float kPqC2 = 2413.0 / 4096.0 * 32.0;
-static const float kPqC3 = 2392.0 / 4096.0 * 32.0;
-static const float kPqPeakNits = 10000.0;
 static const float3x3 kBt709ToBt2020 = float3x3(
     0.62740390, 0.32928304, 0.04331307,
     0.06909729, 0.91954040, 0.01136232,
@@ -36,11 +30,6 @@ float3 SrgbToLinear(float3 encoded) {
   return lerp(high, low, step(clamped, 0.04045));
 }
 
-float3 NitsToPq(float3 nits) {
-  float3 power = pow(saturate(nits / kPqPeakNits), kPqM1);
-  return pow((kPqC1 + (kPqC2 * power)) / (1.0 + (kPqC3 * power)), kPqM2);
-}
-
 float3 EncodeForTarget(float3 color) {
   if (output_encoding.x < 0.5) {
     return color;
@@ -49,7 +38,7 @@ float3 EncodeForTarget(float3 color) {
     return SrgbToLinear(color) * output_encoding.y;
   }
   float3 wide = max(mul(kBt709ToBt2020, SrgbToLinear(color)), 0.0);
-  return NitsToPq(wide * output_encoding.y);
+  return wide * output_encoding.y;
 }
 
 float RoundedBoxDistance(float2 point_from_centre, float2 half_size, float radius) {
