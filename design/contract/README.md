@@ -6,7 +6,8 @@ machine-readable form and the JSON Schema for the manifest that every theme fold
 folder, the contract and the rules, and
 [ADR-0070](../../docs/adr/0070-size-the-player-from-a-preferred-aspect-ratio-and-fill-the-frame-through-bounded-filter-stacks.md)
 defines sizing, fit and filter stacks. Format 1 and contract 1 are the first versions. Nothing at run time reads
-these files yet; the validator in `umbra::theme` and the generators read them as later issues of #1692 land.
+the schema yet. The validator in `umbra::theme` embeds `contract.json` when CMake configures, and the generators read the
+files as later issues of #1692 land.
 
 | File | Contents |
 |------|----------|

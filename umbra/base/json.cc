@@ -505,6 +505,14 @@ std::optional<int64_t> JsonNumber::AsInt64() const {
   return value;
 }
 
+std::optional<double> JsonNumber::AsDouble() const {
+  double value = 0;
+  if (!absl::SimpleAtod(literal_, &value) || !std::isfinite(value)) {
+    return std::nullopt;
+  }
+  return value;
+}
+
 absl::StatusOr<std::string> JsonNumber::Canonical() const {
   double value = 0;
   if (!absl::SimpleAtod(literal_, &value) || !std::isfinite(value)) {

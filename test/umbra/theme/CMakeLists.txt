@@ -2,10 +2,15 @@ add_executable(umbra_theme_unittests
   bundle_test.cc
   folder_test.cc
   limits_test.cc
+  manifest_test.cc
   svg_icon_test.cc)
 target_compile_definitions(umbra_theme_unittests PRIVATE
   LUX_ICON_CATALOGUE="${PROJECT_SOURCE_DIR}/design/icons/icons.json"
-  LUX_ICON_GOLDEN="${CMAKE_CURRENT_SOURCE_DIR}/golden/icons.txt")
+  LUX_ICON_GOLDEN="${CMAKE_CURRENT_SOURCE_DIR}/golden/icons.txt"
+  LUX_THEME_FIXTURES="${PROJECT_SOURCE_DIR}/design/contract/fixtures"
+  LUX_THEME_CONTRACT_FILE="${PROJECT_SOURCE_DIR}/design/contract/contract.json"
+  LUX_THEME_SCHEMA="${PROJECT_SOURCE_DIR}/design/contract/theme.schema.json"
+  LUX_THEME_CASES="${PROJECT_SOURCE_DIR}/tools/design/theme_contract_cases.json")
 target_link_libraries(umbra_theme_unittests PRIVATE
   umbra::theme GTest::gtest_main)
 lux_target_options(umbra_theme_unittests)
