@@ -99,12 +99,15 @@ one group for each pull request that cancels superseded runs, one group for `mai
 keeps only the newest push pending, and a separate group for every scheduled or manual run. A
 pull request starts the Apple macOS jobs only when it carries `full-ci` or changes an Apple-specific path
 (`.github/workflows/apple.yml`, `tools/apple/`, `penumbra/apple/`, `antumbra/generated/apple/`,
-`antumbra/generated/*.swift`, `docs/api/swift/` or `docs/architecture/apple-packaging.md`).
+`antumbra/generated/*.swift`, `docs/api/swift/`, `docs/architecture/apple-packaging.md`,
+`test/api_conformance/ad_timelines/` or the Apple classifier and result checker in `tools/ci/`).
 Changes to shared engine paths (`umbra/`, `cmake/`, `penumbra/interface/`, `CMakeLists.txt`,
 `CMakePresets.json` and `vcpkg.json`) do not start them without the label, and adding `full-ci` does.
-Pushes to `main`, the schedule and manual runs run every job. The `apple-ok` job fails if a job that ran failed or was
-cancelled and passes when the gate skipped the macOS jobs; helper tests require every workflow that runs on `push` or
-`pull_request` to declare this policy. The dependency scan runs on a pull request only with `full-ci`, and
+Apple packages reports `apple-ok` on each pull request head, including documentation-only changes.
+The check requires the selected jobs to pass and verifies that Actions skipped the other macOS jobs.
+Adding `full-ci` reruns the check with the simulator matrix. Other labels leave the existing `apple-ok` check
+in place. The scheduled and manual runs and qualifying pushes to `main` select the macOS jobs.
+The dependency scan runs on a pull request only with `full-ci`, and
 workflow edits start it only when they change `dependency-scan.yml`; the daily and weekly schedules remain.
 
 The main health workflow ([`main-health.yml`](../.github/workflows/main-health.yml)) keeps one issue labelled
@@ -302,6 +305,13 @@ Before applying the **Protect main** ruleset to `main`, verify on a test branch 
 reports `ci-ok` for pull requests, including docs-only changes. When active on `main`, the ruleset
 requires a pull request and a passing `ci-ok` check. It blocks direct pushes, force pushes and branch
 deletion, requires zero approvals and has an empty bypass list.
+
+Before adding `apple-ok` to **Protect main**, verify the check on a documentation-only pull request,
+an Umbra-only pull request, and an Apple pull request with a deliberately failing XCTest. After `apple-ok`
+passes on the Umbra-only head, add `full-ci` and verify that the earlier success cannot satisfy the gate
+while the simulator jobs are pending. Add an unrelated label to the failing pull request and confirm that
+its `apple-ok` check still shows the failure. Add an unrelated label to a passing pull request without
+changing its head and confirm that the passing `apple-ok` check still satisfies the ruleset.
 
 For a deliberate history rewrite, the repository administrator adds the **Repository admin** role to the
 ruleset bypass list with **Always allow** for the duration of the operation. Remove that entry immediately
