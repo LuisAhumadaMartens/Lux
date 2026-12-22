@@ -118,7 +118,7 @@ class VcpkgPlanTest(unittest.TestCase):
                     self.assertEqual(step["with"]["persist-credentials"], "false")
                 if "GITHUB_TOKEN" in step.get("env", {}):
                     self.assertEqual(step["env"]["GITHUB_TOKEN"],
-                                     "${{ github.event_name != 'pull_request' && github.token || '' }}")
+                                     "${{ github.token }}")
                 if "GH_TOKEN" in step.get("env", {}):
                     self.assertEqual(job_name, "ghsa-audit")
                 self.assertNotIn("EMSDK_VERSION", step.get("env", {}))
@@ -140,6 +140,15 @@ class VcpkgPlanTest(unittest.TestCase):
             for flag in ("--native-inventory", "--native-provenance", "--native-exemptions"):
                 self.assertIn(flag, scan)
             self.assertNotIn("--no-git-exemptions", scan)
+        for job_name in ("native", "cross-triplet", "windows-dependencies"):
+            steps = workflow["jobs"][job_name]["steps"]
+            provenance = next(step for step in steps if "dependency_native_scan.py" in step.get("run", ""))
+            self.assertEqual(provenance["id"], "provenance")
+            self.assertEqual(provenance["env"]["EVENT_NAME"], "${{ github.event_name }}")
+            self.assertIn('[ "$EVENT_NAME" = pull_request ]', provenance["run"])
+            self.assertIn("--tolerate-rate-limit", provenance["run"])
+            scan = next(step for step in steps if "dependency_scan.py" in step.get("run", ""))
+            self.assertIn("steps.provenance.outputs.rate_limited != 'true'", scan["if"])
         self.assertEqual(job["strategy"]["max-parallel"], "3")
         self.assertEqual(workflow["jobs"]["windows-dependencies"]["strategy"]["max-parallel"], "1")
         schedule = [item["cron"] for item in workflow["on"]["schedule"]]
