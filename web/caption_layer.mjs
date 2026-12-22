@@ -18,6 +18,11 @@ const edgeShadows = Object.freeze({
 const maxAvoidanceSteps = 64;
 const anchorShift = Object.freeze({ start: 0, centre: 0.5, end: 1 });
 const emptyPreferences = Object.freeze({});
+const cssWritingModes = new Map([["vertical_rl", "vertical-rl"], ["vertical_lr", "vertical-lr"]]);
+
+function isVertical(cue) {
+  return cssWritingModes.has(cue.writing_mode);
+}
 
 function colourText(hex, opacity) {
   const red = Number.parseInt(hex.slice(1, 3), 16);
@@ -312,13 +317,14 @@ export class CaptionLayer {
     style.setProperty("top", "0");
     style.setProperty("text-align", cue.text_align === "centre" ? "center" : cue.text_align);
     style.setProperty("direction", cue.direction);
-    style.setProperty("writing-mode", cue.writing_mode === "vertical_rl" ? "vertical-rl" : "horizontal-tb");
+    style.setProperty("writing-mode", cssWritingModes.get(cue.writing_mode) ?? "horizontal-tb");
     style.setProperty("white-space", "pre-wrap");
     style.setProperty("overflow-wrap", "anywhere");
     style.setProperty("visibility", "hidden");
     style.setProperty("width", "max-content");
-    const horizontalWriting = cue.writing_mode !== "vertical_rl";
+    const horizontalWriting = !isVertical(cue);
     const extent = horizontalWriting ? cue.box.horizontal.extent : cue.box.vertical.extent;
+    style.removeProperty(horizontalWriting ? "max-height" : "max-width");
     style.setProperty(horizontalWriting ? "max-width" : "max-height", `${extent ?? 100}%`);
     const scale = preferences.font_size_scale ?? 1;
     style.setProperty(
@@ -537,9 +543,10 @@ export class CaptionLayer {
 
   avoidOverlaps(item, placed, area, limit, lineHeight) {
     const { cue, rect } = item;
-    const vertical = cue.writing_mode === "vertical_rl";
-    const towardStart = vertical ||
-      cue.box.vertical.from === "end" || cue.box.vertical.anchor === "end";
+    const vertical = isVertical(cue);
+    const towardStart = vertical
+      ? cue.writing_mode === "vertical_rl"
+      : cue.box.vertical.from === "end" || cue.box.vertical.anchor === "end";
     const collides = (candidate) => placed.some((other) =>
       (cue.region === null || other.cue.region === null || cue.region === other.cue.region) &&
       intersects(candidate, other.rect));

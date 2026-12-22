@@ -112,10 +112,12 @@ Author colour from supported SubRip font tags, when present.
 
 \struct umbra::player::TextCue
 A positioned text cue with timed interval, styled runs, direction and ruby annotation.
-When updating to the header that adds `constrain_size_to_anchor`, rebuild the
-library and every C++ component that exchanges cues with it. `AddCue` takes
-a cue by value, and `cues()` returns a vector whose stride depends on the
-cue layout. A structured binding that lists every member needs one more name.
+The trailing `vertical_growing_right` member defaults to `false`. Existing positional initialisers keep their
+field order. A structured binding that lists every member needs one more name. No earlier member moves, but the
+cue grows by one alignment unit: `sizeof(TextCue)` goes from 296 to 304 bytes on macOS arm64. `AddCue` takes a
+cue by value, and `cues()` returns a vector whose stride is that size, so a component built against the earlier
+header would write and read cues of the wrong size. The C++ API is source-compatible only: when updating to a
+header that adds a member, rebuild the library and every C++ component that exchanges cues with it.
 
 \include use_text_cues.cc
 
@@ -178,6 +180,10 @@ Fade-out duration in seconds when supplied by the source format.
 
 \var umbra::player::TextCue::vertical
 Whether the cue uses vertical writing.
+
+\var umbra::player::TextCue::vertical_growing_right
+Whether the lines of a vertical cue progress from left to right, as WebVTT `vertical:lr` and TTML `tblr` ask.
+Lines progress from right to left when it is false. It has no effect unless `vertical` is set.
 
 \var umbra::player::TextCue::size_is_region_extent
 Whether `size` came from a region extent rather than a cue setting. A vertical cue with this flag has its size along

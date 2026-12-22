@@ -420,7 +420,11 @@ cue-box fields of the cue model, and each format's adapter fills them:
   box that coordinate refers to.
 
 ASS and SSA cues keep their own placement and are laid out inside the fitted video rectangle. Vertical writing
-modes are not drawn yet; those cues lay out horizontally.
+modes are not drawn yet; those cues lay out horizontally. The cue model carries the direction in which the lines
+of a vertical cue progress (`TextCue::vertical` with `TextCue::vertical_growing_right`), and the layout engine
+places both directions, but the compositor shapes and paints horizontal lines only. Until it draws vertical lines
+it keeps the horizontal placement too, because a horizontal box placed by the vertical rules would sit beside the
+picture's centre instead of below it.
 
 ## Stubs and follow-ups
 

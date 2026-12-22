@@ -1739,6 +1739,10 @@ Styled cue flag: the size is limited to the space beside the anchor.
 \def LUX_STYLED_CUE_ASSIGN_ID
 Styled cue flag, input only: the track assigns the identifier and ignores `lux_styled_cue::id`.
 
+\def LUX_STYLED_CUE_VERTICAL_GROWING_RIGHT
+Styled cue flag: the lines of a vertical cue progress from left to right. Without it they progress from right to
+left. It has no effect unless `LUX_STYLED_CUE_VERTICAL` is set.
+
 \def LUX_STYLED_RUN_HAS_TIMESTAMP
 Styled run flag: `lux_styled_run::timestamp` is set.
 

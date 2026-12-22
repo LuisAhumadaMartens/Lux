@@ -37,7 +37,7 @@ export interface LuxCaptionCue {
   readonly start_us: number;
   readonly end_us: number;
   readonly region: string | null;
-  readonly writing_mode: "horizontal" | "vertical_rl";
+  readonly writing_mode: "horizontal" | "vertical_rl" | "vertical_lr";
   readonly direction: "ltr" | "rtl";
   readonly text_align: "left" | "centre" | "right";
   readonly placement: "flow" | "fixed";
