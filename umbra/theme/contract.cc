@@ -63,6 +63,33 @@ class ContractReader {
     return *object;
   }
 
+  const base::JsonValue::Array& Array(const base::JsonValue* value,
+                                      std::string_view where) {
+    static const base::JsonValue::Array kEmpty;
+    const base::JsonValue::Array* array = AsArray(value);
+    if (array == nullptr) {
+      Fail(where);
+      return kEmpty;
+    }
+    return *array;
+  }
+
+  std::string OptionalString(const base::JsonValue::Object& object,
+                             std::string_view key) {
+    const base::JsonValue* value = Member(object, key);
+    return value == nullptr ? std::string() : String(value, key);
+  }
+
+  ContrastPair ReadPair(const base::JsonValue& item) {
+    const base::JsonValue::Object& body = Object(&item, "contrastPairs");
+    return ContrastPair{.foreground = OptionalString(body, "foreground"),
+                        .background = OptionalString(body, "background"),
+                        .backdrop = OptionalString(body, "backdrop"),
+                        .role = OptionalString(body, "role"),
+                        .font_size = OptionalString(body, "fontSize"),
+                        .font_weight = OptionalString(body, "fontWeight")};
+  }
+
   int64_t Integer(const base::JsonValue* value, std::string_view where) {
     const std::optional<int64_t> number = AsInteger(value);
     if (!number.has_value()) {
@@ -116,6 +143,22 @@ class ContractReader {
     for (const base::JsonMember& token :
          Object(Member(tokens, "semantic"), "tokens.semantic")) {
       contract.semantic_tokens[token.key] = String(&token.value, token.key);
+    }
+    for (const base::JsonMember& token :
+         Object(Member(tokens, "component"), "tokens.component")) {
+      contract.component_tokens[token.key] = String(&token.value, token.key);
+    }
+    const base::JsonValue::Object& metadata =
+        Object(Member(top, "tokenMetadata"), "tokenMetadata");
+    for (const base::JsonMember& entry : metadata) {
+      const base::JsonValue::Object& body = Object(&entry.value, entry.key);
+      if (const base::JsonValue* alias = Member(body, "defaultAlias")) {
+        contract.component_defaults[entry.key] = String(alias, entry.key);
+      }
+    }
+    for (const base::JsonValue& item :
+         Array(Member(top, "contrastPairs"), "contrastPairs")) {
+      contract.contrast_pairs.push_back(ReadPair(item));
     }
     for (const base::JsonMember& axis :
          Object(Member(top, "tokenContexts"), "tokenContexts")) {
