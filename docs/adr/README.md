@@ -77,5 +77,6 @@ Settled decisions. Open questions live in
 | [0069](0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md) | Load every look from a theme folder through one resolver in Umbra | Accepted |
 | [0070](0070-size-the-player-from-a-preferred-aspect-ratio-and-fill-the-frame-through-bounded-filter-stacks.md) | Size the player from a preferred aspect ratio and fill the frame through bounded filter stacks | Accepted |
 | [0074](0074-let-a-port-ask-umbra-to-pause-and-resume-and-pass-audio-session-settings-in-the-player-config.md) | Let a port ask Umbra to pause and resume, and pass audio session settings in the player config | Accepted |
+| [0075](0075-create-the-web-ima-provider-from-one-attach-call-after-the-output-commits.md) | Create the web IMA provider from one attach call after the output commits | Accepted |
 
 New ADRs start from [0000-template.md](0000-template.md).

@@ -76,6 +76,19 @@ since = "0.1.0"
 description = "IMA UI language. An empty value uses the browser or app language. On the next load, apply it before creating the provider."
 
 [[settings]]
+key = "ads.ima.sdk_load_timeout_ms"
+type = "integer"
+default = 5000
+range = { min = 1000, max = 30000 }
+unit = "ms"
+platforms = ["web"]
+audience = "integrator"
+stability = "experimental"
+apply = "next_load"
+since = "0.1.0"
+description = "Maximum time to wait for the IMA SDK script to load, in milliseconds. When it does not load in time, the player reports one ad error and content plays. The default is 5000 and the supported range is 1000 to 30000. Changes apply on the next load."
+
+[[settings]]
 key = "ads.ima.ppid"
 type = "string"
 default = ""

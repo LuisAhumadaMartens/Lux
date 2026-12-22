@@ -5,6 +5,7 @@ import sys
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
+EVENT_DETAILS = {"outputcommitted": "LuxOutputCommittedDetail"}
 SPEC = ROOT / "web/bindings.json"
 OUTPUT = ROOT / "web/lux.d.ts"
 HEADER = """import type { LuxSettingKey, LuxSettingValues } from "./generated/settings.mjs";
@@ -245,6 +246,13 @@ export interface LuxPlayError extends DOMException {
   readonly detail?: LuxErrorDetail;
 }
 
+export type LuxOutputPath = "mse" | "webcodecs";
+
+export interface LuxOutputCommittedDetail {
+  type: "outputcommitted";
+  path: LuxOutputPath;
+}
+
 export interface LuxPlayerCreateOptions {
   readonly video?: HTMLMediaElement;
 }
@@ -451,7 +459,7 @@ export function mapErrorCategory(category: string): 2 | 3 | 4;
 
 def render_event_map(events):
     entries = "\n".join(
-        f"  {name}: CustomEvent<LuxEventData<\"{name}\">>;" for name in events)
+        f"  {name}: CustomEvent<{EVENT_DETAILS.get(name, f'LuxEventData<\"{name}\">')}>;" for name in events)
     return f"export interface LuxPlayerEventMap {{\n{entries}\n}}\n\n"
 
 
