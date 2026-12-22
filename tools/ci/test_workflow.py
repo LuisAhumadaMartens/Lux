@@ -286,6 +286,15 @@ class WorkflowTest(unittest.TestCase):
             if action.startswith("actions/"):
                 self.assertRegex(action, r"\Aactions/[^@]+@[0-9a-f]{40}\Z")
 
+    def test_av_sync_full_matrix_gates_on_linux_and_reports_macos(self):
+        _, workflow = load("av-sync-full.yml")
+        job = workflow["jobs"]["matrix"]
+        self.assertEqual(job["continue-on-error"], "${{ startsWith(matrix.runner, 'macos') }}")
+        steps = {step["name"]: step for step in job["steps"]}
+        upload = steps["Upload real playback analyser report"]
+        self.assertEqual(upload["if"], "always()")
+        self.assertEqual(upload["with"]["if-no-files-found"], "error")
+
     def test_av_sync_playback_rates_use_the_strict_capture_and_save_evidence(self):
         _, workflow = load("av-sync-full.yml")
         rate_input = workflow["on"]["workflow_dispatch"]["inputs"]["playback_rates"]
@@ -743,6 +752,11 @@ class WorkflowTest(unittest.TestCase):
         self.assertEqual(list(map(names.index, sdk_steps)), sorted(map(names.index, sdk_steps)))
         for name in sdk_steps[:-1]:
             self.assertNotIn("if", steps[name])
+        pack = steps["Pack and test the installed web SDK"]["run"]
+        size_check = 'python3 tools/perf/budgets.py check-artifact-size size-web-npm-tarball "$tarball"'
+        self.assertIn(size_check, pack)
+        self.assertLess(pack.index("tools/web/pack-sdk.mjs"), pack.index(size_check))
+        self.assertLess(pack.index(size_check), pack.index("LUX_WEB_SDK_TARBALL"))
         for name in names[names.index(conformance) + 1:]:
             self.assertEqual(steps[name]["if"], "env.WASM_CONFORMANCE == 'true'")
 

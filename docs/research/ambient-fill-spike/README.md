@@ -27,6 +27,14 @@ LUX_SPIKE_MEDIA_DIR=. LUX_SPIKE_SECONDS=10 node docs/research/ambient-fill-spike
 `LUX_SPIKE_MEDIA_DIR` the page plays a stream captured from a canvas, which makes the frame copy several times
 slower than decoded video and is not what the note reports.
 
+If Playwright Firefox reports a missing profile folder on macOS, run it with a fresh `CFFIXED_USER_HOME`.
+This command uses the decoded VP9 clip and limits the run to Firefox.
+
+```sh
+CFFIXED_USER_HOME="$(mktemp -d)" LUX_SPIKE_ENGINES=firefox \
+  LUX_SPIKE_MEDIA_DIR=. LUX_SPIKE_SECONDS=10 node docs/research/ambient-fill-spike/run.mjs
+```
+
 ## Metal
 
 `metal_spike.swift` blurs a 1920 by 1080 texture into 1920 by 1080 and 3840 by 2160 outputs in four ways and
