@@ -13,12 +13,15 @@ configure_file(contract_json.cc.in
 add_library(umbra_theme STATIC
   "${CMAKE_CURRENT_BINARY_DIR}/contract_json.cc"
   bundle.cc
+  colour.cc
   contract.cc
+  contrast.cc
   folder.cc
   manifest.cc
   manifest_filters.cc
   manifest_layout.cc
   manifest_tokens.cc
+  resolver.cc
   svg_attributes.cc
   svg_icon.cc
   svg_path.cc
