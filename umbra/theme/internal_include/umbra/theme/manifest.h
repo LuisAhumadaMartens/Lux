@@ -8,6 +8,14 @@
 
 namespace umbra::theme {
 
+struct ValidationOptions {
+  bool official = false;
+};
+
+bool ValidateTheme(const ThemeFiles& files, const Contract& contract,
+                   const ValidationOptions& options,
+                   std::vector<Diagnostic>& diagnostics);
+
 bool ValidateTheme(const ThemeFiles& files, const Contract& contract,
                    std::vector<Diagnostic>& diagnostics);
 

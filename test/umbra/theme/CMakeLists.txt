@@ -1,5 +1,6 @@
 add_executable(umbra_theme_unittests
   bundle_test.cc
+  default_icons_test.cc
   folder_test.cc
   limits_test.cc
   manifest_test.cc
