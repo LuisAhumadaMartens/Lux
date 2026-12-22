@@ -152,8 +152,8 @@ frame ages and their median and maximum in separate directories for each protoco
 
 The check requires at least 240 measured frames, intact evidence, increasing frame IDs and timestamps, and
 ages between zero and 20 seconds. That range detects clock and correlation errors. The HLS origin keeps up to
-seven two-second segments, and its measurement uses a 100% rate band. The UDP observation runs longer to allow for
-stream probing and buffering. Both use a shared host clock and end at the software sink. Catch-up tolerance
+seven two-second segments, and its measurement uses a 100% rate band. The UDP observation runs for 24 seconds to allow
+for stream probing, buffering, and playback recovery. Both use a shared host clock and end at the software sink. Catch-up tolerance
 and physical display timing use separate experiments.
 
 `LiveCatchUpTest` in `test/umbra/pipeline/playback_state_machine_test.cc` covers the wiring. The controller tests live in
