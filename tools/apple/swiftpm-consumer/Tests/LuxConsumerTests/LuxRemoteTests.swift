@@ -215,7 +215,7 @@ final class LuxRemoteControllerTests: XCTestCase {
 final class LuxRemoteMachineTests: XCTestCase {
     private func make() throws -> (LuxPlayer, LuxUIModel, LuxRemoteController) {
         let player = try LuxPlayer()
-        let ui = try LuxUI(player: player, layout: .tv)
+        let ui = try LuxUI(player: player, layout: .tv, rightToLeft: false)
         let model = LuxUIModel(ui: ui, messages: LuxUIMessages(locale: Locale(identifier: "en")))
         return (player, model, LuxRemoteController(model: model, player: player))
     }
