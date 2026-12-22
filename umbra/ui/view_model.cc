@@ -72,7 +72,8 @@ SeekBarSection SeekBarOf(const UiState& state) {
 }
 
 FocusSection FocusOf(const UiState& state,
-                     const std::vector<ControlView>& controls) {
+                     const std::vector<ControlView>& controls,
+                     bool control_bar_rtl) {
   FocusSection section;
   if (const auto* on = std::get_if<focus::On>(&state.focus)) {
     section.target = on->target;
@@ -80,7 +81,7 @@ FocusSection FocusOf(const UiState& state,
   } else {
     section.restore = std::get<focus::None>(state.focus).restore;
   }
-  section.edges = BuildFocusEdges(controls);
+  section.edges = BuildFocusEdges(controls, control_bar_rtl);
   return section;
 }
 
@@ -113,6 +114,7 @@ ModesSection ModesOf(const UiState& state, const UiConfig& config) {
   section.pip_held = Is<pip_request::Held>(state.pip_request);
   section.layout = config.layout;
   section.rtl = config.rtl;
+  section.control_bar_rtl = config.ControlBarRtl();
   return section;
 }
 
@@ -141,7 +143,7 @@ ViewModel BuildViewModel(const UiState& state, const UiConfig& config,
   next.controls.controls = DeriveControls(state, config);
   next.menu = MenuOf(state);
   next.seek_bar = SeekBarOf(state);
-  next.focus = FocusOf(state, next.controls.controls);
+  next.focus = FocusOf(state, next.controls.controls, config.ControlBarRtl());
   next.announcements.queue = state.announcements;
   next.modes = ModesOf(state, config);
   Bump(next.controls, previous.controls);

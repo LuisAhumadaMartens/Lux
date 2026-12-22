@@ -87,7 +87,8 @@ export function defaultSections(overrides = {}) {
       presentation: "inline",
       pip: { suspended: false, held: false, restore: "inline", captions_mirrored: false },
       layout: overrides.layout ?? "desktop",
-      rtl: false,
+      rtl: overrides.rtl ?? false,
+      control_bar_rtl: overrides.controlBarRtl ?? overrides.rtl ?? false,
     },
   };
 }

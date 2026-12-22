@@ -4,11 +4,14 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
 
 #include "gtest/gtest.h"
+#include "penumbra/subtitle_charset/platform_converter.h"
+#include "umbra/player/multibyte_encoding.h"
 
 namespace umbra::player::internal {
 namespace {
@@ -335,6 +338,25 @@ TEST(SingleByteEncodingTest, TheConfiguredFallbackWinsAnAmbiguousChoice) {
   const SingleByteDetection none = DetectSingleByteEncoding(bytes, nullptr);
   ASSERT_NE(none.encoding, nullptr);
   EXPECT_EQ(none.encoding->name, "windows-1252");
+}
+
+TEST(SingleByteEncodingTest, MultibyteDetectionLeavesSingleByteTextAlone) {
+  const auto converter = penumbra::CreatePlatformSubtitleCharsetConverter();
+  for (const Sample& sample : kSamples) {
+    SCOPED_TRACE(std::string(sample.language) + " " +
+                 std::string(sample.encoding));
+    EXPECT_FALSE(
+        DetectMultibyteEncoding(*converter, FromHex(sample.hex), std::nullopt)
+            .has_value());
+  }
+  for (const std::string_view bytes :
+       {"It was 30\xb0 outside today.", "\xa9 2024 Studio Archive",
+        "Mix 2 \xbd cups of flour", "Price: \xa3 20 or \x80 25",
+        "f\xfcr m\xf6glich s\xfc\xdf", "\xc4\xe0 \xed\xe5\xf2"}) {
+    SCOPED_TRACE(bytes);
+    EXPECT_FALSE(
+        DetectMultibyteEncoding(*converter, bytes, std::nullopt).has_value());
+  }
 }
 
 TEST(SingleByteEncodingTest, IsolatedSymbolsDoNotMoveTextOffTheFallback) {

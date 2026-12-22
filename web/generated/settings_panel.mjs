@@ -4065,6 +4065,35 @@ export const settingsPanelDescriptors = [
     "replacement": ""
   },
   {
+    "key": "ui.controls.rtl_layout",
+    "group": "ui",
+    "kind": "enum",
+    "control": "select",
+    "default": "mirror",
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [
+      {
+        "value": "mirror",
+        "description": "Mirror the control bar, timeline and menus."
+      },
+      {
+        "value": "menus-only",
+        "description": "Mirror menus and keep the control bar and timeline left to right."
+      }
+    ],
+    "description": "Layout of playback controls in right-to-left locales.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": ""
+  },
+  {
     "key": "ui.controls.seek_step_ms",
     "group": "ui",
     "kind": "duration",

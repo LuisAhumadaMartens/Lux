@@ -40,6 +40,7 @@
 #include "penumbra/interface/player.h"
 #include "penumbra/interface/port.h"
 #include "penumbra/interface/port_types.h"
+#include "penumbra/interface/subtitle_charset.h"
 #include "penumbra/interface/task_runner.h"
 #include "penumbra/interface/url_player.h"
 #include "penumbra/interface/url_player_types.h"
@@ -247,6 +248,44 @@ penumbra::ToneMappingAlgorithm ToToneMappingAlgorithm(
       return penumbra::ToneMappingAlgorithm::kClip;
   }
   return penumbra::ToneMappingAlgorithm::kBt2390;
+}
+
+penumbra::AudioSessionSettings ReadAudioSessionSettings(
+    const settings::Snapshot& snapshot) {
+  penumbra::AudioSessionSettings result;
+  result.manage = snapshot.Get(settings::kAudioSessionManage);
+  switch (snapshot.Get(settings::kAudioSessionCategory)) {
+    case settings::AudioSessionCategory::kPlayback:
+      result.category = penumbra::AudioSessionCategory::kPlayback;
+      break;
+    case settings::AudioSessionCategory::kAmbient:
+      result.category = penumbra::AudioSessionCategory::kAmbient;
+      break;
+  }
+  switch (snapshot.Get(settings::kAudioSessionMode)) {
+    case settings::AudioSessionMode::kMoviePlayback:
+      result.mode = penumbra::AudioSessionMode::kMoviePlayback;
+      break;
+    case settings::AudioSessionMode::kDefault:
+      result.mode = penumbra::AudioSessionMode::kDefault;
+      break;
+    case settings::AudioSessionMode::kSpokenAudio:
+      result.mode = penumbra::AudioSessionMode::kSpokenAudio;
+      break;
+  }
+  switch (snapshot.Get(settings::kAudioSessionRouteSharingPolicy)) {
+    case settings::AudioSessionRouteSharingPolicy::kDefault:
+      result.route_sharing_policy = penumbra::AudioRouteSharingPolicy::kDefault;
+      break;
+    case settings::AudioSessionRouteSharingPolicy::kLongFormVideo:
+      result.route_sharing_policy =
+          penumbra::AudioRouteSharingPolicy::kLongFormVideo;
+      break;
+  }
+  result.resume_after_interruption =
+      snapshot.Get(settings::kAudioResumeAfterInterruption);
+  result.pause_on_route_loss = snapshot.Get(settings::kAudioPauseOnRouteLoss);
+  return result;
 }
 
 struct Listener {
@@ -884,6 +923,8 @@ class Player::Impl {
       : factory_(std::move(dependencies.factory)),
         capabilities_(std::move(dependencies.capabilities)),
         port_(std::move(dependencies.port)),
+        charset_converter_(
+            port_ != nullptr ? port_->GetSubtitleCharsetConverter() : nullptr),
         resolve_source_(std::move(dependencies.resolve_source)),
         load_text_track_(std::move(dependencies.load_text_track)),
         qoe_enabled_(std::move(options.qoe_enabled)),
@@ -1037,6 +1078,7 @@ class Player::Impl {
          .hdr_output = ToHdrOutputMode(settings.Get(settings::kVideoHdrMode)),
          .tone_mapping = ToToneMappingAlgorithm(
              settings.Get(settings::kVideoToneMappingAlgorithm))});
+    machine_.SetAudioSessionSettings(ReadAudioSessionSettings(settings));
     ConfigureDecryption(settings);
     if (!src_set_) {
       ReportPlaybackPath(std::nullopt);
@@ -1323,6 +1365,7 @@ class Player::Impl {
     if (auto_detect.has_value()) {
       options.auto_detect_encoding = std::get<bool>(*auto_detect);
     }
+    options.charset_converter = charset_converter_;
     if (auto_discover.has_value()) {
       options.auto_discover_siblings = std::get<bool>(*auto_discover);
     }
@@ -2184,13 +2227,15 @@ class Player::Impl {
     const std::weak_ptr<int> alive = alive_;
     load_text_track_(
         std::move(url), max_bytes,
-        [this, alive, track, fallback_encoding, auto_detect,
-         style_blocks](absl::StatusOr<std::string> result) mutable {
+        [this, alive, track, fallback_encoding, auto_detect, style_blocks,
+         converter =
+             charset_converter_](absl::StatusOr<std::string> result) mutable {
           if (alive.expired()) {
             return;
           }
           static_cast<void>(control_->PostTask(
               [this, alive, track, fallback_encoding, auto_detect, style_blocks,
+               converter = std::move(converter),
                result = std::move(result)]() mutable {
                 if (alive.expired()) {
                   return;
@@ -2199,7 +2244,7 @@ class Player::Impl {
                 if (!result.ok() ||
                     !internal::LoadTextTrackPayload(
                         *track, *result, fallback_encoding, auto_detect, 0.0,
-                        &warnings, style_blocks)) {
+                        &warnings, style_blocks, std::move(converter))) {
                   tracks_.Remove(track->id());
                   return;
                 }
@@ -2573,6 +2618,17 @@ class Player::Impl {
       machine_.SetDisplaySettings(display);
       return true;
     }
+    if (key == "audio.resume_after_interruption" ||
+        key == "audio.pause_on_route_loss") {
+      penumbra::AudioSessionSettings audio = machine_.GetAudioSessionSettings();
+      const auto snapshot = settings_.impl_->Store().TakeSnapshot();
+      audio.resume_after_interruption =
+          snapshot.Get(settings::kAudioResumeAfterInterruption);
+      audio.pause_on_route_loss =
+          snapshot.Get(settings::kAudioPauseOnRouteLoss);
+      machine_.SetAudioSessionSettings(audio);
+      return true;
+    }
     if (key == "player.events.timeupdate_interval_ms") {
       static_cast<void>(machine_.SetTimeUpdateInterval(
           static_cast<int>(std::get<std::int64_t>(value))));
@@ -2760,6 +2816,7 @@ class Player::Impl {
   std::shared_ptr<penumbra::PlayerFactory> factory_;
   std::shared_ptr<penumbra::CapabilityProvider> capabilities_;
   std::shared_ptr<penumbra::Port> port_;
+  std::shared_ptr<const penumbra::SubtitleCharsetConverter> charset_converter_;
   internal::SourceResolver resolve_source_;
   internal::TextTrackUrlLoader load_text_track_;
   std::function<bool()> qoe_enabled_;

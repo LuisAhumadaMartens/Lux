@@ -78,4 +78,10 @@ void AudioSessionController::OnRouteChange(RouteChangeReason reason) {
   }
 }
 
+void AudioSessionController::SetPolicy(bool resume_after_interruption,
+                                       bool pause_on_route_loss) {
+  config_.resume_after_interruption = resume_after_interruption;
+  config_.pause_on_route_loss = pause_on_route_loss;
+}
+
 }

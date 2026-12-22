@@ -58,8 +58,9 @@ float BaselineIn(const FontMetrics& metrics, float font_size, float top,
 }
 
 ControlLayout PlaceControl(const ControlView& control, const Rect& hit,
-                           const Style& style) {
+                           const Style& style, bool rtl) {
   ControlLayout placed;
+  placed.rtl = rtl;
   placed.id = control.id;
   placed.kind = control.kind;
   placed.hit = hit;
@@ -138,17 +139,21 @@ float ControlWidth(const ControlView& control, const LayoutInput& input,
 ControlLayout PlaceAny(const ControlView& control, const Rect& hit,
                        const LayoutInput& input, const Style& style,
                        const FontMetrics& metrics) {
-  ControlLayout placed = PlaceControl(control, hit, style);
+  const bool rtl = input.view_model->modes.control_bar_rtl;
+  ControlLayout placed = PlaceControl(control, hit, style, rtl);
   if (!ShowsLabel(control.id)) {
     return placed;
   }
-  placed.icon = Rect{hit.x + style.medium, hit.Centre().y - (style.large / 2),
-                     style.large, style.large};
+  placed.icon =
+      Rect{hit.FromStart(style.medium, style.large, rtl),
+           hit.Centre().y - (style.large / 2), style.large, style.large};
   TextBlock label = MakeBlock(*input.shaper, *input.catalogue,
                               input.catalogue->Resolve(control.label_key, {}),
                               style.font_body);
-  label.origin = Point{placed.icon.Right() + style.small,
-                       BaselineIn(metrics, style.font_body, hit.y, hit.height)};
+  label.origin =
+      Point{hit.FromStart(style.medium + style.large + style.small,
+                          label.shaped.advance * label.font_size, rtl),
+            BaselineIn(metrics, style.font_body, hit.y, hit.height)};
   placed.label = std::move(label);
   return placed;
 }
@@ -209,8 +214,7 @@ std::optional<ErrorLayout> PlaceError(const LayoutInput& input,
   error.panel = Rect{(input.viewport.width - panel_width) / 2,
                      std::max(0.0F, (free_height - panel_height) / 2),
                      panel_width, panel_height};
-  const bool mirrored =
-      input.catalogue->Direction() == TextDirection::kRightToLeft;
+  const bool mirrored = modes.rtl;
   const auto start_x = [&](float width) {
     return mirrored ? error.panel.Right() - style.large - width
                     : error.panel.x + style.large;
@@ -255,7 +259,10 @@ void PlaceAdElements(Layout& layout, const LayoutInput& input,
              .value = static_cast<std::int64_t>(modes.ad_pod_size)}});
     TextBlock block =
         MakeBlock(*input.shaper, *input.catalogue, text, style.font_body);
-    block.origin = Point{pad, baseline};
+    block.origin =
+        Point{layout.band.FromStart(pad, block.shaped.advance * block.font_size,
+                                    modes.control_bar_rtl),
+              baseline};
     layout.ad_position = std::move(block);
   }
   if (modes.ad_show_countdown && modes.ad_countdown_seconds > 0) {
@@ -266,7 +273,9 @@ void PlaceAdElements(Layout& layout, const LayoutInput& input,
     TextBlock block =
         MakeBlock(*input.shaper, *input.catalogue, text, style.font_body);
     const float text_width = block.shaped.advance * style.font_body;
-    block.origin = Point{width - pad - text_width, baseline};
+    block.origin =
+        Point{layout.band.FromStart(pad, text_width, !modes.control_bar_rtl),
+              baseline};
     layout.ad_countdown = std::move(block);
   }
 }
@@ -315,9 +324,10 @@ double SliderFraction(const ControlLayout& control, float x) {
   if (control.track.width <= 0) {
     return 0;
   }
-  return std::clamp(
-      static_cast<double>((x - control.track.x) / control.track.width), 0.0,
-      1.0);
+  const float offset =
+      control.rtl ? control.track.Right() - x : x - control.track.x;
+  return std::clamp(static_cast<double>(offset / control.track.width), 0.0,
+                    1.0);
 }
 
 namespace {
@@ -377,6 +387,7 @@ Layout ComputeLayout(const LayoutInput& input) {
   layout.viewport = input.viewport;
   const float width = input.viewport.width;
   const float height = input.viewport.height;
+  const bool rtl = view_model.modes.control_bar_rtl;
   const float pad = style.medium;
   const float seek_height = style.target;
   const float band_height =
@@ -394,7 +405,8 @@ Layout ComputeLayout(const LayoutInput& input) {
     }
     if (control.slot == Slot::kProgress) {
       layout.controls.push_back(PlaceControl(
-          control, Rect{pad, seek_y, width - (2 * pad), seek_height}, style));
+          control, Rect{pad, seek_y, width - (2 * pad), seek_height}, style,
+          rtl));
     } else if (control.slot == Slot::kLeading) {
       leading.push_back(Item{.control = &control,
                              .width = ControlWidth(control, input, style)});
@@ -440,7 +452,8 @@ Layout ComputeLayout(const LayoutInput& input) {
 
   float cursor = pad;
   for (const Item& item : leading) {
-    const Rect hit{cursor, row_y, item.width, style.target};
+    const Rect hit{layout.band.FromStart(cursor, item.width, rtl), row_y,
+                   item.width, style.target};
     if (item.control != nullptr) {
       layout.controls.push_back(
           PlaceAny(*item.control, hit, input, style, metrics));
@@ -454,8 +467,11 @@ Layout ComputeLayout(const LayoutInput& input) {
   }
   cursor = trailing_x;
   for (const Item& item : trailing) {
-    layout.controls.push_back(PlaceControl(
-        *item.control, Rect{cursor, row_y, item.width, style.target}, style));
+    layout.controls.push_back(
+        PlaceControl(*item.control,
+                     Rect{layout.band.FromStart(cursor, item.width, rtl), row_y,
+                          item.width, style.target},
+                     style, rtl));
     cursor += item.width + gap;
   }
 

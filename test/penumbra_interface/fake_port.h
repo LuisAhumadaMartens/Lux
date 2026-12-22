@@ -93,6 +93,9 @@ class FakePlayer final : public Player {
                              MediaTime from) override;
   absl::Status SetTimeline(const Timeline& timeline) override;
   absl::Status SetDisplaySettings(const DisplaySettings& display) override;
+  absl::Status SetAudioSessionSettings(
+      const AudioSessionSettings& settings) override;
+  absl::Status RequestPlayback(PlaybackRequest request);
   absl::Status SetPlaybackRate(double rate) override;
   absl::Status SetPreservesPitch(bool preserves_pitch) override;
   absl::Status SetVolume(double volume) override;
@@ -129,6 +132,9 @@ class FakePlayer final : public Player {
   const std::vector<Timeline>& Timelines() const { return timelines_; }
   const std::vector<DisplaySettings>& DisplayUpdates() const {
     return display_updates_;
+  }
+  const std::vector<AudioSessionSettings>& AudioSessionUpdates() const {
+    return audio_session_updates_;
   }
   struct Truncation {
     uint32_t track_id = 0;
@@ -215,6 +221,7 @@ class FakePlayer final : public Player {
   std::vector<absl::Status> timeline_failures_;
   std::vector<Timeline> timelines_;
   std::vector<DisplaySettings> display_updates_;
+  std::vector<AudioSessionSettings> audio_session_updates_;
   size_t stop_failures_ = 0;
   size_t stop_calls_ = 0;
   size_t flush_calls_ = 0;
@@ -327,6 +334,14 @@ class FakePort : public Port {
   void SetDeviceMemorySignals(DeviceMemorySignals signals) {
     device_memory_ = signals;
   }
+  [[nodiscard]] std::shared_ptr<const SubtitleCharsetConverter>
+  GetSubtitleCharsetConverter() const override {
+    return subtitle_charset_converter_;
+  }
+  void SetSubtitleCharsetConverter(
+      std::shared_ptr<const SubtitleCharsetConverter> converter) {
+    subtitle_charset_converter_ = std::move(converter);
+  }
   void SetDeferredEndReports(bool deferred) {
     deferred_end_reports_ = deferred;
   }
@@ -423,6 +438,7 @@ class FakePort : public Port {
   size_t memory_callbacks_ = 0;
   size_t caption_callbacks_ = 0;
   std::shared_ptr<CryptoProvider> crypto_;
+  std::shared_ptr<const SubtitleCharsetConverter> subtitle_charset_converter_;
   std::shared_ptr<FakeHttpTransport> http_ =
       std::make_shared<FakeHttpTransport>();
   std::shared_ptr<FakeByteStreamProvider> byte_streams_ =

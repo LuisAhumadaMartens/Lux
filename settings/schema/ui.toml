@@ -92,6 +92,22 @@ since = "0.1.0"
 description = "Order of built-in controls within their slots. The empty default keeps the built-in order."
 
 [[settings]]
+key = "ui.controls.rtl_layout"
+type = "enum"
+default = "mirror"
+values = [
+  { value = "mirror", description = "Mirror the control bar, timeline and menus." },
+  { value = "menus-only", description = "Mirror menus and keep the control bar and timeline left to right." },
+]
+unit = ""
+platforms = ["linux", "macos", "windows", "android", "google_tv", "ios", "ipados", "tvos", "web"]
+audience = "integrator"
+stability = "experimental"
+apply = "live"
+since = "0.1.0"
+description = "Layout of playback controls in right-to-left locales."
+
+[[settings]]
 key = "ui.double_tap_seek.enabled"
 type = "boolean"
 default = true
