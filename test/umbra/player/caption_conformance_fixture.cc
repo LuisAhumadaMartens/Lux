@@ -384,7 +384,8 @@ std::map<std::string, DecodedCaptionTrack> DecodeMp4TextTrack(
 
 std::vector<TextCue> DecodeManifestText(
     const std::string& url, std::string_view manifest,
-    std::map<std::string, std::string_view> resources) {
+    std::map<std::string, std::string_view> resources,
+    std::string_view hls_video_playlist = {}) {
   base::TestTaskEnvironment environment;
   const auto runner =
       environment.CreateSequencedTaskRunner(base::TaskPriority::kControl);
@@ -427,6 +428,19 @@ std::vector<TextCue> DecodeManifestText(
   environment.RunUntilIdle();
   provider->StepAll();
   environment.RunUntilIdle();
+  if (!hls_video_playlist.empty()) {
+    if (transport->Requests().size() != 1) {
+      ADD_FAILURE() << "Expected the HLS video playlist request";
+    } else {
+      EXPECT_EQ(transport->Requests().front()->request.url,
+                "fake://example.test/video.m3u8");
+      transport->Respond(0, 200, {});
+      transport->Chunk(
+          0, Bytes(hls_video_playlist.begin(), hls_video_playlist.end()));
+      transport->Complete(0, 200, hls_video_playlist.size());
+      environment.RunUntilIdle();
+    }
+  }
   EXPECT_TRUE(resources.empty());
   EXPECT_EQ(tracks.length(), 1U);
   std::vector<TextCue> cues;
@@ -505,10 +519,14 @@ std::vector<TextCue> DecodeHlsWebVtt(std::string_view segment) {
       "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:2\n"
       "#EXT-X-GAP\n#EXTINF:2,\nmissing.vtt\n"
       "#EXTINF:2,\ncaption.vtt\n#EXT-X-ENDLIST\n";
+  constexpr std::string_view kVideo =
+      "#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXTINF:2,\n"
+      "video.ts\n#EXT-X-ENDLIST\n";
   return DecodeManifestText(
       "fake://example.test/master.m3u8", kMaster,
       {{"fake://example.test/subs/english.m3u8", kPlaylist},
-       {"fake://example.test/subs/caption.vtt", segment}});
+       {"fake://example.test/subs/caption.vtt", segment}},
+      kVideo);
 }
 
 std::vector<TextCue> DecodeDashWebVtt(std::string_view segment) {

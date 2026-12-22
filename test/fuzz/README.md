@@ -49,11 +49,12 @@ libFuzzer executable that CI runs with a fixed budget on every C++ pull request.
 | `rtmp_stream_fuzzer` | The RTMP play client (handshake, chunk stream, AMF0 commands, FLV output), the AMF0 reader and the `rtmp://` URL parser over reads framed from the fuzz input |
 | `steering_manifest_fuzzer` | The JSON content-steering manifest parser: arbitrary bytes give a bounded manifest or an error |
 | `theme_bundle_fuzzer` | The `.luxtheme` bundle reader: arbitrary bytes give a bounded set of theme files or diagnostics, and a valid result packs again |
+| `theme_svg_fuzzer` | Theme SVG icons, including path data, basic shapes, and local paint references |
 | `source_sniffer_fuzzer` | The [source-type sniffer](../../docs/architecture/data-sources.md#source-type-detection): the 4 KiB to 64 KiB budget, the need-more-bytes contract and that extension and `Content-Type` never override a signature |
 | `png_decoder_fuzzer` | The PNG decoder behind the TTML image profile: corrupt chunks, deflate streams, filters, palettes and interlacing under tight size limits |
 | `ttml_parser_fuzzer` | The bounded TTML parser: arbitrary XML bytes, secure rejection of DTD and entity declarations, depth limits and cue-count limits |
 | `abr_trace_fuzzer` | CSV throughput and Mahimahi packet-delivery trace parsing for the [ABR simulator](../../docs/architecture/abr-simulation.md) |
-| `srt_parser_fuzzer` | The untrusted SubRip parser: incremental bytes, UTF-8 and UTF-16 byte order marks, fallback encoding conversion, cue timing order and valid cue intervals |
+| `srt_parser_fuzzer` | The untrusted SubRip parser: incremental bytes, UTF-8 and UTF-16 byte order marks, fallback encoding conversion, cue timing order and valid cue intervals. The Shift_JIS seed contains Bashō’s old pond haiku. The GB18030 seeds contain a couplet from Li Bai’s *Quiet Night Thought* and a subtitle with a supplementary-plane character. |
 | `webvtt_fuzzer` | The untrusted WebVTT file and incremental parsers, `wvtt` samples, timestamp-map metadata, cue timing and text sanitisation |
 | `cea_decoder_fuzzer` | CEA-608 and CEA-708 caption byte pairs and service blocks decoded into cues |
 | `hdr_sei_fuzzer` | HDR dynamic metadata and caption data extraction from H.264 and HEVC SEI payloads, in length-prefixed and Annex B form |
@@ -310,7 +311,7 @@ A finding in code that is already on `main` may be a vulnerability. Report it pr
 workflow artefact once you have it: artefacts and logs of this public repository are public. The smoke
 run's fixed seed and corpus normally reproduce a finding on the pull request that introduced it, so a
 public reproducer usually concerns unmerged code. Longer scheduled fuzzing, corpus growth and private
-crash triage are [#267](https://github.com/LuisAhumadaMartens/lux/issues/267).
+crash triage are [#267](https://github.com/LuisAhumadaMartens/Lux/issues/267).
 
 ## Parser inventory
 

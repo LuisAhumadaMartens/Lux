@@ -185,8 +185,8 @@
 }
 
 @media (prefers-color-scheme: light) {
-  :root:not([data-lux-theme]),
-  :host(:not([data-lux-theme])) {
+  :root:not([data-lux-scheme], [data-lux-theme]),
+  :host(:not([data-lux-scheme], [data-lux-theme])) {
     --lux-color-scheme-high-border: var(--lux-color-neutral-1000);
     --lux-color-scheme-high-control: var(--lux-color-neutral-0);
     --lux-color-scheme-high-control_disabled: var(--lux-color-neutral-0);
@@ -214,8 +214,10 @@
   }
 }
 
-:root[data-lux-theme="light"],
-:host([data-lux-theme="light"]) {
+:root[data-lux-scheme="light"],
+:host([data-lux-scheme="light"]),
+:root:where([data-lux-theme="light"]):not([data-lux-scheme]),
+:host(:where([data-lux-theme="light"]):not([data-lux-scheme])) {
   --lux-color-scheme-high-border: var(--lux-color-neutral-1000);
   --lux-color-scheme-high-control: var(--lux-color-neutral-0);
   --lux-color-scheme-high-control_disabled: var(--lux-color-neutral-0);

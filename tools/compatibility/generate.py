@@ -27,7 +27,7 @@ WEB_FIXTURES = {
     "/mse/dash.mpd": ("H.264/AAC DASH", "DASH"),
     "/mse/matroska.mkv": ("H.264/AAC Matroska remuxed to fMP4", "Progressive WebM / MKV"),
 }
-WEB_RUNS = "https://github.com/LuisAhumadaMartens/lux/actions/runs"
+WEB_RUNS = "https://github.com/LuisAhumadaMartens/Lux/actions/runs"
 WEB_STATUSES = {"passed": "passed", "failed": "failed", "unsupported": "skipped", "not-run": "unavailable"}
 TIER_RULES = {
     "1": "Verified in CI on every change, or on a named device on a fixed cadence where CI cannot run it.",

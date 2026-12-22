@@ -716,8 +716,12 @@ class LayoutTest : public ::testing::Test {
  protected:
   Layout Compute(void (*scenario)(umbra::ui::Harness&), Size viewport,
                  const design_tokens::Context& context = {},
-                 Locale locale = Locale::kEnglish) {
-    harness_ = std::make_unique<umbra::ui::Harness>();
+                 Locale locale = Locale::kEnglish,
+                 bool mirror_control_bar = true) {
+    umbra::ui::UiConfig config;
+    config.rtl = locale == Locale::kPseudoMirrored;
+    config.mirror_control_bar = mirror_control_bar;
+    harness_ = std::make_unique<umbra::ui::Harness>(config);
     scenario(*harness_);
     snapshot_ = harness_->Snapshot();
     tokens_ = design_tokens::Resolve(context);
@@ -993,12 +997,37 @@ TEST_F(LayoutTest, LeadingControlsRunLeftToRightAndTrailingSitAtTheRight) {
   EXPECT_LT(seek->hit.Bottom(), play->hit.y + 1.0F);
 }
 
-TEST_F(LayoutTest, TheControlBarDoesNotMirrorInRightToLeft) {
-  const Layout plain = Compute(testing::Playing, Size{480, 270});
+TEST_F(LayoutTest, RightToLeftMirrorsTargetsAndSliderCoordinatesTogether) {
+  const Size viewport{480, 270};
+  const Layout plain = Compute(testing::Playing, viewport);
   const Layout mirrored =
-      Compute(testing::Playing, Size{480, 270}, {}, Locale::kPseudoMirrored);
-  EXPECT_EQ(plain.Find(umbra::ui::ControlId::kPlayPause)->hit,
-            mirrored.Find(umbra::ui::ControlId::kPlayPause)->hit);
+      Compute(testing::Playing, viewport, {}, Locale::kPseudoMirrored);
+  const Layout menus_only =
+      Compute(testing::Playing, viewport, {}, Locale::kPseudoMirrored, false);
+  for (const ControlLayout& control : plain.controls) {
+    const ControlLayout* reversed = mirrored.Find(control.id);
+    ASSERT_NE(reversed, nullptr);
+    EXPECT_FLOAT_EQ(reversed->hit.x, viewport.width - control.hit.Right());
+    EXPECT_EQ(mirrored.HitTest(reversed->hit.Centre()), control.id);
+    const ControlLayout* unchanged = menus_only.Find(control.id);
+    ASSERT_NE(unchanged, nullptr);
+    EXPECT_EQ(control.hit, unchanged->hit);
+    if (control.slider) {
+      EXPECT_DOUBLE_EQ(SliderFraction(*reversed, reversed->track.x), 1.0);
+      EXPECT_DOUBLE_EQ(SliderFraction(*reversed, reversed->track.Right()), 0.0);
+      EXPECT_DOUBLE_EQ(SliderFraction(*unchanged, unchanged->track.x), 0.0);
+    }
+  }
+}
+
+TEST(StringsTest, WindowDirectionFollowsThePreferredLanguage) {
+  EXPECT_TRUE(IsRightToLeftLanguage("ar"));
+  EXPECT_TRUE(IsRightToLeftLanguage("he"));
+  EXPECT_TRUE(IsRightToLeftLanguage("he-IL"));
+  EXPECT_TRUE(IsRightToLeftLanguage("az-Arab"));
+  EXPECT_FALSE(IsRightToLeftLanguage("ar-Latn"));
+  EXPECT_FALSE(IsRightToLeftLanguage("en"));
+  EXPECT_FALSE(IsRightToLeftLanguage(""));
 }
 
 TEST_F(LayoutTest, NarrowWindowsDropTheVolumeSliderThenTheClock) {
@@ -1172,8 +1201,8 @@ TEST_F(LayoutTest, HitTestAndSliderFractions) {
 class ComposeTest : public LayoutTest {
  protected:
   DrawList Run(void (*scenario)(umbra::ui::Harness&), float chrome_alpha,
-               std::int64_t now_us = 0) {
-    const Layout layout = Compute(scenario, Size{480, 270});
+               std::int64_t now_us = 0, Locale locale = Locale::kEnglish) {
+    const Layout layout = Compute(scenario, Size{480, 270}, {}, locale);
     layout_ = layout;
     FrameInput input;
     input.view_model = snapshot_.get();
@@ -1267,6 +1296,25 @@ std::vector<Rect> CaptionBoxes(const DrawList& list) {
     }
   }
   return boxes;
+}
+
+TEST_F(ComposeTest, MirroredTimelineDrawsFromTheSameEdgeUsedForScrubbing) {
+  const DrawList list = Run(testing::Playing, 1, 0, Locale::kPseudoMirrored);
+  const ControlLayout* seek = layout_.Find(umbra::ui::ControlId::kSeekBar);
+  ASSERT_NE(seek, nullptr);
+  std::vector<double> fractions;
+  for (const DrawCommand& command : list.Commands()) {
+    const auto* box = std::get_if<RoundedRectCommand>(&command);
+    if (box != nullptr && box->rect.y == seek->track.y &&
+        box->rect.height == seek->track.height &&
+        box->rect.width < seek->track.width) {
+      EXPECT_FLOAT_EQ(box->rect.Right(), seek->track.Right());
+      fractions.push_back(SliderFraction(*seek, box->rect.x));
+    }
+  }
+  ASSERT_EQ(fractions.size(), 2U);
+  EXPECT_NEAR(fractions[0], 330.0 / 600, 0.00001);
+  EXPECT_NEAR(fractions[1], 228.0 / 600, 0.00001);
 }
 
 TEST_F(ComposeTest, PaintsAuthoredRunBackgroundsInsteadOfTheScrim) {

@@ -130,6 +130,7 @@ values = [
   { name = "RightToLeft", c_name = "RIGHT_TO_LEFT", value = 16 },
   { name = "ConstrainSizeToAnchor", c_name = "CONSTRAIN_SIZE_TO_ANCHOR", value = 32 },
   { name = "AssignId", c_name = "ASSIGN_ID", value = 64 },
+  { name = "VerticalGrowingRight", c_name = "VERTICAL_GROWING_RIGHT", value = 128 },
 ]
 
 [[enums]]

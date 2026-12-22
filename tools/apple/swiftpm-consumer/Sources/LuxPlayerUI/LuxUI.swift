@@ -223,7 +223,10 @@ public final class LuxUI {
         try player.setting(for: key)
     }
 
-    public init(player: LuxPlayer, layout: LuxUILayout = .desktop, rightToLeft: Bool = false) throws {
+    public init(
+        player: LuxPlayer, layout: LuxUILayout = .desktop,
+        rightToLeft: Bool = Locale.current.language.characterDirection == .rightToLeft
+    ) throws {
         self.player = player
         var config = lux_ui_config()
         config.struct_size = UInt32(MemoryLayout<lux_ui_config>.size)

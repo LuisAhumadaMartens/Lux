@@ -48,7 +48,7 @@ mismatched library release is rejected during configuration, before compilation 
 
 The [C++ API reference](https://lux.cat/api/cpp/) documents every installed
 header. It is generated from the headers and the Markdown sidecars in
-[`docs/api/cpp/`](https://github.com/LuisAhumadaMartens/lux/tree/main/docs/api/cpp), never from source
+[`docs/api/cpp/`](https://github.com/LuisAhumadaMartens/Lux/tree/main/docs/api/cpp), never from source
 comments, and CI fails when a public symbol lacks documentation or an entry no longer matches a declaration
 ([ADR-0022](../adr/0022-documentation-site-and-api-reference.md)).
 
@@ -105,7 +105,7 @@ The [decoder chain](decoder-chain.md) describes how the shared reference player 
   *(open: D-18)*.
 - **UI renderers:** thin, platform-native views (Web Components, Jetpack Compose, SwiftUI, a desktop renderer
   *(open: D-19)*) that draw what `umbra::ui` tells them to, styled exclusively by design tokens.
-- **Design tokens:** W3C Design Tokens (DTCG) JSON in [`design/tokens`](../../design/), generated into CSS,
+- **Design tokens:** W3C Design Tokens (DTCG) JSON in [`themes/classic/tokens`](../../themes/classic/tokens/), generated into CSS,
   TypeScript, Swift, Kotlin and C++ ([generated outputs](../../design/README.md#generated-outputs)), and
   previewed live in the design playground ([ADR-0019](../adr/0019-design-tokens.md)).
 - **Demo apps:** `lux` desktop CLI/GUI, the web demo (GitHub Pages), Android/Google TV and iOS/tvOS apps.
@@ -175,7 +175,7 @@ preferences → per-source overrides. The schema format and generation contract 
 
 ```mermaid
 flowchart LR
-  Tokens["design/tokens/*.json (DTCG)"] --> CSS["CSS custom properties"]
+  Tokens["themes/classic/tokens/*.json (DTCG)"] --> CSS["CSS custom properties"]
   Tokens --> TS["TypeScript"]
   Tokens --> Swift["Swift"]
   Tokens --> Kotlin["Kotlin"]

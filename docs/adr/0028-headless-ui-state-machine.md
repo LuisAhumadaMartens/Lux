@@ -378,10 +378,11 @@ The issue's proposal is also corrected in three places:
 
 **Follow-ups**
 - #97 builds the prototype and meets the gate, then the regions, cross-region rules, invariants, effects,
-  ViewModel, frame-coalesced publication, playhead, diagram tool and page, golden tests and fuzz. It also decides
-  whether the seek bar and the transport controls mirror in right-to-left layouts: Material Design keeps media
-  controls left to right, while Apple's current guidance flips controls that show progress. One rule applies to
-  every renderer.
+  ViewModel, frame-coalesced publication, playhead, diagram tool and page, golden tests and fuzz.
+- #1810 resolves the right-to-left layout question. Every renderer mirrors the control bar and timeline by default.
+  An integrator can select `menus-only` with `ui.controls.rtl_layout` to keep both left to right. Menus follow
+  the locale in either mode. The shared model publishes both directions and the physical focus graph. The
+  [control glyph table](../architecture/ui.md#right-to-left-controls) records how the symbols follow the bar.
 - #98 implements the frame-request hook, playhead extrapolation, the focus indicator and the shared keyboard map in
   the desktop renderer, and runs its screenshot tests in both pseudo-locales.
 - D-19 (#19, ADR-0030) supplies the desktop renderer's frame callback. A platform accessibility tree for desktop
@@ -487,7 +488,7 @@ The issue's proposal is also corrected in three places:
 
 ## References
 
-- [D-28 discussion](https://github.com/LuisAhumadaMartens/lux/issues/28)
+- [D-28 discussion](https://github.com/LuisAhumadaMartens/Lux/issues/28)
 - [WAI-ARIA Authoring Practices Guide](https://www.w3.org/WAI/ARIA/apg/):
   [slider](https://www.w3.org/WAI/ARIA/apg/patterns/slider/) ·
   [menu button](https://www.w3.org/WAI/ARIA/apg/patterns/menu-button/) ·

@@ -31,9 +31,17 @@ struct PortError {
 
 struct MediaChanged {};
 
+enum class PlaybackRequest : uint8_t { kPause, kResume };
+
+struct PlaybackRequested {
+  PlaybackRequest request = PlaybackRequest::kPause;
+};
+
 struct PlayerEvent {
   SeekTicket ticket = 0;
-  std::variant<NeedsData, StateChanged, PortError, MediaChanged> detail;
+  std::variant<NeedsData, StateChanged, PortError, MediaChanged,
+               PlaybackRequested>
+      detail;
 };
 
 class PlayerCallbacks {
@@ -48,6 +56,11 @@ class PlaybackControl {
   virtual absl::Status Seek(SeekTicket ticket, MediaTime position) = 0;
   virtual absl::Status SetDisplaySettings(const DisplaySettings& display) {
     static_cast<void>(display);
+    return absl::OkStatus();
+  }
+  virtual absl::Status SetAudioSessionSettings(
+      const AudioSessionSettings& settings) {
+    static_cast<void>(settings);
     return absl::OkStatus();
   }
   virtual absl::Status SetPlaybackRate(double rate) = 0;

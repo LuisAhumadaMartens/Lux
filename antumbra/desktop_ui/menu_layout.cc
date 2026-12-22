@@ -54,13 +54,25 @@ std::optional<Level> LevelOf(const umbra::ui::MenuSection& menu) {
   return level;
 }
 
-TextBlock BlockOf(const Metrics& metrics, std::string text, float font_size) {
+TextBlock BlockOf(const Metrics& metrics, std::string text, float font_size,
+                  TextDirection direction) {
   TextBlock block;
-  block.shaped =
-      metrics.input->shaper->Shape(text, metrics.input->catalogue->Direction());
+  block.shaped = metrics.input->shaper->Shape(text, direction);
   block.text = std::move(text);
   block.font_size = font_size;
   return block;
+}
+
+TextBlock BlockOf(const Metrics& metrics, std::string text, float font_size) {
+  return BlockOf(metrics, std::move(text), font_size,
+                 metrics.input->catalogue->Direction());
+}
+
+TextBlock Chevron(const Metrics& metrics, bool forward) {
+  return BlockOf(metrics, forward ? "\u203A" : "\u2039",
+                 metrics.style->font_body,
+                 metrics.mirrored ? TextDirection::kRightToLeft
+                                  : TextDirection::kLeftToRight);
 }
 
 float WidthOf(const TextBlock& block) {
@@ -101,7 +113,7 @@ Draft DraftItem(const Metrics& metrics, const MenuNode& node,
   float needed = style.medium + style.large + style.small +
                  WidthOf(draft.row.label) + style.medium;
   if (node.kind == MenuItemKind::kSubmenu) {
-    draft.row.marker = BlockOf(metrics, "\u203A", style.font_body);
+    draft.row.marker = Chevron(metrics, true);
     needed += style.small + WidthOf(*draft.row.marker);
     const std::string value = ValueOf(metrics, node);
     if (!value.empty()) {
@@ -118,7 +130,7 @@ Draft DraftHeader(const Metrics& metrics, const MenuNode& parent) {
   Draft draft;
   draft.row.header = true;
   draft.row.label = BlockOf(metrics, LabelOf(metrics, parent), style.font_body);
-  draft.row.marker = BlockOf(metrics, "\u2039", style.font_body);
+  draft.row.marker = Chevron(metrics, false);
   draft.needed = style.medium + style.large + style.small +
                  WidthOf(draft.row.label) + style.medium;
   return draft;
@@ -207,8 +219,7 @@ std::optional<MenuLayout> PlaceMenu(const LayoutInput& input,
   metrics.input = &input;
   metrics.style = &style;
   metrics.font = input.shaper->Metrics();
-  metrics.mirrored =
-      input.catalogue->Direction() == TextDirection::kRightToLeft;
+  metrics.mirrored = view_model.modes.rtl;
 
   std::vector<Draft> items;
   items.reserve(level->node->children.size());

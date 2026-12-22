@@ -340,10 +340,33 @@ the leading controls and then the trailing controls.
 - A focus change the platform makes itself arrives as `FocusControl{id}`. The machine accepts it for a focusable
   control and otherwise keeps its own target.
 
-**Right-to-left.** ADR-0028 left open whether the seek bar and transport controls mirror. The rule, for every
-renderer, is that the control bar does **not** mirror, following Material Design: time still runs left to right, and
-the seek bar's left and right still mean back and forward. Menus **do** mirror: with `rtl` set, left enters a
-submenu and right leaves it. `rtl` and the layout are in the modes section of the ViewModel.
+### Right-to-left controls
+
+In an Arabic or Hebrew interface, the play button starts on the right and elapsed time fills the seek bar from
+right to left. Setting `ui.controls.rtl_layout` to `menus-only` keeps the control bar and timeline left to right.
+Menus follow the locale in both modes. In a right-to-left menu, Left enters a submenu and Right leaves it.
+Both settings give the same layout in a left-to-right locale.
+
+The modes section exposes the locale direction as `rtl` and the effective bar direction as `control_bar_rtl`.
+Renderers lay out the leading and trailing slots from the bar's start edge. Logical control order, Tab order and
+media times stay stable. Pointer coordinates measured from the left edge map to `1 − x / width` on a mirrored
+timeline. Renderers apply the same mapping to the thumb, buffered ranges and ad markers. The machine publishes
+physical focus edges and interprets horizontal navigation, so a remote's Left key moves focus left and seeks
+forward on a mirrored timeline. The J and L shortcuts and accessibility increment actions keep their meanings.
+Changing the setting preserves the current focus target and playhead.
+
+Transport glyphs keep their conventional shapes when their buttons move across the bar. See
+[Microsoft’s mirroring guidance](https://learn.microsoft.com/en-us/globalization/fonts-layout/mirroring) and
+[UIKit playback semantics](https://developer.apple.com/documentation/uikit/uisemanticcontentattribute/playback).
+
+| Glyph | Direction on the bar |
+|-------|----------------------|
+| Play, pause | Keep the conventional right-pointing play triangle and vertical pause bars. |
+| Seek forward (fast-forward), seek back (rewind), skip ad | Keep the double triangles pointing right for fast-forward and left for rewind. The skip triangle points right towards its end bar. |
+| Seek slider | Keep the track and thumb shape. The fill starts at the timeline's start edge. |
+| Volume on, low, off | Keep the speaker and sound waves in their original orientation. |
+| Enter and exit fullscreen, picture-in-picture, captions | Keep the screen and caption symbols in their original orientation. |
+| Settings, error, dot, spinner, open external | Keep the original symbol. |
 
 ## Accessibility
 
@@ -428,6 +451,7 @@ created through the driver ([UI projection](ui-projection.md)); a change to a ke
 | `spinner_delay_ms` | `ui.spinner.delay_ms` | 500 |
 | `hidden_controls` | `ui.controls.hidden` | none |
 | `control_order` | `ui.controls.order` | built-in order |
+| `mirror_control_bar` | `ui.controls.rtl_layout` | `mirror` |
 | `pip_auto_enter` | `ui.pip.auto_enter` | off |
 | `pip_mirror_captions` | `ui.pip.mirror_captions` | on |
 | `ads_keyboard_shortcuts` | `ads.ui.keyboard_shortcuts_during_ads` | `media_keys_only` |

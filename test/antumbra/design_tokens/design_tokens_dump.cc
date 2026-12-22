@@ -105,16 +105,16 @@ tokens::Color Opaque(double red, double green, double blue, double alpha) {
 
 void WriteContexts(std::ostream& out) {
   std::string_view separator;
-  for (const tokens::Theme theme : tokens::kThemeValues) {
+  for (const tokens::Scheme scheme : tokens::kSchemeValues) {
     for (const tokens::Contrast contrast : tokens::kContrastValues) {
       for (const tokens::Density density : tokens::kDensityValues) {
         for (const tokens::Motion motion : tokens::kMotionValues) {
           for (const tokens::DynamicRange range : tokens::kDynamicRangeValues) {
-            out << separator << '"' << tokens::Name(theme) << '/'
+            out << separator << '"' << tokens::Name(scheme) << '/'
                 << tokens::Name(contrast) << '/' << tokens::Name(density) << '/'
                 << tokens::Name(motion) << '/' << tokens::Name(range)
                 << R"(":)";
-            WriteTokens(out, tokens::Resolve({.theme = theme,
+            WriteTokens(out, tokens::Resolve({.theme = scheme,
                                               .contrast = contrast,
                                               .density = density,
                                               .motion = motion,

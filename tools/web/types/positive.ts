@@ -24,7 +24,7 @@ import type { LuxUiEffectDetail, LuxUiFrame, LuxUiModesSection, LuxUiSectionName
 import { LuxCaptions } from "../../../web/lux_captions.mjs";
 import { IMA_DAI_SDK_URL, LuxImaDaiError, LuxImaDaiStream, loadImaDaiSdk } from "../../../web/lux_ima_dai.mjs";
 import type { LuxImaDaiCuePoint, LuxImaDaiLoadedStream, LuxImaDaiSeekPlan } from "../../../web/lux_ima_dai.mjs";
-import { IMA_ADS_CAPABILITIES, IMA_DEBUG_SDK_URL, IMA_SDK_URL, LuxImaAds, LuxImaError, loadImaSdk } from "../../../web/lux_ima_ads.mjs";
+import { IMA_ADS_CAPABILITIES, IMA_DEBUG_SDK_URL, IMA_SDK_URL, LuxImaAds, LuxImaError, bridgeImaAds, imaClientSideBreaks, loadImaSdk } from "../../../web/lux_ima_ads.mjs";
 import type { LuxImaAdsLoaded } from "../../../web/lux_ima_ads.mjs";
 import type { LuxCaptionCue, LuxCaptionDocument, LuxCaptionFrame } from "../../../web/lux_captions.mjs";
 import { CaptionLayer } from "../../../web/caption_layer.mjs";
@@ -128,9 +128,21 @@ const storedCues: readonly LuxStyledCue[] = textTrack.cues;
 for (const cue of textTrack.getCues()) {
   const copied: bigint | null = textTrack.addCue(cue);
   const firstClass: string | undefined = cue.runs[0]?.classes[0];
+  const growingRight: boolean = cue.verticalGrowingRight ?? false;
   void copied;
   void firstClass;
+  void growingRight;
 }
+const legacyCompleteCue: LuxStyledCue = {
+  id: 9n, startTime: 0, endTime: 1, runs: [], region: "", line: 0, position: 50, size: 100, alignment: "center",
+  positionAlignment: "auto", lineAlignment: "start", snapToLines: true, lineAuto: true, fadeInSeconds: 0,
+  fadeOutSeconds: 0, vertical: true, sizeIsRegionExtent: false, rightToLeft: false, rubyAnnotation: "",
+  assPlacement: 0, assScriptHeight: 0, constrainSizeToAnchor: false
+};
+const legacyCueId: bigint | null = textTrack.addCue(legacyCompleteCue);
+const currentCompleteCue: LuxStyledCue = { ...legacyCompleteCue, verticalGrowingRight: true };
+void legacyCueId;
+void currentCompleteCue;
 const bitmapCueId: bigint | null = textTrack.addBitmapCue({
   startTime: 0, endTime: 1, rgba: new Uint8ClampedArray(4), width: 1, height: 1, hasRegion: true, regionXPercent: 10
 });
@@ -316,3 +328,8 @@ void (IMA_DEBUG_SDK_URL satisfies string);
 void (new LuxImaError("load", "x").stage satisfies string);
 imaAds.contentComplete();
 imaAds.destroy();
+const imaBridge = bridgeImaAds({ ads: imaAds, player, toleranceSeconds: 1.5, resumeAfterBreak: true });
+const imaBridgeBreakId: string = imaBridge.activeBreakId;
+void imaBridgeBreakId;
+void imaClientSideBreaks([0, -1]);
+imaBridge.destroy();

@@ -13,7 +13,7 @@ public struct LuxUITheme: Sendable {
 
     public var onScrim: LuxUITheme {
         var context = context
-        context.theme = .dark
+        context.scheme = .dark
         return LuxUITheme(context: context, overrides: overrides)
     }
 
@@ -24,7 +24,7 @@ public struct LuxUITheme: Sendable {
         density: DesignTokens.Density
     ) -> DesignTokens.Context {
         DesignTokens.Context(
-            theme: colorScheme == .dark ? .dark : .light,
+            scheme: colorScheme == .dark ? .dark : .light,
             contrast: contrast == .increased ? .high : .normal,
             density: density,
             motion: reduceMotion ? .reduced : .full,

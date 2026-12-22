@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { extname, resolve } from "node:path";
 import { after, before, test } from "node:test";
@@ -88,7 +88,7 @@ async function open(options = {}, { settings = {}, attributes = "src=\"https://m
     const element = document.getElementById("p");
     globalThis.fixture = { element, player, ui: null, overrides };
     element.uiFactory = (target, uiOptions) => {
-      globalThis.fixture.ui = new FakeLuxUi(target, uiOptions, defaultSections(overrides));
+      globalThis.fixture.ui = new FakeLuxUi(target, uiOptions, defaultSections({ rtl: uiOptions.rtl, ...overrides }));
       return globalThis.fixture.ui;
     };
     element.player = player;
@@ -1251,10 +1251,103 @@ test("the player locale follows the lang attribute and mirrors right-to-left lan
     assert.notEqual(label, "Play");
     await fixture(page, "(element.setAttribute('lang', 'ar-XB'), 0)");
     assert.equal(await fixture(page, "element.shadowRoot.querySelector('[part=root]').getAttribute('dir')"), "rtl");
-    assert.equal(await fixture(page, "element.shadowRoot.querySelector('[part=bar]').getAttribute('dir')"), "ltr");
+    assert.equal(await fixture(page, "getComputedStyle(element.shadowRoot.querySelector('[part=bar]')).direction"), "rtl");
     assert.match(await page.locator("lux-player [part~=play-button]").getAttribute("aria-label"), /^\[.*\]$/);
   });
 });
+
+async function compareControlScreenshot(page, file) {
+  const actual = await page.locator("lux-player").screenshot({ animations: "disabled" });
+  if (process.env.LUX_UPDATE_RTL_GOLDENS === "1") {
+    await writeFile(file, actual);
+    return;
+  }
+  const expected = await readFile(file);
+  const changedFraction = await page.evaluate(async ([reference, capture]) => {
+    async function pixels(encoded) {
+      const image = new Image();
+      image.src = `data:image/png;base64,${encoded}`;
+      await image.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = image.width;
+      canvas.height = image.height;
+      const context = canvas.getContext("2d");
+      context.drawImage(image, 0, 0);
+      return context.getImageData(0, 0, canvas.width, canvas.height);
+    }
+    const [before, after] = await Promise.all([pixels(reference), pixels(capture)]);
+    if (before.width !== after.width || before.height !== after.height) {
+      return 1;
+    }
+    let changed = 0;
+    for (let i = 0; i < before.data.length; i += 4) {
+      if ([0, 1, 2].some((c) => Math.abs(before.data[i + c] - after.data[i + c]) > 40)) {
+        changed++;
+      }
+    }
+    return changed / (before.width * before.height);
+  }, [expected.toString("base64"), actual.toString("base64")]);
+  assert.ok(changedFraction < 0.03, `${file}: ${(changedFraction * 100).toFixed(2)}% changed pixels`);
+}
+
+for (const [language, trackLabel] of [["ar", "العربية"], ["he", "עברית"]]) {
+  test(`the ${language} player paints and seeks from the selected end of the control bar`, async () => {
+    const sections = { position: 25_000_000, buffered: [[35_000_000, 65_000_000]], volume: 0.4 };
+    const attributes = `controls lang="${language}"`;
+    await withPlayer({ reducedMotion: "reduce", colorScheme: "light", deviceScaleFactor: 1 }, { sections, attributes, settings: { "ui.pip.enabled": false } }, async (page) => {
+      assert.equal(await fixture(page, "ui.options.rtl"), true);
+      await fixture(page, "(element.cueMarkers = [75], 0)");
+      await page.evaluate(() => {
+        const { ui } = globalThis.fixture;
+        const controls = structuredClone(ui.sections.controls);
+        Object.assign(controls.items.find(({ name }) => name === "skip_ad"), { visible: true, enabled: true });
+        ui.update({ controls });
+      });
+      const track = page.locator("[part=seekbar-track]");
+      const bar = page.locator("[part=bar]");
+      const seek = page.locator("[part=seek]");
+      const root = { id: "captions", kind: "submenu", children: [
+        { id: language, kind: "choice", label_key: "menu.literal", label_args: { text: trackLabel }, selected: true, children: [] },
+      ] };
+      for (const mirror of [true, false]) {
+        await update(page, { modes: { control_bar_rtl: mirror }, menu: { open: true, path: [], highlighted: 0, root } });
+        assert.equal(await bar.evaluate((node) => getComputedStyle(node).direction), mirror ? "rtl" : "ltr");
+        const menu = page.getByRole("menuitemradio", { name: trackLabel });
+        assert.equal(await menu.evaluate((node) => getComputedStyle(node).direction), "rtl");
+        const play = await page.locator("[part~=play-button]").boundingBox();
+        const settings = await page.locator("[part~=settings-button]").boundingBox();
+        assert.equal(play.x > settings.x, mirror);
+        const panel = await page.locator("[part=menu]").boundingBox();
+        assert.equal(panel.x < play.x, mirror);
+        const box = await track.boundingBox();
+        for (const [part, start, end] of [["played", 0, 0.25], ["buffered", 0.35, 0.65], ["marker", 0.75, 0.75]]) {
+          const drawn = await page.locator(`[part=seekbar-${part}]`).boundingBox();
+          const offset = mirror ? box.x + box.width - drawn.x - drawn.width : drawn.x - box.x;
+          assert.ok(Math.abs(offset / box.width - start) < 0.005, part);
+          if (part !== "marker") {
+            assert.ok(Math.abs(drawn.width / box.width - (end - start)) < 0.005, part);
+          }
+        }
+        if (browserName === "chromium") {
+          const file = resolve(repositoryRoot, `test/web/ui_rtl/${language}-${mirror ? "mirror" : "menus-only"}.png`);
+          await compareControlScreenshot(page, file);
+        }
+        const iconTransform = (control) => page.locator(`[data-control=${control}] .icon`).evaluate((node) => getComputedStyle(node).transform);
+        assert.equal(await iconTransform("play_pause"), "none");
+        assert.equal(await iconTransform("skip_ad"), "none");
+        await update(page, { menu: { open: false } });
+        await clearCalls(page);
+        await page.mouse.click(box.x + 0.8 * box.width, box.y + box.height / 2);
+        const [[kind, { value }]] = await intents(page);
+        assert.equal(kind, "SEEK_TO_FRACTION");
+        assert.ok(Math.abs(value - (mirror ? 0.2 : 0.8)) < 0.01);
+        await fixture(page, "ui.handledKeys.delete('ArrowRight')");
+        await seek.press("ArrowRight");
+        assert.deepEqual((await intents(page)).at(-1), ["SEEK_STEPS", { argument: mirror ? -1 : 1 }]);
+      }
+    });
+  });
+}
 
 test("replacing the UI factory recreates the UI and detaching stops event handling", async () => {
   await withPlayer({}, { settings: defaults, state: playing }, async (page) => {

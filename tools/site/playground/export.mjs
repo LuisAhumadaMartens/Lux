@@ -2,7 +2,7 @@ import { oklchValue } from "./theme.mjs";
 
 export class ExportError extends Error {}
 
-const tokenDirectory = "design/tokens";
+const tokenDirectory = "themes/classic/tokens";
 const files = Object.freeze([
   { key: "primitives", name: "primitives.tokens.json" },
   { key: "semantic", name: "semantic.tokens.json" },

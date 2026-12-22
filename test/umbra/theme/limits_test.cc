@@ -75,11 +75,12 @@ TEST(ThemeLimitsTest, TheMinimalThemeIsValid) {
 TEST(ThemeLimitsTest, FilesAreCappedAt512) {
   ThemeFiles files = MinimalTheme();
   for (size_t index = files.size(); index < kMaxFiles; ++index) {
-    files["icons/i" + std::to_string(index) + ".svg"] = "x";
+    files["icons/i" + std::to_string(index) + ".svg"] =
+        files.at("icons/play.svg");
   }
   ASSERT_EQ(files.size(), kMaxFiles);
   ExpectAccepted(files);
-  files["icons/one-more.svg"] = "x";
+  files["icons/one-more.svg"] = files.at("icons/play.svg");
   ExpectRejected(files, "theme.limit.files");
 }
 
@@ -89,9 +90,9 @@ TEST(ThemeLimitsTest, SizeIsCappedAtOneMebibyteApartFromFonts) {
   for (const auto& [path, content] : files) {
     total += content.size();
   }
-  files["icons/fill.svg"] = std::string(kMaxTotalBytes - total, 'x');
+  files["LICENCE"].append(kMaxTotalBytes - total, 'x');
   ExpectAccepted(files);
-  files["icons/fill.svg"].push_back('x');
+  files["LICENCE"].push_back('x');
   ExpectRejected(files, "theme.limit.size");
 }
 

@@ -1118,6 +1118,11 @@
       "type": "string_list",
       "url": "reference/settings/ui/#ui.controls.order"
     },
+    "ui.controls.rtl_layout": {
+      "default": "mirror",
+      "type": "enum",
+      "url": "reference/settings/ui/#ui.controls.rtl_layout"
+    },
     "ui.controls.seek_step_ms": {
       "default": 5000,
       "type": "duration",

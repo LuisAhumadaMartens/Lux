@@ -1,11 +1,14 @@
 import {
   contexts,
   defaultContext,
+  defaultSchemeContext,
+  schemeContexts,
   resolveTokens,
   tokenNames,
   tokenTypes,
   type Color,
   type Context,
+  type SchemeContext,
   type CubicBezier,
   type Overrides,
   type ShadowLayer,
@@ -56,12 +59,12 @@ function dump(tokens: Tokens): Json {
   return result;
 }
 
-function selections(): Context[] {
-  let result: Context[] = [defaultContext];
-  for (const modifier of Object.keys(contexts) as (keyof Context)[]) {
-    const next: Context[] = [];
+function selections(): SchemeContext[] {
+  let result: SchemeContext[] = [defaultSchemeContext];
+  for (const modifier of Object.keys(schemeContexts) as (keyof SchemeContext)[]) {
+    const next: SchemeContext[] = [];
     for (const selection of result) {
-      for (const option of contexts[modifier]) {
+      for (const option of schemeContexts[modifier]) {
         next.push({ ...selection, [modifier]: option });
       }
     }
@@ -77,10 +80,22 @@ function srgb(red: number, green: number, blue: number, alpha: number): Color {
 
 const output: { [key: string]: Json } = {};
 for (const selection of selections()) {
-  const key = (Object.keys(contexts) as (keyof Context)[])
+  const key = (Object.keys(schemeContexts) as (keyof SchemeContext)[])
     .map((modifier) => selection[modifier])
     .join("/");
   output[key] = dump(resolveTokens(selection));
+}
+
+const legacy: Context = { ...defaultContext, theme: "light" };
+const lightScheme: SchemeContext = { ...defaultContext, scheme: "light" };
+if (
+  { ...defaultContext }.theme !== { ...defaultSchemeContext }.scheme ||
+  { ...contexts }.theme !== { ...schemeContexts }.scheme ||
+  Object.keys(contexts).length !== Object.keys(schemeContexts).length ||
+  JSON.stringify(resolveTokens(legacy)) !== JSON.stringify(resolveTokens(lightScheme)) ||
+  JSON.stringify(resolveTokens(legacy)) === JSON.stringify(resolveTokens())
+) {
+  throw new Error("The legacy theme and canonical scheme contexts must select the same colours");
 }
 
 const semantic: Overrides = {

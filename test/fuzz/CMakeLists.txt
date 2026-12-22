@@ -162,6 +162,12 @@ lux_add_fuzz_target(
   LIBRARIES umbra::theme)
 
 lux_add_fuzz_target(
+  NAME theme_svg_fuzzer
+  SOURCES theme_svg_fuzzer/theme_svg_fuzzer.cc
+  CORPUS theme_svg_fuzzer/corpus
+  LIBRARIES umbra::theme)
+
+lux_add_fuzz_target(
   NAME mp4_demuxer_fuzzer
   SOURCES mp4_demuxer_fuzzer/mp4_demuxer_fuzzer.cc
   CORPUS mp4_demuxer_fuzzer/corpus
@@ -458,7 +464,7 @@ lux_add_fuzz_target(
   SOURCES srt_parser_fuzzer/srt_parser_fuzzer.cc
   CORPUS srt_parser_fuzzer/corpus
   DICT srt_parser_fuzzer/srt_parser_fuzzer.dict
-  LIBRARIES umbra::player)
+  LIBRARIES umbra::player penumbra::subtitle_charset)
 
 lux_add_fuzz_target(
   NAME webvtt_fuzzer
