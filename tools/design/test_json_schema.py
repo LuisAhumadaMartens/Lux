@@ -155,6 +155,17 @@ class JsonSchemaTest(unittest.TestCase):
         self.assertFalse(valid(schema, {"old_price": "2"}))
         self.assertFalse(valid(schema, {"unknown": 2}))
 
+    def test_pattern_property_anchors_preserve_regex_literals(self):
+        for pattern, name in ((r"^[$]$", "$"), (r"^\\$", "\\")):
+            with self.subTest(pattern=pattern):
+                schema = {"patternProperties": {pattern: True}, "additionalProperties": False}
+                self.assertTrue(valid(schema, {name: 1}))
+                self.assertFalse(valid(schema, {name + "\n": 1}))
+
+    def test_invalid_property_patterns_report_the_schema_path(self):
+        with self.assertRaisesRegex(SchemaError, r"/patternProperties/\[: unterminated"):
+            Validator({"patternProperties": {"[": True}})
+
     def test_unevaluated_properties_count_annotations_of_matching_branches(self):
         schema = {
             "properties": {"a": {}},

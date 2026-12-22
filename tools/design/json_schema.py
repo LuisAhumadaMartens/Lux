@@ -57,7 +57,9 @@ PATTERNS = {}
 def compile_pattern(text):
     compiled = PATTERNS.get(text)
     if compiled is None:
-        compiled = re.compile(re.sub(r"(?<!\\)\$", r"\\Z", text))
+        literal_or_anchor = r"(\\.|\[\^?\]?(?:\\.|[^\\\]])*\])|\$"
+        pattern = re.sub(literal_or_anchor, lambda match: match[1] or r"\Z", text, flags=re.DOTALL)
+        compiled = re.compile(pattern)
         PATTERNS[text] = compiled
     return compiled
 
@@ -88,7 +90,13 @@ class Validator:
                 if not isinstance(argument, dict):
                     raise SchemaError(f"{pointer(subpath)}: expected a map of schemas")
                 for name, subschema in argument.items():
-                    self.check_keywords(subschema, subpath + (name,))
+                    location = subpath + (name,)
+                    if keyword == "patternProperties":
+                        try:
+                            compile_pattern(name)
+                        except re.error as error:
+                            raise SchemaError(f"{pointer(location)}: {error}") from error
+                    self.check_keywords(subschema, location)
             elif keyword in SCHEMA_LISTS:
                 if not isinstance(argument, list):
                     raise SchemaError(f"{pointer(subpath)}: expected a list of schemas")
