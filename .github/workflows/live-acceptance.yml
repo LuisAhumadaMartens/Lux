@@ -92,6 +92,7 @@ jobs:
         id: build-cli
         run: cmake --build --preset debug --target lux-cli
       - name: Start the live origins
+        id: live-origins
         run: tools/live_acceptance/serve.sh "$RUNNER_TEMP/live-servers" "$RUNNER_TEMP/live-acceptance/servers"
       - name: Play the live origins and check the evidence
         run: |
@@ -106,6 +107,20 @@ jobs:
           test -n "$lux_cli"
           python3 tools/live_acceptance/live_frame_latency.py "$lux_cli" \
             "$RUNNER_TEMP/live-acceptance/hls-frame-latency"
+      - name: Measure latency at the desktop UDP video sink
+        if: ${{ !cancelled() && steps.build-cli.outcome == 'success' }}
+        run: |
+          lux_cli=$(find build/debug -type f -name lux-cli -perm -u+x | head -n 1)
+          test -n "$lux_cli"
+          python3 tools/live_acceptance/live_frame_latency.py "$lux_cli" \
+            "$RUNNER_TEMP/live-acceptance/udp-frame-latency" --protocol udp
+      - name: Measure latency at the desktop RTMP video sink
+        if: ${{ !cancelled() && steps.live-origins.outcome == 'success' }}
+        run: |
+          lux_cli=$(find build/debug -type f -name lux-cli -perm -u+x | head -n 1)
+          test -n "$lux_cli"
+          python3 tools/live_acceptance/live_frame_latency.py "$lux_cli" \
+            "$RUNNER_TEMP/live-acceptance/rtmp-frame-latency" --protocol rtmp
       - name: Upload live evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9

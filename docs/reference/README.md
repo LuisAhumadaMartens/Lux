@@ -11,6 +11,7 @@ never edit it by hand ([ADR-0022](../adr/0022-documentation-site-and-api-referen
 | [HTMLMediaElement conformance](html-media-element-conformance.md) | `umbra/player/conformance.toml`, through `tools/api_conformance/generate.py` | Published |
 | [URL-player emulation](url-player-emulation.md) | `umbra/player/url_player_emulation.toml`, through `tools/url_player_emulation/generate.py` | Published |
 | [Settings reference](settings/README.md) | The settings schema ([ADR-0017](../adr/0017-settings-schema-and-configuration.md)), through `tools/settings/generate.py` | Published |
+| [Theme format](theme-format.md) | The schema and contract in `design/contract/`, through `tools/design/generate_theme_reference.py` | Contract reference |
 | C++ API reference: Umbra and the C ABI | Installed public headers and the sidecars in `docs/api/cpp/`, through Doxygen | Published at `/api/cpp/` on the site by #63 |
 | [TypeScript API reference](https://lux.cat/api/typescript/) | The web SDK's public declarations and sidecars, through an in-tree generator | Published with the site |
 | Kotlin and Swift API references | Each SDK's public declarations and sidecars | Planned at `/api/kotlin/` and `/api/swift/` in M6 and M7 |

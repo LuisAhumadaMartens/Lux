@@ -125,6 +125,14 @@ TEST(JsonNumberTest, CanonicalSpellingFollowsRfc8785) {
            NumberCase{.literal = "1.5e30", .canonical = "1.5e+30"},
            NumberCase{.literal = "123456789012345",
                       .canonical = "123456789012345"},
+           NumberCase{.literal = "9007199254740993",
+                      .canonical = "9007199254740992"},
+           NumberCase{.literal = "1000000000000000128",
+                      .canonical = "1000000000000000100"},
+           NumberCase{.literal = "1.7976931348623157e308",
+                      .canonical = "1.7976931348623157e+308"},
+           NumberCase{.literal = "-4.9406564584124654e-324",
+                      .canonical = "-5e-324"},
            NumberCase{.literal = "0.123456789012345",
                       .canonical = "0.123456789012345"},
        }) {
@@ -134,10 +142,9 @@ TEST(JsonNumberTest, CanonicalSpellingFollowsRfc8785) {
   }
 }
 
-TEST(JsonNumberTest, RefusesNumbersADoubleCannotCarryExactly) {
-  EXPECT_FALSE(JsonNumber::FromLiteral("1234567890123456")->Canonical().ok());
+TEST(JsonNumberTest, RefusesNumbersOutsideTheBinary64Range) {
   EXPECT_FALSE(JsonNumber::FromLiteral("1e400")->Canonical().ok());
-  EXPECT_FALSE(JsonNumber::FromLiteral("1e-400")->Canonical().ok());
+  EXPECT_EQ(Canonical("-1e-400"), "0");
   EXPECT_FALSE(JsonNumber::FromLiteral("1e99999999999")->Canonical().ok());
 }
 
@@ -148,10 +155,12 @@ TEST(JsonCanonicalTest, SortsMembersAndNormalisesNumbers) {
 
 TEST(JsonCanonicalTest, MatchesTheRfcSample) {
   EXPECT_EQ(
-      Canonical(R"({"numbers":[1E30,4.50,2e-3,0.000000000000000000000000001],)"
-                R"("string":"\u20ac$\u000F\u000aA'\u0042\u0022\u005c\\\"\/",)"
-                R"("literals":[null,true,false]})"),
-      "{\"literals\":[null,true,false],\"numbers\":[1e+30,4.5,0.002,1e-27],"
+      Canonical(
+          R"({"numbers":[333333333.33333329,1E30,4.50,2e-3,0.000000000000000000000000001],)"
+          R"("string":"\u20ac$\u000F\u000aA'\u0042\u0022\u005c\\\"\/",)"
+          R"("literals":[null,true,false]})"),
+      "{\"literals\":[null,true,false],\"numbers\":[333333333.3333333,1e+30,4."
+      "5,0.002,1e-27],"
       "\"string\":\"\xe2\x82\xac$\\u000f\\nA'B\\\"\\\\\\\\\\\"/\"}");
 }
 
@@ -171,7 +180,7 @@ TEST(JsonCanonicalTest, SerialisingTwiceGivesTheSameText) {
 }
 
 TEST(JsonCanonicalTest, ReportsANumberItCannotSpell) {
-  auto parsed = ParseJson("[1234567890123456789]", Defaults());
+  auto parsed = ParseJson("[1e999]", Defaults());
   ASSERT_TRUE(parsed.ok());
   EXPECT_FALSE(SerializeCanonicalJson(*parsed).ok());
 }

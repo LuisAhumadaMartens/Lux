@@ -52,7 +52,9 @@ before the renderer draws it. The text fixtures are in
   differently coloured Arabic glyphs in left-to-right and right-to-left
   dialogue. It uses the existing synthetic attachment font for the Arabic
   glyphs and bundled Inter for the Latin text. A Japanese sidecar uses a
-  test-only font to cover kanji, hiragana, and Japanese punctuation.
+  test-only font to cover kanji, hiragana, and Japanese punctuation. Its second
+  cue switches from bundled Inter to the attached Japanese face using an inline
+  font override, then resets to Inter in the same line.
   An SSA sidecar covers legacy alignment at three points in a fade. A fallback
   case checks that unsupported drawings, karaoke, and transforms produce a
   parser warning and leave only the caption text visible in its original style.
