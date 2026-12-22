@@ -588,6 +588,27 @@ TEST_P(CaptionGoldenTest, AssMixedDirectionStyledRuns) {
   testing::ExpectGolden("caption_ass_mixed_direction", rig->Render());
 }
 
+TEST_P(CaptionGoldenTest, AssJapaneseCaption) {
+  auto track = NewTrack(TextTrackKind::kSubtitles);
+  ASSERT_TRUE(umbra::player::internal::LoadTextTrackPayload(
+      *track, Fixture("japanese.ass"), "", false));
+  auto active = ActiveAt(*track, kPresentationOffsetSeconds);
+  ASSERT_EQ(active.size(), 1U);
+  ASSERT_EQ(active.front().runs.size(), 1U);
+  EXPECT_EQ(active.front().runs.front().text, "日本語の字幕、映像。");
+  const auto font = testing::ReadFile(std::string(LUX_UI_CAPTION_FIXTURE_DIR) +
+                                      "/noto_sans_jp_subset.ttf");
+  ASSERT_TRUE(font.has_value());
+  auto rig = CaptionRig(std::move(active), kPresentationOffsetSeconds);
+  if (rig == nullptr) {
+    return;
+  }
+  rig->ui->SetCaptionFonts(
+      std::make_shared<const std::vector<penumbra::SharedBytes>>(std::vector{
+          penumbra::SharedBytes::Adopt({font->begin(), font->end()})}));
+  testing::ExpectGolden("caption_ass_japanese", rig->Render());
+}
+
 TEST_P(CaptionGoldenTest, AssViewerTextColourOverridesAuthorColour) {
   auto track = NewTrack(TextTrackKind::kSubtitles);
   ASSERT_TRUE(umbra::player::internal::LoadTextTrackPayload(
