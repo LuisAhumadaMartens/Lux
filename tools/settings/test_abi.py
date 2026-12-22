@@ -258,7 +258,8 @@ class AbiGeneratorTest(unittest.TestCase):
                  if line.startswith("| `") and "LUX_EVENT_" in line]
         bindings = json.loads(
             (ROOT / "web/bindings.json").read_text(encoding="utf-8"))
-        self.assertEqual(names, bindings["events"])
+        self.assertEqual(names, bindings["events"][:len(names)])
+        self.assertEqual(bindings["events"][len(names):], ["outputcommitted"])
 
     def test_reference_shows_the_detail_only_where_an_event_has_one(self):
         source = copy.deepcopy(self.source)
