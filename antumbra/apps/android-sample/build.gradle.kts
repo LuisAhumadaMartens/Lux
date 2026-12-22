@@ -2,6 +2,8 @@ plugins {
     alias(libs.plugins.android.application)
 }
 
+base.archivesName.set("android-sample")
+
 android {
     namespace = "cat.lux.sample"
     compileSdk = providers.gradleProperty("lux.compileSdk").get().toInt()
