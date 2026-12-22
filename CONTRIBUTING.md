@@ -11,7 +11,7 @@ contributions to the code.
 1. Read the [vision](docs/vision.md), the [architecture overview](docs/architecture/overview.md) and
    [how we work](docs/process.md).
 2. Check the [board](https://github.com/users/LuisAhumadaMartens/projects) and the
-   [open definitions](https://github.com/LuisAhumadaMartens/lux/issues?q=is%3Aopen+label%3Atype%3Adefinition).
+   [open definitions](https://github.com/LuisAhumadaMartens/Lux/issues?q=is%3Aopen+label%3Atype%3Adefinition).
    Work that is **blocked by** an open definition should not start until the definition is settled.
 
 ## Proposing a design change

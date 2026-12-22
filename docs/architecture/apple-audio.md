@@ -130,7 +130,7 @@ ctest --test-dir build/apple -R 'penumbra_apple_(audio|core_media)'
 ```
 
 `AvAudioSessionBackend` compiles only for iOS and tvOS. It has no automated test, because the simulator tests that
-would exercise it are the job of [#202](https://github.com/LuisAhumadaMartens/lux/issues/202).
+would exercise it are the job of [#202](https://github.com/LuisAhumadaMartens/Lux/issues/202).
 
 ## Not covered yet
 

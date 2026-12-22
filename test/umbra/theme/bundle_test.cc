@@ -167,6 +167,34 @@ TEST(BundleTest, ABundleHoldingForbiddenContentIsRejectedOnUnpack) {
   EXPECT_TRUE(HasRule(diagnostics, "theme.file.script"));
 }
 
+TEST(BundleTest, ChecksSvgOnBothPackingAndUnpacking) {
+  ThemeFiles files = MinimalTheme();
+  files["icons/play.svg"] = "<svg viewBox='0 0 24 24'><text/></svg>";
+  std::vector<Diagnostic> diagnostics;
+  EXPECT_FALSE(PackBundle(files, diagnostics).has_value());
+  EXPECT_TRUE(HasRule(diagnostics, "theme.svg.invalid"))
+      << Describe(diagnostics);
+  diagnostics.clear();
+  EXPECT_FALSE(
+      UnpackBundle(
+          R"({"bundle":1,"files":{"theme.json":{},"preview.svg":"<svg viewBox='0 0 24 24'><text/></svg>"}})",
+          diagnostics)
+          .has_value());
+  EXPECT_TRUE(HasRule(diagnostics, "theme.svg.invalid"))
+      << Describe(diagnostics);
+}
+
+TEST(BundleTest, KeepsRouteArtworkOnThePlatform) {
+  for (const char* path : {"icons/airplay.svg", "icons/cast.svg",
+                           "decorations/airplay.svg", "decorations/cast.svg"}) {
+    ThemeFiles files = MinimalTheme();
+    files[path] = files.at("icons/play.svg");
+    std::vector<Diagnostic> diagnostics;
+    EXPECT_FALSE(PackBundle(files, diagnostics).has_value()) << path;
+    EXPECT_NE(Describe(diagnostics).find(path), std::string::npos);
+  }
+}
+
 TEST(BundleTest, ANonCanonicalBundleUnpacksWithAWarning) {
   std::vector<Diagnostic> diagnostics;
   auto unpacked = UnpackBundle(

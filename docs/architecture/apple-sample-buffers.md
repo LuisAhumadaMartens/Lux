@@ -30,7 +30,7 @@ The description also carries:
 - The pixel aspect ratio, only when it differs from one to one.
 
 HDR static metadata and Dolby Vision configuration are not mapped yet. They arrive with the HDR output work in
-[#261](https://github.com/LuisAhumadaMartens/lux/issues/261).
+[#261](https://github.com/LuisAhumadaMartens/Lux/issues/261).
 
 ## Sample buffers
 

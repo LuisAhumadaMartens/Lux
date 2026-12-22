@@ -6,14 +6,14 @@
     "3": "Best effort. It builds or loads, but no promise, and a defect there does not block a release."
   },
   "evidence": {
-    "adr39": {"url": "https://github.com/LuisAhumadaMartens/lux/blob/main/docs/adr/0039-compatibility-matrix-and-support-tiers.md", "label": "ADR-0039"},
-    "adr31": {"url": "https://github.com/LuisAhumadaMartens/lux/blob/main/docs/adr/0031-windows-support-scope-and-toolchain.md", "label": "ADR-0031"},
-    "adr13": {"url": "https://github.com/LuisAhumadaMartens/lux/blob/main/docs/adr/0013-cpp-language-standard.md", "label": "ADR-0013"},
-    "adr37": {"url": "https://github.com/LuisAhumadaMartens/lux/blob/main/docs/adr/0037-wasm-threading-and-cross-origin-isolation.md", "label": "ADR-0037"},
-    "adr04": {"url": "https://github.com/LuisAhumadaMartens/lux/blob/main/docs/adr/0004-web-output-hybrid-mse-webcodecs.md", "label": "ADR-0004"},
-    "adr05": {"url": "https://github.com/LuisAhumadaMartens/lux/blob/main/docs/adr/0005-drm-scope.md", "label": "ADR-0005"},
-    "adr08": {"url": "https://github.com/LuisAhumadaMartens/lux/blob/main/docs/adr/0008-ads-architecture.md", "label": "ADR-0008"},
-    "arch": {"url": "https://github.com/LuisAhumadaMartens/lux/blob/main/docs/architecture/overview.md", "label": "Architecture overview"}
+    "adr39": {"url": "https://github.com/LuisAhumadaMartens/Lux/blob/main/docs/adr/0039-compatibility-matrix-and-support-tiers.md", "label": "ADR-0039"},
+    "adr31": {"url": "https://github.com/LuisAhumadaMartens/Lux/blob/main/docs/adr/0031-windows-support-scope-and-toolchain.md", "label": "ADR-0031"},
+    "adr13": {"url": "https://github.com/LuisAhumadaMartens/Lux/blob/main/docs/adr/0013-cpp-language-standard.md", "label": "ADR-0013"},
+    "adr37": {"url": "https://github.com/LuisAhumadaMartens/Lux/blob/main/docs/adr/0037-wasm-threading-and-cross-origin-isolation.md", "label": "ADR-0037"},
+    "adr04": {"url": "https://github.com/LuisAhumadaMartens/Lux/blob/main/docs/adr/0004-web-output-hybrid-mse-webcodecs.md", "label": "ADR-0004"},
+    "adr05": {"url": "https://github.com/LuisAhumadaMartens/Lux/blob/main/docs/adr/0005-drm-scope.md", "label": "ADR-0005"},
+    "adr08": {"url": "https://github.com/LuisAhumadaMartens/Lux/blob/main/docs/adr/0008-ads-architecture.md", "label": "ADR-0008"},
+    "arch": {"url": "https://github.com/LuisAhumadaMartens/Lux/blob/main/docs/architecture/overview.md", "label": "Architecture overview"}
   },
   "platforms": [
     {"name": "Web, desktop", "floor": "Chromium browsers and Firefox, current and previous (plus Firefox ESR); Safari 17.1", "tier": 1, "evidence": ["adr39"]},

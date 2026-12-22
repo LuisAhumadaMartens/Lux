@@ -375,7 +375,7 @@ The proposal in #3 is corrected in five places to match accepted decisions:
 
 ## References
 
-- [D-03 discussion](https://github.com/LuisAhumadaMartens/lux/issues/3)
+- [D-03 discussion](https://github.com/LuisAhumadaMartens/Lux/issues/3)
 - [HTML: media elements](https://html.spec.whatwg.org/multipage/media.html) ·
   [ready states](https://html.spec.whatwg.org/multipage/media.html#ready-states) ·
   [playing the media resource](https://html.spec.whatwg.org/multipage/media.html#playing-the-media-resource) ·

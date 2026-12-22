@@ -4,7 +4,7 @@ Records of what a player presented, the recorder that a port writes them to, and
 A port that is given a recorder in PlayerConfig::evidence writes one EvidenceRecord for each frame it presents or
 drops, each span of audio that its device reads, each change of its clock and each state it reports. Umbra adds the
 element's events, seeks and rendition changes to the same recorder.
-[Playback evidence](https://github.com/LuisAhumadaMartens/lux/blob/main/docs/architecture/playback-evidence.md)
+[Playback evidence](https://github.com/LuisAhumadaMartens/Lux/blob/main/docs/architecture/playback-evidence.md)
 lists the fields that each kind uses, the recording rules and the wire format.
 
 \var penumbra::kEvidenceUnknown

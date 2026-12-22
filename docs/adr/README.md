@@ -1,7 +1,7 @@
 # Architecture Decision Records
 
 Settled decisions. Open questions live in
-[definition issues](https://github.com/LuisAhumadaMartens/lux/issues?q=label%3Atype%3Adefinition); see
+[definition issues](https://github.com/LuisAhumadaMartens/Lux/issues?q=label%3Atype%3Adefinition); see
 [how we work](../process.md).
 
 | # | Decision | Status |
