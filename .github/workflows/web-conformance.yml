@@ -265,10 +265,15 @@ jobs:
             runtime="$(sed -n 's/^runtime_id=//p' <<< "$selection")"
             device_type="$(sed -n 's/^device_type=//p' <<< "$selection")"
             udid="$(xcrun simctl create "Lux Safari $device" "$device_type" "$runtime")"
-            xcrun simctl bootstatus "$udid" -b
-            LUX_SAFARI_SIMULATOR="$device" LUX_SAFARI_SIMULATOR_UDID="$udid" \
-              node --test scripts/mse-playback.safari.test.mjs || status=1
-            xcrun simctl shutdown "$udid"
+            if ! { xcrun simctl bootstatus "$udid" -b &&
+                   xcrun simctl launch "$udid" com.apple.mobilesafari &&
+                   LUX_SAFARI_SIMULATOR="$device" LUX_SAFARI_SIMULATOR_UDID="$udid" \
+                     node --test scripts/mse-playback.safari.test.mjs; }; then
+              status=1
+              echo "::error::Safari conformance failed on $device simulator $udid"
+              xcrun simctl spawn "$udid" launchctl list | grep -Ei 'mobilesafari|webinspectord' || true
+            fi
+            xcrun simctl shutdown "$udid" || true
             xcrun simctl delete "$udid"
             udid=
           done
