@@ -21,7 +21,7 @@ inline constexpr size_t kMaxDiagnostics = 100;
 enum class Severity { kError, kWarning };
 
 struct Diagnostic {
-  Severity severity;
+  Severity severity = Severity::kError;
   std::string rule;
   std::string file;
   std::string member;
@@ -39,7 +39,7 @@ void Report(std::vector<Diagnostic>& diagnostics, Severity severity,
 [[nodiscard]] bool IsFontFile(std::string_view path);
 [[nodiscard]] bool IsBinaryFile(std::string_view path);
 
-void CheckFiles(const ThemeFiles& files, std::vector<Diagnostic>& diagnostics);
+bool CheckFiles(const ThemeFiles& files, std::vector<Diagnostic>& diagnostics);
 
 }
 

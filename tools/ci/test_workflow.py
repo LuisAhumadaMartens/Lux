@@ -454,6 +454,13 @@ class WorkflowTest(unittest.TestCase):
             step.get("run", "") for step in jobs["tokens_validate"]["steps"])
         self.assertIn("python3 tools/design/check_tokens.py", validate_commands)
         self.assertIn("python3 tools/design/check_drift.py", validate_commands)
+        reference_checks = [
+            step for step in jobs["tokens_validate"]["steps"]
+            if step.get("run") == "python3 tools/design/generate_theme_reference.py --check"
+        ]
+        self.assertEqual(len(reference_checks), 1)
+        self.assertNotIn("if", reference_checks[0])
+        self.assertNotIn("continue-on-error", reference_checks[0])
         steps = {step["name"]: step for step in jobs["tokens"]["steps"]}
         self.assertRegex(steps["Set up the pinned Node.js"]["with"]["node-version"],
                          r"^\d+\.\d+\.\d+$")
@@ -805,9 +812,24 @@ class AppleWorkflowTest(unittest.TestCase):
                      "antumbra/generated/*.swift", "antumbra/generated/apple/**",
                      "tools/apple/**", "docs/api/swift/**",
                      "docs/architecture/apple-packaging.md", "tools/ci/classify_apple.py",
-                     "tools/ci/require_apple_jobs.py",
+                     "tools/ci/require_apple_jobs.py", "perf/budgets.yaml",
+                     "tools/perf/budgets.py",
                      ".github/workflows/apple.yml"):
             self.assertIn(path, paths)
+
+    def test_xcframework_archive_must_pass_the_size_check_before_upload(self):
+        steps = self.workflow["jobs"]["apple-xcframework"]["steps"]
+        names = [step.get("name") for step in steps]
+        package = names.index("Package the XCFramework as a release dry run")
+        check = names.index("Check the XCFramework archive size")
+        upload = names.index("Upload the XCFramework release dry run")
+        self.assertLess(package, check)
+        self.assertLess(check, upload)
+        self.assertEqual(steps[check]["run"],
+                         "python3 tools/perf/budgets.py check-artifact-size size-apple-xcframework "
+                         "build/apple/package/Lux.xcframework.zip")
+        self.assertNotIn("if", steps[check])
+        self.assertNotIn("continue-on-error", steps[check])
 
     def test_labelling_a_pull_request_starts_the_workflow(self):
         self.assertCountEqual(self.workflow["on"]["pull_request"]["types"],
@@ -1486,6 +1508,12 @@ class LiveAcceptanceWorkflowTest(unittest.TestCase):
         latency = self.steps["Measure latency at the desktop HLS video sink"]["run"]
         self.assertIn("tools/live_acceptance/live_frame_latency.py", latency)
         self.assertIn("$RUNNER_TEMP/live-acceptance/hls-frame-latency", latency)
+        udp = self.steps["Measure latency at the desktop UDP video sink"]
+        self.assertIn("tools/live_acceptance/live_frame_latency.py", udp["run"])
+        self.assertIn("$RUNNER_TEMP/live-acceptance/udp-frame-latency", udp["run"])
+        self.assertIn("--protocol udp", udp["run"])
+        self.assertEqual(udp["if"],
+                         self.steps["Measure latency at the desktop HLS video sink"]["if"])
         upload = self.steps["Upload live evidence"]
         self.assertEqual(upload["if"], "always()")
         self.assertEqual(upload["with"]["path"], "${{ runner.temp }}/live-acceptance")

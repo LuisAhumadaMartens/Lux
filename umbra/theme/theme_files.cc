@@ -184,8 +184,11 @@ class Checker {
   Checker(const ThemeFiles* files, std::vector<Diagnostic>* diagnostics)
       : files_(files), diagnostics_(diagnostics) {}
 
-  void Run() {
+  bool Run() {
     CheckLimits();
+    if (!valid_) {
+      return false;
+    }
     for (const auto& [path, content] : *files_) {
       CheckFile(path, content);
     }
@@ -193,13 +196,19 @@ class Checker {
       Error("theme.manifest.missing", std::string(kManifestPath), "",
             "a theme folder needs a theme.json at its root");
     }
+    if (canonical_bytes_ > kMaxTotalBytes) {
+      Error("theme.limit.size", "", "",
+            "the canonical files exceed the theme byte limit");
+    }
     CheckTokens();
     CheckAliases();
+    return valid_;
   }
 
  private:
   void Error(std::string rule, std::string file, std::string member,
              std::string message) {
+    valid_ = false;
     Report(*diagnostics_, Severity::kError, std::move(rule), std::move(file),
            std::move(member), std::move(message));
   }
@@ -257,6 +266,8 @@ class Checker {
     }
     if (IsJsonFile(path)) {
       CheckJson(path, content);
+    } else {
+      canonical_bytes_ += content.size();
     }
   }
 
@@ -271,6 +282,13 @@ class Checker {
             std::string(parsed.status().message()));
       return;
     }
+    const auto canonical = base::SerializeCanonicalJson(*parsed);
+    if (!canonical.ok()) {
+      Error("theme.json.number", path, "",
+            std::string(canonical.status().message()));
+      return;
+    }
+    canonical_bytes_ += canonical->size();
     ScanAddresses(path, *parsed, "");
     if (EndsWith(path, ".tokens.json")) {
       parsed_tokens_.emplace(path, std::move(*parsed));
@@ -418,6 +436,8 @@ class Checker {
     }
   }
 
+  bool valid_ = true;
+  size_t canonical_bytes_ = 0;
   const ThemeFiles* files_;
   std::vector<Diagnostic>* diagnostics_;
   std::map<std::string, base::JsonValue> parsed_tokens_;
@@ -465,8 +485,8 @@ bool IsFontFile(std::string_view path) {
 
 bool IsBinaryFile(std::string_view path) { return IsFontFile(path); }
 
-void CheckFiles(const ThemeFiles& files, std::vector<Diagnostic>& diagnostics) {
-  Checker(&files, &diagnostics).Run();
+bool CheckFiles(const ThemeFiles& files, std::vector<Diagnostic>& diagnostics) {
+  return Checker(&files, &diagnostics).Run();
 }
 
 }
