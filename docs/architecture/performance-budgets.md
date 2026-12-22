@@ -76,8 +76,8 @@ A measurement that is missing fails the check unless `--allow-missing` is given.
 ### Web SDK tarball size
 
 The Wasm CI job checks the compressed `@lux.cat/player` tarball returned by `npm pack` before it runs the
-installed SDK tests. [The Linux x64 main run](https://github.com/LuisAhumadaMartens/lux/actions/runs/50715052333)
-and [a second hosted build](https://github.com/LuisAhumadaMartens/lux/actions/runs/50730691125) produced identical
+installed SDK tests. [The Linux x64 main run](https://github.com/LuisAhumadaMartens/Lux/actions/runs/50715052333)
+and [a second hosted build](https://github.com/LuisAhumadaMartens/Lux/actions/runs/50730691125) produced identical
 5,114,385-byte tarballs. The budget allows up to 5,400,000 bytes for the whole package.
 
 ```sh

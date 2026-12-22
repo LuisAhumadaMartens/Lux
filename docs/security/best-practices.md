@@ -113,6 +113,6 @@ until the maintainer confirms them. The MUST criterion `release_notes` depends o
 SUGGESTED criteria `test_most` and `version_tags` each have an open follow-up.
 
 As of 21 December 2026, the public registration is 96% complete and still lists `crypto_call` as Unmet. The badge
-owner can update that answer using the evidence from [#1506](https://github.com/LuisAhumadaMartens/lux/issues/1506).
+owner can update that answer using the evidence from [#1506](https://github.com/LuisAhumadaMartens/Lux/issues/1506).
 The badge owner also needs to set the registered repository URL to GitHub's canonical
 `https://github.com/LuisAhumadaMartens/Lux` and verify that the next Scorecard workflow run finds the badge.
