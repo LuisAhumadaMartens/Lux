@@ -357,6 +357,62 @@ How PQ and HLG video is tone-mapped to SDR; ToneMappingAlgorithm::kBt2390 by def
 \fn constexpr bool penumbra::DisplaySettings::operator==(const DisplaySettings&, const DisplaySettings&)
 Compares the rate-matching and HDR policies.
 
+\enum penumbra::AudioSessionCategory
+Value of the setting `audio.session.category`.
+
+\var penumbra::AudioSessionCategory::kPlayback
+The playback category: audio continues with the screen locked and the silent switch on.
+
+\var penumbra::AudioSessionCategory::kAmbient
+The ambient category: audio mixes with other apps and follows the silent switch.
+
+\enum penumbra::AudioSessionMode
+Value of the setting `audio.session.mode`.
+
+\var penumbra::AudioSessionMode::kMoviePlayback
+The movie playback mode, which suits video with a soundtrack.
+
+\var penumbra::AudioSessionMode::kDefault
+The default mode.
+
+\var penumbra::AudioSessionMode::kSpokenAudio
+The spoken audio mode, which pauses other spoken audio while it plays.
+
+\enum penumbra::AudioRouteSharingPolicy
+Value of the setting `audio.session.route_sharing_policy`.
+
+\var penumbra::AudioRouteSharingPolicy::kDefault
+The default policy.
+
+\var penumbra::AudioRouteSharingPolicy::kLongFormVideo
+The long-form video policy. It needs the playback category and exists on iOS only.
+
+\struct penumbra::AudioSessionSettings
+Resolved audio session settings that a player applies from creation and that `PlaybackControl::SetAudioSessionSettings` replaces later.
+
+A port without an audio session ignores them. The first four fields apply from creation only.
+
+\var bool penumbra::AudioSessionSettings::manage
+Whether the port configures and activates the shared audio session; true by default. When false, the port never calls `setCategory` or `setActive`.
+
+\var AudioSessionCategory penumbra::AudioSessionSettings::category
+Category that a managed session uses; AudioSessionCategory::kPlayback by default.
+
+\var AudioSessionMode penumbra::AudioSessionSettings::mode
+Mode that a managed session uses; AudioSessionMode::kMoviePlayback by default.
+
+\var AudioRouteSharingPolicy penumbra::AudioSessionSettings::route_sharing_policy
+Route sharing policy that a managed session uses; AudioRouteSharingPolicy::kLongFormVideo by default.
+
+\var bool penumbra::AudioSessionSettings::resume_after_interruption
+Whether playback resumes when an interruption ends and the system allows it; true by default.
+
+\var bool penumbra::AudioSessionSettings::pause_on_route_loss
+Whether playback pauses when the previous output device disappears; true by default.
+
+\fn constexpr bool penumbra::AudioSessionSettings::operator==(const AudioSessionSettings&, const AudioSessionSettings&)
+Compares every field.
+
 \struct penumbra::TimeRange
 A span of presentation time with a start and an end.
 
@@ -414,6 +470,10 @@ Resolved synchronisation settings, which the reference player applies to its med
 \var DisplaySettings penumbra::PlayerConfig::display
 Resolved display settings when the player is created, which the reference player gives to its video sink before
 the sink starts. Later changes arrive through `Player::SetDisplaySettings`.
+
+\var AudioSessionSettings penumbra::PlayerConfig::audio_session
+Resolved audio session settings when the player is created. Later changes to the two live fields arrive through
+`PlaybackControl::SetAudioSessionSettings`.
 
 \var bool penumbra::PlayerConfig::allow_preroll
 Whether Umbra may request decoded samples before playback becomes active.

@@ -24,6 +24,7 @@
 #include "penumbra/interface/encryption_info.h"
 #include "penumbra/interface/evidence.h"
 #include "penumbra/interface/media_time.h"
+#include "penumbra/interface/player.h"
 #include "penumbra/interface/port_types.h"
 #include "penumbra/interface/rational.h"
 #include "penumbra/interface/shared_bytes.h"
@@ -1353,6 +1354,131 @@ TEST_F(MachineTest, PauseWhilePausedFiresNothing) {
   ToReady();
   Pause();
   EXPECT_TRUE(Pull().empty());
+}
+
+void RequestPlayback(penumbra::test::FakePlayer* player,
+                     penumbra::PlaybackRequest request) {
+  ASSERT_TRUE(player->RequestPlayback(request).ok());
+}
+
+TEST_F(MachineTest, APortPauseRequestPausesAndFiresPause) {
+  ToPlaying();
+  Do([this] { RequestPlayback(Fake(), penumbra::PlaybackRequest::kPause); });
+  EXPECT_EQ(Pull(), (Names{"timeupdate", "pause"}));
+  EXPECT_TRUE(machine_->IsPaused());
+  EXPECT_EQ(Fake()->Rates().back(), 0.0);
+}
+
+TEST_F(MachineTest, APortResumeRequestResumesAPlayerThePortPaused) {
+  ToPlaying();
+  Do([this] { RequestPlayback(Fake(), penumbra::PlaybackRequest::kPause); });
+  Pull();
+  Do([this] { RequestPlayback(Fake(), penumbra::PlaybackRequest::kResume); });
+  EXPECT_EQ(Pull(), (Names{"play", "playing"}));
+  EXPECT_FALSE(machine_->IsPaused());
+  EXPECT_EQ(Fake()->Rates().back(), 1.0);
+}
+
+TEST_F(MachineTest, APortResumeRequestWithoutAPortPauseDoesNothing) {
+  ToReady();
+  Do([this] { RequestPlayback(Fake(), penumbra::PlaybackRequest::kResume); });
+  EXPECT_TRUE(Pull().empty());
+  EXPECT_TRUE(machine_->IsPaused());
+}
+
+TEST_F(MachineTest, APortPauseRequestWhilePausedDoesNotArmAResume) {
+  ToReady();
+  Do([this] {
+    RequestPlayback(Fake(), penumbra::PlaybackRequest::kPause);
+    RequestPlayback(Fake(), penumbra::PlaybackRequest::kResume);
+  });
+  EXPECT_TRUE(Pull().empty());
+  EXPECT_TRUE(machine_->IsPaused());
+}
+
+TEST_F(MachineTest, APauseByThePageCancelsAPortResume) {
+  ToPlaying();
+  Do([this] { RequestPlayback(Fake(), penumbra::PlaybackRequest::kPause); });
+  Pull();
+  Pause();
+  Do([this] { RequestPlayback(Fake(), penumbra::PlaybackRequest::kResume); });
+  EXPECT_TRUE(Pull().empty());
+  EXPECT_TRUE(machine_->IsPaused());
+}
+
+TEST_F(MachineTest, APlayByThePageCancelsAPortResume) {
+  ToPlaying();
+  Do([this] { RequestPlayback(Fake(), penumbra::PlaybackRequest::kPause); });
+  Pull();
+  StartPlayback();
+  Pull();
+  Pause();
+  Pull();
+  Do([this] { RequestPlayback(Fake(), penumbra::PlaybackRequest::kResume); });
+  EXPECT_TRUE(Pull().empty());
+  EXPECT_TRUE(machine_->IsPaused());
+}
+
+TEST_F(MachineTest, APortPauseRequestRejectsAPendingPlayWithAbort) {
+  Create();
+  Load();
+  Open();
+  StartPlayback();
+  Pull();
+  Do([this] { RequestPlayback(Fake(), penumbra::PlaybackRequest::kPause); });
+  EXPECT_EQ(Pull(), (Names{"timeupdate", "pause", "play:abort"}));
+}
+
+TEST_F(MachineTest, ALoadForgetsAPendingPortResume) {
+  ToPlaying();
+  Do([this] { RequestPlayback(Fake(), penumbra::PlaybackRequest::kPause); });
+  Pull();
+  Load();
+  Open();
+  Preroll();
+  Do([this] { RequestPlayback(Fake(), penumbra::PlaybackRequest::kResume); });
+  EXPECT_TRUE(machine_->IsPaused());
+}
+
+TEST_F(MachineTest, ThePlayerIsCreatedWithTheAudioSessionSettings) {
+  Create();
+  Do([this] {
+    machine_->SetAudioSessionSettings(
+        {.manage = false,
+         .category = penumbra::AudioSessionCategory::kAmbient,
+         .mode = penumbra::AudioSessionMode::kSpokenAudio,
+         .route_sharing_policy = penumbra::AudioRouteSharingPolicy::kDefault,
+         .resume_after_interruption = false,
+         .pause_on_route_loss = false});
+  });
+  Load();
+  Open();
+  EXPECT_FALSE(Fake()->Config().audio_session.manage);
+  EXPECT_EQ(Fake()->Config().audio_session.category,
+            penumbra::AudioSessionCategory::kAmbient);
+  EXPECT_EQ(Fake()->Config().audio_session.mode,
+            penumbra::AudioSessionMode::kSpokenAudio);
+  EXPECT_EQ(Fake()->Config().audio_session.route_sharing_policy,
+            penumbra::AudioRouteSharingPolicy::kDefault);
+  EXPECT_FALSE(Fake()->Config().audio_session.resume_after_interruption);
+  EXPECT_FALSE(Fake()->Config().audio_session.pause_on_route_loss);
+  EXPECT_TRUE(Fake()->AudioSessionUpdates().empty());
+}
+
+TEST_F(MachineTest, AudioSessionSettingChangesReachAnOpenPlayerOnce) {
+  ToReady();
+  Do([this] {
+    machine_->SetAudioSessionSettings(penumbra::AudioSessionSettings{});
+  });
+  EXPECT_TRUE(Fake()->AudioSessionUpdates().empty());
+  penumbra::AudioSessionSettings changed;
+  changed.resume_after_interruption = false;
+  Do([this, changed] {
+    machine_->SetAudioSessionSettings(changed);
+    machine_->SetAudioSessionSettings(changed);
+  });
+  EXPECT_EQ(Fake()->AudioSessionUpdates(),
+            (std::vector<penumbra::AudioSessionSettings>{changed}));
 }
 
 TEST_F(MachineTest, PauseRejectsPendingPlayWithAbort) {

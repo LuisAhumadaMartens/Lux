@@ -3,8 +3,9 @@
 [ADR-0045](../adr/0045-render-apple-playback-from-sample-buffers-with-an-avplayer-capability-in-m7.md) makes the
 audio renderer and the `AVSampleBufferRenderSynchronizer` the master clock of the Apple sample-buffer path.
 [#205](https://github.com/LuisAhumadaMartens/Lux/issues/205) builds the audio half of that path in
-`penumbra/apple`. Everything here builds only with `LUX_PORT=apple`, uses no Umbra header, and takes its options as a
-plain `AudioSessionConfig` so that the port can fill it from settings.
+`penumbra/apple`. Everything here builds only with `LUX_PORT=apple` and uses no Umbra header. The options arrive as
+`AudioSessionConfig`, an alias of `penumbra::AudioSessionSettings`, which Umbra fills from the settings and hands
+over in `PlayerConfig::audio_session`.
 
 | Piece | Target | Purpose |
 |-------|--------|---------|
@@ -12,6 +13,7 @@ plain `AudioSessionConfig` so that the port can fill it from settings.
 | `SampleBufferAudioOutput` | `penumbra::apple_audio` | Owns the renderer and the synchroniser; maps volume, mute, rate, and pitch. |
 | `AudioSessionController` | `penumbra::apple_audio` | Decides what interruptions and route changes do to playback. |
 | `AudioSessionNotificationBridge` | `penumbra::apple_audio` | Feeds `AVAudioSession` notifications to the controller. |
+| `AudioSessionAttachment` | `penumbra::apple_audio` | Runs the controller, the bridge and the backend of one player on a private serial queue. |
 | `AvAudioSessionBackend` | `penumbra::apple_audio` (iOS and tvOS only) | Calls `setCategory` and `setActive`. |
 
 ## Format descriptions and sample buffers
@@ -61,11 +63,39 @@ the backend and the playback object are injected, so the unit tests drive it wit
 | Other route changes | Ignored. |
 | `Deactivate` | Releases a managed session and tells other audio apps they may resume. |
 
+The controller does not touch playback itself. Its `PlaybackControl` is the player: `IsPlaying` is true after Umbra
+set a non-zero rate and after a resume request, and false after a pause request or a zero rate. `Pause` and `Resume`
+send `PlaybackRequested` with the player's current ticket on the control runner, and Umbra runs its own pause and
+play algorithms, so the element fires `pause` and `play`
+([platform playback requests](port-contract.md#platform-playback-requests),
+[ADR-0074](../adr/0074-let-a-port-ask-umbra-to-pause-and-resume-and-pass-audio-session-settings-in-the-player-config.md)).
+A page that calls `play()` or `pause()` after the request cancels the resume.
+
 With `audio.session.manage` set to false the controller never calls the backend, so Lux calls neither `setCategory`
 nor `setActive`; it still observes notifications, because that changes nothing in the session.
 
 The long-form video route sharing policy exists only on iOS and requires the playback category, so the backend uses
 the default policy with the ambient category and ignores the policy on tvOS.
+
+## Attaching the session to a player
+
+`CreateSampleBufferPlayer` takes an `AudioSessionFactory`, and `ApplePort` supplies `CreateSystemAudioSession` unless
+the embedder sets `ApplePortOptions::audio_session_factory`. A player attaches a session only when it has an audio
+stream. The attachment activates a managed session when the player is created and deactivates it when the player is
+destroyed.
+
+- The system attachment runs the controller, the bridge and the backend on one private serial `NSOperationQueue`, so
+  notifications, activation and policy changes never overlap, and the player's own state is read through an atomic.
+- Destroying the attachment removes the observers first, then deactivates on the queue and waits for it, so no
+  notification reaches a controller that is gone.
+- `PlaybackControl::SetAudioSessionSettings` reaches the controller as a policy change, so
+  `audio.resume_after_interruption` and `audio.pause_on_route_loss` apply to the next notification. The other four
+  keys apply at the next load.
+- When activation fails, for example because another app holds the session, `ApplePort` logs a warning and the
+  player works without a session.
+- macOS has no `AVAudioSession`: the attachment there uses a backend that does nothing and observes notifications
+  that nothing posts, so the same code path runs in the macOS tests.
+- The URL player takes no session; AVPlayer handles its own interruptions.
 
 ## Settings
 
@@ -83,8 +113,9 @@ of key names and the schema validator enforces it, so they carry the `audio.` pr
 
 ## Tests
 
-`penumbra_apple_audio_test` covers the controller with spies, the notification bridge with a private
-`NSNotificationCenter` and the output against the real renderer and synchroniser. The notification names and keys
+`penumbra_apple_audio_test` covers the controller with spies, the notification bridge and the attachment with a private
+`NSNotificationCenter`, and the output against the real renderer and synchroniser. `penumbra_apple_player_test` covers
+the requests and `IsPlaying` of the player, and `penumbra_apple_port_test` covers the factory and the live settings. The notification names and keys
 and the raw values of the interruption and route-change enumerations are literals on macOS, where `AVAudioSession`
 does not exist. On iOS and tvOS the same file uses the SDK constants and `static_assert`s that the literals match,
 so a drift fails the build of those slices. `penumbra_apple_core_media_test` adds the audio conversions, including
@@ -106,5 +137,6 @@ would exercise it are the job of [#202](https://github.com/LuisAhumadaMartens/Lu
 - The A/V offset at rates from 0.5 to 2.0 needs the measurement tool of #93 on a device.
 - The enqueue loop with back-pressure, seek flushes and the wiring of the output to the playback state machine
   belong with the renderer work in [#204](https://github.com/LuisAhumadaMartens/Lux/issues/204).
-- The Apple port (see [Apple sample buffers](apple-sample-buffers.md#port)) does not yet read the settings into `AudioSessionConfig` or activate the audio session; that wiring is the remaining part of #205.
+- `AvAudioSessionBackend` and real interruptions need a device or a simulator, because macOS has no `AVAudioSession`;
+  that belongs with [#202](https://github.com/LuisAhumadaMartens/Lux/issues/202).
 - Passthrough on an HDMI receiver is a manual check on an Apple TV.
