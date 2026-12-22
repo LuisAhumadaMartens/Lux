@@ -33,6 +33,9 @@ struct Rect {
   float height = 0;
 
   [[nodiscard]] float Right() const { return x + width; }
+  [[nodiscard]] float FromStart(float offset, float span, bool rtl) const {
+    return rtl ? Right() - offset - span : x + offset;
+  }
   [[nodiscard]] float Bottom() const { return y + height; }
   [[nodiscard]] Point Centre() const {
     return Point{x + (width / 2), y + (height / 2)};

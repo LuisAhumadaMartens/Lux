@@ -11,6 +11,7 @@
 #include <utility>
 #include <vector>
 
+#include "fake_subtitle_charset_converter.h"
 #include "gtest/gtest.h"
 #include "penumbra/interface/encoded_sample.h"
 #include "penumbra/interface/media_time.h"
@@ -815,6 +816,22 @@ TEST(TextTrackRoutingTest, WebVttTrackKeepsValidCuesBesideMalformedTiming) {
   ASSERT_EQ(cues.size(), 2U);
   EXPECT_EQ(cues[0].runs.front().text, "forwards");
   EXPECT_EQ(cues[1].runs.front().text, "last");
+}
+
+TEST(TextTrackRoutingTest, SubRipPayloadUsesTheSuppliedCharsetConverter) {
+  const std::string payload =
+      "1\n00:00:01,000 --> 00:00:02,000\n\x82\xa0\x82\xa2\n";
+  TextTrack converted(TextTrackKind::kSubtitles, "Japanese", "ja", 4096);
+  ASSERT_TRUE(LoadTextTrackPayload(
+      converted, payload, "windows-1252", true, 0.0, nullptr, true,
+      std::make_shared<const test::HiraganaSubtitleCharsetConverter>()));
+  EXPECT_EQ(converted.TextEncoding(), "shift_jis");
+  ASSERT_EQ(converted.CueCount(), 1U);
+  EXPECT_EQ(converted.CueAt(0)->runs.front().text, "あい");
+
+  TextTrack unconverted(TextTrackKind::kSubtitles, "Japanese", "ja", 4096);
+  ASSERT_TRUE(LoadTextTrackPayload(unconverted, payload, "windows-1252", true));
+  EXPECT_EQ(unconverted.TextEncoding(), "windows-1252");
 }
 
 TEST(TextTrackRoutingTest, RoutesTtmlImageCuesIntoTheBitmapList) {

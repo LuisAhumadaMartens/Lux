@@ -257,6 +257,73 @@ test("vertical text swaps the axes of the document", () => {
   assert.equal(rect.x, 1000 - 20 - rect.width);
 });
 
+test("vertical text that grows right counts its lines from the left edge", () => {
+  const { layer } = makeLayer();
+  layer.paint(documentOf([
+    cue("tall", "Tall", {
+      writing_mode: "vertical_lr",
+      box: {
+        horizontal: axis({ unit: "lines", offset: 1 }),
+        vertical: axis({ anchor: "centre", offset: 30, extent: 60 }),
+      },
+    }),
+  ]));
+  const node = cueNodes(layer)[0];
+  assert.equal(node.style.getPropertyValue("writing-mode"), "vertical-lr");
+  assert.equal(node.style.getPropertyValue("max-height"), "60%");
+  assert.equal(node.style.getPropertyValue("max-width"), "");
+  assert.equal(rectOf(node).x, 20);
+});
+
+test("a reused cue follows the inline extent when its writing axis changes", () => {
+  const { layer } = makeLayer();
+  const horizontal = cue("1", "One", {
+    box: { horizontal: axis({ extent: 40 }), vertical: axis() },
+  });
+  const vertical = cue("1", "One", {
+    writing_mode: "vertical_lr",
+    box: { horizontal: axis(), vertical: axis({ extent: 10 }) },
+  });
+  layer.paint(documentOf([horizontal]));
+  const [node] = cueNodes(layer);
+  assert.equal(node.style.getPropertyValue("max-width"), "40%");
+
+  layer.paint(documentOf([vertical]));
+  assert.equal(cueNodes(layer)[0], node);
+  assert.equal(node.style.getPropertyValue("max-height"), "10%");
+  assert.equal(node.style.getPropertyValue("max-width"), "");
+
+  layer.paint(documentOf([horizontal]));
+  assert.equal(cueNodes(layer)[0], node);
+  assert.equal(node.style.getPropertyValue("max-width"), "40%");
+  assert.equal(node.style.getPropertyValue("max-height"), "");
+});
+
+test("overlapping vertical cues stack in the direction their lines grow", () => {
+  const column = (id, mode, horizontal) => cue(id, id, {
+    writing_mode: mode,
+    box: { horizontal, vertical: axis({ anchor: "centre", offset: 50, extent: 100 }) },
+  });
+  const fromRight = axis({ from: "end", anchor: "end", unit: "lines", offset: 0 });
+  const fromLeft = axis({ unit: "lines", offset: 0 });
+  const { layer: growingLeft } = makeLayer();
+  growingLeft.paint(documentOf([
+    column("1", "vertical_rl", fromRight), column("2", "vertical_rl", fromRight),
+  ]));
+  const [first, second] = [...cueNodes(growingLeft)].map(rectOf);
+  assert.equal(first.x, 1000 - first.width);
+  assert.equal(second.x, first.x - second.width);
+  assert.equal(second.y, first.y);
+  const { layer: growingRight } = makeLayer();
+  growingRight.paint(documentOf([
+    column("1", "vertical_lr", fromLeft), column("2", "vertical_lr", fromLeft),
+  ]));
+  const [left, next] = [...cueNodes(growingRight)].map(rectOf);
+  assert.equal(left.x, 0);
+  assert.equal(next.x, left.width);
+  assert.equal(next.y, left.y);
+});
+
 test("flow cues that overlap stack away from the bottom edge", () => {
   const { layer } = makeLayer();
   layer.paint(documentOf([cue("1", "First"), cue("2", "Second")]));

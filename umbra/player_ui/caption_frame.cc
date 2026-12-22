@@ -159,14 +159,21 @@ AxisPlacement InlineAxis(const player::TextCue& cue) {
   return axis;
 }
 
-AxisPlacement BlockAxis(const player::TextCue& cue, bool vertical_writing) {
+std::string_view WritingModeName(const player::TextCue& cue) {
+  if (!cue.vertical) {
+    return "horizontal";
+  }
+  return cue.vertical_growing_right ? "vertical_lr" : "vertical_rl";
+}
+
+AxisPlacement BlockAxis(const player::TextCue& cue) {
   AxisPlacement axis;
   if (cue.snap_to_lines && !IsAss(cue)) {
     const int line = SnapLine(cue);
     const int index = line < 0 ? std::max(0, -line - 1) : line;
     axis.lines = true;
     axis.offset = index;
-    if (vertical_writing || line < 0) {
+    if (cue.vertical ? !cue.vertical_growing_right : line < 0) {
       axis.from_end = true;
       axis.anchor = Anchor::kEnd;
     }
@@ -376,7 +383,7 @@ void WriteCue(ui::JsonWriter& out, const CollectedCue& collected) {
     out.String(cue.region);
   }
   out.Key("writing_mode");
-  out.String(vertical ? "vertical_rl" : "horizontal");
+  out.String(WritingModeName(cue));
   out.Key("direction");
   out.String(cue.right_to_left ? "rtl" : "ltr");
   out.Key("text_align");
@@ -396,7 +403,7 @@ void WriteCue(ui::JsonWriter& out, const CollectedCue& collected) {
                  ? "fixed"
                  : "flow");
   const AxisPlacement inline_axis = InlineAxis(cue);
-  const AxisPlacement block_axis = BlockAxis(cue, vertical);
+  const AxisPlacement block_axis = BlockAxis(cue);
   AxisPlacement horizontal = vertical ? block_axis : inline_axis;
   AxisPlacement vertical_axis = vertical ? inline_axis : block_axis;
   if (vertical) {

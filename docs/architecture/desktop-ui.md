@@ -100,8 +100,12 @@ list is split into one draw call per clip change.
 - During an ad break, the rectangle above the band is reserved for provider UI. The layout exposes that rectangle,
   pointer input there is not translated into player input, and its overlap check verifies that each visible control
   stays clear. The ad position and countdown occupy the otherwise unused top row of the band.
-- Leading controls run left to right from `spacing.medium`; trailing controls are packed against the right edge. The
-  control bar does not mirror in right-to-left, following ui.md.
+- On window creation the first SDL preferred language determines the layout direction. In a right-to-left layout
+  the leading controls start at the right edge and the trailing controls sit on the left. Both sliders increase to
+  the left. Their hit targets, played and buffered ranges, ad markers and thumbs use the same coordinate system.
+  The integrator can set `ui.controls.rtl_layout` to `menus-only` to keep the bar left to right.
+- The play, pause, seek, skip-ad and speaker icons retain their orientation in both modes. Each clock keeps its
+  digits in reading order.
 - The volume slider is three targets wide. The clock reserves the width of its widest text. When the leading controls
   do not fit, the layout drops the volume slider first, then the clock.
 - The error panel is centred in the area above the band. Its icon and text are aligned to the start edge, which is the
@@ -322,7 +326,7 @@ to right. Non-desktop outputs are catalogue data only; their runtime formatting 
 
 | Target | Covers |
 |--------|--------|
-| `desktop_ui_unit_test` | The accessibility tree (roles, names, values, stable identifiers, hidden chrome, the menu, the error panel, announcements and the action mapping), the updates between two trees (added, removed and changed nodes, focus and announcements posted once), the publisher (one update per change, each announcement once, requests resolved against the published tree), on macOS the NSAccessibility elements (roles, values, frames, actions as requests, removal and teardown), shaping (kerning, tabular digits, right-to-left order), the glyph atlas, icons, strings, easing and fades, layout invariants (minimum targets, no overlap, the clock and volume dropping, no mirroring, token density), the settings menu (track and quality lists, panel placement, scrolling, mirroring, pointer picks, dismissal, hover and wheel), the draw list's determinism and the extrapolated playhead at 144 Hz. No GPU |
+| `desktop_ui_unit_test` | The accessibility tree (roles, names, values, stable identifiers, hidden chrome, the menu, the error panel, announcements and the action mapping), the updates between two trees (added, removed and changed nodes, focus and announcements posted once), the publisher (one update per change, each announcement once, requests resolved against the published tree), on macOS the NSAccessibility elements (roles, values, frames, actions as requests, removal and teardown), shaping (kerning, tabular digits, right-to-left order), the glyph atlas, icons, strings, easing and fades, layout invariants (minimum targets, no overlap, the clock and volume dropping, mirrored controls and slider coordinates, token density), the settings menu (track and quality lists, panel placement, scrolling, mirroring, pointer picks, dismissal, hover and wheel), the draw list's determinism and the extrapolated playhead at 144 Hz. No GPU |
 | `desktop_ui_golden_test` (label `golden`) | Golden screenshots through the real SDL_GPU path (Metal on macOS, lavapipe on Linux CI) for playing with controls, paused, buffering, error, controls hidden, the focus ring, high contrast, both pseudo-locales and the settings menu at its top level, scrolled in a submenu and mirrored; a token override; reduced motion; HiDPI; resource leak counters; and injected SDL keyboard and mouse events that drive play, pause, seek and volume |
 | `desktop_ui_literal_lint`, `desktop_ui_literal_lint.unit` | The literal-value lint and its tests |
 
@@ -420,7 +424,11 @@ cue-box fields of the cue model, and each format's adapter fills them:
   box that coordinate refers to.
 
 ASS and SSA cues keep their own placement and are laid out inside the fitted video rectangle. Vertical writing
-modes are not drawn yet; those cues lay out horizontally.
+modes are not drawn yet; those cues lay out horizontally. The cue model carries the direction in which the lines
+of a vertical cue progress (`TextCue::vertical` with `TextCue::vertical_growing_right`), and the layout engine
+places both directions, but the compositor shapes and paints horizontal lines only. Until it draws vertical lines
+it keeps the horizontal placement too, because a horizontal box placed by the vertical rules would sit beside the
+picture's centre instead of below it.
 
 ## Stubs and follow-ups
 
