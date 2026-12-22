@@ -109,10 +109,10 @@ Work through this list for each release you move across.
 - A first release. Until 1.0.0 is tagged, none of the rules above has been exercised against a published package, and
   the project has not yet used a deprecation alias for a real setting.
 - The release workflow that builds, signs, attests and publishes from a tag
-  ([#273](https://github.com/LuisAhumadaMartens/lux/issues/273)). It also fixes how breaking changes are labelled in the
+  ([#273](https://github.com/LuisAhumadaMartens/Lux/issues/273)). It also fixes how breaking changes are labelled in the
   generated notes.
 - The runtime deprecation warning for settings that are used through an alias.
 - A CI gate that compares the public surface of a release candidate with the previous release and fails on a removal
   that the policy does not allow.
 - The final package and product names
-  ([#376](https://github.com/LuisAhumadaMartens/lux/issues/376)).
+  ([#376](https://github.com/LuisAhumadaMartens/Lux/issues/376)).

@@ -46,9 +46,9 @@ Each place that implements or plans this rule was checked against the intended b
 
 | Place | Covers | Wording |
 |-------|--------|---------|
-| [#155](https://github.com/LuisAhumadaMartens/lux/issues/155) | Web fullscreen and PiP | Its ADR-0040 section says that a PiP request during an ad break is held and entered after the break. |
-| [#178](https://github.com/LuisAhumadaMartens/lux/issues/178) | Styled fullscreen during ad breaks | Its ADR-0040 section says that the request is held and entered when the break ends, if the user still wants it, and that there is no PiP entry while an ad plays. |
-| [#353](https://github.com/LuisAhumadaMartens/lux/issues/353) | PiP transitions in the headless machine | A request made during an ad break is held and entered after the break ends, and a cancelled request is dropped. |
+| [#155](https://github.com/LuisAhumadaMartens/Lux/issues/155) | Web fullscreen and PiP | Its ADR-0040 section says that a PiP request during an ad break is held and entered after the break. |
+| [#178](https://github.com/LuisAhumadaMartens/Lux/issues/178) | Styled fullscreen during ad breaks | Its ADR-0040 section says that the request is held and entered when the break ends, if the user still wants it, and that there is no PiP entry while an ad plays. |
+| [#353](https://github.com/LuisAhumadaMartens/Lux/issues/353) | PiP transitions in the headless machine | A request made during an ad break is held and entered after the break ends, and a cancelled request is dropped. |
 | [Headless UI](ui.md#picture-in-picture) | Notes on the headless state machine | The machine keeps the request as `Held`, exposes it as `pip.held`, emits nothing during the break and emits one PiP request when the break ends. The same section lists the cases in which a held request is dropped. |
 
 New text about PiP during ad breaks uses the same wording: held during the break, then entered after it.

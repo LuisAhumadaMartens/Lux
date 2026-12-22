@@ -10,7 +10,7 @@ your own program can do. This guide builds it and walks through the options you 
 
 ## Build it
 
-Install the prerequisites in the [contributing guide](https://github.com/LuisAhumadaMartens/lux/blob/main/CONTRIBUTING.md),
+Install the prerequisites in the [contributing guide](https://github.com/LuisAhumadaMartens/Lux/blob/main/CONTRIBUTING.md),
 then configure and build the release preset with the UI enabled so that the window exists:
 
 ```sh

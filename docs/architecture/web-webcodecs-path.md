@@ -205,7 +205,7 @@ A write that changes the stream configuration returns `kUnimplemented`. The refe
 the decoder and replays the sample when the change leads the write and the decoder has already produced output.
 Before the first output, the chain handles it as a write error. WebCodecs port wiring is in [#1073][web-port-wiring].
 
-[web-port-wiring]: https://github.com/LuisAhumadaMartens/lux/issues/1073
+[web-port-wiring]: https://github.com/LuisAhumadaMartens/Lux/issues/1073
 
 The candidate list follows `decode.prefer_hardware` as ADR-0057 sets out. Candidates are named `webcodecs`,
 `webcodecs-hardware` and `webcodecs-software`, of kind `kPlatformSoftware`, `kHardware` and `kPlatformSoftware`,
@@ -369,6 +369,12 @@ latency      = max(output_delay + max(queued, elapsed), 0)
 
 The reference player feeds the latency to its clock with the read time the ring
 recorded and slews changes larger than its threshold.
+
+When the sink resumes an audible context with an empty worklet queue, the reference player holds the clock
+until the first demand for samples in the current epoch. The canvas can show the frame at the held position and
+suspends frame lookahead until that demand. A seek or flush restores the hold for the new epoch. If a paused
+worklet still has queued samples, its clock can advance on resume. A muted or draining sink keeps its usual clock
+behaviour.
 
 The sink reads whole frames of interleaved 32-bit float audio. Each demand can read at most one second of
 audio and transfer at most 1 MiB. It samples the context time just before the read. A successful write records

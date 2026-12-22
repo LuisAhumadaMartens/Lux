@@ -26,13 +26,21 @@ export async function loadFixture(page, settings, source, width, threading, { me
         return { module: await create(), variant };
       },
     });
+    const outputLogs = [];
+    const info = console.info.bind(console);
+    console.info = (...args) => {
+      if (typeof args[0] === "string" && args[0].startsWith("web_output_selected ")) {
+        outputLogs.push(args[0]);
+      }
+      info(...args);
+    };
     const player = LuxPlayer.create(module, { video: element.videoElement });
     for (const [key, value] of Object.entries(values)) {
       player.setSetting(key, value);
     }
     const errors = [];
     const playbackEvents = [];
-    globalThis.fixture = { element, player, errors, playbackEvents };
+    globalThis.fixture = { element, player, errors, playbackEvents, outputLogs };
     if (measurePlayback) {
       const initialWasmHeapBytes = module.HEAPU8.byteLength;
       let firstFrameMs = null;
@@ -77,7 +85,10 @@ export const h264Clips = [
     probe: { ...adaptiveProbe, inputMimeType: "video/mp2t" },
   },
   { format: "H.264/AAC HLS fMP4", source: hlsFmp4Source, height: 90, audio: true, probe: adaptiveProbe },
-  { format: "H.264/AAC DASH", source: "/mse/dash.mpd", height: 90, audio: true, probe: adaptiveProbe },
+  {
+    format: "H.264/AAC DASH", source: "/mse/dash.mpd", height: 90, audio: true,
+    probe: adaptiveProbe, outputReason: "committed",
+  },
   {
     format: "H.264/AAC Matroska remuxed to fMP4", source: "/mse/matroska.mkv", height: 90, audio: true,
     sync: { videoStartsLater: 0, audioEndsLater: -0.001 },
@@ -180,7 +191,13 @@ export async function assertOutputPolicy(page, source, probe, context) {
   context.diagnostic(JSON.stringify(decisions[0]));
 }
 
-export async function assertMsePlayback(page, { source, height, audio, video = true, sync, probe }, context, {
+export async function assertOutputLog(page, context, path, reason) {
+  const messages = await page.evaluate(() => globalThis.fixture.outputLogs);
+  assert.deepEqual(messages, [`web_output_selected path=${path} reason=${reason}`]);
+  context.diagnostic(messages[0]);
+}
+
+export async function assertMsePlayback(page, { source, height, audio, video = true, sync, probe, outputReason }, context, {
   click, checkPolicy, onBeforeClick,
 }) {
   await page.waitForFunction(() => {
@@ -200,6 +217,9 @@ export async function assertMsePlayback(page, { source, height, audio, video = t
     const { element, player, playbackEvents } = globalThis.fixture;
     return (element.videoElement.ended && player.ended && playbackEvents.includes("ended")) || element.videoElement.error || player.error;
   }, undefined, { timeout: 15000 });
+  const deviceRequiresMse = await page.evaluate(
+    () => typeof MediaSource !== "function" && typeof ManagedMediaSource === "function");
+  await assertOutputLog(page, context, "mse", outputReason ?? (deviceRequiresMse ? "device_requires_mse" : "preferred"));
   const result = await page.evaluate(() => {
     const { element, player, errors, playbackEvents } = globalThis.fixture;
     const video = element.videoElement;

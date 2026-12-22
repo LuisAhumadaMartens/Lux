@@ -191,7 +191,7 @@ token values remain in use.
 
 ## References
 
-- [Issue #1662](https://github.com/LuisAhumadaMartens/lux/issues/1662)
+- [Issue #1662](https://github.com/LuisAhumadaMartens/Lux/issues/1662)
 - [DTCG: Design Tokens Color Module 2025.10](https://www.designtokens.org/tr/2025.10/color/)
 - [CSS Color Module Level 4: Oklab and OKLCH](https://www.w3.org/TR/css-color-4/#ok-lab)
 - [CSS Color Module Level 4: gamut mapping](https://www.w3.org/TR/css-color-4/#gamut-mapping)

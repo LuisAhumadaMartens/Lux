@@ -130,7 +130,7 @@ The vcpkg `pkgconf` port reports `LicenseRef-vcpkg-null` in
 | Use | Runs on the build host only: FFmpeg's port declares `vcpkg-pkgconfig-get-modules` as a host dependency, and that helper runs `tools/pkgconf/pkgconf` to query module flags while FFmpeg builds. Lux's own build does not use pkg-config. |
 | Obligations | None for Lux while no pkgconf executable, `libpkgconf` or `pkg.m4` file is linked into or distributed with an Lux artefact |
 | Decision | Accepted under ADR-0014 by LuisAhumadaMartens on 2026-11-01 |
-| Evidence | [Port, source and build-use evidence on #300](https://github.com/LuisAhumadaMartens/lux/pull/300#issuecomment-6555339318) |
+| Evidence | [Port, source and build-use evidence on #300](https://github.com/LuisAhumadaMartens/Lux/pull/300#issuecomment-6555339318) |
 
 ```text
 Copyright (c) 2011-2026 pkgconf authors (see AUTHORS file in source directory).
@@ -283,6 +283,15 @@ under OFL-1.1. It retains the Adobe copyright notice in the font and in the
 The Google Fonts subset uses the Noto Sans JP name and leaves the Reserved Font Name `Source` unused.
 The [fixture instructions](docs/architecture/text-golden-testing.md#japanese-test-font) record its source and checksum.
 Only the test executable loads the font.
+
+### Test fonts for Arabic and Hebrew captions
+
+The desktop caption golden uses subsets of Noto Sans Arabic Regular 2.012 and Noto Sans Hebrew Regular 3.001 under
+OFL-1.1 ([Arabic licence](test/antumbra/desktop_ui/captions/noto_sans_arabic_OFL.txt),
+[Hebrew licence](test/antumbra/desktop_ui/captions/noto_sans_hebrew_OFL.txt)). Both retain the Noto Project Authors
+copyright notice and use no Reserved Font Name. The
+[fixture instructions](docs/architecture/text-golden-testing.md#arabic-and-hebrew-test-fonts) record their source and
+checksums. Only the test executable loads the fonts.
 
 ### Font outlines in the brand artwork
 

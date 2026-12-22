@@ -192,7 +192,7 @@ entries:
     licence:
       spdx: Apache-2.0
       url: https://www.apache.org/licenses/LICENSE-2.0
-      evidence: https://github.com/LuisAhumadaMartens/lux/blob/main/LICENSE
+      evidence: https://github.com/LuisAhumadaMartens/Lux/blob/main/LICENSE
     redistributable: true
     protocol: progressive
     container: mp4
@@ -220,7 +220,7 @@ entries:
     licence:
       spdx: Apache-2.0
       url: https://www.apache.org/licenses/LICENSE-2.0
-      evidence: https://github.com/LuisAhumadaMartens/lux/blob/main/LICENSE
+      evidence: https://github.com/LuisAhumadaMartens/Lux/blob/main/LICENSE
     redistributable: true
     protocol: progressive
     container: mp4
@@ -246,7 +246,7 @@ entries:
     licence:
       spdx: Apache-2.0
       url: https://www.apache.org/licenses/LICENSE-2.0
-      evidence: https://github.com/LuisAhumadaMartens/lux/blob/main/LICENSE
+      evidence: https://github.com/LuisAhumadaMartens/Lux/blob/main/LICENSE
     redistributable: true
     protocol: progressive
     container: mp4
@@ -278,7 +278,7 @@ entries:
     licence:
       spdx: Apache-2.0
       url: https://www.apache.org/licenses/LICENSE-2.0
-      evidence: https://github.com/LuisAhumadaMartens/lux/blob/main/LICENSE
+      evidence: https://github.com/LuisAhumadaMartens/Lux/blob/main/LICENSE
     redistributable: true
     protocol: dash
     container: dash
@@ -310,7 +310,7 @@ entries:
     licence:
       spdx: Apache-2.0
       url: https://www.apache.org/licenses/LICENSE-2.0
-      evidence: https://github.com/LuisAhumadaMartens/lux/blob/main/LICENSE
+      evidence: https://github.com/LuisAhumadaMartens/Lux/blob/main/LICENSE
     redistributable: true
     protocol: dash
     container: dash
@@ -342,7 +342,7 @@ entries:
     licence:
       spdx: Apache-2.0
       url: https://www.apache.org/licenses/LICENSE-2.0
-      evidence: https://github.com/LuisAhumadaMartens/lux/blob/main/LICENSE
+      evidence: https://github.com/LuisAhumadaMartens/Lux/blob/main/LICENSE
     redistributable: true
     protocol: dash
     container: dash
@@ -373,7 +373,7 @@ entries:
     licence:
       spdx: Apache-2.0
       url: https://www.apache.org/licenses/LICENSE-2.0
-      evidence: https://github.com/LuisAhumadaMartens/lux/blob/main/LICENSE
+      evidence: https://github.com/LuisAhumadaMartens/Lux/blob/main/LICENSE
     redistributable: true
     protocol: dash
     container: dash
@@ -498,7 +498,7 @@ entries:
     provenance: Synthetic H.264 and AAC media generated locally by the committed FFmpeg script.
     licence:
       url: https://www.apache.org/licenses/LICENSE-2.0
-      evidence: https://github.com/LuisAhumadaMartens/lux/blob/main/LICENSE
+      evidence: https://github.com/LuisAhumadaMartens/Lux/blob/main/LICENSE
       spdx: Apache-2.0
     redistributable: true
     protocol: hls
@@ -525,7 +525,7 @@ entries:
     provenance: Synthetic H.264 and AAC media generated and encrypted locally by the committed FFmpeg script.
     licence:
       url: https://www.apache.org/licenses/LICENSE-2.0
-      evidence: https://github.com/LuisAhumadaMartens/lux/blob/main/LICENSE
+      evidence: https://github.com/LuisAhumadaMartens/Lux/blob/main/LICENSE
       spdx: Apache-2.0
     redistributable: true
     protocol: progressive
@@ -560,7 +560,7 @@ entries:
     provenance: Synthetic H.264 and AAC media generated locally by the committed FFmpeg script.
     licence:
       url: https://www.apache.org/licenses/LICENSE-2.0
-      evidence: https://github.com/LuisAhumadaMartens/lux/blob/main/LICENSE
+      evidence: https://github.com/LuisAhumadaMartens/Lux/blob/main/LICENSE
       spdx: Apache-2.0
     redistributable: true
     protocol: hls
@@ -587,7 +587,7 @@ entries:
     provenance: Synthetic H.264 and AAC media generated locally by the committed FFmpeg script, as two encodes whose MPEG-TS timestamps differ by one hour.
     licence:
       url: https://www.apache.org/licenses/LICENSE-2.0
-      evidence: https://github.com/LuisAhumadaMartens/lux/blob/main/LICENSE
+      evidence: https://github.com/LuisAhumadaMartens/Lux/blob/main/LICENSE
       spdx: Apache-2.0
     redistributable: true
     protocol: hls
@@ -614,7 +614,7 @@ entries:
     provenance: Synthetic AAC packed audio generated locally by the committed FFmpeg script.
     licence:
       url: https://www.apache.org/licenses/LICENSE-2.0
-      evidence: https://github.com/LuisAhumadaMartens/lux/blob/main/LICENSE
+      evidence: https://github.com/LuisAhumadaMartens/Lux/blob/main/LICENSE
       spdx: Apache-2.0
     redistributable: true
     protocol: hls
@@ -637,7 +637,7 @@ entries:
     provenance: Synthetic H.264 and AAC media generated locally by the committed FFmpeg script.
     licence:
       url: https://www.apache.org/licenses/LICENSE-2.0
-      evidence: https://github.com/LuisAhumadaMartens/lux/blob/main/LICENSE
+      evidence: https://github.com/LuisAhumadaMartens/Lux/blob/main/LICENSE
       spdx: Apache-2.0
     redistributable: true
     protocol: hls
@@ -664,7 +664,7 @@ entries:
     provenance: Synthetic H.264 and AAC media generated locally by the committed FFmpeg script.
     licence:
       url: https://www.apache.org/licenses/LICENSE-2.0
-      evidence: https://github.com/LuisAhumadaMartens/lux/blob/main/LICENSE
+      evidence: https://github.com/LuisAhumadaMartens/Lux/blob/main/LICENSE
       spdx: Apache-2.0
     redistributable: true
     protocol: hls
@@ -691,7 +691,7 @@ entries:
     provenance: Synthetic H.264 and AAC media generated locally by the committed FFmpeg script with a sliding playlist window.
     licence:
       url: https://www.apache.org/licenses/LICENSE-2.0
-      evidence: https://github.com/LuisAhumadaMartens/lux/blob/main/LICENSE
+      evidence: https://github.com/LuisAhumadaMartens/Lux/blob/main/LICENSE
       spdx: Apache-2.0
     redistributable: true
     protocol: hls
@@ -1054,7 +1054,7 @@ entries:
     licence:
       spdx: Apache-2.0
       url: https://www.apache.org/licenses/LICENSE-2.0
-      evidence: https://github.com/LuisAhumadaMartens/lux/blob/main/LICENSE
+      evidence: https://github.com/LuisAhumadaMartens/Lux/blob/main/LICENSE
     redistributable: true
     protocol: progressive
     container: mp4
@@ -1086,7 +1086,7 @@ entries:
     licence:
       spdx: Apache-2.0
       url: https://www.apache.org/licenses/LICENSE-2.0
-      evidence: https://github.com/LuisAhumadaMartens/lux/blob/main/LICENSE
+      evidence: https://github.com/LuisAhumadaMartens/Lux/blob/main/LICENSE
     redistributable: true
     protocol: progressive
     container: mp4
@@ -1118,7 +1118,7 @@ entries:
     licence:
       spdx: Apache-2.0
       url: https://www.apache.org/licenses/LICENSE-2.0
-      evidence: https://github.com/LuisAhumadaMartens/lux/blob/main/LICENSE
+      evidence: https://github.com/LuisAhumadaMartens/Lux/blob/main/LICENSE
     redistributable: true
     protocol: progressive
     container: mpegts
@@ -1147,7 +1147,7 @@ entries:
     licence:
       spdx: Apache-2.0
       url: https://www.apache.org/licenses/LICENSE-2.0
-      evidence: https://github.com/LuisAhumadaMartens/lux/blob/main/LICENSE
+      evidence: https://github.com/LuisAhumadaMartens/Lux/blob/main/LICENSE
     redistributable: true
     protocol: progressive
     container: webm
@@ -1176,7 +1176,7 @@ entries:
     licence:
       spdx: Apache-2.0
       url: https://www.apache.org/licenses/LICENSE-2.0
-      evidence: https://github.com/LuisAhumadaMartens/lux/blob/main/LICENSE
+      evidence: https://github.com/LuisAhumadaMartens/Lux/blob/main/LICENSE
     redistributable: true
     protocol: progressive
     container: mp4
@@ -1208,7 +1208,7 @@ entries:
     licence:
       spdx: Apache-2.0
       url: https://www.apache.org/licenses/LICENSE-2.0
-      evidence: https://github.com/LuisAhumadaMartens/lux/blob/main/LICENSE
+      evidence: https://github.com/LuisAhumadaMartens/Lux/blob/main/LICENSE
     redistributable: true
     protocol: progressive
     container: mp4
@@ -1240,7 +1240,7 @@ entries:
     licence:
       spdx: Apache-2.0
       url: https://www.apache.org/licenses/LICENSE-2.0
-      evidence: https://github.com/LuisAhumadaMartens/lux/blob/main/LICENSE
+      evidence: https://github.com/LuisAhumadaMartens/Lux/blob/main/LICENSE
     redistributable: true
     protocol: hls
     container: hls
@@ -1292,7 +1292,7 @@ entries:
     licence:
       spdx: Apache-2.0
       url: https://www.apache.org/licenses/LICENSE-2.0
-      evidence: https://github.com/LuisAhumadaMartens/lux/blob/main/LICENSE
+      evidence: https://github.com/LuisAhumadaMartens/Lux/blob/main/LICENSE
     redistributable: true
     protocol: hls
     container: hls
@@ -1324,7 +1324,7 @@ entries:
     licence:
       spdx: Apache-2.0
       url: https://www.apache.org/licenses/LICENSE-2.0
-      evidence: https://github.com/LuisAhumadaMartens/lux/blob/main/LICENSE
+      evidence: https://github.com/LuisAhumadaMartens/Lux/blob/main/LICENSE
     redistributable: true
     protocol: hls
     container: hls
@@ -1376,7 +1376,7 @@ entries:
     licence:
       spdx: Apache-2.0
       url: https://www.apache.org/licenses/LICENSE-2.0
-      evidence: https://github.com/LuisAhumadaMartens/lux/blob/main/LICENSE
+      evidence: https://github.com/LuisAhumadaMartens/Lux/blob/main/LICENSE
     redistributable: true
     protocol: hls
     container: hls
@@ -1420,7 +1420,7 @@ entries:
     licence:
       spdx: Apache-2.0
       url: https://www.apache.org/licenses/LICENSE-2.0
-      evidence: https://github.com/LuisAhumadaMartens/lux/blob/main/LICENSE
+      evidence: https://github.com/LuisAhumadaMartens/Lux/blob/main/LICENSE
     redistributable: true
     protocol: hls
     container: hls
@@ -1464,7 +1464,7 @@ entries:
     licence:
       spdx: Apache-2.0
       url: https://www.apache.org/licenses/LICENSE-2.0
-      evidence: https://github.com/LuisAhumadaMartens/lux/blob/main/LICENSE
+      evidence: https://github.com/LuisAhumadaMartens/Lux/blob/main/LICENSE
     redistributable: true
     protocol: dash
     container: dash
@@ -1508,7 +1508,7 @@ entries:
     licence:
       spdx: Apache-2.0
       url: https://www.apache.org/licenses/LICENSE-2.0
-      evidence: https://github.com/LuisAhumadaMartens/lux/blob/main/LICENSE
+      evidence: https://github.com/LuisAhumadaMartens/Lux/blob/main/LICENSE
     redistributable: true
     protocol: dash
     container: dash
@@ -1544,7 +1544,7 @@ entries:
     licence:
       spdx: Apache-2.0
       url: https://www.apache.org/licenses/LICENSE-2.0
-      evidence: https://github.com/LuisAhumadaMartens/lux/blob/main/LICENSE
+      evidence: https://github.com/LuisAhumadaMartens/Lux/blob/main/LICENSE
     redistributable: true
     protocol: dash
     container: dash
@@ -1729,6 +1729,16 @@ text_golden_cases:
     format: ass
     source: sidecar
     golden: caption_ass_japanese.png
+    style_keys: []
+  - id: text-golden-ass-arabic
+    format: ass
+    source: sidecar
+    golden: caption_ass_arabic.png
+    style_keys: []
+  - id: text-golden-ass-hebrew-latin-runs
+    format: ass
+    source: sidecar
+    golden: caption_ass_hebrew_latin_runs.png
     style_keys: []
   - id: text-golden-ass-inline-font-switch
     format: ass

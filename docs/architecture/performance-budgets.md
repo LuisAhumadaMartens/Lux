@@ -54,6 +54,10 @@ throughput for `cenc` and `cbcs` samples on the desktop, and the same device met
 iOS, tvOS and Windows. Package sizes for the Linux install tree and Android AAR also
 remain pending. Each pending budget states what is missing.
 
+The Linux x64 GCC release job installs Lux into a fresh staging directory and sums the logical
+sizes of its regular files in bytes. It counts libraries, headers, and CMake package files.
+The job publishes `linux-install-size.json` in the `reports-linux-gcc` artefact so that a reviewer can set the baseline and limit.
+
 ## Running the checks
 
 Validate the file, which also runs as the `perf_budgets_unit` test:
@@ -81,8 +85,8 @@ A measurement that is missing fails the check unless `--allow-missing` is given.
 ### Web SDK tarball size
 
 The Wasm CI job checks the compressed `@lux.cat/player` tarball returned by `npm pack` before it runs the
-installed SDK tests. [The Linux x64 main run](https://github.com/LuisAhumadaMartens/lux/actions/runs/50715052333)
-and [a second hosted build](https://github.com/LuisAhumadaMartens/lux/actions/runs/50730691125) produced identical
+installed SDK tests. [The Linux x64 main run](https://github.com/LuisAhumadaMartens/Lux/actions/runs/50715052333)
+and [a second hosted build](https://github.com/LuisAhumadaMartens/Lux/actions/runs/50730691125) produced identical
 5,114,385-byte tarballs. The budget allows up to 5,400,000 bytes for the whole package.
 
 ```sh
@@ -96,9 +100,9 @@ The Apple packages workflow checks `Lux.xcframework.zip` before uploading the re
 the four iOS and tvOS device and simulator slices plus the licence notices. Three hosted main builds produced archives
 of 11,773,663, 11,773,718, and 11,773,804 bytes. The largest archive sets the baseline. The 12,400,000-byte limit
 allows about 5.3% growth over that baseline. See the hosted runs
-[50737325765](https://github.com/LuisAhumadaMartens/lux/actions/runs/50737325765),
-[50695643236](https://github.com/LuisAhumadaMartens/lux/actions/runs/50695643236), and
-[50769092709](https://github.com/LuisAhumadaMartens/lux/actions/runs/50769092709).
+[50737325765](https://github.com/LuisAhumadaMartens/Lux/actions/runs/50737325765),
+[50695643236](https://github.com/LuisAhumadaMartens/Lux/actions/runs/50695643236), and
+[50769092709](https://github.com/LuisAhumadaMartens/Lux/actions/runs/50769092709).
 
 ```sh
 python3 tools/perf/budgets.py check-artifact-size size-apple-xcframework build/apple/package/Lux.xcframework.zip
