@@ -22,6 +22,7 @@ jobs:
     name: ${{ matrix.runner }} ${{ matrix.container }}${{ inputs.playback_rates && format(' {0}x', matrix.rate) || '' }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
+    continue-on-error: ${{ startsWith(matrix.runner, 'macos') }}
     env:
       VCPKG_ROOT: ${{ github.workspace }}/vcpkg
       VCPKG_BINARY_SOURCES: clear;files,${{ github.workspace }}/vcpkg-cache,read

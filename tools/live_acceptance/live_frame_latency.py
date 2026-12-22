@@ -1,0 +1,199 @@
+import argparse
+import contextlib
+import functools
+import http.server
+import json
+import pathlib
+import statistics
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+
+from live_acceptance import Case, CheckFailed, expect_exit, read_evidence, require, run_case
+
+WIDTH = 320
+HEIGHT = 192
+FPS = 30
+STREAM = 42
+SEGMENT_SECONDS = 2
+PLAY_SECONDS = 12
+MIN_PRESENTED_FRAMES = FPS * (PLAY_SECONDS - 4)
+MAX_LATENCY_NS = 20_000_000_000
+
+
+def clock_ns():
+    if sys.platform == "darwin":
+        return time.clock_gettime_ns(time.CLOCK_MONOTONIC_RAW)
+    return time.monotonic_ns()
+
+
+def stamped_frame(number):
+    word = 0x80000000 | (STREAM << 24) | number
+    cell_width, cell_height = WIDTH // 16, HEIGHT // 16
+    background = bytes([96]) * (WIDTH // 2)
+    luma = bytearray()
+    for row in range(8):
+        levels = []
+        for column in range(8):
+            index = row * 8 + column
+            bit = (word >> (31 - index % 32)) & 1
+            light = bit ^ (index >= 32)
+            levels.append(bytes([235 if light else 16]) * cell_width)
+        luma.extend((b"".join(levels) + background) * cell_height)
+    luma.extend(background * HEIGHT)
+    return luma + bytes([128]) * (WIDTH * HEIGHT // 2)
+
+
+def frame_latencies(records, source_times):
+    result = []
+    previous_frame = -1
+    previous_time = -1
+    for record in records:
+        kind = record.get("kind")
+        require(kind != "lost", "playback evidence lost records")
+        if kind != "video_presented":
+            continue
+        frame = record.get("frame")
+        presented = record.get("t")
+        require(record.get("stream") == STREAM and type(frame) is int
+                and frame in source_times, f"presented frame has no source stamp: {record}")
+        require(frame > previous_frame and type(presented) is int and presented > previous_time,
+                f"presented frame {frame} or its timestamp is out of order")
+        injected = source_times[frame]
+        latency = presented - injected
+        require(0 <= latency <= MAX_LATENCY_NS,
+                f"frame {frame} has an implausible age of {latency / 1e9:.3f} s")
+        result.append({"frame": frame, "source_ns": injected, "presentation_ns": presented,
+                       "latency_ns": latency})
+        previous_frame, previous_time = frame, presented
+    require(len(result) >= MIN_PRESENTED_FRAMES,
+            f"expected at least {MIN_PRESENTED_FRAMES} measured frames, found {len(result)}")
+    return result
+
+
+def encoder_command(playlist):
+    return [
+        "ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error",
+        "-f", "rawvideo", "-pixel_format", "yuv420p", "-video_size", f"{WIDTH}x{HEIGHT}",
+        "-framerate", str(FPS), "-i", "pipe:0",
+        "-f", "lavfi", "-i", "sine=frequency=1000:sample_rate=48000",
+        "-map", "0:v", "-map", "1:a", "-c:v", "libx264", "-threads:v", "1",
+        "-preset", "ultrafast", "-tune", "zerolatency", "-g", str(FPS * SEGMENT_SECONDS),
+        "-sc_threshold", "0", "-c:a", "aac", "-shortest",
+        "-f", "hls", "-hls_time", str(SEGMENT_SECONDS), "-hls_list_size", "7",
+        "-hls_flags", "temp_file+delete_segments+omit_endlist", str(playlist),
+    ]
+
+
+def publish_frames(pipe, source_log, stop):
+    start = time.monotonic_ns()
+    try:
+        for number in range(1 << 24):
+            frame = stamped_frame(number)
+            due = start + number * 1_000_000_000 // FPS
+            if stop.wait(max(0, due - time.monotonic_ns()) / 1e9):
+                break
+            injected = clock_ns()
+            pending = memoryview(frame)
+            while pending:
+                pending = pending[pipe.write(pending):]
+            source_log.write(json.dumps({"frame": number, "source_ns": injected}) + "\n")
+    except BrokenPipeError:
+        return
+
+
+class MediaHandler(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *_):
+        pass
+
+
+@contextlib.contextmanager
+def live_origin(directory, media_directory):
+    playlist = media_directory / "live.m3u8"
+    handler = functools.partial(MediaHandler, directory=media_directory)
+    stop = threading.Event()
+    with http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, \
+            (directory / "encoder.log").open("wb") as stderr, \
+            (directory / "source.jsonl").open("w", encoding="utf-8") as source_log, \
+            subprocess.Popen(encoder_command(playlist), stdin=subprocess.PIPE,
+                             stderr=stderr, bufsize=0) as encoder:
+        publisher = threading.Thread(target=publish_frames,
+                                     args=(encoder.stdin, source_log, stop))
+        server_thread = threading.Thread(target=server.serve_forever)
+        publisher.start()
+        try:
+            server_thread.start()
+            deadline = time.monotonic() + 20
+            while encoder.poll() is None and publisher.is_alive() and time.monotonic() < deadline:
+                if playlist.exists() and playlist.read_text(encoding="utf-8").count("#EXTINF:") >= 4:
+                    yield f"http://127.0.0.1:{server.server_port}/{playlist.name}"
+                    require(encoder.poll() is None and publisher.is_alive(),
+                            "FFmpeg stopped publishing during playback")
+                    return
+                stop.wait(0.05)
+            raise CheckFailed("FFmpeg did not publish four live segments within 20 s")
+        finally:
+            stop.set()
+            if encoder.poll() is None:
+                encoder.kill()
+            publisher.join()
+            if server_thread.is_alive():
+                server.shutdown()
+                server_thread.join()
+
+
+def check_live_playback(result, records):
+    expect_exit(result, 0)
+    require(any(record.get("kind") == "live" and record.get("trigger") == "playing"
+                for record in records), "playback did not start on a live presentation")
+
+
+def run(lux_cli, directory):
+    directory.mkdir(parents=True, exist_ok=True)
+    report = directory / "latency.json"
+    report.unlink(missing_ok=True)
+    with tempfile.TemporaryDirectory(prefix="lux-live-") as media_directory, \
+            live_origin(directory, pathlib.Path(media_directory)) as url:
+        case = Case(
+            name="hls-frame-latency", url=url, timeout_s=30,
+            steps=[{"do": "play"},
+                   {"after": {"ms": (PLAY_SECONDS + 1) * 1000}, "do": "quit"}],
+            settings={"decode.prefer_hardware": "never", "live.low_latency.enabled": "false",
+                      "live.catchup.min_rate_percent": "100",
+                      "live.catchup.max_rate_percent": "100"},
+            check=check_live_playback,
+        )
+        outcome = run_case(lux_cli, case, directory)
+        require(outcome["passed"], outcome.get("reason", "HLS playback failed"))
+    source = read_evidence((directory / "source.jsonl").read_text(encoding="utf-8"))
+    source_times = {record["frame"]: record["source_ns"] for record in source}
+    records = read_evidence((directory / "evidence.jsonl").read_text(encoding="utf-8"))
+    samples = frame_latencies(records, source_times)
+    ages = [sample["latency_ns"] for sample in samples]
+    report.write_text(json.dumps({
+        "clock": "host monotonic",
+        "endpoint": "headless video sink",
+        "median_ns": statistics.median(ages),
+        "max_ns": max(ages),
+        "frames": samples,
+    }, indent=2) + "\n", encoding="utf-8")
+    return report
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Measure desktop live HLS frame latency.")
+    parser.add_argument("lux_cli")
+    parser.add_argument("output", type=pathlib.Path)
+    args = parser.parse_args(argv)
+    try:
+        print(run(args.lux_cli, args.output))
+    except (CheckFailed, OSError, ValueError) as error:
+        print(f"Live HLS latency: {error}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

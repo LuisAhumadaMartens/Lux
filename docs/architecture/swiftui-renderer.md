@@ -85,8 +85,33 @@ in the headless UI and match the D-pad model on Google TV.
   after the last press, or when select or play/pause is pressed. Back cancels it.
 - Up and down on the scrubber commit a pending preview and move focus.
 
-The commit delay and the scheduler are injectable, so the tests drive them without sleeping. The tests run on iOS
-simulators against the real machine, and the `#if os(tvOS)` modifiers are compiled for the tvOS simulator SDK.
+The commit delay and the scheduler are injectable, so the tests drive them without sleeping. The package tests
+exercise the remote controller and the headless machine. On Apple TV simulators, the `LuxRemote` Xcode scheme uses
+[XCUIRemote](https://developer.apple.com/documentation/xcuiautomation/xcuiremote) to move focus to Settings and
+verify that three presses of Back close the menu, hide the controls, and return to the host. The Apple workflow
+publishes this run as `Remote.xcresult` and `remote-junit.xml`.
+
+To repeat the UI test after packaging the tvOS simulator slice, run the following from the repository root.
+
+```sh
+xcodebuild test -project build/apple/swiftpm-consumer/RemoteTesting/LuxRemote.xcodeproj \
+  -scheme LuxRemote -destination "platform=tvOS Simulator,id=<simulator-udid>" \
+  -parallel-testing-enabled NO ARCHS=arm64
+```
+
+### Checklist for a physical remote
+
+Use a reference Apple TV with a playable stream that has alternate audio and captions. Record the Apple TV model,
+tvOS version, remote generation, and stream ID.
+
+1. Start playback and let the controls hide. Wake them with the clickpad, then verify the focus returns to a visible,
+   enabled control. Repeat with Play/Pause and confirm it also toggles playback.
+2. Move focus through the controls in each direction. Choose another audio track and enable captions with the
+   clickpad. Confirm the actual playback changes match the selected menu items.
+3. On the seek bar, hold right, then repeat with left. Confirm the preview updates with each step and the seek commits
+   after release. Start another preview and press Back to cancel it.
+4. Open Settings and press Back three times. The first press closes Settings, the second hides the controls, and
+   the third returns to the host.
 
 ## Packaging
 
@@ -105,7 +130,9 @@ leaves the frame clear. Buffering and error snapshots use fixed view model input
 They render a hosted view to capture the native progress indicator. The indicator and error panel draw above
 the control bar. The tests check that both overlays stay within the viewport edges and that the controls
 leave the centre of the error panel readable. The controls wrap into two columns when the row is wider than
-the viewport. The package harness uses fallback text labels for icons.
+the viewport. The package harness compiles the generated icon catalogue for each simulator destination.
+Paused, playing and scrubbing snapshots show the transport over a fixed media backdrop. They check that
+the play and pause glyphs differ and that moving the scrub preview changes the seek bar.
 
 ## Not yet built
 
@@ -115,6 +142,6 @@ the viewport. The package harness uses fallback text labels for icons.
 - Captions at the location D-15 chooses, with `MACaptionAppearance`.
 - iPad multitasking behaviour.
 - The `XCUIRemote` pass and the manual Siri Remote checklist from #211: the tvOS simulator runtime is not on the development Mac and the hosted runners need an app target first.
-- Reference snapshots for the remaining overlay states and the full player, including the icon bundle. The full
-  player and the XCUITest pass with `performAccessibilityAudit()` need an app target.
+- Reference snapshots for the remaining overlay states and the full player. The full player and the XCUITest
+  pass with `performAccessibilityAudit()` need an app target.
 - DocC coverage and an API baseline for the `LuxPlayerUI` module.
