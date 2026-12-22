@@ -199,6 +199,10 @@ Requests ads and receives consent unchanged.
 \fn virtual ProviderResult umbra::ads::ProviderLifecycle::StartAd(const Ad& ad)
 Starts a creative.
 
+\fn virtual ProviderResult umbra::ads::ProviderLifecycle::StartScheduledAd(const AdBreak& ad_break, std::size_t pod_index)
+Starts the creative at a zero-based position in the scheduler's break. The default checks the index and calls
+the provider's existing single-creative start operation.
+
 \fn virtual ProviderResult umbra::ads::ProviderLifecycle::PauseAd()
 Pauses the active creative.
 
@@ -246,7 +250,13 @@ Reports player-rendered ads, player-owned skip controls and preloading support.
 Loads breaks through the supplied request handler and emits `adsloaded` on success.
 
 \fn ProviderResult umbra::ads::BuiltInAdProvider::StartAd(const Ad& ad)
-Starts a creative and emits `adstart`.
+Starts a creative and emits its events with the matching break and pod position. A creative absent from the
+schedule plays as a standalone ad. If the ID occurs more than once, the call returns `ambiguous_ad` before
+changing playback or emitting events.
+
+\fn ProviderResult umbra::ads::BuiltInAdProvider::StartScheduledAd(const AdBreak& ad_break, std::size_t pod_index)
+Uses the creative and click-through from the supplied pod entry. Events carry its break ID, position and pod
+size. An out-of-range position returns `invalid_pod_index` before playback starts.
 
 \fn ProviderResult umbra::ads::BuiltInAdProvider::PauseAd()
 Pauses the active creative.
