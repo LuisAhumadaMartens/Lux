@@ -153,6 +153,7 @@ class PlaybackStateMachine {
                             bool fallback_enabled);
   void SetSyncSettings(const penumbra::SyncSettings& sync);
   void SetDisplaySettings(const penumbra::DisplaySettings& display);
+  void SetAudioSessionSettings(const penumbra::AudioSessionSettings& settings);
   void SetSampleDecryptor(SampleDecryptor decryptor);
   void SetSampleKeyGate(SampleStore::SampleGate gate);
   void OnDecryptionKeysChanged();
@@ -210,6 +211,10 @@ class PlaybackStateMachine {
   }
   [[nodiscard]] const penumbra::DisplaySettings& GetDisplaySettings() const {
     return display_settings_;
+  }
+  [[nodiscard]] const penumbra::AudioSessionSettings& GetAudioSessionSettings()
+      const {
+    return audio_session_settings_;
   }
   [[nodiscard]] MediaElementState Snapshot() const;
   EventQueue& Events() { return events_; }
@@ -391,6 +396,7 @@ class PlaybackStateMachine {
 
   void OnPortEvent(penumbra::PlayerEvent event);
   void OnNeedsData(const penumbra::NeedsData& request);
+  void OnPlaybackRequested(const penumbra::PlaybackRequested& request);
   void OnMemoryPressure(penumbra::MemoryPressure pressure);
   void OnPortState(const penumbra::StateChanged& change);
   void HandlePortFailure(const penumbra::PortError& error);
@@ -484,6 +490,8 @@ class PlaybackStateMachine {
   double playback_rate_ = 1.0;
   bool preserves_pitch_ = true;
   penumbra::DisplaySettings display_settings_;
+  penumbra::AudioSessionSettings audio_session_settings_;
+  bool port_paused_ = false;
   SampleDecryptor decryptor_;
   SampleStore::SampleGate key_gate_;
   double default_rate_ = 1.0;

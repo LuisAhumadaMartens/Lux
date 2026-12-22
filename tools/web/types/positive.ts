@@ -24,7 +24,7 @@ import type { LuxUiEffectDetail, LuxUiFrame, LuxUiModesSection, LuxUiSectionName
 import { LuxCaptions } from "../../../web/lux_captions.mjs";
 import { IMA_DAI_SDK_URL, LuxImaDaiError, LuxImaDaiStream, loadImaDaiSdk } from "../../../web/lux_ima_dai.mjs";
 import type { LuxImaDaiCuePoint, LuxImaDaiLoadedStream, LuxImaDaiSeekPlan } from "../../../web/lux_ima_dai.mjs";
-import { IMA_ADS_CAPABILITIES, IMA_DEBUG_SDK_URL, IMA_SDK_URL, LuxImaAds, LuxImaError, loadImaSdk } from "../../../web/lux_ima_ads.mjs";
+import { IMA_ADS_CAPABILITIES, IMA_DEBUG_SDK_URL, IMA_SDK_URL, LuxImaAds, LuxImaError, bridgeImaAds, imaClientSideBreaks, loadImaSdk } from "../../../web/lux_ima_ads.mjs";
 import type { LuxImaAdsLoaded } from "../../../web/lux_ima_ads.mjs";
 import type { LuxCaptionCue, LuxCaptionDocument, LuxCaptionFrame } from "../../../web/lux_captions.mjs";
 import { CaptionLayer } from "../../../web/caption_layer.mjs";
@@ -316,3 +316,8 @@ void (IMA_DEBUG_SDK_URL satisfies string);
 void (new LuxImaError("load", "x").stage satisfies string);
 imaAds.contentComplete();
 imaAds.destroy();
+const imaBridge = bridgeImaAds({ ads: imaAds, player, toleranceSeconds: 1.5, resumeAfterBreak: true });
+const imaBridgeBreakId: string = imaBridge.activeBreakId;
+void imaBridgeBreakId;
+void imaClientSideBreaks([0, -1]);
+imaBridge.destroy();

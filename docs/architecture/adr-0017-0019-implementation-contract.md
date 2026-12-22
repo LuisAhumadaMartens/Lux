@@ -33,7 +33,7 @@ work may delay it. Consumers must not rely on an immediate callback or frame bou
 
 ## Design tokens (ADR-0019)
 
-Tokens remain pure DTCG 2025.10 JSON under `design/tokens/`; the generator and lint check must preserve the
+Tokens remain pure DTCG 2025.10 JSON under `themes/classic/tokens/`; the generator and lint check must preserve the
 accepted taxonomy and public naming rules. The following proposed contracts address how that source maps into
 public outputs and runtime themes.
 

@@ -8,7 +8,7 @@ import tempfile
 from generate_tokens import render
 from token_model import COMMAND, ROOT, load
 
-SOURCES = ("design/tokens",)
+SOURCE = "themes/classic/tokens"
 GIT = ("git", "-c", "user.name=drift", "-c", "user.email=drift@invalid",
        "-c", "commit.gpgsign=false", "-c", "core.autocrlf=false")
 
@@ -30,15 +30,15 @@ def copy_into(root, scratch, relative):
 
 
 def check(root):
-    outputs = sorted(render(load(root / "design/tokens")))
     with tempfile.TemporaryDirectory() as directory:
         scratch = pathlib.Path(directory)
-        for relative in (*SOURCES, *outputs):
+        copy_into(root, scratch, SOURCE)
+        generated = render(load(scratch / SOURCE))
+        for relative in generated:
             copy_into(root, scratch, relative)
         git(scratch, "init", "-q")
         git(scratch, "add", "-A")
         git(scratch, "commit", "-q", "-m", "snapshot")
-        generated = render(load(scratch / "design/tokens"))
         for relative, content in generated.items():
             path = scratch / relative
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -48,7 +48,7 @@ def check(root):
     if result.returncode == 0:
         return ""
     return (
-        "generated design-token outputs differ from what design/tokens generates:\n"
+        f"generated design-token outputs differ from {SOURCE}:\n"
         f"{result.stdout}\nregenerate them with: {COMMAND}"
     )
 
@@ -66,7 +66,7 @@ def main(argv=None):
     if message:
         print(message, file=sys.stderr)
         return 1
-    print("generated design-token outputs match design/tokens")
+    print(f"generated design-token outputs match {SOURCE}")
     return 0
 
 

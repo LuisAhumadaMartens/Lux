@@ -142,3 +142,37 @@ export declare class LuxImaAds {
     options?: boolean | EventListenerOptions,
   ): void;
 }
+
+export interface LuxImaBridgeBreak {
+  readonly id: string;
+  readonly contentStart: number;
+}
+
+export interface LuxImaBridgePlayer {
+  readonly currentTime: number;
+  readonly paused: boolean;
+  readonly ended: boolean;
+  play(): Promise<void> | void;
+  pause(): void;
+  setClientSideAdBreaks(breaks: readonly LuxImaBridgeBreak[]): boolean;
+  reportClientSideAdBreak(id: string, time: number): boolean;
+  endClientSideAdBreak(): void;
+  addEventListener(type: "ended" | "emptied", listener: () => void): void;
+  removeEventListener(type: "ended" | "emptied", listener: () => void): void;
+}
+
+export interface LuxImaBridgeOptions {
+  ads: LuxImaAds;
+  player: LuxImaBridgePlayer;
+  toleranceSeconds?: number;
+  resumeAfterBreak?: boolean;
+}
+
+export interface LuxImaBridge {
+  readonly activeBreakId: string;
+  readonly breaks: LuxImaBridgeBreak[];
+  destroy(): void;
+}
+
+export declare function imaClientSideBreaks(cuePoints: readonly number[]): LuxImaBridgeBreak[];
+export declare function bridgeImaAds(options: LuxImaBridgeOptions): LuxImaBridge;

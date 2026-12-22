@@ -30,6 +30,8 @@
 #include "absl/status/statusor.h"
 #include "absl/time/time.h"
 #include "gtest/gtest.h"
+#include "penumbra/apple/audio_session_attachment.h"
+#include "penumbra/apple/audio_session_controller.h"
 #include "penumbra/apple/core_media_convert.h"
 #include "penumbra/apple/sample_buffer_session.h"
 #include "penumbra/apple/sample_buffer_video_feed.h"
@@ -323,7 +325,9 @@ OutputBounds Bounds(int32_t x, int32_t y, int32_t width, int32_t height,
 struct Fixture {
   explicit Fixture(bool with_audio = false, bool allow_preroll = false,
                    SampleBufferPlayerOptions options = {},
-                   bool with_video = true)
+                   bool with_video = true,
+                   const AudioSessionFactory& audio_session = nullptr,
+                   const AudioSessionSettings& audio_settings = {})
       : video(LoadClip("h264_high_bframes.mp4", StreamType::kVideo)),
         audio(with_audio ? LoadClip("aac_lc.m4a", StreamType::kAudio)
                          : Clip{}) {
@@ -337,6 +341,7 @@ struct Fixture {
     }
     PlayerConfig config;
     config.allow_preroll = allow_preroll;
+    config.audio_session = audio_settings;
     if (with_video) {
       config.streams.push_back({.info = video.info,
                                 .encryption_scheme = std::nullopt,
@@ -349,9 +354,11 @@ struct Fixture {
     }
     auto owned = std::make_unique<FakeSession>(with_video, with_audio);
     session = owned.get();
-    auto created = CreateSampleBufferPlayer(
-        config, recorder,
-        {.session = std::move(owned), .control = runner, .options = options});
+    auto created = CreateSampleBufferPlayer(config, recorder,
+                                            {.session = std::move(owned),
+                                             .control = runner,
+                                             .options = options,
+                                             .audio_session = audio_session});
     EXPECT_TRUE(created.ok()) << created.status();
     if (created.ok()) {
       player = *std::move(created);
@@ -406,7 +413,8 @@ struct CreateHarness {
         candidate, std::move(callbacks),
         {.session = std::make_unique<FakeSession>(true, with_audio_session),
          .control = runner,
-         .options = {}});
+         .options = {},
+         .audio_session = nullptr});
   }
 
   [[nodiscard]] absl::StatusCode Code(const PlayerConfig& candidate) const {
@@ -475,7 +483,8 @@ TEST(SampleBufferPlayerCreateTest, RejectsInvalidOptions) {
         harness.config, harness.recorder,
         {.session = std::make_unique<FakeSession>(true, false),
          .control = harness.runner,
-         .options = options});
+         .options = options,
+         .audio_session = nullptr});
   };
   SampleBufferPlayerOptions options;
   EXPECT_TRUE(create(options).ok());
@@ -1193,9 +1202,11 @@ TEST_P(SampleBufferPlayerSystemTest, PlaysTheClipToTheEndThroughTheRenderers) {
                             .output_mode = OutputMode::kPunchOut});
   std::unique_ptr<Player> player;
   runner->RunAndWait([&] {
-    auto created = CreateSampleBufferPlayer(
-        config, receiver,
-        {.session = *std::move(session), .control = runner, .options = {}});
+    auto created = CreateSampleBufferPlayer(config, receiver,
+                                            {.session = *std::move(session),
+                                             .control = runner,
+                                             .options = {},
+                                             .audio_session = nullptr});
     ASSERT_TRUE(created.ok()) << created.status();
     player = *std::move(created);
     ASSERT_TRUE(player->SetPlaybackRate(4.0).ok());
@@ -1234,6 +1245,171 @@ TEST_P(SampleBufferPlayerSystemTest, PlaysTheClipToTheEndThroughTheRenderers) {
     EXPECT_EQ(snapshot->frames.decoded, clip.samples.size());
     EXPECT_TRUE(player->Stop().ok());
   });
+}
+
+class SessionSpy {
+ public:
+  class Attachment final : public AudioSessionAttachment {
+   public:
+    explicit Attachment(SessionSpy& spy) : spy_(spy) {}
+    Attachment(const Attachment&) = delete;
+    Attachment& operator=(const Attachment&) = delete;
+    ~Attachment() override { ++spy_.destroyed; }
+    void SetPolicy(bool resume_after_interruption,
+                   bool pause_on_route_loss) override {
+      spy_.policies.emplace_back(resume_after_interruption,
+                                 pause_on_route_loss);
+    }
+
+   private:
+    SessionSpy& spy_;
+  };
+
+  [[nodiscard]] AudioSessionFactory Factory() {
+    return [this](const AudioSessionConfig& config, PlaybackControl& control)
+               -> absl::StatusOr<std::unique_ptr<AudioSessionAttachment>> {
+      ++creations;
+      received = config;
+      playback = &control;
+      if (!failure.ok()) {
+        return failure;
+      }
+      return std::unique_ptr<AudioSessionAttachment>(
+          std::make_unique<Attachment>(*this));
+    };
+  }
+
+  int creations = 0;
+  int destroyed = 0;
+  AudioSessionConfig received;
+  PlaybackControl* playback = nullptr;
+  absl::Status failure;
+  std::vector<std::pair<bool, bool>> policies;
+};
+
+std::vector<PlayerEvent> PlaybackRequests(const Recorder& recorder) {
+  std::vector<PlayerEvent> requests;
+  for (const PlayerEvent& event : recorder.events) {
+    if (std::holds_alternative<PlaybackRequested>(event.detail)) {
+      requests.push_back(event);
+    }
+  }
+  return requests;
+}
+
+TEST(SampleBufferPlayerAudioSessionTest, AttachesOnlyWhenTheStreamsHaveAudio) {
+  SessionSpy video_only;
+  const Fixture without_audio(false, false, {}, true, video_only.Factory());
+  EXPECT_EQ(video_only.creations, 0);
+  SessionSpy with_audio;
+  const Fixture fixture(true, false, {}, true, with_audio.Factory());
+  EXPECT_EQ(with_audio.creations, 1);
+  EXPECT_NE(with_audio.playback, nullptr);
+}
+
+TEST(SampleBufferPlayerAudioSessionTest, TheConfiguredSettingsReachTheFactory) {
+  SessionSpy spy;
+  const AudioSessionSettings settings{
+      .manage = false,
+      .category = AudioSessionCategory::kAmbient,
+      .mode = AudioSessionMode::kSpokenAudio,
+      .route_sharing_policy = RouteSharingPolicy::kDefault,
+      .resume_after_interruption = false,
+      .pause_on_route_loss = false};
+  const Fixture fixture(true, false, {}, true, spy.Factory(), settings);
+  EXPECT_EQ(spy.received, settings);
+}
+
+TEST(SampleBufferPlayerAudioSessionTest, IsPlayingFollowsThePlaybackRate) {
+  SessionSpy spy;
+  Fixture fixture(true, false, {}, true, spy.Factory());
+  EXPECT_FALSE(spy.playback->IsPlaying());
+  ASSERT_TRUE(fixture.player->SetPlaybackRate(1.0).ok());
+  EXPECT_TRUE(spy.playback->IsPlaying());
+  ASSERT_TRUE(fixture.player->SetPlaybackRate(0.0).ok());
+  EXPECT_FALSE(spy.playback->IsPlaying());
+}
+
+TEST(SampleBufferPlayerAudioSessionTest, APauseAsksUmbraToPause) {
+  SessionSpy spy;
+  Fixture fixture(true, false, {}, true, spy.Factory());
+  ASSERT_TRUE(fixture.player->SetPlaybackRate(1.0).ok());
+  fixture.Run();
+  spy.playback->Pause();
+  EXPECT_FALSE(spy.playback->IsPlaying());
+  fixture.Run();
+  const std::vector<PlayerEvent> requests = PlaybackRequests(*fixture.recorder);
+  ASSERT_EQ(requests.size(), 1U);
+  EXPECT_EQ(requests[0].ticket, 1U);
+  EXPECT_EQ(std::get<PlaybackRequested>(requests[0].detail).request,
+            PlaybackRequest::kPause);
+  EXPECT_FALSE(fixture.recorder->outside_scope);
+}
+
+TEST(SampleBufferPlayerAudioSessionTest, AResumeAsksUmbraToPlay) {
+  SessionSpy spy;
+  const Fixture fixture(true, false, {}, true, spy.Factory());
+  spy.playback->Resume();
+  EXPECT_TRUE(spy.playback->IsPlaying());
+  fixture.Run();
+  const std::vector<PlayerEvent> requests = PlaybackRequests(*fixture.recorder);
+  ASSERT_EQ(requests.size(), 1U);
+  EXPECT_EQ(std::get<PlaybackRequested>(requests[0].detail).request,
+            PlaybackRequest::kResume);
+}
+
+TEST(SampleBufferPlayerAudioSessionTest,
+     ARequestCarriesTheTicketOfItsDelivery) {
+  SessionSpy spy;
+  Fixture fixture(true, false, {}, true, spy.Factory());
+  fixture.Seek(MediaTime::FromSeconds(1));
+  spy.playback->Pause();
+  fixture.Run();
+  const std::vector<PlayerEvent> requests = PlaybackRequests(*fixture.recorder);
+  ASSERT_EQ(requests.size(), 1U);
+  EXPECT_EQ(requests[0].ticket, fixture.ticket_);
+}
+
+TEST(SampleBufferPlayerAudioSessionTest, AStoppedPlayerSendsNoRequest) {
+  SessionSpy spy;
+  Fixture fixture(true, false, {}, true, spy.Factory());
+  spy.playback->Pause();
+  ASSERT_TRUE(fixture.player->Stop().ok());
+  fixture.Run();
+  EXPECT_TRUE(PlaybackRequests(*fixture.recorder).empty());
+  spy.playback->Resume();
+  fixture.Run();
+  EXPECT_TRUE(PlaybackRequests(*fixture.recorder).empty());
+}
+
+TEST(SampleBufferPlayerAudioSessionTest, LiveSettingsReachTheAttachment) {
+  SessionSpy spy;
+  Fixture fixture(true, false, {}, true, spy.Factory());
+  AudioSessionSettings changed;
+  changed.resume_after_interruption = false;
+  changed.pause_on_route_loss = true;
+  EXPECT_TRUE(fixture.player->SetAudioSessionSettings(changed).ok());
+  EXPECT_EQ(spy.policies, (std::vector<std::pair<bool, bool>>{{false, true}}));
+}
+
+TEST(SampleBufferPlayerAudioSessionTest, ADestroyedPlayerReleasesTheSession) {
+  SessionSpy spy;
+  {
+    const Fixture fixture(true, false, {}, true, spy.Factory());
+    EXPECT_EQ(spy.destroyed, 0);
+  }
+  EXPECT_EQ(spy.destroyed, 1);
+}
+
+TEST(SampleBufferPlayerAudioSessionTest,
+     AFailedAttachmentLeavesAWorkingPlayer) {
+  SessionSpy spy;
+  spy.failure = absl::UnavailableError("the session is busy");
+  const Fixture fixture(true, false, {}, true, spy.Factory());
+  EXPECT_EQ(spy.creations, 1);
+  EXPECT_TRUE(fixture.player->SetPlaybackRate(1.0).ok());
+  EXPECT_TRUE(fixture.player->SetAudioSessionSettings({}).ok());
+  EXPECT_TRUE(spy.policies.empty());
 }
 
 INSTANTIATE_TEST_SUITE_P(Codecs, SampleBufferPlayerSystemTest,
