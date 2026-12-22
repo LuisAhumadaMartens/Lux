@@ -45,6 +45,10 @@ number to change and the budget file cannot drift from what CI enforces. The mic
 baseline, because the baselines come from a shared machine whose load was above ten; the dedicated device runs of D-31
 will tighten them once a quiet baseline exists.
 
+The Wasm size command's regression test seeds growth in each module and loader for both build variants.
+It checks that files exactly at their limits pass and that growth fails the command with diagnostics for raw size
+and both compressed sizes.
+
 Everything else is `pending`: time to first frame of a live stream, GPU use on the desktop, ClearKey decryption
 throughput for `cenc` and `cbcs` samples on the desktop, and the same device metrics on Android, Google TV,
 iOS, tvOS and Windows. Package sizes for the Linux install tree and Android AAR also
