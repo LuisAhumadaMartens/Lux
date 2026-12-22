@@ -74,7 +74,7 @@ Two settings choose a default for you:
 - `text.auto_select` says which track to pick: `forced` (the default) selects forced tracks, `preferred_language`
   selects a track that matches the configured language, and `none` selects nothing.
 
-For in-band CEA captions, Lux selects a default only after the viewer has enabled `text.enabled` in the user layer. An
+For in-band CEA captions and for the subtitle tracks that a manifest declares, Lux selects a default only after the viewer has enabled `text.enabled` in the user layer. An
 integrator default or a platform preference alone does not select a track. `text.cea608.default_channel` (`cc1` by
 default) and `text.cea708.prefer_over_608` pick the channel or service and the format. The
 [CEA caption decoding](../architecture/cea-caption-decoding.md) design has the matching rules.

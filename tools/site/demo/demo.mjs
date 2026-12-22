@@ -161,7 +161,7 @@ export async function startDemo({
       text: preset.title,
     });
     button.addEventListener("click", () => {
-      if (chooseSource(preset.url, preset.id, true)) {
+      if (chooseSource(new URL(preset.url, location.href).href, preset.id, true)) {
         play();
       }
     });
@@ -282,7 +282,7 @@ export async function startDemo({
     if (preset === null) {
       setMessage(message, `There is no preset called ${requested.preset}.`, "error");
     } else {
-      chooseSource(preset.url, preset.id, false);
+      chooseSource(new URL(preset.url, location.href).href, preset.id, false);
     }
   } else if (requested.src !== null) {
     const parsed = parseSourceUrl(requested.src);

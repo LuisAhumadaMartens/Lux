@@ -199,7 +199,7 @@ Whether the user wants available text captions presented. This is a user-selecta
 
 ## `text.follow_system_preference`
 
-At media load, automatically select an in-band CEA caption track when the platform requests captions and the viewer has no explicit caption preference.
+At media load, automatically select an in-band CEA caption track or a manifest subtitle track when the platform requests captions and the viewer has no explicit caption preference.
 
 | Field | Value |
 |-------|-------|

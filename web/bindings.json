@@ -7,10 +7,11 @@
     "play", "pause", "ratechange", "resize", "volumechange", "warning", "liveedgechange",
     "audiotrackadd", "audiotrackremove", "audiotrackschange", "videotrackadd", "videotrackremove",
     "videotrackschange", "texttrackadd", "texttrackremove", "texttrackschange", "keystatuschange",
-    "drmsessionupdate"
+    "drmsessionupdate", "outputcommitted"
   ],
   "methods": [
     ["static create", "(module: LuxModule, options?: LuxPlayerCreateOptions): LuxPlayer"],
+    ["get committedOutput", "(): LuxOutputPath | null"],
     ["get src", "(): string"],
     ["set src", "(source: string)"],
     ["get currentTime", "(): number"],

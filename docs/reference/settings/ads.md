@@ -2,7 +2,7 @@
 
 > **Generated file. Do not edit.** This page is generated from `settings/schema/*.toml` by `tools/settings/generate.py`. Change the schema and run `python3 tools/settings/generate.py`; hand edits are overwritten and fail the drift check.
 
-29 settings in the `ads` namespace. See the [settings reference index](README.md).
+30 settings in the `ads` namespace. See the [settings reference index](README.md).
 
 <a id="ads.beacon.timeout_ms"></a>
 
@@ -177,6 +177,24 @@ Publisher-provided identifier passed to IMA where the SDK does not read it itsel
 | Type | `string` |
 | Default | `""` |
 | Platforms | Android, Google TV, iOS, iPadOS, tvOS, Web |
+| Mutability | Next load |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+
+<a id="ads.ima.sdk_load_timeout_ms"></a>
+
+## `ads.ima.sdk_load_timeout_ms`
+
+Maximum time to wait for the IMA SDK script to load, in milliseconds. When it does not load in time, the player reports one ad error and content plays. The default is 5000 and the supported range is 1000 to 30000. Changes apply on the next load.
+
+| Field | Value |
+|-------|-------|
+| Type | `integer` |
+| Default | `5000` |
+| Range | `1000` to `30000` |
+| Unit | `ms` |
+| Platforms | Web |
 | Mutability | Next load |
 | Audience | Integrator |
 | Stability | Experimental |
