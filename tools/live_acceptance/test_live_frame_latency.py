@@ -1,10 +1,14 @@
+import contextlib
+import pathlib
 import subprocess
+import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from live_acceptance import CheckFailed
-from live_frame_latency import (HEIGHT, STREAM, WIDTH, check_live_playback,
-                                check_udp_playback, frame_latencies, stamped_frame)
+from live_frame_latency import (HEIGHT, RTMP_LATENCY_URL, STREAM, WIDTH, check_live_playback,
+                                check_rtmp_playback, check_udp_playback, frame_latencies,
+                                rtmp_origin, stamped_frame)
 
 
 def presented(frame, time):
@@ -77,3 +81,69 @@ class PlaybackEvidenceTest(unittest.TestCase):
             check_udp_playback(subprocess.CompletedProcess(["lux-cli"], 1), [
                 {"kind": "media_event", "event": "playing"},
             ])
+
+    def test_rtmp_requires_sound_and_rejects_stalls_after_startup(self):
+        result = subprocess.CompletedProcess(["lux-cli"], 0)
+        records = [{"kind": "media_event", "event": "playing"},
+                   {"kind": "media_event", "event": "timeupdate", "current_time_us": 5_000_000}]
+        records.extend(presented(frame, frame) for frame in range(100))
+        with self.assertRaisesRegex(CheckFailed, "no audio"):
+            check_rtmp_playback(result, records)
+        records.append({"kind": "audio_rendered"})
+        check_rtmp_playback(result, records)
+        records.append({"kind": "media_event", "event": "waiting"})
+        with self.assertRaisesRegex(CheckFailed, "stalled"):
+            check_rtmp_playback(result, records)
+
+
+class RtmpOriginTest(unittest.TestCase):
+    def test_waits_for_a_published_frame_and_discards_stale_progress(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = pathlib.Path(temporary)
+            progress = directory / "encoder-progress.txt"
+            progress.write_text("frame=300\n", encoding="utf-8")
+            encoder = Mock()
+            encoder.poll.return_value = None
+            stop = Mock()
+
+            @contextlib.contextmanager
+            def encoder_with_progress(actual_directory, output):
+                self.assertEqual(actual_directory, directory)
+                self.assertEqual(output[-1], RTMP_LATENCY_URL)
+                self.assertIn("flv", output)
+                self.assertFalse(progress.exists())
+                progress.write_text("frame=0\n", encoding="utf-8")
+
+                def publish_frame(_interval):
+                    progress.write_text("frame=  1\n", encoding="utf-8")
+
+                stop.wait.side_effect = publish_frame
+                yield encoder, stop
+
+            with patch("live_frame_latency.live_encoder", encoder_with_progress), \
+                    rtmp_origin(directory) as url:
+                self.assertEqual(url, RTMP_LATENCY_URL)
+                stop.wait.assert_called_once()
+
+    def test_reports_encoder_failure_before_playback(self):
+        encoder = Mock()
+        encoder.poll.return_value = 1
+        with tempfile.TemporaryDirectory() as temporary, \
+                patch("live_frame_latency.live_encoder",
+                      return_value=contextlib.nullcontext((encoder, Mock()))), \
+                self.assertRaisesRegex(CheckFailed, "see encoder.log"), \
+                rtmp_origin(pathlib.Path(temporary)):
+            self.fail("playback started without a publisher")
+
+    def test_bounds_the_wait_when_the_encoder_produces_no_frames(self):
+        encoder = Mock()
+        encoder.poll.return_value = None
+        stop = Mock()
+        with tempfile.TemporaryDirectory() as temporary, \
+                patch("live_frame_latency.time.monotonic", side_effect=[0, 0, 11]), \
+                patch("live_frame_latency.live_encoder",
+                      return_value=contextlib.nullcontext((encoder, stop))), \
+                self.assertRaisesRegex(CheckFailed, "did not start publishing"), \
+                rtmp_origin(pathlib.Path(temporary)):
+            self.fail("playback started without an encoded frame")
+        stop.wait.assert_called_once()
