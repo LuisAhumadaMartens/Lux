@@ -352,7 +352,7 @@ audience = "integrator"
 stability = "experimental"
 apply = "next_load"
 since = "0.1.0"
-description = "At media load, automatically select an in-band CEA caption track when the platform requests captions and the viewer has no explicit caption preference."
+description = "At media load, automatically select an in-band CEA caption track or a manifest subtitle track when the platform requests captions and the viewer has no explicit caption preference."
 
 [[settings]]
 key = "text.cea608.default_channel"

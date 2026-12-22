@@ -406,6 +406,7 @@ TEST_P(DesktopUiGoldenTest, MirroredSettingsMenu) {
   RigOptions options;
   options.ui.locale = Locale::kPseudoMirrored;
   options.config.rtl = true;
+  options.config.mirror_control_bar = false;
   RunGolden("menu_mirrored", testing::MenuOpened, options);
 }
 
@@ -425,6 +426,7 @@ TEST_P(DesktopUiGoldenTest, PseudoMirroredError) {
   RigOptions options;
   options.ui.locale = Locale::kPseudoMirrored;
   options.config.rtl = true;
+  options.config.mirror_control_bar = false;
   RunGolden("error_mirrored", testing::Failed, options);
 }
 

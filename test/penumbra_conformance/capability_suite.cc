@@ -12,6 +12,7 @@
 #include "penumbra/interface/player.h"
 #include "penumbra/interface/port_types.h"
 #include "penumbra/interface/stream_info.h"
+#include "penumbra/interface/subtitle_charset.h"
 #include "penumbra_conformance/conformance.h"
 #include "penumbra_conformance/port_harness.h"
 
@@ -53,6 +54,29 @@ TEST_P(CapabilityConformance, UnknownSupportIsFalseNotAnError) {
   });
   ASSERT_TRUE(capability.ok()) << capability.status();
   EXPECT_FALSE(capability->supported);
+}
+
+TEST_P(CapabilityConformance, AnOfferedSubtitleCharsetConverterIsStrict) {
+  std::shared_ptr<const SubtitleCharsetConverter> converter;
+  Run([&] { converter = Harness().UnderTest().GetSubtitleCharsetConverter(); });
+  if (converter == nullptr) {
+    return;
+  }
+  for (const SubtitleCharset charset :
+       {SubtitleCharset::kShiftJis, SubtitleCharset::kGb18030}) {
+    SCOPED_TRACE(static_cast<int>(charset));
+    EXPECT_EQ(converter->Decode(charset, ""), "");
+    EXPECT_EQ(converter->Decode(charset, "Plain text\n"), "Plain text\n");
+    EXPECT_FALSE(converter->Decode(charset, "\x82").has_value());
+    EXPECT_FALSE(converter->Decode(charset, "\x81\x7f").has_value());
+    EXPECT_FALSE(converter->Decode(charset, "\xff").has_value());
+  }
+  for (int repeat = 0; repeat < kRepeats; ++repeat) {
+    EXPECT_EQ(converter->Decode(SubtitleCharset::kShiftJis, "\x82\xa0"), "あ");
+    EXPECT_EQ(converter->Decode(SubtitleCharset::kGb18030, "\xc4\xe3"), "你");
+    EXPECT_EQ(converter->Decode(SubtitleCharset::kGb18030, "\x94\x39\xfc\x36"),
+              "😀");
+  }
 }
 
 TEST_P(CapabilityConformance, RepeatedQueriesAreConsistent) {

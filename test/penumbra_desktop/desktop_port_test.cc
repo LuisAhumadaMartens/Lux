@@ -41,6 +41,7 @@
 #include "penumbra/interface/rational.h"
 #include "penumbra/interface/stream_info.h"
 #include "penumbra/interface/stream_provider.h"
+#include "penumbra/interface/subtitle_charset.h"
 #include "penumbra/interface/task_runner.h"
 #include "penumbra/reference_player/audio_converter_provider.h"
 #include "recording_presenter.h"
@@ -1205,6 +1206,17 @@ TEST(DesktopPortTest, AHeadlessPortWithoutADisplayReportsItAsUnknown) {
   auto sink = (*port)->CreateVideoSink(OutputMode::kTexture);
   ASSERT_TRUE(sink.ok());
   EXPECT_EQ((*sink)->GetDisplayBox(), DisplayBox{});
+}
+
+TEST(DesktopPortTest, ProvidesTheSubtitleCharsetConverter) {
+  auto port = CreatePort(HeadlessOptions());
+  ASSERT_TRUE(port.ok());
+  const auto converter = (*port)->GetSubtitleCharsetConverter();
+  ASSERT_NE(converter, nullptr);
+  EXPECT_EQ(converter->Decode(SubtitleCharset::kShiftJis, "\x82\xa0"), "あ");
+  EXPECT_EQ(converter->Decode(SubtitleCharset::kGb18030, "\xc4\xe3"), "你");
+  EXPECT_FALSE(
+      converter->Decode(SubtitleCharset::kShiftJis, "\x82").has_value());
 }
 
 TEST(DesktopPortTest, TheDefaultPortPassesTheHeadlessDisplayOn) {

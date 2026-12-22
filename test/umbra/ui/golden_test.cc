@@ -437,7 +437,7 @@ TEST_P(GoldenTest, ViewModelAndEffectsMatchTheRecordedOutput) {
 }
 
 INSTANTIATE_TEST_SUITE_P(Scenarios, GoldenTest,
-                         testing::Range<std::size_t>(0, 40),
+                         testing::Range<std::size_t>(0, Scenarios().size()),
                          [](const testing::TestParamInfo<std::size_t>& info) {
                            return Scenarios()[info.param].name;
                          });

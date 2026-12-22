@@ -135,6 +135,7 @@ struct LuxUIControlBar: View {
         .modifier(LuxUIFocusSection())
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("lux.controls")
+        .environment(\.layoutDirection, model.viewModel.modes.controlBarRightToLeft ? .rightToLeft : .leftToRight)
     }
 
     private func controlViews(_ controls: [LuxUIControl]) -> some View {
@@ -184,6 +185,7 @@ struct LuxUIControlView: View {
     private func icon(label: String) -> some View {
         if let image = icons?.image(for: control.iconToken) {
             image.renderingMode(.template).resizable().scaledToFit()
+                .environment(\.layoutDirection, .leftToRight)
                 .frame(width: minimumTarget * 0.6, height: minimumTarget * 0.6)
         } else {
             Text(label).font(.body)
@@ -207,9 +209,10 @@ struct LuxUISlider: View {
         let tokens = theme.tokens
         let seek = model.viewModel.seekBar
         let fraction = isSeekBar ? seek.fraction : normalised
+        let rightToLeft = model.viewModel.modes.controlBarRightToLeft
         let target = max(44, tokens.lux_token_target_sminimum)
         GeometryReader { proxy in
-            ZStack(alignment: .leading) {
+            ZStack(alignment: rightToLeft ? .trailing : .leading) {
                 Capsule().fill(tokens.lux_token_color_stext_sdisabled.luxColor)
                 Capsule().fill(tokens.lux_token_color_saccent_splayed.luxColor)
                     .frame(width: max(0, proxy.size.width * fraction))
@@ -219,10 +222,11 @@ struct LuxUISlider: View {
             .contentShape(Rectangle())
             .modifier(
                 LuxUIScrubGesture(
-                    width: proxy.size.width,
+                    width: proxy.size.width, rightToLeft: rightToLeft,
                     onChange: { drag(to: $0) },
                     onEnd: { finishDrag() }))
         }
+        .environment(\.layoutDirection, .leftToRight)
         .frame(minWidth: target)
         .frame(height: target)
         .disabled(!control.enabled)
@@ -353,6 +357,7 @@ struct LuxUIMenuView: View {
 
 struct LuxUIScrubGesture: ViewModifier {
     let width: CGFloat
+    let rightToLeft: Bool
     let onChange: (Double) -> Void
     let onEnd: () -> Void
 
@@ -363,7 +368,8 @@ struct LuxUIScrubGesture: ViewModifier {
         content.gesture(
             DragGesture(minimumDistance: 0)
                 .onChanged { value in
-                    onChange(max(0, min(1, value.location.x / max(width, 1))))
+                    let fraction = max(0, min(1, value.location.x / max(width, 1)))
+                    onChange(rightToLeft ? 1 - fraction : fraction)
                 }
                 .onEnded { _ in
                     onEnd()

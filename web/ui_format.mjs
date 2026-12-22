@@ -128,7 +128,17 @@ export function resolveUiLocale(requested) {
 }
 
 export function uiDirection(locale) {
-  return uiLocaleDirections[resolveUiLocale(locale)];
+  try {
+    const requested = new Intl.Locale(locale);
+    const direction = requested.getTextInfo?.().direction ?? requested.textInfo?.direction;
+    if (direction !== undefined) {
+      return direction;
+    }
+    const script = requested.maximize().script;
+    return ["Adlm", "Arab", "Hebr", "Mand", "Nkoo", "Rohg", "Samr", "Syrc", "Thaa"].includes(script) ? "rtl" : "ltr";
+  } catch {
+    return uiLocaleDirections[resolveUiLocale(locale)];
+  }
 }
 
 export function uiString(key, args = {}, locale = "en") {

@@ -182,6 +182,28 @@ Decoded events may therefore arrive on any thread, as the contract allows.
   frames are taken.
 - **Threads.** Video uses frame and slice threading with `decode.video.threads` threads, where 0 lets FFmpeg choose
   (`DesktopDecoderOptions::video_threads`; the settings key arrives with #327). Audio decoders run single threaded.
+- **Frame size.** A coded picture may hold at most `DesktopDecoderOptions::max_video_pixels` luma samples, and neither
+  its width nor its height may exceed the square root of eight times that number. Both rules are the level limits of
+  H.264 (A.3.1) and HEVC (A.4.1). The default is 35,651,584, the largest picture that level 6.2 of H.264 and of HEVC
+  allows (8192 by 4352), which bounds either dimension at 16,888. The value must be from 1 to 4,294,967,295. Three
+  checks apply the limit:
+  - A stream whose `VideoInfo` states a coded picture outside the limit is refused with `LUX-4001` when the decoder is
+    created or when a sample carries such a configuration change, so an honest large stream fails with a clear error.
+  - The decoder installs a `get_buffer2` callback that refuses the frame buffer of any picture outside the limit. It
+    compares the coded size, so the answer is exact and the same on every platform. VideoToolbox allocates its own
+    frames and does not pass through the callback.
+  - The codec context's `max_pixels` is the limit plus 63 columns of the tallest picture allowed. FFmpeg rounds the
+    width up to its buffer alignment, 16 columns on arm64 and 64 on x86-64, before its own frame-buffer check, and
+    without the allowance that check would refuse some pictures inside the limit on one platform and not on another.
+    Stock FFmpeg applies `max_pixels` to H.264 and HEVC only when a frame buffer is requested, after the decoder has
+    sized its per-picture tables and every HEVC picture parameter set from the declared picture, so a sample of under
+    a kilobyte that declares 16248 by 16248 could hold about 2 GB without one frame. The overlay port therefore
+    carries `0052-enforce-max-pixels-in-h264-and-hevc-sps.patch`, which applies `max_pixels` where the sequence
+    parameter set is parsed: an oversized set is rejected there, no parameter set or slice can refer to it, and
+    nothing is sized from it. The other FFmpeg video decoders check `max_pixels` when they adopt new dimensions.
+
+  A stream that understates its size reaches FFmpeg and decodes to nothing: H.264 reports each sample as corrupt, and
+  HEVC drops the slices of a rejected parameter set without an error.
 - **Time.** Packet timestamps are in the stream's time base, so B-frame reordering produces frames with the
   presentation times of the samples that carried them. Frame times convert to microseconds with rounding to nearest. A
   frame without a duration takes the reciprocal of the stream's frame rate, and an audio buffer without a time follows
@@ -235,9 +257,12 @@ blocking tests need no tool and no network). It covers:
   (single threaded, because FFmpeg's own frame threading reports a data race under ThreadSanitizer on corrupt H.264 input),
   which must neither crash nor stall, and must report only errors of the documented kinds. Under the `asan` preset this
   catches memory errors in the wrapper and in libavcodec. `ffmpeg_decoder_fuzzer` sends one bounded arbitrary H.264 or
-  HEVC sample through `FfmpegDecoder`; the fuzz preset builds only its decoder sources and FFmpeg's `avcodec` feature,
-  without the desktop UI, renderer, HTTP transport or full desktop port. The libFuzzer smoke and corpus replay cover
-  both the decoder's sample-error path and its frame output path.
+  HEVC sample through `FfmpegDecoder` with a two-million-pixel frame limit, so that the reference pictures of a
+  legitimate large stream stay inside the fuzzer's 2048 MB budget. Its `regressions` directory holds three samples
+  of under 100 bytes that declare the largest picture FFmpeg accepts; without the limit they take 2.2 to 3.7 GB. The
+  fuzz preset builds only its decoder sources and FFmpeg's `avcodec` feature, without the desktop UI, renderer, HTTP
+  transport or full desktop port. The libFuzzer smoke and corpus replay cover both the decoder's sample-error path
+  and its frame output path.
 
 ## ITU-T decoder vectors
 
