@@ -41,7 +41,9 @@ boundaries. AGP packages `libc++_shared.so` next to `liblux.so`.
 
 `externalNativeBuild` points AGP at the repository's root `CMakeLists.txt`, with `LUX_PORT=none` because Android
 has no Penumbra port yet, and builds only the `lux_android_jni` target. The target links `umbra::c_api` and exports
-one JNI function for now, `Lux.apiVersion()`; the full binding is issue #182. The build sets
+one JNI function for now, `Lux.apiVersion()`; the full binding is issue #182. Bionic's `iconv` has no Shift JIS or GB18030
+tables, so the subtitle charset converter for Android declines every conversion until the Android port supplies an ICU4J
+backed one. The build sets
 `CMAKE_CXX_SCAN_FOR_MODULES=OFF`, as the host presets do: the project uses no C++ modules, and CMake's module scan would
 otherwise try to build a standard-library module from the host's libstdc++ headers under the NDK compiler.
 
