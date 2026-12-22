@@ -116,4 +116,19 @@ test('generate platform resources from the brand vectors', async t => {
       assert.equal(png[25], index === 0 ? 6 : 2);
     }
   });
+
+  await t.test('publish the shared editable Apple icon with both vector layers', async () => {
+    const packagePath = 'apple/AppIcon.icon';
+    const iconFile = await read(packagePath + '/icon.json');
+    const source = new URL('../../../brand/AppIcon.icon/', import.meta.url);
+    assert.deepEqual(iconFile, await readFile(new URL('icon.json', source)));
+    const icon = JSON.parse(iconFile);
+    assert.equal(icon['supported-platforms'].squares, 'shared');
+    const layers = icon.groups.flatMap(group => group.layers);
+    assert.deepEqual(layers.map(layer => layer['image-name']), ['Play.svg', 'Prism.svg']);
+    for (const layer of layers) {
+      const asset = 'Assets/' + layer['image-name'];
+      assert.deepEqual(await read(packagePath + '/' + asset), await readFile(new URL(asset, source)));
+    }
+  });
 });

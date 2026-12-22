@@ -19,7 +19,7 @@ CODE_DOCS = frozenset({"docs/cpp-features.md"})
 TOKEN_PREFIXES = (
     "design/", "themes/", "umbra/theme/", "tools/design/", "antumbra/",
     ".github/workflows/", "tools/ci/", "web/lux_player_element.mjs")
-TOKEN_DOCS = frozenset({"docs/reference/design-tokens.md"})
+TOKEN_DOCS = frozenset({"docs/reference/design-tokens.md", "docs/reference/theme-format.md"})
 REFERENCE_FILES = frozenset({".github/workflows/ci.yml"})
 REFERENCE_PREFIXES = ("docs/api/", "tools/cpp-reference/",
                       "test/consumer/examples/", "errors/", "tools/errors/")

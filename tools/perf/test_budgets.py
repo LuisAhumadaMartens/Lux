@@ -673,12 +673,17 @@ class CommandLineTest(unittest.TestCase):
             results.write_text("[]", encoding="utf-8")
             self.assertEqual(self.run_main("check", "--results", str(results))[0], 2)
 
-    def test_artifact_size_checks_the_file_against_the_package_budget(self):
+    def test_artifact_size_checks_the_web_sdk_tarball(self):
+        self.assert_artifact_size_budget("size-web-npm-tarball", "lux.cat-player-1.2.3.tgz")
+
+    def test_artifact_size_checks_the_xcframework_archive(self):
+        self.assert_artifact_size_budget("size-apple-xcframework", "Lux.xcframework.zip")
+
+    def assert_artifact_size_budget(self, identifier, filename):
         document = budgets.load_budgets(budgets.DEFAULT_BUDGETS)
-        identifier = "size-web-npm-tarball"
         entry = next(item for item in document["budgets"] if item["id"] == identifier)
         with tempfile.TemporaryDirectory() as directory:
-            artifact = Path(directory) / "lux.cat-player-1.2.3.tgz"
+            artifact = Path(directory) / filename
             command = ("check-artifact-size", identifier, str(artifact))
             self.assertEqual(self.run_main(*command)[0], 2)
             with artifact.open("wb") as package:

@@ -6,7 +6,7 @@ import sys
 
 import token_model
 from check_tokens import CONTEXTS, read_json as load_json
-from json_schema import Validator
+from json_schema import SchemaError, Validator
 from token_contract import check_pairs, check_ranges
 from theme_rules import rule_errors
 
@@ -227,6 +227,7 @@ def filter_errors(contract, schema):
 def setting_errors(contract, schema):
     settings = contract["settings"]
     themeable = settings["themeable"]
+    members = settings["members"]
     found = []
     for key, level in themeable.items():
         if not SETTING_NAME.match(key):
@@ -236,10 +237,23 @@ def setting_errors(contract, schema):
     found += sets_differ("themeable settings", themeable, enum_of(defs(schema)["themeableSetting"]))
     required = [key for key, level in themeable.items() if level == "required"]
     found += sets_differ("required settings", required, schema["properties"]["settings"]["required"])
-    found += sets_differ("named member settings", settings["members"].values(), enum_of(defs(schema)["memberSetting"]))
-    found += sets_differ("named members", settings["members"], [
-        name for name in ("fit", "sizing", "aspectRatio") if name in schema["properties"]])
-    overlap = set(settings["neverThemeable"]) & (set(themeable) | set(settings["members"].values()))
+    found += sets_differ("named member settings", members.values(), enum_of(defs(schema)["memberSetting"]))
+    member_references = {
+        "fit": "#/properties/fit",
+        "sizing": "#/properties/sizing",
+        "aspectRatio": "#/$defs/aspectRatio",
+    }
+    found += sets_differ("named members", members, [
+        name for name in member_references if name in schema["properties"]])
+    typed_settings = defs(schema)["typedSettings"]["properties"]
+    for member, reference in member_references.items():
+        if member in members:
+            setting = members[member]
+            setting_schema = typed_settings.get(setting)
+            actual = setting_schema.get("$ref") if isinstance(setting_schema, dict) else None
+            found += value_differs(
+                f"named member {member} setting {setting} reference", reference, actual)
+    overlap = set(settings["neverThemeable"]) & (set(themeable) | set(members.values()))
     if overlap:
         found.append(f"settings: {', '.join(sorted(overlap))} is never themeable and is listed as themeable")
     return found
@@ -333,15 +347,15 @@ def apply_edit(document, edit):
         raise ValueError(f"unknown edit {operation}")
 
 
-def manifest_errors(manifest, validator):
+def manifest_errors(manifest, validator, targets):
     found = validator.messages(manifest)
     if found:
         return found
-    found += [f"{location}: {message}" for location, message in rule_errors(manifest, validator)]
+    found += [f"{location}: {message}" for location, message in rule_errors(manifest, validator, targets)]
     return found
 
 
-def case_errors(cases, fixtures, validator):
+def case_errors(cases, fixtures, validator, targets):
     found = []
     seen = set()
     for case in cases:
@@ -352,7 +366,7 @@ def case_errors(cases, fixtures, validator):
         manifest = copy.deepcopy(fixtures[case["fixture"]])
         for edit in case["edits"]:
             apply_edit(manifest, edit)
-        problems = manifest_errors(manifest, validator)
+        problems = manifest_errors(manifest, validator, targets)
         if case["expect"] == "valid" and problems:
             found.append(f"case {name}: expected valid, got {problems[0]}")
         if case["expect"] == "invalid" and not problems:
@@ -362,10 +376,10 @@ def case_errors(cases, fixtures, validator):
     return found
 
 
-def fixture_errors(fixtures, validator):
+def fixture_errors(fixtures, validator, targets):
     found = []
     for name, manifest in sorted(fixtures.items()):
-        found += [f"fixture {name}: {message}" for message in manifest_errors(manifest, validator)]
+        found += [f"fixture {name}: {message}" for message in manifest_errors(manifest, validator, targets)]
     return found
 
 
@@ -411,9 +425,13 @@ def run(root):
     found += agreement_errors(contract, schema)
     found += token_errors(contract, token_model.load(root / "themes/classic/tokens"))
     found += icon_set_errors(contract, load_json(root / "design" / "icons" / "icons.json"))
-    validator = Validator(schema)
-    found += fixture_errors(fixtures, validator)
-    found += case_errors(cases, fixtures, validator)
+    try:
+        validator = Validator(schema)
+    except SchemaError as error:
+        return found + [f"schema: {error}"]
+    targets = set(contract["animations"]["targets"])
+    found += fixture_errors(fixtures, validator, targets)
+    found += case_errors(cases, fixtures, validator, targets)
     return found
 
 

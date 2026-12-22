@@ -1,30 +1,29 @@
 #include "umbra/base/json.h"
 
 #include <algorithm>
+#include <array>
+#include <charconv>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <limits>
+#include <memory>
 #include <optional>
 #include <set>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <utility>
 #include <variant>
 #include <vector>
 
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
+#include "absl/strings/numbers.h"
 #include "absl/strings/str_cat.h"
 
 namespace umbra::base {
 
 namespace {
-
-constexpr size_t kMaxCanonicalDigits = 15;
-constexpr int64_t kMaxCanonicalPoint = 308;
-constexpr int64_t kMinCanonicalPoint = -300;
-constexpr int64_t kMaxExponent = 1000000000;
-constexpr int64_t kMaxInt64Digits = 19;
 
 bool IsDigit(char value) { return value >= '0' && value <= '9'; }
 
@@ -324,77 +323,20 @@ class Parser {
     return value;
   }
 
-  bool ReadDigits() {
-    const size_t start = position_;
-    while (position_ < input_.size() && IsDigit(input_[position_])) {
-      ++position_;
-    }
-    return position_ != start;
-  }
-
   absl::StatusOr<JsonValue> ReadNumber() {
-    const size_t start = position_;
-    if (input_[position_] == '-') {
-      ++position_;
-    }
-    if (position_ < input_.size() && input_[position_] == '0') {
-      ++position_;
-    } else if (!ReadDigits()) {
-      return Invalid("expected a value");
-    }
-    if (position_ < input_.size() && input_[position_] == '.') {
-      ++position_;
-      if (!ReadDigits()) {
-        return Invalid("a number needs digits after the point");
-      }
-    }
-    if (position_ < input_.size() &&
-        (input_[position_] == 'e' || input_[position_] == 'E')) {
-      ++position_;
-      if (position_ < input_.size() &&
-          (input_[position_] == '+' || input_[position_] == '-')) {
-        ++position_;
-      }
-      if (!ReadDigits()) {
-        return Invalid("a number needs digits in its exponent");
-      }
-    }
-    auto number =
-        JsonNumber::FromLiteral(input_.substr(start, position_ - start));
+    std::string_view remaining = input_.substr(position_);
+    auto number = JsonNumber::Consume(remaining);
     if (!number.has_value()) {
-      return Invalid("a malformed number");
+      return Invalid("expected a JSON number");
     }
-    return JsonValue{*number};
+    position_ = input_.size() - remaining.size();
+    return JsonValue{std::move(*number)};
   }
 
   std::string_view input_;
   JsonLimits limits_;
   size_t position_ = 0;
 };
-
-std::string ReadDigitRun(std::string_view literal, size_t& index) {
-  std::string digits;
-  while (index < literal.size() && IsDigit(literal[index])) {
-    digits.push_back(literal[index++]);
-  }
-  return digits;
-}
-
-int64_t ReadExponent(std::string_view literal, size_t& index) {
-  bool negative = false;
-  if (index < literal.size() &&
-      (literal[index] == '+' || literal[index] == '-')) {
-    negative = literal[index] == '-';
-    ++index;
-  }
-  int64_t exponent = 0;
-  while (index < literal.size() && IsDigit(literal[index])) {
-    exponent = std::min<int64_t>(kMaxExponent * 2,
-                                 (exponent * 10) + (literal[index] - '0'));
-    ++index;
-  }
-  return negative ? -exponent : exponent;
-}
 
 char HexDigit(unsigned value) {
   return static_cast<char>(value < 10 ? '0' + value : 'a' + (value - 10));
@@ -510,123 +452,103 @@ absl::Status AppendCanonical(const JsonValue& value, std::string& output) {
 
 }
 
-std::optional<JsonNumber> JsonNumber::FromLiteral(std::string_view literal) {
+std::optional<JsonNumber> JsonNumber::Consume(std::string_view& input) {
+  std::string_view rest = input;
+  auto take_digits = [&rest]() {
+    const size_t before = rest.size();
+    while (!rest.empty() && IsDigit(rest.front())) {
+      rest.remove_prefix(1);
+    }
+    return rest.size() != before;
+  };
+  if (rest.starts_with('-')) {
+    rest.remove_prefix(1);
+  }
+  if (rest.starts_with('0')) {
+    rest.remove_prefix(1);
+  } else if (!take_digits()) {
+    return std::nullopt;
+  }
+  if (rest.starts_with('.')) {
+    rest.remove_prefix(1);
+    if (!take_digits()) {
+      return std::nullopt;
+    }
+  }
+  if (rest.starts_with('e') || rest.starts_with('E')) {
+    rest.remove_prefix(1);
+    if (rest.starts_with('+') || rest.starts_with('-')) {
+      rest.remove_prefix(1);
+    }
+    if (!take_digits()) {
+      return std::nullopt;
+    }
+  }
   JsonNumber number;
-  size_t index = 0;
-  if (index < literal.size() && literal[index] == '-') {
-    number.negative_ = true;
-    ++index;
-  }
-  std::string digits = ReadDigitRun(literal, index);
-  const auto integer_digits = static_cast<int64_t>(digits.size());
-  if (integer_digits == 0) {
-    return std::nullopt;
-  }
-  if (index < literal.size() && literal[index] == '.') {
-    number.integer_literal_ = false;
-    ++index;
-    digits.append(ReadDigitRun(literal, index));
-  }
-  int64_t exponent = 0;
-  if (index < literal.size() &&
-      (literal[index] == 'e' || literal[index] == 'E')) {
-    number.integer_literal_ = false;
-    ++index;
-    exponent = ReadExponent(literal, index);
-  }
-  if (index != literal.size()) {
-    return std::nullopt;
-  }
-  size_t leading = 0;
-  while (leading < digits.size() && digits[leading] == '0') {
-    ++leading;
-  }
-  digits.erase(0, leading);
-  while (!digits.empty() && digits.back() == '0') {
-    digits.pop_back();
-  }
-  if (digits.empty()) {
-    number.negative_ = false;
-    return number;
-  }
-  number.digits_ = std::move(digits);
-  number.point_ = integer_digits - static_cast<int64_t>(leading) + exponent;
-  number.out_of_range_ = exponent > kMaxExponent || exponent < -kMaxExponent;
+  number.literal_ = input.substr(0, input.size() - rest.size());
+  input = rest;
   return number;
 }
 
+std::optional<JsonNumber> JsonNumber::FromLiteral(std::string_view literal) {
+  auto number = Consume(literal);
+  return literal.empty() ? number : std::nullopt;
+}
+
 std::optional<int64_t> JsonNumber::AsInt64() const {
-  if (!integer_literal_ || out_of_range_) {
+  int64_t value = 0;
+  const char* end = std::to_address(literal_.end());
+  const auto result = std::from_chars(literal_.data(), end, value);
+  if (result.ec != std::errc() || result.ptr != end) {
     return std::nullopt;
   }
-  if (digits_.empty()) {
-    return 0;
-  }
-  if (point_ > kMaxInt64Digits) {
-    return std::nullopt;
-  }
-  uint64_t magnitude = 0;
-  for (int64_t position = 0; position < point_; ++position) {
-    const auto digit = static_cast<uint64_t>(
-        std::cmp_less(position, digits_.size()) ? digits_[position] - '0' : 0);
-    if (magnitude > (std::numeric_limits<uint64_t>::max() - digit) / 10) {
-      return std::nullopt;
-    }
-    magnitude = (magnitude * 10) + digit;
-  }
-  constexpr auto kLimit =
-      static_cast<uint64_t>(std::numeric_limits<int64_t>::max());
-  if (negative_) {
-    if (magnitude > kLimit + 1) {
-      return std::nullopt;
-    }
-    return static_cast<int64_t>(0 - magnitude);
-  }
-  if (magnitude > kLimit) {
-    return std::nullopt;
-  }
-  return static_cast<int64_t>(magnitude);
+  return value;
 }
 
 absl::StatusOr<std::string> JsonNumber::Canonical() const {
-  if (out_of_range_) {
+  double value = 0;
+  if (!absl::SimpleAtod(literal_, &value) || !std::isfinite(value)) {
     return absl::OutOfRangeError("a JSON number is out of range");
   }
-  if (digits_.empty()) {
+  if (value == 0) {
     return std::string("0");
   }
-  if (digits_.size() > kMaxCanonicalDigits) {
-    return absl::OutOfRangeError(
-        "a JSON number has more than 15 significant digits");
+  std::array<char, 32> buffer{};
+  const auto encoded =
+      std::to_chars(buffer.data(), std::to_address(buffer.end()),
+                    std::abs(value), std::chars_format::scientific);
+  if (encoded.ec != std::errc()) {
+    return absl::InternalError("cannot format a JSON number");
   }
-  if (point_ > kMaxCanonicalPoint || point_ < kMinCanonicalPoint) {
-    return absl::OutOfRangeError("a JSON number is out of range");
+  const std::string_view scientific(buffer.data(), encoded.ptr);
+  const size_t marker = scientific.find('e');
+  const auto mantissa = scientific.substr(0, marker);
+  const auto power = scientific.substr(marker + 1);
+  int exponent = 0;
+  if (!absl::SimpleAtoi(power, &exponent)) {
+    return absl::InternalError("cannot format a JSON exponent");
   }
-  const auto digit_count = static_cast<int64_t>(digits_.size());
-  std::string text = negative_ ? "-" : "";
-  if (digit_count <= point_ && point_ <= 21) {
-    text.append(digits_);
-    text.append(static_cast<size_t>(point_ - digit_count), '0');
-  } else if (0 < point_ && point_ <= 21) {
-    text.append(digits_, 0, static_cast<size_t>(point_));
-    text.push_back('.');
-    text.append(digits_, static_cast<size_t>(point_), std::string::npos);
-  } else if (-6 < point_ && point_ <= 0) {
+  std::string text = value < 0 ? "-" : "";
+  if (exponent < -6 || exponent >= 21) {
+    return absl::StrCat(text, mantissa, "e", exponent >= 0 ? "+" : "",
+                        exponent);
+  }
+  std::string digits(1, mantissa.front());
+  if (mantissa.size() > 1) {
+    digits.append(mantissa.substr(2));
+  }
+  if (exponent < 0) {
     text.append("0.");
-    text.append(static_cast<size_t>(-point_), '0');
-    text.append(digits_);
+    text.append(static_cast<size_t>(-exponent - 1), '0');
   } else {
-    text.push_back(digits_[0]);
-    if (digit_count > 1) {
-      text.push_back('.');
-      text.append(digits_, 1, std::string::npos);
+    const size_t point = static_cast<size_t>(exponent) + 1;
+    if (point < digits.size()) {
+      digits.insert(point, 1, '.');
+    } else {
+      digits.resize(point, '0');
     }
-    const int64_t exponent = point_ - 1;
-    text.push_back('e');
-    text.push_back(exponent < 0 ? '-' : '+');
-    text.append(std::to_string(exponent < 0 ? -exponent : exponent));
   }
-  return text;
+  return text + digits;
 }
 
 const JsonValue* JsonValue::Find(std::string_view key) const {
