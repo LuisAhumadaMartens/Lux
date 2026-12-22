@@ -6,6 +6,8 @@ from classify_changes import changed_files
 APPLE_FILES = frozenset({
     ".github/workflows/apple.yml",
     "docs/architecture/apple-packaging.md",
+    "perf/budgets.yaml",
+    "tools/perf/budgets.py",
 })
 APPLE_PREFIXES = (
     "tools/apple/",

@@ -43,7 +43,8 @@ Each Apple workflow run also packages the built XCFramework as a release dry run
 writes `Lux.xcframework.zip` with `LICENSE` and `THIRD_PARTY.md` at its root, checks that every slice named in
 `Info.plist` is present, that both notices are there and that the archive holds no symbolic links, then writes the
 SHA-256 checksum that a SwiftPM binary target needs to `Lux.xcframework.zip.sha256`. The entries have fixed
-timestamps and modes, so the same framework always gives the same checksum. The workflow uploads both files as
+timestamps and modes, so the same framework always gives the same checksum. The workflow checks the archive against
+the [XCFramework size budget](performance-budgets.md#xcframework-archive-size) before uploading both files as
 the `xcframework-package` artefact and publishes nothing.
 
 ## Simulator CI

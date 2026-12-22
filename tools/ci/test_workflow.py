@@ -789,8 +789,23 @@ class AppleWorkflowTest(unittest.TestCase):
                      "antumbra/generated/*.swift", "antumbra/generated/apple/**",
                      "tools/apple/**", "docs/api/swift/**",
                      "docs/architecture/apple-packaging.md",
+                     "perf/budgets.yaml", "tools/perf/budgets.py",
                      ".github/workflows/apple.yml"):
             self.assertIn(path, paths)
+
+    def test_xcframework_archive_must_pass_the_size_check_before_upload(self):
+        steps = self.workflow["jobs"]["apple-xcframework"]["steps"]
+        names = [step.get("name") for step in steps]
+        package = names.index("Package the XCFramework as a release dry run")
+        check = names.index("Check the XCFramework archive size")
+        upload = names.index("Upload the XCFramework release dry run")
+        self.assertLess(package, check)
+        self.assertLess(check, upload)
+        self.assertEqual(steps[check]["run"],
+                         "python3 tools/perf/budgets.py check-artifact-size size-apple-xcframework "
+                         "build/apple/package/Lux.xcframework.zip")
+        self.assertNotIn("if", steps[check])
+        self.assertNotIn("continue-on-error", steps[check])
 
     def test_labelling_a_pull_request_starts_the_workflow(self):
         self.assertCountEqual(self.workflow["on"]["pull_request"]["types"],
