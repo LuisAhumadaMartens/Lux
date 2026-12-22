@@ -40,6 +40,7 @@ libFuzzer executable that CI runs with a fixed budget on every C++ pull request.
 | `caption_font_fuzzer` | Desktop Matroska font attachment loading, shaping and glyph rasterisation. The seeds use the original square from the [desktop caption fixture](../antumbra/desktop_ui/captions/attached_font.mkv) as a TrueType font and as a collection with CFF and TrueType faces. |
 
 | `cmsd_parser_fuzzer` | The CMSD-Dynamic response header parser ([segment fetching](../../docs/architecture/segment-fetching.md)): every outcome is an absent hint or a positive integer within the CTA-5004 integer range |
+| `crypto_signature_fuzzer` | The desktop provider's signature verification ([cryptography](../../docs/architecture/cryptography.md)): an algorithm, a DER public key, a signature and a message cut from the fuzz input, which must produce a verdict and never crash |
 | `url_parser_fuzzer` | The RFC 3986 [URL parser and reference resolver](../../docs/architecture/data-sources.md): parse/print stability, dot-segment removal and resolution of a base and a reference separated by a newline |
 | `http_content_range_fuzzer` | The desktop `Content-Range` header parser: valid ranges round-trip and malformed ranges fail without a crash |
 | `rtsp_message_fuzzer` | RTSP response, server-request and interleaved-frame parsing, SDP descriptions, `WWW-Authenticate` challenges and the sans-IO RTSP client state machine driven by framed fuzz input |
