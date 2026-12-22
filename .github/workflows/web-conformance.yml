@@ -259,7 +259,14 @@ jobs:
         run: |
           status=0
           udid=
-          trap 'if [[ -n "$udid" ]]; then xcrun simctl delete "$udid"; fi' EXIT
+          pending_deletions=()
+          trap '
+            for simulator in "${pending_deletions[@]}" "$udid"; do
+              if [[ -n "$simulator" ]]; then
+                xcrun simctl delete "$simulator" || true
+              fi
+            done
+          ' EXIT
           for device in iPhone iPad; do
             selection="$(python3 ../apple/simulator_ci.py select "$device" latest)"
             runtime="$(sed -n 's/^runtime_id=//p' <<< "$selection")"
@@ -274,7 +281,11 @@ jobs:
               xcrun simctl spawn "$udid" launchctl list | grep -Ei 'mobilesafari|webinspectord' || true
             fi
             xcrun simctl shutdown "$udid" || true
-            xcrun simctl delete "$udid"
+            if ! xcrun simctl delete "$udid"; then
+              status=1
+              echo "::error::Unable to delete $device simulator $udid"
+              pending_deletions+=("$udid")
+            fi
             udid=
           done
           exit "$status"

@@ -1157,19 +1157,25 @@ node() {
   [[ "playback:$LUX_SAFARI_SIMULATOR" != "$fail_at" ]]
 }
 """
-        for failure in ("", "bootstatus:iPhone", "launch:iPhone", "playback:iPhone"):
+        playback_failures = ("bootstatus:iPhone", "launch:iPhone", "playback:iPhone")
+        for failure in ("", *playback_failures, "delete:iPhone"):
             with self.subTest(failure=failure):
                 result = subprocess.run(
                     ["bash", "-eo", "pipefail", "-c", f"fail_at={shlex.quote(failure)}\n{stubs}{mobile['run']}"],
                     check=False, capture_output=True, text=True)
                 expected = ["bootstatus iPhone", "launch iPhone com.apple.mobilesafari", "playback iPhone iPhone"]
-                if failure:
-                    expected = expected[:("bootstatus:iPhone", "launch:iPhone", "playback:iPhone").index(failure) + 1]
+                if failure in playback_failures:
+                    expected = expected[:playback_failures.index(failure) + 1]
                     expected.append("::error::Safari conformance failed on iPhone simulator iPhone")
                     expected.append("100\t0\tUIKitApplication:com.apple.mobilesafari")
-                expected.extend(["shutdown iPhone", "delete iPhone", "bootstatus iPad",
+                expected.extend(["shutdown iPhone", "delete iPhone"])
+                if failure == "delete:iPhone":
+                    expected.append("::error::Unable to delete iPhone simulator iPhone")
+                expected.extend(["bootstatus iPad",
                                  "launch iPad com.apple.mobilesafari", "playback iPad iPad", "shutdown iPad",
                                  "delete iPad"])
+                if failure == "delete:iPhone":
+                    expected.append("delete iPhone")
                 self.assertEqual(result.returncode, int(bool(failure)), result.stderr)
                 self.assertEqual(result.stdout.splitlines(), expected)
 
