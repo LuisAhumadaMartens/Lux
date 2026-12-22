@@ -28,6 +28,8 @@ jobs:
     name: Check the preset streams
     runs-on: ubuntu-26.04
     timeout-minutes: 10
+    env:
+      DEMO_URL: ${{ inputs.url || 'https://lux.cat/demo/' }}
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -42,7 +44,7 @@ jobs:
         with:
           node-version-file: tools/site/.nvmrc
           package-manager-cache: false
-      - name: Fetch the start of every preset with a cross-origin request
+      - name: Fetch the start of every preset
         run: node tools/site/demo/check-presets.mjs
 
   smoke:

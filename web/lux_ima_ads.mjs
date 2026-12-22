@@ -1,6 +1,10 @@
 import { loadImaScript } from "./ima_sdk_loader.mjs";
 
+import { bridgeImaAds } from "./lux_ima_ads_bridge.mjs";
+import { createImaAdsSession } from "./lux_ima_ads_session.mjs";
+
 export { bridgeImaAds, imaClientSideBreaks } from "./lux_ima_ads_bridge.mjs";
+export { IMA_SKIP_CODES } from "./lux_ima_ads_session.mjs";
 
 export const IMA_SDK_URL = "https://imasdk.googleapis.com/js/sdkloader/ima3.js";
 export const IMA_DEBUG_SDK_URL = "https://imasdk.googleapis.com/js/sdkloader/ima3_debug.js";
@@ -477,4 +481,8 @@ export class LuxImaAds extends EventTarget {
   #emit(type, detail) {
     this.dispatchEvent(new CustomEvent(type, { detail: { type, ...detail } }));
   }
+}
+
+export function attachImaAds(options) {
+  return createImaAdsSession({ loadImaSdk, LuxImaAds, bridgeImaAds }, options);
 }

@@ -48,7 +48,7 @@ libFuzzer executable that CI runs with a fixed budget on every C++ pull request.
 | `rtp_packet_fuzzer` | RTP and RTCP packet parsing, the live-protocol jitter buffer and RTCP clock recovery over datagrams framed from the fuzz input |
 | `rtmp_stream_fuzzer` | The RTMP play client (handshake, chunk stream, AMF0 commands, FLV output), the AMF0 reader and the `rtmp://` URL parser over reads framed from the fuzz input |
 | `steering_manifest_fuzzer` | The JSON content-steering manifest parser: arbitrary bytes give a bounded manifest or an error |
-| `theme_bundle_fuzzer` | The `.luxtheme` bundle reader: arbitrary bytes give a bounded set of theme files or diagnostics, and a valid result packs again |
+| `theme_bundle_fuzzer` | The `.luxtheme` bundle reader: arbitrary bytes give a bounded set of theme files or diagnostics, a valid result packs again, and the manifest validator reads it |
 | `theme_svg_fuzzer` | Theme SVG icons, including path data, basic shapes, and local paint references |
 | `source_sniffer_fuzzer` | The [source-type sniffer](../../docs/architecture/data-sources.md#source-type-detection): the 4 KiB to 64 KiB budget, the need-more-bytes contract and that extension and `Content-Type` never override a signature |
 | `png_decoder_fuzzer` | The PNG decoder behind the TTML image profile: corrupt chunks, deflate streams, filters, palettes and interlacing under tight size limits |
@@ -363,6 +363,12 @@ reverts the patch. The job fails when the selection misses the target or the run
 The proof runs on the daily schedule, on manual dispatch and on any change to the paths in
 [`fuzz_seeded_paths.txt`](../../tools/ci/fuzz_seeded_paths.txt). A seeded patch must not need more than a few seconds of
 fuzzing, so that a pass shows that code-change selection and reporting work rather than depending on luck.
+
+`findings.json` gives each finding a `stage`: `fuzz` when libFuzzer reported it while fuzzing, and `prune` when the
+corpus merge that follows a clean run reported it. The runner reads each log in bounded blocks and never holds it in
+memory. On Linux a process started by a large parent begins with the parent's peak resident size, which libFuzzer
+compares with `-rss_limit_mb`, so a runner that held a long log would make the merge report an out-of-memory that no
+input caused, with no reproducer.
 
 Findings follow [SECURITY.md](../../SECURITY.md) and [ADR-0021](../../docs/adr/0021-testing-strategy.md). A scheduled
 run opens an issue labelled `fuzz-crash` with the target, the kind of finding and the SHA-256 of the reproducer, but no

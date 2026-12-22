@@ -224,6 +224,7 @@ enum class OptionKind {
   kVersion,
   kListSettings,
   kHeadless,
+  kFullscreen,
   kStats,
   kSet,
   kStart,
@@ -238,12 +239,13 @@ enum class OptionKind {
 };
 
 OptionKind Classify(std::string_view argument) {
-  constexpr std::array<std::pair<std::string_view, OptionKind>, 9> kOptions{{
+  constexpr std::array<std::pair<std::string_view, OptionKind>, 10> kOptions{{
       {"--help", OptionKind::kHelp},
       {"-h", OptionKind::kHelp},
       {"--version", OptionKind::kVersion},
       {"--list-settings", OptionKind::kListSettings},
       {"--headless", OptionKind::kHeadless},
+      {"--fullscreen", OptionKind::kFullscreen},
       {"--stats", OptionKind::kStats},
       {"--set", OptionKind::kSet},
       {"--start", OptionKind::kStart},
@@ -338,6 +340,9 @@ bool ApplyOption(OptionKind kind, std::string value, Options* options,
     case OptionKind::kHeadless:
       options->headless = true;
       break;
+    case OptionKind::kFullscreen:
+      options->fullscreen = true;
+      break;
     case OptionKind::kStats:
       options->stats = true;
       break;
@@ -399,6 +404,9 @@ bool ApplyOption(OptionKind kind, std::string value, Options* options,
 }
 
 std::string CheckOptionCombinations(const Options& options) {
+  if (options.fullscreen && options.headless) {
+    return "--fullscreen cannot be combined with --headless";
+  }
   if (options.display_size.has_value() && !options.headless) {
     return "--display-size requires --headless";
   }
@@ -463,6 +471,7 @@ std::string HelpText() {
          "  --list-settings       List setting defaults\n"
          "  --start <seconds>    Start playback at a position\n"
          "  --headless            Play without a window\n"
+         "  --fullscreen         Open the window in fullscreen\n"
          "  --display-size <WxH>  Display size in pixels that a headless run "
          "reports\n"
          "  --ca-bundle <path>    Use a PEM CA bundle for HTTPS\n"
