@@ -15,6 +15,7 @@
 #include "penumbra/interface/encoded_sample.h"
 #include "penumbra/interface/media_time.h"
 #include "penumbra/interface/stream_info.h"
+#include "penumbra/interface/subtitle_charset.h"
 #include "umbra/base/error_detail.h"
 #include "umbra/manifest/presentation.h"
 #include "umbra/player/text_cue_id_allocator.h"
@@ -106,7 +107,9 @@ struct TextTrackWarnings {
 [[nodiscard]] bool LoadTextTrackPayload(
     TextTrack& track, std::string_view bytes, std::string fallback_encoding,
     bool auto_detect, double segment_start_seconds = 0.0,
-    TextTrackWarnings* warnings = nullptr, bool webvtt_style_blocks = true);
+    TextTrackWarnings* warnings = nullptr, bool webvtt_style_blocks = true,
+    std::shared_ptr<const penumbra::SubtitleCharsetConverter>
+        charset_converter = nullptr);
 [[nodiscard]] bool LoadTextTrackSample(TextTrack& track,
                                        const penumbra::StreamInfo& stream,
                                        const penumbra::EncodedSample& sample,

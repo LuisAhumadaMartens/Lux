@@ -289,10 +289,13 @@ Returns the current mode.
 Changes the mode and notifies when the active-cue set changes.
 
 \fn bool umbra::player::TextTrack::LoadSubRip(std::string bytes, std::string fallback_encoding, bool auto_detect)
-Parses and stores a SubRip source, replacing the track's current cues. Returns false when decoding fails or the cue memory budget is exceeded.
+Parses and stores a SubRip source using the built-in encodings. Returns false if decoding fails or the cues exceed the track memory budget.
+
+\fn bool umbra::player::TextTrack::LoadSubRipWithConverter(std::string bytes, std::string fallback_encoding, bool auto_detect, std::shared_ptr<const penumbra::SubtitleCharsetConverter> charset_converter)
+Parses and stores a SubRip source, replacing the track's current cues. `charset_converter` converts Shift_JIS and GB18030; the player passes its port's converter, and the track keeps it for `SetEncodingOverride`. Without one, those two encodings are neither detected nor accepted. Returns false when decoding fails or the cue memory budget is exceeded.
 
 \fn bool umbra::player::TextTrack::SetEncodingOverride(std::string encoding)
-Re-decodes the retained SubRip source with the supplied character encoding without loading the source again. Returns false when the track has no SubRip source or the encoding is unsupported.
+Re-decodes the retained SubRip source with the supplied character encoding without loading the source again. An empty name restores the original decoding policy. Returns false if the track has no SubRip source, conversion fails or the new cues exceed the memory budget. On failure the track keeps its current cues and encoding.
 
 \fn const std::string& umbra::player::TextTrack::TextEncoding() const
 Returns the encoding selected for the current SubRip cues, or an empty string before a SubRip source is loaded.
