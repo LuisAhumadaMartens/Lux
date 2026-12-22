@@ -3,7 +3,7 @@
 Extend the original Lux artwork in the [shared icon contract](../architecture/shared-icons.md) on a 24-unit grid.
 Use Lucide's stroke discipline and Tabler's transport coverage as references. Draw and review each animated
 family together so its paths correspond. This keeps the fallback small, gives themes one name per glyph
-and lets artwork match Lux's controls without carrying a whole catalogue. The [theme format draft in PR #1684](https://github.com/LuisAhumadaMartens/lux/pull/1684)
+and lets artwork match Lux's controls without carrying a whole catalogue. The [theme format draft in PR #1684](https://github.com/LuisAhumadaMartens/Lux/pull/1684)
 puts the embedded fallback under `design/icons` and theme overrides in one SVG per icon.
 
 ## Prototype provenance

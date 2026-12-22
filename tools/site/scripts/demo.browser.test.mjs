@@ -19,6 +19,7 @@ if (!["chromium", "firefox", "webkit"].includes(browserName)) {
   throw new Error(`Unsupported browser: ${browserName}`);
 }
 const withWasm = process.env.LUX_TEST_WASM_BINDINGS === "1";
+const presetCount = JSON.parse(await readFile(new URL("../demo/presets.json", import.meta.url), "utf8")).length;
 
 const types = new Map([
   [".html", "text/html"],
@@ -117,6 +118,18 @@ before(async () => {
     }
     if (path === "/demo/main.mjs" && mode === "fake") {
       response.writeHead(200, { "content-type": "text/javascript" }).end(fakeMain);
+      return;
+    }
+    if (path === "/demo/startup-error/") {
+      response.writeHead(200, { "content-type": "text/html" }).end(`
+        <script src="/demo/missing-engine.mjs?probe=private" type="module"></script>
+        <script src="/demo/disconnected-engine.mjs" type="module"></script>
+        <script>throw new Error("Demo startup failed")</script>
+      `);
+      return;
+    }
+    if (path === "/demo/disconnected-engine.mjs") {
+      request.socket.destroy();
       return;
     }
     const relative = path === "/demo/" ? "/demo/index.html" : path;
@@ -335,6 +348,20 @@ test("a preset permalink loads the preset without playing it", async () => {
     const recorded = await calls(page);
     assert.deepEqual(recorded, [["src", "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4"]]);
     assert.equal(await page.locator('button[data-preset="flower-progressive"]').getAttribute("aria-pressed"), "true");
+  });
+});
+
+test("an A/V marker permalink loads media from the demo's origin", async () => {
+  await withDemo("?preset=av-markers", {}, async ({ page }) => {
+    assert.deepEqual(await calls(page), [
+      ["setSetting", "engine.output_path", "mse"],
+      ["src", `${origin}/demo/media/av-markers/index.m3u8`],
+    ]);
+    await page.locator('button[data-preset="av-markers-switch"]').click();
+    assert.deepEqual((await calls(page)).slice(-2), [
+      ["src", `${origin}/demo/media/av-markers/switch.m3u8`],
+      ["play"],
+    ]);
   });
 });
 
@@ -624,7 +651,7 @@ test("the post-deploy smoke test plays a preset through the ready engine on ever
   mode = "fake";
   for (const profile of ["desktop", "iphone", "android"]) {
     const result = await runSmoke({ url: `${origin}/demo/`, playwright, profile, browserName, timeoutMs: 10000 });
-    assert.deepEqual(result, { profile, engine: "ready", presets: 7, played: true });
+    assert.deepEqual(result, { profile, engine: "ready", presets: presetCount, played: true });
   }
 });
 
@@ -636,10 +663,24 @@ test("the smoke test fails when the engine is ready but playback never advances"
   );
 });
 
+test("the smoke test reports startup errors when the page never becomes ready", async () => {
+  await assert.rejects(
+    runSmoke({ url: `${origin}/demo/startup-error/`, playwright, browserName, timeoutMs: 1500 }),
+    (error) => {
+      assert.match(error.cause.message, /Timeout|timeout/);
+      assert.match(error.message, /Page error: Demo startup failed/);
+      assert.match(error.message, /Request error: HTTP 404 .*\/demo\/missing-engine\.mjs/);
+      assert.match(error.message, /Request error: .*\/demo\/disconnected-engine\.mjs/);
+      assert.doesNotMatch(error.message, /probe=private/);
+      return true;
+    },
+  );
+});
+
 test("the smoke test reports a missing engine without playing", { skip: withWasm }, async () => {
   mode = "real";
   const result = await runSmoke({ url: `${origin}/demo/`, playwright, browserName, timeoutMs: 10000 });
-  assert.deepEqual(result, { profile: "desktop", engine: "unavailable", presets: 7, played: false });
+  assert.deepEqual(result, { profile: "desktop", engine: "unavailable", presets: presetCount, played: false });
 });
 
 test("the smoke test can require the engine", { skip: withWasm }, async () => {
@@ -652,5 +693,8 @@ test("the smoke test can require the engine", { skip: withWasm }, async () => {
 
 test("the smoke test fails when the page is missing", async () => {
   mode = "real";
-  await assert.rejects(runSmoke({ url: `${origin}/demo/missing/`, playwright, browserName, timeoutMs: 1500 }));
+  await assert.rejects(
+    runSmoke({ url: `${origin}/demo/missing/`, playwright, browserName, timeoutMs: 1500 }),
+    /The demo document returned HTTP 404/,
+  );
 });

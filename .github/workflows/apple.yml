@@ -3,21 +3,6 @@ name: Apple packages
 on:
   pull_request:
     types: [opened, synchronize, reopened, labeled]
-    paths:
-      - .github/workflows/apple.yml
-      - CMakeLists.txt
-      - CMakePresets.json
-      - antumbra/generated/apple/**
-      - antumbra/generated/*.swift
-      - cmake/**
-      - docs/architecture/apple-packaging.md
-      - docs/api/swift/**
-      - tools/apple/**
-      - penumbra/apple/**
-      - penumbra/interface/**
-      - test/api_conformance/ad_timelines/**
-      - umbra/**
-      - vcpkg.json
   push:
     branches: [main]
     paths:
@@ -30,7 +15,11 @@ on:
       - design/icons/icons.json
       - docs/architecture/apple-packaging.md
       - docs/api/swift/**
+      - perf/budgets.yaml
       - tools/apple/**
+      - tools/perf/budgets.py
+      - tools/ci/classify_apple.py
+      - tools/ci/require_apple_jobs.py
       - penumbra/apple/**
       - penumbra/interface/**
       - test/api_conformance/ad_timelines/**
@@ -69,10 +58,11 @@ jobs:
 
   gate:
     name: Select macOS jobs
+    if: github.event.action != 'labeled' || github.event.label.name == 'full-ci'
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     outputs:
-      run: ${{ github.event_name != 'pull_request' || ((github.event.action != 'labeled' || github.event.label.name == 'full-ci') && (contains(github.event.pull_request.labels.*.name, 'full-ci') || steps.classify.outputs.apple == 'true')) }}
+      run: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci') || steps.classify.outputs.apple == 'true' }}
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -169,6 +159,9 @@ jobs:
       - name: Package the XCFramework as a release dry run
         run: python3 tools/apple/package_xcframework.py build/apple/Lux.xcframework build/apple/package
 
+      - name: Check the XCFramework archive size
+        run: python3 tools/perf/budgets.py check-artifact-size size-apple-xcframework build/apple/package/Lux.xcframework.zip
+
       - name: Upload the XCFramework release dry run
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
@@ -180,7 +173,7 @@ jobs:
           if-no-files-found: error
 
       - name: Package the simulator consumer
-        run: tar -cf build/apple/consumer.tar -C build/apple/swiftpm-consumer Package.swift Sources Tests Frameworks
+        run: tar -cf build/apple/consumer.tar -C build/apple/swiftpm-consumer Package.swift Sources Tests Frameworks RemoteTesting
 
       - name: Share built Apple slices
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -198,6 +191,7 @@ jobs:
           key: ${{ steps.cache.outputs.cache-primary-key }}
 
   simulator-matrix:
+    if: github.event.action != 'labeled' || github.event.label.name == 'full-ci'
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -259,6 +253,17 @@ jobs:
             "${args[@]}"
           xcrun xcresulttool get test-results summary --path "$GITHUB_WORKSPACE/build/apple/results/Tests.xcresult" |
             python3 -c 'import json, sys; data = json.load(sys.stdin); print("Passed tests:", data["passedTests"]); sys.exit(0 if data["passedTests"] > 0 and data["failedTests"] == 0 else 1)'
+          if [[ "$SANITIZER" == none ]]; then
+            xcodebuild test -project RemoteTesting/LuxRemote.xcodeproj -scheme LuxRemote \
+              -destination "platform=${{ matrix.platform }},id=$udid" -parallel-testing-enabled NO \
+              ARCHS=arm64 \
+              -resultBundlePath "$GITHUB_WORKSPACE/build/apple/results/Remote.xcresult" \
+              -derivedDataPath "$GITHUB_WORKSPACE/build/apple/DerivedData-Remote" \
+              -test-timeouts-enabled YES -default-test-execution-time-allowance 120 \
+              -maximum-test-execution-time-allowance 180
+            xcrun xcresulttool get test-results summary --path "$GITHUB_WORKSPACE/build/apple/results/Remote.xcresult" |
+              python3 -c 'import json, sys; data = json.load(sys.stdin); print("Passed UI tests:", data["passedTests"]); sys.exit(0 if data["passedTests"] > 0 and data["failedTests"] == 0 else 1)'
+          fi
       - name: Convert XCTest results to JUnit
         if: always()
         run: |
@@ -266,6 +271,9 @@ jobs:
             python3 tools/apple/xcresult_junit.py build/apple/results/Tests.xcresult build/apple/results/junit.xml
           else
             echo "::warning::No XCTest result bundle was produced."
+          fi
+          if [[ -d build/apple/results/Remote.xcresult ]]; then
+            python3 tools/apple/xcresult_junit.py build/apple/results/Remote.xcresult build/apple/results/remote-junit.xml
           fi
       - name: Upload XCTest results
         if: always()
@@ -279,8 +287,8 @@ jobs:
           retention-days: 14
 
   apple-ok:
-    name: apple-ok
-    if: always()
+    name: ${{ (github.event.action != 'labeled' || github.event.label.name == 'full-ci') && 'apple-ok' || 'Apple check unchanged' }}
+    if: always() && (github.event.action != 'labeled' || github.event.label.name == 'full-ci')
     needs: [gate, apple-xcframework, simulator-matrix, simulator]
     runs-on: ubuntu-26.04
     timeout-minutes: 5

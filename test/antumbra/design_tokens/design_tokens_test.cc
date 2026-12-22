@@ -14,7 +14,7 @@ constexpr Tokens kDefaultTokens = Resolve();
 
 static_assert(kDefaultTokens.lux_token_target_sminimum == 44.0);
 static_assert(kDefaultTokens.lux_token_color_ssurface_sbase.components.blue ==
-              0.094);
+              0.09407);
 static_assert(kDefaultTokens.lux_token_motion_sduration_sshort ==
               Milliseconds(120.0));
 static_assert(kDefaultTokens.lux_token_motion_seasing_sstandard.x1 == 0.2);
@@ -22,6 +22,15 @@ static_assert(Resolve({.density = Density::kTv}).lux_token_target_sminimum ==
               72.0);
 static_assert(Resolve({.motion = Motion::kReduced})
                   .lux_token_motion_sduration_sshort == Milliseconds(0.0));
+
+constexpr bool SchemeAndLegacyMemberShareStorage() {
+  const Context light{.theme = Scheme::kLight};
+  Context dark = light;
+  dark.SetScheme(Scheme::kDark);
+  return light.GetScheme() == Scheme::kLight && dark.theme == Scheme::kDark;
+}
+
+static_assert(SchemeAndLegacyMemberShareStorage());
 
 constexpr Color Opaque(double red, double green, double blue) {
   const Rgb components{.red = red, .green = green, .blue = blue};
@@ -43,7 +52,7 @@ bool Same(const Color& first, const Color& second) {
 
 TEST(DesignTokensTest, DefaultContextIsDarkNormalDesktopFullMotionSdr) {
   const Context context;
-  EXPECT_EQ(Name(context.theme), "dark");
+  EXPECT_EQ(Name(context.GetScheme()), "dark");
   EXPECT_EQ(Name(context.contrast), "normal");
   EXPECT_EQ(Name(context.density), "desktop");
   EXPECT_EQ(Name(context.motion), "full");
@@ -52,16 +61,17 @@ TEST(DesignTokensTest, DefaultContextIsDarkNormalDesktopFullMotionSdr) {
   EXPECT_EQ(kDefaultTokens.lux_token_luminance_shdr_uhighlight_uceiling, 203.0);
 }
 
-TEST(DesignTokensTest, ThemeAndContrastCombineAsTheResolverOrders) {
+TEST(DesignTokensTest, SchemeAndContrastCombineAsTheResolverOrders) {
   const Color white = Opaque(1.0, 1.0, 1.0);
   const Color black = Opaque(0.0, 0.0, 0.0);
-  EXPECT_TRUE(Same(
-      Resolve({.theme = Theme::kLight}).lux_token_color_ssurface_sbase, white));
+  EXPECT_TRUE(
+      Same(Resolve({.theme = Scheme::kLight}).lux_token_color_ssurface_sbase,
+           white));
   EXPECT_TRUE(Same(
       Resolve({.contrast = Contrast::kHigh}).lux_token_color_ssurface_sbase,
       black));
   EXPECT_TRUE(
-      Same(Resolve({.theme = Theme::kLight, .contrast = Contrast::kHigh})
+      Same(Resolve({.theme = Scheme::kLight, .contrast = Contrast::kHigh})
                .lux_token_color_stext_sprimary,
            black));
   EXPECT_EQ(Resolve({.dynamic_range = DynamicRange::kHdr})
@@ -73,8 +83,8 @@ TEST(DesignTokensTest, SemanticOverrideReachesEveryAliasingComponent) {
   const Color accent = Opaque(0.25, 0.5, 0.75);
   Overrides overrides;
   overrides.lux_token_color_scontrol_sbackground = accent;
-  for (const Theme theme : kThemeValues) {
-    const Tokens tokens = Resolve({.theme = theme}, overrides);
+  for (const Scheme scheme : kSchemeValues) {
+    const Tokens tokens = Resolve({.theme = scheme}, overrides);
     EXPECT_TRUE(Same(tokens.lux_token_player_sbutton_sbackground, accent));
     EXPECT_TRUE(
         Same(tokens.lux_token_player_sbutton_sbackground_sfocus, accent));

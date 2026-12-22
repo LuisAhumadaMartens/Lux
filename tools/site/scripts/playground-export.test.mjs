@@ -8,11 +8,11 @@ import { fileURLToPath } from "node:url";
 import {
   ExportError, exportOverrides, serialiseTokens, toDtcgValue, unifiedDiff,
 } from "../playground/export.mjs";
-import { editableTokens, parseEdit } from "../playground/theme.mjs";
+import { editableTokens, parseEdit, readEdits, writeEdits } from "../playground/theme.mjs";
 
 const repository = fileURLToPath(new URL("../../../", import.meta.url));
 const sources = Object.fromEntries(["primitives", "semantic", "components"].map((name) =>
-  [name, readFileSync(join(repository, `design/tokens/${name}.tokens.json`), "utf8")]));
+  [name, readFileSync(join(repository, `themes/classic/tokens/${name}.tokens.json`), "utf8")]));
 const catalog = editableTokens(JSON.parse(sources.semantic), JSON.parse(sources.components));
 const tokens = new Map(catalog.map((token) => [token.name, token]));
 
@@ -26,15 +26,15 @@ function edits(inputs) {
 
 const validEdits = {
   "color.accent.played": "#ff8800",
-  "player.seekbar.track": "#223344",
-  "player.captions.window": "#000000cc",
+  "player.seekbar.track": "oklch(32% 0.04 250)",
+  "player.captions.window": "oklch(0 0 0 / 80%)",
   "typography.font_family.ui": "Avenir Next, sans-serif",
   "typography.font_weight.medium": "550",
   "typography.line_height.body": "1.4",
   "typography.font_size.body": "1.125rem",
   "radius.small": "6px",
   "motion.easing.standard": "cubic-bezier(0.1, 0, 0.2, 1)",
-  "elevation.raised": "0px 4px 8px 0px #00000080, inset 0px 1px 2px 0px rgb(0 0 0 / 0.5)",
+  "elevation.raised": "0px 4px 8px 0px oklch(0% 0 0 / 0.5), inset 0px 1px 2px 0px rgb(0 0 0 / 0.5)",
 };
 
 function git(directory, ...args) {
@@ -49,7 +49,8 @@ function validate(root) {
 function workspace(t, files) {
   const root = mkdtempSync(join(tmpdir(), "lux-token-export-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  cpSync(join(repository, "design/tokens"), join(root, "design/tokens"), { recursive: true });
+  cpSync(join(repository, "themes/classic/tokens"), join(root, "themes/classic/tokens"), { recursive: true });
+  cpSync(join(repository, "design/contract/contract.json"), join(root, "design/contract/contract.json"));
   for (const file of files ?? []) {
     writeFileSync(join(root, file.path), file.text);
   }
@@ -85,7 +86,7 @@ test("semantic edits alias a new primitive and component edits add a semantic ho
   assert.deepEqual(result.changes.map((change) => change.name), ["color.accent.played", "player.seekbar.track"]);
   assert.equal(result.changes[0].tier, "semantic");
   assert.equal(result.changes[1].tier, "component");
-  assert.equal(result.files[0].path, "design/tokens/primitives.tokens.json");
+  assert.equal(result.files[0].path, "themes/classic/tokens/primitives.tokens.json");
   assert.ok(result.files.every((file) => file.changed));
 });
 
@@ -99,9 +100,35 @@ test("root component tokens and their state tokens do not collide", () => {
   assert.equal(primitives.hover.value.$value.hex, "#202020");
 });
 
+test("OKLCH preview, permalink and exported components agree at small magnitudes", () => {
+  const name = "player.captions.text";
+  for (const [input, expected] of [
+    ["oklch(0.000049% 0.1 20)", { colorSpace: "oklch", components: [0.00000049, 0.1, 20] }],
+    ["oklch(60% 0.00000009 10 / 0.99999999)",
+      { colorSpace: "oklch", components: [0.6, 9e-8, 10], alpha: 0.99999999 }],
+    ["oklch(50% 1 20)", { colorSpace: "oklch", components: [0.5, 1, 20] }],
+  ]) {
+    const preview = edits({ [name]: input });
+    const restored = readEdits(writeEdits(preview), catalog);
+    assert.deepEqual(restored, preview);
+    const result = exportOverrides(sources, catalog, restored);
+    assert.deepEqual(JSON.parse(result.files[0].text).playground.player.captions.text.value.$value, expected);
+  }
+  for (const input of ["oklch(50% 1e140 20)", "oklch(50% 1.000001 20)"]) {
+    assert.equal(parseEdit(tokens.get(name), input), null);
+    assert.throws(() => toDtcgValue("color", input), ExportError);
+  }
+});
+
 test("every editable type converts to its DTCG value", () => {
   assert.deepEqual(toDtcgValue("color", "#11223380"), {
     colorSpace: "srgb", components: [0.066667, 0.133333, 0.2], alpha: 0.501961, hex: "#112233",
+  });
+  assert.deepEqual(toDtcgValue("color", "oklch(66.2% 0.187 249.8)"), {
+    colorSpace: "oklch", components: [0.662, 0.187, 249.8],
+  });
+  assert.deepEqual(toDtcgValue("color", "oklch(70.16% 0.3225 328.363 / 0.5)"), {
+    colorSpace: "oklch", components: [0.7016, 0.3225, 328.363], alpha: 0.5,
   });
   assert.deepEqual(toDtcgValue("dimension", "-1.5rem"), { value: -1.5, unit: "rem" });
   assert.deepEqual(toDtcgValue("duration", "0.12s"), { value: 0.12, unit: "s" });
@@ -109,8 +136,17 @@ test("every editable type converts to its DTCG value", () => {
   assert.deepEqual(toDtcgValue("fontFamily", '"Avenir Next", sans-serif'), ["Avenir Next", "sans-serif"]);
   assert.equal(toDtcgValue("fontWeight", "650"), 650);
   assert.equal(toDtcgValue("number", "1.4"), 1.4);
-  assert.deepEqual(toDtcgValue("shadow", "inset 0px 1px 2px -1px rgb(50% 0 255 / 25%)"), [{
-    color: { colorSpace: "srgb", components: [0.5, 0, 1], alpha: 0.25, hex: "#8000ff" },
+  assert.deepEqual(toDtcgValue("shadow", "0px 1px 2px 0px oklch(0% 0 0 / 0.5)")[0].color, {
+    colorSpace: "oklch", components: [0, 0, 0], alpha: 0.5,
+  });
+  assert.deepEqual(toDtcgValue("color", "oklch(100% 0.25 30)"), {
+    colorSpace: "oklch", components: [1, 0, 0],
+  });
+  assert.deepEqual(toDtcgValue("shadow", "0px 1px 2px 0px oklch(0% 0.25 30 / 0.5)")[0].color, {
+    colorSpace: "oklch", components: [0, 0, 0], alpha: 0.5,
+  });
+  assert.deepEqual(toDtcgValue("shadow", "inset 0px 1px 2px -1px rgb(1.5 0 255 / 25%)"), [{
+    color: { colorSpace: "srgb", components: [0.005882, 0, 1], alpha: 0.25 },
     offsetX: { value: 0, unit: "px" },
     offsetY: { value: 1, unit: "px" },
     blur: { value: 2, unit: "px" },
@@ -166,4 +202,14 @@ test("the token validator still rejects an exported theme that breaks a contrast
   const verdict = validate(root);
   assert.notEqual(verdict.status, 0);
   assert.match(verdict.stderr, /contrast/i);
+});
+
+test("the validator checks an exported pair across gamuts even when the sRGB preview meets its minimum", (t) => {
+  const result = exportOverrides(sources, catalog, edits({
+    "color.control.foreground": "oklch(76% 0.27 220)",
+    "color.control.background": "#484848",
+  }));
+  const verdict = validate(workspace(t, result.files));
+  assert.notEqual(verdict.status, 0);
+  assert.match(verdict.stderr, /4\.451/);
 });

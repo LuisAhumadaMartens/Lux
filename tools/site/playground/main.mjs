@@ -15,36 +15,6 @@ async function readTokenFile(name) {
   return response.text();
 }
 
-function declaredPairs(node, path = [], pairs = []) {
-  const metadata = node.$extensions?.["com.lux"]?.contrast;
-  if (metadata) {
-    for (const background of metadata.against) {
-      pairs.push({
-        foreground: path.join("."),
-        background,
-        backdrop: metadata.backdrop,
-        minimum: metadata.minimum,
-      });
-    }
-  }
-  for (const [key, value] of Object.entries(node)) {
-    if (key === "$root") {
-      declaredPairs(value, path, pairs);
-    } else if (!key.startsWith("$")) {
-      declaredPairs(value, [...path, key], pairs);
-    }
-  }
-  return pairs;
-}
-
-function contrastPairs(semantic) {
-  return declaredPairs(semantic).concat(["", ".hover", ".focus", ".pressed"].map((state) => ({
-    foreground: `player.button.foreground${state}`,
-    background: `player.button.background${state}`,
-    minimum: 4.5,
-  })));
-}
-
 function readColour(context, css) {
   if (css.startsWith("#")) {
     const channels = css.slice(1).match(/../g).map((channel) => Number.parseInt(channel, 16) / 255);
@@ -70,9 +40,21 @@ function luminance(rgb) {
   return linear[0] * 0.2126 + linear[1] * 0.7152 + linear[2] * 0.0722;
 }
 
+function contrastThreshold(pair, value) {
+  if (pair.role === "graphic") return 3;
+  if (pair.role === "large_text") {
+    const dimension = value(pair.fontSize);
+    const size = Number.parseFloat(dimension) * (dimension.endsWith("rem") ? 16 : 1);
+    if (size >= 24 || (size >= 18.66 && Number(value(pair.fontWeight)) >= 700)) return 3;
+  }
+  return 4.5;
+}
+
 function showContrast(context, computed, rows) {
-  const colour = (name) => readColour(context, computed.getPropertyValue(propertyName(name)).trim());
+  const value = (name) => computed.getPropertyValue(propertyName(name)).trim();
+  const colour = (name) => readColour(context, value(name));
   for (const { pair, ratioCell, resultCell } of rows) {
+    const minimum = contrastThreshold(pair, value);
     const foreground = colour(pair.foreground);
     let background = colour(pair.background);
     if (background[3] < 1) {
@@ -88,26 +70,27 @@ function showContrast(context, computed, rows) {
     const second = luminance(background);
     const ratio = (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
     ratioCell.textContent = `${ratio.toFixed(2)}:1`;
-    resultCell.textContent = ratio < pair.minimum ? `Below ${pair.minimum}:1` : "Pass";
+    resultCell.textContent = `${ratio < minimum ? "Below" : "Meets"} ${minimum}:1 in preview`;
   }
 }
 
 async function startEditor() {
-  const [primitivesText, semanticText, componentsText] = await Promise.all([
+  const [primitivesText, semanticText, componentsText, contractText] = await Promise.all([
     readTokenFile("primitives.tokens.json"),
     readTokenFile("semantic.tokens.json"),
     readTokenFile("components.tokens.json"),
+    readTokenFile("contract.json"),
   ]);
   const sources = { primitives: primitivesText, semantic: semanticText, components: componentsText };
-  const semantic = JSON.parse(semanticText);
-  const catalog = editableTokens(semantic, JSON.parse(componentsText));
+  const catalog = editableTokens(JSON.parse(semanticText), JSON.parse(componentsText));
   let edits = new Map();
   const editors = [];
   const groups = new Map();
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 1;
   const context = canvas.getContext("2d", { willReadFrequently: true });
-  const rows = contrastPairs(semantic).map((pair) => {
+  const pairs = JSON.parse(contractText).contrastPairs.filter((pair) => pair.role !== "exempt");
+  const rows = pairs.map((pair) => {
     const row = part("contrast-pairs").insertRow();
     row.insertCell().textContent = `${pair.foreground} / ${pair.background}`;
     return { pair, ratioCell: row.insertCell(), resultCell: row.insertCell() };
@@ -142,7 +125,7 @@ async function startEditor() {
       status.textContent = result === null
         ? "Edit a token to export it."
         : `${result.changes.length} ${result.changes.length === 1 ? "override" : "overrides"} ready.` +
-          (failing === 0 ? "" : ` ${failing} contrast ${failing === 1 ? "pair is" : "pairs are"} below the minimum, so the token validator will reject this theme.`);
+          (failing === 0 ? "" : ` ${failing} contrast ${failing === 1 ? "pair is" : "pairs are"} below the preview minimum.`);
     } catch (error) {
       if (!(error instanceof ExportError)) {
         throw error;

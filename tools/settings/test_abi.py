@@ -108,7 +108,8 @@ class AbiGeneratorTest(unittest.TestCase):
         flag_groups = [
             ("LUX_STYLED_CUE_", (
                 "SNAP_TO_LINES LINE_AUTO VERTICAL SIZE_IS_REGION_EXTENT "
-                "RIGHT_TO_LEFT CONSTRAIN_SIZE_TO_ANCHOR ASSIGN_ID")),
+                "RIGHT_TO_LEFT CONSTRAIN_SIZE_TO_ANCHOR ASSIGN_ID "
+                "VERTICAL_GROWING_RIGHT")),
             ("LUX_STYLED_RUN_", (
                 "HAS_TIMESTAMP BOLD ITALIC UNDERLINE HAS_FOREGROUND_COLOR "
                 "HAS_BACKGROUND_COLOR")),
@@ -258,7 +259,8 @@ class AbiGeneratorTest(unittest.TestCase):
                  if line.startswith("| `") and "LUX_EVENT_" in line]
         bindings = json.loads(
             (ROOT / "web/bindings.json").read_text(encoding="utf-8"))
-        self.assertEqual(names, bindings["events"])
+        self.assertEqual(names, bindings["events"][:len(names)])
+        self.assertEqual(bindings["events"][len(names):], ["outputcommitted"])
 
     def test_reference_shows_the_detail_only_where_an_event_has_one(self):
         source = copy.deepcopy(self.source)

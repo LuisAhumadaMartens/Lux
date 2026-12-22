@@ -4,7 +4,7 @@ Value types of the optional URL player: its capabilities, its configuration and 
 A URL player is given a stream URL and fetches, demultiplexes, adapts, decodes and presents the media itself, as a
 platform player such as `AVPlayer` does. The abstract interfaces that exchange these values are internal and not
 installed; the
-[port contract](https://github.com/LuisAhumadaMartens/lux/blob/main/docs/architecture/port-contract.md#url-player)
+[port contract](https://github.com/LuisAhumadaMartens/Lux/blob/main/docs/architecture/port-contract.md#url-player)
 documents each call, its thread and its errors.
 
 \struct penumbra::UrlPlayerProtocols

@@ -15,6 +15,7 @@ are not driven by the player yet. Be clear about which model you need before you
 | Model | State |
 |---|---|
 | IMA DAI on the web | `@lux.cat/player/ima` loads the SDK, requests a stitched stream and maps its events. See [IMA DAI on the web](ima-dai-web.md). The provider adapter and the shared ad timeline are not wired to it yet |
+| IMA client-side ads on the web | `@lux.cat/player/ima-ads` loads the SDK, requests an ad tag, passes IMA the content playhead and maps its events to Umbra's provider vocabulary. See [IMA client-side ads on the web](ima-ads-web.md). The player does not drive it yet |
 | Client-side ads (VAST and VMAP) | Umbra parses VAST 4.x and VMAP, resolves wrappers, selects a media file, schedules breaks and builds tracking requests. On the desktop, `DesktopWindow::PlayVast` plays an inline VAST response as a break; see [Play a VAST response on the desktop](#play-a-vast-response-on-the-desktop). The player does not yet fetch wrappers or run a VMAP schedule by itself |
 | HLS Interstitials and the DASH equivalent | Umbra schedules breaks from `EXT-X-DATERANGE` tags and DASH Alternative MPD events and parses asset lists. Fetching and playing the assets is still to come |
 | IMA on Android, iOS and tvOS | Planned for milestones M6 and M7 |
@@ -168,10 +169,10 @@ create the provider. [Troubleshooting](troubleshooting.md) shows how to record a
 ## What is still to come
 
 - The player driving the ad manager from a VMAP schedule and remote wrappers, and the `contentTime` and
-  current-break extensions ([#248](https://github.com/LuisAhumadaMartens/lux/issues/248) and
-  [#374](https://github.com/LuisAhumadaMartens/lux/issues/374)).
+  current-break extensions ([#248](https://github.com/LuisAhumadaMartens/Lux/issues/248) and
+  [#374](https://github.com/LuisAhumadaMartens/Lux/issues/374)).
 - The layering and input-ownership contract on every platform
-  ([#177](https://github.com/LuisAhumadaMartens/lux/issues/177)).
-- Interstitial playback, `X-SNAP` and DASH SGAI ([#256](https://github.com/LuisAhumadaMartens/lux/issues/256) and
-  [#249](https://github.com/LuisAhumadaMartens/lux/issues/249)).
+  ([#177](https://github.com/LuisAhumadaMartens/Lux/issues/177)).
+- Interstitial playback, `X-SNAP` and DASH SGAI ([#256](https://github.com/LuisAhumadaMartens/Lux/issues/256) and
+  [#249](https://github.com/LuisAhumadaMartens/Lux/issues/249)).
 - IMA on Android, iOS and tvOS, and IMA DAI beyond the web.

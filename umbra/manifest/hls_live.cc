@@ -897,6 +897,20 @@ class HlsMediaPlaylistRefresher::Impl final
     return config_.runner->PostTask(std::move(task));
   }
 
+  std::optional<std::string> TakeRenditionReportRequest(
+      const std::string& playlist_uri) {
+    if (!config_.blocking_reload) {
+      return std::nullopt;
+    }
+    HlsDeliveryState delivery;
+    SeedFromRenditionReport(playlist_uri, delivery);
+    auto request = delivery.NextRequest(playlist_uri, clock_->NowTicks());
+    if (!request.blocking) {
+      return std::nullopt;
+    }
+    return std::move(request.uri);
+  }
+
  private:
   void SetJobs(const std::vector<HlsMediaPlaylistTarget>& targets) {
     std::vector<Job> next;
@@ -914,7 +928,7 @@ class HlsMediaPlaylistRefresher::Impl final
                               .delta_updates = config_.delta_updates,
                               .blocking_reload_timeout_factor =
                                   config_.blocking_reload_timeout_factor});
-        SeedFromRenditionReport(job);
+        SeedFromRenditionReport(job.uri, job.delivery);
         const auto old =
             std::ranges::find_if(jobs_, [&target](const Job& candidate) {
               return candidate.uri == target.uri &&
@@ -1045,15 +1059,16 @@ class HlsMediaPlaylistRefresher::Impl final
     }
   }
 
-  void SeedFromRenditionReport(Job& job) {
-    const auto found = reports_.find(CanonicalUri(job.uri));
+  void SeedFromRenditionReport(const std::string& uri,
+                               HlsDeliveryState& delivery) {
+    const auto found = reports_.find(CanonicalUri(uri));
     if (found == reports_.end()) {
       return;
     }
     if (clock_->NowTicks() - found->second.received_at <=
         kRenditionReportMaxAge) {
-      job.delivery.SeedFromRenditionReport(found->second.last_msn,
-                                           found->second.last_part);
+      delivery.SeedFromRenditionReport(found->second.last_msn,
+                                       found->second.last_part);
     }
     reports_.erase(found);
   }
@@ -1411,6 +1426,13 @@ void HlsMediaPlaylistRefresher::Stop() {
     const std::shared_ptr<Impl> impl = std::move(impl_);
     impl->Post([impl] { impl->Stop(); });
   }
+}
+
+std::optional<std::string>
+HlsMediaPlaylistRefresher::TakeRenditionReportRequest(
+    const std::string& playlist_uri) {
+  return impl_ != nullptr ? impl_->TakeRenditionReportRequest(playlist_uri)
+                          : std::nullopt;
 }
 
 }

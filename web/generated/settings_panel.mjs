@@ -493,6 +493,26 @@ export const settingsPanelDescriptors = [
     "replacement": ""
   },
   {
+    "key": "ads.ima.sdk_load_timeout_ms",
+    "group": "ads",
+    "kind": "integer",
+    "control": "number",
+    "default": 5000,
+    "minimum": 1000,
+    "maximum": 30000,
+    "rangeMessage": "ads.ima.sdk_load_timeout_ms must be between 1000 and 30000 ms.",
+    "unit": "ms",
+    "format": "",
+    "values": [],
+    "description": "Maximum time to wait for the IMA SDK script to load, in milliseconds. When it does not load in time, the player reports one ad error and content plays. The default is 5000 and the supported range is 1000 to 30000. Changes apply on the next load.",
+    "apply": "next_load",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": ""
+  },
+  {
     "key": "ads.interstitials.asset_list_timeout_ms",
     "group": "ads",
     "kind": "integer",
@@ -3582,6 +3602,26 @@ export const settingsPanelDescriptors = [
     "replacement": ""
   },
   {
+    "key": "text.follow_system_preference",
+    "group": "text",
+    "kind": "boolean",
+    "control": "switch",
+    "default": false,
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [],
+    "description": "At media load, automatically select an in-band CEA caption track or a manifest subtitle track when the platform requests captions and the viewer has no explicit caption preference.",
+    "apply": "next_load",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": ""
+  },
+  {
     "key": "text.font_family",
     "group": "text",
     "kind": "enum",
@@ -4044,6 +4084,35 @@ export const settingsPanelDescriptors = [
     "replacement": ""
   },
   {
+    "key": "ui.controls.rtl_layout",
+    "group": "ui",
+    "kind": "enum",
+    "control": "select",
+    "default": "mirror",
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [
+      {
+        "value": "mirror",
+        "description": "Mirror the control bar, timeline and menus."
+      },
+      {
+        "value": "menus-only",
+        "description": "Mirror menus and keep the control bar and timeline left to right."
+      }
+    ],
+    "description": "Layout of playback controls in right-to-left locales.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": ""
+  },
+  {
     "key": "ui.controls.seek_step_ms",
     "group": "ui",
     "kind": "duration",
@@ -4088,7 +4157,7 @@ export const settingsPanelDescriptors = [
     "group": "ui",
     "kind": "enum",
     "control": "select",
-    "default": "none",
+    "default": "landscape",
     "minimum": null,
     "maximum": null,
     "rangeMessage": "",
@@ -4101,10 +4170,14 @@ export const settingsPanelDescriptors = [
       },
       {
         "value": "landscape",
-        "description": "Request landscape orientation when supported."
+        "description": "Lock landscape in fullscreen on phones, whatever the video shape."
+      },
+      {
+        "value": "content",
+        "description": "Lock landscape for a landscape or square video and portrait for a portrait video, on phones."
       }
     ],
-    "description": "Orientation lock requested in fullscreen where the platform supports it.",
+    "description": "Orientation lock requested in fullscreen on phones, following the maintainer decision recorded for #1811. A phone is a device whose primary pointer is coarse and whose shorter screen side is under 600 CSS pixels. Tablets, desktops and televisions are never locked. Where the platform has no lock or refuses it, the orientation is left alone.",
     "apply": "live",
     "audience": "integrator",
     "stability": "experimental",
@@ -4142,6 +4215,26 @@ export const settingsPanelDescriptors = [
       }
     ],
     "description": "Fullscreen presentation preference. Auto selects pseudo-fullscreen on iPhone and element fullscreen where supported. Native video fullscreen is not permitted during an ad break.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": ""
+  },
+  {
+    "key": "ui.fullscreen.swipe_gesture",
+    "group": "ui",
+    "kind": "boolean",
+    "control": "switch",
+    "default": false,
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [],
+    "description": "Lets a vertical swipe on the video enter fullscreen (swipe up) or leave it (swipe down) on touch screens. Off by default because it takes vertical panning away from the player surface while inline, so a page can no longer scroll by dragging on the video.",
     "apply": "live",
     "audience": "integrator",
     "stability": "experimental",

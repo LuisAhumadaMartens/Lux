@@ -235,6 +235,7 @@ TEST_F(WebAudioSinkTest, EmptyDemandsKeepTheLatencyOfTheLastRead) {
   Send(MakeDemand(0, 4'800, 2'400, 1.0, -0.003));
 
   Send(MakeDemand(0, 4'800, 0, 2.0));
+  EXPECT_TRUE(sink_->OutputLatencyIncludesQueue());
   EXPECT_EQ(sink_->GetOutputLatency()->InMicroseconds(), 47'000);
   Send(MakeDemand(0, 0, 4'800, 2.0));
   EXPECT_EQ(sink_->GetOutputLatency()->InMicroseconds(), 47'000);
@@ -249,6 +250,65 @@ TEST_F(WebAudioSinkTest, ADemandForNoFramesDoesNotTouchTheRing) {
 
   EXPECT_TRUE(state_->writes.empty());
   EXPECT_EQ(source_->Reads(), 0U);
+}
+
+TEST_F(WebAudioSinkTest, WaitsForAPositiveDemandFromTheCurrentEpoch) {
+  EXPECT_FALSE(sink_->AwaitingFirstDemand());
+  StartSink();
+  EXPECT_FALSE(sink_->AwaitingFirstDemand());
+  sink_->Resume();
+  EXPECT_TRUE(sink_->AwaitingFirstDemand());
+  state_->state = AudioOutputState::kSuspended;
+  EXPECT_TRUE(sink_->AwaitingFirstDemand());
+  state_->state = AudioOutputState::kRunning;
+
+  Send(MakeDemand(0, 480, 0, 0.0));
+  EXPECT_FALSE(sink_->AwaitingFirstDemand());
+  sink_->Resume();
+  EXPECT_FALSE(sink_->AwaitingFirstDemand());
+
+  sink_->Flush();
+  EXPECT_TRUE(sink_->AwaitingFirstDemand());
+  Send(MakeDemand(0, 480, 0, 0.0));
+  Send(MakeDemand(state_->epoch, 0, 0, 0.0));
+  EXPECT_TRUE(sink_->AwaitingFirstDemand());
+  EXPECT_EQ(source_->Reads(), 1U);
+  Send(MakeDemand(state_->epoch, 480, 0, 0.0));
+  EXPECT_FALSE(sink_->AwaitingFirstDemand());
+  EXPECT_EQ(source_->Reads(), 2U);
+}
+
+TEST_F(WebAudioSinkTest, MutingAndOutputFailureReleaseTheDemandWait) {
+  StartSink();
+  sink_->SetMuted(true);
+  sink_->Resume();
+  EXPECT_FALSE(sink_->AwaitingFirstDemand());
+  sink_->SetMuted(false);
+  EXPECT_TRUE(sink_->AwaitingFirstDemand());
+
+  state_->state = AudioOutputState::kFailed;
+  EXPECT_FALSE(sink_->AwaitingFirstDemand());
+  EXPECT_TRUE(sink_->Stop().ok());
+  EXPECT_FALSE(sink_->AwaitingFirstDemand());
+}
+
+TEST_F(WebAudioSinkTest, QueuedPcmCanPlayOnResumeWithoutANewDemand) {
+  StartSink();
+  sink_->Resume();
+  source_->Push(480);
+  Send(MakeDemand(0, 480, 0, 0.0));
+  state_->has_pending_frames = true;
+  sink_->Pause();
+  EXPECT_FALSE(sink_->AwaitingFirstDemand());
+  sink_->Resume();
+  EXPECT_FALSE(sink_->AwaitingFirstDemand());
+
+  sink_->Pause();
+  state_->has_pending_frames = false;
+  sink_->Resume();
+  EXPECT_TRUE(sink_->AwaitingFirstDemand());
+  sink_->Pause();
+  EXPECT_FALSE(sink_->AwaitingFirstDemand());
 }
 
 TEST_F(WebAudioSinkTest, ReadsNoMoreThanTheFramesWanted) {
@@ -382,6 +442,7 @@ TEST_F(WebAudioSinkTest, ANotAllowedResumeReachesTheObserverAndALaterOneRuns) {
   state_->allow_resume = false;
   sink_->Resume();
   ASSERT_EQ(state_->state, AudioOutputState::kNotAllowed);
+  EXPECT_FALSE(sink_->AwaitingFirstDemand());
   state_->sink->OnStateChanged(AudioOutputState::kNotAllowed,
                                "NotAllowedError");
 
@@ -397,6 +458,7 @@ TEST_F(WebAudioSinkTest, ANotAllowedResumeReachesTheObserverAndALaterOneRuns) {
   EXPECT_EQ(state_->resumes, 2U);
   EXPECT_EQ(state_->state, AudioOutputState::kRunning);
   state_->sink->OnStateChanged(AudioOutputState::kRunning, "");
+  EXPECT_TRUE(sink_->AwaitingFirstDemand());
   EXPECT_EQ(errors_.size(), 1U);
 }
 
@@ -565,6 +627,7 @@ TEST_F(WebAudioSinkTest, DrainingReadsTheElapsedFramesAndDiscardsThem) {
   EXPECT_EQ(source_->LastRequest(), size_t{960} * kChannels * sizeof(float));
   EXPECT_EQ(source_->QueuedFrames(), static_cast<size_t>(kRate) - 960U);
   EXPECT_TRUE(state_->writes.empty());
+  EXPECT_FALSE(sink_->OutputLatencyIncludesQueue());
   EXPECT_EQ(*sink_->GetOutputLatency(), TimeDelta::Zero());
 }
 

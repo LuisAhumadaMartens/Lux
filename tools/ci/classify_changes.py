@@ -14,12 +14,12 @@ DOCS_ONLY_FILES = frozenset({
 })
 DOCS_ONLY_PREFIXES = (
     "docs/", ".github/ISSUE_TEMPLATE/", "tools/site/", "tools/vale/",
-    "design/brand/")
+    "brand/")
 CODE_DOCS = frozenset({"docs/cpp-features.md"})
 TOKEN_PREFIXES = (
-    "design/", "tools/design/", "antumbra/", ".github/workflows/", "tools/ci/",
-    "web/lux_player_element.mjs")
-TOKEN_DOCS = frozenset({"docs/reference/design-tokens.md"})
+    "design/", "themes/", "umbra/theme/", "tools/design/", "antumbra/",
+    ".github/workflows/", "tools/ci/", "web/lux_player_element.mjs")
+TOKEN_DOCS = frozenset({"docs/reference/design-tokens.md", "docs/reference/theme-format.md"})
 REFERENCE_FILES = frozenset({".github/workflows/ci.yml"})
 REFERENCE_PREFIXES = ("docs/api/", "tools/cpp-reference/",
                       "test/consumer/examples/", "errors/", "tools/errors/")
@@ -30,10 +30,11 @@ AV_SYNC_FILES = frozenset({
     "tools/ci/classify_changes.py",
 })
 AV_SYNC_PREFIXES = ("tools/av_sync/", "test/av_sync/")
-SITE_FILES = frozenset({".typos-adr.toml", ".typos.toml", ".vale.ini"})
+SITE_FILES = frozenset({
+    ".typos-adr.toml", ".typos.toml", ".vale.ini", "design/contract/contract.json"})
 SITE_PREFIXES = (
     "docs/", "tools/site/", "tools/vale/", "settings/", ".github/workflows/",
-    "tools/ci/", "design/brand/")
+    "tools/ci/", "brand/", "themes/classic/tokens/")
 SITE_HEADER_PREFIXES = ("umbra/", "penumbra/", "antumbra/")
 ZERO_SHA = "0" * 40
 

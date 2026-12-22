@@ -1,5 +1,6 @@
 import argparse
 import decimal
+import itertools
 import json
 import pathlib
 import re
@@ -7,7 +8,8 @@ import subprocess
 import sys
 
 from token_languages import override_chain
-from token_model import CSS_PATH, MEDIA, REM_PIXELS, ROOT, WIDE_GAMUTS, load
+from color_gamut import gamut_map, narrowest_gamut, oklch_endpoint, rounded_oklch, to_xyz
+from token_model import CSS_PATH, MEDIA, REM_PIXELS, ROOT, SUPPORTS, alias_path, load
 
 SENTINELS = {
     "color.control.background": (0.25, 0.5, 0.75, 1.0),
@@ -17,13 +19,12 @@ SCENARIOS = {
     "semantic": ("color.control.background",),
     "component": ("color.control.background", "player.button.background.focus"),
 }
-GAMUT_SPACES = {"srgb": (), "p3": ("display-p3",), "rec2020": ("display-p3", "rec2020")}
-SELECTOR = re.compile(
-    r':(?P<scope>root|host)'
-    r'(?:\[data-lux-(?P<rooted>[a-z-]+)="(?P<rooted_value>[a-z0-9-]+)"\]'
-    r'|:not\(\[data-lux-(?P<rooted_absent>[a-z-]+)\]\)'
-    r'|\(\[data-lux-(?P<hosted>[a-z-]+)="(?P<hosted_value>[a-z0-9-]+)"\]\)'
-    r'|\(:not\(\[data-lux-(?P<hosted_absent>[a-z-]+)\]\)\))?\Z')
+GAMUTS = ("srgb", "p3", "rec2020")
+LEVELS = ("srgb", "display-p3", "rec2020")
+SCOPE = re.compile(r":root(?P<root>.*)|:host(?:\((?P<host>.+)\))?")
+ATTRIBUTE = re.compile(r'\[data-lux-([a-z-]+)="([a-z0-9-]+)"\]')
+ABSENT = re.compile(r":not\(\[data-lux-([a-z-]+)\](?:, \[data-lux-([a-z-]+)\])?\)")
+LEGACY = re.compile(r':where\(\[data-lux-theme="([a-z0-9-]+)"\]\):not\(\[data-lux-scheme\]\)')
 NUMBER = r"-?(?:\d+\.?\d*|\.\d+)"
 
 
@@ -153,21 +154,25 @@ def parse_css(text):
 
 
 def selector_match(selector, environment):
-    found = SELECTOR.fullmatch(selector)
-    if not found:
+    scoped = SCOPE.fullmatch(selector)
+    if not scoped:
         fail(f"unsupported selector {selector}")
-    if found["scope"] != environment["scope"]:
+    root = scoped["root"] is not None
+    if environment["scope"] != ("root" if root else "host"):
         return None
-    attribute = found["rooted"] or found["hosted"]
-    absent = found["rooted_absent"] or found["hosted_absent"]
-    if found["scope"] == "host" and found["rooted"] or found["scope"] == "root" and found["hosted"]:
-        fail(f"malformed scope selector {selector}")
-    if attribute:
-        value = found["rooted_value"] or found["hosted_value"]
-        return (0, 2, 0) if environment["attributes"].get(attribute) == value else None
-    if absent:
-        return (0, 2, 0) if absent not in environment["attributes"] else None
-    return (0, 1, 0)
+    condition = scoped["root"] if root else scoped["host"]
+    if not condition:
+        return (0, 1, 0)
+    attributes = environment["attributes"]
+    if found := ATTRIBUTE.fullmatch(condition):
+        matched = attributes.get(found[1]) == found[2]
+    elif found := ABSENT.fullmatch(condition):
+        matched = all(name not in attributes for name in found.groups() if name is not None)
+    elif found := LEGACY.fullmatch(condition):
+        matched = attributes.get("theme") == found[1] and "scheme" not in attributes
+    else:
+        fail(f"unsupported selector {selector}")
+    return (0, 2, 0) if matched else None
 
 
 def media_match(condition, environment):
@@ -186,9 +191,9 @@ def media_match(condition, environment):
 
 
 def supports_match(condition, environment):
-    if condition not in {supports for _, supports in WIDE_GAMUTS.values()}:
+    if condition not in SUPPORTS.values():
         fail(f"unsupported @supports condition {condition}")
-    return environment["gamut"] != "srgb"
+    return condition in environment["supports"]
 
 
 def cascade(rules, environment):
@@ -258,11 +263,19 @@ def css_color(text):
         components = [to_float(css_number(part) / 100) for part in found.groups()[:3]]
         alpha = 1.0 if found[4] is None else to_float(css_number(found[4]) / 100)
         return "srgb", components, alpha
-    found = re.fullmatch(r"color\((display-p3|rec2020) (\S+) (\S+) (\S+)(?: / (\S+)%)?\)", text)
+    found = re.fullmatch(r"color\(display-p3 (\S+) (\S+) (\S+)(?: / (\S+)%)?\)", text)
     if found:
-        components = [to_float(css_number(part)) for part in found.groups()[1:4]]
-        alpha = 1.0 if found[5] is None else to_float(css_number(found[5]) / 100)
-        return found[1], components, alpha
+        components = [to_float(css_number(part)) for part in found.groups()[:3]]
+        alpha = 1.0 if found[4] is None else to_float(css_number(found[4]) / 100)
+        return "display-p3", components, alpha
+    found = re.fullmatch(r"oklch\((\S+)% (\S+) (\S+)(?: / (\S+)%)?\)", text)
+    if found:
+        components = [
+            to_float(css_number(found[1]) / 100), to_float(css_number(found[2])),
+            to_float(css_number(found[3])),
+        ]
+        alpha = 1.0 if found[4] is None else to_float(css_number(found[4]) / 100)
+        return "oklch", components, alpha
     fail(f"invalid CSS color {text}")
 
 
@@ -316,18 +329,77 @@ def css_value(kind, text):
     fail(f"token type {kind} has no CSS parser")
 
 
-def displayed(color, gamut):
-    if color["colorSpace"] in GAMUT_SPACES[gamut]:
-        return color["colorSpace"], color["components"], color["alpha"]
-    return "srgb", color["srgb"], color["alpha"]
+def displayed(color, authored, level):
+    alpha, space = color["alpha"], authored["colorSpace"]
+    fallback = None, ("srgb", color["srgb"], alpha)
+    if space == "oklch":
+        components = oklch_endpoint(authored["components"])
+        fit = narrowest_gamut(space, components)
+        if fit is not None and LEVELS.index(level) >= LEVELS.index(fit):
+            return space, (space, list(components), alpha)
+        if level == "rec2020":
+            mapped = to_xyz(level, gamut_map(to_xyz(space, components), level))
+            return space, (space, list(rounded_oklch(mapped)), alpha)
+        if level == "display-p3":
+            return level, (level, color["components"], alpha)
+        return fallback
+    if space == "rec2020":
+        if level == space:
+            converted = rounded_oklch(to_xyz(space, color["components"]))
+            return "oklch", ("oklch", list(converted), alpha)
+        return fallback
+    if space == "display-p3" and level != "srgb":
+        return space, (space, color["components"], alpha)
+    return fallback
 
 
-def expected_css(kind, value, gamut):
-    if kind == "color":
-        return displayed(value, gamut)
-    if kind == "shadow":
-        return [{**layer, "color": displayed(layer["color"], gamut)} for layer in value]
-    return value
+def supported(syntax, environment):
+    if syntax is None:
+        return True
+    return SUPPORTS[syntax] in environment["supports"]
+
+
+def displayed_literals(colors, environment):
+    shown = [("srgb", color["srgb"], color["alpha"]) for color, _ in colors]
+    for level in LEVELS[:GAMUTS.index(environment["gamut"]) + 1]:
+        forms = [displayed(color, source, level) for color, source in colors]
+        if all(supported(syntax, environment) for syntax, _ in forms):
+            shown = [form for _, form in forms]
+    return shown
+
+
+def expected_css(token, index, catalogue, environment):
+    value = token.values[index]
+    if token.kind not in {"color", "shadow"}:
+        return value
+    authored = token.authored[index]
+    if token.kind == "color":
+        return displayed_literals([(value, authored)], environment)[0]
+
+    def referenced(path):
+        return expected_css(catalogue.by_path[path], index, catalogue, environment)
+
+    raw = token.raw[index]
+    target = alias_path(raw)
+    if target is not None:
+        return referenced(target)
+    shown = []
+    literals = []
+    for layer in raw if isinstance(raw, list) else [raw]:
+        target = alias_path(layer)
+        if target is not None:
+            shown.extend(item["color"] for item in referenced(target))
+            continue
+        target = alias_path(layer["color"])
+        if target is None:
+            literals.append(len(shown))
+            shown.append(None)
+        else:
+            shown.append(referenced(target))
+    colors = [(value[i]["color"], authored[i]) for i in literals]
+    for i, form in zip(literals, displayed_literals(colors, environment)):
+        shown[i] = form
+    return [{**layer, "color": form} for layer, form in zip(value, shown)]
 
 
 def environments(catalogue, index):
@@ -342,14 +414,20 @@ def environments(catalogue, index):
                 name == modifier.name for name, _ in MEDIA):
             attributes[modifier.name] = context
     for scope in ("root", "host"):
-        yield {"scope": scope, "attributes": explicit, "preferences": set(), "gamut": "srgb"}
-        yield {
-            "scope": scope, "attributes": explicit, "preferences": set(MEDIA.values()),
-            "gamut": "srgb",
-        }
-        yield {"scope": scope, "attributes": attributes, "preferences": preferred, "gamut": "srgb"}
-        for gamut in ("p3", "rec2020"):
-            yield {"scope": scope, "attributes": explicit, "preferences": set(), "gamut": gamut}
+        plain = {"scope": scope, "gamut": "srgb", "supports": set()}
+        yield {**plain, "attributes": explicit, "preferences": set()}
+        yield {**plain, "attributes": explicit, "preferences": set(MEDIA.values())}
+        yield {**plain, "attributes": attributes, "preferences": preferred}
+        yield {**plain, "attributes": attributes, "preferences": preferred, "supports": {SUPPORTS["oklch"]}}
+        for level, gamut in enumerate(GAMUTS):
+            syntaxes = list(SUPPORTS)[:level + 1]
+            for count in range(len(syntaxes) + 1):
+                for features in itertools.combinations(syntaxes, count):
+                    if level or features:
+                        yield {
+                            "scope": scope, "attributes": explicit, "preferences": set(),
+                            "gamut": gamut, "supports": {SUPPORTS[name] for name in features},
+                        }
 
 
 def check_css(catalogue, text):
@@ -368,6 +446,8 @@ def check_css(catalogue, text):
         for environment in environments(catalogue, index):
             properties = cascade(rules, environment)
             where = f"{context_key(catalogue, index)} {environment['scope']} {environment['gamut']}"
+            if environment["supports"]:
+                where += " " + ", ".join(sorted(environment["supports"]))
             if environment["preferences"]:
                 where += " " + ",".join(sorted(environment["preferences"]))
             missing = set(expected_names) - set(properties)
@@ -380,7 +460,7 @@ def check_css(catalogue, text):
                 except ValueError as error:
                     problems.append(f"{where}: {name}: {error}")
                     continue
-                expected = expected_css(token.kind, token.values[index], environment["gamut"])
+                expected = expected_css(token, index, catalogue, environment)
                 if actual != expected:
                     problems.append(f"{where}: {name} is {actual!r}, expected {expected!r}")
     return problems
@@ -398,7 +478,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     root = args.root.resolve()
     try:
-        catalogue = load(root / "design/tokens")
+        catalogue = load(root / "themes/classic/tokens")
         if args.css is not None:
             label = "css"
             css = root / CSS_PATH if args.css is True else args.css

@@ -126,6 +126,17 @@ absl::StatusOr<std::unique_ptr<Decoder>> Dav1dDecoder::Create(
     return absl::InvalidArgumentError(
         "the AV1 operating point must be from 0 to 31");
   }
+  if (options.max_video_pixels < 1 ||
+      options.max_video_pixels > kMaxPixelLimit) {
+    return absl::InvalidArgumentError(
+        absl::StrCat("the video pixel limit must be from 1 to ", kMaxPixelLimit,
+                     ", not ", options.max_video_pixels));
+  }
+  absl::Status within_limit =
+      CheckVideoPixelLimit(config.info, options.max_video_pixels);
+  if (!within_limit.ok()) {
+    return within_limit;
+  }
   auto decoder = std::make_unique<Dav1dDecoder>(
       config.info, ticket, std::move(callbacks), kGrantSamples);
   auto status = decoder->Open(config, options);
@@ -164,6 +175,8 @@ absl::Status Dav1dDecoder::Open(const StreamConfig& config,
   settings.apply_grain = options.apply_film_grain ? 1 : 0;
   settings.operating_point = options.operating_point;
   settings.all_layers = 0;
+  max_video_pixels_ = options.max_video_pixels;
+  settings.frame_size_limit = static_cast<uint32_t>(max_video_pixels_);
   settings.logger.callback = nullptr;
   Dav1dContext* raw = nullptr;
   const int opened = dav1d_open(&raw, &settings);
@@ -198,6 +211,10 @@ absl::Status Dav1dDecoder::CheckConfigChange(const StreamInfo& from,
   if (to.codec != from.codec || to.type() != from.type()) {
     return absl::UnimplementedError(
         "a codec change needs a new decoder instance");
+  }
+  absl::Status within_limit = CheckVideoPixelLimit(to, max_video_pixels_);
+  if (!within_limit.ok()) {
+    return within_limit;
   }
   auto obus = Av1ConfigObus(to);
   if (!obus.ok()) {

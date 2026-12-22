@@ -3,7 +3,8 @@ import itertools
 import pathlib
 
 import check_tokens as source
-from color_gamut import srgb_fallback
+from color_gamut import resolve, web_color
+from token_contract import FONT_WEIGHTS, REM_PIXELS
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 CSS_PATH = "antumbra/generated/design-tokens.css"
@@ -16,27 +17,24 @@ REFERENCE_PATH = "docs/api/cpp/lux/design_tokens/design_tokens.md"
 COMMAND = "python3 tools/design/generate_tokens.py"
 TIERS = ("primitive", "semantic", "component")
 PUBLIC_TIERS = ("semantic", "component")
-REM_PIXELS = 16
-FONT_WEIGHTS = {
-    "thin": 100, "hairline": 100, "extra-light": 200, "ultra-light": 200,
-    "light": 300, "normal": 400, "regular": 400, "book": 400, "medium": 500,
-    "semi-bold": 600, "demi-bold": 600, "bold": 700, "extra-bold": 800,
-    "ultra-bold": 800, "black": 900, "heavy": 900, "extra-black": 950,
-    "ultra-black": 950,
-}
 GENERIC_FAMILIES = frozenset({
     "serif", "sans-serif", "monospace", "cursive", "fantasy", "system-ui",
     "ui-serif", "ui-sans-serif", "ui-monospace", "ui-rounded", "math", "emoji",
     "fangsong",
 })
 MEDIA = {
-    ("theme", "light"): "(prefers-color-scheme: light)",
+    ("scheme", "light"): "(prefers-color-scheme: light)",
     ("contrast", "high"): "(prefers-contrast: more)",
     ("motion", "reduced"): "(prefers-reduced-motion: reduce)",
 }
-WIDE_GAMUTS = {
-    "display-p3": ("(color-gamut: p3)", "(color: color(display-p3 0 0 0))"),
-    "rec2020": ("(color-gamut: rec2020)", "(color: color(rec2020 0 0 0))"),
+DISPLAYS = {
+    "srgb": None,
+    "display-p3": "(color-gamut: p3)",
+    "rec2020": "(color-gamut: rec2020)",
+}
+SUPPORTS = {
+    "oklch": "(color: oklch(0 0 0))",
+    "display-p3": "(color: color(display-p3 0 0 0))",
 }
 CPP_TYPES = {
     "color": "Color", "dimension": "Pixels", "duration": "Milliseconds",
@@ -114,19 +112,23 @@ def percent_text(value):
     return decimal_text(decimal.Decimal(repr(to_float(value))) * 100) + "%"
 
 
+def oklch_text(components, alpha=""):
+    lightness, chroma, hue = components
+    return f"oklch({percent_text(lightness)} {number_text(chroma)} {number_text(hue)}{alpha})"
+
+
 def literal(value):
     return repr(to_float(value))
 
 
 def canonical(kind, value):
     if kind == "color":
-        space = value["colorSpace"]
-        components = [to_float(part) for part in value["components"]]
+        space, components, fallback = resolve(value["colorSpace"], value["components"])
         return {
             "colorSpace": space,
-            "components": components,
+            "components": list(components),
             "alpha": to_float(value.get("alpha", 1)),
-            "srgb": list(srgb_fallback(space, components)),
+            "srgb": list(fallback),
         }
     if kind == "dimension":
         if value["unit"] == "px":
@@ -179,10 +181,12 @@ class Token:
         self.tier = tier
         self.kind = kind
         self.description = ""
+        self.stability = "stable"
         self.deprecated = False
         self.css = css_name(self.segments)
         self.identifier = identifier(self.segments)
         self.values = []
+        self.authored = []
         self.raw = []
         self.alias = None
         self.modifiers = ()
@@ -236,8 +240,8 @@ def check_collisions(tokens):
 
 def load(token_root):
     token_root = token_root.resolve()
-    resolver = source.read_json(token_root / "resolver.json")
-    if not isinstance(resolver, dict) or (
+    resolver = source.read_resolver(token_root / "resolver.json")
+    if (
         resolver.get("$schema") != "https://www.designtokens.org/schemas/2025.10/resolver.json"
         or resolver.get("version") != "2025.10"
     ):
@@ -273,8 +277,10 @@ def load(token_root):
                 fail(f"{display(path)} changes $type between Resolver contexts")
             if selection == defaults:
                 current.description = token.get("$description", "")
+                current.stability = token.get("$extensions", {}).get("com.lux", {}).get("stability", "stable")
                 current.deprecated = token.get("$deprecated", False)
             current.values.append(canonical(kind, resolved[path][1]))
+            current.authored.append(authored_colors(kind, resolved[path][1]))
             current.raw.append(token["$value"])
     ordered = sorted(tokens.values(), key=lambda token: natural_key(token.path))
     check_collisions(ordered)
@@ -348,18 +354,34 @@ def depth(token, by_name):
     return count
 
 
-def gamuts(kind, raw):
-    if source.alias(raw):
-        return set()
+def authored_colors(kind, value):
     if kind == "color":
-        return {raw["colorSpace"]} - {"srgb"}
+        return {
+            "colorSpace": value["colorSpace"],
+            "components": [to_float(part) for part in value["components"]],
+            "alpha": to_float(value.get("alpha", 1)),
+        }
     if kind == "shadow":
-        result = set()
-        for layer in raw if isinstance(raw, list) else [raw]:
-            if isinstance(layer, dict) and not source.alias(layer["color"]):
-                result.add(layer["color"]["colorSpace"])
-        return result - {"srgb"}
-    return set()
+        layers = []
+        for layer in value if isinstance(value, list) else [value]:
+            if isinstance(layer, list):
+                layers.extend(authored_colors("shadow", layer))
+            else:
+                layers.append(authored_colors("color", layer["color"]))
+        return layers
+    return None
+
+
+def css_color(authored, display):
+    alpha = "" if authored["alpha"] == 1 else f" / {percent_text(authored['alpha'])}"
+    syntax, components = web_color(authored["colorSpace"], tuple(authored["components"]), display)
+    if syntax == "srgb":
+        parts = " ".join(percent_text(part) for part in components)
+        return f"rgb({parts}{alpha})", None
+    if syntax == "oklch":
+        return oklch_text(components, alpha), syntax
+    parts = " ".join(number_text(part) for part in components)
+    return f"color({syntax} {parts}{alpha})", syntax
 
 
 class CssWriter:
@@ -369,28 +391,26 @@ class CssWriter:
     def reference(self, raw):
         return f"var({self.catalogue.by_path[alias_path(raw)].css})"
 
-    def color(self, raw, wide):
+    def color(self, raw, display, syntaxes):
         if source.alias(raw):
             return self.reference(raw)
-        value = canonical("color", raw)
-        alpha = "" if value["alpha"] == 1 else f" / {percent_text(value['alpha'])}"
-        if wide and value["colorSpace"] != "srgb":
-            parts = " ".join(number_text(part) for part in value["components"])
-            return f"color({value['colorSpace']} {parts}{alpha})"
-        parts = " ".join(percent_text(part) for part in value["srgb"])
-        return f"rgb({parts}{alpha})"
+        text, syntax = css_color(authored_colors("color", raw), display)
+        if syntax is not None:
+            syntaxes.add(syntax)
+        return text
 
     def dimension(self, raw):
         if source.alias(raw):
             return self.reference(raw)
         return f"{number_text(raw['value'])}{raw['unit']}"
 
-    def value(self, token, raw, wide=False):
+    def value(self, token, raw, display=None, syntaxes=None):
         if source.alias(raw):
             return self.reference(raw)
+        syntaxes = set() if syntaxes is None else syntaxes
         kind = token.kind
         if kind == "color":
-            return self.color(raw, wide)
+            return self.color(raw, display, syntaxes)
         if kind == "dimension":
             return self.dimension(raw)
         if kind == "duration":
@@ -412,7 +432,7 @@ class CssWriter:
                     layers.append(self.reference(layer))
                     continue
                 parts = [self.dimension(layer[key]) for key in ("offsetX", "offsetY", "blur", "spread")]
-                text = " ".join(parts + [self.color(layer["color"], wide)])
+                text = " ".join(parts + [self.color(layer["color"], display, syntaxes)])
                 layers.append(("inset " if layer.get("inset") else "") + text)
             return ", ".join(layers)
         fail(f"token type {kind!r} has no CSS representation")
@@ -457,28 +477,43 @@ class CssWriter:
                 declarations = self.declarations(selection, changed)
                 attribute = f"data-lux-{modifier.name}"
                 media = MEDIA.get((modifier.name, context))
+                missing = f"[{attribute}]"
+                explicit = [f'[{attribute}="{context}"]']
+                if modifier.name == "scheme":
+                    missing += ", [data-lux-theme]"
+                    explicit.append(f':where([data-lux-theme="{context}"]):not([{attribute}])')
                 if media:
-                    blocks.append(((media,), (
-                        f":root:not([{attribute}])", f":host(:not([{attribute}]))"),
-                        declarations))
-                blocks.append(((), (
-                    f':root[{attribute}="{context}"]', f':host([{attribute}="{context}"])'),
-                    declarations))
+                    fallback = f":not({missing})"
+                    blocks.append(((media,), (f":root{fallback}", f":host({fallback})"), declarations))
+                selectors = [
+                    selector for condition in explicit
+                    for selector in (f":root{condition}", f":host({condition})")
+                ]
+                blocks.append(((), selectors, declarations))
         output = []
         for media, selectors, declarations in blocks:
             if not declarations:
                 continue
             body = [f"  {token.css}: {value};" for token, _, value in declarations]
             output.append(nest(list(media), [], selectors, body))
-            for gamut, (gamut_media, supports) in WIDE_GAMUTS.items():
-                wide = [
-                    f"  {token.css}: {self.deprecated(token, self.value(token, raw, True))};"
-                    for token, raw, _ in declarations
-                    if gamut in gamuts(token.kind, raw)
-                    and max(gamuts(token.kind, raw), key=list(WIDE_GAMUTS).index) == gamut
-                ]
-                if wide:
-                    output.append(nest(list(media) + [gamut_media], [supports], selectors, wide))
+            enhanced = {}
+            for token, raw, _ in declarations:
+                shown = self.value(token, raw)
+                for display, query in DISPLAYS.items():
+                    syntaxes = set()
+                    text = self.value(token, raw, display, syntaxes)
+                    if text == shown:
+                        continue
+                    shown = text
+                    key = (query, tuple(name for name in SUPPORTS if name in syntaxes))
+                    enhanced.setdefault(key, []).append(
+                        f"  {token.css}: {self.deprecated(token, text)};")
+            for query in DISPLAYS.values():
+                for (block_query, syntaxes), body in enhanced.items():
+                    if block_query == query:
+                        output.append(nest(
+                            list(media) + ([] if query is None else [query]),
+                            [SUPPORTS[name] for name in syntaxes], selectors, body))
         return "\n".join(output)
 
 

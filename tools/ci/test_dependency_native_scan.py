@@ -1,9 +1,12 @@
 import hashlib
 import base64
+import contextlib
+import email.message
 import io
 import json
 import subprocess
 import tarfile
+import tempfile
 import unittest
 from unittest import mock
 import pathlib
@@ -328,6 +331,89 @@ class NativeScanTest(unittest.TestCase):
             self.assertTrue(any("b:x64-linux" in item for item in unresolved))
             with self.assertRaisesRegex(ValueError, "not installed"):
                 native.build_input(pathlib.Path("installed"), "wasm32-emscripten")
+
+
+    def http_error(self, code, **headers):
+        message = email.message.Message()
+        for name, value in headers.items():
+            message[name.replace("_", "-")] = value
+        return native.urllib.error.HTTPError("https://api.github.com/x", code, "denied", message, None)
+
+    def test_rate_limit_wait_reads_retry_after_and_reset(self):
+        self.assertEqual(native.rate_limit_wait(self.http_error(429, Retry_After="7"), 100), 7)
+        self.assertEqual(native.rate_limit_wait(
+            self.http_error(403, X_RateLimit_Remaining="0", X_RateLimit_Reset="160"), 100), 60)
+        self.assertEqual(native.rate_limit_wait(
+            self.http_error(403, X_RateLimit_Remaining="0", X_RateLimit_Reset="90"), 100), 0)
+        self.assertIsNone(native.rate_limit_wait(self.http_error(403), 100))
+        self.assertIsNone(native.rate_limit_wait(
+            self.http_error(403, X_RateLimit_Remaining="12", X_RateLimit_Reset="160"), 100))
+        self.assertIsNone(native.rate_limit_wait(self.http_error(404, Retry_After="7"), 100))
+        self.assertIsNone(native.rate_limit_wait(self.http_error(429, Retry_After="soon"), 100))
+
+    def test_api_retries_a_short_rate_limit_and_then_succeeds(self):
+        response = io.BytesIO(json.dumps({"sha": "a" * 40}).encode())
+        request = native.urllib.request.Request("https://api.github.com/x")
+        with mock.patch.object(native.urllib.request, "build_opener") as opener, \
+                mock.patch.object(native.time, "sleep") as sleep:
+            opener.return_value.open.side_effect = [self.http_error(429, Retry_After="3"), response]
+            self.assertIs(native.open_api(request), response)
+        sleep.assert_called_once_with(4)
+
+    def test_api_gives_up_on_a_long_or_repeated_rate_limit(self):
+        request = native.urllib.request.Request("https://api.github.com/x")
+        long_wait = self.http_error(403, X_RateLimit_Remaining="0", X_RateLimit_Reset="99999999999")
+        with mock.patch.object(native.urllib.request, "build_opener") as opener, \
+                mock.patch.object(native.time, "sleep") as sleep:
+            opener.return_value.open.side_effect = [long_wait]
+            with self.assertRaisesRegex(native.RateLimited, native.RATE_LIMIT_MARKER):
+                native.open_api(request)
+            sleep.assert_not_called()
+        with mock.patch.object(native.urllib.request, "build_opener") as opener, \
+                mock.patch.object(native.time, "sleep") as sleep:
+            opener.return_value.open.side_effect = [
+                self.http_error(429, Retry_After="1") for _ in range(native.RATE_LIMIT_ATTEMPTS)]
+            with self.assertRaises(native.RateLimited):
+                native.open_api(request)
+            self.assertEqual(sleep.call_count, native.RATE_LIMIT_ATTEMPTS - 1)
+
+    def test_api_does_not_retry_an_ordinary_forbidden_response(self):
+        request = native.urllib.request.Request("https://api.github.com/x")
+        with mock.patch.object(native.urllib.request, "build_opener") as opener, \
+                mock.patch.object(native.time, "sleep") as sleep:
+            opener.return_value.open.side_effect = [self.http_error(403)]
+            with self.assertRaises(native.urllib.error.HTTPError):
+                native.open_api(request)
+            sleep.assert_not_called()
+
+    def test_rate_limited_ports_are_separated_from_real_failures(self):
+        limited = f"a:arm64-osx: GitHub {native.RATE_LIMIT_MARKER} for https://api.github.com/x"
+        hard, rate = native.split_rate_limited([limited, "b:arm64-osx: checksum mismatch"])
+        self.assertEqual(hard, ["b:arm64-osx: checksum mismatch"])
+        self.assertEqual(rate, [limited])
+
+    def run_main(self, unresolved, tolerate):
+        with tempfile.TemporaryDirectory() as directory:
+            output = pathlib.Path(directory) / "github-output"
+            argv = ["native", "--installed", "installed", "--triplet", "arm64-osx",
+                    "--output", str(pathlib.Path(directory) / "out")]
+            if tolerate:
+                argv.append("--tolerate-rate-limit")
+            with mock.patch.object(native.sys, "argv", argv), \
+                    mock.patch.dict(native.os.environ, {"GITHUB_OUTPUT": str(output)}), \
+                    mock.patch.object(native, "build_input",
+                                      return_value=({"results": []}, [], [], unresolved)), \
+                    contextlib.redirect_stderr(io.StringIO()):
+                code = native.main()
+            return code, output.read_text() if output.exists() else ""
+
+    def test_main_tolerates_only_rate_limits_when_asked(self):
+        limited = f"a:arm64-osx: GitHub {native.RATE_LIMIT_MARKER} for https://api.github.com/x"
+        self.assertEqual(self.run_main([limited], True), (0, "rate_limited=true\n"))
+        self.assertEqual(self.run_main([limited], False), (1, ""))
+        self.assertEqual(self.run_main([limited, "b:arm64-osx: mismatch"], True), (1, ""))
+        self.assertEqual(self.run_main(["b:arm64-osx: mismatch"], True), (1, ""))
+        self.assertEqual(self.run_main([], True), (0, ""))
 
 
 if __name__ == "__main__":

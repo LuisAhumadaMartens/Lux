@@ -99,12 +99,15 @@ one group for each pull request that cancels superseded runs, one group for `mai
 keeps only the newest push pending, and a separate group for every scheduled or manual run. A
 pull request starts the Apple macOS jobs only when it carries `full-ci` or changes an Apple-specific path
 (`.github/workflows/apple.yml`, `tools/apple/`, `penumbra/apple/`, `antumbra/generated/apple/`,
-`antumbra/generated/*.swift`, `docs/api/swift/` or `docs/architecture/apple-packaging.md`).
+`antumbra/generated/*.swift`, `docs/api/swift/`, `docs/architecture/apple-packaging.md`,
+`test/api_conformance/ad_timelines/` or the Apple classifier and result checker in `tools/ci/`).
 Changes to shared engine paths (`umbra/`, `cmake/`, `penumbra/interface/`, `CMakeLists.txt`,
 `CMakePresets.json` and `vcpkg.json`) do not start them without the label, and adding `full-ci` does.
-Pushes to `main`, the schedule and manual runs run every job. The `apple-ok` job fails if a job that ran failed or was
-cancelled and passes when the gate skipped the macOS jobs; helper tests require every workflow that runs on `push` or
-`pull_request` to declare this policy. The dependency scan runs on a pull request only with `full-ci`, and
+Apple packages reports `apple-ok` on each pull request head, including documentation-only changes.
+The check requires the selected jobs to pass and verifies that Actions skipped the other macOS jobs.
+Adding `full-ci` reruns the check with the simulator matrix. Other labels leave the existing `apple-ok` check
+in place. The scheduled and manual runs and qualifying pushes to `main` select the macOS jobs.
+The dependency scan runs on a pull request only with `full-ci`, and
 workflow edits start it only when they change `dependency-scan.yml`; the daily and weekly schedules remain.
 
 The main health workflow ([`main-health.yml`](../.github/workflows/main-health.yml)) keeps one issue labelled
@@ -161,7 +164,7 @@ calibrated thresholds or real-device/output results remain explicit evidence gap
 | **Validate compatibility matrix** | Validates the matrix data, tier rules and evidence for supported cells, runs generator regression tests and checks the generated documentation and release-testing input for drift. See [`tools/compatibility/`](../tools/compatibility/). |
 | **Validate conformance manifest** | Validates the conformance manifest with the stdlib-only checker, rejects a stale attribution page, runs the parser and fetcher unit tests (local HTTP fixture, PyYAML parity required) and generates and verifies the synthetic clips offline; always contributes to `ci-ok`. See [`test/conformance/README.md`](../test/conformance/README.md#continuous-integration). |
 | **A/V synchronisation smoke check** | On labelled pull requests, runs for changes to the analyser, fixtures or CI workflow. One Linux job tests the analyser, generates and probes one short clip per container, captures a short MP4 through the headless desktop player, enforces the measured tolerance and uploads its JSON/SVG report. The change classifier and `ci-ok` require success for relevant changes and accept a skip otherwise. |
-| **A/V synchronisation full matrix** | In `av-sync-full.yml`, runs weekly with manual dispatch available. Linux and macOS generate and probe ten-minute MP4, MPEG-TS and WebM variants at all required frame and audio rates. Each job enforces the timing tolerance on an eight-second clip and the ten-minute, 25 fps, 48 kHz variant played through the desktop capture sinks. The workflow uploads JSON and SVG reports. See [`test/av_sync/README.md`](../test/av_sync/README.md). |
+| **A/V synchronisation full matrix** | In `av-sync-full.yml`, runs weekly with manual dispatch available. Linux and macOS generate and probe ten-minute MP4, MPEG-TS and WebM variants at all required frame and audio rates. Each job enforces the timing tolerance on an eight-second clip and the ten-minute, 25 fps, 48 kHz variant played through the desktop capture sinks. The Linux jobs gate the workflow. The macOS jobs report only (`continue-on-error`), because the hosted virtual machine freezes the presenter for 100 to 650 ms several times in ten minutes, which the harness cannot compensate for. A physical Mac runner would restore the gate. The workflow uploads the JSON and SVG reports each cell produces. See [`test/av_sync/README.md`](../test/av_sync/README.md). |
 | **Playback evidence tests** | On scheduled and manually dispatched runs, the Linux GCC and macOS build jobs play stamped clips headlessly and check each evidence log. The jobs upload the logs and reports. See the [conformance README](../test/conformance/README.md#evidence-tests). |
 | **Apple HLS playback** | In `apple-hls.yml`, runs weekly and on manual dispatch: a Linux job builds the headless player and plays every variant of Apple's advanced MPEG-TS and fragmented MP4 examples for 7 s, checking the evidence log. It is not part of `ci-ok`. See [`test/conformance/README.md`](../test/conformance/README.md#apple-hls-examples). |
 | **Apple C++ probes** | In `apple-cxx-probe.yml`, runs weekly, on manual dispatch and for changes to the probes, `docs/cpp-features.md` or the checker (on pull requests only with the `full-ci` label): a macOS job runs `tools/cxx-probe` at the Apple deployment floors (iOS 17.0 and tvOS 17.0 compile-link, macOS 14.0 run) and fails if `std::print` or floating-point `std::format` stops passing there. It is not part of `ci-ok`. |
@@ -302,6 +305,13 @@ Before applying the **Protect main** ruleset to `main`, verify on a test branch 
 reports `ci-ok` for pull requests, including docs-only changes. When active on `main`, the ruleset
 requires a pull request and a passing `ci-ok` check. It blocks direct pushes, force pushes and branch
 deletion, requires zero approvals and has an empty bypass list.
+
+Before adding `apple-ok` to **Protect main**, verify the check on a documentation-only pull request,
+an Umbra-only pull request, and an Apple pull request with a deliberately failing XCTest. After `apple-ok`
+passes on the Umbra-only head, add `full-ci` and verify that the earlier success cannot satisfy the gate
+while the simulator jobs are pending. Add an unrelated label to the failing pull request and confirm that
+its `apple-ok` check still shows the failure. Add an unrelated label to a passing pull request without
+changing its head and confirm that the passing `apple-ok` check still satisfies the ruleset.
 
 For a deliberate history rewrite, the repository administrator adds the **Repository admin** role to the
 ruleset bypass list with **Always allow** for the duration of the operation. Remove that entry immediately

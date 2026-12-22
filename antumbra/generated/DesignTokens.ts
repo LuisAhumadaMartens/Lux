@@ -1,31 +1,55 @@
-export type Theme = "dark" | "light";
+export type Scheme = "dark" | "light";
 export type Contrast = "normal" | "high";
 export type Density = "phone" | "tablet" | "desktop" | "tv";
 export type Motion = "full" | "reduced";
 export type DynamicRange = "sdr" | "hdr";
+export type Theme = Scheme;
 
-export interface Context {
-  readonly theme: Theme;
+interface CommonContext {
   readonly contrast: Contrast;
   readonly density: Density;
   readonly motion: Motion;
   readonly dynamicRange: DynamicRange;
 }
 
-export const contexts = {
-  theme: ["dark", "light"],
+export interface SchemeContext extends CommonContext {
+  readonly scheme: Scheme;
+}
+
+export interface Context extends CommonContext {
+  readonly theme: Theme;
+}
+
+export const schemeContexts = {
+  scheme: ["dark", "light"],
   contrast: ["normal", "high"],
   density: ["phone", "tablet", "desktop", "tv"],
   motion: ["full", "reduced"],
   dynamicRange: ["sdr", "hdr"],
 } as const;
 
-export const defaultContext: Context = {
-  theme: "dark",
+export const contexts = {
+  theme: schemeContexts.scheme,
+  contrast: schemeContexts.contrast,
+  density: schemeContexts.density,
+  motion: schemeContexts.motion,
+  dynamicRange: schemeContexts.dynamicRange,
+} as const;
+
+export const defaultSchemeContext: SchemeContext = {
+  scheme: "dark",
   contrast: "normal",
   density: "desktop",
   motion: "full",
   dynamicRange: "sdr",
+};
+
+export const defaultContext: Context = {
+  theme: defaultSchemeContext.scheme,
+  contrast: defaultSchemeContext.contrast,
+  density: defaultSchemeContext.density,
+  motion: defaultSchemeContext.motion,
+  dynamicRange: defaultSchemeContext.dynamicRange,
 };
 
 export type ColorSpace = "srgb" | "display-p3" | "rec2020";
@@ -428,12 +452,12 @@ function layer(
 
 function select<T>(
   values: readonly T[],
-  context: Context,
-  modifiers: readonly (keyof Context)[],
+  context: SchemeContext,
+  modifiers: readonly (keyof SchemeContext)[],
 ): T {
   let index = 0;
   for (const modifier of modifiers) {
-    const options: readonly string[] = contexts[modifier];
+    const options: readonly string[] = schemeContexts[modifier];
     const position = options.indexOf(context[modifier]);
     if (position < 0) {
       throw new RangeError(`Unknown ${modifier} context: ${context[modifier]}`);
@@ -449,84 +473,84 @@ function select<T>(
 
 const defaults = {
   lux_token_color_saccent_splayed: [
-    srgb(0.055, 0.647, 0.914),
+    srgb(0.05468, 0.64721, 0.91393),
   ],
   lux_token_color_sborder_ssubtle: [
-    srgb(0.392, 0.455, 0.545),
+    srgb(0.39218, 0.45491, 0.54507),
     srgb(1.0, 1.0, 1.0),
-    srgb(0.278, 0.333, 0.412),
+    srgb(0.27833, 0.3333, 0.41184),
     srgb(0.0, 0.0, 0.0),
   ],
   lux_token_color_scontrol_sbackground: [
-    srgb(0.118, 0.161, 0.231),
+    srgb(0.11771, 0.16079, 0.23129),
     srgb(0.0, 0.0, 0.0),
-    srgb(0.886, 0.91, 0.941),
+    srgb(0.88635, 0.90985, 0.94118),
     srgb(1.0, 1.0, 1.0),
   ],
   lux_token_color_scontrol_sdisabled: [
-    srgb(0.118, 0.161, 0.231),
+    srgb(0.11771, 0.16079, 0.23129),
     srgb(0.0, 0.0, 0.0),
-    srgb(0.945, 0.961, 0.976),
+    srgb(0.94525, 0.96082, 0.97638),
     srgb(1.0, 1.0, 1.0),
   ],
   lux_token_color_scontrol_sforeground: [
     srgb(1.0, 1.0, 1.0),
     srgb(1.0, 1.0, 1.0),
-    srgb(0.059, 0.09, 0.165),
+    srgb(0.05884, 0.09022, 0.16468),
     srgb(0.0, 0.0, 0.0),
   ],
   lux_token_color_scontrol_shover: [
-    srgb(0.2, 0.255, 0.333),
-    srgb(0.059, 0.09, 0.165),
-    srgb(0.796, 0.835, 0.882),
-    srgb(0.886, 0.91, 0.941),
+    srgb(0.19993, 0.25491, 0.33342),
+    srgb(0.05884, 0.09022, 0.16468),
+    srgb(0.79617, 0.83531, 0.88225),
+    srgb(0.88635, 0.90985, 0.94118),
   ],
   lux_token_color_scontrol_spressed: [
-    srgb(0.278, 0.333, 0.412),
-    srgb(0.118, 0.161, 0.231),
-    srgb(0.58, 0.639, 0.722),
-    srgb(0.796, 0.835, 0.882),
+    srgb(0.27833, 0.3333, 0.41184),
+    srgb(0.11771, 0.16079, 0.23129),
+    srgb(0.58044, 0.63925, 0.72157),
+    srgb(0.79617, 0.83531, 0.88225),
   ],
   lux_token_color_sfocus_sring: [
-    srgb(0.055, 0.647, 0.914),
-    srgb(1.0, 1.0, 0.0),
-    srgb(0.012, 0.412, 0.631),
+    srgb(0.05468, 0.64721, 0.91393),
+    srgb(0.99978, 0.99993, 0.0001),
+    srgb(0.01172, 0.41178, 0.63142),
     srgb(0.0, 0.0, 0.0),
   ],
   lux_token_color_ssurface_sbase: [
-    srgb(0.035, 0.055, 0.094),
+    srgb(0.03533, 0.05492, 0.09407),
     srgb(0.0, 0.0, 0.0),
     srgb(1.0, 1.0, 1.0),
     srgb(1.0, 1.0, 1.0),
   ],
   lux_token_color_ssurface_selevated: [
-    srgb(0.059, 0.09, 0.165),
+    srgb(0.05884, 0.09022, 0.16468),
     srgb(0.0, 0.0, 0.0),
-    srgb(0.973, 0.98, 0.988),
+    srgb(0.97264, 0.98045, 0.98826),
     srgb(1.0, 1.0, 1.0),
   ],
   lux_token_color_ssurface_soverlay: [
-    srgb(0.118, 0.161, 0.231),
+    srgb(0.11771, 0.16079, 0.23129),
     srgb(0.0, 0.0, 0.0),
-    srgb(0.945, 0.961, 0.976),
+    srgb(0.94525, 0.96082, 0.97638),
     srgb(1.0, 1.0, 1.0),
   ],
   lux_token_color_ssurface_sscrim: [
     srgb(0.0, 0.0, 0.0, 0.72),
   ],
   lux_token_color_stext_sdisabled: [
-    srgb(0.392, 0.455, 0.545),
+    srgb(0.39218, 0.45491, 0.54507),
   ],
   lux_token_color_stext_sprimary: [
-    srgb(0.973, 0.98, 0.988),
+    srgb(0.97264, 0.98045, 0.98826),
     srgb(1.0, 1.0, 1.0),
-    srgb(0.059, 0.09, 0.165),
+    srgb(0.05884, 0.09022, 0.16468),
     srgb(0.0, 0.0, 0.0),
   ],
   lux_token_color_stext_ssecondary: [
-    srgb(0.796, 0.835, 0.882),
+    srgb(0.79617, 0.83531, 0.88225),
     srgb(1.0, 1.0, 1.0),
-    srgb(0.2, 0.255, 0.333),
+    srgb(0.19993, 0.25491, 0.33342),
     srgb(0.0, 0.0, 0.0),
   ],
   lux_token_elevation_smodal: [
@@ -680,42 +704,43 @@ const defaults = {
 } as const;
 
 export function resolveTokens(
-  context: Context = defaultContext,
+  selection: SchemeContext | Context = defaultSchemeContext,
   overrides: Overrides = {},
 ): Tokens {
+  const context = "scheme" in selection ? selection : { ...selection, scheme: selection.theme };
   const lux_token_color_saccent_splayed =
     overrides.lux_token_color_saccent_splayed ??
     select(defaults.lux_token_color_saccent_splayed, context, []);
   const lux_token_color_sborder_ssubtle =
     overrides.lux_token_color_sborder_ssubtle ??
-    select(defaults.lux_token_color_sborder_ssubtle, context, ["theme", "contrast"]);
+    select(defaults.lux_token_color_sborder_ssubtle, context, ["scheme", "contrast"]);
   const lux_token_color_scontrol_sbackground =
     overrides.lux_token_color_scontrol_sbackground ??
-    select(defaults.lux_token_color_scontrol_sbackground, context, ["theme", "contrast"]);
+    select(defaults.lux_token_color_scontrol_sbackground, context, ["scheme", "contrast"]);
   const lux_token_color_scontrol_sdisabled =
     overrides.lux_token_color_scontrol_sdisabled ??
-    select(defaults.lux_token_color_scontrol_sdisabled, context, ["theme", "contrast"]);
+    select(defaults.lux_token_color_scontrol_sdisabled, context, ["scheme", "contrast"]);
   const lux_token_color_scontrol_sforeground =
     overrides.lux_token_color_scontrol_sforeground ??
-    select(defaults.lux_token_color_scontrol_sforeground, context, ["theme", "contrast"]);
+    select(defaults.lux_token_color_scontrol_sforeground, context, ["scheme", "contrast"]);
   const lux_token_color_scontrol_shover =
     overrides.lux_token_color_scontrol_shover ??
-    select(defaults.lux_token_color_scontrol_shover, context, ["theme", "contrast"]);
+    select(defaults.lux_token_color_scontrol_shover, context, ["scheme", "contrast"]);
   const lux_token_color_scontrol_spressed =
     overrides.lux_token_color_scontrol_spressed ??
-    select(defaults.lux_token_color_scontrol_spressed, context, ["theme", "contrast"]);
+    select(defaults.lux_token_color_scontrol_spressed, context, ["scheme", "contrast"]);
   const lux_token_color_sfocus_sring =
     overrides.lux_token_color_sfocus_sring ??
-    select(defaults.lux_token_color_sfocus_sring, context, ["theme", "contrast"]);
+    select(defaults.lux_token_color_sfocus_sring, context, ["scheme", "contrast"]);
   const lux_token_color_ssurface_sbase =
     overrides.lux_token_color_ssurface_sbase ??
-    select(defaults.lux_token_color_ssurface_sbase, context, ["theme", "contrast"]);
+    select(defaults.lux_token_color_ssurface_sbase, context, ["scheme", "contrast"]);
   const lux_token_color_ssurface_selevated =
     overrides.lux_token_color_ssurface_selevated ??
-    select(defaults.lux_token_color_ssurface_selevated, context, ["theme", "contrast"]);
+    select(defaults.lux_token_color_ssurface_selevated, context, ["scheme", "contrast"]);
   const lux_token_color_ssurface_soverlay =
     overrides.lux_token_color_ssurface_soverlay ??
-    select(defaults.lux_token_color_ssurface_soverlay, context, ["theme", "contrast"]);
+    select(defaults.lux_token_color_ssurface_soverlay, context, ["scheme", "contrast"]);
   const lux_token_color_ssurface_sscrim =
     overrides.lux_token_color_ssurface_sscrim ??
     select(defaults.lux_token_color_ssurface_sscrim, context, []);
@@ -724,10 +749,10 @@ export function resolveTokens(
     select(defaults.lux_token_color_stext_sdisabled, context, []);
   const lux_token_color_stext_sprimary =
     overrides.lux_token_color_stext_sprimary ??
-    select(defaults.lux_token_color_stext_sprimary, context, ["theme", "contrast"]);
+    select(defaults.lux_token_color_stext_sprimary, context, ["scheme", "contrast"]);
   const lux_token_color_stext_ssecondary =
     overrides.lux_token_color_stext_ssecondary ??
-    select(defaults.lux_token_color_stext_ssecondary, context, ["theme", "contrast"]);
+    select(defaults.lux_token_color_stext_ssecondary, context, ["scheme", "contrast"]);
   const lux_token_elevation_smodal =
     overrides.lux_token_elevation_smodal ??
     select(defaults.lux_token_elevation_smodal, context, []);

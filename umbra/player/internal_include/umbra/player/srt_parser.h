@@ -3,9 +3,12 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <vector>
+
+#include "penumbra/interface/subtitle_charset.h"
 
 namespace umbra::player::internal {
 
@@ -30,6 +33,7 @@ struct SrtParseOptions {
   std::string fallback_encoding;
   std::string encoding_override;
   bool auto_detect = false;
+  std::shared_ptr<const penumbra::SubtitleCharsetConverter> charset_converter;
 };
 
 struct SrtParseResult {

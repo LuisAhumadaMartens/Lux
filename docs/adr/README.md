@@ -1,7 +1,7 @@
 # Architecture Decision Records
 
 Settled decisions. Open questions live in
-[definition issues](https://github.com/LuisAhumadaMartens/lux/issues?q=label%3Atype%3Adefinition); see
+[definition issues](https://github.com/LuisAhumadaMartens/Lux/issues?q=label%3Atype%3Adefinition); see
 [how we work](../process.md).
 
 | # | Decision | Status |
@@ -24,7 +24,7 @@ Settled decisions. Open questions live in
 | [0016](0016-penumbra-port-contract.md) | Define the port contract as a push-model player with a shared reference implementation | Accepted |
 | [0017](0017-settings-schema-and-configuration.md) | Define settings in a TOML schema with layered, validated, generated access (precedence extended with a theme layer by [0069](0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md)) | Accepted |
 | [0018](0018-error-model-and-recovery.md) | Carry errors as `absl::Status` with a public catalogue and one recovery ladder | Accepted; URL redaction refined by [0020](0020-observability-logging-tracing-qoe-metrics.md) |
-| [0019](0019-design-tokens.md) | Generate design tokens from pure DTCG sources with wide-gamut and HDR support (runtime themes and generated token values superseded by [0069](0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md)) | Accepted |
+| [0019](0019-design-tokens.md) | Generate design tokens from pure DTCG sources with wide-gamut and HDR support | Accepted; generated colour rules updated by [0068](0068-author-token-colours-in-oklch-and-map-gamuts-in-the-generator.md); runtime themes and generated token values superseded by [0069](0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md) |
 | [0020](0020-observability-logging-tracing-qoe-metrics.md) | Build a platform-neutral observability facade for playback | Accepted |
 | [0021](0021-testing-strategy.md) | Use deterministic in-process testing with mandatory real-port conformance | Accepted on merge |
 | [0022](0022-documentation-site-and-api-reference.md) | Build the documentation site with Starlight and keep API documentation in sidecar files | Accepted |
@@ -73,9 +73,12 @@ Settled decisions. Open questions live in
 | [0065](0065-draw-learn-more-in-the-ad-band-and-keep-the-click-through-url-with-the-provider.md) | Draw Learn more in the ad band and keep the click-through URL with the provider | Accepted |
 | [0066](0066-compute-rtsp-digest-hashes-through-the-crypto-provider.md) | Compute RTSP Digest hashes through the crypto provider | Accepted |
 | [0067](0067-play-apple-sample-buffers-through-a-port-owned-player-that-reuses-the-presentation-controller.md) | Play Apple sample buffers through a port-owned player that reuses the presentation controller | Accepted |
+| [0068](0068-author-token-colours-in-oklch-and-map-gamuts-in-the-generator.md) | Author token colours in OKLCH and map gamuts in the generator | Accepted |
 | [0069](0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md) | Load every look from a theme folder through one resolver in Umbra | Accepted |
 | [0070](0070-size-the-player-from-a-preferred-aspect-ratio-and-fill-the-frame-through-bounded-filter-stacks.md) | Size the player from a preferred aspect ratio and fill the frame through bounded filter stacks | Accepted |
 | [0072](0072-hand-one-output-between-the-content-and-a-creative-state-machine.md) | Hand one output between the content and a creative state machine | Accepted |
 | [0073](0073-route-ad-band-playback-to-the-provider.md) | Route ad band playback to the provider | Proposed |
+| [0074](0074-let-a-port-ask-umbra-to-pause-and-resume-and-pass-audio-session-settings-in-the-player-config.md) | Let a port ask Umbra to pause and resume, and pass audio session settings in the player config | Accepted |
+| [0075](0075-create-the-web-ima-provider-from-one-attach-call-after-the-output-commits.md) | Create the web IMA provider from one attach call after the output commits | Accepted |
 
 New ADRs start from [0000-template.md](0000-template.md).

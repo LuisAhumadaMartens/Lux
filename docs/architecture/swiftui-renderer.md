@@ -51,7 +51,8 @@ Text never crosses the C ABI. The view model carries catalogue keys and argument
 with the generated `UiStringCatalogue`. The formatter implements the part of ICU MessageFormat the catalogue uses:
 plain arguments, `plural` with `#` and exact `=n` selectors, and `select`. Plural rules exist for English and Russian;
 every other language uses the `other` branch until its rules are added. A locale without a catalogue entry falls back
-to English.
+to English. The binding takes its default layout direction from the current locale, even when the catalogue falls back.
+A host can set `rightToLeft` explicitly when creating `LuxUI`.
 
 ## Accessibility
 
@@ -59,7 +60,9 @@ to English.
 - The seek bar and the volume bar are adjustable: VoiceOver increment and decrement send `seek(steps:)` and
   `volume(steps:)`. Their value is the machine's `value_text`.
 - New announcements post an `AccessibilityNotification.Announcement`, assertive ones at high priority.
-- The layout direction follows `modes.rtl`.
+- Menus follow `modes.rtl`. The control bar follows `modes.control_bar_rtl`, including the leading edge of
+  the played range and the direction of a drag on either slider. Playback glyphs keep their conventional
+  orientation, including play, rewind, fast-forward and skip ad.
 - tvOS has no drag gesture, so the seek bar there is operated through the focus engine and the Siri Remote, described under [tvOS focus and the Siri Remote](#tvos-focus-and-the-siri-remote).
 
 ## tvOS focus and the Siri Remote
@@ -79,14 +82,41 @@ in the headless UI and match the D-pad model on Google TV.
 - `onExitCommand` maps to `back`. The machine closes an open menu first, then hides the overlay, and the next press
   produces the `backToApp` effect that returns control to the host. A pending seek preview is cancelled before any of
   that.
-- Left and right on the focused scrubber step the position by `ui.tv.seek_step_ms` (default 10 s, 1 s to 60 s). The
-  steps accumulate from the previewed position, so holding the button repeats the step. The preview is shown through
-  the machine's scrub state (`scrubBegin`, `scrubMove`), and the seek commits 700 ms
+- Left and right on the focused scrubber step the position by `ui.tv.seek_step_ms` (default 10 s, 1 s to 60 s).
+  Left advances when the bar runs right to left. Holding the button repeats the step from the previewed position.
+  The preview uses the machine's scrub state (`scrubBegin`, `scrubMove`), and the seek commits 700 ms
   after the last press, or when select or play/pause is pressed. Back cancels it.
 - Up and down on the scrubber commit a pending preview and move focus.
 
-The commit delay and the scheduler are injectable, so the tests drive them without sleeping. The tests run on iOS
-simulators against the real machine, and the `#if os(tvOS)` modifiers are compiled for the tvOS simulator SDK.
+The commit delay and the scheduler are injectable, so the tests drive them without sleeping. The package tests
+exercise the remote controller and the headless machine. On Apple TV simulators, the `LuxRemote` Xcode scheme uses
+[XCUIRemote](https://developer.apple.com/documentation/xcuiautomation/xcuiremote) to traverse the idle control
+row in both directions. It checks that directional input skips unavailable controls and keeps focus on visible,
+enabled controls at the edges of the row. A second test verifies that three presses of Back close Settings, hide
+the controls, and return to the host. The Apple workflow publishes both cases in `Remote.xcresult` and
+`remote-junit.xml`.
+
+To repeat the UI test after packaging the tvOS simulator slice, run the following from the repository root.
+
+```sh
+xcodebuild test -project build/apple/swiftpm-consumer/RemoteTesting/LuxRemote.xcodeproj \
+  -scheme LuxRemote -destination "platform=tvOS Simulator,id=<simulator-udid>" \
+  -parallel-testing-enabled NO ARCHS=arm64
+```
+
+### Checklist for a physical remote
+
+Use a reference Apple TV with a playable stream that has alternate audio and captions. Record the Apple TV model,
+tvOS version, remote generation, and stream ID.
+
+1. Start playback and let the controls hide. Wake them with the clickpad, then verify the focus returns to a visible,
+   enabled control. Repeat with Play/Pause and confirm it also toggles playback.
+2. Move focus through the controls in each direction. Choose another audio track and enable captions with the
+   clickpad. Confirm the actual playback changes match the selected menu items.
+3. On the seek bar, hold right, then repeat with left. Confirm the preview updates with each step and the seek commits
+   after release. Start another preview and press Back to cancel it.
+4. Open Settings and press Back three times. The first press closes Settings, the second hides the controls, and
+   the third returns to the host.
 
 ## Packaging
 
@@ -109,6 +139,10 @@ the viewport. The package harness compiles the generated icon catalogue for each
 Paused, playing and scrubbing snapshots show the transport over a fixed media backdrop. They check that
 the play and pause glyphs differ and that moving the scrub preview changes the seek bar.
 
+Track and caption menus scroll when their choices exceed the player height. The back button stays in the menu
+header, and changing submenus resets the scroll position. A caption menu with 24 tracks exercises the scroll
+range at the largest accessibility text size. The test attaches the top and bottom of the menu in each appearance.
+
 ## Not yet built
 
 - The video host: a `UIViewRepresentable` that hosts the video layer needs the Apple playback port.
@@ -116,7 +150,8 @@ the play and pause glyphs differ and that moving the scrub preview changes the s
   slots that #214 needs.
 - Captions at the location D-15 chooses, with `MACaptionAppearance`.
 - iPad multitasking behaviour.
-- The `XCUIRemote` pass and the manual Siri Remote checklist from #211: the tvOS simulator runtime is not on the development Mac and the hosted runners need an app target first.
+- Playback-backed `XCUIRemote` tests for track selection and seek previews, and the physical Siri Remote checklist
+  from #211.
 - Reference snapshots for the remaining overlay states and the full player. The full player and the XCUITest
   pass with `performAccessibilityAudit()` need an app target.
 - DocC coverage and an API baseline for the `LuxPlayerUI` module.

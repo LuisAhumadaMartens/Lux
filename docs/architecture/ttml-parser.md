@@ -152,8 +152,9 @@ to percentages using the width and height in the root element's explicit pixel e
 must be positive. The parser clamps each normalised coordinate to 0–100 and uses the cue's default position
 for unsupported or malformed origins. Supported vertical writing modes are `tb`, `tbrl`, `tblr`, `tb-rl`
 and `tb-lr`; other values fall back to horizontal. The percentage origin maps to `position` and `line` in the
-cue's inline and block axes respectively. Alignment is at the start and line snapping is off. The model's boolean
-vertical flag cannot distinguish the two vertical block directions.
+cue's inline and block axes respectively. Alignment is at the start and line snapping is off. `tblr` and `tb-lr`
+also set the cue's `vertical_growing_right` member, so the lines progress from left to right. `tb`, `tbrl` and
+`tb-rl` leave it unset and the lines progress from right to left.
 For [region extent](https://www.w3.org/TR/ttml1/#style-attribute-extent), the same style order applies. Percentage
 dimensions are relative to the root container, and pixel dimensions use the root's positive pixel extent.
 An explicit `auto` restores the full size. Malformed values leave earlier styles in effect. Pixel dimensions
@@ -169,9 +170,8 @@ bottom of the region (the region's origin plus its block extent, at most 100%), 
 centre to the region's middle, using `line_alignment` `end` or `center` with line snapping off. The inline position is the
 region's origin, or `0` when there is none, so a region with only a `displayAlign` is anchored to the frame. The
 default `before` keeps the start anchor at the origin. The paragraph's own `tts:origin` replaces the region origin but
-the region's extent still applies. Vertical writing modes ignore `displayAlign`, because their block axis is horizontal
-and the cue model cannot tell the two block directions apart. Both caption renderers already honour block anchors, so
-nothing outside the parser changes.
+the region's extent still applies. The parser applies `displayAlign` only to horizontal cues. Both caption renderers
+honour the resulting block anchor.
 [`tts:padding`](https://www.w3.org/TR/ttml1/#style-attribute-padding) insets the cue's content box inside the region. It is a
 region property, resolved like the origin and extent, and takes one to four lengths in the order before, end, after, start
 (one value pads every edge, two set before and after, then end and start, and three reuse the end value for the start). The

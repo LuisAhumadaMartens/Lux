@@ -95,6 +95,7 @@ enum class LuxStyledCueFlag(val value: UInt) {
   RightToLeft(16u),
   ConstrainSizeToAnchor(32u),
   AssignId(64u),
+  VerticalGrowingRight(128u),
 }
 
 enum class LuxStyledRunFlag(val value: UInt) {

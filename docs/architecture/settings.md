@@ -2,7 +2,7 @@
 
 [ADR-0017](../adr/0017-settings-schema-and-configuration.md) defines the schema, precedence, validation and apply
 modes. This page describes the generator that turns the schema into typed C++ and the `umbra::settings` runtime
-([#54](https://github.com/LuisAhumadaMartens/lux/issues/54)). The runtime lives in `umbra/settings/` and is a
+([#54](https://github.com/LuisAhumadaMartens/Lux/issues/54)). The runtime lives in `umbra/settings/` and is a
 non-installed target, `umbra::settings`: its headers use Abseil `Status` and Lux task runners, so they follow the
 same internal-header rule as `umbra/base/internal_include`. A public settings surface belongs to the SDK work.
 
@@ -46,7 +46,7 @@ values that map to the same enumerator or are not identifiers.
 
 ### Settings reference
 
-The `markdown` emitter ([#55](https://github.com/LuisAhumadaMartens/lux/issues/55)) writes the
+The `markdown` emitter ([#55](https://github.com/LuisAhumadaMartens/Lux/issues/55)) writes the
 [settings reference](../reference/settings/README.md) into `docs/reference/settings/`: an index, one page per key
 namespace (`abr.md`, `decode.md` and so on) and a machine-readable `index.json`. The documentation site picks the pages
 up under **Reference** with no navigation change. Each page opens with a visible "Generated file. Do not edit." notice,

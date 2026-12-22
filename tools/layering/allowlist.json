@@ -34,7 +34,7 @@
     ],
     "ports": {
       "root": "penumbra",
-      "shared": ["interface", "protocol", "reference_player"],
+      "shared": ["interface", "protocol", "reference_player", "subtitle_charset"],
       "rule": "Ports depend on the Penumbra interface and their platform, never on each other (architecture overview, section 1, rule 2)."
     },
     "entries": [
@@ -153,7 +153,7 @@
     ],
     "ports": {
       "targets": ["penumbra::*"],
-      "shared": ["penumbra::interface", "penumbra::protocol", "penumbra::reference_player"],
+      "shared": ["penumbra::interface", "penumbra::protocol", "penumbra::reference_player", "penumbra::subtitle_charset"],
       "rule": "A port may link its platform libraries and the Penumbra interface, but never another port (architecture overview, section 1, rule 2)."
     },
     "entries": [

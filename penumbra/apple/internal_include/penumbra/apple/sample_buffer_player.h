@@ -5,6 +5,7 @@
 #include <memory>
 
 #include "absl/status/statusor.h"
+#include "penumbra/apple/audio_session_attachment.h"
 #include "penumbra/apple/sample_buffer_session.h"
 #include "penumbra/apple/sample_buffer_video_feed.h"
 #include "penumbra/interface/media_time.h"
@@ -26,6 +27,7 @@ struct SampleBufferPlayerDependencies {
   std::unique_ptr<SampleBufferSession> session;
   std::shared_ptr<ControlTaskRunner> control;
   SampleBufferPlayerOptions options;
+  AudioSessionFactory audio_session;
 };
 
 [[nodiscard]] absl::StatusOr<std::unique_ptr<Player>> CreateSampleBufferPlayer(

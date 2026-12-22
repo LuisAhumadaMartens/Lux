@@ -239,6 +239,7 @@ export interface LuxUiModesSection {
   };
   readonly layout: LuxUiLayoutName;
   readonly rtl: boolean;
+  readonly control_bar_rtl?: boolean;
 }
 
 export interface LuxUiSections {

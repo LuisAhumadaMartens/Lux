@@ -96,9 +96,16 @@ tokens from the shipped taxonomy and applies each valid edit to the live player.
 preview captions and use the player's Settings button to open its menu. The error preview requests
 a missing sample so the player displays its playback error panel.
 
-The contrast table updates using the preview's resolved colours. It includes the taxonomy's text
-and focus pairs and the four enabled button states. Text pairs require 4.5:1 and focus indicators
-require 3:1. If an edited background becomes translucent and the pair has no opaque backdrop, the
+Colour fields show the shipped value as `oklch()` and accept `oklch()` or hexadecimal input, for example
+`oklch(66.2% 0.187 249.8)`, `oklch(0.662 0.187 249.8 / 50%)` or `#0096ff`. Lightness is a percentage or a number
+from 0 to 1, chroma ranges from 0 to 1 and hue is in degrees. The picker beside a field always writes a
+hexadecimal sRGB colour. Preview links and exported tokens use the same values. Lightness percentages and
+hue angles are rounded to six decimal places. A lightness of 0 or 1 is black or white, so the field drops the
+chroma and hue written beside it, as the token generator does.
+
+The contrast table estimates ratios for the current token context in the browser’s sRGB preview. It includes
+the contract’s text and focus pairs and the four enabled button states. Text pairs require 4.5:1 and focus indicators
+require 3:1. A large-text pair qualifies for 3:1 at 24 logical pixels, or at 18.66 logical pixels with weight 700 or higher. If an edited background becomes translucent and the pair has no opaque backdrop, the
 table marks the contrast as undetermined.
 
 Copy the preview link to share the overrides or use **Reset overrides** to restore the shipped values.
@@ -107,7 +114,7 @@ The URL fragment stores the preview's CSS values.
 ### Export
 
 Every valid edit also appears in the **Export** section as a patch against the shipped files in
-`design/tokens/`. Apply it from the repository root with `git apply`, regenerate the outputs with
+`themes/classic/tokens/`. Apply it from the repository root with `git apply`, regenerate the outputs with
 `python3 tools/design/generate_tokens.py` and run `python3 tools/design/check_tokens.py`. The page also
 offers the changed token files for download.
 
@@ -121,9 +128,12 @@ component tokens alias semantic tokens, so each edit adds a primitive under a `p
 The patch changes the base sources only. A Resolver context that replaces the same token keeps its own
 value, and a token that a context scales indirectly, such as a density size or a motion duration, stops
 following that context after the edit. The validator reports the cases it covers. The page warns when
-the contrast table shows a pair below its minimum, because the validator checks every context and
-rejects such a theme. A shadow of `none` has no DTCG form, so the export reports that instead of a patch.
+the contrast table shows a pair below its preview minimum. Run the validator on the exported tokens to check the
+lowest ratio across all gamuts and contexts. A shadow of `none` has no DTCG form, so the export reports that
+instead of a patch.
 
-The first export scopes the format to source patches. The versioned runtime theme document that
-[the implementation contract](../architecture/adr-0017-0019-implementation-contract.md) proposes is not
-implemented and still awaits maintainer review.
+An `oklch()` edit is exported as a DTCG OKLCH colour without a `hex` member; a hexadecimal edit is exported as
+sRGB with one.
+
+The playground exports source patches. The runtime theme format is defined by
+[ADR-0069](../adr/0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md).

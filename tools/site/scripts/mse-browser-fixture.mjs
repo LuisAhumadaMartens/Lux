@@ -113,6 +113,7 @@ const sources = [
   "lux",
   "media_output",
   "media_source_driver",
+  "output_commit",
   "source_buffer_queue",
   "webcodecs_decoder",
 ];

@@ -244,6 +244,26 @@ TEST_F(CApiUiTest, CreateValidatesItsArguments) {
   EXPECT_TRUE(Has(modes, R"("rtl":true)"));
 }
 
+TEST_F(CApiUiTest, RightToLeftLayoutChangesTheBarAtTheNextFrame) {
+  lux_ui_config config{};
+  config.struct_size = sizeof(config);
+  config.right_to_left = 1;
+  lux_ui_handle ui = 0;
+  ASSERT_EQ(lux_ui_create(player_handle_, &config, &ui), LUX_STATUS_OK);
+  Take(ui);
+  EXPECT_TRUE(Has(Read(ui, LUX_UI_SECTION_MODES), R"("control_bar_rtl":true)"));
+
+  constexpr std::string_view kKey = "ui.controls.rtl_layout";
+  constexpr std::string_view kMode = "menus-only";
+  ASSERT_EQ(lux_settings_set(player_handle_, kKey.data(), kKey.size(),
+                             kMode.data(), kMode.size()),
+            LUX_STATUS_OK);
+  Take(ui);
+  const std::string modes = Read(ui, LUX_UI_SECTION_MODES);
+  EXPECT_TRUE(Has(modes, R"("rtl":true)"));
+  EXPECT_TRUE(Has(modes, R"("control_bar_rtl":false)"));
+}
+
 TEST_F(CApiUiTest, APlayerHasAtMostOneUi) {
   const lux_ui_handle first = CreateUi();
   lux_ui_config config{};

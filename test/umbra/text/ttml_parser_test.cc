@@ -1052,6 +1052,7 @@ TEST(TtmlParserTest, ResolvesRegionLayoutAndContentOverrides) {
   const auto& vertical = parsed->text_cues[0];
   EXPECT_EQ(vertical.region, "a");
   EXPECT_TRUE(vertical.vertical);
+  EXPECT_FALSE(vertical.vertical_growing_right);
   EXPECT_DOUBLE_EQ(vertical.position, 25);
   EXPECT_DOUBLE_EQ(vertical.line, 15);
   EXPECT_FALSE(vertical.snap_to_lines);
@@ -1061,6 +1062,7 @@ TEST(TtmlParserTest, ResolvesRegionLayoutAndContentOverrides) {
   EXPECT_DOUBLE_EQ(parsed->text_cues[1].position, 60);
   EXPECT_DOUBLE_EQ(parsed->text_cues[1].line, 70);
   EXPECT_TRUE(parsed->text_cues[2].vertical);
+  EXPECT_TRUE(parsed->text_cues[2].vertical_growing_right);
   EXPECT_DOUBLE_EQ(parsed->text_cues[2].position, 20);
   EXPECT_DOUBLE_EQ(parsed->text_cues[2].line, 10);
   EXPECT_EQ(parsed->text_cues[3].region, "missing");
@@ -1070,6 +1072,7 @@ TEST(TtmlParserTest, ResolvesRegionLayoutAndContentOverrides) {
   EXPECT_DOUBLE_EQ(parsed->text_cues[4].position, 40);
   EXPECT_DOUBLE_EQ(parsed->text_cues[4].line, 30);
   EXPECT_FALSE(parsed->text_cues[5].vertical);
+  EXPECT_FALSE(parsed->text_cues[5].vertical_growing_right);
   EXPECT_DOUBLE_EQ(parsed->text_cues[5].position, 5);
   EXPECT_DOUBLE_EQ(parsed->text_cues[5].line, 6);
   EXPECT_FALSE(parsed->text_cues[6].vertical);
@@ -1122,8 +1125,19 @@ TEST(TtmlParserTest, ValidatesSupportedRegionOriginsAndWritingModes) {
   ASSERT_TRUE(parsed.ok()) << parsed.status();
   ASSERT_EQ(parsed->text_cues.size(), 1U);
   EXPECT_TRUE(parsed->text_cues[0].vertical);
+  EXPECT_TRUE(parsed->text_cues[0].vertical_growing_right);
   EXPECT_DOUBLE_EQ(parsed->text_cues[0].position, 100);
   EXPECT_DOUBLE_EQ(parsed->text_cues[0].line, 0);
+  for (const std::string_view mode : {"tb", "tbrl", "tb-rl"}) {
+    const auto growing_left = ParseTtml(
+        "<tt><head><layout><region xml:id='r' writingMode='" +
+        std::string(mode) +
+        "'/></layout></head><body region='r'><p dur='1s'>x</p></body></tt>");
+    ASSERT_TRUE(growing_left.ok()) << mode << ": " << growing_left.status();
+    ASSERT_EQ(growing_left->text_cues.size(), 1U);
+    EXPECT_TRUE(growing_left->text_cues[0].vertical) << mode;
+    EXPECT_FALSE(growing_left->text_cues[0].vertical_growing_right) << mode;
+  }
 }
 
 TEST(TtmlParserTest, ResolvesMixedUnitOriginsAgainstRootPixelExtent) {

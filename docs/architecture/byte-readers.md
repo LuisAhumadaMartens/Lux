@@ -54,3 +54,26 @@ attach no `ErrorDetail`: they do not know what they are parsing. A parser maps t
 catalogue code, for example `MediaCorrupt` (`DataLoss`) for a truncated MP4 box or `ManifestInvalid`
 (`InvalidArgument`) for a malformed playlist, as [error conventions](errors.md#canonical-conventions)
 describe.
+
+## Certificate and timestamp readers
+
+The offline theme verifier needs the original signed bytes and the identity fields from the same object.
+The following internal readers return views into a caller-owned buffer. Keep that buffer alive and
+unmodified while using the result. A successful read establishes the structure of the evidence.
+The signature, certificate chain, signing time and publisher checks belong to the verifier described in
+[ADR-0069](../adr/0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md#signatures-and-publishers).
+
+- `DerReader::Read` consumes one element and returns its tag, contents, and complete encoding.
+  `ValidateDer` checks one complete tree, including its primitive encodings. The supported DER profile uses
+  single-octet tags, definite lengths and at most 1 MiB, 32 nesting levels, and 65,536 elements.
+- `ReadX509Certificate` reads the subject and issuer names, validity period, public key, signature, and
+  extensions. It retains the signed certificate body and extension identifiers, critical flags, and values.
+  It also extracts Fulcio claims, email and URI subject alternative names, and signed certificate timestamps.
+  A caller can inspect the critical extensions before using a certificate. See the
+  [X.509 profile](https://www.rfc-editor.org/rfc/rfc5280) and [Fulcio extension definitions](https://github.com/sigstore/fulcio/blob/main/docs/oid-info.md).
+- `ReadTimestampToken` accepts either a Cryptographic Message Syntax (CMS) timestamp token or a granted timestamp response containing one.
+  It extracts the message imprint and generation time from the encapsulated timestamp information. It retains
+  the encoded timestamp information, the signer identifier, signature, and signed attributes for later checks.
+  The signed attributes view includes the original context-specific tag. CMS signature verification uses the
+  DER SET OF tag in its place. See [RFC 3161](https://www.rfc-editor.org/rfc/rfc3161) and
+  [RFC 5652, section 5.4](https://www.rfc-editor.org/rfc/rfc5652#section-5.4).

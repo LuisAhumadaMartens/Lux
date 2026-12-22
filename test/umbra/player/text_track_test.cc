@@ -34,6 +34,55 @@ TextCue Cue(uint64_t id, double start, double end) {
   return cue;
 }
 
+TEST(TextTrackTest, LegacyPositionalCueKeepsEveryFieldAndGrowsLeft) {
+  const TextCue cue(1, 2.0, 3.0, {}, "region", 4.0, 5.0, 6.0, "end",
+                    "line-left", "center", false, false, 7.0, 8.0, true, true,
+                    true, "reading", AssCuePlacement::kPositioned, 9.0, 10.0,
+                    true, true, true, 0x11223344, 11.0, 12.0, 13.0, 14.0, 15.0);
+  EXPECT_EQ(cue.id, 1U);
+  EXPECT_EQ(cue.start_time, 2.0);
+  EXPECT_EQ(cue.end_time, 3.0);
+  EXPECT_TRUE(cue.runs.empty());
+  EXPECT_EQ(cue.region, "region");
+  EXPECT_EQ(cue.line, 4.0);
+  EXPECT_EQ(cue.position, 5.0);
+  EXPECT_EQ(cue.size, 6.0);
+  EXPECT_EQ(cue.alignment, "end");
+  EXPECT_EQ(cue.position_alignment, "line-left");
+  EXPECT_EQ(cue.line_alignment, "center");
+  EXPECT_FALSE(cue.snap_to_lines);
+  EXPECT_FALSE(cue.line_auto);
+  EXPECT_EQ(cue.fade_in_seconds, 7.0);
+  EXPECT_EQ(cue.fade_out_seconds, 8.0);
+  EXPECT_TRUE(cue.vertical);
+  EXPECT_TRUE(cue.size_is_region_extent);
+  EXPECT_TRUE(cue.right_to_left);
+  EXPECT_EQ(cue.ruby_annotation, "reading");
+  EXPECT_EQ(cue.ass_placement, AssCuePlacement::kPositioned);
+  EXPECT_EQ(cue.ass_script_height, 9.0);
+  EXPECT_EQ(cue.font_size_basis_height, 10.0);
+  EXPECT_TRUE(cue.constrain_size_to_anchor);
+  EXPECT_TRUE(cue.has_region_box);
+  EXPECT_TRUE(cue.has_region_background);
+  EXPECT_EQ(cue.region_background_argb, 0x11223344U);
+  EXPECT_EQ(cue.line_height, 11.0);
+  EXPECT_EQ(cue.region_x_percent, 12.0);
+  EXPECT_EQ(cue.region_y_percent, 13.0);
+  EXPECT_EQ(cue.region_width_percent, 14.0);
+  EXPECT_EQ(cue.region_height_percent, 15.0);
+  EXPECT_FALSE(cue.vertical_growing_right);
+}
+
+TEST(TextTrackTest, LegacyLeadingPositionalCueKeepsItsRegionExtent) {
+  const TextCue cue(1, 0.0, 2.0, {}, "region", 0.0, 50.0, 100.0, "center",
+                    "auto", "start", true, true, 0.0, 0.0, true, true, false,
+                    "");
+  EXPECT_TRUE(cue.vertical);
+  EXPECT_TRUE(cue.size_is_region_extent);
+  EXPECT_FALSE(cue.right_to_left);
+  EXPECT_FALSE(cue.vertical_growing_right);
+}
+
 TEST(TextTrackTest, MatchesHalfOpenCueIntervalsAndIgnoresZeroLength) {
   TextTrack track(TextTrackKind::kSubtitles, "English", "en", 4096);
   track.set_mode(TextTrackMode::kHidden);

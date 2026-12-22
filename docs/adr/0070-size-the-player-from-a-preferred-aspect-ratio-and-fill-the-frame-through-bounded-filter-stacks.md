@@ -186,7 +186,7 @@ animation primitives of ADR-0069 act on vector content only.
 The built-in grammar is one to eight operations. Only the first may be a blur. Reject a second or later blur
 and any parameter outside its range. A blur specifies exactly one unit. For glass, a percentage refers to the
 shorter side of the glass surface. Whenever the effective `ui.video.fill.filter` names a stack, the resolver
-checks that stack against `ambientFilterStack` in the [draft schema](../research/theme-format-draft/theme.schema.json)
+checks that stack against `ambientFilterStack` in the [theme schema](../../design/contract/theme.schema.json)
 before publication. Check the built-in fallback even on a renderer that has the registered effect. A stack
 shared with glass must satisfy both targets.
 
@@ -292,13 +292,13 @@ within the combined GPU budget.
 
 ## References
 
-- [Issue #1660](https://github.com/LuisAhumadaMartens/lux/issues/1660)
+- [Issue #1660](https://github.com/LuisAhumadaMartens/Lux/issues/1660)
 - [Theming, video sizing and filters](../research/theming-sizing-and-filters.md)
 - [Ambient fill spike sources](../research/ambient-fill-spike/README.md)
 - [CSS Box Sizing Module Level 4: `aspect-ratio`](https://www.w3.org/TR/css-sizing-4/#aspect-ratio)
 - [CSS Images Module Level 3: `object-fit`](https://www.w3.org/TR/css-images-3/#the-object-fit)
 - [CSS Filter Effects Module Level 1](https://www.w3.org/TR/filter-effects-1/)
-- [Filter Effects Module Level 2: `backdrop-filter`](https://drafts.fxtf.org/filter-effects-2/#BackdropFilterProperty)
+- [Filter Effects Module Level 2: `backdrop-filter`](https://drafts.csswg.org/filter-effects-2/#BackdropFilterProperty)
 - [Media Queries Level 5: `prefers-reduced-transparency`](https://www.w3.org/TR/mediaqueries-5/#prefers-reduced-transparency)
 - [Android: `RenderEffect`](https://developer.android.com/reference/android/graphics/RenderEffect)
 - [Android: AGSL](https://developer.android.com/develop/ui/views/graphics/agsl)

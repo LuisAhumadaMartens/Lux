@@ -32,15 +32,15 @@ or triplets.
 
 ## Test and example submodules
 
-The [10 December scan](https://github.com/LuisAhumadaMartens/lux/actions/runs/48635806673)
+The [10 December scan](https://github.com/LuisAhumadaMartens/Lux/actions/runs/48635806673)
 reports advisories against OpenSSL and nghttp2 Git submodule commits. The native
 exemptions cover the exact matches in installed inventories with the core
 feature alone, including the
-[8 December Linux TSan inventory](https://github.com/LuisAhumadaMartens/lux/actions/runs/47966502663). The upstream archive checksums match
-both recipes. The OpenSSL archive contains no files under `cloudflare-quiche`
-or `pyca-cryptography`, and the nghttp2 archive contains no files under
+[8 December Linux TSan inventory](https://github.com/LuisAhumadaMartens/Lux/actions/runs/47966502663). The upstream archive checksums match
+both recipes. The OpenSSL archive contains no files under `cloudflare-quiche`,
+`krb5` or `pyca-cryptography`, and the nghttp2 archive contains no files under
 `third-party/mruby`. The same pins and core-only feature sets appear in the
-[Intel macOS patent-free scan](https://github.com/LuisAhumadaMartens/lux/actions/runs/48681637187/job/149701881594).
+[Intel macOS patent-free scan](https://github.com/LuisAhumadaMartens/Lux/actions/runs/48681637187/job/149701881594).
 
 - The [OpenSSL 3.5.10 recipe](../cmake/ports/openssl/portfile.cmake) uses the
   release archive and builds with `no-tests` for all targets. The affected
@@ -346,25 +346,32 @@ The arm64 macOS debug build and CTest passed; other triplets need verification.
 ### `OpenSSL` external-test submodules
 
 The [OpenSSL 3.5.10 source tree](https://github.com/openssl/openssl/tree/openssl-3.5.10)
-records `cloudflare-quiche` at `7ab6a55cfe471267d61e4d28ba43d41defcd87e0`
-and `pyca-cryptography` at `7e33b0e7739d633c77b8c478620167f693ed13f4`;
+records `cloudflare-quiche` at `7ab6a55cfe471267d61e4d28ba43d41defcd87e0`,
+`krb5` at `f5bee90a501da6c351b3db46c1ae837b033a714c` and
+`pyca-cryptography` at `7e33b0e7739d633c77b8c478620167f693ed13f4`;
 their paths are listed in [`.gitmodules`](https://github.com/openssl/openssl/blob/openssl-3.5.10/.gitmodules).
 The [quiche recipe](https://github.com/openssl/openssl/blob/openssl-3.5.10/test/recipes/95-test_external_cf_quiche.t)
 and its [build script](https://github.com/openssl/openssl/blob/openssl-3.5.10/test/recipes/95-test_external_cf_quiche_data/quiche-build.sh),
-and the [pyca recipe](https://github.com/openssl/openssl/blob/openssl-3.5.10/test/recipes/95-test_external_pyca.t),
+the [pyca recipe](https://github.com/openssl/openssl/blob/openssl-3.5.10/test/recipes/95-test_external_pyca.t)
+and the [Kerberos recipe](https://github.com/openssl/openssl/blob/openssl-3.5.10/test/recipes/95-test_external_krb5.t)
 use these submodules for [external tests](https://github.com/openssl/openssl/blob/openssl-3.5.10/test/README-external.md).
 The [overlay](../cmake/ports/openssl/portfile.cmake) downloads a
 checksum-pinned source archive without the submodule sources and sets
 `no-tests`. The inspected arm64 macOS release and debug configurations also
 disable tests and external tests, and the installed package lists neither
-quiche nor cryptography. OpenSSL's own QUIC is enabled; that does not make
+quiche, cryptography nor Kerberos. OpenSSL's own QUIC is enabled; that does not make
 it quiche. These submodules are not built or shipped by the inspected port
 configuration. Other triplets and downstream builds still need verification
 before a cross-platform exclusion.
 
-If either submodule is built or shipped, investigate the matching commit and
-update the parent pin or apply a verified upstream fix. Fixed versions below
-are advisory guidance, not a claim that the pinned commit includes a fix.
+The downloaded 3.5.10 archive matches the recipe's SHA512 and has no `krb5`
+path, not even an empty directory, so the Kerberos sources are never present
+in any build. The `krb5` commit is the upstream `Update for krb5-1.22.3`
+commit.
+
+If any of these submodules is built or shipped, investigate the matching
+commit and update the parent pin or apply a verified upstream fix. Fixed
+versions below are advisory guidance, not a claim that the pinned commit includes a fix.
 
 | Advisory | Severity | Affected behaviour and upstream remediation |
 |---|---|---|
@@ -378,6 +385,7 @@ are advisory guidance, not a claim that the pinned commit includes a fix.
 | [CVE-2024-26130](https://osv.dev/vulnerability/CVE-2024-26130) | High 7.5, CVSS 3.1 | PKCS12 serialisation crash; fixed in cryptography 42.0.4. Alias of PYSEC-2024-225. |
 | [PYSEC-2024-225](https://osv.dev/vulnerability/PYSEC-2024-225) | High 7.5, CVSS 3.1 | Same finding and fix as CVE-2024-26130. |
 | [CVE-2026-26007](https://osv.dev/vulnerability/CVE-2026-26007) | High 8.2, CVSS 4 | Missing subgroup validation for SECT curves; fixed in cryptography 46.0.5. |
+| [CVE-2026-155441](https://osv.dev/vulnerability/CVE-2026-155441) | High 9.9, CVSS 3.1 | MIT Kerberos `kadmind` frees an invalid pointer during a password-change request; the OSV Git range matches the pinned `krb5` commit, and the fix is upstream commit `7481bbaa80b6865b5af2bf6cae57bc06020826bd`. The Kerberos admin daemon is not part of OpenSSL. |
 | [CVE-2026-69248](https://osv.dev/vulnerability/CVE-2026-69248) | Medium 6.9 NVD | Wildcard DNS name-constraint validation. The OSV Git range matches the pinned 39.0.0.dev1 source, but the [upstream advisory](https://github.com/pyca/cryptography/security/advisories/GHSA-m2h6-j472-rp4c) specifies 45.0.0 to 48.0.0, fixed in 49.0.0. Applicability to the pin remains unresolved. |
 
 ### `nghttp2` mruby submodule
@@ -412,7 +420,7 @@ OSV does not provide a fixed commit; do not assume one.
 
 ## ALSA
 
-The [scheduled Linux scan](https://github.com/LuisAhumadaMartens/lux/actions/runs/48937110530)
+The [scheduled Linux scan](https://github.com/LuisAhumadaMartens/Lux/actions/runs/48937110530)
 matched three advisories against `a7babcb8e6361719bf18fa96f11354d125447500`, the commit tagged `v1.2.16.1`.
 The desktop SDL dependency now uses [ALSA prerelease `1.2.17pre1`](../cmake/ports/alsa/portfile.cmake).
 The [upstream history from the tag to the pin](https://github.com/alsa-project/alsa-lib/compare/v1.2.16.1...36c34b261b80be2d97bc885fe8ad3894abd22337)
@@ -432,9 +440,9 @@ OSV records a fixed commit for CVE-2026-90781. Its ranges for CVE-2026-96674 and
 CVE-2026-96675 end at the last affected tag. The upstream commits above identify
 the fixes within the subsequent development history.
 
-The [Linux x64 build](https://github.com/LuisAhumadaMartens/lux/actions/runs/48992281225/job/150689570682)
+The [Linux x64 build](https://github.com/LuisAhumadaMartens/Lux/actions/runs/48992281225/job/150689570682)
 applied both overlay patches and built ALSA in debug and release configurations.
-Its [installed licence inventory](https://github.com/LuisAhumadaMartens/lux/actions/runs/48992281225)
+Its [installed licence inventory](https://github.com/LuisAhumadaMartens/Lux/actions/runs/48992281225)
 records `1.2.17pre1` as a dynamic desktop dependency under `LGPL-2.1-or-later`.
 
 ## Other dependency findings fixed by the resolved versions

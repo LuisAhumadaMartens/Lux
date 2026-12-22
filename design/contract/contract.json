@@ -1,0 +1,901 @@
+{
+  "contract": 1,
+  "format": 1,
+  "schemes": [
+    "dark",
+    "light"
+  ],
+  "tokenContexts": {
+    "scheme": [
+      "dark",
+      "light"
+    ],
+    "contrast": [
+      "high"
+    ],
+    "density": [
+      "phone",
+      "tablet",
+      "desktop",
+      "tv"
+    ],
+    "motion": [
+      "reduced"
+    ],
+    "dynamic-range": [
+      "hdr"
+    ]
+  },
+  "tokens": {
+    "semantic": {
+      "color.accent.played": "color",
+      "color.border.subtle": "color",
+      "color.control.background": "color",
+      "color.control.disabled": "color",
+      "color.control.foreground": "color",
+      "color.control.hover": "color",
+      "color.control.pressed": "color",
+      "color.focus.ring": "color",
+      "color.surface.base": "color",
+      "color.surface.elevated": "color",
+      "color.surface.overlay": "color",
+      "color.surface.scrim": "color",
+      "color.text.disabled": "color",
+      "color.text.primary": "color",
+      "color.text.secondary": "color",
+      "elevation.modal": "shadow",
+      "elevation.panel": "shadow",
+      "elevation.raised": "shadow",
+      "layer.ad_chrome": "number",
+      "layer.ad_sdk_container": "number",
+      "layer.captions": "number",
+      "layer.controls": "number",
+      "layer.video_surface": "number",
+      "luminance.hdr_highlight_ceiling": "number",
+      "luminance.reference_white": "number",
+      "motion.duration.instant": "duration",
+      "motion.duration.long": "duration",
+      "motion.duration.medium": "duration",
+      "motion.duration.short": "duration",
+      "motion.easing.emphasized": "cubicBezier",
+      "motion.easing.standard": "cubicBezier",
+      "opacity.disabled": "number",
+      "radius.large": "dimension",
+      "radius.medium": "dimension",
+      "radius.pill": "dimension",
+      "radius.small": "dimension",
+      "spacing.extra_large": "dimension",
+      "spacing.large": "dimension",
+      "spacing.medium": "dimension",
+      "spacing.none": "dimension",
+      "spacing.small": "dimension",
+      "spacing.tight": "dimension",
+      "target.minimum": "dimension",
+      "typography.font_family.ui": "fontFamily",
+      "typography.font_size.body": "dimension",
+      "typography.font_size.caption": "dimension",
+      "typography.font_size.display": "dimension",
+      "typography.font_size.title": "dimension",
+      "typography.font_weight.bold": "fontWeight",
+      "typography.font_weight.medium": "fontWeight",
+      "typography.font_weight.regular": "fontWeight",
+      "typography.line_height.body": "number",
+      "typography.line_height.compact": "number"
+    },
+    "component": {
+      "player.ad.band.background": "color",
+      "player.ad_band.background": "color",
+      "player.ad_chrome.badge.background": "color",
+      "player.button.background": "color",
+      "player.button.background.disabled": "color",
+      "player.button.background.focus": "color",
+      "player.button.background.hover": "color",
+      "player.button.background.pressed": "color",
+      "player.button.foreground": "color",
+      "player.button.foreground.disabled": "color",
+      "player.button.foreground.focus": "color",
+      "player.button.foreground.hover": "color",
+      "player.button.foreground.pressed": "color",
+      "player.button.radius": "dimension",
+      "player.captions.font_size": "dimension",
+      "player.captions.text": "color",
+      "player.captions.window": "color",
+      "player.focus.ring": "color",
+      "player.seekbar.played": "color",
+      "player.seekbar.track": "color"
+    }
+  },
+  "tokenMetadata": {
+    "color.accent.played": {
+      "description": "Accent color for the played seekbar track.",
+      "stability": "stable"
+    },
+    "color.border.subtle": {
+      "description": "Subtle border for controls and panels.",
+      "stability": "stable"
+    },
+    "color.control.background": {
+      "description": "Default interactive control surface.",
+      "stability": "stable"
+    },
+    "color.control.disabled": {
+      "description": "Disabled control surface.",
+      "stability": "stable"
+    },
+    "color.control.foreground": {
+      "description": "Control label and icon color on control.background.",
+      "stability": "stable"
+    },
+    "color.control.hover": {
+      "description": "Hovered or D-pad highlighted control surface.",
+      "stability": "stable"
+    },
+    "color.control.pressed": {
+      "description": "Pressed control surface.",
+      "stability": "stable"
+    },
+    "color.focus.ring": {
+      "description": "Visible keyboard and D-pad focus indicator on base and elevated surfaces.",
+      "stability": "stable"
+    },
+    "color.surface.base": {
+      "description": "Primary player surface.",
+      "stability": "stable"
+    },
+    "color.surface.elevated": {
+      "description": "Raised control and panel surface.",
+      "stability": "stable"
+    },
+    "color.surface.overlay": {
+      "description": "Top-level player overlay surface.",
+      "stability": "stable"
+    },
+    "color.surface.scrim": {
+      "description": "Translucent scrim composited over the current video frame.",
+      "stability": "stable"
+    },
+    "color.text.disabled": {
+      "description": "Disabled text; excluded from the declared WCAG text pairs because disabled controls are exempt.",
+      "stability": "stable"
+    },
+    "color.text.primary": {
+      "description": "Primary text on base and elevated surfaces.",
+      "stability": "stable"
+    },
+    "color.text.secondary": {
+      "description": "Secondary text on base and elevated surfaces.",
+      "stability": "stable"
+    },
+    "elevation.modal": {
+      "description": "Modal overlay elevation.",
+      "stability": "stable"
+    },
+    "elevation.panel": {
+      "description": "Panel elevation.",
+      "stability": "stable"
+    },
+    "elevation.raised": {
+      "description": "Raised control elevation.",
+      "stability": "stable"
+    },
+    "layer.ad_chrome": {
+      "description": "Player-owned ad chrome above controls and below the ad SDK container.",
+      "stability": "stable"
+    },
+    "layer.ad_sdk_container": {
+      "description": "Ad SDK container owns input during ad playback.",
+      "stability": "stable"
+    },
+    "layer.captions": {
+      "description": "Text tracks above video and below player controls.",
+      "stability": "stable"
+    },
+    "layer.controls": {
+      "description": "Player controls above text tracks.",
+      "stability": "stable"
+    },
+    "layer.video_surface": {
+      "description": "Bottom video or ad surface in the overlay stack.",
+      "stability": "stable"
+    },
+    "luminance.hdr_highlight_ceiling": {
+      "description": "HDR highlight headroom in cd/m2; renderer mapping is staged.",
+      "stability": "stable"
+    },
+    "luminance.reference_white": {
+      "description": "HDR UI reference white in cd/m2.",
+      "stability": "stable"
+    },
+    "motion.duration.instant": {
+      "description": "No animation.",
+      "stability": "stable"
+    },
+    "motion.duration.long": {
+      "description": "Long emphasis transition.",
+      "stability": "stable"
+    },
+    "motion.duration.medium": {
+      "description": "Standard state transition.",
+      "stability": "stable"
+    },
+    "motion.duration.short": {
+      "description": "Short state transition.",
+      "stability": "stable"
+    },
+    "motion.easing.emphasized": {
+      "description": "Emphasized easing curve.",
+      "stability": "stable"
+    },
+    "motion.easing.standard": {
+      "description": "Standard easing curve.",
+      "stability": "stable"
+    },
+    "opacity.disabled": {
+      "description": "Opacity for disabled controls.",
+      "stability": "stable"
+    },
+    "player.ad.band.background": {
+      "description": "Distinct reserved ad band path used to prove injective output-name mapping.",
+      "stability": "experimental",
+      "defaultAlias": "color.surface.elevated"
+    },
+    "player.ad_band.background": {
+      "description": "Reserved ad-band surface; path mapping example preserving underscores.",
+      "stability": "experimental",
+      "defaultAlias": "color.surface.overlay"
+    },
+    "player.ad_chrome.badge.background": {
+      "description": "Reserved surface for player-owned ad chrome in M5.",
+      "stability": "experimental",
+      "defaultAlias": "color.control.background"
+    },
+    "player.button.background": {
+      "description": "Default player button surface.",
+      "stability": "stable",
+      "defaultAlias": "color.control.background"
+    },
+    "player.button.background.disabled": {
+      "description": "Disabled button surface.",
+      "stability": "stable",
+      "defaultAlias": "color.control.disabled"
+    },
+    "player.button.background.focus": {
+      "description": "Focused button fill; the separate player.focus.ring token supplies the focus indicator.",
+      "stability": "stable",
+      "defaultAlias": "color.control.background"
+    },
+    "player.button.background.hover": {
+      "description": "Hovered or D-pad highlighted button surface.",
+      "stability": "stable",
+      "defaultAlias": "color.control.hover"
+    },
+    "player.button.background.pressed": {
+      "description": "Pressed button surface.",
+      "stability": "stable",
+      "defaultAlias": "color.control.pressed"
+    },
+    "player.button.foreground": {
+      "description": "Default player button label and icon on the default surface.",
+      "stability": "stable",
+      "defaultAlias": "color.control.foreground"
+    },
+    "player.button.foreground.disabled": {
+      "description": "Disabled player button label and icon; disabled controls are exempt from the enabled-state contrast threshold.",
+      "stability": "stable",
+      "defaultAlias": "color.text.disabled"
+    },
+    "player.button.foreground.focus": {
+      "description": "Focused player button label and icon on the focused button fill.",
+      "stability": "stable",
+      "defaultAlias": "color.control.foreground"
+    },
+    "player.button.foreground.hover": {
+      "description": "Hovered or D-pad highlighted player button label and icon.",
+      "stability": "stable",
+      "defaultAlias": "color.control.foreground"
+    },
+    "player.button.foreground.pressed": {
+      "description": "Pressed player button label and icon.",
+      "stability": "stable",
+      "defaultAlias": "color.control.foreground"
+    },
+    "player.button.radius": {
+      "description": "Player button corner radius.",
+      "stability": "stable",
+      "defaultAlias": "radius.medium"
+    },
+    "player.captions.font_size": {
+      "description": "Caption text size; reserved for M3 user-adjustable styles.",
+      "stability": "experimental",
+      "defaultAlias": "typography.font_size.caption"
+    },
+    "player.captions.text": {
+      "description": "Caption text foreground; reserved for the M3 caption-style milestone.",
+      "stability": "experimental",
+      "defaultAlias": "color.text.primary"
+    },
+    "player.captions.window": {
+      "description": "Caption background window; reserved for the M3 caption-style milestone.",
+      "stability": "experimental",
+      "defaultAlias": "color.surface.scrim"
+    },
+    "player.focus.ring": {
+      "description": "Visible keyboard and D-pad focus ring.",
+      "stability": "stable",
+      "defaultAlias": "color.focus.ring"
+    },
+    "player.seekbar.played": {
+      "description": "Played seekbar track color.",
+      "stability": "experimental",
+      "defaultAlias": "color.accent.played"
+    },
+    "player.seekbar.track": {
+      "description": "Unplayed seekbar track.",
+      "stability": "stable",
+      "defaultAlias": "color.border.subtle"
+    },
+    "radius.large": {
+      "description": "Large panel corner radius.",
+      "stability": "stable"
+    },
+    "radius.medium": {
+      "description": "Standard corner radius.",
+      "stability": "stable"
+    },
+    "radius.pill": {
+      "description": "Fully rounded control radius.",
+      "stability": "stable"
+    },
+    "radius.small": {
+      "description": "Small corner radius.",
+      "stability": "stable"
+    },
+    "spacing.extra_large": {
+      "description": "Extra large separation.",
+      "stability": "stable"
+    },
+    "spacing.large": {
+      "description": "Large separation.",
+      "stability": "stable"
+    },
+    "spacing.medium": {
+      "description": "Standard separation.",
+      "stability": "stable"
+    },
+    "spacing.none": {
+      "description": "No separation.",
+      "stability": "stable"
+    },
+    "spacing.small": {
+      "description": "Small separation.",
+      "stability": "stable"
+    },
+    "spacing.tight": {
+      "description": "Tight separation.",
+      "stability": "stable"
+    },
+    "target.minimum": {
+      "description": "Minimum interactive target width and height for the active density context.",
+      "stability": "stable"
+    },
+    "typography.font_family.ui": {
+      "description": "Platform-neutral system UI font family.",
+      "stability": "stable"
+    },
+    "typography.font_size.body": {
+      "description": "Default readable body size.",
+      "stability": "stable"
+    },
+    "typography.font_size.caption": {
+      "description": "Caption and metadata size.",
+      "stability": "stable"
+    },
+    "typography.font_size.display": {
+      "description": "Prominent display size.",
+      "stability": "stable"
+    },
+    "typography.font_size.title": {
+      "description": "Player title size.",
+      "stability": "stable"
+    },
+    "typography.font_weight.bold": {
+      "description": "Strong text weight.",
+      "stability": "stable"
+    },
+    "typography.font_weight.medium": {
+      "description": "Emphasized text weight.",
+      "stability": "stable"
+    },
+    "typography.font_weight.regular": {
+      "description": "Default text weight.",
+      "stability": "stable"
+    },
+    "typography.line_height.body": {
+      "description": "Body line-height ratio.",
+      "stability": "stable"
+    },
+    "typography.line_height.compact": {
+      "description": "Compact line-height ratio.",
+      "stability": "stable"
+    }
+  },
+  "dimensionRanges": {
+    "default": {
+      "phone": {
+        "minimum": 0
+      },
+      "tablet": {
+        "minimum": 0
+      },
+      "desktop": {
+        "minimum": 0
+      },
+      "tv": {
+        "minimum": 0
+      }
+    },
+    "target.minimum": {
+      "phone": {
+        "minimum": 48
+      },
+      "tablet": {
+        "minimum": 48
+      },
+      "desktop": {
+        "minimum": 44
+      },
+      "tv": {
+        "minimum": 72
+      }
+    }
+  },
+  "contrastPairs": [
+    {
+      "foreground": "color.text.primary",
+      "background": "color.surface.base",
+      "role": "text"
+    },
+    {
+      "foreground": "color.text.primary",
+      "background": "color.surface.elevated",
+      "role": "text"
+    },
+    {
+      "foreground": "color.text.secondary",
+      "background": "color.surface.base",
+      "role": "text"
+    },
+    {
+      "foreground": "color.text.secondary",
+      "background": "color.surface.elevated",
+      "role": "text"
+    },
+    {
+      "foreground": "color.control.foreground",
+      "background": "color.control.background",
+      "role": "text"
+    },
+    {
+      "foreground": "color.focus.ring",
+      "background": "color.surface.base",
+      "role": "graphic"
+    },
+    {
+      "foreground": "color.focus.ring",
+      "background": "color.surface.elevated",
+      "role": "graphic"
+    },
+    {
+      "foreground": "player.button.foreground",
+      "background": "player.button.background",
+      "role": "text"
+    },
+    {
+      "foreground": "player.button.foreground.hover",
+      "background": "player.button.background.hover",
+      "role": "text"
+    },
+    {
+      "foreground": "player.button.foreground.focus",
+      "background": "player.button.background.focus",
+      "role": "text"
+    },
+    {
+      "foreground": "player.button.foreground.pressed",
+      "background": "player.button.background.pressed",
+      "role": "text"
+    },
+    {
+      "foreground": "player.button.foreground.disabled",
+      "background": "player.button.background.disabled",
+      "role": "exempt"
+    }
+  ],
+  "icons": {
+    "grid": 24,
+    "replaceable": [
+      "captions",
+      "dot",
+      "error",
+      "fullscreen_enter",
+      "fullscreen_exit",
+      "open_external",
+      "pause",
+      "pip",
+      "play",
+      "seek",
+      "seek_back",
+      "seek_forward",
+      "settings",
+      "skip_ad",
+      "spinner",
+      "volume_low",
+      "volume_off",
+      "volume_on"
+    ],
+    "route": [
+      "airplay",
+      "cast"
+    ]
+  },
+  "controls": {
+    "placeable": [
+      "play_pause",
+      "mute",
+      "volume",
+      "settings",
+      "fullscreen",
+      "live"
+    ],
+    "unplaceable": [
+      "seek_bar",
+      "skip_ad",
+      "ad_learn_more"
+    ]
+  },
+  "routeControls": {
+    "ids": [
+      "airplay",
+      "cast"
+    ],
+    "properties": [
+      "tint",
+      "activeTint",
+      "size"
+    ]
+  },
+  "layout": {
+    "classes": [
+      "desktop",
+      "mobile",
+      "tv"
+    ],
+    "slots": [
+      "leading",
+      "centre",
+      "trailing",
+      "top_leading",
+      "top_trailing"
+    ],
+    "regions": [
+      "top",
+      "centre",
+      "bottom",
+      "edge"
+    ],
+    "items": [
+      "progress",
+      "spacer",
+      "time_primary",
+      "time_secondary",
+      "title",
+      "slot"
+    ],
+    "growingItems": [
+      "progress",
+      "spacer"
+    ],
+    "limits": {
+      "layouts": 12,
+      "rows": 3,
+      "itemsPerRow": 8,
+      "controlsPerSlot": 32
+    }
+  },
+  "animations": {
+    "limits": {
+      "transitionMs": 2000,
+      "delayMs": 1000,
+      "loopMinMs": 250,
+      "loopMaxMs": 10000,
+      "reducedTransitionMs": 200,
+      "reducedLoopMinMs": 1000,
+      "keyframes": 16,
+      "tracks": 16,
+      "staggerMs": 200
+    },
+    "properties": [
+      "opacity",
+      "translate",
+      "scale",
+      "rotate",
+      "path",
+      "trim",
+      "dash_offset",
+      "clip",
+      "fill",
+      "stroke",
+      "stop_color",
+      "stop_offset"
+    ],
+    "reducedProperties": [
+      "opacity",
+      "fill",
+      "stroke",
+      "stop_color"
+    ],
+    "targets": [
+      "icon",
+      "icon.part",
+      "decoration",
+      "region",
+      "items",
+      "knob",
+      "track",
+      "preview"
+    ],
+    "slots": {
+      "controls.show": {
+        "kind": "transition",
+        "direction": "forwards",
+        "icons": [],
+        "targets": [
+          "region",
+          "items"
+        ]
+      },
+      "controls.hide": {
+        "kind": "transition",
+        "direction": "forwards",
+        "icons": [],
+        "targets": [
+          "region",
+          "items"
+        ]
+      },
+      "loading": {
+        "kind": "loop",
+        "direction": "loop",
+        "icons": [
+          "spinner"
+        ],
+        "targets": [
+          "icon",
+          "icon.part",
+          "decoration"
+        ]
+      },
+      "buffering": {
+        "kind": "loop",
+        "direction": "loop",
+        "icons": [
+          "spinner"
+        ],
+        "targets": [
+          "icon",
+          "icon.part",
+          "decoration"
+        ]
+      },
+      "playPause": {
+        "kind": "transition",
+        "direction": "reversible",
+        "icons": [
+          "play",
+          "pause"
+        ],
+        "targets": [
+          "icon",
+          "icon.part"
+        ]
+      },
+      "volume": {
+        "kind": "transition",
+        "direction": "forwards",
+        "icons": [
+          "volume_on",
+          "volume_low",
+          "volume_off"
+        ],
+        "targets": [
+          "icon",
+          "icon.part"
+        ]
+      },
+      "captionsToggle": {
+        "kind": "transition",
+        "direction": "reversible",
+        "icons": [
+          "captions"
+        ],
+        "targets": [
+          "icon",
+          "icon.part"
+        ]
+      },
+      "fullscreenToggle": {
+        "kind": "transition",
+        "direction": "reversible",
+        "icons": [
+          "fullscreen_enter",
+          "fullscreen_exit"
+        ],
+        "targets": [
+          "icon",
+          "icon.part"
+        ]
+      },
+      "seek": {
+        "kind": "transition",
+        "direction": "mirrored",
+        "icons": [
+          "seek_back",
+          "seek_forward"
+        ],
+        "targets": [
+          "icon",
+          "icon.part",
+          "decoration"
+        ]
+      },
+      "scrub": {
+        "kind": "transition",
+        "direction": "reversible",
+        "icons": [],
+        "targets": [
+          "knob",
+          "track",
+          "preview"
+        ]
+      },
+      "error": {
+        "kind": "transition",
+        "direction": "forwards",
+        "icons": [
+          "error"
+        ],
+        "targets": [
+          "icon",
+          "icon.part",
+          "region"
+        ]
+      }
+    }
+  },
+  "filters": {
+    "limits": {
+      "operations": 8,
+      "effectFallbackOperations": 8
+    },
+    "operations": {
+      "blur": {
+        "position": "first",
+        "parameters": {
+          "radius_px": {
+            "minimum": 0,
+            "maximum": 64
+          },
+          "radius_percent": {
+            "minimum": 0,
+            "maximum": 25
+          }
+        }
+      },
+      "brightness": {
+        "position": "any",
+        "parameters": {
+          "amount": {
+            "minimum": 0,
+            "maximum": 2
+          }
+        }
+      },
+      "contrast": {
+        "position": "any",
+        "parameters": {
+          "amount": {
+            "minimum": 0,
+            "maximum": 2
+          }
+        }
+      },
+      "saturate": {
+        "position": "any",
+        "parameters": {
+          "amount": {
+            "minimum": 0,
+            "maximum": 3
+          }
+        }
+      },
+      "tint": {
+        "position": "any",
+        "parameters": {
+          "color": {
+            "type": "colour"
+          },
+          "amount": {
+            "minimum": 0,
+            "maximum": 1
+          }
+        }
+      },
+      "vignette": {
+        "position": "any",
+        "parameters": {
+          "amount": {
+            "minimum": 0,
+            "maximum": 1
+          }
+        }
+      },
+      "opacity": {
+        "position": "any",
+        "parameters": {
+          "amount": {
+            "minimum": 0,
+            "maximum": 1
+          }
+        }
+      },
+      "noise": {
+        "position": "any",
+        "parameters": {
+          "amount": {
+            "minimum": 0,
+            "maximum": 0.2
+          }
+        }
+      }
+    },
+    "effect": {
+      "wholeStack": true,
+      "fallback": "required"
+    }
+  },
+  "settings": {
+    "themeable": {
+      "ui.controls.auto_hide_ms": "optional",
+      "ui.controls.idle": "optional",
+      "ui.layout.desktop": "optional",
+      "ui.layout.mobile": "optional",
+      "ui.layout.tv": "optional",
+      "ui.progress.knob": "required",
+      "ui.progress.preview": "required",
+      "ui.progress.proximity_px": "optional",
+      "ui.progress.rest": "required",
+      "ui.progress.segments": "required",
+      "ui.progress.wake": "required",
+      "ui.size.dynamic.follow_ads": "optional",
+      "ui.size.dynamic.max_aspect_ratio": "optional",
+      "ui.size.dynamic.min_aspect_ratio": "optional",
+      "ui.surface.glass.enabled": "optional",
+      "ui.time.mode": "required",
+      "ui.time.toggle": "optional",
+      "ui.video.fill.color": "required",
+      "ui.video.fill.filter": "optional",
+      "ui.video.fill.mode": "required"
+    },
+    "members": {
+      "fit": "ui.video.fit",
+      "sizing": "ui.size.mode",
+      "aspectRatio": "ui.size.aspect_ratio"
+    },
+    "neverThemeable": [
+      "ui.theme.signature",
+      "ui.theme.publishers",
+      "ui.theme.trust.max_age_days",
+      "ui.theme.trust.update_url"
+    ]
+  }
+}

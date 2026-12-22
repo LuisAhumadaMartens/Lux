@@ -435,6 +435,8 @@ void WriteModesSection(JsonWriter& out, const ViewModel& vm) {
   out.String(Name(kLayouts, modes.layout));
   out.Key("rtl");
   out.Bool(modes.rtl);
+  out.Key("control_bar_rtl");
+  out.Bool(modes.control_bar_rtl);
   out.End('}');
 }
 
