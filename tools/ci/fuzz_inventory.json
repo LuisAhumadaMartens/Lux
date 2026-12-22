@@ -325,6 +325,18 @@
       ]
     },
     {
+      "name": "Theme SVG icons",
+      "sources": [
+        "umbra/theme/svg_attributes.cc",
+        "umbra/theme/svg_icon.cc",
+        "umbra/theme/svg_path.cc",
+        "umbra/theme/svg_shape.cc"
+      ],
+      "targets": [
+        "theme_svg_fuzzer"
+      ]
+    },
+    {
       "name": "Content steering manifests",
       "sources": [
         "umbra/base/json.cc",

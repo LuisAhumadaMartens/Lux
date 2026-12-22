@@ -1,4 +1,11 @@
-add_library(umbra_theme STATIC bundle.cc folder.cc theme_files.cc)
+add_library(umbra_theme STATIC
+  bundle.cc
+  folder.cc
+  svg_attributes.cc
+  svg_icon.cc
+  svg_path.cc
+  svg_shape.cc
+  theme_files.cc)
 add_library(umbra::theme ALIAS umbra_theme)
 set_target_properties(umbra_theme PROPERTIES EXPORT_NAME "umbra::theme")
 target_include_directories(umbra_theme PUBLIC
