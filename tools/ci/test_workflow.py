@@ -1338,6 +1338,7 @@ class PagesWorkflowTest(unittest.TestCase):
         self.assertEqual(job["needs"], "site")
         self.assertEqual(
             job["if"],
+            "!cancelled() && needs.site.result == 'success' && "
             "github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && "
             "(github.event_name == 'schedule' || inputs.external-links || "
             "(github.event_name == 'workflow_dispatch' && "
